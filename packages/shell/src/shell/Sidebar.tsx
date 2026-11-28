@@ -46,6 +46,25 @@ const AgentDock = lazy(() => import("./AgentDock"));
    existían para alimentar un panel redimensionable; ese panel se fue, y con él
    la única razón de que el ancho fuera un número en este archivo. */
 
+function SidebarTasksSkeleton() {
+  return (
+    <div
+      data-sidebar-loading=""
+      role="status"
+      aria-busy="true"
+      aria-label={t("shell.sidebar.loading")}
+      class="flex min-w-0 flex-col gap-2 px-1 pt-1"
+    >
+      <div aria-hidden="true" class="px-1 py-1.5">
+        <Skeleton class="h-3 w-20 rounded-sm" />
+      </div>
+      <div aria-hidden="true">
+        <Skeleton filas={5} class="h-11 w-full rounded-[10px]" />
+      </div>
+    </div>
+  );
+}
+
 /**
  * La columna izquierda, montada sobre el shell de `ui/sidebar.tsx`.
  *
@@ -103,11 +122,7 @@ export default function Sidebar(props: SidebarProps) {
     <div data-sidebar-tasks class="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-1 rounded-[14px]">
       <Show
         when={!props.loadingWorkspace}
-        fallback={
-          <div class="px-1 py-0.5" data-sidebar-loading="">
-            <Skeleton filas={5} class="h-9 rounded-lg" />
-          </div>
-        }
+        fallback={<SidebarTasksSkeleton />}
       >
         <Show when={props.clon}>{(c) => <FilaDeClon clon={c()} />}</Show>
 
