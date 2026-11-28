@@ -27,7 +27,6 @@ import { whenConnected } from "../../../../session/src/engineConnection.ts";
 import { t } from "../../../../ui/src/lib/i18n";
 import { type Capabilities, capabilities, setCapabilities } from "../../../../host/src/platform";
 import { deliver, listen } from "../../../../host/src/serviceEvents.ts";
-import { isMac } from "../../../../host/src/window";
 import type { MachineStatus } from "../model/SyncNote";
 import AccountMachines from "./AccountMachines";
 import { mergeBridgeInventory } from "../model/bridge-inventory";
@@ -83,9 +82,9 @@ async function readGuestMachines(): Promise<MachineInfo[]> {
 let installed: Installed | null = null;
 let syncing: Promise<void> | null = null;
 
-/** El nombre con que la cuenta conoce a esta computadora («Macbook m4»); sin él, «Esta Mac». */
+/** El nombre con que la cuenta conoce a esta máquina («Macbook m4»); sin él, «Esta máquina». */
 const [selfName, setSelfName] = createRoot(() => createSignal<string | null>(null));
-const homeName = () => selfName() ?? (isMac() ? t("shell.machines.this_mac") : t("shell.machines.this_computer"));
+const homeName = () => selfName() ?? t("shell.machines.this_computer");
 
 /** `railSession` es la sesión del riel de la cuenta: la pasa el shell, que es quien la conoce. */
 export function startAccountMachines<DanilSessionInfo, WorkspaceAccount>(
