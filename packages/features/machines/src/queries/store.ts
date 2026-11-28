@@ -114,7 +114,7 @@ export const machineName = (id: string, local = id === "local") => {
   namesRead();
   // En la web no existe «este equipo»: sin máquina de la nube, la ventana lo dice en vez de nombrar una local.
   if (local && !capabilities().nativeWindow && capabilities().machineName) return capabilities().machineName!(id);
-  if (local) return isMac() ? t("shell.machines.this_mac") : t("shell.machines.this_computer");
+  if (local) return t("shell.machines.this_computer");
   // Antes de que la flota la conozca, el último nombre guardado (`known-names.ts`) y no el id.
   const name = capabilities().machineName?.(id);
   return name && name !== id ? name : (knownMachineName(id) ?? name ?? id);
