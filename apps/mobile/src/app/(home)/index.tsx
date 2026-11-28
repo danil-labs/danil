@@ -297,10 +297,10 @@ export default function Home() {
   return (
     <KeyboardScreen style={{ backgroundColor: theme.bg }}>
       {/* Minimal 2-button mobile header: bare left `=` drawer icon + bare right `[⊞]` speed-dial */}
-      <View style={[styles.header, { paddingTop: insets.top + 16 }]}>
+      <View style={[styles.header, { paddingTop: insets.top + 8 }]}>
         <Pressable
           testID="home-open-drawer"
-          hitSlop={10}
+          hitSlop={6}
           accessibilityRole="button"
           accessibilityLabel={t("drawer.open")}
           onPress={() => {
@@ -580,13 +580,13 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-    paddingHorizontal: 20,
-    paddingBottom: 12,
+    paddingHorizontal: 12,
+    paddingBottom: 6,
     zIndex: 50,
   },
   headerBtn: {
-    width: 28,
-    height: 28,
+    width: 44,
+    height: 44,
     alignItems: "center",
     justifyContent: "center",
   },

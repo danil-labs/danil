@@ -35,10 +35,10 @@ export function TaskHeader(props: {
   const insets = useSafeAreaInsets();
 
   return (
-    <View testID="task-header" style={[styles.wrap, { paddingTop: insets.top + 16 }]}>
+    <View testID="task-header" style={[styles.wrap, { paddingTop: insets.top + 8 }]}>
       <Pressable
         testID="task-header-left"
-        hitSlop={10}
+        hitSlop={6}
         accessibilityRole="button"
         accessibilityLabel={props.onOpenDrawer ? t("drawer.open") : t("task.back")}
         style={({ pressed }) => [styles.iconBtn, { opacity: pressed ? 0.5 : 1 }]}
@@ -62,13 +62,13 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-    paddingHorizontal: 20,
-    paddingBottom: 12,
+    paddingHorizontal: 12,
+    paddingBottom: 6,
     zIndex: 50,
   },
   iconBtn: {
-    width: 28,
-    height: 28,
+    width: 44,
+    height: 44,
     alignItems: "center",
     justifyContent: "center",
     flexShrink: 0,
