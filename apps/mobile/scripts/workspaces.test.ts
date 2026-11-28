@@ -212,3 +212,12 @@ test("wakeableStoppedHosts elige solo VMs administradas apagadas o arrancando qu
   assert.deepEqual(wakeableStoppedHosts(hosts).map((h) => h.id), ["mch_nube", "mch_starting"]);
   assert.deepEqual(wakeableStoppedHosts(hosts, new Set(["mch_nube", "mch_starting"])).map((h) => h.id), []);
 });
+
+test("si la máquina solo devuelve el id del workspace como nombre, prevalece el nombre del catálogo", () => {
+  const list = workspaceEntries(
+    HOSTS,
+    { cmp_vm: [{ id: "w1", name: "w1" }], cmp_mac: null },
+    REGISTRY,
+  );
+  assert.deepEqual(list.map((w) => [w.id, w.name]), [["w1", "Producto"]]);
+});

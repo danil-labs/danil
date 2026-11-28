@@ -34,7 +34,6 @@ import { useMachines } from "../lib/machines";
 import { shortWhen } from "../lib/when";
 import { useWorkspaces } from "../lib/workspaces";
 import { AgentAvatar } from "./AgentAvatar";
-import { BrandMark } from "./BrandMark";
 import { openTask } from "./components";
 import { Icon } from "./Icon";
 import { CountBadge, Tap } from "./list";
@@ -84,7 +83,7 @@ export function MobileDrawer({
   const theme = useTheme();
   const insets = useSafeAreaInsets();
   const { width: windowWidth } = useWindowDimensions();
-  const drawerWidth = Math.min(Math.round(windowWidth * 0.86), 348);
+  const drawerWidth = Math.min(Math.round(windowWidth * 0.92), 388);
 
   const { email, name } = useAccount();
   const customization = useCustomization();
@@ -95,6 +94,7 @@ export function MobileDrawer({
   const [mounted, setMounted] = useState(visible);
   const [projectsOpen, setProjectsOpen] = useState(false);
   const [agentsOpen, setAgentsOpen] = useState(false);
+  const [tasksOpen, setTasksOpen] = useState(true);
   const [agentSearchOpen, setAgentSearchOpen] = useState(false);
   const [agentQuery, setAgentQuery] = useState("");
 
@@ -232,7 +232,7 @@ export function MobileDrawer({
             },
           ]}
         >
-          {/* Drawer top bar: real Danil logo + workspace switcher + close */}
+          {/* Drawer top bar: workspace logo + workspace name switcher + close */}
           <View style={styles.topBar}>
             <Tap
               testID="drawer-workspace-switcher"
@@ -244,12 +244,11 @@ export function MobileDrawer({
               }}
               style={[styles.brandButton, { backgroundColor: theme.muted }]}
             >
-              <BrandMark id="danil" size={18} color={theme.text} />
-              <WorkspaceAvatar id={current?.id} name={current?.name ?? "D"} size={20} />
+              <WorkspaceAvatar id={current?.id} name={current?.name ?? "D"} size={26} />
               <Text numberOfLines={1} style={[styles.brandName, { color: theme.text }]}>
                 {current?.name ?? w("common.brand_name")}
               </Text>
-              <Icon name="chevron-down" size={13} color={theme.textMuted} />
+              <Icon name="chevron-down" size={14} color={theme.textMuted} />
             </Tap>
             <Tap
               testID="drawer-close"
@@ -530,49 +529,64 @@ export function MobileDrawer({
 
             <View style={[styles.divider, { backgroundColor: theme.border }]} />
 
-            {/* 5. Tareas */}
+            {/* 5. Tareas (collapsible) */}
             <View style={styles.section}>
               <View style={styles.sectionHeader}>
-                <Text style={[styles.sectionTitle, { color: theme.textMuted }]}>
-                  {t("home.title")}
-                </Text>
+                <Pressable
+                  testID="drawer-tasks-toggle"
+                  accessibilityRole="button"
+                  accessibilityState={{ expanded: tasksOpen }}
+                  onPress={() => setTasksOpen((open) => !open)}
+                  style={styles.sectionTitleBtn}
+                >
+                  <Icon
+                    name={tasksOpen ? "chevron-down" : "chevron-right"}
+                    size={15}
+                    color={theme.textMuted}
+                  />
+                  <Text style={[styles.sectionTitle, { color: theme.text }]}>
+                    {t("home.title")}
+                  </Text>
+                </Pressable>
                 {tasks.length > 0 ? (
                   <Text style={[styles.countText, { color: theme.textMuted }]}>{tasks.length}</Text>
                 ) : null}
               </View>
 
-              <View style={styles.cardList}>
-                {tasks.length === 0 ? (
-                  <Text style={[styles.emptyHint, { color: theme.textMuted }]}>
-                    {t("home.empty")}
-                  </Text>
-                ) : (
-                  tasks.slice(0, 25).map((task) => {
-                    const card = cardOf(task, marks);
-                    const folder = folderName(task);
-                    const machine = machineName(task.host);
-                    const when = shortWhen(task.last_turn_at ?? task.updated_at, lang);
-                    const meta = [folder, machine].filter(Boolean).join(" · ");
-                    return (
-                      <SidebarCard
-                        key={taskKey(task)}
-                        testID={`drawer-task-${task.id}`}
-                        active={activeTaskId === task.id}
-                        title={taskTitle(lang, task) || task.id}
-                        subtitle={meta || undefined}
-                        onPress={() => {
-                          onClose();
-                          openTask(task.host, task.workspace, task.folder, task.id);
-                        }}
-                        leading={<TaskMark state={card.state} />}
-                        trailing={
-                          <Text style={[styles.whenText, { color: theme.textMuted }]}>{when}</Text>
-                        }
-                      />
-                    );
-                  })
-                )}
-              </View>
+              {tasksOpen ? (
+                <View style={styles.cardList}>
+                  {tasks.length === 0 ? (
+                    <Text style={[styles.emptyHint, { color: theme.textMuted }]}>
+                      {t("home.empty")}
+                    </Text>
+                  ) : (
+                    tasks.slice(0, 25).map((task) => {
+                      const card = cardOf(task, marks);
+                      const folder = folderName(task);
+                      const machine = machineName(task.host);
+                      const when = shortWhen(task.last_turn_at ?? task.updated_at, lang);
+                      const meta = [folder, machine].filter(Boolean).join(" · ");
+                      return (
+                        <SidebarCard
+                          key={taskKey(task)}
+                          testID={`drawer-task-${task.id}`}
+                          active={activeTaskId === task.id}
+                          title={taskTitle(lang, task) || task.id}
+                          subtitle={meta || undefined}
+                          onPress={() => {
+                            onClose();
+                            openTask(task.host, task.workspace, task.folder, task.id);
+                          }}
+                          leading={<TaskMark state={card.state} />}
+                          trailing={
+                            <Text style={[styles.whenText, { color: theme.textMuted }]}>{when}</Text>
+                          }
+                        />
+                      );
+                    })
+                  )}
+                </View>
+              ) : null}
             </View>
           </ScrollView>
 

@@ -43,10 +43,13 @@ export function catalogPage(body: unknown): { rows: EdgeWorkspace[]; next: strin
     if (!row || row.archived === true || row.state === "archived") continue;
     const engine = text(row.engine_workspace_id);
     if (!engine) continue;
+    const rawLogo = text(row.logo_url);
+    const logoUrl = rawLogo && rawLogo.startsWith("/v1/workspaces/") ? rawLogo : null;
     rows.push({
       id: engine,
       account_id: text(row.id),
       name: text(row.name) ?? engine,
+      logo_url: logoUrl,
       projects: [],
       computers: [],
       runs_on: runsOn(row),

@@ -181,6 +181,21 @@ export function edgeControlPlane(deployment: EdgeDeployment, options: EdgeOption
         return null;
       }
     },
+    /** Logo compartido del workspace servido por el borde (`/v1/workspaces/:id/logo`); `null` si falla. */
+    async workspaceLogo(logoUrl: string): Promise<Blob | null> {
+      if (!logoUrl.startsWith("/v1/workspaces/")) return null;
+      const path = logoUrl.slice(4);
+      try {
+        const versioned = /[?&]v=[1-9][0-9]*/.test(logoUrl);
+        const response = await scoped.call(path, {
+          headers: { Accept: "image/*" },
+          cache: versioned ? "default" : "no-cache",
+        });
+        return await response.blob();
+      } catch {
+        return null;
+      }
+    },
   };
 }
 
