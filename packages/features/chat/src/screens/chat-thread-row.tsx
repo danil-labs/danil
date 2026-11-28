@@ -28,17 +28,17 @@ import type { createChatUserRow } from "./chat-user-row";
 import { Index, Match, Show, Switch } from "solid-js";
 
 /** Lo que el bloque usa del cuerpo de Chat. */
-export type ChatThreadRowDeps = { abrirFork: ReturnType<typeof createChatAttachments>["abrirFork"]; activityBlocked: ReturnType<typeof createChatBlocks>["activityBlocked"]; bloques: ReturnType<typeof createChatBlocks>["bloques"]; claveFila: ReturnType<typeof createChatBlocks>["claveFila"]; copiado: ReturnType<typeof createChatComposerState>["copiado"]; copiando: ReturnType<typeof createChatComposerState>["copiando"]; copiarMensaje: ReturnType<typeof createChatAttachments>["copiarMensaje"]; esElVivo: ReturnType<typeof createChatComposerState>["esElVivo"]; esLaTiraViva: ReturnType<typeof createChatBlocks>["esLaTiraViva"]; filaDeUsuario: ReturnType<typeof createChatUserRow>["filaDeUsuario"]; forkeando: ReturnType<typeof createChatComposerState>["forkeando"]; handoffStarting: ReturnType<typeof createChatBlocks>["handoffStarting"]; hiloVirtual: ReturnType<typeof createChatThreadWindow>["hiloVirtual"]; isCurrentActivity: ReturnType<typeof createChatBlocks>["isCurrentActivity"]; origen: ReturnType<typeof createChatThreadWindow>["origen"]; pieDeTerminal: ReturnType<typeof createChatTurnState>["pieDeTerminal"]; preguntasPlegadas: ReturnType<typeof createChatComposerState>["preguntasPlegadas"]; registroCorre: ReturnType<typeof createChatBlocks>["registroCorre"]; respondido: ReturnType<typeof createChatTurnState>["respondido"]; respuestaRapida: ReturnType<typeof createChatComposerState>["respuestaRapida"]; setPreguntasPlegadas: ReturnType<typeof createChatComposerState>["setPreguntasPlegadas"]; setTrabajos: ReturnType<typeof createChatComposerState>["setTrabajos"]; shownFrom: ReturnType<typeof createChatThreadWindow>["shownFrom"]; trabajos: ReturnType<typeof createChatComposerState>["trabajos"]; ultimoEscrito: ReturnType<typeof createChatAttachments>["ultimoEscrito"]; visualBudget: ReturnType<typeof createChatComposerState>["visualBudget"]; volverAReciente: ReturnType<typeof createChatThreadWindow>["volverAReciente"] };
+export type ChatThreadRowDeps = { abrirFork: ReturnType<typeof createChatAttachments>["abrirFork"]; activityBlocked: ReturnType<typeof createChatBlocks>["activityBlocked"]; bloques: ReturnType<typeof createChatBlocks>["bloques"]; claveFila: ReturnType<typeof createChatBlocks>["claveFila"]; copiado: ReturnType<typeof createChatComposerState>["copiado"]; copiando: ReturnType<typeof createChatComposerState>["copiando"]; copiarMensaje: ReturnType<typeof createChatAttachments>["copiarMensaje"]; esElVivo: ReturnType<typeof createChatComposerState>["esElVivo"]; esLaTiraViva: ReturnType<typeof createChatBlocks>["esLaTiraViva"]; filaDeUsuario: ReturnType<typeof createChatUserRow>["filaDeUsuario"]; forkeando: ReturnType<typeof createChatComposerState>["forkeando"]; handoffStarting: ReturnType<typeof createChatBlocks>["handoffStarting"]; isCurrentActivity: ReturnType<typeof createChatBlocks>["isCurrentActivity"]; origen: ReturnType<typeof createChatThreadWindow>["origen"]; pieDeTerminal: ReturnType<typeof createChatTurnState>["pieDeTerminal"]; preguntasPlegadas: ReturnType<typeof createChatComposerState>["preguntasPlegadas"]; registroCorre: ReturnType<typeof createChatBlocks>["registroCorre"]; respondido: ReturnType<typeof createChatTurnState>["respondido"]; respuestaRapida: ReturnType<typeof createChatComposerState>["respuestaRapida"]; setPreguntasPlegadas: ReturnType<typeof createChatComposerState>["setPreguntasPlegadas"]; setTrabajos: ReturnType<typeof createChatComposerState>["setTrabajos"]; shownFrom: ReturnType<typeof createChatThreadWindow>["shownFrom"]; trabajos: ReturnType<typeof createChatComposerState>["trabajos"]; ultimoEscrito: ReturnType<typeof createChatAttachments>["ultimoEscrito"]; visualBudget: ReturnType<typeof createChatComposerState>["visualBudget"]; volverAReciente: ReturnType<typeof createChatThreadWindow>["volverAReciente"] };
 
 /** Movido tal cual de Chat.tsx (el componente `Chat`, tarea 2.6). Lo que usa del cuerpo de Chat llega por `deps`. */
 export function createChatThreadRow(props: ChatProps, deps: ChatThreadRowDeps) {
-  const { abrirFork, activityBlocked, bloques, claveFila, copiado, copiando, copiarMensaje, esElVivo, esLaTiraViva, filaDeUsuario, forkeando, handoffStarting, hiloVirtual, isCurrentActivity, origen, pieDeTerminal, preguntasPlegadas, registroCorre, respondido, respuestaRapida, setPreguntasPlegadas, setTrabajos, shownFrom, trabajos, ultimoEscrito, visualBudget, volverAReciente } = deps;
+  const { abrirFork, activityBlocked, bloques, claveFila, copiado, copiando, copiarMensaje, esElVivo, esLaTiraViva, filaDeUsuario, forkeando, handoffStarting, isCurrentActivity, origen, pieDeTerminal, preguntasPlegadas, registroCorre, respondido, respuestaRapida, setPreguntasPlegadas, setTrabajos, shownFrom, trabajos, ultimoEscrito, visualBudget, volverAReciente } = deps;
   const filaDelHilo = (bloque: () => Bloque, indice: () => number) => {
               const b = () => bloque();
               const mensaje = () => mensajeDe(b());
               const startsLaunchGroup = () => {
                 const index = indice();
-                if (index === (hiloVirtual ? 0 : chunkStart(shownFrom(), origen()))) return true;
+                if (index === chunkStart(shownFrom(), origen())) return true;
                 const previous = bloques()[index - 1];
                 return previous?.tipo !== "msg" || previous.msg.meta !== "task_launched" || !previous.msg.fromTask;
               };
@@ -50,7 +50,7 @@ export function createChatThreadRow(props: ChatProps, deps: ChatThreadRowDeps) {
                       observed
                       outcome={b().activity?.outcome}
                       messages={b().activity?.messages}
-                      stopping={props.stopping && isCurrentActivity(b().activity)}
+                      stopping={props.stopping && Boolean(b().activity?.active)}
                       latestAction={observedActivityAction(b().activity?.observation?.message, b().activity?.observation?.kind) ?? (b().activity?.startConfirmed ? { kind: "thinking" } : null)}
                       pasos={activitySteps(b().activity)}
                       razonamiento={b().activity?.messages.flatMap(message => message.razonamiento ?? []) ?? []}
@@ -61,6 +61,7 @@ export function createChatThreadRow(props: ChatProps, deps: ChatThreadRowDeps) {
                       abierto={Boolean(trabajos()[`activity:${b().activity?.key ?? ""}`])}
                       onAlternar={(open) => setTrabajos({ ...trabajos(), [`activity:${b().activity?.key ?? ""}`]: open })}
                       onVerCambios={props.onVerCambios}
+                      workspaceId={props.workspaceId}
                       status={() => <Show when={b().activity?.active && handoffStarting() && props.handoff} fallback={<Show when={b().activity?.active || (b().activity?.key === props.activities?.at(-1)?.key && (props.esperando || props.reintento || props.enFondo || props.machineWait))}><Show when={props.permission} fallback={<EstadoDelTurno inline desde={b().activity?.startedAt ?? null} paso={null} esperando={props.esperando} reintento={props.reintento} enFondo={props.enFondo ?? false} machineWait={props.machineWait} />}><span class="text-neutral-500">{t("chat.permission.title")}</span></Show></Show>}><span class="text-neutral-500">{props.handoff ? handoffStatus(props.handoff) : ""}</span></Show>}
                     />
                   </div>
@@ -116,6 +117,7 @@ export function createChatThreadRow(props: ChatProps, deps: ChatThreadRowDeps) {
                       forkeando={fromWork(b(), (t) => forkeando() === t.msg.turno, false)}
                       forkDeshabilitado={forkeando() !== null}
                       rapida={respuestaRapida(fromWork(b(), (t) => t.i, 0))}
+                      workspaceId={props.workspaceId}
                     />
                   )}
                 </Match>
@@ -136,6 +138,7 @@ export function createChatThreadRow(props: ChatProps, deps: ChatThreadRowDeps) {
                       onAlternar={(abierto) => {
                         setTrabajos({ ...trabajos(), [claveFila(bp())]: abierto });
                       }}
+                      workspaceId={props.workspaceId}
                     />
                     <div data-thread-search-text={indice()}><RespuestasDeAvance route={props.machineOf} avance={pasosDe(b())?.avance ?? SIN_AVANCE} visualBudget={visualBudget} visualScope={props.visualScope} readVisual={props.readVisual} openVisual={props.openVisual} /></div>
                     <Index each={(pasosDe(b())?.avance ?? SIN_AVANCE).map(chunk => chunk.msg).filter(message => message.preguntas?.length)}>{(message) => <RegistroPreguntas items={message().preguntas!} respuestas={message().turno ? respondido().get(message().turno!) ?? null : null} abierta={!preguntasPlegadas()[claveDeTrabajo(message())]} onAlternar={() => { const key = claveDeTrabajo(message()); setPreguntasPlegadas({ ...preguntasPlegadas(), [key]: !preguntasPlegadas()[key] }); }} />}</Index>

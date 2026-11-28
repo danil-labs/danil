@@ -13,9 +13,14 @@ type Reply = { status: number; body?: unknown };
  */
 export function webRailCatalog(sessions: Pick<WebSessionCommands, "handle">) {
   const [lists, setLists] = createSignal<ReadonlyMap<string, readonly Row[] | null>>(new Map());
+  const [settled, setSettled] = createSignal(false);
   let running: Promise<void> | null = null;
   async function read() {
     const reply = (await fetchSessionsCatalog(sessions)) as Reply;
+    if (reply.status === 404 || reply.status === 501) {
+      setSettled(true);
+      return;
+    }
     if (reply.status !== 200) return;
     const items = (reply.body as { items?: unknown } | null)?.items;
     const next = new Map<string, readonly Row[] | null>();
@@ -31,9 +36,11 @@ export function webRailCatalog(sessions: Pick<WebSessionCommands, "handle">) {
       }
     }
     setLists(next);
+    setSettled(true);
   }
   return {
     workspaces: (context: string) => lists().get(context) ?? null,
+    settled,
     /** El account de plataforma de un workspace del motor en ese contexto (el Free router lo necesita). */
     accountOf: (context: string, engine: string) => lists().get(context)?.find((row) => row.id === engine)?.account ?? null,
     refresh: () => (running ??= read().catch(() => {}).finally(() => { running = null; })),

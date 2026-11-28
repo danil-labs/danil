@@ -20,14 +20,65 @@ import { coalesceSessionReturn as createSessionReturn } from "./session-return.t
 import { sessionSeedInputs, sessionSyncKey } from "./session-seeding.ts";
 import { createAddedSync } from "./workspace-added-sync.ts";
 import { ADDED_KEY, edgeAddedTransport, prefsAddedStore } from "./workspace-added-transport.ts";
+import { clearWorkspacePersonalPolicy, setWorkspacePersonalPolicy } from "../../../session/src/workspace-context.ts";
 import { sendIdentityMe } from "../../../platform-client/src/identity.ts";
 
-type WorkspaceRow = { id: string; name: string; logo?: string | null };
-export type SessionRailGroup = ContextGroup & { available: readonly WorkspaceRow[] | null; added: ReadonlySet<string> | null; person: string | null; org_type?: string | null; free?: { id: string; name: string }; empty_reason?: EmptyReason | null };
+type WorkspaceRow = { id: string; name: string; logo?: string | null; account?: string | null };
+type DeskCatalogEntry = { id: string; accountId: string; org: string; name: string; allowsPersonal: boolean; personalOnly: boolean };
+export function workspaceAllowsPersonal(row: Pick<Workspace, "runs_on" | "placement"> | null | undefined): boolean {
+  if (Array.isArray(row?.runs_on) && row.runs_on.length > 0) return row.runs_on.includes("personal");
+  return true;
+}
+export function workspacePersonalOnly(row: Pick<Workspace, "runs_on" | "placement"> | null | undefined): boolean {
+  if (Array.isArray(row?.runs_on) && row.runs_on.length > 0) return row.runs_on.includes("personal") && !row.runs_on.includes("cloud");
+  return row?.placement?.kind === "member_computer";
+}
+function toDeskCatalogEntry(row: Workspace, org: string): DeskCatalogEntry | null {
+  const id = row.engine_workspace_id;
+  const accountId = typeof row.id === "string" ? row.id : typeof row.id === "number" ? String(row.id) : "";
+  if (row.org !== org || typeof id !== "string" || !id || !accountId) return null;
+  return {
+    id,
+    accountId,
+    org,
+    name: typeof row.name === "string" && row.name.trim() ? row.name : id,
+    allowsPersonal: workspaceAllowsPersonal(row),
+    personalOnly: workspacePersonalOnly(row),
+  };
+}
+export type SessionRailGroup = ContextGroup & { available: readonly WorkspaceRow[] | null; added: ReadonlySet<string> | null; person: string | null; org_type?: string | null; free?: { id: string; name: string }; empty_reason?: EmptyReason | null; settled?: boolean };
 let instance: ReturnType<typeof wire> | undefined;
 export const [sessionRailState, setSessionRailState] = createRoot(() => createSignal<ReturnType<typeof wire>>());
 export const hasSessionGroups = () => !!instance?.groups();
 export const sessionRail = (hidden: () => ReadonlySet<string>, seeded: (ids: readonly string[]) => void, shown: () => readonly string[] = () => []) => instance ??= createRoot(() => { const next = wire(hidden, seeded, shown); setSessionRailState(next); return next; });
+
+const NUMERIC_PLATFORM_WORKSPACE_RE = /^[1-9][0-9]{0,18}$/;
+
+/** Resuelve `orgId` y el `account_id` numérico de plataforma a partir del workspace del motor activo. */
+export function resolveActivePlatformContext(
+  engineWorkspaceId: string | null | undefined,
+  contextId?: string | null,
+): { orgId: string | null; workspaceId: string | null } {
+  const groups = sessionRailState()?.groups() ?? [];
+  const activeGroup =
+    (contextId ? groups.find((g) => g.context_id === contextId) : undefined) ??
+    (engineWorkspaceId
+      ? groups.find((g) => g.available?.some((w) => w.id === engineWorkspaceId))
+      : undefined) ??
+    groups[0];
+  const orgId = activeGroup?.org ?? null;
+  if (engineWorkspaceId && NUMERIC_PLATFORM_WORKSPACE_RE.test(engineWorkspaceId)) {
+    return { orgId, workspaceId: engineWorkspaceId };
+  }
+  const match = engineWorkspaceId
+    ? activeGroup?.available?.find((w) => w.id === engineWorkspaceId)
+    : undefined;
+  const accountId =
+    match?.account && NUMERIC_PLATFORM_WORKSPACE_RE.test(match.account)
+      ? match.account
+      : null;
+  return { orgId, workspaceId: accountId };
+}
 
 function wire(hidden: () => ReadonlySet<string>, onSeeded: (ids: readonly string[]) => void, shown: () => readonly string[]) {
   const [revision, bump] = createSignal(0);
@@ -49,6 +100,9 @@ function wire(hidden: () => ReadonlySet<string>, onSeeded: (ids: readonly string
   });
   const catalog = capabilities().webRailCatalog;
   const deskLists = new Map<string, readonly WorkspaceRow[]>();
+  const deskLoaded = new Set<string>();
+  const deskMeta = new Map<string, Map<string, DeskCatalogEntry>>();
+  const materializing = new Map<string, Promise<"present" | "created" | "skipped">>();
   const reading = new Map<string, Promise<void>>();
   const availableFor = (context: string) => {
     revision();
@@ -63,15 +117,28 @@ function wire(hidden: () => ReadonlySet<string>, onSeeded: (ids: readonly string
     const read = sessionWorkspaceCatalog(sessions.send, context).then((items) => {
       if (!items || active(context)?.org !== group.org) return;
       // El directorio puede incluir otras membresías de la persona.
+      const meta = new Map<string, DeskCatalogEntry>();
+      clearWorkspacePersonalPolicy(context);
       deskLists.set(context, items.flatMap((item) => {
         const row = item as Workspace | null;
         const id = row?.engine_workspace_id;
-        return row?.org === group.org && typeof id === "string" && id
-          ? [{ id, name: typeof row.name === "string" ? row.name : id }]
-          : [];
+        if (row?.org !== group.org || typeof id !== "string" || !id) return [];
+        const entry = toDeskCatalogEntry(row, group.org);
+        if (entry) {
+          meta.set(id, entry);
+          setWorkspacePersonalPolicy(context, id, entry.allowsPersonal);
+        }
+        return [{ id, name: typeof row.name === "string" ? row.name : id, account: typeof row.id === "string" ? row.id : null }];
       }));
+      deskMeta.set(context, meta);
       changed();
-    }).finally(() => reading.delete(context));
+    }).finally(() => {
+      reading.delete(context);
+      if (!deskLoaded.has(context)) {
+        deskLoaded.add(context);
+        changed();
+      }
+    });
     reading.set(context, read);
     return read;
   }
@@ -81,7 +148,7 @@ function wire(hidden: () => ReadonlySet<string>, onSeeded: (ids: readonly string
   const accountKey = createMemo(() => JSON.stringify(groups()?.map((g) => [g.context_id, g.org, g.plan]) ?? null));
   createEffect(on(accountKey, () => {
     if (!catalog) {
-      for (const context of deskLists.keys()) if (!active(context)) deskLists.delete(context);
+      for (const context of deskLists.keys()) if (!active(context)) { deskLists.delete(context); deskMeta.delete(context); clearWorkspacePersonalPolicy(context); }
       void refreshCatalog();
     }
     void refreshAccounts();
@@ -112,7 +179,7 @@ function wire(hidden: () => ReadonlySet<string>, onSeeded: (ids: readonly string
     adoptionStarted = true;
     void adoption.retry();
   });
-  const records = new Map<string, { person: string | null; orgType: string | null; orgRole: string | null; asking: boolean; sync: ReturnType<typeof createAddedSync> }>();
+  const records = new Map<string, { person: string | null; orgType: string | null; orgRole: string | null; asking: boolean; checked: boolean; sync: ReturnType<typeof createAddedSync> }>();
   const known = new Set<string>();
   /** Lo agregado que se vio de cada contexto: una sesión vencida no puede releerlo y conserva sus cuadros. */
   const lastAdded = new Map<string, ReadonlySet<string>>();
@@ -122,7 +189,7 @@ function wire(hidden: () => ReadonlySet<string>, onSeeded: (ids: readonly string
     const existing = records.get(g.context_id);
     if (existing?.person || existing?.asking) return;
     if (!existing && g.workspaces === "later") setLaterContext(g.context_id);
-    const record = existing ?? { person: null as string | null, orgType: null as string | null, orgRole: null as string | null, asking: false, sync: null as unknown as ReturnType<typeof createAddedSync> };
+    const record = existing ?? { person: null as string | null, orgType: null as string | null, orgRole: null as string | null, asking: false, checked: false, sync: null as unknown as ReturnType<typeof createAddedSync> };
     if (!existing) record.sync = createAddedSync({
       seed: g.workspaces === "later" ? "explicit" : "rail",
       transport: edgeAddedTransport((method, path, body) => sessions.send(g.context_id, method, path, body)),
@@ -147,7 +214,13 @@ function wire(hidden: () => ReadonlySet<string>, onSeeded: (ids: readonly string
         changed();
         void record.sync.sync();
       }
-    }).catch(() => {}).finally(() => { record.asking = false; });
+    }).catch(() => {}).finally(() => {
+      record.asking = false;
+      if (!record.checked) {
+        record.checked = true;
+        if (!record.person) changed();
+      }
+    });
   };
   const rows = createMemo(() => {
     revision();
@@ -161,6 +234,8 @@ function wire(hidden: () => ReadonlySet<string>, onSeeded: (ids: readonly string
     const added = record?.sync.added() ?? null;
     if (added) lastAdded.set(g.context_id, added);
     const free = accounts.free(g.context_id);
+    const availableSettled = available !== null || (catalog ? (catalog.settled?.() ?? false) : deskLoaded.has(g.context_id));
+    const addedSettled = added !== null || Boolean(empty_reason) || Boolean(record?.checked && (!record.person || record.sync.settled()));
     return {
       ...g,
       ...(!g.role && record?.orgRole ? { role: record.orgRole } : {}),
@@ -170,6 +245,7 @@ function wire(hidden: () => ReadonlySet<string>, onSeeded: (ids: readonly string
       empty_reason,
       added: added ?? (empty_reason === "session_expired" ? lastAdded.get(g.context_id) ?? null : null),
       person: record?.person ?? null,
+      settled: Boolean(empty_reason) || (availableSettled && (available === null || addedSettled)),
     };
     }) ?? null;
   });
@@ -214,6 +290,41 @@ function wire(hidden: () => ReadonlySet<string>, onSeeded: (ids: readonly string
       if (document.visibilityState === "visible") returned();
     });
   }
+  async function ensureLocal(context: string, id: string, options?: { strict?: boolean; entry?: DeskCatalogEntry }): Promise<"present" | "created" | "skipped"> {
+    if (!capabilities().nativeWindow) return "skipped";
+    const group = active(context);
+    if (!group) return "skipped";
+    if (accounts.available(group.org).some((w) => w.id === id)) return "present";
+    if (accounts.sealedElsewhere(group.org).some((w) => w.id === id)) return "skipped";
+    const key = `${context}\0${id}`;
+    const running = materializing.get(key);
+    if (running) return running;
+    const task = (async (): Promise<"present" | "created" | "skipped"> => {
+      let entry = options?.entry ?? deskMeta.get(context)?.get(id) ?? null;
+      if (!entry) {
+        const items = await workspaceCatalog(sessions.send, context).catch(() => []);
+        for (const item of items) {
+          if (!item || typeof item !== "object") continue;
+          const candidate = toDeskCatalogEntry(item as Workspace, group.org);
+          if (candidate?.id === id) { entry = candidate; break; }
+        }
+      }
+      if (!entry) return "skipped";
+      setWorkspacePersonalPolicy(context, id, entry.allowsPersonal);
+      if (!entry.allowsPersonal) return "skipped";
+      try {
+        await accounts.materialize(group.org, entry.accountId, id, entry.name);
+      } catch (error) {
+        const detail = (error as { detail?: unknown } | null)?.detail;
+        if (options?.strict && entry.personalOnly && detail !== "account_conflict" && detail !== "workspace_exists") throw error;
+        return "skipped";
+      }
+      await refreshAccounts();
+      return "created";
+    })().finally(() => { materializing.delete(key); });
+    materializing.set(key, task);
+    return task;
+  }
   async function addAdmitted(context: string, id: string) {
     for (let attempt = 0; attempt < 40 && !records.get(context)?.person; attempt++) {
       if (!active(context) && attempt % 5 === 0) await sessions.refresh();
@@ -221,6 +332,7 @@ function wire(hidden: () => ReadonlySet<string>, onSeeded: (ids: readonly string
     }
     const record = records.get(context);
     if (!active(context) || !record?.person) throw { detail: "session_not_in_set" };
+    await ensureLocal(context, id, { strict: true });
     record.sync.add(id);
     await record.sync.sync();
     await catalog?.refresh();
@@ -239,6 +351,7 @@ function wire(hidden: () => ReadonlySet<string>, onSeeded: (ids: readonly string
       await addAdmitted(context, id);
       return id;
     },
+    ensureLocal: (context: string, id: string) => ensureLocal(context, id),
     addAdmitted,
     addFromHarness: async (target: WorkspaceAddLink) => {
       await sessions.refresh();
@@ -251,10 +364,8 @@ function wire(hidden: () => ReadonlySet<string>, onSeeded: (ids: readonly string
       const row = rows.find((item) => item !== null && typeof item === "object" && "org" in item && item.org === group.org && "id" in item && String(item.id) === target.accountId) as Workspace | undefined;
       const id = row?.engine_workspace_id;
       if (typeof id !== "string" || !id || (target.workspace && target.workspace !== id)) return null;
-      if (row.placement?.kind === "member_computer" && !accounts.known().includes(id)) {
-        await accounts.materialize(group.org, target.accountId, id, typeof row.name === "string" ? row.name : id);
-        await refreshAccounts();
-      }
+      const entry = toDeskCatalogEntry(row, group.org) ?? undefined;
+      await ensureLocal(context, id, { strict: true, entry });
       await addAdmitted(context, id);
       await refreshContext(context);
       return { id, context };
