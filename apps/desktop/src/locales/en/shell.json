@@ -201,6 +201,7 @@
   "shell.sidebar.show": "Show the history",
   "shell.sidebar.filter_empty": "No tasks match these filters.",
   "shell.sidebar.empty": "No tasks yet.",
+  "shell.sidebar.loading": "Loading tasks",
   "shell.sidebar.folder_empty": "No tasks yet",
   "shell.sidebar.tasks": "Tasks",
   "shell.storage.attribution_unknown": "The portion of disk used by Danil is unknown. Workspace storage is shown separately.",
