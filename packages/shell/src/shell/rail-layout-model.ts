@@ -55,8 +55,8 @@ export interface ResolvedRailSection {
 export const RAIL_LAYOUT_KEY = "sidebar.rail.layout";
 
 export const CORE_RAIL_SECTION_IDS = {
-  PROJECTS: "projects",
   AGENTS: "agents",
+  PROJECTS: "projects",
   TASKS: "tasks",
 } as const;
 
@@ -68,8 +68,8 @@ export const DEFAULT_RAIL_LAYOUT: RailLayoutState = {
 
 export const CORE_RAIL_SECTIONS: readonly RailSectionDescriptor[] = [
   {
-    id: CORE_RAIL_SECTION_IDS.PROJECTS,
-    label: () => t("settings.general.section.projects"),
+    id: CORE_RAIL_SECTION_IDS.AGENTS,
+    label: () => t("shell.agent_dock.team"),
     defaultOrder: 8,
     defaultVisible: true,
     defaultCollapsed: true,
@@ -77,8 +77,8 @@ export const CORE_RAIL_SECTIONS: readonly RailSectionDescriptor[] = [
     source: "core",
   },
   {
-    id: CORE_RAIL_SECTION_IDS.AGENTS,
-    label: () => t("shell.agent_dock.team"),
+    id: CORE_RAIL_SECTION_IDS.PROJECTS,
+    label: () => t("settings.general.section.projects"),
     defaultOrder: 10,
     defaultVisible: true,
     defaultCollapsed: true,
