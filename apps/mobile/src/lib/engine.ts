@@ -388,6 +388,11 @@ export function mergeSnapshots(parts: HostSnapshot[], tagMachines: (host: string
         known.places.push(...a.places);
         known.liveTasks += a.liveTasks;
         if (rank(a.status) < rank(known.status)) known.status = a.status;
+        known.workspace ||= a.workspace;
+        known.displayName ??= a.displayName;
+        known.description ??= a.description;
+        known.body ??= a.body;
+        known.avatar ??= a.avatar;
       } else agents.set(a.name, { ...a, places: [...a.places] });
     }
     const tag = tagMachines(part.host);
@@ -480,6 +485,37 @@ export function foldersForNewTask(allFolders: readonly Folder[], space: Pick<Mer
   const here = visible.filter((f) => f.host === hostId);
   const elsewhere = visible.filter((f) => f.host !== hostId && f.kind !== "folder" && !here.some((h) => h.id === f.id));
   return [...here, ...elsewhere.filter((f, i) => elsewhere.findIndex((x) => x.id === f.id) === i)];
+}
+
+/**
+ * Todos los proyectos únicos del workspace (git y carpetas locales, de todos los espacios y máquinas),
+ * deduplicados por id y priorizando los de la máquina y el espacio activos primero.
+ */
+export function workspaceProjects(
+  allFolders: readonly Folder[],
+  space: Pick<MergedSpace, "folders"> | null,
+  hostId: string | undefined,
+): Folder[] {
+  const inSpace = (f: Folder) => Boolean(space && space.folders.includes(f.key));
+  const tier = (f: Folder) => {
+    const onHost = Boolean(hostId && f.host === hostId);
+    const inActive = inSpace(f);
+    if (onHost && inActive) return 0;
+    if (onHost) return 1;
+    if (inActive) return 2;
+    return 3;
+  };
+  const ordered = allFolders
+    .map((folder, index) => ({ folder, index, rank: tier(folder) }))
+    .sort((a, b) => a.rank - b.rank || a.index - b.index);
+  const seen = new Set<string>();
+  const out: Folder[] = [];
+  for (const { folder } of ordered) {
+    if (seen.has(folder.id)) continue;
+    seen.add(folder.id);
+    out.push(folder);
+  }
+  return out;
 }
 
 /** La clave de una tarea entre máquinas: el mismo id puede repetirse en dos. */

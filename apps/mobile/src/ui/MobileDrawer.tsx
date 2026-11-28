@@ -26,7 +26,7 @@ import { useAccount } from "../lib/account";
 import { ALPHA_DEMO, ALPHA_ORDINARY } from "../lib/alpha-mode";
 import { cardOf, familyTasks, marksOf } from "../lib/cards";
 import { useCustomization } from "../lib/customization";
-import { foldersForNewTask, taskInSpace, taskKey, type Folder, type Task } from "../lib/engine";
+import { taskInSpace, taskKey, workspaceProjects, type Folder, type Task } from "../lib/engine";
 import { folderByKey } from "../lib/folderIcon";
 import { lang, t, w } from "../lib/i18n";
 import { useInbox } from "../lib/inbox";
@@ -135,7 +135,7 @@ export function MobileDrawer({
   );
 
   const projects = useMemo(
-    () => foldersForNewTask(snapshot?.folders ?? [], space, undefined),
+    () => workspaceProjects(snapshot?.folders ?? [], space, undefined),
     [snapshot?.folders, space],
   );
 
@@ -148,7 +148,7 @@ export function MobileDrawer({
   }, [tasks]);
 
   const allAgents = useMemo(() => {
-    const raw = (snapshot?.agents ?? []).filter((a) => a.workspace);
+    const raw = snapshot?.agents ?? [];
     const label = (a: { name: string; displayName?: string | null }) => a.displayName || a.name;
     return orderDockAgents(raw, label);
   }, [snapshot?.agents]);

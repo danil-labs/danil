@@ -9,11 +9,11 @@ import { carryForNewTask } from "../../lib/carry";
 import {
   baseBranchesOf,
   createTask,
-  foldersForNewTask,
   runShell,
   shareSpace,
   suggestedDefaults,
   usableProviders,
+  workspaceProjects,
   type BranchList,
   type Folder,
 } from "../../lib/engine";
@@ -24,7 +24,6 @@ import { useMachines } from "../../lib/machines";
 import { store } from "../../lib/store";
 import { spaceName, useWorkspaces } from "../../lib/workspaces";
 import { AddFolderSheets, type AddFolderMode } from "../../ui/AddFolder";
-import { AgentAvatar } from "../../ui/AgentAvatar";
 import { BrandMark } from "../../ui/BrandMark";
 import { openTask } from "../../ui/components";
 import { Composer, SelectorChip, type Submission } from "../../ui/Composer";
@@ -66,7 +65,7 @@ export default function Home() {
   const [agent, setAgent] = useState<string | null>(null);
   const [branch, setBranch] = useState<string | null>(null);
   const [branches, setBranches] = useState<BranchList | null>(null);
-  const [picker, setPicker] = useState<"machine" | "folder" | "branch" | "agent" | AddFolderMode | null>(null);
+  const [picker, setPicker] = useState<"machine" | "folder" | "branch" | AddFolderMode | null>(null);
   const [note, setNote] = useState<string | null>(null);
   const [waking, setWaking] = useState(false);
   const [pending, setPending] = useState<string | null>(null);
@@ -78,7 +77,7 @@ export default function Home() {
   }, [params.folder, params.agent, params.host]);
 
   const host = hostsOfCurrent.find((h) => h.id === hostId) ?? preferred(hostsOfCurrent);
-  const folders = foldersForNewTask(snapshot?.folders ?? [], space, host?.id);
+  const folders = workspaceProjects(snapshot?.folders ?? [], space, host?.id);
   const target = folders.find((f) => f.id === folder) ?? folders[0] ?? null;
   const folderId = target?.id ?? "";
   const workspace = host ? (current?.members.get(host.id) ?? null) : null;
@@ -276,21 +275,6 @@ export default function Home() {
           onPress={() => setPicker("branch")}
         />
       ) : null}
-      {agents.length ? (
-        <SelectorChip
-          testID="pick-agent"
-          left={
-            chosenAgent ? (
-              <AgentAvatar name={chosenAgent} size={15} host={host?.id} folder={target?.id} />
-            ) : (
-              <Icon name="user-round" size={13} color={theme.textMuted} />
-            )
-          }
-          value={chosenAgent ?? t("new.agent")}
-          muted={!chosenAgent}
-          onPress={() => setPicker("agent")}
-        />
-      ) : null}
     </View>
   );
 
@@ -460,6 +444,7 @@ export default function Home() {
                     }
                     selected={f.id === target?.id}
                     onPress={() => {
+                      if (f.host !== host?.id && f.kind === "folder") setHostId(f.host);
                       setFolder(f.id);
                       setPicker(null);
                     }}
@@ -524,50 +509,6 @@ export default function Home() {
             ))
           ) : (
             <NoMatch />
-          );
-        }}
-      </Sheet>
-
-      <Sheet
-        visible={picker === "agent"}
-        title={t("new.agent")}
-        search={t("search.agents")}
-        onClose={() => setPicker(null)}
-      >
-        {(query) => {
-          const shown = agents.filter((a) => matches(query, a.name, a.description));
-          return (
-            <>
-              {query.trim() ? null : (
-                <SheetOption
-                  icon="user-round"
-                  label={t("new.no_agent")}
-                  selected={!chosenAgent}
-                  onPress={() => {
-                    setAgent(null);
-                    setPicker(null);
-                  }}
-                />
-              )}
-              {shown.length ? (
-                shown.map((a) => (
-                  <SheetOption
-                    key={a.name}
-                    testID={`agent-${a.name}`}
-                    left={<AgentAvatar name={a.name} size={22} />}
-                    label={a.name}
-                    detail={a.description}
-                    selected={chosenAgent === a.name}
-                    onPress={() => {
-                      setAgent(a.name);
-                      setPicker(null);
-                    }}
-                  />
-                ))
-              ) : (
-                <NoMatch />
-              )}
-            </>
           );
         }}
       </Sheet>

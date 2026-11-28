@@ -1009,7 +1009,7 @@ function Suggestions({ children }: { children: ReactNode }) {
   );
 }
 
-/** Un selector compacto sobre el cuadro de una tarea nueva: ícono, rótulo y su valor. */
+/** Un selector compacto y transparente sobre el cuadro de una tarea nueva: ícono, rótulo y su valor. */
 export function SelectorChip({ icon, left, label, value, onPress, testID, muted }: { icon?: Parameters<typeof Icon>[0]["name"]; left?: ReactNode; label?: string; value: string; onPress?: () => void; testID?: string; muted?: boolean }) {
   const theme = useTheme();
   return (
@@ -1017,7 +1017,8 @@ export function SelectorChip({ icon, left, label, value, onPress, testID, muted 
       testID={testID}
       disabled={!onPress}
       onPress={onPress}
-      style={({ pressed }) => [styles.selector, { borderColor: theme.border, backgroundColor: pressed ? theme.muted : theme.surface }]}
+      hitSlop={4}
+      style={({ pressed }) => [styles.selector, { opacity: pressed ? 0.55 : 1 }]}
     >
       {left ?? (icon ? <Icon name={icon} size={13} color={theme.textMuted} /> : null)}
       {label ? <Text style={{ color: theme.textMuted, fontSize: TEXT.label }}>{label}</Text> : null}
@@ -1068,5 +1069,5 @@ const styles = StyleSheet.create({
   suggestions: { maxHeight: 260, borderWidth: StyleSheet.hairlineWidth, borderRadius: 14, overflow: "hidden" },
   efforts: { flexDirection: "row", flexWrap: "wrap", gap: 8, paddingHorizontal: 18, paddingVertical: 8 },
   effort: { borderWidth: 1, borderRadius: 16, paddingHorizontal: 14, paddingVertical: 8 },
-  selector: { flexDirection: "row", alignItems: "center", gap: 5, borderWidth: StyleSheet.hairlineWidth, borderRadius: 14, paddingHorizontal: 10, height: 30 },
+  selector: { flexDirection: "row", alignItems: "center", gap: 5, backgroundColor: "transparent", borderWidth: 0, borderRadius: 10, paddingHorizontal: 6, height: 30 },
 });
