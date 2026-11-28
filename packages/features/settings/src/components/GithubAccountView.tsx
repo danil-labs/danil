@@ -2,7 +2,6 @@ import ExternalIcon from "lucide-solid/icons/external-link";
 import Plus from "lucide-solid/icons/plus";
 import { For, Show } from "solid-js";
 import { t } from "../../../../ui/src/lib/i18n";
-import { Badge } from "../../../../ui/src/Badge";
 import { Button } from "../../../../ui/src/Button";
 import { FailureNote } from "../../../../ui/src/Failure";
 import { Skeleton } from "../../../../ui/src/Skeleton";
@@ -14,13 +13,13 @@ import type { GithubAccountState } from "./GithubAccountTypes";
 
 export default function GithubAccount(props: {
   scope: string;
-  /** Hay una conexión local de GitHub en este workspace: con la cuenta vacía, se ofrece pasarla. */
+  /** Hay una conexión local de GitHub en este workspace: con la cuenta vacía, se ofrece conectar con la cuenta. */
   local: boolean;
   onState: (state: GithubAccountState) => void;
 }) {
   const conexion = createConexionDeGithub(props);
-  const { mode, waiting, openUrl, finishWaiting, available, connected, busy, connect, license, unavailable, credential, adoptNotice, reauthorize, installs, scopeOf, changeUrl, pendingHidden, setPendingHidden, installUrl, failure } = conexion;
-  const { AccountState, Initial, MachineChips } = createPartesDeGithub(conexion);
+  const { mode, waiting, openUrl, finishWaiting, available, connected, busy, connect, license, unavailable, account, adoptNotice, reauthorize, installs, scopeOf, changeUrl, installUrl, failure } = conexion;
+  const { AccountState, Initial } = createPartesDeGithub(conexion);
   return (
     <div data-github-account={mode()} class="contents">
       <Show when={waiting()}>
@@ -40,7 +39,7 @@ export default function GithubAccount(props: {
         )}
       </Show>
 
-      {/* Hay conexión local y la cuenta aún no tiene: pasarla es autorizar una vez. */}
+      {/* Hay conexión local y la cuenta aún no tiene: conectar con la cuenta es autorizar una vez. */}
       <Show when={available() && !connected() && props.local && !waiting()}>
         <SettingsRow label={t("providers.github.account.migrate")}>
           <Button size="compact" disabled={busy() !== null} onClick={() => void connect()}>
@@ -63,17 +62,15 @@ export default function GithubAccount(props: {
         </SettingsRow>
       </Show>
 
-      <Show when={mode() === "account" && connected() ? credential() : null}>
+      <Show when={mode() === "account" && connected() ? account() : null}>
         {(c) => (
           <>
             <SettingsRow
-              data-github-login={c().config.login}
-              lead={<Initial name={c().config.name ?? c().config.login} round />}
+              data-github-login={c().login ?? ""}
+              lead={<Initial name={c().login ?? "?"} round />}
               label={
                 <span class="inline-flex min-w-0 items-baseline gap-2">
-                  <Show when={c().config.name}>{(name) => <strong class="truncate font-semibold">{name()}</strong>}</Show>
-                  <span class={c().config.name ? "truncate font-mono text-xs text-neutral-500" : "truncate font-semibold"}>@{c().config.login}</span>
-                  <MachineChips machines={c().machines} />
+                  <span class="truncate font-semibold">@{c().login ?? ""}</span>
                 </span>
               }
               description={
@@ -117,14 +114,6 @@ export default function GithubAccount(props: {
                         </SettingsRow>
                       )}
                     </For>
-                    <Show when={list().install_pending && !pendingHidden()}>
-                      <SettingsRow class="pl-6" data-github-installation-pending="" label={<Badge tone="warning">{t("providers.github.account.pending")}</Badge>}>
-                        <span class="text-ui text-neutral-500">{t("providers.github.account.pending_admin")}</span>
-                        <Button variant="ghost" size="compact" onClick={() => setPendingHidden(true)}>
-                          {t("providers.github.account.pending_hide")}
-                        </Button>
-                      </SettingsRow>
-                    </Show>
                     <Show when={!license() ? installUrl() : null}>
                       {(url) => (
                         <SettingsRow

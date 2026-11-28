@@ -1,60 +1,40 @@
 /**
- * GitHub en la cuenta de Danil (computers, `/v1/workspaces/:id/github*`, rutas
- * de persona): una sola conexión por workspace que el Worker guarda y de la que
- * cada máquina pide su token. La web llama aquí directo con el JWT, aunque todas
- * las máquinas estén apagadas; la ventana pasa por los comandos del motor
- * (`github_account_*`), que devuelven las mismas formas.
+ * GitHub de la persona en Danil (servicio `credentials`, contrato
+ * `platform/credentials-v1`, rutas `/v1/credentials/github*` del borde): una sola
+ * conexión con la GitHub App de Danil, sin workspace. El alcance lo dan las
+ * instalaciones de la App en GitHub. La web y el teléfono llaman aquí directo; la
+ * ventana pasa por los comandos del motor (`github_account_*`), que devuelven el
+ * JSON de credentials tal cual.
  *
  * Sin APIs del DOM: `fetch` se inyecta (navegador, React Native, Node).
  */
 import { bearerCall, errorCodeOf } from "./api.ts";
 
-/** Una cuenta u organización elegida: `key` es su login en minúsculas. */
-export type GithubArea = { key: string; installation_id: number; repository_ids: number[] | null };
-
-export type GithubMachineState = "active" | "pending" | "removed" | "signed_in";
-
-/** Una máquina a la que el Worker ya le dio token (`credential_machines`). */
-export type GithubMachine = {
-  computer_id: string;
-  name: string | null;
-  state: GithubMachineState;
-  created_at: string | null;
-  last_seen_at: string | null;
+/** `GET /v1/credentials/github`: plano; sin conexión, todo `null` salvo `install_url`. */
+export type GithubStatus = {
+  connected: boolean;
+  status: "active" | "reauthorize" | null;
+  login: string | null;
+  avatar: string | null;
+  version: number | null;
+  install_url: string | null;
 };
-
-export type GithubConfig = { github_user_id: number | null; login: string; name: string | null; avatar: string | null; areas: GithubArea[] };
-
-/** La credencial `kind = github` con la forma común del contrato de credenciales (§ 3). */
-export type GithubCredential = {
-  id: string;
-  kind: "github";
-  label: string | null;
-  status: "active" | "reauthorize";
-  version: number;
-  config: GithubConfig;
-  machines: GithubMachine[];
-};
-
-export type GithubStatus = { connected: boolean; credential: GithubCredential | null; install_url: string | null };
 
 export type GithubInstallation = {
   key: string;
   installation_id: number;
   account: { login: string; type: string | null; avatar: string | null };
   repository_selection: "all" | "selected" | null;
-  /** La página de esa instalación en GitHub; un Worker anterior no la manda. */
+  /** La página de esa instalación en GitHub. */
   html_url: string | null;
-  repository_count: number | null;
 };
 
-/** `install_pending`: alguien pidió instalar la App en una organización y falta que una admin lo apruebe. */
-export type GithubInstallations = { installations: GithubInstallation[]; install_url: string | null; install_pending: boolean };
+export type GithubInstallations = { installations: GithubInstallation[]; install_url: string | null };
 
-/** `opened`: el motor ya abrió el navegador (escritorio); el Worker nunca lo dice. */
+/** `opened`: el motor ya abrió el navegador (escritorio); el borde nunca lo dice. */
 export type GithubAuthorize = { url: string; expires_at: string | null; opened: boolean };
 
-/** La respuesta de una ruta de GitHub; `failed` conserva el código del Worker (`github_not_connected`, `license_required`…). */
+/** La respuesta de una ruta de GitHub; `failed` conserva el `code` del problema (`github_not_connected`, `github_reauthorize`…). */
 export type GithubAnswer<T> =
   | { kind: "ok"; value: T }
   | { kind: "unauthorized" }
@@ -65,18 +45,24 @@ export type GithubFetch = (
   init?: { method?: string; headers?: Record<string, string>; body?: string },
 ) => Promise<{ status: number; ok: boolean; json(): Promise<unknown> }>;
 
-/** A dónde hablar y con qué token: el JWT en la web y el teléfono. */
+/** A dónde hablar y con qué token: el JWT en el teléfono; en la web, la cookie (`webCredentialSource`). */
 export type GithubSource = { endpoint: string; getToken: () => Promise<string>; fetch?: GithubFetch };
 
 const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
 const str = (v: unknown): string | null => (typeof v === "string" && v ? v : null);
 const num = (v: unknown): number | null => (typeof v === "number" && Number.isFinite(v) ? v : null);
 
+/** El `code` de `application/problem+json`; `{ error: { code } }` si viene del transporte del borde. */
+function problemCodeOf(body: unknown): string | null {
+  if (isObj(body) && str(body.code)) return body.code as string;
+  return errorCodeOf(body) ?? null;
+}
+
 async function call<T>(source: GithubSource, method: string, path: string, read: (body: unknown) => T, body?: unknown): Promise<GithubAnswer<T>> {
   const response = await bearerCall(source, method, path, body);
   if (!response) return { kind: "failed", status: null, code: null };
   const { json } = response;
-  const code = errorCodeOf(json) ?? null;
+  const code = problemCodeOf(json);
   if (response.status === 401) return { kind: "unauthorized" };
   if (!response.ok) return { kind: "failed", status: response.status, code };
   try {
@@ -86,52 +72,18 @@ async function call<T>(source: GithubSource, method: string, path: string, read:
   }
 }
 
-function areaOf(raw: unknown): GithubArea | null {
-  if (!isObj(raw) || !str(raw.key) || num(raw.installation_id) === null) return null;
-  const ids = Array.isArray(raw.repository_ids) ? raw.repository_ids.filter((n): n is number => typeof n === "number") : null;
-  return { key: raw.key as string, installation_id: raw.installation_id as number, repository_ids: ids };
-}
-
-const MACHINE_STATES = new Set(["active", "pending", "removed", "signed_in"]);
-
-function machineOf(raw: unknown): GithubMachine | null {
-  if (!isObj(raw) || !str(raw.computer_id)) return null;
-  return {
-    computer_id: raw.computer_id as string,
-    name: str(raw.name),
-    state: (MACHINE_STATES.has(raw.state as string) ? raw.state : "active") as GithubMachineState,
-    created_at: str(raw.created_at),
-    last_seen_at: str(raw.last_seen_at),
-  };
-}
-
-/** Lee la credencial de GitHub del Worker o del motor; null si no trae lo mínimo. */
-export function githubCredentialOf(raw: unknown): GithubCredential | null {
-  if (!isObj(raw) || !str(raw.id)) return null;
-  const config = isObj(raw.config) ? raw.config : {};
-  const login = str(config.login) ?? str(raw.label) ?? "";
-  return {
-    id: raw.id as string,
-    kind: "github",
-    label: str(raw.label),
-    status: raw.status === "reauthorize" ? "reauthorize" : "active",
-    version: num(raw.version) ?? 0,
-    config: {
-      github_user_id: num(config.github_user_id),
-      login,
-      name: str(config.name),
-      avatar: str(config.avatar),
-      areas: (Array.isArray(config.areas) ? config.areas : []).map(areaOf).filter((a): a is GithubArea => a !== null),
-    },
-    machines: (Array.isArray(raw.machines) ? raw.machines : []).map(machineOf).filter((m): m is GithubMachine => m !== null),
-  };
-}
-
-/** `GET …/github` o `github_account_status`. Sin credencial no hay conexión, diga lo que diga `connected`. */
+/** `GET /v1/credentials/github` o `github_account_status`. */
 export function githubStatusOf(raw: unknown): GithubStatus {
   if (!isObj(raw)) throw new Error("bad_github_status");
-  const credential = githubCredentialOf(raw.credential);
-  return { connected: raw.connected === true && credential !== null, credential, install_url: str(raw.install_url) };
+  const connected = raw.connected === true;
+  return {
+    connected,
+    status: !connected ? null : raw.status === "reauthorize" ? "reauthorize" : "active",
+    login: str(raw.login),
+    avatar: str(raw.avatar),
+    version: num(raw.version),
+    install_url: str(raw.install_url),
+  };
 }
 
 export function githubInstallationsOf(raw: unknown): GithubInstallations {
@@ -147,11 +99,10 @@ export function githubInstallationsOf(raw: unknown): GithubInstallations {
         account: { login: str(account.login) ?? (i.key as string), type: str(account.type), avatar: str(account.avatar) },
         repository_selection: selection,
         html_url: str(i.html_url),
-        repository_count: num(i.repository_count),
       },
     ];
   });
-  return { installations, install_url: str(raw.install_url), install_pending: raw.install_pending === true };
+  return { installations, install_url: str(raw.install_url) };
 }
 
 export function githubAuthorizeOf(raw: unknown): GithubAuthorize {
@@ -159,51 +110,28 @@ export function githubAuthorizeOf(raw: unknown): GithubAuthorize {
   return { url: raw.url as string, expires_at: str(raw.expires_at), opened: raw.opened === true };
 }
 
-const routeOf = (workspace: string) => `/v1/workspaces/${encodeURIComponent(workspace)}/github`;
-const credentialRoute = (workspace: string, credential: string, computer: string) =>
-  `/v1/credentials/workspaces/${encodeURIComponent(workspace)}/accounts/${encodeURIComponent(credential)}/machines/${encodeURIComponent(computer)}`;
-const credentialOrThrow = (body: unknown) => {
-  const c = githubCredentialOf(isObj(body) ? body.credential : null);
-  if (!c) throw new Error("bad_credential");
-  return c;
-};
+const ROUTE = "/v1/credentials/github";
 
-/** Si el workspace tiene GitHub en la cuenta, de quién y en qué máquinas. */
-export function githubStatus(source: GithubSource, workspace: string) {
-  return call(source, "GET", routeOf(workspace), githubStatusOf);
+/** Si la persona tiene GitHub conectado, con qué cuenta. */
+export function githubStatus(source: GithubSource) {
+  return call(source, "GET", ROUTE, githubStatusOf);
 }
 
 /**
  * La URL de GitHub donde la persona aprueba. `returnTo` es a dónde vuelve el
- * navegador (un origen permitido por el Worker); sin él, la página «ya puedes
- * cerrar esta pestaña» del Worker.
+ * navegador (un origen permitido por credentials); sin él, la página «ya puedes
+ * cerrar esta pestaña».
  */
-export function githubAuthorize(source: GithubSource, workspace: string, returnTo?: string) {
-  return call(source, "POST", `${routeOf(workspace)}/authorize`, githubAuthorizeOf, returnTo ? { return_to: returnTo } : {});
+export function githubAuthorize(source: GithubSource, returnTo?: string) {
+  return call(source, "POST", `${ROUTE}/authorize`, githubAuthorizeOf, returnTo ? { return_to: returnTo } : {});
 }
 
 /** Las cuentas y organizaciones donde está instalada la App, y dónde instalarla en otra. */
-export function githubInstallations(source: GithubSource, workspace: string) {
-  return call(source, "GET", `${routeOf(workspace)}/installations`, githubInstallationsOf);
+export function githubInstallations(source: GithubSource) {
+  return call(source, "GET", `${ROUTE}/installations`, githubInstallationsOf);
 }
 
-/** Cambia las organizaciones que alcanza el workspace; sube la versión de la credencial. */
-export function setGithubAreas(source: GithubSource, workspace: string, areas: GithubArea[]) {
-  const body = areas.map((a) => (a.repository_ids ? a : { key: a.key, installation_id: a.installation_id }));
-  return call(source, "PUT", `${routeOf(workspace)}/areas`, credentialOrThrow, { areas: body });
-}
-
-/** Revoca los tokens emitidos y borra la conexión del workspace. */
-export function disconnectGithub(source: GithubSource, workspace: string) {
-  return call(source, "DELETE", routeOf(workspace), () => null);
-}
-
-/** Le quita GitHub a una máquina (revoca su token) con la ruta común de credenciales. */
-export function removeGithubMachine(source: GithubSource, workspace: string, credential: string, computer: string) {
-  return call(source, "DELETE", credentialRoute(workspace, credential, computer), credentialOrThrow);
-}
-
-/** Se lo vuelve a dar: la máquina pide token de nuevo en su próximo uso. */
-export function restoreGithubMachine(source: GithubSource, workspace: string, credential: string, computer: string) {
-  return call(source, "POST", `${credentialRoute(workspace, credential, computer)}/restore`, credentialOrThrow);
+/** La única baja: revoca los tokens emitidos y borra la conexión. */
+export function disconnectGithub(source: GithubSource) {
+  return call(source, "DELETE", ROUTE, () => null);
 }

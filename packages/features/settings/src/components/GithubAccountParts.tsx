@@ -1,7 +1,6 @@
-import type { GithubMachine } from "../../../../platform-client/src/github.ts";
 import Ellipsis from "lucide-solid/icons/ellipsis";
 import ExternalIcon from "lucide-solid/icons/external-link";
-import { For, Show } from "solid-js";
+import { Show } from "solid-js";
 import { t } from "../../../../ui/src/lib/i18n";
 import { Badge } from "../../../../ui/src/Badge";
 import { Button } from "../../../../ui/src/Button";
@@ -10,7 +9,7 @@ import { PLANS_URL } from "./GithubAccountTypes";
 import type { createConexionDeGithub } from "./GithubAccountConnection";
 
 export function createPartesDeGithub(conexion: ReturnType<typeof createConexionDeGithub>) {
-  const { reauthorize, license, unavailable, busy, check, disconnect, connect, openUrl, machineName, machine } = conexion;
+  const { reauthorize, license, unavailable, busy, check, disconnect, connect, openUrl } = conexion;
   const Initial = (p: { name: string; round?: boolean }) => (
     <span
       aria-hidden="true"
@@ -69,60 +68,5 @@ export function createPartesDeGithub(conexion: ReturnType<typeof createConexionD
     </Show>
   );
 
-  /**
-   * Las máquinas donde está en uso, como chips junto a la cuenta (el `Badge
-   * forma="dato"` de Proveedores de IA): hasta 3 y «+N»; el `title` da todas.
-   * Clic en un chip: su única acción, quitar o volver a poner.
-   */
-  function MachineChips(p: { machines: GithubMachine[] }) {
-    const shown = () => p.machines.slice(0, 3);
-    const rest = () => p.machines.length - shown().length;
-    const all = () => p.machines.map(machineName).join(", ");
-    return (
-      <Show when={p.machines.length > 0}>
-        <span class="inline-flex min-w-0 flex-wrap items-center gap-1" data-github-machines="" title={all()}>
-          <For each={shown()}>
-            {(m) => (
-              <DropdownMenu>
-                <DropdownMenuTrigger
-                  as="button"
-                  type="button"
-                  class="rounded-sm"
-                  data-github-machine={m.computer_id}
-                  aria-label={machineName(m)}
-                  disabled={busy() !== null}
-                >
-                  <Badge forma="dato" class={m.state === "removed" ? "shrink-0 opacity-60" : "shrink-0"}>
-                    {machineName(m)}
-                  </Badge>
-                </DropdownMenuTrigger>
-                <DropdownMenuContent class="z-[90]" data-owns-escape>
-                  <DropdownMenuItem disabled={busy() !== null} onSelect={() => void machine(m, m.state === "removed")}>
-                    {m.state === "removed" ? t("providers.github.account.machine_restore") : t("providers.github.account.machine_remove")}
-                  </DropdownMenuItem>
-                </DropdownMenuContent>
-              </DropdownMenu>
-            )}
-          </For>
-          <Show when={rest() > 0}>
-            <DropdownMenu>
-              <DropdownMenuTrigger as="button" type="button" class="rounded-sm" aria-label={all()} disabled={busy() !== null}>
-                <Badge forma="dato" class="shrink-0">+{rest()}</Badge>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent class="z-[90]" data-owns-escape>
-                <For each={p.machines.slice(3)}>
-                  {(m) => (
-                    <DropdownMenuItem disabled={busy() !== null} onSelect={() => void machine(m, m.state === "removed")}>
-                      {machineName(m)} · {m.state === "removed" ? t("providers.github.account.machine_restore") : t("providers.github.account.machine_remove")}
-                    </DropdownMenuItem>
-                  )}
-                </For>
-              </DropdownMenuContent>
-            </DropdownMenu>
-          </Show>
-        </span>
-      </Show>
-    );
-  }
-  return { AccountState, Initial, MachineChips };
+  return { AccountState, Initial };
 }

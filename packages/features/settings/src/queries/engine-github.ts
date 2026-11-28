@@ -1,5 +1,5 @@
 import { callEngine, type InvokeArgs, type InvokeOptions } from "../../../../engine-client/src/client.ts";
-export { githubAuthorizeOf, githubCredentialOf, githubInstallationsOf, githubStatusOf } from "../../../../platform-client/src/github.ts";
+export { githubAuthorizeOf, githubInstallationsOf, githubStatusOf } from "../../../../platform-client/src/github.ts";
 
 export function accountCredentialRemoveMachine<res = unknown>(args?: InvokeArgs, options?: InvokeOptions): Promise<res> {
   return callEngine<res>("account_credential_remove_machine", args, options);
