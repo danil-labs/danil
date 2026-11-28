@@ -12,6 +12,7 @@ import {
 } from "../../../ui/src/lib/sidebarView";
 import { flattenTasks, folderCounts } from "./sidebarTasks";
 import { machineName, machines } from "../../../features/machines/src/queries/store";
+import { effectiveSidebarView } from "./sidebar-view-key";
 import type { SessionRow, SidebarProps } from "./sidebar-rows";
 
 /** Las tareas del riel: sus carpetas, su vista y los grupos que se pintan. */
@@ -55,11 +56,9 @@ export function createTareasDelRiel(props: SidebarProps) {
    * tareas. Si ninguna sigue, son todas: un filtro que deja la lista vacía sin
    * decir por qué parece que se borró el trabajo.
    */
-  const vistaEfectiva = createMemo<SidebarView>(() => {
-    const v = vista();
-    const carpetas = v.folders.filter((f) => (cuentas().get(f) ?? 0) > 0);
-    return carpetas.length === v.folders.length ? v : { ...v, folders: carpetas };
-  });
+  const vistaEfectiva = createMemo<SidebarView>(() =>
+    effectiveSidebarView(vista(), cuentas(), props.loadingWorkspace),
+  );
   const gitCandidates = createMemo(() => applySidebarView(todas().map(task => task.row), { ...vistaEfectiva(), group: "none" }, {
     live: [], approving: [], folderOf: row => carpetaDe(row.id),
   })[0].tasks);

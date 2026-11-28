@@ -10,6 +10,7 @@ import { ariaDeAtajo } from "../../../ui/src/lib/shortcuts";
 import { cn } from "../../../ui/src/lib/utils";
 import { KeyedList } from "../../../ui/src/KeyedList";
 import { Pressable } from "../../../ui/src/Pressable";
+import { Skeleton } from "../../../ui/src/Skeleton";
 import { TeclaDeAtajo } from "../../../ui/src/Shortcut";
 import {
   SidebarContent,
@@ -100,26 +101,35 @@ export default function Sidebar(props: SidebarProps) {
   /** La misma lista, montada en dos sitios: expandida y en el desplegable. */
   const Lista = () => (
     <div data-sidebar-tasks class="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-1 rounded-[14px]">
-      <Show when={props.clon}>{(c) => <FilaDeClon clon={c()} />}</Show>
+      <Show
+        when={!props.loadingWorkspace}
+        fallback={
+          <div class="px-1 py-0.5" data-sidebar-loading="">
+            <Skeleton filas={5} class="h-9 rounded-lg" />
+          </div>
+        }
+      >
+        <Show when={props.clon}>{(c) => <FilaDeClon clon={c()} />}</Show>
 
-      <Show when={todas().length === 0 && !hayCarpetasVacias()}>
-        <Show
-          when={props.projects.length === 0}
-          fallback={<p class="m-0 px-2 pt-1 text-xs text-neutral-500" data-sidebar-empty="">{t("shell.sidebar.empty")}</p>}
-        >
-          <Show when={props.escritorio}>
-            <p class="m-0 px-2 pt-1 text-xs text-neutral-500" data-desk-empty="">
-              {t("spaces.rail.empty", { name: props.escritorio ?? "" })}
-            </p>
+        <Show when={todas().length === 0 && !hayCarpetasVacias()}>
+          <Show
+            when={props.projects.length === 0}
+            fallback={<p class="m-0 px-2 pt-1 text-xs text-neutral-500" data-sidebar-empty="">{t("shell.sidebar.empty")}</p>}
+          >
+            <Show when={props.escritorio}>
+              <p class="m-0 px-2 pt-1 text-xs text-neutral-500" data-desk-empty="">
+                {t("spaces.rail.empty", { name: props.escritorio ?? "" })}
+              </p>
+            </Show>
           </Show>
         </Show>
-      </Show>
 
-      <Show when={todas().length > 0 && grupos().every((g) => g.tasks.length === 0)}>
-        <p class="m-0 px-2 pt-1 text-xs text-neutral-500" data-sidebar-filtered-empty="">{t("shell.sidebar.filter_empty")}</p>
-      </Show>
+        <Show when={todas().length > 0 && grupos().every((g) => g.tasks.length === 0)}>
+          <p class="m-0 px-2 pt-1 text-xs text-neutral-500" data-sidebar-filtered-empty="">{t("shell.sidebar.filter_empty")}</p>
+        </Show>
 
-      <KeyedList each={grupos()} by={groupKey}>{(g) => <Grupo grupo={g()} />}</KeyedList>
+        <KeyedList each={grupos()} by={groupKey}>{(g) => <Grupo grupo={g()} />}</KeyedList>
+      </Show>
     </div>
   );
 
