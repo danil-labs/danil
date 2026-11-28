@@ -6,20 +6,23 @@ import { sameSite } from "../../../ui/src/lib/panels";
 import { type Layout, type PanelGroup, type PanelSite as SitioDePanel, type Side as PanelSide } from "../../../ui/src/lib/panels-types.ts";
 import { moviendoHueco } from "../../../ui/src/lib/sites";
 import { type Superficie } from "../../../ui/src/lib/surfaces.ts";
-import { fileTabId, type ArtifactTab, type FileTab, type ScreenTab, type SiteTab } from "../../../ui/src/lib/tabs";
+import { fileTabId, type ArtifactTab, type FileTab, type PluginTab, type ScreenTab, type SiteTab } from "../../../ui/src/lib/tabs";
 import { type ContentTab, type Tab } from "../../../ui/src/lib/tabs-types.ts";
-import { type TaskFilesPanel, type TaskFilesSide, type TaskSideMode } from "../../../ui/src/lib/taskFiles.ts";
+import { taskSideLayout, taskSideUsesSplitWidth, type TaskFiles } from "../../../ui/src/lib/taskFiles.ts";
 import { cn } from "../../../ui/src/lib/utils";
 import VisorDeArtefacto from "../../../features/artifacts/src/screens/ArtifactViewer";
 import { type PermissionRequest } from "../../../features/chat/src/screens/Chat.tsx";
-import { taskFilesWidth } from "../../../features/code/src/screens/TaskFilesRow";
-import { TaskSide, TaskSideShell } from "../../../features/code/src/screens/TaskSide";
+import { taskSideWidth } from "../../../features/code/src/screens/TaskFilesRow";
+import { createDockMotion, isCompactDock, TaskSideShell } from "../../../features/code/src/screens/TaskSide";
 import { type createSessionMutations as T_createSessionMutations } from "../../../features/projects/src";
 import { type SessionRow } from "../../../features/projects/src/screens/Sessions.tsx";
 import Sitio from "../../../features/sites/src/screens/Site";
 import { openMachineScreen } from "../../../host/src/platform";
 import { BELOW_LOCATION } from "../../../host/src/window";
+import { activeWorkspaceContext, displayWorkspaceContext } from "../../../session/src/workspace-context";
 import { materialDeProyecto, visoresDeCodigo } from "../featureSlots";
+import PluginFrame from "../shell/PluginFrame";
+import { resolveActivePlatformContext } from "../shell/session-groups";
 import { UsagePanel } from "../shell/UsageTool";
 import { createFreeRouterConsent, renderImage, renderPdf, renderTable } from "./chatSlots";
 import { Screen, TaskFilesCard, VisorDeArchivo, VistaDeProyecto } from "./lazy-screens";
@@ -27,7 +30,7 @@ import { For, Index, Match, Show, Suspense, Switch, createEffect, createSignal, 
 
 
 /** Lo que el bloque usaba del cuerpo de App. */
-export type CeldasDeContenidoDeps = { PanelDeChat: (pp: { sesion: string | null; proyecto?: string | null; soloLectura?: boolean; }) => JSX.Element; abrirSesion: (proyecto: string, id: string, activar?: string, propagateError?: boolean) => Promise<void>; adjuntarAlProyecto: (id: string, source: string) => Promise<void>; agent: Accessor<string>; agents: Accessor<Agent[]>; anchoDeArchivos: Accessor<number>; anchoDelArbol: Accessor<number>; archivosDeTarea: { panel: (task: string) => TaskFilesPanel; setOpen: (task: string, open: boolean) => void; present: (task: string, mode: TaskSideMode) => void; toggle: (task: string) => void; setExpanded: (task: string, expanded: boolean) => void; setTree: (task: string, tree: boolean) => void; setSide: (task: string, side: TaskFilesSide) => void; open: (task: string, file: { tree: string; path: string; changes: boolean; changed?: boolean; pinned?: boolean; }) => void; pin: (task: string, id: string) => void; activate: (task: string, id: string) => void; setDirty: (task: string, id: string, dirty: boolean) => void; close: (task: string, ids: string[]) => string[]; renamed: (task: string, tree: string, from: string, to: string) => void; removed: (task: string, tree: string, path: string) => void; dirtyOf: (task: string) => string[]; forget: (task: string) => void; }; carpetaDelProyecto: () => string | null; carpetaEditable: (id: string, dir: string | null) => Promise<void>; celdaDe: (id: string) => { "grid-column": string; "grid-row": string; } | undefined; cerrarPestanasYa: (ids: string[]) => void; claveAbierta: () => string; compacta: Accessor<boolean>; consumo: ReturnType<typeof createUsage>; deleteTask: (project: string, id: string, members?: number) => void; draftBases: Accessor<Record<string, string>>; editorDeletionLocked: (id: string) => boolean; estiloDeLaCelda: (sitio: SitioDePanel | null) => { "grid-column": string; "grid-row": string; } | undefined; etaparSesion: ReturnType<typeof T_createSessionMutations>["etaparSesion"]; fijarSesion: (proyecto: string, id: string, pinned: boolean) => Promise<void>; hablarConEncargado: (enProyecto: string, name: string) => void; idsDeContenido: Accessor<string[]>; llaveDeBorrador: (proyecto: string | undefined) => string; llevaTiraInterior: (sitio: SitioDePanel | null | undefined) => boolean; mandarVentana: (sitio: SitioDePanel) => void; materialPedido: Accessor<string | null>; modelosParaAgentes: Accessor<{ superficies: Superficie[]; catalogos: CatalogosDeModelos; }>; moverSesion: (de: string, id: string, a: string) => Promise<void>; nuevaSesion: (enProyecto?: string) => void; paneles: { columns: Accessor<PanelGroup[][]>; widths: Accessor<number[]>; heights: Accessor<number[]>; rowCount: () => number; activeSite: Accessor<SitioDePanel>; sites: () => SitioDePanel[]; siteOf: (id: string) => SitioDePanel | null; groupAt: (site: SitioDePanel) => PanelGroup | null; groupCount: () => number; rowsPerColumn: () => number[]; isSplit: () => boolean; canSplit: () => boolean; tabsAt: (site: SitioDePanel) => string[]; activeTabAt: (site: SitioDePanel) => string | null; isVisible: (id: string) => boolean; focus(site: SitioDePanel): void; showDraft(): void; activate(id: string): void; renameTabs(pairs: [string, string][]): void; placeLikeStrip(ids: string[], strip: string[]): void; sync(ids: string[]): boolean; close(id: string): string | null; move: (id: string, a: SitioDePanel, index?: number) => boolean; split: (id: string) => boolean; canSplitAt: (id: string, reference: SitioDePanel, side: PanelSide, unplaced?: boolean) => boolean; splitAt: (id: string, reference: SitioDePanel, side: PanelSide) => boolean; join: () => boolean; resizeColumns(i: number, a: number, b: number): void; resizeRows(i: number, a: number, b: number): void; layout: () => Layout; restore(layout: Layout | null, live: readonly string[]): void; bindTo(workspace: string | null, space: string | null): void; reset(): void; }; permissions: Accessor<PermissionRequest[]>; pestanas: { pinned: Accessor<ReadonlySet<string>>; isPinned: (id: string) => boolean; pin: (id: string) => void; restorable: () => string[]; replacePreviews(groups: readonly (readonly string[])[], visible: readonly (string | null)[]): void; open: Accessor<Tab[]>; active: Accessor<string | null>; activeTab: () => Tab | null; load(ws: string | null, desk?: string | null): string | null; ensure(p: { id: string; project: string; titulo: string; }): void; commitDraft(draft: string, p: { id: string; project: string; titulo: string; }): void; openScreen(machine: string, title: string): void; openContent(p: ContentTab): void; activate: (id: string | null) => void; close: (id: string) => Tab | null; closeMany: (ids: readonly string[], opts?: { remember?: boolean; }) => Tab | null; canReopen: () => boolean; reopen(alive: (p: Tab) => boolean): Tab | null; attachPreviewFiles: (project: string, session: string, tree: string) => [string, string][]; renameFiles: (session: string, tree: string, from: string, end: string) => [string, string][]; navigate(id: string, url: string): void; moveToProject(session: string, project: string): void; markChanged: (id: string) => void; dirty: Accessor<ReadonlySet<string>>; setDirty: (id: string, dirty: boolean) => void; registerSaver: (id: string, save: (() => Promise<boolean>) | null) => void; dirtyTabsToClose: (ids: string | readonly string[]) => FileTab[]; saveFiles: (ids: string[]) => Promise<boolean>; sync(find: (id: string) => { project: string; titulo: string; } | null): string[]; }; project: Accessor<string>; projectList: Accessor<Project[]>; proyectoDeLaVista: () => Project | null; quitarDelProyecto: (id: string, source: string) => Promise<void>; renombrarSesion: (proyecto: string, id: string, title: string) => Promise<boolean>; sesionesConEstado: () => { [k: string]: SessionRow[]; }; sessionId: Accessor<string | null>; setMaterialPedido: Setter<string | null>; setSettings: Setter<string | null>; sitiosEnBlanco: () => SitioDePanel[]; sources: Accessor<Source[]>; tapadoPorElProyecto: (sitio: SitioDePanel | null | undefined) => boolean; vivas: Accessor<string[]>; workspaceActivo: Accessor<string | null> };
+export type CeldasDeContenidoDeps = { PanelDeChat: (pp: { sesion: string | null; proyecto?: string | null; soloLectura?: boolean; inline?: boolean; }) => JSX.Element; abrirSesion: (proyecto: string, id: string, activar?: string, propagateError?: boolean) => Promise<void>; adjuntarAlProyecto: (id: string, source: string) => Promise<void>; agent: Accessor<string>; agents: Accessor<Agent[]>; anchoDeArchivos: Accessor<number>; anchoDelArbol: Accessor<number>; archivosDeTarea: TaskFiles; carpetaDelProyecto: () => string | null; carpetaEditable: (id: string, dir: string | null) => Promise<void>; celdaDe: (id: string) => { "grid-column": string; "grid-row": string; } | undefined; cerrarPestanasYa: (ids: string[]) => void; claveAbierta: () => string; compacta: Accessor<boolean>; consumo: ReturnType<typeof createUsage>; deleteTask: (project: string, id: string, members?: number) => void; draftBases: Accessor<Record<string, string>>; editorDeletionLocked: (id: string) => boolean; estiloDeLaCelda: (sitio: SitioDePanel | null) => { "grid-column": string; "grid-row": string; } | undefined; etaparSesion: ReturnType<typeof T_createSessionMutations>["etaparSesion"]; fijarSesion: (proyecto: string, id: string, pinned: boolean) => Promise<void>; hablarConEncargado: (enProyecto: string, name: string) => void; idsDeContenido: Accessor<string[]>; llaveDeBorrador: (proyecto: string | undefined) => string; llevaTiraInterior: (sitio: SitioDePanel | null | undefined) => boolean; mandarVentana: (sitio: SitioDePanel) => void; materialPedido: Accessor<string | null>; modelosParaAgentes: Accessor<{ superficies: Superficie[]; catalogos: CatalogosDeModelos; }>; moverSesion: (de: string, id: string, a: string) => Promise<void>; nuevaSesion: (enProyecto?: string) => void; paneles: { columns: Accessor<PanelGroup[][]>; widths: Accessor<number[]>; heights: Accessor<number[]>; rowCount: () => number; activeSite: Accessor<SitioDePanel>; sites: () => SitioDePanel[]; siteOf: (id: string) => SitioDePanel | null; groupAt: (site: SitioDePanel) => PanelGroup | null; groupCount: () => number; rowsPerColumn: () => number[]; isSplit: () => boolean; canSplit: () => boolean; tabsAt: (site: SitioDePanel) => string[]; activeTabAt: (site: SitioDePanel) => string | null; isVisible: (id: string) => boolean; focus(site: SitioDePanel): void; showDraft(): void; activate(id: string): void; renameTabs(pairs: [string, string][]): void; placeLikeStrip(ids: string[], strip: string[]): void; sync(ids: string[]): boolean; close(id: string): string | null; move: (id: string, a: SitioDePanel, index?: number) => boolean; split: (id: string) => boolean; canSplitAt: (id: string, reference: SitioDePanel, side: PanelSide, unplaced?: boolean) => boolean; splitAt: (id: string, reference: SitioDePanel, side: PanelSide) => boolean; join: () => boolean; resizeColumns(i: number, a: number, b: number): void; resizeRows(i: number, a: number, b: number): void; layout: () => Layout; restore(layout: Layout | null, live: readonly string[]): void; bindTo(workspace: string | null, space: string | null): void; reset(): void; }; permissions: Accessor<PermissionRequest[]>; pestanas: { pinned: Accessor<ReadonlySet<string>>; isPinned: (id: string) => boolean; pin: (id: string) => void; restorable: () => string[]; replacePreviews(groups: readonly (readonly string[])[], visible: readonly (string | null)[]): void; open: Accessor<Tab[]>; active: Accessor<string | null>; activeTab: () => Tab | null; load(ws: string | null, desk?: string | null): string | null; ensure(p: { id: string; project: string; titulo: string; }): void; commitDraft(draft: string, p: { id: string; project: string; titulo: string; }): void; openScreen(machine: string, title: string): void; openContent(p: ContentTab): void; activate: (id: string | null) => void; close: (id: string) => Tab | null; closeMany: (ids: readonly string[], opts?: { remember?: boolean; }) => Tab | null; canReopen: () => boolean; reopen(alive: (p: Tab) => boolean): Tab | null; attachPreviewFiles: (project: string, session: string, tree: string) => [string, string][]; renameFiles: (session: string, tree: string, from: string, end: string) => [string, string][]; navigate(id: string, url: string): void; moveToProject(session: string, project: string): void; markChanged: (id: string) => void; dirty: Accessor<ReadonlySet<string>>; setDirty: (id: string, dirty: boolean) => void; registerSaver: (id: string, save: (() => Promise<boolean>) | null) => void; dirtyTabsToClose: (ids: string | readonly string[]) => FileTab[]; saveFiles: (ids: string[]) => Promise<boolean>; sync(find: (id: string) => { project: string; titulo: string; } | null): string[]; }; project: Accessor<string>; projectList: Accessor<Project[]>; proyectoDeLaVista: () => Project | null; quitarDelProyecto: (id: string, source: string) => Promise<void>; renombrarSesion: (proyecto: string, id: string, title: string) => Promise<boolean>; sesionesConEstado: () => { [k: string]: SessionRow[]; }; sessionId: Accessor<string | null>; setMaterialPedido: Setter<string | null>; setSettings: Setter<string | null>; sitiosEnBlanco: () => SitioDePanel[]; sources: Accessor<Source[]>; tapadoPorElProyecto: (sitio: SitioDePanel | null | undefined) => boolean; vivas: Accessor<string[]>; workspaceActivo: Accessor<string | null> };
 
 /** Movido tal cual de packages/shell/src/app/App.tsx (líneas 2001–2291, tarea 2.5). Lo que usaba del cuerpo de App llega por `deps`. */
 export function createCeldasDeContenido(deps: CeldasDeContenidoDeps) {
@@ -116,38 +119,70 @@ export function createCeldasDeContenido(deps: CeldasDeContenidoDeps) {
         )}
       </Index>
 
-      {/* Los archivos base de la carpeta, antes de que exista la tarea: el mismo panel, leído del proyecto. */}
+      {/* Los archivos base de la carpeta, antes de que exista la tarea: el mismo panel acoplado con animación fluida. */}
       <Index each={sitiosEnBlanco()}>
         {(sitio) => {
           const llave = () => (carpetaDelProyecto() ? llaveDeBorrador(project()) : "");
           const panel = () => archivosDeTarea.panel(llave());
           const [usado, setUsado] = createSignal(false);
-          createEffect(() => { if (llave() && panel().open) setUsado(true); });
-          const cubre = () => panel().expanded || paneles.isSplit() || compacta();
-          const visible = () => !!llave() && panel().open && !tapadoPorElProyecto(sitio());
-          const ancho = () => (cubre() ? undefined : taskFilesWidth(panel().tabs.length > 0, anchoDeArchivos(), anchoDelArbol()));
+          createEffect(() => { if (llave() && panel().dock !== "none") setUsado(true); });
+          const narrow = () => paneles.isSplit() || compacta();
+          const layout = () => (llave() ? taskSideLayout(panel(), narrow()) : "closed");
+          const tabVisible = () => !tapadoPorElProyecto(sitio());
+          const visible = () => layout() !== "closed" && tabVisible();
+          const renderedDock = createDockMotion(() => panel().dock, visible);
+          const isCompact = () => isCompactDock(renderedDock());
+          const isFullWidth = () => layout() === "files-expanded" || layout() === "panel-full";
+          const ancho = () => {
+            if (!visible()) return "0px";
+            if (isFullWidth()) return "100%";
+            return taskSideWidth(layout(), taskSideUsesSplitWidth(panel()), anchoDeArchivos(), anchoDelArbol());
+          };
           return (
-            <Show when={usado() && project()}>
-              {(proyecto) => (
-                <div class={cn("pointer-events-none z-10 flex min-h-0 min-w-0 justify-self-end pr-2 pb-2 *:pointer-events-auto", BELOW_LOCATION)}
-                  classList={{ hidden: !visible(), "w-full pl-2": cubre(), "mt-[30px]": llevaTiraInterior(sitio()), "transition-[width] duration-200 ease-out": !moviendoHueco() }}
-                  style={{ ...estiloDeLaCelda(sitio()), width: ancho() }}
-                  onPointerDown={() => mandarVentana(sitio())}>
-                  <TaskSideShell mode={panel().mode} side={<TaskSide mode={panel().mode}
-                    searchSlot={undefined}
-                    usageSlot={<UsagePanel usage={consumo} agent={agent()} onManage={() => { archivosDeTarea.setOpen(llave(), false); setSettings("proveedores-ia"); }} />}
-                    delegatedSlot={<p class="m-0 px-3 py-3 text-xs text-neutral-500">{t("chat.delegation.none")}</p>} />}>
+            <div
+              data-task-side-drawer=""
+              data-open={visible() ? "true" : "false"}
+              aria-hidden={!visible() ? "true" : undefined}
+              class={cn(
+                "pointer-events-none z-10 flex min-h-0 min-w-0 justify-self-end overflow-hidden",
+                BELOW_LOCATION,
+                isCompact() && "items-start",
+                visible() ? "translate-x-0 opacity-100 *:pointer-events-auto" : "translate-x-3 opacity-0",
+                !tabVisible() && "hidden",
+                llevaTiraInterior(sitio()) && "mt-[30px]",
+                !moviendoHueco() && "transition-[width,opacity,transform] duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none",
+              )}
+              style={{ ...estiloDeLaCelda(sitio()), width: ancho() }}
+              onPointerDown={() => mandarVentana(sitio())}
+            >
+              <Show when={usado() && project()}>
+                {(proyecto) => (
+                  <TaskSideShell
+                    dock={renderedDock()}
+                    layout={layout()}
+                    onDismiss={() => { if (llave()) archivosDeTarea.closeDock(llave()); }}
+                    subtaskSlot={null}
+                    delegatedSlot={<p class="m-0 px-3 py-3 text-xs text-neutral-500">{t("chat.delegation.none")}</p>}
+                    usageSlot={
+                      <UsagePanel
+                        usage={consumo}
+                        agent={agent()}
+                        onManage={() => { if (llave()) archivosDeTarea.closeDock(llave()); setSettings("proveedores-ia"); }}
+                        onClose={() => { if (llave()) archivosDeTarea.closeDock(llave()); }}
+                      />
+                    }
+                  >
                     <Suspense fallback={null}>
                       <TaskFilesCard visores={visoresDeCodigo} project={proyecto()} session="" panelKey={llave()} preview={{ baseRef: draftBases()[claveAbierta()] }}
-                        files={archivosDeTarea} visible={visible()}
-                        expandedOnly={paneles.isSplit() || compacta()}
+                        files={archivosDeTarea} visible={visible() && panel().dock === "files"}
+                        expandedOnly={narrow()}
                         onSaved={() => {}} onExportChat={async () => {}}
                         onMoved={() => {}} onRemoved={() => {}} />
                     </Suspense>
                   </TaskSideShell>
-                </div>
-              )}
-            </Show>
+                )}
+              </Show>
+            </div>
           );
         }}
       </Index>
@@ -176,8 +211,10 @@ export function createCeldasDeContenido(deps: CeldasDeContenidoDeps) {
             <Show when={p()}>
               {(abierta) => (
                 <div
-                  class="min-h-0 min-w-0 overflow-y-auto"
+                  class="min-h-0 min-w-0"
                   classList={{
+                    "overflow-y-auto": abierta().clase !== "plugin",
+                    "overflow-hidden": abierta().clase === "plugin",
                     hidden: !visible() || tapadoPorElProyecto(paneles.siteOf(id)),
                     "pt-8": llevaTiraInterior(paneles.siteOf(id)),
                   }}
@@ -288,6 +325,30 @@ export function createCeldasDeContenido(deps: CeldasDeContenidoDeps) {
                           /></Suspense>
                         </Show>
                       )}
+                    </Match>
+                    <Match
+                      when={
+                        abierta().clase === "plugin"
+                          ? (abierta() as PluginTab)
+                          : null
+                      }
+                    >
+                      {(pl) => {
+                        const platformCtx = () =>
+                          resolveActivePlatformContext(
+                            workspaceActivo(),
+                            activeWorkspaceContext() ?? displayWorkspaceContext(),
+                          );
+                        return (
+                          <PluginFrame
+                            pluginId={pl().pluginId}
+                            title={pl().titulo}
+                            url={pl().url}
+                            workspaceId={platformCtx().workspaceId}
+                            orgId={platformCtx().orgId}
+                          />
+                        );
+                      }}
                     </Match>
                   </Switch>
                 </div>

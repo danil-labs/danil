@@ -1,11 +1,15 @@
 import { SignalDot } from "../../../ui/src/SignalDot";
+import FolderPlus from "lucide-solid/icons/folder-plus";
 import History from "lucide-solid/icons/history";
 import SquarePen from "lucide-solid/icons/square-pen";
-import { createEffect, createSignal, lazy, on, onCleanup, Show, Suspense } from "solid-js";
+import { createEffect, createMemo, createSignal, on, onCleanup, Show } from "solid-js";
 import { puntoDelArrastre, tareaEnVuelo } from "../../../ui/src/lib/drag";
 import { t } from "../../../ui/src/lib/i18n";
 import { ariaDeAtajo } from "../../../ui/src/lib/shortcuts";
+import { cn } from "../../../ui/src/lib/utils";
 import { KeyedList } from "../../../ui/src/KeyedList";
+import { Pressable } from "../../../ui/src/Pressable";
+import { Skeleton } from "../../../ui/src/Skeleton";
 import { TeclaDeAtajo } from "../../../ui/src/Shortcut";
 import {
   SidebarContent,
@@ -16,6 +20,9 @@ import {
 } from "../../../ui/src/sidebar";
 import { groupKey } from "../../../ui/src/lib/sidebarView";
 import { LazyPart, retryableLazy } from "../../../ui/src/LazyPart";
+import { resolvedRailSections } from "./rail-layout";
+import { CollapsedRailButtons } from "./RailSection";
+import { SidebarSections } from "./SidebarSections";
 import { createTareasDelRiel } from "./sidebar-groups";
 import { createDockDelRiel } from "./sidebar-dock";
 import { createFilas, type SidebarProps } from "./sidebar-rows";
@@ -24,14 +31,30 @@ export { createSidebar } from "./sidebar-state";
 
 const NewAgent = retryableLazy(() => import("../../../features/projects/src/screens/NewAgent"));
 
-// El catálogo conserva su carga perezosa al situarse sobre las tareas.
-const AgentDock = lazy(() => import("./AgentDock"));
-
 
 /* El ancho vive en `ColumnaLateral`, que es la columna que envuelve a esta
    barra. Aquí había cuatro constantes —expandido, mínimo, máximo y el riel— que
    existían para alimentar un panel redimensionable; ese panel se fue, y con él
    la única razón de que el ancho fuera un número en este archivo. */
+
+function SidebarTasksSkeleton() {
+  return (
+    <div
+      data-sidebar-loading=""
+      role="status"
+      aria-busy="true"
+      aria-label={t("shell.sidebar.loading")}
+      class="flex min-w-0 flex-col gap-2 px-1 pt-1"
+    >
+      <div aria-hidden="true" class="px-1 py-1.5">
+        <Skeleton class="h-3 w-20 rounded-sm" />
+      </div>
+      <div aria-hidden="true">
+        <Skeleton filas={5} class="h-11 w-full rounded-[10px]" />
+      </div>
+    </div>
+  );
+}
 
 /**
  * La columna izquierda, montada sobre el shell de `ui/sidebar.tsx`.
@@ -42,6 +65,7 @@ const AgentDock = lazy(() => import("./AgentDock"));
  */
 export default function Sidebar(props: SidebarProps) {
   const [creatingAgentIn, setCreatingAgentIn] = createSignal<{ id: string; name: string } | null>(null);
+  const [agentSearchOpen, setAgentSearchOpen] = createSignal(false);
   let listViewport: HTMLDivElement | undefined;
   // Colapsado, el historial no desaparece: se abre al lado del riel.
   const [desplegado, setDesplegado] = createSignal(false);
@@ -79,33 +103,42 @@ export default function Sidebar(props: SidebarProps) {
   );
 
   const tareas = createTareasDelRiel(props);
-  const { vista, cambiarVista, todas, grupos, hayCarpetasVacias } = tareas;
-  const { carpetaActual, agentesDelDock, carpetasDelAgente, gruposDelDock, rosterListo, perfilDe } = createDockDelRiel(props, tareas);
+  const { todas, grupos, hayCarpetasVacias } = tareas;
+  const dock = createDockDelRiel(props, tareas);
   const { FilaDeClon, Grupo } = createFilas(props, tareas, { setDesplegado, setCreatingAgentIn });
+  const seccionesVisibles = createMemo(() => resolvedRailSections().filter((section) => section.visible));
+
+  const sesionesCargadas = () =>
+    props.sessionsReady ?? ("" in props.sessions && props.projects.every((p) => p.id in props.sessions));
 
   /** La misma lista, montada en dos sitios: expandida y en el desplegable. */
   const Lista = () => (
     <div data-sidebar-tasks class="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-1 rounded-[14px]">
-      <Show when={props.clon}>{(c) => <FilaDeClon clon={c()} />}</Show>
+      <Show
+        when={!props.loadingWorkspace}
+        fallback={<SidebarTasksSkeleton />}
+      >
+        <Show when={props.clon}>{(c) => <FilaDeClon clon={c()} />}</Show>
 
-      <Show when={todas().length === 0 && !hayCarpetasVacias()}>
-        <Show
-          when={props.projects.length === 0}
-          fallback={<p class="m-0 px-2 pt-1 text-xs text-neutral-500" data-sidebar-empty="">{t("shell.sidebar.empty")}</p>}
-        >
-          <Show when={props.escritorio}>
-            <p class="m-0 px-2 pt-1 text-xs text-neutral-500" data-desk-empty="">
-              {t("spaces.rail.empty", { name: props.escritorio ?? "" })}
-            </p>
+        <Show when={sesionesCargadas() && todas().length === 0 && !hayCarpetasVacias()}>
+          <Show
+            when={props.projects.length === 0}
+            fallback={<p class="m-0 px-2 pt-1 text-xs text-neutral-500" data-sidebar-empty="">{t("shell.sidebar.empty")}</p>}
+          >
+            <Show when={props.escritorio}>
+              <p class="m-0 px-2 pt-1 text-xs text-neutral-500" data-desk-empty="">
+                {t("spaces.rail.empty", { name: props.escritorio ?? "" })}
+              </p>
+            </Show>
           </Show>
         </Show>
-      </Show>
 
-      <Show when={todas().length > 0 && grupos().every((g) => g.tasks.length === 0)}>
-        <p class="m-0 px-2 pt-1 text-xs text-neutral-500" data-sidebar-filtered-empty="">{t("shell.sidebar.filter_empty")}</p>
-      </Show>
+        <Show when={todas().length > 0 && grupos().every((g) => g.tasks.length === 0)}>
+          <p class="m-0 px-2 pt-1 text-xs text-neutral-500" data-sidebar-filtered-empty="">{t("shell.sidebar.filter_empty")}</p>
+        </Show>
 
-      <KeyedList each={grupos()} by={groupKey}>{(g) => <Grupo grupo={g()} />}</KeyedList>
+        <KeyedList each={grupos()} by={groupKey}>{(g) => <Grupo grupo={g()} />}</KeyedList>
+      </Show>
     </div>
   );
 
@@ -136,82 +169,107 @@ export default function Sidebar(props: SidebarProps) {
         class="h-full w-full min-w-0 grid-rows-[minmax(0,1fr)]"
         aria-label={t("shell.sidebar.label")}
       >
-        <SidebarContent class="gap-2 px-2 pt-2 pb-0">
-          <SidebarMenu class="gap-1.5">
-
-            <SidebarMenuItem>
-              {/* Nueva tarea es la acción principal, negra y sólida.
-                  `primary` queda reservado para las acciones del agente. */}
-              <SidebarMenuButton
-                class="bg-neutral-950 font-bold text-neutral-50 hover:bg-neutral-950"
-                aria-keyshortcuts={ariaDeAtajo("newTask")}
-                aria-label={t("shell.sidebar.new_task")}
-                onClick={() => {
-                  props.onNew();
-                  setDesplegado(false);
-                }}
-              >
-                <SquarePen size={14} aria-hidden="true" />
-                <Show when={!props.collapsed}>
-                  <span>{t("shell.sidebar.new_task")}</span>
-                  <TeclaDeAtajo accion="newTask" />
-                </Show>
-              </SidebarMenuButton>
-            </SidebarMenuItem>
-            <Show when={props.collapsed}>
-              <SidebarMenuItem>
+        <SidebarContent class="gap-0 p-0">
+          {/* Un solo scroll unificado para todo el riel izquierdo (estilo claude.ai):
+              «Nueva tarea», «Tus agentes», «Tareas» y cualquier plugin registrado se
+              desplazan juntos. `overflow-x-hidden overflow-y-auto` evita barras
+              horizontales; `data-arrastre-scroll` permite desplazar el riel al
+              arrastrar una tarea hacia sus bordes (`lib/drag.ts`). */}
+          <div
+            ref={listViewport}
+            class={cn(
+              "flex min-h-0 min-w-0 flex-1 flex-col gap-3 px-2 pt-2 pb-4",
+              !props.collapsed && "overflow-x-hidden overflow-y-auto",
+            )}
+            data-arrastre-scroll={!props.collapsed ? "" : undefined}
+          >
+            <SidebarMenu class="shrink-0 gap-1.5">
+              <SidebarMenuItem class={cn(!props.collapsed && "@container flex min-w-0 items-center gap-1.5")}>
+                {/* Nueva tarea es la acción principal, negra y sólida.
+                    `primary` queda reservado para las acciones del agente. */}
                 <SidebarMenuButton
-                  isActive={desplegado()}
-                  tooltip={t("shell.sidebar.tasks")}
-                  aria-label={t("shell.sidebar.tasks")}
-                  aria-expanded={desplegado()}
-                  onClick={() => setDesplegado((v) => !v)}
+                  class={cn(
+                    "bg-neutral-950 font-bold text-neutral-50 hover:bg-neutral-950",
+                    !props.collapsed && "min-w-0 flex-1",
+                  )}
+                  aria-keyshortcuts={ariaDeAtajo("newTask")}
+                  aria-label={t("shell.sidebar.new_task")}
+                  onClick={() => {
+                    props.onNew();
+                    setDesplegado(false);
+                  }}
                 >
-                  <History size={15} />
-                  {/* Con la lista escondida, el riel sigue diciendo que hay una
-                      sesión abierta: sin esto el estado se comunicaría solo al
-                      desplegar. */}
-                  <Show when={props.current}>
-                    <SignalDot tone="working" class="ui-sidebar-menu-badge absolute top-1 right-1" />
+                  <SquarePen size={14} aria-hidden="true" />
+                  <Show when={!props.collapsed}>
+                    <span>{t("shell.sidebar.new_task")}</span>
+                    <TeclaDeAtajo accion="newTask" />
                   </Show>
                 </SidebarMenuButton>
+                <Show when={!props.collapsed && props.onAddProject}>
+                  {(addProject) => (
+                    <Pressable
+                      class="inline-flex h-[30px] min-w-[30px] shrink-0 items-center justify-center gap-1.5 rounded-sm border border-border bg-surface px-2 text-ui font-medium text-neutral-700 hover:bg-neutral-200 hover:text-neutral-950 focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-primary"
+                      data-add-project=""
+                      aria-label={t("projects.add.title")}
+                      title={t("projects.add.title")}
+                      onClick={() => addProject()()}
+                    >
+                      <FolderPlus size={14} class="shrink-0" aria-hidden="true" />
+                      <span class="hidden truncate @[280px]:inline">{t("shell.sidebar.new_folder")}</span>
+                    </Pressable>
+                  )}
+                </Show>
               </SidebarMenuItem>
-            </Show>
-          </SidebarMenu>
+              <Show when={props.collapsed && props.onAddProject}>
+                {(addProject) => (
+                  <SidebarMenuItem>
+                    <SidebarMenuButton
+                      data-add-project=""
+                      tooltip={t("projects.add.title")}
+                      aria-label={t("projects.add.title")}
+                      onClick={() => addProject()()}
+                    >
+                      <FolderPlus size={15} aria-hidden="true" />
+                    </SidebarMenuButton>
+                  </SidebarMenuItem>
+                )}
+              </Show>
+              <Show when={props.collapsed}>
+                <CollapsedRailButtons sections={seccionesVisibles()} onAfterActivate={() => setDesplegado(false)} />
+                <SidebarMenuItem>
+                  <SidebarMenuButton
+                    isActive={desplegado()}
+                    tooltip={t("shell.sidebar.tasks")}
+                    aria-label={t("shell.sidebar.tasks")}
+                    aria-expanded={desplegado()}
+                    onClick={() => setDesplegado((v) => !v)}
+                  >
+                    <History size={15} />
+                    {/* Con la lista escondida, el riel sigue diciendo que hay una
+                        sesión abierta: sin esto el estado se comunicaría solo al
+                        desplegar. */}
+                    <Show when={props.current}>
+                      <SignalDot tone="working" class="ui-sidebar-menu-badge absolute top-1 right-1" />
+                    </Show>
+                  </SidebarMenuButton>
+                </SidebarMenuItem>
+              </Show>
+            </SidebarMenu>
 
-          <Show when={!props.collapsed}>
-            <Suspense fallback={<div class="h-[132px] shrink-0" aria-busy="true" />}>
-              <AgentDock
-                agents={agentesDelDock()}
-                selected={vista().agent}
-                foldersOf={carpetasDelAgente}
-                currentFolder={carpetaActual()}
-                contextKey={props.viewKey}
-                groups={gruposDelDock()}
-                loading={!rosterListo()}
-                onTalk={props.onHablarCon}
-                onShowTasks={(agent) => cambiarVista({ ...vista(), agent })}
-                onProfile={props.onAgentProfile}
-                onSeeAll={() => props.onSettings("agentes")}
-                onNewAgent={() => setCreatingAgentIn({ id: carpetaActual() ?? "", name: "" })}
-                profileOf={perfilDe}
+            <Show when={!props.collapsed}>
+              <SidebarSections
+                sidebar={props}
+                secciones={seccionesVisibles()}
+                dock={dock}
+                tareas={tareas}
+                agentSearchOpen={agentSearchOpen}
+                setAgentSearchOpen={setAgentSearchOpen}
+                setDesplegado={setDesplegado}
+                setCreatingAgentIn={setCreatingAgentIn}
+                lista={() => <Lista />}
               />
-            </Suspense>
-            <h2 class="m-0 px-1 text-caption font-medium text-neutral-700">{t("shell.sidebar.tasks")}</h2>
-            {/* **`overflow-y-auto` y NO `overflow-auto`.** Aquél es de los dos
-                ejes: los títulos llegaban al borde sin puntos suspensivos y lo
-                de la derecha quedaba fuera de la vista. */}
-            {/* `data-arrastre-scroll`: con la lista larga, arrastrar una tarea
-                hasta un grupo que está fuera de la vista exige que el panel
-                se desplace solo al llegar a sus bordes (`lib/drag.ts`). */}
-            <div
-              ref={listViewport}
-              class="-mr-2 min-h-0 min-w-0 flex-1 overflow-x-hidden overflow-y-auto pr-2"
-              data-arrastre-scroll=""
-            >
-              <Lista />
-            </div>
-          </Show>
+            </Show>
+          </div>
         </SidebarContent>
 
       </SidebarShell>

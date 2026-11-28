@@ -1,17 +1,19 @@
 import ChevronRight from "lucide-solid/icons/chevron-right";
-import { createMemo, createUniqueId, For, Index, type JSX, Match, Show, Switch } from "solid-js";
+import { createEffect, createMemo, createUniqueId, Index, type JSX, Match, onCleanup, Show, Switch } from "solid-js";
 import { t } from "../../../../../ui/src/lib/i18n";
 import { sharedLazy } from "../../../../../ui/src/lib/sharedLazy";
 import { partesDelTramo, type Paso } from "../../../../../ui/src/lib/steps";
 import { cn } from "../../../../../ui/src/lib/utils";
 import { Markdown } from "../../../../../ui/src/Markdown";
 import type { ActivityChunk } from "../../model/activityBlocks";
+import { attachActivityBottomFollow } from "../../model/activityScroll";
 import { ActivityIndicator, ActivityCaption } from "../../components/activity/ActivityIndicator";
+import { isInteractiveMcpApp } from "../../model/messagingMcpApp";
 import McpAppView from "../McpAppView";
 import type { Msg, Razonamiento } from "../../model/messageTypes";
 import LineaDeTiempo, { SUPERFICIE_DE_EJECUCION } from "../../components/Timeline";
-import { currentActivityAction, presentActivity, type ActivityAction } from "../../model/activityPresentation";
-import { buildActivityTimeline } from "../../model/activityTimeline";
+import { currentActivityAction, isConcreteActivityLabel, presentActivity, type ActivityAction } from "../../model/activityPresentation";
+import { buildActivityTimeline, type ActivityTimelineItem } from "../../model/activityTimeline";
 import type { TurnOutcome } from "../../model/turnActivity";
 import { Pressable } from "../../../../../ui/src/Pressable";
 type Avance = ActivityChunk<Msg>;
@@ -42,6 +44,8 @@ export function RegistroDeTrabajo(props: {
   animando?: boolean;
   /** Con él, «Editó N archivos» abre los cambios en el panel de la tarea. */
   onVerCambios?: () => void;
+  /** Identificador numérico de workspace de plataforma para tarjetas MCP. */
+  workspaceId?: string | null;
 }) {
   const panelId = createUniqueId();
   // Sin contar los pasos con error: fallar y reintentar es normal en un turno
@@ -50,7 +54,25 @@ export function RegistroDeTrabajo(props: {
   const todos = createMemo(() => [...avance().flatMap((a) => a.pasos), ...props.pasos]);
   const runningSteps = createMemo(() => todos().filter((step) => step.corriendo).length);
   const action = createMemo(() => currentActivityAction(props.latestAction, todos()));
-  const presentation = createMemo(() => presentActivity({ active: props.corriendo, outcome: props.outcome, stopping: props.stopping, blocked: props.blocked, paused: props.animando === false, duration: props.duracion, action: action(), reasoning: props.razonamiento, runningSteps: runningSteps(), label: props.label }));
+  const presentation = createMemo<{ label: string; animate: boolean }>((previous) => {
+    const fallbackLabel =
+      (props.corriendo || props.stopping) && previous && isConcreteActivityLabel(previous.label)
+        ? previous.label
+        : null;
+    return presentActivity({
+      active: props.corriendo,
+      outcome: props.outcome,
+      stopping: props.stopping,
+      blocked: props.blocked,
+      paused: props.animando === false,
+      duration: props.duracion,
+      action: action(),
+      reasoning: props.razonamiento,
+      runningSteps: runningSteps(),
+      label: props.label,
+      fallbackLabel,
+    });
+  });
   const rotulo = () => presentation().label;
   // Solo cicla palabras genéricas («Pensando…», «Cavilando…») cuando aún no llegó un título vivo.
   const genericThinking = () => action()?.kind === "thinking" && rotulo() === t("chat.reasoning.thinking");
@@ -74,17 +96,19 @@ export function RegistroDeTrabajo(props: {
       aria-hidden="true"
     />
   );
-  const girando = () => <ActivityIndicator mode={!props.corriendo ? "finished" : presentation().animate ? "running" : "paused"} />;
+  // Parar sigue siendo el mismo tramo: si el indicador pasa a «terminó», la fila encoge antes del siguiente globo.
+  const sigue = () => props.corriendo || Boolean(props.stopping);
+  const girando = () => <ActivityIndicator mode={!sigue() ? "finished" : presentation().animate ? "running" : "paused"} />;
   const blocked = () => props.corriendo && !props.stopping && props.blocked;
   const caption = () => <Show when={!blocked()} fallback={props.status?.()}><ActivityCaption active={presentation().animate} thinking={genericThinking()} text={rotulo()} /></Show>;
-  const showHeader = () => inspectable() || props.corriendo;
+  const showHeader = () => inspectable() || sigue();
 
 
   // Sin envoltorio y con los datos de la derecha en un solo texto: cada
   // elemento de más se multiplica por los tramos del hilo (`open-task-cost`).
   return (
     <>
-      <span role="status" aria-live="polite" aria-atomic="true" class="sr-only">{props.corriendo && props.stopping ? t("chat.turn.stopping") : presentation().animate ? t("chat.turn.working_aria") : ""}</span>
+      <span role="status" aria-live="polite" aria-atomic="true" class="sr-only">{sigue() && props.stopping ? t("chat.turn.stopping") : presentation().animate ? t("chat.turn.working_aria") : ""}</span>
       <Show
         when={showHeader()}
         fallback={<Show when={duracion()}>{(text) => <p class={cn("m-0 py-0.5 text-ui font-normal text-neutral-500", !props.observed && "mb-1")} data-activity-label="">{text()}</p>}</Show>}
@@ -102,12 +126,26 @@ export function RegistroDeTrabajo(props: {
         </div>
 
         <Show when={desplegado()}>
-          <div id={panelId} class={cn(SUPERFICIE_DE_EJECUCION, !props.observed && "mb-1")} data-turn-activity-content="">
+          {(() => {
+            let scroller: HTMLDivElement | undefined;
+            let content: HTMLDivElement | undefined;
+            createEffect(() => {
+              if (!scroller || !content) return;
+              onCleanup(attachActivityBottomFollow(scroller, content));
+            });
+            return (
+          <div
+            ref={scroller}
+            id={panelId}
+            class={cn(SUPERFICIE_DE_EJECUCION, "max-h-[min(42vh,360px)] overflow-y-auto overscroll-contain pr-1", !props.observed && "mb-1")}
+            data-turn-activity-content=""
+          >
+            <div ref={content} class="min-w-0">
             <Index each={avance()}>
               {(tramo, index) => (
                 <>
                   <Show when={tramo().pasos.length > 0}>
-                    <LineaDeTiempo pasos={tramo().pasos} active={presentation().animate} individual />
+                    <LineaDeTiempo pasos={tramo().pasos} slot={`avance-${index}`} active={presentation().animate && !props.stopping} individual />
                   </Show>
                   {/* La fila de siempre y no prosa suelta: dentro del pliegue
                       una ráfaga sin su rótulo se lee como algo que el agente dijo. */}
@@ -120,34 +158,49 @@ export function RegistroDeTrabajo(props: {
                 </>
               )}
             </Index>
-            <For each={timeline()}>
+            {/* `<Index>` + boolean `<Match>` + deterministic `slot` keep existing
+                tool and reasoning rows mounted and expanded as new items arrive. */}
+            <Index each={timeline()}>
               {(item, index) => (
                 <Switch>
-                  <Match when={item.kind === "steps" ? item : null}>
-                    {(entry) => <LineaDeTiempo pasos={entry().pasos} active={presentation().animate} individual />}
+                  <Match when={item().kind === "steps"}>
+                    <LineaDeTiempo
+                      pasos={item().kind === "steps" ? (item() as Extract<ActivityTimelineItem, { kind: "steps" }>).pasos : []}
+                      slot={`timeline-${index}`}
+                      active={presentation().animate && !props.stopping}
+                      individual
+                    />
                   </Match>
-                  <Match when={item.kind === "reasoning" ? item : null}>
-                    {(entry) => (
-                      <Reasoning
-                        bloques={entry().bloques}
-                        slot={`timeline-${index()}`}
-                        active={presentation().animate && action()?.kind === "thinking" && index() === timeline().length - 1}
-                      />
-                    )}
+                  <Match when={item().kind === "reasoning"}>
+                    <Reasoning
+                      bloques={item().kind === "reasoning" ? (item() as Extract<ActivityTimelineItem, { kind: "reasoning" }>).bloques : []}
+                      slot={`timeline-${index}`}
+                      active={presentation().animate && !props.stopping && action()?.kind === "thinking" && index === timeline().length - 1}
+                    />
                   </Match>
                 </Switch>
               )}
-            </For>
+            </Index>
       <Index each={todos()}>
         {(step) => (
-          <Show when={!step().corriendo && step().mcpApp}>
-            {(call) => <McpAppView call={call()} />}
+          <Show when={!step().corriendo && !isInteractiveMcpApp(step().mcpApp) ? step().mcpApp : undefined}>
+            {(call) => <McpAppView call={call()} workspaceId={props.workspaceId} />}
           </Show>
         )}
       </Index>
+            </div>
           </div>
+            );
+          })()}
         </Show>
       </Show>
+      <Index each={todos()}>
+        {(step) => (
+          <Show when={!step().corriendo && isInteractiveMcpApp(step().mcpApp) ? step().mcpApp : undefined}>
+            {(call) => <McpAppView call={call()} workspaceId={props.workspaceId} />}
+          </Show>
+        )}
+      </Index>
 
     </>
   );

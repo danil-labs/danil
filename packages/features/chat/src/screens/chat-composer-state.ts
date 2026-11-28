@@ -11,12 +11,22 @@ import { seMandaSinSuperficie } from "../../../../ui/src/lib/queue.ts";
 import { taskChatPresentation } from "../components/TaskChatPresentation";
 import type { RespuestaRapida } from "../components/thread/AgentAnswer";
 import type { Msg } from "../model/messageTypes";
+import { computeComposerLayout } from "../model/composerLayout";
 import { seguirElFondo } from "../model/paste";
 import { createVisualBudget } from "../model/visualBudget";
 import type { ChatProps } from "./chat-props";
 import { isRetiredAgent } from "../../../../ui/src/lib/tasks/index.ts";
 import { isNoMachines } from "../../../../host/src/platform";
 import { createEffect, createMemo, createSignal, on, onCleanup, type Accessor } from "solid-js";
+import {
+  cancelar as marcarCancelada,
+  cerrar as cerrarCajas,
+  ordenesCanceladas,
+  reservar as reservarHuecos,
+  visibles,
+  type CajaEnCamino,
+  type FormaDeCaja,
+} from "../model/attachmentSlots";
 
 /** Lo que el bloque usa del cuerpo de Chat. */
 export type ChatComposerStateDeps = { campo: HTMLTextAreaElement | undefined; preguntaPendiente: Accessor<Msg | undefined>; reclamaElFoco: boolean };
@@ -27,6 +37,33 @@ export function createChatComposerState(props: ChatProps, deps: ChatComposerStat
   // `null` mientras nadie movió el resaltado: ahí empieza en `filaDeArranque`.
   const [pick, setPick] = createSignal<number | null>(null);
   const [preparingAttachments, setPreparingAttachments] = createSignal(0);
+  const [cajasEnCamino, setCajasEnCamino] = createSignal<CajaEnCamino[]>([]);
+  let siguienteCaja = 0;
+
+  /** Reserva una caja por archivo antes de que exista la ruta. `cerrar` la suelta. */
+  function reservarCajas(formas: FormaDeCaja[], yaEnLaCaja: number) {
+    let ids: number[] = [];
+    setCajasEnCamino((cs) => {
+      const paso = reservarHuecos(cs, formas, yaEnLaCaja, () => ++siguienteCaja);
+      ids = paso.ids;
+      return paso.cajas;
+    });
+    if (formas.length) setPreparingAttachments((n) => n + formas.length);
+    let cerrado = false;
+    return {
+      ordenesCanceladas: () => ordenesCanceladas(cajasEnCamino(), ids),
+      cerrar(noLlegaron: number) {
+        if (cerrado) return;
+        cerrado = true;
+        setCajasEnCamino((cs) => cerrarCajas(cs, ids, noLlegaron));
+        if (formas.length) setPreparingAttachments((n) => Math.max(0, n - formas.length));
+      },
+    };
+  }
+
+  const cancelarCaja = (id: number) => setCajasEnCamino((cs) => marcarCancelada(cs, id));
+  const cajasVisibles = (yaEnLaCaja: number) => visibles(cajasEnCamino(), yaEnLaCaja);
+  const ordenesOcultas = () => cajasEnCamino().filter((c) => c.cancelada).map((c) => c.orden);
   const [attachmentFailure, setAttachmentFailure] = createSignal<Failure | null>(null);
   const presentation = () => taskChatPresentation;
   const margenDelHilo = "px-4 py-3";
@@ -93,12 +130,28 @@ export function createChatComposerState(props: ChatProps, deps: ChatComposerStat
    * carga. El `ResizeObserver` los cubre todos sin enumerarlos.
    */
   // Memo: el observador lo lee sin dueño, y `busy` llega como prop con condición.
-  const enTurno = createMemo(() => Boolean(props.busy));
+  // Parar sigue ocupando el relleno: soltarlo al pulsar stop encoge el hueco bajo el último mensaje.
+  const enTurno = createMemo(() => Boolean(props.busy || props.stopping));
   const hilo = seguirElFondo(enTurno);
   // La caja que se remonta llega después del efecto, y el `focus()` de aquel
   // cae sobre el campo viejo. La reclamación la recoge el campo nuevo.
+  let campoResize: ResizeObserver | undefined;
+  let campoWidth = -1;
+  onCleanup(() => { campoResize?.disconnect(); campoResize = undefined; });
   const tomarCampo = (el: HTMLTextAreaElement) => {
     deps.campo = el;
+    campoResize?.disconnect();
+    campoWidth = el.clientWidth;
+    if (typeof ResizeObserver !== "undefined") {
+      campoResize = new ResizeObserver(() => {
+        const nextWidth = el.clientWidth;
+        if (nextWidth === campoWidth) return;
+        campoWidth = nextWidth;
+        ajustarAlto();
+      });
+      campoResize.observe(el);
+    }
+    ajustarAlto();
     if (!deps.reclamaElFoco) return;
     deps.reclamaElFoco = false;
     enfocar(el);
@@ -117,6 +170,12 @@ export function createChatComposerState(props: ChatProps, deps: ChatComposerStat
   /** La caja crece con el texto hasta su tope y ahí empieza a scrollear. */
   function ajustarAlto() {
     if (!deps.campo) return;
+    // Sin texto, limpia cualquier alto fijo en línea para que el campo conserve su altura de
+    // una línea (`rows={1}` + `min-h-10`) incluso si montó dentro de un panel animando desde 0 px.
+    if (!deps.campo.value) {
+      deps.campo.style.height = "";
+      return;
+    }
     deps.campo.style.height = "auto";
     deps.campo.style.height = `${deps.campo.scrollHeight}px`;
   }
@@ -131,13 +190,23 @@ export function createChatComposerState(props: ChatProps, deps: ChatComposerStat
 
   // Memo y no accesor: `props.msgs` se rehace con cada evento del turno, y un
   // accesor hace correr a `on(vacia, …)` en cada uno con el mismo booleano.
-  const vacia = createMemo(() => props.msgs.length === 0);
-
-  /**
-   * Si la caja va centrada: hilo vacío de una tarea que todavía no existe o
-   * que nació sin mensajes. Centrar solo con agente dejaba «Nueva tarea» a secas al pie.
-   */
-  const centrada = createMemo(() => vacia() && (props.conversacion === "" || !!props.sinEmpezar));
+  // Una sola decisión pura controla vacío, centrado y selector de carpetas para
+  // que al enviar el primer mensaje desaparezcan juntos en el mismo cuadro.
+  const composerLayout = createMemo(() => computeComposerLayout({
+    messageCount: props.msgs.length,
+    conversation: props.conversacion,
+    unstarted: Boolean(props.sinEmpezar),
+    busy: Boolean(props.busy),
+    stopping: Boolean(props.stopping),
+    loading: Boolean(props.cargando),
+    hasActivity: Boolean(props.activities?.length),
+    hasTerminal: Boolean(props.terminal),
+    hasMachineWait: Boolean(props.machineWait),
+    hasHandoff: Boolean(props.handoff),
+  }));
+  const vacia = createMemo(() => composerLayout().empty);
+  const centrada = createMemo(() => composerLayout().centered);
+  const mostrarProyecto = createMemo(() => composerLayout().showProjectPicker);
 
   /** El saludo de una tarea nueva se elige al abrirla: una de las frases o la de la hora. */
   const SALUDOS = 10;
@@ -312,5 +381,5 @@ export function createChatComposerState(props: ChatProps, deps: ChatComposerStat
     // A mitad de frase el CLI no corre comandos: solo las skills que carga.
     return slashSuggestions(props.skills, d.inline ? [] : props.commands, d.query);
   });
-  return { actual, attachmentFailure, bloqueoDeSuperficie, cambiarModo, centrada, commandNames, copiado, copiando, dirigido, dismissed, efforts, elegido, esElVivo, escribible, esperaVisible, faltaUnanime, fieldSpans, forkeando, hasHighlight, hilo, listo, margenDelHilo, opciones, pick, preguntaPlegada, preguntasPlegadas, presentation, pulsoDeModo, razonamientos, respuestaRapida, saludo, setAttachmentFailure, setCaret, setCopiado, setCopiando, setDismissed, setForkeando, setPick, setPlegadaEn, setPreguntasPlegadas, setPreparingAttachments, setRazonamientos, setSoltando, setTrabajos, skillNames, slashGroups, soltando, tomarCampo, trabajos, trigger, vacia, visualBudget };
+  return { actual, attachmentFailure, bloqueoDeSuperficie, cambiarModo, centrada, commandNames, copiado, copiando, dirigido, dismissed, efforts, elegido, esElVivo, escribible, esperaVisible, faltaUnanime, fieldSpans, forkeando, hasHighlight, hilo, listo, margenDelHilo, mostrarProyecto, opciones, pick, preguntaPlegada, preguntasPlegadas, presentation, pulsoDeModo, razonamientos, respuestaRapida, saludo, setAttachmentFailure, setCaret, setCopiado, setCopiando, setDismissed, setForkeando, setPick, setPlegadaEn, setPreguntasPlegadas, setPreparingAttachments, reservarCajas, cajasVisibles, cancelarCaja, ordenesOcultas, setRazonamientos, setSoltando, setTrabajos, skillNames, slashGroups, soltando, tomarCampo, trabajos, trigger, vacia, visualBudget };
 }

@@ -232,3 +232,90 @@ test("explicit personal: false is preserved on web session contexts for free-pla
   assert.equal(status.sessions[0].contexts[1].personal, true);
 });
 
+test("windowActiveContext prefers the remembered (org, account) before activeWorkspaceContext is set, and last-workspace clears on logout", async () => {
+  const { windowActiveContext } = await import("../../src/web/window-active-context.ts");
+  const { setActiveWorkspaceContext } = await import("../../src/lib/workspace-context.ts");
+  const { readLastWorkspace, writeLastWorkspace, WEB_LAST_WORKSPACE_KEY } = await import("../../../../packages/session/src/last-workspace.ts");
+  const { clearWebCaches } = await import("../../../../packages/session/src/session-storage.ts");
+  const { transport } = fakeEdge(() => json(sessions));
+  const web = webSessionCommands(transport, { expired: () => {} });
+  await web.handle("danil_session_status");
+
+  const backing = new Map<string, string>();
+  const store = {
+    get length() { return backing.size; },
+    key: (i: number) => [...backing.keys()][i] ?? null,
+    getItem: (k: string) => backing.get(k) ?? null,
+    setItem: (k: string, v: string) => void backing.set(k, v),
+    removeItem: (k: string) => void backing.delete(k),
+  };
+
+  setActiveWorkspaceContext(null);
+  writeLastWorkspace({ workspace: "wx1", org: "org_x", account: "user_a" }, store, WEB_LAST_WORKSPACE_KEY);
+  assert.deepEqual(readLastWorkspace(store, WEB_LAST_WORKSPACE_KEY), { workspace: "wx1", org: "org_x", account: "user_a" });
+  const active = windowActiveContext(web, { preferred: () => readLastWorkspace(store, WEB_LAST_WORKSPACE_KEY) });
+  assert.equal(active.current()?.context, "ctx_x", "startup prefers the remembered organization over personal");
+
+  clearWebCaches(store);
+  assert.equal(readLastWorkspace(store, WEB_LAST_WORKSPACE_KEY), null, "signing out clears the remembered web workspace");
+  assert.equal(active.current()?.context, "ctx_personal", "without a remembered workspace, falls back to personal");
+});
+
+test("last login organization keeps only WorkOS org ids and survives clearWebCaches", async () => {
+  const { readLastLoginOrg, writeLastLoginOrg, isWorkosOrganizationId, WEB_LAST_LOGIN_ORG_KEY } = await import("../../../../packages/session/src/last-workspace.ts");
+  const { clearWebCaches } = await import("../../../../packages/session/src/session-storage.ts");
+  const backing = new Map<string, string>();
+  const store = {
+    get length() { return backing.size; },
+    key: (i: number) => [...backing.keys()][i] ?? null,
+    getItem: (k: string) => backing.get(k) ?? null,
+    setItem: (k: string, v: string) => void backing.set(k, v),
+    removeItem: (k: string) => void backing.delete(k),
+  };
+
+  assert.equal(isWorkosOrganizationId("org_danil"), true);
+  assert.equal(isWorkosOrganizationId("personal:user_a"), false);
+  assert.equal(isWorkosOrganizationId("org_"), false);
+  assert.equal(isWorkosOrganizationId("org_bad id"), false);
+
+  writeLastLoginOrg("org_danil", store);
+  assert.equal(store.getItem(WEB_LAST_LOGIN_ORG_KEY), "org_danil");
+  assert.equal(readLastLoginOrg(store), "org_danil");
+
+  clearWebCaches(store);
+  assert.equal(readLastLoginOrg(store), "org_danil", "the non-sensitive WorkOS login org hint survives cache wipe on session expiry");
+
+  writeLastLoginOrg("personal:user_a", store);
+  assert.equal(readLastLoginOrg(store), null, "writing a non-WorkOS org clears the hint instead of persisting it");
+});
+
+test("webRailCatalog does not latch settled on transient 503 or network errors and recovers on retry", async () => {
+  const { webRailCatalog } = await import("../../../../packages/session/src/web-rail-catalog.ts");
+  let mode: "throw" | "503" | "200" = "throw";
+  const catalog = webRailCatalog({
+    handle: async () => {
+      if (mode === "throw") throw new Error("network");
+      if (mode === "503") return { status: 503, body: { code: "unavailable" } };
+      return {
+        status: 200,
+        body: {
+          items: [{ contexts: [{ context_id: "ctx_danil", catalog_state: "listed", workspaces: [{ account_id: "130", engine_workspace_id: "fqgx1w8m", name: "Danil Workspace" }] }] }],
+        },
+      };
+    },
+  });
+
+  await catalog.refresh();
+  assert.equal(catalog.settled(), false, "network failure must not mark catalog settled");
+  assert.equal(catalog.workspaces("ctx_danil"), null);
+
+  mode = "503";
+  await catalog.refresh();
+  assert.equal(catalog.settled(), false, "transient 503 must not mark catalog settled");
+
+  mode = "200";
+  await catalog.refresh();
+  assert.equal(catalog.settled(), true, "200 marks catalog settled");
+  assert.deepEqual(catalog.workspaces("ctx_danil"), [{ id: "fqgx1w8m", name: "Danil Workspace", account: "130" }]);
+});
+

@@ -899,10 +899,11 @@
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
 }
-/* En la franja de la ventana la primera pestaña nace en el borde de la barra lateral:
-   su pie izquierdo cortaría esa esquina, así que solo ese queda recto. */
-[data-title-bar] [data-envoltorio="0"].tab-active::before {
-  display: none;
+/* La primera pestaña nace desplazada dentro de la tira (`pl-2.5`), así que su pie
+   cóncavo izquierdo (::before) entra entero y se funde con la superficie igual que el derecho. */
+[data-title-bar] .tab-active {
+  --tab-foot: 8px;
+  border-radius: var(--tab-foot) var(--tab-foot) 0 0;
 }
 
 /* La tarjeta fijada del riel: el borde lo dibuja ::after para abrirle arriba

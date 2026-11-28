@@ -12,6 +12,7 @@ import {
 } from "../../../ui/src/lib/sidebarView";
 import { flattenTasks, folderCounts } from "./sidebarTasks";
 import { machineName, machines } from "../../../features/machines/src/queries/store";
+import { effectiveSidebarView } from "./sidebar-view-key";
 import type { SessionRow, SidebarProps } from "./sidebar-rows";
 
 /** Las tareas del riel: sus carpetas, su vista y los grupos que se pintan. */
@@ -55,11 +56,9 @@ export function createTareasDelRiel(props: SidebarProps) {
    * tareas. Si ninguna sigue, son todas: un filtro que deja la lista vacía sin
    * decir por qué parece que se borró el trabajo.
    */
-  const vistaEfectiva = createMemo<SidebarView>(() => {
-    const v = vista();
-    const carpetas = v.folders.filter((f) => (cuentas().get(f) ?? 0) > 0);
-    return carpetas.length === v.folders.length ? v : { ...v, folders: carpetas };
-  });
+  const vistaEfectiva = createMemo<SidebarView>(() =>
+    effectiveSidebarView(vista(), cuentas(), props.loadingWorkspace),
+  );
   const gitCandidates = createMemo(() => applySidebarView(todas().map(task => task.row), { ...vistaEfectiva(), group: "none" }, {
     live: [], approving: [], folderOf: row => carpetaDe(row.id),
   })[0].tasks);
@@ -99,10 +98,11 @@ export function createTareasDelRiel(props: SidebarProps) {
       return i === -1 ? props.projects.length : i;
     };
     if (vistaEfectiva().group !== "folder") return todosLosGrupos;
-    // Por carpeta, una sin tareas también es grupo, con su «+»: la recién agregada no puede faltar.
+    // Por carpeta, una sin tareas también es grupo, con su «+»: solo tras leerse su carpeta para no
+    // parpadear «Sin tareas» antes de que llegue la primera oleada de sesiones.
     const elegidas = vista().folders;
     const vacias = props.projects
-      .filter((p) => (cuentas().get(p.id) ?? 0) === 0 && (elegidas.length === 0 || elegidas.includes(p.id)))
+      .filter((p) => p.id in props.sessions && (cuentas().get(p.id) ?? 0) === 0 && (elegidas.length === 0 || elegidas.includes(p.id)))
       .map((p): SidebarGroup<SessionRow> => ({ kind: "folder", key: p.id, tasks: [] }));
     return [...todosLosGrupos, ...vacias].map((g, i) => ({ g, i })).sort((a, b) => orden(a.g) - orden(b.g) || a.i - b.i).map(({ g }) => g);
   });

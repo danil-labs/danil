@@ -9,8 +9,7 @@ import { useTheme } from "./theme";
 
 /**
  * Lo que la persona tiene que saber de sus máquinas, siempre en tono neutro:
- * una máquina apagada no es un error. Encendiéndose, se dice; apagada, no se
- * dice nada: la lista de tareas ya enseña lo que guardó.
+ * una VM administrada despierta sola en segundo plano sin avisos ni botón manual.
  */
 export function MachineNote({ hosts, fleet }: { hosts: Host[]; fleet: Fleet }) {
   const theme = useTheme();
@@ -30,8 +29,7 @@ export function MachineNote({ hosts, fleet }: { hosts: Host[]; fleet: Fleet }) {
   if (fleet === "no_account") lines.push(w("web.computers.no_account"));
   if (fleet === "error") lines.push(w("web.computers.error"));
   for (const host of hosts) {
-    if (host.power() === "starting") lines.push(w("shell.machines.waking", { name: host.label }));
-    else if (host.power() === "outdated") lines.push(w("web.machines.outdated_action", { name: host.label }));
+    if (host.power() === "outdated") lines.push(w("web.machines.outdated_action", { name: host.label }));
   }
   if (!lines.length) return null;
   return (

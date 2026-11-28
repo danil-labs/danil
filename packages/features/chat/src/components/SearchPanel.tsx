@@ -1,5 +1,6 @@
 import ArrowDown from "lucide-solid/icons/arrow-down";
 import ArrowUp from "lucide-solid/icons/arrow-up";
+import X from "lucide-solid/icons/x";
 import { createEffect, For, Show } from "solid-js";
 import { df } from "../../../../ui/src/lib/format";
 import { t } from "../../../../ui/src/lib/i18n";
@@ -37,8 +38,10 @@ export default function SearchPanel(props: { surface: SearchSurface }) {
         <span class="shrink-0 text-xs text-neutral-500" role="status" aria-live="polite">{props.surface.status()}</span>
         <Button variant="chrome" size="iconCompact" class="size-6" disabled={!props.surface.cards().length} title={t("chat.search.previous")} aria-label={t("chat.search.previous")} onClick={() => props.surface.move(-1)}><ArrowUp size={14} /></Button>
         <Button variant="chrome" size="iconCompact" class="size-6" disabled={!props.surface.cards().length} title={t("chat.search.next")} aria-label={t("chat.search.next")} onClick={() => props.surface.move(1)}><ArrowDown size={14} /></Button>
+        <Button variant="ghost" size="iconCompact" class="size-6 text-neutral-500" title={t("chat.delegation.close_panel")} aria-label={t("chat.delegation.close_panel")} onClick={() => props.surface.close()}><X size={14} /></Button>
       </div>
-      <div ref={list} class="min-h-0 flex-1 overflow-y-auto p-2">
+      <Show when={props.surface.query() || props.surface.cards().length > 0}>
+      <div ref={list} class="min-h-0 flex-1 overflow-y-auto p-2 pb-3">
         <Show when={props.surface.query() && props.surface.cards().length === 0}>
           <p class="m-0 px-2 py-3 text-xs text-neutral-500">{t("chat.search.empty")}</p>
         </Show>
@@ -71,6 +74,7 @@ export default function SearchPanel(props: { surface: SearchSurface }) {
           </section>
         )}</For>
       </div>
+      </Show>
     </>
   );
 }

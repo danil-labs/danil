@@ -721,3 +721,267 @@ test("sostener actualiza el ancla tras compensar un cambio por encima", async ()
   await cuadros(2);
   assert.equal(el.scrollTop, 740, "el observador no debe corregir dos veces tras sostener()");
 });
+
+test("crecer por encima durante una rueda hacia arriba compensa el salto en vez de llevar la vista arriba", async () => {
+  // Síntoma: `ruedaPendiente` saltaba `restaurarAncla()` durante una rueda hacia arriba;
+  // si en esa ventana se montaban o crecían filas por encima, `scrollTop` no compensaba
+  // y la vista saltaba de golpe hacia arriba en el hilo.
+  const { el, emitir } = contenedorFalso(400, 2000);
+  const p = createRoot(() => seguirElFondo());
+  const c = contenidoFalso(el, Array(10).fill(200));
+  p.contenedor(el as unknown as HTMLElement);
+  p.contenido(c as unknown as HTMLElement);
+  disparar!(c, 2000);
+  await cuadros(3);
+
+  // Suelto leyendo el bloque 4 (inicia en y=800, asomando en top=-100).
+  el.scrollTop = 900;
+  await cuadros(1);
+
+  // Rueda hacia arriba (-120 px) mientras una fila por encima crece +300 px antes del evento `scroll`.
+  emitir("wheel", { target: el, deltaY: -120 });
+  el.scrollTop = 780;
+  c.crecer(1, 300);
+  el.scrollHeight += 300;
+  p.sostener();
+
+  // Debe preservar el paso de rueda (-120) Y compensar el crecimiento arriba (+300): 780 + 300 = 1080.
+  assert.equal(el.scrollTop, 1080, "debe compensar el crecimiento arriba sin perder el paso de rueda");
+  assert.equal(c.children[4]!.getBoundingClientRect().top, 20, "el bloque leído solo bajó los 120 px de la rueda");
+
+  // El ResizeObserver posterior no debe volver a compensar.
+  disparar!(c, el.scrollHeight);
+  await cuadros(2);
+  assert.equal(el.scrollTop, 1080, "el observador posterior no debe duplicar la compensación");
+});
+
+test("scrollear hacia arriba sin rueda (inercia o barra) no se revierte ni pierde compensación por encima", async () => {
+  const { el } = contenedorFalso(400, 2000);
+  const p = createRoot(() => seguirElFondo());
+  const c = contenidoFalso(el, Array(10).fill(200));
+  p.contenedor(el as unknown as HTMLElement);
+  p.contenido(c as unknown as HTMLElement);
+  disparar!(c, 2000);
+  await cuadros(3);
+
+  el.scrollTop = 900;
+  await cuadros(1);
+
+  // Scroll hacia arriba sin `wheel` (inercia / barra / teclado), antes de que llegue el evento `scroll`.
+  el.scrollTop = 700;
+  p.sostener();
+  assert.equal(el.scrollTop, 700, "sostener sin cambios de layout no debe revertir el scroll");
+
+  // Sigue subiendo y simultáneamente crece un bloque arriba +250 px.
+  el.scrollTop = 500;
+  c.crecer(0, 250);
+  el.scrollHeight += 250;
+  p.sostener();
+  assert.equal(el.scrollTop, 750, "debe sumar solo el delta de contenido arriba (+250) sobre el scroll actual");
+  await cuadros(2);
+  assert.equal(el.scrollTop, 750);
+});
+
+test("no ancla a un hijo fuera de pantalla debajo de la vista al subir rápido dentro de margen virtual", async () => {
+  // Simula `VirtualThread`: el primer hijo montado tiene un `margin-top` virtual de 2000 px.
+  const { el } = contenedorFalso(400, 4000);
+  const p = createRoot(() => seguirElFondo());
+  let margenSuperior = 2000;
+  const hijos = [0, 1, 2].map((i) => ({
+    isConnected: true,
+    getBoundingClientRect() {
+      const inicio = margenSuperior + i * 200;
+      return { top: inicio - el.scrollTop, bottom: inicio + 200 - el.scrollTop };
+    },
+  }));
+  const c = { children: Object.assign(hijos, { length: hijos.length }) };
+  p.contenedor(el as unknown as HTMLElement);
+  p.contenido(c as unknown as HTMLElement);
+  disparar!(c, 4000);
+  await cuadros(3);
+
+  // Suelto viendo los hijos montados.
+  el.scrollTop = 2100;
+  await cuadros(1);
+
+  // Subida rápida dentro del margen virtual aún sin montar: el primer hijo queda en top=1500 >= 400.
+  el.scrollTop = 500;
+  await cuadros(1);
+
+  // El margen virtual encoge -1000 px al reemplazarse por filas más cortas que lo estimado.
+  margenSuperior = 1000;
+  p.sostener();
+  assert.equal(el.scrollTop, 500, "no debe arrastrar `scrollTop` a 0 por un hijo que estaba fuera de pantalla");
+});
+
+test("anteponer filas virtuales con alto real mayor al estimado conserva la lectura exacta", async () => {
+  const { el } = contenedorFalso(400, 2000);
+  const p = createRoot(() => seguirElFondo());
+  const bloqueAlturas = Array(10).fill(200);
+  let margenSuperior = 0;
+  const makeChild = (idx: () => number) => ({
+    isConnected: true,
+    getBoundingClientRect() {
+      const i = idx();
+      const inicio = margenSuperior + bloqueAlturas.slice(0, i).reduce((a, b) => a + b, 0);
+      return { top: inicio - el.scrollTop, bottom: inicio + bloqueAlturas[i]! - el.scrollTop };
+    },
+  });
+  const hijos = bloqueAlturas.map((_, i) => makeChild(() => i));
+  const c = { children: hijos };
+  p.contenedor(el as unknown as HTMLElement);
+  p.contenido(c as unknown as HTMLElement);
+  disparar!(c, 2000);
+  await cuadros(3);
+
+  // Leyendo bloque 2 (y=400, top=-50).
+  el.scrollTop = 450;
+  await cuadros(1);
+  const anclaEl = hijos[2]!;
+  assert.equal(anclaEl.getBoundingClientRect().top, -50);
+
+  // Se anteponen 10 filas con alto real 300 px cada una (+3000 px reales), más 1000 px de margen virtual.
+  bloqueAlturas.unshift(...Array(10).fill(300));
+  margenSuperior = 1000;
+  // Actualiza índices de los hijos conservando los mismos nodos DOM existentes.
+  const nuevos = Array.from({ length: 10 }, (_, k) => makeChild(() => k));
+  const desplazados = hijos.map((node, oldIdx) =>
+    Object.assign(node, {
+      getBoundingClientRect() {
+        const inicio = margenSuperior + bloqueAlturas.slice(0, oldIdx + 10).reduce((a, b) => a + b, 0);
+        return { top: inicio - el.scrollTop, bottom: inicio + bloqueAlturas[oldIdx + 10]! - el.scrollTop };
+      },
+    }),
+  );
+  c.children = [...nuevos, ...desplazados];
+  el.scrollHeight += 4000;
+
+  // `VirtualThread` llama a `sostener()` sin sobrescribir `scrollTop` con estimaciones.
+  p.sostener();
+  assert.equal(el.scrollTop, 4450, "debe compensar los +4000 px reales exactos");
+  assert.equal(anclaEl.getBoundingClientRect().top, -50, "el mensaje leído no debe saltar ni un píxel");
+});
+
+test("abrir el desplegable de pensando estando al final no salta a la mitad de la caja ni marca mensajes nuevos", async () => {
+  const { el } = contenedorFalso(500, 2000);
+  const p = createRoot(() => seguirElFondo());
+  const oyentes = new Map<string, Array<(e: unknown) => void>>();
+  const c = Object.assign(contenidoFalso(el, Array(10).fill(200)), {
+    style: {} as Record<string, string>,
+    addEventListener: (n: string, f: (e: unknown) => void) => void oyentes.set(n, [...(oyentes.get(n) ?? []), f]),
+    removeEventListener: () => {},
+  });
+  p.contenedor(el as unknown as HTMLElement);
+  p.contenido(c as unknown as HTMLElement);
+  disparar!(c, 2000);
+  await cuadros(3);
+  enElFinal(el.scrollHeight - el.clientHeight - el.scrollTop);
+
+  const antes = el.scrollTop;
+  // Clic en fase de captura sobre `<button aria-expanded="false">` («Pensando… >»)
+  const boton = {
+    closest: (sel: string) => (sel.includes("aria-expanded") ? boton : null),
+    getAttribute: (name: string) => (name === "aria-expanded" ? "false" : null),
+  };
+  oyentes.get("click")?.forEach((fn) => fn({ target: boton }));
+
+  // El bloque de pensamiento se despliega +1000 px.
+  c.crecer(9, 1000);
+  el.scrollHeight += 1000;
+  disparar!(c, el.scrollHeight);
+  await cuadros(3);
+
+  assert.equal(el.scrollTop, antes, "abrir Pensando… debe dejar la cabecera exactamente donde se pulsó (0 px de salto)");
+  assert.equal(p.hayNuevos(), false, "abrir un desplegable propio no debe anunciar mensajes nuevos");
+
+  // Cerrar el desplegable (aria-expanded="true") durante un turno no mete relleno falso y vuelve a enganchar al fondo.
+  const botonAbierto = {
+    closest: (sel: string) => (sel.includes("aria-expanded") ? botonAbierto : null),
+    getAttribute: (name: string) => (name === "aria-expanded" ? "true" : null),
+  };
+  oyentes.get("click")?.forEach((fn) => fn({ target: botonAbierto }));
+  c.crecer(9, -1000);
+  el.scrollHeight -= 1000;
+  disparar!(c, el.scrollHeight);
+  await cuadros(3);
+
+  assert.equal(c.style.paddingBottom ?? "", "", "cerrar un desplegable no debe inyectar relleno vacío");
+  assert.equal(p.alFondo(), true, "al cerrarse y volver a verse el final, sigue enganchado");
+});
+
+test("subir pocos píxeles con barra/inercia cerca del final y un encogimiento pequeño no re-engancha al fondo", async () => {
+  const { el } = contenedorFalso(400, 2000);
+  const p = createRoot(() => seguirElFondo());
+  const c = contenidoFalso(el, Array(10).fill(200));
+  p.contenedor(el as unknown as HTMLElement);
+  p.contenido(c as unknown as HTMLElement);
+  disparar!(c, 2000);
+  await cuadros(3);
+
+  // Sube 40 px sin evento `wheel` (p. ej. arrastrando barra o >250ms después de la rueda).
+  el.scrollTop = el.scrollTop - 40;
+  await cuadros(2);
+  const donde = el.scrollTop;
+
+  // Un encogimiento menor (-15 px) no debe volver a activar `sigue`.
+  c.crecer(9, -15);
+  el.scrollHeight -= 15;
+  disparar!(c, el.scrollHeight);
+  await cuadros(2);
+
+  // Al crecer después, debe quedarse suelto donde lo dejó la persona.
+  c.crecer(9, 400);
+  el.scrollHeight += 400;
+  disparar!(c, el.scrollHeight);
+  await cuadros(2);
+  assert.equal(el.scrollTop, donde, "no debe volver a arrastrar al fondo tras un encogimiento pequeño");
+});
+
+test("al encoger por encima cerca del fondo no resta dos veces el recorte del navegador", async () => {
+  const { el } = contenedorFalso(400, 4000);
+  const p = createRoot(() => seguirElFondo());
+  const c = contenidoFalso(el, Array(20).fill(200));
+  p.contenedor(el as unknown as HTMLElement);
+  p.contenido(c as unknown as HTMLElement);
+  disparar!(c, 4000);
+  await cuadros(3);
+
+  // Suelto cerca del fondo: leyendo bloque 16 (y=3200, top=-100) a 300 px del final (maxScroll=3600).
+  el.scrollTop = 3300;
+  await cuadros(1);
+  assert.equal(c.children[16]!.getBoundingClientRect().top, -100);
+
+  // Encoge -1000 px por encima del ancla (p. ej. al reemplazar filas/estimaciones arriba):
+  // el nuevo maxScroll baja a 2600 y el navegador recorta `scrollTop` de 3300 a 2600 (-700 px).
+  c.crecer(0, -1000);
+  el.scrollHeight -= 1000;
+  el.scrollTop = Math.min(el.scrollTop, el.scrollHeight - el.clientHeight); // clamp real del navegador -> 2600
+
+  // `sostener()` debe compensar solo los -300 px restantes (2600 -> 2300), nunca -1000 (1600).
+  p.sostener();
+  assert.equal(el.scrollTop, 2300, "no debe teletransportar hacia arriba restando dos veces el clamp");
+  assert.equal(c.children[16]!.getBoundingClientRect().top, -100, "el bloque leído conserva su posición exacta");
+});
+
+test("tomarAncla ignora el espaciador decorativo aria-hidden al final del hilo", async () => {
+  const { el } = contenedorFalso(400, 2200);
+  const p = createRoot(() => seguirElFondo());
+  const c = contenidoFalso(el, Array(10).fill(200));
+  const espaciador = {
+    isConnected: true,
+    getAttribute: (name: string) => (name === "aria-hidden" ? "true" : null),
+    getBoundingClientRect: () => ({ top: 2000 - el.scrollTop, bottom: 2200 - el.scrollTop }),
+  };
+  c.children.push(espaciador as unknown as (typeof c.children)[number]);
+  p.contenedor(el as unknown as HTMLElement);
+  p.contenido(c as unknown as HTMLElement);
+  disparar!(c, 2200);
+  await cuadros(3);
+
+  // Suelto al final (donde el último bloque real acaba en y=2000 y el espaciador ocupa 2000..2200).
+  el.scrollTop = 1750;
+  await cuadros(1);
+  const lectura = p.lectura();
+  assert.ok(lectura, "debe tener ancla de lectura");
+  assert.notEqual(lectura.el, espaciador, "no debe anclarse al espaciador aria-hidden");
+});

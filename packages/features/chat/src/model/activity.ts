@@ -3,7 +3,7 @@ import type { Msg } from "./messageTypes.ts";
 import { ActivityAnchor, savedActivityTurn as savedTurn } from "./activityAnchor.ts";
 import type { TurnOutcome } from "./turnActivity.ts";
 export type { TurnActivity, TurnOutcome } from "./turnActivity.ts";
-type RecordOfActivity = { key: string; active: boolean; outcome: TurnOutcome; startConfirmed: boolean; startedAt: number | null; saved: Set<string>; baseline: readonly string[] | null; lastObserved: Msg | null; lastObservedKind: ActivityObservationKind | null; anchor: ActivityAnchor; alias?: RecordOfActivity };
+type RecordOfActivity = { key: string; active: boolean; outcome: TurnOutcome; startConfirmed: boolean; startedAt: number | null; saved: Set<string>; baseline: readonly string[] | null; lastObserved: Msg | null; lastObservedKind: ActivityObservationKind | null; anchor: ActivityAnchor; shown: readonly Msg[]; alias?: RecordOfActivity };
 const scopeKey = (workspace: string | null, session: string) => JSON.stringify([workspace, session]);
 const epoch = (value: number | null) => value !== null && Number.isFinite(value) && value > 0 ? value : null;
 const isInterruption = (m: Msg) =>
@@ -32,7 +32,7 @@ export function createActivityProjection() {
     const key = scopeKey(workspace, session);
     const known = before?.map(savedTurn).filter((id): id is string => Boolean(id));
     const baseline = before === null || (before.length > 0 && !known?.length) ? null : known ?? [];
-    records.set(key, [...list(workspace, session), { key: `${key}:activity:${++serial}`, active: true, outcome: "running", startConfirmed, startedAt: epoch(startedAt), saved: new Set(), baseline, lastObserved: null, lastObservedKind: null, anchor: new ActivityAnchor(before) }]);
+    records.set(key, [...list(workspace, session), { key: `${key}:activity:${++serial}`, active: true, outcome: "running", startConfirmed, startedAt: epoch(startedAt), saved: new Set(), baseline, lastObserved: null, lastObservedKind: null, anchor: new ActivityAnchor(before), shown: [] }]);
     return true;
   }
   function observe(workspace: string | null, session: string, before: readonly Msg[], after: readonly Msg[]) {
@@ -61,7 +61,7 @@ export function createActivityProjection() {
     const activity = current(workspace, session);
     if (!activity) return false;
     if (!activity.active) {
-      if (outcome !== "done" && activity.outcome !== outcome) {
+      if (activity.outcome === "done" && outcome !== "done") {
         activity.outcome = outcome;
         return true;
       }
@@ -94,17 +94,29 @@ export function createActivityProjection() {
   }
   function project(workspace: string | null, session: string, visible: readonly Msg[]): TurnActivity<Msg>[] {
     return list(workspace, session).flatMap(record => {
-      const messages = visible.filter(message => { const owner = owners.get(message); return (owner?.alias ?? owner) === record; });
+      const fresh = visible.filter(message => { const owner = owners.get(message); return (owner?.alias ?? owner) === record; });
+      // **Un turno conserva lo que ya mostró sin perder el cierre fresco.**
+      // Releer el disco, sellar lo vivo o adoptar un borrador sustituye los
+      // objetos del hilo y puede llegar sin enlazar todas las tools ya vistas.
+      // Conservamos el trabajo más rico observado y lo combinamos con las filas
+      // no-tool de `fresh` (respuesta, `duration_ms`, fallo o interrupción).
+      const freshWork = fresh.filter(isRealWork);
+      if (freshWork.length > 0 && freshWork.length >= record.shown.length) record.shown = freshWork;
+      const messages = freshWork.length >= record.shown.length
+        ? fresh
+        : [...record.shown, ...fresh.filter(message => !isRealWork(message))];
       const hasWork = messages.some(isRealWork);
       const hasResponse = messages.some(isAgentOutput);
       const outcome: TurnOutcome = record.active
         ? "running"
-        : messages.some(isInterruption)
+        : record.outcome === "interrupted" || messages.some(isInterruption)
           ? "interrupted"
           : record.outcome === "failed" || messages.some(isFailure)
             ? "failed"
             : "done";
-      const output = messages.find(message => message.role !== "user");
+      // El ancla se busca entre los mensajes frescos: uno recordado puede no estar
+      // ya en el hilo y colocaba la fila en el índice -1.
+      const output = fresh.find(message => message.role !== "user") ?? messages.find(message => message.role !== "user");
       const anchor = record.anchor.before(visible) ?? output;
       const duration = [...messages].reverse().find(message => message.role === "agent" && message.duration_ms !== undefined)?.duration_ms;
       if (!record.active) {
@@ -113,7 +125,14 @@ export function createActivityProjection() {
         if ((outcome === "failed" || outcome === "interrupted") && !hasWork) return [];
         if (outcome === "done" && !hasWork && !hasResponse && duration === undefined) return [];
       }
-      return [{ key: record.key, anchor: anchor ?? null, anchorIndex: anchor ? visible.indexOf(anchor) : visible.length,
+      let at = anchor ? visible.indexOf(anchor) : -1;
+      if (at < 0) {
+        at = visible.length;
+        if (!record.active) {
+          while (at > 0 && visible[at - 1]?.role === "system" && visible[at - 1]?.meta === "fallo") at--;
+        }
+      }
+      return [{ key: record.key, anchor: anchor ?? null, anchorIndex: at,
         active: record.active, outcome, startConfirmed: record.startConfirmed, startedAt: record.startedAt, durationMs: duration ?? null, messages, observation: record.lastObserved && record.lastObservedKind ? { message: record.lastObserved, kind: record.lastObservedKind } : null }];
     });
   }
@@ -127,6 +146,7 @@ export function createActivityProjection() {
       draft.startConfirmed ||= running.startConfirmed;
       draft.anchor.inherit(running.anchor);
       if (running.lastObserved) { draft.lastObserved = running.lastObserved; draft.lastObservedKind = running.lastObservedKind; }
+      if (running.shown.length > draft.shown.length) draft.shown = running.shown;
       for (const id of running.saved) draft.saved.add(id);
       records.set(scopeKey(workspace, to), [...existing.filter(record => record !== running), ...previous]);
     } else records.set(scopeKey(workspace, to), draft?.active || !running?.active ? [...existing, ...previous] : [...previous, ...existing]);

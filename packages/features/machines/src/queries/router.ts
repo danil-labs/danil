@@ -202,15 +202,17 @@ function createRouterCore(config: RouterConfig) {
     fleet.lists(m.id, workspace) === true || childHosted(m, workspace);
   /**
    * En un contexto de organización de pago, el catálogo de workspaces vive en
-   * el servicio de workspaces y cualquier máquina autorizada de esa organización
-   * (ya filtrada por `/v1/machines`) puede atenderlos bajo demanda sin exigir
-   * que ya tenga `workspaces/<id>` en disco.
+   * el servicio de workspaces y cualquier máquina hospedada autorizada de esa
+   * organización (ya filtrada por `/v1/machines`) puede atenderlos bajo demanda
+   * sin exigir que ya tenga `workspaces/<id>` en disco. Una máquina personal
+   * conectada (`hosted: false`) solo atiende los workspaces que ya aloja aquí.
    */
   const catalogMember = (m: MachineInfo, workspace: string | null): boolean =>
     !!config.organizationCatalog
     && !!workspace
     && !m.child
     && m.kind === "organization"
+    && m.hosted !== false
     && !!m.organizationId
     && (!m.organization || m.organization.workspaces.some((w) => w.id === workspace))
     && (!m.linked || m.linked.has(workspace));
@@ -317,7 +319,8 @@ function createRouterCore(config: RouterConfig) {
       case "machine_off":
         // Una VM que no se pudo encender no es lo mismo que una máquina propia apagada.
         if (error.canWake && error.detail === "start_failed") return { what: t("web.machines.start_failed", { name }), detail: "start_failed" };
-        if (error.machine && fleet.power(error.machine) === "starting") return { what: t("web.machines.starting", { name }), detail: "machine_starting" };
+        // Mientras despierta en segundo plano, nunca exponer texto «Encendiendo…»: `detail: machine_starting` se suprime internamente.
+        if (error.machine && fleet.power(error.machine) === "starting") return { what: t("web.machines.timeout", { name }), detail: "machine_starting" };
         // Una VM que Danil enciende no es «Danil cerrado»: despierta con un mensaje o una acción.
         if (error.canWake !== false && error.machine && fleet.machines().some((m) => m.id === error.machine && m.wakes)) return { what: t("web.machines.off_wakes", { name }), detail: "machine_off" };
         return { what: t("web.machines.off_action", { name }), detail: "machine_off" };
@@ -327,6 +330,10 @@ function createRouterCore(config: RouterConfig) {
         return { what: t("web.machines.timeout", { name }), detail: "machine_timeout" };
       case "machine_lost":
         return { what: t("web.machines.lost", { name }), detail: "machine_lost" };
+      case "app_unavailable":
+        return name
+          ? { what: t("web.machines.lost", { name }), detail: "app_unavailable" }
+          : { what: { clave: "shell.service.unreachable" }, detail: "app_unavailable" };
       case "license_required":
         return { what: t("web.machines.license_required"), detail: "license_required" };
       case "workspace_mismatch":
@@ -488,7 +495,7 @@ function createRouterCore(config: RouterConfig) {
   /** Nadie trajo nada: se dice por qué, y la ventana se queda con lo que tenía. */
   function noAnswer(slices: Slice[], workspace: string | null): Failure {
     const failed = slices.find((s) => s.error) ?? slices[0];
-    const code = failed?.status === "outdated" ? "version_mismatch" : failed?.error === "machine_off" || !failed ? "machine_off" : (failed.error ?? "machine_timeout");
+    const code = failed?.status === "outdated" ? "version_mismatch" : failed?.error === "machine_off" || failed?.error === "machine_stopped" || !failed ? "machine_off" : (failed.error ?? "machine_timeout");
     const machine = failed?.machine ?? leadOf(workspace);
     // Leer nunca enciende una máquina: la enciende un mensaje o una acción (`fleet.send`).
     // Si ya se está encendiendo (la encendió otro), la ventana vuelve a leer cuando esté en línea.
@@ -902,8 +909,9 @@ function createRouterCore(config: RouterConfig) {
     const home = config.home?.();
     const selfOs = systemOf(home?.os);
     const selfFeatures = config.engineFeatures?.() ?? home?.features;
+    const selfRefuses = !!scopedLocal && !!workspace && !hasHere(workspace);
     return [
-      ...(self !== null ? [{ id: self, local: true, active: lead === self, on: true, power: "on" as const, hosts: hasHere(workspace), ...selfMaterializes(workspace), wakes: home?.wakes ?? false, ...(selfFeatures?.length ? { features: [...selfFeatures] } : {}), ...(home?.version ? { version: home.version } : {}), ...(selfOs ? { os: selfOs } : {}) }] : []),
+      ...(self !== null ? [{ id: self, local: true, active: lead === self, on: true, power: "on" as const, hosts: hasHere(workspace), ...selfMaterializes(workspace), ...(selfRefuses ? { refuses: true } : {}), wakes: home?.wakes ?? false, ...(selfFeatures?.length ? { features: [...selfFeatures] } : {}), ...(home?.version ? { version: home.version } : {}), ...(selfOs ? { os: selfOs } : {}) }] : []),
       // Una de otro contrato no corre tareas nuevas hasta actualizarse.
       ...fleet.machines().filter((m) => fleet.power(m.id) !== "outdated").map((m) => {
         const os = systemOf(m.os);
@@ -998,7 +1006,7 @@ function createRouterCore(config: RouterConfig) {
       return native(command, { input: fleet.argsFor(self, input) }, options);
     }
     if (STORAGE.has(command) && !workspace) throw { what: { clave: "shell.service.failed" }, detail: "workspace_missing" };
-    if (local && ofThisMachine(command)) {
+    if (local && (OF_THIS_WINDOW.test(command) || ofThisMachine(command))) {
       if (OF_THIS_WINDOW.test(command)) return native(command, args, options);
       try {
         // Los chips de una cuenta actúan en su máquina: la de la cabecera o la que nombra el id.

@@ -419,3 +419,144 @@ test('web usage button recovers after initial provider failure and renders when 
   await until(() => fake.calls.some(c => c.command === 'list_providers' && c.workspace === 'wx1'), 'providers retry after switching to cloud workspace');
   await until(() => doc.querySelector('button [role="progressbar"][aria-valuenow="75"]'), 'usage button renders active Codex account even when composer uses Claude');
 });
+
+test('reopening the web app without URL params restores the last opened workspace instead of the first/personal one', async t => {
+  edge();
+  const fake1 = relay({ table });
+  const app1 = await boot('listo', 'web-remember-last-ws-1', {}, undefined, {}, {
+    web: true,
+    beforeImport(w) { w.WebSocket = fake1.Socket; globalThis.WebSocket = fake1.Socket; },
+  });
+  const doc1 = app1.w.document;
+  await until(() => tile(doc1, 'wp') && (tile(doc1, 'wx1') || doc1.querySelector('[data-org-stack="org_x"]')), 'initial rail');
+  if (!tile(doc1, 'wx1')) doc1.querySelector('[data-org-stack="org_x"]')?.click();
+  await until(() => tile(doc1, 'wx1'), 'wx1 tile');
+  tile(doc1, 'wx1').click();
+  await until(() => tile(doc1, 'wx1')?.getAttribute('aria-current') === 'true' && tile(doc1, 'wx1')?.dataset.workspaceContext === 'ctx_x', 'wx1 opened');
+  const saved = app1.w.localStorage.getItem('danil.web.last-workspace');
+  assert.deepEqual(JSON.parse(saved), { workspace: 'wx1', org: 'org_x', account: 'user_a' });
+  assert.equal(app1.w.localStorage.getItem('danil.login.last-org'), 'org_x', 'opening an organization workspace remembers its WorkOS org for future login');
+  app1.w.dispatchEvent(new app1.w.Event('pagehide'));
+  await new Promise(resolve => setTimeout(resolve, 50));
+
+  // Reopen at "/" (no query string) with the persisted localStorage entry.
+  edge();
+  const fake2 = relay({ table });
+  const app2 = await boot('listo', 'web-remember-last-ws-2', {}, undefined, {}, {
+    web: true,
+    beforeImport(w) {
+      w.localStorage.setItem('danil.web.last-workspace', saved);
+      w.WebSocket = fake2.Socket;
+      globalThis.WebSocket = fake2.Socket;
+    },
+  });
+  t.after(() => app2.w.dispatchEvent(new app2.w.Event('pagehide')));
+  const doc2 = app2.w.document;
+  await until(() => {
+    if (!tile(doc2, 'wx1')) doc2.querySelector('[data-org-stack="org_x"]')?.click();
+    return tile(doc2, 'wx1')?.getAttribute('aria-current') === 'true' && tile(doc2, 'wx1')?.dataset.workspaceContext === 'ctx_x';
+  }, 'wx1 restored automatically on reopen without URL params');
+  assert.notEqual(tile(doc2, 'wp')?.getAttribute('aria-current'), 'true', 'personal workspace is not opened instead');
+  await until(() => fake2.calls.some(call => ['list_projects', 'list_live_sessions'].includes(call.command) && call.workspace === 'wx1'), 'wx1 loads its tasks automatically');
+});
+
+test('startup still opens the workspace automatically when another organization in the set is expired or unseeded', async t => {
+  edge({ expireX: () => true });
+  const fake = relay({ table });
+  const app = await open(t, 'web-startup-with-expired-org', fake);
+  const doc = app.w.document;
+  await until(() => tile(doc, 'wp')?.getAttribute('aria-current') === 'true' && tile(doc, 'wp')?.dataset.workspaceContext === 'ctx_p', 'personal opens automatically even though org_x is 401 session_expired');
+  await until(() => fake.calls.some(call => ['list_projects', 'list_live_sessions'].includes(call.command) && call.workspace === 'wp'), 'wp loads its tasks without requiring a manual click');
+});
+
+test('opening a cloud workspace wakes a stopped hosted VM even when a connected personal PC without that workspace is online', async t => {
+  let cloudAwake = false;
+  let cloudWakeCalls = 0;
+  let cloudPlainTicketsAfterWake = 0;
+  const cloudSocketProtocols = [];
+  const echo = (context, body, init = {}) => Response.json(body, { ...init, headers: { 'X-Danil-Session-Applied': context, 'X-Danil-Session-Applied-Org': ORGS[context] } });
+  const fetcher = async (input, init = {}) => {
+    const url = new URL(String(input));
+    if (url.origin === 'http://localhost' && url.pathname.includes('/assets/')) return new Response('');
+    const context = new Headers(init.headers).get('X-Danil-Session');
+    switch (url.pathname) {
+      case '/v1/capabilities': return Response.json({ contract: 'mvp-v1', items: ['machines', 'machines.start', 'machines.session', 'workspaces'].map(name => ({ name, version: 1, status: 'available' })) });
+      case '/v1/identity/csrf': return Response.json({ csrf_token: 'bound' });
+      case '/v1/identity/sessions': return Response.json({ version: 1, items: [{ session_id: 'ses_a', sub: 'user_a', email: 'a@example.test', contexts: [
+        { context_id: 'ctx_x', org: 'org_x', org_name: 'Danil', plan: 'enterprise', role: 'admin' },
+      ] }], primary: 'ses_a', default_context: 'ctx_x' });
+      case '/v1/identity/sessions/catalog': return Response.json({ version: 1, items: [{ session_id: 'ses_a', sub: 'user_a', email: 'a@example.test', contexts: [
+        { context_id: 'ctx_x', org: 'org_x', org_name: 'Danil', catalog_state: 'listed', workspaces: [{ account_id: '130', engine_workspace_id: 'wx1', name: 'Danil Workspace' }] },
+      ] }] });
+      case '/v1/identity/me': return echo(context, { id: 'user_a', name: 'QA A', email: 'a@example.test', workspace: null, organizations: [] });
+      case '/v1/workspaces/preferences': return echo(context, { version: 1, added: ['wx1'] });
+      case '/v1/workspaces': return echo(context, { items: [{ id: '130', org: 'org_x', name: 'Danil Workspace', role: 'admin', engine_workspace_id: 'wx1', placement: { kind: 'organization_machine' } }], next_cursor: null });
+      case '/v1/credits/balance': return echo(context, { items: [] });
+      case '/v1/machines': return echo(context, { items: [
+        { machine_id: 'mx', name: 'Nube', kind: 'organization', provider: 'danil', person_id: null, organization_id: 'org_x', state: cloudAwake ? 'running' : 'stopped', connection: cloudAwake ? 'connected' : 'disconnected' },
+        { machine_id: 'mlaptop', name: 'LAPTOP_ASUS', kind: 'personal', provider: 'connected', person_id: 'user_a', organization_id: 'org_x', state: 'running', connection: 'connected' },
+      ], next_cursor: null });
+    }
+    if (url.pathname === '/v1/machines/mx/tickets') {
+      const body = JSON.parse(String(init.body || '{}'));
+      if (body.wake) {
+        cloudWakeCalls++;
+        cloudAwake = true;
+        return echo(context, { ticket: 'woke-ticket', url: 'wss://connect.danil.ai/v1/machines/mx/session', expires_at: '2099-01-01T00:00:00Z' }, { status: 201 });
+      }
+      if (!cloudAwake) {
+        return echo(context, { code: 'machine_stopped', detail: 'machine_stopped', status: 409 }, { status: 409, headers: { 'content-type': 'application/problem+json' } });
+      }
+      cloudPlainTicketsAfterWake++;
+      return echo(context, { ticket: 'cloud-ticket', url: 'wss://connect.danil.ai/v1/machines/mx/session', expires_at: '2099-01-01T00:00:00Z' }, { status: 201 });
+    }
+    if (url.pathname === '/v1/machines/mlaptop/tickets') {
+      return echo(context, { ticket: 'laptop-ticket', url: 'wss://connect.danil.ai/v1/machines/mlaptop/session', expires_at: '2099-01-01T00:00:00Z' }, { status: 201 });
+    }
+    return echo(context, {}, { status: 404 });
+  };
+  fetcher.__jsdomApp = true;
+  globalThis.fetch = fetcher;
+
+  const cloudRelay = relay({ table: {
+    ...engine,
+    list_workspaces: { workspaces: [{ id: 'wx1', name: 'Danil Workspace', context_root: null }], active: 'wx1' },
+    workspaces_startup: { workspaces: [{ id: 'wx1', name: 'Danil Workspace', context_root: null }], active: 'wx1' },
+    list_projects: [{ id: 'p_cloud', name: 'App Cloud', path: '/srv/app', kind: 'folder', created_at: 1, updated_at: 1, sessions: 1 }],
+    list_live_sessions: ({ project }) => project === 'p_cloud'
+      ? [{ id: 't_cloud', title: 'Tarea en la nube', provider: 'codex', model: null, created_at: 10, updated_at: 10, esperando: false, agent: null }]
+      : [],
+  } });
+  const laptopRelay = relay({ table: {
+    ...engine,
+    list_workspaces: { workspaces: [{ id: 'w_other', name: 'Solo Laptop', context_root: null }], active: 'w_other' },
+    workspaces_startup: { workspaces: [{ id: 'w_other', name: 'Solo Laptop', context_root: null }], active: 'w_other' },
+    list_projects: [],
+    list_live_sessions: [],
+  } });
+  class RoutingSocket {
+    constructor(url, protocols) {
+      if (url.includes('/mx/')) {
+        cloudSocketProtocols.push(protocols);
+        return new cloudRelay.Socket(url, protocols);
+      }
+      return new laptopRelay.Socket(url, protocols);
+    }
+  }
+
+  const app = await open(t, 'web-wake-stopped-cloud-vm', { Socket: RoutingSocket }, '?workspace=wx1&org=org_x&account=user_a');
+  const doc = app.w.document;
+  await until(() => cloudWakeCalls >= 1, 'opening wx1 wakes stopped cloud VM via tickets wake:true');
+  assert.equal(doc.querySelector('[data-wake-machine]'), null, 'no manual wake button in the rail');
+  assert.equal(doc.querySelector('[data-machine-waking]'), null, 'no waking banner in the rail');
+  assert.equal(doc.querySelector('[data-machine-stopped]'), null, 'no stopped machine card in the rail');
+  await until(() => doc.querySelector('[data-sesion="mx~t_cloud"]'), 'cloud VM tasks appear in the sidebar once awake');
+  assert.equal(cloudWakeCalls, 1, 'cloud VM wakes once');
+  assert.equal(cloudPlainTicketsAfterWake, 0, 'wake ticket is reused directly without a second plain ticket request');
+  assert.ok(cloudSocketProtocols.some(protocols => protocols?.includes('ticket.woke-ticket')), 'relay socket connects with the ticket returned by wake');
+  assert.deepEqual(
+    laptopRelay.calls.filter(call => call.workspace === 'wx1' && call.command !== 'list_workspace_attention').map(c => c.command),
+    [],
+    'connected personal PC without wx1 is never queried for wx1 data',
+  );
+});

@@ -24,6 +24,7 @@ import { organizationMachine, windowBilling } from './window-billing';
 import { webSessionCommands, type WebSessionStatus } from './web-session-contexts';
 import { webRailCatalog } from './web-rail-catalog';
 import { windowActiveContext } from './window-active-context';
+import { isWorkosOrganizationId, readLastLoginOrg, readLastWorkspace, requestedWorkspaceFromSearch, writeLastLoginOrg } from './last-workspace';
 import { freeModelScope } from './free-model-policy';
 import { freeRouterEngine, freeRouterWebEdge } from '../../features/settings/src/queries/free-router-adapters';
 import { setFreeRouterHost, signOutPlatform } from '../../features/settings/src/queries/free-router-session';
@@ -60,7 +61,9 @@ export function startWindow(options: WebSessionDeployment, root: HTMLElement) {
     const [identified, setIdentified] = createSignal(false);
     const [reauthFailed, setReauthFailed] = createSignal(false);
     const returnError = signInError(window.location.search);
+    if (returnError) writeLastLoginOrg(null);
     let windowApp: ReturnType<typeof mountWindow> | undefined;
+    let unsubscribePicker: (() => void) | undefined;
     let disposeGate: (() => void) | undefined;
     let cache: ReturnType<typeof workspaceCache> | undefined;
     let stopped = false;
@@ -81,7 +84,9 @@ export function startWindow(options: WebSessionDeployment, root: HTMLElement) {
     const permits = (name: string) => supports(caps(), name);
     const gone = () => stopped || signedOut() || exit.leaving();
     const sessions = webSessionCommands(raw, { expired: () => expired() });
-    const active = windowActiveContext(sessions);
+    const active = windowActiveContext(sessions, {
+      preferred: () => requestedWorkspaceFromSearch(window.location.search) ?? readLastWorkspace(),
+    });
     // Las fuentes que llaman directo a `platformFetch` llevan el mismo contexto que `active.scoped`.
     setEdgeContext(options.origin, () => active.current()?.context ?? null);
     const rail = webRailCatalog(sessions);
@@ -104,11 +109,18 @@ export function startWindow(options: WebSessionDeployment, root: HTMLElement) {
     const plain = { call: guarded(raw.call), mutation: guarded(invalidating(raw.mutation)) };
     const transport = active.scoped(plain);
     function gate() {
+      unsubscribePicker?.();
+      unsubscribePicker = undefined;
       windowApp?.close();
       windowApp = undefined;
       disposeGate?.();
       root.replaceChildren();
-      disposeGate = render(() => <Show when={identified() && !signedOut() && !preparing()} fallback={<><ToastStack><UpdateNotice /></ToastStack><Show when={signedOut() || returnError} fallback={<SessionLoading onSignOut={preparing() ? () => void exit.leave() : undefined} />}><WorkosAuthPage loginUrl={api.loginUrl(loginReturn.href)} error={returnError} /></Show></>}><main class="flex h-full flex-col gap-4 overflow-y-auto bg-bg p-10 text-neutral-950" data-web-gate="">
+      const loginOrg = () => {
+        if (returnError) return null;
+        const fromLink = returnSearch.get('org');
+        return isWorkosOrganizationId(fromLink) ? fromLink : readLastLoginOrg();
+      };
+      disposeGate = render(() => <Show when={identified() && !signedOut() && !preparing()} fallback={<><ToastStack><UpdateNotice /></ToastStack><Show when={signedOut() || returnError} fallback={<SessionLoading onSignOut={preparing() ? () => void exit.leave() : undefined} />}><WorkosAuthPage loginUrl={api.loginUrl(loginReturn.href, loginOrg() ?? undefined)} otherOrgUrl={loginOrg() ? api.loginUrl(loginReturn.href) : undefined} onOtherOrg={() => writeLastLoginOrg(null)} error={returnError} /></Show></>}><main class="flex h-full flex-col gap-4 overflow-y-auto bg-bg p-10 text-neutral-950" data-web-gate="">
         <ToastStack><UpdateNotice /></ToastStack>
         <h1 class="m-0 font-display text-lead font-bold">{t('common.brand_name')}</h1>
         <Show when={error()}><p role="alert">{t(error())}</p><Button onClick={() => void load()}>{t('web.computers.retry')}</Button></Show>
@@ -142,7 +154,7 @@ export function startWindow(options: WebSessionDeployment, root: HTMLElement) {
       finally { later(ready ? POLL_MS : wait); }
     }
     const exit = sessionExit({
-      closed: () => stopped || signedOut(), cancel: () => clearTimeout(timer), logout: async () => { await signOutPlatform().catch(() => {}); await api.logout(); }, signedOut: () => { forgetMachineNames(); expired(); },
+      closed: () => stopped || signedOut(), cancel: () => clearTimeout(timer), logout: async () => { await signOutPlatform().catch(() => {}); await api.logout(); }, signedOut: () => { forgetMachineNames(); writeLastLoginOrg(null); expired(); },
       unavailable: () => { if (!gone()) { setPreparing(false); setError('web.platform.unavailable'); gate(); } },
     });
     /** La persona según `me` con el contexto de su organización personal (nunca el de por omisión). */
@@ -181,11 +193,29 @@ export function startWindow(options: WebSessionDeployment, root: HTMLElement) {
       mounted = true;
       setPreparing(false);
       setIdentified(true);
+      const activeOrg = active.current();
+      if (activeOrg && !activeOrg.personal) writeLastLoginOrg(activeOrg.org);
+      else {
+        const storedOrg = readLastLoginOrg();
+        if (storedOrg && !active.groups().some((g) => !g.personal && g.org === storedOrg)) writeLastLoginOrg(null);
+      }
       cache = workspaceCache(localStorage, profile.id, 'contexts');
       setShellCacheScope({ mine: () => false, prefer: null });
       disposeGate?.();
       disposeGate = undefined;
-      const picker = webWorkspacePicker(plain, { store: window.sessionStorage, takeHarnessWorkspace: () => { const link = harnessWorkspace; harnessWorkspace = null; return link; }, signIn: organization => window.location.assign(api.loginUrl(loginReturn.href, organization)) });
+      const picker = webWorkspacePicker(plain, {
+        store: window.sessionStorage,
+        takeHarnessWorkspace: () => { const link = harnessWorkspace; harnessWorkspace = null; return link; },
+        signIn: organization => window.location.assign(api.loginUrl(loginReturn.href, organization, undefined, "add")),
+        connect: () => {
+          window.location.assign(api.loginUrl(loginReturn.href, undefined, undefined, "add"));
+          return new Promise<void>(() => {});
+        },
+      });
+      unsubscribePicker = picker.subscribe(() => {
+        void sessionRailState()?.sessions.refresh();
+        void rail.refresh();
+      });
       const organizations = active.organizations(() => sessions.handle('danil_session_status'));
       setFreeRouterHost({ edge: freeRouterWebEdge(transport), engine: policy => freeRouterEngine(policy ? freeModelScope(policy) : undefined),
         identity: active.freeRouterIdentity(rail.accountOf) });
@@ -209,7 +239,7 @@ export function startWindow(options: WebSessionDeployment, root: HTMLElement) {
         // W4: una organización con la sesión vencida ofrece volver a entrar a esa organización.
         // Admite solo esa organización (como el «+»): un login completo reemplazaría todo el conjunto de la cookie. Solo
         // si identity exige SSO o MFA (409 organization_auth_required) el selector manda al login de esa organización.
-        reauth: { needed: () => !!expiredGroup(), failed: reauthFailed, signIn: () => { const g = expiredGroup(); setReauthFailed(false); if (g) void picker.admit({ session: g.family, sub: '', email: g.email ?? '', org: g.org, organization: g.org_name ?? '', context: null, admission_required: true, catalog_state: 'listed' }, { resume: false }).then(() => sessionRailState()?.sessions.refresh()).catch(() => setReauthFailed(true)); } },
+        reauth: { needed: () => !!expiredGroup(), failed: reauthFailed, signIn: () => { const g = expiredGroup(); setReauthFailed(false); if (g) void picker.admit({ session: g.family, sub: '', email: g.email ?? '', org: g.org, organization: g.org_name ?? '', context: null, admission_required: true, catalog_state: 'listed' }, { resume: false }).catch(() => setReauthFailed(true)); } },
         billing, groupAccount: { send: api.groupAccount.send, current, legacy: () => false, contexts: () => active.groups().map(g => g.context) },
       }, { storage: cache.storage, webAccounts: {
         current: { user_id: profile.id, name: profile.name, email: typeof profile.email === 'string' ? profile.email : null, extra: false },
@@ -218,7 +248,7 @@ export function startWindow(options: WebSessionDeployment, root: HTMLElement) {
       void refresh();
     }
     const expiredGroup = () => sessionRailState()?.groups()?.find(g => g.empty_reason === 'session_expired') ?? null;
-    function stopServices() { clearTimeout(timer); lifetime.abort(); }
+    function stopServices() { unsubscribePicker?.(); unsubscribePicker = undefined; clearTimeout(timer); lifetime.abort(); }
     const close = () => { stopped = true; stopServices(); setEdgeContext(null); windowApp?.close(); disposeGate?.(); dispose(); };
     window.addEventListener('pagehide', close, { once: true });
     gate();

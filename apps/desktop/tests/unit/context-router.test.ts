@@ -2,12 +2,12 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { Fleet, type Link } from "@terminus/fleet";
 import "../helpers/catalog.ts";
+import { runsWorkspace } from "../../../../packages/features/machines/src/model/runs-workspace.ts";
 import { contextAttentionStale, createContextAttention } from "../../../../packages/features/machines/src/queries/context-attention.ts";
 import { createContextRouter } from "../../../../packages/features/machines/src/queries/context-router.ts";
-import { runsWorkspace } from "../../../../packages/features/machines/src/model/runs-workspace.ts";
 import { createRouter } from "../../../../packages/features/machines/src/queries/router.ts";
 import { scopedFleet } from "../../../../packages/features/machines/src/queries/scoped-fleet.ts";
-import { activeWorkspaceContext, captureWorkspaceContext, displayWorkspaceContext, displayWorkspaceSnapshot, rememberWorkspaceSnapshot, requestedWorkspaceSnapshot, setActiveWorkspaceContext, setDisplayWorkspaceContext } from "../../src/lib/workspace-context.ts";
+import { activeWorkspaceContext, captureWorkspaceContext, clearWorkspacePersonalPolicy, displayWorkspaceContext, displayWorkspaceSnapshot, rememberWorkspaceSnapshot, requestedWorkspaceSnapshot, setActiveWorkspaceContext, setDisplayWorkspaceContext, setWorkspacePersonalPolicy } from "../../src/lib/workspace-context.ts";
 
 function setup(plans: Record<string, string> = {}, localOrg?: string, engineFeatures?: () => string[]) {
   const calls: { context: string; command: string; args: unknown; workspace: string | null }[] = [];
@@ -954,5 +954,189 @@ test("Desk paid-org list_workspaces and preview_file preserve local workspace lo
     assert.ok(!remoteCalls.some((c) => c.command === "preview_file"), "local workspace logo preview_file must not be sent to cloud VM");
   } finally {
     router.close();
+  }
+});
+
+test("connected personal PC (hosted: false) without workspace on disk does not mask a stopped hosted org VM", async () => {
+  const calls: Array<{ machine: string; command: string; workspace: string | null }> = [];
+  const fleet = new Fleet({
+    self: null,
+    connect: (machine) => {
+      if (machine.id === "mch_laptop") {
+        return {
+          state: () => "online" as const,
+          onState: () => () => {},
+          onEvents: () => () => {},
+          subscribe: () => {},
+          start: () => {},
+          close: () => {},
+          async call(_id, command, workspace) {
+            calls.push({ machine: machine.id, command, workspace });
+            if (command === "list_workspaces") return { value: { workspaces: [{ id: "5er4pkz3", name: "Personal" }], active: "5er4pkz3" }, cached: null };
+            return { value: [], cached: null };
+          },
+        };
+      }
+      return {
+        state: () => "stopped" as const,
+        blocked: () => "machine_stopped" as const,
+        onState: () => () => {},
+        onEvents: () => () => {},
+        subscribe: () => {},
+        start: () => {},
+        close: () => {},
+        async call() {
+          throw { code: "machine_stopped" };
+        },
+      };
+    },
+  });
+  fleet.setMachines([
+    { id: "mch_nube", name: "Nube", wakes: true, kind: "organization", hosted: true, organizationId: "org_danil", context: "ctx_danil" },
+    { id: "mch_laptop", name: "LAPTOP_ASUS", wakes: false, kind: "organization", hosted: false, organizationId: "org_danil", context: "ctx_danil" },
+  ]);
+  fleet.setListing("mch_laptop", [{ id: "5er4pkz3", name: "Personal" }], "ctx_danil");
+
+  const router = createRouter({
+    self: null,
+    native: null,
+    fleet,
+    contextInfo: (context) => (context === "ctx_danil" ? { org: "org_danil", plan: "enterprise" } : null),
+  });
+  try {
+    await router.handle("set_active_workspace", { id: "fqgx1w8m" }, contextOptions("ctx_danil"));
+    const rows = (await router.handle("machine_list", {}, contextOptions("ctx_danil"))) as Array<{
+      id: string; active: boolean; hosts: boolean | null; materializes?: boolean; refuses?: boolean;
+    }>;
+    const nube = rows.find((r) => r.id === "mch_nube");
+    const laptop = rows.find((r) => r.id === "mch_laptop");
+    assert.ok(nube && nube.active === true && nube.materializes === true && nube.refuses === false, "stopped hosted org VM remains the active lead for fqgx1w8m");
+    assert.ok(laptop && laptop.active === false && laptop.hosts === false && laptop.materializes === false && laptop.refuses === true, "connected personal PC without fqgx1w8m is refused instead of acting as catalog member");
+    assert.deepEqual(router.createsOn("fqgx1w8m"), { machine: "mch_nube", lead: true });
+
+    await assert.rejects(
+      () => router.handle("list_live_sessions", { project: "", open: [] }, contextOptions("ctx_danil")),
+      (err: { detail?: string }) => err.detail === "machine_off",
+      "reading fqgx1w8m reports Nube machine_off instead of returning [] from LAPTOP_ASUS",
+    );
+    assert.equal(calls.some((c) => c.machine === "mch_laptop" && c.workspace === "fqgx1w8m"), false, "LAPTOP_ASUS is never queried for fqgx1w8m");
+  } finally {
+    router.close();
+  }
+});
+
+test("remote app_unavailable maps to web.machines.lost instead of Desk-local engine_down", async () => {
+  const fleet = new Fleet({
+    self: null,
+    connect: () => ({
+      state: () => "online" as const,
+      onState: () => () => {},
+      onEvents: () => () => {},
+      subscribe: () => {},
+      start: () => {},
+      close: () => {},
+      async call() {
+        throw { code: "app_unavailable" };
+      },
+    }),
+  });
+  fleet.setMachines([
+    { id: "mch_nube", name: "Nube", wakes: true, kind: "organization", hosted: true, organizationId: "org_danil", context: "ctx_danil" },
+  ]);
+  const router = createRouter({
+    self: null,
+    native: null,
+    fleet,
+    contextInfo: (context) => (context === "ctx_danil" ? { org: "org_danil", plan: "enterprise" } : null),
+  });
+  try {
+    await router.handle("set_active_workspace", { id: "ws_1" }, contextOptions("ctx_danil"));
+    await assert.rejects(
+      () => router.handle("stop_turn", { project: "p1", session: "mch_nube~t1" }, contextOptions("ctx_danil")),
+      (err: { what?: unknown; detail?: unknown }) =>
+        err.detail === "app_unavailable"
+        && typeof err.what === "string"
+        && err.what.includes("Nube")
+        && !err.what.includes("motor de Danil"),
+    );
+  } finally {
+    router.close();
+  }
+});
+
+test("create_account_workspace stays native while viewing a remote org workspace and immediately makes This Mac host it", async () => {
+  const { router, calls, native } = setup();
+  try {
+    await router.handle("set_active_workspace", { id: "same" }, contextOptions("a"));
+    const before = (await router.handle("machine_list", {}, contextOptions("a"))) as Array<{
+      id: string; local: boolean; hosts: boolean | null; materializes?: boolean; refuses?: boolean;
+    }>;
+    assert.equal(before.find((r) => r.local)?.hosts, false);
+
+    // Must run natively even though active workspace "same" is currently elsewhere (on vm) and no x-terminus-machine header is set.
+    await router.handle("create_account_workspace", {
+      "x-terminus-machine": "local",
+      id: "same",
+      name: "Shared",
+      account: { org: "org", account_id: "99" },
+    }, contextOptions("a"));
+    assert.ok(native.some((c) => c.command === "create_account_workspace"), "create_account_workspace must execute on native engine");
+    assert.ok(!calls.some((c) => c.command === "create_account_workspace"), "create_account_workspace must never be routed to cloud VM");
+
+    const after = (await router.handle("machine_list", {}, contextOptions("a"))) as Array<{
+      id: string; local: boolean; hosts: boolean | null; materializes?: boolean; refuses?: boolean;
+    }>;
+    const mac = after.find((r) => r.local);
+    assert.ok(mac && mac.hosts === true && mac.materializes === true && !mac.refuses, "This Mac immediately hosts and materializes the workspace after create_account_workspace");
+
+    // Subsequent task creation and repo cloning on This Mac now succeed locally.
+    await router.handle("send_message", { text: "local task" }, contextOptions("a", "local"));
+    await router.handle("clone_project", { url: "https://github.com/org/repo" }, contextOptions("a", "local"));
+    assert.ok(native.some((c) => c.command === "send_message"));
+    assert.ok(native.some((c) => c.command === "clone_project"));
+  } finally {
+    router.close();
+  }
+});
+
+test("Desk hides this machine (refuses: true) whenever it cannot run an org workspace: missing locally, cloud-only policy, or cross-org conflict", async () => {
+  const missingLocally = setup();
+  try {
+    await missingLocally.router.handle("set_active_workspace", { id: "same" }, contextOptions("a"));
+    const rows = (await missingLocally.router.handle("machine_list", {}, contextOptions("a"))) as Array<{
+      local: boolean; hosts: boolean | null; materializes?: boolean; refuses?: boolean;
+    }>;
+    const localMachine = rows.find((r) => r.local);
+    assert.ok(localMachine && localMachine.hosts === false && localMachine.materializes === false && localMachine.refuses === true && !runsWorkspace(localMachine));
+  } finally {
+    missingLocally.router.close();
+  }
+
+  const conflict = setup({}, "different-org");
+  try {
+    await conflict.router.handle("set_active_workspace", { id: "same" }, contextOptions("a"));
+    const rows = (await conflict.router.handle("machine_list", {}, contextOptions("a"))) as Array<{
+      local: boolean; hosts: boolean | null; materializes?: boolean; refuses?: boolean;
+    }>;
+    const localMachine = rows.find((r) => r.local);
+    assert.ok(localMachine && localMachine.hosts === false && localMachine.materializes === false && localMachine.refuses === true && !runsWorkspace(localMachine));
+  } finally {
+    conflict.router.close();
+  }
+
+  // Even if the workspace already existed locally on disk, a cloud-only org policy hides and refuses this machine.
+  const cloudOnly = setup({}, "org");
+  try {
+    setWorkspacePersonalPolicy("a", "same", false);
+    await cloudOnly.router.handle("set_active_workspace", { id: "same" }, contextOptions("a"));
+    const rows = (await cloudOnly.router.handle("machine_list", {}, contextOptions("a"))) as Array<{
+      local: boolean; hosts: boolean | null; materializes?: boolean; refuses?: boolean;
+    }>;
+    const localMachine = rows.find((r) => r.local);
+    assert.ok(localMachine && localMachine.hosts === false && localMachine.materializes === false && localMachine.refuses === true && !runsWorkspace(localMachine));
+    await assert.rejects(cloudOnly.router.handle("send_message", {}, contextOptions("a", "local")));
+  } finally {
+    clearWorkspacePersonalPolicy("a");
+    cloudOnly.router.close();
   }
 });

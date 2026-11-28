@@ -179,6 +179,10 @@ export default function TaskFilesCard(props: {
         <Button variant="ghost" size="iconCompact" class={tool} title={t("code.panel.collapse")} aria-label={t("code.panel.collapse")}
           onClick={() => props.files.setOpen(key(), false)}><MessageSquare size={15} /></Button>
       </Show>
+      <Show when={!props.expandedOnly}>
+        <Button variant="ghost" size="iconCompact" class={tool} title={t("chat.delegation.close_panel")} aria-label={t("chat.delegation.close_panel")}
+          onClick={() => props.files.setOpen(key(), false)}><X size={15} /></Button>
+      </Show>
     </div>
   );
 

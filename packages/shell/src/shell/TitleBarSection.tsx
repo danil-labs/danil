@@ -1,16 +1,15 @@
-import FolderPlus from "lucide-solid/icons/folder-plus";
 import PanelLeftClose from "lucide-solid/icons/panel-left-close";
 import PanelLeftOpen from "lucide-solid/icons/panel-left-open";
 import Search from "lucide-solid/icons/search";
 import { lazy, Show, Suspense, type JSX } from "solid-js";
 import { t } from "../../../ui/src/lib/i18n";
-import { Button } from "../../../ui/src/Button";
 import { BotonConAtajo } from "../../../ui/src/Shortcut";
 import GitHubStar from "./GitHubStar";
-import type { SidebarFilterProps } from "./SidebarFilter";
 import TitleBar from "./TitleBar";
 
-const CustomizeMenu = lazy(() => import("./SidebarFilter").then((m) => ({ default: m.CustomizeMenu })));
+const RailOrganizerMenu = lazy(() =>
+  import("./RailOrganizerMenu").then((m) => ({ default: m.RailOrganizerMenu })),
+);
 
 export function TitleBarSection(props: {
   border: number | null;
@@ -20,8 +19,6 @@ export function TitleBarSection(props: {
   sidebarExtra: JSX.Element;
   searchOpen: boolean;
   onSearch: () => void;
-  onAddProject: () => void;
-  filter: SidebarFilterProps | null;
   tabs: JSX.Element;
 }) {
   return (
@@ -57,24 +54,9 @@ export function TitleBarSection(props: {
         >
           <Search size={15} aria-hidden="true" />
         </BotonConAtajo>
-        <Button
-          variant="ghost"
-          size="icon"
-          class="size-[30px] shrink-0 text-neutral-500"
-          data-add-project=""
-          aria-label={t("projects.add.title")}
-          title={t("projects.add.title")}
-          onClick={props.onAddProject}
-        >
-          <FolderPlus size={15} aria-hidden="true" />
-        </Button>
-        <Show when={props.filter}>
-          <Suspense>
-            <CustomizeMenu
-              filter={props.filter}
-            />
-          </Suspense>
-        </Show>
+        <Suspense>
+          <RailOrganizerMenu />
+        </Suspense>
       </>}
       centro={props.tabs}
       derecha={<GitHubStar />}

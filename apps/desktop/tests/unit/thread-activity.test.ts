@@ -64,6 +64,61 @@ test("question permission and an injected user never create a turn boundary", ()
   const activities = model.project("A", "s", rows);
   assert.equal(activities.length, 1); assert.equal(activities[0].anchor, first); assert.deepEqual(activities[0].messages, rows);
 });
+test("an active turn keeps the rows it already showed when a re-read cannot bind them", () => {
+  const model = createActivityProjection();
+  model.begin("A", "s", 1_000, []);
+  const prompt = message("prompt", { role: "user" });
+  const tool = message("Read a.ts", { role: "system", meta: "usó" });
+  model.observe("A", "s", [], [prompt, tool]);
+  assert.equal(model.project("A", "s", [prompt, tool])[0].messages.length, 2);
+  // Una relectura trae objetos nuevos y todavía sin el id de turno que los ata
+  // al registro: el dueño se resuelve por identidad y por `clave`, y aquí falla.
+  const rereadPrompt = message("prompt", { role: "user", clave: "otro:0" });
+  const rereadTool = message("Read a.ts", { role: "system", meta: "usó", clave: "otro:1" });
+  model.reconcile("A", "s", [prompt, tool], [rereadPrompt, rereadTool], false);
+  const kept = model.project("A", "s", [rereadPrompt, rereadTool])[0];
+  assert.equal(kept.active, true);
+  assert.ok(kept.messages.some(row => row.meta === "usó"), "the tool row already shown survives the re-read");
+  assert.ok(kept.anchorIndex >= 0 && kept.anchorIndex <= 2, "the row stays inside the thread");
+});
+
+test("a closed turn does not lose its tools when the re-read brings no ownership", () => {
+  const model = createActivityProjection();
+  model.begin("A", "s", 1_000, []);
+  const tool = message("Read a.ts", { role: "system", meta: "usó" });
+  model.observe("A", "s", [], [tool]);
+  model.finish("A", "s");
+  assert.equal(model.project("A", "s", [tool])[0].messages.length, 1);
+  const reread = message("Read a.ts", { role: "system", meta: "usó", clave: "otro:0" });
+  model.reconcile("A", "s", [tool], [reread], false);
+  const kept = model.project("A", "s", [reread]);
+  assert.equal(kept.length, 1, "the finished turn is not dropped");
+  assert.ok(kept[0].messages.some(row => row.meta === "usó"));
+});
+
+test("preserving prior tools on re-read still keeps fresh duration and failure outcome", () => {
+  const model = createActivityProjection();
+  model.begin("A", "s", 1_000, []);
+  const tool1 = message("Read a.ts", { role: "system", meta: "usó" });
+  const tool2 = message("Edit b.ts", { role: "system", meta: "usó" });
+  model.observe("A", "s", [], [tool1, tool2]);
+  assert.equal(model.project("A", "s", [tool1, tool2])[0].messages.length, 2);
+
+  // Partial re-read with only 1 tool keeps both tools.
+  const partialTool = message("Read a.ts", { role: "system", meta: "usó", turno: "t1" });
+  model.observe("A", "s", [tool1, tool2], [partialTool]);
+  assert.equal(model.project("A", "s", [partialTool])[0].messages.filter(m => m.meta === "usó").length, 2);
+
+  // Closing with final answer + duration_ms (no tools in fresh) keeps tools AND duration_ms.
+  model.finish("A", "s", "done");
+  const finalAnswer = message("Listo", { role: "agent", turno: "t1", duration_ms: 4_200 });
+  model.reconcile("A", "s", [tool1, tool2], [finalAnswer], true);
+  const doneActivity = model.project("A", "s", [finalAnswer])[0];
+  assert.equal(doneActivity.durationMs, 4_200);
+  assert.equal(doneActivity.outcome, "done");
+  assert.equal(doneActivity.messages.filter(m => m.meta === "usó").length, 2);
+});
+
 test("done and persisted history preserve the observed activity key and answer order", () => {
   const model = createActivityProjection(); model.begin("A", "s", 1_000, []);
   const live = message("first"), last = message("last"); model.observe("A", "s", [], [live, last]);
@@ -393,4 +448,28 @@ for (const field of ["turno", "tramo"] as const) test(`replayed output with a kn
   const activities = model.project("A", "s", [replay, current]);
   assert.deepEqual(activities.find(activity => activity.key === oldKey)?.messages, [replay]);
   assert.deepEqual(activities.find(activity => activity.active)?.messages, [current]);
+});
+
+test("an optimistically interrupted turn keeps its interrupted outcome and never anchors below trailing stop failures", () => {
+  const emptyModel = createActivityProjection();
+  emptyModel.begin("A", "s", 1_000, []);
+  emptyModel.finish("A", "s", "interrupted");
+  assert.deepEqual(emptyModel.project("A", "s", []), [], "interrupted turn without work is hidden");
+
+  const model = createActivityProjection();
+  model.begin("A", "s", 1_000, []);
+  const tool = message("Read a.ts", { role: "system", meta: "usó" });
+  model.observe("A", "s", [], [tool]);
+  assert.equal(model.project("A", "s", [tool])[0].messages.length, 1);
+  model.finish("A", "s", "interrupted");
+  const persisted = message("Compilando…", { turno: "t1", duration_ms: 8_000 });
+  const stopFailure = message("No se pudo detener el turno", { role: "system", meta: "fallo", fallo: { clase: "stop_failed", detail: "" } });
+  const projected = model.project("A", "s", [persisted, stopFailure]);
+  assert.equal(projected.length, 1);
+  assert.equal(projected[0].outcome, "interrupted");
+  assert.equal(projected[0].anchorIndex, 1, "detached closed activity stays before trailing failure row");
+
+  // A subsequent `done { ok: false }` (`failed`) must not overwrite an optimistic `interrupted` close.
+  assert.equal(model.finish("A", "s", "failed"), false);
+  assert.equal(model.project("A", "s", [persisted, stopFailure])[0].outcome, "interrupted");
 });

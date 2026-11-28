@@ -184,15 +184,17 @@ export function createPanels(restorable?: () => readonly string[]) {
       persist();
     },
     // Conservar la activa pintaría su conversación debajo del borrador de tarea nueva.
+    // `blanco: true` distingue el borrador intencional de una ventana vacía para que
+    // un `sync` posterior no robe el frente.
     showDraft() {
-      updateGroup(activeSite(), (g) => ({ ...g, activa: null }));
+      updateGroup(activeSite(), (g) => ({ ...g, activa: null, blanco: true }));
       persist();
     },
     activate(id: string) {
       const site = siteOf(id);
-      if (!site || (sameSite(site, activeSite()) && groupAt(site)?.activa === id)) return;
+      if (!site || (sameSite(site, activeSite()) && groupAt(site)?.activa === id && !groupAt(site)?.blanco)) return;
       batch(() => {
-        updateGroup(site, (g) => ({ ...g, activa: id }));
+        updateGroup(site, (g) => ({ ...g, activa: id, blanco: false }));
         setActiveSite(site);
       });
       persist();
@@ -207,6 +209,7 @@ export function createPanels(restorable?: () => readonly string[]) {
           c.map((g) => ({
             pestanas: g.pestanas.map(changed),
             activa: g.activa === null ? null : changed(g.activa),
+            ...(g.blanco ? { blanco: true } : {}),
           })),
         ),
       );
@@ -241,12 +244,24 @@ export function createPanels(restorable?: () => readonly string[]) {
       if (removed.length === 0 && missing.length === 0) return false;
       // Sin batch se pintaría una tira vacía antes de retirar su ventana.
       batch(() => {
-        for (const id of removed) removeTab(id);
+        const position = activeSite();
+        for (const id of removed) {
+          // Pestaña que se sustituye por otra en la misma pasada (el borrador
+          // que nace como tarea): retirar la activa con `removeTab` pone delante
+          // a su vecina, y la pestaña nueva entraba detrás de una activa vieja.
+          // La vista volvía a la tarea anterior. Aquí la activa queda vacía y
+          // la nueva ocupa su lugar unas líneas abajo.
+          const site = siteOf(id);
+          const replacing = missing.length > 0 && site && sameSite(site, position);
+          if (replacing && groupAt(site!)?.activa === id) {
+            updateGroup(site!, (g) => ({ pestanas: g.pestanas.filter((x) => x !== id), activa: null, blanco: false }));
+          } else removeTab(id);
+        }
         if (missing.length > 0) {
-          const position = activeSite();
           updateGroup(position, (g) => ({
             pestanas: [...g.pestanas, ...missing],
-            activa: g.activa ?? missing[missing.length - 1],
+            activa: g.blanco ? null : (g.activa ?? missing[missing.length - 1]),
+            ...(g.blanco ? { blanco: true } : {}),
           }));
         }
       });

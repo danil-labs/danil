@@ -14,7 +14,7 @@ import { mergeGates } from "../model/permissionGates";
 import { comandoDeTerminal } from "../model/terminalIndent";
 import { type Turn } from "../model/transcript";
 import { type Session } from "../model/transcript.ts";
-import { createSignal, type Accessor, type Setter } from "solid-js";
+import { batch, createSignal, type Accessor, type Setter } from "solid-js";
 import type { CarryCheck, CarryPort, Draft, DraftsPort, MachinesPort, RunOnPort, SessionRow, WorkspaceContextPort, createThreadsStore } from "./types.ts";
 import type { createAttachments } from "./attachments.ts";
 import type { createHandover } from "./handover.ts";
@@ -80,12 +80,15 @@ export function createSendGates(deps: SendGatesDeps) {
    * Cierra una pregunta sin contestarla. Al agente se le dice que no hay
    * respuesta: mientras espere, no vuelve la caja de escribir.
    */
-  async function cancelarPregunta(turno: string): Promise<void> {
-    const sid = sessionId();
+  async function cancelarPregunta(
+    turno: string,
+    target?: { project: string; session: string },
+  ): Promise<void> {
+    const sid = target?.session ?? sessionId();
     if (!sid) throw new Error(t("shell.answer.no_session"));
     try {
       const guardado = await callEngine<Turn>("cancel_question", {
-        project: project(),
+        project: target?.project ?? project(),
         session: sid,
         turn: turno,
       }, deLaTarea(sid));
@@ -112,16 +115,18 @@ export function createSendGates(deps: SendGatesDeps) {
   async function responder(
     turno: string,
     manda: RespuestaEnviada[],
+    target?: { project: string; session: string; msgs: Msg[] },
   ): Promise<boolean> {
-    const questionSession = sessionId();
+    const questionSession = target?.session ?? sessionId();
     const questionWorkspace = workspaceActivo();
-    const mensaje = msgs().find((m) => m.turno === turno);
+    const mensaje = (target?.msgs ?? msgs()).find((m) => m.turno === turno);
     if (!mensaje)
       throw new Error(t("shell.answer.question_missing"));
     // Las preguntas por archivo llegan después de que el proceso cerró, pero
     // `done` puede tardar un instante más en apagar `busy`. No se debe exigir
     // `questionRequestId`: ese campo solo existe para el canal vivo de Claude.
-    if (busy() && !(mensaje.preguntas && mensaje.preguntas.length > 0))
+    const isBusy = target ? vivas().includes(target.session) : busy();
+    if (isBusy && !(mensaje.preguntas && mensaje.preguntas.length > 0))
       throw new Error(t("shell.answer.turn_busy"));
     const preguntas = mensaje?.preguntas ?? [];
     // Sin atadura en esta ventana, la tiene Rust: su registro dura lo que el
@@ -180,7 +185,7 @@ export function createSendGates(deps: SendGatesDeps) {
     });
     if (pinta.length === 0)
       throw new Error(t("shell.answer.options_missing"));
-    const sesion = sessionId();
+    const sesion = target?.session ?? sessionId();
     const salio = await enviar(
       {
         text: "",
@@ -191,6 +196,7 @@ export function createSendGates(deps: SendGatesDeps) {
         attachments: [],
       },
       { manda, pinta },
+      target ? { project: target.project, session: target.session } : undefined,
     );
     if (salio && sesion) soltarPreguntas(sesion, turno);
     return salio;
@@ -331,20 +337,24 @@ export function createSendGates(deps: SendGatesDeps) {
     const generation = workspaceContext.generation();
     if (hojaDeLlevar()?.key === draftKey) return false;
     const llevar = !sessionId() && !!carryModule()?.carries()[draftKey];
-    setInput("");
-    // Salen con el texto: el globo los pinta antes de que `send_message` vuelva.
-    drafts.takeFiles(draftKey, attachments);
-    const sent = await enviar({
-      text: prompt,
-      task_mentions: message.task_mentions,
-      recipients: message.recipients,
-      provider: agent(),
-      model: model() || null,
-      effort: effortDelTurno(),
-      permission_mode: modo() || null,
-      attachments,
-      space: escritorio(),
-    }, undefined, undefined, llevar ? (clave) => (carryModule() as CarryPort).runCarry(clave) : undefined);
+    // En un solo lote junto con el arranque de `enviar`: limpiar el campo y pasar
+    // al hilo provisional ocurren a la vez, sin un cuadro intermedio con la caja vacía centrada.
+    const sent = await batch(() => {
+      setInput("");
+      // Salen con el texto: el globo los pinta antes de que `send_message` vuelva.
+      drafts.takeFiles(draftKey, attachments);
+      return enviar({
+        text: prompt,
+        task_mentions: message.task_mentions,
+        recipients: message.recipients,
+        provider: agent(),
+        model: model() || null,
+        effort: effortDelTurno(),
+        permission_mode: modo() || null,
+        attachments,
+        space: escritorio(),
+      }, undefined, undefined, llevar ? (clave) => (carryModule() as CarryPort).runCarry(clave) : undefined);
+    });
     if (!sent && generation === workspaceContext.generation()) {
       drafts.restoreFailed(draftKey, message, attachments);
     }

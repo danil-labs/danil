@@ -1,4 +1,5 @@
 import { RADIUS, TEXT } from "@terminus/design";
+import * as Crypto from "expo-crypto";
 import { AgentAvatar } from "../../../../../ui/AgentAvatar";
 import { SendButton } from "../../../../../ui/SendButton";
 import { Stack, router, useFocusEffect, useLocalSearchParams } from "expo-router";
@@ -53,10 +54,11 @@ import { Icon } from "../../../../../ui/Icon";
 import { openTask } from "../../../../../ui/components";
 import { KeyboardScreen } from "../../../../../ui/KeyboardScreen";
 import { PermissionCard } from "../../../../../ui/PermissionCard";
+import { marksOf } from "../../../../../lib/cards";
+import { HeaderToolsDial } from "../../../../../ui/HeaderToolsDial";
+import { MobileDrawer } from "../../../../../ui/MobileDrawer";
 import { TaskHeader } from "../../../../../ui/TaskHeader";
-import { TaskTools } from "../../../../../ui/TaskTools";
-import { effectiveGit } from "../../../../../lib/taskGit";
-import { useTaskGit } from "../../../../../lib/useTaskGit";
+import { TaskSubtasksSheet } from "../../../../../ui/TaskSubtasksSheet";
 import { BrandMark } from "../../../../../ui/BrandMark";
 import { Avatar } from "../../../../../ui/components";
 import { SlideIn } from "../../../../../ui/SlideIn";
@@ -91,11 +93,13 @@ export default function TaskScreen() {
   const params = useLocalSearchParams<{ host: string; workspace: string; folder: string; id: string }>();
   const { workspace, id } = params;
   const folder = params.folder === "_" ? "" : params.folder;
-  const { hostOf, subscribe, setOpenTask, titleOf, registry } = useMachines();
-  const { getToken } = useAccount();
+  const { attention, hosts, hostOf, subscribe, setOpenTask, titleOf, registry } = useMachines();
+  const { getToken, plane } = useAccount();
   const accountBackground = registry?.find((w) => w.id === workspace)?.background_url ?? null;
   const host = hostOf(params.host);
-  const { snapshot, list: workspaces, reload } = useWorkspaces();
+  const { current, snapshot, list: workspaces, reload } = useWorkspaces();
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  const [subtasksOpen, setSubtasksOpen] = useState(false);
   const [view, setView] = useState<TaskView | null>(null);
   const [questionsCollapsed, setQuestionsCollapsed] = useState(false);
   const [live, setLive] = useState<readonly LivePiece[]>([]);
@@ -275,14 +279,19 @@ export default function TaskScreen() {
     setBackground(null);
     if (!host) return;
     let current = true;
-    void chatBackgroundOf(host, workspace, accountBackground, COMPUTERS).then(async (next) => {
-      const token = next.remote ? await getToken().catch(() => null) : null;
+    void chatBackgroundOf(
+      host,
+      workspace,
+      plane.bearerServices ? accountBackground : null,
+      plane.bearerServices ? COMPUTERS : "",
+    ).then(async (next) => {
+      const token = plane.bearerServices && next.remote ? await getToken().catch(() => null) : null;
       if (current) setBackground({ ...next, token });
     });
     return () => {
       current = false;
     };
-  }, [host, workspace, accountBackground, getToken]);
+  }, [host, workspace, accountBackground, getToken, plane.bearerServices]);
 
   // La máquina cambió: encendida, la copia deja paso a lo vivo; apagada, se ve lo último que guardó en el
   // relay (con su aviso). El enlace que se reabre también avisa aquí: se relee por si algo pasó sin verse.
@@ -405,7 +414,7 @@ export default function TaskScreen() {
         send: () =>
           s.shell
             ? runShell(host!, workspace, { folder, session: id, command: s.command, provider: s.provider, model: s.model, effort: s.effort, permissionMode: s.permissionMode })
-            : sendToTask(host!, workspace, folder, id, s),
+            : sendToTask(host!, workspace, folder, id, { ...s, clientMessageId: Crypto.randomUUID() }),
       }),
     );
   };
@@ -627,9 +636,10 @@ export default function TaskScreen() {
     });
   }, []);
 
-  const folderRow = snapshot?.folders.find((f) => f.host === params.host && f.id === folder) ?? null;
-  const gitBook = useTaskGit(hostOf, [{ host: params.host, workspace, folder, id }]);
-  const git = effectiveGit(gitBook, { id, host: params.host, workspace, folder }, snapshot?.tasks ?? []);
+  const marks = useMemo(
+    () => marksOf(attention, current?.members, snapshot?.live ?? new Set()),
+    [attention, current?.members, snapshot?.live],
+  );
   const visible = useMemo(() => needle ? lines.filter((line) => lineMatches(line, needle)) : lines, [lines, needle]);
   const first = webWindow.scope === webScope ? visible.findIndex((line) => line.key === webWindow.first) : -1;
   const webStart = first < 0 ? Math.max(0, visible.length - TAIL_PAGE_SIZE) : first;
@@ -690,7 +700,7 @@ export default function TaskScreen() {
   const lastRun = thread.runs.at(-1);
   const since = running ? runClock(view?.liveSince ?? null, lastRun?.at ?? null) : null;
   const asleepNote = asleep && host ? (host.canAct() === "outdated" ? w("web.machines.outdated_action", { name: host.label }) : w("web.machines.off_action", { name: host.label })) : null;
-  const wakingNote = waking && host ? w("shell.machines.waking", { name: host.label }) : null;
+  const wakingNote: string | null = null;
   const owner = useRef({}).current;
   useEffect(() => {
     publishWork(key, owner, { runs: thread.runs, since, permissions, deciding, asleep: asleepNote, waking: wakingNote, note, questions: questions.length, decide });
@@ -722,14 +732,13 @@ export default function TaskScreen() {
             {pending && waking ? <Bubble line={{ key: "pending", kind: "message", role: "user", text: pending, images: [], attachments: [] }} theme={theme} /> : null}
             {wakingNote ? <Text style={{ color: theme.textMuted }}>{wakingNote}</Text> : null}
             {asleepNote ? <Text style={{ color: theme.textMuted }}>{asleepNote}</Text> : null}
-            {note ? <Text style={{ color: theme.textMuted }}>{note}</Text> : null}
           </View>
   );
 
   return (
     // En la web, al volver de Archivos o del visor el chat entra desde la izquierda.
     <SlideIn enter={false}>
-    <KeyboardScreen>
+    <KeyboardScreen style={{ backgroundColor: theme.bg }}>
       <ChatScopeContext.Provider value={scope}>
       <Stack.Screen options={{ title: titleOf(key) ?? title, headerShown: false }} />
       <ChatBackdrop background={background} theme={theme} />
@@ -745,22 +754,70 @@ export default function TaskScreen() {
         task={taskRow ?? undefined}
         tasks={machineTasks}
         running={running || waking}
+        onOpenDrawer={() => setDrawerOpen(true)}
         onChanged={() => { void reload(); }}
         onFinished={() => { void reload(); router.replace("/"); }}
+        right={
+          <HeaderToolsDial
+            testID="task-tools-dial"
+            actions={[
+              {
+                id: "find",
+                testID: "chat-find",
+                icon: "search",
+                label: t("task.tools.find"),
+                active: finding !== null,
+                onPress: () => setFinding((prev) => (prev === null ? "" : null)),
+              },
+              {
+                id: "subtasks",
+                testID: "chat-subtasks",
+                icon: "git-fork",
+                label: t("task.tools.subtasks", { count: delegated.length }),
+                badge: delegated.length,
+                onPress: () => setSubtasksOpen(true),
+              },
+              {
+                id: "files",
+                testID: "chat-tree",
+                icon: "folder",
+                label: t("task.tools.files"),
+                onPress: () =>
+                  router.push({
+                    pathname: "/task-files",
+                    params: { host: params.host, workspace, folder: params.folder, id },
+                  }),
+              },
+            ]}
+          />
+        }
       />
-      <TaskTools
-        host={host}
-        workspace={workspace}
-        machine={host?.label ?? params.host}
-        folder={folderRow}
-        branch={git?.branch ?? null}
-        provider={view?.session.provider ?? null}
-        subtasks={delegated.length}
-        finding={finding}
-        onFind={setFinding}
-        onTools={() => router.push({ pathname: "/task-tools", params: { host: params.host, workspace, folder: params.folder, id } })}
-        onFiles={() => router.push({ pathname: "/task-files", params: { host: params.host, workspace, folder: params.folder, id } })}
-      />
+      {finding !== null ? (
+        <View style={styles.findWrap}>
+          <View style={[styles.findBar, { backgroundColor: theme.surface, borderColor: theme.border }]}>
+            <Icon name="search" size={14} color={theme.textMuted} />
+            <TextInput
+              testID="chat-find-input"
+              autoFocus
+              value={finding}
+              onChangeText={setFinding}
+              placeholder={t("task.tools.find_placeholder")}
+              placeholderTextColor={theme.textMuted}
+              autoCorrect={false}
+              autoCapitalize="none"
+              style={[styles.findInput, { color: theme.text }]}
+            />
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={t("search.clear")}
+              onPress={() => setFinding(null)}
+              style={styles.findClose}
+            >
+              <Icon name="x" size={14} color={theme.textMuted} />
+            </Pressable>
+          </View>
+        </View>
+      ) : null}
       <View style={styles.thread}>
       <FlatList
         ref={list}
@@ -821,6 +878,7 @@ export default function TaskScreen() {
         </Pressable>
       ) : null}
       <View style={{ display: questions.length && !questionsCollapsed ? "none" : "flex" }}>
+      {note ? <Text style={{ color: theme.error, fontSize: TEXT.ui, paddingHorizontal: 16, paddingBottom: 6 }}>{note}</Text> : null}
       <Composer
         key={transferKey}
         host={host}
@@ -855,6 +913,24 @@ export default function TaskScreen() {
         onAccounts={() => router.push("/accounts")}
       />
       </View>
+      <TaskSubtasksSheet
+        visible={subtasksOpen}
+        subtasks={delegated}
+        marks={marks}
+        folders={snapshot?.folders ?? []}
+        machineLabelOf={(hostId) => hosts.find((h) => h.id === hostId)?.label ?? hostId}
+        onClose={() => setSubtasksOpen(false)}
+      />
+      <MobileDrawer
+        visible={drawerOpen}
+        onClose={() => setDrawerOpen(false)}
+        activeTaskId={id}
+        activeProjectId={folder || null}
+        onNewTask={() => router.replace("/")}
+        onNewTaskInProject={(proj) =>
+          router.replace({ pathname: "/", params: { folder: proj.id, host: proj.host } })
+        }
+      />
       </ChatScopeContext.Provider>
     </KeyboardScreen>
     </SlideIn>
@@ -1104,6 +1180,10 @@ function QuestionCard({
 }
 
 const styles = StyleSheet.create({
+  findWrap: { paddingHorizontal: 16, paddingBottom: 8 },
+  findBar: { flexDirection: "row", alignItems: "center", gap: 8, height: 38, borderRadius: 12, borderWidth: StyleSheet.hairlineWidth, paddingLeft: 12 },
+  findInput: { flex: 1, fontSize: TEXT.lead, minWidth: 0, ...(Platform.OS === "web" ? ({ outlineStyle: "none" } as object) : null) },
+  findClose: { width: 38, height: 38, alignItems: "center", justifyContent: "center" },
   banner: { padding: 8, borderRadius: RADIUS.lg, fontSize: TEXT.ui },
   thread: { flex: 1 },
   delegated: { marginHorizontal: 12, marginTop: 8, paddingHorizontal: 10, paddingVertical: 4, borderRadius: 10, borderWidth: StyleSheet.hairlineWidth },
