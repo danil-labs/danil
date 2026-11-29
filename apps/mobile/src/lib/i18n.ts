@@ -184,6 +184,7 @@ const es = {
 
   "activity.dismiss": "Cerrar aviso",
   "activity.title": "Registros de actividad",
+  "chat.work.details": "Ver actividad completa",
   "activity.description": "Instalaciones, diagnósticos y mantenimiento de tus máquinas, separados de tus tareas.",
   "activity.machine": "Máquina",
   "activity.this_machine": "Esta máquina",
@@ -854,6 +855,7 @@ const en: Record<Key, string> = {
 
   "activity.dismiss": "Dismiss notice",
   "activity.title": "Activity logs",
+  "chat.work.details": "View full activity",
   "activity.description": "Installations, diagnostics and maintenance on your machines, separate from your tasks.",
   "activity.machine": "Machine",
   "activity.this_machine": "This machine",

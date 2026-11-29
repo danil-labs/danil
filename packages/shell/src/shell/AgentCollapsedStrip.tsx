@@ -42,7 +42,7 @@ export function AgentCollapsedStrip(props: {
       <div class="flex shrink-0 items-center" data-agent-collapsed-strip="">
         <For each={visible()}>
           {(agent) => (
-            <TooltipRoot openDelay={RETARDO_TOOLTIP} placement="right" gutter={6}>
+            <TooltipRoot openDelay={RETARDO_TOOLTIP} placement="top" gutter={6}>
               <TooltipTrigger
                 as={Pressable}
                 data-dock-agent-pill={agent.name}

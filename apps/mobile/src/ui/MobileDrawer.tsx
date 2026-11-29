@@ -97,6 +97,7 @@ export function MobileDrawer({
   const [tasksOpen, setTasksOpen] = useState(true);
   const [agentSearchOpen, setAgentSearchOpen] = useState(false);
   const [agentQuery, setAgentQuery] = useState("");
+  const [hoveredAgent, setHoveredAgent] = useState<string | null>(null);
 
   const progress = useSharedValue(visible ? 1 : 0);
 
@@ -105,6 +106,7 @@ export function MobileDrawer({
       setMounted(true);
       progress.value = withTiming(1, { duration: 240, easing: Easing.out(Easing.cubic) });
     } else {
+      setHoveredAgent(null);
       progress.value = withTiming(0, { duration: 200, easing: Easing.in(Easing.cubic) }, (finished) => {
         if (finished) runOnJS(setMounted)(false);
       });
@@ -333,31 +335,39 @@ export function MobileDrawer({
                     allAgents.length > 0 ? (
                       <View style={styles.avatarCluster} testID="drawer-agents-strip">
                         {allAgents.slice(0, 4).map((agent, idx) => (
-                          <Pressable
-                            key={agent.name}
-                            accessibilityRole="button"
-                            accessibilityLabel={agent.displayName || agent.name}
-                            {...(Platform.OS === "web" ? { title: agent.displayName || agent.name } : {})}
-                            onPress={() => openAgent(agent.name)}
-                            style={[
-                              styles.miniAvatarWrap,
-                              {
-                                marginLeft: idx === 0 ? 0 : -7,
-                                borderColor: theme.surface,
-                                backgroundColor: theme.muted,
-                              },
-                            ]}
-                          >
-                            <AgentAvatar name={agent.name} size={22} />
-                            {agent.status === "working" ? (
-                              <View
-                                style={[
-                                  styles.miniStatusDot,
-                                  { backgroundColor: theme.success, borderColor: theme.surface },
-                                ]}
-                              />
+                          <View key={agent.name} style={{ marginLeft: idx === 0 ? 0 : -7, zIndex: hoveredAgent === agent.name ? 1 : 0 }}>
+                            <Pressable
+                              accessibilityRole="button"
+                              accessibilityLabel={agent.displayName || agent.name}
+                              onHoverIn={() => setHoveredAgent(agent.name)}
+                              onHoverOut={() => setHoveredAgent(null)}
+                              onFocus={() => setHoveredAgent(agent.name)}
+                              onBlur={() => setHoveredAgent(null)}
+                              onPress={() => openAgent(agent.name)}
+                              style={[
+                                styles.miniAvatarWrap,
+                                {
+                                  borderColor: theme.surface,
+                                  backgroundColor: theme.muted,
+                                },
+                              ]}
+                            >
+                              <AgentAvatar name={agent.name} size={22} />
+                              {agent.status === "working" ? (
+                                <View
+                                  style={[
+                                    styles.miniStatusDot,
+                                    { backgroundColor: theme.success, borderColor: theme.surface },
+                                  ]}
+                                />
+                              ) : null}
+                            </Pressable>
+                            {Platform.OS === "web" && hoveredAgent === agent.name ? (
+                              <View pointerEvents="none" style={[styles.agentTooltip, { backgroundColor: theme.text }]}>
+                                <Text style={{ color: theme.onPrimary, fontSize: TEXT.caption }}>{agent.displayName || agent.name}</Text>
+                              </View>
                             ) : null}
-                          </Pressable>
+                          </View>
                         ))}
                       </View>
                     ) : null
@@ -764,6 +774,15 @@ const styles = StyleSheet.create({
     borderWidth: 1.5,
     alignItems: "center",
     justifyContent: "center",
+  },
+  agentTooltip: {
+    position: "absolute",
+    bottom: 32,
+    right: 0,
+    width: 180,
+    borderRadius: 6,
+    paddingHorizontal: 8,
+    paddingVertical: 5,
   },
   miniStatusDot: {
     position: "absolute",

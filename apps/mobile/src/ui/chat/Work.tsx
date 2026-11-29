@@ -188,6 +188,10 @@ export const WorkGroup = memo(function WorkGroup({ line, needle, paused, onOpen 
               />
             );
           })}
+          <Pressable testID="work-details" accessibilityRole="button" onPress={() => onOpen(line, line.at, null)} style={styles.head}>
+            <Text style={[styles.summary, { color: theme.textMuted }]}>{t("chat.work.details")}</Text>
+            <Icon name="chevron-right" size={13} color={theme.textMuted} />
+          </Pressable>
         </View>
       ) : null}
       {hit ? (
