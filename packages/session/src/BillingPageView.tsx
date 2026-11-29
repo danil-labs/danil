@@ -4,6 +4,7 @@ import { Button } from "../../ui/src/Button";
 import { Skeleton } from "../../ui/src/Skeleton";
 import { cn } from "../../ui/src/lib/utils";
 import type { PlanFacts } from "./billing-v2-plans";
+import { TRANSACTION_KINDS } from "./billing-v2-transactions";
 
 /**
  * La página `/billing` con la línea de la landing (`danil.ai/plans/`): monocromo, Geist, tarjetas de 16 px con
@@ -12,7 +13,9 @@ import type { PlanFacts } from "./billing-v2-plans";
  * oscuro y el claro salen del mismo marcado. Solo es presentación: la lógica vive en `BillingPlan`.
  */
 
-export type Money = { currency: "MXN"; amount_micro: string };
+import type { Money } from "./billing-v2-transactions";
+
+export type { Money };
 
 export function displayMoney(value: Money) {
   const micro = BigInt(value.amount_micro);
@@ -71,7 +74,7 @@ export function BillingLoading() {
 }
 
 const DESCRIPTION: Record<string, string> = {
-  free: "web.billing_v2.desc_free", pro: "web.billing_v2.desc_pro", team: "web.billing_v2.desc_team", enterprise: "web.billing_v2.desc_enterprise",
+  free: "web.billing_v2.desc_free", pro: "web.billing_v2.desc_pro", team: "web.billing_v2.desc_team", business: "web.billing_v2.desc_business", enterprise: "web.billing_v2.desc_enterprise",
 };
 
 function facts(id: string, value: PlanFacts) {
@@ -80,6 +83,7 @@ function facts(id: string, value: PlanFacts) {
   if (value.seats) items.push(t(value.seats === 1 ? "web.billing_v2.fact_seat" : "web.billing_v2.fact_seats", { count: String(value.seats) }));
   if (value.includedCredits) items.push(t("web.billing_v2.fact_credits", { amount: planPrice(value.includedCredits) }));
   if (id === "free") items.push(t("web.billing_v2.fact_desktop"));
+  if (id === "business") items.unshift(t("web.billing_v2.fact_business_agents"));
   return items;
 }
 
@@ -88,7 +92,7 @@ function Check() {
 }
 
 /** La tarjeta de un plan, como `.tier` de la landing. `featured` es el plan para negocio (Team). */
-export function PlanTier(props: { id: string; price: Money | null; facts: PlanFacts; featured?: boolean; current?: boolean; action?: JSX.Element }) {
+export function PlanTier(props: { id: string; label?: string; price: Money | null; facts: PlanFacts; featured?: boolean; current?: boolean; action?: JSX.Element }) {
   return <article class={cn(
     "relative flex min-w-0 flex-col rounded-2xl border bg-surface px-6 pt-7 pb-6",
     props.featured ? "border-neutral-950 shadow-[0_0_0_1px_var(--color-neutral-950)]" : "border-border",
@@ -97,7 +101,7 @@ export function PlanTier(props: { id: string; price: Money | null; facts: PlanFa
       <span class="absolute -top-[11px] left-[22px] rounded-full bg-neutral-950 px-[9px] py-[5px] font-mono text-[11px] leading-none tracking-[0.04em] text-neutral-50">{t("web.billing_v2.for_business")}</span>
     </Show>
     <div class="flex items-center justify-between gap-2">
-      <strong class="text-base font-semibold text-neutral-950">{t(`web.billing_v2.plan_${props.id}`)}</strong>
+      <strong class="text-base font-semibold text-neutral-950">{props.label ?? t(`web.billing_v2.plan_${props.id}`)}</strong>
       <Show when={props.current}><span class="rounded-full border border-border-strong px-2 py-0.5 font-mono text-[11px] tracking-[0.04em] text-neutral-500 uppercase">{t("web.billing_v2.current")}</span></Show>
     </div>
     <p class="mt-[18px] mb-0 text-[34px] leading-none font-semibold tracking-[-0.035em] whitespace-nowrap text-neutral-950 sm:text-[38px]">
@@ -115,10 +119,38 @@ export function PlanTier(props: { id: string; price: Money | null; facts: PlanFa
   </article>;
 }
 
+/** El plan sin precio de lista (Enterprise) como franja bajo las tarjetas, igual que `.research` de la landing. */
+export function PlanStrip(props: { id: string; action?: JSX.Element }) {
+  return <article class="flex flex-wrap items-center justify-between gap-4 rounded-[14px] border border-border bg-surface-muted/60 px-6 py-[18px]">
+    <p class="m-0 min-w-0 text-[15px] text-neutral-700">
+      <strong class="font-semibold text-neutral-950">{t(`web.billing_v2.plan_${props.id}`)}</strong>
+      <Show when={DESCRIPTION[props.id]}>{key => <> · {t(key())}</>}</Show>
+    </p>
+    {props.action}
+  </article>;
+}
+
 /** Un dato de créditos: la etiqueta en gris y la cifra en tinta, alineadas a la izquierda. */
 export function CreditFigure(props: { label: string; value: string; lead?: boolean }) {
   return <div class={cn("grid min-w-0 gap-1", props.lead && "col-span-full")}>
     <span class="text-ui text-neutral-500">{props.label}</span>
     <span class={cn("font-semibold tracking-[-0.02em] text-neutral-950 tabular-nums", props.lead ? "text-[34px] leading-none sm:text-[38px]" : "text-lg")}>{props.value}</span>
   </div>;
+}
+
+/** Una fila del historial: el tipo en palabras, la fecha y el monto con signo a la derecha. */
+export function TransactionRow(props: { kind: string; when: string; amount: Money | null }) {
+  const label = () => t(TRANSACTION_KINDS.has(props.kind) ? `web.billing_v2.tx_${props.kind}` : "web.billing_v2.tx_other");
+  const signed = () => {
+    const amount = props.amount;
+    if (!amount) return "";
+    const micro = BigInt(amount.amount_micro);
+    const shown = displayMoney({ ...amount, amount_micro: String(micro < 0n ? -micro : micro) });
+    return `${micro < 0n ? "−" : micro > 0n ? "+" : ""}$${shown}`;
+  };
+  return <li class="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-0.5 border-b border-border py-3 last:border-b-0">
+    <span class="min-w-0 truncate text-body text-neutral-950">{label()}</span>
+    <span class={cn("row-span-2 text-right text-body font-semibold tabular-nums", props.amount && BigInt(props.amount.amount_micro) < 0n ? "text-neutral-700" : "text-neutral-950")}>{signed()}</span>
+    <span class="font-mono text-ui text-neutral-500 tabular-nums">{props.when}</span>
+  </li>;
 }

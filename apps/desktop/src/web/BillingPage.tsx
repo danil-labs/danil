@@ -195,9 +195,9 @@ function BillingPage(props: { options: WebSessionDeployment }) {
               <Show when={current().busy}><BillingLoading /></Show>
               <Show when={!current().busy && !current().error && current().active && !active()}><BillingNotice urgent message={t("web.billing_v2.error")} onRetry={retryOrganizations} /></Show>
               <Show when={!current().busy && !current().error && (!current().active || active())}><Show when={active()} keyed fallback={
-                <BillingPlan api={personApi} fallbackPlan="free" role={() => ""} context={identifiedProfile()?.id ?? "unselected"} initialPlan={initialPlan} initialPromotion={initialPromotion} />
+                <BillingPlan api={personApi} personal fallbackPlan="free" role={() => ""} context={identifiedProfile()?.id ?? "unselected"} initialPlan={initialPlan} initialPromotion={initialPromotion} />
               }>{org =>
-                <BillingPlan api={billingV2(transport, org.id)} fallbackPlan={org.plan} role={() => org.role ?? ""} context={`${identifiedProfile()?.id ?? "unselected"}:${org.id}`} initialPlan={initialPlan} initialPromotion={initialPromotion} />
+                <BillingPlan api={billingV2(transport, org.id)} personal={isPersonal(org)} fallbackPlan={org.plan} role={() => org.role ?? ""} context={`${identifiedProfile()?.id ?? "unselected"}:${org.id}`} initialPlan={initialPlan} initialPromotion={initialPromotion} />
               }</Show></Show>
             </Show>}</Show>
           </Show>

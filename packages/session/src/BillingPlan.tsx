@@ -7,12 +7,15 @@ import { PlatformSessionError } from "./platform-session";
 import { billingScopes, type BillingScope } from "./billing-v2-scopes";
 import { BillingPromotionField, promotionCodeInvalid } from "./BillingPromotionField";
 import { billingFingerprint } from "./billing-v2-idempotency";
-import { checkoutPlans } from "./billing-v2-plans";
+import { Input } from "../../ui/src/Input";
+import { displayPlans } from "./billing-v2-plans";
+import { bindCreationCheckout, creationKey } from "./billing-v2-idempotency";
 import type { billingV2 } from "../../platform-client/src/treasury";
 import type { PlanChoice } from "../../platform-client/src/treasury-config";
 import { hostedCheckoutUrl, PAYMENT_URL_DEADLINE_MS, paymentInProgress, waitForPaymentUrl } from "./billing-v2-return";
 import { rememberBillingReturn } from "../../platform-client/src/billing-route";
-import { BillingCard, BillingLoading, BillingNotice, CreditFigure, displayMoney, Eyebrow, INK, PlanTier, SECONDARY } from "./BillingPageView";
+import { BillingCard, BillingLoading, BillingNotice, CreditFigure, displayMoney, Eyebrow, INK, PlanStrip, PlanTier, SECONDARY, TransactionRow } from "./BillingPageView";
+import { transactionAmount } from "./billing-v2-transactions";
 
 type Api = ReturnType<typeof billingV2>;
 type Page = Awaited<ReturnType<Api["transactions"]>>;
@@ -59,10 +62,7 @@ function PagedRows(props: { initial: Page; load: (cursor: string) => Promise<Pag
     <Show when={page().items.length} fallback={<p class={props.page ? "m-0 text-body text-neutral-500" : undefined}>{t("web.billing_v2.empty")}</p>}>
       <Show when={props.page} fallback={<For each={page().items}>{item => <SettingsRow label={label(item)}><span>{when(item)}</span></SettingsRow>}</For>}>
         <ul class="m-0 grid list-none p-0">
-          <For each={page().items}>{item => <li class="flex min-w-0 items-center justify-between gap-4 border-b border-border py-3 last:border-b-0">
-            <span class="min-w-0 truncate text-body text-neutral-950">{readable(label(item))}</span>
-            <span class="shrink-0 font-mono text-ui text-neutral-500 tabular-nums">{moment(when(item))}</span>
-          </li>}</For>
+          <For each={page().items}>{item => <TransactionRow kind={label(item)} when={moment(when(item))} amount={transactionAmount(item)} />}</For>
         </ul>
       </Show>
     </Show>
@@ -71,8 +71,6 @@ function PagedRows(props: { initial: Page; load: (cursor: string) => Promise<Pag
   </>;
 }
 
-/** `unsettled_recorded` → «Unsettled recorded»: el tipo crudo del contrato, legible sin inventar traducciones. */
-const readable = (kind: string) => kind ? kind[0].toUpperCase() + kind.slice(1).replaceAll("_", " ") : kind;
 /** Una marca con hora se muestra en la zona y la lengua de quien mira; una fecha sola, tal cual. */
 function moment(value: string) {
   if (!value.includes("T")) return value;
@@ -89,7 +87,7 @@ async function settle<T>(read: () => Promise<T> | null): Promise<Settled<T>> {
 const outage = (value: Reads) => READS.every(key => { const result: Settled<unknown> = value[key]; return result.status === "rejected" ? transient(result.reason) : result.value === null; })
   && READS.some(key => value[key].status === "rejected");
 
-export default function BillingPlan(props: { api: Api; role: () => string; context: string; fallbackPlan?: string; summaryHref?: string; initialPlan?: string; initialPromotion?: string; revision?: number }) {
+export default function BillingPlan(props: { api: Api; role: () => string; context: string; fallbackPlan?: string; summaryHref?: string; initialPlan?: string; initialPromotion?: string; revision?: number; personal?: boolean }) {
   const summary = () => props.summaryHref !== undefined;
   const permitted = (scope: BillingScope) => billingScopes(props.role()).includes(scope);
   const lifetime = new AbortController();
@@ -134,9 +132,11 @@ export default function BillingPlan(props: { api: Api; role: () => string; conte
   const currentPlan = (value: Reads) => {
     const org = fulfilled(value.organization);
     const key = org?.plan_key ?? props.fallbackPlan;
-    return { id: key, label: key ? t(`web.billing_v2.plan_${key}`) : "" };
+    // Business es Team con su edición: se muestra y se marca como tal, pero se compara con Team para no ofrecer el hermano.
+    const id = key === "team" && org?.edition === "business" ? "business" : key;
+    return { id, base: key, label: id ? t(`web.billing_v2.plan_${id}`) : "" };
   };
-  const paid = (key: string | undefined) => key === "pro" || key === "team" || key === "enterprise";
+  const paid = (key: string | undefined) => key === "pro" || key === "team" || key === "business" || key === "enterprise";
   const pendingPrefix = () => `danil.billing.${props.context}.`;
   const keyFor = (action: string) => { const storageKey = `${pendingPrefix()}key.${action}`; const key = sessionStorage.getItem(storageKey) ?? crypto.randomUUID(); sessionStorage.setItem(storageKey, key); return key; };
   async function run(action: string, operation: (key: string, signal: AbortSignal) => Promise<unknown>, promotionCode?: string) {
@@ -152,6 +152,7 @@ export default function BillingPlan(props: { api: Api; role: () => string; conte
     } catch (error) {
       if (lifetime.signal.aborted) return;
       if (promotionCodeInvalid(error)) setPromotionInvalid(true);
+      else if (error instanceof PlatformSessionError && error.code === "personal_org_not_upgradable_to_team") setNeedsOrganization(true);
       else setFailure(message(error));
     }
     finally { if (!lifetime.signal.aborted) { setPreparing(false); setBusy(false); } }
@@ -170,6 +171,34 @@ export default function BillingPlan(props: { api: Api; role: () => string; conte
       const created = await api.checkout(plan.plan_key, version, key, plan.variant, code);
       redirect(await waitForPaymentUrl(created, () => api.checkoutStatus(created.checkout_id, signal), signal, () => setPreparing(true)), created.checkout_id);
     }, code);
+  }
+  /**
+   * D-P15: Team (y Business, que es Team) no se contrata sobre una organización personal; treasury responde
+   * `422 personal_org_not_upgradable_to_team`. Ahí se compra con `intent: "new_organization"`, como
+   * `NewOrganizationCheckout`, con su llave de creación. Se pide el nombre antes si ya se sabe que es personal y,
+   * si no se sabía, cuando treasury lo dice.
+   */
+  const [organizationName, setOrganizationName] = createSignal("");
+  const [needsOrganization, setNeedsOrganization] = createSignal(false);
+  const asksOrganization = (choice: PlanChoice) => choice.plan_key === "team" && (!!props.personal || needsOrganization());
+  async function create(plan: PlanChoice, version: number) {
+    if (busy()) return;
+    const api = props.api;
+    const code = promotion().trim() || undefined;
+    setBusy(true); setFailure(""); setPromotionInvalid(false);
+    const signal = AbortSignal.any([lifetime.signal, AbortSignal.timeout(PAYMENT_URL_DEADLINE_MS)]);
+    try {
+      const name = organizationName();
+      const key = await creationKey(sessionStorage, plan.variant ?? plan.plan_key, version, name, code);
+      signal.throwIfAborted();
+      const created = await api.createOrganization(plan.plan_key, version, name, key, plan.variant, code);
+      bindCreationCheckout(sessionStorage, key, created.checkout_id);
+      redirect(await waitForPaymentUrl(created, () => api.checkoutStatus(created.checkout_id, signal), signal, () => setPreparing(true)), created.checkout_id);
+    } catch (error) {
+      if (lifetime.signal.aborted) return;
+      if (promotionCodeInvalid(error)) setPromotionInvalid(true);
+      else setFailure(error instanceof Error && error.message === "invalid_organization_name" ? "web.billing_v2.invalid_name" : message(error));
+    } finally { if (!lifetime.signal.aborted) { setPreparing(false); setBusy(false); } }
   }
   async function buy(pack: string, version: number) {
     const api = props.api;
@@ -238,36 +267,50 @@ export default function BillingPlan(props: { api: Api; role: () => string; conte
           <Show when={fulfilled(value().catalog)}>{catalog => {
             const plans = () => {
               const current = plan().id;
-              return checkoutPlans(catalog()).filter(item => !paid(current) || (item.id !== "free" && item.id !== current));
+              const base = plan().base;
+              return displayPlans(catalog()).filter(item => !paid(current) || (item.id !== "free" && item.id !== current && (item.base ?? item.id) !== base));
             };
+            /** La tarjeta destacada: Business si el catálogo lo anuncia; si no, Team. */
+            const featured = (id: string) => id === (plans().some(item => item.id === "business") ? "business" : "team");
+            /** Lo que tiene precio de lista va en tarjetas; Enterprise («Escríbenos») va en la franja de abajo. */
+            const tiers = () => plans().filter(item => item.id !== "enterprise");
+            const strips = () => plans().filter(item => item.id === "enterprise");
+            const action = (item: ReturnType<typeof plans>[number]) => <Show when={item.id !== plan().id} fallback={<Button variant="secondary" class={SECONDARY} disabled>{t("web.billing_v2.your_current_plan")}</Button>}><Show when={item.choice} fallback={<Show when={item.id === "enterprise"} fallback={item.pricePending ? <p role="status" class="m-0 text-ui text-neutral-500">{t("web.billing_v2.unavailable")}</p> : null}>
+                      <Button as="a" variant="secondary" class={SECONDARY} href={`mailto:${BUSINESS_SALES_EMAIL}`}>{t("web.billing_v2.contact")}</Button>
+                    </Show>}>
+                      <Show when={permitted("billing.manage")}>
+                        <Button class={featured(item.id) ? INK : SECONDARY} variant={featured(item.id) ? undefined : "secondary"} disabled={busy() || plan().id === item.id} onClick={() => setSelected(item.id)}>{t(plan().id === "free" ? "web.billing_v2.choose" : "web.billing_v2.upgrade")}</Button>
+                      </Show>
+                    </Show></Show>;
             const review = () => {
               const option = plans().find(item => item.id === selected());
               if (!permitted("billing.manage") || !option?.choice || !option.price || option.id === plan().id) return;
-              return { id: option.id, choice: option.choice, price: option.price, facts: option.facts };
+              return { id: option.id, label: option.label, choice: option.choice, price: option.price, facts: option.facts };
             };
             return <section class="grid gap-5">
               <Show when={failed(value().organization)}>{error => sectionError(error())}</Show>
               <Show when={review()} fallback={<>
                 <h2 class="m-0 text-[clamp(22px,2.4vw,28px)] font-semibold tracking-[-0.03em] text-neutral-950">{t(paid(plan().id) ? "web.billing_v2.other_plans" : "web.billing_v2.choose_plan")}</h2>
-                <div class={`grid gap-x-3.5 gap-y-7 pt-3 sm:grid-cols-2 ${plans().length >= 4 ? "xl:grid-cols-4" : "lg:grid-cols-3"}`}>
-                  <For each={plans()}>{item => <PlanTier id={item.id} price={item.price} facts={item.facts} featured={item.id === "team"} current={item.id === plan().id}
-                    action={<Show when={item.id !== plan().id} fallback={<Button variant="secondary" class={SECONDARY} disabled>{t("web.billing_v2.your_current_plan")}</Button>}><Show when={item.choice} fallback={<Show when={item.id === "enterprise"} fallback={item.pricePending ? <p role="status" class="m-0 text-ui text-neutral-500">{t("web.billing_v2.unavailable")}</p> : null}>
-                      <Button as="a" variant="secondary" class={SECONDARY} href={`mailto:${BUSINESS_SALES_EMAIL}`}>{t("web.billing_v2.contact")}</Button>
-                    </Show>}>
-                      <Show when={permitted("billing.manage")}>
-                        <Button class={item.id === "team" ? INK : SECONDARY} variant={item.id === "team" ? undefined : "secondary"} disabled={busy() || plan().id === item.id} onClick={() => setSelected(item.id)}>{t(plan().id === "free" ? "web.billing_v2.choose" : "web.billing_v2.upgrade")}</Button>
-                      </Show>
-                    </Show></Show>} />}</For>
+                <div class={`grid gap-x-3.5 gap-y-7 pt-3 sm:grid-cols-2 ${tiers().length >= 4 ? "xl:grid-cols-4" : "lg:grid-cols-3"}`}>
+                  <For each={tiers()}>{item => <PlanTier id={item.id} label={item.label} price={item.price} facts={item.facts} featured={featured(item.id)} current={item.id === plan().id} action={action(item)} />}</For>
                 </div>
+                <For each={strips()}>{item => <PlanStrip id={item.id} action={action(item)} />}</For>
               </>}>{chosen =>
                 <div class="grid gap-6 lg:grid-cols-[minmax(0,360px)_minmax(0,1fr)] lg:items-start">
-                  <PlanTier id={chosen().id} price={chosen().price} facts={chosen().facts} featured={chosen().id === "team"} />
-                  <BillingCard title={t(`web.billing_v2.plan_${chosen().id}`)}>
+                  <PlanTier id={chosen().id} label={chosen().label} price={chosen().price} facts={chosen().facts} featured={featured(chosen().id)} />
+                  <BillingCard title={chosen().label ?? t(`web.billing_v2.plan_${chosen().id}`)}>
                     <p class="m-0 text-body text-neutral-700">{displayMoney(chosen().price)} MXN / {t("web.billing_v2.month")}</p>
                     <BillingPromotionField label={t("web.billing_v2.have_code")} value={promotion()} disabled={busy()} invalid={promotionInvalid()}
                       onEdit={next => { setPromotion(next); setPromotionInvalid(false); }} />
+                    <Show when={asksOrganization(chosen().choice)}>
+                      <p role="status" class="m-0 text-ui text-neutral-500">{t("web.billing_v2.new_org_note")}</p>
+                      <SettingsRow label={<label for="billing-new-org-name">{t("web.billing_v2.org_name")}</label>}>
+                        <Input id="billing-new-org-name" value={organizationName()} disabled={busy()} autocomplete="organization" onInput={event => setOrganizationName(event.currentTarget.value)} />
+                      </SettingsRow>
+                    </Show>
                     <div class="flex flex-wrap gap-2">
-                      <Button class={INK} disabled={busy()} onClick={() => void upgrade(chosen().choice, catalog().catalog_version)}>{t("web.billing_v2.continue")}</Button>
+                      <Button class={INK} disabled={busy() || (asksOrganization(chosen().choice) && !organizationName().trim())}
+                        onClick={() => void (asksOrganization(chosen().choice) ? create(chosen().choice, catalog().catalog_version) : upgrade(chosen().choice, catalog().catalog_version))}>{t("web.billing_v2.continue")}</Button>
                       <Button variant="ghost" class={SECONDARY} disabled={busy()} onClick={() => { setSelected(undefined); setPromotionInvalid(false); setFailure(""); }}>{t("web.billing_v2.choose_another_plan")}</Button>
                     </div>
                   </BillingCard>

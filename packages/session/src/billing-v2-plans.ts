@@ -29,3 +29,20 @@ export function checkoutPlans(catalog: Catalog) {
     return [{ id: key, price: plan.price, pricePending: plan.price_pending, choice, facts }];
   });
 }
+
+/**
+ * Las tarjetas de `/billing`: las de `checkoutPlans` más cada variante comercial que el catálogo anuncia en
+ * `display_variants` (hoy Business = Team + edición `business`, con su complemento de 0 MXN), justo después de su
+ * plan y a su precio. Se compra con `{ plan_key, variant }`; el plan vendido sigue siendo `plan_key`. Una variante
+ * sin precio vendible no se ofrece. `checkoutPlans` no cambia: lo usa la creación de organización tal cual.
+ */
+export function displayPlans(catalog: Catalog) {
+  return checkoutPlans(catalog).flatMap<ListedPlan & { label?: string; variant?: string; base?: string }>(item => {
+    const plan = catalog.plans.find(entry => entry.plan_key === item.id);
+    const variants = (plan?.display_variants ?? []).filter(variant => variant.plan_key === item.id && /^[a-z][a-z0-9_]{0,31}$/.test(variant.variant));
+    return [item, ...variants.map(variant => ({
+      id: variant.variant, label: variant.display_name, variant: variant.variant, base: item.id, price: item.price, pricePending: item.pricePending, facts: item.facts,
+      choice: item.choice ? { plan_key: item.choice.plan_key, variant: variant.variant } : null,
+    }))];
+  });
+}

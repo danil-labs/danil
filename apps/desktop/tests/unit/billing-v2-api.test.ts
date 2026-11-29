@@ -212,3 +212,36 @@ test("a durable purchase is read by its purchase ID and shares the caller's dead
   }, "org_A");
   assert.equal((await api.purchaseStatus(purchase.purchase_id, deadline)).url, purchase.url);
 });
+
+test("/billing shows each advertised variant as its own card bought as its plan with the variant", async () => {
+  const { displayPlans } = await import("../../src/web/billing-v2-plans.ts");
+  const value = fixture("catalog.synthetic");
+  value.plans = value.plans.map((plan: { plan_key: string }) => plan.plan_key === "team"
+    ? { ...plan, sellable: true, price: { currency: "MXN", amount_micro: "1999000000" }, display_variants: [{ variant: "business", plan_key: "team", edition: "business", display_name: "Business" }] }
+    : plan);
+  const requests: unknown[] = [];
+  const api = billingV2({
+    call: async () => Response.json(value),
+    mutation: async (_path, init) => { requests.push(JSON.parse(String(init?.body))); return Response.json(fixture("checkout.created")); },
+  }, null);
+  const cards = displayPlans(await api.catalog());
+  assert.deepEqual(cards.map(plan => plan.id), ["free", "pro", "team", "business", "enterprise"]);
+  const business = cards.find(plan => plan.id === "business");
+  assert.equal(business?.label, "Business");
+  assert.equal(business?.price?.amount_micro, "1999000000");
+  assert.deepEqual(business?.choice, { plan_key: "team", variant: "business" });
+  assert.deepEqual(cards.find(plan => plan.id === "team")?.choice, { plan_key: "team" });
+  await api.checkout(business!.choice!.plan_key, 3, "upgrade", business!.choice!.variant, "DANIL-RKXN-9N3T");
+  assert.deepEqual(requests, [{ plan_key: "team", variant: "business", promotion_code: "DANIL-RKXN-9N3T", catalog_version: 3, intent: "upgrade" }]);
+  const unpriced = displayPlans({ ...value, plans: value.plans.map((plan: { plan_key: string }) => plan.plan_key === "team" ? { ...plan, price: null } : plan) });
+  assert.equal(unpriced.find(plan => plan.id === "business")?.choice, null, "a variant without a sellable price is not offered");
+  assert.equal(cards.find(plan => plan.id === "pro")?.facts.includedCredits?.amount_micro, "100000000", "included credits come from the catalog");
+});
+
+test("credit history amounts are the effect on available credits, signed", async () => {
+  const { transactionAmount } = await import("../../../../packages/session/src/billing-v2-transactions.ts");
+  const page = fixture("transactions.page");
+  assert.deepEqual(page.items.map((item: Record<string, unknown>) => transactionAmount(item)?.amount_micro), ["-100000000", "100000000", "-10000000"]);
+  assert.equal(transactionAmount({ kind: "gift" }), null, "no known bucket, no amount");
+  assert.equal(transactionAmount({ changes: { purchased: { amount_micro: "1e9" }, novel: { amount_micro: "5" } } }), null, "malformed and unknown buckets do not count");
+});
