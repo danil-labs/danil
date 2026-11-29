@@ -7,6 +7,7 @@ import { ALPHA_API, ALPHA_DEMO } from '../lib/alpha-mode';
 import { useCustomization } from '../lib/customization';
 import { t } from '../lib/i18n';
 import { Row } from '../ui/components';
+import { OpenMessaging } from '../ui/OpenMessaging';
 import { useTheme } from '../ui/theme';
 
 const PROVIDERS: Record<string, string> = { whatsapp: 'WhatsApp', whatsapp_cloud: 'WhatsApp', instagram: 'Instagram', messenger: 'Messenger', web: 'Web', simla: 'Simla' };
@@ -28,12 +29,13 @@ export default function Channels(){
   if(!model.enabled('channels'))return pathname.endsWith('/channels')?<Redirect href={ALPHA_DEMO?'/?demo=1':'/'}/>:null;
   const text={color:theme.text,fontSize:14,lineHeight:21};
   return <><Stack.Screen options={{title:t('attention.channels')}}/><ScrollView contentContainerStyle={{padding:16,gap:16}}>
-    {ALPHA_DEMO?<><Text style={{color:theme.textMuted}}>{t('alpha.demo_notice')}</Text><Text style={text}>{t('attention.desktop_channels')}</Text><Text style={{color:theme.textMuted}}>{t('attention.channels_unavailable')}</Text></>:<>
+    {ALPHA_DEMO?<><Text style={{color:theme.textMuted}}>{t('alpha.demo_notice')}</Text><Text style={text}>{t('attention.desktop_channels')}</Text><Text style={{color:theme.textMuted}}>{t('attention.channels_unavailable')}</Text><OpenMessaging testID="channels-open-messaging" hint={t('messaging.channels_hint')}/></>:<>
       <Text style={{color:theme.textMuted}}>{t('attention.channels_live')}</Text>
       <Pressable accessibilityRole="button" disabled={busy} onPress={()=>void load()} style={{padding:14,borderWidth:1,borderColor:theme.border,borderRadius:8}}><Text style={{color:theme.primary}}>{t('alpha.refresh')}</Text></Pressable>
       {busy&&<Text accessibilityLiveRegion="polite" style={text}>{t('alpha.loading')}</Text>}
       {!!error&&<Text accessibilityRole="alert" style={text}>{t(error==='HTTP 403'?'attention.channels_denied':'attention.channels_error')}</Text>}
       {!busy&&!error&&!!api&&rows.length===0&&<Text style={text}>{t('attention.channels_empty')}</Text>}
+      <OpenMessaging testID="channels-open-messaging" hint={t('messaging.channels_hint')}/>
       <View>{rows.map(row=><Row key={row.id} title={row.name||PROVIDERS[row.provider]||row.provider} subtitle={[PROVIDERS[row.provider]??row.provider,row.identity,t(row.active?'attention.channel_ai_on':'attention.channel_ai_off'),t(`attention.conn_${row.connection}`)].filter(Boolean).join(' · ')}/>)}</View>
     </>}
   </ScrollView></>;
