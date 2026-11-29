@@ -14,6 +14,7 @@ import type { ProgresoDeCaja } from "../model/attachmentSlots.ts";
 import type { Accessor } from "solid-js";
 import type { MachinesPort } from "./types.ts";
 import { NotMovable } from "./remoteAttachments.ts";
+import { enginePut } from "../../../../platform-client/src/partsDownload.ts";
 
 type Opciones = { headers: Record<string, string> } | undefined;
 
@@ -134,19 +135,7 @@ export function createLargeAttachments(deps: LargeAttachmentsDeps) {
     if (!grandesEn(origen)) throw new NotMovable([name]);
     const size = await callEngine<number>("file_size", { path }, origen);
     const source: UploadSource = { name, size, type: "", lastModified: 0, slice: () => new Blob() };
-    const put: UploadPorts["put"] = async (url, _blob, onProgress, _signal, range) => {
-      const [offset, end] = range!;
-      try {
-        const { etag } = await callEngine<{ etag: string }>("attachment_upload_part", { path, offset, length: end - offset, url }, origen);
-        onProgress(end - offset);
-        return etag;
-      } catch (e) {
-        // El motor ya reintentó los 5xx y los cortes; una URL vencida se pide otra vez.
-        const detail = String((e as { detail?: unknown } | null)?.detail ?? "");
-        const status = Number(/^http_(\d+)$/.exec(detail)?.[1] ?? (e as { status?: unknown } | null)?.status ?? 0);
-        throw Object.assign(new Error("part_put_failed"), { status, detail, expired: status === 403 });
-      }
-    };
+    const put = enginePut((part) => callEngine<{ etag: string }>("attachment_upload_part", { path, ...part }, origen));
     return porPartes(source, put, destino, {}, () => {});
   }
 

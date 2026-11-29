@@ -25,3 +25,14 @@ export async function saveFile(name: string, bytes: Uint8Array, mime: string) {
   a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 30_000);
 }
+
+/** Lo grande, desde la URL GET de S3 (`Content-Disposition: attachment`): el navegador lo guarda. */
+export async function saveUrl(url: string, name: string) {
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = name;
+  a.rel = "noopener";
+  document.body.append(a);
+  a.click();
+  a.remove();
+}

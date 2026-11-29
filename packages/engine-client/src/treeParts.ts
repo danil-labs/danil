@@ -12,7 +12,11 @@ export const TREE_PARTS_FEATURE = "tree_parts_v1";
 /** Each part: a short call, also through the relay, like `chat_visual_part` and `work_read_part`. */
 export const TREE_PART_BYTES = 512 * 1024;
 
-/** Above this the client does not assemble the file in memory. */
+/**
+ * Above this the client does not assemble the file in memory: it is not a
+ * product limit. A download goes through S3 instead (`download_url_v1`,
+ * `tree_upload_part`), and the error carries what that path needs.
+ */
 export const MAX_TREE_FILE_BYTES = 200 * 1024 * 1024;
 
 /** `tree_read_part`: `data` is base64; `revision` changes when the file on disk does. */
@@ -22,10 +26,13 @@ export type TreeFileFailure = "tree_file_too_large" | "tree_file_invalid" | "fil
 
 export class TreeFileError extends Error {
   readonly detail: TreeFileFailure;
+  /** With `tree_file_too_large`: the file as the first part saw it, to download it through S3. */
+  readonly file?: { total: number; revision: string; mime: string };
 
-  constructor(detail: TreeFileFailure) {
+  constructor(detail: TreeFileFailure, file?: { total: number; revision: string; mime: string }) {
     super(detail);
     this.detail = detail;
+    this.file = file;
   }
 }
 
@@ -72,7 +79,7 @@ export async function readTreeFile(
       const first = await part(0, TREE_PART_BYTES);
       const { total, revision, mime } = first;
       if (!Number.isSafeInteger(total) || total < 0) throw new TreeFileError("tree_file_invalid");
-      if (total > max) throw new TreeFileError("tree_file_too_large");
+      if (total > max) throw new TreeFileError("tree_file_too_large", { total, revision, mime: mime || "application/octet-stream" });
       const file = new Uint8Array(total);
       let offset = 0;
       for (let current = first; ; current = await part(offset, TREE_PART_BYTES, revision)) {

@@ -4,7 +4,8 @@ import { envolver, formaDe } from "../model/sandbox";
 import { descargarArtefacto, historiaDe, leerVersion, openExternal, preparePrint, publicacionesDe, readArtifactPart, registrarSalida, restaurarVersion, type Preview, type Via, type VersionRef } from "../queries";
 import { asFailure, detalleDe } from "../../../../ui/src/Failure";
 import { t } from "../../../../ui/src/lib/i18n";
-import { ArtifactDownloadError, readArtifactDownload } from "../model/download.ts";
+import { ArtifactDownloadError, downloadsThroughS3, readArtifactDownload } from "../model/download.ts";
+import { downloadThroughMachine, LargeDownloadError } from "../../../../host/src/large-download.ts";
 import { extensionDe } from "../../../../ui/src/lib/steps";
 import type PreviewPane from "./Preview";
 import type { createPreviewState } from "./PreviewState";
@@ -20,7 +21,7 @@ const extDescarga = (rel: string) => {
 };
 
 export function createPreviewActions(props: Parameters<typeof PreviewPane>[0], estado: ReturnType<typeof createPreviewState>) {
-  const { mostrado, setFallo, remota, historia, viendo, enSuMaquina, setPublicaciones, setSalida, setOcupado, setHistoria, setMostrado, actual, setViendo, setGen, setActual } = estado;
+  const { mostrado, setFallo, remota, historia, viendo, enSuMaquina, setPublicaciones, setSalida, setOcupado, setHistoria, setMostrado, actual, setViendo, setGen, setActual, setAvance } = estado;
   /* Exportar es imprimir, y ocurre fuera de la app: el webview de macOS
      ignora `window.print()` (verificado). La app escribe una copia paginada
      y la entrega al navegador del sistema, que sí imprime a PDF.
@@ -224,26 +225,39 @@ export function createPreviewActions(props: Parameters<typeof PreviewPane>[0], e
       const sugerido = !v || punto <= 0 ? nombre : `${nombre.slice(0, punto)}-v${v.n}${nombre.slice(punto)}`;
       const version = h.versions.find(entry => entry.referencia.n === base.n && entry.referencia.artifact === base.artifact && entry.referencia.project === base.project && entry.referencia.session === base.session);
       const machine = enSuMaquina();
-      const blob = await readArtifactDownload(base, version?.bytes ?? NaN, p.kind === "text" || p.kind === "html", {
-        part: (referencia, offset, size) => readArtifactPart(referencia, offset, size, machine),
-        text: referencia => leerVersion(referencia, machine),
-      });
-      const enlace = document.createElement("a");
-      enlace.href = URL.createObjectURL(blob);
-      enlace.download = sugerido;
-      enlace.click();
-      setTimeout(() => URL.revokeObjectURL(enlace.href), 1000);
-      setSalida({ destino: sugerido, bytes: blob.size });
-      await registrarSalida(base, "descarga", sugerido, blob.size, enSuMaquina()).catch(() =>
+      const bytes = version?.bytes ?? NaN;
+      let salieron = bytes;
+      if (downloadsThroughS3(bytes)) {
+        // No cabe en memoria: la máquina sube la versión sellada a S3 y se baja de la URL.
+        setAvance(0);
+        await downloadThroughMachine({ name: sugerido, size: bytes }, "artifact_upload_part", { referencia: base }, machine, {
+          onProgress: (hecho, total) => setAvance(Math.floor((hecho / Math.max(1, total)) * 100)),
+        });
+      } else {
+        const blob = await readArtifactDownload(base, bytes, p.kind === "text" || p.kind === "html", {
+          part: (referencia, offset, size) => readArtifactPart(referencia, offset, size, machine),
+          text: referencia => leerVersion(referencia, machine),
+        });
+        const enlace = document.createElement("a");
+        enlace.href = URL.createObjectURL(blob);
+        enlace.download = sugerido;
+        enlace.click();
+        setTimeout(() => URL.revokeObjectURL(enlace.href), 1000);
+        salieron = blob.size;
+      }
+      setSalida({ destino: sugerido, bytes: salieron });
+      await registrarSalida(base, "descarga", sugerido, salieron, enSuMaquina()).catch(() =>
         setFallo({ what: t("artifacts.record.failed"), detail: `descarga · ${sugerido}` }));
       if (historia()) {
         setHistoria(h);
         setPublicaciones((await publicacionesDe(base.project, base.session)).filter((x) => x.version?.artifact === base.artifact));
       }
     } catch (e) {
-      setFallo(e instanceof ArtifactDownloadError ? { what: t(`artifacts.download.${e.reason}`), detail: nombre } : asFailure(e));
+      const razon = e instanceof ArtifactDownloadError ? e.reason : e instanceof LargeDownloadError ? (e.detail === "download_machine_updating" ? "machine_updating" : e.detail) : null;
+      setFallo(razon ? { what: t(`artifacts.download.${razon}`), detail: nombre } : asFailure(e));
     } finally {
       setOcupado(false);
+      setAvance(null);
     }
   }
 

@@ -1,11 +1,12 @@
 import { Show, Suspense, createResource, createSignal } from "solid-js";
 import { Button } from "../../../../ui/src/Button";
-import { FailureNote, asFailure, type Failure } from "../../../../ui/src/Failure";
+import { FailureNote, type Failure } from "../../../../ui/src/Failure";
 import { t } from "../../../../ui/src/lib/i18n";
 import { peso } from "../../../../ui/src/lib/format";
 import type { FilePreview as Preview } from "../../../../engine-client/src/index.ts";
 import { mediaKindOf } from "../model/media";
-import type { LeerParte } from "../../../../host/src/tree-download";
+import type { ArchivoDelArbol, LeerParte } from "../../../../host/src/tree-download";
+import { bajarDelArbol, etiquetaDeDescarga } from "./file-viewer-download";
 import { comoDiff } from "../model/diff";
 import { CuerpoDeArchivo } from "../components/Changes";
 import { type Visores, type Contenido, extension, isImage } from "./file-viewer-model";
@@ -29,6 +30,7 @@ function Cuerpo(props: {
   onOpenExternal: () => void;
   pedirOffice: () => Promise<Preview> | null;
   leerParte: LeerParte | null;
+  archivo?: ArchivoDelArbol;
   conDescarga: boolean;
   visores: Visores;
 }) {
@@ -38,19 +40,14 @@ function Cuerpo(props: {
   /** Fuera de esta computadora «Abrir o ubicar» lo abriría en la otra máquina: se baja aquí. */
   const conDescarga = () => props.conDescarga;
   const [bajando, setBajando] = createSignal(false);
+  const [avance, setAvance] = createSignal<number | null>(null);
   const [falloDescarga, setFalloDescarga] = createSignal<Failure | null>(null);
   async function bajar() {
     if (!props.leerParte) return;
     setBajando(true);
     setFalloDescarga(null);
-    try {
-      const { descargar } = await import("../../../../host/src/tree-download");
-      await descargar(props.ruta, props.leerParte);
-    } catch (e) {
-      setFalloDescarga(asFailure(e));
-    } finally {
-      setBajando(false);
-    }
+    setFalloDescarga(await bajarDelArbol(props.ruta, props.leerParte, props.archivo, setAvance));
+    setBajando(false);
   }
   // `office_preview` y `tree_office_preview` rechazan con la cadena sola.
   const [office] = createResource(
@@ -129,7 +126,7 @@ function Cuerpo(props: {
             }
           >
             <Button variant="primary" size="compact" disabled={bajando()} onClick={() => void bajar()}>
-              {bajando() ? t("code.file.download.busy") : t("code.file.download")}
+              {bajando() ? etiquetaDeDescarga(avance()) : t("code.file.download")}
             </Button>
             <Show when={falloDescarga()}>{(f) => <FailureNote f={f()} />}</Show>
           </Show>
