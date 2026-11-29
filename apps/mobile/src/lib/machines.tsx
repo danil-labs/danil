@@ -114,7 +114,7 @@ export function MachinesProvider({ children, active = true }: { children: ReactN
 
 function LiveMachinesProvider({ children, active }: { children: ReactNode; active: boolean }) {
   const account = useAccount();
-  const signedIn = active && Boolean(account.session);
+  const signedIn = active && account.ready && Boolean(account.session);
   const [computers, setComputers] = useState<Computer[]>([]);
   const [registry, setRegistry] = useState<AccountWorkspace[] | null>(null);
   const [access, setAccess] = useState<"organization" | "workspace" | null>(null);
@@ -230,6 +230,7 @@ function LiveMachinesProvider({ children, active }: { children: ReactNode; activ
   const reloadComputers = reader.run;
 
   useEffect(() => {
+    if (signedIn) setFleet("loading");
     void reloadComputers();
     // Al volver al frente, la lista (y su estado) puede haber cambiado. Nunca enciende nada.
     const sub = AppState.addEventListener("change", (state) => state === "active" && void reloadComputers());
@@ -237,7 +238,7 @@ function LiveMachinesProvider({ children, active }: { children: ReactNode; activ
       sub.remove();
       reader.stop();
     };
-  }, [reader, reloadComputers]);
+  }, [signedIn, reader, reloadComputers]);
 
   // Una sola flota por sesión de Danil (`@terminus/fleet`), como el escritorio y la web: una sesión de relay por computadora.
   const [machinesFleet, setMachinesFleet] = useState<AccountFleet | null>(null);
@@ -389,7 +390,7 @@ function LiveMachinesProvider({ children, active }: { children: ReactNode; activ
   const value = useMemo<Machines>(
     () => ({
       ready: account.ready && pairingLoaded,
-      contextReady: !signedIn || (fleet !== "loading" && fleet !== "signed_out" && computers.every(computer => hosts.some(host => host.id === computer.computer_id))),
+      contextReady: !signedIn || (fleet !== "loading" && fleet !== "signed_out" && Boolean(machinesFleet) && computers.every(computer => hosts.some(host => host.id === computer.computer_id))),
       fleet: fleetState,
       hosts,
       hostOf,
@@ -410,7 +411,7 @@ function LiveMachinesProvider({ children, active }: { children: ReactNode; activ
       subscribe,
       tick,
     }),
-    [account.ready, pairingLoaded, signedIn, fleet, computers, fleetState, retryLicense, hosts, hostOf, registry, access, preferred, rememberMachine, pairing, pair, reloadComputers, attention, activity, reasonOf, titleOf, rememberTitles, setOpenTask, subscribe, tick],
+    [account.ready, pairingLoaded, signedIn, fleet, machinesFleet, computers, fleetState, retryLicense, hosts, hostOf, registry, access, preferred, rememberMachine, pairing, pair, reloadComputers, attention, activity, reasonOf, titleOf, rememberTitles, setOpenTask, subscribe, tick],
   );
   return <Context.Provider value={value}>{children}</Context.Provider>;
 }

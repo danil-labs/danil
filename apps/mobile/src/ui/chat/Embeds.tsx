@@ -6,6 +6,7 @@ import { ActivityIndicator, Image, Modal, Pressable, ScrollView, StyleSheet, Tex
 import { previewFile, readVisual } from "../../lib/engine";
 import { t } from "../../lib/i18n";
 import { Icon } from "../Icon";
+import { ImageLightbox } from "../ImageLightbox";
 import { useTheme } from "../theme";
 import { router } from "expo-router";
 import { useChatScope } from "./scope";
@@ -130,11 +131,7 @@ export function ChatImage({ uri, alt }: { uri: string; alt?: string }) {
       <Pressable onPress={() => setOpen(true)} accessibilityRole="button" accessibilityLabel={alt} style={styles.thumbnail}>
         <Image source={{ uri }} style={styles.image} resizeMode="cover" />
       </Pressable>
-      <Modal visible={open} transparent animationType="fade" onRequestClose={() => setOpen(false)}>
-        <Pressable style={styles.viewer} onPress={() => setOpen(false)}>
-          <Image source={{ uri }} style={styles.full} resizeMode="contain" />
-        </Pressable>
-      </Modal>
+      <ImageLightbox uri={uri} alt={alt} visible={open} onClose={() => setOpen(false)} />
     </>
   );
 }

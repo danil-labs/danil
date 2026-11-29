@@ -676,6 +676,9 @@ const es = {
   "home.no_project": "Sin proyecto",
   "task.tools.open_menu": "Herramientas de la tarea",
   "task.tools.close_menu": "Cerrar herramientas",
+  "task.unavailable.title": "No se encontró esta conversación",
+  "task.unavailable.detail": "La máquina ya no está disponible en tu sesión actual o cambió de workspace.",
+  "task.unavailable.home": "Ir al inicio",
 } as const;
 
 type Key = keyof typeof es;
@@ -1355,6 +1358,9 @@ const en: Record<Key, string> = {
   "home.no_project": "No project",
   "task.tools.open_menu": "Task tools",
   "task.tools.close_menu": "Close tools",
+  "task.unavailable.title": "This conversation is unavailable",
+  "task.unavailable.detail": "Its machine is no longer reachable in your current session or workspace.",
+  "task.unavailable.home": "Go to home",
 };
 
 /** The language the app speaks, also for the words that come from `@terminus/design`. */
