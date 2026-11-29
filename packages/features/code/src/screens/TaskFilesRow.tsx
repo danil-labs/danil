@@ -1,8 +1,34 @@
-import { type JSX, Show, createSignal } from "solid-js";
+import { type JSX, Show, createEffect, createSignal, onCleanup } from "solid-js";
 import { t } from "../../../../ui/src/lib/i18n";
 import { setMoviendoHueco } from "../../../../ui/src/lib/sites";
 import { type TaskSideLayout } from "../../../../ui/src/lib/taskFiles";
 import { cn } from "../../../../ui/src/lib/utils";
+
+/** Visual state of the docked right-panel resize seam, consumed by the panel frame's own left border. */
+export type SideResizeCue = "idle" | "hover" | "dragging";
+
+const [sideResizeCue, setSideResizeCue] = createSignal<SideResizeCue>("idle");
+const activeResizeCues = new Map<symbol, Exclude<SideResizeCue, "idle">>();
+
+function syncSideResizeCue() {
+  let next: SideResizeCue = "idle";
+  for (const cue of activeResizeCues.values()) {
+    if (cue === "dragging") {
+      next = "dragging";
+      break;
+    }
+    next = "hover";
+  }
+  setSideResizeCue(next);
+}
+
+function updateSideResizeCue(owner: symbol, cue: SideResizeCue) {
+  if (cue === "idle") activeResizeCues.delete(owner);
+  else activeResizeCues.set(owner, cue);
+  syncSideResizeCue();
+}
+
+export { sideResizeCue };
 
 /** The main chat keeps at least 320 px when split side-by-side with a right-hand panel. */
 const CHAT_ROOM = 320;
@@ -42,9 +68,28 @@ export default function TaskFilesRow(props: {
   chat: JSX.Element;
 }) {
   let row: HTMLDivElement | undefined;
+  let cancelDrag: (() => void) | undefined;
+  const cueOwner = Symbol("task-side-resize");
   const [dragging, setDragging] = createSignal(false);
+  const [hovered, setHovered] = createSignal(false);
+  const [focused, setFocused] = createSignal(false);
   const splitting = () => props.layout === "files-split" || props.layout === "subtask-split" || props.layout === "panel-split";
+  const floatingCard = () => props.layout === "files-split" || props.layout === "panel-split";
   const replacing = () => props.layout === "files-expanded" || props.layout === "subtask-full" || props.layout === "panel-full";
+  createEffect(() => {
+    if (!splitting()) {
+      setHovered(false);
+      setFocused(false);
+      cancelDrag?.();
+      updateSideResizeCue(cueOwner, "idle");
+      return;
+    }
+    updateSideResizeCue(cueOwner, dragging() ? "dragging" : hovered() || focused() ? "hover" : "idle");
+  });
+  onCleanup(() => {
+    cancelDrag?.();
+    updateSideResizeCue(cueOwner, "idle");
+  });
   const spacerStyle = () => ({
     width: splitting() ? taskSideWidth(props.layout, props.splitWidth, props.width, props.treeWidth) : "0px",
   });
@@ -68,20 +113,55 @@ export default function TaskFilesRow(props: {
         <Show when={splitting()}>
           <div role="separator" tabindex={0} aria-orientation="vertical" aria-label={t("code.panel.resize")}
             data-dragging={dragging() ? "" : undefined}
-            class="group/hueco relative z-40 -mx-1.5 w-3 shrink-0 cursor-ew-resize touch-none outline-none"
+            class={cn(
+              "relative z-40 -mx-1.5 w-3 shrink-0 cursor-ew-resize touch-none outline-none",
+              floatingCard() && "mt-[10px] mb-3",
+            )}
+            onPointerEnter={() => setHovered(true)}
+            onPointerLeave={() => {
+              if (!dragging()) setHovered(false);
+            }}
+            onFocus={(event) => {
+              try {
+                setFocused(event.currentTarget.matches(":focus-visible"));
+              } catch {
+                setFocused(true);
+              }
+            }}
+            onBlur={() => setFocused(false)}
             onPointerDown={(event) => {
               event.preventDefault();
               const handle = event.currentTarget;
-              handle.setPointerCapture(event.pointerId);
+              handle.setPointerCapture?.(event.pointerId);
               setDragging(true);
               setMoviendoHueco(true);
               const follow = (e: PointerEvent) => move(e.clientX);
-              const release = () => {
+              const cleanup = () => {
+                cancelDrag = undefined;
                 setDragging(false);
                 setMoviendoHueco(false);
                 handle.removeEventListener("pointermove", follow);
                 handle.removeEventListener("pointerup", release);
                 handle.removeEventListener("pointercancel", release);
+              };
+              const release = (e: PointerEvent) => {
+                cleanup();
+                if (e.type === "pointercancel") {
+                  setHovered(false);
+                  return;
+                }
+                const box = handle.getBoundingClientRect();
+                setHovered(
+                  box.width > 0 &&
+                  e.clientX >= box.left &&
+                  e.clientX <= box.right &&
+                  e.clientY >= box.top &&
+                  e.clientY <= box.bottom,
+                );
+              };
+              cancelDrag = () => {
+                cleanup();
+                setHovered(false);
               };
               handle.addEventListener("pointermove", follow);
               handle.addEventListener("pointerup", release);
@@ -94,9 +174,8 @@ export default function TaskFilesRow(props: {
               event.preventDefault();
               if (props.splitWidth) props.onWidth(Math.min(0.7, Math.max(0.32, props.width + step * 0.02)));
               else props.onTreeWidth(Math.min(560, Math.max(220, props.treeWidth + step * 20)));
-            }}>
-            <span aria-hidden="true" class="pointer-events-none absolute inset-y-0 left-1/2 w-0.5 -translate-x-1/2 bg-primary opacity-0 transition-opacity duration-150 group-hover/hueco:opacity-70 group-hover/hueco:delay-150 group-focus-visible/hueco:opacity-70 group-data-[dragging]/hueco:opacity-100 group-data-[dragging]/hueco:delay-0" />
-          </div>
+            }}
+          />
         </Show>
         {/* Always mounted so CSS smoothly animates 0px <-> panel width on open, switch, and close. */}
         <div

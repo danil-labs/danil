@@ -106,8 +106,22 @@ test("subtask split panel renders side-by-side live thread with two aligned comp
       const files = doc.querySelector('[data-task-files]');
       return files && !files.classList.contains("hidden") && files.getAttribute("data-task-layout") === "files-split";
     }), "archivos aparece en su propio componente junto al chat principal separado por el tirador");
-    assert.ok(doc.querySelector('[data-task-files]')?.className.includes("rounded-lg"), "archivos conserva estilo de tarjeta flotante");
-    assert.ok(doc.querySelector('[role="separator"][aria-label="Ancho del panel de archivos"]'), "archivos tiene separador deslizable junto al chat");
+    const filesCard = doc.querySelector('[data-task-files]');
+    const filesHandle = doc.querySelector('[role="separator"][aria-label="Ancho del panel de archivos"]');
+    assert.ok(filesCard?.className.includes("rounded-lg"), "archivos conserva estilo de tarjeta flotante");
+    assert.ok(filesHandle, "archivos tiene separador deslizable junto al chat");
+    assert.equal(filesHandle.children.length, 0, "el separador no pinta una barra externa sobresaliendo de la caja");
+    assert.ok(filesHandle.className.includes("mt-[10px]") && filesHandle.className.includes("mb-3"),
+      "el área deslizable se alinea con la altura de la caja flotante");
+    assert.equal(filesCard?.getAttribute("data-resize-cue"), null, "en reposo el borde no se ilumina");
+    filesHandle.dispatchEvent(new app.w.Event("pointerenter", { bubbles: false }));
+    assert.equal(filesCard?.getAttribute("data-resize-cue"), "hover", "al pasar el cursor se ilumina el propio borde de la caja");
+    assert.ok(filesCard?.className.includes("border-l-neutral-950/30"), "hover aplica iluminación sutil en el borde izquierdo");
+    filesHandle.dispatchEvent(new app.w.Event("pointerdown", { bubbles: true, cancelable: true }));
+    assert.equal(filesCard?.getAttribute("data-resize-cue"), "dragging", "al arrastrar el borde sube ligeramente de tono");
+    assert.ok(filesCard?.className.includes("border-l-neutral-950/45"), "arrastre aplica borde izquierdo activo");
+    filesHandle.dispatchEvent(new app.w.Event("pointercancel", { bubbles: true }));
+    assert.equal(filesCard?.getAttribute("data-resize-cue"), null, "al soltar o cancelar el borde vuelve al reposo");
     assert.equal(doc.querySelector('[data-subtask-thread="sub-1"]'), null, "archivos y subhilo nunca aparecen al mismo tiempo");
 
     // 7. Search docks side-by-side in its own compact auto-height card pushing the main chat (NO full-height files shell, NO overlay)
