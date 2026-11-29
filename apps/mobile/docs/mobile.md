@@ -486,3 +486,9 @@ en una VM real.
 3. **La web al paquete compartido.** Hecho: la web, el escritorio y el
    teléfono usan `@terminus/computers` y una sola flota, `@terminus/fleet`
    (`accountFleet` en `apps/mobile/src/lib/hosts.ts`).
+
+Las imágenes del chat usan miniaturas cuadradas de 140 × 140; al tocarlas se
+abre el original completo. En el composer, las imágenes muestran una miniatura
+local de 64 × 64 durante la subida y después de ella. El recorte es solo visual:
+no cambia el archivo enviado. Los documentos conservan su chip y los adjuntos
+pueden eliminarse también mientras se suben.
