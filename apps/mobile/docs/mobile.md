@@ -10,6 +10,27 @@ Danil o su Seldon Host esté conectado a su cuenta (una Mac, otro VPS). Cada
 máquina sigue siendo la dueña de sus tareas; el teléfono es otro cliente más,
 como la web.
 
+## Navegación y actividad del chat
+
+El drawer de `src/ui/MobileDrawer.tsx` muestra Danil Bots antes de Proyectos,
+con secciones plegables para agentes, proyectos y tareas. Nueva tarea usa una
+superficie neutra; los avatares compactos muestran su nombre al hover o foco en
+web. El nombre humano y el logo del workspace vienen del catálogo del borde;
+los proyectos y agentes incluyen los que no tienen tareas en el espacio actual.
+
+La cabecera conserva objetivos táctiles transparentes de 44 × 44. Al abrir las
+herramientas verticales, `src/ui/HeaderToolsDial.tsx` monta un velo desenfocado
+en web. El composer no incluye un selector adicional de agente.
+
+`src/ui/chat/Work.tsx` despliega las herramientas dentro del hilo sin perder el
+estado abierto al recibir eventos. «Ver actividad completa» abre la hoja
+existente con herramientas y notas de progreso en orden. El indicador y el
+texto de actividad móvil se adaptan en `src/ui/chat/ActivityIndicator.tsx`.
+
+Evidencia de código: `danil-labs/danil` `62cac7ca3`, incluidas las entregas
+`4004bfdaf`, `2a64e17b8` y `b688a804e`. El despliegue se acredita por separado
+en el PR y en Cloudflare Workers Builds.
+
 ## Decisiones
 
 - **Expo (React Native, TypeScript)**, con módulos nativos de Swift o Kotlin
