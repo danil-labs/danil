@@ -4,6 +4,7 @@
  * Android) o con el borde `/v1` (cookie, el teléfono en la web). Sin React Native.
  */
 import type { AccountWorkspace, Answer, Computer } from "@terminus/computers";
+import type { WorkspaceAgentsSend } from "../../../../packages/platform-client/src/workspace-agents.ts";
 import type { EdgeControlPlane, EdgeWorkspace } from "./edge.ts";
 import type { WorkspaceSpaceCatalog } from "./edge-spaces.ts";
 import type { RelayAuth, Waker } from "./hosts.ts";
@@ -21,6 +22,8 @@ export type ControlPlane = {
   workspaceLogo?: (logoUrl: string) => Promise<Blob | null>;
   /** Las subidas multiparte de archivos de tareas por el borde; solo en la web. */
   uploadSend?: UploadSend;
+  /** El repo `.agents/` de cada workspace por el borde (paquetes de agentes); solo el borde lo tiene. */
+  workspaceAgents?: WorkspaceAgentsSend;
   wake: Waker;
   /** Con qué abre la flota cada sesión de relay: portador o ticket. */
   relay: RelayAuth;
@@ -47,6 +50,7 @@ export function edgeMachinesPlane(edge: EdgeControlPlane, scope: string | null =
     assignTaskSpace: (accountWorkspaceId, taskId, spaceId) => edge.assignTaskSpace(accountWorkspaceId, taskId, spaceId),
     workspaceLogo: (logoUrl) => edge.workspaceLogo(logoUrl),
     uploadSend: edge.uploadSend,
+    workspaceAgents: edge.agents,
     wake: (computer) => edge.wakeWithAdmission(computer),
     relay: { endpoint: edge.relayOrigin, admit: (computer) => edge.admit(computer) },
     bearerServices: false,

@@ -117,6 +117,24 @@ export default function Settings() {
                 </Group>
               </>
             ) : null}
+            {plane.workspaceAgents && session && registry?.length ? (
+              <>
+                <GroupHeader>{t("agent_packages.title")}</GroupHeader>
+                <Group inset={56}>
+                  {registry.map((workspace) => (
+                    <ListRow
+                      key={workspace.id}
+                      testID={`agent-packages-${workspace.id}`}
+                      icon={{ name: "package", color: "#7c3aed" }}
+                      title={t("agent_packages.open", { name: workspace.name })}
+                      subtitle={t("agent_packages.subtitle")}
+                      chevron
+                      onPress={() => router.push({ pathname: "/agent-packages/[workspace]", params: { workspace: workspace.id } })}
+                    />
+                  ))}
+                </Group>
+              </>
+            ) : null}
             {plane.bearerServices && session && registry?.length ? (
               <>
                 <GroupHeader>{t("memory.title")}</GroupHeader>

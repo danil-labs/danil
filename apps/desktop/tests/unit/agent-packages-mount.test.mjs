@@ -1,0 +1,108 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { until } from "../helpers/desktop-account.mjs";
+import { boot, sleep } from "../helpers/jsdom-app.mjs";
+import { installSessionsEdge } from "../helpers/web-sessions-edge.mjs";
+
+installSessionsEdge();
+
+const AGENTS = ["ventas", "direccion", "diseno", "finanzas", "rh"];
+const b64 = (text) => Buffer.from(text, "utf8").toString("base64");
+const SEEDED = [
+  ".agents/paquetes.json",
+  ".agents/skills/contexto-negocio/SKILL.md",
+  ...AGENTS.map((a) => `.agents/agents/${a}/agent.md`),
+  ".agents/agents/ventas/skills/atencion/SKILL.md",
+];
+const MANIFEST = JSON.stringify({ paquetes: { business: { version: "0.3.0", commit: "abc", agentes: AGENTS } } });
+
+/** La web sin máquinas, con el repo `.agents/` del workspace 11 detrás del borde. */
+async function openAgents(name, { role, seeded, seedStatus = "seeded" }) {
+  const state = { seeded, seedCalls: 0 };
+  const fetcher = async (input, init = {}) => {
+    const url = new URL(String(input));
+    const method = (init.method ?? "GET").toUpperCase();
+    if (url.origin === "http://localhost" && url.pathname.includes("/assets/")) return new Response("");
+    if (url.pathname === "/v1/capabilities") return Response.json({ contract: "mvp-v1", items: [] });
+    if (url.pathname === "/v1/identity/me") return Response.json({ id: "user_A", name: "Operator", workspace: "11", organizations: [] });
+    if (url.pathname === "/v1/workspaces") return Response.json({ items: [{ id: "11", org: "org_A", name: "W", role }], next_cursor: null });
+    if (url.pathname === "/v1/identity/csrf") return Response.json({ csrf_token: "bound" });
+    if (url.pathname === "/v1/machines") return Response.json({ items: [], next_cursor: null });
+    if (url.pathname === "/v1/workspaces/11/agents/files") {
+      return Response.json({ commit: state.seeded ? "c1" : null, files: state.seeded ? SEEDED.map((path) => ({ path, oid: path, mode: "100644" })) : [] });
+    }
+    if (url.pathname === "/v1/workspaces/11/agents/file") {
+      const path = url.searchParams.get("path");
+      if (!state.seeded) return Response.json({ code: "not_found" }, { status: 404 });
+      const content = path === ".agents/paquetes.json" ? MANIFEST : `---\nname: x\ndescription: Descripción de ${path}\n---\n`;
+      return Response.json({ path, ref: "main", oid: "o", encoding: "base64", content: b64(content), mode: "100644" });
+    }
+    if (url.pathname === "/v1/workspaces/11/agents/seed" && method === "POST") {
+      state.seedCalls++;
+      if (seedStatus === "seeded") state.seeded = true;
+      return Response.json({ status: seedStatus, commit: state.seeded ? "c1" : null, files_seeded: state.seeded ? SEEDED.length : 0, template_repo: "template-business" });
+    }
+    return new Response(null, { status: 404 });
+  };
+  fetcher.__jsdomApp = true;
+  globalThis.fetch = fetcher;
+  const app = await boot("listo", name, {}, undefined, {}, { web: true });
+  const doc = app.w.document;
+  assert.ok(await until(() => doc.querySelector('button[aria-label="Configuración"]')), "settings trigger");
+  doc.querySelector('button[aria-label="Configuración"]').click();
+  assert.ok(await until(() => doc.getElementById("cfg-tab-agents-skills")), "settings dialog opens");
+  doc.getElementById("cfg-tab-agents-skills").click();
+  assert.ok(await until(() => doc.querySelector('[data-agent-package="business"]')), "package section renders");
+  return { app, doc, state };
+}
+
+const failures = (app) => app.failures.filter((msg) => !msg.includes("Not implemented: HTMLCanvasElement"));
+
+test("an installed Business package shows Installed, its version and its agents in the workspace list (web, 0 machines)", async (t) => {
+  const { app, doc } = await openAgents("agent-packages-installed", { role: "member", seeded: true });
+  t.after(() => app.w.dispatchEvent(new app.w.Event("pagehide")));
+  assert.ok(await until(() => doc.querySelector('[data-agent-package="business"][data-installed="true"]')), "detected as installed");
+  const row = doc.querySelector('[data-agent-package="business"]');
+  assert.ok(row.textContent.includes("Instalado"));
+  assert.ok(row.textContent.includes("v0.3.0"));
+  assert.equal(doc.querySelector('[data-testid="agent-package-install"]'), null, "no install button once installed");
+  assert.ok(await until(() => doc.querySelectorAll("[data-package-agent]").length === AGENTS.length), "package agents appear in the agents list");
+  assert.equal(doc.body.textContent.includes("Todavía no tienes agentes propios"), false, "no empty state while the package is installed");
+  const detail = [...row.querySelectorAll("button")].find((b) => b.textContent.trim() === "Ver detalle");
+  detail.click();
+  assert.ok(await until(() => [...doc.querySelectorAll('[role="dialog"]')].some((d) => d.textContent.includes("Descripción de .agents/agents/ventas/agent.md"))), "detail shows real agent descriptions");
+  assert.deepEqual(failures(app), []);
+});
+
+test("a member sees Install disabled with the reason; nothing is sent", async (t) => {
+  const { app, doc, state } = await openAgents("agent-packages-member", { role: "member", seeded: false });
+  t.after(() => app.w.dispatchEvent(new app.w.Event("pagehide")));
+  const button = await until(() => doc.querySelector('[data-testid="agent-package-install"]'));
+  assert.ok(button, "install button");
+  const install = doc.querySelector('[data-testid="agent-package-install"]');
+  assert.equal(install.disabled, true);
+  assert.ok(doc.querySelector('[data-testid="agent-package-install-reason"]')?.textContent.includes("owner o un admin"));
+  install.click();
+  await sleep(100);
+  assert.equal(state.seedCalls, 0);
+  assert.deepEqual(failures(app), []);
+});
+
+test("an owner installs in one click: POST seed, then the card turns Installed", async (t) => {
+  const { app, doc, state } = await openAgents("agent-packages-owner", { role: "owner", seeded: false });
+  t.after(() => app.w.dispatchEvent(new app.w.Event("pagehide")));
+  assert.ok(await until(() => doc.querySelector('[data-testid="agent-package-install"]:not([disabled])')), "enabled for owner");
+  doc.querySelector('[data-testid="agent-package-install"]').click();
+  assert.ok(await until(() => doc.querySelector('[data-agent-package="business"][data-installed="true"]')), "installed after seeding");
+  assert.equal(state.seedCalls, 1);
+  assert.deepEqual(failures(app), []);
+});
+
+test("template_empty keeps it not installed and says the package is not published yet", async (t) => {
+  const { app, doc } = await openAgents("agent-packages-template-empty", { role: "admin", seeded: false, seedStatus: "template_empty" });
+  t.after(() => app.w.dispatchEvent(new app.w.Event("pagehide")));
+  assert.ok(await until(() => doc.querySelector('[data-testid="agent-package-install"]:not([disabled])')));
+  doc.querySelector('[data-testid="agent-package-install"]').click();
+  assert.ok(await until(() => doc.querySelector('[data-agent-package="business"] [role="status"]')?.textContent.includes("todavía no está publicado")));
+  assert.deepEqual(failures(app), []);
+});
