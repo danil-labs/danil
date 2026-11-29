@@ -121,14 +121,23 @@ function deduplicateActivityMessages<M extends LiveMessage>(
   incoming: readonly M[],
 ): M[] {
   if (!incoming.length) return [...base];
+  const result: M[] = [...base];
   const existingIds = new Set<string>();
   const existingSemanticCounts = new Map<string, number>();
+  const existingUnidentifiedIndices = new Map<string, number[]>();
   const existingReasoning = new Set<string>();
-  for (const m of base) {
+  for (let idx = 0; idx < result.length; idx++) {
+    const m = result[idx];
     if (m.paso) {
-      if (m.paso.id) existingIds.add(m.paso.id);
       const key = stepSemanticKey(m.paso);
       existingSemanticCounts.set(key, (existingSemanticCounts.get(key) ?? 0) + 1);
+      if (m.paso.id) {
+        existingIds.add(m.paso.id);
+      } else {
+        const list = existingUnidentifiedIndices.get(key);
+        if (list) list.push(idx);
+        else existingUnidentifiedIndices.set(key, [idx]);
+      }
     }
     for (const r of m.razonamiento ?? []) {
       const key = r.text.trim();
@@ -136,21 +145,35 @@ function deduplicateActivityMessages<M extends LiveMessage>(
     }
   }
   const seenUnidentifiedCounts = new Map<string, number>();
-  const added: M[] = [];
+  let changed = false;
   for (const m of incoming) {
     if (m.paso) {
+      const key = stepSemanticKey(m.paso);
       if (m.paso.id) {
-        // Explicit distinct tool IDs represent distinct calls even when targeting the same path/command.
+        // Explicit distinct tool IDs stay separate, while an earlier unidentified historical copy
+        // reconciles 1:1 with the first matching identified step regardless of arrival order.
         if (existingIds.has(m.paso.id)) continue;
         existingIds.add(m.paso.id);
-        added.push(m);
+        const unidentified = existingUnidentifiedIndices.get(key);
+        const matchIdx = unidentified?.shift();
+        if (matchIdx !== undefined) {
+          const prevStep = result[matchIdx].paso;
+          const reconciledStep = prevStep?.detalle && !m.paso.detalle
+            ? { ...m.paso, detalle: prevStep.detalle }
+            : m.paso;
+          result[matchIdx] = reconciledStep === m.paso ? m : { ...m, paso: reconciledStep };
+          changed = true;
+          continue;
+        }
+        result.push(m);
+        changed = true;
         continue;
       }
-      const key = stepSemanticKey(m.paso);
       const seen = (seenUnidentifiedCounts.get(key) ?? 0) + 1;
       seenUnidentifiedCounts.set(key, seen);
       if (seen <= (existingSemanticCounts.get(key) ?? 0)) continue;
-      added.push(m);
+      result.push(m);
+      changed = true;
       continue;
     }
     if (m.razonamiento?.length) {
@@ -161,13 +184,15 @@ function deduplicateActivityMessages<M extends LiveMessage>(
         return true;
       });
       if (freshReasoning.length) {
-        added.push(freshReasoning.length === m.razonamiento.length ? m : { ...m, razonamiento: freshReasoning });
+        result.push(freshReasoning.length === m.razonamiento.length ? m : { ...m, razonamiento: freshReasoning });
+        changed = true;
       }
       continue;
     }
-    added.push(m);
+    result.push(m);
+    changed = true;
   }
-  return added.length ? [...base, ...added] : [...base];
+  return changed ? result : [...base];
 }
 
 function mergeMessageBatches<M extends LiveMessage>(batches: readonly (readonly M[])[]): M[] {

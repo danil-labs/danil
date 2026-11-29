@@ -362,6 +362,61 @@ test("consolidateTurnActivities liveTail never reactivates a finished historical
   assert.equal(oldActivity.durationMs, 4_000);
 });
 
+test("consolidateTurnActivities reconciles historical step without ID and observed step with ID symmetrically regardless of order", () => {
+  const historicalNoId = pasoDe("read_file", "same.ts", { ok: true });
+  const observedWithId = pasoDe("read_file", "same.ts", { id: "tool-1", ok: true });
+  const secondDistinctId = pasoDe("read_file", "same.ts", { id: "tool-2", corriendo: true });
+  const observedRun = {
+    key: "ws:s:activity:1",
+    anchor: null,
+    anchorIndex: 2,
+    active: true,
+    startedAt: 1_000,
+    durationMs: null,
+    messages: [{ role: "system", text: "same.ts", meta: "usó", paso: observedWithId }],
+  };
+
+  // Order A: historical (no ID) BEFORE anchor + observed (tool-1) -> 1 reconciled step.
+  const histBefore = consolidateTurnActivities([
+    { tipo: "msg", i: 0, msg: { role: "user", text: "lee" } },
+    { tipo: "pasos", i: 1, pasos: [historicalNoId] },
+    { tipo: "pasos", i: 2, pasos: [], activity: observedRun, observedActivity: true },
+  ]);
+  assert.equal(histBefore[1].activity!.messages.filter((m) => Boolean(m.paso)).length, 1);
+  assert.equal(histBefore[1].activity!.messages.find((m) => Boolean(m.paso))?.paso?.id, "tool-1");
+
+  // Order B: observed (tool-1) BEFORE historical (no ID) -> 1 reconciled step.
+  const obsBefore = consolidateTurnActivities([
+    { tipo: "msg", i: 0, msg: { role: "user", text: "lee" } },
+    { tipo: "pasos", i: 1, pasos: [], activity: { ...observedRun, anchorIndex: 1 }, observedActivity: true },
+    { tipo: "pasos", i: 2, pasos: [historicalNoId] },
+  ]);
+  assert.equal(obsBefore[1].activity!.messages.filter((m) => Boolean(m.paso)).length, 1);
+
+  // Historical (no ID) BEFORE anchor + observed with TWO distinct IDs (tool-1, tool-2) -> 2 steps (tool-1 reconciled, tool-2 kept).
+  const histBeforeTwo = consolidateTurnActivities([
+    { tipo: "msg", i: 0, msg: { role: "user", text: "lee dos veces" } },
+    { tipo: "pasos", i: 1, pasos: [historicalNoId] },
+    {
+      tipo: "pasos",
+      i: 2,
+      pasos: [],
+      activity: {
+        ...observedRun,
+        messages: [
+          { role: "system", text: "same.ts", meta: "usó", paso: observedWithId },
+          { role: "system", text: "same.ts", meta: "usó", paso: secondDistinctId },
+        ],
+      },
+      observedActivity: true,
+    },
+  ]);
+  assert.deepEqual(
+    histBeforeTwo[1].activity!.messages.map((m) => m.paso?.id).filter(Boolean),
+    ["tool-1", "tool-2"],
+  );
+});
+
 test("single activity dropdown guard: RegistroDeTrabajo is rendered in exactly one place in packages/features/chat/src", () => {
   const root = join(import.meta.dirname, "../../../../packages/features/chat/src");
   const hits: string[] = [];
