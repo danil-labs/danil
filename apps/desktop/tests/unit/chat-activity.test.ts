@@ -1,4 +1,6 @@
 import assert from "node:assert/strict";
+import { readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 import test from "node:test";
 import { coalesceLiveActivity, consolidateTurnActivities, visibleActivityMessages, placeActivities, isActivityOnlyMessage, type ActivityBlock, type PresentedActivityBlock } from "../../../../packages/features/chat/src/model/activityBlocks.ts";
 import { pasoDe } from "../../../../packages/ui/src/lib/steps.ts";
@@ -147,7 +149,7 @@ test("consolidateTurnActivities merges settled TurnActivity with unowned final d
   assert.equal(consolidated[2].tipo === "trabajo" && consolidated[2].pasos.length, 0);
 });
 
-test("consolidateTurnActivities collapses consecutive historical work-only segments into the following answer", () => {
+test("consolidateTurnActivities collapses consecutive historical work-only segments into one unified activity above the answer", () => {
   const s1 = pasoDe("read_file", "1.ts", { ok: true });
   const s2 = pasoDe("read_file", "2.ts", { ok: true });
   const blocks: PresentedActivityBlock<Record<string, unknown>>[] = [
@@ -157,12 +159,16 @@ test("consolidateTurnActivities collapses consecutive historical work-only segme
     { tipo: "trabajo", i: 3, pasos: [], msg: { role: "agent", text: "Listo", duration_ms: 12_000 } },
   ];
   const consolidated = consolidateTurnActivities(blocks);
-  assert.equal(consolidated.length, 2, "collapses all consecutive work-only segments into the final answer block");
-  assert.equal(consolidated[1].tipo, "trabajo");
-  if (consolidated[1].tipo === "trabajo") {
-    assert.equal(consolidated[1].pasos.length, 2);
-    assert.equal(consolidated[1].msg.text, "Listo");
-    assert.equal(consolidated[1].msg.duration_ms, 12_000);
+  assert.equal(consolidated.length, 3, "user + single unified activity + responseOnly answer");
+  assert.ok(consolidated[1].activity, "synthesizes one unified TurnActivity for historical work");
+  assert.equal(consolidated[1].observedActivity, false);
+  assert.equal(consolidated[1].activity!.durationMs, 12_000);
+  assert.equal(consolidated[1].activity!.messages.filter((m) => Boolean(m.paso)).length, 2);
+  assert.equal(consolidated[2].tipo, "trabajo");
+  assert.equal(consolidated[2].responseOnly, true, "answer block never renders a second activity dropdown");
+  if (consolidated[2].tipo === "trabajo") {
+    assert.equal(consolidated[2].pasos.length, 0);
+    assert.equal(consolidated[2].msg.text, "Listo");
   }
 });
 
@@ -179,12 +185,307 @@ test("consolidateTurnActivities never crosses a new user message boundary", () =
   };
   const blocks: PresentedActivityBlock<Record<string, unknown>>[] = [
     { tipo: "msg", i: 0, msg: { role: "user", text: "turno 1" } },
-    { tipo: "pasos", i: 1, pasos: [], activity },
+    { tipo: "pasos", i: 1, pasos: [], activity, observedActivity: true },
     { tipo: "trabajo", i: 2, pasos: [], msg: { role: "agent", text: "resp 1" }, responseOnly: true },
     { tipo: "msg", i: 3, msg: { role: "user", text: "turno 2" } },
     { tipo: "trabajo", i: 4, pasos: [step], msg: { role: "agent", text: "resp 2", duration_ms: 9_000 } },
   ];
   const consolidated = consolidateTurnActivities(blocks);
-  assert.equal(consolidated.length, 5);
-  assert.equal(consolidated[4].responseOnly, undefined, "turn 2 keeps its own work header");
+  assert.equal(consolidated.length, 6, "turn 1 (user+activity+answer) + turn 2 (user+activity+answer)");
+  assert.equal(consolidated[1].activity?.durationMs, 5_000);
+  assert.equal(consolidated[4].activity?.durationMs, 9_000, "turn 2 gets its own unified activity header");
+  assert.equal(consolidated[5].responseOnly, true, "turn 2 answer renders without a duplicate dropdown");
+});
+
+test("consolidateTurnActivities merges multiple TurnActivity records in the same turn span into ONE header (no double dropdown)", () => {
+  const s1 = pasoDe("read_file", "doc1.md", { id: "t1", ok: true });
+  const s2 = pasoDe("read_file", "doc2.md", { id: "t2", corriendo: true });
+  const activeRun = {
+    key: "ws:s:activity:2",
+    anchor: null,
+    anchorIndex: 1,
+    active: true,
+    startConfirmed: true,
+    startedAt: 10_000,
+    durationMs: null,
+    messages: [
+      { role: "agent", text: "", razonamiento: [{ text: "Metadata extraction is needed for the target documents to verify..." }] },
+      { role: "system", text: "doc2.md", meta: "usó", paso: s2 },
+    ],
+  };
+  const staleClosedRun = {
+    key: "ws:s:activity:1",
+    anchor: null,
+    anchorIndex: 2,
+    active: false,
+    startedAt: 9_000,
+    durationMs: null,
+    messages: [{ role: "system", text: "doc1.md", meta: "usó", paso: s1 }],
+  };
+  const blocks: PresentedActivityBlock<Record<string, unknown>>[] = [
+    { tipo: "msg", i: 0, msg: { role: "user", text: "verifica los documentos" } },
+    { tipo: "pasos", i: 1, pasos: [], activity: activeRun, observedActivity: true },
+    { tipo: "pasos", i: 2, pasos: [], activity: staleClosedRun, observedActivity: true },
+  ];
+  const consolidated = consolidateTurnActivities(blocks);
+  assert.equal(consolidated.length, 2, "only user + ONE merged active TurnActivity remain (never active + Trabajo >)");
+  assert.equal(consolidated[1].activity?.key, "ws:s:activity:2");
+  assert.equal(consolidated[1].activity?.active, true);
+  assert.equal(consolidated[1].activity!.messages.filter((m) => Boolean(m.paso)).length, 2);
+});
+
+test("consolidateTurnActivities absorbs legacy pasos BEFORE an activity anchor and strips pasos with outside progress", () => {
+  const sBefore = pasoDe("read_file", "before.ts", { id: "b1", ok: true });
+  const sAfter = pasoDe("read_file", "after.ts", { id: "a1", ok: true });
+  const activeRun = {
+    key: "ws:s:activity:1",
+    anchor: null,
+    anchorIndex: 2,
+    active: true,
+    startedAt: 1_000,
+    durationMs: null,
+    messages: [],
+  };
+  const blocks: PresentedActivityBlock<Record<string, unknown>>[] = [
+    { tipo: "msg", i: 0, msg: { role: "user", text: "ejecuta" } },
+    { tipo: "pasos", i: 1, pasos: [sBefore] },
+    { tipo: "pasos", i: 2, pasos: [], activity: activeRun, observedActivity: true },
+    {
+      tipo: "pasos",
+      i: 3,
+      pasos: [sAfter],
+      avance: [{ pasos: [], msg: { role: "agent", text: "Avance visible" }, outside: true }],
+    },
+  ];
+  const consolidated = consolidateTurnActivities(blocks);
+  assert.equal(consolidated.filter((b) => Boolean(b.activity)).length, 1, "exactly ONE activity block in the span");
+  assert.equal(consolidated.filter((b) => b.tipo === "pasos" && !b.activity).length, 0, "zero legacy pasos blocks survive");
+  assert.equal(consolidated[1].activity!.messages.filter((m) => Boolean(m.paso)).length, 2, "absorbs both before and after steps");
+  assert.equal(consolidated[2].tipo, "trabajo");
+  assert.equal(consolidated[2].responseOnly, true, "outside progress stays visible as pure response without dropdown");
+  if (consolidated[2].tipo === "trabajo") assert.equal(consolidated[2].msg.text, "Avance visible");
+});
+
+test("consolidateTurnActivities omits activity header for plain answers without tools, reasoning, or duration", () => {
+  const blocks: PresentedActivityBlock<Record<string, unknown>>[] = [
+    { tipo: "msg", i: 0, msg: { role: "user", text: "Hola" } },
+    { tipo: "trabajo", i: 1, pasos: [], msg: { role: "agent", text: "¡Hola!" } },
+  ];
+  const consolidated = consolidateTurnActivities(blocks);
+  assert.equal(consolidated.length, 2);
+  assert.equal(consolidated.filter((b) => Boolean(b.activity)).length, 0);
+  assert.equal(consolidated[1].responseOnly, true);
+});
+
+test("consolidateTurnActivities preserves distinct tool IDs targeting the same file when merging activities", () => {
+  const firstRead = pasoDe("read_file", "same.ts", { id: "t1", ok: true });
+  const runningRead = pasoDe("read_file", "same.ts", { id: "t2", corriendo: true });
+  const closedRun = {
+    key: "ws:s:activity:1",
+    anchor: null,
+    anchorIndex: 1,
+    active: false,
+    startedAt: 1_000,
+    durationMs: null,
+    messages: [{ role: "system", text: "same.ts", meta: "usó", paso: firstRead }],
+  };
+  const liveRun = {
+    key: "ws:s:activity:2",
+    anchor: null,
+    anchorIndex: 2,
+    active: true,
+    startedAt: 2_000,
+    durationMs: null,
+    messages: [{ role: "system", text: "same.ts", meta: "usó", paso: runningRead }],
+  };
+  const consolidated = consolidateTurnActivities([
+    { tipo: "msg", i: 0, msg: { role: "user", text: "relee same.ts" } },
+    { tipo: "pasos", i: 1, pasos: [], activity: closedRun, observedActivity: true },
+    { tipo: "pasos", i: 2, pasos: [], activity: liveRun, observedActivity: true },
+  ]);
+  assert.equal(consolidated.length, 2);
+  const steps = consolidated[1].activity!.messages.map((m) => m.paso).filter(Boolean);
+  assert.deepEqual(
+    steps.map((s) => ({ id: s!.id, target: s!.objetivo, running: s!.corriendo })),
+    [
+      { id: "t1", target: "same.ts", running: false },
+      { id: "t2", target: "same.ts", running: true },
+    ],
+    "distinct tool call IDs must never be dropped by semantic deduplication",
+  );
+});
+
+test("consolidateTurnActivities preserves exact chronological order when absorbing work before an activity anchor", () => {
+  const beforeStep = pasoDe("read_file", "before.ts", { id: "b1", ok: true });
+  const afterStep = pasoDe("run_command", "pnpm test", { id: "a1", corriendo: true });
+  const activeRun = {
+    key: "ws:s:activity:1",
+    anchor: null,
+    anchorIndex: 2,
+    active: true,
+    startedAt: 1_000,
+    durationMs: null,
+    messages: [
+      { role: "agent", text: "", razonamiento: [{ text: "Razonamiento intermedio" }] },
+      { role: "system", text: "pnpm test", meta: "usó", paso: afterStep },
+    ],
+  };
+  const consolidated = consolidateTurnActivities([
+    { tipo: "msg", i: 0, msg: { role: "user", text: "ejecuta" } },
+    { tipo: "pasos", i: 1, pasos: [beforeStep] },
+    { tipo: "pasos", i: 2, pasos: [], activity: activeRun, observedActivity: true },
+  ]);
+  const summary = consolidated[1].activity!.messages.map((m) =>
+    m.paso ? `step:${m.paso.objetivo}` : m.razonamiento?.length ? `reasoning:${m.razonamiento[0].text}` : "other",
+  );
+  assert.deepEqual(summary, [
+    "step:before.ts",
+    "reasoning:Razonamiento intermedio",
+    "step:pnpm test",
+  ]);
+});
+
+test("consolidateTurnActivities liveTail never reactivates a finished historical turn before a new user message", () => {
+  const oldStep = pasoDe("read_file", "old.ts", { id: "old1", ok: true });
+  const consolidated = consolidateTurnActivities(
+    [
+      { tipo: "msg", i: 0, msg: { role: "user", text: "pregunta vieja" } },
+      { tipo: "trabajo", i: 1, pasos: [oldStep], msg: { role: "agent", turno: "a1", text: "respuesta terminada", duration_ms: 4_000 } },
+      { tipo: "msg", i: 2, msg: { role: "user", text: "nueva pregunta" } },
+    ],
+    { liveTail: true },
+  );
+  const oldActivity = consolidated.find((b) => Boolean(b.activity))?.activity;
+  assert.ok(oldActivity, "old turn keeps its closed historical activity");
+  assert.equal(oldActivity.active, false, "liveTail must never flip a turn preceding a newer user prompt to active");
+  assert.equal(oldActivity.outcome, "done");
+  assert.equal(oldActivity.durationMs, 4_000);
+});
+
+test("consolidateTurnActivities reconciles historical step without ID and observed step with ID symmetrically regardless of order", () => {
+  const historicalNoId = pasoDe("read_file", "same.ts", { ok: true });
+  const observedWithId = pasoDe("read_file", "same.ts", { id: "tool-1", ok: true });
+  const secondDistinctId = pasoDe("read_file", "same.ts", { id: "tool-2", corriendo: true });
+  const observedRun = {
+    key: "ws:s:activity:1",
+    anchor: null,
+    anchorIndex: 2,
+    active: true,
+    startedAt: 1_000,
+    durationMs: null,
+    messages: [{ role: "system", text: "same.ts", meta: "usó", paso: observedWithId }],
+  };
+
+  // Order A: historical (no ID) BEFORE anchor + observed (tool-1) -> 1 reconciled step.
+  const histBefore = consolidateTurnActivities([
+    { tipo: "msg", i: 0, msg: { role: "user", text: "lee" } },
+    { tipo: "pasos", i: 1, pasos: [historicalNoId] },
+    { tipo: "pasos", i: 2, pasos: [], activity: observedRun, observedActivity: true },
+  ]);
+  assert.equal(histBefore[1].activity!.messages.filter((m) => Boolean(m.paso)).length, 1);
+  assert.equal(histBefore[1].activity!.messages.find((m) => Boolean(m.paso))?.paso?.id, "tool-1");
+
+  // Order B: observed (tool-1) BEFORE historical (no ID) -> 1 reconciled step.
+  const obsBefore = consolidateTurnActivities([
+    { tipo: "msg", i: 0, msg: { role: "user", text: "lee" } },
+    { tipo: "pasos", i: 1, pasos: [], activity: { ...observedRun, anchorIndex: 1 }, observedActivity: true },
+    { tipo: "pasos", i: 2, pasos: [historicalNoId] },
+  ]);
+  assert.equal(obsBefore[1].activity!.messages.filter((m) => Boolean(m.paso)).length, 1);
+
+  // Historical (no ID) BEFORE anchor + observed with TWO distinct IDs (tool-1, tool-2) -> 2 steps (tool-1 reconciled, tool-2 kept).
+  const histBeforeTwo = consolidateTurnActivities([
+    { tipo: "msg", i: 0, msg: { role: "user", text: "lee dos veces" } },
+    { tipo: "pasos", i: 1, pasos: [historicalNoId] },
+    {
+      tipo: "pasos",
+      i: 2,
+      pasos: [],
+      activity: {
+        ...observedRun,
+        messages: [
+          { role: "system", text: "same.ts", meta: "usó", paso: observedWithId },
+          { role: "system", text: "same.ts", meta: "usó", paso: secondDistinctId },
+        ],
+      },
+      observedActivity: true,
+    },
+  ]);
+  assert.deepEqual(
+    histBeforeTwo[1].activity!.messages.map((m) => m.paso?.id).filter(Boolean),
+    ["tool-1", "tool-2"],
+  );
+});
+
+test("consolidateTurnActivities reconciliation preserves settled failure state and MCP arguments/result against an incomplete observed step", () => {
+  const historicalSettled = pasoDe("mcp__danil__send_message", "cnv_1", {
+    corriendo: false,
+    ok: false,
+    mcpApp: {
+      server: "danil",
+      tool: "send_message",
+      arguments: { conversation_id: "cnv_1", text: "Hola" },
+      result: { error: "window_expired" },
+    },
+  });
+  const observedIncomplete = pasoDe("mcp__danil__send_message", "cnv_1", {
+    id: "mcp-1",
+    corriendo: true,
+    ok: null,
+    mcpApp: { server: "danil", tool: "send_message" },
+  });
+  const observedRun = {
+    key: "ws:s:activity:1",
+    anchor: null,
+    anchorIndex: 2,
+    active: true,
+    startedAt: 1_000,
+    durationMs: null,
+    messages: [{ role: "system", text: "cnv_1", meta: "usó", paso: observedIncomplete }],
+  };
+
+  for (const blocks of [
+    // Historical settled BEFORE incomplete observed
+    [
+      { tipo: "msg" as const, i: 0, msg: { role: "user", text: "envia" } },
+      { tipo: "pasos" as const, i: 1, pasos: [historicalSettled] },
+      { tipo: "pasos" as const, i: 2, pasos: [], activity: observedRun, observedActivity: true },
+    ],
+    // Incomplete observed BEFORE historical settled
+    [
+      { tipo: "msg" as const, i: 0, msg: { role: "user", text: "envia" } },
+      { tipo: "pasos" as const, i: 1, pasos: [], activity: { ...observedRun, anchorIndex: 1 }, observedActivity: true },
+      { tipo: "pasos" as const, i: 2, pasos: [historicalSettled] },
+    ],
+  ]) {
+    const consolidated = consolidateTurnActivities(blocks);
+    const steps = consolidated[1].activity!.messages.map((m) => m.paso).filter(Boolean);
+    assert.equal(steps.length, 1);
+    assert.equal(steps[0]!.id, "mcp-1");
+    assert.equal(steps[0]!.corriendo, false, "settled completion must never regress to running");
+    assert.equal(steps[0]!.ok, false, "settled failure must never be overwritten by null");
+    assert.deepEqual(steps[0]!.mcpApp?.arguments, { conversation_id: "cnv_1", text: "Hola" });
+    assert.deepEqual(steps[0]!.mcpApp?.result, { error: "window_expired" });
+  }
+});
+
+test("single activity dropdown guard: RegistroDeTrabajo is rendered in exactly one place in packages/features/chat/src", () => {
+  const root = join(import.meta.dirname, "../../../../packages/features/chat/src");
+  const hits: string[] = [];
+  const walk = (dir: string) => {
+    for (const entry of readdirSync(dir, { withFileTypes: true })) {
+      const full = join(dir, entry.name);
+      if (entry.isDirectory()) { walk(full); continue; }
+      if (!entry.name.endsWith(".tsx") && !entry.name.endsWith(".ts")) continue;
+      const lines = readFileSync(full, "utf8").split(/\r?\n/);
+      lines.forEach((line, idx) => {
+        if (/^\s*<RegistroDeTrabajo\b/.test(line)) {
+          hits.push(`${full.slice(root.length + 1)}:${idx + 1}`);
+        }
+      });
+    }
+  };
+  walk(root);
+  assert.equal(hits.length, 1, `expected exactly 1 <RegistroDeTrabajo> render site, found: ${hits.join(", ")}`);
+  assert.ok(hits[0].startsWith("screens/chat-thread-row.tsx:"), `expected single render site in screens/chat-thread-row.tsx, got ${hits[0]}`);
 });

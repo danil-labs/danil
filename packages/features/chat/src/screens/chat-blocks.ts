@@ -12,16 +12,16 @@ import { esSalidaDeComando } from "../model/slashOutput";
 import { createBlockKeys } from "../model/threadRows";
 import type { Lectura } from "../model/threadWindow";
 import type { createChatComposerState } from "./chat-composer-state";
-import { claseDeSistema, claveDeBloque, esInterrupcion, fromWork, textoDeSistema, textoVisible, type Avance, type Bloque, type BloqueDeTrabajo } from "./chat-model";
+import { claseDeSistema, claveDeBloque, esInterrupcion, textoDeSistema, textoVisible, type Avance, type Bloque, type BloqueDeTrabajo } from "./chat-model";
 import type { ChatProps } from "./chat-props";
 import { createEffect, createMemo, on, untrack } from "solid-js";
 
 /** Lo que el bloque usa del cuerpo de Chat. */
-export type ChatBlocksDeps = { esElVivo: ReturnType<typeof createChatComposerState>["esElVivo"]; razonamientos: ReturnType<typeof createChatComposerState>["razonamientos"]; setRazonamientos: ReturnType<typeof createChatComposerState>["setRazonamientos"]; setTrabajos: ReturnType<typeof createChatComposerState>["setTrabajos"]; trabajos: ReturnType<typeof createChatComposerState>["trabajos"] };
+export type ChatBlocksDeps = { razonamientos: ReturnType<typeof createChatComposerState>["razonamientos"]; setRazonamientos: ReturnType<typeof createChatComposerState>["setRazonamientos"]; setTrabajos: ReturnType<typeof createChatComposerState>["setTrabajos"]; trabajos: ReturnType<typeof createChatComposerState>["trabajos"] };
 
 /** Movido tal cual de Chat.tsx (el componente `Chat`, tarea 2.6). Lo que usa del cuerpo de Chat llega por `deps`. */
 export function createChatBlocks(props: ChatProps, deps: ChatBlocksDeps) {
-  const { esElVivo, razonamientos, setRazonamientos, setTrabajos, trabajos } = deps;
+  const { razonamientos, setRazonamientos, setTrabajos, trabajos } = deps;
   /**
    * El turno que no cerró se queda fuera: un fallo es lo único de esa
    * tira que cambia lo que hay que hacer después, no entra en nada plegable.
@@ -155,8 +155,12 @@ export function createChatBlocks(props: ChatProps, deps: ChatBlocksDeps) {
       else out.push({ tipo: "pasos", pasos: [paso], i });
     });
 
+    // Cuando ya hay un `TurnActivity` activo en la proyección semántica, él es el único dueño
+    // del indicador vivo: solo si no existe ninguno y la tarea corre, la última actividad sintetizada corre.
+    const liveTail = Boolean(props.busy) && !Boolean(props.activities?.some((a) => a.active)) && !props.handoff;
     return consolidateTurnActivities(
       placeActivities(props.activities?.length ? out : coalesceLiveActivity(out, Boolean(props.busy)), props.activities ?? []),
+      { liveTail },
     );
   });
   const searchMessages = () => bloques().flatMap((block, index) => {
@@ -176,12 +180,6 @@ export function createChatBlocks(props: ChatProps, deps: ChatBlocksDeps) {
       at: typeof message.at === "number" ? message.at : undefined,
     }];
   });
-  // Cuando ya hay un `TurnActivity` activo en la proyección semántica, él es el único dueño
-  // del indicador vivo: una tira heredada de `pasos` jamás debe girar a la vez como «Preparando…».
-  const hasActiveActivity = () => Boolean(props.activities?.some((a) => a.active));
-  const esLaTiraViva = (bloque: Bloque) => Boolean(props.busy) && !hasActiveActivity() && !props.handoff && bloque === bloques().at(-1);
-  // Pasos que llegan tras la respuesta abren otro tramo, y el de la respuesta deja de correr.
-  const registroCorre = (bloque: Bloque) => fromWork(bloque, (t) => esElVivo(t.msg), false) && esLaTiraViva(bloque);
 
   const clavesDeBloques = createBlockKeys();
   const claves = createMemo(on(() => props.conversacion, (conversacion, anterior) => {
@@ -229,5 +227,5 @@ export function createChatBlocks(props: ChatProps, deps: ChatBlocksDeps) {
     const at = clavesDelHilo().lista.indexOf(lectura.clave);
     return at < 0 ? null : at;
   };
-  return { activityBlocked, bloqueDeLectura, bloques, claveFila, clavesDelHilo, esLaTiraViva, handoffStarting, isCurrentActivity, registroCorre, searchMessages };
+  return { activityBlocked, bloqueDeLectura, bloques, claveFila, clavesDelHilo, handoffStarting, isCurrentActivity, searchMessages };
 }

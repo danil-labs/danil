@@ -104,3 +104,60 @@ test("expanded tool and reasoning rows stay open when new tools arrive during a 
     );
   } finally { fixture.app.w.close(); }
 });
+
+test("mid-turn reconnect/reload with prior closed activity and resumed reasoning never renders a second Trabajo dropdown", async () => {
+  let active = true;
+  let turns = [
+    { role: "user", id: "u1", text: "Verifica los documentos objetivo" },
+  ];
+  const fixture = await open("single-activity-no-double-dropdown", { computers: [HOME], extra: {
+    list_active_turns: () => active ? ["t1"] : [],
+    list_live_turns: () => active ? [{ session: "t1", started_at: Date.now() - 36_000 }] : [],
+    list_live_sessions: () => [{ ...row("t1", "Single dropdown"), turns: turns.length }],
+    load_session: () => ({ id: "t1", provider: "codex", sources: [], model: "gpt-5.6", turns }),
+  } });
+  try {
+    assert.ok(await until(() => fixture.doc.querySelector('[data-sesion="t1"]')));
+    await openTask(fixture.app, "t1");
+    const emit = (kind, text = "", extra = {}) => fixture.app.emit("chat", { session: "t1", workspace: "w", kind, text, ...extra });
+
+    // 1. First segment runs a tool, then closes transiently (e.g. reconnect/segment boundary) with disk snapshot having unowned steps.
+    emit("started");
+    emit("tool", "Read", { id: "tool-doc-1", target: "doc1.md" });
+    emit("tool_done", "Read", { id: "tool-doc-1", target: "doc1.md", ok: true });
+    turns = [
+      { role: "user", id: "u1", text: "Verifica los documentos objetivo" },
+      { role: "agent", id: "seg-1", text: "", tools: [{ name: "Read", target: "doc1.md", ok: true }], reasoning: [{ text: "Initial document scan" }] },
+    ];
+    active = false;
+    emit("done", "", { ok: true });
+    assert.ok(await until(() => fixture.doc.querySelector("[data-chat-thread] button[aria-expanded]")));
+
+    // 2. Turn resumes without a new user message and streams live reasoning headline.
+    active = true;
+    emit("started");
+    emit("reasoning", "**Metadata extraction is needed for the target documents to verify**\nInspecting metadata fields.");
+
+    assert.ok(await until(() =>
+      fixture.doc.querySelector("[data-chat-thread] .activity-caption-running")?.textContent?.includes("Metadata extraction is needed"),
+    ));
+
+    // Must have EXACTLY ONE activity dropdown in the thread — NEVER a second "Trabajo >" row below it.
+    const activityButtons = [...fixture.doc.querySelectorAll("[data-chat-thread] button[aria-expanded]")];
+    assert.equal(
+      activityButtons.length,
+      1,
+      `expected exactly ONE activity dropdown in the turn, found ${activityButtons.length}: ${activityButtons.map((b) => b.textContent?.trim()).join(" | ")}`,
+    );
+    assert.equal(
+      activityButtons.some((b) => (b.textContent ?? "").trim() === "Trabajo"),
+      false,
+      "must never render a duplicate Trabajo dropdown alongside the active TurnActivity",
+    );
+
+    // Expanding the single dropdown exposes both earlier and current work.
+    activityButtons[0].click();
+    assert.ok(await until(() => fixture.doc.querySelector("[data-turn-activity-content]")?.textContent?.includes("doc1.md")));
+    assert.deepEqual(fixture.app.failures, []);
+  } finally { fixture.app.w.close(); }
+});
