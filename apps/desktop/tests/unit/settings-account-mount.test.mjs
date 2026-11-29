@@ -93,7 +93,7 @@ test("Desk unified Cuenta has no tabs, shows Plan only for admin/owner, opens De
   assert.equal(manageBtn?.textContent?.trim(), "Administrar plan");
   manageBtn.click();
   assert.ok(await until(() => opened.length === 1));
-  assert.equal(opened[0], "https://beta.danil.ai/billing?org=org-admin&return=desk");
+  assert.equal(opened[0], "https://app.danil.ai/billing?org=org-admin&return=desk");
 
   // Switch active workspace via SettingsWorkspaceSelector to the member organization workspace
   const trigger = doc.querySelector("[data-settings-workspace-trigger]");

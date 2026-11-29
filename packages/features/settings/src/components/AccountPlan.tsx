@@ -14,7 +14,7 @@ import {
 import type { SesionesDeAjustes } from "../model/sessions-port";
 import { openExternal } from "../queries/engine-open";
 
-const webOrigin = import.meta.env.VITE_DANIL_WEB_ORIGIN || "https://beta.danil.ai";
+const webOrigin = import.meta.env.VITE_DANIL_WEB_ORIGIN || "https://app.danil.ai";
 
 type OrgSnapshot = {
   items: readonly AccountOrganization[];
