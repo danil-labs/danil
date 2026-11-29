@@ -57,6 +57,21 @@ const sameScope = (piece: LivePiece, event: Pick<ChatEvent, "segment_id" | "mess
 
 const nextOrder = (live: readonly LivePiece[]) => live.reduce((max, piece) => Math.max(max, piece.order ?? 0), 0) + 1;
 
+const toolScopeKey = (segmentId: string, name: string, target: string | null) => JSON.stringify([segmentId, name, target]);
+
+/**
+ * Procedencia de herramientas ya acreditadas en lecturas anteriores de esta
+ * secuencia `live`, atada a la instancia del arreglo para no fugar entre tareas
+ * ni impedir que `live` quede vacío (`[]`).
+ */
+const claimedToolsOf = new WeakMap<readonly LivePiece[], ReadonlyMap<string, number>>();
+
+const carryClaimed = (from: readonly LivePiece[], to: readonly LivePiece[]) => {
+  const claimed = claimedToolsOf.get(from);
+  if (claimed && to !== from) claimedToolsOf.set(to, claimed);
+  return to;
+};
+
 /**
  * Incorpora un evento del stream vivo preservando identidades (`id`, `segment_id`, `message_id`),
  * fronteras de ráfaga cuando falta `message_id`, y el progreso de reconciliación (`consumed`/`savedAt`).
@@ -104,10 +119,11 @@ export function applyLive(
           ...carried,
           text: (previous && "text" in previous ? previous.text : "") + event.text,
         };
-    return index < 0 ? [...live, piece] : live.map((p, i) => (i === index ? piece : p));
+    return carryClaimed(live, index < 0 ? [...live, piece] : live.map((p, i) => (i === index ? piece : p)));
   }
 
   if (event.kind === "tool" || event.kind === "tool_done") {
+    const claimed = claimedToolsOf.get(live);
     const index = live.findLastIndex(
       (piece) =>
         "step" in piece &&
@@ -123,12 +139,18 @@ export function applyLive(
       running: event.kind === "tool",
       ok: event.kind === "tool_done" ? (event.ok ?? null) : null,
     };
+    const key = step.segmentId ? toolScopeKey(step.segmentId, step.name, step.target) : null;
+    const inherited =
+      key && (!previous || ("step" in previous && previous.step.target !== step.target))
+        ? (claimed?.get(key) ?? 0)
+        : 0;
+    const savedBefore = Math.max(previous?.savedBefore ?? 0, inherited);
     const piece: LivePiece = {
       ...scope,
-      ...(previous?.savedBefore ? { savedBefore: previous.savedBefore } : {}),
+      ...(savedBefore > 0 ? { savedBefore } : {}),
       step,
     };
-    return index < 0 ? [...live, piece] : live.map((p, i) => (i === index ? piece : p));
+    return carryClaimed(live, index < 0 ? [...live, piece] : live.map((p, i) => (i === index ? piece : p)));
   }
 
   return live;
@@ -186,18 +208,18 @@ export function liveAfterRead(
   const usedTools = new Map<string, number>();
   const usedSlots = new Set<string>();
 
-  return now.flatMap((piece, index) => {
+  const result = now.flatMap((piece, index) => {
     if (piece.segmentId && read.saved) {
       const turn = savedById.get(piece.segmentId);
       if (!turn) return [piece];
 
       if ("step" in piece) {
-        const key = JSON.stringify([piece.segmentId, piece.step.name, piece.step.target]);
+        const key = toolScopeKey(piece.segmentId, piece.step.name, piece.step.target);
         const count = (turn.tools ?? []).filter(
           (tool) => (tool.name ?? "") === piece.step.name && (tool.target ?? null) === piece.step.target,
         ).length;
         const used = Math.max(usedTools.get(key) ?? 0, piece.savedBefore ?? 0);
-        if ((read.running && piece.step.running) || used >= count) {
+        if (used >= count) {
           const floor = Math.max(piece.savedBefore ?? 0, count);
           return [floor > 0 ? { ...piece, savedBefore: floor } : piece];
         }
@@ -244,6 +266,26 @@ export function liveAfterRead(
     const left = legacyRemainder(piece, before[index]);
     return left ? [left] : [];
   });
+
+  if (read.running && read.saved) {
+    const nextClaimed = new Map<string, number>(claimedToolsOf.get(now) ?? []);
+    for (const [key, used] of usedTools) {
+      nextClaimed.set(key, Math.max(nextClaimed.get(key) ?? 0, used));
+    }
+    for (const turn of read.saved) {
+      if (!turn.id || !turn.tools?.length) continue;
+      const counts = new Map<string, number>();
+      for (const tool of turn.tools) {
+        const key = toolScopeKey(turn.id, tool.name ?? "", tool.target ?? null);
+        counts.set(key, (counts.get(key) ?? 0) + 1);
+      }
+      for (const [key, count] of counts) {
+        nextClaimed.set(key, Math.max(nextClaimed.get(key) ?? 0, count));
+      }
+    }
+    if (nextClaimed.size > 0) claimedToolsOf.set(result, nextClaimed);
+  }
+  return result;
 }
 
 /**

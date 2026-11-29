@@ -441,6 +441,35 @@ test("dos herramientas con mismo nombre se cierran por id y se reconcilian 1 a 1
   assert.deepEqual(liveAfterRead(afterThird, afterThird, { running: true, resync: true, saved: savedBoth }), [], "cuando se guardan las dos, c2 sale de lo vivo");
 });
 
+test("herramienta nueva tras vaciarse live no se consume contra una ocurrencia anterior guardada", () => {
+  const savedOne: Turn[] = [{ id: "s1", role: "agent", text: "", tools: [{ name: "Read", target: "same.ts", ok: true }] }];
+  let live = applyLive([], { kind: "tool", id: "t1", text: "Read", target: "same.ts", segment_id: "s1" });
+  live = applyLive(live, { kind: "tool_done", id: "t1", text: "Read", ok: true, segment_id: "s1" });
+  live = liveAfterRead(live, live, { running: true, resync: true, saved: savedOne });
+  assert.deepEqual(live, [], "t1 se acreditó y salió de live");
+
+  // Llega t2 con el mismo nombre/destino y falla antes de la siguiente relectura.
+  live = applyLive(live, { kind: "tool", id: "t2", text: "Read", target: "same.ts", segment_id: "s1" });
+  live = applyLive(live, { kind: "tool_done", id: "t2", text: "Read", ok: false, segment_id: "s1" });
+  live = liveAfterRead(live, live, { running: true, resync: true, saved: savedOne });
+  assert.equal(live.length, 1, "t2 no se consume contra la ocurrencia antigua de t1");
+  assert.ok("step" in live[0] && live[0].step.id === "t2" && live[0].step.ok === false, "conserva identidad y resultado fallido de t2");
+
+  // Cuando el historial incorpora t2, sale limpiamente de live.
+  const savedTwo: Turn[] = [
+    {
+      id: "s1",
+      role: "agent",
+      text: "",
+      tools: [
+        { name: "Read", target: "same.ts", ok: true },
+        { name: "Read", target: "same.ts", ok: false },
+      ],
+    },
+  ];
+  assert.deepEqual(liveAfterRead(live, live, { running: true, resync: true, saved: savedTwo }), []);
+});
+
 test("razonamiento guardado y nuevo bloque vivo del mismo segmento no colisionan en clave y sobreviven a la persistencia", () => {
   // 1. Llega el primer bloque vivo antes de guardarse.
   let live = applyLive([], { kind: "reasoning", text: "Primero", segment_id: "s2" });
