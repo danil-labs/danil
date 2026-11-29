@@ -3,7 +3,6 @@ import { dockStatusText, orderDockAgents, taskTitle } from "@terminus/tasks";
 import { router } from "expo-router";
 import { useEffect, useMemo, useState } from "react";
 import {
-  Linking,
   Modal,
   Platform,
   Pressable,
@@ -30,6 +29,7 @@ import { taskInSpace, taskKey, workspaceProjects, type Folder, type Task } from 
 import { folderByKey } from "../lib/folderIcon";
 import { lang, t, w } from "../lib/i18n";
 import { useInbox } from "../lib/inbox";
+import { openMessaging as openMessagingApp } from "../lib/openMessaging";
 import { useMachines } from "../lib/machines";
 import { shortWhen } from "../lib/when";
 import { useWorkspaces } from "../lib/workspaces";
@@ -41,8 +41,6 @@ import { SidebarCard, SidebarCardAction } from "./SidebarCard";
 import { TaskMark } from "./TaskStatus";
 import { SCRIM, useTheme } from "./theme";
 import { WorkspaceAvatar } from "./WorkspaceAvatar";
-
-const MESSAGING_URL = "https://messaging.danil.ai";
 
 const initials = (text: string | null | undefined) =>
   (text ?? "")
@@ -179,11 +177,7 @@ export function MobileDrawer({
       router.push((ALPHA_DEMO ? "/inbox?demo=1" : "/inbox") as never);
       return;
     }
-    if (Platform.OS === "web") {
-      router.push("/chats" as never);
-      return;
-    }
-    void Linking.openURL(MESSAGING_URL);
+    openMessagingApp();
   };
 
   const openAgent = (agentName: string) => {

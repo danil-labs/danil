@@ -1,0 +1,132 @@
+/**
+ * El puente de Mensajería en `/m/chats` (`src/lib/messagingFrame.ts`): de dónde viene el
+ * `<iframe>`, a qué borde va el proxy, el contexto de teléfono que recibe y cómo se lee cada
+ * mensaje, sin colgar nunca una petición.
+ *
+ *   node --test apps/mobile/scripts/messaging-frame.test.ts
+ */
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import {
+  DEFAULT_EDGE_ORIGIN,
+  DEFAULT_MESSAGING_URL,
+  FRAME_SANDBOX,
+  contextMessage,
+  frameState,
+  hostContextChanged,
+  initializeResult,
+  messagingEdgeOrigin,
+  messagingUrl,
+  proxyError,
+  readFrameMessage,
+  safeLink,
+  type HostContext,
+} from "../src/lib/messagingFrame.ts";
+
+const CONTEXT: HostContext = { orgId: "org_1", workspaceId: "42", dark: true, viewport: { width: 390, height: 700 }, touch: true };
+const FRAME = { origin: "https://messaging.danil.ai", window: { id: "frame" } };
+const from = (data: unknown, overrides: Partial<{ origin: string; source: unknown }> = {}) => ({
+  origin: overrides.origin ?? FRAME.origin,
+  source: "source" in overrides ? overrides.source : FRAME.window,
+  data,
+});
+
+test("el <iframe> solo carga orígenes de Danil Messaging", () => {
+  assert.equal(messagingUrl({}), DEFAULT_MESSAGING_URL);
+  assert.equal(messagingUrl({ EXPO_PUBLIC_DANIL_MESSAGING_URL: "https://messaging-staging.danil.ai" }), "https://messaging-staging.danil.ai/");
+  assert.equal(messagingUrl({ EXPO_PUBLIC_DANIL_MESSAGING_URL: "https://evil.example" }), DEFAULT_MESSAGING_URL);
+  assert.equal(messagingUrl({ EXPO_PUBLIC_DANIL_MESSAGING_URL: "no es url" }), DEFAULT_MESSAGING_URL);
+});
+
+test("el proxy va al borde de la compilación, solo https", () => {
+  assert.equal(messagingEdgeOrigin({}), DEFAULT_EDGE_ORIGIN);
+  assert.equal(messagingEdgeOrigin({ EXPO_PUBLIC_DANIL_EDGE_ORIGIN: "https://api.danil.ai/" }), "https://api.danil.ai");
+  assert.equal(messagingEdgeOrigin({ EXPO_PUBLIC_DANIL_EDGE_ORIGIN: "http://api.danil.ai" }), DEFAULT_EDGE_ORIGIN);
+  assert.equal(messagingEdgeOrigin({ EXPO_PUBLIC_DANIL_EDGE_ORIGIN: "https://u:p@api.danil.ai" }), DEFAULT_EDGE_ORIGIN);
+});
+
+test("el contexto lleva organización, workspace, tema y que es un teléfono", () => {
+  assert.deepEqual(contextMessage(CONTEXT), {
+    type: "danil:context",
+    mode: "proxy",
+    orgId: "org_1",
+    workspaceId: "42",
+    theme: "dark",
+    platform: "mobile",
+    viewport: { width: 390, height: 700 },
+    safeAreaInsets: { top: 0, right: 0, bottom: 0, left: 0 },
+    deviceCapabilities: { touch: true, hover: false },
+  });
+  // Lo del teléfono es idéntico en `danil:context` y en `hostContext`: nunca parpadea a null entre los dos.
+  const message = contextMessage(CONTEXT);
+  const host = hostContextChanged(CONTEXT).params;
+  for (const key of ["platform", "viewport", "safeAreaInsets", "deviceCapabilities", "orgId", "workspaceId", "theme"] as const) {
+    assert.deepEqual(message[key as keyof typeof message], host[key as keyof typeof host], key);
+  }
+  const changed = hostContextChanged({ ...CONTEXT, dark: false, viewport: null });
+  assert.equal(changed.method, "ui/notifications/host-context-changed");
+  assert.equal(changed.params.theme, "light");
+  assert.equal(changed.params.platform, "mobile");
+  assert.equal("viewport" in changed.params, false);
+  assert.deepEqual(changed.params.safeAreaInsets, { top: 0, right: 0, bottom: 0, left: 0 });
+  const init = initializeResult(7, CONTEXT);
+  assert.equal(init.id, 7);
+  assert.equal(init.result.hostCapabilities.proxyHttp, true);
+  assert.equal(init.result.hostContext.workspaceId, "42");
+  assert.equal(init.result.hostContext.deviceCapabilities.touch, true);
+});
+
+test("solo se escucha a la ventana y al origen exactos del <iframe>", () => {
+  assert.deepEqual(readFrameMessage(from({ type: "danil:ready" }), FRAME), { kind: "ready" });
+  assert.deepEqual(readFrameMessage(from({ type: "danil:ready" }, { origin: "https://evil.example" }), FRAME), { kind: "ignored" });
+  assert.deepEqual(readFrameMessage(from({ type: "danil:ready" }, { source: { id: "otra" } }), FRAME), { kind: "ignored" });
+  assert.deepEqual(readFrameMessage(from({ type: "danil:ready" }), { origin: FRAME.origin, window: null }), { kind: "ignored" });
+  assert.deepEqual(readFrameMessage(from("texto"), FRAME), { kind: "ignored" });
+  assert.deepEqual(readFrameMessage(from({ jsonrpc: "2.0", id: 1, method: "ui/initialize" }), FRAME), { kind: "initialize", id: 1 });
+});
+
+test("danil/http se normaliza: sin método es GET y los encabezados que no son texto se caen", () => {
+  const msg = readFrameMessage(
+    from({ jsonrpc: "2.0", id: "r1", method: "danil/http", params: { path: "/v1/connectors/catalog", headers: { Accept: "application/json", Bad: 3 } } }),
+    FRAME,
+  );
+  assert.deepEqual(msg, { kind: "http", id: "r1", params: { method: "GET", path: "/v1/connectors/catalog", headers: { Accept: "application/json" }, body: undefined } });
+  assert.deepEqual(readFrameMessage(from({ jsonrpc: "2.0", method: "danil/http", params: {} }), FRAME), { kind: "ignored" });
+});
+
+test("enlaces y descargas del <iframe>: solo https", () => {
+  assert.equal(safeLink("https://danil.ai/x"), "https://danil.ai/x");
+  for (const raw of ["http://danil.ai", "javascript:alert(1)", "data:text/html,x", "https://u:p@danil.ai", 3, null]) {
+    assert.equal(safeLink(raw), null);
+  }
+  assert.deepEqual(readFrameMessage(from({ method: "ui/open-link", params: { url: "https://danil.ai" } }), FRAME), { kind: "open", url: "https://danil.ai/" });
+  assert.deepEqual(readFrameMessage(from({ method: "ui/download", params: { url: "javascript:x" } }), FRAME), { kind: "ignored" });
+});
+
+test("una petición que no llegó responde error: el <iframe> nunca se queda esperando", () => {
+  assert.deepEqual(proxyError(5, new Error("fetch failed"), false), { jsonrpc: "2.0", id: 5, error: { code: -32000, message: "fetch failed" } });
+  assert.deepEqual(proxyError(5, new Error("aborted"), true), { jsonrpc: "2.0", id: 5, error: { code: -32001, message: "request_cancelled" } });
+  assert.equal(proxyError(5, "x", false).error.message, "proxy_request_failed");
+});
+
+test("estados de la pantalla: elegir workspace, sin red, cargando, lista y sin respuesta", () => {
+  const base = { orgId: "org_1", workspaceId: "42", workspacesLoading: false, online: true, loaded: false, timedOut: false };
+  assert.equal(frameState(base), "loading");
+  assert.equal(frameState({ ...base, loaded: true }), "ready");
+  assert.equal(frameState({ ...base, timedOut: true }), "timeout");
+  assert.equal(frameState({ ...base, loaded: true, timedOut: true }), "ready");
+  assert.equal(frameState({ ...base, online: false, loaded: true }), "offline");
+  assert.equal(frameState({ ...base, orgId: null, workspaceId: null }), "choose_workspace");
+  assert.equal(frameState({ ...base, orgId: null, workspaceId: null, workspacesLoading: true }), "loading");
+  assert.equal(frameState({ ...base, orgId: null }), "loading");
+  // Con organización pero sin workspace nunca se abre el <iframe> con workspaceId: null.
+  assert.equal(frameState({ ...base, workspaceId: null }), "choose_workspace");
+  assert.equal(frameState({ ...base, workspaceId: null, workspacesLoading: true }), "loading");
+});
+
+test("el sandbox del <iframe> es el mismo del escritorio y permite el OAuth en ventana", () => {
+  for (const token of ["allow-scripts", "allow-same-origin", "allow-forms", "allow-popups", "allow-popups-to-escape-sandbox", "allow-downloads"]) {
+    assert.ok(FRAME_SANDBOX.split(" ").includes(token), token);
+  }
+  assert.equal(FRAME_SANDBOX.includes("allow-top-navigation"), false);
+});

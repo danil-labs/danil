@@ -30,6 +30,9 @@ export default function Agents() {
       <SheetTitle>{w("shell.agent_dock.title")}</SheetTitle>
       <SearchField testID="agents-search" value={query} onChange={setQuery} placeholder={t("search.agents")} />
       {query.trim() && !agents.length ? <NoMatch /> : null}
+      {!query.trim() && !agents.length ? (
+        <Text testID="agents-empty" style={[styles.empty, { color: theme.textMuted }]}>{t("drawer.agents_empty")}</Text>
+      ) : null}
       <View style={styles.list}>
         {agents.map((agent) => (
           <SidebarCard
@@ -71,6 +74,7 @@ export default function Agents() {
 }
 
 const styles = StyleSheet.create({
+  empty: { fontSize: 15, textAlign: "center", paddingVertical: 24 },
   content: {
     paddingVertical: 8,
     paddingBottom: 24,

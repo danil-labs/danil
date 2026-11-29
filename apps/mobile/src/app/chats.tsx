@@ -1,5 +1,7 @@
+import { router } from "expo-router";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Platform, StyleSheet, Text, View } from "react-native";
+import { ActivityIndicator, Linking, Platform, StyleSheet, Text, View } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import {
   executePluginProxyHttp,
   subscribeMessagingEvents,
@@ -8,189 +10,239 @@ import {
 } from "../../../../packages/platform-client/src/messaging-proxy";
 import { useAccount } from "../lib/account";
 import { useHomeLabel } from "../lib/homeLabel";
+import { t } from "../lib/i18n";
+import {
+  FRAME_SANDBOX,
+  FRAME_TIMEOUT_MS,
+  contextMessage,
+  frameState,
+  hostContextChanged,
+  initializeResult,
+  messagingEdgeOrigin,
+  messagingUrl,
+  originOf,
+  proxyError,
+  readFrameMessage,
+  type HostContext,
+} from "../lib/messagingFrame";
 import { useWorkspaces } from "../lib/workspaces";
-import { NavBar, pageColor } from "../ui/list";
+import { NavBar, pageColor, Tap } from "../ui/list";
 import { useTheme } from "../ui/theme";
 
-const MESSAGING_ORIGIN = "https://messaging.danil.ai";
-const DEFAULT_EDGE_ORIGIN = "https://edge.danil.ai";
+// Expo solo inyecta `process.env.EXPO_PUBLIC_*` escritos literalmente.
+const ENV = {
+  EXPO_PUBLIC_DANIL_MESSAGING_URL: process.env.EXPO_PUBLIC_DANIL_MESSAGING_URL,
+  EXPO_PUBLIC_DANIL_EDGE_ORIGIN: process.env.EXPO_PUBLIC_DANIL_EDGE_ORIGIN,
+};
+const FRAME_URL = messagingUrl(ENV);
+const FRAME_ORIGIN = originOf(FRAME_URL);
+const EDGE_ORIGIN = messagingEdgeOrigin(ENV);
 
-function safeExternalUrl(raw: unknown): string | null {
-  if (typeof raw !== "string") return null;
-  try {
-    const parsed = new URL(raw);
-    return parsed.protocol === "https:" || parsed.protocol === "http:" ? parsed.toString() : null;
-  } catch {
-    return null;
-  }
+function useOnline(): boolean {
+  const [online, setOnline] = useState(() => Platform.OS !== "web" || typeof navigator === "undefined" || navigator.onLine !== false);
+  useEffect(() => {
+    if (Platform.OS !== "web" || typeof window === "undefined") return;
+    const update = () => setOnline(navigator.onLine !== false);
+    window.addEventListener("online", update);
+    window.addEventListener("offline", update);
+    return () => {
+      window.removeEventListener("online", update);
+      window.removeEventListener("offline", update);
+    };
+  }, []);
+  return online;
 }
 
+/**
+ * Mensajería en el teléfono: el `<iframe>` de `messaging.danil.ai` con el puente de Modalidad 1
+ * (`src/lib/messagingFrame.ts`). Ocupa todo lo que queda bajo la barra, con el margen de abajo del
+ * teléfono (dentro del `<iframe>` `env(safe-area-inset-bottom)` vale 0), y recibe la organización,
+ * el workspace, el tema y que es un teléfono sin recargarse cuando cambian.
+ */
 export default function MessagingScreen() {
   const theme = useTheme();
   const back = useHomeLabel();
+  const insets = useSafeAreaInsets();
   const account = useAccount();
-  const { current } = useWorkspaces();
+  const { current, loading } = useWorkspaces();
+  const online = useOnline();
 
   const orgId = account.organizations?.state.kind === "ready" ? account.organizations.state.active : null;
   const workspaceId = current?.id ?? null;
-  const edgeOrigin = useMemo(() => {
-    const configured = process.env.EXPO_PUBLIC_DANIL_EDGE_ORIGIN?.trim();
-    return configured && /^https?:\/\//i.test(configured) ? configured.replace(/\/+$/, "") : DEFAULT_EDGE_ORIGIN;
-  }, []);
 
   const iframeRef = useRef<HTMLIFrameElement | null>(null);
-  const [frameReady, setFrameReady] = useState(false);
+  const [viewport, setViewport] = useState<{ width: number; height: number } | null>(null);
+  const [ready, setReady] = useState(false);
+  const [loaded, setLoaded] = useState(false);
+  const [timedOut, setTimedOut] = useState(false);
+  const [attempt, setAttempt] = useState(0);
 
-  const postToFrame = (payload: unknown) => {
-    const targetWindow = iframeRef.current?.contentWindow;
-    if (!targetWindow) return;
-    targetWindow.postMessage(payload, MESSAGING_ORIGIN);
+  const context = useMemo<HostContext>(
+    () => ({
+      orgId,
+      workspaceId,
+      dark: theme.dark,
+      viewport,
+      touch: true,
+    }),
+    [orgId, workspaceId, theme.dark, viewport],
+  );
+  // El listener se registra una vez: lee el contexto vigente de aquí, sin volver a montarse.
+  const contextRef = useRef(context);
+  contextRef.current = context;
+  // Las peticiones en vuelo se cancelan al cambiar de organización o workspace (no de tema)
+  // y el `<iframe>` recibe `request_cancelled`: nunca se queda esperando.
+  const requestsRef = useRef(new AbortController());
+
+  const post = (payload: unknown) => {
+    const target = iframeRef.current?.contentWindow;
+    if (target && FRAME_ORIGIN) target.postMessage(payload, FRAME_ORIGIN);
   };
+
+  const state = frameState({ orgId, workspaceId, workspacesLoading: loading, online, loaded, timedOut });
+  const showFrame = Platform.OS === "web" && state !== "choose_workspace" && online;
 
   useEffect(() => {
     if (Platform.OS !== "web" || typeof window === "undefined") return;
-    const abortController = new AbortController();
-
-    const sendContext = () => {
-      postToFrame({
-        type: "danil:context",
-        mode: "proxy",
-        orgId: orgId ?? null,
-        workspaceId: workspaceId ?? null,
-        theme: theme.dark ? "dark" : "light",
-      });
-    };
-
-    const syncHostTheme = () => {
-      postToFrame({
-        jsonrpc: "2.0",
-        method: "ui/notifications/host-context-changed",
-        params: { theme: theme.dark ? "dark" : "light" },
-      });
-    };
-
-    const handleHttp = async (id: unknown, rawParams: unknown) => {
-      const params = (rawParams && typeof rawParams === "object" ? rawParams : {}) as Record<string, unknown>;
-      try {
-        const result = await executePluginProxyHttp(
-          {
-            method: typeof params.method === "string" ? params.method : "GET",
-            path: typeof params.path === "string" ? params.path : "",
-            headers:
-              params.headers && typeof params.headers === "object" && !Array.isArray(params.headers)
-                ? (params.headers as Record<string, string>)
-                : undefined,
-            body: params.body,
-            workspaceId,
-            signal: abortController.signal,
-          },
-          { origin: edgeOrigin },
-        );
-        postToFrame({ jsonrpc: "2.0", id, result });
-      } catch (error) {
-        if (abortController.signal.aborted) return;
-        postToFrame({
-          jsonrpc: "2.0",
-          id,
-          error: {
-            code: -32000,
-            message: error instanceof Error ? error.message : "proxy_request_failed",
-          },
-        });
-      }
-    };
-
     const onMessage = (event: MessageEvent) => {
-      if (event.origin !== MESSAGING_ORIGIN) return;
-      const frameWindow = iframeRef.current?.contentWindow;
-      if (!frameWindow || event.source !== frameWindow) return;
-      const msg = event.data as Record<string, unknown> | null;
-      if (!msg || typeof msg !== "object") return;
-
-      if (msg.type === "danil:ready") {
-        setFrameReady(true);
-        sendContext();
-        syncHostTheme();
-        return;
-      }
-
-      if (msg.method === "ui/initialize") {
-        setFrameReady(true);
-        if (msg.id !== undefined) {
-          postToFrame({
-            jsonrpc: "2.0",
-            id: msg.id,
-            result: {
-              protocolVersion: "2025-11-25",
-              hostInfo: { name: "Danil Mobile Web", version: "1.0.0" },
-              hostCapabilities: { openLinks: {}, downloadFile: {}, proxyHttp: true },
-              hostContext: {
-                theme: theme.dark ? "dark" : "light",
-                orgId: orgId ?? null,
-                workspaceId: workspaceId ?? null,
-              },
-            },
-          });
+      const msg = readFrameMessage(event, { origin: FRAME_ORIGIN, window: iframeRef.current?.contentWindow ?? null });
+      switch (msg.kind) {
+        case "ready":
+          setReady(true);
+          setLoaded(true);
+          post(contextMessage(contextRef.current));
+          post(hostContextChanged(contextRef.current));
+          return;
+        case "initialize":
+          setReady(true);
+          setLoaded(true);
+          if (msg.id !== undefined) post(initializeResult(msg.id, contextRef.current));
+          post(contextMessage(contextRef.current));
+          post(hostContextChanged(contextRef.current));
+          return;
+        case "http": {
+          const signal = requestsRef.current.signal;
+          void executePluginProxyHttp(
+            { ...msg.params, workspaceId: contextRef.current.workspaceId, signal },
+            { origin: EDGE_ORIGIN },
+          ).then(
+            (result) => post({ jsonrpc: "2.0", id: msg.id, result }),
+            (error: unknown) => post(proxyError(msg.id, error, signal.aborted)),
+          );
+          return;
         }
-        sendContext();
-        syncHostTheme();
-        return;
-      }
-
-      if (msg.method === "danil/http" && msg.id !== undefined) {
-        void handleHttp(msg.id, msg.params);
-        return;
-      }
-
-      if (msg.method === "ui/open-link" || msg.method === "ui/download") {
-        const params = msg.params as { url?: unknown } | undefined;
-        const safeUrl = safeExternalUrl(params?.url);
-        if (safeUrl) window.open(safeUrl, "_blank", "noopener,noreferrer");
+        case "open":
+          window.open(msg.url, "_blank", "noopener,noreferrer");
+          return;
+        default:
+          return;
       }
     };
-
     window.addEventListener("message", onMessage);
-    if (frameReady) {
-      sendContext();
-      syncHostTheme();
-    }
     return () => {
-      abortController.abort();
       window.removeEventListener("message", onMessage);
+      requestsRef.current.abort();
     };
-  }, [edgeOrigin, frameReady, orgId, theme.dark, workspaceId]);
+  }, []);
+
+  // Organización o workspace nuevos: se cancela lo que iba con el anterior.
+  useEffect(() => {
+    return () => {
+      requestsRef.current.abort();
+      requestsRef.current = new AbortController();
+    };
+  }, [orgId, workspaceId]);
+
+  // Cualquier cambio de contexto llega al `<iframe>` ya abierto, sin recargarlo.
+  useEffect(() => {
+    if (!ready) return;
+    post(contextMessage(context));
+    post(hostContextChanged(context));
+  }, [ready, context]);
+
+  // Eventos en vivo de la mensajería del workspace, solo con el `<iframe>` listo.
+  useEffect(() => {
+    if (Platform.OS !== "web" || !ready || !online) return;
+    return subscribeMessagingEvents({
+      workspaceId,
+      origin: EDGE_ORIGIN,
+      onEvent: (event: PluginSseEvent) => post({ type: "danil/event", event: unwrapPluginSseEvent(event) }),
+    });
+  }, [ready, online, workspaceId, orgId]);
+
+  // Un `<iframe>` nuevo (al entrar, al reintentar o al volver la red) empieza sin listo.
+  useEffect(() => {
+    if (!showFrame) return;
+    setReady(false);
+    setLoaded(false);
+    setTimedOut(false);
+    const timer = setTimeout(() => setTimedOut(true), FRAME_TIMEOUT_MS);
+    return () => clearTimeout(timer);
+  }, [showFrame, attempt]);
 
   useEffect(() => {
-    if (Platform.OS !== "web" || !frameReady || !orgId) return;
-    const stop = subscribeMessagingEvents({
-      workspaceId,
-      origin: edgeOrigin,
-      onEvent: (event: PluginSseEvent) => {
-        postToFrame({ type: "danil/event", event: unwrapPluginSseEvent(event) });
-      },
-    });
-    return () => stop();
-  }, [edgeOrigin, frameReady, orgId, workspaceId]);
+    if (loaded) setTimedOut(false);
+  }, [loaded]);
+
+  const muted = { color: theme.textMuted, textAlign: "center" as const, fontSize: 15, lineHeight: 21 };
+  const action = (label: string, onPress: () => void, testID: string) => (
+    <Tap testID={testID} accessibilityRole="button" onPress={onPress} style={[styles.action, { borderColor: theme.border, backgroundColor: theme.surface }]}>
+      <Text style={{ color: theme.primary, fontSize: 15, fontWeight: "600" }}>{label}</Text>
+    </Tap>
+  );
 
   return (
     <View style={[styles.root, { backgroundColor: pageColor(theme) }]}>
-      <NavBar back={back} title="Mensajería" />
-      {Platform.OS === "web" ? (
-        <View style={styles.frameWrap}>
-          {/* HTML iframe embebido solo en móvil web usando el puente Modalidad 1 sin tokens */}
-          <iframe
-            ref={iframeRef}
-            src={MESSAGING_ORIGIN}
-            title="Danil Mensajería"
-            allow="microphone; clipboard-read; clipboard-write; autoplay"
-            style={{ width: "100%", height: "100%", border: 0, display: "block" }}
-          />
+      <NavBar back={back} title={t("drawer.messaging")} />
+      {Platform.OS !== "web" ? (
+        <View style={[styles.center, { paddingBottom: insets.bottom + 24 }]}>
+          <Text style={muted}>{t("chats.native")}</Text>
+          {action(t("chats.open"), () => void Linking.openURL(FRAME_URL), "chats-open-browser")}
+        </View>
+      ) : state === "choose_workspace" ? (
+        <View style={[styles.center, { paddingBottom: insets.bottom + 24 }]}>
+          <Text style={muted}>{t("chats.choose_workspace")}</Text>
+          {action(t("chats.choose_workspace_action"), () => router.push("/workspaces"), "chats-choose-workspace")}
+        </View>
+      ) : state === "offline" ? (
+        <View style={[styles.center, { paddingBottom: insets.bottom + 24 }]}>
+          <Text accessibilityLiveRegion="polite" style={muted}>{t("chats.offline")}</Text>
         </View>
       ) : (
-        <View style={styles.fallback}>
-          <Text style={{ color: theme.textMuted, textAlign: "center" }}>
-            Mensajería en móvil está disponible desde la web (beta.danil.ai/m/).
-          </Text>
+        <View
+          style={[styles.frameWrap, { paddingBottom: insets.bottom }]}
+          onLayout={(e) => {
+            const { width, height } = e.nativeEvent.layout;
+            const next = { width: Math.round(width), height: Math.round(height - insets.bottom) };
+            setViewport((old) => (old && old.width === next.width && old.height === next.height ? old : next));
+          }}
+        >
+          <iframe
+            key={attempt}
+            ref={iframeRef}
+            src={FRAME_URL}
+            title={t("drawer.messaging")}
+            sandbox={FRAME_SANDBOX}
+            referrerPolicy="no-referrer"
+            allow="clipboard-write; microphone"
+            onLoad={() => setLoaded(true)}
+            style={{ flex: 1, width: "100%", height: "100%", minHeight: 0, border: 0, display: "block", backgroundColor: "transparent" }}
+          />
+          {state === "loading" || state === "timeout" ? (
+            <View style={[StyleSheet.absoluteFill, styles.center, { backgroundColor: pageColor(theme) }]}>
+              {state === "loading" ? (
+                <>
+                  <ActivityIndicator color={theme.textMuted} />
+                  <Text accessibilityLiveRegion="polite" style={muted}>{t("chats.loading")}</Text>
+                </>
+              ) : (
+                <>
+                  <Text accessibilityRole="alert" style={muted}>{t("chats.timeout")}</Text>
+                  {action(t("chats.retry"), () => setAttempt((n) => n + 1), "chats-retry")}
+                </>
+              )}
+            </View>
+          ) : null}
         </View>
       )}
     </View>
@@ -198,7 +250,8 @@ export default function MessagingScreen() {
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1 },
-  frameWrap: { flex: 1, overflow: "hidden" },
-  fallback: { flex: 1, alignItems: "center", justifyContent: "center", padding: 24 },
+  root: { flex: 1, minHeight: 0 },
+  frameWrap: { flex: 1, minHeight: 0, overflow: "hidden" },
+  center: { flex: 1, alignItems: "center", justifyContent: "center", padding: 24, gap: 14 },
+  action: { paddingHorizontal: 18, paddingVertical: 12, borderRadius: 12, borderWidth: 1 },
 });
