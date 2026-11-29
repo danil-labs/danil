@@ -93,6 +93,7 @@ pub const EXTENSIONS: &[&str] = &[
     include_str!("../extensions/artifact_parts_v1.json"),
     include_str!("../extensions/task-lifecycle-v1.json"),
     include_str!("../extensions/attachment_documents_v1.json"),
+    include_str!("../extensions/attachment_url_v1.json"),
     include_str!("../extensions/provider_handoff_v1.json"),
     include_str!("../extensions/tree_parts_v1.json"),
     include_str!("../extensions/session_model_v1.json"),
