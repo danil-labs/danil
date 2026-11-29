@@ -136,7 +136,7 @@ export default function AgentPackagesScreen() {
               {!installed && notice ? <GroupFooter>{t(NOTICE[notice])}</GroupFooter> : null}
               <Group inset={56}>
                 {agentsOf(pkgRow).map((name) => {
-                  const skills = installed ? installedSkills(pkgRow.paths, name) : pkgRow.pkg.agents.find((a) => a.name === name)?.skills ?? [];
+                  const skills = installed ? installedSkills(pkgRow.paths, name) : [];
                   const description = ready?.descriptions[name];
                   return (
                     <ListRow

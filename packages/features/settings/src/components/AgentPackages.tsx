@@ -91,7 +91,7 @@ export default function AgentPackages(props: { state: AgentPackagesState; piezas
         <p id="agent-package-detail" class="mt-1 text-ui text-neutral-500">{row().pkg.description}</p>
         <div class="mt-3 grid max-h-[60vh] gap-0 overflow-y-auto" role="list">
           <For each={agentsOf(row())}>{name => {
-            const skills = () => row().state.kind === "installed" ? installedSkills(row().paths, name) : row().pkg.agents.find((a) => a.name === name)?.skills ?? [];
+            const skills = () => row().state.kind === "installed" ? installedSkills(row().paths, name) : [];
             return <SettingsRow role="listitem"
               lead={<AstroAvatar name={name} body={`${row().pkg.name}-${name}`} status="awake" size={32} />}
               label={<span class="flex min-w-0 items-center gap-2"><span class="truncate">{agentLabel(row().pkg, name)}</span><span class="text-caption text-neutral-500">@{name}</span></span>}

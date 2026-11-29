@@ -4,12 +4,12 @@
  * Todavía no hay una ruta de catálogo de paquetes (IA y agentes, 2026-11-29). Lo que trae
  * un paquete **sin instalar** se copia de su plantilla: `danil-labs/danil-agents`
  * `business/paquete.json` v0.3.0 (d9fc1e4), con los nombres visibles de cada
- * `appearance.json` y las skills de cada carpeta. **Instalado** se lee del repo `.agents/`
+ * `appearance.json` y sus skills compartidas; las de cada agente se leen del repo al instalarlo. **Instalado** se lee del repo `.agents/`
  * del workspace (`platform/workspace-agents-v1`): el manifiesto `.agents/paquetes.json`
  * que publica `scripts/publish-template.mjs` y los archivos que de verdad están.
  */
 
-export type AgentPackageAgent = { name: string; label: string; skills: readonly string[] };
+export type AgentPackageAgent = { name: string; label: string };
 
 export type AgentPackage = {
   name: string;
@@ -29,11 +29,11 @@ export const BUSINESS_AGENT_PACKAGE: AgentPackage = {
     "Cinco agentes para ventas, dirección, diseño, finanzas y RH, con herramientas para producir documentos y contenido.",
   version: "0.3.0",
   agents: [
-    { name: "ventas", label: "Ventas", skills: ["ventas", "atencion", "canales-mensajeria"] },
-    { name: "direccion", label: "Dirección", skills: ["planeacion", "operaciones"] },
-    { name: "diseno", label: "Diseño", skills: ["marca", "marketing", "imagenes", "video", "sitios-web"] },
-    { name: "finanzas", label: "Finanzas", skills: ["analisis-financiero", "modelo-financiero"] },
-    { name: "rh", label: "RH", skills: ["reclutamiento", "guiones", "documentacion-personal"] },
+    { name: "ventas", label: "Ventas" },
+    { name: "direccion", label: "Dirección" },
+    { name: "diseno", label: "Diseño" },
+    { name: "finanzas", label: "Finanzas" },
+    { name: "rh", label: "RH" },
   ],
   skills: ["contexto-negocio", "documentos-pdf", "documentos-office"],
 };
