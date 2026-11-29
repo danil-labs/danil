@@ -178,6 +178,19 @@ workspaces, que va a la raíz que fijó la compilación,
 - **Visualizaciones y archivos HTML:** el `iframe` de la ventana (`srcdoc`,
   `allow-scripts` sin `allow-same-origin`) en lugar del WebView. Un PDF no se
   abre dentro (`frame-src 'self'`).
+- **Mensajería (`/chats`):** el `<iframe>` de `messaging.danil.ai` con el puente de
+  Modalidad 1 de `PluginFrame` (cero tokens en el `<iframe>`): `danil/http` va al borde
+  por `packages/platform-client/src/messaging-proxy.ts`, que decide las rutas
+  (`/v1/messaging/*`, `/v1/agents/*`, `/v1/inventory/*` y `/v1/connectors/*`), y los
+  eventos llegan como `danil/event`. El contexto (`danil:context` y `hostContext` de
+  MCP Apps) lleva organización, workspace, tema, `platform: "mobile"` y `viewport`, y
+  cambia sin recargar. El margen de abajo lo pone el teléfono, porque dentro del
+  `<iframe>` `env(safe-area-inset-bottom)` vale 0. Sin workspace
+  pide elegir uno; sin red lo dice; sin respuesta en 20 s ofrece reintentar. Una
+  petición cancelada contesta `request_cancelled`. La lógica vive en
+  `src/lib/messagingFrame.ts` (`scripts/messaging-frame.test.ts`). Agentes de
+  atención, Campañas y Canales del alfa llevan a Mensajería (`src/lib/openMessaging.ts`);
+  en iOS y Android se abre en el navegador.
 - **Mermaid:** el paquete, cargado al primer diagrama; la política de la página
   no deja traerlo de afuera.
 - **Avisos del sistema:** todavía no; la campana sigue contando.
