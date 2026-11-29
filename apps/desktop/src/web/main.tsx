@@ -1,6 +1,7 @@
 import "../../../../packages/ui/src/styles/global.css";
 import "../lib/sharedClock";
 import { billingEntry } from "./billing-route";
+import { billingUnavailable } from "./billing-unavailable";
 import { phoneRoute } from "./phone";
 import { watchPreloadErrors } from "./stale-reload";
 
@@ -15,7 +16,7 @@ const billing = billingEntry(window.location, sessionStorage);
 if (billing && billing.href !== window.location.href) window.location.replace(billing.href);
 else if (billing) {
   const root = document.getElementById("root") as HTMLElement;
-  void import("./BillingPage").then(m => m.startBilling(__DANIL_WEB_API__, root));
+  void import("./BillingPage").then(m => m.startBilling(__DANIL_WEB_API__, root)).catch(() => billingUnavailable(root));
 }
 else if (phone) window.location.replace(phone);
 else {
