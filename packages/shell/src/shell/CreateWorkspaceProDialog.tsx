@@ -15,7 +15,7 @@ export function CreateWorkspaceProDialog(props: { open: boolean; close: () => vo
   let decline: HTMLButtonElement | undefined;
   const plans = () => {
     props.close();
-    if (capabilities().nativeWindow) void openNativeExternal("https://beta.danil.ai/billing?return=desk");
+    if (capabilities().nativeWindow) void openNativeExternal("https://app.danil.ai/billing?return=desk");
     else window.location.assign(billingHref());
   };
   return <Dialog open={props.open} onOpenChange={(open) => { if (!open) props.close(); }}>

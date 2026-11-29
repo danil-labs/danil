@@ -112,6 +112,10 @@ test("resolveAccountPlan resolves from rail groups, enriches from organizations,
 
 test("deskBillingUrl and planLabelKey produce expected Desk URL and translation keys", () => {
   assert.equal(
+    deskBillingUrl("org_123"),
+    "https://app.danil.ai/billing?org=org_123&return=desk",
+  );
+  assert.equal(
     deskBillingUrl("org_123", "https://beta.danil.ai"),
     "https://beta.danil.ai/billing?org=org_123&return=desk",
   );
