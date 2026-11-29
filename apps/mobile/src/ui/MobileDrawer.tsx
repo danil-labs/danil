@@ -278,16 +278,16 @@ export function MobileDrawer({
               }}
               style={({ pressed }) => [
                 styles.newTaskBtn,
-                { backgroundColor: theme.text, opacity: pressed ? 0.86 : 1 },
+                { backgroundColor: pressed ? theme.border : theme.muted },
               ]}
             >
               <View style={styles.newTaskLeft}>
-                <Icon name="square-pen" size={16} color={theme.onPrimary} />
-                <Text style={[styles.newTaskText, { color: theme.onPrimary }]}>
+                <Icon name="square-pen" size={16} color={theme.textMuted} />
+                <Text style={[styles.newTaskText, { color: theme.text }]}>
                   {w("shell.sidebar.new_task")}
                 </Text>
               </View>
-              <Icon name="plus" size={16} color={theme.onPrimary} />
+              <Icon name="plus" size={16} color={theme.textMuted} />
             </Pressable>
 
             {/* 2. Mensajería */}
@@ -337,6 +337,7 @@ export function MobileDrawer({
                             key={agent.name}
                             accessibilityRole="button"
                             accessibilityLabel={agent.displayName || agent.name}
+                            {...(Platform.OS === "web" ? { title: agent.displayName || agent.name } : {})}
                             onPress={() => openAgent(agent.name)}
                             style={[
                               styles.miniAvatarWrap,
@@ -698,7 +699,7 @@ const styles = StyleSheet.create({
   },
   newTaskText: {
     fontSize: TEXT.body,
-    fontWeight: "700",
+    fontWeight: "500",
   },
   navRow: {
     flexDirection: "row",
