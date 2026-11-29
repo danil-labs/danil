@@ -58,8 +58,8 @@ const initials = (text: string | null | undefined) =>
  * Order (exact parity with desktop):
  *   1. Nueva tarea (ONLY at top — never repeated at bottom)
  *   2. Mensajería
- *   3. Proyectos (collapsible dropdown of `SidebarCard`s without folder icon, each with `+`)
- *   4. Tus agentes (Orca style: collapsed `justify-between` with snug avatars + `+`; expanded vertical `SidebarCard`s)
+ *   3. Danil Bots (Orca style: collapsed `justify-between` with snug avatars + `+`; expanded vertical `SidebarCard`s)
+ *   4. Proyectos (collapsible dropdown of `SidebarCard`s without folder icon, each with `+`)
  *   5. Tareas (recent tasks as `SidebarCard`s)
  * Footer: account/profile row only.
  */
@@ -308,84 +308,7 @@ export function MobileDrawer({
 
             <View style={[styles.divider, { backgroundColor: theme.border }]} />
 
-            {/* 3. Proyectos (collapsible dropdown of SidebarCards — NO folder icon) */}
-            <View style={styles.section}>
-              <View style={styles.sectionHeader}>
-                <Pressable
-                  testID="drawer-projects-toggle"
-                  accessibilityRole="button"
-                  accessibilityState={{ expanded: projectsOpen }}
-                  onPress={() => setProjectsOpen((open) => !open)}
-                  style={styles.sectionTitleBtn}
-                >
-                  <Icon
-                    name={projectsOpen ? "chevron-down" : "chevron-right"}
-                    size={15}
-                    color={theme.textMuted}
-                  />
-                  <Text style={[styles.sectionTitle, { color: theme.text }]}>
-                    {t("drawer.projects")}
-                  </Text>
-                </Pressable>
-                {onAddProject ? (
-                  <Tap
-                    testID="drawer-add-project"
-                    accessibilityRole="button"
-                    accessibilityLabel={t("folder.new")}
-                    onPress={() => {
-                      onClose();
-                      onAddProject();
-                    }}
-                    style={styles.smallAction}
-                  >
-                    <Icon name="plus" size={16} color={theme.textMuted} />
-                  </Tap>
-                ) : null}
-              </View>
-
-              {projectsOpen ? (
-                <View style={styles.cardList}>
-                  {projects.length === 0 ? (
-                    <Text style={[styles.emptyHint, { color: theme.textMuted }]}>
-                      {t("drawer.projects_empty")}
-                    </Text>
-                  ) : (
-                    projects.map((project) => {
-                      const count = taskCountByFolder.get(project.id) ?? 0;
-                      return (
-                        <SidebarCard
-                          key={project.key}
-                          testID={`drawer-project-${project.id}`}
-                          active={activeProjectId === project.id}
-                          title={project.name}
-                          subtitle={count > 0 ? taskCountLabel(count) : undefined}
-                          onPress={() => {
-                            onClose();
-                            onNewTaskInProject(project);
-                          }}
-                          trailing={
-                            <SidebarCardAction
-                              testID={`drawer-project-new-${project.id}`}
-                              accessibilityLabel={t("drawer.new_task_in", { name: project.name })}
-                              onPress={() => {
-                                onClose();
-                                onNewTaskInProject(project);
-                              }}
-                            >
-                              <Icon name="plus" size={14} color={theme.text} />
-                            </SidebarCardAction>
-                          }
-                        />
-                      );
-                    })
-                  )}
-                </View>
-              ) : null}
-            </View>
-
-            <View style={[styles.divider, { backgroundColor: theme.border }]} />
-
-            {/* 4. Tus agentes (Orca style: justify-between with snug avatars + `+` when collapsed) */}
+            {/* 3. Danil Bots (Orca style: justify-between with snug avatars + `+` when collapsed) */}
             <View style={styles.section}>
               <View style={styles.sectionHeader}>
                 <Pressable
@@ -401,7 +324,7 @@ export function MobileDrawer({
                     color={theme.textMuted}
                   />
                   <Text style={[styles.sectionTitle, { color: theme.text }]}>
-                    {w("shell.agent_dock.title")}
+                    {w("shell.agent_dock.team")}
                   </Text>
                 </Pressable>
 
@@ -519,6 +442,83 @@ export function MobileDrawer({
                             </View>
                           }
                           trailing={<Icon name="chevron-right" size={15} color={theme.textMuted} />}
+                        />
+                      );
+                    })
+                  )}
+                </View>
+              ) : null}
+            </View>
+
+            <View style={[styles.divider, { backgroundColor: theme.border }]} />
+
+            {/* 4. Proyectos (collapsible dropdown of SidebarCards — NO folder icon) */}
+            <View style={styles.section}>
+              <View style={styles.sectionHeader}>
+                <Pressable
+                  testID="drawer-projects-toggle"
+                  accessibilityRole="button"
+                  accessibilityState={{ expanded: projectsOpen }}
+                  onPress={() => setProjectsOpen((open) => !open)}
+                  style={styles.sectionTitleBtn}
+                >
+                  <Icon
+                    name={projectsOpen ? "chevron-down" : "chevron-right"}
+                    size={15}
+                    color={theme.textMuted}
+                  />
+                  <Text style={[styles.sectionTitle, { color: theme.text }]}>
+                    {t("drawer.projects")}
+                  </Text>
+                </Pressable>
+                {onAddProject ? (
+                  <Tap
+                    testID="drawer-add-project"
+                    accessibilityRole="button"
+                    accessibilityLabel={t("folder.new")}
+                    onPress={() => {
+                      onClose();
+                      onAddProject();
+                    }}
+                    style={styles.smallAction}
+                  >
+                    <Icon name="plus" size={16} color={theme.textMuted} />
+                  </Tap>
+                ) : null}
+              </View>
+
+              {projectsOpen ? (
+                <View style={styles.cardList}>
+                  {projects.length === 0 ? (
+                    <Text style={[styles.emptyHint, { color: theme.textMuted }]}>
+                      {t("drawer.projects_empty")}
+                    </Text>
+                  ) : (
+                    projects.map((project) => {
+                      const count = taskCountByFolder.get(project.id) ?? 0;
+                      return (
+                        <SidebarCard
+                          key={project.key}
+                          testID={`drawer-project-${project.id}`}
+                          active={activeProjectId === project.id}
+                          title={project.name}
+                          subtitle={count > 0 ? taskCountLabel(count) : undefined}
+                          onPress={() => {
+                            onClose();
+                            onNewTaskInProject(project);
+                          }}
+                          trailing={
+                            <SidebarCardAction
+                              testID={`drawer-project-new-${project.id}`}
+                              accessibilityLabel={t("drawer.new_task_in", { name: project.name })}
+                              onPress={() => {
+                                onClose();
+                                onNewTaskInProject(project);
+                              }}
+                            >
+                              <Icon name="plus" size={14} color={theme.text} />
+                            </SidebarCardAction>
+                          }
                         />
                       );
                     })

@@ -8,6 +8,7 @@ import { cn } from "../../../ui/src/lib/utils";
 import { Toast, ToastPortal } from "../../../ui/src/Toast";
 import { RETARDO_TOOLTIP, TooltipContent, TooltipRoot, TooltipTrigger } from "../../../ui/src/Tooltip";
 import { taskLabel } from "../../../features/projects/src/screens/TaskStatus";
+import { refetchMachines } from "../../../features/machines/src/queries/store";
 import { createWorkspaces } from "../../../features/settings/src/queries/workspaces-store";
 import { AccountHeader } from "./AccountHeader";
 import AddWorkspaceMenu from "./AddWorkspaceMenu";
@@ -123,10 +124,36 @@ export default function WorkspaceColumn(props: {
   // Al arrancar abre el de la URL (W6), el último workspace recordado o el primero agregado, sin bloquearse por otras organizaciones.
   const asked = capabilities().nativeWindow ? "" : window.location.search;
   const remembered = readLastWorkspace();
-  const openWorkspace = (id: string, context?: string) => {
+  async function openWorkspace(id: string, context?: string) {
     sessionsSettled = true;
-    void ws.cambiarA(id, context);
-  };
+    if (context && capabilities().nativeWindow) {
+      const state = await sessions.ensureLocal(context, id).catch(() => "skipped" as const);
+      if (state === "created") {
+        window.dispatchEvent(new CustomEvent("harness:machines"));
+        void refetchMachines();
+      }
+    }
+    await ws.cambiarA(id, context);
+  }
+  const ensuredLocal = new Set<string>();
+  createEffect(() => {
+    if (!capabilities().nativeWindow) return;
+    const open = ws.activo();
+    const context = ws.activoContexto();
+    const groups = sessions.groups();
+    if (!open || !context || !groups) return;
+    const group = groups.find((g) => g.context_id === context);
+    if (!group || group.plan === "free" || group.empty_reason || !group.available?.some((w) => w.id === open)) return;
+    const key = `${context}\0${open}`;
+    if (ensuredLocal.has(key)) return;
+    ensuredLocal.add(key);
+    void sessions.ensureLocal(context, open).then(async (state) => {
+      if (state !== "created") return;
+      await ws.rebindActive(open, context);
+      window.dispatchEvent(new CustomEvent("harness:machines"));
+      void refetchMachines();
+    }).catch(() => {});
+  });
   createEffect(() => {
     const groups = sessions.groups() && visibleGroups();
     if (sessionsSettled || !groups?.length) return;
@@ -144,7 +171,7 @@ export default function WorkspaceColumn(props: {
     if (decision.kind === "wait" || decision.kind === "none") return;
     sessionsSettled = true;
     if (decision.id !== ws.activo() || decision.context !== ws.activoContexto()) {
-      void ws.cambiarA(decision.id, decision.context);
+      void openWorkspace(decision.id, decision.context);
     }
   });
   const tasksOf = (id: string) => props.attention.find((w) => w.workspace === id)?.tasks ?? [];
@@ -196,7 +223,7 @@ export default function WorkspaceColumn(props: {
         <Show when={accounts && others().length > 0}>
           <AccountHeader accounts={accounts} id={accounts!.current.user_id} email={accounts!.current.email} extra={accounts!.current.extra} signedIn />
         </Show>
-        <SessionWorkspaceRows suppressTooltips={addMenuOpen()} sessions={sessions} rows={visibles()} active={ws.activo() && ws.activoContexto() ? { workspace: ws.activo()!, context: ws.activoContexto()! } : null} tasksOf={(id, context) => props.attention.find((row) => row.workspace === id && row.context === context)?.tasks ?? []} staleOf={(id, context) => props.attention.find((row) => row.workspace === id && row.context === context)?.stale ?? false} stateLabel={(state) => state ? taskLabel(state, true) : ""} onOpen={openWorkspace} onHide={hide} onRemove={setRemoving} hidden={isHidden} />
+        <SessionWorkspaceRows suppressTooltips={addMenuOpen()} sessions={sessions} rows={visibles()} active={ws.activo() && ws.activoContexto() ? { workspace: ws.activo()!, context: ws.activoContexto()! } : null} tasksOf={(id, context) => props.attention.find((row) => row.workspace === id && row.context === context)?.tasks ?? []} staleOf={(id, context) => props.attention.find((row) => row.workspace === id && row.context === context)?.stale ?? false} stateLabel={(state) => state ? taskLabel(state, true) : ""} onOpen={(id, context) => void openWorkspace(id, context)} onHide={hide} onRemove={setRemoving} hidden={isHidden} />
         <AddWorkspaceMenu
           onOpenChange={setAddMenuOpen}
           sessions={sessions}
@@ -206,7 +233,7 @@ export default function WorkspaceColumn(props: {
           tasksOf={tasksOf}
           badge={AttentionBadge}
           labelOf={(s) => taskLabel(s, true)}
-          onOpen={openWorkspace}
+          onOpen={(id, context) => void openWorkspace(id, context)}
           onShow={(w) => hidden.show(hiddenKey(w.id, w.context))}
           onRemove={setRemoving}
         />

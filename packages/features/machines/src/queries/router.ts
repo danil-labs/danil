@@ -465,25 +465,33 @@ function createRouterCore(config: RouterConfig) {
 
   /** La primera máquina con datos libera la lista; las pendientes conservan su última rebanada y avisan al contestar. */
   async function gatherAvailable(envelopes: Envelope[], settles: boolean): Promise<Slice[]> {
-    const slices = envelopes.map((envelope) =>
-      envelope.command === "list_live_sessions" && freshSessions.has(freshSessionKey(envelope.machine, envelope.workspace)) && fleet.power(envelope.machine) === "on"
-        ? null
-        : previousSlice(envelope),
+    const needsFresh = envelopes.map((envelope) =>
+      envelope.command === "list_live_sessions" &&
+      freshSessions.has(freshSessionKey(envelope.machine, envelope.workspace)) &&
+      fleet.power(envelope.machine) === "on",
     );
+    const waitingFresh = needsFresh.some(Boolean);
+    const pendingFresh = new Set<number>();
+    for (let i = 0; i < needsFresh.length; i++) if (needsFresh[i]) pendingFresh.add(i);
+    const slices = envelopes.map(previousSlice);
     let returned = false;
     let finish!: () => void;
     const available = new Promise<void>(resolve => { finish = resolve; });
     let timer: ReturnType<typeof setTimeout> | undefined;
     const soon = () => { timer ??= setTimeout(finish, FIRST_ANSWER_GRACE); };
-    if (settles || slices.some(slice => slice?.has)) timer = setTimeout(finish, 0);
+    if (waitingFresh) timer = setTimeout(finish, FRESH_WAIT);
+    else if (settles || slices.some(slice => slice?.has)) timer = setTimeout(finish, 0);
     const live = envelopes.map(async (envelope, i) => {
       const before = slices[i];
       const slice = await fleet.read(envelope);
       if (envelope.command === "list_live_sessions") freshSessions.delete(freshSessionKey(envelope.machine, envelope.workspace));
       slices[i] = slice;
       if (envelope.command === "list_live_sessions" && slice.has) sessionReads.set(JSON.stringify([envelope.machine, envelope.workspace, envelope.args?.project]), envelope);
+      pendingFresh.delete(i);
       if (returned) {
         if (differs(before, slice, envelope.command)) notify(envelope.command);
+      } else if (waitingFresh) {
+        if (pendingFresh.size === 0 && (settles || slices.some(s => s?.has))) finish();
       } else if (slice.has) soon();
     });
     await Promise.race([Promise.all(live), available]);
@@ -629,6 +637,20 @@ function createRouterCore(config: RouterConfig) {
       slices.push(...result);
     }
     if (command === "list_workspace_attention") for (const s of slices) if (s.has) attention.set(s.machine, fleet.encode(s.machine, s.value));
+    if (command === "list_live_sessions" && Array.isArray(args.open) && args.open.length) {
+      const answered = new Set(slices.filter((s) => s.has).map((s) => s.machine));
+      for (const envelope of asked) {
+        if (answered.has(envelope.machine)) continue;
+        const machineOpen = fleet.argsFor(envelope.machine, args).open;
+        if (!Array.isArray(machineOpen)) continue;
+        for (const id of machineOpen) {
+          if (typeof id === "string") {
+            const wrapped = wrap(envelope.machine, id);
+            if (!unconfirmed.includes(wrapped)) unconfirmed.push(wrapped);
+          }
+        }
+      }
+    }
     const merged = learning(() => fleet.merge(command, command === "list_session_git" ? slices.map(gitSlice) : slices, workspace));
     if (Array.isArray(merged) && unconfirmed.length) markUnconfirmedOpen(merged, unconfirmed);
     if (merged !== undefined) return merged;
@@ -909,8 +931,9 @@ function createRouterCore(config: RouterConfig) {
     const home = config.home?.();
     const selfOs = systemOf(home?.os);
     const selfFeatures = config.engineFeatures?.() ?? home?.features;
+    const selfRefuses = !!scopedLocal && !!workspace && !hasHere(workspace);
     return [
-      ...(self !== null ? [{ id: self, local: true, active: lead === self, on: true, power: "on" as const, hosts: hasHere(workspace), ...selfMaterializes(workspace), wakes: home?.wakes ?? false, ...(selfFeatures?.length ? { features: [...selfFeatures] } : {}), ...(home?.version ? { version: home.version } : {}), ...(selfOs ? { os: selfOs } : {}) }] : []),
+      ...(self !== null ? [{ id: self, local: true, active: lead === self, on: true, power: "on" as const, hosts: hasHere(workspace), ...selfMaterializes(workspace), ...(selfRefuses ? { refuses: true } : {}), wakes: home?.wakes ?? false, ...(selfFeatures?.length ? { features: [...selfFeatures] } : {}), ...(home?.version ? { version: home.version } : {}), ...(selfOs ? { os: selfOs } : {}) }] : []),
       // Una de otro contrato no corre tareas nuevas hasta actualizarse.
       ...fleet.machines().filter((m) => fleet.power(m.id) !== "outdated").map((m) => {
         const os = systemOf(m.os);
@@ -1005,7 +1028,7 @@ function createRouterCore(config: RouterConfig) {
       return native(command, { input: fleet.argsFor(self, input) }, options);
     }
     if (STORAGE.has(command) && !workspace) throw { what: { clave: "shell.service.failed" }, detail: "workspace_missing" };
-    if (local && ofThisMachine(command)) {
+    if (local && (OF_THIS_WINDOW.test(command) || ofThisMachine(command))) {
       if (OF_THIS_WINDOW.test(command)) return native(command, args, options);
       try {
         // Los chips de una cuenta actúan en su máquina: la de la cabecera o la que nombra el id.

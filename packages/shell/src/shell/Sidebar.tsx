@@ -9,6 +9,7 @@ import { ariaDeAtajo } from "../../../ui/src/lib/shortcuts";
 import { cn } from "../../../ui/src/lib/utils";
 import { KeyedList } from "../../../ui/src/KeyedList";
 import { Pressable } from "../../../ui/src/Pressable";
+import { Skeleton } from "../../../ui/src/Skeleton";
 import { TeclaDeAtajo } from "../../../ui/src/Shortcut";
 import {
   SidebarContent,
@@ -35,6 +36,25 @@ const NewAgent = retryableLazy(() => import("../../../features/projects/src/scre
    barra. Aquí había cuatro constantes —expandido, mínimo, máximo y el riel— que
    existían para alimentar un panel redimensionable; ese panel se fue, y con él
    la única razón de que el ancho fuera un número en este archivo. */
+
+function SidebarTasksSkeleton() {
+  return (
+    <div
+      data-sidebar-loading=""
+      role="status"
+      aria-busy="true"
+      aria-label={t("shell.sidebar.loading")}
+      class="flex min-w-0 flex-col gap-2 px-1 pt-1"
+    >
+      <div aria-hidden="true" class="px-1 py-1.5">
+        <Skeleton class="h-3 w-20 rounded-sm" />
+      </div>
+      <div aria-hidden="true">
+        <Skeleton filas={5} class="h-11 w-full rounded-[10px]" />
+      </div>
+    </div>
+  );
+}
 
 /**
  * La columna izquierda, montada sobre el shell de `ui/sidebar.tsx`.
@@ -94,26 +114,31 @@ export default function Sidebar(props: SidebarProps) {
   /** La misma lista, montada en dos sitios: expandida y en el desplegable. */
   const Lista = () => (
     <div data-sidebar-tasks class="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-1 rounded-[14px]">
-      <Show when={props.clon}>{(c) => <FilaDeClon clon={c()} />}</Show>
+      <Show
+        when={!props.loadingWorkspace}
+        fallback={<SidebarTasksSkeleton />}
+      >
+        <Show when={props.clon}>{(c) => <FilaDeClon clon={c()} />}</Show>
 
-      <Show when={sesionesCargadas() && todas().length === 0 && !hayCarpetasVacias()}>
-        <Show
-          when={props.projects.length === 0}
-          fallback={<p class="m-0 px-2 pt-1 text-xs text-neutral-500" data-sidebar-empty="">{t("shell.sidebar.empty")}</p>}
-        >
-          <Show when={props.escritorio}>
-            <p class="m-0 px-2 pt-1 text-xs text-neutral-500" data-desk-empty="">
-              {t("spaces.rail.empty", { name: props.escritorio ?? "" })}
-            </p>
+        <Show when={sesionesCargadas() && todas().length === 0 && !hayCarpetasVacias()}>
+          <Show
+            when={props.projects.length === 0}
+            fallback={<p class="m-0 px-2 pt-1 text-xs text-neutral-500" data-sidebar-empty="">{t("shell.sidebar.empty")}</p>}
+          >
+            <Show when={props.escritorio}>
+              <p class="m-0 px-2 pt-1 text-xs text-neutral-500" data-desk-empty="">
+                {t("spaces.rail.empty", { name: props.escritorio ?? "" })}
+              </p>
+            </Show>
           </Show>
         </Show>
-      </Show>
 
-      <Show when={todas().length > 0 && grupos().every((g) => g.tasks.length === 0)}>
-        <p class="m-0 px-2 pt-1 text-xs text-neutral-500" data-sidebar-filtered-empty="">{t("shell.sidebar.filter_empty")}</p>
-      </Show>
+        <Show when={todas().length > 0 && grupos().every((g) => g.tasks.length === 0)}>
+          <p class="m-0 px-2 pt-1 text-xs text-neutral-500" data-sidebar-filtered-empty="">{t("shell.sidebar.filter_empty")}</p>
+        </Show>
 
-      <KeyedList each={grupos()} by={groupKey}>{(g) => <Grupo grupo={g()} />}</KeyedList>
+        <KeyedList each={grupos()} by={groupKey}>{(g) => <Grupo grupo={g()} />}</KeyedList>
+      </Show>
     </div>
   );
 

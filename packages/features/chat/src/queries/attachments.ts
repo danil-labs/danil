@@ -15,6 +15,7 @@ import { displayWorkspaceSnapshot, callEngine, requestedWorkspaceSnapshot } from
 import { capabilities, isNoMachines } from "../../../../host/src/platform";
 import { prosaDe } from "../../../../ui/src/Failure";
 import { batch, type Accessor, type Setter } from "solid-js";
+import { createWorkspaceLoading } from "./workspace-loading.ts";
 import type { ComposerPort, ContextSourcePort, DraftsPort, Hilo, MachinesPort, ProjectsPort, ScopedReadErrorSetter, SessionRow, Startup, WorkspaceContextPort, createThreadsStore } from "./types.ts";
 import type { createPanels } from "../../../../ui/src/lib/panels.ts";
 import type { createTabs } from "../../../../ui/src/lib/tabs.ts";
@@ -191,6 +192,8 @@ export function createAttachments(deps: AttachmentsDeps) {
   // eso está `recargarMaterial`.
 
   let altaMostrada = false;
+  const workspaceLoading = createWorkspaceLoading(() => workspaceContext.generation());
+  const loadingWorkspace = workspaceLoading.loadingWorkspace;
   async function aplicar(a: Startup) {
     if (!requestedWorkspaceSnapshot(a)) return;
     guardarCache.flush();
@@ -231,6 +234,7 @@ export function createAttachments(deps: AttachmentsDeps) {
       desdeCache = enCache() && shellCacheMatches(shellCache, a.active);
       projectCatalog.workspaceChanged(desdeCache);
       if (!desdeCache) setEnCache(false);
+      workspaceLoading.begin(desdeCache, a.active);
       batch(() => {
         if (!desdeCache) {
           setSpaces([]);
@@ -278,100 +282,113 @@ export function createAttachments(deps: AttachmentsDeps) {
     // misma pantalla está pidiendo.
     if (a.active === null) {
       setSources([]);
+      workspaceLoading.finish(generation);
       return;
     }
-    const activeWorkspace = a.active;
-    const deskReady = callEngine<Space[]>("list_spaces")
-      .catch(() => null)
-      .then((lista) => (generation === workspaceContext.generation() ? asentarEscritorio(activeWorkspace, lista) : null));
-    if (isNoMachines()) {
-      setSources([]);
-      setMaterialError(null);
-      setProjectReadError(null);
-    } else {
-      // Con las carpetas de la caché, sus tareas se leen a la vez que la lista de carpetas.
-      const primeras = desdeCache ? refreshSessions(grupos()) : null;
-      try {
-        // A la vez, no una detrás de otra: no dependen entre sí, y
-        // encadenadas sumaban sus latencias en el arranque. `list_sources`
-        // esperaba a que volviera `list_projects` para preguntar algo que
-        // no usa su respuesta.
-        // Las fuentes que no llegan (su máquina apagada, sin copia) dejan las de antes y no tumban las carpetas.
-        const [, fuentes] = await Promise.all([
-          projectCatalog.refresh(),
-          callEngine<Source[]>("list_sources").catch(() => null),
-        ]);
-        if (generation !== workspaceContext.generation()) return;
+    try {
+      const activeWorkspace = a.active;
+      const deskReady = callEngine<Space[]>("list_spaces")
+        .catch(() => null)
+        .then((lista) => (generation === workspaceContext.generation() ? asentarEscritorio(activeWorkspace, lista) : null));
+      let cargaSesiones: Promise<void> | null = null;
+      if (isNoMachines()) {
+        setSources([]);
+        setMaterialError(null);
+        setProjectReadError(null);
+      } else {
+        // Con las carpetas de la caché, sus tareas se leen a la vez que la lista de carpetas.
+        const primeras = desdeCache ? refreshSessions(grupos()) : null;
+        try {
+          // A la vez, no una detrás de otra: no dependen entre sí, y
+          // encadenadas sumaban sus latencias en el arranque. `list_sources`
+          // esperaba a que volviera `list_projects` para preguntar algo que
+          // no usa su respuesta.
+          // Las fuentes que no llegan (su máquina apagada, sin copia) dejan las de antes y no tumban las carpetas.
+          const [, fuentes] = await Promise.all([
+            projectCatalog.refresh(),
+            callEngine<Source[]>("list_sources").catch(() => null),
+          ]);
+          if (generation !== workspaceContext.generation()) return;
 
-        if (workspaceContext.currentMaterial(transition)) {
-          if (fuentes) {
-            setSources(fuentes);
-            confirmContext(transition, activo?.context_root ?? null, fuentes);
-          } else if (!isNoMachines()) setMaterialError(t("projects.context.unavailable"));
+          if (workspaceContext.currentMaterial(transition)) {
+            if (fuentes) {
+              setSources(fuentes);
+              confirmContext(transition, activo?.context_root ?? null, fuentes);
+            } else if (!isNoMachines()) setMaterialError(t("projects.context.unavailable"));
+          }
+        } catch (e) {
+          if (generation !== workspaceContext.generation() || !workspaceContext.currentMaterial(transition)) return;
+          // Una máquina dormida no es un fallo, pero el arranque sigue: sin salir
+          // de la caché, la ventana se queda inerte con la foto de la vez anterior
+          // y no restaura pestañas ni se entera de cuando la máquina enciende.
+          if (!asleep(e) && !isNoMachines()) {
+            setSources([]);
+            setMaterialError(prosaDe(e));
+          }
         }
-      } catch (e) {
-        if (generation !== workspaceContext.generation() || !workspaceContext.currentMaterial(transition)) return;
-        // Una máquina dormida no es un fallo, pero el arranque sigue: sin salir
-        // de la caché, la ventana se queda inerte con la foto de la vez anterior
-        // y no restaura pestañas ni se entera de cuando la máquina enciende.
-        if (!asleep(e) && !isNoMachines()) {
-          setSources([]);
-          setMaterialError(prosaDe(e));
+        if (primeras) {
+          // Si cambiaron las carpetas, `grupos` relee también las nuevas; esta lectura ya vale para las de siempre.
+          await primeras;
+          if (generation !== workspaceContext.generation()) return;
+          setEnCache(false);
+        } else {
+          cargaSesiones = refreshSessions(grupos()).catch(() => undefined);
         }
       }
-      if (primeras) {
-        // Si cambiaron las carpetas, `grupos` relee también las nuevas; esta lectura ya vale para las de siempre.
-        await primeras;
+      // La tarea que estaba abierta en este workspace vuelve a estarlo, que es lo
+      // que hace un navegador al arrancar. Si su pestaña apunta a una tarea que
+      // ya no existe, `abrirSesion` lo dice en la conversación y la
+      // sincronización con el historial se lleva la pestaña.
+      const desk = await deskReady;
+      if (generation !== workspaceContext.generation()) return;
+      if (cargaSesiones) {
+        await cargaSesiones;
         if (generation !== workspaceContext.generation()) return;
-        setEnCache(false);
       }
-    }
-    // La tarea que estaba abierta en este workspace vuelve a estarlo, que es lo
-    // que hace un navegador al arrancar. Si su pestaña apunta a una tarea que
-    // ya no existe, `abrirSesion` lo dice en la conversación y la
-    // sincronización con el historial se lleva la pestaña.
-    const desk = await deskReady;
-    if (generation !== workspaceContext.generation()) return;
-    // Si la persona cambió a otro espacio mientras el arranque esperaba `list_sources` o las
-    // primeras sesiones, el cambio de espacio ya asentó su tira y sus paneles: el arranque cede.
-    if (escritorio() !== desk) {
-      if (!isNoMachines()) await reconcileActiveTurns();
-      return;
-    }
-    // Si la persona ya empezó a mandar una tarea nueva mientras arrancaba, no
-    // sobrescribir su pestaña provisional con la tira guardada.
-    const activaAlArrancar = pestanas.active();
-    if (sessionId() !== null || esProvisional(activaAlArrancar)) {
+      workspaceLoading.finish(generation);
+      // Si la persona cambió a otro espacio mientras el arranque esperaba `list_sources` o las
+      // primeras sesiones, el cambio de espacio ya asentó su tira y sus paneles: el arranque cede.
+      if (escritorio() !== desk) {
+        if (!isNoMachines()) await reconcileActiveTurns();
+        return;
+      }
+      // Si la persona ya empezó a mandar una tarea nueva mientras arrancaba, no
+      // sobrescribir su pestaña provisional con la tira guardada.
+      const activaAlArrancar = pestanas.active();
+      if (sessionId() !== null || esProvisional(activaAlArrancar)) {
+        if (a.active !== null && desk) paneles.bindTo(a.active, desk);
+        if (!isNoMachines()) await reconcileActiveTurns();
+        return;
+      }
+      const restored = pestanas.load(a.active, desk);
+      // El reparto de su espacio vuelve con la tira: la pantalla partida que se
+      // dejó al cerrar. La tarea de delante la abre `abrirSesion`, abajo; las
+      // otras ventanas cargan la suya por `loadWindowThreads`.
+      paneles.bindTo(null, null);
+      const vivos = pestanas.open().map((p) => p.id);
+      paneles.restore(a.active !== null && desk ? readLayout(a.active, desk) : null, vivos);
+      paneles.sync(vivos);
       if (a.active !== null && desk) paneles.bindTo(a.active, desk);
+      // Sin reparto guardado, `sincronizar` pone delante la última pestaña y no la activa de la tira.
+      if (restored) paneles.activate(restored);
+      loadWindowThreads(restored);
+      // Su lectura no espera a la conciliación, que tarda lo que tarde el servicio:
+      // esperándola, la pestaña de delante salía vacía y sin indicador.
+      const delante = restored ? pestanas.open().find((p) => p.id === restored) : undefined;
+      if (delante && isTaskTab(delante) && !hilos()[delante.session]) {
+        threads.startLoading(delante.session);
+        void loadThread(delante.project, delante.session).finally(() =>
+          threads.finishLoading(delante.session));
+      }
+      const enFrente = paneles.activeTabAt(paneles.activeSite());
       if (!isNoMachines()) await reconcileActiveTurns();
-      return;
+      if (generation !== workspaceContext.generation() || escritorio() !== desk) return;
+      // Lo que la persona abrió mientras se conciliaba gana: abrir la restaurada ahora le quitaría la ventana.
+      if (sessionId() !== null || pestanas.active() !== null || paneles.activeTabAt(paneles.activeSite()) !== enFrente) return;
+      if (delante) void abrirSesion(delante.project, delante.id);
+    } finally {
+      workspaceLoading.finish(generation);
     }
-    const restored = pestanas.load(a.active, desk);
-    // El reparto de su espacio vuelve con la tira: la pantalla partida que se
-    // dejó al cerrar. La tarea de delante la abre `abrirSesion`, abajo; las
-    // otras ventanas cargan la suya por `loadWindowThreads`.
-    paneles.bindTo(null, null);
-    const vivos = pestanas.open().map((p) => p.id);
-    paneles.restore(a.active !== null && desk ? readLayout(a.active, desk) : null, vivos);
-    paneles.sync(vivos);
-    if (a.active !== null && desk) paneles.bindTo(a.active, desk);
-    // Sin reparto guardado, `sincronizar` pone delante la última pestaña y no la activa de la tira.
-    if (restored) paneles.activate(restored);
-    loadWindowThreads(restored);
-    // Su lectura no espera a la conciliación, que tarda lo que tarde el servicio:
-    // esperándola, la pestaña de delante salía vacía y sin indicador.
-    const delante = restored ? pestanas.open().find((p) => p.id === restored) : undefined;
-    if (delante && isTaskTab(delante) && !hilos()[delante.session]) {
-      threads.startLoading(delante.session);
-      void loadThread(delante.project, delante.session).finally(() =>
-        threads.finishLoading(delante.session));
-    }
-    const enFrente = paneles.activeTabAt(paneles.activeSite());
-    if (!isNoMachines()) await reconcileActiveTurns();
-    if (generation !== workspaceContext.generation() || escritorio() !== desk) return;
-    // Lo que la persona abrió mientras se conciliaba gana: abrir la restaurada ahora le quitaría la ventana.
-    if (sessionId() !== null || pestanas.active() !== null || paneles.activeTabAt(paneles.activeSite()) !== enFrente) return;
-    if (delante) void abrirSesion(delante.project, delante.id);
   }
-  return { aplicar, attachmentsFor, pegarImagen, recargarMaterial, refreshFolder, retryStartupRead };
+  return { aplicar, attachmentsFor, loadingWorkspace, pegarImagen, recargarMaterial, refreshFolder, retryStartupRead };
 }
