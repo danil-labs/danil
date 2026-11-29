@@ -336,26 +336,83 @@ export function unwrapPluginSseEvent(event: PluginSseEvent): Record<string, unkn
   return { id: event.id, type: event.event, data: event.data };
 }
 
-/** Suscribe `GET /v1/messaging/events` con reconexión acotada (`Last-Event-ID`). */
+export type SseRetryPolicy = {
+  /** Fallo de red, 5xx o stream cortado: primer espera y techo (ms). */
+  baseMs: number;
+  capMs: number;
+  /** 404 o 501: el servicio aún no existe en este borde (regla 10). Más lento, se reintenta solo. */
+  unavailableBaseMs: number;
+  unavailableCapMs: number;
+};
+
+export const DEFAULT_SSE_RETRY: SseRetryPolicy = {
+  baseMs: 1_000,
+  capMs: 30_000,
+  unavailableBaseMs: 5_000,
+  unavailableCapMs: 120_000,
+};
+
+/** Por qué el stream se detuvo para siempre: solo la sesión (401) o el permiso (403). */
+export type SseStopReason = { status: 401 | 403 };
+
+/**
+ * Backoff exponencial con jitter «igual» (AWS Builders' Library): la mitad fija y la otra mitad
+ * al azar, con techo. Nunca menos de la mitad del escalón, nunca más que `capMs`.
+ */
+export function sseRetryDelayMs(attempt: number, baseMs: number, capMs: number, random: () => number = Math.random): number {
+  const step = Math.min(capMs, baseMs * 2 ** Math.min(Math.max(0, attempt), 16));
+  const half = step / 2;
+  return Math.round(half + random() * half);
+}
+
+/**
+ * Suscribe `GET /v1/messaging/events` con reconexión acotada (`Last-Event-ID`).
+ *
+ * - 401 o 403: se detiene y lo avisa por `onStop` (la sesión o el permiso los resuelve la persona).
+ * - 404 o 501: «aún no» (regla 10): reintenta solo con backoff lento hasta que el endpoint aparece.
+ * - Red, 5xx o stream cortado: reintenta con backoff exponencial y jitter; un stream que entrega eventos reinicia la cuenta.
+ * - Se cancela con la función que devuelve o con `signal`; la espera pendiente se corta al instante.
+ */
 export function subscribeMessagingEvents(options: {
   onEvent: (event: PluginSseEvent) => void;
   workspaceId?: string | null;
   channelId?: string | null;
   origin?: string | null;
   fetcher?: typeof fetch;
+  signal?: AbortSignal;
+  onStop?: (reason: SseStopReason) => void;
+  retry?: Partial<SseRetryPolicy>;
+  random?: () => number;
 }): () => void {
   const origin = options.origin !== undefined ? options.origin : currentEdgeOrigin();
-  if (!origin) return () => {};
+  if (!origin || options.signal?.aborted) return () => {};
   const fetcher = options.fetcher ?? platformFetch;
+  const policy: SseRetryPolicy = { ...DEFAULT_SSE_RETRY, ...options.retry };
+  const random = options.random ?? Math.random;
   const controller = new AbortController();
-  let stopped = false;
+  const onExternalAbort = () => controller.abort();
+  options.signal?.addEventListener("abort", onExternalAbort, { once: true });
   let lastEventId: string | null = null;
   let attempt = 0;
+  let unavailableAttempt = 0;
   const query = options.channelId ? `?channel_id=${encodeURIComponent(options.channelId)}` : "";
   const url = `${origin}/v1/messaging/events${query}`;
 
+  const wait = (ms: number) =>
+    new Promise<void>((resolve) => {
+      if (controller.signal.aborted) return resolve();
+      const timer = setTimeout(done, ms);
+      function done() {
+        clearTimeout(timer);
+        controller.signal.removeEventListener("abort", done);
+        resolve();
+      }
+      controller.signal.addEventListener("abort", done, { once: true });
+    });
+
   const run = async () => {
-    while (!stopped && !controller.signal.aborted) {
+    while (!controller.signal.aborted) {
+      let delayMs: number;
       try {
         const headers: Record<string, string> = { Accept: "text/event-stream" };
         if (lastEventId) headers["Last-Event-ID"] = lastEventId;
@@ -363,36 +420,46 @@ export function subscribeMessagingEvents(options: {
         const res = await fetcher(url, {
           method: "GET", credentials: "include", cache: "no-store", redirect: "error", headers, signal: controller.signal,
         });
-        if (!res.ok || !res.body) {
-          if ([401, 403, 404, 501].includes(res.status)) return;
-          throw new Error(`SSE HTTP ${res.status}`);
+        if (res.status === 401 || res.status === 403) {
+          await res.body?.cancel().catch(() => {});
+          if (!controller.signal.aborted) options.onStop?.({ status: res.status });
+          return;
         }
-        attempt = 0;
-        const reader = res.body.getReader();
-        const decoder = new TextDecoder();
-        let buffer = "";
-        while (!stopped && !controller.signal.aborted) {
-          const { done, value } = await reader.read();
-          if (done) break;
-          buffer += decoder.decode(value, { stream: true });
-          const { events, rest } = parseSseChunk(buffer);
-          buffer = rest;
-          for (const ev of events) {
-            if (ev.id) lastEventId = ev.id;
-            options.onEvent(ev);
+        if (res.status === 404 || res.status === 501) {
+          await res.body?.cancel().catch(() => {});
+          attempt = 0;
+          delayMs = sseRetryDelayMs(unavailableAttempt++, policy.unavailableBaseMs, policy.unavailableCapMs, random);
+        } else if (!res.ok || !res.body) {
+          await res.body?.cancel().catch(() => {});
+          throw new Error(`SSE HTTP ${res.status}`);
+        } else {
+          unavailableAttempt = 0;
+          const reader = res.body.getReader();
+          const decoder = new TextDecoder();
+          let buffer = "";
+          while (!controller.signal.aborted) {
+            const { done, value } = await reader.read();
+            if (done) break;
+            buffer += decoder.decode(value, { stream: true });
+            const { events, rest } = parseSseChunk(buffer);
+            buffer = rest;
+            // Solo un stream que entrega reinicia la cuenta: uno que abre y cierra sin eventos sigue escalando.
+            if (events.length > 0) attempt = 0;
+            for (const ev of events) {
+              if (ev.id) lastEventId = ev.id;
+              options.onEvent(ev);
+            }
           }
+          delayMs = sseRetryDelayMs(attempt++, policy.baseMs, policy.capMs, random);
         }
       } catch {
-        if (stopped || controller.signal.aborted) return;
+        if (controller.signal.aborted) return;
+        delayMs = sseRetryDelayMs(attempt++, policy.baseMs, policy.capMs, random);
       }
-      const delayMs = Math.min(30_000, 1000 * 2 ** Math.min(attempt++, 5)) + Math.floor(Math.random() * 500);
-      await new Promise<void>((resolve) => {
-        const timer = setTimeout(resolve, delayMs);
-        controller.signal.addEventListener("abort", () => { clearTimeout(timer); resolve(); }, { once: true });
-      });
+      await wait(delayMs);
     }
   };
 
-  void run();
-  return () => { stopped = true; controller.abort(); };
+  void run().finally(() => options.signal?.removeEventListener("abort", onExternalAbort));
+  return () => controller.abort();
 }
