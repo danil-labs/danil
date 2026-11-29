@@ -12,18 +12,20 @@ export function railWorkspaceRole(group: GrupoDelRiel, workspace: string): strin
 
 /**
  * Respaldo transitorio: el catálogo de `GET /v1/workspaces`, leído una vez por contexto y guardado
- * (no se relee en cada carga, reintento ni `harness:workspace`). Solo se guarda una lectura buena.
+ * (no se relee en cada carga, reintento ni `harness:workspace`). Solo se guarda una lectura buena, y
+ * caduca a los `CATALOG_TTL_MS` para no sostener un rol viejo tras un cambio de membresía o de sesión.
  * Se retira cuando `GET /v1/identity/sessions/catalog` traiga `role`.
  */
-const catalogs = new Map<string, Promise<Workspace[] | null>>();
+const CATALOG_TTL_MS = 5 * 60_000;
+const catalogs = new Map<string, { at: number; rows: Promise<Workspace[] | null> }>();
 function contextCatalog(send: Send, context: string): Promise<Workspace[] | null> {
-  let pending = catalogs.get(context);
-  if (!pending) {
-    pending = sessionWorkspaceCatalog(send, context).catch(() => null);
-    catalogs.set(context, pending);
-    void pending.then((rows) => { if (!rows) catalogs.delete(context); });
-  }
-  return pending;
+  const cached = catalogs.get(context);
+  if (cached && Date.now() - cached.at < CATALOG_TTL_MS) return cached.rows;
+  const rows = sessionWorkspaceCatalog(send, context).catch(() => null);
+  const entry = { at: Date.now(), rows };
+  catalogs.set(context, entry);
+  void rows.then((read) => { if (!read && catalogs.get(context) === entry) catalogs.delete(context); });
+  return rows;
 }
 
 /**

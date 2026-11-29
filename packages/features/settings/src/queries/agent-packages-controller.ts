@@ -53,7 +53,12 @@ const defaultSchedule = (run: () => void, ms: number): Timer => {
   const id = setTimeout(run, ms);
   return { cancel: () => clearTimeout(id) };
 };
-const defaultKey = () => globalThis.crypto?.randomUUID?.() ?? `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
+/** Aleatoria y no predecible: `randomUUID` o, sin él, 16 bytes de `getRandomValues`. */
+const defaultKey = () => {
+  const crypto = globalThis.crypto;
+  if (crypto?.randomUUID) return crypto.randomUUID();
+  return Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, "0")).join("");
+};
 
 export function agentPackagesController(deps: ControllerDeps = {}) {
   const schedule = deps.schedule ?? defaultSchedule;
