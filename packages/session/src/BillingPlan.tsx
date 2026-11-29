@@ -133,7 +133,7 @@ export default function BillingPlan(props: { api: Api; role: () => string; conte
     const org = fulfilled(value.organization);
     const key = org?.plan_key ?? props.fallbackPlan;
     // Business es Team con su edición: se muestra y se marca como tal, pero se compara con Team para no ofrecer el hermano.
-    const id = key === "team" && org?.edition === "business" ? "business" : key;
+    const id = !summary() && key === "team" && org?.edition === "business" ? "business" : key;
     return { id, base: key, label: id ? t(`web.billing_v2.plan_${id}`) : "" };
   };
   const paid = (key: string | undefined) => key === "pro" || key === "team" || key === "business" || key === "enterprise";
@@ -188,7 +188,7 @@ export default function BillingPlan(props: { api: Api; role: () => string; conte
     setBusy(true); setFailure(""); setPromotionInvalid(false);
     const signal = AbortSignal.any([lifetime.signal, AbortSignal.timeout(PAYMENT_URL_DEADLINE_MS)]);
     try {
-      const name = organizationName();
+      const name = organizationName().trim();
       const key = await creationKey(sessionStorage, plan.variant ?? plan.plan_key, version, name, code);
       signal.throwIfAborted();
       const created = await api.createOrganization(plan.plan_key, version, name, key, plan.variant, code);
@@ -329,6 +329,7 @@ export default function BillingPlan(props: { api: Api; role: () => string; conte
                   <CreditFigure lead label={t("web.billing_v2.available")} value={`$${displayMoney(balance().available)}`} />
                   <For each={(["included", "gift", "purchased"] as const)}>{kind => <CreditFigure label={t(`web.billing_v2.${kind}`)} value={`$${displayMoney(balance()[kind])}`} />}</For>
                 </div>
+              </>}</Show>
                 <Show when={permitted("credits.purchase") && fulfilled(value().catalog)}>{catalog => {
                   const packs = () => catalog().credit_packs.filter(pack => pack.sellable);
                   return <Show when={packs().length}><div class="grid gap-2 border-t border-border pt-4">
@@ -338,7 +339,6 @@ export default function BillingPlan(props: { api: Api; role: () => string; conte
                     </div>}</For>
                   </div></Show>;
                 }}</Show>
-              </>}</Show>
             </BillingCard>
             <BillingCard title={t("web.billing_v2.transactions")}>
               <Show when={fulfilled(value().transactions)} fallback={<Show when={failed(value().transactions)}>{error => sectionError(error())}</Show>}>{page =>
