@@ -37,7 +37,7 @@ export default function Chat(props: ChatProps) {
   const { habilitada, insertSuggestion, mensajesNuevos, menuOpen, picked, suggestions } = createChatComposerInput(props, { dismissed, hilo, pick, setCaret, slashGroups, trigger, vacia, get bloqueDeLectura() { return bloqueDeLectura; }, get campo() { return campo; }, set campo(v) { campo = v; }, get origen() { return origen; }, get pendingCaret() { return pendingCaret; }, set pendingCaret(v) { pendingCaret = v; }, get reclamaElFoco() { return reclamaElFoco; }, set reclamaElFoco(v) { reclamaElFoco = v; }, get setFirstChunk() { return setFirstChunk; }, get shownFrom() { return shownFrom; } });
 
   const { abrirFork, copiarMensaje, elegirArchivos, forkAgentChoice, forkDesde, forkTurn, mandar, pegar, setForkAgentChoice, setForkTurn, ultimoEscrito } = createChatAttachments(props, { copiando, forkeando, hilo, listo, setAttachmentFailure, setCopiado, setCopiando, setForkeando, reservarCajas, setSoltando, get ancla() { return ancla; }, set ancla(v) { ancla = v; }, get entrada() { return entrada; }, get entradaActiva() { return entradaActiva; }, get puedeAdjuntar() { return puedeAdjuntar; }, get teclearAlComando() { return teclearAlComando; } });
-  const { activityBlocked, bloqueDeLectura, bloques, claveFila, clavesDelHilo, esLaTiraViva, handoffStarting, isCurrentActivity, registroCorre, searchMessages } = createChatBlocks(props, { esElVivo, razonamientos, setRazonamientos, setTrabajos, trabajos });
+  const { activityBlocked, bloqueDeLectura, bloques, claveFila, clavesDelHilo, handoffStarting, isCurrentActivity, searchMessages } = createChatBlocks(props, { razonamientos, setRazonamientos, setTrabajos, trabajos });
   const { chunks, origen, pedirAntiguos, setFirstChunk, shownFrom, volverAReciente, watchOlder } = createChatThreadWindow(props, { bloqueDeLectura, bloques, clavesDelHilo, hilo });
 
   let elContenido: HTMLElement | undefined;
@@ -52,7 +52,7 @@ export default function Chat(props: ChatProps) {
 
   const { filaDeUsuario } = createChatUserRow(props, { claveFila, commandNames, copiado, copiando, copiarMensaje, presentation, skillNames });
 
-  const { filaDelHilo } = createChatThreadRow(props, { abrirFork, activityBlocked, bloques, claveFila, copiado, copiando, copiarMensaje, esElVivo, esLaTiraViva, filaDeUsuario, forkeando, handoffStarting, isCurrentActivity, origen, pieDeTerminal, preguntasPlegadas, registroCorre, respondido, respuestaRapida, setPreguntasPlegadas, setTrabajos, shownFrom, trabajos, ultimoEscrito, visualBudget, volverAReciente });
+  const { filaDelHilo } = createChatThreadRow(props, { abrirFork, activityBlocked, bloques, copiado, copiando, copiarMensaje, esElVivo, filaDeUsuario, forkeando, handoffStarting, isCurrentActivity, origen, pieDeTerminal, preguntasPlegadas, respondido, respuestaRapida, setPreguntasPlegadas, setTrabajos, shownFrom, trabajos, ultimoEscrito, visualBudget, volverAReciente });
 
   const { CabeceraDelEncargado, CapaDeLaCaja, DialogoDeContinuacion, HiloConScroll } = createChatViewParts(props, { Caja, altoDeLaCaja, bloques, cajaDelHilo, centrada, chunks, filaDelHilo, forkAgentChoice, forkDesde, forkTurn, forkeando, hilo, inputsDelHilo, margenDelHilo, medirCaja, mensajeVisto, mostrarProyecto, origen, preguntaPendiente, presentation, rielVisible, saltarAlMensaje, saludo, setForkAgentChoice, setForkTurn, tomarHilo, watchOlder, get elContenido() { return elContenido; }, set elContenido(v) { elContenido = v; } });
 
