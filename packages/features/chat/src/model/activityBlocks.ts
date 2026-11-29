@@ -116,28 +116,63 @@ function reasoningMessage<M extends LiveMessage>(blocks: readonly Razonamiento[]
   return { role: "agent", text: "", razonamiento: [...blocks] } as M;
 }
 
+function mergeMcpApp(
+  existing: Paso["mcpApp"],
+  incoming: Paso["mcpApp"],
+): Paso["mcpApp"] {
+  if (!existing) return incoming;
+  if (!incoming) return existing;
+  return {
+    server: incoming.server || existing.server,
+    tool: incoming.tool || existing.tool,
+    arguments: incoming.arguments ?? existing.arguments,
+    result: incoming.result ?? existing.result,
+  };
+}
+
+function reconcileStep(existing: Paso, incoming: Paso): Paso {
+  // Completion (`corriendo: false`), known outcome (`ok !== null`), `detalle` and `mcpApp`
+  // payloads are monotonic: an incomplete observation must never revert a settled step.
+  const settled = !existing.corriendo || !incoming.corriendo;
+  const ok = incoming.ok !== null ? incoming.ok : existing.ok;
+  const mcpApp = mergeMcpApp(existing.mcpApp, incoming.mcpApp);
+  return {
+    ...existing,
+    ...incoming,
+    id: incoming.id ?? existing.id,
+    objetivo: incoming.objetivo ?? existing.objetivo,
+    summary: incoming.summary ?? existing.summary,
+    detalle: incoming.detalle ?? existing.detalle,
+    ...(mcpApp ? { mcpApp } : null),
+    corriendo: !settled,
+    ok,
+    permitido: incoming.permitido ?? existing.permitido,
+    decidio: incoming.decidio ?? existing.decidio,
+  };
+}
+
 function deduplicateActivityMessages<M extends LiveMessage>(
   base: readonly M[],
   incoming: readonly M[],
 ): M[] {
   if (!incoming.length) return [...base];
   const result: M[] = [...base];
-  const existingIds = new Set<string>();
-  const existingSemanticCounts = new Map<string, number>();
+  const existingIdIndex = new Map<string, number>();
+  const existingSemanticIndices = new Map<string, number[]>();
   const existingUnidentifiedIndices = new Map<string, number[]>();
   const existingReasoning = new Set<string>();
+  const pushIndex = (map: Map<string, number[]>, key: string, idx: number) => {
+    const list = map.get(key);
+    if (list) list.push(idx);
+    else map.set(key, [idx]);
+  };
   for (let idx = 0; idx < result.length; idx++) {
     const m = result[idx];
     if (m.paso) {
       const key = stepSemanticKey(m.paso);
-      existingSemanticCounts.set(key, (existingSemanticCounts.get(key) ?? 0) + 1);
-      if (m.paso.id) {
-        existingIds.add(m.paso.id);
-      } else {
-        const list = existingUnidentifiedIndices.get(key);
-        if (list) list.push(idx);
-        else existingUnidentifiedIndices.set(key, [idx]);
-      }
+      pushIndex(existingSemanticIndices, key, idx);
+      if (m.paso.id) existingIdIndex.set(m.paso.id, idx);
+      else pushIndex(existingUnidentifiedIndices, key, idx);
     }
     for (const r of m.razonamiento ?? []) {
       const key = r.text.trim();
@@ -150,28 +185,39 @@ function deduplicateActivityMessages<M extends LiveMessage>(
     if (m.paso) {
       const key = stepSemanticKey(m.paso);
       if (m.paso.id) {
-        // Explicit distinct tool IDs stay separate, while an earlier unidentified historical copy
-        // reconciles 1:1 with the first matching identified step regardless of arrival order.
-        if (existingIds.has(m.paso.id)) continue;
-        existingIds.add(m.paso.id);
-        const unidentified = existingUnidentifiedIndices.get(key);
-        const matchIdx = unidentified?.shift();
-        if (matchIdx !== undefined) {
-          const prevStep = result[matchIdx].paso;
-          const reconciledStep = prevStep?.detalle && !m.paso.detalle
-            ? { ...m.paso, detalle: prevStep.detalle }
-            : m.paso;
-          result[matchIdx] = reconciledStep === m.paso ? m : { ...m, paso: reconciledStep };
+        const sameIdIdx = existingIdIndex.get(m.paso.id);
+        if (sameIdIdx !== undefined) {
+          const prevStep = result[sameIdIdx].paso!;
+          result[sameIdIdx] = { ...result[sameIdIdx], paso: reconcileStep(prevStep, m.paso) };
           changed = true;
           continue;
         }
+        // Explicit distinct tool IDs stay separate, while an earlier unidentified historical copy
+        // reconciles 1:1 in place without losing settled outcome or persisted metadata.
+        const matchIdx = existingUnidentifiedIndices.get(key)?.shift();
+        if (matchIdx !== undefined) {
+          const prevStep = result[matchIdx].paso!;
+          result[matchIdx] = { ...result[matchIdx], paso: reconcileStep(prevStep, m.paso) };
+          existingIdIndex.set(m.paso.id, matchIdx);
+          changed = true;
+          continue;
+        }
+        const nextIdx = result.length;
         result.push(m);
+        existingIdIndex.set(m.paso.id, nextIdx);
         changed = true;
         continue;
       }
       const seen = (seenUnidentifiedCounts.get(key) ?? 0) + 1;
       seenUnidentifiedCounts.set(key, seen);
-      if (seen <= (existingSemanticCounts.get(key) ?? 0)) continue;
+      const matches = existingSemanticIndices.get(key);
+      if (matches && seen <= matches.length) {
+        const matchIdx = matches[seen - 1];
+        const prevStep = result[matchIdx].paso!;
+        result[matchIdx] = { ...result[matchIdx], paso: reconcileStep(prevStep, m.paso) };
+        changed = true;
+        continue;
+      }
       result.push(m);
       changed = true;
       continue;

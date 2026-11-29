@@ -417,6 +417,58 @@ test("consolidateTurnActivities reconciles historical step without ID and observ
   );
 });
 
+test("consolidateTurnActivities reconciliation preserves settled failure state and MCP arguments/result against an incomplete observed step", () => {
+  const historicalSettled = pasoDe("mcp__danil__send_message", "cnv_1", {
+    corriendo: false,
+    ok: false,
+    mcpApp: {
+      server: "danil",
+      tool: "send_message",
+      arguments: { conversation_id: "cnv_1", text: "Hola" },
+      result: { error: "window_expired" },
+    },
+  });
+  const observedIncomplete = pasoDe("mcp__danil__send_message", "cnv_1", {
+    id: "mcp-1",
+    corriendo: true,
+    ok: null,
+    mcpApp: { server: "danil", tool: "send_message" },
+  });
+  const observedRun = {
+    key: "ws:s:activity:1",
+    anchor: null,
+    anchorIndex: 2,
+    active: true,
+    startedAt: 1_000,
+    durationMs: null,
+    messages: [{ role: "system", text: "cnv_1", meta: "usó", paso: observedIncomplete }],
+  };
+
+  for (const blocks of [
+    // Historical settled BEFORE incomplete observed
+    [
+      { tipo: "msg" as const, i: 0, msg: { role: "user", text: "envia" } },
+      { tipo: "pasos" as const, i: 1, pasos: [historicalSettled] },
+      { tipo: "pasos" as const, i: 2, pasos: [], activity: observedRun, observedActivity: true },
+    ],
+    // Incomplete observed BEFORE historical settled
+    [
+      { tipo: "msg" as const, i: 0, msg: { role: "user", text: "envia" } },
+      { tipo: "pasos" as const, i: 1, pasos: [], activity: { ...observedRun, anchorIndex: 1 }, observedActivity: true },
+      { tipo: "pasos" as const, i: 2, pasos: [historicalSettled] },
+    ],
+  ]) {
+    const consolidated = consolidateTurnActivities(blocks);
+    const steps = consolidated[1].activity!.messages.map((m) => m.paso).filter(Boolean);
+    assert.equal(steps.length, 1);
+    assert.equal(steps[0]!.id, "mcp-1");
+    assert.equal(steps[0]!.corriendo, false, "settled completion must never regress to running");
+    assert.equal(steps[0]!.ok, false, "settled failure must never be overwritten by null");
+    assert.deepEqual(steps[0]!.mcpApp?.arguments, { conversation_id: "cnv_1", text: "Hola" });
+    assert.deepEqual(steps[0]!.mcpApp?.result, { error: "window_expired" });
+  }
+});
+
 test("single activity dropdown guard: RegistroDeTrabajo is rendered in exactly one place in packages/features/chat/src", () => {
   const root = join(import.meta.dirname, "../../../../packages/features/chat/src");
   const hits: string[] = [];
