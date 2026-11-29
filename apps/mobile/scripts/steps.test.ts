@@ -405,7 +405,7 @@ test("el razonamiento en vivo se conserva separado del texto y mantiene frontera
   assert.equal(idLines[0].kind === "reasoning" ? idLines[0].text : null, "Parte 1 y 2");
 });
 
-test("dos herramientas con mismo nombre se cierran por id y se reconcilian 1 a 1 contra el historial", () => {
+test("dos herramientas con mismo nombre se cierran por id y se reconcilian 1 a 1 en relecturas sucesivas", () => {
   let live = applyLive([], { kind: "tool", id: "c1", text: "Read", target: "same.ts", segment_id: "s1" });
   live = applyLive(live, { kind: "tool", id: "c2", text: "Read", target: "same.ts", segment_id: "s1" });
   live = applyLive(live, { kind: "tool_done", id: "c1", text: "Read", ok: true, segment_id: "s1" });
@@ -413,10 +413,90 @@ test("dos herramientas con mismo nombre se cierran por id y se reconcilian 1 a 1
   assert.equal(steps[0].running, false, "c1 cerró");
   assert.equal(steps[1].running, true, "c2 sigue corriendo");
 
-  const saved: Turn[] = [{ id: "s1", role: "agent", text: "", tools: [{ name: "Read", target: "same.ts", ok: true }] }];
-  const rest = liveAfterRead(live, live, { running: true, resync: true, saved });
-  assert.equal(rest.length, 1, "una herramienta guardada solo retira una viva");
-  assert.equal("step" in rest[0] ? rest[0].step.id : null, "c2");
+  const savedOne: Turn[] = [{ id: "s1", role: "agent", text: "", tools: [{ name: "Read", target: "same.ts", ok: true }] }];
+  const afterFirst = liveAfterRead(live, live, { running: true, resync: true, saved: savedOne });
+  assert.equal(afterFirst.length, 1, "una herramienta guardada solo retira una viva");
+  assert.equal("step" in afterFirst[0] ? afterFirst[0].step.id : null, "c2");
+
+  // Repetir la relectura con el mismo historial NO debe consumir c2 (ni corriendo ni recién cerrada sin persistir).
+  const afterSecond = liveAfterRead(afterFirst, afterFirst, { running: true, resync: true, saved: savedOne });
+  assert.equal(afterSecond.length, 1, "la segunda relectura conserva c2 corriendo");
+  assert.equal("step" in afterSecond[0] ? afterSecond[0].step.id : null, "c2");
+
+  const c2Done = applyLive(afterSecond, { kind: "tool_done", id: "c2", text: "Read", ok: true, segment_id: "s1" });
+  const afterThird = liveAfterRead(c2Done, c2Done, { running: true, resync: true, saved: savedOne });
+  assert.equal(afterThird.length, 1, "c2 cerrada pero aún no persistida sigue viva tras releer");
+
+  const savedBoth: Turn[] = [
+    {
+      id: "s1",
+      role: "agent",
+      text: "",
+      tools: [
+        { name: "Read", target: "same.ts", ok: true },
+        { name: "Read", target: "same.ts", ok: true },
+      ],
+    },
+  ];
+  assert.deepEqual(liveAfterRead(afterThird, afterThird, { running: true, resync: true, saved: savedBoth }), [], "cuando se guardan las dos, c2 sale de lo vivo");
+});
+
+test("razonamiento guardado y nuevo bloque vivo del mismo segmento no colisionan en clave y sobreviven a la persistencia", () => {
+  // 1. Llega el primer bloque vivo antes de guardarse.
+  let live = applyLive([], { kind: "reasoning", text: "Primero", segment_id: "s2" });
+  const beforeSave = works(workRuns([user("u")], live, true).live)[0].activity.filter((a) => a.kind === "reasoning");
+  assert.deepEqual(beforeSave.map((r) => r.key), ["s2:reasoning:0"]);
+
+  // 2. El primer bloque se persiste y sale de live; llega un segundo bloque vivo en el mismo segmento s2.
+  const savedFirst: Turn[] = [
+    user("u"),
+    {
+      id: "s2",
+      role: "agent",
+      text: "",
+      tools: [{ name: "Read", target: "a.ts", ok: true }],
+      pieces: [{ tool: 0 }],
+      reasoning: [{ text: "Primero", before_piece: 0 }],
+    },
+  ];
+  live = liveAfterRead(live, live, { running: true, resync: true, saved: savedFirst });
+  assert.deepEqual(live, []);
+  live = applyLive(live, { kind: "reasoning", text: "Segundo", segment_id: "s2" });
+
+  const mixed = workRuns(savedFirst, live, true);
+  const mixedReasoning = works([...mixed.lines, ...mixed.live]).flatMap((g) => g.activity.filter((a) => a.kind === "reasoning"));
+  assert.deepEqual(
+    mixedReasoning.map((r) => [r.key, r.text]),
+    [
+      ["s2:reasoning:0", "Primero"],
+      ["s2:reasoning:1", "Segundo"],
+    ],
+    "el bloque nuevo recibe s2:reasoning:1 sin colisionar con s2:reasoning:0",
+  );
+
+  // 3. Al persistirse el segundo bloque, ambas claves se conservan idénticas.
+  const savedBoth: Turn[] = [
+    user("u"),
+    {
+      id: "s2",
+      role: "agent",
+      text: "Listo",
+      tools: [{ name: "Read", target: "a.ts", ok: true }],
+      pieces: [{ tool: 0 }, { text: "Listo" }],
+      reasoning: [
+        { text: "Primero", before_piece: 0 },
+        { text: "Segundo", before_piece: 1 },
+      ],
+    },
+  ];
+  const final = works(workRuns(savedBoth, [], false).lines)[0].activity.filter((a) => a.kind === "reasoning");
+  assert.deepEqual(
+    final.map((r) => [r.key, r.text]),
+    [
+      ["s2:reasoning:0", "Primero"],
+      ["s2:reasoning:1", "Segundo"],
+    ],
+  );
 });
 
 test("múltiples relecturas con deltas intermedios no duplican texto ni razonamiento y preservan caché de runs previos", () => {

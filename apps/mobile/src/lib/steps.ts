@@ -362,6 +362,8 @@ function deriveRun(stretch: Stretch, pieces: readonly LivePiece[], open: boolean
     if (segment && line.kind === "message" && line.text) answers.push(line.text);
   };
 
+  const seenReasoningKeys = new Set<string>();
+  const savedReasoningBySegment = new Map<string, number>();
   const lastTurn = stretch.turns.at(-1)?.index;
   for (const { turn, index } of stretch.turns) {
     const decision = decisionOf(turn);
@@ -373,15 +375,27 @@ function deriveRun(stretch: Stretch, pieces: readonly LivePiece[], open: boolean
       workedMs += turn.duration_ms;
       worked = true;
     }
+    if (turn.id && turn.reasoning?.length) savedReasoningBySegment.set(turn.id, turn.reasoning.length);
     const key = turn.id ?? String(index);
     const stillRunning = open && index === lastTurn;
-    for (const line of linesOfTurn(turn, key, imagesOf(turn))) addLine(line.kind === "reasoning" && stillRunning ? { ...line, live: true } : line, isSegment(turn));
+    for (const line of linesOfTurn(turn, key, imagesOf(turn))) {
+      if (line.kind === "reasoning") seenReasoningKeys.add(line.key);
+      addLine(line.kind === "reasoning" && stillRunning ? { ...line, live: true } : line, isSegment(turn));
+    }
   }
   if (pieces.length) target = tail;
   for (const line of linesOfLive(pieces)) {
     if (line.key === "live") {
       seal();
       tail.push(line as ChatLine);
+    } else if (line.kind === "reasoning") {
+      const prefix = line.segmentId ?? "live";
+      let idx = line.segmentId ? (savedReasoningBySegment.get(line.segmentId) ?? 0) : 0;
+      let candidate = `${prefix}:reasoning:${idx}`;
+      while (seenReasoningKeys.has(candidate)) candidate = `${prefix}:reasoning:${++idx}`;
+      if (line.segmentId) savedReasoningBySegment.set(line.segmentId, idx + 1);
+      seenReasoningKeys.add(candidate);
+      addLine({ key: candidate, kind: "reasoning", text: line.text, durationMs: null, live: true }, false);
     } else addLine(line, false);
   }
   const observed = observations.reduce<LivePiece | undefined>((last, piece) => !last || (piece.order ?? 0) >= (last.order ?? 0) ? piece : last, undefined);

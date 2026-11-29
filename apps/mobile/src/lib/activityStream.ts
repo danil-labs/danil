@@ -22,7 +22,7 @@ export type LiveLine =
   | { key: "live"; kind: "message"; role: "agent"; text: string; images: string[]; attachments: string[] }
   | { key: string; kind: "progress"; text: string }
   | { key: string; kind: "steps"; rows: StepRow[] }
-  | { key: string; kind: "reasoning"; text: string; durationMs: null; live: true };
+  | { key: string; kind: "reasoning"; text: string; durationMs: null; live: true; segmentId?: string };
 
 export const stepOf = (name: string, target: string | null, ok: boolean | null = null, running = false): Step => ({
   kind: classify(name),
@@ -40,7 +40,15 @@ export const groupSteps = (steps: readonly Step[]): StepRow[] =>
   );
 
 type SavedSlot = { field: "reasoning" | "piece" | "text"; index: number };
-type Scope = { segmentId?: string; messageId?: string; order?: number; consumed?: number; savedAt?: SavedSlot };
+type Scope = {
+  segmentId?: string;
+  messageId?: string;
+  order?: number;
+  consumed?: number;
+  savedAt?: SavedSlot;
+  /** Ocurrencias ya guardadas en `turn.tools` que pertenecen a llamadas anteriores del mismo `(segmentId, name, target)`. */
+  savedBefore?: number;
+};
 
 export type LivePiece = Scope & ({ text: string } | { step: Step } | { reasoning: { key: string; text: string } });
 
@@ -115,7 +123,11 @@ export function applyLive(
       running: event.kind === "tool",
       ok: event.kind === "tool_done" ? (event.ok ?? null) : null,
     };
-    const piece: LivePiece = { ...scope, step };
+    const piece: LivePiece = {
+      ...scope,
+      ...(previous?.savedBefore ? { savedBefore: previous.savedBefore } : {}),
+      step,
+    };
     return index < 0 ? [...live, piece] : live.map((p, i) => (i === index ? piece : p));
   }
 
@@ -184,8 +196,11 @@ export function liveAfterRead(
         const count = (turn.tools ?? []).filter(
           (tool) => (tool.name ?? "") === piece.step.name && (tool.target ?? null) === piece.step.target,
         ).length;
-        const used = usedTools.get(key) ?? 0;
-        if (used >= count) return [piece];
+        const used = Math.max(usedTools.get(key) ?? 0, piece.savedBefore ?? 0);
+        if ((read.running && piece.step.running) || used >= count) {
+          const floor = Math.max(piece.savedBefore ?? 0, count);
+          return [floor > 0 ? { ...piece, savedBefore: floor } : piece];
+        }
         usedTools.set(key, used + 1);
         return [];
       }
@@ -287,7 +302,14 @@ export function linesOfLive(live: readonly LivePiece[]): LiveLine[] {
     if ("reasoning" in piece) {
       const text = piece.reasoning.text.slice(piece.consumed ?? 0);
       if (text.trim()) {
-        out.push({ key: piece.reasoning.key, kind: "reasoning", text, durationMs: null, live: true });
+        out.push({
+          key: piece.reasoning.key,
+          kind: "reasoning",
+          text,
+          durationMs: null,
+          live: true,
+          ...(piece.segmentId ? { segmentId: piece.segmentId } : {}),
+        });
       }
       return;
     }
