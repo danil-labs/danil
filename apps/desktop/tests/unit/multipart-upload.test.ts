@@ -270,3 +270,10 @@ test("Desk → remote: what does not fit in bytes goes through `large` when both
   assert.deepEqual(out, ["/vm/a.png", "/vm/attachments/x/video.mov"]);
   assert.deepEqual(calls, ["save a.png", "large /mac/video.mov", "prepare /vm/a.png,/vm/attachments/x/video.mov"]);
 });
+
+test("upload ids as long as workspaces emits them (base64url up to 8192) are accepted", () => {
+  const id = "A".repeat(2000);
+  assert.equal(uploadWorkspaceOf(`/v1/workspaces/42/uploads/${id}/complete`), "42");
+  assert.ok(isUploadRoute("GET", `/v1/workspaces/42/uploads/${id}`));
+  assert.ok(!isUploadRoute("GET", `/v1/workspaces/42/uploads/${"A".repeat(8193)}`));
+});

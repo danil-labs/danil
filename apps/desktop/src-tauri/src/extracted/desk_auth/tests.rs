@@ -710,6 +710,15 @@ fn task_file_uploads_are_callable_and_carry_their_workspace() {
     ] {
         assert!(!allowed(m, p), "{m} {p}");
     }
+    let long_id = "A".repeat(2000);
+    assert!(allowed(
+        "GET",
+        &format!("/v1/workspaces/42/uploads/{long_id}")
+    ));
+    assert!(!allowed(
+        "GET",
+        &format!("/v1/workspaces/42/uploads/{}", "A".repeat(8193))
+    ));
     assert_eq!(
         session::upload_workspace("https://edge.danil.ai/v1/workspaces/42/uploads/up_1/parts"),
         Some("42")
