@@ -1,7 +1,7 @@
 {
   "version": 1,
   "name": "attachment_url",
-  "description": "Archivos de tareas sin límite de tamaño (terminus-workspace docs/plans/2026-11-29-archivos-sin-limite.md): el motor trae un archivo de una URL prefirmada de S3 a <workspace>/attachments/ (attachment_fetch_*) y sube un rango de un archivo suyo a una URL de parte (attachment_upload_part). Copia del manifiesto del motor; fuera del hash de compatibilidad (status.contract).",
+  "description": "Adjuntos sin tope de tamaño: el motor baja en segundo plano una URL GET prefirmada del bucket de subidas de las tareas (danil-task-uploads-*) a <workspace>/attachments/<id>/ y sube un tramo de un archivo de esta máquina a una URL PUT prefirmada. Solo https a esos hosts, sin redirecciones; el único límite es el disco (detail disk_quota_exceeded). Fuera del hash de compatibilidad (status.contract).",
   "features": [
     "attachment_url_v1"
   ],
@@ -11,7 +11,7 @@
       "channel": null,
       "kind": "invoke",
       "name": "attachment_fetch_start",
-      "output": "-> Result < AttachmentFetchStarted , Failure >",
+      "output": "-> Result < FetchStarted , Failure >",
       "parameters": [
         {
           "key": "url",
@@ -46,7 +46,7 @@
       "channel": null,
       "kind": "invoke",
       "name": "attachment_fetch_status",
-      "output": "-> Result < AttachmentFetchStatus , Failure >",
+      "output": "-> FetchStatus",
       "parameters": [
         {
           "key": "id",
@@ -66,7 +66,7 @@
       "channel": null,
       "kind": "invoke",
       "name": "attachment_fetch_cancel",
-      "output": "-> Result < () , Failure >",
+      "output": "",
       "parameters": [
         {
           "key": "id",
@@ -86,7 +86,7 @@
       "channel": null,
       "kind": "invoke",
       "name": "attachment_upload_part",
-      "output": "-> Result < AttachmentUploadedPart , Failure >",
+      "output": "-> Result < UploadedPart , Failure >",
       "parameters": [
         {
           "key": "path",

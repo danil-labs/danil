@@ -113,6 +113,13 @@ export const APP_ACTIONS = [
   "guardar_imagen_pegada",
   "guardar_adjunto",
   "prepare_attachments",
+  // Archivos de cualquier tamaño (`attachment_url_v1`): la máquina baja de una
+  // URL prefirmada del bucket de subidas y sube tramos a S3; los bytes nunca
+  // pasan por el relay.
+  "attachment_fetch_start",
+  "attachment_fetch_status",
+  "attachment_fetch_cancel",
+  "attachment_upload_part",
   // Iniciar sesión en una cuenta de IA en otra máquina (enlace y código) y cerrarla.
   "add_account",
   "rename_account",

@@ -27,6 +27,14 @@ export type LargeAttachmentsDeps = {
   workspaceActivo: Accessor<string | null>;
 };
 
+/** El `what` del motor (`chat.attachments.fetch_failed`, `…upload_failed`) en la lengua de la ventana. */
+const FRASES_DEL_MOTOR = new Set(["chat.attachments.fetch_failed", "chat.attachments.upload_failed"]);
+function fraseDelMotor(what: unknown, name: string): string {
+  const w = what as { Frase?: unknown; clave?: unknown } | string | null | undefined;
+  const clave = typeof w === "string" ? w : typeof w?.Frase === "string" ? w.Frase : typeof w?.clave === "string" ? w.clave : "";
+  return t(FRASES_DEL_MOTOR.has(clave) ? clave : "chat.attachments.large_failed", { name });
+}
+
 export function createLargeAttachments(deps: LargeAttachmentsDeps) {
   const { deLaTarea, draftOptions, machines, pegadasEn, sessionId, workspaceActivo } = deps;
 
@@ -100,7 +108,7 @@ export function createLargeAttachments(deps: LargeAttachmentsDeps) {
       if (e instanceof FetchFailure) {
         // La cuota de disco del plan, nunca «archivo demasiado grande».
         if (e.detail === "disk_quota_exceeded") throw { what: t("chat.attachments.disk_full"), detail: e.detail };
-        throw { what: e.what ?? t("chat.attachments.large_failed", { name: source.name }), detail: e.detail };
+        throw { what: fraseDelMotor(e.what, source.name), detail: e.detail };
       }
       throw e;
     }
@@ -134,8 +142,9 @@ export function createLargeAttachments(deps: LargeAttachmentsDeps) {
         return etag;
       } catch (e) {
         // El motor ya reintentó los 5xx y los cortes; una URL vencida se pide otra vez.
-        const status = Number((e as { status?: unknown } | null)?.status ?? 0);
-        throw Object.assign(new Error("part_put_failed"), { status, expired: status === 403 || (e as { detail?: unknown } | null)?.detail === "url_expired" });
+        const detail = String((e as { detail?: unknown } | null)?.detail ?? "");
+        const status = Number(/^http_(\d+)$/.exec(detail)?.[1] ?? (e as { status?: unknown } | null)?.status ?? 0);
+        throw Object.assign(new Error("part_put_failed"), { status, detail, expired: status === 403 });
       }
     };
     return porPartes(source, put, destino, {}, () => {});
