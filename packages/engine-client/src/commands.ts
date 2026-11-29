@@ -120,6 +120,11 @@ export const APP_ACTIONS = [
   "attachment_fetch_status",
   "attachment_fetch_cancel",
   "attachment_upload_part",
+  // Descargas de cualquier tamaño (`download_url_v1`): la máquina sube un tramo
+  // de una versión sellada o de un archivo del árbol directo a una URL PUT
+  // prefirmada del bucket de subidas; el navegador baja de la URL GET.
+  "artifact_upload_part",
+  "tree_upload_part",
   // Iniciar sesión en una cuenta de IA en otra máquina (enlace y código) y cerrarla.
   "add_account",
   "rename_account",
