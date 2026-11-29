@@ -17,6 +17,8 @@ import { useTheme } from "./theme";
 
 const SPRING = { damping: 18, stiffness: 280, mass: 0.75 } as const;
 const ITEM_STEP = 48;
+const BUTTON_SIZE = 44;
+const VEIL_MARGIN = 12;
 
 export type HeaderDialAction = {
   id: string;
@@ -32,8 +34,7 @@ export type HeaderDialAction = {
 /**
  * Right-hand header speed-dial:
  *   - Bare icon trigger (`[⊞]` ↔ `[✕]`) inside a full 44×44 transparent hit area.
- *   - When open, fades in a soft blurred veil over the chat so the 3 bare vertical
- *     icons (`[🔍]`, `[⑂]`, `[📁]`) stay 100% legible without any boxes or fills.
+ *   - A local decorative veil keeps the icons legible without blocking chat scrolling.
  */
 export function HeaderToolsDial({
   actions,
@@ -77,30 +78,23 @@ export function HeaderToolsDial({
     opacity: veilOpacity.value,
   }));
 
-  const veilColor = theme.dark ? "rgba(12, 12, 14, 0.72)" : "rgba(250, 250, 248, 0.78)";
+  const veilColor = theme.dark ? "rgba(12, 12, 14, 0.4)" : "rgba(250, 250, 248, 0.4)";
 
   return (
     <View style={styles.anchor} pointerEvents="box-none">
       {veilMounted ? (
         <Animated.View
-          pointerEvents={open ? "auto" : "none"}
+          testID="header-tools-veil"
+          pointerEvents="none"
           style={[
             styles.blurVeil,
             scrimStyle,
-            { backgroundColor: veilColor },
+            { backgroundColor: veilColor, height: ITEM_STEP * actions.length + BUTTON_SIZE + VEIL_MARGIN * 2 },
             Platform.OS === "web"
-              ? ({ backdropFilter: "blur(8px)", WebkitBackdropFilter: "blur(8px)" } as object)
+              ? ({ backdropFilter: "blur(4px)", WebkitBackdropFilter: "blur(4px)" } as object)
               : null,
           ]}
-        >
-          <Pressable
-            testID="header-tools-backdrop"
-            accessibilityRole="button"
-            accessibilityLabel={t("task.tools.close_menu")}
-            onPress={close}
-            style={StyleSheet.absoluteFill}
-          />
-        </Animated.View>
+        />
       ) : null}
 
       <Pressable
@@ -203,35 +197,32 @@ function DialFloatingItem({
 const styles = StyleSheet.create({
   anchor: {
     position: "relative",
-    width: 44,
-    height: 44,
+    width: BUTTON_SIZE,
+    height: BUTTON_SIZE,
     alignItems: "center",
     justifyContent: "center",
     zIndex: 50,
   },
-  blurVeil:
-    Platform.OS === "web"
-      ? ({ position: "fixed", top: 0, left: 0, right: 0, bottom: 0, zIndex: 40 } as object)
-      : {
-          position: "absolute",
-          top: -1200,
-          left: -1200,
-          right: -1200,
-          bottom: -1200,
-          zIndex: 40,
-        },
+  blurVeil: {
+    position: "absolute",
+    top: -VEIL_MARGIN,
+    right: -VEIL_MARGIN,
+    width: BUTTON_SIZE + 64 + VEIL_MARGIN * 2,
+    borderRadius: 32,
+    zIndex: 40,
+  },
   triggerBtn: {
-    width: 44,
-    height: 44,
+    width: BUTTON_SIZE,
+    height: BUTTON_SIZE,
     alignItems: "center",
     justifyContent: "center",
     zIndex: 70,
   },
   stack: {
     position: "absolute",
-    top: 48,
+    top: ITEM_STEP,
     right: 0,
-    width: 44,
+    width: BUTTON_SIZE,
     alignItems: "center",
     zIndex: 60,
   },
@@ -241,8 +232,8 @@ const styles = StyleSheet.create({
     right: 0,
   },
   itemBtn: {
-    width: 44,
-    height: 44,
+    width: BUTTON_SIZE,
+    height: BUTTON_SIZE,
     alignItems: "center",
     justifyContent: "center",
   },
