@@ -17,10 +17,12 @@ import {
   answerQuestion,
   chatBackgroundOf,
   coalesced,
+  createTask,
   injectIntoTask,
   loadTask,
   loadTurns,
   markSeen,
+  prepareContinuation,
   respondPermission,
   runShell,
   sendToTask,
@@ -49,9 +51,12 @@ import { useWorkspaces } from "../../../../../lib/workspaces";
 import { HistoryDetail } from "../../../../../ui/chat/HistoryDetail";
 import { ActivityDots } from "../../../../../ui/chat/ActivityIndicator";
 import { Attachments, MessageBody, toolImages } from "../../../../../ui/chat/Message";
+import { MessageFooter } from "../../../../../ui/chat/MessageFooter";
 import { ChatScopeContext } from "../../../../../ui/chat/scope";
 import { ReasoningRow, TurnStatus, WorkGroup } from "../../../../../ui/chat/Work";
+import { type OptimisticSend, canContinueFork, ownsForkOperation, settleOptimisticSend, shouldShowOptimisticUser } from "../../../../../lib/messageMeta";
 import { Composer, type ComposerChoice, type Submission } from "../../../../../ui/Composer";
+import { Sheet, SheetOption } from "../../../../../ui/Sheet";
 import { type Theme, useTheme } from "../../../../../ui/theme";
 import { Icon } from "../../../../../ui/Icon";
 import { openTask } from "../../../../../ui/components";
@@ -108,8 +113,23 @@ export default function TaskScreen() {
   const [live, setLive] = useState<readonly LivePiece[]>([]);
   const [note, setNote] = useState<string | null>(null);
   const [waking, setWaking] = useState(false);
-  // Lo que se mandó mientras la VM enciende: sin él, el mensaje desaparece el minuto o dos que tarda.
-  const [pending, setPending] = useState<string | null>(null);
+  // Lo que se acaba de enviar: se pinta al instante (0ms) en línea o mientras la VM enciende,
+  // y desaparece en cuanto el historial real trae el turno o si el envío falla.
+  const [optimisticSend, setOptimisticSend] = useState<OptimisticSend | null>(null);
+  const [forkTurnId, setForkTurnId] = useState<string | null>(null);
+  const [forking, setForking] = useState(false);
+  const forkingRef = useRef(false);
+  const mountedRef = useRef(true);
+  const screenFocusedRef = useRef(true);
+  const forkEpochRef = useRef(0);
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      forkingRef.current = false;
+      forkEpochRef.current += 1;
+    };
+  }, []);
   // El CLI confirmado que se aplicará al enviar (`provider_handoff_v1`), atado a su tarea.
   const [pendingHandover, setPendingHandover] = useState<PendingHandover | null>(null);
   const [background, setBackground] = useState<Backdrop | null>(null);
@@ -241,6 +261,7 @@ export default function TaskScreen() {
     if (keyNow.current !== asked) return;
     window.accept(next.session.turns, next.session.history, { reading: !follow.current.following });
     setView(next);
+    setOptimisticSend((cur) => settleOptimisticSend(cur, window.loaded?.turns ?? next.session.turns));
     putLive(liveAfterRead(liveNow.current, before, { running: next.running, resync, saved: next.session.turns }));
   };
   const loadNow = useRef(load);
@@ -258,6 +279,11 @@ export default function TaskScreen() {
     pager.current = null;
     setHistory(null);
     setOlder("idle");
+    setOptimisticSend(null);
+    setForkTurnId(null);
+    setForking(false);
+    forkingRef.current = false;
+    forkEpochRef.current += 1;
     setPendingHandover(null);
     putLive([]);
     setReasoning(new Set());
@@ -320,15 +346,36 @@ export default function TaskScreen() {
   const sheetOpened = useRef(false);
   useFocusEffect(
     useCallback(() => {
+      screenFocusedRef.current = true;
       // El primer foco es la apertura, que ya lee arriba.
       if (focused.current && !sheetOpened.current) reread.current(false);
       focused.current = true;
       sheetOpened.current = false;
+      return () => {
+        screenFocusedRef.current = false;
+        forkEpochRef.current += 1;
+        forkingRef.current = false;
+        setForkTurnId(null);
+        setForking(false);
+      };
     }, []),
   );
   useEffect(() => {
     const sub = AppState.addEventListener("change", (state) => state === "active" && reread.current(true));
-    return () => sub.remove();
+    if (Platform.OS !== "web" || typeof document === "undefined" || typeof window === "undefined") {
+      return () => sub.remove();
+    }
+    const onVisible = () => {
+      if (document.visibilityState === "visible") reread.current(true);
+    };
+    const onOnline = () => reread.current(true);
+    document.addEventListener("visibilitychange", onVisible);
+    window.addEventListener("online", onOnline);
+    return () => {
+      sub.remove();
+      document.removeEventListener("visibilitychange", onVisible);
+      window.removeEventListener("online", onOnline);
+    };
   }, []);
 
   useEffect(
@@ -370,7 +417,6 @@ export default function TaskScreen() {
       return false;
     } finally {
       setWaking(false);
-      setPending(null);
     }
   }
 
@@ -405,25 +451,68 @@ export default function TaskScreen() {
   askOlderNow.current = askOlder;
 
   /** Enviar desde el cuadro: un mensaje abre otro turno; `!` corre el comando en la carpeta. */
-  const submit = (s: Submission) => {
+  const submit = async (s: Submission) => {
     // Mandar es volver al final: lo que se acaba de escribir va abajo, como en el escritorio.
     toEnd();
-    if (!s.shell && host?.canAct() === "wakes" && host.power() !== "on") setPending(s.prompt);
-    return act(() =>
-      sendWithHandover<unknown>({
-        shell: s.shell,
+    if (s.shell) {
+      return act(() =>
+        sendWithHandover<unknown>({
+          shell: true,
+          pending: pendingHandover?.to ?? null,
+          from: view?.session.provider ?? null,
+          to: s.provider,
+          consent: (provider) => setSessionProvider(host!, workspace, folder, id, provider),
+          // El consentimiento ya está escrito: el pendiente no sobrevive aunque el turno falle después.
+          onConsent: () => setPendingHandover(null),
+          send: () => runShell(host!, workspace, { folder, session: id, command: s.command, provider: s.provider, model: s.model, effort: s.effort, permissionMode: s.permissionMode }),
+        }),
+      );
+    }
+    if (!host) return false;
+    setNote(null);
+    const wakes = host.canAct() === "wakes" && host.power() !== "on";
+    if (wakes) setWaking(true);
+    const sendId = Crypto.randomUUID();
+    const askedKey = keyNow.current;
+    const currentTurns = pager.current?.scope === pagerScope ? (pager.current.pager.loaded?.turns ?? NO_TURNS) : NO_TURNS;
+    setOptimisticSend({
+      id: sendId,
+      prompt: s.prompt,
+      attachments: s.attachments,
+      startedAt: Date.now(),
+      baselineCount: currentTurns.length,
+      lastTurnId: currentTurns.at(-1)?.id ?? null,
+      acked: false,
+    });
+    try {
+      await sendWithHandover<unknown>({
+        shell: false,
         pending: pendingHandover?.to ?? null,
         from: view?.session.provider ?? null,
         to: s.provider,
-        consent: (provider) => setSessionProvider(host!, workspace, folder, id, provider),
+        consent: (provider) => setSessionProvider(host, workspace, folder, id, provider),
         // El consentimiento ya está escrito: el pendiente no sobrevive aunque el turno falle después.
         onConsent: () => setPendingHandover(null),
-        send: () =>
-          s.shell
-            ? runShell(host!, workspace, { folder, session: id, command: s.command, provider: s.provider, model: s.model, effort: s.effort, permissionMode: s.permissionMode })
-            : sendToTask(host!, workspace, folder, id, { ...s, clientMessageId: Crypto.randomUUID() }),
-      }),
-    );
+        send: () => sendToTask(host, workspace, folder, id, { ...s, clientMessageId: sendId }),
+      });
+      if (keyNow.current !== askedKey) return true;
+      setOptimisticSend((cur) => (cur?.id === sendId ? { ...cur, acked: true } : cur));
+      if (wakes) {
+        await refresh();
+      } else {
+        // Con la máquina ya encendida, no bloqueamos el cuadro esperando los 4 RPC de `loadTask`:
+        // el turno ya está en marcha en el motor y `load()` reconcilia el optimista cuando el
+        // historial confirma la persistencia (una lectura anterior no lo borra).
+        void refresh().catch(fail);
+      }
+      return true;
+    } catch (error) {
+      setOptimisticSend((cur) => (cur?.id === sendId ? null : cur));
+      fail(error);
+      return false;
+    } finally {
+      if (wakes) setWaking(false);
+    }
   };
   // Lo elegido en el chip: «Reintentar» reenvía con ese modelo, como la ventana.
   const choice = useRef<ComposerChoice | null>(null);
@@ -743,16 +832,93 @@ export default function TaskScreen() {
     if (!next.delete(key)) next.add(key);
     return next;
   }), []);
+  const requestFork = useCallback((turnId: string) => {
+    setForkTurnId(turnId);
+  }, []);
+  const runFork = async (mode: "full" | "focused") => {
+    if (!host || !view || !forkTurnId || forking || forkingRef.current) return;
+    const turnId = forkTurnId;
+    const startedKey = keyNow.current;
+    const startedEpoch = ++forkEpochRef.current;
+    const forkState = () => ({
+      mounted: mountedRef.current,
+      focused: screenFocusedRef.current,
+      currentKey: keyNow.current,
+      startedKey,
+      currentEpoch: forkEpochRef.current,
+      startedEpoch,
+    });
+    const ownsOp = () => ownsForkOperation(forkState());
+    const stillHere = () => canContinueFork(forkState());
+    forkingRef.current = true;
+    setForking(true);
+    setNote(null);
+    try {
+      const context = await prepareContinuation(host, workspace, folder, id, turnId);
+      if (!stillHere()) return;
+      const defaults = taskDefaults(view);
+      const prompt =
+        mode === "focused"
+          ? t("chat.continuation.focused_prompt", {
+              path: context.path,
+              prompt: context.last_prompt,
+              reply: context.last_reply,
+            })
+          : t("chat.continuation.full_prompt", { path: context.path });
+      const nextId = await createTask(host, workspace, {
+        folder,
+        prompt,
+        provider: defaults.provider,
+        model: defaults.model,
+        agent: view.session.agent ?? null,
+        space: taskRow?.space ?? null,
+        permissionMode: view.session.permission_mode ?? workspaceMode ?? null,
+        attachments: [context.path],
+        sources: context.sources,
+        excludedSources: context.excluded_sources,
+      });
+      if (!stillHere()) return;
+      setForkTurnId(null);
+      void reload();
+      openTask(host.id, workspace, folder, nextId);
+    } catch (error) {
+      if (!ownsOp()) return;
+      setForkTurnId(null);
+      fail(error);
+    } finally {
+      if (ownsOp()) {
+        forkingRef.current = false;
+        setForking(false);
+      }
+    }
+  };
   const cached = cachedNote ? <Text style={[styles.banner, { color: theme.textMuted, backgroundColor: theme.muted }]}>{cachedNote}</Text> : undefined;
   const reachability = taskScreenReachability({ machinesReady, contextReady, fleet, hasHost: Boolean(host), hasView: Boolean(view) });
   const liveWorkRunning = running && [...thread.lines, ...liveLines].some((line) => line.kind === "work" && line.live);
+  const showOptimisticUser = shouldShowOptimisticUser(optimisticSend, turns);
+  const effectiveRunning = running || Boolean(optimisticSend?.acked);
+  const statusSince = running ? since : optimisticSend?.startedAt ?? null;
+  const canFork = Boolean(host && view && !asleep && !effectiveRunning && !waking && !optimisticSend);
+  const sessionProvider = view?.session.provider ?? null;
   const liveFooter = (
           <View style={styles.footer}>
+            {showOptimisticUser && optimisticSend ? (
+              <Bubble
+                line={{ key: "pending", kind: "message", role: "user", text: optimisticSend.prompt, images: [], attachments: [...(optimisticSend.attachments ?? [])] }}
+                theme={theme}
+              />
+            ) : null}
             {liveLines.map((line) => (
-              <Row key={line.key} line={line} theme={theme} needle={needle} paused={waiting} onOpen={openWork} streaming={line.key === "live"} expanded={line.kind === "work" || line.kind === "reasoning" ? reasoning : undefined} fallbackLabel={line.kind === "work" && line.live ? liveFallbackLabel : undefined} onToggleReasoning={toggleReasoning} />
+              <Row key={line.key} line={line} theme={theme} needle={needle} paused={waiting} onOpen={openWork} streaming={line.key === "live"} expanded={line.kind === "work" || line.kind === "reasoning" ? reasoning : undefined} fallbackLabel={line.kind === "work" && line.live ? liveFallbackLabel : undefined} onToggleReasoning={toggleReasoning} sessionProvider={sessionProvider} />
             ))}
-            {waiting || (running && !streaming && !liveWorkRunning) ? <TurnStatus fallbackLabel={liveFallbackLabel} run={lastRun} since={since} waiting={waiting} /> : null}
-            {pending && waking ? <Bubble line={{ key: "pending", kind: "message", role: "user", text: pending, images: [], attachments: [] }} theme={theme} /> : null}
+            {waiting || ((running || Boolean(optimisticSend)) && !streaming && !liveWorkRunning) ? (
+              <TurnStatus
+                fallbackLabel={running ? liveFallbackLabel : undefined}
+                run={running ? lastRun : undefined}
+                since={statusSince}
+                waiting={waiting}
+              />
+            ) : null}
             {wakingNote ? <Text style={{ color: theme.textMuted }}>{wakingNote}</Text> : null}
             {asleepNote ? <Text style={{ color: theme.textMuted }}>{asleepNote}</Text> : null}
           </View>
@@ -776,7 +942,7 @@ export default function TaskScreen() {
         id={id}
         task={taskRow ?? undefined}
         tasks={machineTasks}
-        running={running || waking}
+        running={effectiveRunning || waking}
         onOpenDrawer={() => setDrawerOpen(true)}
         onChanged={() => { void reload(); }}
         onFinished={() => { void reload(); router.replace("/"); }}
@@ -885,7 +1051,7 @@ export default function TaskScreen() {
         maintainVisibleContentPosition={Platform.OS === "web" ? { minIndexForVisible: 0 } : { minIndexForVisible: 0, autoscrollToTopThreshold: MARGIN }}
         renderItem={({ item }) => {
           const isExpandable = item.kind === "work" || item.kind === "reasoning";
-          const row = <Row line={item} theme={theme} needle={needle} paused={waiting} onOpen={openWork} onQuickReply={item.key === lastAgent && !running && !asleep ? quickReply : undefined} onRetry={retryable && item.key === retryable.key && !running && !asleep && !waking ? () => retry(retryable.prompt) : undefined} expanded={isExpandable ? reasoning : undefined} fallbackLabel={item.kind === "work" && item.live ? liveFallbackLabel : undefined} onToggleReasoning={toggleReasoning} />;
+          const row = <Row line={item} theme={theme} needle={needle} paused={waiting} onOpen={openWork} onQuickReply={item.key === lastAgent && !effectiveRunning && !asleep ? quickReply : undefined} onRetry={retryable && item.key === retryable.key && !effectiveRunning && !asleep && !waking ? () => retry(retryable.prompt) : undefined} expanded={isExpandable ? reasoning : undefined} fallbackLabel={item.kind === "work" && item.live ? liveFallbackLabel : undefined} onToggleReasoning={toggleReasoning} sessionProvider={sessionProvider} canFork={canFork} forking={forking} onFork={requestFork} />;
           return Platform.OS === "web" ? <View nativeID={`chat-row:${encodeURIComponent(webScope)}:${item.key}`}>{row}</View> : row;
         }}
         onEndReached={Platform.OS === "web" || needle ? undefined : () => void askOlder()}
@@ -951,7 +1117,7 @@ export default function TaskScreen() {
           const from = view?.session.provider ?? null;
           setPendingHandover(provider && from ? { to: provider, from, task: transferKey } : null);
         }}
-        running={running}
+        running={effectiveRunning}
         disabled={asleep || waking || !view}
         placeholder={w("chat.composer.placeholder.next")}
         onSubmit={submit}
@@ -974,6 +1140,31 @@ export default function TaskScreen() {
         machineLabelOf={(hostId) => hosts.find((h) => h.id === hostId)?.label ?? hostId}
         onClose={() => setSubtasksOpen(false)}
       />
+      <Sheet
+        visible={forkTurnId !== null}
+        title={t("chat.continuation.title")}
+        onClose={() => !forking && setForkTurnId(null)}
+      >
+        <View testID="fork-sheet">
+          <Text style={[styles.forkDesc, { color: theme.textMuted }]}>
+            {t("chat.continuation.description")}
+          </Text>
+          <SheetOption
+            testID="fork-full"
+            icon="git-fork"
+            label={t("chat.continuation.full")}
+            disabled={forking}
+            onPress={() => void runFork("full")}
+          />
+          <SheetOption
+            testID="fork-focused"
+            icon="git-fork"
+            label={t("chat.continuation.focused")}
+            disabled={forking}
+            onPress={() => void runFork("focused")}
+          />
+        </View>
+      </Sheet>
       <MobileDrawer
         visible={drawerOpen}
         onClose={() => setDrawerOpen(false)}
@@ -1014,7 +1205,7 @@ const MONO = Platform.select({ ios: "Menlo", default: "monospace" });
 const EMPTY_EXPANDED: ReadonlySet<string> = new Set();
 
 /** Una línea solo se repinta si cambia: `linesOf` le deja el mismo objeto a la que no cambió. */
-const Row = memo(function Row({ line, theme, needle, paused, onOpen, streaming, onQuickReply, onRetry, expanded, fallbackLabel, onToggleReasoning }: { line: ChatLine; theme: Theme; needle: string; paused: boolean; onOpen: (line: WorkLine, at: number, find: string | null) => void; streaming?: boolean; onQuickReply?: (prompt: string) => Promise<boolean>; onRetry?: () => void; expanded?: ReadonlySet<string>; fallbackLabel?: string; onToggleReasoning: (key: string) => void }) {
+const Row = memo(function Row({ line, theme, needle, paused, onOpen, streaming, onQuickReply, onRetry, expanded, fallbackLabel, onToggleReasoning, sessionProvider, canFork, forking, onFork }: { line: ChatLine; theme: Theme; needle: string; paused: boolean; onOpen: (line: WorkLine, at: number, find: string | null) => void; streaming?: boolean; onQuickReply?: (prompt: string) => Promise<boolean>; onRetry?: () => void; expanded?: ReadonlySet<string>; fallbackLabel?: string; onToggleReasoning: (key: string) => void; sessionProvider?: string | null; canFork?: boolean; forking?: boolean; onFork?: (turnId: string) => void }) {
   if (line.kind === "reasoning") return <ReasoningRow line={line} open={Boolean(expanded?.has(line.key))} onToggle={onToggleReasoning} />;
   if (line.kind === "work") return <WorkGroup line={line} needle={needle} paused={paused} onOpen={onOpen} expanded={expanded ?? EMPTY_EXPANDED} onToggle={onToggleReasoning} fallbackLabel={fallbackLabel} />;
   if (line.kind === "progress")
@@ -1028,7 +1219,7 @@ const Row = memo(function Row({ line, theme, needle, paused, onOpen, streaming, 
   if (line.kind === "shell") return <ShellRun command={line.command} output={line.output} exitCode={line.exitCode} theme={theme} />;
   if (line.kind === "message" && line.role === "system" && line.meta === "provider_handover") return <HandoverRow line={line} theme={theme} />;
   if (line.kind === "message" && line.role === "system" && (line.meta === "fallo" || line.meta === "cupo" || line.fallo)) return <FailureNotice line={line} theme={theme} onRetry={onRetry} />;
-  return <Bubble line={line} theme={theme} streaming={streaming} onQuickReply={onQuickReply} />;
+  return <Bubble line={line} theme={theme} streaming={streaming} onQuickReply={onQuickReply} sessionProvider={sessionProvider} canFork={canFork} forking={forking} onFork={onFork} />;
 });
 
 function say(key: string, vars?: Record<string, string | number>) {
@@ -1075,7 +1266,7 @@ function FailureNotice({ line, theme, onRetry }: { line: Extract<Line, { kind: "
   );
 }
 
-function Bubble({ line, theme, streaming, onQuickReply }: { line: Extract<Line, { kind: "message" }>; theme: Theme; streaming?: boolean; onQuickReply?: (prompt: string) => Promise<boolean> }) {
+function Bubble({ line, theme, streaming, onQuickReply, sessionProvider, canFork, forking, onFork }: { line: Extract<Line, { kind: "message" }>; theme: Theme; streaming?: boolean; onQuickReply?: (prompt: string) => Promise<boolean>; sessionProvider?: string | null; canFork?: boolean; forking?: boolean; onFork?: (turnId: string) => void }) {
   const from = line.from ?? null;
   const mine = line.role === "user" && !from;
   const system = line.role === "system";
@@ -1083,6 +1274,7 @@ function Bubble({ line, theme, streaming, onQuickReply }: { line: Extract<Line, 
   if (!line.text && !line.images.length && !line.attachments.length && !line.refs?.length) return null;
   // Como en la ventana: lo de la persona va en globo; la respuesta del agente, sin globo y a todo el ancho.
   const agent = line.role !== "user" && !system && !shell;
+  const showFooter = !streaming && !system && !shell && line.key !== "pending";
   const bubble = (
     <View
       style={
@@ -1093,7 +1285,7 @@ function Bubble({ line, theme, streaming, onQuickReply }: { line: Extract<Line, 
               from
                 ? [styles.incoming, { backgroundColor: theme.incomingBubble }]
                 : mine
-                  ? { alignSelf: "flex-end", backgroundColor: theme.userBubble, borderColor: theme.border }
+                  ? [styles.userBubbleInner, { backgroundColor: theme.userBubble, borderColor: theme.border }]
                   : { alignSelf: "stretch", backgroundColor: theme.surface, borderColor: theme.border },
               system ? { backgroundColor: theme.muted } : null,
             ]
@@ -1109,8 +1301,31 @@ function Bubble({ line, theme, streaming, onQuickReply }: { line: Extract<Line, 
         <MessageBody text={line.text} streaming={streaming} images={line.images} onQuickReply={onQuickReply} />
       ) : null}
       {line.refs?.map((reference) => <HistoryDetail key={`${reference.turn}${reference.pointer}`} reference={reference} turnId={line.turnId} />)}
+      {agent && showFooter ? (
+        <MessageFooter
+          role="agent"
+          text={line.text}
+          at={line.at}
+          turnId={line.turnId}
+          authorProvider={line.authorProvider}
+          sessionProvider={sessionProvider}
+          vendor={line.provider}
+          model={line.model}
+          canFork={canFork}
+          forking={forking}
+          onFork={onFork}
+        />
+      ) : null}
     </View>
   );
+  if (mine) {
+    return (
+      <View style={styles.userColumn}>
+        {bubble}
+        {showFooter ? <MessageFooter role="user" text={line.text} at={line.at} /> : null}
+      </View>
+    );
+  }
   if (!from) return bubble;
   // El input de un encargado u otra tarea va a la izquierda, con su cara y su firma encima del globo.
   const signature = [from.agent, from.task].filter(Boolean).join(" · ");
@@ -1130,6 +1345,7 @@ function Bubble({ line, theme, streaming, onQuickReply }: { line: Extract<Line, 
           {signature}
         </Text>
         {bubble}
+        {showFooter ? <MessageFooter role="user" incoming text={line.text} at={line.at} /> : null}
       </View>
     </View>
   );
@@ -1269,6 +1485,9 @@ const styles = StyleSheet.create({
   olderRow: { alignItems: "center", gap: 4, paddingVertical: 6 },
   pending: { flexGrow: 0, maxHeight: "55%", paddingHorizontal: 12, paddingBottom: 8 },
   bubble: { maxWidth: "92%", borderRadius: 14, padding: 10, borderWidth: StyleSheet.hairlineWidth },
+  userColumn: { alignSelf: "flex-end", alignItems: "flex-end", maxWidth: "92%" },
+  userBubbleInner: { maxWidth: "100%" },
+  forkDesc: { fontSize: TEXT.ui, lineHeight: 19, paddingHorizontal: 18, paddingBottom: 8 },
   incoming: { alignSelf: "flex-start", maxWidth: "100%", borderColor: "transparent", shadowColor: "#000", shadowOpacity: 0.08, shadowRadius: 2, shadowOffset: { width: 0, height: 1 }, elevation: 1 },
   incomingRow: { flexDirection: "row", alignItems: "flex-end", gap: 8, maxWidth: "88%", alignSelf: "flex-start" },
   incomingFace: { paddingBottom: 2 },
