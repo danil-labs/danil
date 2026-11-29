@@ -24,3 +24,6 @@ Exporta desde `src/index.ts`:
 - Fase 2.4: `DelegatedReference` y `DelegatedSkeleton` se mueven a `features/projects`; eliminar 131 imports cruzados hacia otras features (R3).
 - Fase 2.6: partir `src/screens/Chat.tsx` (3.843 líneas) en archivos menores a 400 líneas (R6).
 - Fuente y detalle: [INVENTORY.md](./INVENTORY.md).
+
+Los módulos `model/activityNarration.ts` y `activityPresentation.ts` adaptan los
+tipos de esta feature al núcleo puro compartido de `packages/ui/src/lib/chat`.

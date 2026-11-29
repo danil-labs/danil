@@ -13,3 +13,6 @@ export * from "../../ui/src/lib/chat/steps.ts";
 export * from "../../ui/src/lib/chat/table.ts";
 export * from "../../ui/src/lib/chat/tools.ts";
 export * from "../../ui/src/lib/chat/visual.ts";
+
+export * from "../../ui/src/lib/chat/activityNarration.ts";
+export * from "../../ui/src/lib/chat/activityPresentation.ts";
