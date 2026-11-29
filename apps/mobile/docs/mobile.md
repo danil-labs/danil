@@ -13,9 +13,12 @@ como la web.
 ## Navegación y actividad del chat
 
 El drawer de `src/ui/MobileDrawer.tsx` muestra Tus agentes antes de Proyectos,
-con secciones plegables para agentes, proyectos y tareas. Nueva tarea usa una
-superficie neutra; los avatares compactos muestran su nombre al hover o foco en
-web. El nombre humano y el logo del workspace vienen del catálogo del borde;
+con secciones plegables para agentes, proyectos y tareas. Cada tarjeta de tarea
+(en el drawer y en `TaskSubtasksSheet.tsx`) muestra su identidad en `TaskMark`
+(`AgentAvatar`, `TaskOrbit` si corre o `BrandMark` del proveedor, con icono de
+respaldo si falta el proveedor y punto de estado superpuesto). Nueva tarea usa
+una superficie neutra; los avatares compactos muestran su nombre al hover o foco
+en web. El nombre humano y el logo del workspace vienen del catálogo del borde;
 los proyectos y agentes incluyen los que no tienen tareas en el espacio actual.
 
 La cabecera conserva objetivos táctiles transparentes de 44 × 44. Al abrir las
@@ -25,10 +28,19 @@ El velo deja pasar los gestos para desplazar el chat con el menú abierto;
 la X y la selección de una
 herramienta lo cierran. El composer no incluye un selector adicional de agente.
 
-`src/ui/chat/Work.tsx` despliega las herramientas dentro del hilo sin perder el
-estado abierto al recibir eventos. «Ver actividad completa» abre la hoja
-existente con herramientas y notas de progreso en orden. El indicador y el
-texto de actividad móvil se adaptan en `src/ui/chat/ActivityIndicator.tsx`.
+`src/lib/activityStream.ts` y `src/lib/steps.ts` conservan `id`, `segment_id` y
+`message_id` del stream vivo, incorporan los eventos `reasoning` y respetan el
+ancla `before_piece` del historial (con respaldo explícito cuando falta, sin
+inventar orden). Las herramientas y el razonamiento del mismo turno se agrupan en
+orden cronológico en un solo desplegable con altura acotada y scroll interno
+(`src/ui/chat/Work.tsx`), sin perder notas de progreso, búsqueda ni el estado
+expandido al recibir eventos o releer. La presentación y narración viven en el
+adaptador puro `src/lib/activityLabels.ts` sobre el núcleo compartido
+`@terminus/chat`; las filas de pasos (`WorkRow.tsx`), razonamiento con Markdown
+(`ReasoningRow.tsx`), estado vivo (`TurnStatus.tsx`) y la hoja completa
+(`WorkSheet.tsx`) están separados por responsabilidad, con `ActivityIndicator.tsx`
+y `AnimatedChevron.tsx` para la animación. «Ver actividad completa» abre la hoja
+existente con herramientas y notas de progreso en orden.
 
 Evidencia de código: `danil-labs/danil` `62cac7ca3`, incluidas las entregas
 `4004bfdaf`, `2a64e17b8` y `b688a804e`. El despliegue se acredita por separado

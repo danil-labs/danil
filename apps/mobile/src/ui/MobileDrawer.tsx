@@ -588,7 +588,17 @@ export function MobileDrawer({
                             onClose();
                             openTask(task.host, task.workspace, task.folder, task.id);
                           }}
-                          leading={<TaskMark state={card.state} />}
+                          leading={
+                            <TaskMark
+                              state={card.state}
+                              identity={{
+                                agent: card.agent,
+                                provider: card.mark ?? card.provider ?? task.provider ?? null,
+                                host: task.host,
+                                folder: task.folder,
+                              }}
+                            />
+                          }
                           trailing={
                             <Text style={[styles.whenText, { color: theme.textMuted }]}>{when}</Text>
                           }
