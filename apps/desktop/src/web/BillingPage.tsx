@@ -5,7 +5,7 @@ import { createEffect, createResource, createSignal, onCleanup, Show, untrack } 
 import { render } from "solid-js/web";
 import { aplicarLengua, t } from "../lib/i18n";
 import { seguirElTema } from "../lib/theme";
-import { Button } from "../../../../packages/ui/src/Button";
+import { BillingLoading, BillingNotice } from "../../../../packages/session/src/BillingPageView";
 import { SessionLoading } from "./auth/SessionLoading";
 import { signInError, WorkosAuthPage } from "./auth/workos";
 import BillingPlan from "./BillingPlan";
@@ -177,23 +177,27 @@ function BillingPage(props: { options: WebSessionDeployment }) {
     <WorkosAuthPage loginUrl={api.loginUrl(home, authOrg())} error={returnError} onLogin={rememberBillingLogin} />
   }>
     <Show when={!profile.loading} fallback={<SessionLoading />}>
-      <main class="h-full overflow-y-auto bg-bg px-4 py-8 text-neutral-950">
-        <div class="mx-auto grid max-w-3xl gap-6">
-          <Show when={!profile.error} fallback={<div role="alert"><p>{t("web.billing_v2.error")}</p><Button onClick={retryProfile}>{t("web.computers.retry")}</Button></div>}>
-            <Show when={ready()} fallback={<Show when={orgError()} fallback={<p role="status">{t("web.billing_v2.loading")}</p>}>
-              <div role="alert"><p>{t("web.billing_v2.error")}</p><Button onClick={retryOrganizations}>{t("web.computers.retry")}</Button></div>
+      <main class="h-full overflow-y-auto bg-bg font-sans text-neutral-950 antialiased">
+        <div class="mx-auto grid w-[min(1180px,calc(100%-32px))] gap-8 pt-6 pb-16 sm:w-[min(1180px,calc(100%-48px))] sm:pt-10">
+          <nav class="flex min-w-0 items-center justify-between gap-3">
+            <a href={home} class="inline-flex min-h-9 items-center gap-2 text-body font-semibold tracking-[-0.01em] text-neutral-950 no-underline">Danil</a>
+            <Show when={active()?.name}>{name => <span class="min-w-0 truncate rounded-full border border-border-strong px-3 py-1 text-ui text-neutral-700">{name()}</span>}</Show>
+          </nav>
+          <Show when={!profile.error} fallback={<BillingNotice urgent message={t("web.billing_v2.error")} onRetry={retryProfile} />}>
+            <Show when={ready()} fallback={<Show when={orgError()} fallback={<BillingLoading />}>
+              <BillingNotice urgent message={t("web.billing_v2.error")} onRetry={retryOrganizations} />
             </Show>}>{current =>
-              <Show when={!returning} fallback={<section class="mx-auto grid w-full max-w-md gap-4 py-10">
+              <Show when={!returning} fallback={<section class="mx-auto grid w-full max-w-md gap-4 rounded-2xl border border-border bg-surface p-6 sm:my-10">
                 <CheckoutReturn api={personApi} onActive={select} machine={machine} plan={id => billingV2(transport, id).organization()}
                   confirmation={{ app: home, billing: billingHref(), desk: fromDesk }} />
               </section>}>
-              <Show when={current().error && !current().busy}><p role="alert">{t("web.billing_v2.error")}</p><Button onClick={() => { setAttemptedPersonal(undefined); setAttemptedRequested(undefined); void selection.load(); }}>{t("web.computers.retry")}</Button></Show>
-              <Show when={current().busy}><p role="status">{t("web.billing_v2.loading")}</p></Show>
-              <Show when={!current().busy && !current().error && current().active && !active()}><div role="alert"><p>{t("web.billing_v2.error")}</p><Button onClick={retryOrganizations}>{t("web.computers.retry")}</Button></div></Show>
+              <Show when={current().error && !current().busy}><BillingNotice urgent message={t("web.billing_v2.error")} onRetry={() => { setAttemptedPersonal(undefined); setAttemptedRequested(undefined); void selection.load(); }} /></Show>
+              <Show when={current().busy}><BillingLoading /></Show>
+              <Show when={!current().busy && !current().error && current().active && !active()}><BillingNotice urgent message={t("web.billing_v2.error")} onRetry={retryOrganizations} /></Show>
               <Show when={!current().busy && !current().error && (!current().active || active())}><Show when={active()} keyed fallback={
-                <BillingPlan api={personApi} fallbackPlan="free" role={() => ""} context={identifiedProfile()?.id ?? "unselected"} initialPlan={initialPlan} initialPromotion={initialPromotion} />
+                <BillingPlan api={personApi} personal fallbackPlan="free" role={() => ""} context={identifiedProfile()?.id ?? "unselected"} initialPlan={initialPlan} initialPromotion={initialPromotion} />
               }>{org =>
-                <BillingPlan api={billingV2(transport, org.id)} fallbackPlan={org.plan} role={() => org.role ?? ""} context={`${identifiedProfile()?.id ?? "unselected"}:${org.id}`} initialPlan={initialPlan} initialPromotion={initialPromotion} />
+                <BillingPlan api={billingV2(transport, org.id)} personal={isPersonal(org)} fallbackPlan={org.plan} role={() => org.role ?? ""} context={`${identifiedProfile()?.id ?? "unselected"}:${org.id}`} initialPlan={initialPlan} initialPromotion={initialPromotion} />
               }</Show></Show>
             </Show>}</Show>
           </Show>
