@@ -8,9 +8,12 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Turn } from "@terminus/protocol";
 import {
+  canContinueFork,
   formatReplyModel,
   formatTurnTimestamp,
+  isOptimisticSendPersisted,
   messageProviderMeta,
+  settleOptimisticSend,
   shouldShowOptimisticUser,
 } from "../src/lib/messageMeta.ts";
 import { linesOfTurn, workRuns } from "../src/lib/steps.ts";
@@ -141,4 +144,62 @@ test("shouldShowOptimisticUser oculta el globo al llegar el turno real, incluso 
   };
   assert.equal(shouldShowOptimisticUser(firstPending, []), true);
   assert.equal(shouldShowOptimisticUser(firstPending, [{ role: "user", text: "Primer mensaje" }]), false);
+});
+
+test("settleOptimisticSend conserva un mensaje aceptado ante una lectura antigua y lo limpia al persistirse", () => {
+  const before: Turn[] = [
+    { id: "u1", role: "user", text: "Hola" },
+    { id: "a1", role: "agent", text: "¡Hola!" },
+  ];
+  const accepted = {
+    id: "send-3",
+    prompt: "Mensaje recién aceptado",
+    startedAt: 2000,
+    baselineCount: before.length,
+    lastTurnId: "a1",
+    acked: true,
+  };
+
+  // Una lectura anterior/en caché sin el turno nuevo NO debe eliminar el optimista.
+  assert.equal(isOptimisticSendPersisted(accepted, before), false);
+  assert.equal(settleOptimisticSend(accepted, before), accepted);
+  assert.equal(shouldShowOptimisticUser(accepted, before), true);
+
+  // Cuando una lectura posterior trae el turno persistido, el optimista se retira.
+  const persisted: Turn[] = [...before, { id: "u2", role: "user", text: "Mensaje recién aceptado" }];
+  assert.equal(isOptimisticSendPersisted(accepted, persisted), true);
+  assert.equal(settleOptimisticSend(accepted, persisted), null);
+  assert.equal(shouldShowOptimisticUser(accepted, persisted), false);
+
+  // Mensaje solo con adjuntos sin texto también se reconcilia al persistirse.
+  const attachmentOnly = {
+    id: "send-4",
+    prompt: "",
+    attachments: ["/tmp/foto.png"],
+    startedAt: 3000,
+    baselineCount: persisted.length,
+    lastTurnId: "u2",
+    acked: true,
+  };
+  assert.equal(settleOptimisticSend(attachmentOnly, persisted), attachmentOnly);
+  assert.equal(
+    settleOptimisticSend(attachmentOnly, [...persisted, { id: "u3", role: "user", text: "", attachments: ["/tmp/foto.png"] }]),
+    null,
+  );
+});
+
+test("canContinueFork cancela bifurcaciones tardías al desmontar, perder foco o cambiar de tarea", () => {
+  const active = {
+    mounted: true,
+    focused: true,
+    currentKey: "m1/demo",
+    startedKey: "m1/demo",
+    currentEpoch: 4,
+    startedEpoch: 4,
+  };
+  assert.equal(canContinueFork(active), true);
+  assert.equal(canContinueFork({ ...active, mounted: false }), false);
+  assert.equal(canContinueFork({ ...active, focused: false }), false);
+  assert.equal(canContinueFork({ ...active, currentKey: "m1/otra" }), false);
+  assert.equal(canContinueFork({ ...active, currentEpoch: 5 }), false);
 });

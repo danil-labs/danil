@@ -22,10 +22,20 @@ export type MessageProviderMeta = {
 export type OptimisticSend = {
   id: string;
   prompt: string;
+  attachments?: readonly string[];
   startedAt: number;
   baselineCount: number;
   lastTurnId: string | null;
   acked: boolean;
+};
+
+export type ForkGuardState = {
+  mounted: boolean;
+  focused: boolean;
+  currentKey: string;
+  startedKey: string;
+  currentEpoch: number;
+  startedEpoch: number;
 };
 
 /** «29 nov, 12:17»; incluye el año solo cuando no coincide con el actual. */
@@ -87,28 +97,56 @@ export function messageProviderMeta(input: {
   return { mark, modelText, vendorLabel };
 }
 
-/**
- * Evita duplicar el globo optimista de la persona en cuanto la lectura real del
- * motor ya trae el turno guardado (incluyendo ventanas paginadas de tamaño fijo).
- */
-export function shouldShowOptimisticUser(pending: OptimisticSend | null, turns: readonly Turn[]): boolean {
-  if (!pending) return false;
+function matchesOptimisticTurn(turn: Turn, pending: OptimisticSend): boolean {
+  if (turn.role !== "user") return false;
   const trimmed = pending.prompt.trim();
-  if (!trimmed) return false;
+  if (trimmed) return (turn.text ?? "").trim() === trimmed;
+  return Boolean(pending.attachments?.length && (turn.attachments?.length ?? 0) > 0);
+}
+
+/**
+ * Confirma si la lectura real del motor ya incluye el turno enviado por la persona
+ * (respetando el ancla previo al envío para tolerar mensajes repetidos y ventanas paginadas).
+ */
+export function isOptimisticSendPersisted(pending: OptimisticSend, turns: readonly Turn[]): boolean {
+  if (!pending.prompt.trim() && !pending.attachments?.length) return true;
   if (pending.lastTurnId) {
     const anchorIndex = turns.findIndex((turn) => turn.id === pending.lastTurnId);
     if (anchorIndex >= 0) {
-      const after = turns.slice(anchorIndex + 1);
-      if (after.some((turn) => turn.role === "user" && (turn.text ?? "").trim() === trimmed)) return false;
-      return true;
+      return turns.slice(anchorIndex + 1).some((turn) => matchesOptimisticTurn(turn, pending));
     }
-    // Si el ancla ya salió de la ventana porque llegaron turnos nuevos, comprobamos el tramo final.
-    if (turns.length > 0 && turns.some((turn) => turn.role === "user" && (turn.text ?? "").trim() === trimmed)) {
-      return false;
-    }
-    return true;
+    // Si el ancla salió de la ventana paginada porque llegaron turnos nuevos, revisa los visibles.
+    return turns.length > 0 && turns.some((turn) => matchesOptimisticTurn(turn, pending));
   }
-  const after = turns.slice(pending.baselineCount);
-  if (after.some((turn) => turn.role === "user" && (turn.text ?? "").trim() === trimmed)) return false;
-  return true;
+  return turns.slice(pending.baselineCount).some((turn) => matchesOptimisticTurn(turn, pending));
+}
+
+/**
+ * Evita duplicar el globo optimista de la persona en cuanto la lectura real del
+ * motor ya trae el turno guardado.
+ */
+export function shouldShowOptimisticUser(pending: OptimisticSend | null, turns: readonly Turn[]): boolean {
+  if (!pending) return false;
+  if (!pending.prompt.trim() && !pending.attachments?.length) return false;
+  return !isOptimisticSendPersisted(pending, turns);
+}
+
+/**
+ * Reconcilia el envío optimista tras una lectura: solo se limpia cuando el historial
+ * confirma la persistencia del turno. Una lectura anterior o en caché no borra un
+ * mensaje ya aceptado por el motor.
+ */
+export function settleOptimisticSend(pending: OptimisticSend | null, turns: readonly Turn[]): OptimisticSend | null {
+  if (!pending) return null;
+  return isOptimisticSendPersisted(pending, turns) ? null : pending;
+}
+
+/** Comprueba que la pantalla y la tarea donde empezó la bifurcación siguen vigentes. */
+export function canContinueFork(state: ForkGuardState): boolean {
+  return (
+    state.mounted &&
+    state.focused &&
+    state.currentKey === state.startedKey &&
+    state.currentEpoch === state.startedEpoch
+  );
 }

@@ -54,7 +54,7 @@ import { Attachments, MessageBody, toolImages } from "../../../../../ui/chat/Mes
 import { MessageFooter } from "../../../../../ui/chat/MessageFooter";
 import { ChatScopeContext } from "../../../../../ui/chat/scope";
 import { ReasoningRow, TurnStatus, WorkGroup } from "../../../../../ui/chat/Work";
-import { type OptimisticSend, shouldShowOptimisticUser } from "../../../../../lib/messageMeta";
+import { type OptimisticSend, canContinueFork, settleOptimisticSend, shouldShowOptimisticUser } from "../../../../../lib/messageMeta";
 import { Composer, type ComposerChoice, type Submission } from "../../../../../ui/Composer";
 import { Sheet, SheetOption } from "../../../../../ui/Sheet";
 import { type Theme, useTheme } from "../../../../../ui/theme";
@@ -118,6 +118,16 @@ export default function TaskScreen() {
   const [optimisticSend, setOptimisticSend] = useState<OptimisticSend | null>(null);
   const [forkTurnId, setForkTurnId] = useState<string | null>(null);
   const [forking, setForking] = useState(false);
+  const mountedRef = useRef(true);
+  const screenFocusedRef = useRef(true);
+  const forkEpochRef = useRef(0);
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      forkEpochRef.current += 1;
+    };
+  }, []);
   // El CLI confirmado que se aplicará al enviar (`provider_handoff_v1`), atado a su tarea.
   const [pendingHandover, setPendingHandover] = useState<PendingHandover | null>(null);
   const [background, setBackground] = useState<Backdrop | null>(null);
@@ -249,6 +259,7 @@ export default function TaskScreen() {
     if (keyNow.current !== asked) return;
     window.accept(next.session.turns, next.session.history, { reading: !follow.current.following });
     setView(next);
+    setOptimisticSend((cur) => settleOptimisticSend(cur, window.loaded?.turns ?? next.session.turns));
     putLive(liveAfterRead(liveNow.current, before, { running: next.running, resync, saved: next.session.turns }));
   };
   const loadNow = useRef(load);
@@ -269,6 +280,7 @@ export default function TaskScreen() {
     setOptimisticSend(null);
     setForkTurnId(null);
     setForking(false);
+    forkEpochRef.current += 1;
     setPendingHandover(null);
     putLive([]);
     setReasoning(new Set());
@@ -331,10 +343,17 @@ export default function TaskScreen() {
   const sheetOpened = useRef(false);
   useFocusEffect(
     useCallback(() => {
+      screenFocusedRef.current = true;
       // El primer foco es la apertura, que ya lee arriba.
       if (focused.current && !sheetOpened.current) reread.current(false);
       focused.current = true;
       sheetOpened.current = false;
+      return () => {
+        screenFocusedRef.current = false;
+        forkEpochRef.current += 1;
+        setForkTurnId(null);
+        setForking(false);
+      };
     }, []),
   );
   useEffect(() => {
@@ -455,6 +474,7 @@ export default function TaskScreen() {
     setOptimisticSend({
       id: sendId,
       prompt: s.prompt,
+      attachments: s.attachments,
       startedAt: Date.now(),
       baselineCount: currentTurns.length,
       lastTurnId: currentTurns.at(-1)?.id ?? null,
@@ -472,18 +492,14 @@ export default function TaskScreen() {
         send: () => sendToTask(host, workspace, folder, id, { ...s, clientMessageId: sendId }),
       });
       if (keyNow.current !== askedKey) return true;
+      setOptimisticSend((cur) => (cur?.id === sendId ? { ...cur, acked: true } : cur));
       if (wakes) {
         await refresh();
-        setOptimisticSend((cur) => (cur?.id === sendId ? null : cur));
       } else {
         // Con la máquina ya encendida, no bloqueamos el cuadro esperando los 4 RPC de `loadTask`:
-        // el turno ya está en marcha en el motor y la lectura sincroniza en segundo plano.
-        setOptimisticSend((cur) => (cur?.id === sendId ? { ...cur, acked: true } : cur));
-        void refresh()
-          .catch(fail)
-          .finally(() => {
-            setOptimisticSend((cur) => (cur?.id === sendId ? null : cur));
-          });
+        // el turno ya está en marcha en el motor y `load()` reconcilia el optimista cuando el
+        // historial confirma la persistencia (una lectura anterior no lo borra).
+        void refresh().catch(fail);
       }
       return true;
     } catch (error) {
@@ -818,10 +834,22 @@ export default function TaskScreen() {
   const runFork = async (mode: "full" | "focused") => {
     if (!host || !view || !forkTurnId || forking) return;
     const turnId = forkTurnId;
+    const startedKey = keyNow.current;
+    const startedEpoch = forkEpochRef.current;
+    const stillHere = () =>
+      canContinueFork({
+        mounted: mountedRef.current,
+        focused: screenFocusedRef.current,
+        currentKey: keyNow.current,
+        startedKey,
+        currentEpoch: forkEpochRef.current,
+        startedEpoch,
+      });
     setForking(true);
     setNote(null);
     try {
       const context = await prepareContinuation(host, workspace, folder, id, turnId);
+      if (!stillHere()) return;
       const defaults = taskDefaults(view);
       const prompt =
         mode === "focused"
@@ -843,14 +871,16 @@ export default function TaskScreen() {
         sources: context.sources,
         excludedSources: context.excluded_sources,
       });
+      if (!stillHere()) return;
       setForkTurnId(null);
       void reload();
       openTask(host.id, workspace, folder, nextId);
     } catch (error) {
+      if (!mountedRef.current || keyNow.current !== startedKey) return;
       setForkTurnId(null);
       fail(error);
     } finally {
-      setForking(false);
+      if (mountedRef.current && keyNow.current === startedKey) setForking(false);
     }
   };
   const cached = cachedNote ? <Text style={[styles.banner, { color: theme.textMuted, backgroundColor: theme.muted }]}>{cachedNote}</Text> : undefined;
@@ -865,7 +895,7 @@ export default function TaskScreen() {
           <View style={styles.footer}>
             {showOptimisticUser && optimisticSend ? (
               <Bubble
-                line={{ key: "pending", kind: "message", role: "user", text: optimisticSend.prompt, images: [], attachments: [] }}
+                line={{ key: "pending", kind: "message", role: "user", text: optimisticSend.prompt, images: [], attachments: [...(optimisticSend.attachments ?? [])] }}
                 theme={theme}
               />
             ) : null}
