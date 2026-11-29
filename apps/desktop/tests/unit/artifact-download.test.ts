@@ -1,9 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { ArtifactDownloadError, readArtifactDownload } from "../../../../packages/features/artifacts/src/model/download.ts";
+import { ArtifactDownloadError, downloadsThroughS3, IN_MEMORY_DOWNLOAD_BYTES, readArtifactDownload } from "../../../../packages/features/artifacts/src/model/download.ts";
 
 const reference = { project: "project", session: "task", artifact: "report.txt", n: 2 };
-const limits = { maxBytes: 8, partBytes: 3, timeoutMs: 200 };
+const limits = { partBytes: 3, timeoutMs: 200 };
 const unsupported = { detail: { code: "command" } };
 const failure = (reason: string) => (error: unknown) => error instanceof ArtifactDownloadError && error.reason === reason;
 
@@ -51,8 +51,14 @@ test("rechaza EOF prematuro, partes vacías y partes que exceden los bytes sella
   }
 });
 
-test("acota tamaño antes de leer y espera total de la descarga", async () => {
+test("acota la espera total de la descarga", async () => {
   const reader = { part: async () => new Promise<{ data: string; eof: boolean }>(() => {}), text: async () => "" };
-  await assert.rejects(readArtifactDownload(reference, 9, true, reader, limits), failure("too_large"));
   await assert.rejects(readArtifactDownload(reference, 2, true, reader, { ...limits, timeoutMs: 5 }), failure("timeout"));
+});
+
+test("sin tope de producto: lo que no cabe en memoria va por S3, no falla", () => {
+  assert.equal(downloadsThroughS3(IN_MEMORY_DOWNLOAD_BYTES), false);
+  assert.equal(downloadsThroughS3(IN_MEMORY_DOWNLOAD_BYTES + 1), true);
+  assert.equal(downloadsThroughS3(5 * 1024 ** 4), true);
+  assert.equal(downloadsThroughS3(Number.NaN), false);
 });

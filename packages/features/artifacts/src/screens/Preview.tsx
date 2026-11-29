@@ -38,7 +38,9 @@ export default function PreviewPane(props: {
   renderTable: (props: { text: string; delim: string }) => JSX.Element;
 }) {
   const estado = createPreviewState(props);
-  const { filas, historia, viendo, publicaciones, pintarMarkdown, setPintarMarkdown, ocupado, remota, salida, fallo, gen, mostrado, setFilas } = estado;
+  const { filas, historia, viendo, publicaciones, pintarMarkdown, setPintarMarkdown, ocupado, remota, salida, fallo, gen, mostrado, setFilas, avance } = estado;
+  /** «Descargando…», o cuánto lleva la máquina subiendo una versión grande. */
+  const bajando = () => (avance() === null ? t("artifacts.download.busy") : t("artifacts.download.preparing", { percent: avance()! }));
   const { esWeb, forma, ver, esMarkdown, enUnaAnterior, restaurar, descargar, esHtml, imprimir, esOpaco, abrirAfuera } = createPreviewActions(props, estado);
   return (
     <Show when={!props.error} fallback={<FailureNote f={asFailure(props.error)} />}>
@@ -158,7 +160,7 @@ export default function PreviewPane(props: {
                   aquí no es sacar nada. */}
               <Show when={props.esArtefacto && props.absPath}>
                 <Button variant="outline" size="compact" disabled={ocupado()} onClick={() => void descargar()}>
-                  {ocupado() ? t("artifacts.download.busy") : t("artifacts.download")}
+                  {ocupado() ? bajando() : t("artifacts.download")}
                 </Button>
               </Show>
 
@@ -282,7 +284,7 @@ export default function PreviewPane(props: {
                 <Show when={!remota()} fallback={
                   <Show when={props.esArtefacto}>
                     <Button variant="primary" disabled={ocupado()} onClick={() => void descargar()}>
-                      {ocupado() ? t("artifacts.download.busy") : t("artifacts.download")}
+                      {ocupado() ? bajando() : t("artifacts.download")}
                     </Button>
                   </Show>
                 }>

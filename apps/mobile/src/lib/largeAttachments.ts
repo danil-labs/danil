@@ -7,6 +7,7 @@
 import { putUploadPart, uploadsClient, type UploadSend } from "../../../../packages/platform-client/src/uploads.ts";
 import { aceptaGrandes, caminoDeArchivo, type CaminoDeArchivo } from "../../../../packages/features/chat/src/model/attachmentRoute.ts";
 import { FetchFailure, fetchToMachine, uploadMultipart, type FetchStatus, type UploadPorts, type UploadSource } from "../../../../packages/features/chat/src/model/multipartUpload.ts";
+import { DOWNLOAD_URL_FEATURE, uploadFromEngine } from "../../../../packages/platform-client/src/partsDownload.ts";
 import type { CallAnswer } from "./hosts.ts";
 
 type Caller = { call<T>(command: never, workspace: string | null, args?: object): Promise<CallAnswer<T>>; features?(): readonly string[] };
@@ -82,4 +83,36 @@ export async function uploadLargeAttachment(
   const ready = Array.isArray(prepared) ? prepared[0] : null;
   if (!ready) throw new LargeUploadError("operation_failed");
   return ready;
+}
+
+/**
+ * Descargar del árbol lo que no cabe en memoria (`download_url_v1`): la máquina
+ * sube el archivo a S3 por partes (`tree_upload_part`) y se devuelve la URL GET,
+ * que ya trae `Content-Disposition: attachment`. Sin la extensión:
+ * `download_machine_updating`, nunca «demasiado grande».
+ */
+export async function uploadLargeTreeFile(
+  host: Caller,
+  workspace: string,
+  file: { args: { project: string; session: string; tree: string; path: string }; name: string; size: number; mime: string; revision: string },
+  account: { workspace: string; send: UploadSend } | null,
+  options: { signal?: AbortSignal; progress?: (done: number, total: number) => void } = {},
+): Promise<string> {
+  if (!host.features?.().includes(DOWNLOAD_URL_FEATURE)) throw new LargeUploadError("download_machine_updating");
+  if (!account) throw new LargeUploadError("uploads_unavailable");
+  const uploaded = await uploadFromEngine(
+    { name: file.name, size: file.size, content_type: file.mime },
+    account.workspace,
+    uploadsClient(account.send, account.workspace),
+    async (part) => {
+      const answer = await host.call<{ etag: string }>("tree_upload_part" as never, workspace, { ...file.args, revision: file.revision, ...part }).catch((e: { code?: unknown; detail?: unknown }) => {
+        // El `detail` del motor (`file_changed`, `http_403`…) puede llegar como código o como detalle del `HostError`.
+        throw { detail: [e?.code, e?.detail].find((d) => typeof d === "string" && (d === "file_changed" || d.startsWith("http_") || d === "range_out_of_file" || d === "url_not_allowed")) ?? e?.code };
+      });
+      if (!answer.value) throw { detail: "operation_failed" };
+      return answer.value;
+    },
+    { signal: options.signal, onProgress: options.progress },
+  );
+  return uploaded.url;
 }
