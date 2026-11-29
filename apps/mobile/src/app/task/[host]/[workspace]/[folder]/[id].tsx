@@ -42,10 +42,12 @@ import { hasKey, lang, phrase, t, w } from "../../../../../lib/i18n";
 import { type ScrollAnchor, anchorOf, restoreAnchor, scrollToEnd } from "../../../../../lib/scrollAnchor";
 import { type Follow, MARGIN, OPENED, fromTop, jumped, scrolled, showJump, unseen } from "../../../../../lib/follow";
 import { useAccount } from "../../../../../lib/account";
+import { taskScreenReachability } from "../../../../../lib/authGuard";
 import { useMachines } from "../../../../../lib/machines";
 import { COMPUTERS } from "../../../../../lib/computersEndpoint";
 import { useWorkspaces } from "../../../../../lib/workspaces";
 import { HistoryDetail } from "../../../../../ui/chat/HistoryDetail";
+import { ActivityDots } from "../../../../../ui/chat/ActivityIndicator";
 import { Attachments, MessageBody, toolImages } from "../../../../../ui/chat/Message";
 import { ChatScopeContext } from "../../../../../ui/chat/scope";
 import { ReasoningRow, TurnStatus, WorkGroup } from "../../../../../ui/chat/Work";
@@ -94,7 +96,7 @@ export default function TaskScreen() {
   const params = useLocalSearchParams<{ host: string; workspace: string; folder: string; id: string }>();
   const { workspace, id } = params;
   const folder = params.folder === "_" ? "" : params.folder;
-  const { attention, hosts, hostOf, subscribe, setOpenTask, titleOf, registry } = useMachines();
+  const { ready: machinesReady, contextReady, fleet, attention, hosts, hostOf, subscribe, setOpenTask, titleOf, registry } = useMachines();
   const { getToken, plane } = useAccount();
   const accountBackground = registry?.find((w) => w.id === workspace)?.background_url ?? null;
   const host = hostOf(params.host);
@@ -742,6 +744,7 @@ export default function TaskScreen() {
     return next;
   }), []);
   const cached = cachedNote ? <Text style={[styles.banner, { color: theme.textMuted, backgroundColor: theme.muted }]}>{cachedNote}</Text> : undefined;
+  const reachability = taskScreenReachability({ machinesReady, contextReady, fleet, hasHost: Boolean(host), hasView: Boolean(view) });
   const liveWorkRunning = running && [...thread.lines, ...liveLines].some((line) => line.kind === "work" && line.live);
   const liveFooter = (
           <View style={styles.footer}>
@@ -839,6 +842,34 @@ export default function TaskScreen() {
         </View>
       ) : null}
       <View style={styles.thread}>
+      {reachability === "missing_host" ? (
+        <View testID="task-missing-host" style={styles.recovery}>
+          <Text style={[styles.recoveryTitle, { color: theme.text }]}>{t("task.unavailable.title")}</Text>
+          <Text style={[styles.recoveryDetail, { color: theme.textMuted }]}>{t("task.unavailable.detail")}</Text>
+          <View style={styles.recoveryActions}>
+            <Pressable
+              testID="task-recovery-home"
+              accessibilityRole="button"
+              onPress={() => router.replace("/")}
+              style={[styles.recoveryPrimary, { backgroundColor: theme.primary }]}
+            >
+              <Text style={[styles.recoveryPrimaryText, { color: theme.onPrimary }]}>{t("task.unavailable.home")}</Text>
+            </Pressable>
+            <Pressable
+              testID="task-recovery-workspaces"
+              accessibilityRole="button"
+              onPress={() => router.push("/workspaces")}
+              style={[styles.recoverySecondary, { backgroundColor: theme.surface, borderColor: theme.border }]}
+            >
+              <Text style={[styles.recoverySecondaryText, { color: theme.text }]}>{t("chats.choose_workspace_action")}</Text>
+            </Pressable>
+          </View>
+        </View>
+      ) : reachability === "loading" ? (
+        <View testID="task-loading" style={styles.recovery}>
+          <ActivityDots active size={18} />
+        </View>
+      ) : (
       <FlatList
         ref={list}
         inverted={Platform.OS !== "web"}
@@ -862,6 +893,7 @@ export default function TaskScreen() {
         ListFooterComponent={Platform.OS === "web" ? liveFooter : <>{cached}{olderRow}</>}
         ListHeaderComponent={Platform.OS === "web" ? <>{cached}{olderRow}</> : liveFooter}
       />
+      )}
       {jump.shown || recentGap ? (
         <Pressable
           onPress={toEnd}
@@ -1251,4 +1283,12 @@ const styles = StyleSheet.create({
   card: { borderWidth: 1, borderRadius: 14, padding: 12, gap: 10 },
   option: { borderWidth: 1, borderRadius: 10, padding: 10 },
   input: { flex: 1, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 8, fontSize: TEXT.lead, maxHeight: 140 },
+  recovery: { flex: 1, alignItems: "center", justifyContent: "center", paddingHorizontal: 28, gap: 10 },
+  recoveryTitle: { fontSize: 18, fontWeight: "600", textAlign: "center" },
+  recoveryDetail: { fontSize: TEXT.ui, lineHeight: 20, textAlign: "center", maxWidth: 300 },
+  recoveryActions: { flexDirection: "row", flexWrap: "wrap", justifyContent: "center", gap: 10, marginTop: 8 },
+  recoveryPrimary: { borderRadius: 12, paddingHorizontal: 16, paddingVertical: 10 },
+  recoveryPrimaryText: { fontSize: TEXT.ui, fontWeight: "600" },
+  recoverySecondary: { borderRadius: 12, borderWidth: StyleSheet.hairlineWidth, paddingHorizontal: 16, paddingVertical: 10 },
+  recoverySecondaryText: { fontSize: TEXT.ui, fontWeight: "500" },
 });

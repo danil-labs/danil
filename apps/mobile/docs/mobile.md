@@ -12,39 +12,17 @@ como la web.
 
 ## Navegación y actividad del chat
 
-El drawer de `src/ui/MobileDrawer.tsx` muestra Tus agentes antes de Proyectos,
-con secciones plegables para agentes, proyectos y tareas. Cada tarjeta de tarea
-(en el drawer y en `TaskSubtasksSheet.tsx`) muestra su identidad en `TaskMark`
-(`AgentAvatar`, `TaskOrbit` si corre o `BrandMark` del proveedor, con icono de
-respaldo si falta el proveedor y punto de estado superpuesto). Nueva tarea usa
-una superficie neutra; los avatares compactos muestran su nombre al hover o foco
-en web. El nombre humano y el logo del workspace vienen del catálogo del borde;
-los proyectos y agentes incluyen los que no tienen tareas en el espacio actual.
+El drawer de `src/ui/MobileDrawer.tsx` muestra el botón compacto del logo del workspace (sin texto de nombre, abre `/workspaces` al tocar), seguido de Nueva tarea, Mensajería y las secciones plegables Tus agentes, Proyectos y Tareas. Las tarjetas de tarea en el drawer, la pantalla de agente, búsqueda y `TaskSubtasksSheet.tsx` reutilizan un único componente `src/ui/TaskCard.tsx` con la misma estructura de dos filas que el riel web (`sessions-card.tsx`: fila 1 con avatar de agente opcional a la izquierda, título y marca de estado a la derecha; fila 2 con `BrandMark` del proveedor, carpeta, máquina, git y hora tabular a la derecha).
 
-La cabecera conserva objetivos táctiles transparentes de 44 × 44. Al abrir las
-herramientas verticales, `src/ui/HeaderToolsDial.tsx` monta un velo decorativo
-transparente ajustado a los botones, con 4 px de margen y blur de 4 px en web.
-El velo deja pasar los gestos para desplazar el chat con el menú abierto;
-la X y la selección de una
-herramienta lo cierran. El composer no incluye un selector adicional de agente.
+La cabecera minimalista (`src/ui/MobileScreenHeader.tsx`) y la etapa central (`src/ui/ChatHeroStage.tsx`) se comparten entre Nueva tarea (`src/app/(home)/index.tsx`), tareas (`src/ui/TaskHeader.tsx`) y la página del agente (`src/app/agent/[workspace]/[name].tsx`), con objetivos táctiles de 44 × 44 y `src/ui/HeaderToolsDial.tsx` con velo transparente local en web.
 
-`src/lib/activityStream.ts` y `src/lib/steps.ts` conservan `id`, `segment_id` y
-`message_id` del stream vivo, incorporan los eventos `reasoning` y respetan el
-ancla `before_piece` del historial (con respaldo explícito cuando falta, sin
-inventar orden). Las herramientas y el razonamiento del mismo turno se agrupan en
-orden cronológico en un solo desplegable con altura acotada y scroll interno
-(`src/ui/chat/Work.tsx`), sin perder notas de progreso, búsqueda ni el estado
-expandido al recibir eventos o releer. La presentación y narración viven en el
-adaptador puro `src/lib/activityLabels.ts` sobre el núcleo compartido
-`@terminus/chat`; las filas de pasos (`WorkRow.tsx`), razonamiento con Markdown
-(`ReasoningRow.tsx`), estado vivo (`TurnStatus.tsx`) y la hoja completa
-(`WorkSheet.tsx`) están separados por responsabilidad, con `ActivityIndicator.tsx`
-y `AnimatedChevron.tsx` para la animación. «Ver actividad completa» abre la hoja
-existente con herramientas y notas de progreso en orden.
+El composer (`src/ui/Composer.tsx`) usa superficie elevada (`theme.raised`) y borde `theme.borderStrong` en modo oscuro para distinguirse del fondo, y tocar cualquier miniatura de imagen adjunta la abre a pantalla completa mediante el visor compartido `src/ui/ImageLightbox.tsx` (reutilizado también por `ChatImage`).
 
-Evidencia de código: `danil-labs/danil` `62cac7ca3`, incluidas las entregas
-`4004bfdaf`, `2a64e17b8` y `b688a804e`. El despliegue se acredita por separado
-en el PR y en Cloudflare Workers Builds.
+`src/lib/workspaceSelection.ts` y `src/lib/workspaces.tsx` preservan el último workspace seleccionado separado de los respaldos transitorios (`groups[0]`), leyéndolo de forma síncrona en web para que no se reinicie al primero al recargar. `src/lib/authGuard.ts` y `AuthGate` en `src/app/_layout.tsx` redirigen a `/signin` desde cualquier ruta protegida (como `/task/mch_…`) si se pierde la sesión, y la pantalla de tarea muestra una vista de recuperación con acceso al inicio y a workspaces si su máquina ya no existe en la sesión actual.
+
+`src/lib/activityStream.ts` y `src/lib/steps.ts` conservan `id`, `segment_id` y `message_id` del stream vivo, incorporan los eventos `reasoning` y respetan el ancla `before_piece` del historial (con respaldo explícito cuando falta, sin inventar orden). Las herramientas y el razonamiento del mismo turno se agrupan en orden cronológico en un solo desplegable con altura acotada y scroll interno (`src/ui/chat/Work.tsx`). La presentación y narración viven en `src/lib/activityLabels.ts` sobre `@terminus/chat`; las filas de pasos (`WorkRow.tsx`), razonamiento con Markdown (`ReasoningRow.tsx`), estado vivo (`TurnStatus.tsx`) y hoja completa (`WorkSheet.tsx`) están separadas por responsabilidad. En web, `src/ui/chat/ActivityIndicator.web.tsx` comparte directamente las 4 animaciones LDRS v1.1.9 (`quantum`, `trio`, `leapfrog`, `jellyTriangle`), el ciclo `createActivityMotionCycle` y el shimmer CSS de escritorio (`packages/ui/src/styles/activity/activity-indicator.css`); en nativo, `ActivityIndicator.tsx` conserva el respaldo Reanimated compartiendo los verbos de `@terminus/chat`.
+
+Evidencia de código: `danil-labs/danil` `dev` (actualizada en el mismo PR). El despliegue se acredita por separado en el PR de promoción y en Cloudflare Workers Builds.
 
 ## Decisiones
 

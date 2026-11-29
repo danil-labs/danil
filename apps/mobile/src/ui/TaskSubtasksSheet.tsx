@@ -1,5 +1,4 @@
 import { TEXT } from "@terminus/design";
-import { taskTitle } from "@terminus/tasks";
 import { StyleSheet, Text, View } from "react-native";
 import { cardOf, type Marks } from "../lib/cards";
 import { taskKey, type Folder, type Task } from "../lib/engine";
@@ -8,14 +7,13 @@ import { lang, t } from "../lib/i18n";
 import { shortWhen } from "../lib/when";
 import { openTask } from "./components";
 import { Sheet } from "./Sheet";
-import { SidebarCard } from "./SidebarCard";
-import { TaskMark } from "./TaskStatus";
+import { TaskCard } from "./TaskCard";
 import { useTheme } from "./theme";
 
 /**
  * Bottom sheet displaying subtasks delegated by the current task.
- * Opened from the `[⑂]` item of `HeaderToolsDial`; tapping any subtask opens
- * its live thread.
+ * Reuses the unified web-faithful `TaskCard` so subtasks match the sidebar and
+ * desktop browser layout identically.
  */
 export function TaskSubtasksSheet({
   visible,
@@ -39,37 +37,23 @@ export function TaskSubtasksSheet({
         {subtasks.length === 0 ? (
           <Text style={[styles.empty, { color: theme.textMuted }]}>{t("task.tools.empty")}</Text>
         ) : (
-          subtasks.map((task) => {
-            const card = cardOf(task, marks);
-            const folder = folderByKey(folders, task.folderKey)?.name ?? (task.folder || null);
-            const machine = machineLabelOf(task.host);
-            const when = shortWhen(task.last_turn_at ?? task.updated_at, lang);
-            const subtitle = [folder, machine].filter(Boolean).join(" · ");
-            return (
-              <SidebarCard
-                key={taskKey(task)}
-                testID={`subtask-sheet-${task.id}`}
-                title={taskTitle(lang, task) || task.id}
-                subtitle={subtitle || undefined}
-                leading={
-                  <TaskMark
-                    state={card.state}
-                    identity={{
-                      agent: card.agent,
-                      provider: card.mark ?? card.provider ?? task.provider ?? null,
-                      host: task.host,
-                      folder: task.folder,
-                    }}
-                  />
-                }
-                trailing={<Text style={[styles.when, { color: theme.textMuted }]}>{when}</Text>}
-                onPress={() => {
-                  onClose();
-                  openTask(task.host, task.workspace, task.folder, task.id);
-                }}
-              />
-            );
-          })
+          subtasks.map((task) => (
+            <TaskCard
+              key={taskKey(task)}
+              testID={`subtask-sheet-${task.id}`}
+              surface="card"
+              task={task}
+              card={cardOf(task, marks)}
+              folderOf={(key) => folderByKey(folders, key)}
+              machineLabel={machineLabelOf(task.host)}
+              when={shortWhen(task.last_turn_at ?? task.updated_at, lang)}
+              online
+              onPress={() => {
+                onClose();
+                openTask(task.host, task.workspace, task.folder, task.id);
+              }}
+            />
+          ))
         )}
       </View>
     </Sheet>
@@ -86,8 +70,5 @@ const styles = StyleSheet.create({
     fontSize: TEXT.body,
     paddingVertical: 12,
     textAlign: "center",
-  },
-  when: {
-    fontSize: TEXT.caption,
   },
 });

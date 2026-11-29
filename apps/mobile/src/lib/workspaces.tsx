@@ -11,6 +11,7 @@ import { type Agent, type Folder, type HostSnapshot, type MergedSpace, type Task
 import { HostError, type Host } from "./hosts";
 import { useMachines } from "./machines";
 import { keepSame } from "./reconcile";
+import { readSyncStoredValue, resolveActiveWorkspace } from "./workspaceSelection";
 
 export type { MergedSpace, WorkspaceEntry };
 
@@ -88,16 +89,20 @@ function DemoWorkspacesProvider({ children }: { children: ReactNode }) {
 function LiveWorkspacesProvider({ children }: { children: ReactNode }) {
   const { plane } = useAccount();
   const { hosts, registry, subscribe, rememberTitles, tick } = useMachines();
+  const initialSaved = useMemo(() => readSyncStoredValue(KEY), []);
   const [perHost, setPerHost] = useState<Record<string, Workspace[] | null>>({});
-  const [currentId, setCurrentId] = useState<string | null>(null);
+  const [currentId, setCurrentId] = useState<string | null>(initialSaved);
+  const [workspacePrefReady, setWorkspacePrefReady] = useState<boolean>(initialSaved !== null || typeof globalThis.localStorage !== "undefined");
   const [snapshot, setSnapshot] = useState<Snapshot | null>(null);
   const [snapshotScope, setSnapshotScope] = useState("");
   const [enumeratedScope, setEnumeratedScope] = useState("");
   const [loading, setLoading] = useState(false);
   const pending = useRef<ReturnType<typeof setTimeout> | null>(null);
   const asked = useRef(0);
+  // La preferencia persistida nunca se pisa con un fallback transitorio (`groups[0]`): solo cambia por `select` o lectura de disco.
+  const preferredIdRef = useRef<string | null>(initialSaved);
   // La recarga en vuelo lee lo último, no lo de su render: el workspace abierto, lo que listó cada máquina y qué recarga pintó.
-  const currentNow = useRef(currentId);
+  const currentNow = useRef<string | null>(initialSaved);
   currentNow.current = currentId;
   const perHostNow = useRef(perHost);
   const shown = useRef(0);
@@ -128,11 +133,22 @@ function LiveWorkspacesProvider({ children }: { children: ReactNode }) {
   useEffect(() => () => clearAutoWakeTimers(), [clearAutoWakeTimers]);
 
   useEffect(() => {
-    void store.get(KEY).then((saved) => {
-      if (!saved || currentNow.current !== null) return;
-      currentNow.current = saved;
-      setCurrentId(saved);
-    });
+    let active = true;
+    void store
+      .get(KEY)
+      .then((saved) => {
+        if (!active || !saved || preferredIdRef.current !== null) return;
+        preferredIdRef.current = saved;
+        currentNow.current = saved;
+        setCurrentId(saved);
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (active) setWorkspacePrefReady(true);
+      });
+    return () => {
+      active = false;
+    };
   }, []);
 
   const list = useMemo<WorkspaceEntry[]>(() => workspaceEntries(hosts, perHost, registry), [hosts, perHost, registry]);
@@ -188,7 +204,7 @@ function LiveWorkspacesProvider({ children }: { children: ReactNode }) {
       ]);
       if (!having.length) show();
     };
-    const pick = (groups: WorkspaceEntry[]) => groups.find((g) => g.id === currentNow.current) ?? groups[0] ?? null;
+    const pick = (groups: WorkspaceEntry[]) => resolveActiveWorkspace(groups, preferredIdRef.current, currentNow.current);
     const sameEntry = (a: WorkspaceEntry | null, b: WorkspaceEntry | null) => a?.id === b?.id && [...(a?.members ?? [])].join() === [...(b?.members ?? [])].join();
     try {
       // Con lo que ya se sabe del workspace, sus tareas se piden a la vez que la lista de workspaces.
@@ -219,10 +235,11 @@ function LiveWorkspacesProvider({ children }: { children: ReactNode }) {
   const reload = useCallback(() => load(false), [load]);
   const refresh = useCallback(() => load(true), [load]);
 
-  // Al cambiar las máquinas, su estado o el workspace.
+  // Al cambiar las máquinas, su estado o al quedar lista la preferencia guardada del workspace.
   useEffect(() => {
+    if (!workspacePrefReady) return;
     void refresh();
-  }, [refresh, tick]);
+  }, [refresh, tick, workspacePrefReady]);
 
   useEffect(
     () =>
@@ -245,6 +262,7 @@ function LiveWorkspacesProvider({ children }: { children: ReactNode }) {
 
   const select = useCallback((id: string) => {
     setSnapshot(null);
+    preferredIdRef.current = id;
     currentNow.current = id;
     setCurrentId(id);
     void store.set(KEY, id);
@@ -363,7 +381,7 @@ function LiveWorkspacesProvider({ children }: { children: ReactNode }) {
     }
   }, [hosts, hostsOfCurrent, tick, wakeRetryTick, refresh, plane.scope]);
 
-  const selectionReady=spacePreferenceReady && enumeratedScope===JSON.stringify(hosts.map(host=>host.id).sort()) && (!current || snapshotScope===JSON.stringify([current.id,[...current.hosts].sort()]));
+  const selectionReady = workspacePrefReady && spacePreferenceReady && enumeratedScope === JSON.stringify(hosts.map((host) => host.id).sort()) && (!current || snapshotScope === JSON.stringify([current.id, [...current.hosts].sort()]));
   const value = useMemo<Workspaces>(
     () => ({ list, current, snapshot, loading, selectionReady, select, space, selectSpace, view, setView, spaceCatalogManaged, recordTaskSpace, hostsOfCurrent, reload }),
     [list, current, snapshot, loading, selectionReady, select, space, selectSpace, view, setView, spaceCatalogManaged, recordTaskSpace, hostsOfCurrent, reload],

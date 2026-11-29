@@ -1,4 +1,4 @@
-import { reasoningHeadline as sharedReasoningHeadline } from "@terminus/chat";
+import { THINKING_VERBS, reasoningHeadline as sharedReasoningHeadline } from "@terminus/chat";
 import { TEXT } from "@terminus/design";
 import { useEffect, useState } from "react";
 import { Platform, type StyleProp, StyleSheet, type TextStyle, View } from "react-native";
@@ -14,21 +14,6 @@ import Animated, {
 } from "react-native-reanimated";
 import { t } from "../../lib/i18n";
 import { useTheme } from "../theme";
-
-const THINKING_VERBS = [
-  "chat.turn.verb.thinking",
-  "chat.turn.verb.pondering",
-  "chat.turn.verb.mulling",
-  "chat.turn.verb.connecting_dots",
-  "chat.turn.verb.ruminating",
-  "chat.turn.verb.distilling",
-  "chat.turn.verb.polishing",
-  "chat.turn.verb.scheming",
-  "chat.turn.verb.splitting_hairs",
-  "chat.turn.verb.plotting",
-  "chat.turn.verb.cooking",
-  "chat.turn.verb.kneading",
-] as const;
 
 const THINKING_CYCLE_MS = 6000;
 
@@ -216,7 +201,7 @@ export function ActivityCaption({
     opacity: active ? shimmer.value : 1,
   }));
 
-  const label = active && thinking ? `${t(THINKING_VERBS[slot])}…` : (text ?? "");
+  const label = active && thinking ? `${t(`chat.turn.verb.${THINKING_VERBS[slot]}`)}…` : (text ?? "");
 
   return (
     <Animated.Text
