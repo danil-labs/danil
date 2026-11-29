@@ -9,7 +9,7 @@
  * - `actualizando`: la máquina todavía no anuncia la extensión; se avisa por
  *   archivo y los demás siguen.
  */
-import { isImageMime, MAX_UPLOAD_BYTES, mimeOfAttachment } from "../../../../engine-client/src/index.ts";
+import { isImageMime, MAX_UPLOAD_BYTES, mimeOfAttachment } from "../../../../engine-client/src/attachments.ts";
 
 /** Lo anuncia el motor que sabe traer un archivo de una URL prefirmada (`attachment_fetch_*`). */
 export const ATTACHMENT_URL_FEATURE = "attachment_url_v1";
