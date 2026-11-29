@@ -7,7 +7,8 @@ const root = process.argv[2] ? resolve(process.argv[2]) : ROOT;
 const shared = process.argv[2] ? join(root, 'packages') : resolve(root, '../../packages');
 const legacy = JSON.parse(readFileSync(new URL('./messaging-isolation-legacy.json', import.meta.url), 'utf8'));
 // Excepción acotada para el puente proxy del plugin oficial de Mensajería (#398, #400, #401):
-// solo `platform-client/src/messaging-proxy.ts` puede enrutar `/v1/messaging/*` y `/v1/agents/*`.
+// solo `platform-client/src/messaging-proxy.ts` puede enrutar `/v1/messaging/*`, `/v1/agents/*`,
+// `/v1/inventory/*` y `/v1/connectors/{catalog,custom,installations}/*` (lista cerrada; admin e internal nunca).
 const pluginProxyAllowlist = new Set(['packages/platform-client/src/messaging-proxy.ts']);
 const forbidden = /(?:\/v1\/(?:bff|messaging|agents|inventory|knowledge)(?:\b|\/))|(?:["'`]messaging\/)|\/api\/(?:inbox|messaging|marketing|contacts|channels|agents|http_tools|account_variables|credits)(?:\b|\/)|danil-bff|agents_bff_fetch|["'`][^"'`]*attention\/(?:src\/)?|packages\/attention|@terminus\/attention|(?:web|features)\/attention|capabilities\(\)\.inbox|openInbox|openBroadcasts/;
 const violations = [];
