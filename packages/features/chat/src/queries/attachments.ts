@@ -16,6 +16,7 @@ import { capabilities, isNoMachines } from "../../../../host/src/platform";
 import { prosaDe } from "../../../../ui/src/Failure";
 import { batch, type Accessor, type Setter } from "solid-js";
 import { createWorkspaceLoading } from "./workspace-loading.ts";
+import { createLargeAttachments } from "./largeAttachments.ts";
 import type { ComposerPort, ContextSourcePort, DraftsPort, Hilo, MachinesPort, ProjectsPort, ScopedReadErrorSetter, SessionRow, Startup, WorkspaceContextPort, createThreadsStore } from "./types.ts";
 import type { createPanels } from "../../../../ui/src/lib/panels.ts";
 import type { createTabs } from "../../../../ui/src/lib/tabs.ts";
@@ -75,6 +76,8 @@ export function createAttachments(deps: AttachmentsDeps) {
           return callEngine<string>("guardar_imagen_pegada", { mime, datos }, options);
         },
         prepare: (saved) => callEngine<string[]>("prepare_attachments", { project: proyecto, paths: saved }, options),
+        // Lo que no cabe en bytes va por partes si las dos máquinas saben (`attachment_url_v1`).
+        large: grandesEn(options) ? (path) => llevarGrande(path, enMaquina(adjuntosEn.get(path)), options) : undefined,
       });
       if (machine) for (const path of listas) adjuntosEn.set(path, machine);
       return listas;
@@ -95,6 +98,8 @@ export function createAttachments(deps: AttachmentsDeps) {
     if (machine) pegadasEn.set(ruta, machine);
     return ruta;
   }
+
+  const { grandesEn, llevarGrande, subirGrande } = createLargeAttachments({ deLaTarea, draftOptions, machines, pegadasEn, sessionId, workspaceActivo });
 
   // La carpeta de trabajo de la tarea: se abre afuera desde la cabecera y la
   // columna, y resuelve lo que el hilo anuncia por su ruta relativa
@@ -390,5 +395,5 @@ export function createAttachments(deps: AttachmentsDeps) {
       workspaceLoading.finish(generation);
     }
   }
-  return { aplicar, attachmentsFor, loadingWorkspace, pegarImagen, recargarMaterial, refreshFolder, retryStartupRead };
+  return { aplicar, attachmentsFor, grandesEn, loadingWorkspace, pegarImagen, recargarMaterial, refreshFolder, retryStartupRead, subirGrande };
 }

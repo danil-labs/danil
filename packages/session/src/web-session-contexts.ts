@@ -18,6 +18,7 @@
 import { EdgeError, type EdgeTransport } from "../../platform-client/src/edge.ts";
 import { SESSION_ROUTES, SHARED_SESSION_READS } from "../../platform-client/src/identity.ts";
 import { sharedRead, sharedReads } from "../../platform-client/src/shared-read.ts";
+import { uploadWorkspaceOf } from "../../platform-client/src/uploads.ts";
 
 type Args = Record<string, unknown>;
 type Context = { context_id: string; org: string; org_name: string | null; plan: string | null; role?: string | null; personal?: boolean };
@@ -91,6 +92,9 @@ export function webSessionCommands(transport: EdgeTransport, options: { expired:
     const scope = context ? known.get(context) : undefined;
     if (context && !scope) throw refused("session_not_in_set");
     const headers = new Headers({ ...(context ? { "X-Danil-Session": context } : {}) });
+    // Las subidas de archivos de tareas: `workspaces` exige el workspace de la ruta también en el encabezado.
+    const uploadWorkspace = uploadWorkspaceOf(path);
+    if (uploadWorkspace) headers.set("X-Danil-Workspace", uploadWorkspace);
     const key = text(args.idempotencyKey);
     if (method !== "GET") {
       invalidate();

@@ -659,6 +659,12 @@ const steps = [
     root,
   ],
   [
+    "A large file of any type uploads in parts straight to S3, resumes, cancels and reaches the task's machine",
+    process.execPath,
+    ["--test", "--experimental-strip-types", join(root, "tests/unit/multipart-upload.test.ts")],
+    root,
+  ],
+  [
     "The queue goes out in the task where it was written",
     process.execPath,
     ["--test", "--experimental-strip-types", join(root, "tests/unit/queue.test.ts")],

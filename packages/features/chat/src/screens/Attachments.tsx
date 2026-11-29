@@ -7,6 +7,8 @@ import { t } from "../../../../ui/src/lib/i18n";
 import { extensionDe, nombreDe } from "../../../../ui/src/lib/steps";
 import type { Preview } from "../../../../ui/src/lib/preview.ts";
 import { Pressable } from "../../../../ui/src/Pressable";
+import { ProgressBar } from "../../../../ui/src/ProgressBar";
+import type { ProgresoDeCaja } from "../model/attachmentSlots";
 
 export default function Adjuntos(props: {
   /** Las rutas del archivo, tal como las guarda el turno. */
@@ -212,7 +214,7 @@ function Quitar(props: { label: string; onClick: () => void }) {
 export function FilaDeAdjuntos(props: {
   rels: string[];
   ocultas: number[];
-  cajas: { id: number; forma: "imagen" | "archivo" }[];
+  cajas: { id: number; forma: "imagen" | "archivo"; progreso?: ProgresoDeCaja }[];
   miniatura: (rel: string) => Promise<string | null>;
   preview?: (rel: string) => Promise<Preview | null>;
   renderPdf: (props: { base64: string; name: string }) => JSX.Element;
@@ -240,13 +242,46 @@ export function FilaDeAdjuntos(props: {
         <For each={props.cajas}>
           {(caja) => (
             <div class="group relative shrink-0">
-              <EsqueletoDeAdjunto forma={caja.forma} />
+              <Show when={caja.progreso} fallback={<EsqueletoDeAdjunto forma={caja.forma} />}>
+                {(p) => <TarjetaEnCamino progreso={p()} />}
+              </Show>
               <Quitar label={t("chat.attachments.remove_pending")} onClick={() => props.onCancelar(caja.id)} />
             </div>
           )}
         </For>
       </div>
     </Show>
+  );
+}
+
+/**
+ * Un archivo grande en camino: la misma tarjeta que `Tarjeta`, con el
+ * porcentaje en la segunda línea y una barra fina al pie. Primero sube y
+ * después la máquina de la tarea lo trae («Llevando a la máquina…»).
+ */
+function TarjetaEnCamino(props: { progreso: ProgresoDeCaja }) {
+  const pct = () => (props.progreso.total > 0 ? Math.min(100, Math.floor((props.progreso.hecho / props.progreso.total) * 100)) : 0);
+  const fase = () => (props.progreso.fase === "llevando" ? t("chat.attachments.fetching", { pct: pct() }) : t("chat.attachments.uploading", { pct: pct() }));
+  return (
+    <div
+      class="relative flex h-14 w-[150px] items-center gap-2 overflow-hidden rounded-md border border-border bg-neutral-100 px-2"
+      title={props.progreso.nombre}
+      aria-busy="true"
+    >
+      <span class="grid size-8 shrink-0 place-items-center rounded bg-surface">
+        <FileText size={15} class="text-neutral-500" />
+      </span>
+      <span class="min-w-0 flex-1">
+        <span class="block truncate text-caption font-medium text-neutral-950">{props.progreso.nombre}</span>
+        <span class="block truncate text-2xs tracking-wide text-neutral-500">{fase()}</span>
+      </span>
+      <ProgressBar
+        class="absolute inset-x-0 bottom-0 h-0.5 rounded-none"
+        value={props.progreso.hecho}
+        max={props.progreso.total}
+        label={fase()}
+      />
+    </div>
   );
 }
 

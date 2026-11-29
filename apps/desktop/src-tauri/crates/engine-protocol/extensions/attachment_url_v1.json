@@ -1,0 +1,120 @@
+{
+  "version": 1,
+  "name": "attachment_url",
+  "description": "Archivos de tareas sin límite de tamaño (terminus-workspace docs/plans/2026-11-29-archivos-sin-limite.md): el motor trae un archivo de una URL prefirmada de S3 a <workspace>/attachments/ (attachment_fetch_*) y sube un rango de un archivo suyo a una URL de parte (attachment_upload_part). Copia del manifiesto del motor; fuera del hash de compatibilidad (status.contract).",
+  "features": [
+    "attachment_url_v1"
+  ],
+  "commands": [
+    {
+      "async": false,
+      "channel": null,
+      "kind": "invoke",
+      "name": "attachment_fetch_start",
+      "output": "-> Result < AttachmentFetchStarted , Failure >",
+      "parameters": [
+        {
+          "key": "url",
+          "name": "url",
+          "type": "String"
+        },
+        {
+          "key": "nombre",
+          "name": "nombre",
+          "type": "String"
+        },
+        {
+          "key": "size",
+          "name": "size",
+          "type": "Option < u64 >"
+        },
+        {
+          "key": "project",
+          "name": "project",
+          "type": "Option < String >"
+        }
+      ],
+      "path": "chat::attachment_fetch_start",
+      "scope": "workspace",
+      "audience": "window",
+      "authority": "admin",
+      "durable": false,
+      "enforcement": "server"
+    },
+    {
+      "async": false,
+      "channel": null,
+      "kind": "invoke",
+      "name": "attachment_fetch_status",
+      "output": "-> Result < AttachmentFetchStatus , Failure >",
+      "parameters": [
+        {
+          "key": "id",
+          "name": "id",
+          "type": "String"
+        }
+      ],
+      "path": "chat::attachment_fetch_status",
+      "scope": "workspace",
+      "audience": "window",
+      "authority": "admin",
+      "durable": false,
+      "enforcement": "server"
+    },
+    {
+      "async": false,
+      "channel": null,
+      "kind": "invoke",
+      "name": "attachment_fetch_cancel",
+      "output": "-> Result < () , Failure >",
+      "parameters": [
+        {
+          "key": "id",
+          "name": "id",
+          "type": "String"
+        }
+      ],
+      "path": "chat::attachment_fetch_cancel",
+      "scope": "workspace",
+      "audience": "window",
+      "authority": "admin",
+      "durable": false,
+      "enforcement": "server"
+    },
+    {
+      "async": false,
+      "channel": null,
+      "kind": "invoke",
+      "name": "attachment_upload_part",
+      "output": "-> Result < AttachmentUploadedPart , Failure >",
+      "parameters": [
+        {
+          "key": "path",
+          "name": "path",
+          "type": "String"
+        },
+        {
+          "key": "offset",
+          "name": "offset",
+          "type": "u64"
+        },
+        {
+          "key": "length",
+          "name": "length",
+          "type": "u64"
+        },
+        {
+          "key": "url",
+          "name": "url",
+          "type": "String"
+        }
+      ],
+      "path": "chat::attachment_upload_part",
+      "scope": "workspace",
+      "audience": "window",
+      "authority": "admin",
+      "durable": false,
+      "enforcement": "server"
+    }
+  ]
+}
