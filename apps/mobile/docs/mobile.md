@@ -12,15 +12,17 @@ como la web.
 
 ## Navegación y actividad del chat
 
-El drawer de `src/ui/MobileDrawer.tsx` muestra Danil Bots antes de Proyectos,
+El drawer de `src/ui/MobileDrawer.tsx` muestra Tus agentes antes de Proyectos,
 con secciones plegables para agentes, proyectos y tareas. Nueva tarea usa una
 superficie neutra; los avatares compactos muestran su nombre al hover o foco en
 web. El nombre humano y el logo del workspace vienen del catálogo del borde;
 los proyectos y agentes incluyen los que no tienen tareas en el espacio actual.
 
 La cabecera conserva objetivos táctiles transparentes de 44 × 44. Al abrir las
-herramientas verticales, `src/ui/HeaderToolsDial.tsx` monta un velo desenfocado
-en web. El composer no incluye un selector adicional de agente.
+herramientas verticales, `src/ui/HeaderToolsDial.tsx` monta un velo decorativo
+local detrás de los botones, con blur de 4 px en web. El velo deja pasar los
+gestos para desplazar el chat con el menú abierto; la X y la selección de una
+herramienta lo cierran. El composer no incluye un selector adicional de agente.
 
 `src/ui/chat/Work.tsx` despliega las herramientas dentro del hilo sin perder el
 estado abierto al recibir eventos. «Ver actividad completa» abre la hoja
