@@ -15,7 +15,7 @@
   "web.billing_v2.have_code": "¿Tienes un código?",
   "web.billing_v2.choose_another_plan": "Elegir otro plan",
   "web.billing_v2.promotion_code": "Código de promoción",
-  "web.billing_v2.promotion_code_invalid": "Este código de promoción no es válido para el plan.",
+  "web.billing_v2.promotion_code_invalid": "Este código no existe, ya se usó o no aplica a este plan.",
   "web.billing_v2.close": "Cerrar",
   "web.billing_v2.active_plan": "Plan activo",
   "web.billing_v2.current_plan": "Tu plan: {plan}",
@@ -262,5 +262,17 @@
   "web.billing_v2.tx_reservation_created": "Reserva de uso",
   "web.billing_v2.tx_reservation_settled": "Reserva cobrada",
   "web.billing_v2.tx_reservation_released": "Reserva liberada",
-  "web.billing_v2.tx_other": "Movimiento de créditos"
+  "web.billing_v2.tx_other": "Movimiento de créditos",
+  "web.billing_v2.error_session": "Tu sesión venció. Vuelve a iniciar sesión para continuar.",
+  "web.billing_v2.error_unavailable": "El servicio de cobro no respondió. Inténtalo de nuevo en unos minutos.",
+  "web.billing_v2.error_promotion_unavailable": "No pudimos verificar el código ahora. Inténtalo de nuevo en unos minutos.",
+  "web.billing_v2.error_reservation_limit": "Tienes varias organizaciones nuevas esperando pago. Termina o cancela una antes de crear otra.",
+  "web.billing_v2.error_checkout_in_progress": "Ya hay un pago en curso con estos datos. Recarga la página para retomarlo.",
+  "web.billing_v2.error_already_active": "Esta organización ya tiene una suscripción activa. Usa «Administrar suscripción» para cambiarla.",
+  "web.billing_v2.error_agreement": "Esta organización tiene un contrato con Danil. Escríbenos para cambiar el plan.",
+  "web.billing_v2.error_catalog_stale": "Los precios se actualizaron. Recarga la página y vuelve a elegir el plan.",
+  "web.billing_v2.error_not_sellable": "Este plan no está a la venta en este momento.",
+  "web.billing_v2.error_invalid_request": "Revisa los datos: el nombre de la organización debe tener de 1 a 80 caracteres.",
+  "web.billing_v2.error_rate_limited": "Demasiados intentos seguidos. Espera un minuto y vuelve a intentarlo.",
+  "web.billing_v2.error_network": "No pudimos conectar con Danil. Revisa tu conexión e inténtalo de nuevo."
 }

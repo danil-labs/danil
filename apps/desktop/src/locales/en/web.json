@@ -15,7 +15,7 @@
   "web.billing_v2.have_code": "Have a code?",
   "web.billing_v2.choose_another_plan": "Choose another plan",
   "web.billing_v2.promotion_code": "Promotion code",
-  "web.billing_v2.promotion_code_invalid": "This promotion code is not valid for this plan.",
+  "web.billing_v2.promotion_code_invalid": "This code does not exist, was already used or does not apply to this plan.",
   "web.billing_v2.close": "Close",
   "web.billing_v2.active_plan": "Active plan",
   "web.billing_v2.current_plan": "Your plan: {plan}",
@@ -262,5 +262,17 @@
   "web.billing_v2.tx_reservation_created": "Usage reservation",
   "web.billing_v2.tx_reservation_settled": "Reservation charged",
   "web.billing_v2.tx_reservation_released": "Reservation released",
-  "web.billing_v2.tx_other": "Credit activity"
+  "web.billing_v2.tx_other": "Credit activity",
+  "web.billing_v2.error_session": "Your session expired. Sign in again to continue.",
+  "web.billing_v2.error_unavailable": "The billing service did not respond. Try again in a few minutes.",
+  "web.billing_v2.error_promotion_unavailable": "We could not check the code right now. Try again in a few minutes.",
+  "web.billing_v2.error_reservation_limit": "You have several new organizations waiting for payment. Finish or cancel one before creating another.",
+  "web.billing_v2.error_checkout_in_progress": "A payment with these details is already in progress. Reload the page to resume it.",
+  "web.billing_v2.error_already_active": "This organization already has an active subscription. Use “Manage subscription” to change it.",
+  "web.billing_v2.error_agreement": "This organization has a contract with Danil. Write to us to change the plan.",
+  "web.billing_v2.error_catalog_stale": "Prices were updated. Reload the page and choose the plan again.",
+  "web.billing_v2.error_not_sellable": "This plan is not for sale right now.",
+  "web.billing_v2.error_invalid_request": "Check the details: the organization name must be 1 to 80 characters.",
+  "web.billing_v2.error_rate_limited": "Too many attempts in a row. Wait a minute and try again.",
+  "web.billing_v2.error_network": "We could not reach Danil. Check your connection and try again."
 }
