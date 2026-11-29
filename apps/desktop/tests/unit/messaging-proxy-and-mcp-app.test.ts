@@ -41,6 +41,9 @@ test("normalizePluginProxyPath permite solo rutas de messaging, agents, inventor
   assert.equal(normalizePluginProxyPath("/v1/connectors"), null);
   assert.equal(normalizePluginProxyPath("/v1/connectors/admin/anything"), null);
   assert.equal(normalizePluginProxyPath("/v1/connectors/internal/events"), null);
+  assert.equal(normalizePluginProxyPath("/v1/connectors/Admin"), null);
+  assert.equal(normalizePluginProxyPath("/v1/connectors/billing"), null);
+  assert.equal(normalizePluginProxyPath("/v1/connectors/catalog?q=llantas"), "/v1/connectors/catalog?q=llantas");
   assert.equal(normalizePluginProxyPath("/v1/connectors/../identity/me"), null);
   assert.equal(normalizePluginProxyPath("/v1/credentials/admin/connections"), null);
   assert.equal(normalizePluginProxyPath("/v1/identity/me"), null);
@@ -97,6 +100,12 @@ test("executePluginProxyHttp rechaza rutas fuera del allowlist con 403", async (
     "/v1/connectors",
     "/v1/connectors/admin/connections",
     "/v1/connectors/internal/events",
+    "/v1/connectors/Admin",
+    "/v1/connectors/ADMIN/connections",
+    "/v1/connectors/Internal/events",
+    "/v1/connectors/billing",
+    "/v1/connectors/billing/invoices",
+    "/v1/connectors/catalogx",
   ]) {
     const res = await executePluginProxyHttp({ method: "GET", path: forbidden });
     assert.equal(res.status, 403, `debe rechazar ${forbidden}`);
