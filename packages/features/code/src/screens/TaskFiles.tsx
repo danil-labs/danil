@@ -15,6 +15,7 @@ import { t } from "../../../../ui/src/lib/i18n";
 import {
   listTaskTrees,
   openExternal,
+  openTreeExternal,
   treeChanges,
 } from "../queries";
 import { copyText } from "../../../../host/src/clipboard";
@@ -95,6 +96,11 @@ export default function TaskFilesCard(props: {
     const sep = tree.path.includes("\\") ? "\\" : "/";
     return `${tree.path.replace(/[\\/]$/, "")}${sep}${tab.path.split("/").join(sep)}`;
   };
+  const openOutside = async () => {
+    const tab = activeTab();
+    if (!tab) return;
+    await openTreeExternal({ project: props.project, session: props.session, tree: tab.tree, path: tab.path }, machineOf(props.session)).catch(() => {});
+  };
   const showInFolder = async () => {
     const tab = activeTab();
     const path = tab && (await absolute(tab));
@@ -143,6 +149,7 @@ export default function TaskFilesCard(props: {
             <div class="my-1 h-px bg-border" />
           </Show>
           <Show when={activeTab() && here()}>
+            <Pressable class={ITEM_DE_MENU} onClick={() => { setMenu(false); void openOutside(); }}>{t("code.file.open_external")}</Pressable>
             <Pressable class={ITEM_DE_MENU} onClick={() => { setMenu(false); void showInFolder(); }}>{t("code.panel.show_in_folder")}</Pressable>
             <div class="my-1 h-px bg-border" />
           </Show>
