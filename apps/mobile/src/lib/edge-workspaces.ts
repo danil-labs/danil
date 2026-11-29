@@ -10,6 +10,8 @@ export type EdgeWorkspace = AccountWorkspace & {
   account_id?: string | null;
   /** Dónde puede correr. `null`: el catálogo no lo limita. */
   runs_on?: ReadonlyArray<"personal" | "cloud"> | null;
+  /** El rol de la persona en ese workspace (`owner`, `admin`, `member`…). `null`: el catálogo no lo dice. */
+  role?: string | null;
 };
 
 export type WorkspaceRead =
@@ -53,6 +55,7 @@ export function catalogPage(body: unknown): { rows: EdgeWorkspace[]; next: strin
       projects: [],
       computers: [],
       runs_on: runsOn(row),
+      role: text(row.role),
     });
   }
   return { rows, next: text(page.next_cursor), empty: text(page.empty_reason) };

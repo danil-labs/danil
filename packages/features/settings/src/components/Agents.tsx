@@ -1,5 +1,5 @@
 import Plus from "lucide-solid/icons/plus";
-import { createEffect, createSignal, For, type JSX, on, onCleanup, onMount, Show } from "solid-js";
+import { createEffect, createMemo, createSignal, For, type JSX, on, onCleanup, onMount, Show } from "solid-js";
 import { createStore, reconcile } from "solid-js/store";
 import { isNoMachines, machineAvailability } from "../../../../host/src/platform";
 import { t } from "../../../../ui/src/lib/i18n";
@@ -13,7 +13,13 @@ import { prosaDe } from "../../../../ui/src/Failure";
 import type { ModelChoices } from "../../../../ui/src/lib/model-choices";
 import { createFreeRouterConsent } from "./free-router-consent";
 import type { PiezasDeAjustes } from "../model/features-port";
-import { MachineRequiredState } from "./MachineRequiredNotice";
+import { MachineRequiredNotice, MachineRequiredState } from "./MachineRequiredNotice";
+import AgentPackages from "./AgentPackages";
+import { createAgentPackages } from "./AgentPackagesState";
+import { agentLabel } from "../model/agent-packages";
+import { resolveAccountGroup } from "../model/account-plan";
+import type { SesionesDeAjustes } from "../model/sessions-port";
+import type { PackagesScope } from "../queries/agent-packages";
 import { SettingsPanel, SettingsRow, SettingsSection } from "../../../../ui/src/SettingsLayout";
 
 export default function Agents(props: {
@@ -22,6 +28,10 @@ export default function Agents(props: {
   proyecto: string;
   onAgentProfile?: (project: string, name: string) => void;
   after?: JSX.Element;
+  /** Id del workspace en el motor y contexto de la sesión: los paquetes se leen por el borde. */
+  workspace?: string | null;
+  context?: string | null;
+  sesiones?: SesionesDeAjustes;
 }) {
   const { AstroAvatar, NewAgent, displayName, notifyProfiles } = props.piezas;
   const [agents, setAgents] = createStore<(AgenteDeMaquina & { id: string })[]>([]);
@@ -30,6 +40,24 @@ export default function Agents(props: {
   const [creating, setCreating] = createSignal(false);
   const [deleting, setDeleting] = createSignal<AgenteDeMaquina | null>(null);
   const [busy, setBusy] = createSignal(false);
+  const scope = createMemo<PackagesScope | null>(() => {
+    const rail = props.sesiones?.sessionRailState();
+    const workspace = props.workspace;
+    if (!rail || !workspace) return null;
+    const group = resolveAccountGroup(rail.groups(), { workspace, context: props.context ?? null });
+    if (!group) return null;
+    return { context: group.context_id, workspace, groupRole: group.role ?? null, send: (context, method, path, body) => rail.sessions.send(context, method, path, body) };
+  }, null, { equals: (a, b) => a?.context === b?.context && a?.workspace === b?.workspace && a?.groupRole === b?.groupRole });
+  const packages = createAgentPackages(scope);
+  /** Agentes de un paquete instalado en la cuenta que la máquina todavía no lista (o no hay máquina). */
+  const packageAgents = createMemo(() => {
+    const view = packages.view();
+    if (view?.kind !== "ready") return [];
+    const listed = new Set(agents.map((row) => row.agent.name));
+    return view.rows.flatMap((row) => row.state.kind === "installed"
+      ? row.state.agents.filter((name) => !listed.has(name)).map((name) => ({ pkg: row.pkg, name }))
+      : []);
+  });
   let generation = 0;
   async function refresh() {
     const current = ++generation;
@@ -83,14 +111,15 @@ export default function Agents(props: {
     finally { setBusy(false); }
   }
   return <SettingsPanel>
+    <AgentPackages state={packages} piezas={props.piezas} />
     <SettingsSection aria-labelledby="agents-own" title={<span id="agents-own">{t("settings.agents.own_title")}</span>} aside={
       <Show when={!isNoMachines()}>
         <Button variant="secondary" size="sm" onClick={() => setCreating(true)}><Plus size={14} />{t("settings.agents.new")}</Button>
       </Show>
     }>
-      <Show when={!isNoMachines()} fallback={<MachineRequiredState />}>
+      <Show when={!isNoMachines() || packageAgents().length} fallback={<MachineRequiredState />}>
       <Show when={error()}>{message => <p role="alert" class="text-caption text-error-strong">{message()}</p>}</Show>
-      <Show when={ready() && !agents.length && !error()}><EmptyState title={t("settings.agents.own_empty")} /></Show>
+      <Show when={ready() && !agents.length && !packageAgents().length && !error()}><EmptyState title={t("settings.agents.own_empty")} /></Show>
       <div role="list">
         <For each={agents}>{row => <SettingsRow role="listitem"
           lead={<AstroAvatar name={row.agent.name} body={row.profile.body} avatar={row.profile.avatar} status="awake" size={36} />}
@@ -108,7 +137,12 @@ export default function Agents(props: {
             <Button variant="ghost" size="compact" onClick={() => { setError(null); setDeleting(row); }}>{t("projects.agents.profile_delete")}</Button>
           </Show>
         </SettingsRow>}</For>
+        <For each={packageAgents()}>{item => <SettingsRow role="listitem" data-package-agent={item.name}
+          lead={<AstroAvatar name={item.name} body={`${item.pkg.name}-${item.name}`} status="awake" size={36} />}
+          label={<span class="truncate">{agentLabel(item.pkg, item.name)}</span>}
+          description={isNoMachines() ? t("settings.agents.business") : t("settings.agent_packages.pending_sync")} />}</For>
       </div>
+      <Show when={isNoMachines()}><MachineRequiredNotice /></Show>
       </Show>
     </SettingsSection>
     <NewAgent abierto={creating()} onAbrir={setCreating} project="" workspaceOnly modelos={props.modelos} createFreeRouterConsent={createFreeRouterConsent} onCreado={() => { void refresh(); }} />
