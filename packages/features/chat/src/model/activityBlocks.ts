@@ -135,16 +135,21 @@ function deduplicateActivityMessages<M extends LiveMessage>(
       if (key) existingReasoning.add(key);
     }
   }
-  const seenSemanticCounts = new Map<string, number>();
+  const seenUnidentifiedCounts = new Map<string, number>();
   const added: M[] = [];
   for (const m of incoming) {
     if (m.paso) {
-      if (m.paso.id && existingIds.has(m.paso.id)) continue;
+      if (m.paso.id) {
+        // Explicit distinct tool IDs represent distinct calls even when targeting the same path/command.
+        if (existingIds.has(m.paso.id)) continue;
+        existingIds.add(m.paso.id);
+        added.push(m);
+        continue;
+      }
       const key = stepSemanticKey(m.paso);
-      const seen = (seenSemanticCounts.get(key) ?? 0) + 1;
-      seenSemanticCounts.set(key, seen);
+      const seen = (seenUnidentifiedCounts.get(key) ?? 0) + 1;
+      seenUnidentifiedCounts.set(key, seen);
       if (seen <= (existingSemanticCounts.get(key) ?? 0)) continue;
-      if (m.paso.id) existingIds.add(m.paso.id);
       added.push(m);
       continue;
     }
@@ -165,21 +170,28 @@ function deduplicateActivityMessages<M extends LiveMessage>(
   return added.length ? [...base, ...added] : [...base];
 }
 
+function mergeMessageBatches<M extends LiveMessage>(batches: readonly (readonly M[])[]): M[] {
+  let merged: M[] = [];
+  for (const batch of batches) {
+    if (!batch.length) continue;
+    merged = deduplicateActivityMessages(merged, batch);
+  }
+  return merged;
+}
+
 function mergeObservedActivities<M extends LiveMessage>(
   records: readonly TurnActivity<M>[],
-  extraMessages: readonly M[],
+  chronologicalBatches: readonly (readonly M[])[],
   extraDurationMs: number | null,
   failedBeforeError: boolean,
 ): TurnActivity<M> {
   const activeRecord = [...records].reverse().find((r) => r.active);
   const primary = activeRecord ?? records[0];
-  let messages: M[] = [...records[0].messages];
-  for (let idx = 1; idx < records.length; idx++) {
-    messages = deduplicateActivityMessages(messages, records[idx].messages);
-  }
-  if (extraMessages.length) {
-    messages = deduplicateActivityMessages(messages, extraMessages);
-  }
+  const nonEmptyBatches = chronologicalBatches.filter((batch) => batch.length > 0);
+  const messages =
+    records.length === 1 && nonEmptyBatches.length === 1 && nonEmptyBatches[0] === primary.messages
+      ? primary.messages
+      : mergeMessageBatches(nonEmptyBatches);
   const active = records.some((r) => r.active);
   const startConfirmed = records.some((r) => r.startConfirmed);
   const startedAt = primary.startedAt ?? records.find((r) => r.startedAt != null)?.startedAt ?? null;
@@ -194,7 +206,7 @@ function mergeObservedActivities<M extends LiveMessage>(
   const observation = primary.observation ?? [...records].reverse().find((r) => r.observation != null)?.observation ?? null;
   if (
     records.length === 1
-    && messages.length === primary.messages.length
+    && messages === primary.messages
     && durationMs === primary.durationMs
     && outcome === primary.outcome
   ) {
@@ -278,7 +290,6 @@ export function consolidateTurnActivities<M extends LiveMessage>(
   }
   flushSpan();
 
-  const lastSpanSegmentIndex = segments.reduce((last, seg, idx) => (seg.kind === "span" ? idx : last), -1);
   const result: PresentedActivityBlock<M>[] = [];
 
   for (let segIdx = 0; segIdx < segments.length; segIdx++) {
@@ -289,7 +300,7 @@ export function consolidateTurnActivities<M extends LiveMessage>(
     }
     const span = segment.blocks;
     const observedRecords: TurnActivity<M>[] = [];
-    const extraMessages: M[] = [];
+    const chronologicalBatches: (readonly M[])[] = [];
     let extraDurationMs: number | null = null;
     let failedBeforeError = false;
     let hasCodeChanges = false;
@@ -308,6 +319,7 @@ export function consolidateTurnActivities<M extends LiveMessage>(
         spanHasAgentOrWork = true;
         markAnchor(block.i);
         observedRecords.push(block.activity);
+        if (block.activity.messages.length) chronologicalBatches.push(block.activity.messages);
         if (block.hasCodeChanges) hasCodeChanges = true;
         if (block.failedBeforeError) failedBeforeError = true;
         continue;
@@ -316,9 +328,11 @@ export function consolidateTurnActivities<M extends LiveMessage>(
         spanHasAgentOrWork = true;
         markAnchor(block.i);
         if (block.failedBeforeError) failedBeforeError = true;
+        const batch: M[] = [];
         const outsideChunks: ActivityChunk<M>[] = [];
-        collectChunkWork(block.avance, extraMessages, outsideChunks);
-        for (const step of block.pasos) extraMessages.push(stepMessage<M>(step));
+        collectChunkWork(block.avance, batch, outsideChunks);
+        for (const step of block.pasos) batch.push(stepMessage<M>(step));
+        if (batch.length) chronologicalBatches.push(batch);
         if (outsideChunks.length > 0) {
           const lastChunk = outsideChunks[outsideChunks.length - 1];
           const earlier = outsideChunks.slice(0, -1);
@@ -337,10 +351,12 @@ export function consolidateTurnActivities<M extends LiveMessage>(
         spanHasAgentOrWork = true;
         markAnchor(block.i);
         if (block.msg.code?.length) hasCodeChanges = true;
+        const batch: M[] = [];
         const outsideChunks: ActivityChunk<M>[] = [];
-        collectChunkWork(block.avance, extraMessages, outsideChunks);
-        for (const step of block.pasos) extraMessages.push(stepMessage<M>(step));
-        if (block.msg.razonamiento?.length) extraMessages.push(reasoningMessage<M>(block.msg.razonamiento));
+        collectChunkWork(block.avance, batch, outsideChunks);
+        for (const step of block.pasos) batch.push(stepMessage<M>(step));
+        if (block.msg.razonamiento?.length) batch.push(reasoningMessage<M>(block.msg.razonamiento));
+        if (batch.length) chronologicalBatches.push(batch);
         if (block.msg.duration_ms !== undefined) extraDurationMs = block.msg.duration_ms;
         if (hasVisibleAnswer(block.msg)) {
           keptRows.push({
@@ -370,7 +386,7 @@ export function consolidateTurnActivities<M extends LiveMessage>(
 
     let unifiedBlock: PresentedActivityBlock<M> | null = null;
     if (observedRecords.length > 0) {
-      const merged = mergeObservedActivities(observedRecords, extraMessages, extraDurationMs, failedBeforeError);
+      const merged = mergeObservedActivities(observedRecords, chronologicalBatches, extraDurationMs, failedBeforeError);
       unifiedBlock = {
         tipo: "pasos",
         pasos: [],
@@ -380,11 +396,14 @@ export function consolidateTurnActivities<M extends LiveMessage>(
         ...(hasCodeChanges ? { hasCodeChanges: true } : null),
       };
     } else {
-      const isLiveTail = Boolean(options?.liveTail && segIdx === lastSpanSegmentIndex && spanHasAgentOrWork);
-      const needsActivity = extraMessages.length > 0 || extraDurationMs !== null || failedBeforeError || isLiveTail;
+      // Only a trailing open span (never one before a newer user boundary or already settled with duration_ms) can run live.
+      const isTrailingSegment = segIdx === segments.length - 1;
+      const isLiveTail = Boolean(options?.liveTail && isTrailingSegment && spanHasAgentOrWork && extraDurationMs === null);
+      const hasCollectedWork = chronologicalBatches.some((batch) => batch.length > 0);
+      const needsActivity = hasCollectedWork || extraDurationMs !== null || failedBeforeError || isLiveTail;
       if (needsActivity) {
         const key = historicalActivityKey(span, anchorI ?? 0);
-        const dedupedMessages = deduplicateActivityMessages<M>([], extraMessages);
+        const dedupedMessages = mergeMessageBatches(chronologicalBatches);
         unifiedBlock = {
           tipo: "pasos",
           pasos: [],

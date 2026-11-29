@@ -277,6 +277,91 @@ test("consolidateTurnActivities omits activity header for plain answers without 
   assert.equal(consolidated[1].responseOnly, true);
 });
 
+test("consolidateTurnActivities preserves distinct tool IDs targeting the same file when merging activities", () => {
+  const firstRead = pasoDe("read_file", "same.ts", { id: "t1", ok: true });
+  const runningRead = pasoDe("read_file", "same.ts", { id: "t2", corriendo: true });
+  const closedRun = {
+    key: "ws:s:activity:1",
+    anchor: null,
+    anchorIndex: 1,
+    active: false,
+    startedAt: 1_000,
+    durationMs: null,
+    messages: [{ role: "system", text: "same.ts", meta: "usó", paso: firstRead }],
+  };
+  const liveRun = {
+    key: "ws:s:activity:2",
+    anchor: null,
+    anchorIndex: 2,
+    active: true,
+    startedAt: 2_000,
+    durationMs: null,
+    messages: [{ role: "system", text: "same.ts", meta: "usó", paso: runningRead }],
+  };
+  const consolidated = consolidateTurnActivities([
+    { tipo: "msg", i: 0, msg: { role: "user", text: "relee same.ts" } },
+    { tipo: "pasos", i: 1, pasos: [], activity: closedRun, observedActivity: true },
+    { tipo: "pasos", i: 2, pasos: [], activity: liveRun, observedActivity: true },
+  ]);
+  assert.equal(consolidated.length, 2);
+  const steps = consolidated[1].activity!.messages.map((m) => m.paso).filter(Boolean);
+  assert.deepEqual(
+    steps.map((s) => ({ id: s!.id, target: s!.objetivo, running: s!.corriendo })),
+    [
+      { id: "t1", target: "same.ts", running: false },
+      { id: "t2", target: "same.ts", running: true },
+    ],
+    "distinct tool call IDs must never be dropped by semantic deduplication",
+  );
+});
+
+test("consolidateTurnActivities preserves exact chronological order when absorbing work before an activity anchor", () => {
+  const beforeStep = pasoDe("read_file", "before.ts", { id: "b1", ok: true });
+  const afterStep = pasoDe("run_command", "pnpm test", { id: "a1", corriendo: true });
+  const activeRun = {
+    key: "ws:s:activity:1",
+    anchor: null,
+    anchorIndex: 2,
+    active: true,
+    startedAt: 1_000,
+    durationMs: null,
+    messages: [
+      { role: "agent", text: "", razonamiento: [{ text: "Razonamiento intermedio" }] },
+      { role: "system", text: "pnpm test", meta: "usó", paso: afterStep },
+    ],
+  };
+  const consolidated = consolidateTurnActivities([
+    { tipo: "msg", i: 0, msg: { role: "user", text: "ejecuta" } },
+    { tipo: "pasos", i: 1, pasos: [beforeStep] },
+    { tipo: "pasos", i: 2, pasos: [], activity: activeRun, observedActivity: true },
+  ]);
+  const summary = consolidated[1].activity!.messages.map((m) =>
+    m.paso ? `step:${m.paso.objetivo}` : m.razonamiento?.length ? `reasoning:${m.razonamiento[0].text}` : "other",
+  );
+  assert.deepEqual(summary, [
+    "step:before.ts",
+    "reasoning:Razonamiento intermedio",
+    "step:pnpm test",
+  ]);
+});
+
+test("consolidateTurnActivities liveTail never reactivates a finished historical turn before a new user message", () => {
+  const oldStep = pasoDe("read_file", "old.ts", { id: "old1", ok: true });
+  const consolidated = consolidateTurnActivities(
+    [
+      { tipo: "msg", i: 0, msg: { role: "user", text: "pregunta vieja" } },
+      { tipo: "trabajo", i: 1, pasos: [oldStep], msg: { role: "agent", turno: "a1", text: "respuesta terminada", duration_ms: 4_000 } },
+      { tipo: "msg", i: 2, msg: { role: "user", text: "nueva pregunta" } },
+    ],
+    { liveTail: true },
+  );
+  const oldActivity = consolidated.find((b) => Boolean(b.activity))?.activity;
+  assert.ok(oldActivity, "old turn keeps its closed historical activity");
+  assert.equal(oldActivity.active, false, "liveTail must never flip a turn preceding a newer user prompt to active");
+  assert.equal(oldActivity.outcome, "done");
+  assert.equal(oldActivity.durationMs, 4_000);
+});
+
 test("single activity dropdown guard: RegistroDeTrabajo is rendered in exactly one place in packages/features/chat/src", () => {
   const root = join(import.meta.dirname, "../../../../packages/features/chat/src");
   const hits: string[] = [];
