@@ -15,8 +15,6 @@ import { t } from "../../../../ui/src/lib/i18n";
 import {
   listTaskTrees,
   openExternal,
-  openTreeExternal,
-  readTreePart,
   treeChanges,
 } from "../queries";
 import { copyText } from "../../../../host/src/clipboard";
@@ -31,7 +29,6 @@ import VistaPreviaDeTarea from "./TaskPreview";
 import VisorDeArchivo, { type Visores } from "./FileViewer";
 import { IconoDeArchivo } from "../../../../ui/src/FileIcon";
 import { alMoverseElArbol } from "../queries/refresh";
-import type { TreePart } from "../../../../engine-client/src/index.ts";
 import { Pressable } from "../../../../ui/src/Pressable";
 
 const nameOf = (path: string) => path.split("/").pop() ?? path;
@@ -98,11 +95,6 @@ export default function TaskFilesCard(props: {
     const sep = tree.path.includes("\\") ? "\\" : "/";
     return `${tree.path.replace(/[\\/]$/, "")}${sep}${tab.path.split("/").join(sep)}`;
   };
-  const openOutside = async () => {
-    const tab = activeTab();
-    if (!tab) return;
-    await openTreeExternal({ project: props.project, session: props.session, tree: tab.tree, path: tab.path }, machineOf(props.session)).catch(() => {});
-  };
   const showInFolder = async () => {
     const tab = activeTab();
     const path = tab && (await absolute(tab));
@@ -124,14 +116,6 @@ export default function TaskFilesCard(props: {
     setMenu(false);
     setExporting(true);
     try { await props.onExportChat(); } finally { setExporting(false); }
-  };
-  const download = async () => {
-    const tab = activeTab();
-    if (!tab) return;
-    const { descargar } = await import("../../../../host/src/tree-download");
-    await descargar(tab.path, (offset, size, revision) => readTreePart<TreePart>({
-      project: props.project, session: props.session, tree: tab.tree, path: tab.path, offset, size, revision: revision ?? null,
-    }, machineOf(props.session))).catch(() => {});
   };
   const tool = "size-6 shrink-0 p-0 text-neutral-500";
   const tools = (withViewerControls = false) => (
@@ -159,13 +143,9 @@ export default function TaskFilesCard(props: {
             <div class="my-1 h-px bg-border" />
           </Show>
           <Show when={activeTab() && here()}>
-            <Pressable class={ITEM_DE_MENU} onClick={() => { setMenu(false); void openOutside(); }}>{t("code.file.open_external")}</Pressable>
             <Pressable class={ITEM_DE_MENU} onClick={() => { setMenu(false); void showInFolder(); }}>{t("code.panel.show_in_folder")}</Pressable>
+            <div class="my-1 h-px bg-border" />
           </Show>
-          <Show when={activeTab() && !here()}>
-            <Pressable class={ITEM_DE_MENU} onClick={() => { setMenu(false); void download(); }}>{t("code.panel.download")}</Pressable>
-          </Show>
-          <Show when={activeTab()}><div class="my-1 h-px bg-border" /></Show>
           <Pressable class={ITEM_DE_MENU} disabled={!hasTabs()}
             onClick={() => { props.files.close(key(), panel().tabs.map((tab) => tab.id)); setMenu(false); }}>
             {t("code.panel.close_all")}
