@@ -5,6 +5,7 @@
   "type": "module",
   "description": "Shim for apps/mobile only: re-exports the message readers that now live in packages/ui and packages/engine-client.",
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./activity-indicator.css": "./src/activity-indicator.css"
   }
 }

@@ -1,5 +1,5 @@
 import { TEXT } from "@terminus/design";
-import { dockStatusText, orderDockAgents, taskTitle } from "@terminus/tasks";
+import { dockStatusText, orderDockAgents } from "@terminus/tasks";
 import { router } from "expo-router";
 import { useEffect, useMemo, useState } from "react";
 import {
@@ -38,7 +38,7 @@ import { openTask } from "./components";
 import { Icon } from "./Icon";
 import { CountBadge, Tap } from "./list";
 import { SidebarCard, SidebarCardAction } from "./SidebarCard";
-import { TaskMark } from "./TaskStatus";
+import { TaskCard } from "./TaskCard";
 import { SCRIM, useTheme } from "./theme";
 import { WorkspaceAvatar } from "./WorkspaceAvatar";
 
@@ -86,7 +86,7 @@ export function MobileDrawer({
   const { email, name } = useAccount();
   const customization = useCustomization();
   const inbox = useInbox();
-  const { attention, hosts } = useMachines();
+  const { attention, hosts, hostOf } = useMachines();
   const { current, snapshot, space } = useWorkspaces();
 
   const [mounted, setMounted] = useState(visible);
@@ -162,10 +162,6 @@ export function MobileDrawer({
   }, [allAgents, agentSearchOpen, agentQuery]);
 
   const machineName = (id: string) => hosts.find((h) => h.id === id)?.label ?? id;
-  const folderName = (task: Task) => {
-    const f = folderByKey(snapshot?.folders ?? [], task.folderKey);
-    return f?.name ?? (task.folder || null);
-  };
 
   const alphaInboxEnabled =
     process.env.EXPO_PUBLIC_TERMINUS_ALPHA === "1" && !ALPHA_ORDINARY && customization.enabled("inbox");
@@ -228,23 +224,19 @@ export function MobileDrawer({
             },
           ]}
         >
-          {/* Drawer top bar: workspace logo + workspace name switcher + close */}
+          {/* Drawer top bar: compact workspace logo switcher (no name text) + close */}
           <View style={styles.topBar}>
             <Tap
               testID="drawer-workspace-switcher"
               accessibilityRole="button"
-              accessibilityLabel={t("home.switch")}
+              accessibilityLabel={current?.name ? `${t("home.switch")}: ${current.name}` : t("home.switch")}
               onPress={() => {
                 onClose();
                 router.push("/workspaces");
               }}
               style={[styles.brandButton, { backgroundColor: theme.muted }]}
             >
-              <WorkspaceAvatar id={current?.id} name={current?.name ?? "D"} size={26} />
-              <Text numberOfLines={1} style={[styles.brandName, { color: theme.text }]}>
-                {current?.name ?? w("common.brand_name")}
-              </Text>
-              <Icon name="chevron-down" size={14} color={theme.textMuted} />
+              <WorkspaceAvatar id={current?.id} name={current?.name ?? "D"} size={28} />
             </Tap>
             <Tap
               testID="drawer-close"
@@ -567,35 +559,24 @@ export function MobileDrawer({
                   ) : (
                     tasks.slice(0, 25).map((task) => {
                       const card = cardOf(task, marks);
-                      const folder = folderName(task);
-                      const machine = machineName(task.host);
                       const when = shortWhen(task.last_turn_at ?? task.updated_at, lang);
-                      const meta = [folder, machine].filter(Boolean).join(" · ");
+                      const host = hostOf(task.host);
                       return (
-                        <SidebarCard
+                        <TaskCard
                           key={taskKey(task)}
                           testID={`drawer-task-${task.id}`}
+                          surface="card"
                           active={activeTaskId === task.id}
-                          title={taskTitle(lang, task) || task.id}
-                          subtitle={meta || undefined}
+                          task={task}
+                          card={card}
+                          folderOf={(key) => folderByKey(snapshot?.folders ?? [], key)}
+                          machineLabel={machineName(task.host)}
+                          when={when}
+                          online={host?.power() === "on" && host?.canAct() === "now"}
                           onPress={() => {
                             onClose();
                             openTask(task.host, task.workspace, task.folder, task.id);
                           }}
-                          leading={
-                            <TaskMark
-                              state={card.state}
-                              identity={{
-                                agent: card.agent,
-                                provider: card.mark ?? card.provider ?? task.provider ?? null,
-                                host: task.host,
-                                folder: task.folder,
-                              }}
-                            />
-                          }
-                          trailing={
-                            <Text style={[styles.whenText, { color: theme.textMuted }]}>{when}</Text>
-                          }
                         />
                       );
                     })
@@ -669,19 +650,11 @@ const styles = StyleSheet.create({
     paddingBottom: 10,
   },
   brandButton: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 7,
-    paddingHorizontal: 10,
-    paddingVertical: 6,
+    width: 38,
+    height: 38,
     borderRadius: 12,
-    flexShrink: 1,
-    minHeight: 36,
-  },
-  brandName: {
-    fontSize: TEXT.body,
-    fontWeight: "700",
-    flexShrink: 1,
+    alignItems: "center",
+    justifyContent: "center",
   },
   iconBtn: {
     width: 36,
@@ -842,9 +815,6 @@ const styles = StyleSheet.create({
   countText: {
     fontSize: TEXT.caption,
     fontWeight: "600",
-  },
-  whenText: {
-    fontSize: TEXT.caption,
   },
   footer: {
     borderTopWidth: StyleSheet.hairlineWidth,

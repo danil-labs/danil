@@ -44,6 +44,7 @@ import { freeRouterState } from "../lib/free-router";
 import { BrandMark } from "./BrandMark";
 import { FreeConsentSheet, type FreeRouterRow } from "./FreeModels";
 import { Icon } from "./Icon";
+import { ImageLightbox } from "./ImageLightbox";
 import { matches, NoMatch } from "./Search";
 import { Sheet, SheetOption, SheetSection } from "./Sheet";
 import { useTheme } from "./theme";
@@ -254,6 +255,7 @@ export function Composer({
   const [slash, setSlash] = useState<SlashMenu | null>(null);
   const [mentions, setMentions] = useState<MentionList | null>(null);
   const [attachments, setAttachments] = useState<Attachment[]>([]);
+  const [previewImage, setPreviewImage] = useState<{ uri: string; alt: string } | null>(null);
   const [queue, setQueue] = useState<readonly Queued[]>(() => queueMemory.get(queueKey));
   // La cola vive en memoria por tarea: el cuadro se desmonta al salir y la vuelve a tomar al entrar.
   useEffect(() => queueMemory.set(queueKey, queue), [queueKey, queue]);
@@ -764,13 +766,30 @@ export function Composer({
         </View>
       ) : null}
 
-      <View style={[styles.box, { backgroundColor: theme.surface }]}>
+      <View
+        testID="composer-box"
+        style={[
+          styles.box,
+          {
+            backgroundColor: theme.dark ? theme.raised : theme.surface,
+            borderColor: theme.dark ? theme.borderStrong : theme.border,
+          },
+        ]}
+      >
         {attachments.length ? (
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.files}>
             {attachments.map((a) => (
               <View key={a.key} style={a.preview ? styles.imageFile : [styles.file, { backgroundColor: theme.muted }]}>
                 {a.preview ? (
-                  <Image source={{ uri: a.preview }} accessibilityLabel={a.path ? a.name : t("composer.uploading", { name: a.name })} style={styles.imagePreview} resizeMode="cover" />
+                  <Pressable
+                    testID={`composer-image-${a.key}`}
+                    accessibilityRole="button"
+                    accessibilityLabel={a.path ? a.name : t("composer.uploading", { name: a.name })}
+                    onPress={() => setPreviewImage({ uri: a.preview!, alt: a.name })}
+                    style={styles.imagePreview}
+                  >
+                    <Image source={{ uri: a.preview }} style={styles.imagePreview} resizeMode="cover" />
+                  </Pressable>
                 ) : (
                   <>
                     <Icon name="image" size={13} color={theme.textMuted} />
@@ -780,7 +799,16 @@ export function Composer({
                   </>
                 )}
                 {a.preview && !a.path ? <ActivityIndicator size="small" color={theme.text} style={{ position: "absolute", bottom: 4, left: 4 }} /> : null}
-                <Pressable hitSlop={8} accessibilityRole="button" accessibilityLabel={w("chat.attachments.remove", { name: a.name })} style={a.preview ? [styles.removeImage, { backgroundColor: theme.surface }] : undefined} onPress={() => setAttachments((old) => old.filter((x) => x.key !== a.key))}>
+                <Pressable
+                  hitSlop={8}
+                  accessibilityRole="button"
+                  accessibilityLabel={w("chat.attachments.remove", { name: a.name })}
+                  style={a.preview ? [styles.removeImage, { backgroundColor: theme.dark ? theme.surface : theme.bg, borderColor: theme.border }] : undefined}
+                  onPress={(event) => {
+                    event.stopPropagation?.();
+                    setAttachments((old) => old.filter((x) => x.key !== a.key));
+                  }}
+                >
                   <Icon name="x" size={13} color={theme.textMuted} />
                 </Pressable>
               </View>
@@ -1004,6 +1032,12 @@ export function Composer({
           <SheetOption label={t("task.actions.cancel")} onPress={() => { setCandidate(null); setCandidateModel(null); setSheet("model"); }} />
         </View>
       </Sheet>
+      <ImageLightbox
+        uri={previewImage?.uri ?? null}
+        alt={previewImage?.alt}
+        visible={previewImage !== null}
+        onClose={() => setPreviewImage(null)}
+      />
     </View>
   );
 }
@@ -1048,13 +1082,13 @@ const styles = StyleSheet.create({
   wrap: { paddingHorizontal: 10, paddingTop: 6, gap: 6 },
   // El contenedor no tiene fondo propio: el cuadro flota sobre el del chat con su sombra.
   box: {
-    borderWidth: 0,
+    borderWidth: 1,
     borderRadius: 26,
     paddingVertical: 5,
     paddingHorizontal: 6,
     ...Platform.select({
-      web: { outlineStyle: "solid", outlineWidth: 0, boxShadow: "0 2px 6px rgba(0, 0, 0, 0.10), 0 8px 24px rgba(0, 0, 0, 0.16)" },
-      default: { shadowColor: "#000", shadowOpacity: 0.18, shadowRadius: 16, shadowOffset: { width: 0, height: 6 }, elevation: 8 },
+      web: { outlineStyle: "solid", outlineWidth: 0, boxShadow: "0 2px 6px rgba(0, 0, 0, 0.14), 0 8px 24px rgba(0, 0, 0, 0.24)" },
+      default: { shadowColor: "#000", shadowOpacity: 0.22, shadowRadius: 16, shadowOffset: { width: 0, height: 6 }, elevation: 8 },
     }),
   },
   input: { fontSize: 16, lineHeight: 21, flex: 1, minWidth: 0, minHeight: INPUT_MIN, maxHeight: INPUT_MAX, paddingHorizontal: 6, paddingTop: 8, paddingBottom: 7, borderWidth: 0, backgroundColor: "transparent", ...Platform.select({ web: { outlineStyle: "solid", outlineWidth: 0, boxShadow: "none", boxSizing: "border-box", resize: "none", scrollbarWidth: "none" } }) },
@@ -1067,7 +1101,7 @@ const styles = StyleSheet.create({
   run: { flexDirection: "row", alignItems: "center", gap: 6, height: 34, borderRadius: 17, paddingHorizontal: 14 },
   imageFile: { width: 64, height: 64, marginTop: 6, marginRight: 6 },
   imagePreview: { width: 64, height: 64, borderRadius: 10 },
-  removeImage: { position: "absolute", top: -4, right: -4, width: 24, height: 24, borderRadius: 12, alignItems: "center", justifyContent: "center" },
+  removeImage: { position: "absolute", top: -4, right: -4, width: 24, height: 24, borderRadius: 12, borderWidth: StyleSheet.hairlineWidth, alignItems: "center", justifyContent: "center" },
   files: { gap: 6, paddingHorizontal: 4, paddingTop: 4 },
   file: { flexDirection: "row", alignItems: "center", gap: 5, borderRadius: RADIUS.lg, paddingHorizontal: 8, paddingVertical: 5 },
   pending: { flexDirection: "row", alignItems: "center", gap: 10, borderWidth: StyleSheet.hairlineWidth, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 7 },
