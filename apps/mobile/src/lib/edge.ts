@@ -28,6 +28,7 @@ import {
   wokeOf,
 } from "../../../../packages/platform-client/src/machines.ts";
 import { type EdgeSessionSet, sessionSetOf } from "./edge-sessions.ts";
+import { uploadWorkspaceOf, type UploadSend } from "../../../../packages/platform-client/src/uploads.ts";
 import { type WorkspaceSpaceCatalog, parseSpaceCatalog, workspaceSpacesPath } from "./edge-spaces.ts";
 import { catalogPage, type EdgeWorkspace, workspaceRead, type WorkspaceRead } from "./edge-workspaces.ts";
 
@@ -181,6 +182,31 @@ export function edgeControlPlane(deployment: EdgeDeployment, options: EdgeOption
         return null;
       }
     },
+    /**
+     * Las rutas de subida de archivos de tareas (`/v1/workspaces/{id}/uploads…`) con el contexto
+     * del teléfono y `X-Danil-Workspace` igual al id de la ruta. Contesta el status tal cual,
+     * como `danil_edge_fetch`: el cliente (`uploads.ts`) decide qué reintenta.
+     */
+    uploadSend: (async (method, path, body, key) => {
+      const workspace = uploadWorkspaceOf(path);
+      if (!workspace) throw { detail: "invalid_request" };
+      const headers: Record<string, string> = { "X-Danil-Workspace": workspace };
+      try {
+        const response = method === "GET"
+          ? await scoped.call(path.slice(4), { headers })
+          : await scoped.mutation(path.slice(4), {
+              method,
+              headers: { ...headers, "Content-Type": "application/json", "Idempotency-Key": key ?? globalThis.crypto.randomUUID() },
+              body: JSON.stringify(body ?? {}),
+            });
+        const json = response.status === 204 ? undefined : await response.json().catch(() => null);
+        return { status: response.status, body: json };
+      } catch (error) {
+        if (!(error instanceof EdgeError)) throw { detail: "unavailable" };
+        const wait = Number(error.retryAfter);
+        return { status: error.status, body: error.code ? { code: error.code } : null, ...(Number.isFinite(wait) && wait >= 0 && error.retryAfter ? { retry_after_ms: wait * 1000 } : {}) };
+      }
+    }) as UploadSend,
     /** Logo compartido del workspace servido por el borde (`/v1/workspaces/:id/logo`); `null` si falla. */
     async workspaceLogo(logoUrl: string): Promise<Blob | null> {
       if (!logoUrl.startsWith("/v1/workspaces/")) return null;

@@ -47,6 +47,11 @@ export function useAccount() {
   return value;
 }
 
+/** Como `useAccount`, sin exigir el proveedor (el cuadro también se monta suelto). */
+export function useAccountMaybe() {
+  return useContext(Context);
+}
+
 const noSession = async (): Promise<never> => { throw new Error("no_session"); };
 
 const SIGNED_OUT_ACCOUNT: Account = {

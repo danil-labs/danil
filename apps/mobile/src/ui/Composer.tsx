@@ -36,6 +36,10 @@ import {
   usableProviders,
 } from "../lib/engine";
 import type { Host } from "../lib/hosts";
+import { useAccountMaybe } from "../lib/account";
+import { useMachinesMaybe } from "../lib/machines";
+import type { EdgeWorkspace } from "../lib/edge";
+import { aceptaGrandes, base64OfBlob, type BrowserFile, LargeUploadError, routeOf, uploadLargeAttachment } from "../lib/largeAttachments";
 import { creditsSurfaceOf, effectiveMode, enterAction, hasSomethingToSend, resolveProvider, resolveSurfaceModel } from "../lib/composer";
 import { promote, type Queued, queueMemory } from "../lib/steer";
 import { lang, phrase, t, w } from "../lib/i18n";
@@ -52,7 +56,7 @@ import { useTheme } from "./theme";
 /** Lo que el cuadro manda: un mensaje con sus ajustes, o un comando de terminal (`!`). */
 export type Submission = (Draft & { shell: false }) | { shell: true; command: string; provider: string; model: string | null; effort: string | null; permissionMode: string | null };
 
-type Attachment = { key: string; name: string; path: string | null; error: string | null; preview?: string };
+type Attachment = { key: string; name: string; path: string | null; error: string | null; preview?: string; progress?: { phase: "subiendo" | "llevando"; pct: number } };
 /** Lo que el cuadro tiene elegido ahora: «Reintentar» reenvía con el modelo del chip. */
 export type ComposerChoice = { provider: string; model: string | null; effort: string | null; permissionMode: string | null };
 type Choice = ComposerChoice;
@@ -255,6 +259,11 @@ export function Composer({
   const [slash, setSlash] = useState<SlashMenu | null>(null);
   const [mentions, setMentions] = useState<MentionList | null>(null);
   const [attachments, setAttachments] = useState<Attachment[]>([]);
+  // Archivos grandes (`attachment_url_v1`): su subida se corta con la «×» de su ficha.
+  const largeUploads = useRef(new Map<string, AbortController>());
+  const uploadSend = useAccountMaybe()?.plane.uploadSend;
+  const registry = useMachinesMaybe()?.registry ?? null;
+  const accountWorkspace = workspace ? ((registry?.find((row) => row.id === workspace) as EdgeWorkspace | undefined)?.account_id ?? null) : null;
   const [previewImage, setPreviewImage] = useState<{ uri: string; alt: string } | null>(null);
   const [queue, setQueue] = useState<readonly Queued[]>(() => queueMemory.get(queueKey));
   // La cola vive en memoria por tarea: el cuadro se desmonta al salir y la vuelve a tomar al entrar.
@@ -529,9 +538,49 @@ export function Composer({
     return host.supports?.("guardar_adjunto") !== "no";
   }
 
-  async function addFiles(files: { name: string; mime: string; size: number | null; read: () => Promise<string> }[]) {
+  /** En la web: cualquier archivo, de cualquier tamaño, por partes a S3 y la máquina lo trae. */
+  function addLarge(file: BrowserFile) {
+    if (!host || !workspace || folder === null) return;
+    const key = `${file.name}-${Date.now()}-${Math.random()}`;
+    const control = new AbortController();
+    largeUploads.current.set(key, control);
+    setAttachments((old) => [...old, { key, name: file.name, path: null, error: null, progress: { phase: "subiendo", pct: 0 } }]);
+    const progress = (phase: "subiendo" | "llevando", done: number, total: number) => {
+      const pct = total > 0 ? Math.min(100, Math.floor((done / total) * 100)) : 0;
+      setAttachments((old) => old.map((a) => (a.key === key ? { ...a, progress: { phase, pct } } : a)));
+    };
+    void (async () => {
+      try {
+        if (!uploadSend || !accountWorkspace) throw new LargeUploadError("uploads_unavailable");
+        const path = await uploadLargeAttachment(host, workspace, folder, file, { workspace: accountWorkspace, send: uploadSend }, { signal: control.signal, progress });
+        setAttachments((old) => old.map((a) => (a.key === key ? { ...a, path, progress: undefined } : a)));
+      } catch (error) {
+        setAttachments((old) => old.filter((a) => a.key !== key));
+        if (control.signal.aborted) return;
+        const detail = error instanceof LargeUploadError ? error.detail : error instanceof Error ? error.message : String(error);
+        setNote(detail === "disk_quota_exceeded"
+          ? t("composer.disk_full")
+          : detail === "uploads_unavailable"
+            ? t("composer.uploads_unavailable", { name: file.name })
+            : t("composer.upload_failed", { name: file.name, detail }));
+      } finally {
+        largeUploads.current.delete(key);
+      }
+    })();
+  }
+
+  async function addFiles(files: { name: string; mime: string; size: number | null; read: () => Promise<string>; file?: BrowserFile }[]) {
     if (!host || !workspace || folder === null) return;
     for (const file of files) {
+      const route = routeOf(file, host, aceptaDocumentos(), !!file.file);
+      if (route === "partes" && file.file) {
+        addLarge(file.file);
+        continue;
+      }
+      if (route === "actualizando" && file.file) {
+        setNote(t("composer.machine_updating", { name: file.name }));
+        continue;
+      }
       const key = `${file.name}-${Date.now()}-${Math.random()}`;
       const mime = mimeOfAttachment(file.mime, file.name);
       if (!mime || (!aceptaDocumentos() && !isImageMime(mime))) {
@@ -574,14 +623,19 @@ export function Composer({
 
   async function pickFiles() {
     setSheet(null);
-    const result = await DocumentPicker.getDocumentAsync({ type: [...(aceptaDocumentos() ? ATTACHMENT_MIMES : IMAGE_MIMES)], multiple: true, copyToCacheDirectory: true, base64: Platform.OS === "web" });
+    // En la web, con `attachment_url_v1`, se adjunta cualquier archivo: sin filtro de tipo.
+    const anyFile = Platform.OS === "web" && aceptaGrandes(host?.features?.());
+    const result = await DocumentPicker.getDocumentAsync({ type: anyFile ? "*/*" : [...(aceptaDocumentos() ? ATTACHMENT_MIMES : IMAGE_MIMES)], multiple: true, copyToCacheDirectory: true, base64: Platform.OS === "web" && !anyFile });
     if (result.canceled) return;
     await addFiles(
       result.assets.map((asset) => ({
         name: asset.name,
         mime: asset.mimeType ?? "",
         size: asset.size ?? null,
-        read: async () => asset.base64 ? asset.base64.slice(asset.base64.indexOf(",") + 1) : new File(asset.uri).base64(),
+        read: async () => asset.base64
+          ? asset.base64.slice(asset.base64.indexOf(",") + 1)
+          : Platform.OS === "web" && asset.file ? await base64OfBlob(asset.file) : new File(asset.uri).base64(),
+        ...(Platform.OS === "web" && asset.file ? { file: asset.file } : {}),
       })),
     );
   }
@@ -794,7 +848,11 @@ export function Composer({
                   <>
                     <Icon name="image" size={13} color={theme.textMuted} />
                     <Text numberOfLines={1} style={{ color: theme.text, fontSize: TEXT.label, maxWidth: 140 }}>
-                      {a.path ? a.name : t("composer.uploading", { name: a.name })}
+                      {a.path
+                        ? a.name
+                        : a.progress
+                          ? t(a.progress.phase === "llevando" ? "composer.fetching" : "composer.uploading_pct", { name: a.name, pct: a.progress.pct })
+                          : t("composer.uploading", { name: a.name })}
                     </Text>
                   </>
                 )}
@@ -806,6 +864,7 @@ export function Composer({
                   style={a.preview ? [styles.removeImage, { backgroundColor: theme.dark ? theme.surface : theme.bg, borderColor: theme.border }] : undefined}
                   onPress={(event) => {
                     event.stopPropagation?.();
+                    largeUploads.current.get(a.key)?.abort();
                     setAttachments((old) => old.filter((x) => x.key !== a.key));
                   }}
                 >
