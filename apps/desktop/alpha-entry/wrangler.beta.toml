@@ -10,7 +10,7 @@ pattern = "beta.danil.ai"
 custom_domain = true
 
 [vars]
-ENTRY_HOST = "beta.danil.ai"
+ENTRY_HOST = "beta.danil.ai,app.danil.ai"
 
 [assets]
 directory = "../dist-web"
