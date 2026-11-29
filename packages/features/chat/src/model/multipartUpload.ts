@@ -87,7 +87,9 @@ export async function uploadMultipart(file: UploadSource, workspace: string, por
   const saved = readSaved(ports.store.get(key));
   if (saved) {
     const state = await ports.status(saved.id, signal).catch((e) => { if (isAbort(e, signal)) throw e; return null; });
-    if (state && state.upload.size === file.size && state.upload.part_count >= 1) {
+    // La subida vence a las 24 h (el bucket aborta el multipart): pasada esa hora se empieza otra.
+    const vigente = (at: string) => { const t = Date.parse(at); return !Number.isFinite(t) || t - Date.now() > URL_MARGIN_MS; };
+    if (state && state.upload.size === file.size && state.upload.part_count >= 1 && vigente(state.upload.expires_at)) {
       upload = state.upload;
       for (const p of state.parts) if (p.size === partSize(state.upload, p.part_number)) done.set(p.part_number, p.size);
     } else ports.store.remove(key);

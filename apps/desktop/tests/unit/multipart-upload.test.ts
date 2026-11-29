@@ -277,3 +277,13 @@ test("upload ids as long as workspaces emits them (base64url up to 8192) are acc
   assert.ok(isUploadRoute("GET", `/v1/workspaces/42/uploads/${id}`));
   assert.ok(!isUploadRoute("GET", `/v1/workspaces/42/uploads/${"A".repeat(8193)}`));
 });
+
+test("a saved upload past its 24 h expiry starts a new one", async () => {
+  const f = archivo(20 * MiB);
+  const s = servidor({ partSize: 16 * MiB, size: f.size, existing: [1] });
+  const status = s.ports.status;
+  s.ports.status = async (id) => { const st = await status(id); return st && { ...st, upload: { ...st.upload, expires_at: "2020-01-01T00:00:00Z" } }; };
+  s.memoria.set(resumeKey("42", f), JSON.stringify({ id: "up_1" }));
+  await uploadMultipart(f, "42", s.ports, { sleep: noSleep });
+  assert.ok(s.log.some((l) => l.startsWith("create")));
+});

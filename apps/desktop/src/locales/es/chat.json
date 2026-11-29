@@ -90,6 +90,8 @@
   "chat.attachments.fetching": "Llevando a la máquina… {pct} %",
   "chat.attachments.disk_full": "No cabe en el disco de tu organización: se llenó la cuota de disco del plan. Libera espacio o cambia de plan.",
   "chat.attachments.large_failed": "No se pudo subir {name}. Si vuelves a adjuntarlo, sigue desde donde se quedó.",
+  "chat.attachments.fetch_failed": "La máquina de la tarea no pudo traer {name}. Vuelve a adjuntarlo.",
+  "chat.attachments.upload_failed": "No se pudo subir {name} desde esta computadora. Vuelve a adjuntarlo.",
   "chat.composer.placeholder.answer": "Contesta lo que te preguntó para seguir",
   "chat.composer.placeholder.deliver": "Se entrega a quien nombraste; aquí no se lanza turno",
   "chat.composer.placeholder.ask": "Pregunta algo · @ encargados, tareas, proyectos, archivos · / comandos",

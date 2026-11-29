@@ -90,6 +90,8 @@
   "chat.attachments.fetching": "Taking it to the machine… {pct}%",
   "chat.attachments.disk_full": "It does not fit in your organization's disk: the plan's disk quota is full. Free up space or change plans.",
   "chat.attachments.large_failed": "{name} could not be uploaded. Attach it again and it picks up where it left off.",
+  "chat.attachments.fetch_failed": "The task's machine could not fetch {name}. Attach it again.",
+  "chat.attachments.upload_failed": "{name} could not be uploaded from this computer. Attach it again.",
   "chat.composer.placeholder.answer": "Answer what it asked to keep going",
   "chat.composer.placeholder.deliver": "Delivered to whoever you named; no turn runs here",
   "chat.composer.placeholder.ask": "Ask something · @ handlers, tasks, projects, files · / commands",
