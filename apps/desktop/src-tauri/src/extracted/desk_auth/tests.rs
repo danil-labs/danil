@@ -689,6 +689,38 @@ fn only_the_mvp_routes_are_callable() {
 }
 
 #[test]
+fn task_file_uploads_are_callable_and_carry_their_workspace() {
+    for (m, p) in [
+        ("POST", "/v1/workspaces/42/uploads"),
+        ("POST", "/v1/workspaces/42/uploads/up_AbC-1/parts"),
+        ("GET", "/v1/workspaces/42/uploads/up_AbC-1"),
+        ("POST", "/v1/workspaces/42/uploads/up_AbC-1/complete"),
+        ("DELETE", "/v1/workspaces/42/uploads/up_AbC-1"),
+    ] {
+        assert!(allowed(m, p), "{m} {p}");
+    }
+    for (m, p) in [
+        ("GET", "/v1/workspaces/42/uploads"),
+        ("POST", "/v1/workspaces/042/uploads"),
+        ("POST", "/v1/workspaces/ws_1/uploads"),
+        ("PUT", "/v1/workspaces/42/uploads/up_1"),
+        ("POST", "/v1/workspaces/42/uploads/up.1/parts"),
+        ("POST", "/v1/workspaces/42/uploads/up_1/abort"),
+        ("GET", "/v1/workspaces/42/uploads/up_1/parts"),
+    ] {
+        assert!(!allowed(m, p), "{m} {p}");
+    }
+    assert_eq!(
+        session::upload_workspace("https://edge.danil.ai/v1/workspaces/42/uploads/up_1/parts"),
+        Some("42")
+    );
+    assert_eq!(
+        session::upload_workspace("https://edge.danil.ai/v1/workspaces/42/spaces"),
+        None
+    );
+}
+
+#[test]
 fn a_missing_route_reaches_the_window_with_its_status() {
     let (desk, log, vault) = signed_in(Arc::new(|r: &Req, _| match r.path.as_str() {
         "/v1/machines" => (

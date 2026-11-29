@@ -27,6 +27,7 @@ import {
   type CajaEnCamino,
   type FormaDeCaja,
 } from "../model/attachmentSlots";
+import { cajasGrandes } from "./chat-large-slots";
 
 /** Lo que el bloque usa del cuerpo de Chat. */
 export type ChatComposerStateDeps = { campo: HTMLTextAreaElement | undefined; preguntaPendiente: Accessor<Msg | undefined>; reclamaElFoco: boolean };
@@ -61,9 +62,9 @@ export function createChatComposerState(props: ChatProps, deps: ChatComposerStat
     };
   }
 
-  const cancelarCaja = (id: number) => setCajasEnCamino((cs) => marcarCancelada(cs, id));
+  const { reservarGrande, cancelarCaja } = cajasGrandes(setCajasEnCamino, setPreparingAttachments, () => ++siguienteCaja, marcarCancelada);
   const cajasVisibles = (yaEnLaCaja: number) => visibles(cajasEnCamino(), yaEnLaCaja);
-  const ordenesOcultas = () => cajasEnCamino().filter((c) => c.cancelada).map((c) => c.orden);
+  const ordenesOcultas = () => cajasEnCamino().filter((c) => c.cancelada && !c.fija).map((c) => c.orden);
   const [attachmentFailure, setAttachmentFailure] = createSignal<Failure | null>(null);
   const presentation = () => taskChatPresentation;
   const margenDelHilo = "px-4 py-3";
@@ -381,5 +382,5 @@ export function createChatComposerState(props: ChatProps, deps: ChatComposerStat
     // A mitad de frase el CLI no corre comandos: solo las skills que carga.
     return slashSuggestions(props.skills, d.inline ? [] : props.commands, d.query);
   });
-  return { actual, attachmentFailure, bloqueoDeSuperficie, cambiarModo, centrada, commandNames, copiado, copiando, dirigido, dismissed, efforts, elegido, esElVivo, escribible, esperaVisible, faltaUnanime, fieldSpans, forkeando, hasHighlight, hilo, listo, margenDelHilo, mostrarProyecto, opciones, pick, preguntaPlegada, preguntasPlegadas, presentation, pulsoDeModo, razonamientos, respuestaRapida, saludo, setAttachmentFailure, setCaret, setCopiado, setCopiando, setDismissed, setForkeando, setPick, setPlegadaEn, setPreguntasPlegadas, setPreparingAttachments, reservarCajas, cajasVisibles, cancelarCaja, ordenesOcultas, setRazonamientos, setSoltando, setTrabajos, skillNames, slashGroups, soltando, tomarCampo, trabajos, trigger, vacia, visualBudget };
+  return { actual, attachmentFailure, bloqueoDeSuperficie, cambiarModo, centrada, commandNames, copiado, copiando, dirigido, dismissed, efforts, elegido, esElVivo, escribible, esperaVisible, faltaUnanime, fieldSpans, forkeando, hasHighlight, hilo, listo, margenDelHilo, mostrarProyecto, opciones, pick, preguntaPlegada, preguntasPlegadas, presentation, pulsoDeModo, razonamientos, respuestaRapida, saludo, setAttachmentFailure, setCaret, setCopiado, setCopiando, setDismissed, setForkeando, setPick, setPlegadaEn, setPreguntasPlegadas, setPreparingAttachments, reservarCajas, reservarGrande, cajasVisibles, cancelarCaja, ordenesOcultas, setRazonamientos, setSoltando, setTrabajos, skillNames, slashGroups, soltando, tomarCampo, trabajos, trigger, vacia, visualBudget };
 }

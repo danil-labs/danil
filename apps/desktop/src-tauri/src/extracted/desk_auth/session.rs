@@ -212,8 +212,45 @@ pub(crate) fn allowed(method: &str, path: &str) -> bool {
         // se acepta con el del destino.
         ("POST", ["", "v1", "workspaces", id, "transfers"]) => opaque_id(id),
         ("POST", ["", "v1", "workspaces", "transfers", id, "accept"]) => opaque_transfer(id),
+        // Archivos de tareas sin límite (`terminus-workspace` plan 2026-11-29): los bytes van a S3,
+        // por aquí solo pasan los JSON pequeños de crear, pedir URLs, leer, cerrar y abortar.
+        ("POST", ["", "v1", "workspaces", id, "uploads"]) => numeric_id(id),
+        ("POST", ["", "v1", "workspaces", id, "uploads", up, "parts" | "complete"]) => {
+            numeric_id(id) && upload_id(up)
+        }
+        ("GET" | "DELETE", ["", "v1", "workspaces", id, "uploads", up]) => {
+            numeric_id(id) && upload_id(up)
+        }
         _ => false,
     }
+}
+
+/// El workspace de una ruta de subidas de archivos de tareas
+/// (`/v1/workspaces/{id}/uploads…`): `workspaces` exige el mismo id en
+/// `X-Danil-Workspace`. `None` para cualquier otra ruta.
+pub(super) fn upload_workspace(url: &str) -> Option<&str> {
+    let path = &url[url.find("/v1/workspaces/")?..];
+    let path = path.split('?').next().unwrap_or(path);
+    let parts: Vec<&str> = path.split('/').collect();
+    match parts.as_slice() {
+        ["", "v1", "workspaces", id, "uploads", ..] if numeric_id(id) => Some(*id),
+        _ => None,
+    }
+}
+
+/// El id de cuenta de un workspace: decimal sin ceros a la izquierda.
+fn numeric_id(segment: &str) -> bool {
+    (1..=19).contains(&segment.len())
+        && !segment.starts_with('0')
+        && segment.bytes().all(|b| b.is_ascii_digit())
+}
+
+/// El id opaco de una subida: base64url, hasta 512.
+fn upload_id(segment: &str) -> bool {
+    (1..=512).contains(&segment.len())
+        && segment
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')
 }
 
 /// Crear y adoptar workspaces no se repiten sin la llave de quien llama: una
@@ -333,6 +370,7 @@ pub(super) fn request_context(
 ) -> Result<Reply, Fail> {
     let agent = agent();
     let auth = bearer.map(|t| format!("Bearer {t}"));
+    let workspace = upload_workspace(url);
     let sent = if method == "GET" || method == "DELETE" {
         let mut r = if method == "GET" {
             agent.get(url)
@@ -342,6 +380,9 @@ pub(super) fn request_context(
         r = r.header("Accept", "application/json");
         if let Some(context) = context {
             r = r.header("X-Danil-Session", context);
+        }
+        if let Some(workspace) = workspace {
+            r = r.header("X-Danil-Workspace", workspace);
         }
         if method == "DELETE" && !key.is_empty() {
             r = r.header("Idempotency-Key", key);
@@ -355,6 +396,9 @@ pub(super) fn request_context(
         let mut r = agent.put(url).header("Accept", "application/json");
         if let Some(context) = context {
             r = r.header("X-Danil-Session", context);
+        }
+        if let Some(workspace) = workspace {
+            r = r.header("X-Danil-Workspace", workspace);
         }
         if !key.is_empty() {
             r = r.header("Idempotency-Key", key);
@@ -371,6 +415,9 @@ pub(super) fn request_context(
         if let Some(context) = context {
             r = r.header("X-Danil-Session", context);
         }
+        if let Some(workspace) = workspace {
+            r = r.header("X-Danil-Workspace", workspace);
+        }
         if !key.is_empty() {
             r = r.header("Idempotency-Key", key);
         }
@@ -382,6 +429,9 @@ pub(super) fn request_context(
         let mut r = agent.post(url).header("Accept", "application/json");
         if let Some(context) = context {
             r = r.header("X-Danil-Session", context);
+        }
+        if let Some(workspace) = workspace {
+            r = r.header("X-Danil-Workspace", workspace);
         }
         // Las escrituras del contrato exigen `Idempotency-Key`.
         if !key.is_empty() {

@@ -17,6 +17,12 @@ export type AttachmentMover = {
   save: (mime: string, datos: string, nombre: string) => Promise<string>;
   /** `prepare_attachments` en la máquina de la tarea. */
   prepare: (paths: string[]) => Promise<string[]>;
+  /**
+   * Lo que no cabe en bytes, si las dos máquinas anuncian `attachment_url_v1`:
+   * el motor de aquí sube el archivo por partes a S3 (`attachment_upload_part`)
+   * y el de la tarea lo trae. Devuelve la ruta allá. Sin ella, `NotMovable`.
+   */
+  large?: (path: string) => Promise<string>;
 };
 
 /** Lo que `preview_file` devuelve y sirve para llevar el archivo. */
@@ -71,14 +77,13 @@ function payload(preview: Leido | null | undefined, name: string): { mime: strin
 export async function moveAttachments(paths: string[], c: AttachmentMover): Promise<string[]> {
   if (paths.length === 0) return [];
   const read = await Promise.all(paths.map(async (path) => ({ path, file: payload((await c.read(path).catch(() => null)) ?? null, nameOf(path)) })));
-  const refused = read
-    .filter((r) => !r.file
-      || (!c.documentos && !isImageMime(r.file.mime))
-      || r.file.datos.length * 0.75 > MAX_UPLOAD_BYTES)
-    .map((r) => nameOf(r.path));
-  if (refused.length) throw new NotMovable(refused);
+  const bytes = (r: (typeof read)[number]) => !!r.file
+    && (c.documentos || isImageMime(r.file.mime))
+    && r.file.datos.length * 0.75 <= MAX_UPLOAD_BYTES;
+  const refused = read.filter((r) => !bytes(r)).map((r) => nameOf(r.path));
+  if (refused.length && !c.large) throw new NotMovable(refused);
   const saved: string[] = [];
-  for (const { path, file } of read) saved.push(await c.save(file!.mime, file!.datos, nameOf(path)));
+  for (const r of read) saved.push(bytes(r) ? await c.save(r.file!.mime, r.file!.datos, nameOf(r.path)) : await c.large!(r.path));
   return c.prepare(saved);
 }
 
