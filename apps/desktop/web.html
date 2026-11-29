@@ -411,7 +411,7 @@
         var skip = false;
         try {
           var path = location.pathname.replace(/\/+$/, "");
-          skip = /\/(connect|auth|sign-in|admin)$/.test(path) || /\/m(\/|$)/.test(location.pathname);
+          skip = /\/(connect|auth|sign-in|admin|billing)$/.test(path) || /\/m(\/|$)/.test(location.pathname);
           if (!skip && new URLSearchParams(location.search).get("demo") === "1") skip = true;
           var layout = localStorage.getItem("terminus.web.layout");
           if (layout === "mobile") skip = true;

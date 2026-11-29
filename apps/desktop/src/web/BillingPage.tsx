@@ -23,6 +23,7 @@ import "./phrases";
 declare const __DANIL_WEB_RELAY_ORIGINS__: string[];
 
 export function startBilling(options: WebSessionDeployment, root: HTMLElement) {
+  root.replaceChildren();
   aplicarLengua();
   seguirElTema();
   const dispose = render(() => <BillingPage options={options} />, root);
