@@ -34,9 +34,6 @@ export type HandoverGate = {
   state?: HandoverState;
 };
 
-/** Clave del cliente (el motor no la manda): la ventana la traduce literal. */
-export const MACHINE_UNANNOUNCED = "chat.handover.machine_unannounced";
-
 /**
  * Por qué la tarea no puede cambiar de CLI, o `null` si puede. Primero las
  * razones permanentes —el encargado, lo que ya dijo el motor y lo que anuncia
@@ -46,10 +43,7 @@ export function handOverReason(gate: HandoverGate): string | null {
   if (!gate.session) return null;
   if (gate.handler) return "chat.handover.handler";
   if (gate.state?.blocked) return gate.state.blocked;
-  // `false` solo afirma que esa máquina no lo anuncia hoy (su `hello` pudo ser
-  // anterior a la actualización); `can === false` no dice «motor viejo».
-  if (gate.announced === false) return MACHINE_UNANNOUNCED;
-  if (gate.announced === null || !engineAllows({ can_hand_over: gate.state?.can })) {
+  if (gate.announced !== true || !engineAllows({ can_hand_over: gate.state?.can })) {
     return "chat.handover.unsupported";
   }
   if (gate.running) return "chat.handover.busy";

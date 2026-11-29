@@ -176,13 +176,10 @@ export function createChatComposer(props: ChatProps, deps: ChatComposerDeps) {
                 missingModelLabel={props.nativeSubagent ? t("chat.model.unreported") : undefined}
                 disabled={props.modelLocked}
                 disabledReason={
-                  props.agentLocked && props.agentLockedReason
-                    ? props.agentLockedReason
-                    : props.nativeSubagent ? t("chat.model.native") : props.modelLocked ? t("chat.model.locked") : undefined
+                  props.nativeSubagent ? t("chat.model.native") : props.modelLocked ? t("chat.model.locked") : undefined
                 }
                 onChange={props.onModel}
                 lockedAgent={props.agentLocked ? props.agent : undefined}
-                lockedReason={props.agentLocked ? props.agentLockedReason ?? t("chat.handover.unsupported") : null}
                 efforts={efforts()}
                 defaultEffort={elegido()?.default_effort ?? null}
                 effort={props.effort}
