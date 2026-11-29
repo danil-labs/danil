@@ -102,6 +102,8 @@ export const APP_ACTIONS = [
   "set_task_archived",
   "finish_task",
   "delete_session",
+  // Bifurcar / continuar una conversación desde un turno concreto (`fork::prepare_session_continuation`).
+  "prepare_session_continuation",
   // `!` en el cuadro: un comando de terminal en la carpeta de la tarea.
   "run_shell_command",
   "stop_shell_command",

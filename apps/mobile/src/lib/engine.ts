@@ -739,7 +739,7 @@ export function suggestedDefaults(tasks: Task[], host: string, workspace: string
 export async function createTask(
   host: Host,
   workspace: string,
-  args: { folder: string; prompt: string; provider: string; model: string | null; agent: string | null; space: string | null } & Partial<Pick<Draft, "effort" | "permissionMode" | "attachments" | "clientMessageId">> & { baseRef?: string | null; unwrapSnapshot?: boolean },
+  args: { folder: string; prompt: string; provider: string; model: string | null; agent: string | null; space: string | null } & Partial<Pick<Draft, "effort" | "permissionMode" | "attachments" | "clientMessageId">> & { baseRef?: string | null; unwrapSnapshot?: boolean; sources?: string[]; excludedSources?: string[] },
 ) {
   const { value } = await host.call<string>("send_message", workspace, {
     ...MESSAGE_DEFAULTS,
@@ -751,6 +751,8 @@ export async function createTask(
     effort: args.effort ?? null,
     permissionMode: args.permissionMode ?? null,
     attachments: args.attachments ?? [],
+    sources: args.sources ?? [],
+    excludedSources: args.excludedSources ?? [],
     baseRef: args.baseRef ?? null,
     ...(args.unwrapSnapshot ? { unwrapSnapshot: true } : {}),
     agent: args.agent,
@@ -759,6 +761,31 @@ export async function createTask(
     clientMessageId: args.clientMessageId || newClientMessageId(),
   });
   if (typeof value !== "string" || !value) throw new HostError("operation_failed");
+  return value;
+}
+
+export type ContinuationContext = {
+  path: string;
+  last_prompt: string;
+  last_reply: string;
+  sources: string[];
+  excluded_sources: string[];
+};
+
+/** Prepara el historial hasta `turno` para bifurcar la tarea en una nueva sesión. */
+export async function prepareContinuation(
+  host: Host,
+  workspace: string,
+  folder: string,
+  id: string,
+  turno: string,
+): Promise<ContinuationContext> {
+  const { value } = await host.call<ContinuationContext>("prepare_session_continuation", workspace, {
+    project: folder,
+    id,
+    turno,
+  });
+  if (!value || typeof value.path !== "string") throw new HostError("operation_failed");
   return value;
 }
 

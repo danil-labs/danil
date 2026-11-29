@@ -34,6 +34,16 @@ export type Line =
       from?: Sender | null;
       refs?: readonly HistoryRef[];
       turnId?: string;
+      /** Marca temporal del turno en ms (cuando el motor la entrega). */
+      at?: number;
+      /** CLI/proveedor autor del turno (ej. `claude`, `codex`, `antigravity`). */
+      authorProvider?: string;
+      /** Proveedor/vendor observado del modelo en este turno (ej. `OpenCode`, `OpenCode Go`). */
+      provider?: string;
+      /** Modelo observado o pedido en este turno. */
+      model?: string;
+      /** Agente con nombre dueño de este turno. */
+      agent?: string;
       /** `fallo` o `cupo`: la frase se arma al pintar, con la lengua de quien mira. */
       meta?: string | null;
       fallo?: TurnFailure | null;
@@ -126,22 +136,39 @@ function folded(lines: Line[], reasoning: Line | null): Line[] {
  * pasos donde ocurrieron, y la respuesta (lo dicho tras la última herramienta) al
  * final; sin él, los pasos delante del texto.
  */
-export function linesOfTurn(turn: Turn, key: string, images: string[]): Line[] {
+export function linesOfTurn(
+  turn: Turn,
+  key: string,
+  images: string[],
+  launch?: Pick<Turn, "reported_model" | "model_vendor"> | null,
+): Line[] {
   const from = senderOf(turn);
   const refs = turn.history_refs?.filter((ref) => ref.pointer !== "/tools");
-  const message = (text: string): Line => ({
-    key,
-    kind: "message",
-    role: turn.role,
-    text,
-    images,
-    attachments: turn.attachments ?? [],
-    from,
-    ...(refs?.length ? { refs, turnId: turn.id } : {}),
-    ...(turn.meta ? { meta: turn.meta } : {}),
-    ...(turn.fallo ? { fallo: turn.fallo } : {}),
-    ...(turn.quota ? { quota: turn.quota } : {}),
-  });
+  const message = (text: string): Line => {
+    const isAgent = turn.role !== "user" && turn.role !== "system" && turn.role !== "shell";
+    const authorProvider = isAgent && turn.author?.kind && turn.author.kind !== "person" ? turn.author.kind : undefined;
+    const provider = turn.model_vendor ?? (isAgent ? launch?.model_vendor : undefined) ?? undefined;
+    const model = turn.reported_model ?? (isAgent ? launch?.reported_model : undefined) ?? turn.model ?? undefined;
+    return {
+      key,
+      kind: "message",
+      role: turn.role,
+      text,
+      images,
+      attachments: turn.attachments ?? [],
+      from,
+      ...(refs?.length ? { refs } : {}),
+      ...(turn.id ? { turnId: turn.id } : {}),
+      ...(typeof turn.at === "number" ? { at: turn.at } : {}),
+      ...(authorProvider ? { authorProvider } : {}),
+      ...(provider ? { provider } : {}),
+      ...(model ? { model } : {}),
+      ...(turn.agent ? { agent: turn.agent } : {}),
+      ...(turn.meta ? { meta: turn.meta } : {}),
+      ...(turn.fallo ? { fallo: turn.fallo } : {}),
+      ...(turn.quota ? { quota: turn.quota } : {}),
+    };
+  };
   if (turn.shell) return [{ key, kind: "shell", command: turn.text ?? "", output: turn.shell.output ?? "", exitCode: turn.shell.exit_code ?? null }];
   const hasAnchored = (turn.reasoning ?? []).some((r) => r.before_piece !== undefined);
   const reasoning = reasoningOf(
@@ -365,7 +392,9 @@ function deriveRun(stretch: Stretch, pieces: readonly LivePiece[], open: boolean
   const seenReasoningKeys = new Set<string>();
   const savedReasoningBySegment = new Map<string, number>();
   const lastTurn = stretch.turns.at(-1)?.index;
+  let launch: Pick<Turn, "reported_model" | "model_vendor"> | null = null;
   for (const { turn, index } of stretch.turns) {
+    if (turn.role === "user") launch = turn;
     const decision = decisionOf(turn);
     if (decision) {
       addStep(decision);
@@ -378,7 +407,7 @@ function deriveRun(stretch: Stretch, pieces: readonly LivePiece[], open: boolean
     if (turn.id && turn.reasoning?.length) savedReasoningBySegment.set(turn.id, turn.reasoning.length);
     const key = turn.id ?? String(index);
     const stillRunning = open && index === lastTurn;
-    for (const line of linesOfTurn(turn, key, imagesOf(turn))) {
+    for (const line of linesOfTurn(turn, key, imagesOf(turn), launch)) {
       if (line.kind === "reasoning") seenReasoningKeys.add(line.key);
       addLine(line.kind === "reasoning" && stillRunning ? { ...line, live: true } : line, isSegment(turn));
     }
