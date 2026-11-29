@@ -193,8 +193,8 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     flexWrap: "wrap",
     alignItems: "center",
-    gap: 8,
-    paddingTop: 5,
+    gap: 10,
+    paddingTop: 8,
     paddingHorizontal: 2,
   },
   rowStart: {
