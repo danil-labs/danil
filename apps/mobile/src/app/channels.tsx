@@ -29,7 +29,7 @@ export default function Channels(){
   if(!model.enabled('channels'))return pathname.endsWith('/channels')?<Redirect href={ALPHA_DEMO?'/?demo=1':'/'}/>:null;
   const text={color:theme.text,fontSize:14,lineHeight:21};
   return <><Stack.Screen options={{title:t('attention.channels')}}/><ScrollView contentContainerStyle={{padding:16,gap:16}}>
-    {ALPHA_DEMO?<><Text style={{color:theme.textMuted}}>{t('alpha.demo_notice')}</Text><Text style={text}>{t('attention.desktop_channels')}</Text><Text style={{color:theme.textMuted}}>{t('attention.channels_unavailable')}</Text><OpenMessaging testID="channels-open-messaging" hint={t('messaging.channels_hint')}/></>:<>
+    {ALPHA_DEMO?<><Text style={{color:theme.textMuted}}>{t('alpha.demo_notice')}</Text><OpenMessaging testID="channels-open-messaging" hint={t('messaging.channels_hint')}/></>:<>
       <Text style={{color:theme.textMuted}}>{t('attention.channels_live')}</Text>
       <Pressable accessibilityRole="button" disabled={busy} onPress={()=>void load()} style={{padding:14,borderWidth:1,borderColor:theme.border,borderRadius:8}}><Text style={{color:theme.primary}}>{t('alpha.refresh')}</Text></Pressable>
       {busy&&<Text accessibilityLiveRegion="polite" style={text}>{t('alpha.loading')}</Text>}

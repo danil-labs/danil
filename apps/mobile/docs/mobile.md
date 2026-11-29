@@ -185,7 +185,7 @@ workspaces, que va a la raíz que fijó la compilación,
   eventos llegan como `danil/event`. El contexto (`danil:context` y `hostContext` de
   MCP Apps) lleva organización, workspace, tema, `platform: "mobile"` y `viewport`, y
   cambia sin recargar. El margen de abajo lo pone el teléfono, porque dentro del
-  `<iframe>` `env(safe-area-inset-bottom)` vale 0. Sin organización ni workspace
+  `<iframe>` `env(safe-area-inset-bottom)` vale 0. Sin workspace
   pide elegir uno; sin red lo dice; sin respuesta en 20 s ofrece reintentar. Una
   petición cancelada contesta `request_cancelled`. La lógica vive en
   `src/lib/messagingFrame.ts` (`scripts/messaging-frame.test.ts`). Agentes de

@@ -54,7 +54,15 @@ test("el contexto lleva organización, workspace, tema y que es un teléfono", (
     theme: "dark",
     platform: "mobile",
     viewport: { width: 390, height: 700 },
+    safeAreaInsets: { top: 0, right: 0, bottom: 0, left: 0 },
+    deviceCapabilities: { touch: true, hover: false },
   });
+  // Lo del teléfono es idéntico en `danil:context` y en `hostContext`: nunca parpadea a null entre los dos.
+  const message = contextMessage(CONTEXT);
+  const host = hostContextChanged(CONTEXT).params;
+  for (const key of ["platform", "viewport", "safeAreaInsets", "deviceCapabilities", "orgId", "workspaceId", "theme"] as const) {
+    assert.deepEqual(message[key as keyof typeof message], host[key as keyof typeof host], key);
+  }
   const changed = hostContextChanged({ ...CONTEXT, dark: false, viewport: null });
   assert.equal(changed.method, "ui/notifications/host-context-changed");
   assert.equal(changed.params.theme, "light");
@@ -111,6 +119,9 @@ test("estados de la pantalla: elegir workspace, sin red, cargando, lista y sin r
   assert.equal(frameState({ ...base, orgId: null, workspaceId: null }), "choose_workspace");
   assert.equal(frameState({ ...base, orgId: null, workspaceId: null, workspacesLoading: true }), "loading");
   assert.equal(frameState({ ...base, orgId: null }), "loading");
+  // Con organización pero sin workspace nunca se abre el <iframe> con workspaceId: null.
+  assert.equal(frameState({ ...base, workspaceId: null }), "choose_workspace");
+  assert.equal(frameState({ ...base, workspaceId: null, workspacesLoading: true }), "loading");
 });
 
 test("el sandbox del <iframe> es el mismo del escritorio y permite el OAuth en ventana", () => {

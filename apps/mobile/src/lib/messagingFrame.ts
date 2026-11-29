@@ -71,17 +71,24 @@ export type HostContext = {
  * El contexto en la forma de MCP Apps (`hostContext`): `platform: "mobile"` y `viewport` le
  * dicen al `<iframe>` que use su diseño de teléfono. Todo campo nuevo es opcional para él.
  */
+/** Lo que describe al teléfono; igual en `danil:context` y en `hostContext`, para que nunca parpadee. */
+function deviceOf(context: HostContext) {
+  return {
+    platform: "mobile" as const,
+    ...(context.viewport ? { viewport: context.viewport } : {}),
+    // El `<iframe>` no recibe `env(safe-area-inset-*)`: el teléfono ya reserva arriba y abajo.
+    safeAreaInsets: { top: 0, right: 0, bottom: 0, left: 0 },
+    deviceCapabilities: { touch: context.touch, hover: !context.touch },
+  };
+}
+
 export function hostContextOf(context: HostContext) {
   return {
     theme: context.dark ? "dark" : "light",
     orgId: context.orgId,
     workspaceId: context.workspaceId,
-    platform: "mobile" as const,
     displayMode: "fullscreen" as const,
-    ...(context.viewport ? { viewport: context.viewport } : {}),
-    // El `<iframe>` no recibe `env(safe-area-inset-*)`: el teléfono ya reserva arriba y abajo.
-    safeAreaInsets: { top: 0, right: 0, bottom: 0, left: 0 },
-    deviceCapabilities: { touch: context.touch, hover: !context.touch },
+    ...deviceOf(context),
   };
 }
 
@@ -93,8 +100,7 @@ export function contextMessage(context: HostContext) {
     orgId: context.orgId,
     workspaceId: context.workspaceId,
     theme: context.dark ? "dark" : "light",
-    platform: "mobile",
-    ...(context.viewport ? { viewport: context.viewport } : {}),
+    ...deviceOf(context),
   };
 }
 
@@ -199,8 +205,8 @@ export function proxyError(id: unknown, error: unknown, cancelled: boolean) {
 export type FrameState = "choose_workspace" | "offline" | "loading" | "ready" | "timeout";
 
 /**
- * Qué enseña la pantalla. Sin organización ni workspace (y ya sin cargar la lista) no hay a quién
- * preguntar: se pide elegir uno. Sin red, se dice y se reintenta sola al volver.
+ * Qué enseña la pantalla. Sin workspace (y ya sin cargar la lista) no hay a quién preguntar: se
+ * pide elegir uno. Sin red, se dice y se reintenta sola al volver.
  */
 export function frameState(input: {
   orgId: string | null;
@@ -210,7 +216,8 @@ export function frameState(input: {
   loaded: boolean;
   timedOut: boolean;
 }): FrameState {
-  if (!input.orgId && !input.workspaceId && !input.workspacesLoading) return "choose_workspace";
+  // Nunca se abre el `<iframe>` con `workspaceId: null`: sin workspace (y ya sin cargar) se pide elegir uno.
+  if (!input.workspaceId) return input.workspacesLoading ? "loading" : "choose_workspace";
   if (!input.online) return "offline";
   if (input.loaded) return "ready";
   if (input.timedOut) return "timeout";

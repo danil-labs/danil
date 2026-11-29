@@ -224,7 +224,7 @@ export default function MessagingScreen() {
             title={t("drawer.messaging")}
             sandbox={FRAME_SANDBOX}
             referrerPolicy="no-referrer"
-            allow="microphone; clipboard-read; clipboard-write; autoplay"
+            allow="clipboard-write; microphone"
             onLoad={() => setLoaded(true)}
             style={{ flex: 1, width: "100%", height: "100%", minHeight: 0, border: 0, display: "block", backgroundColor: "transparent" }}
           />
