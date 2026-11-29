@@ -760,15 +760,22 @@ function createRouterCore(config: RouterConfig) {
     return ids;
   }
 
-  function isMissingSpaceError(error: unknown): boolean {
-    if (!(error instanceof FleetError)) return false;
-    if (error.code === "spaces.error.missing") return true;
-    if (error.code !== "command_failed" && error.code !== "operation_failed") return false;
-    const detail = error.detail;
-    if (detail === "spaces.error.missing") return true;
-    if (!detail || typeof detail !== "object") return false;
-    const what = (detail as { what?: unknown }).what;
+  function hasMissingSpaceKey(value: unknown): boolean {
+    if (value === "spaces.error.missing") return true;
+    if (!value || typeof value !== "object") return false;
+    const record = value as { what?: unknown; message_key?: unknown; code?: unknown };
+    if (record.code === "spaces.error.missing" || record.message_key === "spaces.error.missing") return true;
+    const what = record.what;
     return what === "spaces.error.missing" || (!!what && typeof what === "object" && (what as { clave?: unknown }).clave === "spaces.error.missing");
+  }
+
+  function isMissingSpaceError(error: unknown): boolean {
+    if (error instanceof FleetError) {
+      if (error.code === "spaces.error.missing") return true;
+      if (error.code !== "command_failed" && error.code !== "operation_failed") return false;
+      return hasMissingSpaceKey(error.detail);
+    }
+    return hasMissingSpaceKey(error);
   }
 
   /**
@@ -824,7 +831,7 @@ function createRouterCore(config: RouterConfig) {
   }
 
   /** Si el espacio viene del catálogo compartido y aún no existe en esta Mac, se materializa antes de crear/mover aquí. */
-  async function ensureLocalSpace(workspace: string | null, args: Args, opts: Options): Promise<Args> {
+  async function ensureLocalSpace(workspace: string | null, args: Args, opts: Options, command: string): Promise<Args> {
     const space = args.space;
     if (!local || typeof space !== "string" || !space || !workspace || !config.readWorkspaceSpaces) return args;
     const own = unwrap(space, fleet.remotes());
@@ -832,9 +839,40 @@ function createRouterCore(config: RouterConfig) {
     const catalog = await config.readWorkspaceSpaces(workspace).catch(() => null);
     const entry = catalog?.spaces.find(item => item.id === id);
     if (!entry) return args;
-    await native("ensure_workspace_space", { id, name: entry.name }, opts).catch(() => null);
-    fleet.markShared(id);
-    return own ? { ...args, space: id } : args;
+    const isCreate = CREATE.has(command) || command === "create_empty_session";
+    const features = config.engineFeatures?.() ?? config.home?.()?.features;
+    if (features !== undefined && !features.includes("workspace_space_catalog_v1")) {
+      if (isCreate) return { ...args, space: null };
+      return own ? { ...args, space: id } : args;
+    }
+    const spaceOpts: Options = headerOf(opts, "x-terminus-workspace")
+      ? opts
+      : { ...opts, headers: { ...Object.fromEntries(new Headers(opts?.headers).entries()), "x-terminus-workspace": workspace } };
+    try {
+      await native("ensure_workspace_space", { id, name: entry.name }, spaceOpts);
+      fleet.markShared(id);
+      return own ? { ...args, space: id } : args;
+    } catch (error) {
+      if (!isUnknownCommand(error)) throw error;
+      if (isCreate) return { ...args, space: null };
+      return own ? { ...args, space: id } : args;
+    }
+  }
+
+  /** Ejecuta una orden en el motor local materializando el espacio del catálogo y cayendo al espacio por defecto si el motor lo rechaza al crear. */
+  async function callLocal(command: string, workspace: string | null, args: Args, opts: Options): Promise<unknown> {
+    const targetWorkspace = callWorkspace(workspace, args);
+    const prepared = WITH_SPACE.has(command) ? await ensureLocalSpace(targetWorkspace, args, opts, command) : args;
+    const localArgs = fleet.argsFor(self as string, prepared);
+    try {
+      return await native(command, localArgs, opts);
+    } catch (error) {
+      const creating = CREATE.has(command) || command === "create_empty_session";
+      if (creating && typeof localArgs.space === "string" && localArgs.space && isMissingSpaceError(error)) {
+        return await native(command, { ...localArgs, space: null }, opts);
+      }
+      throw error;
+    }
   }
 
   /** Una máquina que no tiene el workspace de algo nuevo lo hace suyo primero, con el mismo id. */
@@ -1056,12 +1094,12 @@ function createRouterCore(config: RouterConfig) {
       // Elegida esta computadora para algo nuevo: se crea aquí aunque el workspace viva en otra.
       if (local && machine && machine === self && (CREATE.has(command) || command === "get_project_directory")) {
         const opts = withoutHeader(options, "x-terminus-machine");
-        if (CREATE.has(command) && workspace && !hasHere(workspace)) {
-          await native("materialize_workspace", { id: workspace }, opts);
-          listed?.add(workspace);
+        const targetWorkspace = callWorkspace(workspace, args);
+        if (CREATE.has(command) && targetWorkspace && !hasHere(targetWorkspace)) {
+          await native("materialize_workspace", { id: targetWorkspace }, opts);
+          listed?.add(targetWorkspace);
         }
-        const prepared = WITH_SPACE.has(command) ? await ensureLocalSpace(workspace, args, opts) : args;
-        return await native(command, fleet.argsFor(self, prepared), opts);
+        return await callLocal(command, targetWorkspace, args, opts);
       }
       if (machine && machine !== self && fleet.has(machine)) return await remote(machine, command, args, callWorkspace(workspace, args));
       // Una máquina que ya no es de la cuenta no se cambia por otra en silencio.
@@ -1094,8 +1132,7 @@ function createRouterCore(config: RouterConfig) {
         if (lead) return await remote(lead, command, args, callWorkspace(workspace, args));
         if (!local || scopedLocal) throw noMachine();
       }
-      const prepared = WITH_SPACE.has(command) ? await ensureLocalSpace(workspace, args, opts) : args;
-      const value = await native(command, fleet.argsFor(self as string, prepared), opts);
+      const value = await callLocal(command, workspace, args, opts);
       rememberSources(command, self as string, workspace, value);
       if (command === "remove_workspace" && args.id === active) active = null;
       return value;
