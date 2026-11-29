@@ -64,6 +64,11 @@ export function useMachines() {
   return value;
 }
 
+/** Como `useMachines`, sin exigir el proveedor. */
+export function useMachinesMaybe() {
+  return useContext(Context);
+}
+
 const CHANNEL = "tasks";
 const LAST = "terminus.machine.last";
 

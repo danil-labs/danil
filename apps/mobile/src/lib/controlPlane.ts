@@ -7,6 +7,7 @@ import type { AccountWorkspace, Answer, Computer } from "@terminus/computers";
 import type { EdgeControlPlane, EdgeWorkspace } from "./edge.ts";
 import type { WorkspaceSpaceCatalog } from "./edge-spaces.ts";
 import type { RelayAuth, Waker } from "./hosts.ts";
+import type { UploadSend } from "../../../../packages/platform-client/src/uploads.ts";
 
 export type ControlPlane = {
   computers(): Promise<Answer<Computer[]>>;
@@ -18,6 +19,8 @@ export type ControlPlane = {
   assignTaskSpace?: (accountWorkspaceId: string, taskId: string, spaceId: string | null) => Promise<WorkspaceSpaceCatalog | null>;
   /** Lee el logo de un workspace desde el borde (`/v1/workspaces/:id/logo`). */
   workspaceLogo?: (logoUrl: string) => Promise<Blob | null>;
+  /** Las subidas multiparte de archivos de tareas por el borde; solo en la web. */
+  uploadSend?: UploadSend;
   wake: Waker;
   /** Con qué abre la flota cada sesión de relay: portador o ticket. */
   relay: RelayAuth;
@@ -43,6 +46,7 @@ export function edgeMachinesPlane(edge: EdgeControlPlane, scope: string | null =
     workspaceSpaces: (accountWorkspaceId) => edge.workspaceSpaces(accountWorkspaceId),
     assignTaskSpace: (accountWorkspaceId, taskId, spaceId) => edge.assignTaskSpace(accountWorkspaceId, taskId, spaceId),
     workspaceLogo: (logoUrl) => edge.workspaceLogo(logoUrl),
+    uploadSend: edge.uploadSend,
     wake: (computer) => edge.wakeWithAdmission(computer),
     relay: { endpoint: edge.relayOrigin, admit: (computer) => edge.admit(computer) },
     bearerServices: false,
