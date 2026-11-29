@@ -31,5 +31,8 @@
   "artifacts.versions.of": "v{n} tiʼ {total}",
   "artifacts.versions.published_as": "jóokʼ beey {vias}",
   "artifacts.versions.title": "U tsikbalil úuchben le juʼunaʼ",
-  "artifacts.versions.title_old": "Táan a wilik jumpʼéel téenel paachil, maʼ le yaan tiʼ le juʼunoʼ"
+  "artifacts.versions.title_old": "Táan a wilik jumpʼéel téenel paachil, maʼ le yaan tiʼ le juʼunoʼ",
+  "artifacts.download.preparing": "Preparando la descarga… {percent} %",
+  "artifacts.download.machine_updating": "La máquina de esta tarea se está actualizando para descargar archivos grandes; vuelve a intentarlo en unos minutos.",
+  "artifacts.download.uploads_unavailable": "Las descargas grandes todavía no están disponibles en este workspace; vuelve a intentarlo en unos minutos."
 }

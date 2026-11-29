@@ -17,7 +17,7 @@
   "code.file.office.converting": "Preparing the preview with LibreOffice…",
   "code.file.office.missing": "To see it here, turn on LibreOffice in Settings → Plugins.",
   "code.file.media.loading": "Bringing the file from the machine…",
-  "code.file.media.too_big": "This file is too large to play here (over 200 MB).",
+  "code.file.media.too_big": "To view a file over 200 MB, download it.",
   "code.file.media.failed": "Couldn't bring the file. If the machine runs an older engine, update it to play video and audio.",
   "code.file.download": "Download",
   "code.file.download.busy": "Downloading…",
@@ -221,5 +221,8 @@
   "code.panel.tab.preview": "Preview: double-click to keep it open",
   "code.panel.tab.close": "Close",
   "code.panel.show_in_folder": "Show in folder",
-  "code.panel.download": "Download"
+  "code.panel.download": "Download",
+  "code.file.download.preparing": "Preparing the download… {percent}%",
+  "code.file.download.download_machine_updating": "This task's machine is updating to download large files; try again in a few minutes.",
+  "code.file.download.uploads_unavailable": "Large downloads are not available in this workspace yet; try again in a few minutes."
 }

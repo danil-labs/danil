@@ -15,7 +15,12 @@ import { Markdown } from "../ui/chat/Markdown";
 import { SandboxedPage } from "../ui/chat/Page";
 import { MediaView } from "../ui/files/MediaView";
 import { PdfView } from "../ui/files/PdfView";
-import { CAN_SAVE, saveFile } from "../ui/files/share";
+import { CAN_SAVE, saveFile, saveUrl } from "../ui/files/share";
+import { useAccountMaybe } from "../lib/account";
+import { useMachinesMaybe } from "../lib/machines";
+import type { EdgeWorkspace } from "../lib/edge";
+import { uploadLargeTreeFile } from "../lib/largeAttachments";
+import { TreeFileError } from "@terminus/protocol";
 import { Icon, type IconName } from "../ui/Icon";
 import { NavBar, Tap, pageColor } from "../ui/list";
 import { SlideIn } from "../ui/SlideIn";
@@ -44,7 +49,12 @@ export default function FileScreen() {
   const [page, setPage] = useState<{ page: number; pages: number } | null>(null);
   const [content, setContent] = useState<TreeContent | FilePreview | null | "error">(null);
   const [saving, setSaving] = useState(false);
-  const [saveFailed, setSaveFailed] = useState(false);
+  const [saveFailed, setSaveFailed] = useState<string | false>(false);
+  // Lo grande lo sube la máquina a S3 (`download_url_v1`): cuánto lleva, de 0 a 100.
+  const [saveProgress, setSaveProgress] = useState<number | null>(null);
+  const uploadSend = useAccountMaybe()?.plane.uploadSend;
+  const registry = useMachinesMaybe()?.registry ?? null;
+  const accountWorkspace = (registry?.find((row) => row.id === params.workspace) as EdgeWorkspace | undefined)?.account_id ?? null;
   const dark = kind === "image" || kind === "video";
 
   useEffect(() => {
@@ -78,10 +88,24 @@ export default function FileScreen() {
     try {
       const { bytes, mime } = tree ? await treeBytes(host, params.workspace, params.folder, params.id, tree, path) : loose!;
       await saveFile(baseName(path), bytes, mime);
-    } catch {
-      setSaveFailed(true);
+    } catch (error) {
+      const big = tree && error instanceof TreeFileError && error.detail === "tree_file_too_large" ? error.file : undefined;
+      if (!big) return setSaveFailed(t("task.files.share_failed"));
+      try {
+        setSaveProgress(0);
+        const url = await uploadLargeTreeFile(host, params.workspace, {
+          args: { project: params.folder, session: params.id, tree: tree!, path }, name: baseName(path), size: big.total, mime: big.mime, revision: big.revision,
+        }, uploadSend && accountWorkspace ? { workspace: accountWorkspace, send: uploadSend } : null, {
+          progress: (done, total) => setSaveProgress(Math.floor((done / Math.max(1, total)) * 100)),
+        });
+        await saveUrl(url, baseName(path));
+      } catch (e) {
+        const detail = (e as { detail?: unknown } | null)?.detail;
+        setSaveFailed(t(detail === "download_machine_updating" ? "task.files.download_updating" : "task.files.share_failed"));
+      }
     } finally {
       setSaving(false);
+      setSaveProgress(null);
     }
   }
 
@@ -118,10 +142,10 @@ export default function FileScreen() {
         </View>
         {canSave ? (
           <View style={[styles.bar, { borderTopColor: theme.border, paddingBottom: insets.bottom + 10 }]}>
-            {saveFailed ? <Text style={{ color: theme.error, fontSize: TEXT.label }}>{t("task.files.share_failed")}</Text> : null}
+            {saveFailed ? <Text style={{ color: theme.error, fontSize: TEXT.label }}>{saveFailed}</Text> : null}
             <Pressable accessibilityRole="button" disabled={saving} onPress={() => void share()} style={styles.barButton}>
               {saving ? <ActivityIndicator size="small" color={theme.text} /> : <Icon name="download" size={17} color={theme.text} />}
-              <Text style={{ color: theme.text, fontSize: TEXT.label }}>{t("task.files.share")}</Text>
+              <Text style={{ color: theme.text, fontSize: TEXT.label }}>{saveProgress === null ? t("task.files.share") : t("task.files.preparing", { percent: saveProgress })}</Text>
             </Pressable>
           </View>
         ) : null}

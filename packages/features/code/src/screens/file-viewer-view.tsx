@@ -21,6 +21,7 @@ import { consumirSalto } from "../queries/typst";
 import { type VisorProps, reparto, extension } from "./file-viewer-model";
 import { Divisor, Migas, BotonDeBarra, Previa, BarraDeEstado } from "./file-viewer-parts";
 import { CON_SU_APP, Cuerpo } from "./file-viewer-body";
+import { etiquetaDeDescarga } from "./file-viewer-download";
 import { type EstadoDelVisor } from "./file-viewer-state";
 import { type DisposicionDelVisor } from "./file-viewer-layout";
 import { type MarcasDelVisor } from "./file-viewer-marks";
@@ -38,7 +39,7 @@ export function vistaDelVisor(props: VisorProps, deps: EstadoDelVisor & Disposic
     borrado, falloAfuera, hayCambios, deCodigo, editable, esTexto, sucio, textoActual, typst, vistaTypst,
     typstExportado, guardaSolo, conPrevia, disposicion, ladoCodigo, ladoPrevia, elegir, marcas, irA,
     irAlDiagnostico, partida, pagina, verCambios, mostrarCambios, alternarCambios, cursor, setCursor,
-    lenguaje, guardar, conDescarga, canOpenExternal, bajando, bajar, openExternal, conEditor, leerParte,
+    lenguaje, guardar, conDescarga, canOpenExternal, bajando, bajar, openExternal, conEditor, leerParte, avance, archivoDelArbol,
     pedirOffice, descartar, conGuardadoManual, textoDeLaPrevia, dondeTypst, mostrarEnLaVista,
   } = deps;
   let fila: HTMLDivElement | undefined;
@@ -145,12 +146,12 @@ export function vistaDelVisor(props: VisorProps, deps: EstadoDelVisor & Disposic
           variant="ghost"
           size="compact"
           class="shrink-0 gap-1.5 text-neutral-500"
-          title={bajando() ? t("code.file.download.busy") : t("code.file.download")}
+          title={bajando() ? etiquetaDeDescarga(avance()) : t("code.file.download")}
           disabled={bajando()}
           onClick={() => void bajar()}
         >
           <IconoDescarga size={13} aria-hidden="true" />
-          <span class="sr-only">{bajando() ? t("code.file.download.busy") : t("code.file.download")}</span>
+          <span class="sr-only">{bajando() ? etiquetaDeDescarga(avance()) : t("code.file.download")}</span>
         </Button>
       </Show>
     </div>
@@ -252,7 +253,7 @@ export function vistaDelVisor(props: VisorProps, deps: EstadoDelVisor & Disposic
 
                 <Show when={!mostrarCambios() && !editable()}>
                   <div data-select-scope class="min-h-0 min-w-0 flex-1 overflow-y-auto bg-surface-muted">
-                    <Cuerpo contenido={c()} ruta={props.ruta} onOpenExternal={() => void openExternal()} pedirOffice={pedirOffice} leerParte={leerParte()} conDescarga={conDescarga()} visores={props.visores} />
+                    <Cuerpo contenido={c()} ruta={props.ruta} onOpenExternal={() => void openExternal()} pedirOffice={pedirOffice} leerParte={leerParte()} archivo={archivoDelArbol()} conDescarga={conDescarga()} visores={props.visores} />
                   </div>
                 </Show>
 

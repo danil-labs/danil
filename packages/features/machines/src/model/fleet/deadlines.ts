@@ -37,7 +37,7 @@ export const PASSIVE: ReadonlySet<string> = new Set([
   "kn_pending", "kn_cloud_state", "source_freshness", "skill_source_freshness", "source_detail", "sync_workspace_context",
   "install_size", "provider_download_size", "machine_list", "tasks_awaiting_quota",
   "git_host_projects", "git_host_areas", "git_host_available_areas", "repo_branches", "publications_of",
-  "chat_visual_part", "artifact_read_part", "tree_read_part", "has_mcp_app", "space_delete_preview", "task_lifecycle_preview",
+  "chat_visual_part", "artifact_read_part", "tree_read_part", "artifact_upload_part", "tree_upload_part", "has_mcp_app", "space_delete_preview", "task_lifecycle_preview",
   "wsl_state", "launcher_state", "zotero_bib_links",
   "check_git_host", "check_google_drive", "check_integration", "check_mcp",
   "guest_children", "guest_channels", "guest_events",

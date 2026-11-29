@@ -17,7 +17,7 @@
   "code.file.office.converting": "Preparando la vista previa con LibreOffice…",
   "code.file.office.missing": "Para verlo aquí, activa LibreOffice en Ajustes → Plugins.",
   "code.file.media.loading": "Trayendo el archivo de la máquina…",
-  "code.file.media.too_big": "Este archivo es demasiado grande para reproducirlo aquí (más de 200 MB).",
+  "code.file.media.too_big": "Para ver un archivo de más de 200 MB, descárgalo.",
   "code.file.media.failed": "No se pudo traer el archivo. Si la máquina tiene un motor anterior, actualízala para reproducir video y audio.",
   "code.file.download": "Descargar",
   "code.file.download.busy": "Descargando…",
@@ -221,5 +221,8 @@
   "code.panel.tab.preview": "Vista previa: doble clic para dejarla abierta",
   "code.panel.tab.close": "Cerrar",
   "code.panel.show_in_folder": "Mostrar en el explorador",
-  "code.panel.download": "Descargar"
+  "code.panel.download": "Descargar",
+  "code.file.download.preparing": "Preparando la descarga… {percent} %",
+  "code.file.download.download_machine_updating": "La máquina de esta tarea se está actualizando para descargar archivos grandes; vuelve a intentarlo en unos minutos.",
+  "code.file.download.uploads_unavailable": "Las descargas grandes todavía no están disponibles en este workspace; vuelve a intentarlo en unos minutos."
 }

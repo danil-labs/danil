@@ -120,6 +120,8 @@ export const APP_ACTIONS = [
   "attachment_fetch_status",
   "attachment_fetch_cancel",
   "attachment_upload_part",
+  // Descargar del árbol lo que no cabe en memoria (`download_url_v1`): la máquina sube el archivo a S3 por partes.
+  "tree_upload_part",
   // Iniciar sesión en una cuenta de IA en otra máquina (enlace y código) y cerrarla.
   "add_account",
   "rename_account",

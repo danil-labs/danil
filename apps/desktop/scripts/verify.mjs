@@ -665,6 +665,12 @@ const steps = [
     root,
   ],
   [
+    "A file too large for memory downloads with no cap: the task's machine uploads it to S3 in parts and the browser gets the URL",
+    process.execPath,
+    ["--test", "--experimental-strip-types", join(root, "tests/unit/parts-download.test.ts")],
+    root,
+  ],
+  [
     "The queue goes out in the task where it was written",
     process.execPath,
     ["--test", "--experimental-strip-types", join(root, "tests/unit/queue.test.ts")],
