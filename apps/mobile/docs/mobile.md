@@ -20,8 +20,9 @@ los proyectos y agentes incluyen los que no tienen tareas en el espacio actual.
 
 La cabecera conserva objetivos táctiles transparentes de 44 × 44. Al abrir las
 herramientas verticales, `src/ui/HeaderToolsDial.tsx` monta un velo decorativo
-local detrás de los botones, con blur de 4 px en web. El velo deja pasar los
-gestos para desplazar el chat con el menú abierto; la X y la selección de una
+transparente ajustado a los botones, con 4 px de margen y blur de 4 px en web.
+El velo deja pasar los gestos para desplazar el chat con el menú abierto;
+la X y la selección de una
 herramienta lo cierran. El composer no incluye un selector adicional de agente.
 
 `src/ui/chat/Work.tsx` despliega las herramientas dentro del hilo sin perder el
