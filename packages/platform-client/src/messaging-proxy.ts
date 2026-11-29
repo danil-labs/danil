@@ -2,15 +2,16 @@
  * Puente HTTP y SSE acotado para el conector visual de Danil Socials / Messaging
  * (Modalidad 1 `proxy`: cero tokens en el `<iframe>`, #398 / #400 / #401).
  *
- * Es el único punto autorizado en el front para hablar con `/v1/messaging/*` y
- * `/v1/agents/*` a través del borde `/v1` de Danil.
+ * Es el único punto autorizado en el front para hablar con `/v1/messaging/*`,
+ * `/v1/agents/*`, `/v1/inventory/*` y `/v1/connectors/*` a través del borde `/v1` de Danil.
  */
 import { currentEdgeOrigin, edgeFetch, platformFetch, type EdgeMethod } from "./client.ts";
 import { newIdempotencyKey } from "./idempotency.ts";
 
 const ALLOWED_METHODS = new Set<EdgeMethod>(["GET", "POST", "PATCH", "PUT", "DELETE"]);
-const ALLOWED_PREFIXES = ["/v1/messaging/", "/v1/agents/", "/v1/inventory/"] as const;
+const ALLOWED_PREFIXES = ["/v1/messaging/", "/v1/agents/", "/v1/inventory/", "/v1/connectors/"] as const;
 const ALLOWED_EXACT = new Set(["/v1/messaging", "/v1/agents", "/v1/inventory"]);
+const BLOCKED_CONNECTOR_PREFIXES = ["/v1/connectors/admin", "/v1/connectors/internal"] as const;
 const FORWARDED_REQUEST_HEADERS = new Set([
   "accept",
   "content-type",
@@ -79,6 +80,13 @@ export function normalizePluginProxyPath(raw: string): string | null {
     return null;
   }
   const canonical = new URL(pathname, "https://edge.invalid").pathname;
+  if (
+    BLOCKED_CONNECTOR_PREFIXES.some(
+      (blocked) => canonical === blocked || canonical.startsWith(`${blocked}/`),
+    )
+  ) {
+    return null;
+  }
 
   const allowed =
     ALLOWED_EXACT.has(canonical) ||

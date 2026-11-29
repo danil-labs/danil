@@ -20,14 +20,29 @@ import {
   parseMessagingCardTarget,
 } from "../../../../packages/features/chat/src/model/messagingMcpApp.ts";
 
-test("normalizePluginProxyPath permite solo rutas de messaging, agents e inventory y bloquea traversal codificado", () => {
+test("normalizePluginProxyPath permite solo rutas de messaging, agents, inventory y connectors y bloquea traversal codificado", () => {
   assert.equal(normalizePluginProxyPath("/v1/messaging/channels"), "/v1/messaging/channels");
   assert.equal(normalizePluginProxyPath("/api/v1/messaging/conversations?limit=20"), "/v1/messaging/conversations?limit=20");
   assert.equal(normalizePluginProxyPath("/v1/agents/runs"), "/v1/agents/runs");
   assert.equal(normalizePluginProxyPath("/api/v1/agents/sales"), "/v1/agents/sales");
   assert.equal(normalizePluginProxyPath("/v1/inventory/items"), "/v1/inventory/items");
   assert.equal(normalizePluginProxyPath("/api/v1/inventory"), "/v1/inventory");
+  assert.equal(normalizePluginProxyPath("/v1/connectors/catalog"), "/v1/connectors/catalog");
+  assert.equal(normalizePluginProxyPath("/api/v1/connectors/installations"), "/v1/connectors/installations");
+  assert.equal(
+    normalizePluginProxyPath("/v1/connectors/custom/550e8400-e29b-41d4-a716-446655440000/operations/consultar_llantas"),
+    "/v1/connectors/custom/550e8400-e29b-41d4-a716-446655440000/operations/consultar_llantas",
+  );
+  assert.equal(
+    normalizePluginProxyPath("/v1/connectors/installations/550e8400-e29b-41d4-a716-446655440000/grants"),
+    "/v1/connectors/installations/550e8400-e29b-41d4-a716-446655440000/grants",
+  );
 
+  assert.equal(normalizePluginProxyPath("/v1/connectors"), null);
+  assert.equal(normalizePluginProxyPath("/v1/connectors/admin/anything"), null);
+  assert.equal(normalizePluginProxyPath("/v1/connectors/internal/events"), null);
+  assert.equal(normalizePluginProxyPath("/v1/connectors/../identity/me"), null);
+  assert.equal(normalizePluginProxyPath("/v1/credentials/admin/connections"), null);
   assert.equal(normalizePluginProxyPath("/v1/identity/me"), null);
   assert.equal(normalizePluginProxyPath("/v1/billing/subscriptions"), null);
   assert.equal(normalizePluginProxyPath("/v1/messaging/../identity/me"), null);
@@ -76,14 +91,94 @@ test("sanitizeProxyHeaders elimina credenciales/spoofing del iframe y agrega Ide
 });
 
 test("executePluginProxyHttp rechaza rutas fuera del allowlist con 403", async () => {
-  const res = await executePluginProxyHttp({ method: "GET", path: "/v1/identity/me" });
-  assert.equal(res.status, 403);
-  assert.equal(res.ok, false);
-  assert.deepEqual(res.body, {
-    status: 403,
-    code: "proxy_path_forbidden",
-    title: "Path not allowed by plugin proxy",
-  });
+  for (const forbidden of [
+    "/v1/identity/me",
+    "/v1/credentials/admin/connections",
+    "/v1/connectors",
+    "/v1/connectors/admin/connections",
+    "/v1/connectors/internal/events",
+  ]) {
+    const res = await executePluginProxyHttp({ method: "GET", path: forbidden });
+    assert.equal(res.status, 403, `debe rechazar ${forbidden}`);
+    assert.equal(res.ok, false);
+    assert.deepEqual(res.body, {
+      status: 403,
+      code: "proxy_path_forbidden",
+      title: "Path not allowed by plugin proxy",
+    });
+  }
+});
+
+test("executePluginProxyHttp reenvía GET y PUT de /v1/connectors/* al borde con CSRF e idempotencia", async () => {
+  const calls: Array<{ url: string; init?: RequestInit }> = [];
+  const fakeFetch: typeof fetch = async (input, init) => {
+    const url = String(input);
+    calls.push({ url, init });
+    if (url.endsWith("/v1/identity/csrf")) {
+      return new Response(JSON.stringify({ csrf_token: "csrf_conn" }), {
+        status: 200,
+        headers: { "content-type": "application/json" },
+      });
+    }
+    if (init?.method === "PUT") {
+      return new Response(
+        JSON.stringify({
+          id: "11111111-1111-4111-8111-111111111111",
+          principal_kind: "agent",
+          principal_id: "agt_llantamaya",
+          allowed_tools: ["consultar_llantas"],
+          surfaces: ["agent_run"],
+        }),
+        {
+          status: 201,
+          headers: { "content-type": "application/json" },
+        },
+      );
+    }
+    return new Response(JSON.stringify({ items: [{ slug: "stripe" }, { slug: "llantamaya" }] }), {
+      status: 200,
+      headers: { "content-type": "application/json" },
+    });
+  };
+  const deps = { origin: "https://edge.danil.ai", fetcher: fakeFetch };
+
+  const catalog = await executePluginProxyHttp(
+    { method: "GET", path: "/api/v1/connectors/catalog", workspaceId: "7" },
+    deps,
+  );
+  assert.equal(catalog.status, 200);
+  assert.equal(catalog.ok, true);
+  assert.deepEqual(catalog.body, { items: [{ slug: "stripe" }, { slug: "llantamaya" }] });
+  assert.equal(calls[0].url, "https://edge.danil.ai/v1/connectors/catalog");
+  assert.equal(calls[0].init?.method, "GET");
+
+  const grantRes = await executePluginProxyHttp(
+    {
+      method: "PUT",
+      path: "/v1/connectors/installations/550e8400-e29b-41d4-a716-446655440000/grants",
+      body: {
+        principal_kind: "agent",
+        principal_id: "agt_llantamaya",
+        allowed_tools: ["consultar_llantas"],
+        surfaces: ["agent_run"],
+      },
+      workspaceId: "7",
+    },
+    deps,
+  );
+  assert.equal(grantRes.status, 201);
+  assert.equal(grantRes.ok, true);
+  const put = calls.find(
+    (c) =>
+      c.url ===
+        "https://edge.danil.ai/v1/connectors/installations/550e8400-e29b-41d4-a716-446655440000/grants" &&
+      c.init?.method === "PUT",
+  );
+  assert.ok(put, "PUT /v1/connectors/installations/{id}/grants llega al borde");
+  const putHeaders = put.init?.headers as Record<string, string>;
+  assert.equal(putHeaders["X-CSRF-Token"], "csrf_conn");
+  assert.equal(putHeaders["X-Danil-Workspace"], "7");
+  assert.ok(putHeaders["Idempotency-Key"]);
 });
 
 test("executePluginProxyHttp reenvía GET y POST de /v1/inventory/inventories al borde", async () => {
