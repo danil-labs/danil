@@ -1,6 +1,12 @@
 import { type Accessor, type JSX, Match, Switch, createEffect, createSignal, onCleanup } from "solid-js";
 import { taskSidePanelKind, type TaskDockMode, type TaskSideLayout, type TaskSideMode } from "../../../../ui/src/lib/taskFiles";
 import { cn } from "../../../../ui/src/lib/utils";
+import { sideResizeCue, type SideResizeCue } from "./TaskFilesRow";
+
+function sideResizeBorderClass(cue: SideResizeCue): string | undefined {
+  if (cue === "idle") return undefined;
+  return cue === "dragging" ? "border-l-neutral-950/45" : "border-l-neutral-950/30";
+}
 
 /** Duration in ms matching the CSS push-drawer transition so closing panels fade/slide before unmounting. */
 export const PANEL_SLIDE_MS = 240;
@@ -41,6 +47,7 @@ export const isCompactDock = (dock: TaskDockMode): dock is "search" | "subtasks"
 /** Dedicated full-height files panel frame (kept mounted while hidden so open tabs survive panel switches). */
 export function TaskFilesFrame(props: { active: boolean; layout: TaskSideLayout; children: JSX.Element }) {
   const expanded = () => props.layout === "files-expanded";
+  const cue = (): SideResizeCue => (props.active && props.layout === "files-split" ? sideResizeCue() : "idle");
   return (
     <section
       data-task-files
@@ -48,9 +55,11 @@ export function TaskFilesFrame(props: { active: boolean; layout: TaskSideLayout;
       data-task-side="files"
       data-task-panel={taskSidePanelKind("files")}
       data-task-layout={props.layout}
+      data-resize-cue={cue() !== "idle" ? cue() : undefined}
       class={cn(
-        "@container relative mb-3 flex min-h-0 min-w-0 flex-1 overflow-hidden rounded-lg border border-border bg-surface shadow-md",
+        "@container relative mb-3 flex min-h-0 min-w-0 flex-1 overflow-hidden rounded-lg border border-border bg-surface shadow-md transition-colors duration-150",
         expanded() ? "mx-2" : "mr-2",
+        sideResizeBorderClass(cue()),
         !props.active && "hidden",
       )}
     >
@@ -61,13 +70,18 @@ export function TaskFilesFrame(props: { active: boolean; layout: TaskSideLayout;
 
 /** Dedicated full-height vertical split frame for a live subtask thread beside the main chat. */
 export function TaskSubtaskFrame(props: { layout: TaskSideLayout; children: JSX.Element }) {
+  const cue = (): SideResizeCue => (props.layout === "subtask-split" ? sideResizeCue() : "idle");
   return (
     <section
       data-task-dock="subtask"
       data-task-side="delegated"
       data-task-panel={taskSidePanelKind("delegated")}
       data-task-layout={props.layout}
-      class="@container relative flex h-full min-h-0 min-w-0 flex-1 flex-col overflow-hidden border-l border-border bg-surface"
+      data-resize-cue={cue() !== "idle" ? cue() : undefined}
+      class={cn(
+        "@container relative flex h-full min-h-0 min-w-0 flex-1 flex-col overflow-hidden border-l border-border bg-surface transition-colors duration-150",
+        sideResizeBorderClass(cue()),
+      )}
     >
       {props.children}
     </section>
@@ -86,6 +100,7 @@ export function TaskCompactPanel(props: {
   children: JSX.Element;
 }) {
   const sideMode = () => sideModeOf(props.dock);
+  const cue = (): SideResizeCue => (props.layout === "panel-split" ? sideResizeCue() : "idle");
   createEffect(() => {
     const dismiss = props.onDismiss;
     if (!dismiss) return;
@@ -103,9 +118,11 @@ export function TaskCompactPanel(props: {
       data-task-side={sideMode()}
       data-task-panel={taskSidePanelKind(sideMode())}
       data-task-layout={props.layout}
+      data-resize-cue={cue() !== "idle" ? cue() : undefined}
       class={cn(
-        "@container relative mb-3 flex max-h-[min(468px,calc(100%-12px))] min-h-0 w-full flex-col self-start overflow-hidden rounded-lg border border-border bg-surface shadow-md",
+        "@container relative mb-3 flex max-h-[min(468px,calc(100%-12px))] min-h-0 w-full flex-col self-start overflow-hidden rounded-lg border border-border bg-surface shadow-md transition-colors duration-150",
         props.layout === "panel-full" ? "mx-2" : "mr-2",
+        sideResizeBorderClass(cue()),
       )}
     >
       {props.children}
