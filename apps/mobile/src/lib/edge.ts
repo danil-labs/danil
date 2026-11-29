@@ -27,6 +27,7 @@ import {
   machinesClient,
   wokeOf,
 } from "../../../../packages/platform-client/src/machines.ts";
+import type { WorkspaceAgentsSend } from "../../../../packages/platform-client/src/workspace-agents.ts";
 import { type EdgeSessionSet, sessionSetOf } from "./edge-sessions.ts";
 import { uploadWorkspaceOf, type UploadSend } from "../../../../packages/platform-client/src/uploads.ts";
 import { type WorkspaceSpaceCatalog, parseSpaceCatalog, workspaceSpacesPath } from "./edge-spaces.ts";
@@ -207,6 +208,25 @@ export function edgeControlPlane(deployment: EdgeDeployment, options: EdgeOption
         return { status: error.status, body: error.code ? { code: error.code } : null, ...(Number.isFinite(wait) && wait >= 0 && error.retryAfter ? { retry_after_ms: wait * 1000 } : {}) };
       }
     }) as UploadSend,
+    /**
+     * El árbol `.agents/` de un workspace (`platform/workspace-agents-v1`) con el contexto activo:
+     * contesta el status y el `code` del borde en vez de lanzar, para que quien llama decida.
+     */
+    agents: (async (_context, method, path, body) => {
+      if (!path.startsWith("/v1/workspaces/")) return { status: 400, body: { code: "invalid_request" } };
+      try {
+        const response = method === "GET"
+          ? await scoped.call(path.slice(4))
+          : await scoped.mutation(path.slice(4), {
+              headers: { "Content-Type": "application/json", "Idempotency-Key": globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random()}` },
+              body: JSON.stringify(body ?? {}),
+            });
+        return { status: response.status, body: await response.json().catch(() => null) };
+      } catch (error) {
+        if (error instanceof EdgeError) return { status: error.status, body: error.code ? { code: error.code } : null };
+        throw { detail: "unavailable" };
+      }
+    }) satisfies WorkspaceAgentsSend,
     /** Logo compartido del workspace servido por el borde (`/v1/workspaces/:id/logo`); `null` si falla. */
     async workspaceLogo(logoUrl: string): Promise<Blob | null> {
       if (!logoUrl.startsWith("/v1/workspaces/")) return null;

@@ -69,6 +69,15 @@ El selector tolerante de organización vive en `src/organizations.ts` (`createOr
 | `/v1/workspaces/{workspace}/{kind}` (logo, fondo) | `workspaceAssetPath` (contrato `WorkspaceAssetsSource` en `src/workspace-assets.ts`) | `src/workspaces.ts`: 63 |
 | `GET` · `POST /v1/workspaces/{workspace}/spaces` | `workspaceSpacesClient`, `workspaceSpacesForEngine`, `readContextSpaces` | `src/workspace-spaces.ts`: 38-54, 57-88 |
 | `PATCH /v1/workspaces/{id}` (`settings.space_order`) | `createSpaceOrderSource` (`spaceOrder`, `arrangeSpaces`) | `src/space-order.ts`: 9-29, 32-63 |
+| `GET /v1/workspaces/{agents_workspace}/agents/files` | `workspaceAgentsFiles` (`{ commit, files: [{ path, oid, mode }] }`) | `src/workspace-agents.ts` |
+| `GET /v1/workspaces/{agents_workspace}/agents/file?path=` | `readWorkspaceAgentsFile` (base64 → UTF-8; `404 not_found` = `missing`) | `src/workspace-agents.ts` |
+| `POST /v1/workspaces/{agents_workspace}/agents/seed` (owner/admin) | `seedWorkspaceAgents` (`{ template: "business" }` → `{ status: seeded \| already_populated \| template_empty, commit, files_seeded }`) | `src/workspace-agents.ts` |
+
+`src/workspace-agents.ts` (`platform/workspace-agents-v1`, `workspaces` `src/workspace-agents-routes.ts`) no reintenta:
+contesta `not_yet` ante 404 `route_not_found`, 429, 501, 502, 503, 504 o sin red, y quien llama reintenta con espera
+creciente (Configuración › Agentes, `components/AgentPackagesState.ts`, y `/m`, `apps/mobile/src/app/agent-packages/[workspace].tsx`).
+`agents_workspace` es el id del workspace en el motor (o su `accounts.id`). Desk las admite en su lista cerrada
+(`apps/desktop/src-tauri/src/extracted/desk_auth/session.rs`, `allowed`; `file?path=` solo bajo `.agents/`).
 
 #### machines (`src/machines.ts`, `src/capabilities.ts`)
 

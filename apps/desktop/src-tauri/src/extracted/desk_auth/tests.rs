@@ -637,6 +637,13 @@ fn only_the_mvp_routes_are_callable() {
             "POST",
             "/v1/workspaces/transfers/8e32f46e-1111-2222-3333-444444444444/accept",
         ),
+        ("GET", "/v1/workspaces/ws_1/agents/files"),
+        ("POST", "/v1/workspaces/ws_1/agents/seed"),
+        ("GET", "/v1/workspaces/ws_1/agents/file?path=.agents%2Fpaquetes.json"),
+        (
+            "GET",
+            "/v1/workspaces/ws_1/agents/file?path=.agents%2Fagents%2Fventas%2Fagent.md",
+        ),
         ("GET", "/v1/machines"),
         ("GET", "/v1/machines/cmp_lvskjsw4bermfyqioznk5derth"),
         ("POST", "/v1/machines/cmp_1/start"),
@@ -647,6 +654,14 @@ fn only_the_mvp_routes_are_callable() {
     }
     for (m, p) in [
         ("DELETE", "/v1/workspaces/42/spaces"),
+        ("PUT", "/v1/workspaces/ws_1/agents/file"),
+        ("DELETE", "/v1/workspaces/ws_1/agents/file"),
+        ("POST", "/v1/workspaces/ws_1/agents/token"),
+        ("GET", "/v1/workspaces/ws_1/agents/log"),
+        ("GET", "/v1/workspaces/ws_1/agents/file?path=memory%2Fx.md"),
+        ("GET", "/v1/workspaces/ws_1/agents/file?path=.agents%2F..%2Fx"),
+        ("GET", "/v1/workspaces/ws_1/agents/file?path=.agents%2F%2E%2E%2Fx"),
+        ("GET", "/v1/workspaces/ws_1/agents/file?path=.agents%2Fx&ref=dev"),
         ("GET", "/v1/messaging/conversations"),
         ("POST", "/v1/credits/balance"),
         ("GET", "/v1/credits/balance?organization=org_other"),

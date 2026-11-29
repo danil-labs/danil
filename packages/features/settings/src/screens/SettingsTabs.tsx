@@ -99,6 +99,9 @@ export const pestanasDe = (
           piezas={piezas}
           proyecto={agentes.proyecto}
           onAgentProfile={agentes.onAgentProfile}
+          workspace={workspace()}
+          context={context()}
+          sesiones={sesiones}
         />
       </Suspense>
     )),

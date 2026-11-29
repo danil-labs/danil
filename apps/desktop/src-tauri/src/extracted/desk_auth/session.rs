@@ -132,6 +132,20 @@ pub(super) fn opaque_id(segment: &str) -> bool {
             .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')
 }
 
+/// `file?path=<ruta codificada>`: una sola ruta bajo `.agents/`, codificada con
+/// `encodeURIComponent` (`/` como `%2F`), sin `..` ni otra query.
+fn agents_file_query(segment: &str) -> bool {
+    let Some(path) = segment.strip_prefix("file?path=.agents%2F") else {
+        return false;
+    };
+    (1..=600).contains(&path.len())
+        && !path.contains("..")
+        && path
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-' | b'.' | b'%'))
+        && !path.to_ascii_lowercase().contains("%2e%2e")
+}
+
 /// El id de un traspaso: UUID en minúsculas, como lo emite `workspaces`.
 fn opaque_transfer(segment: &str) -> bool {
     let groups: Vec<&str> = segment.split('-').collect();
@@ -208,6 +222,13 @@ pub(crate) fn allowed(method: &str, path: &str) -> bool {
         ("GET", ["", "v1", "operations", id]) => opaque_id(id),
         ("PUT" | "DELETE", ["", "v1", "workspaces", "preferences", "added", id]) => opaque_id(id),
         ("GET" | "POST", ["", "v1", "workspaces", id, "spaces"]) => opaque_id(id),
+        // El árbol `.agents/` del workspace en la cuenta (`platform/workspace-agents-v1`):
+        // Configuración › Agentes lee qué paquetes trae y siembra el de Business.
+        ("GET", ["", "v1", "workspaces", id, "agents", "files"]) => opaque_id(id),
+        ("POST", ["", "v1", "workspaces", id, "agents", "seed"]) => opaque_id(id),
+        ("GET", ["", "v1", "workspaces", id, "agents", file]) => {
+            opaque_id(id) && agents_file_query(file)
+        }
         // Traspaso a otra organización (plan de cuentas § 8): se pide con el contexto de origen y
         // se acepta con el del destino.
         ("POST", ["", "v1", "workspaces", id, "transfers"]) => opaque_id(id),
