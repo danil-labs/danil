@@ -54,7 +54,7 @@ import { Attachments, MessageBody, toolImages } from "../../../../../ui/chat/Mes
 import { MessageFooter } from "../../../../../ui/chat/MessageFooter";
 import { ChatScopeContext } from "../../../../../ui/chat/scope";
 import { ReasoningRow, TurnStatus, WorkGroup } from "../../../../../ui/chat/Work";
-import { type OptimisticSend, canContinueFork, settleOptimisticSend, shouldShowOptimisticUser } from "../../../../../lib/messageMeta";
+import { type OptimisticSend, canContinueFork, ownsForkOperation, settleOptimisticSend, shouldShowOptimisticUser } from "../../../../../lib/messageMeta";
 import { Composer, type ComposerChoice, type Submission } from "../../../../../ui/Composer";
 import { Sheet, SheetOption } from "../../../../../ui/Sheet";
 import { type Theme, useTheme } from "../../../../../ui/theme";
@@ -118,6 +118,7 @@ export default function TaskScreen() {
   const [optimisticSend, setOptimisticSend] = useState<OptimisticSend | null>(null);
   const [forkTurnId, setForkTurnId] = useState<string | null>(null);
   const [forking, setForking] = useState(false);
+  const forkingRef = useRef(false);
   const mountedRef = useRef(true);
   const screenFocusedRef = useRef(true);
   const forkEpochRef = useRef(0);
@@ -125,6 +126,7 @@ export default function TaskScreen() {
     mountedRef.current = true;
     return () => {
       mountedRef.current = false;
+      forkingRef.current = false;
       forkEpochRef.current += 1;
     };
   }, []);
@@ -280,6 +282,7 @@ export default function TaskScreen() {
     setOptimisticSend(null);
     setForkTurnId(null);
     setForking(false);
+    forkingRef.current = false;
     forkEpochRef.current += 1;
     setPendingHandover(null);
     putLive([]);
@@ -351,6 +354,7 @@ export default function TaskScreen() {
       return () => {
         screenFocusedRef.current = false;
         forkEpochRef.current += 1;
+        forkingRef.current = false;
         setForkTurnId(null);
         setForking(false);
       };
@@ -832,19 +836,21 @@ export default function TaskScreen() {
     setForkTurnId(turnId);
   }, []);
   const runFork = async (mode: "full" | "focused") => {
-    if (!host || !view || !forkTurnId || forking) return;
+    if (!host || !view || !forkTurnId || forking || forkingRef.current) return;
     const turnId = forkTurnId;
     const startedKey = keyNow.current;
-    const startedEpoch = forkEpochRef.current;
-    const stillHere = () =>
-      canContinueFork({
-        mounted: mountedRef.current,
-        focused: screenFocusedRef.current,
-        currentKey: keyNow.current,
-        startedKey,
-        currentEpoch: forkEpochRef.current,
-        startedEpoch,
-      });
+    const startedEpoch = ++forkEpochRef.current;
+    const forkState = () => ({
+      mounted: mountedRef.current,
+      focused: screenFocusedRef.current,
+      currentKey: keyNow.current,
+      startedKey,
+      currentEpoch: forkEpochRef.current,
+      startedEpoch,
+    });
+    const ownsOp = () => ownsForkOperation(forkState());
+    const stillHere = () => canContinueFork(forkState());
+    forkingRef.current = true;
     setForking(true);
     setNote(null);
     try {
@@ -876,11 +882,14 @@ export default function TaskScreen() {
       void reload();
       openTask(host.id, workspace, folder, nextId);
     } catch (error) {
-      if (!mountedRef.current || keyNow.current !== startedKey) return;
+      if (!ownsOp()) return;
       setForkTurnId(null);
       fail(error);
     } finally {
-      if (mountedRef.current && keyNow.current === startedKey) setForking(false);
+      if (ownsOp()) {
+        forkingRef.current = false;
+        setForking(false);
+      }
     }
   };
   const cached = cachedNote ? <Text style={[styles.banner, { color: theme.textMuted, backgroundColor: theme.muted }]}>{cachedNote}</Text> : undefined;

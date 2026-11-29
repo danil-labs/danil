@@ -141,12 +141,16 @@ export function settleOptimisticSend(pending: OptimisticSend | null, turns: read
   return isOptimisticSendPersisted(pending, turns) ? null : pending;
 }
 
-/** Comprueba que la pantalla y la tarea donde empezó la bifurcación siguen vigentes. */
-export function canContinueFork(state: ForkGuardState): boolean {
+/** Comprueba que una operación de bifurcación sigue siendo la dueña del estado (error/modal/busy). */
+export function ownsForkOperation(state: Omit<ForkGuardState, "focused">): boolean {
   return (
     state.mounted &&
-    state.focused &&
     state.currentKey === state.startedKey &&
     state.currentEpoch === state.startedEpoch
   );
+}
+
+/** Comprueba que la pantalla y la tarea donde empezó la bifurcación siguen vigentes. */
+export function canContinueFork(state: ForkGuardState): boolean {
+  return ownsForkOperation(state) && state.focused;
 }

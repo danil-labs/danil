@@ -13,6 +13,7 @@ import {
   formatTurnTimestamp,
   isOptimisticSendPersisted,
   messageProviderMeta,
+  ownsForkOperation,
   settleOptimisticSend,
   shouldShowOptimisticUser,
 } from "../src/lib/messageMeta.ts";
@@ -188,7 +189,7 @@ test("settleOptimisticSend conserva un mensaje aceptado ante una lectura antigua
   );
 });
 
-test("canContinueFork cancela bifurcaciones tardías al desmontar, perder foco o cambiar de tarea", () => {
+test("canContinueFork y ownsForkOperation evitan que una bifurcación antigua pise estado o navegación posterior", () => {
   const active = {
     mounted: true,
     focused: true,
@@ -197,9 +198,12 @@ test("canContinueFork cancela bifurcaciones tardías al desmontar, perder foco o
     currentEpoch: 4,
     startedEpoch: 4,
   };
+  assert.equal(ownsForkOperation(active), true);
   assert.equal(canContinueFork(active), true);
-  assert.equal(canContinueFork({ ...active, mounted: false }), false);
+  assert.equal(ownsForkOperation({ ...active, mounted: false }), false);
+  assert.equal(ownsForkOperation({ ...active, currentKey: "m1/otra" }), false);
+  // Si una nueva bifurcación (epoch 5) está en curso, la anterior (epoch 4) NO puede limpiar `forking` ni cerrar el modal.
+  assert.equal(ownsForkOperation({ ...active, currentEpoch: 5 }), false);
   assert.equal(canContinueFork({ ...active, focused: false }), false);
-  assert.equal(canContinueFork({ ...active, currentKey: "m1/otra" }), false);
   assert.equal(canContinueFork({ ...active, currentEpoch: 5 }), false);
 });
