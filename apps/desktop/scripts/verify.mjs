@@ -84,6 +84,7 @@ const steps = [
   ["Uncertain organization checkouts keep their idempotency key", process.execPath, ["--test", "--experimental-strip-types", join(root, "tests/unit/billing-v2-idempotency.test.ts")], root],
   ["Billing plan links are gated and preserve checkout parameters", process.execPath, ["--test", "--experimental-strip-types", join(root, "tests/unit/billing-v2-settings-link.test.ts")], root],
   ["Billing route skips and clears the pre-paint loading skeleton", process.execPath, ["--test", join(root, "tests/unit/billing-skeleton-clear.test.mjs")], root],
+  ["Billing page never hangs on the app skeleton or on loading, and honors ?org=", process.execPath, ["--test", "--test-force-exit", join(root, "tests/unit/billing-page-boot.test.mjs")], root],
   ["Workspace context owns transition and material validity", process.execPath, ["--conditions=browser", "--test", "--experimental-strip-types", join(root, "tests/unit/workspace-context.test.ts")], root],
   ["Composer selection and catalogs have one owner", process.execPath, ["--conditions=browser", "--test", "--experimental-strip-types", join(root, "tests/unit/composer-store.test.ts")], root],
   ["Composer skips engine RPCs in no_machines and recovers when a machine becomes ready", process.execPath, ["--conditions=browser", "--test", "--experimental-strip-types", join(root, "tests/unit/no-machines-composer.test.ts")], root],

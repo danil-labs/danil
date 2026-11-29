@@ -1,0 +1,210 @@
+/**
+ * `/billing` never hangs on the app skeleton or on «Cargando» (Regla 10):
+ * `web.html` does not paint `[data-marco-de-carga]` there, `startBilling` clears it,
+ * a failed edge read shows an alert with Retry (and retries by itself on 404/501/503),
+ * and `?org=` chooses that organization.
+ */
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { after, before, test } from "node:test";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import { JSDOM } from "jsdom";
+import { build } from "vite";
+import solid from "vite-plugin-solid";
+
+const appRoot = fileURLToPath(new URL("../../", import.meta.url));
+const realTimeout = globalThis.setTimeout;
+const sleep = (ms) => new Promise((resolve) => realTimeout(resolve, ms));
+const until = async (read, ms = 3000) => {
+  for (let waited = 0; waited < ms; waited += 20) {
+    if (read()) return true;
+    await sleep(20);
+  }
+  return Boolean(read());
+};
+
+function skeletonAt(href, storage) {
+  const html = readFileSync(join(appRoot, "web.html"), "utf8");
+  const dom = new JSDOM(html, {
+    url: href,
+    runScripts: "dangerously",
+    beforeParse(w) {
+      w.matchMedia = () => ({ matches: false, addEventListener() {}, removeEventListener() {} });
+      for (const [key, value] of Object.entries(storage)) w.localStorage.setItem(key, value);
+    },
+  });
+  const painted = Boolean(dom.window.document.querySelector("#root [data-marco-de-carga]"));
+  dom.window.close();
+  return painted;
+}
+
+const legacy = { "sb-legacy-auth-token": "{\"t\":1}", "terminus-auth:1": "{\"t\":1}" };
+
+test("web.html does not paint the app skeleton on /billing, even with legacy session keys", () => {
+  assert.equal(skeletonAt("http://localhost/billing", legacy), false);
+  assert.equal(skeletonAt("http://localhost/billing?org=org_123", legacy), false);
+  assert.equal(skeletonAt("http://localhost/billing/", legacy), false);
+  assert.equal(skeletonAt("http://localhost/", legacy), true, "the app keeps its skeleton");
+  assert.equal(skeletonAt("http://localhost/", {}), false, "without a session nothing is painted");
+});
+
+let dir;
+let fixture;
+let pass = 0;
+let copied = [];
+
+before(async () => {
+  dir = await mkdtemp(join(tmpdir(), "danil-billing-boot-"));
+  await build({
+    configFile: false,
+    root: appRoot,
+    plugins: [solid()],
+    logLevel: "silent",
+    define: { __DANIL_WEB_RELAY_ORIGINS__: "[]", __TERMINUS_VERSION__: JSON.stringify("test") },
+    build: {
+      outDir: dir,
+      emptyOutDir: true,
+      lib: { entry: join(appRoot, "src/web/BillingPage.tsx"), formats: ["es"], fileName: () => "billing.mjs" },
+      rollupOptions: { output: { inlineDynamicImports: true } },
+    },
+  });
+  fixture = pathToFileURL(join(dir, "billing.mjs")).href;
+  // Backoffs of seconds run in tens of milliseconds here.
+  globalThis.setTimeout = (run, ms = 0, ...rest) => realTimeout(run, Math.min(Number(ms) || 0, 60_000) / 100, ...rest);
+});
+
+after(async () => {
+  globalThis.setTimeout = realTimeout;
+  if (dir) await rm(dir, { recursive: true, force: true });
+});
+
+const ORGS = [{ id: "org_A", name: "Personal", type: "personal", plan: "free" }, { id: "org_B", name: "Acme", type: "team", plan: "team" }];
+const ok = {
+  "identity/me": () => Response.json({ id: "user_A", name: "Ana", workspace: null, organizations: ORGS.map(({ id, name, type }) => ({ id, name, type })) }),
+  capabilities: () => Response.json({ items: [{ name: "identity.organizations", version: 1, status: "available" }] }),
+  "identity/organizations": () => Response.json({ items: ORGS, active_organization_id: null }),
+  "identity/csrf": () => Response.json({ csrf_token: "csrf" }),
+  "identity/organizations/select": (init) => Response.json({ organization: ORGS.find((org) => org.id === JSON.parse(init.body).organization_id) }),
+};
+
+async function mount(t, path, routes) {
+  const html = '<!doctype html><html><body><div id="root"><div class="marco" data-marco-de-carga aria-busy="true"></div></div></body></html>';
+  const dom = new JSDOM(html, { url: `http://localhost${path}`, pretendToBeVisual: true });
+  const w = dom.window;
+  w.matchMedia = () => ({ matches: false, media: "", addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {} });
+  w.localStorage.setItem("harness:lengua", "es");
+  for (const key of copied) globalThis[key] = w[key];
+  for (const key of Object.getOwnPropertyNames(w)) {
+    if (key in globalThis) continue;
+    try {
+      globalThis[key] = w[key];
+      copied.push(key);
+    } catch {}
+  }
+  for (const key of ["Event", "CustomEvent", "KeyboardEvent", "MouseEvent", "PointerEvent", "InputEvent", "getComputedStyle"]) {
+    globalThis[key] = w[key];
+    if (!copied.includes(key)) copied.push(key);
+  }
+  for (const key of ["localStorage", "sessionStorage", "navigator"]) Object.defineProperty(globalThis, key, { value: w[key], configurable: true, writable: true });
+  globalThis.window = w;
+  globalThis.document = w.document;
+  const calls = [];
+  const ownFetch = globalThis.fetch;
+  globalThis.fetch = async (input, init = {}) => {
+    const url = new URL(String(input?.url ?? input));
+    const route = url.pathname.replace(/^\/v1\//, "");
+    calls.push(route);
+    const answer = routes[route];
+    if (!answer) return new Response(null, { status: 404 });
+    return typeof answer === "function" ? answer(init, calls.filter((call) => call === route).length) : answer;
+  };
+  const failures = [];
+  w.addEventListener("error", (event) => failures.push(String(event.error?.stack ?? event.message)));
+  const { startBilling } = await import(`${fixture}?v=${++pass}`);
+  const root = w.document.getElementById("root");
+  startBilling({ origin: "https://edge.test", timeoutMs: 5000 }, root);
+  t.after(() => {
+    w.dispatchEvent(new w.Event("pagehide"));
+    globalThis.fetch = ownFetch;
+  });
+  const alert = () => root.querySelector('[role="alert"]');
+  const retry = () => alert()?.querySelector("button");
+  return { root, calls, failures, alert, retry };
+}
+
+const failing = (status) => () => new Response(null, { status });
+const count = (calls, route) => calls.filter((call) => call === route).length;
+
+test("startBilling removes the app skeleton before mounting", async (t) => {
+  const page = await mount(t, "/billing", { ...ok, "identity/me": () => new Promise(() => {}) });
+  assert.equal(page.root.querySelector("[data-marco-de-carga]"), null);
+  assert.ok(page.root.firstElementChild, "the billing page is mounted");
+  assert.deepEqual(page.failures, []);
+});
+
+for (const status of [403, 404, 501, 503]) {
+  test(`a ${status} from /v1/identity/me shows an alert with Retry`, async (t) => {
+    let fail = true;
+    const page = await mount(t, "/billing", { ...ok, "identity/me": () => (fail ? failing(status)() : ok["identity/me"]()) });
+    assert.ok(await until(() => page.retry()), "alert with Retry, not an endless loading");
+    if (status === 403) {
+      await sleep(400);
+      assert.equal(count(page.calls, "identity/me"), 1, "a definitive 4xx waits for the button");
+      fail = false;
+      page.retry().click();
+    } else {
+      assert.ok(await until(() => count(page.calls, "identity/me") >= 2), "retries by itself");
+      fail = false;
+    }
+    assert.ok(await until(() => count(page.calls, "identity/organizations") >= 1 && !page.alert()), "recovers once identity answers");
+  });
+
+  for (const route of ["capabilities", "identity/organizations"]) {
+    test(`a ${status} from /v1/${route} shows an alert with Retry instead of «Cargando»`, async (t) => {
+      let fail = true;
+      const page = await mount(t, "/billing", { ...ok, [route]: (init) => (fail ? failing(status)() : ok[route](init)) });
+      assert.ok(await until(() => page.retry()), "alert with Retry");
+      if (status === 403) {
+        await sleep(400);
+        assert.equal(count(page.calls, route), 1, "a definitive 4xx waits for the button");
+        fail = false;
+        page.retry().click();
+      } else {
+        assert.ok(await until(() => count(page.calls, route) >= 2), "retries by itself");
+        fail = false;
+      }
+      assert.ok(await until(() => count(page.calls, "identity/organizations/select") >= 1 && !page.alert()), "recovers and selects an organization");
+    });
+  }
+}
+
+test("?org= chooses the requested organization over the personal one", async (t) => {
+  const chosen = [];
+  const page = await mount(t, "/billing?org=org_B", {
+    ...ok,
+    "identity/organizations/select": (init) => {
+      chosen.push(JSON.parse(init.body).organization_id);
+      return ok["identity/organizations/select"](init);
+    },
+  });
+  assert.ok(await until(() => chosen.length > 0));
+  await sleep(200);
+  assert.deepEqual(chosen, ["org_B"]);
+  assert.equal(page.alert(), null);
+});
+
+test("an invalid ?org= falls back to the personal organization", async (t) => {
+  const chosen = [];
+  await mount(t, "/billing?org=../evil", {
+    ...ok,
+    "identity/organizations/select": (init) => {
+      chosen.push(JSON.parse(init.body).organization_id);
+      return ok["identity/organizations/select"](init);
+    },
+  });
+  assert.ok(await until(() => chosen.length > 0));
+  assert.deepEqual(chosen, ["org_A"]);
+});
