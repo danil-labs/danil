@@ -1243,8 +1243,8 @@ const styles = StyleSheet.create({
   thread: { flex: 1 },
   delegated: { marginHorizontal: 12, marginTop: 8, paddingHorizontal: 10, paddingVertical: 4, borderRadius: 10, borderWidth: StyleSheet.hairlineWidth },
   delegatedRow: { flexDirection: "row", alignItems: "center", gap: 6, paddingVertical: 6 },
-  // `flex-end` en una lista invertida es arriba: un hilo corto sigue empezando arriba.
-  list: { flexGrow: 1, justifyContent: "flex-end", padding: 12, gap: 8 },
+  // En nativo (`inverted={true}`), `flex-end` queda visualmente arriba; en web (`inverted={false}`), `flex-start` empieza arriba.
+  list: { flexGrow: 1, justifyContent: Platform.OS === "web" ? "flex-start" : "flex-end", padding: 12, gap: 8 },
   // Como el del escritorio: una píldora centrada por encima del borde de abajo del hilo.
   toBottom: {
     position: "absolute",

@@ -216,11 +216,18 @@ export function ActivityCaption({
     lineHeight: typeof flat.lineHeight === "number" ? `${flat.lineHeight}px` : "19px",
     fontWeight: flat.fontWeight ?? "500",
     fontFamily: "system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif",
+    textAlign: flat.textAlign && flat.textAlign !== "auto" ? flat.textAlign : "left",
+    direction: "ltr",
     minWidth: 0,
     flexShrink: 1,
     ...(numberOfLines === 1
       ? { display: "block", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }
-      : { display: "block" }),
+      : {
+          display: "-webkit-box",
+          WebkitLineClamp: numberOfLines,
+          WebkitBoxOrient: "vertical",
+          overflow: "hidden",
+        }),
     ...(runningShimmer ? null : { color: typeof flat.color === "string" ? flat.color : theme.textMuted }),
   };
 

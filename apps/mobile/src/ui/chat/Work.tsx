@@ -201,7 +201,7 @@ const styles = StyleSheet.create({
     gap: 2,
     paddingBottom: 4,
   },
-  summary: { flexShrink: 1, fontSize: TEXT.ui, lineHeight: 19, fontWeight: "500" },
+  summary: { flexShrink: 1, fontSize: TEXT.ui, lineHeight: 19, fontWeight: "500", textAlign: "left" },
   duration: { flexShrink: 0, fontSize: TEXT.label, fontVariant: ["tabular-nums"] },
   detailsBtn: {
     alignSelf: "flex-start",
