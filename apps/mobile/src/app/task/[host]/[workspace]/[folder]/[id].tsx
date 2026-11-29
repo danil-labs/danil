@@ -33,6 +33,7 @@ import {
 } from "../../../../../lib/engine";
 import { HostError } from "../../../../../lib/hosts";
 import { type ChatLine, type Line, type LivePiece, type WorkLine, applyLive, lineMatches, liveAfterRead, runClock, savesLive, workRuns } from "../../../../../lib/steps";
+import { nextConcreteCaption, presentMobileActivity } from "../../../../../lib/activityLabels";
 import { failureGesture, failureKey, failureSentence, isInterruption, retryTarget } from "../../../../../lib/failureNotice";
 import { QueueMemory, steerMemory, steerNotice, steerRefusal } from "../../../../../lib/steer";
 import { handoverGate, livePending, sendWithHandover, type PendingHandover } from "../../../../../lib/handover";
@@ -41,10 +42,12 @@ import { hasKey, lang, phrase, t, w } from "../../../../../lib/i18n";
 import { type ScrollAnchor, anchorOf, restoreAnchor, scrollToEnd } from "../../../../../lib/scrollAnchor";
 import { type Follow, MARGIN, OPENED, fromTop, jumped, scrolled, showJump, unseen } from "../../../../../lib/follow";
 import { useAccount } from "../../../../../lib/account";
+import { taskScreenReachability } from "../../../../../lib/authGuard";
 import { useMachines } from "../../../../../lib/machines";
 import { COMPUTERS } from "../../../../../lib/computersEndpoint";
 import { useWorkspaces } from "../../../../../lib/workspaces";
 import { HistoryDetail } from "../../../../../ui/chat/HistoryDetail";
+import { ActivityDots } from "../../../../../ui/chat/ActivityIndicator";
 import { Attachments, MessageBody, toolImages } from "../../../../../ui/chat/Message";
 import { ChatScopeContext } from "../../../../../ui/chat/scope";
 import { ReasoningRow, TurnStatus, WorkGroup } from "../../../../../ui/chat/Work";
@@ -93,7 +96,7 @@ export default function TaskScreen() {
   const params = useLocalSearchParams<{ host: string; workspace: string; folder: string; id: string }>();
   const { workspace, id } = params;
   const folder = params.folder === "_" ? "" : params.folder;
-  const { attention, hosts, hostOf, subscribe, setOpenTask, titleOf, registry } = useMachines();
+  const { ready: machinesReady, contextReady, fleet, attention, hosts, hostOf, subscribe, setOpenTask, titleOf, registry } = useMachines();
   const { getToken, plane } = useAccount();
   const accountBackground = registry?.find((w) => w.id === workspace)?.background_url ?? null;
   const host = hostOf(params.host);
@@ -116,8 +119,10 @@ export default function TaskScreen() {
   const list = useRef<FlatList<ChatLine>>(null);
   // Buscar en el chat: con texto, solo las líneas que lo dicen; `null` cerrado.
   const [finding, setFinding] = useState<string | null>(null);
-  // Qué razonamiento está desplegado, por línea: efímero de pantalla y nace cerrado.
+  // Qué grupos/razonamientos están desplegados, por línea: efímero de pantalla y nace cerrado.
   const [reasoning, setReasoning] = useState<ReadonlySet<string>>(new Set());
+  // Último titular concreto de la ejecución viva actual, aislado por tarea y run.
+  const [retainedCaption, setRetainedCaption] = useState<{ scope: string; label: string } | null>(null);
   const key = `${params.host}/${id}`;
   // La identidad de la tarea para el pendiente: dos máquinas pueden repetir el id.
   const transferKey = `${params.host}/${workspace}/${folder}/${id}`;
@@ -236,7 +241,7 @@ export default function TaskScreen() {
     if (keyNow.current !== asked) return;
     window.accept(next.session.turns, next.session.history, { reading: !follow.current.following });
     setView(next);
-    putLive(liveAfterRead(liveNow.current, before, { running: next.running, resync }));
+    putLive(liveAfterRead(liveNow.current, before, { running: next.running, resync, saved: next.session.turns }));
   };
   const loadNow = useRef(load);
   loadNow.current = load;
@@ -255,6 +260,8 @@ export default function TaskScreen() {
     setOlder("idle");
     setPendingHandover(null);
     putLive([]);
+    setReasoning(new Set());
+    setRetainedCaption(null);
     follow.current = OPENED;
     setJump({ shown: false, unseen: 0 });
     return () => setOpenTask(null);
@@ -337,7 +344,7 @@ export default function TaskScreen() {
             void refresh(savesLive(event.name)).catch(fail);
             continue;
           }
-          if (chat.kind === "delta" || chat.kind === "tool" || chat.kind === "tool_done") putLive(applyLive(liveNow.current, chat));
+          if (chat.kind === "delta" || chat.kind === "reasoning" || chat.kind === "tool" || chat.kind === "tool_done") putLive(applyLive(liveNow.current, chat));
           if (chat.kind === "done") {
             void refresh()
               .then(() => host && markSeen(host, workspace, id))
@@ -717,18 +724,34 @@ export default function TaskScreen() {
     [params.host, workspace, params.folder, id],
   );
   const waiting = permissions.length > 0;
+  const activeRunScope = running && lastRun ? `${transferKey}:${lastRun.key}` : null;
+  const liveFallbackLabel = activeRunScope && retainedCaption?.scope === activeRunScope ? retainedCaption.label : undefined;
+  useEffect(() => {
+    if (!activeRunScope || !lastRun) {
+      setRetainedCaption(null);
+      return;
+    }
+    const { label } = presentMobileActivity(
+      { steps: lastRun.steps, latest: lastRun.latest, reasoning: lastRun.reasoning, paused: waiting, fallbackLabel: liveFallbackLabel },
+      lang,
+    );
+    const next = nextConcreteCaption(liveFallbackLabel, true, label, lang);
+    if (next && next !== liveFallbackLabel) setRetainedCaption({ scope: activeRunScope, label: next });
+  }, [activeRunScope, lastRun, waiting, liveFallbackLabel]);
   const toggleReasoning = useCallback((key: string) => setReasoning((now) => {
     const next = new Set(now);
     if (!next.delete(key)) next.add(key);
     return next;
   }), []);
   const cached = cachedNote ? <Text style={[styles.banner, { color: theme.textMuted, backgroundColor: theme.muted }]}>{cachedNote}</Text> : undefined;
+  const reachability = taskScreenReachability({ machinesReady, contextReady, fleet, hasHost: Boolean(host), hasView: Boolean(view) });
+  const liveWorkRunning = running && [...thread.lines, ...liveLines].some((line) => line.kind === "work" && line.live);
   const liveFooter = (
           <View style={styles.footer}>
             {liveLines.map((line) => (
-              <Row key={line.key} line={line} theme={theme} needle={needle} paused={waiting} onOpen={openWork} streaming={line.key === "live"} reasoningOpen={reasoning.has(line.key)} onToggleReasoning={toggleReasoning} />
+              <Row key={line.key} line={line} theme={theme} needle={needle} paused={waiting} onOpen={openWork} streaming={line.key === "live"} expanded={line.kind === "work" || line.kind === "reasoning" ? reasoning : undefined} fallbackLabel={line.kind === "work" && line.live ? liveFallbackLabel : undefined} onToggleReasoning={toggleReasoning} />
             ))}
-            {running && !streaming ? <TurnStatus run={lastRun} since={since} waiting={waiting} /> : null}
+            {waiting || (running && !streaming && !liveWorkRunning) ? <TurnStatus fallbackLabel={liveFallbackLabel} run={lastRun} since={since} waiting={waiting} /> : null}
             {pending && waking ? <Bubble line={{ key: "pending", kind: "message", role: "user", text: pending, images: [], attachments: [] }} theme={theme} /> : null}
             {wakingNote ? <Text style={{ color: theme.textMuted }}>{wakingNote}</Text> : null}
             {asleepNote ? <Text style={{ color: theme.textMuted }}>{asleepNote}</Text> : null}
@@ -819,6 +842,34 @@ export default function TaskScreen() {
         </View>
       ) : null}
       <View style={styles.thread}>
+      {reachability === "missing_host" ? (
+        <View testID="task-missing-host" style={styles.recovery}>
+          <Text style={[styles.recoveryTitle, { color: theme.text }]}>{t("task.unavailable.title")}</Text>
+          <Text style={[styles.recoveryDetail, { color: theme.textMuted }]}>{t("task.unavailable.detail")}</Text>
+          <View style={styles.recoveryActions}>
+            <Pressable
+              testID="task-recovery-home"
+              accessibilityRole="button"
+              onPress={() => router.replace("/")}
+              style={[styles.recoveryPrimary, { backgroundColor: theme.primary }]}
+            >
+              <Text style={[styles.recoveryPrimaryText, { color: theme.onPrimary }]}>{t("task.unavailable.home")}</Text>
+            </Pressable>
+            <Pressable
+              testID="task-recovery-workspaces"
+              accessibilityRole="button"
+              onPress={() => router.push("/workspaces")}
+              style={[styles.recoverySecondary, { backgroundColor: theme.surface, borderColor: theme.border }]}
+            >
+              <Text style={[styles.recoverySecondaryText, { color: theme.text }]}>{t("chats.choose_workspace_action")}</Text>
+            </Pressable>
+          </View>
+        </View>
+      ) : reachability === "loading" ? (
+        <View testID="task-loading" style={styles.recovery}>
+          <ActivityDots active size={18} />
+        </View>
+      ) : (
       <FlatList
         ref={list}
         inverted={Platform.OS !== "web"}
@@ -833,7 +884,8 @@ export default function TaskScreen() {
         // Lo que cambia de alto por encima de lo que se lee (una imagen que carga, pasos que se abren) no lo mueve.
         maintainVisibleContentPosition={Platform.OS === "web" ? { minIndexForVisible: 0 } : { minIndexForVisible: 0, autoscrollToTopThreshold: MARGIN }}
         renderItem={({ item }) => {
-          const row = <Row line={item} theme={theme} needle={needle} paused={waiting} onOpen={openWork} onQuickReply={item.key === lastAgent && !running && !asleep ? quickReply : undefined} onRetry={retryable && item.key === retryable.key && !running && !asleep && !waking ? () => retry(retryable.prompt) : undefined} reasoningOpen={reasoning.has(item.key)} onToggleReasoning={toggleReasoning} />;
+          const isExpandable = item.kind === "work" || item.kind === "reasoning";
+          const row = <Row line={item} theme={theme} needle={needle} paused={waiting} onOpen={openWork} onQuickReply={item.key === lastAgent && !running && !asleep ? quickReply : undefined} onRetry={retryable && item.key === retryable.key && !running && !asleep && !waking ? () => retry(retryable.prompt) : undefined} expanded={isExpandable ? reasoning : undefined} fallbackLabel={item.kind === "work" && item.live ? liveFallbackLabel : undefined} onToggleReasoning={toggleReasoning} />;
           return Platform.OS === "web" ? <View nativeID={`chat-row:${encodeURIComponent(webScope)}:${item.key}`}>{row}</View> : row;
         }}
         onEndReached={Platform.OS === "web" || needle ? undefined : () => void askOlder()}
@@ -841,6 +893,7 @@ export default function TaskScreen() {
         ListFooterComponent={Platform.OS === "web" ? liveFooter : <>{cached}{olderRow}</>}
         ListHeaderComponent={Platform.OS === "web" ? <>{cached}{olderRow}</> : liveFooter}
       />
+      )}
       {jump.shown || recentGap ? (
         <Pressable
           onPress={toEnd}
@@ -958,10 +1011,12 @@ function ChatBackdrop({ background, theme }: { background: Backdrop | null; them
 
 const MONO = Platform.select({ ios: "Menlo", default: "monospace" });
 
+const EMPTY_EXPANDED: ReadonlySet<string> = new Set();
+
 /** Una línea solo se repinta si cambia: `linesOf` le deja el mismo objeto a la que no cambió. */
-const Row = memo(function Row({ line, theme, needle, paused, onOpen, streaming, onQuickReply, onRetry, reasoningOpen, onToggleReasoning }: { line: ChatLine; theme: Theme; needle: string; paused: boolean; onOpen: (line: WorkLine, at: number, find: string | null) => void; streaming?: boolean; onQuickReply?: (prompt: string) => Promise<boolean>; onRetry?: () => void; reasoningOpen: boolean; onToggleReasoning: (key: string) => void }) {
-  if (line.kind === "reasoning") return <ReasoningRow line={line} open={reasoningOpen} onToggle={onToggleReasoning} />;
-  if (line.kind === "work") return <WorkGroup line={line} needle={needle} paused={paused} onOpen={onOpen} />;
+const Row = memo(function Row({ line, theme, needle, paused, onOpen, streaming, onQuickReply, onRetry, expanded, fallbackLabel, onToggleReasoning }: { line: ChatLine; theme: Theme; needle: string; paused: boolean; onOpen: (line: WorkLine, at: number, find: string | null) => void; streaming?: boolean; onQuickReply?: (prompt: string) => Promise<boolean>; onRetry?: () => void; expanded?: ReadonlySet<string>; fallbackLabel?: string; onToggleReasoning: (key: string) => void }) {
+  if (line.kind === "reasoning") return <ReasoningRow line={line} open={Boolean(expanded?.has(line.key))} onToggle={onToggleReasoning} />;
+  if (line.kind === "work") return <WorkGroup line={line} needle={needle} paused={paused} onOpen={onOpen} expanded={expanded ?? EMPTY_EXPANDED} onToggle={onToggleReasoning} fallbackLabel={fallbackLabel} />;
   if (line.kind === "progress")
     return (
       <View style={styles.progress}>
@@ -1188,8 +1243,8 @@ const styles = StyleSheet.create({
   thread: { flex: 1 },
   delegated: { marginHorizontal: 12, marginTop: 8, paddingHorizontal: 10, paddingVertical: 4, borderRadius: 10, borderWidth: StyleSheet.hairlineWidth },
   delegatedRow: { flexDirection: "row", alignItems: "center", gap: 6, paddingVertical: 6 },
-  // `flex-end` en una lista invertida es arriba: un hilo corto sigue empezando arriba.
-  list: { flexGrow: 1, justifyContent: "flex-end", padding: 12, gap: 8 },
+  // En nativo (`inverted={true}`), `flex-end` queda visualmente arriba; en web (`inverted={false}`), `flex-start` empieza arriba.
+  list: { flexGrow: 1, justifyContent: Platform.OS === "web" ? "flex-start" : "flex-end", padding: 12, gap: 8 },
   // Como el del escritorio: una píldora centrada por encima del borde de abajo del hilo.
   toBottom: {
     position: "absolute",
@@ -1228,4 +1283,12 @@ const styles = StyleSheet.create({
   card: { borderWidth: 1, borderRadius: 14, padding: 12, gap: 10 },
   option: { borderWidth: 1, borderRadius: 10, padding: 10 },
   input: { flex: 1, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 8, fontSize: TEXT.lead, maxHeight: 140 },
+  recovery: { flex: 1, alignItems: "center", justifyContent: "center", paddingHorizontal: 28, gap: 10 },
+  recoveryTitle: { fontSize: 18, fontWeight: "600", textAlign: "center" },
+  recoveryDetail: { fontSize: TEXT.ui, lineHeight: 20, textAlign: "center", maxWidth: 300 },
+  recoveryActions: { flexDirection: "row", flexWrap: "wrap", justifyContent: "center", gap: 10, marginTop: 8 },
+  recoveryPrimary: { borderRadius: 12, paddingHorizontal: 16, paddingVertical: 10 },
+  recoveryPrimaryText: { fontSize: TEXT.ui, fontWeight: "600" },
+  recoverySecondary: { borderRadius: 12, borderWidth: StyleSheet.hairlineWidth, paddingHorizontal: 16, paddingVertical: 10 },
+  recoverySecondaryText: { fontSize: TEXT.ui, fontWeight: "500" },
 });

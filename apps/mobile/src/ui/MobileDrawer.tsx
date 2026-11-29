@@ -1,9 +1,8 @@
 import { TEXT } from "@terminus/design";
-import { dockStatusText, orderDockAgents, taskTitle } from "@terminus/tasks";
+import { dockStatusText, orderDockAgents } from "@terminus/tasks";
 import { router } from "expo-router";
 import { useEffect, useMemo, useState } from "react";
 import {
-  Linking,
   Modal,
   Platform,
   Pressable,
@@ -26,24 +25,22 @@ import { useAccount } from "../lib/account";
 import { ALPHA_DEMO, ALPHA_ORDINARY } from "../lib/alpha-mode";
 import { cardOf, familyTasks, marksOf } from "../lib/cards";
 import { useCustomization } from "../lib/customization";
-import { foldersForNewTask, taskInSpace, taskKey, type Folder, type Task } from "../lib/engine";
+import { taskInSpace, taskKey, workspaceProjects, type Folder, type Task } from "../lib/engine";
 import { folderByKey } from "../lib/folderIcon";
 import { lang, t, w } from "../lib/i18n";
 import { useInbox } from "../lib/inbox";
+import { openMessaging as openMessagingApp } from "../lib/openMessaging";
 import { useMachines } from "../lib/machines";
 import { shortWhen } from "../lib/when";
 import { useWorkspaces } from "../lib/workspaces";
 import { AgentAvatar } from "./AgentAvatar";
-import { BrandMark } from "./BrandMark";
 import { openTask } from "./components";
 import { Icon } from "./Icon";
 import { CountBadge, Tap } from "./list";
 import { SidebarCard, SidebarCardAction } from "./SidebarCard";
-import { TaskMark } from "./TaskStatus";
+import { TaskCard } from "./TaskCard";
 import { SCRIM, useTheme } from "./theme";
 import { WorkspaceAvatar } from "./WorkspaceAvatar";
-
-const MESSAGING_URL = "https://messaging.danil.ai";
 
 const initials = (text: string | null | undefined) =>
   (text ?? "")
@@ -84,19 +81,21 @@ export function MobileDrawer({
   const theme = useTheme();
   const insets = useSafeAreaInsets();
   const { width: windowWidth } = useWindowDimensions();
-  const drawerWidth = Math.min(Math.round(windowWidth * 0.86), 348);
+  const drawerWidth = Math.min(Math.round(windowWidth * 0.92), 388);
 
   const { email, name } = useAccount();
   const customization = useCustomization();
   const inbox = useInbox();
-  const { attention, hosts } = useMachines();
+  const { attention, hosts, hostOf } = useMachines();
   const { current, snapshot, space } = useWorkspaces();
 
   const [mounted, setMounted] = useState(visible);
   const [projectsOpen, setProjectsOpen] = useState(false);
   const [agentsOpen, setAgentsOpen] = useState(false);
+  const [tasksOpen, setTasksOpen] = useState(true);
   const [agentSearchOpen, setAgentSearchOpen] = useState(false);
   const [agentQuery, setAgentQuery] = useState("");
+  const [hoveredAgent, setHoveredAgent] = useState<string | null>(null);
 
   const progress = useSharedValue(visible ? 1 : 0);
 
@@ -105,6 +104,7 @@ export function MobileDrawer({
       setMounted(true);
       progress.value = withTiming(1, { duration: 240, easing: Easing.out(Easing.cubic) });
     } else {
+      setHoveredAgent(null);
       progress.value = withTiming(0, { duration: 200, easing: Easing.in(Easing.cubic) }, (finished) => {
         if (finished) runOnJS(setMounted)(false);
       });
@@ -135,7 +135,7 @@ export function MobileDrawer({
   );
 
   const projects = useMemo(
-    () => foldersForNewTask(snapshot?.folders ?? [], space, undefined),
+    () => workspaceProjects(snapshot?.folders ?? [], space, undefined),
     [snapshot?.folders, space],
   );
 
@@ -148,7 +148,7 @@ export function MobileDrawer({
   }, [tasks]);
 
   const allAgents = useMemo(() => {
-    const raw = (snapshot?.agents ?? []).filter((a) => a.workspace);
+    const raw = snapshot?.agents ?? [];
     const label = (a: { name: string; displayName?: string | null }) => a.displayName || a.name;
     return orderDockAgents(raw, label);
   }, [snapshot?.agents]);
@@ -162,10 +162,6 @@ export function MobileDrawer({
   }, [allAgents, agentSearchOpen, agentQuery]);
 
   const machineName = (id: string) => hosts.find((h) => h.id === id)?.label ?? id;
-  const folderName = (task: Task) => {
-    const f = folderByKey(snapshot?.folders ?? [], task.folderKey);
-    return f?.name ?? (task.folder || null);
-  };
 
   const alphaInboxEnabled =
     process.env.EXPO_PUBLIC_TERMINUS_ALPHA === "1" && !ALPHA_ORDINARY && customization.enabled("inbox");
@@ -177,11 +173,7 @@ export function MobileDrawer({
       router.push((ALPHA_DEMO ? "/inbox?demo=1" : "/inbox") as never);
       return;
     }
-    if (Platform.OS === "web") {
-      router.push("/chats" as never);
-      return;
-    }
-    void Linking.openURL(MESSAGING_URL);
+    openMessagingApp();
   };
 
   const openAgent = (agentName: string) => {
@@ -232,24 +224,19 @@ export function MobileDrawer({
             },
           ]}
         >
-          {/* Drawer top bar: real Danil logo + workspace switcher + close */}
+          {/* Drawer top bar: compact workspace logo switcher (no name text) + close */}
           <View style={styles.topBar}>
             <Tap
               testID="drawer-workspace-switcher"
               accessibilityRole="button"
-              accessibilityLabel={t("home.switch")}
+              accessibilityLabel={current?.name ? `${t("home.switch")}: ${current.name}` : t("home.switch")}
               onPress={() => {
                 onClose();
                 router.push("/workspaces");
               }}
               style={[styles.brandButton, { backgroundColor: theme.muted }]}
             >
-              <BrandMark id="danil" size={18} color={theme.text} />
-              <WorkspaceAvatar id={current?.id} name={current?.name ?? "D"} size={20} />
-              <Text numberOfLines={1} style={[styles.brandName, { color: theme.text }]}>
-                {current?.name ?? w("common.brand_name")}
-              </Text>
-              <Icon name="chevron-down" size={13} color={theme.textMuted} />
+              <WorkspaceAvatar id={current?.id} name={current?.name ?? "D"} size={28} />
             </Tap>
             <Tap
               testID="drawer-close"
@@ -279,16 +266,16 @@ export function MobileDrawer({
               }}
               style={({ pressed }) => [
                 styles.newTaskBtn,
-                { backgroundColor: theme.text, opacity: pressed ? 0.86 : 1 },
+                { backgroundColor: pressed ? theme.border : theme.muted },
               ]}
             >
               <View style={styles.newTaskLeft}>
-                <Icon name="square-pen" size={16} color={theme.onPrimary} />
-                <Text style={[styles.newTaskText, { color: theme.onPrimary }]}>
+                <Icon name="square-pen" size={16} color={theme.textMuted} />
+                <Text style={[styles.newTaskText, { color: theme.text }]}>
                   {w("shell.sidebar.new_task")}
                 </Text>
               </View>
-              <Icon name="plus" size={16} color={theme.onPrimary} />
+              <Icon name="plus" size={16} color={theme.textMuted} />
             </Pressable>
 
             {/* 2. Mensajería */}
@@ -334,30 +321,39 @@ export function MobileDrawer({
                     allAgents.length > 0 ? (
                       <View style={styles.avatarCluster} testID="drawer-agents-strip">
                         {allAgents.slice(0, 4).map((agent, idx) => (
-                          <Pressable
-                            key={agent.name}
-                            accessibilityRole="button"
-                            accessibilityLabel={agent.displayName || agent.name}
-                            onPress={() => openAgent(agent.name)}
-                            style={[
-                              styles.miniAvatarWrap,
-                              {
-                                marginLeft: idx === 0 ? 0 : -7,
-                                borderColor: theme.surface,
-                                backgroundColor: theme.muted,
-                              },
-                            ]}
-                          >
-                            <AgentAvatar name={agent.name} size={22} />
-                            {agent.status === "working" ? (
-                              <View
-                                style={[
-                                  styles.miniStatusDot,
-                                  { backgroundColor: theme.success, borderColor: theme.surface },
-                                ]}
-                              />
+                          <View key={agent.name} style={{ marginLeft: idx === 0 ? 0 : -7, zIndex: hoveredAgent === agent.name ? 1 : 0 }}>
+                            <Pressable
+                              accessibilityRole="button"
+                              accessibilityLabel={agent.displayName || agent.name}
+                              onHoverIn={() => setHoveredAgent(agent.name)}
+                              onHoverOut={() => setHoveredAgent(null)}
+                              onFocus={() => setHoveredAgent(agent.name)}
+                              onBlur={() => setHoveredAgent(null)}
+                              onPress={() => openAgent(agent.name)}
+                              style={[
+                                styles.miniAvatarWrap,
+                                {
+                                  borderColor: theme.surface,
+                                  backgroundColor: theme.muted,
+                                },
+                              ]}
+                            >
+                              <AgentAvatar name={agent.name} size={22} />
+                              {agent.status === "working" ? (
+                                <View
+                                  style={[
+                                    styles.miniStatusDot,
+                                    { backgroundColor: theme.success, borderColor: theme.surface },
+                                  ]}
+                                />
+                              ) : null}
+                            </Pressable>
+                            {Platform.OS === "web" && hoveredAgent === agent.name ? (
+                              <View pointerEvents="none" style={[styles.agentTooltip, { backgroundColor: theme.text }]}>
+                                <Text style={{ color: theme.onPrimary, fontSize: TEXT.caption, lineHeight: 16, minHeight: 16, flexShrink: 0 }}>{agent.displayName || agent.name}</Text>
+                              </View>
                             ) : null}
-                          </Pressable>
+                          </View>
                         ))}
                       </View>
                     ) : null
@@ -530,49 +526,63 @@ export function MobileDrawer({
 
             <View style={[styles.divider, { backgroundColor: theme.border }]} />
 
-            {/* 5. Tareas */}
+            {/* 5. Tareas (collapsible) */}
             <View style={styles.section}>
               <View style={styles.sectionHeader}>
-                <Text style={[styles.sectionTitle, { color: theme.textMuted }]}>
-                  {t("home.title")}
-                </Text>
+                <Pressable
+                  testID="drawer-tasks-toggle"
+                  accessibilityRole="button"
+                  accessibilityState={{ expanded: tasksOpen }}
+                  onPress={() => setTasksOpen((open) => !open)}
+                  style={styles.sectionTitleBtn}
+                >
+                  <Icon
+                    name={tasksOpen ? "chevron-down" : "chevron-right"}
+                    size={15}
+                    color={theme.textMuted}
+                  />
+                  <Text style={[styles.sectionTitle, { color: theme.text }]}>
+                    {t("home.title")}
+                  </Text>
+                </Pressable>
                 {tasks.length > 0 ? (
                   <Text style={[styles.countText, { color: theme.textMuted }]}>{tasks.length}</Text>
                 ) : null}
               </View>
 
-              <View style={styles.cardList}>
-                {tasks.length === 0 ? (
-                  <Text style={[styles.emptyHint, { color: theme.textMuted }]}>
-                    {t("home.empty")}
-                  </Text>
-                ) : (
-                  tasks.slice(0, 25).map((task) => {
-                    const card = cardOf(task, marks);
-                    const folder = folderName(task);
-                    const machine = machineName(task.host);
-                    const when = shortWhen(task.last_turn_at ?? task.updated_at, lang);
-                    const meta = [folder, machine].filter(Boolean).join(" · ");
-                    return (
-                      <SidebarCard
-                        key={taskKey(task)}
-                        testID={`drawer-task-${task.id}`}
-                        active={activeTaskId === task.id}
-                        title={taskTitle(lang, task) || task.id}
-                        subtitle={meta || undefined}
-                        onPress={() => {
-                          onClose();
-                          openTask(task.host, task.workspace, task.folder, task.id);
-                        }}
-                        leading={<TaskMark state={card.state} />}
-                        trailing={
-                          <Text style={[styles.whenText, { color: theme.textMuted }]}>{when}</Text>
-                        }
-                      />
-                    );
-                  })
-                )}
-              </View>
+              {tasksOpen ? (
+                <View style={styles.cardList}>
+                  {tasks.length === 0 ? (
+                    <Text style={[styles.emptyHint, { color: theme.textMuted }]}>
+                      {t("home.empty")}
+                    </Text>
+                  ) : (
+                    tasks.slice(0, 25).map((task) => {
+                      const card = cardOf(task, marks);
+                      const when = shortWhen(task.last_turn_at ?? task.updated_at, lang);
+                      const host = hostOf(task.host);
+                      return (
+                        <TaskCard
+                          key={taskKey(task)}
+                          testID={`drawer-task-${task.id}`}
+                          surface="card"
+                          active={activeTaskId === task.id}
+                          task={task}
+                          card={card}
+                          folderOf={(key) => folderByKey(snapshot?.folders ?? [], key)}
+                          machineLabel={machineName(task.host)}
+                          when={when}
+                          online={host?.power() === "on" && host?.canAct() === "now"}
+                          onPress={() => {
+                            onClose();
+                            openTask(task.host, task.workspace, task.folder, task.id);
+                          }}
+                        />
+                      );
+                    })
+                  )}
+                </View>
+              ) : null}
             </View>
           </ScrollView>
 
@@ -640,19 +650,11 @@ const styles = StyleSheet.create({
     paddingBottom: 10,
   },
   brandButton: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 7,
-    paddingHorizontal: 10,
-    paddingVertical: 6,
+    width: 38,
+    height: 38,
     borderRadius: 12,
-    flexShrink: 1,
-    minHeight: 36,
-  },
-  brandName: {
-    fontSize: TEXT.body,
-    fontWeight: "700",
-    flexShrink: 1,
+    alignItems: "center",
+    justifyContent: "center",
   },
   iconBtn: {
     width: 36,
@@ -684,7 +686,7 @@ const styles = StyleSheet.create({
   },
   newTaskText: {
     fontSize: TEXT.body,
-    fontWeight: "700",
+    fontWeight: "500",
   },
   navRow: {
     flexDirection: "row",
@@ -750,6 +752,16 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
+  agentTooltip: {
+    position: "absolute",
+    bottom: 32,
+    right: 0,
+    width: 180,
+    minHeight: 26,
+    borderRadius: 6,
+    paddingHorizontal: 8,
+    paddingVertical: 5,
+  },
   miniStatusDot: {
     position: "absolute",
     right: -1,
@@ -803,9 +815,6 @@ const styles = StyleSheet.create({
   countText: {
     fontSize: TEXT.caption,
     fontWeight: "600",
-  },
-  whenText: {
-    fontSize: TEXT.caption,
   },
   footer: {
     borderTopWidth: StyleSheet.hairlineWidth,

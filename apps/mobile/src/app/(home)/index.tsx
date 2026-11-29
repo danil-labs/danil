@@ -2,18 +2,17 @@ import { TEXT } from "@terminus/design";
 import * as Crypto from "expo-crypto";
 import { router, useLocalSearchParams } from "expo-router";
 import { useEffect, useState } from "react";
-import { Keyboard, Pressable, StyleSheet, Text, View } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { StyleSheet, Text, View } from "react-native";
 import { useAccount } from "../../lib/account";
 import { carryForNewTask } from "../../lib/carry";
 import {
   baseBranchesOf,
   createTask,
-  foldersForNewTask,
   runShell,
   shareSpace,
   suggestedDefaults,
   usableProviders,
+  workspaceProjects,
   type BranchList,
   type Folder,
 } from "../../lib/engine";
@@ -24,15 +23,15 @@ import { useMachines } from "../../lib/machines";
 import { store } from "../../lib/store";
 import { spaceName, useWorkspaces } from "../../lib/workspaces";
 import { AddFolderSheets, type AddFolderMode } from "../../ui/AddFolder";
-import { AgentAvatar } from "../../ui/AgentAvatar";
 import { BrandMark } from "../../ui/BrandMark";
+import { ChatHeroStage } from "../../ui/ChatHeroStage";
 import { openTask } from "../../ui/components";
 import { Composer, SelectorChip, type Submission } from "../../ui/Composer";
 import { HeaderToolsDial } from "../../ui/HeaderToolsDial";
-import { Icon } from "../../ui/Icon";
 import { KeyboardScreen } from "../../ui/KeyboardScreen";
 import { MachineNote } from "../../ui/MachineNote";
 import { MobileDrawer } from "../../ui/MobileDrawer";
+import { MobileScreenHeader } from "../../ui/MobileScreenHeader";
 import { matches, NoMatch } from "../../ui/Search";
 import { Sheet, SheetOption } from "../../ui/Sheet";
 import { useTheme } from "../../ui/theme";
@@ -53,7 +52,6 @@ const firstNameOf = (name: string | null | undefined) => {
  */
 export default function Home() {
   const theme = useTheme();
-  const insets = useSafeAreaInsets();
   const params = useLocalSearchParams<{ folder?: string; agent?: string; host?: string }>();
   const { name } = useAccount();
   const { hosts, fleet, preferred, rememberMachine, tick } = useMachines();
@@ -66,7 +64,7 @@ export default function Home() {
   const [agent, setAgent] = useState<string | null>(null);
   const [branch, setBranch] = useState<string | null>(null);
   const [branches, setBranches] = useState<BranchList | null>(null);
-  const [picker, setPicker] = useState<"machine" | "folder" | "branch" | "agent" | AddFolderMode | null>(null);
+  const [picker, setPicker] = useState<"machine" | "folder" | "branch" | AddFolderMode | null>(null);
   const [note, setNote] = useState<string | null>(null);
   const [waking, setWaking] = useState(false);
   const [pending, setPending] = useState<string | null>(null);
@@ -78,7 +76,7 @@ export default function Home() {
   }, [params.folder, params.agent, params.host]);
 
   const host = hostsOfCurrent.find((h) => h.id === hostId) ?? preferred(hostsOfCurrent);
-  const folders = foldersForNewTask(snapshot?.folders ?? [], space, host?.id);
+  const folders = workspaceProjects(snapshot?.folders ?? [], space, host?.id);
   const target = folders.find((f) => f.id === folder) ?? folders[0] ?? null;
   const folderId = target?.id ?? "";
   const workspace = host ? (current?.members.get(host.id) ?? null) : null;
@@ -276,93 +274,55 @@ export default function Home() {
           onPress={() => setPicker("branch")}
         />
       ) : null}
-      {agents.length ? (
-        <SelectorChip
-          testID="pick-agent"
-          left={
-            chosenAgent ? (
-              <AgentAvatar name={chosenAgent} size={15} host={host?.id} folder={target?.id} />
-            ) : (
-              <Icon name="user-round" size={13} color={theme.textMuted} />
-            )
-          }
-          value={chosenAgent ?? t("new.agent")}
-          muted={!chosenAgent}
-          onPress={() => setPicker("agent")}
-        />
-      ) : null}
     </View>
   );
 
   return (
     <KeyboardScreen style={{ backgroundColor: theme.bg }}>
-      {/* Minimal 2-button mobile header: bare left `=` drawer icon + bare right `[⊞]` speed-dial */}
-      <View style={[styles.header, { paddingTop: insets.top + 16 }]}>
-        <Pressable
-          testID="home-open-drawer"
-          hitSlop={10}
-          accessibilityRole="button"
-          accessibilityLabel={t("drawer.open")}
-          onPress={() => {
-            Keyboard.dismiss();
-            setDrawerOpen(true);
-          }}
-          style={({ pressed }) => [styles.headerBtn, { opacity: pressed ? 0.5 : 1 }]}
-        >
-          <Icon name="menu" size={22} color={theme.text} />
-        </Pressable>
+      <MobileScreenHeader
+        leftTestID="home-open-drawer"
+        leftLabel={t("drawer.open")}
+        onLeftPress={() => setDrawerOpen(true)}
+        right={
+          <HeaderToolsDial
+            testID="home-tools-dial"
+            actions={[
+              {
+                id: "search",
+                testID: "dial-search",
+                icon: "search",
+                label: w("search.title"),
+                onPress: () => router.push("/search"),
+              },
+              {
+                id: "subtasks",
+                testID: "dial-subtasks",
+                icon: "git-fork",
+                label: t("task.tools.subtasks_title"),
+                disabled: true,
+                onPress: () => {},
+              },
+              {
+                id: "files",
+                testID: "dial-files",
+                icon: "folder",
+                label: t("task.tools.files"),
+                disabled: true,
+                onPress: () => {},
+              },
+            ]}
+          />
+        }
+      />
 
-        <HeaderToolsDial
-          testID="home-tools-dial"
-          actions={[
-            {
-              id: "search",
-              testID: "dial-search",
-              icon: "search",
-              label: w("search.title"),
-              onPress: () => router.push("/search"),
-            },
-            {
-              id: "subtasks",
-              testID: "dial-subtasks",
-              icon: "git-fork",
-              label: t("task.tools.subtasks_title"),
-              disabled: true,
-              onPress: () => {},
-            },
-            {
-              id: "files",
-              testID: "dial-files",
-              icon: "folder",
-              label: t("task.tools.files"),
-              disabled: true,
-              onPress: () => {},
-            },
-          ]}
-        />
-      </View>
-
-      {/* Center hero stage: real Danil logo + greeting */}
-      <View style={styles.hero} testID="home-chat-stage">
-        <MachineNote hosts={hosts} fleet={fleet} />
-        <View style={styles.heroCenter}>
-          <View style={[styles.logoBadge, { backgroundColor: theme.surface, borderColor: theme.border }]}>
-            <BrandMark id="danil" size={30} color={theme.text} />
-          </View>
-          <Text style={[styles.greeting, { color: theme.text }]}>{greeting}</Text>
-          {subtitle ? (
-            <Pressable
-              accessibilityRole="button"
-              onPress={() => router.push("/workspaces")}
-              style={({ pressed }) => [styles.contextPill, { opacity: pressed ? 0.65 : 1 }]}
-            >
-              <Text numberOfLines={1} style={[styles.contextText, { color: theme.textMuted }]}>
-                {subtitle}
-              </Text>
-            </Pressable>
-          ) : null}
-        </View>
-      </View>
+      <ChatHeroStage
+        testID="home-chat-stage"
+        topNotice={<MachineNote hosts={hosts} fleet={fleet} />}
+        badge={<BrandMark id="danil" size={30} color={theme.text} />}
+        title={greeting}
+        subtitle={subtitle || null}
+        onSubtitlePress={() => router.push("/workspaces")}
+      />
 
       {pending && waking ? (
         <View style={[styles.pending, { backgroundColor: theme.userBubble, borderColor: theme.border }]}>
@@ -460,6 +420,7 @@ export default function Home() {
                     }
                     selected={f.id === target?.id}
                     onPress={() => {
+                      if (f.host !== host?.id && f.kind === "folder") setHostId(f.host);
                       setFolder(f.id);
                       setPicker(null);
                     }}
@@ -527,103 +488,11 @@ export default function Home() {
           );
         }}
       </Sheet>
-
-      <Sheet
-        visible={picker === "agent"}
-        title={t("new.agent")}
-        search={t("search.agents")}
-        onClose={() => setPicker(null)}
-      >
-        {(query) => {
-          const shown = agents.filter((a) => matches(query, a.name, a.description));
-          return (
-            <>
-              {query.trim() ? null : (
-                <SheetOption
-                  icon="user-round"
-                  label={t("new.no_agent")}
-                  selected={!chosenAgent}
-                  onPress={() => {
-                    setAgent(null);
-                    setPicker(null);
-                  }}
-                />
-              )}
-              {shown.length ? (
-                shown.map((a) => (
-                  <SheetOption
-                    key={a.name}
-                    testID={`agent-${a.name}`}
-                    left={<AgentAvatar name={a.name} size={22} />}
-                    label={a.name}
-                    detail={a.description}
-                    selected={chosenAgent === a.name}
-                    onPress={() => {
-                      setAgent(a.name);
-                      setPicker(null);
-                    }}
-                  />
-                ))
-              ) : (
-                <NoMatch />
-              )}
-            </>
-          );
-        }}
-      </Sheet>
     </KeyboardScreen>
   );
 }
 
 const styles = StyleSheet.create({
-  header: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    paddingHorizontal: 20,
-    paddingBottom: 12,
-    zIndex: 50,
-  },
-  headerBtn: {
-    width: 28,
-    height: 28,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  hero: {
-    flex: 1,
-    justifyContent: "center",
-    paddingHorizontal: 24,
-  },
-  heroCenter: {
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 12,
-    paddingBottom: 24,
-  },
-  logoBadge: {
-    width: 58,
-    height: 58,
-    borderRadius: 18,
-    borderWidth: StyleSheet.hairlineWidth,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  greeting: {
-    fontSize: 24,
-    fontWeight: "600",
-    letterSpacing: -0.4,
-    textAlign: "center",
-  },
-  contextPill: {
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    borderRadius: 999,
-  },
-  contextText: {
-    fontSize: TEXT.ui,
-    textAlign: "center",
-  },
   notes: {
     paddingHorizontal: 16,
     paddingBottom: 6,

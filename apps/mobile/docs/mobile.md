@@ -10,6 +10,20 @@ Danil o su Seldon Host esté conectado a su cuenta (una Mac, otro VPS). Cada
 máquina sigue siendo la dueña de sus tareas; el teléfono es otro cliente más,
 como la web.
 
+## Navegación y actividad del chat
+
+El drawer de `src/ui/MobileDrawer.tsx` muestra el botón compacto del logo del workspace (sin texto de nombre, abre `/workspaces` al tocar), seguido de Nueva tarea, Mensajería y las secciones plegables Tus agentes, Proyectos y Tareas. Las tarjetas de tarea en el drawer, la pantalla de agente, búsqueda y `TaskSubtasksSheet.tsx` reutilizan un único componente `src/ui/TaskCard.tsx` con la misma estructura de dos filas que el riel web (`sessions-card.tsx`: fila 1 con avatar de agente opcional a la izquierda, título y marca de estado a la derecha; fila 2 con `BrandMark` del proveedor, carpeta, máquina, git y hora tabular a la derecha).
+
+La cabecera minimalista (`src/ui/MobileScreenHeader.tsx`) y la etapa central (`src/ui/ChatHeroStage.tsx`) se comparten entre Nueva tarea (`src/app/(home)/index.tsx`), tareas (`src/ui/TaskHeader.tsx`) y la página del agente (`src/app/agent/[workspace]/[name].tsx`), con objetivos táctiles de 44 × 44 y `src/ui/HeaderToolsDial.tsx` con velo transparente local en web.
+
+El composer (`src/ui/Composer.tsx`) usa superficie elevada (`theme.raised`) y borde `theme.borderStrong` en modo oscuro para distinguirse del fondo, y tocar cualquier miniatura de imagen adjunta la abre a pantalla completa mediante el visor compartido `src/ui/ImageLightbox.tsx` (reutilizado también por `ChatImage`).
+
+`src/lib/workspaceSelection.ts` y `src/lib/workspaces.tsx` preservan el último workspace seleccionado separado de los respaldos transitorios (`groups[0]`), leyéndolo de forma síncrona en web para que no se reinicie al primero al recargar. `src/lib/authGuard.ts` y `AuthGate` en `src/app/_layout.tsx` redirigen a `/signin` desde cualquier ruta protegida (como `/task/mch_…`) si se pierde la sesión, y la pantalla de tarea muestra una vista de recuperación con acceso al inicio y a workspaces si su máquina ya no existe en la sesión actual.
+
+`src/lib/activityStream.ts` y `src/lib/steps.ts` conservan `id`, `segment_id` y `message_id` del stream vivo, incorporan los eventos `reasoning` y respetan el ancla `before_piece` del historial (con respaldo explícito cuando falta, sin inventar orden). Las herramientas y el razonamiento del mismo turno se agrupan en orden cronológico en un solo desplegable con altura acotada y scroll interno (`src/ui/chat/Work.tsx`). La presentación y narración viven en `src/lib/activityLabels.ts` sobre `@terminus/chat`; las filas de pasos (`WorkRow.tsx`), razonamiento con Markdown (`ReasoningRow.tsx`), estado vivo (`TurnStatus.tsx`) y hoja completa (`WorkSheet.tsx`) están separadas por responsabilidad. En web, `src/ui/chat/ActivityIndicator.web.tsx` comparte directamente las 4 animaciones LDRS v1.1.9 (`quantum`, `trio`, `leapfrog`, `jellyTriangle`), el ciclo `createActivityMotionCycle` y el shimmer CSS de escritorio (`packages/ui/src/styles/activity/activity-indicator.css`); en nativo, `ActivityIndicator.tsx` conserva el respaldo Reanimated compartiendo los verbos de `@terminus/chat`.
+
+Evidencia de código: `danil-labs/danil` `dev` (actualizada en el mismo PR). El despliegue se acredita por separado en el PR de promoción y en Cloudflare Workers Builds.
+
 ## Decisiones
 
 - **Expo (React Native, TypeScript)**, con módulos nativos de Swift o Kotlin
@@ -142,6 +156,19 @@ workspaces, que va a la raíz que fijó la compilación,
 - **Visualizaciones y archivos HTML:** el `iframe` de la ventana (`srcdoc`,
   `allow-scripts` sin `allow-same-origin`) en lugar del WebView. Un PDF no se
   abre dentro (`frame-src 'self'`).
+- **Mensajería (`/chats`):** el `<iframe>` de `messaging.danil.ai` con el puente de
+  Modalidad 1 de `PluginFrame` (cero tokens en el `<iframe>`): `danil/http` va al borde
+  por `packages/platform-client/src/messaging-proxy.ts`, que decide las rutas
+  (`/v1/messaging/*`, `/v1/agents/*`, `/v1/inventory/*` y `/v1/connectors/*`), y los
+  eventos llegan como `danil/event`. El contexto (`danil:context` y `hostContext` de
+  MCP Apps) lleva organización, workspace, tema, `platform: "mobile"` y `viewport`, y
+  cambia sin recargar. El margen de abajo lo pone el teléfono, porque dentro del
+  `<iframe>` `env(safe-area-inset-bottom)` vale 0. Sin workspace
+  pide elegir uno; sin red lo dice; sin respuesta en 20 s ofrece reintentar. Una
+  petición cancelada contesta `request_cancelled`. La lógica vive en
+  `src/lib/messagingFrame.ts` (`scripts/messaging-frame.test.ts`). Agentes de
+  atención, Campañas y Canales del alfa llevan a Mensajería (`src/lib/openMessaging.ts`);
+  en iOS y Android se abre en el navegador.
 - **Mermaid:** el paquete, cargado al primer diagrama; la política de la página
   no deja traerlo de afuera.
 - **Avisos del sistema:** todavía no; la campana sigue contando.
@@ -462,3 +489,9 @@ en una VM real.
 3. **La web al paquete compartido.** Hecho: la web, el escritorio y el
    teléfono usan `@terminus/computers` y una sola flota, `@terminus/fleet`
    (`accountFleet` en `apps/mobile/src/lib/hosts.ts`).
+
+Las imágenes del chat usan miniaturas cuadradas de 140 × 140; al tocarlas se
+abre el original completo. En el composer, las imágenes muestran una miniatura
+local de 64 × 64 durante la subida y después de ella. El recorte es solo visual:
+no cambia el archivo enviado. Los documentos conservan su chip y los adjuntos
+pueden eliminarse también mientras se suben.

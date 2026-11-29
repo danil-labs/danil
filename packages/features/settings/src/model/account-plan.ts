@@ -122,7 +122,7 @@ export function resolveAccountPlan(input: {
 }
 
 /** URL de billing en la web que abre Desk para la organización seleccionada. */
-export function deskBillingUrl(org: string, origin = "https://beta.danil.ai"): string {
+export function deskBillingUrl(org: string, origin = "https://app.danil.ai"): string {
   const url = new URL("/billing", origin);
   url.search = new URLSearchParams({ org, return: "desk" }).toString();
   return url.href;

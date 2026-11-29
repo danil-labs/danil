@@ -8,7 +8,6 @@ import { t } from "../../../ui/src/lib/i18n";
 import { ariaDeAtajo } from "../../../ui/src/lib/shortcuts";
 import { cn } from "../../../ui/src/lib/utils";
 import { KeyedList } from "../../../ui/src/KeyedList";
-import { Pressable } from "../../../ui/src/Pressable";
 import { Skeleton } from "../../../ui/src/Skeleton";
 import { TeclaDeAtajo } from "../../../ui/src/Shortcut";
 import {
@@ -185,11 +184,9 @@ export default function Sidebar(props: SidebarProps) {
           >
             <SidebarMenu class="shrink-0 gap-1.5">
               <SidebarMenuItem class={cn(!props.collapsed && "@container flex min-w-0 items-center gap-1.5")}>
-                {/* Nueva tarea es la acción principal, negra y sólida.
-                    `primary` queda reservado para las acciones del agente. */}
                 <SidebarMenuButton
                   class={cn(
-                    "bg-neutral-950 font-bold text-neutral-50 hover:bg-neutral-950",
+                    "bg-surface-muted font-medium text-neutral-700 hover:bg-neutral-200 hover:text-neutral-950",
                     !props.collapsed && "min-w-0 flex-1",
                   )}
                   aria-keyshortcuts={ariaDeAtajo("newTask")}
@@ -205,20 +202,6 @@ export default function Sidebar(props: SidebarProps) {
                     <TeclaDeAtajo accion="newTask" />
                   </Show>
                 </SidebarMenuButton>
-                <Show when={!props.collapsed && props.onAddProject}>
-                  {(addProject) => (
-                    <Pressable
-                      class="inline-flex h-[30px] min-w-[30px] shrink-0 items-center justify-center gap-1.5 rounded-sm border border-border bg-surface px-2 text-ui font-medium text-neutral-700 hover:bg-neutral-200 hover:text-neutral-950 focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-primary"
-                      data-add-project=""
-                      aria-label={t("projects.add.title")}
-                      title={t("projects.add.title")}
-                      onClick={() => addProject()()}
-                    >
-                      <FolderPlus size={14} class="shrink-0" aria-hidden="true" />
-                      <span class="hidden truncate @[280px]:inline">{t("shell.sidebar.new_folder")}</span>
-                    </Pressable>
-                  )}
-                </Show>
               </SidebarMenuItem>
               <Show when={props.collapsed && props.onAddProject}>
                 {(addProject) => (

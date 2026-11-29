@@ -24,3 +24,6 @@ Exporta desde `src/` componentes y utilidades visuales:
 ## Qué falta según la fase 2 del plan
 - Fase 2.1: recibir todos los componentes visuales reutilizables identificados en las features (`MachineIcon`, `FileIcon`, `SettingsLayout`, `Governed`, `ProgressRing`, etc.) según `ui-inventory.md`.
 - Saneamiento completo de imports hacia `engine-client` para blindar R4.
+
+La narración y la prioridad de actividad viven en `src/lib/chat/activityNarration.ts` y
+`activityPresentation.ts`: funciones puras con traducción inyectada, sin UI ni stores.

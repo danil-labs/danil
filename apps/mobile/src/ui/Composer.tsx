@@ -17,7 +17,7 @@ import * as DocumentPicker from "expo-document-picker";
 import { File } from "expo-file-system";
 import * as ImagePicker from "expo-image-picker";
 import { useEffect, useMemo, useRef, useState, type ComponentRef, type MutableRefObject, type ReactNode } from "react";
-import { Keyboard, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, type TextInputKeyPressEvent, View } from "react-native";
+import { ActivityIndicator, Image, Keyboard, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, type TextInputKeyPressEvent, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import {
   ATTACHMENT_MIMES,
@@ -44,6 +44,7 @@ import { freeRouterState } from "../lib/free-router";
 import { BrandMark } from "./BrandMark";
 import { FreeConsentSheet, type FreeRouterRow } from "./FreeModels";
 import { Icon } from "./Icon";
+import { ImageLightbox } from "./ImageLightbox";
 import { matches, NoMatch } from "./Search";
 import { Sheet, SheetOption, SheetSection } from "./Sheet";
 import { useTheme } from "./theme";
@@ -51,7 +52,7 @@ import { useTheme } from "./theme";
 /** Lo que el cuadro manda: un mensaje con sus ajustes, o un comando de terminal (`!`). */
 export type Submission = (Draft & { shell: false }) | { shell: true; command: string; provider: string; model: string | null; effort: string | null; permissionMode: string | null };
 
-type Attachment = { key: string; name: string; path: string | null; error: string | null };
+type Attachment = { key: string; name: string; path: string | null; error: string | null; preview?: string };
 /** Lo que el cuadro tiene elegido ahora: «Reintentar» reenvía con el modelo del chip. */
 export type ComposerChoice = { provider: string; model: string | null; effort: string | null; permissionMode: string | null };
 type Choice = ComposerChoice;
@@ -254,6 +255,7 @@ export function Composer({
   const [slash, setSlash] = useState<SlashMenu | null>(null);
   const [mentions, setMentions] = useState<MentionList | null>(null);
   const [attachments, setAttachments] = useState<Attachment[]>([]);
+  const [previewImage, setPreviewImage] = useState<{ uri: string; alt: string } | null>(null);
   const [queue, setQueue] = useState<readonly Queued[]>(() => queueMemory.get(queueKey));
   // La cola vive en memoria por tarea: el cuadro se desmonta al salir y la vuelve a tomar al entrar.
   useEffect(() => queueMemory.set(queueKey, queue), [queueKey, queue]);
@@ -544,6 +546,7 @@ export function Composer({
       try {
         const base64 = await file.read();
         if (base64.length * 0.75 > MAX_ATTACHMENT_BYTES) throw new Error(t("composer.too_large", { name: file.name, size: ((base64.length * 0.75) / 1048576).toFixed(1) }));
+        if (isImageMime(mime)) setAttachments((old) => old.map((a) => a.key === key ? { ...a, preview: `data:${mime};base64,${base64}` } : a));
         const path = await uploadAttachment(host, workspace, folder, { mime, base64, name: file.name });
         setAttachments((old) => old.map((a) => (a.key === key ? { ...a, path } : a)));
       } catch (error) {
@@ -571,14 +574,14 @@ export function Composer({
 
   async function pickFiles() {
     setSheet(null);
-    const result = await DocumentPicker.getDocumentAsync({ type: [...(aceptaDocumentos() ? ATTACHMENT_MIMES : IMAGE_MIMES)], multiple: true, copyToCacheDirectory: true });
+    const result = await DocumentPicker.getDocumentAsync({ type: [...(aceptaDocumentos() ? ATTACHMENT_MIMES : IMAGE_MIMES)], multiple: true, copyToCacheDirectory: true, base64: Platform.OS === "web" });
     if (result.canceled) return;
     await addFiles(
       result.assets.map((asset) => ({
         name: asset.name,
         mime: asset.mimeType ?? "",
         size: asset.size ?? null,
-        read: () => new File(asset.uri).base64(),
+        read: async () => asset.base64 ? asset.base64.slice(asset.base64.indexOf(",") + 1) : new File(asset.uri).base64(),
       })),
     );
   }
@@ -763,16 +766,49 @@ export function Composer({
         </View>
       ) : null}
 
-      <View style={[styles.box, { backgroundColor: theme.surface }]}>
+      <View
+        testID="composer-box"
+        style={[
+          styles.box,
+          {
+            backgroundColor: theme.dark ? theme.raised : theme.surface,
+            borderColor: theme.dark ? theme.borderStrong : theme.border,
+          },
+        ]}
+      >
         {attachments.length ? (
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.files}>
             {attachments.map((a) => (
-              <View key={a.key} style={[styles.file, { backgroundColor: theme.muted }]}>
-                <Icon name="image" size={13} color={theme.textMuted} />
-                <Text numberOfLines={1} style={{ color: theme.text, fontSize: TEXT.label, maxWidth: 140 }}>
-                  {a.path ? a.name : t("composer.uploading", { name: a.name })}
-                </Text>
-                <Pressable hitSlop={8} accessibilityLabel={w("chat.attachments.remove", { name: a.name })} onPress={() => setAttachments((old) => old.filter((x) => x.key !== a.key))}>
+              <View key={a.key} style={a.preview ? styles.imageFile : [styles.file, { backgroundColor: theme.muted }]}>
+                {a.preview ? (
+                  <Pressable
+                    testID={`composer-image-${a.key}`}
+                    accessibilityRole="button"
+                    accessibilityLabel={a.path ? a.name : t("composer.uploading", { name: a.name })}
+                    onPress={() => setPreviewImage({ uri: a.preview!, alt: a.name })}
+                    style={styles.imagePreview}
+                  >
+                    <Image source={{ uri: a.preview }} style={styles.imagePreview} resizeMode="cover" />
+                  </Pressable>
+                ) : (
+                  <>
+                    <Icon name="image" size={13} color={theme.textMuted} />
+                    <Text numberOfLines={1} style={{ color: theme.text, fontSize: TEXT.label, maxWidth: 140 }}>
+                      {a.path ? a.name : t("composer.uploading", { name: a.name })}
+                    </Text>
+                  </>
+                )}
+                {a.preview && !a.path ? <ActivityIndicator size="small" color={theme.text} style={{ position: "absolute", bottom: 4, left: 4 }} /> : null}
+                <Pressable
+                  hitSlop={8}
+                  accessibilityRole="button"
+                  accessibilityLabel={w("chat.attachments.remove", { name: a.name })}
+                  style={a.preview ? [styles.removeImage, { backgroundColor: theme.dark ? theme.surface : theme.bg, borderColor: theme.border }] : undefined}
+                  onPress={(event) => {
+                    event.stopPropagation?.();
+                    setAttachments((old) => old.filter((x) => x.key !== a.key));
+                  }}
+                >
                   <Icon name="x" size={13} color={theme.textMuted} />
                 </Pressable>
               </View>
@@ -996,6 +1032,12 @@ export function Composer({
           <SheetOption label={t("task.actions.cancel")} onPress={() => { setCandidate(null); setCandidateModel(null); setSheet("model"); }} />
         </View>
       </Sheet>
+      <ImageLightbox
+        uri={previewImage?.uri ?? null}
+        alt={previewImage?.alt}
+        visible={previewImage !== null}
+        onClose={() => setPreviewImage(null)}
+      />
     </View>
   );
 }
@@ -1009,7 +1051,7 @@ function Suggestions({ children }: { children: ReactNode }) {
   );
 }
 
-/** Un selector compacto sobre el cuadro de una tarea nueva: ícono, rótulo y su valor. */
+/** Un selector compacto y transparente sobre el cuadro de una tarea nueva: ícono, rótulo y su valor. */
 export function SelectorChip({ icon, left, label, value, onPress, testID, muted }: { icon?: Parameters<typeof Icon>[0]["name"]; left?: ReactNode; label?: string; value: string; onPress?: () => void; testID?: string; muted?: boolean }) {
   const theme = useTheme();
   return (
@@ -1017,7 +1059,8 @@ export function SelectorChip({ icon, left, label, value, onPress, testID, muted 
       testID={testID}
       disabled={!onPress}
       onPress={onPress}
-      style={({ pressed }) => [styles.selector, { borderColor: theme.border, backgroundColor: pressed ? theme.muted : theme.surface }]}
+      hitSlop={4}
+      style={({ pressed }) => [styles.selector, { opacity: pressed ? 0.55 : 1 }]}
     >
       {left ?? (icon ? <Icon name={icon} size={13} color={theme.textMuted} /> : null)}
       {label ? <Text style={{ color: theme.textMuted, fontSize: TEXT.label }}>{label}</Text> : null}
@@ -1039,13 +1082,13 @@ const styles = StyleSheet.create({
   wrap: { paddingHorizontal: 10, paddingTop: 6, gap: 6 },
   // El contenedor no tiene fondo propio: el cuadro flota sobre el del chat con su sombra.
   box: {
-    borderWidth: 0,
+    borderWidth: 1,
     borderRadius: 26,
     paddingVertical: 5,
     paddingHorizontal: 6,
     ...Platform.select({
-      web: { outlineStyle: "solid", outlineWidth: 0, boxShadow: "0 2px 6px rgba(0, 0, 0, 0.10), 0 8px 24px rgba(0, 0, 0, 0.16)" },
-      default: { shadowColor: "#000", shadowOpacity: 0.18, shadowRadius: 16, shadowOffset: { width: 0, height: 6 }, elevation: 8 },
+      web: { outlineStyle: "solid", outlineWidth: 0, boxShadow: "0 2px 6px rgba(0, 0, 0, 0.14), 0 8px 24px rgba(0, 0, 0, 0.24)" },
+      default: { shadowColor: "#000", shadowOpacity: 0.22, shadowRadius: 16, shadowOffset: { width: 0, height: 6 }, elevation: 8 },
     }),
   },
   input: { fontSize: 16, lineHeight: 21, flex: 1, minWidth: 0, minHeight: INPUT_MIN, maxHeight: INPUT_MAX, paddingHorizontal: 6, paddingTop: 8, paddingBottom: 7, borderWidth: 0, backgroundColor: "transparent", ...Platform.select({ web: { outlineStyle: "solid", outlineWidth: 0, boxShadow: "none", boxSizing: "border-box", resize: "none", scrollbarWidth: "none" } }) },
@@ -1056,6 +1099,9 @@ const styles = StyleSheet.create({
   modelPill: { borderWidth: StyleSheet.hairlineWidth, flexShrink: 1 },
   send: { width: 34, height: 34, borderRadius: 17, alignItems: "center", justifyContent: "center" },
   run: { flexDirection: "row", alignItems: "center", gap: 6, height: 34, borderRadius: 17, paddingHorizontal: 14 },
+  imageFile: { width: 64, height: 64, marginTop: 6, marginRight: 6 },
+  imagePreview: { width: 64, height: 64, borderRadius: 10 },
+  removeImage: { position: "absolute", top: -4, right: -4, width: 24, height: 24, borderRadius: 12, borderWidth: StyleSheet.hairlineWidth, alignItems: "center", justifyContent: "center" },
   files: { gap: 6, paddingHorizontal: 4, paddingTop: 4 },
   file: { flexDirection: "row", alignItems: "center", gap: 5, borderRadius: RADIUS.lg, paddingHorizontal: 8, paddingVertical: 5 },
   pending: { flexDirection: "row", alignItems: "center", gap: 10, borderWidth: StyleSheet.hairlineWidth, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 7 },
@@ -1068,5 +1114,5 @@ const styles = StyleSheet.create({
   suggestions: { maxHeight: 260, borderWidth: StyleSheet.hairlineWidth, borderRadius: 14, overflow: "hidden" },
   efforts: { flexDirection: "row", flexWrap: "wrap", gap: 8, paddingHorizontal: 18, paddingVertical: 8 },
   effort: { borderWidth: 1, borderRadius: 16, paddingHorizontal: 14, paddingVertical: 8 },
-  selector: { flexDirection: "row", alignItems: "center", gap: 5, borderWidth: StyleSheet.hairlineWidth, borderRadius: 14, paddingHorizontal: 10, height: 30 },
+  selector: { flexDirection: "row", alignItems: "center", gap: 5, backgroundColor: "transparent", borderWidth: 0, borderRadius: 10, paddingHorizontal: 6, height: 30 },
 });

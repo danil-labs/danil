@@ -65,3 +65,16 @@ test("una máquina personal no recibe un workspace que solo corre en la nube", (
   assert.deepEqual(placed.registry.find((workspace) => workspace.id === "ws_cloud")?.computers, ["mch_cloud"]);
   assert.equal((placed.registry.find((workspace) => workspace.id === "ws_cloud") as { account_id?: string } | undefined)?.account_id, "12");
 });
+
+test("el catálogo conserva logo_url solo cuando apunta a /v1/workspaces/", () => {
+  const page = catalogPage({
+    items: [
+      { id: "12", name: "Danil", engine_workspace_id: "ws_1", logo_url: "/v1/workspaces/12/logo?v=3" },
+      { id: "13", name: "Otro", engine_workspace_id: "ws_2", logo_url: "https://evil.example/logo.png" },
+      { id: "14", name: "Sin logo", engine_workspace_id: "ws_3" },
+    ],
+  });
+  assert.equal(page.rows[0].logo_url, "/v1/workspaces/12/logo?v=3");
+  assert.equal(page.rows[1].logo_url, null);
+  assert.equal(page.rows[2].logo_url, null);
+});
