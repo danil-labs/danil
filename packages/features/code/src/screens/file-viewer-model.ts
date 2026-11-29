@@ -113,6 +113,8 @@ export type VisorProps = {
   onBorrado?: () => void;
   /** Cómo guardar desde fuera, para cerrar la pestaña guardando. `null` al desmontarse. */
   onGuardador: (guardar: (() => Promise<boolean>) | null) => void;
+  /** Destino de los controles en la barra de pestañas; sin él el visor conserva su barra. */
+  toolbarMount?: () => HTMLElement | undefined;
   visores: Visores;
 };
 

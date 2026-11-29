@@ -82,6 +82,7 @@ export default function TaskFilesCard(props: {
     ? setNarrowView((view) => (view === "tree" ? "viewer" : "tree"))
     : props.files.setTree(key(), !panel().tree));
   const [menu, setMenu] = createSignal(false);
+  const [toolbarMount, setToolbarMount] = createSignal<HTMLDivElement>();
 
   const open = (tree: string, path: string, changes: boolean, pinned = false, changed = changes) => {
     props.files.open(key(), { tree, path, changes, changed, pinned });
@@ -133,8 +134,11 @@ export default function TaskFilesCard(props: {
     }, machineOf(props.session))).catch(() => {});
   };
   const tool = "size-6 shrink-0 p-0 text-neutral-500";
-  const tools = () => (
-    <div class="relative z-10 ml-auto flex shrink-0 items-center self-center gap-1.5 pr-1.5">
+  const tools = (withViewerControls = false) => (
+    <div class="relative z-10 ml-auto flex min-w-0 max-w-[calc(100%-64px)] items-center self-center gap-1.5 pr-1.5">
+      <Show when={withViewerControls}>
+        <div ref={setToolbarMount} class="min-w-0 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden" />
+      </Show>
       <Show when={hasTabs()}>
         <Button variant={treePressed() ? "secondary" : "ghost"} size="iconCompact" class={tool}
           title={t("code.panel.tree")} aria-label={t("code.panel.tree")} aria-pressed={treePressed()}
@@ -189,15 +193,15 @@ export default function TaskFilesCard(props: {
   return (
     <div ref={root} class="relative flex h-full min-h-0 min-w-0 flex-1 overflow-hidden">
       <Show when={hasTabs()}>
-        <div class="flex min-w-0 flex-1 flex-col" classList={{ hidden: !showViewer() }}>
+        <div class="@container flex min-w-0 flex-1 flex-col" classList={{ hidden: !showViewer() }}>
           <div class={cn("relative flex shrink-0 items-end bg-surface-muted", HEADER_HEIGHT)}>
             <span aria-hidden="true" class="pointer-events-none absolute inset-x-0 bottom-0 z-0 h-px bg-border" />
-            <div class="flex h-full min-w-0 items-end gap-0.5 overflow-x-auto overflow-y-hidden px-1.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden" role="tablist">
+            <div class="flex h-full min-w-0 flex-1 items-end gap-0.5 overflow-x-auto overflow-y-hidden px-1.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden" role="tablist">
               <For each={panel().tabs}>{(tab) => {
                 const active = () => panel().active === tab.id;
                 const dirty = () => panel().dirty.includes(tab.id);
                 return (
-                  <div role="tab" aria-selected={active()} title={tab.pinned ? tab.path : t("code.panel.tab.preview")}
+                  <div role="tab" aria-selected={active()} title={tab.path}
                     class={cn("group relative z-10 flex h-full max-w-[200px] shrink-0 cursor-default items-center gap-1.5 pr-1 pl-2 font-mono text-label select-none",
                       active() ? "tab-join font-semibold text-neutral-950" : "font-medium text-neutral-500 hover:bg-neutral-950/5 hover:text-neutral-950")}
                     onClick={() => props.files.activate(key(), tab.id)}
@@ -218,13 +222,14 @@ export default function TaskFilesCard(props: {
                 );
               }}</For>
             </div>
-            {tools()}
+            {tools(true)}
           </div>
           <div class="relative min-h-0 flex-1">
             <Suspense fallback={null}>
             <For each={panel().tabs}>{(tab) => (
               <div class="absolute inset-0 flex flex-col" classList={{ hidden: panel().active !== tab.id }}>
                 <VisorDeArchivo
+                  toolbarMount={toolbarMount}
                   project={props.project}
                   session={props.session}
                   readOnly={props.readOnly}
