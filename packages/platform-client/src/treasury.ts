@@ -11,7 +11,9 @@ import { withIdempotencyKey } from "./idempotency.ts";
  * Las respuestas del dominio salen del OpenAPI de billing-v2 vendorizado (`contract/billing-v2/`, R2 y R7). Los
  * esquemas zod de abajo siguen validando en tiempo de ejecución lo que el front lee; `Fits` comprueba al compilar
  * que cada campo que leen está en el contrato con un tipo compatible. `price_pending` del plan y `edition` de la
- * organización no están en el contrato (hallazgo para danil-contracts): se leen opcionales, como antes.
+ * organización no están en el contrato (hallazgo para danil-contracts): se leen opcionales, como antes. Lo que la
+ * página de planes solo muestra (`seats_included`, `included_credits`, `resource_spec.ram_mib`) se lee con `catch`: un
+ * valor raro lo oculta de la tarjeta y nunca tumba el catálogo (R10).
  */
 
 /** La ruta del saldo de Treasury en el borde. */
@@ -37,7 +39,7 @@ const checkoutStatus = z.union([
   fits<CheckoutStatusNotActive>()(z.object({ ...checkoutStatusBase, kind: z.enum(["plan", "credits"]), state: z.enum(["pending", "paid", "canceled", "expired", "error"]), terminal: z.boolean(), organization_id: z.never().optional() })),
 ]);
 const organization = fits<OrganizationBilling>()(z.object({ organization_id: z.string(), plan_key: z.string(), edition: z.string().nullish(), state: z.string(), payer: z.object({ is_you: z.boolean() }) }));
-const catalog = fits<Catalog>()(z.object({ catalog_version: z.number().int(), plans: z.array(z.object({ plan_key: z.string(), sellable: z.boolean(), price: money.nullable(), price_pending: z.boolean().optional(), display_variants: z.array(z.object({ variant: z.string(), plan_key: z.string(), edition: z.string(), display_name: z.string() })).optional() })), credit_packs: z.array(z.object({ pack_id: z.string(), sellable: z.boolean(), credits: money })) }));
+const catalog = fits<Catalog>()(z.object({ catalog_version: z.number().int(), plans: z.array(z.object({ plan_key: z.string(), sellable: z.boolean(), price: money.nullable(), price_pending: z.boolean().optional(), seats_included: z.number().int().nonnegative().optional().catch(undefined), included_credits: money.nullish().catch(null), resource_spec: z.object({ ram_mib: z.number().nonnegative().optional().catch(undefined) }).optional().catch(undefined), display_variants: z.array(z.object({ variant: z.string(), plan_key: z.string(), edition: z.string(), display_name: z.string() })).optional() })), credit_packs: z.array(z.object({ pack_id: z.string(), sellable: z.boolean(), credits: money })) }));
 const balance = fits<Balance>()(z.object({ organization_id: z.string(), available: money, included: money, gift: money, purchased: money }));
 const page = fits<TransactionPage>()(z.object({ items: z.array(z.record(z.string(), z.unknown())), next_cursor: z.string().nullable() }));
 const purchase = fits<Purchase>()(z.object({ purchase_id: z.string(), state: z.enum(["creating", "open", "paid", "failed", "expired"]), url: z.string().url().nullable() }));

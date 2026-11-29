@@ -18,7 +18,8 @@ with sync_playwright() as p:
         page.locator("article").get_by_text(name, exact=True).wait_for()
     assert page.get_by_role("heading", name="Tu plan: Pro").count() == 1
     assert page.locator("article").get_by_text("Free", exact=True).count() == 0
-    assert page.locator("article").get_by_text("Business", exact=True).count() == 0
+    # Business es la variante que anuncia el catálogo (Team + edición business): su propia tarjeta.
+    assert page.locator("article").get_by_text("Business", exact=True).count() == 1
     enterprise = page.locator("article").filter(has_text="Enterprise")
     assert enterprise.get_by_role("link", name="Hablemos").count() == 1
     assert enterprise.get_by_role("button").count() == 0
