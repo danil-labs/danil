@@ -35,9 +35,9 @@ test("web boots cleanly with 0 machines, every Settings entry renders without er
     if (url.pathname === "/v1/workspaces") return Response.json({ items: [{ id: "11", org: "org_A", name: "W", role: "owner" }], next_cursor: null });
     if (url.pathname === "/v1/identity/csrf") return Response.json({ csrf_token: "bound" });
     if (url.pathname === "/v1/machines") return Response.json({ items: currentMachines, next_cursor: null });
-    if (url.pathname === "/v1/workspaces/11/github") {
+    if (url.pathname === "/v1/credentials/github") {
       githubCalls.push(url.pathname);
-      return Response.json({ connected: false, credential: null, install_url: "https://github.com/apps/danil" });
+      return Response.json({ connected: false, status: null, login: null, avatar: null, version: null, install_url: "https://github.com/apps/danil" });
     }
     const ticket = /^\/v1\/machines\/([^/]+)\/tickets$/.exec(url.pathname);
     if (ticket) {
@@ -97,7 +97,7 @@ test("web boots cleanly with 0 machines, every Settings entry renders without er
     assert.ok(tab, `expected settings tab ${id} to exist`);
     tab.click();
     if (id === "cfg-tab-source-control") {
-      assert.ok(await until(() => githubCalls.length >= 1), "Source Control queried /v1/workspaces/11/github over control plane with 0 machines");
+      assert.ok(await until(() => githubCalls.length >= 1), "Source Control queried /v1/credentials/github over control plane with 0 machines");
     }
     await sleep(120);
     const panel = doc.querySelector('[role="tabpanel"]');

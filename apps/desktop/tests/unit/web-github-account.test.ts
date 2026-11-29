@@ -1,6 +1,6 @@
 /**
- * En la web GitHub de la cuenta lo contesta el Worker con la sesión de la
- * persona (`web/github-account.ts` dentro de `web/transport.ts`): no llega a
+ * En la web GitHub de la persona lo contesta credentials (`/v1/credentials/github*`)
+ * con su sesión (`web/github-account.ts` dentro de `web/transport.ts`): no llega a
  * ninguna máquina, vuelve a esta misma página y sus fallos tienen la forma de
  * los del motor.
  */
@@ -35,16 +35,18 @@ function setup(reply: (seen: Seen) => { status: number; body: unknown }, href = 
   const engine: string[] = [];
   let unauthorized = 0;
   const github = webGithubAccount({
-    endpoint: "https://computers.example",
-    getToken: async () => "jwt",
+    source: {
+      endpoint: "https://edge.example",
+      getToken: async () => "jwt",
+      fetch: async (url, init) => {
+        const s = { url, method: init?.method, headers: init?.headers, body: init?.body };
+        seen.push(s);
+        const { status, body } = reply(s);
+        return { status, ok: status >= 200 && status < 300, json: async () => body };
+      },
+    },
     onUnauthorized: () => void unauthorized++,
     href: () => href,
-    fetch: async (url, init) => {
-      const s = { url, method: init?.method, headers: init?.headers, body: init?.body };
-      seen.push(s);
-      const { status, body } = reply(s);
-      return { status, ok: status >= 200 && status < 300, json: async () => body };
-    },
   });
   const transport = createWebTransport(
     {
@@ -60,37 +62,27 @@ function setup(reply: (seen: Seen) => { status: number; body: unknown }, href = 
   return { transport, seen, engine, unauthorized: () => unauthorized };
 }
 
-const credential = { id: "cred_1", kind: "github", status: "active", version: 2, config: { login: "nosoypoot", areas: [] }, machines: [] };
-
-test("github_account_* va al Worker con el JWT y no a una máquina", async () => {
+test("github_account_* va a credentials con la sesión y no a una máquina", async () => {
   const { transport, seen, engine } = setup((s) =>
     s.url.endsWith("/authorize")
       ? { status: 200, body: { url: "https://github.com/login/oauth/authorize?state=s", expires_at: null } }
-      : s.url.endsWith("/areas")
-        ? { status: 200, body: { credential: { ...credential, version: 3 } } }
-        : { status: 200, body: { connected: true, credential, install_url: "https://github.com/apps/terminus-app/installations/new" } },
+      : s.method === "DELETE"
+        ? { status: 200, body: { ok: true } }
+        : { status: 200, body: { connected: true, status: "active", login: "nosoypoot", avatar: null, version: 2, install_url: "https://github.com/apps/terminus-app/installations/new" } },
   );
-  const status = (await transport.handle("github_account_status", { scope: "fqgx1w8m" })) as { connected: boolean; credential: { config: { login: string } } };
+  const status = (await transport.handle("github_account_status", { scope: "fqgx1w8m" })) as { connected: boolean; login: string };
   assert.equal(status.connected, true);
-  assert.equal(status.credential.config.login, "nosoypoot");
-  assert.equal(seen[0]?.url, "https://computers.example/v1/workspaces/fqgx1w8m/github");
+  assert.equal(status.login, "nosoypoot");
+  assert.equal(seen[0]?.url, "https://edge.example/v1/credentials/github");
   assert.equal(seen[0]?.headers?.authorization, "Bearer jwt");
 
   const authorize = (await transport.handle("github_account_authorize", { scope: "fqgx1w8m" })) as { url: string };
   assert.equal(authorize.url, "https://github.com/login/oauth/authorize?state=s");
   assert.deepEqual(JSON.parse(seen[1]?.body ?? "null"), { return_to: "https://app.danil.ai/terminus/" }, "vuelve a esta página, sin la marca de la vuelta anterior");
 
-  const areas = [{ key: "danil-labs", installation_id: 7, repository_ids: null }];
-  const put = (await transport.handle("github_account_set_areas", { scope: "fqgx1w8m", areas })) as { credential: { version: number } };
-  assert.equal(put.credential.version, 3);
-  assert.equal(seen[2]?.method, "PUT");
-  assert.deepEqual(JSON.parse(seen[2]?.body ?? "null"), { areas: [{ key: "danil-labs", installation_id: 7 }] });
-
   assert.deepEqual(await transport.handle("github_account_disconnect", { scope: "fqgx1w8m" }), { ok: true });
-  assert.equal(seen[3]?.method, "DELETE");
-
-  await transport.handle("account_credential_remove_machine", { scope: "fqgx1w8m", credential: "cred_1", computer: "cmp_vm" });
-  assert.equal(seen[4]?.url, "https://computers.example/v1/workspaces/fqgx1w8m/credentials/cred_1/machines/cmp_vm");
+  assert.equal(seen[2]?.method, "DELETE");
+  assert.equal(seen[2]?.url, "https://edge.example/v1/credentials/github");
 
   assert.deepEqual(engine, [], "ninguna máquina recibió nada");
   assert.equal(await transport.handle("list_projects", {}), "de la máquina", "lo demás sigue yendo a las máquinas");
@@ -99,8 +91,8 @@ test("github_account_* va al Worker con el JWT y no a una máquina", async () =>
 
 test("los fallos del Worker llegan como los del motor; un 401 renueva la sesión", async () => {
   const codes: Record<string, { status: number; body: unknown }> = {
-    "/github": { status: 403, body: { error: { code: "workspace_not_linked" } } },
-    "/installations": { status: 409, body: { error: { code: "github_reauthorize" } } },
+    "/github": { status: 403, body: { type: "about:blank", status: 403, code: "workspace_not_linked" } },
+    "/installations": { status: 409, body: { type: "about:blank", status: 409, code: "github_reauthorize" } },
     "/authorize": { status: 401, body: null },
   };
   const { transport, unauthorized } = setup((s) => codes[Object.keys(codes).find((k) => s.url.endsWith(k)) ?? ""] ?? { status: 500, body: null });
@@ -112,7 +104,6 @@ test("los fallos del Worker llegan como los del motor; un 401 renueva la sesión
   await assert.rejects(transport.handle("github_account_installations", { scope: "w" }), { detail: "credentials.error.github_reauthorize" });
   await assert.rejects(transport.handle("github_account_authorize", { scope: "w" }), { detail: "credentials.error.unauthorized" });
   assert.equal(unauthorized(), 1);
-  await assert.rejects(transport.handle("github_account_status", {}), { detail: "credentials.error.bad_request" }, "sin workspace no se pregunta");
 });
 
 test("return_to es la página actual sin la marca de GitHub ni el ancla", () => {
@@ -120,26 +111,25 @@ test("return_to es la página actual sin la marca de GitHub ni el ancla", () => 
   assert.equal(returnToOf("https://app.danil.ai/terminus/"), "https://app.danil.ai/terminus/");
 });
 
-test("las instalaciones llegan del Worker con su página, su número de repos y la pendiente", async () => {
+test("las instalaciones llegan de credentials con su página", async () => {
   const installations = {
     installations: [
       { key: "danil-labs", installation_id: 7, account: { login: "danil-labs", type: "Organization", avatar: null }, repository_selection: "all", html_url: "https://github.com/organizations/danil-labs/settings/installations/7" },
-      { key: "nosoypoot", installation_id: 8, account: { login: "nosoypoot", type: "User" }, repository_selection: "selected", repository_count: 3 },
+      { key: "nosoypoot", installation_id: 8, account: { login: "nosoypoot", type: "User" }, repository_selection: "selected" },
     ],
     install_url: "https://github.com/apps/danil/installations/new?state=s",
-    install_pending: true,
   };
   const { transport, seen, engine } = setup(() => ({ status: 200, body: installations }));
   const listed = (await transport.handle("github_account_installations", { scope: "w" })) as {
-    installations: { html_url: string | null; repository_count: number | null }[];
-    install_pending: boolean;
+    installations: { html_url: string | null; repository_selection: string | null }[];
+    install_url: string | null;
   };
-  assert.equal(seen[0]?.url, "https://computers.example/v1/workspaces/w/github/installations");
-  assert.deepEqual(listed.installations.map((i) => [i.html_url, i.repository_count]), [
-    ["https://github.com/organizations/danil-labs/settings/installations/7", null],
-    [null, 3],
+  assert.equal(seen[0]?.url, "https://edge.example/v1/credentials/github/installations");
+  assert.deepEqual(listed.installations.map((i) => [i.html_url, i.repository_selection]), [
+    ["https://github.com/organizations/danil-labs/settings/installations/7", "all"],
+    [null, "selected"],
   ]);
-  assert.equal(listed.install_pending, true);
+  assert.equal(listed.install_url, "https://github.com/apps/danil/installations/new?state=s");
   assert.deepEqual(engine, []);
 });
 

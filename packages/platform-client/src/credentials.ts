@@ -17,10 +17,12 @@ import { withIdempotencyKey } from "./idempotency.ts";
  */
 
 export function webCredentialSource(origin: string, transport: EdgeTransport): CredentialSource {
-  const base = `${origin}/v1/`;
+  const root = origin.replace(/\/+$/, "");
+  const base = `${root}/v1/`;
   return {
-    endpoint: `${origin}/v1`,
-    // La sesión es la cookie: no hay Bearer que pedir.
+    // Las rutas ya llevan `/v1` (`/v1/credentials/...`): el endpoint es el origen, y aquí se quita `/v1/` para el transporte.
+    endpoint: root,
+    // La sesión es la cookie: token vacío, y `bearerCall` no manda `Authorization`.
     getToken: async () => "",
     fetch: async (url, init) => {
       const relative = url.startsWith(base) ? url.slice(base.length) : url.replace(/^\/?v1\//, "");

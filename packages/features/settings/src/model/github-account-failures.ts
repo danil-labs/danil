@@ -8,9 +8,9 @@ import { t } from "../../../../ui/src/lib/i18n.ts";
 /** La forma de `Failure` (`ui/Failure.tsx`), sin importar su JSX: la web y sus pruebas cargan esto en Node. */
 type Failure = { what: unknown; detail: string };
 
-/** Los códigos del Worker (y `offline` del motor) que la pantalla sabe decir. */
+/** Los códigos de `credentials` (`code` de problem+json, y `offline` del motor) que la pantalla sabe decir. */
 const KNOWN = new Set([
-  "github_not_connected", "workspace_not_linked", "not_linked", "github_machine_removed", "github_reauthorize", "github_unavailable", "github_disabled", "license_required", "invalid_return_to", "not_found", "offline",
+  "github_not_connected", "workspace_not_linked", "not_linked", "github_reauthorize", "github_unavailable", "github_disabled", "license_required", "invalid_return_to", "not_found", "offline",
 ]);
 
 /** Sin estos no hay GitHub de la cuenta aquí: un motor que aún no tiene los comandos, sin sesión, sin licencia o un Worker sin la App. */

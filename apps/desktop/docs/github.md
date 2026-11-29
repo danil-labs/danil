@@ -1,45 +1,49 @@
-# GitHub por workspace
+# GitHub de la persona
 
-Cada workspace conecta su cuenta y elige qué cuentas u organizaciones de GitHub
-usa. Dentro de cada una hereda todos los repositorios que su instalación de
-GitHub permite, también los que se creen después, sin confirmación en Danil.
-Decisión del 2026-10-19: si el GitHub de la persona ya concede el acceso,
-Danil no lo restringe por repositorio. Para ampliarlo o reducirlo se cambia la
+La persona conecta GitHub una vez con la GitHub App de Danil. La conexión vive en
+el servicio `credentials` (contrato `platform/credentials-v1`) detrás del borde,
+no en un workspace. El alcance lo dan las instalaciones de la App en GitHub:
+Danil no elige áreas ni repositorios. Para ampliarlo o reducirlo se cambia la
 instalación en GitHub.
+
+## Rutas
+
+| Ruta | Respuesta |
+|---|---|
+| `GET /v1/credentials/github` | `{connected, status, login, avatar, version, install_url}` (plano) |
+| `POST /v1/credentials/github/authorize` (`{return_to?}`) | `{url, expires_at}` |
+| `GET /v1/credentials/github/installations` | `{installations: [{key, installation_id, account, repository_selection, html_url}], install_url}` |
+| `DELETE /v1/credentials/github` | `{ok: true}` |
+
+Los errores son `application/problem+json` con `code` (`github_not_connected`,
+`github_reauthorize`, `github_unavailable`, `github_disabled`,
+`invalid_session`). La web llama al borde con la cookie
+(`packages/session/src/github-account.ts`, sobre `webCredentialSource`). La
+ventana llama a los comandos del motor `github_account_status`,
+`github_account_authorize`, `github_account_installations` y
+`github_account_disconnect`, que devuelven ese mismo JSON. El cliente y sus
+lectores están en `packages/platform-client/src/github.ts`.
 
 ## Conectar
 
 1. Abre Configuración → Control git → GitHub y conecta la cuenta.
 2. El selector oficial de GitHub permite instalar o configurar la App en una
    cuenta personal u organización, aunque existan instalaciones previas.
-3. Al volver a Danil, elige las cuentas que usará este workspace.
-   Administrar permisos en GitHub no repite el inicio de sesión.
+3. Al volver a Danil, la tarjeta lista dónde está instalada la App.
 
-La cuenta conectada y «Acceso de este workspace» resumen las cuentas elegidas.
-La fila «Repositorios» dice «Acceso: todos los repositorios que tu GitHub
-permite» y su botón «Cambiar en GitHub» abre la configuración de la instalación.
-«Cambiar acceso» abre el selector de cuentas y «Listo» lo oculta. La selección de
-repositorios como fuentes corresponde al compositor. El menú «Más acciones de
-GitHub» reúne «Administrar permisos en GitHub», «Comprobar conexión» y
-«Desconectar».
-
-Desconectar o quitar una cuenta afecta solo al workspace actual; no desinstala la
-App en GitHub. Las conexiones anteriores con repositorios confirmados pasan a
-heredar sin ningún paso: el motor conserva el campo `repository_ids` pero ya no
-lo usa.
-
-## GitHub de la cuenta
+## La tarjeta
 
 Con sesión de Danil, la tarjeta de GitHub es la de la cuenta y refleja GitHub.
 La fila de la cuenta tiene un menú «Más acciones de GitHub» con «Comprobar
-conexión» y «Desconectar». «Organizaciones» lista solo las cuentas y
-organizaciones donde está instalada la App (`github_account_installations`):
-cada una dice «Todos», «N repos» o «Algunos repos», y «Cambiar» abre esa
-instalación en GitHub (`html_url`, o `install_url` si el Worker no la manda).
-«Añadir» abre `install_url`. Con `install_pending` aparece la fila «Pendiente».
-Al conectar sin ninguna instalación se abre `install_url` una vez. Al volver
-el foco a la ventana se vuelven a pedir las instalaciones. La tarjeta no elige
-áreas por workspace: no llama a `github_account_set_areas`.
+conexión» y «Desconectar». «Desconectar» es la única baja: revoca los tokens y
+no desinstala la App en GitHub. No hay quitar ni volver a poner una máquina.
+«Organizaciones» lista las cuentas y organizaciones donde está instalada la App
+(`github_account_installations`): cada una dice «Todos» o «Algunos repos», y
+«Cambiar» abre esa instalación en GitHub (`html_url`, o `install_url` si no
+llega). «Añadir» abre `install_url`. Al conectar sin ninguna instalación se abre
+`install_url` una vez. Al volver el foco a la ventana se vuelven a pedir las
+instalaciones. Con una conexión local y la cuenta vacía, la tarjeta ofrece
+«Conectar con tu cuenta».
 
 Sin sesión, la conexión local de la App Danil (`source = "device"`) dice «Solo
 en esta máquina» y ofrece «Iniciar sesión». Una conexión de la App anterior
@@ -58,7 +62,7 @@ con `terminus github status`.
 
 El `gh` gestionado consulta un intermediario local del motor. Recibe un permiso
 de sesión del workspace y no la credencial externa de GitHub. El motor limita
-las operaciones a los repositorios que GitHub permite a las cuentas elegidas; las
+las operaciones a los repositorios que permiten las instalaciones de la App; las
 consultas y escrituras admitidas se revalidan en cada llamada. Las operaciones de
 cuenta (`/user/*`, gists, llaves, administración de organizaciones, búsqueda
 global) siguen bloqueadas. Una operación desconocida se rechaza.
