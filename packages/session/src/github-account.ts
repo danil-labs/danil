@@ -85,10 +85,7 @@ export function webEdgeGithubAccount(
   href: () => string,
   onUnauthorized?: () => void,
 ): ControlPlaneCommands {
-  const base = origin.replace(/\/+$/, "");
-  // Las rutas ya llevan `/v1`: el endpoint es el origen, y la fuente quita `/v1/` antes del transporte.
-  const source: GithubSource = { ...webCredentialSource(base, transport), endpoint: base };
-  return webGithubAccount({ source, href, onUnauthorized });
+  return webGithubAccount({ source: webCredentialSource(origin, transport), href, onUnauthorized });
 }
 
 /** Compone varios manejadores del plano de control en orden de prioridad. */
