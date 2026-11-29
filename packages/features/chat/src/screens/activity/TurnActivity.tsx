@@ -4,8 +4,6 @@ import { t } from "../../../../../ui/src/lib/i18n";
 import { sharedLazy } from "../../../../../ui/src/lib/sharedLazy";
 import { partesDelTramo, type Paso } from "../../../../../ui/src/lib/steps";
 import { cn } from "../../../../../ui/src/lib/utils";
-import { Markdown } from "../../../../../ui/src/Markdown";
-import type { ActivityChunk } from "../../model/activityBlocks";
 import { attachActivityBottomFollow } from "../../model/activityScroll";
 import { ActivityIndicator, ActivityCaption } from "../../components/activity/ActivityIndicator";
 import { isInteractiveMcpApp } from "../../model/messagingMcpApp";
@@ -16,8 +14,6 @@ import { currentActivityAction, isConcreteActivityLabel, presentActivity, type A
 import { buildActivityTimeline, type ActivityTimelineItem } from "../../model/activityTimeline";
 import type { TurnOutcome } from "../../model/turnActivity";
 import { Pressable } from "../../../../../ui/src/Pressable";
-type Avance = ActivityChunk<Msg>;
-const SIN_AVANCE: Avance[] = [];
 /** La cabecera de un tramo, entera o partida (ver `RegistroDeTrabajo`). */
 const FILA_DEL_TRAMO =
   "inline-flex min-w-0 max-w-full items-center gap-2 rounded-sm py-0.5 text-left text-ui font-normal text-neutral-500 hover:text-neutral-950 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-primary";
@@ -25,9 +21,7 @@ const FILA_DEL_TRAMO =
 const Reasoning = sharedLazy(() => import("../../components/Reasoning"));
 export function RegistroDeTrabajo(props: {
   pasos: Paso[];
-  /** Lo que el turno hizo y dijo antes de su respuesta; se pliega con los pasos. */
-  avance?: Avance[];
-  /** Mensajes cronológicos del turno (cuando vienen de `TurnActivity`). */
+  /** Mensajes cronológicos del turno (unificados por `consolidateTurnActivities`). */
   messages?: readonly Msg[];
   corriendo: boolean;
   outcome?: TurnOutcome;
@@ -50,8 +44,7 @@ export function RegistroDeTrabajo(props: {
   const panelId = createUniqueId();
   // Sin contar los pasos con error: fallar y reintentar es normal en un turno
   // correcto, y «1 con error» alarmaba. El fallo del turno va aparte.
-  const avance = () => props.avance ?? SIN_AVANCE;
-  const todos = createMemo(() => [...avance().flatMap((a) => a.pasos), ...props.pasos]);
+  const todos = () => props.pasos;
   const runningSteps = createMemo(() => todos().filter((step) => step.corriendo).length);
   const action = createMemo(() => currentActivityAction(props.latestAction, todos()));
   const presentation = createMemo<{ label: string; animate: boolean }>((previous) => {
@@ -76,7 +69,7 @@ export function RegistroDeTrabajo(props: {
   const rotulo = () => presentation().label;
   // Solo cicla palabras genéricas («Pensando…», «Cavilando…») cuando aún no llegó un título vivo.
   const genericThinking = () => action()?.kind === "thinking" && rotulo() === t("chat.reasoning.thinking");
-  const hasContent = () => todos().length > 0 || avance().some(chunk => chunk.msg.razonamiento?.length || (!chunk.outside && chunk.msg.text)) || Boolean(props.razonamiento?.length);
+  const hasContent = () => todos().length > 0 || Boolean(props.razonamiento?.length);
   // Solo hay dropdown (>) si realmente hubo herramientas, lecturas o razonamiento.
   // Un turno sin herramientas ni razonamiento solo muestra «Trabajó durante Xs».
   const inspectable = () => hasContent();
@@ -141,23 +134,6 @@ export function RegistroDeTrabajo(props: {
             data-turn-activity-content=""
           >
             <div ref={content} class="min-w-0">
-            <Index each={avance()}>
-              {(tramo, index) => (
-                <>
-                  <Show when={tramo().pasos.length > 0}>
-                    <LineaDeTiempo pasos={tramo().pasos} slot={`avance-${index}`} active={presentation().animate && !props.stopping} individual />
-                  </Show>
-                  {/* La fila de siempre y no prosa suelta: dentro del pliegue
-                      una ráfaga sin su rótulo se lee como algo que el agente dijo. */}
-                  <Show when={tramo().msg.razonamiento?.length ? tramo().msg.razonamiento : null}>
-                    {(bloques) => (
-                      <Reasoning bloques={bloques()} slot={`avance-${index}`} />
-                    )}
-                  </Show>
-                  <Show when={!tramo().outside}><div class="px-1 py-1 text-sm text-neutral-500"><Markdown>{tramo().msg.text}</Markdown></div></Show>
-                </>
-              )}
-            </Index>
             {/* `<Index>` + boolean `<Match>` + deterministic `slot` keep existing
                 tool and reasoning rows mounted and expanded as new items arrive. */}
             <Index each={timeline()}>

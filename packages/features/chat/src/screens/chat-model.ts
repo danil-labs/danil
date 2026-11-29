@@ -17,7 +17,6 @@ type Bloque = PresentedActivityBlock<Msg>;
 type Avance = ActivityChunk<Msg>;
 
 type BloqueDeMensaje = Extract<Bloque, { tipo: "msg" }>;
-type BloqueDePasos = Extract<Bloque, { tipo: "pasos" }>;
 type BloqueDeTrabajo = Extract<Bloque, { tipo: "trabajo" }>;
 
 /**
@@ -35,8 +34,6 @@ const archivosDelNavegador = () => import("../model/browserFiles");
 
 const mensajeDe = (bloque: Bloque): BloqueDeMensaje | null =>
   bloque.tipo === "msg" ? bloque : null;
-const pasosDe = (bloque: Bloque): BloqueDePasos | null =>
-  bloque.tipo === "pasos" ? bloque : null;
 const trabajoDe = (bloque: Bloque): BloqueDeTrabajo | null =>
   bloque.tipo === "trabajo" ? bloque : null;
 // Una prop que también lee otra señal no puede leer el accesor de su `Match`: corre antes de que se desmonte.
@@ -201,4 +198,4 @@ function claseDeSistema(meta: string | undefined): Clase {
   if (meta === "fin") return "fin";
   return "aviso";
 }
-export { SelectorDeModelo, type Bloque, type Avance, type BloqueDeTrabajo, METRICA_DEL_CAMPO, FUENTE_DE_TERMINAL, archivosDelNavegador, mensajeDe, pasosDe, trabajoDe, fromWork, SIN_MENSAJE, SIN_AVANCE, SOLTAR_LO_LEIDO_MS, ANCHO_DEL_RIEL, mismoRemitente, ESPERA_DEL_RIEL_MS, DESFASE_DEL_SALTO, activitySteps, claveDeTrabajo, claveDeBloque, textoVisible, esInterrupcion, FILA_DEL_MENSAJE, filterMentionSources, textoDeSistema, claseDeSistema };
+export { SelectorDeModelo, type Bloque, type Avance, type BloqueDeTrabajo, METRICA_DEL_CAMPO, FUENTE_DE_TERMINAL, archivosDelNavegador, mensajeDe, trabajoDe, fromWork, SIN_MENSAJE, SIN_AVANCE, SOLTAR_LO_LEIDO_MS, ANCHO_DEL_RIEL, mismoRemitente, ESPERA_DEL_RIEL_MS, DESFASE_DEL_SALTO, activitySteps, claveDeTrabajo, claveDeBloque, textoVisible, esInterrupcion, FILA_DEL_MENSAJE, filterMentionSources, textoDeSistema, claseDeSistema };

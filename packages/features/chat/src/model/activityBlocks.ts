@@ -6,6 +6,7 @@ type LiveMessage = {
   role?: string;
   text?: string;
   meta?: string;
+  clave?: string;
   nativeMessageId?: string;
   turno?: string;
   duration_ms?: number;
@@ -13,6 +14,7 @@ type LiveMessage = {
   images?: unknown[];
   historyRefs?: unknown[];
   artefactos?: unknown[];
+  code?: unknown[];
   razonamiento?: Razonamiento[];
   paso?: Paso;
   permission?: unknown;
@@ -47,7 +49,15 @@ export function visibleActivityMessages<M>(block: ActivityBlock<M>): M[] {
   return [...(block.tipo === "msg" ? [] : block.avance?.filter(chunk => chunk.outside).map(chunk => chunk.msg) ?? []), ...(block.tipo === "pasos" ? [] : [block.msg])];
 }
 
-export type PresentedActivityBlock<M> = ActivityBlock<M> & { activity?: TurnActivity<M>; responseOnly?: boolean; failedBeforeError?: boolean };
+export type PresentedActivityBlock<M> = ActivityBlock<M> & {
+  activity?: TurnActivity<M>;
+  /** True when `activity` originates from live semantic turn observation (`props.activities`). */
+  observedActivity?: boolean;
+  /** True when any agent turn in this span carried code changes («Ver cambios»). */
+  hasCodeChanges?: boolean;
+  responseOnly?: boolean;
+  failedBeforeError?: boolean;
+};
 /** Interleave a semantic activity anchor; response objects and their order never change. */
 export function placeActivities<M>(blocks: PresentedActivityBlock<M>[], activities: readonly TurnActivity<M>[]): PresentedActivityBlock<M>[] {
   const pending = [...activities].sort((a, b) => a.anchorIndex - b.anchorIndex);
@@ -55,11 +65,11 @@ export function placeActivities<M>(blocks: PresentedActivityBlock<M>[], activiti
   let next = 0;
   for (const block of blocks) {
     while (next < pending.length && pending[next].anchorIndex <= block.i) {
-      const activity = pending[next++]; result.push({ tipo: "pasos", pasos: [], i: activity.anchorIndex, activity });
+      const activity = pending[next++]; result.push({ tipo: "pasos", pasos: [], i: activity.anchorIndex, activity, observedActivity: true });
     }
     result.push(block);
   }
-  for (; next < pending.length; next++) { const activity = pending[next]; result.push({ tipo: "pasos", pasos: [], i: activity.anchorIndex, activity }); }
+  for (; next < pending.length; next++) { const activity = pending[next]; result.push({ tipo: "pasos", pasos: [], i: activity.anchorIndex, activity, observedActivity: true }); }
   return result;
 }
 
@@ -78,183 +88,420 @@ function hasVisibleAnswer<M extends LiveMessage>(message: M): boolean {
   );
 }
 
-function hasVisibleOutsideProgress<M extends LiveMessage>(avance: readonly ActivityChunk<M>[] | undefined): boolean {
-  return Boolean(avance?.some((chunk) => chunk.outside && hasVisibleAnswer(chunk.msg)));
+function isUserOrGapBoundary<M extends LiveMessage>(block: PresentedActivityBlock<M>): boolean {
+  if (block.activity || block.tipo !== "msg") return false;
+  const m = block.msg;
+  if (m.meta === "history_gap") return true;
+  return m.role === "user" && !m.permission && !m.respuestas?.length && !m.shell && !m.inyectado;
 }
 
-function isTurnBoundary<M extends LiveMessage>(block: PresentedActivityBlock<M>): boolean {
-  if (block.activity) return true;
-  if (block.tipo !== "msg") return false;
-  const m = block.msg;
-  return m.role === "user" && !m.permission && !m.respuestas?.length && !m.shell && !m.inyectado;
+function isSettledPersistedAnswer<M extends LiveMessage>(block: PresentedActivityBlock<M>): boolean {
+  return (
+    block.tipo === "trabajo"
+    && !block.activity
+    && Boolean(block.msg.turno)
+    && block.msg.duration_ms !== undefined
+    && hasVisibleAnswer(block.msg)
+  );
 }
 
 const stepSemanticKey = (step: Paso) =>
   `${step.clase}\u0000${step.nombre}\u0000${step.objetivo ?? ""}`;
 
-function mergeExtraWorkIntoActivity<M extends LiveMessage>(
-  activity: TurnActivity<M>,
-  extraPasos: readonly Paso[],
-  extraReasoning: readonly Razonamiento[],
-  extraDurationMs: number | null,
-): TurnActivity<M> {
-  if (!extraPasos.length && !extraReasoning.length && (extraDurationMs == null || activity.durationMs != null)) {
-    return activity;
-  }
-  const existingIds = new Set<string>();
-  const existingSemanticCounts = new Map<string, number>();
-  for (const m of activity.messages) {
-    if (m.paso) {
-      if (m.paso.id) existingIds.add(m.paso.id);
-      const key = stepSemanticKey(m.paso);
-      existingSemanticCounts.set(key, (existingSemanticCounts.get(key) ?? 0) + 1);
-    }
-  }
-  const seenSemanticCounts = new Map<string, number>();
-  const addedMessages: M[] = [];
-  for (const step of extraPasos) {
-    if (step.id && existingIds.has(step.id)) continue;
-    const key = stepSemanticKey(step);
-    const seen = (seenSemanticCounts.get(key) ?? 0) + 1;
-    seenSemanticCounts.set(key, seen);
-    if (seen <= (existingSemanticCounts.get(key) ?? 0)) continue;
-    if (step.id) existingIds.add(step.id);
-    addedMessages.push({ role: "system", text: step.nombre, meta: "usó", paso: step } as M);
-  }
-  const existingReasoning = new Set(
-    activity.messages.flatMap((m) => (m.razonamiento ?? []).map((r) => r.text.trim())).filter(Boolean),
-  );
-  const newReasoning = extraReasoning.filter((r) => {
-    const key = r.text.trim();
-    if (!key || existingReasoning.has(key)) return false;
-    existingReasoning.add(key);
-    return true;
-  });
-  if (newReasoning.length > 0) {
-    addedMessages.push({ role: "agent", text: "", razonamiento: newReasoning } as M);
-  }
-  const nextDuration = activity.durationMs ?? extraDurationMs;
-  if (addedMessages.length === 0 && nextDuration === activity.durationMs) return activity;
+function stepMessage<M extends LiveMessage>(step: Paso): M {
+  return { role: "system", text: step.nombre, meta: "usó", paso: step } as M;
+}
+
+function reasoningMessage<M extends LiveMessage>(blocks: readonly Razonamiento[]): M {
+  return { role: "agent", text: "", razonamiento: [...blocks] } as M;
+}
+
+function mergeMcpApp(
+  existing: Paso["mcpApp"],
+  incoming: Paso["mcpApp"],
+): Paso["mcpApp"] {
+  if (!existing) return incoming;
+  if (!incoming) return existing;
   return {
-    ...activity,
-    durationMs: nextDuration,
-    messages: addedMessages.length > 0 ? [...activity.messages, ...addedMessages] : activity.messages,
+    server: incoming.server || existing.server,
+    tool: incoming.tool || existing.tool,
+    arguments: incoming.arguments ?? existing.arguments,
+    result: incoming.result ?? existing.result,
   };
 }
 
+function reconcileStep(existing: Paso, incoming: Paso): Paso {
+  // Completion (`corriendo: false`), known outcome (`ok !== null`), `detalle` and `mcpApp`
+  // payloads are monotonic: an incomplete observation must never revert a settled step.
+  const settled = !existing.corriendo || !incoming.corriendo;
+  const ok = incoming.ok !== null ? incoming.ok : existing.ok;
+  const mcpApp = mergeMcpApp(existing.mcpApp, incoming.mcpApp);
+  return {
+    ...existing,
+    ...incoming,
+    id: incoming.id ?? existing.id,
+    objetivo: incoming.objetivo ?? existing.objetivo,
+    summary: incoming.summary ?? existing.summary,
+    detalle: incoming.detalle ?? existing.detalle,
+    ...(mcpApp ? { mcpApp } : null),
+    corriendo: !settled,
+    ok,
+    permitido: incoming.permitido ?? existing.permitido,
+    decidio: incoming.decidio ?? existing.decidio,
+  };
+}
+
+function deduplicateActivityMessages<M extends LiveMessage>(
+  base: readonly M[],
+  incoming: readonly M[],
+): M[] {
+  if (!incoming.length) return [...base];
+  const result: M[] = [...base];
+  const existingIdIndex = new Map<string, number>();
+  const existingSemanticIndices = new Map<string, number[]>();
+  const existingUnidentifiedIndices = new Map<string, number[]>();
+  const existingReasoning = new Set<string>();
+  const pushIndex = (map: Map<string, number[]>, key: string, idx: number) => {
+    const list = map.get(key);
+    if (list) list.push(idx);
+    else map.set(key, [idx]);
+  };
+  for (let idx = 0; idx < result.length; idx++) {
+    const m = result[idx];
+    if (m.paso) {
+      const key = stepSemanticKey(m.paso);
+      pushIndex(existingSemanticIndices, key, idx);
+      if (m.paso.id) existingIdIndex.set(m.paso.id, idx);
+      else pushIndex(existingUnidentifiedIndices, key, idx);
+    }
+    for (const r of m.razonamiento ?? []) {
+      const key = r.text.trim();
+      if (key) existingReasoning.add(key);
+    }
+  }
+  const seenUnidentifiedCounts = new Map<string, number>();
+  let changed = false;
+  for (const m of incoming) {
+    if (m.paso) {
+      const key = stepSemanticKey(m.paso);
+      if (m.paso.id) {
+        const sameIdIdx = existingIdIndex.get(m.paso.id);
+        if (sameIdIdx !== undefined) {
+          const prevStep = result[sameIdIdx].paso!;
+          result[sameIdIdx] = { ...result[sameIdIdx], paso: reconcileStep(prevStep, m.paso) };
+          changed = true;
+          continue;
+        }
+        // Explicit distinct tool IDs stay separate, while an earlier unidentified historical copy
+        // reconciles 1:1 in place without losing settled outcome or persisted metadata.
+        const matchIdx = existingUnidentifiedIndices.get(key)?.shift();
+        if (matchIdx !== undefined) {
+          const prevStep = result[matchIdx].paso!;
+          result[matchIdx] = { ...result[matchIdx], paso: reconcileStep(prevStep, m.paso) };
+          existingIdIndex.set(m.paso.id, matchIdx);
+          changed = true;
+          continue;
+        }
+        const nextIdx = result.length;
+        result.push(m);
+        existingIdIndex.set(m.paso.id, nextIdx);
+        changed = true;
+        continue;
+      }
+      const seen = (seenUnidentifiedCounts.get(key) ?? 0) + 1;
+      seenUnidentifiedCounts.set(key, seen);
+      const matches = existingSemanticIndices.get(key);
+      if (matches && seen <= matches.length) {
+        const matchIdx = matches[seen - 1];
+        const prevStep = result[matchIdx].paso!;
+        result[matchIdx] = { ...result[matchIdx], paso: reconcileStep(prevStep, m.paso) };
+        changed = true;
+        continue;
+      }
+      result.push(m);
+      changed = true;
+      continue;
+    }
+    if (m.razonamiento?.length) {
+      const freshReasoning = m.razonamiento.filter((r) => {
+        const key = r.text.trim();
+        if (!key || existingReasoning.has(key)) return false;
+        existingReasoning.add(key);
+        return true;
+      });
+      if (freshReasoning.length) {
+        result.push(freshReasoning.length === m.razonamiento.length ? m : { ...m, razonamiento: freshReasoning });
+        changed = true;
+      }
+      continue;
+    }
+    result.push(m);
+    changed = true;
+  }
+  return changed ? result : [...base];
+}
+
+function mergeMessageBatches<M extends LiveMessage>(batches: readonly (readonly M[])[]): M[] {
+  let merged: M[] = [];
+  for (const batch of batches) {
+    if (!batch.length) continue;
+    merged = deduplicateActivityMessages(merged, batch);
+  }
+  return merged;
+}
+
+function mergeObservedActivities<M extends LiveMessage>(
+  records: readonly TurnActivity<M>[],
+  chronologicalBatches: readonly (readonly M[])[],
+  extraDurationMs: number | null,
+  failedBeforeError: boolean,
+): TurnActivity<M> {
+  const activeRecord = [...records].reverse().find((r) => r.active);
+  const primary = activeRecord ?? records[0];
+  const nonEmptyBatches = chronologicalBatches.filter((batch) => batch.length > 0);
+  const messages =
+    records.length === 1 && nonEmptyBatches.length === 1 && nonEmptyBatches[0] === primary.messages
+      ? primary.messages
+      : mergeMessageBatches(nonEmptyBatches);
+  const active = records.some((r) => r.active);
+  const startConfirmed = records.some((r) => r.startConfirmed);
+  const startedAt = primary.startedAt ?? records.find((r) => r.startedAt != null)?.startedAt ?? null;
+  const durationMs = [...records].reverse().find((r) => r.durationMs != null)?.durationMs ?? extraDurationMs;
+  const outcome = active
+    ? "running"
+    : records.some((r) => r.outcome === "failed") || failedBeforeError
+      ? "failed"
+      : records.some((r) => r.outcome === "interrupted")
+        ? "interrupted"
+        : primary.outcome ?? "done";
+  const observation = primary.observation ?? [...records].reverse().find((r) => r.observation != null)?.observation ?? null;
+  if (
+    records.length === 1
+    && messages === primary.messages
+    && durationMs === primary.durationMs
+    && outcome === primary.outcome
+  ) {
+    return primary;
+  }
+  return {
+    ...primary,
+    active,
+    startConfirmed,
+    startedAt,
+    durationMs,
+    outcome,
+    observation,
+    messages,
+  };
+}
+
+function collectChunkWork<M extends LiveMessage>(
+  chunks: readonly ActivityChunk<M>[] | undefined,
+  extraMessages: M[],
+  outsideChunks: ActivityChunk<M>[],
+): void {
+  if (!chunks?.length) return;
+  for (const chunk of chunks) {
+    for (const step of chunk.pasos) extraMessages.push(stepMessage<M>(step));
+    if (chunk.msg.razonamiento?.length) extraMessages.push(reasoningMessage<M>(chunk.msg.razonamiento));
+    if (chunk.outside && hasVisibleAnswer(chunk.msg)) {
+      outsideChunks.push({ pasos: [], msg: chunk.msg, outside: true });
+    }
+  }
+}
+
+function historicalActivityKey<M extends LiveMessage>(span: readonly PresentedActivityBlock<M>[], fallbackIndex: number): string {
+  for (const block of span) {
+    if (block.tipo === "trabajo") {
+      if (block.msg.clave) return `historical:${block.msg.clave}`;
+      if (block.msg.turno) return `historical:${block.msg.turno}`;
+    }
+    if (block.tipo === "msg") {
+      if (block.msg.clave) return `historical:${block.msg.clave}`;
+      if (block.msg.turno) return `historical:${block.msg.turno}`;
+    }
+  }
+  return `historical:${span[0]?.i ?? fallbackIndex}`;
+}
+
 /**
- * Guarantees a single activity fold per assistant turn span:
- * 1. Consecutive work-only legacy blocks (empty-text thinking/tool turns) fold into one block.
- * 2. Any unowned `pasos` or `trabajo` work headers inside an `activity` span (from mid-turn
- *    `segment_saved` or disk re-reads without WeakMap ownership) are absorbed into that single
- *    `activity` header so a turn never shows duplicate «Trabajo >», «Trabajó durante Xs >» or
- *    a second «Preparando…» spinner.
+ * Guarantees a SINGLE unified `TurnActivity` block per assistant turn span — for BOTH live
+ * observed turns and historical persisted turns — eliminating every legacy dual-dropdown path:
+ * 1. Multiple `TurnActivity` records in the same turn span merge into ONE single activity header.
+ * 2. All unowned `pasos` and `trabajo` work/reasoning/duration (whether before OR after an
+ *    activity anchor) are absorbed into that single activity header.
+ * 3. Historical turns with tools, reasoning, or `duration_ms` synthesize ONE unified `TurnActivity`
+ *    block; no legacy `pasos` block without `activity` and no `trabajo` block with `responseOnly !== true`
+ *    ever survives consolidation.
  */
 export function consolidateTurnActivities<M extends LiveMessage>(
   blocks: readonly PresentedActivityBlock<M>[],
+  options?: { liveTail?: boolean },
 ): PresentedActivityBlock<M>[] {
-  // Pass 1: absorb unowned work headers inside each `activity` turn span.
-  const absorbed = new Set<number>();
-  const updates = new Map<number, PresentedActivityBlock<M>>();
-  for (let i = 0; i < blocks.length; i++) {
-    const current = blocks[i];
-    if (!current.activity) continue;
-    const extraPasos: Paso[] = [];
-    const extraReasoning: Razonamiento[] = [];
-    let extraDurationMs: number | null = null;
-    for (let j = i + 1; j < blocks.length; j++) {
-      const candidate = blocks[j];
-      if (isTurnBoundary(candidate)) break;
-      if (candidate.tipo === "pasos" && !candidate.activity) {
-        if (candidate.pasos.length) extraPasos.push(...candidate.pasos);
-        if (candidate.avance?.length) {
-          for (const chunk of candidate.avance) {
-            if (chunk.pasos.length) extraPasos.push(...chunk.pasos);
-            if (chunk.msg.razonamiento?.length) extraReasoning.push(...chunk.msg.razonamiento);
-          }
-        }
-        if (!hasVisibleOutsideProgress(candidate.avance)) absorbed.add(j);
-        continue;
-      }
-      if (candidate.tipo === "trabajo" && !candidate.responseOnly) {
-        if (candidate.pasos.length) extraPasos.push(...candidate.pasos);
-        if (candidate.msg.razonamiento?.length) extraReasoning.push(...candidate.msg.razonamiento);
-        if (candidate.avance?.length) {
-          for (const chunk of candidate.avance) {
-            if (chunk.pasos.length) extraPasos.push(...chunk.pasos);
-            if (chunk.msg.razonamiento?.length) extraReasoning.push(...chunk.msg.razonamiento);
-          }
-        }
-        if (extraDurationMs == null && candidate.msg.duration_ms !== undefined) {
-          extraDurationMs = candidate.msg.duration_ms;
-        }
-        if (hasVisibleAnswer(candidate.msg) || hasVisibleOutsideProgress(candidate.avance)) {
-          updates.set(j, { ...candidate, pasos: [], responseOnly: true });
-        } else {
-          absorbed.add(j);
-        }
-      }
+  // Partition into assistant turn spans separated by user prompts, history gaps, or settled persisted answers.
+  const segments: Array<{ kind: "boundary"; block: PresentedActivityBlock<M> } | { kind: "span"; blocks: PresentedActivityBlock<M>[] }> = [];
+  let currentSpan: PresentedActivityBlock<M>[] = [];
+  const flushSpan = () => {
+    if (currentSpan.length > 0) {
+      segments.push({ kind: "span", blocks: currentSpan });
+      currentSpan = [];
     }
-    const merged = mergeExtraWorkIntoActivity(current.activity, extraPasos, extraReasoning, extraDurationMs);
-    if (merged !== current.activity) updates.set(i, { ...current, activity: merged });
-  }
-
-  const afterActivityPass: PresentedActivityBlock<M>[] = [];
+  };
   for (let i = 0; i < blocks.length; i++) {
-    if (absorbed.has(i)) continue;
-    afterActivityPass.push(updates.get(i) ?? blocks[i]);
+    const block = blocks[i];
+    if (isUserOrGapBoundary(block)) {
+      flushSpan();
+      segments.push({ kind: "boundary", block });
+      continue;
+    }
+    currentSpan.push(block);
+    if (isSettledPersistedAnswer(block)) {
+      flushSpan();
+    }
   }
+  flushSpan();
 
-  // Pass 2: collapse consecutive legacy work-only blocks (e.g. multi-segment persisted turns without prose).
   const result: PresentedActivityBlock<M>[] = [];
-  for (const block of afterActivityPass) {
-    const prev = result.at(-1);
-    const prevIsLegacyPasos = prev && prev.tipo === "pasos" && !prev.activity && !hasVisibleOutsideProgress(prev.avance);
-    const prevIsWorkOnlyTrabajo =
-      prev && prev.tipo === "trabajo" && !prev.responseOnly && !hasVisibleAnswer(prev.msg) && !hasVisibleOutsideProgress(prev.avance);
-    if (block.tipo === "pasos" && !block.activity && !hasVisibleOutsideProgress(block.avance)) {
-      if (prevIsLegacyPasos) {
-        result[result.length - 1] = {
-          ...prev,
-          pasos: [...prev.pasos, ...block.pasos],
-          failedBeforeError: prev.failedBeforeError || block.failedBeforeError,
-        };
+
+  for (let segIdx = 0; segIdx < segments.length; segIdx++) {
+    const segment = segments[segIdx];
+    if (segment.kind === "boundary") {
+      result.push(segment.block);
+      continue;
+    }
+    const span = segment.blocks;
+    const observedRecords: TurnActivity<M>[] = [];
+    const chronologicalBatches: (readonly M[])[] = [];
+    let extraDurationMs: number | null = null;
+    let failedBeforeError = false;
+    let hasCodeChanges = false;
+    let anchorI: number | null = null;
+    let insertAt: number | null = null;
+    let spanHasAgentOrWork = false;
+    const keptRows: PresentedActivityBlock<M>[] = [];
+
+    const markAnchor = (i: number) => {
+      if (anchorI === null) anchorI = i;
+      if (insertAt === null) insertAt = keptRows.length;
+    };
+
+    for (const block of span) {
+      if (block.activity) {
+        spanHasAgentOrWork = true;
+        markAnchor(block.i);
+        observedRecords.push(block.activity);
+        if (block.activity.messages.length) chronologicalBatches.push(block.activity.messages);
+        if (block.hasCodeChanges) hasCodeChanges = true;
+        if (block.failedBeforeError) failedBeforeError = true;
         continue;
       }
-      if (prevIsWorkOnlyTrabajo) {
-        result[result.length - 1] = {
+      if (block.tipo === "pasos") {
+        spanHasAgentOrWork = true;
+        markAnchor(block.i);
+        if (block.failedBeforeError) failedBeforeError = true;
+        const batch: M[] = [];
+        const outsideChunks: ActivityChunk<M>[] = [];
+        collectChunkWork(block.avance, batch, outsideChunks);
+        for (const step of block.pasos) batch.push(stepMessage<M>(step));
+        if (batch.length) chronologicalBatches.push(batch);
+        if (outsideChunks.length > 0) {
+          const lastChunk = outsideChunks[outsideChunks.length - 1];
+          const earlier = outsideChunks.slice(0, -1);
+          keptRows.push({
+            tipo: "trabajo",
+            pasos: [],
+            msg: lastChunk.msg,
+            i: block.i,
+            ...(earlier.length ? { avance: earlier } : null),
+            responseOnly: true,
+          });
+        }
+        continue;
+      }
+      if (block.tipo === "trabajo") {
+        spanHasAgentOrWork = true;
+        markAnchor(block.i);
+        if (block.msg.code?.length) hasCodeChanges = true;
+        const batch: M[] = [];
+        const outsideChunks: ActivityChunk<M>[] = [];
+        collectChunkWork(block.avance, batch, outsideChunks);
+        for (const step of block.pasos) batch.push(stepMessage<M>(step));
+        if (block.msg.razonamiento?.length) batch.push(reasoningMessage<M>(block.msg.razonamiento));
+        if (batch.length) chronologicalBatches.push(batch);
+        if (block.msg.duration_ms !== undefined) extraDurationMs = block.msg.duration_ms;
+        if (hasVisibleAnswer(block.msg)) {
+          keptRows.push({
+            tipo: "trabajo",
+            pasos: [],
+            msg: block.msg,
+            i: block.i,
+            ...(outsideChunks.length ? { avance: outsideChunks } : null),
+            responseOnly: true,
+          });
+        } else if (outsideChunks.length > 0) {
+          const lastChunk = outsideChunks[outsideChunks.length - 1];
+          const earlier = outsideChunks.slice(0, -1);
+          keptRows.push({
+            tipo: "trabajo",
+            pasos: [],
+            msg: lastChunk.msg,
+            i: block.i,
+            ...(earlier.length ? { avance: earlier } : null),
+            responseOnly: true,
+          });
+        }
+        continue;
+      }
+      keptRows.push(block);
+    }
+
+    let unifiedBlock: PresentedActivityBlock<M> | null = null;
+    if (observedRecords.length > 0) {
+      const merged = mergeObservedActivities(observedRecords, chronologicalBatches, extraDurationMs, failedBeforeError);
+      unifiedBlock = {
+        tipo: "pasos",
+        pasos: [],
+        i: anchorI ?? merged.anchorIndex,
+        activity: merged,
+        observedActivity: true,
+        ...(hasCodeChanges ? { hasCodeChanges: true } : null),
+      };
+    } else {
+      // Only a trailing open span (never one before a newer user boundary or already settled with duration_ms) can run live.
+      const isTrailingSegment = segIdx === segments.length - 1;
+      const isLiveTail = Boolean(options?.liveTail && isTrailingSegment && spanHasAgentOrWork && extraDurationMs === null);
+      const hasCollectedWork = chronologicalBatches.some((batch) => batch.length > 0);
+      const needsActivity = hasCollectedWork || extraDurationMs !== null || failedBeforeError || isLiveTail;
+      if (needsActivity) {
+        const key = historicalActivityKey(span, anchorI ?? 0);
+        const dedupedMessages = mergeMessageBatches(chronologicalBatches);
+        unifiedBlock = {
           tipo: "pasos",
-          i: prev.i,
-          pasos: [...prev.pasos, ...block.pasos],
-          avance: [...(prev.avance ?? []), ...(prev.msg.razonamiento?.length ? [{ pasos: [], msg: prev.msg }] : [])],
-          failedBeforeError: block.failedBeforeError,
+          pasos: [],
+          i: anchorI ?? span[0].i,
+          activity: {
+            key,
+            anchor: null,
+            anchorIndex: anchorI ?? span[0].i,
+            active: isLiveTail,
+            outcome: isLiveTail ? "running" : failedBeforeError ? "failed" : "done",
+            startConfirmed: false,
+            startedAt: null,
+            durationMs: extraDurationMs,
+            messages: dedupedMessages,
+            observation: null,
+          },
+          observedActivity: false,
+          ...(hasCodeChanges ? { hasCodeChanges: true } : null),
         };
-        continue;
       }
     }
-    if (block.tipo === "trabajo" && !block.responseOnly) {
-      if (prevIsLegacyPasos) {
-        result[result.length - 1] = {
-          ...block,
-          i: prev.i,
-          pasos: [...prev.pasos, ...block.pasos],
-          avance: [...(prev.avance ?? []), ...(block.avance ?? [])],
-        };
-        continue;
-      }
-      if (prevIsWorkOnlyTrabajo) {
-        const mergedReasoning = [...(prev.msg.razonamiento ?? []), ...(block.msg.razonamiento ?? [])];
-        result[result.length - 1] = {
-          ...block,
-          i: prev.i,
-          pasos: [...prev.pasos, ...block.pasos],
-          avance: [...(prev.avance ?? []), ...(block.avance ?? [])],
-          msg: mergedReasoning.length ? { ...block.msg, razonamiento: mergedReasoning } : block.msg,
-        };
-        continue;
-      }
+
+    if (unifiedBlock) {
+      const at = insertAt ?? 0;
+      keptRows.splice(at, 0, unifiedBlock);
     }
-    result.push(block);
+    result.push(...keptRows);
   }
   return result;
 }

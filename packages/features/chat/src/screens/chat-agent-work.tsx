@@ -4,7 +4,6 @@ import { Index, Show } from "solid-js";
 import { t } from "../../../../ui/src/lib/i18n";
 import type { AgentModels } from "../../../../ui/src/lib/model";
 import type { MachineOf } from "../queries/history-details";
-import { formatearDuracion, type Paso } from "../../../../ui/src/lib/steps";
 import { cn } from "../../../../ui/src/lib/utils";
 import { Button } from "../../../../ui/src/Button";
 import { type VisualBudget } from "../model/visualBudget";
@@ -16,7 +15,6 @@ import { type Respuesta } from "../components/Questions";
 import { HoraDelTurno, LineaDeProveedor, BotonCopiar } from "../components/thread/MessageDecorations";
 import { TextoConSiguientes, ImagenesEntregadas, type RespuestaRapida } from "../components/thread/AgentAnswer";
 import type { Msg } from "../model/messageTypes";
-import { RegistroDeTrabajo } from "./activity/TurnActivity";
 import { type Avance, textoVisible, FILA_DEL_MENSAJE } from "./chat-model";
 
 
@@ -29,6 +27,11 @@ function RespuestasDeAvance(props: { route: MachineOf; avance: Avance[]; visualB
   </>}</Index>;
 }
 
+/**
+ * Respuesta visible del agente (prosa, preguntas, visuales, imágenes y barra de acciones).
+ * La actividad plegable del turno vive en un único sitio (`<RegistroDeTrabajo>` en `chat-thread-row.tsx`):
+ * este componente jamás renderiza un segundo dropdown de «Trabajo».
+ */
 function TrabajoDeAgente(props: {
   route: MachineOf;
   visualBudget: VisualBudget;
@@ -36,25 +39,14 @@ function TrabajoDeAgente(props: {
   readVisual?: (file: string) => Promise<string>;
   openVisual?: (file: string) => Promise<void>;
   searchBlock?: number;
-  responseOnly?: boolean;
-  pasos: Paso[];
   avance: Avance[];
   msg: Msg;
   respuestas: (msg: Msg) => Respuesta[] | null;
   /** Si este turno es el que está corriendo ahora mismo. */
   vivo: boolean;
-  /** El estado del turno manda incluso si falta el cierre de una herramienta. */
-  corriendo: boolean;
-  stopping?: boolean;
-  animando: boolean;
-  /** Si ESTE turno tiene su registro desplegado. Ver `trabajos` en `Chat`. */
-  abiertoElTrabajo: boolean;
-  onAlternarTrabajo: () => void;
   /** Si las preguntas de ESTE turno están desplegadas. Nacen abiertas. */
   preguntasAbiertas: (msg: Msg) => boolean;
   onAlternarPreguntas: (msg: Msg) => void;
-  /** Solo se ofrece si el turno trae rango de código (`msg.code`). */
-  onVerCambios?: () => void;
   /** El agente dueño del turno, cuando el mensaje no lo trae. */
   agenteDelTurno: string;
   /** El nombre legible del agente, para el tooltip cuando no hay proveedor. */
@@ -72,38 +64,10 @@ function TrabajoDeAgente(props: {
   forkDeshabilitado: boolean;
   /** `null` si esta conversación no puede mandar respuestas rápidas. */
   rapida: RespuestaRapida | null;
-  workspaceId?: string | null;
 }) {
-  /**
-   * Las preguntas no cuentan aquí: son un bloque hermano, y contándolas
-   * un turno que solo preguntó —sin un paso ni duración— abriría un
-   * «Trabajo» que al desplegarse no enseña nada.
-   */
-  const tieneRegistro = () => !props.responseOnly && (
-    props.pasos.length > 0 || props.avance.length > 0 || Boolean(props.msg.razonamiento?.length) || props.corriendo || props.msg.duration_ms !== undefined);
-  const duracion = () =>
-    props.msg.duration_ms === undefined
-      ? null
-      : formatearDuracion(props.msg.duration_ms);
   const texto = () => textoVisible(props.msg.text);
   return (
     <article class="group/mensaje col-start-1 min-w-0 max-w-full">
-      <Show when={tieneRegistro()}>
-        <RegistroDeTrabajo
-          pasos={props.pasos}
-          avance={props.avance}
-          stopping={props.stopping}
-          corriendo={props.corriendo}
-          duracion={duracion()}
-          abierto={props.abiertoElTrabajo}
-          onAlternar={props.onAlternarTrabajo}
-          razonamiento={props.msg.razonamiento}
-          animando={props.animando}
-          onVerCambios={props.msg.code?.length ? props.onVerCambios : undefined}
-          workspaceId={props.workspaceId}
-        />
-      </Show>
-
       {/* Entre el registro y la respuesta, que es donde ocurrió: el
           agente preguntó a mitad del turno, por debajo de lo que hizo
           hasta entonces y por encima de lo que contestó con la respuesta
