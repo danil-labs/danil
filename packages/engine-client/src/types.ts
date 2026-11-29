@@ -227,6 +227,10 @@ export type Turn = {
   /** Con qué cuenta siguió tras quedarse sin cupo (`quota::QuotaResume`). */
   quota?: { from?: string | null; to?: string | null; until?: number | null } | null;
   model?: string | null;
+  /** Modelo real reportado por el proveedor al cerrar el turno (si difiere del alias pedido). */
+  reported_model?: string | null;
+  /** Proveedor / vendor observado del modelo en este turno (ej. `anthropic`, `openai`, `google`). */
+  model_vendor?: string | null;
   /** Tiempo de trabajo activo del tramo del agente; falta en tareas antiguas. */
   duration_ms?: number | null;
   /** Una decisión de permiso: va firmada por la persona, con el texto vacío. */
@@ -242,6 +246,8 @@ export type Turn = {
   shell?: { cwd: string; output: string; exit_code: number | null; duration_ms: number; truncated: boolean } | null;
   /** El encargado que escribió este input, si no fue la persona (`Turn::agent`). */
   agent?: string | null;
+  /** Autor del turno (ej. `{ kind: "claude" }` o `{ kind: "person" }`); falta en turnos antiguos. */
+  author?: { kind: string; id?: string | null; name?: string | null } | null;
   /** La tarea que lo escribió por el CLI (`Turn::from_task`). */
   from_task?: SenderTask | null;
   /** Lo que el agente pensó, ubicado por `before_piece`; ausente es «no se registró». */
