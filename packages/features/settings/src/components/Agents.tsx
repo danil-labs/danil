@@ -13,10 +13,10 @@ import { prosaDe } from "../../../../ui/src/Failure";
 import type { ModelChoices } from "../../../../ui/src/lib/model-choices";
 import { createFreeRouterConsent } from "./free-router-consent";
 import type { PiezasDeAjustes } from "../model/features-port";
-import { MachineRequiredNotice, MachineRequiredState } from "./MachineRequiredNotice";
+import { MachineRequiredState } from "./MachineRequiredNotice";
 import AgentPackages from "./AgentPackages";
-import { createAgentPackages } from "./AgentPackagesState";
-import { agentLabel } from "../model/agent-packages";
+import { createAgentPackages } from "../queries/agent-packages-store";
+import { createWorkspaceRole } from "../queries/workspace-role";
 import { resolveAccountGroup } from "../model/account-plan";
 import type { SesionesDeAjustes } from "../model/sessions-port";
 import type { PackagesScope } from "../queries/agent-packages";
@@ -40,24 +40,26 @@ export default function Agents(props: {
   const [creating, setCreating] = createSignal(false);
   const [deleting, setDeleting] = createSignal<AgenteDeMaquina | null>(null);
   const [busy, setBusy] = createSignal(false);
-  const scope = createMemo<PackagesScope | null>(() => {
-    const rail = props.sesiones?.sessionRailState();
+  const rail = () => props.sesiones?.sessionRailState();
+  const group = createMemo(() => {
+    const r = rail();
     const workspace = props.workspace;
-    if (!rail || !workspace) return null;
-    const group = resolveAccountGroup(rail.groups(), { workspace, context: props.context ?? null });
-    if (!group) return null;
-    return { context: group.context_id, workspace, groupRole: group.role ?? null, send: (context, method, path, body) => rail.sessions.send(context, method, path, body) };
-  }, null, { equals: (a, b) => a?.context === b?.context && a?.workspace === b?.workspace && a?.groupRole === b?.groupRole });
-  const packages = createAgentPackages(scope);
-  /** Agentes de un paquete instalado en la cuenta que la máquina todavía no lista (o no hay máquina). */
-  const packageAgents = createMemo(() => {
-    const view = packages.view();
-    if (view?.kind !== "ready") return [];
-    const listed = new Set(agents.map((row) => row.agent.name));
-    return view.rows.flatMap((row) => row.state.kind === "installed"
-      ? row.state.agents.filter((name) => !listed.has(name)).map((name) => ({ pkg: row.pkg, name }))
-      : []);
+    return r && workspace ? resolveAccountGroup(r.groups(), { workspace, context: props.context ?? null }) ?? null : null;
   });
+  const role = createWorkspaceRole(group, () => props.workspace ?? null, () => {
+    const r = rail();
+    return r ? (context, method, path) => r.sessions.send(context, method, path) : null;
+  });
+  const scope = createMemo<PackagesScope | null>(() => {
+    const r = rail();
+    const g = group();
+    const workspace = props.workspace;
+    if (!r || !g || !workspace) return null;
+    return { context: g.context_id, workspace, role: role(), send: (context, method, path, body, key) => r.sessions.send(context, method, path, body, key) };
+  }, null, { equals: (a, b) => a?.context === b?.context && a?.workspace === b?.workspace && a?.role === b?.role });
+  const packages = createAgentPackages(scope);
+  /** Los agentes que la máquina ya lista: el detalle del paquete abre su perfil. */
+  const listed = createMemo(() => new Set(agents.map((row) => row.agent.name)));
   let generation = 0;
   async function refresh() {
     const current = ++generation;
@@ -70,7 +72,8 @@ export default function Agents(props: {
     try {
       const catalog = await listMachineAgents<CatalogoDeAgentes>();
       if (current !== generation) return;
-      setAgents(reconcile(catalog.own.filter((row) => row.agent.own_scope?.kind === "workspace").map(row => ({ ...row, id: row.agent.name })), { key: "id" }));
+      // «Agentes propios» son solo los del workspace: los de un paquete van bajo su paquete.
+      setAgents(reconcile(catalog.own.filter((row) => row.agent.own_scope?.kind === "workspace" && !row.agent.package).map(row => ({ ...row, id: row.agent.name })), { key: "id" }));
       setError(null);
     } catch (e) { if (current === generation && !isNoMachines()) setError(prosaDe(e)); }
     finally { if (current === generation) setReady(true); }
@@ -99,7 +102,7 @@ export default function Agents(props: {
   }, { defer: true }));
   async function remove() {
     const row = deleting();
-    if (!row || row.agent.package === "business" || busy()) return;
+    if (!row || row.agent.package || busy()) return;
     setBusy(true);
     try {
       await deleteAgent({ project: "", name: row.agent.name });
@@ -111,15 +114,15 @@ export default function Agents(props: {
     finally { setBusy(false); }
   }
   return <SettingsPanel>
-    <AgentPackages state={packages} piezas={props.piezas} />
+    <AgentPackages state={packages} piezas={props.piezas} listed={listed()} onAgentProfile={(name) => props.onAgentProfile?.("", name)} />
     <SettingsSection aria-labelledby="agents-own" title={<span id="agents-own">{t("settings.agents.own_title")}</span>} aside={
       <Show when={!isNoMachines()}>
         <Button variant="secondary" size="sm" onClick={() => setCreating(true)}><Plus size={14} />{t("settings.agents.new")}</Button>
       </Show>
     }>
-      <Show when={!isNoMachines() || packageAgents().length} fallback={<MachineRequiredState />}>
+      <Show when={!isNoMachines()} fallback={<MachineRequiredState />}>
       <Show when={error()}>{message => <p role="alert" class="text-caption text-error-strong">{message()}</p>}</Show>
-      <Show when={ready() && !agents.length && !packageAgents().length && !error()}><EmptyState title={t("settings.agents.own_empty")} /></Show>
+      <Show when={ready() && !agents.length && !error()}><EmptyState title={t("settings.agents.own_empty")} /></Show>
       <div role="list">
         <For each={agents}>{row => <SettingsRow role="listitem"
           lead={<AstroAvatar name={row.agent.name} body={row.profile.body} avatar={row.profile.avatar} status="awake" size={36} />}
@@ -131,18 +134,13 @@ export default function Agents(props: {
               </Show>
             </span>
           }
-          description={row.agent.package === "business" ? t("settings.agents.business") : row.agent.description}>
+          description={row.agent.description}>
           <Button variant="secondary" size="sm" onClick={() => props.onAgentProfile?.("", row.agent.name)}>{t("settings.agents.open_profile")}</Button>
-          <Show when={row.agent.package !== "business" && !row.agent.managed}>
+          <Show when={!row.agent.managed}>
             <Button variant="ghost" size="compact" onClick={() => { setError(null); setDeleting(row); }}>{t("projects.agents.profile_delete")}</Button>
           </Show>
         </SettingsRow>}</For>
-        <For each={packageAgents()}>{item => <SettingsRow role="listitem" data-package-agent={item.name}
-          lead={<AstroAvatar name={item.name} body={`${item.pkg.name}-${item.name}`} status="awake" size={36} />}
-          label={<span class="truncate">{agentLabel(item.pkg, item.name)}</span>}
-          description={isNoMachines() ? t("settings.agents.business") : t("settings.agent_packages.pending_sync")} />}</For>
       </div>
-      <Show when={isNoMachines()}><MachineRequiredNotice /></Show>
       </Show>
     </SettingsSection>
     <NewAgent abierto={creating()} onAbrir={setCreating} project="" workspaceOnly modelos={props.modelos} createFreeRouterConsent={createFreeRouterConsent} onCreado={() => { void refresh(); }} />

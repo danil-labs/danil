@@ -639,7 +639,10 @@ fn only_the_mvp_routes_are_callable() {
         ),
         ("GET", "/v1/workspaces/ws_1/agents/files"),
         ("POST", "/v1/workspaces/ws_1/agents/seed"),
-        ("GET", "/v1/workspaces/ws_1/agents/file?path=.agents%2Fpaquetes.json"),
+        (
+            "GET",
+            "/v1/workspaces/ws_1/agents/file?path=.agents%2Fpaquetes.json",
+        ),
         (
             "GET",
             "/v1/workspaces/ws_1/agents/file?path=.agents%2Fagents%2Fventas%2Fagent.md",
@@ -659,9 +662,18 @@ fn only_the_mvp_routes_are_callable() {
         ("POST", "/v1/workspaces/ws_1/agents/token"),
         ("GET", "/v1/workspaces/ws_1/agents/log"),
         ("GET", "/v1/workspaces/ws_1/agents/file?path=memory%2Fx.md"),
-        ("GET", "/v1/workspaces/ws_1/agents/file?path=.agents%2F..%2Fx"),
-        ("GET", "/v1/workspaces/ws_1/agents/file?path=.agents%2F%2E%2E%2Fx"),
-        ("GET", "/v1/workspaces/ws_1/agents/file?path=.agents%2Fx&ref=dev"),
+        (
+            "GET",
+            "/v1/workspaces/ws_1/agents/file?path=.agents%2F..%2Fx",
+        ),
+        (
+            "GET",
+            "/v1/workspaces/ws_1/agents/file?path=.agents%2F%2E%2E%2Fx",
+        ),
+        (
+            "GET",
+            "/v1/workspaces/ws_1/agents/file?path=.agents%2Fx&ref=dev",
+        ),
         ("GET", "/v1/messaging/conversations"),
         ("POST", "/v1/credits/balance"),
         ("GET", "/v1/credits/balance?organization=org_other"),
@@ -1292,6 +1304,58 @@ fn loopback_accepts_a_callback_split_across_tcp_reads() {
     let returned = pkce.poll().unwrap();
     sender.join().unwrap();
     assert_eq!(returned, Some(Returned::Code("abc".into())));
+}
+
+#[test]
+fn agents_file_path_rejects_mixed_encodings_and_bad_segments() {
+    let file = |path: &str| format!("/v1/workspaces/ws_1/agents/file?path={path}");
+    for path in [
+        ".agents%2Fpaquetes.json",
+        ".agents%2Fagents%2Fventas%2Fagent.md",
+        ".agents%2Fskills%2Fdocumentos-pdf%2FSKILL.md",
+        // Una letra codificada de más sigue siendo la misma ruta.
+        "%2Eagents%2Fpaquetes.json",
+    ] {
+        assert!(allowed("GET", &file(path)), "{path}");
+    }
+    for path in [
+        // `..` con codificación mezclada.
+        ".agents%2F.%2E%2Fx",
+        ".agents%2F%2E.%2Fx",
+        ".agents%2F%2e%2e%2Fx",
+        ".agents%2Fagents%2F..%2F..%2Fx",
+        // Doble codificación: queda un `%` después de decodificar.
+        ".agents%2F%252E%252E%2Fx",
+        ".agents%252Fx",
+        // NUL y barra invertida.
+        ".agents%2Fx%00.md",
+        ".agents%2F..%5Cx",
+        ".agents%2Fx%5Cy",
+        // Segmentos vacíos y `.`.
+        ".agents%2F%2Fx",
+        ".agents%2F.%2Fx",
+        ".agents%2F",
+        ".agents",
+        // El primer segmento tiene que ser `.agents`.
+        ".agentsx%2Fy",
+        "x%2F.agents%2Fy",
+        "%2F.agents%2Fx",
+        // `%` mal formado, signo en el hex y bytes que no salen de `encodeURIComponent`.
+        ".agents%2Fx%2",
+        ".agents%2Fx%G1",
+        ".agents%2Fx%+1",
+        ".agents%2Fx y",
+        ".agents%2Fx&ref=dev",
+        ".agents%2Fx#y",
+        ".agents/x",
+        "",
+    ] {
+        assert!(!allowed("GET", &file(path)), "{path}");
+    }
+    assert!(!allowed(
+        "GET",
+        &file(&format!(".agents%2F{}", "a".repeat(600)))
+    ));
 }
 
 #[test]

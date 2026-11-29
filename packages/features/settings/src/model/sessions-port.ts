@@ -11,7 +11,8 @@ export type GrupoDelRiel = {
   email: string | null;
   family: string;
   added: ReadonlySet<string> | null;
-  available: readonly { id: string; name?: string; logo?: string | null }[] | null;
+  /** `role`: el de la persona en ese workspace si el catálogo del riel lo trae (Desk); la web no. */
+  available: readonly { id: string; name?: string; logo?: string | null; role?: string | null }[] | null;
 };
 
 /** Lo mínimo del riel de sesiones del shell que usa Configuración (y el diálogo de mover que pinta). */

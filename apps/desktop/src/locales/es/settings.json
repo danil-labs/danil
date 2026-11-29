@@ -344,7 +344,6 @@
   "settings.ai_providers.pick_provider": "Elige el proveedor",
   "settings.ai_providers.no_accounts": "Todavía no hay cuentas. Usa «Agregar cuenta» para conectar la primera.",
   "settings.ai_providers.add_unavailable": "Podrás agregar una cuenta cuando la máquina diga qué proveedores tiene.",
-  "settings.agents.business": "Incluido en Business",
   "settings.entry.maintenance": "Mantenimiento",
   "settings.maintenance.updates": "Actualizaciones",
   "settings.maintenance.app_updates": "Actualizaciones de la app",
@@ -391,5 +390,15 @@
   "settings.agent_packages.notice.error": "No se pudo instalar el paquete. Vuelve a intentarlo.",
   "settings.agent_packages.checking_later": "Todavía no podemos comprobar si está instalado. Lo volvemos a intentar solos.",
   "settings.agent_packages.load_error": "No se pudieron leer los paquetes de este workspace.",
-  "settings.agent_packages.pending_sync": "Incluido en Business. Llega a la máquina en su próxima sincronización."
+  "settings.agent_packages.pending_sync": "Llega a la máquina en su próxima sincronización.",
+  "settings.agent_packages.retry": "Reintentar",
+  "settings.agent_packages.notice.retry_exhausted": "La instalación sigue sin estar disponible. Vuelve a intentarlo en un momento.",
+  "settings.agent_packages.load_forbidden": "Tu rol en este workspace no permite leer sus paquetes de agentes. Pídele acceso al owner o a un admin.",
+  "settings.agent_packages.catalog.business.title": "Danil Business",
+  "settings.agent_packages.catalog.business.description": "Cinco agentes para ventas, dirección, diseño, finanzas y RH, con herramientas para producir documentos y contenido.",
+  "settings.agent_packages.catalog.business.agents.ventas": "Ventas",
+  "settings.agent_packages.catalog.business.agents.direccion": "Dirección",
+  "settings.agent_packages.catalog.business.agents.diseno": "Diseño",
+  "settings.agent_packages.catalog.business.agents.finanzas": "Finanzas",
+  "settings.agent_packages.catalog.business.agents.rh": "RH"
 }

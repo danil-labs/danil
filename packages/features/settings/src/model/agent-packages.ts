@@ -3,42 +3,42 @@
  *
  * Todavía no hay una ruta de catálogo de paquetes (IA y agentes, 2026-11-29). Lo que trae
  * un paquete **sin instalar** se copia de su plantilla: `danil-labs/danil-agents`
- * `business/paquete.json` v0.3.0 (d9fc1e4), con los nombres visibles de cada
- * `appearance.json` y sus skills compartidas; las de cada agente se leen del repo al instalarlo. **Instalado** se lee del repo `.agents/`
+ * `business/paquete.json` v0.3.0 (d9fc1e4), con sus agentes y sus skills compartidas (los nombres
+ * visibles, de cada `appearance.json`, viven en los locales); las de cada agente se leen del repo
+ * al instalarlo. **Instalado** se lee del repo `.agents/`
  * del workspace (`platform/workspace-agents-v1`): el manifiesto `.agents/paquetes.json`
  * que publica `scripts/publish-template.mjs` y los archivos que de verdad están.
  */
 
-export type AgentPackageAgent = { name: string; label: string };
-
 export type AgentPackage = {
   name: string;
-  title: string;
-  description: string;
-  /** La versión publicada de la plantilla de la que salió este resumen. */
-  version: string;
-  agents: readonly AgentPackageAgent[];
+  /** Los agentes de la plantilla, en su orden. Su nombre visible está en los locales. */
+  agents: readonly string[];
   /** Skills compartidas por todos los agentes del paquete. */
   skills: readonly string[];
 };
 
+/**
+ * Business. Lo instala cualquier owner o admin del workspace, en cualquier plan; la edición
+ * Business solo lo trae instalado de entrada (Alejandro, 2026-11-29).
+ */
 export const BUSINESS_AGENT_PACKAGE: AgentPackage = {
   name: "business",
-  title: "Danil Business",
-  description:
-    "Cinco agentes para ventas, dirección, diseño, finanzas y RH, con herramientas para producir documentos y contenido.",
-  version: "0.3.0",
-  agents: [
-    { name: "ventas", label: "Ventas" },
-    { name: "direccion", label: "Dirección" },
-    { name: "diseno", label: "Diseño" },
-    { name: "finanzas", label: "Finanzas" },
-    { name: "rh", label: "RH" },
-  ],
+  agents: ["ventas", "direccion", "diseno", "finanzas", "rh"],
   skills: ["contexto-negocio", "documentos-pdf", "documentos-office"],
 };
 
 export const AGENT_PACKAGES: readonly AgentPackage[] = [BUSINESS_AGENT_PACKAGE];
+
+/**
+ * Las claves de los textos del catálogo, sin el prefijo de cada superficie (la ventana antepone
+ * `settings.`): `agent_packages.catalog.<paquete>.title|description|agents.<agente>`.
+ */
+export const packageTextKey = (pkg: AgentPackage, field: "title" | "description") => `agent_packages.catalog.${pkg.name}.${field}`;
+
+/** La clave del nombre visible de un agente de la plantilla; `null` si la plantilla no lo trae (va con su nombre). */
+export const agentLabelKey = (pkg: AgentPackage, name: string) =>
+  pkg.agents.includes(name) ? `agent_packages.catalog.${pkg.name}.agents.${name}` : null;
 
 export const PACKAGES_MANIFEST_PATH = ".agents/paquetes.json";
 export const agentFilePath = (agent: string) => `.agents/agents/${agent}/agent.md`;
@@ -83,10 +83,10 @@ export function detectPackage(
   const has = (agent: string) => present.has(agentFilePath(agent));
   const declared = manifest[pkg.name];
   if (declared) {
-    const names = declared.agents.length ? declared.agents : pkg.agents.map((a) => a.name);
+    const names = declared.agents.length ? declared.agents : [...pkg.agents];
     return { kind: "installed", version: declared.version, agents: names.filter(has) };
   }
-  const names = pkg.agents.map((a) => a.name);
+  const names = [...pkg.agents];
   if (names.length && names.every(has)) return { kind: "installed", version: null, agents: names };
   return { kind: "not_installed" };
 }
@@ -117,11 +117,6 @@ export function agentDescription(markdown: string | null | undefined): string | 
   return null;
 }
 
-/** El nombre visible de un agente del paquete; uno que no conoce la plantilla va con su nombre. */
-export function agentLabel(pkg: AgentPackage, name: string): string {
-  return pkg.agents.find((a) => a.name === name)?.label ?? name;
-}
-
 /**
  * Quién puede instalar: solo `owner` o `admin` del workspace (la ruta `seed` contesta
  * `403 admin_required` a los demás); sin rol conocido, nadie. Sin imports: lo usa también el teléfono.
@@ -131,3 +126,21 @@ export function installGate(role: string | null | undefined): { allowed: true } 
   if (!value) return { allowed: false, reason: "role_unknown" };
   return value === "owner" || value === "admin" ? { allowed: true } : { allowed: false, reason: "admin_required" };
 }
+
+/** Una fila del catálogo con lo que se detectó en el repo. */
+export type PackageRow = { pkg: AgentPackage; state: PackageState; paths: readonly string[] };
+
+/** Los agentes del paquete: los que están en el repo si está instalado; si no, los de su plantilla. */
+export const agentsOf = (row: PackageRow): readonly string[] =>
+  row.state.kind === "installed" && row.state.agents.length ? row.state.agents : row.pkg.agents;
+
+/** La versión instalada (la del manifiesto); `null` sin instalar o sin manifiesto. */
+export const versionOf = (row: PackageRow): string | null => (row.state.kind === "installed" ? row.state.version : null);
+
+/** Las skills compartidas: las del repo si está instalado; si no, las de la plantilla. */
+export const sharedSkills = (row: PackageRow): string[] =>
+  row.state.kind === "installed" ? installedSkills(row.paths) : [...row.pkg.skills];
+
+/** Los agentes de todos los paquetes instalados. */
+export const installedAgents = (rows: readonly PackageRow[]): string[] =>
+  rows.flatMap((row) => (row.state.kind === "installed" ? row.state.agents : []));

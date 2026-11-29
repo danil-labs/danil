@@ -13,12 +13,16 @@
  * ventana, la web y el teléfono.
  */
 
-/** Una llamada al borde con el contexto de la sesión (el riel la pone: cookie en la web, Bearer en Desk). */
+/**
+ * Una llamada al borde con el contexto de la sesión (el riel la pone: cookie en la web, Bearer en Desk).
+ * `key` es la `Idempotency-Key` de la escritura: la misma en cada reintento de un intento.
+ */
 export type WorkspaceAgentsSend = (
   context: string,
   method: "GET" | "POST",
   path: string,
   body?: unknown,
+  key?: string,
 ) => Promise<{ status: number; body?: unknown }>;
 
 export type WorkspaceAgentsFile = { path: string; oid: string; mode?: string };
@@ -62,11 +66,12 @@ async function call<T>(
   path: string,
   read: (body: unknown) => T,
   body?: unknown,
+  key?: string,
 ): Promise<WorkspaceAgentsAnswer<T>> {
   if (!context || !WORKSPACE.test(workspace)) return { kind: "error", code: "invalid_workspace_scope" };
   let reply: { status: number; body?: unknown };
   try {
-    reply = await send(context, method, path, body);
+    reply = await send(context, method, path, body, key);
   } catch (e) {
     const detail = typeof record(e)?.detail === "string" ? String(record(e)?.detail) : "";
     // Sin red o con el contexto todavía cargando: se vuelve a intentar.
@@ -124,8 +129,11 @@ export function readWorkspaceAgentsFile(send: WorkspaceAgentsSend, context: stri
   });
 }
 
-/** Siembra idempotente del paquete Business (owner/admin). */
-export function seedWorkspaceAgents(send: WorkspaceAgentsSend, context: string, workspace: string) {
+/**
+ * Siembra idempotente del paquete Business (owner/admin). `key` identifica el intento de
+ * instalación: quien reintenta porque se perdió la respuesta manda la misma.
+ */
+export function seedWorkspaceAgents(send: WorkspaceAgentsSend, context: string, workspace: string, key?: string) {
   return call(send, context, workspace, "POST", workspaceAgentsPath(workspace, "seed"), (body) => {
     const b = record(body);
     if (!b || typeof b.status !== "string") throw new Error("bad_seed");
@@ -134,5 +142,5 @@ export function seedWorkspaceAgents(send: WorkspaceAgentsSend, context: string, 
       commit: typeof b.commit === "string" ? b.commit : null,
       files_seeded: typeof b.files_seeded === "number" ? b.files_seeded : 0,
     } satisfies WorkspaceAgentsSeed;
-  }, { template: "business" });
+  }, { template: "business" }, key);
 }

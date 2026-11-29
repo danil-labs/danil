@@ -5,7 +5,7 @@
  */
 import { cancelEdgeWrites, edgeUntil, type EdgeMethod, type EdgeReply, type Patience } from "./client.ts";
 
-import type { SelectWorkspaceResponse, WorkspaceList } from "./generated/types.ts";
+import type { SelectWorkspaceResponse, Workspace, WorkspaceList } from "./generated/types.ts";
 
 /**
  * Las respuestas del dominio salen del OpenAPI vendorizado (`contract/openapi.json`, R2 y R7), que ya declara
@@ -30,13 +30,19 @@ export async function workspaceCatalog(send: CatalogSend, context: string): Prom
   return (await readCatalogPages((path) => send(context, "GET", path))).items;
 }
 
-/** Catálogo completo de una sesión nativa. Conserva la última lectura si falla una página. */
-export async function sessionWorkspaceCatalog(send: CatalogSend, context: string) {
+/**
+ * Catálogo completo de una sesión nativa, con el `role` de la persona en cada fila. `null` si
+ * falla una página (quien llama conserva su última lectura).
+ */
+export async function sessionWorkspaceCatalog(send: CatalogSend, context: string): Promise<Workspace[] | null> {
   const { items, complete } = await readCatalogPages((path) => edgeUntil("GET", path, undefined, { retryBudgetMs: 8000 }, {
     send: async <T>(method: EdgeMethod, path: string) => await send(context, method, path) as EdgeReply<T>,
   }));
-  return complete ? items : null;
+  return complete ? items.filter(isWorkspaceRow) : null;
 }
+
+const isWorkspaceRow = (item: unknown): item is Workspace =>
+  !!item && typeof item === "object" && typeof (item as { id?: unknown }).id === "string";
 
 async function readCatalogPages(read: (path: string) => ReturnType<CatalogSend>) {
   const items: unknown[] = [];

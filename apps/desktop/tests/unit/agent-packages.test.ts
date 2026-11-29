@@ -1,13 +1,19 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { agentPackagesController, SEED_ATTEMPTS } from "../../../../packages/features/settings/src/agent-packages.ts";
 import {
   agentDescription,
+  agentLabelKey,
+  agentsOf,
   BUSINESS_AGENT_PACKAGE,
   detectPackage,
   installedSkills,
   installGate,
   readPackagesManifest,
+  sharedSkills,
+  versionOf,
 } from "../../../../packages/features/settings/src/model/agent-packages.ts";
+import { installAgentPackage, loadAgentPackages, type PackagesScope } from "../../../../packages/features/settings/src/queries/agent-packages.ts";
 import {
   readWorkspaceAgentsFile,
   seedWorkspaceAgents,
@@ -16,7 +22,7 @@ import {
 } from "../../../../packages/platform-client/src/workspace-agents.ts";
 
 const agentPaths = (names: readonly string[]) => names.map((n) => `.agents/agents/${n}/agent.md`);
-const ALL = BUSINESS_AGENT_PACKAGE.agents.map((a) => a.name);
+const ALL = [...BUSINESS_AGENT_PACKAGE.agents];
 const MANIFEST = JSON.stringify({ paquetes: { business: { version: "0.3.0", commit: "abc", agentes: ALL } } });
 const b64 = (text: string) => Buffer.from(text, "utf8").toString("base64");
 
@@ -76,9 +82,9 @@ test("installGate: only owner and admin may install; the rest get a reason", () 
 });
 
 function fakeSend(routes: Record<string, { status: number; body?: unknown } | Error>) {
-  const calls: { method: string; path: string; body?: unknown }[] = [];
-  const send: WorkspaceAgentsSend = async (_context, method, path, body) => {
-    calls.push({ method, path, body });
+  const calls: { method: string; path: string; body?: unknown; key?: string }[] = [];
+  const send: WorkspaceAgentsSend = async (_context, method, path, body, key) => {
+    calls.push({ method, path, body, key });
     const reply = routes[`${method} ${path}`];
     if (reply instanceof Error) throw { detail: "unavailable" };
     return reply ?? { status: 404, body: { code: "route_not_found" } };
@@ -121,4 +127,123 @@ test("workspace-agents client: 403 admin_required is forbidden and bad scope nev
   const before = calls.length;
   assert.equal((await workspaceAgentsFiles(send, "ctx", "../x")).kind, "error");
   assert.equal(calls.length, before);
+});
+
+const FILES = "GET /v1/workspaces/ws_1/agents/files";
+const MANIFEST_FILE = "GET /v1/workspaces/ws_1/agents/file?path=.agents%2Fpaquetes.json";
+const SEED = "POST /v1/workspaces/ws_1/agents/seed";
+const tree = (paths: readonly string[]) => ({ status: 200, body: { commit: paths.length ? "c1" : null, files: paths.map((path) => ({ path, oid: path })) } });
+const scopeOf = (send: WorkspaceAgentsSend, role: string | null = "owner"): PackagesScope => ({ context: "ctx", workspace: "ws_1", send, role });
+
+test("model helpers: agents, version, shared skills and label keys come from one place", () => {
+  const installed = { pkg: BUSINESS_AGENT_PACKAGE, state: { kind: "installed" as const, version: "0.3.0", agents: ["ventas"] }, paths: [".agents/skills/x/SKILL.md"] };
+  const fresh = { pkg: BUSINESS_AGENT_PACKAGE, state: { kind: "not_installed" as const }, paths: [] };
+  assert.deepEqual(agentsOf(installed), ["ventas"]);
+  assert.deepEqual(agentsOf(fresh), ALL);
+  assert.equal(versionOf(installed), "0.3.0");
+  assert.equal(versionOf(fresh), null);
+  assert.deepEqual(sharedSkills(installed), ["x"]);
+  assert.deepEqual(sharedSkills(fresh), [...BUSINESS_AGENT_PACKAGE.skills]);
+  assert.equal(agentLabelKey(BUSINESS_AGENT_PACKAGE, "rh"), "agent_packages.catalog.business.agents.rh");
+  assert.equal(agentLabelKey(BUSINESS_AGENT_PACKAGE, "mi-agente"), null);
+});
+
+test("loadAgentPackages: a listed manifest that cannot be read is not_yet, never «no manifest»", async () => {
+  const { send } = fakeSend({ [FILES]: tree([".agents/paquetes.json", ".agents/agents/ventas/agent.md"]), [MANIFEST_FILE]: { status: 503 } });
+  assert.deepEqual(await loadAgentPackages(scopeOf(send)), { kind: "not_yet" });
+});
+
+test("loadAgentPackages: forbidden keeps the edge code and does not read agent.md files", async () => {
+  const denied = fakeSend({ [FILES]: { status: 403, body: { code: "workspace_forbidden" } } });
+  assert.deepEqual(await loadAgentPackages(scopeOf(denied.send)), { kind: "forbidden", code: "workspace_forbidden" });
+  const ok = fakeSend({ [FILES]: tree([".agents/paquetes.json", ...agentPaths(ALL)]), [MANIFEST_FILE]: { status: 200, body: { content: b64(MANIFEST) } } });
+  const view = await loadAgentPackages(scopeOf(ok.send));
+  assert.equal(view.kind, "ready");
+  assert.deepEqual(ok.calls.map((c) => c.path), ["/v1/workspaces/ws_1/agents/files", "/v1/workspaces/ws_1/agents/file?path=.agents%2Fpaquetes.json"]);
+});
+
+test("installAgentPackage: sends the attempt key; already_populated re-reads the tree before saying repo_not_empty", async () => {
+  // Nuestra propia siembra cuya respuesta se perdió: el árbol ya trae el paquete.
+  const lost = fakeSend({ [SEED]: { status: 200, body: { status: "already_populated", commit: "c1" } }, [FILES]: tree(agentPaths(ALL)) });
+  assert.deepEqual(await installAgentPackage(scopeOf(lost.send), "key-1"), { kind: "installed" });
+  assert.equal(lost.calls[0]?.key, "key-1");
+  // Agentes propios de otro origen: sigue sin detectarse.
+  const own = fakeSend({ [SEED]: { status: 200, body: { status: "already_populated", commit: "c1" } }, [FILES]: tree(agentPaths(["mi-agente"])) });
+  assert.deepEqual(await installAgentPackage(scopeOf(own.send), "key-2"), { kind: "repo_not_empty" });
+  const offline = fakeSend({ [SEED]: { status: 200, body: { status: "already_populated", commit: "c1" } }, [FILES]: { status: 503 } });
+  assert.deepEqual(await installAgentPackage(scopeOf(offline.send), "key-3"), { kind: "not_yet" });
+});
+
+function manualClock() {
+  const queue: { run: () => void; ms: number; live: boolean }[] = [];
+  return {
+    schedule: (run: () => void, ms: number) => {
+      const item = { run, ms, live: true };
+      queue.push(item);
+      return { cancel: () => { item.live = false; } };
+    },
+    pending: () => queue.filter((q) => q.live).length,
+    async tick() {
+      const item = queue.find((q) => q.live);
+      if (!item) return false;
+      item.live = false;
+      item.run();
+      await settle();
+      return true;
+    },
+  };
+}
+const settle = () => new Promise((resolve) => setTimeout(resolve, 5));
+
+test("controller: one Idempotency-Key per install attempt, a capped number of automatic retries, then a manual retry", async () => {
+  const { send, calls } = fakeSend({ [FILES]: tree([]), [SEED]: { status: 503 } });
+  const clock = manualClock();
+  let keys = 0;
+  const controller = agentPackagesController({ schedule: clock.schedule, newKey: () => `k${++keys}` });
+  controller.setScope(scopeOf(send));
+  await settle();
+  assert.equal(controller.get().view?.kind, "ready");
+  controller.install();
+  await settle();
+  while (await clock.tick());
+  const seeds = calls.filter((c) => c.method === "POST");
+  assert.equal(seeds.length, SEED_ATTEMPTS);
+  assert.deepEqual([...new Set(seeds.map((c) => c.key))], ["k1"], "every retry of the attempt repeats its key");
+  assert.equal(controller.get().installing, false);
+  assert.equal(controller.get().notice, "retry_exhausted");
+  controller.install();
+  await settle();
+  assert.equal(calls.filter((c) => c.method === "POST").at(-1)?.key, "k2", "a manual retry is a new attempt");
+  controller.dispose();
+});
+
+test("controller: changing workspace during an install drops it (no stuck «Installing…»)", async () => {
+  const { send } = fakeSend({ [FILES]: tree([]), [SEED]: { status: 503 } });
+  const clock = manualClock();
+  const controller = agentPackagesController({ schedule: clock.schedule });
+  controller.setScope(scopeOf(send));
+  await settle();
+  controller.install();
+  await settle();
+  assert.equal(controller.get().installing, true);
+  controller.setScope({ ...scopeOf(send), workspace: "ws_2" });
+  assert.equal(controller.get().installing, false);
+  assert.equal(controller.get().notice, null);
+  controller.dispose();
+});
+
+test("controller: agent.md descriptions are read only on describe (opening the detail)", async () => {
+  const { send, calls } = fakeSend({
+    [FILES]: tree(agentPaths(ALL)),
+    ...Object.fromEntries(ALL.map((a) => [`GET /v1/workspaces/ws_1/agents/file?path=${encodeURIComponent(`.agents/agents/${a}/agent.md`)}`, { status: 200, body: { content: b64(`---\ndescription: Soy ${a}\n---\n`) } }])),
+  });
+  const controller = agentPackagesController({ schedule: manualClock().schedule });
+  controller.setScope(scopeOf(send, "member"));
+  await settle();
+  assert.equal(calls.filter((c) => c.path.includes("agent.md")).length, 0);
+  await controller.describe();
+  assert.equal(calls.filter((c) => c.path.includes("agent.md")).length, ALL.length);
+  assert.equal(controller.get().descriptions.ventas, "Soy ventas");
+  assert.equal(controller.get().role, "member");
+  controller.dispose();
 });

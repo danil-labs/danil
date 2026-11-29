@@ -212,13 +212,14 @@ export function edgeControlPlane(deployment: EdgeDeployment, options: EdgeOption
      * El árbol `.agents/` de un workspace (`platform/workspace-agents-v1`) con el contexto activo:
      * contesta el status y el `code` del borde en vez de lanzar, para que quien llama decida.
      */
-    agents: (async (_context, method, path, body) => {
+    agents: (async (_context, method, path, body, key) => {
       if (!path.startsWith("/v1/workspaces/")) return { status: 400, body: { code: "invalid_request" } };
       try {
         const response = method === "GET"
           ? await scoped.call(path.slice(4))
           : await scoped.mutation(path.slice(4), {
-              headers: { "Content-Type": "application/json", "Idempotency-Key": globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random()}` },
+              // La clave del intento: cada reintento de la misma instalación repite la suya.
+              headers: { "Content-Type": "application/json", "Idempotency-Key": key ?? globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random()}` },
               body: JSON.stringify(body ?? {}),
             });
         return { status: response.status, body: await response.json().catch(() => null) };
