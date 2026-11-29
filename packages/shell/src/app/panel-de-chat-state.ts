@@ -1,4 +1,3 @@
-import { t } from "../../../ui/src/lib/i18n";
 import { createWorkspaceAgentsCatalog, windowAgentIcon } from "../shell/workspace-agents-catalog";
 import { capabilities } from "../../../host/src/platform";
 import { type HandlerList } from "../../../ui/src/lib/model";
@@ -11,7 +10,7 @@ import { callShellEngine } from "../../../session/src/shell-queries.ts";
 import { conservar } from "../../../session/src/sessionRefresh";
 import { type Encolado } from "../../../ui/src/lib/queue.ts";
 import { type AlmacenDePreguntas } from "../../../features/chat/src/components/Questions.tsx";
-import { MACHINE_UNANNOUNCED, agentSwitchBlocked } from "../../../features/chat/src/model/handover";
+import { agentSwitchBlocked } from "../../../features/chat/src/model/handover";
 import { type HandoverState } from "../../../features/chat/src/model/handover.ts";
 import { type Lectura } from "../../../features/chat/src/model/threadWindow.ts";
 import { mensajesDelHilo } from "../../../features/chat/src/model/transcript";
@@ -249,12 +248,6 @@ export function createPanelDeChatState(deps: PanelDeChatStateDeps) {
         agentChat: !!fila && esChatDeAgente(fila),
       });
     });
-    /** La rama literal existe para locales.mjs, que solo cuenta usos literales y la clave no es del motor; con t(clave) queda huérfana. */
-    const motivoDeTraspaso = () => {
-      const clave = bloqueoDeTraspaso();
-      if (!clave) return null;
-      return clave === MACHINE_UNANNOUNCED ? t("chat.handover.machine_unannounced") : t(clave);
-    };
     // Memo: releer la fila tras una aprobación no es cambiar de agente ni cierra su perfil.
     const identidadVisualDeLaCelda = createMemo(() => pp.sesion
       ? (filaDe(pp.sesion)?.agent ?? null)
@@ -389,7 +382,7 @@ export function createPanelDeChatState(deps: PanelDeChatStateDeps) {
     };
     /** El de cualquier encargado que firma o recibe un mensaje en la celda, con su nivel en la carpeta. */
     const iconoDe = (name: string) => windowAgentIcon(name, profiles()[name]?.icon, pp.proyecto ?? project());
-    return { closeProfile, iconoDeLaCelda, iconoDe, maquinaDelAgente, openProfile, visualWorkspace, claveDelHilo, esperandoAqui, proyectoDeLaCelda, clavePanel, estadoDelTrabajo, refreshWork, delegation, delegationData, delegatedRows, delegatedList, coordinatingTask, recuperable, origenArchivada, esRepositorio, encargadoDeLaCelda, bloqueoDeTraspaso, motivoDeTraspaso, identidadVisualDeLaCelda, estadoDelEncargado, profiles, cellProfile, chatBackground, declared, viewingProfile, handlerPolicy, lecturaDeLaCelda, preguntasDeLaCelda, vistaDeLaCelda, mensajes, historialAnteriorEnReposo, soloPorSerAnterior, seguirConElAgente };
+    return { closeProfile, iconoDeLaCelda, iconoDe, maquinaDelAgente, openProfile, visualWorkspace, claveDelHilo, esperandoAqui, proyectoDeLaCelda, clavePanel, estadoDelTrabajo, refreshWork, delegation, delegationData, delegatedRows, delegatedList, coordinatingTask, recuperable, origenArchivada, esRepositorio, encargadoDeLaCelda, bloqueoDeTraspaso, identidadVisualDeLaCelda, estadoDelEncargado, profiles, cellProfile, chatBackground, declared, viewingProfile, handlerPolicy, lecturaDeLaCelda, preguntasDeLaCelda, vistaDeLaCelda, mensajes, historialAnteriorEnReposo, soloPorSerAnterior, seguirConElAgente };
   };
   return { estadoDePanelDeChat };
 }

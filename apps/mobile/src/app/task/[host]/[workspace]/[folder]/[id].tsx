@@ -39,7 +39,7 @@ import { failureGesture, failureKey, failureSentence, isInterruption, retryTarge
 import { QueueMemory, steerMemory, steerNotice, steerRefusal } from "../../../../../lib/steer";
 import { handoverGate, livePending, sendWithHandover, type PendingHandover } from "../../../../../lib/handover";
 import { publishWork, releaseWork } from "../../../../../lib/workSheet";
-import { hasKey, lang, phrase, t, w } from "../../../../../lib/i18n";
+import { hasKey, lang, t, w } from "../../../../../lib/i18n";
 import { storageNote, storageText } from "../../../../../lib/storage";
 import { type ScrollAnchor, anchorOf, restoreAnchor, scrollToEnd } from "../../../../../lib/scrollAnchor";
 import { type Follow, MARGIN, OPENED, fromTop, jumped, scrolled, showJump, unseen } from "../../../../../lib/follow";
@@ -597,15 +597,6 @@ export default function TaskScreen() {
   });
   const machineReady = host?.power() === "on" && host.canAct() === "now";
   const canHandoff = handover.allowed && machineReady;
-  const handoverReason = !host || !view
-    ? t("composer.loading")
-    : !handover.allowed && handover.reason
-      ? hasKey(handover.reason) ? t(handover.reason) : phrase({ clave: handover.reason })
-      : machineReady
-        ? null
-        : host.canAct() === "outdated"
-          ? w("web.machines.outdated_action", { name: host.label })
-          : w("web.machines.off_action", { name: host.label });
   const permissions = useMemo(() => view?.permissions ?? [], [view?.permissions]);
   // Otro cliente pudo decidir: `pending_requests` manda, sin decisión optimista.
   useEffect(() => {
@@ -1155,7 +1146,6 @@ export default function TaskScreen() {
         permissionMode={workspaceMode}
         savedPermissionMode={savedMode}
         providerLocked={!canHandoff}
-        providerLockedReason={handoverReason}
         canHandoff={canHandoff}
         pendingProvider={pendingHandover?.to ?? null}
         onPendingProvider={(provider) => {
