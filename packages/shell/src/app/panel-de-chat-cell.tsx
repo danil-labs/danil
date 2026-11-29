@@ -59,7 +59,7 @@ export function createPanelDeChatCell(deps: PanelDeChatCellDeps) {
     inline?: boolean;
   }) => {
     const estado = estadoDePanelDeChat(pp);
-    const { visualWorkspace, claveDelHilo, esperandoAqui, proyectoDeLaCelda, clavePanel, estadoDelTrabajo, refreshWork, delegation, delegationData, delegatedRows, delegatedList, coordinatingTask, recuperable, origenArchivada, esRepositorio, encargadoDeLaCelda, bloqueoDeTraspaso, motivoDeTraspaso, identidadVisualDeLaCelda, estadoDelEncargado, profiles, cellProfile, declared, viewingProfile, setViewingProfile, lecturaDeLaCelda, preguntasDeLaCelda, vistaDeLaCelda, mensajes, historialAnteriorEnReposo, soloPorSerAnterior, seguirConElAgente } = estado;
+    const { visualWorkspace, claveDelHilo, esperandoAqui, proyectoDeLaCelda, clavePanel, estadoDelTrabajo, refreshWork, delegation, delegationData, delegatedRows, delegatedList, coordinatingTask, recuperable, origenArchivada, esRepositorio, encargadoDeLaCelda, bloqueoDeTraspaso, identidadVisualDeLaCelda, estadoDelEncargado, profiles, cellProfile, declared, viewingProfile, setViewingProfile, lecturaDeLaCelda, preguntasDeLaCelda, vistaDeLaCelda, mensajes, historialAnteriorEnReposo, soloPorSerAnterior, seguirConElAgente } = estado;
     const ubicacion = pp.inline ? undefined : ubicacionDePanelDeChat(pp, estado);
     const inline = pp.inline ? createInlineComposer(inlineDeps, { session: () => pp.sesion ?? "", project: () => proyectoDeLaCelda()?.id ?? pp.proyecto ?? "", msgs: mensajes }) : null;
     const chatElement = (
@@ -275,7 +275,6 @@ export function createPanelDeChatCell(deps: PanelDeChatCellDeps) {
         nativeSubagent={Boolean(pp.sesion && filaDe(pp.sesion)?.subagent)}
         modelLocked={Boolean(pp.sesion && filaDe(pp.sesion)?.subagent)}
         agentLocked={Boolean(pp.sesion) && bloqueoDeTraspaso() !== null}
-        agentLockedReason={motivoDeTraspaso()}
         onModel={inline ? inline.onModel : elegirModelo}
         effort={inline ? inline.effort() : effort()}
         onEffort={inline ? inline.onEffort : chooseEffort}

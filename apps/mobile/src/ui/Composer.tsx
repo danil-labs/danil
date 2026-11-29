@@ -165,7 +165,6 @@ export function Composer({
   permissionMode = null,
   savedPermissionMode = null,
   providerLocked = false,
-  providerLockedReason = null,
   canHandoff = false,
   pendingProvider = null,
   onPendingProvider,
@@ -199,10 +198,8 @@ export function Composer({
   permissionMode?: string | null;
   /** El modo que guarda la tarea abierta: manda sobre el del workspace, como al reanudar en la ventana. */
   savedPermissionMode?: string | null;
-  /** El proveedor no se puede cambiar ahora; `providerLockedReason` dice por qué. */
+  /** El proveedor no se puede cambiar ahora. */
   providerLocked?: boolean;
-  /** El motivo ya escrito: `hand_over_blocked`, el turno vivo o la máquina. */
-  providerLockedReason?: string | null;
   /** La tarea abierta puede cambiar de CLI (`provider_handoff_v1`), con confirmación. */
   canHandoff?: boolean;
   /** El CLI que se aplicará al enviar, si la persona ya lo confirmó. */
@@ -866,7 +863,6 @@ export function Composer({
           return (
             <>
               <SheetSection>{w("chat.model.providers")}</SheetSection>
-              {locked ? <Text style={[styles.hint, { color: theme.textMuted, paddingHorizontal: 18 }]}>{providerLockedReason ?? w("chat.model.locked")}</Text> : null}
               {usable.map((p) => {
                 // Lo utilizable y lo de la tarea; los gratuitos sin activar también, para llevar a activarlos. El Router va en Danil.
                 const own = surfaces.filter((s) => s.provider === p.id && !isRouterSurface(s) && (menu.includes(s) || s.catalogo === "gratuitos"));

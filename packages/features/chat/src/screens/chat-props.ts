@@ -202,10 +202,8 @@ export type ChatProps = {
   nativeSubagent?: boolean;
   /** Desde el primer envío, la tarea conserva agente, proveedor y modelo. */
   modelLocked: boolean;
-  /** La tarea no ofrece cambiar de agente: el selector lo dice y enseña los demás con candado. */
+  /** La tarea no ofrece cambiar de agente: los demás se ven con candado. */
   agentLocked: boolean;
-  /** Por qué no puede, en la lengua de la ventana: el candado lo dice, no esconde la lista. */
-  agentLockedReason?: string | null;
   onModel: (opcion: OpcionDeModelo) => void;
   effort: string;
   onEffort: (id: string) => void;

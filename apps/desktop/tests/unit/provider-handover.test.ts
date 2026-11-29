@@ -8,7 +8,6 @@ import {
   handoverInForce,
   handoverMatches,
   handoverProviderLabel,
-  MACHINE_UNANNOUNCED,
   shellCli,
   type HandoverGate,
   type HandoverState,
@@ -60,8 +59,8 @@ test("un motor anterior, sin can_hand_over, no puede cambiar", () => {
   assert.equal(canHandOverTask(tarea({ state: undefined })), false);
 });
 
-test("la máquina que está en la lista y no anuncia el rasgo da su clave, sin llamarla vieja", () => {
-  assert.equal(handOverReason(tarea({ announced: false })), MACHINE_UNANNOUNCED);
+test("la máquina que está en la lista y no anuncia el rasgo no ofrece el gesto", () => {
+  assert.equal(handOverReason(tarea({ announced: false })), "chat.handover.unsupported");
   assert.equal(canHandOverTask(tarea({ announced: false })), false);
 });
 
@@ -70,10 +69,10 @@ test("la máquina que no está en la lista no permite afirmar nada: no ofrece el
   assert.equal(canHandOverTask(tarea({ announced: null })), false);
 });
 
-test("el motivo de motor viejo sale del anuncio y nunca de can === false", () => {
+test("sin anuncio o con can === false el gesto no está disponible", () => {
   assert.equal(
     handOverReason(tarea({ announced: false, state: estado({ can: false }) })),
-    MACHINE_UNANNOUNCED,
+    "chat.handover.unsupported",
   );
   assert.equal(
     handOverReason(tarea({ announced: true, state: estado({ can: false }) })),
