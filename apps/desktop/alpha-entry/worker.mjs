@@ -4,13 +4,19 @@ import { dependencyProblem, logDependency } from './dependency-error.mjs';
 
 const json = (error, status) => Response.json({ error }, { status, headers: { 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' } });
 
+/** `ENTRY_HOST` is a comma-separated host list; one malformed token empties it (fail closed). */
+const entryHosts = (raw) => {
+  const hosts = (raw ?? '').split(',').map((h) => h.trim().toLowerCase()).filter(Boolean);
+  return hosts.length > 0 && hosts.every((h) => /^[a-z0-9.-]+$/.test(h)) ? new Set(hosts) : new Set();
+};
+
 /** Assets only: every service request is made directly to the configured edge. */
 export default {
   async fetch(request, env) {
-    const host = env.ENTRY_HOST?.trim();
+    const hosts = entryHosts(env.ENTRY_HOST);
     const url = new URL(request.url);
-    // Sin host configurado no hay despliegue que atender: nunca un host por omisión.
-    if (!host || url.hostname !== host || url.protocol !== 'https:') return json('not_found', 404);
+    // Sin hosts configurados (o malformados) no hay despliegue que atender: nunca un host por omisión.
+    if (hosts.size === 0 || !hosts.has(url.hostname.toLowerCase()) || url.protocol !== 'https:') return json('not_found', 404);
     if (url.pathname === '/terminus' || url.pathname.startsWith('/terminus/')) {
       if (!['GET', 'HEAD'].includes(request.method)) return json('method_not_allowed', 405);
       url.pathname = url.pathname.slice('/terminus'.length) || '/';
