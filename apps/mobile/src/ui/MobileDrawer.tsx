@@ -364,7 +364,7 @@ export function MobileDrawer({
                             </Pressable>
                             {Platform.OS === "web" && hoveredAgent === agent.name ? (
                               <View pointerEvents="none" style={[styles.agentTooltip, { backgroundColor: theme.text }]}>
-                                <Text style={{ color: theme.onPrimary, fontSize: TEXT.caption, lineHeight: 16 }}>{agent.displayName || agent.name}</Text>
+                                <Text style={{ color: theme.onPrimary, fontSize: TEXT.caption, lineHeight: 16, minHeight: 16, flexShrink: 0 }}>{agent.displayName || agent.name}</Text>
                               </View>
                             ) : null}
                           </View>
@@ -780,6 +780,7 @@ const styles = StyleSheet.create({
     bottom: 32,
     right: 0,
     width: 180,
+    minHeight: 26,
     borderRadius: 6,
     paddingHorizontal: 8,
     paddingVertical: 5,
