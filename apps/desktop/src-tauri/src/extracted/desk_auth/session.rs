@@ -245,9 +245,10 @@ fn numeric_id(segment: &str) -> bool {
         && segment.bytes().all(|b| b.is_ascii_digit())
 }
 
-/// El id opaco de una subida: base64url, hasta 512.
+/// El id opaco de una subida: base64url de la llave, el UploadId de S3 y su
+/// HMAC (`workspaces` `src/task-uploads.ts`), hasta 8192.
 fn upload_id(segment: &str) -> bool {
-    (1..=512).contains(&segment.len())
+    (1..=8192).contains(&segment.len())
         && segment
             .bytes()
             .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')

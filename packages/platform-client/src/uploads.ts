@@ -39,8 +39,8 @@ export type UploadRefusal = { detail: string; status: number };
 
 const ACCOUNT_ID = /^[1-9][0-9]{0,18}$/;
 /** El id opaco de la subida viaja en un segmento de ruta: sin `/`, `%` ni query (lo exige el transporte). */
-const UPLOAD_ID = /^[A-Za-z0-9_-]{1,512}$/;
-const UPLOAD_PATH = /^\/v1\/workspaces\/([1-9][0-9]{0,18})\/uploads(?:\/[A-Za-z0-9_-]{1,512}(?:\/(?:parts|complete))?)?$/;
+const UPLOAD_ID = /^[A-Za-z0-9_-]{1,8192}$/;
+const UPLOAD_PATH = /^\/v1\/workspaces\/([1-9][0-9]{0,18})\/uploads(?:\/[A-Za-z0-9_-]{1,8192}(?:\/(?:parts|complete))?)?$/;
 
 /** El workspace de una ruta de subidas, para el encabezado `X-Danil-Workspace`; `null` si no es una. */
 export function uploadWorkspaceOf(path: string): string | null {
@@ -49,7 +49,7 @@ export function uploadWorkspaceOf(path: string): string | null {
 
 /** Si `(method, path)` es una de las cinco rutas de subida. */
 export function isUploadRoute(method: string, path: string): boolean {
-  const m = /^\/v1\/workspaces\/[1-9][0-9]{0,18}\/uploads(\/[A-Za-z0-9_-]{1,512})?(\/(parts|complete))?$/.exec(path);
+  const m = /^\/v1\/workspaces\/[1-9][0-9]{0,18}\/uploads(\/[A-Za-z0-9_-]{1,8192})?(\/(parts|complete))?$/.exec(path);
   if (!m) return false;
   const [, id, tail] = m;
   if (!id) return method === "POST";
