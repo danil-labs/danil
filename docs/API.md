@@ -89,8 +89,10 @@ entrada sin framework `packages/features/settings/src/agent-packages.ts`):
 
 El paquete lo instala cualquier owner o admin del workspace en cualquier plan; la edición Business solo lo trae
 instalado de entrada. El rol sale de la fila del catálogo del riel (`sessionWorkspaceCatalog`, ya tipado con `role`);
-en la web, cuyo catálogo de sesiones no trae `role`, se lee `GET /v1/workspaces` una vez y, si falta, el rol de la
-organización. `agents_workspace` es el id del workspace en el motor (o su `accounts.id`).
+en la web, cuyo catálogo de sesiones no trae `role`, se lee `GET /v1/workspaces` una vez por contexto y se guarda
+(respaldo transitorio hasta que `GET /v1/identity/sessions/catalog` traiga `role`). Si esa lectura falla, el rol es
+desconocido (`role_unknown`, botón deshabilitado), nunca el de la organización. `/m` entra en la feature solo por
+`src/agent-packages.ts`, y su grafo no carga framework (`tests/unit/agent-packages-entry.test.mjs`). `agents_workspace` es el id del workspace en el motor (o su `accounts.id`).
 
 Desk las admite en su lista cerrada (`apps/desktop/src-tauri/src/extracted/desk_auth/session.rs`, `allowed` y
 `agents_file_query`): `file?path=` se decodifica una vez y se rechaza si queda un `%` (doble codificación), un NUL o

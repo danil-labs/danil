@@ -58,13 +58,14 @@ export default function Agents(props: {
     return { context: g.context_id, workspace, role: role(), send: (context, method, path, body, key) => r.sessions.send(context, method, path, body, key) };
   }, null, { equals: (a, b) => a?.context === b?.context && a?.workspace === b?.workspace && a?.role === b?.role });
   const packages = createAgentPackages(scope);
-  /** Los agentes que la máquina ya lista: el detalle del paquete abre su perfil. */
-  const listed = createMemo(() => new Set(agents.map((row) => row.agent.name)));
+  /** Todos los agentes del workspace que la máquina ya lista, propios o de un paquete: el detalle del paquete abre su perfil. */
+  const [listed, setListed] = createSignal<ReadonlySet<string>>(new Set());
   let generation = 0;
   async function refresh() {
     const current = ++generation;
     if (isNoMachines()) {
       setAgents(reconcile([], { key: "id" }));
+      setListed(new Set<string>());
       setError(null);
       setReady(true);
       return;
@@ -72,8 +73,10 @@ export default function Agents(props: {
     try {
       const catalog = await listMachineAgents<CatalogoDeAgentes>();
       if (current !== generation) return;
+      const workspaceAgents = catalog.own.filter((row) => row.agent.own_scope?.kind === "workspace");
+      setListed(new Set(workspaceAgents.map((row) => row.agent.name)));
       // «Agentes propios» son solo los del workspace: los de un paquete van bajo su paquete.
-      setAgents(reconcile(catalog.own.filter((row) => row.agent.own_scope?.kind === "workspace" && !row.agent.package).map(row => ({ ...row, id: row.agent.name })), { key: "id" }));
+      setAgents(reconcile(workspaceAgents.filter((row) => !row.agent.package).map(row => ({ ...row, id: row.agent.name })), { key: "id" }));
       setError(null);
     } catch (e) { if (current === generation && !isNoMachines()) setError(prosaDe(e)); }
     finally { if (current === generation) setReady(true); }
@@ -94,6 +97,7 @@ export default function Agents(props: {
     if (kind === prev) return;
     if (kind === "no_machines") {
       setAgents(reconcile([], { key: "id" }));
+      setListed(new Set<string>());
       setError(null);
       setReady(true);
       return;
