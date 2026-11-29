@@ -1,0 +1,100 @@
+{
+  "version": 1,
+  "name": "download_url",
+  "description": "Descargas sin tope de tamaño: el motor sube un tramo [offset, offset+length) de una versión sellada de un artefacto (artifact_upload_part) o de un archivo del árbol de la tarea (tree_upload_part) directo a una URL PUT prefirmada del bucket de subidas de las tareas (danil-task-uploads-*), en streaming y con 3 reintentos ante 5xx o cortes; el navegador baja luego de la URL GET. Mismo filtro que attachment_url_v1: solo https a esos hosts, sin redirecciones (url_not_allowed). Fuera del hash de compatibilidad (status.contract).",
+  "features": [
+    "download_url_v1"
+  ],
+  "commands": [
+    {
+      "async": false,
+      "channel": null,
+      "kind": "invoke",
+      "name": "artifact_upload_part",
+      "output": "-> Result < UploadedRange , Failure >",
+      "parameters": [
+        {
+          "key": "referencia",
+          "name": "referencia",
+          "type": "VersionRef"
+        },
+        {
+          "key": "offset",
+          "name": "offset",
+          "type": "u64"
+        },
+        {
+          "key": "length",
+          "name": "length",
+          "type": "u64"
+        },
+        {
+          "key": "url",
+          "name": "url",
+          "type": "String"
+        }
+      ],
+      "path": "versions::artifact_upload_part",
+      "scope": "workspace",
+      "audience": "window",
+      "authority": "admin",
+      "durable": false,
+      "enforcement": "server"
+    },
+    {
+      "async": false,
+      "channel": null,
+      "kind": "invoke",
+      "name": "tree_upload_part",
+      "output": "-> Result < TreeUploadedPart , Failure >",
+      "parameters": [
+        {
+          "key": "project",
+          "name": "project",
+          "type": "String"
+        },
+        {
+          "key": "session",
+          "name": "session",
+          "type": "String"
+        },
+        {
+          "key": "tree",
+          "name": "tree",
+          "type": "String"
+        },
+        {
+          "key": "path",
+          "name": "path",
+          "type": "String"
+        },
+        {
+          "key": "offset",
+          "name": "offset",
+          "type": "u64"
+        },
+        {
+          "key": "length",
+          "name": "length",
+          "type": "u64"
+        },
+        {
+          "key": "url",
+          "name": "url",
+          "type": "String"
+        },
+        {
+          "key": "revision",
+          "name": "revision",
+          "type": "Option < String >"
+        }
+      ],
+      "path": "development::tree_upload_part",
+      "scope": "workspace",
+      "audience": "window",
+      "authority": "admin",
+      "durable": false,
+      "enforcement": "server"
+    }
+  ]
+}
