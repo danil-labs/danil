@@ -17,7 +17,7 @@ import * as DocumentPicker from "expo-document-picker";
 import { File } from "expo-file-system";
 import * as ImagePicker from "expo-image-picker";
 import { useEffect, useMemo, useRef, useState, type ComponentRef, type MutableRefObject, type ReactNode } from "react";
-import { Keyboard, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, type TextInputKeyPressEvent, View } from "react-native";
+import { ActivityIndicator, Image, Keyboard, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, type TextInputKeyPressEvent, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import {
   ATTACHMENT_MIMES,
@@ -51,7 +51,7 @@ import { useTheme } from "./theme";
 /** Lo que el cuadro manda: un mensaje con sus ajustes, o un comando de terminal (`!`). */
 export type Submission = (Draft & { shell: false }) | { shell: true; command: string; provider: string; model: string | null; effort: string | null; permissionMode: string | null };
 
-type Attachment = { key: string; name: string; path: string | null; error: string | null };
+type Attachment = { key: string; name: string; path: string | null; error: string | null; preview?: string };
 /** Lo que el cuadro tiene elegido ahora: «Reintentar» reenvía con el modelo del chip. */
 export type ComposerChoice = { provider: string; model: string | null; effort: string | null; permissionMode: string | null };
 type Choice = ComposerChoice;
@@ -544,6 +544,7 @@ export function Composer({
       try {
         const base64 = await file.read();
         if (base64.length * 0.75 > MAX_ATTACHMENT_BYTES) throw new Error(t("composer.too_large", { name: file.name, size: ((base64.length * 0.75) / 1048576).toFixed(1) }));
+        if (isImageMime(mime)) setAttachments((old) => old.map((a) => a.key === key ? { ...a, preview: `data:${mime};base64,${base64}` } : a));
         const path = await uploadAttachment(host, workspace, folder, { mime, base64, name: file.name });
         setAttachments((old) => old.map((a) => (a.key === key ? { ...a, path } : a)));
       } catch (error) {
@@ -571,14 +572,14 @@ export function Composer({
 
   async function pickFiles() {
     setSheet(null);
-    const result = await DocumentPicker.getDocumentAsync({ type: [...(aceptaDocumentos() ? ATTACHMENT_MIMES : IMAGE_MIMES)], multiple: true, copyToCacheDirectory: true });
+    const result = await DocumentPicker.getDocumentAsync({ type: [...(aceptaDocumentos() ? ATTACHMENT_MIMES : IMAGE_MIMES)], multiple: true, copyToCacheDirectory: true, base64: Platform.OS === "web" });
     if (result.canceled) return;
     await addFiles(
       result.assets.map((asset) => ({
         name: asset.name,
         mime: asset.mimeType ?? "",
         size: asset.size ?? null,
-        read: () => new File(asset.uri).base64(),
+        read: async () => asset.base64 ? asset.base64.slice(asset.base64.indexOf(",") + 1) : new File(asset.uri).base64(),
       })),
     );
   }
@@ -767,12 +768,19 @@ export function Composer({
         {attachments.length ? (
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.files}>
             {attachments.map((a) => (
-              <View key={a.key} style={[styles.file, { backgroundColor: theme.muted }]}>
-                <Icon name="image" size={13} color={theme.textMuted} />
-                <Text numberOfLines={1} style={{ color: theme.text, fontSize: TEXT.label, maxWidth: 140 }}>
-                  {a.path ? a.name : t("composer.uploading", { name: a.name })}
-                </Text>
-                <Pressable hitSlop={8} accessibilityLabel={w("chat.attachments.remove", { name: a.name })} onPress={() => setAttachments((old) => old.filter((x) => x.key !== a.key))}>
+              <View key={a.key} style={a.preview ? styles.imageFile : [styles.file, { backgroundColor: theme.muted }]}>
+                {a.preview ? (
+                  <Image source={{ uri: a.preview }} accessibilityLabel={a.path ? a.name : t("composer.uploading", { name: a.name })} style={styles.imagePreview} resizeMode="cover" />
+                ) : (
+                  <>
+                    <Icon name="image" size={13} color={theme.textMuted} />
+                    <Text numberOfLines={1} style={{ color: theme.text, fontSize: TEXT.label, maxWidth: 140 }}>
+                      {a.path ? a.name : t("composer.uploading", { name: a.name })}
+                    </Text>
+                  </>
+                )}
+                {a.preview && !a.path ? <ActivityIndicator size="small" color={theme.text} style={{ position: "absolute", bottom: 4, left: 4 }} /> : null}
+                <Pressable hitSlop={8} accessibilityRole="button" accessibilityLabel={w("chat.attachments.remove", { name: a.name })} style={a.preview ? [styles.removeImage, { backgroundColor: theme.surface }] : undefined} onPress={() => setAttachments((old) => old.filter((x) => x.key !== a.key))}>
                   <Icon name="x" size={13} color={theme.textMuted} />
                 </Pressable>
               </View>
@@ -1057,6 +1065,9 @@ const styles = StyleSheet.create({
   modelPill: { borderWidth: StyleSheet.hairlineWidth, flexShrink: 1 },
   send: { width: 34, height: 34, borderRadius: 17, alignItems: "center", justifyContent: "center" },
   run: { flexDirection: "row", alignItems: "center", gap: 6, height: 34, borderRadius: 17, paddingHorizontal: 14 },
+  imageFile: { width: 64, height: 64, marginTop: 6, marginRight: 6 },
+  imagePreview: { width: 64, height: 64, borderRadius: 10 },
+  removeImage: { position: "absolute", top: -4, right: -4, width: 24, height: 24, borderRadius: 12, alignItems: "center", justifyContent: "center" },
   files: { gap: 6, paddingHorizontal: 4, paddingTop: 4 },
   file: { flexDirection: "row", alignItems: "center", gap: 5, borderRadius: RADIUS.lg, paddingHorizontal: 8, paddingVertical: 5 },
   pending: { flexDirection: "row", alignItems: "center", gap: 10, borderWidth: StyleSheet.hairlineWidth, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 7 },

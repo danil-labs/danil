@@ -1,3 +1,4 @@
+import { reasoningHeadline as sharedReasoningHeadline } from "@terminus/chat";
 import { TEXT } from "@terminus/design";
 import { useEffect, useState } from "react";
 import { Platform, type StyleProp, StyleSheet, type TextStyle, View } from "react-native";
@@ -36,12 +37,7 @@ const THINKING_CYCLE_MS = 6000;
  * live reasoning summary header, e.g. stripping markdown heading/bold markers).
  */
 export function reasoningHeadline(text: string): string | null {
-  const lines = text.split("\n").map((line) => line.trim()).filter(Boolean);
-  for (let i = lines.length - 1; i >= 0; i -= 1) {
-    const clean = lines[i].replace(/^[#>*\-\s]+/, "").replace(/\*\*/g, "").replace(/`/g, "").trim();
-    if (clean.length >= 4) return clean;
-  }
-  return null;
+  return sharedReasoningHeadline([{ text }], { latest: true, allowSentence: true });
 }
 
 /**

@@ -325,6 +325,9 @@ export type ChatEvent = {
   request_id: string | null;
   target?: string | null;
   starts_message?: boolean;
+  id?: string;
+  segment_id?: string;
+  message_id?: string;
 };
 /** Un evento del motor tal como llega (`service events`). */
 export type EngineEvent = { name: string; payload: unknown; workspace?: string | null };
