@@ -182,14 +182,21 @@ export function workspaceEntries(hosts: readonly { id: string }[], perHost: Reco
   const order = hosts.map((h) => h.id);
   const answered = new Set(order.filter((id) => perHost[id] != null));
   const groups = groupWorkspaces(hosts.map((h) => ({ machine: h.id, rows: perHost[h.id] ?? [] })));
-  return withRegistry(groups, registry, order, answered, (w): Workspace => ({ id: w.id, name: w.name })).map((g) => ({
-    id: g.key,
-    name: g.row.name ?? g.key,
-    members: g.members,
-    hosts: [...g.members.keys()],
-    // La máquina que contestó manda; si no lo dice, el ajuste del registro de la cuenta.
-    defaultPermissionMode: g.row.default_permission_mode || registry?.find((w) => w.id === g.key)?.settings?.default_permission_mode || null,
-  }));
+  return withRegistry(groups, registry, order, answered, (w): Workspace => ({ id: w.id, name: w.name })).map((g) => {
+    const reg = registry?.find((w) => w.id === g.key);
+    const machineName = g.row.name?.trim();
+    const registryName = reg?.name?.trim();
+    // Si el motor solo devolvió el id del workspace como nombre, manda el nombre humano del catálogo.
+    const name = (machineName && machineName !== g.key ? machineName : null) ?? registryName ?? machineName ?? g.key;
+    return {
+      id: g.key,
+      name,
+      members: g.members,
+      hosts: [...g.members.keys()],
+      // La máquina que contestó manda; si no lo dice, el ajuste del registro de la cuenta.
+      defaultPermissionMode: g.row.default_permission_mode || reg?.settings?.default_permission_mode || null,
+    };
+  });
 }
 
 /**
@@ -381,6 +388,11 @@ export function mergeSnapshots(parts: HostSnapshot[], tagMachines: (host: string
         known.places.push(...a.places);
         known.liveTasks += a.liveTasks;
         if (rank(a.status) < rank(known.status)) known.status = a.status;
+        known.workspace ||= a.workspace;
+        known.displayName ??= a.displayName;
+        known.description ??= a.description;
+        known.body ??= a.body;
+        known.avatar ??= a.avatar;
       } else agents.set(a.name, { ...a, places: [...a.places] });
     }
     const tag = tagMachines(part.host);
@@ -473,6 +485,37 @@ export function foldersForNewTask(allFolders: readonly Folder[], space: Pick<Mer
   const here = visible.filter((f) => f.host === hostId);
   const elsewhere = visible.filter((f) => f.host !== hostId && f.kind !== "folder" && !here.some((h) => h.id === f.id));
   return [...here, ...elsewhere.filter((f, i) => elsewhere.findIndex((x) => x.id === f.id) === i)];
+}
+
+/**
+ * Todos los proyectos únicos del workspace (git y carpetas locales, de todos los espacios y máquinas),
+ * deduplicados por id y priorizando los de la máquina y el espacio activos primero.
+ */
+export function workspaceProjects(
+  allFolders: readonly Folder[],
+  space: Pick<MergedSpace, "folders"> | null,
+  hostId: string | undefined,
+): Folder[] {
+  const inSpace = (f: Folder) => Boolean(space && space.folders.includes(f.key));
+  const tier = (f: Folder) => {
+    const onHost = Boolean(hostId && f.host === hostId);
+    const inActive = inSpace(f);
+    if (onHost && inActive) return 0;
+    if (onHost) return 1;
+    if (inActive) return 2;
+    return 3;
+  };
+  const ordered = allFolders
+    .map((folder, index) => ({ folder, index, rank: tier(folder) }))
+    .sort((a, b) => a.rank - b.rank || a.index - b.index);
+  const seen = new Set<string>();
+  const out: Folder[] = [];
+  for (const { folder } of ordered) {
+    if (seen.has(folder.id)) continue;
+    seen.add(folder.id);
+    out.push(folder);
+  }
+  return out;
 }
 
 /** La clave de una tarea entre máquinas: el mismo id puede repetirse en dos. */

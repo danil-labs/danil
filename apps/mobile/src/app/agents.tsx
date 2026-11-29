@@ -17,7 +17,7 @@ export default function Agents() {
   const [query, setQuery] = useState("");
   const label = (a: { name: string; displayName?: string | null }) => a.displayName || a.name;
   const agents = orderDockAgents(
-    (snapshot?.agents ?? []).filter((a) => a.workspace),
+    snapshot?.agents ?? [],
     label,
   ).filter((a) => matches(query, label(a), a.name, a.description));
 

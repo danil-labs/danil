@@ -16,6 +16,8 @@ export type ControlPlane = {
   workspaceSpaces?: (accountWorkspaceId: string) => Promise<WorkspaceSpaceCatalog | null>;
   /** Registra el espacio de una tarea recién creada en Workspaces. */
   assignTaskSpace?: (accountWorkspaceId: string, taskId: string, spaceId: string | null) => Promise<WorkspaceSpaceCatalog | null>;
+  /** Lee el logo de un workspace desde el borde (`/v1/workspaces/:id/logo`). */
+  workspaceLogo?: (logoUrl: string) => Promise<Blob | null>;
   wake: Waker;
   /** Con qué abre la flota cada sesión de relay: portador o ticket. */
   relay: RelayAuth;
@@ -40,6 +42,7 @@ export function edgeMachinesPlane(edge: EdgeControlPlane, scope: string | null =
     workspaces: () => edge.workspaces(),
     workspaceSpaces: (accountWorkspaceId) => edge.workspaceSpaces(accountWorkspaceId),
     assignTaskSpace: (accountWorkspaceId, taskId, spaceId) => edge.assignTaskSpace(accountWorkspaceId, taskId, spaceId),
+    workspaceLogo: (logoUrl) => edge.workspaceLogo(logoUrl),
     wake: (computer) => edge.wakeWithAdmission(computer),
     relay: { endpoint: edge.relayOrigin, admit: (computer) => edge.admit(computer) },
     bearerServices: false,
