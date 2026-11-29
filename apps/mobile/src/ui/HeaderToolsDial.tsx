@@ -18,7 +18,7 @@ import { useTheme } from "./theme";
 const SPRING = { damping: 18, stiffness: 280, mass: 0.75 } as const;
 const ITEM_STEP = 48;
 const BUTTON_SIZE = 44;
-const VEIL_MARGIN = 12;
+const VEIL_MARGIN = 4;
 
 export type HeaderDialAction = {
   id: string;
@@ -78,8 +78,6 @@ export function HeaderToolsDial({
     opacity: veilOpacity.value,
   }));
 
-  const veilColor = theme.dark ? "rgba(12, 12, 14, 0.4)" : "rgba(250, 250, 248, 0.4)";
-
   return (
     <View style={styles.anchor} pointerEvents="box-none">
       {veilMounted ? (
@@ -89,7 +87,7 @@ export function HeaderToolsDial({
           style={[
             styles.blurVeil,
             scrimStyle,
-            { backgroundColor: veilColor, height: ITEM_STEP * actions.length + BUTTON_SIZE + VEIL_MARGIN * 2 },
+            { height: ITEM_STEP * actions.length + BUTTON_SIZE + VEIL_MARGIN * 2 },
             Platform.OS === "web"
               ? ({ backdropFilter: "blur(4px)", WebkitBackdropFilter: "blur(4px)" } as object)
               : null,
@@ -207,8 +205,9 @@ const styles = StyleSheet.create({
     position: "absolute",
     top: -VEIL_MARGIN,
     right: -VEIL_MARGIN,
-    width: BUTTON_SIZE + 64 + VEIL_MARGIN * 2,
-    borderRadius: 32,
+    width: BUTTON_SIZE + VEIL_MARGIN * 2,
+    backgroundColor: "transparent",
+    borderRadius: (BUTTON_SIZE + VEIL_MARGIN * 2) / 2,
     zIndex: 40,
   },
   triggerBtn: {
