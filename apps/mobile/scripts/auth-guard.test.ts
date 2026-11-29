@@ -94,9 +94,29 @@ test("authRedirectTarget never loops on /signin or redirects while loading, sign
   );
 });
 
-test("taskScreenReachability distinguishes loading, missing_host, and ready", () => {
-  assert.equal(taskScreenReachability({ machinesReady: false, hasHost: false, hasView: false }), "loading");
-  assert.equal(taskScreenReachability({ machinesReady: true, hasHost: false, hasView: false }), "missing_host");
-  assert.equal(taskScreenReachability({ machinesReady: true, hasHost: true, hasView: false }), "loading");
-  assert.equal(taskScreenReachability({ machinesReady: true, hasHost: true, hasView: true }), "ready");
+test("taskScreenReachability distinguishes boot/pending enumeration from confirmed missing host", () => {
+  // Account+pairing ready, but machine enumeration still in progress -> must stay loading (never flash unavailable)
+  assert.equal(
+    taskScreenReachability({ machinesReady: true, contextReady: false, fleet: "loading", hasHost: false, hasView: false }),
+    "loading",
+  );
+  // Transient fleet error -> stays loading while retrying instead of claiming missing
+  assert.equal(
+    taskScreenReachability({ machinesReady: true, contextReady: true, fleet: "error", hasHost: false, hasView: false }),
+    "loading",
+  );
+  // Enumeration settled ok and host absent -> confirmed missing_host
+  assert.equal(
+    taskScreenReachability({ machinesReady: true, contextReady: true, fleet: "ok", hasHost: false, hasView: false }),
+    "missing_host",
+  );
+  // Host present while loading view -> loading; once view arrives -> ready
+  assert.equal(
+    taskScreenReachability({ machinesReady: true, contextReady: true, fleet: "ok", hasHost: true, hasView: false }),
+    "loading",
+  );
+  assert.equal(
+    taskScreenReachability({ machinesReady: true, contextReady: true, fleet: "ok", hasHost: true, hasView: true }),
+    "ready",
+  );
 });

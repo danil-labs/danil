@@ -96,7 +96,7 @@ export default function TaskScreen() {
   const params = useLocalSearchParams<{ host: string; workspace: string; folder: string; id: string }>();
   const { workspace, id } = params;
   const folder = params.folder === "_" ? "" : params.folder;
-  const { ready: machinesReady, attention, hosts, hostOf, subscribe, setOpenTask, titleOf, registry } = useMachines();
+  const { ready: machinesReady, contextReady, fleet, attention, hosts, hostOf, subscribe, setOpenTask, titleOf, registry } = useMachines();
   const { getToken, plane } = useAccount();
   const accountBackground = registry?.find((w) => w.id === workspace)?.background_url ?? null;
   const host = hostOf(params.host);
@@ -744,7 +744,7 @@ export default function TaskScreen() {
     return next;
   }), []);
   const cached = cachedNote ? <Text style={[styles.banner, { color: theme.textMuted, backgroundColor: theme.muted }]}>{cachedNote}</Text> : undefined;
-  const reachability = taskScreenReachability({ machinesReady, hasHost: Boolean(host), hasView: Boolean(view) });
+  const reachability = taskScreenReachability({ machinesReady, contextReady, fleet, hasHost: Boolean(host), hasView: Boolean(view) });
   const liveWorkRunning = running && [...thread.lines, ...liveLines].some((line) => line.kind === "work" && line.live);
   const liveFooter = (
           <View style={styles.footer}>

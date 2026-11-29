@@ -25,18 +25,24 @@ export function authRedirectTarget(state: {
   return "/signin";
 }
 
+export type TaskScreenFleet = "loading" | "ok" | "license" | "no_account" | "error" | "signed_out";
 export type TaskScreenReachability = "loading" | "ready" | "missing_host";
 
 /**
- * Classifies the body state of `/task/[host]/[workspace]/[folder]/[id]` so an
- * unreachable or stale machine never leaves the screen trapped in an empty void.
+ * Classifies the body state of `/task/[host]/[workspace]/[folder]/[id]`:
+ * only reports `missing_host` after machine enumeration (`contextReady` + settled
+ * non-error fleet) confirms the machine is genuinely absent from the session.
  */
 export function taskScreenReachability(state: {
   machinesReady: boolean;
+  contextReady: boolean;
+  fleet: TaskScreenFleet;
   hasHost: boolean;
   hasView: boolean;
 }): TaskScreenReachability {
   if (state.hasView) return "ready";
-  if (!state.machinesReady) return "loading";
-  return state.hasHost ? "loading" : "missing_host";
+  if (state.hasHost) return "loading";
+  if (!state.machinesReady || !state.contextReady) return "loading";
+  if (state.fleet === "loading" || state.fleet === "signed_out" || state.fleet === "error") return "loading";
+  return "missing_host";
 }
