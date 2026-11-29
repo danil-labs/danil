@@ -51,7 +51,17 @@ export function TaskSubtasksSheet({
                 testID={`subtask-sheet-${task.id}`}
                 title={taskTitle(lang, task) || task.id}
                 subtitle={subtitle || undefined}
-                leading={<TaskMark state={card.state} />}
+                leading={
+                  <TaskMark
+                    state={card.state}
+                    identity={{
+                      agent: card.agent,
+                      provider: card.mark ?? card.provider ?? task.provider ?? null,
+                      host: task.host,
+                      folder: task.folder,
+                    }}
+                  />
+                }
                 trailing={<Text style={[styles.when, { color: theme.textMuted }]}>{when}</Text>}
                 onPress={() => {
                   onClose();
