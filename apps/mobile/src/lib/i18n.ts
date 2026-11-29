@@ -18,7 +18,7 @@ const es = {
   "github.empty": "Instala Danil en una cuenta de GitHub para elegir repositorios.",
   "github.refresh": "Actualizar estado",
   "github.disconnect": "Desconectar GitHub",
-  "github.disconnect_confirm": "Se revocará el acceso de GitHub para este workspace.",
+  "github.disconnect_confirm": "Se revocará el acceso de GitHub en todas tus máquinas y workspaces.",
   "github.cancel": "Cancelar",
 
   "attention.demo_mode": "Explorar demostración · sin datos reales",
@@ -674,7 +674,7 @@ const en: Record<Key, string> = {
   "github.empty": "Install Danil on a GitHub account to choose repositories.",
   "github.refresh": "Refresh status",
   "github.disconnect": "Disconnect GitHub",
-  "github.disconnect_confirm": "GitHub access for this workspace will be revoked.",
+  "github.disconnect_confirm": "GitHub access will be revoked on all your machines and workspaces.",
   "github.cancel": "Cancel",
 
   "attention.demo_mode": "Explore demo · no real data",

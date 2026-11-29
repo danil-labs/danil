@@ -72,17 +72,25 @@ async function call<T>(source: GithubSource, method: string, path: string, read:
   }
 }
 
-/** `GET /v1/credentials/github` o `github_account_status`. */
+/** Solo una página de GitHub se abre: lo demás se lee como ausente. */
+const githubUrl = (v: unknown): string | null => {
+  const url = str(v);
+  return url && url.startsWith("https://github.com/") ? url : null;
+};
+
+/** `GET /v1/credentials/github` o `github_account_status`. Sin `login` no hay cuenta, diga lo que diga `connected`. */
 export function githubStatusOf(raw: unknown): GithubStatus {
   if (!isObj(raw)) throw new Error("bad_github_status");
-  const connected = raw.connected === true;
+  const login = str(raw.login);
+  const connected = raw.connected === true && login !== null;
+  const status = raw.status === "active" || raw.status === "reauthorize" ? raw.status : null;
   return {
     connected,
-    status: !connected ? null : raw.status === "reauthorize" ? "reauthorize" : "active",
-    login: str(raw.login),
+    status: connected ? status : null,
+    login,
     avatar: str(raw.avatar),
     version: num(raw.version),
-    install_url: str(raw.install_url),
+    install_url: githubUrl(raw.install_url),
   };
 }
 
@@ -98,11 +106,11 @@ export function githubInstallationsOf(raw: unknown): GithubInstallations {
         installation_id: i.installation_id as number,
         account: { login: str(account.login) ?? (i.key as string), type: str(account.type), avatar: str(account.avatar) },
         repository_selection: selection,
-        html_url: str(i.html_url),
+        html_url: githubUrl(i.html_url),
       },
     ];
   });
-  return { installations, install_url: str(raw.install_url) };
+  return { installations, install_url: githubUrl(raw.install_url) };
 }
 
 export function githubAuthorizeOf(raw: unknown): GithubAuthorize {

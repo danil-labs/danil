@@ -9,6 +9,7 @@ RETIRED = re.compile(
     r"workspaces/[^\s\x22\x27`]+/(?:free-router-consent|danil-workspace)\b)"
     # GitHub por workspace pasó a `/v1/credentials/github*`: literal, `${...}` o concatenado con `+`.
     r"|/v1/workspaces/(?:\$\{[^}]*\}|[^\s\x22\x27`/]+)/github\b"
+    r"|\bworkspaces/\$\{[^}]*\}/github\b"
     r"|/v1/workspaces/[\x22\x27`]\s*\+.*?\+\s*[\x22\x27`]/github\b"
     r"|/auth/account/business\b|\bsupabase\.auth\b|@supabase/supabase-js"
 )

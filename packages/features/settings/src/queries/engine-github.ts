@@ -1,14 +1,6 @@
 import { callEngine, type InvokeArgs, type InvokeOptions } from "../../../../engine-client/src/client.ts";
 export { githubAuthorizeOf, githubInstallationsOf, githubStatusOf } from "../../../../platform-client/src/github.ts";
 
-export function accountCredentialRemoveMachine<res = unknown>(args?: InvokeArgs, options?: InvokeOptions): Promise<res> {
-  return callEngine<res>("account_credential_remove_machine", args, options);
-}
-
-export function accountCredentialRestoreMachine<res = unknown>(args?: InvokeArgs, options?: InvokeOptions): Promise<res> {
-  return callEngine<res>("account_credential_restore_machine", args, options);
-}
-
 export function danilAccountRefresh<res = unknown>(args?: InvokeArgs, options?: InvokeOptions): Promise<res> {
   return callEngine<res>("danil_account_refresh", args, options);
 }
