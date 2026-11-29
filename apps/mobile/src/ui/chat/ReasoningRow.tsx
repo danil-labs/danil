@@ -100,7 +100,7 @@ const styles = StyleSheet.create({
     borderRadius: 6,
   },
   icon: { width: 14, height: 14, alignItems: "center", justifyContent: "center" },
-  label: { flexShrink: 1, fontSize: TEXT.ui, lineHeight: 18, fontWeight: "500" },
+  label: { flexShrink: 1, fontSize: TEXT.ui, lineHeight: 18, fontWeight: "500", textAlign: "left" },
   duration: { flexShrink: 0, fontSize: TEXT.label, fontVariant: ["tabular-nums"] },
   body: {
     marginTop: 4,

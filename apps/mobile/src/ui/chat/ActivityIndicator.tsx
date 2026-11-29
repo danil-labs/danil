@@ -232,6 +232,7 @@ const styles = StyleSheet.create({
     fontSize: TEXT.ui,
     lineHeight: 19,
     fontWeight: "500",
+    textAlign: "left",
     flexShrink: 1,
   },
   captionWeb: {
