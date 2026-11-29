@@ -22,7 +22,7 @@ import type { SidebarProps } from "./sidebar-rows";
 // El catálogo conserva su carga perezosa al situarse sobre las tareas.
 const AgentDock = lazy(() => import("./AgentDock"));
 
-/** Secciones expandidas del riel izquierdo (proyectos, agentes, tareas y plugins registrados). */
+/** Secciones expandidas del riel izquierdo (Danil Bots, proyectos, tareas y plugins registrados). */
 export function SidebarSections(props: {
   sidebar: SidebarProps;
   secciones: ResolvedRailSection[];

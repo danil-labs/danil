@@ -52,6 +52,7 @@ const es = {
   "shell.sidebar.view.no_folder": "Sin carpeta",
   "shell.sidebar.view.no_agent": "Sin agente",
   "shell.sidebar.view.this_machine": "Esta máquina",
+  "shell.agent_dock.team": "Danil Bots",
   "shell.agent_dock.title": "Agentes",
   "shell.agent_dock.see_all": "Ver todos",
   "shell.agent_dock.see_tasks": "Ver sus tareas",

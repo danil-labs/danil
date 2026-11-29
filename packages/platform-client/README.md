@@ -18,7 +18,7 @@ Exporta desde `src/client.ts` y los módulos de dominio en `src/`:
 - Módulos incorporados en F4.4 (retirando las dependencias hacia `@terminus/computers` y `apps/desktop/src/**`):
   - `edge.ts`: transporte HTTP web por cookie HttpOnly y CSRF (`edgeTransport`, `edgeIdentity`, `EdgeTransport`, `EdgeDeployment`, `EdgeError`, `EdgePerson`, `personOf`).
   - `organizations.ts`: selector tolerante de organización sobre `/v1/identity/organizations` y `select` (`createOrganizationSelection`, `announcesOrganizations`, `isOrganizationSelectionRequired`, tipos `Organization`, `OrganizationSource`, `OrganizationState`, `OrganizationSelection`).
-  - `github.ts`: conexión de GitHub por workspace en `/v1/workspaces/{id}/github*` y revocación/restauración por máquina (`githubStatus`, `githubAuthorize`, `githubInstallations`, `setGithubAreas`, `disconnectGithub`, `removeGithubMachine`, `restoreGithubMachine` y lectores).
+  - `github.ts`: GitHub de la persona en `/v1/credentials/github*` (`platform/credentials-v1`, sin workspace): `githubStatus`, `githubAuthorize`, `githubInstallations`, `disconnectGithub` y sus lectores.
   - `capabilities.ts`: lectura tolerante de `GET /v1/capabilities` (`capabilityList`, `announces`, `mayCall`, `CapabilityList`).
   - `space-order.ts`: orden compartido de spaces del workspace vía `PATCH /v1/workspaces/{id}` (`spaceOrder`, `arrangeSpaces`, `createSpaceOrderSource`, `SpaceOrderSource`).
   - `workspace-assets.ts` (assets de workspace): contrato `WorkspaceAssetsSource`, `WorkspaceAssetKind` (`logo` | `background`) y `AccountChatBackground`.
@@ -39,7 +39,7 @@ Exporta desde `src/client.ts` y los módulos de dominio en `src/`:
   - `/v1/capabilities`
   - `/v1/credits/balance`, `/v1/credits/transactions`, `/v1/credits/purchases*`, `/v1/billing/*`
   - Dominio identidad: `/v1/identity/contexts`, `/v1/identity/csrf`, `/v1/identity/login`, `/v1/identity/logout`, `/v1/identity/me`, `/v1/identity/organizations`, `/v1/identity/organizations/select`, `/v1/identity/sessions`, `/v1/identity/sessions/catalog`
-  - Dominio workspaces: `/v1/workspaces`, `/v1/workspaces/{id}`, `/v1/workspaces/{id}/spaces`, `/v1/workspaces/{id}/memory/*`, `/v1/workspaces/{id}/github*`, `/v1/workspaces/adopt`, `/v1/workspaces/adopt/challenge`, `/v1/workspaces/promo/redeem`, `/v1/workspaces/select`
+  - Dominio workspaces: `/v1/workspaces`, `/v1/workspaces/{id}`, `/v1/workspaces/{id}/spaces`, `/v1/workspaces/{id}/memory/*`, `/v1/workspaces/adopt`, `/v1/workspaces/adopt/challenge`, `/v1/workspaces/promo/redeem`, `/v1/workspaces/select`
   - Dominio máquinas: `/v1/machines`, `/v1/machines/{id}`, `/v1/machines/{id}/start`, `/v1/machines/{id}/tickets`, `/v1/operations/{id}`
   - Dominio credenciales y conexiones: `/v1/credentials/workspaces/{ws}/accounts*`, `/v1/connections*`
 - Cabecera `Idempotency-Key` en toda escritura: `edgeUntil`, `/v1/machines` (start y tickets), billing y las cuatro escrituras de `/v1/credentials/workspaces/{ws}/accounts` (`PUT`, `DELETE`, `DELETE …/machines/{machine}`, `POST …/restore`). Quien reintenta repite la misma llave.

@@ -42,6 +42,7 @@ export const en: Record<WordKey, Word> = {
   "shell.sidebar.view.no_folder": "No folder",
   "shell.sidebar.view.no_agent": "No agent",
   "shell.sidebar.view.this_machine": "This machine",
+  "shell.agent_dock.team": "Danil Bots",
   "shell.agent_dock.title": "Agents",
   "shell.agent_dock.see_all": "See all",
   "shell.agent_dock.see_tasks": "See their tasks",

@@ -80,11 +80,16 @@ export function errorCodeOf(body: unknown): string | undefined {
 /** A dónde hablar y con qué token: el JWT en la web, el token de cliente en la ventana. */
 export type BearerSource = { endpoint: string; getToken: () => Promise<string>; fetch?: Fetch };
 
-/** La llamada con su token y el cuerpo ya leído; `null` si no hubo red o token. Cada cliente decide qué significa cada estado. */
+/**
+ * La llamada con su token y el cuerpo ya leído; `null` si no hubo red o token. Cada cliente decide qué significa cada estado.
+ * Un token vacío es la sesión por cookie (`webCredentialSource`): no se manda `Authorization`, porque el borde
+ * rechaza con `401 invalid_session` cualquier portador que llegue junto con la cookie.
+ */
 export async function bearerCall(source: BearerSource, method: string, path: string, body?: unknown, extra: Record<string, string> = {}) {
   try {
     if (isRetiredComputersEndpoint(source.endpoint)) return null;
-    const headers: Record<string, string> = { ...extra, authorization: `Bearer ${await source.getToken()}` };
+    const token = await source.getToken();
+    const headers: Record<string, string> = token ? { ...extra, authorization: `Bearer ${token}` } : { ...extra };
     if (body !== undefined) headers["content-type"] = "application/json";
     const response = await (source.fetch ?? globalFetch)(apiUrl(source.endpoint, path), { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
     return { status: response.status, ok: response.ok, json: await response.json().catch(() => null) };

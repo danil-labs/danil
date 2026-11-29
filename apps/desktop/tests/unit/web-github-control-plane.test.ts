@@ -18,17 +18,17 @@ test("webEdgeGithubAccount routes github_account_* commands over EdgeTransport w
   const transport: EdgeTransport = {
     call: async (path) => {
       calls.push({ method: "GET", path });
-      if (path === "workspaces/ws_1/github") {
-        return new Response(JSON.stringify({ connected: false, credential: null, install_url: "https://github.com/apps/danil" }), { status: 200 });
+      if (path === "credentials/github") {
+        return new Response(JSON.stringify({ connected: false, status: null, login: null, avatar: null, version: null, install_url: "https://github.com/apps/danil" }), { status: 200 });
       }
-      if (path === "workspaces/ws_1/github/installations") {
-        return new Response(JSON.stringify({ installations: [], install_url: null, install_pending: false }), { status: 200 });
+      if (path === "credentials/github/installations") {
+        return new Response(JSON.stringify({ installations: [], install_url: null }), { status: 200 });
       }
       return new Response(null, { status: 404 });
     },
     mutation: async (path, init) => {
       calls.push({ method: init?.method ?? "POST", path, body: typeof init?.body === "string" ? init.body : undefined });
-      if (path === "workspaces/ws_1/github/authorize") {
+      if (path === "credentials/github/authorize") {
         return new Response(JSON.stringify({ url: "https://github.com/login/oauth/authorize", expires_at: null, opened: false }), { status: 200 });
       }
       return new Response(null, { status: 204 });
@@ -54,7 +54,7 @@ test("webEdgeGithubAccount routes github_account_* commands over EdgeTransport w
 
   const auth = await web.handle("github_account_authorize", { scope: "ws_1" }) as { url: string };
   assert.equal(auth.url, "https://github.com/login/oauth/authorize");
-  const authCall = calls.find((c) => c.path === "workspaces/ws_1/github/authorize");
+  const authCall = calls.find((c) => c.path === "credentials/github/authorize");
   const authBody = JSON.parse(authCall?.body ?? "{}") as { return_to?: string };
   assert.equal(authBody.return_to, "https://beta.danil.ai/terminus/");
 

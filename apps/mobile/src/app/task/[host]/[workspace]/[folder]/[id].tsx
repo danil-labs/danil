@@ -32,7 +32,7 @@ import {
   taskDefaults,
 } from "../../../../../lib/engine";
 import { HostError } from "../../../../../lib/hosts";
-import { type ChatLine, type Line, type LivePiece, type WorkLine, applyLive, lineMatches, liveAfterRead, runClock, savesLive, workRuns } from "../../../../../lib/steps";
+import { type ChatLine, type Line, type LivePiece, type WorkLine, applyLive, lineMatches, liveAfterRead, runClock, runningStep, savesLive, workRuns } from "../../../../../lib/steps";
 import { failureGesture, failureKey, failureSentence, isInterruption, retryTarget } from "../../../../../lib/failureNotice";
 import { QueueMemory, steerMemory, steerNotice, steerRefusal } from "../../../../../lib/steer";
 import { handoverGate, livePending, sendWithHandover, type PendingHandover } from "../../../../../lib/handover";
@@ -723,12 +723,13 @@ export default function TaskScreen() {
     return next;
   }), []);
   const cached = cachedNote ? <Text style={[styles.banner, { color: theme.textMuted, backgroundColor: theme.muted }]}>{cachedNote}</Text> : undefined;
+  const liveWorkRunning = running && liveLines.some((line) => line.kind === "work" && line.live) && Boolean(runningStep(lastRun));
   const liveFooter = (
           <View style={styles.footer}>
             {liveLines.map((line) => (
               <Row key={line.key} line={line} theme={theme} needle={needle} paused={waiting} onOpen={openWork} streaming={line.key === "live"} reasoningOpen={reasoning.has(line.key)} onToggleReasoning={toggleReasoning} />
             ))}
-            {running && !streaming ? <TurnStatus run={lastRun} since={since} waiting={waiting} /> : null}
+            {waiting || (running && !streaming && !liveWorkRunning) ? <TurnStatus run={lastRun} since={since} waiting={waiting} /> : null}
             {pending && waking ? <Bubble line={{ key: "pending", kind: "message", role: "user", text: pending, images: [], attachments: [] }} theme={theme} /> : null}
             {wakingNote ? <Text style={{ color: theme.textMuted }}>{wakingNote}</Text> : null}
             {asleepNote ? <Text style={{ color: theme.textMuted }}>{asleepNote}</Text> : null}

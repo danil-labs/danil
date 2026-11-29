@@ -96,6 +96,7 @@ export default function RootLayout() {
         >
           <Stack.Screen name="(home)" options={{ headerShown: false }} />
           <Stack.Screen name="workspaces" options={{ headerShown: false }} />
+          <Stack.Screen name="task/[host]/[workspace]/[folder]/[id]" options={{ headerShown: false }} />
           <Stack.Screen
             name="filter"
             options={{ presentation: "formSheet", sheetAllowedDetents: [0.6, 0.95], sheetGrabberVisible: true, title: w("shell.sidebar.view.trigger") }}

@@ -10,7 +10,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { AccountWorkspace } from "@terminus/computers";
 import { delegatedOf } from "@terminus/tasks";
-import { type Folder, foldersForNewTask, mergeSnapshots, taskInSpace, tasksOf, wakeableStoppedHosts, withAccountFolders, withSpaceCatalog, workspaceEntries } from "../src/lib/engine.ts";
+import { type Folder, foldersForNewTask, mergeSnapshots, taskInSpace, tasksOf, wakeableStoppedHosts, withAccountFolders, withSpaceCatalog, workspaceEntries, workspaceProjects } from "../src/lib/engine.ts";
 
 const REGISTRY: AccountWorkspace[] = [
   {
@@ -211,4 +211,95 @@ test("wakeableStoppedHosts elige solo VMs administradas apagadas o arrancando qu
   ];
   assert.deepEqual(wakeableStoppedHosts(hosts).map((h) => h.id), ["mch_nube", "mch_starting"]);
   assert.deepEqual(wakeableStoppedHosts(hosts, new Set(["mch_nube", "mch_starting"])).map((h) => h.id), []);
+});
+
+test("si la máquina solo devuelve el id del workspace como nombre, prevalece el nombre del catálogo", () => {
+  const list = workspaceEntries(
+    HOSTS,
+    { cmp_vm: [{ id: "w1", name: "w1" }], cmp_mac: null },
+    REGISTRY,
+  );
+  assert.deepEqual(list.map((w) => [w.id, w.name]), [["w1", "Producto"]]);
+});
+
+test("workspaceProjects conserva todos los proyectos únicos del workspace (git y carpetas, en todos los espacios)", () => {
+  const all: Folder[] = [
+    { id: "f1", name: "Notas", kind: "folder", key: "vm1/f1", host: "vm1" },
+    { id: "f2", name: "Repo", kind: "git", key: "vm1/f2", host: "vm1" },
+    { id: "f3", name: "RemotaGit", kind: "git", key: "mac1/f3", host: "mac1" },
+    { id: "f4", name: "RemotaLocal", kind: "folder", key: "mac1/f4", host: "mac1" },
+    { id: "f2", name: "RepoDup", kind: "git", key: "mac1/f2", host: "mac1" },
+  ];
+  assert.deepEqual(
+    workspaceProjects(all, { folders: ["vm1/f2"] }, "vm1").map((f) => f.key),
+    ["vm1/f2", "vm1/f1", "mac1/f3", "mac1/f4"],
+    "prioriza el espacio y la máquina activos pero no oculta ningún proyecto del workspace",
+  );
+  assert.deepEqual(
+    workspaceProjects(all, { folders: ["vm1/f2"] }, undefined).map((f) => f.key),
+    ["vm1/f2", "vm1/f1", "mac1/f3", "mac1/f4"],
+    "sin máquina elegida (drawer) tampoco oculta carpetas no-git ni otros espacios",
+  );
+});
+
+test("mergeSnapshots conserva metadatos de agentes al combinar máquinas", () => {
+  const merged = mergeSnapshots(
+    [
+      {
+        host: "vm1",
+        folders: [],
+        spaces: [],
+        tasks: [],
+        delegated: [],
+        agents: [
+          {
+            name: "architect",
+            description: null,
+            body: null,
+            avatar: null,
+            displayName: null,
+            workspace: false,
+            status: "asleep",
+            liveTasks: 0,
+            minutesSinceLastTurn: null,
+            places: [{ host: "vm1", folder: "repo-a", body: null, avatar: null }],
+          },
+        ],
+        live: new Set(),
+        providers: [],
+        cachedAt: null,
+      },
+      {
+        host: "mac1",
+        folders: [],
+        spaces: [],
+        tasks: [],
+        delegated: [],
+        agents: [
+          {
+            name: "architect",
+            description: "Fronteras del sistema",
+            body: "fox",
+            avatar: "data:image/png;base64,abc",
+            displayName: "Arquitecto",
+            workspace: true,
+            status: "working",
+            liveTasks: 2,
+            minutesSinceLastTurn: 0,
+            places: [{ host: "mac1", folder: "", body: "fox", avatar: "data:image/png;base64,abc" }],
+          },
+        ],
+        live: new Set(),
+        providers: [],
+        cachedAt: null,
+      },
+    ],
+    () => null,
+  );
+  assert.equal(merged.agents.length, 1);
+  assert.equal(merged.agents[0].displayName, "Arquitecto");
+  assert.equal(merged.agents[0].description, "Fronteras del sistema");
+  assert.equal(merged.agents[0].workspace, true);
+  assert.equal(merged.agents[0].status, "working");
+  assert.equal(merged.agents[0].liveTasks, 2);
 });

@@ -1,15 +1,16 @@
 import { STATUS_LABELS, TEXT } from "@terminus/design";
 import { stepCounts, commandSummary, commandSource, readableToolName, toolSource, type CommandSource, type ToolSource } from "@terminus/chat";
 import { type ComponentRef, type ReactNode, memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ActivityIndicator, type LayoutChangeEvent, type NativeScrollEvent, type NativeSyntheticEvent, Platform, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { type NativeScrollEvent, type NativeSyntheticEvent, Platform, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { OPENED, type Follow, type Metrics, measuredFollow, shouldStick } from "../../lib/follow";
 import { lang, t, w } from "../../lib/i18n";
-import { type Line, type Step, type StepRow, type WorkLine, type WorkRun, elapsed, fileName, hitOf, opensBody, rowAccessibilityLabel, runningStep, showsVerb, statusCommandMark, statusNamesStep, workFocus } from "../../lib/steps";
+import { type Line, type Step, type StepRow, type WorkLine, type WorkRun, elapsed, fileName, groupSteps, hitOf, opensBody, rowAccessibilityLabel, runningStep, showsVerb, statusCommandMark, statusNamesStep, workFocus } from "../../lib/steps";
 import type { WorkSheetState } from "../../lib/workSheet";
 import { ToolBrandMark } from "../BrandMark";
 import { Icon, type IconName } from "../Icon";
 import { PermissionCard } from "../PermissionCard";
 import { type Theme, useTheme } from "../theme";
+import { ActivityCaption, ActivityDots, reasoningHeadline } from "./ActivityIndicator";
 
 const MONO = Platform.select({ ios: "Menlo", default: "monospace" });
 
@@ -126,11 +127,26 @@ function Marked({ text, needle, theme }: { text: string; needle: string; theme: 
   return out;
 }
 
-/** El grupo en el chat: un resumen que abre la hoja. Con lo buscado adentro, enseña la coincidencia y lleva a ella. */
+const NOOP_LAYOUT = () => {};
+
+/** El grupo de actividad en el chat, igual que en escritorio: desplegable en línea con riel vertical y narración viva. */
 export const WorkGroup = memo(function WorkGroup({ line, needle, paused, onOpen }: { line: WorkLine; needle: string; paused: boolean; onOpen: (line: WorkLine, at: number, find: string | null) => void }) {
   const theme = useTheme();
+  const [open, setOpen] = useState(false);
+  const [expandedRows, setExpandedRows] = useState<ReadonlySet<string>>(() => new Set());
+  const toggleRow = useCallback((id: string) => setExpandedRows((now) => {
+    const next = new Set(now);
+    if (!next.delete(id)) next.add(id);
+    return next;
+  }), []);
   const spinning = line.live && !paused;
+  const activeStep = spinning ? line.steps.findLast((step) => step.running) ?? null : null;
+  const activeLabel = activeStep ? runningLabel(activeStep) : null;
+  const activeText = activeLabel
+    ? `${activeLabel.origin ? `${activeLabel.origin.label} · ` : ""}${activeLabel.verb}${activeLabel.subject ? ` ${activeLabel.subject}` : ""}`
+    : null;
   const summary = workSummary(line.steps, spinning);
+  const rows = useMemo(() => (open ? groupSteps(line.steps) : []), [open, line.steps]);
   const hit = needle ? hitOf(line, needle) : null;
   const duration = !line.live && line.durationMs !== null ? formatDuration(line.durationMs) : null;
   return (
@@ -138,15 +154,46 @@ export const WorkGroup = memo(function WorkGroup({ line, needle, paused, onOpen 
       <Pressable
         testID="work-group"
         accessibilityRole="button"
-        accessibilityLabel={duration ? `${summary}, ${w("chat.work.duration", { duration })}` : summary}
-        onPress={() => onOpen(line, line.at, null)}
+        accessibilityState={{ expanded: open }}
+        accessibilityLabel={duration ? `${summary}, ${w("chat.work.duration", { duration })}` : (activeText ?? summary)}
+        onPress={() => setOpen((prev) => !prev)}
         style={({ pressed }) => [styles.head, pressed ? { backgroundColor: theme.muted } : null]}
       >
-        <Icon name="chevron-right" size={14} color={theme.textMuted} />
-        {spinning ? <ActivityIndicator size="small" color={theme.primary} style={styles.spinner} /> : null}
-        <Text numberOfLines={2} style={[styles.summary, { color: theme.textMuted }]}>{summary}</Text>
+        {spinning ? <ActivityDots active size={15} /> : null}
+        {spinning ? (
+          <ActivityCaption active text={activeText ?? summary} numberOfLines={2} style={styles.summary} />
+        ) : (
+          <Text numberOfLines={2} style={[styles.summary, { color: theme.textMuted }]}>{summary}</Text>
+        )}
         {duration ? <Text style={[styles.duration, { color: theme.textMuted }]}>{duration}</Text> : null}
+        <Icon name={open ? "chevron-down" : "chevron-right"} size={13} color={theme.textMuted} />
       </Pressable>
+      {open ? (
+        <View style={[styles.inlineRail, { borderLeftColor: theme.border }]}>
+          {rows.map((row, idx) => {
+            const first = row.steps[0];
+            const rowId = `${row.kind}:${first.target ?? first.name}:${idx}`;
+            return (
+              <WorkRow
+                key={rowId}
+                id={rowId}
+                row={row}
+                open={expandedRows.has(rowId)}
+                full={expandedRows.has(`${rowId}\nfull`)}
+                needle={needle}
+                onToggle={toggleRow}
+                onLayout={NOOP_LAYOUT}
+                theme={theme}
+                compact
+              />
+            );
+          })}
+          <Pressable testID="work-details" accessibilityRole="button" onPress={() => onOpen(line, line.at, null)} style={styles.head}>
+            <Text style={[styles.summary, { color: theme.textMuted }]}>{t("chat.work.details")}</Text>
+            <Icon name="chevron-right" size={13} color={theme.textMuted} />
+          </Pressable>
+        </View>
+      ) : null}
       {hit ? (
         <Pressable accessibilityRole="button" testID="work-hit" onPress={() => onOpen(line, hit.at, needle)} style={styles.hit}>
           <Text numberOfLines={1} style={[styles.mono, { color: theme.textMuted }]}>
@@ -158,14 +205,15 @@ export const WorkGroup = memo(function WorkGroup({ line, needle, paused, onOpen 
   );
 });
 
-/** Lo que el agente pensó en el turno, plegado: el mismo lenguaje que una fila de trabajo. */
+/** Lo que el agente pensó en el turno, plegado: el mismo lenguaje que en el escritorio (`Razonó` / titular vivo). */
 export const ReasoningRow = memo(function ReasoningRow({ line, open, onToggle }: { line: Extract<Line, { kind: "reasoning" }>; open: boolean; onToggle: (key: string) => void }) {
   const theme = useTheme();
+  const headline = line.live ? reasoningHeadline(line.text) : null;
   const summary = line.live
-    ? t("chat.reasoning.thinking")
+    ? (headline ?? t("chat.reasoning.thinking"))
     : line.durationMs !== null
-      ? t("chat.reasoning.summary", { duration: formatDuration(line.durationMs) })
-      : t("chat.reasoning.title");
+      ? t("chat.reasoning.row_duration", { duration: formatDuration(line.durationMs) })
+      : t("chat.reasoning.row");
   return (
     <View style={styles.group}>
       <Pressable
@@ -176,8 +224,17 @@ export const ReasoningRow = memo(function ReasoningRow({ line, open, onToggle }:
         onPress={() => onToggle(line.key)}
         style={({ pressed }) => [styles.head, pressed ? { backgroundColor: theme.muted } : null]}
       >
-        <View style={open ? styles.chevronOpen : null}><Icon name="chevron-right" size={12} color={theme.textMuted} /></View>
-        <Text numberOfLines={2} style={[styles.summary, { color: theme.textMuted }]}>{summary}</Text>
+        {line.live ? (
+          <ActivityDots active size={15} />
+        ) : (
+          <Icon name="brain" size={14} color={theme.textMuted} />
+        )}
+        {line.live ? (
+          <ActivityCaption active thinking={!headline} text={headline ?? undefined} numberOfLines={1} style={styles.summary} />
+        ) : (
+          <Text numberOfLines={2} style={[styles.summary, { color: theme.textMuted }]}>{summary}</Text>
+        )}
+        <Icon name={open ? "chevron-down" : "chevron-right"} size={13} color={theme.textMuted} />
       </Pressable>
       {open ? (
         <View style={[styles.body, { borderLeftColor: theme.border }]}>
@@ -188,7 +245,7 @@ export const ReasoningRow = memo(function ReasoningRow({ line, open, onToggle }:
   );
 });
 
-/** Qué corre y cuánto lleva. El segundero vive aquí: que avance no repinta la conversación. */
+/** Qué corre y cuánto lleva, con el mismo indicador orbital y verbos rotativos del escritorio. */
 export function TurnStatus({ run, since, waiting, rowsVisible = false }: { run: WorkRun | undefined; since: number | null; waiting: boolean; rowsVisible?: boolean }) {
   const theme = useTheme();
   const [now, setNow] = useState(Date.now);
@@ -209,10 +266,11 @@ export function TurnStatus({ run, since, waiting, rowsVisible = false }: { run: 
       </View>
     );
   }
+  const activeCaption = label ? `${label.origin ? `${label.origin.label} · ` : ""}${label.verb}` : undefined;
   return (
     <View style={styles.status} accessibilityRole="text" testID="turn-status">
-      <View style={[styles.dot, { backgroundColor: theme.primary }]} />
-      <Text style={[styles.statusText, { color: theme.textMuted, flexShrink: 0 }]}>{label?.origin ? `${label.origin.label} · ` : ""}{label ? label.verb : `${t("state.working")}…`}</Text>
+      <ActivityDots active size={15} />
+      <ActivityCaption active thinking={!label} text={activeCaption} style={{ flexShrink: subject ? 0 : 1 }} />
       {mark ? <View style={styles.icon} accessible accessibilityRole="image" accessibilityLabel={mark.label}><ToolBrandMark server={mark.mark} size={14} color={theme.textMuted} /></View> : null}
       {subject ? <Text numberOfLines={1} style={[styles.mono, { flexShrink: 1, color: theme.textMuted }]}>{subject}</Text> : null}
       {since !== null ? <Text style={[styles.duration, { color: theme.textMuted }]}>{`· ${formatDuration(elapsed(since, Math.max(now, Date.now())))}`}</Text> : null}
@@ -222,7 +280,7 @@ export function TurnStatus({ run, since, waiting, rowsVisible = false }: { run: 
 
 const isLongBody = (text: string) => text.split("\n").length > 6 || text.length > 260;
 
-const WorkRow = memo(function WorkRow({ row, id, open, full, needle, onToggle, onLayout, theme }: { row: StepRow; id: string; open: boolean; full: boolean; needle: string; onToggle: (id: string) => void; onLayout: (id: string, y: number) => void; theme: Theme }) {
+const WorkRow = memo(function WorkRow({ row, id, open, full, needle, onToggle, onLayout, theme, compact = false }: { row: StepRow; id: string; open: boolean; full: boolean; needle: string; onToggle: (id: string) => void; onLayout: (id: string, y: number) => void; theme: Theme; compact?: boolean }) {
   const { verb, subject, origin, command } = rowLabel(row);
   const failed = row.steps.some((step) => step.ok === false);
   const running = row.steps.some((step) => step.running);
@@ -230,11 +288,12 @@ const WorkRow = memo(function WorkRow({ row, id, open, full, needle, onToggle, o
   const a11y = rowAccessibilityLabel(row, verb, command?.label, failed ? w("chat.timeline.failed") : undefined);
   const target = row.steps[0].target ?? "";
   const long = isLongBody(target);
+  const rowStyle = compact ? styles.compactRow : [styles.row, { borderBottomColor: theme.border }];
   const head = (
     <>
       {canOpen ? <View style={open ? styles.chevronOpen : null}><Icon name="chevron-right" size={12} color={theme.textMuted} /></View> : <View style={styles.chevronGap} />}
       {running ? (
-        <ActivityIndicator size="small" color={theme.primary} style={styles.spinner} />
+        <ActivityDots active size={14} />
       ) : origin ? (
         <View style={styles.icon}><ToolBrandMark server={origin.server} size={14} color={theme.textMuted} /></View>
       ) : command ? (
@@ -252,13 +311,13 @@ const WorkRow = memo(function WorkRow({ row, id, open, full, needle, onToggle, o
   return (
     <View onLayout={(e) => onLayout(id, e.nativeEvent.layout.y)}>
       {canOpen ? (
-        <Pressable testID="work-row" accessibilityRole="button" accessibilityState={{ expanded: open }} onPress={() => onToggle(id)} style={({ pressed }) => [styles.row, { borderBottomColor: theme.border }, pressed ? { backgroundColor: theme.muted } : null]}>
+        <Pressable testID="work-row" accessibilityRole="button" accessibilityState={{ expanded: open }} onPress={() => onToggle(id)} style={({ pressed }) => [rowStyle, pressed ? { backgroundColor: theme.muted } : null]}>
           {head}
         </Pressable>
       ) : (
         // Una fila de comando se lee entera: sin el verbo pintado, VoiceOver
         // tomaría solo la marca y el resumen.
-        <View style={[styles.row, { borderBottomColor: theme.border }]} {...(a11y ? { accessible: true, accessibilityLabel: a11y } : {})}>{head}</View>
+        <View style={rowStyle} {...(a11y ? { accessible: true, accessibilityLabel: a11y } : {})}>{head}</View>
       )}
       {open ? (
         <View style={[styles.body, { borderLeftColor: theme.border }]}>
@@ -280,7 +339,7 @@ const WorkRow = memo(function WorkRow({ row, id, open, full, needle, onToggle, o
       ) : null}
     </View>
   );
-}, (a, b) => a.open === b.open && a.full === b.full && a.needle === b.needle && a.theme === b.theme && JSON.stringify(a.row) === JSON.stringify(b.row));
+}, (a, b) => a.open === b.open && a.full === b.full && a.needle === b.needle && a.theme === b.theme && a.compact === b.compact && JSON.stringify(a.row) === JSON.stringify(b.row));
 
 /** Toda la ejecución, en vivo: los pasos y avances en su orden. Sirve igual en la hoja nativa y en la de web. */
 export function WorkSheet({ state, run, last, focus, find, onClose }: { state: WorkSheetState; run: WorkRun | null; last: boolean; focus: number; find: string; onClose: () => void }) {
@@ -379,9 +438,9 @@ export function WorkSheet({ state, run, last, focus, find, onClose }: { state: W
 
 const styles = StyleSheet.create({
   group: { alignSelf: "stretch" },
-  head: { flexDirection: "row", alignItems: "center", gap: 6, minHeight: 44, paddingHorizontal: 4, paddingVertical: 4, borderRadius: 8 },
-  spinner: { width: 14, height: 14, transform: [{ scale: 0.7 }] },
-  summary: { flex: 1, fontSize: TEXT.ui, lineHeight: 18, fontWeight: "500" },
+  head: { flexDirection: "row", alignItems: "center", gap: 7, minHeight: 38, paddingHorizontal: 4, paddingVertical: 4, borderRadius: 8 },
+  inlineRail: { marginLeft: 7, paddingLeft: 12, borderLeftWidth: StyleSheet.hairlineWidth, gap: 2, paddingBottom: 4 },
+  summary: { flex: 1, fontSize: TEXT.ui, lineHeight: 19, fontWeight: "500" },
   duration: { flexShrink: 0, fontSize: TEXT.label, fontVariant: ["tabular-nums"] },
   hit: { minHeight: 32, paddingLeft: 24, paddingRight: 4, paddingBottom: 8, paddingTop: 4 },
   mono: { fontFamily: MONO, fontSize: TEXT.label, lineHeight: 17 },
@@ -400,6 +459,7 @@ const styles = StyleSheet.create({
   listContent: { paddingHorizontal: 12, paddingBottom: 16 },
   note: { paddingHorizontal: 4, paddingVertical: 8, fontSize: TEXT.body, lineHeight: 20 },
   row: { flexDirection: "row", alignItems: "center", gap: 6, minHeight: 44, paddingHorizontal: 4, paddingVertical: 2, borderBottomWidth: StyleSheet.hairlineWidth },
+  compactRow: { flexDirection: "row", alignItems: "center", gap: 6, minHeight: 32, paddingHorizontal: 2, paddingVertical: 3, borderRadius: 6 },
   chevronOpen: { transform: [{ rotate: "90deg" }] },
   chevronGap: { width: 12 },
   icon: { width: 14, height: 14 },

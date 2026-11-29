@@ -3,6 +3,7 @@ import { t } from "../../../ui/src/lib/i18n";
 import type { AgentProfile } from "../../../ui/src/lib/model";
 import { Pressable } from "../../../ui/src/Pressable";
 import { SignalDot } from "../../../ui/src/SignalDot";
+import { RETARDO_TOOLTIP, TooltipContent, TooltipRoot, TooltipTrigger } from "../../../ui/src/Tooltip";
 import { AstroAvatar } from "../../../features/projects/src/screens/AstroAvatar";
 import { displayName } from "../../../features/projects/src/queries/profiles";
 import { agentFolder, type DockAgent } from "./dockLayout";
@@ -41,27 +42,30 @@ export function AgentCollapsedStrip(props: {
       <div class="flex shrink-0 items-center" data-agent-collapsed-strip="">
         <For each={visible()}>
           {(agent) => (
-            <Pressable
-              data-dock-agent-pill={agent.name}
-              aria-label={`${label(agent.name)} · ${statusLabel(agent)}`}
-              title={`${label(agent.name)} · ${statusLabel(agent)}`}
-              class="relative -ml-1.5 grid size-6 shrink-0 place-items-center rounded-full border border-surface bg-surface-muted transition-transform first:ml-0 hover:z-10 hover:scale-105 focus-visible:z-10 focus-visible:outline-2 focus-visible:outline-primary"
-              onClick={(event) => {
-                event.stopPropagation();
-                props.onTalk(destination(agent.name), agent.name);
-              }}
-            >
-              <AstroAvatar
-                name={agent.name}
-                status={agent.status ?? "asleep"}
-                body={props.profileOf?.(agent.name)?.body}
-                avatar={props.profileOf?.(agent.name)?.avatar}
-                size={18}
-              />
-              <Show when={agent.status === "working"}>
-                <SignalDot tone="working" class="absolute -right-0.5 -bottom-0.5 ring-1 ring-surface" />
-              </Show>
-            </Pressable>
+            <TooltipRoot openDelay={RETARDO_TOOLTIP} placement="top" gutter={6}>
+              <TooltipTrigger
+                as={Pressable}
+                data-dock-agent-pill={agent.name}
+                aria-label={`${label(agent.name)} · ${statusLabel(agent)}`}
+                class="relative -ml-1.5 grid size-6 shrink-0 place-items-center rounded-full border border-surface bg-surface-muted transition-transform first:ml-0 hover:z-10 hover:scale-105 focus-visible:z-10 focus-visible:outline-2 focus-visible:outline-primary"
+                onClick={(event) => {
+                  event.stopPropagation();
+                  props.onTalk(destination(agent.name), agent.name);
+                }}
+              >
+                <AstroAvatar
+                  name={agent.name}
+                  status={agent.status ?? "asleep"}
+                  body={props.profileOf?.(agent.name)?.body}
+                  avatar={props.profileOf?.(agent.name)?.avatar}
+                  size={18}
+                />
+                <Show when={agent.status === "working"}>
+                  <SignalDot tone="working" class="absolute -right-0.5 -bottom-0.5 ring-1 ring-surface" />
+                </Show>
+              </TooltipTrigger>
+              <TooltipContent>{label(agent.name)}</TooltipContent>
+            </TooltipRoot>
           )}
         </For>
       </div>

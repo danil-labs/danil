@@ -1,8 +1,8 @@
 import { confirm } from "@tauri-apps/plugin-dialog";
-import type { GithubInstallation, GithubInstallations, GithubMachine, GithubStatus } from "../../../../platform-client/src/github.ts";
+import type { GithubInstallation, GithubInstallations, GithubStatus } from "../../../../platform-client/src/github.ts";
 import { createEffect, createSignal, onCleanup, onMount } from "solid-js";
 import { t } from "../../../../ui/src/lib/i18n";
-import { accountCredentialRemoveMachine, accountCredentialRestoreMachine, danilWorkspaceAccount, githubAccountAuthorize, githubAccountDisconnect, githubAccountInstallations, githubAccountStatus, githubAuthorizeOf, githubCredentialOf, githubInstallationsOf, githubStatusOf } from "../queries/engine-github";
+import { danilWorkspaceAccount, githubAccountAuthorize, githubAccountDisconnect, githubAccountInstallations, githubAccountStatus, githubAuthorizeOf, githubInstallationsOf, githubStatusOf } from "../queries/engine-github";
 import { openExternal } from "../queries/engine-open";
 import { capabilities } from "../../../../host/src/platform";
 import { type Failure } from "../../../../ui/src/Failure";
@@ -16,8 +16,6 @@ export function createConexionDeGithub(props: Parameters<typeof GithubAccount>[0
   const [available, setAvailable] = createSignal<boolean | null>(null);
   const [session, setSession] = createSignal<boolean | null>(null);
   const [busy, setBusy] = createSignal<string | null>(null);
-  /** «Ocultar» la fila de «Pendiente» en esta pantalla. */
-  const [pendingHidden, setPendingHidden] = createSignal(false);
   const [failure, setFailure] = createSignal<Failure | null>(null);
   /** El código del último fallo: algunos se dicen en la fila de la cuenta y no abajo. */
   const [code, setCode] = createSignal<string | null>(null);
@@ -29,9 +27,13 @@ export function createConexionDeGithub(props: Parameters<typeof GithubAccount>[0
   let poll: ReturnType<typeof setInterval> | undefined;
   let disposed = false;
 
-  const credential = () => status()?.credential ?? null;
+  /** La cuenta conectada (forma plana de `GET /v1/credentials/github`); `null` sin conexión. */
+  const account = () => {
+    const s = status();
+    return s?.connected ? s : null;
+  };
   const connected = () => !!status()?.connected;
-  const reauthorize = () => credential()?.status === "reauthorize" || code() === "github_reauthorize";
+  const reauthorize = () => account()?.status === "reauthorize" || code() === "github_reauthorize";
   const license = () => code() === "license_required";
   const unavailable = () => code() === "github_unavailable";
   // Con la cuenta vacía y una conexión local, la local sigue siendo la que usan las tareas.
@@ -143,17 +145,17 @@ export function createConexionDeGithub(props: Parameters<typeof GithubAccount>[0
       // Si el motor no la abrió (la web, un motor sin pantalla), se abre aquí; si algo la bloquea, queda el enlace.
       if (!opened) void openUrl(url);
       const until = Date.now() + POLL_FOR_MS;
-      const reauthorizing = credential()?.status === "reauthorize";
+      const reauthorizing = account()?.status === "reauthorize";
       stopPolling();
       poll = setInterval(async () => {
         if (Date.now() > until) return finishWaiting();
         const next = await read();
-        if (next?.connected && !(reauthorizing && next.credential?.status === "reauthorize")) {
+        if (next?.connected && !(reauthorizing && next.status === "reauthorize")) {
           finishWaiting();
           const listed = await readInstallations();
           // Sin ninguna instalación no hay nada que ver: se abre la página de instalar, una vez.
           const install = listed?.install_url ?? installUrl();
-          if (listed && listed.installations.length === 0 && !listed.install_pending && install) void openUrl(install);
+          if (listed && listed.installations.length === 0 && install) void openUrl(install);
         }
       }, POLL_MS);
     } catch (e) {
@@ -176,7 +178,7 @@ export function createConexionDeGithub(props: Parameters<typeof GithubAccount>[0
       await githubAccountDisconnect({ scope: props.scope });
       if (disposed) return;
       setInstalls(null);
-      applyStatus({ connected: false, credential: null, install_url: installUrl() });
+      applyStatus({ connected: false, status: null, login: null, avatar: null, version: null, install_url: installUrl() });
     } catch (e) {
       fail(e);
     } finally {
@@ -193,38 +195,13 @@ export function createConexionDeGithub(props: Parameters<typeof GithubAccount>[0
     }
   }
 
-  async function machine(m: GithubMachine, restore: boolean) {
-    const c = credential();
-    if (!c) return;
-    setBusy(`machine:${m.computer_id}`);
-    clearFailure();
-    try {
-      const args = { scope: props.scope, credential: c.id, computer: m.computer_id };
-      const reply = (restore
-        ? await accountCredentialRestoreMachine(args)
-        : await accountCredentialRemoveMachine(args)) as { credential?: unknown };
-      const next = githubCredentialOf(reply?.credential);
-      if (next && !disposed) applyStatus({ ...(status() as GithubStatus), credential: next });
-      else await read();
-    } catch (e) {
-      fail(e);
-    } finally {
-      setBusy(null);
-    }
-  }
-
-  const machineName = (m: GithubMachine) => m.name || capabilities().machineName?.(m.computer_id) || m.computer_id;
   const openUrl = (url: string) => openExternal({ target: url }).catch(() => {});
   const scopeOf = (i: GithubInstallation) =>
-    i.repository_selection === "all"
-      ? t("providers.github.account.scope_all")
-      : i.repository_selection === "selected" && i.repository_count !== null
-        ? t("providers.github.account.scope_count", { count: i.repository_count })
-        : t("providers.github.account.scope_some");
+    i.repository_selection === "all" ? t("providers.github.account.scope_all") : t("providers.github.account.scope_some");
   const changeUrl = (i: GithubInstallation) => i.html_url ?? installUrl();
   return {
-    reauthorize, license, unavailable, busy, check, disconnect, connect, openUrl, machineName, machine,
-    mode, waiting, finishWaiting, available, connected, credential, adoptNotice, installs, scopeOf,
-    changeUrl, pendingHidden, setPendingHidden, installUrl, failure,
+    reauthorize, license, unavailable, busy, check, disconnect, connect, openUrl,
+    mode, waiting, finishWaiting, available, connected, account, adoptNotice, installs, scopeOf,
+    changeUrl, installUrl, failure,
   };
 }

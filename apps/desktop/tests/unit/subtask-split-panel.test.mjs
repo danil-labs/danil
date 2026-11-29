@@ -29,9 +29,10 @@ test("subtask split panel renders side-by-side live thread with two aligned comp
   });
   try {
     const { app, doc } = fixture;
-    // 1. Sidebar button renamed to "Nuevo proyecto"
-    assert.ok(await until(() => doc.querySelector('[data-add-project]')));
-    assert.ok(doc.querySelector('[data-add-project]').textContent.includes("Nuevo proyecto"), "el botón de proyecto dice Nuevo proyecto");
+    // Crear proyectos sigue disponible en su sección, sin duplicarse junto a Nueva tarea.
+    assert.ok(await until(() => doc.querySelector('[data-rail-section="projects"]')));
+    assert.equal(doc.querySelector('[data-add-project]'), null);
+    assert.ok(doc.querySelector('[data-rail-section="projects"] button[aria-label="Añadir un proyecto"]'));
 
     // 2. Open parent task and verify fixed Danil top bar (location + floating toolbar buttons)
     assert.ok(await until(() => doc.querySelector('[data-sesion="parent"]')));
