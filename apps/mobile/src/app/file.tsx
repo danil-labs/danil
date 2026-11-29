@@ -101,7 +101,7 @@ export default function FileScreen() {
         await saveUrl(url, baseName(path));
       } catch (e) {
         const detail = (e as { detail?: unknown } | null)?.detail;
-        setSaveFailed(t(detail === "download_machine_updating" ? "task.files.download_updating" : "task.files.share_failed"));
+        setSaveFailed(t(detail === "download_machine_updating" ? "task.files.download_updating" : detail === "file_changed" ? "task.files.download_changed" : "task.files.share_failed"));
       }
     } finally {
       setSaving(false);

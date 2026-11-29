@@ -46,3 +46,17 @@ export const PASSIVE: ReadonlySet<string> = new Set([
   // El puente de loopback solo opera sobre un login activo en una máquina ya encendida.
   "loopback_login_pending", "loopback_login_deliver",
 ]);
+
+/**
+ * Subir un tramo de un archivo a S3 (`attachment_upload_part`, `artifact_upload_part`,
+ * `tree_upload_part`): de 16 MiB a más de 128 MiB, segundos en la VM pero minutos con
+ * poco ancho de banda. Llevan el plazo largo, no el de una acción.
+ */
+export const SLOW_ACTIONS: ReadonlySet<string> = new Set(["attachment_upload_part", "artifact_upload_part", "tree_upload_part"]);
+
+/** El plazo de una orden: `list_storage` es lectura que se espera como acción; los tramos a S3, el largo. */
+export function deadlineOf(command: string, kind: CommandClass, deadlines: Deadlines): number {
+  if (command === "list_storage") return deadlines.action;
+  if (SLOW_ACTIONS.has(command)) return Math.max(deadlines[kind], deadlines.intent);
+  return deadlines[kind];
+}

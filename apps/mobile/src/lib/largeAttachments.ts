@@ -105,7 +105,10 @@ export async function uploadLargeTreeFile(
     account.workspace,
     uploadsClient(account.send, account.workspace),
     async (part) => {
-      const answer = await host.call<{ etag: string }>("tree_upload_part" as never, workspace, { ...file.args, revision: file.revision, ...part });
+      const answer = await host.call<{ etag: string }>("tree_upload_part" as never, workspace, { ...file.args, revision: file.revision, ...part }).catch((e: { code?: unknown; detail?: unknown }) => {
+        // El `detail` del motor (`file_changed`, `http_403`…) puede llegar como código o como detalle del `HostError`.
+        throw { detail: [e?.code, e?.detail].find((d) => typeof d === "string" && (d === "file_changed" || d.startsWith("http_") || d === "range_out_of_file" || d === "url_not_allowed")) ?? e?.code };
+      });
       if (!answer.value) throw { detail: "operation_failed" };
       return answer.value;
     },

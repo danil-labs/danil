@@ -14,7 +14,7 @@ export async function bajarDelArbol(ruta: string, leer: LeerParte, archivo: Arch
     return null;
   } catch (e) {
     const detail = (e as { detail?: unknown } | null)?.detail;
-    if (detail === "download_machine_updating" || detail === "uploads_unavailable") return { what: t(`code.file.download.${detail}`), detail: ruta };
+    if (detail === "download_machine_updating" || detail === "uploads_unavailable" || detail === "file_changed") return { what: t(`code.file.download.${detail}`), detail: ruta };
     return asFailure(e);
   } finally {
     avance(null);

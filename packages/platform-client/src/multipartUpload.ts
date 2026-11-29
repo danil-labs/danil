@@ -151,6 +151,8 @@ export async function uploadMultipart(file: UploadSource, workspace: string, por
         inflight.delete(partNumber);
         report();
         if (isAbort(error, signal)) throw error;
+        // Reintentar no lo arregla (el archivo cambió, el rango no existe, la URL no es del bucket).
+        if ((error as { permanent?: unknown } | null)?.permanent === true) throw error;
         if (isExpired(error)) {
           urls.delete(partNumber);
           // Vencida: otra URL sin gastar reintento, hasta dos veces seguidas.

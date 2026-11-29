@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
+import { classOf, deadlineOf, DEADLINES } from "../../../../packages/features/machines/src/model/fleet/deadlines.ts";
 import { enginePut, uploadFromEngine, type DownloadUploadPorts, type EnginePartUpload } from "../../../../packages/platform-client/src/partsDownload.ts";
 
 const MiB = 1024 * 1024;
@@ -102,4 +103,22 @@ test("enginePut: el ETag del motor, el progreso del rango y un 403 como URL venc
   await assert.rejects(expired("https://x", new Blob(), () => {}, undefined, [0, 1]), (e: { expired?: boolean; status?: number }) => e.expired === true && e.status === 403);
   const noEtag = enginePut(async () => ({ etag: "" }));
   await assert.rejects(noEtag("https://x", new Blob(), () => {}, undefined, [0, 1]), (e: { detail?: string }) => e.detail === "part_etag_missing");
+});
+
+test("un archivo que cambió entre tramos no se reintenta: se aborta la subida y se dice file_changed", async () => {
+  const { api } = nube(40 * MiB, 16 * MiB);
+  let calls = 0;
+  const engine: EnginePartUpload = async ({ offset }) => { calls++; if (offset > 0) throw { detail: "file_changed" }; return { etag: '"a"' }; };
+  await assert.rejects(uploadFromEngine({ name: "a.bin", size: 40 * MiB }, "42", api, engine, { concurrency: 1, sleep: noSleep }),
+    (e: { detail?: string; permanent?: boolean }) => e.detail === "file_changed" && e.permanent === true);
+  assert.equal(calls, 2);
+  assert.deepEqual(api.aborted, ["up_1"]);
+});
+
+test("los tramos a S3 llevan el plazo largo, no el de una acción", () => {
+  for (const command of ["artifact_upload_part", "tree_upload_part", "attachment_upload_part"]) {
+    assert.equal(deadlineOf(command, classOf(command), DEADLINES), DEADLINES.intent);
+  }
+  assert.equal(deadlineOf("rename_session", "action", DEADLINES), DEADLINES.action);
+  assert.equal(deadlineOf("list_storage", "read", DEADLINES), DEADLINES.action);
 });

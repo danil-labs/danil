@@ -224,5 +224,6 @@
   "code.panel.download": "Download",
   "code.file.download.preparing": "Preparing the download… {percent}%",
   "code.file.download.download_machine_updating": "This task's machine is updating to download large files; try again in a few minutes.",
-  "code.file.download.uploads_unavailable": "Large downloads are not available in this workspace yet; try again in a few minutes."
+  "code.file.download.uploads_unavailable": "Large downloads are not available in this workspace yet; try again in a few minutes.",
+  "code.file.download.file_changed": "The file changed while the download was being prepared; try again."
 }

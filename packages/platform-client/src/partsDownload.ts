@@ -35,13 +35,21 @@ export function enginePut(upload: EnginePartUpload): UploadPorts["put"] {
     } catch (e) {
       const detail = String((e as { detail?: unknown } | null)?.detail ?? "");
       const status = Number(/^http_(\d+)$/.exec(detail)?.[1] ?? (e as { status?: unknown } | null)?.status ?? 0);
-      throw Object.assign(new Error("part_put_failed"), { status, detail, expired: status === 403, cause: e });
+      throw Object.assign(new Error("part_put_failed"), { status, detail, expired: status === 403, permanent: PERMANENT.has(detail), cause: e });
     }
     if (typeof etag !== "string" || !etag) throw Object.assign(new Error("part_put_failed"), { status: 0, detail: "part_etag_missing", expired: false });
     onProgress(end - offset);
     return etag;
   };
 }
+
+/**
+ * Los `detail` del motor (`attachment_upload_part` y los de `download_url_v1`)
+ * que no se reintentan: el archivo del árbol cambió entre tramos, el rango
+ * no existe o la URL no es del bucket. Los demás (`http_<n>`, `network: …`,
+ * `missing_etag`) sí.
+ */
+const PERMANENT = new Set(["file_changed", "range_out_of_file", "url_not_allowed"]);
 
 /** Las rutas de `uploadsClient` que usa la descarga (sin `put` ni `store`). */
 export type DownloadUploadPorts = Omit<UploadPorts, "put" | "store">;
