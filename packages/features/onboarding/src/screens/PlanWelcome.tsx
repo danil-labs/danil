@@ -17,6 +17,9 @@ const validName = (value: string) => {
   const name = value.normalize("NFC").trim();
   return name.length > 0 && [...name].length <= NAME_MAX && !/[\u0000-\u001f\u007f-\u009f<>]/u.test(name);
 };
+/** Identity (`POST /v1/identity/organizations/{org}/name`) colapsa espacios y pide de 2 a 80 caracteres. */
+const orgNameOf = (value: string) => value.normalize("NFC").trim().replace(/\s+/g, " ");
+const validOrgName = (value: string) => validName(value) && [...orgNameOf(value)].length >= 2;
 
 /**
  * Lo que ve la persona al volver del pago (regla 6 y 7 de Alejandro, 2026-11-30):
@@ -60,8 +63,8 @@ export default function PlanWelcome(props: {
   onMount(() => { if (!props.needsName) void checkWorkspaces(); });
 
   async function saveName() {
-    const name = orgName().normalize("NFC").trim();
-    if (busy() || !validName(name)) return;
+    const name = orgNameOf(orgName());
+    if (busy() || !validOrgName(name)) return;
     setBusy(true); setFailure("");
     try {
       if (await nameOrganization(props.api, props.organizationId, name)) props.onNamed?.(name);
@@ -120,7 +123,7 @@ export default function PlanWelcome(props: {
             </label>
             <Show when={failure()}><p role="alert" class="m-0 text-ui text-error-strong">{t(failure())}</p></Show>
             <div class="flex flex-wrap gap-2">
-              <Button type="submit" class={INK} disabled={busy() || !validName(orgName())}>{t("web.plan_welcome.continue")}</Button>
+              <Button type="submit" class={INK} disabled={busy() || !validOrgName(orgName())}>{t("web.plan_welcome.continue")}</Button>
               {later(() => { setFailure(""); void checkWorkspaces(); })}
             </div>
           </form>
