@@ -9,7 +9,7 @@ import type { ModelChoices } from "../../../../ui/src/lib/model-choices";
  * las pantallas lo leen con los mismos nombres que exportan esas features.
  */
 export type PiezasDeAjustes = {
-  AstroAvatar: Component<{ name: string; status: HandlerStatus; size?: number; class?: string; body?: string | null; avatar?: string | null; pkg?: string | null }>;
+  AgentAvatar: Component<{ name: string; status: HandlerStatus; size?: number; class?: string; icon?: string | null }>;
   NewAgent: Component<{
     abierto: boolean;
     onAbrir: (abierto: boolean) => void;

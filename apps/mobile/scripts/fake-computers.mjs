@@ -421,12 +421,7 @@ function invoke(m, command, args) {
     case "archived_tasks": return { tasks: [...e.sessions.values()].filter((s) => s.archived).map((s) => ({ ...row(s), folder: s.project })), spaces: [] };
     case "list_live_sessions": return [...e.sessions.values()].filter((s) => s.project === args.project && !s.archived).map(row);
     case "list_agents": return { agents: args.project === "p-vm-web" ? [{ name: "Ada", description: "Revisa PRs" }] : [] };
-    case "list_agent_profiles": return args.project === "p-vm-web" ? { Ada: { body: "catplanet", avatar: process.argv.includes("--custom-avatar") ? "/lab/avatar.svg" : null } } : {};
-    case "preview_file": {
-      if (args.path !== "/lab/avatar.svg") throw { code: "command_failed", detail: "no fixture image" };
-      const svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="32" fill="#ffd98a"/><path d="m32 8 7 16 18 2-14 12 4 18-15-9-15 9 4-18L7 26l18-2z" fill="#7140ff"/></svg>';
-      return { rel: "avatar.svg", kind: "image", data_url: `data:image/svg+xml;base64,${Buffer.from(svg).toString("base64")}`, bytes: Buffer.byteLength(svg), truncated: false };
-    }
+    case "list_agent_profiles": return args.project === "p-vm-web" ? { Ada: { icon: "catplanet" } } : {};
     case "list_agent_status": return args.project === "p-vm-web" ? [{ name: "Ada", status: "awake", minutes_since_last_turn: 3, live_tasks: 0 }] : [];
     case "list_providers": return [{ id: "codex", label: "Codex", available: true, driver: true }, { id: "claude", label: "Claude", available: true, driver: true }];
     case "list_active_turns": return [...e.live];

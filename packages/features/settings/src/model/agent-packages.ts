@@ -148,7 +148,8 @@ export const installedAgents = (rows: readonly PackageRow[]): string[] =>
   rows.flatMap((row) => (row.state.kind === "installed" ? row.state.agents : []));
 
 /** Un agente que la máquina ya lista y que vino de un paquete (`agent.package`). */
-export type MachinePackageAgent = { name: string; package: string };
+/** `icon`: el que el motor devuelve para el agente; el detalle del paquete lo pinta como cualquier otra superficie. */
+export type MachinePackageAgent = { name: string; package: string; icon?: string | null };
 
 /** Si hay tarjeta para ese paquete; uno desconocido deja sus agentes en «Agentes propios». */
 export const isKnownPackage = (name: string | null | undefined): name is string =>

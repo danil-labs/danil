@@ -13,7 +13,7 @@ import { MarcaAgente } from "../../../../ui/src/icons";
 import { WithMentions } from "../../../../ui/src/WithMentions";
 import { IconoDeArchivo } from "../../../../ui/src/FileIcon";
 import { colorDeMarca, describirEstado, localDe } from "../model/ports";
-import { AstroAvatar } from "./AstroAvatar";
+import { AgentAvatar } from "./AgentAvatar";
 import { displayName } from "../queries/profiles";
 import SessionGit, { sessionGitDescription } from "./SessionGit";
 import { readableSessionTitle, threadTitle } from "./Sessions";
@@ -204,11 +204,10 @@ export function createRenderTab(props: TabStripProps, deps: { gitRows: Accessor<
                 >
                   {(name) => (
                     <span class="inline-flex shrink-0" title={name()} aria-label={name()}>
-                      <AstroAvatar
+                      <AgentAvatar
                         name={name()}
                         status="awake"
-                        body={profiles()[name()]?.body}
-                        avatar={profiles()[name()]?.avatar}
+                        icon={profiles()[name()]?.icon}
                         size={16}
                       />
                     </span>

@@ -11,8 +11,8 @@ import { Button } from "../../../../ui/src/Button";
 import { Dialog, DialogContent, DialogTitle } from "../../../../ui/src/Dialog";
 import { Input } from "../../../../ui/src/Input";
 import { Textarea } from "../../../../ui/src/Textarea";
-import { AstroAvatar } from "./AstroAvatar";
-import { BodyPicker } from "../components/BodyPicker";
+import { AgentAvatar } from "./AgentAvatar";
+import { IconPicker } from "../components/IconPicker";
 import { TelegramSection } from "./TelegramSection";
 import { LazyPart, retryableLazy } from "../../../../ui/src/LazyPart";
 import { Pressable } from "../../../../ui/src/Pressable";
@@ -28,7 +28,7 @@ const HandlerPolicy = retryableLazy(() => import("./HandlerPolicy"));
  * Las instrucciones de uno del repositorio solo se muestran (`edit_own`).
  */
 export default function AgentProfile(props: AgentProfileProps) {
-  const { name, setName, save, description, setDescription, saveDeclaration, opciones, superficieElegida, modelChoice, elegirModeloDelAgente, agentChoice, olvidarEleccion, body, profile, elegirCara, setAvatar, chooseBackground, setBackground, visibility, instructions, setInstructions, ocultar, setConfirmando, confirmando, borrando, borrar, failure } = createAgentProfile(props);
+  const { name, setName, save, description, setDescription, saveDeclaration, opciones, superficieElegida, modelChoice, elegirModeloDelAgente, agentChoice, olvidarEleccion, profile, iconLocked, elegirIcono, chooseBackground, setBackground, visibility, instructions, setInstructions, ocultar, setConfirmando, confirmando, borrando, borrar, failure } = createAgentProfile(props);
   return (
     <div class="flex min-h-0 flex-1 flex-col bg-surface">
       <header class="flex shrink-0 items-center gap-2 border-b border-border px-3 py-2">
@@ -46,11 +46,10 @@ export default function AgentProfile(props: AgentProfileProps) {
       <div class="min-h-0 flex-1 overflow-auto">
         <div class="mx-auto grid w-full max-w-[560px] gap-7 px-6 py-8">
           <div class="grid justify-items-center gap-3">
-            <AstroAvatar
+            <AgentAvatar
               name={props.agent.name}
               status={props.status}
-              body={body()}
-              avatar={profile().avatar}
+              icon={profile().icon}
               size={112}
             />
             <label class="grid w-full max-w-[20rem] justify-items-center gap-1">
@@ -121,17 +120,12 @@ export default function AgentProfile(props: AgentProfileProps) {
 
           <section class={SECTION}>
             <span class={LABEL}>{t("projects.agents.profile_face")}</span>
-            <BodyPicker
+            <IconPicker
               name={props.agent.name}
-              value={profile().avatar ? "" : body()}
-              onChange={(option) => void elegirCara(option)}
+              value={profile().icon}
+              locked={iconLocked()}
+              onChange={(icon) => void elegirIcono(icon)}
             />
-            <Show when={profile().avatar}>
-              <Button size="sm" variant="ghost" onClick={() => void setAvatar(null)}>
-                <Trash2 size={14} />
-                {t("projects.agents.profile_avatar_clear")}
-              </Button>
-            </Show>
           </section>
 
           <section class={SECTION}>

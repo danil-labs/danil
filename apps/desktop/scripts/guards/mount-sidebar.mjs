@@ -439,7 +439,7 @@ let holdRepositoryReply = false;
 let finishRepositoryReply;
 const sidebarControls = await bootByFolder("listo", "sidebar-controls", {
   ...TASK_AFTER_QUEUE,
-  list_agent_profiles: { Giskard: { display_name: "Giskard PO", body: "moon" } },
+  list_agent_profiles: { Giskard: { display_name: "Giskard PO", icon: "moon" } },
   list_projects: () => structuredClone(folders),
   list_live_sessions: ({ project }) => project === "p1" ? [
     { ...TASK_AFTER_QUEUE.list_live_sessions[0], launched_by: null, agent: "executor" },

@@ -6,7 +6,6 @@ import { t } from "../../../../ui/src/lib/i18n";
 import { cn } from "../../../../ui/src/lib/utils";
 import { Button } from "../../../../ui/src/Button";
 import { FileMachine } from "../../../../ui/src/fileMachine";
-import { WorkFace } from "../model/workFace";
 import { Skeleton } from "../../../../ui/src/Skeleton";
 import { Pressable } from "../../../../ui/src/Pressable";
 import { type ChatProps } from "./chat-props";
@@ -58,7 +57,6 @@ export default function Chat(props: ChatProps) {
 
   return (
     <FileMachine.Provider value={() => props.machine}>
-    <WorkFace.Provider value={() => props.workAgent ? { name: props.workAgent, body: props.chatBody, avatar: props.chatAvatar } : null}>
       <DialogoDeContinuacion />
       {/* Mide la caja de la conversación: el padre es su ventana del reparto. */}
       <span ref={ancla} class="hidden" aria-hidden="true" />
@@ -163,7 +161,6 @@ export default function Chat(props: ChatProps) {
           activa: la propia tarjeta activa su ventana al interactuar. */}
       <CapaDeLaCaja />
     </div>
-    </WorkFace.Provider>
     </FileMachine.Provider>
   );
 }

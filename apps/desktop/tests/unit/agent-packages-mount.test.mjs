@@ -181,8 +181,8 @@ async function openDeskAgents(name, files, { repository = [] } = {}) {
     },
     list_machine_agents: () => ({
       own: [
-        { agent: { name: "ventas", description: "Ventas", own: true, own_scope: { kind: "workspace" }, package: "business" }, profile: { display_name: null, body: null, avatar: null }, folders: ["/repo"] },
-        { agent: { name: "mio", description: "Agente propio", own: true, own_scope: { kind: "workspace" } }, profile: { display_name: null, body: null, avatar: null }, folders: ["/repo"] },
+        { agent: { name: "ventas", description: "Ventas", own: true, own_scope: { kind: "workspace" }, package: "business" }, profile: { display_name: null }, folders: ["/repo"] },
+        { agent: { name: "mio", description: "Agente propio", own: true, own_scope: { kind: "workspace" } }, profile: { display_name: null }, folders: ["/repo"] },
       ],
       repository,
     }),
@@ -223,8 +223,8 @@ for (const [label, files] of [
 test("Desk: «Agentes del workspace» is the workspace context — a folder's repo «ventas» is not listed and does not shadow Business", async (t) => {
   const seeded = { status: 200, body: { commit: "c1", files: [".agents/paquetes.json", ...AGENTS.map((a) => `.agents/agents/${a}/agent.md`)].map((path) => ({ path, oid: path })) } };
   const repository = [
-    { agent: { name: "ventas", description: "Ventas del repo", own: false, own_scope: null }, profile: { display_name: null, body: null, avatar: null }, folders: ["A"] },
-    { agent: { name: "qa", description: "QA del repo", own: false, own_scope: null }, profile: { display_name: null, body: null, avatar: null }, folders: ["A"] },
+    { agent: { name: "ventas", description: "Ventas del repo", own: false, own_scope: null }, profile: { display_name: null }, folders: ["A"] },
+    { agent: { name: "qa", description: "QA del repo", own: false, own_scope: null }, profile: { display_name: null }, folders: ["A"] },
   ];
   const { app, doc } = await openDeskAgents("agent-packages-desk-precedence", seeded, { repository });
   t.after(() => app.w.dispatchEvent(new app.w.Event("pagehide")));

@@ -409,7 +409,7 @@
   --scrollbar-thumb: rgb(10 13 35 / 0.15);
   --scrollbar-thumb-hover: rgb(10 13 35 / 0.3);
 
-  /* Los dos tonos de cada cuerpo celeste (`AstroAvatar.tsx`): el 1 es el lado
+  /* Los dos tonos de cada cuerpo celeste (`AgentAvatar.tsx`): el 1 es el lado
      iluminado y el 2 el cuerpo. No salen de la rampa neutra porque distinguen
      a quince agentes entre sí, y quince escalones de una rampa no se distinguen. */
   --astro-sun-1: #ffe9b8;
@@ -448,9 +448,9 @@
   --astro-eye-dark: #0b1026;
   --astro-eye-light: #eef1fa;
 
-  /* Los rasgos de las caras de los agentes (`AgentIcon.tsx`, `agentFaces.ts`).
+  /* Los rasgos de las caras de los agentes (`AgentAvatar.tsx`, `agentFaces.ts`).
      Tinta y blanco van sobre el cuerpo, pastel en los dos temas: no cambian,
-     por lo mismo que el ojo de los astros. La diadema de Ventas cuelga fuera
+     por lo mismo que el ojo de los astros. La diadema de `bubble` cuelga fuera
      de la silueta, sobre el fondo, y en oscuro se aclara. */
   --agent-ink: #050505;
   --agent-light: #ffffff;
@@ -977,7 +977,7 @@
   to { transform: rotate(45deg) scaleY(1.15); opacity: 1; }
 }
 
-/* La cara de un agente (`AstroAvatar.tsx`). Cada cuerpo pone sus dos tonos y el
+/* El avatar de un agente (`AgentAvatar.tsx`). Cada astro pone sus dos tonos y el
    color de su ojo en las tres variables que leen los trazos; sin la clase, el
    SVG se pinta sin relleno. Sin `transform-box: fill-box` cada giro orbita la
    esquina del `viewBox` y no su propio centro. */

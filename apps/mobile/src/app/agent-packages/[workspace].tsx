@@ -106,7 +106,7 @@ export default function AgentPackagesScreen() {
                     <ListRow
                       key={name}
                       testID={`agent-package-agent-${name}`}
-                      left={<AgentAvatar name={name} size={28} pkg={pkgRow.pkg.name} />}
+                      left={<AgentAvatar name={name} size={28} />}
                       title={`${agentName(pkgRow.pkg, name)} · @${name}`}
                       subtitle={
                         <Text numberOfLines={3} style={[styles.caption, { color: theme.textMuted }]}>

@@ -1,7 +1,7 @@
 import { createEffect, createMemo, createSignal, mapArray, onCleanup } from "solid-js";
 import { watchRoster } from "../../../ui/src/lib/handlerRoster.ts";
 import { callShellEngine } from "../../../session/src/shell-queries.ts";
-import type { AgentProfile, HandlerList, HandlerStatus } from "../../../ui/src/lib/model";
+import type { HandlerList, HandlerStatus } from "../../../ui/src/lib/model";
 import { watchHandlerStatuses } from "../../../features/projects/src/queries/handlerPresence";
 import { notifyProfiles, watchProfiles } from "../../../features/projects/src/queries/profiles";
 import { agentOptions } from "../../../ui/src/lib/sidebarView";
@@ -111,6 +111,7 @@ export function createDockDelRiel(props: SidebarProps, tareas: TareasDelRiel) {
         const fila = ganan.has(clave) ? estados.get(a.name) : undefined;
         const antes = juntos.get(clave)?.item;
         const status = fila?.status;
+        const perfil = ganan.has(clave) ? c.perfiles()[a.name] : undefined;
         const item: DockAgent = {
           name: a.name,
           origin: entrada.origin,
@@ -119,6 +120,9 @@ export function createDockDelRiel(props: SidebarProps, tareas: TareasDelRiel) {
           liveTasks: (antes?.liveTasks ?? 0) + (fila?.live_tasks ?? 0),
           minutesSinceLastTurn: fila?.minutes_since_last_turn ?? antes?.minutesSinceLastTurn ?? null,
           package: a.package ?? antes?.package ?? null,
+          icon: perfil?.icon ?? antes?.icon ?? null,
+          displayName: perfil?.display_name?.trim() || antes?.displayName || null,
+          hidden: perfil ? perfil.hidden : antes?.hidden ?? false,
         };
         juntos.set(clave, { ...entrada, shadowedBy: entrada.shadowedBy ?? juntos.get(clave)?.shadowedBy ?? null, package: item.package ?? null, item });
       }
@@ -142,13 +146,6 @@ export function createDockDelRiel(props: SidebarProps, tareas: TareasDelRiel) {
     if (nombresConocidos !== null && nombres !== nombresConocidos) notifyProfiles();
     nombresConocidos = nombres;
   });
-  const perfilDe = (name: string): AgentProfile | undefined => {
-    for (const c of porCarpeta()) {
-      const perfil = c.perfiles()[name];
-      if (perfil) return perfil;
-    }
-    return undefined;
-  };
   /**
    * Carpetas donde hablar con el agente que se ve lanza ese mismo agente, en el orden del riel: las que lo
    * listan y donde gana. El `ventas` del workspace no se lanza en A si A trae el suyo en el repo.
@@ -164,9 +161,11 @@ export function createDockDelRiel(props: SidebarProps, tareas: TareasDelRiel) {
       .map((id) => ({ id, name: nombreDe(id) ?? id }))
       .sort((a, b) => orden(a.id) - orden(b.id));
   };
+  /** El ícono del agente con ese nombre que se ve en el contexto actual (el que ganó en su carpeta). */
+  const iconoDe = (name: string) => agentesDelDock().find((a) => a.name === name)?.icon ?? null;
   const agentesDelFiltro = createMemo(() =>
     agentOptions(agentesDelDock().map((a) => a.name), todas().map((x) => x.row))
-      .map((a) => ({ ...a, body: perfilDe(a.name)?.body, avatar: perfilDe(a.name)?.avatar })));
+      .map((a) => ({ ...a, icon: iconoDe(a.name) })));
   const filtro: SidebarFilterProps = {
     get view() { return vistaEfectiva(); },
     onChange: cambiarVista,
@@ -175,5 +174,5 @@ export function createDockDelRiel(props: SidebarProps, tareas: TareasDelRiel) {
     get machines() { return variasMaquinas(); },
   };
 
-  return { carpetaActual, agentesDelDock, carpetasDelAgente, rosterListo, perfilDe, filtro };
+  return { carpetaActual, agentesDelDock, carpetasDelAgente, rosterListo, iconoDe, filtro };
 }

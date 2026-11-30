@@ -755,7 +755,7 @@ const selectorApp = await boot("listo", "settings-workspace-selector", {
           managed: selectorSpaces.active === "w2",
           own_scope: { kind: "workspace" },
         },
-        profile: { display_name: null, body: null, avatar: null },
+        profile: { display_name: null },
       }],
     };
   },

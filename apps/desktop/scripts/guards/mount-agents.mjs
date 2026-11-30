@@ -38,7 +38,7 @@ const bubbleResponses = {
   list_agent_profiles: {},
   keep_awake_status: { mode: "agent", active: false, supported: true },
   save_agent_profile: (args) => {
-    return { display_name: args.displayName, body: args.body, background: null, avatar: null, veil: args.veil, provider: null, model: null, effort: null, hidden: false };
+    return { display_name: args.displayName, background: null, veil: args.veil, provider: null, model: null, effort: null, hidden: false };
   },
   set_keep_awake: ({ mode }) => {
     return { mode, active: mode === "on", supported: true };
@@ -232,7 +232,7 @@ assert.match(bubbleDocument.querySelector('button[aria-label="Volver a la conver
 const fullProfile = bubbleDocument.querySelector('button[aria-label="Volver a la conversación"]').parentElement.parentElement;
 for (const sectionEl of ["Perfil del agente", "Modelo", "Cara", "Fondo de la conversación", "Instrucciones", "Telegram"])
   assert.ok(fullProfile.textContent.includes(sectionEl), `falta ${sectionEl} en el perfil abierto desde la cabecera`);
-assert.ok(fullProfile.querySelector('button[aria-label="La que sale de su nombre"]'), "el perfil conserva la edición de la cara");
+assert.ok(fullProfile.querySelector("[data-icon-picker]"), "el perfil conserva el selector de ícono");
 assert.ok([...fullProfile.querySelectorAll("button")].some(button => button.textContent.includes("Elegir imagen")), "el perfil conserva la edición del fondo");
 assert.ok(fullProfile.querySelector("textarea"), "las instrucciones del agente propio siguen editables");
 assert.ok(fullProfile.querySelector('input[aria-label="Token del bot"]'), "Telegram conserva la configuración del bot");
@@ -319,7 +319,7 @@ const mentionAgentsApp = await bootByFolder("listo", "agent-mentions", {
     { ...holmes, name: "Hudson", origin: ".danil/agents/hudson.md" },
     { ...holmes, name: "Watson", own: true, own_scope: { kind: "workspace" } },
   ] },
-  list_agent_profiles: { Hudson: { display_name: null, body: null, background: null, avatar: null, veil: 0.82, provider: null, model: null, effort: null, hidden: true } },
+  list_agent_profiles: { Hudson: { display_name: null, background: null, veil: 0.82, provider: null, model: null, effort: null, hidden: true } },
   list_machine_agents: { own: [{
     agent: { ...holmes, own: true, own_scope: { kind: "workspace" } }, profile: {}, folders: [], all_folders: true,
     blocked: [{ folder: "p", origin: holmes.origin, repository: true }], catalog_taken: null,

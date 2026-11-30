@@ -10,8 +10,9 @@ import {
   notifyProfiles,
   saveAgentDeclaration,
   saveAgentProfile,
-  setAgentAvatar,
+  agentIconWritable,
   setAgentBackground,
+  setAgentIcon,
   setAgentHidden,
   setAgentModel,
 } from "../queries/profiles.ts";
@@ -23,7 +24,6 @@ export function createAgentProfile(props: AgentProfileProps) {
   const [instructions, setInstructions] = createSignal(props.agent.instructions);
   const [failure, setFailure] = createSignal<string | null>(null);
   const profile = () => props.profile ?? DEFAULT_PROFILE;
-  const body = createMemo(() => profile().body ?? null);
   const visibility = () => Math.round((1 - profile().veil) * 100);
 
   const [agentChoice, setAgentChoice] = createSignal(props.profile.provider);
@@ -109,7 +109,6 @@ export function createAgentProfile(props: AgentProfileProps) {
         name: props.agent.name,
         displayName:
           change.display_name !== undefined ? change.display_name : base.display_name,
-        body: change.body !== undefined ? change.body : base.body,
         veil: change.veil !== undefined ? change.veil : base.veil,
       });
       notifyProfiles();
@@ -192,25 +191,26 @@ export function createAgentProfile(props: AgentProfileProps) {
     await setBackground(chosen);
   }
 
-  async function setAvatar(source: string | null): Promise<boolean> {
+  /**
+   * Por qué el selector de ícono no se puede usar, o `null`. Un agente de paquete trae su ícono
+   * declarado por el paquete; los demás lo eligen aquí cuando el motor sabe escribirlo.
+   */
+  const iconLocked = () =>
+    props.agent.package
+      ? t("projects.agents.icon_locked_package", { package: props.packageMark ?? props.agent.package })
+      : agentIconWritable(props.machine) ? null : t("projects.agents.icon_needs_update");
+
+  /** El ícono se escribe en la declaración del agente (`extensions.danil.icon`); no hay otro almacén. */
+  async function elegirIcono(icon: string) {
+    if (iconLocked()) return;
     setFailure(null);
     try {
-      await setAgentAvatar({
-        project: props.project,
-        name: props.agent.name,
-        source,
-      });
+      await setAgentIcon({ project: props.project, name: props.agent.name, icon }, props.machine);
       notifyProfiles();
-      return true;
+      window.dispatchEvent(new Event("harness:encargados"));
     } catch (error) {
       setFailure(prosaDe(error));
-      return false;
     }
-  }
-
-  async function elegirCara(option: string | null) {
-    if (profile().avatar && !(await setAvatar(null))) return;
-    await save({ body: option });
   }
 
   async function setBackground(source: string | null) {
@@ -237,5 +237,5 @@ export function createAgentProfile(props: AgentProfileProps) {
   window.addEventListener("keydown", onKeyDown);
   onCleanup(() => window.removeEventListener("keydown", onKeyDown));
 
-  return { name, setName, save, description, setDescription, saveDeclaration, opciones, superficieElegida, modelChoice, elegirModeloDelAgente, agentChoice, olvidarEleccion, body, profile, elegirCara, setAvatar, chooseBackground, setBackground, visibility, instructions, setInstructions, ocultar, setConfirmando, confirmando, borrando, borrar, failure };
+  return { name, setName, save, description, setDescription, saveDeclaration, opciones, superficieElegida, modelChoice, elegirModeloDelAgente, agentChoice, olvidarEleccion, profile, iconLocked, elegirIcono, chooseBackground, setBackground, visibility, instructions, setInstructions, ocultar, setConfirmando, confirmando, borrando, borrar, failure };
 }
