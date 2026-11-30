@@ -4,5 +4,9 @@ export const [newBuild, setNewBuild] = createSignal<string | null>(null);
 /** Whether `UpdateNotice` can show; before that nothing on screen is at stake and a reload is the way out. */
 export const [updateNoticeReady, setUpdateNoticeReady] = createSignal(false);
 
-/** A chunk that is gone: the tab is behind even if the check has not said so yet. */
-export const announceStaleTab = () => setNewBuild("stale");
+/** A chunk that is gone under the app on screen: the tab is behind even if the check has not said so yet. False while the notice cannot show. */
+export function noticeStaleChunk() {
+  if (!updateNoticeReady()) return false;
+  setNewBuild("stale");
+  return true;
+}

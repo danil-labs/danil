@@ -739,6 +739,8 @@ const steps = [
   ["A phone that opens the web goes to the phone version, also on its way back from identity", process.execPath, ["--test", "--experimental-strip-types", join(root, "tests/unit/web-phone-route.test.ts")], root],
   ["The edge from a browser: cookie, CSRF on writes, never a bearer, and a tolerant person", process.execPath, ["--test", "--experimental-strip-types", join(root, "../../packages/computers/test/edge.test.ts")], root],
   ["In the browser a new version is offered without a forced reload", process.execPath, ["--test", "--test-force-exit", join(root, "tests/unit/web-stale-chunk.test.mjs")], root],
+  ["A chunk that fails while the web boots reloads the page once and never loops", process.execPath, ["--test", "--experimental-strip-types", join(root, "tests/unit/web-chunk-reload.test.ts")], root],
+  ["In the browser a chunk the edge does not serve yet reloads once, then shows the error", process.execPath, ["--test", "--test-force-exit", join(root, "tests/unit/web-chunk-reload-mount.test.mjs")], root],
   ["Setup in progress lets a latecomer continue", process.execPath, ["--test", "--test-force-exit", join(root, "tests/unit/setup-in-flight.test.mjs")], root],
   ["Setup does not open over a painted app and does not go blind", process.execPath, ["--test", "--test-force-exit", join(root, "tests/unit/setup-repair.test.mjs")], root],
   ["The usage strip follows the active account when quota switches it", process.execPath, ["--test", "--test-force-exit", join(root, "tests/unit/usage-active-account.test.mjs")], root],
