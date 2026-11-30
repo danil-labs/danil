@@ -1,6 +1,7 @@
 import ChevronRight from "lucide-solid/icons/chevron-right";
 import Eye from "lucide-solid/icons/eye";
 import Plus from "lucide-solid/icons/plus";
+import { iconoDeAgente } from "../model/ports";
 import { For, Show } from "solid-js";
 import { t } from "../../../../ui/src/lib/i18n";
 import { Button } from "../../../../ui/src/Button";
@@ -63,7 +64,7 @@ export function createPanelDeAgentes(props: VistaDeProyectoProps, vista: VistaDe
                           <AgentAvatar
                             name={uno.name}
                             status={estadoDe(uno.name)}
-                            icon={perfiles()[uno.name]?.icon}
+                            icon={iconoDeAgente(uno.name, perfiles()[uno.name]?.icon, uno)}
                             size={24}
                           />
                           <span class="truncate font-mono text-xs text-neutral-950">

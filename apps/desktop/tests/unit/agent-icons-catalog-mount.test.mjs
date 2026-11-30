@@ -85,3 +85,62 @@ test("without a machine, every agent paints the icon its agent.json declares: th
   for (const [name, icon] of Object.entries(ICONS)) assert.ok(await until(() => painted(doc.querySelector(`[aria-labelledby="agents-own"] [data-account-agent="${name}"]`))?.face === icon), `${name}: ${icon} in Settings`);
   assert.deepEqual(failures(app), []);
 });
+
+test("Desk with an engine that sends no icon: a task's card, its tab and the folder's agents take the account's agent.json; a repo agent with the same name does not", async (t) => {
+  const { boot: bootDesk, WITH_TASK } = await import("../helpers/mount-guard.mjs");
+  const declaration = (name, extra) => ({ name, description: `Agente ${name}`, instructions: "", tools: [], model: null, origin: `.agents/agents/${name}/agent.md`, folder: null, providers: ["codex"], own: true, own_scope: { kind: "workspace" }, level: "workspace", ...extra });
+  const workspaces = { workspaces: [{ id: "w1", name: "Acme", context_root: null, sessions: 0, account: { org: "org-w1", account_id: "ctx-w1" } }], active: "w1" };
+  const task = { id: "s-dir", title: "Plan del trimestre", last_message: "Listo.", provider: "codex", model: "gpt-5.6", refs: [], created_at: 0, updated_at: 0, turns: 1, parent: null, subagent: null, esperando: false, stage: null, agent: "direccion", parent_agent: null };
+  const files = [".agents/paquetes.json", ...Object.keys(ICONS).map((a) => `.agents/agents/${a}/agent.md`), ...Object.keys(ICONS).map((a) => `.agents/agents/${a}/agent.json`)];
+  const app = await bootDesk("listo", "agent-icons-catalog-desk", {
+    ...WITH_TASK,
+    list_workspaces: () => workspaces,
+    workspaces_startup: () => workspaces,
+    danil_session_status: () => ({
+      state: "connected",
+      default_context: "ctx-w1",
+      sessions: [{ family: "fam-1", email: "user@example.com", contexts: [{ context_id: "ctx-w1", org: "org-w1", org_name: "Acme", plan: "pro", workspaces: "all", role: "owner" }] }],
+    }),
+    danil_edge_fetch: (args) => {
+      if (args.path === "/v1/identity/me") return { status: 200, body: { id: "person" } };
+      if (args.path === "/v1/workspaces") return { status: 200, body: { items: [{ id: "acc-w1", org: "org-w1", name: "Acme", engine_workspace_id: "w1", role: "owner" }] } };
+      if (args.path === "/v1/workspaces/w1/agents/files") return { status: 200, body: { commit: "c1", files: files.map((path) => ({ path, oid: path, mode: "100644" })) } };
+      if (args.path?.startsWith("/v1/workspaces/w1/agents/file")) {
+        const path = new URL(`http://x${args.path}`).searchParams.get("path");
+        const agent = /^\.agents\/agents\/([^/]+)\/agent\.json$/.exec(path)?.[1];
+        const content = path === ".agents/paquetes.json" ? MANIFEST : agent ? JSON.stringify({ extensions: { danil: { version: 1, icon: ICONS[agent] } } }) : "---\nname: x\n---\n";
+        return { status: 200, body: { path, ref: "main", oid: "o", encoding: "base64", content: b64(content), mode: "100644" } };
+      }
+      return { status: 404, body: {} };
+    },
+    list_projects: [{ id: "p", name: "Proyecto", node: null, sources: [] }],
+    list_live_sessions: ({ project }) => (project === "p" ? [task] : []),
+    load_session: { ...WITH_TASK.load_session, id: "s-dir" },
+    // El motor lista al `direccion` del workspace y, en la carpeta, un `ventas` de su repo; sus perfiles no traen `icon`.
+    list_agents: ({ project }) => ({ agents: [declaration("direccion", { package: "business" }), ...(project === "p" ? [declaration("ventas", { own: false, own_scope: null, level: "repo" })] : [])], rechazados: [] }),
+    list_agent_profiles: () => ({ direccion: { display_name: null, background: null, veil: 0.82, provider: null, model: null, effort: null, hidden: false }, ventas: { display_name: null, background: null, veil: 0.82, provider: null, model: null, effort: null, hidden: false } }),
+    list_agent_status: [],
+    keep_awake_status: { mode: "agent", active: false, supported: true },
+    telegram_status: { token_saved: false, bot_username: null, enabled: false, paired_chats: 0, pairing: null, topics_enabled: false, topics: 0 },
+    handler_action: () => ({ handlers: [] }),
+  });
+  t.after(() => app.w.dispatchEvent(new app.w.Event("pagehide")));
+  const doc = app.w.document;
+  const card = () => doc.querySelector('[data-sesion="s-dir"] [data-session-agent]');
+  assert.ok(await until(() => painted(card())?.face === "cloud"), `the task card paints direccion's face from its agent.json (${JSON.stringify(painted(card()))})`);
+  doc.querySelector('[data-sesion="s-dir"]').click();
+  const tab = () => [...doc.querySelectorAll(':is([role="tab"], [data-preview-header] [role="button"])')].find((el) => el.textContent.includes("Plan del trimestre"));
+  assert.ok(await until(() => painted(tab())?.face === "cloud"), "so does its tab");
+  // La vista de la carpeta: el `ventas` de su repo no toma la cara del `ventas` del workspace.
+  for (let i = 0; i < 80 && !doc.querySelector('[data-folder-group="p"] [data-folder-open]'); i++) await new Promise((r) => setTimeout(r, 25));
+  doc.querySelector('[data-folder-group="p"] [data-folder-open]').click();
+  await new Promise((r) => setTimeout(r, 120));
+  const agentsTab = [...doc.querySelectorAll('[role="tab"]')].find((el) => el.textContent.trim() === "Agentes");
+  agentsTab.dispatchEvent(new app.w.MouseEvent("mousedown", { bubbles: true, button: 0 }));
+  agentsTab.click();
+  const inFolder = (name) => [...doc.querySelectorAll("li > button")].find((b) => b.querySelector(".astro-face") && b.textContent.trim().startsWith(name));
+  assert.ok(await until(() => painted(inFolder("direccion"))?.face === "cloud"), "the folder's agents: direccion's face");
+  const repoVentas = painted(inFolder("ventas"));
+  assert.ok(repoVentas?.astro && !repoVentas.face, "a repo «ventas» keeps the fallback, not the workspace one's face");
+  assert.deepEqual(failures(app), []);
+});

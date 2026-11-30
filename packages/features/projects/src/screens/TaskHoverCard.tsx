@@ -14,7 +14,7 @@ import { t } from "../../../../ui/src/lib/i18n";
 import type { AgentModels, AgentProfile, HandlerStatus } from "../../../../ui/src/lib/model";
 import { nombreDeModelo, providerMark } from "../../../../ui/src/lib/models";
 import { MarcaAgente } from "../../../../ui/src/icons";
-import { machineName, machineSystem, machines } from "../model/ports";
+import { iconoDeAgente, machineName, machineSystem, machines } from "../model/ports";
 import { AgentAvatar } from "./AgentAvatar";
 import { workLabel } from "../../../../ui/src/lib/workLabel.ts";
 import { displayName } from "../queries/profiles";
@@ -118,7 +118,7 @@ export function TaskHoverCard(props: TaskHoverCardProps) {
             <AgentAvatar
               name={agente()}
               status={props.agentStatus ?? "asleep"}
-              icon={props.agentProfile?.icon}
+              icon={iconoDeAgente(agente(), props.agentProfile?.icon)}
               size={14}
             />
             <span class="truncate">{displayName(agente(), props.agentProfile)}</span>

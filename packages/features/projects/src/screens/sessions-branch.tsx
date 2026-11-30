@@ -1,6 +1,7 @@
 import ChevronRight from "lucide-solid/icons/chevron-right";
 import { createMemo, For, Show } from "solid-js";
 import { t } from "../../../../ui/src/lib/i18n";
+import { iconoDeAgente } from "../model/ports";
 import { createPref } from "../../../../session/src/prefs";
 import { cn } from "../../../../ui/src/lib/utils";
 import { KeyedList } from "../../../../ui/src/KeyedList";
@@ -171,7 +172,7 @@ export function createAuthorGroups(props: SessionsProps, state: SessionsState, R
             aria-expanded={!collapsedAuthors().includes(key)}
             aria-label={t(collapsedAuthors().includes(key) ? "shell.sidebar.expand_group" : "shell.sidebar.collapse_group", { name: authorLabel(key) })}
             onClick={() => toggleAuthor(key)}>
-            <span class="transition-opacity group-hover/task-author:opacity-0 group-focus-visible/author-icon:opacity-0"><AgentAvatar name={key.slice(6)} status="asleep" icon={profiles()[key.slice(6)]?.icon} size={18} /></span>
+            <span class="transition-opacity group-hover/task-author:opacity-0 group-focus-visible/author-icon:opacity-0"><AgentAvatar name={key.slice(6)} status="asleep" icon={iconoDeAgente(key.slice(6), profiles()[key.slice(6)]?.icon)} size={18} /></span>
             <ChevronRight size={14} class={cn("absolute opacity-0 transition-[opacity,transform] group-hover/task-author:opacity-100 group-focus-visible/author-icon:opacity-100", !collapsedAuthors().includes(key) && "rotate-90")} />
           </Pressable>
         </Show>

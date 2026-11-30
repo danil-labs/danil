@@ -3,6 +3,7 @@ import type { OpcionDeModelo } from "../../../../ui/src/lib/models";
 import type { CreateFreeRouterConsent } from "../../../../ui/src/lib/freeRouterConsent.ts";
 import type { EstadoLocal, MarcaLocal } from "../../../../ui/src/lib/localStatus";
 import type { Machine } from "../../../../ui/src/lib/machine";
+import type { HandlerDefinition } from "../../../../ui/src/lib/model";
 
 /** Lo que el alta y el perfil de un agente le pasan al selector de modelo de chat. */
 type SelectorDeModeloProps = {
@@ -30,6 +31,11 @@ export type PuertosDeProyectos = {
   colorDeMarca: (marca: MarcaLocal) => string;
   describirEstado: (estado: EstadoLocal) => string;
   SelectorDeModelo: Component<SelectorDeModeloProps>;
+  /**
+   * El ícono de un agente con la regla única de la ventana (`declaredIcon`): el del motor y, sin él, el de su
+   * `agent.json` en la cuenta. Con su declaración respeta su nivel. Lo dan settings y el shell.
+   */
+  iconoDeAgente: (name: string, engineIcon: string | null | undefined, definition?: HandlerDefinition | null) => string | null;
 };
 
 let puertos: PuertosDeProyectos;
@@ -48,4 +54,5 @@ export const MachineChip: PuertosDeProyectos["MachineChip"] = (props) => puertos
 export const localDe: PuertosDeProyectos["localDe"] = (project, session, arbol, ruta) => puertos.localDe(project, session, arbol, ruta);
 export const colorDeMarca = (marca: MarcaLocal) => puertos.colorDeMarca(marca);
 export const describirEstado = (estado: EstadoLocal) => puertos.describirEstado(estado);
+export const iconoDeAgente: PuertosDeProyectos["iconoDeAgente"] = (name, engineIcon, definition) => puertos.iconoDeAgente(name, engineIcon, definition);
 export const SelectorDeModelo: PuertosDeProyectos["SelectorDeModelo"] = (props) => puertos.SelectorDeModelo(props);

@@ -63,13 +63,27 @@ export async function loadAgentPackages(scope: PackagesScope, catalog: readonly 
   const manifest = readPackagesManifest(manifestText);
   const rows = catalog.map((pkg) => ({ pkg, state: detectPackage(pkg, paths, manifest), paths }));
   // El ícono de cada agente sale de su `agent.json` (`extensions.danil.icon`): sin máquina, es lo único
-  // que dice qué cara lleva. Uno que no se lee queda sin ícono (el respaldo), no detiene la lista.
+  // que dice qué cara lleva. Uno que no se lee tras los reintentos queda sin ícono (el respaldo) y no
+  // detiene la lista.
   const agents = await Promise.all(repoAgents(paths, rows, manifest).map(async (agent) => {
     if (!paths.includes(agentConfigPath(agent.name))) return { ...agent, icon: null };
-    const read = await readWorkspaceAgentsFile(scope.send, scope.context, scope.workspace, agentConfigPath(agent.name)).catch(() => null);
-    return { ...agent, icon: read?.kind === "ok" ? agentConfigIcon(read.value) : null };
+    const text = await readConfig(scope, agentConfigPath(agent.name));
+    return { ...agent, icon: agentConfigIcon(text) };
   }));
   return { kind: "ready", rows, agents };
+}
+
+/** Esperas entre intentos al leer un `agent.json`: un fallo pasajero del borde no deja la cara en el respaldo. */
+const CONFIG_RETRY_WAITS = [500, 2000];
+
+/** El texto de un `agent.json`, o `null`. Reintenta lo pasajero; lo que no existe o no se deja leer no se repite. */
+async function readConfig(scope: PackagesScope, path: string, waits: readonly number[] = CONFIG_RETRY_WAITS): Promise<string | null> {
+  for (let attempt = 0; ; attempt++) {
+    const read = await readWorkspaceAgentsFile(scope.send, scope.context, scope.workspace, path).catch(() => null);
+    if (read?.kind === "ok") return read.value;
+    if (read?.kind === "missing" || read?.kind === "forbidden" || attempt >= waits.length) return null;
+    await new Promise((resolve) => setTimeout(resolve, waits[attempt]));
+  }
 }
 
 /** Las descripciones de los `agent.md` pedidos (solo al abrir el detalle). Una que no se lee queda `null`. */
