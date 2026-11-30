@@ -14,7 +14,8 @@ export function r2(files) {
       "R2: cliente del borde creado fuera del shell o de una app; las features usan usePlatform()"));
 }
 
-const IMPORT = /(?:\bfrom\s*|\bimport\s*\(?\s*|\brequire\s*\(\s*)(["'])([^"']+)\1/;
+// `from` solo lleva comillas; `import(...)` y `require(...)` también aceptan un template literal.
+const IMPORT = /(?:\bfrom\s*(?=["'])|\bimport\s*\(?\s*|\brequire\s*\(\s*)(["'`])([^"'`]+)\1/;
 
 export function r3(files) {
   const v = [];
