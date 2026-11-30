@@ -13,6 +13,12 @@ export function createWorkspaceHref(origin?: string) {
   return origin ? new URL(`/billing${query}`, origin).href : `${billingPath()}${query}`;
 }
 
+/** «Crear nueva organización» (Administrar tu cuenta personal): el mismo `/billing?create=1`, directo al camino Team. */
+export function createOrganizationHref(origin?: string) {
+  const href = createWorkspaceHref(origin);
+  return `${href}&plan=team`;
+}
+
 export function rememberBillingLogin() {
   const url = new URL(location.href);
   url.searchParams.delete("error");
