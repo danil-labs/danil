@@ -1,13 +1,12 @@
 /**
  * Regla 5 de Alejandro (2026-11-30): el nombre de una organización Team NO se pide antes de pagar. El checkout D-P15
- * (`intent: "new_organization"`) exige `organization_name` para la reserva en identity, así que se manda este
- * nombre provisional y, al volver del pago, la bienvenida pregunta «¿Cómo se llama tu organización?» y la renombra.
+ * (`intent: "new_organization"`) va sin `organization_name`: treasury reserva la organización con su nombre
+ * provisional y, al volver del pago, la bienvenida pregunta «¿Cómo se llama tu organización?» y la renombra.
  *
  * Qué checkouts son de una organización nueva sin nombre se guarda en `localStorage` (sobrevive a la vuelta de
- * Stripe y a cerrar la pestaña): la bienvenida lo pregunta mientras siga pendiente.
+ * Stripe y a cerrar la pestaña): la bienvenida lo pregunta mientras siga pendiente. Propuesto: que identity marque
+ * la organización como «sin nombre» y la pregunta se reabra desde el servidor (auditoría B-FR-2).
  */
-export const PROVISIONAL_ORGANIZATION_NAME = "Nueva organización";
-
 const KEY = "danil.billing.naming";
 type Store = Pick<Storage, "getItem" | "setItem" | "removeItem">;
 

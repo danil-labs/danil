@@ -1,7 +1,7 @@
 import type { billingV2 } from "../../platform-client/src/treasury.ts";
 import { billingFingerprint, bindCreationCheckout, creationKey } from "./billing-v2-idempotency.ts";
 import { waitForPaymentUrl } from "./billing-v2-return.ts";
-import { PROVISIONAL_ORGANIZATION_NAME, rememberOrganizationNaming } from "./organization-naming.ts";
+import { rememberOrganizationNaming } from "./organization-naming.ts";
 
 type Api = Pick<ReturnType<typeof billingV2>, "checkout" | "createOrganization" | "checkoutStatus">;
 type Storage = Pick<globalThis.Storage, "getItem" | "setItem" | "removeItem">;
@@ -49,10 +49,10 @@ export async function startWorkspaceCheckout(api: Api, input: WorkspaceCheckoutI
     storage.removeItem(storageKey);
     return { url, checkoutId: created.checkout_id };
   }
-  const name = PROVISIONAL_ORGANIZATION_NAME;
-  const key = await creationKey(storage, choice.variant ?? "team", version, name, code);
+  // Sin nombre: treasury pone el provisional (regla 5). La llave de creación no depende de él.
+  const key = await creationKey(storage, choice.variant ?? "team", version, "", code);
   signal.throwIfAborted();
-  const created = await api.createOrganization("team", version, name, key, choice.variant, code);
+  const created = await api.createOrganization("team", version, undefined, key, choice.variant, code);
   bindCreationCheckout(storage, key, created.checkout_id);
   (input.naming ?? rememberOrganizationNaming)(created.checkout_id);
   const url = await waitForPaymentUrl(created, () => api.checkoutStatus(created.checkout_id, signal), signal, input.preparing);
