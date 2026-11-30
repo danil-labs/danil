@@ -18,25 +18,35 @@ import AgentPackages from "./AgentPackages";
 import { createAgentPackages } from "../queries/agent-packages-store";
 import { createWorkspaceRole } from "../queries/workspace-role";
 import { resolveAccountGroup } from "../model/account-plan";
-import { agentEntryKey, agentLabelKey, agentOrigin, AGENT_PACKAGES, agentShadowedBy, describeAlsoIn, isKnownPackage, mergeAgentLevels, packageMarkKey, type AgentOrigin, type LeveledAgent, type MachinePackageAgent, type MergedAgent } from "../model/agent-packages";
+import { agentEntryKey, agentLabelKey, agentOrigin, agentProject, AGENT_PACKAGES, agentShadowedBy, describeAlsoIn, isKnownPackage, packageMarkKey, resolveAgentsInContext, type AgentOrigin, type LeveledAgent, type MachinePackageAgent, type MergedAgent } from "../model/agent-packages";
 import type { SesionesDeAjustes } from "../model/sessions-port";
 import type { PackagesScope } from "../queries/agent-packages";
 import { SettingsPanel, SettingsRow, SettingsSection } from "../../../../ui/src/SettingsLayout";
 
-/** Una fila de la lista: un agente en un nivel. `own`: lo declara la máquina (se puede borrar si es del workspace). */
-type Fila = { id: string; origin: AgentOrigin | null; shadowedBy: AgentOrigin | null; own: boolean; agent: HandlerDefinition; profile: AgentProfile; folders: string[] };
+/**
+ * Una fila del catálogo: un agente en un nivel y, si es de repo o de proyecto, en su carpeta (`project`).
+ * `own`: lo declara la máquina (se puede borrar si es del workspace).
+ */
+type Fila = { id: string; origin: AgentOrigin | null; shadowedBy: AgentOrigin | null; project: string | null; own: boolean; agent: HandlerDefinition; profile: AgentProfile; folders: string[] };
 
-/** Los agentes de la máquina en los tres niveles, sin repetir una misma (nivel, nombre). */
+/**
+ * Todo lo que lista la máquina, una fila por (nivel, carpeta, nombre). Qué se ve no se decide aquí:
+ * lo decide `resolveAgentsInContext` con el contexto de esta pantalla (el workspace).
+ */
 function filasDelCatalogo(catalog: CatalogoDeAgentes): Fila[] {
   const rows = new Map<string, Fila>();
-  const add = (own: boolean, row: { agent: HandlerDefinition; profile: AgentProfile; folders: string[] }) => {
+  const add = (own: boolean, listedIn: string | null, row: { agent: HandlerDefinition; profile: AgentProfile; folders: string[] }) => {
     const origin = agentOrigin(row.agent);
-    const id = agentEntryKey(origin, row.agent.name);
-    if (!rows.has(id)) rows.set(id, { id, origin, shadowedBy: agentShadowedBy(row.agent), own, agent: row.agent, profile: row.profile, folders: row.folders });
+    const project = agentProject(row.agent, listedIn);
+    const id = agentEntryKey(origin, row.agent.name, project);
+    if (!rows.has(id)) rows.set(id, { id, origin, shadowedBy: agentShadowedBy(row.agent), project, own, agent: row.agent, profile: row.profile, folders: row.folders });
   };
-  for (const row of catalog.own) add(true, row);
-  // El catálogo del repositorio es el nivel `repo` por su fuente, traiga o no `own_scope`.
-  for (const row of catalog.repository ?? []) add(false, { ...row, agent: { ...row.agent, level: row.agent.level ?? "repo" } });
+  for (const row of catalog.own) add(true, row.folders[0] ?? null, row);
+  // El catálogo del repositorio es el nivel `repo` por su fuente, traiga o no `own_scope`: uno por carpeta.
+  for (const row of catalog.repository ?? []) {
+    const agent = { ...row.agent, level: row.agent.level ?? "repo" as const };
+    for (const folder of row.folders.length ? row.folders : [""]) add(false, folder || null, { ...row, agent });
+  }
   return [...rows.values()];
 }
 
@@ -65,10 +75,7 @@ export default function Agents(props: {
   sesiones?: SesionesDeAjustes;
 }) {
   const { AstroAvatar, NewAgent, displayName, notifyProfiles } = props.piezas;
-  /**
-   * Los agentes de los tres niveles juntos (`repo`, `project`, `workspace`), cada uno con su origen. El
-   * mismo nombre en dos niveles son dos filas; no se decide aquí cuál gana (solo `shadowed_by` lo marca).
-   */
+  /** Lo que lista la máquina en todos sus niveles y carpetas (`filasDelCatalogo`), sin resolver. */
   const [agents, setAgents] = createStore<Fila[]>([]);
   const [ready, setReady] = createSignal(false);
   const [error, setError] = createSignal<string | null>(null);
@@ -96,20 +103,20 @@ export default function Agents(props: {
   /** Los agentes de un paquete que la máquina ya lista: también salen en el detalle de su tarjeta, con «Abrir perfil». */
   const [machinePackageAgents, setMachinePackageAgents] = createSignal<readonly MachinePackageAgent[]>([]);
   /**
-   * Una fila por nombre en los tres niveles (`mergeAgentLevels`): lo de la máquina más el repo
-   * `.agents/` de la cuenta que aún no sincronizó; gana repo > proyecto > workspace y los tapados se
-   * nombran en la fila del que gana.
+   * «Agentes del workspace» es el contexto sin proyecto (Alejandro, 2026-11-30): solo los del nivel
+   * workspace, paquete incluido, más los del repo `.agents/` de la cuenta que la máquina aún no
+   * sincronizó. Los de repo o de proyecto se ven en el contexto de su proyecto, no aquí.
    */
   const merged = createMemo(() => {
     const view = packages.view();
-    const listed = agents.map((row): LeveledAgent<Fila> => ({ name: row.agent.name, origin: row.origin, shadowedBy: row.shadowedBy, package: row.agent.package ?? null, item: row }));
-    return mergeAgentLevels(listed, view?.kind === "ready" ? view.agents : []);
+    const listed = agents.map((row): LeveledAgent<Fila> => ({ name: row.agent.name, origin: row.origin, shadowedBy: row.shadowedBy, package: row.agent.package ?? null, project: row.project, item: row }));
+    return resolveAgentsInContext(listed, view?.kind === "ready" ? view.agents : [], {});
   });
   // Filas con identidad estable: la misma entrada no remonta su fila (ni vuelve a pedir su avatar).
   const stable = new Map<string, MergedAgent<Fila> & { row: Fila }>();
   const shownMachine = createMemo(() => merged().flatMap((entry) => {
     if (!entry.item) return [];
-    const key = agentEntryKey(entry.origin, entry.name);
+    const key = entry.item.id;
     const before = stable.get(key);
     const same = before && before.item === entry.item && before.package === entry.package && JSON.stringify(before.alsoIn) === JSON.stringify(entry.alsoIn);
     const next = same ? before : { ...entry, row: entry.item };
@@ -152,7 +159,8 @@ export default function Agents(props: {
       const catalog = await listMachineAgents<CatalogoDeAgentes>();
       if (current !== generation) return;
       const rows = filasDelCatalogo(catalog);
-      setMachinePackageAgents(rows.flatMap((row) => isKnownPackage(row.agent.package) ? [{ name: row.agent.name, package: row.agent.package }] : []));
+      // Un paquete es del workspace: una copia en el repo de una carpeta no es del paquete.
+      setMachinePackageAgents(rows.flatMap((row) => row.origin === "workspace" && isKnownPackage(row.agent.package) ? [{ name: row.agent.name, package: row.agent.package }] : []));
       // Los de un paquete son agentes del workspace como los demás (Alejandro, 2026-11-30): llevan su marca.
       setAgents(reconcile(rows, { key: "id" }));
       setError(null);
@@ -219,7 +227,7 @@ export default function Agents(props: {
             </span>
           }
           description={<AgentDescription text={entry.row.agent.description} also={alsoDefined(entry)} />}>
-          <Button variant="secondary" size="sm" onClick={() => props.onAgentProfile?.(entry.origin === "workspace" ? "" : entry.row.folders[0] ?? "", entry.name)}>{t("settings.agents.open_profile")}</Button>
+          <Button variant="secondary" size="sm" onClick={() => props.onAgentProfile?.(entry.project ?? "", entry.name)}>{t("settings.agents.open_profile")}</Button>
           <Show when={entry.origin === "workspace" && entry.row.own && !entry.package && !entry.row.agent.managed}>
             <Button variant="ghost" size="compact" onClick={() => { setError(null); setDeleting(entry.row); }}>{t("projects.agents.profile_delete")}</Button>
           </Show>

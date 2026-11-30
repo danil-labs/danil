@@ -3,11 +3,9 @@ import {
   acquireAgentPackages,
   agentEntryKey,
   describeAlsoIn,
-  mergeAgentLevels,
   packageMarkKey,
   type AgentPackagesController,
   type AgentPackagesSnapshot,
-  type LeveledAgent,
   type PackagesScope,
   type RepoAgent,
 } from "../../../../packages/features/settings/src/agent-packages.ts";
@@ -59,24 +57,8 @@ export function packageMark(name: string | null | undefined): string | null {
   return key && hasKey(key) ? t(key) : null;
 }
 
-/**
- * Los tres niveles juntos (`mergeAgentLevels`, el mismo paso que la ventana): lo que listan las
- * máquinas más el repo de la cuenta que aún no listan; gana repo > proyecto > workspace y los tapados
- * quedan en `alsoIn` del que gana. Uno que solo está en la cuenta no tiene `places`.
- */
-export function withAccountAgents(agents: readonly Agent[], repo: readonly RepoAgent[]): Agent[] {
-  const listed = agents.map((agent): LeveledAgent<Agent> => ({ name: agent.name, origin: agent.origin ?? null, shadowedBy: agent.shadowedBy ?? null, package: agent.package ?? null, item: agent }));
-  return mergeAgentLevels(listed, repo).map((entry): Agent => ({
-    ...(entry.item ?? { name: entry.name, description: null, status: "asleep", liveTasks: 0, minutesSinceLastTurn: null, workspace: true, places: [] }),
-    origin: entry.origin,
-    package: entry.package,
-    pendingSync: entry.pendingSync,
-    ...(entry.alsoIn.length ? { alsoIn: entry.alsoIn } : {}),
-  }));
-}
-
 /** La clave de una entrada en las listas: el mismo nombre en dos niveles no choca. */
-export const agentListKey = (agent: Pick<Agent, "origin" | "name">) => agentEntryKey(agent.origin ?? null, agent.name);
+export const agentListKey = (agent: Pick<Agent, "origin" | "name" | "project">) => agentEntryKey(agent.origin ?? null, agent.name, agent.project ?? null);
 
 const originLabel = (origin: NonNullable<Agent["origin"]>) => t(`agents.origin.${origin}`);
 

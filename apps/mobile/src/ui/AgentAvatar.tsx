@@ -76,8 +76,9 @@ function Shape({ node, colors, time, eye }: { node: AstroNode; colors: readonly 
 /** La misma identidad del escritorio; las imágenes viajan por preview_file, nunca por file://. */
 /** `pkg`: el paquete del agente, si la pantalla lo sabe (`.agents/paquetes.json`); sin cuerpo, solo así cuenta su nombre. */
 export function AgentAvatar({ name, size = 32, host, folder, working = false, pkg }: { name: string; size?: number; host?: string; folder?: string; working?: boolean; pkg?: string }) {
-  const { snapshot } = useWorkspaces();
-  const agent = snapshot?.agents.find((a) => a.name === name && (!host || a.places.some((p) => p.host === host && (folder === undefined || p.folder === folder))));
+  const { snapshot, agentsIn } = useWorkspaces();
+  // En una carpeta, el agente de ese contexto (uno de su repo tapa al del workspace); sin ella, el del workspace.
+  const agent = (folder ? agentsIn(folder) : snapshot?.agents ?? []).find((a) => a.name === name && (!host || a.places.some((p) => p.host === host && (folder === undefined || p.folder === folder))));
   const appearance = host ? agent?.places.find((p) => p.host === host && (folder === undefined || p.folder === folder)) : agent;
   const body = astroBody(name, appearance?.body);
   const dark = useTheme().dark;

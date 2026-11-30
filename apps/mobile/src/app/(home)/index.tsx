@@ -55,7 +55,7 @@ export default function Home() {
   const params = useLocalSearchParams<{ folder?: string; agent?: string; host?: string }>();
   const { name } = useAccount();
   const { hosts, fleet, preferred, rememberMachine, tick } = useMachines();
-  const { current, snapshot, loading, space, spaceCatalogManaged, recordTaskSpace, hostsOfCurrent, reload } =
+  const { current, snapshot, agentsIn, loading, space, spaceCatalogManaged, recordTaskSpace, hostsOfCurrent, reload } =
     useWorkspaces();
 
   const [drawerOpen, setDrawerOpen] = useState(false);
@@ -80,7 +80,8 @@ export default function Home() {
   const target = folders.find((f) => f.id === folder) ?? folders[0] ?? null;
   const folderId = target?.id ?? "";
   const workspace = host ? (current?.members.get(host.id) ?? null) : null;
-  const agents = (snapshot?.agents ?? []).filter((a) =>
+  // El contexto de la tarea: los agentes de esta carpeta (repo e instalación de proyecto) y los del workspace.
+  const agents = agentsIn(folderId || null).filter((a) =>
     a.places.some((p) => p.host === host?.id && p.folder === folderId),
   );
   const chosenAgent = agents.some((a) => a.name === agent) ? agent : null;

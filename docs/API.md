@@ -92,17 +92,24 @@ framework `packages/features/settings/src/agent-packages.ts`):
   `manifest_broken` («faltan sus archivos, pide a soporte que lo repare»);
 - las descripciones de `agent.md` se leen al abrir «Ver detalle», no al abrir la pestaña.
 
-**Niveles de agentes** (Alejandro, 2026-11-30; `terminus-workspace` `docs/decisions/2026-11-30-agent-levels-precedence.md`):
-`repo`, `project` y `workspace` son el mismo tipo de agente y se listan juntos con su nivel (`Badge`) y la marca de
-su paquete en «Tus agentes» (`list_agents {project}`) y en «Agentes del workspace» (`list_machine_agents`, `own` y
-`repository`), en la ventana, la web y `/m`. Un solo paso, `mergeAgentLevels` (`model/agent-packages.ts`), suma a lo que
-lista la máquina los agentes del repo `.agents/` de la cuenta (`files`, nivel `workspace`) que aún no sincronizó
-(«Llega a la máquina en su próxima sincronización»), sin repetir (nivel, nombre), y resuelve con
-`resolveAgentLevels`: gana repo > proyecto > workspace; los tapados no se listan y se nombran en el detalle del que gana
-(«También definido en Workspace (Danil Business), tapado por Repo»). Si el motor manda `shadowed_by`, manda el motor.
-El nivel sale de `level` del motor (contrato propuesto; `origin` ya es la ruta de la declaración y no se reinterpreta);
-sin él, de `own_scope` (`null` explícito o el catálogo `repository` = repo); un alcance desconocido no lleva etiqueta y
-no gana.
+**Niveles de agentes y alcance por contexto** (Alejandro, 2026-11-30; `terminus-workspace`
+`docs/decisions/2026-11-30-agent-levels-precedence.md`): `repo`, `project` y `workspace` son el mismo tipo de agente.
+Funcionan como las skills: no hay agentes globales y el alcance lo da el **contexto de la tarea**. Sin proyecto
+(tarea de workspace) solo se ven los del workspace; con proyecto, los de ese proyecto (su repo `.agents/` y su
+instalación de proyecto) más los del workspace, y la precedencia repo > proyecto > workspace aplica solo dentro de
+ese contexto: un agente del repo de la carpeta A nunca tapa ni afecta a la carpeta B. El paquete Business es del
+workspace y nunca de un proyecto (una copia en el repo de una carpeta es de esa carpeta, sin la marca del paquete).
+Una sola resolución, `resolveAgentsInContext(listed, account, { project? })` (`model/agent-packages.ts`), recibe lo
+que lista la máquina (una entrada por nivel, carpeta y nombre) y los agentes del repo `.agents/` de la cuenta
+(`files`, nivel `workspace`) que aún no sincronizó («Llega a la máquina en su próxima sincronización»), y devuelve
+los visibles en ese contexto con su nivel y, en `alsoIn`, los que tapan («También definido en Workspace (Danil
+Business), tapado por Repo»). La usan «Tus agentes» de la ventana y la web (contexto: la carpeta activa), «Agentes
+del workspace» de Configuración (contexto sin proyecto: solo nivel workspace, paquete incluido) y `/m` (la lista y
+el detalle sin carpeta; el compositor con la carpeta elegida). `shadowed_by` del motor manda solo si el nivel que
+tapa está en el mismo contexto. El nivel sale de `level` del motor (contrato propuesto; `origin` ya es la ruta de la
+declaración y no se reinterpreta); sin él, de `own_scope` (`null` explícito o el catálogo `repository` = repo; uno de
+proyecto es del proyecto de `own_scope.id`); un alcance desconocido no lleva etiqueta y no gana. Cuando el motor
+resuelva `list_agents {project}` así (y sin proyecto devuelva solo el nivel workspace), el front no cambia.
 
 El paquete lo instala cualquier owner o admin del workspace en cualquier plan; la edición Business solo lo trae
 instalado de entrada. El rol sale de la fila del catálogo del riel (`sessionWorkspaceCatalog`, ya tipado con `role`);

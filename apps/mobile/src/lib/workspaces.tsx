@@ -1,6 +1,6 @@
 import { ALPHA_DEMO } from "./alpha-mode";
 import { useAccount } from "./account";
-import { useAccountAgents, withAccountAgents } from "./accountAgents";
+import { useAccountAgents } from "./accountAgents";
 import type { WorkspaceSpaceCatalog } from "./edge-spaces";
 import type { EdgeWorkspace } from "./edge-workspaces";
 import { t } from "./i18n";
@@ -8,7 +8,7 @@ import type { ProviderInfo, Workspace } from "@terminus/protocol";
 import { DEFAULT_SIDEBAR_VIEW, type SidebarView, sanitizeSidebarView } from "@terminus/tasks";
 import { store } from "./store";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { type Agent, type Folder, type HostSnapshot, type MergedSpace, type Task, type WorkspaceEntry, mergeSnapshots, snapshotOf, taskKey, wakeableStoppedHosts, withAccountFolders, withSpaceCatalog, workspaceEntries, workspacesOf } from "./engine";
+import { type Agent, agentsInContext, type Folder, type HostSnapshot, type MergedSpace, type Task, type WorkspaceEntry, mergeSnapshots, snapshotOf, taskKey, wakeableStoppedHosts, withAccountFolders, withSpaceCatalog, workspaceEntries, workspacesOf } from "./engine";
 import { HostError, type Host } from "./hosts";
 import { useMachines } from "./machines";
 import { keepSame } from "./reconcile";
@@ -36,7 +36,10 @@ export type Snapshot = {
 type Workspaces = {
   list: WorkspaceEntry[];
   current: WorkspaceEntry | null;
+  /** `agents`: el contexto sin carpeta, solo los agentes del workspace. */
   snapshot: Snapshot | null;
+  /** Los agentes visibles en una carpeta: los de su repo e instalación de proyecto más los del workspace. */
+  agentsIn: (project: string | null) => Agent[];
   loading: boolean;
   selectionReady: boolean;
   select: (id: string) => void;
@@ -84,7 +87,7 @@ function DemoWorkspacesProvider({ children }: { children: ReactNode }) {
   const alternate: MergedSpace = { id: "demo-space-alt", name: t("alpha.folder_demo"), folders: [], on: {"demo-host":"demo-space-alt"} };
   const space = spaceId === firstSpace.id ? firstSpace : alternate;
   const snapshot: Snapshot = { folders: [{id:"demo-folder",name:t("alpha.folder_demo"),key:"demo-host/demo-folder",host:"demo-host",kind:"folder"}], spaces:[firstSpace,alternate], tasks:[{id:"demo-task",title:t("alpha.task_demo"),last_message:t("alpha.answer_demo"),provider:"codex",model:"gpt-5.6",created_at:0,updated_at:0,esperando:false,agent:null,space:firstSpace.id,host:"demo-host",workspace:entry.id,folder:"demo-folder",folderKey:"demo-host/demo-folder"}], delegated:[], agents:[{name:"atencion-demo",description:t("alpha.agent"),status:"asleep",liveTasks:0,minutesSinceLastTurn:null,places:[{host:"demo-host",folder:"demo-folder"}]}], live:new Set(), providers:{}, cachedAt:null };
-  return <Context.Provider value={{list:[entry],current:entry,snapshot,loading:false,selectionReady:true,select:()=>{},space,selectSpace:setSpaceId,view,setView,spaceCatalogManaged:false,recordTaskSpace:async()=>{},hostsOfCurrent:hosts,reload:async()=>{}}}>{children}</Context.Provider>;
+  return <Context.Provider value={{list:[entry],current:entry,snapshot,agentsIn:()=>snapshot.agents,loading:false,selectionReady:true,select:()=>{},space,selectSpace:setSpaceId,view,setView,spaceCatalogManaged:false,recordTaskSpace:async()=>{},hostsOfCurrent:hosts,reload:async()=>{}}}>{children}</Context.Provider>;
 }
 
 function LiveWorkspacesProvider({ children }: { children: ReactNode }) {
@@ -382,17 +385,27 @@ function LiveWorkspacesProvider({ children }: { children: ReactNode }) {
     }
   }, [hosts, hostsOfCurrent, tick, wakeRetryTick, refresh, plane.scope]);
 
-  // Los tres niveles juntos, con los del repo `.agents/` de la cuenta que las máquinas aún no listan.
+  // `snapshot.agents` es el contexto sin carpeta (solo el workspace, con los del repo `.agents/` de la
+  // cuenta que las máquinas aún no listan); `agentsIn(carpeta)`, el de una carpeta. Nunca globales.
   const accountAgents = useAccountAgents(current?.id ?? null);
   const shownSnapshot = useMemo(
-    // Siempre se resuelve: aun sin repo de la cuenta, un nombre en dos niveles es una sola entrada.
-    () => (snapshot ? { ...snapshot, agents: withAccountAgents(snapshot.agents, accountAgents) } : snapshot),
+    () => (snapshot ? { ...snapshot, agents: agentsInContext(snapshot.agents, accountAgents, null) } : snapshot),
     [snapshot, accountAgents],
   );
+  const agentsIn = useMemo(() => {
+    const byProject = new Map<string, Agent[]>();
+    return (project: string | null): Agent[] => {
+      if (!snapshot) return [];
+      const key = project ?? "";
+      let found = byProject.get(key);
+      if (!found) byProject.set(key, (found = agentsInContext(snapshot.agents, accountAgents, project || null)));
+      return found;
+    };
+  }, [snapshot, accountAgents]);
   const selectionReady = workspacePrefReady && spacePreferenceReady && enumeratedScope === JSON.stringify(hosts.map((host) => host.id).sort()) && (!current || snapshotScope === JSON.stringify([current.id, [...current.hosts].sort()]));
   const value = useMemo<Workspaces>(
-    () => ({ list, current, snapshot: shownSnapshot, loading, selectionReady, select, space, selectSpace, view, setView, spaceCatalogManaged, recordTaskSpace, hostsOfCurrent, reload }),
-    [list, current, shownSnapshot, loading, selectionReady, select, space, selectSpace, view, setView, spaceCatalogManaged, recordTaskSpace, hostsOfCurrent, reload],
+    () => ({ list, current, snapshot: shownSnapshot, agentsIn, loading, selectionReady, select, space, selectSpace, view, setView, spaceCatalogManaged, recordTaskSpace, hostsOfCurrent, reload }),
+    [list, current, shownSnapshot, agentsIn, loading, selectionReady, select, space, selectSpace, view, setView, spaceCatalogManaged, recordTaskSpace, hostsOfCurrent, reload],
   );
   return <Context.Provider value={value}>{children}</Context.Provider>;
 }
