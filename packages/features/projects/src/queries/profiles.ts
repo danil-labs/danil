@@ -1,4 +1,5 @@
 import { invokeNative } from "../../../../host/src/native.ts";
+import { callEngine } from "../../../../engine-client/src/client.ts";
 import { createSignal, onCleanup } from "solid-js";
 import type { AgentProfile, HandlerDefinition } from "../../../../ui/src/lib/model";
 import { machines } from "../model/ports.ts";
@@ -11,9 +12,12 @@ type Entry = {
   setProfiles: (p: Record<string, AgentProfile>) => void;
   refs: number;
 };
-/** Una lectura por proyecto y máquina, como `watchRoster`: la misma carpeta en dos máquinas son dos agentes. */
+/**
+ * Una lectura por proyecto y máquina, como el dock (`proyecto\nmáquina`): la misma carpeta en dos
+ * máquinas son dos agentes. `\n` no puede ir en el id de una carpeta; `@` sí.
+ */
 const cache = new Map<string, Entry>();
-const keyOf = (project: string, machine: string | null) => (machine ? `${project}@${machine}` : project);
+const keyOf = (project: string, machine: string | null) => (machine ? `${project}\n${machine}` : project);
 let listening = false;
 
 /** El perfil de quien todavía no eligió nada: sin `icon`, el avatar pinta el respaldo. */
@@ -31,8 +35,10 @@ async function reload(key: string) {
   const entry = cache.get(key);
   if (!entry) return;
   try {
+    // Por el router de la flota (`callEngine`): en Desk el proxy de Rust solo acepta `local`, y el router
+    // manda la lectura a la máquina del agente o, si es esta, sin cabecera.
     entry.setProfiles(
-      await invokeNative<Record<string, AgentProfile>>(
+      await callEngine<Record<string, AgentProfile>>(
         "list_agent_profiles",
         { project: entry.project },
         entry.machine ? { headers: { "x-terminus-machine": entry.machine } } : undefined,
@@ -157,8 +163,13 @@ export function agentIconWritable(machine?: string | null): boolean {
   return agentMachine(machine)?.features?.includes(AGENT_ICON_FEATURE) === true;
 }
 
+/**
+ * Por el router de la flota (`callEngine`), no por el `invoke` crudo: en Desk el proxy de Rust solo
+ * acepta `x-terminus-machine: local`, y el router manda la llamada a la máquina del agente o, si es esta,
+ * sin cabecera.
+ */
 export function setAgentIcon(args: { project: string; name: string; icon: string }, machine?: string | null): Promise<HandlerDefinition> {
-  return invokeNative<HandlerDefinition>("set_agent_icon", args, machine ? { headers: { "x-terminus-machine": machine } } : undefined);
+  return callEngine<HandlerDefinition>("set_agent_icon", args, machine ? { headers: { "x-terminus-machine": machine } } : undefined);
 }
 
 export function setAgentBackground(args: {
