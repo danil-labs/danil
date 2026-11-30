@@ -604,5 +604,11 @@
   "shell.rail.messaging": "Mensajería",
   "shell.plugin.loading": "Cargando {name}…",
   "shell.workspaces.create": "Crear workspace",
-  "shell.workspaces.create_subtitle": "Elige Pro o Team"
+  "shell.workspaces.create_subtitle": "Elige Pro o Team",
+  "shell.workspaces.create_first": "Crear tu primer workspace",
+  "shell.workspaces.create_first_name": "Nombre del workspace",
+  "shell.workspaces.create_first_submit": "Crear",
+  "shell.workspaces.create_first_failed": "No pudimos crear el workspace todavía. Inténtalo de nuevo en un momento.",
+  "shell.workspaces.hire_plan": "Contratar un plan",
+  "shell.workspaces.free_desk": "Descarga Danil Desk para empezar en tu computadora."
 }

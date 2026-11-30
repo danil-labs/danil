@@ -21,6 +21,7 @@ import { SessionAddStep } from "./SessionAddMenu";
 import type { sessionRail } from "./session-groups";
 import { openRequestedSessionMenu } from "./session-menu-open";
 import { WebWorkspacePicker } from "./WebWorkspacePicker";
+import { isPaidPlan } from "../../../session/src/workspace-picker";
 
 import type { RailWorkspaceTarget } from "./remove-rail-workspace";
 
@@ -75,6 +76,8 @@ export default function AddWorkspaceMenu(props: {
   };
   /** Crear un workspace es elegir un plan (Pro personal o Team, una organización nueva): hace falta una sesión. */
   const canCreate = () => !!props.sessions.groups()?.some((group) => !group.empty_reason);
+  /** Regla 11: Free (ninguna organización de pago) no ve «Crear workspace», sino «Contratar un plan» (mismo destino). */
+  const paid = () => !!props.sessions.groups()?.some((group) => isPaidPlan(group.plan));
   const entry = cn(RAIL_MENU_ITEM, "flex items-center gap-2");
   return <>
     <AccountReturnFeedback sessions={props.sessions} onOpen={props.onOpen} />
@@ -96,7 +99,7 @@ export default function AddWorkspaceMenu(props: {
           <Show when={canCreate()}>
             <Pressable role="menuitem" class={entry} data-create-workspace="" onClick={() => { close(); void openCreateWorkspace(); }}>
               <FolderPlus size={15} aria-hidden="true" />
-              <span>{t("shell.workspaces.create")}<small class="block text-caption text-neutral-500">{t("shell.workspaces.create_subtitle")}</small></span>
+              <span>{t(paid() ? "shell.workspaces.create" : "shell.workspaces.hire_plan")}<small class="block text-caption text-neutral-500">{t("shell.workspaces.create_subtitle")}</small></span>
             </Pressable>
           </Show>
           <Show when={props.hidden.length}>

@@ -1,3 +1,4 @@
+import FolderPlus from "lucide-solid/icons/folder-plus";
 import LoaderCircle from "lucide-solid/icons/loader-circle";
 import LogIn from "lucide-solid/icons/log-in";
 import { Pressable } from "../../../ui/src/Pressable";
@@ -5,8 +6,9 @@ import type { WorkspaceAddLink } from "../../../session/src/workspace-add-link";
 import { createEffect, createMemo, createResource, createSignal, For, onCleanup, Show } from "solid-js";
 import { t } from "../../../ui/src/lib/i18n";
 import { cn } from "../../../ui/src/lib/utils";
-import { RAIL_MENU_ITEM } from "./rail-menu";
-import type { PickerOrg, PickerRow, WorkspacePicker } from "../../../session/src/workspace-picker";
+import { Input } from "../../../ui/src/Input";
+import { openCreateWorkspace, RAIL_MENU_ITEM } from "./rail-menu";
+import { isPaidPlan, type PickerOrg, type PickerRow, pickerDestination, type WorkspacePicker } from "../../../session/src/workspace-picker";
 
 const rowClass = cn(RAIL_MENU_ITEM, "flex items-center gap-2.5 rounded-lg border border-border bg-surface px-2.5 py-2 disabled:cursor-default");
 const sectionLabel = "m-0 px-1 pb-1 text-caption font-semibold text-neutral-600";
@@ -37,21 +39,41 @@ export function WebWorkspacePicker(props: { picker: WorkspacePicker; fromHarness
     const repeated = (data.latest?.organizations.filter(other => nameOf(other) === nameOf(org)).length ?? 0) > 1;
     return [nameOf(org), repeated && org.email ? org.email : ""].filter(Boolean).join(" · ");
   };
-  const stateOf = (org: PickerOrg) => org.catalog_state === "empty" ? t("shell.workspaces.catalog_empty") : org.catalog_state === "unavailable" ? t("shell.workspaces.catalog_unavailable") : "";
+  const stateOf = (org: PickerOrg) => org.catalog_state === "unavailable" ? t("shell.workspaces.catalog_unavailable") : "";
+  // P1 de Alejandro (2026-12-01): ninguna fila deshabilitada. Cada organización es un destino útil o no aparece
+  // (`pickerDestination`); «Crear workspace» (elegir Pro o Team) siempre está al final.
   const sections = createMemo(() => {
     const result = data.latest;
     const ready: { org: PickerOrg; rows: PickerRow[] }[] = [];
     const pending: PickerOrg[] = [];
-    const empty: PickerOrg[] = [];
+    const createFirst: PickerOrg[] = [];
     for (const org of result?.organizations ?? []) {
       const rows = result?.rows.filter(row => row.session === org.session && row.org === org.org) ?? [];
-      if (org.catalog_state === "empty") empty.push(org);
-      else if (org.admission_required) pending.push(org);
-      else if (rows.length) ready.push({ org, rows });
-      else empty.push(org);
+      const destination = pickerDestination(org, rows.length);
+      if (destination === "workspaces") ready.push({ org, rows });
+      else if (destination === "admit") pending.push(org);
+      else if (destination === "create_first") createFirst.push(org);
     }
-    return { ready, pending, empty };
+    return { ready, pending, createFirst };
   });
+  // Regla 11: sin ninguna organización de pago, la persona es Free. No ve «Crear workspace», solo «Contratar un plan»,
+  // y si no hay nada que agregar, el mensaje de Danil Desk en vez de un selector vacío.
+  const paid = () => (data.latest?.organizations ?? []).some(org => isPaidPlan(org.plan));
+  const nothing = () => !!data.latest && !sections().ready.length && !sections().pending.length && !sections().createFirst.length;
+  const [naming, setNaming] = createSignal<string>();
+  const [firstName, setFirstName] = createSignal("");
+  async function createFirst(org: PickerOrg) {
+    const name = firstName().normalize("NFC").trim();
+    if (busy() || !name) return;
+    setError(""); setBusy(true);
+    try {
+      const row = await props.picker.createFirst(org, name, `${org.session}:${org.org}:${name}`);
+      setNaming(undefined);
+      if (row) { await props.picker.add(row, props.add); props.close(); }
+      else void refetch();
+    } catch { setError("shell.workspaces.create_first_failed"); }
+    finally { setBusy(false); }
+  }
   async function choose(row?: PickerRow) {
     if (busy()) return;
     setError(""); setBusy(true);
@@ -86,7 +108,9 @@ export function WebWorkspacePicker(props: { picker: WorkspacePicker; fromHarness
   }
   const catalogError = () => catalogFailed() || data.latest?.partial;
   return <div data-web-workspace-picker="">
-    <p class="m-0 border-b border-border px-3 py-2.5 text-label font-semibold">{t("shell.workspaces.add")}</p>
+    <Show when={!(nothing() && !paid())} fallback={<p role="status" class="m-0 border-b border-border px-3 py-3 text-ui text-neutral-700" data-picker-free-desk="">{t("shell.workspaces.free_desk")}</p>}>
+      <p class="m-0 border-b border-border px-3 py-2.5 text-label font-semibold">{t("shell.workspaces.add")}</p>
+    </Show>
     <div class="max-h-64 space-y-2 overflow-y-auto p-3">
       <Show when={!data.latest && data.loading}>
         <div class="animate-pulse space-y-2" role="status" aria-label={t("shell.workspaces.danil_loading")}>
@@ -113,9 +137,7 @@ export function WebWorkspacePicker(props: { picker: WorkspacePicker; fromHarness
           </Show>
         </div>
       </Show>
-      <Show when={data.latest?.organizations.length === 0}>
-        <p role="status" class="m-0 text-caption text-neutral-600">{t("shell.workspaces.no_accessible")}</p>
-      </Show>
+
       <For each={sections().ready}>{({ org, rows }) => <section>
         <p class={sectionLabel}>{subtitleOf(org)}</p>
         <div class="space-y-1">
@@ -151,11 +173,30 @@ export function WebWorkspacePicker(props: { picker: WorkspacePicker; fromHarness
           </div>
         </section>
       </Show>
-      <For each={sections().empty}>{org =>
-        <p data-picker-state={org.catalog_state} class="m-0 flex items-center justify-between gap-2 rounded-md border border-border px-2.5 py-2 text-caption text-neutral-600">
-          <span class="min-w-0 truncate">{subtitleOf(org)}</span><span class="shrink-0">{stateOf(org) || t("shell.workspaces.catalog_empty")}</span>
-        </p>
+      <For each={sections().createFirst}>{org =>
+        <section data-picker-create-first={org.org}>
+          <p class={sectionLabel}>{subtitleOf(org)}</p>
+          <Show when={naming() === org.org} fallback={
+            <Pressable role="menuitem" disabled={busy()} class={rowClass} onClick={() => { setNaming(org.org); setFirstName(t("onboarding.manual.default_name")); }}>
+              <span aria-hidden="true" class={cn(markClass, "border border-dashed border-border-strong bg-surface-muted text-neutral-700")}><FolderPlus size={14} /></span>
+              <span class="min-w-0 flex-1 truncate font-medium">{t("shell.workspaces.create_first")}</span>
+            </Pressable>
+          }>
+            <form class="flex items-center gap-1.5" onSubmit={event => { event.preventDefault(); void createFirst(org); }}>
+              <Input value={firstName()} maxLength={80} aria-label={t("shell.workspaces.create_first_name")} disabled={busy()} onInput={event => setFirstName(event.currentTarget.value)} data-picker-create-first-name="" />
+              <Pressable type="submit" role="menuitem" disabled={busy() || !firstName().trim()} class={cn(pillClass, "bg-primary/10 text-primary")}>
+                <Show when={busy()} fallback={t("shell.workspaces.create_first_submit")}><LoaderCircle size={14} class="animate-spin" aria-hidden="true" /></Show>
+              </Pressable>
+            </form>
+          </Show>
+        </section>
       }</For>
+    </div>
+    <div class="border-t border-border p-2">
+      <Pressable role="menuitem" data-create-workspace={paid() ? "" : undefined} data-hire-plan={paid() ? undefined : ""} disabled={busy()} class={cn(RAIL_MENU_ITEM, "flex items-center gap-2")} onClick={() => { props.close(); void openCreateWorkspace(); }}>
+        <FolderPlus size={15} aria-hidden="true" />
+        <span>{t(paid() ? "shell.workspaces.create" : "shell.workspaces.hire_plan")}<small class="block text-caption text-neutral-500">{t("shell.workspaces.create_subtitle")}</small></span>
+      </Pressable>
     </div>
     <Show when={props.picker.canConnect}>
       <div class="border-t border-border p-2">
