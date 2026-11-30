@@ -49,7 +49,7 @@ export class PhotoError extends Error {
   }
 }
 
-import { blobToDataUrl } from "../../../../ui/src/lib/shrink-image.ts";
+import { blobToDataUrl } from "./shrink-image.ts";
 
 export { blobToDataUrl };
 

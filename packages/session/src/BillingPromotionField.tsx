@@ -1,5 +1,5 @@
 import { createUniqueId, Show } from "solid-js";
-import { SettingsRow } from "../../features/settings/src/index";
+import { SettingsRow } from "../../ui/src/SettingsLayout";
 import { t } from "../../ui/src/lib/i18n";
 import { Input } from "../../ui/src/Input";
 import { PromotionCodeFormatError } from "../../platform-client/src/treasury";

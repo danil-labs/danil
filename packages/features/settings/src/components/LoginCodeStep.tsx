@@ -1,7 +1,7 @@
 import { Show } from "solid-js";
 import { t } from "../../../../ui/src/lib/i18n";
 import { isHeadlessCodeNotice, type ManualLoginMode } from "../../../../ui/src/lib/account-auth.ts";
-import { LoginCodeForm } from "../screens/LoginCodeForm";
+import { LoginCodeForm } from "../../../../ui/src/LoginCodeForm";
 import { Paso } from "./ConnectionStep";
 
 /** Paso compartido de entrada manual de código o URL final para conectar una cuenta de IA. */

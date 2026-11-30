@@ -5,7 +5,8 @@ import { capabilities } from "../../../host/src/platform";
 import { cn } from "../../../ui/src/lib/utils";
 import { SignalDot } from "../../../ui/src/SignalDot";
 import { machines } from "../../../features/machines/src/queries/store";
-import { AccountAvatar, type AccountProfile, type AccountProfileSource, createAccountIdentity, createDanilAccounts, createDanilSession, type DanilAccounts, engineAccountProfile, PROFILE_CHANGED, profileFromStatus, sessionForWorkspace, statusOf } from "../../../features/settings/src";
+import { AccountAvatar, createAccountIdentity, createDanilAccounts, createDanilSession, type DanilAccounts, engineAccountProfile, profileFromStatus, sessionForWorkspace, statusOf } from "../../../features/settings/src";
+import { type AccountProfile, type AccountProfileSource, PROFILE_CHANGED } from "../../../ui/src/lib/account-profile";
 import { Pressable } from "../../../ui/src/Pressable";
 
 /**

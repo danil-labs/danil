@@ -8,6 +8,7 @@ Gestiona el arranque lineal con sesión (`Launcher`, `SessionGate`), composició
 Exporta desde `src/shell/index.ts`:
 - Estado de retorno y sesión: `accountReturn`, `sealFirstFreeWorkspace`, `noteFirstLoginSignedIn`.
 - Componentes de arranque y diálogo: `Lanzador` (`Launcher`), `MoveWorkspaceDialog`, `SessionGate`, `WindowControls`, `WorkspaceMarks`.
+- Arranque de la ventana web en `src/web/`: `window-session.tsx` (`startWindow`, lo carga `apps/desktop/src/web/main.tsx`), `window.tsx` (`mountWindow`: relay, flota, router de máquinas y la app) y `workspace-runtime.ts` (`webMachineCall`). Vivían en `packages/session` y se mudaron aquí porque componen features (B-FR-3).
 
 ## Qué consume
 - Compone los componentes y pantallas de las features (`@danil/features/*`).

@@ -290,7 +290,7 @@ reducen a:
 | Rutas | Archivos |
 |---|---|
 | `/v1/computers/{id}/session` (relay heredado, lista negra R8) | `packages/features/machines/src/model/relay-frames.ts:128` |
-| `/v1/identity/me` (vía `danil_edge_fetch`) | `packages/session/src/window-session.tsx:151`, `packages/shell/src/shell/account-move.ts` |
+| `/v1/identity/me` (vía `danil_edge_fetch`) | `packages/shell/src/web/window-session.tsx:164`, `packages/shell/src/shell/account-move.ts` |
 | `/v1/identity/*`, `/v1/workspaces/*` en la capa de sesión web | `packages/session/src/` (`web-session-contexts.ts`, `workspace-picker.ts`, `group-account.ts`, `group-promo.ts`, `organizations.ts`, `platform-session.ts`) |
 | `/v1/workspaces/preferences` | `packages/shell/src/shell/workspace-added-transport.ts` |
 
@@ -333,7 +333,7 @@ del backend correspondientes; este componente no sustituye ni simula esa API.
 
 La ruta por máquina (relay WebSocket y ticket) **no está en `engine-client`**: la arman
 `packages/features/machines/src/queries/router.ts` (con `context-router.ts`, `context-relay*.ts` y
-`relay.ts`) y `packages/session/src/window.tsx` sobre el núcleo de flota y relay en
+`relay.ts`) y `packages/shell/src/web/window.tsx` sobre el núcleo de flota y relay en
 `packages/features/machines/src/model/fleet/` y `packages/features/machines/src/queries/relay.ts`.
 
 Tras F4.4, `engine-client` ya no importa de `apps/desktop/src/lib/`: consume
