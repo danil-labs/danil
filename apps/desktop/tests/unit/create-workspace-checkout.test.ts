@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { billingV2 } from "../../../../packages/platform-client/src/treasury.ts";
 import { startWorkspaceCheckout, type WorkspacePlan } from "../../../../packages/session/src/create-workspace-checkout.ts";
-import { organizationNamingPending, PROVISIONAL_ORGANIZATION_NAME, rememberOrganizationNaming, settleOrganizationNaming } from "../../../../packages/session/src/organization-naming.ts";
+import { organizationNamingPending, rememberOrganizationNaming, settleOrganizationNaming } from "../../../../packages/session/src/organization-naming.ts";
 
 const created = JSON.parse(readFileSync(new URL("../fixtures/billing-v2/checkout.created.json", import.meta.url), "utf8")).value;
 
@@ -35,17 +35,17 @@ test("Pro va a checkout sobre la organización personal, con código", async () 
   assert.ok(calls[0].key);
 });
 
-test("Team sin tipo va a createOrganization sin variant, con el nombre provisional, y pide el nombre al volver", async () => {
+test("Team sin tipo va a createOrganization sin variant, sin nombre (treasury pone el provisional), y pide el nombre al volver", async () => {
   const { calls, run, named } = harness();
   await run({ plan: "team" });
-  assert.deepEqual(calls[0].body, { plan_key: "team", catalog_version: 3, intent: "new_organization", organization_name: PROVISIONAL_ORGANIZATION_NAME });
+  assert.deepEqual(calls[0].body, { plan_key: "team", catalog_version: 3, intent: "new_organization" });
   assert.deepEqual(named, [created.checkout_id]);
 });
 
 test("Team con Business manda variant: business, y con código", async () => {
   const { calls, run } = harness();
   await run({ plan: "team", variant: "business" }, "DANILTEST");
-  assert.deepEqual(calls[0].body, { plan_key: "team", variant: "business", promotion_code: "DANILTEST", catalog_version: 3, intent: "new_organization", organization_name: PROVISIONAL_ORGANIZATION_NAME });
+  assert.deepEqual(calls[0].body, { plan_key: "team", variant: "business", promotion_code: "DANILTEST", catalog_version: 3, intent: "new_organization" });
 });
 
 test("reintentar la misma compra reutiliza la llave de idempotencia", async () => {
