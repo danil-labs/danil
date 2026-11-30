@@ -1,5 +1,5 @@
 import { ALPHA_DEMO, demoDenied } from "./alpha-mode";
-import type { AccountWorkspace, Answer, Computer } from "@terminus/computers";
+import type { Answer, Computer } from "@terminus/computers";
 import { placeWorkspaces, type EdgeWorkspace } from "./edge-workspaces";
 import { type EngineEvent, type WorkspaceAttention, mergeAttention } from "@terminus/protocol";
 import { store } from "./store";
@@ -32,7 +32,8 @@ type Machines = {
   hosts: Host[];
   hostOf: (id: string) => Host | undefined;
   /** Los workspaces de la cuenta (`GET /v1/workspaces`), con sus máquinas apagadas o no; `null` si el plano de control no los dice. */
-  registry: AccountWorkspace[] | null;
+  /** El catálogo del borde, con el rol de la persona en cada workspace. */
+  registry: EdgeWorkspace[] | null;
   /** Un límite de la sesión: hay que elegir organización, o esa organización no dio acceso a un espacio. */
   access: "organization" | "workspace" | null;
   /** La máquina por omisión para tareas nuevas: la última usada, la VM administrada o la primera. */
@@ -121,7 +122,7 @@ function LiveMachinesProvider({ children, active }: { children: ReactNode; activ
   const account = useAccount();
   const signedIn = active && account.ready && Boolean(account.session);
   const [computers, setComputers] = useState<Computer[]>([]);
-  const [registry, setRegistry] = useState<AccountWorkspace[] | null>(null);
+  const [registry, setRegistry] = useState<EdgeWorkspace[] | null>(null);
   const [access, setAccess] = useState<"organization" | "workspace" | null>(null);
   const [fleet, setFleet] = useState<Fleet>("loading");
   const [pairing, setPairing] = useState<Pairing | null>(null);
