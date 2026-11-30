@@ -1,5 +1,5 @@
 import { createResource } from "solid-js";
-import { sessionWorkspaceCatalog, type Workspace } from "../../../../platform-client/src/workspaces.ts";
+import { sessionWorkspaceCatalog } from "../../../../platform-client/src/workspaces.ts";
 import type { GrupoDelRiel } from "../model/sessions-port.ts";
 
 type Send = (context: string, method: string, path: string) => Promise<{ status: number; body?: unknown }>;
@@ -17,8 +17,9 @@ export function railWorkspaceRole(group: GrupoDelRiel, workspace: string): strin
  * Se retira cuando `GET /v1/identity/sessions/catalog` traiga `role`.
  */
 const CATALOG_TTL_MS = 5 * 60_000;
-const catalogs = new Map<string, { at: number; rows: Promise<Workspace[] | null> }>();
-function contextCatalog(send: Send, context: string): Promise<Workspace[] | null> {
+type Catalog = ReturnType<typeof sessionWorkspaceCatalog>;
+const catalogs = new Map<string, { at: number; rows: Catalog }>();
+function contextCatalog(send: Send, context: string): Catalog {
   const cached = catalogs.get(context);
   if (cached && Date.now() - cached.at < CATALOG_TTL_MS) return cached.rows;
   const rows = sessionWorkspaceCatalog(send, context).catch(() => null);
@@ -32,7 +33,7 @@ function contextCatalog(send: Send, context: string): Promise<Workspace[] | null
  * El rol de la persona en el workspace. Se reutiliza el catálogo del riel del shell (Desk ya lo
  * lee de `GET /v1/workspaces`); solo cuando esa fila no trae el rol (el riel web sale de
  * `GET /v1/identity/sessions/catalog`, que no lo lleva) se usa `contextCatalog`. Si eso falla o
- * no trae el workspace, `null`: rol desconocido, nunca el de la organización.
+ * no trae el workspace, `null`: rol desconocido, nunca el de la organización. `undefined` mientras lee.
  */
 export function createWorkspaceRole(group: () => GrupoDelRiel | null, workspace: () => string | null, send: () => Send | null) {
   // La clave es texto: el riel cambia sus grupos a menudo y eso no debe volver a leer.
@@ -54,6 +55,9 @@ export function createWorkspaceRole(group: () => GrupoDelRiel | null, workspace:
     const g = group();
     const w = workspace();
     if (!g || !w) return null;
-    return railWorkspaceRole(g, w) ?? (read.state === "ready" ? read() : null);
+    const rail = railWorkspaceRole(g, w);
+    if (rail) return rail;
+    // Mientras lee: `undefined` (el botón espera sin decir «no pudimos confirmar tu rol»).
+    return read.state === "ready" ? read() : read.state === "errored" ? null : undefined;
   };
 }

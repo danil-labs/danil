@@ -29,7 +29,7 @@ const NOTICE = {
   not_yet: "agent_packages.notice.not_yet",
   retry_exhausted: "agent_packages.notice.retry_exhausted",
   template_empty: "agent_packages.notice.template_empty",
-  repo_not_empty: "agent_packages.notice.repo_not_empty",
+  manifest_broken: "agent_packages.notice.manifest_broken",
   forbidden: "agent_packages.notice.forbidden",
   error: "agent_packages.notice.error",
 } as const satisfies Record<NonNullable<InstallNotice>, string>;
@@ -53,7 +53,8 @@ export default function AgentPackagesScreen() {
   const insets = useSafeAreaInsets();
   const row = registry?.find((w) => w.id === workspace);
   const send = plane.workspaceAgents;
-  const role = row?.role ?? null;
+  // Sin registro todavía, el rol se está leyendo (`undefined`): el botón espera sin motivo.
+  const role = registry === null ? undefined : row?.role ?? null;
   const controller = useMemo(() => agentPackagesController(), []);
   useEffect(() => () => controller.dispose(), [controller]);
   useEffect(() => {
@@ -100,7 +101,7 @@ export default function AgentPackagesScreen() {
                   />
                 )}
               </Group>
-              {!installed && !gate.allowed ? <GroupFooter>{t(`agent_packages.reason.${gate.reason}`)}</GroupFooter> : null}
+              {!installed && !gate.allowed && gate.reason !== "role_pending" ? <GroupFooter>{t(`agent_packages.reason.${gate.reason}`)}</GroupFooter> : null}
               {!installed && notice ? <GroupFooter>{t(NOTICE[notice])}</GroupFooter> : null}
               <Group inset={56}>
                 {agentsOf(pkgRow).map((name) => {

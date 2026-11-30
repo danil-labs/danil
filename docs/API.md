@@ -71,7 +71,7 @@ El selector tolerante de organización vive en `src/organizations.ts` (`createOr
 | `PATCH /v1/workspaces/{id}` (`settings.space_order`) | `createSpaceOrderSource` (`spaceOrder`, `arrangeSpaces`) | `src/space-order.ts`: 9-29, 32-63 |
 | `GET /v1/workspaces/{agents_workspace}/agents/files` | `workspaceAgentsFiles` (`{ commit, files: [{ path, oid, mode }] }`) | `src/workspace-agents.ts` |
 | `GET /v1/workspaces/{agents_workspace}/agents/file?path=` | `readWorkspaceAgentsFile` (base64 → UTF-8; `404 not_found` = `missing`) | `src/workspace-agents.ts` |
-| `POST /v1/workspaces/{agents_workspace}/agents/seed` (owner/admin) | `seedWorkspaceAgents(send, context, workspace, key)` (`{ template: "business" }` → `{ status: seeded \| already_populated \| template_empty, commit, files_seeded }`; `key` es la `Idempotency-Key` del intento) | `src/workspace-agents.ts` |
+| `POST /v1/workspaces/{agents_workspace}/agents/seed` (owner/admin) | `seedWorkspaceAgents(send, context, workspace, key, template)` (`{ template: "business" }` → `{ status: seeded \| already_populated \| template_empty, commit, files_seeded, template_repo }`; `key` es la `Idempotency-Key` del intento). Aditiva (`danil-contracts` `platform/workspace-agents-v1`): agrega lo que falta sin pisar agentes propios | `src/workspace-agents.ts` |
 
 `src/workspace-agents.ts` (`platform/workspace-agents-v1`, `workspaces` `src/workspace-agents-routes.ts`) no reintenta:
 contesta `not_yet` ante 404 `route_not_found`, 429, 501, 502, 503, 504 o sin red. Quien llama reintenta con
@@ -83,8 +83,9 @@ entrada sin framework `packages/features/settings/src/agent-packages.ts`):
   `not_yet`, no «sin manifiesto»;
 - la siembra, hasta `SEED_ATTEMPTS` (4) veces con **la misma** `Idempotency-Key`; después muestra el error y un
   reintento manual, que es un intento nuevo con otra clave;
-- `already_populated` relee el árbol: si el paquete ya se detecta (la respuesta de nuestra siembra se perdió) queda
-  instalado, y solo si no, `repo_not_empty`;
+- `already_populated` (el paquete ya consta en `.agents/paquetes.json`, o el manifiesto está dañado) relee el árbol:
+  si el paquete se detecta (incluida una respuesta perdida de nuestra siembra) queda instalado, y solo si no,
+  `manifest_broken` («faltan sus archivos, pide a soporte que lo repare»);
 - las descripciones de `agent.md` se leen al abrir «Ver detalle», no al abrir la pestaña.
 
 El paquete lo instala cualquier owner o admin del workspace en cualquier plan; la edición Business solo lo trae

@@ -103,7 +103,7 @@ test("workspace-agents client: files, file (base64 UTF-8) and seed over the edge
     value: { commit: "c1", files: [{ path: ".agents/paquetes.json", oid: "o1", mode: "100644" }] },
   });
   assert.deepEqual(await readWorkspaceAgentsFile(send, "ctx", "ws_1", ".agents/paquetes.json"), { kind: "ok", value: "{\"á\":1}" });
-  assert.deepEqual(await seedWorkspaceAgents(send, "ctx", "ws_1"), { kind: "ok", value: { status: "seeded", commit: "c2", files_seeded: 40 } });
+  assert.deepEqual(await seedWorkspaceAgents(send, "ctx", "ws_1"), { kind: "ok", value: { status: "seeded", commit: "c2", files_seeded: 40, template_repo: "template-business" } });
   assert.deepEqual(calls.at(-1)?.body, { template: "business" });
 });
 
@@ -117,6 +117,15 @@ test("workspace-agents client: a route the edge does not serve yet is not_yet (r
   assert.deepEqual(await seedWorkspaceAgents(send, "ctx", "ws_1"), { kind: "not_yet" }); // 404 route_not_found
   assert.deepEqual(await seedWorkspaceAgents(send, "ctx", "ws_2"), { kind: "not_yet" });
   assert.deepEqual(await readWorkspaceAgentsFile(send, "ctx", "ws_1", "x"), { kind: "missing" });
+});
+
+test("workspace-agents client: 401 is the session (error), never «your role» (forbidden)", async () => {
+  const { send } = fakeSend({ "GET /v1/workspaces/ws_1/agents/files": { status: 401, body: { code: "session_expired" } } });
+  assert.deepEqual(await workspaceAgentsFiles(send, "ctx", "ws_1"), { kind: "error", code: "session_expired" });
+});
+
+test("installGate: a role still being read waits without a reason", () => {
+  assert.deepEqual(installGate(undefined), { allowed: false, reason: "role_pending" });
 });
 
 test("workspace-agents client: 403 admin_required is forbidden and bad scope never calls the edge", async () => {
@@ -162,14 +171,14 @@ test("loadAgentPackages: forbidden keeps the edge code and does not read agent.m
   assert.deepEqual(ok.calls.map((c) => c.path), ["/v1/workspaces/ws_1/agents/files", "/v1/workspaces/ws_1/agents/file?path=.agents%2Fpaquetes.json"]);
 });
 
-test("installAgentPackage: sends the attempt key; already_populated re-reads the tree before saying repo_not_empty", async () => {
+test("installAgentPackage: sends the attempt key; already_populated re-reads the tree before saying manifest_broken", async () => {
   // Nuestra propia siembra cuya respuesta se perdió: el árbol ya trae el paquete.
   const lost = fakeSend({ [SEED]: { status: 200, body: { status: "already_populated", commit: "c1" } }, [FILES]: tree(agentPaths(ALL)) });
   assert.deepEqual(await installAgentPackage(scopeOf(lost.send), "key-1"), { kind: "installed" });
   assert.equal(lost.calls[0]?.key, "key-1");
-  // Agentes propios de otro origen: sigue sin detectarse.
+  // El manifiesto dice que está, pero sus archivos no (o el manifiesto está dañado): hace falta soporte.
   const own = fakeSend({ [SEED]: { status: 200, body: { status: "already_populated", commit: "c1" } }, [FILES]: tree(agentPaths(["mi-agente"])) });
-  assert.deepEqual(await installAgentPackage(scopeOf(own.send), "key-2"), { kind: "repo_not_empty" });
+  assert.deepEqual(await installAgentPackage(scopeOf(own.send), "key-2"), { kind: "manifest_broken" });
   const offline = fakeSend({ [SEED]: { status: 200, body: { status: "already_populated", commit: "c1" } }, [FILES]: { status: 503 } });
   assert.deepEqual(await installAgentPackage(scopeOf(offline.send), "key-3"), { kind: "not_yet" });
 });

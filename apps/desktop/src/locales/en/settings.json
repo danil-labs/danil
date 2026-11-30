@@ -385,7 +385,7 @@
   "settings.agent_packages.reason.role_unknown": "We couldn't confirm your role in this workspace. Only the owner or an admin can install packages.",
   "settings.agent_packages.notice.not_yet": "Installing isn't available yet. We'll try again on our own in a moment.",
   "settings.agent_packages.notice.template_empty": "The package isn't published yet. Try again later.",
-  "settings.agent_packages.notice.repo_not_empty": "This workspace already has its own agents, and the package can't be installed alongside them yet.",
+  "settings.agent_packages.notice.manifest_broken": "The package is recorded as installed in this workspace, but its files are missing. Ask support to repair it.",
   "settings.agent_packages.notice.forbidden": "Only the workspace owner or an admin can install packages.",
   "settings.agent_packages.notice.error": "The package couldn't be installed. Try again.",
   "settings.agent_packages.checking_later": "We can't check whether it's installed yet. We'll try again on our own.",

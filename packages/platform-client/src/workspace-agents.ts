@@ -6,7 +6,7 @@
  *
  * - `GET  /v1/workspaces/{agents_workspace}/agents/files` → `{ commit, files: [{ path, oid, mode }] }`
  * - `GET  /v1/workspaces/{agents_workspace}/agents/file?path=` → `{ path, ref, oid, encoding: "base64", content, mode }`
- * - `POST /v1/workspaces/{agents_workspace}/agents/seed` (owner/admin) → `{ status, commit, files_seeded, template_repo }`
+ * - `POST /v1/workspaces/{agents_workspace}/agents/seed` (owner/admin, cualquier plan, aditiva) → `{ status, commit, files_seeded, template_repo }`
  *
  * El borde puede no servir todavía una ruta (404 `route_not_found`, 501, 503): eso es
  * `not_yet` y quien llama reintenta solo (regla 10). Sin APIs del DOM salvo `atob`: lo usan la
@@ -32,6 +32,8 @@ export type WorkspaceAgentsSeed = {
   status: string;
   commit: string | null;
   files_seeded: number;
+  /** El repo de plantilla que eligió el servidor (`null` si no vino). */
+  template_repo: string | null;
 };
 
 export type WorkspaceAgentsAnswer<T> =
@@ -88,7 +90,9 @@ async function call<T>(
   }
   if (reply.status === 404) return code === "not_found" ? { kind: "missing" } : { kind: "not_yet" };
   if (NOT_YET_STATUS.has(reply.status)) return { kind: "not_yet" };
-  if (reply.status === 401 || reply.status === 403) return { kind: "forbidden", code: code ?? `http_${reply.status}` };
+  // 401 es la sesión, no el rol: no se presenta como «tu rol no lo permite».
+  if (reply.status === 401) return { kind: "error", code: code ?? "session_expired" };
+  if (reply.status === 403) return { kind: "forbidden", code: code ?? "http_403" };
   return { kind: "error", code: code ?? `http_${reply.status}` };
 }
 
@@ -130,10 +134,10 @@ export function readWorkspaceAgentsFile(send: WorkspaceAgentsSend, context: stri
 }
 
 /**
- * Siembra idempotente del paquete Business (owner/admin). `key` identifica el intento de
- * instalación: quien reintenta porque se perdió la respuesta manda la misma.
+ * Siembra idempotente de un paquete (owner/admin; hoy `workspaces` solo acepta `business`). `key`
+ * identifica el intento de instalación: quien reintenta porque se perdió la respuesta manda la misma.
  */
-export function seedWorkspaceAgents(send: WorkspaceAgentsSend, context: string, workspace: string, key?: string) {
+export function seedWorkspaceAgents(send: WorkspaceAgentsSend, context: string, workspace: string, key?: string, template = "business") {
   return call(send, context, workspace, "POST", workspaceAgentsPath(workspace, "seed"), (body) => {
     const b = record(body);
     if (!b || typeof b.status !== "string") throw new Error("bad_seed");
@@ -141,6 +145,7 @@ export function seedWorkspaceAgents(send: WorkspaceAgentsSend, context: string, 
       status: b.status,
       commit: typeof b.commit === "string" ? b.commit : null,
       files_seeded: typeof b.files_seeded === "number" ? b.files_seeded : 0,
+      template_repo: typeof b.template_repo === "string" ? b.template_repo : null,
     } satisfies WorkspaceAgentsSeed;
-  }, { template: "business" }, key);
+  }, { template }, key);
 }

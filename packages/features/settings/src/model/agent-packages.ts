@@ -121,7 +121,9 @@ export function agentDescription(markdown: string | null | undefined): string | 
  * Quién puede instalar: solo `owner` o `admin` del workspace (la ruta `seed` contesta
  * `403 admin_required` a los demás); sin rol conocido, nadie. Sin imports: lo usa también el teléfono.
  */
-export function installGate(role: string | null | undefined): { allowed: true } | { allowed: false; reason: "admin_required" | "role_unknown" } {
+export function installGate(role: string | null | undefined): { allowed: true } | { allowed: false; reason: "admin_required" | "role_unknown" | "role_pending" } {
+  // `undefined`: el rol todavía se está leyendo (el botón espera sin motivo).
+  if (role === undefined) return { allowed: false, reason: "role_pending" };
   const value = role?.trim().toLowerCase();
   if (!value) return { allowed: false, reason: "role_unknown" };
   return value === "owner" || value === "admin" ? { allowed: true } : { allowed: false, reason: "admin_required" };
@@ -144,3 +146,23 @@ export const sharedSkills = (row: PackageRow): string[] =>
 /** Los agentes de todos los paquetes instalados. */
 export const installedAgents = (rows: readonly PackageRow[]): string[] =>
   rows.flatMap((row) => (row.state.kind === "installed" ? row.state.agents : []));
+
+/** Un agente que la máquina ya lista y que vino de un paquete (`agent.package`). */
+export type MachinePackageAgent = { name: string; package: string };
+
+/** Si hay tarjeta para ese paquete; uno desconocido deja sus agentes en «Agentes propios». */
+export const isKnownPackage = (name: string | null | undefined): name is string =>
+  !!name && AGENT_PACKAGES.some((pkg) => pkg.name === name);
+
+/**
+ * Los agentes que muestra la tarjeta de un paquete: los del repo o la plantilla y, además, los que
+ * la máquina lista con ese paquete, esté como esté el borde o el repo (ninguno se queda sin fila).
+ */
+export function packageAgentNames(row: PackageRow, machine: readonly MachinePackageAgent[]): string[] {
+  const names = [...agentsOf(row)];
+  for (const agent of machine) if (agent.package === row.pkg.name && !names.includes(agent.name)) names.push(agent.name);
+  return names;
+}
+
+/** La fila de un paquete antes de leer el repo (o si no se puede): lo de su plantilla. */
+export const templateRow = (pkg: AgentPackage): PackageRow => ({ pkg, state: { kind: "not_installed" }, paths: [] });

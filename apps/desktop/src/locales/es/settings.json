@@ -385,7 +385,7 @@
   "settings.agent_packages.reason.role_unknown": "No pudimos confirmar tu rol en este workspace. Solo el owner o un admin puede instalar paquetes.",
   "settings.agent_packages.notice.not_yet": "La instalación todavía no está disponible. Lo volvemos a intentar solos en un momento.",
   "settings.agent_packages.notice.template_empty": "El paquete todavía no está publicado. Vuelve a intentarlo más tarde.",
-  "settings.agent_packages.notice.repo_not_empty": "Este workspace ya tiene agentes propios y todavía no podemos instalar el paquete junto a ellos.",
+  "settings.agent_packages.notice.manifest_broken": "El paquete ya consta como instalado en este workspace, pero faltan sus archivos. Pide a soporte que lo repare.",
   "settings.agent_packages.notice.forbidden": "Solo el owner o un admin del workspace puede instalar paquetes.",
   "settings.agent_packages.notice.error": "No se pudo instalar el paquete. Vuelve a intentarlo.",
   "settings.agent_packages.checking_later": "Todavía no podemos comprobar si está instalado. Lo volvemos a intentar solos.",

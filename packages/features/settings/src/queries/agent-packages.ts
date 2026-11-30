@@ -19,7 +19,13 @@ import {
  * Con qué cuenta se lee: el contexto de la sesión, el id del workspace en el motor y el rol
  * de la persona en ese workspace (del catálogo que ya tiene la superficie; `null` si no lo sabe).
  */
-export type PackagesScope = { context: string; workspace: string; send: WorkspaceAgentsSend; role: string | null };
+export type PackagesScope = {
+  context: string;
+  workspace: string;
+  send: WorkspaceAgentsSend;
+  /** `null`: no se sabe; `undefined`: todavía se está leyendo. */
+  role: string | null | undefined;
+};
 
 export type PackagesView =
   | { kind: "ready"; rows: PackageRow[] }
@@ -61,18 +67,20 @@ export async function loadAgentDescriptions(scope: PackagesScope, agents: readon
 export type InstallOutcome =
   | { kind: "installed" }
   | { kind: "template_empty" }
-  | { kind: "repo_not_empty" }
+  | { kind: "manifest_broken" }
   | { kind: "not_yet" }
   | { kind: "forbidden"; code: string }
   | { kind: "error"; code: string };
 
 /**
  * Siembra `pkg` con la `Idempotency-Key` del intento (`key`, la misma en cada reintento).
- * `already_populated` puede ser nuestra propia siembra cuya respuesta se perdió: se vuelve a leer
- * el árbol y solo es `repo_not_empty` si el paquete sigue sin detectarse.
+ * La siembra es aditiva (`platform/workspace-agents-v1`): agentes propios no la impiden.
+ * `already_populated` dice que el paquete ya consta en `.agents/paquetes.json` (incluida nuestra
+ * propia siembra cuya respuesta se perdió) o que ese manifiesto está dañado: se vuelve a leer el
+ * árbol y solo es `manifest_broken` (hace falta soporte) si el paquete sigue sin detectarse.
  */
 export async function installAgentPackage(scope: PackagesScope, key: string, pkg: AgentPackage = AGENT_PACKAGES[0]): Promise<InstallOutcome> {
-  const seed = await seedWorkspaceAgents(scope.send, scope.context, scope.workspace, key);
+  const seed = await seedWorkspaceAgents(scope.send, scope.context, scope.workspace, key, pkg.name);
   if (seed.kind === "not_yet" || seed.kind === "missing") return { kind: "not_yet" };
   if (seed.kind === "forbidden") return { kind: "forbidden", code: seed.code };
   if (seed.kind === "error") return { kind: "error", code: seed.code };
@@ -80,6 +88,6 @@ export async function installAgentPackage(scope: PackagesScope, key: string, pkg
   if (seed.value.status === "template_empty") return { kind: "template_empty" };
   if (seed.value.status !== "already_populated") return { kind: "error", code: seed.value.status };
   const view = await loadAgentPackages(scope, [pkg]);
-  if (view.kind === "ready") return view.rows[0]?.state.kind === "installed" ? { kind: "installed" } : { kind: "repo_not_empty" };
+  if (view.kind === "ready") return view.rows[0]?.state.kind === "installed" ? { kind: "installed" } : { kind: "manifest_broken" };
   return view.kind === "not_yet" ? { kind: "not_yet" } : view;
 }

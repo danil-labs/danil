@@ -18,6 +18,7 @@ import AgentPackages from "./AgentPackages";
 import { createAgentPackages } from "../queries/agent-packages-store";
 import { createWorkspaceRole } from "../queries/workspace-role";
 import { resolveAccountGroup } from "../model/account-plan";
+import { isKnownPackage, type MachinePackageAgent } from "../model/agent-packages";
 import type { SesionesDeAjustes } from "../model/sessions-port";
 import type { PackagesScope } from "../queries/agent-packages";
 import { SettingsPanel, SettingsRow, SettingsSection } from "../../../../ui/src/SettingsLayout";
@@ -58,14 +59,14 @@ export default function Agents(props: {
     return { context: g.context_id, workspace, role: role(), send: (context, method, path, body, key) => r.sessions.send(context, method, path, body, key) };
   }, null, { equals: (a, b) => a?.context === b?.context && a?.workspace === b?.workspace && a?.role === b?.role });
   const packages = createAgentPackages(scope);
-  /** Todos los agentes del workspace que la máquina ya lista, propios o de un paquete: el detalle del paquete abre su perfil. */
-  const [listed, setListed] = createSignal<ReadonlySet<string>>(new Set());
+  /** Los agentes de un paquete con tarjeta que la máquina ya lista: van en esa tarjeta, con «Abrir perfil». */
+  const [machinePackageAgents, setMachinePackageAgents] = createSignal<readonly MachinePackageAgent[]>([]);
   let generation = 0;
   async function refresh() {
     const current = ++generation;
     if (isNoMachines()) {
       setAgents(reconcile([], { key: "id" }));
-      setListed(new Set<string>());
+      setMachinePackageAgents([]);
       setError(null);
       setReady(true);
       return;
@@ -74,9 +75,9 @@ export default function Agents(props: {
       const catalog = await listMachineAgents<CatalogoDeAgentes>();
       if (current !== generation) return;
       const workspaceAgents = catalog.own.filter((row) => row.agent.own_scope?.kind === "workspace");
-      setListed(new Set(workspaceAgents.map((row) => row.agent.name)));
-      // «Agentes propios» son solo los del workspace: los de un paquete van bajo su paquete.
-      setAgents(reconcile(workspaceAgents.filter((row) => !row.agent.package).map(row => ({ ...row, id: row.agent.name })), { key: "id" }));
+      setMachinePackageAgents(workspaceAgents.flatMap((row) => isKnownPackage(row.agent.package) ? [{ name: row.agent.name, package: row.agent.package }] : []));
+      // «Agentes propios» son los del workspace: los de un paquete con tarjeta van bajo su paquete.
+      setAgents(reconcile(workspaceAgents.filter((row) => !isKnownPackage(row.agent.package)).map(row => ({ ...row, id: row.agent.name })), { key: "id" }));
       setError(null);
     } catch (e) { if (current === generation && !isNoMachines()) setError(prosaDe(e)); }
     finally { if (current === generation) setReady(true); }
@@ -97,7 +98,7 @@ export default function Agents(props: {
     if (kind === prev) return;
     if (kind === "no_machines") {
       setAgents(reconcile([], { key: "id" }));
-      setListed(new Set<string>());
+      setMachinePackageAgents([]);
       setError(null);
       setReady(true);
       return;
@@ -118,7 +119,7 @@ export default function Agents(props: {
     finally { setBusy(false); }
   }
   return <SettingsPanel>
-    <AgentPackages state={packages} piezas={props.piezas} listed={listed()} onAgentProfile={(name) => props.onAgentProfile?.("", name)} />
+    <AgentPackages state={packages} piezas={props.piezas} machine={machinePackageAgents()} onAgentProfile={(name) => props.onAgentProfile?.("", name)} />
     <SettingsSection aria-labelledby="agents-own" title={<span id="agents-own">{t("settings.agents.own_title")}</span>} aside={
       <Show when={!isNoMachines()}>
         <Button variant="secondary" size="sm" onClick={() => setCreating(true)}><Plus size={14} />{t("settings.agents.new")}</Button>
@@ -140,7 +141,7 @@ export default function Agents(props: {
           }
           description={row.agent.description}>
           <Button variant="secondary" size="sm" onClick={() => props.onAgentProfile?.("", row.agent.name)}>{t("settings.agents.open_profile")}</Button>
-          <Show when={!row.agent.managed}>
+          <Show when={!row.agent.package && !row.agent.managed}>
             <Button variant="ghost" size="compact" onClick={() => { setError(null); setDeleting(row); }}>{t("projects.agents.profile_delete")}</Button>
           </Show>
         </SettingsRow>}</For>

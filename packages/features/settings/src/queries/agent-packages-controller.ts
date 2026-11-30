@@ -28,8 +28,8 @@ export type InstallNotice =
 
 export type AgentPackagesSnapshot = {
   view: PackagesView | null;
-  /** El rol de la persona en el workspace (`null`: no se sabe). */
-  role: string | null;
+  /** El rol de la persona en el workspace (`null`: no se sabe; `undefined`: todavía se está leyendo). */
+  role: string | null | undefined;
   installing: boolean;
   notice: InstallNotice;
   /** El código del último `forbidden` o `error` de la instalación. */
@@ -132,13 +132,13 @@ export function agentPackagesController(deps: ControllerDeps = {}) {
       const same = scopeKey(next) === scopeKey(scope);
       scope = next;
       if (same) {
-        if (snapshot.role !== (next?.role ?? null)) set({ role: next?.role ?? null });
+        if (snapshot.role !== (next ? next.role : null)) set({ role: next ? next.role : null });
         return;
       }
       generation++;
       cancel();
       loadDelay = FIRST_RETRY_MS;
-      snapshot = { ...EMPTY, role: next?.role ?? null };
+      snapshot = { ...EMPTY, role: next ? next.role : null };
       set({});
       if (next) void load(generation);
     },

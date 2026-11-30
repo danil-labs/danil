@@ -7,7 +7,11 @@ import { fileURLToPath } from "node:url";
 const repo = resolve(fileURLToPath(new URL("../../../../", import.meta.url)));
 const feature = join(repo, "packages/features/settings");
 const entry = join(feature, "src/agent-packages.ts");
-const specifiers = (file) => [...readFileSync(file, "utf8").matchAll(/(?:import|export)\s[^"']*?from\s+["']([^"']+)["']/g)].map((m) => m[1]);
+/** `import … from "x"`, `export … from "x"`, `import "x"` e `import("x")`. */
+const specifiers = (file) =>
+  [...readFileSync(file, "utf8").matchAll(/(?:import|export)\s[^"';]*?from\s+["']([^"']+)["']|\bimport\s*\(\s*["']([^"']+)["']\s*\)|\bimport\s+["']([^"']+)["']/g)].map((m) => m[1] ?? m[2] ?? m[3]);
+/** El nombre del paquete de la feature (un alias no relativo también entraría). */
+const FEATURE_NAME = JSON.parse(readFileSync(join(feature, "package.json"), "utf8")).name;
 
 function* sources(dir) {
   for (const name of readdirSync(dir)) {
@@ -22,7 +26,10 @@ test("/m enters the settings feature only through its framework-free entry", () 
   const offenders = [];
   for (const file of sources(join(repo, "apps/mobile/src"))) {
     for (const spec of specifiers(file)) {
-      if (!spec.startsWith(".")) continue;
+      if (!spec.startsWith(".")) {
+        if (spec === FEATURE_NAME || spec.startsWith(`${FEATURE_NAME}/`) || /features\/settings\b/.test(spec)) offenders.push(`${relative(repo, file)} → ${spec}`);
+        continue;
+      }
       const target = resolve(dirname(file), spec);
       if (target.startsWith(`${feature}/`) && target !== entry) offenders.push(`${relative(repo, file)} → ${relative(repo, target)}`);
     }
