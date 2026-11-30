@@ -331,3 +331,21 @@ test("acquireAgentPackages: the rail and Settings share one state per (context, 
   assert.notEqual(fresh.controller, settings.controller, "the last release disposed it");
   fresh.release();
 });
+
+test("agent levels with the engine's real HandlerDefinition shape (list_agents / snapshotOf)", () => {
+  // `own_scope` se serializa `null` para los del repositorio (`danil-engine` `workspace/handlers.rs`, `Option<Alcance>` sin skip).
+  const repoAgent = { name: "ventas", origin: ".agents/agents/ventas/agent.md", own: false, own_scope: null };
+  const workspaceAgent = { name: "ventas", origin: "/ws/.agents/agents/ventas/agent.md", own: true, own_scope: { kind: "workspace" }, package: "business" };
+  assert.equal(agentOrigin(repoAgent), "repo");
+  assert.equal(agentOrigin(workspaceAgent), "workspace");
+  assert.equal(agentOrigin({ name: "x", own: false }), "repo", "if own_scope were omitted, own: false still means the repository");
+  const listed = [repoAgent, workspaceAgent].map((a) => ({ name: a.name, origin: agentOrigin(a), shadowedBy: null, package: ("package" in a ? a.package : null) ?? null, item: a }));
+  const merged = mergeAgentLevels(listed, [{ name: "ventas", package: "business" }]);
+  assert.equal(merged.length, 1);
+  assert.equal(merged[0].origin, "repo", "repo wins over the workspace copy");
+});
+
+test("mergeAgentLevels: a machine agent with an unknown level is not replaced by its account copy", () => {
+  const merged = mergeAgentLevels([{ name: "rh", origin: null, shadowedBy: null, package: null, item: "machine:rh" }], [{ name: "rh", package: "business" }]);
+  assert.deepEqual(merged.map((m) => [m.item, m.pendingSync]), [["machine:rh", false]]);
+});

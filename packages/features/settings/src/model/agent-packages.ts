@@ -204,9 +204,11 @@ const isOrigin = (value: unknown): value is AgentOrigin => ORIGINS.includes(valu
  * `workspace` o `project`, y `null` explícito es del repositorio. Un alcance que no se entiende es
  * `null`: no se etiqueta y no gana la precedencia.
  */
-export function agentOrigin(agent: { level?: unknown; own_scope?: { kind?: unknown } | null }): AgentOrigin | null {
+export function agentOrigin(agent: { level?: unknown; own?: unknown; own_scope?: { kind?: unknown } | null }): AgentOrigin | null {
   if (isOrigin(agent.level)) return agent.level;
-  if (agent.own_scope === null) return "repo";
+  // El motor serializa `own_scope: null` para los del repositorio (`HandlerDefinition`); si lo omitiera,
+  // `own: false` dice lo mismo: vive en el material del cliente, no en app data.
+  if (agent.own_scope === null || (agent.own_scope === undefined && agent.own === false)) return "repo";
   const kind = agent.own_scope?.kind;
   return kind === "workspace" || kind === "project" ? kind : null;
 }
@@ -278,8 +280,9 @@ export function mergeAgentLevels<T>(listed: readonly LeveledAgent<T>[], repo: re
   const fromRepo = new Map(repo.map((agent) => [agent.name, agent.package] as const));
   const machine = listed.map((entry) => (entry.origin === "workspace" && !entry.package && fromRepo.get(entry.name) ? { ...entry, package: fromRepo.get(entry.name) ?? null } : entry));
   const keys = new Set(machine.map((entry) => agentEntryKey(entry.origin, entry.name)));
+  // Uno que la máquina ya lista en un nivel desconocido tampoco se añade: ya lo tiene (y su copia ganaría).
   const account = repo
-    .filter((agent) => !keys.has(agentEntryKey("workspace", agent.name)))
+    .filter((agent) => !keys.has(agentEntryKey("workspace", agent.name)) && !keys.has(agentEntryKey(null, agent.name)))
     .map((agent): LeveledAgent<T | null> => ({ name: agent.name, origin: "workspace", shadowedBy: null, package: agent.package, item: null }));
   const resolved = resolveAgentLevels<T | null>([...machine, ...account]);
   return resolved.shown.map((entry) => ({
