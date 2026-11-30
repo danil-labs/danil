@@ -6,6 +6,7 @@
   "description": "Shim for apps/mobile only: re-exports the design tokens that now live in packages/ui.",
   "exports": {
     ".": "./src/index.ts",
-    "./toolMarksData": "./src/toolMarksData.ts"
+    "./toolMarksData": "./src/toolMarksData.ts",
+    "./agentFacesData": "./src/agentFacesData.ts"
   }
 }

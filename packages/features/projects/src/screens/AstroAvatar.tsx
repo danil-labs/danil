@@ -1,17 +1,14 @@
 import { Show, createEffect, createSignal, onCleanup } from "solid-js";
-import { Dynamic } from "solid-js/web";
-import { ASTRO_BODIES, ASTRO_SHAPES, astroBody, type AstroBody, type AstroNode } from "../../../../ui/src/index";
+import { AGENT_FACE_BODIES, ASTRO_BODIES, ASTRO_SHAPES, agentFace, astroBody, type AstroBody } from "../../../../ui/src/index";
+import { AgentIcon } from "../../../../ui/src/AgentIcon";
+import { AstroShape } from "../../../../ui/src/AstroShape";
 import type { HandlerStatus } from "../../../../ui/src/lib/model";
 import { cn } from "../../../../ui/src/lib/utils";
 import { generacionDeAvatar, urlDeAvatar } from "../queries";
 
-const CHARACTER_BODIES = ["character-ventas", "character-direccion", "character-diseno", "character-finanzas", "character-rh"] as const;
-export const CUERPOS = [...ASTRO_BODIES, ...CHARACTER_BODIES];
-export type Cuerpo = AstroBody | typeof CHARACTER_BODIES[number];
-const characterAssets = import.meta.glob<string>("./business-icons/*.svg", { eager: true, query: "?url&no-inline", import: "default" });
-function characterIcon(body: string | null | undefined, status: HandlerStatus) {
-  return characterAssets[`./business-icons/${body}-${status}.svg`];
-}
+/** Lo que ofrece el selector de cuerpo: los astros y la versión plana de cada cara de Business. */
+export const CUERPOS = [...ASTRO_BODIES, ...AGENT_FACE_BODIES.flat];
+export type Cuerpo = AstroBody | (typeof AGENT_FACE_BODIES.flat)[number];
 
 /** La clase que lleva los dos tonos del cuerpo. Literal para que se encuentre
  * desde `global.css` con `grep`: compuesta con plantilla, no la ve nadie. */
@@ -43,15 +40,11 @@ if (typeof document !== "undefined") {
   markWindowIdle();
 }
 
-function AstroShape(props: { node: AstroNode }) {
-  return <Dynamic component={props.node.tag} {...props.node.attrs}>
-    {props.node.children?.map((node) => <AstroShape node={node} />)}
-  </Dynamic>;
-}
-
 /**
  * La cara de un agente declarado: cuerpo determinista por nombre, ojos por
- * estado. Solo tres — «pensando» no existe, el backend no lo puede dar
+ * estado. Los agentes de paquete (Business) llevan su propia cara
+ * (`AgentIcon`), del cuerpo de su perfil o, sin él, de su nombre; una imagen
+ * propia gana al nombre, no a un cuerpo elegido. Solo tres — «pensando» no existe, el backend no lo puede dar
  * (`docs/agents.md` § Interfaz). Los dos pares de ojos se pintan siempre y
  * `global.css` esconde el que no toca: alternarlos con `Show` remonta el nodo
  * y corta el parpadeo a media animación.
@@ -68,6 +61,10 @@ export function AstroAvatar(props: {
 }) {
   const size = () => props.size ?? 34;
   const cuerpo = () => astroBody(props.name, props.body);
+  const cara = () => {
+    const face = agentFace(props.name, props.body);
+    return face && (props.body || !props.avatar) ? face : null;
+  };
   const [url, setUrl] = createSignal<string | null | undefined>(undefined);
   createEffect(() => {
     const path = props.avatar;
@@ -91,54 +88,66 @@ export function AstroAvatar(props: {
       data-astro-working={props.status === "working" ? "true" : undefined}
     >
       <Show
-        when={characterIcon(props.body, props.status) ?? url()}
+        when={!cara()}
         fallback={
-          <svg
-            class={cn(
-              "block shrink-0 overflow-visible",
-              CLASE[cuerpo()],
-              props.status === "asleep" && "opacity-[0.62]",
-              props.class,
-            )}
-            width={size()}
-            height={size()}
-            viewBox="0 0 64 64"
-            aria-hidden="true"
-            data-astro-status={props.status}
-          >
-            {<AstroShape node={ASTRO_SHAPES[cuerpo()]} />}
-            <g class="astro-ojos" fill="var(--astro-ojo)">
-              <ellipse cx="26" cy="34" rx="2.7" ry="3.5" />
-              <ellipse cx="38" cy="34" rx="2.7" ry="3.5" />
-            </g>
-            <g
-              class="astro-ojos-cerrados"
-              fill="none"
-              stroke="var(--astro-ojo)"
-              stroke-width="2.7"
-              stroke-linecap="round"
-            >
-              <path d="M21.5 34q4.5 4 9 0" />
-              <path d="M33.5 34q4.5 4 9 0" />
-            </g>
-          </svg>
+          <AgentIcon
+            agent={props.name}
+            body={props.body}
+            status={props.status}
+            size={size()}
+            class={props.class}
+          />
         }
       >
-        {(src) => (
-          <img
-            src={src()}
-            alt=""
-            width={size()}
-            height={size()}
-            draggable={false}
-            class={cn(
-              "block shrink-0 object-contain",
-              !characterIcon(props.body, props.status) && "rounded-full",
-              props.status === "asleep" && "opacity-[0.62]",
-              props.class,
-            )}
-          />
-        )}
+        <Show
+          when={url()}
+          fallback={
+            <svg
+              class={cn(
+                "block shrink-0 overflow-visible",
+                CLASE[cuerpo()],
+                props.status === "asleep" && "opacity-[0.62]",
+                props.class,
+              )}
+              width={size()}
+              height={size()}
+              viewBox="0 0 64 64"
+              aria-hidden="true"
+              data-astro-status={props.status}
+            >
+              {<AstroShape node={ASTRO_SHAPES[cuerpo()]} />}
+              <g class="astro-ojos" fill="var(--astro-ojo)">
+                <ellipse cx="26" cy="34" rx="2.7" ry="3.5" />
+                <ellipse cx="38" cy="34" rx="2.7" ry="3.5" />
+              </g>
+              <g
+                class="astro-ojos-cerrados"
+                fill="none"
+                stroke="var(--astro-ojo)"
+                stroke-width="2.7"
+                stroke-linecap="round"
+              >
+                <path d="M21.5 34q4.5 4 9 0" />
+                <path d="M33.5 34q4.5 4 9 0" />
+              </g>
+            </svg>
+          }
+        >
+          {(src) => (
+            <img
+              src={src()}
+              alt=""
+              width={size()}
+              height={size()}
+              draggable={false}
+              class={cn(
+                "block shrink-0 rounded-full object-contain",
+                props.status === "asleep" && "opacity-[0.62]",
+                props.class,
+              )}
+            />
+          )}
+        </Show>
       </Show>
     </span>
   );
