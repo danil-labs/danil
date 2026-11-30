@@ -129,7 +129,7 @@ for (const folder of ["", "p1"]) test(`remote row in folder ${JSON.stringify(fol
   target.click();
   await sleep(800);
   assert.equal(relayCalls("cmp_vm", "load_session").length, 1);
-  assert.ok(doc.querySelector('[data-preview-header]'), "the temporary tab remains");
+  assert.equal(doc.querySelector('[data-sesion="cmp_vm~t1"]')?.getAttribute("aria-current"), "true", "the remote task remains selected");
   assert.ok(doc.body.textContent.includes("Remote transcript B"), "the loaded conversation remains visible");
   assert.deepEqual(app.failures, []);
   app.w.close();
@@ -159,39 +159,6 @@ test("el composer pide proyectos y ramas a la máquina elegida", async () => {
   assert.deepEqual(app.failures, []);
 });
 
-// With a single window there is no edge to split on: a drop near an edge opens in the window too.
-for (const [name, x, y, cells] of [["center", 500, 400, 1], ["right", 950, 400, 1], ["down", 500, 750, 1]]) {
-  test(`rail task drops into ${name} without opening on pointerdown and keeps remote identity`, async () => {
-    const { app, doc, relayCalls } = await open(`rail-drop-${name}`, {
-      computers: [HOME, { ...VM, state: "online" }],
-      relays: { cmp_vm: { state: "online", table: remote("Remote", "Remote drag") } },
-    });
-    try {
-      const target = doc.querySelector('[data-sesion="cmp_vm~t1"]');
-      assert.ok(target);
-      const panel = doc.querySelector('[data-ventana]:not([data-tira])');
-      assert.ok(panel);
-      panel.getBoundingClientRect = () => ({ left: 0, top: 0, right: 1000, bottom: 800, width: 1000, height: 800 });
-      doc.elementFromPoint = () => panel;
-      const pointer = (type, px, py, buttons = 1) => new app.w.PointerEvent(type, {
-        bubbles: true, button: 0, buttons, pointerId: 1, isPrimary: true, clientX: px, clientY: py,
-      });
-      target.dispatchEvent(pointer("pointerdown", 100, 100));
-      assert.equal(relayCalls("cmp_vm", "load_session").length, 0);
-      app.w.dispatchEvent(pointer("pointermove", x, y));
-      app.w.dispatchEvent(pointer("pointerup", x, y, 0));
-      await sleep(700);
-      assert.equal(relayCalls("cmp_vm", "load_session").length, 1);
-      assert.equal(doc.querySelectorAll('[data-preview-header]').length, 0, "the dropped task is retained");
-      const sites = new Set([...doc.querySelectorAll('[data-tira]')].map(el => el.dataset.ventana));
-      assert.equal(sites.size, cells);
-      assert.deepEqual(app.failures, []);
-    } finally {
-      app.w.close();
-    }
-  });
-}
-
 test("rail drag cancels with Escape and preserves a subsequent normal click", async () => {
   const { app, doc, relayCalls } = await open("rail-drag-cancel", {
     computers: [HOME, { ...VM, state: "online" }],
@@ -199,7 +166,7 @@ test("rail drag cancels with Escape and preserves a subsequent normal click", as
   });
   try {
     const target = doc.querySelector('[data-sesion="cmp_vm~t1"]');
-    const panel = doc.querySelector('[data-ventana]:not([data-tira])');
+    const panel = doc.querySelector("[data-conversacion]");
     doc.elementFromPoint = () => panel;
     const pointer = (type, x, buttons = 1) => new app.w.PointerEvent(type, {
       bubbles: true, button: 0, buttons, pointerId: 7, isPrimary: true, clientX: x, clientY: 100,
@@ -216,7 +183,7 @@ test("rail drag cancels with Escape and preserves a subsequent normal click", as
     target.click();
     await sleep(700);
     assert.equal(relayCalls("cmp_vm", "load_session").length, 1);
-    assert.ok(doc.querySelector('[data-preview-header]'), "normal click still opens a preview");
+    assert.equal(doc.querySelector('[data-sesion="cmp_vm~t1"]')?.getAttribute("aria-current"), "true", "normal click still opens the task");
     assert.deepEqual(app.failures, []);
   } finally {
     app.w.close();
@@ -247,34 +214,6 @@ test("rail folder drops still move the task on its own machine without opening a
     assert.equal(moves[0].args.to, "p2");
     assert.equal(relayCalls("cmp_vm", "load_session").length, 0);
     assert.equal(doc.querySelectorAll('[role="tab"]').length, 0);
-    assert.deepEqual(app.failures, []);
-  } finally {
-    app.w.close();
-  }
-});
-
-test("dragging an existing task preview retains that same tab", async () => {
-  const { app, doc, relayCalls } = await open("rail-preview-drop", {
-    computers: [HOME, { ...VM, state: "online" }],
-    relays: { cmp_vm: { state: "online", table: remote("Remote", "Remote preview") } },
-  });
-  try {
-    doc.querySelector('[data-sesion="cmp_vm~t1"]').click();
-    await sleep(700);
-    assert.ok(doc.querySelector('[data-preview-header]'));
-    const target = doc.querySelector('[data-sesion="cmp_vm~t1"]');
-    const panel = doc.querySelector('[data-ventana]:not([data-tira])');
-    doc.elementFromPoint = () => panel;
-    const pointer = (type, x, buttons = 1) => new app.w.PointerEvent(type, {
-      bubbles: true, button: 0, buttons, pointerId: 3, isPrimary: true, clientX: x, clientY: 100,
-    });
-    target.dispatchEvent(pointer("pointerdown", 100));
-    app.w.dispatchEvent(pointer("pointermove", 500));
-    app.w.dispatchEvent(pointer("pointerup", 500, 0));
-    await sleep(100);
-    assert.equal(doc.querySelectorAll('[data-preview-header]').length, 0);
-    assert.equal(doc.querySelectorAll('[role="tab"]').length, 1);
-    assert.ok(relayCalls("cmp_vm", "load_session").every(call => call.args.id === "t1"));
     assert.deepEqual(app.failures, []);
   } finally {
     app.w.close();

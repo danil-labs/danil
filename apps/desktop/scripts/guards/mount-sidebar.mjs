@@ -5,7 +5,7 @@ import { createHash } from "node:crypto";
 import { existsSync, readdirSync, renameSync } from "node:fs";
 import { join } from "node:path";
 import { cause, dist, sleep } from "../../tests/helpers/jsdom-app.mjs";
-import { TASK_AFTER_QUEUE, UNGROUPED, openAddProject, openFromSearch, boot, bootByFolder, searchWindow, gitRow, keepActiveView, mount, task } from "../../tests/helpers/mount-guard.mjs";
+import { TASK_AFTER_QUEUE, UNGROUPED, openAddProject, openFromSearch, boot, bootByFolder, searchWindow, gitRow, mount, task } from "../../tests/helpers/mount-guard.mjs";
 
 let gitLocalCalls = 0;
 // Cada árbol montado antes conserva sus relojes y llama a ESTE stub: su
@@ -87,43 +87,27 @@ assert.ok(row("p").querySelector('[aria-label="Fallo o interrupción"]'),
 assert.equal(row("p").querySelector('svg.lucide-mail'), null);
 row("p").click();
 await sleep(160);
-const tab = id => [...sidebar.w.document.querySelectorAll(':is([role="tab"], [data-preview-header] [role="button"])')].find(el => el.textContent.includes(id === "native" ? "prueba sidebar" : `Tarea ${id}`));
-assert.doesNotMatch(tab("p").getAttribute("aria-label"), /sin leer/);
-assert.equal(tab("p").querySelector("svg.lucide-git-branch"), null);
+assert.equal(row("p").getAttribute("aria-current"), "true");
+assert.equal(sidebar.w.document.querySelector("[data-tira]"), null);
 focused = true;
 sidebar.w.dispatchEvent(new sidebar.w.Event("focus"));
 await sleep(120);
-assert.doesNotMatch(tab("p").getAttribute("aria-label"), /sin leer/);
+assert.equal(row("p").querySelector('[aria-label="Respuesta nueva sin leer"]'), null);
 assert.ok(row("p").querySelector('[aria-label="Fallo o interrupción"]'),
   "ver el resultado del coordinador conserva la atención delegada");
 sidebar.emit("chat", { kind: "done", project: "", session: "p", workspace: "w", ok: true });
 sidebar.emit("chat", { kind: "done", project: "", session: "p", workspace: "w", ok: true });
 await sleep(150);
-assert.doesNotMatch(tab("p").getAttribute("aria-label"), /sin leer/);
-keepActiveView(sidebar);
+assert.equal(row("p").querySelector('[aria-label="Respuesta nueva sin leer"]'), null);
 await openFromSearch(sidebar, "Tarea own", "own");
-assert.ok(tab("own").querySelector('[aria-label="Fallo o interrupción"] .signal-dot[data-tone="error"]'));
-assert.ok(tab("own").querySelector("svg.lucide-git-pull-request-draft"));
-assert.equal(tab("own").querySelector("svg.lucide-git-pull-request"), null);
-assert.match(tab("own").title, /feature\/child.*#13/);
 await openFromSearch(sidebar, "Tarea shared", "shared");
-assert.ok(tab("shared").querySelector("svg.lucide-git-branch"));
-assert.match(tab("shared").title, /compartidas con la tarea padre/);
 await openFromSearch(sidebar, "prueba", "native");
-assert.equal(tab("native").querySelector("svg.lucide-git-branch"), null);
-assert.doesNotMatch(tab("native").textContent, /\/root\//);
-assert.doesNotMatch(tab("native").title, /feature\/parent|compartidas/);
 gitRows.p = gitRow("feature/parent", { pull: { number: 12, state: "merged", head_sha: "old" }, pull_known: true });
 sidebar.w.dispatchEvent(new sidebar.w.Event("focus"));
 await sleep(100);
-assert.ok(tab("p").querySelector("svg.lucide-git-branch"));
-assert.match(tab("p").title, /HEAD distinto/);
 rejectGit = true;
 sidebar.w.dispatchEvent(new sidebar.w.Event("focus"));
 await sleep(100);
-assert.ok(tab("p").querySelector("svg.lucide-git-branch"));
-assert.equal(tab("p").querySelector("svg.lucide-git-pull-request"), null);
-assert.doesNotMatch(tab("p").title, /obsoleta|Integrado/);
 rejectGit = false;
 for (const [state, icon, color] of [
   ["open", "git-pull-request", "text-success-strong"],
@@ -134,65 +118,53 @@ for (const [state, icon, color] of [
   gitRows.p = gitRow("feature/parent", { pull: { number: 12, state, head_sha: "abc" }, pull_known: true });
   sidebar.w.dispatchEvent(new sidebar.w.Event("focus"));
   await sleep(100);
-  for (const surface of [row("p"), tab("p")]) {
-    assert.ok(surface.querySelector(`.${color} > svg.lucide-${icon}`), state);
-    assert.equal(surface.querySelectorAll(`svg.lucide-${icon}`).length, 1);
-    assert.equal(surface.querySelector("svg.lucide-clock"), null);
-  }
+  const surface = row("p");
+  assert.ok(surface.querySelector(`.${color} > svg.lucide-${icon}`), state);
+  assert.equal(surface.querySelectorAll(`svg.lucide-${icon}`).length, 1);
+  assert.equal(surface.querySelector("svg.lucide-clock"), null);
   assert.doesNotMatch(row("p").textContent, /PR abierto|Borrador|Cerrado|Integrado/);
 }
-for (const [kn, icon, color, label] of [
-  ["clean", "file", "text-neutral-500", /Sin cambios/],
-  ["draft", "file-pen-line", "text-neutral-500", /Borrador sin guardar/],
-  ["saved", "file-check", "text-brand-purple", /Guardado en la carpeta/],
+for (const [kn, icon, color] of [
+  ["clean", "file", "text-neutral-500"],
+  ["draft", "file-pen-line", "text-neutral-500"],
+  ["saved", "file-check", "text-brand-purple"],
 ]) {
   gitRows.p = gitRow(null, { kind: "kn", kn, alias: "cone-260911" });
   sidebar.w.dispatchEvent(new sidebar.w.Event("focus"));
   await sleep(100);
-  assert.ok(tab("p").querySelector(`.${color} > svg.lucide-${icon}`), kn);
-  for (const surface of [row("p"), tab("p")]) assert.equal(surface.querySelector("svg.lucide-git-branch"), null);
+  assert.equal(row("p").querySelector("svg.lucide-git-branch"), null);
   // Git/kn conserva su sección y color; el detalle queda en la etiqueta.
   assert.ok(row("p").querySelector(`[data-session-pr].${color} svg.lucide-${icon}`), kn);
   if (kn === "draft") {
     assert.match(rowGit("p"), /Cone/);
     assert.doesNotMatch(row("p").querySelector("[data-session-pr]").textContent, /Cone/);
   }
-  assert.match(tab("p").title, label);
 }
 gitRows.p = gitRow(null, { kind: "kn", kn: "draft", alias: "gbsxhmdk" });
 sidebar.w.dispatchEvent(new sidebar.w.Event("focus"));
 await sleep(100);
 assert.match(rowGit("p"), /gbsxhmdk/);
 assert.doesNotMatch(row("p").textContent, /desconocido/);
-// La pestaña lleva checks y revisión; la tarjeta del riel, UNA señal por
-// prioridad: cambios pedidos › checks que fallan › en curso › aprobado › en verde.
-for (const [checks, review, visible, overrides, signal] of [
-  ["success", "approved", true, {}, "approved"],
-  ["pending", "changes_requested", true, {}, "changes_requested"],
-  ["failure", "approved", true, {}, "failure"],
-  ["pending", "approved", true, {}, "pending"],
-  ["success", "unreviewed", true, {}, "success"],
-  ["success", "approved", true, { state: "draft" }, null],
-  ["unknown", "unknown", false, {}, null],
-  ["none", "unreviewed", false, {}, null],
-  ["success", "approved", false, { head_sha: "old" }, null],
-  ["success", "approved", false, { state: "merged" }, null],
-  ["success", "approved", false, { state: "closed" }, null],
-  ["success", "approved", true, { stale: true }, "stale"],
+// La tarjeta del riel lleva UNA señal por prioridad:
+// cambios pedidos › checks que fallan › en curso › aprobado › en verde.
+for (const [checks, review, overrides, signal] of [
+  ["success", "approved", {}, "approved"],
+  ["pending", "changes_requested", {}, "changes_requested"],
+  ["failure", "approved", {}, "failure"],
+  ["pending", "approved", {}, "pending"],
+  ["success", "unreviewed", {}, "success"],
+  ["success", "approved", { state: "draft" }, null],
+  ["unknown", "unknown", {}, null],
+  ["none", "unreviewed", {}, null],
+  ["success", "approved", { head_sha: "old" }, null],
+  ["success", "approved", { state: "merged" }, null],
+  ["success", "approved", { state: "closed" }, null],
+  ["success", "approved", { stale: true }, "stale"],
 ]) {
   const { stale = false, ...pullOverrides } = overrides;
   gitRows.p = gitRow("feature/parent", { pull: { number: 12, state: "open", head_sha: "abc", checks, review, ...pullOverrides }, pull_known: true, stale });
   sidebar.w.dispatchEvent(new sidebar.w.Event("focus"));
   await sleep(100);
-  const surface = tab("p");
-  // Sin revisión registrada la pestaña no pinta ícono de revisión.
-  const reviewVisible = visible && (review === "approved" || review === "changes_requested");
-  assert.equal(!!surface.querySelector("[data-git-checks]"), visible, JSON.stringify(overrides));
-  assert.equal(!!surface.querySelector("[data-git-review]"), reviewVisible, JSON.stringify({ review, ...overrides }));
-  if (visible) {
-    assert.ok(surface.querySelector(`[data-git-checks="${checks}"]`));
-    if (reviewVisible) assert.ok(surface.querySelector(`[data-git-review="${review}"]`));
-  }
   const signals = [...row("p").querySelectorAll("[data-session-pr] [data-git-signal]")].map((el) => el.dataset.gitSignal);
   assert.deepEqual(signals, signal ? [signal] : [], `${checks}/${review} ${JSON.stringify(overrides)}`);
   assert.equal(row("p").querySelector("[data-git-checks], [data-git-review]"), null, "la tarjeta no repite las dos señales");
@@ -205,31 +177,16 @@ for (const [checks, review, visible, overrides, signal] of [
     assert.ok(row("p").querySelector("[data-session-pr].text-neutral-500"), "desactualizado: el chip entero en gris");
   }
   assert.equal(!!row("p").querySelector("[data-session-pr] [data-pr-number].text-error-strong"), signal === "failure", "el número va en rojo si los checks fallan");
-  if (stale) {
-    assert.match(tab("p").title, /Último estado conocido/);
-    assert.ok(tab("p").querySelector('[data-git-checks].text-neutral-500[data-git-stale]'));
-  }
-  if (overrides.head_sha) assert.match(tab("p").title, /otro commit/);
-  if (checks === "unknown") assert.match(tab("p").title, /Comprobaciones: sin dato/);
-  if (overrides.state === "draft") assert.ok(tab("p").querySelector('.text-neutral-500 > svg.lucide-git-pull-request-draft'));
 }
 sidebar.emit("chat", { kind: "started", session: "p", workspace: "w" });
 await sleep(100);
-const workingDot = tab("p").querySelector('.signal-dot[data-tone="working"]');
-assert.ok(workingDot);
-assert.ok([...workingDot.classList].every((name) => !name.includes("animate")), "the working indicator stays visible without blinking");
 assert.equal(row("p").querySelectorAll("[data-task-orbit]").length, 1, "una tarea sin encargado conserva identidad con órbita");
 assert.equal(row("p").querySelector('[data-task-orbit] [data-session-agent]'), null, "sin encargado no hay una cara inventada");
 assert.equal(row("p").querySelectorAll('[data-task-orbit] svg:not([data-spinner])').length, 0, "sin encargado el centro queda vacío");
 assert.equal(row("p").querySelectorAll('[data-session-preview] [data-session-provider]').length, 1, "el proveedor conserva su sección fija debajo");
-assert.equal(tab("p").querySelector("svg[data-spinner]"), null);
 sidebar.emit("question", { session: "p", workspace: "w", turno: "question-turn", preguntas: [{ id: "choose", question: "¿Qué opción?", options: [], free_text: true }] });
 await sleep(100);
-assert.match(tab("p").getAttribute("aria-label"), /Te preguntó algo/);
 assert.ok(row("p").querySelector('[data-session-status] [aria-label="Te preguntó algo"]'));
-assert.ok(tab("p").querySelector("svg.lucide-git-merge"));
-assert.equal(tab("p").querySelector("svg[data-spinner]"), null);
-assert.equal(tab("p").querySelector("svg.lucide-git-branch"), null);
 // Un delta del chat no refresca git. Se cuenta lo que nace del delta y no lo
 // que cae en una ventana de tiempo: el refresco que deja «started» al
 // repriorizar aterriza cuando la máquina puede, y ninguna ventana lo esquiva.
@@ -244,23 +201,6 @@ await sleep(200);
 assert.equal(gitDeltaCalls, 0, "un delta del chat no refresca git");
 assert.deepEqual(sidebar.failures, []);
 assert.equal(sidebar.w.document.querySelector("[data-project-sessions]"), null);
-for (const modifier of ["metaKey", "ctrlKey", "native"]) {
-  row("p").click();
-  await sleep(100);
-  keepActiveView(sidebar);
-  assert.equal(tab("p").getAttribute("aria-selected"), "true");
-  const beforeClose = sidebar.commands.length;
-  if (modifier === "native") sidebar.emit("close-tab", null);
-  else {
-    const key = new sidebar.w.KeyboardEvent("keydown", { key: "w", [modifier]: true, bubbles: true, cancelable: true });
-    sidebar.w.document.querySelector("textarea").dispatchEvent(key);
-    assert.equal(key.defaultPrevented, true);
-  }
-  await sleep(100);
-  assert.equal(tab("p"), undefined);
-  assert.ok(row("p"));
-  assert.equal(sidebar.commands.slice(beforeClose).some(c => ["request_close", "stop_turn", "delete_session"].includes(c)), false);
-}
 // Cerrar nunca cancela; salir usa el motor conectado y conserva el cliente ante errores.
 {
   let liveOnes = [];
@@ -395,18 +335,18 @@ let newTaskRequests = 0;
 newTaskClick.w.addEventListener("harness:tarea-nueva", () => newTaskRequests++);
 newTaskClick.w.document.querySelector('[data-sesion="s1"]').click();
 await sleep(100);
-keepActiveView(newTaskClick);
 for (const collapsed of [false, true]) {
-  const taskTab = newTaskClick.w.document.querySelector('[role="tab"]');
-  taskTab.click();
-  await sleep(50);
-  assert.ok(newTaskClick.w.document.querySelector('[role="tab"][aria-selected="true"]'));
+  if (collapsed) {
+    newTaskClick.w.document.querySelector('[data-sesion="s1"]').click();
+    await sleep(50);
+  }
+  assert.equal(newTaskClick.w.document.querySelector('[data-sesion="s1"]')?.getAttribute("aria-current"), "true");
   if (collapsed) newTaskClick.w.document.querySelector('button[aria-label="Ocultar el historial"]').click();
   await sleep(50);
   newTaskClick.w.document.querySelector('button[aria-label="Nueva tarea"]').click();
   await sleep(50);
   assert.equal(newTaskRequests, collapsed ? 2 : 1, "the tooltip must preserve the new-task click exactly once");
-  assert.equal(newTaskClick.w.document.querySelector('[role="tab"][aria-selected="true"]'), null);
+  assert.equal(newTaskClick.w.document.querySelector('[data-sesion="s1"]')?.getAttribute("aria-current") ?? null, null);
   assert.ok(newTaskClick.w.document.querySelector("textarea"));
   // La caja flota: sin agente también va centrada mientras el hilo está vacío.
   // Se lee la clase que decide el sitio, no una medida que jsdom no hace.
@@ -417,12 +357,7 @@ for (const collapsed of [false, true]) {
     return layers.some((el) => el.className.includes("justify-center"));
   };
   assert.equal(centeredComposer(newTaskClick.w.document), true, "la tarea nueva en blanco centra la caja");
-  const newTask = newTaskClick.w.document.querySelector("[data-borrador]");
-  assert.ok(newTask?.textContent.includes("Nueva tarea"), "la tarea nueva sin lanzar se ve en la tira");
-  newTask.querySelector("button").click();
-  await sleep(50);
-  assert.equal(newTaskClick.w.document.querySelector("[data-borrador]"), null, "cerrarla vuelve a la pestaña anterior");
-  assert.ok(newTaskClick.w.document.querySelector('[role="tab"][aria-selected="true"]'));
+  assert.equal(newTaskClick.w.document.querySelector("[data-tira]"), null, "no hay tira de pestañas en la barra superior");
 }
 assert.deepEqual(newTaskClick.failures, []);
 assert.equal(newTaskClick.commands.includes("delete_session"), false);

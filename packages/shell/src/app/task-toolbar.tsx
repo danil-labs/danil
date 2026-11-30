@@ -1,6 +1,4 @@
 import { Show, type Accessor, type JSX, type Setter } from "solid-js";
-import { sameSite } from "../../../ui/src/lib/panels";
-import { type PanelSite as SitioDePanel } from "../../../ui/src/lib/panels-types.ts";
 import { type TaskFiles, type TaskSideMode } from "../../../ui/src/lib/taskFiles.ts";
 import { type SessionRow } from "../../../features/projects/src/screens/Sessions.tsx";
 import { DelegatedNone, type DelegatedPanelModel, DelegatedToolbar } from "../../../features/projects/src/screens/DelegatedTasks";
@@ -21,7 +19,6 @@ export type TaskToolbarDeps = {
   model: Accessor<string | null>;
   muestra: (id: string, mode: TaskSideMode) => boolean;
   paginaDeAgente: () => boolean;
-  paneles: { activeSite: Accessor<SitioDePanel> };
   project: Accessor<string>;
   setSearchSurfaces: Setter<Map<string, SearchSurface>>;
   settings: Accessor<string | null>;
@@ -37,7 +34,7 @@ export function createTaskToolbar(deps: TaskToolbarDeps) {
   const {
     alta, archivosDeTarea, botonDeArchivos, botonDelArbol,
     delegatedPanels, muestra, paginaDeAgente,
-    paneles, setSearchSurfaces, settings, threadSearchTargets, workspaceActivo,
+    setSearchSurfaces, settings, threadSearchTargets, workspaceActivo,
   } = deps;
 
   const setSurface = (id: string, surface: SearchSurface | null) => {
@@ -50,12 +47,12 @@ export function createTaskToolbar(deps: TaskToolbarDeps) {
     });
   };
 
-  const toolbarForTask = (session: () => string, site: () => SitioDePanel | null, visible: () => boolean) => {
+  const toolbarForTask = (session: () => string, visible: () => boolean) => {
     const target = () => threadSearchTargets().get(session());
     return (
       <ThreadSearch
         conversation={session()}
-        active={visible() && sameSite(site(), paneles.activeSite()) && settings() === null && !alta()}
+        active={visible() && settings() === null && !alta()}
         disabled={!session()}
         open={muestra(session(), "search")}
         messages={target()?.messages() ?? []}
@@ -84,11 +81,11 @@ export function createTaskToolbar(deps: TaskToolbarDeps) {
     );
   };
 
-  const toolbarForDraft = (site: () => SitioDePanel, visible: () => boolean) => {
+  const toolbarForDraft = (visible: () => boolean) => {
     return (
       <ThreadSearch
         conversation=""
-        active={visible() && sameSite(site(), paneles.activeSite()) && settings() === null && !alta()}
+        active={visible() && settings() === null && !alta()}
         disabled
         open={false}
         messages={[]}

@@ -2,8 +2,6 @@ import SettingsIcon from "lucide-solid/icons/settings";
 import { children, createEffect, createSignal, For, type JSX, Show } from "solid-js";
 import { t } from "../../../ui/src/lib/i18n";
 import { capabilities, type OtherAccount, type OtherWorkspace } from "../../../host/src/platform";
-import { deleteLayout, spacesWithLayout } from "../../../ui/src/lib/panels";
-import { workspaceViewKey } from "../../../session/src/workspace-view-scope";
 import { cn } from "../../../ui/src/lib/utils";
 import { Toast, ToastPortal } from "../../../ui/src/Toast";
 import { RETARDO_TOOLTIP, TooltipContent, TooltipRoot, TooltipTrigger } from "../../../ui/src/Tooltip";
@@ -91,8 +89,6 @@ export default function WorkspaceColumn(props: {
     const forgetView = async () => {
       await moveAway(target);
       hidden.show(key);
-      const view = workspaceViewKey(target.id, target.context ?? null);
-      for (const space of spacesWithLayout(view)) deleteLayout(view, space);
     };
     await moveAway(target);
     return removeRailWorkspace({

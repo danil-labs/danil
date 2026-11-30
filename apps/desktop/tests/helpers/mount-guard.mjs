@@ -128,11 +128,6 @@ export const NO_USABLE = {
 export const boot = (environment, version, responses = RESPONSES, userAgent) =>
   mount(environment, version, responses, userAgent);
 
-export const keepActiveView = (app) => {
-  const header = app.w.document.querySelector('[data-preview-header] [role="button"]');
-  header?.dispatchEvent(new app.w.MouseEvent("dblclick", { bubbles: true }));
-};
-
 /** El riel agrupado por carpeta, que es su vista por omisión: una carpeta tiene cabecera y se abre su vista. */
 export const UNGROUPED = { "harness.layout.sidebar.view.w": JSON.stringify({ group: "none" }) };
 export const bootByFolder = async (environment, version, responses = RESPONSES) => {

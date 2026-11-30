@@ -2,7 +2,7 @@
 /** La columna de workspaces, la barra de título, terminar una tarea, enlaces locales y el alta. */
 import assert from "node:assert/strict";
 import { sleep } from "../../tests/helpers/jsdom-app.mjs";
-import { boot, bootByFolder, gitRow, keepActiveView, mount, RESPONSES, TASK_AFTER_QUEUE, task } from "../../tests/helpers/mount-guard.mjs";
+import { boot, bootByFolder, gitRow, mount, RESPONSES, TASK_AFTER_QUEUE, task } from "../../tests/helpers/mount-guard.mjs";
 
 /**
  * La columna de workspaces cambia con un clic y cada cuadro dice lo más
@@ -520,7 +520,6 @@ const codeLinks = await boot("listo", "local-file-links-code", {
 codeLinks.w.document.querySelector('[data-sesion="s1"]')?.click();
 await sleep(150);
 const buttonEl = (textValue) => [...codeLinks.w.document.querySelectorAll("button")].find(el => el.textContent.trim() === textValue);
-keepActiveView(codeLinks);
 buttonEl("Afuera").click();
 await sleep(200);
 const codeView = () => codeLinks.w.document.querySelector('[role="group"][aria-label="Cómo se ve el archivo"]');

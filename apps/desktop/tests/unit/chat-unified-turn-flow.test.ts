@@ -7,7 +7,6 @@ import { lotesDeDeltas, type StreamChunk } from "../../../../packages/features/c
 import type { Msg } from "../../../../packages/features/chat/src/model/messageTypes.ts";
 import { sealLiveIntoBase } from "../../../../packages/features/chat/src/model/turnSeal.ts";
 import { pasoDe } from "../../../../packages/ui/src/lib/steps.ts";
-import { createTabs } from "../../../../packages/ui/src/lib/tabs-store.ts";
 
 test("sealLiveIntoBase preserves intermediate agent outputs (Option B), tool detalle and live reasoning without duplicating saved pieces", () => {
   const previousBase: Msg[] = [{ role: "user", turno: "u1", text: "Analiza el proyecto" }];
@@ -111,36 +110,4 @@ test("lotesDeDeltas batches delta and reasoning chunks in exact arrival order", 
     ["delta", "hola "],
     ["delta", "mundo"],
   ]);
-});
-
-test("createTabs preserves mountKey across provisional-to-real commitDraft without persisting mountKey", () => {
-  const stored = new Map<string, string>();
-  const storage = {
-    getItem: (k: string) => stored.get(k) ?? null,
-    setItem: (k: string, v: string) => { stored.set(k, v); },
-    removeItem: (k: string) => { stored.delete(k); },
-    key: (i: number) => [...stored.keys()][i] ?? null,
-    get length() { return stored.size; },
-    clear: () => stored.clear(),
-  };
-  Object.defineProperty(globalThis, "localStorage", { value: storage, configurable: true, writable: true });
-
-  const tabs = createTabs();
-  tabs.load("w1", "space1");
-  tabs.ensure({ id: "provisional:1", project: "p1", titulo: "Borrador" });
-  const before = tabs.open()[0];
-  assert.equal(before.clase, "tarea");
-  const initialMountKey = before.mountKey;
-  assert.equal(initialMountKey, "provisional:1");
-
-  tabs.commitDraft("provisional:1", { id: "real-session-1", project: "p1", titulo: "Tarea real" });
-  const after = tabs.open()[0];
-  assert.equal(after.id, "real-session-1");
-  assert.equal(after.session, "real-session-1");
-  assert.equal(after.clase === "tarea" ? after.mountKey : undefined, initialMountKey);
-
-  // Al persistir en localStorage, no guarda la propiedad efímera `mountKey`.
-  const persistedRaw = [...stored.values()].find((v) => v.includes("real-session-1"));
-  assert.ok(persistedRaw);
-  assert.equal(persistedRaw.includes("mountKey"), false);
 });

@@ -97,7 +97,7 @@ test("W1a shares control-plane startup reads and preserves the network budget", 
     w.WebSocket = Socket;
     globalThis.WebSocket = Socket;
     observer = new w.MutationObserver(() => {
-      if (w.document.querySelector("[data-tira]")) milestones.paint ??= snapshot();
+      if (w.document.querySelector("[data-title-bar]")) milestones.paint ??= snapshot();
     });
     observer.observe(w.document, { childList: true, subtree: true });
   } });

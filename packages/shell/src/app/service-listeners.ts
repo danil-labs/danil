@@ -1,7 +1,7 @@
 import { aplicarLenguaDeWorkspace, t } from "../../../ui/src/lib/i18n";
 import { type InternalTaskLink } from "../../../ui/src/lib/chat/links";
 import { listen } from "../../../host/src/serviceEvents.ts";
-import { type ContentTab, type FileTab, type Tab } from "../../../ui/src/lib/tabs-types.ts";
+import { type ActiveViewStore } from "../../../ui/src/lib/activeView.ts";
 import { type UsageRecord, ventanaDe } from "../../../ui/src/lib/usage";
 import { type Ventana } from "../../../ui/src/lib/usage.ts";
 import { callShellEngine } from "../../../session/src/shell-queries.ts";
@@ -21,11 +21,48 @@ import { onCleanup, onMount, type Accessor, type Setter } from "solid-js";
 
 
 /** Lo que el bloque usaba del cuerpo de App. */
-export type ServiceListenersDeps = { abrirEnlace: (url: string) => Promise<void>; abrirRuta: (path: string, rel?: string) => Promise<void>; abrirSesion: (proyecto: string, id: string, activar?: string, propagateError?: boolean) => Promise<void>; agent: Accessor<string>; alEventoDeChat: ReturnType<typeof T_createChatEvents>["alEventoDeChat"]; aplicar: (a: Startup) => Promise<void>; carpetasDeTarea: (session: string, project?: string | null) => string[]; composer: ReturnType<typeof T_createDeskStrip>["composer"]; esDeLaAbierta: (session: string) => boolean; esDelWorkspaceAbierto: (ws?: string) => boolean; filaDe: (id: string) => SessionRow | undefined; grupos: Accessor<string[]>; input: () => string; leerTarea: (project: string, id: string, before?: number | null | undefined) => Promise<Session>; loadResult: (id: string, session: Session, clear: boolean, generation: number) => void; mandarTexto: (texto: string) => Promise<boolean>; pestanas: { pinned: Accessor<ReadonlySet<string>>; isPinned: (id: string) => boolean; pin: (id: string) => void; restorable: () => string[]; replacePreviews(groups: readonly (readonly string[])[], visible: readonly (string | null)[]): void; open: Accessor<Tab[]>; active: Accessor<string | null>; activeTab: () => Tab | null; load(ws: string | null, desk?: string | null): string | null; ensure(p: { id: string; project: string; titulo: string; }): void; commitDraft(draft: string, p: { id: string; project: string; titulo: string; }): void; openScreen(machine: string, title: string): void; openContent(p: ContentTab): void; activate: (id: string | null) => void; close: (id: string) => Tab | null; closeMany: (ids: readonly string[], opts?: { remember?: boolean; }) => Tab | null; canReopen: () => boolean; reopen(alive: (p: Tab) => boolean): Tab | null; attachPreviewFiles: (project: string, session: string, tree: string) => [string, string][]; renameFiles: (session: string, tree: string, from: string, end: string) => [string, string][]; navigate(id: string, url: string): void; moveToProject(session: string, project: string): void; markChanged: (id: string) => void; dirty: Accessor<ReadonlySet<string>>; setDirty: (id: string, dirty: boolean) => void; registerSaver: (id: string, save: (() => Promise<boolean>) | null) => void; dirtyTabsToClose: (ids: string | readonly string[]) => FileTab[]; saveFiles: (ids: string[]) => Promise<boolean>; sync(find: (id: string) => { project: string; titulo: string; } | null): string[]; }; project: Accessor<string>; projectCatalog: ReturnType<typeof T_createWorkspaceSession>["projectCatalog"]; reconcileSoon: () => void; refreshSessions: (proyectos: string[]) => Promise<void>; refreshSessionsOnEvent: (proyectos: string[]) => Promise<void>; refreshTaskCandidates: () => Promise<void>; releerTrasHueco: () => void; reloadSpaces: () => Promise<void>; serviceListenersReady: Promise<unknown>; sessionId: Accessor<string | null>; setCuentasTocadas: Setter<number>; setError: Setter<string | null>; setProjectReadError: ReturnType<typeof T_createWorkspaceSession>["setProjectReadError"]; setStartupReadError: ReturnType<typeof T_createWorkspaceSession>["setStartupReadError"]; setVentana: Setter<Ventana>; threads: ReturnType<typeof T_createDeskStrip>["threads"]; vivas: Accessor<string[]>; workspaceActivo: Accessor<string | null>; workspaceContext: WorkspaceStore };
+export type ServiceListenersDeps = {
+  abrirEnlace: (url: string) => Promise<void>;
+  abrirRuta: (path: string, rel?: string) => Promise<void>;
+  abrirSesion: (proyecto: string, id: string, propagateError?: boolean) => Promise<void>;
+  activeView: ActiveViewStore;
+  agent: Accessor<string>;
+  alEventoDeChat: ReturnType<typeof T_createChatEvents>["alEventoDeChat"];
+  aplicar: (a: Startup) => Promise<void>;
+  carpetasDeTarea: (session: string, project?: string | null) => string[];
+  composer: ReturnType<typeof T_createDeskStrip>["composer"];
+  esDeLaAbierta: (session: string) => boolean;
+  esDelWorkspaceAbierto: (ws?: string) => boolean;
+  filaDe: (id: string) => SessionRow | undefined;
+  grupos: Accessor<string[]>;
+  input: () => string;
+  leerTarea: (project: string, id: string, before?: number | null | undefined) => Promise<Session>;
+  loadResult: (id: string, session: Session, clear: boolean, generation: number) => void;
+  mandarTexto: (texto: string) => Promise<boolean>;
+  project: Accessor<string>;
+  projectCatalog: ReturnType<typeof T_createWorkspaceSession>["projectCatalog"];
+  reconcileSoon: () => void;
+  refreshSessions: (proyectos: string[]) => Promise<void>;
+  refreshSessionsOnEvent: (proyectos: string[]) => Promise<void>;
+  refreshTaskCandidates: () => Promise<void>;
+  releerTrasHueco: () => void;
+  reloadSpaces: () => Promise<void>;
+  serviceListenersReady: Promise<unknown>;
+  sessionId: Accessor<string | null>;
+  setCuentasTocadas: Setter<number>;
+  setError: Setter<string | null>;
+  setProjectReadError: ReturnType<typeof T_createWorkspaceSession>["setProjectReadError"];
+  setStartupReadError: ReturnType<typeof T_createWorkspaceSession>["setStartupReadError"];
+  setVentana: Setter<Ventana>;
+  threads: ReturnType<typeof T_createDeskStrip>["threads"];
+  vivas: Accessor<string[]>;
+  workspaceActivo: Accessor<string | null>;
+  workspaceContext: WorkspaceStore;
+};
 
 /** Movido tal cual de packages/shell/src/app/App.tsx (líneas 484–718, tarea 2.5). Lo que usaba del cuerpo de App llega por `deps`. */
 export function createServiceListeners(deps: ServiceListenersDeps) {
-  const { agent, alEventoDeChat, aplicar, carpetasDeTarea, composer, esDeLaAbierta, esDelWorkspaceAbierto, filaDe, grupos, input, leerTarea, loadResult, pestanas, project, projectCatalog, reconcileSoon, refreshSessions, refreshSessionsOnEvent, refreshTaskCandidates, releerTrasHueco, reloadSpaces, sessionId, setCuentasTocadas, setError, setProjectReadError, setStartupReadError, setVentana, threads, vivas, workspaceActivo, workspaceContext } = deps;
+  const { activeView, agent, alEventoDeChat, aplicar, carpetasDeTarea, composer, esDeLaAbierta, esDelWorkspaceAbierto, filaDe, grupos, input, leerTarea, loadResult, project, projectCatalog, reconcileSoon, refreshSessions, refreshSessionsOnEvent, refreshTaskCandidates, releerTrasHueco, reloadSpaces, sessionId, setCuentasTocadas, setError, setProjectReadError, setStartupReadError, setVentana, threads, vivas, workspaceActivo, workspaceContext } = deps;
   const abrirEnlace: ServiceListenersDeps["abrirEnlace"] = (...a: Parameters<ServiceListenersDeps["abrirEnlace"]>) => deps.abrirEnlace(...a);
   const abrirRuta: ServiceListenersDeps["abrirRuta"] = (...a: Parameters<ServiceListenersDeps["abrirRuta"]>) => deps.abrirRuta(...a);
   const abrirSesion: ServiceListenersDeps["abrirSesion"] = (...a: Parameters<ServiceListenersDeps["abrirSesion"]>) => deps.abrirSesion(...a);
@@ -221,7 +258,7 @@ export function createServiceListeners(deps: ServiceListenersDeps) {
           await callShellEngine("set_active_workspace", { id: e.payload.workspace });
           await aplicar(await callShellEngine<Startup>("list_workspaces"));
         }
-        await abrirSesion(e.payload.folder, e.payload.task, e.payload.task, true);
+        await abrirSesion(e.payload.folder, e.payload.task, true);
         const opened = sessionId() === e.payload.task && project() === e.payload.folder;
         await callShellEngine("cli_task_opened", { operation: e.payload.operation, error: opened ? null : "open_superseded" });
       })().catch((error) => {
@@ -260,9 +297,9 @@ export function createServiceListeners(deps: ServiceListenersDeps) {
           .catch(() => {});
         return;
       }
-      const pestana = pestanas.open().find((p) => p.id === session);
-      if (pestana)
-        void leerTarea(pestana.project, session)
+      const recentProject = activeView.taskProject(session);
+      if (recentProject !== undefined)
+        void leerTarea(recentProject, session)
           .then((s) => loadResult(session, s, true, generation))
           .catch(() => {});
     });

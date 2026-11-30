@@ -6,7 +6,7 @@
  */
 import assert from "node:assert/strict";
 import { sleep } from "../../tests/helpers/jsdom-app.mjs";
-import { RESPONSES, WITH_TASK, boot, keepActiveView } from "../../tests/helpers/mount-guard.mjs";
+import { RESPONSES, WITH_TASK, boot } from "../../tests/helpers/mount-guard.mjs";
 
 /**
  * **El esqueleto de `Setup` es el síntoma exacto**, no una pantalla más.
@@ -195,9 +195,10 @@ if (!broken) {
   const treeReads = [];
   const watchedTrees = new Map();
   let externalPaths = ["src/example.ts"];
+  let liveSessions = [WITH_TASK.list_live_sessions[0], { ...WITH_TASK.list_live_sessions[0], id: "s2", title: "Segunda tarea" }];
   const treeResponses = {
     ...WITH_TASK,
-    list_live_sessions: [WITH_TASK.list_live_sessions[0], { ...WITH_TASK.list_live_sessions[0], id: "s2", title: "Segunda tarea" }],
+    list_live_sessions: () => liveSessions,
     load_session: ({ id }) => ({ ...WITH_TASK.load_session, id }),
     list_task_trees: [{ key: "work", name: "Workspace", path: "/lab", kind: "git", branch: "dev", missing: false, dirty_before: null }],
     watch_task_tree: ({ session, changes }) => { watchedTrees.set(session, changes); return session; },
@@ -229,19 +230,11 @@ if (!broken) {
   previewDraftField.dispatchEvent(new treeApp.w.Event("input", { bubbles: true }));
   clickTree('[data-sesion="s2"]');
   await sleep(150);
-  assert.equal(treeDocument.querySelectorAll("[data-preview]").length, 1, "abrir otra tarea sustituye la temporal");
+  assert.equal(treeDocument.querySelector("[data-tira]"), null, "no hay tira de pestañas en la barra superior");
   assert.equal(treeDocument.querySelector('[role="tab"]'), null, "las aperturas sucesivas no acumulan pestañas");
   clickTree('[data-sesion="s1"]');
   await sleep(150);
-  assert.equal(treeDocument.querySelector("textarea").value, "borrador de la vista temporal", "sustituir conserva el borrador de la tarea");
-  const keepPreview = () => {
-    const header = treeDocument.querySelector('[data-preview-header] [role="button"]');
-    assert.ok(header, "una vista nueva tiene cabecera temporal fuera de la tira");
-    header.dispatchEvent(new treeApp.w.MouseEvent("dblclick", { bubbles: true }));
-  };
-  assert.equal(treeDocument.querySelector('[role="tablist"] [data-preview]'), null);
-  assert.equal(treeDocument.querySelector('[role="tab"]'), null, "abrir no conserva una pestaña");
-  keepPreview();
+  assert.equal(treeDocument.querySelector("textarea").value, "borrador de la vista temporal", "cambiar de tarea conserva el borrador");
 
   clickTree('[aria-label="Archivos de la tarea"]');
   await sleep(300);
@@ -267,12 +260,11 @@ if (!broken) {
   assert.deepEqual(treeReads, ["s1"]);
   clickTree('[data-sesion="s2"]');
   await sleep(150);
-  keepPreview();
   clickTree('[aria-label="Archivos de la tarea"]');
   await sleep(300);
-  clickTree('[role="tab"][data-pestana="0"]');
+  clickTree('[data-sesion="s1"]');
   await sleep(150);
-  assert.deepEqual(treeReads, ["s1", "s2"], "switching tabs must reuse the loaded tree");
+  assert.deepEqual(treeReads, ["s1", "s2"], "switching tasks via sidebar must reuse the loaded tree");
   assert.equal(directory.isConnected, true);
   assert.equal(directory.getAttribute("aria-expanded"), "true");
   clickTree('[aria-label="Archivos de la tarea"]');
@@ -283,16 +275,17 @@ if (!broken) {
   treeApp.w.dispatchEvent(new treeApp.w.CustomEvent("harness:arboles", { detail: { session: "s2" } }));
   await sleep(100);
   assert.deepEqual(treeReads, ["s1", "s2"], "hidden trees defer changes");
-  clickTree('[role="tab"][data-pestana="1"]');
+  clickTree('[data-sesion="s2"]');
   await sleep(150);
   assert.deepEqual(treeReads, ["s1", "s2", "s2"], "changed trees refresh when shown");
   treeApp.w.dispatchEvent(new treeApp.w.CustomEvent("harness:copia"));
   await sleep(150);
   assert.deepEqual(treeReads, ["s1", "s2", "s2", "s2"], "saving refreshes only the visible tree once");
-  treeDocument.querySelector('[role="tab"][data-pestana="0"]').dispatchEvent(new treeApp.w.KeyboardEvent("keydown", { key: "Delete", bubbles: true }));
-  await sleep(100);
-  assert.equal(directory.isConnected, false, "closing a task releases its tree");
-  assert.equal(watchedTrees.has("s1"), false, "closing the task releases its filesystem watcher");
+  liveSessions = [liveSessions[1]];
+  treeApp.emit("session", { project: "", session: "s1", workspace: "w" });
+  await sleep(350);
+  assert.equal(directory.isConnected, false, "removing a task releases its tree");
+  assert.equal(watchedTrees.has("s1"), false, "removing the task releases its filesystem watcher");
   externalPaths = ["src/example.ts", "testsync.md"];
   watchedTrees.get("s2").onmessage();
   await sleep(850);
@@ -304,25 +297,6 @@ if (!broken) {
 
   assert.equal(treeApp.failures.length, 0);
   treeApp.w.close();
-
-  const closeAllViews = await boot("listo", "close-all-retained-views", WITH_TASK);
-  const closeAllDoc = closeAllViews.w.document;
-  closeAllDoc.querySelector('[data-sesion="s1"]').click();
-  await sleep(150);
-  keepActiveView(closeAllViews);
-  closeAllDoc.querySelector('button[title="informe.md"]').click();
-  await sleep(150);
-  keepActiveView(closeAllViews);
-  closeAllDoc.querySelector('[role="tab"]').dispatchEvent(new closeAllViews.w.MouseEvent("contextmenu", { bubbles: true, cancelable: true }));
-  await sleep(100);
-  const closeAllAction = [...closeAllDoc.querySelectorAll('[role="menuitem"]')].find((el) => el.textContent.trim() === "Cerrar todas");
-  assert.ok(closeAllAction);
-  closeAllAction.focus();
-  closeAllAction.dispatchEvent(new closeAllViews.w.KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
-  await sleep(150);
-  assert.equal(closeAllDoc.querySelector('[data-tira] [role="tab"], [data-preview]'), null, "cerrar todas no reabre la tarea propietaria de un documento");
-  assert.deepEqual(closeAllViews.failures, []);
-  closeAllViews.w.close();
 
   const dragView = await boot("listo", "tab-drag-overlay", WITH_TASK);
   const dragDocument = dragView.w.document;

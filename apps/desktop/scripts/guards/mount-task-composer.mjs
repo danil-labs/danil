@@ -307,9 +307,7 @@ await sleep(150);
 const artifactDrawer = taskApp.w.document.querySelector('[data-task-side="artifact"]');
 const inArtifactDrawer =
   artifactDrawer?.querySelector("[data-artifact-title]")?.textContent?.trim() === "informe.md";
-const artifactInTabStrip = [...taskApp.w.document.querySelectorAll(':is([role="tab"], [data-preview-header] [role="button"])')].some(
-  (t) => t.textContent?.trim() === "informe.md",
-);
+const artifactInTabStrip = taskApp.w.document.querySelector('[data-tira]') !== null;
 const viewer = taskApp.w.document.querySelector(".preview-path");
 if (!rowEl || !inArtifactDrawer || artifactInTabStrip || !viewer || taskApp.failures.length > 0) {
   console.error(
@@ -327,13 +325,12 @@ WITH_TASK.load_session.turns.push({ role: "agent", id: "second", text: "Otra res
 WITH_TASK.list_live_sessions[0].result_revision = createHash("sha256").update("1:second:Otra respuesta").digest("hex");
 taskApp.emit("session", { project: "", session: "s1", workspace: "w" });
 await sleep(350);
-const chatTab = [...taskApp.w.document.querySelectorAll(':is([role="tab"], [data-preview-header] [role="button"])')].find(el => el.getAttribute("aria-label")?.includes("sin leer"));
-assert.equal(chatTab, undefined);
+assert.equal(taskApp.w.document.querySelector('[data-sesion="s1"] [aria-label="Respuesta nueva sin leer"]'), null);
 taskApp.w.document
   .querySelector('button[aria-label="Cerrar «informe.md»"]')
   ?.click();
 await sleep(100);
-assert.equal(taskApp.w.document.querySelector('[role="tab"][aria-label*="sin leer"]'), null);
+assert.equal(taskApp.w.document.querySelector('[data-sesion="s1"] [aria-label="Respuesta nueva sin leer"]'), null);
 const returned =
   !taskApp.w.document.querySelector('[data-task-side="artifact"]') &&
   !taskApp.w.document.querySelector(".preview-path") &&

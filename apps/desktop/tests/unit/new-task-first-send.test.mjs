@@ -1,18 +1,21 @@
 /**
  * La tarea nueva nace en el primer envío. Lo que se ve tiene que ser eso: la
- * conversación nueva delante, su pestaña marcada y la tarea anterior atrás.
+ * conversación nueva delante, su fila marcada en el riel y la tarea anterior atrás.
  *
- * Con el fallo, el envío creaba la tarea en el motor pero la tira y la vista
- * volvían a la tarea que estaba abierta antes: parecía que no se había creado.
+ * Con el fallo, el envío creaba la tarea en el motor pero la vista volvía a la
+ * tarea que estaba abierta antes: parecía que no se había creado.
  */
 import assert from "node:assert/strict";
 import test from "node:test";
 import { HOME, newTask, open, openTask, row, until, write } from "../helpers/desktop-account.mjs";
 import { sleep } from "../helpers/jsdom-app.mjs";
 
-const selected = (doc) => doc.querySelector("[data-tab-scroll] [aria-selected=true]");
-const tabOf = (doc, text) => [...doc.querySelectorAll("[data-tab-scroll] [data-envoltorio]")]
-  .find((n) => n.textContent?.includes(text));
+// La vista activa (ActiveView): el borrador en blanco o la tarea abierta.
+const draft = (doc) => doc.querySelector('[data-active-view="draft"]');
+const activeRow = (doc, id) => {
+  const row = doc.querySelector(`[data-sesion="${id}"]`);
+  return !!row && (row.getAttribute("aria-current") === "true" || row.getAttribute("data-active") === "true");
+};
 
 test("the first send of a new task brings the new task to the front", async () => {
   const sent = [];
@@ -30,7 +33,7 @@ test("the first send of a new task brings the new task to the front", async () =
     assert.ok(await until(() => doc.querySelector("[data-chat-thread]")?.textContent.includes("respuesta vieja")));
 
     [...doc.querySelectorAll("button")].find((b) => b.textContent?.trim().startsWith("Nueva tarea"))?.click();
-    assert.ok(await until(() => doc.querySelector("[data-borrador]")), "the blank task is shown");
+    assert.ok(await until(() => draft(doc)), "the blank task is shown");
     assert.equal(doc.querySelector("[data-chat-thread]")?.textContent?.includes("respuesta vieja"), false, "the previous task left the view");
 
     await write(app, "nueva");
@@ -40,8 +43,8 @@ test("the first send of a new task brings the new task to the front", async () =
 
     assert.ok(await until(() => doc.querySelector("[data-chat-thread]")?.textContent.includes("nueva") && !doc.querySelector("[data-chat-thread]")?.textContent.includes("respuesta vieja")),
       "the new task owns the conversation");
-    assert.ok(await until(() => selected(doc)?.textContent?.includes("Nueva")), "the new task is the active tab");
-    assert.equal(tabOf(doc, "Primera")?.querySelector("[aria-selected=true]") ?? null, null, "the previous task is not the active tab");
+    assert.ok(await until(() => doc.querySelector('[data-active-view="task"]') && !draft(doc)), "the new task is the active view");
+    assert.equal(activeRow(doc, "t1"), false, "the previous task is not the active row");
     const rail = doc.querySelector('[data-sesion="t2"]');
     assert.ok(rail && (rail.getAttribute("aria-current") === "true" || rail.getAttribute("data-active") === "true"), "the new task is the active row");
     await sleep(300);
@@ -61,10 +64,10 @@ test("a failed first send keeps the blank and returns the text instead of going 
     await openTask(app, "t1");
     assert.ok(await until(() => doc.querySelector("[data-chat-thread]")?.textContent.includes("respuesta vieja")));
     [...doc.querySelectorAll("button")].find((b) => b.textContent?.trim().startsWith("Nueva tarea"))?.click();
-    assert.ok(await until(() => doc.querySelector("[data-borrador]")));
+    assert.ok(await until(() => draft(doc)));
     await write(app, "nueva");
     assert.ok(await until(() => doc.querySelector("textarea")?.value === "nueva"), "the text returns to the composer");
-    assert.ok(await until(() => doc.querySelector("[data-borrador]")), "the blank stays in front");
+    assert.ok(await until(() => draft(doc)), "the blank stays in front");
     assert.equal(doc.querySelector("[data-chat-thread]")?.textContent?.includes("respuesta vieja"), false, "the previous task stays out of the view");
     assert.ok(await until(() => doc.body.textContent.includes("sin modelo")), "the failure is visible");
     assert.equal(doc.querySelector("[data-project-picker]"), null, "the folder picker stays hidden while the failed thread is shown");
@@ -100,7 +103,7 @@ test("sending from new task hides the folder picker immediately and anchors the 
     assert.ok(await until(() => doc.querySelector("[data-chat-thread]")?.textContent.includes("respuesta vieja")));
 
     await newTask(app);
-    assert.ok(await until(() => doc.querySelector("[data-borrador]")), "the blank task is shown");
+    assert.ok(await until(() => draft(doc)), "the blank task is shown");
     assert.ok(doc.querySelector("[data-project-picker]"), "the folder picker is visible before sending");
     assert.equal(doc.querySelector("[data-composer-layer]")?.getAttribute("data-composer-layer"), "centered", "the composer starts centered");
 
@@ -130,7 +133,7 @@ test("sending from new task hides the folder picker immediately and anchors the 
     observer.observe(doc.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["data-composer-layer"] });
 
     resolveSend("t2");
-    assert.ok(await until(() => selected(doc)?.textContent?.includes("Nueva")), "the new task is adopted as active tab");
+    assert.ok(await until(() => activeRow(doc, "t2")), "the new task is adopted as the active row");
     await sleep(300);
     observer.disconnect();
 
@@ -163,7 +166,7 @@ test("slow first send with delayed started and empty initial load_session keeps 
   try {
     assert.ok(await until(() => doc.querySelector('[data-sesion="t1"]')));
     await newTask(app);
-    assert.ok(await until(() => doc.querySelector("[data-borrador]")));
+    assert.ok(await until(() => draft(doc)));
 
     const field = doc.querySelector("textarea");
     field.value = "Hola mundo";

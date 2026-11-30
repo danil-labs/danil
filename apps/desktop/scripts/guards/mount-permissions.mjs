@@ -274,9 +274,8 @@ const keyOnCard = async (key, extra = {}) => {
 };
 const optionM = (label) =>
   [...card().querySelectorAll("button[data-option]")].find((b) => b.getAttribute("aria-label")?.endsWith(`. ${label}`));
-// La tira de pestañas también lleva `data-ventana`: la celda es la que tiene la conversación.
 const cellM = () =>
-  [...docHalf.querySelectorAll("[data-ventana]")].find(
+  [...docHalf.querySelectorAll("[data-conversacion]")].find(
     (el) => !el.classList.contains("hidden") && el.querySelector('[data-interruption="question"], textarea'),
   );
 const segment = () =>
@@ -389,16 +388,10 @@ assert.deepEqual(
 await keyOnCard("2");
 assert.equal(snapshot("p1, turno nuevo a medias").pagina, "2 de 3");
 
-// Cerrar la pestaña suelta lo contestado a medias: reabrirla empieza de cero.
-docHalf.querySelector('button[aria-label="Cerrar «Pregunta uno»"]')?.click();
-await sleep(150);
-assert.equal(docHalf.querySelector('button[aria-label="Cerrar «Pregunta uno»"]'), null, "cerrar la pestaña no la cerró");
+// Sin tira de pestañas, volver desde otra tarea conserva lo contestado a medias en el LRU.
+await openTaskTab("p2");
 await openTaskTab("p1");
-assert.deepEqual(
-  snapshot("p1 reabierta"),
-  { paso: "p1 reabierta", tramo: "false", plegada: false, pagina: "1 de 3", respondidas: "Respondidas 0/3", elegidas: [], otra: null },
-  "cerrar la pestaña no soltó lo contestado a medias o lo desplegado",
-);
+assert.equal(snapshot("p1 reabierta").pagina, "2 de 3", "volver desde otra tarea conserva el avance del turno nuevo");
 console.log(`preguntas-a-medias: ${JSON.stringify(trace)}`);
 assert.deepEqual(halfAnswered.failures, []);
 halfAnswered.w.close();
@@ -430,7 +423,7 @@ const NEWBORN = {
 const newborn = await boot("listo", "tarea-que-nace", NEWBORN);
 const docNace = newborn.w.document;
 const newbornCell = () =>
-  [...docNace.querySelectorAll("[data-ventana]")].find((el) => !el.classList.contains("hidden") && el.querySelector("textarea"));
+  [...docNace.querySelectorAll("[data-conversacion]")].find((el) => !el.classList.contains("hidden") && el.querySelector("textarea"));
 const newbornSegment = () =>
   [...(newbornCell()?.querySelectorAll("button[aria-expanded]") ?? [])].find(
     (b) => !b.closest('section[aria-label="Preguntas"]') && b.querySelector("svg.lucide-chevron-right"),
@@ -455,13 +448,6 @@ assert.equal(newbornSegment(), undefined, "la tarea vieja no tiene tramo: la cel
 docNace.querySelector('[data-sesion="nueva"]')?.click();
 await sleep(150);
 assert.equal(newbornSegment()?.getAttribute("aria-expanded"), "true", "al volver a la tarea recién nacida se plegó su tramo");
-[...docNace.querySelectorAll("button")]
-  .find((b) => b.getAttribute("aria-label") === "Cerrar «Revisa la carpeta»")
-  ?.click();
-await sleep(150);
-docNace.querySelector('[data-sesion="nueva"]')?.click();
-await sleep(150);
-assert.equal(newbornSegment()?.getAttribute("aria-expanded"), "false", "cerrar la pestaña de la tarea nueva no soltó lo desplegado");
 assert.deepEqual(newborn.failures, []);
 newborn.w.close();
 

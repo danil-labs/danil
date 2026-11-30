@@ -3,7 +3,6 @@ import { callEngine } from "../../../../engine-client/src/client.ts";
 import { prosaDe } from "../../../../ui/src/Failure.tsx";
 import { t } from "../../../../ui/src/lib/i18n.ts";
 import { spaceName, type Space } from "../../../../ui/src/lib/spaces.ts";
-import { deleteStoredStrip, storedStrip } from "../../../../ui/src/lib/tabs.ts";
 import type { SearchFilter } from "../../../../ui/src/lib/project-block-types.ts";
 
 export type SpaceOpsCatalog = {
@@ -16,13 +15,13 @@ export type SpaceOpsCatalog = {
 };
 
 /** Lo que las acciones sobre espacios usan del estado de la ventana. */
-export type SpaceOpsDeps = { abrirSesion: (proyecto: string, id: string, activar?: string, propagateError?: boolean) => Promise<void>; activeSpace: Accessor<Space | null>; cambiarEscritorio: (id: string, restaurarActiva?: boolean) => void; deLaTarea: (id: string | null | undefined) => { headers: { "x-terminus-machine": string } } | undefined; escritorio: Accessor<string | null>; grupos: Accessor<string[]>; machineOf: (id: string | null | undefined) => { headers: { "x-terminus-machine": string } } | undefined; refreshSessions: (proyectos: string[]) => Promise<void>; reloadSpaces: () => Promise<void>; setBuscando: Setter<SearchFilter | null>; setError: Setter<string | null>; setSpaces: Setter<Space[]>; soltarPestanaGuardada: (id: string) => void; spaces: Accessor<Space[]>; workspaceActivo: Accessor<string | null>; catalog?: SpaceOpsCatalog };
+export type SpaceOpsDeps = { abrirSesion: (proyecto: string, id: string, propagateError?: boolean) => Promise<void>; activeSpace: Accessor<Space | null>; cambiarEscritorio: (id: string, restaurarActiva?: boolean) => void; deLaTarea: (id: string | null | undefined) => { headers: { "x-terminus-machine": string } } | undefined; escritorio: Accessor<string | null>; grupos: Accessor<string[]>; machineOf: (id: string | null | undefined) => { headers: { "x-terminus-machine": string } } | undefined; refreshSessions: (proyectos: string[]) => Promise<void>; reloadSpaces: () => Promise<void>; setBuscando: Setter<SearchFilter | null>; setError: Setter<string | null>; setSpaces: Setter<Space[]>; spaces: Accessor<Space[]>; workspaceActivo: Accessor<string | null>; catalog?: SpaceOpsCatalog };
 
 /** Crear, renombrar, mover y borrar espacios, con el aviso de lo que acaba de pasar. */
 export function createSpaceOps(deps: SpaceOpsDeps) {
   const abrirSesion = (...a: Parameters<SpaceOpsDeps["abrirSesion"]>) => deps.abrirSesion(...a);
   const refreshSessions = (...a: Parameters<SpaceOpsDeps["refreshSessions"]>) => deps.refreshSessions(...a);
-  const { activeSpace, cambiarEscritorio, catalog, deLaTarea, escritorio, grupos, machineOf, reloadSpaces, setBuscando, setError, setSpaces, soltarPestanaGuardada, spaces, workspaceActivo } = deps;
+  const { activeSpace, cambiarEscritorio, catalog, deLaTarea, escritorio, grupos, machineOf, reloadSpaces, setBuscando, setError, setSpaces, spaces, workspaceActivo } = deps;
 
   /** El aviso de lo que un gesto sobre espacios acaba de hacer, con su «Ir». */
   const [aviso, setAviso] = createSignal<{ texto: string; boton?: string; ir?: () => void } | null>(null);
@@ -107,8 +106,6 @@ export function createSpaceOps(deps: SpaceOpsDeps) {
     const quedan = spaces().filter((x) => x.id !== i.id);
     if (escritorio() === i.id && quedan[0]) cambiarEscritorio(quedan[0].id);
     if (!ungrouped) setSpaces(quedan);
-    for (const p of storedStrip(ws, i.id)) soltarPestanaGuardada(p.id);
-    deleteStoredStrip(ws, i.id);
     window.dispatchEvent(new CustomEvent("harness:tasks-changed"));
     if (!ungrouped) {
       void catalog?.remove(i.id).catch(() => {});

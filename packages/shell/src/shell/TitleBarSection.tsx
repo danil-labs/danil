@@ -12,18 +12,15 @@ const RailOrganizerMenu = lazy(() =>
 );
 
 export function TitleBarSection(props: {
-  border: number | null;
   sidebarCollapsed: boolean;
   onToggleSidebar: () => void;
   spaceMenu: JSX.Element;
   sidebarExtra: JSX.Element;
   searchOpen: boolean;
   onSearch: () => void;
-  tabs: JSX.Element;
 }) {
   return (
     <TitleBar
-      bordeDeLaBarra={props.sidebarCollapsed ? null : props.border}
       izquierda={<>
         <BotonConAtajo
           variant="ghost"
@@ -58,7 +55,6 @@ export function TitleBarSection(props: {
           <RailOrganizerMenu />
         </Suspense>
       </>}
-      centro={props.tabs}
       derecha={<GitHubStar />}
     />
   );

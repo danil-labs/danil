@@ -17,8 +17,7 @@ import { type Msg } from "../screens/Chat";
 import { OPENCODE, canonicalAgentId, isFreeRouterModel } from "../../../../ui/src/lib/tasks/index.ts";
 import { batch, type Accessor, type Setter } from "solid-js";
 import type { CarriedBase, DraftsPort, MachineWait, MachinesPort, SessionRow, WorkspaceContextPort, createThreadsStore } from "./types.ts";
-import type { createTabs } from "../../../../ui/src/lib/tabs.ts";
-import type { createPanelDeChat } from "../screens/PanelDeChat.tsx";
+import type { ActiveViewStore } from "../../../../ui/src/lib/activeView.ts";
 import type { createAttachmentsMount } from "./attachments-mount.ts";
 import type { createAttachments } from "./attachments.ts";
 import type { createHandover } from "./handover.ts";
@@ -32,35 +31,62 @@ import { handleSendFailure, readPendingRequests } from "./send-failure.ts";
 const CARRY_STOPPED = Symbol("carry-stopped");
 
 /** Lo que el bloque usaba del cuerpo de App. */
-export type SendDeps = { adoptarNacida: ReturnType<typeof createHandover>["adoptarNacida"]; advanceTurn: ReturnType<typeof createThreadStream>["advanceTurn"]; agents: Accessor<Agent[]>;
-  apagadas: Accessor<Readonly<Record<string, string>>>; attachmentsFor: ReturnType<typeof createAttachments>["attachmentsFor"]; carryModule: ReturnType<typeof createSendGates>["carryModule"];
-  catalogos: Accessor<CatalogosDeModelos>; claveAbierta: () => string; conversationScope: ReturnType<typeof createThreadStream>["conversationScope"];
-  deLaTarea: (id: string | null | undefined) => { headers: { "x-terminus-machine": string; }; } | undefined; draftBases: Accessor<Record<string, string>>;
-  draftOptions: () => { headers: { "x-terminus-machine": string; }; } | undefined; drafts: DraftsPort;
-  excludedSourceIds: Accessor<string[]>; filaDe: (id: string) => SessionRow | undefined;
-  finishedTurns: ReturnType<typeof createThreadStream>["finishedTurns"]; firmas: Record<string, Author | null>; grupos: Accessor<string[]>;
-  hablandoCon: Accessor<{ project: string; name: string; } | null>; handoff: ReturnType<typeof createThreadStream>["handoff"];
-  leerTarea: (project: string, id: string, before?: number | null | undefined) => Promise<Session>; lifecycleRevision: number;
-  loadResult: (id: string, session: Session, clear: boolean, generation: number) => void; machineWaits: Accessor<Readonly<Record<string, MachineWait>>>; machines: MachinesPort;
-  marcarQuieta: ReturnType<typeof createThreadStream>["marcarQuieta"]; marcarViva: ReturnType<typeof createThreadStream>["marcarViva"]; modelosEnVivo: Record<string, string | null>;
-  olvidarPestana: ReturnType<typeof createPanelDeChat>["olvidarPestana"];
+export type SendDeps = {
+  activeView: ActiveViewStore;
+  adoptarNacida: ReturnType<typeof createHandover>["adoptarNacida"];
+  advanceTurn: ReturnType<typeof createThreadStream>["advanceTurn"];
+  agents: Accessor<Agent[]>;
+  apagadas: Accessor<Readonly<Record<string, string>>>;
+  attachmentsFor: ReturnType<typeof createAttachments>["attachmentsFor"];
+  carryModule: ReturnType<typeof createSendGates>["carryModule"];
+  catalogos: Accessor<CatalogosDeModelos>;
+  claveAbierta: () => string;
+  conversationScope: ReturnType<typeof createThreadStream>["conversationScope"];
+  deLaTarea: (id: string | null | undefined) => { headers: { "x-terminus-machine": string; }; } | undefined;
+  draftBases: Accessor<Record<string, string>>;
+  draftOptions: () => { headers: { "x-terminus-machine": string; }; } | undefined;
+  drafts: DraftsPort;
+  excludedSourceIds: Accessor<string[]>;
+  filaDe: (id: string) => SessionRow | undefined;
+  finishedTurns: ReturnType<typeof createThreadStream>["finishedTurns"];
+  firmas: Record<string, Author | null>;
+  grupos: Accessor<string[]>;
+  hablandoCon: Accessor<{ project: string; name: string; } | null>;
+  handoff: ReturnType<typeof createThreadStream>["handoff"];
+  leerTarea: (project: string, id: string, before?: number | null | undefined) => Promise<Session>;
+  lifecycleRevision: number;
+  loadResult: (id: string, session: Session, clear: boolean, generation: number) => void;
+  machines: MachinesPort;
+  machineWaits: Accessor<Readonly<Record<string, MachineWait>>>;
+  marcarQuieta: ReturnType<typeof createThreadStream>["marcarQuieta"];
+  marcarViva: ReturnType<typeof createThreadStream>["marcarViva"];
+  modelosEnVivo: Record<string, string | null>;
   opcionesDeLaTarea: (id: string | null | undefined, workspace: string | null | undefined) => { headers: { [k: string]: string; }; };
-  pendingStarts: ReturnType<typeof createThreadStream>["pendingStarts"]; pestanas: ReturnType<typeof createTabs>; pintarNaciendo: ReturnType<typeof createHandover>["pintarNaciendo"];
-  paneles: { showDraft(): void };
-  project: Accessor<string>; reconcileActiveTurns: ReturnType<typeof createResync>["reconcileActiveTurns"]; refetchMachines: () => Promise<void | never[]>;
-  refreshSessions: (proyectos: string[]) => Promise<void>; retirarNaciendo: (id: string) => { project: string; row: SessionRow; }[]; sessionId: Accessor<string | null>;
-  setArrancando: ReturnType<typeof createThreadStream>["setArrancando"]; setError: Setter<string | null>; setHablandoCon: Setter<{ project: string; name: string; } | null>;
-  setSessionId: Setter<string | null>; settleTurn: ReturnType<typeof createAttachmentsMount>["settleTurn"]; sourceIds: Accessor<string[]>;
-  taskQueues: ReturnType<typeof createThreadStream>["taskQueues"]; taskSources: Accessor<Source[] | null>;
+  pendingStarts: ReturnType<typeof createThreadStream>["pendingStarts"];
+  pintarNaciendo: ReturnType<typeof createHandover>["pintarNaciendo"];
+  project: Accessor<string>;
+  reconcileActiveTurns: ReturnType<typeof createResync>["reconcileActiveTurns"];
+  refetchMachines: () => Promise<void | never[]>;
+  refreshSessions: (proyectos: string[]) => Promise<void>;
+  retirarNaciendo: (id: string) => { project: string; row: SessionRow; }[];
+  sessionId: Accessor<string | null>;
+  setArrancando: ReturnType<typeof createThreadStream>["setArrancando"];
+  setError: Setter<string | null>;
+  settleTurn: ReturnType<typeof createAttachmentsMount>["settleTurn"];
+  sourceIds: Accessor<string[]>;
+  taskQueues: ReturnType<typeof createThreadStream>["taskQueues"];
+  taskSources: Accessor<Source[] | null>;
   taskSpaceCreate?: (requested: string | null | undefined) => { engineSpace: string | null; record: (taskId: string) => void };
   threads: ReturnType<typeof createThreadsStore>;
-  traspasos: Accessor<Readonly<Record<string, HandoverState>>>; workspaceActivo: Accessor<string | null>; workspaceContext: WorkspaceContextPort; };
+  traspasos: Accessor<Readonly<Record<string, HandoverState>>>;
+  workspaceActivo: Accessor<string | null>;
+  workspaceContext: WorkspaceContextPort;
+};
 
 /** Movido tal cual de packages/shell/src/app/App.tsx (líneas 4892–5203, tarea 2.5). Lo que usaba del cuerpo de App llega por `deps`. */
 export function createSend(deps: SendDeps) {
-  const { adoptarNacida, advanceTurn, agents, apagadas, attachmentsFor, catalogos, claveAbierta, conversationScope, deLaTarea, draftBases, draftOptions, drafts, excludedSourceIds, filaDe, finishedTurns, firmas, grupos, hablandoCon, handoff, leerTarea, loadResult, machineWaits, machines, marcarQuieta, marcarViva, modelosEnVivo, opcionesDeLaTarea, pendingStarts, pestanas, pintarNaciendo, paneles, project, reconcileActiveTurns, refetchMachines, refreshSessions, retirarNaciendo, sessionId, setArrancando, setError, setHablandoCon, setSessionId, settleTurn, sourceIds, taskQueues, taskSources, taskSpaceCreate, threads, traspasos, workspaceActivo, workspaceContext } = deps;
+  const { activeView, adoptarNacida, advanceTurn, agents, apagadas, attachmentsFor, catalogos, claveAbierta, conversationScope, deLaTarea, draftBases, draftOptions, drafts, excludedSourceIds, filaDe, finishedTurns, firmas, grupos, hablandoCon, handoff, leerTarea, loadResult, machineWaits, machines, marcarQuieta, marcarViva, modelosEnVivo, opcionesDeLaTarea, pendingStarts, pintarNaciendo, project, reconcileActiveTurns, refetchMachines, refreshSessions, retirarNaciendo, sessionId, setArrancando, setError, settleTurn, sourceIds, taskQueues, taskSources, taskSpaceCreate, threads, traspasos, workspaceActivo, workspaceContext } = deps;
   const carryModule: SendDeps["carryModule"] = (...a: Parameters<SendDeps["carryModule"]>) => deps.carryModule(...a);
-  const olvidarPestana: SendDeps["olvidarPestana"] = (...a: Parameters<SendDeps["olvidarPestana"]>) => deps.olvidarPestana(...a);
   /**
    * Lanza un turno. Devuelve si llegó a arrancar: con `false`, quien
    * vació la caja le devuelve los adjuntos. Toma con qué correr del
@@ -114,8 +140,6 @@ export function createSend(deps: SendDeps) {
     const marcarArranque = () => {
       if (abierta) {
         marcarViva(abierta, Date.now());
-        // Conversar es editar: la pestaña de la tarea deja de ser vista.
-        pestanas.pin(abierta);
       } else {
         threads.beginActivity("", Date.now());
         setArrancando(true);
@@ -331,11 +355,10 @@ export function createSend(deps: SendDeps) {
         if (
           abierta
             ? sessionId() === abierta
-            : claveAbierta() === claveBorrador || (provisional !== null && pestanas.active() === id)
+            : claveAbierta() === claveBorrador || (provisional !== null && activeView.sessionId() === id)
         ) {
           if (!abierta) {
-            setSessionId(id);
-            setHablandoCon(null);
+            activeView.openTask(proyecto, id, workspaceActivo());
             // La cola escrita durante el primer turno es de la sesión que ese turno
             // acaba de crear.
             taskQueues.adopt(id);
@@ -360,7 +383,7 @@ export function createSend(deps: SendDeps) {
       return true;
     } catch (e) {
       return handleSendFailure(
-        { agents, conversationScope, handoff, marcarQuieta, olvidarPestana, paneles, pestanas, retirarNaciendo, sessionId, setArrancando, taskQueues, threads, workspaceContext },
+        { activeView, agents, conversationScope, handoff, marcarQuieta, retirarNaciendo, sessionId, setArrancando, taskQueues, threads, workspaceContext },
         { error: e, carryStopped: CARRY_STOPPED, abierta, provisional, dormida, naceDormida, enviado, generation, proyecto, clave, turnoPropio, entrando, m, clientMessageId, respuestas: Boolean(respuestas), deLaCola, destination },
       );
     } finally {

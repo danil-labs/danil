@@ -1,4 +1,4 @@
-import { createEffect, createSignal, type JSX, on, onCleanup, onMount } from "solid-js";
+import { type JSX } from "solid-js";
 import { cn } from "../../../ui/src/lib/utils";
 import {
   createFullscreen,
@@ -9,38 +9,17 @@ import {
 import WindowControls from "./WindowControls";
 
 /**
- * La franja de la ventana, a todo lo ancho: navegación a la izquierda, las
- * pestañas en medio y los controles de la app a la derecha. Lo que queda libre
- * es donde se arrastra la ventana.
+ * La franja superior de la ventana: navegación a la izquierda, región de
+ * arrastre en el medio y los controles de la ventana a la derecha.
  */
 export default function TitleBar(props: {
-  /** Ocultar la barra, el espacio y Personalizar. */
+  /** Ocultar la barra, el espacio y controles de la barra lateral. */
   izquierda: JSX.Element;
-  /** El botón que va pegado al borde derecho de la barra lateral. */
+  /** Acciones pegadas al extremo de los controles izquierdos. */
   finDeIzquierda?: JSX.Element;
-  /** Dónde termina la barra lateral, en px de ventana; `null` si está oculta. */
-  bordeDeLaBarra: number | null;
-  /** Las pestañas de la ventana. */
-  centro?: JSX.Element;
   derecha: JSX.Element;
 }) {
   const apartarSemaforo = needsTrafficLightPadding(() => true, createFullscreen());
-  let grupo: HTMLDivElement | undefined;
-  const [inicio, setInicio] = createSignal(0);
-  const medir = () => setInicio(grupo?.getBoundingClientRect().left ?? 0);
-  onMount(() => {
-    medir();
-    window.addEventListener("resize", medir);
-    onCleanup(() => window.removeEventListener("resize", medir));
-  });
-  // El hueco del semáforo cambia después del `resize` (pantalla completa se lee aparte) y el
-  // de `rem` con la escala, que no lo emite: sin volver a medir, las pestañas nacen fuera de la línea.
-  createEffect(on([apartarSemaforo, () => props.bordeDeLaBarra], medir, { defer: true }));
-  // El grupo llega justo al borde de la barra: Personalizar queda encima de ella y la primera pestaña nace en esa línea.
-  const ancho = () => {
-    const borde = props.bordeDeLaBarra;
-    return borde === null ? undefined : `${Math.max(0, borde - inicio())}px`;
-  };
 
   return (
     <div
@@ -52,13 +31,11 @@ export default function TitleBar(props: {
       data-tauri-drag-region=""
       onDblClick={toggleMaximizeFromHeader}
     >
-      <div ref={grupo} class="flex min-w-0 shrink-0 items-center gap-1 pr-2 pb-1.5 max-[600px]:max-w-[calc(100%-2rem)] max-[600px]:shrink" style={{ width: ancho() }}>
+      <div class="flex min-w-0 shrink-0 items-center gap-1 pr-2 pb-1.5 max-[600px]:max-w-[calc(100%-2rem)] max-[600px]:shrink">
         {props.izquierda}
-        <span class="min-w-0 flex-1" data-tauri-drag-region="" />
         {props.finDeIzquierda}
       </div>
-      {/* El respiro izquierdo vive dentro de la tira (`pl-2.5`) para que el pie cóncavo de la primera pestaña no se recorte por `overflow-x-auto`. */}
-      <div class="flex min-w-0 flex-1 items-center self-stretch">{props.centro}</div>
+      <span class="min-w-0 flex-1 self-stretch" data-tauri-drag-region="" />
       <div class="flex shrink-0 items-center gap-1 pr-2 pb-1.5">
         {props.derecha}
         <WindowControls />

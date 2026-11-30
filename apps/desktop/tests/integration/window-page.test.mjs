@@ -47,7 +47,7 @@ test('identity and workspaces mount the real window without any compute or relay
     w.WebSocket = class { constructor(url) { sockets.push(url); throw new Error('No relay is approved'); } };
     globalThis.WebSocket = w.WebSocket;
   } });
-  await until(() => app.w.document.querySelector('[data-tira]'));
+  await until(() => app.w.document.querySelector('[data-title-bar]'));
   await until(() => app.w.document.querySelector('[data-danil-foot]'));
   assert.ok(app.w.document.querySelector('[data-machines-unavailable]'));
   assert.ok(calls.every(path => ['/v1/identity/me', '/v1/workspaces', '/v1/capabilities', '/v1/identity/organizations', '/v1/machines'].includes(path)), calls.join(', '));
@@ -79,7 +79,7 @@ test('the window mounts against an edge that has no /v1/compute and announces ma
     w.WebSocket = fake.Socket;
     globalThis.WebSocket = fake.Socket;
   } });
-  await until(() => app.w.document.querySelector('[data-tira]'));
+  await until(() => app.w.document.querySelector('[data-title-bar]'));
   await until(() => fake.calls.some(c => c.command === 'workspaces_startup' || c.command === 'list_workspaces'));
   assert.ok(calls.includes('GET /v1/machines'));
   assert.ok(calls.includes('POST /v1/machines/m1/tickets'));
@@ -104,7 +104,7 @@ test('machines 404 shows the cloud as unavailable, retries by itself and never f
   };
   fetcher.__jsdomApp = true; globalThis.fetch = fetcher;
   const app = await open(t, 'listo', 'machines-404', {}, undefined, {}, { web: true, beforeImport(w) { w.WebSocket = fake.Socket; globalThis.WebSocket = fake.Socket; } });
-  await until(() => app.w.document.querySelector('[data-tira]'));
+  await until(() => app.w.document.querySelector('[data-title-bar]'));
   await until(() => app.w.document.querySelector('[data-machines-unavailable]'));
   await until(() => calls.filter(call => call === 'GET /v1/machines').length >= 2);
   await until(() => app.w.document.querySelector('[data-task-location-machine]'));
@@ -141,7 +141,7 @@ test('a 403 from identity on the first mount keeps loading and retries by itself
   assert.equal(gate(), null, 'no blocking screen while identity is retried');
   assert.equal(app.w.document.querySelector('[data-web-auth]'), null, 'no sign-in while the session is checked');
   assert.equal(app.w.document.querySelector('[role="alert"]'), null, 'no fatal access error on the first mount');
-  await until(() => app.w.document.querySelector('[data-tira]'));
+  await until(() => app.w.document.querySelector('[data-title-bar]'));
   assert.ok(meCalls >= 2, 'identity was read again without the person asking');
   assert.equal(gate(), null);
   assert.ok(calls.includes('GET /v1/identity/me'));
@@ -163,7 +163,7 @@ for (const status of [401, 403, 503]) test(`identity HTTP ${status} stays distin
   const app = await open(t, 'listo', `window-denied-${status}`, {}, undefined, { 'danil.web.previous.11.tasks': 'private' }, { web: true });
   const selector = status === 401 ? 'a[href*="/v1/identity/login"]' : '[data-web-loading]';
   await until(() => app.w.document.querySelector(selector));
-  assert.equal(app.w.document.querySelector('[data-tira]'), null);
+  assert.equal(app.w.document.querySelector('[data-title-bar]'), null);
   assert.ok(calls.includes('/v1/capabilities'));
   assert.ok(calls.includes('/v1/identity/me'));
   assert.equal(app.w.localStorage.getItem('danil.web.previous.11.tasks'), status === 401 ? null : 'private');
@@ -209,7 +209,7 @@ test('a window without a session shows the original WorkOS sign-in screen and it
   // Nothing of the minimal platform entry is left on the way in.
   assert.equal(doc.querySelector('[data-web-gate]'), null);
   assert.equal(doc.querySelector('[data-platform-session]'), null);
-  assert.equal(doc.querySelector('[data-tira]'), null);
+  assert.equal(doc.querySelector('[data-title-bar]'), null);
   assert.deepEqual(app.failures, []);
 });
 
@@ -226,7 +226,7 @@ test('an authenticated session with no workspaces mounts the window without the 
   };
   fetcher.__jsdomApp = true; globalThis.fetch = fetcher;
   const app = await open(t, 'listo', 'empty-cloud-workspaces', {}, undefined, {}, { web: true });
-  await until(() => app.w.document.querySelector('[data-tira]'));
+  await until(() => app.w.document.querySelector('[data-title-bar]'));
   assert.equal(app.w.document.querySelector('[data-web-gate]'), null);
   assert.ok(!app.w.document.body.textContent.includes('No tienes nada'));
   assert.ok(!calls.some(path => path.startsWith('/v1/compute')));
@@ -314,7 +314,7 @@ test('sign out stays active and stable through the retries, and a click during a
   const after = meCalls;
   release();
   await new Promise(resolve => realTimeout(resolve, 400));
-  assert.equal(doc.querySelector('[data-tira]'), null, 'the late identity reply does not mount the window');
+  assert.equal(doc.querySelector('[data-title-bar]'), null, 'the late identity reply does not mount the window');
   assert.equal(meCalls, after, 'no retry after signing out');
   assert.ok(doc.querySelector('a[href*="/v1/identity/login"]'));
   assert.deepEqual(app.failures, []);
@@ -344,7 +344,7 @@ test('a valid session shows only the loading screen while it is checked and then
   assert.equal(doc.querySelector('a[href*="/v1/identity/login"]'), null, 'no sign-in button while loading');
   assert.equal(doc.querySelector('[data-web-loading] button, [data-web-loading] a'), null);
   release();
-  await until(() => doc.querySelector('[data-tira]'));
+  await until(() => doc.querySelector('[data-title-bar]'));
   assert.equal(doc.querySelector('[data-web-loading]'), null);
   assert.equal(signIn, 0, 'the sign-in screen never painted');
   assert.deepEqual(app.failures, []);
@@ -456,7 +456,7 @@ for (const end of ['logout', '401']) test(`${end} revokes the mounted person's c
     'danil.web.user_B.11.tasks': 'another person',
   }, { web: true });
   const doc = app.w.document;
-  await until(() => doc.querySelector('[data-tira]'));
+  await until(() => doc.querySelector('[data-title-bar]'));
   if (end === 'logout') {
     doc.querySelector('[data-profile-menu] button').click();
     await until(() => doc.querySelector('[data-sign-out]'));
@@ -466,7 +466,7 @@ for (const end of ['logout', '401']) test(`${end} revokes the mounted person's c
     doc.querySelector('button[aria-label="Configuración"]').click();
   }
   await until(() => doc.querySelector('a[href*="/v1/identity/login"]'));
-  assert.equal(doc.querySelector('[data-tira]'), null);
+  assert.equal(doc.querySelector('[data-title-bar]'), null);
   assert.equal(app.w.localStorage.getItem('danil.web.user_A.11.tasks'), null);
   assert.equal(app.w.localStorage.getItem('danil.web.user_A.12.tasks'), null);
   assert.equal(app.w.localStorage.getItem('danil.web.user_B.11.tasks'), 'another person');
@@ -529,7 +529,7 @@ for (const end of ['pagehide', '401']) test(`${end} during startup cannot mount 
   for (let i = 0; i < 20; i++) await new Promise(resolve => setImmediate(resolve));
   assert.ok(signals.every(signal => signal.aborted));
   assert.deepEqual([...calls].sort(), ['/v1/capabilities', '/v1/identity/me']);
-  assert.equal(app.w.document.querySelector('[data-tira]'), null);
+  assert.equal(app.w.document.querySelector('[data-title-bar]'), null);
   assert.deepEqual(app.failures, []);
 });
 

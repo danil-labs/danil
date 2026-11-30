@@ -87,7 +87,7 @@ test("without a machine, every agent paints the icon its agent.json declares: th
   assert.deepEqual(failures(app), []);
 });
 
-test("Desk with an engine that sends no icon: a task's card, its tab and the folder's agents take the account's agent.json; a repo agent with the same name does not, on any surface", async (t) => {
+test("Desk with an engine that sends no icon: a task's card and the folder's agents take the account's agent.json; a repo agent with the same name does not, on any surface", async (t) => {
   const { boot: bootDesk, WITH_TASK } = await import("../helpers/mount-guard.mjs");
   const declaration = (name, extra) => ({ name, description: `Agente ${name}`, instructions: "", tools: [], model: null, origin: `.agents/agents/${name}/agent.md`, folder: null, providers: ["codex"], own: true, own_scope: { kind: "workspace" }, level: "workspace", ...extra });
   const workspaces = { workspaces: [{ id: "w1", name: "Acme", context_root: null, sessions: 0, account: { org: "org-w1", account_id: "ctx-w1" } }], active: "w1" };
@@ -131,17 +131,13 @@ test("Desk with an engine that sends no icon: a task's card, its tab and the fol
   const doc = app.w.document;
   const card = () => doc.querySelector('[data-sesion="s-dir"] [data-session-agent]');
   assert.ok(await until(() => painted(card())?.face === "cloud"), `the task card paints direccion's face from its agent.json (${JSON.stringify(painted(card()))})`);
+  // Sin tira de pestañas (ActiveView): la cara de la tarea es la de su fila en el riel.
   doc.querySelector('[data-sesion="s-dir"]').click();
-  const tab = () => [...doc.querySelectorAll(':is([role="tab"], [data-preview-header] [role="button"])')].find((el) => el.textContent.includes("Plan del trimestre"));
-  assert.ok(await until(() => painted(tab())?.face === "cloud"), "so does its tab");
   // La tarea del `ventas` de repo: en su carpeta gana el del repo, que no declara ícono.
   const repoCard = () => doc.querySelector('[data-sesion="s-ven"] [data-session-agent]');
   assert.ok(await until(() => painted(repoCard())?.astro), "the repo «ventas» task card keeps the fallback");
   assert.equal(painted(repoCard()).face, null, "not the workspace «ventas»'s face");
   doc.querySelector('[data-sesion="s-ven"]').click();
-  const repoTab = () => [...doc.querySelectorAll(':is([role="tab"], [data-preview-header] [role="button"])')].find((el) => el.textContent.includes("Cotización del repo"));
-  assert.ok(await until(() => painted(repoTab())?.astro), "and so does its tab");
-  assert.equal(painted(repoTab()).face, null);
   // La vista de la carpeta: el `ventas` de su repo no toma la cara del `ventas` del workspace.
   for (let i = 0; i < 80 && !doc.querySelector('[data-folder-group="p"] [data-folder-open]'); i++) await new Promise((r) => setTimeout(r, 25));
   doc.querySelector('[data-folder-group="p"] [data-folder-open]').click();

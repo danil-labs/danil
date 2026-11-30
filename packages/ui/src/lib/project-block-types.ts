@@ -3,16 +3,14 @@
 import type { createComposerStore } from "../../../features/composer/src/index.ts";
 import type { createDraftsStore } from "../../../features/drafts/src/index.ts";
 import type { createThreadsStore } from "../../../features/chat/src/index.ts";
-import type { createPanels } from "./panels.ts";
-import type { createTabs } from "./tabs.ts";
+import type { createActiveView } from "./activeView.ts";
 import type { createTaskFiles } from "./taskFiles.ts";
 import type { createViewerDrawer } from "./viewerDrawer.ts";
 
 export type ComposerStore = ReturnType<typeof createComposerStore>;
 export type DraftsStore = ReturnType<typeof createDraftsStore>;
 export type ThreadsStore = ReturnType<typeof createThreadsStore>;
-export type PanelsStore = ReturnType<typeof createPanels>;
-export type TabsStore = ReturnType<typeof createTabs>;
+export type ActiveViewStore = ReturnType<typeof createActiveView>;
 export type TaskFilesStore = ReturnType<typeof createTaskFiles>;
 export type ViewerDrawerStore = ReturnType<typeof createViewerDrawer>;
 export { type createComposerStore } from "../../../features/composer/src/index.ts";

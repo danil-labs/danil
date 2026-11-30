@@ -12,33 +12,51 @@ import { type Session } from "../model/transcript";
 import { PROVIDER_HANDOFF_FEATURE, SESSION_MODEL_FEATURE } from "../../../../engine-client/src/index.ts";
 import { batch, type Accessor, type Setter } from "solid-js";
 import type { ComposerPort, Draft, DraftsPort, MachinesPort, SessionRow, createThreadsStore } from "./types.ts";
-import type { createPanels } from "../../../../ui/src/lib/panels.ts";
-import type { createTabs } from "../../../../ui/src/lib/tabs.ts";
-import type { createPanelDeChat } from "../screens/PanelDeChat.tsx";
+import type { ActiveViewStore } from "../../../../ui/src/lib/activeView.ts";
 import type { createDraftSend } from "./draft-send.ts";
 import type { createResyncCommands } from "./resync-commands.ts";
 import type { createThreadStream } from "./thread-stream.ts";
 
 
 /** Lo que el bloque usaba del cuerpo de App. */
-export type HandoverDeps = { agent: Accessor<string>; avisar: (sesion: string) => (e: unknown) => void; borrador: () => Draft; busy: ReturnType<typeof createThreadStream>["busy"];
-  claveAbierta: () => string; composer: ComposerPort; deLaTarea: (id: string | null | undefined) => { headers: { "x-terminus-machine": string; }; } | undefined;
-  draftMachine: () => string | null; drafts: DraftsPort; esChatDeAgente: (s: { chat_de_agente?: boolean; }) => boolean; escritorio?: Accessor<string | null>; filaDe: (id: string) => SessionRow | undefined;
-  machines: MachinesPort; model: Accessor<string>; modo: Accessor<string>; mudarPestana: ReturnType<typeof createPanelDeChat>["mudarPestana"]; notifyProfiles: () => void;
-  olvidarPestana: ReturnType<typeof createPanelDeChat>["olvidarPestana"];
-  opcionesDeLaTarea: (id: string | null | undefined, workspace: string | null | undefined) => { headers: { [k: string]: string; }; }; paneles: ReturnType<typeof createPanels>;
-  permissions: ReturnType<typeof createThreadStream>["permissions"]; pestanas: ReturnType<typeof createTabs>; project: Accessor<string>;
-  reatarVistaPrevia: (proyecto: string, session: string) => Promise<void>; responderPermiso: ReturnType<typeof createResyncCommands>["responderPermiso"]; sessionId: Accessor<string | null>;
-  setDraftBases: Setter<Record<string, string>>; setError: Setter<string | null>; setNaciendo: Setter<{ project: string; row: SessionRow; }[]>;
-  setTraspasoPendiente: ReturnType<typeof createDraftSend>["setTraspasoPendiente"]; threads: ReturnType<typeof createThreadsStore>;
-  traspasoPendiente: ReturnType<typeof createDraftSend>["traspasoPendiente"]; traspasos: Accessor<Readonly<Record<string, HandoverState>>>; vivas: ReturnType<typeof createThreadStream>["vivas"];
-  workspaceActivo: Accessor<string | null>; };
+export type HandoverDeps = {
+  activeView: ActiveViewStore;
+  agent: Accessor<string>;
+  avisar: (sesion: string) => (e: unknown) => void;
+  borrador: () => Draft;
+  busy: ReturnType<typeof createThreadStream>["busy"];
+  claveAbierta: () => string;
+  composer: ComposerPort;
+  deLaTarea: (id: string | null | undefined) => { headers: { "x-terminus-machine": string; }; } | undefined;
+  draftMachine: () => string | null;
+  drafts: DraftsPort;
+  esChatDeAgente: (s: { chat_de_agente?: boolean; }) => boolean;
+  escritorio?: Accessor<string | null>;
+  filaDe: (id: string) => SessionRow | undefined;
+  machines: MachinesPort;
+  model: Accessor<string>;
+  modo: Accessor<string>;
+  notifyProfiles: () => void;
+  opcionesDeLaTarea: (id: string | null | undefined, workspace: string | null | undefined) => { headers: { [k: string]: string; }; };
+  permissions: ReturnType<typeof createThreadStream>["permissions"];
+  project: Accessor<string>;
+  reatarVistaPrevia: (proyecto: string, session: string) => Promise<void>;
+  responderPermiso: ReturnType<typeof createResyncCommands>["responderPermiso"];
+  sessionId: Accessor<string | null>;
+  setDraftBases: Setter<Record<string, string>>;
+  setError: Setter<string | null>;
+  setNaciendo: Setter<{ project: string; row: SessionRow; }[]>;
+  setTraspasoPendiente: ReturnType<typeof createDraftSend>["setTraspasoPendiente"];
+  threads: ReturnType<typeof createThreadsStore>;
+  traspasoPendiente: ReturnType<typeof createDraftSend>["traspasoPendiente"];
+  traspasos: Accessor<Readonly<Record<string, HandoverState>>>;
+  vivas: ReturnType<typeof createThreadStream>["vivas"];
+  workspaceActivo: Accessor<string | null>;
+};
 
 /** Movido tal cual de packages/shell/src/app/App.tsx (líneas 4591–4883, tarea 2.5). Lo que usaba del cuerpo de App llega por `deps`. */
 export function createHandover(deps: HandoverDeps) {
-  const { agent, avisar, borrador, busy, claveAbierta, composer, deLaTarea, draftMachine, drafts, esChatDeAgente, escritorio, filaDe, machines, model, modo, notifyProfiles, opcionesDeLaTarea, paneles, permissions, pestanas, project, reatarVistaPrevia, responderPermiso, sessionId, setDraftBases, setError, setNaciendo, setTraspasoPendiente, threads, traspasoPendiente, traspasos, vivas, workspaceActivo } = deps;
-  const mudarPestana: HandoverDeps["mudarPestana"] = (...a: Parameters<HandoverDeps["mudarPestana"]>) => deps.mudarPestana(...a);
-  const olvidarPestana: HandoverDeps["olvidarPestana"] = (...a: Parameters<HandoverDeps["olvidarPestana"]>) => deps.olvidarPestana(...a);
+  const { activeView, agent, avisar, borrador, busy, claveAbierta, composer, deLaTarea, draftMachine, drafts, esChatDeAgente, escritorio, filaDe, machines, model, modo, notifyProfiles, opcionesDeLaTarea, permissions, project, reatarVistaPrevia, responderPermiso, sessionId, setDraftBases, setError, setNaciendo, setTraspasoPendiente, threads, traspasoPendiente, traspasos, vivas, workspaceActivo } = deps;
   /**
    * Elegir en el único menú del chat: la fila ya trae agente,
    * superficie y modelo, que forman una sola elección. Actualizarlos
@@ -303,20 +321,14 @@ export function createHandover(deps: HandoverDeps) {
           },
         },
       ]);
-      // Y delante, en el mismo gesto: el efecto que reparte las pestañas vuelve
-      // a activar la que ya estaba. Nacer sin activarse devuelve la vista a la
-      // tarea anterior hasta que Rust contesta. Y conservada: como vista
-      // sustituiría a la pestaña de delante, y el siguiente clic, a ella.
-      pestanas.ensure({ id: provisional, project: proyecto, titulo });
-      pestanas.pin(provisional);
-      pestanas.activate(provisional);
-      paneles.sync(pestanas.open().map((p) => p.id));
-      paneles.activate(provisional);
+      // Y delante, en el mismo gesto: nacer sin pasar a la vista provisional
+      // devuelve la vista a la tarea anterior hasta que Rust contesta.
+      activeView.setProvisional(provisional);
     });
     return provisional;
   }
 
-  /** La tarea que nació toma lo que la ventana sin id tenía suyo: hilo, borrador, fila y pestaña. */
+  /** La tarea que nació toma lo que la ventana sin id tenía suyo: hilo, borrador y fila. */
   function adoptarNacida(id: string, nacida: { provisional: string | null; proyecto: string; titulo: string; claveBorrador: string }) {
     const { provisional, proyecto, claveBorrador } = nacida;
     // Todo en el mismo lote: mover el hilo de `""` a `id` antes de cambiar la
@@ -339,11 +351,8 @@ export function createHandover(deps: HandoverDeps) {
         setNaciendo((ns) =>
           ns.map((n) => (n.row.id === provisional ? { ...n, row: { ...n.row, id } } : n)),
         );
-        mudarPestana(provisional, id);
-        pestanas.commitDraft(provisional, { id, project: proyecto, titulo: nacida.titulo });
-        paneles.renameTabs([[provisional, id]]);
-        olvidarPestana(provisional);
-      } else pestanas.ensure({ id, project: proyecto, titulo: "" });
+        activeView.clearProvisional(provisional);
+      }
     });
     void reatarVistaPrevia(proyecto, id);
   }

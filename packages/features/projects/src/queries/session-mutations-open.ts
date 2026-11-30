@@ -2,13 +2,38 @@ import type { Accessor, Setter } from "solid-js";
 import { callEngine } from "../../../../engine-client/src/client.ts";
 import { prosaDe } from "../../../../ui/src/Failure.tsx";
 import { t } from "../../../../ui/src/lib/i18n.ts";
-import { carpetasDelEscritorio, type Space } from "../../../../ui/src/lib/spaces.ts";
 import type { TaskArtifact } from "../../../../ui/src/lib/taskFiles.ts";
-import type { ArbolEnTarea, Project, Source } from "../../../../ui/src/lib/model.ts";
-import type { ChatExportado, DraftsStore, PanelsStore, TabsStore, TaskFilesStore, ViewerDrawerStore } from "../../../../ui/src/lib/project-block-types.ts";
+import type { ArbolEnTarea, Source } from "../../../../ui/src/lib/model.ts";
+import type { ChatExportado, DraftsStore, TaskFilesStore, ViewerDrawerStore } from "../../../../ui/src/lib/project-block-types.ts";
 import type { SessionRow } from "../screens/Sessions.tsx";
 
-export type SessionMutationsOpenDeps = { abrirBorradorDeAgente: (enProyecto: string, name: string) => void; abrirSesion: (proyecto: string, id: string, activar?: string, propagateError?: boolean) => Promise<void>; activeSpace: Accessor<Space | null>; adjuntarFuente: (id: string) => Promise<void>; arbolesDe: (project: string, session: string) => Promise<ArbolEnTarea[]>; archivosDeTarea: TaskFilesStore; cerrarPestana: (id: string) => void; contiene: (carpeta: string, absoluta: string) => boolean; deLaTarea: (id: string | null | undefined) => { headers: { "x-terminus-machine": string } } | undefined; drafts: DraftsStore; esDeCodigo: (kind: string) => boolean; filaDe: (id: string) => SessionRow | undefined; folder: Accessor<string | null>; llaveDeBorrador: (proyecto: string | undefined) => string; machineOf: (id: string | null | undefined) => { headers: { "x-terminus-machine": string } } | undefined; maquinaDeLaVentana: () => string; materialTarget: () => string; nuevaSesion: (enProyecto?: string) => void; paneles: PanelsStore; pestanas: TabsStore; project: Accessor<string>; projectList: Accessor<Project[]>; quitarFuente: (id: string) => Promise<void>; sesiones: Accessor<Record<string, SessionRow[]>>; sessionId: Accessor<string | null>; setError: Setter<string | null>; setRunOn: (workspace: string | null, id: string | null) => void; taskMaterialOptions: () => { headers: Record<string, string> } | undefined; ubicar: (arboles: readonly ArbolEnTarea[], absoluta: string) => { arbol: ArbolEnTarea; rel: string } | null; viewerDrawer: ViewerDrawerStore; workspaceActivo: Accessor<string | null>; };
+export type SessionMutationsOpenDeps = {
+  abrirBorradorDeAgente: (enProyecto: string, name: string) => void;
+  abrirSesion: (proyecto: string, id: string, propagateError?: boolean) => Promise<void>;
+  adjuntarFuente: (id: string) => Promise<void>;
+  arbolesDe: (project: string, session: string) => Promise<ArbolEnTarea[]>;
+  archivosDeTarea: TaskFilesStore;
+  contiene: (carpeta: string, absoluta: string) => boolean;
+  deLaTarea: (id: string | null | undefined) => { headers: { "x-terminus-machine": string } } | undefined;
+  drafts: DraftsStore;
+  esDeCodigo: (kind: string) => boolean;
+  filaDe: (id: string) => SessionRow | undefined;
+  folder: Accessor<string | null>;
+  llaveDeBorrador: (proyecto: string | undefined) => string;
+  machineOf: (id: string | null | undefined) => { headers: { "x-terminus-machine": string } } | undefined;
+  maquinaDeLaVentana: () => string;
+  materialTarget: () => string;
+  nuevaSesion: (enProyecto?: string) => void;
+  project: Accessor<string>;
+  quitarFuente: (id: string) => Promise<void>;
+  sessionId: Accessor<string | null>;
+  setError: Setter<string | null>;
+  setRunOn: (workspace: string | null, id: string | null) => void;
+  taskMaterialOptions: () => { headers: Record<string, string> } | undefined;
+  ubicar: (arboles: readonly ArbolEnTarea[], absoluta: string) => { arbol: ArbolEnTarea; rel: string } | null;
+  viewerDrawer: ViewerDrawerStore;
+  workspaceActivo: Accessor<string | null>;
+};
 
 export function createSessionMutationOpen(deps: SessionMutationsOpenDeps) {
   const maquinaDeLaVentana = () => deps.maquinaDeLaVentana();
@@ -17,7 +42,7 @@ export function createSessionMutationOpen(deps: SessionMutationsOpenDeps) {
   const materialTarget = () => deps.materialTarget();
   const taskMaterialOptions = () => deps.taskMaterialOptions();
 
-  const { abrirBorradorDeAgente, abrirSesion, activeSpace, arbolesDe, archivosDeTarea, cerrarPestana, contiene, deLaTarea, drafts, esDeCodigo, filaDe, folder, llaveDeBorrador, machineOf, nuevaSesion, paneles, pestanas, project, projectList, sesiones, sessionId, setError, setRunOn, ubicar, viewerDrawer, workspaceActivo } = deps;
+  const { abrirBorradorDeAgente, abrirSesion, arbolesDe, archivosDeTarea, contiene, deLaTarea, drafts, esDeCodigo, filaDe, folder, llaveDeBorrador, machineOf, nuevaSesion, project, sessionId, setError, setRunOn, ubicar, viewerDrawer, workspaceActivo } = deps;
 
   /**
    * Cambiar la rama de una fuente sustituyéndola: su identidad incluye la
@@ -95,21 +120,10 @@ export function createSessionMutationOpen(deps: SessionMutationsOpenDeps) {
 
   function archivoMovido(session: string, arbol: string, desde: string, hasta: string) {
     archivosDeTarea.renamed(session, arbol, desde, hasta);
-    paneles.renameTabs(pestanas.renameFiles(session, arbol, desde, hasta));
   }
 
   function archivoBorrado(session: string, arbol: string, ruta: string) {
     archivosDeTarea.removed(session, arbol, ruta);
-    const fuera = pestanas
-      .open()
-      .filter(
-        (p) =>
-          p.clase === "archivo" &&
-          p.session === session &&
-          p.arbol === arbol &&
-          (p.ruta === ruta || p.ruta.startsWith(`${ruta}/`)),
-      );
-    for (const p of fuera) cerrarPestana(p.id);
   }
 
   /**
@@ -119,10 +133,7 @@ export function createSessionMutationOpen(deps: SessionMutationsOpenDeps) {
   async function reatarVistaPrevia(proyecto: string, session: string) {
     const draftKey = llaveDeBorrador(proyecto);
     const draftTabs = draftKey ? archivosDeTarea.panel(draftKey).tabs.length > 0 : false;
-    const sueltas = pestanas
-      .open()
-      .some((p) => p.clase === "archivo" && p.session === "" && p.project === proyecto);
-    if (!draftTabs && !sueltas) return;
+    if (!draftTabs) return;
     try {
       const arboles = await callEngine<ArbolEnTarea[]>("list_task_trees", {
         project: proyecto,
@@ -130,8 +141,7 @@ export function createSessionMutationOpen(deps: SessionMutationsOpenDeps) {
       }, deLaTarea(session));
       const arbol = arboles[0]?.key;
       if (!arbol) return;
-      if (draftTabs) archivosDeTarea.attachPreview(draftKey, session, arbol);
-      if (sueltas) paneles.renameTabs(pestanas.attachPreviewFiles(proyecto, session, arbol));
+      archivosDeTarea.attachPreview(draftKey, session, arbol);
     } catch {
       // Sin clave de árbol las vistas previas se quedan en el commit del que nació la copia.
     }
@@ -160,17 +170,6 @@ export function createSessionMutationOpen(deps: SessionMutationsOpenDeps) {
   function abrirNavegador(url = "") {
     viewerDrawer.openBrowser(url);
   }
-
-  /**
-   * Las carpetas que ofrece el «+» de la tira: las del riel de este espacio.
-   * Se calcula aquí y no con `proyectosDelRiel`, que se declara después de
-   * la cabecera que lo usa.
-   */
-  const carpetasDelMas = () =>
-    carpetasDelEscritorio(projectList(), activeSpace(), sesiones()).map((p) => ({
-      id: p.id,
-      name: p.name,
-    }));
 
   async function abrirSitio(url: string, proyecto: string, session: string) {
     if (session) await abrirSesion(proyecto, session);
@@ -228,5 +227,5 @@ export function createSessionMutationOpen(deps: SessionMutationsOpenDeps) {
     else nuevaSesion(proyecto);
     drafts.continueFrom(prompt, context.path, context.sources, context.excluded_sources);
   }
-  return { cambiarRama, abrirRuta, archivoMovido, archivoBorrado, reatarVistaPrevia, abrirEnlace, abrirNavegador, carpetasDelMas, abrirSitio, abrirPorRel, exportarChat, forkDesde, };
+  return { cambiarRama, abrirRuta, archivoMovido, archivoBorrado, reatarVistaPrevia, abrirEnlace, abrirNavegador, abrirSitio, abrirPorRel, exportarChat, forkDesde, };
 }

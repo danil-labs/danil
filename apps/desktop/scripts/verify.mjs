@@ -69,7 +69,7 @@ const steps = [
   ["Live activity shares one disclosure without crossing known turn boundaries", process.execPath, ["--test", "--experimental-strip-types", join(root, "tests/unit/chat-activity.test.ts")], root],
   ["Turn activity keeps lifecycle provenance and known start epochs", process.execPath, ["--conditions=browser", "--test", "--experimental-strip-types", join(root, "tests/unit/thread-activity.test.ts")], root],
   ["Activity presentation follows observed updates and pending cancellation", process.execPath, ["--conditions=browser", "--test", "--experimental-strip-types", join(root, "tests/unit/activity-presentation.test.ts")], root],
-  ["Unified turn flow seals live details, keeps chronology, handles failures and preserves mountKey", process.execPath, ["--conditions=browser", "--test", "--experimental-strip-types", join(root, "tests/unit/chat-unified-turn-flow.test.ts")], root],
+  ["Unified turn flow seals live details, keeps chronology and handles failures", process.execPath, ["--conditions=browser", "--test", "--experimental-strip-types", join(root, "tests/unit/chat-unified-turn-flow.test.ts")], root],
   ["Activity motion consumes each figure once before repeating", process.execPath, ["--conditions=browser", "--test", "--experimental-strip-types", join(root, "tests/unit/activity-motion.test.ts")], root],
   ["Tool rows keep command labels and disclose only additional output", process.execPath, ["--test", "--experimental-strip-types", join(root, "tests/unit/step-row.test.ts")], root],
   ["Front modularization debt only decreases", process.execPath, [join(root, "scripts/guards/front-modularization.mjs")], root],
@@ -543,9 +543,9 @@ const steps = [
     root,
   ],
   [
-    "A tab is not lost when closing another",
+    "ActiveView switches cleanly across draft, task, folder, and bot profile with bounded LRU",
     process.execPath,
-    ["--test", "--experimental-strip-types", join(root, "tests/unit/tabs.test.ts")],
+    ["--conditions=browser", "--test", "--experimental-strip-types", join(root, "tests/unit/active-view.test.ts")],
     root,
   ],
   [
@@ -570,18 +570,6 @@ const steps = [
     "Search cards keep the match text and skip a day the message does not have",
     process.execPath,
     ["--test", "--experimental-strip-types", join(root, "tests/unit/search-cards.test.ts")],
-    root,
-  ],
-  [
-    "The tab shortcut reads the physical key and does not clash with another",
-    process.execPath,
-    ["--test", "--experimental-strip-types", join(root, "tests/unit/tab-shortcuts.test.ts")],
-    root,
-  ],
-  [
-    "The window grid does not go out of square",
-    process.execPath,
-    ["--test", "--experimental-strip-types", join(root, "tests/unit/panels.test.ts")],
     root,
   ],
   [

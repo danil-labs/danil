@@ -89,7 +89,7 @@ with sync_playwright() as p:
     page.route_web_socket('wss://connect.danil.ai/**', relay)
     page.goto(base)
     page.wait_for_load_state('networkidle')
-    expect(page.locator('[data-tira]').first).to_be_visible()
+    expect(page.locator('[data-title-bar]').first).to_be_visible()
     expect(page.locator('[data-danil-foot]')).to_be_visible()
     expect(page.get_by_text('Tarea t1', exact=True).first).to_be_visible()
     page.locator('textarea').first.fill('Beta task probe')
@@ -121,13 +121,13 @@ with sync_playwright() as p:
     expect(page.get_by_role('alert')).to_be_visible()
     state['unavailable'] = False
     page.get_by_role('button', name='Reintentar', exact=True).click()
-    expect(page.locator('[data-tira]').first).to_be_visible()
+    expect(page.locator('[data-title-bar]').first).to_be_visible()
     assert state['workspace'] == '12'
     assert state['writes'][0] == state['writes'][1]
     page.locator('[data-profile-menu] button').click()
     page.locator('[data-sign-out]').click()
     expect(page.get_by_role('link', name='Continuar con tu correo', exact=True)).to_be_visible()
-    expect(page.locator('[data-tira]')).to_have_count(0)
+    expect(page.locator('[data-title-bar]')).to_have_count(0)
     assert not errors, errors
     print('PASS: real tasks, account, two API workspaces, uncertain selection recovery and logout; no messaging or bearer token')
     browser.close()

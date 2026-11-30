@@ -19,12 +19,13 @@ test("artifacts and local file links open in TaskSideShell without creating tabs
     assert.ok(drawer, "artifact opens inside TaskSideShell");
     assert.equal(drawer.querySelector("[data-artifact-title]")?.textContent?.trim(), "informe.md");
     assert.ok(doc.querySelector(".preview-path"), "ArtifactViewer renders preview content");
+    assert.equal(doc.querySelector("[data-tira]"), null, "no top tab strip is rendered");
     assert.equal(
-      [...doc.querySelectorAll(':is([role="tab"], [data-preview-header] [role="button"])')].some(
+      [...doc.querySelectorAll('[role="tab"]')].some(
         (el) => el.textContent?.trim() === "informe.md",
       ),
       false,
-      "artifact does not create a tab in the tab strip",
+      "artifact does not create a tab",
     );
     assert.ok(doc.querySelector("textarea"), "conversation composer stays mounted beside the artifact");
 
@@ -105,12 +106,8 @@ test("sites open in ViewerDrawer beside the conversation without tabs or split p
     assert.ok(siteDrawer, "site opens inside ViewerDrawer");
     assert.equal(siteDrawer.querySelector("[data-viewer-title]")?.textContent?.trim(), "localhost:3000");
     assert.deepEqual(openedSites, ["http://localhost:3000"]);
-    assert.equal(
-      [...doc.querySelectorAll('[data-tira] [role="tab"]')].some((el) => el.textContent?.includes("localhost:3000")),
-      false,
-      "site does not create a tab in the tab strip",
-    );
-    assert.equal(doc.querySelectorAll("[data-tira]").length, 1, "opening a site does not split panels");
+    assert.equal(doc.querySelector("[data-tira]"), null, "no top tab strip is rendered");
+    assert.equal(doc.querySelectorAll("[data-conversacion]").length, 1, "opening a site keeps a single conversation pane");
     assert.ok(doc.querySelector("textarea"), "conversation composer stays visible beside ViewerDrawer");
 
     // Open a second site to exercise multi-viewer switching inside ViewerDrawer

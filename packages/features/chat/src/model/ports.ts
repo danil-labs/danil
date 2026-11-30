@@ -5,7 +5,6 @@ import type { Accessor, JSX } from "solid-js";
 import type { Agent, AgentProfile, Project, Source } from "../../../../ui/src/lib/model";
 import type { OpcionDeModelo } from "../../../../ui/src/lib/models";
 import type { JournalEvent } from "../../../../host/src/serviceEvents.ts";
-import type { Tab } from "../../../../ui/src/lib/tabs-types";
 import type { TaskMention } from "../../../../ui/src/lib/taskMentions";
 import type { Carry, CarriedBase, CarryCheck } from "../../../../ui/src/lib/carry.ts";
 import type { Draft, DraftConfiguration, HistoryEntry } from "../../../../ui/src/lib/draft.ts";
@@ -14,7 +13,6 @@ import type { Machine, ProjectPlace } from "../../../../ui/src/lib/machine.ts";
 import type { PickedAt } from "../../../../ui/src/lib/picked-at.ts";
 import type { Encolado, Saved, TaskQueuesDeps } from "../../../../ui/src/lib/queue.ts";
 import type { PushedBatch, ServiceStreamDeps } from "../../../../ui/src/lib/service-page.ts";
-import type { SessionRow } from "../../../../ui/src/lib/session-row.ts";
 import type { Startup } from "../../../../ui/src/lib/workspace-startup.ts";
 
 /** `features/composer`: `createComposerStore`. */
@@ -73,11 +71,9 @@ export type WorkspaceContextPort = {
 
 /** `features/workspaces`: `createContextSource`. */
 export type ContextSourcePort = {
-  abrirSesion: (proyecto: string, id: string, activar?: string, propagateError?: boolean) => Promise<void>;
+  abrirSesion: (proyecto: string, id: string, propagateError?: boolean) => Promise<void>;
   elegirCarpetaDelWorkspace: () => Promise<void>;
   elegirProyecto: (name: string) => void;
-  loadThread: (project: string, id: string) => Promise<void>;
-  loadWindowThreads: (skip: string | null) => void;
   releerProyectos: () => Promise<void>;
   soltarCola: () => void;
 };
@@ -160,11 +156,6 @@ export type WatchProfilesPort = (project: string) => () => Record<string, AgentP
 export type ProjectPickerPort = (props: {
   branch?: JSX.Element; locked?: boolean; projects: Project[]; project: string; sources: Source[]; onPick: (id: string) => void; onNuevoProyecto: () => void;
   machine?: JSX.Element; activity?: Record<string, number>; picked?: PickedAt; hidden?: ReadonlySet<string>; onShow?: (id: string) => void; taskCounts?: Record<string, number>;
-}) => JSX.Element;
-export type TabStripPort = (props: {
-  tabs: Tab[]; pinnedIds?: ReadonlySet<string>; onPin?: (id: string) => void; session: (id: string) => SessionRow | undefined; activeId: string | null; liveIds: string[]; approvingIds: string[];
-  waitingIds: string[]; onPick: (id: string) => void; onClose: (id: string) => void; dirtyIds: ReadonlySet<string>; onCloseMany: (ids: string[]) => void; canReopen: boolean; onReopen: () => void;
-  onDrag?: (id: string, e: PointerEvent) => void; dropIndex?: number | null; draftLabel?: string; onCloseDraft?: () => void;
 }) => JSX.Element;
 
 /** `features/settings`: la lectura temprana de workspaces. */
