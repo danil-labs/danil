@@ -731,6 +731,7 @@ const es = {
   "task.unavailable.title": "No se encontró esta conversación",
   "task.unavailable.detail": "La máquina ya no está disponible en tu sesión actual o cambió de workspace.",
   "task.unavailable.home": "Ir al inicio",
+  "workspaces.empty_desk": "Abre Danil en tu computadora para crear tu primer espacio.",
 } as const;
 
 type Key = keyof typeof es;
@@ -1465,6 +1466,7 @@ const en: Record<Key, string> = {
   "task.unavailable.title": "This conversation is unavailable",
   "task.unavailable.detail": "Its machine is no longer reachable in your current session or workspace.",
   "task.unavailable.home": "Go to home",
+  "workspaces.empty_desk": "Open Danil on your computer to create your first space.",
 };
 
 /** The language the app speaks, also for the words that come from `@terminus/design`. */

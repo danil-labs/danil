@@ -11,6 +11,7 @@ import {
   type Patience,
 } from "./client.ts";
 import { CAPABILITIES_PATH } from "./machines.ts";
+import { newIdempotencyKey } from "./idempotency.ts";
 
 import type { Me, SelectOrganizationResponse } from "./generated/types.ts";
 
@@ -111,3 +112,13 @@ export const SESSION_ROUTES = new Set([
 
 /** Las lecturas de la sesión web que se comparten en una carga: la persona de cada contexto y el catálogo del riel. */
 export const SHARED_SESSION_READS = new Set(["/v1/identity/me", "/v1/identity/sessions/catalog"]);
+
+/** La bienvenida de la primera vez, una por persona (`welcome_seen_at` en `me`). */
+export const WELCOME_PATH = "/v1/identity/me/welcome";
+
+/** `POST /v1/identity/me/welcome`: una llamada, sin reintentos; un 404/501 (ruta aún sin desplegar) lo maneja quien llama. */
+export async function postWelcomeSeen(transport = edgeFetch, key: string = newIdempotencyKey()): Promise<EdgeReply<unknown>> {
+  const reply = await transport<unknown>("POST", WELCOME_PATH, undefined, key);
+  if (reply.status < 200 || reply.status >= 300) throw { detail: `http_${reply.status}`, status: reply.status, body: reply.body };
+  return reply;
+}

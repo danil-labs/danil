@@ -73,7 +73,8 @@ export default function Workspaces() {
       <ScrollView contentContainerStyle={{ paddingBottom: insets.bottom + 32 }}>
         <LargeTitle>{t("workspaces.title")}</LargeTitle>
         <Group inset={68}>{list.map(localRow)}</Group>
-        {list.length ? <GroupFooter>{t("workspaces.count_note")}</GroupFooter> : null}
+        {/* Sin workspaces: el primero se crea en la computadora (Free corre en Danil Desk); en el teléfono no se pide descargar nada. */}
+        {list.length ? <GroupFooter>{t("workspaces.count_note")}</GroupFooter> : <GroupFooter>{t("workspaces.empty_desk")}</GroupFooter>}
         <View style={{ height: 20 }} />
         <Group>
           <ListRow testID="create-workspace" icon={{ name: "plus", color: "#2563eb" }} title={t("workspaces.create")} subtitle={t("workspaces.create_subtitle")} chevron onPress={createWorkspace} />

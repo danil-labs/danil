@@ -27,3 +27,13 @@ export function sessionStartTarget(list: readonly { id: string }[], open: string
   const ids = new Set(groups.flatMap((g) => (g.available ?? []).map((w) => w.id)));
   return first?.id ?? list.find((w) => !ids.has(w.id) && !hidden.has(w.id))?.id ?? null;
 }
+
+/**
+ * La web de una cuenta solo Free y sin ningún workspace (ni el personal en una computadora): no hay dónde crear
+ * uno aquí (Free corre en Danil Desk, sin VM). Solo con todas las familias ya leídas; un error o una sesión
+ * vencida no cuenta como vacío.
+ */
+export function freeWithoutWorkspaces(groups: readonly Pick<SessionRailGroup, "plan" | "free" | "available" | "settled" | "empty_reason">[] | null | undefined): boolean {
+  if (!groups?.length) return false;
+  return groups.every((g) => g.settled === true && g.plan === "free" && !g.free && (g.available?.length ?? 0) === 0 && (!g.empty_reason || g.empty_reason === "no_workspace_access"));
+}

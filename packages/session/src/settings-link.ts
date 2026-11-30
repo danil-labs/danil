@@ -1,4 +1,4 @@
-const LINKED_SETTINGS = ["cuenta-danil", "emails"];
+const LINKED_SETTINGS = ["cuenta-danil", "emails", "proveedores-ia", "fuentes"];
 
 export function settingsLink(href: string): { target: string | undefined; clean: string | null } {
   const url = new URL(href);
