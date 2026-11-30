@@ -4,6 +4,9 @@ import { boot, cause, sleep } from "../helpers/jsdom-app.mjs";
 import { RESPONSES } from "../helpers/mount-guard.mjs";
 
 const context = (id, org, extra = {}) => ({ context_id: id, org, org_name: org, plan: "paid", ...extra });
+// People who already saw the welcome (identity `welcome_seen_at`): the welcome tour is a modal
+// Dialog shown once per person, and it would cover the rail and close the «+» chooser under test.
+const me = (id) => ({ id, welcome_seen_at: "2026-11-01T00:00:00Z" });
 const until = async (read) => {
   for (let i = 0; i < 60; i++) { if (read()) return true; await sleep(50); }
   return false;
@@ -21,7 +24,7 @@ test("organization rail omits empty groups and headers, opens the chooser after 
   const app = await boot("listo", "session-context-rail", {
     ...RESPONSES,
     danil_session_status: () => structuredClone(status),
-    danil_edge_fetch: ({ path, context: id }) => path === "/v1/identity/me" ? { status: 200, body: { id: id === "d" ? "person-two" : "person-one" } } : { status: 404, body: {} },
+    danil_edge_fetch: ({ path, context: id }) => path === "/v1/identity/me" ? { status: 200, body: me(id === "d" ? "person-two" : "person-one") } : { status: 404, body: {} },
     danil_sign_in: (args) => { logins.push(args); return rejectLogin ? Promise.reject({ detail: "too_many_contexts", what: { clave: "danil.error.too_many_contexts" } }) : structuredClone(status); },
     danil_sign_out: ({ family }) => { closed.push(family); status = { ...status, sessions: status.sessions.filter((s) => s.family !== family) }; return structuredClone(status); },
   });
@@ -78,7 +81,7 @@ test("a Free workspace selected after login materializes from its existing serve
     machine_list: [{ id: "local", local: true, active: true, on: true, hosts: true, features: ["account_workspace_v1"] }],
     list_workspaces: () => ({ active, workspaces: [{ id: "w", name: "Local" }, { id: "sealed-paid-local", name: "Paid seal here", account: { org: "paid-org", account_id: "43" } }, ...(created ? [{ id: "engine-free", name: "My Free", account: { org: "free-org", account_id: "42" } }] : [])] }),
     danil_session_status: { state: "connected", sessions: [{ family: "free-family", email: "free@example.com", contexts: [context("free-context", "free-org", { plan: "free", workspaces: "later" }), context("paid-context", "paid-org")] }] },
-    danil_edge_fetch: ({ path }) => ({ status: path === "/v1/identity/me" || path === "/v1/workspaces" ? 200 : 404, body: path === "/v1/identity/me" ? { id: "free-person" } : path === "/v1/workspaces" ? { items: [{ id: "42", org: "free-org", name: "My Free", engine_workspace_id: "engine-free" }] } : {} }),
+    danil_edge_fetch: ({ path }) => ({ status: path === "/v1/identity/me" || path === "/v1/workspaces" ? 200 : 404, body: path === "/v1/identity/me" ? me("free-person") : path === "/v1/workspaces" ? { items: [{ id: "42", org: "free-org", name: "My Free", engine_workspace_id: "engine-free" }] } : {} }),
     set_active_workspace: ({ id }) => { active = id; },
     create_account_workspace: (args) => { creations.push(args); created = true; return { id: "engine-free", name: "My Free", account: { org: "free-org", account_id: "42" } }; },
   });
@@ -102,7 +105,7 @@ test("an email without any workspace keeps its sign-out in the footer profile me
     ...RESPONSES,
     list_workspaces: { active: "w", workspaces: [{ id: "w", name: "Local" }] },
     danil_session_status: () => structuredClone(status),
-    danil_edge_fetch: ({ path }) => path === "/v1/identity/me" ? { status: 200, body: { id: "person-empty" } } : path === "/v1/workspaces" ? { status: 200, body: { items: [] } } : { status: 404, body: {} },
+    danil_edge_fetch: ({ path }) => path === "/v1/identity/me" ? { status: 200, body: me("person-empty") } : path === "/v1/workspaces" ? { status: 200, body: { items: [] } } : { status: 404, body: {} },
     danil_sign_out: ({ family }) => { closed.push(family); status = { state: "connected", sessions: [] }; return structuredClone(status); },
   });
   const doc = app.w.document;
@@ -139,7 +142,7 @@ test("adding a paid organization workspace in Desk materializes it locally when 
       }],
     },
     danil_edge_fetch: ({ method, path }) => {
-      if (path === "/v1/identity/me") return { status: 200, body: { id: "person-1" } };
+      if (path === "/v1/identity/me") return { status: 200, body: me("person-1") };
       if (path === "/v1/workspaces") {
         return {
           status: 200,
@@ -206,7 +209,7 @@ test("opening an already-added paid organization workspace in Desk materializes 
       }],
     },
     danil_edge_fetch: ({ method, path }) => {
-      if (path === "/v1/identity/me") return { status: 200, body: { id: "person-1" } };
+      if (path === "/v1/identity/me") return { status: 200, body: me("person-1") };
       if (path === "/v1/workspaces") {
         return {
           status: 200,
