@@ -1,4 +1,4 @@
-import { RADIUS, TEXT } from "@terminus/design";
+import { RADIUS, STORAGE_NOTICE_KEYS, TEXT, storageNotice } from "@terminus/design";
 import * as Crypto from "expo-crypto";
 import { AgentAvatar } from "../../../../../ui/AgentAvatar";
 import { SendButton } from "../../../../../ui/SendButton";
@@ -54,6 +54,7 @@ import { Attachments, MessageBody, toolImages } from "../../../../../ui/chat/Mes
 import { MessageFooter } from "../../../../../ui/chat/MessageFooter";
 import { ChatScopeContext } from "../../../../../ui/chat/scope";
 import { ReasoningRow, TurnStatus, WorkGroup } from "../../../../../ui/chat/Work";
+import { useStorageAlerts } from "../../../../../ui/StorageNotice";
 import { type OptimisticSend, canContinueFork, ownsForkOperation, settleOptimisticSend, shouldShowOptimisticUser } from "../../../../../lib/messageMeta";
 import { Composer, type ComposerChoice, type Submission } from "../../../../../ui/Composer";
 import { Sheet, SheetOption } from "../../../../../ui/Sheet";
@@ -105,6 +106,9 @@ export default function TaskScreen() {
   const { getToken, plane } = useAccount();
   const accountBackground = registry?.find((w) => w.id === workspace)?.background_url ?? null;
   const host = hostOf(params.host);
+  // Con el disco lleno, el turno dice por qué no avanza en lugar del indicador.
+  const storage = useStorageAlerts();
+  const noSpace = host && storageNotice(storage[host.id])?.replacesSpinner ? w(STORAGE_NOTICE_KEYS.full) : null;
   const { current, snapshot, list: workspaces, reload } = useWorkspaces();
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [subtasksOpen, setSubtasksOpen] = useState(false);
@@ -917,6 +921,7 @@ export default function TaskScreen() {
                 run={running ? lastRun : undefined}
                 since={statusSince}
                 waiting={waiting}
+                noSpace={noSpace}
               />
             ) : null}
             {wakingNote ? <Text style={{ color: theme.textMuted }}>{wakingNote}</Text> : null}

@@ -403,6 +403,66 @@ Clasificar esos 77 (comandos de la ventana Tauri o del motor sin manifiesto) est
 `conversation-handoff`, `drafts`, `screen`, `service-stream`, `tabs`, `viewers` y `workspace` no
 invocan ningún comando. `packages/ui` todavía invoca cinco (deuda de R4).
 
+### Disco de la máquina: `storage.level` y `disk_full` (plan «disco lleno» E4, P0 2026-11-30)
+
+El motor anuncia cuánto disco le queda a la persona (E2.4) y falla con `disk_full` cuando no puede escribir
+(E2.1). **Todo es opcional:** un motor anterior no manda nada y no se pinta nada; Desk no se recompila para que
+funcione cuando el motor lo publique. El motor aún no lo publica: lo que aquí se lee está probado con respuestas
+simuladas con la forma del plan.
+
+| Dónde llega | Forma | Quién lo lee |
+|---|---|---|
+| `status.storage` | `{ level, used_bytes?, quota_bytes?, source? }` | `storageAlertOf` (hoy el front no pide `status`; queda leído si una pantalla lo pide) |
+| `machine_resources.storage_status` (`list_workspaces`) | la misma | `storageAlertOf`; es el camino que pinta hoy |
+| `machine_resources.storage[i].level` | `level` (y cifras) en una fila de disco | `storageAlertOf` (el peor) |
+
+- `machine_resources.storage` **ya es la lista de discos** (`danil-engine` `workspace/machine_resources.rs:7`) y la
+  ventana instalada la recorre (`.find`, `.map`, `.length`). Cambiarla por un objeto rompería a Desk instalado: por
+  eso el objeto va en `storage_status` (**propuesta a E2.4**). Aun así, el front lee `storage` como objeto si llegara
+  y los recorridos usan `disksOf`, que trata cualquier otra forma como «sin discos».
+- `level`: `ok`, `warn`, `critical` o `full`. Otro valor, o sin `level`, no avisa. Una cifra ausente, negativa o no
+  numérica quita solo las cifras del aviso (`*_plain`); `quota_bytes` 0 es desconocida.
+- Se parsea una vez, sin imports, en `packages/ui/src/lib/disk-space.ts` (`parseStorageAlert`, `storageAlertOf`,
+  `storageNotice`, `worstStorage`, `isDiskFull`, `disksOf`); el teléfono lo recibe por `@terminus/design`.
+
+Cómo se lee, sin encender nada:
+
+- **Desk y web:** el panel «Máquinas» del riel (`packages/shell/src/shell/storage-state.ts`, `readSummary`) lee
+  `list_workspaces` de cada máquina encendida con `machine_usage_v1` cada minuto, al abrir el panel y con el evento
+  `machine-usage`, y deja el nivel en `packages/ui/src/lib/storage-alerts.ts` (`noteStorage`). Una copia del relay
+  (`cached_at`, apagada) o una máquina que se apaga lo borran; una lectura que falla conserva el último.
+- **`/m`:** `apps/mobile/src/lib/storage.ts` (`readStorageLevels`) hace lo mismo cada minuto con la app activa
+  (`ui/StorageNotice.tsx`), solo con las máquinas `on`.
+
+Qué se pinta (componentes y tokens existentes, sin diseño nuevo):
+
+| Nivel | Desk y web | `/m` |
+|---|---|---|
+| `warn` | `Toast` de la pila (`packages/shell/src/shell/StorageNotice.tsx`, montado en `src/app/principal.tsx`), con cruz: se cierra hasta que cambie el nivel | tarjeta de aviso (`ui/StorageNotice.tsx`, como `UpdateNotice`), con «×» |
+| `critical` | el mismo `Toast`, `tone="error"`, sin cruz | la misma tarjeta, borde `error`, sin «×» |
+| `full` | el `Toast` sin cruz y, en la tarea con turno vivo, «Tu máquina no tiene espacio. Estamos liberando espacio.» en lugar del indicador (`MachineWaitStatus.phase = "no_space"`, `features/chat/src/queries/thread-stream.ts` `esperaMaquinaEn` y `components/TurnStatus.tsx`) | la tarjeta y, en la tarea, la misma frase en lugar de los puntos (`ui/chat/TurnStatus.tsx`, `noSpace`) |
+
+Se avisa del peor nivel entre las máquinas encendidas, con su nombre debajo.
+
+`disk_full` (código del cable, clave del motor `cli.error.disk_full`, `detail { path, os_error }`):
+
+- `isDiskFull` lo reconoce como código o clave, `{ code }`, `{ message_key }`, `what.clave` o envuelto en `detail`
+  (`operation_failed`, `command_failed`, hasta cuatro niveles). Los adjuntos conservan `disk_quota_exceeded`.
+- Desk y web: `whatOf` de `packages/ui/src/lib/failure.ts` (lo usan `prosaDe`, `asFailure` y `claveDe`) y `named`
+  del router de la flota (`packages/features/machines/src/queries/router.ts`) lo traducen a la frase de `full`.
+  El diagnóstico (`detail`) conserva lo que mandó el motor.
+- `/m`: `failureKey` (`apps/mobile/src/lib/failureNotice.ts`) devuelve esa clave y las cinco pantallas que la usan
+  dicen la frase en lugar de «task.error».
+
+Claves (iguales en es y en, en Desk, web y `/m`; `WORDS` de `packages/ui/src/words*.ts` para el teléfono):
+`shell.machines.storage.warn` (`{used}`, `{quota}`), `shell.machines.storage.warn_plain`,
+`shell.machines.storage.critical` (`{used}`, `{quota}`), `shell.machines.storage.critical_plain`,
+`shell.machines.storage.full` (lo que se pinta, en `shell.json`, que está desde el primer pintado) y
+`cli.error.disk_full` (la del motor, en `cli.json`, que se carga aparte; misma frase).
+
+**Pendiente:** que E2.4 publique el objeto en `machine_resources.storage_status` (y en `status.storage`) sin
+cambiar el tipo de `machine_resources.storage`.
+
 ### Eventos
 
 El manifiesto trae 36 eventos (`events` en `commands.json`). Qué eventos escucha cada feature no está

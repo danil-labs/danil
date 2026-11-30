@@ -20,6 +20,7 @@ import { arrangeSpaces } from "../../../../platform-client/src/space-order.ts";
 import { callWorkspace } from "../model/links.ts";
 import { AttentionBook, classOf, type Envelope, FleetError, type MachineInfo, registryRow, type Slice, unwrap, wrap } from "../model/fleet/index.ts";
 import { clavesConocidas, t } from "../../../../ui/src/lib/i18n.ts";
+import { STORAGE_NOTICE_KEYS, isDiskFull } from "../../../../ui/src/lib/disk-space.ts";
 import { setMachineRoute as engineSetMachineRoute } from "../../../../engine-client/src/client.ts";
 import { isUnknownCommand } from "../../../../engine-client/src/support.ts";
 
@@ -308,6 +309,8 @@ function createRouterCore(config: RouterConfig) {
   const rereadOnline = new Set<string>();
   const named = (error: FleetError): Failure => {
     const name = error.machine ? fleet.name(error.machine) : "";
+    // El disco lleno de allá se dice igual aunque llegue envuelto (`operation_failed`, `command_failed`).
+    if (isDiskFull(error)) return { what: { clave: STORAGE_NOTICE_KEYS.full }, detail: error.detail == null ? error.code : { code: error.code, detail: error.detail } };
     switch (error.code) {
       // La interfaz nunca ofrece mezclar máquinas: llegar al candado de la flota
       // es un bug. Se registra y la persona ve el fallo genérico, sin explicarle

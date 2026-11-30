@@ -14,6 +14,8 @@ Exporta desde `src/` componentes y utilidades visuales:
 - Iconos, catálogos de idioma (`lib/i18n.ts`, `locales/*`) y tokens: catálogo de iconos (`icons.tsx`), marcas (`marcas.tsx`), y estilos globales.
 - Íconos de agente: una sola librería (`agentIcons.ts`: `AGENT_ICONS`, `AGENT_ICONS_VERSION`, `agentIconId`, `agentIcon`) con los astros (`astro.ts`, `astro-shapes-*.ts`) y las caras (`agentFaces.ts`: `bubble`, `cloud`, `blossom`, `block`, `heart`; trazos perezosos en `agentFacesData.ts` y `agent-face-<id>.ts`, generados por `apps/desktop/scripts/agent-faces.py`), al mismo nivel y nombrados por su aspecto. El agente declara su ícono en `agent.json` → `extensions.danil.icon`; el motor lo devuelve como `icon` y el front lo pinta o pinta el respaldo. Fuera del front, la lista de ids se lee de `agent-icons.json`, generado con `pnpm -C packages/ui agent-icons:manifest` (no se edita a mano). Las pinta un solo componente, `AgentAvatar` (`packages/features/projects/src/screens/AgentAvatar.tsx`; `/m` aplica la misma regla en `apps/mobile/src/ui/AgentAvatar.tsx`).
 
+- Disco de la máquina: `lib/disk-space.ts` (sin imports; parsea `storage.level`, decide el aviso por nivel y reconoce `disk_full`; lo reexporta `src/index.ts` para el teléfono) y `lib/storage-alerts.ts` (el último nivel por máquina, que escribe el shell y leen el shell y el chat). `lib/failure.ts` dice la frase de `full` para cualquier fallo `disk_full` ([docs/API.md](../../docs/API.md) § «Disco de la máquina»).
+
 ## Qué consume
 - SolidJS, Kobalte (`@kobalte/core`), Lucide (`lucide-solid`), Tailwind CSS.
 - Prohibido importar paquetes de dominio `@danil/*` o `@terminus/*` (R4).

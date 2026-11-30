@@ -4,9 +4,11 @@ import { formatearDuracion, type Paso } from "../../../../ui/src/lib/steps";
 import { activityElapsed } from "../model/turnActivity";
 import { createNow } from "../../../../ui/src/lib/sharedClock";
 import { MachineIcon } from "../../../../ui/src/MachineIcon";
+import { STORAGE_NOTICE_KEYS } from "../../../../ui/src/lib/disk-space";
 import { ActivityDots } from "./ActivityDots";
 
-export type MachineWaitStatus = { phase: "waking" | "connecting"; name: string; wakes: boolean };
+/** `no_space`: la máquina de la tarea no tiene disco (`storage.level` = `full`); se dice en lugar del indicador. */
+export type MachineWaitStatus = { phase: "waking" | "connecting" | "no_space"; name: string; wakes: boolean };
 
 const MUESTRA_EL_RELOJ_DESDE_MS = 3000;
 
@@ -40,7 +42,8 @@ export default function EstadoDelTurno(props: {
   const dice = createMemo(() => {
     if (props.machineWait) {
       const { phase, name } = props.machineWait;
-      const verbo = phase === "connecting" ? t("chat.turn.connecting", { name }) : t("chat.turn.waking", { name });
+      const verbo = phase === "no_space" ? t(STORAGE_NOTICE_KEYS.full)
+        : phase === "connecting" ? t("chat.turn.connecting", { name }) : t("chat.turn.waking", { name });
       return { verbo, sujeto: null };
     }
     if (props.esperando)

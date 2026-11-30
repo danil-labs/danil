@@ -17,12 +17,15 @@ export function TurnStatus({
   waiting,
   rowsVisible = false,
   fallbackLabel,
+  noSpace,
 }: {
   run: WorkRun | undefined;
   since: number | null;
   waiting: boolean;
   rowsVisible?: boolean;
   fallbackLabel?: string;
+  /** La máquina no tiene disco (`storage.level` = `full`): se dice en lugar del indicador. */
+  noSpace?: string | null;
 }) {
   const theme = useTheme();
   const [now, setNow] = useState(Date.now);
@@ -31,6 +34,15 @@ export function TurnStatus({
     const timer = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(timer);
   }, [since, waiting]);
+
+  if (noSpace) {
+    return (
+      <View style={styles.status} accessibilityRole="alert" testID="turn-status-no-space">
+        <View style={[styles.dot, { backgroundColor: theme.error }]} />
+        <Text style={[styles.statusText, { flexShrink: 1, color: theme.textMuted }]}>{noSpace}</Text>
+      </View>
+    );
+  }
 
   if (waiting) {
     return (

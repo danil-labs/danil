@@ -18,6 +18,7 @@ import { hydrate as hydrateTaskQueue } from "../lib/taskQueue";
 import { pinToVisibleArea } from "../lib/viewport";
 import { WorkspacesProvider } from "../lib/workspaces";
 import { ActivityNotice } from "../ui/ActivityNotice";
+import { StorageNotice } from "../ui/StorageNotice";
 import { UpdateNotice } from "../ui/UpdateNotice";
 import { useTheme } from "../ui/theme";
 
@@ -163,6 +164,7 @@ export default function RootLayout() {
           <Stack.Screen name="signin" options={{ headerShown: false }} />
         </Stack>
         <ActivityNotice />
+        <StorageNotice />
         <UpdateNotice />
       </InboxProvider>
       </CustomizationProvider>

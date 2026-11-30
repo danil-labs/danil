@@ -7,6 +7,8 @@ import { type Ventana } from "../../../../ui/src/lib/usage";
 import { callEngine } from "../../../../engine-client/src/client.ts";
 import { capabilities } from "../../../../host/src/platform";
 import { prosaDe } from "../../../../ui/src/Failure";
+import { storageNotice } from "../../../../ui/src/lib/disk-space";
+import { storageAlertOn } from "../../../../ui/src/lib/storage-alerts";
 import { type Encolado } from "../components/MessageQueue";
 import { type AlmacenDePreguntas, type PreguntasAMedias } from "../components/Questions";
 import { type ComandoEnVivo } from "../components/ShellCard";
@@ -48,7 +50,11 @@ export function createThreadStream(deps: ThreadStreamDeps) {
   const esperaMaquinaEn = (sesion: string | null | undefined) => {
     const id = sesion ?? (sessionId() ? null : pestanas.active());
     const wait = (id ? machineWaits()[id] : undefined) ?? (sesion || sessionId() ? undefined : machineWaits()[claveAbierta()]);
-    return wait ? { phase: wait.phase, name: machineName(wait.machine), wakes: machineWakes(wait.machine) } : null;
+    if (wait) return { phase: wait.phase, name: machineName(wait.machine), wakes: machineWakes(wait.machine) };
+    // Con el disco lleno, la tarea que trabaja dice por qué no avanza en lugar del indicador.
+    const machine = id && vivas().includes(id) ? (machineOf(id)?.headers["x-terminus-machine"] ?? machines().find((m) => m.local)?.id) : undefined;
+    return machine && storageNotice(storageAlertOn(machine))?.replacesSpinner
+      ? { phase: "no_space" as const, name: machineName(machine), wakes: machineWakes(machine) } : null;
   };
   // Encendida por otra vía (otra ventana, otra acción), la tarea se vuelve a leer de su motor.
   createEffect(on(() => {

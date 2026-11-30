@@ -3,6 +3,7 @@
  * (`apps/desktop/src/features/chat/failures.ts`). Sin el catálogo: quien llama
  * pasa `say`, para poder probarlo sin la app.
  */
+import { STORAGE_NOTICE_KEYS, isDiskFull } from "@terminus/design";
 
 export type TurnFailure = {
   /** `failures::Clase`, en snake_case. `"desconocido"` se conserva como texto. */
@@ -41,6 +42,8 @@ type Notice = { text?: string; role?: string; meta?: string | null; fallo?: Turn
  * `chat.handover.no_budget`; sin esto, la pantalla enseñaría `command_failed`.
  */
 export function failureKey(error: unknown): string | null {
+  // Sin espacio se dice igual venga como venga: código, clave o envuelto por el relay.
+  if (isDiskFull(error)) return STORAGE_NOTICE_KEYS.full;
   if (!error || typeof error !== "object") return null;
   const detail = (error as { detail?: unknown }).detail;
   // El `Failure` del motor dentro de `detail` es más específico que el `message_key` genérico del sobre.
