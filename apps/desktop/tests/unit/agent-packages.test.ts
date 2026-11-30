@@ -20,7 +20,7 @@ import {
   versionOf,
   winnersIn,
 } from "../../../../packages/features/settings/src/model/agent-packages.ts";
-import { installAgentPackage, loadAgentPackages, type PackagesScope } from "../../../../packages/features/settings/src/queries/agent-packages.ts";
+import { installAgentPackage, loadAgentIcons, loadAgentPackages, type PackagesScope } from "../../../../packages/features/settings/src/queries/agent-packages.ts";
 import {
   readWorkspaceAgentsFile,
   seedWorkspaceAgents,
@@ -176,6 +176,33 @@ test("loadAgentPackages: forbidden keeps the edge code and does not read agent.m
   const view = await loadAgentPackages(scopeOf(ok.send));
   assert.equal(view.kind, "ready");
   assert.deepEqual(ok.calls.map((c) => c.path), ["/v1/workspaces/ws_1/agents/files", "/v1/workspaces/ws_1/agents/file?path=.agents%2Fpaquetes.json"]);
+});
+
+test("loadAgentIcons: each agent.json gives its icon, after the list; a passing failure is retried, a missing file is not", async () => {
+  const config = (agent: string) => `GET /v1/workspaces/ws_1/agents/file?path=${encodeURIComponent(`.agents/agents/${agent}/agent.json`)}`;
+  const json = (icon: string) => ({ status: 200, body: { content: b64(JSON.stringify({ extensions: { danil: { version: 1, icon } } })) } });
+  const { send: base, calls } = fakeSend({
+    [FILES]: tree([...agentPaths(["ventas", "rh", "diseno", "mio"]), ".agents/agents/ventas/agent.json", ".agents/agents/rh/agent.json", ".agents/agents/diseno/agent.json"]),
+    [config("rh")]: json("heart"),
+    [config("diseno")]: { status: 404, body: { code: "not_found" } },
+  });
+  // `ventas`: el borde falla una vez (503) y luego contesta.
+  let ventasReads = 0;
+  const send: WorkspaceAgentsSend = async (context, method, path, body, key) => {
+    if (`${method} ${path}` === config("ventas")) {
+      calls.push({ method, path });
+      return ++ventasReads === 1 ? { status: 503 } : json("bubble");
+    }
+    return base(context, method, path, body, key);
+  };
+  const view = await loadAgentPackages(scopeOf(send));
+  assert.equal(view.kind, "ready");
+  assert.equal(calls.filter((c) => c.path.includes("agent.json")).length, 0, "the list does not wait for any agent.json");
+  if (view.kind !== "ready") return;
+  assert.deepEqual(await loadAgentIcons(scopeOf(send), view), { ventas: "bubble", rh: "heart", diseno: null, mio: null });
+  assert.equal(ventasReads, 2, "a passing failure is retried");
+  assert.equal(calls.filter((c) => c.path.includes("diseno")).length, 1, "a missing agent.json is read once");
+  assert.equal(calls.filter((c) => c.path.includes("mio")).length, 0, "an agent without agent.json is not read");
 });
 
 test("installAgentPackage: sends the attempt key; already_populated re-reads the tree before saying manifest_broken", async () => {

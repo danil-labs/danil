@@ -32,8 +32,11 @@ export type PackagesScope = {
 };
 
 export type PackagesView =
-  /** `agents`: todos los agentes del repo `.agents/` del workspace, propios o de un paquete. */
-  | { kind: "ready"; rows: PackageRow[]; agents: RepoAgent[] }
+  /**
+   * `agents`: todos los agentes del repo `.agents/` del workspace, propios o de un paquete. Su `icon` llega
+   * después (`loadAgentIcons`): la lista no espera a leer cada `agent.json`. `files`: el árbol leído.
+   */
+  | { kind: "ready"; rows: PackageRow[]; agents: RepoAgent[]; files: readonly string[] }
   /** El borde o el servicio aún no contestan: reintentar sin molestar. */
   | { kind: "not_yet" }
   /** El borde no deja leer el repo con este rol (`code`: lo que contestó). */
@@ -62,14 +65,33 @@ export async function loadAgentPackages(scope: PackagesScope, catalog: readonly 
   }
   const manifest = readPackagesManifest(manifestText);
   const rows = catalog.map((pkg) => ({ pkg, state: detectPackage(pkg, paths, manifest), paths }));
-  // El ícono de cada agente sale de su `agent.json` (`extensions.danil.icon`): sin máquina, es lo único
-  // que dice qué cara lleva. Uno que no se lee queda sin ícono (el respaldo), no detiene la lista.
-  const agents = await Promise.all(repoAgents(paths, rows, manifest).map(async (agent) => {
-    if (!paths.includes(agentConfigPath(agent.name))) return { ...agent, icon: null };
-    const read = await readWorkspaceAgentsFile(scope.send, scope.context, scope.workspace, agentConfigPath(agent.name)).catch(() => null);
-    return { ...agent, icon: read?.kind === "ok" ? agentConfigIcon(read.value) : null };
+  return { kind: "ready", rows, agents: repoAgents(paths, rows, manifest), files: paths };
+}
+
+/**
+ * El ícono de cada agente de una lista ya leída, de su `agent.json` (`extensions.danil.icon`): sin
+ * máquina, es lo único que dice qué cara lleva. Solo se lee el de quien lo tiene; uno que no se lee tras
+ * los reintentos queda sin ícono (el respaldo).
+ */
+export async function loadAgentIcons(scope: PackagesScope, view: Extract<PackagesView, { kind: "ready" }>): Promise<Record<string, string | null>> {
+  const out: Record<string, string | null> = {};
+  await Promise.all(view.agents.map(async (agent) => {
+    out[agent.name] = view.files.includes(agentConfigPath(agent.name)) ? agentConfigIcon(await readConfig(scope, agentConfigPath(agent.name))) : null;
   }));
-  return { kind: "ready", rows, agents };
+  return out;
+}
+
+/** Esperas entre intentos al leer un `agent.json`: un fallo pasajero del borde no deja la cara en el respaldo. */
+const CONFIG_RETRY_WAITS = [500, 2000];
+
+/** El texto de un `agent.json`, o `null`. Reintenta lo pasajero; lo que no existe o no se deja leer no se repite. */
+async function readConfig(scope: PackagesScope, path: string, waits: readonly number[] = CONFIG_RETRY_WAITS): Promise<string | null> {
+  for (let attempt = 0; ; attempt++) {
+    const read = await readWorkspaceAgentsFile(scope.send, scope.context, scope.workspace, path).catch(() => null);
+    if (read?.kind === "ok") return read.value;
+    if (read?.kind === "missing" || read?.kind === "forbidden" || attempt >= waits.length) return null;
+    await new Promise((resolve) => setTimeout(resolve, waits[attempt]));
+  }
 }
 
 /** Las descripciones de los `agent.md` pedidos (solo al abrir el detalle). Una que no se lee queda `null`. */
