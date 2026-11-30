@@ -8,6 +8,7 @@
  * ventana (la app móvil). Falla si una de sus copias se aparta del original:
  * - cada token con fuente en `CSS_SOURCE` contra `packages/ui/src/styles/global.css`,
  *   en el orden de bloques de `CSS_THEME_BLOCKS`;
+ * - los tonos de los rasgos de las caras (`agentFaceInk`) contra `--agent-*`;
  * - cada frase de `STATUS_LABELS` contra `projects.status.*` de los catálogos;
  * - cada ícono de `STATUS_ICONS` contra el que importa `TaskStatus.tsx`;
  * - cada palabra de `WORDS` (lista de tareas, dock, máquinas) contra la misma
@@ -18,7 +19,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
-const { ASTRO_BODIES, astroColors, CHANNEL_COLORS, CSS_SOURCE, CSS_THEME_BLOCKS, RADIUS, STATUS_ICONS, STATUS_LABELS, TEXT, THEMES, WORDS } = await import(
+const { agentFaceInk, ASTRO_BODIES, astroColors, CHANNEL_COLORS, CSS_SOURCE, CSS_THEME_BLOCKS, RADIUS, STATUS_ICONS, STATUS_LABELS, TEXT, THEMES, WORDS } = await import(
   pathToFileURL(join(ROOT, "..", "..", "packages/ui/src/index.ts")).href
 );
 
@@ -83,6 +84,12 @@ for (const [mode, selectors] of Object.entries(CSS_THEME_BLOCKS)) {
       const variable = `--astro-${body}-${index + 1}`;
       if (actual !== astroVars.get(variable)) failures.push(`${mode}.${variable}: ${actual} != ${astroVars.get(variable)}`);
     });
+  }
+  const faceVars = new Map(css.get(":root"));
+  for (const selector of selectors) for (const [key, value] of css.get(selector) ?? []) faceVars.set(key, value);
+  for (const [key, actual] of Object.entries(agentFaceInk(mode === "dark"))) {
+    const variable = `--agent-${key}`;
+    if (actual !== faceVars.get(variable)) failures.push(`${mode}.${variable}: ${actual} != ${faceVars.get(variable)}`);
   }
   for (const [key, variable] of Object.entries(CSS_SOURCE)) {
     const expected = vars.get(variable);

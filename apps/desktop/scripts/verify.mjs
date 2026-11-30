@@ -746,6 +746,8 @@ const steps = [
   ["Agent packages: detection, one idempotency key per install attempt, capped seed retries and on-demand descriptions", process.execPath, ["--test", "--experimental-strip-types", join(root, "tests/unit/agent-packages.test.ts")], root],
   ["/m reaches agent packages only through the framework-free settings entry", process.execPath, ["--test", join(root, "tests/unit/agent-packages-entry.test.mjs")], root],
   ["Agent packages mount on the web: install, lost seed reply, forbidden and agents under their package", process.execPath, ["--test", "--test-force-exit", join(root, "tests/unit/agent-packages-mount.test.mjs")], root],
+  ["Business agent faces: recognized by body or name, shapes with theme tokens only, motion mirrors the CSS", process.execPath, ["--test", "--experimental-strip-types", join(root, "tests/unit/agent-faces.test.ts")], root],
+  ["Business agent faces mount as inline shapes with one shared gradient; other agents keep their planet", process.execPath, ["--test", "--test-force-exit", join(root, "tests/unit/agent-faces-mount.test.mjs")], root],
   ["Context router keeps identities separate", process.execPath, ["--test", "--experimental-strip-types", join(root, "tests/unit/context-router.test.ts")], root],
   ["Context rail menus mount with the D1 contract", process.execPath, ["--test", "--test-force-exit", join(root, "tests/unit/session-rail-mount.test.mjs")], root],
   ["The first login covers the rail once, continues a saved session and links the locals into the personal org", process.execPath, ["--test", "--test-force-exit", join(root, "tests/unit/first-login-mount.test.mjs")], root],
