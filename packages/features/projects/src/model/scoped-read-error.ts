@@ -15,6 +15,8 @@ export type ScopedErrorSetter = Setter<string | null> & {
   begin: () => ReadErrorToken;
   /** Aplica fallo o limpieza solo si el token sigue vigente y no arrancó durante un encendido. */
   setFor: (token: ReadErrorToken, value: string | null) => void;
+  /** La lectura sigue en vuelo tras mudar de workspace: pasa a ser la última del workspace y la generación de ahora, con su `wakeEpoch` y `starting`. */
+  rescope: (token: ReadErrorToken) => ReadErrorToken;
 };
 
 /**
@@ -95,6 +97,7 @@ export function createWakeScopedReadErrors(deps: {
     }) as ScopedErrorSetter;
     set.begin = begin;
     set.setFor = setFor;
+    set.rescope = (token) => ({ ...token, workspace: untrack(deps.workspace), generation: deps.generation(), seq: ++latestSeq });
 
     return [read, set];
   };

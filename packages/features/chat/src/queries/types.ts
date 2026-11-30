@@ -16,4 +16,4 @@ export type { createThreadsStore };
 export type Hilo = ReturnType<ReturnType<typeof createThreadsStore>["current"]>;
 export type MachineWait = ReturnType<ReturnType<typeof createThreadsStore>["machineWaits"]>[string];
 export type ReadErrorToken = { readonly workspace: string | null; readonly generation: number; readonly wakeEpoch: number; readonly starting: boolean; readonly seq: number };
-export type ScopedReadErrorSetter = import("solid-js").Setter<string | null> & { begin: () => ReadErrorToken; setFor: (token: ReadErrorToken, value: string | null) => void };
+export type ScopedReadErrorSetter = import("solid-js").Setter<string | null> & { begin: () => ReadErrorToken; setFor: (token: ReadErrorToken, value: string | null) => void; rescope: (token: ReadErrorToken) => ReadErrorToken };
