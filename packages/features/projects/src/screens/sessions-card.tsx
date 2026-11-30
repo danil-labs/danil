@@ -57,7 +57,7 @@ export function createFilaDelRiel(props: SessionsProps, state: SessionsState) {
           <Show when={activeAgent()}>
             {(agent) => (
               <span class="task-card-face" data-session-agent title={nombre(agent())} aria-label={nombre(agent())}>
-                <AgentAvatar name={agent()} status="awake" icon={iconoDeAgente(agent(), profiles()[agent()]?.icon)} size={16} />
+                <AgentAvatar name={agent()} status="awake" icon={iconoDeAgente(agent(), profiles()[agent()]?.icon, projectOf(r.s))} size={16} />
               </span>
             )}
           </Show>

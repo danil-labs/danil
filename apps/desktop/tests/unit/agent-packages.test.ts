@@ -20,7 +20,7 @@ import {
   versionOf,
   winnersIn,
 } from "../../../../packages/features/settings/src/model/agent-packages.ts";
-import { installAgentPackage, loadAgentPackages, type PackagesScope } from "../../../../packages/features/settings/src/queries/agent-packages.ts";
+import { installAgentPackage, loadAgentIcons, loadAgentPackages, type PackagesScope } from "../../../../packages/features/settings/src/queries/agent-packages.ts";
 import {
   readWorkspaceAgentsFile,
   seedWorkspaceAgents,
@@ -178,7 +178,7 @@ test("loadAgentPackages: forbidden keeps the edge code and does not read agent.m
   assert.deepEqual(ok.calls.map((c) => c.path), ["/v1/workspaces/ws_1/agents/files", "/v1/workspaces/ws_1/agents/file?path=.agents%2Fpaquetes.json"]);
 });
 
-test("loadAgentPackages: each agent.json gives its icon; a passing failure is retried, a missing file is not", async () => {
+test("loadAgentIcons: each agent.json gives its icon, after the list; a passing failure is retried, a missing file is not", async () => {
   const config = (agent: string) => `GET /v1/workspaces/ws_1/agents/file?path=${encodeURIComponent(`.agents/agents/${agent}/agent.json`)}`;
   const json = (icon: string) => ({ status: 200, body: { content: b64(JSON.stringify({ extensions: { danil: { version: 1, icon } } })) } });
   const { send: base, calls } = fakeSend({
@@ -197,8 +197,9 @@ test("loadAgentPackages: each agent.json gives its icon; a passing failure is re
   };
   const view = await loadAgentPackages(scopeOf(send));
   assert.equal(view.kind, "ready");
-  const icons = Object.fromEntries((view.kind === "ready" ? view.agents : []).map((agent) => [agent.name, agent.icon]));
-  assert.deepEqual(icons, { ventas: "bubble", rh: "heart", diseno: null, mio: null });
+  assert.equal(calls.filter((c) => c.path.includes("agent.json")).length, 0, "the list does not wait for any agent.json");
+  if (view.kind !== "ready") return;
+  assert.deepEqual(await loadAgentIcons(scopeOf(send), view), { ventas: "bubble", rh: "heart", diseno: null, mio: null });
   assert.equal(ventasReads, 2, "a passing failure is retried");
   assert.equal(calls.filter((c) => c.path.includes("diseno")).length, 1, "a missing agent.json is read once");
   assert.equal(calls.filter((c) => c.path.includes("mio")).length, 0, "an agent without agent.json is not read");

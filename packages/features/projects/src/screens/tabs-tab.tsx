@@ -207,7 +207,7 @@ export function createRenderTab(props: TabStripProps, deps: { gitRows: Accessor<
                       <AgentAvatar
                         name={name()}
                         status="awake"
-                        icon={iconoDeAgente(name(), profiles()[name()]?.icon)}
+                        icon={iconoDeAgente(name(), profiles()[name()]?.icon, p.project)}
                         size={16}
                       />
                     </span>

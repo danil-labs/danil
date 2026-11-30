@@ -8,6 +8,7 @@ import { installedAgents, type PackageRow } from "../model/agent-packages.ts";
 import {
   installAgentPackage,
   loadAgentDescriptions,
+  loadAgentIcons,
   loadAgentPackages,
   type InstallOutcome,
   type PackagesScope,
@@ -82,6 +83,17 @@ export function agentPackagesController(deps: ControllerDeps = {}) {
   };
 
   let loading = false;
+  /** Los íconos ya leídos se quedan en la lista nueva mientras se releen: la cara no parpadea al respaldo. */
+  let icons: Record<string, string | null> = {};
+  const withIcons = (view: PackagesView): PackagesView =>
+    view.kind === "ready" ? { ...view, agents: view.agents.map((agent) => ({ ...agent, icon: icons[agent.name] ?? null })) } : view;
+  /** La lista sale sin esperar los `agent.json`; cada ícono se aplica cuando llega. */
+  async function readIcons(selected: PackagesScope, view: Extract<PackagesView, { kind: "ready" }>, current: number) {
+    const read = await loadAgentIcons(selected, view).catch(() => null);
+    if (!read || current !== generation || snapshot.view !== null && snapshot.view.kind === "ready" && snapshot.view.files !== view.files) return;
+    icons = read;
+    set({ view: withIcons(view) });
+  }
   async function load(current: number) {
     const selected = scope;
     if (!selected) return;
@@ -91,7 +103,8 @@ export function agentPackagesController(deps: ControllerDeps = {}) {
     const next = await loadAgentPackages(selected).catch((): PackagesView => ({ kind: "not_yet" })).finally(() => { if (current === generation) loading = false; });
     if (current !== generation) return;
     // Mientras no contesta, se conserva la última lectura buena.
-    set({ view: next.kind === "not_yet" && snapshot.view?.kind === "ready" ? snapshot.view : next });
+    set({ view: next.kind === "not_yet" && snapshot.view?.kind === "ready" ? snapshot.view : withIcons(next) });
+    if (next.kind === "ready") void readIcons(selected, next, current);
     if (next.kind === "not_yet") {
       loadTimer = schedule(() => void load(current), loadDelay);
       loadDelay = Math.min(loadDelay * 2, MAX_RETRY_MS);
@@ -140,6 +153,7 @@ export function agentPackagesController(deps: ControllerDeps = {}) {
       generation++;
       cancel();
       loadDelay = FIRST_RETRY_MS;
+      icons = {};
       snapshot = { ...EMPTY, role: next ? next.role : null };
       set({});
       if (next) void load(generation);

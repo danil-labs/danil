@@ -1,7 +1,5 @@
 import { t } from "../../../ui/src/lib/i18n";
-import { agentOrigin, declaredIcon } from "../../../features/settings/src/agent-packages.ts";
-import { createWorkspaceAgentsCatalog } from "../shell/workspace-agents-catalog";
-import { lastRoster } from "../../../ui/src/lib/handlerRoster.ts";
+import { createWorkspaceAgentsCatalog, windowAgentIcon } from "../shell/workspace-agents-catalog";
 import { type HandlerList } from "../../../ui/src/lib/model";
 import { type AgentProfile, type HandlerStatus } from "../../../ui/src/lib/model.ts";
 import { type SenderTask } from "../../../ui/src/lib/recipients";
@@ -32,8 +30,9 @@ export type PanelDeChatStateDeps = { DEFAULT_PROFILE: AgentProfile; abrirSesion:
 
 /** Movido tal cual de packages/shell/src/app/App.tsx (líneas 191–466, tarea 2.5). Lo que usaba del cuerpo de App llega por `deps`. */
 export function createPanelDeChatState(deps: PanelDeChatStateDeps) {
-  // El repo `.agents/` del workspace en la cuenta: el ícono que declara cada `agent.json`, aunque no haya máquina.
-  const catalogo = createWorkspaceAgentsCatalog(() => deps.workspaceActivo(), { window: true });
+  // El repo `.agents/` del workspace en la cuenta: el ícono que declara cada `agent.json`, aunque no haya
+  // máquina. Es el de la ventana: lo lee `windowAgentIcon` aquí y en projects (su puerto).
+  createWorkspaceAgentsCatalog(() => deps.workspaceActivo(), { window: true });
   const { DEFAULT_PROFILE, abrirSesion, almacenDePreguntas, archivosDeTarea, attention, carpetaDelProyecto, cola, colaDe, composerProjects, createTaskWork, deLaTarea, deleteTask, esChatDeAgente, esperando, etaparSesion, fijarSesion, filaDe, fondoDelAgente, hablandoCon, hablarConEncargado, hilos, lecturas, llaveDeBorrador, machineOf, moverSesion, opcionesDeLaTarea, origenes, permissions, preguntadas, project, projectList, renombrarSesion, requestedProfile, senderTaskId, sesiones, sesionesConEstado, sessionId, setDelegatedPanels, setFondoDelAgente, setRequestedProfile, situacionDeTraspaso, tareaDelRiel, vistaDe, vivas, watchHandlerStatus, watchProfiles, workspaceActivo } = deps;
   const estadoDePanelDeChat = (pp: {
     sesion: string | null;
@@ -316,27 +315,13 @@ export function createPanelDeChatState(deps: PanelDeChatStateDeps) {
       const proyecto = proyectoDeLaCelda()?.id;
       if (name) hablarConEncargado(proyecto ?? "", name);
     };
-    /**
-     * El ícono del agente de la celda (su página, su cabecera y su perfil), con la misma regla que el riel
-     * (`declaredIcon`): el del motor y, si no lo trae, el de su `agent.json` en la cuenta. Sin declaración
-     * leída (sin máquina) cuenta como del workspace.
-     */
+    /** El ícono del agente de la celda (su página, su cabecera y su perfil), con la regla de la ventana y su declaración. */
     const iconoDeLaCelda = () => {
       const name = identidadVisualDeLaCelda();
-      if (!name) return null;
-      const definicion = declared();
-      return declaredIcon(cellProfile().icon, catalogo.accountIcon(name), definicion ? agentOrigin(definicion) : null);
+      return name ? windowAgentIcon(name, cellProfile().icon, pp.proyecto ?? project(), declared()) : null;
     };
-    /**
-     * El de cualquier encargado que firma o recibe un mensaje en la celda, con su nivel: en una carpeta,
-     * el de su repo o su proyecto tapa al del workspace (repo > proyecto > workspace) y no toma el ícono de
-     * la cuenta. Sin declaración leída, cuenta como del workspace.
-     */
-    const iconoDe = (name: string) => {
-      const declarados = (lastRoster(pp.proyecto ?? project() ?? "") ?? []).filter((agent) => agent.name === name).map(agentOrigin);
-      const nivel = (["repo", "project", "workspace"] as const).find((origin) => declarados.includes(origin)) ?? null;
-      return declaredIcon(profiles()[name]?.icon, catalogo.accountIcon(name), nivel);
-    };
+    /** El de cualquier encargado que firma o recibe un mensaje en la celda, con su nivel en la carpeta. */
+    const iconoDe = (name: string) => windowAgentIcon(name, profiles()[name]?.icon, pp.proyecto ?? project());
     return { iconoDeLaCelda, iconoDe, visualWorkspace, claveDelHilo, esperandoAqui, proyectoDeLaCelda, clavePanel, estadoDelTrabajo, refreshWork, delegation, delegationData, delegatedRows, delegatedList, coordinatingTask, recuperable, origenArchivada, esRepositorio, encargadoDeLaCelda, bloqueoDeTraspaso, motivoDeTraspaso, identidadVisualDeLaCelda, estadoDelEncargado, profiles, cellProfile, chatBackground, declared, viewingProfile, setViewingProfile, handlerPolicy, lecturaDeLaCelda, preguntasDeLaCelda, vistaDeLaCelda, mensajes, historialAnteriorEnReposo, soloPorSerAnterior, seguirConElAgente };
   };
   return { estadoDePanelDeChat };

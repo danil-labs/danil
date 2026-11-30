@@ -64,7 +64,7 @@ export function createPanelDeAgentes(props: VistaDeProyectoProps, vista: VistaDe
                           <AgentAvatar
                             name={uno.name}
                             status={estadoDe(uno.name)}
-                            icon={iconoDeAgente(uno.name, perfiles()[uno.name]?.icon, uno)}
+                            icon={iconoDeAgente(uno.name, perfiles()[uno.name]?.icon, props.proyecto.id, uno)}
                             size={24}
                           />
                           <span class="truncate font-mono text-xs text-neutral-950">

@@ -86,10 +86,11 @@ test("without a machine, every agent paints the icon its agent.json declares: th
   assert.deepEqual(failures(app), []);
 });
 
-test("Desk with an engine that sends no icon: a task's card, its tab and the folder's agents take the account's agent.json; a repo agent with the same name does not", async (t) => {
+test("Desk with an engine that sends no icon: a task's card, its tab and the folder's agents take the account's agent.json; a repo agent with the same name does not, on any surface", async (t) => {
   const { boot: bootDesk, WITH_TASK } = await import("../helpers/mount-guard.mjs");
   const declaration = (name, extra) => ({ name, description: `Agente ${name}`, instructions: "", tools: [], model: null, origin: `.agents/agents/${name}/agent.md`, folder: null, providers: ["codex"], own: true, own_scope: { kind: "workspace" }, level: "workspace", ...extra });
   const workspaces = { workspaces: [{ id: "w1", name: "Acme", context_root: null, sessions: 0, account: { org: "org-w1", account_id: "ctx-w1" } }], active: "w1" };
+  const repoTask = { id: "s-ven", title: "Cotización del repo", last_message: "Listo.", provider: "codex", model: "gpt-5.6", refs: [], created_at: 0, updated_at: 0, turns: 1, parent: null, subagent: null, esperando: false, stage: null, agent: "ventas", parent_agent: null };
   const task = { id: "s-dir", title: "Plan del trimestre", last_message: "Listo.", provider: "codex", model: "gpt-5.6", refs: [], created_at: 0, updated_at: 0, turns: 1, parent: null, subagent: null, esperando: false, stage: null, agent: "direccion", parent_agent: null };
   const files = [".agents/paquetes.json", ...Object.keys(ICONS).map((a) => `.agents/agents/${a}/agent.md`), ...Object.keys(ICONS).map((a) => `.agents/agents/${a}/agent.json`)];
   const app = await bootDesk("listo", "agent-icons-catalog-desk", {
@@ -114,10 +115,11 @@ test("Desk with an engine that sends no icon: a task's card, its tab and the fol
       return { status: 404, body: {} };
     },
     list_projects: [{ id: "p", name: "Proyecto", node: null, sources: [] }],
-    list_live_sessions: ({ project }) => (project === "p" ? [task] : []),
-    load_session: { ...WITH_TASK.load_session, id: "s-dir" },
-    // El motor lista al `direccion` del workspace y, en la carpeta, un `ventas` de su repo; sus perfiles no traen `icon`.
-    list_agents: ({ project }) => ({ agents: [declaration("direccion", { package: "business" }), ...(project === "p" ? [declaration("ventas", { own: false, own_scope: null, level: "repo" })] : [])], rechazados: [] }),
+    list_live_sessions: ({ project }) => (project === "p" ? [task, repoTask] : []),
+    load_session: ({ id }) => ({ ...WITH_TASK.load_session, id }),
+    // El motor lista a `direccion` y `ventas` del workspace y, en la carpeta, un `ventas` de su repo que tapa al
+    // del workspace; sus perfiles no traen `icon`.
+    list_agents: ({ project }) => ({ agents: [declaration("direccion", { package: "business" }), declaration("ventas", { package: "business" }), ...(project === "p" ? [declaration("ventas", { own: false, own_scope: null, level: "repo" })] : [])], rechazados: [] }),
     list_agent_profiles: () => ({ direccion: { display_name: null, background: null, veil: 0.82, provider: null, model: null, effort: null, hidden: false }, ventas: { display_name: null, background: null, veil: 0.82, provider: null, model: null, effort: null, hidden: false } }),
     list_agent_status: [],
     keep_awake_status: { mode: "agent", active: false, supported: true },
@@ -131,6 +133,14 @@ test("Desk with an engine that sends no icon: a task's card, its tab and the fol
   doc.querySelector('[data-sesion="s-dir"]').click();
   const tab = () => [...doc.querySelectorAll(':is([role="tab"], [data-preview-header] [role="button"])')].find((el) => el.textContent.includes("Plan del trimestre"));
   assert.ok(await until(() => painted(tab())?.face === "cloud"), "so does its tab");
+  // La tarea del `ventas` de repo: en su carpeta gana el del repo, que no declara ícono.
+  const repoCard = () => doc.querySelector('[data-sesion="s-ven"] [data-session-agent]');
+  assert.ok(await until(() => painted(repoCard())?.astro), "the repo «ventas» task card keeps the fallback");
+  assert.equal(painted(repoCard()).face, null, "not the workspace «ventas»'s face");
+  doc.querySelector('[data-sesion="s-ven"]').click();
+  const repoTab = () => [...doc.querySelectorAll(':is([role="tab"], [data-preview-header] [role="button"])')].find((el) => el.textContent.includes("Cotización del repo"));
+  assert.ok(await until(() => painted(repoTab())?.astro), "and so does its tab");
+  assert.equal(painted(repoTab()).face, null);
   // La vista de la carpeta: el `ventas` de su repo no toma la cara del `ventas` del workspace.
   for (let i = 0; i < 80 && !doc.querySelector('[data-folder-group="p"] [data-folder-open]'); i++) await new Promise((r) => setTimeout(r, 25));
   doc.querySelector('[data-folder-group="p"] [data-folder-open]').click();
@@ -140,7 +150,10 @@ test("Desk with an engine that sends no icon: a task's card, its tab and the fol
   agentsTab.click();
   const inFolder = (name) => [...doc.querySelectorAll("li > button")].find((b) => b.querySelector(".astro-face") && b.textContent.trim().startsWith(name));
   assert.ok(await until(() => painted(inFolder("direccion"))?.face === "cloud"), "the folder's agents: direccion's face");
-  const repoVentas = painted(inFolder("ventas"));
-  assert.ok(repoVentas?.astro && !repoVentas.face, "a repo «ventas» keeps the fallback, not the workspace one's face");
+  // La carpeta lista las dos declaraciones de `ventas`, cada una con la suya: la del workspace, su cara;
+  // la de su repo, el respaldo (no toma la del workspace por llamarse igual).
+  const ventas = () => [...doc.querySelectorAll("li > button")].filter((b) => b.querySelector(".astro-face") && b.textContent.trim().startsWith("ventas")).map(painted);
+  assert.ok(await until(() => ventas().length === 2), "both «ventas» declarations are listed");
+  assert.deepEqual(ventas().map((v) => (v.face ?? (v.astro ? "astro" : null))).sort(), ["astro", "bubble"], "the workspace one has its face, the repo one keeps the fallback");
   assert.deepEqual(failures(app), []);
 });

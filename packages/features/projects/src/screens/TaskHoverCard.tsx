@@ -118,7 +118,7 @@ export function TaskHoverCard(props: TaskHoverCardProps) {
             <AgentAvatar
               name={agente()}
               status={props.agentStatus ?? "asleep"}
-              icon={iconoDeAgente(agente(), props.agentProfile?.icon)}
+              icon={iconoDeAgente(agente(), props.agentProfile?.icon, props.folderId ?? props.task.folder)}
               size={14}
             />
             <span class="truncate">{displayName(agente(), props.agentProfile)}</span>
