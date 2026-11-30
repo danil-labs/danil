@@ -26,7 +26,7 @@ import AvisoDeCarpeta from "../shell/FolderNotice";
 import AvisoDeMaterial from "../shell/MaterialNotice";
 import TaskNotifier from "../shell/TaskNotifier";
 import AvisoDeVersion from "../shell/VersionNotice";
-import { CarrySheet, DeleteSpace, DeleteTaskDialog, HandoverDialog, Integraciones, Settings } from "./lazy-screens";
+import { CarrySheet, DeleteSpace, DeleteTaskDialog, HandoverDialog, Integraciones, Settings, WelcomeTour } from "./lazy-screens";
 import { Show, Suspense, batch, type Accessor, type JSX, type Setter } from "solid-js";
 
 
@@ -170,6 +170,11 @@ export function createPrincipal(deps: PrincipalDeps) {
           onDeleted={members => { if (target().workspace === workspaceActivo()) deletedTaskMembers(members); }}
           onClose={() => setDeleteTarget(null)} />
       )}</Show>
+
+      {/* Una vez por persona (identity), en web, `/m` y Desk: con un workspace abierto. */}
+      <Show when={workspaceActivo()}>
+        <Suspense fallback={null}><WelcomeTour /></Suspense>
+      </Show>
 
       <Show when={cierreSinGuardar()}>{(c) => (
         <UnsavedCloseDialog

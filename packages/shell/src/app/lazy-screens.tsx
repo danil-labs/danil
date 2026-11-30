@@ -36,3 +36,5 @@ export const VistaDeProyecto = lazy(() => import("../../../features/projects/src
 // Configuración solo se abre a pedido: no entra en la carga inicial.
 export const Settings = lazy(() => import("./settingsSlots"));
 export const DeleteSpace = lazy(() => import("../shell/DeleteSpace"));
+// La bienvenida de la primera vez: chunk aparte, solo se baja con un workspace abierto.
+export const WelcomeTour = lazy(() => import("../../../features/onboarding/src/screens/WelcomeTour"));
