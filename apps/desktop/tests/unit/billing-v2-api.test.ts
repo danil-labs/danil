@@ -171,10 +171,10 @@ test("only explicit promotion codes are sent for both checkout intents", async (
       return Response.json(fixture("checkout.created"));
     },
   }, null);
-  await api.checkout("team", 3, "upgrade", "business", "DANIL1MES");
-  await api.createOrganization("team", 3, "Org", "new", "business", "DANIL1MES");
+  await api.checkout("team", 3, "upgrade", "business", "PRUEBA-SINTETICA-0001");
+  await api.createOrganization("team", 3, "Org", "new", "business", "PRUEBA-SINTETICA-0001");
   await api.checkout("team", 3, "no-code");
-  assert.deepEqual(bodies.map(body => body.promotion_code), ["DANIL1MES", "DANIL1MES", undefined]);
+  assert.deepEqual(bodies.map(body => body.promotion_code), ["PRUEBA-SINTETICA-0001", "PRUEBA-SINTETICA-0001", undefined]);
   assert.deepEqual(bodies.map(body => body.intent), ["upgrade", "new_organization", "upgrade"]);
 });
 
