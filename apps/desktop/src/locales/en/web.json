@@ -276,5 +276,8 @@
   "web.billing_v2.error_network": "We could not reach Danil. Check your connection and try again.",
   "web.billing_v2.choose_type": "Choose your type",
   "web.billing_v2.type_hint_default": "Your team with its AI server, without an agent package. You can install agents any time.",
-  "web.billing_v2.type_hint_business": "Includes the business agents installed (sales, management, design, finance and HR). Same price and resources as Team."
+  "web.billing_v2.type_hint_business": "Includes the business agents installed (sales, management, design, finance and HR). Same price and resources as Team.",
+  "web.billing_v2.create_eyebrow": "Create workspace",
+  "web.billing_v2.create_title": "Choose your workspace plan",
+  "web.billing_v2.create_lead": "Pro is your personal workspace. Team creates a new organization for your team."
 }
