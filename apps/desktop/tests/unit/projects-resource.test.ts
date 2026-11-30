@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createEffect, createRoot, createSignal } from "solid-js";
-import { createResource } from "../../src/lib/resource.ts";
 import { createWakeScopedReadErrors } from "../../../../packages/features/projects/src/model/scoped-read-error.ts";
+import { PROJECTS_READ_TIMEOUT, type ProjectsScope, createProjectsStore as projectsStore } from "../../../../packages/features/projects/src/queries/store.ts";
 import { rereadProjectsCatalog } from "../../../../packages/features/workspaces/src/queries/reread-projects.ts";
-import { createProjectsStore as projectsStore, PROJECTS_READ_TIMEOUT, type ProjectsScope } from "../../../../packages/features/projects/src/queries/store.ts";
 import type { Project } from "../../src/lib/model.ts";
+import { createResource } from "../../src/lib/resource.ts";
 
 function createProjectsStore(deps: Parameters<typeof projectsStore>[0]) {
   return createRoot(dispose => { const store = projectsStore(deps); return { ...store, dispose: () => { store.dispose(); dispose(); } }; });
@@ -233,6 +233,42 @@ test("wake-scoped read errors suppress errors during starting, never flash pre-w
     setWorkspace("ws-1");
     generation = 2;
     assert.equal(readError(), null, "generation advance invalidates stale read error");
+    dispose();
+  });
+});
+
+test("a read rescoped when its workspace opens is told there and keeps its order and wake guards", () => {
+  createRoot((dispose) => {
+    const [machines, setMachines] = createSignal([{ id: "vm", local: false, wakes: true, on: true, power: "on" }]);
+    const [workspace, setWorkspace] = createSignal<string | null>(null);
+    let generation = 0;
+    const errors = createWakeScopedReadErrors({ machines, workspace, generation: () => generation });
+    const [readError, setReadError] = errors.createError();
+    const open = (id: string) => { setWorkspace(id); generation++; setReadError(null); };
+
+    // The startup read begins before any workspace is open; the list opens the first one meanwhile.
+    let startup = setReadError.begin();
+    open("ws-1");
+    setReadError.setFor(startup, "lost");
+    assert.equal(readError(), null, "opening a workspace invalidates the read as it began");
+    startup = setReadError.begin();
+    open("ws-1");
+    startup = setReadError.rescope(startup);
+    setReadError.setFor(startup, "startup failure");
+    assert.equal(readError(), "startup failure", "rescoped when the workspace opens, its failure is told there");
+
+    const moved = setReadError.rescope(setReadError.begin());
+    const newer = setReadError.begin();
+    setReadError.setFor(newer, "newer failure");
+    setReadError.setFor(moved, null);
+    assert.equal(readError(), "newer failure", "a read begun after the move still wins");
+
+    setMachines([{ id: "vm", local: false, wakes: true, on: false, power: "starting" }]);
+    const duringStarting = setReadError.begin();
+    setMachines([{ id: "vm", local: false, wakes: true, on: true, power: "on" }]);
+    open("ws-2");
+    setReadError.setFor(setReadError.rescope(duringStarting), "late timeout from starting");
+    assert.equal(readError(), null, "a read begun during starting stays discarded after on");
     dispose();
   });
 });
