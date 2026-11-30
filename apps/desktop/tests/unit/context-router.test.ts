@@ -1140,3 +1140,181 @@ test("Desk hides this machine (refuses: true) whenever it cannot run an org work
     cloudOnly.router.close();
   }
 });
+
+/**
+ * Desk con solo esta computadora, en el contexto `a` (organización `org`). El catálogo
+ * compartido de `same` (el workspace de la ventana) tiene `0g364n59`, y el de `other`,
+ * `s_other`. `engine` contesta las órdenes que no son de listado. Cada orden nativa queda
+ * en `nativeCalls` con la cabecera de workspace con que salió.
+ */
+function localCatalogRouter(engine: (command: string, args: Record<string, unknown>) => unknown, engineFeatures?: () => readonly string[]) {
+  const catalogs: Record<string, { version: number; spaces: { id: string; name: string; folders: string[] }[]; order: string[]; task_spaces: Record<string, string> }> = {
+    same: { version: 1, spaces: [{ id: "0g364n59", name: "General", folders: [] }], order: ["0g364n59"], task_spaces: {} },
+    other: { version: 1, spaces: [{ id: "s_other", name: "Ventas", folders: [] }], order: ["s_other"], task_spaces: {} },
+  };
+  const nativeCalls: { command: string; args: Record<string, unknown>; workspace: string | null }[] = [];
+  const fleet = new Fleet({
+    self: "local",
+    connect() {
+      return {
+        state: () => "offline", start() {}, close() {}, subscribe() {}, onState: () => () => {}, onEvents: () => () => {},
+        async call() { throw new Error("should not call remote"); },
+      } satisfies Link;
+    },
+  });
+  const router = createRouter({
+    self: "local",
+    fleet,
+    engineFeatures,
+    contextInfo: context => context === "a" ? { org: "org", plan: "teams" } : null,
+    readContextSpaces: async (context, organization, workspace) =>
+      context === "a" && organization === "org" ? catalogs[workspace] ?? null : null,
+    native: async (command, args, options) => {
+      const sent = (args ?? {}) as Record<string, unknown>;
+      nativeCalls.push({ command, args: sent, workspace: new Headers(options?.headers).get("x-terminus-workspace") });
+      if (command === "list_workspaces") {
+        return { workspaces: [{ id: "same", name: "Shared", account: { org: "org" } }, { id: "other", name: "Other", account: { org: "org" } }], active: "same" };
+      }
+      return engine(command, sent);
+    },
+  });
+  return { router, nativeCalls };
+}
+
+const UNKNOWN_COMMAND = (command: string) => ({ what: { clave: "shell.service.command" }, detail: command });
+/** El `Failure` del motor tal como lo pasa Tauri (`operation_failed` con `what`): `crates/existing-runtime/src/workspace/spaces.rs`. */
+const MISSING_SPACE = (id: string) => ({ what: { clave: "spaces.error.missing" }, detail: id });
+
+test("Desk creates a catalog space in its engine before clone_project, and falls back to space null only when that engine has no catalog", async () => {
+  const cases = [
+    // `machine_list` ya se leyó y el motor anuncia el catálogo.
+    { name: "announced", features: () => ["workspace_space_catalog_v1"], hasCatalog: true, ensured: true },
+    // Desk aún no leyó `machine_list` (o esa lectura falló): `[]` es «no se sabe», no «sin catálogo».
+    { name: "not read yet", features: () => [], hasCatalog: true, ensured: true },
+    // Un motor que anuncia sus funciones sin el catálogo: no se le pide `ensure`.
+    { name: "announced without catalog", features: () => ["chat_queue_v1"], hasCatalog: false, ensured: false },
+    // Sin `engineFeatures` (no se sabe) y un motor viejo que no conoce el comando.
+    { name: "old engine", features: undefined, hasCatalog: false, ensured: false },
+  ];
+  for (const { name, features, hasCatalog, ensured } of cases) {
+    const { router, nativeCalls } = localCatalogRouter((command, args) => {
+      if (command === "ensure_workspace_space") {
+        if (!hasCatalog) throw UNKNOWN_COMMAND(command);
+        return { id: args.id, name: args.name };
+      }
+      if (command === "clone_project") {
+        if (!ensured && args.space === "0g364n59") throw MISSING_SPACE("0g364n59");
+        return { id: "p-cloned", name: "repo" };
+      }
+      if (command === "move_task_to_space") {
+        if (!ensured && args.space === "0g364n59") throw MISSING_SPACE("0g364n59");
+        return null;
+      }
+      return null;
+    }, features);
+    try {
+      await router.handle("set_active_workspace", { id: "same" }, contextOptions("a"));
+      const cloned = await router.handle("clone_project", { url: "https://github.com/org/repo", workspace: "same", space: "0g364n59" }, contextOptions("a", "local")) as { id: string };
+      assert.equal(cloned.id, "p-cloned", name);
+      const ensures = nativeCalls.filter(c => c.command === "ensure_workspace_space");
+      const clones = nativeCalls.filter(c => c.command === "clone_project").map(c => c.args.space);
+      if (ensured) {
+        assert.deepEqual(ensures.map(c => [c.args, c.workspace]), [[{ id: "0g364n59", name: "General" }, "same"]], name);
+        assert.deepEqual(clones, ["0g364n59"], name);
+      } else {
+        assert.deepEqual(ensures.length, name === "announced without catalog" ? 0 : 1, name);
+        assert.deepEqual(clones, [null], `${name}: lo nuevo nace en el space por omisión sin pedirlo con un id que el motor no tiene`);
+        // Mover no se reescribe a `null`: el error sube.
+        await assert.rejects(router.handle("move_task_to_space", { id: "t1", space: "0g364n59" }, contextOptions("a", "local")), name);
+      }
+    } finally {
+      router.close();
+    }
+  }
+});
+
+test("Desk does not create in another space when ensure_workspace_space fails for another reason", async () => {
+  const storage = { what: { clave: "spaces.error.storage" }, detail: "disk full" };
+  const { router, nativeCalls } = localCatalogRouter((command) => {
+    if (command === "ensure_workspace_space") throw storage;
+    if (command === "clone_project") return { id: "p-cloned", name: "repo" };
+    return null;
+  }, () => ["workspace_space_catalog_v1"]);
+  try {
+    await router.handle("set_active_workspace", { id: "same" }, contextOptions("a"));
+    await assert.rejects(
+      router.handle("clone_project", { url: "https://github.com/org/repo", workspace: "same", space: "0g364n59" }, contextOptions("a", "local")),
+      (error: unknown) => error === storage,
+    );
+    assert.equal(nativeCalls.some(c => c.command === "clone_project"), false, "sin el space no se clona en el space por omisión");
+  } finally {
+    router.close();
+  }
+});
+
+test("Desk creates the catalog space in the target workspace, not in the window's", async () => {
+  const { router, nativeCalls } = localCatalogRouter((command, args) => {
+    if (command === "ensure_workspace_space") return { id: args.id, name: args.name };
+    if (command === "clone_project") return { id: "p-cloned", name: "repo" };
+    return null;
+  }, () => ["workspace_space_catalog_v1"]);
+  try {
+    // La ventana está en `same` (su cabecera la pone el contexto); lo nuevo va a `other`,
+    // eligiendo esta computadora y por la ruta de siempre.
+    await router.handle("set_active_workspace", { id: "same" }, contextOptions("a"));
+    for (const options of [contextOptions("a", "local"), contextOptions("a")]) {
+      nativeCalls.length = 0;
+      await router.handle("clone_project", { url: "https://github.com/org/repo", workspace: "other", space: "s_other" }, options);
+      const ensure = nativeCalls.find(c => c.command === "ensure_workspace_space");
+      assert.deepEqual(ensure && [ensure.args, ensure.workspace], [{ id: "s_other", name: "Ventas" }, "other"]);
+      assert.equal(nativeCalls.find(c => c.command === "clone_project")?.args.space, "s_other");
+    }
+  } finally {
+    router.close();
+  }
+});
+
+test("Desk retries a local creation once with space null only when its engine says the space is missing", async () => {
+  const sentSpaces: unknown[] = [];
+  const failure = { what: { clave: "projects.error.clone" }, detail: "auth" };
+  let fail: unknown = MISSING_SPACE("0g364n59");
+  const fleet = new Fleet({
+    self: "local",
+    connect() {
+      return {
+        state: () => "offline", start() {}, close() {}, subscribe() {}, onState: () => () => {}, onEvents: () => () => {},
+        async call() { throw new Error("should not call remote"); },
+      } satisfies Link;
+    },
+  });
+  const router = createRouter({
+    self: "local",
+    fleet,
+    native: async (command, args) => {
+      if (command === "list_workspaces") return { workspaces: [{ id: "ws-new", name: "New" }], active: "ws-new" };
+      if (command === "clone_project") {
+        const space = (args as { space?: unknown }).space;
+        sentSpaces.push(space);
+        if (space === "0g364n59") throw fail;
+        return { id: "p-cloned", name: "repo" };
+      }
+      if (command === "move_task_to_space") throw MISSING_SPACE("0g364n59");
+      return null;
+    },
+  });
+  const clone = () => router.handle("clone_project", { url: "https://github.com/org/repo", workspace: "ws-new", space: "0g364n59" }, { headers: { "x-terminus-machine": "local" } });
+  try {
+    await router.handle("list_workspaces");
+    assert.equal((await clone() as { id: string }).id, "p-cloned");
+    assert.deepEqual(sentSpaces, ["0g364n59", null]);
+    // Otro fallo del motor sube tal cual, sin un segundo intento en otro space.
+    fail = failure;
+    sentSpaces.length = 0;
+    await assert.rejects(clone(), (error: unknown) => error === failure);
+    assert.deepEqual(sentSpaces, ["0g364n59"]);
+    // Mover no se reescribe.
+    await assert.rejects(router.handle("move_task_to_space", { id: "t1", space: "0g364n59" }));
+  } finally {
+    router.close();
+  }
+});
