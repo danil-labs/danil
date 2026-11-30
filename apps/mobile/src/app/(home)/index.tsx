@@ -18,7 +18,9 @@ import {
 } from "../../lib/engine";
 import { failureKey } from "../../lib/failureNotice";
 import { HostError } from "../../lib/hosts";
-import { hasKey, t, w } from "../../lib/i18n";
+import { hasKey, lang, t, w } from "../../lib/i18n";
+import { storageNote } from "../../lib/storage";
+import { useStorageAlerts } from "../../ui/StorageNotice";
 import { useMachines } from "../../lib/machines";
 import { store } from "../../lib/store";
 import { spaceName, useWorkspaces } from "../../lib/workspaces";
@@ -76,6 +78,9 @@ export default function Home() {
   }, [params.folder, params.agent, params.host]);
 
   const host = hostsOfCurrent.find((h) => h.id === hostId) ?? preferred(hostsOfCurrent);
+  // El disco de la máquina elegida (`critical` o `full`), en las notas de arriba del cuadro: no tapa nada.
+  const storage = useStorageAlerts();
+  const storageLine = host && host.power() === "on" ? storageNote(storage[host.id], lang) : null;
   const folders = workspaceProjects(snapshot?.folders ?? [], space, host?.id);
   const target = folders.find((f) => f.id === folder) ?? folders[0] ?? null;
   const folderId = target?.id ?? "";
@@ -330,9 +335,10 @@ export default function Home() {
           <Text style={{ color: theme.text, fontSize: TEXT.lead, lineHeight: 21 }}>{pending}</Text>
         </View>
       ) : null}
-      {notice || note ? (
+      {notice || note || storageLine ? (
         <View style={styles.notes}>
           {notice ? <Text style={{ color: theme.textMuted, fontSize: TEXT.ui }}>{notice}</Text> : null}
+          {storageLine ? <Text testID={`storage-note-${storageLine.level}`} style={{ color: storageLine.level === "full" ? theme.error : theme.textMuted, fontSize: TEXT.ui }}>{storageLine.text}</Text> : null}
           {note ? <Text style={{ color: theme.error, fontSize: TEXT.ui }}>{note}</Text> : null}
         </View>
       ) : null}

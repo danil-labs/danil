@@ -9,6 +9,8 @@ Exporta desde `src/shell/index.ts`:
 - Estado de retorno y sesión: `accountReturn`, `sealFirstFreeWorkspace`, `noteFirstLoginSignedIn`.
 - Componentes de arranque y diálogo: `Lanzador` (`Launcher`), `MoveWorkspaceDialog`, `SessionGate`, `WindowControls`, `WorkspaceMarks`.
 
+- Disco de la máquina: `src/shell/storage-state.ts` deja el nivel en `features/machines/src/queries/storage-alerts.ts` con cada resumen; `src/shell/storage-notices.ts` decide dónde se dice. `warn`: el `Toast` de la pila (`src/shell/StorageNotice.tsx`), que se cierra. `critical` y `full`: el punto de «Máquinas» del riel (`src/shell/Storage.tsx`) y, por props al chat, la nota del compositor o la fase `no_space` de la tarea ([docs/API.md](../../docs/API.md) § «Disco de la máquina»).
+
 ## Qué consume
 - Compone los componentes y pantallas de las features (`@danil/features/*`).
 - `@danil/platform-client`, `@danil/engine-client`, `@danil/ui`, `@danil/session`, `@danil/host`.

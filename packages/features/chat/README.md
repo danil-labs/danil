@@ -11,6 +11,7 @@ Exporta desde `src/index.ts`:
 - Pantalla y componentes: `Chat`, `PendingHandoff`, `TaskLocation`, etc.
 
 - Adjuntos sin tope (#1322, #1326): `model/attachmentRoute.ts` (`caminoDeArchivo`: `bytes` hasta 11 MiB y tipo admitido, `partes` si la máquina anuncia `attachment_url_v1`, `actualizando` si no; `ATTACHMENT_URL_FEATURE`, `aceptaGrandes`) y `queries/largeAttachments.ts` (`createLargeAttachments`: sube por partes a S3 y la máquina lo trae; en Desk el `PUT` de cada parte lo hace el motor de la ventana con `attachment_upload_part`). `model/multipartUpload.ts` solo reexporta `packages/platform-client/src/multipartUpload.ts` (#1337). Llenar el disco dice «cuota de disco» (`chat.attachments.disk_full`), nunca «archivo demasiado grande».
+- Disco de la máquina (plan «disco lleno» E4): el chat no lee estado de máquinas. El shell le pasa `machineWait` con la fase `no_space` (`full` con turno vivo: `components/TurnStatus.tsx` dice «Tu máquina no tiene espacio. Estamos liberando espacio.» en lugar del indicador) y `diskNote` (`critical`, o `full` sin turno vivo: una `FailureNote` en el compositor, `screens/chat-composer.tsx`). Ver [docs/API.md](../../../docs/API.md) § «Disco de la máquina».
 
 ## Qué consume
 - `@danil/engine-client`, `@danil/platform-client`, `@danil/ui`.

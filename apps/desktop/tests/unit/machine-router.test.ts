@@ -374,6 +374,38 @@ test("by the relay every call says its workspace: making one its own included; t
   });
 });
 
+test("disk_full from the machine says «sin espacio» however the relay wraps it (plan disco lleno E4)", async () => {
+  const refusing = (code: string, detail: unknown) => {
+    const link = fakeLink({});
+    link.call = (id, command, workspace) => {
+      link.calls.push({ id, command, workspace, args: {} });
+      return Promise.reject({ code, detail });
+    };
+    return link;
+  };
+  const wrapped: [string, unknown][] = [
+    ["disk_full", { path: "/home/u/.danil-engine/operations/r.json", os_error: "Disk quota exceeded (os error 122)" }],
+    ["operation_failed", { what: { clave: "cli.error.disk_full" }, detail: "" }],
+    ["operation_failed", { code: "disk_full", detail: { path: "/x" } }],
+    ["command_failed", "disk_full"],
+  ];
+  for (const [code, detail] of wrapped) {
+    const { router } = setup({ cmp_vm: refusing(code, detail) });
+    await router.handle("list_workspaces");
+    await assert.rejects(router.handle("rename_session", { project: "p1", id: "cmp_vm~t1", title: "x" }, on("cmp_vm")), (e: { what: unknown }) => {
+      assert.deepEqual(e.what, { clave: "shell.machines.storage.full" }, `${code} ${JSON.stringify(detail)}`);
+      return true;
+    });
+  }
+  // Un fallo de allá sin frase sigue siendo el genérico.
+  const other = setup({ cmp_vm: refusing("operation_failed", { code: "io" }) });
+  await other.router.handle("list_workspaces");
+  await assert.rejects(other.router.handle("rename_session", { project: "p1", id: "cmp_vm~t1", title: "x" }, on("cmp_vm")), (e: { what: unknown }) => {
+    assert.deepEqual(e.what, { clave: "shell.service.failed" });
+    return true;
+  });
+});
+
 test("set_session_provider de una tarea de la VM llega a su motor con su workspace y no toca el de esta ventana", async () => {
   const vm = fakeLink({ set_session_provider: null });
   const { router, native } = setup({ cmp_vm: vm });

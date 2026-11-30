@@ -9,6 +9,7 @@ import { listen } from "../../../host/src/serviceEvents.ts";
 import { prosaDe } from "../../../ui/src/Failure";
 import type { Power, TaskLookup } from "./MachineCard";
 import { USAGE_FEATURE, hasUsage, remember, worst } from "./machineUsage";
+import { noteStorage } from "../../../features/machines/src/queries/storage-alerts";
 import type { Almacen, Machine, Summary, TareaConPeso, Target } from "./storage-model";
 import { fleetMachines, machineName } from "./storage-model";
 
@@ -94,6 +95,8 @@ export function createStorageState(props: StorageProps) {
         headers: { "x-terminus-machine": m.id },
       });
       remember(m.id, startup.machine_resources);
+      // El nivel de disco va a la pila y a la tarea; de una copia (apagada) no se avisa.
+      noteStorage(m.id, startup.cached_at == null ? startup.machine_resources : null);
       if (valid()) setSummaries((prev) => ({ ...prev, [m.id]: {
         resources: startup.machine_resources, workspaceName: startup.workspaces?.find((w) => w.id === workspace)?.name, loading: false,
         cachedAt: startup.cached_at, stale: startup.cached_at != null || undefined,
@@ -329,6 +332,7 @@ export function createStorageState(props: StorageProps) {
         if (!alive || disposed || context !== generation || workspace !== props.workspace || request !== inventoryRequest) return;
         for (const m of list) {
           if (m.on || (!inventory().find((old) => old.id === m.id)?.on && !summaries()[m.id]?.loading)) continue;
+          noteStorage(m.id, null);
           summaryRequests.set(m.id, (summaryRequests.get(m.id) ?? 0) + 1);
           setSummaries((prev) => ({ ...prev, [m.id]: { ...prev[m.id], loading: false, stale: true } }));
           if (m.id === machine()) {

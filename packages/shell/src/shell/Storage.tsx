@@ -14,6 +14,7 @@ import { createStorageTasks } from "./storage-tasks";
 import { createStorageRows } from "./StorageRows";
 import { createDiskView } from "./StorageDiskView";
 import { RefreshSpinner } from "../../../ui/src/Spinner";
+import { storageNoticeText, worstStorageOn } from "./storage-notices";
 
 export default function Almacenamiento(props: StorageProps) {
   const s = createStorageState(props);
@@ -24,7 +25,14 @@ export default function Almacenamiento(props: StorageProps) {
   const { DiskView } = createDiskView(props, s, k, rows);
 
   const lookup: TaskLookup = (session) => props.lookup?.(session);
+  /** `critical` o `full` en alguna máquina encendida: el punto rojo y el aviso en el título, sin tapar nada. */
+  const disco = () => {
+    const w = worstStorageOn();
+    return w && w.notice.level !== "warn" ? w : null;
+  };
   const triggerTitle = () => {
+    const d = disco();
+    if (d) return `${storageNoticeText(d.notice)} · ${d.name}`;
     const p = pressure();
     if (!p) return t("shell.machine_panel.title");
     return p.level === "critical"
@@ -57,6 +65,7 @@ export default function Almacenamiento(props: StorageProps) {
             aria-label={t("shell.machine_panel.title")}
             title={triggerTitle()}
             data-machine-pressure={pressure()?.level}
+            data-storage-level={disco()?.notice.level}
           >
             <Server
               size={props.vertical ? 16 : 12}
@@ -65,11 +74,11 @@ export default function Almacenamiento(props: StorageProps) {
             />
             <Show when={!props.vertical}><span>{t("shell.machine_panel.title")}</span></Show>
             {/* Como el punto de «mantener despierta» en el avatar: sin presión, nada. */}
-            <Show when={pressure()}>
-              {(p) => (
+            <Show when={disco() ? "critical" : pressure()?.level}>
+              {(level) => (
                 <span aria-hidden class={cn(
                   "pointer-events-none absolute top-1 right-1 size-2 rounded-full border-2 border-surface-raised",
-                  p().level === "critical" ? "bg-error-strong" : "bg-warning-strong",
+                  level() === "critical" ? "bg-error-strong" : "bg-warning-strong",
                 )} />
               )}
             </Show>

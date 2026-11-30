@@ -1,5 +1,6 @@
 import { clavesConocidas, t } from "./i18n.ts";
 import { prosa, type Prosa } from "./prose.ts";
+import { STORAGE_NOTICE_KEYS, isDiskFull } from "./disk-space.ts";
 
 export type Failure = { what: Prosa; detail: string };
 
@@ -8,6 +9,8 @@ const record = (e: unknown): e is Record<string, unknown> => e !== null && typeo
 const readable = (e: unknown): e is string =>
   typeof e === "string" && e.trim().length > 0 && !/\[object \w+\]/.test(e);
 const whatOf = (e: unknown): unknown => {
+  // Sin espacio se dice igual venga como venga (`{ code }`, envuelto por el proxy o el relay).
+  if (isDiskFull(e)) return { clave: STORAGE_NOTICE_KEYS.full };
   if (typeof e === "string" && clavesConocidas().has(`cli.error.${e}`)) return { clave: `cli.error.${e}` };
   if (!record(e)) return e;
   if ("what" in e) return e.what;

@@ -1,4 +1,5 @@
 {
+  "cli.error.disk_full": "Tu máquina no tiene espacio. Estamos liberando espacio.",
   "cli.error.handler_identity_mismatch": "La identidad del encargado cambió. Restaura la identidad y la fuente originales o inicia otra tarea.",
   "cli.error.handler_snapshot_unstable": "La carpeta del encargado cambió en cada lectura. Vuelve a enviar cuando deje de cambiar.",
   "cli.error.handler_definition_modified": "La carpeta del encargado cambió durante un turno: está en cuarentena. Restaura la carpeta o la persona ejecuta terminus handler release.",

@@ -159,6 +159,8 @@ const es = {
   "storage.loading": "Consultando disco…",
   "storage.error": "No se pudo medir. Vuelve a intentarlo.",
   "storage.unavailable": "Capacidad del disco no disponible",
+  // Un fallo `disk_full` del motor (`failureKey`): la misma frase que la ventana (`WORDS`).
+  "shell.machines.storage.full": word("es", "shell.machines.storage.full"),
   "storage.volume": "Volumen de datos del motor",
   "storage.disk": "{used} ocupados · {free} libres de {total}",
   "storage.available": "{size} disponibles para tu usuario",
@@ -895,6 +897,7 @@ const en: Record<Key, string> = {
   "storage.loading": "Reading disk…",
   "storage.error": "Could not measure. Try again.",
   "storage.unavailable": "Disk capacity unavailable",
+  "shell.machines.storage.full": word("en", "shell.machines.storage.full"),
   "storage.volume": "Engine data volume",
   "storage.disk": "{used} used · {free} free of {total}",
   "storage.available": "{size} available to your user",

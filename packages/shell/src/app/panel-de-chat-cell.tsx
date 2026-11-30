@@ -26,6 +26,7 @@ import { type Lectura } from "../../../features/chat/src/model/threadWindow.ts";
 import { openChatVisual, readChatVisual } from "../../../features/chat/src/queries/readVisual";
 import { activeWorkspaceContext, displayWorkspaceContext } from "../../../session/src/workspace-context";
 import { resolveActivePlatformContext } from "../shell/session-groups";
+import { createDiskForChat } from "../shell/storage-notices";
 import { type createPanelDeChatParts as T_createPanelDeChatParts } from "./panel-de-chat-parts.tsx";
 import { type createPanelDeChatState as T_createPanelDeChatState } from "./panel-de-chat-state.ts";
 import { type createCloneFolder, type createCloneFolder as T_createCloneFolder, type createDeskStrip as T_createDeskStrip, type createSessionMutations, type createWorkspaceSession } from "../../../features/projects/src";
@@ -51,6 +52,7 @@ export type PanelDeChatCellDeps = { grandesEn: (options: { headers: Record<strin
 /** Movido tal cual de packages/shell/src/app/App.tsx (líneas 170–508, tarea 2.5). Lo que usaba del cuerpo de App llega por `deps`. */
 export function createPanelDeChatCell(deps: PanelDeChatCellDeps) {
   const { grandesEn, subirGrande, CarryOriginLabel, CarryProgress, createFreeRouterConsent, renderAvatar, renderPdf, AgentPageTasks, BaseBranchPicker, RecentAgentChats, ResumeTask, SelectorDeProyecto, TaskFilesRow, abrirPorRel, abrirSesion, abrirTraer, adjuntarFuente, agent, agents, agregarArchivos, alMargen, anchoDeArchivos, anchoDelArbol, archivos, archivosDeTarea, arrancando, avisarDeLosArboles, borrador, bringHereLabel, busy, cambiarRama, canBringHere, cancelarPregunta, cargandoHilo, cargarAntiguos, carpetasDeTerminal, carryModule, carryOrigin, catalogos, cerrarAlMargen, chooseEffort, claveAbierta, cliCommands, cola, compacta, composer, conAntiguos, conRecientes, contexto, conversationScope, createdTasks, deleteTask, desdeDeTurno, detener, detenerYEnviar, displayName, documentosEn, draftBases, draftMachine, draftMachineOn, drafts, editarEncolado, effort, elegirModelo, elegirModo, enFondo, enviarDeLaCola, esRemota, esperaMaquinaEn, esperando, estadoAntiguos, estadoDePanelDeChat, etaparSesion, filaDe, forkDesde, guardarLectura, handoff, handoffAt, inlineDeps, injecting, input, machineOf, mandar, mandarCola, mandarTexto, materialPendiente, materialTarget, mentionSources, miniaturaDeAdjunto, model, models, modo, modos, moverSesion, navigateMentionHistory, opcionesDeAdjunto, paneles, pasarAlHilo, pegarImagen, perfilDePanelDeChat, permissionError, permissions, placeCandidates, porContestar, previewDeAdjunto, project, projectList, quitarEncolado, quitarFuente, razonDeLaCola, recipientCandidates, refreshFolder, refreshTaskCandidates, reintentar, reintento, renombrarSesion, responder, responderPermiso, respondiendoPermiso, rosterDelProyecto, saveDraftConfiguration, senderTaskId, sesionesConEstado, sessionId, setAnchoDeArchivos, setAnchoDelArbol, setArchivos, setDraftBases, setError, setHablandoCon, setInput, setSettings, setThreadSearchTargets, sideCommand, skills, superficie, tareaDelRiel, taskCandidates, taskMaterialOptions, taskQueues, taskSources, teclearAlComando, terminales, threadTitle, threads, traer, ubicacionDePanelDeChat, ventana, vivas } = deps;
+  const disco = createDiskForChat({ machineOf, draftMachine, vivas });
   const PanelDeChat = (pp: {
     sesion: string | null;
     /** El proyecto de esa tarea. `null` en la ventana en blanco, que no tiene. */
@@ -261,7 +263,8 @@ export function createPanelDeChatCell(deps: PanelDeChatCellDeps) {
         onReintentar={() => void reintentar()}
         reintento={reintento()?.session === pp.sesion ? reintento() : null}
         enFondo={enFondo().includes(pp.sesion ?? "")}
-        machineWait={esperaMaquinaEn(pp.sesion)}
+        machineWait={esperaMaquinaEn(pp.sesion) ?? disco.machineWaitOf(pp.sesion)}
+        diskNote={disco.composerNoteOf(pp.sesion)}
         inicioDelTurno={desdeDeTurno()[pp.sesion ?? ""] ?? null}
         terminal={terminales()[claveDelHilo()] ?? null}
         carpetaDeTerminal={carpetasDeTerminal()[pp.sesion ?? ""] ?? null}

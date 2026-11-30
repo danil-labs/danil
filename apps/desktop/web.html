@@ -2,7 +2,7 @@
 <html lang="es">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <!-- The window's policy (index.html) without the Tauri schemes. connect-src
          gets the required HTTPS edge origin at build time in vite.config.ts,
          which also writes this policy plus frame-ancestors 'none' to
@@ -41,6 +41,34 @@
       [data-theme="dark"][data-dark-style="graphite"] { background-color: #111113; }
       [data-theme="light"][data-light-style="graphite"] { background-color: #f4f4f5; }
       [data-marco-de-carga] { height: 100%; }
+      /* App instalada en iPhone y iPad (iOS/iPadOS 26+): abre a pantalla completa
+         y el sistema desenfoca la franja de arriba sobre lo que haya debajo; ni
+         theme-color ni apple-mobile-web-app-status-bar-style lo cambian. Lo que
+         la deja lisa es un elemento fijo de color sólido pegado arriba (al menos
+         6 px de alto, 80 % del ancho y a menos de 4 px del borde). La banda tiene
+         el color del marco de la ventana y el contenido empieza debajo de ella.
+         `viewport-fit=cover` hace que env(safe-area-inset-top) dé la altura real.
+         Fuera de la app instalada no se muestra. */
+      .pwa-status-band { display: none; }
+      @media (display-mode: standalone) {
+        :root { --pwa-status-band: max(env(safe-area-inset-top, 0px), 24px); }
+        #root { box-sizing: border-box; padding-top: var(--pwa-status-band); }
+        .pwa-status-band {
+          display: block;
+          position: fixed;
+          top: 0;
+          left: 0;
+          right: 0;
+          z-index: 2147483647;
+          height: var(--pwa-status-band);
+          pointer-events: none;
+          background: var(--color-neutral-200, #e2e4ee);
+        }
+        /* En oscuro la franja de la ventana es el fondo bajo un velo negro de 0,3. */
+        [data-theme="dark"] .pwa-status-band {
+          background: color-mix(in srgb, var(--color-bg, #111113) 70%, #000);
+        }
+      }
       .marco {
         --marco-bg: #f9f9f9;
         --marco-surface: #ffffff;
@@ -405,6 +433,7 @@
         </div>
       </div>
     </template>
+    <div class="pwa-status-band" aria-hidden="true"></div>
     <div id="root"></div>
     <script>
       (function () {
