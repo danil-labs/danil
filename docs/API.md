@@ -30,6 +30,7 @@ reexportación para `apps/mobile` y pruebas heredadas.
 | `cancelEdgeWrites()` aborta las escrituras en curso al cambiar de organización o workspace. | `src/client.ts:25-28`; lo llaman `selectOrganization` (`src/identity.ts:28-29`) y `selectWorkspace` (`src/workspaces.ts:68-69`) |
 | Web: `platformFetch` añade `X-Danil-Session` (el grupo activo, `setEdgeContext`) a toda ruta `/v1/` con organización. | `src/client.ts:142-164` |
 | Rutas sin organización (no llevan `X-Danil-Session`). | `contextFree`, `src/client.ts:131-139` |
+| Subidas de archivos de tareas (`/v1/workspaces/{id}/uploads…`): el transporte añade `X-Danil-Workspace` con el id de la ruta, para que el encabezado nunca contradiga la ruta. Web: `uploadWorkspaceOf` (`src/uploads.ts`) en `packages/session/src/web-session-contexts.ts`; Desk: `upload_workspace` en Rust (`apps/desktop/src-tauri/src/extracted/desk_auth/session.rs`). | #1322 (`6761f6ea`) |
 | Web (cookie + CSRF): `edgeTransport` usa `credentials: "include"` y pide `X-CSRF-Token` a `identity/csrf` antes de cada escritura; `edgeIdentity` expone `loginUrl`, `me` y `logout`. | `src/edge.ts:35-69`, `:96-115` |
 | Lectura compartida: una lectura en curso, o de hace menos de 3 s, sirve a todos; un fallo no se guarda; `invalidate()` tras escribir. | `src/shared-read.ts` (`SHARED_READ_FRESH_MS`, `sharedRead`, `sharedReads`) |
 | Idempotencia: `newIdempotencyKey()` genera una llave (`crypto.randomUUID()`) por operación lógica y `withIdempotencyKey(headers, key?)` pone `Idempotency-Key` salvo que ya venga (sin distinguir mayúsculas). | `src/idempotency.ts:7`, `:10-12` |
@@ -100,6 +101,58 @@ Desk las admite en su lista cerrada (`apps/desktop/src-tauri/src/extracted/desk_
 una `\`, si el primer segmento no es `.agents` o si hay un segmento vacío, `.` o `..`. `workspaces` valida la misma
 ruta por su cuenta (`src/workspace-agents.ts`, `agentsPathFrom`).
 
+#### Subidas de archivos de tareas (`src/uploads.ts`, `src/multipartUpload.ts`, `src/partsDownload.ts`)
+
+Contrato `terminus-workspace` `docs/plans/2026-11-29-archivos-sin-limite.md` (#1322 `6761f6ea`, #1324
+`303d48a3`, #1326 `9df3cc2f`, #1328 `a2ffc24f`, #1337 `f313363a`). Los archivos de las tareas **no tienen tope
+de tamaño**: solo cuenta la cuota de disco del plan. Por el borde solo pasan JSON pequeños; los bytes van
+directo a S3 con URL prefirmadas, que nunca se registran (llevan firma).
+
+| Método y ruta | Función de `uploadsClient(send, workspace)` | Qué entiende |
+|---|---|---|
+| `POST /v1/workspaces/{id}/uploads` `{ name, size, content_type? }` | `create` → `Upload` (`id`, `part_size`, `part_count`, `expires_at`) | Reintenta 404, 429, 501 y 503 con **cualquier** `code` y la misma `Idempotency-Key` hasta `createBudgetMs` (20 s); si se agota, `UploadsUnavailable` (aviso, no error, regla 10). |
+| `POST /v1/workspaces/{id}/uploads/{upload}/parts` `{ part_numbers }` | `parts` → `[{ part_number, url, expires_at }]` | Solo acepta URL `https://`. |
+| `GET /v1/workspaces/{id}/uploads/{upload}` | `status` → `{ upload, parts }` | `null` si la subida venció o se abortó (404). |
+| `POST /v1/workspaces/{id}/uploads/{upload}/complete` | `complete` → `{ name, size, url, expires_at }` (URL GET) | `409 upload_incomplete` lanza `UploadIncomplete` con `missing`. |
+| `DELETE /v1/workspaces/{id}/uploads/{upload}` | `abort` | Sin reintento; un fallo se ignora. |
+
+- `{id}` es el id de cuenta del workspace (decimal, `ACCOUNT_ID`); `accountWorkspaceOf(context, engineWorkspace)`
+  lo saca de `sessionWorkspaceCatalog`. `{upload}` es opaco (`[A-Za-z0-9_-]`, hasta 8192, #1324).
+  `isUploadRoute(method, path)` describe las cinco rutas y `edgeUploadSend(context)` es el transporte por
+  `edgeFetch` (web y Desk, por `danil_edge_fetch`).
+- Desk las admite en su lista cerrada (`apps/desktop/src-tauri/src/extracted/desk_auth/session.rs`, `allowed`:
+  `numeric_id` y `upload_id`).
+- `putUploadPart(url, blob, onProgress, signal)` sube una parte desde el navegador con `XMLHttpRequest` (por el
+  progreso) y devuelve el `ETag`; un 403 de S3 es `PartPutFailure.expired` (URL vencida).
+- `uploadMultipart(file, workspace, ports, options)` (`src/multipartUpload.ts`, movido de `features/chat` en #1337;
+  `packages/features/chat/src/model/multipartUpload.ts` solo lo reexporta): 4 partes a la vez, 5 reintentos por parte
+  con espera creciente, URL nueva sin gastar reintento si vence, y reanudación por `resumeKey` (workspace, tamaño,
+  `lastModified` y nombre) con lo que diga `status`. Nunca lee el archivo entero (`slice()` por parte). Cancelar
+  aborta la subida en el servidor.
+- `fetchToMachine(file, project, ports)` pide al motor de la tarea que baje la URL GET a `<workspace>/attachments/`
+  (`attachment_fetch_start`, `…_status` cada 700 ms, `…_cancel`; extensión `attachment_url_v1`) y devuelve la ruta.
+  `FetchFailure.detail` es el del motor: `disk_quota_exceeded` se muestra como «cuota de disco»
+  (`chat.attachments.disk_full`, `packages/features/chat/src/queries/largeAttachments.ts`), nunca como «archivo
+  demasiado grande».
+- Descargas sin tope (`src/partsDownload.ts`, #1337): `uploadFromEngine(file, workspace, api, upload)` usa el mismo
+  `uploadMultipart`, pero el `PUT` de cada parte lo hace el motor de la máquina de la tarea (`enginePut`: orden
+  `artifact_upload_part` o `tree_upload_part`, extensión `download_url_v1`, `DOWNLOAD_URL_FEATURE`) y quien mira
+  baja de la URL GET de `complete`. `file_changed`, `range_out_of_file` y `url_not_allowed` no se reintentan; si falla,
+  la subida se aborta. La orquestación está en `packages/host/src/large-download.ts` (`downloadThroughMachine`,
+  `saveFromUrl`: `<a download>` en web y `/m`, `open_external` en Desk) y `packages/host/src/tree-download.ts`.
+
+Cuándo se usa cada camino:
+
+| Qué | Hasta aquí, como antes | Arriba (o de otro tipo) | Dónde |
+|---|---|---|---|
+| Adjuntar desde el navegador | ≤ 11 MiB (`MAX_UPLOAD_BYTES`) y de un tipo admitido: `guardar_adjunto` | Por partes a S3 y `attachment_fetch_*`, si la máquina anuncia `attachment_url_v1`; si no, aviso «se está actualizando» por archivo | `packages/features/chat/src/model/attachmentRoute.ts` (`caminoDeArchivo`); en `/m`, `apps/mobile/src/lib/largeAttachments.ts` (#1328) |
+| Descargar un artefacto de otra máquina o de la web | ≤ 256 MiB (`IN_MEMORY_DOWNLOAD_BYTES`): `artifact_read_part` en memoria | `artifact_upload_part` por S3 | `packages/features/artifacts/src/model/download.ts`, `screens/PreviewActions.ts` |
+| Descargar un archivo del árbol | ≤ 200 MiB (`MAX_TREE_FILE_BYTES`, `packages/engine-client/src/treeParts.ts`): `tree_read_part` | `tree_upload_part` por S3 (tras `tree_file_too_large`) | `packages/host/src/tree-download.ts` (`descargar`), visor de `features/code` y `features/viewers` |
+
+Sin `download_url_v1`, la descarga grande dice que la máquina se está actualizando
+(`LargeDownloadError("download_machine_updating")`): `engineUploadsParts` lo sabe mandando la orden con una URL
+que ningún motor acepta, sin mover bytes.
+
 #### machines (`src/machines.ts`, `src/capabilities.ts`)
 
 Es el único cliente de máquinas (plan front-move 3.2). `machinesClient(config)` (`src/machines.ts:112`)
@@ -126,18 +179,25 @@ La lista compartida por contexto vive en `packages/features/machines/src/queries
 
 | Método y ruta | Función | Línea |
 |---|---|---|
-| `GET /v1/credits/balance` | `readCreditsBalance` (Desk), `billingV2().balance`, `scopedCreditsRead` (web, por contexto, 30 s, exige el eco `X-Danil-Session-Applied[-Org]`) | `src/treasury.ts`: 18, 21, 70-74, 110-127 |
-| `GET /v1/billing/catalog` | `billingV2().catalog` | `src/treasury.ts`: 64 |
-| `GET /v1/billing/organization` | `billingV2().organization` | `src/treasury.ts`: 65-69 |
-| `GET /v1/credits/transactions[?cursor=]` | `billingV2().transactions` | `src/treasury.ts`: 75 |
-| `POST /v1/billing/checkout-sessions` | `checkout` (`intent: "upgrade"`), `createOrganization` (`intent: "new_organization"`) | `src/treasury.ts`: 76-82 |
-| `GET /v1/billing/checkout-sessions/{id}` | `checkoutStatus` | `src/treasury.ts`: 83-87 |
-| `POST /v1/credits/purchases` · `GET /v1/credits/purchases/{id}` | `purchase`, `purchaseStatus` | `src/treasury.ts`: 88-93 |
-| `POST /v1/billing/portal-sessions` | `portal` | `src/treasury.ts`: 94 |
+| `GET /v1/credits/balance` | `readCreditsBalance` (Desk), `billingV2().balance`, `scopedCreditsRead` (web, por contexto, 30 s, exige el eco `X-Danil-Session-Applied[-Org]`) | `src/treasury.ts`: 20, 23, 72-76, 112-129 |
+| `GET /v1/billing/catalog` | `billingV2().catalog` | `src/treasury.ts`: 66 |
+| `GET /v1/billing/organization` | `billingV2().organization` | `src/treasury.ts`: 67-71 |
+| `GET /v1/credits/transactions[?cursor=]` | `billingV2().transactions` | `src/treasury.ts`: 77 |
+| `POST /v1/billing/checkout-sessions` | `checkout` (`intent: "upgrade"`), `createOrganization` (`intent: "new_organization"`, D-P15) | `src/treasury.ts`: 78-84 |
+| `GET /v1/billing/checkout-sessions/{id}` | `checkoutStatus` | `src/treasury.ts`: 85-89 |
+| `POST /v1/credits/purchases` · `GET /v1/credits/purchases/{id}` | `purchase`, `purchaseStatus` | `src/treasury.ts`: 90-95 |
+| `POST /v1/billing/portal-sessions` | `portal` | `src/treasury.ts`: 96 |
 
 Las respuestas se validan con `zod` comprobado contra `src/generated/billing.ts` mediante `fits<C>()`
-(`src/treasury.ts:30-44`). `billingV2` añade `/v1/` e `Idempotency-Key` en cada escritura (`:59-61`).
-El estado de retorno web de `/billing` vive en `src/billing-route.ts`.
+(`src/treasury.ts:25-46`). `billingV2` añade `/v1/` e `Idempotency-Key` en cada escritura (`:61-63`).
+Lo que la página de planes solo muestra (`seats_included`, `included_credits`, `resource_spec.ram_mib`) se lee
+con `catch`: un valor raro lo oculta de la tarjeta y nunca tumba el catálogo (#1331 `06c03e0f`, `:42`).
+El estado de retorno web de `/billing` vive en `src/billing-route.ts`; la página, en
+`packages/session/src/BillingPageView.tsx` y `BillingPlan.tsx`. Un fallo del checkout se traduce por el `code` del
+borde o de treasury (`CODE_MESSAGES` en `packages/session/src/BillingPlan.tsx`: `invalid_session`,
+`billing_unavailable`, `organization_reservation_limit_reached`, `idempotency_key_reused`,
+`subscription_already_active`, `catalog_version_stale`, `plan_not_sellable`…) y, si no lo reconoce, por el estado
+HTTP (401 sesión, 403 sin permiso, 429, ≥ 500, `TypeError` = sin red); el genérico queda al final (#1334 `4bc2a9b7`).
 
 #### idempotency (`src/idempotency.ts`)
 
@@ -247,6 +307,26 @@ Tras F4.4, `engine-client` ya no importa de `apps/desktop/src/lib/`: consume
   genérico. No hay `contract/`, `src/generated/` ni `CONTRACT_HASH`, y el R7 de `verify-front` pasa
   porque no encuentra `generated/contract.ts` (`scripts/verify-front/r7-r8.mjs`).
 - Cliente tipado y generado del manifiesto: **propuesta** (plan front-move 4.2).
+
+### Extensiones fuera de la huella
+
+Las órdenes aditivas del motor viven en `apps/desktop/src-tauri/crates/engine-protocol/extensions/*.json`
+(lista `EXTENSIONS` en `crates/engine-protocol/src/lib.rs`): no entran en el hash del contrato
+(`status.contract`), la ventana las despacha igual y, con un motor que no las conoce, la orden falla sola y la
+función se apaga. Las de archivos sin tope:
+
+| Extensión (`features`) | Órdenes | Qué hacen |
+|---|---|---|
+| `attachment_url_v1` (#1322, #1326) | `attachment_fetch_start { url, nombre, size?, project? }`, `attachment_fetch_status { id }`, `attachment_fetch_cancel { id }`, `attachment_upload_part { path, offset, length, url }` | El motor baja en segundo plano una URL GET prefirmada del bucket de subidas (`danil-task-uploads-*`) a `<workspace>/attachments/<id>/`, y sube un tramo de un archivo de su disco a una URL PUT prefirmada (Desk sube así sus adjuntos). Solo https a esos hosts, sin redirecciones; el único límite es el disco (`disk_quota_exceeded`). |
+| `download_url_v1` (#1337) | `artifact_upload_part { referencia, offset, length, url }`, `tree_upload_part { project, session, tree, path, offset, length, url, revision }` | El motor sube un tramo de una versión sellada de un artefacto o de un archivo del árbol directo a una URL PUT prefirmada del mismo bucket, en streaming y con 3 reintentos ante 5xx o cortes. Mismo filtro de hosts (`url_not_allowed`). |
+
+- Las seis están en la lista cerrada del teléfono y del relay (`APP_READS`, `packages/engine-client/src/commands.ts`);
+  las que usa `/m` están anotadas en `apps/mobile/docs/mobile.md`.
+- Los tres `*_upload_part` llevan el plazo largo de la flota, no el de una acción (`SLOW_ACTIONS` y `deadlineOf` en
+  `packages/features/machines/src/model/fleet/deadlines.ts`, usado por `fleet.ts`); `artifact_upload_part` y
+  `tree_upload_part` además son pasivos (`PASSIVE`: no encienden una VM apagada; fallan con `machine_off`).
+- Quien llama sabe si la máquina las tiene por `features` de la fila de máquina (`aceptaGrandes`,
+  `ATTACHMENT_URL_FEATURE`) o probando la orden (`engineUploadsParts`, `packages/host/src/large-download.ts`).
 
 ### Comandos por paquete
 
