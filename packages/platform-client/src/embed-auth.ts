@@ -105,6 +105,7 @@ export function refreshEmbedToken(edgeOrigin: string, request: typeof fetch = fe
           Accept: "application/json",
         },
         body: JSON.stringify({
+          grant_type: "refresh_token",
           client_id: EMBED_CLIENT_ID,
           refresh_token: tokenToUse,
         }),
@@ -268,6 +269,7 @@ export async function startEmbedPopupLogin(
       Accept: "application/json",
     },
     body: JSON.stringify({
+      grant_type: "authorization_code",
       client_id: EMBED_CLIENT_ID,
       code,
       code_verifier: verifier,

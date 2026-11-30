@@ -42,6 +42,10 @@ test("edgeTransport in embed mode uses Bearer token, skips CSRF, refreshes once 
       const auth = new Headers(init?.headers).get("authorization");
       seen.push({ url, method, auth, creds: init?.credentials });
       if (url === `${EDGE}/v1/identity/desk/refresh`) {
+        const body = JSON.parse(String(init?.body ?? "{}")) as { grant_type?: string; client_id?: string; refresh_token?: string };
+        assert.equal(body.grant_type, "refresh_token");
+        assert.equal(body.client_id, "danil-desktop");
+        assert.equal(body.refresh_token, "ref_1");
         refreshed = true;
         return Response.json({ access_token: "tok_new", refresh_token: "ref_2", expires_in: 3600 });
       }
