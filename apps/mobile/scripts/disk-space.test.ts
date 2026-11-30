@@ -1,15 +1,16 @@
 /**
- * El disco de la máquina en el teléfono (plan «disco lleno» E4): el nivel
- * opcional `storage.level` (E2.4) y el fallo `disk_full` (E2.1), simulados con
- * la forma del plan porque el motor todavía no los publica.
+ * El disco de la máquina en el teléfono (plan «disco lleno» E4): el campo
+ * opcional `storage_status` (E2.4, plan #480) y el fallo `disk_full` (E2.1),
+ * simulados con la forma del plan porque el motor todavía no los publica.
+ * `i18n.ts` trae `expo-localization` y no se carga en Node: lo que se afirma es
+ * el texto que pintan las pantallas, que sale de `storageText` y `storageNote`.
  */
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { DISK_FULL_KEY, STORAGE_NOTICE_KEYS, storageNotice, word } from "@terminus/design";
 import type { Host } from "../src/lib/hosts.ts";
 import { failureKey } from "../src/lib/failureNotice.ts";
-import { readFileSync } from "node:fs";
-import { byteSize, noteStorage, readStorageLevels, storageAlerts, watchStorage } from "../src/lib/storage.ts";
+import { byteSize, noteStorage, readStorageLevels, storageAlerts, storageNote, storageText, watchStorage } from "../src/lib/storage.ts";
 
 const GB = 1e9;
 const DISK = { id: "/", label: "/", total_bytes: 500 * GB, free_bytes: 400 * GB, available_bytes: 400 * GB, terminus_bytes: null, attribution: "unknown" };
@@ -45,7 +46,11 @@ test("the level of each machine on is read; off, an old engine or a copy clear i
 
   vm = { measured_at: 2, storage: { level: "full" } };
   await readStorageLevels([a]);
-  assert.equal(storageAlerts().vm?.level, "full", "an engine that replaced the disks list still reads");
+  assert.equal(storageAlerts().vm, undefined, "only storage_status counts (plan #480): an object in storage is nothing");
+
+  vm = { measured_at: 2, storage: [DISK], storage_status: { level: "full" } };
+  await readStorageLevels([a]);
+  assert.equal(storageAlerts().vm?.level, "full");
 
   cached = 5;
   await readStorageLevels([a]);
@@ -77,14 +82,22 @@ test("listeners hear a change once and nothing when the level did not change", (
   noteStorage("m", null);
 });
 
-test("the notice reads like the desktop: same words, figures with the phone formatter", () => {
+test("what the screens paint: the card for warn, the in-flow note for critical and full, the same words as the desktop", () => {
   assert.equal(byteSize(42 * GB, "es"), "42 GB");
   assert.equal(byteSize(1.55 * GB, "en"), "1.6 GB");
   assert.equal(byteSize(512, "es"), "512 B");
-  const warn = storageNotice({ level: "warn", usedBytes: 42 * GB, quotaBytes: 50 * GB, source: "quota" })!;
-  assert.equal(word("es", warn.key as never, { used: byteSize(warn.usage!.used, "es"), quota: byteSize(warn.usage!.quota, "es") }), "Tu máquina se está quedando sin espacio: 42 GB de 50 GB");
-  assert.equal(word("en", "shell.machines.storage.critical_plain"), "Your machine is almost out of space.");
-  assert.equal(word("es", STORAGE_NOTICE_KEYS.full), "Tu máquina no tiene espacio. Estamos liberando espacio.");
+  const alert = (level: "ok" | "warn" | "critical" | "full", used: number | null = 42 * GB) => ({ level, usedBytes: used, quotaBytes: 50 * GB, source: "quota" });
+  assert.equal(storageText(storageNotice(alert("warn"))!, "es"), "Tu máquina se está quedando sin espacio: 42 GB de 50 GB");
+  assert.equal(storageText(storageNotice(alert("warn"))!, "en"), "Your machine is running out of space: 42 GB of 50 GB");
+  assert.equal(storageText(storageNotice(alert("critical", null))!, "en"), "Your machine is almost out of space.");
+  // La nota del flujo (inicio y tarea): critical siempre; full solo sin turno vivo, porque con turno lo dice TurnStatus.
+  assert.equal(storageNote(alert("warn"), "es"), null, "warn is the card, not a note");
+  assert.equal(storageNote(alert("ok"), "es"), null);
+  assert.equal(storageNote(undefined, "es"), null);
+  assert.deepEqual(storageNote(alert("critical", 47 * GB), "es"), { level: "critical", text: "Tu máquina casi no tiene espacio: 47 GB de 50 GB" });
+  assert.deepEqual(storageNote(alert("full"), "es"), { level: "full", text: "Tu máquina no tiene espacio. Estamos liberando espacio." });
+  assert.equal(storageNote(alert("full"), "es", true), null, "full with a live turn: the turn says it, not twice");
+  assert.equal(storageNote(alert("critical"), "en", true)?.level, "critical");
 });
 
 test("disk_full errors map to the catalog phrase on every send path", () => {
@@ -95,9 +108,7 @@ test("disk_full errors map to the catalog phrase on every send path", () => {
     { message_key: DISK_FULL_KEY },
   ]) assert.equal(failureKey(e), STORAGE_NOTICE_KEYS.full, JSON.stringify(e));
   assert.equal(failureKey({ code: "command_failed", detail: "chat.handover.no_budget" }), "chat.handover.no_budget", "other keys are untouched");
-  // `i18n.ts` trae `expo-localization` y no se importa en Node: se lee (como `failure-notice.test.ts`).
-  // Con la clave en el catálogo del teléfono, las pantallas dicen la frase y no el genérico «task.error».
-  const catalog = readFileSync(new URL("../src/lib/i18n.ts", import.meta.url), "utf8");
-  assert.match(catalog, /"shell\.machines\.storage\.full": word\("es", "shell\.machines\.storage\.full"\)/);
-  assert.match(catalog, /"shell\.machines\.storage\.full": word\("en", "shell\.machines\.storage\.full"\)/);
+  // Lo que pintan las cinco pantallas que usan `failureKey`: la frase del catálogo compartido.
+  assert.equal(word("es", failureKey({ code: "disk_full" }) as typeof STORAGE_NOTICE_KEYS.full), "Tu máquina no tiene espacio. Estamos liberando espacio.");
+  assert.equal(word("en", failureKey({ code: "command_failed", detail: "disk_full" }) as typeof STORAGE_NOTICE_KEYS.full), "Your machine is out of space. We're freeing up space.");
 });

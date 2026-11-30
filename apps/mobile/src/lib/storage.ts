@@ -1,4 +1,4 @@
-import { type StorageAlert, storageAlertOf } from "@terminus/design";
+import { type StorageAlert, type StorageNotice, type WordKey, storageNotice, withStorageAlert, word } from "@terminus/design";
 import type { MachineResources, Startup, WorkspaceStorage } from "@terminus/protocol";
 import type { Host } from "./hosts.ts";
 
@@ -26,23 +26,35 @@ export function byteSize(bytes: number, locale: string) {
   return `${new Intl.NumberFormat(locale, { maximumFractionDigits: 1 }).format(bytes / unit)} ${unit === 1e9 ? "GB" : unit === 1e6 ? "MB" : unit === 1e3 ? "KB" : "B"}`;
 }
 
+/** El texto de un aviso de disco con sus cifras, el mismo en la tarjeta y en las pantallas. */
+export function storageText(notice: StorageNotice, lang: "es" | "en"): string {
+  return word(lang, notice.key as WordKey, notice.usage ? { used: byteSize(notice.usage.used, lang), quota: byteSize(notice.usage.quota, lang) } : {});
+}
+
 /**
- * El último nivel de disco de cada máquina (`storage.level`, plan «disco lleno»
- * E4): lo escribe el aviso con cada lectura y lo lee la tarea (`full`). Sin el
- * campo, o apagada, la máquina no tiene entrada.
+ * La nota de disco en el flujo de una pantalla (inicio o tarea), que no tapa
+ * nada: `critical`, y `full` sin turno vivo (con turno lo dice `TurnStatus`).
+ * `warn` va en la tarjeta de la pila, que se cierra.
+ */
+export function storageNote(alert: StorageAlert | null | undefined, lang: "es" | "en", live = false): { level: "critical" | "full"; text: string } | null {
+  const notice = storageNotice(alert);
+  if (!notice || notice.level === "warn" || (notice.replacesSpinner && live)) return null;
+  return { level: notice.level, text: storageText(notice, lang) };
+}
+
+/**
+ * El último nivel de disco de cada máquina (`storage_status`, plan «disco lleno»
+ * E4): lo escribe el aviso con cada lectura y lo leen las pantallas. Sin el
+ * campo, o apagada, la máquina no tiene entrada. La comparación es la de la
+ * ventana (`withStorageAlert`).
  */
 let alerts: Readonly<Record<string, StorageAlert>> = {};
 const listeners = new Set<() => void>();
 
 export function noteStorage(machine: string, resources: unknown) {
-  const alert = storageAlertOf(resources);
-  const old = alerts[machine];
-  const same = alert && old
-    ? old.level === alert.level && old.usedBytes === alert.usedBytes && old.quotaBytes === alert.quotaBytes
-    : !alert && !old;
-  if (same) return;
-  const { [machine]: _gone, ...rest } = alerts;
-  alerts = alert ? { ...rest, [machine]: alert } : rest;
+  const next = withStorageAlert(alerts, machine, resources);
+  if (next === alerts) return;
+  alerts = next;
   for (const listener of listeners) listener();
 }
 

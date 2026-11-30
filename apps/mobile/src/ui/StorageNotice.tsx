@@ -1,10 +1,10 @@
-import { type WordKey, storageNotice, worstStorage } from "@terminus/design";
+import { type StorageLevel, keepDismissed, storageNotice, worstStorage } from "@terminus/design";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { AppState, Pressable, Text, View } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useMachines } from "../lib/machines";
-import { lang, t, w } from "../lib/i18n";
-import { byteSize, readStorageLevels, storageAlerts, watchStorage } from "../lib/storage";
+import { lang, t } from "../lib/i18n";
+import { readStorageLevels, storageAlerts, storageText, watchStorage } from "../lib/storage";
+import { NoticeCard } from "./NoticeStack";
 import { useTheme } from "./theme";
 
 /** Cada minuto, como el punto del panel «Máquinas» de la ventana. */
@@ -16,17 +16,17 @@ export function useStorageAlerts() {
 }
 
 /**
- * «Tu máquina se está quedando sin espacio» (`storage.level`, plan «disco lleno»
- * E4): el peor nivel entre las máquinas encendidas, con la forma de los otros
- * avisos. `warn` se cierra hasta que cambie el nivel; `critical` y `full` se
- * quedan. Sin el campo (un motor anterior) no se pinta nada y nada se enciende.
+ * Lee el nivel de disco (`storage_status`, plan «disco lleno» E4) de las máquinas
+ * encendidas y, con `warn`, pinta la tarjeta de la pila con «×»: se cierra y
+ * vuelve si la máquina cambia de nivel y regresa a `warn`. `critical` y `full`
+ * no van aquí: no se cierran y taparían la pantalla; los dicen el inicio y la
+ * tarea en su flujo (`storageNote`). Sin el campo no se pinta nada y nada se enciende.
  */
 export function StorageNotice() {
   const { hosts, hostOf, tick } = useMachines();
   const alerts = useStorageAlerts();
   const theme = useTheme();
-  const insets = useSafeAreaInsets();
-  const [closed, setClosed] = useState<readonly string[]>([]);
+  const [closed, setClosed] = useState<Readonly<Record<string, StorageLevel>>>({});
   useEffect(() => {
     const read = () => void readStorageLevels(hosts);
     read();
@@ -34,16 +34,16 @@ export function StorageNotice() {
     const timer = setInterval(() => { if (AppState.currentState === "active") read(); }, EVERY_MS);
     return () => { activity.remove(); clearInterval(timer); };
   }, [hosts, tick]);
+  useEffect(() => setClosed((c) => keepDismissed(c, alerts)), [alerts]);
 
   const worst = worstStorage(hosts.filter((h) => h.power() === "on").map((h) => ({ id: h.id, alert: alerts[h.id] })));
   const notice = worst && storageNotice(worst.alert);
-  if (!worst || !notice || closed.includes(`${worst.id}:${notice.level}`)) return null;
-  const text = w(notice.key as WordKey, notice.usage ? { used: byteSize(notice.usage.used, lang), quota: byteSize(notice.usage.quota, lang) } : {});
-  return <View testID="storage-notice" accessibilityLiveRegion="polite" accessibilityRole={notice.level === "warn" ? undefined : "alert"} style={{ position: "absolute", top: insets.top + 56, left: 16, right: 16, backgroundColor: theme.surface, borderColor: notice.level === "warn" ? theme.border : theme.error, borderWidth: 1, borderRadius: 10, padding: 14, gap: 8 }}>
+  if (!worst || notice?.level !== "warn" || closed[worst.id] === "warn") return null;
+  return <NoticeCard testID="storage-notice">
     <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
-      <Text style={{ flex: 1, color: theme.text, fontWeight: "600" }}>{text}</Text>
-      {notice.dismissible ? <Pressable accessibilityRole="button" accessibilityLabel={t("activity.dismiss")} onPress={() => setClosed((c) => [...c, `${worst.id}:${notice.level}`])} hitSlop={10}><Text style={{ color: theme.textMuted, fontSize: 20 }}>×</Text></Pressable> : null}
+      <Text style={{ flex: 1, color: theme.text, fontWeight: "600" }}>{storageText(notice, lang)}</Text>
+      <Pressable accessibilityRole="button" accessibilityLabel={t("activity.dismiss")} onPress={() => setClosed((c) => ({ ...c, [worst.id]: "warn" }))} hitSlop={10}><Text style={{ color: theme.textMuted, fontSize: 20 }}>×</Text></Pressable>
     </View>
     <Text style={{ color: theme.textMuted }}>{hostOf(worst.id)?.label ?? worst.id}</Text>
-  </View>;
+  </NoticeCard>;
 }
