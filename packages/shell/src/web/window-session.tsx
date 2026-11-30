@@ -116,7 +116,7 @@ export function startWindow(options: WebSessionDeployment, root: HTMLElement) {
       if (embedSigningIn()) return;
       setEmbedSigningIn(true);
       setEmbedAuthError('');
-      void startEmbedPopupLogin(options.origin, organizationId ? { organizationId } : undefined)
+      void startEmbedPopupLogin(options.origin, { ...(organizationId ? { organizationId } : {}), prompt: 'login' })
         .then(() => {
           setEmbedSigningIn(false);
           if (stopped) return;

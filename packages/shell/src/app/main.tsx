@@ -94,6 +94,8 @@ function laQueTocaYaEstaDentro(): boolean {
 let disposeApp: (() => void) | undefined;
 let stopped = false;
 export function disposeWindow() { stopped = true; disposeApp?.(); }
+/** Re-monta la ventana en flujos sin recarga de página (p. ej. cerrar sesión y volver a entrar en `embed.danil.ai`). */
+export function remountWindow() { if (!stopped) return; stopped = false; montar(); }
 
 const montar = () => {
   if (stopped) return;

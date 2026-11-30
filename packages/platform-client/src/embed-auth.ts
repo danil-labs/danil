@@ -184,7 +184,7 @@ async function sha256Base64Url(input: string): Promise<string> {
  */
 export async function startEmbedPopupLogin(
   edgeOrigin: string,
-  options: { organizationId?: string; prompt?: "select_account" } = {},
+  options: { organizationId?: string; prompt?: "login" | "select_account" } = {},
   request: typeof fetch = fetch,
 ): Promise<void> {
   if (typeof window === "undefined") throw new Error("embed_window_unavailable");

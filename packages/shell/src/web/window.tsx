@@ -310,6 +310,7 @@ export function mountWindow(base: Base, mounted: Mounted) {
   void import("../../../ui/src/phrases").then(() => import("../app/main")).then(app => {
     disposeApp = app.disposeWindow;
     if (stopped) disposeApp();
+    else app.remountWindow();
   }).catch(base.onUnavailable);
   window.addEventListener("pagehide", () => fleet.close(), { once: true });
   const onMachineAction = () => {
