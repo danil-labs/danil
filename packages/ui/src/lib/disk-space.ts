@@ -1,6 +1,6 @@
 /**
  * El disco de una máquina visto desde el motor: cuánto le queda a la persona
- * (`storage.level`, plan «disco lleno» E2.4) y el fallo `disk_full` (E2.1).
+ * (`storage_status`, plan «disco lleno» E2.4) y el fallo `disk_full` (E2.1).
  *
  * Sin imports a propósito: lo cargan la ventana, la web, `node --test` y el
  * teléfono (`@terminus/design`). Todo es opcional y tolerante: un motor anterior
@@ -61,24 +61,41 @@ export function parseStorageAlert(raw: unknown): StorageAlert | null {
  */
 export const disksOf = <T>(storage: readonly T[] | null | undefined): readonly T[] => (Array.isArray(storage) ? storage : []);
 
-/** El peor de varios, o `null` si ninguno dice nada. */
-function worstOf(alerts: (StorageAlert | null)[]): StorageAlert | null {
-  let found: StorageAlert | null = null;
-  for (const a of alerts) if (a && (!found || RANK[a.level] > RANK[found.level])) found = a;
-  return found;
+/**
+ * El nivel que trae una respuesta del motor: solo `storage_status`, el mismo en
+ * `machine_resources` (de `list_workspaces`) y en `status` (plan #480). Nada más
+ * cuenta: ni `storage`, que es la lista de discos, ni otras formas.
+ */
+export function storageAlertOf(answer: unknown): StorageAlert | null {
+  return record(answer) ? parseStorageAlert(answer.storage_status) : null;
+}
+
+/** Si dos lecturas dicen lo mismo: así un almacén no avisa de un cambio que no hubo. */
+export function sameStorageAlert(a: StorageAlert | null | undefined, b: StorageAlert | null | undefined): boolean {
+  if (!a || !b) return !a && !b;
+  return a.level === b.level && a.usedBytes === b.usedBytes && a.quotaBytes === b.quotaBytes && a.source === b.source;
 }
 
 /**
- * El nivel que trae una respuesta del motor: `status.storage` (objeto), o en
- * `machine_resources`, donde `storage` ya es la lista de discos (un motor
- * anterior la manda siempre): ahí se lee `storage_status` o el `level` de cada
- * disco. Nunca rompe con una forma que no conoce.
+ * Los niveles por máquina con la lectura nueva de una: el mismo objeto si nada
+ * cambió, sin la entrada si la respuesta no trae nivel (apagada, motor anterior).
+ * Lo comparten el almacén de la ventana y el del teléfono.
  */
-export function storageAlertOf(answer: unknown): StorageAlert | null {
-  if (!answer || typeof answer !== "object") return null;
-  const a = answer as Record<string, unknown>;
-  const own = Array.isArray(a.storage) ? a.storage.map(parseStorageAlert) : [parseStorageAlert(a.storage)];
-  return worstOf([...own, parseStorageAlert(a.storage_status)]);
+export function withStorageAlert(prev: Readonly<Record<string, StorageAlert>>, machine: string, answer: unknown): Readonly<Record<string, StorageAlert>> {
+  const alert = storageAlertOf(answer);
+  if (sameStorageAlert(prev[machine], alert)) return prev;
+  const { [machine]: _gone, ...rest } = prev;
+  return alert ? { ...rest, [machine]: alert } : rest;
+}
+
+/**
+ * Los avisos `warn` cerrados (`máquina → nivel`) que siguen valiendo: uno se
+ * olvida en cuanto su máquina cambia de nivel, así que vuelve si regresa a `warn`.
+ * El mismo objeto si nada cambió.
+ */
+export function keepDismissed(closed: Readonly<Record<string, StorageLevel>>, alerts: Readonly<Record<string, StorageAlert | undefined>>): Readonly<Record<string, StorageLevel>> {
+  const kept = Object.entries(closed).filter(([machine, level]) => alerts[machine]?.level === level);
+  return kept.length === Object.keys(closed).length ? closed : Object.fromEntries(kept);
 }
 
 /** La máquina con el peor nivel que no es `ok`; `null` si todas están bien o no dicen. */
@@ -96,7 +113,7 @@ export type StorageNotice = {
   /** La clave del catálogo; con `usage`, la que lleva `{used}` y `{quota}`. */
   key: string;
   usage: { used: number; quota: number } | null;
-  /** Solo `warn` se cierra (por sesión); `critical` y `full` se quedan. */
+  /** Solo `warn` se cierra, hasta que la máquina cambie de nivel; `critical` y `full` se quedan. */
   dismissible: boolean;
   /** `full`: en la tarea, el texto va en lugar del indicador de trabajo. */
   replacesSpinner: boolean;

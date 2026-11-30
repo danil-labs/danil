@@ -1,6 +1,6 @@
 /**
- * El disco de la máquina (plan «disco lleno» E4): el nivel opcional
- * `storage.level` del motor (E2.4) y el fallo `disk_full` (E2.1). El motor
+ * El disco de la máquina (plan «disco lleno» E4): el campo opcional
+ * `storage_status` del motor (E2.4, plan #480) y el fallo `disk_full` (E2.1). El motor
  * todavía no los publica: las respuestas aquí son simuladas con la forma del
  * plan. Un motor anterior no manda nada y no se pinta nada.
  */
@@ -11,13 +11,16 @@ import {
   DISK_FULL_KEY,
   disksOf,
   isDiskFull,
+  keepDismissed,
   parseStorageAlert,
+  sameStorageAlert,
   storageAlertOf,
   storageNotice,
+  withStorageAlert,
   worstStorage,
   type StorageAlert,
 } from "../../../../packages/ui/src/lib/disk-space.ts";
-import { forgetStorage, noteStorage, storageAlertOn } from "../../../../packages/ui/src/lib/storage-alerts.ts";
+import { forgetStorage, noteStorage, storageAlertOn } from "../../../../packages/features/machines/src/queries/storage-alerts.ts";
 import { asFailure, claveDe, prosaDe } from "../../../../packages/ui/src/lib/failure.ts";
 import { prosa } from "../../../../packages/ui/src/lib/prose.ts";
 import { peso } from "../../../../packages/ui/src/lib/format.ts";
@@ -35,20 +38,22 @@ test("parsing: an engine without the field, or with a shape it does not know, sa
   assert.equal(storageAlertOf(undefined), null);
   assert.equal(storageAlertOf(null), null);
   assert.equal(storageAlertOf("full"), null);
-  assert.equal(storageAlertOf({ storage: { level: "almost" } }), null, "an unknown level is nothing");
-  assert.equal(storageAlertOf({ storage: { level: "toString" } }), null, "not even an inherited name");
-  assert.equal(storageAlertOf({ storage: { level: 3 } }), null);
-  assert.equal(storageAlertOf({ storage: { used_bytes: 1, quota_bytes: 2 } }), null, "numbers without a level are nothing");
-  assert.equal(parseStorageAlert([{ level: "full" }]), null, "a list is not one level");
+  assert.equal(storageAlertOf({ storage_status: { level: "almost" } }), null, "an unknown level is nothing");
+  assert.equal(storageAlertOf({ storage_status: { level: "toString" } }), null, "not even an inherited name");
+  assert.equal(storageAlertOf({ storage_status: { level: 3 } }), null);
+  assert.equal(storageAlertOf({ storage_status: { used_bytes: 1, quota_bytes: 2 } }), null, "numbers without a level are nothing");
+  assert.equal(storageAlertOf({ storage_status: [{ level: "full" }] }), null, "a list is not one level");
+  assert.equal(storageAlertOf([{ storage_status: { level: "full" } }]), null);
 });
 
-test("parsing: status.storage, machine_resources.storage_status and a level on a disk all read", () => {
-  assert.deepEqual(storageAlertOf({ status: "ready", storage: { level: "warn", used_bytes: 42 * GB, quota_bytes: 50 * GB, source: "quota" } }), alert("warn"));
+test("parsing: only storage_status counts, in machine_resources and in status (plan #480)", () => {
   assert.deepEqual(storageAlertOf({ ...OLD, storage_status: { level: "critical", used_bytes: 46 * GB, quota_bytes: 50 * GB, source: "quota" } }), alert("critical", 46 * GB));
-  assert.deepEqual(storageAlertOf({ storage: [OLD.storage[0], { ...OLD.storage[0], level: "full" }] }), { level: "full", usedBytes: null, quotaBytes: null, source: null });
-  assert.equal(storageAlertOf({ storage: { level: "ok" } })?.level, "ok", "ok is a level: it clears the notice");
-  // Si llegan dos, gana el peor.
-  assert.equal(storageAlertOf({ storage: [{ ...OLD.storage[0], level: "warn" }], storage_status: { level: "critical" } })?.level, "critical");
+  assert.deepEqual(storageAlertOf({ status: "ready", storage_status: { level: "warn", used_bytes: 42 * GB, quota_bytes: 50 * GB, source: "quota" } }), alert("warn"));
+  assert.equal(storageAlertOf({ storage_status: { level: "ok" } })?.level, "ok", "ok is a level: it clears the notice");
+  // Lo que el plan ya no tiene no cuenta: ni un objeto en `storage` ni un `level` por disco (sería `statvfs`, el volumen entero).
+  assert.equal(storageAlertOf({ storage: { level: "full" } }), null);
+  assert.equal(storageAlertOf({ storage: [{ ...OLD.storage[0], level: "full" }] }), null);
+  assert.equal(storageAlertOf({ storage: [{ ...OLD.storage[0], level: "full" }], storage_status: { level: "warn" } })?.level, "warn");
 });
 
 test("parsing: partial or broken numbers keep the level and drop the figures", () => {
@@ -122,6 +127,24 @@ test("disk_full errors say the same phrase instead of the generic error", () => 
   assert.equal(prosa(failure.what), text);
   assert.match(failure.detail, /EDQUOT/, "the diagnostic keeps the engine detail");
   assert.notEqual(prosaDe({ code: "operation_failed" }), text, "a generic failure is still generic");
+});
+
+test("one comparison for Desk and the phone: unchanged readings keep the object; a closed warn comes back after a level change", () => {
+  assert.ok(sameStorageAlert(null, undefined));
+  assert.ok(sameStorageAlert(alert("warn"), alert("warn")));
+  assert.ok(!sameStorageAlert(alert("warn"), alert("warn", 43 * GB)));
+  assert.ok(!sameStorageAlert(alert("warn"), null));
+  const empty = {};
+  assert.equal(withStorageAlert(empty, "vm", OLD), empty, "an engine without the field changes nothing");
+  const one = withStorageAlert(empty, "vm", { storage_status: { level: "warn", used_bytes: 42 * GB, quota_bytes: 50 * GB, source: "quota" } });
+  assert.deepEqual(one, { vm: alert("warn") });
+  assert.equal(withStorageAlert(one, "vm", { storage_status: { level: "warn", used_bytes: 42 * GB, quota_bytes: 50 * GB, source: "quota" } }), one, "same reading, same object");
+  assert.deepEqual(withStorageAlert(one, "vm", null), {}, "no answer field: forgotten");
+  // Cerrado en `warn`: sigue cerrado mientras siga en `warn`; al cambiar de nivel se olvida.
+  const closed = { vm: "warn" } as const;
+  assert.equal(keepDismissed(closed, { vm: alert("warn") }), closed);
+  assert.deepEqual(keepDismissed(closed, { vm: alert("critical") }), {});
+  assert.deepEqual(keepDismissed(closed, {}), {}, "a machine that stops saying is forgotten too");
 });
 
 test("disks: the list reads as before; another shape is no disks, never a crash", () => {

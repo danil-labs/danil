@@ -1,37 +1,32 @@
-import { Show, createMemo, createSignal } from "solid-js";
+import { Show, createEffect, createMemo, createSignal } from "solid-js";
 import { Toast } from "../../../ui/src/Toast";
-import { storageNotice, worstStorage } from "../../../ui/src/lib/disk-space";
-import { peso } from "../../../ui/src/lib/format";
-import { t } from "../../../ui/src/lib/i18n";
-import { storageAlerts } from "../../../ui/src/lib/storage-alerts";
-import { fleetMachines, machineName } from "./storage-model";
+import { type StorageLevel, keepDismissed } from "../../../ui/src/lib/disk-space";
+import { storageAlerts } from "../../../features/machines/src/queries/storage-alerts";
+import { storageNoticeText, worstStorageOn } from "./storage-notices";
 
 /**
- * «Tu máquina se está quedando sin espacio»: el peor nivel de disco entre las
- * máquinas encendidas (`storage.level`, plan «disco lleno» E4), en la pila de
- * avisos. `warn` se cierra hasta que cambie el nivel; `critical` y `full` se
- * quedan mientras dure. Sin el campo (un motor anterior) no se pinta nada.
+ * «Tu máquina se está quedando sin espacio» (`storage_status` = `warn`, plan
+ * «disco lleno» E4) en la pila de avisos, con la máquina debajo. Se cierra, y
+ * vuelve si la máquina cambia de nivel y regresa a `warn`. `critical` y `full`
+ * no van aquí: no se cierran y en la pila taparían el compositor; los dicen el
+ * compositor, la tarea y el riel (`storage-notices.ts`). Sin el campo, nada.
  */
 export default function AvisoDeDisco() {
-  /** `máquina:nivel` que la persona cerró en esta sesión. */
-  const [cerrados, setCerrados] = createSignal<readonly string[]>([]);
+  /** `máquina → nivel` cerrado por la persona; se olvida al cambiar el nivel. */
+  const [cerrados, setCerrados] = createSignal<Readonly<Record<string, StorageLevel>>>({});
+  createEffect(() => {
+    const alerts = storageAlerts();
+    setCerrados((c) => keepDismissed(c, alerts));
+  });
   const aviso = createMemo(() => {
-    const peor = worstStorage(fleetMachines().filter((m) => m.on).map((m) => ({ m, alert: storageAlerts()[m.id] })));
-    const notice = peor && storageNotice(peor.alert);
-    if (!peor || !notice || cerrados().includes(`${peor.m.id}:${notice.level}`)) return null;
-    return { ...notice, id: peor.m.id, name: machineName(peor.m.id, peor.m.local) };
+    const peor = worstStorageOn();
+    return peor && peor.notice.level === "warn" && cerrados()[peor.machine] !== "warn" ? peor : null;
   });
   return (
     <Show when={aviso()}>
       {(a) => (
-        <Toast
-          data-storage-notice={a().level}
-          tone={a().level === "warn" ? "status" : "error"}
-          onDismiss={a().dismissible ? () => setCerrados((c) => [...c, `${a().id}:${a().level}`]) : undefined}
-        >
-          <p class="m-0 break-words text-xs font-medium text-neutral-950">
-            {t(a().key, a().usage ? { used: peso(a().usage!.used), quota: peso(a().usage!.quota) } : undefined)}
-          </p>
+        <Toast data-storage-toast={a().notice.level} onDismiss={() => setCerrados((c) => ({ ...c, [a().machine]: "warn" }))}>
+          <p class="m-0 break-words text-xs font-medium text-neutral-950">{storageNoticeText(a().notice)}</p>
           <p class="m-0 text-xs text-neutral-500">{a().name}</p>
         </Toast>
       )}

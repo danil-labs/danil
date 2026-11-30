@@ -9,7 +9,7 @@ import { listen } from "../../../host/src/serviceEvents.ts";
 import { prosaDe } from "../../../ui/src/Failure";
 import type { Power, TaskLookup } from "./MachineCard";
 import { USAGE_FEATURE, hasUsage, remember, worst } from "./machineUsage";
-import { noteStorage } from "../../../ui/src/lib/storage-alerts";
+import { noteStorage } from "../../../features/machines/src/queries/storage-alerts";
 import type { Almacen, Machine, Summary, TareaConPeso, Target } from "./storage-model";
 import { fleetMachines, machineName } from "./storage-model";
 
