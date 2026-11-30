@@ -7,7 +7,7 @@ import { notifyProfiles, watchProfiles } from "../../../features/projects/src/qu
 import { agentOptions } from "../../../ui/src/lib/sidebarView";
 import { displayWorkspaceContext } from "../../../session/src/workspace-context.ts";
 import { resolveAccountGroup } from "../../../features/settings/src/model/account-plan.ts";
-import { agentEntryKey, agentOrigin, agentShadowedBy, mergeAgentLevels, type LeveledAgent, type PackagesScope } from "../../../features/settings/src/agent-packages.ts";
+import { agentEntryKey, agentOrigin, agentProject, agentShadowedBy, resolveAgentsInContext, winnersIn, type LeveledAgent, type PackagesScope } from "../../../features/settings/src/agent-packages.ts";
 import { createAgentPackages } from "../../../features/settings/src/queries/agent-packages-store.ts";
 import { type DockAgent } from "./dockLayout";
 import { sessionRailState } from "./session-groups";
@@ -21,7 +21,10 @@ const RELECTURA_DE_AGENTES_MS = 10_000;
 /** Los agentes del dock y el filtro del riel que la franja personaliza. */
 export function createDockDelRiel(props: SidebarProps, tareas: TareasDelRiel) {
   const { carpetaDe, nombreDe, todas, vistaEfectiva, cambiarVista, carpetasDelFiltro, variasMaquinas } = tareas;
-  /** La carpeta activa solo decide dónde abrir el chat, no qué agentes mostrar. */
+  /**
+   * La carpeta activa es el contexto de «Tus agentes» (Alejandro, 2026-11-30): con un proyecto abierto,
+   * sus agentes (repo e instalación de proyecto) más los del workspace; sin proyecto, solo los del workspace.
+   */
   const carpetaActual = () => (props.current ? carpetaDe(props.current) : props.proyectoAbierto ?? props.carpetaDelBorrador) || null;
   const carpetasConTareas = createMemo(() => {
     const sources = new Set<string>(["\n"]);
@@ -83,41 +86,53 @@ export function createDockDelRiel(props: SidebarProps, tareas: TareasDelRiel) {
   // ya lo relee aquí. La relectura de 10 s es solo del motor.
   const RANGO: Record<HandlerStatus, number> = { working: 2, awake: 1, asleep: 0 };
   /**
-   * Los agentes de los tres niveles juntos (`repo`, `project`, `workspace`) más los del repo `.agents/`
-   * de la cuenta que la máquina aún no sincronizó (`mergeAgentLevels`): una tarjeta por nombre, gana
-   * repo > proyecto > workspace y los tapados van en `alsoIn` del que gana.
+   * Lo que lista cada carpeta, una entrada por (nivel, carpeta, nombre), y cuáles ganan en el contexto de esa
+   * carpeta (`winnersIn`): el estado y las tareas en vivo que la carpeta da por nombre son de la que gana ahí.
    */
-  const agentesDelDock = createMemo<DockAgent[]>(() => {
+  const listadoPorCarpeta = createMemo(() => porCarpeta().map((c) => {
+    const entradas = c.roster().map((a): LeveledAgent<typeof a> => {
+      const origin = agentOrigin(a);
+      return { name: a.name, origin, shadowedBy: agentShadowedBy(a), package: a.package ?? null, project: agentProject(a, c.project || null), item: a };
+    });
+    return { c, entradas, ganan: winnersIn(entradas, c.project || null) };
+  }));
+  /**
+   * Todas las carpetas juntas: uno del workspace es el mismo en todas (su estado suma las carpetas donde gana),
+   * uno de repo o de proyecto es de su carpeta. Luego `resolveAgentsInContext` decide qué se ve en el contexto
+   * de la carpeta activa, con su precedencia.
+   */
+  const resueltos = createMemo(() => {
     const juntos = new Map<string, LeveledAgent<DockAgent>>();
-    for (const c of porCarpeta()) {
+    for (const { c, entradas, ganan } of listadoPorCarpeta()) {
       const estados = new Map(c.estados().map((r) => [r.name, r] as const));
-      for (const a of c.roster()) {
-        const origin = agentOrigin(a);
-        const clave = agentEntryKey(origin, a.name);
-        const fila = estados.get(a.name);
+      for (const entrada of entradas) {
+        const a = entrada.item;
+        const clave = agentEntryKey(entrada.origin, entrada.name, entrada.project);
+        const fila = ganan.has(clave) ? estados.get(a.name) : undefined;
         const antes = juntos.get(clave)?.item;
         const status = fila?.status;
         const item: DockAgent = {
           name: a.name,
-          origin,
+          origin: entrada.origin,
           description: a.description?.trim() || antes?.description,
           status: !antes?.status || (status && RANGO[status] > RANGO[antes.status]) ? status ?? antes?.status : antes.status,
           liveTasks: (antes?.liveTasks ?? 0) + (fila?.live_tasks ?? 0),
           minutesSinceLastTurn: fila?.minutes_since_last_turn ?? antes?.minutesSinceLastTurn ?? null,
           package: a.package ?? antes?.package ?? null,
         };
-        juntos.set(clave, { name: a.name, origin, shadowedBy: agentShadowedBy(a) ?? juntos.get(clave)?.shadowedBy ?? null, package: item.package ?? null, item });
+        juntos.set(clave, { ...entrada, shadowedBy: entrada.shadowedBy ?? juntos.get(clave)?.shadowedBy ?? null, package: item.package ?? null, item });
       }
     }
     const vista = cuenta.view();
-    return mergeAgentLevels([...juntos.values()], vista?.kind === "ready" ? vista.agents : []).map((entry): DockAgent => ({
-      ...(entry.item ?? { name: entry.name, status: "asleep", liveTasks: 0, minutesSinceLastTurn: null }),
-      origin: entry.origin,
-      package: entry.package,
-      pendingSync: entry.pendingSync,
-      alsoIn: entry.alsoIn,
-    }));
+    return resolveAgentsInContext([...juntos.values()], vista?.kind === "ready" ? vista.agents : [], { project: carpetaActual() });
   });
+  const agentesDelDock = createMemo<DockAgent[]>(() => resueltos().map((entry): DockAgent => ({
+    ...(entry.item ?? { name: entry.name, status: "asleep", liveTasks: 0, minutesSinceLastTurn: null }),
+    origin: entry.origin,
+    package: entry.package,
+    pendingSync: entry.pendingSync,
+    alsoIn: entry.alsoIn,
+  })));
   // Un agente que llegó por su cuenta —el paquete Business, un `git pull`— trae
   // su nombre visible y su cara en el perfil. La lista se relee sola cada 10 s,
   // los perfiles no: sin esto se pintaba con la cara de omisión hasta recargar.
@@ -134,12 +149,17 @@ export function createDockDelRiel(props: SidebarProps, tareas: TareasDelRiel) {
     }
     return undefined;
   };
-  /** Carpetas donde está el agente, en el orden del riel. */
+  /**
+   * Carpetas donde hablar con el agente que se ve lanza ese mismo agente, en el orden del riel: las que lo
+   * listan y donde gana. El `ventas` del workspace no se lanza en A si A trae el suyo en el repo.
+   */
   const carpetasDelAgente = (name: string) => {
     const orden = (id: string) => { const i = props.projects.findIndex((p) => p.id === id); return i === -1 ? props.projects.length : i; };
-    return porCarpeta()
-      .filter((c) => c.roster().some((a) => a.name === name))
-      .map((c) => c.project)
+    const visto = resueltos().find((entry) => entry.name === name);
+    const clave = visto ? agentEntryKey(visto.origin, visto.name, visto.project) : null;
+    return listadoPorCarpeta()
+      .filter(({ ganan }) => clave !== null && ganan.has(clave))
+      .map(({ c }) => c.project)
       .filter((id, i, ids) => ids.indexOf(id) === i)
       .map((id) => ({ id, name: nombreDe(id) ?? id }))
       .sort((a, b) => orden(a.id) - orden(b.id));

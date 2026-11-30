@@ -43,7 +43,7 @@ import type {
 } from "@terminus/protocol";
 import { type HistoryRead, readDetailText, readVisualHtml, type VisualPart, type VisualWhole, VISUAL_FILE, VISUAL_TREE } from "@terminus/chat";
 import { readTreeFile, sessionModelArgs, type TreePart } from "@terminus/protocol";
-import { agentEntryKey, agentOrigin, agentShadowedBy, type AgentOrigin } from "../../../../packages/features/settings/src/agent-packages.ts";
+import { agentEntryKey, agentOrigin, agentProject, agentShadowedBy, resolveAgentsInContext, winnersIn, type AgentOrigin, type LeveledAgent, type RepoAgent } from "../../../../packages/features/settings/src/agent-packages.ts";
 import { arrangeSpaces, spaceOrder, type AccountWorkspace, groupWorkspaces, linkedAttention, onlyLinked, registryProjects, withRegistry } from "@terminus/computers";
 import {
   ATTACHMENT_MIMES,
@@ -86,7 +86,7 @@ type AgentProfiles = Record<string, AgentAppearance & { display_name?: string | 
 
 /** Un agente con nombre, juntando sus carpetas y máquinas. */
 /** `list_agents` con lo que el teléfono necesita para separar el nivel workspace. */
-type ScopedAgentList = { agents: (AgentList["agents"][number] & { own?: boolean; own_scope?: { kind: string } | null; package?: unknown; level?: unknown; shadowed_by?: unknown })[] };
+type ScopedAgentList = { agents: (AgentList["agents"][number] & { own?: boolean; own_scope?: { kind: string; id?: unknown } | null; package?: unknown; level?: unknown; shadowed_by?: unknown })[] };
 
 export type Agent = {
   name: string;
@@ -110,6 +110,8 @@ export type Agent = {
   shadowedBy?: AgentOrigin | null;
   /** Los niveles que este agente tapa (repo > proyecto > workspace): van en su detalle. */
   alsoIn?: readonly { origin: AgentOrigin | null; package: string | null }[];
+  /** La carpeta cuyo repo o instalación de proyecto lo declara; `null` si es del workspace (de todas). */
+  project?: string | null;
   /** `host/folder` donde está. */
   places: ({ host: string; folder: string } & AgentAppearance)[];
 };
@@ -326,32 +328,41 @@ export async function snapshotOf(host: Host, workspace: string): Promise<HostSna
 
   const agents = new Map<string, Agent>();
   for (const { project, agents: list, status } of perFolder) {
-    for (const a of list) {
-      const s = status.find((x) => x.name === a.name);
-      const origin = agentOrigin(a);
-      const key = agentEntryKey(origin, a.name);
+    // Una entrada por (nivel, carpeta, nombre) y las que ganan en el contexto de esta carpeta: el estado de la
+    // carpeta (por nombre) y su lugar (`places`, donde se puede lanzar) son solo de la que gana ahí.
+    const entries = list.map((a): LeveledAgent<typeof a> => ({ name: a.name, origin: agentOrigin(a), shadowedBy: agentShadowedBy(a), package: typeof a.package === "string" ? a.package : null, project: agentProject(a, project || null), item: a }));
+    const wins = winnersIn(entries, project || null);
+    for (const entry of entries) {
+      const a = entry.item;
+      const key = agentEntryKey(entry.origin, entry.name, entry.project);
+      const here = wins.has(key);
+      const s = here ? status.find((x) => x.name === a.name) : undefined;
+      const places = here ? [{ host: host.id, folder: project, body: a.body, avatar: a.avatar }] : [];
       const known = agents.get(key);
       if (known) {
-        known.places.push({ host: host.id, folder: project, body: a.body, avatar: a.avatar });
+        known.places.push(...places);
         known.liveTasks += s?.live_tasks ?? 0;
         if (s && rank(s.status) < rank(known.status)) known.status = s.status;
         known.workspace ||= a.workspace;
         known.displayName ??= a.displayName;
+        known.body ??= here ? a.body : null;
+        known.avatar ??= here ? a.avatar : null;
       } else {
         agents.set(key, {
           name: a.name,
-          origin,
-          shadowedBy: agentShadowedBy(a),
-          package: typeof a.package === "string" ? a.package : null,
+          origin: entry.origin,
+          project: entry.project,
+          shadowedBy: entry.shadowedBy,
+          package: entry.package,
           description: a.description ?? null,
-          body: a.body,
-          avatar: a.avatar,
+          body: here ? a.body : null,
+          avatar: here ? a.avatar : null,
           displayName: a.displayName,
           workspace: a.workspace,
           status: s?.status ?? "asleep",
           liveTasks: s?.live_tasks ?? 0,
           minutesSinceLastTurn: s?.minutes_since_last_turn ?? null,
-          places: [{ host: host.id, folder: project, body: a.body, avatar: a.avatar }],
+          places,
         });
       }
     }
@@ -368,6 +379,24 @@ export async function snapshotOf(host: Host, workspace: string): Promise<HostSna
     cachedAt: at.cachedAt,
     features: host.features?.() ?? [],
   };
+}
+
+/**
+ * Los agentes visibles en el contexto de una tarea (`resolveAgentsInContext`, el mismo paso que la
+ * ventana): sin carpeta, solo los del workspace; con carpeta, los de su repo e instalación de proyecto
+ * más los del workspace, con repo > proyecto > workspace dentro de esa carpeta. Entran lo que listan
+ * las máquinas y el repo de la cuenta que aún no listan (sin `places`).
+ */
+export function agentsInContext(agents: readonly Agent[], repo: readonly RepoAgent[], project: string | null): Agent[] {
+  const listed = agents.map((agent): LeveledAgent<Agent> => ({ name: agent.name, origin: agent.origin ?? null, shadowedBy: agent.shadowedBy ?? null, package: agent.package ?? null, project: agent.project ?? null, item: agent }));
+  return resolveAgentsInContext(listed, repo, { project }).map((entry): Agent => ({
+    ...(entry.item ?? { name: entry.name, description: null, status: "asleep", liveTasks: 0, minutesSinceLastTurn: null, workspace: true, places: [] }),
+    origin: entry.origin,
+    package: entry.package,
+    project: entry.project,
+    pendingSync: entry.pendingSync,
+    ...(entry.alsoIn.length ? { alsoIn: entry.alsoIn } : {}),
+  }));
 }
 
 const rank = (s: Agent["status"]) => (s === "working" ? 0 : s === "awake" ? 1 : 2);
@@ -399,7 +428,7 @@ export function mergeSnapshots(parts: HostSnapshot[], tagMachines: (host: string
   let cached: number | null = null;
   for (const part of parts) {
     for (const a of part.agents) {
-      const key = agentEntryKey(a.origin ?? null, a.name);
+      const key = agentEntryKey(a.origin ?? null, a.name, a.project ?? null);
       const known = agents.get(key);
       if (known) {
         known.places.push(...a.places);
