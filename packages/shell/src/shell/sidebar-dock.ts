@@ -7,7 +7,7 @@ import { notifyProfiles, watchProfiles } from "../../../features/projects/src/qu
 import { agentOptions } from "../../../ui/src/lib/sidebarView";
 import { displayWorkspaceContext } from "../../../session/src/workspace-context.ts";
 import { resolveAccountGroup } from "../../../features/settings/src/model/account-plan.ts";
-import { agentEntryKey, agentOrigin, agentShadowedBy, mergeAgentLevels, type LeveledAgent, type PackagesScope } from "../../../features/settings/src/agent-packages.ts";
+import { agentEntryKey, agentOrigin, agentShadowedBy, resolveAgentsInContext, type LeveledAgent, type PackagesScope } from "../../../features/settings/src/agent-packages.ts";
 import { createAgentPackages } from "../../../features/settings/src/queries/agent-packages-store.ts";
 import { type DockAgent } from "./dockLayout";
 import { sessionRailState } from "./session-groups";
@@ -21,7 +21,10 @@ const RELECTURA_DE_AGENTES_MS = 10_000;
 /** Los agentes del dock y el filtro del riel que la franja personaliza. */
 export function createDockDelRiel(props: SidebarProps, tareas: TareasDelRiel) {
   const { carpetaDe, nombreDe, todas, vistaEfectiva, cambiarVista, carpetasDelFiltro, variasMaquinas } = tareas;
-  /** La carpeta activa solo decide dónde abrir el chat, no qué agentes mostrar. */
+  /**
+   * La carpeta activa es el contexto de «Tus agentes» (Alejandro, 2026-11-30): con un proyecto abierto,
+   * sus agentes (repo e instalación de proyecto) más los del workspace; sin proyecto, solo los del workspace.
+   */
   const carpetaActual = () => (props.current ? carpetaDe(props.current) : props.proyectoAbierto ?? props.carpetaDelBorrador) || null;
   const carpetasConTareas = createMemo(() => {
     const sources = new Set<string>(["\n"]);
@@ -83,9 +86,9 @@ export function createDockDelRiel(props: SidebarProps, tareas: TareasDelRiel) {
   // ya lo relee aquí. La relectura de 10 s es solo del motor.
   const RANGO: Record<HandlerStatus, number> = { working: 2, awake: 1, asleep: 0 };
   /**
-   * Los agentes de los tres niveles juntos (`repo`, `project`, `workspace`) más los del repo `.agents/`
-   * de la cuenta que la máquina aún no sincronizó (`mergeAgentLevels`): una tarjeta por nombre, gana
-   * repo > proyecto > workspace y los tapados van en `alsoIn` del que gana.
+   * Lo que listan todas las carpetas, una entrada por (nivel, carpeta, nombre): uno del workspace es el
+   * mismo en todas (su estado suma las de todas), uno de repo o de proyecto es de su carpeta. Luego
+   * `resolveAgentsInContext` decide qué se ve en el contexto de la carpeta activa, con su precedencia.
    */
   const agentesDelDock = createMemo<DockAgent[]>(() => {
     const juntos = new Map<string, LeveledAgent<DockAgent>>();
@@ -93,7 +96,10 @@ export function createDockDelRiel(props: SidebarProps, tareas: TareasDelRiel) {
       const estados = new Map(c.estados().map((r) => [r.name, r] as const));
       for (const a of c.roster()) {
         const origin = agentOrigin(a);
-        const clave = agentEntryKey(origin, a.name);
+        // Uno de proyecto es del proyecto que lo instaló (`own_scope.id`); uno de repo, de la carpeta que lo lista.
+        const scope = a.own_scope;
+        const project = origin === "workspace" ? null : (scope?.kind === "project" ? scope.id : null) ?? (c.project || null);
+        const clave = agentEntryKey(origin, a.name, project);
         const fila = estados.get(a.name);
         const antes = juntos.get(clave)?.item;
         const status = fila?.status;
@@ -106,11 +112,11 @@ export function createDockDelRiel(props: SidebarProps, tareas: TareasDelRiel) {
           minutesSinceLastTurn: fila?.minutes_since_last_turn ?? antes?.minutesSinceLastTurn ?? null,
           package: a.package ?? antes?.package ?? null,
         };
-        juntos.set(clave, { name: a.name, origin, shadowedBy: agentShadowedBy(a) ?? juntos.get(clave)?.shadowedBy ?? null, package: item.package ?? null, item });
+        juntos.set(clave, { name: a.name, origin, shadowedBy: agentShadowedBy(a) ?? juntos.get(clave)?.shadowedBy ?? null, package: item.package ?? null, project, item });
       }
     }
     const vista = cuenta.view();
-    return mergeAgentLevels([...juntos.values()], vista?.kind === "ready" ? vista.agents : []).map((entry): DockAgent => ({
+    return resolveAgentsInContext([...juntos.values()], vista?.kind === "ready" ? vista.agents : [], { project: carpetaActual() }).map((entry): DockAgent => ({
       ...(entry.item ?? { name: entry.name, status: "asleep", liveTasks: 0, minutesSinceLastTurn: null }),
       origin: entry.origin,
       package: entry.package,

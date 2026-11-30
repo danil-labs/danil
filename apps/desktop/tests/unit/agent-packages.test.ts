@@ -11,10 +11,9 @@ import {
   detectPackage,
   installedSkills,
   installGate,
-  mergeAgentLevels,
   readPackagesManifest,
   repoAgents,
-  resolveAgentLevels,
+  resolveAgentsInContext,
   sharedSkills,
   versionOf,
 } from "../../../../packages/features/settings/src/model/agent-packages.ts";
@@ -280,39 +279,88 @@ test("agentOrigin: the engine level wins; without it, own_scope; an unknown scop
   assert.equal(agentOrigin({ own_scope: { kind: "folder" } }), null);
 });
 
-test("resolveAgentLevels: repo > project > workspace; the shadowed ones are not listed and stay for the winner", () => {
-  const e = (name: string, origin: "repo" | "project" | "workspace", shadowedBy: "repo" | "project" | null = null, pkg: string | null = null) => ({ name, origin, shadowedBy, package: pkg, item: `${origin}:${name}` });
-  const local = resolveAgentLevels([e("ventas", "workspace", null, "business"), e("ventas", "repo"), e("plan", "workspace"), e("plan", "project"), e("mio", "workspace")]);
-  assert.deepEqual(local.shown.map((x) => x.item), ["repo:ventas", "project:plan", "workspace:mio"]);
-  assert.deepEqual(local.shadowed.get("ventas"), [{ ...e("ventas", "workspace", null, "business"), shadowedBy: "repo" }]);
-  assert.equal(local.shadowed.has("mio"), false);
-  // Si el motor ya marca `shadowed_by`, manda el motor (aunque contradiga el respaldo).
-  const engine = resolveAgentLevels([e("x", "repo", "project"), e("x", "project")]);
-  assert.deepEqual(engine.shown.map((x) => x.item), ["project:x"]);
-  assert.equal(engine.shadowed.get("x")?.[0].shadowedBy, "project");
-  // Si marca solo algunas, entre las que no marca desempata la precedencia: nunca dos ganadores.
-  const partial = resolveAgentLevels([e("y", "workspace"), e("y", "project"), e("y", "repo", "project")]);
-  assert.deepEqual(partial.shown.map((x) => x.item), ["project:y"]);
-  // Un nivel desconocido nunca gana a uno conocido.
-  const unknown = resolveAgentLevels([{ name: "z", origin: null, shadowedBy: null, package: null, item: "?:z" }, e("z", "workspace")]);
-  assert.deepEqual(unknown.shown.map((x) => x.item), ["workspace:z"]);
+type Level = "repo" | "project" | "workspace";
+/** Una entrada de la máquina: `project` es la carpeta que la declara (no cuenta en el workspace). */
+const entry = (name: string, origin: Level | null, project: string | null = null, { shadowedBy = null, pkg = null }: { shadowedBy?: Level | null; pkg?: string | null } = {}) =>
+  ({ name, origin, shadowedBy, package: pkg, project: origin === "workspace" ? null : project, item: `${origin ?? "?"}:${project ?? ""}:${name}` });
+const BUSINESS_ACCOUNT = [{ name: "ventas", package: "business" }, { name: "rh", package: "business" }];
+const shownOf = (merged: { name: string; origin: Level | null; package: string | null; item: unknown }[]) => merged.map((m) => [m.name, m.origin, m.package, m.item]);
+const WORDS = {
+  origin: (o: string) => ({ repo: "Repo", project: "Proyecto", workspace: "Workspace" })[o]!,
+  mark: (p: string | null) => (p === "business" ? "Danil Business" : null),
+  line: (levels: string, winner: string) => `También definido en ${levels}, tapado por ${winner}`,
+};
+
+test("resolveAgentsInContext: without a project only workspace agents are visible (no global agents)", () => {
+  const listed = [entry("ventas", "repo", "A"), entry("plan", "project", "A"), entry("rh", "workspace", null, { pkg: "business" }), entry("mio", "workspace")];
+  const merged = resolveAgentsInContext(listed, BUSINESS_ACCOUNT, {});
+  assert.deepEqual(shownOf(merged), [
+    ["rh", "workspace", "business", "workspace::rh"],
+    ["mio", "workspace", null, "workspace::mio"],
+    ["ventas", "workspace", "business", null],
+  ], "the repo and project agents of folder A are not in the workspace context; the account's ventas is pending sync");
+  assert.equal(merged.find((m) => m.name === "ventas")?.pendingSync, true);
+  assert.deepEqual(resolveAgentsInContext(listed, [], { project: null }).map((m) => m.name), ["rh", "mio"], "null and missing project are the same context");
 });
 
-test("mergeAgentLevels: one step for every surface — machine + account repo, package completed, resolved, alsoIn as data", () => {
-  const e = (name: string, origin: "repo" | "project" | "workspace", pkg: string | null = null) => ({ name, origin, shadowedBy: null, package: pkg, item: `${origin}:${name}` });
+test("resolveAgentsInContext: in project A a repo «ventas» shadows the workspace one; project B still sees the workspace one", () => {
+  const listed = [entry("ventas", "workspace", null, { pkg: "business" }), entry("ventas", "repo", "A"), entry("plan", "project", "A"), entry("plan", "workspace")];
+  const a = resolveAgentsInContext(listed, BUSINESS_ACCOUNT, { project: "A" });
+  assert.deepEqual(shownOf(a), [
+    ["ventas", "repo", null, "repo:A:ventas"],
+    ["plan", "project", null, "project:A:plan"],
+    ["rh", "workspace", "business", null],
+  ]);
+  const ventas = a.find((m) => m.name === "ventas")!;
+  assert.equal(ventas.project, "A");
+  assert.deepEqual(ventas.alsoIn, [{ origin: "workspace", package: "business" }]);
+  assert.equal(describeAlsoIn(ventas, WORDS), "También definido en Workspace (Danil Business), tapado por Repo");
+  const b = resolveAgentsInContext(listed, BUSINESS_ACCOUNT, { project: "B" });
+  assert.deepEqual(shownOf(b), [
+    ["ventas", "workspace", "business", "workspace::ventas"],
+    ["plan", "workspace", null, "workspace::plan"],
+    ["rh", "workspace", "business", null],
+  ], "folder A's repo agent never shadows or affects folder B");
+  assert.deepEqual(b.find((m) => m.name === "ventas")?.alsoIn, []);
+  assert.equal(describeAlsoIn(b[0], WORDS), null);
+});
+
+test("resolveAgentsInContext: the engine's shadowed_by only counts when the shadowing level is in the same context", () => {
+  // `list_agents {project: A}` marca el `ventas` del workspace como tapado por el repo de A; en B no hay repo que lo tape.
+  const listed = [entry("ventas", "workspace", null, { shadowedBy: "repo" }), entry("ventas", "repo", "A")];
+  assert.deepEqual(resolveAgentsInContext(listed, [], { project: "A" }).map((m) => m.item), ["repo:A:ventas"]);
+  assert.deepEqual(resolveAgentsInContext(listed, [], { project: "B" }).map((m) => m.item), ["workspace::ventas"]);
+  assert.deepEqual(resolveAgentsInContext(listed, [], {}).map((m) => m.item), ["workspace::ventas"]);
+  // Dentro del contexto, lo que marca el motor manda (aunque contradiga el respaldo), y nunca hay dos ganadores.
+  assert.deepEqual(resolveAgentsInContext([entry("x", "repo", "A", { shadowedBy: "project" }), entry("x", "project", "A")], [], { project: "A" }).map((m) => m.item), ["project:A:x"]);
+  assert.deepEqual(resolveAgentsInContext([entry("y", "workspace"), entry("y", "project", "A"), entry("y", "repo", "A", { shadowedBy: "project" })], [], { project: "A" }).map((m) => m.item), ["project:A:y"]);
+  // Un nivel desconocido nunca gana a uno conocido.
+  assert.deepEqual(resolveAgentsInContext([entry("z", null), entry("z", "workspace")], [], {}).map((m) => m.item), ["workspace::z"]);
+});
+
+test("resolveAgentsInContext: Business is never a project level — a package only marks workspace entries", () => {
+  // Una copia del paquete en el repo o la instalación de una carpeta es de esa carpeta, sin la marca del paquete.
+  const listed = [entry("ventas", "repo", "A", { pkg: "business" }), entry("rh", "project", "A", { pkg: "business" })];
+  const a = resolveAgentsInContext(listed, BUSINESS_ACCOUNT, { project: "A" });
+  assert.deepEqual(a.map((m) => [m.name, m.origin, m.package]), [["ventas", "repo", null], ["rh", "project", null]]);
+  assert.deepEqual(a.map((m) => m.alsoIn), [[{ origin: "workspace", package: "business" }], [{ origin: "workspace", package: "business" }]], "the Business ones stay at workspace level");
+  for (const context of [{}, { project: "A" }, { project: "B" }]) {
+    const merged = resolveAgentsInContext(listed, BUSINESS_ACCOUNT, context);
+    assert.ok(merged.filter((m) => m.package === "business").every((m) => m.origin === "workspace" && m.project === null), JSON.stringify(context));
+  }
+  assert.deepEqual(resolveAgentsInContext(listed, BUSINESS_ACCOUNT, { project: "B" }).map((m) => [m.name, m.origin, m.package]), [["ventas", "workspace", "business"], ["rh", "workspace", "business"]]);
+});
+
+test("resolveAgentsInContext: machine + account repo, package completed, no duplicate for a listed workspace agent", () => {
   const repo = [{ name: "ventas", package: "business" }, { name: "rh", package: "business" }, { name: "direccion", package: "business" }];
-  const merged = mergeAgentLevels([e("ventas", "repo"), e("rh", "workspace"), e("mio", "workspace")], repo);
+  const merged = resolveAgentsInContext([entry("ventas", "repo", "A"), entry("rh", "workspace"), entry("mio", "workspace")], repo, { project: "A" });
   assert.deepEqual(merged.map((m) => [m.name, m.origin, m.package, m.item, m.pendingSync]), [
-    ["ventas", "repo", null, "repo:ventas", false],
-    ["rh", "workspace", "business", "workspace:rh", false],
-    ["mio", "workspace", null, "workspace:mio", false],
+    ["ventas", "repo", null, "repo:A:ventas", false],
+    ["rh", "workspace", "business", "workspace::rh", false],
+    ["mio", "workspace", null, "workspace::mio", false],
     ["direccion", "workspace", "business", null, true],
   ], "the package is completed from the repo; the account-only one is pending sync; no duplicate for rh");
-  const ventas = merged.find((m) => m.name === "ventas")!;
-  assert.deepEqual(ventas.alsoIn, [{ origin: "workspace", package: "business" }]);
-  const words = { origin: (o: string) => ({ repo: "Repo", project: "Proyecto", workspace: "Workspace" })[o]!, mark: (p: string | null) => (p === "business" ? "Danil Business" : null), line: (levels: string, winner: string) => `También definido en ${levels}, tapado por ${winner}` };
-  assert.equal(describeAlsoIn(ventas, words), "También definido en Workspace (Danil Business), tapado por Repo");
-  assert.equal(describeAlsoIn(merged[2], words), null);
+  assert.deepEqual(merged[0].alsoIn, [{ origin: "workspace", package: "business" }]);
 });
 
 test("acquireAgentPackages: the rail and Settings share one state per (context, workspace): one read, disposed with the last", async () => {
@@ -339,13 +387,15 @@ test("agent levels with the engine's real HandlerDefinition shape (list_agents /
   assert.equal(agentOrigin(repoAgent), "repo");
   assert.equal(agentOrigin(workspaceAgent), "workspace");
   assert.equal(agentOrigin({ name: "x", own: false }), "repo", "if own_scope were omitted, own: false still means the repository");
-  const listed = [repoAgent, workspaceAgent].map((a) => ({ name: a.name, origin: agentOrigin(a), shadowedBy: null, package: ("package" in a ? a.package : null) ?? null, item: a }));
-  const merged = mergeAgentLevels(listed, [{ name: "ventas", package: "business" }]);
-  assert.equal(merged.length, 1);
-  assert.equal(merged[0].origin, "repo", "repo wins over the workspace copy");
+  const listed = [repoAgent, workspaceAgent].map((a) => ({ name: a.name, origin: agentOrigin(a), shadowedBy: null, package: ("package" in a ? a.package : null) ?? null, project: "A", item: a }));
+  const inA = resolveAgentsInContext(listed, [{ name: "ventas", package: "business" }], { project: "A" });
+  assert.equal(inA.length, 1);
+  assert.equal(inA[0].origin, "repo", "repo wins over the workspace copy in its own folder");
+  const inWorkspace = resolveAgentsInContext(listed, [{ name: "ventas", package: "business" }], {});
+  assert.deepEqual(inWorkspace.map((m) => [m.origin, m.package]), [["workspace", "business"]]);
 });
 
-test("mergeAgentLevels: a machine agent with an unknown level is not replaced by its account copy", () => {
-  const merged = mergeAgentLevels([{ name: "rh", origin: null, shadowedBy: null, package: null, item: "machine:rh" }], [{ name: "rh", package: "business" }]);
+test("resolveAgentsInContext: a machine agent with an unknown level is not replaced by its account copy", () => {
+  const merged = resolveAgentsInContext([{ name: "rh", origin: null, shadowedBy: null, package: null, project: null, item: "machine:rh" }], [{ name: "rh", package: "business" }], {});
   assert.deepEqual(merged.map((m) => [m.item, m.pendingSync]), [["machine:rh", false]]);
 });

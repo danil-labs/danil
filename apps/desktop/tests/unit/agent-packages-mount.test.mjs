@@ -220,16 +220,22 @@ for (const [label, files] of [
   });
 }
 
-test("Desk: the same name in repo and workspace is one row (repo wins) and the winner names the shadowed level", async (t) => {
+test("Desk: «Agentes del workspace» is the workspace context — a folder's repo «ventas» is not listed and does not shadow Business", async (t) => {
   const seeded = { status: 200, body: { commit: "c1", files: [".agents/paquetes.json", ...AGENTS.map((a) => `.agents/agents/${a}/agent.md`)].map((path) => ({ path, oid: path })) } };
-  const repository = [{ agent: { name: "ventas", description: "Ventas del repo", own: false, own_scope: null }, profile: { display_name: null, body: null, avatar: null }, folders: ["/repo"] }];
+  const repository = [
+    { agent: { name: "ventas", description: "Ventas del repo", own: false, own_scope: null }, profile: { display_name: null, body: null, avatar: null }, folders: ["A"] },
+    { agent: { name: "qa", description: "QA del repo", own: false, own_scope: null }, profile: { display_name: null, body: null, avatar: null }, folders: ["A"] },
+  ];
   const { app, doc } = await openDeskAgents("agent-packages-desk-precedence", seeded, { repository });
   t.after(() => app.w.dispatchEvent(new app.w.Event("pagehide")));
   const own = doc.querySelector('[aria-labelledby="agents-own"]');
   assert.ok(await until(() => own.querySelectorAll('[data-agent-entry="finanzas"]').length === 1), "account agents arrive");
   const ventas = own.querySelectorAll('[data-agent-entry="ventas"]');
   assert.equal(ventas.length, 1, "no duplicate across levels");
-  assert.equal(ventas[0].getAttribute("data-agent-origin"), "repo", "the most specific level wins");
-  assert.ok(ventas[0].querySelector("[data-agent-also-defined]")?.textContent.includes("También definido en Workspace (Danil Business), tapado por Repo"));
+  assert.equal(ventas[0].getAttribute("data-agent-origin"), "workspace", "the workspace one (Danil Business), not folder A's repo copy");
+  assert.ok(ventas[0].querySelector('[data-agent-package-mark="business"]'));
+  assert.equal(ventas[0].querySelector("[data-agent-also-defined]"), null, "nothing shadows it in the workspace context");
+  assert.equal(own.querySelector('[data-agent-entry="qa"]'), null, "repo agents are seen in their project, not here");
+  assert.equal(own.querySelector('[data-agent-origin="repo"]'), null);
   assert.deepEqual(failures(app), []);
 });

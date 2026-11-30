@@ -43,7 +43,7 @@ import type {
 } from "@terminus/protocol";
 import { type HistoryRead, readDetailText, readVisualHtml, type VisualPart, type VisualWhole, VISUAL_FILE, VISUAL_TREE } from "@terminus/chat";
 import { readTreeFile, sessionModelArgs, type TreePart } from "@terminus/protocol";
-import { agentEntryKey, agentOrigin, agentShadowedBy, type AgentOrigin } from "../../../../packages/features/settings/src/agent-packages.ts";
+import { agentEntryKey, agentOrigin, agentShadowedBy, resolveAgentsInContext, type AgentOrigin, type LeveledAgent, type RepoAgent } from "../../../../packages/features/settings/src/agent-packages.ts";
 import { arrangeSpaces, spaceOrder, type AccountWorkspace, groupWorkspaces, linkedAttention, onlyLinked, registryProjects, withRegistry } from "@terminus/computers";
 import {
   ATTACHMENT_MIMES,
@@ -86,7 +86,7 @@ type AgentProfiles = Record<string, AgentAppearance & { display_name?: string | 
 
 /** Un agente con nombre, juntando sus carpetas y máquinas. */
 /** `list_agents` con lo que el teléfono necesita para separar el nivel workspace. */
-type ScopedAgentList = { agents: (AgentList["agents"][number] & { own?: boolean; own_scope?: { kind: string } | null; package?: unknown; level?: unknown; shadowed_by?: unknown })[] };
+type ScopedAgentList = { agents: (AgentList["agents"][number] & { own?: boolean; own_scope?: { kind: string; id?: unknown } | null; package?: unknown; level?: unknown; shadowed_by?: unknown })[] };
 
 export type Agent = {
   name: string;
@@ -110,6 +110,8 @@ export type Agent = {
   shadowedBy?: AgentOrigin | null;
   /** Los niveles que este agente tapa (repo > proyecto > workspace): van en su detalle. */
   alsoIn?: readonly { origin: AgentOrigin | null; package: string | null }[];
+  /** La carpeta cuyo repo o instalación de proyecto lo declara; `null` si es del workspace (de todas). */
+  project?: string | null;
   /** `host/folder` donde está. */
   places: ({ host: string; folder: string } & AgentAppearance)[];
 };
@@ -329,7 +331,10 @@ export async function snapshotOf(host: Host, workspace: string): Promise<HostSna
     for (const a of list) {
       const s = status.find((x) => x.name === a.name);
       const origin = agentOrigin(a);
-      const key = agentEntryKey(origin, a.name);
+      // Uno de repo o de proyecto es de su carpeta; uno del workspace es el mismo en todas.
+      const scope = a.own_scope;
+      const agentProject = origin === "workspace" ? null : (scope?.kind === "project" && typeof scope.id === "string" ? scope.id : null) ?? (project || null);
+      const key = agentEntryKey(origin, a.name, agentProject);
       const known = agents.get(key);
       if (known) {
         known.places.push({ host: host.id, folder: project, body: a.body, avatar: a.avatar });
@@ -341,6 +346,7 @@ export async function snapshotOf(host: Host, workspace: string): Promise<HostSna
         agents.set(key, {
           name: a.name,
           origin,
+          project: agentProject,
           shadowedBy: agentShadowedBy(a),
           package: typeof a.package === "string" ? a.package : null,
           description: a.description ?? null,
@@ -368,6 +374,24 @@ export async function snapshotOf(host: Host, workspace: string): Promise<HostSna
     cachedAt: at.cachedAt,
     features: host.features?.() ?? [],
   };
+}
+
+/**
+ * Los agentes visibles en el contexto de una tarea (`resolveAgentsInContext`, el mismo paso que la
+ * ventana): sin carpeta, solo los del workspace; con carpeta, los de su repo e instalación de proyecto
+ * más los del workspace, con repo > proyecto > workspace dentro de esa carpeta. Entran lo que listan
+ * las máquinas y el repo de la cuenta que aún no listan (sin `places`).
+ */
+export function agentsInContext(agents: readonly Agent[], repo: readonly RepoAgent[], project: string | null): Agent[] {
+  const listed = agents.map((agent): LeveledAgent<Agent> => ({ name: agent.name, origin: agent.origin ?? null, shadowedBy: agent.shadowedBy ?? null, package: agent.package ?? null, project: agent.project ?? null, item: agent }));
+  return resolveAgentsInContext(listed, repo, { project }).map((entry): Agent => ({
+    ...(entry.item ?? { name: entry.name, description: null, status: "asleep", liveTasks: 0, minutesSinceLastTurn: null, workspace: true, places: [] }),
+    origin: entry.origin,
+    package: entry.package,
+    project: entry.project,
+    pendingSync: entry.pendingSync,
+    ...(entry.alsoIn.length ? { alsoIn: entry.alsoIn } : {}),
+  }));
 }
 
 const rank = (s: Agent["status"]) => (s === "working" ? 0 : s === "awake" ? 1 : 2);
@@ -399,7 +423,7 @@ export function mergeSnapshots(parts: HostSnapshot[], tagMachines: (host: string
   let cached: number | null = null;
   for (const part of parts) {
     for (const a of part.agents) {
-      const key = agentEntryKey(a.origin ?? null, a.name);
+      const key = agentEntryKey(a.origin ?? null, a.name, a.project ?? null);
       const known = agents.get(key);
       if (known) {
         known.places.push(...a.places);

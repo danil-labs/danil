@@ -217,46 +217,60 @@ export function agentOrigin(agent: { level?: unknown; own?: unknown; own_scope?:
 export const agentShadowedBy = (agent: { shadowed_by?: unknown }): AgentOrigin | null =>
   isOrigin(agent.shadowed_by) ? agent.shadowed_by : null;
 
-/** La identidad de una entrada de la lista: el mismo nombre en dos niveles son dos entradas. */
-export const agentEntryKey = (origin: AgentOrigin | null, name: string) => `${origin ?? "?"}\u0000${name}`;
+/**
+ * La identidad de una entrada de la lista: el mismo nombre en dos niveles son dos entradas, y uno de
+ * repo o de proyecto de dos carpetas también (`project`); uno del workspace es el mismo en todas.
+ */
+export const agentEntryKey = (origin: AgentOrigin | null, name: string, project: string | null = null) =>
+  `${origin ?? "?"}\u0000${origin === "workspace" ? "" : project ?? ""}\u0000${name}`;
 
-/** Una entrada de la lista en un nivel; `shadowedBy` es el del motor si lo dijo. */
-export type LeveledAgent<T> = { name: string; origin: AgentOrigin | null; shadowedBy: AgentOrigin | null; package: string | null; item: T };
-export type ResolvedAgents<T> = {
-  /** Las que se listan: una por nombre, la que gana. */
-  shown: LeveledAgent<T>[];
-  /** Por nombre, las tapadas, con el nivel que las tapa: van en el detalle del agente que gana. */
-  shadowed: ReadonlyMap<string, LeveledAgent<T>[]>;
-};
+/**
+ * Una entrada de la lista en un nivel; `shadowedBy` es el del motor si lo dijo. `project` es la carpeta
+ * cuyo repo o instalación de proyecto la declara; para el nivel `workspace` no cuenta (es de todas).
+ */
+export type LeveledAgent<T> = { name: string; origin: AgentOrigin | null; shadowedBy: AgentOrigin | null; package: string | null; project: string | null; item: T };
+
+/**
+ * El contexto de una tarea (Alejandro, 2026-11-30): el workspace siempre y, si la tarea tiene uno, el
+ * proyecto (la carpeta). Sin proyecto solo cuentan los agentes del workspace; con proyecto, los de ese
+ * proyecto (repo e instalación de proyecto) más los del workspace. No hay agentes globales.
+ */
+export type AgentContext = { project?: string | null };
+
 /** Un nivel desconocido (`null`) va al final: nunca gana a uno conocido. */
 const rank = (origin: AgentOrigin | null) => (origin ? { repo: 0, project: 1, workspace: 2 }[origin] : 3);
 const best = <T>(entries: readonly LeveledAgent<T>[]) => entries.reduce((a, b) => (rank(b.origin) < rank(a.origin) ? b : a));
 
 /**
- * La precedencia cuando un nombre se repite entre niveles (Alejandro, 2026-11-30,
- * `docs/decisions/2026-11-30-agent-levels-precedence.md`): gana el más específico, repo > proyecto >
- * workspace. Las tapadas no se listan como duplicados; quedan para el detalle del que gana. Lo que el
- * motor marca con `shadowed_by` manda; entre las que no marca, desempata esta misma precedencia.
+ * Si la entrada está en el contexto: las del workspace en todos; las de repo o proyecto solo en el
+ * suyo. Una de nivel desconocido es de la carpeta en que se listó (sin carpeta, del workspace).
  */
-export function resolveAgentLevels<T>(entries: readonly LeveledAgent<T>[]): ResolvedAgents<T> {
+const visibleIn = (entry: LeveledAgent<unknown>, project: string | null) => {
+  if (entry.origin === "workspace") return true;
+  if (entry.origin === null && !entry.project) return true;
+  return !!project && entry.project === project;
+};
+
+/**
+ * La precedencia dentro de un contexto (`docs/decisions/2026-11-30-agent-levels-precedence.md`): gana
+ * el más específico, repo > proyecto > workspace. El `shadowed_by` del motor manda solo si el que tapa
+ * está en este mismo contexto: uno de repo de la carpeta A nunca tapa a nadie en la carpeta B.
+ */
+function resolveLevels<T>(entries: readonly LeveledAgent<T>[]) {
   const byName = new Map<string, LeveledAgent<T>[]>();
   for (const entry of entries) {
     const group = byName.get(entry.name);
     if (group) group.push(entry);
     else byName.set(entry.name, [entry]);
   }
-  const shown: LeveledAgent<T>[] = [];
-  const shadowed = new Map<string, LeveledAgent<T>[]>();
-  for (const [name, group] of byName) {
-    const open = group.filter((entry) => !entry.shadowedBy);
+  const shown: { winner: LeveledAgent<T>; losers: LeveledAgent<T>[] }[] = [];
+  for (const group of byName.values()) {
+    const open = group.filter((entry) => !entry.shadowedBy || !group.some((other) => other !== entry && other.origin === entry.shadowedBy));
     const winner = best(open.length ? open : group);
-    const losers = group
-      .filter((entry) => entry !== winner)
-      .map((entry) => ({ ...entry, shadowedBy: entry.shadowedBy ?? winner.origin }));
-    shown.push(winner);
-    if (losers.length) shadowed.set(name, losers);
+    const losers = group.filter((entry) => entry !== winner);
+    shown.push({ winner, losers });
   }
-  return { shown, shadowed };
+  return shown;
 }
 
 /** Un agente tal como lo pintan las listas: lo que dio la máquina (`item`) o, si solo está en la cuenta, `null`. */
@@ -264,34 +278,43 @@ export type MergedAgent<T> = {
   name: string;
   origin: AgentOrigin | null;
   package: string | null;
+  /** La carpeta que lo declara si es de repo o de proyecto; `null` si es del workspace. */
+  project: string | null;
   item: T | null;
   /** Solo está en el repo `.agents/` de la cuenta: la máquina aún no lo sincronizó. */
   pendingSync: boolean;
-  /** Los niveles que tapa (para su detalle). */
+  /** Los niveles que tapa en este contexto (para su detalle). */
   alsoIn: readonly { origin: AgentOrigin | null; package: string | null }[];
 };
 
 /**
- * El único paso que comparten Configuración, el riel y `/m`: lo que lista la máquina más los agentes
- * del repo `.agents/` de la cuenta (nivel `workspace`) que aún no lista, con el paquete completado
- * desde el repo, resuelto con `resolveAgentLevels`. Las superficies solo traducen el resultado.
+ * La única resolución de agentes, la que usan Configuración, el riel y `/m`: recibe el contexto de la
+ * tarea y devuelve los agentes visibles en él, uno por nombre con su nivel, y en `alsoIn` los que tapa.
+ * Entran lo que lista la máquina (de cualquier carpeta) y los agentes del repo `.agents/` de la cuenta,
+ * que son del workspace (el paquete Business es de workspace y nunca de un proyecto), con el paquete
+ * completado desde ese repo. Un paquete solo marca entradas del workspace.
  */
-export function mergeAgentLevels<T>(listed: readonly LeveledAgent<T>[], repo: readonly RepoAgent[]): MergedAgent<T>[] {
-  const fromRepo = new Map(repo.map((agent) => [agent.name, agent.package] as const));
-  const machine = listed.map((entry) => (entry.origin === "workspace" && !entry.package && fromRepo.get(entry.name) ? { ...entry, package: fromRepo.get(entry.name) ?? null } : entry));
-  const keys = new Set(machine.map((entry) => agentEntryKey(entry.origin, entry.name)));
-  // Uno que la máquina ya lista en un nivel desconocido tampoco se añade: ya lo tiene (y su copia ganaría).
-  const account = repo
-    .filter((agent) => !keys.has(agentEntryKey("workspace", agent.name)) && !keys.has(agentEntryKey(null, agent.name)))
-    .map((agent): LeveledAgent<T | null> => ({ name: agent.name, origin: "workspace", shadowedBy: null, package: agent.package, item: null }));
-  const resolved = resolveAgentLevels<T | null>([...machine, ...account]);
-  return resolved.shown.map((entry) => ({
-    name: entry.name,
-    origin: entry.origin,
-    package: entry.package,
-    item: entry.item,
-    pendingSync: entry.item === null,
-    alsoIn: (resolved.shadowed.get(entry.name) ?? []).map((other) => ({ origin: other.origin, package: other.package })),
+export function resolveAgentsInContext<T>(listed: readonly LeveledAgent<T>[], account: readonly RepoAgent[], context: AgentContext): MergedAgent<T>[] {
+  const project = context.project || null;
+  const fromAccount = new Map(account.map((agent) => [agent.name, agent.package] as const));
+  const machine = listed
+    .map((entry): LeveledAgent<T> => entry.origin === "workspace"
+      ? { ...entry, project: null, package: entry.package ?? fromAccount.get(entry.name) ?? null }
+      : { ...entry, package: entry.origin === null ? entry.package : null })
+    .filter((entry) => visibleIn(entry, project));
+  const keys = new Set(machine.map((entry) => agentEntryKey(entry.origin, entry.name, entry.project)));
+  // Uno que la máquina ya lista en el workspace (o en un nivel desconocido) no se añade: ya lo tiene.
+  const pending = account
+    .filter((agent) => !keys.has(agentEntryKey("workspace", agent.name)) && !machine.some((entry) => entry.origin === null && entry.name === agent.name))
+    .map((agent): LeveledAgent<T | null> => ({ name: agent.name, origin: "workspace", shadowedBy: null, package: agent.package, project: null, item: null }));
+  return resolveLevels<T | null>([...machine, ...pending]).map(({ winner, losers }) => ({
+    name: winner.name,
+    origin: winner.origin,
+    package: winner.package,
+    project: winner.origin === "workspace" ? null : winner.project,
+    item: winner.item,
+    pendingSync: winner.item === null,
+    alsoIn: losers.map((other) => ({ origin: other.origin, package: other.package })),
   }));
 }
 

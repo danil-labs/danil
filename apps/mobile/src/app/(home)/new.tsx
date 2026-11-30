@@ -34,7 +34,7 @@ export default function NewTask() {
   const theme = useTheme();
   const params = useLocalSearchParams<{ folder?: string; agent?: string; host?: string }>();
   const { preferred, rememberMachine, tick } = useMachines();
-  const { current, snapshot, loading, space, spaceCatalogManaged, recordTaskSpace, hostsOfCurrent, reload } = useWorkspaces();
+  const { current, snapshot, agentsIn, loading, space, spaceCatalogManaged, recordTaskSpace, hostsOfCurrent, reload } = useWorkspaces();
   const [hostId, setHostId] = useState<string | null>(null);
   const [folder, setFolder] = useState<string | null>(null);
   const [agent, setAgent] = useState<string | null>(null);
@@ -58,7 +58,8 @@ export default function NewTask() {
   const folderId = target?.id ?? "";
   // El id del workspace en esa máquina: cada motor tiene el suyo.
   const workspace = host ? (current?.members.get(host.id) ?? null) : null;
-  const agents = (snapshot?.agents ?? []).filter((a) => a.places.some((p) => p.host === host?.id && p.folder === folderId));
+  // El contexto de la tarea: los agentes de esta carpeta (repo e instalación de proyecto) y los del workspace.
+  const agents = agentsIn(folderId || null).filter((a) => a.places.some((p) => p.host === host?.id && p.folder === folderId));
   const chosenAgent = agents.some((a) => a.name === agent) ? agent : null;
   const act = host?.canAct();
   const power = host?.power();
