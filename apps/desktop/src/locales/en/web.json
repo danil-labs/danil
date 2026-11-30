@@ -311,5 +311,6 @@
   "web.plan_welcome.workspace_admin": "Only organization admins can create workspaces.",
   "web.plan_welcome.done_title": "All set",
   "web.plan_welcome.done_lead": "Open Danil and we'll show you what's in your new space.",
-  "web.plan_welcome.look_around": "Let's take a look"
+  "web.plan_welcome.look_around": "Let's take a look",
+  "web.plan_welcome.open_app": "Go to Danil"
 }

@@ -50,6 +50,7 @@ export default function PlanWelcome(props: {
   const team = () => props.plan === "team" || props.plan === "business" || props.plan === "enterprise";
 
   async function checkWorkspaces() {
+    setFailure("");
     setStep("checking");
     const list = await organizationWorkspaces(props.api, lifetime.signal).catch(() => null);
     if (lifetime.signal.aborted) return;
@@ -102,7 +103,7 @@ export default function PlanWelcome(props: {
       <p class="m-0 text-lead leading-[1.55] text-neutral-700">{t("web.plan_welcome.lead")}</p>
       <div class="flex items-start gap-2.5 rounded-xl border border-border bg-surface px-4 py-3 text-ui text-neutral-700" role="status" data-plan-welcome-machine={props.machine}>
         <Show when={props.machine === "ready"} fallback={<Spinner size={16} class="mt-0.5 shrink-0" speed={props.machine === "slow" ? "slow" : undefined} />}>
-          <Check size={16} class="mt-0.5 shrink-0 text-success" aria-hidden="true" />
+          <Check size={16} class="mt-0.5 shrink-0 text-success-strong" aria-hidden="true" />
         </Show>
         <span>{t(`web.plan_welcome.machine_${props.machine}`)}</span>
       </div>
@@ -117,8 +118,10 @@ export default function PlanWelcome(props: {
               <span class="text-ui font-semibold">{t("web.billing_v2.org_name")}</span>
               <Input value={orgName()} maxLength={NAME_MAX} autocomplete="organization" disabled={busy()} onInput={event => setOrgName(event.currentTarget.value)} data-plan-welcome-org-name="" />
             </label>
+            <Show when={failure()}><p role="alert" class="m-0 text-ui text-error-strong">{t(failure())}</p></Show>
             <div class="flex flex-wrap gap-2">
               <Button type="submit" class={INK} disabled={busy() || !validName(orgName())}>{t("web.plan_welcome.continue")}</Button>
+              {later(() => { setFailure(""); void checkWorkspaces(); })}
             </div>
           </form>
         </BillingCard>
@@ -150,7 +153,11 @@ export default function PlanWelcome(props: {
       <Match when={step() === "github"}>
         <BillingCard title={t("web.plan_welcome.github_title")} aside={<span class="text-ui text-neutral-500">{t("web.plan_welcome.step", { n: 3, total: 3 })}</span>}>
           <p class="m-0 text-body text-neutral-700">{t("web.plan_welcome.github_lead")}</p>
-          <Show when={failure()}><p role="alert" class="m-0 text-ui text-danger">{t(failure())}</p></Show>
+          <Show when={failure()}>
+            <p role="alert" class="m-0 text-ui text-error-strong">{t(failure())}</p>
+            {/* Sin poder crearlo aquí (p. ej. el borde aún no lo permite desde la web), la persona sigue en la app. */}
+            <div class="flex"><Button as="a" variant="secondary" class={SECONDARY} href={appHref()} onClick={() => props.onLeave?.()} data-plan-welcome-open="">{t("web.plan_welcome.open_app")}</Button></div>
+          </Show>
           <div class="flex flex-wrap gap-2">
             <Button class={INK} disabled={busy()} onClick={() => { setConnectGithub(true); void create(); }} data-plan-welcome-github="connect">{t("web.plan_welcome.github_connect")}</Button>
             {later(() => { setConnectGithub(false); void create(); })}

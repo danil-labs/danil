@@ -76,7 +76,7 @@ export default function CheckoutReturn(props: { api: Api; onActive?: (organizati
           catch { if (!lifetime.signal.aborted && !props.welcome) setFailure("unavailable"); }
         }
       }
-      if (outcome.kind !== "processing" && !lifetime.signal.aborted) { sessionStorage.removeItem(BILLING_RETURN_KEY); clearCreationCheckout(sessionStorage, returned.id); props.onSettled?.(); }
+      if (outcome.kind !== "processing" && !lifetime.signal.aborted) { if (!(props.welcome && outcome.kind === "active")) sessionStorage.removeItem(BILLING_RETURN_KEY); clearCreationCheckout(sessionStorage, returned.id); props.onSettled?.(); }
     } catch (error) {
       if (!lifetime.signal.aborted) {
         if (deadline.aborted) setMessage(paid ? "checkout_paid_pending" : returned.cancelled ? "checkout_cancel_notice" : "checkout_processing");
