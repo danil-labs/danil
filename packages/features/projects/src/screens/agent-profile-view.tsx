@@ -28,7 +28,7 @@ const HandlerPolicy = retryableLazy(() => import("./HandlerPolicy"));
  * Las instrucciones de uno del repositorio solo se muestran (`edit_own`).
  */
 export default function AgentProfile(props: AgentProfileProps) {
-  const { name, setName, save, description, setDescription, saveDeclaration, opciones, superficieElegida, modelChoice, elegirModeloDelAgente, agentChoice, olvidarEleccion, profile, iconLocked, elegirIcono, chooseBackground, setBackground, visibility, instructions, setInstructions, ocultar, setConfirmando, confirmando, borrando, borrar, failure } = createAgentProfile(props);
+  const { name, setName, save, description, setDescription, saveDeclaration, opciones, superficieElegida, modelChoice, elegirModeloDelAgente, agentChoice, olvidarEleccion, profile, iconLocked, elegirIcono, backgroundLocked, chooseBackground, setBackground, visibility, instructions, setInstructions, ocultar, setConfirmando, confirmando, borrando, borrar, failure } = createAgentProfile(props);
   return (
     <div class="flex min-h-0 flex-1 flex-col bg-surface">
       <header class="flex shrink-0 items-center gap-2 border-b border-border px-3 py-2">
@@ -148,19 +148,29 @@ export default function AgentProfile(props: AgentProfileProps) {
               </span>
             </div>
             <div class="flex items-center gap-2">
-              <Button size="sm" variant="ghost" onClick={() => void chooseBackground()}>
+              <Button
+                size="sm"
+                variant="ghost"
+                disabled={!!backgroundLocked()}
+                title={backgroundLocked() ?? undefined}
+                data-background-pick
+                onClick={() => void chooseBackground()}
+              >
                 <ImagePlus size={14} />
                 {props.background
                   ? t("projects.agents.profile_background_change")
                   : t("projects.agents.profile_background_pick")}
               </Button>
               <Show when={props.background}>
-                <Button size="sm" variant="ghost" onClick={() => void setBackground(null)}>
+                <Button size="sm" variant="ghost" data-background-clear onClick={() => void setBackground(null)}>
                   <Trash2 size={14} />
                   {t("projects.agents.profile_background_clear")}
                 </Button>
               </Show>
             </div>
+            <Show when={backgroundLocked()}>
+              {(reason) => <p class="m-0 text-xs text-neutral-500" data-background-locked-reason>{reason()}</p>}
+            </Show>
             <Show when={props.background}>
               <label class="grid gap-1">
                 <span class="text-xs text-neutral-500">

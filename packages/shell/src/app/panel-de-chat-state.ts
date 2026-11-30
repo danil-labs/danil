@@ -229,6 +229,7 @@ export function createPanelDeChatState(deps: PanelDeChatStateDeps) {
     const maquinaDelAgente = () => pp.sesion
       ? filaDe(pp.sesion)?.machine ?? machineOf(pp.sesion)?.headers["x-terminus-machine"] ?? null
       : draftMachine() ?? (capabilities().nativeWindow ? null : rememberedRunOn(workspaceActivo()));
+    const enLaMaquinaDelAgente = (machine: string | null) => (machine ? { headers: { "x-terminus-machine": machine } } : undefined);
     const perfilesDelProyecto = createMemo(() => watchProfiles(pp.proyecto ?? project(), maquinaDelAgente()));
     const profiles = () => perfilesDelProyecto()();
     const cellProfile = () => {
@@ -236,12 +237,17 @@ export function createPanelDeChatState(deps: PanelDeChatStateDeps) {
       return (name ? profiles()[name] : undefined) ?? DEFAULT_PROFILE;
     };
     /* El fondo viaja como `data:` URI: la política de la ventana no deja
-       pintar un `file://` (`AGENTS.md` § el guarda `csp`). */
+       pintar un `file://` (`AGENTS.md` § el guarda `csp`). La ruta es de la máquina
+       del agente, que es donde se leyó su perfil: ahí se previsualiza. */
     const [chatBackground] = createResource(
-      () => cellProfile().background ?? undefined,
-      async (ruta) => {
+      () => {
+        const ruta = cellProfile().background;
+        return ruta ? `${ruta}\u0000${maquinaDelAgente() ?? ""}` : undefined;
+      },
+      async (clave) => {
+        const [ruta, machine] = clave.split("\u0000");
         try {
-          return (await callShellEngine<Preview>("preview_file", { path: ruta, rel: ruta }, machineOf(ruta))).data_url;
+          return (await callShellEngine<Preview>("preview_file", { path: ruta, rel: ruta }, enLaMaquinaDelAgente(machine || null) ?? machineOf(ruta))).data_url;
         } catch {
           return null;
         }
@@ -258,16 +264,19 @@ export function createPanelDeChatState(deps: PanelDeChatStateDeps) {
       // Solo borra el suyo: al pasar el mando, la otra celda puede publicar antes.
       onCleanup(() => { if (fondoDelAgente() === propio) setFondoDelAgente(null); });
     });
+    /* La definición se lee en la máquina del agente, como su perfil: la vista del perfil
+       rellena con ella el campo de la declaración que no cambió, y leída en otra máquina
+       pisaría las instrucciones del agente con las de otro. */
     const [declared] = createResource(
       () => {
         const name = identidadVisualDeLaCelda();
         const id = proyectoDeLaCelda()?.id ?? "";
-        return name ? `${id}\u0000${name}` : undefined;
+        return name ? `${id}\u0000${name}\u0000${maquinaDelAgente() ?? ""}` : undefined;
       },
       async (clave) => {
-        const [id, name] = clave.split("\u0000");
+        const [id, name, machine] = clave.split("\u0000");
         try {
-          const listado = await callShellEngine<HandlerList>("list_agents", { project: id });
+          const listado = await callShellEngine<HandlerList>("list_agents", { project: id }, enLaMaquinaDelAgente(machine || null));
           return listado.agents.find((e) => e.name === name) ?? null;
         } catch {
           return null;

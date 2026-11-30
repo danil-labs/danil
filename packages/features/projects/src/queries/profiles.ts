@@ -180,12 +180,32 @@ export function setAgentIcon(args: { project: string; name: string; icon: string
   return callEngine<HandlerDefinition>("set_agent_icon", args, onMachine(machine));
 }
 
+/**
+ * Si el agente corre en esta computadora (su máquina es la local o, sin máquina, la de la ventana lo es).
+ * En la web ninguna lo es.
+ */
+export function agentOnThisComputer(machine?: string | null): boolean {
+  return agentMachine(machine)?.local === true;
+}
+
+/**
+ * La imagen elegida es una ruta de esta computadora: se copia aquí, por el `invoke` crudo. A otra máquina
+ * la ruta no le dice nada, así que la vista solo la ofrece si el agente corre aquí (`agentOnThisComputer`).
+ */
 export function setAgentBackground(args: {
   project: string;
   name: string;
-  source: string | null;
+  source: string;
 }): Promise<AgentProfile> {
   return invokeNative<AgentProfile>("set_agent_background", args);
+}
+
+/** Quitar el fondo no lleva ruta: va a la máquina del agente por el router de la flota, como el resto de su perfil. */
+export function clearAgentBackground(args: {
+  project: string;
+  name: string;
+}, machine?: string | null): Promise<AgentProfile> {
+  return callEngine<AgentProfile>("set_agent_background", { ...args, source: null }, onMachine(machine));
 }
 
 export function openAgentExternalFolder(target: string): Promise<unknown> {

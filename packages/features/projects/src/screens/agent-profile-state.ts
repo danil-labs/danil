@@ -11,6 +11,8 @@ import {
   saveAgentDeclaration,
   saveAgentProfile,
   agentIconWritable,
+  agentOnThisComputer,
+  clearAgentBackground,
   setAgentBackground,
   setAgentIcon,
   setAgentHidden,
@@ -181,7 +183,14 @@ export function createAgentProfile(props: AgentProfileProps) {
     window.dispatchEvent(new CustomEvent("harness:encargados"));
   }
 
+  /**
+   * Por qué no se puede elegir una imagen de fondo, o `null`. La imagen es un archivo de esta computadora:
+   * si el agente corre en otra máquina, escribirla aquí cambiaría el fondo de otro agente.
+   */
+  const backgroundLocked = () => (agentOnThisComputer(props.machine) ? null : t("projects.agents.profile_background_elsewhere"));
+
   async function chooseBackground() {
+    if (backgroundLocked()) return;
     const chosen = await open({
       multiple: false,
       directory: false,
@@ -215,12 +224,9 @@ export function createAgentProfile(props: AgentProfileProps) {
 
   async function setBackground(source: string | null) {
     setFailure(null);
+    const agent = { project: props.project, name: props.agent.name };
     try {
-      await setAgentBackground({
-        project: props.project,
-        name: props.agent.name,
-        source,
-      });
+      await (source === null ? clearAgentBackground(agent, props.machine) : setAgentBackground({ ...agent, source }));
       notifyProfiles();
     } catch (error) {
       setFailure(prosaDe(error));
@@ -237,5 +243,5 @@ export function createAgentProfile(props: AgentProfileProps) {
   window.addEventListener("keydown", onKeyDown);
   onCleanup(() => window.removeEventListener("keydown", onKeyDown));
 
-  return { name, setName, save, description, setDescription, saveDeclaration, opciones, superficieElegida, modelChoice, elegirModeloDelAgente, agentChoice, olvidarEleccion, profile, iconLocked, elegirIcono, chooseBackground, setBackground, visibility, instructions, setInstructions, ocultar, setConfirmando, confirmando, borrando, borrar, failure };
+  return { name, setName, save, description, setDescription, saveDeclaration, opciones, superficieElegida, modelChoice, elegirModeloDelAgente, agentChoice, olvidarEleccion, profile, iconLocked, elegirIcono, backgroundLocked, chooseBackground, setBackground, visibility, instructions, setInstructions, ocultar, setConfirmando, confirmando, borrando, borrar, failure };
 }
