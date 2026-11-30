@@ -25,6 +25,7 @@ import { MobileScreenHeader } from "../../../ui/MobileScreenHeader";
 import { Sheet } from "../../../ui/Sheet";
 import { TaskCard } from "../../../ui/TaskCard";
 import { useTheme } from "../../../ui/theme";
+import { agentAlsoDefined, agentLevelText } from "../../../lib/accountAgents";
 
 /**
  * Agent chat entry screen reusing the exact same mobile shell as Nueva tarea:
@@ -110,8 +111,9 @@ export default function AgentScreen() {
     }
   }
 
-  const description = agent?.description?.trim() || null;
-  const statusText = agent ? dockStatusText(lang, agent) : null;
+  // Su nivel y, si tapa el mismo nombre en otro nivel, dónde más está definido.
+  const description = [agent?.description?.trim(), agent ? agentAlsoDefined(agent) : null].filter(Boolean).join("\n") || null;
+  const statusText = agent ? [agentLevelText(agent), dockStatusText(lang, agent)].filter(Boolean).join(" · ") : null;
 
   return (
     <KeyboardScreen style={{ backgroundColor: theme.bg }}>

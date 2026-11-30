@@ -9,6 +9,8 @@ import { KeyedList } from "../../../ui/src/KeyedList";
 import { Pressable } from "../../../ui/src/Pressable";
 import { SidebarCard } from "../../../ui/src/SidebarCard";
 import { SignalDot } from "../../../ui/src/SignalDot";
+import { Badge } from "../../../ui/src/Badge";
+import { describeAlsoIn, packageMarkKey } from "../../../features/settings/src/agent-packages.ts";
 import { AstroAvatar } from "../../../features/projects/src/screens/AstroAvatar";
 import { displayName } from "../../../features/projects/src/queries/profiles";
 import { agentFolder, type DockAgent } from "./dockLayout";
@@ -59,7 +61,22 @@ export default function AgentDock(props: {
       `${label(agent.name)} ${agent.name} ${agent.description ?? ""}`.toLowerCase().includes(q),
     );
   });
-  const agentTitle = (agent: DockAgent) => `${label(agent.name)} · ${dockStatusText(agent)}`;
+  /** La marca de su paquete («Danil Business»), solo para un paquete conocido. */
+  const packageMark = (pkg: string | null | undefined) => {
+    const key = packageMarkKey(pkg);
+    return key ? t(`settings.${key}`) : null;
+  };
+  const originLabel = (origin: NonNullable<DockAgent["origin"]>) => t(`settings.agents.origin.${origin}`);
+  /** «También definido en Workspace (Danil Business), tapado por Repo»: los niveles que este agente tapa. */
+  const alsoDefined = (agent: DockAgent) => describeAlsoIn({ origin: agent.origin ?? null, alsoIn: agent.alsoIn ?? [] }, {
+    origin: originLabel,
+    mark: packageMark,
+    line: (levels, winner) => t("settings.agents.also_defined", { levels, winner }),
+  });
+  /** Un agente que solo está en la cuenta: lo mismo que dice Configuración. */
+  const subtitleOf = (agent: DockAgent) =>
+    agent.pendingSync ? t("settings.agent_packages.pending_sync") : agent.description?.trim() || packageMark(agent.package) || dockStatusText(agent);
+  const agentTitle = (agent: DockAgent) => [label(agent.name), packageMark(agent.package), dockStatusText(agent), alsoDefined(agent)].filter(Boolean).join(" · ");
   const destination = (name: string) => agentFolder(props.foldersOf(name).map((folder) => folder.id), props.currentFolder) ?? "";
 
   return (
@@ -118,6 +135,7 @@ export default function AgentDock(props: {
                     <SidebarCard
                       data-sidebar-card="agent"
                       data-dock-agent={agent().name}
+                      data-dock-package={agent().package ?? undefined}
                       active={props.selected === agent().name}
                       ariaLabel={agentTitle(agent())}
                       titleAttr={agentTitle(agent())}
@@ -128,6 +146,7 @@ export default function AgentDock(props: {
                             name={agent().name}
                             status={agent().status ?? "asleep"}
                             body={props.profileOf?.(agent().name)?.body}
+                            pkg={agent().package}
                             avatar={props.profileOf?.(agent().name)?.avatar}
                             size={24}
                           />
@@ -136,8 +155,11 @@ export default function AgentDock(props: {
                           </Show>
                         </span>
                       }
-                      title={label(agent().name)}
-                      subtitle={agent().description?.trim() || dockStatusText(agent())}
+                      title={<span class="flex min-w-0 items-center gap-1.5">
+                        <span class="truncate">{label(agent().name)}</span>
+                        <Show when={agent().origin}>{origin => <Badge forma="dato" class="shrink-0" data-dock-origin={origin()}>{originLabel(origin())}</Badge>}</Show>
+                      </span>}
+                      subtitle={subtitleOf(agent())}
                       trailing={<ChevronRight size={14} aria-hidden="true" class="text-neutral-500 transition-transform group-hover/sidebar-card:translate-x-0.5" />}
                     />
                   )}

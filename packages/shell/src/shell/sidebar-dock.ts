@@ -5,7 +5,12 @@ import type { AgentProfile, HandlerList, HandlerStatus } from "../../../ui/src/l
 import { watchHandlerStatuses } from "../../../features/projects/src/queries/handlerPresence";
 import { notifyProfiles, watchProfiles } from "../../../features/projects/src/queries/profiles";
 import { agentOptions } from "../../../ui/src/lib/sidebarView";
+import { displayWorkspaceContext } from "../../../session/src/workspace-context.ts";
+import { resolveAccountGroup } from "../../../features/settings/src/model/account-plan.ts";
+import { agentEntryKey, agentOrigin, agentShadowedBy, mergeAgentLevels, type LeveledAgent, type PackagesScope } from "../../../features/settings/src/agent-packages.ts";
+import { createAgentPackages } from "../../../features/settings/src/queries/agent-packages-store.ts";
 import { type DockAgent } from "./dockLayout";
+import { sessionRailState } from "./session-groups";
 import type { SidebarFilterProps } from "./SidebarFilter";
 import type { SidebarProps } from "./sidebar-rows";
 import type { TareasDelRiel } from "./sidebar-groups";
@@ -63,25 +68,55 @@ export function createDockDelRiel(props: SidebarProps, tareas: TareasDelRiel) {
       perfiles: watchProfiles(project),
     };
   }));
+  // Los agentes del repo `.agents/` del workspace en la cuenta: la lista no depende de que la
+  // máquina ya haya sincronizado (`workspace_agents_sync_v1`). Un paquete solo los instaló.
+  const alcance = createMemo<PackagesScope | null>(() => {
+    const rail = sessionRailState();
+    const workspace = props.workspace;
+    if (!rail || !workspace) return null;
+    const grupo = resolveAccountGroup(rail.groups(), { workspace, context: displayWorkspaceContext() });
+    if (!grupo) return null;
+    return { context: grupo.context_id, workspace, role: null, send: (context, method, path, body, key) => rail.sessions.send(context, method, path, body, key) };
+  }, null, { equals: (a, b) => a?.context === b?.context && a?.workspace === b?.workspace });
+  const cuenta = createAgentPackages(alcance);
+  // El estado de la cuenta es el mismo que el de Configuración (`acquireAgentPackages`): instalar allí
+  // ya lo relee aquí. La relectura de 10 s es solo del motor.
   const RANGO: Record<HandlerStatus, number> = { working: 2, awake: 1, asleep: 0 };
+  /**
+   * Los agentes de los tres niveles juntos (`repo`, `project`, `workspace`) más los del repo `.agents/`
+   * de la cuenta que la máquina aún no sincronizó (`mergeAgentLevels`): una tarjeta por nombre, gana
+   * repo > proyecto > workspace y los tapados van en `alsoIn` del que gana.
+   */
   const agentesDelDock = createMemo<DockAgent[]>(() => {
-    const juntos = new Map<string, DockAgent>();
+    const juntos = new Map<string, LeveledAgent<DockAgent>>();
     for (const c of porCarpeta()) {
       const estados = new Map(c.estados().map((r) => [r.name, r] as const));
       for (const a of c.roster()) {
+        const origin = agentOrigin(a);
+        const clave = agentEntryKey(origin, a.name);
         const fila = estados.get(a.name);
-        const antes = juntos.get(a.name);
+        const antes = juntos.get(clave)?.item;
         const status = fila?.status;
-        juntos.set(a.name, {
+        const item: DockAgent = {
           name: a.name,
+          origin,
           description: a.description?.trim() || antes?.description,
           status: !antes?.status || (status && RANGO[status] > RANGO[antes.status]) ? status ?? antes?.status : antes.status,
           liveTasks: (antes?.liveTasks ?? 0) + (fila?.live_tasks ?? 0),
           minutesSinceLastTurn: fila?.minutes_since_last_turn ?? antes?.minutesSinceLastTurn ?? null,
-        });
+          package: a.package ?? antes?.package ?? null,
+        };
+        juntos.set(clave, { name: a.name, origin, shadowedBy: agentShadowedBy(a) ?? juntos.get(clave)?.shadowedBy ?? null, package: item.package ?? null, item });
       }
     }
-    return [...juntos.values()];
+    const vista = cuenta.view();
+    return mergeAgentLevels([...juntos.values()], vista?.kind === "ready" ? vista.agents : []).map((entry): DockAgent => ({
+      ...(entry.item ?? { name: entry.name, status: "asleep", liveTasks: 0, minutesSinceLastTurn: null }),
+      origin: entry.origin,
+      package: entry.package,
+      pendingSync: entry.pendingSync,
+      alsoIn: entry.alsoIn,
+    }));
   });
   // Un agente que llegó por su cuenta —el paquete Business, un `git pull`— trae
   // su nombre visible y su cara en el perfil. La lista se relee sola cada 10 s,

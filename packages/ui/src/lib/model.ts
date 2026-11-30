@@ -195,6 +195,11 @@ export type HandlerDefinition = {
   // Las declaraciones gestionadas por Radiant son de solo lectura.
   managed?: boolean;
   package?: string;
+  // Nivel del contrato aditivo (decisión 2026-11-30). `origin` ya es la ruta de la declaración, así que
+  // el nivel se lee de `level` (o de `origin` solo si trae uno de los tres valores); sin él, de own_scope.
+  level?: "repo" | "project" | "workspace";
+  // El nivel que lo tapa; el motor devuelve también las tapadas.
+  shadowed_by?: "repo" | "project";
 };
 
 // La apariencia vive en app data; cambiarla no modifica las instrucciones del repositorio.

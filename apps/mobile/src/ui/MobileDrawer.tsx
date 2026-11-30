@@ -27,6 +27,7 @@ import { cardOf, familyTasks, marksOf } from "../lib/cards";
 import { useCustomization } from "../lib/customization";
 import { taskInSpace, taskKey, workspaceProjects, type Folder, type Task } from "../lib/engine";
 import { folderByKey } from "../lib/folderIcon";
+import { agentLevelText, agentListKey, agentPendingText } from "../lib/accountAgents";
 import { lang, t, w } from "../lib/i18n";
 import { useInbox } from "../lib/inbox";
 import { openMessaging as openMessagingApp } from "../lib/openMessaging";
@@ -412,10 +413,10 @@ export function MobileDrawer({
                   ) : (
                     filteredAgents.map((agent) => {
                       const display = agent.displayName || agent.name;
-                      const subtitle = agent.description?.trim() || dockStatusText(lang, agent);
+                      const subtitle = [agentLevelText(agent), agentPendingText(agent) || agent.description?.trim() || dockStatusText(lang, agent)].filter(Boolean).join(" · ");
                       return (
                         <SidebarCard
-                          key={agent.name}
+                          key={agentListKey(agent)}
                           testID={`drawer-agent-${agent.name}`}
                           title={display}
                           subtitle={subtitle}

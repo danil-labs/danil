@@ -1,5 +1,6 @@
 import { ALPHA_DEMO } from "./alpha-mode";
 import { useAccount } from "./account";
+import { useAccountAgents, withAccountAgents } from "./accountAgents";
 import type { WorkspaceSpaceCatalog } from "./edge-spaces";
 import type { EdgeWorkspace } from "./edge-workspaces";
 import { t } from "./i18n";
@@ -381,10 +382,17 @@ function LiveWorkspacesProvider({ children }: { children: ReactNode }) {
     }
   }, [hosts, hostsOfCurrent, tick, wakeRetryTick, refresh, plane.scope]);
 
+  // Los tres niveles juntos, con los del repo `.agents/` de la cuenta que las máquinas aún no listan.
+  const accountAgents = useAccountAgents(current?.id ?? null);
+  const shownSnapshot = useMemo(
+    // Siempre se resuelve: aun sin repo de la cuenta, un nombre en dos niveles es una sola entrada.
+    () => (snapshot ? { ...snapshot, agents: withAccountAgents(snapshot.agents, accountAgents) } : snapshot),
+    [snapshot, accountAgents],
+  );
   const selectionReady = workspacePrefReady && spacePreferenceReady && enumeratedScope === JSON.stringify(hosts.map((host) => host.id).sort()) && (!current || snapshotScope === JSON.stringify([current.id, [...current.hosts].sort()]));
   const value = useMemo<Workspaces>(
-    () => ({ list, current, snapshot, loading, selectionReady, select, space, selectSpace, view, setView, spaceCatalogManaged, recordTaskSpace, hostsOfCurrent, reload }),
-    [list, current, snapshot, loading, selectionReady, select, space, selectSpace, view, setView, spaceCatalogManaged, recordTaskSpace, hostsOfCurrent, reload],
+    () => ({ list, current, snapshot: shownSnapshot, loading, selectionReady, select, space, selectSpace, view, setView, spaceCatalogManaged, recordTaskSpace, hostsOfCurrent, reload }),
+    [list, current, shownSnapshot, loading, selectionReady, select, space, selectSpace, view, setView, spaceCatalogManaged, recordTaskSpace, hostsOfCurrent, reload],
   );
   return <Context.Provider value={value}>{children}</Context.Provider>;
 }
