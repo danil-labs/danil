@@ -4,7 +4,7 @@ import { Button } from "../../../../ui/src/Button";
 import { t } from "../../../../ui/src/lib/i18n";
 import { SettingsBlock, SettingsPanel, SettingsRow, SettingsSection } from "../../../../ui/src/SettingsLayout";
 import { resolveAccountGroup } from "../model/account-plan";
-import type { AccountProfile, AccountProfileSource } from "../model/account-profile";
+import type { AccountProfile, AccountProfileSource } from "../../../../ui/src/lib/account-profile";
 import type { SesionesDeAjustes } from "../model/sessions-port";
 import { AccountAvatar, createAccountIdentity } from "./AccountIdentity";
 import AccountPlan from "./AccountPlan";

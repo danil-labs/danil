@@ -4,7 +4,7 @@ import { Button } from "../../../../ui/src/Button";
 import { Input } from "../../../../ui/src/Input";
 import { t } from "../../../../ui/src/lib/i18n";
 import { SettingsBlock, SettingsPanel, SettingsRow, SettingsSection } from "../../../../ui/src/SettingsLayout";
-import type { AccountProfileSource } from "../model/account-profile";
+import type { AccountProfileSource } from "../../../../ui/src/lib/account-profile";
 import type { SesionesDeAjustes } from "../model/sessions-port";
 import { engineAccountProfile } from "../queries/account-engine";
 import type { DanilConnectStatus } from "../queries/danil-account";

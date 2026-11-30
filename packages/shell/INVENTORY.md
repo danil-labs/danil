@@ -435,7 +435,7 @@ R3 también se rompe cuando una feature importa el shell. El shell les pasa el d
 - `packages/features/settings/src/components/NotifyBehavior.tsx:4` → NOTIFY_PREF y NotifyChoice. En su lugar: la preferencia pasa a settings; TaskNotifier la recibe por prop.
 - `packages/features/settings/src/components/DanilAccountsEntry.tsx:2` → usesGroupAccounts. En su lugar: va a session (session-menu-mode.ts).
 - `packages/features/settings/src/components/Workspaces.tsx:19` → MarcaDeWorkspace. En su lugar: va con WorkspaceColumn a workspaces; settings la recibe por slot.
-- `packages/session/src/window-session.tsx:28` → sessionRailState. En su lugar: el provider se queda en el shell; session no importa el riel, recibe el contexto activo por el contrato que ya tiene.
+- `packages/session/src/window-session.tsx:28` → sessionRailState. Resuelto en B-FR-3: `window-session.tsx` y `window.tsx` componen features y el riel, así que se mudaron a `packages/shell/src/web/`; session ya no importa el shell.
 - `apps/desktop/src/web/window.tsx:5` → sessionRailState. En su lugar: la web es un app, puede componer el shell; deja de leer el singleton y usa el provider.
 - `apps/desktop/src/web/window.tsx:187` → main.tsx. En su lugar: se queda: es el arranque.
 

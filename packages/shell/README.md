@@ -8,6 +8,7 @@ Gestiona el arranque lineal con sesión (`Launcher`, `SessionGate`), composició
 Exporta desde `src/shell/index.ts`:
 - Estado de retorno y sesión: `accountReturn`, `sealFirstFreeWorkspace`, `noteFirstLoginSignedIn`.
 - Componentes de arranque y diálogo: `Lanzador` (`Launcher`), `MoveWorkspaceDialog`, `SessionGate`, `WindowControls`, `WorkspaceMarks`.
+- Arranque de la ventana web en `src/web/`: `window-session.tsx` (`startWindow`, lo carga `apps/desktop/src/web/main.tsx`), `window.tsx` (`mountWindow`: relay, flota, router de máquinas y la app) y `workspace-runtime.ts` (`webMachineCall`). Vivían en `packages/session` y se mudaron aquí porque componen features (B-FR-3).
 
 - Disco de la máquina: `src/shell/storage-state.ts` deja el nivel en `features/machines/src/queries/storage-alerts.ts` con cada resumen; `src/shell/storage-notices.ts` decide dónde se dice. `warn`: el `Toast` de la pila (`src/shell/StorageNotice.tsx`), que se cierra. `critical` y `full`: el punto de «Máquinas» del riel (`src/shell/Storage.tsx`) y, por props al chat, la nota del compositor o la fase `no_space` de la tarea ([docs/API.md](../../docs/API.md) § «Disco de la máquina»).
 

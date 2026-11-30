@@ -8,7 +8,7 @@ import type { CredentialSource } from "../../platform-client/src/account-credent
 import type { MemorySource } from "../../platform-client/src/memory.ts";
 import type { SpaceOrderSource } from "../../platform-client/src/space-order.ts";
 import { createRoot, createSignal, type JSX } from "solid-js";
-import type { AccountProfileSource } from "../../features/settings/src/model/account-profile";
+import type { AccountProfileSource } from "../../ui/src/lib/account-profile";
 import type { Account } from "../../features/settings/src/queries/accounts-store";
 import type { WorkspaceAssetsSource } from "../../platform-client/src/workspace-assets";
 

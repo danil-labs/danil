@@ -1,4 +1,4 @@
-import type { AccountProfileSource } from "../../features/settings/src/model/account-profile.ts";
+import type { AccountProfileSource } from "../../ui/src/lib/account-profile.ts";
 import type { platformTransport } from "./platform-session";
 
 /** Identity owns the person; photo editing is unavailable until identity publishes it. */

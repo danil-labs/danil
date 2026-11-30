@@ -1,8 +1,8 @@
 import { Show, createContext, createSignal, onMount, useContext, type JSX } from "solid-js";
-import { Button } from "../../../../ui/src/Button";
-import { FailureNote, asFailure } from "../../../../ui/src/Failure";
-import { t } from "../../../../ui/src/lib/i18n";
-import { cn } from "../../../../ui/src/lib/utils";
+import { Button } from "./Button";
+import { FailureNote, asFailure } from "./Failure";
+import { t } from "./lib/i18n";
+import { cn } from "./lib/utils";
 
 /** Saltar el resto del alta y entrar a la app; solo lo provee el primer arranque. */
 const SaltarAlta = createContext<(() => Promise<void>) | undefined>();

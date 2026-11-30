@@ -2,14 +2,14 @@ import Check from "lucide-solid/icons/check";
 import Copy from "lucide-solid/icons/copy";
 import ExternalLink from "lucide-solid/icons/external-link";
 import { createSignal, Show } from "solid-js";
-import { createCopied } from "../../../../host/src/clipboard";
-import { enfocar } from "../../../../ui/src/lib/focus";
-import { t } from "../../../../ui/src/lib/i18n";
-import { Button } from "../../../../ui/src/Button";
-import { prosaDe } from "../../../../ui/src/Failure";
-import { Input } from "../../../../ui/src/Input";
-import type { ManualLoginMode } from "../../../../ui/src/lib/account-auth.ts";
-import "../../../../ui/src/locales/settingsPhrases";
+import { createCopied } from "../../host/src/clipboard";
+import { enfocar } from "./lib/focus";
+import { t } from "./lib/i18n";
+import { Button } from "./Button";
+import { prosaDe } from "./Failure";
+import { Input } from "./Input";
+import type { ManualLoginMode } from "./lib/account-auth.ts";
+import "./locales/settingsPhrases";
 
 export function LoginUrlActions(props: { url: string; openLabel: string }) {
   const [copyError, setCopyError] = createSignal<string | null>(null);
