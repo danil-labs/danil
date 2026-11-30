@@ -9,6 +9,7 @@
  *     pnpm -C packages/ui agent-icons:manifest -- --check # comprueba
  */
 import { readFileSync, writeFileSync } from "node:fs";
+import { pathToFileURL } from "node:url";
 import { AGENT_ICONS, AGENT_ICONS_VERSION, isAgentFace } from "../src/agentIcons.ts";
 
 export const MANIFEST_PATH = new URL("../agent-icons.json", import.meta.url);
@@ -22,7 +23,7 @@ export function agentIconsManifest(): string {
   return `${JSON.stringify(manifest, null, 2)}\n`;
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) {
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const expected = agentIconsManifest();
   if (process.argv.includes("--check")) {
     const current = (() => { try { return readFileSync(MANIFEST_PATH, "utf8"); } catch { return ""; } })();

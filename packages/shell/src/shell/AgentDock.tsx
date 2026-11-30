@@ -145,7 +145,7 @@ export default function AgentDock(props: {
                           <AgentAvatar
                             name={agent().name}
                             status={agent().status ?? "asleep"}
-                            icon={props.profileOf?.(agent().name)?.icon}
+                            icon={agent().icon}
                             size={24}
                           />
                           <Show when={agent().status === "working"}>

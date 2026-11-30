@@ -23,6 +23,8 @@ export type DockAgent = {
   minutesSinceLastTurn?: number | null;
   /** El paquete que lo instaló (`business`…): es un agente del workspace como cualquier otro, con su marca. */
   package?: string | null;
+  /** Su ícono (`icon` del motor), del perfil de la carpeta donde gana: dos agentes con el mismo nombre en dos niveles no comparten cara. */
+  icon?: string | null;
   /** Su nivel: `repo`, `project` o `workspace` (los tres son el mismo tipo de agente); `null`, desconocido. */
   origin?: "repo" | "project" | "workspace" | null;
   /** Solo está en el repo `.agents/` de la cuenta: la máquina aún no lo sincronizó. */

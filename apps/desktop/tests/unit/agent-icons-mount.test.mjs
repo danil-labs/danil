@@ -164,3 +164,38 @@ test("an engine that does not announce agent_icon_v1 leaves the picker locked un
   assert.equal(writes.length, 0, "no write and no other store");
   assert.deepEqual(failures(app), []);
 });
+
+test("the same name in two levels: the dock paints the icon of the agent that wins in the context, not the first profile with that name", async (t) => {
+  const declaration = (name, extra) => ({ ...definition(name), own: false, own_scope: null, level: "repo", ...extra });
+  const WORKSPACE = [declaration("ventas", { own: true, own_scope: { kind: "workspace" }, level: "workspace", package: "business" })];
+  const REPO_A = [declaration("ventas", {})];
+  const sessions = (id) => ({ id, title: `Tarea ${id}`, last_message: "", provider: "codex", model: "gpt-5.6", refs: [], updated_at: 0, turns: 1, parent: null, esperando: false });
+  const app = await bootDesk("listo", "agent-icons-two-levels", {
+    ...WITH_TASK,
+    list_projects: [
+      { id: "A", name: "Carpeta A", node: null, kind: "folder", working_directory: "/lab/a", sources: [] },
+      { id: "B", name: "Carpeta B", node: null, kind: "folder", working_directory: "/lab/b", sources: [] },
+    ],
+    list_live_sessions: ({ project }) => (project === "A" ? [sessions("ta")] : project === "B" ? [sessions("tb")] : []),
+    list_agents: ({ project }) => ({ agents: project === "A" ? [...REPO_A, ...WORKSPACE] : WORKSPACE, rechazados: [] }),
+    list_agent_status: [],
+    // Como el motor: el perfil de un nombre es el del agente que gana en esa carpeta.
+    list_agent_profiles: ({ project }) => ({ ventas: profile(project === "A" ? "comet" : "bubble") }),
+    keep_awake_status: { mode: "agent", active: false, supported: true },
+  });
+  t.after(() => app.w.dispatchEvent(new app.w.Event("pagehide")));
+  const doc = app.w.document;
+  const card = () => doc.querySelector('[data-dock-agent="ventas"]');
+  const open = async (folder) => {
+    assert.ok(await until(() => doc.querySelector(`[data-folder-group="${folder}"] [data-folder-open]`)), `folder ${folder} has its header`);
+    doc.querySelector(`[data-folder-group="${folder}"] [data-folder-open]`).click();
+  };
+  assert.ok(await until(() => card() || doc.querySelector("[data-dock-agent-pill]")), "the agents section renders");
+  if (!card()) doc.querySelector("[data-dock-agent-pill]")?.closest("[data-rail-section]")?.querySelector("[data-rail-section-toggle]")?.click();
+  assert.ok(await until(() => painted(card())?.face === "bubble"), "without a project: the workspace «ventas» and its face");
+  await open("A");
+  assert.ok(await until(() => card()?.querySelector("[data-dock-origin]")?.dataset.dockOrigin === "repo" && painted(card())?.icon === "comet"), `in A: its repo «ventas» and its own icon (${JSON.stringify(painted(card()))})`);
+  await open("B");
+  assert.ok(await until(() => painted(card())?.face === "bubble"), "in B: back to the workspace «ventas»");
+  assert.deepEqual(failures(app), []);
+});

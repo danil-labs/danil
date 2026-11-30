@@ -119,6 +119,7 @@ export function createDockDelRiel(props: SidebarProps, tareas: TareasDelRiel) {
           liveTasks: (antes?.liveTasks ?? 0) + (fila?.live_tasks ?? 0),
           minutesSinceLastTurn: fila?.minutes_since_last_turn ?? antes?.minutesSinceLastTurn ?? null,
           package: a.package ?? antes?.package ?? null,
+          icon: (ganan.has(clave) ? c.perfiles()[a.name]?.icon : undefined) ?? antes?.icon ?? null,
         };
         juntos.set(clave, { ...entrada, shadowedBy: entrada.shadowedBy ?? juntos.get(clave)?.shadowedBy ?? null, package: item.package ?? null, item });
       }
@@ -164,9 +165,11 @@ export function createDockDelRiel(props: SidebarProps, tareas: TareasDelRiel) {
       .map((id) => ({ id, name: nombreDe(id) ?? id }))
       .sort((a, b) => orden(a.id) - orden(b.id));
   };
+  /** El ícono del agente con ese nombre que se ve en el contexto actual (el que ganó en su carpeta). */
+  const iconoDe = (name: string) => agentesDelDock().find((a) => a.name === name)?.icon ?? null;
   const agentesDelFiltro = createMemo(() =>
     agentOptions(agentesDelDock().map((a) => a.name), todas().map((x) => x.row))
-      .map((a) => ({ ...a, icon: perfilDe(a.name)?.icon })));
+      .map((a) => ({ ...a, icon: iconoDe(a.name) })));
   const filtro: SidebarFilterProps = {
     get view() { return vistaEfectiva(); },
     onChange: cambiarVista,
@@ -175,5 +178,5 @@ export function createDockDelRiel(props: SidebarProps, tareas: TareasDelRiel) {
     get machines() { return variasMaquinas(); },
   };
 
-  return { carpetaActual, agentesDelDock, carpetasDelAgente, rosterListo, perfilDe, filtro };
+  return { carpetaActual, agentesDelDock, carpetasDelAgente, rosterListo, perfilDe, iconoDe, filtro };
 }
