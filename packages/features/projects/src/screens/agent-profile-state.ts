@@ -80,7 +80,7 @@ export function createAgentProfile(props: AgentProfileProps) {
         provider: agent,
         model,
         effort: null,
-      });
+      }, props.machine);
       notifyProfiles();
       props.onModelChosen?.(agent, model);
     } catch (error) {
@@ -110,7 +110,7 @@ export function createAgentProfile(props: AgentProfileProps) {
         displayName:
           change.display_name !== undefined ? change.display_name : base.display_name,
         veil: change.veil !== undefined ? change.veil : base.veil,
-      });
+      }, props.machine);
       notifyProfiles();
     } catch (error) {
       setFailure(prosaDe(error));
@@ -127,7 +127,7 @@ export function createAgentProfile(props: AgentProfileProps) {
         name: props.agent.name,
         description: change.description ?? description(),
         instructions: change.instructions ?? instructions(),
-      });
+      }, props.machine);
       avisar();
     } catch (error) {
       setFailure(prosaDe(error));
@@ -144,7 +144,7 @@ export function createAgentProfile(props: AgentProfileProps) {
       await deleteAgentProfile({
         project: props.project,
         name: props.agent.name,
-      });
+      }, props.machine);
       avisar();
       props.onDeleted?.();
       props.onClose();
@@ -163,7 +163,7 @@ export function createAgentProfile(props: AgentProfileProps) {
         project: props.project,
         name: props.agent.name,
         hidden,
-      });
+      }, props.machine);
       avisar();
       // Ocultarlo desde su propio perfil deja el perfil de alguien que ya no
       // está en la lista: se vuelve a la conversación.

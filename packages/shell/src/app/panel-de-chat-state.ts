@@ -225,9 +225,9 @@ export function createPanelDeChatState(deps: PanelDeChatStateDeps) {
        hash mientras el riel pintaba la elegida. Al cambiar de proyecto, el
        `onCleanup` de `watchProfiles` suelta la lectura anterior. */
     /** La máquina del agente de la celda: la de su tarea o, sin tarea, la del borrador. Su perfil se lee
-     *  y se escribe ahí (`watchProfiles`, `set_agent_icon`); `null` es la de la ventana. */
+     *  y se escribe ahí (`watchProfiles` y las escrituras de su perfil); `null` es la de la ventana. */
     const maquinaDelAgente = () => pp.sesion
-      ? filaDe(pp.sesion)?.machine ?? null
+      ? filaDe(pp.sesion)?.machine ?? machineOf(pp.sesion)?.headers["x-terminus-machine"] ?? null
       : draftMachine() ?? (capabilities().nativeWindow ? null : rememberedRunOn(workspaceActivo()));
     const perfilesDelProyecto = createMemo(() => watchProfiles(pp.proyecto ?? project(), maquinaDelAgente()));
     const profiles = () => perfilesDelProyecto()();

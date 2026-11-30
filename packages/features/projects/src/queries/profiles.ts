@@ -13,11 +13,12 @@ type Entry = {
   refs: number;
 };
 /**
- * Una lectura por proyecto y máquina, como el dock (`proyecto\nmáquina`): la misma carpeta en dos
- * máquinas son dos agentes. `\n` no puede ir en el id de una carpeta; `@` sí.
+ * Una lectura por proyecto y máquina: la misma carpeta en dos máquinas son dos agentes. Las separa un NUL,
+ * como la clave de los paquetes (`agent-packages-store`): `@` y `\n` pueden ir en el id de una carpeta, el
+ * NUL no (es una ruta).
  */
 const cache = new Map<string, Entry>();
-const keyOf = (project: string, machine: string | null) => (machine ? `${project}\n${machine}` : project);
+const keyOf = (project: string, machine: string | null) => (machine ? `${project}\u0000${machine}` : project);
 let listening = false;
 
 /** El perfil de quien todavía no eligió nada: sin `icon`, el avatar pinta el respaldo. */
@@ -93,14 +94,21 @@ export function notifyProfiles() {
   window.dispatchEvent(new CustomEvent("harness:profiles"));
 }
 
+/**
+ * Las escrituras del perfil y la declaración de un agente van a su máquina (la de la vista que las pide)
+ * por el router de la flota, como su lectura (`watchProfiles`): en Desk, el `invoke` crudo iría a esta
+ * computadora y el proxy de Rust solo acepta `local`. Sin máquina, la de la ventana.
+ */
+const onMachine = (machine: string | null | undefined) => (machine ? { headers: { "x-terminus-machine": machine } } : undefined);
+
 export function setAgentModel(args: {
   project: string;
   name: string;
   provider: string | null;
   model: string | null;
   effort: string | null;
-}): Promise<AgentProfile> {
-  return invokeNative<AgentProfile>("set_agent_model", args);
+}, machine?: string | null): Promise<AgentProfile> {
+  return callEngine<AgentProfile>("set_agent_model", args, onMachine(machine));
 }
 
 /**
@@ -113,8 +121,8 @@ export function saveAgentProfile(args: {
   name: string;
   displayName: string | null;
   veil: number;
-}): Promise<AgentProfile> {
-  return invokeNative<AgentProfile>("save_agent_profile", { ...args, body: null });
+}, machine?: string | null): Promise<AgentProfile> {
+  return callEngine<AgentProfile>("save_agent_profile", { ...args, body: null }, onMachine(machine));
 }
 
 export function saveAgentDeclaration(args: {
@@ -122,23 +130,23 @@ export function saveAgentDeclaration(args: {
   name: string;
   description: string;
   instructions: string;
-}): Promise<HandlerDefinition> {
-  return invokeNative<HandlerDefinition>("save_agent_declaration", args);
+}, machine?: string | null): Promise<HandlerDefinition> {
+  return callEngine<HandlerDefinition>("save_agent_declaration", args, onMachine(machine));
 }
 
 export function deleteAgentProfile(args: {
   project: string;
   name: string;
-}): Promise<unknown> {
-  return invokeNative("delete_agent", args);
+}, machine?: string | null): Promise<unknown> {
+  return callEngine("delete_agent", args, onMachine(machine));
 }
 
 export function setAgentHidden(args: {
   project: string;
   name: string;
   hidden: boolean;
-}): Promise<AgentProfile> {
-  return invokeNative<AgentProfile>("set_agent_hidden", args);
+}, machine?: string | null): Promise<AgentProfile> {
+  return callEngine<AgentProfile>("set_agent_hidden", args, onMachine(machine));
 }
 
 /**
@@ -169,7 +177,7 @@ export function agentIconWritable(machine?: string | null): boolean {
  * sin cabecera.
  */
 export function setAgentIcon(args: { project: string; name: string; icon: string }, machine?: string | null): Promise<HandlerDefinition> {
-  return callEngine<HandlerDefinition>("set_agent_icon", args, machine ? { headers: { "x-terminus-machine": machine } } : undefined);
+  return callEngine<HandlerDefinition>("set_agent_icon", args, onMachine(machine));
 }
 
 export function setAgentBackground(args: {
