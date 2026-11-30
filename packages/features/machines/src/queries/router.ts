@@ -28,10 +28,10 @@ import { readActiveTurns } from "./active-turns-read.ts";
 import { type ContextRouterConfig, createContextRouter } from "./context-router.ts";
 import type { EngineWorkspace } from "./engine-workspaces.ts";
 import type { RouterConfig } from "../model/router-config.ts";
-import { headerOf, withoutHeader } from "../model/router-headers.ts";
+import { headerOf, withHeader, withoutHeader } from "../model/router-headers.ts";
 import { markUnconfirmedOpen } from "../model/unconfirmedOpen.ts";
 import { createWebEventQueue } from "../model/web-event-queue.ts";
-import { FAN, CONTEXT, STORAGE, LISTING, CREATE, WITH_SPACE, ofThisMachine, OF_THIS_WINDOW, UNKNOWN, REFUSED_WORKSPACE, FILES, SERVICE_KEYS, REFRESH_GAP, NOTIFY_AFTER, REGISTRY_FOR, REGISTRY_WAIT, FRESH_WAIT, FIRST_ANSWER_GRACE, PROGRESSIVE, NO_SETUP, LIGHT_STATE, LIGHT_COPIES, INDEXED, LOCAL_INDEX_FOR, COPY_INDEX_FOR, CHANGES, withoutChannel, gitSlice, type Args, type Options, type Invoke, type Failure, type SliceChange } from "../model/router-commands.ts";
+import { FAN, CONTEXT, STORAGE, LISTING, CREATE, CREATES_IN_SPACE, WITH_SPACE, ofThisMachine, OF_THIS_WINDOW, UNKNOWN, REFUSED_WORKSPACE, FILES, SERVICE_KEYS, REFRESH_GAP, NOTIFY_AFTER, REGISTRY_FOR, REGISTRY_WAIT, FRESH_WAIT, FIRST_ANSWER_GRACE, PROGRESSIVE, NO_SETUP, LIGHT_STATE, LIGHT_COPIES, INDEXED, LOCAL_INDEX_FOR, COPY_INDEX_FOR, CHANGES, withoutChannel, gitSlice, type Args, type Options, type Invoke, type Failure, type SliceChange } from "../model/router-commands.ts";
 export type { Invoke, SliceChange } from "../model/router-commands.ts";
 
 export { unconfirmedOpen } from "../model/unconfirmedOpen.ts";
@@ -699,17 +699,7 @@ function createRouterCore(config: RouterConfig) {
     // Apagada no hay turnos ni árbol que revisar: archivar sigue y se aplaza.
     if (command === "task_blockers" && fleet.power(machine) === "off") return { unsaved: [], not_finished: false };
     if (classOf(command) !== "read") {
-      let value: unknown;
-      try {
-        value = await fleet.call(envelope);
-      } catch (error) {
-        const creating = CREATE.has(command) || command === "create_empty_session";
-        if (creating && typeof args.space === "string" && args.space && isMissingSpaceError(error)) {
-          value = await fleet.call({ ...envelope, args: { ...args, space: null } });
-        } else {
-          throw error;
-        }
-      }
+      const value = await inSpaceOrDefault(command, args, (sent) => fleet.call({ ...envelope, args: sent }));
       // Con la máquina apagada el relay la guardó y su copia ya la refleja: la lista se relee de allá.
       if (isDeferrable(command)) deferredChanged(machine);
       if (SESSION_WRITE.has(command)) sessionsChanged(machine, workspace);
@@ -760,22 +750,66 @@ function createRouterCore(config: RouterConfig) {
     return ids;
   }
 
-  function hasMissingSpaceKey(value: unknown): boolean {
+  /**
+   * El `Failure` `spaces.error.missing` del motor: tal cual (`{ what: { clave } }`, como lo pasa
+   * Tauri desde `operation_failed`) o dentro del `FleetError` del relay (`command_failed` u
+   * `operation_failed` con el `Failure` en `detail`).
+   */
+  function isMissingSpaceError(error: unknown): boolean {
+    if (!(error instanceof FleetError)) return isMissingSpaceFailure(error);
+    if (error.code === "spaces.error.missing") return true;
+    if (error.code !== "command_failed" && error.code !== "operation_failed") return false;
+    return isMissingSpaceFailure(error.detail);
+  }
+
+  function isMissingSpaceFailure(value: unknown): boolean {
     if (value === "spaces.error.missing") return true;
     if (!value || typeof value !== "object") return false;
-    const record = value as { what?: unknown; message_key?: unknown; code?: unknown };
-    if (record.code === "spaces.error.missing" || record.message_key === "spaces.error.missing") return true;
-    const what = record.what;
+    const what = (value as { what?: unknown }).what;
     return what === "spaces.error.missing" || (!!what && typeof what === "object" && (what as { clave?: unknown }).clave === "spaces.error.missing");
   }
 
-  function isMissingSpaceError(error: unknown): boolean {
-    if (error instanceof FleetError) {
-      if (error.code === "spaces.error.missing") return true;
-      if (error.code !== "command_failed" && error.code !== "operation_failed") return false;
-      return hasMissingSpaceKey(error.detail);
+  /**
+   * Lo nuevo en un space que el destino no tiene (`spaces.error.missing`) se manda
+   * una vez más en su space por omisión, aquí o en otra máquina. Mover no se reescribe.
+   */
+  async function inSpaceOrDefault(command: string, args: Args, call: (args: Args) => Promise<unknown>): Promise<unknown> {
+    try {
+      return await call(args);
+    } catch (error) {
+      if (!CREATES_IN_SPACE.has(command) || typeof args.space !== "string" || !args.space || !isMissingSpaceError(error)) throw error;
+      return await call({ ...args, space: null });
     }
-    return hasMissingSpaceKey(error);
+  }
+
+  /**
+   * Un space del catálogo compartido del workspace (`/v1/workspaces/{id}/spaces`) se crea
+   * con el mismo id y nombre en la máquina destino (`ensure_workspace_space`) antes de crear
+   * o mover ahí. `features` es lo que anuncia su motor: `undefined` si aún no se sabe, y
+   * entonces se intenta. Contesta `ensured` si ya lo tiene, `unsupported` si su motor no
+   * tiene catálogo (no lo anuncia o no conoce el comando) y `null` si el space no es del
+   * catálogo. Cualquier otro fallo sube: lo nuevo no cae en otro space sin avisar.
+   */
+  async function ensureCatalogSpace(
+    workspace: string | null,
+    id: string,
+    features: readonly string[] | undefined,
+    ensure: (space: { id: string; name: string | null }) => Promise<unknown>,
+  ): Promise<"ensured" | "unsupported" | null> {
+    const read = config.readWorkspaceSpaces;
+    if (!workspace || !read) return null;
+    const catalog = await read(workspace).catch(() => null);
+    const entry = catalog?.spaces.find(item => item.id === id);
+    if (!entry) return null;
+    if (features !== undefined && !features.includes("workspace_space_catalog_v1")) return "unsupported";
+    try {
+      await ensure({ id, name: entry.name });
+    } catch (error) {
+      if (!isUnknownCommand(error)) throw error;
+      return "unsupported";
+    }
+    fleet.markShared(id);
+    return "ensured";
   }
 
   /**
@@ -792,28 +826,14 @@ function createRouterCore(config: RouterConfig) {
     if (own?.machine === machine) return args;
     const known = machineSpaceIds(machine, workspace);
     if (known?.has(id)) return fleet.isShared(id) ? (own ? { ...args, space: id } : args) : { ...args, space: wrap(machine, id) };
-    const isCreate = CREATE.has(command) || command === "create_empty_session";
-    const read = config.readWorkspaceSpaces;
-    const features = fleet.info(machine)?.features;
-    if (workspace && read) {
-      const catalog = await read(workspace).catch(() => null);
-      const entry = catalog?.spaces.find(item => item.id === id);
-      if (entry) {
-        if (features !== undefined && !features.includes("workspace_space_catalog_v1")) {
-          if (isCreate) return { ...args, space: null };
-        } else {
-          try {
-            await fleet.call({ machine, workspace, command: "ensure_workspace_space", args: { id, name: entry.name } });
-            fleet.markShared(id);
-            lastRead.delete(JSON.stringify([machine, "list_spaces", workspace, {}]));
-            return { ...args, space: id };
-          } catch (error) {
-            if (!isUnknownCommand(error)) throw error;
-            if (isCreate) return { ...args, space: null };
-          }
-        }
-      }
+    const isCreate = CREATES_IN_SPACE.has(command);
+    const catalog = await ensureCatalogSpace(workspace, id, fleet.info(machine)?.features, (entry) =>
+      fleet.call({ machine, workspace, command: "ensure_workspace_space", args: entry }));
+    if (catalog === "ensured") {
+      lastRead.delete(JSON.stringify([machine, "list_spaces", workspace, {}]));
+      return { ...args, space: id };
     }
+    if (catalog === "unsupported" && isCreate) return { ...args, space: null };
     const missingOnMachine = isCreate && known !== null && !known.has(id);
     if (fleet.isShared(id)) {
       if (missingOnMachine) return { ...args, space: null };
@@ -830,49 +850,37 @@ function createRouterCore(config: RouterConfig) {
     }
   }
 
-  /** Si el espacio viene del catálogo compartido y aún no existe en esta Mac, se materializa antes de crear/mover aquí. */
-  async function ensureLocalSpace(workspace: string | null, args: Args, opts: Options, command: string): Promise<Args> {
-    const space = args.space;
-    if (!local || typeof space !== "string" || !space || !workspace || !config.readWorkspaceSpaces) return args;
-    const own = unwrap(space, fleet.remotes());
-    const id = own?.id ?? space;
-    const catalog = await config.readWorkspaceSpaces(workspace).catch(() => null);
-    const entry = catalog?.spaces.find(item => item.id === id);
-    if (!entry) return args;
-    const isCreate = CREATE.has(command) || command === "create_empty_session";
-    const features = config.engineFeatures?.() ?? config.home?.()?.features;
-    if (features !== undefined && !features.includes("workspace_space_catalog_v1")) {
-      if (isCreate) return { ...args, space: null };
-      return own ? { ...args, space: id } : args;
-    }
-    const spaceOpts: Options = headerOf(opts, "x-terminus-workspace")
-      ? opts
-      : { ...opts, headers: { ...Object.fromEntries(new Headers(opts?.headers).entries()), "x-terminus-workspace": workspace } };
-    try {
-      await native("ensure_workspace_space", { id, name: entry.name }, spaceOpts);
-      fleet.markShared(id);
-      return own ? { ...args, space: id } : args;
-    } catch (error) {
-      if (!isUnknownCommand(error)) throw error;
-      if (isCreate) return { ...args, space: null };
-      return own ? { ...args, space: id } : args;
-    }
+  /**
+   * Lo que anuncia el motor de aquí, o `undefined` mientras Desk no lo sabe: las dos
+   * fuentes empiezan en `[]` hasta leer `machine_list`, y así siguen si esa lectura falla.
+   */
+  function localFeatures(): readonly string[] | undefined {
+    const announced = config.engineFeatures?.();
+    if (announced?.length) return announced;
+    const home = config.home?.()?.features;
+    return home?.length ? home : undefined;
   }
 
-  /** Ejecuta una orden en el motor local materializando el espacio del catálogo y cayendo al espacio por defecto si el motor lo rechaza al crear. */
+  /**
+   * Lo nuevo aquí en un space del catálogo: el motor de aquí lo crea antes en el workspace
+   * destino, el mismo cuyo catálogo se leyó, aunque la ventana tenga otro.
+   */
+  async function ensureLocalSpace(workspace: string | null, args: Args, opts: Options, command: string): Promise<Args> {
+    const space = args.space;
+    if (!local || typeof space !== "string" || !space || !workspace) return args;
+    const own = unwrap(space, fleet.remotes());
+    const id = own?.id ?? space;
+    const catalog = await ensureCatalogSpace(workspace, id, localFeatures(), (entry) =>
+      native("ensure_workspace_space", entry, withHeader(opts, "x-terminus-workspace", workspace)));
+    if (catalog === null) return args;
+    if (catalog === "unsupported" && CREATES_IN_SPACE.has(command)) return { ...args, space: null };
+    return own ? { ...args, space: id } : args;
+  }
+
+  /** Una orden en el motor de aquí, con el space del catálogo creado antes y el reintento en el space por omisión. */
   async function callLocal(command: string, workspace: string | null, args: Args, opts: Options): Promise<unknown> {
-    const targetWorkspace = callWorkspace(workspace, args);
-    const prepared = WITH_SPACE.has(command) ? await ensureLocalSpace(targetWorkspace, args, opts, command) : args;
-    const localArgs = fleet.argsFor(self as string, prepared);
-    try {
-      return await native(command, localArgs, opts);
-    } catch (error) {
-      const creating = CREATE.has(command) || command === "create_empty_session";
-      if (creating && typeof localArgs.space === "string" && localArgs.space && isMissingSpaceError(error)) {
-        return await native(command, { ...localArgs, space: null }, opts);
-      }
-      throw error;
-    }
+    const prepared = WITH_SPACE.has(command) ? await ensureLocalSpace(callWorkspace(workspace, args), args, opts, command) : args;
+    return inSpaceOrDefault(command, fleet.argsFor(self as string, prepared), (sent) => native(command, sent, opts));
   }
 
   /** Una máquina que no tiene el workspace de algo nuevo lo hace suyo primero, con el mismo id. */

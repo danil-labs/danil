@@ -20,8 +20,14 @@ export const LISTING = new Set(["list_workspaces", "workspaces_startup"]);
 /** Lo que crea algo nuevo: en un workspace que esa máquina no tiene, primero lo hace suyo. */
 export const CREATE = new Set(["send_message", "run_shell_command", "create_project", "clone_project", "start_project_clone"]);
 
+/**
+ * Lo que nace en un space (`args.space`). Si la máquina destino no puede tener
+ * ese space, lo nuevo nace en su space por omisión (`space: null`).
+ */
+export const CREATES_IN_SPACE = new Set([...CREATE, "create_empty_session"]);
+
 /** Lo que pone una tarea de otra máquina en un space de esta ventana: el space se comparte antes. */
-export const WITH_SPACE = new Set([...CREATE, "create_empty_session", "move_task_to_space", "set_task_archived"]);
+export const WITH_SPACE = new Set([...CREATES_IN_SPACE, "move_task_to_space", "set_task_archived"]);
 
 /** De esta computadora por definición: sus cuentas de IA, su sesión de Danil, Radiant. */
 const OF_THIS_MACHINE = /(^|_)accounts?($|_)|login|^radiant_|^danil_|^account_relay_token$/;
