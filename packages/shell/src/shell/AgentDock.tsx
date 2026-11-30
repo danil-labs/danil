@@ -2,7 +2,6 @@ import ChevronRight from "lucide-solid/icons/chevron-right";
 import Plus from "lucide-solid/icons/plus";
 import { createMemo, createSignal, For, Show } from "solid-js";
 import { t } from "../../../ui/src/lib/i18n";
-import type { AgentProfile } from "../../../ui/src/lib/model";
 import { cn } from "../../../ui/src/lib/utils";
 import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuTrigger } from "../../../ui/src/ContextMenu";
 import { KeyedList } from "../../../ui/src/KeyedList";
@@ -12,7 +11,6 @@ import { SignalDot } from "../../../ui/src/SignalDot";
 import { Badge } from "../../../ui/src/Badge";
 import { describeAlsoIn, packageMarkKey } from "../../../features/settings/src/agent-packages.ts";
 import { AgentAvatar } from "../../../features/projects/src/screens/AgentAvatar";
-import { displayName } from "../../../features/projects/src/queries/profiles";
 import { agentFolder, type DockAgent } from "./dockLayout";
 
 export type { DockAgent } from "./dockLayout";
@@ -44,7 +42,6 @@ export default function AgentDock(props: {
   onProfile: (project: string, name: string) => void;
   onSeeAll: () => void;
   onNewAgent?: () => void;
-  profileOf?: (name: string) => AgentProfile | undefined;
   loading?: boolean;
   /** Cuando `RailSection` ya dibuja la cabecera plegable y el botón «+». */
   embedded?: boolean;
@@ -52,13 +49,14 @@ export default function AgentDock(props: {
 }) {
   const [menu, setMenu] = createSignal<string | null>(null);
   const [query, setQuery] = createSignal("");
-  const label = (name: string) => displayName(name, props.profileOf?.(name));
+  /** El nombre visible del agente que se ve (el de su perfil en la carpeta donde gana). */
+  const label = (agent: DockAgent) => agent.displayName || agent.name;
   const agents = createMemo(() => {
-    const visible = props.agents.filter((agent) => !props.profileOf?.(agent.name)?.hidden);
+    const visible = props.agents.filter((agent) => !agent.hidden);
     const q = props.searchOpen ? query().trim().toLowerCase() : "";
     if (!q) return visible;
     return visible.filter((agent) =>
-      `${label(agent.name)} ${agent.name} ${agent.description ?? ""}`.toLowerCase().includes(q),
+      `${label(agent)} ${agent.name} ${agent.description ?? ""}`.toLowerCase().includes(q),
     );
   });
   /** La marca de su paquete («Danil Business»), solo para un paquete conocido. */
@@ -76,7 +74,7 @@ export default function AgentDock(props: {
   /** Un agente que solo está en la cuenta: lo mismo que dice Configuración. */
   const subtitleOf = (agent: DockAgent) =>
     agent.pendingSync ? t("settings.agent_packages.pending_sync") : agent.description?.trim() || packageMark(agent.package) || dockStatusText(agent);
-  const agentTitle = (agent: DockAgent) => [label(agent.name), packageMark(agent.package), dockStatusText(agent), alsoDefined(agent)].filter(Boolean).join(" · ");
+  const agentTitle = (agent: DockAgent) => [label(agent), packageMark(agent.package), dockStatusText(agent), alsoDefined(agent)].filter(Boolean).join(" · ");
   const destination = (name: string) => agentFolder(props.foldersOf(name).map((folder) => folder.id), props.currentFolder) ?? "";
 
   return (
@@ -154,7 +152,7 @@ export default function AgentDock(props: {
                         </span>
                       }
                       title={<span class="flex min-w-0 items-center gap-1.5">
-                        <span class="truncate">{label(agent().name)}</span>
+                        <span class="truncate">{label(agent())}</span>
                         <Show when={agent().origin}>{origin => <Badge forma="dato" class="shrink-0" data-dock-origin={origin()}>{originLabel(origin())}</Badge>}</Show>
                       </span>}
                       subtitle={subtitleOf(agent())}

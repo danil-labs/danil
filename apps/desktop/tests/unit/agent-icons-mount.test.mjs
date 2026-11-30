@@ -165,10 +165,10 @@ test("an engine that does not announce agent_icon_v1 leaves the picker locked un
   assert.deepEqual(failures(app), []);
 });
 
-test("the same name in two levels: the dock paints the icon of the agent that wins in the context, not the first profile with that name", async (t) => {
+test("the same name in two levels: the dock shows the icon, name and visibility of the agent that wins in the context, not the first profile with that name", async (t) => {
   const declaration = (name, extra) => ({ ...definition(name), own: false, own_scope: null, level: "repo", ...extra });
   const WORKSPACE = [declaration("ventas", { own: true, own_scope: { kind: "workspace" }, level: "workspace", package: "business" })];
-  const REPO_A = [declaration("ventas", {})];
+  const REPO_A = [declaration("ventas", {}), declaration("oculto", {})];
   const sessions = (id) => ({ id, title: `Tarea ${id}`, last_message: "", provider: "codex", model: "gpt-5.6", refs: [], updated_at: 0, turns: 1, parent: null, esperando: false });
   const app = await bootDesk("listo", "agent-icons-two-levels", {
     ...WITH_TASK,
@@ -180,7 +180,11 @@ test("the same name in two levels: the dock paints the icon of the agent that wi
     list_agents: ({ project }) => ({ agents: project === "A" ? [...REPO_A, ...WORKSPACE] : WORKSPACE, rechazados: [] }),
     list_agent_status: [],
     // Como el motor: el perfil de un nombre es el del agente que gana en esa carpeta.
-    list_agent_profiles: ({ project }) => ({ ventas: profile(project === "A" ? "comet" : "bubble") }),
+    // Cada carpeta da el perfil del agente que gana ahí: nombre visible, ícono y si está oculto.
+    list_agent_profiles: ({ project }) => ({
+      ventas: project === "A" ? { ...profile("comet"), display_name: "Ventas del repo" } : { ...profile("bubble"), display_name: "Ventas Business" },
+      oculto: { ...profile("heart"), hidden: true },
+    }),
     keep_awake_status: { mode: "agent", active: false, supported: true },
   });
   t.after(() => app.w.dispatchEvent(new app.w.Event("pagehide")));
@@ -192,10 +196,16 @@ test("the same name in two levels: the dock paints the icon of the agent that wi
   };
   assert.ok(await until(() => card() || doc.querySelector("[data-dock-agent-pill]")), "the agents section renders");
   if (!card()) doc.querySelector("[data-dock-agent-pill]")?.closest("[data-rail-section]")?.querySelector("[data-rail-section-toggle]")?.click();
+  const label = () => card()?.getAttribute("aria-label") ?? "";
   assert.ok(await until(() => painted(card())?.face === "bubble"), "without a project: the workspace «ventas» and its face");
+  assert.match(label(), /^Ventas Business/, "and its display name");
   await open("A");
   assert.ok(await until(() => card()?.querySelector("[data-dock-origin]")?.dataset.dockOrigin === "repo" && painted(card())?.icon === "comet"), `in A: its repo «ventas» and its own icon (${JSON.stringify(painted(card()))})`);
+  assert.match(label(), /^Ventas del repo/, "in A: the repo agent's display name, not the workspace one");
+  await sleep(200);
+  assert.equal(doc.querySelector('[data-dock-agent="oculto"]'), null, "in A: a repo agent hidden in its profile stays off the dock");
   await open("B");
   assert.ok(await until(() => painted(card())?.face === "bubble"), "in B: back to the workspace «ventas»");
+  assert.match(label(), /^Ventas Business/);
   assert.deepEqual(failures(app), []);
 });

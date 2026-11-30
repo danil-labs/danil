@@ -8,7 +8,7 @@ Maneja carga en lote, borrado seguro con confirmación, búsqueda de tareas arch
 Exporta desde `src/index.ts`:
 - Store y catálogo: `createProjectsStore`, `ProjectsCatalog`.
 - Pantallas y componentes: `ProjectView`, `Sessions`, `ManageProjects`, `NewAgent`.
-- El avatar único de agente, `AgentAvatar` (`src/screens/AgentAvatar.tsx`, pinta el `icon` del motor o el respaldo), y su selector `IconPicker` (`src/components/IconPicker.tsx`). Shell, settings y chat los reciben por sus slots.
+- El avatar único de agente, `AgentAvatar` (`src/screens/AgentAvatar.tsx`, pinta el `icon` del motor o el respaldo), y su selector `IconPicker` (`src/components/IconPicker.tsx`). Settings y chat reciben `AgentAvatar` por sus slots; shell lo importa directo. `IconPicker` solo se usa dentro de projects.
 
 ## Qué consume
 - `@danil/engine-client`, `@danil/platform-client`, `@danil/ui`, `@danil/ui` (`src/lib/tasks/index.ts`), `apps/desktop`.

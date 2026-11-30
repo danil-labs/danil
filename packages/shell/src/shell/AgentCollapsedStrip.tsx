@@ -1,11 +1,9 @@
 import { createMemo, For, Show } from "solid-js";
 import { t } from "../../../ui/src/lib/i18n";
-import type { AgentProfile } from "../../../ui/src/lib/model";
 import { Pressable } from "../../../ui/src/Pressable";
 import { SignalDot } from "../../../ui/src/SignalDot";
 import { RETARDO_TOOLTIP, TooltipContent, TooltipRoot, TooltipTrigger } from "../../../ui/src/Tooltip";
 import { AgentAvatar } from "../../../features/projects/src/screens/AgentAvatar";
-import { displayName } from "../../../features/projects/src/queries/profiles";
 import { agentFolder, type DockAgent } from "./dockLayout";
 
 type DockFolder = { id: string; name: string };
@@ -29,13 +27,12 @@ export function AgentCollapsedStrip(props: {
   agents: DockAgent[];
   foldersOf: (name: string) => DockFolder[];
   currentFolder: string | null;
-  profileOf?: (name: string) => AgentProfile | undefined;
   onTalk: (project: string, name: string) => void;
 }) {
   const visible = createMemo(() =>
-    props.agents.filter((agent) => !props.profileOf?.(agent.name)?.hidden).slice(0, 4),
+    props.agents.filter((agent) => !agent.hidden).slice(0, 4),
   );
-  const label = (name: string) => displayName(name, props.profileOf?.(name));
+  const label = (agent: DockAgent) => agent.displayName || agent.name;
   const destination = (name: string) => agentFolder(props.foldersOf(name).map((folder) => folder.id), props.currentFolder) ?? "";
   return (
     <Show when={visible().length > 0}>
@@ -46,7 +43,7 @@ export function AgentCollapsedStrip(props: {
               <TooltipTrigger
                 as={Pressable}
                 data-dock-agent-pill={agent.name}
-                aria-label={`${label(agent.name)} · ${statusLabel(agent)}`}
+                aria-label={`${label(agent)} · ${statusLabel(agent)}`}
                 class="relative -ml-1.5 grid size-6 shrink-0 place-items-center rounded-full border border-surface bg-surface-muted transition-transform first:ml-0 hover:z-10 hover:scale-105 focus-visible:z-10 focus-visible:outline-2 focus-visible:outline-primary"
                 onClick={(event) => {
                   event.stopPropagation();
@@ -63,7 +60,7 @@ export function AgentCollapsedStrip(props: {
                   <SignalDot tone="working" class="absolute -right-0.5 -bottom-0.5 ring-1 ring-surface" />
                 </Show>
               </TooltipTrigger>
-              <TooltipContent>{label(agent.name)}</TooltipContent>
+              <TooltipContent>{label(agent)}</TooltipContent>
             </TooltipRoot>
           )}
         </For>
