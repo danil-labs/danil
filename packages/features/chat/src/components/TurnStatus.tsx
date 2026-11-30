@@ -7,7 +7,7 @@ import { MachineIcon } from "../../../../ui/src/MachineIcon";
 import { STORAGE_NOTICE_KEYS } from "../../../../ui/src/lib/disk-space";
 import { ActivityDots } from "./ActivityDots";
 
-/** `no_space`: la máquina de la tarea no tiene disco (`storage.level` = `full`); se dice en lugar del indicador. */
+/** `no_space`: la máquina de la tarea no tiene disco (`storage_status.level` = `full`); se dice en lugar del indicador. */
 export type MachineWaitStatus = { phase: "waking" | "connecting" | "no_space"; name: string; wakes: boolean };
 
 const MUESTRA_EL_RELOJ_DESDE_MS = 3000;

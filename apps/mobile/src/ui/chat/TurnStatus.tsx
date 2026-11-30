@@ -24,7 +24,7 @@ export function TurnStatus({
   waiting: boolean;
   rowsVisible?: boolean;
   fallbackLabel?: string;
-  /** La máquina no tiene disco (`storage.level` = `full`): se dice en lugar del indicador. */
+  /** La máquina no tiene disco (`storage_status.level` = `full`): se dice en lugar del indicador. */
   noSpace?: string | null;
 }) {
   const theme = useTheme();
