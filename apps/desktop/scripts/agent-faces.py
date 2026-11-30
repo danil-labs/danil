@@ -20,8 +20,8 @@ aquí.
 - El degradado es una rejilla de cuadros de 16 difuminada y recortada por la
   silueta: se guarda como origen, paso, columnas y una tira de colores.
 - El negro de los rasgos pasa a `--agent-ink`, el blanco a `--agent-light` y
-  la diadema (lo único que cuelga fuera de la silueta) a `--agent-gear`, que
-  se aclara en oscuro (`global.css`).
+  la diadema (lo único que cuelga fuera de la silueta) a `--agent-gear`
+  (`#050505` en claro y oscuro en `global.css`).
 - Ojos, boca y accesorio llevan las clases que anima `global.css`; dormido
   sale de `*-asleep.svg` (ojos cerrados y boca a 0,7 × 0,6). Sus centros van
   aparte para quien anima por tiempo (`/m`).
