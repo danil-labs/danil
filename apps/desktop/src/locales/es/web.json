@@ -279,5 +279,7 @@
   "web.billing_v2.type_hint_business": "Incluye los agentes de negocio instalados (ventas, dirección, diseño, finanzas y RH). Mismo precio y recursos que Team.",
   "web.billing_v2.create_eyebrow": "Crear workspace",
   "web.billing_v2.create_title": "Elige el plan de tu workspace",
-  "web.billing_v2.create_lead": "Pro es tu workspace personal. Team crea una organización nueva para tu equipo."
+  "web.billing_v2.create_lead": "Pro es tu workspace personal. Team crea una organización nueva para tu equipo.",
+  "web.billing_v2.error_checkout_disabled": "Los pagos en línea están pausados por un momento. Inténtalo más tarde o escríbenos.",
+  "web.billing_v2.error_org_not_ready": "Esta organización todavía no tiene su workspace listo. Si la acabas de contratar, espera unos minutos; si no, elige otra organización."
 }
