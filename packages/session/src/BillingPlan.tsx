@@ -14,7 +14,7 @@ import type { billingV2 } from "../../platform-client/src/treasury";
 import type { PlanChoice } from "../../platform-client/src/treasury-config";
 import { hostedCheckoutUrl, PAYMENT_URL_DEADLINE_MS, paymentInProgress, waitForPaymentUrl } from "./billing-v2-return";
 import { rememberBillingReturn } from "../../platform-client/src/billing-route";
-import { BillingCard, BillingLoading, BillingNotice, CreditFigure, displayMoney, Eyebrow, INK, PlanStrip, PlanTier, SECONDARY, TransactionRow } from "./BillingPageView";
+import { BillingCard, BillingLoading, BillingNotice, CreditFigure, displayMoney, Eyebrow, INK, PlanStrip, PlanTier, PlanTypePicker, SECONDARY, TransactionRow } from "./BillingPageView";
 import { transactionAmount } from "./billing-v2-transactions";
 
 type Api = ReturnType<typeof billingV2>;
@@ -114,14 +114,17 @@ async function settle<T>(read: () => Promise<T> | null): Promise<Settled<T>> {
 const outage = (value: Reads) => READS.every(key => { const result: Settled<unknown> = value[key]; return result.status === "rejected" ? transient(result.reason) : result.value === null; })
   && READS.some(key => value[key].status === "rejected");
 
-export default function BillingPlan(props: { api: Api; role: () => string; context: string; fallbackPlan?: string; summaryHref?: string; initialPlan?: string; initialPromotion?: string; revision?: number; personal?: boolean }) {
+export default function BillingPlan(props: { api: Api; role: () => string; context: string; fallbackPlan?: string; summaryHref?: string; initialPlan?: string; initialVariant?: string; initialPromotion?: string; revision?: number; personal?: boolean }) {
   const summary = () => props.summaryHref !== undefined;
   const permitted = (scope: BillingScope) => billingScopes(props.role()).includes(scope);
   const lifetime = new AbortController();
   onCleanup(() => lifetime.abort());
   const [preparing, setPreparing] = createSignal(false);
   const [promotion, setPromotion] = createSignal(props.initialPromotion ?? "");
-  const [selected, setSelected] = createSignal(props.initialPlan);
+  // `?plan=business` (enlaces viejos) es Team con el tipo Business; el tipo también llega por `?variant=`.
+  const legacyType = props.initialPlan === "business";
+  const [selected, setSelected] = createSignal(legacyType ? "team" : props.initialPlan);
+  const [variant, setVariant] = createSignal<string | undefined>(props.initialVariant ?? (legacyType ? "business" : undefined));
   const [promotionInvalid, setPromotionInvalid] = createSignal(false);
   const [failure, setFailure] = createSignal("");
   const [busy, setBusy] = createSignal(false);
@@ -295,10 +298,10 @@ export default function BillingPlan(props: { api: Api; role: () => string; conte
             const plans = () => {
               const current = plan().id;
               const base = plan().base;
-              return displayPlans(catalog()).filter(item => !paid(current) || (item.id !== "free" && item.id !== current && (item.base ?? item.id) !== base));
+              return displayPlans(catalog()).filter(item => !paid(current) || (item.id !== "free" && item.id !== current && item.id !== base));
             };
-            /** La tarjeta destacada: Business si el catálogo lo anuncia; si no, Team. */
-            const featured = (id: string) => id === (plans().some(item => item.id === "business") ? "business" : "team");
+            /** La tarjeta destacada es Team (el plan para equipos); Business es un tipo dentro de Team, no una tarjeta. */
+            const featured = (id: string) => id === "team";
             /** Lo que tiene precio de lista va en tarjetas; Enterprise («Escríbenos») va en la franja de abajo. */
             const tiers = () => plans().filter(item => item.id !== "enterprise");
             const strips = () => plans().filter(item => item.id === "enterprise");
@@ -312,21 +315,27 @@ export default function BillingPlan(props: { api: Api; role: () => string; conte
             const review = () => {
               const option = plans().find(item => item.id === selected());
               if (!permitted("billing.manage") || !option?.choice || !option.price || option.id === plan().id) return;
-              return { id: option.id, label: option.label, choice: option.choice, price: option.price, facts: option.facts };
+              // Solo se manda `variant` si eligió un tipo que el catálogo ofrece; sin tipo es el plan tal cual (Team sin paquete).
+              const type = option.types.find(item => item.variant === variant());
+              const choice: PlanChoice = type ? { plan_key: option.choice.plan_key, variant: type.variant } : { plan_key: option.choice.plan_key };
+              return { id: option.id, shown: type ? type.variant : option.id, label: type?.label, types: option.types, type: type?.variant, choice, price: option.price, facts: option.facts };
             };
             return <section class="grid gap-5">
               <Show when={failed(value().organization)}>{error => sectionError(error())}</Show>
               <Show when={review()} fallback={<>
                 <h2 class="m-0 text-[clamp(22px,2.4vw,28px)] font-semibold tracking-[-0.03em] text-neutral-950">{t(paid(plan().id) ? "web.billing_v2.other_plans" : "web.billing_v2.choose_plan")}</h2>
                 <div class={`grid gap-x-3.5 gap-y-7 pt-3 sm:grid-cols-2 ${tiers().length >= 4 ? "xl:grid-cols-4" : "lg:grid-cols-3"}`}>
-                  <For each={tiers()}>{item => <PlanTier id={item.id} label={item.label} price={item.price} facts={item.facts} featured={featured(item.id)} current={item.id === plan().id} action={action(item)} />}</For>
+                  <For each={tiers()}>{item => <PlanTier id={item.id} price={item.price} facts={item.facts} featured={featured(item.id)} current={item.id === plan().id} action={action(item)} />}</For>
                 </div>
                 <For each={strips()}>{item => <PlanStrip id={item.id} action={action(item)} />}</For>
               </>}>{chosen =>
                 <div class="grid gap-6 lg:grid-cols-[minmax(0,360px)_minmax(0,1fr)] lg:items-start">
-                  <PlanTier id={chosen().id} label={chosen().label} price={chosen().price} facts={chosen().facts} featured={featured(chosen().id)} />
+                  <PlanTier id={chosen().shown} label={chosen().label} price={chosen().price} facts={chosen().facts} featured={featured(chosen().id)} />
                   <BillingCard title={chosen().label ?? t(`web.billing_v2.plan_${chosen().id}`)}>
                     <p class="m-0 text-body text-neutral-700">{displayMoney(chosen().price)} MXN / {t("web.billing_v2.month")}</p>
+                    <Show when={chosen().types.length > 0}>
+                      <PlanTypePicker plan={chosen().id} types={chosen().types} value={chosen().type} disabled={busy()} onPick={setVariant} />
+                    </Show>
                     <BillingPromotionField label={t("web.billing_v2.have_code")} value={promotion()} disabled={busy()} invalid={promotionInvalid()}
                       onEdit={next => { setPromotion(next); setPromotionInvalid(false); }} />
                     <Show when={asksOrganization(chosen().choice)}>
