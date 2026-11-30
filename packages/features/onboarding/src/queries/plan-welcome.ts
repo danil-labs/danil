@@ -28,8 +28,8 @@ export async function nameOrganization(api: PlanWelcomeApi, organizationId: stri
 }
 
 /** Los workspaces de la organización seleccionada; `null` si todavía no se pueden leer. */
-export async function organizationWorkspaces(api: PlanWelcomeApi, signal?: AbortSignal): Promise<PlanWorkspace[] | null> {
-  return api.workspaces(signal);
+export async function organizationWorkspaces(api: PlanWelcomeApi): Promise<PlanWorkspace[] | null> {
+  return api.workspaces();
 }
 
 export async function createFirstWorkspace(api: PlanWelcomeApi, organizationId: string, name: string): Promise<PlanWorkspace> {

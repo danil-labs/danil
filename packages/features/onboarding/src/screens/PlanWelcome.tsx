@@ -55,7 +55,7 @@ export default function PlanWelcome(props: {
   async function checkWorkspaces() {
     setFailure("");
     setStep("checking");
-    const list = await organizationWorkspaces(props.api, lifetime.signal).catch(() => null);
+    const list = await organizationWorkspaces(props.api).catch(() => null);
     if (lifetime.signal.aborted) return;
     // Sin lista (la máquina todavía no existe, o la ruta no responde) se ofrece crearlo: `POST` es idempotente.
     setStep(list?.some(item => !item.org || item.org === props.organizationId) ? "done" : "workspace");
@@ -82,7 +82,8 @@ export default function PlanWelcome(props: {
       if (!lifetime.signal.aborted) setStep("done");
     } catch (error) {
       if (lifetime.signal.aborted) return;
-      const code = (error as { code?: unknown } | null)?.code;
+      // `EdgeRefusal.detail` es el `code` del problem+json.
+      const code = (error as { detail?: unknown; code?: unknown } | null)?.detail ?? (error as { code?: unknown } | null)?.code;
       setFailure(code === "workspace_limit" ? "web.plan_welcome.workspace_limit" : code === "admin_required" ? "web.plan_welcome.workspace_admin" : "web.plan_welcome.workspace_failed");
       setStep("github");
     } finally { if (!lifetime.signal.aborted) setBusy(false); }

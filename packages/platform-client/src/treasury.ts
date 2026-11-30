@@ -76,10 +76,17 @@ export function billingV2(transport: Transport, organizationId: string | null) {
     },
     transactions: (cursor?: string) => read(pagePath("credits/transactions", cursor), page),
     checkout: async (plan_key: "pro" | "team", catalog_version: number, key: string, variant?: string, promotion_code?: string) => write("billing/checkout-sessions", { plan_key, variant, promotion_code: promotionCode(promotion_code), catalog_version, intent: "upgrade" }, key, checkout),
-    async createOrganization(plan_key: "pro" | "team", catalog_version: number, name: string, key: string, variant?: string, promotion_code?: string) {
-      if (/[\u0000-\u001f\u007f-\u009f<>]/u.test(name)) throw new Error("invalid_organization_name");
-      const organization_name = name.normalize("NFC").trim();
-      if ([...organization_name].length < 1 || [...organization_name].length > 80) throw new Error("invalid_organization_name");
+    /**
+     * D-P15 (`intent: "new_organization"`). Sin `name`, treasury reserva la organización con su nombre provisional y
+     * la persona la nombra después de pagar (`POST /v1/identity/organizations/{org}/name`).
+     */
+    async createOrganization(plan_key: "pro" | "team", catalog_version: number, name: string | undefined, key: string, variant?: string, promotion_code?: string) {
+      let organization_name: string | undefined;
+      if (name !== undefined) {
+        if (/[\u0000-\u001f\u007f-\u009f<>]/u.test(name)) throw new Error("invalid_organization_name");
+        organization_name = name.normalize("NFC").trim();
+        if ([...organization_name].length < 1 || [...organization_name].length > 80) throw new Error("invalid_organization_name");
+      }
       return write("billing/checkout-sessions", { plan_key, variant, promotion_code: promotionCode(promotion_code), catalog_version, intent: "new_organization", organization_name }, key, checkout);
     },
     async checkoutStatus(id: string, signal?: AbortSignal) {

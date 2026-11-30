@@ -10,7 +10,7 @@ import { BillingPromotionField, promotionCodeInvalid } from "./BillingPromotionF
 import { billingFingerprint } from "./billing-v2-idempotency";
 import { displayPlans } from "./billing-v2-plans";
 import { bindCreationCheckout, creationKey } from "./billing-v2-idempotency";
-import { PROVISIONAL_ORGANIZATION_NAME, rememberOrganizationNaming } from "./organization-naming";
+import { rememberOrganizationNaming } from "./organization-naming";
 import type { billingV2 } from "../../platform-client/src/treasury";
 import type { PlanChoice } from "../../platform-client/src/treasury-config";
 import { hostedCheckoutUrl, PAYMENT_URL_DEADLINE_MS, paymentInProgress, waitForPaymentUrl } from "./billing-v2-return";
@@ -192,10 +192,9 @@ export default function BillingPlan(props: { api: Api; role: () => string; conte
     const signal = AbortSignal.any([lifetime.signal, AbortSignal.timeout(PAYMENT_URL_DEADLINE_MS)]);
     try {
       // Regla 5: el nombre se pregunta después de pagar; la reserva D-P15 lleva el provisional.
-      const name = PROVISIONAL_ORGANIZATION_NAME;
-      const key = await creationKey(sessionStorage, plan.variant ?? plan.plan_key, version, name, code);
+      const key = await creationKey(sessionStorage, plan.variant ?? plan.plan_key, version, "", code);
       signal.throwIfAborted();
-      const created = await api.createOrganization(plan.plan_key, version, name, key, plan.variant, code);
+      const created = await api.createOrganization(plan.plan_key, version, undefined, key, plan.variant, code);
       bindCreationCheckout(sessionStorage, key, created.checkout_id);
       rememberOrganizationNaming(created.checkout_id);
       redirect(await waitForPaymentUrl(created, () => api.checkoutStatus(created.checkout_id, signal), signal, () => setPreparing(true)), created.checkout_id);
