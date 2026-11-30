@@ -901,7 +901,7 @@ export default function TaskScreen() {
   const canFork = Boolean(host && view && !asleep && !effectiveRunning && !waking && !optimisticSend);
   const sessionProvider = view?.session.provider ?? null;
   const liveFooter = (
-          <View style={styles.footer}>
+          <View style={styles.liveFooter}>
             {showOptimisticUser && optimisticSend ? (
               <Bubble
                 line={{ key: "pending", kind: "message", role: "user", text: optimisticSend.prompt, images: [], attachments: [...(optimisticSend.attachments ?? [])] }}
@@ -1460,7 +1460,7 @@ const styles = StyleSheet.create({
   delegated: { marginHorizontal: 12, marginTop: 8, paddingHorizontal: 10, paddingVertical: 4, borderRadius: 10, borderWidth: StyleSheet.hairlineWidth },
   delegatedRow: { flexDirection: "row", alignItems: "center", gap: 6, paddingVertical: 6 },
   // En nativo (`inverted={true}`), `flex-end` queda visualmente arriba; en web (`inverted={false}`), `flex-start` empieza arriba.
-  list: { flexGrow: 1, justifyContent: Platform.OS === "web" ? "flex-start" : "flex-end", padding: 12, gap: 8 },
+  list: { flexGrow: 1, justifyContent: Platform.OS === "web" ? "flex-start" : "flex-end", paddingHorizontal: 16, paddingTop: 14, paddingBottom: 20, gap: 20 },
   // Como el del escritorio: una píldora centrada por encima del borde de abajo del hilo.
   toBottom: {
     position: "absolute",
@@ -1481,10 +1481,11 @@ const styles = StyleSheet.create({
     elevation: 3,
   },
   questionRestore: { marginHorizontal: 12, marginBottom: 6, padding: 10, borderRadius: 10, borderWidth: 1, flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
-  footer: { gap: 8 },
+  footer: { gap: 10 },
+  liveFooter: { gap: 18 },
   olderRow: { alignItems: "center", gap: 4, paddingVertical: 6 },
   pending: { flexGrow: 0, maxHeight: "55%", paddingHorizontal: 12, paddingBottom: 8 },
-  bubble: { maxWidth: "92%", borderRadius: 14, padding: 10, borderWidth: StyleSheet.hairlineWidth },
+  bubble: { maxWidth: "92%", borderRadius: 16, paddingHorizontal: 14, paddingVertical: 10, borderWidth: StyleSheet.hairlineWidth },
   userColumn: { alignSelf: "flex-end", alignItems: "flex-end", maxWidth: "92%" },
   userBubbleInner: { maxWidth: "100%" },
   forkDesc: { fontSize: TEXT.ui, lineHeight: 19, paddingHorizontal: 18, paddingBottom: 8 },
