@@ -72,7 +72,7 @@ test("without a machine, every agent paints the icon its agent.json declares: th
   assert.deepEqual([...new Set(configReads)].sort(), Object.keys(CONFIG).sort(), "each agent.json is read once per load, only where it exists");
 
   // La página de cada agente (la de la captura): la misma cara que su fila y su nombre visible.
-  const LABELS = { direccion: "Dirección", diseno: "Diseño", finanzas: "Finanzas", rh: "RRHH", ventas: "Ventas" };
+  const LABELS = { direccion: "Operaciones", diseno: "Marketing", finanzas: "Finanzas", rh: "RRHH", ventas: "Ventas" };
   for (const [name, icon] of Object.entries(ICONS)) {
     doc.querySelector(`[data-dock-agent="${name}"]`).click();
     const header = () => doc.querySelector("[data-agent-page] header");

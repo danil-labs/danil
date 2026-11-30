@@ -91,7 +91,7 @@ test("an installed Business package shows Installed and its agents are workspace
   assert.equal(doc.querySelectorAll('[data-dock-agent][data-dock-origin="workspace"]').length, AGENTS.length, "origin stays tracked on the card");
   assert.equal(doc.querySelectorAll('[data-dock-agent] [data-dock-origin]').length, 0, "no visible Workspace badge in the rail");
   const dockTexts = [...doc.querySelectorAll('[data-dock-agent]')].map((el) => el.textContent);
-  for (const label of ["Ventas", "Dirección", "Diseño", "Finanzas", "RRHH"]) {
+  for (const label of ["Ventas", "Operaciones", "Marketing", "Finanzas", "RRHH"]) {
     assert.ok(dockTexts.some((txt) => txt.includes(label)), `«Tus agentes» shows display name ${label}`);
   }
   assert.ok(dockTexts.every((txt) => !txt.includes("Workspace")), "no card renders the Workspace badge text");
