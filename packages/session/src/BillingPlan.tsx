@@ -8,9 +8,9 @@ import { billingErrorMessage } from "./billing-v2-errors";
 import { billingScopes, type BillingScope } from "./billing-v2-scopes";
 import { BillingPromotionField, promotionCodeInvalid } from "./BillingPromotionField";
 import { billingFingerprint } from "./billing-v2-idempotency";
-import { Input } from "../../ui/src/Input";
 import { displayPlans } from "./billing-v2-plans";
 import { bindCreationCheckout, creationKey } from "./billing-v2-idempotency";
+import { PROVISIONAL_ORGANIZATION_NAME, rememberOrganizationNaming } from "./organization-naming";
 import type { billingV2 } from "../../platform-client/src/treasury";
 import type { PlanChoice } from "../../platform-client/src/treasury-config";
 import { hostedCheckoutUrl, PAYMENT_URL_DEADLINE_MS, paymentInProgress, waitForPaymentUrl } from "./billing-v2-return";
@@ -179,10 +179,9 @@ export default function BillingPlan(props: { api: Api; role: () => string; conte
   /**
    * D-P15: Team (y Business, que es Team) no se contrata sobre una organización personal; treasury responde
    * `422 personal_org_not_upgradable_to_team`. Ahí se compra con `intent: "new_organization"`, como
-   * `NewOrganizationCheckout`, con su llave de creación. Se pide el nombre antes si ya se sabe que es personal y,
-   * si no se sabía, cuando treasury lo dice.
+   * `NewOrganizationCheckout`, con su llave de creación, si ya se sabe que es personal o cuando treasury lo dice.
+   * El nombre no se pide antes de pagar (regla 5): va el provisional y se pregunta al volver.
    */
-  const [organizationName, setOrganizationName] = createSignal("");
   const [needsOrganization, setNeedsOrganization] = createSignal(false);
   const asksOrganization = (choice: PlanChoice) => choice.plan_key === "team" && (!!props.personal || needsOrganization());
   async function create(plan: PlanChoice, version: number) {
@@ -192,11 +191,13 @@ export default function BillingPlan(props: { api: Api; role: () => string; conte
     setBusy(true); setFailure(""); setPromotionInvalid(false);
     const signal = AbortSignal.any([lifetime.signal, AbortSignal.timeout(PAYMENT_URL_DEADLINE_MS)]);
     try {
-      const name = organizationName().trim();
+      // Regla 5: el nombre se pregunta después de pagar; la reserva D-P15 lleva el provisional.
+      const name = PROVISIONAL_ORGANIZATION_NAME;
       const key = await creationKey(sessionStorage, plan.variant ?? plan.plan_key, version, name, code);
       signal.throwIfAborted();
       const created = await api.createOrganization(plan.plan_key, version, name, key, plan.variant, code);
       bindCreationCheckout(sessionStorage, key, created.checkout_id);
+      rememberOrganizationNaming(created.checkout_id);
       redirect(await waitForPaymentUrl(created, () => api.checkoutStatus(created.checkout_id, signal), signal, () => setPreparing(true)), created.checkout_id);
     } catch (error) {
       if (lifetime.signal.aborted) return;
@@ -314,12 +315,9 @@ export default function BillingPlan(props: { api: Api; role: () => string; conte
                       onEdit={next => { setPromotion(next); setPromotionInvalid(false); }} />
                     <Show when={asksOrganization(chosen().choice)}>
                       <p role="status" class="m-0 text-ui text-neutral-500">{t("web.billing_v2.new_org_note")}</p>
-                      <SettingsRow label={<label for="billing-new-org-name">{t("web.billing_v2.org_name")}</label>}>
-                        <Input id="billing-new-org-name" value={organizationName()} disabled={busy()} autocomplete="organization" onInput={event => setOrganizationName(event.currentTarget.value)} />
-                      </SettingsRow>
                     </Show>
                     <div class="flex flex-wrap gap-2">
-                      <Button class={INK} disabled={busy() || (asksOrganization(chosen().choice) && !organizationName().trim())}
+                      <Button class={INK} disabled={busy()}
                         onClick={() => void (asksOrganization(chosen().choice) ? create(chosen().choice, catalog().catalog_version) : upgrade(chosen().choice, catalog().catalog_version))}>{t("web.billing_v2.continue")}</Button>
                       <Button variant="ghost" class={SECONDARY} disabled={busy()} onClick={() => { setSelected(undefined); setPromotionInvalid(false); setFailure(""); }}>{t("web.billing_v2.choose_another_plan")}</Button>
                     </div>

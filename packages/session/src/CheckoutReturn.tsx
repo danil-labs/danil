@@ -1,7 +1,8 @@
 import type { Machine } from "../../platform-client/src/machines.ts";
-import { createSignal, onCleanup, onMount, Show } from "solid-js";
+import { createSignal, onCleanup, onMount, Show, type JSX } from "solid-js";
 import { t } from "../../ui/src/lib/i18n";
 import { Button } from "../../ui/src/Button";
+import { Spinner } from "../../ui/src/Spinner";
 import { PlatformSessionError } from "./platform-session";
 import { BILLING_RETURN_KEY, checkoutReturn, followCheckout, waitWithSignal } from "./billing-v2-return";
 import type { billingV2 } from "../../platform-client/src/treasury";
@@ -9,13 +10,19 @@ import { clearCreationCheckout } from "./billing-v2-idempotency";
 
 type Api = ReturnType<typeof billingV2>;
 
-export default function CheckoutReturn(props: { api: Api; onActive?: (organizationId: string) => Promise<void>; machine?: (organizationId: string, signal: AbortSignal) => Promise<Machine | null>; plan?: (organizationId: string) => ReturnType<Api["organization"]>; dismiss?: () => void; onSettled?: () => void; confirmation?: { app: string; billing: string; desk: boolean } }) {
+/** Lo que la pantalla de bienvenida después de pagar recibe; la compone quien monta `CheckoutReturn` (R3). */
+export type CheckoutWelcome = { organizationId: string; checkoutId: string; plan?: string; machine: "creating" | "ready" | "slow" };
+
+export default function CheckoutReturn(props: { api: Api; onActive?: (organizationId: string) => Promise<void>; machine?: (organizationId: string, signal: AbortSignal) => Promise<Machine | null>; plan?: (organizationId: string) => ReturnType<Api["organization"]>; dismiss?: () => void; onSettled?: () => void; confirmation?: { app: string; billing: string; desk: boolean }; welcome?: (info: () => CheckoutWelcome) => JSX.Element }) {
   const [message, setMessage] = createSignal("");
   const [failure, setFailure] = createSignal("");
   const [plan, setPlan] = createSignal<string>();
   const [machine, setMachine] = createSignal<Machine>();
   const readyMachine = () => ["running", "stopped", "stopping"].includes(machine()?.state ?? "");
   const [checkingMachine, setCheckingMachine] = createSignal(false);
+  // Regla 6: la máquina que tarda o cuya lectura falla «se sigue preparando»; nunca «No disponible».
+  const [machineSlow, setMachineSlow] = createSignal(false);
+  const [activeOrganization, setActiveOrganization] = createSignal<string>();
   const [busy, setBusy] = createSignal(false);
   const lifetime = new AbortController();
   let returned: { id: string; cancelled: boolean } | undefined;
@@ -33,7 +40,9 @@ export default function CheckoutReturn(props: { api: Api; onActive?: (organizati
         await waitWithSignal(2500, signal);
       }
     } catch {
-      if (!signal.aborted) setFailure("unavailable");
+      if (lifetime.signal.aborted) return;
+      if (props.welcome) setMachineSlow(true);
+      else if (!signal.aborted) setFailure("unavailable");
     } finally { if (!lifetime.signal.aborted) setCheckingMachine(false); }
   }
   async function check() {
@@ -57,13 +66,14 @@ export default function CheckoutReturn(props: { api: Api; onActive?: (organizati
       }
       setMessage(outcome.kind === "processing" && paid ? "checkout_paid_pending" : outcome.kind === "processing" && returned.cancelled ? "checkout_cancel_notice" : `checkout_${outcome.kind}`);
       if (outcome.kind === "active" && outcome.organizationId) {
+        setActiveOrganization(outcome.organizationId);
         void watchMachine(outcome.organizationId);
         if (props.plan && !lifetime.signal.aborted) {
           try {
             const active = await props.plan(outcome.organizationId);
             if (!lifetime.signal.aborted) setPlan(active.plan_key);
           }
-          catch { if (!lifetime.signal.aborted) setFailure("unavailable"); }
+          catch { if (!lifetime.signal.aborted && !props.welcome) setFailure("unavailable"); }
         }
       }
       if (outcome.kind !== "processing" && !lifetime.signal.aborted) { sessionStorage.removeItem(BILLING_RETURN_KEY); clearCreationCheckout(sessionStorage, returned.id); props.onSettled?.(); }
@@ -92,8 +102,13 @@ export default function CheckoutReturn(props: { api: Api; onActive?: (organizati
     }
     if (returned) void check();
   });
-  return <>
-    <Show when={message() === "checkout_active"} fallback={<Show when={message()}><p role="status">{t(`web.billing_v2.${message()}`)}</p></Show>}>
+  const welcomeInfo = (): CheckoutWelcome | undefined => {
+    const id = activeOrganization();
+    if (!props.welcome || !returned || !id || message() !== "checkout_active") return undefined;
+    return { organizationId: id, checkoutId: returned.id, plan: plan(), machine: readyMachine() ? "ready" : machineSlow() ? "slow" : "creating" };
+  };
+  return <Show when={welcomeInfo()} fallback={<>
+    <Show when={message() === "checkout_active"} fallback={<Show when={message()}><p role="status" class={props.welcome ? "m-0 flex items-center gap-2.5 text-body text-neutral-700" : undefined}><Show when={props.welcome && busy()}><Spinner size={16} /></Show>{t(`web.billing_v2.${message()}`)}</p></Show>}>
       <section class="grid gap-2 rounded-lg border border-line bg-bg p-4" role="status">
         <Show when={props.confirmation} fallback={<>
           <strong>{t("web.billing_v2.checkout_active")}</strong>
@@ -120,5 +135,5 @@ export default function CheckoutReturn(props: { api: Api; onActive?: (organizati
       </Show>
     }</Show>
     <Show when={props.dismiss && (message() || failure())}><Button variant="ghost" onClick={() => props.dismiss?.()}>{t("web.billing_v2.close")}</Button></Show>
-  </>;
+  </>}>{info => props.welcome!(info)}</Show>;
 }
