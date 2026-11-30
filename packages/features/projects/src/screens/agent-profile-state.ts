@@ -11,6 +11,8 @@ import {
   saveAgentDeclaration,
   saveAgentProfile,
   agentIconWritable,
+  agentOnThisComputer,
+  clearAgentBackground,
   setAgentBackground,
   setAgentIcon,
   setAgentHidden,
@@ -80,7 +82,7 @@ export function createAgentProfile(props: AgentProfileProps) {
         provider: agent,
         model,
         effort: null,
-      });
+      }, props.machine);
       notifyProfiles();
       props.onModelChosen?.(agent, model);
     } catch (error) {
@@ -110,7 +112,7 @@ export function createAgentProfile(props: AgentProfileProps) {
         displayName:
           change.display_name !== undefined ? change.display_name : base.display_name,
         veil: change.veil !== undefined ? change.veil : base.veil,
-      });
+      }, props.machine);
       notifyProfiles();
     } catch (error) {
       setFailure(prosaDe(error));
@@ -127,7 +129,7 @@ export function createAgentProfile(props: AgentProfileProps) {
         name: props.agent.name,
         description: change.description ?? description(),
         instructions: change.instructions ?? instructions(),
-      });
+      }, props.machine);
       avisar();
     } catch (error) {
       setFailure(prosaDe(error));
@@ -144,7 +146,7 @@ export function createAgentProfile(props: AgentProfileProps) {
       await deleteAgentProfile({
         project: props.project,
         name: props.agent.name,
-      });
+      }, props.machine);
       avisar();
       props.onDeleted?.();
       props.onClose();
@@ -163,7 +165,7 @@ export function createAgentProfile(props: AgentProfileProps) {
         project: props.project,
         name: props.agent.name,
         hidden,
-      });
+      }, props.machine);
       avisar();
       // Ocultarlo desde su propio perfil deja el perfil de alguien que ya no
       // está en la lista: se vuelve a la conversación.
@@ -181,7 +183,18 @@ export function createAgentProfile(props: AgentProfileProps) {
     window.dispatchEvent(new CustomEvent("harness:encargados"));
   }
 
+  /** Si el agente corre en esta computadora: solo entonces sirve lo que se hace con un archivo de aquí. */
+  const onThisComputer = () => agentOnThisComputer(props.machine);
+  /**
+   * Por qué no se puede elegir una imagen de fondo, o `null`. La imagen es un archivo de esta computadora:
+   * si el agente corre en otra máquina, escribirla aquí cambiaría el fondo de otro agente.
+   */
+  const backgroundLocked = () => (onThisComputer() ? null : t("projects.agents.profile_background_elsewhere"));
+  /** Su carpeta, si se puede abrir aquí: la de un agente de otra máquina es una ruta de allá. */
+  const folderHere = () => (onThisComputer() ? props.agent.folder : null);
+
   async function chooseBackground() {
+    if (backgroundLocked()) return;
     const chosen = await open({
       multiple: false,
       directory: false,
@@ -215,12 +228,9 @@ export function createAgentProfile(props: AgentProfileProps) {
 
   async function setBackground(source: string | null) {
     setFailure(null);
+    const agent = { project: props.project, name: props.agent.name };
     try {
-      await setAgentBackground({
-        project: props.project,
-        name: props.agent.name,
-        source,
-      });
+      await (source === null ? clearAgentBackground(agent, props.machine) : setAgentBackground({ ...agent, source }));
       notifyProfiles();
     } catch (error) {
       setFailure(prosaDe(error));
@@ -237,5 +247,5 @@ export function createAgentProfile(props: AgentProfileProps) {
   window.addEventListener("keydown", onKeyDown);
   onCleanup(() => window.removeEventListener("keydown", onKeyDown));
 
-  return { name, setName, save, description, setDescription, saveDeclaration, opciones, superficieElegida, modelChoice, elegirModeloDelAgente, agentChoice, olvidarEleccion, profile, iconLocked, elegirIcono, chooseBackground, setBackground, visibility, instructions, setInstructions, ocultar, setConfirmando, confirmando, borrando, borrar, failure };
+  return { name, setName, save, description, setDescription, saveDeclaration, opciones, superficieElegida, modelChoice, elegirModeloDelAgente, agentChoice, olvidarEleccion, profile, iconLocked, elegirIcono, backgroundLocked, folderHere, chooseBackground, setBackground, visibility, instructions, setInstructions, ocultar, setConfirmando, confirmando, borrando, borrar, failure };
 }

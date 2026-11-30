@@ -46,8 +46,8 @@ function scenario({ writable }) {
       saves.push(args);
       return profile(icons[args.name]);
     },
-    set_agent_icon: (args) => {
-      writes.push(args);
+    set_agent_icon: (args, options) => {
+      writes.push({ ...args, machine: options?.headers?.["x-terminus-machine"] });
       icons[args.name] = args.icon;
       return { ...AGENTS[args.name].def, icon: args.icon };
     },

@@ -23,7 +23,7 @@ export function createTabStrip(props: TabStripProps) {
     });
     createEffect(() => setGitRows(Object.assign({}, ...watchers.map(w => w.rows()))));
     // Agentes del mismo nombre en distintos proyectos comparten la apariencia de la tira.
-    const faces = (JSON.parse(keys) as string[]).map(watchProfiles);
+    const faces = (JSON.parse(keys) as string[]).map((project) => watchProfiles(project));
     createEffect(() => setProfiles(Object.assign({}, ...faces.map((f) => f()))));
     onCleanup(() => watchers.forEach(w => w.release()));
   });
