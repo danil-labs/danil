@@ -2,8 +2,9 @@ import { t } from "../../../ui/src/lib/i18n";
 import { panelReadingOrder, sameSite, type PanelSite as SitioDePanel } from "../../../ui/src/lib/panels";
 import { type Layout, type PanelGroup, type Side } from "../../../ui/src/lib/panels-types.ts";
 import { destinoDePestana, type NavegacionDePestanas } from "../../../ui/src/lib/shortcuts";
-import { isContentTab, isTaskTab, pluginTabId, screenTabId, type Tab } from "../../../ui/src/lib/tabs";
+import { isContentTab, isTaskTab, pluginTabId, type Tab } from "../../../ui/src/lib/tabs";
 import { type ContentTab, type FileTab } from "../../../ui/src/lib/tabs-types.ts";
+import { type ViewerDrawerStore } from "../../../ui/src/lib/viewerDrawer.ts";
 import { machineName } from "../../../features/machines/src/queries/store";
 import { type createDeskStrip as T_createDeskStrip } from "../../../features/projects/src";
 import { type SessionRow } from "../../../features/projects/src/screens/Sessions.tsx";
@@ -11,11 +12,11 @@ import { batch, type Accessor, type Setter } from "solid-js";
 
 
 /** Lo que el bloque usaba del cuerpo de App. */
-export type WindowsDeps = { abrirSesion: (proyecto: string, id: string, activar?: string, propagateError?: boolean) => Promise<void>; carpetaDelEscritorio: (pedido: string) => string; drafts: ReturnType<typeof T_createDeskStrip>["drafts"]; filaDe: (id: string) => SessionRow | undefined; irAlBlanco: (enProyecto?: string) => void; olvidarPestana: (session: string) => void; paginaDeAgente: () => boolean; paneles: { columns: Accessor<PanelGroup[][]>; widths: Accessor<number[]>; heights: Accessor<number[]>; rowCount: () => number; activeSite: Accessor<SitioDePanel>; sites: () => SitioDePanel[]; siteOf: (id: string) => SitioDePanel | null; groupAt: (site: SitioDePanel) => PanelGroup | null; groupCount: () => number; rowsPerColumn: () => number[]; isSplit: () => boolean; canSplit: () => boolean; tabsAt: (site: SitioDePanel) => string[]; activeTabAt: (site: SitioDePanel) => string | null; isVisible: (id: string) => boolean; focus(site: SitioDePanel): void; showDraft(): void; activate(id: string): void; renameTabs(pairs: [string, string][]): void; placeLikeStrip(ids: string[], strip: string[]): void; sync(ids: string[]): boolean; close(id: string): string | null; move: (id: string, a: SitioDePanel, index?: number) => boolean; split: (id: string) => boolean; canSplitAt: (id: string, reference: SitioDePanel, side: Side, unplaced?: boolean) => boolean; splitAt: (id: string, reference: SitioDePanel, side: Side) => boolean; join: () => boolean; resizeColumns(i: number, a: number, b: number): void; resizeRows(i: number, a: number, b: number): void; layout: () => Layout; restore(layout: Layout | null, live: readonly string[]): void; bindTo(workspace: string | null, space: string | null): void; reset(): void; }; pestanaActiva: () => string | null; pestanas: { pinned: Accessor<ReadonlySet<string>>; isPinned: (id: string) => boolean; pin: (id: string) => void; restorable: () => string[]; replacePreviews(groups: readonly (readonly string[])[], visible: readonly (string | null)[]): void; open: Accessor<Tab[]>; active: Accessor<string | null>; activeTab: () => Tab | null; load(ws: string | null, desk?: string | null): string | null; ensure(p: { id: string; project: string; titulo: string; }): void; commitDraft(draft: string, p: { id: string; project: string; titulo: string; }): void; openScreen(machine: string, title: string): void; openContent(p: ContentTab): void; activate: (id: string | null) => void; close: (id: string) => Tab | null; closeMany: (ids: readonly string[], opts?: { remember?: boolean; }) => Tab | null; canReopen: () => boolean; reopen(alive: (p: Tab) => boolean): Tab | null; attachPreviewFiles: (project: string, session: string, tree: string) => [string, string][]; renameFiles: (session: string, tree: string, from: string, end: string) => [string, string][]; navigate(id: string, url: string): void; moveToProject(session: string, project: string): void; markChanged: (id: string) => void; dirty: Accessor<ReadonlySet<string>>; setDirty: (id: string, dirty: boolean) => void; registerSaver: (id: string, save: (() => Promise<boolean>) | null) => void; dirtyTabsToClose: (ids: string | readonly string[]) => FileTab[]; saveFiles: (ids: string[]) => Promise<boolean>; sync(find: (id: string) => { project: string; titulo: string; } | null): string[]; }; project: Accessor<string>; sessionId: Accessor<string | null>; setProyectoAbierto: Setter<string | null>; soltarHilo: (session: string) => void; vivas: Accessor<string[]> };
+export type WindowsDeps = { abrirSesion: (proyecto: string, id: string, activar?: string, propagateError?: boolean) => Promise<void>; carpetaDelEscritorio: (pedido: string) => string; drafts: ReturnType<typeof T_createDeskStrip>["drafts"]; filaDe: (id: string) => SessionRow | undefined; irAlBlanco: (enProyecto?: string) => void; olvidarPestana: (session: string) => void; paginaDeAgente: () => boolean; paneles: { columns: Accessor<PanelGroup[][]>; widths: Accessor<number[]>; heights: Accessor<number[]>; rowCount: () => number; activeSite: Accessor<SitioDePanel>; sites: () => SitioDePanel[]; siteOf: (id: string) => SitioDePanel | null; groupAt: (site: SitioDePanel) => PanelGroup | null; groupCount: () => number; rowsPerColumn: () => number[]; isSplit: () => boolean; canSplit: () => boolean; tabsAt: (site: SitioDePanel) => string[]; activeTabAt: (site: SitioDePanel) => string | null; isVisible: (id: string) => boolean; focus(site: SitioDePanel): void; showDraft(): void; activate(id: string): void; renameTabs(pairs: [string, string][]): void; placeLikeStrip(ids: string[], strip: string[]): void; sync(ids: string[]): boolean; close(id: string): string | null; move: (id: string, a: SitioDePanel, index?: number) => boolean; split: (id: string) => boolean; canSplitAt: (id: string, reference: SitioDePanel, side: Side, unplaced?: boolean) => boolean; splitAt: (id: string, reference: SitioDePanel, side: Side) => boolean; join: () => boolean; resizeColumns(i: number, a: number, b: number): void; resizeRows(i: number, a: number, b: number): void; layout: () => Layout; restore(layout: Layout | null, live: readonly string[]): void; bindTo(workspace: string | null, space: string | null): void; reset(): void; }; pestanaActiva: () => string | null; pestanas: { pinned: Accessor<ReadonlySet<string>>; isPinned: (id: string) => boolean; pin: (id: string) => void; restorable: () => string[]; replacePreviews(groups: readonly (readonly string[])[], visible: readonly (string | null)[]): void; open: Accessor<Tab[]>; active: Accessor<string | null>; activeTab: () => Tab | null; load(ws: string | null, desk?: string | null): string | null; ensure(p: { id: string; project: string; titulo: string; }): void; commitDraft(draft: string, p: { id: string; project: string; titulo: string; }): void; openScreen(machine: string, title: string): void; openContent(p: ContentTab): void; activate: (id: string | null) => void; close: (id: string) => Tab | null; closeMany: (ids: readonly string[], opts?: { remember?: boolean; }) => Tab | null; canReopen: () => boolean; reopen(alive: (p: Tab) => boolean): Tab | null; attachPreviewFiles: (project: string, session: string, tree: string) => [string, string][]; renameFiles: (session: string, tree: string, from: string, end: string) => [string, string][]; navigate(id: string, url: string): void; moveToProject(session: string, project: string): void; markChanged: (id: string) => void; dirty: Accessor<ReadonlySet<string>>; setDirty: (id: string, dirty: boolean) => void; registerSaver: (id: string, save: (() => Promise<boolean>) | null) => void; dirtyTabsToClose: (ids: string | readonly string[]) => FileTab[]; saveFiles: (ids: string[]) => Promise<boolean>; sync(find: (id: string) => { project: string; titulo: string; } | null): string[]; }; project: Accessor<string>; sessionId: Accessor<string | null>; setProyectoAbierto: Setter<string | null>; soltarHilo: (session: string) => void; viewerDrawer: ViewerDrawerStore; vivas: Accessor<string[]> };
 
 /** Movido tal cual de packages/shell/src/app/App.tsx (líneas 486–650, tarea 2.5). Lo que usaba del cuerpo de App llega por `deps`. */
 export function createWindows(deps: WindowsDeps) {
-  const { carpetaDelEscritorio, drafts, filaDe, paginaDeAgente, paneles, pestanaActiva, pestanas, project, sessionId, setProyectoAbierto, soltarHilo, vivas } = deps;
+  const { carpetaDelEscritorio, drafts, filaDe, paginaDeAgente, paneles, pestanaActiva, pestanas, project, sessionId, setProyectoAbierto, soltarHilo, viewerDrawer, vivas } = deps;
   const abrirSesion: WindowsDeps["abrirSesion"] = (...a: Parameters<WindowsDeps["abrirSesion"]>) => deps.abrirSesion(...a);
   const irAlBlanco: WindowsDeps["irAlBlanco"] = (...a: Parameters<WindowsDeps["irAlBlanco"]>) => deps.irAlBlanco(...a);
   const olvidarPestana: WindowsDeps["olvidarPestana"] = (...a: Parameters<WindowsDeps["olvidarPestana"]>) => deps.olvidarPestana(...a);
@@ -141,28 +142,9 @@ export function createWindows(deps: WindowsDeps) {
     });
   }
 
-  /** La pantalla de una computadora, en una ventana al lado de la conversación. */
+  /** La pantalla de una computadora, en el panel lateral junto a la conversación. */
   function abrirPantalla(machine: string) {
-    const id = screenTabId(machine);
-    const nueva = !pestanas.open().some((p) => p.id === id);
-    const conversacion = pestanas.active();
-    // Sin batch la pantalla pasa un instante delante de la conversación: esta se
-    // desmonta, vuelve al dividir y su barra de ubicación parpadea mientras relee.
-    batch(() => {
-      setProyectoAbierto(null);
-      pestanas.openScreen(machine, t("screen.tab", { name: machineName(machine) }));
-      paneles.sync(pestanas.open().map((x) => x.id));
-      paneles.activate(id);
-      if (nueva && !paneles.isSplit()) paneles.split(id);
-      // La pantalla se mira al lado; el mando sigue en la conversación, que
-      // sin él queda de solo lectura y sin caja de escritura.
-      const suya = conversacion ? paneles.siteOf(conversacion) : null;
-      const pantalla = paneles.siteOf(id);
-      if (conversacion && suya && pantalla && !sameSite(suya, pantalla)) {
-        pestanas.activate(conversacion);
-        paneles.activate(conversacion);
-      }
-    });
+    viewerDrawer.openScreen(machine, t("screen.tab", { name: machineName(machine) }));
   }
 
   /**

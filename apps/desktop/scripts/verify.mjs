@@ -555,6 +555,18 @@ const steps = [
     root,
   ],
   [
+    "The viewer drawer hosts sites, browsers and remote screens outside tabs",
+    process.execPath,
+    ["--conditions=browser", "--test", "--experimental-strip-types", join(root, "tests/unit/viewer-drawer.test.ts")],
+    root,
+  ],
+  [
+    "Artifacts, files, sites and screens open in drawers without tabs or split panels",
+    process.execPath,
+    ["--test", "--test-force-exit", join(root, "tests/unit/viewer-drawer-mount.test.mjs")],
+    root,
+  ],
+  [
     "Search cards keep the match text and skip a day the message does not have",
     process.execPath,
     ["--test", "--experimental-strip-types", join(root, "tests/unit/search-cards.test.ts")],

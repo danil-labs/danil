@@ -8,6 +8,7 @@ import { createPref } from "../../../../session/src/prefs.ts";
 import { recordarCarpetas } from "../../../../ui/src/lib/folderKinds.ts";
 import { createTabs } from "../../../../ui/src/lib/tabs.ts";
 import { createTaskFiles } from "../../../../ui/src/lib/taskFiles.ts";
+import { createViewerDrawer } from "../../../../ui/src/lib/viewerDrawer.ts";
 import type { Project, Source } from "../../../../ui/src/lib/model.ts";
 import type { Frase } from "../../../../ui/src/lib/prose.ts";
 import type { Machine, ProjectPlace } from "../../../../ui/src/lib/project-block-types.ts";
@@ -220,9 +221,11 @@ export function createWorkspaceSession(deps: WorkspaceSessionDeps) {
   // abiertos a la vez y los tres dirían "activo" si se derivara de ahí.
   const pestanas = createTabs({ transient: true });
   const archivosDeTarea = createTaskFiles();
+  const viewerDrawer = createViewerDrawer();
+  createEffect(on(workspaceActivo, () => viewerDrawer.reset(), { defer: true }));
   /** Sin tarea todavía, el panel de la carpeta del proyecto vive bajo su propia llave. */
   const llaveDeBorrador = (proyecto: string | undefined) => (proyecto ? `borrador:${proyecto}` : "");
   const [anchoDeArchivos, setAnchoDeArchivos] = createPref("taskFiles.width", 0.55);
   const [anchoDelArbol, setAnchoDelArbol] = createPref("taskFiles.treeWidth", 330);
-  return { fondoDelAgente, setFondoDelAgente, workspaceContext, contextRoot, contextConfirmed, workspaceMode, workspaceActivo, confirmContext, attention, draftBases, setDraftBases, hablandoCon, setHablandoCon, projectCatalog, projectList, sources, setSources, draftMachine, draftOptions, composerProjects, materialError, setMaterialError, taskSourcesError, setTaskSourcesError, draftProjectError, setDraftProjectError, projectReadError, setProjectReadError, startupReadError, setStartupReadError, connectionError, setConnectionError, readRevision, setReadRevision, draftMachineOn, taskSources, setTaskSources, error, setError, errorVisible, bloqueo, setBloqueo, projects, grupos, project, setProject, sesiones, setSesiones, actividadDeProyectos, elegidosAqui, recordarEleccion, tareasActivas, ocultosAqui, ocultarDelSelector, naciendo, setNaciendo, retoques, setRetoques, retirarNaciendo, sessionId, setSessionId, materialPedido, setMaterialPedido, proyectoAbierto, setProyectoAbierto, pestanas, archivosDeTarea, llaveDeBorrador, anchoDeArchivos, setAnchoDeArchivos, anchoDelArbol, setAnchoDelArbol, };
+  return { fondoDelAgente, setFondoDelAgente, workspaceContext, contextRoot, contextConfirmed, workspaceMode, workspaceActivo, confirmContext, attention, draftBases, setDraftBases, hablandoCon, setHablandoCon, projectCatalog, projectList, sources, setSources, draftMachine, draftOptions, composerProjects, materialError, setMaterialError, taskSourcesError, setTaskSourcesError, draftProjectError, setDraftProjectError, projectReadError, setProjectReadError, startupReadError, setStartupReadError, connectionError, setConnectionError, readRevision, setReadRevision, draftMachineOn, taskSources, setTaskSources, error, setError, errorVisible, bloqueo, setBloqueo, projects, grupos, project, setProject, sesiones, setSesiones, actividadDeProyectos, elegidosAqui, recordarEleccion, tareasActivas, ocultosAqui, ocultarDelSelector, naciendo, setNaciendo, retoques, setRetoques, retirarNaciendo, sessionId, setSessionId, materialPedido, setMaterialPedido, proyectoAbierto, setProyectoAbierto, pestanas, archivosDeTarea, viewerDrawer, llaveDeBorrador, anchoDeArchivos, setAnchoDeArchivos, anchoDelArbol, setAnchoDelArbol, };
 }

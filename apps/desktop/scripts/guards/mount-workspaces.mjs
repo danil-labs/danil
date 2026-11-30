@@ -493,8 +493,10 @@ assert.ok(![...localLinks.w.document.querySelectorAll("button, a")]
 localButton.click();
 await sleep(150);
 assert.deepEqual(localPreviews, [{ path: localPath, rel: localPath }]);
-assert.ok([...localLinks.w.document.querySelectorAll(':is([role="tab"], [data-preview-header] [role="button"])')]
-  .some(el => el.textContent.trim() === "finalizar-tarea.html"));
+assert.equal(
+  localLinks.w.document.querySelector('[data-task-side="artifact"] [data-artifact-title]')?.textContent?.trim(),
+  "finalizar-tarea.html",
+);
 assert.ok(localLinks.w.document.querySelector(".preview-path"));
 assert.ok(!localLinks.commands.includes("open_external"));
 assert.ok(!localLinks.commands.includes("site_open"));
@@ -524,9 +526,6 @@ await sleep(200);
 const codeView = () => codeLinks.w.document.querySelector('[role="group"][aria-label="Cómo se ve el archivo"]');
 assert.ok(codeView(), "en una tarea de código, un archivo de fuera abre en la vista de código");
 assert.equal(codeLinks.w.document.querySelector(".preview-path"), null);
-// La conversación solo está montada mientras se ve. Se vuelve a su pestaña para pulsar el otro enlace.
-[...codeLinks.w.document.querySelectorAll(':is([role="tab"], [data-preview-header] [role="button"])')].find((el) => el.textContent.includes("Una tarea"))?.click();
-await sleep(150);
 buttonEl("Adentro").click();
 await sleep(200);
 assert.ok(codeLinks.commands.includes("tree_show"), "un archivo dentro del repositorio abre en su árbol, donde se escribe");

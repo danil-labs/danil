@@ -15,6 +15,7 @@ import { type SessionRow } from "../../../features/projects/src/screens/Sessions
 import { DragOverlay } from "../../../features/tabs/src";
 import { BELOW_LOCATION } from "../../../host/src/window";
 import { visoresDeCodigo } from "../featureSlots";
+import ArtifactDrawer from "../shell/ArtifactDrawer";
 import { UsagePanel } from "../shell/UsageTool";
 import { TaskFilesCard } from "./lazy-screens";
 import SubtaskSidePanel from "./SubtaskSidePanel";
@@ -160,6 +161,20 @@ export function createCeldasDeTareas(deps: CeldasDeTareasDeps) {
                       onManage={() => { archivosDeTarea.closeDock(p.session); setSettings("proveedores-ia"); }}
                       onClose={() => archivosDeTarea.closeDock(p.session)}
                     />
+                  }
+                  artifactSlot={
+                    <Show when={panel().artifact}>
+                      {(artifact) => (
+                        <ArtifactDrawer
+                          artifact={artifact()}
+                          visible={visible() && panel().dock === "artifact"}
+                          expanded={panel().expanded}
+                          expandedOnly={narrow()}
+                          onExpand={(next) => archivosDeTarea.setExpanded(p.session, next)}
+                          onClose={() => archivosDeTarea.closeArtifact(p.session)}
+                        />
+                      )}
+                    </Show>
                   }
                 >
                   <Suspense fallback={null}>
