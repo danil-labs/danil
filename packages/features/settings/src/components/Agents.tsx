@@ -18,7 +18,7 @@ import AgentPackages from "./AgentPackages";
 import { createAgentPackages } from "../queries/agent-packages-store";
 import { createWorkspaceRole } from "../queries/workspace-role";
 import { resolveAccountGroup } from "../model/account-plan";
-import { agentEntryKey, agentLabelKey, agentOrigin, declaredIcon, agentProject, AGENT_PACKAGES, agentShadowedBy, describeAlsoIn, isKnownPackage, packageMarkKey, resolveAgentsInContext, type AgentOrigin, type LeveledAgent, type MachinePackageAgent, type MergedAgent } from "../model/agent-packages";
+import { agentEntryKey, agentOrigin, declaredIcon, agentProject, agentShadowedBy, describeAlsoIn, isKnownPackage, packageAgentLabelKey, packageMarkKey, resolveAgentsInContext, type AgentOrigin, type LeveledAgent, type MachinePackageAgent, type MergedAgent } from "../model/agent-packages";
 import type { SesionesDeAjustes } from "../model/sessions-port";
 import { accountAgentIcon, type PackagesScope } from "../queries/agent-packages";
 import { SettingsPanel, SettingsRow, SettingsSection } from "../../../../ui/src/SettingsLayout";
@@ -56,11 +56,6 @@ function AgentDescription(props: { text: string | null | undefined; also: string
     <Show when={props.text}>{text => <span>{text()}</span>}</Show>
     <Show when={props.also}>{also => <span data-agent-also-defined="">{also()}</span>}</Show>
   </span>;
-}
-
-/** La etiqueta de su nivel (Repo, Proyecto o Workspace). Los íconos de los agentes Business llegan aparte a `packages/ui`. */
-function OriginBadge(props: { origin: AgentOrigin | null }) {
-  return <Show when={props.origin}>{origin => <Badge forma="dato" class="shrink-0" data-agent-origin-badge={origin()}>{t(`settings.agents.origin.${origin()}`)}</Badge>}</Show>;
 }
 
 export default function Agents(props: {
@@ -142,8 +137,7 @@ export default function Agents(props: {
     line: (levels, winner) => t("settings.agents.also_defined", { levels, winner }),
   });
   const repoAgentLabel = (name: string, pkgName: string | null) => {
-    const pkg = AGENT_PACKAGES.find((p) => p.name === pkgName);
-    const key = pkg ? agentLabelKey(pkg, name) : null;
+    const key = packageAgentLabelKey(pkgName, name);
     return key ? t(`settings.${key}`) : name;
   };
   let generation = 0;
@@ -219,8 +213,7 @@ export default function Agents(props: {
           lead={<AgentAvatar name={entry.name} icon={declaredIcon(entry.row.profile.icon, accountIcon(entry.name), entry.origin)} status="awake" size={36} />}
           label={
             <span class="flex min-w-0 items-center gap-2">
-              <span class="truncate">{displayName(entry.name, entry.row.profile)}</span>
-              <OriginBadge origin={entry.origin} />
+              <span class="truncate">{entry.row.profile.display_name?.trim() || repoAgentLabel(entry.name, entry.package)}</span>
               <Show when={entry.row.agent.managed}>
                 <Badge tone="info" class="shrink-0">{t("settings.scope.organization")}</Badge>
               </Show>
@@ -238,7 +231,6 @@ export default function Agents(props: {
           label={
             <span class="flex min-w-0 items-center gap-2">
               <span class="truncate">{repoAgentLabel(entry.name, entry.package)}</span>
-              <OriginBadge origin="workspace" />
               <Show when={packageMark(entry.package)}>{mark => <Badge class="shrink-0" data-agent-package-mark={entry.package ?? undefined}>{mark()}</Badge>}</Show>
             </span>
           }

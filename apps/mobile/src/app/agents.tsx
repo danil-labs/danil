@@ -3,7 +3,7 @@ import { router } from "expo-router";
 import { useState } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { lang, t, w } from "../lib/i18n";
-import { agentLevelText, agentListKey, agentPendingText } from "../lib/accountAgents";
+import { agentDisplayName, agentLevelText, agentListKey, agentPendingText } from "../lib/accountAgents";
 import { useWorkspaces } from "../lib/workspaces";
 import { AgentAvatar } from "../ui/AgentAvatar";
 import { SheetTitle } from "../ui/components";
@@ -16,7 +16,7 @@ export default function Agents() {
   const theme = useTheme();
   const { current, snapshot, view, setView } = useWorkspaces();
   const [query, setQuery] = useState("");
-  const label = (a: { name: string; displayName?: string | null }) => a.displayName || a.name;
+  const label = (a: { name: string; displayName?: string | null; package?: string | null }) => agentDisplayName(a);
   const agents = orderDockAgents(
     snapshot?.agents ?? [],
     label,

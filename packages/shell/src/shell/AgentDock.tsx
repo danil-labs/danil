@@ -8,7 +8,6 @@ import { KeyedList } from "../../../ui/src/KeyedList";
 import { Pressable } from "../../../ui/src/Pressable";
 import { SidebarCard } from "../../../ui/src/SidebarCard";
 import { SignalDot } from "../../../ui/src/SignalDot";
-import { Badge } from "../../../ui/src/Badge";
 import { describeAlsoIn, packageMarkKey } from "../../../features/settings/src/agent-packages.ts";
 import { AgentAvatar } from "../../../features/projects/src/screens/AgentAvatar";
 import { agentFolder, type DockAgent } from "./dockLayout";
@@ -101,7 +100,7 @@ export default function AgentDock(props: {
         fallback={<p class="m-0 px-2 py-1 text-caption text-neutral-500">{t("shell.agent_dock.empty")}</p>}
       >
         <Show
-          when={props.agents.length > 0}
+          when={!props.loading && props.agents.length > 0}
           fallback={
             <div class="flex min-w-0 flex-col gap-1.5" data-dock-loading="" aria-busy="true">
               <For each={[0, 1, 2]}>
@@ -133,6 +132,7 @@ export default function AgentDock(props: {
                     <SidebarCard
                       data-sidebar-card="agent"
                       data-dock-agent={agent().name}
+                      data-dock-origin={agent().origin ?? undefined}
                       data-dock-package={agent().package ?? undefined}
                       active={props.selected === agent().name}
                       ariaLabel={agentTitle(agent())}
@@ -151,10 +151,7 @@ export default function AgentDock(props: {
                           </Show>
                         </span>
                       }
-                      title={<span class="flex min-w-0 items-center gap-1.5">
-                        <span class="truncate">{label(agent())}</span>
-                        <Show when={agent().origin}>{origin => <Badge forma="dato" class="shrink-0" data-dock-origin={origin()}>{originLabel(origin())}</Badge>}</Show>
-                      </span>}
+                      title={<span class="block truncate">{label(agent())}</span>}
                       subtitle={subtitleOf(agent())}
                       trailing={<ChevronRight size={14} aria-hidden="true" class="text-neutral-500 transition-transform group-hover/sidebar-card:translate-x-0.5" />}
                     />

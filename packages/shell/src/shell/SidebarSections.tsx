@@ -112,6 +112,7 @@ export function SidebarSections(props: {
                         agents={props.dock.agentesDelDock()}
                         foldersOf={props.dock.carpetasDelAgente}
                         currentFolder={props.dock.carpetaActual()}
+                        loading={!props.dock.rosterListo()}
                         onTalk={props.sidebar.onHablarCon}
                       />
                     </Show>

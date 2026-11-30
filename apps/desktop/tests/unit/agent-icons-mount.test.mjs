@@ -200,7 +200,7 @@ test("the same name in two levels: the dock shows the icon, name and visibility 
   assert.ok(await until(() => painted(card())?.face === "bubble"), "without a project: the workspace «ventas» and its face");
   assert.match(label(), /^Ventas Business/, "and its display name");
   await open("A");
-  assert.ok(await until(() => card()?.querySelector("[data-dock-origin]")?.dataset.dockOrigin === "repo" && painted(card())?.icon === "comet"), `in A: its repo «ventas» and its own icon (${JSON.stringify(painted(card()))})`);
+  assert.ok(await until(() => card()?.dataset.dockOrigin === "repo" && painted(card())?.icon === "comet"), `in A: its repo «ventas» and its own icon (${JSON.stringify(painted(card()))})`);
   assert.match(label(), /^Ventas del repo/, "in A: the repo agent's display name, not the workspace one");
   await sleep(200);
   assert.equal(doc.querySelector('[data-dock-agent="oculto"]'), null, "in A: a repo agent hidden in its profile stays off the dock");

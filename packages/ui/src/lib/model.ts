@@ -195,6 +195,8 @@ export type HandlerDefinition = {
   // Las declaraciones gestionadas por Radiant son de solo lectura.
   managed?: boolean;
   package?: string;
+  // Ícono declarado en `.agents/agents/<name>/agent.json` → `extensions.danil.icon`.
+  icon?: string | null;
   // Nivel del contrato aditivo (decisión 2026-11-30). `origin` es la ruta de la declaración y nunca se
   // lee como nivel: el nivel sale de `level` y, sin él, de own_scope (`agentOrigin`).
   level?: "repo" | "project" | "workspace";

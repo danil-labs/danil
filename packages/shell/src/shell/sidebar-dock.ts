@@ -1,11 +1,12 @@
 import { createEffect, createMemo, createSignal, mapArray, onCleanup } from "solid-js";
+import { t } from "../../../ui/src/lib/i18n";
 import { watchRoster } from "../../../ui/src/lib/handlerRoster.ts";
 import { callShellEngine } from "../../../session/src/shell-queries.ts";
 import type { HandlerList, HandlerStatus } from "../../../ui/src/lib/model";
 import { watchHandlerStatuses } from "../../../features/projects/src/queries/handlerPresence";
 import { notifyProfiles, watchProfiles } from "../../../features/projects/src/queries/profiles";
 import { agentOptions } from "../../../ui/src/lib/sidebarView";
-import { agentEntryKey, agentOrigin, agentProject, agentShadowedBy, declaredIcon, resolveAgentsInContext, winnersIn, type LeveledAgent } from "../../../features/settings/src/agent-packages.ts";
+import { agentEntryKey, agentOrigin, agentProject, agentShadowedBy, declaredIcon, packageAgentLabelKey, resolveAgentsInContext, winnersIn, type LeveledAgent } from "../../../features/settings/src/agent-packages.ts";
 import { createWorkspaceAgentsCatalog } from "./workspace-agents-catalog";
 import { type DockAgent } from "./dockLayout";
 import type { SidebarFilterProps } from "./SidebarFilter";
@@ -33,15 +34,6 @@ export function createDockDelRiel(props: SidebarProps, tareas: TareasDelRiel) {
     return [...sources];
   }, [], { equals: (a, b) => a.length === b.length && a.every((x, i) => x === b[i]) });
   const [altas, setAltas] = createSignal(0);
-  // Hasta la primera respuesta del motor, un dock vacío es «cargando», no «sin agentes».
-  // Listo es que TODAS las carpetas ya tienen su lista a la vista. Lo decide el
-  // propio recurso y no un aviso dentro de la carga: ese llegaba un instante
-  // antes que la lista, y el dock decía «sin agentes» con los agentes en camino.
-  // Sin plazo: `invoke` espera al motor, y una carpeta que falla resuelve igual.
-  const rosterListo = () => {
-    const carpetas = porCarpeta();
-    return carpetas.every((c) => c.roster.ready());
-  };
   const alCrearAgente = () => setAltas((n) => n + 1);
   window.addEventListener("harness:encargados", alCrearAgente);
   onCleanup(() => window.removeEventListener("harness:encargados", alCrearAgente));
@@ -72,6 +64,12 @@ export function createDockDelRiel(props: SidebarProps, tareas: TareasDelRiel) {
   // máquina ya haya sincronizado (`workspace_agents_sync_v1`). Un paquete solo los instaló.
   const catalogo = createWorkspaceAgentsCatalog(() => props.workspace);
   const cuenta = catalogo.packages;
+  // Hasta la primera respuesta del motor y del catálogo de cuenta (con los `agent.json` ya leídos),
+  // el dock está «cargando»: evita pintar agentes o planetas de respaldo antes de que lleguen los de Business.
+  const rosterListo = () => {
+    const carpetas = porCarpeta();
+    return carpetas.every((c) => c.roster.ready()) && catalogo.ready();
+  };
   // El estado de la cuenta es el mismo que el de Configuración (`acquireAgentPackages`): instalar allí
   // ya lo relee aquí. La relectura de 10 s es solo del motor.
   const RANGO: Record<HandlerStatus, number> = { working: 2, awake: 1, asleep: 0 };
@@ -110,7 +108,7 @@ export function createDockDelRiel(props: SidebarProps, tareas: TareasDelRiel) {
           liveTasks: (antes?.liveTasks ?? 0) + (fila?.live_tasks ?? 0),
           minutesSinceLastTurn: fila?.minutes_since_last_turn ?? antes?.minutesSinceLastTurn ?? null,
           package: a.package ?? antes?.package ?? null,
-          icon: perfil?.icon ?? antes?.icon ?? null,
+          icon: perfil?.icon ?? a.icon ?? antes?.icon ?? null,
           displayName: perfil?.display_name?.trim() || antes?.displayName || null,
           hidden: perfil ? perfil.hidden : antes?.hidden ?? false,
         };
@@ -120,13 +118,18 @@ export function createDockDelRiel(props: SidebarProps, tareas: TareasDelRiel) {
     const vista = cuenta.view();
     return resolveAgentsInContext([...juntos.values()], vista?.kind === "ready" ? vista.agents : [], { project: carpetaActual() });
   });
+  const packageDisplayName = (pkg: string | null | undefined, name: string) => {
+    const key = packageAgentLabelKey(pkg, name);
+    return key ? t(`settings.${key}`) : null;
+  };
   const agentesDelDock = createMemo<DockAgent[]>(() => resueltos().map((entry): DockAgent => ({
     ...(entry.item ?? { name: entry.name, status: "asleep", liveTasks: 0, minutesSinceLastTurn: null }),
     origin: entry.origin,
     package: entry.package,
     pendingSync: entry.pendingSync,
     alsoIn: entry.alsoIn,
-    // El del motor (perfil de la carpeta donde gana) y, sin él, el que declara su `agent.json` en la cuenta.
+    displayName: entry.item?.displayName || packageDisplayName(entry.package, entry.name) || null,
+    // El del motor (perfil o declaración de la carpeta donde gana) y, sin él, el que declara su `agent.json` en la cuenta.
     icon: declaredIcon(entry.item?.icon, catalogo.accountIcon(entry.name), entry.origin),
   })));
   // Un agente que llegó por su cuenta —el paquete Business, un `git pull`— trae

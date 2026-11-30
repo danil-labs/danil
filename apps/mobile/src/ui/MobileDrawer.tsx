@@ -27,7 +27,7 @@ import { cardOf, familyTasks, marksOf } from "../lib/cards";
 import { useCustomization } from "../lib/customization";
 import { taskInSpace, taskKey, workspaceProjects, type Folder, type Task } from "../lib/engine";
 import { folderByKey } from "../lib/folderIcon";
-import { agentLevelText, agentListKey, agentPendingText } from "../lib/accountAgents";
+import { agentDisplayName, agentLevelText, agentListKey, agentPendingText } from "../lib/accountAgents";
 import { lang, t, w } from "../lib/i18n";
 import { useInbox } from "../lib/inbox";
 import { openMessaging as openMessagingApp } from "../lib/openMessaging";
@@ -150,15 +150,14 @@ export function MobileDrawer({
 
   const allAgents = useMemo(() => {
     const raw = snapshot?.agents ?? [];
-    const label = (a: { name: string; displayName?: string | null }) => a.displayName || a.name;
-    return orderDockAgents(raw, label);
+    return orderDockAgents(raw, agentDisplayName);
   }, [snapshot?.agents]);
 
   const filteredAgents = useMemo(() => {
     const q = agentSearchOpen ? agentQuery.trim().toLowerCase() : "";
     if (!q) return allAgents;
     return allAgents.filter((a) =>
-      `${a.displayName || ""} ${a.name} ${a.description || ""}`.toLowerCase().includes(q),
+      `${agentDisplayName(a)} ${a.name} ${a.description || ""}`.toLowerCase().includes(q),
     );
   }, [allAgents, agentSearchOpen, agentQuery]);
 
@@ -325,7 +324,7 @@ export function MobileDrawer({
                           <View key={agent.name} style={{ marginLeft: idx === 0 ? 0 : -7, zIndex: hoveredAgent === agent.name ? 1 : 0 }}>
                             <Pressable
                               accessibilityRole="button"
-                              accessibilityLabel={agent.displayName || agent.name}
+                              accessibilityLabel={agentDisplayName(agent)}
                               onHoverIn={() => setHoveredAgent(agent.name)}
                               onHoverOut={() => setHoveredAgent(null)}
                               onFocus={() => setHoveredAgent(agent.name)}
@@ -351,7 +350,7 @@ export function MobileDrawer({
                             </Pressable>
                             {Platform.OS === "web" && hoveredAgent === agent.name ? (
                               <View pointerEvents="none" style={[styles.agentTooltip, { backgroundColor: theme.text }]}>
-                                <Text style={{ color: theme.onPrimary, fontSize: TEXT.caption, lineHeight: 16, minHeight: 16, flexShrink: 0 }}>{agent.displayName || agent.name}</Text>
+                                <Text style={{ color: theme.onPrimary, fontSize: TEXT.caption, lineHeight: 16, minHeight: 16, flexShrink: 0 }}>{agentDisplayName(agent)}</Text>
                               </View>
                             ) : null}
                           </View>
@@ -412,7 +411,7 @@ export function MobileDrawer({
                     </Text>
                   ) : (
                     filteredAgents.map((agent) => {
-                      const display = agent.displayName || agent.name;
+                      const display = agentDisplayName(agent);
                       const subtitle = [agentLevelText(agent), agentPendingText(agent) || agent.description?.trim() || dockStatusText(lang, agent)].filter(Boolean).join(" · ");
                       return (
                         <SidebarCard

@@ -8,6 +8,7 @@ export {
   agentConfigPath,
   agentEntryKey,
   agentLabelKey,
+  packageAgentLabelKey,
   agentOrigin,
   agentProject,
   agentShadowedBy,
@@ -33,7 +34,7 @@ export {
   type RepoAgent,
 } from "./model/agent-packages.ts";
 export type { PackagesScope, PackagesView } from "./queries/agent-packages.ts";
-export { accountAgentIcon } from "./queries/agent-packages.ts";
+export { accountAgentIcon, accountAgentPackage } from "./queries/agent-packages.ts";
 export {
   acquireAgentPackages,
   agentPackagesController,

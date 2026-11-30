@@ -1,9 +1,10 @@
 import { createMemo, createSignal, onCleanup } from "solid-js";
+import { t } from "../../../ui/src/lib/i18n";
 import type { HandlerDefinition } from "../../../ui/src/lib/model";
 import { lastRoster } from "../../../ui/src/lib/handlerRoster.ts";
 import { displayWorkspaceContext } from "../../../session/src/workspace-context.ts";
 import { resolveAccountGroup } from "../../../features/settings/src/model/account-plan.ts";
-import { accountAgentIcon, agentOrigin, declaredIcon, type AgentOrigin, type PackagesScope, type PackagesView } from "../../../features/settings/src/agent-packages.ts";
+import { accountAgentIcon, accountAgentPackage, agentOrigin, declaredIcon, packageAgentLabelKey, type AgentOrigin, type PackagesScope, type PackagesView } from "../../../features/settings/src/agent-packages.ts";
 import { createAgentPackages } from "../../../features/settings/src/queries/agent-packages-store.ts";
 import { sessionRailState } from "./session-groups";
 
@@ -30,6 +31,20 @@ export function windowAgentIcon(name: string, engineIcon: string | null | undefi
 }
 
 /**
+ * El nombre visible de un agente en la ventana: el de su perfil si la persona lo renombró, o el nombre
+ * traducido de su paquete conocido cuando es del workspace (un agente de repo o proyecto conserva su nombre).
+ */
+export function windowAgentDisplayName(name: string, profileDisplayName: string | null | undefined, project?: string | null, definition?: HandlerDefinition | null): string {
+  const custom = profileDisplayName?.trim();
+  if (custom) return custom;
+  const origin = definition ? agentOrigin(definition) : levelIn(name, project);
+  if (origin === "repo" || origin === "project") return name;
+  const pkg = definition?.package ?? accountAgentPackage(deLaVentana()?.(), name);
+  const key = packageAgentLabelKey(pkg, name);
+  return key ? t(`settings.${key}`) : name;
+}
+
+/**
  * El repo `.agents/` del workspace en la cuenta (Artifacts): sus paquetes, sus agentes y el ícono que
  * declara el `agent.json` de cada uno. No depende de que una máquina lo haya sincronizado. El estado es
  * uno por (contexto, workspace) (`acquireAgentPackages`): el riel, la celda del chat y Configuración
@@ -52,5 +67,9 @@ export function createWorkspaceAgentsCatalog(workspace: () => string | null | un
       if (deLaVentana() === view) setDeLaVentana(null);
     });
   }
-  return { packages, accountIcon: (name: string) => accountAgentIcon(packages.view(), name) };
+  return {
+    packages,
+    ready: () => scope() === null || packages.view() !== null,
+    accountIcon: (name: string) => accountAgentIcon(packages.view(), name),
+  };
 }

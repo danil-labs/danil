@@ -5,6 +5,7 @@ import {
   agentDescription,
   agentEntryKey,
   agentLabelKey,
+  packageAgentLabelKey,
   agentOrigin,
   agentProject,
   agentsOf,
@@ -162,6 +163,8 @@ test("model helpers: agents, version, shared skills and label keys come from one
   assert.deepEqual(sharedSkills(fresh), [...BUSINESS_AGENT_PACKAGE.skills]);
   assert.equal(agentLabelKey(BUSINESS_AGENT_PACKAGE, "rh"), "agent_packages.catalog.business.agents.rh");
   assert.equal(agentLabelKey(BUSINESS_AGENT_PACKAGE, "mi-agente"), null);
+  assert.equal(packageAgentLabelKey("business", "rh"), "agent_packages.catalog.business.agents.rh");
+  assert.equal(packageAgentLabelKey(null, "rh"), null);
 });
 
 test("loadAgentPackages: a listed manifest that cannot be read is not_yet, never «no manifest»", async () => {
@@ -288,6 +291,38 @@ test("controller: agent.md descriptions are read only on describe (opening the d
   assert.equal(calls.filter((c) => c.path.includes("agent.md")).length, ALL.length);
   assert.equal(controller.get().descriptions.ventas, "Soy ventas");
   assert.equal(controller.get().role, "member");
+  controller.dispose();
+});
+
+test("controller: waits for declared agent.json icons before publishing ready view (no planet flash)", async () => {
+  const configPath = `GET /v1/workspaces/ws_1/agents/file?path=${encodeURIComponent(".agents/agents/direccion/agent.json")}`;
+  let releaseIcon!: () => void;
+  const iconGate = new Promise<void>((resolve) => { releaseIcon = resolve; });
+  const { send: base } = fakeSend({
+    [FILES]: tree([".agents/paquetes.json", ".agents/agents/direccion/agent.md", ".agents/agents/direccion/agent.json"]),
+    [MANIFEST_FILE]: { status: 200, body: { content: b64(MANIFEST) } },
+  });
+  const send: WorkspaceAgentsSend = async (context, method, path, body, key) => {
+    if (`${method} ${path}` === configPath) {
+      await iconGate;
+      return { status: 200, body: { content: b64(JSON.stringify({ extensions: { danil: { version: 1, icon: "cloud" } } })) } };
+    }
+    return base(context, method, path, body, key);
+  };
+  const seenViews: (string | null)[] = [];
+  const controller = agentPackagesController({ schedule: manualClock().schedule });
+  controller.subscribe(() => {
+    const view = controller.get().view;
+    if (view?.kind === "ready") seenViews.push(view.agents.find((a) => a.name === "direccion")?.icon ?? null);
+  });
+  controller.setScope(scopeOf(send));
+  await settle();
+  assert.equal(controller.get().view, null, "view stays pending while agent.json icons are still loading");
+  assert.deepEqual(seenViews, [], "never publishes a ready view with icon: null");
+  releaseIcon();
+  await settle();
+  assert.equal(controller.get().view?.kind, "ready");
+  assert.deepEqual(seenViews, ["cloud"], "first ready view already carries the declared icon");
   controller.dispose();
 });
 

@@ -25,7 +25,7 @@ import { MobileScreenHeader } from "../../../ui/MobileScreenHeader";
 import { Sheet } from "../../../ui/Sheet";
 import { TaskCard } from "../../../ui/TaskCard";
 import { useTheme } from "../../../ui/theme";
-import { agentAlsoDefined, agentLevelText } from "../../../lib/accountAgents";
+import { agentAlsoDefined, agentDisplayName, agentLevelText } from "../../../lib/accountAgents";
 
 /**
  * Agent chat entry screen reusing the exact same mobile shell as Nueva tarea:
@@ -40,7 +40,7 @@ export default function AgentScreen() {
   const { attention, hosts, hostOf, preferred, rememberMachine } = useMachines();
   const { snapshot, hostsOfCurrent, current } = useWorkspaces();
   const agent = snapshot?.agents.find((a) => a.name === name);
-  const displayName = agent?.displayName || name;
+  const displayName = agent ? agentDisplayName(agent) : name;
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [infoOpen, setInfoOpen] = useState(false);
   const [note, setNote] = useState<string | null>(null);

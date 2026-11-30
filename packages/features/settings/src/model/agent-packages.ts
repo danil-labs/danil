@@ -40,6 +40,12 @@ export const packageTextKey = (pkg: AgentPackage, field: "title" | "description"
 export const agentLabelKey = (pkg: AgentPackage, name: string) =>
   pkg.agents.includes(name) ? `agent_packages.catalog.${pkg.name}.agents.${name}` : null;
 
+/** La clave del nombre visible de un agente perteneciente a un paquete conocido; `null` si no aplica. */
+export const packageAgentLabelKey = (pkgName: string | null | undefined, name: string): string | null => {
+  const pkg = AGENT_PACKAGES.find((p) => p.name === pkgName);
+  return pkg ? agentLabelKey(pkg, name) : null;
+};
+
 export const PACKAGES_MANIFEST_PATH = ".agents/paquetes.json";
 export const agentFilePath = (agent: string) => `.agents/agents/${agent}/agent.md`;
 /** La configuración del agente (`create-agent` SPEC § 7.12): su ícono va en `extensions.danil.icon`. */

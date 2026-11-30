@@ -33,8 +33,9 @@ export type PackagesScope = {
 
 export type PackagesView =
   /**
-   * `agents`: todos los agentes del repo `.agents/` del workspace, propios o de un paquete. Su `icon` llega
-   * después (`loadAgentIcons`): la lista no espera a leer cada `agent.json`. `files`: el árbol leído.
+   * `agents`: todos los agentes del repo `.agents/` del workspace, propios o de un paquete. Su `icon` se
+   * lee con `loadAgentIcons` antes de publicar la vista en el controlador (`agent-packages-controller.ts`).
+   * `files`: el árbol leído.
    */
   | { kind: "ready"; rows: PackageRow[]; agents: RepoAgent[]; files: readonly string[] }
   /** El borde o el servicio aún no contestan: reintentar sin molestar. */
@@ -46,6 +47,11 @@ export type PackagesView =
 /** El ícono que declara el `agent.json` de un agente del repo `.agents/` de la cuenta (`null` si no hay o no se leyó). */
 export function accountAgentIcon(view: PackagesView | null | undefined, name: string): string | null {
   return view?.kind === "ready" ? view.agents.find((agent) => agent.name === name)?.icon ?? null : null;
+}
+
+/** El paquete que declara un agente en el repo `.agents/` de la cuenta (`null` si no pertenece a uno). */
+export function accountAgentPackage(view: PackagesView | null | undefined, name: string): string | null {
+  return view?.kind === "ready" ? view.agents.find((agent) => agent.name === name)?.package ?? null : null;
 }
 
 /** El árbol `.agents/` del workspace y, si está, su manifiesto; un manifiesto que no se pudo leer es `not_yet`. */
