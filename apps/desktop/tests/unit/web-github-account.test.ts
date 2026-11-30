@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import "../helpers/catalog.ts";
 import { returnToOf, webGithubAccount } from "../../src/web/github-account.ts";
-import { notHere } from "../../../../packages/features/settings/src/model/github-account-failures.ts";
+import { notHere } from "../../../../packages/ui/src/lib/github-account-failures.ts";
 import { type BrowserHost, createWebTransport } from "../../src/web/transport.ts";
 
 type Seen = { url: string; method?: string; headers?: Record<string, string>; body?: string };
@@ -134,7 +134,7 @@ test("las instalaciones llegan de credentials con su página", async () => {
 });
 
 test("an account Worker that does not answer, seen through the relay, stays silent and keeps the local connection", async () => {
-  const { silent } = await import("../../../../packages/features/settings/src/model/github-account-failures.ts");
+  const { silent } = await import("../../../../packages/ui/src/lib/github-account-failures.ts");
   for (const e of [
     { what: { clave: "providers.github.account.unavailable" }, detail: "unsupported" },
     { what: { clave: "shell.service.failed" }, detail: { what: { clave: "x.y" }, detail: "unsupported" } },

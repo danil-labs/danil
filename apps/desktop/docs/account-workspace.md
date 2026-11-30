@@ -467,8 +467,8 @@ workspaces ligados):
   un workspace del registro abre sin esperar: proyectos del registro, tareas,
   fuentes y spaces vacíos. Crear una tarea va a la máquina elegida o a la
   última (con `materialize_workspace` antes si no lo tiene) y la enciende.
-- La web usa `packages/session/src/window-session.tsx`: autentica por cookie en el borde y
-  monta la ventana de tareas y la flota existentes (`src/web/window.tsx`). La
+- La web usa `packages/shell/src/web/window-session.tsx`: autentica por cookie en el borde y
+  monta la ventana de tareas y la flota existentes (`packages/shell/src/web/window.tsx`). La
   lista y selección de plataforma usan `/v1/workspaces` tal como está. El registro
   del motor es independiente: mientras compute no lo publique, se descubre por
   relay. La prueba de página es `tests/integration/window-page.test.mjs`.

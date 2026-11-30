@@ -1,7 +1,6 @@
 import { isFreeRouterAgent, isRetiredAgent } from "../../ui/src/lib/tasks/agents.ts";
 import { createSignal, For, Match, onCleanup, onMount, Show, Switch } from "solid-js";
-import { nombreDeAgente } from "../../features/onboarding/src/queries/onboarding-store";
-import { Pantalla } from "../../features/onboarding/src/components/Screen";
+import { Pantalla } from "../../ui/src/OnboardingScreen";
 import {
   accountKeyUrl,
   isHeadlessCodeNotice,
@@ -9,8 +8,8 @@ import {
   manualLoginMode,
   shouldOpenManualCodeInput,
 } from "../../ui/src/lib/account-auth.ts";
-import type { AccountList, AgentOpt, LoginEvent } from "../../features/settings/src/queries/accounts-store";
-import { LoginCodeForm, LoginUrlActions } from "../../features/settings/src/screens/LoginCodeForm";
+import type { AccountList, AgentOpt, LoginEvent } from "../../ui/src/lib/accounts.ts";
+import { LoginCodeForm, LoginUrlActions } from "../../ui/src/LoginCodeForm";
 import { t } from "../../ui/src/lib/i18n";
 import { invoke } from "../../engine-client/src/client.ts";
 import { machineOf } from "../../host/src/machine";
@@ -24,6 +23,12 @@ import { Spinner } from "../../ui/src/Spinner";
 
 /** Free Router rows and providers with an app of their own are never offered on a managed computer. */
 const offered = (a: AgentOpt) => a.available && !a.sin_cuenta && !a.external_install_url && !isFreeRouterAgent(a.id) && !isRetiredAgent(a.id);
+
+/** Antigravity lleva también Gemini, que es como más se le conoce. */
+const nombreDeAgente = (a: { id: string; label: string }) => {
+  if (a.id === "antigravity") return t("onboarding.agent.antigravity");
+  return a.label;
+};
 
 /** One card per cloud provider installed on the computer, each connecting its account in this browser. */
 export function OnboardingAccounts(props: { workspace: string; onDone: () => void }) {

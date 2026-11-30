@@ -22,5 +22,5 @@ else if (phone) window.location.replace(phone);
 else {
   document.querySelector("link[data-app-preload]")?.setAttribute("rel", "modulepreload");
   const root = document.getElementById("root") as HTMLElement;
-  void import("../../../../packages/session/src/window-session").then(m => m.startWindow(__DANIL_WEB_API__, root));
+  void import("../../../../packages/shell/src/web/window-session").then(m => m.startWindow(__DANIL_WEB_API__, root));
 }

@@ -12,7 +12,7 @@ import { cn } from "../../../../ui/src/lib/utils";
 import { MarcaAgente } from "../../../../ui/src/icons";
 import { WithMentions } from "../../../../ui/src/WithMentions";
 import { IconoDeArchivo } from "../../../../ui/src/FileIcon";
-import { colorDeMarca, describirEstado, localDe } from "../model/ports";
+import { colorDeMarca, describirEstado, iconoDeAgente, localDe } from "../model/ports";
 import { AgentAvatar } from "./AgentAvatar";
 import { displayName } from "../queries/profiles";
 import SessionGit, { sessionGitDescription } from "./SessionGit";
@@ -207,7 +207,7 @@ export function createRenderTab(props: TabStripProps, deps: { gitRows: Accessor<
                       <AgentAvatar
                         name={name()}
                         status="awake"
-                        icon={profiles()[name()]?.icon}
+                        icon={iconoDeAgente(name(), profiles()[name()]?.icon, p.project)}
                         size={16}
                       />
                     </span>

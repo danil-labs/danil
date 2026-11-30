@@ -1,8 +1,8 @@
 import { createEffect, createResource, createSignal, For, onCleanup, onMount, Show, untrack } from "solid-js";
 import { t } from "../../ui/src/lib/i18n";
 import { Button } from "../../ui/src/Button";
-import { BUSINESS_SALES_EMAIL } from "../../features/settings/src/model/sales-contact";
-import { SettingsPanel, SettingsRow, SettingsSection } from "../../features/settings/src/index";
+import { BUSINESS_SALES_EMAIL } from "./sales-contact";
+import { SettingsPanel, SettingsRow, SettingsSection } from "../../ui/src/SettingsLayout";
 import { PlatformSessionError } from "./platform-session";
 import { billingErrorMessage } from "./billing-v2-errors";
 import { billingScopes, type BillingScope } from "./billing-v2-scopes";

@@ -12,7 +12,7 @@ import "../helpers/catalog.ts";
 import { withoutAbout } from "../../src/lib/taskMentions.ts";
 import { createRouter, unconfirmedOpen } from "../../../../packages/features/machines/src/queries/router.ts";
 import type { EngineWorkspace } from "../../../../packages/features/machines/src/queries/engine-workspaces.ts";
-import { notHere, silent } from "../../../../packages/features/settings/src/model/github-account-failures.ts";
+import { notHere, silent } from "../../../../packages/ui/src/lib/github-account-failures.ts";
 import { runsWorkspace } from "../../../../packages/features/machines/src/model/runs-workspace.ts";
 
 type Args = Record<string, unknown>;

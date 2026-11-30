@@ -1,4 +1,4 @@
-import { classOf, FleetError, type Fleet, type Link } from "../../features/machines/src/model/fleet/index.ts";
+import { classOf, FleetError, type Fleet, type Link } from "../../../features/machines/src/model/fleet/index.ts";
 
 export function webMachineCall(link: Link, fleet: Fleet, machine: string, context?: string): Link["call"] {
   return async (...args) => {

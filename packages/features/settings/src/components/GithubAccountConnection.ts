@@ -6,7 +6,7 @@ import { danilWorkspaceAccount, githubAccountAuthorize, githubAccountDisconnect,
 import { openExternal } from "../queries/engine-open";
 import { capabilities } from "../../../../host/src/platform";
 import { type Failure } from "../../../../ui/src/Failure";
-import { accountPathDown, githubAccountCode, githubAccountFailureOf, notHere, silent } from "../model/github-account-failures.ts";
+import { accountPathDown, githubAccountCode, githubAccountFailureOf, notHere, silent } from "../../../../ui/src/lib/github-account-failures.ts";
 import { type GithubAccountMode, type WorkspaceAccountOf, POLL_FOR_MS, POLL_MS } from "./GithubAccountTypes";
 import type GithubAccount from "./GithubAccountView";
 

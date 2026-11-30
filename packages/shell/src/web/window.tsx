@@ -1,34 +1,34 @@
-import { RelaySession } from "../../features/machines/src/queries/relay.ts";
-import type { Machine } from "../../platform-client/src/machines.ts";
-import { machineToComputer } from "../../platform-client/src/machines.ts";
-import { readContextSpaces } from "../../platform-client/src/workspace-spaces.ts";
-import type { MachinesQuery } from "../../features/machines/src/queries/machines-query.ts";
-import { Fleet, memberKey, relayLink, type StorageLike, unwrap } from "../../features/machines/src/model/fleet/index.ts";
+import { RelaySession } from "../../../features/machines/src/queries/relay.ts";
+import type { Machine } from "../../../platform-client/src/machines.ts";
+import { machineToComputer } from "../../../platform-client/src/machines.ts";
+import { readContextSpaces } from "../../../platform-client/src/workspace-spaces.ts";
+import type { MachinesQuery } from "../../../features/machines/src/queries/machines-query.ts";
+import { Fleet, memberKey, relayLink, type StorageLike, unwrap } from "../../../features/machines/src/model/fleet/index.ts";
 import { createSignal, lazy, Suspense } from "solid-js";
-import { createAutoWaker, createContextRelayPool, createRemoteGuestManager, deriveMachineAvailability, isRemoteGuestMachine, type MachineAvailability, machinesListed, mergeByMachineId } from "../../features/machines/src";
-import { sessionRailState } from "../../shell/src/shell";
-import { createRouter, type SliceChange } from "../../features/machines/src/queries/router";
-import type { AccountProfileSource } from "../../features/settings/src/model/account-profile";
-import { t } from "../../ui/src/lib/i18n";
-import { type Capabilities, setCapabilities, type WebAccountsSource } from "../../host/src/platform";
-import { leerPref } from "./prefs";
-import { deliver } from "../../host/src/serviceEvents";
-import { installIpc } from "./ipc";
-import type { MachineStatus } from "../../features/machines/src/model/SyncNote";
-import { createWebTransport } from "./transport";
-import { composeControlPlane, webEdgeGithubAccount } from "./github-account";
-import type { EdgeTransport } from "../../platform-client/src/edge";
-import { browser, takeSettingsParam } from "./window-browser";
+import { createAutoWaker, createContextRelayPool, createRemoteGuestManager, deriveMachineAvailability, isRemoteGuestMachine, type MachineAvailability, machinesListed, mergeByMachineId } from "../../../features/machines/src";
+import { sessionRailState } from "../shell";
+import { createRouter, type SliceChange } from "../../../features/machines/src/queries/router";
+import type { AccountProfileSource } from "../../../ui/src/lib/account-profile";
+import { t } from "../../../ui/src/lib/i18n";
+import { type Capabilities, setCapabilities, type WebAccountsSource } from "../../../host/src/platform";
+import { leerPref } from "../../../session/src/prefs";
+import { deliver } from "../../../host/src/serviceEvents";
+import { installIpc } from "../../../session/src/ipc";
+import type { MachineStatus } from "../../../features/machines/src/model/SyncNote";
+import { createWebTransport } from "../../../session/src/transport";
+import { composeControlPlane, webEdgeGithubAccount } from "../../../session/src/github-account";
+import type { EdgeTransport } from "../../../platform-client/src/edge";
+import { browser, takeSettingsParam } from "../../../session/src/window-browser";
 import { webMachineCall } from "./workspace-runtime";
-import { MACHINE_ACTION } from "../../host/src/machine-action";
-import { windowContext, type ContextRow } from "./window-context";
-import { openWorkspaceUrl } from "./open-workspace-url";
-import { activeWorkspaceContext } from "./workspace-context";
+import { MACHINE_ACTION } from "../../../host/src/machine-action";
+import { windowContext, type ContextRow } from "../../../session/src/window-context";
+import { openWorkspaceUrl } from "../../../session/src/open-workspace-url";
+import { activeWorkspaceContext } from "../../../session/src/workspace-context";
 
 declare const __TERMINUS_VERSION__: string;
-type Base = { billing: ReturnType<typeof import("./window-billing").windowBilling>; contextMachines: (context: string) => MachinesQuery; sessions: import("./web-session-contexts").WebSessionCommands; active: ReturnType<typeof import("./window-active-context").windowActiveContext>; rail?: Capabilities["webRailCatalog"]; relayOrigin: string; origin?: string; transport?: EdgeTransport; assets?: Capabilities["accountAssets"]; credentials?: Capabilities["accountCredentials"]; permits: (name: string) => boolean; organizations?: Capabilities["organizations"]; promo?: Capabilities["webPromo"]; groupAccount?: Capabilities["groupAccount"]; reauth?: Capabilities["webReauth"]; preparing?: () => boolean; profile: AccountProfileSource; services: Pick<Capabilities, "webWorkspacePicker" | "danilCredits">; onUnavailable: () => void; };
-const Picker = lazy(() => import("../../features/machines/src/screens/MachinePicker").then(m => ({ default: m.MachinePicker })));
-const AccountMachines = lazy(() => import("../../features/machines/src/screens/AccountMachines"));
+type Base = { billing: ReturnType<typeof import("../../../session/src/window-billing").windowBilling>; contextMachines: (context: string) => MachinesQuery; sessions: import("../../../session/src/web-session-contexts").WebSessionCommands; active: ReturnType<typeof import("../../../session/src/window-active-context").windowActiveContext>; rail?: Capabilities["webRailCatalog"]; relayOrigin: string; origin?: string; transport?: EdgeTransport; assets?: Capabilities["accountAssets"]; credentials?: Capabilities["accountCredentials"]; permits: (name: string) => boolean; organizations?: Capabilities["organizations"]; promo?: Capabilities["webPromo"]; groupAccount?: Capabilities["groupAccount"]; reauth?: Capabilities["webReauth"]; preparing?: () => boolean; profile: AccountProfileSource; services: Pick<Capabilities, "webWorkspacePicker" | "danilCredits">; onUnavailable: () => void; };
+const Picker = lazy(() => import("../../../features/machines/src/screens/MachinePicker").then(m => ({ default: m.MachinePicker })));
+const AccountMachines = lazy(() => import("../../../features/machines/src/screens/AccountMachines"));
 /** Another machine's slice changed: the window rereads just that. */
 function slicesChanged(changes: SliceChange[]) {
   if (changes.includes("workspaces")) window.dispatchEvent(new CustomEvent("harness:workspace-name"));
@@ -94,7 +94,7 @@ export function mountWindow(base: Base, mounted: Mounted) {
       powers.set(key, power);
       if (changed && power !== "starting" && !isRemoteGuestMachine(id)) void refresh();
       bump(n => n + 1);
-      void import("../../features/machines/src/queries/store").then(({ machineNamesChanged, refetchMachines }) => {
+      void import("../../../features/machines/src/queries/store").then(({ machineNamesChanged, refetchMachines }) => {
         if (stopped) return;
         machineNamesChanged();
         void refetchMachines();
@@ -307,7 +307,7 @@ export function mountWindow(base: Base, mounted: Mounted) {
   let disposeApp: (() => void) | undefined;
   let disposeNotice: (() => void) | undefined;
   let noticeLayer: HTMLElement | undefined;
-  void import("../../ui/src/phrases").then(() => import("../../shell/src/app/main")).then(app => {
+  void import("../../../ui/src/phrases").then(() => import("../app/main")).then(app => {
     disposeApp = app.disposeWindow;
     if (stopped) disposeApp();
   }).catch(base.onUnavailable);
@@ -323,7 +323,7 @@ export function mountWindow(base: Base, mounted: Mounted) {
   };
   window.addEventListener("focus", onFocus);
   window.addEventListener(MACHINE_ACTION, onMachineAction);
-  void Promise.all([import("solid-js/web"), import("../../features/machines/src/model/SyncNote"), import("./UpdateNotice"), import("./ReauthNote"), import("../../ui/src/phrases")]).then(([{ render }, { MachineStates, MachinesUnavailableNote }, { UpdateNotice }, { ReauthNote, WorkspaceNote }]) => {
+  void Promise.all([import("solid-js/web"), import("../../../features/machines/src/model/SyncNote"), import("../../../session/src/UpdateNotice"), import("../../../session/src/ReauthNote"), import("../../../ui/src/phrases")]).then(([{ render }, { MachineStates, MachinesUnavailableNote }, { UpdateNotice }, { ReauthNote, WorkspaceNote }]) => {
     if (stopped) return;
     const layer = document.createElement("div");
     noticeLayer = layer;

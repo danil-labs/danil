@@ -14,7 +14,7 @@ import {
 } from "../../platform-client/src/github.ts";
 import { webCredentialSource } from "../../platform-client/src/credentials.ts";
 import type { EdgeTransport } from "../../platform-client/src/edge.ts";
-import { githubAccountFailure } from "../../features/settings/src/model/github-account-failures.ts";
+import { githubAccountFailure } from "../../ui/src/lib/github-account-failures.ts";
 
 type Args = Record<string, unknown>;
 

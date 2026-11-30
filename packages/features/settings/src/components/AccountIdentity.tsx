@@ -10,7 +10,7 @@ import {
   PHOTO_TYPES,
   PhotoError,
   preparePhoto,
-} from "../model/account-profile";
+} from "../../../../ui/src/lib/account-profile";
 import { profileFromStatus } from "../queries/account-engine";
 import { failureCode, type DanilConnectStatus } from "../queries/danil-account";
 import { said } from "./danil-session";
