@@ -7,18 +7,16 @@ import Plus from "lucide-solid/icons/plus";
 import Trash2 from "lucide-solid/icons/trash-2";
 import { type Component, createEffect, createSignal, For, onCleanup, Show } from "solid-js";
 import { Dynamic } from "solid-js/web";
-import { canRedeemPromo } from "../../../session/src/promo-role";
 import { capabilities } from "../../../host/src/platform";
 import { t } from "../../../ui/src/lib/i18n";
 import { cn } from "../../../ui/src/lib/utils";
 import { SEPARADOR_DE_MENU, TITULO_DE_GRUPO } from "../../../ui/src/ContextMenu";
 import { Popover, PopoverContent, PopoverTrigger } from "../../../ui/src/Popover";
-import { CreateWorkspaceProDialog } from "./CreateWorkspaceProDialog";
 import { AccountReturnFeedback } from "./AccountReturnFeedback";
 import { createAddWorkspaceMenuState } from "./add-workspace-menu-state";
 import { type AttentionState, type TaskAttention, topState } from "./attention";
 import { menuArrows, showKeepingFocus } from "./menu-focus";
-import { openHarnessWorkspaces, RAIL_MENU_ICON, RAIL_MENU_ITEM } from "./rail-menu";
+import { openCreateWorkspace, RAIL_MENU_ICON, RAIL_MENU_ITEM } from "./rail-menu";
 import { SessionAddStep } from "./SessionAddMenu";
 import type { sessionRail } from "./session-groups";
 import { openRequestedSessionMenu } from "./session-menu-open";
@@ -41,7 +39,6 @@ export default function AddWorkspaceMenu(props: {
 }) {
   const picker = capabilities().webWorkspacePicker;
   const { open, setOpen, step, setStep, context, setContext, query, setQuery, close } = createAddWorkspaceMenuState();
-  const [proOpen, setProOpen] = createSignal(false);
   const [fromHarness, setFromHarness] = createSignal(picker?.takeHarnessWorkspace());
   if (picker?.resume() || fromHarness()) { setStep("danil"); setOpen(true); }
   createEffect(() => openRequestedSessionMenu(props.sessions, { context: setContext, step: setStep, open: setOpen }));
@@ -76,16 +73,10 @@ export default function AddWorkspaceMenu(props: {
     const state = waiting();
     return state ? t("shell.workspaces.add_hidden_state", { state: props.labelOf(state) }) : t("shell.workspaces.add");
   };
-  const createOrganization = () => {
-    const eligible = (props.sessions.groups() ?? []).filter((group) =>
-      (group.plan === "pro" || group.plan === "team" || group.plan === "enterprise")
-      && !group.empty_reason && canRedeemPromo(group.role));
-    return (eligible.find((group) => group.context_id === props.activeContext) ?? eligible[0])?.org;
-  };
-  const canUpsell = () => !createOrganization() && props.sessions.groups()?.some((group) => group.plan === "free" && !group.empty_reason);
+  /** Crear un workspace es elegir un plan (Pro personal o Team, una organización nueva): hace falta una sesión. */
+  const canCreate = () => !!props.sessions.groups()?.some((group) => !group.empty_reason);
   const entry = cn(RAIL_MENU_ITEM, "flex items-center gap-2");
   return <>
-    <CreateWorkspaceProDialog open={proOpen()} close={() => setProOpen(false)} />
     <AccountReturnFeedback sessions={props.sessions} onOpen={props.onOpen} />
     <Popover open={open()} onOpenChange={(value) => value ? setOpen(true) : close()} placement="right-start" gutter={4}>
       <PopoverTrigger type="button" data-add-workspace="" data-attention={waiting() ?? undefined}
@@ -102,17 +93,10 @@ export default function AddWorkspaceMenu(props: {
             <LogIn size={15} aria-hidden="true" />
             <span>{t("shell.workspaces.add_danil")}<small class="block text-caption text-neutral-500">{t("shell.workspaces.add_subtitle")}</small></span>
           </Pressable>
-          <Show when={createOrganization()}>{(organization) =>
-            <Pressable role="menuitem" class={entry} onClick={() => { const org = organization(); close(); void openHarnessWorkspaces(org, true); }}>
+          <Show when={canCreate()}>
+            <Pressable role="menuitem" class={entry} data-create-workspace="" onClick={() => { close(); void openCreateWorkspace(); }}>
               <FolderPlus size={15} aria-hidden="true" />
-              <span>{t("shell.workspaces.create_in_harness")}<small class="block text-caption text-neutral-500">{t("shell.workspaces.harness_subtitle")}</small></span>
-            </Pressable>
-          }</Show>
-          <Show when={canUpsell()}>
-            <Pressable role="menuitem" class={entry} onClick={() => { close(); setProOpen(true); }}>
-              <FolderPlus size={15} aria-hidden="true" />
-              <span>{t("shell.workspaces.create_in_harness")}</span>
-              <span class="ml-auto rounded-full bg-primary/20 px-2 text-caption">{t("shell.workspaces.pro_badge")}</span>
+              <span>{t("shell.workspaces.create")}<small class="block text-caption text-neutral-500">{t("shell.workspaces.create_subtitle")}</small></span>
             </Pressable>
           </Show>
           <Show when={props.hidden.length}>
