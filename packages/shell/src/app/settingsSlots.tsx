@@ -6,7 +6,7 @@ import type { SesionesDeAjustes } from "../../../features/settings/src/model/ses
 import { accountReturn, MoveWorkspaceDialog, noteWebAccountMode, sessionRailState, usesGroupAccounts } from "../shell";
 import { organizationLogo } from "../shell/organization-logo";
 import { MarcaDeWorkspace } from "../shell/WorkspaceMarks";
-import { AstroAvatar } from "../../../features/projects/src/screens/AstroAvatar";
+import { AgentAvatar } from "../../../features/projects/src/screens/AgentAvatar";
 import NewAgent from "../../../features/projects/src/screens/NewAgent";
 import { displayName, notifyProfiles } from "../../../features/projects/src/queries/profiles";
 import { createDanilCreditsBalance } from "../../../features/chat/src/queries/store";
@@ -25,7 +25,7 @@ const maquinasDeAjustes: MaquinasDeAjustes = {
 
 /** Lo de projects y chat que pinta Configuración: el shell lo enchufa (R3). */
 const piezasDeAjustes: PiezasDeAjustes = {
-  AstroAvatar,
+  AgentAvatar,
   NewAgent,
   displayName,
   notifyProfiles,

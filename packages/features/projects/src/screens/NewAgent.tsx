@@ -18,10 +18,11 @@ import { Textarea } from "../../../../ui/src/Textarea";
 import { SelectorDeModelo } from "../model/ports";
 import type { CreateFreeRouterConsent } from "../../../../ui/src/lib/freeRouterConsent.ts";
 import { GovernedNotice } from "../../../../ui/src/Governed";
-import { AstroAvatar, type Cuerpo } from "./AstroAvatar";
+import { AgentAvatar } from "./AgentAvatar";
+import type { AgentIconId } from "../../../../ui/src/agentIcons";
 import { agentId } from "../model/agentId";
-import { BodyPicker } from "../components/BodyPicker";
-import { DEFAULT_PROFILE, notifyProfiles } from "../queries/profiles";
+import { IconPicker } from "../components/IconPicker";
+import { DEFAULT_PROFILE, agentIconWritable, notifyProfiles, setAgentIcon } from "../queries/profiles";
 
 import type { ModelChoices } from "../../../../ui/src/lib/model-choices";
 
@@ -46,7 +47,7 @@ export default function NewAgent(props: {
   const [name, setName] = createSignal("");
   const [description, setDescription] = createSignal("");
   const [instructions, setInstructions] = createSignal("");
-  const [body, setBody] = createSignal<Cuerpo | null>(null);
+  const [icono, setIcono] = createSignal<AgentIconId | null>(null);
   // Sin elegir, sus temas arrancan con lo que traiga su chat.
   const [modelo, setModelo] = createSignal<OpcionDeModelo | null>(null);
   const [effort, setEffort] = createSignal("");
@@ -60,6 +61,10 @@ export default function NewAgent(props: {
   const [fallo, setFallo] = createSignal<string | null>(null);
   // Se queda tras guardar: es lo último que la persona lee antes de cerrar.
   const [eclipse, setEclipse] = createSignal<CreatedHandler | null>(null);
+  // Lo que no se guardó al crear (nombre visible, ícono, modelo): el agente existe y se le pone
+  // desde su perfil, pero la persona tiene que saberlo.
+  const [incompleto, setIncompleto] = createSignal<string[]>([]);
+  const [iconoGuardado, setIconoGuardado] = createSignal<AgentIconId | null>(null);
 
   // Las tres, y las instrucciones también: un agente sin cuerpo es un nombre
   // sin criterio, y eso ya lo da el título de una tarea (docs/agents.md).
@@ -78,13 +83,15 @@ export default function NewAgent(props: {
     setName("");
     setDescription("");
     setInstructions("");
-    setBody(null);
+    setIcono(null);
     setCarpeta(null);
     setAlcance(initialScope);
     setModelo(null);
     setEffort("");
     setFallo(null);
     setEclipse(null);
+    setIncompleto([]);
+    setIconoGuardado(null);
   }
 
   async function crear() {
@@ -101,17 +108,23 @@ export default function NewAgent(props: {
         instructions: instructions().trim(),
         scope,
       });
-      // El nombre escrito y la cara viven en el perfil. Si no se guardan, el
-      // agente ya existe y se le ponen desde su perfil: no es motivo para fallar.
+      // El nombre escrito vive en el perfil y el ícono en su declaración (`set_agent_icon`).
+      // Si no se guardan, el agente ya existe: no es motivo para fallar, pero se dice.
+      const faltan: string[] = [];
       const displayName = name().trim();
-      if (displayName !== id() || body() !== null) {
+      if (displayName !== id()) {
         await saveAgentProfile({
           project,
           name: id(),
-          displayName: displayName !== id() ? displayName : null,
-          body: body(),
+          displayName,
           veil: DEFAULT_PROFILE.veil,
-        }).catch(() => {});
+        }).catch(() => faltan.push(t("projects.agents.new_incomplete.name")));
+        notifyProfiles();
+      }
+      const iconoElegido = icono();
+      if (iconoElegido && agentIconWritable()) {
+        await setAgentIcon({ project, name: id(), icon: iconoElegido })
+          .then(() => setIconoGuardado(iconoElegido), () => faltan.push(t("projects.agents.new_incomplete.icon")));
         notifyProfiles();
       }
       const elegido = modelo();
@@ -122,7 +135,7 @@ export default function NewAgent(props: {
           provider: elegido.agent,
           model: elegido.model.id,
           effort: effort() || null,
-        }).catch(() => {});
+        }).catch(() => faltan.push(t("projects.agents.new_incomplete.model")));
         notifyProfiles();
       }
       props.onCreado();
@@ -132,7 +145,8 @@ export default function NewAgent(props: {
       // Un nombre ya ganado por otra declaración no impide crearlo —puede ser
       // deliberado— pero cerrar sin decirlo deja a la persona creyendo que
       // tiene un agente cuando tiene un archivo que nadie va a leer.
-      if (creado.eclipsado_por) {
+      if (creado.eclipsado_por || faltan.length) {
+        setIncompleto(faltan);
         setEclipse(creado);
         return;
       }
@@ -229,7 +243,7 @@ export default function NewAgent(props: {
 
               <div class="grid gap-1">
                 <span class="text-xs text-neutral-500">{t("projects.agents.profile_face")}</span>
-                <BodyPicker name={id() || "agent"} value={body()} onChange={setBody} />
+                <IconPicker name={id() || "agent"} value={icono()} onChange={setIcono} locked={agentIconWritable() ? null : t("projects.agents.icon_needs_update")} />
               </div>
 
               <div class="grid gap-1">
@@ -319,19 +333,28 @@ export default function NewAgent(props: {
           {(creado) => (
             <div class="mt-3 grid gap-3">
               <div class="flex items-center gap-3">
-                <AstroAvatar name={creado().agent.name} status="asleep" size={34} />
+                <AgentAvatar name={creado().agent.name} status="asleep" icon={iconoGuardado()} size={34} />
                 <span class="font-mono text-xs text-neutral-950">
                   {creado().agent.name}
                 </span>
               </div>
-              <div class="grid gap-1 rounded-sm border border-warning-strong/30 bg-warning-strong/10 p-2">
-                <p class="m-0 text-xs text-warning-strong">
-                  {t("projects.agents.new_shadowed")}
+              <Show when={creado().eclipsado_por}>
+                {(eclipsado) => (
+                  <div class="grid gap-1 rounded-sm border border-warning-strong/30 bg-warning-strong/10 p-2">
+                    <p class="m-0 text-xs text-warning-strong">
+                      {t("projects.agents.new_shadowed")}
+                    </p>
+                    <p class="m-0 font-mono text-2xs break-all text-neutral-500">
+                      {eclipsado().origin}
+                    </p>
+                  </div>
+                )}
+              </Show>
+              <Show when={incompleto().length}>
+                <p class="m-0 rounded-sm border border-warning-strong/30 bg-warning-strong/10 p-2 text-xs text-warning-strong" data-new-agent-incomplete>
+                  {t("projects.agents.new_incomplete", { parts: incompleto().join(", ") })}
                 </p>
-                <p class="m-0 font-mono text-2xs break-all text-neutral-500">
-                  {creado().eclipsado_por?.origin}
-                </p>
-              </div>
+              </Show>
               <div class="flex items-center justify-end">
                 <Button
                   size="sm"

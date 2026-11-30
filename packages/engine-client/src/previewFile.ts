@@ -1,26 +1,17 @@
-import { createSignal } from "solid-js";
 import { invoke } from "./client.ts";
 import { machineOf } from "../../host/src/machine";
 
 /**
- * La cara propia, ya leída como `data:` URI. La política de la ventana no
+ * La foto de la cuenta, ya leída como `data:` URI. La política de la ventana no
  * pinta un `file://` (`AGENTS.md` § el guarda `csp`).
  *
- * La ruta no cambia al reemplazar el archivo: sin vaciar esto, la cara vieja
+ * La ruta no cambia al reemplazar el archivo: sin vaciar esto, la foto vieja
  * se quedaría hasta reiniciar.
  */
 const urls = new Map<string, Promise<string | null>>();
-const [generacion, setGeneracion] = createSignal(0);
 
 if (typeof window !== "undefined") {
-  window.addEventListener("harness:profiles", () => {
-    urls.clear();
-    setGeneracion((n) => n + 1);
-  });
-}
-
-export function generacionDeAvatar(): number {
-  return generacion();
+  window.addEventListener("harness:profiles", () => urls.clear());
 }
 
 export function urlDeAvatar(path: string): Promise<string | null> {

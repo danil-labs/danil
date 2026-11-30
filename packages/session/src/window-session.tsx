@@ -204,6 +204,8 @@ export function startWindow(options: WebSessionDeployment, root: HTMLElement) {
       disposeGate?.();
       disposeGate = undefined;
       const picker = webWorkspacePicker(plain, {
+        // Plan, rol y estado de los grupos de sesión ya leídos: el picker no repite `identity/sessions`.
+        details: (session, org) => sessionRailState()?.groups()?.find((g) => g.family === session && g.org === org),
         store: window.sessionStorage,
         takeHarnessWorkspace: () => { const link = harnessWorkspace; harnessWorkspace = null; return link; },
         signIn: organization => window.location.assign(api.loginUrl(loginReturn.href, organization, undefined, "add")),

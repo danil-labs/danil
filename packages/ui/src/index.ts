@@ -7,9 +7,10 @@ export { FOLDER_PALETTE, folderColor } from "./lib/folderColor.ts";
 export { type Plural, type Word, type WordKey, WORDS, word } from "./words.ts";
 export { type WebLayout, MOBILE_WEB_DIR, PHONE_QUERY, WEB_LAYOUT_KEY, chosenWebLayout } from "./lib/webLayout.ts";
 export { ASTRO_BODIES, ASTRO_COLORS, ASTRO_SHAPES, astroBody, astroColors, isAstroBody, type AstroBody, type AstroNode } from "./astro.ts";
-export { type AgentFace, type AgentFaceArt, type AgentFaceId, type AgentFaceShape, type AgentFaceStyle, AGENT_FACE_BODIES, AGENT_FACES, agentFace, agentFaceInk, agentFaceMotion, agentMosaicCells, agentMosaicId, ensureAgentMosaic } from "./agentFaces.ts";
+export { type AgentFaceArt, type AgentFaceId, type AgentFaceShape, AGENT_FACES, agentFaceInk, agentFaceMotion, agentMosaicCells, agentMosaicId, ensureAgentMosaic } from "./agentFaces.ts";
 export { type AgentMark, type AgentMarkId, type MarkPath, AGENT_MARKS, agentMarkId } from "./agentMarks.ts";
 export { type ToolMark, type ToolMarkId, type ToolMarkPath, TOOL_LABELS, commandMarkId, commandName, toolLabel, toolMarkId, toolMonogram } from "./toolMarkNames.ts";
 
 export { astroMotion, astroBlink } from "./astroMotion.ts";
+export { AGENT_ICONS, agentIcon, agentIconId, isAgentFace, type AgentIconId } from "./agentIcons.ts";
 export { ACCESS_CONTACT, accessMailto } from "./lib/contact.ts";

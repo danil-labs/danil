@@ -28,7 +28,7 @@ export type Suggestion = {
    * Es la señal de especie: con el icono del material, un destinatario se lee
    * como un archivo más y quien llamó a alguien cree que adjuntó algo.
    */
-  avatar?: { name: string; status: HandlerStatus; image?: string | null };
+  avatar?: { name: string; status: HandlerStatus; icon?: string | null };
   disabled?: boolean;
 };
 
@@ -48,7 +48,7 @@ export default function Suggestions(props: {
   empty: string;
   /** La lista de origen no cabía entera. */
   truncated?: boolean;
-  renderAvatar: (props: { name: string; status: HandlerStatus; avatar?: string | null; size?: number; body?: string | null }) => JSX.Element;
+  renderAvatar: (props: { name: string; status: HandlerStatus; icon?: string | null; size?: number; class?: string }) => JSX.Element;
   onPick: (s: Suggestion) => void;
 }) {
   let list: HTMLUListElement | undefined;
@@ -117,7 +117,7 @@ export default function Suggestions(props: {
                   <Show when={s.avatar}>
                     {(a) => (
                       <span class="shrink-0 self-center">
-                        {props.renderAvatar({ name: a().name, status: a().status, avatar: a().image, size: 18 })}
+                        {props.renderAvatar({ name: a().name, status: a().status, icon: a().icon, size: 18 })}
                       </span>
                     )}
                   </Show>

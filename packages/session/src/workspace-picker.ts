@@ -1,5 +1,7 @@
 import type { WorkspaceAddLink } from "./workspace-add-link.ts";
 import { z } from "zod";
+import { isPaidPlanKey } from "../../host/src/platform.ts";
+import { planOnboarding } from "../../platform-client/src/plan-onboarding.ts";
 import type { EdgeTransport } from "../../platform-client/src/edge.ts";
 import { workspaceId } from "./platform-workspaces.ts";
 
@@ -20,6 +22,11 @@ const context = z.object({
   workspaces: workspace.array().nullable(),
   admission_required: z.boolean().optional(),
   catalog_state: catalogState.optional(),
+  // Aditivos (regla 10): si identity los agrega al catálogo se usan; si no, salen de `identity/sessions`.
+  plan: z.string().nullish().catch(undefined),
+  role: z.string().nullish().catch(undefined),
+  personal: z.boolean().optional().catch(undefined),
+  status: z.string().nullish().catch(undefined),
 });
 const family = z.object({ session_id: id, sub: id, email: z.string().nullish(), contexts: context.array() });
 const directory = z.object({ version: z.literal(1), items: family.array() });
@@ -35,14 +42,51 @@ export type PickerOrg = {
   context: string | null;
   admission_required: boolean;
   catalog_state: "listed" | "empty" | "unavailable";
+  plan?: string | null;
+  role?: string | null;
+  personal?: boolean;
+  status?: string | null;
 };
+
+/**
+ * Qué ofrece el «+» para una organización, en la web y en Desk (P1 de Alejandro y regla 11 de AGENTS.md, 2026-11-30:
+ * nada de filas deshabilitadas, Free no ve nada parecido a un workspace sin máquina local).
+ */
+export type PickerDestination = "workspaces" | "admit" | "create_first" | "hidden";
+const ADMIN = new Set(["owner", "admin"]);
+/**
+ * Suscripción suspendida o terminada: identity expone `status: "blocked"`; treasury emite `terminated` y
+ * `suspended` (subscription-lifecycle). Ausente = activa (regla 10).
+ */
+const INACTIVE = new Set(["blocked", "terminated", "suspended"]);
+export const inactiveOrganization = (status: string | null | undefined) => INACTIVE.has((status ?? "").trim().toLowerCase());
+
+/**
+ * - Bloqueada (suspendida o terminada) → no aparece.
+ * - Sin contexto todavía → «Habilitar acceso», solo si después habrá algo que hacer ahí.
+ * - Con workspaces → se listan.
+ * - De pago, sin workspaces y la persona es owner o admin → «Crear tu primer workspace» ahí.
+ * - Todo lo demás (Free sin máquina, miembro sin permiso, catálogo que no respondió) → no aparece. Free solo ve el
+ *   mensaje de Danil Desk y «Contratar un plan»; de pago, además, «Crear workspace».
+ */
+export function pickerDestination(org: Pick<PickerOrg, "admission_required" | "catalog_state" | "plan" | "role" | "status">, rows: number): PickerDestination {
+  if (inactiveOrganization(org.status)) return "hidden";
+  const canCreate = isPaidPlanKey(org.plan) && ADMIN.has((org.role ?? "").trim().toLowerCase());
+  if (org.admission_required) return org.catalog_state === "empty" && !canCreate ? "hidden" : "admit";
+  if (rows > 0) return "workspaces";
+  if (org.catalog_state !== "empty") return "hidden";
+  return canCreate ? "create_first" : "hidden";
+}
+
+/** Plan, rol y estado de una organización según lo que la ventana ya leyó (los grupos de sesión). */
+export type OrganizationDetails = (session: string, org: string) => { plan?: string | null; role?: string | null; personal?: boolean; status?: string | null } | undefined;
 export type WorkspacePicker = ReturnType<typeof webWorkspacePicker>;
 
 function organizationName(org: string, name: string | null | undefined) {
   return name && name !== org ? name : "";
 }
 
-export function webWorkspacePicker(transport: EdgeTransport, options: { store: Storage; takeHarnessWorkspace?: () => WorkspaceAddLink | null; connect?: () => Promise<void>; signIn?: (organization: string) => void }) {
+export function webWorkspacePicker(transport: EdgeTransport, options: { details?: OrganizationDetails; store: Storage; takeHarnessWorkspace?: () => WorkspaceAddLink | null; connect?: () => Promise<void>; signIn?: (organization: string) => void }) {
   const subscribers = new Set<() => void>();
   async function catalog() {
     const body = directory.parse(await (await transport.call("identity/sessions/catalog")).json());
@@ -58,10 +102,14 @@ export function webWorkspacePicker(transport: EdgeTransport, options: { store: S
         seen.add(c.context_id);
       }
       const state = c.catalog_state ?? (c.workspaces ? "listed" : "unavailable");
+      // El catálogo trae plan, rol y estado (identity, aditivo); mientras no, los grupos de sesión ya cargados.
+      const more = options.details?.(f.session_id, c.org);
       organizations.push({
         session: f.session_id, sub: f.sub, email: f.email ?? "", org: c.org,
         organization: organizationName(c.org, c.org_name), context: c.context_id ?? null,
         admission_required: admission, catalog_state: state,
+        plan: c.plan ?? more?.plan ?? null, role: c.role ?? more?.role ?? null,
+        personal: c.personal ?? more?.personal, status: c.status ?? more?.status ?? null,
       });
       if (admission || !c.context_id) continue;
       if (!c.workspaces) { partial = true; continue; }
@@ -114,6 +162,23 @@ export function webWorkspacePicker(transport: EdgeTransport, options: { store: S
       options.store.removeItem(resumeKey);
       for (const fn of subscribers) fn();
       return "admitted";
+    },
+    /**
+     * «Crear tu primer workspace» en una organización de pago sin workspaces (owner o admin): el mismo
+     * `planOnboarding().createWorkspace` de la bienvenida post-pago (`edgeUntil`, `organization_machine`), con el
+     * contexto de esa organización. `created` puede no tener fila todavía (sin `engine_workspace_id`): ya existe.
+     */
+    async createFirst(entry: PickerOrg, name: string, key: string): Promise<{ row: PickerRow | null }> {
+      if (!entry.context) throw new Error("workspace_context_required");
+      const context = entry.context;
+      const scoped = {
+        call: (path: string, init?: RequestInit) => transport.call(path, { ...init, headers: { ...(init?.headers as Record<string, string> | undefined), "X-Danil-Session": context } }),
+        mutation: (path: string, init?: RequestInit) => transport.mutation(path, { ...init, headers: { ...(init?.headers as Record<string, string> | undefined), "X-Danil-Session": context } }),
+      };
+      const created = await planOnboarding(scoped).createWorkspace(name, key);
+      const { rows } = await catalog().catch(() => ({ rows: [] as PickerRow[] }));
+      for (const fn of subscribers) fn();
+      return { row: rows.find(row => row.context === context && String(row.account_id) === String(created.id) && row.engine_workspace_id) ?? null };
     },
     resume() {
       const resume = options.store.getItem(resumeKey) === "1";

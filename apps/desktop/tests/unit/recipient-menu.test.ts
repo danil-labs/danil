@@ -69,7 +69,7 @@ const declarado = (name: string, own_scope: HandlerDefinition["own_scope"]): Han
   origin: `${name}.md`, folder: null, providers: [], own: own_scope !== null, own_scope,
 });
 const perfil = (hidden: boolean): AgentProfile => ({
-  display_name: null, body: null, background: null, avatar: null, veil: 0.82,
+  display_name: null, background: null, veil: 0.82,
   provider: null, model: null, effort: null, hidden,
 });
 

@@ -156,10 +156,12 @@ export function setCapabilities(next: Capabilities) {
 export const machineAvailability = () => caps().machineAvailability?.() ?? DESKTOP_READY;
 export const isNoMachines = () => machineAvailability().kind === "no_machines";
 export const activePlan = (): string | null => caps().activePlan?.() ?? null;
-export const isPaidPlan = (): boolean => {
-  const plan = activePlan();
-  return !!plan && plan !== "free";
+/** De pago es todo plan que no sea Free: un plan nuevo del servidor cuenta sin recompilar (regla 10). */
+export const isPaidPlanKey = (plan: string | null | undefined): boolean => {
+  const key = (plan ?? "").trim().toLowerCase();
+  return !!key && key !== "free";
 };
+export const isPaidPlan = (): boolean => isPaidPlanKey(activePlan());
 
 export const machineScreen = (machine: string) => screenAccess()?.(machine) ?? null;
 

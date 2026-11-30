@@ -68,8 +68,7 @@ export function createChatViewParts(props: ChatProps, deps: ChatViewPartsDeps) {
               {props.renderAvatar({
                 name: name(),
                 status: props.chatEstado ?? "awake",
-                body: props.chatBody,
-                avatar: props.chatAvatar,
+                icon: props.chatIcon,
                 size: 44,
               })}
               {/* Solo el nombre: el estado ya lo dice la cara, y escribirlo
@@ -99,8 +98,7 @@ export function createChatViewParts(props: ChatProps, deps: ChatViewPartsDeps) {
             active={mensajeVisto()}
             visibleHeight={cajaDelHilo().alto - altoDeLaCaja()}
             onJump={saltarAlMensaje}
-            bodyOf={props.bodyOf}
-            avatarOf={props.avatarOf}
+            iconOf={props.iconOf}
             renderAvatar={props.renderAvatar}
           />
         </Show>
@@ -168,7 +166,7 @@ export function createChatViewParts(props: ChatProps, deps: ChatViewPartsDeps) {
           <Show when={centrada() ? props.chatEncargado : null}>
             {(name) => <div class="pointer-events-auto mx-auto flex max-w-[860px] flex-col items-center gap-3 px-6 text-center">
               <Pressable class="rounded-sm focus-visible:outline-2 focus-visible:outline-primary" aria-label={t("projects.agents.profile_open")} title={t("projects.agents.profile_open")} onClick={() => props.onOpenProfile?.()}>
-                {props.renderAvatar({ name: name(), status: props.chatEstado ?? "awake", body: props.chatBody, avatar: props.chatAvatar, size: 56 })}
+                {props.renderAvatar({ name: name(), status: props.chatEstado ?? "awake", icon: props.chatIcon, size: 56 })}
               </Pressable>
               <h1 class="m-0 font-display text-xl font-bold text-neutral-950">{props.chatName?.trim() || name()}</h1>
               <Show when={props.chatDescription}><p class="m-0 max-w-[36rem] text-sm text-neutral-700">{props.chatDescription}</p></Show>
@@ -208,7 +206,7 @@ export function createChatViewParts(props: ChatProps, deps: ChatViewPartsDeps) {
                 <div class="flex min-w-0 flex-col gap-2.5 pt-10 @5xl:sticky @5xl:top-0 @5xl:min-h-[100cqh] @5xl:justify-center @5xl:py-10">
                   <header class="mb-3 flex min-w-0 items-start gap-4">
                     <Pressable class="shrink-0 rounded-full focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary" aria-label={t("projects.agents.profile_open")} title={t("projects.agents.profile_open")} onClick={() => props.onOpenProfile?.()}>
-                      {props.renderAvatar({ name: name(), status: props.chatEstado ?? "awake", body: props.chatBody, avatar: props.chatAvatar, size: 52 })}
+                      {props.renderAvatar({ name: name(), status: props.chatEstado ?? "awake", icon: props.chatIcon, size: 52 })}
                     </Pressable>
                     <div class="flex min-w-0 flex-1 flex-col gap-1">
                       <div class="flex min-w-0 items-center gap-2">

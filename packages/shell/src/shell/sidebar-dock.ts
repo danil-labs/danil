@@ -1,16 +1,13 @@
 import { createEffect, createMemo, createSignal, mapArray, onCleanup } from "solid-js";
 import { watchRoster } from "../../../ui/src/lib/handlerRoster.ts";
 import { callShellEngine } from "../../../session/src/shell-queries.ts";
-import type { AgentProfile, HandlerList, HandlerStatus } from "../../../ui/src/lib/model";
+import type { HandlerList, HandlerStatus } from "../../../ui/src/lib/model";
 import { watchHandlerStatuses } from "../../../features/projects/src/queries/handlerPresence";
 import { notifyProfiles, watchProfiles } from "../../../features/projects/src/queries/profiles";
 import { agentOptions } from "../../../ui/src/lib/sidebarView";
-import { displayWorkspaceContext } from "../../../session/src/workspace-context.ts";
-import { resolveAccountGroup } from "../../../features/settings/src/model/account-plan.ts";
-import { agentEntryKey, agentOrigin, agentProject, agentShadowedBy, resolveAgentsInContext, winnersIn, type LeveledAgent, type PackagesScope } from "../../../features/settings/src/agent-packages.ts";
-import { createAgentPackages } from "../../../features/settings/src/queries/agent-packages-store.ts";
+import { agentEntryKey, agentOrigin, agentProject, agentShadowedBy, declaredIcon, resolveAgentsInContext, winnersIn, type LeveledAgent } from "../../../features/settings/src/agent-packages.ts";
+import { createWorkspaceAgentsCatalog } from "./workspace-agents-catalog";
 import { type DockAgent } from "./dockLayout";
-import { sessionRailState } from "./session-groups";
 import type { SidebarFilterProps } from "./SidebarFilter";
 import type { SidebarProps } from "./sidebar-rows";
 import type { TareasDelRiel } from "./sidebar-groups";
@@ -73,15 +70,8 @@ export function createDockDelRiel(props: SidebarProps, tareas: TareasDelRiel) {
   }));
   // Los agentes del repo `.agents/` del workspace en la cuenta: la lista no depende de que la
   // máquina ya haya sincronizado (`workspace_agents_sync_v1`). Un paquete solo los instaló.
-  const alcance = createMemo<PackagesScope | null>(() => {
-    const rail = sessionRailState();
-    const workspace = props.workspace;
-    if (!rail || !workspace) return null;
-    const grupo = resolveAccountGroup(rail.groups(), { workspace, context: displayWorkspaceContext() });
-    if (!grupo) return null;
-    return { context: grupo.context_id, workspace, role: null, send: (context, method, path, body, key) => rail.sessions.send(context, method, path, body, key) };
-  }, null, { equals: (a, b) => a?.context === b?.context && a?.workspace === b?.workspace });
-  const cuenta = createAgentPackages(alcance);
+  const catalogo = createWorkspaceAgentsCatalog(() => props.workspace);
+  const cuenta = catalogo.packages;
   // El estado de la cuenta es el mismo que el de Configuración (`acquireAgentPackages`): instalar allí
   // ya lo relee aquí. La relectura de 10 s es solo del motor.
   const RANGO: Record<HandlerStatus, number> = { working: 2, awake: 1, asleep: 0 };
@@ -111,6 +101,7 @@ export function createDockDelRiel(props: SidebarProps, tareas: TareasDelRiel) {
         const fila = ganan.has(clave) ? estados.get(a.name) : undefined;
         const antes = juntos.get(clave)?.item;
         const status = fila?.status;
+        const perfil = ganan.has(clave) ? c.perfiles()[a.name] : undefined;
         const item: DockAgent = {
           name: a.name,
           origin: entrada.origin,
@@ -119,6 +110,9 @@ export function createDockDelRiel(props: SidebarProps, tareas: TareasDelRiel) {
           liveTasks: (antes?.liveTasks ?? 0) + (fila?.live_tasks ?? 0),
           minutesSinceLastTurn: fila?.minutes_since_last_turn ?? antes?.minutesSinceLastTurn ?? null,
           package: a.package ?? antes?.package ?? null,
+          icon: perfil?.icon ?? antes?.icon ?? null,
+          displayName: perfil?.display_name?.trim() || antes?.displayName || null,
+          hidden: perfil ? perfil.hidden : antes?.hidden ?? false,
         };
         juntos.set(clave, { ...entrada, shadowedBy: entrada.shadowedBy ?? juntos.get(clave)?.shadowedBy ?? null, package: item.package ?? null, item });
       }
@@ -132,6 +126,8 @@ export function createDockDelRiel(props: SidebarProps, tareas: TareasDelRiel) {
     package: entry.package,
     pendingSync: entry.pendingSync,
     alsoIn: entry.alsoIn,
+    // El del motor (perfil de la carpeta donde gana) y, sin él, el que declara su `agent.json` en la cuenta.
+    icon: declaredIcon(entry.item?.icon, catalogo.accountIcon(entry.name), entry.origin),
   })));
   // Un agente que llegó por su cuenta —el paquete Business, un `git pull`— trae
   // su nombre visible y su cara en el perfil. La lista se relee sola cada 10 s,
@@ -142,13 +138,6 @@ export function createDockDelRiel(props: SidebarProps, tareas: TareasDelRiel) {
     if (nombresConocidos !== null && nombres !== nombresConocidos) notifyProfiles();
     nombresConocidos = nombres;
   });
-  const perfilDe = (name: string): AgentProfile | undefined => {
-    for (const c of porCarpeta()) {
-      const perfil = c.perfiles()[name];
-      if (perfil) return perfil;
-    }
-    return undefined;
-  };
   /**
    * Carpetas donde hablar con el agente que se ve lanza ese mismo agente, en el orden del riel: las que lo
    * listan y donde gana. El `ventas` del workspace no se lanza en A si A trae el suyo en el repo.
@@ -164,9 +153,11 @@ export function createDockDelRiel(props: SidebarProps, tareas: TareasDelRiel) {
       .map((id) => ({ id, name: nombreDe(id) ?? id }))
       .sort((a, b) => orden(a.id) - orden(b.id));
   };
+  /** El ícono del agente con ese nombre que se ve en el contexto actual (el que ganó en su carpeta). */
+  const iconoDe = (name: string) => agentesDelDock().find((a) => a.name === name)?.icon ?? null;
   const agentesDelFiltro = createMemo(() =>
     agentOptions(agentesDelDock().map((a) => a.name), todas().map((x) => x.row))
-      .map((a) => ({ ...a, body: perfilDe(a.name)?.body, avatar: perfilDe(a.name)?.avatar })));
+      .map((a) => ({ ...a, icon: iconoDe(a.name) })));
   const filtro: SidebarFilterProps = {
     get view() { return vistaEfectiva(); },
     onChange: cambiarVista,
@@ -175,5 +166,5 @@ export function createDockDelRiel(props: SidebarProps, tareas: TareasDelRiel) {
     get machines() { return variasMaquinas(); },
   };
 
-  return { carpetaActual, agentesDelDock, carpetasDelAgente, rosterListo, perfilDe, filtro };
+  return { carpetaActual, agentesDelDock, carpetasDelAgente, rosterListo, iconoDe, filtro };
 }

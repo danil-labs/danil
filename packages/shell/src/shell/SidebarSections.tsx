@@ -112,7 +112,6 @@ export function SidebarSections(props: {
                         agents={props.dock.agentesDelDock()}
                         foldersOf={props.dock.carpetasDelAgente}
                         currentFolder={props.dock.carpetaActual()}
-                        profileOf={props.dock.perfilDe}
                         onTalk={props.sidebar.onHablarCon}
                       />
                     </Show>
@@ -141,7 +140,6 @@ export function SidebarSections(props: {
                     onProfile={props.sidebar.onAgentProfile}
                     onSeeAll={() => props.sidebar.onSettings("agentes")}
                     onNewAgent={() => props.setCreatingAgentIn({ id: props.dock.carpetaActual() ?? "", name: "" })}
-                    profileOf={props.dock.perfilDe}
                   />
                 </Suspense>
               </RailSection>

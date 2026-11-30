@@ -1,24 +1,14 @@
 import type { AstroNode } from "./astro.ts";
 
 /**
- * Las caras de los agentes del paquete Business (`danil-labs/danil-agents`,
- * `business/.agents/agents/<id>/icon.svg`), como formas del sistema de diseño:
- * igual que los planetas de `astro.ts`, el SVG entra al código y no a un
- * `<img>`. Los trazos (~110 KB) viven en `agent-face-<id>.ts` y se piden al
- * pintar la primera cara (`agentFacesData.ts`); aquí solo va lo que pesa poco.
+ * Las cinco caras de la librería de íconos de agente (`agentIcons.ts`), al
+ * mismo nivel que los planetas de `astro.ts`: como ellos, la forma entra al
+ * código y no a un `<img>`. Los trazos (~80 KB) viven en `agent-face-<id>.ts` y
+ * se piden al pintar la primera cara (`agentFacesData.ts`); aquí solo va lo que
+ * pesa poco.
  */
-export const AGENT_FACES = ["ventas", "direccion", "diseno", "finanzas", "rh"] as const;
+export const AGENT_FACES = ["bubble", "cloud", "blossom", "block", "heart"] as const;
 export type AgentFaceId = (typeof AGENT_FACES)[number];
-
-/** `gradient` es el ícono del paquete; `flat`, su versión de un color que ofrece el selector de cuerpo. */
-export type AgentFaceStyle = "gradient" | "flat";
-export type AgentFace = { id: AgentFaceId; style: AgentFaceStyle };
-
-/** Los cuerpos que guarda un perfil (`appearance.json` → `body`) para cada versión. */
-export const AGENT_FACE_BODIES: { gradient: readonly `business-${AgentFaceId}`[]; flat: readonly `character-${AgentFaceId}`[] } = {
-  gradient: AGENT_FACES.map((id) => `business-${id}` as const),
-  flat: AGENT_FACES.map((id) => `character-${id}` as const),
-};
 
 export type AgentFaceArt = {
   /** Ojos abiertos y cerrados, boca, cejas y accesorio. */
@@ -28,47 +18,12 @@ export type AgentFaceArt = {
 };
 
 export type AgentFaceShape = {
-  /** La silueta en el viewBox de 512: recorta el degradado y es el cuerpo plano. */
+  /** La silueta en el viewBox de 512: recorta el degradado. */
   body: { d: string; transform: string };
-  /** Color del cuerpo plano. */
-  flat: string;
   /** El degradado: `cols` × `cols` cuadros de `step` desde (`x`, `y`), seis cifras hex por cuadro, fila a fila. */
   mosaic: { x: number; y: number; step: number; cols: number; colors: string };
-  gradient: AgentFaceArt;
-  plain: AgentFaceArt;
+  art: AgentFaceArt;
 };
-
-function isFaceId(value: string): value is AgentFaceId {
-  return (AGENT_FACES as readonly string[]).includes(value);
-}
-
-/**
- * La cara de un agente, o `null` si no tiene; la única regla de quién la lleva,
- * para la ventana y para `/m`:
- * 1. el cuerpo del perfil manda: `business-<id>` o `character-<id>` dan su cara
- *    (el motor lo lee del `appearance.json` del agente) y cualquier otro cuerpo
- *    (un planeta elegido) no tiene cara;
- * 2. sin cuerpo, una imagen propia gana;
- * 3. sin ninguno de los dos, el nombre solo cuenta si es de paquete:
- *    `business/<id>`, o `<id>`/`@<id>` cuando quien llama sabe que el agente es
- *    del paquete Business (`pkg`, del manifiesto `.agents/paquetes.json`). Un
- *    agente propio que se llame `ventas` sigue con su planeta.
- */
-export function agentFace(
-  agent: string | null | undefined,
-  body?: string | null,
-  options: { pkg?: string | null; avatar?: string | null } = {},
-): AgentFace | null {
-  if (body) {
-    const match = /^(business|character)-([a-z]+)$/.exec(body);
-    return match && isFaceId(match[2]) ? { id: match[2], style: match[1] === "business" ? "gradient" : "flat" } : null;
-  }
-  if (options.avatar) return null;
-  const name = (agent ?? "").trim().toLowerCase().replace(/^@/, "");
-  const scoped = /^business\/([a-z]+)$/.exec(name)?.[1];
-  const id = scoped ?? (options.pkg === "business" ? name : null);
-  return id && isFaceId(id) ? { id, style: "gradient" } : null;
-}
 
 /**
  * Los tres tonos de los rasgos, los mismos de `global.css` (`--agent-*`; el

@@ -8,6 +8,8 @@ import { capabilities } from "../../../host/src/platform";
 import { LOCATION_BAR } from "../../../host/src/window";
 import type { default as TaskLocationScreen } from "../../../features/chat/src/screens/TaskLocation";
 import { LazyPart } from "../../../ui/src/LazyPart";
+import { t } from "../../../ui/src/lib/i18n";
+import { packageMarkKey } from "../../../features/settings/src/agent-packages.ts";
 import { workLabel } from "../../../ui/src/lib/workLabel.ts";
 import { type createDeskStrip, type createDeskStrip as T_createDeskStrip, type createWorkspaceSession } from "../../../features/projects/src";
 import { type default as AgentProfileScreen } from "../../../features/projects/src/screens/AgentProfile";
@@ -54,17 +56,24 @@ export function createPanelDeChatParts(deps: PanelDeChatPartsDeps) {
     }}</Show>;
     return ubicacion;
   };
+  /** La marca de su paquete («Danil Business»), solo para un paquete conocido; la dice el selector de ícono. */
+  const packageMark = (pkg: string | null | undefined) => {
+    const key = packageMarkKey(pkg);
+    return key ? t(`settings.${key}`) : null;
+  };
   const perfilDePanelDeChat = (pp: {
     sesion: string | null;
     /** El proyecto de esa tarea. `null` en la ventana en blanco, que no tiene. */
     proyecto?: string | null;
     soloLectura?: boolean;
-  }, { proyectoDeLaCelda, estadoDelEncargado, cellProfile, chatBackground, setViewingProfile, handlerPolicy }: ReturnType<typeof estadoDePanelDeChat>) => (e: Accessor<HandlerDefinition>) => (
+  }, { proyectoDeLaCelda, estadoDelEncargado, cellProfile, iconoDeLaCelda, chatBackground, setViewingProfile, handlerPolicy }: ReturnType<typeof estadoDePanelDeChat>) => (e: Accessor<HandlerDefinition>) => (
         <LazyPart><AgentProfile
           project={proyectoDeLaCelda()?.id ?? ""} createFreeRouterConsent={createFreeRouterConsent}
           agent={e()}
-          profile={cellProfile()}
+          profile={{ ...cellProfile(), icon: iconoDeLaCelda() }}
           handlerPolicy={handlerPolicy()}
+          packageMark={packageMark(e().package)}
+          machine={pp.sesion ? filaDe(pp.sesion)?.machine : (draftMachine() ?? (capabilities().nativeWindow ? null : rememberedRunOn(workspaceActivo())))}
           status={estadoDelEncargado()}
           background={chatBackground() ?? null}
           superficies={superficies() ?? []}

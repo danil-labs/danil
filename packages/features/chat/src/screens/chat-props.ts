@@ -80,14 +80,10 @@ export type ChatProps = {
   /** Cómo se le llama y con qué cara, si eligió otras en su perfil. */
   chatName?: string | null;
   chatDescription?: string | null;
-  chatBody?: string | null;
-  /** El agente de la tarea: su animación es el indicador del trabajo en curso. */
-  workAgent?: string | null;
-  /** Ruta de su imagen propia. Gana al cuerpo. */
-  chatAvatar?: string | null;
-  /** La cara que eligió cada encargado que firma o recibe un mensaje. */
-  bodyOf?: (name: string) => string | null;
-  avatarOf?: (name: string) => string | null;
+  /** Su ícono (`icon` del motor); sin él, el avatar pinta el respaldo. */
+  chatIcon?: string | null;
+  /** El ícono de cada encargado que firma o recibe un mensaje. */
+  iconOf?: (name: string) => string | null | undefined;
   /** Su fondo, ya leído como `data:` URI, y cuánto lo tapa el velo. */
   /** Abre su perfil en esta misma pestaña. Sin él, la cabecera no es un botón. */
   onOpenProfile?: () => void;
@@ -377,7 +373,7 @@ export type ChatProps = {
   onAdjuntos: (rutas: string[]) => void;
   onAgregarAdjuntos: (rutas: string[]) => Promise<void>;
   cola: ColaDeMensajesProps;
-  renderAvatar: (props: { name: string; status: HandlerStatus; body?: string | null; avatar?: string | null; size?: number; class?: string }) => JSX.Element;
+  renderAvatar: (props: { name: string; status: HandlerStatus; icon?: string | null; size?: number; class?: string }) => JSX.Element;
   renderPdf: (props: { base64: string; name: string }) => JSX.Element;
   createFreeRouterConsent: CreateFreeRouterConsent;
   machineOf: MachineOf;

@@ -3,6 +3,9 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
+  "scripts": {
+    "agent-icons:manifest": "node --experimental-strip-types scripts/agent-icons-manifest.ts"
+  },
   "dependencies": {
     "@kobalte/core": "^0.13.13",
     "@tauri-apps/api": "^2.12.4",
