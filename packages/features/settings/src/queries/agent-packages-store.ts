@@ -1,4 +1,4 @@
-import { createEffect, createSignal, on, onCleanup, untrack } from "solid-js";
+import { createEffect, createMemo, createSignal, on, onCleanup, untrack } from "solid-js";
 import { acquireAgentPackages, type AgentPackagesSnapshot } from "./agent-packages-controller.ts";
 import type { PackagesScope } from "./agent-packages.ts";
 
@@ -34,13 +34,15 @@ export function createAgentPackages(scope: () => PackagesScope | null) {
     setSnapshot(controller.get());
   }));
   const reload = () => held?.controller.reload();
+  // Por identidad: un aviso o las descripciones no hacen recalcular a quien solo lee la vista.
+  const view = createMemo(() => snapshot().view);
   window.addEventListener("harness:workspace", reload);
   onCleanup(() => {
     drop();
     window.removeEventListener("harness:workspace", reload);
   });
   return {
-    view: () => snapshot().view,
+    view,
     role: () => scope()?.role,
     installing: () => snapshot().installing,
     notice: () => snapshot().notice,
