@@ -18,7 +18,7 @@ import AgentPackages from "./AgentPackages";
 import { createAgentPackages } from "../queries/agent-packages-store";
 import { createWorkspaceRole } from "../queries/workspace-role";
 import { resolveAccountGroup } from "../model/account-plan";
-import { agentEntryKey, agentLabelKey, agentOrigin, AGENT_PACKAGES, agentShadowedBy, describeAlsoIn, isKnownPackage, packageMarkKey, resolveAgentsInContext, type AgentOrigin, type LeveledAgent, type MachinePackageAgent, type MergedAgent } from "../model/agent-packages";
+import { agentEntryKey, agentLabelKey, agentOrigin, agentProject, AGENT_PACKAGES, agentShadowedBy, describeAlsoIn, isKnownPackage, packageMarkKey, resolveAgentsInContext, type AgentOrigin, type LeveledAgent, type MachinePackageAgent, type MergedAgent } from "../model/agent-packages";
 import type { SesionesDeAjustes } from "../model/sessions-port";
 import type { PackagesScope } from "../queries/agent-packages";
 import { SettingsPanel, SettingsRow, SettingsSection } from "../../../../ui/src/SettingsLayout";
@@ -35,16 +35,13 @@ type Fila = { id: string; origin: AgentOrigin | null; shadowedBy: AgentOrigin | 
  */
 function filasDelCatalogo(catalog: CatalogoDeAgentes): Fila[] {
   const rows = new Map<string, Fila>();
-  const add = (own: boolean, project: string | null, row: { agent: HandlerDefinition; profile: AgentProfile; folders: string[] }) => {
+  const add = (own: boolean, listedIn: string | null, row: { agent: HandlerDefinition; profile: AgentProfile; folders: string[] }) => {
     const origin = agentOrigin(row.agent);
+    const project = agentProject(row.agent, listedIn);
     const id = agentEntryKey(origin, row.agent.name, project);
-    if (!rows.has(id)) rows.set(id, { id, origin, shadowedBy: agentShadowedBy(row.agent), project: origin === "workspace" ? null : project, own, agent: row.agent, profile: row.profile, folders: row.folders });
+    if (!rows.has(id)) rows.set(id, { id, origin, shadowedBy: agentShadowedBy(row.agent), project, own, agent: row.agent, profile: row.profile, folders: row.folders });
   };
-  for (const row of catalog.own) {
-    const scope = row.agent.own_scope;
-    if (scope?.kind === "project") add(true, scope.id, row);
-    else add(true, row.folders[0] ?? null, row);
-  }
+  for (const row of catalog.own) add(true, row.folders[0] ?? null, row);
   // El catálogo del repositorio es el nivel `repo` por su fuente, traiga o no `own_scope`: uno por carpeta.
   for (const row of catalog.repository ?? []) {
     const agent = { ...row.agent, level: row.agent.level ?? "repo" as const };

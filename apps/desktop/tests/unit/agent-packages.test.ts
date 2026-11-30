@@ -3,8 +3,10 @@ import test from "node:test";
 import { acquireAgentPackages, agentPackagesController, SEED_ATTEMPTS } from "../../../../packages/features/settings/src/agent-packages.ts";
 import {
   agentDescription,
+  agentEntryKey,
   agentLabelKey,
   agentOrigin,
+  agentProject,
   agentsOf,
   BUSINESS_AGENT_PACKAGE,
   describeAlsoIn,
@@ -16,6 +18,7 @@ import {
   resolveAgentsInContext,
   sharedSkills,
   versionOf,
+  winnersIn,
 } from "../../../../packages/features/settings/src/model/agent-packages.ts";
 import { installAgentPackage, loadAgentPackages, type PackagesScope } from "../../../../packages/features/settings/src/queries/agent-packages.ts";
 import {
@@ -398,4 +401,21 @@ test("agent levels with the engine's real HandlerDefinition shape (list_agents /
 test("resolveAgentsInContext: a machine agent with an unknown level is not replaced by its account copy", () => {
   const merged = resolveAgentsInContext([{ name: "rh", origin: null, shadowedBy: null, package: null, project: null, item: "machine:rh" }], [{ name: "rh", package: "business" }], {});
   assert.deepEqual(merged.map((m) => [m.item, m.pendingSync]), [["machine:rh", false]]);
+});
+
+test("agentProject: one rule for the folder of an entry — none for workspace, own_scope.id for project, else where it was listed", () => {
+  assert.equal(agentProject({ own_scope: { kind: "workspace" } }, "A"), null);
+  assert.equal(agentProject({ own_scope: { kind: "project", id: "P" } }, "A"), "P");
+  assert.equal(agentProject({ own_scope: { kind: "project" } }, "A"), "A", "without an id, the folder that lists it");
+  assert.equal(agentProject({ own_scope: null }, "A"), "A");
+  assert.equal(agentProject({ own_scope: null }, ""), null);
+  assert.equal(agentProject({ level: "workspace", own_scope: null }, "A"), null, "the engine level wins");
+});
+
+test("winnersIn: a folder's status and launch belong to the entry that wins there", () => {
+  const inA = [entry("ventas", "repo", "A"), entry("ventas", "workspace"), entry("mio", "workspace")];
+  assert.deepEqual([...winnersIn(inA, "A")].sort(), [agentEntryKey("repo", "ventas", "A"), agentEntryKey("workspace", "mio", null)].sort());
+  assert.deepEqual([...winnersIn([entry("ventas", "workspace")], "B")], [agentEntryKey("workspace", "ventas", null)]);
+  assert.equal(agentEntryKey("workspace", "x", "A"), agentEntryKey("workspace", "x", null), "a workspace entry is the same in every folder");
+  assert.notEqual(agentEntryKey("repo", "x", "A"), agentEntryKey("repo", "x", "B"), "repo entries of two folders never merge");
 });

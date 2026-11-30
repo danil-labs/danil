@@ -213,6 +213,16 @@ export function agentOrigin(agent: { level?: unknown; own?: unknown; own_scope?:
   return kind === "workspace" || kind === "project" ? kind : null;
 }
 
+/**
+ * La carpeta de una entrada (la única regla, para todas las superficies): ninguna si es del workspace (es de
+ * todas); la de su `own_scope.id` si es de un proyecto; si no, la carpeta en que se listó (`listedIn`).
+ */
+export function agentProject(agent: { level?: unknown; own?: unknown; own_scope?: { kind?: unknown; id?: unknown } | null }, listedIn: string | null): string | null {
+  if (agentOrigin(agent) === "workspace") return null;
+  const id = agent.own_scope?.kind === "project" ? agent.own_scope.id : null;
+  return typeof id === "string" && id ? id : listedIn || null;
+}
+
 /** El nivel que gana el nombre según el motor (`shadowed_by`); `null` si no lo dice. */
 export const agentShadowedBy = (agent: { shadowed_by?: unknown }): AgentOrigin | null =>
   isOrigin(agent.shadowed_by) ? agent.shadowed_by : null;
@@ -221,7 +231,7 @@ export const agentShadowedBy = (agent: { shadowed_by?: unknown }): AgentOrigin |
  * La identidad de una entrada de la lista: el mismo nombre en dos niveles son dos entradas, y uno de
  * repo o de proyecto de dos carpetas también (`project`); uno del workspace es el mismo en todas.
  */
-export const agentEntryKey = (origin: AgentOrigin | null, name: string, project: string | null = null) =>
+export const agentEntryKey = (origin: AgentOrigin | null, name: string, project: string | null) =>
   `${origin ?? "?"}\u0000${origin === "workspace" ? "" : project ?? ""}\u0000${name}`;
 
 /**
@@ -305,7 +315,7 @@ export function resolveAgentsInContext<T>(listed: readonly LeveledAgent<T>[], ac
   const keys = new Set(machine.map((entry) => agentEntryKey(entry.origin, entry.name, entry.project)));
   // Uno que la máquina ya lista en el workspace (o en un nivel desconocido) no se añade: ya lo tiene.
   const pending = account
-    .filter((agent) => !keys.has(agentEntryKey("workspace", agent.name)) && !machine.some((entry) => entry.origin === null && entry.name === agent.name))
+    .filter((agent) => !keys.has(agentEntryKey("workspace", agent.name, null)) && !machine.some((entry) => entry.origin === null && entry.name === agent.name))
     .map((agent): LeveledAgent<T | null> => ({ name: agent.name, origin: "workspace", shadowedBy: null, package: agent.package, project: null, item: null }));
   return resolveLevels<T | null>([...machine, ...pending]).map(({ winner, losers }) => ({
     name: winner.name,
@@ -316,6 +326,15 @@ export function resolveAgentsInContext<T>(listed: readonly LeveledAgent<T>[], ac
     pendingSync: winner.item === null,
     alsoIn: losers.map((other) => ({ origin: other.origin, package: other.package })),
   }));
+}
+
+/**
+ * Las entradas que ganan en el contexto de una carpeta (`""` o `null`: sin carpeta), por su `agentEntryKey`. Lo
+ * que la máquina dice de esa carpeta por nombre (estado, tareas en vivo) y lanzar ahí son de la que gana: en A,
+ * el `ventas` de su repo; el del workspace no se suma ni se lanza en A.
+ */
+export function winnersIn<T>(entries: readonly LeveledAgent<T>[], project: string | null): Set<string> {
+  return new Set(resolveAgentsInContext(entries, [], { project }).map((entry) => agentEntryKey(entry.origin, entry.name, entry.project)));
 }
 
 /** La clave de la marca de un paquete conocido («Danil Business»); `null` si no hay tarjeta para él. */

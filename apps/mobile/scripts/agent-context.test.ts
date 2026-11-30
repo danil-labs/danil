@@ -18,6 +18,8 @@ const host = {
     if (command === "list_projects") value = [{ id: "A" }, { id: "B" }];
     if (command === "list_agents") value = { agents: args.project === "A" ? [repoVentas, repoQa, workspaceVentas] : [workspaceVentas] };
     if (command === "list_agent_profiles") value = {};
+    // En A, el `ventas` que trabaja es el del repo (el que gana ahí).
+    if (command === "list_agent_status") value = args.project === "A" ? [{ name: "ventas", status: "working", minutes_since_last_turn: 0, live_tasks: 2 }] : [];
     return { value, cachedAt: null };
   },
 } as unknown as Host;
@@ -36,4 +38,13 @@ test("/m: snapshotOf keeps a repo agent in its folder, and agentsInContext resol
   const b = agentsInContext(agents, [], "B");
   assert.deepEqual(b.map((x) => [x.name, x.origin, x.package]), [["ventas", "workspace", "business"]], "A's repo agent never affects B");
   assert.ok(b[0].places.some((p) => p.folder === "B"), "and the workspace one is available in B");
+
+  // Lanzar sale de `places`: el `ventas` del workspace nunca se lanza en A (ahí gana el del repo), y lo que
+  // A dice de «ventas» (estado, tareas en vivo) es del repo, no del workspace que se ve en B y sin carpeta.
+  const workspaceOne = agents.find((x) => x.name === "ventas" && x.origin === "workspace")!;
+  const repoOne = agents.find((x) => x.name === "ventas" && x.origin === "repo")!;
+  assert.deepEqual(workspaceOne.places.map((p) => p.folder).sort(), ["", "B"]);
+  assert.deepEqual(repoOne.places.map((p) => p.folder), ["A"]);
+  assert.deepEqual([workspaceOne.status, workspaceOne.liveTasks], ["asleep", 0]);
+  assert.deepEqual([repoOne.status, repoOne.liveTasks], ["working", 2]);
 });

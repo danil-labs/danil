@@ -43,7 +43,7 @@ import type {
 } from "@terminus/protocol";
 import { type HistoryRead, readDetailText, readVisualHtml, type VisualPart, type VisualWhole, VISUAL_FILE, VISUAL_TREE } from "@terminus/chat";
 import { readTreeFile, sessionModelArgs, type TreePart } from "@terminus/protocol";
-import { agentEntryKey, agentOrigin, agentShadowedBy, resolveAgentsInContext, type AgentOrigin, type LeveledAgent, type RepoAgent } from "../../../../packages/features/settings/src/agent-packages.ts";
+import { agentEntryKey, agentOrigin, agentProject, agentShadowedBy, resolveAgentsInContext, winnersIn, type AgentOrigin, type LeveledAgent, type RepoAgent } from "../../../../packages/features/settings/src/agent-packages.ts";
 import { arrangeSpaces, spaceOrder, type AccountWorkspace, groupWorkspaces, linkedAttention, onlyLinked, registryProjects, withRegistry } from "@terminus/computers";
 import {
   ATTACHMENT_MIMES,
@@ -328,36 +328,41 @@ export async function snapshotOf(host: Host, workspace: string): Promise<HostSna
 
   const agents = new Map<string, Agent>();
   for (const { project, agents: list, status } of perFolder) {
-    for (const a of list) {
-      const s = status.find((x) => x.name === a.name);
-      const origin = agentOrigin(a);
-      // Uno de repo o de proyecto es de su carpeta; uno del workspace es el mismo en todas.
-      const scope = a.own_scope;
-      const agentProject = origin === "workspace" ? null : (scope?.kind === "project" && typeof scope.id === "string" ? scope.id : null) ?? (project || null);
-      const key = agentEntryKey(origin, a.name, agentProject);
+    // Una entrada por (nivel, carpeta, nombre) y las que ganan en el contexto de esta carpeta: el estado de la
+    // carpeta (por nombre) y su lugar (`places`, donde se puede lanzar) son solo de la que gana ahí.
+    const entries = list.map((a): LeveledAgent<typeof a> => ({ name: a.name, origin: agentOrigin(a), shadowedBy: agentShadowedBy(a), package: typeof a.package === "string" ? a.package : null, project: agentProject(a, project || null), item: a }));
+    const wins = winnersIn(entries, project || null);
+    for (const entry of entries) {
+      const a = entry.item;
+      const key = agentEntryKey(entry.origin, entry.name, entry.project);
+      const here = wins.has(key);
+      const s = here ? status.find((x) => x.name === a.name) : undefined;
+      const places = here ? [{ host: host.id, folder: project, body: a.body, avatar: a.avatar }] : [];
       const known = agents.get(key);
       if (known) {
-        known.places.push({ host: host.id, folder: project, body: a.body, avatar: a.avatar });
+        known.places.push(...places);
         known.liveTasks += s?.live_tasks ?? 0;
         if (s && rank(s.status) < rank(known.status)) known.status = s.status;
         known.workspace ||= a.workspace;
         known.displayName ??= a.displayName;
+        known.body ??= here ? a.body : null;
+        known.avatar ??= here ? a.avatar : null;
       } else {
         agents.set(key, {
           name: a.name,
-          origin,
-          project: agentProject,
-          shadowedBy: agentShadowedBy(a),
-          package: typeof a.package === "string" ? a.package : null,
+          origin: entry.origin,
+          project: entry.project,
+          shadowedBy: entry.shadowedBy,
+          package: entry.package,
           description: a.description ?? null,
-          body: a.body,
-          avatar: a.avatar,
+          body: here ? a.body : null,
+          avatar: here ? a.avatar : null,
           displayName: a.displayName,
           workspace: a.workspace,
           status: s?.status ?? "asleep",
           liveTasks: s?.live_tasks ?? 0,
           minutesSinceLastTurn: s?.minutes_since_last_turn ?? null,
-          places: [{ host: host.id, folder: project, body: a.body, avatar: a.avatar }],
+          places,
         });
       }
     }

@@ -25,7 +25,8 @@ const responses = {
   list_live_sessions: ({ project }) => (project === "A" ? [task("ta")] : project === "B" ? [task("tb")] : []),
   // Como el motor: los del workspace en todas las carpetas; los del repo de A solo en A.
   list_agents: ({ project }) => ({ agents: project === "A" ? [...REPO_A, ...WORKSPACE] : WORKSPACE, rechazados: [] }),
-  list_agent_status: [],
+  // En A trabaja el `ventas` de su repo (el que gana ahí); el del workspace está quieto.
+  list_agent_status: ({ project }) => (project === "A" ? [{ name: "ventas", status: "working", minutes_since_last_turn: 0, live_tasks: 2 }] : []),
   list_agent_profiles: {},
 };
 
@@ -40,6 +41,7 @@ test("«Tus agentes»: workspace only without a project; folder A's repo «venta
   const doc = app.w.document;
   const faces = () => [...doc.querySelectorAll("[data-dock-agent]")];
   const shown = () => faces().map((f) => `${f.dataset.dockAgent}:${f.querySelector("[data-dock-origin]")?.dataset.dockOrigin ?? "?"}`).sort();
+  const working = (name) => /Trabajando/.test(faces().find((f) => f.dataset.dockAgent === name)?.getAttribute("aria-label") ?? "");
   const open = async (folder) => {
     assert.ok(await until(() => doc.querySelector(`[data-folder-group="${folder}"] [data-folder-open]`)), `folder ${folder} has its header`);
     doc.querySelector(`[data-folder-group="${folder}"] [data-folder-open]`).click();
@@ -54,12 +56,15 @@ test("«Tus agentes»: workspace only without a project; folder A's repo «venta
   }
   assert.ok(await until(() => shown().includes("mio:workspace")), `the dock loads: ${shown()}`);
   assert.deepEqual(shown(), ["mio:workspace", "ventas:workspace"], "without a project only workspace agents (no repo agent of any folder)");
+  assert.equal(working("ventas"), false, "what A says about «ventas» is its repo agent, not the workspace one");
 
   await open("A");
   assert.ok(await until(() => shown().includes("qa:repo")), `A's repo agents show up: ${shown()}`);
   assert.deepEqual(shown(), ["mio:workspace", "qa:repo", "ventas:repo"], "in A its repo «ventas» shadows the workspace one (one card)");
+  assert.ok(await until(() => working("ventas")), "and it is the one working in A");
 
   await open("B");
   assert.ok(await until(() => !shown().includes("qa:repo")), `A's agents leave in B: ${shown()}`);
   assert.deepEqual(shown(), ["mio:workspace", "ventas:workspace"], "A's repo agent never affects B");
+  assert.equal(working("ventas"), false, "nor its status");
 });
