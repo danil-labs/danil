@@ -10,6 +10,7 @@ type Reply = { status: number; body?: unknown };
 async function readContextWorkspaces(
   sessions: Pick<WebSessionCommands, "handle">,
   context: string,
+  org: string,
 ): Promise<readonly Row[] | null> {
   const rows: Row[] = [];
   const seen = new Set<string>();
@@ -23,7 +24,8 @@ async function readContextWorkspaces(
     if (!reply || reply.status !== 200) return null;
     const body = reply.body as { items?: unknown; next_cursor?: unknown } | null;
     if (!Array.isArray(body?.items)) return null;
-    for (const raw of body.items as Array<{ id?: unknown; name?: unknown; engine_workspace_id?: unknown }>) {
+    for (const raw of body.items as Array<{ id?: unknown; org?: unknown; name?: unknown; engine_workspace_id?: unknown }>) {
+      if (typeof raw?.org === "string" && raw.org && raw.org !== org) continue;
       if (typeof raw?.engine_workspace_id === "string" && raw.engine_workspace_id) {
         rows.push({
           id: raw.engine_workspace_id,
@@ -54,9 +56,9 @@ export function webRailCatalog(sessions: Pick<WebSessionCommands, "handle">) {
   async function readPerContext() {
     const status = (await sessions.handle("danil_session_status").catch(() => null)) as WebSessionStatus | null;
     if (!status || status.state !== "connected") return;
-    const contexts = status.sessions.flatMap((f) => f.contexts.map((c) => c.context_id));
+    const contexts = status.sessions.flatMap((f) => f.contexts.map((c) => ({ context: c.context_id, org: c.org })));
     const entries = await Promise.all(
-      contexts.map(async (context) => [context, await readContextWorkspaces(sessions, context)] as const),
+      contexts.map(async ({ context, org }) => [context, await readContextWorkspaces(sessions, context, org)] as const),
     );
     const next = new Map<string, readonly Row[] | null>();
     for (const [context, rows] of entries) {

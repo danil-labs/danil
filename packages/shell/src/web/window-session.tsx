@@ -122,6 +122,7 @@ export function startWindow(options: WebSessionDeployment, root: HTMLElement) {
           if (stopped) return;
           if (lifetime.signal.aborted) lifetime = new AbortController();
           mounted = false;
+          embedOrgsSynced = false;
           setSignedOut(false);
           setPreparing(false);
           setError('');
@@ -193,11 +194,42 @@ export function startWindow(options: WebSessionDeployment, root: HTMLElement) {
       const body = reply?.status === 200 ? reply.body : null;
       return { id: family.sub, name: typeof body?.name === 'string' ? body.name : family.email ?? '', email: typeof body?.email === 'string' ? body.email : family.email, workspace: null, organizations: active.groups(status).filter(g => g.sub === family.sub).map(g => ({ id: g.org, name: g.name, type: g.personal ? 'personal' : null })), active_organization_id: first?.org ?? null };
     }
+    let embedOrgsSynced = false;
+    async function syncEmbedOrganizations(status: WebSessionStatus): Promise<WebSessionStatus> {
+      if (!isEmbedHost() || embedOrgsSynced || !status.sessions.length) return status;
+      embedOrgsSynced = true;
+      const primary = status.sessions[0]!;
+      const existing = new Set(status.sessions.flatMap(f => f.contexts.map(c => c.org)));
+      const orgsRes = await plain.call('identity/organizations').catch(() => null);
+      if (!orgsRes) return status;
+      const orgsBody = (await orgsRes.json().catch(() => null)) as { items?: Array<{ id?: unknown; status?: unknown }> } | null;
+      const missing = (Array.isArray(orgsBody?.items) ? orgsBody.items : []).flatMap(o => {
+        const id = typeof o?.id === 'string' && /^org_[A-Za-z0-9]+$/.test(o.id) ? o.id : null;
+        const st = typeof o?.status === 'string' ? o.status.trim().toLowerCase() : '';
+        if (!id || existing.has(id) || st === 'blocked' || st === 'suspended' || st === 'terminated') return [];
+        return [id];
+      });
+      if (!missing.length) return status;
+      const results = await Promise.allSettled(
+        missing.map(organization =>
+          plain.mutation('identity/contexts', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'Idempotency-Key': crypto.randomUUID() },
+            body: JSON.stringify({ organization, session_id: primary.family }),
+          }),
+        ),
+      );
+      if (!results.some(r => r.status === 'fulfilled')) return status;
+      sessions.invalidate();
+      return (await sessions.handle('danil_session_status')) as WebSessionStatus;
+    }
     async function load() {
       if (gone() || mounted) return;
       setError('');
       try {
-        const [status, capabilities] = await Promise.all([sessions.handle('danil_session_status') as Promise<WebSessionStatus>, readCapabilities(plain).catch(() => caps())]);
+        let [status, capabilities] = await Promise.all([sessions.handle('danil_session_status') as Promise<WebSessionStatus>, readCapabilities(plain).catch(() => caps())]);
+        if (gone() || status.state !== 'connected') return;
+        status = await syncEmbedOrganizations(status);
         if (gone() || status.state !== 'connected') return;
         setCaps(capabilities);
         if (!status.sessions.length) throw new PlatformSessionError(503, null);

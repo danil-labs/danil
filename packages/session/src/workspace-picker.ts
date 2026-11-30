@@ -109,11 +109,14 @@ export function webWorkspacePicker(transport: EdgeTransport, options: { details?
     };
     const rows: PickerRow[] = [];
     const organizations: PickerOrg[] = [];
+    const admittedOrgs = new Set<string>();
     let partial = false;
-    for (const f of Array.isArray(body?.items) ? body.items : []) {
+    const families = Array.isArray(body?.items) ? body.items : [];
+    for (const f of families) {
       if (!f.session_id || !f.sub) continue;
       for (const c of Array.isArray(f.contexts) ? f.contexts : []) {
         if (!c.org) continue;
+        admittedOrgs.add(c.org);
         const more = options.details?.(f.session_id, c.org);
         const contextId = c.context_id ?? null;
         let listed: Array<{ account_id: string; engine_workspace_id?: string | null; name: string }> | null = null;
@@ -125,10 +128,12 @@ export function webWorkspacePicker(transport: EdgeTransport, options: { details?
             do {
               const path = workspacesPagePath(cursor).replace(/^\/v1\//, "");
               const page = (await (await transport.call(path, { headers: { "X-Danil-Session": contextId } })).json()) as {
-                items?: Array<{ id?: unknown; name?: unknown; engine_workspace_id?: unknown }>;
+                items?: Array<{ id?: unknown; org?: unknown; name?: unknown; engine_workspace_id?: unknown }>;
                 next_cursor?: unknown;
               };
               for (const item of Array.isArray(page?.items) ? page.items : []) {
+                // `GET /v1/workspaces` devuelve filas de todas las membresías; filtra estrictamente por la org del contexto.
+                if (typeof item?.org === "string" && item.org && item.org !== c.org) continue;
                 const parsedId = workspaceId.safeParse(item?.id);
                 if (!parsedId.success) continue;
                 acc.push({
@@ -174,6 +179,36 @@ export function webWorkspacePicker(transport: EdgeTransport, options: { details?
             });
           }
         }
+      }
+    }
+    // Incluye las demás organizaciones activas de la cuenta para que el «+» ofrezca «Habilitar acceso» y las admita por contexto propio.
+    const primary = families.find((f) => f.session_id && f.sub);
+    if (primary?.session_id && primary.sub) {
+      try {
+        const orgsBody = (await (await transport.call("identity/organizations")).json()) as {
+          items?: Array<{ id?: unknown; name?: unknown; plan?: unknown; role?: unknown; type?: unknown; status?: unknown }>;
+        };
+        for (const o of Array.isArray(orgsBody?.items) ? orgsBody.items : []) {
+          const orgId = typeof o?.id === "string" && o.id ? o.id : null;
+          if (!orgId || admittedOrgs.has(orgId)) continue;
+          admittedOrgs.add(orgId);
+          organizations.push({
+            session: primary.session_id,
+            sub: primary.sub,
+            email: primary.email ?? "",
+            org: orgId,
+            organization: organizationName(orgId, typeof o.name === "string" ? o.name : null),
+            context: null,
+            admission_required: true,
+            catalog_state: "listed",
+            plan: typeof o.plan === "string" ? o.plan : null,
+            role: typeof o.role === "string" ? o.role : null,
+            personal: o.type === "personal",
+            status: typeof o.status === "string" ? o.status : null,
+          });
+        }
+      } catch {
+        partial = true;
       }
     }
     return { rows, organizations, partial };
