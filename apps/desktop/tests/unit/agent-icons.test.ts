@@ -6,6 +6,7 @@ import { ASTRO_BODIES, type AstroNode } from "../../../../packages/ui/src/astro.
 import { AGENT_FACES, agentFaceInk, agentFaceMotion, agentMosaicCells, ensureAgentMosaic } from "../../../../packages/ui/src/agentFaces.ts";
 import { AGENT_FACE_SHAPES } from "../../../../packages/ui/src/agentFacesData.ts";
 import { AGENT_ICONS, AGENT_ICONS_VERSION, agentIcon, agentIconId, isAgentFace } from "../../../../packages/ui/src/agentIcons.ts";
+import { agentConfigIcon, declaredIcon } from "../../../../packages/features/settings/src/model/agent-packages.ts";
 
 const REPO = new URL("../../../../", import.meta.url);
 const CSS = readFileSync(new URL("packages/ui/src/styles/global.css", REPO), "utf8");
@@ -57,6 +58,22 @@ test("the avatar paints the icon the engine returns for the agent, else the usua
   }
   // Un agente propio con nombre de función no recibe una cara por su nombre.
   for (const name of ["ventas", "direccion", "diseno", "finanzas", "rh", "business/ventas"]) assert.ok(!isAgentFace(agentIcon(name, null)), name);
+});
+
+test("agent.json declares the icon in extensions.danil.icon; anything else is no icon", () => {
+  assert.equal(agentConfigIcon(JSON.stringify({ extensions: { danil: { version: 1, icon: "cloud" } } })), "cloud");
+  assert.equal(agentConfigIcon(JSON.stringify({ extensions: { danil: { icon: " heart " } } })), "heart");
+  for (const text of [JSON.stringify({ danil: { icon: "cloud" } }), JSON.stringify({ extensions: { danil: { icon: 3 } } }), JSON.stringify({ extensions: {} }), "{", "", null])
+    assert.equal(agentConfigIcon(text), null, String(text));
+});
+
+test("one rule for every surface: the engine's icon, else the account's agent.json, never for a repo or project agent", () => {
+  assert.equal(declaredIcon("comet", "cloud", "workspace"), "comet", "the engine wins when it sends one");
+  assert.equal(declaredIcon(null, "cloud", "workspace"), "cloud", "without it, the account's agent.json");
+  assert.equal(declaredIcon(undefined, "cloud", null), "cloud", "an agent only the account knows (no machine)");
+  assert.equal(declaredIcon(null, "cloud", "repo"), null, "a repo agent with the same name does not take the workspace one's icon");
+  assert.equal(declaredIcon(null, "cloud", "project"), null);
+  assert.equal(declaredIcon("", null, "workspace"), null);
 });
 
 test("the id list outside the front is generated from the registry and up to date", () => {

@@ -80,7 +80,8 @@ export function AgentAvatar({ name, size = 32, host, folder, working = false }: 
   // En una carpeta, el agente de ese contexto (uno de su repo tapa al del workspace); sin ella, el del workspace.
   const agent = (folder ? agentsIn(folder) : snapshot?.agents ?? []).find((a) => a.name === name && (!host || a.places.some((p) => p.host === host && (folder === undefined || p.folder === folder))));
   const appearance = host ? agent?.places.find((p) => p.host === host && (folder === undefined || p.folder === folder)) : agent;
-  const icon = agentIcon(name, appearance?.icon);
+  // El lugar trae el ícono del motor en esa máquina; el agente, el resuelto con su `agent.json` de la cuenta.
+  const icon = agentIcon(name, appearance?.icon || agent?.icon);
   const face = isAgentFace(icon) ? icon : null;
   const body = (face ? "planet" : icon) as AstroBody;
   const dark = useTheme().dark;
