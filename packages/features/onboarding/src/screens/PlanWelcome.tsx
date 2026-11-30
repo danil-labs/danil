@@ -17,9 +17,9 @@ const validName = (value: string) => {
   const name = value.normalize("NFC").trim();
   return name.length > 0 && [...name].length <= NAME_MAX && !/[\u0000-\u001f\u007f-\u009f<>]/u.test(name);
 };
-/** Identity (`POST /v1/identity/organizations/{org}/name`) colapsa espacios y pide de 2 a 80 caracteres. */
-const orgNameOf = (value: string) => value.normalize("NFC").trim().replace(/\s+/g, " ");
-const validOrgName = (value: string) => validName(value) && [...orgNameOf(value)].length >= 2;
+/** Identity (`POST /v1/identity/organizations/{org}/name`, `normalizeReservationName`): NFC, trim, 1 a 80 caracteres. */
+const orgNameOf = (value: string) => value.normalize("NFC").trim();
+const validOrgName = validName;
 
 /**
  * Lo que ve la persona al volver del pago (regla 6 y 7 de Alejandro, 2026-11-30):
