@@ -21,6 +21,12 @@ export type DockAgent = {
   liveTasks: number;
   /** Para «Despierto · {n} min». */
   minutesSinceLastTurn?: number | null;
+  /** El paquete que lo instaló (`business`…): es un agente del workspace como cualquier otro, con su marca. */
+  package?: string | null;
+  /** Su nivel: `repo`, `project` o `workspace` (los tres son el mismo tipo de agente). */
+  origin?: "repo" | "project" | "workspace";
+  /** El mismo nombre en niveles que este tapa (repo > proyecto > workspace): van en su detalle. */
+  alsoIn?: readonly { origin: "repo" | "project" | "workspace"; package: string | null }[];
 };
 
 const RANK: Record<AgentPresence, number> = { working: 0, awake: 1, asleep: 2 };

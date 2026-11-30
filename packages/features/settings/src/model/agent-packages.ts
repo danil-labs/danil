@@ -166,3 +166,101 @@ export function packageAgentNames(row: PackageRow, machine: readonly MachinePack
 
 /** La fila de un paquete antes de leer el repo (o si no se puede): lo de su plantilla. */
 export const templateRow = (pkg: AgentPackage): PackageRow => ({ pkg, state: { kind: "not_installed" }, paths: [] });
+
+/** Un agente del repo `.agents/` del workspace en la cuenta y el paquete que lo trajo (`null`: propio). */
+export type RepoAgent = { name: string; package: string | null };
+
+/**
+ * Todos los agentes del repo `.agents/` (`.agents/agents/<nombre>/agent.md`), con el paquete que
+ * los declara en el manifiesto o que se detectó instalado. Son agentes del workspace como cualquier
+ * otro: el paquete solo los instaló.
+ */
+export function repoAgents(paths: readonly string[], rows: readonly PackageRow[], manifest: Record<string, InstalledEntry>): RepoAgent[] {
+  const out: RepoAgent[] = [];
+  for (const path of paths) {
+    const match = /^\.agents\/agents\/([^/]+)\/agent\.md$/.exec(path);
+    if (!match) continue;
+    const name = match[1];
+    const fromRow = rows.find((row) => row.state.kind === "installed" && row.state.agents.includes(name))?.pkg.name;
+    const fromManifest = Object.entries(manifest).find(([, entry]) => entry.agents.includes(name))?.[0];
+    out.push({ name, package: fromRow ?? fromManifest ?? null });
+  }
+  return out;
+}
+
+/**
+ * Los agentes del repo `.agents/` de la cuenta (nivel `workspace`) que la máquina todavía no lista en
+ * ese nivel. `listed`: las claves `agentEntryKey` de lo que lista; el mismo nombre en otro nivel no lo tapa.
+ */
+export const repoAgentsMissingFrom = (repo: readonly RepoAgent[], listed: Iterable<string>): RepoAgent[] => {
+  const keys = new Set(listed);
+  return repo.filter((agent) => !keys.has(agentEntryKey("workspace", agent.name)));
+};
+
+/**
+ * Los tres niveles de agentes (Alejandro, 2026-11-30), todos del mismo tipo y listados juntos:
+ * `repo` (`.agents/` del repositorio o carpeta), `project` (instalados para el proyecto vía Artifacts)
+ * y `workspace` (instalados para todo el workspace vía Artifacts, p. ej. Danil Business).
+ */
+export type AgentOrigin = "repo" | "project" | "workspace";
+const ORIGINS: readonly AgentOrigin[] = ["repo", "project", "workspace"];
+const isOrigin = (value: unknown): value is AgentOrigin => ORIGINS.includes(value as AgentOrigin);
+
+/**
+ * El nivel de un agente que lista la máquina. Manda el del motor (contrato propuesto, aún no existe):
+ * `level`, o `origin` solo si trae uno de los tres valores (hoy `origin` es la ruta de la declaración).
+ * Sin él, su `own_scope`: `workspace` o `project`, y `null` es del repositorio.
+ */
+export function agentOrigin(agent: { level?: unknown; origin?: unknown; own_scope?: { kind?: unknown } | null }): AgentOrigin {
+  if (isOrigin(agent.level)) return agent.level;
+  if (isOrigin(agent.origin)) return agent.origin;
+  const kind = agent.own_scope?.kind;
+  return kind === "workspace" || kind === "project" ? kind : "repo";
+}
+
+/** El nivel que gana el nombre según el motor (`shadowed_by`); `null` si no lo dice: no se oculta nada. */
+export const agentShadowedBy = (agent: { shadowed_by?: unknown }): AgentOrigin | null =>
+  isOrigin(agent.shadowed_by) ? agent.shadowed_by : null;
+
+/** La identidad de una entrada de la lista: el mismo nombre en dos niveles son dos entradas. */
+export const agentEntryKey = (origin: AgentOrigin, name: string) => `${origin}\u0000${name}`;
+
+/** Una entrada de la lista en un nivel; `shadowedBy` es el del motor si lo dijo. */
+export type LeveledAgent<T> = { name: string; origin: AgentOrigin; shadowedBy: AgentOrigin | null; package: string | null; item: T };
+export type ResolvedAgents<T> = {
+  /** Las que se listan: una por nombre, la que gana. */
+  shown: LeveledAgent<T>[];
+  /** Por nombre, las tapadas, con el nivel que las tapa: van en el detalle del agente que gana. */
+  shadowed: ReadonlyMap<string, LeveledAgent<T>[]>;
+};
+const PRECEDENCE: Record<AgentOrigin, number> = { repo: 0, project: 1, workspace: 2 };
+
+/**
+ * La precedencia cuando un nombre se repite entre niveles (Alejandro, 2026-11-30,
+ * `docs/decisions/2026-11-30-agent-levels-precedence.md`): gana el más específico, repo > proyecto >
+ * workspace. Las tapadas no se listan como duplicados; quedan para el detalle del que gana. Si el
+ * motor ya marca `shadowed_by` en un nombre, manda el motor; este cálculo es solo el respaldo.
+ */
+export function resolveAgentLevels<T>(entries: readonly LeveledAgent<T>[]): ResolvedAgents<T> {
+  const byName = new Map<string, LeveledAgent<T>[]>();
+  for (const entry of entries) {
+    const group = byName.get(entry.name);
+    if (group) group.push(entry);
+    else byName.set(entry.name, [entry]);
+  }
+  const shown: LeveledAgent<T>[] = [];
+  const shadowed = new Map<string, LeveledAgent<T>[]>();
+  for (const [name, group] of byName) {
+    const fromEngine = group.some((entry) => entry.shadowedBy);
+    const winners = fromEngine
+      ? group.filter((entry) => !entry.shadowedBy)
+      : [group.reduce((best, entry) => (PRECEDENCE[entry.origin] < PRECEDENCE[best.origin] ? entry : best))];
+    const top = winners.length ? winners : [group[0]];
+    const losers = group
+      .filter((entry) => !top.includes(entry))
+      .map((entry) => ({ ...entry, shadowedBy: entry.shadowedBy ?? top[0].origin }));
+    shown.push(...top);
+    if (losers.length) shadowed.set(name, losers);
+  }
+  return { shown, shadowed };
+}

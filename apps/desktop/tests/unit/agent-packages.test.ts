@@ -4,12 +4,16 @@ import { agentPackagesController, SEED_ATTEMPTS } from "../../../../packages/fea
 import {
   agentDescription,
   agentLabelKey,
+  agentOrigin,
   agentsOf,
   BUSINESS_AGENT_PACKAGE,
   detectPackage,
   installedSkills,
   installGate,
   readPackagesManifest,
+  repoAgents,
+  repoAgentsMissingFrom,
+  resolveAgentLevels,
   sharedSkills,
   versionOf,
 } from "../../../../packages/features/settings/src/model/agent-packages.ts";
@@ -255,4 +259,35 @@ test("controller: agent.md descriptions are read only on describe (opening the d
   assert.equal(controller.get().descriptions.ventas, "Soy ventas");
   assert.equal(controller.get().role, "member");
   controller.dispose();
+});
+
+test("repoAgents: every agent.md of the repo is a workspace agent, marked with the package that brought it", () => {
+  const paths = [".agents/paquetes.json", ...agentPaths([...ALL, "mio"]), ".agents/agents/ventas/skills/x/SKILL.md"];
+  const manifest = readPackagesManifest(MANIFEST);
+  const rows = [{ pkg: BUSINESS_AGENT_PACKAGE, state: detectPackage(BUSINESS_AGENT_PACKAGE, paths, manifest), paths }];
+  const agents = repoAgents(paths, rows, manifest);
+  assert.deepEqual(agents.find((a) => a.name === "mio"), { name: "mio", package: null });
+  assert.equal(agents.filter((a) => a.package === "business").length, ALL.length);
+  const listed = ["workspace\u0000ventas", "workspace\u0000mio", "repo\u0000finanzas"];
+  assert.deepEqual(repoAgentsMissingFrom(agents, listed).map((a) => a.name), ALL.filter((a) => a !== "ventas"), "same (level, name) is not repeated; a repo agent with the same name does not hide the workspace one");
+});
+
+test("agentOrigin: the engine level wins; without it, own_scope (workspace, project) and null is repo", () => {
+  assert.equal(agentOrigin({ level: "project", own_scope: { kind: "workspace" } }), "project");
+  assert.equal(agentOrigin({ origin: "workspace", own_scope: null }), "workspace");
+  assert.equal(agentOrigin({ origin: ".agents/agents/x/agent.md", own_scope: { kind: "workspace" } }), "workspace", "origin as a declaration path is ignored");
+  assert.equal(agentOrigin({ own_scope: { kind: "project" } }), "project");
+  assert.equal(agentOrigin({ own_scope: null }), "repo");
+});
+
+test("resolveAgentLevels: repo > project > workspace; the shadowed ones are not listed and stay for the winner", () => {
+  const e = (name: string, origin: "repo" | "project" | "workspace", shadowedBy: "repo" | "project" | null = null, pkg: string | null = null) => ({ name, origin, shadowedBy, package: pkg, item: `${origin}:${name}` });
+  const local = resolveAgentLevels([e("ventas", "workspace", null, "business"), e("ventas", "repo"), e("plan", "workspace"), e("plan", "project"), e("mio", "workspace")]);
+  assert.deepEqual(local.shown.map((x) => x.item), ["repo:ventas", "project:plan", "workspace:mio"]);
+  assert.deepEqual(local.shadowed.get("ventas"), [{ ...e("ventas", "workspace", null, "business"), shadowedBy: "repo" }]);
+  assert.equal(local.shadowed.has("mio"), false);
+  // Si el motor ya marca `shadowed_by`, manda el motor (aunque contradiga el respaldo).
+  const engine = resolveAgentLevels([e("x", "repo", "project"), e("x", "project")]);
+  assert.deepEqual(engine.shown.map((x) => x.item), ["project:x"]);
+  assert.equal(engine.shadowed.get("x")?.[0].shadowedBy, "project");
 });

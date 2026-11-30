@@ -85,6 +85,8 @@ export type SidebarProps = {
   onAgentProfile: (project: string, name: string) => void;
   /** Dónde se guarda la vista del riel: una por workspace y espacio (`sidebarViewKey`). */
   viewKey: string;
+  /** El workspace abierto (id del motor): sus agentes de la cuenta completan los que la máquina aún no lista. */
+  workspace?: string | null;
   /** Verdadero mientras se cambia de workspace sin caché y llegan proyectos, espacios y tareas. */
   loadingWorkspace?: boolean;
   /** El nombre del escritorio activo, para su riel vacío. */

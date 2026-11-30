@@ -43,6 +43,7 @@ import type {
 } from "@terminus/protocol";
 import { type HistoryRead, readDetailText, readVisualHtml, type VisualPart, type VisualWhole, VISUAL_FILE, VISUAL_TREE } from "@terminus/chat";
 import { readTreeFile, sessionModelArgs, type TreePart } from "@terminus/protocol";
+import { agentEntryKey, agentOrigin, agentShadowedBy, type AgentOrigin } from "../../../../packages/features/settings/src/agent-packages.ts";
 import { arrangeSpaces, spaceOrder, type AccountWorkspace, groupWorkspaces, linkedAttention, onlyLinked, registryProjects, withRegistry } from "@terminus/computers";
 import {
   ATTACHMENT_MIMES,
@@ -85,7 +86,7 @@ type AgentProfiles = Record<string, AgentAppearance & { display_name?: string | 
 
 /** Un agente con nombre, juntando sus carpetas y máquinas. */
 /** `list_agents` con lo que el teléfono necesita para separar el nivel workspace. */
-type ScopedAgentList = { agents: (AgentList["agents"][number] & { own?: boolean; own_scope?: { kind: string } | null })[] };
+type ScopedAgentList = { agents: (AgentList["agents"][number] & { own?: boolean; own_scope?: { kind: string } | null; package?: unknown; level?: unknown; shadowed_by?: unknown })[] };
 
 export type Agent = {
   name: string;
@@ -99,6 +100,14 @@ export type Agent = {
   displayName?: string | null;
   /** Declarado en el workspace (nivel global), no en una carpeta ni en un repositorio. */
   workspace?: boolean;
+  /** El paquete que lo instaló (`business`…): un agente del workspace como cualquier otro, con su marca. */
+  package?: string | null;
+  /** Su nivel (`repo`, `project`, `workspace`); el mismo nombre en dos niveles son dos entradas hasta resolverlas. */
+  origin?: AgentOrigin;
+  /** El nivel que lo tapa, si el motor lo dice (`shadowed_by`). */
+  shadowedBy?: AgentOrigin | null;
+  /** Los niveles que este agente tapa (repo > proyecto > workspace): van en su detalle. */
+  alsoIn?: readonly { origin: AgentOrigin; package: string | null }[];
   /** `host/folder` donde está. */
   places: ({ host: string; folder: string } & AgentAppearance)[];
 };
@@ -317,7 +326,9 @@ export async function snapshotOf(host: Host, workspace: string): Promise<HostSna
   for (const { project, agents: list, status } of perFolder) {
     for (const a of list) {
       const s = status.find((x) => x.name === a.name);
-      const known = agents.get(a.name);
+      const origin = agentOrigin(a);
+      const key = agentEntryKey(origin, a.name);
+      const known = agents.get(key);
       if (known) {
         known.places.push({ host: host.id, folder: project, body: a.body, avatar: a.avatar });
         known.liveTasks += s?.live_tasks ?? 0;
@@ -325,8 +336,11 @@ export async function snapshotOf(host: Host, workspace: string): Promise<HostSna
         known.workspace ||= a.workspace;
         known.displayName ??= a.displayName;
       } else {
-        agents.set(a.name, {
+        agents.set(key, {
           name: a.name,
+          origin,
+          shadowedBy: agentShadowedBy(a),
+          package: typeof a.package === "string" ? a.package : null,
           description: a.description ?? null,
           body: a.body,
           avatar: a.avatar,
@@ -383,7 +397,8 @@ export function mergeSnapshots(parts: HostSnapshot[], tagMachines: (host: string
   let cached: number | null = null;
   for (const part of parts) {
     for (const a of part.agents) {
-      const known = agents.get(a.name);
+      const key = agentEntryKey(a.origin ?? "repo", a.name);
+      const known = agents.get(key);
       if (known) {
         known.places.push(...a.places);
         known.liveTasks += a.liveTasks;
@@ -393,7 +408,7 @@ export function mergeSnapshots(parts: HostSnapshot[], tagMachines: (host: string
         known.description ??= a.description;
         known.body ??= a.body;
         known.avatar ??= a.avatar;
-      } else agents.set(a.name, { ...a, places: [...a.places] });
+      } else agents.set(key, { ...a, places: [...a.places] });
     }
     const tag = tagMachines(part.host);
     for (const task of part.tasks) tasks.push(tag ? { ...task, machine: tag.machine, machine_on: tag.on } : task);

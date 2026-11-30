@@ -4,17 +4,25 @@
  * Solid y la ventana). Nada de aquí importa un framework ni el DOM.
  */
 export {
+  agentEntryKey,
   agentLabelKey,
+  agentOrigin,
+  agentShadowedBy,
   agentsOf,
   BUSINESS_AGENT_PACKAGE,
   installedSkills,
   installGate,
   packageTextKey,
+  repoAgentsMissingFrom,
+  resolveAgentLevels,
   sharedSkills,
   versionOf,
+  type AgentOrigin,
+  type LeveledAgent,
   type AgentPackage,
   type PackageRow,
   type PackageState,
+  type RepoAgent,
 } from "./model/agent-packages.ts";
 export type { PackagesScope, PackagesView } from "./queries/agent-packages.ts";
 export {
