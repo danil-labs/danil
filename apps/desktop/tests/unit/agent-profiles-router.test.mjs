@@ -12,10 +12,10 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { open, openTask, remote, row, until } from "../helpers/desktop-account.mjs";
 
-const definition = (where) => ({ name: "asesor", description: `Asesor de ${where}`, instructions: `Instrucciones de ${where}`, tools: [], model: null, origin: ".agents/agents/asesor/agent.md", folder: null, providers: ["codex"], own: true, own_scope: { kind: "workspace" }, level: "workspace" });
+const definition = (where, folder) => ({ name: "asesor", description: `Asesor de ${where}`, instructions: `Instrucciones de ${where}`, tools: [], model: null, origin: ".agents/agents/asesor/agent.md", folder, providers: ["codex"], own: true, own_scope: { kind: "workspace" }, level: "workspace" });
 /** El mismo agente en las dos máquinas, con definiciones distintas: la vista tiene que enseñar y conservar la de su máquina. */
-const HERE = definition("esta computadora");
-const THERE = definition("la VM");
+const HERE = definition("esta computadora", "/lab/.agents/agents/asesor");
+const THERE = definition("la VM", "/vm/.agents/agents/asesor");
 const VM_BACKGROUND = "/vm/agents/asesor/background.png";
 const profile = (icon, background = null) => ({ display_name: null, background, veil: 0.82, provider: null, model: null, effort: null, hidden: false, icon });
 const withAgent = (task) => ({ ...task, agent: "asesor" });
@@ -78,7 +78,8 @@ function profileView(app) {
   const nameField = () => view().querySelector('input[placeholder="asesor"]');
   const descriptionField = () => [...view().querySelectorAll("input")].find((input) => input.value.startsWith("Asesor de") || input.value === "Asesor renovado");
   const instructionsField = () => view().querySelector("textarea");
-  return { doc, view, openFor, close, type, nameField, descriptionField, instructionsField };
+  const folderButton = () => [...view().querySelectorAll("button")].find((b) => b.textContent.trim() === "Abrir su carpeta");
+  return { doc, view, openFor, close, type, nameField, descriptionField, instructionsField, folderButton };
 }
 
 test("Desk signed in: profile reads and writes go through the fleet router, to the agent's machine, and the Rust proxy never sees a machine it rejects", async (t) => {
@@ -111,15 +112,17 @@ test("Desk signed in: profile reads and writes go through the fleet router, to t
 test("Desk signed in: the profile shows and keeps the definition of the agent's machine; editing the description keeps the VM's instructions, and deleting confirms over the VM's definition", async (t) => {
   const { app, relayCalls, native } = await boot("agent-profiles-router-definition");
   t.after(() => app.w.dispatchEvent(new app.w.Event("pagehide")));
-  const { doc, view, openFor, close, type, descriptionField, instructionsField } = profileView(app);
+  const { doc, view, openFor, close, type, descriptionField, instructionsField, folderButton } = profileView(app);
 
   // Las instrucciones son distintas en cada máquina: cada tarea enseña las de la suya.
   await openFor("t1");
   assert.equal(instructionsField()?.value, HERE.instructions, "the local task's agent shows this computer's instructions");
+  assert.ok(folderButton(), "this computer's agent folder can be opened here");
   close();
   await openFor("cmp_vm~t1");
   assert.ok(await until(() => instructionsField()?.value === THERE.instructions), "the VM task's agent shows the VM's instructions");
   assert.equal(descriptionField()?.value, THERE.description, "and the VM's description");
+  assert.equal(folderButton(), undefined, "the VM agent's folder is a path on the VM: no button to open it here");
   assert.ok(relayCalls("cmp_vm", "list_agents").some((call) => call.args?.project === "p1"), "the definition is read on the VM");
 
   // Cambiar solo la descripción: la declaración que llega a la VM conserva sus instrucciones.

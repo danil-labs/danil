@@ -237,17 +237,12 @@ export function createPanelDeChatState(deps: PanelDeChatStateDeps) {
       return (name ? profiles()[name] : undefined) ?? DEFAULT_PROFILE;
     };
     /* El fondo viaja como `data:` URI: la política de la ventana no deja
-       pintar un `file://` (`AGENTS.md` § el guarda `csp`). La ruta es de la máquina
-       del agente, que es donde se leyó su perfil: ahí se previsualiza. */
+       pintar un `file://` (`AGENTS.md` § el guarda `csp`). */
     const [chatBackground] = createResource(
-      () => {
-        const ruta = cellProfile().background;
-        return ruta ? `${ruta}\u0000${maquinaDelAgente() ?? ""}` : undefined;
-      },
-      async (clave) => {
-        const [ruta, machine] = clave.split("\u0000");
+      () => cellProfile().background ?? undefined,
+      async (ruta) => {
         try {
-          return (await callShellEngine<Preview>("preview_file", { path: ruta, rel: ruta }, enLaMaquinaDelAgente(machine || null) ?? machineOf(ruta))).data_url;
+          return (await callShellEngine<Preview>("preview_file", { path: ruta, rel: ruta }, machineOf(ruta))).data_url;
         } catch {
           return null;
         }
