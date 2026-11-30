@@ -4,7 +4,7 @@ import { createStore, reconcile } from "solid-js/store";
 import { isNoMachines, machineAvailability } from "../../../../host/src/platform";
 import { t } from "../../../../ui/src/lib/i18n";
 import { deleteAgent, listMachineAgents } from "../queries/engine-agents";
-import type { AgenteDeMaquina, CatalogoDeAgentes } from "../../../../ui/src/lib/model";
+import type { AgentProfile, CatalogoDeAgentes, HandlerDefinition } from "../../../../ui/src/lib/model";
 import { Badge } from "../../../../ui/src/Badge";
 import { Button } from "../../../../ui/src/Button";
 import { Dialog, DialogContent, DialogTitle } from "../../../../ui/src/Dialog";
@@ -13,15 +13,45 @@ import { prosaDe } from "../../../../ui/src/Failure";
 import type { ModelChoices } from "../../../../ui/src/lib/model-choices";
 import { createFreeRouterConsent } from "./free-router-consent";
 import type { PiezasDeAjustes } from "../model/features-port";
-import { MachineRequiredState } from "./MachineRequiredNotice";
+import { MachineRequiredNotice, MachineRequiredState } from "./MachineRequiredNotice";
 import AgentPackages from "./AgentPackages";
 import { createAgentPackages } from "../queries/agent-packages-store";
 import { createWorkspaceRole } from "../queries/workspace-role";
 import { resolveAccountGroup } from "../model/account-plan";
-import { isKnownPackage, type MachinePackageAgent } from "../model/agent-packages";
+import { agentEntryKey, agentLabelKey, agentOrigin, AGENT_PACKAGES, agentShadowedBy, describeAlsoIn, isKnownPackage, mergeAgentLevels, packageMarkKey, type AgentOrigin, type LeveledAgent, type MachinePackageAgent, type MergedAgent } from "../model/agent-packages";
 import type { SesionesDeAjustes } from "../model/sessions-port";
 import type { PackagesScope } from "../queries/agent-packages";
 import { SettingsPanel, SettingsRow, SettingsSection } from "../../../../ui/src/SettingsLayout";
+
+/** Una fila de la lista: un agente en un nivel. `own`: lo declara la máquina (se puede borrar si es del workspace). */
+type Fila = { id: string; origin: AgentOrigin | null; shadowedBy: AgentOrigin | null; own: boolean; agent: HandlerDefinition; profile: AgentProfile; folders: string[] };
+
+/** Los agentes de la máquina en los tres niveles, sin repetir una misma (nivel, nombre). */
+function filasDelCatalogo(catalog: CatalogoDeAgentes): Fila[] {
+  const rows = new Map<string, Fila>();
+  const add = (own: boolean, row: { agent: HandlerDefinition; profile: AgentProfile; folders: string[] }) => {
+    const origin = agentOrigin(row.agent);
+    const id = agentEntryKey(origin, row.agent.name);
+    if (!rows.has(id)) rows.set(id, { id, origin, shadowedBy: agentShadowedBy(row.agent), own, agent: row.agent, profile: row.profile, folders: row.folders });
+  };
+  for (const row of catalog.own) add(true, row);
+  // El catálogo del repositorio es el nivel `repo` por su fuente, traiga o no `own_scope`.
+  for (const row of catalog.repository ?? []) add(false, { ...row, agent: { ...row.agent, level: row.agent.level ?? "repo" } });
+  return [...rows.values()];
+}
+
+/** Su descripción y, si el mismo nombre está en otro nivel, dónde más está definido (y quién lo tapa). */
+function AgentDescription(props: { text: string | null | undefined; also: string | null }) {
+  return <span class="grid gap-1">
+    <Show when={props.text}>{text => <span>{text()}</span>}</Show>
+    <Show when={props.also}>{also => <span data-agent-also-defined="">{also()}</span>}</Show>
+  </span>;
+}
+
+/** La etiqueta de su nivel (Repo, Proyecto o Workspace). Los íconos de los agentes Business llegan aparte a `packages/ui`. */
+function OriginBadge(props: { origin: AgentOrigin | null }) {
+  return <Show when={props.origin}>{origin => <Badge forma="dato" class="shrink-0" data-agent-origin-badge={origin()}>{t(`settings.agents.origin.${origin()}`)}</Badge>}</Show>;
+}
 
 export default function Agents(props: {
   modelos: ModelChoices;
@@ -35,11 +65,15 @@ export default function Agents(props: {
   sesiones?: SesionesDeAjustes;
 }) {
   const { AstroAvatar, NewAgent, displayName, notifyProfiles } = props.piezas;
-  const [agents, setAgents] = createStore<(AgenteDeMaquina & { id: string })[]>([]);
+  /**
+   * Los agentes de los tres niveles juntos (`repo`, `project`, `workspace`), cada uno con su origen. El
+   * mismo nombre en dos niveles son dos filas; no se decide aquí cuál gana (solo `shadowed_by` lo marca).
+   */
+  const [agents, setAgents] = createStore<Fila[]>([]);
   const [ready, setReady] = createSignal(false);
   const [error, setError] = createSignal<string | null>(null);
   const [creating, setCreating] = createSignal(false);
-  const [deleting, setDeleting] = createSignal<AgenteDeMaquina | null>(null);
+  const [deleting, setDeleting] = createSignal<Fila | null>(null);
   const [busy, setBusy] = createSignal(false);
   const rail = () => props.sesiones?.sessionRailState();
   const group = createMemo(() => {
@@ -59,8 +93,34 @@ export default function Agents(props: {
     return { context: g.context_id, workspace, role: role(), send: (context, method, path, body, key) => r.sessions.send(context, method, path, body, key) };
   }, null, { equals: (a, b) => a?.context === b?.context && a?.workspace === b?.workspace && a?.role === b?.role });
   const packages = createAgentPackages(scope);
-  /** Los agentes de un paquete con tarjeta que la máquina ya lista: van en esa tarjeta, con «Abrir perfil». */
+  /** Los agentes de un paquete que la máquina ya lista: también salen en el detalle de su tarjeta, con «Abrir perfil». */
   const [machinePackageAgents, setMachinePackageAgents] = createSignal<readonly MachinePackageAgent[]>([]);
+  /**
+   * Una fila por nombre en los tres niveles (`mergeAgentLevels`): lo de la máquina más el repo
+   * `.agents/` de la cuenta que aún no sincronizó; gana repo > proyecto > workspace y los tapados se
+   * nombran en la fila del que gana.
+   */
+  const merged = createMemo(() => {
+    const view = packages.view();
+    const listed = agents.map((row): LeveledAgent<Fila> => ({ name: row.agent.name, origin: row.origin, shadowedBy: row.shadowedBy, package: row.agent.package ?? null, item: row }));
+    return mergeAgentLevels(listed, view?.kind === "ready" ? view.agents : []);
+  });
+  const shownMachine = () => merged().flatMap((entry) => (entry.item ? [{ ...entry, row: entry.item }] : []));
+  const shownAccount = () => merged().filter((entry) => entry.pendingSync);
+  const packageMark = (name: string | null | undefined) => {
+    const key = packageMarkKey(name);
+    return key ? t(`settings.${key}`) : null;
+  };
+  const alsoDefined = (entry: MergedAgent<Fila>) => describeAlsoIn(entry, {
+    origin: (origin) => t(`settings.agents.origin.${origin}`),
+    mark: packageMark,
+    line: (levels, winner) => t("settings.agents.also_defined", { levels, winner }),
+  });
+  const repoAgentLabel = (name: string, pkgName: string | null) => {
+    const pkg = AGENT_PACKAGES.find((p) => p.name === pkgName);
+    const key = pkg ? agentLabelKey(pkg, name) : null;
+    return key ? t(`settings.${key}`) : name;
+  };
   let generation = 0;
   async function refresh() {
     const current = ++generation;
@@ -74,10 +134,10 @@ export default function Agents(props: {
     try {
       const catalog = await listMachineAgents<CatalogoDeAgentes>();
       if (current !== generation) return;
-      const workspaceAgents = catalog.own.filter((row) => row.agent.own_scope?.kind === "workspace");
-      setMachinePackageAgents(workspaceAgents.flatMap((row) => isKnownPackage(row.agent.package) ? [{ name: row.agent.name, package: row.agent.package }] : []));
-      // «Agentes propios» son los del workspace: los de un paquete con tarjeta van bajo su paquete.
-      setAgents(reconcile(workspaceAgents.filter((row) => !isKnownPackage(row.agent.package)).map(row => ({ ...row, id: row.agent.name })), { key: "id" }));
+      const rows = filasDelCatalogo(catalog);
+      setMachinePackageAgents(rows.flatMap((row) => isKnownPackage(row.agent.package) ? [{ name: row.agent.name, package: row.agent.package }] : []));
+      // Los de un paquete son agentes del workspace como los demás (Alejandro, 2026-11-30): llevan su marca.
+      setAgents(reconcile(rows, { key: "id" }));
       setError(null);
     } catch (e) { if (current === generation && !isNoMachines()) setError(prosaDe(e)); }
     finally { if (current === generation) setReady(true); }
@@ -125,27 +185,40 @@ export default function Agents(props: {
         <Button variant="secondary" size="sm" onClick={() => setCreating(true)}><Plus size={14} />{t("settings.agents.new")}</Button>
       </Show>
     }>
-      <Show when={!isNoMachines()} fallback={<MachineRequiredState />}>
+      <Show when={!isNoMachines() || shownAccount().length} fallback={<MachineRequiredState />}>
       <Show when={error()}>{message => <p role="alert" class="text-caption text-error-strong">{message()}</p>}</Show>
-      <Show when={ready() && !agents.length && !error()}><EmptyState title={t("settings.agents.own_empty")} /></Show>
+      <Show when={ready() && !merged().length && !error()}><EmptyState title={t("settings.agents.own_empty")} /></Show>
       <div role="list">
-        <For each={agents}>{row => <SettingsRow role="listitem"
-          lead={<AstroAvatar name={row.agent.name} body={row.profile.body} avatar={row.profile.avatar} status="awake" size={36} />}
+        <For each={shownMachine()}>{entry => <SettingsRow role="listitem" data-agent-entry={entry.name} data-agent-origin={entry.origin ?? undefined}
+          lead={<AstroAvatar name={entry.name} body={entry.row.profile.body} avatar={entry.row.profile.avatar} pkg={entry.package} status="awake" size={36} />}
           label={
             <span class="flex min-w-0 items-center gap-2">
-              <span class="truncate">{displayName(row.agent.name, row.profile)}</span>
-              <Show when={row.agent.managed}>
+              <span class="truncate">{displayName(entry.name, entry.row.profile)}</span>
+              <OriginBadge origin={entry.origin} />
+              <Show when={entry.row.agent.managed}>
                 <Badge tone="info" class="shrink-0">{t("settings.scope.organization")}</Badge>
               </Show>
+              <Show when={packageMark(entry.package)}>{mark => <Badge class="shrink-0" data-agent-package-mark={entry.package ?? undefined}>{mark()}</Badge>}</Show>
             </span>
           }
-          description={row.agent.description}>
-          <Button variant="secondary" size="sm" onClick={() => props.onAgentProfile?.("", row.agent.name)}>{t("settings.agents.open_profile")}</Button>
-          <Show when={!row.agent.package && !row.agent.managed}>
-            <Button variant="ghost" size="compact" onClick={() => { setError(null); setDeleting(row); }}>{t("projects.agents.profile_delete")}</Button>
+          description={<AgentDescription text={entry.row.agent.description} also={alsoDefined(entry)} />}>
+          <Button variant="secondary" size="sm" onClick={() => props.onAgentProfile?.(entry.origin === "workspace" ? "" : entry.row.folders[0] ?? "", entry.name)}>{t("settings.agents.open_profile")}</Button>
+          <Show when={entry.origin === "workspace" && entry.row.own && !entry.row.agent.package && !entry.row.agent.managed}>
+            <Button variant="ghost" size="compact" onClick={() => { setError(null); setDeleting(entry.row); }}>{t("projects.agents.profile_delete")}</Button>
           </Show>
         </SettingsRow>}</For>
+        <For each={shownAccount()}>{entry => <SettingsRow role="listitem" data-account-agent={entry.name} data-agent-entry={entry.name} data-agent-origin="workspace"
+          lead={<AstroAvatar name={entry.name} pkg={entry.package} status="asleep" size={36} />}
+          label={
+            <span class="flex min-w-0 items-center gap-2">
+              <span class="truncate">{repoAgentLabel(entry.name, entry.package)}</span>
+              <OriginBadge origin="workspace" />
+              <Show when={packageMark(entry.package)}>{mark => <Badge class="shrink-0" data-agent-package-mark={entry.package ?? undefined}>{mark()}</Badge>}</Show>
+            </span>
+          }
+          description={<AgentDescription text={t("settings.agent_packages.pending_sync")} also={alsoDefined(entry)} />} />}</For>
       </div>
+      <Show when={isNoMachines()}><MachineRequiredNotice /></Show>
       </Show>
     </SettingsSection>
     <NewAgent abierto={creating()} onAbrir={setCreating} project="" workspaceOnly modelos={props.modelos} createFreeRouterConsent={createFreeRouterConsent} onCreado={() => { void refresh(); }} />

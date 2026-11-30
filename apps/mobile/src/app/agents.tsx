@@ -3,6 +3,7 @@ import { router } from "expo-router";
 import { useState } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { lang, t, w } from "../lib/i18n";
+import { agentLevelText, agentListKey, agentPendingText } from "../lib/accountAgents";
 import { useWorkspaces } from "../lib/workspaces";
 import { AgentAvatar } from "../ui/AgentAvatar";
 import { SheetTitle } from "../ui/components";
@@ -36,7 +37,7 @@ export default function Agents() {
       <View style={styles.list}>
         {agents.map((agent) => (
           <SidebarCard
-            key={agent.name}
+            key={agentListKey(agent)}
             testID={`agents-${agent.name}`}
             leading={
               <View style={[styles.avatarBox, { backgroundColor: theme.surface, borderColor: theme.border }]}>
@@ -47,7 +48,7 @@ export default function Agents() {
               </View>
             }
             title={label(agent)}
-            subtitle={agent.description?.trim() || dockStatusText(lang, agent)}
+            subtitle={[agentLevelText(agent), agentPendingText(agent) || agent.description?.trim() || dockStatusText(lang, agent)].filter(Boolean).join(" · ")}
             onPress={() => {
               router.back();
               if (current) {

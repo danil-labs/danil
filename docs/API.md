@@ -76,9 +76,12 @@ El selector tolerante de organización vive en `src/organizations.ts` (`createOr
 
 `src/workspace-agents.ts` (`platform/workspace-agents-v1`, `workspaces` `src/workspace-agents-routes.ts`) no reintenta:
 contesta `not_yet` ante 404 `route_not_found`, 429, 501, 502, 503, 504 o sin red. Quien llama reintenta con
-`agentPackagesController` (`packages/features/settings/src/queries/agent-packages-controller.ts`), el mismo en la
-ventana (`queries/agent-packages-store.ts`) y en `/m` (`apps/mobile/src/app/agent-packages/[workspace].tsx`, por la
-entrada sin framework `packages/features/settings/src/agent-packages.ts`):
+`agentPackagesController` (`packages/features/settings/src/queries/agent-packages-controller.ts`). Hay **un solo
+estado por (contexto, workspace)** (`acquireAgentPackages`, con contador de referencias) y lo comparten sus
+consumidores: en la ventana, el riel «Tus agentes» (`packages/shell/src/shell/sidebar-dock.ts`) y Configuración ›
+Agentes (`queries/agent-packages-store.ts`); en `/m`, el proveedor de workspaces y la pantalla de paquetes
+(`apps/mobile/src/lib/accountAgents.ts` y `apps/mobile/src/app/agent-packages/[workspace].tsx`, por la entrada sin
+framework `packages/features/settings/src/agent-packages.ts`):
 
 - las lecturas, con espera creciente y sin tope (regla 10); un `.agents/paquetes.json` listado que no se pudo leer es
   `not_yet`, no «sin manifiesto»;
@@ -88,6 +91,18 @@ entrada sin framework `packages/features/settings/src/agent-packages.ts`):
   si el paquete se detecta (incluida una respuesta perdida de nuestra siembra) queda instalado, y solo si no,
   `manifest_broken` («faltan sus archivos, pide a soporte que lo repare»);
 - las descripciones de `agent.md` se leen al abrir «Ver detalle», no al abrir la pestaña.
+
+**Niveles de agentes** (Alejandro, 2026-11-30; `terminus-workspace` `docs/decisions/2026-11-30-agent-levels-precedence.md`):
+`repo`, `project` y `workspace` son el mismo tipo de agente y se listan juntos con su nivel (`Badge`) y la marca de
+su paquete en «Tus agentes» (`list_agents {project}`) y en «Agentes del workspace» (`list_machine_agents`, `own` y
+`repository`), en la ventana, la web y `/m`. Un solo paso, `mergeAgentLevels` (`model/agent-packages.ts`), suma a lo que
+lista la máquina los agentes del repo `.agents/` de la cuenta (`files`, nivel `workspace`) que aún no sincronizó
+(«Llega a la máquina en su próxima sincronización»), sin repetir (nivel, nombre), y resuelve con
+`resolveAgentLevels`: gana repo > proyecto > workspace; los tapados no se listan y se nombran en el detalle del que gana
+(«También definido en Workspace (Danil Business), tapado por Repo»). Si el motor manda `shadowed_by`, manda el motor.
+El nivel sale de `level` del motor (contrato propuesto; `origin` ya es la ruta de la declaración y no se reinterpreta);
+sin él, de `own_scope` (`null` explícito o el catálogo `repository` = repo); un alcance desconocido no lleva etiqueta y
+no gana.
 
 El paquete lo instala cualquier owner o admin del workspace en cualquier plan; la edición Business solo lo trae
 instalado de entrada. El rol sale de la fila del catálogo del riel (`sessionWorkspaceCatalog`, ya tipado con `role`);

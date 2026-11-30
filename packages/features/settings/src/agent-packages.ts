@@ -4,20 +4,32 @@
  * Solid y la ventana). Nada de aquí importa un framework ni el DOM.
  */
 export {
+  agentEntryKey,
   agentLabelKey,
+  agentOrigin,
+  agentShadowedBy,
+  describeAlsoIn,
+  mergeAgentLevels,
+  packageMarkKey,
   agentsOf,
   BUSINESS_AGENT_PACKAGE,
   installedSkills,
   installGate,
   packageTextKey,
+  resolveAgentLevels,
   sharedSkills,
   versionOf,
+  type AgentOrigin,
+  type LeveledAgent,
+  type MergedAgent,
   type AgentPackage,
   type PackageRow,
   type PackageState,
+  type RepoAgent,
 } from "./model/agent-packages.ts";
 export type { PackagesScope, PackagesView } from "./queries/agent-packages.ts";
 export {
+  acquireAgentPackages,
   agentPackagesController,
   SEED_ATTEMPTS,
   type AgentPackagesController,
