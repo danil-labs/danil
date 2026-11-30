@@ -37,7 +37,9 @@
   "artifacts.versions.published_as": "salió como {vias}",
   "artifacts.versions.title": "El historial de este documento",
   "artifacts.versions.title_old": "Estás viendo una versión anterior, no la que está en el documento",
-  "artifacts.download.too_large": "Este archivo supera el límite de descarga de 256 MiB.",
   "artifacts.download.incomplete": "La descarga quedó incompleta. Intenta de nuevo.",
-  "artifacts.download.timeout": "La descarga tardó demasiado. Intenta de nuevo."
+  "artifacts.download.timeout": "La descarga tardó demasiado. Intenta de nuevo.",
+  "artifacts.download.preparing": "Preparando la descarga… {percent} %",
+  "artifacts.download.machine_updating": "La máquina de esta tarea se está actualizando para descargar archivos grandes; vuelve a intentarlo en unos minutos.",
+  "artifacts.download.uploads_unavailable": "Las descargas grandes todavía no están disponibles en este workspace; vuelve a intentarlo en unos minutos."
 }

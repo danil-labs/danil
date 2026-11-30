@@ -37,7 +37,7 @@ export const PASSIVE: ReadonlySet<string> = new Set([
   "kn_pending", "kn_cloud_state", "source_freshness", "skill_source_freshness", "source_detail", "sync_workspace_context",
   "install_size", "provider_download_size", "machine_list", "tasks_awaiting_quota",
   "git_host_projects", "git_host_areas", "git_host_available_areas", "repo_branches", "publications_of",
-  "chat_visual_part", "artifact_read_part", "tree_read_part", "has_mcp_app", "space_delete_preview", "task_lifecycle_preview",
+  "chat_visual_part", "artifact_read_part", "tree_read_part", "artifact_upload_part", "tree_upload_part", "has_mcp_app", "space_delete_preview", "task_lifecycle_preview",
   "wsl_state", "launcher_state", "zotero_bib_links",
   "check_git_host", "check_google_drive", "check_integration", "check_mcp",
   "guest_children", "guest_channels", "guest_events",
@@ -46,3 +46,17 @@ export const PASSIVE: ReadonlySet<string> = new Set([
   // El puente de loopback solo opera sobre un login activo en una máquina ya encendida.
   "loopback_login_pending", "loopback_login_deliver",
 ]);
+
+/**
+ * Subir un tramo de un archivo a S3 (`attachment_upload_part`, `artifact_upload_part`,
+ * `tree_upload_part`): de 16 MiB a más de 128 MiB, segundos en la VM pero minutos con
+ * poco ancho de banda. Llevan el plazo largo, no el de una acción.
+ */
+export const SLOW_ACTIONS: ReadonlySet<string> = new Set(["attachment_upload_part", "artifact_upload_part", "tree_upload_part"]);
+
+/** El plazo de una orden: `list_storage` es lectura que se espera como acción; los tramos a S3, el largo. */
+export function deadlineOf(command: string, kind: CommandClass, deadlines: Deadlines): number {
+  if (command === "list_storage") return deadlines.action;
+  if (SLOW_ACTIONS.has(command)) return Math.max(deadlines[kind], deadlines.intent);
+  return deadlines[kind];
+}

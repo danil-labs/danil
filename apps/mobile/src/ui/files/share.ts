@@ -1,6 +1,6 @@
 import { Directory, File, Paths } from "expo-file-system";
 import * as Sharing from "expo-sharing";
-import { Platform } from "react-native";
+import { Linking, Platform } from "react-native";
 
 /** Lo que llegó de la máquina se guarda o se manda con la hoja de compartir del sistema. */
 export const CAN_SAVE = true;
@@ -26,4 +26,9 @@ export async function saveFile(name: string, bytes: Uint8Array, mime: string) {
   await file.write(bytes);
   // En iOS `mimeType` añade una extensión al nombre; el nombre ya la trae.
   await Sharing.shareAsync(file.uri, Platform.OS === "android" ? { mimeType: mime, dialogTitle: name } : undefined);
+}
+
+/** Lo grande, desde la URL GET de S3: el navegador del sistema lo descarga. */
+export async function saveUrl(url: string, _name: string) {
+  await Linking.openURL(url);
 }

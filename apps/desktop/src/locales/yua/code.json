@@ -24,5 +24,9 @@
     "other": "Yaan kaʼach {count} juʼun kʼexaʼan ka káaj le meyajaʼ; leloʼob maʼ u tiʼal le ajmeyajiʼ."
   },
   "code.tree.missing": "Le kúuchil juʼunoʼobaʼ minaʼan tiʼ {path}. Kaʼa yéeyej tiʼ le noj meyajoʼ, wa lukʼsej.",
-  "code.tree.truncated": "Le repositorioaʼ yaan yaʼab juʼunoʼob tiʼ utiʼal u xoʼokol tuláakal: teʼ kaʼanaloʼ yaan u chuun."
+  "code.tree.truncated": "Le repositorioaʼ yaan yaʼab juʼunoʼob tiʼ utiʼal u xoʼokol tuláakal: teʼ kaʼanaloʼ yaan u chuun.",
+  "code.file.download.preparing": "Preparando la descarga… {percent} %",
+  "code.file.download.download_machine_updating": "La máquina de esta tarea se está actualizando para descargar archivos grandes; vuelve a intentarlo en unos minutos.",
+  "code.file.download.uploads_unavailable": "Las descargas grandes todavía no están disponibles en este workspace; vuelve a intentarlo en unos minutos.",
+  "code.file.download.file_changed": "El archivo cambió mientras se preparaba la descarga; vuelve a intentarlo."
 }

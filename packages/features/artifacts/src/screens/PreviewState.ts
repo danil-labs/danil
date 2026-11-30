@@ -34,6 +34,8 @@ export function createPreviewState(props: Parameters<typeof PreviewPane>[0]) {
   const [pintarMarkdown, setPintarMarkdown] = createSignal(true);
   const [filas, setFilas] = createSignal(0);
   const [ocupado, setOcupado] = createSignal(false);
+  /** Cuánto de una descarga grande ya subió la máquina a S3, de 0 a 100; `null` si no hay una. */
+  const [avance, setAvance] = createSignal<number | null>(null);
   /** Lo que ya salió de esta sesión. Es el rastro del gate, no un permiso. */
   const [publicaciones, setPublicaciones] = createSignal<Publicacion[]>([]);
   /** La última salida, para poder decir qué pasó: el diálogo del sistema se
@@ -114,6 +116,6 @@ export function createPreviewState(props: Parameters<typeof PreviewPane>[0]) {
   return {
     mostrado, setFallo, remota, historia, viendo, enSuMaquina, setPublicaciones, setSalida, setOcupado,
     setHistoria, setMostrado, actual, setViendo, setGen, setActual, filas, publicaciones, pintarMarkdown,
-    setPintarMarkdown, ocupado, salida, fallo, gen, setFilas,
+    setPintarMarkdown, ocupado, salida, fallo, gen, setFilas, avance, setAvance,
   };
 }

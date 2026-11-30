@@ -16,7 +16,7 @@
  */
 import { type AccountWorkspace, type Blocked, type CallResult, cachedAt, callWorkspace, type DeferredFrame, isDeferrable, linkedAttention, linkedEvents, linkedListing, type MachineState, requestId, unlinkedWorkspaces } from "../../../../../computers/src/index.ts";
 import { COMMAND_NOT_HERE, isScopeRefusal, isUnknownCommand } from "../../../../../engine-client/src/index.ts";
-import { classOf, DEADLINES, type Deadlines, PASSIVE } from "./deadlines.ts";
+import { classOf, deadlineOf, DEADLINES, type Deadlines, PASSIVE } from "./deadlines.ts";
 import { FleetError, fromRelay } from "./errors.ts";
 import { argsFor } from "./ids.ts";
 import { memberKey, sameContext } from "./member-key.ts";
@@ -677,7 +677,7 @@ export class Fleet {
       if (kind === "action" || halted || member.info.child) await this.wakeMember(member);
     }
     const workspace = callWorkspace(envelope.workspace, args);
-    const timeout = envelope.command === "list_storage" ? this.deadlines.action : this.deadlines[kind];
+    const timeout = deadlineOf(envelope.command, kind, this.deadlines);
     const id = requestId();
     const attempt = async (retried: boolean): Promise<CallResult> => {
       try {

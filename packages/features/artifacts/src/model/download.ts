@@ -1,7 +1,7 @@
 import { unknownCommand } from "../../../../ui/src/lib/errorCode.ts";
 import type { VersionRef } from "../queries/history.ts";
 
-export type DownloadFailure = "too_large" | "incomplete" | "timeout" | "remote_outdated";
+export type DownloadFailure = "incomplete" | "timeout" | "remote_outdated" | "machine_updating";
 export class ArtifactDownloadError extends Error {
   readonly reason: DownloadFailure;
   constructor(reason: DownloadFailure) { super(reason); this.reason = reason; }
@@ -12,11 +12,20 @@ type Reader = {
   text: (reference: VersionRef) => Promise<string>;
 };
 
+/**
+ * Hasta aquí la versión viaja en base64 por RPC1 y se arma en memoria; lo que
+ * pasa de aquí lo sube el motor a S3 (`download_url_v1`) y se baja de la URL.
+ * No es un límite de producto: el único es el de S3.
+ */
+export const IN_MEMORY_DOWNLOAD_BYTES = 256 * 1024 * 1024;
+
+/** Si la versión baja por S3 en vez de en memoria. */
+export const downloadsThroughS3 = (bytes: number) => Number.isSafeInteger(bytes) && bytes > IN_MEMORY_DOWNLOAD_BYTES;
+
 /** Solo transporta bytes de la versión sellada; nunca vuelve al archivo mutable. */
 export async function readArtifactDownload(reference: VersionRef, expectedBytes: number, textOnly: boolean, reader: Reader,
-  limits = { maxBytes: 256 * 1024 * 1024, partBytes: 2 * 1024 * 1024, timeoutMs: 120_000 }): Promise<Blob> {
+  limits = { partBytes: 2 * 1024 * 1024, timeoutMs: 120_000 }): Promise<Blob> {
   if (!Number.isSafeInteger(expectedBytes) || expectedBytes < 0) throw new ArtifactDownloadError("incomplete");
-  if (expectedBytes > limits.maxBytes) throw new ArtifactDownloadError("too_large");
   let timer: ReturnType<typeof setTimeout> | undefined;
   const deadline = new Promise<never>((_, reject) => {
     timer = setTimeout(() => reject(new ArtifactDownloadError("timeout")), limits.timeoutMs);

@@ -33,9 +33,10 @@ test("readTreeFile assembles the parts in order", async () => {
   assert.deepEqual(seen, [2, 4, 5]);
 });
 
-test("readTreeFile refuses a file above the limit before reading it", async () => {
+test("readTreeFile hands a file above the in-memory threshold to the S3 path before reading it", async () => {
   const e = engine([1, 2, 3], 1);
-  await assert.rejects(readTreeFile(e.part, { max: 2 }), (err: TreeFileError) => err.detail === "tree_file_too_large");
+  await assert.rejects(readTreeFile(e.part, { max: 2 }), (err: TreeFileError) =>
+    err.detail === "tree_file_too_large" && err.file?.total === 3 && typeof err.file.revision === "string" && !!err.file.mime);
   assert.equal(e.calls(), 1);
 });
 
