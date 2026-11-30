@@ -27,12 +27,11 @@ export type AgentFaceShape = {
 
 /**
  * Los tres tonos de los rasgos, los mismos de `global.css` (`--agent-*`; el
- * guarda `shared-design` compara). La tinta y el blanco no cambian con el
- * tema: van sobre el cuerpo, que es pastel en los dos. La diadema cuelga fuera
- * de la silueta y en oscuro se aclara para no perderse en el fondo.
+ * guarda `shared-design` compara). Tinta, blanco y la diadema (`gear`) se
+ * mantienen constantes entre tema claro y oscuro.
  */
-export function agentFaceInk(dark: boolean): { ink: string; light: string; gear: string } {
-  return { ink: "#050505", light: "#ffffff", gear: dark ? "#dfe3f5" : "#050505" };
+export function agentFaceInk(_dark: boolean): { ink: string; light: string; gear: string } {
+  return { ink: "#050505", light: "#ffffff", gear: "#050505" };
 }
 
 /** El id del degradado de cada agente en el documento (`ensureAgentMosaic`). */

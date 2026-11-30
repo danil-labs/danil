@@ -449,9 +449,8 @@
   --astro-eye-light: #eef1fa;
 
   /* Los rasgos de las caras de los agentes (`AgentAvatar.tsx`, `agentFaces.ts`).
-     Tinta y blanco van sobre el cuerpo, pastel en los dos temas: no cambian,
-     por lo mismo que el ojo de los astros. La diadema de `bubble` cuelga fuera
-     de la silueta, sobre el fondo, y en oscuro se aclara. */
+     Tinta, blanco y la diadema de `bubble` se mantienen en negro/blanco en
+     ambos temas para coincidir con el resto de los accesorios de las caras. */
   --agent-ink: #050505;
   --agent-light: #ffffff;
   --agent-gear: #050505;
@@ -620,8 +619,8 @@
   --astro-asteroid-1: #e8d6c0;
   --astro-hole-1: #ffd98a;
   --astro-hole-2: #3d315e;
-  /* Lo que cuelga fuera de la silueta de una cara negra se pierde en el navy. */
-  --agent-gear: #dfe3f5;
+  /* La diadema de `bubble` mantiene tinta negra también en tema oscuro. */
+  --agent-gear: #050505;
 }
 
 
