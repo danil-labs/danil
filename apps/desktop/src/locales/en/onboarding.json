@@ -200,5 +200,6 @@
   "onboarding.welcome.later": "Not now",
   "onboarding.free_empty.title": "Nothing here yet",
   "onboarding.free_empty.body": "Download Danil Desk to get started on your computer.",
-  "onboarding.free_empty.download": "Download Danil Desk"
+  "onboarding.free_empty.download": "Download Danil Desk",
+  "onboarding.free_empty.plans": "See plans"
 }

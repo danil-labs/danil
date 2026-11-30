@@ -37,3 +37,15 @@ test("la marca local es por persona, y tres o cuatro pasos", () => {
   assert.equal(welcomeSeenKey("user_a"), "danil.onboarding.welcome_seen:user_a");
   assert.ok(WELCOME_STEPS.length >= 3 && WELCOME_STEPS.length <= 4);
 });
+
+test("la web solo-Free sin workspaces ofrece Desk, no crear", async () => {
+  const { freeWithoutWorkspaces } = await import("../../../../packages/shell/src/shell/session-rail-view.ts");
+  const free = { plan: "free", free: undefined, available: [], settled: true, empty_reason: null };
+  assert.equal(freeWithoutWorkspaces([free]), true);
+  assert.equal(freeWithoutWorkspaces([{ ...free, empty_reason: "no_workspace_access" as const }]), true);
+  assert.equal(freeWithoutWorkspaces([{ ...free, settled: false }]), false);
+  assert.equal(freeWithoutWorkspaces([{ ...free, free: { id: "w1", name: "Personal" } }]), false);
+  assert.equal(freeWithoutWorkspaces([free, { ...free, plan: "team" }]), false);
+  assert.equal(freeWithoutWorkspaces([{ ...free, empty_reason: "session_expired" as const }]), false);
+  assert.equal(freeWithoutWorkspaces([]), false);
+});

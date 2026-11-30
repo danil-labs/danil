@@ -26,7 +26,10 @@ import AvisoDeCarpeta from "../shell/FolderNotice";
 import AvisoDeMaterial from "../shell/MaterialNotice";
 import TaskNotifier from "../shell/TaskNotifier";
 import AvisoDeVersion from "../shell/VersionNotice";
-import { CarrySheet, DeleteSpace, DeleteTaskDialog, HandoverDialog, Integraciones, Settings, WelcomeTour } from "./lazy-screens";
+import { CarrySheet, DeleteSpace, DeleteTaskDialog, FreeEmptyState, HandoverDialog, Integraciones, Settings, WelcomeTour } from "./lazy-screens";
+import { capabilities } from "../../../host/src/platform";
+import { sessionRailState } from "../shell/session-groups";
+import { freeWithoutWorkspaces } from "../shell/session-rail-view";
 import { Show, Suspense, batch, type Accessor, type JSX, type Setter } from "solid-js";
 
 
@@ -201,6 +204,13 @@ export function createPrincipal(deps: PrincipalDeps) {
           estado vacío de contexto se puede usar; esto no tiene dónde
           guardar nada. */}
       <ColumnasDePrincipal />
+
+      {/* La web de una cuenta solo Free sin workspaces: no se ofrece crear uno aquí (regla 1), se invita a Desk. */}
+      <Show when={!capabilities().nativeWindow && !workspaceActivo() && freeWithoutWorkspaces(sessionRailState()?.groups())}>
+        <div class="absolute inset-0 z-[60] flex flex-col bg-bg">
+          <Suspense fallback={null}><FreeEmptyState /></Suspense>
+        </div>
+      </Show>
 
 
       <AnadirCarpeta machines={machines} runOn={runOn} machineName={machineName}

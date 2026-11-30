@@ -21,9 +21,15 @@ export default function FreeEmptyState() {
           <Download size={14} aria-hidden="true" />
           {t("onboarding.free_empty.download")}
         </Button>
-        <a class={ENLACE + " text-ui"} href={DOWNLOAD_PAGE} target="_blank" rel="noopener">
-          {t("web.download.all")}
-        </a>
+        <div class="flex flex-wrap justify-center gap-4">
+          <a class={ENLACE + " text-ui"} href={DOWNLOAD_PAGE} target="_blank" rel="noopener">
+            {t("web.download.all")}
+          </a>
+          {/* Free solo sube a Pro (o abre un Team): se elige en /billing, igual que el «+» del riel. */}
+          <a class={ENLACE + " text-ui"} href="/billing" data-free-empty-plans="">
+            {t("onboarding.free_empty.plans")}
+          </a>
+        </div>
       </div>
     </div>
   );
