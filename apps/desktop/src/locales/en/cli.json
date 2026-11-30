@@ -1,4 +1,5 @@
 {
+  "cli.error.disk_full": "Your machine is out of space. We're freeing up space.",
   "cli.error.handler_identity_mismatch": "The handler identity changed. Restore its original identity and source or start another task.",
   "cli.error.handler_snapshot_unstable": "The agent's folder changed on every read. Send again once it stops changing.",
   "cli.error.handler_definition_modified": "The handler's folder changed during a turn: it is quarantined. Restore the folder, or the person runs terminus handler release.",

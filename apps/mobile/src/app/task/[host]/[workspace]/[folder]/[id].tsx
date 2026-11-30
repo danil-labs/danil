@@ -1,4 +1,4 @@
-import { RADIUS, TEXT } from "@terminus/design";
+import { RADIUS, TEXT, storageNotice } from "@terminus/design";
 import * as Crypto from "expo-crypto";
 import { AgentAvatar } from "../../../../../ui/AgentAvatar";
 import { SendButton } from "../../../../../ui/SendButton";
@@ -41,6 +41,7 @@ import { QueueMemory, steerMemory, steerNotice, steerRefusal } from "../../../..
 import { handoverGate, livePending, sendWithHandover, type PendingHandover } from "../../../../../lib/handover";
 import { publishWork, releaseWork } from "../../../../../lib/workSheet";
 import { hasKey, lang, phrase, t, w } from "../../../../../lib/i18n";
+import { storageNote, storageText } from "../../../../../lib/storage";
 import { type ScrollAnchor, anchorOf, restoreAnchor, scrollToEnd } from "../../../../../lib/scrollAnchor";
 import { type Follow, MARGIN, OPENED, fromTop, jumped, scrolled, showJump, unseen } from "../../../../../lib/follow";
 import { useAccount } from "../../../../../lib/account";
@@ -54,6 +55,7 @@ import { Attachments, MessageBody, toolImages } from "../../../../../ui/chat/Mes
 import { MessageFooter } from "../../../../../ui/chat/MessageFooter";
 import { ChatScopeContext } from "../../../../../ui/chat/scope";
 import { ReasoningRow, TurnStatus, WorkGroup } from "../../../../../ui/chat/Work";
+import { useStorageAlerts } from "../../../../../ui/StorageNotice";
 import { type OptimisticSend, canContinueFork, ownsForkOperation, settleOptimisticSend, shouldShowOptimisticUser } from "../../../../../lib/messageMeta";
 import { Composer, type ComposerChoice, type Submission } from "../../../../../ui/Composer";
 import { Sheet, SheetOption } from "../../../../../ui/Sheet";
@@ -105,6 +107,10 @@ export default function TaskScreen() {
   const { getToken, plane } = useAccount();
   const accountBackground = registry?.find((w) => w.id === workspace)?.background_url ?? null;
   const host = hostOf(params.host);
+  // Con el disco lleno, el turno dice por qué no avanza en lugar del indicador.
+  const storage = useStorageAlerts();
+  const storageAlert = host ? storage[host.id] : undefined;
+  const noSpace = storageNotice(storageAlert)?.replacesSpinner ? storageText(storageNotice(storageAlert)!, lang) : null;
   const { current, snapshot, list: workspaces, reload } = useWorkspaces();
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [subtasksOpen, setSubtasksOpen] = useState(false);
@@ -795,6 +801,8 @@ export default function TaskScreen() {
   );
   const lastRun = thread.runs.at(-1);
   const since = running ? runClock(view?.liveSince ?? null, lastRun?.at ?? null) : null;
+  // `critical`, y `full` sin turno vivo, en el flujo de la tarea como las otras notas de la máquina: no tapa nada.
+  const storageLine = storageNote(storageAlert, lang, running || Boolean(optimisticSend));
   const asleepNote = asleep && host ? (host.canAct() === "outdated" ? w("web.machines.outdated_action", { name: host.label }) : w("web.machines.off_action", { name: host.label })) : null;
   const wakingNote: string | null = null;
   const owner = useRef({}).current;
@@ -909,18 +917,21 @@ export default function TaskScreen() {
               />
             ) : null}
             {liveLines.map((line) => (
-              <Row key={line.key} line={line} theme={theme} needle={needle} paused={waiting} onOpen={openWork} streaming={line.key === "live"} expanded={line.kind === "work" || line.kind === "reasoning" ? reasoning : undefined} fallbackLabel={line.kind === "work" && line.live ? liveFallbackLabel : undefined} onToggleReasoning={toggleReasoning} sessionProvider={sessionProvider} />
+              <Row key={line.key} line={line} theme={theme} needle={needle} paused={waiting || Boolean(noSpace)} onOpen={openWork} streaming={line.key === "live"} expanded={line.kind === "work" || line.kind === "reasoning" ? reasoning : undefined} fallbackLabel={line.kind === "work" && line.live ? liveFallbackLabel : undefined} onToggleReasoning={toggleReasoning} sessionProvider={sessionProvider} />
             ))}
-            {waiting || ((running || Boolean(optimisticSend)) && !streaming && !liveWorkRunning) ? (
+            {/* Con el disco lleno sale también con texto en curso o una fila de trabajo viva, como en la ventana. */}
+            {waiting || ((running || Boolean(optimisticSend)) && ((!streaming && !liveWorkRunning) || Boolean(noSpace))) ? (
               <TurnStatus
                 fallbackLabel={running ? liveFallbackLabel : undefined}
                 run={running ? lastRun : undefined}
                 since={statusSince}
                 waiting={waiting}
+                noSpace={noSpace}
               />
             ) : null}
             {wakingNote ? <Text style={{ color: theme.textMuted }}>{wakingNote}</Text> : null}
             {asleepNote ? <Text style={{ color: theme.textMuted }}>{asleepNote}</Text> : null}
+            {storageLine ? <Text testID={`storage-note-${storageLine.level}`} style={{ color: storageLine.level === "full" ? theme.error : theme.textMuted }}>{storageLine.text}</Text> : null}
           </View>
   );
 

@@ -11,6 +11,7 @@ import { UPDATE_FEATURE, engineVersion, hasUsage, heaviest, leftovers, level, sp
 import { Pressable } from "../../../ui/src/Pressable";
 import { Metric, NOTE, NOTE_INFO, SEG_TASKS, taskTitle, type TaskLookup, type When } from "./machine-card-parts";
 import { RefreshSpinner } from "../../../ui/src/Spinner";
+import { disksOf } from "../../../ui/src/lib/disk-space";
 
 export { type TaskLookup, type When } from "./machine-card-parts";
 export { MemoryTab } from "./machine-memory-tab";
@@ -32,7 +33,7 @@ function kind(m: Machine, r: MachineResources | undefined) {
 }
 
 function disk(r: MachineResources | undefined) {
-  const d = r?.storage.find((s) => s.total_bytes !== 0 && s.total_bytes - s.free_bytes >= 0);
+  const d = disksOf(r?.storage).find((s) => s.total_bytes !== 0 && s.total_bytes - s.free_bytes >= 0);
   return d ? { used: d.total_bytes - d.free_bytes, total: d.total_bytes, free: d.free_bytes } : null;
 }
 

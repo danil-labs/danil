@@ -41,6 +41,8 @@ export type MachineResources = {
   pressure_alert?: { since: number; memory: number; tasks: { workspace: string; session: string; title: string; memory_bytes: number }[] };
   /** Cuánto tardó la lectura, en µs. */
   measure_us?: number;
+  /** Nivel de disco (E2.4; `storage` ya es la lista de discos): se lee con `storageAlertOf`, docs/API.md § «Disco». */
+  storage_status?: { level?: string; used_bytes?: number; quota_bytes?: number; source?: string };
 };
 /**
  * `engine_update_status` y el bloque `engine` de `machine_resources` (seldon-host

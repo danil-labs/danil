@@ -171,6 +171,8 @@ export type ChatProps = {
   enFondo?: boolean;
   /** La máquina de la tarea se enciende para recibir el mensaje que ya salió. */
   machineWait?: MachineWaitStatus | null;
+  /** El disco de la máquina de esta conversación (`critical`, o `full` sin turno vivo): una nota en el compositor. */
+  diskNote?: { level: "critical" | "full"; tone: "notice" | "error"; text: string } | null;
   /**
    * Desde cuándo contesta el turno que se está mirando, en epoch ms.
    * `null` sin turno vivo o cuando la ventana no sabe desde cuándo.

@@ -278,6 +278,11 @@ export function createChatComposer(props: ChatProps, deps: ChatComposerDeps) {
           {(failure) => <FailureNote f={failure()} tone={AVISOS_DE_ADJUNTO.has(failure().detail) ? "notice" : "error"} />}
         </Show>
 
+        {/* El disco de la máquina, donde van los demás avisos de la máquina: no tapa ningún control. */}
+        <Show when={props.diskNote}>
+          {(note) => <div data-storage-note={note().level}><FailureNote f={{ what: note().text, detail: "" }} tone={note().tone} /></div>}
+        </Show>
+
         {/* Aquí solo van los archivos, no el material: el material vive en
             las filas de alcance de arriba, ponerlo también aquí lo
             enseñaría dos veces en la misma pantalla, con dos formas de

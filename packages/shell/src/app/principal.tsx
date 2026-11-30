@@ -23,6 +23,7 @@ import { Button } from "../../../ui/src/Button";
 import { Toast, ToastStack } from "../../../ui/src/Toast";
 import CloseGuard from "../shell/CloseGuard";
 import AvisoDeCarpeta from "../shell/FolderNotice";
+import AvisoDeDisco from "../shell/StorageNotice";
 import AvisoDeMaterial from "../shell/MaterialNotice";
 import TaskNotifier from "../shell/TaskNotifier";
 import AvisoDeVersion from "../shell/VersionNotice";
@@ -68,6 +69,8 @@ export function createPrincipal(deps: PrincipalDeps) {
             que no interrumpen. Si coinciden, el de versión queda arriba:
             reiniciar afecta a lo que estés haciendo, y traer material no. */}
         <AvisoDeMaterial />
+        {/* El disco de la máquina: `warn` se cierra, `critical` y `full` se quedan. */}
+        <AvisoDeDisco />
         <AvisoDeCarpeta project={project()} session={sessionId()} />
         <McpSignInNotice session={sessionId()} />
         <Show when={activityNotice()}>{notice => <Toast onDismiss={() => setActivityNotice(null)}>

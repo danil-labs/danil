@@ -18,6 +18,8 @@ import { hydrate as hydrateTaskQueue } from "../lib/taskQueue";
 import { pinToVisibleArea } from "../lib/viewport";
 import { WorkspacesProvider } from "../lib/workspaces";
 import { ActivityNotice } from "../ui/ActivityNotice";
+import { StorageNotice } from "../ui/StorageNotice";
+import { NoticeStack } from "../ui/NoticeStack";
 import { UpdateNotice } from "../ui/UpdateNotice";
 import { useTheme } from "../ui/theme";
 
@@ -162,8 +164,11 @@ export default function RootLayout() {
           <Stack.Screen name="accounts" options={{ title: w("settings.nav.ai_providers") }} />
           <Stack.Screen name="signin" options={{ headerShown: false }} />
         </Stack>
-        <ActivityNotice />
-        <UpdateNotice />
+        <NoticeStack>
+          <ActivityNotice />
+          <StorageNotice />
+          <UpdateNotice />
+        </NoticeStack>
       </InboxProvider>
       </CustomizationProvider>
       </WorkspacesProvider>

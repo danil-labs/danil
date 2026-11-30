@@ -1,17 +1,14 @@
-import { RADIUS, TEXT } from "@terminus/design";
+import { RADIUS, TEXT, disksOf } from "@terminus/design";
 import type { MachineResources, WorkspaceStorage } from "@terminus/protocol";
 import { useEffect, useRef, useState } from "react";
 import { Pressable, Text, View } from "react-native";
 import type { Host } from "../lib/hosts";
 import { lang, t } from "../lib/i18n";
-import { diskUsage, storageDetail, storageSummary } from "../lib/storage";
+import { byteSize, diskUsage, storageDetail, storageSummary } from "../lib/storage";
 import { Icon } from "./Icon";
 import type { Theme } from "./theme";
 
-const size = (bytes: number) => {
-  const unit = bytes >= 1e9 ? 1e9 : bytes >= 1e6 ? 1e6 : bytes >= 1e3 ? 1e3 : 1;
-  return `${new Intl.NumberFormat(lang, { maximumFractionDigits: 1 }).format(bytes / unit)} ${unit === 1e9 ? "GB" : unit === 1e6 ? "MB" : unit === 1e3 ? "KB" : "B"}`;
-};
+const size = (bytes: number) => byteSize(bytes, lang);
 const date = (at: number) => new Date(at).toLocaleString(lang);
 
 export function MachineStorage({ hosts, workspace, theme }: { hosts: Host[]; workspace: string | null; theme: Theme }) {
@@ -98,7 +95,7 @@ function MachineDisk({ host, workspace, theme }: { host: Host; workspace: string
       <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8 }}><Text style={{ color: theme.text, fontWeight: "600", fontSize: 16, flex: 1 }}>{host.label}</Text><Icon name={open ? "chevron-down" : "chevron-right"} size={18} color={theme.textMuted} /></View>
       <Text style={text}>{!online ? t("storage.offline") : busy ? t("storage.loading") : error ? t("storage.error") : t("storage.online")}</Text>
     </Pressable>
-    {resources?.storage.map((disk) => {
+    {disksOf(resources?.storage).map((disk) => {
       const usage = diskUsage(disk);
       return usage ? <View key={disk.id} style={{ gap: 6 }}>
         <Text style={text}>{t("storage.volume")}</Text>
@@ -109,7 +106,7 @@ function MachineDisk({ host, workspace, theme }: { host: Host; workspace: string
         {open ? <Text style={text}>{t("storage.available", { size: size(disk.available_bytes) })}</Text> : null}
       </View> : <Text key={disk.id} style={text}>{t("storage.unavailable")}</Text>;
     })}
-    {!busy && (!resources || !resources.storage.length) ? <Text style={text}>{resources?.error === "measurement_failed" ? t("storage.error") : t("storage.unavailable")}</Text> : null}
+    {!busy && (!resources || !disksOf(resources.storage).length) ? <Text style={text}>{resources?.error === "measurement_failed" ? t("storage.error") : t("storage.unavailable")}</Text> : null}
     {resources ? <Text style={text}>{t("storage.measured", { when: date(resources.measured_at) })}</Text> : null}
     {(stale || !online || (resources && Date.now() - resources.measured_at > 300_000)) && resources ? <Text style={text}>{t("storage.stale")}</Text> : null}
     <Pressable accessibilityRole="button" disabled={!online || busy} onPress={() => void summary()} style={{ minHeight: 44, justifyContent: "center", opacity: !online || busy ? 0.5 : 1 }}>

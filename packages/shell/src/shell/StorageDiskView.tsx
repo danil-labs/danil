@@ -14,6 +14,7 @@ import { Accion, Disk, summaryStale } from "./StorageParts";
 import type { StorageProps, StorageState } from "./storage-state";
 import type { StorageTasks } from "./storage-tasks";
 import type { StorageRows } from "./StorageRows";
+import { disksOf } from "../../../ui/src/lib/disk-space";
 
 /** La pestaña Disco: los discos de la máquina elegida y lo que pesa el workspace. */
 export function createDiskView(props: StorageProps, s: StorageState, k: StorageTasks, rows: StorageRows) {
@@ -34,8 +35,8 @@ export function createDiskView(props: StorageProps, s: StorageState, k: StorageT
               <p role="alert" class="m-0 mt-1 text-xs text-warning-strong">{resources().error === "measurement_failed" ? t("shell.storage.measurement_failed") : t("shell.storage.unsupported")}</p>
             </Show>
             <p class="m-0 mt-1 text-caption text-neutral-500">{resources().error ? t("shell.storage.attempted", { when: haceCuanto(resources().measured_at) }) : t("shell.storage.measured", { when: haceCuanto(resources().measured_at) })}</p>
-            <For each={resources().storage}>{(disk) => <Disk disk={disk} />}</For>
-            <Show when={resources().storage.length === 0 && !resources().error}><p class="m-0 mt-1 text-xs text-neutral-500">{t("shell.storage.capacity_unavailable")}</p></Show>
+            <For each={disksOf(resources().storage)}>{(disk) => <Disk disk={disk} />}</For>
+            <Show when={disksOf(resources().storage).length === 0 && !resources().error}><p class="m-0 mt-1 text-xs text-neutral-500">{t("shell.storage.capacity_unavailable")}</p></Show>
           </>}
         </Show>
         <p class="m-0 mt-2 text-caption text-neutral-500">{t("shell.storage.attribution_unknown")}</p>
