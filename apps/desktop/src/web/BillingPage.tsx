@@ -49,6 +49,9 @@ function BillingPage(props: { options: WebSessionDeployment }) {
   const plan = query.get("plan") ?? "";
   const initialPlan = plan || undefined;
   const initialPromotion = query.get("promo") ?? undefined;
+  // `?variant=business` preselecciona ese tipo dentro de Team (solo un identificador de variante bien formado).
+  const variantParam = query.get("variant") ?? "";
+  const initialVariant = /^[a-z][a-z0-9_]{0,31}$/.test(variantParam) ? variantParam : undefined;
   const requestedOrg = ORG_PARAM.test(query.get("org") ?? "") ? query.get("org") as string : undefined;
   const [attemptedRequested, setAttemptedRequested] = createSignal<string>();
   const [orgError, setOrgError] = createSignal(false);
@@ -195,9 +198,9 @@ function BillingPage(props: { options: WebSessionDeployment }) {
               <Show when={current().busy}><BillingLoading /></Show>
               <Show when={!current().busy && !current().error && current().active && !active()}><BillingNotice urgent message={t("web.billing_v2.error")} onRetry={retryOrganizations} /></Show>
               <Show when={!current().busy && !current().error && (!current().active || active())}><Show when={active()} keyed fallback={
-                <BillingPlan api={personApi} personal fallbackPlan="free" role={() => ""} context={identifiedProfile()?.id ?? "unselected"} initialPlan={initialPlan} initialPromotion={initialPromotion} />
+                <BillingPlan api={personApi} personal fallbackPlan="free" role={() => ""} context={identifiedProfile()?.id ?? "unselected"} initialPlan={initialPlan} initialVariant={initialVariant} initialPromotion={initialPromotion} />
               }>{org =>
-                <BillingPlan api={billingV2(transport, org.id)} personal={isPersonal(org)} fallbackPlan={org.plan} role={() => org.role ?? ""} context={`${identifiedProfile()?.id ?? "unselected"}:${org.id}`} initialPlan={initialPlan} initialPromotion={initialPromotion} />
+                <BillingPlan api={billingV2(transport, org.id)} personal={isPersonal(org)} fallbackPlan={org.plan} role={() => org.role ?? ""} context={`${identifiedProfile()?.id ?? "unselected"}:${org.id}`} initialPlan={initialPlan} initialVariant={initialVariant} initialPromotion={initialPromotion} />
               }</Show></Show>
             </Show>}</Show>
           </Show>

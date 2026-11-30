@@ -224,7 +224,6 @@
   "web.platform.switching_organization": "Cambiando de organización",
   "web.billing_v2.eyebrow": "Facturación",
   "web.billing_v2.lead": "Es el mismo Danil en todos los planes. Lo que cambia es cuánto hace por ti y por tu equipo.",
-  "web.billing_v2.for_business": "Para tu negocio",
   "web.billing_v2.current": "Actual",
   "web.billing_v2.contact_price": "Escríbenos",
   "web.billing_v2.desc_free": "Para probar Danil tú solo, en tu computadora.",
@@ -274,5 +273,8 @@
   "web.billing_v2.error_not_sellable": "Este plan no está a la venta en este momento.",
   "web.billing_v2.error_invalid_request": "Revisa los datos: el nombre de la organización debe tener de 1 a 80 caracteres.",
   "web.billing_v2.error_rate_limited": "Demasiados intentos seguidos. Espera un minuto y vuelve a intentarlo.",
-  "web.billing_v2.error_network": "No pudimos conectar con Danil. Revisa tu conexión e inténtalo de nuevo."
+  "web.billing_v2.error_network": "No pudimos conectar con Danil. Revisa tu conexión e inténtalo de nuevo.",
+  "web.billing_v2.choose_type": "Elige tu tipo",
+  "web.billing_v2.type_hint_default": "Tu equipo con su servidor de IA, sin paquete de agentes. Puedes instalar agentes cuando quieras.",
+  "web.billing_v2.type_hint_business": "Incluye los agentes de negocio instalados (ventas, dirección, diseño, finanzas y RH). Mismo precio y recursos que Team."
 }

@@ -91,15 +91,12 @@ function Check() {
   return <svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" class="mt-0.5 text-neutral-950"><path d="M3.5 8.5l3 3 6-7" /></svg>;
 }
 
-/** La tarjeta de un plan, como `.tier` de la landing. `featured` es el plan para negocio (Team). */
+/** La tarjeta de un plan, como `.tier` de la landing. `featured` es el plan para equipos (Team), sin insignia. */
 export function PlanTier(props: { id: string; label?: string; price: Money | null; facts: PlanFacts; featured?: boolean; current?: boolean; action?: JSX.Element }) {
   return <article class={cn(
     "relative flex min-w-0 flex-col rounded-2xl border bg-surface px-6 pt-7 pb-6",
     props.featured ? "border-neutral-950 shadow-[0_0_0_1px_var(--color-neutral-950)]" : "border-border",
   )}>
-    <Show when={props.featured}>
-      <span class="absolute -top-[11px] left-[22px] rounded-full bg-neutral-950 px-[9px] py-[5px] font-mono text-[11px] leading-none tracking-[0.04em] text-neutral-50">{t("web.billing_v2.for_business")}</span>
-    </Show>
     <div class="flex items-center justify-between gap-2">
       <strong class="text-base font-semibold text-neutral-950">{props.label ?? t(`web.billing_v2.plan_${props.id}`)}</strong>
       <Show when={props.current}><span class="rounded-full border border-border-strong px-2 py-0.5 font-mono text-[11px] tracking-[0.04em] text-neutral-500 uppercase">{t("web.billing_v2.current")}</span></Show>
@@ -117,6 +114,23 @@ export function PlanTier(props: { id: string; label?: string; price: Money | nul
       </ul>
     </Show>
   </article>;
+}
+
+/**
+ * «Elige tu tipo» dentro de un plan (hoy Team o Business): mismo precio y recursos. La primera opción es el plan sin
+ * tipo (por defecto, sin paquete); cada tipo del catálogo va después. `value` es la variante elegida o nada.
+ */
+export function PlanTypePicker(props: { plan: string; types: { variant: string; label: string }[]; value?: string; disabled?: boolean; onPick: (variant: string | undefined) => void }) {
+  const options = () => [{ variant: undefined as string | undefined, label: t(`web.billing_v2.plan_${props.plan}`) }, ...props.types];
+  const hint = () => props.value === "business" ? "web.billing_v2.type_hint_business" : props.value === undefined ? "web.billing_v2.type_hint_default" : undefined;
+  return <div class="grid gap-2" role="group" aria-label={t("web.billing_v2.choose_type")}>
+    <p class="m-0 text-ui font-medium text-neutral-950">{t("web.billing_v2.choose_type")}</p>
+    <div class="flex flex-wrap gap-2">
+      <For each={options()}>{option => <Button class={option.variant === props.value ? INK : SECONDARY} variant={option.variant === props.value ? undefined : "secondary"}
+        aria-pressed={option.variant === props.value} disabled={props.disabled} onClick={() => props.onPick(option.variant)}>{option.label}</Button>}</For>
+    </div>
+    <Show when={hint()}>{key => <p class="m-0 text-ui text-neutral-500">{t(key())}</p>}</Show>
+  </div>;
 }
 
 /** El plan sin precio de lista (Enterprise) como franja bajo las tarjetas, igual que `.research` de la landing. */
