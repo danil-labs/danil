@@ -30,19 +30,23 @@ export function checkoutPlans(catalog: Catalog) {
   });
 }
 
+/** Un tipo dentro de un plan (hoy Business dentro de Team): mismo precio y recursos; se compra con `{ plan_key, variant }`. */
+export type PlanType = { variant: string; label: string };
+
 /**
- * Las tarjetas de `/billing`: las de `checkoutPlans` más cada variante comercial que el catálogo anuncia en
- * `display_variants` (hoy Business = Team + edición `business`, con su complemento de 0 MXN), justo después de su
- * plan y a su precio. Se compra con `{ plan_key, variant }`; el plan vendido sigue siendo `plan_key`. Una variante
- * sin precio vendible no se ofrece. `checkoutPlans` no cambia: lo usa la creación de organización tal cual.
+ * Las tarjetas de `/billing`: Free, Pro, Team (y Enterprise aparte). Las variantes comerciales que el catálogo anuncia
+ * en `display_variants` (hoy Business = Team + edición `business`) **no** son tarjetas: van como `types` de su plan, y
+ * el paso de compra ofrece «Elige tu tipo» (el plan sin tipo es la opción por defecto). Una variante cuyo plan no es
+ * vendible no se ofrece. `checkoutPlans` no cambia: lo usa la creación de organización tal cual.
  */
 export function displayPlans(catalog: Catalog) {
-  return checkoutPlans(catalog).flatMap<ListedPlan & { label?: string; variant?: string; base?: string }>(item => {
+  return checkoutPlans(catalog).map<ListedPlan & { types: PlanType[] }>(item => {
     const plan = catalog.plans.find(entry => entry.plan_key === item.id);
-    const variants = (plan?.display_variants ?? []).filter(variant => variant.plan_key === item.id && /^[a-z][a-z0-9_]{0,31}$/.test(variant.variant));
-    return [item, ...variants.map(variant => ({
-      id: variant.variant, label: variant.display_name, variant: variant.variant, base: item.id, price: item.price, pricePending: item.pricePending, facts: item.facts,
-      choice: item.choice ? { plan_key: item.choice.plan_key, variant: variant.variant } : null,
-    }))];
+    const types = item.choice
+      ? (plan?.display_variants ?? [])
+        .filter(variant => variant.plan_key === item.id && /^[a-z][a-z0-9_]{0,31}$/.test(variant.variant))
+        .map(variant => ({ variant: variant.variant, label: variant.display_name }))
+      : [];
+    return { ...item, types };
   });
 }

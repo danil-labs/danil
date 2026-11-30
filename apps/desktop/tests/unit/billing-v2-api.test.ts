@@ -225,16 +225,21 @@ test("/billing shows each advertised variant as its own card bought as its plan 
     mutation: async (_path, init) => { requests.push(JSON.parse(String(init?.body))); return Response.json(fixture("checkout.created")); },
   }, null);
   const cards = displayPlans(await api.catalog());
-  assert.deepEqual(cards.map(plan => plan.id), ["free", "pro", "team", "business", "enterprise"]);
-  const business = cards.find(plan => plan.id === "business");
-  assert.equal(business?.label, "Business");
-  assert.equal(business?.price?.amount_micro, "1999000000");
-  assert.deepEqual(business?.choice, { plan_key: "team", variant: "business" });
-  assert.deepEqual(cards.find(plan => plan.id === "team")?.choice, { plan_key: "team" });
-  await api.checkout(business!.choice!.plan_key, 3, "upgrade", business!.choice!.variant, "DANIL-RKXN-9N3T");
-  assert.deepEqual(requests, [{ plan_key: "team", variant: "business", promotion_code: "DANIL-RKXN-9N3T", catalog_version: 3, intent: "upgrade" }]);
+  // Business no es una tarjeta: es un tipo dentro de Team (Alejandro, 2026-11-30).
+  assert.deepEqual(cards.map(plan => plan.id), ["free", "pro", "team", "enterprise"]);
+  const team = cards.find(plan => plan.id === "team");
+  assert.deepEqual(team?.types, [{ variant: "business", label: "Business" }]);
+  assert.deepEqual(team?.choice, { plan_key: "team" });
+  assert.deepEqual(cards.find(plan => plan.id === "pro")?.types, [], "a plan without display variants has no types");
+  // Team sin tipo no manda `variant`; Team con el tipo Business sí. Con un código personal sintético.
+  await api.checkout("team", 3, "upgrade-team", undefined, "DANIL-TEST-0001");
+  await api.checkout("team", 3, "upgrade-business", "business", "DANIL-TEST-0001");
+  assert.deepEqual(requests, [
+    { plan_key: "team", promotion_code: "DANIL-TEST-0001", catalog_version: 3, intent: "upgrade" },
+    { plan_key: "team", variant: "business", promotion_code: "DANIL-TEST-0001", catalog_version: 3, intent: "upgrade" },
+  ]);
   const unpriced = displayPlans({ ...value, plans: value.plans.map((plan: { plan_key: string }) => plan.plan_key === "team" ? { ...plan, price: null } : plan) });
-  assert.equal(unpriced.find(plan => plan.id === "business")?.choice, null, "a variant without a sellable price is not offered");
+  assert.deepEqual(unpriced.find(plan => plan.id === "team")?.types, [], "a type is not offered when its plan is not sellable");
   assert.equal(cards.find(plan => plan.id === "pro")?.facts.includedCredits?.amount_micro, "100000000", "included credits come from the catalog");
 });
 
