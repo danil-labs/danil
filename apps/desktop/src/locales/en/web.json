@@ -279,5 +279,7 @@
   "web.billing_v2.type_hint_business": "Includes the business agents installed (sales, management, design, finance and HR). Same price and resources as Team.",
   "web.billing_v2.create_eyebrow": "Create workspace",
   "web.billing_v2.create_title": "Choose your workspace plan",
-  "web.billing_v2.create_lead": "Pro is your personal workspace. Team creates a new organization for your team."
+  "web.billing_v2.create_lead": "Pro is your personal workspace. Team creates a new organization for your team.",
+  "web.billing_v2.error_checkout_disabled": "Online payments are paused for a moment. Try again later or write to us.",
+  "web.billing_v2.error_org_not_ready": "This organization's workspace is not ready yet. If you just bought it, wait a few minutes; otherwise, choose another organization."
 }
