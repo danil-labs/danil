@@ -1,7 +1,7 @@
 import { TEXT } from "@terminus/design";
 import type { AttentionState } from "@terminus/protocol";
 import { router } from "expo-router";
-import { ScrollView, StyleSheet, Text, View } from "react-native";
+import { Linking, Platform, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useHomeLabel } from "../lib/homeLabel";
 import { t, w } from "../lib/i18n";
@@ -17,6 +17,12 @@ const NEEDS_YOU = new Set<AttentionState>(["approving", "asked", "failed"]);
 
 /** Crear y administrar workspaces desde el teléfono: no se ve mientras sus comandos no estén en la lista cerrada. */
 const MANAGE = can("add_workspace") && can("rename_workspace");
+
+/** «Crear workspace» es elegir un plan (Pro o Team) en `/billing?create=1`, igual que el «+» del riel de la web. */
+function createWorkspace() {
+  if (Platform.OS === "web") window.location.assign("/billing?create=1");
+  else void Linking.openURL("https://app.danil.ai/billing?create=1").catch(() => undefined);
+}
 
 /** Cambiar a un workspace de las m?quinas conectadas. */
 export default function Workspaces() {
@@ -68,6 +74,10 @@ export default function Workspaces() {
         <LargeTitle>{t("workspaces.title")}</LargeTitle>
         <Group inset={68}>{list.map(localRow)}</Group>
         {list.length ? <GroupFooter>{t("workspaces.count_note")}</GroupFooter> : null}
+        <View style={{ height: 20 }} />
+        <Group>
+          <ListRow testID="create-workspace" icon={{ name: "plus", color: "#2563eb" }} title={t("workspaces.create")} subtitle={t("workspaces.create_subtitle")} chevron onPress={createWorkspace} />
+        </Group>
         {MANAGE ? (
           <>
             <View style={{ height: 20 }} />
