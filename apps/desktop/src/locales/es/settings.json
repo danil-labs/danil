@@ -404,5 +404,7 @@
   "settings.agents.origin.repo": "Repo",
   "settings.agents.origin.project": "Proyecto",
   "settings.agents.origin.workspace": "Workspace",
-  "settings.agents.also_defined": "También definido en {levels}, tapado por {winner}"
+  "settings.agents.also_defined": "También definido en {levels}, tapado por {winner}",
+  "settings.account.create_organization": "Crear nueva organización",
+  "settings.account.create_organization_hint": "Una organización Team para tu equipo, con su propia máquina. Tu cuenta personal no cambia."
 }

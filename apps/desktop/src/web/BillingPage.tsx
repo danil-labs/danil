@@ -214,8 +214,8 @@ function BillingPage(props: { options: WebSessionDeployment }) {
               <Show when={!current().busy && !current().error && !creating && current().active && !active()}><BillingNotice urgent message={t("web.billing_v2.error")} onRetry={retryOrganizations} /></Show>
               {/* No depende de `busy`: Pro elige la organización personal justo antes de pagar y la vista no se desmonta. */}
               <Show when={creating}>
-                <Show when={personal()?.id} keyed fallback={<CreateWorkspacePlan api={personApi} context={identifiedProfile()?.id ?? "unselected"} initialPromotion={initialPromotion} />}>{id =>
-                  <CreateWorkspacePlan api={billingV2(transport, id)} context={`${identifiedProfile()?.id ?? "unselected"}:${id}`} personalPlan={personal()?.plan} selectPersonal={() => select(id)} initialPromotion={initialPromotion} />
+                <Show when={personal()?.id} keyed fallback={<CreateWorkspacePlan api={personApi} context={identifiedProfile()?.id ?? "unselected"} initialPromotion={initialPromotion} initialChoice={plan === "team" || plan === "business" ? "team" : undefined} />}>{id =>
+                  <CreateWorkspacePlan api={billingV2(transport, id)} context={`${identifiedProfile()?.id ?? "unselected"}:${id}`} personalPlan={personal()?.plan} selectPersonal={() => select(id)} initialPromotion={initialPromotion} initialChoice={plan === "team" || plan === "business" ? "team" : undefined} />
                 }</Show>
               </Show>
               <Show when={!current().busy && !current().error && !creating && (!current().active || active())}><Show when={active()} keyed fallback={

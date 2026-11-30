@@ -26,12 +26,13 @@ const transient = (error: unknown) => !(error instanceof PlatformSessionError) |
  *   aquí: se pregunta después de pagar (regla 5; `organization-naming.ts`).
  * Ambos aceptan código promocional y llevan al checkout de Stripe. El diseño es el de `/billing`.
  */
-export default function CreateWorkspacePlan(props: { api: Api; context: string; personalPlan?: string; selectPersonal?: () => Promise<void>; initialPromotion?: string }) {
+export default function CreateWorkspacePlan(props: { api: Api; context: string; personalPlan?: string; selectPersonal?: () => Promise<void>; initialPromotion?: string; initialChoice?: Choice }) {
   const api = untrack(() => props.api);
   const lifetime = new AbortController();
   onCleanup(() => lifetime.abort());
   const [catalog, { refetch }] = createResource(() => api.catalog());
-  const [chosen, setChosen] = createSignal<Choice>();
+  // `?plan=team` (Administrar tu cuenta personal → «Crear nueva organización») entra directo al camino Team.
+  const [chosen, setChosen] = createSignal<Choice | undefined>(untrack(() => props.initialChoice));
   const [variant, setVariant] = createSignal<string>();
   const [promotion, setPromotion] = createSignal(props.initialPromotion ?? "");
   const [promotionInvalid, setPromotionInvalid] = createSignal(false);
