@@ -108,8 +108,12 @@ del workspace» de Configuración (contexto sin proyecto: solo nivel workspace, 
 el detalle sin carpeta; el compositor con la carpeta elegida). `shadowed_by` del motor manda solo si el nivel que
 tapa está en el mismo contexto. El nivel sale de `level` del motor (contrato propuesto; `origin` ya es la ruta de la
 declaración y no se reinterpreta); sin él, de `own_scope` (`null` explícito o el catálogo `repository` = repo; uno de
-proyecto es del proyecto de `own_scope.id`); un alcance desconocido no lleva etiqueta y no gana. Cuando el motor
-resuelva `list_agents {project}` así (y sin proyecto devuelva solo el nivel workspace), el front no cambia.
+proyecto es del proyecto de `own_scope.id`); un alcance desconocido no lleva etiqueta y no gana. La precedencia
+en el front (`resolveLevels`, `rank`, `best`) es un puente mientras el motor no resuelva `list_agents {project}`
+así (y sin proyecto devuelva solo el nivel workspace): cuando lo haga (Ola 2), se borran y el front solo pinta lo
+que manda el motor. Hasta entonces el riel lee `list_agents` de todas las carpetas porque el estado de un agente
+del workspace suma las carpetas donde gana; con el estado por agente del motor, leerá solo la carpeta activa y el
+workspace.
 
 El paquete lo instala cualquier owner o admin del workspace en cualquier plan; la edición Business solo lo trae
 instalado de entrada. El rol sale de la fila del catálogo del riel (`sessionWorkspaceCatalog`, ya tipado con `role`);
