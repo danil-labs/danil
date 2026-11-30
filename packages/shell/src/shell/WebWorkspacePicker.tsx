@@ -7,8 +7,10 @@ import { createEffect, createMemo, createResource, createSignal, For, onCleanup,
 import { t } from "../../../ui/src/lib/i18n";
 import { cn } from "../../../ui/src/lib/utils";
 import { Input } from "../../../ui/src/Input";
+import { isPaidPlanKey } from "../../../host/src/platform";
+import { workspaceCreationNotYet } from "../../../platform-client/src/plan-onboarding.ts";
 import { openCreateWorkspace, RAIL_MENU_ITEM } from "./rail-menu";
-import { isPaidPlan, type PickerOrg, type PickerRow, pickerDestination, type WorkspacePicker } from "../../../session/src/workspace-picker";
+import { type PickerOrg, type PickerRow, pickerDestination, type WorkspacePicker } from "../../../session/src/workspace-picker";
 
 const rowClass = cn(RAIL_MENU_ITEM, "flex items-center gap-2.5 rounded-lg border border-border bg-surface px-2.5 py-2 disabled:cursor-default");
 const sectionLabel = "m-0 px-1 pb-1 text-caption font-semibold text-neutral-600";
@@ -40,8 +42,8 @@ export function WebWorkspacePicker(props: { picker: WorkspacePicker; fromHarness
     return [nameOf(org), repeated && org.email ? org.email : ""].filter(Boolean).join(" · ");
   };
   const stateOf = (org: PickerOrg) => org.catalog_state === "unavailable" ? t("shell.workspaces.catalog_unavailable") : "";
-  // P1 de Alejandro (2026-12-01): ninguna fila deshabilitada. Cada organización es un destino útil o no aparece
-  // (`pickerDestination`); «Crear workspace» (elegir Pro o Team) siempre está al final.
+  // P1 de Alejandro y regla 11 (2026-11-30): ninguna fila deshabilitada. Cada organización es un destino útil o no
+  // aparece (`pickerDestination`); al final, «Contratar un plan» (Free) o «Crear workspace» (de pago).
   const sections = createMemo(() => {
     const result = data.latest;
     const ready: { org: PickerOrg; rows: PickerRow[] }[] = [];
@@ -56,23 +58,36 @@ export function WebWorkspacePicker(props: { picker: WorkspacePicker; fromHarness
     }
     return { ready, pending, createFirst };
   });
-  // Regla 11: sin ninguna organización de pago, la persona es Free. No ve «Crear workspace», solo «Contratar un plan»,
-  // y si no hay nada que agregar, el mensaje de Danil Desk en vez de un selector vacío.
-  const paid = () => (data.latest?.organizations ?? []).some(org => isPaidPlan(org.plan));
+  // Regla 11: Free (todas sus organizaciones son Free) no ve «Crear workspace», solo «Contratar un plan», y si no hay
+  // nada que agregar, el mensaje de Danil Desk. Sin saber el plan (lectura caída) no se le muestra a nadie la de Free.
+  const freeOnly = () => {
+    const orgs = data.latest?.organizations ?? [];
+    return orgs.every(org => !!org.plan && !isPaidPlanKey(org.plan));
+  };
   const nothing = () => !!data.latest && !sections().ready.length && !sections().pending.length && !sections().createFirst.length;
   const [naming, setNaming] = createSignal<string>();
   const [firstName, setFirstName] = createSignal("");
+  const [notice, setNotice] = createSignal("");
+  // Una llave ASCII por intento (nunca el nombre: `Headers` rechaza «—», emoji o CJK); reintentar el mismo nombre la reusa.
+  let attemptKey = crypto.randomUUID();
+  const editName = (value: string) => { setFirstName(value); attemptKey = crypto.randomUUID(); };
   async function createFirst(org: PickerOrg) {
     const name = firstName().normalize("NFC").trim();
     if (busy() || !name) return;
-    setError(""); setBusy(true);
+    setError(""); setNotice(""); setBusy(true);
     try {
-      const row = await props.picker.createFirst(org, name, `${org.session}:${org.org}:${name}`);
+      const { row } = await props.picker.createFirst(org, name, attemptKey);
       setNaming(undefined);
-      if (row) { await props.picker.add(row, props.add); props.close(); }
-      else void refetch();
-    } catch { setError("shell.workspaces.create_first_failed"); }
-    finally { setBusy(false); }
+      attemptKey = crypto.randomUUID();
+      // Creado: si ya tiene fila abrible se agrega al riel; si no (sin `engine_workspace_id` todavía), ya existe y se
+      // está preparando. Nunca «No pudimos crear» ni otra oferta de crearlo.
+      if (row) { await props.picker.add(row, props.add).then(props.close, () => setNotice("shell.workspaces.create_first_preparing")); }
+      else setNotice("shell.workspaces.create_first_preparing");
+      void refetch();
+    } catch (failure) {
+      if (workspaceCreationNotYet(failure)) setNotice("shell.workspaces.create_first_soon");
+      else setError("shell.workspaces.create_first_failed");
+    } finally { setBusy(false); }
   }
   async function choose(row?: PickerRow) {
     if (busy()) return;
@@ -108,7 +123,7 @@ export function WebWorkspacePicker(props: { picker: WorkspacePicker; fromHarness
   }
   const catalogError = () => catalogFailed() || data.latest?.partial;
   return <div data-web-workspace-picker="">
-    <Show when={!(nothing() && !paid())} fallback={<p role="status" class="m-0 border-b border-border px-3 py-3 text-ui text-neutral-700" data-picker-free-desk="">{t("shell.workspaces.free_desk")}</p>}>
+    <Show when={!(nothing() && freeOnly())} fallback={<p role="status" class="m-0 border-b border-border px-3 py-3 text-ui text-neutral-700" data-picker-free-desk="">{t("onboarding.free_empty.body")}</p>}>
       <p class="m-0 border-b border-border px-3 py-2.5 text-label font-semibold">{t("shell.workspaces.add")}</p>
     </Show>
     <div class="max-h-64 space-y-2 overflow-y-auto p-3">
@@ -127,6 +142,7 @@ export function WebWorkspacePicker(props: { picker: WorkspacePicker; fromHarness
           </div>}</For>
         </div>
       </Show>
+      <Show when={notice()}>{key => <p role="status" class="m-0 rounded-md border border-border bg-surface-muted px-2.5 py-2 text-caption text-neutral-700" data-picker-notice="">{t(key())}</p>}</Show>
       <Show when={error() || catalogError()}>
         <div class="flex flex-wrap items-center justify-between gap-2 rounded-md border border-error/25 bg-error/10 px-2.5 py-2 text-caption text-error-strong">
           <p role="alert" class="m-0">{t(error() || "shell.workspaces.catalog_error")}</p>
@@ -177,13 +193,13 @@ export function WebWorkspacePicker(props: { picker: WorkspacePicker; fromHarness
         <section data-picker-create-first={org.org}>
           <p class={sectionLabel}>{subtitleOf(org)}</p>
           <Show when={naming() === org.org} fallback={
-            <Pressable role="menuitem" disabled={busy()} class={rowClass} onClick={() => { setNaming(org.org); setFirstName(t("onboarding.manual.default_name")); }}>
+            <Pressable role="menuitem" disabled={busy()} class={rowClass} onClick={() => { setNaming(org.org); setNotice(""); editName(t("onboarding.manual.default_name")); }}>
               <span aria-hidden="true" class={cn(markClass, "border border-dashed border-border-strong bg-surface-muted text-neutral-700")}><FolderPlus size={14} /></span>
               <span class="min-w-0 flex-1 truncate font-medium">{t("shell.workspaces.create_first")}</span>
             </Pressable>
           }>
             <form class="flex items-center gap-1.5" onSubmit={event => { event.preventDefault(); void createFirst(org); }}>
-              <Input value={firstName()} maxLength={80} aria-label={t("shell.workspaces.create_first_name")} disabled={busy()} onInput={event => setFirstName(event.currentTarget.value)} data-picker-create-first-name="" />
+              <Input value={firstName()} maxLength={80} aria-label={t("shell.workspaces.create_first_name")} disabled={busy()} onInput={event => editName(event.currentTarget.value)} data-picker-create-first-name="" />
               <Pressable type="submit" role="menuitem" disabled={busy() || !firstName().trim()} class={cn(pillClass, "bg-primary/10 text-primary")}>
                 <Show when={busy()} fallback={t("shell.workspaces.create_first_submit")}><LoaderCircle size={14} class="animate-spin" aria-hidden="true" /></Show>
               </Pressable>
@@ -193,9 +209,9 @@ export function WebWorkspacePicker(props: { picker: WorkspacePicker; fromHarness
       }</For>
     </div>
     <div class="border-t border-border p-2">
-      <Pressable role="menuitem" data-create-workspace={paid() ? "" : undefined} data-hire-plan={paid() ? undefined : ""} disabled={busy()} class={cn(RAIL_MENU_ITEM, "flex items-center gap-2")} onClick={() => { props.close(); void openCreateWorkspace(); }}>
+      <Pressable role="menuitem" data-create-workspace={freeOnly() ? undefined : ""} data-hire-plan={freeOnly() ? "" : undefined} disabled={busy()} class={cn(RAIL_MENU_ITEM, "flex items-center gap-2")} onClick={() => { props.close(); void openCreateWorkspace(); }}>
         <FolderPlus size={15} aria-hidden="true" />
-        <span>{t(paid() ? "shell.workspaces.create" : "shell.workspaces.hire_plan")}<small class="block text-caption text-neutral-500">{t("shell.workspaces.create_subtitle")}</small></span>
+        <span>{t(freeOnly() ? "shell.workspaces.hire_plan" : "shell.workspaces.create")}<small class="block text-caption text-neutral-500">{t("shell.workspaces.create_subtitle")}</small></span>
       </Pressable>
     </div>
     <Show when={props.picker.canConnect}>

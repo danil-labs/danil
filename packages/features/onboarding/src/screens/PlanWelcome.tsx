@@ -5,6 +5,7 @@ import { Button } from "../../../../ui/src/Button";
 import { Input } from "../../../../ui/src/Input";
 import { Spinner } from "../../../../ui/src/Spinner";
 import { BillingCard, Eyebrow, INK, SECONDARY } from "../../../../session/src/BillingPageView";
+import { workspaceCreationNotYet } from "../../../../platform-client/src/plan-onboarding.ts";
 import { createFirstWorkspace, nameOrganization, organizationWorkspaces, type PlanWelcomeApi } from "../queries/plan-welcome";
 
 /** Cómo va la máquina de la organización: se está creando, ya está, o tarda más de lo esperado (nunca «No disponible»). */
@@ -84,6 +85,7 @@ export default function PlanWelcome(props: {
       if (lifetime.signal.aborted) return;
       // `EdgeRefusal.detail` es el `code` del problem+json.
       const code = (error as { detail?: unknown; code?: unknown } | null)?.detail ?? (error as { code?: unknown } | null)?.code;
+      if (workspaceCreationNotYet(error)) { setFailure("web.plan_welcome.workspace_soon"); setStep("github"); return; }
       setFailure(code === "workspace_limit" ? "web.plan_welcome.workspace_limit" : code === "admin_required" ? "web.plan_welcome.workspace_admin" : "web.plan_welcome.workspace_failed");
       setStep("github");
     } finally { if (!lifetime.signal.aborted) setBusy(false); }
@@ -122,7 +124,7 @@ export default function PlanWelcome(props: {
               <span class="text-ui font-semibold">{t("web.billing_v2.org_name")}</span>
               <Input value={orgName()} maxLength={NAME_MAX} autocomplete="organization" disabled={busy()} onInput={event => setOrgName(event.currentTarget.value)} data-plan-welcome-org-name="" />
             </label>
-            <Show when={failure()}><p role="alert" class="m-0 text-ui text-error-strong">{t(failure())}</p></Show>
+            <Show when={failure()}><p role={failure().endsWith("_soon") ? "status" : "alert"} class={failure().endsWith("_soon") ? "m-0 text-ui text-neutral-700" : "m-0 text-ui text-error-strong"}>{t(failure())}</p></Show>
             <div class="flex flex-wrap gap-2">
               <Button type="submit" class={INK} disabled={busy() || !validOrgName(orgName())}>{t("web.plan_welcome.continue")}</Button>
               {later(() => { setFailure(""); void checkWorkspaces(); })}
@@ -158,7 +160,7 @@ export default function PlanWelcome(props: {
         <BillingCard title={t("web.plan_welcome.github_title")} aside={<span class="text-ui text-neutral-500">{t("web.plan_welcome.step", { n: 3, total: 3 })}</span>}>
           <p class="m-0 text-body text-neutral-700">{t("web.plan_welcome.github_lead")}</p>
           <Show when={failure()}>
-            <p role="alert" class="m-0 text-ui text-error-strong">{t(failure())}</p>
+            <p role={failure().endsWith("_soon") ? "status" : "alert"} class={failure().endsWith("_soon") ? "m-0 text-ui text-neutral-700" : "m-0 text-ui text-error-strong"}>{t(failure())}</p>
             {/* Sin poder crearlo aquí (p. ej. el borde aún no lo permite desde la web), la persona sigue en la app. */}
             <div class="flex"><Button as="a" variant="secondary" class={SECONDARY} href={appHref()} onClick={() => props.onLeave?.()} data-plan-welcome-open="">{t("web.plan_welcome.open_app")}</Button></div>
           </Show>

@@ -21,7 +21,7 @@ import { sharedRead, sharedReads } from "../../platform-client/src/shared-read.t
 import { uploadWorkspaceOf } from "../../platform-client/src/uploads.ts";
 
 type Args = Record<string, unknown>;
-type Context = { context_id: string; org: string; org_name: string | null; plan: string | null; role?: string | null; personal?: boolean };
+type Context = { context_id: string; org: string; org_name: string | null; plan: string | null; role?: string | null; personal?: boolean; status?: string | null };
 type Family = { family: string; sub: string; email: string | null; contexts: Context[] };
 export type WebSessionStatus = { state: "connected" | "disconnected"; sessions: Family[]; default_context?: string | null };
 
@@ -46,7 +46,7 @@ function parseStatus(body: unknown): WebSessionStatus {
       const c = (entry ?? {}) as Record<string, unknown>;
       const id = text(c.context_id), org = text(c.org);
       if (!id || !OPAQUE.test(id) || !org) return [];
-      return [{ context_id: id, org, org_name: text(c.org_name), plan: text(c.plan), ...(text(c.role) ? { role: text(c.role) } : {}), ...(typeof c.personal === "boolean" ? { personal: c.personal } : {}) }];
+      return [{ context_id: id, org, org_name: text(c.org_name), plan: text(c.plan), ...(text(c.role) ? { role: text(c.role) } : {}), ...(typeof c.personal === "boolean" ? { personal: c.personal } : {}), ...(text(c.status) ? { status: text(c.status) } : {}) }];
     });
     return [{ family, sub, email: text(f.email), contexts }];
   });
