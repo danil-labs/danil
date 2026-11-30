@@ -102,12 +102,14 @@ export type Agent = {
   workspace?: boolean;
   /** El paquete que lo instaló (`business`…): un agente del workspace como cualquier otro, con su marca. */
   package?: string | null;
-  /** Su nivel (`repo`, `project`, `workspace`); el mismo nombre en dos niveles son dos entradas hasta resolverlas. */
-  origin?: AgentOrigin;
+  /** Su nivel (`repo`, `project`, `workspace`; `null` desconocido); el mismo nombre en dos niveles son dos entradas hasta resolverlas. */
+  origin?: AgentOrigin | null;
+  /** Solo está en el repo `.agents/` de la cuenta: la máquina aún no lo sincronizó. */
+  pendingSync?: boolean;
   /** El nivel que lo tapa, si el motor lo dice (`shadowed_by`). */
   shadowedBy?: AgentOrigin | null;
   /** Los niveles que este agente tapa (repo > proyecto > workspace): van en su detalle. */
-  alsoIn?: readonly { origin: AgentOrigin; package: string | null }[];
+  alsoIn?: readonly { origin: AgentOrigin | null; package: string | null }[];
   /** `host/folder` donde está. */
   places: ({ host: string; folder: string } & AgentAppearance)[];
 };
@@ -397,7 +399,7 @@ export function mergeSnapshots(parts: HostSnapshot[], tagMachines: (host: string
   let cached: number | null = null;
   for (const part of parts) {
     for (const a of part.agents) {
-      const key = agentEntryKey(a.origin ?? "repo", a.name);
+      const key = agentEntryKey(a.origin ?? null, a.name);
       const known = agents.get(key);
       if (known) {
         known.places.push(...a.places);

@@ -81,12 +81,14 @@ export function agentPackagesController(deps: ControllerDeps = {}) {
     loadTimer = seedTimer = null;
   };
 
+  let loading = false;
   async function load(current: number) {
     const selected = scope;
     if (!selected) return;
     loadTimer?.cancel();
     loadTimer = null;
-    const next = await loadAgentPackages(selected).catch((): PackagesView => ({ kind: "not_yet" }));
+    loading = true;
+    const next = await loadAgentPackages(selected).catch((): PackagesView => ({ kind: "not_yet" })).finally(() => { if (current === generation) loading = false; });
     if (current !== generation) return;
     // Mientras no contesta, se conserva la última lectura buena.
     set({ view: next.kind === "not_yet" && snapshot.view?.kind === "ready" ? snapshot.view : next });
@@ -144,7 +146,8 @@ export function agentPackagesController(deps: ControllerDeps = {}) {
     },
     /** Vuelve a leer el árbol (otra pantalla cambió el workspace); no durante una instalación. */
     reload() {
-      if (scope && !snapshot.installing) void load(generation);
+      // Con una lectura en vuelo no se pide otra: varias superficies comparten este estado.
+      if (scope && !snapshot.installing && !loading) void load(generation);
     },
     install() {
       if (!scope || snapshot.installing) return;
@@ -171,3 +174,35 @@ export function agentPackagesController(deps: ControllerDeps = {}) {
 }
 
 export type AgentPackagesController = ReturnType<typeof agentPackagesController>;
+
+/**
+ * Un solo estado por (contexto, workspace) para todas las superficies que lo piden (el riel y
+ * Configuración en la ventana; el proveedor y la pantalla de paquetes en `/m`): una lectura de `files`
+ * y del manifiesto, una verdad. Cada `acquire` suma una referencia y `release` la quita; con la última,
+ * el controlador se descarta. El rol no vive aquí: cada superficie decide con el suyo.
+ */
+const shared = new Map<string, { controller: AgentPackagesController; refs: number }>();
+export function acquireAgentPackages(scope: PackagesScope, deps: ControllerDeps = {}) {
+  const key = scopeKey(scope) as string;
+  let entry = shared.get(key);
+  if (!entry) {
+    const controller = agentPackagesController(deps);
+    controller.setScope(scope);
+    entry = { controller, refs: 0 };
+    shared.set(key, entry);
+  }
+  entry.refs++;
+  const held = entry;
+  let released = false;
+  return {
+    controller: held.controller,
+    release() {
+      if (released) return;
+      released = true;
+      held.refs--;
+      if (held.refs > 0) return;
+      held.controller.dispose();
+      if (shared.get(key) === held) shared.delete(key);
+    },
+  };
+}

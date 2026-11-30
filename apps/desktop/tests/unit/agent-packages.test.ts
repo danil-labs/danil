@@ -1,18 +1,19 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { agentPackagesController, SEED_ATTEMPTS } from "../../../../packages/features/settings/src/agent-packages.ts";
+import { acquireAgentPackages, agentPackagesController, SEED_ATTEMPTS } from "../../../../packages/features/settings/src/agent-packages.ts";
 import {
   agentDescription,
   agentLabelKey,
   agentOrigin,
   agentsOf,
   BUSINESS_AGENT_PACKAGE,
+  describeAlsoIn,
   detectPackage,
   installedSkills,
   installGate,
+  mergeAgentLevels,
   readPackagesManifest,
   repoAgents,
-  repoAgentsMissingFrom,
   resolveAgentLevels,
   sharedSkills,
   versionOf,
@@ -268,16 +269,15 @@ test("repoAgents: every agent.md of the repo is a workspace agent, marked with t
   const agents = repoAgents(paths, rows, manifest);
   assert.deepEqual(agents.find((a) => a.name === "mio"), { name: "mio", package: null });
   assert.equal(agents.filter((a) => a.package === "business").length, ALL.length);
-  const listed = ["workspace\u0000ventas", "workspace\u0000mio", "repo\u0000finanzas"];
-  assert.deepEqual(repoAgentsMissingFrom(agents, listed).map((a) => a.name), ALL.filter((a) => a !== "ventas"), "same (level, name) is not repeated; a repo agent with the same name does not hide the workspace one");
 });
 
-test("agentOrigin: the engine level wins; without it, own_scope (workspace, project) and null is repo", () => {
+test("agentOrigin: the engine level wins; without it, own_scope; an unknown scope is null (no badge, never wins)", () => {
   assert.equal(agentOrigin({ level: "project", own_scope: { kind: "workspace" } }), "project");
-  assert.equal(agentOrigin({ origin: "workspace", own_scope: null }), "workspace");
-  assert.equal(agentOrigin({ origin: ".agents/agents/x/agent.md", own_scope: { kind: "workspace" } }), "workspace", "origin as a declaration path is ignored");
+  assert.equal(agentOrigin({ own_scope: { kind: "workspace" } }), "workspace");
   assert.equal(agentOrigin({ own_scope: { kind: "project" } }), "project");
-  assert.equal(agentOrigin({ own_scope: null }), "repo");
+  assert.equal(agentOrigin({ own_scope: null }), "repo", "only an explicit null scope is repo");
+  assert.equal(agentOrigin({}), null);
+  assert.equal(agentOrigin({ own_scope: { kind: "folder" } }), null);
 });
 
 test("resolveAgentLevels: repo > project > workspace; the shadowed ones are not listed and stay for the winner", () => {
@@ -290,4 +290,44 @@ test("resolveAgentLevels: repo > project > workspace; the shadowed ones are not 
   const engine = resolveAgentLevels([e("x", "repo", "project"), e("x", "project")]);
   assert.deepEqual(engine.shown.map((x) => x.item), ["project:x"]);
   assert.equal(engine.shadowed.get("x")?.[0].shadowedBy, "project");
+  // Si marca solo algunas, entre las que no marca desempata la precedencia: nunca dos ganadores.
+  const partial = resolveAgentLevels([e("y", "workspace"), e("y", "project"), e("y", "repo", "project")]);
+  assert.deepEqual(partial.shown.map((x) => x.item), ["project:y"]);
+  // Un nivel desconocido nunca gana a uno conocido.
+  const unknown = resolveAgentLevels([{ name: "z", origin: null, shadowedBy: null, package: null, item: "?:z" }, e("z", "workspace")]);
+  assert.deepEqual(unknown.shown.map((x) => x.item), ["workspace:z"]);
+});
+
+test("mergeAgentLevels: one step for every surface — machine + account repo, package completed, resolved, alsoIn as data", () => {
+  const e = (name: string, origin: "repo" | "project" | "workspace", pkg: string | null = null) => ({ name, origin, shadowedBy: null, package: pkg, item: `${origin}:${name}` });
+  const repo = [{ name: "ventas", package: "business" }, { name: "rh", package: "business" }, { name: "direccion", package: "business" }];
+  const merged = mergeAgentLevels([e("ventas", "repo"), e("rh", "workspace"), e("mio", "workspace")], repo);
+  assert.deepEqual(merged.map((m) => [m.name, m.origin, m.package, m.item, m.pendingSync]), [
+    ["ventas", "repo", null, "repo:ventas", false],
+    ["rh", "workspace", "business", "workspace:rh", false],
+    ["mio", "workspace", null, "workspace:mio", false],
+    ["direccion", "workspace", "business", null, true],
+  ], "the package is completed from the repo; the account-only one is pending sync; no duplicate for rh");
+  const ventas = merged.find((m) => m.name === "ventas")!;
+  assert.deepEqual(ventas.alsoIn, [{ origin: "workspace", package: "business" }]);
+  const words = { origin: (o: string) => ({ repo: "Repo", project: "Proyecto", workspace: "Workspace" })[o]!, mark: (p: string | null) => (p === "business" ? "Danil Business" : null), line: (levels: string, winner: string) => `También definido en ${levels}, tapado por ${winner}` };
+  assert.equal(describeAlsoIn(ventas, words), "También definido en Workspace (Danil Business), tapado por Repo");
+  assert.equal(describeAlsoIn(merged[2], words), null);
+});
+
+test("acquireAgentPackages: the rail and Settings share one state per (context, workspace): one read, disposed with the last", async () => {
+  const { send, calls } = fakeSend({ [FILES]: tree(agentPaths(ALL)) });
+  const rail = acquireAgentPackages(scopeOf(send, null));
+  const settings = acquireAgentPackages(scopeOf(send, "owner"));
+  assert.equal(rail.controller, settings.controller);
+  await settle();
+  assert.equal(calls.filter((c) => c.path.endsWith("/agents/files")).length, 1, "one read of files for both");
+  rail.release();
+  const again = acquireAgentPackages(scopeOf(send));
+  assert.equal(again.controller, settings.controller, "still alive while Settings holds it");
+  again.release();
+  settings.release();
+  const fresh = acquireAgentPackages(scopeOf(send));
+  assert.notEqual(fresh.controller, settings.controller, "the last release disposed it");
+  fresh.release();
 });

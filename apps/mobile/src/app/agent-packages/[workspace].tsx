@@ -1,11 +1,10 @@
 import { TEXT } from "@terminus/design";
 import { Stack, useLocalSearchParams } from "expo-router";
-import { useEffect, useMemo, useSyncExternalStore } from "react";
+import { useEffect } from "react";
 import { ScrollView, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import {
   agentLabelKey,
-  agentPackagesController,
   agentsOf,
   installedSkills,
   installGate,
@@ -16,14 +15,13 @@ import {
   type InstallNotice,
 } from "../../../../../packages/features/settings/src/agent-packages.ts";
 import { useAccount } from "../../lib/account";
+import { useAgentPackagesState } from "../../lib/accountAgents";
 import { hasKey, t } from "../../lib/i18n";
 import { useMachines } from "../../lib/machines";
 import { AgentAvatar } from "../../ui/AgentAvatar";
 import { Group, GroupFooter, GroupHeader, LargeTitle, ListRow, NavBar, pageColor } from "../../ui/list";
 import { useTheme } from "../../ui/theme";
 
-/** El transporte del borde ya pone el contexto activo; la ruta solo pide uno no vacío. */
-const ACTIVE_CONTEXT = "active";
 
 const NOTICE = {
   not_yet: "agent_packages.notice.not_yet",
@@ -55,18 +53,14 @@ export default function AgentPackagesScreen() {
   const send = plane.workspaceAgents;
   // Sin registro todavía, el rol se está leyendo (`undefined`): el botón espera sin motivo.
   const role = registry === null ? undefined : row?.role ?? null;
-  const controller = useMemo(() => agentPackagesController(), []);
-  useEffect(() => () => controller.dispose(), [controller]);
-  useEffect(() => {
-    controller.setScope(send && workspace ? { context: ACTIVE_CONTEXT, workspace, send, role } : null);
-  }, [controller, send, workspace, role]);
-  const state = useSyncExternalStore(controller.subscribe, controller.get, controller.get);
+  // El mismo estado que el proveedor de workspaces (`acquireAgentPackages`): una sola lectura.
+  const { controller, state } = useAgentPackagesState(workspace ?? null, send);
   const { view, installing, notice, descriptions } = state;
   const ready = view?.kind === "ready" ? view : null;
   useEffect(() => {
-    if (ready) void controller.describe(ready.rows);
+    if (ready) void controller?.describe(ready.rows);
   }, [controller, ready]);
-  const gate = installGate(state.role);
+  const gate = installGate(role);
 
   return (
     <View style={{ flex: 1, backgroundColor: pageColor(theme) }}>
@@ -98,7 +92,7 @@ export default function AgentPackagesScreen() {
                     testID="agent-package-install"
                     title={installing ? t("agent_packages.installing") : notice === "retry_exhausted" ? t("agent_packages.retry") : t("agent_packages.install")}
                     disabled={!gate.allowed || installing}
-                    onPress={gate.allowed && !installing ? () => controller.install() : undefined}
+                    onPress={gate.allowed && !installing ? () => controller?.install() : undefined}
                   />
                 )}
               </Group>

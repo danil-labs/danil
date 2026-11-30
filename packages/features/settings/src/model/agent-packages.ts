@@ -188,14 +188,6 @@ export function repoAgents(paths: readonly string[], rows: readonly PackageRow[]
   return out;
 }
 
-/**
- * Los agentes del repo `.agents/` de la cuenta (nivel `workspace`) que la máquina todavía no lista en
- * ese nivel. `listed`: las claves `agentEntryKey` de lo que lista; el mismo nombre en otro nivel no lo tapa.
- */
-export const repoAgentsMissingFrom = (repo: readonly RepoAgent[], listed: Iterable<string>): RepoAgent[] => {
-  const keys = new Set(listed);
-  return repo.filter((agent) => !keys.has(agentEntryKey("workspace", agent.name)));
-};
 
 /**
  * Los tres niveles de agentes (Alejandro, 2026-11-30), todos del mismo tipo y listados juntos:
@@ -207,39 +199,42 @@ const ORIGINS: readonly AgentOrigin[] = ["repo", "project", "workspace"];
 const isOrigin = (value: unknown): value is AgentOrigin => ORIGINS.includes(value as AgentOrigin);
 
 /**
- * El nivel de un agente que lista la máquina. Manda el del motor (contrato propuesto, aún no existe):
- * `level`, o `origin` solo si trae uno de los tres valores (hoy `origin` es la ruta de la declaración).
- * Sin él, su `own_scope`: `workspace` o `project`, y `null` es del repositorio.
+ * El nivel de un agente que lista la máquina. Manda `level` del motor (contrato propuesto, aún no
+ * existe; `origin` ya es la ruta de la declaración y no se reinterpreta). Sin él, su `own_scope`:
+ * `workspace` o `project`, y `null` explícito es del repositorio. Un alcance que no se entiende es
+ * `null`: no se etiqueta y no gana la precedencia.
  */
-export function agentOrigin(agent: { level?: unknown; origin?: unknown; own_scope?: { kind?: unknown } | null }): AgentOrigin {
+export function agentOrigin(agent: { level?: unknown; own_scope?: { kind?: unknown } | null }): AgentOrigin | null {
   if (isOrigin(agent.level)) return agent.level;
-  if (isOrigin(agent.origin)) return agent.origin;
+  if (agent.own_scope === null) return "repo";
   const kind = agent.own_scope?.kind;
-  return kind === "workspace" || kind === "project" ? kind : "repo";
+  return kind === "workspace" || kind === "project" ? kind : null;
 }
 
-/** El nivel que gana el nombre según el motor (`shadowed_by`); `null` si no lo dice: no se oculta nada. */
+/** El nivel que gana el nombre según el motor (`shadowed_by`); `null` si no lo dice. */
 export const agentShadowedBy = (agent: { shadowed_by?: unknown }): AgentOrigin | null =>
   isOrigin(agent.shadowed_by) ? agent.shadowed_by : null;
 
 /** La identidad de una entrada de la lista: el mismo nombre en dos niveles son dos entradas. */
-export const agentEntryKey = (origin: AgentOrigin, name: string) => `${origin}\u0000${name}`;
+export const agentEntryKey = (origin: AgentOrigin | null, name: string) => `${origin ?? "?"}\u0000${name}`;
 
 /** Una entrada de la lista en un nivel; `shadowedBy` es el del motor si lo dijo. */
-export type LeveledAgent<T> = { name: string; origin: AgentOrigin; shadowedBy: AgentOrigin | null; package: string | null; item: T };
+export type LeveledAgent<T> = { name: string; origin: AgentOrigin | null; shadowedBy: AgentOrigin | null; package: string | null; item: T };
 export type ResolvedAgents<T> = {
   /** Las que se listan: una por nombre, la que gana. */
   shown: LeveledAgent<T>[];
   /** Por nombre, las tapadas, con el nivel que las tapa: van en el detalle del agente que gana. */
   shadowed: ReadonlyMap<string, LeveledAgent<T>[]>;
 };
-const PRECEDENCE: Record<AgentOrigin, number> = { repo: 0, project: 1, workspace: 2 };
+/** Un nivel desconocido (`null`) va al final: nunca gana a uno conocido. */
+const rank = (origin: AgentOrigin | null) => (origin ? { repo: 0, project: 1, workspace: 2 }[origin] : 3);
+const best = <T>(entries: readonly LeveledAgent<T>[]) => entries.reduce((a, b) => (rank(b.origin) < rank(a.origin) ? b : a));
 
 /**
  * La precedencia cuando un nombre se repite entre niveles (Alejandro, 2026-11-30,
  * `docs/decisions/2026-11-30-agent-levels-precedence.md`): gana el más específico, repo > proyecto >
- * workspace. Las tapadas no se listan como duplicados; quedan para el detalle del que gana. Si el
- * motor ya marca `shadowed_by` en un nombre, manda el motor; este cálculo es solo el respaldo.
+ * workspace. Las tapadas no se listan como duplicados; quedan para el detalle del que gana. Lo que el
+ * motor marca con `shadowed_by` manda; entre las que no marca, desempata esta misma precedencia.
  */
 export function resolveAgentLevels<T>(entries: readonly LeveledAgent<T>[]): ResolvedAgents<T> {
   const byName = new Map<string, LeveledAgent<T>[]>();
@@ -251,16 +246,71 @@ export function resolveAgentLevels<T>(entries: readonly LeveledAgent<T>[]): Reso
   const shown: LeveledAgent<T>[] = [];
   const shadowed = new Map<string, LeveledAgent<T>[]>();
   for (const [name, group] of byName) {
-    const fromEngine = group.some((entry) => entry.shadowedBy);
-    const winners = fromEngine
-      ? group.filter((entry) => !entry.shadowedBy)
-      : [group.reduce((best, entry) => (PRECEDENCE[entry.origin] < PRECEDENCE[best.origin] ? entry : best))];
-    const top = winners.length ? winners : [group[0]];
+    const open = group.filter((entry) => !entry.shadowedBy);
+    const winner = best(open.length ? open : group);
     const losers = group
-      .filter((entry) => !top.includes(entry))
-      .map((entry) => ({ ...entry, shadowedBy: entry.shadowedBy ?? top[0].origin }));
-    shown.push(...top);
+      .filter((entry) => entry !== winner)
+      .map((entry) => ({ ...entry, shadowedBy: entry.shadowedBy ?? winner.origin }));
+    shown.push(winner);
     if (losers.length) shadowed.set(name, losers);
   }
   return { shown, shadowed };
+}
+
+/** Un agente tal como lo pintan las listas: lo que dio la máquina (`item`) o, si solo está en la cuenta, `null`. */
+export type MergedAgent<T> = {
+  name: string;
+  origin: AgentOrigin | null;
+  package: string | null;
+  item: T | null;
+  /** Solo está en el repo `.agents/` de la cuenta: la máquina aún no lo sincronizó. */
+  pendingSync: boolean;
+  /** Los niveles que tapa (para su detalle). */
+  alsoIn: readonly { origin: AgentOrigin | null; package: string | null }[];
+};
+
+/**
+ * El único paso que comparten Configuración, el riel y `/m`: lo que lista la máquina más los agentes
+ * del repo `.agents/` de la cuenta (nivel `workspace`) que aún no lista, con el paquete completado
+ * desde el repo, resuelto con `resolveAgentLevels`. Las superficies solo traducen el resultado.
+ */
+export function mergeAgentLevels<T>(listed: readonly LeveledAgent<T>[], repo: readonly RepoAgent[]): MergedAgent<T>[] {
+  const fromRepo = new Map(repo.map((agent) => [agent.name, agent.package] as const));
+  const machine = listed.map((entry) => (entry.origin === "workspace" && !entry.package && fromRepo.get(entry.name) ? { ...entry, package: fromRepo.get(entry.name) ?? null } : entry));
+  const keys = new Set(machine.map((entry) => agentEntryKey(entry.origin, entry.name)));
+  const account = repo
+    .filter((agent) => !keys.has(agentEntryKey("workspace", agent.name)))
+    .map((agent): LeveledAgent<T | null> => ({ name: agent.name, origin: "workspace", shadowedBy: null, package: agent.package, item: null }));
+  const resolved = resolveAgentLevels<T | null>([...machine, ...account]);
+  return resolved.shown.map((entry) => ({
+    name: entry.name,
+    origin: entry.origin,
+    package: entry.package,
+    item: entry.item,
+    pendingSync: entry.item === null,
+    alsoIn: (resolved.shadowed.get(entry.name) ?? []).map((other) => ({ origin: other.origin, package: other.package })),
+  }));
+}
+
+/** La clave de la marca de un paquete conocido («Danil Business»); `null` si no hay tarjeta para él. */
+export const packageMarkKey = (name: string | null | undefined): string | null => {
+  const pkg = AGENT_PACKAGES.find((p) => p.name === name);
+  return pkg ? packageTextKey(pkg, "title") : null;
+};
+
+/**
+ * «También definido en Workspace (Danil Business), tapado por Repo», con las palabras de cada superficie:
+ * `origin` traduce un nivel, `mark` la marca de un paquete y `line` arma la frase.
+ */
+export function describeAlsoIn(
+  agent: Pick<MergedAgent<unknown>, "origin" | "alsoIn">,
+  words: { origin: (origin: AgentOrigin) => string; mark: (pkg: string | null) => string | null; line: (levels: string, winner: string) => string },
+): string | null {
+  const known = agent.alsoIn.filter((other) => other.origin);
+  if (!agent.origin || !known.length) return null;
+  const levels = known.map((other) => {
+    const mark = words.mark(other.package);
+    return mark ? `${words.origin(other.origin!)} (${mark})` : words.origin(other.origin!);
+  }).join(", ");
+  return words.line(levels, words.origin(agent.origin));
 }

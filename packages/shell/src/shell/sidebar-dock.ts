@@ -7,8 +7,7 @@ import { notifyProfiles, watchProfiles } from "../../../features/projects/src/qu
 import { agentOptions } from "../../../ui/src/lib/sidebarView";
 import { displayWorkspaceContext } from "../../../session/src/workspace-context.ts";
 import { resolveAccountGroup } from "../../../features/settings/src/model/account-plan.ts";
-import { agentEntryKey, agentOrigin, agentShadowedBy, repoAgentsMissingFrom, resolveAgentLevels, type AgentOrigin } from "../../../features/settings/src/model/agent-packages.ts";
-import type { PackagesScope } from "../../../features/settings/src/queries/agent-packages.ts";
+import { agentEntryKey, agentOrigin, agentShadowedBy, mergeAgentLevels, type LeveledAgent, type PackagesScope } from "../../../features/settings/src/agent-packages.ts";
 import { createAgentPackages } from "../../../features/settings/src/queries/agent-packages-store.ts";
 import { type DockAgent } from "./dockLayout";
 import { sessionRailState } from "./session-groups";
@@ -80,51 +79,45 @@ export function createDockDelRiel(props: SidebarProps, tareas: TareasDelRiel) {
     return { context: grupo.context_id, workspace, role: null, send: (context, method, path, body, key) => rail.sessions.send(context, method, path, body, key) };
   }, null, { equals: (a, b) => a?.context === b?.context && a?.workspace === b?.workspace });
   const cuenta = createAgentPackages(alcance);
-  // Instalar un paquete o crear un agente relee también la cuenta; la relectura de 10 s es solo del motor.
-  window.addEventListener("harness:encargados", cuenta.reload);
-  onCleanup(() => window.removeEventListener("harness:encargados", cuenta.reload));
+  // El estado de la cuenta es el mismo que el de Configuración (`acquireAgentPackages`): instalar allí
+  // ya lo relee aquí. La relectura de 10 s es solo del motor.
   const RANGO: Record<HandlerStatus, number> = { working: 2, awake: 1, asleep: 0 };
   /**
-   * Los agentes de los tres niveles juntos (`repo`, `project`, `workspace`). Una tarjeta por nombre: gana
-   * el más específico (`resolveAgentLevels`); los tapados no se repiten y quedan en `shadowed`.
+   * Los agentes de los tres niveles juntos (`repo`, `project`, `workspace`) más los del repo `.agents/`
+   * de la cuenta que la máquina aún no sincronizó (`mergeAgentLevels`): una tarjeta por nombre, gana
+   * repo > proyecto > workspace y los tapados van en `alsoIn` del que gana.
    */
-  const niveles = createMemo(() => {
-    const juntos = new Map<string, DockAgent & { origin: AgentOrigin; shadowedBy: AgentOrigin | null }>();
+  const agentesDelDock = createMemo<DockAgent[]>(() => {
+    const juntos = new Map<string, LeveledAgent<DockAgent>>();
     for (const c of porCarpeta()) {
       const estados = new Map(c.estados().map((r) => [r.name, r] as const));
       for (const a of c.roster()) {
         const origin = agentOrigin(a);
         const clave = agentEntryKey(origin, a.name);
         const fila = estados.get(a.name);
-        const antes = juntos.get(clave);
+        const antes = juntos.get(clave)?.item;
         const status = fila?.status;
-        juntos.set(clave, {
+        const item: DockAgent = {
           name: a.name,
           origin,
-          shadowedBy: agentShadowedBy(a) ?? antes?.shadowedBy ?? null,
           description: a.description?.trim() || antes?.description,
           status: !antes?.status || (status && RANGO[status] > RANGO[antes.status]) ? status ?? antes?.status : antes.status,
           liveTasks: (antes?.liveTasks ?? 0) + (fila?.live_tasks ?? 0),
           minutesSinceLastTurn: fila?.minutes_since_last_turn ?? antes?.minutesSinceLastTurn ?? null,
           package: a.package ?? antes?.package ?? null,
-        });
+        };
+        juntos.set(clave, { name: a.name, origin, shadowedBy: agentShadowedBy(a) ?? juntos.get(clave)?.shadowedBy ?? null, package: item.package ?? null, item });
       }
     }
     const vista = cuenta.view();
-    if (vista?.kind === "ready") {
-      for (const a of repoAgentsMissingFrom(vista.agents, juntos.keys())) {
-        juntos.set(agentEntryKey("workspace", a.name), { name: a.name, origin: "workspace", shadowedBy: null, status: "asleep", liveTasks: 0, minutesSinceLastTurn: null, package: a.package });
-      }
-      const delRepo = new Map(vista.agents.map((a) => [a.name, a.package] as const));
-      for (const a of juntos.values()) if (a.origin === "workspace" && !a.package) a.package = delRepo.get(a.name) ?? null;
-    }
-    return resolveAgentLevels([...juntos.values()].map((a) => ({ name: a.name, origin: a.origin, shadowedBy: a.shadowedBy, package: a.package ?? null, item: a })));
+    return mergeAgentLevels([...juntos.values()], vista?.kind === "ready" ? vista.agents : []).map((entry): DockAgent => ({
+      ...(entry.item ?? { name: entry.name, status: "asleep", liveTasks: 0, minutesSinceLastTurn: null }),
+      origin: entry.origin,
+      package: entry.package,
+      pendingSync: entry.pendingSync,
+      alsoIn: entry.alsoIn,
+    }));
   });
-  const agentesDelDock = createMemo<DockAgent[]>(() => niveles().shown.map((entry) => ({
-    ...entry.item,
-    // Los mismos nombres en otros niveles, para el detalle del que gana.
-    alsoIn: (niveles().shadowed.get(entry.name) ?? []).map((tapado) => ({ origin: tapado.origin, package: tapado.package })),
-  })));
   // Un agente que llegó por su cuenta —el paquete Business, un `git pull`— trae
   // su nombre visible y su cara en el perfil. La lista se relee sola cada 10 s,
   // los perfiles no: sin esto se pintaba con la cara de omisión hasta recargar.
