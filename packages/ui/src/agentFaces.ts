@@ -15,10 +15,10 @@ export type AgentFaceStyle = "gradient" | "flat";
 export type AgentFace = { id: AgentFaceId; style: AgentFaceStyle };
 
 /** Los cuerpos que guarda un perfil (`appearance.json` → `body`) para cada versión. */
-export const AGENT_FACE_BODIES = {
-  gradient: AGENT_FACES.map((id) => `business-${id}`),
-  flat: AGENT_FACES.map((id) => `character-${id}`),
-} as const;
+export const AGENT_FACE_BODIES: { gradient: readonly `business-${AgentFaceId}`[]; flat: readonly `character-${AgentFaceId}`[] } = {
+  gradient: AGENT_FACES.map((id) => `business-${id}` as const),
+  flat: AGENT_FACES.map((id) => `character-${id}` as const),
+};
 
 export type AgentFaceArt = {
   /** Ojos abiertos y cerrados, boca, cejas y accesorio. */
@@ -43,18 +43,31 @@ function isFaceId(value: string): value is AgentFaceId {
 }
 
 /**
- * La cara de un agente, o `null` si no tiene. Manda el cuerpo de su perfil
- * (`business-ventas`, `character-ventas`); un cuerpo de otro tipo (un planeta
- * elegido) no tiene cara. Sin cuerpo, se reconoce el agente de paquete por su
- * nombre: `ventas`, `@ventas` o `business/ventas`.
+ * La cara de un agente, o `null` si no tiene; la única regla de quién la lleva,
+ * para la ventana y para `/m`:
+ * 1. el cuerpo del perfil manda: `business-<id>` o `character-<id>` dan su cara
+ *    (el motor lo lee del `appearance.json` del agente) y cualquier otro cuerpo
+ *    (un planeta elegido) no tiene cara;
+ * 2. sin cuerpo, una imagen propia gana;
+ * 3. sin ninguno de los dos, el nombre solo cuenta si es de paquete:
+ *    `business/<id>`, o `<id>`/`@<id>` cuando quien llama sabe que el agente es
+ *    del paquete Business (`pkg`, del manifiesto `.agents/paquetes.json`). Un
+ *    agente propio que se llame `ventas` sigue con su planeta.
  */
-export function agentFace(agent: string | null | undefined, body?: string | null): AgentFace | null {
+export function agentFace(
+  agent: string | null | undefined,
+  body?: string | null,
+  options: { pkg?: string | null; avatar?: string | null } = {},
+): AgentFace | null {
   if (body) {
     const match = /^(business|character)-([a-z]+)$/.exec(body);
     return match && isFaceId(match[2]) ? { id: match[2], style: match[1] === "business" ? "gradient" : "flat" } : null;
   }
-  const name = (agent ?? "").trim().toLowerCase().replace(/^@/, "").replace(/^business[/-]/, "");
-  return isFaceId(name) ? { id: name, style: "gradient" } : null;
+  if (options.avatar) return null;
+  const name = (agent ?? "").trim().toLowerCase().replace(/^@/, "");
+  const scoped = /^business\/([a-z]+)$/.exec(name)?.[1];
+  const id = scoped ?? (options.pkg === "business" ? name : null);
+  return id && isFaceId(id) ? { id, style: "gradient" } : null;
 }
 
 /**

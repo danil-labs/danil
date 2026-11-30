@@ -12,6 +12,7 @@ import { cn } from "./lib/utils";
 let tabla: Record<AgentFaceId, AgentFaceShape> | null = null;
 let pedido = false;
 const [caras, setCaras] = createSignal<Record<AgentFaceId, AgentFaceShape> | null>(tabla);
+const [fallo, setFallo] = createSignal(false);
 
 function pedir() {
   if (tabla || pedido) return;
@@ -20,10 +21,13 @@ function pedir() {
     (m) => {
       tabla = m.AGENT_FACE_SHAPES;
       setCaras(tabla);
+      setFallo(false);
     },
     () => {
-      // Sin el trozo se queda el hueco; el siguiente que pinte vuelve a pedirlo.
+      // Sin red, o en una pestaña vieja tras un despliegue que borró el trozo: se
+      // pinta el respaldo y la siguiente cara que se monte lo vuelve a pedir.
       pedido = false;
+      setFallo(true);
     },
   );
 }
@@ -33,7 +37,8 @@ function pedir() {
  * `character-ventas`), en el sistema de diseño como los planetas: forma en
  * línea, tema por tokens (`--agent-*`) y estado por `data-astro-status`, que
  * `global.css` anima con las mismas reglas de los astros (parpadeo, ojos
- * cerrados al dormir, accesorio al trabajar). Un agente sin cara pinta
+ * cerrados al dormir, accesorio al trabajar). Quién lleva cara lo decide
+ * `agentFace`. Un agente sin cara, o una cara cuyos trazos no cargaron, pinta
  * `fallback` (el planeta o el avatar de hoy).
  */
 export function AgentIcon(props: {
@@ -41,12 +46,14 @@ export function AgentIcon(props: {
   agent: string;
   /** El cuerpo de su perfil; gana al nombre. */
   body?: string | null;
+  /** El paquete del agente (`.agents/paquetes.json`): sin cuerpo, solo así cuenta el nombre. */
+  pkg?: string | null;
   size?: number;
   status?: HandlerStatus;
   class?: string;
   fallback?: JSX.Element;
 }) {
-  const face = () => agentFace(props.agent, props.body);
+  const face = () => agentFace(props.agent, props.body, { pkg: props.pkg });
   const size = () => props.size ?? 34;
   const ids = { clip: `agente-silueta-${createUniqueId()}`, blur: `agente-difuminado-${createUniqueId()}` };
   return (
@@ -56,7 +63,11 @@ export function AgentIcon(props: {
         return (
           <Show
             when={caras()?.[cara().id]}
-            fallback={<span class={cn("block shrink-0", props.class)} style={{ width: `${size()}px`, height: `${size()}px` }} />}
+            fallback={
+              fallo() && props.fallback
+                ? props.fallback
+                : <span class={cn("block shrink-0", props.class)} style={{ width: `${size()}px`, height: `${size()}px` }} />
+            }
           >
             {(shape) => {
               const art = () => (cara().style === "flat" ? shape().plain : shape().gradient);

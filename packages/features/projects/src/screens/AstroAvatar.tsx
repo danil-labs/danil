@@ -42,10 +42,9 @@ if (typeof document !== "undefined") {
 
 /**
  * La cara de un agente declarado: cuerpo determinista por nombre, ojos por
- * estado. Los agentes de paquete (Business) llevan su propia cara
- * (`AgentIcon`), del cuerpo de su perfil o, sin él, de su nombre; una imagen
- * propia gana al nombre, no a un cuerpo elegido. Solo tres — «pensando» no existe, el backend no lo puede dar
- * (`docs/agents.md` § Interfaz). Los dos pares de ojos se pintan siempre y
+ * estado. Solo tres — «pensando» no existe, el backend no lo puede dar
+ * (`docs/agents.md` § Interfaz). Los agentes del paquete Business llevan su
+ * propia cara (`AgentIcon`); quién la lleva lo decide `agentFace`. Los dos pares de ojos se pintan siempre y
  * `global.css` esconde el que no toca: alternarlos con `Show` remonta el nodo
  * y corta el parpadeo a media animación.
  */
@@ -58,13 +57,12 @@ export function AstroAvatar(props: {
   body?: string | null;
   /** Ruta de una imagen propia. Gana al cuerpo y no lleva sus trazos. */
   avatar?: string | null;
+  /** El paquete del agente (`.agents/paquetes.json`), si quien pinta lo sabe. */
+  pkg?: string | null;
 }) {
   const size = () => props.size ?? 34;
   const cuerpo = () => astroBody(props.name, props.body);
-  const cara = () => {
-    const face = agentFace(props.name, props.body);
-    return face && (props.body || !props.avatar) ? face : null;
-  };
+  const cara = () => agentFace(props.name, props.body, { pkg: props.pkg, avatar: props.avatar });
   const [url, setUrl] = createSignal<string | null | undefined>(undefined);
   createEffect(() => {
     const path = props.avatar;
@@ -82,6 +80,37 @@ export function AstroAvatar(props: {
       if (vivo) setUrl(siguiente);
     });
   });
+  const planeta = () => (
+    <svg
+      class={cn(
+        "block shrink-0 overflow-visible",
+        CLASE[cuerpo()],
+        props.status === "asleep" && "opacity-[0.62]",
+        props.class,
+      )}
+      width={size()}
+      height={size()}
+      viewBox="0 0 64 64"
+      aria-hidden="true"
+      data-astro-status={props.status}
+    >
+      {<AstroShape node={ASTRO_SHAPES[cuerpo()]} />}
+      <g class="astro-ojos" fill="var(--astro-ojo)">
+        <ellipse cx="26" cy="34" rx="2.7" ry="3.5" />
+        <ellipse cx="38" cy="34" rx="2.7" ry="3.5" />
+      </g>
+      <g
+        class="astro-ojos-cerrados"
+        fill="none"
+        stroke="var(--astro-ojo)"
+        stroke-width="2.7"
+        stroke-linecap="round"
+      >
+        <path d="M21.5 34q4.5 4 9 0" />
+        <path d="M33.5 34q4.5 4 9 0" />
+      </g>
+    </svg>
+  );
   return (
     <span
       class="astro-face relative inline-flex shrink-0"
@@ -93,46 +122,15 @@ export function AstroAvatar(props: {
           <AgentIcon
             agent={props.name}
             body={props.body}
+            pkg={props.pkg}
             status={props.status}
             size={size()}
             class={props.class}
+            fallback={planeta()}
           />
         }
       >
-        <Show
-          when={url()}
-          fallback={
-            <svg
-              class={cn(
-                "block shrink-0 overflow-visible",
-                CLASE[cuerpo()],
-                props.status === "asleep" && "opacity-[0.62]",
-                props.class,
-              )}
-              width={size()}
-              height={size()}
-              viewBox="0 0 64 64"
-              aria-hidden="true"
-              data-astro-status={props.status}
-            >
-              {<AstroShape node={ASTRO_SHAPES[cuerpo()]} />}
-              <g class="astro-ojos" fill="var(--astro-ojo)">
-                <ellipse cx="26" cy="34" rx="2.7" ry="3.5" />
-                <ellipse cx="38" cy="34" rx="2.7" ry="3.5" />
-              </g>
-              <g
-                class="astro-ojos-cerrados"
-                fill="none"
-                stroke="var(--astro-ojo)"
-                stroke-width="2.7"
-                stroke-linecap="round"
-              >
-                <path d="M21.5 34q4.5 4 9 0" />
-                <path d="M33.5 34q4.5 4 9 0" />
-              </g>
-            </svg>
-          }
-        >
+        <Show when={url()} fallback={planeta()}>
           {(src) => (
             <img
               src={src()}

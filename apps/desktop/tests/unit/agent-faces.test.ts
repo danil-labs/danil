@@ -12,24 +12,35 @@ function walk(node: AstroNode, visit: (node: AstroNode) => void) {
   for (const child of node.children ?? []) walk(child, visit);
 }
 
-test("each Business agent is recognized by its profile body, its name, @name or business/name", () => {
+test("a Business agent is recognized by its profile body; by name only as business/<id> or when its package is known", () => {
   for (const id of AGENT_FACES) {
     assert.deepEqual(agentFace("x", `business-${id}`), { id, style: "gradient" });
     assert.deepEqual(agentFace("x", `character-${id}`), { id, style: "flat" });
-    for (const name of [id, `@${id}`, `business/${id}`, `business-${id}`, ` @${id.toUpperCase()} `]) assert.deepEqual(agentFace(name), { id, style: "gradient" }, name);
+    assert.deepEqual(agentFace(`business/${id}`), { id, style: "gradient" });
+    for (const name of [id, `@${id}`, ` @${id.toUpperCase()} `]) assert.deepEqual(agentFace(name, null, { pkg: "business" }), { id, style: "gradient" }, name);
   }
   assert.deepEqual(AGENT_FACE_BODIES.gradient, AGENT_FACES.map((id) => `business-${id}`));
 });
 
-test("an agent without a face keeps the fallback: other names, a chosen planet or an unknown body", () => {
-  assert.equal(agentFace("mio"), null);
+test("an agent without a face keeps the fallback: an own agent named like one, other packages, a chosen planet or an unknown body", () => {
+  // Un agente propio que se llama `ventas`, sin paquete, sigue con su planeta (regla 9).
+  assert.equal(agentFace("ventas"), null);
+  assert.equal(agentFace("@ventas"), null);
+  assert.equal(agentFace("ventas", null, { pkg: "otro" }), null);
+  assert.equal(agentFace("mio", null, { pkg: "business" }), null);
   assert.equal(agentFace("ventas-2"), null);
   assert.equal(agentFace(""), null);
   assert.equal(agentFace(undefined, undefined), null);
   // Un planeta elegido en el perfil gana al nombre.
-  assert.equal(agentFace("ventas", "planet"), null);
+  assert.equal(agentFace("ventas", "planet", { pkg: "business" }), null);
   assert.equal(agentFace("ventas", "business-marketing"), null);
   assert.equal(agentFace("ventas", "custom-ventas"), null);
+});
+
+test("precedence: a chosen body beats an own image, an own image beats the name", () => {
+  assert.deepEqual(agentFace("ventas", "business-ventas", { avatar: "/a.png" }), { id: "ventas", style: "gradient" });
+  assert.equal(agentFace("ventas", null, { pkg: "business", avatar: "/a.png" }), null);
+  assert.equal(agentFace("business/ventas", null, { avatar: "/a.png" }), null);
 });
 
 test("every face is a shape: mosaic, silhouette and features use only tokens, hex colors and the animated classes", () => {

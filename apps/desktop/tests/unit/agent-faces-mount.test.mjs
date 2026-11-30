@@ -76,8 +76,15 @@ test("Business agents paint their face as an inline shape from packages/ui; an o
   const ids = [...doc.querySelectorAll("svg[data-agent-face] clipPath")].map((c) => c.id);
   assert.equal(new Set(ids).size, ids.length, "each face has its own clip id");
 
+  // La fila de `mio` (un agente propio) conserva su planeta, liste o no la sección a los agentes de paquete.
   const own = doc.querySelector('[aria-labelledby="agents-own"]');
-  assert.ok(own.querySelector('.astro-face svg[viewBox="0 0 64 64"]'), "the own agent keeps its planet");
-  assert.equal(own.querySelector("svg[data-agent-face]"), null);
+  const mio = [...own.querySelectorAll(".astro-face")].map((face) => {
+    let row = face.parentElement;
+    while (row && row !== own && !row.textContent.includes("Agente propio")) row = row.parentElement;
+    return row && row !== own && !row.textContent.includes("Ventas") ? face : null;
+  }).find(Boolean);
+  assert.ok(mio, "the own agent has an avatar in its row");
+  assert.ok(mio.querySelector('svg[viewBox="0 0 64 64"]'), "the own agent keeps its planet");
+  assert.equal(mio.querySelector("svg[data-agent-face]"), null);
   assert.deepEqual(failures(app), []);
 });

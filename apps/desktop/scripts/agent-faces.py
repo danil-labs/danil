@@ -8,10 +8,13 @@ paquete Business) y escribe `packages/ui/src/agent-face-<id>.ts`, como los
 planetas de `astro-shapes-*.ts`: la forma entra al código, no un `<img>`.
 
 - `business-<id>-awake.svg` es el `icon.svg` de `danil-labs/danil-agents`
-  (`business/.agents/agents/<id>/icon.svg`) con su `<style>`. `character-*`
-  es la versión plana que ofrece el selector de cuerpo. Los 30 SVG vivían en
-  `packages/features/projects/src/screens/business-icons/` hasta que este
-  script los pasó a formas (commit anterior a la rama de este archivo).
+  (`business/.agents/agents/<id>/icon.svg`, commit `d9fc1e4`) con su
+  `<style>`. `character-*` es la versión plana que ofrece el selector de
+  cuerpo. Los 30 SVG vivían en
+  `packages/features/projects/src/screens/business-icons/`; para regenerar:
+
+      git archive f5483f30 packages/features/projects/src/screens/business-icons | tar -x -C /tmp
+      python3 -I apps/desktop/scripts/agent-faces.py /tmp/packages/features/projects/src/screens/business-icons
 - El degradado es una rejilla de cuadros de 16 difuminada y recortada por la
   silueta: se guarda como origen, paso, columnas y una tira de colores.
 - El negro de los rasgos pasa a `--agent-ink`, el blanco a `--agent-light` y

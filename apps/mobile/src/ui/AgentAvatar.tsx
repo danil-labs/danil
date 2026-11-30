@@ -5,7 +5,7 @@ import { AGENT_FACE_SHAPES } from "@terminus/design/agentFacesData";
 import { Image, Platform, View } from "react-native";
 import Svg, { Circle, ClipPath, Defs, Ellipse, FeGaussianBlur, Filter, G, Path, Rect, Use } from "react-native-svg";
 import { useActivityTime } from "./activityClock";
-import { useId, useState } from "react";
+import { memo, useId, useState } from "react";
 import { useWorkspaces } from "../lib/workspaces";
 
 const SHAPES = { g: G, circle: Circle, ellipse: Ellipse, path: Path };
@@ -27,6 +27,17 @@ function FaceShape({ node, status, time, origins, ink }: { node: AstroNode; stat
 }
 
 /**
+ * Los 1.296 cuadros del degradado, en línea (nativo, sin `document`). Memoizado
+ * por agente: el reloj de la cara cambia en cada tic y no debe reconciliarlos.
+ */
+const InlineMosaic = memo(function InlineMosaic({ id }: { id: AgentFace["id"] }) {
+  return <>{agentMosaicCells(AGENT_FACE_SHAPES[id].mosaic).map((cell, index) => <Rect key={index} x={cell.x} y={cell.y} width={cell.size} height={cell.size} fill={cell.fill} />)}</>;
+});
+
+// Como `AgentIcon.tsx`: el difuminado en sRGB. Los tipos de `Filter` no lo traen; en la web llega como atributo.
+const SRGB = { colorInterpolationFilters: "sRGB" } as object;
+
+/**
  * La cara de un agente de Business (`packages/ui`, `agentFaces.ts`): las mismas
  * formas del escritorio. En la web el degradado se pinta una vez por documento
  * y cada cara lo usa con `<Use>`; en nativo van sus cuadros en línea.
@@ -40,11 +51,11 @@ function AgentFaceSvg({ face, size, status, time, dark }: { face: AgentFace; siz
     {face.style === "flat" ? <Path d={shape.body.d} transform={shape.body.transform} fill={shape.flat} /> : <>
       <Defs>
         <ClipPath id={`agente-silueta-${uid}`}><Path d={shape.body.d} transform={shape.body.transform} /></ClipPath>
-        <Filter id={`agente-difuminado-${uid}`} x="-20%" y="-20%" width="140%" height="140%"><FeGaussianBlur stdDeviation={12} /></Filter>
+        <Filter id={`agente-difuminado-${uid}`} x="-20%" y="-20%" width="140%" height="140%" {...SRGB}><FeGaussianBlur stdDeviation={12} /></Filter>
       </Defs>
       <G clipPath={`url(#agente-silueta-${uid})`}>
         <G filter={`url(#agente-difuminado-${uid})`}>
-          {shared ? <Use href={`#${agentMosaicId(face.id)}`} /> : agentMosaicCells(shape.mosaic).map((cell, index) => <Rect key={index} x={cell.x} y={cell.y} width={cell.size} height={cell.size} fill={cell.fill} />)}
+          {shared ? <Use href={`#${agentMosaicId(face.id)}`} /> : <InlineMosaic id={face.id} />}
         </G>
       </G>
     </>}
@@ -63,7 +74,8 @@ function Shape({ node, colors, time, eye }: { node: AstroNode; colors: readonly 
 }
 
 /** La misma identidad del escritorio; las imágenes viajan por preview_file, nunca por file://. */
-export function AgentAvatar({ name, size = 32, host, folder, working = false }: { name: string; size?: number; host?: string; folder?: string; working?: boolean }) {
+/** `pkg`: el paquete del agente, si la pantalla lo sabe (`.agents/paquetes.json`); sin cuerpo, solo así cuenta su nombre. */
+export function AgentAvatar({ name, size = 32, host, folder, working = false, pkg }: { name: string; size?: number; host?: string; folder?: string; working?: boolean; pkg?: string }) {
   const { snapshot } = useWorkspaces();
   const agent = snapshot?.agents.find((a) => a.name === name && (!host || a.places.some((p) => p.host === host && (folder === undefined || p.folder === folder))));
   const appearance = host ? agent?.places.find((p) => p.host === host && (folder === undefined || p.folder === folder)) : agent;
@@ -71,9 +83,7 @@ export function AgentAvatar({ name, size = 32, host, folder, working = false }: 
   const dark = useTheme().dark;
   const colors = astroColors(body, dark);
   const [failed, setFailed] = useState<string | null>(null);
-  const named = agentFace(name, appearance?.body);
-  // Un cuerpo elegido gana a la imagen propia; el nombre solo, no.
-  const face = named && (appearance?.body || !appearance?.avatar) ? named : null;
+  const face = agentFace(name, appearance?.body, { pkg, avatar: appearance?.avatar });
   const image = face ? null : appearance?.avatar ?? null;
   const time = useActivityTime(working && !(image && failed !== image));
   const eye = body === "hole" ? "#eef1fa" : "#0b1026";
