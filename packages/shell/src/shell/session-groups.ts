@@ -23,7 +23,8 @@ import { ADDED_KEY, edgeAddedTransport, prefsAddedStore } from "./workspace-adde
 import { clearWorkspacePersonalPolicy, setWorkspacePersonalPolicy } from "../../../session/src/workspace-context.ts";
 import { sendIdentityMe } from "../../../platform-client/src/identity.ts";
 
-type WorkspaceRow = { id: string; name: string; logo?: string | null; account?: string | null };
+/** `role`: el de la persona en ese workspace, cuando el catálogo lo trae (`GET /v1/workspaces`). */
+type WorkspaceRow = { id: string; name: string; logo?: string | null; account?: string | null; role?: string | null };
 type DeskCatalogEntry = { id: string; accountId: string; org: string; name: string; allowsPersonal: boolean; personalOnly: boolean };
 export function workspaceAllowsPersonal(row: Pick<Workspace, "runs_on" | "placement"> | null | undefined): boolean {
   if (Array.isArray(row?.runs_on) && row.runs_on.length > 0) return row.runs_on.includes("personal");
@@ -120,15 +121,15 @@ function wire(hidden: () => ReadonlySet<string>, onSeeded: (ids: readonly string
       const meta = new Map<string, DeskCatalogEntry>();
       clearWorkspacePersonalPolicy(context);
       deskLists.set(context, items.flatMap((item) => {
-        const row = item as Workspace | null;
-        const id = row?.engine_workspace_id;
-        if (row?.org !== group.org || typeof id !== "string" || !id) return [];
+        const row = item;
+        const id = row.engine_workspace_id;
+        if (row.org !== group.org || typeof id !== "string" || !id) return [];
         const entry = toDeskCatalogEntry(row, group.org);
         if (entry) {
           meta.set(id, entry);
           setWorkspacePersonalPolicy(context, id, entry.allowsPersonal);
         }
-        return [{ id, name: typeof row.name === "string" ? row.name : id, account: typeof row.id === "string" ? row.id : null }];
+        return [{ id, name: typeof row.name === "string" ? row.name : id, account: typeof row.id === "string" ? row.id : null, role: typeof row.role === "string" && row.role ? row.role : null }];
       }));
       deskMeta.set(context, meta);
       changed();

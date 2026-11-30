@@ -71,13 +71,34 @@ El selector tolerante de organización vive en `src/organizations.ts` (`createOr
 | `PATCH /v1/workspaces/{id}` (`settings.space_order`) | `createSpaceOrderSource` (`spaceOrder`, `arrangeSpaces`) | `src/space-order.ts`: 9-29, 32-63 |
 | `GET /v1/workspaces/{agents_workspace}/agents/files` | `workspaceAgentsFiles` (`{ commit, files: [{ path, oid, mode }] }`) | `src/workspace-agents.ts` |
 | `GET /v1/workspaces/{agents_workspace}/agents/file?path=` | `readWorkspaceAgentsFile` (base64 → UTF-8; `404 not_found` = `missing`) | `src/workspace-agents.ts` |
-| `POST /v1/workspaces/{agents_workspace}/agents/seed` (owner/admin) | `seedWorkspaceAgents` (`{ template: "business" }` → `{ status: seeded \| already_populated \| template_empty, commit, files_seeded }`) | `src/workspace-agents.ts` |
+| `POST /v1/workspaces/{agents_workspace}/agents/seed` (owner/admin) | `seedWorkspaceAgents(send, context, workspace, key, template)` (`{ template: "business" }` → `{ status: seeded \| already_populated \| template_empty, commit, files_seeded, template_repo }`; `key` es la `Idempotency-Key` del intento). Aditiva (`danil-contracts` `platform/workspace-agents-v1`): agrega lo que falta sin pisar agentes propios | `src/workspace-agents.ts` |
 
 `src/workspace-agents.ts` (`platform/workspace-agents-v1`, `workspaces` `src/workspace-agents-routes.ts`) no reintenta:
-contesta `not_yet` ante 404 `route_not_found`, 429, 501, 502, 503, 504 o sin red, y quien llama reintenta con espera
-creciente (Configuración › Agentes, `components/AgentPackagesState.ts`, y `/m`, `apps/mobile/src/app/agent-packages/[workspace].tsx`).
-`agents_workspace` es el id del workspace en el motor (o su `accounts.id`). Desk las admite en su lista cerrada
-(`apps/desktop/src-tauri/src/extracted/desk_auth/session.rs`, `allowed`; `file?path=` solo bajo `.agents/`).
+contesta `not_yet` ante 404 `route_not_found`, 429, 501, 502, 503, 504 o sin red. Quien llama reintenta con
+`agentPackagesController` (`packages/features/settings/src/queries/agent-packages-controller.ts`), el mismo en la
+ventana (`queries/agent-packages-store.ts`) y en `/m` (`apps/mobile/src/app/agent-packages/[workspace].tsx`, por la
+entrada sin framework `packages/features/settings/src/agent-packages.ts`):
+
+- las lecturas, con espera creciente y sin tope (regla 10); un `.agents/paquetes.json` listado que no se pudo leer es
+  `not_yet`, no «sin manifiesto»;
+- la siembra, hasta `SEED_ATTEMPTS` (4) veces con **la misma** `Idempotency-Key`; después muestra el error y un
+  reintento manual, que es un intento nuevo con otra clave;
+- `already_populated` (el paquete ya consta en `.agents/paquetes.json`, o el manifiesto está dañado) relee el árbol:
+  si el paquete se detecta (incluida una respuesta perdida de nuestra siembra) queda instalado, y solo si no,
+  `manifest_broken` («faltan sus archivos, pide a soporte que lo repare»);
+- las descripciones de `agent.md` se leen al abrir «Ver detalle», no al abrir la pestaña.
+
+El paquete lo instala cualquier owner o admin del workspace en cualquier plan; la edición Business solo lo trae
+instalado de entrada. El rol sale de la fila del catálogo del riel (`sessionWorkspaceCatalog`, ya tipado con `role`);
+en la web, cuyo catálogo de sesiones no trae `role`, se lee `GET /v1/workspaces` una vez por contexto y se guarda
+(respaldo transitorio hasta que `GET /v1/identity/sessions/catalog` traiga `role`). Si esa lectura falla, el rol es
+desconocido (`role_unknown`, botón deshabilitado), nunca el de la organización. `/m` entra en la feature solo por
+`src/agent-packages.ts`, y su grafo no carga framework (`tests/unit/agent-packages-entry.test.mjs`). `agents_workspace` es el id del workspace en el motor (o su `accounts.id`).
+
+Desk las admite en su lista cerrada (`apps/desktop/src-tauri/src/extracted/desk_auth/session.rs`, `allowed` y
+`agents_file_query`): `file?path=` se decodifica una vez y se rechaza si queda un `%` (doble codificación), un NUL o
+una `\`, si el primer segmento no es `.agents` o si hay un segmento vacío, `.` o `..`. `workspaces` valida la misma
+ruta por su cuenta (`src/workspace-agents.ts`, `agentsPathFrom`).
 
 #### machines (`src/machines.ts`, `src/capabilities.ts`)
 

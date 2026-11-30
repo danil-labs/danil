@@ -133,17 +133,71 @@ pub(super) fn opaque_id(segment: &str) -> bool {
 }
 
 /// `file?path=<ruta codificada>`: una sola ruta bajo `.agents/`, codificada con
-/// `encodeURIComponent` (`/` como `%2F`), sin `..` ni otra query.
+/// `encodeURIComponent` (`/` como `%2F`) y sin otra query. Se decodifica una vez y
+/// la ruta decodificada se valida por segmentos, para que ninguna mezcla de
+/// codificaciones (`.%2E`, `%2E.`, `%252E`, `%00`, `%5C`) cuele un `..`:
+/// - sin `%` (doble codificación), NUL ni `\` después de decodificar;
+/// - el primer segmento es `.agents` y hay al menos otro;
+/// - ningún segmento vacío, `.` ni `..`, y solo `[A-Za-z0-9._-]`.
+///
+/// `workspaces` valida la misma ruta por su cuenta (`agentsPathFrom`).
 fn agents_file_query(segment: &str) -> bool {
-    let Some(path) = segment.strip_prefix("file?path=.agents%2F") else {
+    let Some(raw) = segment.strip_prefix("file?path=") else {
         return false;
     };
-    (1..=600).contains(&path.len())
-        && !path.contains("..")
-        && path
-            .bytes()
-            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-' | b'.' | b'%'))
-        && !path.to_ascii_lowercase().contains("%2e%2e")
+    if !(1..=600).contains(&raw.len()) {
+        return false;
+    }
+    let Some(decoded) = percent_decode_once(raw) else {
+        return false;
+    };
+    if decoded.iter().any(|b| matches!(b, b'%' | 0 | b'\\')) {
+        return false;
+    }
+    let mut parts = decoded.split(|b| *b == b'/');
+    if parts.next() != Some(b".agents".as_slice()) {
+        return false;
+    }
+    let mut rest = 0;
+    for part in parts {
+        rest += 1;
+        if part.is_empty()
+            || part == b"."
+            || part == b".."
+            || !part
+                .iter()
+                .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-' | b'.'))
+        {
+            return false;
+        }
+    }
+    rest > 0
+}
+
+/// Decodifica `%XX` una sola vez. `None` si hay un `%` mal formado o un byte que
+/// `encodeURIComponent` habría codificado (`&`, `=`, `#`, `?`, `+`, espacio…).
+fn percent_decode_once(raw: &str) -> Option<Vec<u8>> {
+    let b = raw.as_bytes();
+    let mut out = Vec::with_capacity(b.len());
+    let mut i = 0;
+    while i < b.len() {
+        match b[i] {
+            b'%' => {
+                let hex = b.get(i + 1..i + 3)?;
+                if !hex.iter().all(u8::is_ascii_hexdigit) {
+                    return None;
+                }
+                out.push(u8::from_str_radix(std::str::from_utf8(hex).ok()?, 16).ok()?);
+                i += 3;
+            }
+            c if c.is_ascii_alphanumeric() || matches!(c, b'-' | b'.' | b'_' | b'~') => {
+                out.push(c);
+                i += 1;
+            }
+            _ => return None,
+        }
+    }
+    Some(out)
 }
 
 /// El id de un traspaso: UUID en minúsculas, como lo emite `workspaces`.

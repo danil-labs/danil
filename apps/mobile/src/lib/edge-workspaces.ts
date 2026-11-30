@@ -83,7 +83,7 @@ export function allows(runs: EdgeWorkspace["runs_on"], kind: string | null | und
  * workspaces que pueden correr en ella: el teléfono ya filtra por `workspaces`.
  * El registro conserva esas máquinas para cuando estén apagadas.
  */
-export function placeWorkspaces(rows: readonly EdgeWorkspace[], machines: readonly Computer[]): { registry: AccountWorkspace[]; machines: Computer[] } {
+export function placeWorkspaces(rows: readonly EdgeWorkspace[], machines: readonly Computer[]): { registry: EdgeWorkspace[]; machines: Computer[] } {
   return {
     registry: rows.map((workspace) => ({
       ...workspace,
