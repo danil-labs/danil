@@ -8,13 +8,14 @@ Agrupa preferencias generales (idioma, comportamiento de cierre, notificaciones)
 Exporta desde `src/index.ts`:
 - Identidad de cuenta: `AccountAvatar`, `createAccountIdentity`, `engineAccountProfile`, `profileFromStatus`, `AccountProfile`, `AccountProfileSource`, `PROFILE_CHANGED`.
 - Sesión Danil: `createDanilAccounts`, `DanilAccounts`, `createDanilSession`, `said`.
+- Paquetes de agentes (Configuración › Agentes, #1330): la pestaña `components/AgentPackages.tsx`, el modelo `model/agent-packages.ts`, las consultas `queries/agent-packages.ts` y el controlador `queries/agent-packages-controller.ts` (con `queries/agent-packages-store.ts` en la ventana). `src/agent-packages.ts` es la entrada sin framework que usa `/m` (`apps/mobile/src/app/agent-packages/[workspace].tsx`). Comportamiento en [docs/API.md](../../../docs/API.md) (workspaces).
 
 ## Qué consume
 - `@danil/engine-client`, `@danil/platform-client`, `@danil/ui`.
 - `@terminus/computers`, `@danil/ui` (`src/lib/tasks/index.ts`), `@terminus/protocol`, `apps/desktop`.
 
 ## Qué contratos toca
-- Rutas `/v1` del borde: `/v1/credentials/*` y `/v1/identity/*` vía `platform-client`.
+- Rutas `/v1` del borde: `/v1/credentials/*`, `/v1/identity/*` y los paquetes de agentes `/v1/workspaces/{id}/agents/{files,file,seed}` (`platform-client/src/workspace-agents.ts`), vía `platform-client`.
 - Comandos RPC1 del motor: `list_workspaces`, `set_workspace_language`, `list_language_packs`, `get_profile`, `set_profile`, `list_integrations`, `set_integration_enabled`, `list_skill_sources`, `add_skill_source`, etc.
 
 ## Qué falta según la fase 2 del plan

@@ -15,6 +15,12 @@ Exporta desde `src/client.ts` y los módulos de dominio en `src/`:
   - `workspaces.ts` (`workspaces`, `getWorkspaces`, `selectWorkspace`, `workspaceCatalog`, `sessionWorkspaceCatalog`, constantes y constructores de rutas `/v1/workspaces*`, `Workspace`, `WorkspaceList`).
   - `treasury.ts` (`CREDITS_BALANCE_PATH`, `readCreditsBalance`, `billingV2`, `availableDanilCredits`, `scopedCreditsRead`, `PromotionCodeFormatError`) y `treasury-config.ts` (`GroupReply`, `PlanChoice`).
   - `credentials.ts` (`webCredentialSource`: adaptador web con cookie, CSRF e `Idempotency-Key` hacia `account-credentials.ts`).
+- Paquetes de agentes (`workspace-agents.ts`, #1330): `workspaceAgentsFiles`, `readWorkspaceAgentsFile`, `seedWorkspaceAgents`, `workspaceAgentsPath` y sus tipos (`WorkspaceAgentsTree`, `WorkspaceAgentsSeed`, `WorkspaceAgentsAnswer`). No reintentan: contestan `not_yet` y reintenta `features/settings`.
+- Archivos de tareas sin tope (contrato `terminus-workspace` `docs/plans/2026-11-29-archivos-sin-limite.md`; detalle en [docs/API.md](../../docs/API.md#subidas-de-archivos-de-tareas-srcuploadsts-srcmultipartuploadts-srcpartsdownloadts)):
+  - `uploads.ts` (#1322, #1324): `uploadsClient` (las cinco rutas: `create`, `parts`, `status`, `complete`, `abort`), `putUploadPart` (el `PUT` de una parte a S3 con `XMLHttpRequest`), `edgeUploadSend`, `accountWorkspaceOf`, `uploadWorkspaceOf`, `isUploadRoute`, `UploadsUnavailable`, `UploadIncomplete`, `PartPutFailure` y los tipos `Upload`, `UploadPartUrl`, `UploadedPart`, `UploadedFile`, `UploadState`, `UploadSend`, `UploadRefusal`.
+  - `multipartUpload.ts` (movido de `features/chat` en #1337): `uploadMultipart` (4 partes a la vez, reintentos, URL nueva si vence, reanudación por `resumeKey`), `partRange`, `fetchToMachine` (la máquina baja la URL por `attachment_fetch_*`), `FetchFailure` y los puertos `UploadPorts`, `FetchPorts`.
+  - `partsDownload.ts` (#1337): `uploadFromEngine` y `enginePut` (el motor sube cada parte con `artifact_upload_part` o `tree_upload_part`), `DOWNLOAD_URL_FEATURE` (`download_url_v1`).
+  - `client.ts` añade `currentEdgeSession()` (el contexto del grupo activo en la web; `null` en Desk).
 - Módulos incorporados en F4.4 (retirando las dependencias hacia `@terminus/computers` y `apps/desktop/src/**`):
   - `edge.ts`: transporte HTTP web por cookie HttpOnly y CSRF (`edgeTransport`, `edgeIdentity`, `EdgeTransport`, `EdgeDeployment`, `EdgeError`, `EdgePerson`, `personOf`).
   - `organizations.ts`: selector tolerante de organización sobre `/v1/identity/organizations` y `select` (`createOrganizationSelection`, `announcesOrganizations`, `isOrganizationSelectionRequired`, tipos `Organization`, `OrganizationSource`, `OrganizationState`, `OrganizationSelection`).
@@ -39,11 +45,13 @@ Exporta desde `src/client.ts` y los módulos de dominio en `src/`:
   - `/v1/capabilities`
   - `/v1/credits/balance`, `/v1/credits/transactions`, `/v1/credits/purchases*`, `/v1/billing/*`
   - Dominio identidad: `/v1/identity/contexts`, `/v1/identity/csrf`, `/v1/identity/login`, `/v1/identity/logout`, `/v1/identity/me`, `/v1/identity/organizations`, `/v1/identity/organizations/select`, `/v1/identity/sessions`, `/v1/identity/sessions/catalog`
-  - Dominio workspaces: `/v1/workspaces`, `/v1/workspaces/{id}`, `/v1/workspaces/{id}/spaces`, `/v1/workspaces/{id}/memory/*`, `/v1/workspaces/adopt`, `/v1/workspaces/adopt/challenge`, `/v1/workspaces/promo/redeem`, `/v1/workspaces/select`
+  - Dominio workspaces: `/v1/workspaces`, `/v1/workspaces/{id}`, `/v1/workspaces/{id}/spaces`, `/v1/workspaces/{id}/memory/*`, `/v1/workspaces/{id}/agents/{files,file,seed}`, `/v1/workspaces/{id}/uploads`, `/v1/workspaces/{id}/uploads/{upload}` (`GET`, `DELETE`), `/v1/workspaces/{id}/uploads/{upload}/{parts,complete}`, `/v1/workspaces/adopt`, `/v1/workspaces/adopt/challenge`, `/v1/workspaces/promo/redeem`, `/v1/workspaces/select`
   - Dominio máquinas: `/v1/machines`, `/v1/machines/{id}`, `/v1/machines/{id}/start`, `/v1/machines/{id}/tickets`, `/v1/operations/{id}`
   - Dominio credenciales y conexiones: `/v1/credentials/workspaces/{ws}/accounts*`, `/v1/connections*`
 - Cabecera `Idempotency-Key` en toda escritura: `edgeUntil`, `/v1/machines` (start y tickets), billing y las cuatro escrituras de `/v1/credentials/workspaces/{ws}/accounts` (`PUT`, `DELETE`, `DELETE …/machines/{machine}`, `POST …/restore`). Quien reintenta repite la misma llave.
-- Comandos RPC1 del motor: `danil_edge_fetch`.
+- Cabecera `X-Danil-Workspace` en las rutas de subidas, igual al id de la ruta (`uploadWorkspaceOf`; la ponen `packages/session/src/web-session-contexts.ts` en la web y Rust en Desk).
+- URL prefirmadas de S3: solo `https://`, nunca se registran (llevan firma).
+- Comandos RPC1 del motor: `danil_edge_fetch`; por los puertos de `multipartUpload.ts` y `partsDownload.ts` (los pasa quien llama): `attachment_fetch_start`, `attachment_fetch_status`, `attachment_fetch_cancel`, `attachment_upload_part` (`attachment_url_v1`), `artifact_upload_part` y `tree_upload_part` (`download_url_v1`).
 
 ## Contrato vendorizado (R2 y R7)
 - `contract/openapi.json`: copia literal de `platform/openapi.json` de `danil-labs/danil-contracts`; el commit está en `contract/PIN`.
