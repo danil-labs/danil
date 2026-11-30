@@ -81,6 +81,7 @@ const steps = [
   ["Billing role scopes are fail-closed", process.execPath, ["--test", "--experimental-strip-types", join(root, "tests/unit/billing-v2-scopes.test.ts")], root],
   ["Billing edge requests use pinned examples", process.execPath, ["--test", "--experimental-strip-types", join(root, "tests/unit/billing-v2-api.test.ts")], root],
   ["Billing checkout returns use authoritative state", process.execPath, ["--test", "--experimental-strip-types", join(root, "tests/unit/billing-v2-return.test.ts")], root],
+  ["Crear workspace: Pro va a checkout y Team a createOrganization", process.execPath, ["--test", "--experimental-strip-types", join(root, "tests/unit/create-workspace-checkout.test.ts")], root],
   ["Uncertain organization checkouts keep their idempotency key", process.execPath, ["--test", "--experimental-strip-types", join(root, "tests/unit/billing-v2-idempotency.test.ts")], root],
   ["Billing plan links are gated and preserve checkout parameters", process.execPath, ["--test", "--experimental-strip-types", join(root, "tests/unit/billing-v2-settings-link.test.ts")], root],
   ["Billing route skips and clears the pre-paint loading skeleton", process.execPath, ["--test", join(root, "tests/unit/billing-skeleton-clear.test.mjs")], root],

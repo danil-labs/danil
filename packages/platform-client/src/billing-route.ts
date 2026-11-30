@@ -7,6 +7,12 @@ export function billingHref() {
   return billingPath();
 }
 
+/** «Crear workspace»: `/billing?create=1` elige Pro o Team. Desk la abre en el navegador con `return=desk`. */
+export function createWorkspaceHref(origin?: string) {
+  const query = origin ? "?create=1&return=desk" : "?create=1";
+  return origin ? new URL(`/billing${query}`, origin).href : `${billingPath()}${query}`;
+}
+
 export function rememberBillingLogin() {
   const url = new URL(location.href);
   url.searchParams.delete("error");
@@ -17,5 +23,6 @@ export function rememberBillingReturn(checkoutId?: string) {
   if (location.pathname !== billingPath()) return;
   const url = new URL(location.href);
   url.searchParams.delete("promo");
+  url.searchParams.delete("create");
   sessionStorage.setItem(BILLING_PAYMENT_KEY, JSON.stringify({ href: url.href, checkoutId, expires: Date.now() + BILLING_MAX_AGE_MS }));
 }

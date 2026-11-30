@@ -276,5 +276,8 @@
   "web.billing_v2.error_network": "No pudimos conectar con Danil. Revisa tu conexión e inténtalo de nuevo.",
   "web.billing_v2.choose_type": "Elige tu tipo",
   "web.billing_v2.type_hint_default": "Tu equipo con su servidor de IA, sin paquete de agentes. Puedes instalar agentes cuando quieras.",
-  "web.billing_v2.type_hint_business": "Incluye los agentes de negocio instalados (ventas, dirección, diseño, finanzas y RH). Mismo precio y recursos que Team."
+  "web.billing_v2.type_hint_business": "Incluye los agentes de negocio instalados (ventas, dirección, diseño, finanzas y RH). Mismo precio y recursos que Team.",
+  "web.billing_v2.create_eyebrow": "Crear workspace",
+  "web.billing_v2.create_title": "Elige el plan de tu workspace",
+  "web.billing_v2.create_lead": "Pro es tu workspace personal. Team crea una organización nueva para tu equipo."
 }
