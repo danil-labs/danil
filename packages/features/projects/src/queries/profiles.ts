@@ -1,6 +1,7 @@
 import { invokeNative } from "../../../../host/src/native.ts";
 import { createSignal, onCleanup } from "solid-js";
 import type { AgentProfile, HandlerDefinition } from "../../../../ui/src/lib/model";
+import { machines } from "../model/ports";
 
 type Entry = {
   profiles: () => Record<string, AgentProfile>;
@@ -10,12 +11,11 @@ type Entry = {
 const cache = new Map<string, Entry>();
 let listening = false;
 
-/** El perfil de quien todavía no eligió nada: la cara sale del nombre. */
+/** El perfil de quien todavía no eligió nada: sin `icon`, el avatar pinta el respaldo. */
 export const DEFAULT_PROFILE: AgentProfile = {
   display_name: null,
   body: null,
   background: null,
-  avatar: null,
   veil: 0.82,
   provider: null,
   model: null,
@@ -120,12 +120,24 @@ export function setAgentHidden(args: {
   return invokeNative<AgentProfile>("set_agent_hidden", args);
 }
 
-export function setAgentAvatar(args: {
+/**
+ * El motor escribe el ícono en la declaración del agente (`.agents/agents/<nombre>/agent.json`
+ * → `danil.icon`); es la única fuente. Lo anuncia con `agent_icon_v1` y lo hace
+ * `set_agent_icon` (contrato propuesto a IA y agentes el 2026-11-30). Un motor que no lo
+ * anuncia deja el selector apagado; cuando se actualiza, funciona sin otra versión (regla 10).
+ */
+export const AGENT_ICON_FEATURE = "agent_icon_v1";
+
+export function agentIconWritable(): boolean {
+  return machines().find((m) => m.local || m.active)?.features?.includes(AGENT_ICON_FEATURE) === true;
+}
+
+export function setAgentIcon(args: {
   project: string;
   name: string;
-  source: string | null;
-}): Promise<AgentProfile> {
-  return invokeNative<AgentProfile>("set_agent_avatar", args);
+  icon: string;
+}): Promise<HandlerDefinition> {
+  return invokeNative<HandlerDefinition>("set_agent_icon", args);
 }
 
 export function setAgentBackground(args: {

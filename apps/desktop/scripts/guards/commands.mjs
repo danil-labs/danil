@@ -69,6 +69,7 @@ const ARBOLES = [WEB].filter((d) => existsSync(d));
  * normal: el registro es la lista de lo que la app hace, no de lo que podría.
  */
 const SIN_INTERFAZ = {
+  set_agent_avatar: "obsoleto: el motor responde `deprecated_use_agent_icon` y lo retira del contrato con el siguiente release; el ícono es `set_agent_icon`",
   ...Object.fromEntries([
     "free_router_binding", "prove_free_router_binding", "set_free_router_grant", "clear_free_router_grant", "release_free_router_owner",
   ].map(command => [command, "el pase de plataforma del Free router (TW#72 1d): la ventana lo pide y lo renueva en su propio cambio; hoy solo fija la unión al re-sellar"])),

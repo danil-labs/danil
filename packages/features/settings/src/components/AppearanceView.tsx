@@ -1,7 +1,6 @@
 import Check from "lucide-solid/icons/check";
 import ImagePlus from "lucide-solid/icons/image-plus";
 import Trash2 from "lucide-solid/icons/trash-2";
-import X from "lucide-solid/icons/x";
 import { For, Show } from "solid-js";
 import { isNoMachines } from "../../../../host/src/platform";
 import { t } from "../../../../ui/src/lib/i18n";
@@ -17,7 +16,6 @@ import type { PiezasDeAjustes } from "../model/features-port";
 import { createApariencia } from "./AppearanceState";
 import { temas, darkStyles, lightStyles, motor, fondos, VISIBILITY_ID, TABS_VEIL_ID, PANELS_VEIL_ID } from "./AppearanceOptions";
 import { StylePicker } from "./AppearanceStylePicker";
-import { MachineRequiredNotice } from "./MachineRequiredNotice";
 import { Input } from "../../../../ui/src/Input";
 
 /**
@@ -27,7 +25,7 @@ import { Input } from "../../../../ui/src/Input";
  * que no tiene uno. La imagen de la cara no entra al catálogo de cuerpos.
  */
 export default function Appearance(props: { workspace?: string | null; proyecto: string; maquinas: MaquinasDeAjustes; piezas: PiezasDeAjustes }) {
-  const { tema, estilo, estiloClaro, hayPropia, elegirImagenPropia, fondo, pulsarFondo, vistaPropia, velo, visibilidad, veloPestanas, veloPaneles, backgroundFailure, cargado, filas, AstroAvatar, displayName, ocupada, ponerAvatar, elegirImagen, fallo } = createApariencia(props);
+  const { tema, estilo, estiloClaro, hayPropia, elegirImagenPropia, fondo, pulsarFondo, vistaPropia, velo, visibilidad, veloPestanas, veloPaneles, backgroundFailure } = createApariencia(props);
   return (
     <SettingsPanel>
       <SettingsSection title={t("settings.appearance.title")}>
@@ -235,59 +233,6 @@ export default function Appearance(props: { workspace?: string | null; proyecto:
         </Show>
       </SettingsSection>
 
-      <SettingsSection title={t("settings.appearance.avatar.title")}>
-        <Show when={!isNoMachines()} fallback={<MachineRequiredNotice compact />}>
-        <Show when={cargado() && filas().length === 0}>
-          <p class="m-0 py-3.5 text-ui text-neutral-500">
-            {t("settings.appearance.avatar.empty")}
-          </p>
-        </Show>
-        <div role="list" class="grid min-w-0">
-          <For each={filas()}>
-            {(fila) => (
-              <SettingsRow
-                role="listitem"
-                lead={
-                  <AstroAvatar
-                    name={fila.name}
-                    body={fila.profile.body}
-                    avatar={fila.profile.avatar}
-                    status="awake"
-                    size={32}
-                  />
-                }
-                label={<span class="block truncate">{displayName(fila.name, fila.profile)}</span>}
-              >
-                <Show when={fila.profile.avatar}>
-                  <Button
-                    size="iconCompact"
-                    variant="ghost"
-                    disabled={ocupada() === fila.id}
-                    aria-label={t("settings.appearance.avatar.clear")}
-                    onClick={() => void ponerAvatar(fila, null)}
-                  >
-                    <X size={14} />
-                  </Button>
-                </Show>
-                <Button
-                  size="sm"
-                  variant="secondary"
-                  disabled={ocupada() === fila.id || !fila.project}
-                  title={fila.project ? undefined : t("settings.appearance.avatar.no_folder")}
-                  onClick={() => void elegirImagen(fila)}
-                >
-                  <ImagePlus size={14} />
-                  {fila.profile.avatar
-                    ? t("settings.appearance.avatar.change")
-                    : t("settings.appearance.avatar.pick")}
-                </Button>
-              </SettingsRow>
-            )}
-          </For>
-        </div>
-        <Show when={fallo()}>{(text) => <p class="m-0 text-xs text-error-strong">{text()}</p>}</Show>
-        </Show>
-      </SettingsSection>
     </SettingsPanel>
   );
 }

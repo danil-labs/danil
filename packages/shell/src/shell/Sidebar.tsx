@@ -105,8 +105,7 @@ export default function Sidebar(props: SidebarProps) {
   const { todas, grupos, hayCarpetasVacias } = tareas;
   const dock = createDockDelRiel(props, tareas);
   // La cara de un agente: el `body` de su perfil y su paquete (no solo el nombre: un `ventas` propio es un planeta).
-  const caraDe = (name: string) => ({ body: dock.perfilDe(name)?.body ?? null, pkg: dock.agentesDelDock().find((a) => a.name === name)?.package ?? null });
-  const { FilaDeClon, Grupo } = createFilas(props, tareas, { setDesplegado, setCreatingAgentIn, caraDe });
+  const { FilaDeClon, Grupo } = createFilas(props, tareas, { setDesplegado, setCreatingAgentIn, iconOf: (name: string) => dock.perfilDe(name)?.icon });
   const seccionesVisibles = createMemo(() => resolvedRailSections().filter((section) => section.visible));
 
   const sesionesCargadas = () =>

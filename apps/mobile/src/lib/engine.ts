@@ -81,7 +81,8 @@ export type Task = SessionRow & {
   machine_on?: boolean;
 };
 
-type AgentAppearance = { body?: string | null; avatar?: string | null };
+/** El ícono que el motor devuelve para el agente (`list_agent_profiles`, `extensions.danil.icon`); sin él, el respaldo. */
+type AgentAppearance = { icon?: string | null };
 type AgentProfiles = Record<string, AgentAppearance & { display_name?: string | null }>;
 
 /** Un agente con nombre, juntando sus carpetas y máquinas. */
@@ -91,8 +92,7 @@ type ScopedAgentList = { agents: (AgentList["agents"][number] & { own?: boolean;
 export type Agent = {
   name: string;
   description: string | null;
-  body?: string | null;
-  avatar?: string | null;
+  icon?: string | null;
   status: "working" | "awake" | "asleep";
   liveTasks: number;
   minutesSinceLastTurn: number | null;
@@ -293,7 +293,6 @@ export async function snapshotOf(host: Host, workspace: string): Promise<HostSna
     read<ProviderInfo[]>(host, "list_providers", workspace, {}, [], at).catch(() => []),
   ]);
   const projects = ["", ...folders.map((f) => f.id)];
-  const images = new Map<string, Promise<string | null>>();
   const perFolder = await Promise.all(
     projects.map(async (project) => {
       const [rows, agents, status, profiles] = await Promise.all([
@@ -305,20 +304,15 @@ export async function snapshotOf(host: Host, workspace: string): Promise<HostSna
         read<AgentProfiles>(host, "list_agent_profiles", workspace, { project }, {}, at).catch((): AgentProfiles => ({})),
       ]);
       const listed = (agents.agents ?? []).filter((agent) => project || agent.own_scope?.kind === "workspace");
-      const faces = await Promise.all(listed.map(async (agent) => {
+      const faces = listed.map((agent) => {
         const profile = profiles[agent.name];
-        const path = profile?.avatar;
-        if (path && !images.has(path)) {
-          images.set(path, read<FilePreview | null>(host, "preview_file", workspace, { path, rel: path }, null, at).then((value) => value?.data_url ?? null).catch(() => null));
-        }
         return {
           ...agent,
-          body: profile?.body ?? null,
-          avatar: path ? await images.get(path) : null,
+          icon: profile?.icon ?? null,
           displayName: profile?.display_name?.trim() || null,
           workspace: agent.own_scope?.kind === "workspace",
         };
-      }));
+      });
       return { project, rows, agents: faces, status };
     }),
   );
@@ -337,7 +331,7 @@ export async function snapshotOf(host: Host, workspace: string): Promise<HostSna
       const key = agentEntryKey(entry.origin, entry.name, entry.project);
       const here = wins.has(key);
       const s = here ? status.find((x) => x.name === a.name) : undefined;
-      const places = here ? [{ host: host.id, folder: project, body: a.body, avatar: a.avatar }] : [];
+      const places = here ? [{ host: host.id, folder: project, icon: a.icon }] : [];
       const known = agents.get(key);
       if (known) {
         known.places.push(...places);
@@ -345,8 +339,7 @@ export async function snapshotOf(host: Host, workspace: string): Promise<HostSna
         if (s && rank(s.status) < rank(known.status)) known.status = s.status;
         known.workspace ||= a.workspace;
         known.displayName ??= a.displayName;
-        known.body ??= here ? a.body : null;
-        known.avatar ??= here ? a.avatar : null;
+        known.icon ??= here ? a.icon : null;
       } else {
         agents.set(key, {
           name: a.name,
@@ -355,8 +348,7 @@ export async function snapshotOf(host: Host, workspace: string): Promise<HostSna
           shadowedBy: entry.shadowedBy,
           package: entry.package,
           description: a.description ?? null,
-          body: here ? a.body : null,
-          avatar: here ? a.avatar : null,
+          icon: here ? a.icon : null,
           displayName: a.displayName,
           workspace: a.workspace,
           status: s?.status ?? "asleep",
@@ -437,8 +429,7 @@ export function mergeSnapshots(parts: HostSnapshot[], tagMachines: (host: string
         known.workspace ||= a.workspace;
         known.displayName ??= a.displayName;
         known.description ??= a.description;
-        known.body ??= a.body;
-        known.avatar ??= a.avatar;
+        known.icon ??= a.icon;
       } else agents.set(key, { ...a, places: [...a.places] });
     }
     const tag = tagMachines(part.host);

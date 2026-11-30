@@ -1,7 +1,7 @@
 import { lazy } from "solid-js";
 import type { HandlerStatus } from "../../../ui/src/lib/model";
 import WorkdirIcon from "../../../ui/src/WorkdirIcon";
-import { AstroAvatar } from "../../../features/projects/src/screens/AstroAvatar";
+import { AgentAvatar } from "../../../features/projects/src/screens/AgentAvatar";
 import { createFreeRouterConsent } from "../../../features/settings/src/components/free-router-consent";
 
 /** Baja al abrirse: `pdfjs-dist` no entra en el arranque de la ventana. */
@@ -21,12 +21,11 @@ export const importCarry = () =>
 export function renderAvatar(props: {
   name: string;
   status: HandlerStatus;
-  body?: string | null;
-  avatar?: string | null;
+  icon?: string | null;
   size?: number;
   class?: string;
 }) {
-  return <AstroAvatar name={props.name} status={props.status} body={props.body} avatar={props.avatar} size={props.size} class={props.class} />;
+  return <AgentAvatar name={props.name} status={props.status} icon={props.icon} size={props.size} class={props.class} />;
 }
 
 export function renderPdf(props: { base64: string; name: string }) {

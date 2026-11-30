@@ -232,7 +232,7 @@ assert.match(bubbleDocument.querySelector('button[aria-label="Volver a la conver
 const fullProfile = bubbleDocument.querySelector('button[aria-label="Volver a la conversación"]').parentElement.parentElement;
 for (const sectionEl of ["Perfil del agente", "Modelo", "Cara", "Fondo de la conversación", "Instrucciones", "Telegram"])
   assert.ok(fullProfile.textContent.includes(sectionEl), `falta ${sectionEl} en el perfil abierto desde la cabecera`);
-assert.ok(fullProfile.querySelector('button[aria-label="La que sale de su nombre"]'), "el perfil conserva la edición de la cara");
+assert.ok(fullProfile.querySelector("[data-icon-picker]"), "el perfil conserva el selector de ícono");
 assert.ok([...fullProfile.querySelectorAll("button")].some(button => button.textContent.includes("Elegir imagen")), "el perfil conserva la edición del fondo");
 assert.ok(fullProfile.querySelector("textarea"), "las instrucciones del agente propio siguen editables");
 assert.ok(fullProfile.querySelector('input[aria-label="Token del bot"]'), "Telegram conserva la configuración del bot");

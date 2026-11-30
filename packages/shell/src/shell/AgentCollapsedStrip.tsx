@@ -4,7 +4,7 @@ import type { AgentProfile } from "../../../ui/src/lib/model";
 import { Pressable } from "../../../ui/src/Pressable";
 import { SignalDot } from "../../../ui/src/SignalDot";
 import { RETARDO_TOOLTIP, TooltipContent, TooltipRoot, TooltipTrigger } from "../../../ui/src/Tooltip";
-import { AstroAvatar } from "../../../features/projects/src/screens/AstroAvatar";
+import { AgentAvatar } from "../../../features/projects/src/screens/AgentAvatar";
 import { displayName } from "../../../features/projects/src/queries/profiles";
 import { agentFolder, type DockAgent } from "./dockLayout";
 
@@ -53,11 +53,10 @@ export function AgentCollapsedStrip(props: {
                   props.onTalk(destination(agent.name), agent.name);
                 }}
               >
-                <AstroAvatar
+                <AgentAvatar
                   name={agent.name}
                   status={agent.status ?? "asleep"}
-                  body={props.profileOf?.(agent.name)?.body}
-                  avatar={props.profileOf?.(agent.name)?.avatar}
+                  icon={props.profileOf?.(agent.name)?.icon}
                   size={18}
                 />
                 <Show when={agent.status === "working"}>

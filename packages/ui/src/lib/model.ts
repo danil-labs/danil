@@ -206,11 +206,13 @@ export type HandlerDefinition = {
 export type AgentProfile = {
   // Vacío conserva el nombre declarado que guardan las tareas.
   display_name: string | null;
-  // Vacío deriva la figura del nombre.
+  // El campo de cara de antes: el motor lo manda y `save_agent_profile` lo pide de vuelta, pero
+  // el front no lo pinta ni lo cambia. El ícono es `icon`.
   body: string | null;
+  // El ícono que declara el agente (`agent.json` → `danil.icon`, un id de `agentIcons.ts`).
+  // Opcional: un motor que aún no lo manda deja el respaldo.
+  icon?: string | null;
   background: string | null;
-  // Vacío conserva la figura derivada.
-  avatar: string | null;
   // Fracción de opacidad de 0 a 1, no porcentaje.
   veil: number;
   // null conserva la selección del chat; modificar el perfil no reinicia la conversación.

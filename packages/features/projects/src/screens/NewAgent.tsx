@@ -18,10 +18,11 @@ import { Textarea } from "../../../../ui/src/Textarea";
 import { SelectorDeModelo } from "../model/ports";
 import type { CreateFreeRouterConsent } from "../../../../ui/src/lib/freeRouterConsent.ts";
 import { GovernedNotice } from "../../../../ui/src/Governed";
-import { AstroAvatar, type Cuerpo } from "./AstroAvatar";
+import { AgentAvatar } from "./AgentAvatar";
+import type { AgentIconId } from "../../../../ui/src/agentIcons";
 import { agentId } from "../model/agentId";
-import { BodyPicker } from "../components/BodyPicker";
-import { DEFAULT_PROFILE, notifyProfiles } from "../queries/profiles";
+import { IconPicker } from "../components/IconPicker";
+import { DEFAULT_PROFILE, agentIconWritable, notifyProfiles, setAgentIcon } from "../queries/profiles";
 
 import type { ModelChoices } from "../../../../ui/src/lib/model-choices";
 
@@ -46,7 +47,7 @@ export default function NewAgent(props: {
   const [name, setName] = createSignal("");
   const [description, setDescription] = createSignal("");
   const [instructions, setInstructions] = createSignal("");
-  const [body, setBody] = createSignal<Cuerpo | null>(null);
+  const [icono, setIcono] = createSignal<AgentIconId | null>(null);
   // Sin elegir, sus temas arrancan con lo que traiga su chat.
   const [modelo, setModelo] = createSignal<OpcionDeModelo | null>(null);
   const [effort, setEffort] = createSignal("");
@@ -78,7 +79,7 @@ export default function NewAgent(props: {
     setName("");
     setDescription("");
     setInstructions("");
-    setBody(null);
+    setIcono(null);
     setCarpeta(null);
     setAlcance(initialScope);
     setModelo(null);
@@ -101,17 +102,22 @@ export default function NewAgent(props: {
         instructions: instructions().trim(),
         scope,
       });
-      // El nombre escrito y la cara viven en el perfil. Si no se guardan, el
-      // agente ya existe y se le ponen desde su perfil: no es motivo para fallar.
+      // El nombre escrito vive en el perfil y el ícono en su declaración (`set_agent_icon`).
+      // Si no se guardan, el agente ya existe y se le ponen desde su perfil: no es motivo para fallar.
       const displayName = name().trim();
-      if (displayName !== id() || body() !== null) {
+      if (displayName !== id()) {
         await saveAgentProfile({
           project,
           name: id(),
-          displayName: displayName !== id() ? displayName : null,
-          body: body(),
+          displayName,
+          body: null,
           veil: DEFAULT_PROFILE.veil,
         }).catch(() => {});
+        notifyProfiles();
+      }
+      const iconoElegido = icono();
+      if (iconoElegido && agentIconWritable()) {
+        await setAgentIcon({ project, name: id(), icon: iconoElegido }).catch(() => {});
         notifyProfiles();
       }
       const elegido = modelo();
@@ -229,7 +235,7 @@ export default function NewAgent(props: {
 
               <div class="grid gap-1">
                 <span class="text-xs text-neutral-500">{t("projects.agents.profile_face")}</span>
-                <BodyPicker name={id() || "agent"} value={body()} onChange={setBody} />
+                <IconPicker name={id() || "agent"} value={icono()} onChange={setIcono} locked={agentIconWritable() ? null : t("projects.agents.icon_needs_update")} />
               </div>
 
               <div class="grid gap-1">
@@ -319,7 +325,7 @@ export default function NewAgent(props: {
           {(creado) => (
             <div class="mt-3 grid gap-3">
               <div class="flex items-center gap-3">
-                <AstroAvatar name={creado().agent.name} status="asleep" size={34} />
+                <AgentAvatar name={creado().agent.name} status="asleep" icon={icono()} size={34} />
                 <span class="font-mono text-xs text-neutral-950">
                   {creado().agent.name}
                 </span>

@@ -312,8 +312,9 @@ presencia de `orderDockAgents`; seleccionarlo otra vez muestra todos.
 La actividad corresponde al catálogo de la **carpeta activa**, que obtiene
 `sidebar-dock.ts` con `list_agents` y `watchHandlerStatuses`. No agrega agentes
 de carpetas o máquinas que no están en ese catálogo. La paginación y los filtros
-no añaden RPC ni sondeos. Los AstroAvatar conservan su identidad por nombre
-durante los refrescos; los indicadores de origen siguen montados al paginar.
+no añaden RPC ni sondeos. Los `AgentAvatar` conservan su ícono durante los
+refrescos: el `icon` que el motor devuelve para el agente (`extensions.danil.icon` de su
+`agent.json`) o el respaldo; nunca por paquete ni por nombre; los indicadores de origen siguen montados al paginar.
 No cambian el tema. El clic inicia la conversación existente; el menú contextual
 conserva tareas, perfil y acceso a la administración de agentes.
 

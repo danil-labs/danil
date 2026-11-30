@@ -166,7 +166,7 @@ export function createDockDelRiel(props: SidebarProps, tareas: TareasDelRiel) {
   };
   const agentesDelFiltro = createMemo(() =>
     agentOptions(agentesDelDock().map((a) => a.name), todas().map((x) => x.row))
-      .map((a) => ({ ...a, body: perfilDe(a.name)?.body, avatar: perfilDe(a.name)?.avatar })));
+      .map((a) => ({ ...a, icon: perfilDe(a.name)?.icon })));
   const filtro: SidebarFilterProps = {
     get view() { return vistaEfectiva(); },
     onChange: cambiarVista,

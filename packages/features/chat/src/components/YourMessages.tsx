@@ -28,9 +28,8 @@ export default function YourMessages(props: {
   active: number;
   visibleHeight: number;
   onJump: (block: number) => void;
-  bodyOf?: (name: string) => string | null;
-  avatarOf?: (name: string) => string | null;
-  renderAvatar: (props: { name: string; status: HandlerStatus; body?: string | null; avatar?: string | null; size?: number }) => JSX.Element;
+  iconOf?: (name: string) => string | null | undefined;
+  renderAvatar: (props: { name: string; status: HandlerStatus; icon?: string | null; size?: number; class?: string }) => JSX.Element;
 }) {
   const [open, setOpen] = createSignal(false);
   const [preview, setPreview] = createSignal(props.active);
@@ -181,7 +180,7 @@ export default function YourMessages(props: {
                 <span class="flex size-6 shrink-0 items-center justify-center rounded-full bg-neutral-200">
                   <Show when={sender().kind === "agent" ? sender() as { kind: "agent"; name: string } : null}
                     fallback={<MarcaAgente id={modelBrand((sender() as { kind: "task"; agent: string }).agent, (sender() as { kind: "task"; model?: string | null }).model)} size={14} />}>
-                    {(agent) => props.renderAvatar({ name: agent().name, status: "awake", body: props.bodyOf?.(agent().name), avatar: props.avatarOf?.(agent().name), size: 24 })}
+                    {(agent) => props.renderAvatar({ name: agent().name, status: "awake", icon: props.iconOf?.(agent().name), size: 24 })}
                   </Show>
                 </span>
               )}

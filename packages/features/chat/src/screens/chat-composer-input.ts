@@ -49,7 +49,7 @@ export function createChatComposerInput(props: ChatProps, deps: ChatComposerInpu
       groupHint,
       // Despierto mientras no se sepa: la presencia ayuda cuando está, y una
       // cara dormida por falta de dato diría que no está quien sí está.
-      avatar: { name: c.name, status: c.status ?? ("awake" as const), image: props.avatarOf?.(c.name) },
+      avatar: { name: c.name, status: c.status ?? ("awake" as const), icon: props.iconOf?.(c.name) },
     });
     const delRepositorio = props.recipientFolder
       ? t("chat.mentions.group_repository", { folder: props.recipientFolder })

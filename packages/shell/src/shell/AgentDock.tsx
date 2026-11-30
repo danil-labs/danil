@@ -11,7 +11,7 @@ import { SidebarCard } from "../../../ui/src/SidebarCard";
 import { SignalDot } from "../../../ui/src/SignalDot";
 import { Badge } from "../../../ui/src/Badge";
 import { describeAlsoIn, packageMarkKey } from "../../../features/settings/src/agent-packages.ts";
-import { AstroAvatar } from "../../../features/projects/src/screens/AstroAvatar";
+import { AgentAvatar } from "../../../features/projects/src/screens/AgentAvatar";
 import { displayName } from "../../../features/projects/src/queries/profiles";
 import { agentFolder, type DockAgent } from "./dockLayout";
 
@@ -142,12 +142,10 @@ export default function AgentDock(props: {
                       onClick={() => props.onTalk(destination(agent().name), agent().name)}
                       leading={
                         <span class="relative grid size-8 shrink-0 place-items-center rounded-lg border border-border/60 bg-surface-raised">
-                          <AstroAvatar
+                          <AgentAvatar
                             name={agent().name}
                             status={agent().status ?? "asleep"}
-                            body={props.profileOf?.(agent().name)?.body}
-                            pkg={agent().package}
-                            avatar={props.profileOf?.(agent().name)?.avatar}
+                            icon={props.profileOf?.(agent().name)?.icon}
                             size={24}
                           />
                           <Show when={agent().status === "working"}>
