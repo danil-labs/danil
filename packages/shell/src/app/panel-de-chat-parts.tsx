@@ -73,6 +73,7 @@ export function createPanelDeChatParts(deps: PanelDeChatPartsDeps) {
           profile={cellProfile()}
           handlerPolicy={handlerPolicy()}
           packageMark={packageMark(e().package)}
+          machine={pp.sesion ? filaDe(pp.sesion)?.machine : (draftMachine() ?? (capabilities().nativeWindow ? null : rememberedRunOn(workspaceActivo())))}
           status={estadoDelEncargado()}
           background={chatBackground() ?? null}
           superficies={superficies() ?? []}

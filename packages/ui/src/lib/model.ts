@@ -206,10 +206,7 @@ export type HandlerDefinition = {
 export type AgentProfile = {
   // Vacío conserva el nombre declarado que guardan las tareas.
   display_name: string | null;
-  // El campo de cara de antes: el motor lo manda y `save_agent_profile` lo pide de vuelta, pero
-  // el front no lo pinta ni lo cambia. El ícono es `icon`.
-  body: string | null;
-  // El ícono que declara el agente (`agent.json` → `danil.icon`, un id de `agentIcons.ts`).
+  // El ícono que declara el agente (`agent.json` → `extensions.danil.icon`, un id de `agentIcons.ts`).
   // Opcional: un motor que aún no lo manda deja el respaldo.
   icon?: string | null;
   background: string | null;

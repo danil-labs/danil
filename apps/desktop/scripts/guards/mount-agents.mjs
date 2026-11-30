@@ -38,7 +38,7 @@ const bubbleResponses = {
   list_agent_profiles: {},
   keep_awake_status: { mode: "agent", active: false, supported: true },
   save_agent_profile: (args) => {
-    return { display_name: args.displayName, body: args.body, background: null, avatar: null, veil: args.veil, provider: null, model: null, effort: null, hidden: false };
+    return { display_name: args.displayName, background: null, veil: args.veil, provider: null, model: null, effort: null, hidden: false };
   },
   set_keep_awake: ({ mode }) => {
     return { mode, active: mode === "on", supported: true };
@@ -319,7 +319,7 @@ const mentionAgentsApp = await bootByFolder("listo", "agent-mentions", {
     { ...holmes, name: "Hudson", origin: ".danil/agents/hudson.md" },
     { ...holmes, name: "Watson", own: true, own_scope: { kind: "workspace" } },
   ] },
-  list_agent_profiles: { Hudson: { display_name: null, body: null, background: null, avatar: null, veil: 0.82, provider: null, model: null, effort: null, hidden: true } },
+  list_agent_profiles: { Hudson: { display_name: null, background: null, veil: 0.82, provider: null, model: null, effort: null, hidden: true } },
   list_machine_agents: { own: [{
     agent: { ...holmes, own: true, own_scope: { kind: "workspace" } }, profile: {}, folders: [], all_folders: true,
     blocked: [{ folder: "p", origin: holmes.origin, repository: true }], catalog_taken: null,

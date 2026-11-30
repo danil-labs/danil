@@ -33,11 +33,11 @@ test("no library label names a business role, in any language", () => {
   for (const lang of ["es", "en"]) {
     const catalog = JSON.parse(readFileSync(new URL(`apps/desktop/src/locales/${lang}/projects.json`, REPO), "utf8")) as Record<string, string>;
     for (const id of AGENT_ICONS) {
-      const label = catalog[`projects.agents.body.${id}`];
+      const label = catalog[`projects.agents.icon.${id}`];
       assert.ok(label, `${lang}: label for ${id}`);
       assert.doesNotMatch(label, ROLE, `${lang} ${id}: ${label}`);
     }
-    for (const key of Object.keys(catalog)) if (key.startsWith("projects.agents.body.")) assert.ok((AGENT_ICONS as readonly string[]).includes(key.slice(21)), `${lang}: stale label ${key}`);
+    for (const key of Object.keys(catalog)) if (key.startsWith("projects.agents.icon.")) assert.ok((AGENT_ICONS as readonly string[]).includes(key.slice(21)), `${lang}: stale label ${key}`);
   }
 });
 

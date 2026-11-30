@@ -31,7 +31,7 @@ export function agentIconId(value: string | null | undefined): AgentIconId | nul
 /**
  * Lo que pinta el avatar de un agente; la única regla para la ventana, Desk y
  * `/m`. El ícono es el que declara el agente (`.agents/agents/<nombre>/agent.json`
- * → `danil.icon`), que el motor devuelve como `icon`. Sin él, o con un id que la
+ * → `extensions.danil.icon`), que el motor devuelve como `icon`. Sin él, o con un id que la
  * librería no tiene, el respaldo de siempre: un astro por su nombre. Nunca se
  * decide por paquete ni por nombre de agente.
  */

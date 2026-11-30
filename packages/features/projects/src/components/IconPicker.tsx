@@ -34,8 +34,8 @@ export function IconPicker(props: {
                 elegido() === option && "border-border-strong bg-surface-muted",
               )}
               aria-pressed={elegido() === option}
-              aria-label={t(`projects.agents.body.${option}`)}
-              title={props.locked ?? t(`projects.agents.body.${option}`)}
+              aria-label={t(`projects.agents.icon.${option}`)}
+              title={props.locked ?? t(`projects.agents.icon.${option}`)}
               disabled={!!props.locked}
               data-icon-option={option}
               onClick={() => props.onChange(option)}

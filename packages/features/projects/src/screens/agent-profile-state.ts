@@ -109,7 +109,6 @@ export function createAgentProfile(props: AgentProfileProps) {
         name: props.agent.name,
         displayName:
           change.display_name !== undefined ? change.display_name : base.display_name,
-        body: change.body !== undefined ? change.body : base.body,
         veil: change.veil !== undefined ? change.veil : base.veil,
       });
       notifyProfiles();
@@ -199,14 +198,14 @@ export function createAgentProfile(props: AgentProfileProps) {
   const iconLocked = () =>
     props.agent.package
       ? t("projects.agents.icon_locked_package", { package: props.packageMark ?? props.agent.package })
-      : agentIconWritable() ? null : t("projects.agents.icon_needs_update");
+      : agentIconWritable(props.machine) ? null : t("projects.agents.icon_needs_update");
 
   /** El ícono se escribe en la declaración del agente (`extensions.danil.icon`); no hay otro almacén. */
   async function elegirIcono(icon: string) {
     if (iconLocked()) return;
     setFailure(null);
     try {
-      await setAgentIcon({ project: props.project, name: props.agent.name, icon });
+      await setAgentIcon({ project: props.project, name: props.agent.name, icon }, props.machine);
       notifyProfiles();
       window.dispatchEvent(new Event("harness:encargados"));
     } catch (error) {

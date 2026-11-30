@@ -14,7 +14,6 @@ let listening = false;
 /** El perfil de quien todavía no eligió nada: sin `icon`, el avatar pinta el respaldo. */
 export const DEFAULT_PROFILE: AgentProfile = {
   display_name: null,
-  body: null,
   background: null,
   veil: 0.82,
   provider: null,
@@ -86,14 +85,18 @@ export function setAgentModel(args: {
   return invokeNative<AgentProfile>("set_agent_model", args);
 }
 
+/**
+ * Nombre visible y velo. El motor todavía pide `body` (la cara de antes, en `profile.json`): va
+ * siempre en `null` porque el ícono vive solo en la declaración (`set_agent_icon`). Cuando el
+ * motor deje de aceptarlo, sale de aquí.
+ */
 export function saveAgentProfile(args: {
   project: string;
   name: string;
   displayName: string | null;
-  body: string | null;
   veil: number;
 }): Promise<AgentProfile> {
-  return invokeNative<AgentProfile>("save_agent_profile", args);
+  return invokeNative<AgentProfile>("save_agent_profile", { ...args, body: null });
 }
 
 export function saveAgentDeclaration(args: {
@@ -122,22 +125,28 @@ export function setAgentHidden(args: {
 
 /**
  * El motor escribe el ícono en la declaración del agente (`.agents/agents/<nombre>/agent.json`
- * → `danil.icon`); es la única fuente. Lo anuncia con `agent_icon_v1` y lo hace
- * `set_agent_icon` (contrato propuesto a IA y agentes el 2026-11-30). Un motor que no lo
- * anuncia deja el selector apagado; cuando se actualiza, funciona sin otra versión (regla 10).
+ * → `extensions.danil.icon`); es la única fuente. Lo hace `set_agent_icon` y lo anuncia
+ * `agent_icon_v1`. Un motor que no lo anuncia deja el selector apagado; cuando se actualiza,
+ * funciona sin otra versión (regla 10).
  */
 export const AGENT_ICON_FEATURE = "agent_icon_v1";
 
-export function agentIconWritable(): boolean {
-  return machines().find((m) => m.local || m.active)?.features?.includes(AGENT_ICON_FEATURE) === true;
+/**
+ * La máquina del agente: la que se nombra (la de su tarea o la del borrador) o, sin ella, la
+ * de la ventana, que es adonde van las demás llamadas de su perfil.
+ */
+function agentMachine(machine: string | null | undefined) {
+  const list = machines();
+  return machine ? list.find((m) => m.id === machine) : (list.find((m) => m.local) ?? list.find((m) => m.active));
 }
 
-export function setAgentIcon(args: {
-  project: string;
-  name: string;
-  icon: string;
-}): Promise<HandlerDefinition> {
-  return invokeNative<HandlerDefinition>("set_agent_icon", args);
+/** Si la máquina del agente sabe escribir su ícono. */
+export function agentIconWritable(machine?: string | null): boolean {
+  return agentMachine(machine)?.features?.includes(AGENT_ICON_FEATURE) === true;
+}
+
+export function setAgentIcon(args: { project: string; name: string; icon: string }, machine?: string | null): Promise<HandlerDefinition> {
+  return invokeNative<HandlerDefinition>("set_agent_icon", args, machine ? { headers: { "x-terminus-machine": machine } } : undefined);
 }
 
 export function setAgentBackground(args: {

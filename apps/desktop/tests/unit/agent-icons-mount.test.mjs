@@ -5,7 +5,7 @@ import { sleep } from "../helpers/jsdom-app.mjs";
 import { boot as bootDesk, WITH_TASK } from "../helpers/mount-guard.mjs";
 
 const failures = (app) => app.failures.filter((msg) => !msg.includes("Not implemented: HTMLCanvasElement"));
-const profile = (icon) => ({ display_name: null, body: null, background: null, veil: 0.82, provider: null, model: null, effort: null, hidden: false, ...(icon === undefined ? {} : { icon }) });
+const profile = (icon) => ({ display_name: null, background: null, veil: 0.82, provider: null, model: null, effort: null, hidden: false, ...(icon === undefined ? {} : { icon }) });
 const definition = (name, over = {}) => ({
   name, description: `Agente ${name}`, instructions: "", tools: [], model: null, origin: `.agents/agents/${name}/agent.md`,
   folder: null, providers: ["codex"], own: true, own_scope: { kind: "workspace" }, level: "workspace", ...over,
@@ -27,8 +27,10 @@ const AGENTS = {
 
 function scenario({ writable }) {
   const writes = [];
+  const saves = [];
   const icons = Object.fromEntries(Object.entries(AGENTS).map(([name, a]) => [name, a.icon]));
-  const profiles = () => Object.fromEntries(Object.keys(AGENTS).map((name) => [name, profile(icons[name])]));
+  // `mio` trae una cara del almacén de antes (`profile.json` → `body`): el front no la lee ni la reenvía.
+  const profiles = () => Object.fromEntries(Object.keys(AGENTS).map((name) => [name, { ...profile(icons[name]), ...(name === "mio" ? { body: "moon" } : {}) }]));
   const responses = {
     ...WITH_TASK,
     machine_list: [{ id: "local", local: true, active: true, on: true, hosts: true, features: writable ? ["agent_icon_v1"] : [] }],
@@ -40,6 +42,10 @@ function scenario({ writable }) {
       own: Object.values(AGENTS).filter((a) => a.def.own).map((a) => ({ agent: { ...a.def, icon: icons[a.def.name] }, profile: profile(icons[a.def.name]), folders: ["/repo"] })),
       repository: [{ agent: { ...AGENTS.revisor.def, icon: icons.revisor }, profile: profile(icons.revisor), folders: ["p"] }],
     }),
+    save_agent_profile: (args) => {
+      saves.push(args);
+      return profile(icons[args.name]);
+    },
     set_agent_icon: (args) => {
       writes.push(args);
       icons[args.name] = args.icon;
@@ -49,7 +55,7 @@ function scenario({ writable }) {
     telegram_status: { token_saved: false, bot_username: null, enabled: false, paired_chats: 0, pairing: null, topics_enabled: false, topics: 0 },
     handler_action: () => ({ handlers: [] }),
   };
-  return { writes, responses };
+  return { writes, saves, responses };
 }
 
 /** Lo que pinta el avatar dentro de `root`: su id, y si es una cara o un astro. */
@@ -108,7 +114,7 @@ test("every kind of agent paints the icon it declares, the same in every surface
 });
 
 test("a package agent's picker is locked with its reason; an agent the user made saves its icon through the engine command", async (t) => {
-  const { writes, responses } = scenario({ writable: true });
+  const { writes, saves, responses } = scenario({ writable: true });
   const app = await bootDesk("listo", "agent-icons-picker", responses);
   t.after(() => app.w.dispatchEvent(new app.w.Event("pagehide")));
   const doc = app.w.document;
@@ -134,6 +140,15 @@ test("a package agent's picker is locked with its reason; an agent the user made
   assert.ok(await until(() => painted(view())?.face === "blossom"), "the view paints what the engine now returns");
   assert.ok(await until(() => painted(doc.querySelector('[data-dock-agent="mio"]'))?.face === "blossom"), "and so does the dock");
   assert.equal(view().querySelector('[data-icon-option="blossom"]').getAttribute("aria-pressed"), "true");
+
+  // Guardar el nombre visible no reenvía la cara del almacén de antes: `body` va siempre en `null`.
+  const nameInput = view().querySelector('input[placeholder="mio"]');
+  nameInput.value = "Mío";
+  nameInput.dispatchEvent(new app.w.Event("input", { bubbles: true }));
+  nameInput.dispatchEvent(new app.w.Event("change", { bubbles: true }));
+  assert.ok(await until(() => saves.length === 1), "the display name is saved");
+  assert.equal(saves[0].displayName, "Mío");
+  assert.equal(saves[0].body, null, "save_agent_profile never carries a body");
   assert.deepEqual(failures(app), []);
 });
 
