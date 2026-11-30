@@ -13,13 +13,9 @@ import { HOME, MAC, open, openTask, remote, reread, SESSION_A, SESSION_B, TOKEN,
 import { sleep } from "../helpers/jsdom-app.mjs";
 
 test("a catalog workspace lists even when only another machine serves it, and a machine-only one does not", async () => {
-  const registry = [
-    { id: "w2", name: "Producto", projects: [{ id: "p5", name: "Aplicación", remote_url: "https://github.com/ana/app", home_computer_id: "cmp_vm" }], computers: ["cmp_vm"] },
-  ];
   const context = { context_id: "acct", org: "org_acme", org_name: "Acme", plan: "pro", workspaces: "all" };
   const { app, doc, relayCalls } = await open("desktop-account-catalog-rail", {
     computers: [HOME, VM],
-    registry,
     relays: { cmp_vm: { table: remote("Panel", "Tarea de la VM"), state: "offline" } },
     extra: {
       danil_session_status: { state: "connected", sessions: [{ family: "acct-family", email: "ana@example.com", contexts: [context] }] },
