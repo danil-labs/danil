@@ -46,8 +46,6 @@ export default function FolderGroupHeader(pp: {
   onAbrir: () => void;
   onRenombrar: (name: string) => Promise<void> | void;
   onBorrar: () => Promise<void> | void;
-  /** Con más de un espacio, la carpeta sale del activo en vez de borrarse. */
-  onQuitarDelEspacio?: () => void;
   onNuevaTarea: () => void;
   onNuevoAgente: () => void;
   /** «Llevar a otra máquina…»: con más de una máquina y una carpeta de git. */
@@ -201,31 +199,13 @@ export default function FolderGroupHeader(pp: {
                 >
                   {t("shell.sidebar.rename")}
                 </Pressable>
-                <Show
-                  when={pp.onQuitarDelEspacio}
-                  fallback={
-                    <Pressable
-                      role="menuitem"
-                      class={`${ITEM_DE_MENU} text-error-strong`}
-                      onClick={() => setConfirmando(true)}
-                    >
-                      {t("shell.sidebar.delete_project")}
-                    </Pressable>
-                  }
+                <Pressable
+                  role="menuitem"
+                  class={`${ITEM_DE_MENU} text-error-strong`}
+                  onClick={() => setConfirmando(true)}
                 >
-                  {(quitar) => (
-                    <Pressable
-                      role="menuitem"
-                      class={ITEM_DE_MENU}
-                      onClick={() => {
-                        setMenu(false);
-                        quitar()();
-                      }}
-                    >
-                      {t("shell.sidebar.remove_from_space")}
-                    </Pressable>
-                  )}
-                </Show>
+                  {t("shell.sidebar.delete_project")}
+                </Pressable>
               </>
             }
           >

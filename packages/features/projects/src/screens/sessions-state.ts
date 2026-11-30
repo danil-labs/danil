@@ -39,10 +39,6 @@ export function createSessionsState(props: SessionsProps) {
   };
   const avisarCambio = (project: string) =>
     window.dispatchEvent(new CustomEvent("harness:tasks-changed", { detail: { project } }));
-  const otherSpaces = (row: SessionRow) =>
-    row.chat_de_agente || row.agent_thread || row.inbox
-      ? []
-      : (props.spaces ?? []).filter((i) => i.id !== row.space);
   const [finishing, setFinishing] = createSignal<string[]>([]);
   const [archiving, setArchiving] = createSignal<string[]>([]);
   /**
@@ -294,7 +290,7 @@ export function createSessionsState(props: SessionsProps) {
    * fila que no las conoce no puede volver a reservarles sitio.
    */
   const gitDe = (row: SessionRow) => effectiveTaskGit(row, gitRows(), props.relatedSessions ?? props.sessions);
-  return { tarjetaDelRiel, projectOf, otherSpaces, finishing, archiving, actionFailure, setActionFailure, aviso, setAviso, intentar, descartarYSeguir, gitRows, confirmando, setConfirmando, menu, setMenu, renombrando, setRenombrando, borrador, setBorrador, empezarARenombrar, profiles, query, matchedSessions, contextual, expansionOverrides, setExpansionOverrides, temporaryExpansion, activas, hayMaquinas, hideFolder, destinosDe, fijada, setPinned, gitDe, machines, canBringHere, bringHereLabel };
+  return { tarjetaDelRiel, projectOf, finishing, archiving, actionFailure, setActionFailure, aviso, setAviso, intentar, descartarYSeguir, gitRows, confirmando, setConfirmando, menu, setMenu, renombrando, setRenombrando, borrador, setBorrador, empezarARenombrar, profiles, query, matchedSessions, contextual, expansionOverrides, setExpansionOverrides, temporaryExpansion, activas, hayMaquinas, hideFolder, destinosDe, fijada, setPinned, gitDe, machines, canBringHere, bringHereLabel };
 }
 
 export type SessionsState = ReturnType<typeof createSessionsState>;

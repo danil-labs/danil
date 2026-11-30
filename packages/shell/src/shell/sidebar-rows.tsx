@@ -49,8 +49,6 @@ export type SidebarProps = {
   onAddProject?: () => void;
   onRenombrarProyecto: (id: string, name: string) => Promise<void> | void;
   onBorrarProyecto: (id: string) => Promise<void> | void;
-  /** With more than one space, the folder leaves the active one instead of being deleted. */
-  onRemoveFromSpace?: (id: string) => void;
   /** Abre «Añadir un proyecto»; `inicio` salta a uno de sus caminos. */
   /** El clon que corre ahora mismo, si lo hay. Ver `projects/AddWorkdir.tsx`. */
   clon: ClonEnCurso | null;
@@ -82,16 +80,12 @@ export type SidebarProps = {
   /** Abre el chat con un agente de esa carpeta, como su fila de antes. */
   onHablarCon: (project: string, name: string) => void;
   onAgentProfile: (project: string, name: string) => void;
-  /** Dónde se guarda la vista del riel: una por workspace y espacio (`sidebarViewKey`). */
+  /** Dónde se guarda la vista del riel: una por workspace (`sidebarViewKey`). */
   viewKey: string;
   /** El workspace abierto (id del motor): sus agentes de la cuenta completan los que la máquina aún no lista. */
   workspace?: string | null;
   /** Verdadero mientras se cambia de workspace sin caché y llegan proyectos, espacios y tareas. */
   loadingWorkspace?: boolean;
-  /** El nombre del escritorio activo, para su riel vacío. */
-  escritorio?: string | null;
-  spaces?: { id: string; name: string }[];
-  onMoveToSpace?: (project: string, id: string, space: string) => void;
   /** «Traer a esta Mac» en el menú de una tarea de otra máquina; solo en el escritorio. */
   onBringHere?: (project: string, id: string) => void;
   /** «Llevar a otra máquina…» en el menú de una carpeta de git. */
@@ -154,8 +148,6 @@ export function createFilas(
       onEtapa={(s, etapa) => props.onEtapa(carpetaDe(s), s, etapa)}
       onRenombrar={(s, title) => props.onRenombrar(carpetaDe(s), s, title)}
       onPin={props.onPin ? (s, pinned) => props.onPin?.(carpetaDe(s), s, pinned) : undefined}
-      spaces={props.spaces}
-      onMoveToSpace={(s, space) => props.onMoveToSpace?.(carpetaDe(s), s, space)}
       onBringHere={props.onBringHere ? (s) => props.onBringHere?.(carpetaDe(s), s) : undefined}
       onMove={(s, to) => {
         // El grupo de destino se abre: una tarea que se mueve a una carpeta
@@ -284,7 +276,6 @@ export function createFilas(
                   onAbrir={() => { props.onAbrirProyecto(proj().id, g().machine); setDesplegado(false); }}
                   onRenombrar={(name) => props.onRenombrarProyecto(proj().id, name)}
                   onBorrar={() => props.onBorrarProyecto(proj().id)}
-                  onQuitarDelEspacio={props.onRemoveFromSpace ? () => props.onRemoveFromSpace?.(proj().id) : undefined}
                   onNuevaTarea={() => props.onNuevaTareaEn(proj().id, g().machine)}
                   onNuevoAgente={() => setCreatingAgentIn({ id: proj().id, name: proj().name })}
                   onLlevar={props.onCarryFolder && proj().kind === "git" ? () => props.onCarryFolder?.(proj().id, g().machine) : undefined}

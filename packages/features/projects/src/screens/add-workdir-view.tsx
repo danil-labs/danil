@@ -23,7 +23,7 @@ const RepositoryPicker = retryableLazy(() => import("./RepositoryPicker"));
  * clonarlo fuera y volver.
  */
 export default function AnadirCarpeta(props: AnadirCarpetaProps) {
-  const { escondido, alCambiar, trabajando, explorar, remota, elegirCamino, setProvider, setRepositoryName, chooseRepository, camino, clone, repositoryName, url, setUrl, destino, directorio, eligiendo, elegirDestino, fallo, provider, operation, phase, progress, cancelling, cancelClone, limpiar, terminar, nombre, setNombre, spaceAlli, enElegida } = createAnadirCarpeta(props);
+  const { escondido, alCambiar, trabajando, explorar, remota, elegirCamino, setProvider, setRepositoryName, chooseRepository, camino, clone, repositoryName, url, setUrl, destino, directorio, eligiendo, elegirDestino, fallo, provider, operation, phase, progress, cancelling, cancelClone, limpiar, terminar, nombre, setNombre, enElegida } = createAnadirCarpeta(props);
   return (
     <Dialog open={props.abierto && !escondido()} onOpenChange={alCambiar}>
       <DialogContent class="max-w-[560px]">
@@ -130,7 +130,7 @@ export default function AnadirCarpeta(props: AnadirCarpetaProps) {
                 e.preventDefault();
                 void terminar(
                   createProject({
-                    name: nombre(), space: spaceAlli(), directory: remota() ? undefined : (destino() ?? undefined),
+                    name: nombre(), directory: remota() ? undefined : (destino() ?? undefined),
                   }, enElegida()),
                 );
               }}

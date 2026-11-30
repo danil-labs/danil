@@ -46,7 +46,6 @@ export type ServiceListenersDeps = {
   refreshSessionsOnEvent: (proyectos: string[]) => Promise<void>;
   refreshTaskCandidates: () => Promise<void>;
   releerTrasHueco: () => void;
-  reloadSpaces: () => Promise<void>;
   serviceListenersReady: Promise<unknown>;
   sessionId: Accessor<string | null>;
   setCuentasTocadas: Setter<number>;
@@ -62,7 +61,7 @@ export type ServiceListenersDeps = {
 
 /** Movido tal cual de packages/shell/src/app/App.tsx (líneas 484–718, tarea 2.5). Lo que usaba del cuerpo de App llega por `deps`. */
 export function createServiceListeners(deps: ServiceListenersDeps) {
-  const { activeView, agent, alEventoDeChat, aplicar, carpetasDeTarea, composer, esDeLaAbierta, esDelWorkspaceAbierto, filaDe, grupos, input, leerTarea, loadResult, project, projectCatalog, reconcileSoon, refreshSessions, refreshSessionsOnEvent, refreshTaskCandidates, releerTrasHueco, reloadSpaces, sessionId, setCuentasTocadas, setError, setProjectReadError, setStartupReadError, setVentana, threads, vivas, workspaceActivo, workspaceContext } = deps;
+  const { activeView, agent, alEventoDeChat, aplicar, carpetasDeTarea, composer, esDeLaAbierta, esDelWorkspaceAbierto, filaDe, grupos, input, leerTarea, loadResult, project, projectCatalog, reconcileSoon, refreshSessions, refreshSessionsOnEvent, refreshTaskCandidates, releerTrasHueco, sessionId, setCuentasTocadas, setError, setProjectReadError, setStartupReadError, setVentana, threads, vivas, workspaceActivo, workspaceContext } = deps;
   const abrirEnlace: ServiceListenersDeps["abrirEnlace"] = (...a: Parameters<ServiceListenersDeps["abrirEnlace"]>) => deps.abrirEnlace(...a);
   const abrirRuta: ServiceListenersDeps["abrirRuta"] = (...a: Parameters<ServiceListenersDeps["abrirRuta"]>) => deps.abrirRuta(...a);
   const abrirSesion: ServiceListenersDeps["abrirSesion"] = (...a: Parameters<ServiceListenersDeps["abrirSesion"]>) => deps.abrirSesion(...a);
@@ -193,7 +192,6 @@ export function createServiceListeners(deps: ServiceListenersDeps) {
         void refreshSessionsOnEvent(grupos());
         reconcileSoon();
       }
-      if (changes.includes("spaces")) void reloadSpaces();
       if (changes.includes("mentions") && input().includes("@")) void refreshTaskCandidates();
       if (changes.includes("projects")) {
         const readToken = setProjectReadError.begin();
@@ -223,7 +221,6 @@ export function createServiceListeners(deps: ServiceListenersDeps) {
       void projectCatalog.changed().then(() => {
         setProjectReadError.setFor(projectToken, null);
       }).catch((error) => { if (!asleep(error)) setProjectReadError.setFor(projectToken, prosaDe(error)); });
-      void reloadSpaces();
       void composer.refreshSurfaces(false);
       setCuentasTocadas((n) => n + 1);
       window.dispatchEvent(new CustomEvent("harness:tasks-changed"));

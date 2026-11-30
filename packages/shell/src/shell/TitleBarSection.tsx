@@ -14,7 +14,6 @@ const RailOrganizerMenu = lazy(() =>
 export function TitleBarSection(props: {
   sidebarCollapsed: boolean;
   onToggleSidebar: () => void;
-  spaceMenu: JSX.Element;
   sidebarExtra: JSX.Element;
   searchOpen: boolean;
   onSearch: () => void;
@@ -34,7 +33,6 @@ export function TitleBarSection(props: {
         >
           <Show when={props.sidebarCollapsed} fallback={<PanelLeftClose size={16} />}><PanelLeftOpen size={16} /></Show>
         </BotonConAtajo>
-        {props.spaceMenu}
         {props.sidebarExtra}
       </>}
       finDeIzquierda={<>

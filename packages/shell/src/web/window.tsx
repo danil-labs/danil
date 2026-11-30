@@ -1,7 +1,6 @@
 import { RelaySession } from "../../../features/machines/src/queries/relay.ts";
 import type { Machine } from "../../../platform-client/src/machines.ts";
 import { machineToComputer } from "../../../platform-client/src/machines.ts";
-import { readContextSpaces } from "../../../platform-client/src/workspace-spaces.ts";
 import type { MachinesQuery } from "../../../features/machines/src/queries/machines-query.ts";
 import { Fleet, memberKey, relayLink, type StorageLike, unwrap } from "../../../features/machines/src/model/fleet/index.ts";
 import { createSignal, lazy, Suspense } from "solid-js";
@@ -113,7 +112,7 @@ export function mountWindow(base: Base, mounted: Mounted) {
     fleet: () => fleet,
     activeTarget: () => ({ context: confirmedActiveContext(), workspace: active.activeWorkspace() }),
     onAwake: () => {
-      slicesChanged(["workspaces", "projects", "sessions", "spaces", "attention", "mentions"]);
+      slicesChanged(["workspaces", "projects", "sessions", "attention", "mentions"]);
       for (const name of ["harness:workspace-name", "harness:machines", "harness:service-resync"]) window.dispatchEvent(new CustomEvent(name));
     },
     onSettled: () => bump(n => n + 1),
@@ -145,7 +144,6 @@ export function mountWindow(base: Base, mounted: Mounted) {
     return resolved ? out : null;
   };
   const active = createRouter({ contextInfo: scope.routing, self: null, fleet, native: null, deliver, onSlices: slicesChanged,
-    readContextSpaces: readContextSpaces(base.sessions.handle),
     catalogWorkspaces: allCatalog,
     contextCatalogWorkspaces: contextCatalog,
     pickedFor: workspace => {

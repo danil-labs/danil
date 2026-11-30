@@ -17,18 +17,15 @@ const ACME = { context_id: "acme", org: "org_acme", org_name: "Acme", plan: "pro
 const ACME_W = { id: "w", name: "W", account: { org: ACME.org, account_id: "101" } };
 
 /**
- * Desk with workspace `w` of organization Acme open. The spaces its clients share, and their order, come
- * from the organization's catalog (`/v1/workspaces/101/spaces`); `vm` is the table of its machine (`/v1/machines`).
+ * Desk with workspace `w` of organization Acme open; `vm` is the table of its machine (`/v1/machines`).
  */
-async function openOrganization(name, { catalog, vm = null, storage = {}, extra = {} }) {
+async function openOrganization(name, { vm = null, storage = {}, extra = {} }) {
   const f = fleet(vm ? { cmp_vm: { state: "online", table: vm } } : {});
-  let catalogReads = 0;
   const machine = { machine_id: "cmp_vm", name: "Danil VM", state: "running", connection: "connected", kind: "organization", organization_id: ACME.org };
-  const edge = ({ method = "GET", path }) => {
+  const edge = ({ path }) => {
     if (path === "/v1/identity/me") return { status: 200, body: { id: "person", welcome_seen_at: "2026-11-01T00:00:00Z" } };
     if (path === "/v1/workspaces") return { status: 200, body: { items: [{ id: "101", org: ACME.org, name: "W", engine_workspace_id: "w", runs_on: ["personal", "cloud"] }] } };
     if (path === "/v1/workspaces/preferences") return { status: 200, body: { version: 1, added: ["w"] } };
-    if (method === "GET" && path === "/v1/workspaces/101/spaces") { catalogReads++; return { status: 200, body: structuredClone(catalog) }; }
     if (vm && path === "/v1/capabilities") return { status: 200, body: { contract: "mvp-v1", items: [{ name: "machines", version: 1, status: "available" }] } };
     if (vm && path === "/v1/machines") return { status: 200, body: { items: [machine] } };
     if (vm && path === "/v1/machines/cmp_vm/tickets") return { status: 201, body: { ticket: "qa", url: "wss://machines-session.danil.ai/v1/machines/cmp_vm/session", session_expires_at: new Date(Date.now() + 60_000).toISOString() } };
@@ -52,7 +49,7 @@ async function openOrganization(name, { catalog, vm = null, storage = {}, extra 
   doc.querySelector('[data-workspace-tile="w"]').click();
   assert.ok(await until(() => doc.querySelector('[data-workspace-context="acme"][aria-current="true"]')), "the window opens it in its organization");
   const relayCalls = (id, command) => (f.relays[id]?.calls ?? []).filter((c) => c.command === command);
-  return { app, doc, relayCalls, catalogReads: () => catalogReads };
+  return { app, doc, relayCalls };
 }
 
 test("el composer ofrece los modelos autenticados de la máquina seleccionada", async () => {
@@ -78,51 +75,18 @@ test("el composer ofrece los modelos autenticados de la máquina seleccionada", 
 });
 
 
-test("one desktop uses the shared spaces order instead of an old local preference and refreshes on focus", async () => {
-  const spaces = [
-    { id: "a", name: "Alpha", folders: ["p1"], created_at: 1, updated_at: 1 },
-    { id: "b", name: "Beta", folders: ["p1"], created_at: 2, updated_at: 2 },
-  ];
-  const catalog = { version: 1, spaces: spaces.map(({ id, name, folders }) => ({ id, name, folders })), order: ["a", "b"], task_spaces: {} };
-  const { app, doc, catalogReads } = await openOrganization("desktop-account-space-order", {
-    catalog, extra: { list_spaces: spaces },
-    storage: { "harness.layout.spaces.order.w": '["b","a"]' },
-  });
-  // The spaces are listed in the strip's space menu, which opens on click.
-  const ids = () => {
-    if (!doc.querySelector("[data-space-list]")) doc.querySelector("[data-title-bar] [data-space-menu]")?.click();
-    return [...doc.querySelectorAll("[data-space-list] [data-space]")].map(node => node.getAttribute("data-space"));
-  };
-  assert.ok(await until(() => ids().join(",") === "a,b"), "the organization's order wins over an old local order with only this machine");
-  assert.ok(catalogReads() > 0, "the shared order comes from the organization's catalog");
-  catalog.order = ["b", "a"];
-  catalog.version = 2;
-  const reads = catalogReads();
-  app.w.dispatchEvent(new app.w.Event("focus"));
-  assert.ok(await until(() => ids().join(",") === "b,a"), "an order changed on another client reaches the open window");
-  assert.ok(catalogReads() > reads, "focus reads the catalog again");
-  assert.deepEqual(app.failures, []);
-});
-
-for (const folder of ["", "p1"]) test(`remote row in folder ${JSON.stringify(folder)} stays open across a delayed load in another machine's space`, async () => {
-  const a = { id: "sa", name: "QA A", folders: ["p1"], created_at: 1, updated_at: 1 };
-  const b = { id: "sb", name: "QA B", folders: ["p1"], created_at: 2, updated_at: 2 };
-  const catalog = { version: 1, spaces: [a, b].map(({ id, name, folders }) => ({ id, name, folders })), order: ["sa", "sb"], task_spaces: {} };
-  const { app, doc, relayCalls } = await openOrganization(`remote-row-spaces-${folder || "root"}`, {
-    catalog,
-    extra: { list_spaces: [a, b], list_live_sessions: ({ project: p }) => p === "p1" ? [{ ...row("local", "Local A"), space: "sa" }] : [] },
+for (const folder of ["", "p1"]) test(`remote row in folder ${JSON.stringify(folder)} stays open across a delayed load`, async () => {
+  const { app, doc, relayCalls } = await openOrganization(`remote-row-${folder || "root"}`, {
+    extra: { list_live_sessions: ({ project: p }) => p === "p1" ? [{ ...row("local", "Local A") }] : [] },
     vm: remote("Remote", "Remote B", {
-      list_live_sessions: ({ project: p }) => p === folder ? [{ ...row("t1", "Remote B"), turns: 1, space: "sb" }] : [],
+      list_live_sessions: ({ project: p }) => p === folder ? [{ ...row("t1", "Remote B"), turns: 1 }] : [],
       load_session: async ({ id }) => {
         await sleep(150);
         return { ...engine.load_session({ id }), turns: [{ role: "assistant", text: "Remote transcript B" }] };
       },
     }),
   });
-  doc.querySelector("[data-title-bar] [data-space-menu]").click();
-  assert.ok(await until(() => doc.querySelector('[data-space-list] [data-space="sb"]')), "the space menu lists the organization's space");
-  doc.querySelector('[data-space-list] [data-space="sb"]').click();
-  assert.ok(await until(() => doc.querySelector('[data-sesion="cmp_vm~t1"]')), "the other machine's task is in that space");
+  assert.ok(await until(() => doc.querySelector('[data-sesion="cmp_vm~t1"]')), "the rail lists the remote task");
   const target = doc.querySelector('[data-sesion="cmp_vm~t1"]');
   target.dispatchEvent(new app.w.PointerEvent("pointerdown", { bubbles: true, button: 0, pointerType: "mouse", clientX: 100, clientY: 100 }));
   target.dispatchEvent(new app.w.PointerEvent("pointerup", { bubbles: true, button: 0, pointerType: "mouse", clientX: 100, clientY: 100 }));

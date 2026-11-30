@@ -13,7 +13,7 @@ import WindowControls from "./WindowControls";
  * arrastre en el medio y los controles de la ventana a la derecha.
  */
 export default function TitleBar(props: {
-  /** Ocultar la barra, el espacio y controles de la barra lateral. */
+  /** Ocultar la barra y controles de la barra lateral. */
   izquierda: JSX.Element;
   /** Acciones pegadas al extremo de los controles izquierdos. */
   finDeIzquierda?: JSX.Element;

@@ -3,19 +3,16 @@ import { type Agent, type Project } from "../../../ui/src/lib/model.ts";
 import { type ActiveViewStore } from "../../../ui/src/lib/activeView.ts";
 import { type CatalogosDeModelos } from "../../../ui/src/lib/models.ts";
 import { type DragPoint } from "../../../ui/src/lib/pointer-drag.ts";
-import { resolvedSidebarViewKey } from "../shell/sidebar-view-key";
-import { spaceName } from "../../../ui/src/lib/spaces";
-import { type Space } from "../../../ui/src/lib/spaces.ts";
+import { sidebarViewKey } from "../../../ui/src/lib/sidebarView";
 import { type Superficie } from "../../../ui/src/lib/surfaces.ts";
 import { type TextEdit } from "../../../ui/src/lib/taskMentions.ts";
 import { type ViewerDrawerStore } from "../../../ui/src/lib/viewerDrawer.ts";
 import { type PermissionRequest } from "../../../features/chat/src/screens/Chat.tsx";
 import { machines } from "../../../features/machines/src/queries/store";
-import { type createDeskStrip as T_createDeskStrip, type createSessionMutations as T_createSessionMutations } from "../../../features/projects/src";
+import { type createSessionMutations as T_createSessionMutations } from "../../../features/projects/src";
 import { type ClonEnCurso } from "../../../features/projects/src/screens/AddWorkdir.tsx";
 import { type SessionRow } from "../../../features/projects/src/screens/Sessions.tsx";
 import { type AttentionStore } from "../../../features/projects/src/screens/workspace-session.ts";
-import type { Workspace } from "../../../features/workspaces/src/model.ts";
 import { ConexionesMenu } from "../../../features/settings/src/screens/Tools";
 import { capabilities } from "../../../host/src/platform";
 import { sealFirstFreeWorkspace, TitleBarSection } from "../shell";
@@ -26,7 +23,6 @@ import ColumnaLateral from "../shell/SideColumn";
 import Sidebar from "../shell/Sidebar";
 import SidebarUsageBar from "../shell/SidebarUsageBar";
 import type { createUsage } from "../shell/usage";
-import SpaceMenu from "../shell/SpaceMenu";
 import WorkspaceColumn from "../shell/WorkspaceColumn";
 import ViewerDrawer from "../shell/ViewerDrawer";
 import ControlesDeVentana from "../shell/WindowControls";
@@ -43,7 +39,6 @@ export type ColumnasDePrincipalDeps = {
   abrirSesion: (proyecto: string, id: string, propagateError?: boolean) => Promise<void>;
   abrirSitio: (url: string, proyecto: string, session: string) => Promise<void>;
   abrirTraer: (proyecto: string | undefined, id: string) => Promise<void>;
-  activeSpace: () => Space | null;
   activeView: ActiveViewStore;
   agent: Accessor<string>;
   agents: Accessor<Agent[]>;
@@ -54,15 +49,12 @@ export type ColumnasDePrincipalDeps = {
   borrarProyecto: (id: string) => Promise<void>;
   buscando: Accessor<SearchFilter | null>;
   busy: () => boolean;
-  cambiarEscritorio: (id: string, restaurarActiva?: boolean) => void;
   clonEnCurso: Accessor<ClonEnCurso | null>;
   consumo: ReturnType<typeof createUsage>;
   Conversacion: () => JSX.Element;
-  createSpace: (name: string, folders: string[]) => Promise<void>;
   deleteTask: (project: string, id: string, members?: number) => void;
   enCache: Accessor<boolean>;
   enLaMaquinaDelGrupo: (machine: string | undefined) => void;
-  escritorio: Accessor<string | null>;
   etaparSesion: ReturnType<typeof T_createSessionMutations>["etaparSesion"];
   fijarSesion: (proyecto: string, id: string, pinned: boolean) => Promise<void>;
   hablandoCon: Accessor<{ project: string; name: string } | null>;
@@ -70,43 +62,33 @@ export type ColumnasDePrincipalDeps = {
   loadingWorkspace: Accessor<boolean>;
   modelosParaAgentes: Accessor<{ superficies: Superficie[]; catalogos: CatalogosDeModelos }>;
   moverSesion: (de: string, id: string, a: string) => Promise<void>;
-  moveToSpace: (project: string, id: string, space: string) => Promise<void>;
-  multipleSpaces: () => boolean;
   nuevaSesion: (enProyecto?: string) => void;
-  opcionesDeMover: () => { id: string; name: string }[];
   openAgentProfile: (enProyecto: string, name: string) => void;
   permissions: Accessor<PermissionRequest[]>;
   project: Accessor<string>;
   projectList: Accessor<Project[]>;
   proyectoAbierto: Accessor<string | null>;
   proyectosDelRiel: Accessor<Project[]>;
-  removeFromActiveSpace: (folder: string) => Promise<void>;
-  renameSpace: (id: string, name: string) => Promise<void>;
   renombrarProyecto: (id: string, name: string) => Promise<void>;
   renombrarSesion: (proyecto: string, id: string, title: string) => Promise<boolean>;
-  senalDe: ReturnType<typeof T_createDeskStrip>["senalDe"];
   sesiones: Accessor<Record<string, SessionRow[]>>;
   sesionesDelRiel: () => { [k: string]: SessionRow[] };
   sessionId: Accessor<string | null>;
   setAlta: Setter<boolean>;
   setAnadiendoCarpeta: Setter<boolean>;
   setBuscando: Setter<SearchFilter | null>;
-  setDeletingSpace: Setter<string | null>;
   setInput: (value: string, inputType?: string, change?: TextEdit) => void;
   setSettings: Setter<string | null>;
   settings: Accessor<string | null>;
   sidebar: { colapsado: () => boolean; alternar: () => boolean | void };
-  spaceOrder: { saving: Accessor<boolean>; save: (ids: string[]) => Promise<void> | void };
-  spaces: Accessor<Space[]>;
   taskDrag: { source: Accessor<string | null>; cursor: Accessor<DragPoint | null>; destination: Accessor<{ folder: string } | null>; start: (id: string, event: PointerEvent) => void };
   viewerDrawer: ViewerDrawerStore;
   vivas: Accessor<string[]>;
   workspaceActivo: Accessor<string | null>;
-  workspaceActual: () => Workspace | null;
 };
 
 export function createColumnasDePrincipal(deps: ColumnasDePrincipalDeps) {
-  const { activeView, Conversacion, abrirLlevarCarpeta, abrirProyecto, abrirSesion, abrirSitio, abrirTraer, activeSpace, agent, agents, alta, arrastrando, arrastrarTarea, attention, borrarProyecto, buscando, busy, cambiarEscritorio, clonEnCurso, consumo, createSpace, deleteTask, enCache, enLaMaquinaDelGrupo, escritorio, etaparSesion, fijarSesion, hablandoCon, hablarConEncargado, loadingWorkspace, modelosParaAgentes, moveToSpace, moverSesion, multipleSpaces, nuevaSesion, opcionesDeMover, openAgentProfile, permissions, project, projectList, proyectoAbierto, proyectosDelRiel, removeFromActiveSpace, renameSpace, renombrarProyecto, renombrarSesion, senalDe, sesiones, sesionesDelRiel, sessionId, setAlta, setAnadiendoCarpeta, setBuscando, setDeletingSpace, setInput, setSettings, settings, sidebar, spaceOrder, spaces, taskDrag, viewerDrawer, vivas, workspaceActivo, workspaceActual } = deps;
+  const { activeView, Conversacion, abrirLlevarCarpeta, abrirProyecto, abrirSesion, abrirSitio, abrirTraer, agent, agents, alta, arrastrando, arrastrarTarea, attention, borrarProyecto, buscando, busy, clonEnCurso, consumo, deleteTask, enCache, enLaMaquinaDelGrupo, etaparSesion, fijarSesion, hablandoCon, hablarConEncargado, loadingWorkspace, modelosParaAgentes, moverSesion, nuevaSesion, openAgentProfile, permissions, project, projectList, proyectoAbierto, proyectosDelRiel, renombrarProyecto, renombrarSesion, sesiones, sesionesDelRiel, sessionId, setAlta, setAnadiendoCarpeta, setBuscando, setInput, setSettings, settings, sidebar, taskDrag, viewerDrawer, vivas, workspaceActivo } = deps;
   const ColumnasDePrincipal = () => (
       <Show
         when={!alta()}
@@ -137,22 +119,6 @@ export function createColumnasDePrincipal(deps: ColumnasDePrincipalDeps) {
         <TitleBarSection
           sidebarCollapsed={sidebar.colapsado()}
           onToggleSidebar={sidebar.alternar}
-          spaceMenu={<Show when={spaces().length > 0}>
-            <SpaceMenu
-              workspace={workspaceActual()?.name ?? ""}
-              workspaceId={workspaceActivo() ?? ""}
-              spaces={spaces()}
-              activa={escritorio()}
-              proyectos={projectList()}
-              senal={(id) => senalDe(id)}
-              reordering={spaceOrder.saving()}
-              onReorder={(ids) => void spaceOrder.save(ids)}
-              onElegir={cambiarEscritorio}
-              onCrear={createSpace}
-              onRenombrar={renameSpace}
-              onEliminar={(id) => setDeletingSpace(id)}
-            />
-          </Show>}
           sidebarExtra={capabilities().sidebarExtra?.()}
           searchOpen={buscando() !== null}
           onSearch={() => setBuscando("all")}
@@ -163,7 +129,6 @@ export function createColumnasDePrincipal(deps: ColumnasDePrincipalDeps) {
           tasks={buscando() === null ? [] : flattenTasks(sesionesDelRiel(), true)}
           folders={proyectosDelRiel()}
           projects={projectList()}
-          spaces={spaces()}
           onOpenTask={(p, id) => { void abrirSesion(p, id); }}
           onOpenFolder={abrirProyecto}
           onNewTask={(id) => nuevaSesion(id)}
@@ -229,13 +194,10 @@ export function createColumnasDePrincipal(deps: ColumnasDePrincipalDeps) {
               sessions={sesionesDelRiel()}
               loadingWorkspace={loadingWorkspace()}
               sessionsReady={"" in sesiones() && projectList().every((p) => p.id in sesiones())}
-              viewKey={resolvedSidebarViewKey(workspaceActivo(), escritorio())}
+              viewKey={sidebarViewKey(workspaceActivo())}
               workspace={workspaceActivo()}
               onHablarCon={hablarConEncargado}
               onAgentProfile={openAgentProfile}
-              escritorio={activeSpace() ? spaceName(activeSpace()) : null}
-              spaces={opcionesDeMover()}
-              onMoveToSpace={(p, id, i) => void moveToSpace(p, id, i)}
               onBringHere={(p, id) => void abrirTraer(p, id)}
               onCarryFolder={machines().length > 1 ? (id, machine) => void abrirLlevarCarpeta(id, machine) : undefined}
               current={sessionId() ?? activeView.provisionalId()}
@@ -261,7 +223,6 @@ export function createColumnasDePrincipal(deps: ColumnasDePrincipalDeps) {
                 void renombrarProyecto(id, name)
               }
               onBorrarProyecto={borrarProyecto}
-              onRemoveFromSpace={multipleSpaces() ? removeFromActiveSpace : undefined}
               clon={clonEnCurso()}
               onAbrirClon={() => setAnadiendoCarpeta(true)}
               proyectoAbierto={proyectoAbierto()}

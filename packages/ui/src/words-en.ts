@@ -284,10 +284,6 @@ export const en: Record<WordKey, Word> = {
   "chat.thread.to_bottom": "Jump to bottom",
   "chat.thread.new_messages": { one: "{count} new message", other: "{count} new messages" },
   // La UI del teléfono (listas nativas): menú de la fila y del espacio, perfil, Buscar.
-  "spaces.move.to": "Move to another space",
-  "spaces.new.title": "New space",
-  "spaces.menu.rename": "Rename",
-  "spaces.menu.delete": "Delete…",
   "shell.profile.theme": "Theme",
   "shell.theme.name.system": "System",
   "shell.theme.name.light": "Light",

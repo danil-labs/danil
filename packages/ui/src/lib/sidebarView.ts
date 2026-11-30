@@ -28,9 +28,9 @@ export {
   sameAgent,
 } from "./tasks/index.ts";
 
-/** La vista se guarda por workspace y espacio, como la tira de pestañas. */
-export function sidebarViewKey(workspace: string | null, space: string | null): string {
-  return space ? `sidebar.view.${workspace ?? ""}.${space}` : `sidebar.view.${workspace ?? ""}`;
+/** La vista se guarda por workspace. */
+export function sidebarViewKey(workspace: string | null): string {
+  return `sidebar.view.${workspace ?? ""}`;
 }
 
 export function loadSidebarView(key: string): SidebarView {

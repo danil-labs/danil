@@ -10,7 +10,6 @@
 import { type Computer, type Fetch, isRetiredComputersEndpoint, listComputers, sessionProbe, startComputer, startedOf } from "../../../../platform-client/src/api.ts";
 import { type CapabilityList, announces, capabilityList, mayCall } from "../../../../platform-client/src/capabilities.ts";
 export { isRetiredComputersEndpoint, listComputers, sessionProbe, startComputer, startedOf };
-export { readContextSpaces } from "../../../../platform-client/src/workspace-spaces.ts";
 import { machineToComputer, machinesClient, wokeOf as platformWokeOf } from "../../../../platform-client/src/machines.ts";
 import type { MachinesAnswer } from "../../../../platform-client/src/machines-config.ts";
 

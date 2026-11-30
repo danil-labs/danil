@@ -27,7 +27,7 @@ export default function GitHubStar() {
     if (!devolver) return;
     grupo
       ?.closest("[data-title-bar]")
-      ?.querySelector<HTMLButtonElement>("[data-space-menu], [data-global-search-open]")
+      ?.querySelector<HTMLButtonElement>("[data-global-search-open]")
       ?.focus();
   };
   const abrir = () => {

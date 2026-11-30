@@ -94,44 +94,43 @@ test("grouping keeps only non-empty groups; finished tasks stay in theirs", () =
 
 test("the view survives a restart and bad data falls back to the default", () => {
   store.clear();
-  const key = sidebarViewKey("w", "s1");
+  const key = sidebarViewKey("w");
   assert.deepEqual(loadSidebarView(key), DEFAULT_SIDEBAR_VIEW);
   const chosen = view({ folders: ["terminus"], agent: "ada", group: "status" });
   saveSidebarView(key, chosen);
   assert.deepEqual(loadSidebarView(key), chosen);
-  store.set("harness.layout.sidebar.view.w.s1", "{broken");
+  store.set("harness.layout.sidebar.view.w", "{broken");
   assert.deepEqual(loadSidebarView(key), DEFAULT_SIDEBAR_VIEW);
   // Una vista guardada con la densidad o agrupación por agente que ya no existen vuelve al defecto sin perder lo demás.
-  store.set("harness.layout.sidebar.view.w.s1", JSON.stringify({ folders: ["a", 3, "a"], agent: 7, group: "size", density: "compact" }));
+  store.set("harness.layout.sidebar.view.w", JSON.stringify({ folders: ["a", 3, "a"], agent: 7, group: "size", density: "compact" }));
   assert.deepEqual(loadSidebarView(key), view({ folders: ["a"] }));
-  store.set("harness.layout.sidebar.view.w.s1", JSON.stringify({ folders: ["a"], group: "agent", sort: "recent" }));
+  store.set("harness.layout.sidebar.view.w", JSON.stringify({ folders: ["a"], group: "agent", sort: "recent" }));
   assert.deepEqual(loadSidebarView(key), view({ folders: ["a"], group: DEFAULT_SIDEBAR_VIEW.group, sort: "recent" }));
 });
 
 test("a change from the Customize button reaches the rail on screen without a restart", () => {
   store.clear();
-  const key = sidebarViewKey("w", "s1");
+  const key = sidebarViewKey("w");
   // El riel lee la vista viva; el botón la cambia con el filtro que tenga, aunque sea de otro riel.
   const visto = createRoot(() => createMemo(() => sidebarView(key).group));
   assert.equal(visto(), DEFAULT_SIDEBAR_VIEW.group);
   setSidebarView(key, view({ group: "status" }));
   assert.equal(visto(), "status");
   assert.deepEqual(loadSidebarView(key), view({ group: "status" }), "y se guarda para el próximo arranque");
-  setSidebarView(sidebarViewKey("w", "s2"), view({ group: "none" }));
-  assert.equal(visto(), "status", "otro espacio no la toca");
+  setSidebarView(sidebarViewKey("other"), view({ group: "none" }));
+  assert.equal(visto(), "status", "otro workspace no la toca");
 });
 
-test("each workspace and space keeps its own view; the old global one is ignored", () => {
+test("each workspace keeps its own view; the old global one is ignored", () => {
   store.clear();
   store.set("harness.layout.sidebar.view", JSON.stringify({ agent: "ada", group: "agent" }));
-  const a = sidebarViewKey("w", "s1");
-  const b = sidebarViewKey("w", "s2");
+  const a = sidebarViewKey("w");
+  const b = sidebarViewKey("other");
   saveSidebarView(a, view({ agent: "ada" }));
   assert.deepEqual(loadSidebarView(a), view({ agent: "ada" }));
-  assert.deepEqual(loadSidebarView(b), DEFAULT_SIDEBAR_VIEW, "a space never seen starts from the default");
-  assert.deepEqual(loadSidebarView(sidebarViewKey("other", "s1")), DEFAULT_SIDEBAR_VIEW);
-  assert.deepEqual(loadSidebarView(sidebarViewKey("w", null)), DEFAULT_SIDEBAR_VIEW);
-  assert.notEqual(sidebarViewKey("w", null), a);
+  assert.deepEqual(loadSidebarView(b), DEFAULT_SIDEBAR_VIEW, "a workspace never seen starts from the default");
+  assert.deepEqual(loadSidebarView(sidebarViewKey(null)), DEFAULT_SIDEBAR_VIEW);
+  assert.notEqual(sidebarViewKey(null), a);
 });
 
 test("the badge counts each setting away from its default", () => {

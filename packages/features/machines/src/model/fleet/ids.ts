@@ -17,7 +17,7 @@ type Row = Record<string, unknown>;
  * Llaves cuyo valor suelto es un id de la máquina que lo guarda (`task`: la de
  * `work_status`/`work_export`). `transfer` no: es del cliente, igual en origen y destino.
  */
-export const OWN_KEYS: ReadonlySet<string> = new Set(["session", "parent", "portfolio", "account", "space", "task"]);
+export const OWN_KEYS: ReadonlySet<string> = new Set(["session", "parent", "portfolio", "account", "task"]);
 /** Listas que nombran cosas de cualquier máquina (las pestañas abiertas, las tareas cuyo git va primero): cada una recibe solo las suyas. */
 export const SPREAD_KEYS: ReadonlySet<string> = new Set(["open", "priority"]);
 
@@ -50,7 +50,6 @@ export function argsFor(
   machine: string,
   remotes: ReadonlySet<string>,
   self: string | null,
-  shared: (space: string) => boolean = () => false,
 ): Row {
   const walk = (value: unknown, key: string | null): unknown => {
     if ((key === "task_mentions" || key === "taskMentions") && Array.isArray(value)) return value.map((m) => mentionFor(m, machine, remotes, self));
@@ -60,8 +59,6 @@ export function argsFor(
         if (own.machine !== machine) throw new FleetError("cross_machine", own.machine, { key, machine });
         return own.id;
       }
-      // Un space compartido con la cuenta tiene el mismo id en todas.
-      if (key === "space" && shared(value)) return value;
       if (self !== null && machine !== self && key && OWN_KEYS.has(key) && value) throw new FleetError("cross_machine", self, { key, machine });
       return value;
     }

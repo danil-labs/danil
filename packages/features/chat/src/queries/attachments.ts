@@ -6,7 +6,6 @@ import { type Frase } from "../../../../ui/src/lib/prose.ts";
 import { NotMovable, attachmentsOn } from "./remoteAttachments";
 import { shellCacheMatches } from "../../../../session/src/shellCache";
 import { type ShellSnapshot } from "../../../../session/src/shellCache.ts";
-import { type Space } from "../../../../ui/src/lib/spaces";
 import { aplicarTemaDeTerminal } from "../model/terminal-themes";
 import { displayWorkspaceSnapshot, callEngine, requestedWorkspaceSnapshot } from "../../../../engine-client/src/client.ts";
 import { capabilities, isNoMachines } from "../../../../host/src/platform";
@@ -26,7 +25,6 @@ import type { Preview } from "../../../../ui/src/lib/preview.ts";
 export type AttachmentsDeps = {
   activeView: ActiveViewStore;
   adjuntosEn: Map<string, string>;
-  asentarEscritorio: (ws: string, lista: Space[] | null) => string | null;
   asleep: (error: unknown) => boolean;
   composer: ComposerPort;
   confirmContext: (token: Parameters<WorkspaceContextPort["confirmContext"]>[0], root: string | null, listed: Source[]) => void;
@@ -58,14 +56,12 @@ export type AttachmentsDeps = {
   setDraftBases: Setter<Record<string, string>>;
   setEnCache: Setter<boolean>;
   setError: Setter<string | null>;
-  setEscritorio: Setter<string | null>;
   setFolder: ReturnType<typeof createThreadStream>["setFolder"];
   setMaterialError: Setter<string | null>;
   setProjectReadError: ScopedReadErrorSetter;
   setSesiones: Setter<Record<string, SessionRow[]>>;
   setSettlingTurns: ReturnType<typeof createThreadStream>["setSettlingTurns"];
   setSources: Setter<Source[]>;
-  setSpaces: Setter<Space[]>;
   setStartupReadError: ScopedReadErrorSetter;
   setTaskSourcesError: Setter<string | null>;
   setVentana: ReturnType<typeof createThreadStream>["setVentana"];
@@ -80,7 +76,7 @@ export type AttachmentsDeps = {
 
 /** Movido tal cual de packages/shell/src/app/App.tsx (líneas 1724–2004, tarea 2.5). Lo que usaba del cuerpo de App llega por `deps`. */
 export function createAttachments(deps: AttachmentsDeps) {
-  const { activeView, adjuntosEn, asentarEscritorio, asleep, composer, confirmContext, deLaTarea, documentosEn, draftOptions, drafts, enCache, enMaquina, finishedTurns, grupos, guardarCache, handoff, machineName, machines, pegadasEn, projectCatalog, refetchMachines, refreshSessions, sessionId, sessionLists, setAlta, setAviso, setBloqueo, setCuentasTocadas, setDesdeDeTurno, setDraftBases, setEnCache, setError, setEscritorio, setFolder, setMaterialError, setProjectReadError, setSesiones, setSettlingTurns, setSources, setSpaces, setStartupReadError, setTaskSourcesError, setVentana, setVivas, shellCache, taskQueues, threads, workspaceActivo, workspaceContext } = deps;
+  const { activeView, adjuntosEn, asleep, composer, confirmContext, deLaTarea, documentosEn, draftOptions, drafts, enCache, enMaquina, finishedTurns, grupos, guardarCache, handoff, machineName, machines, pegadasEn, projectCatalog, refetchMachines, refreshSessions, sessionId, sessionLists, setAlta, setAviso, setBloqueo, setCuentasTocadas, setDesdeDeTurno, setDraftBases, setEnCache, setError, setFolder, setMaterialError, setProjectReadError, setSesiones, setSettlingTurns, setSources, setStartupReadError, setTaskSourcesError, setVentana, setVivas, shellCache, taskQueues, threads, workspaceActivo, workspaceContext } = deps;
   const reconcileActiveTurns: AttachmentsDeps["reconcileActiveTurns"] = (...a: Parameters<AttachmentsDeps["reconcileActiveTurns"]>) => deps.reconcileActiveTurns(...a);
   const soltarCola: AttachmentsDeps["soltarCola"] = (...a: Parameters<AttachmentsDeps["soltarCola"]>) => deps.soltarCola(...a);
   /**
@@ -260,13 +256,7 @@ export function createAttachments(deps: AttachmentsDeps) {
       projectCatalog.workspaceChanged(desdeCache);
       if (!desdeCache) setEnCache(false);
       workspaceLoading.begin(desdeCache, a.active);
-      batch(() => {
-        if (!desdeCache) {
-          setSpaces([]);
-          setEscritorio(null);
-        }
-        setAviso(null);
-      });
+      setAviso(null);
       activeView.reset("");
       threads.activateWorkspace(a.active);
       setDesdeDeTurno({});
@@ -304,10 +294,6 @@ export function createAttachments(deps: AttachmentsDeps) {
       return;
     }
     try {
-      const activeWorkspace = a.active;
-      const deskReady = callEngine<Space[]>("list_spaces")
-        .catch(() => null)
-        .then((lista) => (generation === workspaceContext.generation() ? asentarEscritorio(activeWorkspace, lista) : null));
       let cargaSesiones: Promise<void> | null = null;
       if (isNoMachines()) {
         setSources([]);
@@ -355,8 +341,6 @@ export function createAttachments(deps: AttachmentsDeps) {
       }
       // El arranque ya no restaura una tira de pestañas: la vista activa empieza
       // en el borrador y el riel abre la tarea que la persona elija.
-      await deskReady;
-      if (generation !== workspaceContext.generation()) return;
       if (cargaSesiones) {
         await cargaSesiones;
         if (generation !== workspaceContext.generation()) return;

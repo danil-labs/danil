@@ -1,7 +1,6 @@
 import type { AgentProfile as AgentProfileData } from "../../../../ui/src/lib/model.ts";
 import type { ActiveViewStore, Session } from "../../../../ui/src/lib/project-block-types.ts";
 import type { MentionSources } from "../../../../ui/src/lib/mentions.ts";
-import { escritorioDeFila } from "../../../../ui/src/lib/spaces.ts";
 import { esProvisional, sameSources, unirFuentes } from "../../../../ui/src/lib/taskDraft.ts";
 import { t } from "../../../../ui/src/lib/i18n.ts";
 import { type SessionUsage, ventanaDe } from "../../../../ui/src/lib/usage.ts";
@@ -21,10 +20,10 @@ type Deps = {
   project: () => string;
   sessionId: () => string | null;
   projectCatalog: { refresh(): Promise<{ id: string }[]>; changed(): Promise<unknown>; rename(id: string, name: string): Promise<unknown>; attach(id: string, source: string): Promise<unknown>; detach(id: string, source: string): Promise<unknown>; workTree(id: string, dir: string | null): Promise<unknown>; remove(id: string): Promise<unknown> };
-} & Record<"abrirBorradorDeAgente" | "aplicar" | "cambiarEscritorio" | "cola" | "composer" | "deLaTarea" | "drafts" | "engineCanDispatch" | "escritorio" | "filaDe" | "hilos" | "leerTarea" | "loadResult" | "nuevaSesion" | "open" | "proyectoAbierto" | "refreshFolder" | "refreshSessions" | "releerCola" | "reloadSpaces" | "restoreDraftConfiguration" | "restoreSessionConfiguration" | "setError" | "setFolder" | "setMentionSources" | "setProjectReadError" | "setVentana" | "spaces" | "taskQueues" | "threads" | "workspaceActivo" | "workspaceContext", any>;
+} & Record<"abrirBorradorDeAgente" | "aplicar" | "cola" | "composer" | "deLaTarea" | "drafts" | "engineCanDispatch" | "hilos" | "leerTarea" | "loadResult" | "nuevaSesion" | "open" | "proyectoAbierto" | "refreshFolder" | "refreshSessions" | "releerCola" | "restoreDraftConfiguration" | "restoreSessionConfiguration" | "setError" | "setFolder" | "setMentionSources" | "setProjectReadError" | "setVentana" | "taskQueues" | "threads" | "workspaceActivo" | "workspaceContext", any>;
 
 export function createContextSource(deps: Deps) {
-  const { abrirBorradorDeAgente, activeView, adjuntas, aplicar, cambiarEscritorio, cola, composer, deLaTarea, drafts, engineCanDispatch, escritorio, excludedSourceIds, filaDe, hilos, leerTarea, loadResult, nuevaSesion, open, project, projectCatalog, proyectoAbierto, refreshFolder, refreshSessions, releerCola, reloadSpaces, sessionId, setError, setFolder, setMentionSources, setProjectReadError, setVentana, sourceIds, spaces, taskQueues, threads, workspaceActivo, workspaceContext } = deps;
+  const { abrirBorradorDeAgente, activeView, adjuntas, aplicar, cola, composer, deLaTarea, drafts, engineCanDispatch, excludedSourceIds, hilos, leerTarea, loadResult, nuevaSesion, open, project, projectCatalog, proyectoAbierto, refreshFolder, refreshSessions, releerCola, sessionId, setError, setFolder, setMentionSources, setProjectReadError, setVentana, sourceIds, taskQueues, threads, workspaceActivo, workspaceContext } = deps;
   const restoreDraftConfiguration = (...a: Parameters<typeof deps.restoreDraftConfiguration>) => deps.restoreDraftConfiguration(...a);
   const restoreSessionConfiguration = (...a: Parameters<typeof deps.restoreSessionConfiguration>) => deps.restoreSessionConfiguration(...a);
   /**
@@ -158,7 +157,6 @@ export function createContextSource(deps: Deps) {
         activeView.setProject("");
       }
       const quedan = await projectCatalog.refresh();
-      void reloadSpaces();
       await refreshSessions(["", ...quedan.map((p) => p.id)]);
     } catch (e) {
       setError(prosaDe(e));
@@ -189,13 +187,10 @@ export function createContextSource(deps: Deps) {
     // Rust no sabe de ella todavía: leerla daría un fallo por una fila que la
     // pantalla pinta a propósito.
     if (esProvisional(id)) return;
-    // Una tarea se abre en su escritorio, en el mismo lote que la vista activa.
-    const suyo = escritorioDeFila(filaDe(id), spaces());
-    if (activeView.view().kind === "task" && id === sessionId() && proyecto === project() && (!suyo || suyo === escritorio())) {
+    if (activeView.view().kind === "task" && id === sessionId() && proyecto === project()) {
       return;
     }
     batch(() => {
-      if (suyo && suyo !== escritorio()) cambiarEscritorio(suyo, false);
       activeView.openTask(proyecto, id, workspaceActivo());
       soltarCola();
     });

@@ -295,10 +295,6 @@ const es = {
   "chat.thread.to_bottom": "Ir al final",
   "chat.thread.new_messages": { one: "{count} mensaje nuevo", other: "{count} mensajes nuevos" },
   // La UI del teléfono (listas nativas): menú de la fila y del espacio, perfil, Buscar.
-  "spaces.move.to": "Mover a otro espacio",
-  "spaces.new.title": "Nuevo espacio",
-  "spaces.menu.rename": "Renombrar",
-  "spaces.menu.delete": "Eliminar…",
   "shell.profile.theme": "Tema",
   "shell.theme.name.system": "Sistema",
   "shell.theme.name.light": "Claro",

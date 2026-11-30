@@ -23,7 +23,6 @@ export type TabDragDeps = {
   deLaTarea: (id: string | null | undefined) => { headers: { "x-terminus-machine": string } } | undefined;
   draftOptions: () => { headers: { "x-terminus-machine": string } } | undefined;
   drafts: ReturnType<typeof T_createDeskStrip>["drafts"];
-  escritorio: Accessor<string | null>;
   filaDe: (id: string) => SessionRow | undefined;
   folder: Accessor<string | null>;
   irAlBlanco: (enProyecto?: string, agent?: string | null) => void;
@@ -54,13 +53,13 @@ export type TabDragDeps = {
 };
 
 export function createTabDrag(deps: TabDragDeps) {
-  const { abrirBorradorDeAgente, abrirSesion, activeView, archivosDeTarea, claveAbierta, contextConfirmed, deLaTarea, draftOptions, drafts, escritorio, filaDe, folder, irAlBlanco, llaveDeBorrador, nuevaSesion, opcionesDeLaTarea, project, projectCatalog, projectList, proyectoAbierto, readRevision, refreshSessions, sessionId, setError, setRetoques, setTaskSources, setTaskSourcesError, soltarHilo, sources, threads, viewerDrawer, workspaceActivo, workspaceContext, retirarNaciendo, setSesiones } = deps;
+  const { abrirBorradorDeAgente, abrirSesion, activeView, archivosDeTarea, claveAbierta, contextConfirmed, deLaTarea, draftOptions, drafts, filaDe, folder, irAlBlanco, llaveDeBorrador, nuevaSesion, opcionesDeLaTarea, project, projectCatalog, projectList, proyectoAbierto, readRevision, refreshSessions, sessionId, setError, setRetoques, setTaskSources, setTaskSourcesError, soltarHilo, sources, threads, viewerDrawer, workspaceActivo, workspaceContext, retirarNaciendo, setSesiones } = deps;
   const maquinaDeLaVentana: TabDragDeps["maquinaDeLaVentana"] = (...a: Parameters<TabDragDeps["maquinaDeLaVentana"]>) => deps.maquinaDeLaVentana(...a);
   const olvidarTarea: TabDragDeps["olvidarTarea"] = (...a: Parameters<TabDragDeps["olvidarTarea"]>) => deps.olvidarTarea(...a);
 
   let railDrag: { project: string; row: SessionRow } | null = null;
   const taskDrag = createPointerDrag({
-    scope: () => `${workspaceActivo()}\u0000${escritorio()}`,
+    scope: () => workspaceActivo() ?? "",
     canStart: (id) => railDrag?.row.id === id && !!filaDe(id),
     locate: (point) => {
       const folder = railDrag && !railDrag.row.parent && !railDrag.row.chat_de_agente

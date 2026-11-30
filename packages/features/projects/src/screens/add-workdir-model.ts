@@ -46,8 +46,6 @@ export function faseDeClon(phase: string | null | undefined) {
 export type AnadirCarpetaProps = {
   abierto: boolean;
   workspace: string | null;
-  /** El escritorio activo: la carpeta nueva queda fijada en él. */
-  space?: string | null;
   onCerrar: () => void;
   /** El camino ya elegido; sin él, el diálogo ofrece los tres. */
   inicio?: InicioDeCarpeta | null;

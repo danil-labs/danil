@@ -1,11 +1,7 @@
-import { batch, createEffect, createMemo, createSignal, onCleanup, type Accessor, type Setter } from "solid-js";
+import { batch, createEffect, createSignal, onCleanup, type Accessor, type Setter } from "solid-js";
 import { callShellEngine } from "../../../session/src/shell-queries.ts";
-import { t } from "../../../ui/src/lib/i18n";
 import { type Project } from "../../../ui/src/lib/model.ts";
 import { readShellCache, shellCacheWriter } from "../../../session/src/shellCache";
-import { createSpaceNavigationOrder } from "../../../session/src/space-navigation-order";
-import { createSpaceCatalog } from "./space-catalog";
-import { type Space } from "../../../ui/src/lib/spaces";
 import { createWorkspaces } from "../../../features/settings/src/queries/workspaces-store";
 import { type SessionRow } from "../../../features/projects/src/screens/Sessions";
 import { type SearchFilter } from "../shell/GlobalSearch";
@@ -16,58 +12,28 @@ export type SpacesStateDeps = {
   projectCatalog: { fromCache: (projects: Project[]) => void };
   projectList: Accessor<Project[]>;
   sesiones: Accessor<Record<string, SessionRow[]>>;
-  setError: (msg: string) => void;
   setSesiones: Setter<Record<string, SessionRow[]>>;
   workspaceActivo: Accessor<string | null>;
-  onCatalogSync?: () => void;
 };
 
 export function createSpacesState(deps: SpacesStateDeps) {
-  const { bloqueo, projectCatalog, projectList, sesiones: rawSesiones, setError, setSesiones, workspaceActivo } = deps;
+  const { bloqueo, projectCatalog, projectList, sesiones, setSesiones, workspaceActivo } = deps;
 
-  const [rawSpaces, setSpaces] = createSignal<Space[]>([]);
-  const onOrderFailure = () => setError(t("spaces.order.error"));
-  const localOrder = createSpaceNavigationOrder(() => workspaceActivo() ?? "", onOrderFailure);
-  const spaceCatalog = createSpaceCatalog(workspaceActivo, deps.onCatalogSync, onOrderFailure);
-  const spaceOrder = {
-    saving: () => spaceCatalog.saving(localOrder),
-    arrange: <T extends { id: string }>(items: readonly T[]) => localOrder.arrange(items),
-    save: (ids: string[]) => spaceCatalog.saveOrder(ids, localOrder),
-  };
-  const spaces = createMemo(() => spaceCatalog.arrange(rawSpaces(), localOrder));
-  const sesiones = createMemo(() => spaceCatalog.projectSessions(rawSesiones()));
-  const [escritorio, setEscritorio] = createSignal<string | null>(null);
+  const [aviso, setAviso] = createSignal<{ texto: string; boton?: string; ir?: () => void } | null>(null);
   const workspacesDeLaFranja = createWorkspaces();
   const workspaceActual = () => workspacesDeLaFranja.actual();
-  const activeSpace = () => spaces().find((i) => i.id === escritorio()) ?? null;
-  const multipleSpaces = () => spaces().length > 1;
   const shellCache = readShellCache();
   const [enCache, setEnCache] = createSignal(shellCache !== null);
   if (shellCache) {
     batch(() => {
       projectCatalog.fromCache(shellCache.projects);
       setSesiones(shellCache.sessions);
-      setSpaces(shellCache.spaces);
-      setEscritorio(shellCache.desk);
     });
   }
-  createEffect(() => {
-    const rows = rawSpaces();
-    const catalog = spaceCatalog.catalog();
-    const currentSessions = rawSesiones();
-    if (enCache() || bloqueo() || !catalog) return;
-    if (rows.length > 0 && catalog.version === 0 && catalog.spaces.length === 0) {
-      void spaceCatalog.sync(rows, currentSessions);
-      return;
-    }
-    if (catalog.spaces.length > 0) {
-      spaceCatalog.scheduleBackfill(currentSessions);
-    }
-  });
   const guardarCache = shellCacheWriter();
   createEffect(() => {
     const workspace = workspaceActivo();
-    const snapshot = { workspace, projects: projectList(), sessions: sesiones(), spaces: spaces(), desk: escritorio() };
+    const snapshot = { workspace, projects: projectList(), sessions: sesiones() };
     if (enCache() || bloqueo() || !workspace) return;
     const carpetas = ["", ...snapshot.projects.map((p) => p.id)];
     const leidas = Object.keys(snapshot.sessions);
@@ -89,5 +55,5 @@ export function createSpacesState(deps: SpacesStateDeps) {
   });
   const [buscando, setBuscando] = createSignal<SearchFilter | null>(null);
 
-  return { activeSpace, buscando, enCache, escritorio, guardarCache, multipleSpaces, rawSpaces, sesiones, setBuscando, setEnCache, setEscritorio, setSpaces, shellCache, spaceCatalog, spaceOrder, spaces, workspaceActual, workspacesDeLaFranja };
+  return { aviso, buscando, enCache, guardarCache, setAviso, setBuscando, setEnCache, shellCache, workspaceActual, workspacesDeLaFranja };
 }

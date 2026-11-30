@@ -1,15 +1,4 @@
-import { leerPref } from "../../../session/src/prefs.ts";
-import { sidebarViewKey, type SidebarView } from "../../../ui/src/lib/sidebarView.ts";
-
-/**
- * Resuelve la clave de vista del riel. Durante la carga de un workspace
- * (`desk === null`), usa el último espacio guardado para que la vista y los
- * filtros guardados se apliquen desde el primer frame.
- */
-export function resolvedSidebarViewKey(ws: string | null, desk: string | null): string {
-  const space = desk ?? (ws ? leerPref<string | null>(`space.${ws}`, null) : null);
-  return sidebarViewKey(ws, space);
-}
+import { type SidebarView } from "../../../ui/src/lib/sidebarView.ts";
 
 /**
  * La vista que se aplica: de las carpetas elegidas, las que siguen teniendo

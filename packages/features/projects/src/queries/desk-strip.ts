@@ -1,31 +1,24 @@
-import { batch, createEffect, on, onCleanup, type Accessor, type Setter } from "solid-js";
+import { createEffect, on, onCleanup, type Accessor } from "solid-js";
 import { callEngine } from "../../../../engine-client/src/client.ts";
 import { prosaDe } from "../../../../ui/src/Failure.tsx";
-import { carpetasDelEscritorio, escritorioDeFila, type Space } from "../../../../ui/src/lib/spaces.ts";
 import { claveDeBorrador } from "../../../../ui/src/lib/taskDraft.ts";
-import { escribirPref, leerPref } from "../../../../session/src/prefs.ts";
 import { chipModel as modeloDeSubtarea } from "../../../../ui/src/lib/tasks/surfaces.ts";
 import type { ModoDePermiso, Project, Source } from "../../../../ui/src/lib/model.ts";
 import type { ActiveViewStore, createComposerStore, createDraftsStore, createThreadsStore, Machine, Session } from "../../../../ui/src/lib/project-block-types.ts";
-import type { AttentionStore, WorkspaceStore } from "../screens/workspace-session.ts";
+import type { WorkspaceStore } from "../screens/workspace-session.ts";
 import type { SessionRow } from "../screens/Sessions.tsx";
 
 const enMaquina = (machine: string | undefined) => (machine ? { headers: { "x-terminus-machine": machine } } : undefined);
 
 export type DeskStripDeps = {
-  abrirSesion: (proyecto: string, id: string, propagateError?: boolean) => Promise<void>;
-  activeSpace: Accessor<Space | null>;
   activeView: ActiveViewStore;
   adjuntosEn: Map<string, string>;
-  attention: AttentionStore;
   composerMachine: Accessor<string | null>;
   connected: Accessor<boolean>;
   createComposerStore: typeof createComposerStore;
   createDraftsStore: typeof createDraftsStore;
   createThreadsStore: typeof createThreadsStore;
   deLaTarea: (id: string | null | undefined) => { headers: { "x-terminus-machine": string } } | undefined;
-  escritorio: Accessor<string | null>;
-  filaDe: (id: string) => SessionRow | undefined;
   grupos: Accessor<string[]>;
   hablandoCon: Accessor<{ project: string; name: string } | null>;
   irAlBlanco: (enProyecto?: string, agent?: string | null) => void;
@@ -43,11 +36,7 @@ export type DeskStripDeps = {
   serviceStream: { paged: () => boolean };
   sesiones: Accessor<Record<string, SessionRow[]>>;
   sessionId: Accessor<string | null>;
-  setEscritorio: Setter<string | null>;
-  setSpaces: Setter<Space[]>;
-  spaces: Accessor<Space[]>;
   taskSources: Accessor<Source[] | null>;
-  topState: (tasks: import("../screens/workspace-session.ts").TaskAttention[]) => import("../screens/workspace-session.ts").AttentionState | null;
   vivas: Accessor<string[]>;
   withLastAnswer: <T>(machine: string | null, key: string, call: () => Promise<T>) => Promise<T>;
   workspaceActivo: Accessor<string | null>;
@@ -57,14 +46,13 @@ export type DeskStripDeps = {
 
 export function createDeskStrip(deps: DeskStripDeps) {
   const irAlBlanco = (...a: Parameters<DeskStripDeps["irAlBlanco"]>) => deps.irAlBlanco(...a);
-  const abrirSesion = (...a: Parameters<DeskStripDeps["abrirSesion"]>) => deps.abrirSesion(...a);
   const olvidarTarea = (...a: Parameters<DeskStripDeps["olvidarTarea"]>) => deps.olvidarTarea(...a);
   const refreshSessions = (...a: Parameters<DeskStripDeps["refreshSessions"]>) => deps.refreshSessions(...a);
   const composerMachine = () => deps.composerMachine(), vivas = () => deps.vivas();
   const serviceStream = { paged: () => deps.serviceStream.paged() };
   const liveThreads = { has: (key: string) => deps.liveThreads.has(key) } as Set<string>;
 
-  const { activeSpace, activeView, adjuntosEn, attention, connected, createComposerStore, createDraftsStore, deLaTarea, escritorio, filaDe, grupos, hablandoCon, machines, modoInicial, modoRecordado, recordarModo, naciendo, pegadasEn, project, projectList, sesiones, sessionId, setEscritorio, setSpaces, spaces, taskSources, topState, withLastAnswer, workspaceActivo, workspaceContext, workspaceMode, createThreadsStore } = deps;
+  const { activeView, adjuntosEn, connected, createComposerStore, createDraftsStore, deLaTarea, grupos, hablandoCon, machines, modoInicial, modoRecordado, recordarModo, naciendo, pegadasEn, project, projectList, sesiones, sessionId, taskSources, withLastAnswer, workspaceActivo, workspaceContext, workspaceMode, createThreadsStore } = deps;
 
   /** Las tareas activas o recientes en el LRU: la lista viva las trae aunque estén archivadas. */
   const sesionesAbiertas = activeView.recentTaskIds;
@@ -124,7 +112,7 @@ export function createDeskStrip(deps: DeskStripDeps) {
   // Archivar o borrar la tarea activa deja la conversación en blanco.
   let vivasVistas = new Set<string>();
   createEffect(
-    on([sesiones, grupos, escritorio, spaces], ([lista, g, desk, todas]) => {
+    on([sesiones, grupos], ([lista, g]) => {
       if (!g.every((grupo) => grupo in lista)) return;
       const activaAntes = sessionId();
       const fuera: string[] = [];
@@ -167,115 +155,11 @@ export function createDeskStrip(deps: DeskStripDeps) {
           olvidarTarea(id);
         }
         if (activaAntes !== null && fuera.includes(activaAntes)) {
-          irAlBlanco(carpetaDelEscritorio(project()));
+          irAlBlanco(project());
         }
       }
-      // Si la tarea activa se movió a otro espacio, dejamos este espacio en borrador.
-      if (!desk) return;
-      const activa = sessionId();
-      if (!activa) return;
-      const fila = Object.values(lista).flat().find((r) => r.id === activa);
-      const destino = escritorioDeFila(fila, todas);
-      if (destino && destino !== desk) {
-        irAlBlanco(carpetaDelEscritorio(project()));
-      }
     }),
   );
-
-  // Última tarea abierta por espacio en memoria durante esta sesión de ventana.
-  const ultimaPorEspacio = new Map<string, { project: string; id: string }>();
-  createEffect(on(workspaceActivo, () => ultimaPorEspacio.clear(), { defer: true }));
-
-  /** Cambia el riel a otro espacio. */
-  function cambiarEscritorio(id: string, restaurarActiva = true) {
-    const ws = workspaceActivo();
-    const anterior = escritorio();
-    if (!ws || id === anterior || !spaces().some((i) => i.id === id)) return;
-    const activa = sessionId();
-    if (anterior) {
-      if (activa) ultimaPorEspacio.set(anterior, { project: project(), id: activa });
-      else ultimaPorEspacio.delete(anterior);
-    }
-    batch(() => {
-      setEscritorio(id);
-      escribirPref(`space.${ws}`, id);
-      if (!restaurarActiva) return;
-      const previa = ultimaPorEspacio.get(id);
-      if (previa && filaDe(previa.id) && !filaDe(previa.id)?.archived) {
-        void abrirSesion(previa.project, previa.id);
-      } else {
-        irAlBlanco(carpetaDelEscritorio(project()));
-      }
-    });
-  }
-
-  /** Una carpeta de este escritorio para la caja vacía: la pedida si es suya, si no la primera visible. */
-  function carpetaDelEscritorio(pedido: string) {
-    const desk = activeSpace();
-    if (!desk) return pedido;
-    const visibles = carpetasDelEscritorio(projectList(), desk, sesiones());
-    if (visibles.some((p) => p.id === pedido)) return pedido;
-    return visibles[0]?.id ?? pedido;
-  }
-
-  let settledWorkspace: string | null = null;
-
-  /** Qué escritorio abre este workspace: el último que se usó si sigue vivo, o la primera. */
-  function asentarEscritorio(ws: string, lista: Space[] | null): string | null {
-    return batch(() => {
-      settledWorkspace = ws;
-      setSpaces(lista ?? []);
-      const actuales = spaces();
-      if (actuales.length === 0) {
-        setEscritorio(null);
-        return null;
-      }
-      const guardado = leerPref<string | null>(`space.${ws}`, null);
-      const desk = guardado && actuales.some((i) => i.id === guardado) ? guardado : actuales[0].id;
-      setEscritorio(desk);
-      return desk;
-    });
-  }
-
-  async function reloadSpaces() {
-    const ws = workspaceActivo();
-    if (!ws) return;
-    try {
-      const lista = await callEngine<Space[]>("list_spaces");
-      if (ws !== workspaceActivo() || escritorio() === null) return;
-      setSpaces(lista);
-      const actuales = spaces();
-      if (!actuales.some((i) => i.id === escritorio()) && actuales[0]) cambiarEscritorio(actuales[0].id);
-    } catch {
-      // La lista de antes sigue sirviendo hasta el siguiente aviso.
-    }
-  }
-
-  // Cuando el catálogo de spaces llega después del arranque o cambia en otro dispositivo,
-  // reasentamos el escritorio activo si desapareció o aún no había ninguno elegido.
-  createEffect(
-    on([workspaceActivo, spaces], ([ws, actuales]) => {
-      if (!ws) {
-        settledWorkspace = null;
-        return;
-      }
-      if (ws !== settledWorkspace || actuales.length === 0) return;
-      const desk = escritorio();
-      if (desk !== null && actuales.some((i) => i.id === desk)) return;
-      const guardado = leerPref<string | null>(`space.${ws}`, null);
-      const next = guardado && actuales.some((i) => i.id === guardado) ? guardado : actuales[0].id;
-      cambiarEscritorio(next);
-    }),
-  );
-
-  /** Lo más urgente de las tareas de un escritorio; con `sinResolver`, también las que se pintan en todos. */
-  const senalDe = (desk: string, sinResolver = false) =>
-    topState(
-      attention.of(workspaceActivo()).filter((a) => {
-        const r = filaDe(a.session);
-        return !!r && (r.space === desk || (sinResolver && !r.space));
-      }),
-    );
 
   const claveDelHilo = () => sessionId() ?? "";
   const claveAbierta = () => claveDeBorrador(sessionId(), project(), hablandoCon()?.project === project() ? hablandoCon()?.name : null);
@@ -333,5 +217,5 @@ export function createDeskStrip(deps: DeskStripDeps) {
     drafts.invalidateProvider(id, session.provider);
     if (id === sessionId() && (session.subagent || session.parent)) composer.useProfile({ model: modeloDeSubtarea(session), effort: session.effort });
   }
-  return { sesionesAbiertas, agentesEnUso, pedidas, esperandoFila, cambiarEscritorio, carpetaDelEscritorio, asentarEscritorio, reloadSpaces, senalDe, claveDelHilo, claveAbierta, drafts, borrador, input, setInput, navigateMentionHistory, sourceIds, excludedSourceIds, archivos, setArchivos, agregarArchivos, adjuntas, materialPendiente, contexto, composer, agents, agent, superficies, superficie, catalogos, models, modelosParaAgentes, model, effort, modo, modos, skills, cliCommands, sideCommand, threads, hilos, hiloAbierto, msgs, cargandoHilo, origenes, apagadas, machineWaits, traspasos, conAntiguos, conRecientes, estadoAntiguos, colaSuelta, leerTarea, cargarAntiguos, soltarHilo, avisar, loadResult };
+  return { sesionesAbiertas, agentesEnUso, pedidas, esperandoFila, claveDelHilo, claveAbierta, drafts, borrador, input, setInput, navigateMentionHistory, sourceIds, excludedSourceIds, archivos, setArchivos, agregarArchivos, adjuntas, materialPendiente, contexto, composer, agents, agent, superficies, superficie, catalogos, models, modelosParaAgentes, model, effort, modo, modos, skills, cliCommands, sideCommand, threads, hilos, hiloAbierto, msgs, cargandoHilo, origenes, apagadas, machineWaits, traspasos, conAntiguos, conRecientes, estadoAntiguos, colaSuelta, leerTarea, cargarAntiguos, soltarHilo, avisar, loadResult };
 }

@@ -6,7 +6,6 @@ import type { ActiveViewStore, ComposerStore, DraftsStore } from "../../../../ui
 export type NewTaskDeps = {
   activeView: ActiveViewStore;
   arrancando: Accessor<boolean>;
-  carpetaDelEscritorio: (pedido: string) => string;
   composer: ComposerStore;
   drafts: DraftsStore;
   hablandoCon: Accessor<{ project: string; name: string } | null>;
@@ -25,7 +24,7 @@ export type NewTaskDeps = {
 
 export function createNewTask(deps: NewTaskDeps) {
   const soltarCola = () => deps.soltarCola();
-  const { activeView, arrancando, carpetaDelEscritorio, composer, drafts, hablandoCon, pedirElCampo, project, proyectoDeNuevaTarea, restoreDraftConfiguration, setCuentasTocadas, setFolder, setRunOn, setSettings, soltarHilo, workspaceActivo } = deps;
+  const { activeView, arrancando, composer, drafts, hablandoCon, pedirElCampo, project, proyectoDeNuevaTarea, restoreDraftConfiguration, setCuentasTocadas, setFolder, setRunOn, setSettings, soltarHilo, workspaceActivo } = deps;
 
   function loadAgentProfilePreferences(enProyecto: string, name: string) {
     void callEngine<Record<string, AgentProfileData>>("list_agent_profiles", { project: enProyecto })
@@ -74,7 +73,7 @@ export function createNewTask(deps: NewTaskDeps) {
 
   function nuevaSesion(enProyecto?: string) {
     window.dispatchEvent(new CustomEvent("harness:tarea-nueva"));
-    irAlBlanco(proyectoDeNuevaTarea(enProyecto, carpetaDelEscritorio(project())), null);
+    irAlBlanco(proyectoDeNuevaTarea(enProyecto, project()), null);
   }
 
   /**

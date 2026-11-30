@@ -31,7 +31,7 @@ export type SendGatesDeps = { importCarry: () => Promise<CarryPort>; abrirConCom
   deLaTarea: (id: string | null | undefined) => { headers: { "x-terminus-machine": string; }; } | undefined; drafts: DraftsPort;
   effortDelTurno: ReturnType<typeof createHandover>["effortDelTurno"]; ejecutarComando: ReturnType<typeof createShellCommand>["ejecutarComando"]; encolar: ReturnType<typeof createSendNow>["encolar"];
   encolarYSoltar: ReturnType<typeof createSendNow>["encolarYSoltar"]; engineCanDispatch: ReturnType<typeof createThreadStream>["engineCanDispatch"]; enviar: ReturnType<typeof createSend>["enviar"];
-  escritorio: Accessor<string | null>; filaDe: (id: string) => SessionRow | undefined; gateSeq: number; input: () => string;
+  filaDe: (id: string) => SessionRow | undefined; gateSeq: number; input: () => string;
   leerTarea: (project: string, id: string, before?: number | null | undefined) => Promise<Session>; machineName: (id: string, local?: boolean) => string; machines: MachinesPort;
   model: Accessor<string>; modo: Accessor<string>; msgs: Accessor<Msg[]>; nuevaSesion: (enProyecto?: string) => void;
   opcionesDeLaTarea: (id: string | null | undefined, workspace: string | null | undefined) => { headers: { [k: string]: string; }; }; pendientesDe: ReturnType<typeof createSend>["pendientesDe"];
@@ -44,7 +44,7 @@ export type SendGatesDeps = { importCarry: () => Promise<CarryPort>; abrirConCom
 
 /** Movido tal cual de packages/shell/src/app/App.tsx (líneas 5209–5507, tarea 2.5). Lo que usaba del cuerpo de App llega por `deps`. */
 export function createSendGates(deps: SendGatesDeps) {
-  const { abrirConComando, agent, archivos, attachmentsFor, borrador, busy, claveAbierta, cola, configDeLaSesion, deLaTarea, drafts, effortDelTurno, ejecutarComando, engineCanDispatch, enviar, escritorio, filaDe, input, leerTarea, machineName, machines, model, modo, msgs, nuevaSesion, opcionesDeLaTarea, pendientesDe, preguntarAlMargen, project, projectList, queueBusy, runOn, sessionId, setArchivos, setAviso, setError, setInput, setPermissions, setRunOn, sideCommand, soltarPreguntas, threads, vivas, workspaceActivo, workspaceContext } = deps;
+  const { abrirConComando, agent, archivos, attachmentsFor, borrador, busy, claveAbierta, cola, configDeLaSesion, deLaTarea, drafts, effortDelTurno, ejecutarComando, engineCanDispatch, enviar, filaDe, input, leerTarea, machineName, machines, model, modo, msgs, nuevaSesion, opcionesDeLaTarea, pendientesDe, preguntarAlMargen, project, projectList, queueBusy, runOn, sessionId, setArchivos, setAviso, setError, setInput, setPermissions, setRunOn, sideCommand, soltarPreguntas, threads, vivas, workspaceActivo, workspaceContext } = deps;
   const encolar: SendGatesDeps["encolar"] = (...a: Parameters<SendGatesDeps["encolar"]>) => deps.encolar(...a);
   const encolarYSoltar: SendGatesDeps["encolarYSoltar"] = (...a: Parameters<SendGatesDeps["encolarYSoltar"]>) => deps.encolarYSoltar(...a);
   /**
@@ -352,7 +352,6 @@ export function createSendGates(deps: SendGatesDeps) {
         effort: effortDelTurno(),
         permission_mode: modo() || null,
         attachments,
-        space: escritorio(),
       }, undefined, undefined, llevar ? (clave) => (carryModule() as CarryPort).runCarry(clave) : undefined);
     });
     if (!sent && generation === workspaceContext.generation()) {

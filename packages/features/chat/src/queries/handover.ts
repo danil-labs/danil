@@ -31,7 +31,6 @@ export type HandoverDeps = {
   draftMachine: () => string | null;
   drafts: DraftsPort;
   esChatDeAgente: (s: { chat_de_agente?: boolean; }) => boolean;
-  escritorio?: Accessor<string | null>;
   filaDe: (id: string) => SessionRow | undefined;
   machines: MachinesPort;
   model: Accessor<string>;
@@ -56,7 +55,7 @@ export type HandoverDeps = {
 
 /** Movido tal cual de packages/shell/src/app/App.tsx (líneas 4591–4883, tarea 2.5). Lo que usaba del cuerpo de App llega por `deps`. */
 export function createHandover(deps: HandoverDeps) {
-  const { activeView, agent, avisar, borrador, busy, claveAbierta, composer, deLaTarea, draftMachine, drafts, esChatDeAgente, escritorio, filaDe, machines, model, modo, notifyProfiles, opcionesDeLaTarea, permissions, project, reatarVistaPrevia, responderPermiso, sessionId, setDraftBases, setError, setNaciendo, setTraspasoPendiente, threads, traspasoPendiente, traspasos, vivas, workspaceActivo } = deps;
+  const { activeView, agent, avisar, borrador, busy, claveAbierta, composer, deLaTarea, draftMachine, drafts, esChatDeAgente, filaDe, machines, model, modo, notifyProfiles, opcionesDeLaTarea, permissions, project, reatarVistaPrevia, responderPermiso, sessionId, setDraftBases, setError, setNaciendo, setTraspasoPendiente, threads, traspasoPendiente, traspasos, vivas, workspaceActivo } = deps;
   /**
    * Elegir en el único menú del chat: la fila ya trae agente,
    * superficie y modelo, que forman una sola elección. Actualizarlos
@@ -292,7 +291,6 @@ export function createHandover(deps: HandoverDeps) {
     // ventana no lleva máquina, igual que sus filas.
     const destino = draftMachine() ?? capabilities().remoteCreate?.(workspaceActivo())?.machine ?? null;
     const machine = destino && !isOwnMachine(machines().find((m) => m.id === destino)) ? destino : undefined;
-    const space = escritorio?.() ?? null;
     // Fila y pestaña en el mismo lote: al montarse la celda provisional ya
     // encuentra su fila (`turns: 1`) y nunca entra como tarea sin empezar.
     batch(() => {
@@ -317,7 +315,6 @@ export function createHandover(deps: HandoverDeps) {
             parent_agent: null,
             chat_de_agente: false,
             ...(machine ? { machine } : {}),
-            ...(space ? { space } : {}),
           },
         },
       ]);

@@ -45,7 +45,6 @@ export function createAnadirCarpeta(props: AnadirCarpetaProps) {
   /** La máquina elegida en «Creado en», también esta: sin la cabecera la orden iría a la del workspace. */
   const enElegida = () => enRemota() ?? (aqui() ? { headers: { "x-terminus-machine": aqui() as string } } : undefined);
   const aqui = () => props.machines().find((m) => m.local)?.id ?? null;
-  const spaceAlli = () => (remota() && !remota()?.lead ? undefined : (props.space ?? undefined));
   // Un fallo del formulario —la dirección vacía— no es un clon fallido. Sin
   // esto el riel pintaría una fila por cada intento que no llegó a git.
   const [intentado, setIntentado] = createSignal(false);
@@ -117,7 +116,7 @@ export function createAnadirCarpeta(props: AnadirCarpetaProps) {
     if (otra) {
       const workspace = props.workspace;
       await seguirEnOtra({ operation: id, machine: otra.machine, workspace, name: etiqueta() }, {
-        url: url(), name: nombre(), operation: id, workspace, gitHost: provider(), space: spaceAlli(),
+        url: url(), name: nombre(), operation: id, workspace, gitHost: provider(),
       });
       return;
     }
@@ -127,7 +126,7 @@ export function createAnadirCarpeta(props: AnadirCarpetaProps) {
     setIntentado(true);
     await terminar(cloneProject({
       url: url(), name: nombre(), directory: destino(), operation: id,
-      workspace: props.workspace, gitHost: provider(), space: props.space ?? undefined,
+      workspace: props.workspace, gitHost: provider(),
     }, value => {
       if (operation() === id) setProgress(value);
     }, enElegida()));
@@ -200,7 +199,7 @@ export function createAnadirCarpeta(props: AnadirCarpetaProps) {
     if (typeof dir !== "string" || workspace !== props.workspace) return false;
     // Sin nombre, Rust usa el de la carpeta y lo recorta al tope (`projects::crear`).
     await terminar(
-      createProject({ name: "", workingDirectory: dir, space: props.space ?? undefined }, enElegida()),
+      createProject({ name: "", workingDirectory: dir }, enElegida()),
     );
     return true;
   }
@@ -256,7 +255,7 @@ export function createAnadirCarpeta(props: AnadirCarpetaProps) {
     const deLaElegida = remota() ? remota()?.lead === true : props.machines().find((m) => m.local)?.hosts !== false;
     if (repo.project && props.workspace && deLaElegida) {
       await terminar(reuseProject({
-        workspace: props.workspace, project: repo.project, space: props.space ?? undefined,
+        workspace: props.workspace, project: repo.project,
       }));
       return;
     }
@@ -266,5 +265,5 @@ export function createAnadirCarpeta(props: AnadirCarpetaProps) {
     await elegirCamino("clonar");
   }
 
-  return { escondido, alCambiar, trabajando, explorar, remota, elegirCamino, setProvider, setRepositoryName, chooseRepository, camino, clone, repositoryName, url, setUrl, destino, directorio, eligiendo, elegirDestino, fallo, provider, operation, phase, progress, cancelling, cancelClone, limpiar, terminar, nombre, setNombre, spaceAlli, enElegida };
+  return { escondido, alCambiar, trabajando, explorar, remota, elegirCamino, setProvider, setRepositoryName, chooseRepository, camino, clone, repositoryName, url, setUrl, destino, directorio, eligiendo, elegirDestino, fallo, provider, operation, phase, progress, cancelling, cancelClone, limpiar, terminar, nombre, setNombre, enElegida };
 }

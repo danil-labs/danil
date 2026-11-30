@@ -1,7 +1,6 @@
 import { t } from "../../../ui/src/lib/i18n";
-import { type Agent, type Project } from "../../../ui/src/lib/model.ts";
+import { type Agent } from "../../../ui/src/lib/model.ts";
 import { type CatalogosDeModelos, type OpcionDeModelo } from "../../../ui/src/lib/models.ts";
-import { spaceName, type Space } from "../../../ui/src/lib/spaces.ts";
 import { type Superficie } from "../../../ui/src/lib/surfaces.ts";
 import { handoverProviderLabel, type createSendGates as T_createSendGates, type createThreadSide as T_createThreadSide } from "../../../features/chat/src";
 import { apagarVistasDe } from "../../../features/code/src/queries/typst";
@@ -23,7 +22,7 @@ import AvisoDeDisco from "../shell/StorageNotice";
 import AvisoDeMaterial from "../shell/MaterialNotice";
 import TaskNotifier from "../shell/TaskNotifier";
 import AvisoDeVersion from "../shell/VersionNotice";
-import { CarrySheet, DeleteSpace, DeleteTaskDialog, FreeEmptyState, HandoverDialog, Integraciones, Settings, WelcomeTour } from "./lazy-screens";
+import { CarrySheet, DeleteTaskDialog, FreeEmptyState, HandoverDialog, Integraciones, Settings, WelcomeTour } from "./lazy-screens";
 import { capabilities } from "../../../host/src/platform";
 import { sessionRailState } from "../shell/session-groups";
 import { freeWithoutWorkspaces } from "../shell/session-rail-view";
@@ -48,12 +47,10 @@ export type PrincipalDeps = {
   connectionError: Accessor<string | null>;
   deleteTarget: Accessor<DeleteTarget | null>;
   deletedTaskMembers: (members: { project: string; id: string }[]) => void;
-  deletingSpace: Accessor<string | null>;
   despuesDeTraer: Map<string, "continue" | "branch">;
   dirtyTaskFiles: (id: string) => string[];
   draftProjectError: Accessor<string | null>;
   errorVisible: () => string | null;
-  escritorio: Accessor<string | null>;
   filaDe: (id: string) => SessionRow | undefined;
   hojaDeLlevar: Accessor<{ key: string; check: CarryCheck; busy?: boolean } | null>;
   imagenDeVentana: () => string | null;
@@ -64,14 +61,10 @@ export type PrincipalDeps = {
   openAgentProfile: (enProyecto: string, name: string) => void;
   project: Accessor<string>;
   projectCatalog: ReturnType<typeof T_createWorkspaceSession>["projectCatalog"];
-  projectList: Accessor<Project[]>;
   projectReadError: Accessor<string | null>;
   proyectoAbierto: Accessor<string | null>;
   recargarMaterial: () => Promise<void>;
-  refreshSessions: (proyectos: string[]) => Promise<void>;
-  reloadSpaces: () => Promise<void>;
   retryStartupRead: () => Promise<void>;
-  sesiones: Accessor<Record<string, SessionRow[]>>;
   sessionId: Accessor<string | null>;
   setActivityNotice: Setter<ActivityEvent | null>;
   setAnadiendoCarpeta: Setter<boolean>;
@@ -79,7 +72,6 @@ export type PrincipalDeps = {
   setClonEnCurso: Setter<ClonEnCurso | null>;
   setDeleteTarget: Setter<DeleteTarget | null>;
   setDeletingEditors: Setter<{ workspace: string | null; ids: string[] } | null>;
-  setDeletingSpace: Setter<string | null>;
   setDraftProjectError: Setter<string | null>;
   setError: Setter<string | null>;
   setHojaDeLlevar: Setter<{ key: string; check: CarryCheck; busy?: boolean } | null>;
@@ -89,9 +81,6 @@ export type PrincipalDeps = {
   setStartupReadError: Setter<string | null>;
   setTraspasoPendiente: Setter<{ clave: string; sesion: string; desde: string; desdeModelo: string | null; opcion: OpcionDeModelo } | null>;
   settings: Accessor<string | null>;
-  spaceCatalog: { isManaged: () => boolean; remove: (id: string) => Promise<{ ungrouped: number } | null>; addFolder: (id: string, folder: string) => Promise<boolean> };
-  spaceDeleted: (i: Space, archivadas: number, ungrouped?: boolean) => void;
-  spaces: Accessor<Space[]>;
   startupReadError: Accessor<string | null>;
   traer: (key: string) => Promise<void>;
   traspasoPendiente: Accessor<{ clave: string; sesion: string; desde: string; desdeModelo: string | null; opcion: OpcionDeModelo } | null>;
@@ -100,7 +89,7 @@ export type PrincipalDeps = {
 };
 
 export function createPrincipal(deps: PrincipalDeps) {
-  const { ColumnasDePrincipal, abrirSesion, activityNotice, agentesEnUso, agents, anadiendoCarpeta, archivos, attention, aviso, carryModule, cerrarAjustes, claveAbierta, confirmarTraspaso, connectionError, deleteTarget, deletedTaskMembers, deletingSpace, despuesDeTraer, dirtyTaskFiles, draftProjectError, errorVisible, escritorio, filaDe, hojaDeLlevar, imagenDeVentana, inicioDeCarpeta, mandar, modelosParaAgentes, nuevaSesion, openAgentProfile, project, projectCatalog, projectList, projectReadError, proyectoAbierto, recargarMaterial, refreshSessions, reloadSpaces, retryStartupRead, sesiones, sessionId, setActivityNotice, setAnadiendoCarpeta, setAviso, setClonEnCurso, setDeleteTarget, setDeletingEditors, setDeletingSpace, setDraftProjectError, setError, setHojaDeLlevar, setInicioDeCarpeta, setProjectReadError, setReadRevision, setStartupReadError, setTraspasoPendiente, settings, spaceCatalog, spaceDeleted, spaces, startupReadError, traer, traspasoPendiente, veloDeVentana, workspaceActivo } = deps;
+  const { ColumnasDePrincipal, abrirSesion, activityNotice, agentesEnUso, agents, anadiendoCarpeta, archivos, attention, aviso, carryModule, cerrarAjustes, claveAbierta, confirmarTraspaso, connectionError, deleteTarget, deletedTaskMembers, despuesDeTraer, dirtyTaskFiles, draftProjectError, errorVisible, filaDe, hojaDeLlevar, imagenDeVentana, inicioDeCarpeta, mandar, modelosParaAgentes, nuevaSesion, openAgentProfile, project, projectCatalog, projectReadError, proyectoAbierto, recargarMaterial, retryStartupRead, sessionId, setActivityNotice, setAnadiendoCarpeta, setAviso, setClonEnCurso, setDeleteTarget, setDeletingEditors, setDraftProjectError, setError, setHojaDeLlevar, setInicioDeCarpeta, setProjectReadError, setReadRevision, setStartupReadError, setTraspasoPendiente, settings, startupReadError, traer, traspasoPendiente, veloDeVentana, workspaceActivo } = deps;
   const Principal = () => (
     // UNA superficie continua, no tres tarjetas flotando: las columnas
     // pegan con el chat y se separan con hairline y divisor arrastrable
@@ -191,38 +180,6 @@ export function createPrincipal(deps: PrincipalDeps) {
         </Show>
       </ToastStack>
 
-      <Show when={spaces().find((i) => i.id === deletingSpace())}>
-        {(i) => {
-          const managedDelete = () => {
-            if (!spaceCatalog.isManaged()) return undefined;
-            const spaceId = i().id;
-            const taskCount = Object.values(sesiones())
-              .flat()
-              .filter((row) => !row.archived && !row.parent && row.space === spaceId).length;
-            const defaultSpaceName = spaceName(spaces().find((s) => s.id !== spaceId) ?? null);
-            return {
-              taskCount,
-              defaultSpaceName,
-              onDelete: async () => (await spaceCatalog.remove(spaceId))?.ungrouped ?? taskCount,
-            };
-          };
-          return (
-            <DeleteSpace
-              space={i()}
-              proyectos={projectList()}
-              managed={managedDelete()}
-              onCerrar={() => setDeletingSpace(null)}
-              onAbrir={(folder, task) => {
-                setDeletingSpace(null);
-                void abrirSesion(folder, task);
-              }}
-              onEliminada={(n, ungrouped) => spaceDeleted(i(), n, ungrouped)}
-              onTocadas={(folders) => void refreshSessions(folders)}
-            />
-          );
-        }}
-      </Show>
-
       <Show when={deleteTarget()}>{target => (
         <DeleteTaskDialog target={target()} dirty={dirtyTaskFiles}
           prepare={async ids => { for (const id of ids) await apagarVistasDe(id); }}
@@ -265,7 +222,6 @@ export function createPrincipal(deps: PrincipalDeps) {
       <AnadirCarpeta machines={machines} runOn={runOn} machineName={machineName}
         abierto={anadiendoCarpeta()}
         workspace={workspaceActivo()}
-        space={escritorio()}
         inicio={inicioDeCarpeta()}
         onClon={setClonEnCurso}
         onCerrar={() => batch(() => {
@@ -274,13 +230,6 @@ export function createPrincipal(deps: PrincipalDeps) {
         })}
         onHecho={async (p, activate) => {
           await projectCatalog.changed();
-          const desk = escritorio();
-          if (spaceCatalog.isManaged() && desk) {
-            await spaceCatalog.addFolder(desk, p.id).catch(() => {});
-          }
-          // El backend ya la fijó en el escritorio desde el que se pidió: un
-          // clon en segundo plano termina cuando la ventana puede mirar otro.
-          await reloadSpaces();
           // Se sigue en «Nueva tarea» dentro de ella; su página queda a un clic en su nombre.
           if (activate) nuevaSesion(p.id);
         }}

@@ -119,17 +119,8 @@ export default function Sidebar(props: SidebarProps) {
       >
         <Show when={props.clon}>{(c) => <FilaDeClon clon={c()} />}</Show>
 
-        <Show when={sesionesCargadas() && todas().length === 0 && !hayCarpetasVacias()}>
-          <Show
-            when={props.projects.length === 0}
-            fallback={<p class="m-0 px-2 pt-1 text-xs text-neutral-500" data-sidebar-empty="">{t("shell.sidebar.empty")}</p>}
-          >
-            <Show when={props.escritorio}>
-              <p class="m-0 px-2 pt-1 text-xs text-neutral-500" data-desk-empty="">
-                {t("spaces.rail.empty", { name: props.escritorio ?? "" })}
-              </p>
-            </Show>
-          </Show>
+        <Show when={sesionesCargadas() && todas().length === 0 && !hayCarpetasVacias() && props.projects.length > 0}>
+          <p class="m-0 px-2 pt-1 text-xs text-neutral-500" data-sidebar-empty="">{t("shell.sidebar.empty")}</p>
         </Show>
 
         <Show when={todas().length > 0 && grupos().every((g) => g.tasks.length === 0)}>
