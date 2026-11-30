@@ -105,8 +105,25 @@ export default function Agents(props: {
     const listed = agents.map((row): LeveledAgent<Fila> => ({ name: row.agent.name, origin: row.origin, shadowedBy: row.shadowedBy, package: row.agent.package ?? null, item: row }));
     return mergeAgentLevels(listed, view?.kind === "ready" ? view.agents : []);
   });
-  const shownMachine = () => merged().flatMap((entry) => (entry.item ? [{ ...entry, row: entry.item }] : []));
-  const shownAccount = () => merged().filter((entry) => entry.pendingSync);
+  // Filas con identidad estable: la misma entrada no remonta su fila (ni vuelve a pedir su avatar).
+  const stable = new Map<string, MergedAgent<Fila> & { row: Fila }>();
+  const shownMachine = createMemo(() => merged().flatMap((entry) => {
+    if (!entry.item) return [];
+    const key = agentEntryKey(entry.origin, entry.name);
+    const before = stable.get(key);
+    const same = before && before.item === entry.item && before.package === entry.package && JSON.stringify(before.alsoIn) === JSON.stringify(entry.alsoIn);
+    const next = same ? before : { ...entry, row: entry.item };
+    stable.set(key, next);
+    return [next];
+  }));
+  const accountStable = new Map<string, MergedAgent<Fila>>();
+  const shownAccount = createMemo(() => merged().filter((entry) => entry.pendingSync).map((entry) => {
+    const before = accountStable.get(entry.name);
+    const same = before && before.package === entry.package && JSON.stringify(before.alsoIn) === JSON.stringify(entry.alsoIn);
+    const next = same ? before : entry;
+    accountStable.set(entry.name, next);
+    return next;
+  }));
   const packageMark = (name: string | null | undefined) => {
     const key = packageMarkKey(name);
     return key ? t(`settings.${key}`) : null;
@@ -203,7 +220,7 @@ export default function Agents(props: {
           }
           description={<AgentDescription text={entry.row.agent.description} also={alsoDefined(entry)} />}>
           <Button variant="secondary" size="sm" onClick={() => props.onAgentProfile?.(entry.origin === "workspace" ? "" : entry.row.folders[0] ?? "", entry.name)}>{t("settings.agents.open_profile")}</Button>
-          <Show when={entry.origin === "workspace" && entry.row.own && !entry.row.agent.package && !entry.row.agent.managed}>
+          <Show when={entry.origin === "workspace" && entry.row.own && !entry.package && !entry.row.agent.managed}>
             <Button variant="ghost" size="compact" onClick={() => { setError(null); setDeleting(entry.row); }}>{t("projects.agents.profile_delete")}</Button>
           </Show>
         </SettingsRow>}</For>
