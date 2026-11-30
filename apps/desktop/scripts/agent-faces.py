@@ -1,16 +1,18 @@
 #!/usr/bin/env python3
-"""Convierte las caras de los agentes Business en formas de `packages/ui`.
+"""Convierte las caras de la librería de íconos de agente en formas de `packages/ui`.
 
     python3 -I apps/desktop/scripts/agent-faces.py <dir-de-svg>
 
-Lee `{business,character}-<id>-{awake,asleep}.svg` (los cinco agentes del
-paquete Business) y escribe `packages/ui/src/agent-face-<id>.ts`, como los
-planetas de `astro-shapes-*.ts`: la forma entra al código, no un `<img>`.
+Lee los SVG de origen de las cinco caras y escribe
+`packages/ui/src/agent-face-<id>.ts`, como los planetas de
+`astro-shapes-*.ts`: la forma entra al código, no un `<img>`. Cada cara es un
+id de la librería única (`agentIcons.ts`), al mismo nivel que los planetas, y
+se nombra por su aspecto (`FACES`); el nombre del archivo de origen no sale de
+aquí.
 
 - `business-<id>-awake.svg` es el `icon.svg` de `danil-labs/danil-agents`
   (`business/.agents/agents/<id>/icon.svg`, commit `d9fc1e4`) con su
-  `<style>`. `character-*` es la versión plana que ofrece el selector de
-  cuerpo. Los 30 SVG vivían en
+  `<style>`; el prefijo es solo el nombre del archivo de origen. Los SVG vivían en
   `packages/features/projects/src/screens/business-icons/`; para regenerar:
 
       git archive f5483f30 packages/features/projects/src/screens/business-icons | tar -x -C /tmp
@@ -31,7 +33,8 @@ import xml.etree.ElementTree as ET
 from pathlib import Path
 
 NS = "{http://www.w3.org/2000/svg}"
-AGENTS = ["ventas", "direccion", "diseno", "finanzas", "rh"]
+# id de la librería → archivo de origen en `danil-agents` (`business/.agents/agents/<carpeta>/icon.svg`).
+FACES = {"bubble": "ventas", "cloud": "direccion", "blossom": "diseno", "block": "finanzas", "heart": "rh"}
 INK = {"#000000", "#000", "#050505", "#080808", "#111111"}
 LIGHT = {"#fff", "#ffffff", "white"}
 ACCESSORY = {"clipboard", "brush", "calculator"}
@@ -155,32 +158,20 @@ def mosaic(root):
     return {"x": xs[0], "y": ys[0], "step": CELL, "cols": len(xs), "colors": "".join(c for _, _, c in sorted(cells))}
 
 
-def flat_body(root):
-    body = next(el for el in root.iter() if el.attrib.get("data-part") == "body")
-    group = body[0]
-    return group.attrib["fill"].lower(), {"d": path_d(group[0].attrib["d"]), "transform": group[0].attrib.get("transform", "")}
-
-
 def main(src):
     src = Path(src)
-    for agent in AGENTS:
-        gradient_root, gradient = art(src / f"business-{agent}-awake.svg", src / f"business-{agent}-asleep.svg")
-        flat_root, plain = art(src / f"character-{agent}-awake.svg", src / f"character-{agent}-asleep.svg")
-        flat, flat_silhouette = flat_body(flat_root)
-        body = silhouette(gradient_root)
-        assert flat_silhouette == body, f"{agent}: la silueta plana no es la del degradado"
+    for agent, origin in FACES.items():
+        root, features = art(src / f"business-{origin}-awake.svg", src / f"business-{origin}-asleep.svg")
         name = f"AGENT_FACE_{agent.upper()}"
         lines = [
             "// Generado por `apps/desktop/scripts/agent-faces.py`: no se edita a mano.",
             'import type { AgentFaceShape } from "./agentFaces.ts";',
             "",
-            f"/** {gradient_root.attrib.get('aria-label', agent)}: viewBox de 512. */",
+            f"/** La cara `{agent}`: viewBox de 512. */",
             f"export const {name}: AgentFaceShape = {{",
-            f'  "body": {json.dumps(body, ensure_ascii=False)},',
-            f'  "flat": {json.dumps(flat)},',
-            f'  "mosaic": {json.dumps(mosaic(gradient_root))},',
-            f'  "gradient": {json.dumps(gradient, ensure_ascii=False, separators=(",", ":"))},',
-            f'  "plain": {json.dumps(plain, ensure_ascii=False, separators=(",", ":"))},',
+            f'  "body": {json.dumps(silhouette(root), ensure_ascii=False)},',
+            f'  "mosaic": {json.dumps(mosaic(root))},',
+            f'  "art": {json.dumps(features, ensure_ascii=False, separators=(",", ":"))},',
             "};",
             "",
         ]

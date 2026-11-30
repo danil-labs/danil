@@ -74,7 +74,7 @@ export default function Agents(props: {
   context?: string | null;
   sesiones?: SesionesDeAjustes;
 }) {
-  const { AstroAvatar, NewAgent, displayName, notifyProfiles } = props.piezas;
+  const { AgentAvatar, NewAgent, displayName, notifyProfiles } = props.piezas;
   /** Lo que lista la máquina en todos sus niveles y carpetas (`filasDelCatalogo`), sin resolver. */
   const [agents, setAgents] = createStore<Fila[]>([]);
   const [ready, setReady] = createSignal(false);
@@ -160,7 +160,7 @@ export default function Agents(props: {
       if (current !== generation) return;
       const rows = filasDelCatalogo(catalog);
       // Un paquete es del workspace: una copia en el repo de una carpeta no es del paquete.
-      setMachinePackageAgents(rows.flatMap((row) => row.origin === "workspace" && isKnownPackage(row.agent.package) ? [{ name: row.agent.name, package: row.agent.package }] : []));
+      setMachinePackageAgents(rows.flatMap((row) => row.origin === "workspace" && isKnownPackage(row.agent.package) ? [{ name: row.agent.name, package: row.agent.package, icon: row.profile.icon }] : []));
       // Los de un paquete son agentes del workspace como los demás (Alejandro, 2026-11-30): llevan su marca.
       setAgents(reconcile(rows, { key: "id" }));
       setError(null);
@@ -215,7 +215,7 @@ export default function Agents(props: {
       <Show when={ready() && !merged().length && !error()}><EmptyState title={t("settings.agents.own_empty")} /></Show>
       <div role="list">
         <For each={shownMachine()}>{entry => <SettingsRow role="listitem" data-agent-entry={entry.name} data-agent-origin={entry.origin ?? undefined}
-          lead={<AstroAvatar name={entry.name} body={entry.row.profile.body} avatar={entry.row.profile.avatar} pkg={entry.package} status="awake" size={36} />}
+          lead={<AgentAvatar name={entry.name} icon={entry.row.profile.icon} status="awake" size={36} />}
           label={
             <span class="flex min-w-0 items-center gap-2">
               <span class="truncate">{displayName(entry.name, entry.row.profile)}</span>
@@ -233,7 +233,7 @@ export default function Agents(props: {
           </Show>
         </SettingsRow>}</For>
         <For each={shownAccount()}>{entry => <SettingsRow role="listitem" data-account-agent={entry.name} data-agent-entry={entry.name} data-agent-origin="workspace"
-          lead={<AstroAvatar name={entry.name} pkg={entry.package} status="asleep" size={36} />}
+          lead={<AgentAvatar name={entry.name} status="asleep" size={36} />}
           label={
             <span class="flex min-w-0 items-center gap-2">
               <span class="truncate">{repoAgentLabel(entry.name, entry.package)}</span>

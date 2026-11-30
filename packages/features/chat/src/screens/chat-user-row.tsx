@@ -39,7 +39,7 @@ export function createChatUserRow(props: ChatProps, deps: ChatUserRowDeps) {
                     <Show when={m().encargado}>
                       {(name) => (
                         <div class="shrink-0 self-end pb-9">
-                          {props.renderAvatar({ name: name(), status: "awake", body: props.bodyOf?.(name()), avatar: props.avatarOf?.(name()), size: 44 })}
+                          {props.renderAvatar({ name: name(), status: "awake", icon: props.iconOf?.(name()), size: 44 })}
                         </div>
                       )}
                     </Show>
@@ -118,7 +118,7 @@ export function createChatUserRow(props: ChatProps, deps: ChatUserRowDeps) {
                             <For each={m().recipients!}>
                               {(r) => (
                                 <span class="flex items-center gap-1 font-semibold text-primary">
-                                  {props.renderAvatar({ name: r.name, status: "awake", body: props.bodyOf?.(r.name), avatar: props.avatarOf?.(r.name), size: 18 })}
+                                  {props.renderAvatar({ name: r.name, status: "awake", icon: props.iconOf?.(r.name), size: 18 })}
                                   {r.name}
                                 </span>
                               )}

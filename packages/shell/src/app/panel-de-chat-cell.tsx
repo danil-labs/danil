@@ -169,12 +169,9 @@ export function createPanelDeChatCell(deps: PanelDeChatCellDeps) {
         chatName={filaDe(pp.sesion ?? "")?.agent_thread
           ? t("projects.threads.heading", { name: displayName(identidadVisualDeLaCelda() ?? "", cellProfile()), title: threadTitle(filaDe(pp.sesion ?? "")) })
           : displayName(identidadVisualDeLaCelda() ?? "", cellProfile())}
-        chatBody={cellProfile().body}
-        workAgent={identidadVisualDeLaCelda()}
+        chatIcon={cellProfile().icon}
         chatDescription={declared()?.description}
-        chatAvatar={cellProfile().avatar}
-        bodyOf={(name) => profiles()[name]?.body ?? null}
-        avatarOf={(name) => profiles()[name]?.avatar ?? null}
+        iconOf={(name) => profiles()[name]?.icon}
         onOpenProfile={() => setViewingProfile(true)}
         /* Que el hilo viene, no que no hay: sin esto el chat lee el vacío en
            vuelo como conversación nueva y salta al fondo (#315). Va por

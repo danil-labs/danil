@@ -128,7 +128,7 @@ function PackageDetail(props: { row: PackageRow; state: AgentPackagesState; piez
       <For each={packageAgentNames(props.row, props.machine)}>{name => {
         const skills = () => installed() ? installedSkills(props.row.paths, name) : [];
         return <SettingsRow role="listitem" data-package-agent={name}
-          lead={<props.piezas.AstroAvatar name={name} body={`${props.row.pkg.name}-${name}`} status="awake" size={32} />}
+          lead={<props.piezas.AgentAvatar name={name} icon={props.machine.find((agent) => agent.name === name)?.icon} status="awake" size={32} />}
           label={<span class="flex min-w-0 items-center gap-2"><span class="truncate">{agentName(props.row.pkg, name)}</span><span class="text-caption text-neutral-500">@{name}</span></span>}
           description={
             <span class="grid gap-1">

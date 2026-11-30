@@ -1,6 +1,7 @@
 import { invokeNative } from "../../../../host/src/native.ts";
 import { createSignal, onCleanup } from "solid-js";
 import type { AgentProfile, HandlerDefinition } from "../../../../ui/src/lib/model";
+import { machines } from "../model/ports";
 
 type Entry = {
   profiles: () => Record<string, AgentProfile>;
@@ -10,12 +11,10 @@ type Entry = {
 const cache = new Map<string, Entry>();
 let listening = false;
 
-/** El perfil de quien todavía no eligió nada: la cara sale del nombre. */
+/** El perfil de quien todavía no eligió nada: sin `icon`, el avatar pinta el respaldo. */
 export const DEFAULT_PROFILE: AgentProfile = {
   display_name: null,
-  body: null,
   background: null,
-  avatar: null,
   veil: 0.82,
   provider: null,
   model: null,
@@ -86,14 +85,18 @@ export function setAgentModel(args: {
   return invokeNative<AgentProfile>("set_agent_model", args);
 }
 
+/**
+ * Nombre visible y velo. El motor todavía pide `body` (la cara de antes, en `profile.json`): va
+ * siempre en `null` porque el ícono vive solo en la declaración (`set_agent_icon`). Cuando el
+ * motor deje de aceptarlo, sale de aquí.
+ */
 export function saveAgentProfile(args: {
   project: string;
   name: string;
   displayName: string | null;
-  body: string | null;
   veil: number;
 }): Promise<AgentProfile> {
-  return invokeNative<AgentProfile>("save_agent_profile", args);
+  return invokeNative<AgentProfile>("save_agent_profile", { ...args, body: null });
 }
 
 export function saveAgentDeclaration(args: {
@@ -120,12 +123,30 @@ export function setAgentHidden(args: {
   return invokeNative<AgentProfile>("set_agent_hidden", args);
 }
 
-export function setAgentAvatar(args: {
-  project: string;
-  name: string;
-  source: string | null;
-}): Promise<AgentProfile> {
-  return invokeNative<AgentProfile>("set_agent_avatar", args);
+/**
+ * El motor escribe el ícono en la declaración del agente (`.agents/agents/<nombre>/agent.json`
+ * → `extensions.danil.icon`); es la única fuente. Lo hace `set_agent_icon` y lo anuncia
+ * `agent_icon_v1`. Un motor que no lo anuncia deja el selector apagado; cuando se actualiza,
+ * funciona sin otra versión (regla 10).
+ */
+export const AGENT_ICON_FEATURE = "agent_icon_v1";
+
+/**
+ * La máquina del agente: la que se nombra (la de su tarea o la del borrador) o, sin ella, la
+ * de la ventana, que es adonde van las demás llamadas de su perfil.
+ */
+function agentMachine(machine: string | null | undefined) {
+  const list = machines();
+  return machine ? list.find((m) => m.id === machine) : (list.find((m) => m.local) ?? list.find((m) => m.active));
+}
+
+/** Si la máquina del agente sabe escribir su ícono. */
+export function agentIconWritable(machine?: string | null): boolean {
+  return agentMachine(machine)?.features?.includes(AGENT_ICON_FEATURE) === true;
+}
+
+export function setAgentIcon(args: { project: string; name: string; icon: string }, machine?: string | null): Promise<HandlerDefinition> {
+  return invokeNative<HandlerDefinition>("set_agent_icon", args, machine ? { headers: { "x-terminus-machine": machine } } : undefined);
 }
 
 export function setAgentBackground(args: {

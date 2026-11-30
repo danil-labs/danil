@@ -14,13 +14,13 @@ import {
 } from "../../../ui/src/lib/sidebarView";
 import { cn } from "../../../ui/src/lib/utils";
 import { ITEM_DE_MENU, Popover, PopoverContent, PopoverTrigger } from "../../../ui/src/Popover";
-import { AstroAvatar } from "../../../features/projects/src/screens/AstroAvatar";
+import { AgentAvatar } from "../../../features/projects/src/screens/AgentAvatar";
 import { FolderSquare } from "../../../features/projects/src/screens/FolderChip";
 import { Pressable } from "../../../ui/src/Pressable";
 
 type SidebarFilterFolder = { id: string; name: string; count: number };
 /** `installed` falso: ya no está instalado, pero tiene tareas. */
-type SidebarFilterAgent = { name: string; installed: boolean; body?: string | null; avatar?: string | null };
+type SidebarFilterAgent = { name: string; installed: boolean; icon?: string | null };
 
 export type SidebarFilterProps = {
   view: SidebarView;
@@ -130,7 +130,7 @@ function SidebarFilterSections(props: SidebarFilterProps) {
                 onSelect={() => set({ agent: a.name })}
                 aside={a.installed ? undefined : t("shell.sidebar.view.agent_uninstalled")}
               >
-                <AstroAvatar name={a.name} body={a.body} avatar={a.avatar} status="asleep" size={14} />
+                <AgentAvatar name={a.name} icon={a.icon} status="asleep" size={14} />
                 <span class="truncate">{a.name}</span>
               </Opcion>
             )}

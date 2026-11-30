@@ -9,7 +9,7 @@ import FolderChip from "./FolderChip";
 import { gitAppearance, RailPull, sessionGitDescription } from "./SessionGit";
 import { WithTaskHoverCard } from "./TaskHoverCardTrigger";
 import { MachineChip } from "../model/ports";
-import { AstroAvatar } from "./AstroAvatar";
+import { AgentAvatar } from "./AgentAvatar";
 import { displayName } from "../queries/profiles";
 import EtapaDeTarea from "./TaskStage";
 import EstadoDeTarea from "./TaskStatus";
@@ -57,7 +57,7 @@ export function createFilaDelRiel(props: SessionsProps, state: SessionsState) {
           <Show when={activeAgent()}>
             {(agent) => (
               <span class="task-card-face" data-session-agent title={nombre(agent())} aria-label={nombre(agent())}>
-                <AstroAvatar name={agent()} status="awake" body={profiles()[agent()]?.body} avatar={profiles()[agent()]?.avatar} size={16} />
+                <AgentAvatar name={agent()} status="awake" icon={profiles()[agent()]?.icon} size={16} />
               </span>
             )}
           </Show>
