@@ -22,12 +22,18 @@ test("el rename devuelve la organización y manda la llave de idempotencia", asy
   assert.equal(t.calls[0].key, "k1");
 });
 
-test("un 501 (ruta aún sin desplegar) es «aún no»: null, sin error", async () => {
-  const t = transport([501, 501, 501, 501, 501, 501, 501, 501, 501, 501, 501, 501, 501, 501, 501, 501, 501, 501, 501, 501, 501, 501, 501, 501, 501, 501, 501, 501, 501, 501]);
-  const api = planOnboarding(t);
-  // Sin esperar el presupuesto entero: basta con que el rechazo final sea 501 → null.
-  const result = await Promise.race([api.renameOrganization("org_a", "X", "k2"), new Promise(r => setTimeout(() => r("timeout"), 25_000))]);
-  assert.equal(result, null);
+test("un 501 (ruta aún sin desplegar) es «aún no»: null enseguida, sin reintentos", async () => {
+  const t = transport([501]);
+  const started = Date.now();
+  assert.equal(await planOnboarding(t).renameOrganization("org_a", "X", "k2"), null);
+  assert.equal(t.calls.length, 1);
+  assert.ok(Date.now() - started < 1000);
+});
+
+test("un 404 en la lista de workspaces es null enseguida", async () => {
+  const t = transport([404]);
+  assert.equal(await planOnboarding(t).workspaces(), null);
+  assert.equal(t.calls.length, 1);
 });
 
 test("un 503 se reintenta con la misma llave y luego responde", async () => {

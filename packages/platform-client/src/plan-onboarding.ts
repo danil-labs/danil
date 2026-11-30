@@ -29,10 +29,13 @@ function sendVia(transport: Transport) {
       return { status: response.status, body: (await response.json().catch(() => null)) as T };
     } catch (error) {
       if (error instanceof EdgeError) {
+        // 404/501: la ruta aún no existe. Se rinde ya (un rechazo que `edgeUntil` no reintenta), sin agotar la paciencia.
+        if (MISSING.has(error.status)) throw { detail: error.code ?? `http_${error.status}`, status: error.status, body: { code: error.code } } satisfies EdgeRefusal;
         const retry = Number(error.retryAfter);
         return { status: error.status, body: { code: error.code } as T, ...(Number.isFinite(retry) && retry >= 0 ? { retry_after_ms: retry * 1000 } : {}) };
       }
-      if (error instanceof DOMException && (error.name === "AbortError" || error.name === "TimeoutError")) throw error;
+      // Solo se corta lo que cortó quien llama; el plazo propio del transporte (TimeoutError) es la red, y se reintenta.
+      if (error instanceof DOMException && error.name === "AbortError") throw error;
       throw { detail: "unavailable" };
     }
   };
