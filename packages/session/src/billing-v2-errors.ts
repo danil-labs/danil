@@ -19,6 +19,10 @@ const CODE_MESSAGES: Record<string, string> = {
   variant_not_sellable: "web.billing_v2.error_not_sellable",
   plan_price_pending: "web.billing_v2.error_not_sellable",
   invalid_request: "web.billing_v2.error_invalid_request",
+  checkout_disabled: "web.billing_v2.error_checkout_disabled",
+  // La organización elegida aún no tiene un workspace accesible (recién comprada o con sus workspaces archivados).
+  workspace_forbidden: "web.billing_v2.error_org_not_ready",
+  workspace_selection_required: "web.billing_v2.error_org_not_ready",
 };
 
 export function billingErrorMessage(error: unknown) {
