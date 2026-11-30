@@ -258,7 +258,7 @@ lleva su comentario allí:
 | Cambiar de proveedor (`provider_handoff_v1`) | `load_session` (con `can_hand_over` y `hand_over_blocked`) | `set_session_provider` (el siguiente turno abre sesión nueva o retoma la aparcada) |
 | Guardar el modelo del chip en la tarea (`session_model_v1`) | — | `set_session_model` (modelo y esfuerzo juntos, solo lo que la persona eligió; el siguiente turno sin modelo sigue con ese) |
 | Almacenamiento por máquina (en Consumos) | `list_workspaces` sin workspace para capacidad; `list_storage` al abrir el detalle del workspace | — |
-| Aviso de disco (`storage.level`, plan «disco lleno» E4) | `list_workspaces` sin workspace de cada máquina encendida, cada minuto con la app activa (`lib/storage.ts` `readStorageLevels`, `ui/StorageNotice.tsx`); nunca una apagada | — |
+| Aviso de disco (`storage_status`, plan «disco lleno» E4) | `list_workspaces` sin workspace de cada máquina encendida, cada minuto con la app activa (`lib/storage.ts` `readStorageLevels`, `ui/StorageNotice.tsx`); nunca una apagada | — |
 | Reloj del turno en curso | `list_live_turns` | — |
 | OpenCode como en la ventana: superficies («OpenCode» con Go, «Modelos gratuitos») y su consentimiento | `list_surfaces`, `consent_text` (el texto y su versión; el sí guardado se lee de `list_workspaces`) | `set_provider_consent` (aceptar o retirar los gratuitos en el workspace; la clave de Go queda en la ventana) |
 | Identidad de agentes | `list_agent_profiles`, `preview_file` | — |
@@ -296,10 +296,11 @@ se muestran separados; un motor sin resumen conserva «capacidad no disponible»
 Las respuestas de un contexto anterior se descartan y una desconexión conserva
 la fecha de los datos anteriores, marcados como desactualizados.
 
-El aviso de disco sale del campo opcional `storage_status` (o `storage` como objeto) de `machine_resources`: `warn`
-es una tarjeta con «×» y las cifras, `critical` la misma sin «×» y `full` además dice en la tarea «Tu máquina no
-tiene espacio. Estamos liberando espacio.» en lugar de los puntos (`ui/chat/TurnStatus.tsx`, `noSpace`). Sin el
-campo no se pinta nada. Un fallo `disk_full` dice esa misma frase (`failureKey`). Contrato y claves en
+El aviso de disco sale del campo opcional `storage_status` de `machine_resources`. `warn` es una tarjeta con «×» y
+las cifras en la pila de avisos (`ui/NoticeStack.tsx`, con `ActivityNotice` y `UpdateNotice`, sin encimarse).
+`critical`, y `full` sin turno vivo, van en el flujo: en el inicio, en las notas de arriba del cuadro; en la tarea,
+junto a las notas de la máquina. Con turno vivo, `full` lo dice `ui/chat/TurnStatus.tsx` (`noSpace`) en lugar de los
+puntos. Sin el campo no se pinta nada. Un fallo `disk_full` dice esa misma frase (`failureKey`). Contrato y claves en
 [docs/API.md](../../../docs/API.md) § «Disco de la máquina».
 
 **Qué enciende la VM.** El relay solo enciende con su lista de intención
