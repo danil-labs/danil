@@ -23,8 +23,9 @@ export function remote(name, task, extra = {}) {
 
 /** The window's own engine, through the simulated IPC. */
 export function local(calls, extra = {}) {
-  const answer = (command, value) => (args) => {
-    calls.push({ command, args });
+  // Con sus opciones: la cabecera `x-terminus-machine` es lo que vería el proxy de Rust.
+  const answer = (command, value) => (args, options) => {
+    calls.push({ command, args, options });
     return typeof value === "function" ? value(args) : value;
   };
   const table = {

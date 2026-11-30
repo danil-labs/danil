@@ -96,7 +96,8 @@ test("one reader and one writer: no per-package or per-name icon logic, no secon
   assert.equal(grep("\\b(AstroAvatar|AgentIcon|BodyPicker|agentLook|agentFace\\(|AGENT_FACE_BODIES)\\b"), "");
   // Ni imagen propia ni el cuerpo del perfil como fuente: el ícono se escribe solo con `set_agent_icon`.
   assert.equal(grep("set_agent_avatar|copy_avatar|setAgentAvatar|profile\\(\\)\\.avatar|\\.body\\b.*agentIcon"), "");
-  assert.equal(grep("invokeNative[^(]*\\(\"set_agent_icon\"").split("\n").length, 1, "one writer");
+  assert.equal(grep("(invokeNative|callEngine)[^(]*\\(\"set_agent_icon\"").split("\n").length, 1, "one writer");
+  assert.equal(grep("invokeNative[^(]*\\(\"set_agent_icon\""), "", "the writer goes through the fleet router, not the raw Tauri invoke");
   // Cada `<AgentAvatar … />` (aunque ocupe varias líneas) recibe solo nombre, estado, tamaño, clase e `icon`.
   const files = execFileSync("git", ["ls-files", "--cached", "--others", "--exclude-standard", "--", "packages", "apps/desktop/src", "apps/mobile/src"], { cwd: REPO, encoding: "utf8" })
     .split("\n").filter((file) => /\.tsx$/.test(file));

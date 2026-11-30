@@ -65,7 +65,7 @@ export function createDockDelRiel(props: SidebarProps, tareas: TareasDelRiel) {
       project,
       roster,
       estados: watchHandlerStatuses(project),
-      perfiles: watchProfiles(project),
+      perfiles: watchProfiles(project, machine || null),
     };
   }));
   // Los agentes del repo `.agents/` del workspace en la cuenta: la lista no depende de que la

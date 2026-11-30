@@ -96,6 +96,7 @@
   "projects.agents.profile_background_none": "No background",
   "projects.agents.profile_background_pick": "Choose image",
   "projects.agents.profile_background_sample": "This is how text reads on top",
+  "projects.agents.profile_background_elsewhere": "Not available on this machine: the agent runs on another one.",
   "projects.agents.profile_delete": "Delete agent",
   "projects.agents.profile_delete_cancel": "Cancel",
   "projects.agents.profile_delete_confirm": "Delete",
