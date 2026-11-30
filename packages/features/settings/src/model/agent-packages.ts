@@ -42,6 +42,18 @@ export const agentLabelKey = (pkg: AgentPackage, name: string) =>
 
 export const PACKAGES_MANIFEST_PATH = ".agents/paquetes.json";
 export const agentFilePath = (agent: string) => `.agents/agents/${agent}/agent.md`;
+/** La configuración del agente (`create-agent` SPEC § 7.12): su ícono va en `extensions.danil.icon`. */
+export const agentConfigPath = (agent: string) => `.agents/agents/${agent}/agent.json`;
+
+/** El `extensions.danil.icon` de un `agent.json`, tal cual (la librería lo resuelve al pintar); uno ilegible no trae ícono. */
+export function agentConfigIcon(text: string | null | undefined): string | null {
+  try {
+    const icon = (JSON.parse(text ?? "") as { extensions?: { danil?: { icon?: unknown } } } | null)?.extensions?.danil?.icon;
+    return typeof icon === "string" && icon.trim() ? icon.trim() : null;
+  } catch {
+    return null;
+  }
+}
 
 export type InstalledEntry = { version: string | null; agents: string[] };
 
@@ -168,8 +180,11 @@ export function packageAgentNames(row: PackageRow, machine: readonly MachinePack
 /** La fila de un paquete antes de leer el repo (o si no se puede): lo de su plantilla. */
 export const templateRow = (pkg: AgentPackage): PackageRow => ({ pkg, state: { kind: "not_installed" }, paths: [] });
 
-/** Un agente del repo `.agents/` del workspace en la cuenta y el paquete que lo trajo (`null`: propio). */
-export type RepoAgent = { name: string; package: string | null };
+/**
+ * Un agente del repo `.agents/` del workspace en la cuenta, el paquete que lo trajo (`null`: propio) y
+ * el ícono que declara su `agent.json` (`extensions.danil.icon`; `null` si no declara o no se leyó).
+ */
+export type RepoAgent = { name: string; package: string | null; icon?: string | null };
 
 /**
  * Todos los agentes del repo `.agents/` (`.agents/agents/<nombre>/agent.md`), con el paquete que
@@ -282,6 +297,16 @@ function resolveLevels<T>(entries: readonly LeveledAgent<T>[]) {
     shown.push({ winner, losers });
   }
   return shown;
+}
+
+/**
+ * El ícono de un agente, una sola regla para el riel, la vista del agente y Configuración: el que
+ * devuelve el motor (`icon`, de su `agent.json`) y, si el motor no lo trae (sin máquina, o un motor que
+ * aún no lo manda), el que declara el mismo `agent.json` en el repo `.agents/` de la cuenta. Ese repo es
+ * del workspace: no cuenta para un agente de repo o de proyecto con el mismo nombre.
+ */
+export function declaredIcon(engine: string | null | undefined, account: string | null | undefined, origin: AgentOrigin | null): string | null {
+  return engine || (origin === "repo" || origin === "project" ? null : account || null);
 }
 
 /** Un agente tal como lo pintan las listas: lo que dio la máquina (`item`) o, si solo está en la cuenta, `null`. */

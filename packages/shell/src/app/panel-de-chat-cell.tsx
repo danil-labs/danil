@@ -59,7 +59,7 @@ export function createPanelDeChatCell(deps: PanelDeChatCellDeps) {
     inline?: boolean;
   }) => {
     const estado = estadoDePanelDeChat(pp);
-    const { visualWorkspace, claveDelHilo, esperandoAqui, proyectoDeLaCelda, clavePanel, estadoDelTrabajo, refreshWork, delegation, delegationData, delegatedRows, delegatedList, coordinatingTask, recuperable, origenArchivada, esRepositorio, encargadoDeLaCelda, bloqueoDeTraspaso, motivoDeTraspaso, identidadVisualDeLaCelda, estadoDelEncargado, profiles, cellProfile, declared, viewingProfile, setViewingProfile, lecturaDeLaCelda, preguntasDeLaCelda, vistaDeLaCelda, mensajes, historialAnteriorEnReposo, soloPorSerAnterior, seguirConElAgente } = estado;
+    const { iconoDeLaCelda, iconoDe, visualWorkspace, claveDelHilo, esperandoAqui, proyectoDeLaCelda, clavePanel, estadoDelTrabajo, refreshWork, delegation, delegationData, delegatedRows, delegatedList, coordinatingTask, recuperable, origenArchivada, esRepositorio, encargadoDeLaCelda, bloqueoDeTraspaso, motivoDeTraspaso, identidadVisualDeLaCelda, estadoDelEncargado, cellProfile, declared, viewingProfile, setViewingProfile, lecturaDeLaCelda, preguntasDeLaCelda, vistaDeLaCelda, mensajes, historialAnteriorEnReposo, soloPorSerAnterior, seguirConElAgente } = estado;
     const ubicacion = pp.inline ? undefined : ubicacionDePanelDeChat(pp, estado);
     const inline = pp.inline ? createInlineComposer(inlineDeps, { session: () => pp.sesion ?? "", project: () => proyectoDeLaCelda()?.id ?? pp.proyecto ?? "", msgs: mensajes }) : null;
     const chatElement = (
@@ -169,9 +169,9 @@ export function createPanelDeChatCell(deps: PanelDeChatCellDeps) {
         chatName={filaDe(pp.sesion ?? "")?.agent_thread
           ? t("projects.threads.heading", { name: displayName(identidadVisualDeLaCelda() ?? "", cellProfile()), title: threadTitle(filaDe(pp.sesion ?? "")) })
           : displayName(identidadVisualDeLaCelda() ?? "", cellProfile())}
-        chatIcon={cellProfile().icon}
+        chatIcon={iconoDeLaCelda()}
         chatDescription={declared()?.description}
-        iconOf={(name) => profiles()[name]?.icon}
+        iconOf={iconoDe}
         onOpenProfile={() => setViewingProfile(true)}
         /* Que el hilo viene, no que no hay: sin esto el chat lee el vacío en
            vuelo como conversación nueva y salta al fondo (#315). Va por

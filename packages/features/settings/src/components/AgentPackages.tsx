@@ -8,6 +8,7 @@ import { SettingsRow, SettingsSection } from "../../../../ui/src/SettingsLayout"
 import {
   AGENT_PACKAGES,
   agentLabelKey,
+  declaredIcon,
   installedSkills,
   installGate,
   packageAgentNames,
@@ -21,6 +22,7 @@ import {
 } from "../model/agent-packages";
 import type { PiezasDeAjustes } from "../model/features-port";
 import type { AgentPackagesState } from "../queries/agent-packages-store";
+import { accountAgentIcon } from "../queries/agent-packages";
 
 const NOTICE_KEYS = {
   not_yet: "settings.agent_packages.notice.not_yet",
@@ -113,6 +115,7 @@ export default function AgentPackages(props: { state: AgentPackagesState; piezas
 }
 
 function PackageDetail(props: { row: PackageRow; state: AgentPackagesState; piezas: PiezasDeAjustes; machine: readonly MachinePackageAgent[]; onAgentProfile?: (name: string) => void; onClose: () => void }) {
+  const accountIcon = (name: string) => accountAgentIcon(props.state.view(), name);
   const installed = () => props.row.state.kind === "installed";
   const listed = (name: string) => props.machine.some((agent) => agent.name === name);
   return <DialogContent class="max-w-[560px]" aria-describedby="agent-package-detail">
@@ -128,7 +131,7 @@ function PackageDetail(props: { row: PackageRow; state: AgentPackagesState; piez
       <For each={packageAgentNames(props.row, props.machine)}>{name => {
         const skills = () => installed() ? installedSkills(props.row.paths, name) : [];
         return <SettingsRow role="listitem" data-package-agent={name}
-          lead={<props.piezas.AgentAvatar name={name} icon={props.machine.find((agent) => agent.name === name)?.icon} status="awake" size={32} />}
+          lead={<props.piezas.AgentAvatar name={name} icon={declaredIcon(props.machine.find((agent) => agent.name === name)?.icon, accountIcon(name), "workspace")} status="awake" size={32} />}
           label={<span class="flex min-w-0 items-center gap-2"><span class="truncate">{agentName(props.row.pkg, name)}</span><span class="text-caption text-neutral-500">@{name}</span></span>}
           description={
             <span class="grid gap-1">

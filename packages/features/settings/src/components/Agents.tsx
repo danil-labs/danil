@@ -18,9 +18,9 @@ import AgentPackages from "./AgentPackages";
 import { createAgentPackages } from "../queries/agent-packages-store";
 import { createWorkspaceRole } from "../queries/workspace-role";
 import { resolveAccountGroup } from "../model/account-plan";
-import { agentEntryKey, agentLabelKey, agentOrigin, agentProject, AGENT_PACKAGES, agentShadowedBy, describeAlsoIn, isKnownPackage, packageMarkKey, resolveAgentsInContext, type AgentOrigin, type LeveledAgent, type MachinePackageAgent, type MergedAgent } from "../model/agent-packages";
+import { agentEntryKey, agentLabelKey, agentOrigin, declaredIcon, agentProject, AGENT_PACKAGES, agentShadowedBy, describeAlsoIn, isKnownPackage, packageMarkKey, resolveAgentsInContext, type AgentOrigin, type LeveledAgent, type MachinePackageAgent, type MergedAgent } from "../model/agent-packages";
 import type { SesionesDeAjustes } from "../model/sessions-port";
-import type { PackagesScope } from "../queries/agent-packages";
+import { accountAgentIcon, type PackagesScope } from "../queries/agent-packages";
 import { SettingsPanel, SettingsRow, SettingsSection } from "../../../../ui/src/SettingsLayout";
 
 /**
@@ -100,6 +100,7 @@ export default function Agents(props: {
     return { context: g.context_id, workspace, role: role(), send: (context, method, path, body, key) => r.sessions.send(context, method, path, body, key) };
   }, null, { equals: (a, b) => a?.context === b?.context && a?.workspace === b?.workspace && a?.role === b?.role });
   const packages = createAgentPackages(scope);
+  const accountIcon = (name: string) => accountAgentIcon(packages.view(), name);
   /** Los agentes de un paquete que la máquina ya lista: también salen en el detalle de su tarjeta, con «Abrir perfil». */
   const [machinePackageAgents, setMachinePackageAgents] = createSignal<readonly MachinePackageAgent[]>([]);
   /**
@@ -215,7 +216,7 @@ export default function Agents(props: {
       <Show when={ready() && !merged().length && !error()}><EmptyState title={t("settings.agents.own_empty")} /></Show>
       <div role="list">
         <For each={shownMachine()}>{entry => <SettingsRow role="listitem" data-agent-entry={entry.name} data-agent-origin={entry.origin ?? undefined}
-          lead={<AgentAvatar name={entry.name} icon={entry.row.profile.icon} status="awake" size={36} />}
+          lead={<AgentAvatar name={entry.name} icon={declaredIcon(entry.row.profile.icon, accountIcon(entry.name), entry.origin)} status="awake" size={36} />}
           label={
             <span class="flex min-w-0 items-center gap-2">
               <span class="truncate">{displayName(entry.name, entry.row.profile)}</span>
@@ -233,7 +234,7 @@ export default function Agents(props: {
           </Show>
         </SettingsRow>}</For>
         <For each={shownAccount()}>{entry => <SettingsRow role="listitem" data-account-agent={entry.name} data-agent-entry={entry.name} data-agent-origin="workspace"
-          lead={<AgentAvatar name={entry.name} status="asleep" size={36} />}
+          lead={<AgentAvatar name={entry.name} icon={declaredIcon(null, accountIcon(entry.name), "workspace")} status="asleep" size={36} />}
           label={
             <span class="flex min-w-0 items-center gap-2">
               <span class="truncate">{repoAgentLabel(entry.name, entry.package)}</span>

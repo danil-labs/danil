@@ -6,6 +6,8 @@ import {
 } from "../../../../platform-client/src/workspace-agents.ts";
 import {
   AGENT_PACKAGES,
+  agentConfigIcon,
+  agentConfigPath,
   agentDescription,
   agentFilePath,
   detectPackage,
@@ -38,6 +40,11 @@ export type PackagesView =
   | { kind: "forbidden"; code: string }
   | { kind: "error"; code: string };
 
+/** El ícono que declara el `agent.json` de un agente del repo `.agents/` de la cuenta (`null` si no hay o no se leyó). */
+export function accountAgentIcon(view: PackagesView | null | undefined, name: string): string | null {
+  return view?.kind === "ready" ? view.agents.find((agent) => agent.name === name)?.icon ?? null : null;
+}
+
 /** El árbol `.agents/` del workspace y, si está, su manifiesto; un manifiesto que no se pudo leer es `not_yet`. */
 export async function loadAgentPackages(scope: PackagesScope, catalog: readonly AgentPackage[] = AGENT_PACKAGES): Promise<PackagesView> {
   const tree = await workspaceAgentsFiles(scope.send, scope.context, scope.workspace);
@@ -55,7 +62,14 @@ export async function loadAgentPackages(scope: PackagesScope, catalog: readonly 
   }
   const manifest = readPackagesManifest(manifestText);
   const rows = catalog.map((pkg) => ({ pkg, state: detectPackage(pkg, paths, manifest), paths }));
-  return { kind: "ready", rows, agents: repoAgents(paths, rows, manifest) };
+  // El ícono de cada agente sale de su `agent.json` (`extensions.danil.icon`): sin máquina, es lo único
+  // que dice qué cara lleva. Uno que no se lee queda sin ícono (el respaldo), no detiene la lista.
+  const agents = await Promise.all(repoAgents(paths, rows, manifest).map(async (agent) => {
+    if (!paths.includes(agentConfigPath(agent.name))) return { ...agent, icon: null };
+    const read = await readWorkspaceAgentsFile(scope.send, scope.context, scope.workspace, agentConfigPath(agent.name)).catch(() => null);
+    return { ...agent, icon: read?.kind === "ok" ? agentConfigIcon(read.value) : null };
+  }));
+  return { kind: "ready", rows, agents };
 }
 
 /** Las descripciones de los `agent.md` pedidos (solo al abrir el detalle). Una que no se lee queda `null`. */
