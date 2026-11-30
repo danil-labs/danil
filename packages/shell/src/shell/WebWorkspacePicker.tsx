@@ -66,8 +66,10 @@ export function WebWorkspacePicker(props: { picker: WorkspacePicker; fromHarness
   };
   const nothing = () => !!data.latest && !sections().ready.length && !sections().pending.length && !sections().createFirst.length;
   const [naming, setNaming] = createSignal<string>();
-  const [firstName, setFirstName] = createSignal("");
   const [notice, setNotice] = createSignal("");
+  /** La lista se pinta solo con algo dentro: carga, avisos, errores o filas (si no, quedaba una franja vacía). */
+  const hasList = () => (!data.latest && data.loading) || !!notice() || !!error() || !!catalogError() || !nothing();
+  const [firstName, setFirstName] = createSignal("");
   // Una llave ASCII por intento (nunca el nombre: `Headers` rechaza «—», emoji o CJK); reintentar el mismo nombre la reusa.
   let attemptKey = crypto.randomUUID();
   const editName = (value: string) => { setFirstName(value); attemptKey = crypto.randomUUID(); };
@@ -126,7 +128,8 @@ export function WebWorkspacePicker(props: { picker: WorkspacePicker; fromHarness
     <Show when={!(nothing() && freeOnly())} fallback={<p role="status" class="m-0 border-b border-border px-3 py-3 text-ui text-neutral-700" data-picker-free-desk="">{t("onboarding.free_empty.body")}</p>}>
       <p class="m-0 border-b border-border px-3 py-2.5 text-label font-semibold">{t("shell.workspaces.add")}</p>
     </Show>
-    <div class="max-h-64 space-y-2 overflow-y-auto p-3">
+    <Show when={hasList()}>
+    <div class="max-h-64 space-y-2 overflow-y-auto p-3" data-picker-list="">
       <Show when={!data.latest && data.loading}>
         <div class="animate-pulse space-y-2" role="status" aria-label={t("shell.workspaces.danil_loading")}>
           <For each={[0, 1]}>{() => <div class="space-y-1">
@@ -208,7 +211,9 @@ export function WebWorkspacePicker(props: { picker: WorkspacePicker; fromHarness
         </section>
       }</For>
     </div>
-    <div class="border-t border-border p-2">
+    </Show>
+    {/* Sin lista, el encabezado ya trae su borde inferior: no se pinta otro encima. */}
+    <div class={cn("p-2", hasList() && "border-t border-border")}>
       <Pressable role="menuitem" data-create-workspace={freeOnly() ? undefined : ""} data-hire-plan={freeOnly() ? "" : undefined} disabled={busy()} class={cn(RAIL_MENU_ITEM, "flex items-center gap-2")} onClick={() => { props.close(); void openCreateWorkspace(); }}>
         <FolderPlus size={15} aria-hidden="true" />
         <span>{t(freeOnly() ? "shell.workspaces.hire_plan" : "shell.workspaces.create")}<small class="block text-caption text-neutral-500">{t("shell.workspaces.create_subtitle")}</small></span>

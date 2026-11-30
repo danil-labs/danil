@@ -46,12 +46,14 @@ test("el «+» de la web: Free sin máquina, de pago sin workspace y org bloquea
     assert.equal(host.querySelector("[data-create-workspace]"), null, "sin «Crear workspace»");
     assert.equal(host.querySelector("[data-picker-state], [data-picker-organization], [data-picker-create-first]"), null, "sin filas de organización");
     assert.ok(!host.textContent.includes("Cuenta de Alejandro"), "su cuenta personal no aparece");
+    assert.equal(host.querySelector("[data-picker-list]"), null, "sin filas no se pinta la lista (no queda una franja vacía entre bordes)");
     dispose();
   }
   // Organización de pago sin workspace (owner): «Crear tu primer workspace» ahí; y «Crear workspace» (no «Contratar»).
   {
     const { host, dispose } = await view(fakePicker([org({ org: "org_team", organization: "Equipo", plan: "team", role: "owner" })]));
     assert.ok(host.querySelector('[data-picker-create-first="org_team"]'));
+    assert.ok(host.querySelector("[data-picker-list]"), "con filas, la lista sí");
     assert.ok(host.querySelector("[data-create-workspace]"));
     assert.equal(host.querySelector("[data-hire-plan], [data-picker-free-desk]"), null);
     dispose();
