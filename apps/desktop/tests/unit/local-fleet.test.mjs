@@ -6,8 +6,8 @@
  */
 import assert from "node:assert/strict";
 import test from "node:test";
-import { engine } from "../helpers/fake-relay.mjs";
 import { HOME, localNewTask, open, row, until, VM, write } from "../helpers/desktop-account.mjs";
+import { engine } from "../helpers/fake-relay.mjs";
 import { sleep } from "../helpers/jsdom-app.mjs";
 
 const VMID = "wsl:x";
@@ -129,7 +129,7 @@ test("5. From signed in to local: the window's own name goes back to this comput
   const before = sockets(f);
   state.status = SIGNED_OUT;
   app.w.dispatchEvent(new app.w.CustomEvent("harness:workspace"));
-  assert.ok(await until(() => !own().includes("Macbook m4") && /Esta (Mac|computadora)/.test(own())), own());
+  assert.ok(await until(() => !own().includes("Macbook m4") && /Esta máquina/.test(own())), own());
   assert.ok(doc.querySelector('[data-sesion="wsl:x~t1"]'), "the VM's task is still there");
   await sleep(500);
   assert.equal(sockets(f), before, "no relay session after signing out");

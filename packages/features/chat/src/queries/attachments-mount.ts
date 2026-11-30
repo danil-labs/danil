@@ -9,7 +9,7 @@ import { claveDe, prosaDe } from "../../../../ui/src/Failure";
 import { type Session } from "../model/transcript.ts";
 import { TRANSPORTE } from "./sleepSession.ts";
 import { batch, createEffect, on, onCleanup, onMount, type Accessor, type Setter } from "solid-js";
-import type { ComposerPort, ContextSourcePort, CreateBatchDelivery, Hilo, ListaBastaPort, ProjectsPort, ReconciliarPort, ScopedReadErrorSetter, SessionRow, Startup, WorkspaceContextPort, createThreadsStore } from "./types.ts";
+import type { ComposerPort, ContextSourcePort, CreateBatchDelivery, Hilo, ListaBastaPort, ProjectsPort, ReadErrorToken, ReconciliarPort, ScopedReadErrorSetter, SessionRow, Startup, WorkspaceContextPort, createThreadsStore } from "./types.ts";
 import type { createTabs } from "../../../../ui/src/lib/tabs.ts";
 import type { createAttachments } from "./attachments.ts";
 import type { createResyncCommands } from "./resync-commands.ts";
@@ -80,11 +80,16 @@ export function createAttachmentsMount(deps: AttachmentsMountDeps) {
     // `list_workspaces` y el arranque la confirma al llegar (`early-startup.ts`).
     let arranqueLlego = false;
     let aplicadaDeLista: Startup | null = null;
+    // El token de la lectura de arranque en vuelo; la lista lo muda al workspace que abre.
+    let startupRead: { token: ReadErrorToken } | null = null;
     void callEngine<Startup>("list_workspaces").then((lista) => {
       if (arranqueLlego || workspaceRequest !== 0 || bloqueo()) return;
       if (!listaBasta(lista)) return;
       aplicadaDeLista = lista;
-      return aplicar(lista);
+      const aplicada = aplicar(lista);
+      // `aplicar` muda de workspace y limpia los errores antes de su primer `await`.
+      if (startupRead) startupRead.token = setStartupReadError.rescope(startupRead.token);
+      return aplicada;
     }).catch(() => {
       // Sin lista se espera al arranque, como antes: su error es el que se pinta.
     });
@@ -93,7 +98,8 @@ export function createAttachmentsMount(deps: AttachmentsMountDeps) {
     // en una medición— y el primer intento de la ventana se pasa del plazo:
     // la app abría a medias y no se recuperaba sola.
     const arrancar = async (quedan: number) => {
-      const readToken = setStartupReadError.begin();
+      const read = { token: setStartupReadError.begin() };
+      startupRead = read;
       try {
         const a = await callEngine<Startup>("workspaces_startup");
         arranqueLlego = true;
@@ -108,7 +114,7 @@ export function createAttachmentsMount(deps: AttachmentsMountDeps) {
           return;
         }
         if (workspaceRequest !== 0) return;
-        setStartupReadError.setFor(readToken, null);
+        setStartupReadError.setFor(read.token, null);
         // Lo que la lista ya pintó se queda si el arranque dice lo mismo:
         // volver a aplicar cerraría la tarea que la persona ya abrió.
         if (reconciliar(aplicadaDeLista, a) === "nada") return;
@@ -120,7 +126,7 @@ export function createAttachmentsMount(deps: AttachmentsMountDeps) {
           return;
         }
         // Una máquina apagada tiene su indicador; al conectarse trae sus workspaces.
-        if (!asleep(e) && !isNoMachines()) setStartupReadError.setFor(readToken, prosaDe(e));
+        if (!asleep(e) && !isNoMachines()) setStartupReadError.setFor(read.token, prosaDe(e));
         // La lista ya abrió la ventana: se dice el error y no se vacía lo que se está usando.
         if (aplicadaDeLista) return;
         if (enCache()) {
