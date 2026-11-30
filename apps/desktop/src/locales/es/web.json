@@ -312,5 +312,6 @@
   "web.plan_welcome.done_title": "Todo listo",
   "web.plan_welcome.done_lead": "Entra a Danil y te mostramos lo que hay en tu nuevo espacio.",
   "web.plan_welcome.look_around": "Vamos a echar un vistazo",
-  "web.plan_welcome.open_app": "Ir a Danil"
+  "web.plan_welcome.open_app": "Ir a Danil",
+  "web.plan_welcome.workspace_soon": "Muy pronto podrás crear tu workspace desde aquí. Mientras tanto, entra a Danil."
 }

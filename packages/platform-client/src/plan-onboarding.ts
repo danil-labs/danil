@@ -10,13 +10,28 @@ export type PlanWorkspace = { id: string; name?: string; org?: string; engine_wo
 const PATIENCE_MS = 20_000;
 const MISSING = new Set([404, 501]);
 const statusOf = (error: unknown) => (error as Partial<EdgeRefusal> | null)?.status;
+const detailOf = (error: unknown) => (error as Partial<EdgeRefusal> | null)?.detail;
+
+/** El `send` de `edgeUntil`: la web lo arma desde su transporte de cookie (`sendVia`); Desk usa el de su sesión. */
+export type EdgeSend = <T>(method: EdgeMethod, path: string, body?: unknown, key?: string) => Promise<EdgeReply<T>>;
+
+/**
+ * «Crear el workspace todavía no se puede aquí» (regla 10): la ruta aún no existe (404/501) o el borde todavía no deja
+ * crearlo desde esta sesión (403 `workspace_selection_required`, `workspace_forbidden`, `carrier_not_allowed`). La
+ * pantalla dice «pronto»; cuando el borde lo permita, el mismo botón funciona sin otro despliegue.
+ */
+export function workspaceCreationNotYet(error: unknown): boolean {
+  const status = statusOf(error);
+  if (status !== undefined && MISSING.has(status)) return true;
+  return status === 403 && ["workspace_selection_required", "workspace_forbidden", "carrier_not_allowed"].includes(String(detailOf(error)));
+}
 
 /**
  * El transporte de cookie de la web (`edgeTransport`) como `send` de `edgeUntil`: así los reintentos, la espera de
  * `Retry-After` y la llave de idempotencia son los de siempre (regla 10), no unos hechos a mano aquí. Un `EdgeError`
  * vuelve a ser una respuesta con su status; la red caída es `unavailable`, que `edgeUntil` reintenta.
  */
-function sendVia(transport: Transport) {
+function sendVia(transport: Transport): EdgeSend {
   return async <T>(method: EdgeMethod, path: string, body?: unknown, key?: string): Promise<EdgeReply<T>> => {
     const relative = path.replace(/^\/v1\//, "");
     const init: RequestInit = {
@@ -29,8 +44,6 @@ function sendVia(transport: Transport) {
       return { status: response.status, body: (await response.json().catch(() => null)) as T };
     } catch (error) {
       if (error instanceof EdgeError) {
-        // 404/501: la ruta aún no existe. Se rinde ya (un rechazo que `edgeUntil` no reintenta), sin agotar la paciencia.
-        if (MISSING.has(error.status)) throw { detail: error.code ?? `http_${error.status}`, status: error.status, body: { code: error.code } } satisfies EdgeRefusal;
         const retry = Number(error.retryAfter);
         return { status: error.status, body: { code: error.code } as T, ...(Number.isFinite(retry) && retry >= 0 ? { retry_after_ms: retry * 1000 } : {}) };
       }
@@ -52,7 +65,20 @@ function sendVia(transport: Transport) {
  * `edgeUntil` y, agotada la paciencia, el fallo llega a la pantalla para que lo muestre y deje reintentar.
  */
 export function planOnboarding(transport: Transport) {
-  const send = sendVia(transport);
+  return planOnboardingVia(sendVia(transport));
+}
+
+/** Lo mismo sobre un `send` cualquiera (Desk: el de la sesión de esa organización). */
+export function planOnboardingVia(raw: EdgeSend) {
+  // 404/501: la ruta aún no existe. Se rinde ya (un rechazo que `edgeUntil` no reintenta), sin agotar la paciencia.
+  const send: EdgeSend = async <T>(method: EdgeMethod, path: string, body?: unknown, key?: string) => {
+    const reply = await raw<T>(method, path, body, key);
+    if (MISSING.has(reply.status)) {
+      const code = (reply.body as { code?: unknown } | null)?.code;
+      throw { detail: typeof code === "string" ? code : `http_${reply.status}`, status: reply.status, body: reply.body } satisfies EdgeRefusal;
+    }
+    return reply;
+  };
   const until = <T>(method: EdgeMethod, path: string, body: unknown, key?: string) =>
     edgeUntil<T>(method, path, body, { idempotencyKey: key, retryBudgetMs: PATIENCE_MS }, { send });
   return {

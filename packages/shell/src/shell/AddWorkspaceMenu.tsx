@@ -21,6 +21,7 @@ import { SessionAddStep } from "./SessionAddMenu";
 import type { sessionRail } from "./session-groups";
 import { openRequestedSessionMenu } from "./session-menu-open";
 import { WebWorkspacePicker } from "./WebWorkspacePicker";
+import { freeOnlyGroups, sessionDestination } from "./session-rail-view";
 
 import type { RailWorkspaceTarget } from "./remove-rail-workspace";
 
@@ -73,8 +74,14 @@ export default function AddWorkspaceMenu(props: {
     const state = waiting();
     return state ? t("shell.workspaces.add_hidden_state", { state: props.labelOf(state) }) : t("shell.workspaces.add");
   };
-  /** Crear un workspace es elegir un plan (Pro personal o Team, una organización nueva): hace falta una sesión. */
-  const canCreate = () => !!props.sessions.groups()?.some((group) => !group.empty_reason);
+  /** Crear un workspace (o contratar un plan) es elegir Pro o Team en `/billing?create=1`: hace falta una sesión. */
+  const canCreate = () => !!props.sessions.groups()?.length;
+  /**
+   * Regla 11 (2026-11-30): Free (todas sus organizaciones son Free) no ve «Crear workspace» sino «Contratar un plan»
+   * (mismo destino) y, sin nada que agregar, ni siquiera «Agregar workspace»: solo el mensaje de Danil Desk.
+   */
+  const freeOnly = () => freeOnlyGroups(props.sessions.groups());
+  const freeNothing = () => freeOnly() && !(props.sessions.groups() ?? []).some((group) => ["workspaces", "admit", "create_first"].includes(sessionDestination(group)));
   const entry = cn(RAIL_MENU_ITEM, "flex items-center gap-2");
   return <>
     <AccountReturnFeedback sessions={props.sessions} onOpen={props.onOpen} />
@@ -89,14 +96,16 @@ export default function AddWorkspaceMenu(props: {
         <Show when={step() === "menu"} fallback={picker
           ? <WebWorkspacePicker picker={picker} fromHarness={fromHarness()} onHarnessAttempt={() => setFromHarness(null)} close={close} add={addPicked} />
           : <SessionAddStep sessions={props.sessions} context={context()} query={query()} onQuery={setQuery} onClose={close} onOpen={props.onOpen} onConnect={connect} />}>
-          <Pressable role="menuitem" class={entry} data-add-danil-step="" onClick={add}>
-            <LogIn size={15} aria-hidden="true" />
-            <span>{t("shell.workspaces.add_danil")}<small class="block text-caption text-neutral-500">{t("shell.workspaces.add_subtitle")}</small></span>
-          </Pressable>
+          <Show when={!freeNothing()} fallback={<p role="status" class="m-0 px-2 py-2 text-ui text-neutral-700" data-free-desk="">{t("onboarding.free_empty.body")}</p>}>
+            <Pressable role="menuitem" class={entry} data-add-danil-step="" onClick={add}>
+              <LogIn size={15} aria-hidden="true" />
+              <span>{t("shell.workspaces.add_danil")}<small class="block text-caption text-neutral-500">{t("shell.workspaces.add_subtitle")}</small></span>
+            </Pressable>
+          </Show>
           <Show when={canCreate()}>
-            <Pressable role="menuitem" class={entry} data-create-workspace="" onClick={() => { close(); void openCreateWorkspace(); }}>
+            <Pressable role="menuitem" class={entry} data-create-workspace={freeOnly() ? undefined : ""} data-hire-plan={freeOnly() ? "" : undefined} onClick={() => { close(); void openCreateWorkspace(); }}>
               <FolderPlus size={15} aria-hidden="true" />
-              <span>{t("shell.workspaces.create")}<small class="block text-caption text-neutral-500">{t("shell.workspaces.create_subtitle")}</small></span>
+              <span>{t(freeOnly() ? "shell.workspaces.hire_plan" : "shell.workspaces.create")}<small class="block text-caption text-neutral-500">{t("shell.workspaces.create_subtitle")}</small></span>
             </Pressable>
           </Show>
           <Show when={props.hidden.length}>

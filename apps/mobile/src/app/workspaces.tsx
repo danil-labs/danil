@@ -77,7 +77,8 @@ export default function Workspaces() {
         {list.length ? <GroupFooter>{t("workspaces.count_note")}</GroupFooter> : <GroupFooter>{t("workspaces.empty_desk")}</GroupFooter>}
         <View style={{ height: 20 }} />
         <Group>
-          <ListRow testID="create-workspace" icon={{ name: "plus", color: "#2563eb" }} title={t("workspaces.create")} subtitle={t("workspaces.create_subtitle")} chevron onPress={createWorkspace} />
+          {/* Regla 11: sin workspaces (Free sin máquina) no hay «Crear workspace»: solo contratar un plan. */}
+          <ListRow testID={list.length ? "create-workspace" : "hire-plan"} icon={{ name: "plus", color: "#2563eb" }} title={t(list.length ? "workspaces.create" : "workspaces.hire_plan")} subtitle={t("workspaces.create_subtitle")} chevron onPress={createWorkspace} />
         </Group>
         {MANAGE ? (
           <>
