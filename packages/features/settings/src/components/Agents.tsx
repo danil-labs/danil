@@ -217,7 +217,7 @@ export default function Agents(props: {
           </Show>
         </SettingsRow>}</For>
         <For each={shownAccount()}>{item => <SettingsRow role="listitem" data-account-agent={item.name} data-agent-entry={item.name} data-agent-origin="workspace"
-          lead={<AstroAvatar name={item.name} body={item.package ? `${item.package}-${item.name}` : undefined} status="asleep" size={36} />}
+          lead={<AstroAvatar name={item.name} pkg={item.package} status="asleep" size={36} />}
           label={
             <span class="flex min-w-0 items-center gap-2">
               <span class="truncate">{repoAgentLabel(item.name, item.package)}</span>

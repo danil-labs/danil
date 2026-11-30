@@ -1,5 +1,5 @@
 import { TEXT } from "@terminus/design";
-import { useLocalSearchParams } from "expo-router";
+import { Stack, useLocalSearchParams } from "expo-router";
 import { useEffect, useMemo, useSyncExternalStore } from "react";
 import { ScrollView, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -70,6 +70,7 @@ export default function AgentPackagesScreen() {
 
   return (
     <View style={{ flex: 1, backgroundColor: pageColor(theme) }}>
+      <Stack.Screen options={{ title: t("agent_packages.open", { name: row?.name ?? workspace ?? "" }) }} />
       <NavBar back={t("profile.title")} />
       <ScrollView contentContainerStyle={{ paddingBottom: insets.bottom + 32 }}>
         <LargeTitle note={row?.name}>{t("agent_packages.title")}</LargeTitle>

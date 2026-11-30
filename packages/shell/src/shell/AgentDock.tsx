@@ -142,6 +142,7 @@ export default function AgentDock(props: {
                             name={agent().name}
                             status={agent().status ?? "asleep"}
                             body={props.profileOf?.(agent().name)?.body}
+                            pkg={agent().package}
                             avatar={props.profileOf?.(agent().name)?.avatar}
                             size={24}
                           />
