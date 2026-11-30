@@ -53,6 +53,22 @@ importan los módulos de dominio desde `queries/` (R12 = 0).
 | `GET /v1/identity/sessions/catalog` | `fetchSessionsCatalog` (por `danil_edge_fetch`) | `src/identity.ts`: 95-102 |
 | `GET /v1/identity/csrf`, `GET /v1/identity/login`, `GET /v1/identity/me`, `POST /v1/identity/logout` | `edgeTransport` (`mutation`), `edgeIdentity` (`loginUrl`, `me`, `logout`) | `src/edge.ts`: 62-67, 96-115 |
 
+#### Compra y bienvenida (`src/plan-onboarding.ts`, `src/identity.ts`)
+
+Rutas que consume el flujo de planes (2026-11-30). Las de identity las construye Billing (Neon) y **todavía pueden
+no existir**: el cliente tolera 404/501/503 y la red (regla 10) y el front funciona sin ellas.
+
+| Método y ruta | Función | Estado | Tolerancia |
+|---|---|---|---|
+| `POST /v1/identity/organizations/{org}/name` `{ name }` + `Idempotency-Key` → `200 { organization: { id, name } }` | `planOnboarding().renameOrganization` (`src/plan-onboarding.ts`) | Propuesto (Billing) | `null` si no existe: la organización queda con el nombre provisional «Nueva organización» |
+| `GET /v1/identity/me` → `welcome_seen_at: string \| null` (opcional) | `me` (`src/identity.ts`) | Propuesto (Billing) | Sin el campo, la guía se recuerda en `localStorage` por persona |
+| `POST /v1/identity/me/welcome` + `Idempotency-Key` → `200 { welcome_seen_at }` | `postWelcomeSeen` (`src/identity.ts`) | Propuesto (Billing) | Se reintenta en la siguiente carga; nunca bloquea |
+| `GET /v1/workspaces` | `planOnboarding().workspaces` | Construido | `null` con 403 (organización recién comprada sin membresía), 404/501/503 o la red |
+| `POST /v1/workspaces` `{ name, placement: { kind: "organization_machine" } }` + `Idempotency-Key` | `planOnboarding().createWorkspace` | Construido para `desk`/`harness_bff`; `web_cookie` pedido a workspaces | Error → «No pudimos crear el workspace todavía», con reintento |
+
+El checkout de Team (`POST /v1/billing/checkout-sessions`, `intent: "new_organization"`) manda el nombre provisional
+`PROVISIONAL_ORGANIZATION_NAME` (`packages/session/src/organization-naming.ts`); el real se pide después de pagar.
+
 `SESSION_ROUTES` (`src/identity.ts:105-110`) y `SHARED_SESSION_READS` (`src/identity.ts:113`: `me` y
 `sessions/catalog`) marcan qué rutas no son de una organización y cuáles se comparten en una carga.
 El selector tolerante de organización vive en `src/organizations.ts` (`createOrganizationSelection`,

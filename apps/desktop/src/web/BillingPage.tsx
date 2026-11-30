@@ -20,6 +20,9 @@ import type { WebSessionDeployment } from "../../../../packages/session/src/sess
 import CheckoutReturn from "./CheckoutReturn";
 import { BILLING_RETURN_KEY, checkoutReturn } from "./billing-v2-return";
 import { organizationMachine } from "./window-billing";
+import PlanWelcome from "../../../../packages/features/onboarding/src/screens/PlanWelcome";
+import { planOnboarding } from "../../../../packages/platform-client/src/plan-onboarding.ts";
+import { organizationNamingPending, settleOrganizationNaming } from "../../../../packages/session/src/organization-naming";
 import "./phrases";
 
 declare const __DANIL_WEB_RELAY_ORIGINS__: string[];
@@ -146,6 +149,7 @@ function BillingPage(props: { options: WebSessionDeployment }) {
     return current?.items.find(org => org.id === current.active);
   };
   const personApi = billingV2(transport, null);
+  const welcomeApi = planOnboarding(transport);
   const identifiedProfile = () => profile.error ? null : profile();
   const isPersonal = (org: { id: string; plan?: string }) => {
     const type = identifiedProfile()?.organizations.find(item => item.id === org.id)?.type;
@@ -193,9 +197,17 @@ function BillingPage(props: { options: WebSessionDeployment }) {
             <Show when={ready()} fallback={<Show when={orgError()} fallback={<BillingLoading />}>
               <BillingNotice urgent message={t("web.billing_v2.error")} onRetry={retryOrganizations} />
             </Show>}>{current =>
-              <Show when={!returning} fallback={<section class="mx-auto grid w-full max-w-md gap-4 rounded-2xl border border-border bg-surface p-6 sm:my-10">
+              <Show when={!returning} fallback={<section class="mx-auto grid w-full max-w-xl gap-4 sm:my-10">
                 <CheckoutReturn api={personApi} onActive={select} machine={machine} plan={id => billingV2(transport, id).organization()}
-                  confirmation={{ app: home, billing: billingHref(), desk: fromDesk }} />
+                  confirmation={{ app: home, billing: billingHref(), desk: fromDesk }}
+                  welcome={info => {
+                    // Regla 5: una organización Team nueva se compró con nombre provisional; se pregunta ahora.
+                    const naming = organizationNamingPending(info().checkoutId);
+                    return <PlanWelcome organizationId={info().organizationId} plan={info().plan ?? (naming ? "team" : undefined)} machine={info().machine}
+                      needsName={naming} api={welcomeApi} app={home} desk={fromDesk}
+                      onNamed={() => { settleOrganizationNaming(info().checkoutId); void selection.load(); }}
+                      onLeave={() => { settleOrganizationNaming(info().checkoutId); sessionStorage.removeItem(BILLING_RETURN_KEY); }} />;
+                  }} />
               </section>}>
               <Show when={current().error && !current().busy}><BillingNotice urgent message={t("web.billing_v2.error")} onRetry={() => { setAttemptedPersonal(undefined); setAttemptedRequested(undefined); void selection.load(); }} /></Show>
               <Show when={current().busy && !creating}><BillingLoading /></Show>

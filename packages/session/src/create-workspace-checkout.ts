@@ -1,6 +1,7 @@
 import type { billingV2 } from "../../platform-client/src/treasury.ts";
 import { billingFingerprint, bindCreationCheckout, creationKey } from "./billing-v2-idempotency.ts";
 import { waitForPaymentUrl } from "./billing-v2-return.ts";
+import { PROVISIONAL_ORGANIZATION_NAME, rememberOrganizationNaming } from "./organization-naming.ts";
 
 type Api = Pick<ReturnType<typeof billingV2>, "checkout" | "createOrganization" | "checkoutStatus">;
 type Storage = Pick<globalThis.Storage, "getItem" | "setItem" | "removeItem">;
@@ -8,9 +9,10 @@ type Storage = Pick<globalThis.Storage, "getItem" | "setItem" | "removeItem">;
 /**
  * Lo que eligió la persona en «Crear workspace». Pro es su workspace personal: se contrata sobre su organización
  * personal (`intent: "upgrade"`). Team es una organización de equipo nueva (D-P15, `intent: "new_organization"`)
- * con su nombre; `variant: "business"` solo si eligió Business en «Elige tu tipo».
+ * que se compra con un nombre provisional: el real se pide después de pagar (regla 5). `variant: "business"` solo
+ * si eligió Business en «Elige tu tipo».
  */
-export type WorkspacePlan = { plan: "pro" } | { plan: "team"; name: string; variant?: string };
+export type WorkspacePlan = { plan: "pro" } | { plan: "team"; variant?: string };
 
 export type WorkspaceCheckoutInput = {
   choice: WorkspacePlan;
@@ -22,6 +24,8 @@ export type WorkspaceCheckoutInput = {
   storage: Storage;
   signal: AbortSignal;
   preparing: () => void;
+  /** Por defecto `rememberOrganizationNaming` (localStorage); las pruebas lo sustituyen. */
+  naming?: (checkoutId: string) => void;
 };
 
 /**
@@ -45,11 +49,12 @@ export async function startWorkspaceCheckout(api: Api, input: WorkspaceCheckoutI
     storage.removeItem(storageKey);
     return { url, checkoutId: created.checkout_id };
   }
-  const name = choice.name.trim();
+  const name = PROVISIONAL_ORGANIZATION_NAME;
   const key = await creationKey(storage, choice.variant ?? "team", version, name, code);
   signal.throwIfAborted();
   const created = await api.createOrganization("team", version, name, key, choice.variant, code);
   bindCreationCheckout(storage, key, created.checkout_id);
+  (input.naming ?? rememberOrganizationNaming)(created.checkout_id);
   const url = await waitForPaymentUrl(created, () => api.checkoutStatus(created.checkout_id, signal), signal, input.preparing);
   return { url, checkoutId: created.checkout_id };
 }

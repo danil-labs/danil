@@ -1,6 +1,6 @@
 import type { edgeTransport } from "./edge.ts";
 import { z } from "zod";
-import { edgeUntil, type Patience } from "./client.ts";
+import { edgeFetch, edgeUntil, type Patience } from "./client.ts";
 import type {
   Balance, Catalog, Checkout, CheckoutStatusActive, CheckoutStatusNotActive, OrganizationBilling, PortalSession, Purchase, TransactionPage,
 } from "./generated/billing.ts";
@@ -126,4 +126,18 @@ export function scopedCreditsRead(transport: ReturnType<typeof edgeTransport>, n
       return pending;
     },
   };
+}
+
+/**
+ * El plan de la organización activa (`GET /v1/billing/organization`, `plan_key`), con una sola llamada: para
+ * elegir qué mensaje se muestra, no para decidir permisos (R15). `null` si no responde o no se entiende.
+ */
+export async function fetchActivePlanKey(transport = edgeFetch): Promise<string | null> {
+  try {
+    const reply = await transport<unknown>("GET", "/v1/billing/organization");
+    const plan = reply.status === 200 ? (reply.body as { plan_key?: unknown } | null)?.plan_key : undefined;
+    return typeof plan === "string" && plan ? plan : null;
+  } catch {
+    return null;
+  }
 }

@@ -806,6 +806,7 @@ const steps = [
   ["The platform session always uses cookies, CSRF and a configured edge", process.execPath, ["--test", "--experimental-strip-types", join(root, "tests/unit/web-platform-session.test.ts")], root],
   ["The entry serves assets and closes every retired proxy", process.execPath, ["--test", join(root, "alpha-entry/worker.test.mjs")], root],
   ["The first-run account choice is remembered", process.execPath, ["--test", "--experimental-strip-types", join(root, "tests/unit/account-welcome.test.ts")]],
+  ["The first-time welcome tour is shown once per person (server, with local fallback)", process.execPath, ["--test", "--experimental-strip-types", join(root, "tests/unit/welcome-tour.test.ts")]],
   ["The alpha entry closes all routes that migrated to platform", process.execPath, ["--test", join(root, "tests/unit/alpha-entry-service.test.mjs")], root],
   ["On desktop account keys go through the engine and the notice uploads only the chosen ones", process.execPath, ["--test", "--test-force-exit", join(root, "tests/unit/desktop-account-credentials.test.mjs")], root],
   ["unknownCommand recognizes only the pinned command-not-found transport error", process.execPath, ["--test", "--experimental-strip-types", join(root, "tests/unit/error-code.test.ts")], root],

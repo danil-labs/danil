@@ -1,8 +1,6 @@
 import { createEffect, createResource, createSignal, For, onCleanup, Show, untrack } from "solid-js";
 import { t } from "../../ui/src/lib/i18n";
 import { Button } from "../../ui/src/Button";
-import { Input } from "../../ui/src/Input";
-import { SettingsRow } from "../../features/settings/src/index";
 import type { billingV2 } from "../../platform-client/src/treasury";
 import { rememberBillingReturn } from "../../platform-client/src/billing-route";
 import { PlatformSessionError } from "./platform-session";
@@ -23,8 +21,9 @@ const transient = (error: unknown) => !(error instanceof PlatformSessionError) |
  * «Crear workspace» (el «+» del riel, en web, `/m` y Desk): crear un workspace es elegir un plan.
  * - **Pro**: el workspace personal, sobre la organización personal (`checkout`, `intent: "upgrade"`). No se ofrece si
  *   la organización personal ya tiene un plan de pago, y no aparece si no se conoce la organización personal.
- * - **Team**: una organización de equipo nueva (D-P15, `createOrganization`, `intent: "new_organization"`) con su
- *   nombre y «Elige tu tipo» (Team por defecto, sin paquete; o Business, con los agentes de negocio).
+ * - **Team**: una organización de equipo nueva (D-P15, `createOrganization`, `intent: "new_organization"`) con
+ *   «Elige tu tipo» (Team por defecto, sin paquete; o Business, con los agentes de negocio). Su nombre NO se pide
+ *   aquí: se pregunta después de pagar (regla 5; `organization-naming.ts`).
  * Ambos aceptan código promocional y llevan al checkout de Stripe. El diseño es el de `/billing`.
  */
 export default function CreateWorkspacePlan(props: { api: Api; context: string; personalPlan?: string; selectPersonal?: () => Promise<void>; initialPromotion?: string }) {
@@ -34,7 +33,6 @@ export default function CreateWorkspacePlan(props: { api: Api; context: string; 
   const [catalog, { refetch }] = createResource(() => api.catalog());
   const [chosen, setChosen] = createSignal<Choice>();
   const [variant, setVariant] = createSignal<string>();
-  const [name, setName] = createSignal("");
   const [promotion, setPromotion] = createSignal(props.initialPromotion ?? "");
   const [promotionInvalid, setPromotionInvalid] = createSignal(false);
   const [busy, setBusy] = createSignal(false);
@@ -59,7 +57,7 @@ export default function CreateWorkspacePlan(props: { api: Api; context: string; 
   };
   const selected = () => plans().find(item => item.id === chosen());
   const team = () => chosen() === "team";
-  const ready = () => !!selected() && (!team() || !!name().trim());
+  const ready = () => !!selected();
 
   async function submit() {
     const option = selected();
@@ -70,7 +68,7 @@ export default function CreateWorkspacePlan(props: { api: Api; context: string; 
     try {
       if (option.id === "pro") await props.selectPersonal?.();
       const { url, checkoutId } = await startWorkspaceCheckout(api, {
-        choice: option.id === "pro" ? { plan: "pro" } : { plan: "team", name: name(), variant: variant() },
+        choice: option.id === "pro" ? { plan: "pro" } : { plan: "team", variant: variant() },
         version: data.catalog_version, promotion: promotion(), context: props.context,
         storage: sessionStorage, signal, preparing: () => setPreparing(true),
       });
@@ -113,9 +111,6 @@ export default function CreateWorkspacePlan(props: { api: Api; context: string; 
                 <Show when={option().price}>{price => <p class="m-0 text-body text-neutral-700">{displayMoney(price())} MXN / {t("web.billing_v2.month")}</p>}</Show>
                 <Show when={team()}>
                   <p role="status" class="m-0 text-ui text-neutral-500">{t("web.billing_v2.new_org_note")}</p>
-                  <SettingsRow label={<label for="create-workspace-org-name">{t("web.billing_v2.org_name")}</label>}>
-                    <Input id="create-workspace-org-name" value={name()} disabled={busy()} autocomplete="organization" onInput={event => setName(event.currentTarget.value)} />
-                  </SettingsRow>
                   <Show when={option().types.length}>
                     <PlanTypePicker plan={option().id} types={option().types} value={variant()} disabled={busy()} onPick={setVariant} />
                   </Show>
