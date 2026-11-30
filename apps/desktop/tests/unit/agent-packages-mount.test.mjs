@@ -79,15 +79,22 @@ test("an installed Business package shows Installed and its agents are workspace
   assert.equal(doc.querySelector('[data-testid="agent-package-install"]'), null, "no install button once installed");
   assert.ok(row.textContent.includes("@ventas"), "the card lists its agents");
   await sleep(100);
-  // Agentes del workspace como cualquier otro (Alejandro, 2026-11-30): sin máquina, salen del repo de la cuenta, con su marca.
+  // Agentes del workspace como cualquier otro (Alejandro, 2026-11-30): sin máquina, salen del repo de la cuenta, con su marca y sin pastilla de nivel.
   assert.ok(await until(() => doc.querySelectorAll('[aria-labelledby="agents-own"] [data-account-agent]').length === AGENTS.length), "package agents are listed in «Agentes del workspace»");
   assert.equal(doc.querySelectorAll('[aria-labelledby="agents-own"] [data-agent-package-mark="business"]').length, AGENTS.length, "each one carries its package mark");
-  assert.equal(doc.querySelectorAll('[aria-labelledby="agents-own"] [data-agent-origin-badge="workspace"]').length, AGENTS.length, "and its level: Workspace");
+  assert.equal(doc.querySelectorAll('[aria-labelledby="agents-own"] [data-agent-origin-badge]').length, 0, "no visible origin badge in Settings");
+  assert.equal(doc.querySelectorAll('[aria-labelledby="agents-own"] [data-agent-origin="workspace"]').length, AGENTS.length, "origin stays tracked as data attribute");
   assert.equal(doc.body.textContent.includes("Todavía no tienes agentes propios"), false, "no empty state with package agents");
   const toggle = doc.querySelector('[data-rail-section-toggle="agents"][aria-expanded="false"]');
   if (toggle) toggle.click();
   assert.ok(await until(() => doc.querySelectorAll('[data-dock-agent][data-dock-package="business"]').length === AGENTS.length), "«Tus agentes» lists them from the account with their mark");
-  assert.equal(doc.querySelectorAll('[data-dock-agent] [data-dock-origin="workspace"]').length, AGENTS.length, "with their level in the rail");
+  assert.equal(doc.querySelectorAll('[data-dock-agent][data-dock-origin="workspace"]').length, AGENTS.length, "origin stays tracked on the card");
+  assert.equal(doc.querySelectorAll('[data-dock-agent] [data-dock-origin]').length, 0, "no visible Workspace badge in the rail");
+  const dockTexts = [...doc.querySelectorAll('[data-dock-agent]')].map((el) => el.textContent);
+  for (const label of ["Ventas", "Dirección", "Diseño", "Finanzas", "RRHH"]) {
+    assert.ok(dockTexts.some((txt) => txt.includes(label)), `«Tus agentes» shows display name ${label}`);
+  }
+  assert.ok(dockTexts.every((txt) => !txt.includes("Workspace")), "no card renders the Workspace badge text");
   assert.equal(state.agentReads, 0, "agent.md files are not read until the detail opens");
   const detail = [...row.querySelectorAll("button")].find((b) => b.textContent.trim() === "Ver detalle");
   detail.click();
@@ -205,7 +212,7 @@ for (const [label, files] of [
     const { app, doc } = await openDeskAgents(`agent-packages-desk-${label.replace(/\W+/g, "-")}`, files);
     t.after(() => app.w.dispatchEvent(new app.w.Event("pagehide")));
     const own = doc.querySelector('[aria-labelledby="agents-own"]');
-    assert.ok(own.textContent.includes("ventas"), "the package agent is a normal workspace agent");
+    assert.ok(own.querySelector('[data-agent-entry="ventas"]')?.textContent.includes("Ventas"), "the package agent renders with its localized display name");
     assert.ok(own.querySelector('[data-agent-package-mark="business"]'), "with its package mark");
     assert.equal(own.querySelectorAll("[data-account-agent]").length, 0, "the machine lists it: no duplicate from the account");
     const card = doc.querySelector('[data-agent-package="business"]');

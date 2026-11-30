@@ -19,6 +19,7 @@ export function SidebarCard(props: {
   class?: string;
   "data-sidebar-card"?: string;
   "data-dock-agent"?: string;
+  "data-dock-origin"?: string;
   "data-dock-package"?: string;
   "data-sidebar-project"?: string;
 }) {
@@ -31,6 +32,7 @@ export function SidebarCard(props: {
       title={props.titleAttr}
       data-sidebar-card={props["data-sidebar-card"] ?? ""}
       data-dock-agent={props["data-dock-agent"]}
+      data-dock-origin={props["data-dock-origin"]}
       data-dock-package={props["data-dock-package"]}
       data-sidebar-project={props["data-sidebar-project"]}
       class={cn(

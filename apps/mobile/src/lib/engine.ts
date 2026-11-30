@@ -306,9 +306,10 @@ export async function snapshotOf(host: Host, workspace: string): Promise<HostSna
       const listed = (agents.agents ?? []).filter((agent) => project || agent.own_scope?.kind === "workspace");
       const faces = listed.map((agent) => {
         const profile = profiles[agent.name];
+        const declared = "icon" in agent && typeof (agent as { icon?: unknown }).icon === "string" ? (agent as { icon: string }).icon : null;
         return {
           ...agent,
-          icon: profile?.icon ?? null,
+          icon: profile?.icon ?? declared ?? null,
           displayName: profile?.display_name?.trim() || null,
           workspace: agent.own_scope?.kind === "workspace",
         };

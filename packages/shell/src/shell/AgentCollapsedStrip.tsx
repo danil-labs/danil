@@ -27,6 +27,7 @@ export function AgentCollapsedStrip(props: {
   agents: DockAgent[];
   foldersOf: (name: string) => DockFolder[];
   currentFolder: string | null;
+  loading?: boolean;
   onTalk: (project: string, name: string) => void;
 }) {
   const visible = createMemo(() =>
@@ -35,7 +36,7 @@ export function AgentCollapsedStrip(props: {
   const label = (agent: DockAgent) => agent.displayName || agent.name;
   const destination = (name: string) => agentFolder(props.foldersOf(name).map((folder) => folder.id), props.currentFolder) ?? "";
   return (
-    <Show when={visible().length > 0}>
+    <Show when={!props.loading && visible().length > 0}>
       <div class="flex shrink-0 items-center" data-agent-collapsed-strip="">
         <For each={visible()}>
           {(agent) => (

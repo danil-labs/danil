@@ -40,7 +40,7 @@ test("«Tus agentes»: workspace only without a project; folder A's repo «venta
   t.after(() => app.w.dispatchEvent(new app.w.Event("pagehide")));
   const doc = app.w.document;
   const faces = () => [...doc.querySelectorAll("[data-dock-agent]")];
-  const shown = () => faces().map((f) => `${f.dataset.dockAgent}:${f.querySelector("[data-dock-origin]")?.dataset.dockOrigin ?? "?"}`).sort();
+  const shown = () => faces().map((f) => `${f.dataset.dockAgent}:${f.dataset.dockOrigin ?? "?"}`).sort();
   const working = (name) => /Trabajando/.test(faces().find((f) => f.dataset.dockAgent === name)?.getAttribute("aria-label") ?? "");
   const open = async (folder) => {
     assert.ok(await until(() => doc.querySelector(`[data-folder-group="${folder}"] [data-folder-open]`)), `folder ${folder} has its header`);

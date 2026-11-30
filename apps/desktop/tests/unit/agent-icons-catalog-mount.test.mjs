@@ -71,11 +71,12 @@ test("without a machine, every agent paints the icon its agent.json declares: th
   assert.ok(unknown?.astro && !unknown.face && unknown.icon !== "no-existe", "an id the library does not have gets the fallback");
   assert.deepEqual([...new Set(configReads)].sort(), Object.keys(CONFIG).sort(), "each agent.json is read once per load, only where it exists");
 
-  // La página de cada agente (la de la captura): la misma cara que su fila.
+  // La página de cada agente (la de la captura): la misma cara que su fila y su nombre visible.
+  const LABELS = { direccion: "Dirección", diseno: "Diseño", finanzas: "Finanzas", rh: "RRHH", ventas: "Ventas" };
   for (const [name, icon] of Object.entries(ICONS)) {
     doc.querySelector(`[data-dock-agent="${name}"]`).click();
     const header = () => doc.querySelector("[data-agent-page] header");
-    assert.ok(await until(() => header()?.textContent.includes(name) && painted(header())?.face === icon), `${name}: ${icon} on its page`);
+    assert.ok(await until(() => header()?.textContent.includes(LABELS[name]) && painted(header())?.face === icon), `${name} (${LABELS[name]}): ${icon} on its page`);
   }
 
   // Configuración › Agentes y skills: las filas de la cuenta, con el mismo componente.

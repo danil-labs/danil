@@ -3,6 +3,7 @@ import {
   acquireAgentPackages,
   agentEntryKey,
   describeAlsoIn,
+  packageAgentLabelKey,
   packageMarkKey,
   type AgentPackagesController,
   type AgentPackagesSnapshot,
@@ -62,10 +63,17 @@ export const agentListKey = (agent: Pick<Agent, "origin" | "name" | "project">) 
 
 const originLabel = (origin: NonNullable<Agent["origin"]>) => t(`agents.origin.${origin}`);
 
-/** Su nivel para la tarjeta («Workspace · Danil Business»); `null` sin nivel conocido. */
+/** Nombre visible de un agente: perfil personalizado, etiqueta de su paquete conocido o su nombre técnico. */
+export function agentDisplayName(agent: Pick<Agent, "name" | "displayName" | "package">): string {
+  const custom = agent.displayName?.trim();
+  if (custom) return custom;
+  const key = packageAgentLabelKey(agent.package, agent.name);
+  return key && hasKey(key) ? t(key) : agent.name;
+}
+
+/** Su marca de paquete («Danil Business») si pertenece a uno; el nivel no se muestra como etiqueta de clase. */
 export function agentLevelText(agent: Pick<Agent, "origin" | "package">): string | null {
-  if (!agent.origin) return null;
-  return [originLabel(agent.origin), packageMark(agent.package)].filter(Boolean).join(" · ");
+  return packageMark(agent.package);
 }
 
 /** Lo que dice la tarjeta bajo el nombre: aún sin sincronizar, lo mismo que la ventana. */
