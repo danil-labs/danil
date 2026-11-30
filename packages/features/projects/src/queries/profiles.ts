@@ -1,14 +1,19 @@
 import { invokeNative } from "../../../../host/src/native.ts";
 import { createSignal, onCleanup } from "solid-js";
 import type { AgentProfile, HandlerDefinition } from "../../../../ui/src/lib/model";
-import { machines } from "../model/ports";
+import { machines } from "../model/ports.ts";
 
 type Entry = {
+  project: string;
+  /** La máquina del agente; `null` es la de la ventana (sin cabecera, como las demás llamadas de su perfil). */
+  machine: string | null;
   profiles: () => Record<string, AgentProfile>;
   setProfiles: (p: Record<string, AgentProfile>) => void;
   refs: number;
 };
+/** Una lectura por proyecto y máquina, como `watchRoster`: la misma carpeta en dos máquinas son dos agentes. */
 const cache = new Map<string, Entry>();
+const keyOf = (project: string, machine: string | null) => (machine ? `${project}@${machine}` : project);
 let listening = false;
 
 /** El perfil de quien todavía no eligió nada: sin `icon`, el avatar pinta el respaldo. */
@@ -22,12 +27,16 @@ export const DEFAULT_PROFILE: AgentProfile = {
   hidden: false,
 };
 
-async function reload(project: string) {
-  const entry = cache.get(project);
+async function reload(key: string) {
+  const entry = cache.get(key);
   if (!entry) return;
   try {
     entry.setProfiles(
-      await invokeNative<Record<string, AgentProfile>>("list_agent_profiles", { project }),
+      await invokeNative<Record<string, AgentProfile>>(
+        "list_agent_profiles",
+        { project: entry.project },
+        entry.machine ? { headers: { "x-terminus-machine": entry.machine } } : undefined,
+      ),
     );
   } catch {
     // Una lectura fallida deja el último perfil conocido: mejor una cara vieja
@@ -39,29 +48,32 @@ function ensureListener() {
   if (listening) return;
   listening = true;
   window.addEventListener("harness:profiles", () => {
-    for (const project of cache.keys()) void reload(project);
+    for (const key of cache.keys()) void reload(key);
   });
 }
 
 /**
- * La apariencia de los encargados de un proyecto. Cuatro vistas miran la misma
- * y comparten una sola lectura: sin el recuento de referencias, cerrar una
- * dejaría a las otras sin recarga.
+ * La apariencia de los encargados de un proyecto en una máquina. Cuatro vistas
+ * miran la misma y comparten una sola lectura: sin el recuento de referencias,
+ * cerrar una dejaría a las otras sin recarga. `machine` es la del agente (la de
+ * su tarea o la del borrador): sin ella, la lectura va a la de la ventana y un
+ * ícono guardado en otra máquina no se repinta.
  */
-export function watchProfiles(project: string) {
+export function watchProfiles(project: string, machine: string | null = null) {
   ensureListener();
-  let entry = cache.get(project);
+  const key = keyOf(project, machine);
+  let entry = cache.get(key);
   if (!entry) {
     const [profiles, setProfiles] = createSignal<Record<string, AgentProfile>>({});
-    entry = { profiles, setProfiles, refs: 0 };
-    cache.set(project, entry);
-    void reload(project);
+    entry = { project, machine, profiles, setProfiles, refs: 0 };
+    cache.set(key, entry);
+    void reload(key);
   }
   entry.refs++;
   const held = entry;
   onCleanup(() => {
     held.refs--;
-    if (held.refs <= 0) cache.delete(project);
+    if (held.refs <= 0) cache.delete(key);
   });
   return entry.profiles;
 }
