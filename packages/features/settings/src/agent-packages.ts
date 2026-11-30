@@ -4,11 +4,14 @@
  * Solid y la ventana). Nada de aquí importa un framework ni el DOM.
  */
 export {
+  agentConfigIcon,
+  agentConfigPath,
   agentEntryKey,
   agentLabelKey,
   agentOrigin,
   agentProject,
   agentShadowedBy,
+  declaredIcon,
   describeAlsoIn,
   packageMarkKey,
   agentsOf,
@@ -30,6 +33,7 @@ export {
   type RepoAgent,
 } from "./model/agent-packages.ts";
 export type { PackagesScope, PackagesView } from "./queries/agent-packages.ts";
+export { accountAgentIcon } from "./queries/agent-packages.ts";
 export {
   acquireAgentPackages,
   agentPackagesController,

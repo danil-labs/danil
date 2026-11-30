@@ -43,7 +43,7 @@ import type {
 } from "@terminus/protocol";
 import { type HistoryRead, readDetailText, readVisualHtml, type VisualPart, type VisualWhole, VISUAL_FILE, VISUAL_TREE } from "@terminus/chat";
 import { readTreeFile, sessionModelArgs, type TreePart } from "@terminus/protocol";
-import { agentEntryKey, agentOrigin, agentProject, agentShadowedBy, resolveAgentsInContext, winnersIn, type AgentOrigin, type LeveledAgent, type RepoAgent } from "../../../../packages/features/settings/src/agent-packages.ts";
+import { agentEntryKey, agentOrigin, agentProject, agentShadowedBy, declaredIcon, resolveAgentsInContext, winnersIn, type AgentOrigin, type LeveledAgent, type RepoAgent } from "../../../../packages/features/settings/src/agent-packages.ts";
 import { arrangeSpaces, spaceOrder, type AccountWorkspace, groupWorkspaces, linkedAttention, onlyLinked, registryProjects, withRegistry } from "@terminus/computers";
 import {
   ATTACHMENT_MIMES,
@@ -387,6 +387,8 @@ export function agentsInContext(agents: readonly Agent[], repo: readonly RepoAge
     package: entry.package,
     project: entry.project,
     pendingSync: entry.pendingSync,
+    // El del motor y, sin él (sin máquina o un motor que aún no lo manda), el de su `agent.json` en la cuenta.
+    icon: declaredIcon(entry.item?.icon, repo.find((agent) => agent.name === entry.name)?.icon, entry.origin),
     ...(entry.alsoIn.length ? { alsoIn: entry.alsoIn } : {}),
   }));
 }

@@ -66,11 +66,11 @@ export function createPanelDeChatParts(deps: PanelDeChatPartsDeps) {
     /** El proyecto de esa tarea. `null` en la ventana en blanco, que no tiene. */
     proyecto?: string | null;
     soloLectura?: boolean;
-  }, { proyectoDeLaCelda, estadoDelEncargado, cellProfile, chatBackground, setViewingProfile, handlerPolicy }: ReturnType<typeof estadoDePanelDeChat>) => (e: Accessor<HandlerDefinition>) => (
+  }, { proyectoDeLaCelda, estadoDelEncargado, cellProfile, iconoDeLaCelda, chatBackground, setViewingProfile, handlerPolicy }: ReturnType<typeof estadoDePanelDeChat>) => (e: Accessor<HandlerDefinition>) => (
         <LazyPart><AgentProfile
           project={proyectoDeLaCelda()?.id ?? ""} createFreeRouterConsent={createFreeRouterConsent}
           agent={e()}
-          profile={cellProfile()}
+          profile={{ ...cellProfile(), icon: iconoDeLaCelda() }}
           handlerPolicy={handlerPolicy()}
           packageMark={packageMark(e().package)}
           machine={pp.sesion ? filaDe(pp.sesion)?.machine : (draftMachine() ?? (capabilities().nativeWindow ? null : rememberedRunOn(workspaceActivo())))}
