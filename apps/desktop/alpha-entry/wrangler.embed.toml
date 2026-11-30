@@ -1,0 +1,24 @@
+name = "danil-embed"
+main = "worker.mjs"
+account_id = "e1f9a060a59fa8a648440321571892de"
+compatibility_date = "2026-10-01"
+workers_dev = false
+preview_urls = false
+
+[[routes]]
+pattern = "embed.danil.ai"
+custom_domain = true
+
+[observability]
+enabled = true
+
+[vars]
+ENTRY_HOST = "embed.danil.ai"
+EMBED_FRAME_ANCESTORS = "https://bitrix24.danil.ai https://bitrix24-preview.danil-ai.workers.dev https://*.bitrix24.mx https://*.bitrix24.com https://*.bitrix24.es https://*.bitrix24.eu https://*.bitrix24.de https://*.bitrix24.fr https://*.bitrix24.it https://*.bitrix24.pl https://*.bitrix24.pt https://*.bitrix24.com.br"
+
+[assets]
+directory = "../dist-web"
+binding = "TERMINUS_WEB"
+run_worker_first = true
+not_found_handling = "single-page-application"
+html_handling = "auto-trailing-slash"

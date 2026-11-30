@@ -2,7 +2,9 @@ import type { WorkspaceAddLink } from "./workspace-add-link.ts";
 import { z } from "zod";
 import { isPaidPlanKey } from "../../host/src/platform.ts";
 import { planOnboarding } from "../../platform-client/src/plan-onboarding.ts";
-import type { EdgeTransport } from "../../platform-client/src/edge.ts";
+import { EdgeError, type EdgeTransport } from "../../platform-client/src/edge.ts";
+import { isEmbedHost } from "../../platform-client/src/embed-auth.ts";
+import { workspacesPagePath } from "../../platform-client/src/workspaces.ts";
 import { workspaceId } from "./platform-workspaces.ts";
 
 const id = z.string().min(1);
@@ -88,8 +90,104 @@ function organizationName(org: string, name: string | null | undefined) {
 
 export function webWorkspacePicker(transport: EdgeTransport, options: { details?: OrganizationDetails; store: Storage; takeHarnessWorkspace?: () => WorkspaceAddLink | null; connect?: () => Promise<void>; signIn?: (organization: string) => void }) {
   const subscribers = new Set<() => void>();
+  async function catalogFromSessions() {
+    const body = (await (await transport.call("identity/sessions")).json()) as {
+      items?: Array<{
+        session_id?: string;
+        sub?: string;
+        email?: string | null;
+        contexts?: Array<{
+          context_id?: string | null;
+          org?: string;
+          org_name?: string | null;
+          plan?: string | null;
+          role?: string | null;
+          personal?: boolean;
+          status?: string | null;
+        }>;
+      }>;
+    };
+    const rows: PickerRow[] = [];
+    const organizations: PickerOrg[] = [];
+    let partial = false;
+    for (const f of Array.isArray(body?.items) ? body.items : []) {
+      if (!f.session_id || !f.sub) continue;
+      for (const c of Array.isArray(f.contexts) ? f.contexts : []) {
+        if (!c.org) continue;
+        const more = options.details?.(f.session_id, c.org);
+        const contextId = c.context_id ?? null;
+        let listed: Array<{ account_id: string; engine_workspace_id?: string | null; name: string }> | null = null;
+        if (contextId) {
+          try {
+            const acc: Array<{ account_id: string; engine_workspace_id?: string | null; name: string }> = [];
+            const seen = new Set<string>();
+            let cursor: string | null = null;
+            do {
+              const path = workspacesPagePath(cursor).replace(/^\/v1\//, "");
+              const page = (await (await transport.call(path, { headers: { "X-Danil-Session": contextId } })).json()) as {
+                items?: Array<{ id?: unknown; name?: unknown; engine_workspace_id?: unknown }>;
+                next_cursor?: unknown;
+              };
+              for (const item of Array.isArray(page?.items) ? page.items : []) {
+                const parsedId = workspaceId.safeParse(item?.id);
+                if (!parsedId.success) continue;
+                acc.push({
+                  account_id: parsedId.data,
+                  engine_workspace_id: typeof item?.engine_workspace_id === "string" ? item.engine_workspace_id : null,
+                  name: typeof item?.name === "string" && item.name ? item.name : parsedId.data,
+                });
+              }
+              cursor = typeof page?.next_cursor === "string" && page.next_cursor ? page.next_cursor : null;
+              if (cursor && seen.has(cursor)) break;
+              if (cursor) seen.add(cursor);
+            } while (cursor);
+            listed = acc;
+          } catch {
+            partial = true;
+          }
+        }
+        const state: PickerOrg["catalog_state"] = !listed ? "unavailable" : listed.length > 0 ? "listed" : "empty";
+        organizations.push({
+          session: f.session_id,
+          sub: f.sub,
+          email: f.email ?? "",
+          org: c.org,
+          organization: organizationName(c.org, c.org_name),
+          context: contextId,
+          admission_required: !contextId,
+          catalog_state: state,
+          plan: c.plan ?? more?.plan ?? null,
+          role: c.role ?? more?.role ?? null,
+          personal: c.personal ?? more?.personal,
+          status: c.status ?? more?.status ?? null,
+        });
+        if (contextId && listed) {
+          for (const w of listed) {
+            rows.push({
+              ...w,
+              context: contextId,
+              session: f.session_id,
+              sub: f.sub,
+              org: c.org,
+              organization: organizationName(c.org, c.org_name),
+              email: f.email ?? "",
+            });
+          }
+        }
+      }
+    }
+    return { rows, organizations, partial };
+  }
   async function catalog() {
-    const body = directory.parse(await (await transport.call("identity/sessions/catalog")).json());
+    if (isEmbedHost()) return catalogFromSessions();
+    let rawBody: unknown;
+    try {
+      rawBody = await (await transport.call("identity/sessions/catalog")).json();
+    } catch (error) {
+      if (error instanceof EdgeError && error.status === 403) return catalogFromSessions();
+      throw error;
+    }
+    const body = directory.parse(rawBody);
     const rows: PickerRow[] = [];
     const organizations: PickerOrg[] = [];
     const seen = new Set<string>();

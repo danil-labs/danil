@@ -15,9 +15,9 @@ export function signInError(search: string): string {
 export function WorkosAuthPage(props: {
   loginUrl: string;
   error: string;
-  onLogin?: () => void;
+  onLogin?: (e: MouseEvent) => void;
   otherOrgUrl?: string;
-  onOtherOrg?: () => void;
+  onOtherOrg?: (e: MouseEvent) => void;
 }) {
   document.title = "Danil";
   return (

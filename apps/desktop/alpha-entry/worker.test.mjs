@@ -62,3 +62,53 @@ test('an empty or malformed host list answers nothing on any host', async () => 
     }
   }
 });
+
+const embedEnv = {
+  ENTRY_HOST: 'embed.danil.ai',
+  EMBED_FRAME_ANCESTORS: 'https://grupojrgc.bitrix24.mx https://bitrix24-preview.danil-ai.workers.dev',
+};
+
+test('embed deployment rewrites frame-ancestors on assets and serves strict /auth/embed-callback', async () => {
+  const csp = "default-src 'self'; connect-src 'self' https://edge.danil.ai; frame-ancestors 'none'";
+  const reply = await worker.fetch(new Request('https://embed.danil.ai/'), {
+    ...embedEnv,
+    TERMINUS_WEB: { fetch: async () => new Response('<html>Danil</html>', { headers: { 'Content-Security-Policy': csp } }) },
+  });
+  assert.equal(reply.status, 200);
+  assert.equal(
+    reply.headers.get('Content-Security-Policy'),
+    "default-src 'self'; connect-src 'self' https://edge.danil.ai; frame-ancestors https://grupojrgc.bitrix24.mx https://bitrix24-preview.danil-ai.workers.dev",
+  );
+
+  const cbHtml = await worker.fetch(new Request('https://embed.danil.ai/auth/embed-callback?code=c&state=s'), embedEnv);
+  assert.equal(cbHtml.status, 200);
+  assert.match(cbHtml.headers.get('Content-Security-Policy') ?? '', /frame-ancestors 'none'/);
+  assert.equal(cbHtml.headers.get('Cache-Control'), 'no-store');
+  assert.equal(cbHtml.headers.get('Referrer-Policy'), 'no-referrer');
+
+  const cbJs = await worker.fetch(new Request('https://embed.danil.ai/auth/embed-callback.js'), embedEnv);
+  assert.equal(cbJs.status, 200);
+  assert.match(cbJs.headers.get('Content-Type') ?? '', /javascript/);
+
+  // Non-embed deployments (app.danil.ai / beta.danil.ai) never expose /auth/embed-callback.
+  const denied = await worker.fetch(new Request('https://beta.danil.ai/auth/embed-callback'), { ...beta, ...assets });
+  assert.equal(denied.status, 404);
+});
+
+test('embed deployment fails closed when EMBED_FRAME_ANCESTORS is malformed', async () => {
+  for (const bad of ['', '   ', 'http://insecure.example', '*', 'https://*', 'https://*.com', 'https://grupojrgc.bitrix24.mx/path']) {
+    const reply = await worker.fetch(new Request('https://embed.danil.ai/'), {
+      ENTRY_HOST: 'embed.danil.ai',
+      EMBED_FRAME_ANCESTORS: bad,
+      ...assets,
+    });
+    assert.equal(reply.status, 503, JSON.stringify(bad));
+  }
+  const okWildcard = await worker.fetch(new Request('https://embed.danil.ai/'), {
+    ENTRY_HOST: 'embed.danil.ai',
+    EMBED_FRAME_ANCESTORS: 'https://bitrix24.danil.ai https://*.bitrix24.mx',
+    TERMINUS_WEB: { fetch: async () => new Response('<html>Danil</html>', { headers: { 'Content-Security-Policy': "default-src 'self'; frame-ancestors 'none'" } }) },
+  });
+  assert.equal(okWildcard.status, 200);
+  assert.equal(okWildcard.headers.get('Content-Security-Policy'), "default-src 'self'; frame-ancestors https://bitrix24.danil.ai https://*.bitrix24.mx");
+});

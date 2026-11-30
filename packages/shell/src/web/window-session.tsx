@@ -30,6 +30,7 @@ import { freeRouterEngine, freeRouterWebEdge } from '../../../features/settings/
 import { setFreeRouterHost, signOutPlatform } from '../../../features/settings/src/queries/free-router-session';
 import { sessionRailState } from '../shell';
 import { platformFetch, setEdgeContext } from '../../../platform-client/src/client';
+import { isEmbedHost, startEmbedPopupLogin } from '../../../platform-client/src/embed-auth';
 import { contextMachinesQuery } from '../../../features/machines/src/queries/machines-query';
 
 declare const __DANIL_WEB_RELAY_ORIGINS__: string[];
@@ -49,7 +50,7 @@ export function startWindow(options: WebSessionDeployment, root: HTMLElement) {
   return createRoot(dispose => {
     aplicarLengua();
     seguirElTema();
-    const lifetime = new AbortController();
+    let lifetime = new AbortController();
     const request: typeof fetch = (input, init = {}) => lifetime.signal.aborted ? Promise.reject(new DOMException('The page was closed', 'AbortError')) : platformFetch(input, { ...init, signal: init.signal ? AbortSignal.any([init.signal, lifetime.signal]) : lifetime.signal });
     // El eco de la organización se comprueba con el conjunto de la cookie (M2 del dictamen de seguridad).
     const api = platformSession(options, request, context => sessions.scopeOf(context)?.org ?? null);
@@ -60,6 +61,8 @@ export function startWindow(options: WebSessionDeployment, root: HTMLElement) {
     const [signedOut, setSignedOut] = createSignal(false);
     const [identified, setIdentified] = createSignal(false);
     const [reauthFailed, setReauthFailed] = createSignal(false);
+    const [embedAuthError, setEmbedAuthError] = createSignal('');
+    const [embedSigningIn, setEmbedSigningIn] = createSignal(false);
     const returnError = signInError(window.location.search);
     if (returnError) writeLastLoginOrg(null);
     let windowApp: ReturnType<typeof mountWindow> | undefined;
@@ -108,6 +111,30 @@ export function startWindow(options: WebSessionDeployment, root: HTMLElement) {
     };
     const plain = { call: guarded(raw.call), mutation: guarded(invalidating(raw.mutation)) };
     const transport = active.scoped(plain);
+    const runEmbedLogin = (e?: MouseEvent, organizationId?: string) => {
+      e?.preventDefault();
+      if (embedSigningIn()) return;
+      setEmbedSigningIn(true);
+      setEmbedAuthError('');
+      void startEmbedPopupLogin(options.origin, organizationId ? { organizationId } : undefined)
+        .then(() => {
+          setEmbedSigningIn(false);
+          if (stopped) return;
+          if (lifetime.signal.aborted) lifetime = new AbortController();
+          mounted = false;
+          setSignedOut(false);
+          setPreparing(false);
+          setError('');
+          attempts = 0;
+          wait = FIRST_RETRY_MS;
+          sessions.invalidate();
+          void load();
+        })
+        .catch(() => {
+          setEmbedSigningIn(false);
+          setEmbedAuthError('callback_failed');
+        });
+    };
     function gate() {
       unsubscribePicker?.();
       unsubscribePicker = undefined;
@@ -120,7 +147,8 @@ export function startWindow(options: WebSessionDeployment, root: HTMLElement) {
         const fromLink = returnSearch.get('org');
         return isWorkosOrganizationId(fromLink) ? fromLink : readLastLoginOrg();
       };
-      disposeGate = render(() => <Show when={identified() && !signedOut() && !preparing()} fallback={<><ToastStack><UpdateNotice /></ToastStack><Show when={signedOut() || returnError} fallback={<SessionLoading onSignOut={preparing() ? () => void exit.leave() : undefined} />}><WorkosAuthPage loginUrl={api.loginUrl(loginReturn.href, loginOrg() ?? undefined)} otherOrgUrl={loginOrg() ? api.loginUrl(loginReturn.href) : undefined} onOtherOrg={() => writeLastLoginOrg(null)} error={returnError} /></Show></>}><main class="flex h-full flex-col gap-4 overflow-y-auto bg-bg p-10 text-neutral-950" data-web-gate="">
+      const embed = isEmbedHost();
+      disposeGate = render(() => <Show when={identified() && !signedOut() && !preparing()} fallback={<><ToastStack><UpdateNotice /></ToastStack><Show when={signedOut() || returnError} fallback={<SessionLoading onSignOut={preparing() ? () => void exit.leave() : undefined} />}><WorkosAuthPage loginUrl={api.loginUrl(loginReturn.href, loginOrg() ?? undefined)} onLogin={embed ? (e) => runEmbedLogin(e, loginOrg() ?? undefined) : undefined} otherOrgUrl={loginOrg() ? api.loginUrl(loginReturn.href) : undefined} onOtherOrg={embed ? (e) => { writeLastLoginOrg(null); runEmbedLogin(e); } : () => writeLastLoginOrg(null)} error={returnError || embedAuthError()} /></Show></>}><main class="flex h-full flex-col gap-4 overflow-y-auto bg-bg p-10 text-neutral-950" data-web-gate="">
         <ToastStack><UpdateNotice /></ToastStack>
         <h1 class="m-0 font-display text-lead font-bold">{t('common.brand_name')}</h1>
         <Show when={error()}><p role="alert">{t(error())}</p><Button onClick={() => void load()}>{t('web.computers.retry')}</Button></Show>
@@ -208,8 +236,18 @@ export function startWindow(options: WebSessionDeployment, root: HTMLElement) {
         details: (session, org) => sessionRailState()?.groups()?.find((g) => g.family === session && g.org === org),
         store: window.sessionStorage,
         takeHarnessWorkspace: () => { const link = harnessWorkspace; harnessWorkspace = null; return link; },
-        signIn: organization => window.location.assign(api.loginUrl(loginReturn.href, organization, undefined, "add")),
+        signIn: organization => {
+          if (isEmbedHost()) { runEmbedLogin(undefined, organization); return; }
+          window.location.assign(api.loginUrl(loginReturn.href, organization, undefined, "add"));
+        },
         connect: () => {
+          if (isEmbedHost()) {
+            return startEmbedPopupLogin(options.origin).then(() => {
+              sessions.invalidate();
+              void sessionRailState()?.sessions.refresh();
+              void rail.refresh();
+            });
+          }
           window.location.assign(api.loginUrl(loginReturn.href, undefined, undefined, "add"));
           return new Promise<void>(() => {});
         },

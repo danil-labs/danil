@@ -72,7 +72,7 @@ import { unconfirmedOpen } from "../../../features/machines/src/model/unconfirme
 import { createBatchDelivery, createServiceStream } from "../../../features/service-stream/src";
 import PantallaDeBloqueo from "../shell/LockScreen";
 import { createSidebar } from "../shell/Sidebar";
-import { registerBuiltInRailPlugins } from "../shell/rail-plugins";
+import { openMessagingOnEmbedMount, registerBuiltInRailPlugins } from "../shell/rail-plugins";
 import { createUsage, type Usage } from "../shell/usage";
 import { type DelegatedPanelModel } from "../../../features/projects/src/screens/DelegatedTasks";
 import { createPanelDeChatState } from "./panel-de-chat-state.ts";
@@ -124,6 +124,11 @@ export default function App() {
 
 
   const { aplicar, attachmentsFor, grandesEn, loadingWorkspace, pegarImagen, recargarMaterial, refreshFolder, retryStartupRead, subirGrande } = createAttachments({ adjuntosEn, asentarEscritorio, asleep, composer, confirmContext, deLaTarea, documentosEn, draftOptions, drafts, enCache, enMaquina, escritorio, finishedTurns, grupos, guardarCache, handoff, hilos, machineName, machines, paneles, pegadasEn, pestanas, projectCatalog, refetchMachines, refreshSessions, sessionId, sessionLists, setAlta, setAviso, setBloqueo, setCuentasTocadas, setDesdeDeTurno, setDraftBases, setEnCache, setError, setEscritorio, setFolder, setMaterialError, setProject, setProjectReadError, setProyectoAbierto, setSesiones, setSessionId, setSettlingTurns, setSources, setSpaces, setStartupReadError, setTaskSourcesError, setVentana, setVivas, shellCache, taskQueues, threads, workspaceActivo, workspaceContext, get abrirSesion() { return abrirSesion; }, get lifecycleRevision() { return lifecycleRevision; }, set lifecycleRevision(v) { lifecycleRevision = v; }, get loadThread() { return loadThread; }, get loadWindowThreads() { return loadWindowThreads; }, get reconcileActiveTurns() { return reconcileActiveTurns; }, get soltarCola() { return soltarCola; } });
+
+  openMessagingOnEmbedMount({
+    openPlugin: (plugin) => { setHablandoCon(null); abrirPlugin(plugin); },
+    workspaceReady: () => Boolean(workspaceActivo()) && !loadingWorkspace(),
+  });
 
   const { applyPushed, settleTurn } = createAttachmentsMount({ advanceTurn, agent, aplicar, asleep, bloqueo, closeActiveTab: () => closeActiveTab(), composer, conversationScope, createBatchDelivery, enCache, finishedTurns, grupos, handoff, hilos, leerTarea, listaBasta, loadResult, marcarQuieta, pestanas, project, projectCatalog, recargarMaterial, reconciliar, refreshSessions, sessionId, setBloqueo, setEnCache, setEnFondo, setPermissions, setSesiones, setSettings, setSettlingTurns, setStartupReadError, soltarHilo, tareaDelRiel, taskQueues, threads, turnRevisions, vivas, workspaceContext, get mandarElegido() { return mandarElegido; }, get releerProyectos() { return releerProyectos; }, get releerUna() { return releerUna; }, get soltarTerminal() { return soltarTerminal; } });
   let serviceListenersReady: Promise<unknown> = Promise.resolve();

@@ -7,6 +7,7 @@
  * del borde `/v1` de Danil.
  */
 import { currentEdgeOrigin, edgeFetch, platformFetch, type EdgeMethod } from "./client.ts";
+import { getEmbedAccessToken, isEmbedHost, refreshEmbedToken } from "./embed-auth.ts";
 import { newIdempotencyKey } from "./idempotency.ts";
 
 const ALLOWED_METHODS = new Set<EdgeMethod>(["GET", "POST", "PATCH", "PUT", "DELETE"]);
@@ -188,7 +189,12 @@ export async function executePluginProxyHttp(
 
   if (origin) {
     const fetcher = deps.fetcher ?? platformFetch;
-    if (method !== "GET") {
+    const embed = isEmbedHost();
+    let embedToken: string | null = null;
+    if (embed) {
+      embedToken = getEmbedAccessToken();
+      if (!embedToken) return problemResponse(401, "not_authenticated", "Not authenticated");
+    } else if (method !== "GET") {
       const csrf = await readCsrfToken(origin, fetcher, request.signal).catch(() => null);
       if (csrf) headers["X-CSRF-Token"] = csrf;
     }
@@ -205,15 +211,24 @@ export async function executePluginProxyHttp(
     }
     const timeout = AbortSignal.timeout(30_000);
     const signal = request.signal ? AbortSignal.any([request.signal, timeout]) : timeout;
-    const res = await fetcher(`${origin}${normalizedPath}`, {
-      method,
-      credentials: "include",
-      cache: "no-store",
-      redirect: "error",
-      headers,
-      body: serializedBody,
-      signal,
-    });
+    const runFetch = (token: string | null) =>
+      fetcher(`${origin}${normalizedPath}`, {
+        method,
+        credentials: embed ? "omit" : "include",
+        cache: "no-store",
+        redirect: "error",
+        headers: token ? { ...headers, Authorization: `Bearer ${token}` } : headers,
+        body: serializedBody,
+        signal,
+      });
+    let res = await runFetch(embedToken);
+    if (embed && res.status === 401) {
+      const refreshed = await refreshEmbedToken(origin, fetcher);
+      if (refreshed && refreshed !== embedToken) {
+        await res.body?.cancel().catch(() => {});
+        res = await runFetch(refreshed);
+      }
+    }
     const contentType = res.headers.get("content-type") ?? "";
     const parsedBody =
       res.status === 204
@@ -428,12 +443,29 @@ export function subscribeMessagingEvents(options: {
     while (!controller.signal.aborted) {
       let delayMs: number;
       try {
+        const embed = isEmbedHost();
         const headers: Record<string, string> = { Accept: "text/event-stream" };
         if (lastEventId) headers["Last-Event-ID"] = lastEventId;
         if (options.workspaceId && NUMERIC_WORKSPACE_RE.test(options.workspaceId)) headers["X-Danil-Workspace"] = options.workspaceId;
+        let embedToken: string | null = null;
+        if (embed) {
+          embedToken = getEmbedAccessToken();
+          if (!embedToken) {
+            if (!controller.signal.aborted) options.onStop?.({ status: 401 });
+            return;
+          }
+          headers.Authorization = `Bearer ${embedToken}`;
+        }
         const res = await fetcher(url, {
-          method: "GET", credentials: "include", cache: "no-store", redirect: "error", headers, signal: controller.signal,
+          method: "GET", credentials: embed ? "omit" : "include", cache: "no-store", redirect: "error", headers, signal: controller.signal,
         });
+        if (res.status === 401 && embed) {
+          await res.body?.cancel().catch(() => {});
+          const refreshed = await refreshEmbedToken(origin, fetcher);
+          if (refreshed && refreshed !== embedToken && !controller.signal.aborted) continue;
+          if (!controller.signal.aborted) options.onStop?.({ status: 401 });
+          return;
+        }
         if (res.status === 401 || res.status === 403) {
           await res.body?.cancel().catch(() => {});
           if (!controller.signal.aborted) options.onStop?.({ status: res.status });

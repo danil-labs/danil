@@ -10,6 +10,8 @@
  * Sin APIs del DOM más allá de `fetch`, `AbortSignal` y `crypto.randomUUID`.
  */
 
+import { embedLogout, getEmbedAccessToken, isEmbedHost, refreshEmbedToken } from "./embed-auth.ts";
+
 export type EdgeDeployment = { origin: string; timeoutMs: number };
 
 export class EdgeError extends Error {
@@ -31,35 +33,62 @@ export type EdgeTransport = {
   mutation(path: string, init?: RequestInit): Promise<Response>;
 };
 
-/** Solo cookie: ni un portador ni una URL arbitraria cruzan por aquí. `path` es relativo a `/v1/`. */
+/** Cookie HttpOnly en la web normal; `desk_bearer` en RAM exclusivamente en `embed.danil.ai`. `path` es relativo a `/v1/`. */
 export function edgeTransport(options: EdgeDeployment, request: typeof fetch = fetch): EdgeTransport {
-  async function call(path: string, init: RequestInit = {}) {
+  async function sendOnce(path: string, init: RequestInit, embedToken: string | null) {
     init.signal?.throwIfAborted();
     const deadline = AbortSignal.timeout(options.timeoutMs);
-    const response = await request(`${options.origin}/v1/${path}`, {
+    const headers = withHeaders(init.headers, { Accept: "application/json" }, false);
+    if (embedToken) headers.set("Authorization", `Bearer ${embedToken}`);
+    return request(`${options.origin}/v1/${path}`, {
       ...init,
-      credentials: "include",
+      credentials: embedToken ? "omit" : "include",
       cache: init.cache ?? "no-store",
       redirect: "error",
       signal: init.signal ? AbortSignal.any([init.signal, deadline]) : deadline,
-      headers: withHeaders(init.headers, { Accept: "application/json" }, false),
+      headers,
     });
-    if (!response.ok) {
-      const problem =
-        response.headers.get("content-type")?.split(";")[0] === "application/problem+json"
-          ? ((await response.json().catch(() => null)) as { code?: unknown; request_id?: unknown } | null)
-          : null;
-      if (!response.bodyUsed) await response.body?.cancel();
-      throw new EdgeError(
-        response.status,
-        response.headers.get("retry-after"),
-        typeof problem?.code === "string" ? problem.code : null,
-        response.headers.get("x-request-id") ?? (typeof problem?.request_id === "string" ? problem.request_id : null),
-      );
+  }
+  async function throwEdgeError(response: Response): Promise<never> {
+    const problem =
+      response.headers.get("content-type")?.split(";")[0] === "application/problem+json"
+        ? ((await response.json().catch(() => null)) as { code?: unknown; request_id?: unknown } | null)
+        : null;
+    if (!response.bodyUsed) await response.body?.cancel();
+    throw new EdgeError(
+      response.status,
+      response.headers.get("retry-after"),
+      typeof problem?.code === "string" ? problem.code : null,
+      response.headers.get("x-request-id") ?? (typeof problem?.request_id === "string" ? problem.request_id : null),
+    );
+  }
+  async function call(path: string, init: RequestInit = {}) {
+    if (isEmbedHost()) {
+      const token = getEmbedAccessToken();
+      if (!token) throw new EdgeError(401, null, "not_authenticated", null);
+      let response = await sendOnce(path, init, token);
+      if (response.status === 401) {
+        const refreshed = await refreshEmbedToken(options.origin, request);
+        if (refreshed && refreshed !== token) {
+          if (!response.bodyUsed) await response.body?.cancel();
+          response = await sendOnce(path, init, refreshed);
+        }
+      }
+      if (!response.ok) return throwEdgeError(response);
+      return response;
     }
+    const response = await sendOnce(path, init, null);
+    if (!response.ok) return throwEdgeError(response);
     return response;
   }
   async function mutation(path: string, init: RequestInit = {}) {
+    if (isEmbedHost()) {
+      if (path === "identity/logout") {
+        await embedLogout(options.origin, request);
+        return new Response(null, { status: 204 });
+      }
+      return call(path, { ...init, method: init.method ?? "POST" });
+    }
     const body = (await (await call("identity/csrf", { signal: init.signal })).json().catch(() => null)) as { csrf_token?: unknown } | null;
     const token = body?.csrf_token;
     if (typeof token !== "string" || !token || token.length > 128) throw new Error("invalid_csrf");

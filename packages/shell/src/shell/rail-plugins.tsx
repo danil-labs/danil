@@ -1,5 +1,6 @@
 import MessageSquare from "lucide-solid/icons/message-square";
-import { onCleanup, type Accessor } from "solid-js";
+import { createEffect, onCleanup, type Accessor } from "solid-js";
+import { isEmbedHost } from "../../../platform-client/src/embed-auth";
 import { t } from "../../../ui/src/lib/i18n";
 import { pluginTabId } from "../../../ui/src/lib/tabs";
 import { registerRailSection } from "./rail-layout";
@@ -57,4 +58,34 @@ export function registerBuiltInRailPlugins(deps: {
   onCleanup(() => {
     disposeMessaging();
   });
+}
+
+/**
+ * En el host embebido (`embed.danil.ai`, p. ej. dentro de Bitrix24), abre la pestaña de
+ * Mensajería automáticamente una sola vez cuando el workspace inicial termina de asentarse,
+ * manteniendo intacta toda la aplicación completa de Danil alrededor.
+ */
+export function openMessagingOnEmbedMount(deps: {
+  openPlugin: (plugin: { pluginId: string; titulo: string; url: string }) => void;
+  workspaceReady: Accessor<boolean>;
+}) {
+  if (!isEmbedHost()) return;
+  let opened = false;
+  const openOnce = () => {
+    if (opened) return;
+    opened = true;
+    clearTimeout(fallbackTimer);
+    deps.openPlugin({
+      pluginId: MESSAGING_PLUGIN_ID,
+      titulo: t("shell.rail.messaging"),
+      url: MESSAGING_PLUGIN_URL,
+    });
+  };
+  const fallbackTimer = setTimeout(openOnce, 1800);
+  createEffect(() => {
+    if (opened || !deps.workspaceReady()) return;
+    // Deja que el efecto que restaura pestañas guardadas del workspace termine en este turno.
+    queueMicrotask(openOnce);
+  });
+  onCleanup(() => clearTimeout(fallbackTimer));
 }
