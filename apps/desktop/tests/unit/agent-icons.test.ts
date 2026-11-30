@@ -152,7 +152,8 @@ test("the feature tones match --agent-* in global.css, light and dark", () => {
   const dark = CSS.slice(CSS.indexOf('[data-theme="dark"] {'));
   for (const [key, value] of Object.entries(agentFaceInk(false))) assert.ok(root.includes(`--agent-${key}: ${value};`), `light --agent-${key}`);
   assert.ok(dark.slice(0, dark.indexOf("\n}")).includes(`--agent-gear: ${agentFaceInk(true).gear};`), "dark --agent-gear");
-  assert.notEqual(agentFaceInk(true).gear, agentFaceInk(false).gear);
+  assert.equal(agentFaceInk(true).gear, "#050505");
+  assert.equal(agentFaceInk(false).gear, "#050505");
 });
 
 test("time-driven motion (/m) mirrors the CSS states", () => {
