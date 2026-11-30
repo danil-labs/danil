@@ -11,8 +11,10 @@ import {
   detectPackage,
   PACKAGES_MANIFEST_PATH,
   readPackagesManifest,
+  repoAgents,
   type AgentPackage,
   type PackageRow,
+  type RepoAgent,
 } from "../model/agent-packages.ts";
 
 /**
@@ -28,7 +30,8 @@ export type PackagesScope = {
 };
 
 export type PackagesView =
-  | { kind: "ready"; rows: PackageRow[] }
+  /** `agents`: todos los agentes del repo `.agents/` del workspace, propios o de un paquete. */
+  | { kind: "ready"; rows: PackageRow[]; agents: RepoAgent[] }
   /** El borde o el servicio aún no contestan: reintentar sin molestar. */
   | { kind: "not_yet" }
   /** El borde no deja leer el repo con este rol (`code`: lo que contestó). */
@@ -51,7 +54,8 @@ export async function loadAgentPackages(scope: PackagesScope, catalog: readonly 
     manifestText = read.value;
   }
   const manifest = readPackagesManifest(manifestText);
-  return { kind: "ready", rows: catalog.map((pkg) => ({ pkg, state: detectPackage(pkg, paths, manifest), paths })) };
+  const rows = catalog.map((pkg) => ({ pkg, state: detectPackage(pkg, paths, manifest), paths }));
+  return { kind: "ready", rows, agents: repoAgents(paths, rows, manifest) };
 }
 
 /** Las descripciones de los `agent.md` pedidos (solo al abrir el detalle). Una que no se lee queda `null`. */

@@ -400,5 +400,9 @@
   "settings.agent_packages.catalog.business.agents.direccion": "Dirección",
   "settings.agent_packages.catalog.business.agents.diseno": "Diseño",
   "settings.agent_packages.catalog.business.agents.finanzas": "Finanzas",
-  "settings.agent_packages.catalog.business.agents.rh": "RH"
+  "settings.agent_packages.catalog.business.agents.rh": "RH",
+  "settings.agents.origin.repo": "Repo",
+  "settings.agents.origin.project": "Proyecto",
+  "settings.agents.origin.workspace": "Workspace",
+  "settings.agents.also_defined": "También definido en {levels}, tapado por {winner}"
 }

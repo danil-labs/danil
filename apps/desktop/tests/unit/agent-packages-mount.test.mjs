@@ -69,7 +69,7 @@ async function openAgents(name, { role, seeded, seedStatus = "seeded", filesStat
 
 const failures = (app) => app.failures.filter((msg) => !msg.includes("Not implemented: HTMLCanvasElement"));
 
-test("an installed Business package shows Installed, its version and its agents in its card and detail, not in own agents (web, 0 machines)", async (t) => {
+test("an installed Business package shows Installed and its agents are workspace agents in Settings and «Tus agentes» (web, 0 machines)", async (t) => {
   const { app, doc, state } = await openAgents("agent-packages-installed", { role: "member", seeded: true });
   t.after(() => app.w.dispatchEvent(new app.w.Event("pagehide")));
   assert.ok(await until(() => doc.querySelector('[data-agent-package="business"][data-installed="true"]')), "detected as installed");
@@ -79,7 +79,15 @@ test("an installed Business package shows Installed, its version and its agents 
   assert.equal(doc.querySelector('[data-testid="agent-package-install"]'), null, "no install button once installed");
   assert.ok(row.textContent.includes("@ventas"), "the card lists its agents");
   await sleep(100);
-  assert.equal(doc.querySelectorAll("[data-package-agent]").length, 0, "package agents are not in «Agentes propios»");
+  // Agentes del workspace como cualquier otro (Alejandro, 2026-11-30): sin máquina, salen del repo de la cuenta, con su marca.
+  assert.ok(await until(() => doc.querySelectorAll('[aria-labelledby="agents-own"] [data-account-agent]').length === AGENTS.length), "package agents are listed in «Agentes del workspace»");
+  assert.equal(doc.querySelectorAll('[aria-labelledby="agents-own"] [data-agent-package-mark="business"]').length, AGENTS.length, "each one carries its package mark");
+  assert.equal(doc.querySelectorAll('[aria-labelledby="agents-own"] [data-agent-origin-badge="workspace"]').length, AGENTS.length, "and its level: Workspace");
+  assert.equal(doc.body.textContent.includes("Todavía no tienes agentes propios"), false, "no empty state with package agents");
+  const toggle = doc.querySelector('[data-rail-section-toggle="agents"][aria-expanded="false"]');
+  if (toggle) toggle.click();
+  assert.ok(await until(() => doc.querySelectorAll('[data-dock-agent][data-dock-package="business"]').length === AGENTS.length), "«Tus agentes» lists them from the account with their mark");
+  assert.equal(doc.querySelectorAll('[data-dock-agent] [data-dock-origin="workspace"]').length, AGENTS.length, "with their level in the rail");
   assert.equal(state.agentReads, 0, "agent.md files are not read until the detail opens");
   const detail = [...row.querySelectorAll("button")].find((b) => b.textContent.trim() === "Ver detalle");
   detail.click();
@@ -145,10 +153,10 @@ test("a forbidden read explains the role instead of a generic error", async (t) 
 
 /**
  * Desk con máquina: la máquina lista `ventas` (del paquete Business) y un agente propio. Esté como
- * esté el repo de la cuenta, `ventas` sigue en la tarjeta del paquete con «Abrir perfil» y nunca
- * en «Agentes propios».
+ * esté el repo de la cuenta, `ventas` es un agente del workspace con su marca y la tarjeta del
+ * paquete lo muestra con «Abrir perfil».
  */
-async function openDeskAgents(name, files) {
+async function openDeskAgents(name, files, { repository = [] } = {}) {
   const workspaces = { workspaces: [{ id: "w1", name: "Acme", context_root: null, sessions: 0, account: { org: "org-w1", account_id: "ctx-w1" } }], active: "w1" };
   const app = await bootDesk("listo", name, {
     ...RESPONSES,
@@ -164,6 +172,11 @@ async function openDeskAgents(name, files) {
       if (args.path === "/v1/identity/me") return { status: 200, body: { id: "person" } };
       if (args.path === "/v1/workspaces") return { status: 200, body: { items: [{ id: "acc-w1", org: "org-w1", name: "Acme", engine_workspace_id: "w1", role: "owner" }] } };
       if (args.path === "/v1/workspaces/w1/agents/files") return files;
+      if (args.path.startsWith("/v1/workspaces/w1/agents/file?path=")) {
+        const path = decodeURIComponent(args.path.slice("/v1/workspaces/w1/agents/file?path=".length));
+        const content = path === ".agents/paquetes.json" ? MANIFEST : `---\nname: x\ndescription: Descripción de ${path}\n---\n`;
+        return { status: 200, body: { path, ref: "main", oid: "o", encoding: "base64", content: b64(content), mode: "100644" } };
+      }
       return { status: 404, body: {} };
     },
     list_machine_agents: () => ({
@@ -171,7 +184,7 @@ async function openDeskAgents(name, files) {
         { agent: { name: "ventas", description: "Ventas", own: true, own_scope: { kind: "workspace" }, package: "business" }, profile: { display_name: null, body: null, avatar: null }, folders: ["/repo"] },
         { agent: { name: "mio", description: "Agente propio", own: true, own_scope: { kind: "workspace" } }, profile: { display_name: null, body: null, avatar: null }, folders: ["/repo"] },
       ],
-      repository: [],
+      repository,
     }),
   });
   const doc = app.w.document;
@@ -188,11 +201,13 @@ for (const [label, files] of [
   ["403", { status: 403, body: { code: "workspace_forbidden" } }],
   ["an empty repo", { status: 200, body: { commit: null, files: [] } }],
 ]) {
-  test(`Desk with a machine: a package agent the machine lists keeps its row and «Abrir perfil» when files answers ${label}`, async (t) => {
+  test(`Desk with a machine: a package agent the machine lists is in the workspace list and keeps «Abrir perfil» when files answers ${label}`, async (t) => {
     const { app, doc } = await openDeskAgents(`agent-packages-desk-${label.replace(/\W+/g, "-")}`, files);
     t.after(() => app.w.dispatchEvent(new app.w.Event("pagehide")));
     const own = doc.querySelector('[aria-labelledby="agents-own"]');
-    assert.equal(own.textContent.includes("ventas"), false, "the package agent is not in «Agentes propios»");
+    assert.ok(own.textContent.includes("ventas"), "the package agent is a normal workspace agent");
+    assert.ok(own.querySelector('[data-agent-package-mark="business"]'), "with its package mark");
+    assert.equal(own.querySelectorAll("[data-account-agent]").length, 0, "the machine lists it: no duplicate from the account");
     const card = doc.querySelector('[data-agent-package="business"]');
     assert.ok(card.querySelector('[data-testid="agent-package-agents"]')?.textContent.includes("@ventas"));
     const detail = [...card.querySelectorAll("button")].find((b) => b.textContent.trim() === "Ver detalle");
@@ -204,3 +219,17 @@ for (const [label, files] of [
     assert.deepEqual(failures(app), []);
   });
 }
+
+test("Desk: the same name in repo and workspace is one row (repo wins) and the winner names the shadowed level", async (t) => {
+  const seeded = { status: 200, body: { commit: "c1", files: [".agents/paquetes.json", ...AGENTS.map((a) => `.agents/agents/${a}/agent.md`)].map((path) => ({ path, oid: path })) } };
+  const repository = [{ agent: { name: "ventas", description: "Ventas del repo", own: false, own_scope: null }, profile: { display_name: null, body: null, avatar: null }, folders: ["/repo"] }];
+  const { app, doc } = await openDeskAgents("agent-packages-desk-precedence", seeded, { repository });
+  t.after(() => app.w.dispatchEvent(new app.w.Event("pagehide")));
+  const own = doc.querySelector('[aria-labelledby="agents-own"]');
+  assert.ok(await until(() => own.querySelectorAll('[data-agent-entry="finanzas"]').length === 1), "account agents arrive");
+  const ventas = own.querySelectorAll('[data-agent-entry="ventas"]');
+  assert.equal(ventas.length, 1, "no duplicate across levels");
+  assert.equal(ventas[0].getAttribute("data-agent-origin"), "repo", "the most specific level wins");
+  assert.ok(ventas[0].querySelector("[data-agent-also-defined]")?.textContent.includes("También definido en Workspace (Danil Business), tapado por Repo"));
+  assert.deepEqual(failures(app), []);
+});

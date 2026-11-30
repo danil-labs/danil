@@ -166,6 +166,7 @@ export function createColumnasDePrincipal(deps: ColumnasDePrincipalDeps) {
               loadingWorkspace={loadingWorkspace()}
               sessionsReady={"" in sesiones() && projectList().every((p) => p.id in sesiones())}
               viewKey={resolvedSidebarViewKey(workspaceActivo(), escritorio())}
+              workspace={workspaceActivo()}
               onHablarCon={hablarConEncargado}
               onAgentProfile={openAgentProfile}
               escritorio={activeSpace() ? spaceName(activeSpace()) : null}

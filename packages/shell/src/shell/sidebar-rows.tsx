@@ -85,6 +85,8 @@ export type SidebarProps = {
   onAgentProfile: (project: string, name: string) => void;
   /** Dónde se guarda la vista del riel: una por workspace y espacio (`sidebarViewKey`). */
   viewKey: string;
+  /** El workspace abierto (id del motor): sus agentes de la cuenta completan los que la máquina aún no lista. */
+  workspace?: string | null;
   /** Verdadero mientras se cambia de workspace sin caché y llegan proyectos, espacios y tareas. */
   loadingWorkspace?: boolean;
   /** El nombre del escritorio activo, para su riel vacío. */
@@ -101,7 +103,12 @@ export type SidebarProps = {
 export function createFilas(
   props: SidebarProps,
   tareas: TareasDelRiel,
-  riel: { setDesplegado: Setter<boolean>; setCreatingAgentIn: Setter<{ id: string; name: string } | null> },
+  riel: {
+    setDesplegado: Setter<boolean>;
+    setCreatingAgentIn: Setter<{ id: string; name: string } | null>;
+    /** La cara del agente: el `body` de su perfil y el paquete que lo instaló (`null` si es propio). */
+    caraDe?: (name: string) => { body: string | null; pkg: string | null };
+  },
 ) {
   const { cerrados, setCerrados, alternarGrupo, carpetaDe, nombreDe, relacionadas, nombreDeMaquina } = tareas;
   const { setDesplegado, setCreatingAgentIn } = riel;
@@ -259,7 +266,7 @@ export function createFilas(
                     ) : undefined}
                   >
                     <Show when={g().kind === "agent" && g().key}>
-                      <AstroAvatar name={g().key} status="asleep" size={14} />
+                      <AstroAvatar name={g().key} body={riel.caraDe?.(g().key)?.body} pkg={riel.caraDe?.(g().key)?.pkg} status="asleep" size={14} />
                     </Show>
                     <span class="min-w-0 truncate">{titulo()}</span>
                   </Rotulo>
