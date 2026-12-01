@@ -87,7 +87,6 @@ export default function Personalize() {
         <GroupHeader>{t("customize.filter")}</GroupHeader>
         <Group>
           <ListRow testID="personalize-folders" title={w("shell.sidebar.view.folders")} value={folders} chevron onPress={() => router.push("/filter")} />
-          <ListRow testID="personalize-agent" title={w("shell.sidebar.view.agent")} value={view.agent ?? w("shell.sidebar.view.all_agents")} chevron onPress={() => router.push("/filter")} />
         </Group>
 
         <GroupHeader>{w("shell.sidebar.view.group")}</GroupHeader>
