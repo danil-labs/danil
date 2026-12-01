@@ -1,3 +1,4 @@
+import PanelLeftClose from "lucide-solid/icons/panel-left-close";
 import PanelLeftOpen from "lucide-solid/icons/panel-left-open";
 import SettingsIcon from "lucide-solid/icons/settings";
 import { children, createEffect, createSignal, For, type JSX, Show } from "solid-js";
@@ -229,24 +230,27 @@ export default function WorkspaceColumn(props: {
           onDblClick={toggleMaximizeFromHeader}
         />
       </Show>
-      <Show when={props.sidebarCollapsed && props.onToggleSidebar}>
-        <div class="flex shrink-0 justify-center pt-1.5" data-sidebar-expand-wrap="">
+      <Show when={props.onToggleSidebar}>
+        <div class="flex h-[38px] shrink-0 items-center justify-center" data-sidebar-toggle-wrap="">
           <BotonConAtajo
             variant="ghost"
             size="icon"
-            data-sidebar-expand=""
+            data-sidebar-toggle=""
+            data-sidebar-expand={props.sidebarCollapsed ? "" : undefined}
             class="size-8 shrink-0 text-neutral-500 hover:bg-neutral-200 hover:text-neutral-950"
             onClick={() => props.onToggleSidebar?.()}
-            aria-pressed={false}
-            aria-label={t("shell.sidebar.show")}
+            aria-pressed={!props.sidebarCollapsed}
+            aria-label={props.sidebarCollapsed ? t("shell.sidebar.show") : t("shell.sidebar.hide")}
             accion="sidebar"
-            etiqueta={t("shell.sidebar.show")}
+            etiqueta={props.sidebarCollapsed ? t("shell.sidebar.show") : t("shell.sidebar.hide")}
           >
-            <PanelLeftOpen size={16} aria-hidden="true" />
+            <Show when={props.sidebarCollapsed} fallback={<PanelLeftClose size={16} aria-hidden="true" />}>
+              <PanelLeftOpen size={16} aria-hidden="true" />
+            </Show>
           </BotonConAtajo>
         </div>
       </Show>
-      <div class="flex min-h-0 flex-1 flex-col items-center gap-1 overflow-x-hidden overflow-y-auto pt-2 pb-2">
+      <div class="flex min-h-0 flex-1 flex-col items-center gap-1 overflow-x-hidden overflow-y-auto pt-1 pb-2">
         <Show when={accounts && others().length > 0}>
           <AccountHeader accounts={accounts} id={accounts!.current.user_id} email={accounts!.current.email} extra={accounts!.current.extra} signedIn />
         </Show>
