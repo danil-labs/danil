@@ -35,7 +35,7 @@ export function vistaDelVisor(props: VisorProps, deps: EstadoDelVisor & Disposic
     borrado, falloAfuera, hayCambios, deCodigo, editable, esTexto, sucio, textoActual,
     conPrevia, disposicion, ladoCodigo, ladoPrevia, elegir,
     partida, pagina, verCambios, mostrarCambios, alternarCambios, cursor, setCursor,
-    lenguaje, guardar, conDescarga, canOpenExternal, bajando, bajar, openExternal, conEditor, leerParte, avance, archivoDelArbol,
+    lenguaje, guardar, conDescarga, puedeBajar, canOpenExternal, bajando, bajar, openExternal, conEditor, leerParte, avance, archivoDelArbol,
     pedirOffice, descartar, conGuardadoManual, textoDeLaPrevia,
   } = deps;
   let fila: HTMLDivElement | undefined;
@@ -135,7 +135,7 @@ export function vistaDelVisor(props: VisorProps, deps: EstadoDelVisor & Disposic
           <span class="sr-only">{CON_SU_APP.includes(extension(props.ruta)) ? t("code.file.open_with_app") : t("code.file.open_external")}</span>
         </Button>
       </Show>
-      <Show when={conDescarga()}>
+      <Show when={puedeBajar()}>
         <Button
           variant="ghost"
           size="compact"

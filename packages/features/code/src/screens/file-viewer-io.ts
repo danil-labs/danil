@@ -76,6 +76,8 @@ export function createLecturaDelVisor(props: VisorProps, deps: EstadoDelVisor & 
 
   /** Fuera de esta computadora (la web, o una tarea de otra máquina) el archivo se baja aquí en vez de abrirse allá. */
   const conDescarga = () => leerParte() !== null && (!capabilities().nativeWindow || !!machineOf(props.session));
+  /** «Descargar» en la cabecera también en esta computadora: guarda una copia, al lado de «Abrir afuera». */
+  const puedeBajar = () => leerParte() !== null;
   /** La salida usa lo que hay en disco, no lo escrito sin guardar. */
   const canOpenExternal = () => !conGuardadoManual() && (props.suelto || props.session !== "") && !machineOf(props.session) && !conDescarga();
   const [bajando, setBajando] = createSignal(false);
@@ -293,7 +295,7 @@ export function createLecturaDelVisor(props: VisorProps, deps: EstadoDelVisor & 
 
   const conGuardadoManual = () => sucio();
   return {
-    guardar, conDescarga, canOpenExternal, bajando, bajar, openExternal, conEditor, leerParte, pedirOffice,
+    guardar, conDescarga, puedeBajar, canOpenExternal, bajando, bajar, openExternal, conEditor, leerParte, pedirOffice,
     descartar, conGuardadoManual, avance, archivoDelArbol,
   };
 }

@@ -6,7 +6,7 @@ import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react
 import { ActivityIndicator, Image, Platform, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { previewFile, taskTrees, treeBytes, treeFile, treeOfficePdf } from "../lib/engine";
-import { baseName, parentOf } from "../lib/files";
+import { baseName, bytesOf, parentOf } from "../lib/files";
 import { fileKindOf, hasTwoSides, type FileKind } from "../lib/fileKinds";
 import { type Host } from "../lib/hosts";
 import { t } from "../lib/i18n";
@@ -77,7 +77,9 @@ export default function FileScreen() {
     [host, params.workspace, params.folder, params.id, tree, path],
   );
 
-  // Fuera de los árboles de la tarea solo se baja lo que `preview_file` trajo entero.
+  // Fuera de los árboles de la tarea solo se baja lo que `preview_file` trajo entero. Un binario
+  // suelto (un `.docx` o un `.zip` fuera de los árboles) o un texto truncado no tienen bytes aquí:
+  // espera a la orden del motor que mande el archivo por partes, como `tree_read_part`.
   const loose = !tree && content && content !== "error" ? bytesOf(content) : null;
   const canSave = CAN_SAVE && !!host && (!!tree || !!loose);
 
@@ -152,19 +154,6 @@ export default function FileScreen() {
       </View>
     </SlideIn>
   );
-}
-
-/** Los bytes de lo que llegó entero por `preview_file`; truncado o sin cuerpo no hay. */
-function bytesOf(content: TreeContent | FilePreview): { bytes: Uint8Array; mime: string } | null {
-  if (content.truncated) return null;
-  const decode = (base64: string) => Uint8Array.from(atob(base64), (c) => c.charCodeAt(0));
-  if (content.pdf) return { bytes: decode(content.pdf), mime: "application/pdf" };
-  const data = content.data_url?.match(/^data:([^;,]+)(;base64)?,(.*)$/s);
-  if (data) return { bytes: data[2] ? decode(data[3]) : new TextEncoder().encode(decodeURIComponent(data[3])), mime: data[1] };
-  if ((content.kind === "text" || content.kind === "html") && typeof content.text === "string") {
-    return { bytes: new TextEncoder().encode(content.text), mime: content.kind === "html" ? "text/html" : "text/plain" };
-  }
-  return null;
 }
 
 /**

@@ -1,9 +1,13 @@
-import { createSignal, lazy, Show, type JSX } from "solid-js";
+import { createSignal, lazy, Show, useContext, type JSX } from "solid-js";
 import ChevronLeft from "lucide-solid/icons/chevron-left";
 import ChevronRight from "lucide-solid/icons/chevron-right";
 import X from "lucide-solid/icons/x";
 import { t } from "./lib/i18n";
 import { Dialog, DialogContent, DialogTitle } from "./Dialog";
+import { DownloadButton } from "./DownloadButton";
+import { FileBytesSource, useFileMachine } from "./fileMachine";
+import { bytesFromDataUrl, fileNameOf } from "../../host/src/save-file.ts";
+import { readFileForDownload } from "./lib/file-download";
 
 // Solo dentro del diálogo ampliado: no entra en la carga inicial.
 const ZoomableImage = lazy(() => import("../../features/viewers/src/screens/ImageViewer"));
@@ -17,11 +21,14 @@ const ImageStrip = lazy(() => import("./ImageStrip"));
  * bitmap entero ahí: `cover` recortaría una captura apaisada. La tira muestra
  * cuatro; el resto se desplaza en horizontal.
  */
-export function EnlargeableImage(props: { src: string; alt?: string }) {
-  return <CarruselDeImagenes srcs={[props.src]} alt={props.alt} />;
+export function EnlargeableImage(props: { src: string; alt?: string; path?: string }) {
+  return <CarruselDeImagenes srcs={[props.src]} alt={props.alt} paths={props.path ? [props.path] : undefined} />;
 }
 
-export function CarruselDeImagenes(props: { srcs: string[]; alt?: string }) {
+/** `paths`, si se sabe, es la ruta en disco de cada imagen: de ahí se bajan sus bytes. */
+export function CarruselDeImagenes(props: { srcs: string[]; alt?: string; paths?: string[] }) {
+  const delArbol = useContext(FileBytesSource);
+  const enSuMaquina = useFileMachine();
   const [abierta, setAbierta] = createSignal(false);
   const [indice, setIndice] = createSignal(0);
   const total = () => props.srcs.length;
@@ -40,6 +47,22 @@ export function CarruselDeImagenes(props: { srcs: string[]; alt?: string }) {
   };
   const adelante = () => {
     if (i() < total() - 1) setIndice(i() + 1);
+  };
+  const ruta = () => props.paths?.[i()];
+  const extensionDe = (mime: string) => (mime.split("/")[1] ?? "png").replace("jpeg", "jpg").replace(/\+.*$/, "");
+  const nombreDeArchivo = () => {
+    const r = ruta();
+    if (r) return fileNameOf(r);
+    const base = (props.alt?.trim() || t("chat.image.title")).replace(/[\\/:*?"<>|]+/g, " ").trim();
+    const mime = /^data:([^;,]+)/i.exec(src())?.[1] ?? "image/png";
+    return varias() ? `${base}-${i() + 1}.${extensionDe(mime)}` : `${base}.${extensionDe(mime)}`;
+  };
+  // El `data:` ya es la imagen entera; una ruta se lee de su árbol o de su motor.
+  const paraBajar = async () => {
+    const enLinea = bytesFromDataUrl(src());
+    if (enLinea) return enLinea;
+    const r = ruta();
+    return r ? readFileForDownload(r, { tree: delArbol, machine: enSuMaquina() }) : null;
   };
   return (
     <Show when={src()}>
@@ -88,6 +111,7 @@ export function CarruselDeImagenes(props: { srcs: string[]; alt?: string }) {
               {varias() ? puesto() : nombre()}
             </DialogTitle>
             <div class="flex shrink-0 items-center gap-1">
+              <DownloadButton name={nombreDeArchivo()} read={paraBajar} />
               <Dialog.CloseButton
                 class="shrink-0 rounded p-1 hover:bg-surface-muted"
                 aria-label={t("chat.attachments.close")}

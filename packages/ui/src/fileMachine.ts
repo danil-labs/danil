@@ -17,3 +17,11 @@ export function useFileMachine(): () => FileMachineOptions | undefined {
     return id ? { headers: { "x-terminus-machine": id } } : undefined;
   };
 }
+
+/**
+ * Los bytes enteros de un archivo que nombra el chat, si está en un árbol de
+ * su tarea (`tree_read_part`); `null` si no. Lo da la celda de la tarea, que
+ * sabe su proyecto y su sesión; fuera de una tarea no hay lector.
+ */
+export type FileBytesReader = (path: string) => Promise<{ bytes: Uint8Array; mime: string } | null>;
+export const FileBytesSource = createContext<FileBytesReader | undefined>(undefined);

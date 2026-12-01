@@ -39,6 +39,8 @@ import { type ConversationScope } from "../../../ui/src/lib/handoff.ts";
 import { type Draft } from "../../../ui/src/lib/draft.ts";
 import { type SessionRow } from "../../../ui/src/lib/session-row.ts";
 import Chat, { type Msg } from "../../../features/chat/src/screens/Chat";
+import { FileBytesSource } from "../../../ui/src/fileMachine";
+import { chatFileBytes } from "./chat-file-bytes";
 import { type PermissionRequest } from "../../../features/chat/src/screens/Chat.tsx";
 import { DelegatedLaunch } from "../../../features/projects/src/screens/DelegatedTasks";
 import PreviousAgentChat from "../../../features/chat/src/screens/PreviousAgentChat";
@@ -67,6 +69,7 @@ export function createPanelDeChatCell(deps: PanelDeChatCellDeps) {
     const ubicacion = pp.inline ? undefined : ubicacionDePanelDeChat(pp, estado);
     const inline = pp.inline ? createInlineComposer(inlineDeps, { session: () => pp.sesion ?? "", project: () => proyectoDeLaCelda()?.id ?? pp.proyecto ?? "", msgs: mensajes }) : null;
     const chatElement = (
+    <FileBytesSource.Provider value={chatFileBytes(() => pp.proyecto, () => pp.sesion)}>
     <Chat
         besideFiles={!pp.inline && !!clavePanel() && archivosDeTarea.panel(clavePanel()).dock !== "none"}
         onSearchReady={pp.inline ? undefined : target => {
@@ -362,6 +365,7 @@ export function createPanelDeChatCell(deps: PanelDeChatCellDeps) {
           onDetenerYEnviar: !inline && pp.sesion && vivas().includes(pp.sesion) && !esperando() ? detenerYEnviar : null,
         }}
         />
+    </FileBytesSource.Provider>
     );
     return (
       <Show
