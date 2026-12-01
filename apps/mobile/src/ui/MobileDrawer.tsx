@@ -52,6 +52,7 @@ import { Icon } from "./Icon";
 import { CountBadge, Tap } from "./list";
 import { NewProjectSheet } from "./NewProjectSheet";
 import { NewTaskSheet } from "./NewTaskSheet";
+import { ProjectBadge } from "./ProjectBadge";
 import { SidebarCard } from "./SidebarCard";
 import { TaskCard } from "./TaskCard";
 import { SCRIM, useTheme } from "./theme";
@@ -581,7 +582,7 @@ export function MobileDrawer({
                         projects.map((project) => {
                           const linkedCount =
                             projectTasksOf(project, allFamilyTasks).length ||
-                            project.folderIds.length + project.botNames.length;
+                            project.folderIds.length;
                           const isActive = activeProjectId === project.id;
                           return (
                             <Pressable
@@ -597,10 +598,12 @@ export function MobileDrawer({
                                 },
                               ]}
                             >
-                              <Icon
-                                name="layers"
-                                size={15}
-                                color={isActive ? theme.text : theme.textMuted}
+                              <ProjectBadge
+                                icon={project.icon}
+                                color={project.color}
+                                iconImage={project.iconImage}
+                                size={20}
+                                radius={6}
                               />
                               <Text
                                 numberOfLines={1}
@@ -768,7 +771,6 @@ export function MobileDrawer({
       <NewProjectSheet
         visible={activeSheet === "new-project"}
         folders={folders}
-        bots={allAgents}
         onClose={() => setActiveSheet(null)}
         onCreate={createProject}
         onCreated={(project) => {

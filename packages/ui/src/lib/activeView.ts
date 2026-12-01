@@ -6,8 +6,8 @@ import { esProvisional } from "./taskDraft.ts";
  * navigation. Replaces the retired window tab strip and split-panel grid.
  */
 export type ActiveView =
-  | { kind: "draft"; project: string; agent?: string | null; provisional?: string | null }
-  | { kind: "task"; project: string; sessionId: string }
+  | { kind: "draft"; project: string; agent?: string | null; provisional?: string | null; workspaceProjectId?: string | null }
+  | { kind: "task"; project: string; sessionId: string; workspaceProjectId?: string | null }
   | { kind: "folder"; projectId: string }
   | { kind: "bot_profile"; project: string; agent: string }
   /** A plugin in an `<iframe>`, independent of tasks: the Inbox is the messaging plugin. */
@@ -79,6 +79,13 @@ export function createActiveView(options: ActiveViewOptions = {}) {
     return current.kind === "plugin" ? current.pluginId : null;
   };
 
+  const workspaceProjectId = (): string | null => {
+    const current = view();
+    return current.kind === "draft" || current.kind === "task"
+      ? (current.workspaceProjectId ?? null)
+      : null;
+  };
+
   const recentTaskIds = createMemo<string[]>(
     () => {
       const ids = new Set<string>();
@@ -125,13 +132,23 @@ export function createActiveView(options: ActiveViewOptions = {}) {
     if (evicted.length > 0) options.onEvict?.(evicted);
   }
 
-  function openDraft(projectId: string, agent?: string | null) {
-    setView(agent ? { kind: "draft", project: projectId, agent } : { kind: "draft", project: projectId });
+  function openDraft(projectId: string, agent?: string | null, wpId?: string | null) {
+    setView({
+      kind: "draft",
+      project: projectId,
+      ...(agent ? { agent } : {}),
+      ...(wpId ? { workspaceProjectId: wpId } : {}),
+    });
   }
 
-  function openTask(projectId: string, id: string, workspace: string | null = null) {
+  function openTask(projectId: string, id: string, workspace: string | null = null, wpId?: string | null) {
     batch(() => {
-      setView({ kind: "task", project: projectId, sessionId: id });
+      setView({
+        kind: "task",
+        project: projectId,
+        sessionId: id,
+        ...(wpId ? { workspaceProjectId: wpId } : {}),
+      });
       touchRecent(id, projectId, workspace);
     });
     if (id && !esProvisional(id)) options.onOpenTask?.({ id, project: projectId, workspace });
@@ -175,14 +192,26 @@ export function createActiveView(options: ActiveViewOptions = {}) {
     setView((current) => {
       if (current.kind !== "draft") return current;
       if ((current.provisional ?? null) === id) return current;
-      return id ? { ...current, provisional: id } : { kind: "draft", project: current.project, ...(current.agent ? { agent: current.agent } : {}) };
+      return id
+        ? { ...current, provisional: id }
+        : {
+            kind: "draft",
+            project: current.project,
+            ...(current.agent ? { agent: current.agent } : {}),
+            ...(current.workspaceProjectId ? { workspaceProjectId: current.workspaceProjectId } : {}),
+          };
     });
   }
 
   function clearProvisional(id: string) {
     setView((current) => {
       if (current.kind !== "draft" || current.provisional !== id) return current;
-      return { kind: "draft", project: current.project, ...(current.agent ? { agent: current.agent } : {}) };
+      return {
+        kind: "draft",
+        project: current.project,
+        ...(current.agent ? { agent: current.agent } : {}),
+        ...(current.workspaceProjectId ? { workspaceProjectId: current.workspaceProjectId } : {}),
+      };
     });
   }
 
@@ -190,7 +219,7 @@ export function createActiveView(options: ActiveViewOptions = {}) {
     batch(() => {
       setView((current) =>
         current.kind === "task" && current.sessionId === id && current.project !== projectId
-          ? { kind: "task", project: projectId, sessionId: id }
+          ? { ...current, project: projectId }
           : current,
       );
       setTaskProjects((previous) => (id in previous && previous[id] !== projectId ? { ...previous, [id]: projectId } : previous));
@@ -241,6 +270,7 @@ export function createActiveView(options: ActiveViewOptions = {}) {
     isAgentPage,
     isBotProfile,
     activePluginId,
+    workspaceProjectId,
     recentTasks: recentTasks as Accessor<RecentTaskEntry[]>,
     recentTaskIds,
     taskProject,

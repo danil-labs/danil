@@ -6,7 +6,11 @@
 import type { AccountWorkspace, Answer, Computer } from "@terminus/computers";
 import type { WorkspaceAgentsSend } from "../../../../packages/platform-client/src/workspace-agents.ts";
 import type { EdgeControlPlane, EdgeWorkspace } from "./edge.ts";
-import type { CreateWorkspaceProjectInput, WorkspaceProject } from "./workspaceProjects.ts";
+import type {
+  CreateWorkspaceProjectInput,
+  UpdateWorkspaceProjectInput,
+  WorkspaceProject,
+} from "./workspaceProjects.ts";
 import type { RelayAuth, Waker } from "./hosts.ts";
 import type { UploadSend } from "../../../../packages/platform-client/src/uploads.ts";
 
@@ -20,6 +24,12 @@ export type ControlPlane = {
   createWorkspaceProject?: (
     accountWorkspaceId: string,
     input: CreateWorkspaceProjectInput,
+  ) => Promise<WorkspaceProject | null>;
+  /** Actualiza un Proyecto en el borde (`PATCH /v1/workspaces/:id/projects/:projectId`); `null` si falla. */
+  updateWorkspaceProject?: (
+    accountWorkspaceId: string,
+    projectId: string,
+    patch: UpdateWorkspaceProjectInput,
   ) => Promise<WorkspaceProject | null>;
   /** Lee el logo de un workspace desde el borde (`/v1/workspaces/:id/logo`). */
   workspaceLogo?: (logoUrl: string) => Promise<Blob | null>;
@@ -51,6 +61,8 @@ export function edgeMachinesPlane(edge: EdgeControlPlane, scope: string | null =
     workspaces: () => edge.workspaces(),
     workspaceProjects: (accountWorkspaceId) => edge.workspaceProjects(accountWorkspaceId),
     createWorkspaceProject: (accountWorkspaceId, input) => edge.createWorkspaceProject(accountWorkspaceId, input),
+    updateWorkspaceProject: (accountWorkspaceId, projectId, patch) =>
+      edge.updateWorkspaceProject(accountWorkspaceId, projectId, patch),
     workspaceLogo: (logoUrl) => edge.workspaceLogo(logoUrl),
     uploadSend: edge.uploadSend,
     workspaceAgents: edge.agents,

@@ -1,19 +1,17 @@
 import { TEXT } from "@terminus/design";
+import { delegatedOf } from "@terminus/tasks";
 import * as Crypto from "expo-crypto";
 import { router, Stack, useLocalSearchParams } from "expo-router";
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { FlatList, Pressable, StyleSheet, Text, View } from "react-native";
-import { agentDisplayName } from "../../../lib/accountAgents";
 import { cardOf, familyTasks, marksOf } from "../../../lib/cards";
 import {
-  baseBranchesOf,
   createTask,
   runShell,
   suggestedDefaults,
   taskKey,
   usableProviders,
   workspaceProjects as uniqueFolders,
-  type BranchList,
   type Folder,
 } from "../../../lib/engine";
 import { failureKey } from "../../../lib/failureNotice";
@@ -22,9 +20,8 @@ import { HostError } from "../../../lib/hosts";
 import { hasKey, lang, t, w } from "../../../lib/i18n";
 import { useMachines } from "../../../lib/machines";
 import { shortWhen } from "../../../lib/when";
-import { projectTasksOf } from "../../../lib/workspaceProjects";
+import { projectTargetFolder, projectTasksOf } from "../../../lib/workspaceProjects";
 import { useWorkspaces } from "../../../lib/workspaces";
-import { AgentAvatar } from "../../../ui/AgentAvatar";
 import { openTask } from "../../../ui/components";
 import { Composer, SelectorChip, type Submission } from "../../../ui/Composer";
 import { FolderIcon } from "../../../ui/FolderIcon";
@@ -33,31 +30,35 @@ import { Icon } from "../../../ui/Icon";
 import { KeyboardScreen } from "../../../ui/KeyboardScreen";
 import { MobileDrawer } from "../../../ui/MobileDrawer";
 import { MobileScreenHeader } from "../../../ui/MobileScreenHeader";
+import { NewProjectSheet } from "../../../ui/NewProjectSheet";
+import { ProjectBadge } from "../../../ui/ProjectBadge";
 import { matches, NoMatch } from "../../../ui/Search";
 import { Sheet, SheetOption } from "../../../ui/Sheet";
 import { TaskCard } from "../../../ui/TaskCard";
+import { TaskSubtasksSheet } from "../../../ui/TaskSubtasksSheet";
 import { useTheme } from "../../../ui/theme";
 
 /**
- * Project view shell (`/project/[workspace]/[id]`):
- * Shows a Workspace Project's header, attached folders and Danil Bots,
- * its scoped task list (kept separate from standalone Tareas), and a Composer
- * to start new tasks inside the project.
+ * Project chat view (`/project/[workspace]/[id]`):
+ * Behaves like a real Task chat scoped to a Workspace Project:
+ * - Project badge (icon/color/image) + attached folder pills + quick Edit project action
+ * - Reuses existing Search (`lupa`) and Subtasks (`TaskSubtasksSheet`)
+ * - Keeps the Machine selector in the composer while hiding Folder & Base Branch selectors
+ * - Uses single-folder workdir fallback (`folders.length === 1` -> that folder, else `""`)
  */
 export default function ProjectScreen() {
   const theme = useTheme();
   const { workspace: workspaceParam, id } = useLocalSearchParams<{ workspace: string; id: string }>();
   const { attention, hosts, hostOf, preferred, rememberMachine, tick } = useMachines();
-  const { current, snapshot, projects, recordProjectTask, hostsOfCurrent, loading } = useWorkspaces();
+  const { current, snapshot, projects, updateProject, recordProjectTask, hostsOfCurrent, loading } = useWorkspaces();
 
   const project = useMemo(() => projects.find((item) => item.id === id) ?? null, [projects, id]);
 
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const [editingOpen, setEditingOpen] = useState(false);
+  const [subtasksOpen, setSubtasksOpen] = useState(false);
   const [hostId, setHostId] = useState<string | null>(null);
-  const [folderIdState, setFolderIdState] = useState<string | null>(null);
-  const [branch, setBranch] = useState<string | null>(null);
-  const [branches, setBranches] = useState<BranchList | null>(null);
-  const [picker, setPicker] = useState<"machine" | "folder" | "branch" | null>(null);
+  const [picker, setPicker] = useState<"machine" | null>(null);
   const [note, setNote] = useState<string | null>(null);
   const [waking, setWaking] = useState(false);
   void tick;
@@ -73,21 +74,8 @@ export default function ProjectScreen() {
       return found ? [found] : [];
     });
   }, [project, allFolders]);
-  const selectableFolders = linkedFolders.length ? linkedFolders : allFolders;
-  const targetFolder =
-    folderIdState === ""
-      ? null
-      : (selectableFolders.find((f) => f.id === folderIdState) ?? linkedFolders[0] ?? null);
-  const folderId = targetFolder?.id ?? "";
-
-  const linkedBots = useMemo(() => {
-    if (!project) return [];
-    const all = snapshot?.agents ?? [];
-    return project.botNames.map((name) => {
-      const found = all.find((a) => a.name === name);
-      return { name, display: found ? agentDisplayName(found) : name };
-    });
-  }, [project, snapshot?.agents]);
+  // Single-folder workdir fallback: 1 attached folder -> that folder; otherwise workspace root (`""`).
+  const folderId = project ? projectTargetFolder(project) : "";
 
   const marks = useMemo(
     () => marksOf(attention, current?.members, snapshot?.live ?? new Set()),
@@ -102,6 +90,22 @@ export default function ProjectScreen() {
     );
   }, [project, snapshot?.tasks, snapshot?.delegated, marks]);
 
+  const projectSubtasks = useMemo(() => {
+    if (!project || !tasks.length) return [];
+    const all = [...(snapshot?.tasks ?? []), ...(snapshot?.delegated ?? [])];
+    const seen = new Set<string>();
+    const out = [];
+    for (const root of tasks) {
+      for (const child of delegatedOf(all, root.id)) {
+        const key = taskKey(child);
+        if (seen.has(key)) continue;
+        seen.add(key);
+        out.push(child);
+      }
+    }
+    return out;
+  }, [project, tasks, snapshot?.tasks, snapshot?.delegated]);
+
   const act = host?.canAct();
   const power = host?.power();
   const defaults =
@@ -110,20 +114,6 @@ export default function ProjectScreen() {
       : { provider: null, model: null };
   const hostProviders = host ? (snapshot?.providers[host.id] ?? []) : [];
   const hasProvider = Boolean(defaults.provider || usableProviders(hostProviders).length);
-
-  useEffect(() => {
-    setBranches(null);
-    setBranch(null);
-    if (!host || !workspace || !targetFolder || power !== "on") return;
-    let alive = true;
-    void baseBranchesOf(host, workspace, targetFolder.id).then((b) => alive && setBranches(b));
-    return () => {
-      alive = false;
-    };
-  }, [host, workspace, targetFolder?.id, power]);
-
-  const selectedBranch = branch ?? branches?.selected ?? null;
-  const branchLabel = branches?.branches.find((b) => b.reference === selectedBranch)?.name ?? selectedBranch;
   const machineLabelOf = (hid: string) => hosts.find((h) => h.id === hid)?.label ?? hid;
 
   async function start(s: Submission) {
@@ -144,7 +134,7 @@ export default function ProjectScreen() {
               effort: s.effort,
               permissionMode: s.permissionMode,
               agent: null,
-              baseRef: branch,
+              baseRef: null,
             })
           ).session
         : await createTask(host, workspace, {
@@ -156,10 +146,10 @@ export default function ProjectScreen() {
             permissionMode: s.permissionMode,
             attachments: s.attachments,
             agent: null,
-            baseRef: branch,
+            baseRef: null,
             clientMessageId,
           });
-      recordProjectTask(project.id, createdId);
+      recordProjectTask(project.id, createdId, { hostId: host.id, folderId });
       rememberMachine(host.id);
       openTask(host.id, workspace, folderId, createdId, false);
       return true;
@@ -193,33 +183,18 @@ export default function ProjectScreen() {
           ? t("new.no_provider")
           : null;
 
-  const composerHeader = (
-    <View style={styles.selectors}>
-      {hostsOfCurrent.length > 1 && host ? (
+  // Inside a Project chat, keep the Machine selector and hide Folder & Base Branch selectors.
+  const composerHeader =
+    hostsOfCurrent.length > 0 && host ? (
+      <View style={styles.selectors} testID="project-composer-selectors">
         <SelectorChip
           testID="project-pick-machine"
           icon="server"
           value={host.label}
-          onPress={() => setPicker("machine")}
+          onPress={hostsOfCurrent.length > 1 ? () => setPicker("machine") : undefined}
         />
-      ) : null}
-      <SelectorChip
-        testID="project-pick-folder"
-        left={targetFolder ? <FolderIcon folder={targetFolder} size={13} /> : undefined}
-        value={targetFolder?.name ?? t("home.no_project")}
-        muted={!targetFolder}
-        onPress={host && workspace ? () => setPicker("folder") : undefined}
-      />
-      {branches?.branches.length ? (
-        <SelectorChip
-          testID="project-pick-branch"
-          icon="git-branch"
-          value={branchLabel ?? w("worktrees.base.choose")}
-          onPress={() => setPicker("branch")}
-        />
-      ) : null}
-    </View>
-  );
+      </View>
+    ) : null;
 
   return (
     <KeyboardScreen style={{ backgroundColor: theme.bg }}>
@@ -232,6 +207,14 @@ export default function ProjectScreen() {
           <HeaderToolsDial
             testID="project-tools-dial"
             actions={[
+              {
+                id: "subtasks",
+                testID: "dial-subtasks",
+                icon: "list-tree",
+                label: t("task.tools.subtasks_title"),
+                badge: projectSubtasks.length || undefined,
+                onPress: () => setSubtasksOpen(true),
+              },
               {
                 id: "search",
                 testID: "dial-search",
@@ -269,9 +252,14 @@ export default function ProjectScreen() {
             ListHeaderComponent={
               <View style={styles.hero}>
                 <View style={styles.titleRow}>
-                  <View style={[styles.iconBadge, { backgroundColor: theme.muted }]}>
-                    <Icon name="layers" size={18} color={theme.text} />
-                  </View>
+                  <ProjectBadge
+                    testID="project-view-badge"
+                    icon={project.icon}
+                    color={project.color}
+                    iconImage={project.iconImage}
+                    size={40}
+                    radius={12}
+                  />
                   <View style={styles.titleCol}>
                     <Text testID="project-view-title" style={[styles.title, { color: theme.text }]}>
                       {project.name}
@@ -280,51 +268,48 @@ export default function ProjectScreen() {
                       <Text style={[styles.subtitle, { color: theme.textMuted }]}>{current.name}</Text>
                     ) : null}
                   </View>
+                  <Pressable
+                    testID="project-edit-btn"
+                    accessibilityRole="button"
+                    accessibilityLabel={t("projects.edit")}
+                    onPress={() => setEditingOpen(true)}
+                    style={({ pressed }) => [
+                      styles.editBtn,
+                      {
+                        borderColor: theme.border,
+                        backgroundColor: pressed ? theme.muted : theme.surface,
+                      },
+                    ]}
+                  >
+                    <Icon name="pencil" size={14} color={theme.textMuted} />
+                    <Text style={[styles.editBtnText, { color: theme.text }]}>{t("projects.edit")}</Text>
+                  </Pressable>
                 </View>
 
-                {linkedFolders.length > 0 || linkedBots.length > 0 ? (
-                  <View style={styles.metaChips}>
-                    {linkedFolders.map((f) => (
-                      <Pressable
+                <View style={styles.metaChips} testID="project-folder-pills">
+                  {linkedFolders.length > 0 ? (
+                    linkedFolders.map((f) => (
+                      <View
                         key={f.key}
-                        onPress={() => setFolderIdState(f.id)}
-                        style={[
-                          styles.chip,
-                          {
-                            backgroundColor: targetFolder?.id === f.id ? theme.muted : theme.surface,
-                            borderColor: theme.border,
-                          },
-                        ]}
+                        testID={`project-folder-pill-${f.id}`}
+                        style={[styles.chip, { backgroundColor: theme.surface, borderColor: theme.border }]}
                       >
                         <FolderIcon folder={f} size={13} />
                         <Text numberOfLines={1} style={[styles.chipText, { color: theme.text }]}>
                           {f.name}
                         </Text>
-                      </Pressable>
-                    ))}
-                    {linkedBots.map((bot) => (
-                      <Pressable
-                        key={bot.name}
-                        onPress={() => {
-                          if (current) {
-                            router.push({
-                              pathname: "/agent/[workspace]/[name]",
-                              params: { workspace: current.id, name: bot.name },
-                            });
-                          }
-                        }}
-                        style={[styles.chip, { backgroundColor: theme.surface, borderColor: theme.border }]}
-                      >
-                        <AgentAvatar name={bot.name} size={16} />
-                        <Text numberOfLines={1} style={[styles.chipText, { color: theme.text }]}>
-                          {bot.display}
-                        </Text>
-                      </Pressable>
-                    ))}
-                  </View>
-                ) : null}
+                      </View>
+                    ))
+                  ) : (
+                    <Text style={[styles.emptyFolders, { color: theme.textMuted }]}>
+                      {t("projects.folders_empty")}
+                    </Text>
+                  )}
+                </View>
 
-                <Text style={[styles.sectionLabel, { color: theme.textMuted }]}>{t("projects.tasks")}</Text>
+                {tasks.length > 0 ? (
+                  <Text style={[styles.sectionLabel, { color: theme.textMuted }]}>{t("projects.tasks")}</Text>
+                ) : null}
               </View>
             }
             ListEmptyComponent={
@@ -388,6 +373,25 @@ export default function ProjectScreen() {
         }
       />
 
+      <NewProjectSheet
+        visible={editingOpen}
+        folders={allFolders}
+        project={project}
+        onClose={() => setEditingOpen(false)}
+        onSave={(input, projectId) =>
+          projectId ? updateProject(projectId, input) : Promise.resolve(null)
+        }
+      />
+
+      <TaskSubtasksSheet
+        visible={subtasksOpen}
+        subtasks={projectSubtasks}
+        marks={marks}
+        folders={snapshot?.folders ?? []}
+        machineLabelOf={machineLabelOf}
+        onClose={() => setSubtasksOpen(false)}
+      />
+
       <Sheet
         visible={picker === "machine"}
         title={w("shell.machines.label")}
@@ -405,77 +409,6 @@ export default function ProjectScreen() {
                 selected={h.id === host?.id}
                 onPress={() => {
                   setHostId(h.id);
-                  setPicker(null);
-                }}
-              />
-            ))
-          ) : (
-            <NoMatch />
-          );
-        }}
-      </Sheet>
-
-      <Sheet
-        visible={picker === "folder"}
-        title={t("home.project")}
-        search={t("search.folders")}
-        onClose={() => setPicker(null)}
-      >
-        {(query) => {
-          const shown = selectableFolders.filter((f) => matches(query, f.name, f.working_directory));
-          return (
-            <>
-              {!query.trim() ? (
-                <SheetOption
-                  icon="message-square"
-                  label={t("home.no_project")}
-                  selected={!targetFolder}
-                  onPress={() => {
-                    setFolderIdState("");
-                    setPicker(null);
-                  }}
-                />
-              ) : null}
-              {shown.length ? (
-                shown.map((f) => (
-                  <SheetOption
-                    key={f.key}
-                    left={<FolderIcon folder={f} size={13} />}
-                    label={f.name}
-                    detail={f.working_directory ?? null}
-                    selected={f.id === targetFolder?.id}
-                    onPress={() => {
-                      setFolderIdState(f.id);
-                      setPicker(null);
-                    }}
-                  />
-                ))
-              ) : (
-                <NoMatch />
-              )}
-            </>
-          );
-        }}
-      </Sheet>
-
-      <Sheet
-        visible={picker === "branch"}
-        title={w("worktrees.base.from")}
-        search={t("search.branches")}
-        onClose={() => setPicker(null)}
-      >
-        {(query) => {
-          const shown = (branches?.branches ?? []).filter((b) => matches(query, b.name, b.detail));
-          return shown.length ? (
-            shown.map((b) => (
-              <SheetOption
-                key={b.reference}
-                icon="git-branch"
-                label={b.name}
-                detail={b.detail}
-                selected={b.reference === selectedBranch}
-                onPress={() => {
-                  setBranch(b.reference === branches?.selected ? null : b.reference);
                   setPicker(null);
                 }}
               />
@@ -508,23 +441,29 @@ const styles = StyleSheet.create({
     alignItems: "center",
     gap: 12,
   },
-  iconBadge: {
-    width: 40,
-    height: 40,
-    borderRadius: 12,
-    alignItems: "center",
-    justifyContent: "center",
-  },
   titleCol: {
     flex: 1,
     gap: 2,
   },
   title: {
-    fontSize: 22,
+    fontSize: 20,
     fontWeight: "700",
   },
   subtitle: {
-    fontSize: TEXT.ui,
+    fontSize: TEXT.caption,
+  },
+  editBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+    borderRadius: 9,
+    borderWidth: StyleSheet.hairlineWidth,
+  },
+  editBtnText: {
+    fontSize: TEXT.caption,
+    fontWeight: "600",
   },
   metaChips: {
     flexDirection: "row",
@@ -544,6 +483,9 @@ const styles = StyleSheet.create({
     fontSize: TEXT.caption,
     fontWeight: "500",
     maxWidth: 160,
+  },
+  emptyFolders: {
+    fontSize: TEXT.caption,
   },
   sectionLabel: {
     fontSize: TEXT.caption,

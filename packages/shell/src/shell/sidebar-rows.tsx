@@ -106,7 +106,10 @@ export type SidebarProps = {
   workspaceProjects?: WorkspaceProjectItem[];
   selectedWorkspaceProject?: string | null;
   onSelectWorkspaceProject?: (id: string) => void;
-  onCreateWorkspaceProject?: (input: CreateWorkspaceProjectInput) => void;
+  onCreateWorkspaceProject?: (input: CreateWorkspaceProjectInput) => void | Promise<void>;
+  onUpdateWorkspaceProject?: (id: string, input: CreateWorkspaceProjectInput) => void | Promise<void>;
+  editingWorkspaceProject?: WorkspaceProjectItem | null;
+  onCloseEditWorkspaceProject?: () => void;
 };
 
 /** Las filas del riel: los tramos de tareas, su rótulo, el clon en curso y cada grupo. */

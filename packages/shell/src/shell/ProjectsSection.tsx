@@ -1,26 +1,21 @@
 import Layers from "lucide-solid/icons/layers";
 import Plus from "lucide-solid/icons/plus";
 import { createSignal, For, Show } from "solid-js";
+import type {
+  CreateWorkspaceProjectInput,
+  UpdateWorkspaceProjectInput,
+  WorkspaceProject,
+} from "../../../platform-client/src/workspace-projects";
 import { Button } from "../../../ui/src/Button";
 import { t } from "../../../ui/src/lib/i18n";
 import { Popover, PopoverContent, PopoverTrigger } from "../../../ui/src/Popover";
 import { Pressable } from "../../../ui/src/Pressable";
+import { ProjectIconBadge } from "../../../ui/src/ProjectIcon";
 import { SidebarMenu, SidebarMenuButton, SidebarMenuItem } from "../../../ui/src/sidebar";
 import { RETARDO_TOOLTIP, TooltipContent, TooltipRoot, TooltipTrigger } from "../../../ui/src/Tooltip";
 
-export type WorkspaceProjectItem = {
-  id: string;
-  name: string;
-  folderIds: string[];
-  botNames: string[];
-  taskCount?: number;
-};
-
-export type CreateWorkspaceProjectInput = {
-  name: string;
-  folderIds: string[];
-  botNames: string[];
-};
+export type WorkspaceProjectItem = WorkspaceProject;
+export type { CreateWorkspaceProjectInput, UpdateWorkspaceProjectInput };
 
 /** Expanded Proyectos rail section (placed below Danil Bots, above Tareas). */
 export function ProjectsSection(props: {
@@ -66,11 +61,16 @@ export function ProjectsSection(props: {
                   isActive={props.selectedId === item.id}
                   onClick={() => props.onSelect(item.id)}
                 >
-                  <Layers size={14} class="text-neutral-500" aria-hidden="true" />
+                  <ProjectIconBadge
+                    icon={item.icon}
+                    color={item.color}
+                    iconImage={item.iconImage}
+                    size={18}
+                  />
                   <span>{item.name}</span>
-                  <Show when={(item.taskCount ?? (item.folderIds.length + item.botNames.length)) > 0}>
+                  <Show when={item.folderIds.length > 0}>
                     <span class="ui-sidebar-menu-badge text-2xs text-neutral-500 tabular-nums">
-                      {item.taskCount ?? (item.folderIds.length + item.botNames.length)}
+                      {item.folderIds.length}
                     </span>
                   </Show>
                 </SidebarMenuButton>
@@ -136,7 +136,12 @@ export function ProjectsFlyout(props: {
                         props.onSelect(item.id);
                       }}
                     >
-                      <Layers size={14} class="text-neutral-500" aria-hidden="true" />
+                      <ProjectIconBadge
+                        icon={item.icon}
+                        color={item.color}
+                        iconImage={item.iconImage}
+                        size={18}
+                      />
                       <span>{item.name}</span>
                     </SidebarMenuButton>
                   </SidebarMenuItem>

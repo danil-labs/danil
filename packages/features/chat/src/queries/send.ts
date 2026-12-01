@@ -61,6 +61,7 @@ export type SendDeps = {
   marcarQuieta: ReturnType<typeof createThreadStream>["marcarQuieta"];
   marcarViva: ReturnType<typeof createThreadStream>["marcarViva"];
   modelosEnVivo: Record<string, string | null>;
+  onProjectSessionCreated?: (projectId: string, sessionId: string, folderId: string) => void;
   opcionesDeLaTarea: (id: string | null | undefined, workspace: string | null | undefined) => { headers: { [k: string]: string; }; };
   pendingStarts: ReturnType<typeof createThreadStream>["pendingStarts"];
   pintarNaciendo: ReturnType<typeof createHandover>["pintarNaciendo"];
@@ -84,7 +85,7 @@ export type SendDeps = {
 
 /** Movido tal cual de packages/shell/src/app/App.tsx (líneas 4892–5203, tarea 2.5). Lo que usaba del cuerpo de App llega por `deps`. */
 export function createSend(deps: SendDeps) {
-  const { activeView, adoptarNacida, advanceTurn, agents, apagadas, attachmentsFor, catalogos, claveAbierta, conversationScope, deLaTarea, draftBases, draftOptions, drafts, excludedSourceIds, filaDe, finishedTurns, firmas, grupos, hablandoCon, handoff, leerTarea, loadResult, machineWaits, machines, marcarQuieta, marcarViva, modelosEnVivo, opcionesDeLaTarea, pendingStarts, pintarNaciendo, project, reconcileActiveTurns, refetchMachines, refreshSessions, retirarNaciendo, sessionId, setArrancando, setError, settleTurn, sourceIds, taskQueues, taskSources, threads, traspasos, workspaceActivo, workspaceContext } = deps;
+  const { activeView, adoptarNacida, advanceTurn, agents, apagadas, attachmentsFor, catalogos, claveAbierta, conversationScope, deLaTarea, draftBases, draftOptions, drafts, excludedSourceIds, filaDe, finishedTurns, firmas, grupos, hablandoCon, handoff, leerTarea, loadResult, machineWaits, machines, marcarQuieta, marcarViva, modelosEnVivo, onProjectSessionCreated, opcionesDeLaTarea, pendingStarts, pintarNaciendo, project, reconcileActiveTurns, refetchMachines, refreshSessions, retirarNaciendo, sessionId, setArrancando, setError, settleTurn, sourceIds, taskQueues, taskSources, threads, traspasos, workspaceActivo, workspaceContext } = deps;
   const carryModule: SendDeps["carryModule"] = (...a: Parameters<SendDeps["carryModule"]>) => deps.carryModule(...a);
   /**
    * Lanza un turno. Devuelve si llegó a arrancar: con `false`, quien
@@ -128,6 +129,7 @@ export function createSend(deps: SendDeps) {
     if (abierta) finishedTurns.delete(abierta);
     const proyecto = destination?.project ?? project();
     const agenteDelBorrador = abierta ? null : hablandoCon()?.name ?? null;
+    const activeWorkspaceProjectId = abierta ? null : activeView.workspaceProjectId();
     // De qué hilo y de qué borrador es este turno, capturado aquí: el
     // primero de una tarea nueva cambia la sesión abierta a mitad de
     // camino, y hay que soltar la clave con la que se mandó.
@@ -218,6 +220,9 @@ export function createSend(deps: SendDeps) {
         const selected = catalogos()[m.provider]?.models.find((model) => model.id === m.model);
         if (!selected || selected.gratis === true) throw new Error(t("surfaces.free_off"));
       }
+      const targetMachineId = opciones?.headers?.["x-terminus-machine"];
+      const targetMachine = targetMachineId ? machines().find((row) => row.id === targetMachineId) : undefined;
+      const supportsWorkspaceProjects = targetMachine?.features?.includes("workspace_projects_v1") === true;
       const mandarTurno = () => callEngine<string>("send_message", {
         provider: m.provider,
         project: proyecto,
@@ -260,6 +265,9 @@ export function createSend(deps: SendDeps) {
         hops: m.hops ?? null,
         fromTask: m.from_task ?? null,
         space: null,
+        ...(activeWorkspaceProjectId && supportsWorkspaceProjects
+          ? { workspaceProjectId: activeWorkspaceProjectId, workspace_project_id: activeWorkspaceProjectId }
+          : {}),
         clientMessageId,
       }, opciones);
       // El consentimiento del traspaso va justo antes del turno: el motor lo
@@ -327,6 +335,7 @@ export function createSend(deps: SendDeps) {
         // Antes de adoptarla: su encabezado lee de dónde vino al pintarse.
         if (llevado) carryModule()?.adoptOrigin(claveBorrador, id);
         if (!abierta) adoptarNacida(id, { provisional, proyecto, titulo: tituloProvisional(m.text), claveBorrador });
+        if (!abierta && activeWorkspaceProjectId) onProjectSessionCreated?.(activeWorkspaceProjectId, id, proyecto);
         if (!finishedTurns.has(id)) {
           // Protege el turno recién aceptado hasta que `started` o `list_active_turns`
           // lo confirme; sin esto, `reconcileActiveTurns()` al salir de `enviar` lo
@@ -350,7 +359,7 @@ export function createSend(deps: SendDeps) {
             : claveAbierta() === claveBorrador || (provisional !== null && activeView.sessionId() === id)
         ) {
           if (!abierta) {
-            activeView.openTask(proyecto, id, workspaceActivo());
+            activeView.openTask(proyecto, id, workspaceActivo(), activeWorkspaceProjectId);
             // La cola escrita durante el primer turno es de la sesión que ese turno
             // acaba de crear.
             taskQueues.adopt(id);

@@ -361,9 +361,10 @@ test("el ticket con 409 machine_stopped conserva .code para detener bucles hasta
   }
 });
 
-test("los proyectos /v1/workspaces/{id}/projects leen y crean con eco y tolerancia a 404/501", async () => {
+test("los proyectos /v1/workspaces/{id}/projects leen, crean y actualizan con eco y tolerancia a 404/501", async () => {
   const echo = { "X-Danil-Session-Applied": "ctx_x", "X-Danil-Session-Applied-Org": "org_x" };
   let posted: unknown = null;
+  let patched: unknown = null;
   let projectCalls = 0;
   const request: typeof fetch = async (input, init) => {
     const r = new Request(input, init);
@@ -374,12 +375,19 @@ test("los proyectos /v1/workspaces/{id}/projects leen y crean con eco y toleranc
       if (r.method === "POST") {
         posted = JSON.parse(await r.text());
         return Response.json(
-          { project: { id: "prj_2", name: "Checkout", folder_ids: ["f1"], bot_names: ["architect"], task_ids: [] } },
+          { project: { id: "prj_2", name: "Checkout", icon: "rocket", color: "#10B981", folder_ids: ["f1"], task_ids: [] } },
           { status: 201, headers: echo },
         );
       }
       return Response.json(
-        { projects: [{ id: "prj_1", name: "App", folder_ids: ["f1"], bot_names: ["qa"], task_ids: ["t1"] }] },
+        { projects: [{ id: "prj_1", name: "App", icon: "layers", color: "#6366F1", folder_ids: ["f1"], bot_names: ["qa"], task_ids: ["t1"] }] },
+        { headers: echo },
+      );
+    }
+    if (path === "/v1/workspaces/12/projects/prj_2" && r.method === "PATCH") {
+      patched = JSON.parse(await r.text());
+      return Response.json(
+        { project: { id: "prj_2", name: "Checkout v2", icon: "sparkles", color: "#F59E0B", folder_ids: ["f1", "f2"], task_ids: [] } },
         { headers: echo },
       );
     }
@@ -402,12 +410,15 @@ test("los proyectos /v1/workspaces/{id}/projects leen y crean con eco y toleranc
   assert.equal(projectCalls, 0);
   const list = await plane.workspaceProjects("12");
   assert.equal(list?.length, 1);
-  assert.deepEqual(list?.[0], { id: "prj_1", name: "App", folderIds: ["f1"], botNames: ["qa"], taskIds: ["t1"] });
+  assert.deepEqual(list?.[0], { id: "prj_1", name: "App", icon: "layers", color: "#6366F1", folderIds: ["f1"], botNames: ["qa"], taskIds: ["t1"] });
   assert.equal(await plane.workspaceProjects("99"), null, "un 404 es null tolerante");
   assert.equal(await plane.workspaceProjects("88"), null, "un 501 es null tolerante");
   assert.equal(await plane.workspaceProjects("77"), null, "un eco distinto se rechaza");
-  const created = await plane.createWorkspaceProject("12", { name: "Checkout", folderIds: ["f1"], botNames: ["architect"] });
-  assert.deepEqual(posted, { name: "Checkout", folder_ids: ["f1"], bot_names: ["architect"] });
+  const created = await plane.createWorkspaceProject("12", { name: "Checkout", icon: "rocket", color: "#10B981", folderIds: ["f1"] });
+  assert.deepEqual(posted, { name: "Checkout", icon: "rocket", color: "#10B981", icon_image: null, folder_ids: ["f1"] });
   assert.equal(created?.id, "prj_2");
-  assert.equal(await plane.createWorkspaceProject("99", { name: "Fallback", folderIds: [], botNames: [] }), null);
+  const updated = await plane.updateWorkspaceProject("12", "prj_2", { name: "Checkout v2", icon: "sparkles", color: "#F59E0B", folderIds: ["f1", "f2"] });
+  assert.deepEqual(patched, { name: "Checkout v2", icon: "sparkles", color: "#F59E0B", folder_ids: ["f1", "f2"] });
+  assert.equal(updated?.name, "Checkout v2");
+  assert.equal(await plane.createWorkspaceProject("99", { name: "Fallback", folderIds: [] }), null);
 });

@@ -25,6 +25,7 @@ import {
 } from "../../../ui/src/sidebar";
 import type { AgentDockProps } from "./AgentDock";
 import type { CreateWorkspaceProjectInput, WorkspaceProjectItem } from "./ProjectsSection";
+import { DEFAULT_PROJECT_COLOR, DEFAULT_PROJECT_ICON, normalizeProjectColor, normalizeProjectIcon, normalizeProjectIconImage } from "../../../ui/src/projectIcons";
 import { resolvedRailSections } from "./rail-layout";
 import { RailOrganizerMenu } from "./RailOrganizerMenu";
 import { createDockDelRiel } from "./sidebar-dock";
@@ -119,14 +120,51 @@ export default function Sidebar(props: SidebarProps) {
     if (props.onSelectWorkspaceProject) props.onSelectWorkspaceProject(id);
     else setLocalSelectedProject((prev) => (prev === id ? null : id));
   };
-  const createWorkspaceProject = (input: CreateWorkspaceProjectInput) => {
+  const saveWorkspaceProject = (input: CreateWorkspaceProjectInput, editId?: string) => {
+    if (editId) {
+      if (props.onUpdateWorkspaceProject) {
+        void props.onUpdateWorkspaceProject(editId, input);
+        return;
+      }
+      setLocalProjects((prev) =>
+        prev.map((item) =>
+          item.id === editId
+            ? {
+                ...item,
+                name: input.name,
+                icon: normalizeProjectIcon(input.icon),
+                color: normalizeProjectColor(input.color),
+                iconImage: normalizeProjectIconImage(input.iconImage),
+                folderIds: input.folderIds,
+              }
+            : item,
+        ),
+      );
+      return;
+    }
     if (props.onCreateWorkspaceProject) {
-      props.onCreateWorkspaceProject(input);
+      void props.onCreateWorkspaceProject(input);
       return;
     }
     const id = `proj-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
-    setLocalProjects((prev) => [...prev, { id, ...input }]);
+    setLocalProjects((prev) => [
+      ...prev,
+      {
+        id,
+        name: input.name,
+        icon: normalizeProjectIcon(input.icon ?? DEFAULT_PROJECT_ICON),
+        color: normalizeProjectColor(input.color ?? DEFAULT_PROJECT_COLOR),
+        iconImage: normalizeProjectIconImage(input.iconImage),
+        folderIds: input.folderIds,
+        taskIds: [],
+      },
+    ]);
     setLocalSelectedProject(id);
+  };
+  const projectDialogOpen = () => creatingProject() || Boolean(props.editingWorkspaceProject);
+  const closeProjectDialog = () => {
+    setCreatingProject(false);
+    props.onCloseEditWorkspaceProject?.();
   };
 
   const botsProps: AgentDockProps = {
@@ -186,14 +224,14 @@ export default function Sidebar(props: SidebarProps) {
         )}
       </Show>
 
-      <Show when={creatingProject()}>
+      <Show when={projectDialogOpen()}>
         <LazyPart>
           <NewWorkspaceProjectDialog
             open
             folders={props.projects}
-            bots={agentesDelDock()}
-            onClose={() => setCreatingProject(false)}
-            onCreate={createWorkspaceProject}
+            project={props.editingWorkspaceProject ?? null}
+            onClose={closeProjectDialog}
+            onSave={saveWorkspaceProject}
           />
         </LazyPart>
       </Show>

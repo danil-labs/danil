@@ -105,20 +105,61 @@ test("expanded left rail removes TitleBar, keeps exact hierarchy, and wires Nuev
     bots.querySelector('button[aria-expanded="true"]')?.click();
     await sleep(50);
 
-    // 5. Proyectos section shell + New Project modal.
+    // 5. Proyectos section + New/Edit Project modal (icon/color/upload, searchable folders, NO bots) + Project chat.
     assert.ok(projects.querySelector("[data-sidebar-projects-empty]"));
     projects.querySelector("[data-new-workspace-project]")?.click();
     await sleep(80);
     const modal = doc.querySelector("[data-new-workspace-project-dialog]");
     assert.ok(modal, "New Project modal opens");
-    const nameInput = modal.querySelector("input");
+    assert.ok(modal.querySelector("[data-project-icon-picker]"), "shows Lucide icon picker");
+    assert.ok(modal.querySelector("[data-project-color-picker]"), "shows curated color palette");
+    assert.ok(modal.querySelector("[data-project-upload-image]"), "shows image upload button");
+    assert.equal(modal.textContent?.includes("Danil Bots"), false, "no Danil Bots picker in New Project dialog");
+
+    // Searchable folder filter narrows list cleanly before selection.
+    const folderSearch = modal.querySelector("[data-project-folder-search]");
+    assert.ok(folderSearch, "folder search input renders above checklist");
+    folderSearch.value = "Front";
+    folderSearch.dispatchEvent(new app.w.Event("input", { bubbles: true }));
+    await sleep(30);
+    assert.equal(modal.querySelectorAll('[role="checkbox"]').length, 1, "folder search filters to Frontend");
+    modal.querySelector('[data-project-folder-option="p1"]')?.click();
+    modal.querySelector('[data-project-icon="rocket"]')?.click();
+    modal.querySelector('[data-project-color="#10B981"]')?.click();
+    const nameInput = modal.querySelector("[data-project-name-input]");
     nameInput.value = "Core Platform";
     nameInput.dispatchEvent(new app.w.Event("input", { bubbles: true }));
-    modal.querySelector('[role="checkbox"]')?.click();
     await sleep(30);
     modal.querySelector('button[type="submit"]')?.click();
-    await sleep(80);
+    await sleep(100);
     assert.match(projects.textContent ?? "", /Core Platform/, "created workspace project renders in Proyectos");
+    const railBadge = projects.querySelector("[data-project-badge]");
+    assert.equal(railBadge?.getAttribute("data-project-icon-id"), "rocket");
+    assert.equal(railBadge?.getAttribute("data-project-color-hex"), "#10B981");
+
+    // Opening a Project opens the real Task chat: keeps Subtasks + Search lupa + Machine selector, hides Folder/Branch pickers.
+    const projectStrip = doc.querySelector("[data-project-context-strip]");
+    assert.ok(projectStrip, "Project chat renders Project context strip");
+    assert.match(projectStrip.querySelector("[data-project-chat-title]")?.textContent ?? "", /Core Platform/);
+    assert.ok(projectStrip.querySelector('[data-project-folder-pill="p1"]'), "shows attached folder pill");
+    assert.equal(doc.querySelector("[data-project-picker]"), null, "hides Folder & Base Branch selector inside Project chat");
+    assert.ok(doc.querySelector("[data-project-machine-picker]"), "keeps Machine selector slot inside Project chat");
+    assert.ok(doc.querySelector("[data-task-toolbar]"), "keeps top-right Subtasks + Search lupa toolbar intact");
+
+    // Quick Edit project updates name/icon live.
+    projectStrip.querySelector("[data-edit-workspace-project]")?.click();
+    await sleep(80);
+    const editModal = doc.querySelector("[data-new-workspace-project-dialog]");
+    assert.ok(editModal, "Edit Project modal opens from Project chat header");
+    const editName = editModal.querySelector("[data-project-name-input]");
+    editName.value = "Core Platform v2";
+    editName.dispatchEvent(new app.w.Event("input", { bubbles: true }));
+    editModal.querySelector('[data-project-icon="sparkles"]')?.click();
+    await sleep(30);
+    editModal.querySelector('button[type="submit"]')?.click();
+    await sleep(100);
+    assert.match(projects.textContent ?? "", /Core Platform v2/, "edited name updates in rail");
+    assert.equal(projects.querySelector("[data-project-badge]")?.getAttribute("data-project-icon-id"), "sparkles");
 
     // 6. Tareas header + '+' Add Popover menu (Desktop includes local folder option).
     assert.ok(tasks.querySelector("[data-sidebar-tasks-header] [data-sidebar-filter]"));

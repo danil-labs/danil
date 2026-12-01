@@ -1,11 +1,11 @@
 import type { EdgeTransport } from "../../platform-client/src/edge.ts";
 import { workspacesPagePath } from "../../platform-client/src/workspaces.ts";
-import type {
-  CreateWorkspaceProjectRequest,
-  WorkspaceProjectFolder,
-  WorkspaceProjectRecord,
-  WorkspaceProjectsSnapshot,
-  WorkspaceProjectsSource,
+import {
+  parseWorkspaceProject,
+  parseWorkspaceProjectsSnapshot,
+  workspaceProjectCreatePayload,
+  workspaceProjectUpdatePayload,
+  type WorkspaceProjectsSource,
 } from "../../platform-client/src/workspace-projects.ts";
 
 type RawWorkspaceRow = {
@@ -28,70 +28,6 @@ function parseCatalogRows(items: unknown): Map<string, string> {
 
 function relativeV1Path(path: string): string {
   return path.startsWith("/v1/") ? path.slice(4) : path.replace(/^\/+/, "");
-}
-
-function parseFolder(raw: unknown): WorkspaceProjectFolder | null {
-  if (typeof raw === "string" && raw.trim()) return { id: raw.trim() };
-  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
-  const obj = raw as Record<string, unknown>;
-  const id = typeof obj.id === "string" ? obj.id.trim() : "";
-  if (!id) return null;
-  return {
-    id,
-    ...(typeof obj.kind === "string" && obj.kind.trim() ? { kind: obj.kind.trim() } : {}),
-    ...(typeof obj.label === "string" && obj.label.trim() ? { label: obj.label.trim() } : {}),
-    ...(typeof obj.remote === "string" && obj.remote.trim() ? { remote: obj.remote.trim() } : {}),
-  };
-}
-
-function parseProject(raw: unknown): WorkspaceProjectRecord | null {
-  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
-  const obj = raw as Record<string, unknown>;
-  const id = typeof obj.id === "string" ? obj.id.trim() : "";
-  const name = typeof obj.name === "string" ? obj.name.trim() : "";
-  if (!id || !name) return null;
-  const folders = Array.isArray(obj.folders)
-    ? obj.folders.map(parseFolder).filter((f): f is WorkspaceProjectFolder => f !== null)
-    : [];
-  const bots = Array.isArray(obj.bots)
-    ? obj.bots.filter((b): b is string => typeof b === "string" && b.trim().length > 0).map((b) => b.trim())
-    : [];
-  const chatSessionId = typeof obj.chat_session_id === "string" && obj.chat_session_id.trim() ? obj.chat_session_id.trim() : null;
-  const version = typeof obj.version === "number" && Number.isInteger(obj.version) ? obj.version : 1;
-  return {
-    id,
-    name,
-    chatSessionId,
-    folders,
-    bots,
-    version,
-    ...(typeof obj.created_at === "string" ? { createdAt: obj.created_at } : {}),
-    ...(typeof obj.updated_at === "string" ? { updatedAt: obj.updated_at } : {}),
-  };
-}
-
-function parseSnapshot(body: unknown): WorkspaceProjectsSnapshot | null {
-  if (!body || typeof body !== "object" || Array.isArray(body)) return null;
-  const obj = body as Record<string, unknown>;
-  if (!Array.isArray(obj.projects)) return null;
-  const projects = obj.projects.map(parseProject).filter((p): p is WorkspaceProjectRecord => p !== null);
-  const taskProjects: Record<string, string> = {};
-  if (obj.task_projects && typeof obj.task_projects === "object" && !Array.isArray(obj.task_projects)) {
-    for (const [taskRef, projectId] of Object.entries(obj.task_projects as Record<string, unknown>)) {
-      if (typeof projectId === "string" && projectId.trim()) {
-        taskProjects[taskRef] = projectId.trim();
-      }
-    }
-  }
-  return { projects, taskProjects };
-}
-
-function createPayload(input: CreateWorkspaceProjectRequest) {
-  return {
-    name: input.name.trim(),
-    folders: input.folderIds.filter((id) => id.trim()).map((id) => ({ id: id.trim() })),
-    bots: input.botNames.filter((b) => b.trim()).map((b) => b.trim()),
-  };
 }
 
 export function webEdgeWorkspaceProjects(
@@ -146,7 +82,7 @@ export function webEdgeWorkspaceProjects(
           headers: { "X-Danil-Session": target.ctx },
         });
         const body = await response.json().catch(() => null);
-        return parseSnapshot(body);
+        return parseWorkspaceProjectsSnapshot(body);
       } catch {
         return null;
       }
@@ -154,16 +90,41 @@ export function webEdgeWorkspaceProjects(
     async create(workspace, input, context) {
       const target = await resolveAccountId(workspace, context);
       if (!target) return null;
-      const response = await transport.mutation(`workspaces/${target.accountId}/projects`, {
-        method: "POST",
-        headers: {
-          "X-Danil-Session": target.ctx,
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify(createPayload(input)),
-      });
-      const body = await response.json().catch(() => null);
-      return parseProject(body);
+      try {
+        const response = await transport.mutation(`workspaces/${target.accountId}/projects`, {
+          method: "POST",
+          headers: {
+            "X-Danil-Session": target.ctx,
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify(workspaceProjectCreatePayload(input)),
+        });
+        const body = await response.json().catch(() => null);
+        return parseWorkspaceProject(body);
+      } catch {
+        return null;
+      }
+    },
+    async update(workspace, projectId, patch, context) {
+      const target = await resolveAccountId(workspace, context);
+      if (!target || !projectId.trim()) return null;
+      try {
+        const response = await transport.mutation(
+          `workspaces/${target.accountId}/projects/${encodeURIComponent(projectId.trim())}`,
+          {
+            method: "PATCH",
+            headers: {
+              "X-Danil-Session": target.ctx,
+              "Content-Type": "application/json",
+            },
+            body: JSON.stringify(workspaceProjectUpdatePayload(patch)),
+          },
+        );
+        const body = await response.json().catch(() => null);
+        return parseWorkspaceProject(body);
+      } catch {
+        return null;
+      }
     },
     async assignTask(workspace, taskRef, projectId, context) {
       const target = await resolveAccountId(workspace, context);
@@ -252,7 +213,7 @@ export function deskEdgeWorkspaceProjects(
       try {
         const reply = await send(target.ctx, "GET", `/v1/workspaces/${target.accountId}/projects`);
         if (reply.status !== 200) return null;
-        return parseSnapshot(reply.body);
+        return parseWorkspaceProjectsSnapshot(reply.body);
       } catch {
         return null;
       }
@@ -260,9 +221,34 @@ export function deskEdgeWorkspaceProjects(
     async create(workspace, input, context) {
       const target = await resolveAccountId(workspace, context);
       if (!target) return null;
-      const reply = await send(target.ctx, "POST", `/v1/workspaces/${target.accountId}/projects`, createPayload(input));
-      if (reply.status !== 200 && reply.status !== 201) return null;
-      return parseProject(reply.body);
+      try {
+        const reply = await send(
+          target.ctx,
+          "POST",
+          `/v1/workspaces/${target.accountId}/projects`,
+          workspaceProjectCreatePayload(input),
+        );
+        if (reply.status !== 200 && reply.status !== 201) return null;
+        return parseWorkspaceProject(reply.body);
+      } catch {
+        return null;
+      }
+    },
+    async update(workspace, projectId, patch, context) {
+      const target = await resolveAccountId(workspace, context);
+      if (!target || !projectId.trim()) return null;
+      try {
+        const reply = await send(
+          target.ctx,
+          "PATCH",
+          `/v1/workspaces/${target.accountId}/projects/${encodeURIComponent(projectId.trim())}`,
+          workspaceProjectUpdatePayload(patch),
+        );
+        if (reply.status < 200 || reply.status >= 300) return null;
+        return parseWorkspaceProject(reply.body);
+      } catch {
+        return null;
+      }
     },
     async assignTask(workspace, taskRef, projectId, context) {
       const target = await resolveAccountId(workspace, context);

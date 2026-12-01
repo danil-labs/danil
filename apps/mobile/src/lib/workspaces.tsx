@@ -25,8 +25,10 @@ import {
 import { HostError, type Host } from "./hosts";
 import { useMachines } from "./machines";
 import { keepSame } from "./reconcile";
+import { normalizeProjectColor, normalizeProjectIcon, normalizeProjectIconImage } from "@terminus/design";
 import {
   type CreateWorkspaceProjectInput,
+  type UpdateWorkspaceProjectInput,
   type WorkspaceProject,
   mergeWorkspaceProjects,
   parseWorkspaceProjects,
@@ -36,7 +38,7 @@ import {
 } from "./workspaceProjects";
 import { readSyncStoredValue, resolveActiveWorkspace } from "./workspaceSelection";
 
-export type { CreateWorkspaceProjectInput, WorkspaceEntry, WorkspaceProject };
+export type { CreateWorkspaceProjectInput, UpdateWorkspaceProjectInput, WorkspaceEntry, WorkspaceProject };
 
 /** Lo que el teléfono enseña de un workspace, juntando todas sus máquinas. */
 export type Snapshot = {
@@ -71,8 +73,10 @@ type Workspaces = {
   projects: WorkspaceProject[];
   /** Crea un Proyecto en el workspace actual con respaldo tolerante ante 404/501/offline. */
   createProject: (input: CreateWorkspaceProjectInput) => Promise<WorkspaceProject>;
+  /** Actualiza nombre, ícono, color, imagen o carpetas vinculadas de un Proyecto. */
+  updateProject: (projectId: string, patch: UpdateWorkspaceProjectInput) => Promise<WorkspaceProject | null>;
   /** Vincula una tarea recién creada dentro de un Proyecto para que no se mezcle con Tareas sueltas. */
-  recordProjectTask: (projectId: string, taskId: string) => void;
+  recordProjectTask: (projectId: string, taskId: string, meta?: { hostId?: string; folderId?: string }) => void;
   /** Las máquinas que tienen el workspace actual. */
   hostsOfCurrent: Host[];
   /** Relee el workspace; con el gesto de la lista enseña que carga. */
@@ -118,8 +122,9 @@ function DemoWorkspacesProvider({ children }: { children: ReactNode }) {
     {
       id: "demo-project",
       name: t("alpha.folder_demo"),
+      icon: "layers",
+      color: "#6366F1",
       folderIds: ["demo-folder"],
-      botNames: ["atencion-demo"],
       taskIds: [],
     },
   ]);
@@ -128,8 +133,10 @@ function DemoWorkspacesProvider({ children }: { children: ReactNode }) {
       id: newLocalProjectId(),
       name: input.name.trim(),
       ...(input.description?.trim() ? { description: input.description.trim() } : {}),
+      icon: normalizeProjectIcon(input.icon),
+      color: normalizeProjectColor(input.color),
+      ...(normalizeProjectIconImage(input.iconImage) ? { iconImage: normalizeProjectIconImage(input.iconImage) } : {}),
       folderIds: [...input.folderIds],
-      botNames: [...input.botNames],
       taskIds: [],
       createdAt: Date.now(),
       updatedAt: Date.now(),
@@ -137,9 +144,41 @@ function DemoWorkspacesProvider({ children }: { children: ReactNode }) {
     setProjects((old) => [...old, made]);
     return made;
   }, []);
-  const recordProjectTask = useCallback((projectId: string, taskId: string) => {
+  const updateProject = useCallback(
+    async (projectId: string, patch: UpdateWorkspaceProjectInput): Promise<WorkspaceProject | null> => {
+      let updated: WorkspaceProject | null = null;
+      setProjects((old) =>
+        old.map((p) => {
+          if (p.id !== projectId) return p;
+          updated = {
+            ...p,
+            ...(patch.name?.trim() ? { name: patch.name.trim() } : {}),
+            ...(patch.icon !== undefined ? { icon: normalizeProjectIcon(patch.icon) } : {}),
+            ...(patch.color !== undefined ? { color: normalizeProjectColor(patch.color) } : {}),
+            ...(patch.iconImage !== undefined ? { iconImage: normalizeProjectIconImage(patch.iconImage) } : {}),
+            ...(patch.folderIds !== undefined ? { folderIds: [...patch.folderIds] } : {}),
+            updatedAt: Date.now(),
+          };
+          return updated;
+        }),
+      );
+      return updated;
+    },
+    [],
+  );
+  const recordProjectTask = useCallback((projectId: string, taskId: string, meta?: { hostId?: string; folderId?: string }) => {
     setProjects((old) =>
-      old.map((p) => (p.id === projectId && !p.taskIds.includes(taskId) ? { ...p, taskIds: [...p.taskIds, taskId] } : p)),
+      old.map((p) =>
+        p.id === projectId
+          ? {
+              ...p,
+              sessionId: taskId,
+              ...(meta?.folderId !== undefined ? { sessionFolder: meta.folderId } : {}),
+              ...(meta?.hostId ? { sessionHost: meta.hostId } : {}),
+              taskIds: p.taskIds.includes(taskId) ? p.taskIds : [...p.taskIds, taskId],
+            }
+          : p,
+      ),
     );
   }, []);
   const snapshot: Snapshot = {
@@ -191,6 +230,7 @@ function DemoWorkspacesProvider({ children }: { children: ReactNode }) {
         setView,
         projects,
         createProject,
+        updateProject,
         recordProjectTask,
         hostsOfCurrent: hosts,
         reload: async () => {},
@@ -466,8 +506,10 @@ function LiveWorkspacesProvider({ children }: { children: ReactNode }) {
       const normalized: CreateWorkspaceProjectInput = {
         name: cleanName,
         ...(input.description?.trim() ? { description: input.description.trim() } : {}),
+        icon: normalizeProjectIcon(input.icon),
+        color: normalizeProjectColor(input.color),
+        iconImage: normalizeProjectIconImage(input.iconImage),
         folderIds: [...new Set(input.folderIds)],
-        botNames: [...new Set(input.botNames)],
       };
       const accountId = workspaceId
         ? ((registry?.find((row) => row.id === workspaceId) as EdgeWorkspace | undefined)?.account_id ?? null)
@@ -480,8 +522,10 @@ function LiveWorkspacesProvider({ children }: { children: ReactNode }) {
         id: newLocalProjectId(),
         name: normalized.name,
         ...(normalized.description ? { description: normalized.description } : {}),
+        icon: normalizeProjectIcon(normalized.icon),
+        color: normalizeProjectColor(normalized.color),
+        ...(normalized.iconImage ? { iconImage: normalized.iconImage } : {}),
         folderIds: normalized.folderIds,
-        botNames: normalized.botNames,
         taskIds: [],
         createdAt: Date.now(),
         updatedAt: Date.now(),
@@ -501,19 +545,85 @@ function LiveWorkspacesProvider({ children }: { children: ReactNode }) {
     [plane, registry, saveLocalProjects],
   );
 
+  const updateProject = useCallback(
+    async (projectId: string, patch: UpdateWorkspaceProjectInput): Promise<WorkspaceProject | null> => {
+      const workspaceId = currentNow.current;
+      if (!workspaceId || !projectId) return null;
+      const existing = projects.find((item) => item.id === projectId);
+      if (!existing) return null;
+      const updated: WorkspaceProject = {
+        ...existing,
+        ...(patch.name !== undefined && patch.name.trim() ? { name: patch.name.trim() } : {}),
+        ...(patch.description !== undefined ? { description: patch.description } : {}),
+        ...(patch.icon !== undefined ? { icon: normalizeProjectIcon(patch.icon) } : {}),
+        ...(patch.color !== undefined ? { color: normalizeProjectColor(patch.color) } : {}),
+        ...(patch.iconImage !== undefined ? { iconImage: normalizeProjectIconImage(patch.iconImage) } : {}),
+        ...(patch.folderIds !== undefined ? { folderIds: [...new Set(patch.folderIds)] } : {}),
+        ...(patch.sessionId !== undefined ? { sessionId: patch.sessionId } : {}),
+        ...(patch.sessionFolder !== undefined ? { sessionFolder: patch.sessionFolder } : {}),
+        ...(patch.sessionHost !== undefined ? { sessionHost: patch.sessionHost } : {}),
+        updatedAt: Date.now(),
+      };
+      saveLocalProjects(workspaceId, (prev) => {
+        const has = prev.some((p) => p.id === projectId);
+        return has ? prev.map((p) => (p.id === projectId ? updated : p)) : [...prev, updated];
+      });
+      const accountId =
+        (registry?.find((row) => row.id === workspaceId) as EdgeWorkspace | undefined)?.account_id ?? null;
+      if (plane.updateWorkspaceProject && accountId) {
+        void plane
+          .updateWorkspaceProject(accountId, projectId, patch)
+          .then((remote) => {
+            if (!remote) return;
+            setRemoteProjects((old) => ({
+              ...old,
+              [workspaceId]: mergeWorkspaceProjects(
+                [...(old[workspaceId] ?? []).filter((p) => p.id !== projectId), remote],
+                null,
+              ),
+            }));
+          })
+          .catch(() => {});
+      }
+      return updated;
+    },
+    [plane, projects, registry, saveLocalProjects],
+  );
+
   const recordProjectTask = useCallback(
-    (projectId: string, taskId: string) => {
+    (projectId: string, taskId: string, meta?: { hostId?: string; folderId?: string }) => {
       const workspaceId = currentNow.current;
       if (!workspaceId || !projectId || !taskId) return;
       saveLocalProjects(workspaceId, (prev) => {
         const existing = prev.find((p) => p.id === projectId);
         if (existing) {
-          if (existing.taskIds.includes(taskId)) return prev;
-          return prev.map((p) => (p.id === projectId ? { ...p, taskIds: [...p.taskIds, taskId], updatedAt: Date.now() } : p));
+          const nextIds = existing.taskIds.includes(taskId) ? existing.taskIds : [...existing.taskIds, taskId];
+          return prev.map((p) =>
+            p.id === projectId
+              ? {
+                  ...p,
+                  sessionId: taskId,
+                  ...(meta?.folderId !== undefined ? { sessionFolder: meta.folderId } : {}),
+                  ...(meta?.hostId ? { sessionHost: meta.hostId } : {}),
+                  taskIds: nextIds,
+                  updatedAt: Date.now(),
+                }
+              : p,
+          );
         }
         const remote = (remoteProjects[workspaceId] ?? []).find((p) => p.id === projectId);
         if (!remote) return prev;
-        return [...prev, { ...remote, taskIds: [...new Set([...remote.taskIds, taskId])], updatedAt: Date.now() }];
+        return [
+          ...prev,
+          {
+            ...remote,
+            sessionId: taskId,
+            ...(meta?.folderId !== undefined ? { sessionFolder: meta.folderId } : {}),
+            ...(meta?.hostId ? { sessionHost: meta.hostId } : {}),
+            taskIds: [...new Set([...remote.taskIds, taskId])],
+            updatedAt: Date.now(),
+          },
+        ];
       });
     },
     [remoteProjects, saveLocalProjects],
@@ -618,6 +728,7 @@ function LiveWorkspacesProvider({ children }: { children: ReactNode }) {
       setView,
       projects,
       createProject,
+      updateProject,
       recordProjectTask,
       hostsOfCurrent,
       reload,
@@ -634,6 +745,7 @@ function LiveWorkspacesProvider({ children }: { children: ReactNode }) {
       setView,
       projects,
       createProject,
+      updateProject,
       recordProjectTask,
       hostsOfCurrent,
       reload,

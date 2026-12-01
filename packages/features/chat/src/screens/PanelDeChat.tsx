@@ -85,41 +85,60 @@ export function createPanelDeChat<Usage, Delegated>(deps: PanelDeChatDeps<Usage>
 
   /**
    * Con qué proyecto se trabaja, debajo de la caja y no en la cabecera.
+   * En un chat de Workspace Project (`projectMode`), oculta los selectores de
+   * carpeta y rama base y deja únicamente el selector de máquina.
    */
-  const SelectorDeProyecto = (props: { branch?: JSX.Element; locked?: boolean; nueva?: boolean }) => (
-    <div class="grid w-full max-w-[860px] gap-1" data-project-picker="">
-      <ProjectPicker
-        branch={props.branch}
-        locked={props.locked}
-        projects={props.nueva ? composerProjects() : projectList()}
-        project={project()}
-        sources={sources()}
-        activity={actividadDeProyectos()}
-        picked={elegidosAqui()}
-        hidden={ocultosAqui()}
-        onShow={(id) => ocultarDelSelector(id, false)}
-        taskCounts={tareasActivas()}
-        onPick={(id) => {
-          recordarEleccion(id);
-          elegirProyecto(id);
-        }}
-        onNuevoProyecto={() => setAnadiendoCarpeta(true)}
-        machine={
-          <Show when={props.nueva && !props.locked}>
+  const SelectorDeProyecto = (props: { branch?: JSX.Element; locked?: boolean; nueva?: boolean; projectMode?: boolean }) => (
+    <Show
+      when={!props.projectMode}
+      fallback={
+        <Show when={props.nueva && !props.locked}>
+          <div class="flex w-full max-w-[860px] flex-wrap items-center gap-x-2 gap-y-1 px-4 pt-1.5" data-project-machine-picker="">
             <Suspense fallback={null}>
               <MachinePicker
                 workspace={workspaceActivo()}
                 project={projectList().find((p) => p.id === project())}
-                onChange={() => {
-                  setDraftBases({});
-                  elegirProyecto("");
-                }}
+                onChange={() => setDraftBases({})}
               />
             </Suspense>
-          </Show>
-        }
-      />
-    </div>
+          </div>
+        </Show>
+      }
+    >
+      <div class="grid w-full max-w-[860px] gap-1" data-project-picker="">
+        <ProjectPicker
+          branch={props.branch}
+          locked={props.locked}
+          projects={props.nueva ? composerProjects() : projectList()}
+          project={project()}
+          sources={sources()}
+          activity={actividadDeProyectos()}
+          picked={elegidosAqui()}
+          hidden={ocultosAqui()}
+          onShow={(id) => ocultarDelSelector(id, false)}
+          taskCounts={tareasActivas()}
+          onPick={(id) => {
+            recordarEleccion(id);
+            elegirProyecto(id);
+          }}
+          onNuevoProyecto={() => setAnadiendoCarpeta(true)}
+          machine={
+            <Show when={props.nueva && !props.locked}>
+              <Suspense fallback={null}>
+                <MachinePicker
+                  workspace={workspaceActivo()}
+                  project={projectList().find((p) => p.id === project())}
+                  onChange={() => {
+                    setDraftBases({});
+                    elegirProyecto("");
+                  }}
+                />
+              </Suspense>
+            </Show>
+          }
+        />
+      </div>
+    </Show>
   );
 
   const [threadSearchTargets, setThreadSearchTargets] = createSignal(new Map<string, ThreadSearchTarget>());
