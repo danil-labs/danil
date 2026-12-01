@@ -869,7 +869,7 @@ test("the in-memory slice cache evicts old pages and keeps the recently used one
 });
 
 test("the new phone UI commands: archived_tasks and keep_awake_status are reads; keep-awake changes are actions", () => {
-  for (const read of ["archived_tasks", "keep_awake_status", "list_ports"]) assert.equal(classOf(read), "read", read);
+  for (const read of ["archived_tasks", "keep_awake_status"]) assert.equal(classOf(read), "read", read);
   for (const action of ["set_keep_awake"]) assert.equal(classOf(action), "action", action);
 });
 

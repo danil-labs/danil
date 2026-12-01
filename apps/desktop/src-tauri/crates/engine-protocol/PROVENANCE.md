@@ -6,7 +6,7 @@ Apache-2.0); the manifest was regenerated on
 `b40d34999d140d30a0e1192ba752b2fdb860dc90`. The generator reads the engine
 source and is not part of this repository.
 
-`commands.json`: 547 entries: 366 invocations, 146 CLI routes, 12 RPC routes,
+`commands.json`: 543 entries: 362 invocations, 146 CLI routes, 12 RPC routes,
 three channels and twenty window/bridge functions; 36 events. Names, camelCase parameters, reference Rust
 types and literal events are kept.
 
@@ -20,7 +20,7 @@ repositories, and `GitHostInfo`. Files on disk keep their keys; the types that
 are stored and also travel cross the contract wrapped in `Wire`, which renames
 their keys. There are no aliases. This copy is byte-identical to the engine's.
 SHA-256:
-`3aa165a22b88d4c99d30f93776c37468e9f017d201477019eaa1bba2717ccdad`.
+`c709fce517516b3530a0979b80682e7a906bb5238111b08213671a220b1d1de9`.
 
 seldon-host `4e21caf` (#66) added the Danil account (321 commands, 28 events):
 `danil_connect_start`, `danil_connect_status`, `danil_connect_options`,
@@ -259,6 +259,13 @@ while active MCP secrets (`${secret:mcp/...}`) remain intact, and
 `local_orchestrator_disconnect`) while keeping `external_connections_v1` and
 `task_result_v1`. This copy is `git show 51b36933:crates/engine-manifest/commands.json`
 byte for byte.
+
+danil-engine `origin/dev` (merging #608 `workspace_projects_v1` and #609
+`refactor/remove-ports`) retires `list_ports`, `close_port`, `close_process`
+and `github_account_set_areas` from `commands.json` (543 entries, 36 events;
+SHA-256 `c709fce517516b3530a0979b80682e7a906bb5238111b08213671a220b1d1de9`).
+This copy is byte-identical to the engine's `crates/engine-manifest/commands.json`;
+no `seldon-runtime` with it is published yet.
 
 Handler and peer error keys come from the CLI catalogs at seldon-host
 `437a280` (`crates/terminus-cli/src/messages.{es,en}.json`); the window completes

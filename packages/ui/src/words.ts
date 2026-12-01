@@ -313,7 +313,6 @@ const es = {
   "shell.keep_awake.off.description": "La computadora entra en reposo como siempre",
   "usage.manage_accounts": "Gestionar cuentas",
   "settings.nav.connections": "Conectores",
-  "shell.ports.title": "Puertos",
   "settings.title": "Configuración",
   "danil.account.title": "Cuenta de Danil",
   "settings.workspaces.manage": "Administrar workspaces",
