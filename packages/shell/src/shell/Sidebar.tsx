@@ -339,24 +339,28 @@ export default function Sidebar(props: SidebarProps) {
               </SidebarMenu>
             </div>
 
-            <SidebarSections
-              sections={visibleSections()}
-              inboxActive={Boolean(props.inboxActive)}
-              inboxUnread={props.inboxUnread ?? 0}
-              onShowInbox={() => props.onShowInbox?.()}
-              botsProps={botsProps}
-              workspaceProjects={workspaceProjects()}
-              selectedWorkspaceProject={selectedWorkspaceProject()}
-              onSelectWorkspaceProject={selectWorkspaceProject}
-              onNewWorkspaceProject={() => setCreatingProject(true)}
-              filter={filtro}
-              projects={props.projects}
-              onNewChat={() => props.onNuevaTareaEn("")}
-              onNewTaskIn={(id) => props.onNuevaTareaEn(id)}
-              onAddWorkdir={(mode) => props.onAddWorkdir?.(mode)}
-              onAfterPluginActivate={() => setDesplegado(false)}
-              renderTaskList={() => <Lista />}
-            />
+            {/* Un solo viewport: agentes, proyectos y tareas se desplazan juntos.
+                El arrastre de tareas usa este mismo contenedor para el autoscroll. */}
+            <div class="flex min-h-0 min-w-0 flex-1 flex-col overflow-x-hidden overflow-y-auto" data-arrastre-scroll="">
+              <SidebarSections
+                sections={visibleSections()}
+                inboxActive={Boolean(props.inboxActive)}
+                inboxUnread={props.inboxUnread ?? 0}
+                onShowInbox={() => props.onShowInbox?.()}
+                botsProps={botsProps}
+                workspaceProjects={workspaceProjects()}
+                selectedWorkspaceProject={selectedWorkspaceProject()}
+                onSelectWorkspaceProject={selectWorkspaceProject}
+                onNewWorkspaceProject={() => setCreatingProject(true)}
+                filter={filtro}
+                projects={props.projects}
+                onNewChat={() => props.onNuevaTareaEn("")}
+                onNewTaskIn={(id) => props.onNuevaTareaEn(id)}
+                onAddWorkdir={(mode) => props.onAddWorkdir?.(mode)}
+                onAfterPluginActivate={() => setDesplegado(false)}
+                renderTaskList={() => <Lista />}
+              />
+            </div>
           </SidebarContent>
         </Show>
       </SidebarShell>

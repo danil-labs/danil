@@ -112,7 +112,7 @@ export function SidebarSections(props: {
                 aria-label={t("shell.sidebar.tasks")}
                 data-rail-section={section().id}
                 data-sidebar-tasks-section=""
-                class="mt-2 flex min-h-0 flex-1 flex-col border-t border-border pt-2"
+                class="mt-2 flex shrink-0 flex-col border-t border-border pt-2"
               >
                 <div
                   data-sidebar-tasks-header=""
@@ -130,8 +130,7 @@ export function SidebarSections(props: {
                   </div>
                 </div>
                 <div
-                  class="min-h-0 min-w-0 flex-1 overflow-x-hidden overflow-y-auto px-2 pb-2"
-                  data-arrastre-scroll=""
+                  class="min-w-0 px-2 pb-2"
                 >
                   {props.renderTaskList()}
                 </div>
