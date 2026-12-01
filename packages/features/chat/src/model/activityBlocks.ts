@@ -295,19 +295,70 @@ function mergeObservedActivities<M extends LiveMessage>(
   };
 }
 
-function collectChunkWork<M extends LiveMessage>(
-  chunks: readonly ActivityChunk<M>[] | undefined,
-  extraMessages: M[],
-  outsideChunks: ActivityChunk<M>[],
-): void {
-  if (!chunks?.length) return;
-  for (const chunk of chunks) {
-    for (const step of chunk.pasos) extraMessages.push(stepMessage<M>(step));
-    if (chunk.msg.razonamiento?.length) extraMessages.push(reasoningMessage<M>(chunk.msg.razonamiento));
-    if (chunk.outside && hasVisibleAnswer(chunk.msg)) {
-      outsideChunks.push({ pasos: [], msg: chunk.msg, outside: true });
-    }
+type AnswerRow<M> = Extract<PresentedActivityBlock<M>, { tipo: "trabajo" }>;
+type AnswerCandidate<M> = { msg: M; row: AnswerRow<M>; narration: M | null; stepsBefore: number };
+
+const isStepMessage = (message: LiveMessage) =>
+  Boolean(message.paso || message.permission || (message.role === "system" && message.meta === "usó"));
+
+/** What an agent said mid-turn, as a thinking block for the activity fold. */
+function narrationMessage<M extends LiveMessage>(text: string | undefined): M | null {
+  const said = text?.trim();
+  return said ? ({ role: "agent", text: "", razonamiento: [{ text: said }] } as M) : null;
+}
+
+/** Questions, images, history references and deliverables are never narration: they stay visible. */
+function hasNonTextAnswer<M extends LiveMessage>(message: M): boolean {
+  return Boolean(message.preguntas?.length || message.images?.length || message.historyRefs?.length || message.artefactos?.length);
+}
+
+/**
+ * The turn's answer is its last visible agent text. While the turn runs, a text that work
+ * already followed is narration too: the answer has not been written yet.
+ */
+function pickAnswer<M extends LiveMessage>(
+  candidates: readonly AnswerCandidate<M>[],
+  observedRecords: readonly TurnActivity<M>[],
+  stepsSeen: number,
+  live: boolean,
+): AnswerCandidate<M> | null {
+  const last = candidates.at(-1);
+  if (!last || !live) return last ?? null;
+  if (stepsSeen > last.stepsBefore) return null;
+  for (const record of observedRecords) {
+    const at = record.messages.indexOf(last.msg);
+    if (at >= 0 && record.messages.slice(at + 1).some(isStepMessage)) return null;
   }
+  return last;
+}
+
+/**
+ * Agent texts inside the activity batches (observed records carry them raw) become thinking
+ * blocks, except the answer, which keeps its row outside the fold.
+ */
+function narrateBatches<M extends LiveMessage>(
+  batches: readonly (readonly M[])[],
+  answer: M | null,
+  dropped: ReadonlySet<M>,
+): (readonly M[])[] {
+  return batches.map((batch) => {
+    let changed = false;
+    const out: M[] = [];
+    for (const message of batch) {
+      if (dropped.has(message)) {
+        changed = true;
+        continue;
+      }
+      if (message !== answer && message.role === "agent" && message.text?.trim()) {
+        changed = true;
+        const narration = narrationMessage<M>(message.text)!;
+        out.push({ ...message, text: "", razonamiento: [...(message.razonamiento ?? []), ...(narration.razonamiento ?? [])] });
+        continue;
+      }
+      out.push(message);
+    }
+    return changed ? out : batch;
+  });
 }
 
 function historicalActivityKey<M extends LiveMessage>(span: readonly PresentedActivityBlock<M>[], fallbackIndex: number): string {
@@ -379,6 +430,29 @@ export function consolidateTurnActivities<M extends LiveMessage>(
     let insertAt: number | null = null;
     let spanHasAgentOrWork = false;
     const keptRows: PresentedActivityBlock<M>[] = [];
+    // Every visible agent text of the span is a candidate answer. Only the turn's last one stays
+    // outside the fold; the earlier ones are narration («Veamos…», «Ahora lo conecto…») and go
+    // into the activity as thinking, in the place where they were said.
+    const candidates: AnswerCandidate<M>[] = [];
+    let stepsSeen = 0;
+    const addSteps = (pasos: readonly Paso[], batch: M[]) => {
+      for (const step of pasos) batch.push(stepMessage<M>(step));
+      stepsSeen += pasos.length;
+    };
+    const addCandidate = (msg: M, i: number, batch: M[]) => {
+      const narration = narrationMessage<M>(msg.text);
+      if (narration) batch.push(narration);
+      const row: AnswerRow<M> = { tipo: "trabajo", pasos: [], msg, i, responseOnly: true };
+      keptRows.push(row);
+      candidates.push({ msg, row, narration, stepsBefore: stepsSeen });
+    };
+    const addChunks = (chunks: readonly ActivityChunk<M>[] | undefined, i: number, batch: M[]) => {
+      for (const chunk of chunks ?? []) {
+        addSteps(chunk.pasos, batch);
+        if (chunk.msg.razonamiento?.length) batch.push(reasoningMessage<M>(chunk.msg.razonamiento));
+        if (hasVisibleAnswer(chunk.msg)) addCandidate(chunk.msg, i, batch);
+      }
+    };
 
     const markAnchor = (i: number) => {
       if (anchorI === null) anchorI = i;
@@ -400,22 +474,9 @@ export function consolidateTurnActivities<M extends LiveMessage>(
         markAnchor(block.i);
         if (block.failedBeforeError) failedBeforeError = true;
         const batch: M[] = [];
-        const outsideChunks: ActivityChunk<M>[] = [];
-        collectChunkWork(block.avance, batch, outsideChunks);
-        for (const step of block.pasos) batch.push(stepMessage<M>(step));
+        addChunks(block.avance, block.i, batch);
+        addSteps(block.pasos, batch);
         if (batch.length) chronologicalBatches.push(batch);
-        if (outsideChunks.length > 0) {
-          const lastChunk = outsideChunks[outsideChunks.length - 1];
-          const earlier = outsideChunks.slice(0, -1);
-          keptRows.push({
-            tipo: "trabajo",
-            pasos: [],
-            msg: lastChunk.msg,
-            i: block.i,
-            ...(earlier.length ? { avance: earlier } : null),
-            responseOnly: true,
-          });
-        }
         continue;
       }
       if (block.tipo === "trabajo") {
@@ -423,41 +484,37 @@ export function consolidateTurnActivities<M extends LiveMessage>(
         markAnchor(block.i);
         if (block.msg.code?.length) hasCodeChanges = true;
         const batch: M[] = [];
-        const outsideChunks: ActivityChunk<M>[] = [];
-        collectChunkWork(block.avance, batch, outsideChunks);
-        for (const step of block.pasos) batch.push(stepMessage<M>(step));
+        addChunks(block.avance, block.i, batch);
+        addSteps(block.pasos, batch);
         if (block.msg.razonamiento?.length) batch.push(reasoningMessage<M>(block.msg.razonamiento));
-        if (batch.length) chronologicalBatches.push(batch);
         if (block.msg.duration_ms !== undefined) extraDurationMs = block.msg.duration_ms;
-        if (hasVisibleAnswer(block.msg)) {
-          keptRows.push({
-            tipo: "trabajo",
-            pasos: [],
-            msg: block.msg,
-            i: block.i,
-            ...(outsideChunks.length ? { avance: outsideChunks } : null),
-            responseOnly: true,
-          });
-        } else if (outsideChunks.length > 0) {
-          const lastChunk = outsideChunks[outsideChunks.length - 1];
-          const earlier = outsideChunks.slice(0, -1);
-          keptRows.push({
-            tipo: "trabajo",
-            pasos: [],
-            msg: lastChunk.msg,
-            i: block.i,
-            ...(earlier.length ? { avance: earlier } : null),
-            responseOnly: true,
-          });
-        }
+        if (hasVisibleAnswer(block.msg)) addCandidate(block.msg, block.i, batch);
+        if (batch.length) chronologicalBatches.push(batch);
         continue;
       }
       keptRows.push(block);
     }
 
+    // Only a trailing open span (never one before a newer user boundary or already settled with duration_ms) can run live.
+    const isTrailingSegment = segIdx === segments.length - 1;
+    const isLiveTail = Boolean(options?.liveTail && isTrailingSegment && spanHasAgentOrWork && extraDurationMs === null);
+    const spanLive = isLiveTail || observedRecords.some((record) => record.active);
+    const answer = pickAnswer(candidates, observedRecords, stepsSeen, spanLive);
+    const droppedNarrations = new Set<M>(answer?.narration ? [answer.narration] : []);
+    const removedRows = new Set<PresentedActivityBlock<M>>();
+    for (const candidate of candidates) {
+      if (candidate === answer) continue;
+      if (hasNonTextAnswer(candidate.msg)) candidate.row.msg = { ...candidate.msg, text: "" };
+      else removedRows.add(candidate.row);
+    }
+    if (removedRows.size) {
+      for (let k = keptRows.length - 1; k >= 0; k--) if (removedRows.has(keptRows[k])) keptRows.splice(k, 1);
+    }
+    const batches = narrateBatches(chronologicalBatches, answer?.msg ?? null, droppedNarrations);
+
     let unifiedBlock: PresentedActivityBlock<M> | null = null;
     if (observedRecords.length > 0) {
-      const merged = mergeObservedActivities(observedRecords, chronologicalBatches, extraDurationMs, failedBeforeError);
+      const merged = mergeObservedActivities(observedRecords, batches, extraDurationMs, failedBeforeError);
       unifiedBlock = {
         tipo: "pasos",
         pasos: [],
@@ -467,14 +524,11 @@ export function consolidateTurnActivities<M extends LiveMessage>(
         ...(hasCodeChanges ? { hasCodeChanges: true } : null),
       };
     } else {
-      // Only a trailing open span (never one before a newer user boundary or already settled with duration_ms) can run live.
-      const isTrailingSegment = segIdx === segments.length - 1;
-      const isLiveTail = Boolean(options?.liveTail && isTrailingSegment && spanHasAgentOrWork && extraDurationMs === null);
-      const hasCollectedWork = chronologicalBatches.some((batch) => batch.length > 0);
+      const hasCollectedWork = batches.some((batch) => batch.length > 0);
       const needsActivity = hasCollectedWork || extraDurationMs !== null || failedBeforeError || isLiveTail;
       if (needsActivity) {
         const key = historicalActivityKey(span, anchorI ?? 0);
-        const dedupedMessages = mergeMessageBatches(chronologicalBatches);
+        const dedupedMessages = mergeMessageBatches(batches);
         unifiedBlock = {
           tipo: "pasos",
           pasos: [],

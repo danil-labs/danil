@@ -204,11 +204,12 @@ test("lo expandido distingue el mismo comando por su aparición", () => {
   assert.equal(new Set(ids).size, 2);
 });
 
-test("en curso cada tramo es un grupo y el avance sigue a la vista; al cerrar se juntan", () => {
+test("en curso el avance entra al grupo como razonamiento: no queda a la vista como respuesta", () => {
   const live: LivePiece[] = [{ step: stepOf("Bash", "uno") }, { text: "Sigo" }, { step: stepOf("Bash", "dos", null, true) }];
   const thread = workRuns([user("u")], live, true);
-  assert.deepEqual(thread.live.map((l) => l.kind), ["work", "progress", "work"]);
-  assert.deepEqual(works(thread.live).map((l) => l.live), [false, true]);
+  assert.deepEqual(thread.live.map((l) => l.kind), ["work"]);
+  assert.deepEqual(works(thread.live).map((l) => l.live), [true]);
+  assert.deepEqual(thread.runs[0].items.map((i) => (i.kind === "note" ? i.text : "fila")), ["fila", "Sigo", "fila"]);
   assert.equal(runningStep(thread.runs[0])?.target, "dos");
 });
 
