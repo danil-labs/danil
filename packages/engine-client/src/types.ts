@@ -138,27 +138,6 @@ export type KeepAwakeMode = "on" | "agent" | "off";
 /** `keep_awake_status` y `set_keep_awake`: `active`, si ahora la mantiene despierta; `supported`, si su sistema sabe hacerlo. */
 export type KeepAwakeStatus = { mode: KeepAwakeMode; active: boolean; supported: boolean };
 
-/** Un puerto que escucha en la máquina. */
-export type OpenPort = {
-  /** Estable mientras el puerto sea el mismo. */
-  id: string;
-  pid: number;
-  puerto: number;
-  /** Como la reporta el sistema: `127.0.0.1:3000`, `*:5173`. */
-  direccion: string;
-  /** La que abre un navegador en esa máquina: `http://localhost:5173`. */
-  url: string;
-  comando: string;
-};
-/** Lo que una tarea dejó corriendo fuera del grupo de su agente; `orphan`, si nadie lo va a recoger. */
-export type TaskProcess = { id: string; pid: number; command: string; cpu_percent: number; elapsed_seconds: number; orphan: boolean };
-/** `list_ports`: por tarea y los de fuera; `aviso` dice por qué puede venir vacía. */
-export type OpenPorts = {
-  tareas: { session: string; project: string; tarea: string; proyecto: string | null; puertos: OpenPort[]; processes: TaskProcess[] }[];
-  externos: OpenPort[];
-  aviso: string | null;
-};
-
 /** `list_live_sessions`: una tarea abierta de una carpeta. */
 export type SessionRow = {
   id: string;

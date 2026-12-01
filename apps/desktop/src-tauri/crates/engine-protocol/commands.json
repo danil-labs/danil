@@ -1139,61 +1139,6 @@
       "async": false,
       "channel": null,
       "kind": "invoke",
-      "name": "close_port",
-      "output": "-> Result < Cierre , String >",
-      "parameters": [
-        {
-          "key": "session",
-          "name": "session",
-          "type": "String"
-        },
-        {
-          "key": "pid",
-          "name": "pid",
-          "type": "u32"
-        },
-        {
-          "key": "puerto",
-          "name": "puerto",
-          "type": "u16"
-        }
-      ],
-      "path": "ports::close_port",
-      "scope": "machine",
-      "audience": "window",
-      "authority": "admin",
-      "durable": false,
-      "enforcement": "server"
-    },
-    {
-      "async": false,
-      "channel": null,
-      "kind": "invoke",
-      "name": "close_process",
-      "output": "-> Result < Cierre , String >",
-      "parameters": [
-        {
-          "key": "session",
-          "name": "session",
-          "type": "String"
-        },
-        {
-          "key": "pid",
-          "name": "pid",
-          "type": "u32"
-        }
-      ],
-      "path": "ports::close_process",
-      "scope": "machine",
-      "audience": "window",
-      "authority": "admin",
-      "durable": false,
-      "enforcement": "server"
-    },
-    {
-      "async": false,
-      "channel": null,
-      "kind": "invoke",
       "name": "collect_orphans",
       "output": "-> Result < Liberado , String >",
       "parameters": [],
@@ -2679,36 +2624,6 @@
         ]
       },
       "kind": "invoke",
-      "name": "github_account_set_areas",
-      "output": "-> Result < Value , Failure >",
-      "parameters": [
-        {
-          "key": "scope",
-          "name": "scope",
-          "type": "Option < String >"
-        },
-        {
-          "key": "areas",
-          "name": "areas",
-          "type": "Vec < SelectedArea >"
-        }
-      ],
-      "path": "danil::github_account_set_areas",
-      "scope": "workspace",
-      "audience": "window",
-      "authority": "admin",
-      "durable": false,
-      "enforcement": "server"
-    },
-    {
-      "async": false,
-      "channel": null,
-      "ids": {
-        "workspace": [
-          "scope"
-        ]
-      },
-      "kind": "invoke",
       "name": "github_account_status",
       "output": "-> Result < Value , Failure >",
       "parameters": [
@@ -3747,20 +3662,6 @@
         }
       ],
       "path": "agents::list_permission_modes",
-      "scope": "workspace",
-      "audience": "window",
-      "authority": "admin",
-      "durable": false,
-      "enforcement": "server"
-    },
-    {
-      "async": false,
-      "channel": null,
-      "kind": "invoke",
-      "name": "list_ports",
-      "output": "-> Result < Puertos , String >",
-      "parameters": [],
-      "path": "ports::list_ports",
       "scope": "workspace",
       "audience": "window",
       "authority": "admin",

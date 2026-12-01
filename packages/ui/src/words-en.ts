@@ -302,7 +302,6 @@ export const en: Record<WordKey, Word> = {
   "shell.keep_awake.off.description": "Allow normal system sleep behavior",
   "usage.manage_accounts": "Manage accounts",
   "settings.nav.connections": "Connectors",
-  "shell.ports.title": "Ports",
   "settings.title": "Settings",
   "danil.account.title": "Danil account",
   "settings.workspaces.manage": "Manage workspaces",

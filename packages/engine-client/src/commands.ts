@@ -73,11 +73,10 @@ export const APP_READS = [
   "work_key",
   // El PR de cada tarea en su tarjeta: git por carpeta, primero las tareas visibles.
   "list_session_git",
-  // La UI nueva (`APP_FEATURES`): Mantener despierta, los puertos abiertos y las
+  // La UI nueva (`APP_FEATURES`): Mantener despierta y las
   // archivadas de todas las carpetas. Un motor anterior que no las conoce apaga
   // solo esa función (`isUnknownCommand`).
   "keep_awake_status",
-  "list_ports",
   "archived_tasks",
 ] as const;
 
@@ -185,7 +184,6 @@ export function isAppAction(command: string): boolean {
 export const APP_FEATURES = {
   spaces: ["list_spaces", "create_space", "rename_space", "space_delete_preview", "delete_space"],
   keep_awake: ["keep_awake_status", "set_keep_awake"],
-  ports: ["list_ports"],
   archived: ["archived_tasks"],
 } as const satisfies Record<string, readonly AppCommand[]>;
 
