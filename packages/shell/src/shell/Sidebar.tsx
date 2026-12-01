@@ -98,7 +98,20 @@ export default function Sidebar(props: SidebarProps) {
   const tareas = createTareasDelRiel(props);
   const { vista, cambiarVista, nombreDe, todas, grupos, hayCarpetasVacias } = tareas;
   const { carpetaActual, agentesDelDock, carpetasDelAgente, rosterListo, filtro } = createDockDelRiel(props, tareas);
-  const { FilaDeClon, Grupo } = createFilas(props, tareas, { setDesplegado, setCreatingAgentIn });
+  const nombreDeAgente = (name: string) => {
+    const lower = name.toLowerCase();
+    return agentesDelDock().find((a) => a.name.toLowerCase() === lower)?.displayName?.trim() || name;
+  };
+  const iconoDeAgente = (name: string) => {
+    const lower = name.toLowerCase();
+    return agentesDelDock().find((a) => a.name.toLowerCase() === lower)?.icon ?? null;
+  };
+  const { FilaDeClon, Grupo } = createFilas(props, tareas, {
+    setDesplegado,
+    setCreatingAgentIn,
+    agentName: nombreDeAgente,
+    iconOf: iconoDeAgente,
+  });
 
   const workspaceProjects = () => props.workspaceProjects ?? localProjects();
   const selectedWorkspaceProject = () => props.selectedWorkspaceProject ?? localSelectedProject();

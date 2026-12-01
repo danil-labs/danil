@@ -6,6 +6,7 @@ import {
   groupKey,
   groupLabel,
   orderDockAgents,
+  providerMark,
 } from "@terminus/tasks";
 import { router } from "expo-router";
 import { useEffect, useMemo, useState } from "react";
@@ -34,6 +35,7 @@ import { ALPHA_DEMO, ALPHA_ORDINARY } from "../lib/alpha-mode";
 import { cardOf, familyTasks, marksOf } from "../lib/cards";
 import { useCustomization } from "../lib/customization";
 import { taskKey, workspaceProjects as uniqueFolders, type Folder, type Task } from "../lib/engine";
+import { toggleFolded } from "../lib/foldedGroups";
 import { folderByKey } from "../lib/folderIcon";
 import { lang, t, w } from "../lib/i18n";
 import { useInbox } from "../lib/inbox";
@@ -44,6 +46,7 @@ import { projectTasksOf, sanitizeTasksView, standaloneTasks } from "../lib/works
 import { useWorkspaces } from "../lib/workspaces";
 import { AddFolderSheets, type AddFolderMode } from "./AddFolder";
 import { AgentAvatar } from "./AgentAvatar";
+import { BrandMark } from "./BrandMark";
 import { openTask } from "./components";
 import { Icon } from "./Icon";
 import { CountBadge, Tap } from "./list";
@@ -109,6 +112,7 @@ export function MobileDrawer({
   const [agentQuery, setAgentQuery] = useState("");
   const [hoveredAgent, setHoveredAgent] = useState<string | null>(null);
   const [activeSheet, setActiveSheet] = useState<DrawerSheet>(null);
+  const [foldedGroups, setFoldedGroups] = useState<string[]>([]);
 
   const progress = useSharedValue(visible ? 1 : 0);
 
@@ -188,6 +192,11 @@ export function MobileDrawer({
 
   const machineName = (id: string) => hosts.find((h) => h.id === id)?.label ?? id;
   const folderName = (key: string) => snapshot?.folders.find((f) => f.key === key)?.name ?? key;
+  const agentName = (agentId: string) => {
+    const lower = agentId.toLowerCase();
+    const found = allAgents.find((a) => a.name.toLowerCase() === lower);
+    return found ? agentDisplayName(found) : agentId;
+  };
 
   const alphaInboxEnabled =
     process.env.EXPO_PUBLIC_TERMINUS_ALPHA === "1" && !ALPHA_ORDINARY && customization.enabled("inbox");
@@ -230,7 +239,7 @@ export function MobileDrawer({
   );
 
   const renderTaskRow = (task: Task) => {
-    const card = cardOf(task, marks, cleanView.group === "folder");
+    const card = cardOf(task, marks, cleanView.group === "folder", cleanView.group === "machine");
     const when = shortWhen(task.last_turn_at ?? task.updated_at, lang);
     const host = hostOf(task.host);
     return (
@@ -683,14 +692,36 @@ export function MobileDrawer({
                       ) : cleanView.group === "none" ? (
                         (taskGroups[0]?.tasks ?? tasks).slice(0, 25).map(renderTaskRow)
                       ) : (
-                        taskGroups.map((group) => (
-                          <View key={groupKey(group)} style={styles.taskGroup}>
-                            <Text numberOfLines={1} style={[styles.taskGroupLabel, { color: theme.textMuted }]}>
-                              {groupLabel(lang, group, folderName, machineName)}
-                            </Text>
-                            {group.tasks.slice(0, 25).map(renderTaskRow)}
-                          </View>
-                        ))
+                        taskGroups.map((group) => {
+                          const key = groupKey(group);
+                          const label = groupLabel(lang, group, folderName, machineName, agentName);
+                          const collapsed = foldedGroups.includes(key);
+                          const providerIcon = group.kind === "provider" && group.key ? providerMark(group.key) : null;
+                          return (
+                            <View
+                              key={key}
+                              testID={`drawer-task-group-${group.kind}-${group.key || "none"}`}
+                              style={styles.taskGroup}
+                            >
+                              <Pressable
+                                testID={`drawer-task-group-toggle-${group.kind}-${group.key || "none"}`}
+                                accessibilityRole="button"
+                                accessibilityState={{ expanded: !collapsed }}
+                                accessibilityLabel={t(collapsed ? "home.group.expand" : "home.group.collapse", { name: label })}
+                                onPress={() => setFoldedGroups((prev) => toggleFolded(prev, key))}
+                                style={styles.taskGroupHeader}
+                              >
+                                <Icon name={collapsed ? "chevron-right" : "chevron-down"} size={13} color={theme.textMuted} />
+                                {group.kind === "agent" && group.key ? <AgentAvatar name={group.key} size={14} /> : null}
+                                {providerIcon ? <BrandMark id={providerIcon} size={13} color={theme.textMuted} /> : null}
+                                <Text numberOfLines={1} style={[styles.taskGroupLabel, { color: theme.textMuted }]}>
+                                  {label}
+                                </Text>
+                              </Pressable>
+                              {!collapsed ? group.tasks.slice(0, 25).map(renderTaskRow) : null}
+                            </View>
+                          );
+                        })
                       )}
                     </View>
                   ) : null}
@@ -998,11 +1029,17 @@ const styles = StyleSheet.create({
     gap: 6,
     marginBottom: 4,
   },
+  taskGroupHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    paddingHorizontal: 4,
+    paddingVertical: 2,
+  },
   taskGroupLabel: {
+    flex: 1,
     fontSize: TEXT.caption,
     fontWeight: "600",
-    paddingHorizontal: 4,
-    paddingTop: 2,
   },
   countText: {
     fontSize: TEXT.caption,

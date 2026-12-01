@@ -1,4 +1,5 @@
-import { groupCardOptions } from "../../../ui/src/lib/tasks/index.ts";
+import { groupCardOptions, providerMark } from "../../../ui/src/lib/tasks/index.ts";
+import ChevronRight from "lucide-solid/icons/chevron-right";
 import Plus from "lucide-solid/icons/plus";
 import TriangleAlert from "lucide-solid/icons/triangle-alert";
 import { createMemo, type JSX, type Setter, Show, Suspense } from "solid-js";
@@ -7,12 +8,14 @@ import { t } from "../../../ui/src/lib/i18n";
 import type { Project } from "../../../ui/src/lib/model";
 import { sharedLazy } from "../../../ui/src/lib/sharedLazy";
 import { cn } from "../../../ui/src/lib/utils";
+import { MarcaAgente } from "../../../ui/src/icons";
 import { type ClonEnCurso, faseDeClon } from "../../../features/projects/src/screens/AddWorkdir";
+import { AgentAvatar } from "../../../features/projects/src/screens/AgentAvatar";
 import type { ModelChoices } from "../../../features/projects/src/screens/NewAgent";
 import type { CreateFreeRouterConsent } from "../../../ui/src/lib/freeRouterConsent.ts";
 import Sessions, { type SessionRow } from "../../../features/projects/src/screens/Sessions";
 import type { Etapa } from "../../../features/projects/src/screens/TaskStage";
-import { groupLabel, type SidebarGroup } from "../../../ui/src/lib/sidebarView";
+import { groupKey, groupLabel, type SidebarGroup } from "../../../ui/src/lib/sidebarView";
 import type { TareasDelRiel } from "./sidebar-groups";
 import type { AddWorkdirMode } from "../../../ui/src/lib/workdirKind";
 import type { CreateWorkspaceProjectInput, WorkspaceProjectItem } from "./ProjectsSection";
@@ -113,6 +116,8 @@ export function createFilas(
   riel: {
     setDesplegado: Setter<boolean>;
     setCreatingAgentIn: Setter<{ id: string; name: string } | null>;
+    agentName?: (name: string) => string;
+    iconOf?: (name: string) => string | null;
   },
 ) {
   const { cerrados, setCerrados, alternarGrupo, carpetaDe, nombreDe, relacionadas, nombreDeMaquina } = tareas;
@@ -234,16 +239,21 @@ export function createFilas(
 
   const Grupo = (p: { grupo: SidebarGroup<SessionRow> }) => {
     const g = () => p.grupo;
-    const plegado = () => g().machine ? `${g().key}@${g().machine}` : g().key;
-    const titulo = () => groupLabel(g(), (id) => nombreDe(id) ?? id, nombreDeMaquina);
+    const plegado = () => g().kind === "folder"
+      ? (g().machine ? `${g().key}@${g().machine}` : g().key)
+      : groupKey(g());
+    const titulo = () => groupLabel(g(), (id) => nombreDe(id) ?? id, nombreDeMaquina, riel.agentName);
     const proyecto = () => g().kind === "folder" ? props.projects.find((x) => x.id === g().key) : undefined;
-    const abierto = () => g().kind !== "folder" || !cerrados().includes(plegado());
+    const plegable = () => g().kind === "folder" ? Boolean(proyecto()) : g().kind !== "section";
+    const abierto = () => !plegable() || !cerrados().includes(plegado());
     const necesita = () => g().kind === "status" && ["approving", "asked", "failed"].includes(g().key);
+    const marcaProveedor = () => g().kind === "provider" && g().key ? providerMark(g().key) : null;
     return (
       <Show when={g().tasks.length > 0 || proyecto()}>
         <section
           data-sidebar-section={g().kind === "section" ? g().key : undefined}
           data-sidebar-group={g().kind === "section" ? undefined : g().key}
+          data-sidebar-group-kind={g().kind === "section" ? undefined : g().kind}
           aria-label={titulo()}
         >
           <Show
@@ -254,22 +264,54 @@ export function createFilas(
                   data-destino={g().kind === "folder" ? "" : undefined}
                   class={cn("rounded-sm", g().kind === "folder" && (props.dragFolder ?? destinoEnVuelo()) === "" && RECIBE_LA_TAREA)}
                 >
-                  <Rotulo
-                    tono={necesita() ? "need" : undefined}
-                    accion={g().kind === "folder" && !g().key ? (
-                      <Pressable
-                        class="mr-1 grid size-6 shrink-0 place-items-center rounded-sm text-neutral-500 opacity-0 outline-none hover:bg-surface-muted hover:text-neutral-950 focus-visible:opacity-100 focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary group-hover:opacity-100 group-focus-within:opacity-100"
-                        data-loose-task=""
-                        aria-label={t("shell.sidebar.new_loose_task")}
-                        title={t("shell.sidebar.new_loose_task")}
-                        onClick={() => { props.onNuevaTareaEn(""); setDesplegado(false); }}
+                  <Show
+                    when={plegable()}
+                    fallback={
+                      <Rotulo
+                        tono={necesita() ? "need" : undefined}
+                        accion={g().kind === "folder" && !g().key ? (
+                          <Pressable
+                            class="mr-1 grid size-6 shrink-0 place-items-center rounded-sm text-neutral-500 opacity-0 outline-none hover:bg-surface-muted hover:text-neutral-950 focus-visible:opacity-100 focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary group-hover:opacity-100 group-focus-within:opacity-100"
+                            data-loose-task=""
+                            aria-label={t("shell.sidebar.new_loose_task")}
+                            title={t("shell.sidebar.new_loose_task")}
+                            onClick={() => { props.onNuevaTareaEn(""); setDesplegado(false); }}
+                          >
+                            <Plus size={15} aria-hidden="true" />
+                          </Pressable>
+                        ) : undefined}
                       >
-                        <Plus size={15} aria-hidden="true" />
-                      </Pressable>
-                    ) : undefined}
+                        <span class="min-w-0 truncate">{titulo()}</span>
+                      </Rotulo>
+                    }
                   >
-                    <span class="min-w-0 truncate">{titulo()}</span>
-                  </Rotulo>
+                    <Pressable
+                      class={cn(
+                        "group flex h-7 w-full min-w-0 items-center gap-1.5 rounded-sm px-2 pt-1 text-left text-caption font-medium outline-none hover:bg-surface-muted focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary",
+                        necesita() ? "text-warning" : "text-neutral-500",
+                      )}
+                      aria-expanded={abierto()}
+                      aria-label={
+                        abierto()
+                          ? t("shell.sidebar.collapse_group", { name: titulo() })
+                          : t("shell.sidebar.expand_group", { name: titulo() })
+                      }
+                      onClick={() => alternarGrupo(plegado())}
+                    >
+                      <ChevronRight
+                        size={12}
+                        aria-hidden="true"
+                        class={cn("shrink-0 transition-transform", abierto() && "rotate-90")}
+                      />
+                      <Show when={g().kind === "agent" && g().key}>
+                        <AgentAvatar name={g().key} icon={riel.iconOf?.(g().key)} status="asleep" size={14} />
+                      </Show>
+                      <Show when={marcaProveedor()}>
+                        {(marca) => <MarcaAgente id={marca()} size={13} />}
+                      </Show>
+                      <span class="min-w-0 truncate">{titulo()}</span>
+                    </Pressable>
+                  </Show>
                 </div>
               </Show>
             }

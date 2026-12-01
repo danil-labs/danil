@@ -116,17 +116,61 @@ test("readEngineWorkspaceProjects cae limpiamente a null sin workspace_projects_
   assert.equal(await readEngineWorkspaceProjects(capableHost, "w1"), null);
 });
 
-test("sanitizeTasksView conserva solo Agrupar y Ordenar y elimina filtros heredados de carpeta o agente", () => {
+test("sanitizeTasksView conserva solo Agrupar y Ordenar y elimina filtros heredados de carpeta o agente", async () => {
+  const { GROUPINGS, applySidebarView, groupLabel, groupingLabel } = await import("@terminus/tasks");
+  assert.deepEqual([...GROUPINGS], ["none", "folder", "status", "agent", "provider", "machine"]);
+  assert.equal(groupingLabel("es", "agent"), "Por Danil Bot");
+  assert.equal(groupingLabel("es", "provider"), "Por proveedor IA");
+  assert.equal(groupingLabel("en", "agent"), "By Danil Bot");
+  assert.equal(groupingLabel("en", "provider"), "By AI provider");
+
   const clean = sanitizeTasksView({
     folders: ["vm/f1", "vm/f2"],
     agent: "architect",
-    group: "status",
+    group: "agent",
     sort: "recent",
   });
   assert.deepEqual(clean, {
     folders: [],
     agent: null,
-    group: "status",
+    group: "agent",
     sort: "recent",
   });
+
+  const cleanProvider = sanitizeTasksView({
+    folders: ["vm/f1"],
+    agent: "qa",
+    group: "provider",
+    sort: "status",
+  });
+  assert.deepEqual(cleanProvider, {
+    folders: [],
+    agent: null,
+    group: "provider",
+    sort: "status",
+  });
+
+  const sample = [
+    { id: "t1", agent: "qa", provider: "claude", esperando: false },
+    { id: "t2", agent: null, provider: "codex", esperando: false },
+    { id: "t3", agent: "QA", provider: "", esperando: false },
+  ];
+  const byBot = applySidebarView(sample, clean, { live: [], approving: [] });
+  assert.deepEqual(
+    byBot.map((g) => [groupLabel("es", g, (id) => id, (id) => id, (n) => (n.toLowerCase() === "qa" ? "QA Bot" : n)), g.tasks.map((t) => t.id)]),
+    [
+      ["QA Bot", ["t1", "t3"]],
+      ["Sin Danil Bot", ["t2"]],
+    ],
+  );
+
+  const byProvider = applySidebarView(sample, cleanProvider, { live: [], approving: [] });
+  assert.deepEqual(
+    byProvider.map((g) => [groupLabel("es", g, (id) => id), g.tasks.map((t) => t.id)]),
+    [
+      ["Claude Code", ["t1"]],
+      ["Codex", ["t2"]],
+      ["Sin proveedor IA", ["t3"]],
+    ],
+  );
 });

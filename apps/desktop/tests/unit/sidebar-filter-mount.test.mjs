@@ -1,7 +1,7 @@
 /**
  * El modal «Filtrar y agrupar» del riel izquierdo ofrece únicamente Agrupar
- * (sin agrupar, por carpeta, por estado del código y, con varias máquinas,
- * por máquina) y Ordenar — sin sección «Carpetas» ni «Agente» ni opción «Por agente».
+ * (sin agrupar, por carpeta, por estado del código, por Danil Bot, por proveedor IA
+ * y, con varias máquinas, por máquina) y Ordenar — sin sección «Carpetas» ni «Agente».
  * Monta `dist/` con el IPC simulado.
  */
 import assert from "node:assert/strict";
@@ -22,12 +22,12 @@ const declaration = (name) => ({
   own_scope: { kind: "workspace" },
 });
 
-const task = (id, agent = null) => ({
+const task = (id, agent = null, provider = "codex") => ({
   id,
   title: `Tarea ${id}`,
   last_message: "",
-  provider: "codex",
-  model: "gpt-5.6",
+  provider,
+  model: provider === "claude" ? "claude-opus-4-6" : "gpt-5.6",
   refs: [],
   updated_at: 0,
   turns: 1,
@@ -43,10 +43,16 @@ const responses = {
     { id: "B", name: "Carpeta B", node: null, kind: "folder", working_directory: "/lab/b", sources: [] },
   ],
   list_live_sessions: ({ project }) =>
-    project === "A" ? [task("ta", "architect")] : project === "B" ? [task("tb", "tech-lead")] : [],
+    project === "A"
+      ? [task("ta", "architect", "claude"), task("tc", null, "")]
+      : project === "B"
+        ? [task("tb", "tech-lead", "codex")]
+        : [],
   list_agents: () => ({ agents: [declaration("architect"), declaration("tech-lead")], rechazados: [] }),
   list_agent_status: () => [],
-  list_agent_profiles: {},
+  list_agent_profiles: {
+    architect: { display_name: "Architect Bot", icon: null, hidden: false },
+  },
 };
 
 async function until(check, ms = 4000) {
@@ -54,7 +60,7 @@ async function until(check, ms = 4000) {
   return check();
 }
 
-test("«Filtrar y agrupar» muestra solo Agrupar y Ordenar, sin Carpetas ni Agente", async (t) => {
+test("«Filtrar y agrupar» muestra solo Agrupar y Ordenar, ofrece Por Danil Bot y Por proveedor IA, y agrupa/pliega correctamente", async (t) => {
   const app = await boot("listo", "sidebar-filter-grouping-ordering-only", responses);
   t.after(() => app.w.dispatchEvent(new app.w.Event("pagehide")));
   const doc = app.w.document;
@@ -69,11 +75,13 @@ test("«Filtrar y agrupar» muestra solo Agrupar y Ordenar, sin Carpetas ni Agen
   assert.deepEqual(groups, ["Agrupar", "Ordenar"]);
 
   const groupSection = menu.querySelector('[role="group"][aria-label="Agrupar"]');
-  const groupItems = [...groupSection.querySelectorAll('[role="menuitemradio"]')].map((el) => el.textContent?.trim() ?? "");
-  assert.equal(groupItems.some((label) => /por agente|by agent/i.test(label)), false, `no debe existir «Por agente»: ${groupItems}`);
+  const groupRadios = [...groupSection.querySelectorAll('[role="menuitemradio"]')];
+  const groupItems = groupRadios.map((el) => el.textContent?.trim() ?? "");
   assert.ok(groupItems.some((label) => /Sin agrupar/.test(label)), "conserva Sin agrupar");
   assert.ok(groupItems.some((label) => /Por carpeta/.test(label)), "conserva Por carpeta");
   assert.ok(groupItems.some((label) => /Por estado del código/.test(label)), "conserva Por estado del código");
+  assert.ok(groupItems.some((label) => /Por Danil Bot/.test(label)), "incluye Por Danil Bot");
+  assert.ok(groupItems.some((label) => /Por proveedor IA/.test(label)), "incluye Por proveedor IA");
 
   const sortSection = menu.querySelector('[role="group"][aria-label="Ordenar"]');
   const sortItems = [...sortSection.querySelectorAll('[role="menuitemradio"]')].map((el) => el.textContent?.trim() ?? "");
@@ -85,4 +93,43 @@ test("«Filtrar y agrupar» muestra solo Agrupar y Ordenar, sin Carpetas ni Agen
   assert.equal(menu.querySelector('[role="group"][aria-label="Agente"]'), null, "no debe existir grupo Agente");
   assert.equal(/Carpeta A|Carpeta B/.test(menu.textContent ?? ""), false, "no deben listarse carpetas en el modal");
   assert.equal(/architect|tech-lead/.test(menu.textContent ?? ""), false, "no deben listarse nombres de agentes en el modal");
+
+  // Seleccionar «Por Danil Bot» agrupa por bot (con display_name y Sin Danil Bot) y permite plegar/desplegar.
+  const byBotBtn = groupRadios.find((el) => /Por Danil Bot/.test(el.textContent ?? ""));
+  assert.ok(byBotBtn);
+  byBotBtn.click();
+  assert.ok(await until(() => doc.querySelector('[data-sidebar-group-kind="agent"]')), "se pintan grupos por Danil Bot");
+  const botSections = [...doc.querySelectorAll('[data-sidebar-group-kind="agent"]')];
+  assert.deepEqual(
+    botSections.map((el) => el.getAttribute("aria-label")),
+    ["Architect Bot", "tech-lead", "Sin Danil Bot"],
+  );
+  const botToggle = botSections[0].querySelector("button[aria-expanded]");
+  assert.ok(botToggle, "la cabecera de Danil Bot tiene botón de plegado");
+  assert.equal(botToggle.getAttribute("aria-expanded"), "true");
+  botToggle.click();
+  await sleep(40);
+  assert.equal(botSections[0].querySelector("[data-sesion]"), null, "plegar oculta las tareas del grupo");
+  botToggle.click();
+  await sleep(40);
+  assert.ok(botSections[0].querySelector('[data-sesion="ta"]'), "desplegar vuelve a mostrar las tareas");
+
+  // Seleccionar «Por proveedor IA» formatea nombres de proveedores y deja Sin proveedor IA al final.
+  const byProviderBtn = groupRadios.find((el) => /Por proveedor IA/.test(el.textContent ?? ""));
+  assert.ok(byProviderBtn);
+  byProviderBtn.click();
+  assert.ok(await until(() => doc.querySelector('[data-sidebar-group-kind="provider"]')), "se pintan grupos por proveedor IA");
+  const providerSections = [...doc.querySelectorAll('[data-sidebar-group-kind="provider"]')];
+  assert.deepEqual(
+    providerSections.map((el) => el.getAttribute("aria-label")),
+    ["Claude Code", "Codex", "Sin proveedor IA"],
+  );
+  const providerToggle = providerSections[0].querySelector("button[aria-expanded]");
+  assert.ok(providerToggle, "la cabecera de proveedor IA tiene botón de plegado");
+  providerToggle.click();
+  await sleep(40);
+  assert.equal(providerSections[0].querySelector("[data-sesion]"), null, "plegar oculta las tareas del proveedor");
+  providerToggle.click();
+  await sleep(40);
+  assert.ok(providerSections[0].querySelector('[data-sesion="ta"]'), "desplegar vuelve a mostrar las tareas del proveedor");
 });
