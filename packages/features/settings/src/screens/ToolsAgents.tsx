@@ -5,6 +5,7 @@ import { Textarea } from "../../../../ui/src/Textarea";
 import { asFailure } from "../../../../ui/src/Failure";
 import { t } from "../../../../ui/src/lib/i18n";
 import { Badge } from "../../../../ui/src/Badge";
+import { isDanilSessionMcpServer } from "../model/mcp-session";
 import type Herramientas from "./ToolsView";
 import type { createHerramientas } from "./ToolsState";
 
@@ -85,7 +86,9 @@ export function createAgentesDeHerramientas(props: Parameters<typeof Herramienta
                   </span>
                   <Show when={p.managed}>
                     <Badge forma="dato" class="shrink-0">
-                      {t("settings.tools.harness")}
+                      {isDanilSessionMcpServer(p)
+                        ? t("settings.tools.danil_session")
+                        : t("settings.tools.harness")}
                     </Badge>
                   </Show>
                   <Button

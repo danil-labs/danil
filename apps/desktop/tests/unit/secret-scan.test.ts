@@ -5,7 +5,7 @@
  */
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { MASK, findPastedSecret, maskServerSource, secretFamilyOf } from "../../src/lib/secretScan.ts";
+import { findPastedSecret, MASK, maskServerSource, secretFamilyOf } from "../../src/lib/secretScan.ts";
 
 // Armados en la prueba: un literal con forma de llave real lo bloquea el escáner del repositorio.
 const body = (n: number) => "Q7f9Kp2LmX4vR8tZ1nB6cW3yH5jD0sAe".repeat(4).slice(0, n);
@@ -77,6 +77,10 @@ test("inside a sentence only a strong family is taken, with its position", () =>
 
 test("the MCP source keeps where it comes from and hides every credential", () => {
   assert.equal(maskServerSource("https://mcp.example.com/sse"), "https://mcp.example.com/sse");
+  assert.equal(
+    maskServerSource("https://edge.danil.ai/v1/mcp (Danil session)"),
+    "https://edge.danil.ai/v1/mcp (Danil session)",
+  );
   assert.equal(maskServerSource("https://user:pw@mcp.example.com/sse?token=abc"), `https://mcp.example.com/sse?${MASK}`);
   assert.equal(maskServerSource(`https://hooks.example.com/v1/${FAKE.random}/events`), `https://hooks.example.com/v1/${MASK}/events`);
   assert.equal(maskServerSource("npx -y @acme/mcp-server"), "npx -y @acme/mcp-server");
