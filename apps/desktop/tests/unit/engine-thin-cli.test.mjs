@@ -352,3 +352,66 @@ test("engine-lock-set rejects orphan --cli/--kn flags and malformed sizes", () =
   );
   assert.throws(() => parseLockSetArgs(["--cli-size", "aarch64-apple-darwin=0"]), /--cli-size espera/);
 });
+
+test("engine-lock-set updates contract from manifest or --contract and validates sha256", () => {
+  const lock = baseLock();
+  const commit = "7fe089a122222222333333334444444455555555";
+  const release = "seldon-runtime-v0.3.2-7fe089a1";
+  const nextContract = "c709fce517516b3530a0979b80682e7a906bb5238111b08213671a220b1d1de9";
+  const overrideContract = "9".repeat(64);
+  const manifest = {
+    version: "0.3.2",
+    commit,
+    release,
+    contract: nextContract,
+    platforms: {
+      "aarch64-apple-darwin": {
+        url: `https://github.com/danil-labs/danil/releases/download/${release}/seldon-runtime-aarch64-apple-darwin`,
+        sha256: "a".repeat(64),
+        size: 12_345_678,
+      },
+    },
+  };
+
+  const fromManifest = updateLock(lock, parseLockSetArgs([]), manifest);
+  assert.equal(fromManifest.next.contract, nextContract);
+
+  const fromFlag = updateLock(
+    lock,
+    parseLockSetArgs([
+      "--release",
+      release,
+      "--commit",
+      commit,
+      "--engine-version",
+      "0.3.2",
+      "--contract",
+      overrideContract,
+      "--platform",
+      `aarch64-apple-darwin=${"b".repeat(64)}`,
+    ]),
+    manifest,
+  );
+  assert.equal(fromFlag.next.contract, overrideContract);
+
+  const preserved = updateLock(
+    lock,
+    parseLockSetArgs([
+      "--release",
+      release,
+      "--commit",
+      commit,
+      "--engine-version",
+      "0.3.2",
+      "--platform",
+      `aarch64-apple-darwin=${"c".repeat(64)}`,
+    ]),
+  );
+  assert.equal(preserved.next.contract, lock.contract);
+
+  assert.throws(() => parseLockSetArgs(["--contract", "not-a-sha"]), /--contract espera sha256/);
+  assert.throws(
+    () => updateLock(lock, parseLockSetArgs([]), { ...manifest, contract: "bad" }),
+    /manifest\.contract espera sha256/,
+  );
+});
