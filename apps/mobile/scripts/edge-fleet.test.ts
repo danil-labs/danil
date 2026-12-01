@@ -361,30 +361,36 @@ test("el ticket con 409 machine_stopped conserva .code para detener bucles hasta
   }
 });
 
-test("el catálogo de espacios /v1/workspaces/{id}/spaces lee y asigna tareas con eco y tolerancia a 404", async () => {
+test("los proyectos /v1/workspaces/{id}/projects leen y crean con eco y tolerancia a 404/501", async () => {
   const echo = { "X-Danil-Session-Applied": "ctx_x", "X-Danil-Session-Applied-Org": "org_x" };
   let posted: unknown = null;
-  let spacesCalls = 0;
+  let projectCalls = 0;
   const request: typeof fetch = async (input, init) => {
     const r = new Request(input, init);
     const path = new URL(r.url).pathname;
     if (path === "/v1/identity/csrf") return Response.json({ csrf_token: "c" });
-    if (path === "/v1/workspaces/12/spaces") {
-      spacesCalls += 1;
+    if (path === "/v1/workspaces/12/projects") {
+      projectCalls += 1;
       if (r.method === "POST") {
         posted = JSON.parse(await r.text());
         return Response.json(
-          { version: 3, spaces: [{ id: "sp_1", name: "App", folders: ["f1"] }], order: ["sp_1"], task_spaces: { t1: "sp_1" } },
-          { headers: echo },
+          { project: { id: "prj_2", name: "Checkout", folder_ids: ["f1"], bot_names: ["architect"], task_ids: [] } },
+          { status: 201, headers: echo },
         );
       }
       return Response.json(
-        { version: 2, spaces: [{ id: "sp_1", name: "App", folders: ["f1"] }], order: ["sp_1"], task_spaces: {} },
+        { projects: [{ id: "prj_1", name: "App", folder_ids: ["f1"], bot_names: ["qa"], task_ids: ["t1"] }] },
         { headers: echo },
       );
     }
-    if (path === "/v1/workspaces/77/spaces") {
-      return Response.json({ version: 1, spaces: [], order: [] }, { headers: { "X-Danil-Session-Applied": "otro", "X-Danil-Session-Applied-Org": "org_x" } });
+    if (path === "/v1/workspaces/77/projects") {
+      return Response.json(
+        { projects: [] },
+        { headers: { "X-Danil-Session-Applied": "otro", "X-Danil-Session-Applied-Org": "org_x" } },
+      );
+    }
+    if (path === "/v1/workspaces/88/projects") {
+      return Response.json({ code: "not_implemented" }, { status: 501, headers: { ...echo, "content-type": "application/problem+json" } });
     }
     return Response.json({ code: "not_found" }, { status: 404, headers: { ...echo, "content-type": "application/problem+json" } });
   };
@@ -392,14 +398,16 @@ test("el catálogo de espacios /v1/workspaces/{id}/spaces lee y asigna tareas co
     { origin: "https://edge.example", timeoutMs: 1000 },
     { fetch: request, context: () => "ctx_x", organization: () => "org_x" },
   );
-  assert.equal(await plane.workspaceSpaces("abc"), null, "un id que no es numérico de cuenta no sale al borde");
-  assert.equal(spacesCalls, 0);
-  const read = await plane.workspaceSpaces("12");
-  assert.equal(read?.version, 2);
-  assert.deepEqual(read?.spaces[0].folders, ["f1"]);
-  assert.equal(await plane.workspaceSpaces("99"), null, "un 404 es null tolerante");
-  assert.equal(await plane.workspaceSpaces("77"), null, "un eco distinto se rechaza");
-  const assigned = await plane.assignTaskSpace("12", "t1", "sp_1");
-  assert.deepEqual(posted, { kind: "assign_task", task: "t1", space: "sp_1" });
-  assert.equal(assigned?.task_spaces.t1, "sp_1");
+  assert.equal(await plane.workspaceProjects("abc"), null, "un id que no es numérico de cuenta no sale al borde");
+  assert.equal(projectCalls, 0);
+  const list = await plane.workspaceProjects("12");
+  assert.equal(list?.length, 1);
+  assert.deepEqual(list?.[0], { id: "prj_1", name: "App", folderIds: ["f1"], botNames: ["qa"], taskIds: ["t1"] });
+  assert.equal(await plane.workspaceProjects("99"), null, "un 404 es null tolerante");
+  assert.equal(await plane.workspaceProjects("88"), null, "un 501 es null tolerante");
+  assert.equal(await plane.workspaceProjects("77"), null, "un eco distinto se rechaza");
+  const created = await plane.createWorkspaceProject("12", { name: "Checkout", folderIds: ["f1"], botNames: ["architect"] });
+  assert.deepEqual(posted, { name: "Checkout", folder_ids: ["f1"], bot_names: ["architect"] });
+  assert.equal(created?.id, "prj_2");
+  assert.equal(await plane.createWorkspaceProject("99", { name: "Fallback", folderIds: [], botNames: [] }), null);
 });

@@ -1,8 +1,8 @@
-import { t, w } from "./i18n";
-import { spaceName, useWorkspaces } from "./workspaces";
+import { w } from "./i18n";
+import { useWorkspaces } from "./workspaces";
 
-/** Lo que dice el atrás hacia Inicio: el título grande de Inicio (el espacio o, sin espacios, el workspace). */
+/** Lo que dice el atrás hacia Inicio: el workspace actual o el nombre de Danil. */
 export function useHomeLabel(): string {
-  const { space, current } = useWorkspaces();
-  return space ? spaceName(space, t("space.general")) : current?.name ?? w("common.brand_name");
+  const { current } = useWorkspaces();
+  return current?.name ?? w("common.brand_name");
 }

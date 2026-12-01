@@ -14,9 +14,9 @@ como la web de escritorio.
 
 ## Navegación y actividad del chat
 
-El drawer de `apps/mobile/src/ui/MobileDrawer.tsx` muestra el botón compacto del logo del workspace (sin texto de nombre, abre `/workspaces` al tocar), seguido de Nueva tarea, Mensajería y las secciones plegables Tus agentes, Proyectos y Tareas. Las tarjetas de tarea en el drawer, la pantalla de agente, búsqueda y `TaskSubtasksSheet.tsx` reutilizan un único componente `apps/mobile/src/ui/TaskCard.tsx` con la misma estructura de dos filas que el riel web (`sessions-card.tsx`: fila 1 con avatar de agente opcional a la izquierda, título y marca de estado a la derecha; fila 2 con `BrandMark` del proveedor, carpeta, máquina, git y hora tabular a la derecha).
+El drawer de `apps/mobile/src/ui/MobileDrawer.tsx` muestra el botón compacto del logo del workspace (sin texto de nombre, abre `/workspaces` al tocar), seguido de Nueva tarea, una sola entrada **Inbox** (abre la experiencia de mensajería `/chats` o `/inbox` sin duplicados) y las secciones plegables **Danil Bots**, **Proyectos** y **Tareas**. **Proyectos** (`apps/mobile/src/lib/workspaceProjects.ts`, `apps/mobile/src/ui/NewProjectSheet.tsx`, `apps/mobile/src/app/project/[workspace]/[id].tsx`) consume `/v1/workspaces/:id/projects` y `workspace_projects_v1` con respaldo tolerante ante `404`/`501`/`command_unsupported`; cada proyecto aparece en una fila compacta y sus tareas viven dentro de su vista de proyecto sin mezclarse con **Tareas**. **Tareas** lista solo tareas sueltas con el disparador de filtro (`apps/mobile/src/app/filter.tsx`, únicamente Agrupar y Ordenar) y el flujo `+` (`apps/mobile/src/ui/NewTaskSheet.tsx`: chat sin carpeta, iniciar en una carpeta añadida y acciones rápidas de carpeta compatibles con web móvil). Las tarjetas de tarea en el drawer, la vista de proyecto, la pantalla de agente, búsqueda y `TaskSubtasksSheet.tsx` reutilizan un único componente `apps/mobile/src/ui/TaskCard.tsx` con la misma estructura de dos filas que el riel web (`sessions-card.tsx`: fila 1 con avatar de agente opcional a la izquierda, título y marca de estado a la derecha; fila 2 con `BrandMark` del proveedor, carpeta, máquina, git y hora tabular a la derecha).
 
-La cabecera minimalista (`apps/mobile/src/ui/MobileScreenHeader.tsx`) y la etapa central (`apps/mobile/src/ui/ChatHeroStage.tsx`) se comparten entre Nueva tarea (`src/app/(home)/index.tsx`), tareas (`apps/mobile/src/ui/TaskHeader.tsx`) y la página del agente (`src/app/agent/[workspace]/[name].tsx`), con objetivos táctiles de 44 × 44 y `apps/mobile/src/ui/HeaderToolsDial.tsx` con velo transparente local.
+La cabecera minimalista (`apps/mobile/src/ui/MobileScreenHeader.tsx`) y la etapa central (`apps/mobile/src/ui/ChatHeroStage.tsx`) se comparten entre Nueva tarea (`apps/mobile/src/app/(home)/index.tsx`), tareas (`apps/mobile/src/ui/TaskHeader.tsx`), proyectos (`apps/mobile/src/app/project/[workspace]/[id].tsx`) y la página del bot (`apps/mobile/src/app/agent/[workspace]/[name].tsx`), con objetivos táctiles de 44 × 44 y `apps/mobile/src/ui/HeaderToolsDial.tsx` con velo transparente local.
 
 El composer (`apps/mobile/src/ui/Composer.tsx`) usa superficie elevada (`theme.raised`) y borde `theme.borderStrong` en modo oscuro para distinguirse del fondo, y tocar cualquier miniatura de imagen adjunta la abre a pantalla completa mediante el visor compartido `apps/mobile/src/ui/ImageLightbox.tsx` (reutilizado también por `ChatImage`).
 
@@ -62,9 +62,10 @@ Evidencia de código: `danil-labs/danil` `dev` (actualizada en el mismo PR). El 
   dock de agentes (ver «Patrones del teléfono»). Las palabras salen de las
   mismas claves que los catálogos del escritorio (`WORDS` en
   `@terminus/design`, vigiladas por el guard `shared-design`).
-- **Inicio como única raíz, sin barra de pestañas:** arriba el workspace, la
-  lupa, Personalizar, Nueva tarea y el avatar; el título grande es el espacio y
-  abre su menú (`apps/mobile/src/ui/SpaceMenu.tsx`). Todo lo demás se apila
+- **Inicio como única raíz, sin barra de pestañas:** cabecera minimalista con el
+  botón del drawer lateral izquierdo (`apps/mobile/src/ui/MobileDrawer.tsx`) y el
+  dial de herramientas derecho (`apps/mobile/src/ui/HeaderToolsDial.tsx`), etapa
+  central con el workspace activo y compositor abajo. Todo lo demás se apila
   encima con su atrás. Nada flota.
 - **Tema claro y oscuro** según el sistema, con los tokens por omisión del
   escritorio en `packages/ui/src/styles/global.css`: Violeta en claro y Grafito en oscuro.
@@ -165,7 +166,7 @@ workspaces, que va a la raíz que fijó la compilación,
   con el teclado abierto; `apps/mobile/src/lib/selection.ts` selecciona la palabra al hacer
   doble toque; `apps/mobile/src/ui/SlideIn.tsx` anima las transiciones horizontales de la
   pila en el navegador.
-- **Mensajería (`/chats`):** el `<iframe>` de `messaging.danil.ai` con el puente de
+- **Inbox (`/chats`):** el `<iframe>` de `messaging.danil.ai` con el puente de
   Modalidad 1 de `PluginFrame` (cero tokens en el `<iframe>`): `danil/http` va al borde
   por `packages/platform-client/src/messaging-proxy.ts`, que decide las rutas
   (`/v1/messaging/*`, `/v1/agents/*`, `/v1/inventory/*` y `/v1/connectors/*`), y los
@@ -176,17 +177,17 @@ workspaces, que va a la raíz que fijó la compilación,
   pide elegir uno; sin red lo dice; sin respuesta en 20 s ofrece reintentar. Una
   petición cancelada contesta `request_cancelled`. La lógica vive en
   `apps/mobile/src/lib/messagingFrame.ts` (`apps/mobile/scripts/messaging-frame.test.ts`). Agentes de
-  atención, Campañas y Canales del alfa llevan a Mensajería (`apps/mobile/src/lib/openMessaging.ts`).
+  atención, Campañas y Canales del alfa llevan a Inbox (`apps/mobile/src/lib/openMessaging.ts`).
 
 ## Patrones del teléfono
 
-| Escritorio (#151) | Teléfono | Por qué |
+| Escritorio | Teléfono | Por qué |
 |---|---|---|
-| Lista plana «Tareas»: cada tarea en su sitio, la que te necesita lo dice su marca | Igual, en una sola columna | La tarea no salta de lugar cuando cambia de estado |
-| Botón «Filtrar y agrupar» con popover (carpetas, agrupar y ordenar) | El mismo botón al lado de la línea de alcance; abre una hoja modal con las mismas opciones y palabras | Un popover no cabe ni se toca bien con el dedo; la hoja ocupa el ancho del teléfono |
+| Lista plana «Tareas»: cada tarea suelta en su sitio, la que te necesita lo dice su marca | Igual, en una sola columna dentro del drawer (`MobileDrawer.tsx`) | La tarea no salta de lugar cuando cambia de estado y las de Proyectos no se mezclan |
+| Botón «Filtrar y agrupar» con popover (solo agrupar y ordenar) | El mismo botón en la cabecera de Tareas; abre `filter.tsx` con solo Agrupar y Ordenar (sin filtros de carpeta ni agente) | Un popover no cabe ni se toca bien con el dedo; la hoja ocupa el ancho del teléfono |
 | Tarjeta de dos líneas: estado + título + chincheta; debajo, lo que pide o carpeta, agente, máquina y PR | Igual, sacado de `taskCard`; sin PR ni worktree (el teléfono no lee git); la máquina solo con más de una | Misma información en el mismo orden; lo que el teléfono no puede saber no se inventa |
-| Dock de agentes: una fila de caras al pie del sidebar; clic abre el chat, clic derecho «Ver sus tareas» | Una fila de caras **arriba de la lista**, del mismo orden y reparto (`planDock`, «+k»); tocar abre su chat, mantener pulsado filtra por sus tareas; «Ver todos» abre una hoja | Abajo le quita alto a la lista; arriba se ve al entrar y se va al hacer scroll, sin robar alto a la lista. Mantener pulsado es el clic derecho del teléfono |
-| SpaceBar | Las píldoras de space bajo el workspace, como antes | El escritorio la conserva; es el alcance de la lista |
+| Danil Bots (dock compacto arriba de Proyectos) | Sección «Danil Bots» en el drawer: fila compacta de avatares al plegar y lista con búsqueda al desplegar; «+» abre la hoja con todos (`/agents`) | Mantiene la jerarquía Inbox → Danil Bots → Proyectos → Tareas sin robar alto al chat |
+| Proyectos (filas compactas + diálogo Nuevo proyecto + vista de Proyecto) | Sección «Proyectos» bajo Danil Bots con filas compactas, hoja `NewProjectSheet.tsx` (`+`) y vista `project/[workspace]/[id].tsx` | Reemplaza por completo los Espacios con tolerancia a `404`/`501`/`command_unsupported` |
 | Tarjeta flotante al pasar el mouse (`TaskHoverCard`): título, último mensaje, Carpeta, Agente, Proveedor; Abrir, Fijar, Archivar | **Mantener pulsada** la tarjeta abre una hoja (`preview`, `Sheet`) con lo mismo, de `taskPreview` (`@terminus/tasks`), más Máquina si hay más de una; Abrir, Fijar/Desfijar y Archivar con los comandos de la ventana, y «Cambiarle el nombre» (`rename_session`, como el menú de la fila) | El teléfono no tiene hover; mantener pulsado es su gesto de vista previa |
 | Cuadro de escribir (`Chat.tsx`): adjuntar y permisos a la izquierda; modelo y razonamiento, y enviar/detener a la derecha; `/`, `@`, `!`; cola con «Mandar ahora» | El mismo cuadro y la misma fila (`apps/mobile/src/ui/Composer.tsx`), con el texto que crece hasta seis líneas; los selectores son hojas desde abajo; `/` y `@` abren la lista sobre el cuadro; `!` lo vuelve terminal («Ejecutar»). En una tarea nueva, encima del cuadro: «Ejecutar en» (más de una máquina), Carpeta, Rama base (con git) y Agente | Popovers y menús no se tocan con el dedo; una fila compacta y hojas sí |
 | Ajustes → Proveedores de IA en la web (#154): una tarjeta por proveedor y correo, consumo una vez, chapas de máquina, «Iniciar sesión en otra máquina» | La misma pantalla (`accounts`), desde la hoja de workspaces (sección Máquinas); el inicio sin pantalla de la máquina (enlace y código) va en una hoja; cerrar sesión pide confirmar | Es la misma regla (`groupAccounts` en `@terminus/computers`); el teléfono abre el enlace en el navegador y ahí mismo se copia el código |
@@ -219,7 +220,8 @@ workspaces, que va a la raíz que fijó la compilación,
   mismo workspace solo si su id es igual, nunca por nombre ni remoto. Se ven
   una vez; sus carpetas y tareas vienen de cada máquina, marcadas con ella
   (`host/id`), y cada acción va a la máquina de la tarea con el id que ella le
-  da al workspace. Los spaces son los de la primera máquina (la VM administrada).
+  da al workspace. Los Proyectos se cargan desde `/v1/workspaces/:id/projects`
+  o `workspace_projects_v1` con respaldo local en `apps/mobile/src/lib/workspaceProjects.ts`.
 
 La campana de actividad registra los avisos igual para los dos caminos: una
 tarea que entra en `approving`, `asked` o `failed` (evento `attention`) o un
@@ -229,19 +231,21 @@ arranca el turno).
 | Ruta | Qué es |
 |---|---|
 | `signin` | Entrada web con identity (WorkOS) por el borde `/v1`; tras salir a propósito o si identity no contesta, ofrece entrar o reintentar |
-| `(home)/index` | Inicio: workspace, lupa, Personalizar, Nueva tarea y avatar; el título grande es el espacio (su menú); las secciones de Personalizar, Agentes y las tareas en grupos. Deslizar: Fijar · Archivar; pulsación larga: el menú de la tarea |
+| `(home)/index` | Inicio: botón del drawer (`MobileDrawer.tsx`: Nueva tarea, Inbox, Danil Bots, Proyectos y Tareas sueltas), dial de herramientas, etapa central y compositor con selector de máquina, carpeta (o Sin carpeta) y rama |
+| `project/[workspace]/[id]` | Vista de Proyecto: cabecera, carpetas y Danil Bots vinculados, lista de tareas del proyecto (separadas de Tareas) y compositor para crear nuevas tareas en el proyecto |
 | `search` | Buscar: el ⌘K del escritorio con sus chips; Recientes sin texto; Tareas (también subtareas), Archivadas (`archived_tasks`), Carpetas, Inbox y Acciones |
-| `personalize` | Personalizar: secciones de Inicio, Filtrar (abre `filter`) y Agrupar |
-| `profile` | Menú de perfil: Cuenta de Danil, Tema, Mantener despierta, Configuración, Puertos y Almacenamiento |
+| `personalize` | Personalizar: secciones de Inicio (en alfa), Agrupar y Ordenar |
+| `profile` | Menú de perfil: Cuenta de Danil, Tema, Mantener despierta, Configuración y Almacenamiento |
 | `settings` | Configuración (Proveedores de IA, actividad, memoria, máquinas, bridge); con `section=account`, Cuenta de Danil |
 | `inbox`, `inbox-thread` | El Inbox de Danil web de solo lectura y su conversación |
+| `chats` | Inbox embebido (`messaging.danil.ai`) con puente Modalidad 1 |
 | `task-tools` | Herramientas del chat: sus subtareas |
 | `(home)/notifications` | «Ahora» de todas las máquinas y «Antes», lo que llegó con la app abierta. Si se detuvo, el subtítulo dice por qué (el cupo, la credencial), leído del turno sin encender la máquina |
-| `(home)/new` | Nueva tarea: el cuadro de escribir con «Ejecutar en» (la última usada, si no la VM), carpeta, rama base y agente; `!` la crea con un comando. La hoja de Carpeta termina en «Nueva carpeta» y «Clonar repo» (ver «Carpetas nuevas») |
+| `(home)/new` | Nueva tarea: el cuadro de escribir con «Ejecutar en» (la última usada, si no la VM), carpeta (o Sin carpeta), rama base y agente; `!` la crea con un comando. La hoja de Carpeta termina en «Nueva carpeta» y «Clonar repo» (ver «Carpetas nuevas») |
 | `preview` | Menú de una tarea (⋯ o pulsación larga): PR, Abrir, Cambiarle el nombre, Fijar, Archivar, Eliminar y Finalizar con confirmación; el cohete de la lista abre directamente la confirmación |
 | `accounts` | Proveedores de IA: cuentas por proveedor y correo, consumo, máquinas, iniciar y cerrar sesión |
-| `filter` | Hoja «Filtrar y agrupar» |
-| `agents` | Hoja «Ver todos» del dock |
+| `filter` | Hoja «Filtrar y agrupar» (solo Agrupar y Ordenar) |
+| `agents` | Hoja «Ver todos» de Danil Bots |
 | `workspaces` | Cambiar de workspace: cada uno con sus máquinas y lo que te necesita (las máquinas, la cuenta y el bridge están en `settings`) |
 | `agent/[workspace]/[name]` | Conversaciones con el agente y cuadro para empezar otra |
 | `task/[host]/[workspace]/[folder]/[id]` | Conversación en la máquina de la tarea: aprobaciones, preguntas y el cuadro de escribir (modelo, permisos, adjuntos, `/`, `@`, `!`, cola y detener). Un fallo muestra la frase de su clase y, si es el cupo o la credencial, el enlace a Cuentas |
@@ -277,9 +281,7 @@ comentario allí:
 | Registros de actividad por máquina | `list_activity`, `read_activity`, `read_activity_log` | — |
 | PR en la tarjeta | `list_session_git` (por carpeta, con las visibles en `priority`) | — |
 | Llevar trabajo | `work_status`, `work_key` | `work_export`, `work_read_part`, `work_write_part`, `work_import`, `work_cancel` |
-| Espacios (UI nueva) | `list_spaces` | `create_space`, `rename_space`, `space_delete_preview` (lo que eliminar detiene o descarta), `delete_space` (con ese `seen`) |
 | Mantener despierta (UI nueva) | `keep_awake_status` | `set_keep_awake` (`on`, `agent`, `off`) |
-| Puertos (UI nueva) | `list_ports` | — |
 | Archivadas (UI nueva) | `archived_tasks` (todas las carpetas; el relay la guarda en su espejo) | — |
 
 **Máquinas con un motor anterior.** Las funciones de la UI nueva se agrupan en
@@ -311,15 +313,14 @@ puntos. Sin el campo no se pinta nada. Un fallo `disk_full` dice esa misma frase
 
 **Qué enciende la VM.** El relay solo enciende con su lista de intención
 (`INTENT_COMMANDS`: escribir, crear, aprobar, `!`, iniciar sesión…). Fijar,
-renombrar, archivar, subir una imagen, agregar o quitar una cuenta, crear,
-renombrar o eliminar un espacio (también su previa) y cambiar Mantener despierta no están en ella: para
+renombrar, archivar, subir una imagen, agregar o quitar una cuenta y cambiar Mantener despierta no están en ella: para
 esas (`WAKES_FIRST` en `apps/mobile/src/lib/hosts.ts`) el teléfono pide encenderla al plano de
 control (`POST /v1/computers/:id/start`) y espera a que conteste antes de
 mandarlas. Marcar vista, detener o cancelar nunca encienden; abrir la app, una
 tarea, la vista previa o las cuentas tampoco.
 
-**Carpetas nuevas.** En la hoja de Carpeta de la tarea nueva, «Nueva carpeta»
-(`create_project` con nombre, sin ruta) y «Clonar repo» (dirección y nombre
+**Carpetas nuevas.** En la hoja de Carpeta de la tarea nueva o desde el botón `+` de Tareas (`apps/mobile/src/ui/NewTaskSheet.tsx`), «Crear carpeta vacía» / «Nueva carpeta»
+(`create_project` con nombre, sin ruta) y «Añadir desde URL» / «Clonar repo» (dirección y nombre
 opcional) crean la carpeta en la máquina elegida en «Ejecutar en», dentro de su
 carpeta de proyectos (`get_project_directory`; en una VM administrada,
 `SELDON_PROJECTS_DIR`, `~/code`). El relay solo llama `service invoke`, que no
@@ -329,8 +330,7 @@ abre el canal de `clone_project`: el clon se pide con `start_project_clone`
 error) y el teléfono pregunta además `project_clone_status` cada cinco segundos
 por si se perdió un evento (`cloneRepo` en `apps/mobile/src/lib/engine.ts`).
 Cerrar la hoja no detiene el clon; «Cancelar clon» manda `cancel_project_clone`.
-Las dos son intenciones del relay: encienden la VM apagada. El space solo se
-manda a la primera máquina del workspace, como al crear una tarea.
+Las dos son intenciones del relay: encienden la VM apagada.
 
 **Llevar trabajo.** En la tarea nueva, la hoja de Carpeta lista también las
 carpetas de git de otras máquinas del workspace. Elegir una para crear la tarea
@@ -395,8 +395,9 @@ node apps/mobile/bridge/bridge.mjs                                      # imprim
 
 Las piezas de interfaz viven en `apps/mobile/src/ui/list.tsx` (cabecera, título
 grande, grupos, filas de 48 o más, segmentado, chips),
-`apps/mobile/src/ui/Popover.tsx` (menú anclado), `apps/mobile/src/ui/SpaceMenu.tsx`
-(popover propio con borde y flecha; cierra tocando fuera o con Esc) y
+`apps/mobile/src/ui/Popover.tsx` (menú anclado),
+`apps/mobile/src/ui/NewProjectSheet.tsx` (hoja Nuevo proyecto),
+`apps/mobile/src/ui/NewTaskSheet.tsx` (hoja `+` de Tareas) y
 `apps/mobile/src/ui/SwipeRow.tsx` (deslizar: Fijar · Archivar; pulsación larga:
 menú anclado).
 
@@ -409,10 +410,8 @@ menú anclado).
 - Las subtareas no salen en Inicio: viven en el chat (Herramientas) y en Buscar.
 - Lo que necesita comandos nuevos se enseña solo si están en `APP_COMMANDS` y
   la máquina no dijo que no los conoce (`ready()` en `apps/mobile/src/lib/pending.ts`, sobre
-  `host.available`): crear, renombrar y eliminar espacios (en la primera
-  máquina del workspace), Mantener despierta y Puertos (en la primera máquina),
-  Archivadas en Buscar. Mover una tarea a otro espacio (`move_task_to_space`)
-  y el árbol de trabajo del chat todavía no están en la lista y no se ven.
+  `host.available`): Mantener despierta (en la primera máquina) y
+  Archivadas en Buscar. El árbol de trabajo del chat todavía no está en la lista y no se ve.
 - El chat lleva bajo el título la fila máquina / carpeta / rama con buscar en
   el chat, subtareas y la barra de uso de la cuenta activa del proveedor
   (mide la ventana que corre ahora, la de cinco horas, no la más apretada;

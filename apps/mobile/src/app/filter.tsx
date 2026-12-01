@@ -1,79 +1,78 @@
 import { TEXT } from "@terminus/design";
-import { DEFAULT_SIDEBAR_VIEW, GROUPINGS, SORTS, type SidebarView, folderCounts, groupingLabel, sortLabel } from "@terminus/tasks";
+import { DEFAULT_SIDEBAR_VIEW, GROUPINGS, SORTS, type SidebarView, groupingLabel, sortLabel } from "@terminus/tasks";
 import type { ReactNode } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { lang, w } from "../lib/i18n";
-import { useMachines } from "../lib/machines";
+import { standaloneTasks } from "../lib/workspaceProjects";
 import { useWorkspaces } from "../lib/workspaces";
 import { SheetTitle } from "../ui/components";
-import { FolderIcon } from "../ui/FolderIcon";
 import { useTheme } from "../ui/theme";
 
 /**
- * «Filtrar y agrupar», el único filtro de la lista: las mismas opciones y
- * palabras que el popover del escritorio (carpetas, agrupar y ordenar),
- * en una hoja del sistema.
+ * «Filtrar y agrupar» para Tareas (paridad con escritorio PR 4):
+ * únicamente Agrupar y Ordenar (sin filtros de carpeta ni de agente).
  */
 export default function Filter() {
   const theme = useTheme();
-  const { snapshot, space, view, setView } = useWorkspaces();
-  const { hostOf } = useMachines();
-  const set = (patch: Partial<SidebarView>) => setView({ ...view, ...patch });
-  const tasks = (snapshot?.tasks ?? []).filter((task) => !space || task.folder === "" || space.folders.includes(task.folderKey));
-  const counts = folderCounts(tasks.map((task) => ({ project: task.folderKey, row: task })));
-  // Solo las carpetas que tienen tareas, como en el escritorio. Con varias máquinas, cada una con la suya.
-  const folders = (snapshot?.folders ?? []).filter((f) => (counts.get(f.key) ?? 0) > 0);
-  const several = new Set(folders.map((f) => f.host)).size > 1;
-  const hostLabel = (id: string) => hostOf(id)?.label ?? id;
-  const toggleFolder = (id: string) =>
-    set({ folders: view.folders.includes(id) ? view.folders.filter((f) => f !== id) : [...view.folders, id] });
+  const { snapshot, projects, view, setView } = useWorkspaces();
+  const set = (patch: Partial<SidebarView>) => setView({ ...view, folders: [], agent: null, ...patch });
+  const tasks = standaloneTasks(snapshot?.tasks ?? [], projects);
 
-  const Option = ({ on, onPress, children, aside, check, testID }: { on: boolean; onPress: () => void; children: ReactNode; aside?: ReactNode; check?: boolean; testID?: string }) => (
-    <Pressable testID={testID} accessibilityRole={check ? "checkbox" : "radio"} accessibilityState={{ checked: on }} onPress={onPress} style={styles.option}>
-      <View style={[check ? styles.box : styles.radio, { borderColor: on ? theme.text : theme.textMuted, backgroundColor: on && check ? theme.text : "transparent" }]}>
-        {on && !check ? <View style={[styles.dot, { backgroundColor: theme.text }]} /> : null}
-        {on && check ? <Text style={{ color: theme.bg, fontSize: TEXT.caption, fontWeight: "800" }}>✓</Text> : null}
+  const Option = ({
+    on,
+    onPress,
+    children,
+    aside,
+    testID,
+  }: {
+    on: boolean;
+    onPress: () => void;
+    children: ReactNode;
+    aside?: ReactNode;
+    testID?: string;
+  }) => (
+    <Pressable
+      testID={testID}
+      accessibilityRole="radio"
+      accessibilityState={{ checked: on }}
+      onPress={onPress}
+      style={styles.option}
+    >
+      <View style={[styles.radio, { borderColor: on ? theme.text : theme.textMuted }]}>
+        {on ? <View style={[styles.dot, { backgroundColor: theme.text }]} /> : null}
       </View>
       <View style={styles.label}>{children}</View>
-      {aside !== undefined ? <Text style={{ color: theme.textMuted, fontVariant: ["tabular-nums"] }}>{aside}</Text> : null}
+      {aside !== undefined ? (
+        <Text style={{ color: theme.textMuted, fontVariant: ["tabular-nums"] }}>{aside}</Text>
+      ) : null}
     </Pressable>
   );
-  const Title = ({ children, action }: { children: string; action?: ReactNode }) => (
+
+  const Title = ({ children }: { children: string }) => (
     <View style={styles.titleRow}>
       <Text style={[styles.title, { color: theme.textMuted }]}>{children}</Text>
-      {action}
     </View>
   );
-  const text = (s: string) => <Text style={{ color: theme.text, fontSize: 16 }} numberOfLines={1}>{s}</Text>;
+
+  const text = (s: string) => (
+    <Text style={{ color: theme.text, fontSize: 16 }} numberOfLines={1}>
+      {s}
+    </Text>
+  );
 
   return (
-    <ScrollView contentContainerStyle={styles.page} contentInsetAdjustmentBehavior="automatic">
+    <ScrollView testID="filter-sheet" contentContainerStyle={styles.page} contentInsetAdjustmentBehavior="automatic">
       <SheetTitle>{w("shell.sidebar.view.trigger")}</SheetTitle>
-      <Title
-        action={
-          view.folders.length ? (
-            <Pressable onPress={() => set({ folders: [] })}>
-              <Text style={{ color: theme.textMuted }}>{w("shell.sidebar.view.all")}</Text>
-            </Pressable>
-          ) : undefined
-        }
-      >
-        {w("shell.sidebar.view.folders")}
-      </Title>
-      <Option check on={view.folders.length === 0} onPress={() => set({ folders: [] })} aside={tasks.length}>
-        {text(w("shell.sidebar.view.all_folders"))}
-      </Option>
-      {folders.map((f) => (
-        <Option key={f.key} testID={`filter-folder-${f.id}`} check on={view.folders.includes(f.key)} onPress={() => toggleFolder(f.key)} aside={counts.get(f.key) ?? 0}>
-          <FolderIcon folder={f} size={13} />
-          {text(several ? `${f.name} · ${hostLabel(f.host)}` : f.name)}
-        </Option>
-      ))}
 
-      <View style={[styles.rule, { backgroundColor: theme.border }]} />
       <Title>{w("shell.sidebar.view.group")}</Title>
       {GROUPINGS.filter((g) => g !== "machine" || view.group === g || tasks.some((task) => !!task.machine)).map((g) => (
-        <Option key={g} testID={`filter-group-${g}`} on={view.group === g} onPress={() => set({ group: g })} aside={g === DEFAULT_SIDEBAR_VIEW.group ? w("shell.sidebar.view.default") : undefined}>
+        <Option
+          key={g}
+          testID={`filter-group-${g}`}
+          on={view.group === g}
+          onPress={() => set({ group: g })}
+          aside={g === DEFAULT_SIDEBAR_VIEW.group ? w("shell.sidebar.view.default") : undefined}
+        >
           {text(groupingLabel(lang, g))}
         </Option>
       ))}
@@ -81,7 +80,13 @@ export default function Filter() {
       <View style={[styles.rule, { backgroundColor: theme.border }]} />
       <Title>{w("shell.sidebar.view.sort")}</Title>
       {SORTS.map((s) => (
-        <Option key={s} testID={`filter-sort-${s}`} on={view.sort === s} onPress={() => set({ sort: s })} aside={s === DEFAULT_SIDEBAR_VIEW.sort ? w("shell.sidebar.view.default") : undefined}>
+        <Option
+          key={s}
+          testID={`filter-sort-${s}`}
+          on={view.sort === s}
+          onPress={() => set({ sort: s })}
+          aside={s === DEFAULT_SIDEBAR_VIEW.sort ? w("shell.sidebar.view.default") : undefined}
+        >
           {text(sortLabel(lang, s))}
         </Option>
       ))}
@@ -95,7 +100,6 @@ const styles = StyleSheet.create({
   title: { fontSize: TEXT.ui, fontWeight: "600" },
   option: { flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: 8, paddingVertical: 10 },
   label: { flex: 1, flexDirection: "row", alignItems: "center", gap: 8 },
-  box: { width: 20, height: 20, borderRadius: 5, borderWidth: 1.5, alignItems: "center", justifyContent: "center" },
   radio: { width: 20, height: 20, borderRadius: 10, borderWidth: 1.5, alignItems: "center", justifyContent: "center" },
   dot: { width: 10, height: 10, borderRadius: 5 },
   rule: { height: StyleSheet.hairlineWidth, marginVertical: 8 },

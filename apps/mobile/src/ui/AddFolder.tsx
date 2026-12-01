@@ -42,7 +42,6 @@ export function AddFolderSheets({
   mode,
   host,
   workspace,
-  space,
   onClose,
   onDone,
 }: {
@@ -50,7 +49,6 @@ export function AddFolderSheets({
   host: Host | undefined;
   /** El id del workspace en esa máquina. */
   workspace: string | null;
-  space: string | null;
   onClose: () => void;
   onDone: (project: Project) => void;
 }) {
@@ -85,7 +83,7 @@ export function AddFolderSheets({
     setBusy(true);
     setNote(null);
     try {
-      const project = await createFolder(host, workspace, name.trim(), space);
+      const project = await createFolder(host, workspace, name.trim());
       reset();
       onDone(project);
     } catch (error) {
@@ -103,7 +101,7 @@ export function AddFolderSheets({
     setNote(null);
     setProgress(null);
     try {
-      const project = await cloneRepo(host, workspace, { operation: id, url: url.trim(), name: name.trim(), space }, (event) => {
+      const project = await cloneRepo(host, workspace, { operation: id, url: url.trim(), name: name.trim() }, (event) => {
         if (operation.current === id) setProgress(event);
       });
       reset();

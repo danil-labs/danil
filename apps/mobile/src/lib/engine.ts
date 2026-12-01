@@ -30,7 +30,6 @@ import type {
   SessionRow,
   ShellRun,
   SlashMenu,
-  Space,
   TaskBlockers,
   TaskTree,
   TreeContent,
@@ -44,7 +43,7 @@ import type {
 import { type HistoryRead, readDetailText, readVisualHtml, type VisualPart, type VisualWhole, VISUAL_FILE, VISUAL_TREE } from "@terminus/chat";
 import { readTreeFile, sessionModelArgs, type TreePart } from "@terminus/protocol";
 import { agentEntryKey, agentOrigin, agentProject, agentShadowedBy, declaredIcon, resolveAgentsInContext, winnersIn, type AgentOrigin, type LeveledAgent, type RepoAgent } from "../../../../packages/features/settings/src/agent-packages.ts";
-import { arrangeSpaces, spaceOrder, type AccountWorkspace, groupWorkspaces, linkedAttention, onlyLinked, registryProjects, withRegistry } from "@terminus/computers";
+import { type AccountWorkspace, groupWorkspaces, linkedAttention, onlyLinked, registryProjects, withRegistry } from "@terminus/computers";
 import {
   ATTACHMENT_MIMES,
   COMMAND_UNSUPPORTED,
@@ -60,7 +59,6 @@ import {
 import type { TaskActivity } from "@terminus/design";
 import { canonicalAgentId, chipModel, FREE_ROUTER_OPENCODE, type FlatRow, isFreeRouterAgent, flattenTasks, launcherOf, REMOTE_CHILD_FEATURE, type RemoteScope, remoteLauncherOf, type Surface } from "@terminus/tasks";
 import { AUTO_MODE } from "./composer.ts";
-import type { WorkspaceSpaceCatalog } from "./edge-spaces.ts";
 import { type Host, HostError } from "./hosts.ts";
 
 /** Una tarea de la lista, con la máquina y la carpeta de donde viene. */
@@ -122,7 +120,6 @@ export type Folder = Project & { key: string; host: string; cloud?: string | nul
 export type HostSnapshot = {
   host: string;
   folders: Folder[];
-  spaces: Space[];
   tasks: Task[];
   /** Las que la lista esconde bajo su lanzador: salen en el chat de este («N tareas delegadas»). */
   delegated: Task[];
@@ -217,7 +214,7 @@ export function workspaceEntries(hosts: readonly { id: string }[], perHost: Reco
  * el relay no tiene copia): en la máquina donde nació, si es del workspace, o
  * en la primera que lo tiene. Una tarea nueva ahí enciende esa máquina.
  */
-export function withAccountFolders<S extends { folders: Folder[]; spaces: Space[] }>(
+export function withAccountFolders<S extends { folders: Folder[] }>(
   snapshot: S,
   registry: readonly AccountWorkspace[] | null,
   workspace: string,
@@ -228,11 +225,8 @@ export function withAccountFolders<S extends { folders: Folder[]; spaces: Space[
     const host = p.home_computer_id && members.includes(p.home_computer_id) ? p.home_computer_id : members[0];
     return host ? [{ id: p.id, name: p.name, working_directory: null, key: `${host}/${p.id}`, host }] : [];
   });
-  const account = registry?.find(row => row.id === workspace);
-  const spaces = account ? arrangeSpaces(snapshot.spaces, spaceOrder(account)) : snapshot.spaces;
-  if (!extra.length) return spaces.every((space, i) => space === snapshot.spaces[i]) ? snapshot : { ...snapshot, spaces };
-  const keys = extra.map((f) => f.key);
-  return { ...snapshot, folders: [...snapshot.folders, ...extra], spaces: spaces.map((s) => ({ ...s, folders: [...s.folders, ...keys] })) };
+  if (!extra.length) return snapshot;
+  return { ...snapshot, folders: [...snapshot.folders, ...extra] };
 }
 
 /** El fondo de los chats con `remote`: la imagen en la cuenta de Danil, que se pide con la sesión de la persona. */
@@ -271,7 +265,7 @@ export async function chatBackgroundOf(host: Host, workspace: string, accountUrl
  * `delegated`, para el chat de este.
  */
 export function tasksOf(byProject: Record<string, (SessionRow & FlatRow)[]>, host: string, workspace: string): { tasks: Task[]; delegated: Task[] } {
-  const asTask = (project: string, row: SessionRow): Task => ({ ...row, host, workspace, folder: project, folderKey: `${host}/${project}` });
+  const asTask = (project: string, row: SessionRow): Task => ({ ...row, host, workspace, folder: project, folderKey: project ? `${host}/${project}` : "" });
   const tasks = flattenTasks(byProject).map(({ project, row }) => asTask(project, row));
   const shown = new Set(tasks.map((task) => task.id));
   const delegated = Object.entries(byProject).flatMap(([project, rows]) =>
@@ -280,15 +274,14 @@ export function tasksOf(byProject: Record<string, (SessionRow & FlatRow)[]>, hos
 }
 
 /**
- * Carpetas, spaces, tareas abiertas y agentes de un workspace en una máquina.
+ * Carpetas, tareas abiertas y agentes de un workspace en una máquina.
  * `list_live_sessions` con `project: ""` solo trae las tareas sin carpeta: se
  * pide una vez por carpeta y otra para `""`, como la ventana.
  */
 export async function snapshotOf(host: Host, workspace: string): Promise<HostSnapshot> {
   const at = { cachedAt: null as number | null };
-  const [folders, spaces, live, providers] = await Promise.all([
+  const [folders, live, providers] = await Promise.all([
     read<Project[]>(host, "list_projects", workspace, {}, [], at),
-    read<Space[]>(host, "list_spaces", workspace, {}, [], at).catch(() => []),
     read<string[]>(host, "list_active_turns", workspace, { workspace }, [], at).catch(() => []),
     read<ProviderInfo[]>(host, "list_providers", workspace, {}, [], at).catch(() => []),
   ]);
@@ -363,7 +356,6 @@ export async function snapshotOf(host: Host, workspace: string): Promise<HostSna
   return {
     host: host.id,
     folders: folders.map((f) => ({ ...f, key: `${host.id}/${f.id}`, host: host.id })),
-    spaces,
     tasks,
     delegated,
     agents: [...agents.values()],
@@ -398,24 +390,9 @@ const rank = (s: Agent["status"]) => (s === "working" ? 0 : s === "awake" ? 1 : 
 
 /**
  * Junta lo que cada máquina sabe de un mismo workspace, como el panel de la
- * web: las carpetas y tareas de cada una, marcadas con su máquina. Los spaces
- * son los de todas las máquinas (una VM dormida no tiene por qué tenerlos), uno
- * por id o, si los ids difieren, por nombre; una carpeta lleva el mismo id en
- * cada máquina, así que el space la nombra en todas.
+ * web: las carpetas y tareas de cada una, marcadas con su máquina.
  */
 export function mergeSnapshots(parts: HostSnapshot[], tagMachines: (host: string) => { machine: string; on: boolean } | null) {
-  const spaces: MergedSpace[] = [];
-  for (const part of parts) {
-    for (const s of part.spaces) {
-      const folders = s.folders.flatMap((f) => parts.map((p) => `${p.host}/${f}`));
-      const same = spaces.find((m) => Object.values(m.on).includes(s.id) || (!(part.host in m.on) && (m.name ?? "") === (s.name ?? "")));
-      if (!same) spaces.push({ ...s, folders, on: { [part.host]: s.id } });
-      else {
-        same.on[part.host] ??= s.id;
-        same.folders = [...new Set([...same.folders, ...folders])];
-      }
-    }
-  }
   const agents = new Map<string, Agent>();
   const tasks: Task[] = [];
   const delegated: Task[] = [];
@@ -453,100 +430,29 @@ export function mergeSnapshots(parts: HostSnapshot[], tagMachines: (host: string
   }
   tasks.sort((a, b) => b.created_at - a.created_at);
   const providers = Object.fromEntries(parts.map((p) => [p.host, p.providers]));
-  return { folders: parts.flatMap((p) => p.folders), spaces, agents: [...agents.values()], tasks, delegated, live, providers, cachedAt: cached };
+  return { folders: parts.flatMap((p) => p.folders), agents: [...agents.values()], tasks, delegated, live, providers, cachedAt: cached };
 }
 
 /**
- * Un space del workspace en todas sus máquinas: `id` es el de la primera que lo
- * tiene y `on`, su id en cada una (el que se le manda a esa máquina).
+ * Carpetas elegibles en «Nueva tarea» para la máquina activa: primero las de esta máquina
+ * y después las carpetas git de otras máquinas sin repetir id.
  */
-export type MergedSpace = Space & { on: Record<string, string> };
-
-/** Si la tarea va en el space, como `enEscritorio` del escritorio: una sin space resuelto va en todos. */
-export const taskInSpace = (task: { space?: string | null }, space: MergedSpace | null) =>
-  !space || !task.space || task.space === space.id || Object.values(space.on).includes(task.space);
-
-/**
- * Proyecta los espacios y el campo `space` de cada tarea desde el catálogo del borde
- * (`/v1/workspaces/{id}/spaces`), igual que `space-catalog-projection.ts` del escritorio.
- * Sin catálogo (o con catálogo vacío) conserva lo que respondieron las máquinas.
- */
-export function withSpaceCatalog<S extends { spaces: MergedSpace[]; tasks: Task[]; delegated: Task[] }>(
-  snapshot: S,
-  catalog: WorkspaceSpaceCatalog | null | undefined,
-  hostIds: readonly string[],
-): S {
-  if (!catalog || catalog.spaces.length === 0) return snapshot;
-  const byId = new Map(catalog.spaces.map((space) => [space.id, space]));
-  const ordered = [
-    ...catalog.order.flatMap((id) => {
-      const found = byId.get(id);
-      return found ? [found] : [];
-    }),
-    ...catalog.spaces.filter((space) => !catalog.order.includes(space.id)),
-  ];
-  const spaces: MergedSpace[] = ordered.map((space) => ({
-    id: space.id,
-    name: space.name,
-    account: true,
-    created_at: 0,
-    updated_at: 0,
-    folders: space.folders.flatMap((folderId) => hostIds.map((hostId) => `${hostId}/${folderId}`)),
-    on: Object.fromEntries(hostIds.map((hostId) => [hostId, space.id])),
-  }));
-  const validIds = new Set(spaces.map((space) => space.id));
-  const defaultSpace = spaces[0].id;
-  const projectRows = (rows: readonly Task[]) =>
-    rows.map((task) => {
-      const direct = catalog.task_spaces[task.id];
-      const parent = task.launched_by ? catalog.task_spaces[task.launched_by] : undefined;
-      const assigned =
-        (direct && validIds.has(direct) ? direct : undefined) ??
-        (parent && validIds.has(parent) ? parent : undefined) ??
-        (task.space && validIds.has(task.space) ? task.space : undefined) ??
-        defaultSpace;
-      return task.space === assigned ? task : { ...task, space: assigned };
-    });
-  return {
-    ...snapshot,
-    spaces,
-    tasks: projectRows(snapshot.tasks),
-    delegated: projectRows(snapshot.delegated),
-  };
-}
-
-/**
- * Carpetas elegibles en «Nueva tarea» para la máquina activa: prioriza las del espacio activo
- * y, si ese espacio no enlaza ninguna carpeta del workspace, muestra todas para no bloquear el envío.
- */
-export function foldersForNewTask(allFolders: readonly Folder[], space: Pick<MergedSpace, "folders"> | null, hostId: string | undefined): Folder[] {
-  const scoped = space ? allFolders.filter((f) => space.folders.includes(f.key)) : [...allFolders];
-  const visible = scoped.length > 0 ? scoped : [...allFolders];
-  const here = visible.filter((f) => f.host === hostId);
-  const elsewhere = visible.filter((f) => f.host !== hostId && f.kind !== "folder" && !here.some((h) => h.id === f.id));
+export function foldersForNewTask(allFolders: readonly Folder[], hostId: string | undefined): Folder[] {
+  const here = allFolders.filter((f) => f.host === hostId);
+  const elsewhere = allFolders.filter((f) => f.host !== hostId && f.kind !== "folder" && !here.some((h) => h.id === f.id));
   return [...here, ...elsewhere.filter((f, i) => elsewhere.findIndex((x) => x.id === f.id) === i)];
 }
 
 /**
- * Todos los proyectos únicos del workspace (git y carpetas locales, de todos los espacios y máquinas),
- * deduplicados por id y priorizando los de la máquina y el espacio activos primero.
+ * Todas las carpetas únicas del workspace (git y carpetas locales, de todas las máquinas),
+ * deduplicadas por id y priorizando las de la máquina activa primero.
  */
 export function workspaceProjects(
   allFolders: readonly Folder[],
-  space: Pick<MergedSpace, "folders"> | null,
   hostId: string | undefined,
 ): Folder[] {
-  const inSpace = (f: Folder) => Boolean(space && space.folders.includes(f.key));
-  const tier = (f: Folder) => {
-    const onHost = Boolean(hostId && f.host === hostId);
-    const inActive = inSpace(f);
-    if (onHost && inActive) return 0;
-    if (onHost) return 1;
-    if (inActive) return 2;
-    return 3;
-  };
   const ordered = allFolders
-    .map((folder, index) => ({ folder, index, rank: tier(folder) }))
+    .map((folder, index) => ({ folder, index, rank: hostId && folder.host === hostId ? 0 : 1 }))
     .sort((a, b) => a.rank - b.rank || a.index - b.index);
   const seen = new Set<string>();
   const out: Folder[] = [];
@@ -779,7 +685,7 @@ export function suggestedDefaults(tasks: Task[], host: string, workspace: string
 export async function createTask(
   host: Host,
   workspace: string,
-  args: { folder: string; prompt: string; provider: string; model: string | null; agent: string | null; space: string | null } & Partial<Pick<Draft, "effort" | "permissionMode" | "attachments" | "clientMessageId">> & { baseRef?: string | null; unwrapSnapshot?: boolean; sources?: string[]; excludedSources?: string[] },
+  args: { folder: string; prompt: string; provider: string; model: string | null; agent: string | null } & Partial<Pick<Draft, "effort" | "permissionMode" | "attachments" | "clientMessageId">> & { baseRef?: string | null; unwrapSnapshot?: boolean; sources?: string[]; excludedSources?: string[] },
 ) {
   const { value } = await host.call<string>("send_message", workspace, {
     ...MESSAGE_DEFAULTS,
@@ -797,7 +703,7 @@ export async function createTask(
     ...(args.unwrapSnapshot ? { unwrapSnapshot: true } : {}),
     agent: args.agent,
     taskFromAgent: Boolean(args.agent),
-    space: args.space,
+    space: null,
     clientMessageId: args.clientMessageId || newClientMessageId(),
   });
   if (typeof value !== "string" || !value) throw new HostError("operation_failed");
@@ -827,14 +733,6 @@ export async function prepareContinuation(
   });
   if (!value || typeof value.path !== "string") throw new HostError("operation_failed");
   return value;
-}
-
-/**
- * Comparte con la cuenta un space de esa máquina (`share_space`): desde ahí tiene
- * el mismo id en todas, y una tarea nueva en otra máquina puede nacer en él.
- */
-export async function shareSpace(host: Host, workspace: string, id: string) {
-  await host.call("share_space", workspace, { id });
 }
 
 export function stopTask(host: Host, workspace: string, folder: string, id: string) {
@@ -1106,7 +1004,7 @@ export async function baseBranchesOf(host: Host, workspace: string, folder: stri
 export async function runShell(
   host: Host,
   workspace: string,
-  args: { folder: string; session: string | null; command: string; provider?: string | null; model?: string | null; effort?: string | null; permissionMode?: string | null; space?: string | null; agent?: string | null; baseRef?: string | null },
+  args: { folder: string; session: string | null; command: string; provider?: string | null; model?: string | null; effort?: string | null; permissionMode?: string | null; agent?: string | null; baseRef?: string | null },
 ): Promise<ShellRun> {
   const { value } = await host.call<ShellRun | null>("run_shell_command", workspace, {
     project: args.folder,
@@ -1117,7 +1015,7 @@ export async function runShell(
     model: args.model ?? null,
     effort: args.effort ?? null,
     permissionMode: args.permissionMode ?? null,
-    space: args.space ?? null,
+    space: null,
     agent: args.agent ?? null,
     baseRef: args.baseRef ?? null,
     runId: null,
@@ -1421,8 +1319,8 @@ export async function projectDirectoryOf(host: Host, workspace: string): Promise
 }
 
 /** «Nueva carpeta»: una carpeta vacía en la carpeta de proyectos de la máquina. */
-export async function createFolder(host: Host, workspace: string, name: string, space: string | null): Promise<Project> {
-  const { value } = await host.call<Project>("create_project", workspace, { name, space });
+export async function createFolder(host: Host, workspace: string, name: string): Promise<Project> {
+  const { value } = await host.call<Project>("create_project", workspace, { name, space: null });
   return value;
 }
 
@@ -1439,7 +1337,7 @@ export const CLONE_STATUS_EVERY = 5_000;
 export async function cloneRepo(
   host: Host,
   workspace: string,
-  args: { operation: string; url: string; name: string; space: string | null; id?: string | null },
+  args: { operation: string; url: string; name: string; id?: string | null },
   onProgress: (event: ProjectCloneEvent) => void,
   every = CLONE_STATUS_EVERY,
 ): Promise<Project> {
@@ -1461,7 +1359,7 @@ export async function cloneRepo(
   });
   let timer: ReturnType<typeof setInterval> | undefined;
   try {
-    await host.call("start_project_clone", workspace, { ...args, workspace, directory: null, portfolio: null, gitHost: null, id: args.id ?? null });
+    await host.call("start_project_clone", workspace, { ...args, space: null, workspace, directory: null, portfolio: null, gitHost: null, id: args.id ?? null });
     const ask = async () => {
       const answer = await host.call<ProjectCloneEvent | null>("project_clone_status", workspace, { operation: args.operation, workspace }).catch(() => null);
       if (answer && answer.value === null && !ended) finish({ operation: args.operation, phase: "done", percent: null, done: true, error: "clone_lost" });

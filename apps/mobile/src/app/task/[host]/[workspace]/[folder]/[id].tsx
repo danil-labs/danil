@@ -877,7 +877,6 @@ export default function TaskScreen() {
         provider: defaults.provider,
         model: defaults.model,
         agent: view.session.agent ?? null,
-        space: taskRow?.space ?? null,
         permissionMode: view.session.permission_mode ?? workspaceMode ?? null,
         attachments: [context.path],
         sources: context.sources,
@@ -1178,7 +1177,6 @@ export default function TaskScreen() {
         visible={drawerOpen}
         onClose={() => setDrawerOpen(false)}
         activeTaskId={id}
-        activeProjectId={folder || null}
         onNewTask={() => router.replace("/")}
         onNewTaskInProject={(proj) =>
           router.replace({ pathname: "/", params: { folder: proj.id, host: proj.host } })

@@ -100,13 +100,14 @@ export default function RootLayout() {
           <Stack.Screen name="workspaces" options={{ headerShown: false }} />
           <Stack.Screen name="task/[host]/[workspace]/[folder]/[id]" options={{ headerShown: false }} />
           <Stack.Screen name="agent/[workspace]/[name]" options={{ headerShown: false }} />
+          <Stack.Screen name="project/[workspace]/[id]" options={{ headerShown: false }} />
           <Stack.Screen
             name="filter"
             options={{ presentation: "formSheet", sheetAllowedDetents: [0.6, 0.95], sheetGrabberVisible: true, title: w("shell.sidebar.view.trigger") }}
           />
           <Stack.Screen
             name="agents"
-            options={{ presentation: "formSheet", sheetAllowedDetents: [0.5, 0.95], sheetGrabberVisible: true, title: w("shell.agent_dock.title") }}
+            options={{ presentation: "formSheet", sheetAllowedDetents: [0.5, 0.95], sheetGrabberVisible: true, title: t("drawer.bots") }}
           />
           <Stack.Screen
             name="preview"

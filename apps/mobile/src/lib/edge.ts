@@ -30,7 +30,13 @@ import {
 import type { WorkspaceAgentsSend } from "../../../../packages/platform-client/src/workspace-agents.ts";
 import { type EdgeSessionSet, sessionSetOf } from "./edge-sessions.ts";
 import { uploadWorkspaceOf, type UploadSend } from "../../../../packages/platform-client/src/uploads.ts";
-import { type WorkspaceSpaceCatalog, parseSpaceCatalog, workspaceSpacesPath } from "./edge-spaces.ts";
+import {
+  type CreateWorkspaceProjectInput,
+  type WorkspaceProject,
+  parseWorkspaceProject,
+  parseWorkspaceProjects,
+  workspaceProjectsPath,
+} from "./workspaceProjects.ts";
 import { catalogPage, type EdgeWorkspace, workspaceRead, type WorkspaceRead } from "./edge-workspaces.ts";
 
 export type EdgeOptions = {
@@ -157,28 +163,36 @@ export function edgeControlPlane(deployment: EdgeDeployment, options: EdgeOption
       }
       return answer.value;
     },
-    /** Catálogo de espacios del workspace en Workspaces; `null` si aún no existe o falla. */
-    async workspaceSpaces(accountWorkspaceId: string): Promise<WorkspaceSpaceCatalog | null> {
-      const path = workspaceSpacesPath(accountWorkspaceId);
+    /** Lista de Proyectos del workspace (`/v1/workspaces/:id/projects`); `null` si devuelve 404/501 o falla. */
+    async workspaceProjects(accountWorkspaceId: string): Promise<WorkspaceProject[] | null> {
+      const path = workspaceProjectsPath(accountWorkspaceId);
       if (!path) return null;
       try {
         const response = await scoped.call(path);
-        return parseSpaceCatalog(await response.json());
+        return parseWorkspaceProjects(await response.json());
       } catch {
         return null;
       }
     },
-    /** Registra en Workspaces en qué espacio nació o vive una tarea; `null` si falla. */
-    async assignTaskSpace(accountWorkspaceId: string, taskId: string, spaceId: string | null): Promise<WorkspaceSpaceCatalog | null> {
-      const path = workspaceSpacesPath(accountWorkspaceId);
+    /** Crea un Proyecto en el borde (`/v1/workspaces/:id/projects`); `null` si aún no existe (404/501) o falla. */
+    async createWorkspaceProject(
+      accountWorkspaceId: string,
+      input: CreateWorkspaceProjectInput,
+    ): Promise<WorkspaceProject | null> {
+      const path = workspaceProjectsPath(accountWorkspaceId);
       if (!path) return null;
       try {
         const key = globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random()}`;
         const response = await scoped.mutation(path, {
           headers: { "Content-Type": "application/json", "Idempotency-Key": key },
-          body: JSON.stringify({ kind: "assign_task", task: taskId, space: spaceId }),
+          body: JSON.stringify({
+            name: input.name,
+            ...(input.description ? { description: input.description } : {}),
+            folder_ids: input.folderIds,
+            bot_names: input.botNames,
+          }),
         });
-        return parseSpaceCatalog(await response.json());
+        return parseWorkspaceProject(await response.json());
       } catch {
         return null;
       }
