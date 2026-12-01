@@ -20,6 +20,9 @@ import { composeControlPlane, webEdgeGithubAccount } from "../../../session/src/
 import type { EdgeTransport } from "../../../platform-client/src/edge";
 import { browser, takeSettingsParam } from "../../../session/src/window-browser";
 import { webMachineCall } from "./workspace-runtime";
+import { chunkBootSucceeded, chunkReloadPending, isChunkLoadError } from "./chunk-reload";
+import { pageUnavailable } from "./page-unavailable";
+import { noticeStaleChunk } from "../../../session/src/update-state";
 import { MACHINE_ACTION } from "../../../host/src/machine-action";
 import { windowContext, type ContextRow } from "../../../session/src/window-context";
 import { openWorkspaceUrl } from "../../../session/src/open-workspace-url";
@@ -309,8 +312,17 @@ export function mountWindow(base: Base, mounted: Mounted) {
   let noticeLayer: HTMLElement | undefined;
   void import("../../../ui/src/phrases").then(() => import("../app/main")).then(app => {
     disposeApp = app.disposeWindow;
+    // The app is up: a chunk that fails from now on brings the update notice back, not a reload.
+    chunkBootSucceeded(noticeStaleChunk);
     if (stopped) disposeApp();
-  }).catch(base.onUnavailable);
+  }).catch(error => {
+    if (chunkReloadPending()) return;
+    if (!isChunkLoadError(error)) return base.onUnavailable();
+    // A chunk that did not arrive and did not reload the page: an in-page retry would only ask for it
+    // again. «Reintentar» reloads by hand. A window already closed leaves the root to the session.
+    const root = document.getElementById("root");
+    if (!stopped && root) pageUnavailable(root);
+  });
   window.addEventListener("pagehide", () => fleet.close(), { once: true });
   const onMachineAction = () => {
     const ctx = confirmedActiveContext();

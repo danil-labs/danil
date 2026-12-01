@@ -1,5 +1,5 @@
-/** Regla 10: si el trozo de cobro no carga (y no se recargó solo), se dice y se ofrece reintentar. */
-export function billingUnavailable(root: HTMLElement) {
+/** Regla 10: si el trozo de la página no carga (y no se recargó solo), se dice y se ofrece reintentar. Sin otro trozo. */
+export function pageUnavailable(root: HTMLElement) {
   const es = (navigator.language || "es").toLowerCase().startsWith("es");
   const alert = document.createElement("div");
   alert.setAttribute("role", "alert");

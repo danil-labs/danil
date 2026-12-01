@@ -1,12 +1,14 @@
 /**
  * A build deployed after the tab loaded is offered, not imposed: the notice asks
  * and «Para después» keeps the tab. A chunk the deploy removed reloads only when
- * no app is on screen yet; with the app mounted it brings the notice back.
- * Mounts `dist-web/`.
+ * no app is on screen yet (`web-chunk-reload-mount.test.mjs`); with the app mounted
+ * it brings the notice back. Mounts `dist-web/`.
  */
 import assert from "node:assert/strict";
 import test from "node:test";
 import { boot, sleep } from "../helpers/jsdom-app.mjs";
+import { waitFor } from "../helpers/wait-for.mjs";
+import { appMounted, oneWorkspaceEdge } from "../helpers/web-app-edge.mjs";
 
 const base = `/${(process.env.TERMINUS_WEB_BASE ?? "terminus").replace(/^\/+|\/+$/g, "")}/`.replace("//", "/");
 const pageUrl = new URL(base, "http://localhost").href;
@@ -15,27 +17,21 @@ const pageWith = (entry) => `<!doctype html><html><head><script type="module" sr
 async function open(t) {
   const own = globalThis.fetch;
   const page = { html: null };
-  globalThis.fetch = async (input, init) => {
-    const url = String(input?.url ?? input);
-    if ((url === base || url === pageUrl) && page.html) return new Response(page.html, { status: 200 });
-    if (url.endsWith("/v1/identity/me")) return Response.json({ id: "user_A", name: "Ana", workspace: "11", organizations: [] });
-    if (url.endsWith("/v1/workspaces")) return Response.json({ items: [{ id: "11", org: "org_A", name: "Alpha", role: "owner" }], next_cursor: null });
-    if (url.endsWith("/v1/compute/computers")) return new Response(null, { status: 503 });
-    if (url.startsWith("http://localhost/") && url.includes("/assets/")) return new Response("");
-    return own(input, init);
-  };
-  globalThis.fetch.__jsdomApp = true;
+  globalThis.fetch = oneWorkspaceEdge((url) => (url.href === pageUrl && page.html ? new Response(page.html, { status: 200 }) : null));
+  let w;
   t.after(() => {
+    w?.dispatchEvent(new w.Event("pagehide"));
     globalThis.fetch = own;
   });
-  let w;
   const app = await boot("listo", "web-stale-chunk", {}, undefined, {}, {
     web: true,
     beforeImport: (win) => {
       w = win;
     },
   });
-  await sleep(1500);
+  // The app itself, not the session gate: only then is the boot over and a gone chunk a stale tab.
+  await waitFor(() => appMounted(w), "the app mounts", 15_000);
+  await sleep(300);
   const notice = () => w.document.querySelector("[data-web-update]");
   const check = async () => {
     Object.defineProperty(w.document, "visibilityState", { value: "visible", configurable: true });
@@ -66,7 +62,14 @@ test("a new build is offered, a gone chunk asks, and «Para después» keeps the
   assert.equal(notice(), null, "the build already postponed does not ask again");
   assert.ok(!app.failures.some((f) => /navigation/i.test(f)), "nothing reloads the page");
 
-  const event = new w.Event("vite:preloadError", { cancelable: true });
+  const preloadError = (payload) => Object.assign(new w.Event("vite:preloadError", { cancelable: true }), { payload });
+  const threw = preloadError(new ReferenceError("boom is not defined"));
+  w.dispatchEvent(threw);
+  await sleep(50);
+  assert.equal(threw.defaultPrevented, false, "a module that throws is not a gone chunk");
+  assert.equal(notice(), null, "and is no new version");
+
+  const event = preloadError(new TypeError(`Failed to fetch dynamically imported module: ${pageUrl}assets/gone-0000.js`));
   w.dispatchEvent(event);
   await sleep(50);
   assert.equal(event.defaultPrevented, true, "the failed chunk is handled");
