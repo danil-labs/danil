@@ -1,8 +1,8 @@
 import "../../../../packages/ui/src/styles/global.css";
 import "../lib/sharedClock";
 import { chunkBootSucceeded, chunkReloadPending } from "../../../../packages/shell/src/web/chunk-reload";
+import { pageUnavailable } from "../../../../packages/shell/src/web/page-unavailable";
 import { billingEntry } from "./billing-route";
-import { pageUnavailable } from "./page-unavailable";
 import { phoneRoute } from "./phone";
 
 declare const __DANIL_WEB_API__: import("../../../../packages/session/src/session-config").WebSessionDeployment;

@@ -1,9 +1,9 @@
 import "../../../../packages/ui/src/styles/global.css";
 import { isChunkLoadError, watchChunkErrors } from "../../../../packages/shell/src/web/chunk-reload";
-import { pageUnavailable } from "./page-unavailable";
+import { pageUnavailable } from "../../../../packages/shell/src/web/page-unavailable";
 
-// Before the first chunk: one the edge does not serve yet reloads the page once.
-watchChunkErrors(window);
+// Before the first chunk: one the edge does not serve yet reloads the page once. This module's URL names the deploy.
+watchChunkErrors(window, import.meta.url);
 void import("./main").catch(async error => {
   console.error(error);
   const root = document.getElementById("root");
