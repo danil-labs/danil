@@ -141,6 +141,8 @@ export function createColumnasDePrincipal(deps: ColumnasDePrincipalDeps) {
         <div class="tab-veil window-frame relative flex min-h-0 flex-1 overflow-visible py-2 pr-2">
           <WorkspaceColumn
             attention={attention.list()}
+            sidebarCollapsed={sidebar.colapsado()}
+            onToggleSidebar={sidebar.alternar}
             onSettings={(panel) => setSettings(panel ?? "")}
             onReportarBug={() => setInput(t("chat.composer.bug_report_starter"))}
             tools={<>
@@ -169,7 +171,6 @@ export function createColumnasDePrincipal(deps: ColumnasDePrincipalDeps) {
           <ColumnaLateral
             lado="left"
             colapsada={sidebar.colapsado()}
-            anchoColapsado={48}
             clave="sidebar.width"
             ancho={260}
             min={220}

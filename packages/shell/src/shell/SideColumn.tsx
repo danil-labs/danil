@@ -23,8 +23,9 @@ export type Lado = "left" | "right";
  */
 export default function ColumnaLateral(props: {
   lado: Lado;
+  /** Cerrada es **ancho cero**, no un riel de iconos: que no quede nada. */
   colapsada: boolean;
-  /** Width in pixels when collapsed (defaults to 48 for left rail, 0 for right). */
+  /** Width in pixels when collapsed (defaults to 0). */
   anchoColapsado?: number;
   /** Con qué clave se recuerda el ancho (`lib/prefs.ts`). */
   clave: string;
@@ -44,7 +45,7 @@ export default function ColumnaLateral(props: {
   // arrastre mete `localStorage` en el frame y el desliz se traba.
   const [ancho, setAncho] = createSignal(inicial);
   const [arrastrando, setArrastrando] = createSignal(false);
-  const collapsedWidth = () => props.anchoColapsado ?? (props.lado === "left" ? 48 : 0);
+  const collapsedWidth = () => props.anchoColapsado ?? 0;
 
   /**
    * **Lo recordado se acota a los topes de hoy, al montar.**

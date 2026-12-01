@@ -344,7 +344,8 @@ for (const collapsed of [false, true]) {
   if (collapsed) {
     newTaskClick.w.document.querySelector('button[aria-label="Ocultar el historial"]').click();
     await sleep(60);
-    newTaskClick.w.document.querySelector("[data-sidebar-tasks-trigger]").click();
+    assert.equal(newTaskClick.w.document.querySelector('[data-side-column="left"]')?.style.width, "0px");
+    newTaskClick.w.document.querySelector('[data-workspace-column] [data-sidebar-expand]').click();
     await sleep(80);
   }
   newTaskClick.w.document.querySelector("[data-tasks-add]").click();
