@@ -9,7 +9,7 @@ import {
   providerMark,
 } from "@terminus/tasks";
 import { router } from "expo-router";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   Modal,
   Platform,
@@ -42,6 +42,7 @@ import { useInbox } from "../lib/inbox";
 import { useMachines } from "../lib/machines";
 import { openMessaging as openMessagingApp } from "../lib/openMessaging";
 import { shortWhen } from "../lib/when";
+import { batchForViewport, nearEnd, revealInGroups } from "../lib/scrollBatch";
 import { projectTasksOf, sanitizeTasksView, standaloneTasks } from "../lib/workspaceProjects";
 import { useWorkspaces } from "../lib/workspaces";
 import { AddFolderSheets, type AddFolderMode } from "./AddFolder";
@@ -67,6 +68,11 @@ const initials = (text: string | null | undefined) =>
     .join("") || "?";
 
 type DrawerSheet = "new-project" | "new-task" | AddFolderMode | null;
+
+/** Alto mínimo de una `TaskCard` del cajón: mide el lote que llena la pantalla. */
+const TASK_ROW_HEIGHT = 54;
+/** La lista sin agrupar se reparte como un solo grupo. */
+const UNGROUPED = "\u0000all";
 
 /**
  * Left navigation drawer for mobile web (`apps/mobile` & `<base>m/`).
@@ -96,7 +102,7 @@ export function MobileDrawer({
 }) {
   const theme = useTheme();
   const insets = useSafeAreaInsets();
-  const { width: windowWidth } = useWindowDimensions();
+  const { width: windowWidth, height: windowHeight } = useWindowDimensions();
   const drawerWidth = Math.min(Math.round(windowWidth * 0.92), 388);
 
   const { email, name } = useAccount();
@@ -172,6 +178,31 @@ export function MobileDrawer({
       machineOf: (task) => task.machine ?? "",
     });
   }, [tasks, cleanView, marks]);
+
+  // Tareas que cargan al hacer scroll: lo que cabe en pantalla más un margen, y
+  // otro lote cada vez que la persona se acerca al final. Nunca un tope fijo.
+  const [scrollViewport, setScrollViewport] = useState(0);
+  const [taskBudget, setTaskBudget] = useState(0);
+  const scrollAt = useRef({ offset: 0, content: 0 });
+  const taskBatch = batchForViewport(scrollViewport || windowHeight, TASK_ROW_HEIGHT);
+  const budget = Math.max(taskBudget, taskBatch);
+  useEffect(() => setTaskBudget(0), [cleanView, current?.id]);
+  const revealed = useMemo(() => {
+    if (!tasksOpen) return { shown: {} as Record<string, number>, more: false };
+    if (cleanView.group === "none") {
+      return revealInGroups([{ key: UNGROUPED, size: (taskGroups[0]?.tasks ?? tasks).length }], budget, []);
+    }
+    return revealInGroups(
+      taskGroups.map((group) => ({ key: groupKey(group), size: group.tasks.length })),
+      budget,
+      foldedGroups,
+    );
+  }, [tasksOpen, cleanView.group, taskGroups, tasks, budget, foldedGroups]);
+  const growTasksIfNearEnd = (viewport: number) => {
+    if (!revealed.more) return;
+    if (!nearEnd({ offset: scrollAt.current.offset, viewport, content: scrollAt.current.content })) return;
+    setTaskBudget((prev) => Math.max(prev, budget) + taskBatch);
+  };
 
   const folders = useMemo(
     () => uniqueFolders(snapshot?.folders ?? [], undefined),
@@ -329,6 +360,17 @@ export function MobileDrawer({
                 contentContainerStyle={styles.scrollContent}
                 keyboardShouldPersistTaps="handled"
                 showsVerticalScrollIndicator={false}
+                scrollEventThrottle={32}
+                onLayout={(event) => setScrollViewport(event.nativeEvent.layout.height)}
+                onScroll={(event) => {
+                  const { contentOffset, contentSize, layoutMeasurement } = event.nativeEvent;
+                  scrollAt.current = { offset: contentOffset.y, content: contentSize.height };
+                  growTasksIfNearEnd(layoutMeasurement.height);
+                }}
+                onContentSizeChange={(_width, height) => {
+                  scrollAt.current = { ...scrollAt.current, content: height };
+                  growTasksIfNearEnd(scrollViewport || windowHeight);
+                }}
               >
                 {/* 1. Nueva tarea (ONLY at top — never duplicated in footer) */}
                 <Pressable
@@ -693,7 +735,7 @@ export function MobileDrawer({
                           {t("home.empty")}
                         </Text>
                       ) : cleanView.group === "none" ? (
-                        (taskGroups[0]?.tasks ?? tasks).slice(0, 25).map(renderTaskRow)
+                        (taskGroups[0]?.tasks ?? tasks).slice(0, revealed.shown[UNGROUPED] ?? 0).map(renderTaskRow)
                       ) : (
                         taskGroups.map((group) => {
                           const key = groupKey(group);
@@ -721,7 +763,7 @@ export function MobileDrawer({
                                   {label}
                                 </Text>
                               </Pressable>
-                              {!collapsed ? group.tasks.slice(0, 25).map(renderTaskRow) : null}
+                              {!collapsed ? group.tasks.slice(0, revealed.shown[key] ?? 0).map(renderTaskRow) : null}
                             </View>
                           );
                         })
