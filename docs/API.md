@@ -76,6 +76,11 @@ El selector tolerante de organización vive en `src/organizations.ts` (`createOr
 
 #### workspaces (`src/workspaces.ts`, `src/workspace-spaces.ts`, `src/space-order.ts`, `src/workspace-assets.ts`)
 
+Catálogo recuperado desde `d1e57952`, sin cambios de contrato; composición de
+navegación pendiente. [Interfaz y errores del consumidor](../packages/shell/README.md#catálogo-de-proyectos-módulo-disponible-composición-pendiente).
+`taskCreation().record(taskId)` devuelve ahora `Promise<void>` y propaga errores;
+el consumidor debe esperarla sin reenviar la tarea. No se acredita servidor desplegado.
+
 | Método y ruta | Función o constante | Línea |
 |---|---|---|
 | `GET /v1/workspaces[?cursor=]` | `workspaces`, `getWorkspaces`, `workspacesPagePath`, `workspaceCatalog`, `sessionWorkspaceCatalog` | `src/workspaces.ts`: 23, 29-39, 67, 74-75 |
@@ -85,7 +90,7 @@ El selector tolerante de organización vive en `src/organizations.ts` (`createOr
 | `/v1/workspaces/{account}/free-router` | `workspaceFreeRouterPath` | `src/workspaces.ts`: 61 |
 | `/v1/workspaces/{workspace}/{kind}` (logo, fondo) | `workspaceAssetPath` (contrato `WorkspaceAssetsSource` en `src/workspace-assets.ts`) | `src/workspaces.ts`: 63 |
 | `GET` · `POST /v1/workspaces/{workspace}/spaces` | `workspaceSpacesClient`, `workspaceSpacesForEngine`, `readContextSpaces` | `src/workspace-spaces.ts`: 38-54, 57-88 |
-| `PATCH /v1/workspaces/{id}` (`settings.space_order`) | `createSpaceOrderSource` (`spaceOrder`, `arrangeSpaces`) | `src/space-order.ts`: 9-29, 32-63 |
+| Orden de proyectos (sin ruta adicional) | `arrangeSpaces`, helper puro; `createSpaceOrderSource` no está restaurado en esta rama | `src/space-order.ts`; el catálogo persiste `reorder` por `/spaces` |
 | `GET /v1/workspaces/{agents_workspace}/agents/files` | `workspaceAgentsFiles` (`{ commit, files: [{ path, oid, mode }] }`) | `src/workspace-agents.ts` |
 | `GET /v1/workspaces/{agents_workspace}/agents/file?path=` | `readWorkspaceAgentsFile` (base64 → UTF-8; `404 not_found` = `missing`) | `src/workspace-agents.ts` |
 | `POST /v1/workspaces/{agents_workspace}/agents/seed` (owner/admin) | `seedWorkspaceAgents(send, context, workspace, key, template)` (`{ template: "business" }` → `{ status: seeded \| already_populated \| template_empty, commit, files_seeded, template_repo }`; `key` es la `Idempotency-Key` del intento). Aditiva (`danil-contracts` `platform/workspace-agents-v1`): agrega lo que falta sin pisar agentes propios | `src/workspace-agents.ts` |

@@ -32,3 +32,63 @@ Exporta desde `src/shell/index.ts`:
 - Fase 2.4: mover componentes de riel a `features/workspaces` (`OrganizationStack`, `AddWorkspaceMenu`, etc.) y componentes de cuenta a `features/account`.
 - Fase 2.5: refactorizar `src/app/App.tsx` para que exclusivamente componga mediante slots y reduzca sus líneas de 7.775 a menos de 300.
 - Fuente y detalle: [INVENTORY.md](./INVENTORY.md).
+
+## Catálogo de proyectos: módulo disponible, composición pendiente
+
+`src/app/space-catalog.ts` recupera el dueño persistente de `d1e57952`, sobre la
+base feature `e0b0e6c6`. `spaces` es el nombre del protocolo; la UI los llama
+proyectos. Esta entrega no conecta App, Sidebar ni envío de tareas.
+
+El cliente `packages/platform-client/src/workspace-spaces.ts` conserva el contrato
+existente `/v1/workspaces/{workspace}/spaces`: `version`, `spaces`, `order` y
+`task_spaces`; las mutaciones llevan `if_version` y el catálogo reconstruye la
+intención tras un 409, una sola vez. El ID del motor se resuelve dentro de su
+organización antes de construir la ruta. No cambia API ni se acredita despliegue.
+
+Se instancia una vez dentro del owner Solid de la ventana:
+
+```ts
+import { createSpaceCatalog } from "./src/app/space-catalog.ts";
+import type { Space } from "../ui/src/lib/spaces.ts";
+
+const projects = createSpaceCatalog(workspace, undefined, undefined, showError);
+// workspace: Accessor<string | null>; showError: (error: unknown) => void
+await projects.refresh();
+const created: Space = await projects.createSpace("Proyecto", [folderId]);
+const added: boolean = await projects.addFolder(created.id, anotherFolderId);
+const assigned: boolean = await projects.assignTask(taskId, created.id);
+```
+
+`catalog()` devuelve `WorkspaceSpaceCatalog | undefined`, `isManaged()` indica
+que hay lectura confirmada para el scope actual y `error()` expone el último
+fallo de lectura/sincronización. Deshabilitar escrituras hasta readiness; nunca
+usar `!isManaged()` como permiso para crear otro catálogo local. Una lectura sin
+red conserva la última respuesta del mismo scope en memoria. No escribe caché
+alterno. `project(rows: Space[]): Space[]` y `projectSessions(raw)` conservan la
+proyección existente y herencia de subtareas. Proyectar sesiones antes de filtrar.
+`arrange(rows)` conserva el orden del servicio; `saveOrder(ids)` lo persiste.
+La interfaz opcional de fallback queda por compatibilidad, sin guardar otro orden.
+
+Capturar el destino antes de enviar o crear carpetas. Para una tarea nueva:
+
+```ts
+const creation = projects.taskCreation(selectedProjectId);
+// Pasar creation.engineSpace (null) al envío existente, una sola vez.
+// Cuando ese envío devuelve el ID:
+await creation.record(returnedTaskId); // Promise<void>; mostrar cualquier rechazo
+```
+
+`record` captura el scope y proyecto originales. Si falla, conservar el ID de la
+tarea ya creada, mostrar el error y reintentar sólo su asignación; nunca reenviar
+el mensaje. Si cambia workspace/contexto durante una escritura, rechaza aunque
+el servidor pueda haberla confirmado: releer el workspace original antes de
+reintentar un alta. `createSpace` devuelve `Promise<Space>` y rechaza sin readiness;
+no devuelve éxito con `null`. Las otras acciones conservan boolean/null para un
+ID inválido o no disponible; el consumidor debe comprobar ese resultado.
+
+Selección activa pendiente de la composición: estado exclusivo de UI por
+(contexto, organización, workspace), con un ID validado contra `catalog().spaces`
+cuando esté listo. No guardar allí carpetas, tareas ni copias del catálogo, y no
+restaurar pestañas/paneles para seleccionar un proyecto. `setFolders`, `rename`,
+`remove`, `sync` y `scheduleBackfill` siguen disponibles. No hay `botNames` en el
+contrato. Tipos canónicos `Space`/`SpaceRef`: `packages/ui/src/lib/spaces.ts`.
