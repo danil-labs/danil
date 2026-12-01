@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { DEFAULT_SIDEBAR_VIEW, agentOptions, applySidebarView, groupKey, groupLabel, sanitizeSidebarView } from "../../src/lib/tasks/index.ts";
+import { DEFAULT_SIDEBAR_VIEW, GROUPINGS, agentOptions, applySidebarView, groupKey, groupLabel, sanitizeSidebarView } from "../../src/lib/tasks/index.ts";
 
 const task = (id: string, agent: string | null, extra: object = {}) => ({ id, agent, esperando: false, ...extra });
 const ctx = { live: [], approving: [] };
@@ -21,12 +21,12 @@ test("el mismo agente con otra mayúscula sale una vez, como se llama el instala
   ]);
 });
 
-test("filtrar y agrupar por agente no distinguen mayúsculas", () => {
+test("filtrar por agente no distingue mayúsculas y agrupar por agente ya no se ofrece", () => {
   const tasks = [task("t1", "Cottonmouth"), task("t2", "cottonmouth"), task("t3", "bill")];
   const filtered = applySidebarView(tasks, { ...DEFAULT_SIDEBAR_VIEW, agent: "cottonmouth" }, ctx);
   assert.deepEqual(filtered[0].tasks.map((t) => t.id), ["t1", "t2"]);
-  const grouped = applySidebarView(tasks, { ...DEFAULT_SIDEBAR_VIEW, group: "agent" }, ctx);
-  assert.deepEqual(grouped.map((g) => [g.key, g.tasks.length]), [["Cottonmouth", 2], ["bill", 1]]);
+  assert.equal((GROUPINGS as readonly string[]).includes("agent"), false);
+  assert.equal(sanitizeSidebarView({ group: "agent" }).group, DEFAULT_SIDEBAR_VIEW.group);
 });
 
 test("por máquina, la de la ventana primero y las demás por su tarea más nueva", () => {

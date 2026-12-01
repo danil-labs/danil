@@ -19,6 +19,7 @@ export {
   type SidebarTask,
   type SidebarView,
   DEFAULT_SIDEBAR_VIEW,
+  GROUPINGS,
   SORTS,
   agentOptions,
   applySidebarView,
@@ -62,7 +63,6 @@ export function groupingLabel(group: SidebarGrouping): string {
   switch (group) {
     case "folder": return t("shell.sidebar.view.group_folder");
     case "status": return t("shell.sidebar.view.group_status");
-    case "agent": return t("shell.sidebar.view.group_agent");
     case "machine": return t("shell.sidebar.view.group_machine");
     default: return t("shell.sidebar.view.group_none");
   }
@@ -83,7 +83,6 @@ export function scopeLabel(view: SidebarView, folderName: (id: string) => string
   switch (view.group) {
     case "folder": parts.push(t("shell.sidebar.view.scope_by_folder")); break;
     case "status": parts.push(t("shell.sidebar.view.scope_by_status")); break;
-    case "agent": parts.push(t("shell.sidebar.view.scope_by_agent")); break;
     case "machine": parts.push(t("shell.sidebar.view.scope_by_machine")); break;
   }
   if (view.sort === "recent") parts.push(t("shell.sidebar.view.scope_sort_recent"));
@@ -115,12 +114,12 @@ export function groupLabel(
     case "machine": return machineName(group.key) || t("shell.sidebar.view.this_machine");
     case "section": return sectionLabel(group.key as SidebarSection);
     case "status": return statusGroupLabel(group.key as SidebarStatusKey);
-    case "folder": {
+    case "folder":
+    default: {
       const folder = group.key ? folderName(group.key) : t("shell.sidebar.view.no_folder");
       // Partida por máquina: «Terminus · Esta Mac», «Terminus · vm-principal».
       if (group.machine === undefined) return folder;
       return `${folder} · ${machineName(group.machine) || t("shell.sidebar.view.this_machine")}`;
     }
-    default: return group.key || t("shell.sidebar.view.no_agent");
   }
 }

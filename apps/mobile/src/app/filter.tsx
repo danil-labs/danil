@@ -1,8 +1,7 @@
 import { TEXT } from "@terminus/design";
-import { DEFAULT_SIDEBAR_VIEW, GROUPINGS, SORTS, type SidebarView, agentOptions, folderCounts, groupingLabel, sameAgent, sortLabel } from "@terminus/tasks";
+import { DEFAULT_SIDEBAR_VIEW, GROUPINGS, SORTS, type SidebarView, folderCounts, groupingLabel, sortLabel } from "@terminus/tasks";
 import type { ReactNode } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
-import { AgentAvatar } from "../ui/AgentAvatar";
 import { lang, w } from "../lib/i18n";
 import { useMachines } from "../lib/machines";
 import { useWorkspaces } from "../lib/workspaces";
@@ -12,8 +11,8 @@ import { useTheme } from "../ui/theme";
 
 /**
  * «Filtrar y agrupar», el único filtro de la lista: las mismas opciones y
- * palabras que el popover del escritorio (carpetas, agente, agrupar y
- * ordenar), en una hoja del sistema.
+ * palabras que el popover del escritorio (carpetas, agrupar y ordenar),
+ * en una hoja del sistema.
  */
 export default function Filter() {
   const theme = useTheme();
@@ -26,9 +25,6 @@ export default function Filter() {
   const folders = (snapshot?.folders ?? []).filter((f) => (counts.get(f.key) ?? 0) > 0);
   const several = new Set(folders.map((f) => f.host)).size > 1;
   const hostLabel = (id: string) => hostOf(id)?.label ?? id;
-  const installed = (snapshot?.agents ?? []).filter((a) => !space || a.places.some((p) => space.folders.includes(`${p.host}/${p.folder}`)));
-  // Los instalados y, de los desinstalados, los que aún tienen tareas; sin repetir por mayúsculas.
-  const agents = agentOptions(installed.map((a) => a.name), tasks);
   const toggleFolder = (id: string) =>
     set({ folders: view.folders.includes(id) ? view.folders.filter((f) => f !== id) : [...view.folders, id] });
 
@@ -73,22 +69,6 @@ export default function Filter() {
           {text(several ? `${f.name} · ${hostLabel(f.host)}` : f.name)}
         </Option>
       ))}
-
-      {agents.length ? (
-        <>
-          <View style={[styles.rule, { backgroundColor: theme.border }]} />
-          <Title>{w("shell.sidebar.view.agent")}</Title>
-          <Option on={view.agent === null} onPress={() => set({ agent: null })}>
-            {text(w("shell.sidebar.view.all_agents"))}
-          </Option>
-          {agents.map((a) => (
-            <Option key={a.name} testID={`filter-agent-${a.name}`} on={sameAgent(view.agent, a.name)} onPress={() => set({ agent: a.name })} aside={a.installed ? undefined : w("shell.sidebar.view.agent_uninstalled")}>
-              <AgentAvatar name={a.name} size={18} />
-              {text(a.name)}
-            </Option>
-          ))}
-        </>
-      ) : null}
 
       <View style={[styles.rule, { backgroundColor: theme.border }]} />
       <Title>{w("shell.sidebar.view.group")}</Title>

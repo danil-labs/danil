@@ -5,7 +5,6 @@ import { callShellEngine } from "../../../session/src/shell-queries.ts";
 import type { HandlerList, HandlerStatus } from "../../../ui/src/lib/model";
 import { watchHandlerStatuses } from "../../../features/projects/src/queries/handlerPresence";
 import { notifyProfiles, watchProfiles } from "../../../features/projects/src/queries/profiles";
-import { agentOptions } from "../../../ui/src/lib/sidebarView";
 import { agentEntryKey, agentOrigin, agentProject, agentShadowedBy, declaredIcon, packageAgentLabelKey, resolveAgentsInContext, winnersIn, type LeveledAgent } from "../../../features/settings/src/agent-packages.ts";
 import { createWorkspaceAgentsCatalog } from "./workspace-agents-catalog";
 import { type DockAgent } from "./dockLayout";
@@ -156,18 +155,12 @@ export function createDockDelRiel(props: SidebarProps, tareas: TareasDelRiel) {
       .map((id) => ({ id, name: nombreDe(id) ?? id }))
       .sort((a, b) => orden(a.id) - orden(b.id));
   };
-  /** El ícono del agente con ese nombre que se ve en el contexto actual (el que ganó en su carpeta). */
-  const iconoDe = (name: string) => agentesDelDock().find((a) => a.name === name)?.icon ?? null;
-  const agentesDelFiltro = createMemo(() =>
-    agentOptions(agentesDelDock().map((a) => a.name), todas().map((x) => x.row))
-      .map((a) => ({ ...a, icon: iconoDe(a.name) })));
   const filtro: SidebarFilterProps = {
     get view() { return vistaEfectiva(); },
     onChange: cambiarVista,
     get folders() { return carpetasDelFiltro(); },
-    get agents() { return agentesDelFiltro(); },
     get machines() { return variasMaquinas(); },
   };
 
-  return { carpetaActual, agentesDelDock, carpetasDelAgente, rosterListo, iconoDe, filtro };
+  return { carpetaActual, agentesDelDock, carpetasDelAgente, rosterListo, filtro };
 }

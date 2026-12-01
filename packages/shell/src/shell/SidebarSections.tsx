@@ -2,6 +2,7 @@ import Plus from "lucide-solid/icons/plus";
 import Search from "lucide-solid/icons/search";
 import { lazy, Match, Show, Suspense, Switch, type Accessor, type JSX, type Setter } from "solid-js";
 import { t } from "../../../ui/src/lib/i18n";
+import { sameAgent } from "../../../ui/src/lib/sidebarView";
 import { cn } from "../../../ui/src/lib/utils";
 import { KeyedList } from "../../../ui/src/KeyedList";
 import { Pressable } from "../../../ui/src/Pressable";
@@ -137,7 +138,10 @@ export function SidebarSections(props: {
                     currentFolder={props.dock.carpetaActual()}
                     loading={!props.dock.rosterListo()}
                     onTalk={props.sidebar.onHablarCon}
-                    onShowTasks={(agent) => props.tareas.cambiarVista({ ...props.tareas.vista(), agent })}
+                    onShowTasks={(agent) => {
+                      const current = props.tareas.vista();
+                      props.tareas.cambiarVista({ ...current, agent: sameAgent(current.agent, agent) ? null : agent });
+                    }}
                     onProfile={props.sidebar.onAgentProfile}
                     onSeeAll={() => props.sidebar.onSettings("agentes")}
                     onNewAgent={() => props.setCreatingAgentIn({ id: props.dock.carpetaActual() ?? "", name: "" })}
