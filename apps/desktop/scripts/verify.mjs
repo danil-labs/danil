@@ -855,6 +855,7 @@ const steps = [
   ["Context commands include sync_workspace_context and route to the workspace context owner", process.execPath, ["--test", "--experimental-strip-types", join(root, "tests/unit/router-commands.test.ts")], root],
   ["Carry takes a project between two engines with the same workspace id", process.execPath, ["--test", "--experimental-strip-types", join(root, "tests/unit/carry-same-workspace.test.ts")], root],
   ["A pasted key, token, JWT or private key is recognized; a hash, id, path or clean URL is not; an MCP source hides its credentials", process.execPath, ["--test", "--experimental-strip-types", join(root, "tests/unit/secret-scan.test.ts")], root],
+  ["Built-in Danil in-app MCP server uses the Danil session badge instead of Danil Teams", process.execPath, ["--test", "--experimental-strip-types", join(root, "tests/unit/danil-in-app-mcp-tools.test.ts")], root],
   ["On the web everything is on other machines: saved data opens now, acting starts the VM and an off Mac says so", process.execPath, ["--test", "--experimental-strip-types", join(root, "tests/unit/web-router.test.ts")], root],
   ["On the web send_message with freshSessions keeps the active task's machine and never closes its tab", process.execPath, ["--test", "--experimental-strip-types", join(root, "tests/unit/web-send-fresh-sessions-tab-close.test.ts")], root],
   ["Desk conserva el destino y muestra la conexión de un envío en el chat", process.execPath, ["--test", "--test-force-exit", join(root, "tests/unit/desktop-machines-connecting.test.mjs")], root],

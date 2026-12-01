@@ -236,6 +236,7 @@
   "settings.agents.move_cancel": "Cancel",
   "settings.agents.move_confirm": "Move to catalog and add",
   "settings.agents.move_working": "Moving…",
+  "settings.tools.danil_session": "Danil session",
   "settings.tools.harness": "Danil Teams",
   "settings.integrations.computer_use.name": "Computer use",
   "settings.integrations.computer_use.description": "Lets the agent see the screen and use the apps on your computer with mouse and keyboard, with any model. Powered by Cua Driver.",

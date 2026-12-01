@@ -3,8 +3,8 @@
  * Fija en `seldon-runtime.lock` un release publicado del motor y sus binarios hermanos opcionales (`cli`, `kn`).
  *
  *   node scripts/engine-lock-set.mjs --release seldon-runtime-v0.3.1-<sha8> --commit <sha> \
- *     --platform x86_64-unknown-linux-gnu=<sha256> [--cli x86_64-unknown-linux-gnu=<sha256>] [--kn x86_64-unknown-linux-gnu=<sha256>]
- *   node scripts/engine-lock-set.mjs --manifest path/to/seldon-runtime.json --release <tag> --commit <sha>
+ *     [--contract <sha256>] --platform x86_64-unknown-linux-gnu=<sha256> [--cli ...] [--kn ...]
+ *   node scripts/engine-lock-set.mjs --manifest path/to/seldon-runtime.json [--release <tag>] [--commit <sha>]
  *
  * Una plataforma no actualizada conserva su motor (y `cli`/`kn` previos) con el `release` de origen.
  */
@@ -68,6 +68,7 @@ export function parseLockSetArgs(args) {
     if (value === undefined) fail(`Falta el valor de ${flag}.`);
     if (flag === "--release") options.release = value;
     else if (flag === "--commit") options.commit = value;
+    else if (flag === "--contract") options.contract = validateSha256(value, "--contract");
     else if (flag === "--engine-version") options.engineVersion = value;
     else if (flag === "--manifest") options.manifest = value;
     else if (flag === "--lock") options.lockPath = value;
@@ -110,6 +111,11 @@ export function updateLock(lock, options, manifest = null) {
   const version = options.engineVersion ?? manifest?.engine_version ?? manifest?.version ?? lock.engine_version;
   const commit = options.commit ?? manifest?.commit;
   const release = options.release ?? manifest?.release;
+  const rawContract = options.contract ?? manifest?.contract;
+  const contract =
+    rawContract !== undefined
+      ? validateSha256(rawContract, options.contract !== undefined ? "--contract" : "manifest.contract")
+      : lock.contract;
   if (!/^[0-9a-f]{40}$/.test(commit ?? "")) fail("--commit espera el sha completo del motor.");
   if (release !== `seldon-runtime-v${version}-${commit.slice(0, 8)}`) {
     fail(`--release debe ser seldon-runtime-v${version}-${commit.slice(0, 8)}.`);
@@ -199,6 +205,7 @@ export function updateLock(lock, options, manifest = null) {
       release,
       manifest: `${BASE}/${release}/seldon-runtime.json`,
       terms: `${BASE}/${release}/TERMS.md`,
+      contract,
       platforms,
     },
     updated: [...updatedTriples],
