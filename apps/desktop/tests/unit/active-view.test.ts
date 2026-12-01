@@ -156,3 +156,20 @@ test("moveTask updates project on active and cached tasks, and forgetTasks/reset
     assert.deepEqual(nav.recentTaskIds(), []);
   });
 });
+
+test("openPlugin shows the Inbox (the messaging plugin) and setProject leaves it for a draft", () => {
+  withRoot(() => {
+    const nav = createActiveView();
+    assert.equal(nav.activePluginId(), null);
+
+    nav.openPlugin({ pluginId: "messaging", title: "Inbox", url: "https://messaging.danil.ai" });
+    assert.deepEqual(nav.view(), { kind: "plugin", pluginId: "messaging", title: "Inbox", url: "https://messaging.danil.ai" });
+    assert.equal(nav.activePluginId(), "messaging");
+    assert.equal(nav.sessionId(), null);
+    assert.equal(nav.project(), "");
+
+    nav.setProject("p4");
+    assert.deepEqual(nav.view(), { kind: "draft", project: "p4" });
+    assert.equal(nav.activePluginId(), null);
+  });
+});

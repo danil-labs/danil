@@ -10,7 +10,7 @@ export type ActiveView =
   | { kind: "task"; project: string; sessionId: string }
   | { kind: "folder"; projectId: string }
   | { kind: "bot_profile"; project: string; agent: string }
-  /** A rail plugin (e.g. Messaging) in an `<iframe>`, independent of tasks. */
+  /** A plugin in an `<iframe>`, independent of tasks: the Inbox is the messaging plugin. */
   | { kind: "plugin"; pluginId: string; title: string; url: string };
 
 /** Stable identity for a recently visited task kept in the lightweight LRU. */
@@ -24,6 +24,9 @@ export const RECENT_TASK_LIMIT = 8;
 export type ActiveViewOptions = {
   recentLimit?: number;
   onEvict?: (ids: readonly string[]) => void;
+  onOpenTask?: (task: { id: string; project: string; workspace: string | null }) => void;
+  onMoveTask?: (id: string, project: string) => void;
+  onForgetTasks?: (ids: readonly string[]) => void;
 };
 
 export function createActiveView(options: ActiveViewOptions = {}) {
@@ -131,6 +134,7 @@ export function createActiveView(options: ActiveViewOptions = {}) {
       setView({ kind: "task", project: projectId, sessionId: id });
       touchRecent(id, projectId, workspace);
     });
+    if (id && !esProvisional(id)) options.onOpenTask?.({ id, project: projectId, workspace });
   }
 
   function openFolder(projectId: string) {
@@ -191,6 +195,7 @@ export function createActiveView(options: ActiveViewOptions = {}) {
       );
       setTaskProjects((previous) => (id in previous && previous[id] !== projectId ? { ...previous, [id]: projectId } : previous));
     });
+    options.onMoveTask?.(id, projectId);
   }
 
   function forgetTasks(ids: readonly string[]) {
@@ -214,6 +219,7 @@ export function createActiveView(options: ActiveViewOptions = {}) {
         return changed ? next : previous;
       });
     });
+    options.onForgetTasks?.(ids);
   }
 
   function reset(projectId = "") {

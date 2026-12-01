@@ -8,6 +8,7 @@ import test from "node:test";
 import { until } from "../helpers/desktop-account.mjs";
 import { boot } from "../helpers/jsdom-app.mjs";
 import { installSessionsEdge } from "../helpers/web-sessions-edge.mjs";
+import { dockEntry } from "../helpers/dock.mjs";
 
 installSessionsEdge();
 
@@ -61,20 +62,21 @@ test("without a machine, every agent paints the icon its agent.json declares: th
   const doc = app.w.document;
 
   // Barra lateral: «Tus agentes», plegada o desplegada.
-  const entry = (name) => doc.querySelector(`[data-dock-agent="${name}"]`) ?? doc.querySelector(`[data-dock-agent-pill="${name}"]`);
+  const entry = (name) => dockEntry(doc, name);
   assert.ok(await until(() => entry("direccion")), "the rail lists the account's agents");
-  doc.querySelector('[data-rail-section-toggle="agents"][aria-expanded="false"]')?.click();
-  for (const [name, icon] of Object.entries(ICONS)) assert.ok(await until(() => painted(doc.querySelector(`[data-dock-agent="${name}"]`))?.face === icon), `${name}: ${icon} in the rail`);
-  const own = painted(doc.querySelector('[data-dock-agent="propio"]'));
+  for (const [name, icon] of Object.entries(ICONS)) assert.ok(await until(() => painted(entry(name))?.face === icon), `${name}: ${icon} in the rail`);
+  assert.ok(await until(() => entry("propio") && entry("raro")), "the rail lists every agent");
+  const own = painted(entry("propio"));
   assert.ok(own?.astro && !own.face, "an agent without agent.json keeps the fallback");
-  const unknown = painted(doc.querySelector('[data-dock-agent="raro"]'));
+  const unknown = painted(entry("raro"));
   assert.ok(unknown?.astro && !unknown.face && unknown.icon !== "no-existe", "an id the library does not have gets the fallback");
   assert.deepEqual([...new Set(configReads)].sort(), Object.keys(CONFIG).sort(), "each agent.json is read once per load, only where it exists");
 
   // La página de cada agente (la de la captura): la misma cara que su fila y su nombre visible.
   const LABELS = { direccion: "Operaciones", diseno: "Marketing", finanzas: "Finanzas", rh: "RRHH", ventas: "Ventas" };
   for (const [name, icon] of Object.entries(ICONS)) {
-    doc.querySelector(`[data-dock-agent="${name}"]`).click();
+    assert.ok(await until(() => entry(name)), `${name} is in the rail`);
+    entry(name).click();
     const header = () => doc.querySelector("[data-agent-page] header");
     assert.ok(await until(() => header()?.textContent.includes(LABELS[name]) && painted(header())?.face === icon), `${name} (${LABELS[name]}): ${icon} on its page`);
   }

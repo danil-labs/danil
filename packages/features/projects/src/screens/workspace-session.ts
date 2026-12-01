@@ -5,6 +5,7 @@ import { createProjectsStore, invoke } from "../queries/store.ts";
 import { prosaDe } from "../../../../ui/src/Failure.tsx";
 import { t } from "../../../../ui/src/lib/i18n.ts";
 import { createPref } from "../../../../session/src/prefs.ts";
+import { clearLastTaskIfMatch, saveLastTask, updateLastTaskProject } from "../../../../session/src/lastTask.ts";
 import { recordarCarpetas } from "../../../../ui/src/lib/folderKinds.ts";
 import { createActiveView } from "../../../../ui/src/lib/activeView.ts";
 import { createTaskFiles } from "../../../../ui/src/lib/taskFiles.ts";
@@ -45,7 +46,14 @@ export function createWorkspaceSession(deps: WorkspaceSessionDeps) {
     if (result === "accepted") setMaterialError(null);
   }
   const attention = createAttention();
-  const activeView = createActiveView();
+  const activeView = createActiveView({
+    onOpenTask: ({ id, project: taskProject, workspace }) =>
+      saveLastTask(workspace ?? workspaceActivo(), { id, project: taskProject }),
+    onMoveTask: (id, nextProject) =>
+      updateLastTaskProject(workspaceActivo(), id, nextProject),
+    onForgetTasks: (ids) =>
+      clearLastTaskIfMatch(workspaceActivo(), ids),
+  });
   const project = activeView.project;
   const sessionId = activeView.sessionId;
   const proyectoAbierto = activeView.openFolderId;

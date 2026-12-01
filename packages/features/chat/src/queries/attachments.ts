@@ -6,6 +6,7 @@ import { type Frase } from "../../../../ui/src/lib/prose.ts";
 import { NotMovable, attachmentsOn } from "./remoteAttachments";
 import { shellCacheMatches } from "../../../../session/src/shellCache";
 import { type ShellSnapshot } from "../../../../session/src/shellCache.ts";
+import { resolveRestorableLastTask } from "../../../../session/src/lastTask.ts";
 import { aplicarTemaDeTerminal } from "../model/terminal-themes";
 import { displayWorkspaceSnapshot, callEngine, requestedWorkspaceSnapshot } from "../../../../engine-client/src/client.ts";
 import { capabilities, isNoMachines } from "../../../../host/src/platform";
@@ -23,6 +24,7 @@ import type { Preview } from "../../../../ui/src/lib/preview.ts";
 
 /** Lo que el bloque usaba del cuerpo de App. */
 export type AttachmentsDeps = {
+  abrirSesion: (proyecto: string, id: string, propagateError?: boolean) => Promise<void>;
   activeView: ActiveViewStore;
   adjuntosEn: Map<string, string>;
   asleep: (error: unknown) => boolean;
@@ -46,6 +48,7 @@ export type AttachmentsDeps = {
   reconcileActiveTurns: ReturnType<typeof createResync>["reconcileActiveTurns"];
   refetchMachines: () => Promise<void | never[]>;
   refreshSessions: (proyectos: string[]) => Promise<void>;
+  sesiones: Accessor<Record<string, SessionRow[]>>;
   sessionId: Accessor<string | null>;
   sessionLists: ReturnType<typeof sessionRefresh>;
   setAlta: Setter<boolean>;
@@ -76,7 +79,8 @@ export type AttachmentsDeps = {
 
 /** Movido tal cual de packages/shell/src/app/App.tsx (líneas 1724–2004, tarea 2.5). Lo que usaba del cuerpo de App llega por `deps`. */
 export function createAttachments(deps: AttachmentsDeps) {
-  const { activeView, adjuntosEn, asleep, composer, confirmContext, deLaTarea, documentosEn, draftOptions, drafts, enCache, enMaquina, finishedTurns, grupos, guardarCache, handoff, machineName, machines, pegadasEn, projectCatalog, refetchMachines, refreshSessions, sessionId, sessionLists, setAlta, setAviso, setBloqueo, setCuentasTocadas, setDesdeDeTurno, setDraftBases, setEnCache, setError, setFolder, setMaterialError, setProjectReadError, setSesiones, setSettlingTurns, setSources, setStartupReadError, setTaskSourcesError, setVentana, setVivas, shellCache, taskQueues, threads, workspaceActivo, workspaceContext } = deps;
+  const { activeView, adjuntosEn, asleep, composer, confirmContext, deLaTarea, documentosEn, draftOptions, drafts, enCache, enMaquina, finishedTurns, grupos, guardarCache, handoff, machineName, machines, pegadasEn, projectCatalog, refetchMachines, refreshSessions, sesiones, sessionId, sessionLists, setAlta, setAviso, setBloqueo, setCuentasTocadas, setDesdeDeTurno, setDraftBases, setEnCache, setError, setFolder, setMaterialError, setProjectReadError, setSesiones, setSettlingTurns, setSources, setStartupReadError, setTaskSourcesError, setVentana, setVivas, shellCache, taskQueues, threads, workspaceActivo, workspaceContext } = deps;
+  const abrirSesion: AttachmentsDeps["abrirSesion"] = (...a: Parameters<AttachmentsDeps["abrirSesion"]>) => deps.abrirSesion(...a);
   const reconcileActiveTurns: AttachmentsDeps["reconcileActiveTurns"] = (...a: Parameters<AttachmentsDeps["reconcileActiveTurns"]>) => deps.reconcileActiveTurns(...a);
   const soltarCola: AttachmentsDeps["soltarCola"] = (...a: Parameters<AttachmentsDeps["soltarCola"]>) => deps.soltarCola(...a);
   /**
@@ -339,13 +343,25 @@ export function createAttachments(deps: AttachmentsDeps) {
           cargaSesiones = refreshSessions(grupos()).catch(() => undefined);
         }
       }
-      // El arranque ya no restaura una tira de pestañas: la vista activa empieza
-      // en el borrador y el riel abre la tarea que la persona elija.
       if (cargaSesiones) {
         await cargaSesiones;
         if (generation !== workspaceContext.generation()) return;
       }
       workspaceLoading.finish(generation);
+      // Reopen the last active task of this workspace when it still exists;
+      // missing or archived tasks clear the stale entry and stay on the draft.
+      if (!isNoMachines() && "" in sesiones()) {
+        const currentView = activeView.view();
+        const untouchedDraft =
+          currentView.kind === "draft"
+          && !activeView.provisionalId()
+          && !activeView.talkingTo()
+          && sessionId() === null;
+        if (untouchedDraft) {
+          const restorable = resolveRestorableLastTask(a.active, sesiones());
+          if (restorable) void abrirSesion(restorable.project, restorable.id);
+        }
+      }
       if (!isNoMachines()) await reconcileActiveTurns();
     } finally {
       workspaceLoading.finish(generation);

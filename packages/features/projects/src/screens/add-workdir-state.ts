@@ -89,10 +89,18 @@ export function createAnadirCarpeta(props: AnadirCarpetaProps) {
     if (pendiente) void seguirEnOtra(pendiente, null);
   }));
 
+  const requestedMode = () => props.initialMode ?? props.inicio ?? null;
+
   createEffect(on(() => props.abierto, (abierto) => {
     if (!abierto || operation() || trabajando()) return;
-    if (props.inicio === "vacia") void elegirCamino("vacia");
-    else if (props.inicio === "carpeta" && !remota()) void abrirCarpetaSola();
+    const mode = requestedMode();
+    if (mode === "vacia" || mode === "empty") void elegirCamino("vacia");
+    else if ((mode === "carpeta" || mode === "folder") && !remota() && capabilities().nativeWindow) void abrirCarpetaSola();
+    else if (mode === "clonar" || mode === "url") {
+      setProvider(null);
+      setRepositoryName("");
+      void elegirCamino("clonar");
+    }
   }, { defer: true }));
 
   async function seguirEnOtra(clon: RemoteClone, start: Record<string, unknown> | null) {

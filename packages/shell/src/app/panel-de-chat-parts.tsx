@@ -5,7 +5,7 @@ import { type Superficie } from "../../../ui/src/lib/surfaces.ts";
 import { type TaskFiles } from "../../../ui/src/lib/taskFiles.ts";
 import { cn } from "../../../ui/src/lib/utils";
 import { capabilities } from "../../../host/src/platform";
-import { LOCATION_BAR } from "../../../host/src/window";
+import { LOCATION_BAR, toggleMaximizeFromHeader } from "../../../host/src/window";
 import type { default as TaskLocationScreen } from "../../../features/chat/src/screens/TaskLocation";
 import { LazyPart } from "../../../ui/src/LazyPart";
 import { t } from "../../../ui/src/lib/i18n";
@@ -34,7 +34,7 @@ export function createPanelDeChatParts(deps: PanelDeChatPartsDeps) {
     // Máquina, carpeta y rama de la tarea. Fija en la parte superior a todo lo ancho:
     // no se mueve al abrir archivos, buscador, subtareas o hilo dividido.
     const barraDeLaTarea = (contenido: JSX.Element) =>
-      <div data-task-bar="" class={cn("flex min-w-0 shrink-0 flex-col overflow-hidden", LOCATION_BAR)}>{contenido}</div>;
+      <div data-task-bar="" data-tauri-drag-region="" onDblClick={toggleMaximizeFromHeader} class={cn("flex min-w-0 shrink-0 flex-col overflow-hidden", LOCATION_BAR)}>{contenido}</div>;
     const ubicacion = () => <Show when={pp.sesion} fallback={<Show when={!paginaDeAgente()}>{barraDeLaTarea(<Suspense fallback={null}><TaskLocation
       /* La tarea nueva: la máquina y la carpeta donde va a correr. La rama sale al empezarla. */
       machine={(draftMachine() ?? (capabilities().nativeWindow ? null : rememberedRunOn(workspaceActivo()))) ?? undefined} machineName={machineName} machineWakes={machineWakes} folderIcon={folderIcon}

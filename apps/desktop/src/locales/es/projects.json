@@ -66,7 +66,7 @@
   "projects.agents.new_scope": "Dónde vivirá",
   "projects.agents.new_scope_project": "En esta carpeta",
   "projects.agents.new_scope_workspace": "En todo el espacio",
-  "projects.agents.new_open": "Nuevo agente",
+  "projects.agents.new_open": "Nuevo Danil Bot",
   "projects.agents.new_saving": "Creando…",
   "projects.agents.new_shadowed": "Se creó, pero otro agente con este nombre gana. Mientras exista, es el otro el que trabaja.",
   "projects.agents.new_title": "Nuevo agente",

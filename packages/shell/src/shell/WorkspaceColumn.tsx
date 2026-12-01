@@ -2,6 +2,7 @@ import SettingsIcon from "lucide-solid/icons/settings";
 import { children, createEffect, createSignal, For, type JSX, Show } from "solid-js";
 import { t } from "../../../ui/src/lib/i18n";
 import { capabilities, type OtherAccount, type OtherWorkspace } from "../../../host/src/platform";
+import { createFullscreen, needsTrafficLightPadding, toggleMaximizeFromHeader } from "../../../host/src/window";
 import { cn } from "../../../ui/src/lib/utils";
 import { Toast, ToastPortal } from "../../../ui/src/Toast";
 import { RETARDO_TOOLTIP, TooltipContent, TooltipRoot, TooltipTrigger } from "../../../ui/src/Tooltip";
@@ -34,10 +35,11 @@ export default function WorkspaceColumn(props: {
   /** Ajustes, en su sección si se da. */
   onSettings: (panel?: string) => void;
   onReportarBug: () => void;
-  /** Archivadas, Conexiones, Puertos y Almacenamiento: lo que avisa de algo. */
+  /** Archivadas, Conexiones y Almacenamiento: lo que avisa de algo. */
   tools?: JSX.Element;
 }) {
   const ws = createWorkspaces();
+  const apartarSemaforo = needsTrafficLightPadding(() => true, createFullscreen());
   const hidden = createHiddenWorkspaces();
   const [addMenuOpen, setAddMenuOpen] = createSignal(false);
   const [removing, setRemoving] = createSignal<RailWorkspaceTarget | null>(null);
@@ -215,6 +217,14 @@ export default function WorkspaceColumn(props: {
       data-workspace-column=""
       class="flex h-full w-12 shrink-0 flex-col"
     >
+      <Show when={apartarSemaforo()}>
+        <div
+          class="h-[38px] shrink-0"
+          data-tauri-drag-region=""
+          data-traffic-light-pad=""
+          onDblClick={toggleMaximizeFromHeader}
+        />
+      </Show>
       <div class="flex min-h-0 flex-1 flex-col items-center gap-1 overflow-x-hidden overflow-y-auto pt-2 pb-2">
         <Show when={accounts && others().length > 0}>
           <AccountHeader accounts={accounts} id={accounts!.current.user_id} email={accounts!.current.email} extra={accounts!.current.extra} signedIn />

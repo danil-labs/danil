@@ -26,6 +26,8 @@ export type Project = {
   machines?: string[];
   // El remoto del que otra máquina lo clona; un motor anterior no lo dice.
   remote_url?: string | null;
+  // Rama actual si el motor la incluye al listar proyectos.
+  branch?: string | null;
 };
 
 export function carpetaDeTrabajo(p: Pick<Project, "working_directory" | "work_tree">) {

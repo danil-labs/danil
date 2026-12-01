@@ -7,6 +7,7 @@ import { sidebarViewKey } from "../../../ui/src/lib/sidebarView";
 import { type Superficie } from "../../../ui/src/lib/surfaces.ts";
 import { type TextEdit } from "../../../ui/src/lib/taskMentions.ts";
 import { type ViewerDrawerStore } from "../../../ui/src/lib/viewerDrawer.ts";
+import { type InicioDeCarpeta } from "../../../ui/src/lib/workdirKind.ts";
 import { type PermissionRequest } from "../../../features/chat/src/screens/Chat.tsx";
 import { machines } from "../../../features/machines/src/queries/store";
 import { type createSessionMutations as T_createSessionMutations } from "../../../features/projects/src";
@@ -14,8 +15,9 @@ import { type ClonEnCurso } from "../../../features/projects/src/screens/AddWork
 import { type SessionRow } from "../../../features/projects/src/screens/Sessions.tsx";
 import { type AttentionStore } from "../../../features/projects/src/screens/workspace-session.ts";
 import { ConexionesMenu } from "../../../features/settings/src/screens/Tools";
+import { type Workspace } from "../../../features/settings/src/queries/workspaces-store";
 import { capabilities } from "../../../host/src/platform";
-import { sealFirstFreeWorkspace, TitleBarSection } from "../shell";
+import { sealFirstFreeWorkspace } from "../shell";
 import AppTools from "../shell/AppTools";
 import GlobalSearch from "../shell/GlobalSearch";
 import { type SearchFilter } from "../shell/GlobalSearch.tsx";
@@ -30,6 +32,7 @@ import { flattenTasks } from "../shell/sidebarTasks";
 import { createFreeRouterConsent } from "./chatSlots";
 import { MachinesLicense, Onboarding } from "./lazy-screens";
 import { Show, Suspense, createEffect, type Accessor, type JSX, type Setter } from "solid-js";
+import { INBOX_PLUGIN_ID, inboxPlugin } from "../shell/inbox-plugin";
 
 
 /** Lo que el bloque usaba del cuerpo de App. */
@@ -37,7 +40,6 @@ export type ColumnasDePrincipalDeps = {
   abrirLlevarCarpeta: (id: string, machine?: string) => Promise<void>;
   abrirProyecto: (id: string) => void;
   abrirSesion: (proyecto: string, id: string, propagateError?: boolean) => Promise<void>;
-  abrirSitio: (url: string, proyecto: string, session: string) => Promise<void>;
   abrirTraer: (proyecto: string | undefined, id: string) => Promise<void>;
   activeView: ActiveViewStore;
   agent: Accessor<string>;
@@ -48,7 +50,6 @@ export type ColumnasDePrincipalDeps = {
   attention: AttentionStore;
   borrarProyecto: (id: string) => Promise<void>;
   buscando: Accessor<SearchFilter | null>;
-  busy: () => boolean;
   clonEnCurso: Accessor<ClonEnCurso | null>;
   consumo: ReturnType<typeof createUsage>;
   Conversacion: () => JSX.Element;
@@ -77,6 +78,7 @@ export type ColumnasDePrincipalDeps = {
   setAlta: Setter<boolean>;
   setAnadiendoCarpeta: Setter<boolean>;
   setBuscando: Setter<SearchFilter | null>;
+  setInicioDeCarpeta: Setter<InicioDeCarpeta | null>;
   setInput: (value: string, inputType?: string, change?: TextEdit) => void;
   setSettings: Setter<string | null>;
   settings: Accessor<string | null>;
@@ -85,10 +87,11 @@ export type ColumnasDePrincipalDeps = {
   viewerDrawer: ViewerDrawerStore;
   vivas: Accessor<string[]>;
   workspaceActivo: Accessor<string | null>;
+  workspaceActual: () => Workspace | null;
 };
 
 export function createColumnasDePrincipal(deps: ColumnasDePrincipalDeps) {
-  const { activeView, Conversacion, abrirLlevarCarpeta, abrirProyecto, abrirSesion, abrirSitio, abrirTraer, agent, agents, alta, arrastrando, arrastrarTarea, attention, borrarProyecto, buscando, busy, clonEnCurso, consumo, deleteTask, enCache, enLaMaquinaDelGrupo, etaparSesion, fijarSesion, hablandoCon, hablarConEncargado, loadingWorkspace, modelosParaAgentes, moverSesion, nuevaSesion, openAgentProfile, permissions, project, projectList, proyectoAbierto, proyectosDelRiel, renombrarProyecto, renombrarSesion, sesiones, sesionesDelRiel, sessionId, setAlta, setAnadiendoCarpeta, setBuscando, setInput, setSettings, settings, sidebar, taskDrag, viewerDrawer, vivas, workspaceActivo } = deps;
+  const { activeView, Conversacion, abrirLlevarCarpeta, abrirProyecto, abrirSesion, abrirTraer, agent, agents, alta, arrastrando, arrastrarTarea, attention, borrarProyecto, buscando, clonEnCurso, consumo, deleteTask, enCache, enLaMaquinaDelGrupo, etaparSesion, fijarSesion, hablandoCon, hablarConEncargado, loadingWorkspace, modelosParaAgentes, moverSesion, nuevaSesion, openAgentProfile, permissions, project, projectList, proyectoAbierto, proyectosDelRiel, renombrarProyecto, renombrarSesion, sesiones, sesionesDelRiel, sessionId, setAlta, setAnadiendoCarpeta, setBuscando, setInicioDeCarpeta, setInput, setSettings, settings, sidebar, taskDrag, viewerDrawer, vivas, workspaceActivo, workspaceActual } = deps;
   const ColumnasDePrincipal = () => (
       <Show
         when={!alta()}
@@ -116,13 +119,6 @@ export function createColumnasDePrincipal(deps: ColumnasDePrincipalDeps) {
 
         {/* Las dos columnas son hermanas de ancho propio y usan
             `ColumnaLateral`, que documenta sus límites. */}
-        <TitleBarSection
-          sidebarCollapsed={sidebar.colapsado()}
-          onToggleSidebar={sidebar.alternar}
-          sidebarExtra={capabilities().sidebarExtra?.()}
-          searchOpen={buscando() !== null}
-          onSearch={() => setBuscando("all")}
-        />
         <GlobalSearch
           open={buscando()}
           onClose={() => setBuscando(null)}
@@ -143,8 +139,6 @@ export function createColumnasDePrincipal(deps: ColumnasDePrincipalDeps) {
             <ConexionesMenu triggerClass="size-8 rounded-md" onManage={() => setSettings("mcp")} />
             <AppTools
               workspace={workspaceActivo()}
-              busy={busy()}
-              onAbrirSitio={(url, proyecto, session) => void abrirSitio(url, proyecto, session)}
               trabajando={vivas()}
               conPestana={sessionId() ? [sessionId()!] : []}
               onAbrirTarea={(proyecto, session) => void abrirSesion(proyecto, session)}
@@ -167,6 +161,7 @@ export function createColumnasDePrincipal(deps: ColumnasDePrincipalDeps) {
           <ColumnaLateral
             lado="left"
             colapsada={sidebar.colapsado()}
+            anchoColapsado={48}
             clave="sidebar.width"
             ancho={260}
             min={220}
@@ -238,6 +233,17 @@ export function createColumnasDePrincipal(deps: ColumnasDePrincipalDeps) {
                 renombrarSesion(p, id, title)
               }
               onSettings={(panel) => setSettings(panel ?? "")}
+              workspaceName={workspaceActual()?.name ?? null}
+              sidebarExtra={capabilities().sidebarExtra?.()}
+              searchOpen={buscando() !== null}
+              onSearch={() => setBuscando("all")}
+              onAddWorkdir={(mode) => {
+                setInicioDeCarpeta(mode);
+                setAnadiendoCarpeta(true);
+              }}
+              inboxActive={activeView.activePluginId() === INBOX_PLUGIN_ID}
+              inboxUnread={attention.of(workspaceActivo()).length}
+              onShowInbox={() => activeView.openPlugin(inboxPlugin())}
             />
             </div>
             <Show when={!sidebar.colapsado()}>

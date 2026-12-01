@@ -548,6 +548,12 @@ const steps = [
     root,
   ],
   [
+    "Startup reopens the last active task per workspace and falls back to draft when gone or archived",
+    process.execPath,
+    ["--conditions=browser", "--test", "--experimental-strip-types", join(root, "tests/unit/last-task-restore.test.ts")],
+    root,
+  ],
+  [
     "Each task's files panel keeps its tabs",
     process.execPath,
     ["--test", "--experimental-strip-types", join(root, "tests/unit/task-files.test.ts")],
@@ -563,6 +569,12 @@ const steps = [
     "Artifacts, files, sites and screens open in drawers without tabs or split panels",
     process.execPath,
     ["--test", "--test-force-exit", join(root, "tests/unit/viewer-drawer-mount.test.mjs")],
+    root,
+  ],
+  [
+    "Left rail keeps Inbox, Danil Bots, Proyectos, Tareas '+' menu and 48px collapsed flyouts without TitleBar",
+    process.execPath,
+    ["--test", "--test-force-exit", join(root, "tests/unit/rail-navigation-mount.test.mjs")],
     root,
   ],
   [

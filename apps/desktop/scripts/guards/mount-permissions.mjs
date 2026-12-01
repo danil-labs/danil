@@ -614,7 +614,9 @@ assert.equal(defaultModeLabel(), "Permisos: Automático", "a new task starts wit
 defaultDoc.querySelector('[data-sesion="s1"]')?.click();
 await sleep(200);
 assert.equal(defaultModeLabel(), "Permisos: Manual", "an existing task keeps its own mode");
-defaultDoc.querySelector('button[aria-label="Nueva tarea"]').click();
+defaultDoc.querySelector("[data-tasks-add]").click();
+await sleep(50);
+defaultDoc.querySelector("[data-add-menu-chat]").click();
 await sleep(150);
 assert.equal(defaultModeLabel(), "Permisos: Automático", "and the next new task starts with auto again");
 defaultDoc.querySelector('button[aria-label="Configuración"]')?.click();

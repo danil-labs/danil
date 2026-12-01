@@ -85,12 +85,10 @@ test("an installed Business package shows Installed and its agents are workspace
   assert.equal(doc.querySelectorAll('[aria-labelledby="agents-own"] [data-agent-origin-badge]').length, 0, "no visible origin badge in Settings");
   assert.equal(doc.querySelectorAll('[aria-labelledby="agents-own"] [data-agent-origin="workspace"]').length, AGENTS.length, "origin stays tracked as data attribute");
   assert.equal(doc.body.textContent.includes("Todavía no tienes agentes propios"), false, "no empty state with package agents");
-  const toggle = doc.querySelector('[data-rail-section-toggle="agents"][aria-expanded="false"]');
-  if (toggle) toggle.click();
   assert.ok(await until(() => doc.querySelectorAll('[data-dock-agent][data-dock-package="business"]').length === AGENTS.length), "«Tus agentes» lists them from the account with their mark");
   assert.equal(doc.querySelectorAll('[data-dock-agent][data-dock-origin="workspace"]').length, AGENTS.length, "origin stays tracked on the card");
   assert.equal(doc.querySelectorAll('[data-dock-agent] [data-dock-origin]').length, 0, "no visible Workspace badge in the rail");
-  const dockTexts = [...doc.querySelectorAll('[data-dock-agent]')].map((el) => el.textContent);
+  const dockTexts = [...doc.querySelectorAll('[data-dock-agent]')].map((el) => el.getAttribute("aria-label") ?? el.textContent);
   for (const label of ["Ventas", "Operaciones", "Marketing", "Finanzas", "RRHH"]) {
     assert.ok(dockTexts.some((txt) => txt.includes(label)), `«Tus agentes» shows display name ${label}`);
   }

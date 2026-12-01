@@ -14,6 +14,8 @@ import Sessions, { type SessionRow } from "../../../features/projects/src/screen
 import type { Etapa } from "../../../features/projects/src/screens/TaskStage";
 import { groupLabel, type SidebarGroup } from "../../../ui/src/lib/sidebarView";
 import type { TareasDelRiel } from "./sidebar-groups";
+import type { AddWorkdirMode } from "../../../ui/src/lib/workdirKind";
+import type { CreateWorkspaceProjectInput, WorkspaceProjectItem } from "./ProjectsSection";
 import { Spinner } from "../../../ui/src/Spinner";
 import { Pressable } from "../../../ui/src/Pressable";
 
@@ -90,6 +92,18 @@ export type SidebarProps = {
   onBringHere?: (project: string, id: string) => void;
   /** «Llevar a otra máquina…» en el menú de una carpeta de git. */
   onCarryFolder?: (project: string, machine?: string) => void;
+  workspaceName?: string | null;
+  sidebarExtra?: JSX.Element;
+  searchOpen?: boolean;
+  onSearch?: () => void;
+  onAddWorkdir?: (mode: AddWorkdirMode) => void;
+  inboxActive?: boolean;
+  inboxUnread?: number;
+  onShowInbox?: () => void;
+  workspaceProjects?: WorkspaceProjectItem[];
+  selectedWorkspaceProject?: string | null;
+  onSelectWorkspaceProject?: (id: string) => void;
+  onCreateWorkspaceProject?: (input: CreateWorkspaceProjectInput) => void;
 };
 
 /** Las filas del riel: los tramos de tareas, su rótulo, el clon en curso y cada grupo. */

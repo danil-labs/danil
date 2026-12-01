@@ -137,10 +137,10 @@ export const bootByFolder = async (environment, version, responses = RESPONSES) 
   return app;
 };
 
-/** El buscador global, abierto desde la lupa de la franja y con `texto` escrito. */
+/** El buscador global, abierto desde la lupa de la cabecera del riel y con `texto` escrito. */
 export async function searchWindow(app, textValue) {
   const doc = app.w.document;
-  if (!doc.querySelector("[data-global-search]")) doc.querySelector("[data-title-bar] [data-global-search-open]").click();
+  if (!doc.querySelector("[data-global-search]")) doc.querySelector("[data-sidebar-header] [data-global-search-open]").click();
   await sleep(80);
   const inputField = doc.querySelector('[data-global-search] input[role="combobox"]');
   inputField.value = textValue;
@@ -159,7 +159,9 @@ export async function openFromSearch(app, textValue, id) {
 /** Añadir un proyecto se abre desde el selector de la caja de una tarea nueva. */
 export async function openAddProject(app) {
   const doc = app.w.document;
-  doc.querySelector('button[aria-label="Nueva tarea"]').click();
+  doc.querySelector("[data-tasks-add]").click();
+  await sleep(50);
+  doc.querySelector("[data-add-menu-chat]").click();
   await sleep(50);
   doc.querySelector('button[aria-label="Proyecto"]').click();
   await sleep(50);

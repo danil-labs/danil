@@ -10,5 +10,8 @@ export function esDeCodigo(kind: string): boolean {
   return kind === "git";
 }
 
+/** Initial mode when opening AddWorkdir from the Tareas '+' menu. */
+export type AddWorkdirMode = "github" | "url" | "folder" | "empty";
+
 /** Por dónde abre el diálogo cuando se pide desde el menú «Nueva carpeta» del riel. */
-export type InicioDeCarpeta = "carpeta" | "vacia" | "clonar";
+export type InicioDeCarpeta = "carpeta" | "vacia" | "clonar" | AddWorkdirMode;

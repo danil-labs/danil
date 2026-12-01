@@ -11,7 +11,7 @@ test('Desk mounts tasks and engine attention without querying the messaging sess
     list_workspace_attention: [{ workspace: 'w', tasks: [{ session: 't1', project: 'p1', state: 'unseen' }] }],
     service_poll: { cursor: 0, runtime: 'fixture', reset: false },
   });
-  assert.ok(app.w.document.querySelector('[data-title-bar]'));
+  assert.ok(app.w.document.querySelector('[data-sidebar-header]'));
   assert.ok(app.commands.includes('list_workspace_attention'), 'engine task attention remains mounted');
   assert.ok(!app.commands.some(command => /agents_session_status|agents_bff_fetch/.test(command)), app.commands.join(', '));
   assert.equal(app.w.document.querySelector('[data-attention-feature],[data-broadcasts],[data-inbox]'), null);

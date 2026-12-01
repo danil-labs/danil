@@ -114,9 +114,9 @@ await sleep(80);
 assert.equal(bubbleDocument.querySelector("[data-global-search]"), null, "Escape cierra el buscador");
 assert.ok(railRows().includes("s-task") && railRows().includes("s-plain"), "el riel sigue con la lista entera");
 
-// Los agentes están en el dock del pie: pulsar uno abre su chat, como su fila
-// de antes; el clic derecho ofrece ver sus tareas, que filtra la lista.
-const dock = () => bubbleDocument.querySelector('[role="group"][aria-label="Agentes"]');
+// Los Danil Bots están en su banda arriba de Proyectos: pulsar uno abre su chat;
+// el clic derecho ofrece ver sus tareas, que filtra la lista.
+const dock = () => bubbleDocument.querySelector('[role="group"][aria-label="Danil Bots"]');
 for (let i = 0; i < 80 && !dock(); i++) await sleep(25);
 const faceOf = (nameText) => [...(dock()?.querySelectorAll("[data-dock-agent]") ?? [])].find((b) => b.getAttribute("aria-label").startsWith(nameText));
 assert.ok(faceOf("Holmes"), "el dock enseña a Holmes");

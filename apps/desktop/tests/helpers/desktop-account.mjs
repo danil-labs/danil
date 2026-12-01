@@ -170,7 +170,9 @@ export function localNewTask(doc) {
 
 export async function newTask(app) {
   const doc = app.w.document;
-  [...doc.querySelectorAll("button")].find((b) => b.textContent?.trim().startsWith("Nueva tarea"))?.click();
+  doc.querySelector("[data-tasks-add]")?.click();
+  await sleep(80);
+  doc.querySelector("[data-add-menu-chat]")?.click();
   await sleep(300);
   doc.querySelector('button[aria-label="Proyecto"]').click();
   // Inside the picker: the sidebar has its own «P1» button too (the folder's group).

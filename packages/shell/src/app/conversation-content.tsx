@@ -22,6 +22,7 @@ import type { createUsage } from "../shell/usage";
 import { createFreeRouterConsent } from "./chatSlots";
 import { TaskFilesCard, VistaDeProyecto } from "./lazy-screens";
 
+
 export type CeldasDeContenidoDeps = {
   PanelDeChat: (pp: { sesion: string | null; proyecto?: string | null; soloLectura?: boolean; inline?: boolean }) => JSX.Element;
   abrirSesion: (proyecto: string, id: string, propagateError?: boolean) => Promise<void>;
@@ -142,7 +143,7 @@ export function createCeldasDeContenido(deps: CeldasDeContenidoDeps) {
           </div>
         </Show>
 
-        {/* Un plugin del riel (p. ej. Mensajería) ocupa la vista principal en su `<iframe>`. */}
+        {/* El Inbox (el plugin de mensajería) ocupa la vista principal en su `<iframe>`. */}
         <Show when={plugin()} keyed>
           {(pl) => (
             <div class="col-start-1 row-start-1 flex min-h-0 min-w-0 flex-col overflow-hidden" data-active-view="plugin">

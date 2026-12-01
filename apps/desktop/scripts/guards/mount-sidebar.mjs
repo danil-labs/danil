@@ -341,11 +341,17 @@ for (const collapsed of [false, true]) {
     await sleep(50);
   }
   assert.equal(newTaskClick.w.document.querySelector('[data-sesion="s1"]')?.getAttribute("aria-current"), "true");
-  if (collapsed) newTaskClick.w.document.querySelector('button[aria-label="Ocultar el historial"]').click();
-  await sleep(50);
-  newTaskClick.w.document.querySelector('button[aria-label="Nueva tarea"]').click();
-  await sleep(50);
-  assert.equal(newTaskRequests, collapsed ? 2 : 1, "the tooltip must preserve the new-task click exactly once");
+  if (collapsed) {
+    newTaskClick.w.document.querySelector('button[aria-label="Ocultar el historial"]').click();
+    await sleep(60);
+    newTaskClick.w.document.querySelector("[data-sidebar-tasks-trigger]").click();
+    await sleep(80);
+  }
+  newTaskClick.w.document.querySelector("[data-tasks-add]").click();
+  await sleep(60);
+  newTaskClick.w.document.querySelector("[data-add-menu-chat]").click();
+  await sleep(60);
+  assert.equal(newTaskRequests, collapsed ? 2 : 1, "the Tareas '+' menu starts a standalone chat exactly once");
   assert.equal(newTaskClick.w.document.querySelector('[data-sesion="s1"]')?.getAttribute("aria-current") ?? null, null);
   assert.ok(newTaskClick.w.document.querySelector("textarea"));
   // La caja flota: sin agente también va centrada mientras el hilo está vacío.
@@ -430,7 +436,7 @@ await sleep(80);
 assert.equal(controlsDoc.querySelector('[data-sesion="recent"]'), savedTaskRow);
 controlsDoc.querySelector('[data-destino="p1"] button[aria-haspopup="menu"]').click();
 await sleep(50);
-[...controlsDoc.querySelectorAll('[role="menuitem"]')].find(item => item.textContent === "Nuevo agente").click();
+[...controlsDoc.querySelectorAll('[role="menuitem"]')].find(item => item.textContent === "Nuevo Danil Bot").click();
 await sleep(50);
 assert.match(controlsDoc.querySelector('[role="dialog"]').textContent, /Nuevo agente/);
 [...controlsDoc.querySelectorAll('[role="dialog"] button')].find(button => button.textContent === "Cancelar").click();

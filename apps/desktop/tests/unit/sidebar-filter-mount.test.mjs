@@ -1,7 +1,7 @@
 /**
- * El modal «Filtrar y agrupar» del riel izquierdo ofrece Carpetas, Agrupar
+ * El modal «Filtrar y agrupar» del riel izquierdo ofrece únicamente Agrupar
  * (sin agrupar, por carpeta, por estado del código y, con varias máquinas,
- * por máquina) y Ordenar — sin sección «Agente» ni opción «Por agente».
+ * por máquina) y Ordenar — sin sección «Carpetas» ni «Agente» ni opción «Por agente».
  * Monta `dist/` con el IPC simulado.
  */
 import assert from "node:assert/strict";
@@ -54,8 +54,8 @@ async function until(check, ms = 4000) {
   return check();
 }
 
-test("«Filtrar y agrupar» omite por completo sección de agente y agrupación por agente", async (t) => {
-  const app = await boot("listo", "sidebar-filter-no-agent", responses);
+test("«Filtrar y agrupar» muestra solo Agrupar y Ordenar, sin Carpetas ni Agente", async (t) => {
+  const app = await boot("listo", "sidebar-filter-grouping-ordering-only", responses);
   t.after(() => app.w.dispatchEvent(new app.w.Event("pagehide")));
   const doc = app.w.document;
 
@@ -66,7 +66,7 @@ test("«Filtrar y agrupar» omite por completo sección de agente y agrupación 
   assert.ok(await until(() => doc.querySelector('[role="menu"][aria-label="Filtrar y agrupar"]')), "el menú Filtrar y agrupar abre");
   const menu = doc.querySelector('[role="menu"][aria-label="Filtrar y agrupar"]');
   const groups = [...menu.querySelectorAll('[role="group"]')].map((el) => el.getAttribute("aria-label"));
-  assert.deepEqual(groups, ["Carpetas", "Agrupar", "Ordenar"]);
+  assert.deepEqual(groups, ["Agrupar", "Ordenar"]);
 
   const groupSection = menu.querySelector('[role="group"][aria-label="Agrupar"]');
   const groupItems = [...groupSection.querySelectorAll('[role="menuitemradio"]')].map((el) => el.textContent?.trim() ?? "");
@@ -75,6 +75,14 @@ test("«Filtrar y agrupar» omite por completo sección de agente y agrupación 
   assert.ok(groupItems.some((label) => /Por carpeta/.test(label)), "conserva Por carpeta");
   assert.ok(groupItems.some((label) => /Por estado del código/.test(label)), "conserva Por estado del código");
 
+  const sortSection = menu.querySelector('[role="group"][aria-label="Ordenar"]');
+  const sortItems = [...sortSection.querySelectorAll('[role="menuitemradio"]')].map((el) => el.textContent?.trim() ?? "");
+  assert.ok(sortItems.some((label) => /Por fecha de creación/.test(label)), "conserva Por fecha de creación");
+  assert.ok(sortItems.some((label) => /Por actividad reciente/.test(label)), "conserva Por actividad reciente");
+  assert.ok(sortItems.some((label) => /Por estado/.test(label)), "conserva Por estado");
+
+  assert.equal(menu.querySelector('[role="group"][aria-label="Carpetas"]'), null, "no debe existir grupo Carpetas");
   assert.equal(menu.querySelector('[role="group"][aria-label="Agente"]'), null, "no debe existir grupo Agente");
+  assert.equal(/Carpeta A|Carpeta B/.test(menu.textContent ?? ""), false, "no deben listarse carpetas en el modal");
   assert.equal(/architect|tech-lead/.test(menu.textContent ?? ""), false, "no deben listarse nombres de agentes en el modal");
 });
