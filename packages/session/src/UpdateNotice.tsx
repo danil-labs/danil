@@ -2,7 +2,7 @@ import { onCleanup, onMount, Show } from "solid-js";
 import { t } from "../../ui/src/lib/i18n";
 import { Button } from "../../ui/src/Button";
 import { Toast, ToastPortal } from "../../ui/src/Toast";
-import { newBuild, setNewBuild, setUpdateNoticeReady } from "./update-state";
+import { newBuild, noticeMounted, setNewBuild } from "./update-state";
 import { platformFetch } from "../../platform-client/src/client.ts";
 
 /** How often an open tab asks whether a deploy changed the page. */
@@ -44,13 +44,13 @@ export function UpdateNotice() {
     if (document.visibilityState === "visible") void check();
   };
   onMount(() => {
-    setUpdateNoticeReady(true);
+    const unmounted = noticeMounted();
     const timer = setInterval(() => void check(), CHECK_EVERY);
     document.addEventListener("visibilitychange", visible);
     onCleanup(() => {
       clearInterval(timer);
       document.removeEventListener("visibilitychange", visible);
-      setUpdateNoticeReady(false);
+      unmounted();
     });
   });
 
