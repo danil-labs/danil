@@ -26,6 +26,10 @@ test("old settings ids open the entry and tab that now hold them", () => {
   assert.deepEqual(settingsTarget("fuentes"), { entry: "source-control", tab: "fuentes" });
   assert.deepEqual(settingsTarget("source-control"), { entry: "source-control", tab: null });
   assert.deepEqual(settingsTarget("plugins"), { entry: "connections", tab: "plugins" });
+  assert.deepEqual(settingsTarget("connectors"), { entry: "connections", tab: "connectors" });
+  assert.deepEqual(settingsTarget("drive"), { entry: "connections", tab: "connectors" });
+  assert.deepEqual(settingsTarget("cloudflare"), { entry: "connections", tab: "connectors" });
+  assert.equal(settingsTarget("zotero"), null);
   assert.deepEqual(settingsTarget("mcp"), { entry: "connections", tab: "operation" });
   assert.deepEqual(settingsTarget("memory"), { entry: "connections", tab: "operation" });
   assert.deepEqual(settingsTarget("conexiones"), { entry: "personal-ai-agent", tab: "external" });
@@ -76,7 +80,7 @@ test("ten flat entries in final order, personal-ai-agent separated from connecti
   assert.equal(securityIndex, accountIndex + 1);
   assert.deepEqual([...SETTINGS_ENTRIES[securityIndex].tabs], ["security"]);
   assert.ok(!(SETTINGS_ENTRIES[accountIndex].tabs as readonly string[]).includes("security"));
-  assert.deepEqual([...SETTINGS_ENTRIES[connectionsIndex].tabs], ["operation", "plugins"]);
+  assert.deepEqual([...SETTINGS_ENTRIES[connectionsIndex].tabs], ["connectors", "operation", "plugins"]);
   assert.equal(personalAgentIndex, connectionsIndex + 1);
   assert.deepEqual([...SETTINGS_ENTRIES[personalAgentIndex].tabs], ["external"]);
   assert.ok(maintenance && "footer" in maintenance && maintenance.footer === true);

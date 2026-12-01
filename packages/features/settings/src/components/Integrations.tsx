@@ -1,8 +1,5 @@
 import { listen } from "../../../../host/src/serviceEvents.ts";
-import FileText from "lucide-solid/icons/file-text";
-import MousePointerClick from "lucide-solid/icons/mouse-pointer-click";
 import { createEffect, createSignal, For, on, onCleanup, onMount, Show } from "solid-js";
-import { Dynamic } from "solid-js/web";
 import { isNoMachines, machineAvailability } from "../../../../host/src/platform";
 import { mb } from "../../../../ui/src/lib/format";
 import { t } from "../../../../ui/src/lib/i18n";
@@ -12,6 +9,7 @@ import { Button } from "../../../../ui/src/Button";
 import { Dialog, DialogContent, DialogTitle } from "../../../../ui/src/Dialog";
 import { asFailure, type Failure, FailureNote } from "../../../../ui/src/Failure";
 import { Toggle } from "../../../../ui/src/Toggle";
+import { MarcaPlugin } from "../../../../ui/src/toolMarks";
 import { SettingsRow, SettingsSection } from "../../../../ui/src/SettingsLayout";
 import { MachineRequiredState } from "./MachineRequiredNotice";
 
@@ -37,10 +35,8 @@ type Readiness = {
 };
 type IntegrationOperation = "install" | "update" | "enable" | "uninstall" | "check";
 
-const ICONOS = {
-  libreoffice: FileText,
-  "computer-use": MousePointerClick,
-} as const;
+/** Los plugins que se ofrecen en Configuración, en este orden. */
+const OFRECIDOS: readonly Plugin[] = ["libreoffice", "computer-use"];
 
 function label(id: Plugin) {
   if (id === "computer-use") return t("settings.integrations.computer_use.name");
@@ -153,7 +149,7 @@ export default function Integrations() {
         description={t("settings.integrations.description")}
       >
         <Show when={!isNoMachines()} fallback={<MachineRequiredState />}>
-        <For each={catalog()?.plugins.filter(({ id }) => Object.hasOwn(ICONOS, id))}>
+        <For each={OFRECIDOS.flatMap((id) => catalog()?.plugins.find((p) => p.id === id) ?? [])}>
           {(plugin) => (
             <SettingsRow
               lead={
@@ -161,7 +157,7 @@ export default function Integrations() {
                   class="grid size-10 shrink-0 place-items-center rounded-lg border border-border bg-surface-muted text-neutral-950"
                   aria-hidden="true"
                 >
-                  <Dynamic component={ICONOS[plugin.id]} size={22} />
+                  <MarcaPlugin id={plugin.id} size={22} />
                 </span>
               }
               label={label(plugin.id)}

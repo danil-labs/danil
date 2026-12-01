@@ -38,6 +38,8 @@ const Agents = lazy(() => import("../components/Agents"));
 
 const Maintenance = lazy(() => import("../components/Maintenance"));
 
+const Connectors = lazy(() => import("../components/Connectors"));
+
 /**
  * Configuración: entradas y pestañas definidas en `settings-entries.ts`.
  */
@@ -106,6 +108,7 @@ export const pestanasDe = (
       </Suspense>
     )),
     skills: tab("skills", () => t("settings.nav.skills"), () => <Skills />),
+    connectors: tab("connectors", () => t("settings.tab.connectors"), () => <SettingsPanel><Suspense fallback={null}><Connectors integraciones={integraciones} /></Suspense></SettingsPanel>),
     operation: tab("operation", () => t("settings.skills.tab_mcp"), () => <ConnectionsOperation maquinas={maquinas} />),
     plugins: tab("plugins", () => t("settings.tab.plugins"), () => <SettingsPanel><Integrations /></SettingsPanel>),
     external: cuenta ? tab("external", () => t("settings.entry.personal_ai_agent"), () => <Suspense fallback={null}><Connections /></Suspense>) : undefined,

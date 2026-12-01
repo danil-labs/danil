@@ -2,7 +2,7 @@ import { For, Show } from "solid-js";
 import { openExternal } from "../queries/engine-open";
 import { Button } from "../../../../ui/src/Button";
 import { cn } from "../../../../ui/src/lib/utils";
-import { MarcaProveedor } from "../../../../ui/src/icons";
+import { MarcaConector } from "../../../../ui/src/toolMarks";
 import { t } from "../../../../ui/src/lib/i18n";
 import { prosa } from "../../../../ui/src/lib/prose";
 import { Badge } from "../../../../ui/src/Badge";
@@ -80,7 +80,7 @@ export function createListaDeHerramientas(herramientas: ReturnType<typeof create
                   {/* Base propia, no `flex-1`: con base cero el nombre se
                       encogía hasta «F…» en vez de bajar el chip. */}
                   <span class="flex min-w-0 flex-[1_1_10rem] items-center gap-2 text-ui font-semibold">
-                    <MarcaProveedor id={formas[0].grupo} size={16} />
+                    <MarcaConector name={formas[0].name} mark={formas[0].grupo} size={16} />
                     <span class="truncate">{formas[0].name}</span>
                   </span>
                   {/* `active` rellena con `neutral-200`, el color de la
