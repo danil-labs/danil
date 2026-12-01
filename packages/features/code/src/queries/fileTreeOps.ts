@@ -1,10 +1,9 @@
 import { treeCreateFile, treeCreateFolder, treeDelete, treeRename } from "../queries";
 import { machineOf } from "../../../../host/src/machine";
-import { createSignal, onCleanup, onMount } from "solid-js";
+import { createSignal } from "solid-js";
 import { t } from "../../../../ui/src/lib/i18n";
 import { asFailure, type Failure } from "../../../../ui/src/Failure";
 import { avisarDeLosArboles } from "./refresh";
-import { conVistaTypst, esTypst, seguirPluginTypst } from "./typst";
 import type { Nodo } from "../model/tree";
 import { type ArbolProps, debajoDe, nombreDe, padreDe, type Tipo, unir } from "../model/fileTree";
 import type { CargaDelArbol } from "./fileTreeLoad";
@@ -16,27 +15,8 @@ export function createOperacionesDelArbol(props: ArbolProps, carga: CargaDelArbo
   // en la tarea que nace para eso (`crearSinTarea`).
   const editable = () => !props.preview;
   const creable = () => editable() || Boolean(props.crearSinTarea);
-  seguirPluginTypst();
-  const conOjo = (ruta: string) => !props.preview && conVistaTypst() && esTypst(ruta);
   const [seleccion, setSeleccion] = createSignal<{ ruta: string; tipo: Tipo } | null>(null);
 
-  // Un archivo que se abrió desde fuera del árbol (el doble clic en la vista de Typst) se enseña aquí.
-  onMount(() => {
-    const revelar = (e: Event) => {
-      const d = (e as CustomEvent<{ session: string; arbol: string; ruta: string }>).detail;
-      if (d.session !== props.session || d.arbol !== props.arbol) return;
-      const carpetas: string[] = [];
-      for (let p = padreDe(d.ruta); p; p = padreDe(p)) carpetas.push(p);
-      setBusca("");
-      setAbiertas(new Set([...abiertas(), ...carpetas]));
-      setSeleccion({ ruta: d.ruta, tipo: "archivo" });
-      requestAnimationFrame(() =>
-        document.querySelector(`[data-ruta="${CSS.escape(d.ruta)}"]`)?.scrollIntoView({ block: "nearest" }),
-      );
-    };
-    window.addEventListener("harness:revelar-en-arbol", revelar);
-    onCleanup(() => window.removeEventListener("harness:revelar-en-arbol", revelar));
-  });
   const [nuevo, setNuevo] = createSignal<{ padre: string; tipo: Tipo } | null>(null);
   const [renombrando, setRenombrando] = createSignal<string | null>(null);
   const [menu, setMenu] = createSignal<{
@@ -151,7 +131,7 @@ export function createOperacionesDelArbol(props: ArbolProps, carga: CargaDelArbo
 
 
   return {
-    editable, creable, conOjo, seleccion, setSeleccion, nuevo, setNuevo, renombrando, setRenombrando,
+    editable, creable, seleccion, setSeleccion, nuevo, setNuevo, renombrando, setRenombrando,
     menu, setMenu, falloOp, empezarNuevo, crear, empezarARenombrar, renombrar, borrar, comoSeRecupera,
     preguntaDeBorrado,
   };

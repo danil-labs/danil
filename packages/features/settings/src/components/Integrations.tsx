@@ -1,14 +1,12 @@
 import { listen } from "../../../../host/src/serviceEvents.ts";
 import FileText from "lucide-solid/icons/file-text";
-import FileType from "lucide-solid/icons/file-type";
 import MousePointerClick from "lucide-solid/icons/mouse-pointer-click";
-import Workflow from "lucide-solid/icons/workflow";
 import { createEffect, createSignal, For, on, onCleanup, onMount, Show } from "solid-js";
 import { Dynamic } from "solid-js/web";
 import { isNoMachines, machineAvailability } from "../../../../host/src/platform";
 import { mb } from "../../../../ui/src/lib/format";
 import { t } from "../../../../ui/src/lib/i18n";
-import { checkIntegration, installIntegration, listIntegrations, setIntegrationEnabled, typstLiveStop, uninstallIntegration, updateIntegration } from "../queries/engine-integrations";
+import { checkIntegration, installIntegration, listIntegrations, setIntegrationEnabled, uninstallIntegration, updateIntegration } from "../queries/engine-integrations";
 import { isMac } from "../../../../host/src/window";
 import { Button } from "../../../../ui/src/Button";
 import { Dialog, DialogContent, DialogTitle } from "../../../../ui/src/Dialog";
@@ -17,7 +15,7 @@ import { Toggle } from "../../../../ui/src/Toggle";
 import { SettingsRow, SettingsSection } from "../../../../ui/src/SettingsLayout";
 import { MachineRequiredState } from "./MachineRequiredNotice";
 
-type Plugin = "libreoffice" | "drawio" | "computer-use" | "typst";
+type Plugin = "libreoffice" | "computer-use";
 type IntegrationStatus = {
   id: Plugin;
   installed: boolean;
@@ -40,30 +38,22 @@ type Readiness = {
 type IntegrationOperation = "install" | "update" | "enable" | "uninstall" | "check";
 
 const ICONOS = {
-  drawio: Workflow,
   libreoffice: FileText,
   "computer-use": MousePointerClick,
-  typst: FileType,
 } as const;
 
 function label(id: Plugin) {
-  if (id === "drawio") return t("settings.integrations.drawio.name");
   if (id === "computer-use") return t("settings.integrations.computer_use.name");
-  if (id === "typst") return t("settings.integrations.typst.name");
   return t("settings.integrations.libreoffice.name");
 }
 
 function description(id: Plugin) {
-  if (id === "drawio") return t("settings.integrations.drawio.description");
   if (id === "computer-use") return t("settings.integrations.computer_use.description");
-  if (id === "typst") return t("settings.integrations.typst.description");
   return t("settings.integrations.libreoffice.description");
 }
 
 function scope(id: Plugin) {
-  if (id === "drawio") return t("settings.integrations.drawio.scope");
   if (id === "computer-use") return t("settings.integrations.computer_use.scope");
-  if (id === "typst") return t("settings.integrations.typst.scope");
   return t("settings.integrations.libreoffice.scope");
 }
 
@@ -116,9 +106,6 @@ export default function Integrations() {
     setBusy({ id, operation });
     setFailure(null);
     try {
-      // Un Tinymist vivo bloquea en Windows la carpeta que actualizar o desinstalar borra.
-      if (id === "typst" && (operation === "update" || operation === "uninstall"))
-        await typstLiveStop({ key: null, session: null }).catch(() => {});
       if (operation === "install") await installIntegration({ id });
       else if (operation === "update") await updateIntegration({ id });
       else if (operation === "uninstall") await uninstallIntegration({ id });
@@ -190,14 +177,8 @@ export default function Integrations() {
                   <Show when={!plugin.installed && plugin.id === "libreoffice"}>
                     {t("settings.integrations.libreoffice.size")}
                   </Show>
-                  <Show when={!plugin.installed && plugin.id === "drawio"}>
-                    {t("settings.integrations.drawio.size")}
-                  </Show>
                   <Show when={!plugin.installed && plugin.id === "computer-use"}>
                     {t("settings.integrations.computer_use.size")}
-                  </Show>
-                  <Show when={!plugin.installed && plugin.id === "typst"}>
-                    {t("settings.integrations.typst.size")}
                   </Show>
                   <Show when={pidePermisos(plugin) && readiness()?.id === plugin.id ? readiness() : null}>
                     {(state) => <span class="mt-1 block">{readinessNote(state())}</span>}

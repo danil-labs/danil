@@ -83,10 +83,6 @@ binary with its own terms (`TERMS.md`) and third-party notices
 agent CLIs, optional plugins) keep their own licenses and are not part of this
 repository.
 
-The draw.io viewer used by the chat is installed by the engine's `drawio`
-plugin, not bundled here: [draw.io](https://github.com/jgraph/drawio),
-Apache-2.0 © JGraph Ltd.
-
 ## This repository
 
 Licensed under the [Apache License 2.0](LICENSE). The license covers what is

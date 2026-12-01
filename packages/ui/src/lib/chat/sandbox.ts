@@ -42,7 +42,7 @@
 import { CSS_INLINE, inlineVisualStyles, JS_INLINE, type VisualTheme } from "./inlineVisual.ts";
 import { CSS_BASE, JS_RUNTIME } from "./sandbox-runtime.ts";
 
-/** Lo que comparten el artefacto y los visores MCP (draw.io y el proxy): nada sale del marco. */
+/** Lo que comparten el artefacto y los visores MCP (el proxy): nada sale del marco. */
 const CSP_BASE = [
   "default-src 'none'",
   "script-src 'unsafe-inline'",

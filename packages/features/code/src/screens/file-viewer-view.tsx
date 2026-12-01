@@ -17,7 +17,6 @@ import { CuerpoDeArchivo, SelectorDeDisposicion } from "../components/Changes";
 import { cargarEditor } from "../model/editorLoad";
 import { alternarAjuste, esAtajoDeAjuste } from "../../../../ui/src/lib/wrap";
 import PaginaEnVivo from "../components/PagePreview";
-import { consumirSalto } from "../queries/typst";
 import { type VisorProps, reparto, extension } from "./file-viewer-model";
 import { Divisor, Migas, BotonDeBarra, Previa, BarraDeEstado } from "./file-viewer-parts";
 import { CON_SU_APP, Cuerpo } from "./file-viewer-body";
@@ -26,21 +25,18 @@ import { type EstadoDelVisor } from "./file-viewer-state";
 import { type DisposicionDelVisor } from "./file-viewer-layout";
 import { type MarcasDelVisor } from "./file-viewer-marks";
 import { type LecturaDelVisor } from "./file-viewer-io";
-import { type TypstDelVisor } from "./file-viewer-typst";
 
 const EditorDeCodigo = lazy(cargarEditor);
-const VistaPreviaTypst = lazy(() => import("./TypstPreview"));
-const VistaTypstExportada = lazy(() => import("./TypstExportPreview"));
 
 /** Lo que pinta el visor de archivos con su estado: la barra, los avisos, el código y la vista previa. */
-export function vistaDelVisor(props: VisorProps, deps: EstadoDelVisor & DisposicionDelVisor & MarcasDelVisor & LecturaDelVisor & TypstDelVisor) {
+export function vistaDelVisor(props: VisorProps, deps: EstadoDelVisor & DisposicionDelVisor & MarcasDelVisor & LecturaDelVisor) {
   const {
     previa, contenido, diff, leyendo, comparando, fallo, borrador, setBorrador, guardando, desincronizado,
-    borrado, falloAfuera, hayCambios, deCodigo, editable, esTexto, sucio, textoActual, typst, vistaTypst,
-    typstExportado, guardaSolo, conPrevia, disposicion, ladoCodigo, ladoPrevia, elegir, marcas, irA,
-    irAlDiagnostico, partida, pagina, verCambios, mostrarCambios, alternarCambios, cursor, setCursor,
+    borrado, falloAfuera, hayCambios, deCodigo, editable, esTexto, sucio, textoActual,
+    conPrevia, disposicion, ladoCodigo, ladoPrevia, elegir,
+    partida, pagina, verCambios, mostrarCambios, alternarCambios, cursor, setCursor,
     lenguaje, guardar, conDescarga, canOpenExternal, bajando, bajar, openExternal, conEditor, leerParte, avance, archivoDelArbol,
-    pedirOffice, descartar, conGuardadoManual, textoDeLaPrevia, dondeTypst, mostrarEnLaVista,
+    pedirOffice, descartar, conGuardadoManual, textoDeLaPrevia,
   } = deps;
   let fila: HTMLDivElement | undefined;
 
@@ -53,9 +49,7 @@ export function vistaDelVisor(props: VisorProps, deps: EstadoDelVisor & Disposic
               title={
                 desincronizado()
                   ? t("code.file.save.over_agent")
-                  : guardaSolo() && editable()
-                    ? t("code.typst.autosave.title")
-                    : t("code.file.save.title")
+                  : t("code.file.save.title")
               }
               class="shrink-0 text-caption text-warning-strong"
             >
@@ -270,11 +264,6 @@ export function vistaDelVisor(props: VisorProps, deps: EstadoDelVisor & Disposic
                         onEscribir={text => { if (!props.readOnly) setBorrador(text); }}
                         onGuardar={() => void guardar()}
                         onCursor={(linea, columna) => setCursor({ linea, columna })}
-                        onClic={mostrarEnLaVista}
-                        marcas={marcas()}
-                        irA={irA()}
-                        onIdoA={consumirSalto}
-                        typst={typst() && editable() ? dondeTypst : undefined}
                       />
                     </Suspense>
                   </div>
@@ -288,62 +277,25 @@ export function vistaDelVisor(props: VisorProps, deps: EstadoDelVisor & Disposic
           <Divisor fila={() => fila} />
         </Show>
 
-        {/* Con «Código» la vista de Typst se esconde sin desmontarse: soltarla apagaría Tinymist y sus marcas. */}
-        <Show when={ladoPrevia() || vistaTypst()}>
+        <Show when={ladoPrevia()}>
           <div
             data-select-scope
             class={cn(
-              "min-h-0 min-w-0 flex-1 flex-col",
-              ladoPrevia() ? "flex" : "hidden",
-              !vistaTypst() && !typstExportado() && "overflow-y-auto",
+              "flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto",
               ladoCodigo() && "border-l border-border",
             )}
           >
             <Show
-              when={vistaTypst()}
-              fallback={
-                <Show
-                  when={!typstExportado()}
-                  fallback={
-                    <Suspense fallback={<p class="m-0 p-3 text-xs text-neutral-500">{t("code.file.opening")}</p>}>
-                      <VistaTypstExportada
-                        project={props.project}
-                        session={props.session}
-                        arbol={props.arbol}
-                        ruta={props.ruta}
-                        version={contenido()?.text ?? ""}
-                        onIrA={irAlDiagnostico}
-                        renderPdf={props.visores.pdf}
-                      />
-                    </Suspense>
-                  }
-                >
-                  <Show
-                    when={pagina()}
-                    fallback={<Previa texto={textoDeLaPrevia()} ruta={props.ruta} aSangre={deCodigo() !== false} visores={props.visores} />}
-                  >
-                    {(url) => <PaginaEnVivo url={url()} nombre={props.ruta} />}
-                  </Show>
-                </Show>
-              }
+              when={pagina()}
+              fallback={<Previa texto={textoDeLaPrevia()} ruta={props.ruta} aSangre={deCodigo() !== false} visores={props.visores} />}
             >
-              <Suspense fallback={<p class="m-0 p-3 text-xs text-neutral-500">{t("code.file.opening")}</p>}>
-                <VistaPreviaTypst
-                  project={props.project}
-                  session={props.session}
-                  arbol={props.arbol}
-                  ruta={props.ruta}
-                  visible={props.visible && ladoPrevia()}
-                  onIrA={irAlDiagnostico}
-                />
-              </Suspense>
+              {(url) => <PaginaEnVivo url={url()} nombre={props.ruta} />}
             </Show>
           </div>
         </Show>
       </div>
 
-      {/* Con la vista de Typst la barra existe desde que abre la pestaña: aparecer al cargar encogería el hueco del PDF. */}
-      <Show when={esTexto() || vistaTypst()}>
+      <Show when={esTexto()}>
         <BarraDeEstado
           cursor={ladoCodigo() && !mostrarCambios() && editable() ? cursor() : null}
           texto={textoActual()}

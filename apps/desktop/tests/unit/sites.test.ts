@@ -36,7 +36,7 @@ const { hayCapaEncima, huecoLibre, corta, suspendSiteLayers } = await import("..
 
 const body = dom.window.document.body;
 
-/** El hueco de una capa en la columna derecha, como el PDF de Typst. */
+/** El hueco de una capa en la columna derecha, como la vista de un sitio. */
 const HUECO = { x: 600, y: 40, width: 400, height: 700 };
 
 /** jsdom no maqueta: cada elemento dice el rectángulo que tendría en la ventana. */
@@ -100,7 +100,7 @@ test("un portal en otra columna no esconde la capa", async () => {
   // El menú de `/` del chat, a la izquierda del PDF.
   abrirPortal(40, 500, 400, 240);
   await asentar();
-  assert.equal(hayCapaEncima(HUECO), false, "escribir `/` en el chat escondía la vista de Typst");
+  assert.equal(hayCapaEncima(HUECO), false, "escribir `/` en el chat escondía la capa");
   assert.equal(hayCapaEncima({ x: 0, y: 0, width: 500, height: 800 }), true, "la capa de esa columna sí se esconde");
 });
 
@@ -159,7 +159,7 @@ test("un globo que asoma por el borde encoge la capa en vez de esconderla", asyn
   assert.deepEqual(
     huecoLibre(HUECO),
     { x: HUECO.x + 120, y: HUECO.y, width: HUECO.width - 120, height: HUECO.height },
-    "con la tarjeta abierta la vista previa de Typst desaparecía entera",
+    "con la tarjeta abierta la capa desaparecía entera",
   );
   globo.remove();
   await asentar();

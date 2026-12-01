@@ -338,13 +338,7 @@ function fileCommand(command, args) {
     }
     case "tree_show": return showFile(args.path);
     case "tree_read_part": return readPart(args);
-    // Sin Typst en el falso: el PDF de al lado hace de `dist/<principal>.pdf`.
-    case "tree_typst_export": {
-      const pdf = String(args.path).replace(/\.typ$/i, ".pdf");
-      return existsSync(join(FILES, pdf)) ? { pdf, diagnostics: [] } : { pdf: null, diagnostics: [{ severity: "error", path: args.path, line: 1, column: 1, message: "no compila en el falso" }] };
-    }
     case "tree_office_preview": throw { code: "command_failed", detail: "libreoffice_missing" };
-    case "list_integrations": return { plugins: [{ id: "typst", enabled: true }] };
     case "preview_file": return { rel: args.rel, ...showFile(relative(FILES, args.path)) };
   }
   return undefined;

@@ -214,7 +214,7 @@ export function createAttachmentsMount(deps: AttachmentsMountDeps) {
       window.removeEventListener("harness:sources", alCambiarMaterial),
     );
 
-    // Lo piden las vistas que necesitan un plugin: `DrawioMcpCanvas.tsx`.
+    // Lo piden las vistas que necesitan un plugin: `ProvidersView.tsx`.
     const alPedirAjustes = (e: Event) => {
       const panel = (e as CustomEvent<unknown>).detail;
       setSettings(typeof panel === "string" ? panel : "");

@@ -5,7 +5,7 @@ import { useLocalSearchParams } from "expo-router";
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { ActivityIndicator, Image, Platform, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { previewFile, taskTrees, treeBytes, treeFile, treeOfficePdf, treeTypstPdf, type TypstDiagnostic } from "../lib/engine";
+import { previewFile, taskTrees, treeBytes, treeFile, treeOfficePdf } from "../lib/engine";
 import { baseName, parentOf } from "../lib/files";
 import { fileKindOf, hasTwoSides, type FileKind } from "../lib/fileKinds";
 import { type Host } from "../lib/hosts";
@@ -111,7 +111,7 @@ export default function FileScreen() {
 
   // Vuelve a donde se abrió: el chat, o la carpeta de la lista de la que salió.
   const back = params.from === "chat" ? t("task.tools.chat") : parentOf(path) ? baseName(parentOf(path)) : t("task.files.title");
-  const subtitle = page && (kind === "pdf" || kind === "office" || (kind === "typst" && side === "view"))
+  const subtitle = page && (kind === "pdf" || kind === "office")
     ? t("task.files.page", { page: page.page, pages: page.pages })
     : parentOf(path) || undefined;
   const right = twoSides ? (
@@ -169,7 +169,7 @@ function bytesOf(content: TreeContent | FilePreview): { bytes: Uint8Array; mime:
 
 /**
  * El árbol y la ruta dentro de él. Una ruta del chat es absoluta en la máquina:
- * si cae en un árbol de la tarea se lee como los de la lista (con video, Typst,
+ * si cae en un árbol de la tarea se lee como los de la lista (con video,
  * Office y Compartir); si no, queda suelta y se lee con `preview_file`.
  */
 function useWhere(host: Host | undefined, params: { workspace: string; folder: string; id: string; path: string; tree?: string }) {
@@ -244,7 +244,6 @@ function Body({ host, params, tree, path, kind, side, content, loadBytes, onPage
   if (content === "error") return <Note>{t("task.files.error")}</Note>;
   if (content === null) return <Loading light={kind === "image"} />;
   const text = typeof content.text === "string" ? content.text : "";
-  if (kind === "typst" && side === "view" && tree) return <TypstView host={host} params={params} tree={tree} path={path} version={text} onPage={onPage} />;
   if (kind === "office" && tree) return <OfficeView host={host} params={params} tree={tree} path={path} onPage={onPage} />;
   if (content.kind === "image" && content.data_url) return <ZoomImage uri={content.data_url} label={baseName(path)} />;
   if (content.kind === "pdf" && content.pdf) return <PdfView base64={content.pdf} onPage={onPage} />;
@@ -339,37 +338,6 @@ function ZoomImage({ uri, label }: { uri: string; label: string }) {
   );
 }
 
-function TypstView({ host, params, tree, path, version, onPage }: {
-  host: Host;
-  params: { workspace: string; folder: string; id: string };
-  tree: string;
-  path: string;
-  version: string;
-  onPage: (page: number, pages: number) => void;
-}) {
-  const [state, setState] = useState<{ pdf: string | null; diagnostics: TypstDiagnostic[]; tooBig: boolean } | "error" | "missing" | null>(null);
-  useEffect(() => {
-    let live = true;
-    setState(null);
-    treeTypstPdf(host, params.workspace, params.folder, params.id, tree, path).then(
-      (value) => live && setState(value),
-      (error) => {
-        const detail = error && typeof error === "object" && "detail" in error ? String(error.detail) : "";
-        if (live) setState(detail.includes("plugin_not_enabled") ? "missing" : "error");
-      },
-    );
-    return () => {
-      live = false;
-    };
-  }, [host, params.workspace, params.folder, params.id, tree, path, version]);
-  if (state === null) return <Compiling />;
-  if (state === "missing") return <Note>{t("task.files.typst_missing")}</Note>;
-  if (state === "error") return <Note>{t("task.files.typst_failed")}</Note>;
-  if (state.pdf) return <PdfView base64={state.pdf} onPage={onPage} />;
-  if (state.tooBig) return <Note>{t("task.files.pdf_too_big")}</Note>;
-  return <Diagnostics list={state.diagnostics} />;
-}
-
 function Compiling() {
   const theme = useTheme();
   return (
@@ -377,25 +345,6 @@ function Compiling() {
       <ActivityIndicator color={theme.textMuted} />
       <Text style={{ color: theme.textMuted, fontSize: TEXT.label }}>{t("task.files.compiling")}</Text>
     </View>
-  );
-}
-
-function Diagnostics({ list }: { list: TypstDiagnostic[] }) {
-  const theme = useTheme();
-  const errors = list.filter((d) => d.severity === "error");
-  return (
-    <ScrollView contentContainerStyle={styles.page}>
-      <Text style={{ color: theme.error, fontWeight: "600", fontSize: TEXT.body, marginBottom: 8 }}>{t("task.files.typst_errors", { count: errors.length })}</Text>
-      {list.map((d, i) => (
-        <View key={i} style={{ flexDirection: "row", gap: 8, paddingVertical: 4 }}>
-          <Icon name={d.severity === "error" ? "circle-x" : "shield-alert"} size={14} color={d.severity === "error" ? theme.error : theme.warningStrong} />
-          <Text style={{ color: theme.text, fontSize: TEXT.label, flex: 1 }}>
-            {d.path && d.line ? <Text style={{ color: theme.textMuted }}>{`${d.path}:${d.line}  `}</Text> : null}
-            {d.message}
-          </Text>
-        </View>
-      ))}
-    </ScrollView>
   );
 }
 

@@ -22,7 +22,6 @@ export type { DeleteTarget };
 export default function DeleteTaskDialog(props: {
   target: DeleteTarget;
   dirty: (id: string) => string[];
-  prepare: (ids: string[]) => Promise<void>;
   lock: (ids: string[]) => void;
   isCurrent: () => boolean;
   onDeleted: (members: { project: string; id: string }[]) => void;
@@ -77,8 +76,7 @@ export default function DeleteTaskDialog(props: {
     setError("");
     props.lock(seen.members.map(member => props.target.panelId(member.id)));
     try {
-      await props.prepare(seen.members.map(member => props.target.panelId(member.id)));
-      // Preparing native viewers yields; editors may have changed in the meantime.
+      // The preview may have gone stale since it was shown; check it again before applying.
       if (preview() !== seen || invalid() || !props.isCurrent() || seen.members.some(member => !accepted(member) || dirty(member).length > 0)) {
         setError(t("projects.sessions.delete_buffers"));
         setShown(true);

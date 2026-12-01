@@ -9,6 +9,4 @@ export * from "./model/languages";
 export * from "./model/tree";
 export * from "./model/treeLoader";
 export * from "./model/trees";
-export * from "./model/typstLanguage";
-export * from "./model/typstScope";
 export * from "../../../ui/src/lib/workdirKind";

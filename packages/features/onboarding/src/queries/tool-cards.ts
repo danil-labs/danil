@@ -170,8 +170,5 @@ export const installIntegration = (id: string) =>
 export const setIntegrationEnabled = (id: string, workspace: string, enabled: boolean) =>
   callEngine("set_integration_enabled", { id, workspace, enabled });
 
-export const typstLiveStop = () =>
-  callEngine("typst_live_stop", { key: null, session: null });
-
 export const uninstallIntegration = (id: string) =>
   callEngine("uninstall_integration", { id });

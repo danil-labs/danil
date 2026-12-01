@@ -11,7 +11,6 @@ import {
   type AppView,
 } from "../queries";
 import { asFailure, type Failure, FailureNote } from "../../../../ui/src/Failure";
-import DrawioMcpCanvas from "./DrawioMcpCanvas";
 import ExcalidrawMcpCanvas from "./ExcalidrawMcpCanvas";
 import MessagingConnectCard from "./MessagingConnectCard";
 import MessagingMcpCard from "./MessagingMcpCard";
@@ -23,11 +22,6 @@ import { Pressable } from "../../../../ui/src/Pressable";
 /** Excalidraw guarda su dibujo en el checkpoint del servidor: su vista sigue viva. */
 function esExcalidraw(v: AppView, tool: string) {
   return v.resource_uri === "ui://excalidraw/mcp-app.html" && tool === "create_view";
-}
-
-/** draw.io pinta el XML de la llamada: no vuelve a hablar con el servidor. */
-function esDrawio(v: AppView) {
-  return v.resource_uri === "ui://drawio/mcp-app.html";
 }
 
 export default function McpAppView(props: { call: McpAppCall; workspaceId?: string | null }) {
@@ -64,7 +58,7 @@ export default function McpAppView(props: { call: McpAppCall; workspaceId?: stri
     disposed = true;
     void bridge?.close();
     const v = view();
-    if (v && !esExcalidraw(v, props.call.tool) && !esDrawio(v))
+    if (v && !esExcalidraw(v, props.call.tool))
       void closeMcpApp(v.connection_id);
   });
 
@@ -84,7 +78,6 @@ export default function McpAppView(props: { call: McpAppCall; workspaceId?: stri
         return;
       }
       setView(resource);
-      if (esDrawio(resource)) void closeMcpApp(resource.connection_id);
     } catch (error) {
       setFailure(asFailure(error));
     } finally {
@@ -152,10 +145,7 @@ export default function McpAppView(props: { call: McpAppCall; workspaceId?: stri
         <Show when={view() && esExcalidraw(view()!, props.call.tool)}>
           <ExcalidrawMcpCanvas call={props.call} connectionId={view()!.connection_id} />
         </Show>
-        <Show when={view() && esDrawio(view()!)}>
-          <DrawioMcpCanvas call={props.call} />
-        </Show>
-        <Show when={view() && !esExcalidraw(view()!, props.call.tool) && !esDrawio(view()!)}>
+        <Show when={view() && !esExcalidraw(view()!, props.call.tool)}>
           <iframe
             ref={frame}
             title={t("chat.mcp_app.title", { name: view()?.title || props.call.tool })}

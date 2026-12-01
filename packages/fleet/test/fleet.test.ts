@@ -815,7 +815,7 @@ test("branches and usage reopen from their saved slices without waking an off VM
 });
 
 test("opening a task of an off VM reads its tree, changes and previews without waking it", async () => {
-  const panel = ["tree_summary", "tree_changes", "tree_files", "tree_folder", "tree_show", "tree_diff", "tree_office_preview", "tree_typst_target", "session_worktree", "artifact_history", "attachment_preview", "office_preview"];
+  const panel = ["tree_summary", "tree_changes", "tree_files", "tree_folder", "tree_show", "tree_diff", "tree_office_preview", "session_worktree", "artifact_history", "attachment_preview", "office_preview"];
   for (const command of panel) assert.equal(classOf(command), "read", command);
   let wakes = 0;
   const off = setup({ cmp_vm: { state: "stopped" } }, [VM], { wake: async () => { wakes++; return true; } });

@@ -47,7 +47,6 @@ export type ResyncDeps = {
   setPermissions: ReturnType<typeof createThreadStream>["setPermissions"];
   settleTurn: ReturnType<typeof createAttachmentsMount>["settleTurn"];
   settlingTurns: ReturnType<typeof createThreadStream>["settlingTurns"];
-  soltarVistasHuerfanas: () => void;
   subtasks?: () => string[];
   tareaDelRiel: (id: string) => SenderTask | null;
   terminales: ReturnType<typeof createThreadStream>["terminales"];
@@ -59,7 +58,7 @@ export type ResyncDeps = {
 
 /** Movido tal cual de packages/shell/src/app/App.tsx (líneas 2197–2350, tarea 2.5). Lo que usaba del cuerpo de App llega por `deps`. */
 export function createResync(deps: ResyncDeps) {
-  const { activeView, applyPushed, asleep, conversationScope, createServiceStream, esDeLaAbierta, handoff, leerTarea, liveThreads, loadResult, machines, marcarViva, pendingStarts, project, recargarMaterial, releerTrasHueco, sessionId, setConnectionError, setDesdeDeTurno, setEnFondo, setError, setPermissions, settleTurn, settlingTurns, soltarVistasHuerfanas, subtasks, tareaDelRiel, terminales, threads, vivas, workspaceActivo, workspaceContext } = deps;
+  const { activeView, applyPushed, asleep, conversationScope, createServiceStream, esDeLaAbierta, handoff, leerTarea, liveThreads, loadResult, machines, marcarViva, pendingStarts, project, recargarMaterial, releerTrasHueco, sessionId, setConnectionError, setDesdeDeTurno, setEnFondo, setError, setPermissions, settleTurn, settlingTurns, subtasks, tareaDelRiel, terminales, threads, vivas, workspaceActivo, workspaceContext } = deps;
   const ponerTerminal: ResyncDeps["ponerTerminal"] = (...a: Parameters<ResyncDeps["ponerTerminal"]>) => deps.ponerTerminal(...a);
   const reponerGates: ResyncDeps["reponerGates"] = (...a: Parameters<ResyncDeps["reponerGates"]>) => deps.reponerGates(...a);
   /** `session_resync`: el turno en curso no cupo en el reenvío; se relee lo guardado y se conserva lo vivo. */
@@ -227,7 +226,5 @@ export function createResync(deps: ResyncDeps) {
   // cierre. Aquí es el primer instante en que se sabe que el documento es
   // nuevo. Ver `sites::site_sweep`.
   onMount(() => void callEngine("site_sweep").catch(() => {}));
-  // Lo mismo con los Tinymist de la vista de Typst: sin visor que los suelte, seguirían vivos.
-  onMount(soltarVistasHuerfanas);
   return { enviarFiltro, reconcileActiveTurns, reconcileSoon, releerUna, serviceStream };
 }

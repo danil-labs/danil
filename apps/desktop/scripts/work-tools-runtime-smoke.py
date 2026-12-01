@@ -104,8 +104,6 @@ def main():
             plugins = {item["id"]: item for item in invoke("list_integrations", {}, workspace)["plugins"]}
             if not plugins["computer-use"]["installed"] or plugins["computer-use"]["enabled"]:
                 raise RuntimeError("Cua must be installed and initially inactive")
-            if plugins.get("drawio", {}).get("installed"):
-                raise RuntimeError("draw.io is a plugin now; a fresh install must not have it")
             (lab / "tools").mkdir()
             tools = smoke.exercise(directory, target, lab / "tools", bare)
             if (store / "browser-navigation/active.json").exists():
@@ -149,7 +147,7 @@ def main():
                 subprocess.run(["/usr/bin/codesign", "--verify", "--deep", "--strict", "--verbose=2", str(args.app)],
                                check=True, timeout=300)
             print(json.dumps({"packaged_engine": str(engine), "tools": tools, "health": "check.json ok",
-                              "cua": "installed, inactive", "drawio": "not installed (plugin)",
+                              "cua": "installed, inactive",
                               "app_signature": "strict after use" if args.app else "not requested",
                               "public_clone": "passed" if args.clone else "not requested",
                               "browser": "activated; agent-browser opened a page" if args.browser else "not activated"}))
