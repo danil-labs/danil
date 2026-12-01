@@ -572,7 +572,7 @@ const steps = [
     root,
   ],
   [
-    "Left rail keeps Inbox, Danil Bots, Proyectos, Tareas '+' menu and 48px collapsed flyouts without TitleBar",
+    "Left rail keeps Inbox, Danil Bots, Proyectos, Tareas '+' menu and full 0px collapse without TitleBar",
     process.execPath,
     ["--test", "--test-force-exit", join(root, "tests/unit/rail-navigation-mount.test.mjs")],
     root,

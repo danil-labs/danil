@@ -161,7 +161,7 @@ d1.activeElement?.dispatchEvent(new soloApp.w.KeyboardEvent("keydown", { key: "E
 await sleep(150);
 assert.deepEqual(soloApp.failures, []);
 /**
- * Ocultar el riel colapsa a 48px manteniendo accesibles búsqueda y mostrar historial. En pantalla completa no hay semáforo.
+ * Ocultar el riel colapsa a 0px manteniendo accesibles búsqueda (⌘K) y mostrar historial. En pantalla completa no hay semáforo.
  */
 const collapsedApp = await boot("listo", "title-bar-collapsed", { ...TASK_AFTER_QUEUE,
   list_workspaces: () => structuredClone(singleWorkspace),
@@ -177,19 +177,20 @@ assert.equal(searchButton()?.getAttribute("aria-keyshortcuts"), "Meta+K", "la lu
 assert.equal(d2.querySelector("[data-traffic-light-pad]"), null, "en pantalla completa no reserva el semáforo");
 hideRail.click();
 await sleep(100);
-assert.equal(d2.querySelector('[data-side-column="left"]')?.style.width, "48px", "colapsado conserva el riel de iconos de 48px");
-assert.ok(searchButton(), "con el riel colapsado, la lupa sigue disponible");
+assert.equal(d2.querySelector('[data-side-column="left"]')?.style.width, "0px", "colapsado oculta el riel por completo a 0px");
+assert.equal(d2.querySelector("[data-collapsed-rail]"), null, "no deja segunda barra delgada al colapsar");
 collapsedApp.w.dispatchEvent(new collapsedApp.w.KeyboardEvent("keydown", { key: "k", code: "KeyK", metaKey: true, bubbles: true }));
 await sleep(100);
 assert.ok(d2.querySelector("[data-global-search]"), "⌘K abre el buscador");
 d2.querySelector('[data-global-search] input[role="combobox"]').dispatchEvent(new collapsedApp.w.KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
 await sleep(100);
 assert.equal(d2.querySelector("[data-global-search]"), null, "Escape lo cierra");
-assert.ok(d2.querySelector('[data-sidebar-header] button[aria-label="Mostrar el historial"]'), "con el riel colapsado, el botón lo expande");
+assert.ok(d2.querySelector('[data-workspace-column] button[aria-label="Mostrar el historial"]'), "con el riel colapsado, el botón en WorkspaceColumn lo expande");
 assert.equal(d2.querySelector("[data-window-branch]"), null, "sin título de ventana no se nombra ninguna build");
-d2.querySelector('button[aria-label="Mostrar el historial"]').click();
+d2.querySelector('[data-workspace-column] button[aria-label="Mostrar el historial"]').click();
 await sleep(100);
 assert.ok(d2.querySelector('button[aria-label="Ocultar el historial"]'));
+assert.ok(searchButton(), "al expandir vuelve la lupa en el encabezado del riel");
 assert.deepEqual(collapsedApp.failures, []);
 /**
  * En Windows los tres botones de la ventana viven al extremo derecho de la cabecera principal, una sola vez.

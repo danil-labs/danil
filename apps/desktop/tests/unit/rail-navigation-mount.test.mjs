@@ -93,17 +93,18 @@ test("expanded left rail removes TitleBar, keeps exact hierarchy, and wires Nuev
     assert.ok(doc.querySelector('[data-active-view="plugin"] [data-plugin-frame="messaging"]'), "clicking Inbox opens the messaging view");
     assert.equal(inbox.getAttribute("aria-current"), "page", "Inbox is marked as the current view");
 
-    // 4. Danil Bots section with up to 5 avatars + inline '+' + inline expansion.
+    // 4. Danil Bots vertical agent cards + single shared scroll container wrapping Bots, Proyectos, and Tareas.
     assert.match(bots.querySelector("[data-dock-header]")?.textContent ?? "", /Danil Bots/);
+    assert.ok(bots.querySelector("[data-dock-list]"), "Danil Bots renders vertical card list");
+    assert.equal(bots.querySelectorAll('[data-sidebar-card="agent"]').length, 2);
     assert.equal(bots.querySelectorAll("[data-dock-agent]").length, 2);
     assert.ok(bots.querySelector("[data-new-danil-bot]"));
-    bots.querySelector('button[aria-expanded="false"]')?.click();
-    await sleep(80);
-    assert.ok(bots.querySelector("[data-dock-panel]"), "Danil Bots expands inline");
-    assert.match(bots.querySelector("[data-dock-panel]")?.textContent ?? "", /QA Bot/);
-    assert.match(bots.querySelector("[data-dock-panel]")?.textContent ?? "", /Nuevo Danil Bot/);
-    bots.querySelector('button[aria-expanded="true"]')?.click();
-    await sleep(50);
+    const scrollContainers = doc.querySelectorAll("[data-arrastre-scroll]");
+    assert.equal(scrollContainers.length, 1, "single shared sidebar scroll container");
+    assert.ok(
+      scrollContainers[0].contains(bots) && scrollContainers[0].contains(projects) && scrollContainers[0].contains(tasks),
+      "Danil Bots, Proyectos, and Tareas share one scroll viewport",
+    );
 
     // 5. Proyectos section + New/Edit Project modal (icon/color/upload, searchable folders, NO bots) + Project chat.
     assert.ok(projects.querySelector("[data-sidebar-projects-empty]"));
@@ -234,8 +235,8 @@ test("expanded left rail removes TitleBar, keeps exact hierarchy, and wires Nuev
   }
 });
 
-test("collapsed rail stays persistent at 48px and opens Kobalte Portal flyouts for Danil Bots, Proyectos, and Tareas", async () => {
-  const app = await boot("listo", "rail-collapsed-flyouts", RAIL_RESPONSES);
+test("collapsed left rail collapses completely to 0px without a second thin rail and restores from WorkspaceColumn", async () => {
+  const app = await boot("listo", "rail-collapsed-zero", RAIL_RESPONSES);
   try {
     await sleep(250);
     const doc = app.w.document;
@@ -244,52 +245,19 @@ test("collapsed rail stays persistent at 48px and opens Kobalte Portal flyouts f
     await sleep(100);
 
     const sideColumn = doc.querySelector('[data-side-column="left"]');
-    assert.equal(sideColumn?.style.width, "48px", "collapsed left rail stays persistent at 48px");
-    assert.ok(doc.querySelector("[data-collapsed-rail]"));
-    assert.ok(doc.querySelector("[data-collapsed-rail] [data-sidebar-inbox] [data-inbox-dot]"), "collapsed Inbox shows 6px primary unread dot");
+    assert.equal(sideColumn?.style.width, "0px", "collapsed left rail collapses completely to 0px");
+    assert.equal(doc.querySelector("[data-collapsed-rail]"), null, "no second thin collapsed rail mounts");
+    assert.equal(doc.querySelector("[data-sidebar-header]"), null, "sidebar content unmounts when collapsed");
 
-    // Nueva tarea: a 34x34 SquarePen trigger (with its Tooltip), above Inbox.
-    const collapsedNew = doc.querySelector("[data-collapsed-rail] [data-sidebar-new-task]");
-    assert.ok(collapsedNew, "collapsed rail keeps a Nueva tarea trigger");
-    assert.ok(collapsedNew.className.includes("size-[34px]"), "Nueva tarea trigger is 34x34");
-    assert.equal(collapsedNew.getAttribute("aria-label"), "Nueva tarea");
-    assert.ok(collapsedNew.getAttribute("aria-keyshortcuts"));
-    assert.ok(collapsedNew.querySelector("svg"));
-    assert.equal(doc.querySelectorAll("[data-collapsed-rail] [data-sidebar-inbox]").length, 1, "collapsed rail has one Inbox trigger");
-    assert.equal(doc.querySelectorAll("[data-collapsed-rail] button").length, [...doc.querySelectorAll("[data-collapsed-rail] button")].filter((b) => !/Mensajería/.test(b.getAttribute("aria-label") ?? "")).length, "no Mensajería trigger");
-    const collapsedInbox = doc.querySelector("[data-collapsed-rail] [data-sidebar-inbox]");
-    assert.ok(collapsedNew.compareDocumentPosition(collapsedInbox) & app.w.Node.DOCUMENT_POSITION_FOLLOWING, "Nueva tarea sits above Inbox");
+    const expandBtn = doc.querySelector('[data-workspace-column] [data-sidebar-expand]');
+    assert.ok(expandBtn, "WorkspaceColumn shows expand button when sidebar is collapsed");
+    assert.equal(expandBtn.getAttribute("aria-label"), "Mostrar el historial");
 
-    // Danil Bots flyout (w-[248px]).
-    doc.querySelector("[data-sidebar-bots-trigger]")?.click();
+    expandBtn.click();
     await sleep(100);
-    const botsFlyout = doc.querySelector("[data-bots-flyout]");
-    assert.ok(botsFlyout, "Danil Bots flyout opens in Portal");
-    assert.ok(botsFlyout.className.includes("w-[248px]"));
-    assert.match(botsFlyout.textContent ?? "", /QA Bot/);
-    assert.ok(botsFlyout.querySelector("[data-flyout-new-bot]"));
-    doc.querySelector("[data-sidebar-bots-trigger]")?.click();
-    await sleep(60);
-
-    // Proyectos flyout (w-[256px]).
-    doc.querySelector("[data-sidebar-projects-trigger]")?.click();
-    await sleep(100);
-    const projectsFlyout = doc.querySelector("[data-projects-flyout]");
-    assert.ok(projectsFlyout, "Proyectos flyout opens in Portal");
-    assert.ok(projectsFlyout.className.includes("w-[256px]"));
-    assert.ok(projectsFlyout.querySelector("[data-flyout-new-project]"));
-    doc.querySelector("[data-sidebar-projects-trigger]")?.click();
-    await sleep(60);
-
-    // Tareas flyout (w-[288px]) with sticky header ('Tareas' + Filter + '+' Add) and task list.
-    doc.querySelector("[data-sidebar-tasks-trigger]")?.click();
-    await sleep(100);
-    const tasksFlyout = doc.querySelector("[data-tasks-flyout]");
-    assert.ok(tasksFlyout, "Tareas flyout opens in Portal");
-    assert.ok(tasksFlyout.className.includes("w-[288px]"));
-    assert.ok(tasksFlyout.querySelector("[data-tasks-flyout-header] [data-sidebar-filter]"));
-    assert.ok(tasksFlyout.querySelector("[data-tasks-flyout-header] [data-tasks-add]"));
-    assert.ok(tasksFlyout.querySelector('[data-sesion="s1"]'), "Tareas flyout lists tasks");
+    assert.notEqual(sideColumn?.style.width, "0px", "clicking expand restores sidebar width");
+    assert.ok(doc.querySelector('[data-sidebar-header] button[aria-label="Ocultar el historial"]'));
+    assert.equal(doc.querySelector('[data-workspace-column] [data-sidebar-expand]'), null);
 
     assert.deepEqual(app.failures, []);
   } finally {
@@ -306,7 +274,9 @@ test("macOS preserves traffic-light padding and Windows places WindowControls at
     assert.ok(doc.querySelector("[data-sidebar-header]")?.classList.contains("pl-[38px]"));
     doc.querySelector('button[aria-label="Ocultar el historial"]')?.click();
     await sleep(80);
-    assert.ok(doc.querySelector("[data-collapsed-rail] [data-traffic-light-pad]"));
+    assert.equal(doc.querySelector("[data-collapsed-rail]"), null);
+    assert.ok(doc.querySelector("[data-workspace-column] [data-traffic-light-pad]"));
+    assert.ok(doc.querySelector("[data-workspace-column] [data-sidebar-expand]"));
     assert.deepEqual(macApp.failures, []);
   } finally {
     macApp.w.close();

@@ -1,7 +1,7 @@
 import PanelLeftClose from "lucide-solid/icons/panel-left-close";
 import Search from "lucide-solid/icons/search";
 import SquarePen from "lucide-solid/icons/square-pen";
-import { createEffect, createMemo, createSignal, lazy, on, Show, Suspense } from "solid-js";
+import { createEffect, createMemo, createSignal, on, type Setter, Show } from "solid-js";
 import {
   createFullscreen,
   needsTrafficLightPadding,
@@ -37,8 +37,7 @@ export { createSidebar } from "./sidebar-state";
 
 const NewAgent = retryableLazy(() => import("../../../features/projects/src/screens/NewAgent"));
 
-// Fuera de la carga inicial: el riel colapsado y el alta de proyecto llegan bajo demanda.
-const CollapsedSidebarRail = lazy(() => import("./CollapsedSidebarRail"));
+// Fuera de la carga inicial: el alta de proyecto llega bajo demanda.
 const NewWorkspaceProjectDialog = retryableLazy(() => import("./NewWorkspaceProjectDialog"));
 
 function SidebarTasksSkeleton() {
@@ -63,26 +62,17 @@ function SidebarTasksSkeleton() {
 /**
  * Left navigation rail: utility top row, New task, and customizable sections
  * (Inbox, Danil Bots, Proyectos, Tareas, plus registered feature/plugin buttons).
- * Collapses to a persistent 48px icon rail with Kobalte Portal flyouts.
+ * Collapses completely to 0px while WorkspaceColumn keeps the expand trigger.
  */
 export default function Sidebar(props: SidebarProps) {
   const [creatingAgentIn, setCreatingAgentIn] = createSignal<{ id: string; name: string } | null>(null);
   const [creatingProject, setCreatingProject] = createSignal(false);
   const [localProjects, setLocalProjects] = createSignal<WorkspaceProjectItem[]>([]);
   const [localSelectedProject, setLocalSelectedProject] = createSignal<string | null>(null);
-  const [desplegado, setDesplegado] = createSignal(false);
   const apartarSemaforo = needsTrafficLightPadding(() => true, createFullscreen());
   const visibleSections = createMemo(() => resolvedRailSections().filter((section) => section.visible));
-
-  // Expanding the rail closes the collapsed tasks flyout.
-  createEffect(
-    on(
-      () => props.collapsed,
-      (c) => {
-        if (!c) setDesplegado(false);
-      },
-    ),
-  );
+  const noopSetDesplegado = ((value: boolean | ((prev: boolean) => boolean)) =>
+    typeof value === "function" ? value(false) : value) as Setter<boolean>;
 
   // Reset local placeholder workspace projects when switching workspaces.
   createEffect(
@@ -108,7 +98,7 @@ export default function Sidebar(props: SidebarProps) {
     return agentesDelDock().find((a) => a.name.toLowerCase() === lower)?.icon ?? null;
   };
   const { FilaDeClon, Grupo } = createFilas(props, tareas, {
-    setDesplegado,
+    setDesplegado: noopSetDesplegado,
     setCreatingAgentIn,
     agentName: nombreDeAgente,
     iconOf: iconoDeAgente,
@@ -186,7 +176,6 @@ export default function Sidebar(props: SidebarProps) {
 
   const nuevaTarea = () => {
     props.onNew();
-    setDesplegado(false);
   };
 
   const Lista = () => (
@@ -241,38 +230,7 @@ export default function Sidebar(props: SidebarProps) {
         class="h-full w-full min-w-0 grid-rows-[minmax(0,1fr)]"
         aria-label={t("shell.sidebar.label")}
       >
-        <Show
-          when={!props.collapsed}
-          fallback={
-            <Suspense fallback={<div class="h-full w-12" />}>
-              <CollapsedSidebarRail
-                trafficLightPad={apartarSemaforo()}
-                sections={visibleSections()}
-                searchOpen={Boolean(props.searchOpen)}
-                onToggle={props.onToggle}
-                onSearch={() => props.onSearch?.()}
-                onNewTask={nuevaTarea}
-                inboxActive={Boolean(props.inboxActive)}
-                inboxUnread={props.inboxUnread ?? 0}
-                onShowInbox={() => props.onShowInbox?.()}
-                botsProps={botsProps}
-                workspaceProjects={workspaceProjects()}
-                selectedWorkspaceProject={selectedWorkspaceProject()}
-                onSelectWorkspaceProject={selectWorkspaceProject}
-                onNewWorkspaceProject={() => setCreatingProject(true)}
-                tasksOpen={desplegado}
-                setTasksOpen={setDesplegado}
-                hasCurrentTask={Boolean(props.current)}
-                filter={filtro}
-                projects={props.projects}
-                onNewChat={() => props.onNuevaTareaEn("")}
-                onNewTaskIn={(id) => props.onNuevaTareaEn(id)}
-                onAddWorkdir={(mode) => props.onAddWorkdir?.(mode)}
-                renderTaskList={() => <Lista />}
-              />
-            </Suspense>
-          }
-        >
+        <Show when={!props.collapsed}>
           <SidebarContent class="gap-0 px-0 pt-0 pb-0">
             {/* Compact top utility row: workspace title + Customize sidebar + Global Search (⌘K) + Collapse toggle (⌘B) */}
             <div
@@ -339,24 +297,28 @@ export default function Sidebar(props: SidebarProps) {
               </SidebarMenu>
             </div>
 
-            <SidebarSections
-              sections={visibleSections()}
-              inboxActive={Boolean(props.inboxActive)}
-              inboxUnread={props.inboxUnread ?? 0}
-              onShowInbox={() => props.onShowInbox?.()}
-              botsProps={botsProps}
-              workspaceProjects={workspaceProjects()}
-              selectedWorkspaceProject={selectedWorkspaceProject()}
-              onSelectWorkspaceProject={selectWorkspaceProject}
-              onNewWorkspaceProject={() => setCreatingProject(true)}
-              filter={filtro}
-              projects={props.projects}
-              onNewChat={() => props.onNuevaTareaEn("")}
-              onNewTaskIn={(id) => props.onNuevaTareaEn(id)}
-              onAddWorkdir={(mode) => props.onAddWorkdir?.(mode)}
-              onAfterPluginActivate={() => setDesplegado(false)}
-              renderTaskList={() => <Lista />}
-            />
+            {/* Un solo viewport: agentes, proyectos y tareas se desplazan juntos.
+                El arrastre de tareas usa este mismo contenedor para el autoscroll. */}
+            <div class="flex min-h-0 min-w-0 flex-1 flex-col overflow-x-hidden overflow-y-auto" data-arrastre-scroll="">
+              <SidebarSections
+                sections={visibleSections()}
+                inboxActive={Boolean(props.inboxActive)}
+                inboxUnread={props.inboxUnread ?? 0}
+                onShowInbox={() => props.onShowInbox?.()}
+                botsProps={botsProps}
+                workspaceProjects={workspaceProjects()}
+                selectedWorkspaceProject={selectedWorkspaceProject()}
+                onSelectWorkspaceProject={selectWorkspaceProject}
+                onNewWorkspaceProject={() => setCreatingProject(true)}
+                filter={filtro}
+                projects={props.projects}
+                onNewChat={() => props.onNuevaTareaEn("")}
+                onNewTaskIn={(id) => props.onNuevaTareaEn(id)}
+                onAddWorkdir={(mode) => props.onAddWorkdir?.(mode)}
+                onAfterPluginActivate={() => {}}
+                renderTaskList={() => <Lista />}
+              />
+            </div>
           </SidebarContent>
         </Show>
       </SidebarShell>
