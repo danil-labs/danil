@@ -42,6 +42,9 @@ export type AgentDockProps = {
   onSeeAll: () => void;
   onNewAgent?: () => void;
   loading?: boolean;
+  /** When `RailSection` already renders the collapsible header and `+` button. */
+  embedded?: boolean;
+  searchOpen?: boolean;
 };
 
 /**
@@ -60,7 +63,16 @@ function useOrderedBots(props: Pick<AgentDockProps, "agents">) {
 
 export default function AgentDock(props: AgentDockProps) {
   const [menu, setMenu] = createSignal<string | null>(null);
+  const [query, setQuery] = createSignal("");
   const { label, bots } = useOrderedBots(props);
+  const filteredBots = createMemo(() => {
+    const list = bots();
+    const q = props.searchOpen ? query().trim().toLowerCase() : "";
+    if (!q) return list;
+    return list.filter((agent) =>
+      `${label(agent.name)} ${agent.name} ${agent.description ?? ""}`.toLowerCase().includes(q),
+    );
+  });
   /** La marca de su paquete («Danil Business»), solo para un paquete conocido. */
   const packageMark = (pkg: string | null | undefined) => {
     const key = packageMarkKey(pkg);
@@ -80,11 +92,30 @@ export default function AgentDock(props: AgentDockProps) {
   const destination = (name: string) => agentFolder(props.foldersOf(name).map((folder) => folder.id), props.currentFolder) ?? "";
 
   return (
-    <section role="group" aria-label={t("shell.agent_dock.title")} class="flex min-w-0 shrink-0 flex-col gap-1.5 px-2 pt-1.5 pb-1" data-sidebar-bots="" data-agent-dock="">
-      <div class="flex h-6 items-center gap-1" data-dock-header="">
-        <span class="text-caption font-medium text-neutral-500">{t("shell.agent_dock.team")}</span>
-        <Pressable class={cn(ICON_BUTTON, "ml-auto border-0")} data-new-danil-bot="" aria-label={t("projects.agents.new_open")} title={t("projects.agents.new_open")} disabled={!props.onNewAgent} onClick={() => props.onNewAgent?.()}><Plus size={14} aria-hidden="true" /></Pressable>
-      </div>
+    <div
+      role={props.embedded ? undefined : "group"}
+      aria-label={props.embedded ? undefined : t("shell.agent_dock.title")}
+      class={cn("flex min-w-0 shrink-0 flex-col gap-1.5", props.embedded ? "px-2 pb-1" : "px-2 pt-1.5 pb-1")}
+      data-sidebar-bots={props.embedded ? undefined : ""}
+      data-agent-dock=""
+    >
+      <Show when={!props.embedded}>
+        <div class="flex h-6 items-center gap-1" data-dock-header="">
+          <span class="text-caption font-medium text-neutral-500">{t("shell.agent_dock.team")}</span>
+          <Pressable class={cn(ICON_BUTTON, "ml-auto border-0")} data-new-danil-bot="" aria-label={t("projects.agents.new_open")} title={t("projects.agents.new_open")} disabled={!props.onNewAgent} onClick={() => props.onNewAgent?.()}><Plus size={14} aria-hidden="true" /></Pressable>
+        </div>
+      </Show>
+      <Show when={props.searchOpen}>
+        <input
+          type="search"
+          value={query()}
+          placeholder={t("chat.search.placeholder")}
+          aria-label={t("chat.search.placeholder")}
+          data-agent-dock-search=""
+          class="h-7 w-full min-w-0 rounded-md border border-border bg-surface px-2 text-caption text-neutral-950 placeholder:text-neutral-500 focus-visible:border-primary focus-visible:outline-none"
+          onInput={(event) => setQuery(event.currentTarget.value)}
+        />
+      </Show>
       <Show
         when={bots().length > 0 || props.loading}
         fallback={<p class="m-0 px-2 py-1 text-caption text-neutral-500">{t("shell.agent_dock.empty")}</p>}
@@ -117,7 +148,7 @@ export default function AgentDock(props: AgentDockProps) {
               }}
             >
               <div class="flex min-w-0 flex-col gap-1.5" data-dock-list="">
-                <KeyedList each={bots()} by={(agent) => agent.name}>
+                <KeyedList each={filteredBots()} by={(agent) => agent.name}>
                   {(agent) => (
                     <SidebarCard
                       data-sidebar-card="agent"
@@ -162,6 +193,6 @@ export default function AgentDock(props: AgentDockProps) {
           </ContextMenu>
         </Show>
       </Show>
-    </section>
+    </div>
   );
 }

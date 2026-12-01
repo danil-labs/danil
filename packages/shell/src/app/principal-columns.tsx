@@ -17,7 +17,7 @@ import { type AttentionStore } from "../../../features/projects/src/screens/work
 import { ConexionesMenu } from "../../../features/settings/src/screens/Tools";
 import { type Workspace } from "../../../features/settings/src/queries/workspaces-store";
 import { capabilities } from "../../../host/src/platform";
-import { sealFirstFreeWorkspace } from "../shell";
+import { resolveActiveWorkspaceName, sealFirstFreeWorkspace } from "../shell";
 import AppTools from "../shell/AppTools";
 import GlobalSearch from "../shell/GlobalSearch";
 import { type SearchFilter } from "../shell/GlobalSearch.tsx";
@@ -242,7 +242,7 @@ export function createColumnasDePrincipal(deps: ColumnasDePrincipalDeps) {
                 renombrarSesion(p, id, title)
               }
               onSettings={(panel) => setSettings(panel ?? "")}
-              workspaceName={workspaceActual()?.name ?? null}
+              workspaceName={resolveActiveWorkspaceName(workspaceActivo(), workspaceActual()?.name)}
               sidebarExtra={capabilities().sidebarExtra?.()}
               searchOpen={buscando() !== null}
               onSearch={() => setBuscando("all")}

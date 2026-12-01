@@ -21,7 +21,7 @@ import { coalesceSessionReturn as createSessionReturn } from "./session-return.t
 import { sessionSeedInputs, sessionSyncKey } from "./session-seeding.ts";
 import { createAddedSync } from "./workspace-added-sync.ts";
 import { ADDED_KEY, edgeAddedTransport, prefsAddedStore } from "./workspace-added-transport.ts";
-import { clearWorkspacePersonalPolicy, setWorkspacePersonalPolicy } from "../../../session/src/workspace-context.ts";
+import { activeWorkspaceContext, clearWorkspacePersonalPolicy, setWorkspacePersonalPolicy } from "../../../session/src/workspace-context.ts";
 import { sendIdentityMe } from "../../../platform-client/src/identity.ts";
 
 /** `role`: el de la persona en ese workspace, cuando el catálogo lo trae (`GET /v1/workspaces`). */
@@ -80,6 +80,37 @@ export function resolveActivePlatformContext(
       ? match.account
       : null;
   return { orgId, workspaceId: accountId };
+}
+
+/** Resuelve un nombre legible del workspace activo para la cabecera del riel (evitando mostrar el id interno cuando el motor no trae nombre). */
+export function resolveActiveWorkspaceName(
+  engineWorkspaceId: string | null | undefined,
+  engineName?: string | null,
+  contextId: string | null = activeWorkspaceContext(),
+): string | null {
+  const groups = sessionRailState()?.groups() ?? [];
+  const activeGroup =
+    (contextId ? groups.find((g) => g.context_id === contextId) : undefined) ??
+    (engineWorkspaceId
+      ? groups.find((g) => g.available?.some((w) => w.id === engineWorkspaceId))
+      : undefined) ??
+    groups[0];
+  const match = engineWorkspaceId
+    ? activeGroup?.available?.find((w) => w.id === engineWorkspaceId)
+    : undefined;
+  const isReadable = (candidate: string | null | undefined) => {
+    const trimmed = candidate?.trim();
+    return Boolean(trimmed && (!engineWorkspaceId || trimmed !== engineWorkspaceId));
+  };
+  if (isReadable(match?.name)) return match!.name.trim();
+  const free = activeGroup?.free;
+  if (engineWorkspaceId && free?.id === engineWorkspaceId && isReadable(free.name)) {
+    return free.name.trim();
+  }
+  if (isReadable(engineName)) return engineName!.trim();
+  const orgName = activeGroup?.org_name?.trim();
+  if (orgName) return orgName;
+  return match?.name?.trim() || engineName?.trim() || null;
 }
 
 function wire(hidden: () => ReadonlySet<string>, onSeeded: (ids: readonly string[]) => void, shown: () => readonly string[]) {

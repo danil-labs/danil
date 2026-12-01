@@ -5,76 +5,98 @@ import type {
   UpdateWorkspaceProjectInput,
   WorkspaceProject,
 } from "../../../platform-client/src/workspace-projects";
-import { Button } from "../../../ui/src/Button";
 import { t } from "../../../ui/src/lib/i18n";
+import type { Project } from "../../../ui/src/lib/model";
 import { ProjectIconBadge } from "../../../ui/src/ProjectIcon";
-import { SidebarMenu, SidebarMenuButton, SidebarMenuItem } from "../../../ui/src/sidebar";
+import { SidebarCard, SidebarCardAction } from "../../../ui/src/SidebarCard";
 
 export type WorkspaceProjectItem = WorkspaceProject;
 export type { CreateWorkspaceProjectInput, UpdateWorkspaceProjectInput };
 
-/** Expanded Proyectos rail section (placed below Danil Bots, above Tareas). */
+/**
+ * Collapsible Proyectos content placed below Danil Agents and above Tareas.
+ * Renders workspace projects and folder cards with plain borderless `+` actions.
+ */
 export function ProjectsSection(props: {
   projects: WorkspaceProjectItem[];
+  folders: readonly Project[];
   selectedId: string | null;
+  activeFolderId: string | null;
+  taskCountOf: (folderId: string) => number;
   onSelect: (id: string) => void;
-  onNew: () => void;
+  onOpenFolder: (folderId: string) => void;
+  onNewTaskIn: (folderId: string) => void;
 }) {
   return (
-    <section
-      aria-label={t("shell.sidebar.projects")}
-      data-sidebar-projects=""
-      class="shrink-0 border-t border-border pt-2"
+    <Show
+      when={props.projects.length > 0 || props.folders.length > 0}
+      fallback={
+        <p class="m-0 px-2 py-1 text-caption text-neutral-500" data-sidebar-projects-empty="">
+          {t("shell.sidebar.projects_empty")}
+        </p>
+      }
     >
-      <div class="flex h-7 items-center gap-1 px-2">
-        <span class="text-caption font-medium text-neutral-500">{t("shell.sidebar.projects")}</span>
-        <Button
-          variant="ghost"
-          size="icon"
-          class="ml-auto size-6 shrink-0 text-neutral-500"
-          data-new-workspace-project=""
-          aria-label={t("shell.sidebar.projects_new")}
-          title={t("shell.sidebar.projects_new")}
-          onClick={() => props.onNew()}
-        >
-          <Plus size={14} aria-hidden="true" />
-        </Button>
-      </div>
-      <Show
-        when={props.projects.length > 0}
-        fallback={
-          <p class="m-0 px-2 py-1 text-caption text-neutral-500" data-sidebar-projects-empty="">
-            {t("shell.sidebar.projects_empty")}
-          </p>
-        }
-      >
-        <SidebarMenu class="px-1">
-          <For each={props.projects}>
-            {(item) => (
-              <SidebarMenuItem>
-                <SidebarMenuButton
-                  data-workspace-project={item.id}
-                  isActive={props.selectedId === item.id}
+      <div class="flex min-w-0 flex-col gap-1.5 px-2 pb-1" data-projects-dock="">
+        <For each={props.projects}>
+          {(item) => (
+            <SidebarCard
+              data-sidebar-card="project"
+              data-workspace-project={item.id}
+              active={props.selectedId === item.id}
+              leading={
+                <ProjectIconBadge
+                  icon={item.icon}
+                  color={item.color}
+                  iconImage={item.iconImage}
+                  size={20}
+                />
+              }
+              title={item.name}
+              subtitle={
+                item.folderIds.length > 0
+                  ? t("shell.sidebar.projects_folders_selected", { count: item.folderIds.length })
+                  : undefined
+              }
+              ariaLabel={item.name}
+              onClick={() => props.onSelect(item.id)}
+              trailing={
+                <SidebarCardAction
+                  ariaLabel={item.name}
+                  title={item.name}
                   onClick={() => props.onSelect(item.id)}
                 >
-                  <ProjectIconBadge
-                    icon={item.icon}
-                    color={item.color}
-                    iconImage={item.iconImage}
-                    size={18}
-                  />
-                  <span>{item.name}</span>
-                  <Show when={item.folderIds.length > 0}>
-                    <span class="ui-sidebar-menu-badge text-2xs text-neutral-500 tabular-nums">
-                      {item.folderIds.length}
-                    </span>
-                  </Show>
-                </SidebarMenuButton>
-              </SidebarMenuItem>
-            )}
-          </For>
-        </SidebarMenu>
-      </Show>
-    </section>
+                  <Plus size={14} aria-hidden="true" />
+                </SidebarCardAction>
+              }
+            />
+          )}
+        </For>
+        <For each={props.folders}>
+          {(folder) => {
+            const count = () => props.taskCountOf(folder.id);
+            return (
+              <SidebarCard
+                data-sidebar-card="project"
+                data-sidebar-project={folder.id}
+                active={props.activeFolderId === folder.id}
+                title={folder.name}
+                subtitle={count() > 0 ? `${count()} ${t("shell.sidebar.tasks").toLowerCase()}` : undefined}
+                ariaLabel={folder.name}
+                onClick={() => props.onOpenFolder(folder.id)}
+                trailing={
+                  <SidebarCardAction
+                    ariaLabel={t("shell.sidebar.new_task_in", { name: folder.name })}
+                    title={t("shell.sidebar.new_task_in", { name: folder.name })}
+                    onClick={() => props.onNewTaskIn(folder.id)}
+                  >
+                    <Plus size={14} aria-hidden="true" />
+                  </SidebarCardAction>
+                }
+              />
+            );
+          }}
+        </For>
+      </div>
+    </Show>
   );
 }

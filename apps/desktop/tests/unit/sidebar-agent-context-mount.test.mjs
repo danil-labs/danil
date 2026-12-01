@@ -47,8 +47,13 @@ test("«Tus agentes»: workspace only without a project; folder A's repo «venta
     doc.querySelector(`[data-folder-group="${folder}"] [data-folder-open]`).click();
   };
 
-  // Las caras de los Danil Bots llevan el nivel de cada agente.
-  assert.ok(await until(() => faces().length), "the agents section renders");
+  // La sección «Danil Agents» del riel puede arrancar plegada: se despliega para leer el nivel de cada tarjeta.
+  assert.ok(await until(() => faces().length || doc.querySelector("[data-dock-agent-pill]")), "the agents section renders");
+  if (!faces().length) {
+    const toggle = doc.querySelector('[data-rail-section-toggle="agents"][aria-expanded="false"]');
+    assert.ok(toggle, "the agents section has its toggle");
+    toggle.click();
+  }
   assert.ok(await until(() => shown().includes("mio:workspace")), `the dock loads: ${shown()}`);
   assert.deepEqual(shown(), ["mio:workspace", "ventas:workspace"], "without a project only workspace agents (no repo agent of any folder)");
   assert.equal(working("ventas"), false, "what A says about «ventas» is its repo agent, not the workspace one");
