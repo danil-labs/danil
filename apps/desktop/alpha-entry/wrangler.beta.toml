@@ -9,12 +9,8 @@ preview_urls = false
 pattern = "beta.danil.ai"
 custom_domain = true
 
-[[routes]]
-pattern = "app.danil.ai"
-custom_domain = true
-
 [vars]
-ENTRY_HOST = "beta.danil.ai,app.danil.ai"
+ENTRY_HOST = "beta.danil.ai"
 
 [assets]
 directory = "../dist-web"
