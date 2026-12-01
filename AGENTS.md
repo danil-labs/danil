@@ -131,19 +131,16 @@ crudos 65, R12 0, qjsx 0, dup 56, anyb 2.
   [docs/API.md](docs/API.md#rutas-v1-escritas-fuera-de-platform-client-deuda-restante-de-r11--34).
 - No hay `createPlatformClient` ni `usePlatform()`: las features importan las funciones de dominio
   de `platform-client` desde sus `queries/`. Un cliente único por app es **propuesta** (R2 y R11).
-- Beta es el Worker `danil-web-beta` (`apps/desktop/alpha-entry/wrangler.beta.toml`), con los dominios
-  `beta.danil.ai` y `app.danil.ai`. Se publica **sola** desde la rama `deploy/beta` con Workers Builds de
-  Cloudflare: se fusiona `dev` → `deploy/beta` por PR y unos 4 min después hay una versión nueva (PR #1338 →
-  `15daa6e5`, PR #1339 → `c2dae6d0`, 2026-11-30, con los mismos chunks que un `web:build && web:phone` local del
-  mismo árbol). La configuración de Workers Builds vive en Cloudflare, no en este repo. Las versiones de Workers
-  Builds salen sin mensaje en `wrangler deployments list --config wrangler.beta.toml`; las manuales llevan uno.
-- `~/work/move/deploy-beta.sh` ya no existe en las VMs de agentes. Si a los ~5 min no apareció la versión, se
-  despliega a mano: construir como producción desde `apps/desktop`
-  (`export DANIL_WEB_API_ORIGIN=https://edge.danil.ai TERMINUS_WEB_BASE=/ DANIL_WEB_PHONE=1; pnpm web:build && pnpm web:phone`;
-  sin `TERMINUS_WEB_BASE=/` los assets quedan en `/terminus/` y sin `web:phone` sale sin `/m`) y, desde
-  `apps/desktop/alpha-entry`, `wrangler deploy --config wrangler.beta.toml --message "…"`. El árbol construido tiene
-  que ser igual a `origin/deploy/beta`: un despliegue manual de otro árbol pisa lo de los demás frentes. Antes, anota
-  la versión vigente (`wrangler deployments status`) para saber qué reemplazas.
+- La web se divide en **tres ambientes independientes en Cloudflare** (cada uno con su Worker y dominio propios; no comparten dominio):
+
+  | Ambiente | Dominio | Worker | Config | Rama / Origen | Uso y regla |
+  |---|---|---|---|---|---|
+  | **Producción final** | `app.danil.ai` | `danil-web-app` | `apps/desktop/alpha-entry/wrangler.app.toml` | `main` (Workers Builds automático) | Producción final. Nunca tocar con deploys automáticos o de prueba |
+  | **Integración (`dev`)** | `alfa.danil.ai` | `danil-web-alfa` | `apps/desktop/alpha-entry/wrangler.alfa.toml` | `dev` (Workers Builds automático) | Seguimiento continuo de `dev`. Nunca tocar con deploys automáticos de prueba fuera de `dev` |
+  | **Beta / Pruebas automáticas** | `beta.danil.ai` | `danil-web-beta` | `apps/desktop/alpha-entry/wrangler.beta.toml` | `deploy/beta` (Workers Builds) o deploys automáticos/de prueba | **Único destino permitido** para cualquier deploy automático o de prueba hecho por agentes o desarrolladores |
+
+  **Regla obligatoria de despliegue automático/de prueba:** todo deploy automático o de prueba debe ir exclusivamente a **`beta.danil.ai`** (`danil-web-beta` / `apps/desktop/alpha-entry/wrangler.beta.toml`) y **nunca tocar `alfa.danil.ai` ni `app.danil.ai`**. La configuración de Workers Builds vive en Cloudflare; sus versiones salen sin mensaje en `wrangler deployments list`, las manuales llevan uno.
+- `~/work/move/deploy-beta.sh` ya no existe en las VMs de agentes. Para compilar como web/producción desde `apps/desktop` (`export DANIL_WEB_API_ORIGIN=https://edge.danil.ai TERMINUS_WEB_BASE=/ DANIL_WEB_PHONE=1; pnpm web:build && pnpm web:phone`; sin `TERMINUS_WEB_BASE=/` los assets quedan en `/terminus/` y sin `web:phone` sale sin `/m`) y desplegar manualmente un ambiente específico desde `apps/desktop/alpha-entry`, usa `wrangler deploy --config <wrangler.{beta|alfa|app}.toml> --message "…"` respetando el aislamiento anterior: un agente nunca despliega en `app.danil.ai` ni `alfa.danil.ai` fuera del flujo automático de su rama (`main` / `dev`). Antes, anota la versión vigente (`wrangler deployments status`) para saber qué reemplazas.
 
 ## Product names
 
@@ -221,6 +218,10 @@ the pnpm workspace: it installs with npm from its own folder.
 
 - Desplegar Danil web es independiente de publicar desktop. Una petición de
   «desplegar» o «merge and deploy» se refiere a web; no autoriza publicar desktop.
+- Todo deploy automático o de prueba de la web debe dirigirse **únicamente a `beta.danil.ai`**
+  (`danil-web-beta`, `apps/desktop/alpha-entry/wrangler.beta.toml`) y **nunca tocar
+  `alfa.danil.ai`** (integración `dev`, Worker `danil-web-alfa`) **ni `app.danil.ai`**
+  (producción final `main`, Worker `danil-web-app`).
 - Toda publicación de desktop, tanto pre-release como release, requiere
   confirmación explícita del desarrollador para esa publicación antes de
   disparar builds de distribución o flujos de publicación. Preparar cambios,
