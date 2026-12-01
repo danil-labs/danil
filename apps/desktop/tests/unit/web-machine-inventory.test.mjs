@@ -107,7 +107,7 @@ for (const [status, code] of [[401, null], [403, null], [404, null], [501, null]
   assert.ok(await until(() => reads() > before)); await sleep(150);
   assert.deepEqual(await app.w.__TAURI_INTERNALS__.invoke("machine_list"), [], "una respuesta definitiva no conserva máquinas revocadas");
   // W4 (plan web varias sesiones): un 401 de un contexto deja sus máquinas fuera y la ventana abierta; solo la cookie muerta la cierra.
-  if (status === 401) assert.ok(app.w.document.querySelector('[data-tira]'), "un contexto vencido no desmonta la ventana");
+  if (status === 401) assert.ok(app.w.document.querySelector('[data-sidebar-header]'), "un contexto vencido no desmonta la ventana");
   else assert.ok(app.w.document.querySelector('[data-machines-unavailable]'), "la falta de acceso o de servicio es visible");
   assert.deepEqual(app.failures, []);
 });

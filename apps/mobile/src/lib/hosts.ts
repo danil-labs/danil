@@ -98,17 +98,13 @@ export const WAKES_FIRST: ReadonlySet<string> = new Set([
   "rename_session",
   "set_task_archived",
   "finish_task",
+  "prepare_session_continuation",
   "guardar_imagen_pegada",
   "guardar_adjunto",
   "prepare_attachments",
   "add_account",
   "remove_account",
-  // Los espacios y Mantener despierta (UI nueva). La previa de eliminar también:
-  // es el primer paso de borrar y sin ella no hay `seen` que mandar.
-  "create_space",
-  "rename_space",
-  "space_delete_preview",
-  "delete_space",
+  // Mantener despierta (UI nueva).
   "set_keep_awake",
 ]);
 

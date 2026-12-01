@@ -69,6 +69,7 @@ const ARBOLES = [WEB].filter((d) => existsSync(d));
  * normal: el registro es la lista de lo que la app hace, no de lo que podría.
  */
 const SIN_INTERFAZ = {
+  set_agent_avatar: "obsoleto: el motor responde `deprecated_use_agent_icon` y lo retira del contrato con el siguiente release; el ícono es `set_agent_icon`",
   ...Object.fromEntries([
     "free_router_binding", "prove_free_router_binding", "set_free_router_grant", "clear_free_router_grant", "release_free_router_owner",
   ].map(command => [command, "el pase de plataforma del Free router (TW#72 1d): la ventana lo pide y lo renueva en su propio cambio; hoy solo fija la unión al re-sellar"])),
@@ -100,7 +101,6 @@ const SIN_INTERFAZ = {
   // Los pide el conector al recibir `credentials.changed` y `credentials.reseal` del relay (seldon-host #144, #145).
   sync_account_credentials: "la reconciliación de las credenciales la programa el conector; ninguna pantalla la pide",
   reseal_account_credential: "sellar para otra máquina lo pide el relay al conector; ninguna pantalla lo hace",
-  github_account_set_areas: "la tarjeta de GitHub refleja las instalaciones de la App y ya no elige áreas; queda en el contrato del motor",
   github_account_changed: "tirar la caché del token de GitHub lo pide el conector con `credentials.changed`; ninguna pantalla lo hace",
   // El backend prepara los árboles; esta lectura aún no tiene pantalla.
   session_worktree: "el árbol y sus notas aún no se pintan en ninguna pantalla",
@@ -141,7 +141,9 @@ const SIN_INTERFAZ = {
   materialize_workspace: "lo pide la web por el relay a la máquina elegida (features/machines/router.ts); la ventana local abre sus propios workspaces",
   ensure_project: "lo pide la web por el relay antes de crear una tarea en otra máquina; el motor lo llama solo en send_message y run_shell_command",
   sync_workspace: "lo llama el conector del motor al recibir workspace.changed del relay",
-  share_space: "lo pide el router de máquinas (features/machines/router.ts, `native`) antes de crear algo en otra máquina desde un space de esta",
+  ...Object.fromEntries([
+    "list_spaces", "create_space", "rename_space", "set_space_folders", "delete_space", "space_delete_preview", "move_task_to_space", "share_space", "guest_sync_spaces",
+  ].map(command => [command, "los espacios (Spaces) se retiraron del cliente en la simplificación de navegación; queda en el contrato congelado del motor"])),
   danil_workspace_link: "vínculo del prototipo retirado en el motor (E1, danil-engine #455): contesta unsupported y queda en el contrato congelado",
   danil_workspace_unlink: "vínculo del prototipo retirado en el motor (E1, danil-engine #455): contesta unsupported y queda en el contrato congelado",
   danil_workspace_link_status: "vínculo del prototipo retirado en el motor (E1, danil-engine #455): contesta unsupported y queda en el contrato congelado",

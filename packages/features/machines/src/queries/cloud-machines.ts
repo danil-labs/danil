@@ -10,7 +10,6 @@
 import { type Computer, type Fetch, isRetiredComputersEndpoint, listComputers, sessionProbe, startComputer, startedOf } from "../../../../platform-client/src/api.ts";
 import { type CapabilityList, announces, capabilityList, mayCall } from "../../../../platform-client/src/capabilities.ts";
 export { isRetiredComputersEndpoint, listComputers, sessionProbe, startComputer, startedOf };
-export { readContextSpaces } from "../../../../platform-client/src/workspace-spaces.ts";
 import { machineToComputer, machinesClient, wokeOf as platformWokeOf } from "../../../../platform-client/src/machines.ts";
 import type { MachinesAnswer } from "../../../../platform-client/src/machines-config.ts";
 
@@ -99,7 +98,8 @@ export function createCloudMachines(rpc: Invoke = defaultRpc, onProblem?: (error
       if (caps === "denied") return { state: "denied" };
       if (caps === undefined) return { state: "retrying" };
       if (!mayCall(caps, "machines")) return { state: "unavailable" };
-      const answer: MachinesAnswer<unknown> = await client.list();
+      // El inventario de la ventana corre cuando el estado cambió: nunca reutiliza la lista compartida.
+      const answer: MachinesAnswer<unknown> = await client.list(undefined, { fresh: true });
       if (answer.kind === "ok") return { state: "ready", computers: (answer.value as Parameters<typeof machineToComputer>[0][]).map(machineToComputer), renewInChannel: announces(caps, "machines.session.renew") };
       if (answer.kind === "unavailable") return { state: "unavailable" };
       if (answer.kind === "unauthorized" || answer.kind === "license" || answer.kind === "no_account") return { state: "denied" };

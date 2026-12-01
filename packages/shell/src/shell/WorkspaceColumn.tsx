@@ -1,10 +1,11 @@
+import PanelLeftOpen from "lucide-solid/icons/panel-left-open";
 import SettingsIcon from "lucide-solid/icons/settings";
 import { children, createEffect, createSignal, For, type JSX, Show } from "solid-js";
 import { t } from "../../../ui/src/lib/i18n";
 import { capabilities, type OtherAccount, type OtherWorkspace } from "../../../host/src/platform";
-import { deleteLayout, spacesWithLayout } from "../../../ui/src/lib/panels";
-import { workspaceViewKey } from "../../../session/src/workspace-view-scope";
+import { createFullscreen, needsTrafficLightPadding, toggleMaximizeFromHeader } from "../../../host/src/window";
 import { cn } from "../../../ui/src/lib/utils";
+import { BotonConAtajo } from "../../../ui/src/Shortcut";
 import { Toast, ToastPortal } from "../../../ui/src/Toast";
 import { RETARDO_TOOLTIP, TooltipContent, TooltipRoot, TooltipTrigger } from "../../../ui/src/Tooltip";
 import { taskLabel } from "../../../features/projects/src/screens/TaskStatus";
@@ -33,13 +34,16 @@ import { Pressable } from "../../../ui/src/Pressable";
 
 export default function WorkspaceColumn(props: {
   attention: WorkspaceAttention[];
+  sidebarCollapsed?: boolean;
+  onToggleSidebar?: () => void;
   /** Ajustes, en su sección si se da. */
   onSettings: (panel?: string) => void;
   onReportarBug: () => void;
-  /** Archivadas, Conexiones, Puertos y Almacenamiento: lo que avisa de algo. */
+  /** Archivadas, Conexiones y Almacenamiento: lo que avisa de algo. */
   tools?: JSX.Element;
 }) {
   const ws = createWorkspaces();
+  const apartarSemaforo = needsTrafficLightPadding(() => true, createFullscreen());
   const hidden = createHiddenWorkspaces();
   const [addMenuOpen, setAddMenuOpen] = createSignal(false);
   const [removing, setRemoving] = createSignal<RailWorkspaceTarget | null>(null);
@@ -91,8 +95,6 @@ export default function WorkspaceColumn(props: {
     const forgetView = async () => {
       await moveAway(target);
       hidden.show(key);
-      const view = workspaceViewKey(target.id, target.context ?? null);
-      for (const space of spacesWithLayout(view)) deleteLayout(view, space);
     };
     await moveAway(target);
     return removeRailWorkspace({
@@ -219,6 +221,31 @@ export default function WorkspaceColumn(props: {
       data-workspace-column=""
       class="flex h-full w-12 shrink-0 flex-col"
     >
+      <Show when={apartarSemaforo()}>
+        <div
+          class="h-[38px] shrink-0"
+          data-tauri-drag-region=""
+          data-traffic-light-pad=""
+          onDblClick={toggleMaximizeFromHeader}
+        />
+      </Show>
+      <Show when={props.sidebarCollapsed && props.onToggleSidebar}>
+        <div class="flex shrink-0 justify-center pt-1.5" data-sidebar-expand-wrap="">
+          <BotonConAtajo
+            variant="ghost"
+            size="icon"
+            data-sidebar-expand=""
+            class="size-8 shrink-0 text-neutral-500 hover:bg-neutral-200 hover:text-neutral-950"
+            onClick={() => props.onToggleSidebar?.()}
+            aria-pressed={false}
+            aria-label={t("shell.sidebar.show")}
+            accion="sidebar"
+            etiqueta={t("shell.sidebar.show")}
+          >
+            <PanelLeftOpen size={16} aria-hidden="true" />
+          </BotonConAtajo>
+        </div>
+      </Show>
       <div class="flex min-h-0 flex-1 flex-col items-center gap-1 overflow-x-hidden overflow-y-auto pt-2 pb-2">
         <Show when={accounts && others().length > 0}>
           <AccountHeader accounts={accounts} id={accounts!.current.user_id} email={accounts!.current.email} extra={accounts!.current.extra} signedIn />

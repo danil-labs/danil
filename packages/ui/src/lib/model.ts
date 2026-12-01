@@ -26,6 +26,8 @@ export type Project = {
   machines?: string[];
   // El remoto del que otra máquina lo clona; un motor anterior no lo dice.
   remote_url?: string | null;
+  // Rama actual si el motor la incluye al listar proyectos.
+  branch?: string | null;
 };
 
 export function carpetaDeTrabajo(p: Pick<Project, "working_directory" | "work_tree">) {
@@ -195,17 +197,23 @@ export type HandlerDefinition = {
   // Las declaraciones gestionadas por Radiant son de solo lectura.
   managed?: boolean;
   package?: string;
+  // Ícono declarado en `.agents/agents/<name>/agent.json` → `extensions.danil.icon`.
+  icon?: string | null;
+  // Nivel del contrato aditivo (decisión 2026-11-30). `origin` es la ruta de la declaración y nunca se
+  // lee como nivel: el nivel sale de `level` y, sin él, de own_scope (`agentOrigin`).
+  level?: "repo" | "project" | "workspace";
+  // El nivel que lo tapa; el motor devuelve también las tapadas.
+  shadowed_by?: "repo" | "project";
 };
 
 // La apariencia vive en app data; cambiarla no modifica las instrucciones del repositorio.
 export type AgentProfile = {
   // Vacío conserva el nombre declarado que guardan las tareas.
   display_name: string | null;
-  // Vacío deriva la figura del nombre.
-  body: string | null;
+  // El ícono que declara el agente (`agent.json` → `extensions.danil.icon`, un id de `agentIcons.ts`).
+  // Opcional: un motor que aún no lo manda deja el respaldo.
+  icon?: string | null;
   background: string | null;
-  // Vacío conserva la figura derivada.
-  avatar: string | null;
   // Fracción de opacidad de 0 a 1, no porcentaje.
   veil: number;
   // null conserva la selección del chat; modificar el perfil no reinicia la conversación.

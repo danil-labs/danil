@@ -1,27 +1,40 @@
 # Danil móvil
 
-Una app de iOS y Android para ver y dirigir Danil desde el teléfono: qué
-tareas te necesitan, aprobar o rechazar permisos, contestar preguntas, escribirle
-a una tarea o a un agente y crear tareas nuevas. No es un editor ni una terminal.
+La app web del teléfono (Expo para web con React Native Web y TypeScript),
+servida en `<base>m/` junto a Danil web, para ver y dirigir Danil desde el
+teléfono: qué tareas te necesitan, aprobar o rechazar permisos, contestar
+preguntas, escribirle a una tarea o a un agente y crear tareas nuevas. No es un
+editor ni una terminal.
 
 Trabaja sobre las máquinas de la persona a través de **Danil Machines**: por
 omisión su VM administrada por Danil, y además cualquier otra máquina donde
 Danil o su Seldon Host esté conectado a su cuenta (una Mac, otro VPS). Cada
 máquina sigue siendo la dueña de sus tareas; el teléfono es otro cliente más,
-como la web.
+como la web de escritorio.
+
+## Navegación y actividad del chat
+
+El drawer de `apps/mobile/src/ui/MobileDrawer.tsx` muestra el botón compacto del logo del workspace (sin texto de nombre, abre `/workspaces` al tocar), seguido de Nueva tarea, una sola entrada **Inbox** (abre la experiencia de mensajería `/chats` o `/inbox` sin duplicados) y las secciones plegables **Danil Bots**, **Proyectos** y **Tareas**. **Proyectos** (`apps/mobile/src/lib/workspaceProjects.ts`, `apps/mobile/src/ui/NewProjectSheet.tsx`, `apps/mobile/src/app/project/[workspace]/[id].tsx`) consume `/v1/workspaces/:id/projects` y `workspace_projects_v1` con respaldo tolerante ante `404`/`501`/`command_unsupported`; cada proyecto aparece en una fila compacta y sus tareas viven dentro de su vista de proyecto sin mezclarse con **Tareas**. **Tareas** lista solo tareas sueltas con el disparador de filtro (`apps/mobile/src/app/filter.tsx`, únicamente Agrupar y Ordenar) y el flujo `+` (`apps/mobile/src/ui/NewTaskSheet.tsx`: chat sin carpeta, iniciar en una carpeta añadida y acciones rápidas de carpeta compatibles con web móvil). Las tarjetas de tarea en el drawer, la vista de proyecto, la pantalla de agente, búsqueda y `TaskSubtasksSheet.tsx` reutilizan un único componente `apps/mobile/src/ui/TaskCard.tsx` con la misma estructura de dos filas que el riel web (`sessions-card.tsx`: fila 1 con avatar de agente opcional a la izquierda, título y marca de estado a la derecha; fila 2 con `BrandMark` del proveedor, carpeta, máquina, git y hora tabular a la derecha).
+
+La cabecera minimalista (`apps/mobile/src/ui/MobileScreenHeader.tsx`) y la etapa central (`apps/mobile/src/ui/ChatHeroStage.tsx`) se comparten entre Nueva tarea (`apps/mobile/src/app/(home)/index.tsx`), tareas (`apps/mobile/src/ui/TaskHeader.tsx`), proyectos (`apps/mobile/src/app/project/[workspace]/[id].tsx`) y la página del bot (`apps/mobile/src/app/agent/[workspace]/[name].tsx`), con objetivos táctiles de 44 × 44 y `apps/mobile/src/ui/HeaderToolsDial.tsx` con velo transparente local.
+
+El composer (`apps/mobile/src/ui/Composer.tsx`) usa superficie elevada (`theme.raised`) y borde `theme.borderStrong` en modo oscuro para distinguirse del fondo, y tocar cualquier miniatura de imagen adjunta la abre a pantalla completa mediante el visor compartido `apps/mobile/src/ui/ImageLightbox.tsx` (reutilizado también por `ChatImage`).
+
+`apps/mobile/src/lib/workspaceSelection.ts` y `apps/mobile/src/lib/workspaces.tsx` preservan el último workspace seleccionado separado de los respaldos transitorios (`groups[0]`), leyéndolo de forma síncrona para que no se reinicie al primero al recargar. `apps/mobile/src/lib/authGuard.ts` y `AuthGate` en `apps/mobile/src/app/_layout.tsx` redirigen a `/signin` desde cualquier ruta protegida (como `/task/mch_…`) si se pierde la sesión, y la pantalla de tarea muestra una vista de recuperación con acceso al inicio y a workspaces si su máquina ya no existe en la sesión actual.
+
+`apps/mobile/src/lib/activityStream.ts` y `apps/mobile/src/lib/steps.ts` conservan `id`, `segment_id` y `message_id` del stream vivo, incorporan los eventos `reasoning` y respetan el ancla `before_piece` del historial (con respaldo explícito cuando falta, sin inventar orden). Las herramientas y el razonamiento del mismo turno se agrupan en orden cronológico en un solo desplegable con altura acotada y scroll interno (`apps/mobile/src/ui/chat/Work.tsx`). La presentación y narración viven en `apps/mobile/src/lib/activityLabels.ts` sobre `@terminus/chat`; las filas de pasos (`WorkRow.tsx`), razonamiento con Markdown (`ReasoningRow.tsx`), estado vivo (`TurnStatus.tsx`) y hoja completa (`WorkSheet.tsx`) están separadas por responsabilidad. `apps/mobile/src/ui/chat/ActivityIndicator.tsx` comparte directamente las 4 animaciones LDRS v1.1.9 (`quantum`, `trio`, `leapfrog`, `jellyTriangle`), el ciclo `createActivityMotionCycle`, los verbos de `@terminus/chat` y el shimmer CSS de escritorio (`packages/ui/src/styles/activity/activity-indicator.css`).
+
+Evidencia de código: `danil-labs/danil` `dev` (actualizada en el mismo PR). El despliegue se acredita por separado en el PR de promoción y en Cloudflare Workers Builds.
 
 ## Decisiones
 
-- **Expo (React Native, TypeScript)**, con módulos nativos de Swift o Kotlin
-  solo cuando Expo no alcance. Es el mismo camino que tomó Orca
-  (`stablyai/orca`, MIT): una base de código para las dos plataformas,
-  notificaciones push reales y actualizaciones OTA.
-- **Cuenta de Danil.** Se entra como en app.danil.ai: correo y contraseña, o
-  Google y Microsoft por el navegador del sistema con PKCE
-  (`expo-web-browser`). Lo único que se guarda es la sesión de Supabase, en el
-  llavero (`expo-secure-store`, en trozos porque pasa de 2 KB). Hermes no trae
-  WebCrypto: `expo-crypto` lo completa para que PKCE
-  use S256 y no `plain`.
+- **Expo para web (React Native Web, TypeScript)**, exportada con
+  `npx expo export --platform web` desde `apps/desktop/scripts/web-mobile.mjs`
+  (`pnpm -C apps/desktop web:phone`) y servida junto a Danil web en `<base>m/`.
+- **Cuenta de Danil.** Se entra por el borde `/v1` (`apps/mobile/src/lib/edge.ts`,
+  `apps/mobile/src/lib/edge-account.tsx`, `apps/mobile/src/app/signin.tsx`), igual que la web de
+  escritorio: la cookie de sesión de identity (WorkOS) del mismo origen,
+  organizaciones y `/v1/machines` con ticket de un solo uso.
 - **Las reglas de la web valen igual** (`@terminus/computers`): abrir la app
   nunca enciende una máquina; cada máquina se ve solo encendida, apagada o
   encendiéndose, nunca como error; escribir, crear una tarea, aprobar o
@@ -49,11 +62,11 @@ como la web.
   dock de agentes (ver «Patrones del teléfono»). Las palabras salen de las
   mismas claves que los catálogos del escritorio (`WORDS` en
   `@terminus/design`, vigiladas por el guard `shared-design`).
-- **Listas nativas, sin barra de pestañas** (diseño «listas nativas v2»,
-  aprobado el 2026-10-30; ver «Listas nativas» abajo). Inicio es la única raíz:
-  arriba el workspace, la lupa, Personalizar, Nueva tarea y el avatar; el
-  título grande es el espacio y abre su menú. Todo lo demás se apila encima
-  con su atrás. Nada flota.
+- **Inicio como única raíz, sin barra de pestañas:** cabecera minimalista con el
+  botón del drawer lateral izquierdo (`apps/mobile/src/ui/MobileDrawer.tsx`) y el
+  dial de herramientas derecho (`apps/mobile/src/ui/HeaderToolsDial.tsx`), etapa
+  central con el workspace activo y compositor abajo. Todo lo demás se apila
+  encima con su atrás. Nada flota.
 - **Tema claro y oscuro** según el sistema, con los tokens por omisión del
   escritorio en `packages/ui/src/styles/global.css`: Violeta en claro y Grafito en oscuro.
 - **Solo los workspaces vinculados a la cuenta.** Con la sesión de Danil
@@ -85,45 +98,43 @@ como la web.
   el teléfono un patrón es el fondo liso del tema.
 - **El teléfono no ve la pantalla de la máquina.** Habla los comandos de la
   ventana a través del relay (o del bridge en desarrollo).
-- **Enlaces del chat.** Un enlace a una tarea abre la tarea solo si es del
-  mismo workspace; si no, lo dice (`chat.link.other_workspace`, como la
-  ventana). Dentro de una visualización (`WebFrame`) no se navega: un http(s)
-  se abre en el navegador del sistema solo si lo tocó la persona (en iOS,
-  `navigationType` `click`; en Android, que no lo distingue, se pregunta
-  antes). Lo que la página navegue sola se bloquea.
-- **Mermaid en el WebView:** `mermaid@12.2.0` exacto de jsDelivr con SRI
-  (`sha384`, el mismo archivo que el paquete de npm), una CSP que solo deja ese
-  origen para scripts y nada de red, y la definición escapada dentro del
-  `<script>` (`<`, U+2028 y U+2029). Al cambiar de versión se recalcula el hash
-  (ver `apps/mobile/src/ui/chat/Mermaid.tsx`).
+- **Enlaces y visualizaciones del chat.** Un enlace a una tarea abre la tarea
+  solo si es del mismo workspace; si no, lo dice (`chat.link.other_workspace`,
+  como la ventana). Las visualizaciones (`apps/mobile/src/ui/chat/WebFrame.tsx`)
+  y páginas HTML (`apps/mobile/src/ui/chat/Page.tsx`) corren en un `iframe` con
+  `srcDoc` y `sandbox={SANDBOX_ARTEFACTO}` (`allow-scripts` sin
+  `allow-same-origin`).
+- **Mermaid:** el paquete `mermaid` de npm (`apps/mobile/src/ui/chat/Mermaid.tsx`),
+  cargado bajo demanda al primer diagrama; la política de la página no deja
+  traerlo de afuera.
 
-## En el navegador
+## Empaquetado web y PWA
 
-La misma app se compila para web y vive dentro de Danil web, en
-`/terminus/m/` (`apps/desktop/scripts/web-mobile.mjs`, último paso de
-`pnpm web:build`). La web de escritorio manda ahí a los teléfonos y cada una
-tiene un enlace a la otra («Ver la versión de escritorio» en la hoja de
+La app se compila para web y vive dentro de Danil web en `<base>m/`
+(`apps/desktop/scripts/web-mobile.mjs`, ejecutado por `pnpm -C apps/desktop web:phone`).
+Con `DANIL_WEB_PHONE=1`, la web de escritorio manda ahí a los teléfonos y cada
+una tiene un enlace a la otra («Ver la versión de escritorio» en la hoja de
 workspaces, que va a la raíz que fijó la compilación,
-`EXPO_PUBLIC_TERMINUS_WEB_BASE`). Lo que cambia en el navegador va en archivos `.web.ts(x)`:
+`EXPO_PUBLIC_TERMINUS_WEB_BASE`).
 
-- **Sesión:** la de la app de Danil en el mismo origen (`supabase.web.ts`),
-  como la web de escritorio; sin sesión se va a su inicio con
-  `?next=/terminus/m/` para volver aquí (`signin.web.tsx`). No hay bridge.
+- **Sesión:** la de Danil en el mismo origen (`apps/mobile/src/lib/edge-account.tsx`), como
+  la web de escritorio; sin sesión `apps/mobile/src/app/signin.tsx` manda a identity
+  (WorkOS) volviendo a `WEB_BASE`, desde donde los teléfonos regresan aquí. Tras
+  cerrar sesión a propósito (`SIGNED_OUT`) o si identity no contesta, ofrece
+  entrar o reintentar sin redirigir sola.
 - **Instalable (PWA):** `public/index.html` es la plantilla de Expo con las
   etiquetas de iOS y Android y `viewport-fit=cover`; `public/icons/` sale de
   `assets/icon.png` (192, 512, maskable 512 con el isotipo al 66 % y
   `apple-touch-icon` de 180). El manifest y sus cabeceras los escribe
-  `apps/desktop/scripts/web-phone-pwa.mjs`: `id` y `start_url` `/terminus/m/`
+  `apps/desktop/scripts/web-phone-pwa.mjs`: `id` y `start_url` `<base>m/`
   (no se cambian: obligaría a reinstalar) y `scope: "/"`, porque el inicio de
   sesión de Danil vive en `/` y en iOS fuera del scope abriría Safari aparte.
-  La app de Danil tiene su propio manifest con `id: "/"`; el `id` distinto deja
-  instalar las dos. `index.html`, el manifest y `sw.js` se revalidan y solo
-  `_expo/static/*` (con hash) se guarda largo. En iOS la app instalada no
-  comparte almacenamiento con Safari: se inicia sesión una vez dentro de ella.
+  `index.html`, el manifest y `sw.js` se revalidan y solo `_expo/static/*`
+  (con hash) se guarda largo. En iOS la app instalada no comparte
+  almacenamiento con Safari: se inicia sesión una vez dentro de ella.
 - **Avisos push:** `apps/mobile/public/sw.js` solo muestra avisos (`push` y
-  `notificationclick`, sin `fetch` ni caché) y vive con scope `<base>m/`: en
-  app.danil.ai la raíz es del service worker de Appv2. Lo registra
-  la app cuando la persona activa «Avisos de tareas» en Cuenta de
+  `notificationclick`, sin `fetch` ni caché) y vive con scope `<base>m/`. Lo
+  registra la app cuando la persona activa «Avisos de tareas» en Cuenta de
   Danil; la suscripción se guarda en Danil Machines, cuyo relay avisa cuando una
   tarea termina, se detiene o pide algo, también con el navegador cerrado. El
   aviso trae los identificadores y, si el relay ya leyó la carpeta, el nombre de
@@ -133,48 +144,71 @@ workspaces, que va a la raíz que fijó la compilación,
   había nada suyo en pantalla; «terminó» se actualiza en silencio. Safari en
   iPhone e iPad ignora `tag`, `renotify` y `silent`, así que no puede sustituir
   ni callar: a esos dispositivos el relay no les manda `finished`, solo
-  `approving`, `asked`, `failed` y `sign_in`. Con la app abierta, el aviso local, la campana y el chat leen la clase
-  del turno (`sin_cupo`, la credencial, …) y dicen la misma frase que el
-  escritorio. El destino del aviso de inicio de sesión lo escribe el
-  build (`phoneWorker`). En iPhone solo funciona instalada en el inicio (iOS
-  16.4 o posterior). Cerrar sesión borra la suscripción antes de soltar el token.
-- **Lo que se recuerda:** `localStorage` en lugar del llavero (`store.web.ts`).
-- **Visualizaciones y archivos HTML:** el `iframe` de la ventana (`srcdoc`,
-  `allow-scripts` sin `allow-same-origin`) en lugar del WebView. Un PDF no se
-  abre dentro (`frame-src 'self'`).
-- **Mermaid:** el paquete, cargado al primer diagrama; la política de la página
-  no deja traerlo de afuera.
-- **Avisos del sistema:** todavía no; la campana sigue contando.
+  `approving`, `asked`, `failed` y `sign_in`. Con la app abierta, la campana y
+  el chat leen la clase del turno (`sin_cupo`, la credencial, …) y dicen la
+  misma frase que el escritorio. El destino del aviso de inicio de sesión lo
+  escribe el build (`phoneWorker`, hacia `<base>m/signin`). En iPhone solo
+  funciona instalada en el inicio (iOS 16.4 o posterior). Cerrar sesión borra
+  la suscripción antes de soltar el token.
+- **Lo que se recuerda:** `localStorage` (`apps/mobile/src/lib/store.ts`, o memoria en modo
+  demo).
+- **Archivos y multimedia:** las visualizaciones y páginas HTML usan `iframe`
+  (`apps/mobile/src/ui/chat/WebFrame.tsx`, `apps/mobile/src/ui/chat/Page.tsx`); los PDF se dibujan con
+  `pdfjs-dist` y `public/pdf.worker.min.mjs` (`apps/mobile/src/ui/files/PdfView.tsx`,
+  copiado por `apps/mobile/scripts/pdf-worker.mjs`); audio y video se traen por partes
+  (`tree_read_part`) y se reproducen desde un `blob:`
+  (`apps/mobile/src/ui/files/MediaView.tsx`); compartir y descargar usan `navigator.share`
+  cuando el navegador acepta archivos o descarga directa
+  (`apps/mobile/src/ui/files/share.ts`).
+- **Actualizaciones, teclado y selección:** `apps/mobile/src/lib/update.ts` y
+  `apps/mobile/src/ui/UpdateNotice.tsx` detectan un deploy nuevo al volver a la página o si
+  falla un trozo de Metro; `apps/mobile/src/lib/viewport.ts` fija la raíz a `visualViewport`
+  con el teclado abierto; `apps/mobile/src/lib/selection.ts` selecciona la palabra al hacer
+  doble toque; `apps/mobile/src/ui/SlideIn.tsx` anima las transiciones horizontales de la
+  pila en el navegador.
+- **Inbox (`/chats`):** el `<iframe>` de `messaging.danil.ai` con el puente de
+  Modalidad 1 de `PluginFrame` (cero tokens en el `<iframe>`): `danil/http` va al borde
+  por `packages/platform-client/src/messaging-proxy.ts`, que decide las rutas
+  (`/v1/messaging/*`, `/v1/agents/*`, `/v1/inventory/*` y `/v1/connectors/*`), y los
+  eventos llegan como `danil/event`. El contexto (`danil:context` y `hostContext` de
+  MCP Apps) lleva organización, workspace, tema, `platform: "mobile"` y `viewport`, y
+  cambia sin recargar. El margen de abajo lo pone el teléfono, porque dentro del
+  `<iframe>` `env(safe-area-inset-bottom)` vale 0. Sin workspace
+  pide elegir uno; sin red lo dice; sin respuesta en 20 s ofrece reintentar. Una
+  petición cancelada contesta `request_cancelled`. La lógica vive en
+  `apps/mobile/src/lib/messagingFrame.ts` (`apps/mobile/scripts/messaging-frame.test.ts`). Agentes de
+  atención, Campañas y Canales del alfa llevan a Inbox (`apps/mobile/src/lib/openMessaging.ts`).
 
 ## Patrones del teléfono
 
-| Escritorio (#151) | Teléfono | Por qué |
+| Escritorio | Teléfono | Por qué |
 |---|---|---|
-| Lista plana «Tareas»: cada tarea en su sitio, la que te necesita lo dice su marca | Igual, en una sola columna | La tarea no salta de lugar cuando cambia de estado |
-| Botón «Filtrar y agrupar» con popover (carpetas, agente, agrupar) | El mismo botón al lado de la línea de alcance; abre una hoja del sistema (`formSheet`) con las mismas opciones y palabras | Un popover no cabe ni se toca bien con el dedo; la hoja es el popover del teléfono y se cierra con el gesto |
+| Lista plana «Tareas»: cada tarea suelta en su sitio, la que te necesita lo dice su marca | Igual, en una sola columna dentro del drawer (`MobileDrawer.tsx`) | La tarea no salta de lugar cuando cambia de estado y las de Proyectos no se mezclan |
+| Botón «Filtrar y agrupar» con popover (solo agrupar y ordenar) | El mismo botón en la cabecera de Tareas; abre `filter.tsx` con solo Agrupar y Ordenar (sin filtros de carpeta ni agente) | Un popover no cabe ni se toca bien con el dedo; la hoja ocupa el ancho del teléfono |
 | Tarjeta de dos líneas: estado + título + chincheta; debajo, lo que pide o carpeta, agente, máquina y PR | Igual, sacado de `taskCard`; sin PR ni worktree (el teléfono no lee git); la máquina solo con más de una | Misma información en el mismo orden; lo que el teléfono no puede saber no se inventa |
-| Dock de agentes: una fila de caras al pie del sidebar; clic abre el chat, clic derecho «Ver sus tareas» | Una fila de caras **arriba de la lista**, del mismo orden y reparto (`planDock`, «+k»); tocar abre su chat, mantener pulsado filtra por sus tareas; «Ver todos» abre una hoja | Abajo le quita alto a la lista; arriba se ve al entrar y se va al hacer scroll, sin robar alto a la lista. Mantener pulsado es el clic derecho del teléfono |
-| SpaceBar | Las píldoras de space bajo el workspace, como antes | El escritorio la conserva; es el alcance de la lista |
-| Tarjeta flotante al pasar el mouse (`TaskHoverCard`): título, último mensaje, Carpeta, Agente, Proveedor; Abrir, Fijar, Archivar | **Mantener pulsada** la tarjeta abre una hoja del sistema (`preview`, `fitToContents`) con lo mismo, de `taskPreview` (`@terminus/tasks`), más Máquina si hay más de una; Abrir, Fijar/Desfijar y Archivar con los comandos de la ventana, y «Cambiarle el nombre» (`rename_session`, como el menú de la fila) | El teléfono no tiene hover; mantener pulsado es su gesto de vista previa, y la hoja se cierra con el gesto |
+| Danil Bots (dock compacto arriba de Proyectos) | Sección «Danil Bots» en el drawer: fila compacta de avatares al plegar y lista con búsqueda al desplegar; «+» abre la hoja con todos (`/agents`) | Mantiene la jerarquía Inbox → Danil Bots → Proyectos → Tareas sin robar alto al chat |
+| Proyectos (filas compactas + diálogo Nuevo proyecto + vista de Proyecto) | Sección «Proyectos» bajo Danil Bots con filas compactas, hoja `NewProjectSheet.tsx` (`+`) y vista `project/[workspace]/[id].tsx` | Reemplaza por completo los Espacios con tolerancia a `404`/`501`/`command_unsupported` |
+| Tarjeta flotante al pasar el mouse (`TaskHoverCard`): título, último mensaje, Carpeta, Agente, Proveedor; Abrir, Fijar, Archivar | **Mantener pulsada** la tarjeta abre una hoja (`preview`, `Sheet`) con lo mismo, de `taskPreview` (`@terminus/tasks`), más Máquina si hay más de una; Abrir, Fijar/Desfijar y Archivar con los comandos de la ventana, y «Cambiarle el nombre» (`rename_session`, como el menú de la fila) | El teléfono no tiene hover; mantener pulsado es su gesto de vista previa |
 | Cuadro de escribir (`Chat.tsx`): adjuntar y permisos a la izquierda; modelo y razonamiento, y enviar/detener a la derecha; `/`, `@`, `!`; cola con «Mandar ahora» | El mismo cuadro y la misma fila (`apps/mobile/src/ui/Composer.tsx`), con el texto que crece hasta seis líneas; los selectores son hojas desde abajo; `/` y `@` abren la lista sobre el cuadro; `!` lo vuelve terminal («Ejecutar»). En una tarea nueva, encima del cuadro: «Ejecutar en» (más de una máquina), Carpeta, Rama base (con git) y Agente | Popovers y menús no se tocan con el dedo; una fila compacta y hojas sí |
-| Ajustes → Proveedores de IA en la web (#154): una tarjeta por proveedor y correo, consumo una vez, chapas de máquina, «Iniciar sesión en otra máquina» | La misma pantalla (`accounts`), desde la hoja de workspaces (sección Máquinas); el inicio sin pantalla de la máquina (enlace y código) va en una hoja; cerrar sesión pide confirmar | Es la misma regla (`groupAccounts` en `@terminus/computers`); el teléfono abre el enlace en el navegador del sistema y ahí mismo se copia el código |
+| Ajustes → Proveedores de IA en la web (#154): una tarjeta por proveedor y correo, consumo una vez, chapas de máquina, «Iniciar sesión en otra máquina» | La misma pantalla (`accounts`), desde la hoja de workspaces (sección Máquinas); el inicio sin pantalla de la máquina (enlace y código) va en una hoja; cerrar sesión pide confirmar | Es la misma regla (`groupAccounts` en `@terminus/computers`); el teléfono abre el enlace en el navegador y ahí mismo se copia el código |
 | Pestaña Memoria de la vista de proyecto: alcance Proyecto, Workspace o encargado; escribir a mano, editar, borrar; historial por entrada y copias `.conflicto-*` marcadas | Pantalla `memory/[workspace]` desde la hoja de workspaces (sección Memoria, un renglón por workspace de la cuenta): alcance Workspace o cada proyecto del registro; editar y escribir en una tarjeta en la misma pantalla; el historial se despliega bajo la entrada y tocar una versión muestra su texto. Habla **directo con el Worker** (`/v1/workspaces/:id/memory/*`, cliente de `@terminus/computers`, lógica en `apps/mobile/src/lib/memory.ts`), nunca con el relay: funciona con todas las máquinas apagadas y no enciende ninguna. Avisa la copia de un conflicto al guardar, un borrado que no pisó (409) y una memoria ocupada (503) sin perder lo escrito | La memoria vive en el repo de la cuenta (D8): el teléfono no tiene motor que la guarde; los encargados no están en el registro, así que su memoria todavía no se ofrece |
-| Íconos de Lucide | Los mismos trazos (`apps/mobile/src/ui/lucide.ts`, `apps/mobile/src/ui/Icon.tsx`) con react-native-svg; las marcas de proveedor de `packages/ui/src/icons.tsx` en `apps/mobile/src/ui/BrandMark.tsx` | Los SF Symbols no existen en Android: la chincheta y el filtro no se veían en el teléfono de prueba |
+| Íconos de Lucide | Los mismos trazos (`apps/mobile/src/ui/lucide.ts`, `apps/mobile/src/ui/Icon.tsx`) con react-native-svg; las marcas de proveedor de `packages/ui/src/icons.tsx` en `apps/mobile/src/ui/BrandMark.tsx` | Mismos íconos vectoriales que el escritorio |
 
 ## Cómo está armado
 
 ```
-                                  ┌─▶ VM de Danil (conector)
-[App Expo] ──WSS + JWT──▶ [relay de Danil Machines] ─┤
-     │                                               └─▶ Mac / VPS con Seldon Host
-     └──HTTP + token (desarrollo)──▶ [bridge] ──RPC1──▶ [motor del lab]
+                                       ┌─▶ VM de Danil (conector)
+[App web Expo (<base>m/)] ──WSS──▶ [relay de Danil Machines] ─┤
+      │                                                       └─▶ Mac / VPS con Seldon Host
+      └──HTTP + token (desarrollo)──▶ [bridge] ──RPC1──▶ [motor del lab]
 ```
 
-- `apps/mobile/src/lib/account.tsx` y `supabase.ts`: la sesión de la cuenta de Danil.
-- `apps/mobile/src/lib/machines.tsx`: `GET /v1/computers` y una sola flota para
+- `apps/mobile/src/lib/account.tsx` y `apps/mobile/src/lib/edge-account.tsx`: la
+  sesión de la cuenta de Danil a través del borde `/v1`.
+- `apps/mobile/src/lib/machines.tsx`: `/v1/machines` y una sola flota para
   todas (`accountFleet`, `@terminus/fleet`, una sesión de relay por máquina, lo
   último de cada una guardado en `sliceStorage.ts`), más el bridge si está
-  emparejado (`bridgeHost`); la atención de cada una y los avisos.
+  emparejado (`bridgeHost`); la atención de cada una y la actividad de la campana.
 - `apps/mobile/src/lib/hosts.ts` y `engine.ts` (sin React Native): una máquina, la lista
   cerrada y lo que el teléfono hace con su motor. Las tareas de un workspace
   salen de `list_live_sessions` por carpeta y para `""`, como la ventana; una
@@ -186,33 +220,36 @@ workspaces, que va a la raíz que fijó la compilación,
   mismo workspace solo si su id es igual, nunca por nombre ni remoto. Se ven
   una vez; sus carpetas y tareas vienen de cada máquina, marcadas con ella
   (`host/id`), y cada acción va a la máquina de la tarea con el id que ella le
-  da al workspace. Los spaces son los de la primera máquina (la VM administrada).
+  da al workspace. Los Proyectos se cargan desde `/v1/workspaces/:id/projects`
+  o `workspace_projects_v1` con respaldo local en `apps/mobile/src/lib/workspaceProjects.ts`.
 
-Los avisos salen en la app, igual para los dos caminos: una tarea que entra en
-`approving`, `asked` o `failed` (evento `attention`) o un turno que termina bien
-(`chat` con `done`; el motor marca `unseen` en cuanto arranca el turno).
+La campana de actividad registra los avisos igual para los dos caminos: una
+tarea que entra en `approving`, `asked` o `failed` (evento `attention`) o un
+turno que termina bien (`chat` con `done`; el motor marca `unseen` en cuanto
+arranca el turno).
 
 | Ruta | Qué es |
 |---|---|
-| `signin` | Entrar con la cuenta de Danil; en desarrollo, el enlace al bridge. Siempre va primero: sin sesión no se sincroniza nada, tampoco por un bridge emparejado. El bridge solo existe en desarrollo (`__DEV__`); el lab sin cuenta es en desarrollo, en Android y con `EXPO_PUBLIC_TERMINUS_BRIDGE_ONLY=1` (`BRIDGE_WITHOUT_ACCOUNT`). En iOS siempre se inicia sesión |
-| `(home)/index` | Inicio: workspace, lupa, Personalizar, Nueva tarea y avatar; el título grande es el espacio (su menú); las secciones de Personalizar, Agentes y las tareas en grupos. Deslizar: Fijar · Archivar; pulsación larga: el menú de la tarea |
+| `signin` | Entrada web con identity (WorkOS) por el borde `/v1`; tras salir a propósito o si identity no contesta, ofrece entrar o reintentar |
+| `(home)/index` | Inicio: botón del drawer (`MobileDrawer.tsx`: Nueva tarea, Inbox, Danil Bots, Proyectos y Tareas sueltas), dial de herramientas, etapa central y compositor con selector de máquina, carpeta (o Sin carpeta) y rama |
+| `project/[workspace]/[id]` | Vista de Proyecto: cabecera, carpetas y Danil Bots vinculados, lista de tareas del proyecto (separadas de Tareas) y compositor para crear nuevas tareas en el proyecto |
 | `search` | Buscar: el ⌘K del escritorio con sus chips; Recientes sin texto; Tareas (también subtareas), Archivadas (`archived_tasks`), Carpetas, Inbox y Acciones |
-| `personalize` | Personalizar: secciones de Inicio, Filtrar (abre `filter`) y Agrupar |
-| `profile` | Menú de perfil: Cuenta de Danil, Tema, Mantener despierta, Configuración, Puertos y Almacenamiento |
+| `personalize` | Personalizar: secciones de Inicio (en alfa), Agrupar y Ordenar |
+| `profile` | Menú de perfil: Cuenta de Danil, Tema, Mantener despierta, Configuración y Almacenamiento |
 | `settings` | Configuración (Proveedores de IA, actividad, memoria, máquinas, bridge); con `section=account`, Cuenta de Danil |
 | `inbox`, `inbox-thread` | El Inbox de Danil web de solo lectura y su conversación |
+| `chats` | Inbox embebido (`messaging.danil.ai`) con puente Modalidad 1 |
 | `task-tools` | Herramientas del chat: sus subtareas |
 | `(home)/notifications` | «Ahora» de todas las máquinas y «Antes», lo que llegó con la app abierta. Si se detuvo, el subtítulo dice por qué (el cupo, la credencial), leído del turno sin encender la máquina |
-| `(home)/new` | Nueva tarea: el cuadro de escribir con «Ejecutar en» (la última usada, si no la VM), carpeta, rama base y agente; `!` la crea con un comando. La hoja de Carpeta termina en «Nueva carpeta» y «Clonar repo» (ver «Carpetas nuevas») |
+| `(home)/new` | Nueva tarea: el cuadro de escribir con «Ejecutar en» (la última usada, si no la VM), carpeta (o Sin carpeta), rama base y agente; `!` la crea con un comando. La hoja de Carpeta termina en «Nueva carpeta» y «Clonar repo» (ver «Carpetas nuevas») |
 | `preview` | Menú de una tarea (⋯ o pulsación larga): PR, Abrir, Cambiarle el nombre, Fijar, Archivar, Eliminar y Finalizar con confirmación; el cohete de la lista abre directamente la confirmación |
 | `accounts` | Proveedores de IA: cuentas por proveedor y correo, consumo, máquinas, iniciar y cerrar sesión |
-| `filter` | Hoja «Filtrar y agrupar» |
-| `agents` | Hoja «Ver todos» del dock |
-| `workspaces` | Cambiar de workspace: cada uno con sus máquinas y lo que te necesita (las máquinas, la cuenta y el bridge pasaron a `settings`) |
+| `filter` | Hoja «Filtrar y agrupar» (solo Agrupar y Ordenar) |
+| `agents` | Hoja «Ver todos» de Danil Bots |
+| `workspaces` | Cambiar de workspace: cada uno con sus máquinas y lo que te necesita (las máquinas, la cuenta y el bridge están en `settings`) |
 | `agent/[workspace]/[name]` | Conversaciones con el agente y cuadro para empezar otra |
 | `task/[host]/[workspace]/[folder]/[id]` | Conversación en la máquina de la tarea: aprobaciones, preguntas y el cuadro de escribir (modelo, permisos, adjuntos, `/`, `@`, `!`, cola y detener). Un fallo muestra la frase de su clase y, si es el cupo o la credencial, el enlace a Cuentas |
-| `pair` | Bridge de desarrollo; también `terminus-mobile://pair?url=…&token=…` |
-| `auth/callback` | La vuelta del navegador del inicio con Google o Microsoft |
+| `pair` | Bridge de desarrollo; también `pair?url=…&token=…` |
 
 Las tareas nuevas proponen el proveedor y el modelo de la tarea más reciente de
 esa máquina (o del agente); si no hay ninguna, el primer proveedor disponible.
@@ -220,17 +257,18 @@ El cuadro deja cambiarlos, igual que el razonamiento y los permisos.
 
 ## Lista cerrada
 
-`APP_COMMANDS` (`packages/engine-client/src/commands.ts`) creció a propósito con lo
-que piden la vista previa, el cuadro de escribir y las cuentas; cada grupo
-lleva su comentario allí:
+`APP_COMMANDS` (`packages/engine-client/src/commands.ts`) agrupa lo que piden la
+vista previa, el cuadro de escribir y las cuentas; cada grupo lleva su
+comentario allí:
 
 | Para qué | Lecturas | Acciones |
 |---|---|---|
-| Vista previa y finalizar | `task_blockers` | `set_session_pinned`, `rename_session`, `set_task_archived`, `finish_task`, `delete_session` |
-| Cuadro de escribir | `list_models`, `list_permission_modes`, `list_slash_menu`, `list_mentions`, `project_base_branches` | `run_shell_command`, `stop_shell_command`, `guardar_adjunto`, `guardar_imagen_pegada` (motores anteriores), `prepare_attachments`, `set_permission_mode` (cambiar el modo del turno en marcha; a automático aprueba lo pendiente) |
+| Vista previa y finalizar | `task_blockers` | `set_session_pinned`, `rename_session`, `set_task_archived`, `finish_task`, `delete_session`, `prepare_session_continuation` (bifurcar / crear tarea desde un turno en el pie del mensaje) |
+| Cuadro de escribir | `list_models`, `list_permission_modes`, `list_slash_menu`, `list_mentions`, `project_base_branches` | `run_shell_command`, `stop_shell_command`, `guardar_adjunto`, `guardar_imagen_pegada` (motores anteriores), `prepare_attachments`, `attachment_fetch_start`, `attachment_fetch_status`, `attachment_fetch_cancel` y `attachment_upload_part` (`attachment_url_v1`), `set_permission_mode` (cambiar el modo del turno en marcha; a automático aprueba lo pendiente) |
 | Cambiar de proveedor (`provider_handoff_v1`) | `load_session` (con `can_hand_over` y `hand_over_blocked`) | `set_session_provider` (el siguiente turno abre sesión nueva o retoma la aparcada) |
 | Guardar el modelo del chip en la tarea (`session_model_v1`) | — | `set_session_model` (modelo y esfuerzo juntos, solo lo que la persona eligió; el siguiente turno sin modelo sigue con ese) |
 | Almacenamiento por máquina (en Consumos) | `list_workspaces` sin workspace para capacidad; `list_storage` al abrir el detalle del workspace | — |
+| Aviso de disco (`storage_status`, plan «disco lleno» E4) | `list_workspaces` sin workspace de cada máquina encendida, cada minuto con la app activa (`apps/mobile/src/lib/storage.ts` `readStorageLevels`, `apps/mobile/src/ui/StorageNotice.tsx`); nunca una apagada | — |
 | Reloj del turno en curso | `list_live_turns` | — |
 | OpenCode como en la ventana: superficies («OpenCode» con Go, «Modelos gratuitos») y su consentimiento | `list_surfaces`, `consent_text` (el texto y su versión; el sí guardado se lee de `list_workspaces`) | `set_provider_consent` (aceptar o retirar los gratuitos en el workspace; la clave de Go queda en la ventana) |
 | Identidad de agentes | `list_agent_profiles`, `preview_file` | — |
@@ -238,14 +276,12 @@ lleva su comentario allí:
 | Fondo del chat | `chat_background` | — |
 | Chat enriquecido | `tree_show` (el árbol `terminus-chat-visuals`), `chat_visual_part`, `preview_file`, `attachment_preview` | — |
 | Archivos de la tarea | `list_task_trees`, `tree_files`, `tree_show` (cualquier árbol de la tarea, solo lectura) | — |
-| Visor de archivos | `tree_read_part` (los bytes por partes de 512 KiB, `tree_parts_v1`: video, audio y Compartir), `tree_office_preview` (el PDF de un Office), `tree_typst_export` (la vista de un `.typ`: escribe `dist/<principal>.pdf` en la copia de la tarea, como Exportar en la ventana, y no enciende la máquina) | — |
+| Visor de archivos | `tree_read_part` (los bytes por partes de 512 KiB, `tree_parts_v1`: video, audio y Compartir), `tree_upload_part` (`download_url_v1`: un tramo del archivo directo a S3 para descargas grandes), `tree_office_preview` (el PDF de un Office), `tree_typst_export` (la vista de un `.typ`: escribe `dist/<principal>.pdf` en la copia de la tarea, como Exportar en la ventana, y no enciende la máquina) | — |
 | Carpetas nuevas | `get_project_directory`, `project_clone_status` | `create_project`, `start_project_clone`, `cancel_project_clone` |
 | Registros de actividad por máquina | `list_activity`, `read_activity`, `read_activity_log` | — |
 | PR en la tarjeta | `list_session_git` (por carpeta, con las visibles en `priority`) | — |
 | Llevar trabajo | `work_status`, `work_key` | `work_export`, `work_read_part`, `work_write_part`, `work_import`, `work_cancel` |
-| Espacios (UI nueva) | `list_spaces` | `create_space`, `rename_space`, `space_delete_preview` (lo que eliminar detiene o descarta), `delete_space` (con ese `seen`) |
 | Mantener despierta (UI nueva) | `keep_awake_status` | `set_keep_awake` (`on`, `agent`, `off`) |
-| Puertos (UI nueva) | `list_ports` | — |
 | Archivadas (UI nueva) | `archived_tasks` (todas las carpetas; el relay la guarda en su espejo) | — |
 
 **Máquinas con un motor anterior.** Las funciones de la UI nueva se agrupan en
@@ -263,22 +299,28 @@ omisión de la máquina. Sale `command_not_here` y la función no se oculta.
 
 En Consumos, «Almacenamiento» consulta el resumen de disco al desplegarlo y el
 workspace seleccionado al abrir una máquina o medir manualmente. No hay
-barridos periódicos ni acciones de limpieza. Capacidad física y tamaño lógico
+barridos periódicos del detalle ni acciones de limpieza. Capacidad física y tamaño lógico
 se muestran separados; un motor sin resumen conserva «capacidad no disponible».
 Las respuestas de un contexto anterior se descartan y una desconexión conserva
 la fecha de los datos anteriores, marcados como desactualizados.
 
+El aviso de disco sale del campo opcional `storage_status` de `machine_resources`. `warn` es una tarjeta con «×» y
+las cifras en la pila de avisos (`apps/mobile/src/ui/NoticeStack.tsx`, con `ActivityNotice` y `UpdateNotice`, sin encimarse).
+`critical`, y `full` sin turno vivo, van en el flujo: en el inicio, en las notas de arriba del cuadro; en la tarea,
+junto a las notas de la máquina. Con turno vivo, `full` lo dice `apps/mobile/src/ui/chat/TurnStatus.tsx` (`noSpace`) en lugar de los
+puntos. Sin el campo no se pinta nada. Un fallo `disk_full` dice esa misma frase (`failureKey`). Contrato y claves en
+[docs/API.md](../../../docs/API.md) § «Disco de la máquina».
+
 **Qué enciende la VM.** El relay solo enciende con su lista de intención
 (`INTENT_COMMANDS`: escribir, crear, aprobar, `!`, iniciar sesión…). Fijar,
-renombrar, archivar, subir una imagen, agregar o quitar una cuenta, crear,
-renombrar o eliminar un espacio (también su previa) y cambiar Mantener despierta no están en ella: para
+renombrar, archivar, subir una imagen, agregar o quitar una cuenta y cambiar Mantener despierta no están en ella: para
 esas (`WAKES_FIRST` en `apps/mobile/src/lib/hosts.ts`) el teléfono pide encenderla al plano de
 control (`POST /v1/computers/:id/start`) y espera a que conteste antes de
 mandarlas. Marcar vista, detener o cancelar nunca encienden; abrir la app, una
 tarea, la vista previa o las cuentas tampoco.
 
-**Carpetas nuevas.** En la hoja de Carpeta de la tarea nueva, «Nueva carpeta»
-(`create_project` con nombre, sin ruta) y «Clonar repo» (dirección y nombre
+**Carpetas nuevas.** En la hoja de Carpeta de la tarea nueva o desde el botón `+` de Tareas (`apps/mobile/src/ui/NewTaskSheet.tsx`), «Crear carpeta vacía» / «Nueva carpeta»
+(`create_project` con nombre, sin ruta) y «Añadir desde URL» / «Clonar repo» (dirección y nombre
 opcional) crean la carpeta en la máquina elegida en «Ejecutar en», dentro de su
 carpeta de proyectos (`get_project_directory`; en una VM administrada,
 `SELDON_PROJECTS_DIR`, `~/code`). El relay solo llama `service invoke`, que no
@@ -288,23 +330,24 @@ abre el canal de `clone_project`: el clon se pide con `start_project_clone`
 error) y el teléfono pregunta además `project_clone_status` cada cinco segundos
 por si se perdió un evento (`cloneRepo` en `apps/mobile/src/lib/engine.ts`).
 Cerrar la hoja no detiene el clon; «Cancelar clon» manda `cancel_project_clone`.
-Las dos son intenciones del relay: encienden la VM apagada. El space solo se
-manda a la primera máquina del workspace, como al crear una tarea.
+Las dos son intenciones del relay: encienden la VM apagada.
 
 **Llevar trabajo.** En la tarea nueva, la hoja de Carpeta lista también las
 carpetas de git de otras máquinas del workspace. Elegir una para crear la tarea
 en otra máquina lleva su trabajo sin subir con `@terminus/carry`
 (`apps/mobile/src/lib/carry.ts`): siempre sellado con la llave del destino
-(`work_key`, fijada la primera vez en el llavero), partes de 512 KiB y los
-`.env` sugeridos; si la llave cambió no lleva nada. El teléfono nunca trae
-trabajo de vuelta. `work_import` y `work_cancel` son intenciones del relay; las
-partes no. Sin comprobar en el simulador.
+(`work_key`, fijada la primera vez en el almacenamiento local), partes de
+512 KiB y los `.env` sugeridos; si la llave cambió no lleva nada. El teléfono
+nunca trae trabajo de vuelta. `work_import` y `work_cancel` son intenciones del
+relay; las partes no.
 
 **Adjuntos.** El camino del motor para un archivo que viene de otro cliente es
 `guardar_adjunto` (en base64): imágenes PNG, JPEG, WebP y GIF y documentos PDF,
 texto, Office y OpenDocument, con el nombre original y un tope de 25 MiB. El
-socket corta en 16 MiB por mensaje, así que el teléfono se queda en 11 MB. Un
-motor anterior no anuncia `attachment_documents_v1` y el teléfono solo le manda
+socket corta en 16 MiB por mensaje, así que por ese camino el teléfono se queda
+en 11 MB. Con `attachment_url_v1`, los archivos más grandes o de cualquier tipo
+se suben en partes a S3 (`apps/mobile/src/lib/largeAttachments.ts`). Un motor
+anterior no anuncia `attachment_documents_v1` y el teléfono solo le manda
 imágenes por `guardar_imagen_pegada`.
 
 **Inicio de sesión sin pantalla** (#67 del motor): `add_account` deja la
@@ -318,45 +361,48 @@ una cuenta que llegó a autenticarse.
 ## Probarla
 
 Sin la sesión de nadie, contra el Danil Machines falso (`apps/mobile/scripts/fake-computers.mjs`:
-login de Supabase, `/v1/computers`, `/start` y el relay con espejo, con una VM
-apagada y una Mac propia que comparten un workspace, cada motor con sus ids;
-además fijar y archivar, el cuadro de escribir, adjuntos con las reglas del
-motor y cuentas de Claude y Codex con su consumo y el inicio sin pantalla —en
-Claude el código bueno es `good-code`—):
+login, `/v1/computers`, `/start` y el relay con espejo, con una VM apagada y una
+Mac propia que comparten un workspace, cada motor con sus ids; además fijar y
+archivar, el cuadro de escribir, adjuntos con las reglas del motor y cuentas de
+Claude y Codex con su consumo y el inicio sin pantalla —en Claude el código
+bueno es `good-code`—):
 
 ```bash
 cd apps/mobile
-npm run computers:smoke            # la capa de datos en Node, sin simulador
-npm run computers:fake             # o el falso en :8787 para la app
-EXPO_PUBLIC_SUPABASE_URL=http://<ip>:8787 EXPO_PUBLIC_COMPUTERS_ENDPOINT=http://<ip>:8787 npm start
+npm ci
+npm run typecheck
+npm test
+npm run computers:smoke            # la capa de datos en Node
+npm run computers:fake             # o el falso en :8787
+npm start                          # Metro en web (expo start --web)
 ```
 
-En la app se entra con cualquier correo y contraseña. `--mac-off` apaga la Mac;
-`--license` simula una cuenta sin licencia de pago.
+Para construir el bundle web de producción junto a Danil web (en `apps/desktop/dist-web/m/`):
 
-El camino de desarrollo con el motor del lab sigue igual:
+```bash
+TERMINUS_WEB_BASE=/ DANIL_WEB_API_ORIGIN=https://edge.danil.ai DANIL_WEB_PHONE=1 pnpm -C apps/desktop web:build
+TERMINUS_WEB_BASE=/ DANIL_WEB_API_ORIGIN=https://edge.danil.ai DANIL_WEB_PHONE=1 pnpm -C apps/desktop web:phone
+```
+
+El camino de desarrollo con el motor del lab:
 
 ```bash
 pnpm engine:download && node apps/desktop/scripts/engine.mjs engine   # motor del lab
 node apps/mobile/bridge/bridge.mjs                                      # imprime dirección y token
 ```
 
-## Listas nativas (2026-10-30)
+## Interacción y diseño
 
-Mismas pantallas, textos y medidas en iOS, Android y la web; cambian solo el
-atrás, la búsqueda por gesto, el aspecto del menú y la respuesta al tocar.
-Las piezas viven en `apps/mobile/src/ui/list.tsx` (cabecera, título grande, grupos, filas
-de 48 o más, segmentado, chips), `apps/mobile/src/ui/Popover.tsx` (menú anclado) y
-`apps/mobile/src/ui/SwipeRow.tsx`.
+Las piezas de interfaz viven en `apps/mobile/src/ui/list.tsx` (cabecera, título
+grande, grupos, filas de 48 o más, segmentado, chips),
+`apps/mobile/src/ui/Popover.tsx` (menú anclado),
+`apps/mobile/src/ui/NewProjectSheet.tsx` (hoja Nuevo proyecto),
+`apps/mobile/src/ui/NewTaskSheet.tsx` (hoja `+` de Tareas) y
+`apps/mobile/src/ui/SwipeRow.tsx` (deslizar: Fijar · Archivar; pulsación larga:
+menú anclado).
 
-| | iOS | Android | Web |
-|---|---|---|---|
-| Atrás | «‹ Pantalla» en píldora y el gesto del borde | flecha sin texto y el atrás del sistema | «‹ Pantalla» y la historia del navegador |
-| Buscar | lupa y, además, tirar hacia abajo (campo escondido sobre la lista) | lupa | lupa (tirar recarga la página) |
-| Menú del espacio | `Menu` de `@expo/ui/swift-ui` (`apps/mobile/src/ui/SpaceMenu.ios.tsx`) | `DropdownMenu` de `@expo/ui/jetpack-compose` (`apps/mobile/src/ui/SpaceMenu.android.tsx`) | popover propio con borde y flecha; cierra tocando fuera o con Esc |
-| Filas | deslizar: Fijar · Archivar (`ReanimatedSwipeable`); pulsación larga: el menú anclado | igual, con vibración | igual |
-| Toque | gris | ripple | gris y anillo de foco solo con teclado |
-
+- Navegación atrás con «‹ Pantalla» y la historia del navegador; toque con gris
+  y anillo de foco solo con teclado.
 - El tema se elige en el perfil (Claro, Oscuro, El del sistema) y se recuerda
   (`apps/mobile/src/lib/appearance.ts`); `useTheme()` lo respeta. En claro la lista va sobre
   `surface-muted`; menús y popovers usan `surface-raised` y `border-strong`
@@ -364,10 +410,8 @@ de 48 o más, segmentado, chips), `apps/mobile/src/ui/Popover.tsx` (menú anclad
 - Las subtareas no salen en Inicio: viven en el chat (Herramientas) y en Buscar.
 - Lo que necesita comandos nuevos se enseña solo si están en `APP_COMMANDS` y
   la máquina no dijo que no los conoce (`ready()` en `apps/mobile/src/lib/pending.ts`, sobre
-  `host.available`): crear, renombrar y eliminar espacios (en la primera
-  máquina del workspace), Mantener despierta y Puertos (en la primera máquina),
-  Archivadas en Buscar. Mover una tarea a otro espacio (`move_task_to_space`)
-  y el árbol de trabajo del chat todavía no están en la lista y no se ven.
+  `host.available`): Mantener despierta (en la primera máquina) y
+  Archivadas en Buscar. El árbol de trabajo del chat todavía no está en la lista y no se ve.
 - El chat lleva bajo el título la fila máquina / carpeta / rama con buscar en
   el chat, subtareas y la barra de uso de la cuenta activa del proveedor
   (mide la ventana que corre ahora, la de cinco horas, no la más apretada;
@@ -381,67 +425,16 @@ de 48 o más, segmentado, chips), `apps/mobile/src/ui/Popover.tsx` (menú anclad
   `apps/mobile/src/ui/WorkspaceAvatar.tsx`). Sin logo, mientras carga o si
   falla, la inicial. En el falso, `--broken-logo` lo hace fallar y `--no-logo`
   lo quita.
-- Sin fuentes propias: Geist y Bricolage del escritorio son `woff2` variables
-  y no se cargan en iOS ni Android; se usa la del sistema.
+- Usa las fuentes del sistema (`system-ui` / sans del dispositivo).
 
-## Qué está comprobado (2026-10-19, macOS, sin simulador)
+## Notas del plano de control
 
-Esta Mac no tiene runtimes de iOS (`xcrun simctl list runtimes` vacío), así que
-no se abrió la app. Se comprobó:
-
-- `npm run typecheck`, `npm run doctor` (20/20) y `npx expo export --platform ios`
-  (el bundle de Hermes se arma, con los paquetes compartidos).
-- `npm run computers:smoke`, contra el falso por HTTP y WebSocket reales: la
-  lista de máquinas; un comando fuera de la lista no se envía; el reparto de un
-  workspace entre la VM y la Mac con cada tarea etiquetada; la VM apagada leída
-  de la copia sin encenderse; Nueva tarea en la VM apagada la enciende, el
-  turno corre y llega el aviso de terminada; en la Mac, un permiso aprobado
-  desde el teléfono y sus avisos; una Mac apagada no recibe la acción.
-- Las pruebas de `packages/computers` y `packages/tasks`, y la cadena del
-  escritorio sin Rust (`verify.mjs --no-cargo`), con el guard `shared-design`.
-
-Paridad con el escritorio (2026-10-19, también sin teléfono ni simulador):
-`npm run typecheck`, `npm run doctor` (20/20), `npx expo export --platform
-android` y `npm run computers:smoke` con los pasos nuevos: fijar y desfijar
-(con la VM apagada la enciende antes), archivar con y sin cambios sin guardar,
-los catálogos del cuadro, una imagen adjunta mandada con modelo, razonamiento y
-permisos (un PDF no pasa), «Mandar ahora», `!` creando una tarea, las cuentas
-juntadas por correo con su consumo, el inicio de sesión sin pantalla de Codex
-y de Claude en otra máquina y cerrar la sesión en una; marcar vista y abrir
-siguen sin encender la VM.
-
-Carpetas nuevas (2026-10-20, sin teléfono ni simulador): `npm run typecheck` y
-`npm run computers:smoke` con «Nueva carpeta» y «Clonar repo» contra el falso
-(avance por eventos, la carpeta clonada en la lista, una URL rechazada antes de
-clonar y cancelar a mitad). No se tocaron las hojas en un teléfono ni se clonó
-en una VM real.
-
-**No está comprobado:**
-
-- Ninguna pantalla: ni el inicio de sesión, ni tocar botones, ni el dock, la
-  hoja del filtro o las tarjetas en un simulador o un teléfono. Tampoco la
-  vista previa, el cuadro de escribir (teclado, hojas, selector de fotos) ni
-  la pantalla de cuentas.
-- Adjuntos, `!`, ramas base y el inicio de sesión contra un motor de verdad
-  por el relay (solo contra el falso).
-- Google y Microsoft de verdad: necesitan la URL de vuelta en Supabase (abajo).
-- Contra `computers.danil.ai` y una VM real, y contra el bridge con el motor
-  del lab después del cambio a `service invoke`.
-- Preguntas (`answer_question`) de punta a punta.
-- Android, avisos con la app cerrada, deep links en frío en Expo Go.
-
-## Lo que necesita el plano de control
-
-1. **URLs de vuelta en Supabase** (Auth → URL Configuration → Redirect URLs):
-   `terminus-mobile://auth/callback` para los builds y, en desarrollo con Expo
-   Go, `exp://**`. Sin eso Google y Microsoft no vuelven a la app; correo y
-   contraseña funcionan igual.
-2. **Decir qué máquina se puede encender.** `GET /v1/computers` hoy da
+1. **Decir qué máquina se puede encender.** `GET /v1/computers` hoy da
    `provider`; la web y la app ya leen `wakeable` y `kind` si llegan. Sin
    ellos, una máquina propia registrada sin proveedor se tomaría por VM. Con
    `kind: "physical"` (o `wakeable: false`) la app no le manda intenciones; sin
    eso, el relay la intentaría encender y volvería `start_failed`.
-4. **Contrato del motor.** Ningún cliente (teléfono, web ni ventana) marca
+2. **Contrato del motor.** Ningún cliente (teléfono, web ni ventana) marca
    desactualizada una computadora por el hash de su `commands.json` ni le manda
    al relay `?contracts=`: solo cuando el relay o el motor contestan
    `version_mismatch`/`outdated`. Un motor con otro contrato sigue en servicio y
@@ -453,12 +446,8 @@ en una VM real.
    se quiere que el servidor también la imponga, el relay necesita saber que la
    sesión es del teléfono (otro subprotocolo, p. ej. `danil.computers.v1.mobile`).
 
-## Lo que sigue
-
-1. **Development build con EAS**, para push remotas, el ícono y el esquema
-   `terminus-mobile://` (también para la vuelta de Google y Microsoft).
-2. **Gateway de push.** Un servicio que guarda la llave de APNs y la cuenta de
-   FCM; las máquinas le piden enviar. Los avisos ya se calculan en la app.
-3. **La web al paquete compartido.** Hecho: la web, el escritorio y el
-   teléfono usan `@terminus/computers` y una sola flota, `@terminus/fleet`
-   (`accountFleet` en `apps/mobile/src/lib/hosts.ts`).
+Las imágenes del chat usan miniaturas cuadradas de 140 × 140; al tocarlas se
+abre el original completo. En el composer, las imágenes muestran una miniatura
+local de 64 × 64 durante la subida y después de ella. El recorte es solo visual:
+no cambia el archivo enviado. Los documentos conservan su chip y los adjuntos
+pueden eliminarse también mientras se suben.

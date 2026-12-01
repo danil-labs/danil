@@ -10,6 +10,8 @@ Exporta desde `src/index.ts`:
 - Disponibilidad y listado: `danilAvailable`, `danilAvailableContext`, `danilMachines`, `isDanilWorkspace`, `machinesListed`, `readDanil`, `readDanilContext`.
 - Tipos y fusión de filas: `MachineOrganization`, `MergedMachineRow`, `SessionMachineRow`, `mergeByMachineId`.
 
+- Disco de la máquina: `queries/storage-alerts.ts` (`noteStorage`, `storageAlerts`, `storageAlertOn`), el último `storage_status` de cada máquina, que escribe y lee el shell ([docs/API.md](../../../docs/API.md) § «Disco de la máquina»).
+
 ## Qué consume
 - `@danil/platform-client`, `@danil/engine-client`, `@danil/ui`.
 - `@terminus/computers`, `@terminus/fleet`, `@terminus/carry`, `@danil/ui` (`src/lib/tasks/index.ts`).

@@ -23,8 +23,9 @@ export function remote(name, task, extra = {}) {
 
 /** The window's own engine, through the simulated IPC. */
 export function local(calls, extra = {}) {
-  const answer = (command, value) => (args) => {
-    calls.push({ command, args });
+  // Con sus opciones: la cabecera `x-terminus-machine` es lo que vería el proxy de Rust.
+  const answer = (command, value) => (args, options) => {
+    calls.push({ command, args, options });
     return typeof value === "function" ? value(args) : value;
   };
   const table = {
@@ -72,11 +73,10 @@ export const HOME = { computer_id: "cmp_home", name: "Mi Mac", state: "online", 
 export const VM = { computer_id: "cmp_vm", name: "Danil VM", state: "stopped", provider: "aws-ec2" };
 export const MAC = { computer_id: "cmp_mac", name: "Mac de Ana", state: "offline", provider: "self", kind: "physical" };
 
-export async function open(name, { status = SIGNED_IN, token = TOKEN, computers = [HOME, VM, MAC], relays = {}, extra = {}, registry = null, onRename = null, storage = {}, shared = null, sharedStart = null } = {}) {
+export async function open(name, { status = SIGNED_IN, token = TOKEN, computers = [HOME, VM, MAC], relays = {}, extra = {}, onRename = null, storage = {}, shared = null, sharedStart = null } = {}) {
   const f = fleet(relays);
   const calls = [];
   const listed = [];
-  const registered = [];
   const renamed = [];
   const responses = local(calls, {
     danil_connect_status: status,
@@ -94,10 +94,6 @@ export async function open(name, { status = SIGNED_IN, token = TOKEN, computers 
       globalThis.WebSocket = f.Socket;
       const previous = globalThis.fetch;
       const fake = (url, init) => {
-        if (String(url) === "https://relay.test/v1/workspaces") {
-          registered.push(init?.headers?.authorization);
-          return Promise.resolve(registry ? Response.json({ workspaces: registry }) : new Response("{}", { status: 404 }));
-        }
         if (String(url) === "https://relay.test/v1/shared-computers" && (init?.method ?? "GET") === "GET") {
           return Promise.resolve(Response.json({ computers: shared ?? [] }));
         }
@@ -135,7 +131,7 @@ export async function open(name, { status = SIGNED_IN, token = TOKEN, computers 
   const invoke = (command, args, options) => app.w.__TAURI_INTERNALS__.invoke(command, args, options);
   const relayCalls = (id, command) => (f.relays[id]?.calls ?? []).filter((c) => c.command === command);
   const native = (command) => calls.filter((c) => c.command === command);
-  return { app, f, invoke, relayCalls, native, listed, registered, renamed, doc: app.w.document, text: () => app.w.document.body.textContent ?? "" };
+  return { app, f, invoke, relayCalls, native, listed, renamed, doc: app.w.document, text: () => app.w.document.body.textContent ?? "" };
 }
 
 export const until = async (check, ms = 4000) => {
@@ -174,7 +170,9 @@ export function localNewTask(doc) {
 
 export async function newTask(app) {
   const doc = app.w.document;
-  [...doc.querySelectorAll("button")].find((b) => b.textContent?.trim().startsWith("Nueva tarea"))?.click();
+  doc.querySelector("[data-tasks-add]")?.click();
+  await sleep(80);
+  doc.querySelector("[data-add-menu-chat]")?.click();
   await sleep(300);
   doc.querySelector('button[aria-label="Proyecto"]').click();
   // Inside the picker: the sidebar has its own «P1» button too (the folder's group).

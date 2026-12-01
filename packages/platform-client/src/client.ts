@@ -159,6 +159,11 @@ export function setEdgeContext(origin: string | null, current?: () => string | n
   edgeContext = origin && current ? { origin: new URL(origin).origin, current } : null;
 }
 
+/** El contexto (`X-Danil-Session`) del grupo activo de la ventana web, o `null` en Desk. */
+export function currentEdgeSession(): string | null {
+  return edgeContext?.current() ?? null;
+}
+
 /** Origen del borde configurado en la ventana web, o `null` en Desk. */
 export function currentEdgeOrigin(): string | null {
   return edgeContext?.origin ?? null;

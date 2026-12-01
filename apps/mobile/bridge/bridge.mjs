@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Development bridge between the Terminus mobile app and a Seldon engine.
+ * Development bridge between the Danil phone web app and a Seldon engine.
  *
  *   node apps/mobile/bridge/bridge.mjs [--data <engine data dir>] [--port 6780] [--allow-lan]
  *
@@ -236,7 +236,7 @@ server.listen(PORT, "0.0.0.0", () => {
   console.log(`Danil mobile bridge on port ${PORT}, engine data ${DATA}`);
   for (const address of addresses()) {
     const url = `http://${address}:${PORT}`;
-    console.log(`  ${url}\n  terminus-mobile://pair?url=${encodeURIComponent(url)}&token=${TOKEN}`);
+    console.log(`  ${url}\n  <base>m/pair?url=${encodeURIComponent(url)}&token=${TOKEN}`);
   }
   void follow();
 });

@@ -1,9 +1,9 @@
 /**
  * Configuración → Fuentes → GitHub contra un motor simulado: con sesión de Danil
- * la tarjeta refleja dónde está instalada la App (organizaciones, pendiente, en
- * uso en, reconectar); sin sesión o con un motor que no sabe `github_account_*`,
- * la local de siempre; con una conexión local y la cuenta vacía, el aviso para
- * pasarla. Monta `dist/`.
+ * la tarjeta refleja dónde está instalada la App (organizaciones, reconectar),
+ * con el estado plano de `/v1/credentials/github`; sin sesión o con un motor que
+ * no sabe `github_account_*`, la local de siempre; con una conexión local y la
+ * cuenta vacía, «Conectar con tu cuenta». Monta `dist/`.
  */
 import assert from "node:assert/strict";
 import test from "node:test";
@@ -51,31 +51,22 @@ const github = (connected = null, source = undefined) => ({
   login_help: frase("providers.github.login_help.browser"),
   unverified: null,
 });
-const CREDENTIAL = {
-  id: "cred_1",
-  kind: "github",
-  status: "active",
-  label: "nosoypoot",
-  version: 2,
-  config: { github_user_id: 42, login: "nosoypoot", avatar: null, areas: [{ key: "danil-labs", installation_id: 7, repository_ids: null }] },
-  machines: [
-    { computer_id: "cmp_vm", name: "vm-alberto", state: "active" },
-    { computer_id: "cmp_mac", name: "Mac de Alberto", state: "removed" },
-  ],
-};
+const INSTALL_URL = "https://github.com/apps/danil/installations/new?state=s";
+/** `GET /v1/credentials/github` tal cual lo devuelve el motor: plano. */
+const account = (install_url = INSTALL_URL, status = "active") => ({ connected: true, status, login: "nosoypoot", avatar: null, version: 2, install_url });
+const none = (install_url = INSTALL_URL) => ({ connected: false, status: null, login: null, avatar: null, version: null, install_url });
 const INSTALLS = {
   installations: [
     { key: "danil-labs", installation_id: 7, account: { login: "danil-labs", type: "Organization" }, repository_selection: "all", html_url: "https://github.com/organizations/danil-labs/settings/installations/7" },
-    { key: "nosoypoot", installation_id: 8, account: { login: "nosoypoot", type: "User" }, repository_selection: "selected", repository_count: 3, html_url: "https://github.com/settings/installations/8" },
+    { key: "nosoypoot", installation_id: 8, account: { login: "nosoypoot", type: "User" }, repository_selection: "selected", html_url: "https://github.com/settings/installations/8" },
     { key: "raelay", installation_id: 9, account: { login: "raelay", type: "Organization" }, repository_selection: "selected" },
   ],
-  install_url: "https://github.com/apps/danil/installations/new?state=s",
-  install_pending: true,
+  install_url: INSTALL_URL,
 };
 const host = (id, name) => ({ ...github(), id, name, browser_login: false, select_area: false });
 const unknown = () => Object.assign(new Error("command"), { what: { clave: "shell.service.command" }, detail: "command" });
 
-function engine({ signedIn = true, local = null, source = undefined, status = { connected: true, credential: CREDENTIAL, install_url: INSTALLS.install_url }, statusFails = false, hosts = null } = {}) {
+function engine({ signedIn = true, local = null, source = undefined, status = account(), statusFails = false, hosts = null } = {}) {
   const calls = [];
   const state = { status, installs: INSTALLS, installsFail: null };
   const record = (command, reply) => (args) => {
@@ -100,11 +91,6 @@ function engine({ signedIn = true, local = null, source = undefined, status = { 
         if (state.installsFail) throw state.installsFail;
         return state.installs;
       }),
-      github_account_set_areas: record("github_account_set_areas", ({ areas }) => ({ credential: { ...CREDENTIAL, version: 3, config: { ...CREDENTIAL.config, areas } } })),
-      account_credential_remove_machine: record("account_credential_remove_machine", () => ({ credential: CREDENTIAL })),
-      account_credential_restore_machine: record("account_credential_restore_machine", ({ computer }) => ({
-        credential: { ...CREDENTIAL, machines: CREDENTIAL.machines.map((m) => (m.computer_id === computer ? { ...m, state: "active" } : m)) },
-      })),
       open_external: record("open_external", () => null),
     },
   };
@@ -147,9 +133,9 @@ test("with a Danil session the card reflects where the App is installed, with no
 
   assert.equal(text(w).includes("Organizaciones"), false, "no rótulo: las organizaciones son filas con sangría");
   assert.ok(row(w, "danil-labs")?.textContent.includes("Todos"));
-  assert.ok(row(w, "nosoypoot")?.textContent.includes("3 repos"));
-  assert.ok(row(w, "raelay")?.textContent.includes("Algunos repos"), "without repository_count");
-  assert.ok(card(w).querySelector("[data-github-installation-pending]")?.textContent.includes("Espera a una admin"));
+  assert.ok(row(w, "nosoypoot")?.textContent.includes("Algunos repos"));
+  assert.ok(row(w, "raelay")?.textContent.includes("Algunos repos"));
+  assert.equal(card(w).querySelector("[data-github-installation-pending]"), null, "no «Pendiente» row");
 
   buttonIn(row(w, "nosoypoot"), "Cambiar nosoypoot en GitHub").click();
   buttonIn(row(w, "raelay"), "Cambiar raelay en GitHub").click();
@@ -160,32 +146,17 @@ test("with a Danil session the card reflects where the App is installed, with no
   assert.equal(buttonIn(card(w), "Usar en este workspace"), undefined);
   assert.equal(buttonIn(card(w), "Elegir organizaciones"), undefined);
   assert.equal(card(w).querySelector('[role="switch"], input[type="checkbox"]'), null, "no area toggles");
-  assert.ok(!e.calls.some((c) => c.command === "github_account_set_areas"), "the card never sets areas");
-
-  // Las máquinas son chips en la fila de la cuenta, no filas; el `title` las nombra todas.
-  const machines = card(w).querySelector('[data-github-login] [data-github-machines]');
-  assert.ok(machines?.textContent.includes("vm-alberto"));
-  assert.ok(machines.getAttribute("title")?.includes("vm-alberto"));
-  assert.equal(text(w).includes("En uso en"), false, "no «En uso en» block");
-  const chip = () => machines.querySelector('[data-github-machine="cmp_mac"]');
-  chip().dispatchEvent(new w.KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true }));
-  await sleep(100);
-  menuItem(w, "Volver a poner").dispatchEvent(new w.KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
-  await sleep(300);
-  assert.deepEqual(e.calls.find((c) => c.command === "account_credential_restore_machine")?.args, { scope: "w", credential: "cred_1", computer: "cmp_mac" });
-  card(w).querySelector('[data-github-machine="cmp_mac"]').dispatchEvent(new w.KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true }));
-  await sleep(100);
-  assert.ok(menuItem(w, "Quitar"), "it is back in use there");
+  // Sin chips de máquinas: «Desconectar» es la única baja.
+  assert.equal(card(w).querySelector("[data-github-machines], [data-github-machine]"), null, "no machine chips");
   assert.deepEqual(app.failures, []);
 });
 
 test("coming back to the window lists the organization that was just installed", async () => {
   const e = engine();
-  e.state.installs = { installations: [], install_url: INSTALLS.install_url };
+  e.state.installs = { installations: [], install_url: INSTALL_URL };
   const app = await openSources("github-account-focus", e);
   const { w } = app;
   assert.equal(row(w, "danil-labs"), null);
-  assert.equal(card(w).querySelector("[data-github-installation-pending]"), null, "an older Worker sends no install_pending");
   e.state.installs = INSTALLS;
   w.dispatchEvent(new w.Event("focus"));
   await sleep(400);
@@ -205,14 +176,14 @@ test("the ··· menu checks the connection", async () => {
 });
 
 test("connecting with no installation opens the install page once, by itself", async () => {
-  const e = engine({ status: { connected: false, credential: null, install_url: INSTALLS.install_url } });
-  e.state.installs = { installations: [], install_url: INSTALLS.install_url };
+  const e = engine({ status: none() });
+  e.state.installs = { installations: [], install_url: INSTALL_URL };
   const app = await openSources("github-account-first-install", e);
   const { w } = app;
   assert.ok(text(w).includes("Cuenta"));
   buttonIn(section(w), "Conectar").click();
   await sleep(300);
-  e.state.status = { connected: true, credential: CREDENTIAL, install_url: INSTALLS.install_url };
+  e.state.status = account();
   await sleep(3500);
   assert.deepEqual(opened(e), ["https://github.com/login/oauth/authorize?state=s", INSTALLS.install_url]);
   await sleep(3200);
@@ -289,19 +260,19 @@ test("when GitHub does not answer the account row says so and retries", async ()
   assert.deepEqual(app.failures, []);
 });
 
-test("a local connection with an empty account offers to move it, and connecting waits for GitHub", async () => {
-  const e = engine({ local: LOCAL, status: { connected: false, credential: null, install_url: null } });
+test("a local connection with an empty account offers to connect with the account, and connecting waits for GitHub", async () => {
+  const e = engine({ local: LOCAL, status: none(null) });
   const app = await openSources("github-account-migrate", e);
   const { w } = app;
   assert.equal(card(w)?.dataset.githubAccount, "local", "the local one still runs the tasks");
-  assert.ok(text(w).includes("Pasa esta conexión a tu cuenta de Danil"), text(w).slice(0, 600));
-  buttonIn(card(w), "Pasar a mi cuenta").click();
+  assert.ok(text(w).includes("Conecta tu GitHub con tu cuenta de Danil"), text(w).slice(0, 600));
+  buttonIn(card(w), "Conectar con tu cuenta").click();
   await sleep(300);
   assert.ok(e.calls.some((c) => c.command === "github_account_authorize"));
   assert.equal(e.calls.find((c) => c.command === "open_external")?.args?.target, "https://github.com/login/oauth/authorize?state=s");
   assert.ok(text(w).includes("Esperando a que apruebes en GitHub"));
 
-  e.state.status = { connected: true, credential: CREDENTIAL, install_url: null };
+  e.state.status = account(null);
   await sleep(3500);
   assert.equal(card(w)?.dataset.githubAccount, "account", "once connected the account card takes over");
   assert.ok(!text(w).includes("Esperando a que apruebes en GitHub"));
@@ -309,7 +280,7 @@ test("a local connection with an empty account offers to move it, and connecting
 });
 
 test("when the engine already opened the browser the card does not open it again, and keeps the link", async () => {
-  const e = engine({ status: { connected: false, credential: null, install_url: null } });
+  const e = engine({ status: none(null) });
   e.table.github_account_authorize = () => ({ url: "https://github.com/login/oauth/authorize?state=s", expires_at: null, opened: true });
   const app = await openSources("github-account-opened", e);
   const { w } = app;
@@ -322,7 +293,7 @@ test("when the engine already opened the browser the card does not open it again
 });
 
 test("a connection GitHub stopped accepting asks to reconnect", async () => {
-  const e = engine({ status: { connected: true, credential: { ...CREDENTIAL, status: "reauthorize" }, install_url: null } });
+  const e = engine({ status: account(null, "reauthorize") });
   const app = await openSources("github-account-reauthorize", e);
   const { w } = app;
   assert.ok(text(w).includes("GitHub canceló el permiso"));

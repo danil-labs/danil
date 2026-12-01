@@ -1,4 +1,5 @@
 import { Show, Suspense, lazy } from "solid-js";
+import { Portal } from "solid-js/web";
 import Navegador from "lucide-solid/icons/external-link";
 import IconoDescarga from "lucide-solid/icons/download";
 import IconoCodigo from "lucide-solid/icons/code";
@@ -20,6 +21,7 @@ import { consumirSalto } from "../queries/typst";
 import { type VisorProps, reparto, extension } from "./file-viewer-model";
 import { Divisor, Migas, BotonDeBarra, Previa, BarraDeEstado } from "./file-viewer-parts";
 import { CON_SU_APP, Cuerpo } from "./file-viewer-body";
+import { etiquetaDeDescarga } from "./file-viewer-download";
 import { type EstadoDelVisor } from "./file-viewer-state";
 import { type DisposicionDelVisor } from "./file-viewer-layout";
 import { type MarcasDelVisor } from "./file-viewer-marks";
@@ -37,10 +39,123 @@ export function vistaDelVisor(props: VisorProps, deps: EstadoDelVisor & Disposic
     borrado, falloAfuera, hayCambios, deCodigo, editable, esTexto, sucio, textoActual, typst, vistaTypst,
     typstExportado, guardaSolo, conPrevia, disposicion, ladoCodigo, ladoPrevia, elegir, marcas, irA,
     irAlDiagnostico, partida, pagina, verCambios, mostrarCambios, alternarCambios, cursor, setCursor,
-    lenguaje, guardar, conDescarga, canOpenExternal, bajando, bajar, openExternal, conEditor, leerParte,
+    lenguaje, guardar, conDescarga, canOpenExternal, bajando, bajar, openExternal, conEditor, leerParte, avance, archivoDelArbol,
     pedirOffice, descartar, conGuardadoManual, textoDeLaPrevia, dondeTypst, mostrarEnLaVista,
   } = deps;
   let fila: HTMLDivElement | undefined;
+
+  const controles = () => (
+    <div data-file-controls class={cn("flex shrink-0 items-center gap-2", !props.toolbarMount && "border-b border-border pr-1.5 pl-2.5", !props.toolbarMount && HEADER_HEIGHT)}>
+      <Show when={!props.toolbarMount}>
+        <Migas ruta={props.ruta}>
+          <Show when={sucio() || guardando()}>
+            <span
+              title={
+                desincronizado()
+                  ? t("code.file.save.over_agent")
+                  : guardaSolo() && editable()
+                    ? t("code.typst.autosave.title")
+                    : t("code.file.save.title")
+              }
+              class="shrink-0 text-caption text-warning-strong"
+            >
+              ●
+            </span>
+          </Show>
+        </Migas>
+      </Show>
+
+      <span aria-live="polite" class="sr-only">
+        {guardando() ? t("code.file.saving") : ""}
+      </span>
+
+      <Show when={conGuardadoManual()}>
+        <Button
+          variant="ghost"
+          size="compact"
+          class="shrink-0"
+          disabled={guardando() || props.readOnly}
+          onClick={descartar}
+          title={desincronizado() ? t("code.file.discard.keep_agent") : t("code.file.discard.leave")}
+        >
+          {t("code.file.discard")}
+        </Button>
+        <Button
+          variant="secondary"
+          size="compact"
+          class="shrink-0"
+          disabled={guardando() || props.readOnly}
+          onClick={() => void guardar()}
+          aria-keyshortcuts={ariaDeAtajo("saveFile")}
+          title={
+            desincronizado()
+              ? t("code.file.save.over_agent")
+              : `${t("code.file.save.title")} (${textoDeAtajo("saveFile")})`
+          }
+        >
+          {t("code.file.save")}
+        </Button>
+      </Show>
+
+      <Show when={hayCambios() && !previa()}>
+        <BotonDeBarra
+          pulsado={verCambios()}
+          titulo={t("code.file.changes.title")}
+          onClick={alternarCambios}
+        >
+          <IconoCambios size={13} aria-hidden="true" />
+          <span class="sr-only">{t("code.file.view.changes")}</span>
+        </BotonDeBarra>
+      </Show>
+      <Show when={mostrarCambios()}>
+        <div class="flex @max-[560px]:hidden"><SelectorDeDisposicion /></div>
+      </Show>
+
+      <Show when={conPrevia()}>
+        <div role="group" aria-label={t("code.file.layout.label")} class="flex shrink-0 gap-0.5">
+          <BotonDeBarra pulsado={disposicion() === "codigo"} onClick={() => elegir("codigo")} titulo={t("code.file.layout.code")}>
+            <IconoCodigo size={13} aria-hidden="true" />
+            <span class="sr-only">{t("code.file.layout.code")}</span>
+          </BotonDeBarra>
+          <BotonDeBarra pulsado={disposicion() === "lado"} onClick={() => elegir("lado")} titulo={t("code.file.layout.split.title")} class="@max-[560px]:hidden">
+            <IconoLado size={13} aria-hidden="true" />
+            <span class="sr-only">{t("code.file.layout.split")}</span>
+          </BotonDeBarra>
+          <BotonDeBarra pulsado={disposicion() === "previa"} onClick={() => elegir("previa")} titulo={t("code.file.view.preview")}>
+            <IconoPrevia size={13} aria-hidden="true" />
+            <span class="sr-only">{t("code.file.view.preview")}</span>
+          </BotonDeBarra>
+        </div>
+      </Show>
+
+      {/* Los scripts se muestran en su carpeta; no se ejecutan al abrirlos. */}
+      <Show when={canOpenExternal()}>
+        <Button
+          variant="ghost"
+          size="compact"
+          class="shrink-0 gap-1.5 text-neutral-500"
+          title={t("code.file.open_external.title")}
+          onClick={() => void openExternal()}
+        >
+          <Navegador size={13} aria-hidden="true" />
+          <span class="sr-only">{CON_SU_APP.includes(extension(props.ruta)) ? t("code.file.open_with_app") : t("code.file.open_external")}</span>
+        </Button>
+      </Show>
+      <Show when={conDescarga()}>
+        <Button
+          variant="ghost"
+          size="compact"
+          class="shrink-0 gap-1.5 text-neutral-500"
+          title={bajando() ? etiquetaDeDescarga(avance()) : t("code.file.download")}
+          disabled={bajando()}
+          onClick={() => void bajar()}
+        >
+          <IconoDescarga size={13} aria-hidden="true" />
+          <span class="sr-only">{bajando() ? etiquetaDeDescarga(avance()) : t("code.file.download")}</span>
+        </Button>
+      </Show>
+    </div>
+  );
 
   return (
     <div
@@ -59,115 +174,11 @@ export function vistaDelVisor(props: VisorProps, deps: EstadoDelVisor & Disposic
       }}
       class="@container flex h-full min-h-0 flex-col"
     >
-      {/* Los controles de escritura van en esta fila: es la única que está siempre. */}
-      <div class={cn("flex shrink-0 items-center gap-2 border-b border-border pr-1.5 pl-2.5", HEADER_HEIGHT)}>
-        <Migas ruta={props.ruta}>
-          <Show when={sucio() || guardando()}>
-            <span
-              title={
-                desincronizado()
-                  ? t("code.file.save.over_agent")
-                  : guardaSolo() && editable()
-                    ? t("code.typst.autosave.title")
-                    : t("code.file.save.title")
-              }
-              class="shrink-0 text-caption text-warning-strong"
-            >
-              ●
-            </span>
-          </Show>
-        </Migas>
-
-        <span aria-live="polite" class="sr-only">
-          {guardando() ? t("code.file.saving") : ""}
-        </span>
-
-        <Show when={conGuardadoManual()}>
-          <Button
-            variant="ghost"
-            size="compact"
-            class="shrink-0"
-            disabled={guardando() || props.readOnly}
-            onClick={descartar}
-            title={desincronizado() ? t("code.file.discard.keep_agent") : t("code.file.discard.leave")}
-          >
-            {t("code.file.discard")}
-          </Button>
-          <Button
-            variant="secondary"
-            size="compact"
-            class="shrink-0"
-            disabled={guardando() || props.readOnly}
-            onClick={() => void guardar()}
-            aria-keyshortcuts={ariaDeAtajo("saveFile")}
-            title={
-              desincronizado()
-                ? t("code.file.save.over_agent")
-                : `${t("code.file.save.title")} (${textoDeAtajo("saveFile")})`
-            }
-          >
-            {t("code.file.save")}
-          </Button>
-        </Show>
-
-        <Show when={hayCambios() && !previa()}>
-          <BotonDeBarra
-            pulsado={verCambios()}
-            titulo={t("code.file.changes.title")}
-            onClick={alternarCambios}
-          >
-            <IconoCambios size={13} aria-hidden="true" />
-            <span class="sr-only">{t("code.file.view.changes")}</span>
-          </BotonDeBarra>
-        </Show>
-        <Show when={mostrarCambios()}>
-          <div class="flex @max-[560px]:hidden"><SelectorDeDisposicion /></div>
-        </Show>
-
-        <Show when={conPrevia()}>
-          <div role="group" aria-label={t("code.file.layout.label")} class="flex shrink-0 gap-0.5">
-            <BotonDeBarra pulsado={disposicion() === "codigo"} onClick={() => elegir("codigo")} titulo={t("code.file.layout.code")}>
-              <IconoCodigo size={13} aria-hidden="true" />
-              <span class="sr-only">{t("code.file.layout.code")}</span>
-            </BotonDeBarra>
-            <BotonDeBarra pulsado={disposicion() === "lado"} onClick={() => elegir("lado")} titulo={t("code.file.layout.split.title")} class="@max-[560px]:hidden">
-              <IconoLado size={13} aria-hidden="true" />
-              <span class="sr-only">{t("code.file.layout.split")}</span>
-            </BotonDeBarra>
-            <BotonDeBarra pulsado={disposicion() === "previa"} onClick={() => elegir("previa")} titulo={t("code.file.view.preview")}>
-              <IconoPrevia size={13} aria-hidden="true" />
-              <span class="sr-only">{t("code.file.view.preview")}</span>
-            </BotonDeBarra>
-          </div>
-        </Show>
-
-        {/* Los scripts se muestran en su carpeta; no se ejecutan al abrirlos. */}
-        <Show when={canOpenExternal()}>
-          <Button
-            variant="ghost"
-            size="compact"
-            class="shrink-0 gap-1.5 text-neutral-500"
-            title={t("code.file.open_external.title")}
-            onClick={() => void openExternal()}
-          >
-            <Navegador size={13} aria-hidden="true" />
-            <span class="sr-only">{CON_SU_APP.includes(extension(props.ruta)) ? t("code.file.open_with_app") : t("code.file.open_external")}</span>
-          </Button>
-        </Show>
-        <Show when={conDescarga()}>
-          <Button
-            variant="ghost"
-            size="compact"
-            class="shrink-0 gap-1.5 text-neutral-500"
-            title={bajando() ? t("code.file.download.busy") : t("code.file.download")}
-            disabled={bajando()}
-            onClick={() => void bajar()}
-          >
-            <IconoDescarga size={13} aria-hidden="true" />
-            <span class="sr-only">{bajando() ? t("code.file.download.busy") : t("code.file.download")}</span>
-          </Button>
-        </Show>
-      </div>
+      <Show when={props.toolbarMount} fallback={controles()}>
+        {(mount) => <Show when={props.visible && mount()()}>
+          {(target) => <Portal mount={target()}>{controles()}</Portal>}
+        </Show>}
+      </Show>
 
       <Show when={borrado()}>
         <div class="flex shrink-0 items-center gap-2 border-b border-border bg-surface-raised px-3 py-1.5">
@@ -242,7 +253,7 @@ export function vistaDelVisor(props: VisorProps, deps: EstadoDelVisor & Disposic
 
                 <Show when={!mostrarCambios() && !editable()}>
                   <div data-select-scope class="min-h-0 min-w-0 flex-1 overflow-y-auto bg-surface-muted">
-                    <Cuerpo contenido={c()} ruta={props.ruta} onOpenExternal={() => void openExternal()} pedirOffice={pedirOffice} leerParte={leerParte()} conDescarga={conDescarga()} visores={props.visores} />
+                    <Cuerpo contenido={c()} ruta={props.ruta} onOpenExternal={() => void openExternal()} pedirOffice={pedirOffice} leerParte={leerParte()} archivo={archivoDelArbol()} conDescarga={conDescarga()} visores={props.visores} />
                   </div>
                 </Show>
 

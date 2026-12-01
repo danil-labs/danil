@@ -12,12 +12,13 @@ export function WorkspaceAvatar({ id, name, size = 32 }: { id: string | null | u
   const [broken, setBroken] = useState<string | null>(null);
   useEffect(() => setBroken(null), [id]);
   return (
-    <View style={{ width: size, height: size }}>
+    <View style={{ width: size, height: size, borderRadius: size / 4, overflow: "hidden" }}>
       <Avatar name={name} size={size} />
       {logo && broken !== logo ? (
         <Image
           testID={`workspace-logo-${id}`}
           source={{ uri: logo }}
+          resizeMode="cover"
           accessibilityIgnoresInvertColors
           onError={() => setBroken(logo)}
           style={{ position: "absolute", width: size, height: size, borderRadius: size / 4 }}

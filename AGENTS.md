@@ -29,7 +29,7 @@ which is not here.
 | Path | What it is | Guide |
 |---|---|---|
 | `apps/desktop/` | The window: Tauri 2 (Rust) with a SolidJS front. The installers ship it. | [apps/desktop/AGENTS.md](apps/desktop/AGENTS.md) |
-| `apps/mobile/` | The iOS and Android app (Expo) and its development bridge. | [apps/mobile/AGENTS.md](apps/mobile/AGENTS.md) |
+| `apps/mobile/` | The phone web app (Expo for web), served at `<base>m/` beside Danil web, and its development bridge. | [apps/mobile/AGENTS.md](apps/mobile/AGENTS.md) |
 | `packages/design` | Shim for `apps/mobile` only: re-exports the task states, marks, words, colors and type and radius scale that now live in `packages/ui/src` (3.6a). | — |
 | `packages/tasks` | Shim for `apps/mobile` only: re-exports the task list, filter and grouping, two-line card and agents dock that now live in `packages/ui/src/lib/tasks/index.ts` (3.6b). | — |
 | `packages/chat` | Shim for `apps/mobile` only: re-exports the message readers (links, visual directive, next steps, tool steps, sandbox) that now live in `packages/ui/src/lib/chat`, and history in `packages/engine-client/src` (3.6d). | — |
@@ -54,7 +54,8 @@ con cada archivo y cada export clasificado.
 **Entradas.** Hay un solo front, `packages/shell` + `packages/features/*`, y se compila desde
 `apps/desktop`:
 - La ventana Tauri carga `packages/shell/src/app/main.tsx` (`apps/desktop/index.html:81`).
-- La web carga `apps/desktop/src/web/bootstrap.ts` (`apps/desktop/web.html:467`) y se construye con
+- La web carga `apps/desktop/src/web/bootstrap.ts` (`apps/desktop/web.html:467`), que arranca
+  `packages/shell/src/web/window-session.tsx` desde `apps/desktop/src/web/main.tsx`, y se construye con
   `pnpm -C apps/desktop web:build`.
 
 Las carpetas `workspace`, `auth` y `desk` de `apps/` **no existen**, aunque `pnpm-workspace.yaml` y el script
@@ -68,26 +69,26 @@ a otra feature rompen R3 (fase 2.4 en curso).
 
 | Paquete | Qué hace | Qué consume | Contrato |
 |---|---|---|---|
-| `packages/platform-client` (`@danil/platform-client`) | Las rutas `/v1` por dominio: `identity.ts`, `workspaces.ts`, `machines.ts` (el único cliente de máquinas: lista, start, wake y ticket), `treasury.ts` (créditos y facturación) y `credentials.ts` (adaptador web). `client.ts` tiene `edgeUntil`, que reintenta 404/429/501/503 con idempotencia, y pone `X-Danil-Session` en la web. `shared-read.ts` hace que cada recurso se pida una vez por carga. | `engine-client` (`danil_edge_fetch` en Desk), `packages/computers` (tipos y `requestId`), `zod` | Borde `/v1`, con tipos escritos a mano. El cliente generado del OpenAPI es **propuesta** (4.2). |
+| `packages/platform-client` (`@danil/platform-client`) | Las rutas `/v1` por dominio: `identity.ts`, `workspaces.ts`, `machines.ts` (el único cliente de máquinas: lista, start, wake y ticket), `treasury.ts` (créditos y facturación), `credentials.ts` (adaptador web), `workspace-agents.ts` (paquetes de agentes: `agents/files`, `agents/file`, `agents/seed`) y `uploads.ts` (subidas multiparte a S3 de archivos de tareas, sin tope). `multipartUpload.ts` orquesta las partes (subida de adjuntos) y `partsDownload.ts` las descargas sin tope que sube el motor (`download_url_v1`). `client.ts` tiene `edgeUntil`, que reintenta 404/429/501/503 con idempotencia, y pone `X-Danil-Session` en la web. `shared-read.ts` hace que cada recurso se pida una vez por carga. | `engine-client` (`danil_edge_fetch` en Desk), `packages/computers` (tipos y `requestId`), `zod` | Borde `/v1`. Los tipos de identity, workspaces, machines, treasury y credentials salen del OpenAPI vendorizado en `contract/` (4.2 cerrada, ver su README). |
 | `packages/engine-client` (`@danil/engine-client`) | `invoke(command, args)`: el `invoke` de Tauri o la ruta por máquina (`setMachineRoute`), con `untilConnected` y `retrying` (`retries.ts`), y `urlDeAvatar` (`previewFile.ts`). | `@tauri-apps/api`, `apps/desktop (6)`, `host (1)` | RPC1 sin tipar. El manifiesto está en `apps/desktop/src-tauri/crates/engine-protocol/commands.json` (550 comandos), pero no se genera nada de él: **propuesta** (4.2). |
-| `packages/session` (`@danil/session`) | Sesión e identidad: `platform-session.ts`, `person-session.ts`, `window-session.tsx`, `organization-session.ts`, `session-*.ts` y `sessionRefresh.ts`. | `apps/desktop (24)`, `platform-client (5)`, `@terminus/computers (3)`, `ui (2)`, `packages/features/settings (2)`, `engine-client`, `shell`, `packages/features/machines` | `/v1/identity/me`, `credits/balance`; RPC1 `danil_sign_in_complete` |
-| `packages/host` (`@danil/host`) | Lo que solo sabe hacer la plataforma: `platform.ts` (`setHost`, `host`, `LocalHost`, `DeskAuthHost`), portapapeles, descargas, ventana y `pick-image.ts`. | `apps/desktop (5)`, `packages/features/settings (3)`, `@terminus/computers (2)`, `@terminus/protocol`, `ui`, `packages/features/chat`, `packages/features/machines` | Ningún `invoke` literal; escribe una ruta `/v1/workspaces/…` (`packages/host/src/platform.ts`) |
+| `packages/session` (`@danil/session`) | Sesión e identidad: `platform-session.ts`, `person-session.ts`, `organization-session.ts`, `session-*.ts` y `sessionRefresh.ts`. No importa features ni `shell` (B-FR-3; lo comprueba R3 de `verify-front`). | `apps/desktop (24)`, `platform-client (5)`, `@terminus/computers (3)`, `ui`, `engine-client`, `host` | `/v1/identity/me`, `credits/balance`; RPC1 `danil_sign_in_complete` |
+| `packages/host` (`@danil/host`) | Lo que solo sabe hacer la plataforma: `platform.ts` (`setHost`, `host`, `LocalHost`, `DeskAuthHost`), portapapeles, descargas (`large-download.ts` y `tree-download.ts`: lo que no cabe en memoria lo sube a S3 el motor y se guarda de la URL), ventana y `pick-image.ts`. | `apps/desktop (5)`, `packages/features/settings (3)`, `@terminus/computers (2)`, `@terminus/protocol`, `ui`, `packages/features/chat`, `packages/features/machines`, `platform-client` (`uploads.ts`, `partsDownload.ts`) | Ningún `invoke` literal; escribe una ruta `/v1/workspaces/…` (`packages/host/src/platform.ts`); `artifact_upload_part` y `tree_upload_part` (`download_url_v1`) por `callEngine` |
 | `packages/ui` (`@danil/ui`) | Primitivas y componentes visuales (SolidJS, Tailwind, Kobalte, Lucide) y `packages/ui/src/styles/global.css`. | `apps/desktop (63)`, `@terminus/design (5)`, `engine-client (3)`, `features/viewers (3)`, `host (2)` | Invoca 5 comandos (`preview_file`, `office_preview`, `file_size`, `open_external`, `open_file_external`). Es deuda de R4: el gate R4 solo mira `@danil/*`. |
-| `packages/shell` (`@danil/shell`) | Arranque (`packages/shell/src/app/main.tsx`), `App.tsx` (3.105 líneas; el gate 2.5 pide menos de 300), los slots (`featureSlots.tsx`, `chatSlots.tsx`, `settingsSlots.tsx`) y el riel y los diálogos de `packages/shell/src/shell/`. Es el único que compone features. | `apps/desktop (203)`, `ui (155)`, todas las features (las de más imports: projects 40, machines 30, settings 23, chat 15), `host (34)`, `engine-client (28)`, `platform-client (18)`, `session (5)`, `@terminus/*` | 63 comandos RPC1 (launcher, tray, ventana, adopción, almacenamiento…) y `/v1/identity/me` en `account-move.ts` |
+| `packages/shell` (`@danil/shell`) | Arranque (`packages/shell/src/app/main.tsx` y, en la web, `packages/shell/src/web/window-session.tsx`), `App.tsx` (3.105 líneas; el gate 2.5 pide menos de 300), los slots (`featureSlots.tsx`, `chatSlots.tsx`, `settingsSlots.tsx`) y el riel y los diálogos de `packages/shell/src/shell/`. Es el único que compone features. | `apps/desktop (203)`, `ui (155)`, todas las features (las de más imports: projects 40, machines 30, settings 23, chat 15), `host (34)`, `engine-client (28)`, `platform-client (18)`, `session (5)`, `@terminus/*` | 63 comandos RPC1 (launcher, tray, ventana, adopción, almacenamiento…) y `/v1/identity/me` en `account-move.ts` |
 
 ### Features (`packages/features/*`)
 
 | Feature | Qué hace | Qué consume | Contrato |
 |---|---|---|---|
-| `chat` | La pantalla de una tarea: la conversación con el agente y el compositor «¿Qué resolvemos?» (el nombre `chat` se queda, 4.3). | `apps/desktop (235)`, `ui (133)`, `engine-client (20)`, `host (19)`, `@terminus/protocol`, `features/projects (8)` y otras 11 features | 59 comandos RPC1 (`send_message`, `respond_permission`, `answer_question`…) |
+| `chat` | La pantalla de una tarea: la conversación con el agente y el compositor «¿Qué resolvemos?» (el nombre `chat` se queda, 4.3). | `apps/desktop (235)`, `ui (133)`, `engine-client (20)`, `host (19)`, `@terminus/protocol`, `features/projects (8)` y otras 11 features | 59 comandos RPC1 (`send_message`, `respond_permission`, `answer_question`…); adjuntos sin tope: `/v1/workspaces/{id}/uploads…` (por `platform-client`) y `attachment_fetch_*` / `attachment_upload_part` (`attachment_url_v1`) |
 | `projects` | Proyectos, espacios, tareas por máquina, agentes, memoria, fuentes y ciclo de vida de una tarea. | `apps/desktop (135)`, `ui (111)`, `engine-client (22)`, `host`, `features/{chat,machines,settings,code}` | 69 comandos (`list_projects`, `list_live_sessions`, `task_lifecycle_*`…); `/v1/workspaces/{id}/memory` |
-| `code` | El árbol de archivos con su estado git, el visor y el editor, Typst, Office y el control de código (`kn_*`). | `apps/desktop (43)`, `ui (43)`, `host (21)`, `engine-client (6)`, `@terminus/protocol` | 44 comandos (`tree_*`, `kn_*`, `typst_live_*`…) |
+| `code` | El árbol de archivos con su estado git, el visor y el editor, Typst, Office y el control de código (`kn_*`). | `apps/desktop (43)`, `ui (43)`, `host (21)`, `engine-client (6)`, `@terminus/protocol` | 44 comandos (`tree_*`, `kn_*`, `typst_live_*`…); descargas grandes por `host` (`tree_upload_part`) |
 | `machines` | Las máquinas: la lista compartida (`queries/machines-query.ts`), el reparto por máquina (`router.ts`, `context-*.ts`), el relay, la flota, carry, WSL e invitados. | `ui (35)`, `apps/desktop (34)`, `host (14)`, `@terminus/fleet (13)`, `@terminus/computers (12)`, `platform-client (6)`, `engine-client (5)`, `@terminus/carry` | `/v1/machines` (por `platform-client`, más rutas escritas en `queries/`); 42 comandos (`guest_*`, `wsl_*`, `work_*`…) |
-| `settings` | Configuración: cuenta, cuentas de IA, integraciones, MCP, skills, idioma, harness y free-router. | `ui (255)`, `apps/desktop (176)`, `host (25)`, `engine-client (25)`, `@terminus/computers (9)`, `shell (6)`, `platform-client (6)` | 155 comandos (`radiant_*`, `account_credential*`, `github_account_*`…); `/v1/credentials/*` y `/v1/workspaces` |
-| `onboarding` | El alta: `Setup`, `ConnectAI` y `ConnectAccount`. | `apps/desktop (38)`, `ui (33)`, `features/settings (9)`, `host (6)`, `shell (3)`, `engine-client (3)` | 60 comandos (instalación, login de proveedores, Google Drive, Zotero…) |
+| `settings` | Configuración: cuenta, cuentas de IA, integraciones, MCP, skills, idioma, harness y free-router. | `ui (255)`, `apps/desktop (176)`, `host (25)`, `engine-client (25)`, `@terminus/computers (9)`, `shell (6)`, `platform-client (6)` | 155 comandos (`radiant_*`, `account_credential*`, `github_account_*`…); `/v1/credentials/*`, `/v1/workspaces` y los paquetes de agentes (`/v1/workspaces/{id}/agents/{files,file,seed}`, Configuración › Agentes) |
+| `onboarding` | El alta: `Setup`, `ConnectAI` y `ConnectAccount`. Después de pagar, `PlanWelcome` (nombre de la organización Team → primer workspace → «Vamos a echar un vistazo»); la guía `WelcomeTour` (una vez por persona, `welcome_seen_at` de identity); `FreeEmptyState` (web, Free sin workspace). Reglas en `docs/business/` y flujo en `docs/API.md` § «Compra y bienvenida». | `apps/desktop (38)`, `ui (33)`, `features/settings (9)`, `host (6)`, `shell (3)`, `engine-client (3)` | 60 comandos (instalación, login de proveedores, Google Drive, Zotero…) |
 | `workspaces` | `createContextSource` (`queries/context-source.ts`), el contexto de la tarea que antes estaba en `App.tsx` (2.5c). El riel sigue en `packages/shell/src/shell`. | `apps/desktop (7)`, `packages/ui/src/lib/tasks (2)`, `engine-client`, `ui` | `list_mentions`, `list_workspaces`, `load_session`, `session_usage`, `set_workspace_source` |
 | `workspace` | `createWorkspaceStore`: el contexto de trabajo del motor. | nada | ninguno |
-| `artifacts` | Visor, versiones, descargas y publicaciones de artefactos. | `ui (15)`, `apps/desktop (6)`, `features/{viewers,machines}`, `engine-client` | 10 comandos (`artifact_*`, `read_version`, `restore_version`…) |
+| `artifacts` | Visor, versiones, descargas y publicaciones de artefactos. | `ui (15)`, `apps/desktop (6)`, `features/{viewers,machines}`, `engine-client` | 10 comandos (`artifact_*`, `read_version`, `restore_version`…); arriba de 256 MiB, `artifact_upload_part` por `host` (`download_url_v1`) |
 | `viewers` | Visores de CSV, imagen, multimedia y PDF. | `ui (9)`, `apps/desktop (6)`, `host (2)`, `@terminus/protocol` | ninguno |
 | `sites` | Los sitios web dentro del workspace. | `apps/desktop (3)`, `ui (2)`, `engine-client` | `site_*` (8) |
 | `composer` | El estado de la caja del compositor: modos, modelos, superficies y slash. | `apps/desktop (4)`, `packages/ui/src/lib/tasks` | `list_models`, `list_permission_modes`, `list_providers`, `list_slash_menu`, `list_surfaces` |
@@ -127,12 +128,19 @@ crudos 65, R12 0, qjsx 0, dup 56, anyb 2.
 
 - La red solo vive en `platform-client`, `engine-client`, `session` y `host` (R1). Hoy hay rutas `/v1`
   escritas en features, en `shell` y en `apps/desktop/src/web`: la lista está en
-  [docs/API.md](docs/API.md#rutas-v1-escritas-fuera-de-platform-client-deuda-de-r11).
+  [docs/API.md](docs/API.md#rutas-v1-escritas-fuera-de-platform-client-deuda-restante-de-r11--34).
 - No hay `createPlatformClient` ni `usePlatform()`: las features importan las funciones de dominio
   de `platform-client` desde sus `queries/`. Un cliente único por app es **propuesta** (R2 y R11).
-- Beta (`beta.danil.ai`) es el Worker `danil-web-beta` (`apps/desktop/alpha-entry/wrangler.beta.toml`).
-  Se despliega con `~/work/move/deploy-beta.sh`, que se niega si falta el último `dev`, y anota el
-  rollback en el registro del plan.
+- La web se divide en **tres ambientes independientes en Cloudflare** (cada uno con su Worker y dominio propios; no comparten dominio):
+
+  | Ambiente | Dominio | Worker | Config | Rama / Origen | Uso y regla |
+  |---|---|---|---|---|---|
+  | **Producción final** | `app.danil.ai` | `danil-web-app` | `apps/desktop/alpha-entry/wrangler.app.toml` | `main` (Workers Builds automático) | Producción final. Nunca tocar con deploys automáticos o de prueba |
+  | **Integración (`dev`)** | `alfa.danil.ai` | `danil-web-alfa` | `apps/desktop/alpha-entry/wrangler.alfa.toml` | `dev` (Workers Builds automático) | Seguimiento continuo de `dev`. Nunca tocar con deploys automáticos de prueba fuera de `dev` |
+  | **Beta / Pruebas automáticas** | `beta.danil.ai` | `danil-web-beta` | `apps/desktop/alpha-entry/wrangler.beta.toml` | `deploy/beta` (Workers Builds) o deploys automáticos/de prueba | **Único destino permitido** para cualquier deploy automático o de prueba hecho por agentes o desarrolladores |
+
+  **Regla obligatoria de despliegue automático/de prueba:** todo deploy automático o de prueba debe ir exclusivamente a **`beta.danil.ai`** (`danil-web-beta` / `apps/desktop/alpha-entry/wrangler.beta.toml`) y **nunca tocar `alfa.danil.ai` ni `app.danil.ai`**. La configuración de Workers Builds vive en Cloudflare; sus versiones salen sin mensaje en `wrangler deployments list`, las manuales llevan uno.
+- `~/work/move/deploy-beta.sh` ya no existe en las VMs de agentes. Para compilar como web/producción desde `apps/desktop` (`export DANIL_WEB_API_ORIGIN=https://edge.danil.ai TERMINUS_WEB_BASE=/ DANIL_WEB_PHONE=1; pnpm web:build && pnpm web:phone`; sin `TERMINUS_WEB_BASE=/` los assets quedan en `/terminus/` y sin `web:phone` sale sin `/m`) y desplegar manualmente un ambiente específico desde `apps/desktop/alpha-entry`, usa `wrangler deploy --config <wrangler.{beta|alfa|app}.toml> --message "…"` respetando el aislamiento anterior: un agente nunca despliega en `app.danil.ai` ni `alfa.danil.ai` fuera del flujo automático de su rama (`main` / `dev`). Antes, anota la versión vigente (`wrangler deployments status`) para saber qué reemplazas.
 
 ## Product names
 
@@ -210,6 +218,10 @@ the pnpm workspace: it installs with npm from its own folder.
 
 - Desplegar Danil web es independiente de publicar desktop. Una petición de
   «desplegar» o «merge and deploy» se refiere a web; no autoriza publicar desktop.
+- Todo deploy automático o de prueba de la web debe dirigirse **únicamente a `beta.danil.ai`**
+  (`danil-web-beta`, `apps/desktop/alpha-entry/wrangler.beta.toml`) y **nunca tocar
+  `alfa.danil.ai`** (integración `dev`, Worker `danil-web-alfa`) **ni `app.danil.ai`**
+  (producción final `main`, Worker `danil-web-app`).
 - Toda publicación de desktop, tanto pre-release como release, requiere
   confirmación explícita del desarrollador para esa publicación antes de
   disparar builds de distribución o flujos de publicación. Preparar cambios,

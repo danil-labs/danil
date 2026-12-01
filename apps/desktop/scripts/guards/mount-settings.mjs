@@ -649,7 +649,7 @@ const agentsApp = await boot("listo", "settings-agents", {
 });
 const agDoc = agentsApp.w.document;
 await sleep(150);
-assert.ok(agDoc.querySelector('[role="group"][aria-label="Agentes"] button[aria-label="Nuevo agente"]'), "el alta permanece disponible sin agentes ni proyectos");
+assert.ok(agDoc.querySelector('[role="group"][aria-label="Danil Bots"] button[aria-label="Nuevo Danil Bot"]'), "el alta permanece disponible sin agentes ni proyectos");
 assert.equal(agDoc.querySelector('[data-dock-loading]'), null, "el workspace vacío termina de cargar");
 const buttonWith = (root, text) => [...root.querySelectorAll("button")].find(b => b.textContent?.trim() === text);
 const ownItem = name => [...agDoc.querySelectorAll('section[aria-labelledby="agents-own"] [role="listitem"]')].find(li => li.textContent.includes(name));
@@ -755,7 +755,7 @@ const selectorApp = await boot("listo", "settings-workspace-selector", {
           managed: selectorSpaces.active === "w2",
           own_scope: { kind: "workspace" },
         },
-        profile: { display_name: null, body: null, avatar: null },
+        profile: { display_name: null },
       }],
     };
   },

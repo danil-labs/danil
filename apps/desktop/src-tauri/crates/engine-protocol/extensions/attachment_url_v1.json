@@ -1,0 +1,120 @@
+{
+  "version": 1,
+  "name": "attachment_url",
+  "description": "Adjuntos sin tope de tamaño: el motor baja en segundo plano una URL GET prefirmada del bucket de subidas de las tareas (danil-task-uploads-*) a <workspace>/attachments/<id>/ y sube un tramo de un archivo de esta máquina a una URL PUT prefirmada. Solo https a esos hosts, sin redirecciones; el único límite es el disco (detail disk_quota_exceeded). Fuera del hash de compatibilidad (status.contract).",
+  "features": [
+    "attachment_url_v1"
+  ],
+  "commands": [
+    {
+      "async": false,
+      "channel": null,
+      "kind": "invoke",
+      "name": "attachment_fetch_start",
+      "output": "-> Result < FetchStarted , Failure >",
+      "parameters": [
+        {
+          "key": "url",
+          "name": "url",
+          "type": "String"
+        },
+        {
+          "key": "nombre",
+          "name": "nombre",
+          "type": "String"
+        },
+        {
+          "key": "size",
+          "name": "size",
+          "type": "Option < u64 >"
+        },
+        {
+          "key": "project",
+          "name": "project",
+          "type": "Option < String >"
+        }
+      ],
+      "path": "chat::attachment_fetch_start",
+      "scope": "workspace",
+      "audience": "window",
+      "authority": "admin",
+      "durable": false,
+      "enforcement": "server"
+    },
+    {
+      "async": false,
+      "channel": null,
+      "kind": "invoke",
+      "name": "attachment_fetch_status",
+      "output": "-> FetchStatus",
+      "parameters": [
+        {
+          "key": "id",
+          "name": "id",
+          "type": "String"
+        }
+      ],
+      "path": "chat::attachment_fetch_status",
+      "scope": "workspace",
+      "audience": "window",
+      "authority": "admin",
+      "durable": false,
+      "enforcement": "server"
+    },
+    {
+      "async": false,
+      "channel": null,
+      "kind": "invoke",
+      "name": "attachment_fetch_cancel",
+      "output": "",
+      "parameters": [
+        {
+          "key": "id",
+          "name": "id",
+          "type": "String"
+        }
+      ],
+      "path": "chat::attachment_fetch_cancel",
+      "scope": "workspace",
+      "audience": "window",
+      "authority": "admin",
+      "durable": false,
+      "enforcement": "server"
+    },
+    {
+      "async": false,
+      "channel": null,
+      "kind": "invoke",
+      "name": "attachment_upload_part",
+      "output": "-> Result < UploadedPart , Failure >",
+      "parameters": [
+        {
+          "key": "path",
+          "name": "path",
+          "type": "String"
+        },
+        {
+          "key": "offset",
+          "name": "offset",
+          "type": "u64"
+        },
+        {
+          "key": "length",
+          "name": "length",
+          "type": "u64"
+        },
+        {
+          "key": "url",
+          "name": "url",
+          "type": "String"
+        }
+      ],
+      "path": "chat::attachment_upload_part",
+      "scope": "workspace",
+      "audience": "window",
+      "authority": "admin",
+      "durable": false,
+      "enforcement": "server"
+    }
+  ]
+}

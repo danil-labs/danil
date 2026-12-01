@@ -15,7 +15,8 @@ import { machineOf } from "../../../../host/src/machine";
 import { asFailure } from "../../../../ui/src/Failure";
 import { capabilities } from "../../../../host/src/platform";
 import type { FilePreview as Preview, TreePart } from "../../../../engine-client/src/index.ts";
-import type { LeerParte } from "../../../../host/src/tree-download";
+import type { ArchivoDelArbol, LeerParte } from "../../../../host/src/tree-download";
+import { bajarDelArbol } from "./file-viewer-download";
 import { parsearDiff } from "../model/diff";
 import { IDOS, alMoverseElArbol, comoEntra, esBorrado, type DetalleDeIdos } from "../queries/refresh";
 import { type VisorProps, type Contenido, ESPERA_DEL_BORRADO } from "./file-viewer-model";
@@ -78,19 +79,14 @@ export function createLecturaDelVisor(props: VisorProps, deps: EstadoDelVisor & 
   /** La salida usa lo que hay en disco, no lo escrito sin guardar. */
   const canOpenExternal = () => !conGuardadoManual() && (props.suelto || props.session !== "") && !machineOf(props.session) && !conDescarga();
   const [bajando, setBajando] = createSignal(false);
+  const [avance, setAvance] = createSignal<number | null>(null);
   async function bajar() {
     const leer = leerParte();
     if (!leer || bajando()) return;
     setBajando(true);
     setFalloAfuera(null);
-    try {
-      const { descargar } = await import("../../../../host/src/tree-download");
-      await descargar(props.ruta, leer);
-    } catch (e) {
-      setFalloAfuera(asFailure(e));
-    } finally {
-      setBajando(false);
-    }
+    setFalloAfuera(await bajarDelArbol(props.ruta, leer, archivoDelArbol(), setAvance));
+    setBajando(false);
   }
 
   async function openExternal() {
@@ -116,6 +112,12 @@ export function createLecturaDelVisor(props: VisorProps, deps: EstadoDelVisor & 
   createEffect(() => {
     if (props.visible && ladoCodigo() && !mostrarCambios() && editable()) setConEditor(true);
   });
+
+  /** El archivo para `tree_upload_part`: lo que no cabe en memoria baja por S3 (`download_url_v1`). */
+  const archivoDelArbol = (): ArchivoDelArbol | undefined =>
+    props.suelto || props.session === ""
+      ? undefined
+      : { args: { project: props.project, session: props.session, tree: props.arbol, path: props.ruta }, machine: machineOf(props.session) };
 
   /** Los bytes del archivo por partes (`tree_parts_v1`): el video, el audio y la descarga. */
   const leerParte = (): LeerParte | null =>
@@ -293,7 +295,7 @@ export function createLecturaDelVisor(props: VisorProps, deps: EstadoDelVisor & 
   const conGuardadoManual = () => sucio() && (!guardaSolo() || !editable() || desincronizado());
   return {
     guardar, conDescarga, canOpenExternal, bajando, bajar, openExternal, conEditor, leerParte, pedirOffice,
-    descartar, conGuardadoManual,
+    descartar, conGuardadoManual, avance, archivoDelArbol,
   };
 }
 

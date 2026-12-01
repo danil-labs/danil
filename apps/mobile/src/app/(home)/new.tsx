@@ -5,13 +5,13 @@ import { useEffect, useState } from "react";
 import { StyleSheet, Text, View } from "react-native";
 import { AgentAvatar } from "../../ui/AgentAvatar";
 import { carryForNewTask } from "../../lib/carry";
-import { baseBranchesOf, createTask, foldersForNewTask, runShell, shareSpace, suggestedDefaults, usableProviders, type BranchList } from "../../lib/engine";
+import { baseBranchesOf, createTask, foldersForNewTask, runShell, suggestedDefaults, usableProviders, type BranchList } from "../../lib/engine";
 import { store } from "../../lib/store";
 import { failureKey } from "../../lib/failureNotice";
 import { HostError } from "../../lib/hosts";
 import { hasKey, t, w } from "../../lib/i18n";
 import { useMachines } from "../../lib/machines";
-import { spaceName, useWorkspaces } from "../../lib/workspaces";
+import { useWorkspaces } from "../../lib/workspaces";
 import { AddFolderSheets, type AddFolderMode } from "../../ui/AddFolder";
 import { openTask } from "../../ui/components";
 import { Composer, SelectorChip, type Submission } from "../../ui/Composer";
@@ -34,7 +34,7 @@ export default function NewTask() {
   const theme = useTheme();
   const params = useLocalSearchParams<{ folder?: string; agent?: string; host?: string }>();
   const { preferred, rememberMachine, tick } = useMachines();
-  const { current, snapshot, loading, space, spaceCatalogManaged, recordTaskSpace, hostsOfCurrent, reload } = useWorkspaces();
+  const { current, snapshot, agentsIn, loading, hostsOfCurrent, reload } = useWorkspaces();
   const [hostId, setHostId] = useState<string | null>(null);
   const [folder, setFolder] = useState<string | null>(null);
   const [agent, setAgent] = useState<string | null>(null);
@@ -47,18 +47,19 @@ export default function NewTask() {
   const [pending, setPending] = useState<string | null>(null);
 
   useEffect(() => {
-    if (params.folder) setFolder(params.folder);
+    if (params.folder !== undefined) setFolder(params.folder);
     if (params.host) setHostId(params.host);
     setAgent(params.agent ?? null);
   }, [params.folder, params.agent, params.host]);
 
   const host = hostsOfCurrent.find((h) => h.id === hostId) ?? preferred(hostsOfCurrent);
-  const folders = foldersForNewTask(snapshot?.folders ?? [], space, host?.id);
-  const target = folders.find((f) => f.id === folder) ?? folders[0] ?? null;
+  const folders = foldersForNewTask(snapshot?.folders ?? [], host?.id);
+  const target = folder === "" ? null : (folders.find((f) => f.id === folder) ?? folders[0] ?? null);
   const folderId = target?.id ?? "";
   // El id del workspace en esa máquina: cada motor tiene el suyo.
   const workspace = host ? (current?.members.get(host.id) ?? null) : null;
-  const agents = (snapshot?.agents ?? []).filter((a) => a.places.some((p) => p.host === host?.id && p.folder === folderId));
+  // El contexto de la tarea: los agentes de esta carpeta (repo e instalación de proyecto) y los del workspace.
+  const agents = agentsIn(folderId || null).filter((a) => a.places.some((p) => p.host === host?.id && p.folder === folderId));
   const chosenAgent = agents.some((a) => a.name === agent) ? agent : null;
   const act = host?.canAct();
   const power = host?.power();
@@ -81,9 +82,6 @@ export default function NewTask() {
   const selectedBranch = branch ?? branches?.selected ?? null;
   const branchLabel = branches?.branches.find((b) => b.reference === selectedBranch)?.name ?? selectedBranch;
 
-  // Cada máquina tiene sus ids de space; una que no tiene este, ninguno.
-  const spaceOn = (id: string | undefined) => (id ? (space?.on[id] ?? null) : null);
-
   async function start(s: Submission) {
     if (!host || workspace === null) return false;
     setNote(null);
@@ -92,16 +90,6 @@ export default function NewTask() {
     if (wakes) setPending(s.shell ? `!${s.command}` : s.prompt);
     try {
       const clientMessageId = Crypto.randomUUID();
-      // Con espacios en Workspaces el motor usa su espacio por defecto y aquí se graba la asignación del usuario.
-      let spaceId: string | null = null;
-      if (!spaceCatalogManaged) {
-        // Un space que la máquina de destino no tiene se comparte antes desde la que lo guarda, con el mismo id.
-        spaceId = spaceOn(host.id);
-        const owner = !spaceId && space ? Object.entries(space.on)[0] : undefined;
-        const keeper = owner ? hostsOfCurrent.find((h) => h.id === owner[0]) : undefined;
-        const keeperWs = keeper ? current?.members.get(keeper.id) : undefined;
-        if (owner && keeper && keeperWs) spaceId = await shareSpace(keeper, keeperWs, owner[1]).then(() => owner[1], () => null);
-      }
       let baseRef = branch;
       let unwrapSnapshot = false;
       const from = target && target.host !== host.id ? hostsOfCurrent.find((h) => h.id === target.host) : undefined;
@@ -123,9 +111,8 @@ export default function NewTask() {
         setNote(null);
       }
       const id = s.shell
-        ? (await runShell(host, workspace, { folder: folderId, session: null, command: s.command, provider: s.provider, model: s.model, effort: s.effort, permissionMode: s.permissionMode, space: spaceId, agent: chosenAgent, baseRef })).session
-        : await createTask(host, workspace, { folder: folderId, prompt: s.prompt, provider: s.provider, model: s.model, effort: s.effort, permissionMode: s.permissionMode, attachments: s.attachments, agent: chosenAgent, space: spaceId, baseRef, unwrapSnapshot, clientMessageId });
-      if (spaceCatalogManaged) void recordTaskSpace(id, space?.id ?? null);
+        ? (await runShell(host, workspace, { folder: folderId, session: null, command: s.command, provider: s.provider, model: s.model, effort: s.effort, permissionMode: s.permissionMode, agent: chosenAgent, baseRef })).session
+        : await createTask(host, workspace, { folder: folderId, prompt: s.prompt, provider: s.provider, model: s.model, effort: s.effort, permissionMode: s.permissionMode, attachments: s.attachments, agent: chosenAgent, baseRef, unwrapSnapshot, clientMessageId });
       rememberMachine(host.id);
       openTask(host.id, workspace, folderId, id, true);
       return true;
@@ -193,7 +180,6 @@ export default function NewTask() {
       <View style={styles.top}>
         <Text style={{ color: theme.textMuted }}>
           {current?.name}
-          {space ? ` · ${spaceName(space, t("space.general"))}` : ""}
         </Text>
       </View>
       <View style={{ flex: 1 }} />
@@ -249,6 +235,12 @@ export default function NewTask() {
           const shown = folders.filter((f) => matches(query, f.name, f.working_directory));
           return (
             <>
+              {!query.trim() ? (
+                <SheetOption testID="folder-none" icon="message-square" label={t("home.no_project")} selected={!target} onPress={() => {
+                  setFolder("");
+                  setPicker(null);
+                }} />
+              ) : null}
               {shown.length ? shown.map((f) => (
                 <SheetOption key={f.key} testID={`folder-${f.id}`} left={<FolderIcon folder={f} size={13} />} label={f.name}
                   detail={f.host === host?.id ? (f.working_directory ?? null) : t("new.carry_from", { name: hostsOfCurrent.find((h) => h.id === f.host)?.label ?? f.host })} selected={f.id === target?.id} onPress={() => {
@@ -266,7 +258,6 @@ export default function NewTask() {
         mode={picker === "clone" || picker === "new-folder" ? picker : null}
         host={host ?? undefined}
         workspace={workspace}
-        space={spaceOn(host?.id)}
         onClose={() => setPicker(null)}
         onDone={(project) => {
           setFolder(project.id);

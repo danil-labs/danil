@@ -21,7 +21,7 @@ import type { createThreadStream } from "./thread-stream.ts";
 export type SendNowDeps = { agent: Accessor<string>; attachmentsFor: ReturnType<typeof createAttachments>["attachmentsFor"]; cola: ReturnType<typeof createThreadStream>["cola"];
   conversationScope: ReturnType<typeof createThreadStream>["conversationScope"]; deLaTarea: (id: string | null | undefined) => { headers: { "x-terminus-machine": string; }; } | undefined;
   drafts: DraftsPort; effortDelTurno: ReturnType<typeof createHandover>["effortDelTurno"]; enFondo: ReturnType<typeof createThreadStream>["enFondo"];
-  engineCanDispatch: ReturnType<typeof createThreadStream>["engineCanDispatch"]; enviar: ReturnType<typeof createSend>["enviar"]; escritorio: Accessor<string | null>;
+  engineCanDispatch: ReturnType<typeof createThreadStream>["engineCanDispatch"]; enviar: ReturnType<typeof createSend>["enviar"];
   filaDe: (id: string) => SessionRow | undefined; handoff: ReturnType<typeof createThreadStream>["handoff"]; handoffAt: ReturnType<typeof createThreadStream>["handoffAt"];
   hilos: Accessor<Record<string, Hilo>>; injecting: ReturnType<typeof createThreadStream>["injecting"]; mandar: ReturnType<typeof createSendGates>["mandar"]; model: Accessor<string>;
   modo: Accessor<string>; msgs: Accessor<Msg[]>; project: Accessor<string>; queueBusy: ReturnType<typeof createThreadStream>["queueBusy"];
@@ -32,7 +32,7 @@ export type SendNowDeps = { agent: Accessor<string>; attachmentsFor: ReturnType<
 
 /** Movido tal cual de packages/shell/src/app/App.tsx (líneas 5514–5723, tarea 2.5). Lo que usaba del cuerpo de App llega por `deps`. */
 export function createSendNow(deps: SendNowDeps) {
-  const { agent, attachmentsFor, cola, conversationScope, deLaTarea, drafts, effortDelTurno, enFondo, engineCanDispatch, enviar, escritorio, filaDe, handoff, handoffAt, hilos, injecting, mandar, model, modo, msgs, project, queueBusy, resumeQueue, sessionId, setDesdeDeTurno, setError, setInjecting, setSinSteer, sinSteer, taskQueues, threads, workspaceActivo } = deps;
+  const { agent, attachmentsFor, cola, conversationScope, deLaTarea, drafts, effortDelTurno, enFondo, engineCanDispatch, enviar, filaDe, handoff, handoffAt, hilos, injecting, mandar, model, modo, msgs, project, queueBusy, resumeQueue, sessionId, setDesdeDeTurno, setError, setInjecting, setSinSteer, sinSteer, taskQueues, threads, workspaceActivo } = deps;
   /**
    * Una respuesta rápida del agente, mandada como si la persona la hubiera
    * escrito. No toca el borrador, y nunca es un comando `!`: el texto lo
@@ -123,7 +123,6 @@ export function createSendNow(deps: SendNowDeps) {
         effort: effortDelTurno(),
         permission_mode: modo() || null,
         attachments,
-        space: escritorio(),
       });
     const session = sessionId(), intent = handoffAt(session);
     if (session && intent?.stopping && !intent.pending && !text.trimStart().startsWith("!")) void handoff.replaceWithQueued(conversationScope(session), id);

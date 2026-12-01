@@ -2,7 +2,7 @@
 /** La columna de workspaces, la barra de título, terminar una tarea, enlaces locales y el alta. */
 import assert from "node:assert/strict";
 import { sleep } from "../../tests/helpers/jsdom-app.mjs";
-import { boot, bootByFolder, gitRow, keepActiveView, mount, RESPONSES, TASK_AFTER_QUEUE, task } from "../../tests/helpers/mount-guard.mjs";
+import { boot, bootByFolder, gitRow, mount, RESPONSES, TASK_AFTER_QUEUE, task } from "../../tests/helpers/mount-guard.mjs";
 
 /**
  * La columna de workspaces cambia con un clic y cada cuadro dice lo más
@@ -39,7 +39,8 @@ assert.deepEqual([...doc.querySelectorAll("[data-workspace-column] [data-workspa
   ["AC", "B", "GL", "D"], "la columna lista cada workspace con sus iniciales");
 assert.equal(tile("w").getAttribute("aria-current"), "true", "el activo lleva la marca de selección");
 assert.equal(tile("w2").getAttribute("aria-current"), null);
-assert.equal(doc.querySelector("[data-title-bar] [data-workspace-name]"), null, "la franja de la ventana ya no nombra el workspace: se cambia en la columna");
+assert.equal(doc.querySelector("[data-title-bar]"), null, "ya no existe franja superior de título");
+assert.equal(doc.querySelector("[data-sidebar-header] [data-workspace-name]")?.textContent.trim(), "Acme Corp", "la cabecera del riel muestra el nombre del workspace activo");
 assert.equal(doc.querySelector('button[aria-label^="Workspace: "]'), null, "el menú de workspace del pie del riel se fue");
 assert.equal(tile("w").dataset.attention, "failed", "fallo sin ver gana a terminada sin ver");
 assert.ok(tile("w").querySelector('[data-attention-badge="failed"] .signal-dot[data-tone="error"]'));
@@ -137,28 +138,19 @@ assert.deepEqual(columnApp.failures, []);
 const MAC = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko)";
 const LONG_NAME = "Software y Servicios Danil, Consultoría de Gobierno de Agentes";
 const singleWorkspace = { workspaces: [{ id: "w", name: LONG_NAME, context_root: null }], active: "w" };
-const estrellas = [];
 const soloApp = await boot("listo", "title-bar-one", { ...TASK_AFTER_QUEUE,
   list_workspaces: () => structuredClone(singleWorkspace),
   workspaces_startup: () => structuredClone(singleWorkspace),
   list_workspace_attention: () => [{ workspace: "w", tasks: [{ session: "s1", project: "", state: "asked" }] }],
   "plugin:window|title": "Terminus · una-rama",
-  site_open_external: (args) => { estrellas.push(args.url); return null; },
 }, MAC);
 await sleep(300);
 const d1 = soloApp.w.document;
-const titleBar = d1.querySelector("[data-title-bar]");
+assert.equal(d1.querySelector("[data-title-bar]"), null, "la superficie principal llega al borde superior sin TitleBar");
 assert.ok(d1.querySelector("[data-workspace-column]"), "con un solo workspace la columna sigue");
-assert.ok(titleBar.classList.contains("pl-[84px]"), "en macOS la franja se aparta del semáforo");
-assert.equal(d1.querySelectorAll(".pl-\\[84px\\]").length, 1, "y ninguna otra cabecera reserva su hueco");
-assert.equal(d1.querySelector("[data-window-branch]"), null, "la franja no nombra la build");
-const estrella = () => titleBar.querySelector("[data-github-star]");
-assert.equal(titleBar.lastElementChild.lastElementChild, estrella(), "la invitación a la estrella cierra la franja por la derecha");
-assert.equal(estrella().querySelector("button").textContent.trim(), "Star en GitHub");
-estrella().querySelector("button").click();
-await sleep(50);
-assert.deepEqual(estrellas, ["https://github.com/danil-labs/danil"]);
-assert.equal(estrella(), null, "abrir el repositorio retira la invitación");
+assert.ok(d1.querySelector("[data-workspace-column] [data-traffic-light-pad]"), "en macOS la columna de workspaces aparta el semáforo");
+assert.ok(d1.querySelector("[data-sidebar-header]")?.classList.contains("pl-[38px]"), "la fila superior del riel aparta el semáforo");
+assert.equal(d1.querySelector("[data-window-branch]"), null, "no se nombra la build");
 assert.ok(d1.querySelector('[data-workspace-column-foot] button[aria-label="Configuración"]'), "Configuración vive al pie de la columna");
 d1.querySelector('[data-workspace-column] button[aria-label="Agregar workspace"]').click();
 await sleep(100);
@@ -169,8 +161,7 @@ d1.activeElement?.dispatchEvent(new soloApp.w.KeyboardEvent("keydown", { key: "E
 await sleep(150);
 assert.deepEqual(soloApp.failures, []);
 /**
- * Ocultar el riel vive a la izquierda de Agentes y Tareas. Oculto, lo trae de vuelta la fila de
- * las pestañas y la fila del título sigue igual. En pantalla completa no hay semáforo que apartar.
+ * Ocultar el riel colapsa a 0px manteniendo accesibles búsqueda (⌘K) y mostrar historial. En pantalla completa no hay semáforo.
  */
 const collapsedApp = await boot("listo", "title-bar-collapsed", { ...TASK_AFTER_QUEUE,
   list_workspaces: () => structuredClone(singleWorkspace),
@@ -180,35 +171,29 @@ const collapsedApp = await boot("listo", "title-bar-collapsed", { ...TASK_AFTER_
 await sleep(300);
 const d2 = collapsedApp.w.document;
 const hideRail = d2.querySelector('button[aria-label="Ocultar el historial"]');
-assert.equal(hideRail.parentElement.querySelector('button[aria-label="Proyectos"]'), null, "el encabezado del riel no repite «Proyectos»: ya lo dice la sección de abajo");
-assert.equal(d2.querySelector("[data-sidebar-search]"), null, "el riel no lleva buscador");
-const searchButton = () => d2.querySelector("[data-title-bar] [data-global-search-open]");
-assert.equal(searchButton()?.getAttribute("aria-keyshortcuts"), "Meta+K", "la lupa de la franja dice su atajo");
-assert.equal(d2.querySelector("[data-title-bar]").classList.contains("pl-[84px]"), false, "en pantalla completa la fila no reserva el semáforo");
+assert.equal(d2.querySelector("[data-sidebar-search]"), null, "el riel no lleva campo de búsqueda fijo");
+const searchButton = () => d2.querySelector("[data-sidebar-header] [data-global-search-open]");
+assert.equal(searchButton()?.getAttribute("aria-keyshortcuts"), "Meta+K", "la lupa dice su atajo");
+assert.equal(d2.querySelector("[data-traffic-light-pad]"), null, "en pantalla completa no reserva el semáforo");
 hideRail.click();
 await sleep(100);
-assert.ok(searchButton(), "con el riel oculto, la lupa sigue en la franja");
+assert.equal(d2.querySelector('[data-side-column="left"]')?.style.width, "0px", "colapsado oculta el riel por completo a 0px");
+assert.equal(d2.querySelector("[data-collapsed-rail]"), null, "no deja segunda barra delgada al colapsar");
 collapsedApp.w.dispatchEvent(new collapsedApp.w.KeyboardEvent("keydown", { key: "k", code: "KeyK", metaKey: true, bubbles: true }));
 await sleep(100);
 assert.ok(d2.querySelector("[data-global-search]"), "⌘K abre el buscador");
 d2.querySelector('[data-global-search] input[role="combobox"]').dispatchEvent(new collapsedApp.w.KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
 await sleep(100);
 assert.equal(d2.querySelector("[data-global-search]"), null, "Escape lo cierra");
-assert.ok(d2.querySelector('[data-title-bar] button[aria-label="Mostrar el historial"]'), "con el riel oculto, el mismo botón de la franja lo trae de vuelta");
+assert.ok(d2.querySelector('[data-workspace-column] button[aria-label="Mostrar el historial"]'), "con el riel colapsado, el botón en WorkspaceColumn lo expande");
 assert.equal(d2.querySelector("[data-window-branch]"), null, "sin título de ventana no se nombra ninguna build");
-const ocultarEstrella = d2.querySelector('[data-title-bar] [data-github-star] button[aria-label="Ocultar invitación"]');
-assert.ok(ocultarEstrella, "la invitación se puede ocultar sin abrir GitHub");
-ocultarEstrella.click();
-await sleep(20);
-assert.equal(d2.querySelector("[data-github-star]"), null, "la X la retira en esta máquina");
-assert.ok(!collapsedApp.commands.includes("site_open_external"));
-d2.querySelector('button[aria-label="Mostrar el historial"]').click();
+d2.querySelector('[data-workspace-column] button[aria-label="Mostrar el historial"]').click();
 await sleep(100);
 assert.ok(d2.querySelector('button[aria-label="Ocultar el historial"]'));
+assert.ok(searchButton(), "al expandir vuelve la lupa en el encabezado del riel");
 assert.deepEqual(collapsedApp.failures, []);
 /**
- * En Windows los tres botones de la ventana cierran la fila del título, una sola vez, con el árbol
- * de trabajo abierto o cerrado. La app de producción no pinta ningún rótulo de build.
+ * En Windows los tres botones de la ventana viven al extremo derecho de la cabecera principal, una sola vez.
  */
 const WINDOWS = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Safari/537.36 Edg/120.0";
 const windowsApp = await boot("listo", "title-bar-windows", { ...TASK_AFTER_QUEUE,
@@ -220,16 +205,16 @@ await sleep(300);
 const d3 = windowsApp.w.document;
 const minimizeButton = () => [...d3.querySelectorAll('button[aria-label="Minimizar"]')];
 assert.equal(minimizeButton().length, 1, "un solo juego de botones de ventana");
-assert.ok(minimizeButton()[0].closest("[data-title-bar]"), "y vive en la fila del título");
+assert.ok(minimizeButton()[0].closest("[data-main-header-controls]"), "y vive en el extremo derecho de la cabecera principal");
 assert.equal(d3.querySelector("[data-window-branch]"), null, "la app de producción no nombra su build");
-assert.equal(d3.querySelector("[data-title-bar]").classList.contains("pl-[84px]"), false, "fuera de macOS no hay semáforo");
+assert.equal(d3.querySelector("[data-traffic-light-pad]"), null, "fuera de macOS no hay semáforo");
 d3.querySelector('[data-sesion="s1"]').click();
 await sleep(250);
 d3.querySelector('button[aria-label="Archivos de la tarea"]')?.click();
 await sleep(300);
 assert.ok(d3.querySelector("[data-task-files]"), "el panel de archivos abre");
 assert.equal(minimizeButton().length, 1, "con el panel abierto siguen siendo uno");
-assert.ok(minimizeButton()[0].closest("[data-title-bar]"));
+assert.ok(minimizeButton()[0].closest("[data-main-header-controls]"));
 assert.deepEqual(windowsApp.failures, []);
 /**
  * Un turno vivo sobrevive al cambio de workspace, y su reloj también.
@@ -493,8 +478,10 @@ assert.ok(![...localLinks.w.document.querySelectorAll("button, a")]
 localButton.click();
 await sleep(150);
 assert.deepEqual(localPreviews, [{ path: localPath, rel: localPath }]);
-assert.ok([...localLinks.w.document.querySelectorAll(':is([role="tab"], [data-preview-header] [role="button"])')]
-  .some(el => el.textContent.trim() === "finalizar-tarea.html"));
+assert.equal(
+  localLinks.w.document.querySelector('[data-task-side="artifact"] [data-artifact-title]')?.textContent?.trim(),
+  "finalizar-tarea.html",
+);
 assert.ok(localLinks.w.document.querySelector(".preview-path"));
 assert.ok(!localLinks.commands.includes("open_external"));
 assert.ok(!localLinks.commands.includes("site_open"));
@@ -518,15 +505,11 @@ const codeLinks = await boot("listo", "local-file-links-code", {
 codeLinks.w.document.querySelector('[data-sesion="s1"]')?.click();
 await sleep(150);
 const buttonEl = (textValue) => [...codeLinks.w.document.querySelectorAll("button")].find(el => el.textContent.trim() === textValue);
-keepActiveView(codeLinks);
 buttonEl("Afuera").click();
 await sleep(200);
 const codeView = () => codeLinks.w.document.querySelector('[role="group"][aria-label="Cómo se ve el archivo"]');
 assert.ok(codeView(), "en una tarea de código, un archivo de fuera abre en la vista de código");
 assert.equal(codeLinks.w.document.querySelector(".preview-path"), null);
-// La conversación solo está montada mientras se ve. Se vuelve a su pestaña para pulsar el otro enlace.
-[...codeLinks.w.document.querySelectorAll(':is([role="tab"], [data-preview-header] [role="button"])')].find((el) => el.textContent.includes("Una tarea"))?.click();
-await sleep(150);
 buttonEl("Adentro").click();
 await sleep(200);
 assert.ok(codeLinks.commands.includes("tree_show"), "un archivo dentro del repositorio abre en su árbol, donde se escribe");

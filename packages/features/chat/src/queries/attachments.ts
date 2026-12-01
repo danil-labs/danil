@@ -2,23 +2,20 @@
 import { lista } from "../../../../ui/src/lib/format";
 import { aplicarLenguaDeWorkspace, t } from "../../../../ui/src/lib/i18n";
 import { type Source } from "../../../../ui/src/lib/model";
-import { readLayout } from "../../../../ui/src/lib/panels";
 import { type Frase } from "../../../../ui/src/lib/prose.ts";
 import { NotMovable, attachmentsOn } from "./remoteAttachments";
 import { shellCacheMatches } from "../../../../session/src/shellCache";
 import { type ShellSnapshot } from "../../../../session/src/shellCache.ts";
-import { type Space } from "../../../../ui/src/lib/spaces";
-import { isTaskTab } from "../../../../ui/src/lib/tabs";
-import { esProvisional } from "../../../../ui/src/lib/taskDraft";
+import { resolveRestorableLastTask } from "../../../../session/src/lastTask.ts";
 import { aplicarTemaDeTerminal } from "../model/terminal-themes";
 import { displayWorkspaceSnapshot, callEngine, requestedWorkspaceSnapshot } from "../../../../engine-client/src/client.ts";
 import { capabilities, isNoMachines } from "../../../../host/src/platform";
 import { prosaDe } from "../../../../ui/src/Failure";
 import { batch, type Accessor, type Setter } from "solid-js";
 import { createWorkspaceLoading } from "./workspace-loading.ts";
-import type { ComposerPort, ContextSourcePort, DraftsPort, Hilo, MachinesPort, ProjectsPort, ScopedReadErrorSetter, SessionRow, Startup, WorkspaceContextPort, createThreadsStore } from "./types.ts";
-import type { createPanels } from "../../../../ui/src/lib/panels.ts";
-import type { createTabs } from "../../../../ui/src/lib/tabs.ts";
+import { createLargeAttachments } from "./largeAttachments.ts";
+import type { ComposerPort, ContextSourcePort, DraftsPort, MachinesPort, ProjectsPort, ScopedReadErrorSetter, SessionRow, Startup, WorkspaceContextPort, createThreadsStore } from "./types.ts";
+import type { ActiveViewStore } from "../../../../ui/src/lib/activeView.ts";
 import type { sessionRefresh } from "../../../../session/src/sessionRefresh.ts";
 import type { createResync } from "./resync.ts";
 import type { createThreadStream } from "./thread-stream.ts";
@@ -26,33 +23,64 @@ import type { Preview } from "../../../../ui/src/lib/preview.ts";
 
 
 /** Lo que el bloque usaba del cuerpo de App. */
-export type AttachmentsDeps = { abrirSesion: ContextSourcePort["abrirSesion"]; adjuntosEn: Map<string, string>;
-  asentarEscritorio: (ws: string, lista: Space[] | null) => string | null; asleep: (error: unknown) => boolean; composer: ComposerPort;
+export type AttachmentsDeps = {
+  abrirSesion: (proyecto: string, id: string, propagateError?: boolean) => Promise<void>;
+  activeView: ActiveViewStore;
+  adjuntosEn: Map<string, string>;
+  asleep: (error: unknown) => boolean;
+  composer: ComposerPort;
   confirmContext: (token: Parameters<WorkspaceContextPort["confirmContext"]>[0], root: string | null, listed: Source[]) => void;
-  deLaTarea: (id: string | null | undefined) => { headers: { "x-terminus-machine": string; }; } | undefined; documentosEn: (options: { headers: Record<string, string>; } | undefined) => boolean;
-  draftOptions: () => { headers: { "x-terminus-machine": string; }; } | undefined; drafts: DraftsPort; enCache: Accessor<boolean>;
-  enMaquina: (machine: string | undefined) => { headers: { "x-terminus-machine": string; }; } | undefined; escritorio: Accessor<string | null>; finishedTurns: ReturnType<typeof createThreadStream>["finishedTurns"];
-  grupos: Accessor<string[]>; guardarCache: { save(snapshot: ShellSnapshot): void; flush: () => void; cancel(): void; }; handoff: ReturnType<typeof createThreadStream>["handoff"];
-  hilos: Accessor<Record<string, Hilo>>; lifecycleRevision: number; loadThread: ContextSourcePort["loadThread"];
-  loadWindowThreads: ContextSourcePort["loadWindowThreads"]; machineName: (id: string, local?: boolean) => string; machines: MachinesPort;
-  paneles: ReturnType<typeof createPanels>; pegadasEn: Map<string, string>; pestanas: ReturnType<typeof createTabs>; projectCatalog: ProjectsPort;
-  reconcileActiveTurns: ReturnType<typeof createResync>["reconcileActiveTurns"]; refetchMachines: () => Promise<void | never[]>; refreshSessions: (proyectos: string[]) => Promise<void>;
-  sessionId: Accessor<string | null>; sessionLists: ReturnType<typeof sessionRefresh>; setAlta: Setter<boolean>; setAviso: Setter<{ texto: string; boton?: string; ir?: () => void; } | null>;
-  setBloqueo: Setter<Frase | null>; setCuentasTocadas: Setter<number>; setDesdeDeTurno: ReturnType<typeof createThreadStream>["setDesdeDeTurno"]; setDraftBases: Setter<Record<string, string>>;
-  setEnCache: Setter<boolean>; setError: Setter<string | null>; setEscritorio: Setter<string | null>; setFolder: ReturnType<typeof createThreadStream>["setFolder"];
-  setMaterialError: Setter<string | null>; setProject: Setter<string>; setProjectReadError: ScopedReadErrorSetter; setProyectoAbierto: Setter<string | null>;
-  setSesiones: Setter<Record<string, SessionRow[]>>; setSessionId: Setter<string | null>; setSettlingTurns: ReturnType<typeof createThreadStream>["setSettlingTurns"]; setSources: Setter<Source[]>;
-  setSpaces: Setter<Space[]>; setStartupReadError: ScopedReadErrorSetter; setTaskSourcesError: Setter<string | null>; setVentana: ReturnType<typeof createThreadStream>["setVentana"];
-  setVivas: ReturnType<typeof createThreadStream>["setVivas"]; shellCache: ShellSnapshot | null; soltarCola: ContextSourcePort["soltarCola"];
-  taskQueues: ReturnType<typeof createThreadStream>["taskQueues"]; threads: ReturnType<typeof createThreadsStore>; workspaceActivo: Accessor<string | null>;
-  workspaceContext: WorkspaceContextPort; };
+  deLaTarea: (id: string | null | undefined) => { headers: { "x-terminus-machine": string; }; } | undefined;
+  documentosEn: (options: { headers: Record<string, string>; } | undefined) => boolean;
+  draftOptions: () => { headers: { "x-terminus-machine": string; }; } | undefined;
+  drafts: DraftsPort;
+  enCache: Accessor<boolean>;
+  enMaquina: (machine: string | undefined) => { headers: { "x-terminus-machine": string; }; } | undefined;
+  finishedTurns: ReturnType<typeof createThreadStream>["finishedTurns"];
+  grupos: Accessor<string[]>;
+  guardarCache: { save(snapshot: ShellSnapshot): void; flush: () => void; cancel(): void; };
+  handoff: ReturnType<typeof createThreadStream>["handoff"];
+  lifecycleRevision: number;
+  machineName: (id: string, local?: boolean) => string;
+  machines: MachinesPort;
+  pegadasEn: Map<string, string>;
+  projectCatalog: ProjectsPort;
+  reconcileActiveTurns: ReturnType<typeof createResync>["reconcileActiveTurns"];
+  refetchMachines: () => Promise<void | never[]>;
+  refreshSessions: (proyectos: string[]) => Promise<void>;
+  sesiones: Accessor<Record<string, SessionRow[]>>;
+  sessionId: Accessor<string | null>;
+  sessionLists: ReturnType<typeof sessionRefresh>;
+  setAlta: Setter<boolean>;
+  setAviso: Setter<{ texto: string; boton?: string; ir?: () => void; } | null>;
+  setBloqueo: Setter<Frase | null>;
+  setCuentasTocadas: Setter<number>;
+  setDesdeDeTurno: ReturnType<typeof createThreadStream>["setDesdeDeTurno"];
+  setDraftBases: Setter<Record<string, string>>;
+  setEnCache: Setter<boolean>;
+  setError: Setter<string | null>;
+  setFolder: ReturnType<typeof createThreadStream>["setFolder"];
+  setMaterialError: Setter<string | null>;
+  setProjectReadError: ScopedReadErrorSetter;
+  setSesiones: Setter<Record<string, SessionRow[]>>;
+  setSettlingTurns: ReturnType<typeof createThreadStream>["setSettlingTurns"];
+  setSources: Setter<Source[]>;
+  setStartupReadError: ScopedReadErrorSetter;
+  setTaskSourcesError: Setter<string | null>;
+  setVentana: ReturnType<typeof createThreadStream>["setVentana"];
+  setVivas: ReturnType<typeof createThreadStream>["setVivas"];
+  shellCache: ShellSnapshot | null;
+  soltarCola: ContextSourcePort["soltarCola"];
+  taskQueues: ReturnType<typeof createThreadStream>["taskQueues"];
+  threads: ReturnType<typeof createThreadsStore>;
+  workspaceActivo: Accessor<string | null>;
+  workspaceContext: WorkspaceContextPort;
+};
 
 /** Movido tal cual de packages/shell/src/app/App.tsx (líneas 1724–2004, tarea 2.5). Lo que usaba del cuerpo de App llega por `deps`. */
 export function createAttachments(deps: AttachmentsDeps) {
-  const { adjuntosEn, asentarEscritorio, asleep, composer, confirmContext, deLaTarea, documentosEn, draftOptions, drafts, enCache, enMaquina, escritorio, finishedTurns, grupos, guardarCache, handoff, hilos, machineName, machines, paneles, pegadasEn, pestanas, projectCatalog, refetchMachines, refreshSessions, sessionId, sessionLists, setAlta, setAviso, setBloqueo, setCuentasTocadas, setDesdeDeTurno, setDraftBases, setEnCache, setError, setEscritorio, setFolder, setMaterialError, setProject, setProjectReadError, setProyectoAbierto, setSesiones, setSessionId, setSettlingTurns, setSources, setSpaces, setStartupReadError, setTaskSourcesError, setVentana, setVivas, shellCache, taskQueues, threads, workspaceActivo, workspaceContext } = deps;
-  const abrirSesion = ((...a: Parameters<typeof deps.abrirSesion>) => deps.abrirSesion(...a)) as typeof deps.abrirSesion;
-  const loadThread = ((...a: Parameters<typeof deps.loadThread>) => deps.loadThread(...a)) as typeof deps.loadThread;
-  const loadWindowThreads = ((...a: Parameters<typeof deps.loadWindowThreads>) => deps.loadWindowThreads(...a)) as typeof deps.loadWindowThreads;
+  const { activeView, adjuntosEn, asleep, composer, confirmContext, deLaTarea, documentosEn, draftOptions, drafts, enCache, enMaquina, finishedTurns, grupos, guardarCache, handoff, machineName, machines, pegadasEn, projectCatalog, refetchMachines, refreshSessions, sesiones, sessionId, sessionLists, setAlta, setAviso, setBloqueo, setCuentasTocadas, setDesdeDeTurno, setDraftBases, setEnCache, setError, setFolder, setMaterialError, setProjectReadError, setSesiones, setSettlingTurns, setSources, setStartupReadError, setTaskSourcesError, setVentana, setVivas, shellCache, taskQueues, threads, workspaceActivo, workspaceContext } = deps;
+  const abrirSesion: AttachmentsDeps["abrirSesion"] = (...a: Parameters<AttachmentsDeps["abrirSesion"]>) => deps.abrirSesion(...a);
   const reconcileActiveTurns: AttachmentsDeps["reconcileActiveTurns"] = (...a: Parameters<AttachmentsDeps["reconcileActiveTurns"]>) => deps.reconcileActiveTurns(...a);
   const soltarCola: AttachmentsDeps["soltarCola"] = (...a: Parameters<AttachmentsDeps["soltarCola"]>) => deps.soltarCola(...a);
   /**
@@ -75,6 +103,8 @@ export function createAttachments(deps: AttachmentsDeps) {
           return callEngine<string>("guardar_imagen_pegada", { mime, datos }, options);
         },
         prepare: (saved) => callEngine<string[]>("prepare_attachments", { project: proyecto, paths: saved }, options),
+        // Lo que no cabe en bytes va por partes si las dos máquinas saben (`attachment_url_v1`).
+        large: grandesEn(options) ? (path) => llevarGrande(path, enMaquina(adjuntosEn.get(path)), options) : undefined,
       });
       if (machine) for (const path of listas) adjuntosEn.set(path, machine);
       return listas;
@@ -95,6 +125,8 @@ export function createAttachments(deps: AttachmentsDeps) {
     if (machine) pegadasEn.set(ruta, machine);
     return ruta;
   }
+
+  const { grandesEn, llevarGrande, subirGrande } = createLargeAttachments({ deLaTarea, draftOptions, machines, pegadasEn, sessionId, workspaceActivo });
 
   // La carpeta de trabajo de la tarea: se abre afuera desde la cabecera y la
   // columna, y resuelve lo que el hilo anuncia por su ruta relativa
@@ -223,30 +255,13 @@ export function createAttachments(deps: AttachmentsDeps) {
       // «Ejecutar en» dice qué tiene cada máquina del workspace abierto: con otro, se relee.
       void refetchMachines();
       setDraftBases({});
-      // Sale la tira del anterior antes que `setSessionId(null)`, que apuntaría
-      // «ninguna activa» en la que siga cargada. La nueva es la del escritorio y
-      // entra abajo, al leer los espacios, con qué tarea tenía abierta.
-      // El reparto de la que se va ya está guardado por espacio; se corta antes
-      // de vaciar la tira, para que soltar sus pestañas no pise su rejilla.
-      paneles.bindTo(null, null);
-      pestanas.load(null);
       // El mismo workspace que la caché: sus filas se quedan hasta que lleguen las de verdad.
       desdeCache = enCache() && shellCacheMatches(shellCache, a.active);
       projectCatalog.workspaceChanged(desdeCache);
       if (!desdeCache) setEnCache(false);
       workspaceLoading.begin(desdeCache, a.active);
-      batch(() => {
-        if (!desdeCache) {
-          setSpaces([]);
-          setEscritorio(null);
-        }
-        setAviso(null);
-      });
-      // Y la pantalla vuelve a una ventana: la rejilla que había era la del
-      // cliente que se deja, y la del que llega la pone `asentarEscritorio`.
-      paneles.reset();
-      setSessionId(null);
-      setProyectoAbierto(null);
+      setAviso(null);
+      activeView.reset("");
       threads.activateWorkspace(a.active);
       setDesdeDeTurno({});
       drafts.reset();
@@ -272,9 +287,6 @@ export function createAttachments(deps: AttachmentsDeps) {
       setTaskSourcesError(null);
       setProjectReadError(null);
       setStartupReadError(null);
-      // Ni con un solo proyecto se preselecciona. Autoseleccionar cuando la lista
-      // trae uno ahorra un clic y reintroduce la sorpresa.
-      setProject("");
     });
     // Sin workspace no se pregunta por lo que cuelga de él: preguntarlo
     // devolvía «Todavía no hay ningún workspace», pintado como error rojo
@@ -286,10 +298,6 @@ export function createAttachments(deps: AttachmentsDeps) {
       return;
     }
     try {
-      const activeWorkspace = a.active;
-      const deskReady = callEngine<Space[]>("list_spaces")
-        .catch(() => null)
-        .then((lista) => (generation === workspaceContext.generation() ? asentarEscritorio(activeWorkspace, lista) : null));
       let cargaSesiones: Promise<void> | null = null;
       if (isNoMachines()) {
         setSources([]);
@@ -335,60 +343,29 @@ export function createAttachments(deps: AttachmentsDeps) {
           cargaSesiones = refreshSessions(grupos()).catch(() => undefined);
         }
       }
-      // La tarea que estaba abierta en este workspace vuelve a estarlo, que es lo
-      // que hace un navegador al arrancar. Si su pestaña apunta a una tarea que
-      // ya no existe, `abrirSesion` lo dice en la conversación y la
-      // sincronización con el historial se lleva la pestaña.
-      const desk = await deskReady;
-      if (generation !== workspaceContext.generation()) return;
       if (cargaSesiones) {
         await cargaSesiones;
         if (generation !== workspaceContext.generation()) return;
       }
       workspaceLoading.finish(generation);
-      // Si la persona cambió a otro espacio mientras el arranque esperaba `list_sources` o las
-      // primeras sesiones, el cambio de espacio ya asentó su tira y sus paneles: el arranque cede.
-      if (escritorio() !== desk) {
-        if (!isNoMachines()) await reconcileActiveTurns();
-        return;
+      // Reopen the last active task of this workspace when it still exists;
+      // missing or archived tasks clear the stale entry and stay on the draft.
+      if (!isNoMachines() && "" in sesiones()) {
+        const currentView = activeView.view();
+        const untouchedDraft =
+          currentView.kind === "draft"
+          && !activeView.provisionalId()
+          && !activeView.talkingTo()
+          && sessionId() === null;
+        if (untouchedDraft) {
+          const restorable = resolveRestorableLastTask(a.active, sesiones());
+          if (restorable) void abrirSesion(restorable.project, restorable.id);
+        }
       }
-      // Si la persona ya empezó a mandar una tarea nueva mientras arrancaba, no
-      // sobrescribir su pestaña provisional con la tira guardada.
-      const activaAlArrancar = pestanas.active();
-      if (sessionId() !== null || esProvisional(activaAlArrancar)) {
-        if (a.active !== null && desk) paneles.bindTo(a.active, desk);
-        if (!isNoMachines()) await reconcileActiveTurns();
-        return;
-      }
-      const restored = pestanas.load(a.active, desk);
-      // El reparto de su espacio vuelve con la tira: la pantalla partida que se
-      // dejó al cerrar. La tarea de delante la abre `abrirSesion`, abajo; las
-      // otras ventanas cargan la suya por `loadWindowThreads`.
-      paneles.bindTo(null, null);
-      const vivos = pestanas.open().map((p) => p.id);
-      paneles.restore(a.active !== null && desk ? readLayout(a.active, desk) : null, vivos);
-      paneles.sync(vivos);
-      if (a.active !== null && desk) paneles.bindTo(a.active, desk);
-      // Sin reparto guardado, `sincronizar` pone delante la última pestaña y no la activa de la tira.
-      if (restored) paneles.activate(restored);
-      loadWindowThreads(restored);
-      // Su lectura no espera a la conciliación, que tarda lo que tarde el servicio:
-      // esperándola, la pestaña de delante salía vacía y sin indicador.
-      const delante = restored ? pestanas.open().find((p) => p.id === restored) : undefined;
-      if (delante && isTaskTab(delante) && !hilos()[delante.session]) {
-        threads.startLoading(delante.session);
-        void loadThread(delante.project, delante.session).finally(() =>
-          threads.finishLoading(delante.session));
-      }
-      const enFrente = paneles.activeTabAt(paneles.activeSite());
       if (!isNoMachines()) await reconcileActiveTurns();
-      if (generation !== workspaceContext.generation() || escritorio() !== desk) return;
-      // Lo que la persona abrió mientras se conciliaba gana: abrir la restaurada ahora le quitaría la ventana.
-      if (sessionId() !== null || pestanas.active() !== null || paneles.activeTabAt(paneles.activeSite()) !== enFrente) return;
-      if (delante) void abrirSesion(delante.project, delante.id);
     } finally {
       workspaceLoading.finish(generation);
     }
   }
-  return { aplicar, attachmentsFor, loadingWorkspace, pegarImagen, recargarMaterial, refreshFolder, retryStartupRead };
+  return { aplicar, attachmentsFor, grandesEn, loadingWorkspace, pegarImagen, recargarMaterial, refreshFolder, retryStartupRead, subirGrande };
 }

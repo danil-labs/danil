@@ -409,7 +409,7 @@
   --scrollbar-thumb: rgb(10 13 35 / 0.15);
   --scrollbar-thumb-hover: rgb(10 13 35 / 0.3);
 
-  /* Los dos tonos de cada cuerpo celeste (`AstroAvatar.tsx`): el 1 es el lado
+  /* Los dos tonos de cada cuerpo celeste (`AgentAvatar.tsx`): el 1 es el lado
      iluminado y el 2 el cuerpo. No salen de la rampa neutra porque distinguen
      a quince agentes entre sí, y quince escalones de una rampa no se distinguen. */
   --astro-sun-1: #ffe9b8;
@@ -447,6 +447,13 @@
      grupos, porque el cuerpo debajo no cambió de lado. */
   --astro-eye-dark: #0b1026;
   --astro-eye-light: #eef1fa;
+
+  /* Los rasgos de las caras de los agentes (`AgentAvatar.tsx`, `agentFaces.ts`).
+     Tinta, blanco y la diadema de `bubble` se mantienen en negro/blanco en
+     ambos temas para coincidir con el resto de los accesorios de las caras. */
+  --agent-ink: #050505;
+  --agent-light: #ffffff;
+  --agent-gear: #050505;
 }
 
 /* Oscuro: la inversión de marca morado→amarillo, sobre una rampa con ancla
@@ -612,6 +619,8 @@
   --astro-asteroid-1: #e8d6c0;
   --astro-hole-1: #ffd98a;
   --astro-hole-2: #3d315e;
+  /* La diadema de `bubble` mantiene tinta negra también en tema oscuro. */
+  --agent-gear: #050505;
 }
 
 
@@ -899,12 +908,6 @@
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
 }
-/* La primera pestaña nace desplazada dentro de la tira (`pl-2.5`), así que su pie
-   cóncavo izquierdo (::before) entra entero y se funde con la superficie igual que el derecho. */
-[data-title-bar] .tab-active {
-  --tab-foot: 8px;
-  border-radius: var(--tab-foot) var(--tab-foot) 0 0;
-}
 
 /* La tarjeta fijada del riel: el borde lo dibuja ::after para abrirle arriba
    al centro un hueco redondo, donde va el alfiler sin fondo. Una clase y no
@@ -967,7 +970,7 @@
   to { transform: rotate(45deg) scaleY(1.15); opacity: 1; }
 }
 
-/* La cara de un agente (`AstroAvatar.tsx`). Cada cuerpo pone sus dos tonos y el
+/* El avatar de un agente (`AgentAvatar.tsx`). Cada astro pone sus dos tonos y el
    color de su ojo en las tres variables que leen los trazos; sin la clase, el
    SVG se pinta sin relleno. Sin `transform-box: fill-box` cada giro orbita la
    esquina del `viewBox` y no su propio centro. */
@@ -1034,6 +1037,17 @@
 }
 [data-astro-status="asleep"] .astro-particula { display: none; }
 
+/* Las caras de los agentes llevan los ojos de los astros (`astro-ojos` y
+   `astro-ojos-cerrados`, mismo parpadeo y mismo cambio al dormir). Dormida, la
+   boca se achica; trabajando, el accesorio (portapapeles, pincel, calculadora)
+   se mece. Los dos giran sobre su propio centro. */
+.agente-boca,
+.agente-accesorio {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+[data-astro-status="asleep"] .agente-boca { transform: scale(0.7, 0.6); }
+
 /* Todo lo que se mueve en un astro cambia en múltiplos de 1/12 s y se ancla a
    `startTime = 0` (`lib/sharedClock.ts`): la ventana repinta a 12 cuadros por
    segundo, con un avatar o con cuarenta. Cada tramo dura un número entero de
@@ -1078,6 +1092,9 @@
   [data-astro-status="working"] .astro-bigotes {
     animation: astro-bigotes 0.5s steps(6) infinite alternate;
   }
+  [data-astro-status="working"] .agente-accesorio {
+    animation: agente-accesorio 1s steps(12) infinite alternate;
+  }
 }
 
 /* Con la ventana escondida o minimizada no se mueve nada; al volver arrancan de
@@ -1089,6 +1106,10 @@
   animation: none !important;
 }
 
+@keyframes agente-accesorio {
+  from { transform: rotate(-3deg); }
+  to { transform: rotate(3deg); }
+}
 @keyframes astro-pulso {
   0% { opacity: 0.5; transform: scale(0.92); animation-timing-function: steps(27); }
   75%, 100% { opacity: 0; transform: scale(1.12); }

@@ -1,13 +1,17 @@
 import type { Machine } from "../../platform-client/src/machines.ts";
-import type { MachinesQuery } from "../../features/machines/src/queries/machines-query.ts";
-import type { Fleet } from "../../features/machines/src/model/fleet/index.ts";
+import type { MachinesAnswer } from "../../platform-client/src/machines-config.ts";
 import type { GroupAccount } from "./group-account.ts";
 import type { WebSessionCommands, WebSessionStatus } from "./web-session-contexts.ts";
 
-type Client = MachinesQuery;
-type Answer = Awaited<ReturnType<Client["list"]>>;
+type Answer = MachinesAnswer<Machine[]>;
+/**
+ * Lo que esta capa usa del cliente de máquinas de cada contexto y de la flota. Los implementan
+ * `machinesQuery` y `Fleet` (feature de máquinas), y el shell los inyecta: session no importa features.
+ */
+type MachinesList = { list(signal?: AbortSignal, options?: { fresh?: boolean }): Promise<Answer> };
+type ContextPruning = { pruneContexts(contexts: readonly string[]): void };
 /** Las lecturas que el motor responde por workspace (tareas, proyectos, cuentas, modelos). */
-const OF_THE_WORKSPACE = new Set(["list_live_sessions", "list_projects", "list_portfolios", "list_spaces", "list_accounts", "account_status", "account_limits", "list_models", "list_providers", "list_surfaces", "list_agents"]);
+const OF_THE_WORKSPACE = new Set(["list_live_sessions", "list_projects", "list_portfolios", "list_accounts", "account_status", "account_limits", "list_models", "list_providers", "list_surfaces", "list_agents"]);
 export type ContextRow = { machine: Machine; group: GroupAccount };
 
 /**
@@ -15,7 +19,7 @@ export type ContextRow = { machine: Machine; group: GroupAccount };
  * cliente de máquinas, su `X-Danil-Session` y su eco. La organización de la ventana es la del
  * workspace abierto (`active`), nunca un contexto por omisión del servidor.
  */
-export function windowContext(options: { factory: (context: string) => Client; sessions: Pick<WebSessionCommands, "handle">; groups: () => readonly GroupAccount[]; fallback: () => string | null; active: () => string | null; fleet: () => Fleet; revision: () => unknown; onContextsSettled?: (contexts: readonly string[]) => void; onContextState?: (context: string, expired: boolean) => void }) {
+export function windowContext<Client extends MachinesList>(options: { factory: (context: string) => Client; sessions: Pick<WebSessionCommands, "handle">; groups: () => readonly GroupAccount[]; fallback: () => string | null; active: () => string | null; fleet: () => ContextPruning; revision: () => unknown; onContextsSettled?: (contexts: readonly string[]) => void; onContextState?: (context: string, expired: boolean) => void }) {
   const clients = new Map<string, Client>();
   const groups = options.groups;
   const info = (context: string) => groups().find((g) => g.context === context) ?? null;

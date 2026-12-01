@@ -1,7 +1,9 @@
-import { type IconShape, LUCIDE, SIGNAL_DOT_SIZE, STATUS_ICONS, STATUS_LABELS, type StatusLabel, type TaskState, topState } from "@terminus/design";
+import { agentMarkId, type IconShape, LUCIDE, SIGNAL_DOT_SIZE, STATUS_ICONS, STATUS_LABELS, type StatusLabel, type TaskState, topState } from "@terminus/design";
 import { Platform, View } from "react-native";
 import Svg, { Circle, Line, Path } from "react-native-svg";
 import { AgentAvatar } from "./AgentAvatar";
+import { BrandMark } from "./BrandMark";
+import { Icon as LucideIcon } from "./Icon";
 import { TaskOrbit } from "./TaskOrbit";
 import { lang } from "../lib/i18n";
 import { type Theme, useTheme } from "./theme";
@@ -52,11 +54,21 @@ export function TaskMark({ state, delivered = false, size = 16, identity }: { st
   const box = { width: size, height: size, alignItems: "center" as const, justifyContent: "center" as const };
   if (identity) {
     // Lo visto no lleva punto, ni gris (`markedState`).
-    const label = [identity.agent, state ? stateText(state) : ""].filter(Boolean).join(" · ");
+    const hasBrand = Boolean(identity.provider && (identity.provider === "danil" || agentMarkId(identity.provider)));
+    const showFallback = !identity.agent && !hasBrand && identity.provider !== undefined;
+    const label = [identity.agent ?? identity.provider, state ? stateText(state) : ""].filter(Boolean).join(" · ");
     const color = state === "asked" || state === "approving" ? theme.warningStrong : state ? stateColor(state, theme) : theme.delivered;
     return <View testID="task-identity" {...(Platform.OS === "web" ? { title: label } : {})} style={{ width: 24, height: 24, alignItems: "center", justifyContent: "center" }} accessibilityRole={label ? "image" : undefined} accessibilityLabel={label || undefined}>
-      {identity.agent ? <AgentAvatar name={identity.agent} host={identity.host} folder={identity.folder} size={18} working={state === "working"} /> : null}
-      {state === "working" ? (identity.agent ? null : <TaskOrbit size={16} />) : state ? <View pointerEvents="none" style={{ position: "absolute", top: -2, right: -2, width: 12, height: 12, borderRadius: 6, alignItems: "center", justifyContent: "center", backgroundColor: theme.surface }}>
+      {identity.agent
+        ? <AgentAvatar name={identity.agent} host={identity.host} folder={identity.folder} size={18} working={state === "working"} />
+        : state === "working"
+          ? <TaskOrbit size={16} />
+          : hasBrand
+            ? <BrandMark id={identity.provider} size={16} color={theme.text} />
+            : showFallback
+              ? <LucideIcon name="message-square" size={15} color={theme.textMuted} />
+              : null}
+      {state && state !== "working" ? <View pointerEvents="none" style={{ position: "absolute", top: -2, right: -2, width: 12, height: 12, borderRadius: 6, alignItems: "center", justifyContent: "center", backgroundColor: theme.surface }}>
         <View testID="task-dot" style={{ width: SIGNAL_DOT_SIZE, height: SIGNAL_DOT_SIZE, borderRadius: SIGNAL_DOT_SIZE / 2, backgroundColor: color }} />
       </View> : null}
     </View>;

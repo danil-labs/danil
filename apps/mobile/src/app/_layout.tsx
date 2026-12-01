@@ -1,45 +1,55 @@
 import { ALPHA_DEMO, ALPHA_ORDINARY } from "../lib/alpha-mode";
 import { CustomizationProvider } from "../lib/customization";
 import { InboxProvider } from "../lib/inbox";
-import type { NotificationResponse } from "expo-notifications";
 import { Stack, router, usePathname } from "expo-router";
-import { StatusBar } from "expo-status-bar";
 import { useEffect } from "react";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { Platform } from "react-native";
-import { AccountProvider } from "../lib/account";
-import { MachinesProvider } from "../lib/machines";
-import { Notifications } from "../lib/notifications";
+import { AccountProvider, useAccount } from "../lib/account";
+import { authRedirectTarget } from "../lib/authGuard";
+import { BRIDGE_WITHOUT_ACCOUNT } from "../lib/bridge";
+import { MachinesProvider, useMachines } from "../lib/machines";
 import { selectWordOnDoubleTap } from "../lib/selection";
 import { t, w } from "../lib/i18n";
 import { hydrate as hydrateTaskQueue } from "../lib/taskQueue";
 import { pinToVisibleArea } from "../lib/viewport";
 import { WorkspacesProvider } from "../lib/workspaces";
 import { ActivityNotice } from "../ui/ActivityNotice";
+import { StorageNotice } from "../ui/StorageNotice";
+import { NoticeStack } from "../ui/NoticeStack";
 import { UpdateNotice } from "../ui/UpdateNotice";
 import { useTheme } from "../ui/theme";
-
-Notifications?.setNotificationHandler({
-  handleNotification: async () => ({
-    shouldShowBanner: true,
-    shouldShowList: true,
-    shouldPlaySound: false,
-    shouldSetBadge: false,
-  }),
-});
 
 // Cierra la ventana del navegador del inicio de sesión si vuelve aquí (solo hace algo en web).
 selectWordOnDoubleTap();
 
-type Target = { host?: string; workspace?: string; folder?: string | null; task?: string };
-
-function openTarget(response: NotificationResponse | null) {
-  const target = response?.notification.request.content.data as Target | undefined;
-  if (!target?.host || !target.workspace || !target.task) return;
-  router.push({
-    pathname: "/task/[host]/[workspace]/[folder]/[id]",
-    params: { host: target.host, workspace: target.workspace, folder: target.folder || "_", id: target.task },
+function AuthGate() {
+  const pathname = usePathname();
+  const { ready: accountReady, session } = useAccount();
+  const { ready: machinesReady, pairing } = useMachines();
+  const bridgeOnly = BRIDGE_WITHOUT_ACCOUNT && Boolean(pairing);
+  const target = authRedirectTarget({
+    pathname,
+    accountReady,
+    machinesReady,
+    hasSession: Boolean(session),
+    bridgeOnly,
+    demo: ALPHA_DEMO,
   });
+
+  useEffect(() => {
+    if (!target) return;
+    if (Platform.OS === "web" && typeof window !== "undefined" && !window.location.pathname.endsWith("/signin")) {
+      try {
+        window.sessionStorage.setItem("terminus.web.return", `${window.location.pathname}${window.location.search}`);
+      } catch {
+        // Ignore storage errors in restricted web contexts.
+      }
+    }
+    router.replace(target);
+  }, [target]);
+
+  return null;
 }
 
 export default function RootLayout() {
@@ -70,14 +80,6 @@ export default function RootLayout() {
   // La cola de archivar/finalizar/borrar vive en disco: se recupera al abrir.
   useEffect(() => { void hydrateTaskQueue(); }, []);
 
-  useEffect(() => {
-    if (!Notifications) return;
-    openTarget(Notifications.getLastNotificationResponse());
-    Notifications.clearLastNotificationResponse();
-    const subscription = Notifications.addNotificationResponseReceivedListener(openTarget);
-    return () => subscription.remove();
-  }, []);
-
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>
     <AccountProvider>
@@ -85,7 +87,7 @@ export default function RootLayout() {
       <WorkspacesProvider>
       <CustomizationProvider>
       <InboxProvider>
-        <StatusBar style={theme.dark ? "light" : "dark"} />
+        <AuthGate />
         <Stack
           screenOptions={{
             headerStyle: { backgroundColor: theme.surface },
@@ -96,13 +98,16 @@ export default function RootLayout() {
         >
           <Stack.Screen name="(home)" options={{ headerShown: false }} />
           <Stack.Screen name="workspaces" options={{ headerShown: false }} />
+          <Stack.Screen name="task/[host]/[workspace]/[folder]/[id]" options={{ headerShown: false }} />
+          <Stack.Screen name="agent/[workspace]/[name]" options={{ headerShown: false }} />
+          <Stack.Screen name="project/[workspace]/[id]" options={{ headerShown: false }} />
           <Stack.Screen
             name="filter"
             options={{ presentation: "formSheet", sheetAllowedDetents: [0.6, 0.95], sheetGrabberVisible: true, title: w("shell.sidebar.view.trigger") }}
           />
           <Stack.Screen
             name="agents"
-            options={{ presentation: "formSheet", sheetAllowedDetents: [0.5, 0.95], sheetGrabberVisible: true, title: w("shell.agent_dock.title") }}
+            options={{ presentation: "formSheet", sheetAllowedDetents: [0.5, 0.95], sheetGrabberVisible: true, title: t("drawer.bots") }}
           />
           <Stack.Screen
             name="preview"
@@ -128,8 +133,11 @@ export default function RootLayout() {
           <Stack.Screen name="accounts" options={{ title: w("settings.nav.ai_providers") }} />
           <Stack.Screen name="signin" options={{ headerShown: false }} />
         </Stack>
-        <ActivityNotice />
-        <UpdateNotice />
+        <NoticeStack>
+          <ActivityNotice />
+          <StorageNotice />
+          <UpdateNotice />
+        </NoticeStack>
       </InboxProvider>
       </CustomizationProvider>
       </WorkspacesProvider>

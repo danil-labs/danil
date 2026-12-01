@@ -1,18 +1,17 @@
 import { ALPHA_DEMO, demoDenied } from "./alpha-mode";
-import type { AccountWorkspace, Answer, Computer } from "@terminus/computers";
+import type { Answer, Computer } from "@terminus/computers";
 import { placeWorkspaces, type EdgeWorkspace } from "./edge-workspaces";
 import { type EngineEvent, type WorkspaceAttention, mergeAttention } from "@terminus/protocol";
 import { store } from "./store";
 import { sliceStorage } from "./sliceStorage";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { AppState, Platform } from "react-native";
+import { AppState } from "react-native";
 import { useAccount } from "./account";
 import { BRIDGE_ENABLED, BRIDGE_WITHOUT_ACCOUNT, loadPairing, savePairing } from "./bridge";
 import { type Notice, attentionOf, noticer, recentTurns } from "./engine";
 import { latestFailureSentence } from "./failureNotice";
 import { type AccountFleet, type Host, type Pairing, accountFleet, bridgeHost } from "./hosts";
 import { t } from "./i18n";
-import { Notifications } from "./notifications";
 import { retryingRead } from "./reload";
 
 type Listener = (host: string, events: EngineEvent[], gap: boolean) => void;
@@ -32,7 +31,8 @@ type Machines = {
   hosts: Host[];
   hostOf: (id: string) => Host | undefined;
   /** Los workspaces de la cuenta (`GET /v1/workspaces`), con sus máquinas apagadas o no; `null` si el plano de control no los dice. */
-  registry: AccountWorkspace[] | null;
+  /** El catálogo del borde, con el rol de la persona en cada workspace. */
+  registry: EdgeWorkspace[] | null;
   /** Un límite de la sesión: hay que elegir organización, o esa organización no dio acceso a un espacio. */
   access: "organization" | "workspace" | null;
   /** La máquina por omisión para tareas nuevas: la última usada, la VM administrada o la primera. */
@@ -46,11 +46,10 @@ type Machines = {
   /** Atención por máquina: `hostId → workspaces`. */
   attention: Record<string, WorkspaceAttention[]>;
   activity: { notice: Notice; at: number }[];
-  /** Por qué se detuvo, `host/sesión` → frase. Lo lee la campana; el aviso del sistema lo lleva en el cuerpo. */
+  /** Por qué se detuvo, `host/sesión` → frase. Lo lee la campana. */
   reasonOf: (key: string) => string | undefined;
   titleOf: (key: string) => string | undefined;
   rememberTitles: (entries: [string, string][]) => void;
-  setOpenTask: (key: string | null) => void;
   subscribe: (listener: Listener) => () => void;
   /** Cambia cuando una máquina cambia de estado: para repintar. */
   tick: number;
@@ -64,24 +63,15 @@ export function useMachines() {
   return value;
 }
 
-const CHANNEL = "tasks";
+/** Como `useMachines`, sin exigir el proveedor. */
+export function useMachinesMaybe() {
+  return useContext(Context);
+}
+
 const LAST = "terminus.machine.last";
 
 function sayFailure(key: string, vars?: Record<string, string | number>) {
   return t(key as Parameters<typeof t>[0], vars);
-}
-
-async function announce(notice: Notice, title: string | undefined, reason = "") {
-  if (!Notifications) return;
-  const name = title?.trim() || t("notify.untitled");
-  await Notifications.scheduleNotificationAsync({
-    content: {
-      title: t(`notify.${notice.state === "unseen" ? "finished" : notice.state}` as const, { title: name }),
-      body: reason,
-      data: { host: notice.host, workspace: notice.workspace, folder: notice.folder, task: notice.session },
-    },
-    trigger: Platform.OS === "android" ? { channelId: CHANNEL } : null,
-  });
 }
 
 /** La frase del turno guardado. Una sola lectura: si todavía no está, queda el aviso genérico. No enciende la máquina. */
@@ -108,15 +98,15 @@ const demoHost: Host = {
 
 export function MachinesProvider({ children, active = true }: { children: ReactNode; active?: boolean }) {
   const account = useAccount();
-  if (ALPHA_DEMO) return <Context.Provider value={{ ready: true, contextReady: true, fleet: "ok", hosts: [demoHost], hostOf: id => id === demoHost.id ? demoHost : undefined, registry: null, access: null, preferred: () => demoHost, rememberMachine: () => {}, pairing: null, pair: async () => { throw demoDenied(); }, reloadComputers: async () => {}, retryLicense: () => {}, attention: {}, activity: [], reasonOf: () => undefined, titleOf: () => undefined, rememberTitles: () => {}, setOpenTask: () => {}, subscribe: () => () => {}, tick: 0 }}>{children}</Context.Provider>;
+  if (ALPHA_DEMO) return <Context.Provider value={{ ready: true, contextReady: true, fleet: "ok", hosts: [demoHost], hostOf: id => id === demoHost.id ? demoHost : undefined, registry: null, access: null, preferred: () => demoHost, rememberMachine: () => {}, pairing: null, pair: async () => { throw demoDenied(); }, reloadComputers: async () => {}, retryLicense: () => {}, attention: {}, activity: [], reasonOf: () => undefined, titleOf: () => undefined, rememberTitles: () => {}, subscribe: () => () => {}, tick: 0 }}>{children}</Context.Provider>;
   return <LiveMachinesProvider key={account.session?.user.id ?? "signed-out"} active={active}>{children}</LiveMachinesProvider>;
 }
 
 function LiveMachinesProvider({ children, active }: { children: ReactNode; active: boolean }) {
   const account = useAccount();
-  const signedIn = active && Boolean(account.session);
+  const signedIn = active && account.ready && Boolean(account.session);
   const [computers, setComputers] = useState<Computer[]>([]);
-  const [registry, setRegistry] = useState<AccountWorkspace[] | null>(null);
+  const [registry, setRegistry] = useState<EdgeWorkspace[] | null>(null);
   const [access, setAccess] = useState<"organization" | "workspace" | null>(null);
   const [fleet, setFleet] = useState<Fleet>("loading");
   const [pairing, setPairing] = useState<Pairing | null>(null);
@@ -136,7 +126,6 @@ function LiveMachinesProvider({ children, active }: { children: ReactNode; activ
   }, []);
   const [last, setLast] = useState<string | null>(null);
   const listeners = useRef(new Set<Listener>());
-  const openTask = useRef<string | null>(null);
   const titles = useRef(new Map<string, string>());
 
   const signedInAs = account.session?.user.id;
@@ -149,9 +138,6 @@ function LiveMachinesProvider({ children, active }: { children: ReactNode; activ
       setPairingLoaded(true);
     });
     void store.get(LAST).then(setLast);
-    if (Platform.OS === "android" && Notifications) {
-      void Notifications.setNotificationChannelAsync(CHANNEL, { name: t("notify.channel"), importance: Notifications.AndroidImportance.HIGH });
-    }
   }, [active]);
 
   // La lista se relee sola mientras el plano de control no la tenga (404/501) o no conteste (`reload.ts`).
@@ -230,6 +216,7 @@ function LiveMachinesProvider({ children, active }: { children: ReactNode; activ
   const reloadComputers = reader.run;
 
   useEffect(() => {
+    if (signedIn) setFleet("loading");
     void reloadComputers();
     // Al volver al frente, la lista (y su estado) puede haber cambiado. Nunca enciende nada.
     const sub = AppState.addEventListener("change", (state) => state === "active" && void reloadComputers());
@@ -237,7 +224,7 @@ function LiveMachinesProvider({ children, active }: { children: ReactNode; activ
       sub.remove();
       reader.stop();
     };
-  }, [reader, reloadComputers]);
+  }, [signedIn, reader, reloadComputers]);
 
   // Una sola flota por sesión de Danil (`@terminus/fleet`), como el escritorio y la web: una sesión de relay por computadora.
   const [machinesFleet, setMachinesFleet] = useState<AccountFleet | null>(null);
@@ -301,14 +288,7 @@ function LiveMachinesProvider({ children, active }: { children: ReactNode; activ
             for (const notice of notices.take(event)) {
               setActivity((old) => [{ notice, at: Date.now() }, ...old].slice(0, 100));
               const key = `${notice.host}/${notice.session}`;
-              const open = key === openTask.current;
-              const title = titles.current.get(key);
-              const pending = failureReason(host, notice);
-              // La frase espera a la lectura, pero el aviso no se pierde si tarda.
-              const soon = Promise.race([pending, new Promise<string>((resolve) => setTimeout(() => resolve(""), 3000))]);
-              void soon.then(async (reason) => {
-                if (!open) await announce(notice, title, reason);
-                const sentence = reason || (await pending);
+              void failureReason(host, notice).then((sentence) => {
                 if (sentence) rememberReason(key, sentence);
               });
             }
@@ -368,9 +348,6 @@ function LiveMachinesProvider({ children, active }: { children: ReactNode; activ
     listeners.current.add(listener);
     return () => void listeners.current.delete(listener);
   }, []);
-  const setOpenTask = useCallback((key: string | null) => {
-    openTask.current = key;
-  }, []);
   const rememberTitles = useCallback((entries: [string, string][]) => {
     for (const [key, title] of entries) titles.current.set(key, title);
   }, []);
@@ -389,7 +366,7 @@ function LiveMachinesProvider({ children, active }: { children: ReactNode; activ
   const value = useMemo<Machines>(
     () => ({
       ready: account.ready && pairingLoaded,
-      contextReady: !signedIn || (fleet !== "loading" && fleet !== "signed_out" && computers.every(computer => hosts.some(host => host.id === computer.computer_id))),
+      contextReady: !signedIn || (fleet !== "loading" && fleet !== "signed_out" && Boolean(machinesFleet) && computers.every(computer => hosts.some(host => host.id === computer.computer_id))),
       fleet: fleetState,
       hosts,
       hostOf,
@@ -406,11 +383,10 @@ function LiveMachinesProvider({ children, active }: { children: ReactNode; activ
       reasonOf,
       titleOf,
       rememberTitles,
-      setOpenTask,
       subscribe,
       tick,
     }),
-    [account.ready, pairingLoaded, signedIn, fleet, computers, fleetState, retryLicense, hosts, hostOf, registry, access, preferred, rememberMachine, pairing, pair, reloadComputers, attention, activity, reasonOf, titleOf, rememberTitles, setOpenTask, subscribe, tick],
+    [account.ready, pairingLoaded, signedIn, fleet, machinesFleet, computers, fleetState, retryLicense, hosts, hostOf, registry, access, preferred, rememberMachine, pairing, pair, reloadComputers, attention, activity, reasonOf, titleOf, rememberTitles, subscribe, tick],
   );
   return <Context.Provider value={value}>{children}</Context.Provider>;
 }

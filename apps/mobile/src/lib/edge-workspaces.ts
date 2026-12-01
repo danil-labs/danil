@@ -6,10 +6,12 @@
 import type { AccountWorkspace, Computer } from "@terminus/computers";
 
 export type EdgeWorkspace = AccountWorkspace & {
-  /** Id numérico del workspace en el servicio `workspaces` (para `/v1/workspaces/{id}/spaces`). */
+  /** Id numérico del workspace en el servicio `workspaces` (para `/v1/workspaces/{id}/projects`). */
   account_id?: string | null;
   /** Dónde puede correr. `null`: el catálogo no lo limita. */
   runs_on?: ReadonlyArray<"personal" | "cloud"> | null;
+  /** El rol de la persona en ese workspace (`owner`, `admin`, `member`…). `null`: el catálogo no lo dice. */
+  role?: string | null;
 };
 
 export type WorkspaceRead =
@@ -43,13 +45,17 @@ export function catalogPage(body: unknown): { rows: EdgeWorkspace[]; next: strin
     if (!row || row.archived === true || row.state === "archived") continue;
     const engine = text(row.engine_workspace_id);
     if (!engine) continue;
+    const rawLogo = text(row.logo_url);
+    const logoUrl = rawLogo && rawLogo.startsWith("/v1/workspaces/") ? rawLogo : null;
     rows.push({
       id: engine,
       account_id: text(row.id),
       name: text(row.name) ?? engine,
+      logo_url: logoUrl,
       projects: [],
       computers: [],
       runs_on: runsOn(row),
+      role: text(row.role),
     });
   }
   return { rows, next: text(page.next_cursor), empty: text(page.empty_reason) };
@@ -77,7 +83,7 @@ export function allows(runs: EdgeWorkspace["runs_on"], kind: string | null | und
  * workspaces que pueden correr en ella: el teléfono ya filtra por `workspaces`.
  * El registro conserva esas máquinas para cuando estén apagadas.
  */
-export function placeWorkspaces(rows: readonly EdgeWorkspace[], machines: readonly Computer[]): { registry: AccountWorkspace[]; machines: Computer[] } {
+export function placeWorkspaces(rows: readonly EdgeWorkspace[], machines: readonly Computer[]): { registry: EdgeWorkspace[]; machines: Computer[] } {
   return {
     registry: rows.map((workspace) => ({
       ...workspace,

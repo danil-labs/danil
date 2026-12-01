@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { HOME, local, localNewTask, remote, SESSION_A, SESSION_B, TOKEN, until, write } from "../helpers/desktop-account.mjs";
 import { fleet } from "../helpers/fake-relay.mjs";
 import { boot, sleep } from "../helpers/jsdom-app.mjs";
-import { HOME, local, localNewTask, remote, SESSION_A, SESSION_B, TOKEN, until, write } from "../helpers/desktop-account.mjs";
 
 const deferred = () => { let resolve, reject; const promise = new Promise((r, j) => { resolve = r; reject = j; }); return { promise, resolve, reject }; };
 const cloud = (id = "cmp_cloud", name = "Nube") => ({ machine_id: id, name, state: "running", connection: "connected" });
@@ -26,7 +26,8 @@ async function mount(name, read, { remembered = false, known = null, extra = {},
       if (path === "/v1/capabilities") return capabilities ? capabilities() : { status: 200, body: { contract: "mvp-v1", items: [{ name: "machines", version: 1, status: "available" }] } };
       if (path.endsWith("/tickets")) return { status: 201, body: { ticket: "qa", url: `wss://machines-session.danil.ai/v1/machines/${path.split("/")[3]}/session`, session_expires_at: new Date(Date.now() + 60000).toISOString() } };
       if (path === "/v1/machines") return read(++requests);
-      if (organization && path === "/v1/identity/me") return { status: 200, body: { id: "person" } };
+      // Con `welcome_seen_at` la guía de bienvenida (#1356) no sale encima: la persona ya la vio.
+      if (organization && path === "/v1/identity/me") return { status: 200, body: { id: "person", welcome_seen_at: "2026-11-01T00:00:00Z" } };
       if (organization && path === "/v1/workspaces") return { status: 200, body: { items: [{ id: "account-w", org: organization, name: "Danil Workspace", engine_workspace_id: "w" }] } };
       if (organization && path === "/v1/workspaces/preferences") return { status: 200, body: { version: 2, added: ["w"] } };
       return { status: 404, body: null };
@@ -38,8 +39,10 @@ async function mount(name, read, { remembered = false, known = null, extra = {},
     fetch.__jsdomApp = true;
     globalThis.fetch = fetch;
   } });
-  assert.ok(await until(() => localNewTask(app.w.document)), "composer local disponible");
-  localNewTask(app.w.document).click();
+  // Un workspace de organización que esta computadora no tiene no la ofrece (#1273): su carpeta solo trae las de la organización.
+  const composer = () => organization ? app.w.document.querySelector('[aria-label^="Nueva tarea en"]') : localNewTask(app.w.document);
+  assert.ok(await until(composer), organization ? "composer de la organización disponible" : "composer local disponible");
+  composer().click();
   await sleep(50);
   return { app, f, sends, requests: () => requests };
 }
@@ -50,6 +53,15 @@ function watch(app) {
   observer.observe(app.w.document.body, { subtree: true, childList: true, characterData: true });
   sample();
   return { seen, stop: () => observer.disconnect() };
+}
+/** El valor cuando deja de cambiar: lo que el arranque ya terminó de leer. */
+async function settled(value) {
+  for (let last = value(); ; ) {
+    await sleep(150);
+    const now = value();
+    if (now === last) return now;
+    last = now;
+  }
 }
 async function has(app, id) {
   if (!app.w.document.querySelector('[data-machine-option]')) picker(app)?.click();
@@ -190,7 +202,8 @@ for (const late of [200, 503]) for (const event of ["danil-sessions", "danil-con
   const expected = event === "danil:organization-changed" ? 3 : 2;
   if (expected === 3) { await ready(app); changed(app); assert.ok(await until(() => requests() === 2)); }
   account = SESSION_B;
-  if (event.startsWith("danil:")) changed(app, event); else app.emit(event, {});
+  // `danil-connect` es la sesión de la persona (gate de #1032): sin `state: "connected"` la ventana vuelve al login.
+  if (event.startsWith("danil:")) changed(app, event); else app.emit(event, event === "danil-connect" ? { state: "connected", account: SESSION_B.account } : {});
   const readNewBeforeOld = await until(() => requests() === expected, 1000);
   current.resolve(ok([cloud("cmp_b", "B")])); await sleep(100);
   stale.resolve(late === 200 ? ok() : { status: 503, body: null });
@@ -241,7 +254,8 @@ test("C11 R: envío inicial respeta cabecera recordada y falla explícitamente s
 
 test("C12 R: refetchMachines tardío nativo no reemplaza lista de flota", async () => {
   const stale = deferred(); let calls = 0;
-  const { app } = await mount("C12", () => ok(), { nativeList: () => ++calls === 1 ? stale.promise : [{ id: "local", local: true, active: true, on: true, hosts: true }] });
+  // La primera lectura nativa es la del gate de sesión (`engine-features.ts`), que no monta la app sin ella; las siguientes, `refetchMachines` incluida, llegan tarde.
+  const { app } = await mount("C12", () => ok(), { nativeList: () => ++calls === 1 ? [{ id: "local", local: true, active: true, on: true, hosts: true }] : stale.promise });
   await ready(app);
   stale.resolve([{ id: "local", local: true, active: true, on: true, hosts: true }]); await sleep(100);
   assert.ok(picker(app)); assert.ok(await has(app, "cmp_cloud")); assert.deepEqual(app.failures, []);
@@ -390,7 +404,8 @@ for (const phase of ["connecting", "failed", "online", "waking", "local"]) test(
   const observed = { connecting: !!connectingNotice(), waking: !!wakingNotice() };
   if (phase === "failed") reply.reject({ what: "Conexión de prueba interrumpida", detail: "test_remote_failure" });
   else reply.resolve("t1");
-  assert.deepEqual(observed, { connecting: phase === "connecting" || phase === "failed", waking: phase === "waking" });
+  // #1263 retiró el aviso «Encendiendo…»: la VM dormida despierta en silencio.
+  assert.deepEqual(observed, { connecting: phase === "connecting" || phase === "failed", waking: false });
   assert.equal(sends[0]?.headers?.["x-terminus-machine"], phase === "local" ? "local" : "cmp_cloud");
   assert.ok(await until(() => !connectingNotice() && !wakingNotice()), "se quita el aviso cuando termina la espera");
   assert.deepEqual(app.failures, []);
@@ -413,6 +428,7 @@ for (const eventFirst of [true, false]) test(`C18 R: el aviso repetido sin sesi�
     },
   });
   assert.ok(await until(() => requests() === 1 && !picker(app)));
+  const boot = await settled(() => reads);
   const disconnected = { state: "disconnected" };
   emit = () => app.emit("danil-connect", disconnected);
   offline = true;
@@ -422,7 +438,8 @@ for (const eventFirst of [true, false]) test(`C18 R: el aviso repetido sin sesi�
     const once = emit;
     emit = () => { emit = () => {}; once(); };
   }
-  assert.ok(await until(() => reads >= 2 && !picker(app)));
+  // Cada lector de `/v1/capabilities` del arranque (el inventario y las organizaciones) relee una vez con el aviso nuevo.
+  assert.ok(await until(() => reads >= 2 * boot && !picker(app)));
   const observed = watch(app);
   const before = reads;
   for (let i = 0; i < 5; i++) app.emit("danil-connect", disconnected);

@@ -1,7 +1,7 @@
 import { RADIUS, TEXT } from "@terminus/design";
 import { router } from "expo-router";
 import { useEffect, useState } from "react";
-import { Linking, ScrollView, StyleSheet, Text, View } from "react-native";
+import { ScrollView, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useAccount } from "../lib/account";
 import { setThemeChoice, useThemeChoice } from "../lib/appearance";
@@ -10,21 +10,18 @@ import type { Host } from "../lib/hosts";
 import { useHomeLabel } from "../lib/homeLabel";
 import { t, w } from "../lib/i18n";
 import { useMachines } from "../lib/machines";
-import { type KeepAwakeMode, type KeepAwakeStatus, keepAwakeOf, type OpenPorts, portsOf, ready, setKeepAwake } from "../lib/pending";
+import { type KeepAwakeMode, type KeepAwakeStatus, keepAwakeOf, ready, setKeepAwake } from "../lib/pending";
 import { useWorkspaces } from "../lib/workspaces";
 import { Group, GroupFooter, GroupHeader, ListRow, NavBar, pageColor, Segmented } from "../ui/list";
-import { Sheet } from "../ui/Sheet";
 import { useTheme } from "../ui/theme";
 
 const initials = (text: string | null | undefined) =>
   (text ?? "").split(/[@\s._-]+/).filter(Boolean).slice(0, 2).map((part) => part[0]?.toUpperCase()).join("") || "?";
 
 /**
- * El menú de perfil, desde el avatar de Inicio: la cuenta y Cuenta de Danil;
+ * El menú de perfil, desde el drawer: la cuenta y Cuenta de Danil;
  * Tema; Mantener despierta la computadora (cuando el teléfono pueda mandarlo);
- * Configuración, Puertos y Almacenamiento. Mantener despierta y Puertos
- * hablan con la primera máquina del workspace y no se ven mientras sus
- * comandos no estén en la lista cerrada (`ready` en `lib/pending.ts`).
+ * Configuración y Almacenamiento.
  */
 export default function Profile() {
   const theme = useTheme();
@@ -40,15 +37,12 @@ export default function Profile() {
   const workspace = first && current ? current.members.get(first.id) ?? null : null;
   const reachable = first?.power() === "on";
   const [awake, setAwake] = useState<KeepAwakeStatus | null>(null);
-  const [ports, setPorts] = useState<OpenPorts | null>(null);
-  const [portsOpen, setPortsOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     if (!first || !workspace || !reachable) return;
     let live = true;
     if (ready("keep_awake", first)) void keepAwakeOf(first, workspace).then((value) => { if (live) setAwake(value); }, () => {});
-    if (ready("ports", first)) void portsOf(first, workspace).then((value) => { if (live) setPorts(value); }, () => {});
     return () => { live = false; };
   }, [first, workspace, reachable]);
 
@@ -61,7 +55,6 @@ export default function Profile() {
       setError(failureText(cause));
     }
   };
-  const portList = ports ? [...ports.tareas.flatMap((task) => task.puertos), ...ports.externos] : [];
 
   return (
     <View style={{ flex: 1, backgroundColor: pageColor(theme) }}>
@@ -126,21 +119,9 @@ export default function Profile() {
         <View style={{ height: 20 }} />
         <Group inset={56}>
           <ListRow testID="settings" icon={{ name: "settings", color: "#64748b" }} title={w("settings.title")} chevron onPress={() => router.push("/settings")} />
-          {ready("ports", first) && ports ? (
-            <ListRow testID="ports" icon={{ name: "plug", color: "#0ea5e9" }} title={w("shell.ports.title")} value={String(portList.length)} chevron onPress={() => setPortsOpen(true)} />
-          ) : null}
           <ListRow testID="storage" icon={{ name: "hard-drive", color: "#8b5cf6" }} title={t("storage.title")} chevron onPress={() => router.push({ pathname: "/accounts", params: { storage: "1" } })} />
         </Group>
       </ScrollView>
-
-      <Sheet visible={portsOpen} title={w("shell.ports.title")} onClose={() => setPortsOpen(false)}>
-        <View style={{ paddingBottom: 8 }}>
-          {ports?.aviso ? <Text style={{ color: theme.textMuted, paddingHorizontal: 20 }}>{ports.aviso}</Text> : null}
-          {portList.map((port) => (
-            <ListRow key={port.id} title={`:${port.puerto}`} subtitle={port.comando} value={port.direccion} onPress={() => void Linking.openURL(port.url)} />
-          ))}
-        </View>
-      </Sheet>
     </View>
   );
 }

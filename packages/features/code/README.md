@@ -4,6 +4,10 @@
 Explorador del árbol de código y archivos de proyectos de una máquina.
 Controla el visor de archivos, estado de sincronización git, refresco de carpetas de trabajo y previsualización de documentos.
 
+En TaskFiles, `toolbarMount` lleva los controles del visor activo a la barra de
+pestañas y elimina su cabecera interna. Los visores inactivos permanecen montados
+sin aportar controles. Sin `toolbarMount`, FileViewer conserva su barra y sus migas.
+
 ## Qué expone
 Exporta desde `src/index.ts`:
 - Iconos y componentes: `WorkdirIcon`.

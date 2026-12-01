@@ -67,7 +67,7 @@ export default function Search() {
       const host = hostOf(hostId);
       if (!host || host.power() !== "on") return [];
       const answer = await archivedOf(host, workspace).catch(() => null);
-      return (answer?.tasks ?? []).map((row): Task => ({ ...row, archived: true, host: hostId, workspace, folder: row.folder, folderKey: `${hostId}/${row.folder}` }));
+      return (answer?.tasks ?? []).map((row): Task => ({ ...row, archived: true, host: hostId, workspace, folder: row.folder, folderKey: row.folder ? `${hostId}/${row.folder}` : "" }));
     })).then((parts) => { if (live) setArchived(parts.flat()); });
     return () => { live = false; };
   }, [withArchived, current, hostOf]);

@@ -3,6 +3,7 @@ import type { InvokeOptions } from "../../../../host/src/native.ts";
 import { type JSX } from "solid-js";
 import type { ThreadSearchTarget } from "./ThreadSearch";
 import type { OlderState } from "../model/history";
+import type { SubirGrande } from "../model/browserFiles";
 import type { ObservedTurnActivity as TurnActivity } from "../model/activityObservation";
 import { type Lectura } from "../model/threadWindow";
 import { type MentionTarget, type PlaceCandidate, type TextEdit, type TaskCandidate, type TaskMention } from "../../../../ui/src/lib/taskMentions";
@@ -79,14 +80,10 @@ export type ChatProps = {
   /** Cómo se le llama y con qué cara, si eligió otras en su perfil. */
   chatName?: string | null;
   chatDescription?: string | null;
-  chatBody?: string | null;
-  /** El agente de la tarea: su animación es el indicador del trabajo en curso. */
-  workAgent?: string | null;
-  /** Ruta de su imagen propia. Gana al cuerpo. */
-  chatAvatar?: string | null;
-  /** La cara que eligió cada encargado que firma o recibe un mensaje. */
-  bodyOf?: (name: string) => string | null;
-  avatarOf?: (name: string) => string | null;
+  /** Su ícono (`icon` del motor); sin él, el avatar pinta el respaldo. */
+  chatIcon?: string | null;
+  /** El ícono de cada encargado que firma o recibe un mensaje. */
+  iconOf?: (name: string) => string | null | undefined;
   /** Su fondo, ya leído como `data:` URI, y cuánto lo tapa el velo. */
   /** Abre su perfil en esta misma pestaña. Sin él, la cabecera no es un botón. */
   onOpenProfile?: () => void;
@@ -174,6 +171,8 @@ export type ChatProps = {
   enFondo?: boolean;
   /** La máquina de la tarea se enciende para recibir el mensaje que ya salió. */
   machineWait?: MachineWaitStatus | null;
+  /** El disco de la máquina de esta conversación (`critical`, o `full` sin turno vivo): una nota en el compositor. */
+  diskNote?: { level: "critical" | "full"; tone: "notice" | "error"; text: string } | null;
   /**
    * Desde cuándo contesta el turno que se está mirando, en epoch ms.
    * `null` sin turno vivo o cuando la ventana no sabe desde cuándo.
@@ -288,6 +287,10 @@ export type ChatProps = {
   onPegarImagen: (mime: string, datos: string, nombre?: string) => Promise<string>;
   /** La máquina del turno acepta documentos además de imágenes. */
   aceptaDocumentos: () => boolean;
+  /** La máquina del turno anuncia `attachment_url_v1`: cualquier archivo, de cualquier tamaño, va por partes. */
+  aceptaGrandes?: () => boolean;
+  /** Sube un archivo grande a S3 y lo lleva a la máquina del turno; devuelve su ruta allá. */
+  onSubirGrande?: SubirGrande;
   /**
    * Hay una pregunta del agente sin contestar. Cierra la caja a propósito:
    * el agente se quedó esperando en vez de elegir por su cuenta, y seguir
@@ -372,7 +375,7 @@ export type ChatProps = {
   onAdjuntos: (rutas: string[]) => void;
   onAgregarAdjuntos: (rutas: string[]) => Promise<void>;
   cola: ColaDeMensajesProps;
-  renderAvatar: (props: { name: string; status: HandlerStatus; body?: string | null; avatar?: string | null; size?: number; class?: string }) => JSX.Element;
+  renderAvatar: (props: { name: string; status: HandlerStatus; icon?: string | null; size?: number; class?: string }) => JSX.Element;
   renderPdf: (props: { base64: string; name: string }) => JSX.Element;
   createFreeRouterConsent: CreateFreeRouterConsent;
   machineOf: MachineOf;

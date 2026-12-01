@@ -266,7 +266,7 @@ def pending(label, check):
 def open_providers(page, base, h):
     page.goto(base)
     page.wait_for_load_state('networkidle')
-    expect(page.locator('[data-tira]').first).to_be_visible()
+    expect(page.locator('[data-title-bar]').first).to_be_visible()
     # Carrera del router web (medida): sin esperar, la primera `list_accounts` llegó antes de que el
     # router supiera qué máquina tiene el workspace y cayó en «Ninguna máquina de la cuenta tiene
     # este workspace». No hay señal observable de eso (vive en el cierre del router). Esperar a
@@ -568,7 +568,7 @@ def measure_no_machine(browser, base):
     page.route('https://edge.danil.ai/v1/**', h.api)
     page.route_web_socket('wss://connect.danil.ai/**', h.relay)
     page.goto(base)
-    expect(page.locator('[data-tira]').first).to_be_visible()
+    expect(page.locator('[data-title-bar]').first).to_be_visible()
     page.get_by_role('button', name='Configuración', exact=True).click()
     page.locator('#cfg-tab-ai-accounts').click()
     page.wait_for_timeout(2500)

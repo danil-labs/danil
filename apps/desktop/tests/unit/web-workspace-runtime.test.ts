@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { webMachineCall } from "../../src/web/workspace-runtime.ts";
+import { webMachineCall } from "../../../../packages/shell/src/web/workspace-runtime.ts";
 
 test("only the machine for an existing task may receive its continuation", async () => {
   let live = "vm";

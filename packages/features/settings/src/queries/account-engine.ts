@@ -2,7 +2,7 @@
 import { callEngine } from "../../../../engine-client/src/client.ts";
 import { imagenInerte } from "../../../../ui/src/lib/chat/links.ts";
 import { urlDeAvatar } from "../../../../engine-client/src/previewFile.ts";
-import type { AccountProfile, AccountProfileSource } from "../model/account-profile.ts";
+import type { AccountProfile, AccountProfileSource } from "../../../../ui/src/lib/account-profile.ts";
 import type { DanilConnectStatus } from "./danil-account.ts";
 
 /** La persona según el estado del motor (`danil_connect_status` o `danil-connect`). */

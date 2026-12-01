@@ -95,28 +95,19 @@ export {
 } from "./memory.ts";
 export {
   type GithubAnswer,
-  type GithubArea,
   type GithubAuthorize,
-  type GithubConfig,
-  type GithubCredential,
   type GithubFetch,
   type GithubInstallation,
   type GithubInstallations,
-  type GithubMachine,
-  type GithubMachineState,
   type GithubSource,
   type GithubStatus,
   disconnectGithub,
   githubAuthorize,
   githubAuthorizeOf,
-  githubCredentialOf,
   githubInstallations,
   githubInstallationsOf,
   githubStatus,
   githubStatusOf,
-  removeGithubMachine,
-  restoreGithubMachine,
-  setGithubAreas,
 } from "./github.ts";
 export {
   type Credential,

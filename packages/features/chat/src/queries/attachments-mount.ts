@@ -2,15 +2,15 @@
 import { t } from "../../../../ui/src/lib/i18n";
 import { type Frase } from "../../../../ui/src/lib/prose.ts";
 import { type SenderTask } from "../../../../ui/src/lib/recipients.ts";
-import { deliver, listen } from "../../../../host/src/serviceEvents.ts";
+import { deliver } from "../../../../host/src/serviceEvents.ts";
 import { isNoMachines, machineAvailability } from "../../../../host/src/platform.ts";
 import { callEngine } from "../../../../engine-client/src/client.ts";
 import { claveDe, prosaDe } from "../../../../ui/src/Failure";
 import { type Session } from "../model/transcript.ts";
 import { TRANSPORTE } from "./sleepSession.ts";
 import { batch, createEffect, on, onCleanup, onMount, type Accessor, type Setter } from "solid-js";
-import type { ComposerPort, ContextSourcePort, CreateBatchDelivery, Hilo, ListaBastaPort, ProjectsPort, ReconciliarPort, ScopedReadErrorSetter, SessionRow, Startup, WorkspaceContextPort, createThreadsStore } from "./types.ts";
-import type { createTabs } from "../../../../ui/src/lib/tabs.ts";
+import type { ComposerPort, ContextSourcePort, CreateBatchDelivery, Hilo, ListaBastaPort, ProjectsPort, ReadErrorToken, ReconciliarPort, ScopedReadErrorSetter, SessionRow, Startup, WorkspaceContextPort, createThreadsStore } from "./types.ts";
+import type { ActiveViewStore } from "../../../../ui/src/lib/activeView.ts";
 import type { createAttachments } from "./attachments.ts";
 import type { createResyncCommands } from "./resync-commands.ts";
 import type { createResync } from "./resync.ts";
@@ -20,25 +20,55 @@ import type { createThreadStream } from "./thread-stream.ts";
 
 
 /** Lo que el bloque usaba del cuerpo de App. */
-export type AttachmentsMountDeps = { advanceTurn: ReturnType<typeof createThreadStream>["advanceTurn"]; agent: Accessor<string>; aplicar: ReturnType<typeof createAttachments>["aplicar"];
-  asleep: (error: unknown) => boolean; bloqueo: Accessor<Frase | null>; closeActiveTab: () => void; composer: ComposerPort;
-  conversationScope: ReturnType<typeof createThreadStream>["conversationScope"]; createBatchDelivery: CreateBatchDelivery; enCache: Accessor<boolean>;
-  finishedTurns: ReturnType<typeof createThreadStream>["finishedTurns"]; grupos: Accessor<string[]>; handoff: ReturnType<typeof createThreadStream>["handoff"]; hilos: Accessor<Record<string, Hilo>>;
-  leerTarea: (project: string, id: string, before?: number | null | undefined) => Promise<Session>; listaBasta: ListaBastaPort;
-  loadResult: (id: string, session: Session, clear: boolean, generation: number) => void; mandarElegido: ReturnType<typeof createShellCommand>["mandarElegido"];
-  marcarQuieta: ReturnType<typeof createThreadStream>["marcarQuieta"]; pestanas: ReturnType<typeof createTabs>; project: Accessor<string>; projectCatalog: ProjectsPort;
-  recargarMaterial: ReturnType<typeof createAttachments>["recargarMaterial"]; reconciliar: ReconciliarPort; refreshSessions: (proyectos: string[]) => Promise<void>;
-  releerProyectos: ContextSourcePort["releerProyectos"]; releerUna: ReturnType<typeof createResync>["releerUna"]; sessionId: Accessor<string | null>;
-  setBloqueo: Setter<Frase | null>; setEnCache: Setter<boolean>; setEnFondo: ReturnType<typeof createThreadStream>["setEnFondo"];
-  setPermissions: ReturnType<typeof createThreadStream>["setPermissions"]; setSesiones: Setter<Record<string, SessionRow[]>>; setSettings: ReturnType<typeof createThreadSide>["setSettings"];
-  setSettlingTurns: ReturnType<typeof createThreadStream>["setSettlingTurns"]; setStartupReadError: ScopedReadErrorSetter; soltarHilo: (session: string) => void;
-  soltarTerminal: ReturnType<typeof createResyncCommands>["soltarTerminal"]; tareaDelRiel: (id: string) => SenderTask | null; taskQueues: ReturnType<typeof createThreadStream>["taskQueues"];
-  threads: ReturnType<typeof createThreadsStore>; turnRevisions: ReturnType<typeof createThreadStream>["turnRevisions"]; vivas: ReturnType<typeof createThreadStream>["vivas"];
-  workspaceContext: WorkspaceContextPort; };
+export type AttachmentsMountDeps = {
+  activeView: ActiveViewStore;
+  advanceTurn: ReturnType<typeof createThreadStream>["advanceTurn"];
+  agent: Accessor<string>;
+  aplicar: ReturnType<typeof createAttachments>["aplicar"];
+  asleep: (error: unknown) => boolean;
+  bloqueo: Accessor<Frase | null>;
+  composer: ComposerPort;
+  conversationScope: ReturnType<typeof createThreadStream>["conversationScope"];
+  createBatchDelivery: CreateBatchDelivery;
+  enCache: Accessor<boolean>;
+  finishedTurns: ReturnType<typeof createThreadStream>["finishedTurns"];
+  grupos: Accessor<string[]>;
+  handoff: ReturnType<typeof createThreadStream>["handoff"];
+  hilos: Accessor<Record<string, Hilo>>;
+  leerTarea: (project: string, id: string, before?: number | null | undefined) => Promise<Session>;
+  listaBasta: ListaBastaPort;
+  loadResult: (id: string, session: Session, clear: boolean, generation: number) => void;
+  mandarElegido: ReturnType<typeof createShellCommand>["mandarElegido"];
+  marcarQuieta: ReturnType<typeof createThreadStream>["marcarQuieta"];
+  project: Accessor<string>;
+  projectCatalog: ProjectsPort;
+  recargarMaterial: ReturnType<typeof createAttachments>["recargarMaterial"];
+  reconciliar: ReconciliarPort;
+  refreshSessions: (proyectos: string[]) => Promise<void>;
+  releerProyectos: ContextSourcePort["releerProyectos"];
+  releerUna: ReturnType<typeof createResync>["releerUna"];
+  sessionId: Accessor<string | null>;
+  setBloqueo: Setter<Frase | null>;
+  setEnCache: Setter<boolean>;
+  setEnFondo: ReturnType<typeof createThreadStream>["setEnFondo"];
+  setPermissions: ReturnType<typeof createThreadStream>["setPermissions"];
+  setSesiones: Setter<Record<string, SessionRow[]>>;
+  setSettings: ReturnType<typeof createThreadSide>["setSettings"];
+  setSettlingTurns: ReturnType<typeof createThreadStream>["setSettlingTurns"];
+  setStartupReadError: ScopedReadErrorSetter;
+  soltarHilo: (session: string) => void;
+  soltarTerminal: ReturnType<typeof createResyncCommands>["soltarTerminal"];
+  tareaDelRiel: (id: string) => SenderTask | null;
+  taskQueues: ReturnType<typeof createThreadStream>["taskQueues"];
+  threads: ReturnType<typeof createThreadsStore>;
+  turnRevisions: ReturnType<typeof createThreadStream>["turnRevisions"];
+  vivas: ReturnType<typeof createThreadStream>["vivas"];
+  workspaceContext: WorkspaceContextPort;
+};
 
 /** Movido tal cual de packages/shell/src/app/App.tsx (líneas 2006–2194, tarea 2.5). Lo que usaba del cuerpo de App llega por `deps`. */
 export function createAttachmentsMount(deps: AttachmentsMountDeps) {
-  const { advanceTurn, agent, aplicar, asleep, bloqueo, closeActiveTab, composer, conversationScope, createBatchDelivery, enCache, finishedTurns, grupos, handoff, hilos, leerTarea, listaBasta, loadResult, marcarQuieta, pestanas, project, projectCatalog, recargarMaterial, reconciliar, refreshSessions, sessionId, setBloqueo, setEnCache, setEnFondo, setPermissions, setSesiones, setSettings, setSettlingTurns, setStartupReadError, soltarHilo, tareaDelRiel, taskQueues, threads, turnRevisions, vivas, workspaceContext } = deps;
+  const { activeView, advanceTurn, agent, aplicar, asleep, bloqueo, composer, conversationScope, createBatchDelivery, enCache, finishedTurns, grupos, handoff, hilos, leerTarea, listaBasta, loadResult, marcarQuieta, project, projectCatalog, recargarMaterial, reconciliar, refreshSessions, sessionId, setBloqueo, setEnCache, setEnFondo, setPermissions, setSesiones, setSettings, setSettlingTurns, setStartupReadError, soltarHilo, tareaDelRiel, taskQueues, threads, turnRevisions, vivas, workspaceContext } = deps;
   const releerProyectos = ((...a: Parameters<typeof deps.releerProyectos>) => deps.releerProyectos(...a)) as typeof deps.releerProyectos;
   const mandarElegido: AttachmentsMountDeps["mandarElegido"] = (...a: Parameters<AttachmentsMountDeps["mandarElegido"]>) => deps.mandarElegido(...a);
   const releerUna: AttachmentsMountDeps["releerUna"] = (...a: Parameters<AttachmentsMountDeps["releerUna"]>) => deps.releerUna(...a);
@@ -57,7 +87,7 @@ export function createAttachmentsMount(deps: AttachmentsMountDeps) {
       void callEngine("window_vitals", {
         nodes: document.getElementsByTagName("*").length,
         heapMb: Math.round((memoria?.usedJSHeapSize ?? 0) / 1048576),
-        tabs: pestanas.open().length,
+        tabs: activeView.recentTasks().length,
         threads: retenidos.length,
         messages: retenidos.reduce((n, h) => n + h.base.length + h.vivo.length, 0),
       });
@@ -65,8 +95,6 @@ export function createAttachmentsMount(deps: AttachmentsMountDeps) {
     vitales();
     const latido = setInterval(vitales, 300_000);
     onCleanup(() => clearInterval(latido));
-    const closeTab = listen("close-tab", closeActiveTab);
-    onCleanup(() => void closeTab.then((unlisten) => unlisten()));
 
     // Sin respuesta (una máquina apagada sin copia, en la web) se queda la lista de antes.
     void composer.refreshProviders();
@@ -80,11 +108,16 @@ export function createAttachmentsMount(deps: AttachmentsMountDeps) {
     // `list_workspaces` y el arranque la confirma al llegar (`early-startup.ts`).
     let arranqueLlego = false;
     let aplicadaDeLista: Startup | null = null;
+    // El token de la lectura de arranque en vuelo; la lista lo muda al workspace que abre.
+    let startupRead: { token: ReadErrorToken } | null = null;
     void callEngine<Startup>("list_workspaces").then((lista) => {
       if (arranqueLlego || workspaceRequest !== 0 || bloqueo()) return;
       if (!listaBasta(lista)) return;
       aplicadaDeLista = lista;
-      return aplicar(lista);
+      const aplicada = aplicar(lista);
+      // `aplicar` muda de workspace y limpia los errores antes de su primer `await`.
+      if (startupRead) startupRead.token = setStartupReadError.rescope(startupRead.token);
+      return aplicada;
     }).catch(() => {
       // Sin lista se espera al arranque, como antes: su error es el que se pinta.
     });
@@ -93,7 +126,8 @@ export function createAttachmentsMount(deps: AttachmentsMountDeps) {
     // en una medición— y el primer intento de la ventana se pasa del plazo:
     // la app abría a medias y no se recuperaba sola.
     const arrancar = async (quedan: number) => {
-      const readToken = setStartupReadError.begin();
+      const read = { token: setStartupReadError.begin() };
+      startupRead = read;
       try {
         const a = await callEngine<Startup>("workspaces_startup");
         arranqueLlego = true;
@@ -108,7 +142,7 @@ export function createAttachmentsMount(deps: AttachmentsMountDeps) {
           return;
         }
         if (workspaceRequest !== 0) return;
-        setStartupReadError.setFor(readToken, null);
+        setStartupReadError.setFor(read.token, null);
         // Lo que la lista ya pintó se queda si el arranque dice lo mismo:
         // volver a aplicar cerraría la tarea que la persona ya abrió.
         if (reconciliar(aplicadaDeLista, a) === "nada") return;
@@ -120,7 +154,7 @@ export function createAttachmentsMount(deps: AttachmentsMountDeps) {
           return;
         }
         // Una máquina apagada tiene su indicador; al conectarse trae sus workspaces.
-        if (!asleep(e) && !isNoMachines()) setStartupReadError.setFor(readToken, prosaDe(e));
+        if (!asleep(e) && !isNoMachines()) setStartupReadError.setFor(read.token, prosaDe(e));
         // La lista ya abrió la ventana: se dice el error y no se vacía lo que se está usando.
         if (aplicadaDeLista) return;
         if (enCache()) {
@@ -223,8 +257,7 @@ export function createAttachmentsMount(deps: AttachmentsMountDeps) {
       // y éste tiene que verse junto a la respuesta que se perderá.
       if (unsaved) threads.appendLive(session, [{ role: "system", text: t("chat.turn.unsaved"), meta: "fallo" }]);
     });
-    const tab = pestanas.open().find((item) => item.id === session);
-    const projectId = session === sessionId() ? project() : tab?.project ?? taskQueues.saved(session)?.project ?? tareaDelRiel(session)?.folder;
+    const projectId = session === sessionId() ? project() : activeView.taskProject(session) ?? taskQueues.saved(session)?.project ?? tareaDelRiel(session)?.folder;
     try {
       // El motor no pudo escribir el turno: el disco no lo tiene, y releerlo
       // borraría del chat la respuesta que la persona acaba de ver llegar.

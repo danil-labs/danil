@@ -13,3 +13,6 @@ Lo que queda aquí existe solo porque `apps/mobile` está fuera del pnpm workspa
 El paquete no es miembro del pnpm workspace (`!packages/chat` en `pnpm-workspace.yaml`).
 Se borra cuando el teléfono importe esos archivos directamente.
 Inventario original: [INVENTORY.md](./INVENTORY.md).
+
+El shim expone también la narración y presentación de actividad puras de
+`packages/ui/src/lib/chat`, compartidas por los adapters de web y móvil.

@@ -1,24 +1,49 @@
 import { ALPHA_DEMO } from "./alpha-mode";
 import { useAccount } from "./account";
-import type { WorkspaceSpaceCatalog } from "./edge-spaces";
+import { useAccountAgents } from "./accountAgents";
 import type { EdgeWorkspace } from "./edge-workspaces";
 import { t } from "./i18n";
 import type { ProviderInfo, Workspace } from "@terminus/protocol";
-import { DEFAULT_SIDEBAR_VIEW, type SidebarView, sanitizeSidebarView } from "@terminus/tasks";
+import { DEFAULT_SIDEBAR_VIEW, type SidebarView } from "@terminus/tasks";
 import { store } from "./store";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { type Agent, type Folder, type HostSnapshot, type MergedSpace, type Task, type WorkspaceEntry, mergeSnapshots, snapshotOf, taskKey, wakeableStoppedHosts, withAccountFolders, withSpaceCatalog, workspaceEntries, workspacesOf } from "./engine";
+import {
+  type Agent,
+  agentsInContext,
+  type Folder,
+  type HostSnapshot,
+  type Task,
+  type WorkspaceEntry,
+  mergeSnapshots,
+  snapshotOf,
+  taskKey,
+  wakeableStoppedHosts,
+  withAccountFolders,
+  workspaceEntries,
+  workspacesOf,
+} from "./engine";
 import { HostError, type Host } from "./hosts";
 import { useMachines } from "./machines";
 import { keepSame } from "./reconcile";
+import { normalizeProjectColor, normalizeProjectIcon, normalizeProjectIconImage } from "@terminus/design";
+import {
+  type CreateWorkspaceProjectInput,
+  type UpdateWorkspaceProjectInput,
+  type WorkspaceProject,
+  mergeWorkspaceProjects,
+  parseWorkspaceProjects,
+  projectsStorageKey,
+  readEngineWorkspaceProjects,
+  sanitizeTasksView,
+} from "./workspaceProjects";
+import { readSyncStoredValue, resolveActiveWorkspace } from "./workspaceSelection";
 
-export type { MergedSpace, WorkspaceEntry };
+export type { CreateWorkspaceProjectInput, UpdateWorkspaceProjectInput, WorkspaceEntry, WorkspaceProject };
 
 /** Lo que el teléfono enseña de un workspace, juntando todas sus máquinas. */
 export type Snapshot = {
   /** Carpetas de cada máquina; `key` es `host/id`. */
   folders: Folder[];
-  spaces: MergedSpace[];
   tasks: Task[];
   /** Las que cuelgan de su lanzador: no salen en la lista, sí en el chat de este. */
   delegated: Task[];
@@ -34,20 +59,24 @@ export type Snapshot = {
 type Workspaces = {
   list: WorkspaceEntry[];
   current: WorkspaceEntry | null;
+  /** `agents`: el contexto sin carpeta, solo los agentes del workspace. */
   snapshot: Snapshot | null;
+  /** Los agentes visibles en una carpeta: los de su repo e instalación de proyecto más los del workspace. */
+  agentsIn: (project: string | null) => Agent[];
   loading: boolean;
   selectionReady: boolean;
   select: (id: string) => void;
-  /** El space activo, como la SpaceBar del escritorio; el primero si no se eligió ninguno. */
-  space: MergedSpace | null;
-  selectSpace: (id: string) => void;
-  /** El filtro de la lista (`@terminus/tasks`), por workspace y space como en el escritorio. */
+  /** El filtro de la lista de Tareas (`@terminus/tasks`): solo Agrupar y Ordenar, por workspace. */
   view: SidebarView;
   setView: (view: SidebarView) => void;
-  /** Si el catálogo del borde (`/v1/workspaces/{id}/spaces`) gobierna los espacios de este workspace. */
-  spaceCatalogManaged: boolean;
-  /** Registra el espacio elegido en Workspaces tras crear una tarea nueva. */
-  recordTaskSpace: (taskId: string, spaceId: string | null) => Promise<void>;
+  /** Proyectos del workspace (`/v1/workspaces/:id/projects`, `workspace_projects_v1` o respaldo local). */
+  projects: WorkspaceProject[];
+  /** Crea un Proyecto en el workspace actual con respaldo tolerante ante 404/501/offline. */
+  createProject: (input: CreateWorkspaceProjectInput) => Promise<WorkspaceProject>;
+  /** Actualiza nombre, ícono, color, imagen o carpetas vinculadas de un Proyecto. */
+  updateProject: (projectId: string, patch: UpdateWorkspaceProjectInput) => Promise<WorkspaceProject | null>;
+  /** Vincula una tarea recién creada dentro de un Proyecto para que no se mezcle con Tareas sueltas. */
+  recordProjectTask: (projectId: string, taskId: string, meta?: { hostId?: string; folderId?: string }) => void;
   /** Las máquinas que tienen el workspace actual. */
   hostsOfCurrent: Host[];
   /** Relee el workspace; con el gesto de la lista enseña que carga. */
@@ -56,7 +85,6 @@ type Workspaces = {
 
 const Context = createContext<Workspaces | null>(null);
 const KEY = "terminus.workspace";
-const SPACES_KEY = "terminus.spaces";
 const REFRESH_ON = new Set(["cli-changed", "session", "providers"]);
 const AUTO_WAKE_BACKOFF_MS = [5_000, 15_000, 30_000] as const;
 
@@ -66,8 +94,14 @@ export function useWorkspaces() {
   return value;
 }
 
-/** Misma clave que `sidebarViewKey` del escritorio, con caracteres que acepta el llavero. */
-const viewKey = (workspace: string, space: string | null) => `terminus.view.${workspace}${space ? `.${space}` : ""}`.replace(/[^\w.-]/g, "_");
+/** Misma clave que `sidebarViewKey` del escritorio, por workspace, con caracteres que acepta el llavero. */
+const viewKey = (workspace: string) => `terminus.view.${workspace}`.replace(/[^\w.-]/g, "_");
+
+function newLocalProjectId(): string {
+  const uuid = globalThis.crypto?.randomUUID?.();
+  if (uuid) return `prj_${uuid.slice(0, 12)}`;
+  return `prj_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
+}
 
 export function WorkspacesProvider({ children }: { children: ReactNode }) {
   return ALPHA_DEMO ? <DemoWorkspacesProvider>{children}</DemoWorkspacesProvider> : <LiveWorkspacesProvider>{children}</LiveWorkspacesProvider>;
@@ -75,36 +109,166 @@ export function WorkspacesProvider({ children }: { children: ReactNode }) {
 
 function DemoWorkspacesProvider({ children }: { children: ReactNode }) {
   const { hosts } = useMachines();
-  const [view, setView] = useState<SidebarView>({ ...DEFAULT_SIDEBAR_VIEW, group: "none" });
-  const entry: WorkspaceEntry = { id: "demo-workspace", name: t("alpha.workspace_demo"), members: new Map([["demo-host", "demo-workspace"]]), hosts: ["demo-host"], defaultPermissionMode: null };
-  const [spaceId, setSpaceId] = useState("demo-space");
-  const firstSpace: MergedSpace = { id: "demo-space", name: t("alpha.space_demo"), folders: ["demo-host/demo-folder"], on: { "demo-host": "demo-space" } };
-  const alternate: MergedSpace = { id: "demo-space-alt", name: t("alpha.folder_demo"), folders: [], on: {"demo-host":"demo-space-alt"} };
-  const space = spaceId === firstSpace.id ? firstSpace : alternate;
-  const snapshot: Snapshot = { folders: [{id:"demo-folder",name:t("alpha.folder_demo"),key:"demo-host/demo-folder",host:"demo-host",kind:"folder"}], spaces:[firstSpace,alternate], tasks:[{id:"demo-task",title:t("alpha.task_demo"),last_message:t("alpha.answer_demo"),provider:"codex",model:"gpt-5.6",created_at:0,updated_at:0,esperando:false,agent:null,space:firstSpace.id,host:"demo-host",workspace:entry.id,folder:"demo-folder",folderKey:"demo-host/demo-folder"}], delegated:[], agents:[{name:"atencion-demo",description:t("alpha.agent"),status:"asleep",liveTasks:0,minutesSinceLastTurn:null,places:[{host:"demo-host",folder:"demo-folder"}]}], live:new Set(), providers:{}, cachedAt:null };
-  return <Context.Provider value={{list:[entry],current:entry,snapshot,loading:false,selectionReady:true,select:()=>{},space,selectSpace:setSpaceId,view,setView,spaceCatalogManaged:false,recordTaskSpace:async()=>{},hostsOfCurrent:hosts,reload:async()=>{}}}>{children}</Context.Provider>;
+  const [view, setViewState] = useState<SidebarView>({ ...DEFAULT_SIDEBAR_VIEW, group: "none" });
+  const setView = useCallback((next: SidebarView) => setViewState(sanitizeTasksView(next)), []);
+  const entry: WorkspaceEntry = {
+    id: "demo-workspace",
+    name: t("alpha.workspace_demo"),
+    members: new Map([["demo-host", "demo-workspace"]]),
+    hosts: ["demo-host"],
+    defaultPermissionMode: null,
+  };
+  const [projects, setProjects] = useState<WorkspaceProject[]>([
+    {
+      id: "demo-project",
+      name: t("alpha.folder_demo"),
+      icon: "layers",
+      color: "#6366F1",
+      folderIds: ["demo-folder"],
+      taskIds: [],
+    },
+  ]);
+  const createProject = useCallback(async (input: CreateWorkspaceProjectInput): Promise<WorkspaceProject> => {
+    const made: WorkspaceProject = {
+      id: newLocalProjectId(),
+      name: input.name.trim(),
+      ...(input.description?.trim() ? { description: input.description.trim() } : {}),
+      icon: normalizeProjectIcon(input.icon),
+      color: normalizeProjectColor(input.color),
+      ...(normalizeProjectIconImage(input.iconImage) ? { iconImage: normalizeProjectIconImage(input.iconImage) } : {}),
+      folderIds: [...input.folderIds],
+      taskIds: [],
+      createdAt: Date.now(),
+      updatedAt: Date.now(),
+    };
+    setProjects((old) => [...old, made]);
+    return made;
+  }, []);
+  const updateProject = useCallback(
+    async (projectId: string, patch: UpdateWorkspaceProjectInput): Promise<WorkspaceProject | null> => {
+      let updated: WorkspaceProject | null = null;
+      setProjects((old) =>
+        old.map((p) => {
+          if (p.id !== projectId) return p;
+          updated = {
+            ...p,
+            ...(patch.name?.trim() ? { name: patch.name.trim() } : {}),
+            ...(patch.icon !== undefined ? { icon: normalizeProjectIcon(patch.icon) } : {}),
+            ...(patch.color !== undefined ? { color: normalizeProjectColor(patch.color) } : {}),
+            ...(patch.iconImage !== undefined ? { iconImage: normalizeProjectIconImage(patch.iconImage) } : {}),
+            ...(patch.folderIds !== undefined ? { folderIds: [...patch.folderIds] } : {}),
+            updatedAt: Date.now(),
+          };
+          return updated;
+        }),
+      );
+      return updated;
+    },
+    [],
+  );
+  const recordProjectTask = useCallback((projectId: string, taskId: string, meta?: { hostId?: string; folderId?: string }) => {
+    setProjects((old) =>
+      old.map((p) =>
+        p.id === projectId
+          ? {
+              ...p,
+              sessionId: taskId,
+              ...(meta?.folderId !== undefined ? { sessionFolder: meta.folderId } : {}),
+              ...(meta?.hostId ? { sessionHost: meta.hostId } : {}),
+              taskIds: p.taskIds.includes(taskId) ? p.taskIds : [...p.taskIds, taskId],
+            }
+          : p,
+      ),
+    );
+  }, []);
+  const snapshot: Snapshot = {
+    folders: [{ id: "demo-folder", name: t("alpha.folder_demo"), key: "demo-host/demo-folder", host: "demo-host", kind: "folder" }],
+    tasks: [
+      {
+        id: "demo-task",
+        title: t("alpha.task_demo"),
+        last_message: t("alpha.answer_demo"),
+        provider: "codex",
+        model: "gpt-5.6",
+        created_at: 0,
+        updated_at: 0,
+        esperando: false,
+        agent: null,
+        space: null,
+        host: "demo-host",
+        workspace: entry.id,
+        folder: "demo-folder",
+        folderKey: "demo-host/demo-folder",
+      },
+    ],
+    delegated: [],
+    agents: [
+      {
+        name: "atencion-demo",
+        description: t("alpha.agent"),
+        status: "asleep",
+        liveTasks: 0,
+        minutesSinceLastTurn: null,
+        places: [{ host: "demo-host", folder: "demo-folder" }],
+      },
+    ],
+    live: new Set(),
+    providers: {},
+    cachedAt: null,
+  };
+  return (
+    <Context.Provider
+      value={{
+        list: [entry],
+        current: entry,
+        snapshot,
+        agentsIn: () => snapshot.agents,
+        loading: false,
+        selectionReady: true,
+        select: () => {},
+        view,
+        setView,
+        projects,
+        createProject,
+        updateProject,
+        recordProjectTask,
+        hostsOfCurrent: hosts,
+        reload: async () => {},
+      }}
+    >
+      {children}
+    </Context.Provider>
+  );
 }
 
 function LiveWorkspacesProvider({ children }: { children: ReactNode }) {
   const { plane } = useAccount();
   const { hosts, registry, subscribe, rememberTitles, tick } = useMachines();
+  const initialSaved = useMemo(() => readSyncStoredValue(KEY), []);
   const [perHost, setPerHost] = useState<Record<string, Workspace[] | null>>({});
-  const [currentId, setCurrentId] = useState<string | null>(null);
+  const [currentId, setCurrentId] = useState<string | null>(initialSaved);
+  const [workspacePrefReady, setWorkspacePrefReady] = useState<boolean>(
+    initialSaved !== null || typeof globalThis.localStorage !== "undefined",
+  );
   const [snapshot, setSnapshot] = useState<Snapshot | null>(null);
   const [snapshotScope, setSnapshotScope] = useState("");
   const [enumeratedScope, setEnumeratedScope] = useState("");
   const [loading, setLoading] = useState(false);
   const pending = useRef<ReturnType<typeof setTimeout> | null>(null);
   const asked = useRef(0);
+  // La preferencia persistida nunca se pisa con un fallback transitorio (`groups[0]`): solo cambia por `select` o lectura de disco.
+  const preferredIdRef = useRef<string | null>(initialSaved);
   // La recarga en vuelo lee lo último, no lo de su render: el workspace abierto, lo que listó cada máquina y qué recarga pintó.
-  const currentNow = useRef(currentId);
+  const currentNow = useRef<string | null>(initialSaved);
   currentNow.current = currentId;
   const perHostNow = useRef(perHost);
   const shown = useRef(0);
   // Lo último que contestó cada máquina del workspace abierto: hasta que vuelva a contestar, su parte se queda.
   const parts = useRef<{ entry: string | null; byHost: Map<string, HostSnapshot> }>({ entry: null, byHost: new Map() });
-  const catalogs = useRef<{ scope: string | null; byEntry: Map<string, WorkspaceSpaceCatalog> }>({ scope: plane.scope, byEntry: new Map() });
-  const [spaceCatalogs, setSpaceCatalogs] = useState<Record<string, WorkspaceSpaceCatalog>>({});
+  const scopeRef = useRef<string | null>(plane.scope);
+  scopeRef.current = plane.scope;
+  const [remoteProjects, setRemoteProjects] = useState<Record<string, WorkspaceProject[]>>({});
+  const [localProjects, setLocalProjects] = useState<Record<string, WorkspaceProject[]>>({});
   const hasSnapshot = useRef(false);
   hasSnapshot.current = snapshot !== null;
   const autoWaking = useRef<Set<string>>(new Set());
@@ -118,8 +282,7 @@ function LiveWorkspacesProvider({ children }: { children: ReactNode }) {
   }, []);
 
   useEffect(() => {
-    catalogs.current = { scope: plane.scope, byEntry: new Map() };
-    setSpaceCatalogs({});
+    setRemoteProjects({});
     clearAutoWakeTimers();
     autoWakeFailures.current.clear();
     autoWakeUnstartable.current.clear();
@@ -128,101 +291,153 @@ function LiveWorkspacesProvider({ children }: { children: ReactNode }) {
   useEffect(() => () => clearAutoWakeTimers(), [clearAutoWakeTimers]);
 
   useEffect(() => {
-    void store.get(KEY).then((saved) => {
-      if (!saved || currentNow.current !== null) return;
-      currentNow.current = saved;
-      setCurrentId(saved);
-    });
+    let active = true;
+    void store
+      .get(KEY)
+      .then((saved) => {
+        if (!active || !saved || preferredIdRef.current !== null) return;
+        preferredIdRef.current = saved;
+        currentNow.current = saved;
+        setCurrentId(saved);
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (active) setWorkspacePrefReady(true);
+      });
+    return () => {
+      active = false;
+    };
   }, []);
+
+  // Carga los Proyectos locales de respaldo del workspace activo (cuando el borde/motor aún devuelve 404/command_unsupported).
+  useEffect(() => {
+    if (!currentId) return;
+    let active = true;
+    const key = projectsStorageKey(currentId);
+    void store
+      .get(key)
+      .then((raw) => {
+        if (!active || !raw) return;
+        const parsed = parseWorkspaceProjects(JSON.parse(raw));
+        if (parsed) setLocalProjects((old) => ({ ...old, [currentId]: parsed }));
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [currentId]);
 
   const list = useMemo<WorkspaceEntry[]>(() => workspaceEntries(hosts, perHost, registry), [hosts, perHost, registry]);
 
   const machineCount = hosts.length;
   // `quiet`: la recarga que dispara un evento o un cambio de máquina no enseña que carga si ya hay lista.
-  const load = useCallback(async (quiet: boolean) => {
-    const mine = ++asked.current;
-    if (!quiet || !hasSnapshot.current) setLoading(true);
-    // La máquina de cada tarea solo se dice con más de una máquina.
-    const tag = (hostId: string) => {
-      if (machineCount < 2) return null;
-      const host = hosts.find((h) => h.id === hostId);
-      return host ? { machine: host.label, on: host.power() === "on" } : null;
-    };
-    // Cada máquina se pinta al contestar: una lenta o sin conexión no detiene la lista. Una recarga más nueva que ya pintó manda.
-    // Mientras tanto, y si no contesta, vale lo último que dijo: sus tareas no se van de la lista para volver un momento después.
-    const loadEntry = async (entry: WorkspaceEntry) => {
-      if (catalogs.current.scope !== plane.scope) catalogs.current = { scope: plane.scope, byEntry: new Map() };
-      const having = hosts.filter((h) => entry.members.has(h.id));
-      const hostIds = having.map((h) => h.id);
-      const before = parts.current.entry === entry.id ? parts.current.byHost : new Map<string, HostSnapshot>();
-      const answered = having.map((h) => before.get(h.id) ?? null);
-      const show = () => {
-        if (mine < shown.current || (currentNow.current !== null && currentNow.current !== entry.id)) return;
-        shown.current = mine;
-        parts.current = { entry: entry.id, byHost: new Map(answered.flatMap((p, i) => (p ? [[having[i].id, p] as const] : []))) };
-        // Lo que ninguna máquina contestó lo pone el registro de la cuenta: un workspace dormido abre con sus carpetas.
-        const base = withAccountFolders(mergeSnapshots(answered.filter((p) => p !== null), tag), registry, entry.id, hostIds);
-        const merged = withSpaceCatalog(base, catalogs.current.byEntry.get(entry.id) ?? null, hostIds);
-        rememberTitles(merged.tasks.map((task) => [taskKey(task), task.title]));
-        // Solo cambia lo que cambió: las filas iguales conservan su objeto y sus tarjetas no se repintan.
-        setSnapshot((old) => (old ? keepSame<Snapshot>(old, merged) : merged));
-        setSnapshotScope(JSON.stringify([entry.id,having.map(host=>host.id).sort()]));
+  const load = useCallback(
+    async (quiet: boolean) => {
+      const mine = ++asked.current;
+      if (!quiet || !hasSnapshot.current) setLoading(true);
+      // La máquina de cada tarea solo se dice con más de una máquina.
+      const tag = (hostId: string) => {
+        if (machineCount < 2) return null;
+        const host = hosts.find((h) => h.id === hostId);
+        return host ? { machine: host.label, on: host.power() === "on" } : null;
       };
-      const accountId = (registry?.find((row) => row.id === entry.id) as EdgeWorkspace | undefined)?.account_id ?? null;
-      const catalogWork =
-        plane.workspaceSpaces && accountId
-          ? plane.workspaceSpaces(accountId).then((catalog) => {
-              if (!catalog || catalogs.current.scope !== plane.scope) return;
-              catalogs.current.byEntry.set(entry.id, catalog);
-              setSpaceCatalogs((old) => (old[entry.id] === catalog ? old : { ...old, [entry.id]: catalog }));
-              show();
-            }).catch(() => {})
-          : Promise.resolve();
-      await Promise.all([
-        catalogWork,
-        ...having.map(async (host, i) => {
-          const part = await snapshotOf(host, entry.members.get(host.id) as string).catch(() => null);
-          if (part) answered[i] = part;
-          show();
-        }),
-      ]);
-      if (!having.length) show();
-    };
-    const pick = (groups: WorkspaceEntry[]) => groups.find((g) => g.id === currentNow.current) ?? groups[0] ?? null;
-    const sameEntry = (a: WorkspaceEntry | null, b: WorkspaceEntry | null) => a?.id === b?.id && [...(a?.members ?? [])].join() === [...(b?.members ?? [])].join();
-    try {
-      // Con lo que ya se sabe del workspace, sus tareas se piden a la vez que la lista de workspaces.
-      const early = pick(workspaceEntries(hosts, perHostNow.current, registry));
-      const first = early ? loadEntry(early) : null;
-      const answers = await Promise.all(hosts.map(async (host) => [host.id, (await workspacesOf(host).catch(() => ({ list: null }))).list] as const));
-      if (mine !== asked.current) return void (await first);
-      const byHost = Object.fromEntries(answers);
-      perHostNow.current = byHost;
-      setPerHost(byHost);
-      const entry = pick(workspaceEntries(hosts, byHost, registry));
-      if ((entry?.id ?? null) !== currentNow.current) {
-        currentNow.current = entry?.id ?? null;
-        setCurrentId(currentNow.current);
+      const loadEntry = async (entry: WorkspaceEntry) => {
+        const scope = scopeRef.current;
+        const having = hosts.filter((h) => entry.members.has(h.id));
+        const hostIds = having.map((h) => h.id);
+        const before = parts.current.entry === entry.id ? parts.current.byHost : new Map<string, HostSnapshot>();
+        const answered = having.map((h) => before.get(h.id) ?? null);
+        const show = () => {
+          if (mine < shown.current || (currentNow.current !== null && currentNow.current !== entry.id)) return;
+          shown.current = mine;
+          parts.current = { entry: entry.id, byHost: new Map(answered.flatMap((p, i) => (p ? [[having[i].id, p] as const] : []))) };
+          // Lo que ninguna máquina contestó lo pone el registro de la cuenta: un workspace dormido abre con sus carpetas.
+          const merged = withAccountFolders(
+            mergeSnapshots(
+              answered.filter((p) => p !== null),
+              tag,
+            ),
+            registry,
+            entry.id,
+            hostIds,
+          );
+          rememberTitles(merged.tasks.map((task) => [taskKey(task), task.title]));
+          // Solo cambia lo que cambió: las filas iguales conservan su objeto y sus tarjetas no se repintan.
+          setSnapshot((old) => (old ? keepSame<Snapshot>(old, merged) : merged));
+          setSnapshotScope(JSON.stringify([entry.id, having.map((host) => host.id).sort()]));
+        };
+        const accountId = (registry?.find((row) => row.id === entry.id) as EdgeWorkspace | undefined)?.account_id ?? null;
+        const edgeProjectsWork =
+          plane.workspaceProjects && accountId
+            ? plane
+                .workspaceProjects(accountId)
+                .then((found) => {
+                  if (!found || scopeRef.current !== scope) return;
+                  setRemoteProjects((old) => ({ ...old, [entry.id]: found }));
+                })
+                .catch(() => {})
+            : Promise.resolve();
+        await Promise.all([
+          edgeProjectsWork,
+          ...having.map(async (host, i) => {
+            const localWs = entry.members.get(host.id) as string;
+            const [part, engineProjects] = await Promise.all([
+              snapshotOf(host, localWs).catch(() => null),
+              readEngineWorkspaceProjects(host, localWs).catch(() => null),
+            ]);
+            if (part) answered[i] = part;
+            if (engineProjects && scopeRef.current === scope) {
+              setRemoteProjects((old) => ({
+                ...old,
+                [entry.id]: mergeWorkspaceProjects(old[entry.id], engineProjects),
+              }));
+            }
+            show();
+          }),
+        ]);
+        if (!having.length) show();
+      };
+      const pick = (groups: WorkspaceEntry[]) => resolveActiveWorkspace(groups, preferredIdRef.current, currentNow.current);
+      const sameEntry = (a: WorkspaceEntry | null, b: WorkspaceEntry | null) =>
+        a?.id === b?.id && [...(a?.members ?? [])].join() === [...(b?.members ?? [])].join();
+      try {
+        // Con lo que ya se sabe del workspace, sus tareas se piden a la vez que la lista de workspaces.
+        const early = pick(workspaceEntries(hosts, perHostNow.current, registry));
+        const first = early ? loadEntry(early) : null;
+        const answers = await Promise.all(
+          hosts.map(async (host) => [host.id, (await workspacesOf(host).catch(() => ({ list: null }))).list] as const),
+        );
+        if (mine !== asked.current) return void (await first);
+        const byHost = Object.fromEntries(answers);
+        perHostNow.current = byHost;
+        setPerHost(byHost);
+        const entry = pick(workspaceEntries(hosts, byHost, registry));
+        if ((entry?.id ?? null) !== currentNow.current) {
+          currentNow.current = entry?.id ?? null;
+          setCurrentId(currentNow.current);
+        }
+        if (!entry) {
+          shown.current = mine;
+          return setSnapshot(null);
+        }
+        await (sameEntry(early, entry) && first ? first : loadEntry(entry));
+      } finally {
+        if (mine === asked.current) {
+          setLoading(false);
+          setEnumeratedScope(JSON.stringify(hosts.map((host) => host.id).sort()));
+        }
       }
-      if (!entry) {
-        shown.current = mine;
-        return setSnapshot(null);
-      }
-      await (sameEntry(early, entry) && first ? first : loadEntry(entry));
-    } finally {
-      if (mine === asked.current) {
-        setLoading(false);
-        setEnumeratedScope(JSON.stringify(hosts.map(host=>host.id).sort()));
-      }
-    }
-  }, [hosts, registry, rememberTitles, machineCount, plane]);
+    },
+    [hosts, registry, rememberTitles, machineCount, plane],
+  );
   const reload = useCallback(() => load(false), [load]);
   const refresh = useCallback(() => load(true), [load]);
 
-  // Al cambiar las máquinas, su estado o el workspace.
+  // Al cambiar las máquinas, su estado o al quedar lista la preferencia guardada del workspace.
   useEffect(() => {
+    if (!workspacePrefReady) return;
     void refresh();
-  }, [refresh, tick]);
+  }, [refresh, tick, workspacePrefReady]);
 
   useEffect(
     () =>
@@ -243,66 +458,175 @@ function LiveWorkspacesProvider({ children }: { children: ReactNode }) {
     [subscribe, refresh, currentId, list],
   );
 
-  const select = useCallback((id: string) => {
-    setSnapshot(null);
-    currentNow.current = id;
-    setCurrentId(id);
-    void store.set(KEY, id);
-    void reload();
-  }, [reload]);
-
-  const [spaceIds, setSpaceIds] = useState<Record<string, string>>({});
-  const [spacePreferenceReady, setSpacePreferenceReady] = useState(false);
-  useEffect(() => {
-    void store.get(SPACES_KEY).then((saved) => saved && setSpaceIds(JSON.parse(saved))).catch(() => {}).finally(() => setSpacePreferenceReady(true));
-  }, []);
-  const selectSpace = useCallback(
+  const select = useCallback(
     (id: string) => {
-      if (!currentId) return;
-      setSpaceIds((old) => {
-        const next = { ...old, [currentId]: id };
-        void store.set(SPACES_KEY, JSON.stringify(next));
-        return next;
-      });
+      setSnapshot(null);
+      preferredIdRef.current = id;
+      currentNow.current = id;
+      setCurrentId(id);
+      void store.set(KEY, id);
+      void reload();
     },
-    [currentId],
+    [reload],
   );
-  const spaces = snapshot?.spaces ?? [];
-  const chosen = currentId ? spaceIds[currentId] : undefined;
-  const space = spaces.find((s) => chosen !== undefined && (s.id === chosen || Object.values(s.on).includes(chosen))) ?? spaces[0] ?? null;
-
-  const recordTaskSpace = useCallback(
-    async (taskId: string, spaceId: string | null) => {
-      const entryId = currentNow.current;
-      if (!entryId || !plane.assignTaskSpace) return;
-      const accountId = (registry?.find((row) => row.id === entryId) as EdgeWorkspace | undefined)?.account_id ?? null;
-      if (!accountId) return;
-      const updated = await plane.assignTaskSpace(accountId, taskId, spaceId).catch(() => null);
-      if (!updated || catalogs.current.scope !== plane.scope) return;
-      catalogs.current.byEntry.set(entryId, updated);
-      setSpaceCatalogs((old) => ({ ...old, [entryId]: updated }));
-      const activeEntry = list.find((w) => w.id === entryId);
-      const hostIds = hosts.filter((h) => activeEntry?.members.has(h.id)).map((h) => h.id);
-      setSnapshot((old) => (old ? withSpaceCatalog(old, updated, hostIds) : old));
-    },
-    [plane, registry, hosts, list],
-  );
-  const spaceCatalogManaged = Boolean(currentId && spaceCatalogs[currentId]?.spaces.length);
 
   const [view, setViewState] = useState<SidebarView>(DEFAULT_SIDEBAR_VIEW);
-  const currentViewKey = currentId ? viewKey(currentId, space?.id ?? null) : null;
+  const currentViewKey = currentId ? viewKey(currentId) : null;
   useEffect(() => {
     setViewState(DEFAULT_SIDEBAR_VIEW);
     if (!currentViewKey) return;
-    void store.get(currentViewKey).then((saved) => saved && setViewState(sanitizeSidebarView(JSON.parse(saved))));
+    void store.get(currentViewKey).then((saved) => saved && setViewState(sanitizeTasksView(JSON.parse(saved))));
   }, [currentViewKey]);
   const setView = useCallback(
     (next: SidebarView) => {
-      const clean = sanitizeSidebarView(next);
+      const clean = sanitizeTasksView(next);
       setViewState(clean);
       if (currentViewKey) void store.set(currentViewKey, JSON.stringify(clean));
     },
     [currentViewKey],
+  );
+
+  const projects = useMemo<WorkspaceProject[]>(() => {
+    if (!currentId) return [];
+    return mergeWorkspaceProjects(remoteProjects[currentId], localProjects[currentId]);
+  }, [currentId, remoteProjects, localProjects]);
+
+  const saveLocalProjects = useCallback((workspaceId: string, updater: (prev: WorkspaceProject[]) => WorkspaceProject[]) => {
+    setLocalProjects((old) => {
+      const next = updater(old[workspaceId] ?? []);
+      void store.set(projectsStorageKey(workspaceId), JSON.stringify(next));
+      return { ...old, [workspaceId]: next };
+    });
+  }, []);
+
+  const createProject = useCallback(
+    async (input: CreateWorkspaceProjectInput): Promise<WorkspaceProject> => {
+      const workspaceId = currentNow.current;
+      const cleanName = input.name.trim();
+      const normalized: CreateWorkspaceProjectInput = {
+        name: cleanName,
+        ...(input.description?.trim() ? { description: input.description.trim() } : {}),
+        icon: normalizeProjectIcon(input.icon),
+        color: normalizeProjectColor(input.color),
+        iconImage: normalizeProjectIconImage(input.iconImage),
+        folderIds: [...new Set(input.folderIds)],
+      };
+      const accountId = workspaceId
+        ? ((registry?.find((row) => row.id === workspaceId) as EdgeWorkspace | undefined)?.account_id ?? null)
+        : null;
+      const createdRemote =
+        plane.createWorkspaceProject && accountId
+          ? await plane.createWorkspaceProject(accountId, normalized).catch(() => null)
+          : null;
+      const made: WorkspaceProject = createdRemote ?? {
+        id: newLocalProjectId(),
+        name: normalized.name,
+        ...(normalized.description ? { description: normalized.description } : {}),
+        icon: normalizeProjectIcon(normalized.icon),
+        color: normalizeProjectColor(normalized.color),
+        ...(normalized.iconImage ? { iconImage: normalized.iconImage } : {}),
+        folderIds: normalized.folderIds,
+        taskIds: [],
+        createdAt: Date.now(),
+        updatedAt: Date.now(),
+      };
+      if (workspaceId) {
+        if (createdRemote) {
+          setRemoteProjects((old) => ({
+            ...old,
+            [workspaceId]: mergeWorkspaceProjects([...(old[workspaceId] ?? []), createdRemote], null),
+          }));
+        } else {
+          saveLocalProjects(workspaceId, (prev) => [...prev.filter((p) => p.id !== made.id), made]);
+        }
+      }
+      return made;
+    },
+    [plane, registry, saveLocalProjects],
+  );
+
+  const updateProject = useCallback(
+    async (projectId: string, patch: UpdateWorkspaceProjectInput): Promise<WorkspaceProject | null> => {
+      const workspaceId = currentNow.current;
+      if (!workspaceId || !projectId) return null;
+      const existing = projects.find((item) => item.id === projectId);
+      if (!existing) return null;
+      const updated: WorkspaceProject = {
+        ...existing,
+        ...(patch.name !== undefined && patch.name.trim() ? { name: patch.name.trim() } : {}),
+        ...(patch.description !== undefined ? { description: patch.description } : {}),
+        ...(patch.icon !== undefined ? { icon: normalizeProjectIcon(patch.icon) } : {}),
+        ...(patch.color !== undefined ? { color: normalizeProjectColor(patch.color) } : {}),
+        ...(patch.iconImage !== undefined ? { iconImage: normalizeProjectIconImage(patch.iconImage) } : {}),
+        ...(patch.folderIds !== undefined ? { folderIds: [...new Set(patch.folderIds)] } : {}),
+        ...(patch.sessionId !== undefined ? { sessionId: patch.sessionId } : {}),
+        ...(patch.sessionFolder !== undefined ? { sessionFolder: patch.sessionFolder } : {}),
+        ...(patch.sessionHost !== undefined ? { sessionHost: patch.sessionHost } : {}),
+        updatedAt: Date.now(),
+      };
+      saveLocalProjects(workspaceId, (prev) => {
+        const has = prev.some((p) => p.id === projectId);
+        return has ? prev.map((p) => (p.id === projectId ? updated : p)) : [...prev, updated];
+      });
+      const accountId =
+        (registry?.find((row) => row.id === workspaceId) as EdgeWorkspace | undefined)?.account_id ?? null;
+      if (plane.updateWorkspaceProject && accountId) {
+        void plane
+          .updateWorkspaceProject(accountId, projectId, patch)
+          .then((remote) => {
+            if (!remote) return;
+            setRemoteProjects((old) => ({
+              ...old,
+              [workspaceId]: mergeWorkspaceProjects(
+                [...(old[workspaceId] ?? []).filter((p) => p.id !== projectId), remote],
+                null,
+              ),
+            }));
+          })
+          .catch(() => {});
+      }
+      return updated;
+    },
+    [plane, projects, registry, saveLocalProjects],
+  );
+
+  const recordProjectTask = useCallback(
+    (projectId: string, taskId: string, meta?: { hostId?: string; folderId?: string }) => {
+      const workspaceId = currentNow.current;
+      if (!workspaceId || !projectId || !taskId) return;
+      saveLocalProjects(workspaceId, (prev) => {
+        const existing = prev.find((p) => p.id === projectId);
+        if (existing) {
+          const nextIds = existing.taskIds.includes(taskId) ? existing.taskIds : [...existing.taskIds, taskId];
+          return prev.map((p) =>
+            p.id === projectId
+              ? {
+                  ...p,
+                  sessionId: taskId,
+                  ...(meta?.folderId !== undefined ? { sessionFolder: meta.folderId } : {}),
+                  ...(meta?.hostId ? { sessionHost: meta.hostId } : {}),
+                  taskIds: nextIds,
+                  updatedAt: Date.now(),
+                }
+              : p,
+          );
+        }
+        const remote = (remoteProjects[workspaceId] ?? []).find((p) => p.id === projectId);
+        if (!remote) return prev;
+        return [
+          ...prev,
+          {
+            ...remote,
+            sessionId: taskId,
+            ...(meta?.folderId !== undefined ? { sessionFolder: meta.folderId } : {}),
+            ...(meta?.hostId ? { sessionHost: meta.hostId } : {}),
+            taskIds: [...new Set([...remote.taskIds, taskId])],
+            updatedAt: Date.now(),
+          },
+        ];
+      });
+    },
+    [remoteProjects, saveLocalProjects],
   );
 
   const current = list.find((w) => w.id === currentId) ?? null;
@@ -315,7 +639,10 @@ function LiveWorkspacesProvider({ children }: { children: ReactNode }) {
     for (const host of hosts) {
       if (host.power() === "on") {
         const timer = autoWakeTimers.current.get(host.id);
-        if (timer !== undefined) { clearTimeout(timer); autoWakeTimers.current.delete(host.id); }
+        if (timer !== undefined) {
+          clearTimeout(timer);
+          autoWakeTimers.current.delete(host.id);
+        }
         autoWakeFailures.current.delete(host.id);
         autoWakeUnstartable.current.delete(host.id);
       } else if (
@@ -329,16 +656,20 @@ function LiveWorkspacesProvider({ children }: { children: ReactNode }) {
     const targets = hostsOfCurrent.length ? hostsOfCurrent : hosts;
     for (const host of wakeableStoppedHosts(targets, skip)) {
       autoWaking.current.add(host.id);
-      void host.wake()
+      void host
+        .wake()
         .then(() => {
           const timer = autoWakeTimers.current.get(host.id);
-          if (timer !== undefined) { clearTimeout(timer); autoWakeTimers.current.delete(host.id); }
+          if (timer !== undefined) {
+            clearTimeout(timer);
+            autoWakeTimers.current.delete(host.id);
+          }
           autoWakeFailures.current.delete(host.id);
           autoWakeUnstartable.current.delete(host.id);
           return refresh();
         })
         .catch((error) => {
-          if (catalogs.current.scope !== scope) return;
+          if (scopeRef.current !== scope) return;
           if (error instanceof HostError && (error.code === "machine_asleep" || error.code === "machine_outdated")) {
             autoWakeUnstartable.current.add(host.id);
             return;
@@ -353,7 +684,7 @@ function LiveWorkspacesProvider({ children }: { children: ReactNode }) {
             host.id,
             setTimeout(() => {
               autoWakeTimers.current.delete(host.id);
-              if (catalogs.current.scope === scope) setWakeRetryTick((n) => n + 1);
+              if (scopeRef.current === scope) setWakeRetryTick((n) => n + 1);
             }, delay),
           );
         })
@@ -363,16 +694,62 @@ function LiveWorkspacesProvider({ children }: { children: ReactNode }) {
     }
   }, [hosts, hostsOfCurrent, tick, wakeRetryTick, refresh, plane.scope]);
 
-  const selectionReady=spacePreferenceReady && enumeratedScope===JSON.stringify(hosts.map(host=>host.id).sort()) && (!current || snapshotScope===JSON.stringify([current.id,[...current.hosts].sort()]));
+  // `snapshot.agents` es el contexto sin carpeta (solo el workspace, con los del repo `.agents/` de la
+  // cuenta que las máquinas aún no listan); `agentsIn(carpeta)`, el de una carpeta. Nunca globales.
+  const accountAgents = useAccountAgents(current?.id ?? null);
+  const shownSnapshot = useMemo(
+    () => (snapshot ? { ...snapshot, agents: agentsInContext(snapshot.agents, accountAgents, null) } : snapshot),
+    [snapshot, accountAgents],
+  );
+  const agentsIn = useMemo(() => {
+    const byProject = new Map<string, Agent[]>();
+    return (project: string | null): Agent[] => {
+      if (!snapshot) return [];
+      const key = project ?? "";
+      let found = byProject.get(key);
+      if (!found) byProject.set(key, (found = agentsInContext(snapshot.agents, accountAgents, project || null)));
+      return found;
+    };
+  }, [snapshot, accountAgents]);
+  const selectionReady =
+    workspacePrefReady &&
+    enumeratedScope === JSON.stringify(hosts.map((host) => host.id).sort()) &&
+    (!current || snapshotScope === JSON.stringify([current.id, [...current.hosts].sort()]));
   const value = useMemo<Workspaces>(
-    () => ({ list, current, snapshot, loading, selectionReady, select, space, selectSpace, view, setView, spaceCatalogManaged, recordTaskSpace, hostsOfCurrent, reload }),
-    [list, current, snapshot, loading, selectionReady, select, space, selectSpace, view, setView, spaceCatalogManaged, recordTaskSpace, hostsOfCurrent, reload],
+    () => ({
+      list,
+      current,
+      snapshot: shownSnapshot,
+      agentsIn,
+      loading,
+      selectionReady,
+      select,
+      view,
+      setView,
+      projects,
+      createProject,
+      updateProject,
+      recordProjectTask,
+      hostsOfCurrent,
+      reload,
+    }),
+    [
+      list,
+      current,
+      shownSnapshot,
+      agentsIn,
+      loading,
+      selectionReady,
+      select,
+      view,
+      setView,
+      projects,
+      createProject,
+      updateProject,
+      recordProjectTask,
+      hostsOfCurrent,
+      reload,
+    ],
   );
   return <Context.Provider value={value}>{children}</Context.Provider>;
 }
-
-/** El nombre del space, o el del space por defecto. */
-export function spaceName(space: { name: string | null } | undefined | null, fallback: string) {
-  return space?.name?.trim() || fallback;
-}
-

@@ -10,7 +10,7 @@
  * Necesita `npm ci` en `apps/mobile`; al final escribe el manifest y las cabeceras.
  */
 import { spawnSync } from "node:child_process";
-import { appendFileSync, cpSync, existsSync, readFileSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { PHONE_DIR, phoneHeaders, phoneManifest, phoneWorker } from "./web-phone-pwa.mjs";
@@ -61,10 +61,7 @@ const run = spawnSync(npx, ["expo", "export", "--platform", "web", "--clear", "-
 });
 if (run.status !== 0) process.exit(run.status ?? 1);
 
-// Las caras de los agentes Business y sus versiones planas: los mismos SVG del
-// escritorio, servidos junto al teléfono (`AgentAvatar` los pide por URL).
-cpSync(fileURLToPath(new URL("../../../packages/features/projects/src/screens/business-icons/", import.meta.url)), join(out, "agent-icons"), { recursive: true });
-// Un aviso de «inicia sesión» abre la entrada del propio teléfono (`signin.web.tsx`).
+// Un aviso de «inicia sesión» abre la entrada del propio teléfono (`signin.tsx`).
 writeFileSync(join(out, "sw.js"), phoneWorker(readFileSync(join(out, "sw.js"), "utf8"), `${base}${PHONE_DIR}/signin`, base));
 writeFileSync(join(out, "manifest.webmanifest"), `${JSON.stringify(phoneManifest(base), null, 2)}\n`);
 appendFileSync(join(root, "_headers"), `\n${phoneHeaders(base).join("\n")}`);

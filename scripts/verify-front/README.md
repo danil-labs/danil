@@ -13,7 +13,7 @@ ignoran en R1–R5, R8 y R10 (no en R6 ni R9).
 |---|---|---|
 | R1 | `fetch(`, `new WebSocket`, `EventSource`, `@tauri-apps/api`, `invoke` fuera de platform-client, engine-client, session y host | `r1.mjs` |
 | R2 | `type/interface Machine\|Workspace\|Organization\|Profile\|Ticket\|Operation` en features fuera de `model.ts` | `r2-r5.mjs` |
-| R3 | una feature importa `@danil/feature-*` o `../` hacia otra feature | `r2-r5.mjs` |
+| R3 | una feature importa `@danil/feature-*` o `../` hacia otra feature; `packages/session` importa una feature o `packages/shell` (capas invertidas; la lista `BASE_WITHOUT_UPPER_LAYERS`). Lee los imports estáticos, `export … from`, `require(...)` e `import(...)`, también con template literal (``import(`…`)``) | `r2-r5.mjs` |
 | R4 | `packages/ui` importa `@danil/*` | `r2-r5.mjs` |
 | R5 | `isLocal`, `is_local`, `kind === "personal"`, `local ?` fuera de engine-client (permitido en `components/` si la línea dice `icon`) | `r2-r5.mjs` |
 | R6 | archivo `.ts/.tsx` > 400 líneas (también en `generated/`) | `r6.mjs` |

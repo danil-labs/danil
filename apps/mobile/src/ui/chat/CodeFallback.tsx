@@ -2,11 +2,7 @@ import { RADIUS } from "@terminus/design";
 import { Platform, StyleSheet, Text } from "react-native";
 import { useTheme } from "../theme";
 
-/**
- * El texto del diagrama tal cual, cuando no se puede dibujar. Vive aparte de `Mermaid.tsx`
- * porque en web Metro resuelve `./Mermaid` a `Mermaid.web.tsx`, que no lo exporta, y el
- * import quedaba `undefined` y tumbaba la conversación (terminus-workspace#155).
- */
+/** El texto del diagrama tal cual, cuando no se puede dibujar (terminus-workspace#155). */
 export function CodeFallback({ text }: { text: string }) {
   const theme = useTheme();
   return (

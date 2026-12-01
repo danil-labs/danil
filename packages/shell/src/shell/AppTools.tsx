@@ -1,5 +1,4 @@
 import { sharedLazy } from "../../../ui/src/lib/sharedLazy";
-import PuertosAbiertos from "./OpenPorts";
 
 const Almacenamiento = sharedLazy(() => import("./Storage"));
 
@@ -7,8 +6,6 @@ const Almacenamiento = sharedLazy(() => import("./Storage"));
 
 export default function AppTools(props: {
   workspace: string | null;
-  busy: boolean;
-  onAbrirSitio: (url: string, project: string, session: string) => void;
   /** Para el panel de archivos: tareas con turno vivo y con pestaña. */
   trabajando: string[];
   conPestana: string[];
@@ -18,7 +15,6 @@ export default function AppTools(props: {
 }) {
   return (
     <div class="flex shrink-0 flex-col items-center gap-1 text-xs" data-app-tools="">
-      <PuertosAbiertos vertical busy={props.busy} onAbrirSitio={props.onAbrirSitio} />
       <Almacenamiento
         vertical
         workspace={props.workspace}

@@ -1,6 +1,6 @@
 import type { edgeTransport } from "./edge.ts";
 import { z } from "zod";
-import { edgeUntil, type Patience } from "./client.ts";
+import { edgeFetch, edgeUntil, type Patience } from "./client.ts";
 import type {
   Balance, Catalog, Checkout, CheckoutStatusActive, CheckoutStatusNotActive, OrganizationBilling, PortalSession, Purchase, TransactionPage,
 } from "./generated/billing.ts";
@@ -11,7 +11,9 @@ import { withIdempotencyKey } from "./idempotency.ts";
  * Las respuestas del dominio salen del OpenAPI de billing-v2 vendorizado (`contract/billing-v2/`, R2 y R7). Los
  * esquemas zod de abajo siguen validando en tiempo de ejecución lo que el front lee; `Fits` comprueba al compilar
  * que cada campo que leen está en el contrato con un tipo compatible. `price_pending` del plan y `edition` de la
- * organización no están en el contrato (hallazgo para danil-contracts): se leen opcionales, como antes.
+ * organización no están en el contrato (hallazgo para danil-contracts): se leen opcionales, como antes. Lo que la
+ * página de planes solo muestra (`seats_included`, `included_credits`, `resource_spec.ram_mib`) se lee con `catch`: un
+ * valor raro lo oculta de la tarjeta y nunca tumba el catálogo (R10).
  */
 
 /** La ruta del saldo de Treasury en el borde. */
@@ -37,7 +39,7 @@ const checkoutStatus = z.union([
   fits<CheckoutStatusNotActive>()(z.object({ ...checkoutStatusBase, kind: z.enum(["plan", "credits"]), state: z.enum(["pending", "paid", "canceled", "expired", "error"]), terminal: z.boolean(), organization_id: z.never().optional() })),
 ]);
 const organization = fits<OrganizationBilling>()(z.object({ organization_id: z.string(), plan_key: z.string(), edition: z.string().nullish(), state: z.string(), payer: z.object({ is_you: z.boolean() }) }));
-const catalog = fits<Catalog>()(z.object({ catalog_version: z.number().int(), plans: z.array(z.object({ plan_key: z.string(), sellable: z.boolean(), price: money.nullable(), price_pending: z.boolean().optional(), display_variants: z.array(z.object({ variant: z.string(), plan_key: z.string(), edition: z.string(), display_name: z.string() })).optional() })), credit_packs: z.array(z.object({ pack_id: z.string(), sellable: z.boolean(), credits: money })) }));
+const catalog = fits<Catalog>()(z.object({ catalog_version: z.number().int(), plans: z.array(z.object({ plan_key: z.string(), sellable: z.boolean(), price: money.nullable(), price_pending: z.boolean().optional(), seats_included: z.number().int().nonnegative().optional().catch(undefined), included_credits: money.nullish().catch(null), resource_spec: z.object({ ram_mib: z.number().nonnegative().optional().catch(undefined) }).optional().catch(undefined), display_variants: z.array(z.object({ variant: z.string(), plan_key: z.string(), edition: z.string(), display_name: z.string() })).optional() })), credit_packs: z.array(z.object({ pack_id: z.string(), sellable: z.boolean(), credits: money })) }));
 const balance = fits<Balance>()(z.object({ organization_id: z.string(), available: money, included: money, gift: money, purchased: money }));
 const page = fits<TransactionPage>()(z.object({ items: z.array(z.record(z.string(), z.unknown())), next_cursor: z.string().nullable() }));
 const purchase = fits<Purchase>()(z.object({ purchase_id: z.string(), state: z.enum(["creating", "open", "paid", "failed", "expired"]), url: z.string().url().nullable() }));
@@ -74,10 +76,17 @@ export function billingV2(transport: Transport, organizationId: string | null) {
     },
     transactions: (cursor?: string) => read(pagePath("credits/transactions", cursor), page),
     checkout: async (plan_key: "pro" | "team", catalog_version: number, key: string, variant?: string, promotion_code?: string) => write("billing/checkout-sessions", { plan_key, variant, promotion_code: promotionCode(promotion_code), catalog_version, intent: "upgrade" }, key, checkout),
-    async createOrganization(plan_key: "pro" | "team", catalog_version: number, name: string, key: string, variant?: string, promotion_code?: string) {
-      if (/[\u0000-\u001f\u007f-\u009f<>]/u.test(name)) throw new Error("invalid_organization_name");
-      const organization_name = name.normalize("NFC").trim();
-      if ([...organization_name].length < 1 || [...organization_name].length > 80) throw new Error("invalid_organization_name");
+    /**
+     * D-P15 (`intent: "new_organization"`). Sin `name`, treasury reserva la organización con su nombre provisional y
+     * la persona la nombra después de pagar (`POST /v1/identity/organizations/{org}/name`).
+     */
+    async createOrganization(plan_key: "pro" | "team", catalog_version: number, name: string | undefined, key: string, variant?: string, promotion_code?: string) {
+      let organization_name: string | undefined;
+      if (name !== undefined) {
+        if (/[\u0000-\u001f\u007f-\u009f<>]/u.test(name)) throw new Error("invalid_organization_name");
+        organization_name = name.normalize("NFC").trim();
+        if ([...organization_name].length < 1 || [...organization_name].length > 80) throw new Error("invalid_organization_name");
+      }
       return write("billing/checkout-sessions", { plan_key, variant, promotion_code: promotionCode(promotion_code), catalog_version, intent: "new_organization", organization_name }, key, checkout);
     },
     async checkoutStatus(id: string, signal?: AbortSignal) {
@@ -124,4 +133,18 @@ export function scopedCreditsRead(transport: ReturnType<typeof edgeTransport>, n
       return pending;
     },
   };
+}
+
+/**
+ * El plan de la organización activa (`GET /v1/billing/organization`, `plan_key`), con una sola llamada: para
+ * elegir qué mensaje se muestra, no para decidir permisos (R15). `null` si no responde o no se entiende.
+ */
+export async function fetchActivePlanKey(transport = edgeFetch): Promise<string | null> {
+  try {
+    const reply = await transport<unknown>("GET", "/v1/billing/organization");
+    const plan = reply.status === 200 ? (reply.body as { plan_key?: unknown } | null)?.plan_key : undefined;
+    return typeof plan === "string" && plan ? plan : null;
+  } catch {
+    return null;
+  }
 }

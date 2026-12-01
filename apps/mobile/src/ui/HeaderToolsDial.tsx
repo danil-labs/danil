@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { Platform, Pressable, StyleSheet, Text, View } from "react-native";
 import Animated, {
   interpolate,
+  runOnJS,
   useAnimatedStyle,
   useSharedValue,
   withDelay,
@@ -15,7 +16,9 @@ import { Icon, type IconName } from "./Icon";
 import { useTheme } from "./theme";
 
 const SPRING = { damping: 18, stiffness: 280, mass: 0.75 } as const;
-const ITEM_STEP = 42;
+const ITEM_STEP = 48;
+const BUTTON_SIZE = 44;
+const VEIL_MARGIN = 4;
 
 export type HeaderDialAction = {
   id: string;
@@ -29,9 +32,9 @@ export type HeaderDialAction = {
 };
 
 /**
- * Right-hand header speed-dial: bare icon trigger (`[⊞]` ↔ `[✕]`) with no
- * background, border, or rounded box, expanding into 3 individual bare vertical
- * icons with staggered spring animation.
+ * Right-hand header speed-dial:
+ *   - Bare icon trigger (`[⊞]` ↔ `[✕]`) inside a full 44×44 transparent hit area.
+ *   - A local decorative veil keeps the icons legible without blocking chat scrolling.
  */
 export function HeaderToolsDial({
   actions,
@@ -42,11 +45,21 @@ export function HeaderToolsDial({
 }) {
   const theme = useTheme();
   const [open, setOpen] = useState(false);
+  const [veilMounted, setVeilMounted] = useState(false);
   const triggerProgress = useSharedValue(0);
+  const veilOpacity = useSharedValue(0);
 
   useEffect(() => {
     triggerProgress.value = withSpring(open ? 1 : 0, SPRING);
-  }, [open, triggerProgress]);
+    if (open) {
+      setVeilMounted(true);
+      veilOpacity.value = withTiming(1, { duration: 180 });
+    } else {
+      veilOpacity.value = withTiming(0, { duration: 150 }, (finished) => {
+        if (finished) runOnJS(setVeilMounted)(false);
+      });
+    }
+  }, [open, triggerProgress, veilOpacity]);
 
   const toggle = () => {
     if (Platform.OS !== "web") {
@@ -61,26 +74,35 @@ export function HeaderToolsDial({
     transform: [{ rotate: `${interpolate(triggerProgress.value, [0, 1], [0, 90])}deg` }],
   }));
 
+  const scrimStyle = useAnimatedStyle(() => ({
+    opacity: veilOpacity.value,
+  }));
+
   return (
     <View style={styles.anchor} pointerEvents="box-none">
-      {open ? (
-        <Pressable
-          testID="header-tools-backdrop"
-          accessibilityRole="button"
-          accessibilityLabel={t("task.tools.close_menu")}
-          onPress={close}
-          style={styles.dismissOverlay}
+      {veilMounted ? (
+        <Animated.View
+          testID="header-tools-veil"
+          pointerEvents="none"
+          style={[
+            styles.blurVeil,
+            scrimStyle,
+            { height: ITEM_STEP * actions.length + BUTTON_SIZE + VEIL_MARGIN * 2 },
+            Platform.OS === "web"
+              ? ({ backdropFilter: "blur(4px)", WebkitBackdropFilter: "blur(4px)" } as object)
+              : null,
+          ]}
         />
       ) : null}
 
       <Pressable
         testID={testID}
-        hitSlop={10}
+        hitSlop={6}
         accessibilityRole="button"
         accessibilityLabel={open ? t("task.tools.close_menu") : t("task.tools.open_menu")}
         accessibilityState={{ expanded: open }}
         onPress={toggle}
-        style={({ pressed }) => [styles.iconBtn, { opacity: pressed ? 0.5 : 1 }]}
+        style={({ pressed }) => [styles.triggerBtn, { opacity: pressed ? 0.5 : 1 }]}
       >
         <Animated.View style={triggerIconStyle}>
           <Icon name={open ? "x" : "layout-grid"} size={22} color={theme.text} />
@@ -128,11 +150,11 @@ function DialFloatingItem({
   }, [open, index, progress]);
 
   const animatedStyle = useAnimatedStyle(() => {
-    const targetY = (index + 1) * ITEM_STEP;
+    const targetY = index * ITEM_STEP;
     return {
       opacity: progress.value,
       transform: [
-        { translateY: interpolate(progress.value, [0, 1], [0, targetY]) },
+        { translateY: interpolate(progress.value, [0, 1], [-44, targetY]) },
         { scale: interpolate(progress.value, [0, 1], [0.72, 1]) },
       ],
     };
@@ -142,14 +164,14 @@ function DialFloatingItem({
     <Animated.View style={[styles.itemWrap, animatedStyle]} pointerEvents={open ? "auto" : "none"}>
       <Pressable
         testID={action.testID}
-        hitSlop={10}
+        hitSlop={6}
         disabled={action.disabled}
         accessibilityRole="button"
         accessibilityLabel={action.label}
         accessibilityState={{ selected: action.active, disabled: action.disabled }}
         onPress={onSelect}
         style={({ pressed }) => [
-          styles.iconBtn,
+          styles.itemBtn,
           { opacity: action.disabled ? 0.35 : pressed ? 0.5 : 1 },
         ]}
       >
@@ -173,28 +195,33 @@ function DialFloatingItem({
 const styles = StyleSheet.create({
   anchor: {
     position: "relative",
-    width: 28,
-    height: 28,
+    width: BUTTON_SIZE,
+    height: BUTTON_SIZE,
     alignItems: "center",
     justifyContent: "center",
     zIndex: 50,
   },
-  dismissOverlay:
-    Platform.OS === "web"
-      ? ({ position: "fixed", top: 0, left: 0, right: 0, bottom: 0, zIndex: 40 } as object)
-      : {
-          position: "absolute",
-          top: -1000,
-          left: -1000,
-          right: -1000,
-          bottom: -1000,
-          zIndex: 40,
-        },
+  blurVeil: {
+    position: "absolute",
+    top: -VEIL_MARGIN,
+    right: -VEIL_MARGIN,
+    width: BUTTON_SIZE + VEIL_MARGIN * 2,
+    backgroundColor: "transparent",
+    borderRadius: (BUTTON_SIZE + VEIL_MARGIN * 2) / 2,
+    zIndex: 40,
+  },
+  triggerBtn: {
+    width: BUTTON_SIZE,
+    height: BUTTON_SIZE,
+    alignItems: "center",
+    justifyContent: "center",
+    zIndex: 70,
+  },
   stack: {
     position: "absolute",
-    top: 0,
+    top: ITEM_STEP,
     right: 0,
-    width: 28,
+    width: BUTTON_SIZE,
     alignItems: "center",
     zIndex: 60,
   },
@@ -203,17 +230,16 @@ const styles = StyleSheet.create({
     top: 0,
     right: 0,
   },
-  iconBtn: {
-    width: 28,
-    height: 28,
+  itemBtn: {
+    width: BUTTON_SIZE,
+    height: BUTTON_SIZE,
     alignItems: "center",
     justifyContent: "center",
-    zIndex: 55,
   },
   badge: {
     position: "absolute",
-    top: -6,
-    right: -7,
+    top: 3,
+    right: 2,
     minWidth: 16,
     height: 16,
     borderRadius: 8,

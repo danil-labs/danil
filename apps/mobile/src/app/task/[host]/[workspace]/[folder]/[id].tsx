@@ -1,4 +1,4 @@
-import { RADIUS, TEXT } from "@terminus/design";
+import { RADIUS, TEXT, storageNotice } from "@terminus/design";
 import * as Crypto from "expo-crypto";
 import { AgentAvatar } from "../../../../../ui/AgentAvatar";
 import { SendButton } from "../../../../../ui/SendButton";
@@ -6,21 +6,22 @@ import { Stack, router, useFocusEffect, useLocalSearchParams } from "expo-router
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { AppState, FlatList, Image, type NativeScrollEvent, type NativeSyntheticEvent, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { type HistoryRead, HistoryPager, type LoadedHistory, type OlderState, hasOlder, hasRecentGap } from "@terminus/chat";
-import { type ChatEvent, DEFAULT_CHAT_VEIL, PROVIDER_HANDOFF_FEATURE, type Question, type Turn, savesSessionModel } from "@terminus/protocol";
-import { delegatedOf, taskTitle } from "@terminus/tasks";
+import { type ChatEvent, DEFAULT_CHAT_VEIL, type Question, type Turn, savesSessionModel } from "@terminus/protocol";
+import { delegatedOf } from "@terminus/tasks";
 import {
   type ChatBackdropView,
   type PendingQuestion,
   type Permission,
-  type Task,
   type TaskView,
   answerQuestion,
   chatBackgroundOf,
   coalesced,
+  createTask,
   injectIntoTask,
   loadTask,
   loadTurns,
   markSeen,
+  prepareContinuation,
   respondPermission,
   runShell,
   sendToTask,
@@ -33,22 +34,30 @@ import {
 } from "../../../../../lib/engine";
 import { HostError } from "../../../../../lib/hosts";
 import { type ChatLine, type Line, type LivePiece, type WorkLine, applyLive, lineMatches, liveAfterRead, runClock, savesLive, workRuns } from "../../../../../lib/steps";
+import { nextConcreteCaption, presentMobileActivity } from "../../../../../lib/activityLabels";
 import { failureGesture, failureKey, failureSentence, isInterruption, retryTarget } from "../../../../../lib/failureNotice";
 import { QueueMemory, steerMemory, steerNotice, steerRefusal } from "../../../../../lib/steer";
 import { handoverGate, livePending, sendWithHandover, type PendingHandover } from "../../../../../lib/handover";
 import { publishWork, releaseWork } from "../../../../../lib/workSheet";
 import { hasKey, lang, phrase, t, w } from "../../../../../lib/i18n";
+import { storageNote, storageText } from "../../../../../lib/storage";
 import { type ScrollAnchor, anchorOf, restoreAnchor, scrollToEnd } from "../../../../../lib/scrollAnchor";
 import { type Follow, MARGIN, OPENED, fromTop, jumped, scrolled, showJump, unseen } from "../../../../../lib/follow";
 import { useAccount } from "../../../../../lib/account";
+import { taskScreenReachability } from "../../../../../lib/authGuard";
 import { useMachines } from "../../../../../lib/machines";
 import { COMPUTERS } from "../../../../../lib/computersEndpoint";
 import { useWorkspaces } from "../../../../../lib/workspaces";
 import { HistoryDetail } from "../../../../../ui/chat/HistoryDetail";
+import { ActivityDots } from "../../../../../ui/chat/ActivityIndicator";
 import { Attachments, MessageBody, toolImages } from "../../../../../ui/chat/Message";
+import { MessageFooter } from "../../../../../ui/chat/MessageFooter";
 import { ChatScopeContext } from "../../../../../ui/chat/scope";
 import { ReasoningRow, TurnStatus, WorkGroup } from "../../../../../ui/chat/Work";
+import { useStorageAlerts } from "../../../../../ui/StorageNotice";
+import { type OptimisticSend, canContinueFork, ownsForkOperation, settleOptimisticSend, shouldShowOptimisticUser } from "../../../../../lib/messageMeta";
 import { Composer, type ComposerChoice, type Submission } from "../../../../../ui/Composer";
+import { Sheet, SheetOption } from "../../../../../ui/Sheet";
 import { type Theme, useTheme } from "../../../../../ui/theme";
 import { Icon } from "../../../../../ui/Icon";
 import { openTask } from "../../../../../ui/components";
@@ -60,7 +69,6 @@ import { MobileDrawer } from "../../../../../ui/MobileDrawer";
 import { TaskHeader } from "../../../../../ui/TaskHeader";
 import { TaskSubtasksSheet } from "../../../../../ui/TaskSubtasksSheet";
 import { BrandMark } from "../../../../../ui/BrandMark";
-import { Avatar } from "../../../../../ui/components";
 import { SlideIn } from "../../../../../ui/SlideIn";
 
 /** Kinds that change what the task reports: pending requests or whether it runs. */
@@ -93,11 +101,22 @@ export default function TaskScreen() {
   const params = useLocalSearchParams<{ host: string; workspace: string; folder: string; id: string }>();
   const { workspace, id } = params;
   const folder = params.folder === "_" ? "" : params.folder;
-  const { attention, hosts, hostOf, subscribe, setOpenTask, titleOf, registry } = useMachines();
+  const { ready: machinesReady, contextReady, fleet, attention, hosts, hostOf, subscribe, titleOf, registry } = useMachines();
   const { getToken, plane } = useAccount();
   const accountBackground = registry?.find((w) => w.id === workspace)?.background_url ?? null;
   const host = hostOf(params.host);
-  const { current, snapshot, list: workspaces, reload } = useWorkspaces();
+  // Con el disco lleno, el turno dice por qué no avanza en lugar del indicador.
+  const storage = useStorageAlerts();
+  const storageAlert = host ? storage[host.id] : undefined;
+  const noSpace = storageNotice(storageAlert)?.replacesSpinner ? storageText(storageNotice(storageAlert)!, lang) : null;
+  const { current, snapshot, list: workspaces, projects: workspaceProjects, reload } = useWorkspaces();
+  const owningProject = useMemo(
+    () =>
+      workspaceProjects.find(
+        (p) => p.sessionId === id || p.taskIds.includes(id) || p.taskIds.includes(`${params.host}/${id}`),
+      ) ?? null,
+    [workspaceProjects, id, params.host],
+  );
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [subtasksOpen, setSubtasksOpen] = useState(false);
   const [view, setView] = useState<TaskView | null>(null);
@@ -105,8 +124,23 @@ export default function TaskScreen() {
   const [live, setLive] = useState<readonly LivePiece[]>([]);
   const [note, setNote] = useState<string | null>(null);
   const [waking, setWaking] = useState(false);
-  // Lo que se mandó mientras la VM enciende: sin él, el mensaje desaparece el minuto o dos que tarda.
-  const [pending, setPending] = useState<string | null>(null);
+  // Lo que se acaba de enviar: se pinta al instante (0ms) en línea o mientras la VM enciende,
+  // y desaparece en cuanto el historial real trae el turno o si el envío falla.
+  const [optimisticSend, setOptimisticSend] = useState<OptimisticSend | null>(null);
+  const [forkTurnId, setForkTurnId] = useState<string | null>(null);
+  const [forking, setForking] = useState(false);
+  const forkingRef = useRef(false);
+  const mountedRef = useRef(true);
+  const screenFocusedRef = useRef(true);
+  const forkEpochRef = useRef(0);
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      forkingRef.current = false;
+      forkEpochRef.current += 1;
+    };
+  }, []);
   // El CLI confirmado que se aplicará al enviar (`provider_handoff_v1`), atado a su tarea.
   const [pendingHandover, setPendingHandover] = useState<PendingHandover | null>(null);
   const [background, setBackground] = useState<Backdrop | null>(null);
@@ -116,8 +150,10 @@ export default function TaskScreen() {
   const list = useRef<FlatList<ChatLine>>(null);
   // Buscar en el chat: con texto, solo las líneas que lo dicen; `null` cerrado.
   const [finding, setFinding] = useState<string | null>(null);
-  // Qué razonamiento está desplegado, por línea: efímero de pantalla y nace cerrado.
+  // Qué grupos/razonamientos están desplegados, por línea: efímero de pantalla y nace cerrado.
   const [reasoning, setReasoning] = useState<ReadonlySet<string>>(new Set());
+  // Último titular concreto de la ejecución viva actual, aislado por tarea y run.
+  const [retainedCaption, setRetainedCaption] = useState<{ scope: string; label: string } | null>(null);
   const key = `${params.host}/${id}`;
   // La identidad de la tarea para el pendiente: dos máquinas pueden repetir el id.
   const transferKey = `${params.host}/${workspace}/${folder}/${id}`;
@@ -236,7 +272,8 @@ export default function TaskScreen() {
     if (keyNow.current !== asked) return;
     window.accept(next.session.turns, next.session.history, { reading: !follow.current.following });
     setView(next);
-    putLive(liveAfterRead(liveNow.current, before, { running: next.running, resync }));
+    setOptimisticSend((cur) => settleOptimisticSend(cur, window.loaded?.turns ?? next.session.turns));
+    putLive(liveAfterRead(liveNow.current, before, { running: next.running, resync, saved: next.session.turns }));
   };
   const loadNow = useRef(load);
   loadNow.current = load;
@@ -247,18 +284,23 @@ export default function TaskScreen() {
   // Otra tarea empieza de cero. Solo al cambiar de tarea: que la máquina cambie de objeto (la lista de
   // computadoras se releyó) no vacía la conversación, solo la relee.
   useEffect(() => {
-    setOpenTask(key);
     setView(null);
     pager.current?.pager.close();
     pager.current = null;
     setHistory(null);
     setOlder("idle");
+    setOptimisticSend(null);
+    setForkTurnId(null);
+    setForking(false);
+    forkingRef.current = false;
+    forkEpochRef.current += 1;
     setPendingHandover(null);
     putLive([]);
+    setReasoning(new Set());
+    setRetainedCaption(null);
     follow.current = OPENED;
     setJump({ shown: false, unseen: 0 });
-    return () => setOpenTask(null);
-  }, [key, setOpenTask]);
+  }, [key]);
 
   // El pendiente caduca si se aplicó, si otro cliente cambió el CLI o si la lectura es de otra tarea.
   useEffect(() => {
@@ -313,15 +355,36 @@ export default function TaskScreen() {
   const sheetOpened = useRef(false);
   useFocusEffect(
     useCallback(() => {
+      screenFocusedRef.current = true;
       // El primer foco es la apertura, que ya lee arriba.
       if (focused.current && !sheetOpened.current) reread.current(false);
       focused.current = true;
       sheetOpened.current = false;
+      return () => {
+        screenFocusedRef.current = false;
+        forkEpochRef.current += 1;
+        forkingRef.current = false;
+        setForkTurnId(null);
+        setForking(false);
+      };
     }, []),
   );
   useEffect(() => {
     const sub = AppState.addEventListener("change", (state) => state === "active" && reread.current(true));
-    return () => sub.remove();
+    if (Platform.OS !== "web" || typeof document === "undefined" || typeof window === "undefined") {
+      return () => sub.remove();
+    }
+    const onVisible = () => {
+      if (document.visibilityState === "visible") reread.current(true);
+    };
+    const onOnline = () => reread.current(true);
+    document.addEventListener("visibilitychange", onVisible);
+    window.addEventListener("online", onOnline);
+    return () => {
+      sub.remove();
+      document.removeEventListener("visibilitychange", onVisible);
+      window.removeEventListener("online", onOnline);
+    };
   }, []);
 
   useEffect(
@@ -337,7 +400,7 @@ export default function TaskScreen() {
             void refresh(savesLive(event.name)).catch(fail);
             continue;
           }
-          if (chat.kind === "delta" || chat.kind === "tool" || chat.kind === "tool_done") putLive(applyLive(liveNow.current, chat));
+          if (chat.kind === "delta" || chat.kind === "reasoning" || chat.kind === "tool" || chat.kind === "tool_done") putLive(applyLive(liveNow.current, chat));
           if (chat.kind === "done") {
             void refresh()
               .then(() => host && markSeen(host, workspace, id))
@@ -363,7 +426,6 @@ export default function TaskScreen() {
       return false;
     } finally {
       setWaking(false);
-      setPending(null);
     }
   }
 
@@ -398,25 +460,68 @@ export default function TaskScreen() {
   askOlderNow.current = askOlder;
 
   /** Enviar desde el cuadro: un mensaje abre otro turno; `!` corre el comando en la carpeta. */
-  const submit = (s: Submission) => {
+  const submit = async (s: Submission) => {
     // Mandar es volver al final: lo que se acaba de escribir va abajo, como en el escritorio.
     toEnd();
-    if (!s.shell && host?.canAct() === "wakes" && host.power() !== "on") setPending(s.prompt);
-    return act(() =>
-      sendWithHandover<unknown>({
-        shell: s.shell,
+    if (s.shell) {
+      return act(() =>
+        sendWithHandover<unknown>({
+          shell: true,
+          pending: pendingHandover?.to ?? null,
+          from: view?.session.provider ?? null,
+          to: s.provider,
+          consent: (provider) => setSessionProvider(host!, workspace, folder, id, provider),
+          // El consentimiento ya está escrito: el pendiente no sobrevive aunque el turno falle después.
+          onConsent: () => setPendingHandover(null),
+          send: () => runShell(host!, workspace, { folder, session: id, command: s.command, provider: s.provider, model: s.model, effort: s.effort, permissionMode: s.permissionMode }),
+        }),
+      );
+    }
+    if (!host) return false;
+    setNote(null);
+    const wakes = host.canAct() === "wakes" && host.power() !== "on";
+    if (wakes) setWaking(true);
+    const sendId = Crypto.randomUUID();
+    const askedKey = keyNow.current;
+    const currentTurns = pager.current?.scope === pagerScope ? (pager.current.pager.loaded?.turns ?? NO_TURNS) : NO_TURNS;
+    setOptimisticSend({
+      id: sendId,
+      prompt: s.prompt,
+      attachments: s.attachments,
+      startedAt: Date.now(),
+      baselineCount: currentTurns.length,
+      lastTurnId: currentTurns.at(-1)?.id ?? null,
+      acked: false,
+    });
+    try {
+      await sendWithHandover<unknown>({
+        shell: false,
         pending: pendingHandover?.to ?? null,
         from: view?.session.provider ?? null,
         to: s.provider,
-        consent: (provider) => setSessionProvider(host!, workspace, folder, id, provider),
+        consent: (provider) => setSessionProvider(host, workspace, folder, id, provider),
         // El consentimiento ya está escrito: el pendiente no sobrevive aunque el turno falle después.
         onConsent: () => setPendingHandover(null),
-        send: () =>
-          s.shell
-            ? runShell(host!, workspace, { folder, session: id, command: s.command, provider: s.provider, model: s.model, effort: s.effort, permissionMode: s.permissionMode })
-            : sendToTask(host!, workspace, folder, id, { ...s, clientMessageId: Crypto.randomUUID() }),
-      }),
-    );
+        send: () => sendToTask(host, workspace, folder, id, { ...s, clientMessageId: sendId }),
+      });
+      if (keyNow.current !== askedKey) return true;
+      setOptimisticSend((cur) => (cur?.id === sendId ? { ...cur, acked: true } : cur));
+      if (wakes) {
+        await refresh();
+      } else {
+        // Con la máquina ya encendida, no bloqueamos el cuadro esperando los 4 RPC de `loadTask`:
+        // el turno ya está en marcha en el motor y `load()` reconcilia el optimista cuando el
+        // historial confirma la persistencia (una lectura anterior no lo borra).
+        void refresh().catch(fail);
+      }
+      return true;
+    } catch (error) {
+      setOptimisticSend((cur) => (cur?.id === sendId ? null : cur));
+      fail(error);
+      return false;
+    } finally {
+      if (wakes) setWaking(false);
+    }
   };
   // Lo elegido en el chip: «Reintentar» reenvía con ese modelo, como la ventana.
   const choice = useRef<ComposerChoice | null>(null);
@@ -699,6 +804,8 @@ export default function TaskScreen() {
   );
   const lastRun = thread.runs.at(-1);
   const since = running ? runClock(view?.liveSince ?? null, lastRun?.at ?? null) : null;
+  // `critical`, y `full` sin turno vivo, en el flujo de la tarea como las otras notas de la máquina: no tapa nada.
+  const storageLine = storageNote(storageAlert, lang, running || Boolean(optimisticSend));
   const asleepNote = asleep && host ? (host.canAct() === "outdated" ? w("web.machines.outdated_action", { name: host.label }) : w("web.machines.off_action", { name: host.label })) : null;
   const wakingNote: string | null = null;
   const owner = useRef({}).current;
@@ -717,21 +824,116 @@ export default function TaskScreen() {
     [params.host, workspace, params.folder, id],
   );
   const waiting = permissions.length > 0;
+  const activeRunScope = running && lastRun ? `${transferKey}:${lastRun.key}` : null;
+  const liveFallbackLabel = activeRunScope && retainedCaption?.scope === activeRunScope ? retainedCaption.label : undefined;
+  useEffect(() => {
+    if (!activeRunScope || !lastRun) {
+      setRetainedCaption(null);
+      return;
+    }
+    const { label } = presentMobileActivity(
+      { steps: lastRun.steps, latest: lastRun.latest, reasoning: lastRun.reasoning, paused: waiting, fallbackLabel: liveFallbackLabel },
+      lang,
+    );
+    const next = nextConcreteCaption(liveFallbackLabel, true, label, lang);
+    if (next && next !== liveFallbackLabel) setRetainedCaption({ scope: activeRunScope, label: next });
+  }, [activeRunScope, lastRun, waiting, liveFallbackLabel]);
   const toggleReasoning = useCallback((key: string) => setReasoning((now) => {
     const next = new Set(now);
     if (!next.delete(key)) next.add(key);
     return next;
   }), []);
+  const requestFork = useCallback((turnId: string) => {
+    setForkTurnId(turnId);
+  }, []);
+  const runFork = async (mode: "full" | "focused") => {
+    if (!host || !view || !forkTurnId || forking || forkingRef.current) return;
+    const turnId = forkTurnId;
+    const startedKey = keyNow.current;
+    const startedEpoch = ++forkEpochRef.current;
+    const forkState = () => ({
+      mounted: mountedRef.current,
+      focused: screenFocusedRef.current,
+      currentKey: keyNow.current,
+      startedKey,
+      currentEpoch: forkEpochRef.current,
+      startedEpoch,
+    });
+    const ownsOp = () => ownsForkOperation(forkState());
+    const stillHere = () => canContinueFork(forkState());
+    forkingRef.current = true;
+    setForking(true);
+    setNote(null);
+    try {
+      const context = await prepareContinuation(host, workspace, folder, id, turnId);
+      if (!stillHere()) return;
+      const defaults = taskDefaults(view);
+      const prompt =
+        mode === "focused"
+          ? t("chat.continuation.focused_prompt", {
+              path: context.path,
+              prompt: context.last_prompt,
+              reply: context.last_reply,
+            })
+          : t("chat.continuation.full_prompt", { path: context.path });
+      const nextId = await createTask(host, workspace, {
+        folder,
+        prompt,
+        provider: defaults.provider,
+        model: defaults.model,
+        agent: view.session.agent ?? null,
+        permissionMode: view.session.permission_mode ?? workspaceMode ?? null,
+        attachments: [context.path],
+        sources: context.sources,
+        excludedSources: context.excluded_sources,
+      });
+      if (!stillHere()) return;
+      setForkTurnId(null);
+      void reload();
+      openTask(host.id, workspace, folder, nextId);
+    } catch (error) {
+      if (!ownsOp()) return;
+      setForkTurnId(null);
+      fail(error);
+    } finally {
+      if (ownsOp()) {
+        forkingRef.current = false;
+        setForking(false);
+      }
+    }
+  };
   const cached = cachedNote ? <Text style={[styles.banner, { color: theme.textMuted, backgroundColor: theme.muted }]}>{cachedNote}</Text> : undefined;
+  const reachability = taskScreenReachability({ machinesReady, contextReady, fleet, hasHost: Boolean(host), hasView: Boolean(view) });
+  const liveWorkRunning = running && [...thread.lines, ...liveLines].some((line) => line.kind === "work" && line.live);
+  const showOptimisticUser = shouldShowOptimisticUser(optimisticSend, turns);
+  const effectiveRunning = running || Boolean(optimisticSend?.acked);
+  const statusSince = running ? since : optimisticSend?.startedAt ?? null;
+  const canFork = Boolean(host && view && !asleep && !effectiveRunning && !waking && !optimisticSend);
+  const sessionProvider = view?.session.provider ?? null;
   const liveFooter = (
-          <View style={styles.footer}>
+          <View style={styles.liveFooter}>
+            {showOptimisticUser && optimisticSend ? (
+              <Bubble
+                line={{ key: "pending", kind: "message", role: "user", text: optimisticSend.prompt, images: [], attachments: [...(optimisticSend.attachments ?? [])] }}
+                theme={theme}
+              />
+            ) : null}
             {liveLines.map((line) => (
-              <Row key={line.key} line={line} theme={theme} needle={needle} paused={waiting} onOpen={openWork} streaming={line.key === "live"} reasoningOpen={reasoning.has(line.key)} onToggleReasoning={toggleReasoning} />
+              <Row key={line.key} line={line} theme={theme} needle={needle} paused={waiting || Boolean(noSpace)} onOpen={openWork} streaming={line.key === "live"} expanded={line.kind === "work" || line.kind === "reasoning" ? reasoning : undefined} fallbackLabel={line.kind === "work" && line.live ? liveFallbackLabel : undefined} onToggleReasoning={toggleReasoning} sessionProvider={sessionProvider} />
             ))}
-            {running && !streaming ? <TurnStatus run={lastRun} since={since} waiting={waiting} /> : null}
-            {pending && waking ? <Bubble line={{ key: "pending", kind: "message", role: "user", text: pending, images: [], attachments: [] }} theme={theme} /> : null}
+            {/* Con el disco lleno sale también con texto en curso o una fila de trabajo viva, como en la ventana. */}
+            {waiting || ((running || Boolean(optimisticSend)) && ((!streaming && !liveWorkRunning) || Boolean(noSpace))) ? (
+              <TurnStatus
+                fallbackLabel={running ? liveFallbackLabel : undefined}
+                run={running ? lastRun : undefined}
+                since={statusSince}
+                waiting={waiting}
+                noSpace={noSpace}
+              />
+            ) : null}
             {wakingNote ? <Text style={{ color: theme.textMuted }}>{wakingNote}</Text> : null}
             {asleepNote ? <Text style={{ color: theme.textMuted }}>{asleepNote}</Text> : null}
+            {storageLine ? <Text testID={`storage-note-${storageLine.level}`} style={{ color: storageLine.level === "full" ? theme.error : theme.textMuted }}>{storageLine.text}</Text> : null}
           </View>
   );
 
@@ -753,7 +955,7 @@ export default function TaskScreen() {
         id={id}
         task={taskRow ?? undefined}
         tasks={machineTasks}
-        running={running || waking}
+        running={effectiveRunning || waking}
         onOpenDrawer={() => setDrawerOpen(true)}
         onChanged={() => { void reload(); }}
         onFinished={() => { void reload(); router.replace("/"); }}
@@ -819,6 +1021,34 @@ export default function TaskScreen() {
         </View>
       ) : null}
       <View style={styles.thread}>
+      {reachability === "missing_host" ? (
+        <View testID="task-missing-host" style={styles.recovery}>
+          <Text style={[styles.recoveryTitle, { color: theme.text }]}>{t("task.unavailable.title")}</Text>
+          <Text style={[styles.recoveryDetail, { color: theme.textMuted }]}>{t("task.unavailable.detail")}</Text>
+          <View style={styles.recoveryActions}>
+            <Pressable
+              testID="task-recovery-home"
+              accessibilityRole="button"
+              onPress={() => router.replace("/")}
+              style={[styles.recoveryPrimary, { backgroundColor: theme.primary }]}
+            >
+              <Text style={[styles.recoveryPrimaryText, { color: theme.onPrimary }]}>{t("task.unavailable.home")}</Text>
+            </Pressable>
+            <Pressable
+              testID="task-recovery-workspaces"
+              accessibilityRole="button"
+              onPress={() => router.push("/workspaces")}
+              style={[styles.recoverySecondary, { backgroundColor: theme.surface, borderColor: theme.border }]}
+            >
+              <Text style={[styles.recoverySecondaryText, { color: theme.text }]}>{t("chats.choose_workspace_action")}</Text>
+            </Pressable>
+          </View>
+        </View>
+      ) : reachability === "loading" ? (
+        <View testID="task-loading" style={styles.recovery}>
+          <ActivityDots active size={18} />
+        </View>
+      ) : (
       <FlatList
         ref={list}
         inverted={Platform.OS !== "web"}
@@ -833,7 +1063,8 @@ export default function TaskScreen() {
         // Lo que cambia de alto por encima de lo que se lee (una imagen que carga, pasos que se abren) no lo mueve.
         maintainVisibleContentPosition={Platform.OS === "web" ? { minIndexForVisible: 0 } : { minIndexForVisible: 0, autoscrollToTopThreshold: MARGIN }}
         renderItem={({ item }) => {
-          const row = <Row line={item} theme={theme} needle={needle} paused={waiting} onOpen={openWork} onQuickReply={item.key === lastAgent && !running && !asleep ? quickReply : undefined} onRetry={retryable && item.key === retryable.key && !running && !asleep && !waking ? () => retry(retryable.prompt) : undefined} reasoningOpen={reasoning.has(item.key)} onToggleReasoning={toggleReasoning} />;
+          const isExpandable = item.kind === "work" || item.kind === "reasoning";
+          const row = <Row line={item} theme={theme} needle={needle} paused={waiting} onOpen={openWork} onQuickReply={item.key === lastAgent && !effectiveRunning && !asleep ? quickReply : undefined} onRetry={retryable && item.key === retryable.key && !effectiveRunning && !asleep && !waking ? () => retry(retryable.prompt) : undefined} expanded={isExpandable ? reasoning : undefined} fallbackLabel={item.kind === "work" && item.live ? liveFallbackLabel : undefined} onToggleReasoning={toggleReasoning} sessionProvider={sessionProvider} canFork={canFork} forking={forking} onFork={requestFork} />;
           return Platform.OS === "web" ? <View nativeID={`chat-row:${encodeURIComponent(webScope)}:${item.key}`}>{row}</View> : row;
         }}
         onEndReached={Platform.OS === "web" || needle ? undefined : () => void askOlder()}
@@ -841,6 +1072,7 @@ export default function TaskScreen() {
         ListFooterComponent={Platform.OS === "web" ? liveFooter : <>{cached}{olderRow}</>}
         ListHeaderComponent={Platform.OS === "web" ? <>{cached}{olderRow}</> : liveFooter}
       />
+      )}
       {jump.shown || recentGap ? (
         <Pressable
           onPress={toEnd}
@@ -898,7 +1130,7 @@ export default function TaskScreen() {
           const from = view?.session.provider ?? null;
           setPendingHandover(provider && from ? { to: provider, from, task: transferKey } : null);
         }}
-        running={running}
+        running={effectiveRunning}
         disabled={asleep || waking || !view}
         placeholder={w("chat.composer.placeholder.next")}
         onSubmit={submit}
@@ -921,11 +1153,36 @@ export default function TaskScreen() {
         machineLabelOf={(hostId) => hosts.find((h) => h.id === hostId)?.label ?? hostId}
         onClose={() => setSubtasksOpen(false)}
       />
+      <Sheet
+        visible={forkTurnId !== null}
+        title={t("chat.continuation.title")}
+        onClose={() => !forking && setForkTurnId(null)}
+      >
+        <View testID="fork-sheet">
+          <Text style={[styles.forkDesc, { color: theme.textMuted }]}>
+            {t("chat.continuation.description")}
+          </Text>
+          <SheetOption
+            testID="fork-full"
+            icon="git-fork"
+            label={t("chat.continuation.full")}
+            disabled={forking}
+            onPress={() => void runFork("full")}
+          />
+          <SheetOption
+            testID="fork-focused"
+            icon="git-fork"
+            label={t("chat.continuation.focused")}
+            disabled={forking}
+            onPress={() => void runFork("focused")}
+          />
+        </View>
+      </Sheet>
       <MobileDrawer
         visible={drawerOpen}
         onClose={() => setDrawerOpen(false)}
         activeTaskId={id}
-        activeProjectId={folder || null}
+        activeProjectId={owningProject?.id ?? null}
         onNewTask={() => router.replace("/")}
         onNewTaskInProject={(proj) =>
           router.replace({ pathname: "/", params: { folder: proj.id, host: proj.host } })
@@ -958,10 +1215,12 @@ function ChatBackdrop({ background, theme }: { background: Backdrop | null; them
 
 const MONO = Platform.select({ ios: "Menlo", default: "monospace" });
 
+const EMPTY_EXPANDED: ReadonlySet<string> = new Set();
+
 /** Una línea solo se repinta si cambia: `linesOf` le deja el mismo objeto a la que no cambió. */
-const Row = memo(function Row({ line, theme, needle, paused, onOpen, streaming, onQuickReply, onRetry, reasoningOpen, onToggleReasoning }: { line: ChatLine; theme: Theme; needle: string; paused: boolean; onOpen: (line: WorkLine, at: number, find: string | null) => void; streaming?: boolean; onQuickReply?: (prompt: string) => Promise<boolean>; onRetry?: () => void; reasoningOpen: boolean; onToggleReasoning: (key: string) => void }) {
-  if (line.kind === "reasoning") return <ReasoningRow line={line} open={reasoningOpen} onToggle={onToggleReasoning} />;
-  if (line.kind === "work") return <WorkGroup line={line} needle={needle} paused={paused} onOpen={onOpen} />;
+const Row = memo(function Row({ line, theme, needle, paused, onOpen, streaming, onQuickReply, onRetry, expanded, fallbackLabel, onToggleReasoning, sessionProvider, canFork, forking, onFork }: { line: ChatLine; theme: Theme; needle: string; paused: boolean; onOpen: (line: WorkLine, at: number, find: string | null) => void; streaming?: boolean; onQuickReply?: (prompt: string) => Promise<boolean>; onRetry?: () => void; expanded?: ReadonlySet<string>; fallbackLabel?: string; onToggleReasoning: (key: string) => void; sessionProvider?: string | null; canFork?: boolean; forking?: boolean; onFork?: (turnId: string) => void }) {
+  if (line.kind === "reasoning") return <ReasoningRow line={line} open={Boolean(expanded?.has(line.key))} onToggle={onToggleReasoning} />;
+  if (line.kind === "work") return <WorkGroup line={line} needle={needle} paused={paused} onOpen={onOpen} expanded={expanded ?? EMPTY_EXPANDED} onToggle={onToggleReasoning} fallbackLabel={fallbackLabel} />;
   if (line.kind === "progress")
     return (
       <View style={styles.progress}>
@@ -973,7 +1232,7 @@ const Row = memo(function Row({ line, theme, needle, paused, onOpen, streaming, 
   if (line.kind === "shell") return <ShellRun command={line.command} output={line.output} exitCode={line.exitCode} theme={theme} />;
   if (line.kind === "message" && line.role === "system" && line.meta === "provider_handover") return <HandoverRow line={line} theme={theme} />;
   if (line.kind === "message" && line.role === "system" && (line.meta === "fallo" || line.meta === "cupo" || line.fallo)) return <FailureNotice line={line} theme={theme} onRetry={onRetry} />;
-  return <Bubble line={line} theme={theme} streaming={streaming} onQuickReply={onQuickReply} />;
+  return <Bubble line={line} theme={theme} streaming={streaming} onQuickReply={onQuickReply} sessionProvider={sessionProvider} canFork={canFork} forking={forking} onFork={onFork} />;
 });
 
 function say(key: string, vars?: Record<string, string | number>) {
@@ -1020,7 +1279,7 @@ function FailureNotice({ line, theme, onRetry }: { line: Extract<Line, { kind: "
   );
 }
 
-function Bubble({ line, theme, streaming, onQuickReply }: { line: Extract<Line, { kind: "message" }>; theme: Theme; streaming?: boolean; onQuickReply?: (prompt: string) => Promise<boolean> }) {
+function Bubble({ line, theme, streaming, onQuickReply, sessionProvider, canFork, forking, onFork }: { line: Extract<Line, { kind: "message" }>; theme: Theme; streaming?: boolean; onQuickReply?: (prompt: string) => Promise<boolean>; sessionProvider?: string | null; canFork?: boolean; forking?: boolean; onFork?: (turnId: string) => void }) {
   const from = line.from ?? null;
   const mine = line.role === "user" && !from;
   const system = line.role === "system";
@@ -1028,6 +1287,7 @@ function Bubble({ line, theme, streaming, onQuickReply }: { line: Extract<Line, 
   if (!line.text && !line.images.length && !line.attachments.length && !line.refs?.length) return null;
   // Como en la ventana: lo de la persona va en globo; la respuesta del agente, sin globo y a todo el ancho.
   const agent = line.role !== "user" && !system && !shell;
+  const showFooter = !streaming && !system && !shell && line.key !== "pending";
   const bubble = (
     <View
       style={
@@ -1038,7 +1298,7 @@ function Bubble({ line, theme, streaming, onQuickReply }: { line: Extract<Line, 
               from
                 ? [styles.incoming, { backgroundColor: theme.incomingBubble }]
                 : mine
-                  ? { alignSelf: "flex-end", backgroundColor: theme.userBubble, borderColor: theme.border }
+                  ? [styles.userBubbleInner, { backgroundColor: theme.userBubble, borderColor: theme.border }]
                   : { alignSelf: "stretch", backgroundColor: theme.surface, borderColor: theme.border },
               system ? { backgroundColor: theme.muted } : null,
             ]
@@ -1054,8 +1314,31 @@ function Bubble({ line, theme, streaming, onQuickReply }: { line: Extract<Line, 
         <MessageBody text={line.text} streaming={streaming} images={line.images} onQuickReply={onQuickReply} />
       ) : null}
       {line.refs?.map((reference) => <HistoryDetail key={`${reference.turn}${reference.pointer}`} reference={reference} turnId={line.turnId} />)}
+      {agent && showFooter ? (
+        <MessageFooter
+          role="agent"
+          text={line.text}
+          at={line.at}
+          turnId={line.turnId}
+          authorProvider={line.authorProvider}
+          sessionProvider={sessionProvider}
+          vendor={line.provider}
+          model={line.model}
+          canFork={canFork}
+          forking={forking}
+          onFork={onFork}
+        />
+      ) : null}
     </View>
   );
+  if (mine) {
+    return (
+      <View style={styles.userColumn}>
+        {bubble}
+        {showFooter ? <MessageFooter role="user" text={line.text} at={line.at} /> : null}
+      </View>
+    );
+  }
   if (!from) return bubble;
   // El input de un encargado u otra tarea va a la izquierda, con su cara y su firma encima del globo.
   const signature = [from.agent, from.task].filter(Boolean).join(" · ");
@@ -1075,6 +1358,7 @@ function Bubble({ line, theme, streaming, onQuickReply }: { line: Extract<Line, 
           {signature}
         </Text>
         {bubble}
+        {showFooter ? <MessageFooter role="user" incoming text={line.text} at={line.at} /> : null}
       </View>
     </View>
   );
@@ -1188,8 +1472,8 @@ const styles = StyleSheet.create({
   thread: { flex: 1 },
   delegated: { marginHorizontal: 12, marginTop: 8, paddingHorizontal: 10, paddingVertical: 4, borderRadius: 10, borderWidth: StyleSheet.hairlineWidth },
   delegatedRow: { flexDirection: "row", alignItems: "center", gap: 6, paddingVertical: 6 },
-  // `flex-end` en una lista invertida es arriba: un hilo corto sigue empezando arriba.
-  list: { flexGrow: 1, justifyContent: "flex-end", padding: 12, gap: 8 },
+  // En nativo (`inverted={true}`), `flex-end` queda visualmente arriba; en web (`inverted={false}`), `flex-start` empieza arriba.
+  list: { flexGrow: 1, justifyContent: Platform.OS === "web" ? "flex-start" : "flex-end", paddingHorizontal: 16, paddingTop: 14, paddingBottom: 20, gap: 20 },
   // Como el del escritorio: una píldora centrada por encima del borde de abajo del hilo.
   toBottom: {
     position: "absolute",
@@ -1210,10 +1494,14 @@ const styles = StyleSheet.create({
     elevation: 3,
   },
   questionRestore: { marginHorizontal: 12, marginBottom: 6, padding: 10, borderRadius: 10, borderWidth: 1, flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
-  footer: { gap: 8 },
+  footer: { gap: 10 },
+  liveFooter: { gap: 18 },
   olderRow: { alignItems: "center", gap: 4, paddingVertical: 6 },
   pending: { flexGrow: 0, maxHeight: "55%", paddingHorizontal: 12, paddingBottom: 8 },
-  bubble: { maxWidth: "92%", borderRadius: 14, padding: 10, borderWidth: StyleSheet.hairlineWidth },
+  bubble: { maxWidth: "92%", borderRadius: 16, paddingHorizontal: 14, paddingVertical: 10, borderWidth: StyleSheet.hairlineWidth },
+  userColumn: { alignSelf: "flex-end", alignItems: "flex-end", maxWidth: "92%" },
+  userBubbleInner: { maxWidth: "100%" },
+  forkDesc: { fontSize: TEXT.ui, lineHeight: 19, paddingHorizontal: 18, paddingBottom: 8 },
   incoming: { alignSelf: "flex-start", maxWidth: "100%", borderColor: "transparent", shadowColor: "#000", shadowOpacity: 0.08, shadowRadius: 2, shadowOffset: { width: 0, height: 1 }, elevation: 1 },
   incomingRow: { flexDirection: "row", alignItems: "flex-end", gap: 8, maxWidth: "88%", alignSelf: "flex-start" },
   incomingFace: { paddingBottom: 2 },
@@ -1228,4 +1516,12 @@ const styles = StyleSheet.create({
   card: { borderWidth: 1, borderRadius: 14, padding: 12, gap: 10 },
   option: { borderWidth: 1, borderRadius: 10, padding: 10 },
   input: { flex: 1, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 8, fontSize: TEXT.lead, maxHeight: 140 },
+  recovery: { flex: 1, alignItems: "center", justifyContent: "center", paddingHorizontal: 28, gap: 10 },
+  recoveryTitle: { fontSize: 18, fontWeight: "600", textAlign: "center" },
+  recoveryDetail: { fontSize: TEXT.ui, lineHeight: 20, textAlign: "center", maxWidth: 300 },
+  recoveryActions: { flexDirection: "row", flexWrap: "wrap", justifyContent: "center", gap: 10, marginTop: 8 },
+  recoveryPrimary: { borderRadius: 12, paddingHorizontal: 16, paddingVertical: 10 },
+  recoveryPrimaryText: { fontSize: TEXT.ui, fontWeight: "600" },
+  recoverySecondary: { borderRadius: 12, borderWidth: StyleSheet.hairlineWidth, paddingHorizontal: 16, paddingVertical: 10 },
+  recoverySecondaryText: { fontSize: TEXT.ui, fontWeight: "500" },
 });

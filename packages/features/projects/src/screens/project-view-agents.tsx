@@ -1,12 +1,13 @@
 import ChevronRight from "lucide-solid/icons/chevron-right";
 import Eye from "lucide-solid/icons/eye";
 import Plus from "lucide-solid/icons/plus";
+import { iconoDeAgente } from "../model/ports";
 import { For, Show } from "solid-js";
 import { t } from "../../../../ui/src/lib/i18n";
 import { Button } from "../../../../ui/src/Button";
 import { EmptyState } from "../../../../ui/src/EmptyState";
 import { Panel } from "../../../../ui/src/Panel";
-import { AstroAvatar } from "./AstroAvatar";
+import { AgentAvatar } from "./AgentAvatar";
 import { displayName } from "../queries/profiles";
 // Solo al crear un encargado: fuera de la carga inicial.
 import { LazyPart, retryableLazy } from "../../../../ui/src/LazyPart";
@@ -60,11 +61,10 @@ export function createPanelDeAgentes(props: VistaDeProyectoProps, vista: VistaDe
                         >
                           {/* La cara va aquí y no en un rótulo: sin ella, un agente se
                               lee como una fila de configuración. */}
-                          <AstroAvatar
+                          <AgentAvatar
                             name={uno.name}
                             status={estadoDe(uno.name)}
-                            body={perfiles()[uno.name]?.body}
-                            avatar={perfiles()[uno.name]?.avatar}
+                            icon={iconoDeAgente(uno.name, perfiles()[uno.name]?.icon, props.proyecto.id, uno)}
                             size={24}
                           />
                           <span class="truncate font-mono text-xs text-neutral-950">

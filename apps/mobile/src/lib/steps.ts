@@ -3,17 +3,13 @@
  * y `features/chat/transcript.ts`): sus avances, las herramientas que usó (qué leyó,
  * qué ejecutó) y la respuesta. Sin React Native: se prueba en Node.
  */
-import { bareCommand, classify, fileName, isQuestionFile, joinableStep, joinSteps, type StepKind, commandSource, isMcpTool, type CommandSource } from "@terminus/chat";
+import { bareCommand, classify, fileName, isQuestionFile, type StepKind, commandSource, type CommandSource } from "@terminus/chat";
+import { stepOf, groupSteps, linesOfLive, overlaySavedActivity, type LivePiece, type Step, type StepRow } from "./activityStream.ts";
+export { stepOf, groupSteps, applyLive, liveAfterRead, linesOfLive, type LivePiece, type Step, type StepRow } from "./activityStream.ts";
 import type { HistoryRef, Turn, TurnTool } from "@terminus/protocol";
 import { quotaResolves, type QuotaChange, type TurnFailure } from "./failureNotice.ts";
 
 export type { StepKind };
-
-/** Una herramienta, o una decisión de permiso: negar no es fallar, por eso `allowed` va aparte de `ok`. */
-export type Step = { kind: StepKind | "permission"; name: string; target: string | null; ok: boolean | null; running: boolean; allowed?: boolean; by?: string | null };
-
-/** Una fila: uno o varios pasos seguidos de la misma clase, que se leen como un acto. */
-export type StepRow = { kind: Step["kind"]; steps: Step[] };
 
 /**
  * Quién escribió un input que no es de la persona: un encargado o una tarea por
@@ -38,6 +34,16 @@ export type Line =
       from?: Sender | null;
       refs?: readonly HistoryRef[];
       turnId?: string;
+      /** Marca temporal del turno en ms (cuando el motor la entrega). */
+      at?: number;
+      /** CLI/proveedor autor del turno (ej. `claude`, `codex`, `antigravity`). */
+      authorProvider?: string;
+      /** Proveedor/vendor observado del modelo en este turno (ej. `OpenCode`, `OpenCode Go`). */
+      provider?: string;
+      /** Modelo observado o pedido en este turno. */
+      model?: string;
+      /** Agente con nombre dueño de este turno. */
+      agent?: string;
       /** `fallo` o `cupo`: la frase se arma al pintar, con la lengua de quien mira. */
       meta?: string | null;
       fallo?: TurnFailure | null;
@@ -50,11 +56,6 @@ export type Line =
   | { key: string; kind: "reasoning"; text: string; durationMs: number | null; live: boolean }
   /** Un `!` de la persona con su salida. */
   | { key: string; kind: "shell"; command: string; output: string; exitCode: number | null };
-
-export const stepOf = (name: string, target: string | null, ok: boolean | null = null, running = false): Step => ({ kind: classify(name), name, target, ok, running });
-
-export const groupSteps = (steps: readonly Step[]): StepRow[] =>
-  joinSteps(steps, (step) => step.kind, (kind, step, row) => joinableStep(kind, step, row, (s) => isMcpTool(s.name)));
 
 export { bareCommand, classify, fileName };
 
@@ -110,12 +111,12 @@ const toStep = (tool: TurnTool) => stepOf(tool.name ?? "", tool.target ?? null, 
  * El razonamiento del turno en una sola fila: el teléfono no pinta su estructura
  * interna. `live` lo enciende `deriveRun` mientras el turno sigue corriendo.
  */
-function reasoningOf(turn: Turn, key: string): Line | null {
+function reasoningOf(turn: Turn, key: string, suffix?: string): Line | null {
   const blocks = (turn.reasoning ?? []).filter((block) => block.text.trim());
   if (!blocks.length) return null;
   const timed = blocks.some((block) => typeof block.duration_ms === "number");
   return {
-    key: `${key}:reasoning`,
+    key: suffix !== undefined ? `${key}:reasoning:${suffix}` : `${key}:reasoning`,
     kind: "reasoning",
     text: blocks.map((block) => block.text).join("\n\n"),
     durationMs: timed ? blocks.reduce((total, block) => total + (block.duration_ms ?? 0), 0) : null,
@@ -135,29 +136,51 @@ function folded(lines: Line[], reasoning: Line | null): Line[] {
  * pasos donde ocurrieron, y la respuesta (lo dicho tras la última herramienta) al
  * final; sin él, los pasos delante del texto.
  */
-export function linesOfTurn(turn: Turn, key: string, images: string[]): Line[] {
+export function linesOfTurn(
+  turn: Turn,
+  key: string,
+  images: string[],
+  launch?: Pick<Turn, "reported_model" | "model_vendor"> | null,
+): Line[] {
   const from = senderOf(turn);
   const refs = turn.history_refs?.filter((ref) => ref.pointer !== "/tools");
-  const message = (text: string): Line => ({
-    key,
-    kind: "message",
-    role: turn.role,
-    text,
-    images,
-    attachments: turn.attachments ?? [],
-    from,
-    ...(refs?.length ? { refs, turnId: turn.id } : {}),
-    ...(turn.meta ? { meta: turn.meta } : {}),
-    ...(turn.fallo ? { fallo: turn.fallo } : {}),
-    ...(turn.quota ? { quota: turn.quota } : {}),
-  });
+  const message = (text: string): Line => {
+    const isAgent = turn.role !== "user" && turn.role !== "system" && turn.role !== "shell";
+    const authorProvider = isAgent && turn.author?.kind && turn.author.kind !== "person" ? turn.author.kind : undefined;
+    const provider = turn.model_vendor ?? (isAgent ? launch?.model_vendor : undefined) ?? undefined;
+    const model = turn.reported_model ?? (isAgent ? launch?.reported_model : undefined) ?? turn.model ?? undefined;
+    return {
+      key,
+      kind: "message",
+      role: turn.role,
+      text,
+      images,
+      attachments: turn.attachments ?? [],
+      from,
+      ...(refs?.length ? { refs } : {}),
+      ...(turn.id ? { turnId: turn.id } : {}),
+      ...(typeof turn.at === "number" ? { at: turn.at } : {}),
+      ...(authorProvider ? { authorProvider } : {}),
+      ...(provider ? { provider } : {}),
+      ...(model ? { model } : {}),
+      ...(turn.agent ? { agent: turn.agent } : {}),
+      ...(turn.meta ? { meta: turn.meta } : {}),
+      ...(turn.fallo ? { fallo: turn.fallo } : {}),
+      ...(turn.quota ? { quota: turn.quota } : {}),
+    };
+  };
   if (turn.shell) return [{ key, kind: "shell", command: turn.text ?? "", output: turn.shell.output ?? "", exitCode: turn.shell.exit_code ?? null }];
-  const reasoning = reasoningOf(turn, key);
+  const hasAnchored = (turn.reasoning ?? []).some((r) => r.before_piece !== undefined);
+  const reasoning = reasoningOf(
+    { ...turn, reasoning: (turn.reasoning ?? []).filter((r) => r.before_piece === undefined) },
+    key,
+    hasAnchored ? "fallback" : undefined,
+  );
   const tools = turn.tools ?? [];
   const pieces = turn.pieces ?? [];
   if (!pieces.length) {
     const steps = tools.filter(visible).map(toStep);
-    return folded([...(steps.length ? [{ key: `${key}:steps`, kind: "steps", rows: groupSteps(steps) } as Line] : []), message(turn.text ?? "")], reasoning);
+    return folded([...(steps.length ? [{ key: `${key}:steps`, kind: "steps", rows: groupSteps(steps) } as Line] : []), message(turn.text ?? "")], reasoningOf(turn, key));
   }
   const lastText = pieces.reduce((at, p, i) => ("text" in p ? i : at), -1);
   let firstFinal = lastText;
@@ -173,7 +196,16 @@ export function linesOfTurn(turn: Turn, key: string, images: string[]): Line[] {
     if (steps.length) out.push({ key: `${key}:steps${i}`, kind: "steps", rows: groupSteps(steps) });
     steps = [];
   };
+  const anchored = new Map<number, Line[]>();
+  (turn.reasoning ?? []).forEach((block, i) => {
+    if (block.before_piece === undefined || !block.text.trim()) return;
+    const at = Math.min(pieces.length, Math.max(0, Math.floor(block.before_piece)));
+    const line = reasoningOf({ ...turn, reasoning: [block] }, key, String(i));
+    if (line) anchored.set(at, [...(anchored.get(at) ?? []), line]);
+  });
+  const thought = (i: number) => { const blocks = anchored.get(i); if (blocks) { flush(i); out.push(...blocks); } };
   pieces.forEach((piece, i) => {
+    thought(i);
     if ("tool" in piece) {
       const tool = tools[piece.tool];
       if (visible(tool)) steps.push(toStep(tool));
@@ -184,6 +216,7 @@ export function linesOfTurn(turn: Turn, key: string, images: string[]): Line[] {
     if (i === lastText) out.push(message(answer || turn.text || ""));
     else if (piece.text.trim()) out.push({ key: `${key}:p${i}`, kind: "progress", text: piece.text.trim() });
   });
+  thought(pieces.length);
   flush(pieces.length);
   if (lastText < 0) out.push(message(turn.text ?? ""));
   return folded(out, reasoning);
@@ -191,66 +224,6 @@ export function linesOfTurn(turn: Turn, key: string, images: string[]): Line[] {
 
 /** Si tras este evento lo que llegó en vivo ya está guardado: la lectura lo reemplaza (`liveAfterRead`). */
 export const savesLive = (name: string, kind?: string) => name === "question" || (name === "chat" && (kind === "done" || kind === "segment_saved"));
-
-/** Lo que llega en vivo de un turno en marcha: texto y pasos, en orden. */
-export type LivePiece = { text: string } | { step: Step };
-
-/** Un evento `chat` del turno en marcha, sobre lo que ya se ve. */
-export function applyLive(live: readonly LivePiece[], event: { kind: string; text: string; target?: string | null; ok?: boolean | null; starts_message?: boolean }): readonly LivePiece[] {
-  if (event.kind === "delta") {
-    const last = live.at(-1);
-    if (last && "text" in last && !event.starts_message) return [...live.slice(0, -1), { text: last.text + event.text }];
-    return [...live, { text: event.text }];
-  }
-  if (event.kind === "tool") return [...live, { step: stepOf(event.text, event.target ?? null, null, true) }];
-  if (event.kind === "tool_done") {
-    const i = live.findLastIndex((p) => "step" in p && p.step.running && p.step.name === event.text);
-    const done = (step: Step): Step => ({ ...step, running: false, ok: event.ok ?? null });
-    if (i < 0) return [...live, { step: done(stepOf(event.text, event.target ?? null)) }];
-    return live.map((p, j) => (j === i && "step" in p ? { step: done(p.step) } : p));
-  }
-  return live;
-}
-
-/**
- * Lo vivo después de releer la tarea. `before` es lo vivo cuando empezó la lectura.
- * - El turno ya no corre: lo guardado lo trae todo.
- * - `resync` (terminó, guardó un tramo —`segment_saved`—, se perdieron eventos, volvió al
- *   frente): lo que había al empezar ya está guardado; queda solo lo que llegó durante la
- *   lectura, con el pedazo de texto que se siguió escribiendo sobre el último.
- * - Si no (el foco, un aviso, la máquina que cambia), lo que se escribe en vivo se queda:
- *   releer no borra la respuesta a medias.
- */
-export function liveAfterRead(now: readonly LivePiece[], before: readonly LivePiece[], read: { running: boolean; resync: boolean }): readonly LivePiece[] {
-  if (!read.running) return now.length ? [] : now;
-  if (!read.resync || !before.length) return now;
-  // Lo vivo empezó de nuevo durante la lectura (no es continuación de `before`): se queda.
-  if (now.length < before.length) return now;
-  const rest = now.slice(before.length);
-  const last = before.length - 1;
-  const was = before[last];
-  const is = now[last];
-  if (was && is && "text" in was && "text" in is && is.text.length > was.text.length && is.text.startsWith(was.text)) {
-    return [{ text: is.text.slice(was.text.length) }, ...rest];
-  }
-  return rest;
-}
-
-/** Los renglones de lo que llega en vivo: el último texto es la respuesta que se está escribiendo. */
-export function linesOfLive(live: readonly LivePiece[]): Line[] {
-  const out: Line[] = [];
-  let steps: Step[] = [];
-  const lastText = live.findLastIndex((p) => "text" in p);
-  live.forEach((piece, i) => {
-    if ("step" in piece) return void steps.push(piece.step);
-    if (steps.length) out.push({ key: `live:steps${i}`, kind: "steps", rows: groupSteps(steps) });
-    steps = [];
-    if (!piece.text.trim()) return;
-    out.push(i === lastText && i === live.length - 1 ? { key: "live", kind: "message", role: "agent", text: piece.text, images: [], attachments: [] } : { key: `live:p${i}`, kind: "progress", text: piece.text.trim() });
-  });
-  if (steps.length) out.push({ key: `live:steps${live.length}`, kind: "steps", rows: groupSteps(steps) });
-  return out;
-}
 
 /** Una entrada de la hoja, en su orden. `id` sobrevive a que la fila cambie de posición al guardarse. */
 export type WorkItem = { kind: "note"; id: string; at: number; text: string } | { kind: "row"; id: string; at: number; row: StepRow };
@@ -267,6 +240,8 @@ export type WorkRun = {
   live: boolean;
   steps: Step[];
   items: WorkItem[];
+  latest?: ActivityObservation;
+  reasoning?: Extract<Line, { kind: "reasoning" }>[];
   /** La suma de sus tramos; `null` si ninguno la guardó. */
   durationMs: number | null;
 };
@@ -287,7 +262,11 @@ export function workFocus(items: readonly WorkItem[], at: number, find: string):
 export type WorkHit = { at: number; text: string };
 
 /** Un grupo en el chat: un resumen que abre su ejecución en la hoja. */
-export type WorkLine = { key: string; kind: "work"; run: string; at: number; steps: Step[]; durationMs: number | null; live: boolean; hits: WorkHit[] };
+export type WorkActivity = { kind: "steps"; steps: Step[] } | Extract<Line, { kind: "reasoning" }>;
+
+export type ActivityObservation = { kind: "step"; step: Step } | { kind: "thinking"; text?: string } | { kind: "responding" };
+
+export type WorkLine = { latest?: ActivityObservation; activity: WorkActivity[]; key: string; kind: "work"; run: string; at: number; steps: Step[]; durationMs: number | null; live: boolean; hits: WorkHit[] };
 
 export type ChatLine = Exclude<Line, { kind: "steps" }> | WorkLine;
 
@@ -341,7 +320,7 @@ type Stretch = { key: string; at: number | null; turns: readonly { turn: Turn; i
  * por respuesta; abierta, cada tramo es un grupo y los avances siguen a la vista. Una
  * decisión guardada no parte nada: entra al grupo de lo que sigue, aunque siga vivo.
  */
-function deriveRun(stretch: Stretch, pieces: readonly LivePiece[], open: boolean, imagesOf: (turn: Turn) => string[]) {
+function deriveRun(stretch: Stretch, pieces: readonly LivePiece[], open: boolean, imagesOf: (turn: Turn) => string[], observations: readonly LivePiece[] = pieces) {
   const live = open || pieces.length > 0;
   const lines: ChatLine[] = [];
   const tail: ChatLine[] = [];
@@ -352,18 +331,20 @@ function deriveRun(stretch: Stretch, pieces: readonly LivePiece[], open: boolean
   let groups = 0;
   let workedMs = 0;
   let worked = false;
-  let group: { at: number; steps: Step[]; notes: { line: ChatLine; hit: WorkHit }[]; hits: WorkHit[] } | null = null;
+  let latest: ActivityObservation | undefined;
+  const reasoning: Extract<Line, { kind: "reasoning" }>[] = [];
+  let group: { at: number; steps: Step[]; activity: WorkActivity[]; notes: { line: ChatLine; hit: WorkHit }[]; hits: WorkHit[] } | null = null;
 
   const seal = (ending = false) => {
     if (!group) return;
-    const { at, steps: shown, notes, hits } = group;
+    const { at, steps: shown, activity, notes, hits } = group;
     group = null;
-    if (!shown.length) return void target.push(...notes.map((n) => n.line));
-    target.push({ key: `${stretch.key}:w${groups++}`, kind: "work", run: stretch.key, at, steps: shown, durationMs: worked ? workedMs : null, live: ending && open, hits });
+    if (!activity.length) return void target.push(...notes.map((n) => n.line));
+    target.push({ key: `${stretch.key}:w${groups++}`, kind: "work", activity, latest, run: stretch.key, at, steps: shown, durationMs: worked ? workedMs : null, live: ending && open, hits });
     workedMs = 0;
     worked = false;
   };
-  const opened = () => (group ??= { at: steps.length, steps: [], notes: [], hits: [] });
+  const opened = () => (group ??= { at: steps.length, steps: [], activity: [], notes: [], hits: [] });
   const keep = () => {
     flow.push(...answers.map((note) => ({ note })));
     answers = [];
@@ -372,8 +353,12 @@ function deriveRun(stretch: Stretch, pieces: readonly LivePiece[], open: boolean
     keep();
     const now = opened();
     if (step.target) now.hits.push({ at: steps.length, text: step.target });
+    latest = { kind: "step", step };
     steps.push(step);
     now.steps.push(step);
+    const last = now.activity.at(-1);
+    if (last?.kind === "steps") last.steps.push(step);
+    else now.activity.push({ kind: "steps", steps: [step] });
     flow.push(step);
   };
   const addNote = (line: Extract<Line, { kind: "progress" }>) => {
@@ -392,6 +377,7 @@ function deriveRun(stretch: Stretch, pieces: readonly LivePiece[], open: boolean
   const addLine = (line: Line, segment: boolean) => {
     if (line.kind === "steps") return line.rows.forEach((row) => row.steps.forEach(addStep));
     if (line.kind === "progress") return addNote(line);
+    if (line.kind === "reasoning") { latest = { kind: "thinking", text: line.text }; reasoning.push(line); opened().activity.push(line); return; }
     if (isEmpty(line)) return;
     seal();
     // La línea del cupo cierra el fallo que ya resolvió: la tarea siguió.
@@ -403,8 +389,12 @@ function deriveRun(stretch: Stretch, pieces: readonly LivePiece[], open: boolean
     if (segment && line.kind === "message" && line.text) answers.push(line.text);
   };
 
+  const seenReasoningKeys = new Set<string>();
+  const savedReasoningBySegment = new Map<string, number>();
   const lastTurn = stretch.turns.at(-1)?.index;
+  let launch: Pick<Turn, "reported_model" | "model_vendor"> | null = null;
   for (const { turn, index } of stretch.turns) {
+    if (turn.role === "user") launch = turn;
     const decision = decisionOf(turn);
     if (decision) {
       addStep(decision);
@@ -414,20 +404,34 @@ function deriveRun(stretch: Stretch, pieces: readonly LivePiece[], open: boolean
       workedMs += turn.duration_ms;
       worked = true;
     }
+    if (turn.id && turn.reasoning?.length) savedReasoningBySegment.set(turn.id, turn.reasoning.length);
     const key = turn.id ?? String(index);
     const stillRunning = open && index === lastTurn;
-    for (const line of linesOfTurn(turn, key, imagesOf(turn))) addLine(line.kind === "reasoning" && stillRunning ? { ...line, live: true } : line, isSegment(turn));
+    for (const line of linesOfTurn(turn, key, imagesOf(turn), launch)) {
+      if (line.kind === "reasoning") seenReasoningKeys.add(line.key);
+      addLine(line.kind === "reasoning" && stillRunning ? { ...line, live: true } : line, isSegment(turn));
+    }
   }
   if (pieces.length) target = tail;
   for (const line of linesOfLive(pieces)) {
     if (line.key === "live") {
       seal();
       tail.push(line as ChatLine);
+    } else if (line.kind === "reasoning") {
+      const prefix = line.segmentId ?? "live";
+      let idx = line.segmentId ? (savedReasoningBySegment.get(line.segmentId) ?? 0) : 0;
+      let candidate = `${prefix}:reasoning:${idx}`;
+      while (seenReasoningKeys.has(candidate)) candidate = `${prefix}:reasoning:${++idx}`;
+      if (line.segmentId) savedReasoningBySegment.set(line.segmentId, idx + 1);
+      seenReasoningKeys.add(candidate);
+      addLine({ key: candidate, kind: "reasoning", text: line.text, durationMs: null, live: true }, false);
     } else addLine(line, false);
   }
+  const observed = observations.reduce<LivePiece | undefined>((last, piece) => !last || (piece.order ?? 0) >= (last.order ?? 0) ? piece : last, undefined);
+  if (observed) latest = "step" in observed ? { kind: "step", step: observed.step } : "reasoning" in observed ? { kind: "thinking", text: observed.reasoning.text } : { kind: "responding" };
   seal(true);
   const durations = stretch.turns.flatMap(({ turn }) => (typeof turn.duration_ms === "number" && isSegment(turn) ? [turn.duration_ms] : []));
-  const run: WorkRun = { key: stretch.key, at: stretch.at, live: open, steps, items: itemsOf(flow), durationMs: durations.length ? durations.reduce((a, b) => a + b, 0) : null };
+  const run: WorkRun = { key: stretch.key, at: stretch.at, live: open, steps, latest, reasoning, items: itemsOf(flow), durationMs: durations.length ? durations.reduce((a, b) => a + b, 0) : null };
   return { lines, tail, run };
 }
 
@@ -451,6 +455,8 @@ const sealedOf = new WeakMap<readonly Turn[], Sealed>();
  * primer turno en la transcripción entera; identifica a los turnos sin `id` entre páginas.
  */
 export function workRuns(turns: readonly Turn[], live: readonly LivePiece[], running: boolean, imagesOf: (turn: Turn) => string[] = () => [], base = 0): WorkThread {
+  // La caché `sealedOf` vive sobre el arreglo `turns` original: superponer deltas
+  // solo en el último tramo conserva O(1) para toda la historia anterior.
   let sealed = sealedOf.get(turns);
   if (!sealed) {
     const stretches = stretchesOf(turns, base);
@@ -458,7 +464,21 @@ export function workRuns(turns: readonly Turn[], live: readonly LivePiece[], run
     sealed = { lines: done.flatMap((d) => d.lines), runs: done.map((d) => d.run), last: stretches.at(-1) ?? null };
     sealedOf.set(turns, sealed);
   }
-  const last = deriveRun(sealed.last ?? { key: "start", at: null, turns: [] }, live, running, imagesOf);
+  const observations = live;
+  let activeStretch: Stretch = sealed.last ?? { key: "start", at: null, turns: [] };
+  let activeLive = live;
+  if (live.length && activeStretch.turns.length) {
+    const stretchTurns = activeStretch.turns.map((entry) => entry.turn);
+    const overlaid = overlaySavedActivity(stretchTurns, live);
+    if (overlaid.turns !== stretchTurns) {
+      activeStretch = {
+        ...activeStretch,
+        turns: activeStretch.turns.map((entry, idx) => ({ ...entry, turn: overlaid.turns[idx] })),
+      };
+      activeLive = overlaid.live;
+    }
+  }
+  const last = deriveRun(activeStretch, activeLive, running, imagesOf, observations);
   const empty = !sealed.last && !live.length && !running;
   return { lines: [...sealed.lines, ...last.lines], live: last.tail, runs: empty ? sealed.runs : [...sealed.runs, last.run] };
 }

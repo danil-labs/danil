@@ -77,7 +77,6 @@ sends).
 | `mount-workspaces` | `scripts/guards/mount-workspaces.mjs` | Same harness: workspace column, title bar, finishing a task, local links and first-run setup. |
 | `mount-permissions` | `scripts/guards/mount-permissions.mjs` | Same harness: live questions, newborn tasks and permission choices. |
 | `mount-content` | `scripts/guards/mount-content.mjs` | Same harness: chat prose and diagrams, background child tasks, a rejected first turn and updates. |
-| `mount-spaces` | `scripts/guards/mount-spaces.mjs` | Same harness: the window's spaces with the rail grouped by folder. |
 | `storage-refresh` | `tests/unit/storage-refresh.test.ts` | Refresh batching, stale responses and workspace switches. |
 | `open-task-cost` | `tests/perf/open-task-cost.mjs` | Nodes, mutations, IPC calls and IPC bytes when opening a 480-turn thread. The ceiling only goes down. |
 | `reread-thread` | `tests/perf/reread-thread.mjs` | Unmounts when re-reading an unchanged thread, with a new turn and during refreshes. The ceiling only goes down. |

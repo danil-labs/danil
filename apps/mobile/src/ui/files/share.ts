@@ -1,29 +1,38 @@
-import { Directory, File, Paths } from "expo-file-system";
-import * as Sharing from "expo-sharing";
-import { Platform } from "react-native";
-
-/** Lo que llegó de la máquina se guarda o se manda con la hoja de compartir del sistema. */
+/** En el navegador se puede guardar o compartir lo que llegó de la máquina. */
 export const CAN_SAVE = true;
 
 /**
- * Escribe los bytes en la caché con su nombre y abre la hoja del sistema
- * («Guardar en Archivos» en iOS; Drive, Descargas u otra app en Android).
+ * La hoja de compartir del sistema si el navegador sabe mandar archivos (Safari
+ * y Chrome en el teléfono); si no, una descarga.
  */
 export async function saveFile(name: string, bytes: Uint8Array, mime: string) {
-  if (!(await Sharing.isAvailableAsync())) throw new Error("sharing_unavailable");
-  // La copia anterior se borra ahora y no al cerrar la hoja: en Android la otra app puede seguir leyéndola.
-  const root = new Directory(Paths.cache, "shared");
-  try {
-    if (root.exists) root.delete();
-  } catch {
-    // La caché la limpia el sistema.
+  const file = new File([bytes as BlobPart], name, { type: mime });
+  if (typeof navigator.canShare === "function" && navigator.canShare({ files: [file] })) {
+    try {
+      await navigator.share({ files: [file], title: name });
+      return;
+    } catch (error) {
+      // Cerrar la hoja no es un fallo; otro error cae a la descarga.
+      if (error instanceof DOMException && error.name === "AbortError") return;
+    }
   }
-  // Una carpeta por archivo: el nombre queda tal cual.
-  const folder = new Directory(root, `${Date.now()}`);
-  folder.create({ intermediates: true, idempotent: true });
-  const file = new File(folder, name.replace(/[/\\]/g, "_") || "file");
-  file.create({ overwrite: true });
-  await file.write(bytes);
-  // En iOS `mimeType` añade una extensión al nombre; el nombre ya la trae.
-  await Sharing.shareAsync(file.uri, Platform.OS === "android" ? { mimeType: mime, dialogTitle: name } : undefined);
+  const url = URL.createObjectURL(file);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = name;
+  document.body.append(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 30_000);
+}
+
+/** Lo grande, desde la URL GET de S3 (`Content-Disposition: attachment`): el navegador lo guarda. */
+export async function saveUrl(url: string, name: string) {
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = name;
+  a.rel = "noopener";
+  document.body.append(a);
+  a.click();
+  a.remove();
 }

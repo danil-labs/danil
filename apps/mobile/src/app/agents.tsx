@@ -1,23 +1,25 @@
 import { dockStatusText, orderDockAgents } from "@terminus/tasks";
 import { router } from "expo-router";
 import { useState } from "react";
-import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
-import { lang, t, w } from "../lib/i18n";
+import { ScrollView, StyleSheet, Text, View } from "react-native";
+import { lang, t } from "../lib/i18n";
+import { agentDisplayName, agentLevelText, agentListKey, agentPendingText } from "../lib/accountAgents";
 import { useWorkspaces } from "../lib/workspaces";
 import { AgentAvatar } from "../ui/AgentAvatar";
 import { SheetTitle } from "../ui/components";
+import { Icon } from "../ui/Icon";
 import { matches, NoMatch, SearchField } from "../ui/Search";
 import { SidebarCard } from "../ui/SidebarCard";
 import { useTheme } from "../ui/theme";
 
-/** «Ver todos» del dock: cada agente como `SidebarCard` estilo Orca, con chat y tareas. */
+/** «Ver todos» de Danil Bots: cada bot como `SidebarCard` para abrir su conversación. */
 export default function Agents() {
   const theme = useTheme();
-  const { current, snapshot, view, setView } = useWorkspaces();
+  const { current, snapshot } = useWorkspaces();
   const [query, setQuery] = useState("");
-  const label = (a: { name: string; displayName?: string | null }) => a.displayName || a.name;
+  const label = (a: { name: string; displayName?: string | null; package?: string | null }) => agentDisplayName(a);
   const agents = orderDockAgents(
-    (snapshot?.agents ?? []).filter((a) => a.workspace),
+    snapshot?.agents ?? [],
     label,
   ).filter((a) => matches(query, label(a), a.name, a.description));
 
@@ -27,13 +29,16 @@ export default function Agents() {
       keyboardShouldPersistTaps="handled"
       contentContainerStyle={styles.content}
     >
-      <SheetTitle>{w("shell.agent_dock.title")}</SheetTitle>
-      <SearchField testID="agents-search" value={query} onChange={setQuery} placeholder={t("search.agents")} />
+      <SheetTitle>{t("drawer.bots")}</SheetTitle>
+      <SearchField testID="agents-search" value={query} onChange={setQuery} placeholder={t("search.bots")} />
       {query.trim() && !agents.length ? <NoMatch /> : null}
+      {!query.trim() && !agents.length ? (
+        <Text testID="agents-empty" style={[styles.empty, { color: theme.textMuted }]}>{t("drawer.bots_empty")}</Text>
+      ) : null}
       <View style={styles.list}>
         {agents.map((agent) => (
           <SidebarCard
-            key={agent.name}
+            key={agentListKey(agent)}
             testID={`agents-${agent.name}`}
             leading={
               <View style={[styles.avatarBox, { backgroundColor: theme.surface, borderColor: theme.border }]}>
@@ -44,25 +49,14 @@ export default function Agents() {
               </View>
             }
             title={label(agent)}
-            subtitle={agent.description?.trim() || dockStatusText(lang, agent)}
+            subtitle={[agentLevelText(agent), agentPendingText(agent) || agent.description?.trim() || dockStatusText(lang, agent)].filter(Boolean).join(" · ")}
             onPress={() => {
               router.back();
               if (current) {
                 router.push({ pathname: "/agent/[workspace]/[name]", params: { workspace: current.id, name: agent.name } });
               }
             }}
-            trailing={
-              <Pressable
-                hitSlop={8}
-                onPress={(e) => {
-                  e.stopPropagation?.();
-                  setView({ ...view, agent: agent.name });
-                  router.back();
-                }}
-              >
-                <Text style={{ color: theme.primary, fontWeight: "600" }}>{w("shell.agent_dock.see_tasks")}</Text>
-              </Pressable>
-            }
+            trailing={<Icon name="chevron-right" size={16} color={theme.textMuted} />}
           />
         ))}
       </View>
@@ -71,6 +65,7 @@ export default function Agents() {
 }
 
 const styles = StyleSheet.create({
+  empty: { fontSize: 15, textAlign: "center", paddingVertical: 24 },
   content: {
     paddingVertical: 8,
     paddingBottom: 24,

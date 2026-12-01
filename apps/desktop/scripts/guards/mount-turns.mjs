@@ -2,7 +2,7 @@
 /** Lanzar y seguir un turno: rama base, estado autoritativo, respuestas en vuelo e historia. */
 import assert from "node:assert/strict";
 import { sleep } from "../../tests/helpers/jsdom-app.mjs";
-import { TASK_AFTER_QUEUE, RESPONSES, boot, bootByFolder, keepActiveView } from "../../tests/helpers/mount-guard.mjs";
+import { TASK_AFTER_QUEUE, RESPONSES, boot, bootByFolder } from "../../tests/helpers/mount-guard.mjs";
 
 const branchSubmissions = [];
 let finishBranchRefresh;
@@ -596,8 +596,6 @@ await sleep(150);
 assert.equal(historyApp.commands.includes("list_archived"), false, "la ventana no pide las archivadas por proyecto");
 assert.equal(historyApp.commands.includes("list_sessions"), false, "la ventana no pide la lista completa");
 assert.deepEqual(historyApp.failures, []);
-const tabOfTitle = (app, titleText) => [...app.w.document.querySelectorAll(':is([role="tab"], [data-preview-header] [role="button"])')].find((tab) => tab.textContent?.includes(titleText));
-
 let archivedOnDisk = false;
 const liveQuestion = { ...TASK_AFTER_QUEUE.list_live_sessions[0], archived: false };
 const archiveApp = await boot("listo", "archivar-cierra", {
@@ -607,17 +605,15 @@ const archiveApp = await boot("listo", "archivar-cierra", {
     { ...liveQuestion, id: "s2", title: "Segunda tarea" },
   ],
 });
+const activeRailTask = () => archiveApp.w.document.querySelector('[data-sesion][aria-current="true"]')?.getAttribute("data-sesion") ?? null;
 archiveApp.w.document.querySelector('[data-sesion="s1"]').click();
 await sleep(150);
-keepActiveView(archiveApp);
-archiveApp.w.document.querySelector('[data-sesion="s2"]').click();
-await sleep(150);
-assert.ok(tabOfTitle(archiveApp, "Una tarea"));
+assert.equal(activeRailTask(), "s1");
 archivedOnDisk = true;
 archiveApp.emit("session", { project: "", session: "s1", workspace: "w" });
 await sleep(500);
-assert.equal(tabOfTitle(archiveApp, "Una tarea"), undefined, "archivar una tarea viva cierra su pestaña");
-assert.ok(tabOfTitle(archiveApp, "Segunda tarea"), "la otra pestaña sigue");
+assert.equal(activeRailTask(), null, "archivar la tarea activa la deja en borrador");
+assert.ok(archiveApp.w.document.querySelector('[data-sesion="s2"]'), "la otra tarea sigue en el riel");
 assert.equal(archiveApp.commands.includes("list_sessions"), false);
 assert.deepEqual(archiveApp.failures, []);
 const removedFromMenu = new Set();

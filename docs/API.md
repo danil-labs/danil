@@ -30,6 +30,7 @@ reexportación para `apps/mobile` y pruebas heredadas.
 | `cancelEdgeWrites()` aborta las escrituras en curso al cambiar de organización o workspace. | `src/client.ts:25-28`; lo llaman `selectOrganization` (`src/identity.ts:28-29`) y `selectWorkspace` (`src/workspaces.ts:68-69`) |
 | Web: `platformFetch` añade `X-Danil-Session` (el grupo activo, `setEdgeContext`) a toda ruta `/v1/` con organización. | `src/client.ts:142-164` |
 | Rutas sin organización (no llevan `X-Danil-Session`). | `contextFree`, `src/client.ts:131-139` |
+| Subidas de archivos de tareas (`/v1/workspaces/{id}/uploads…`): el transporte añade `X-Danil-Workspace` con el id de la ruta, para que el encabezado nunca contradiga la ruta. Web: `uploadWorkspaceOf` (`src/uploads.ts`) en `packages/session/src/web-session-contexts.ts`; Desk: `upload_workspace` en Rust (`apps/desktop/src-tauri/src/extracted/desk_auth/session.rs`). | #1322 (`6761f6ea`) |
 | Web (cookie + CSRF): `edgeTransport` usa `credentials: "include"` y pide `X-CSRF-Token` a `identity/csrf` antes de cada escritura; `edgeIdentity` expone `loginUrl`, `me` y `logout`. | `src/edge.ts:35-69`, `:96-115` |
 | Lectura compartida: una lectura en curso, o de hace menos de 3 s, sirve a todos; un fallo no se guarda; `invalidate()` tras escribir. | `src/shared-read.ts` (`SHARED_READ_FRESH_MS`, `sharedRead`, `sharedReads`) |
 | Idempotencia: `newIdempotencyKey()` genera una llave (`crypto.randomUUID()`) por operación lógica y `withIdempotencyKey(headers, key?)` pone `Idempotency-Key` salvo que ya venga (sin distinguir mayúsculas). | `src/idempotency.ts:7`, `:10-12` |
@@ -52,6 +53,22 @@ importan los módulos de dominio desde `queries/` (R12 = 0).
 | `GET /v1/identity/sessions/catalog` | `fetchSessionsCatalog` (por `danil_edge_fetch`) | `src/identity.ts`: 95-102 |
 | `GET /v1/identity/csrf`, `GET /v1/identity/login`, `GET /v1/identity/me`, `POST /v1/identity/logout` | `edgeTransport` (`mutation`), `edgeIdentity` (`loginUrl`, `me`, `logout`) | `src/edge.ts`: 62-67, 96-115 |
 
+#### Compra y bienvenida (`src/plan-onboarding.ts`, `src/identity.ts`)
+
+Rutas que consume el flujo de planes (2026-11-30). Las de identity las construye Billing (Neon) y **todavía pueden
+no existir**: el cliente tolera 404/501/503 y la red (regla 10) y el front funciona sin ellas.
+
+| Método y ruta | Función | Estado | Tolerancia |
+|---|---|---|---|
+| `POST /v1/identity/organizations/{org}/name` `{ name }` + `Idempotency-Key` → `200 { organization: { id, name } }` | `planOnboarding().renameOrganization` (`src/plan-onboarding.ts`) | Propuesto (Billing) | `null` si no existe: la organización queda con el nombre provisional «Nueva organización» |
+| `GET /v1/identity/me` → `welcome_seen_at: string \| null` (opcional) | `me` (`src/identity.ts`) | Propuesto (Billing) | Sin el campo, la guía se recuerda en `localStorage` por persona |
+| `POST /v1/identity/me/welcome` + `Idempotency-Key` → `200 { welcome_seen_at }` | `postWelcomeSeen` (`src/identity.ts`) | Propuesto (Billing) | Se reintenta en la siguiente carga; nunca bloquea |
+| `GET /v1/workspaces` | `planOnboarding().workspaces` | Construido | `null` con 403 (organización recién comprada sin membresía), 404/501/503 o la red |
+| `POST /v1/workspaces` `{ name, placement: { kind: "organization_machine" } }` + `Idempotency-Key` | `planOnboarding().createWorkspace` | Construido para `desk`/`harness_bff`; `web_cookie` pedido a workspaces | Error → «No pudimos crear el workspace todavía», con reintento |
+
+El checkout de Team (`POST /v1/billing/checkout-sessions`, `intent: "new_organization"`) manda el nombre provisional
+`PROVISIONAL_ORGANIZATION_NAME` (`packages/session/src/organization-naming.ts`); el real se pide después de pagar.
+
 `SESSION_ROUTES` (`src/identity.ts:105-110`) y `SHARED_SESSION_READS` (`src/identity.ts:113`: `me` y
 `sessions/catalog`) marcan qué rutas no son de una organización y cuáles se comparten en una carga.
 El selector tolerante de organización vive en `src/organizations.ts` (`createOrganizationSelection`,
@@ -69,6 +86,114 @@ El selector tolerante de organización vive en `src/organizations.ts` (`createOr
 | `/v1/workspaces/{workspace}/{kind}` (logo, fondo) | `workspaceAssetPath` (contrato `WorkspaceAssetsSource` en `src/workspace-assets.ts`) | `src/workspaces.ts`: 63 |
 | `GET` · `POST /v1/workspaces/{workspace}/spaces` | `workspaceSpacesClient`, `workspaceSpacesForEngine`, `readContextSpaces` | `src/workspace-spaces.ts`: 38-54, 57-88 |
 | `PATCH /v1/workspaces/{id}` (`settings.space_order`) | `createSpaceOrderSource` (`spaceOrder`, `arrangeSpaces`) | `src/space-order.ts`: 9-29, 32-63 |
+| `GET /v1/workspaces/{agents_workspace}/agents/files` | `workspaceAgentsFiles` (`{ commit, files: [{ path, oid, mode }] }`) | `src/workspace-agents.ts` |
+| `GET /v1/workspaces/{agents_workspace}/agents/file?path=` | `readWorkspaceAgentsFile` (base64 → UTF-8; `404 not_found` = `missing`) | `src/workspace-agents.ts` |
+| `POST /v1/workspaces/{agents_workspace}/agents/seed` (owner/admin) | `seedWorkspaceAgents(send, context, workspace, key, template)` (`{ template: "business" }` → `{ status: seeded \| already_populated \| template_empty, commit, files_seeded, template_repo }`; `key` es la `Idempotency-Key` del intento). Aditiva (`danil-contracts` `platform/workspace-agents-v1`): agrega lo que falta sin pisar agentes propios | `src/workspace-agents.ts` |
+
+`src/workspace-agents.ts` (`platform/workspace-agents-v1`, `workspaces` `src/workspace-agents-routes.ts`) no reintenta:
+contesta `not_yet` ante 404 `route_not_found`, 429, 501, 502, 503, 504 o sin red. Quien llama reintenta con
+`agentPackagesController` (`packages/features/settings/src/queries/agent-packages-controller.ts`). Hay **un solo
+estado por (contexto, workspace)** (`acquireAgentPackages`, con contador de referencias) y lo comparten sus
+consumidores: en la ventana, el riel «Tus agentes» (`packages/shell/src/shell/sidebar-dock.ts`) y Configuración ›
+Agentes (`queries/agent-packages-store.ts`); en `/m`, el proveedor de workspaces y la pantalla de paquetes
+(`apps/mobile/src/lib/accountAgents.ts` y `apps/mobile/src/app/agent-packages/[workspace].tsx`, por la entrada sin
+framework `packages/features/settings/src/agent-packages.ts`):
+
+- las lecturas, con espera creciente y sin tope (regla 10); un `.agents/paquetes.json` listado que no se pudo leer es
+  `not_yet`, no «sin manifiesto»;
+- la siembra, hasta `SEED_ATTEMPTS` (4) veces con **la misma** `Idempotency-Key`; después muestra el error y un
+  reintento manual, que es un intento nuevo con otra clave;
+- `already_populated` (el paquete ya consta en `.agents/paquetes.json`, o el manifiesto está dañado) relee el árbol:
+  si el paquete se detecta (incluida una respuesta perdida de nuestra siembra) queda instalado, y solo si no,
+  `manifest_broken` («faltan sus archivos, pide a soporte que lo repare»);
+- las descripciones de `agent.md` se leen al abrir «Ver detalle», no al abrir la pestaña.
+
+**Niveles de agentes y alcance por contexto** (Alejandro, 2026-11-30; `terminus-workspace`
+`docs/decisions/2026-11-30-agent-levels-precedence.md`): `repo`, `project` y `workspace` son el mismo tipo de agente.
+Funcionan como las skills: no hay agentes globales y el alcance lo da el **contexto de la tarea**. Sin proyecto
+(tarea de workspace) solo se ven los del workspace; con proyecto, los de ese proyecto (su repo `.agents/` y su
+instalación de proyecto) más los del workspace, y la precedencia repo > proyecto > workspace aplica solo dentro de
+ese contexto: un agente del repo de la carpeta A nunca tapa ni afecta a la carpeta B. El paquete Business es del
+workspace y nunca de un proyecto (una copia en el repo de una carpeta es de esa carpeta, sin la marca del paquete).
+Una sola resolución, `resolveAgentsInContext(listed, account, { project? })` (`model/agent-packages.ts`), recibe lo
+que lista la máquina (una entrada por nivel, carpeta y nombre) y los agentes del repo `.agents/` de la cuenta
+(`files`, nivel `workspace`) que aún no sincronizó («Llega a la máquina en su próxima sincronización»), y devuelve
+los visibles en ese contexto con su nivel y, en `alsoIn`, los que tapan («También definido en Workspace (Danil
+Business), tapado por Repo»). La usan «Tus agentes» de la ventana y la web (contexto: la carpeta activa), «Agentes
+del workspace» de Configuración (contexto sin proyecto: solo nivel workspace, paquete incluido) y `/m` (la lista y
+el detalle sin carpeta; el compositor con la carpeta elegida). `shadowed_by` del motor manda solo si el nivel que
+tapa está en el mismo contexto. El nivel sale de `level` del motor (contrato propuesto; `origin` ya es la ruta de la
+declaración y no se reinterpreta); sin él, de `own_scope` (`null` explícito o el catálogo `repository` = repo; uno de
+proyecto es del proyecto de `own_scope.id`); un alcance desconocido no lleva etiqueta y no gana. La precedencia
+en el front (`resolveLevels`, `rank`, `best`) es un puente mientras el motor no resuelva `list_agents {project}`
+así (y sin proyecto devuelva solo el nivel workspace): cuando lo haga (Ola 2), se borran y el front solo pinta lo
+que manda el motor. Hasta entonces el riel lee `list_agents` de todas las carpetas porque el estado de un agente
+del workspace suma las carpetas donde gana; con el estado por agente del motor, leerá solo la carpeta activa y el
+workspace.
+
+El paquete lo instala cualquier owner o admin del workspace en cualquier plan; la edición Business solo lo trae
+instalado de entrada. El rol sale de la fila del catálogo del riel (`sessionWorkspaceCatalog`, ya tipado con `role`);
+en la web, cuyo catálogo de sesiones no trae `role`, se lee `GET /v1/workspaces` una vez por contexto y se guarda
+(respaldo transitorio hasta que `GET /v1/identity/sessions/catalog` traiga `role`). Si esa lectura falla, el rol es
+desconocido (`role_unknown`, botón deshabilitado), nunca el de la organización. `/m` entra en la feature solo por
+`src/agent-packages.ts`, y su grafo no carga framework (`tests/unit/agent-packages-entry.test.mjs`). `agents_workspace` es el id del workspace en el motor (o su `accounts.id`).
+
+Desk las admite en su lista cerrada (`apps/desktop/src-tauri/src/extracted/desk_auth/session.rs`, `allowed` y
+`agents_file_query`): `file?path=` se decodifica una vez y se rechaza si queda un `%` (doble codificación), un NUL o
+una `\`, si el primer segmento no es `.agents` o si hay un segmento vacío, `.` o `..`. `workspaces` valida la misma
+ruta por su cuenta (`src/workspace-agents.ts`, `agentsPathFrom`).
+
+#### Subidas de archivos de tareas (`src/uploads.ts`, `src/multipartUpload.ts`, `src/partsDownload.ts`)
+
+Contrato `terminus-workspace` `docs/plans/2026-11-29-archivos-sin-limite.md` (#1322 `6761f6ea`, #1324
+`303d48a3`, #1326 `9df3cc2f`, #1328 `a2ffc24f`, #1337 `f313363a`). Los archivos de las tareas **no tienen tope
+de tamaño**: solo cuenta la cuota de disco del plan. Por el borde solo pasan JSON pequeños; los bytes van
+directo a S3 con URL prefirmadas, que nunca se registran (llevan firma).
+
+| Método y ruta | Función de `uploadsClient(send, workspace)` | Qué entiende |
+|---|---|---|
+| `POST /v1/workspaces/{id}/uploads` `{ name, size, content_type? }` | `create` → `Upload` (`id`, `part_size`, `part_count`, `expires_at`) | Reintenta 404, 429, 501 y 503 con **cualquier** `code` y la misma `Idempotency-Key` hasta `createBudgetMs` (20 s); si se agota, `UploadsUnavailable` (aviso, no error, regla 10). |
+| `POST /v1/workspaces/{id}/uploads/{upload}/parts` `{ part_numbers }` | `parts` → `[{ part_number, url, expires_at }]` | Solo acepta URL `https://`. |
+| `GET /v1/workspaces/{id}/uploads/{upload}` | `status` → `{ upload, parts }` | `null` si la subida venció o se abortó (404). |
+| `POST /v1/workspaces/{id}/uploads/{upload}/complete` | `complete` → `{ name, size, url, expires_at }` (URL GET) | `409 upload_incomplete` lanza `UploadIncomplete` con `missing`. |
+| `DELETE /v1/workspaces/{id}/uploads/{upload}` | `abort` | Sin reintento; un fallo se ignora. |
+
+- `{id}` es el id de cuenta del workspace (decimal, `ACCOUNT_ID`); `accountWorkspaceOf(context, engineWorkspace)`
+  lo saca de `sessionWorkspaceCatalog`. `{upload}` es opaco (`[A-Za-z0-9_-]`, hasta 8192, #1324).
+  `isUploadRoute(method, path)` describe las cinco rutas y `edgeUploadSend(context)` es el transporte por
+  `edgeFetch` (web y Desk, por `danil_edge_fetch`).
+- Desk las admite en su lista cerrada (`apps/desktop/src-tauri/src/extracted/desk_auth/session.rs`, `allowed`:
+  `numeric_id` y `upload_id`).
+- `putUploadPart(url, blob, onProgress, signal)` sube una parte desde el navegador con `XMLHttpRequest` (por el
+  progreso) y devuelve el `ETag`; un 403 de S3 es `PartPutFailure.expired` (URL vencida).
+- `uploadMultipart(file, workspace, ports, options)` (`src/multipartUpload.ts`, movido de `features/chat` en #1337;
+  `packages/features/chat/src/model/multipartUpload.ts` solo lo reexporta): 4 partes a la vez, 5 reintentos por parte
+  con espera creciente, URL nueva sin gastar reintento si vence, y reanudación por `resumeKey` (workspace, tamaño,
+  `lastModified` y nombre) con lo que diga `status`. Nunca lee el archivo entero (`slice()` por parte). Cancelar
+  aborta la subida en el servidor.
+- `fetchToMachine(file, project, ports)` pide al motor de la tarea que baje la URL GET a `<workspace>/attachments/`
+  (`attachment_fetch_start`, `…_status` cada 700 ms, `…_cancel`; extensión `attachment_url_v1`) y devuelve la ruta.
+  `FetchFailure.detail` es el del motor: `disk_quota_exceeded` se muestra como «cuota de disco»
+  (`chat.attachments.disk_full`, `packages/features/chat/src/queries/largeAttachments.ts`), nunca como «archivo
+  demasiado grande».
+- Descargas sin tope (`src/partsDownload.ts`, #1337): `uploadFromEngine(file, workspace, api, upload)` usa el mismo
+  `uploadMultipart`, pero el `PUT` de cada parte lo hace el motor de la máquina de la tarea (`enginePut`: orden
+  `artifact_upload_part` o `tree_upload_part`, extensión `download_url_v1`, `DOWNLOAD_URL_FEATURE`) y quien mira
+  baja de la URL GET de `complete`. `file_changed`, `range_out_of_file` y `url_not_allowed` no se reintentan; si falla,
+  la subida se aborta. La orquestación está en `packages/host/src/large-download.ts` (`downloadThroughMachine`,
+  `saveFromUrl`: `<a download>` en web y `/m`, `open_external` en Desk) y `packages/host/src/tree-download.ts`.
+
+Cuándo se usa cada camino:
+
+| Qué | Hasta aquí, como antes | Arriba (o de otro tipo) | Dónde |
+|---|---|---|---|
+| Adjuntar desde el navegador | ≤ 11 MiB (`MAX_UPLOAD_BYTES`) y de un tipo admitido: `guardar_adjunto` | Por partes a S3 y `attachment_fetch_*`, si la máquina anuncia `attachment_url_v1`; si no, aviso «se está actualizando» por archivo | `packages/features/chat/src/model/attachmentRoute.ts` (`caminoDeArchivo`); en `/m`, `apps/mobile/src/lib/largeAttachments.ts` (#1328) |
+| Descargar un artefacto de otra máquina o de la web | ≤ 256 MiB (`IN_MEMORY_DOWNLOAD_BYTES`): `artifact_read_part` en memoria | `artifact_upload_part` por S3 | `packages/features/artifacts/src/model/download.ts`, `screens/PreviewActions.ts` |
+| Descargar un archivo del árbol | ≤ 200 MiB (`MAX_TREE_FILE_BYTES`, `packages/engine-client/src/treeParts.ts`): `tree_read_part` | `tree_upload_part` por S3 (tras `tree_file_too_large`) | `packages/host/src/tree-download.ts` (`descargar`), visor de `features/code` y `features/viewers` |
+
+Sin `download_url_v1`, la descarga grande dice que la máquina se está actualizando
+(`LargeDownloadError("download_machine_updating")`): `engineUploadsParts` lo sabe mandando la orden con una URL
+que ningún motor acepta, sin mover bytes.
 
 #### machines (`src/machines.ts`, `src/capabilities.ts`)
 
@@ -96,18 +221,25 @@ La lista compartida por contexto vive en `packages/features/machines/src/queries
 
 | Método y ruta | Función | Línea |
 |---|---|---|
-| `GET /v1/credits/balance` | `readCreditsBalance` (Desk), `billingV2().balance`, `scopedCreditsRead` (web, por contexto, 30 s, exige el eco `X-Danil-Session-Applied[-Org]`) | `src/treasury.ts`: 18, 21, 70-74, 110-127 |
-| `GET /v1/billing/catalog` | `billingV2().catalog` | `src/treasury.ts`: 64 |
-| `GET /v1/billing/organization` | `billingV2().organization` | `src/treasury.ts`: 65-69 |
-| `GET /v1/credits/transactions[?cursor=]` | `billingV2().transactions` | `src/treasury.ts`: 75 |
-| `POST /v1/billing/checkout-sessions` | `checkout` (`intent: "upgrade"`), `createOrganization` (`intent: "new_organization"`) | `src/treasury.ts`: 76-82 |
-| `GET /v1/billing/checkout-sessions/{id}` | `checkoutStatus` | `src/treasury.ts`: 83-87 |
-| `POST /v1/credits/purchases` · `GET /v1/credits/purchases/{id}` | `purchase`, `purchaseStatus` | `src/treasury.ts`: 88-93 |
-| `POST /v1/billing/portal-sessions` | `portal` | `src/treasury.ts`: 94 |
+| `GET /v1/credits/balance` | `readCreditsBalance` (Desk), `billingV2().balance`, `scopedCreditsRead` (web, por contexto, 30 s, exige el eco `X-Danil-Session-Applied[-Org]`) | `src/treasury.ts`: 20, 23, 72-76, 112-129 |
+| `GET /v1/billing/catalog` | `billingV2().catalog` | `src/treasury.ts`: 66 |
+| `GET /v1/billing/organization` | `billingV2().organization` | `src/treasury.ts`: 67-71 |
+| `GET /v1/credits/transactions[?cursor=]` | `billingV2().transactions` | `src/treasury.ts`: 77 |
+| `POST /v1/billing/checkout-sessions` | `checkout` (`intent: "upgrade"`), `createOrganization` (`intent: "new_organization"`, D-P15) | `src/treasury.ts`: 78-84 |
+| `GET /v1/billing/checkout-sessions/{id}` | `checkoutStatus` | `src/treasury.ts`: 85-89 |
+| `POST /v1/credits/purchases` · `GET /v1/credits/purchases/{id}` | `purchase`, `purchaseStatus` | `src/treasury.ts`: 90-95 |
+| `POST /v1/billing/portal-sessions` | `portal` | `src/treasury.ts`: 96 |
 
 Las respuestas se validan con `zod` comprobado contra `src/generated/billing.ts` mediante `fits<C>()`
-(`src/treasury.ts:30-44`). `billingV2` añade `/v1/` e `Idempotency-Key` en cada escritura (`:59-61`).
-El estado de retorno web de `/billing` vive en `src/billing-route.ts`.
+(`src/treasury.ts:25-46`). `billingV2` añade `/v1/` e `Idempotency-Key` en cada escritura (`:61-63`).
+Lo que la página de planes solo muestra (`seats_included`, `included_credits`, `resource_spec.ram_mib`) se lee
+con `catch`: un valor raro lo oculta de la tarjeta y nunca tumba el catálogo (#1331 `06c03e0f`, `:42`).
+El estado de retorno web de `/billing` vive en `src/billing-route.ts`; la página, en
+`packages/session/src/BillingPageView.tsx` y `BillingPlan.tsx`. Un fallo del checkout se traduce por el `code` del
+borde o de treasury (`CODE_MESSAGES` en `packages/session/src/BillingPlan.tsx`: `invalid_session`,
+`billing_unavailable`, `organization_reservation_limit_reached`, `idempotency_key_reused`,
+`subscription_already_active`, `catalog_version_stale`, `plan_not_sellable`…) y, si no lo reconoce, por el estado
+HTTP (401 sesión, 403 sin permiso, 429, ≥ 500, `TypeError` = sin red); el genérico queda al final (#1334 `4bc2a9b7`).
 
 #### idempotency (`src/idempotency.ts`)
 
@@ -143,7 +275,7 @@ Las cuatro escrituras (`PUT`, los dos `DELETE` y `POST …/restore`) mandan la c
 
 | Módulo | Rutas o contrato |
 |---|---|
-| `src/github.ts` | `GET`/`DELETE /v1/workspaces/{ws}/github`, `POST …/authorize`, `GET …/installations`, `PUT …/areas`, y `DELETE`/`POST …/restore` sobre `/v1/credentials/workspaces/{ws}/accounts/{cred}/machines/{machine}` (`:162-209`). |
+| `src/github.ts` | GitHub de la persona (`platform/credentials-v1`, sin workspace): `GET /v1/credentials/github` (estado plano), `POST /v1/credentials/github/authorize`, `GET /v1/credentials/github/installations` y `DELETE /v1/credentials/github`. |
 | `src/memory.ts` | `GET /v1/workspaces/{ws}/memory/{files,file,history,log}`, `PUT`/`DELETE …/file` (`:85-155`). |
 | `src/connections.ts` | `GET /v1/connections`, `GET /v1/connections/capabilities`, `GET`/`PATCH`/`DELETE /v1/connections/{id}`, `GET /v1/connections/{id}/audit` (`:45-86`, cliente MCP N1 `:122-309`). |
 | `src/audit-log.ts` | Contrato de lectura `AuditLogSource` (`AuditEntry`, `AuditActorType`) para `/admin`. |
@@ -158,7 +290,7 @@ reducen a:
 | Rutas | Archivos |
 |---|---|
 | `/v1/computers/{id}/session` (relay heredado, lista negra R8) | `packages/features/machines/src/model/relay-frames.ts:128` |
-| `/v1/identity/me` (vía `danil_edge_fetch`) | `packages/session/src/window-session.tsx:151`, `packages/shell/src/shell/account-move.ts` |
+| `/v1/identity/me` (vía `danil_edge_fetch`) | `packages/shell/src/web/window-session.tsx:164`, `packages/shell/src/shell/account-move.ts` |
 | `/v1/identity/*`, `/v1/workspaces/*` en la capa de sesión web | `packages/session/src/` (`web-session-contexts.ts`, `workspace-picker.ts`, `group-account.ts`, `group-promo.ts`, `organizations.ts`, `platform-session.ts`) |
 | `/v1/workspaces/preferences` | `packages/shell/src/shell/workspace-added-transport.ts` |
 
@@ -180,8 +312,9 @@ presencia de `orderDockAgents`; seleccionarlo otra vez muestra todos.
 La actividad corresponde al catálogo de la **carpeta activa**, que obtiene
 `sidebar-dock.ts` con `list_agents` y `watchHandlerStatuses`. No agrega agentes
 de carpetas o máquinas que no están en ese catálogo. La paginación y los filtros
-no añaden RPC ni sondeos. Los AstroAvatar conservan su identidad por nombre
-durante los refrescos; los indicadores de origen siguen montados al paginar.
+no añaden RPC ni sondeos. Los `AgentAvatar` conservan su ícono durante los
+refrescos: el `icon` que el motor devuelve para el agente (`extensions.danil.icon` de su
+`agent.json`) o el respaldo; nunca por paquete ni por nombre; los indicadores de origen siguen montados al paginar.
 No cambian el tema. El clic inicia la conversación existente; el menú contextual
 conserva tareas, perfil y acceso a la administración de agentes.
 
@@ -200,7 +333,7 @@ del backend correspondientes; este componente no sustituye ni simula esa API.
 
 La ruta por máquina (relay WebSocket y ticket) **no está en `engine-client`**: la arman
 `packages/features/machines/src/queries/router.ts` (con `context-router.ts`, `context-relay*.ts` y
-`relay.ts`) y `packages/session/src/window.tsx` sobre el núcleo de flota y relay en
+`relay.ts`) y `packages/shell/src/web/window.tsx` sobre el núcleo de flota y relay en
 `packages/features/machines/src/model/fleet/` y `packages/features/machines/src/queries/relay.ts`.
 
 Tras F4.4, `engine-client` ya no importa de `apps/desktop/src/lib/`: consume
@@ -210,19 +343,42 @@ Tras F4.4, `engine-client` ya no importa de `apps/desktop/src/lib/`: consume
 ### Contrato
 
 - El manifiesto del motor está en `apps/desktop/src-tauri/crates/engine-protocol/commands.json`
-  (`rpc_version` 1, 553 comandos y 37 eventos, `source_commit` b40d3499).
+  (`rpc_version` 1, 547 comandos y 36 eventos, `source_commit` b40d3499; SHA-256 `3aa165a2…`). `danil-engine`
+  `dev` `6709fdc6` retira `github_account_set_areas` y su huella es `bb3570fc…` (546 comandos): la copia de este
+  repo y `apps/desktop/seldon-runtime.lock` (motor `bc473ea8`, contrato `46798e86…`) no la recogen todavía.
 - `engine-client` **no se genera de él**: `invoke` recibe el nombre como `string` y el resultado como
   genérico. No hay `contract/`, `src/generated/` ni `CONTRACT_HASH`, y el R7 de `verify-front` pasa
   porque no encuentra `generated/contract.ts` (`scripts/verify-front/r7-r8.mjs`).
 - Cliente tipado y generado del manifiesto: **propuesta** (plan front-move 4.2).
 
+### Extensiones fuera de la huella
+
+Las órdenes aditivas del motor viven en `apps/desktop/src-tauri/crates/engine-protocol/extensions/*.json`
+(lista `EXTENSIONS` en `crates/engine-protocol/src/lib.rs`): no entran en el hash del contrato
+(`status.contract`), la ventana las despacha igual y, con un motor que no las conoce, la orden falla sola y la
+función se apaga. Las de archivos sin tope:
+
+| Extensión (`features`) | Órdenes | Qué hacen |
+|---|---|---|
+| `attachment_url_v1` (#1322, #1326) | `attachment_fetch_start { url, nombre, size?, project? }`, `attachment_fetch_status { id }`, `attachment_fetch_cancel { id }`, `attachment_upload_part { path, offset, length, url }` | El motor baja en segundo plano una URL GET prefirmada del bucket de subidas (`danil-task-uploads-*`) a `<workspace>/attachments/<id>/`, y sube un tramo de un archivo de su disco a una URL PUT prefirmada (Desk sube así sus adjuntos). Solo https a esos hosts, sin redirecciones; el único límite es el disco (`disk_quota_exceeded`). |
+| `download_url_v1` (#1337) | `artifact_upload_part { referencia, offset, length, url }`, `tree_upload_part { project, session, tree, path, offset, length, url, revision }` | El motor sube un tramo de una versión sellada de un artefacto o de un archivo del árbol directo a una URL PUT prefirmada del mismo bucket, en streaming y con 3 reintentos ante 5xx o cortes. Mismo filtro de hosts (`url_not_allowed`). |
+
+- Las seis están en la lista cerrada del teléfono y del relay (`APP_READS`, `packages/engine-client/src/commands.ts`);
+  las que usa `/m` están anotadas en `apps/mobile/docs/mobile.md`.
+- Los tres `*_upload_part` llevan el plazo largo de la flota, no el de una acción (`SLOW_ACTIONS` y `deadlineOf` en
+  `packages/features/machines/src/model/fleet/deadlines.ts`, usado por `fleet.ts`); `artifact_upload_part` y
+  `tree_upload_part` además son pasivos (`PASSIVE`: no encienden una VM apagada; fallan con `machine_off`).
+- Quien llama sabe si la máquina las tiene por `features` de la fila de máquina (`aceptaGrandes`,
+  `ATTACHMENT_URL_FEATURE`) o probando la orden (`engineUploadsParts`, `packages/host/src/large-download.ts`).
+
 ### Comandos por paquete
 
 Los nombres literales de `invoke("…")` en `src/` de cada paquete (sin tests), contados con
 `grep -rhoE '\binvoke(<[^>]*>)?\(\s*"[a-z_0-9]+"'`. Quedan fuera las llamadas con nombre en variable.
-En total son 409 nombres. 333 están en `commands.json` y 76 no aparecen ahí (por ejemplo `window_*`,
-`tray_*`, `launcher_*`, `wsl_*`, `guest_*`, `danil_edge_fetch`, `danil_sign_in*`, `task_lifecycle_*`).
-Clasificar esos 76 (comandos de la ventana Tauri o del motor sin manifiesto) está **pendiente**.
+En total son 409 nombres. 332 están en `commands.json` y 77 no aparecen ahí (por ejemplo `window_*`,
+`tray_*`, `launcher_*`, `wsl_*`, `guest_*`, `danil_edge_fetch`, `danil_sign_in*`, `task_lifecycle_*` y
+`set_agent_icon`, que el motor aún no publica: lo anuncia `agent_icon_v1`).
+Clasificar esos 77 (comandos de la ventana Tauri o del motor sin manifiesto) está **pendiente**.
 
 | Paquete | N | Comandos |
 |---|---|---|
@@ -232,8 +388,8 @@ Clasificar esos 76 (comandos de la ventana Tauri o del motor sin manifiesto) est
 | `features/composer` | 5 | `list_models`, `list_permission_modes`, `list_providers`, `list_slash_menu`, `list_surfaces` |
 | `features/machines` | 42 | `account_relay_token`, `danil_connect_status`, `danil_connected_status`, `danil_edge_fetch`, `danil_session_status`, `danil_sessions`, `danil_workspace_account`, `guest_call`, `guest_channels`, `guest_children`, `guest_copy_folder`, `guest_events`, `guest_remove`, `guest_start`, `guest_sync_spaces`, `list_activity`, `list_projects`, `list_spaces`, `list_workspaces`, `machine_list`, `open_external`, `read_activity`, `read_activity_log`, `remove_account`, `state_machines`, `work_cancel`, `work_export`, `work_import`, `work_key`, `work_read_part`, `work_status`, `work_write_part`, `wsl_catalog`, `wsl_connect`, `wsl_distro_user`, `wsl_enable`, `wsl_install`, `wsl_job_dismiss`, `wsl_job_pause`, `wsl_reboot`, `wsl_resume_forget`, `wsl_state` |
 | `features/onboarding` | 60 | `account_status`, `add_account`, `add_workspace`, `adopt_system_session`, `cancel_browser_login`, `cancel_google_drive_login`, `cancel_install`, `cancel_login`, `check_google_drive`, `connect_api_key`, `connect_git_host`, `connect_known_mcp`, `discard_account`, `disconnect_git_host`, `disconnect_google_drive`, `disconnect_known_mcp`, `finish_browser_login`, `finish_google_drive_login`, `google_drive_desktop_status`, `google_drive_status`, `install_gh`, `install_google_drive`, `install_google_drive_desktop`, `install_integration`, `install_provider`, `install_size`, `install_zotero`, `list_accounts`, `list_git_hosts`, `list_integrations`, `list_known_mcp`, `list_mcp_providers`, `list_providers`, `list_surfaces`, `list_system_sessions`, `list_workspaces`, `login_account`, `mcp_login`, `open_external`, `open_google_drive_desktop`, `open_zotero`, `provider_download_size`, `remove_account`, `rename_workspace`, `set_active_account`, `set_active_workspace`, `set_google_drive_desktop_use`, `set_integration_enabled`, `set_provider_consent`, `set_workspace_language`, `start_browser_login`, `start_google_drive_login`, `submit_login_code`, `sync_zotero_bibs`, `typst_live_stop`, `uninstall_integration`, `unlink_zotero_bib`, `workspaces_startup`, `zotero_bib_links`, `zotero_status` |
-| `features/projects` | 69 | `account_relay_token`, `add_repo_url`, `attach_known_source`, `attachment_preview`, `cancel_project_clone`, `create_agent`, `create_project`, `create_space`, `danil_workspace_account`, `delete_agent`, `delete_memory_entry`, `delete_project`, `detach_session_source`, `detach_source`, `discard_task_changes`, `export_chat`, `finish_task`, `get_project_directory`, `git_host_areas`, `git_host_projects`, `keep_awake_status`, `list_agent_status`, `list_agents`, `list_live_sessions`, `list_memory_entries`, `list_project_repositories`, `list_projects`, `list_source_branches`, `list_sources`, `list_spaces`, `list_task_trees`, `move_session`, `move_task_to_space`, `open_external`, `prepare_attachments`, `preview_file`, `project_base_branches`, `project_clone_status`, `project_setup_command`, `recreate_task_work`, `rename_project`, `rename_session`, `rename_space`, `reuse_project`, `save_agent_declaration`, `save_agent_profile`, `set_agent_avatar`, `set_agent_background`, `set_agent_hidden`, `set_agent_model`, `set_keep_awake`, `set_project_base_branch`, `set_project_setup_command`, `set_project_work_tree`, `set_session_pinned`, `set_session_stage`, `set_source_branch`, `set_space_folders`, `set_task_archived`, `start_project_clone`, `task_blockers`, `task_history`, `task_lifecycle_apply`, `task_lifecycle_preview`, `telegram_disable`, `telegram_set_token`, `telegram_start_pairing`, `telegram_status`, `write_memory_entry` |
-| `features/settings` | 155 | `account_credential_delete`, `account_credential_remove_machine`, `account_credential_restore_machine`, `account_credentials_list`, `account_credentials_upload`, `account_limits`, `account_relay_token`, `account_status`, `add_account`, `add_folder`, `add_mcp_servers`, `add_repo_url`, `add_skill_source`, `attach_repo`, `cancel_browser_login`, `cancel_install`, `cancel_login`, `check_environment`, `check_git_host`, `check_integration`, `check_mcp`, `clear_free_router_grant`, `connect_git_host`, `connect_known_mcp`, `danil_account_refresh`, `danil_account_remove_photo`, `danil_account_set_photo`, `danil_connect_start`, `danil_disconnect`, `danil_session_status`, `danil_set_default_account`, `danil_sign_in`, `danil_sign_out`, `danil_workspace_account`, `delete_agent`, `delete_project`, `discard_account`, `disconnect_git_host`, `disconnect_known_mcp`, `env_secret_remove`, `env_secret_set`, `env_secrets_list`, `finish_browser_login`, `free_router_binding`, `get_profile`, `get_project_directory`, `get_radiant_identity`, `git_host_areas`, `git_host_available_areas`, `git_host_projects`, `github_account_authorize`, `github_account_disconnect`, `github_account_installations`, `github_account_status`, `handler_action`, `install_gh`, `install_integration`, `install_language_pack`, `install_provider`, `install_size`, `install_tool`, `list_accounts`, `list_dependencies`, `list_governed_mcp_logins`, `list_integrations`, `list_known_mcp`, `list_language_packs`, `list_local_orchestrators`, `list_machine_agents`, `list_mcp_providers`, `list_mcp_servers`, `list_models`, `list_projects`, `list_providers`, `list_radiant_connections`, `list_radiant_workspaces`, `list_skill_sources`, `list_source_skills`, `list_sources`, `list_surfaces`, `list_workspaces`, `local_orchestrator_connect`, `local_orchestrator_disconnect`, `login_account`, `mcp_login`, `mcp_logout`, `open_external`, `prepare_runtime`, `preview_file`, `prove_free_router_binding`, `radiant_cancel_login`, `radiant_connect_account`, `radiant_govern_disable`, `radiant_govern_enable`, `radiant_govern_refresh`, `radiant_login`, `radiant_logout`, `radiant_select_organization`, `radiant_select_workspace`, `radiant_set_server`, `radiant_status`, `radiant_usage_set_opt_in`, `radiant_usage_status`, `release_free_router_owner`, `remove_account`, `remove_language_pack`, `remove_mcp_server`, `remove_skill_source`, `remove_source`, `remove_workspace`, `rename_project`, `rename_workspace`, `repo_branches`, `restart_app`, `resume_awaiting_quota`, `select_git_host_area`, `service_cancel_update`, `service_poll`, `service_prepare_update`, `set_active_account`, `set_active_workspace`, `set_agent_avatar`, `set_api_key`, `set_free_router_grant`, `set_free_router_union`, `set_integration_enabled`, `set_memory_provider`, `set_profile`, `set_project_directory`, `set_provider_consent`, `set_root`, `set_skill_source_enabled`, `set_source_skill`, `set_workspace_host_github`, `set_workspace_language`, `set_workspace_logo`, `set_workspace_logo_png`, `set_workspace_output_language`, `set_workspace_permission_mode`, `set_workspace_worktrees_root`, `setup_required`, `skill_source_freshness`, `source_detail`, `source_freshness`, `start_browser_login`, `submit_login_code`, `tasks_awaiting_quota`, `typst_live_stop`, `uninstall_integration`, `uninstall_source_skill`, `update_install`, `update_integration`, `update_skill_source`, `update_source`, `workspaces_startup` |
+| `features/projects` | 69 | `account_relay_token`, `add_repo_url`, `attach_known_source`, `attachment_preview`, `cancel_project_clone`, `create_agent`, `create_project`, `create_space`, `danil_workspace_account`, `delete_agent`, `delete_memory_entry`, `delete_project`, `detach_session_source`, `detach_source`, `discard_task_changes`, `export_chat`, `finish_task`, `get_project_directory`, `git_host_areas`, `git_host_projects`, `keep_awake_status`, `list_agent_status`, `list_agents`, `list_live_sessions`, `list_memory_entries`, `list_project_repositories`, `list_projects`, `list_source_branches`, `list_sources`, `list_spaces`, `list_task_trees`, `move_session`, `move_task_to_space`, `open_external`, `prepare_attachments`, `preview_file`, `project_base_branches`, `project_clone_status`, `project_setup_command`, `recreate_task_work`, `rename_project`, `rename_session`, `rename_space`, `reuse_project`, `save_agent_declaration`, `save_agent_profile`, `set_agent_background`, `set_agent_hidden`, `set_agent_icon` (pendiente de `agent_icon_v1`), `set_agent_model`, `set_keep_awake`, `set_project_base_branch`, `set_project_setup_command`, `set_project_work_tree`, `set_session_pinned`, `set_session_stage`, `set_source_branch`, `set_space_folders`, `set_task_archived`, `start_project_clone`, `task_blockers`, `task_history`, `task_lifecycle_apply`, `task_lifecycle_preview`, `telegram_disable`, `telegram_set_token`, `telegram_start_pairing`, `telegram_status`, `write_memory_entry` |
+| `features/settings` | 154 | `account_credential_delete`, `account_credential_remove_machine`, `account_credential_restore_machine`, `account_credentials_list`, `account_credentials_upload`, `account_limits`, `account_relay_token`, `account_status`, `add_account`, `add_folder`, `add_mcp_servers`, `add_repo_url`, `add_skill_source`, `attach_repo`, `cancel_browser_login`, `cancel_install`, `cancel_login`, `check_environment`, `check_git_host`, `check_integration`, `check_mcp`, `clear_free_router_grant`, `connect_git_host`, `connect_known_mcp`, `danil_account_refresh`, `danil_account_remove_photo`, `danil_account_set_photo`, `danil_connect_start`, `danil_disconnect`, `danil_session_status`, `danil_set_default_account`, `danil_sign_in`, `danil_sign_out`, `danil_workspace_account`, `delete_agent`, `delete_project`, `discard_account`, `disconnect_git_host`, `disconnect_known_mcp`, `env_secret_remove`, `env_secret_set`, `env_secrets_list`, `finish_browser_login`, `free_router_binding`, `get_profile`, `get_project_directory`, `get_radiant_identity`, `git_host_areas`, `git_host_available_areas`, `git_host_projects`, `github_account_authorize`, `github_account_disconnect`, `github_account_installations`, `github_account_status`, `handler_action`, `install_gh`, `install_integration`, `install_language_pack`, `install_provider`, `install_size`, `install_tool`, `list_accounts`, `list_dependencies`, `list_governed_mcp_logins`, `list_integrations`, `list_known_mcp`, `list_language_packs`, `list_local_orchestrators`, `list_machine_agents`, `list_mcp_providers`, `list_mcp_servers`, `list_models`, `list_projects`, `list_providers`, `list_radiant_connections`, `list_radiant_workspaces`, `list_skill_sources`, `list_source_skills`, `list_sources`, `list_surfaces`, `list_workspaces`, `local_orchestrator_connect`, `local_orchestrator_disconnect`, `login_account`, `mcp_login`, `mcp_logout`, `open_external`, `prepare_runtime`, `preview_file`, `prove_free_router_binding`, `radiant_cancel_login`, `radiant_connect_account`, `radiant_govern_disable`, `radiant_govern_enable`, `radiant_govern_refresh`, `radiant_login`, `radiant_logout`, `radiant_select_organization`, `radiant_select_workspace`, `radiant_set_server`, `radiant_status`, `radiant_usage_set_opt_in`, `radiant_usage_status`, `release_free_router_owner`, `remove_account`, `remove_language_pack`, `remove_mcp_server`, `remove_skill_source`, `remove_source`, `remove_workspace`, `rename_project`, `rename_workspace`, `repo_branches`, `restart_app`, `resume_awaiting_quota`, `select_git_host_area`, `service_cancel_update`, `service_poll`, `service_prepare_update`, `set_active_account`, `set_active_workspace`, `set_api_key`, `set_free_router_grant`, `set_free_router_union`, `set_integration_enabled`, `set_memory_provider`, `set_profile`, `set_project_directory`, `set_provider_consent`, `set_root`, `set_skill_source_enabled`, `set_source_skill`, `set_workspace_host_github`, `set_workspace_language`, `set_workspace_logo`, `set_workspace_logo_png`, `set_workspace_output_language`, `set_workspace_permission_mode`, `set_workspace_worktrees_root`, `setup_required`, `skill_source_freshness`, `source_detail`, `source_freshness`, `start_browser_login`, `submit_login_code`, `tasks_awaiting_quota`, `typst_live_stop`, `uninstall_integration`, `uninstall_source_skill`, `update_install`, `update_integration`, `update_skill_source`, `update_source`, `workspaces_startup` |
 | `features/sites` | 8 | `site_close`, `site_go`, `site_hide`, `site_navigate`, `site_open`, `site_open_external`, `site_place`, `site_reload` |
 | `features/task-queues` | 4 | `get_turn`, `queue_resume`, `stop_turn`, `stop_turn_if` |
 | `features/threads` | 2 | `load_history`, `load_session` |
@@ -247,7 +403,69 @@ Clasificar esos 76 (comandos de la ventana Tauri o del motor sin manifiesto) est
 `conversation-handoff`, `drafts`, `screen`, `service-stream`, `tabs`, `viewers` y `workspace` no
 invocan ningún comando. `packages/ui` todavía invoca cinco (deuda de R4).
 
+### Disco de la máquina: `storage_status` y `disk_full` (plan «disco lleno» E4, P0 2026-11-30)
+
+El motor anuncia cuánto disco le queda a la persona (E2.4) y falla con `disk_full` cuando no puede escribir
+(E2.1). **Todo es opcional:** un motor anterior no manda nada y no se pinta nada; Desk no se recompila para que
+funcione cuando el motor lo publique. El motor aún no lo publica: lo que aquí se lee está probado con respuestas
+simuladas con la forma del plan.
+
+**Contrato (plan #480):** un solo campo, `storage_status: { level, used_bytes?, quota_bytes?, source? }`, en
+`machine_resources` (de `list_workspaces`) y con la misma forma en `status`. Nada más cuenta: ni `storage`, ni un
+`level` por disco.
+
+- `machine_resources.storage` **es y sigue siendo la lista de discos** (`danil-engine`
+  `workspace/machine_resources.rs:7`) y la ventana instalada la recorre (`.find`, `.map`, `.length`). Los recorridos
+  usan `disksOf`, que trata cualquier otra forma como «sin discos» en lugar de romper.
+- `level`: `ok`, `warn`, `critical` o `full`. Otro valor, o sin `level`, no avisa. Una cifra ausente, negativa o no
+  numérica quita solo las cifras del aviso (`*_plain`); `quota_bytes` 0 es desconocida.
+- Se parsea una vez, sin imports, en `packages/ui/src/lib/disk-space.ts` (`parseStorageAlert`, `storageAlertOf`,
+  `storageNotice`, `worstStorage`, `isDiskFull`, `disksOf`). Ahí está también lo que comparten la ventana y el
+  teléfono: la comparación (`sameStorageAlert`, `withStorageAlert`) y qué avisos cerrados siguen valiendo
+  (`keepDismissed`). El teléfono lo recibe por `@terminus/design`.
+
+Cómo se lee, sin encender nada:
+
+- **Desk y web:** el panel «Máquinas» del riel (`packages/shell/src/shell/storage-state.ts`, `readSummary`) lee
+  `list_workspaces` de cada máquina encendida con `machine_usage_v1` cada minuto, al abrir el panel y con el evento
+  `machine-usage`, y deja el nivel en `packages/features/machines/src/queries/storage-alerts.ts` (`noteStorage`). Una
+  copia del relay (`cached_at`, apagada) o una máquina que se apaga lo borran; una lectura que falla conserva el último.
+- **`/m`:** `apps/mobile/src/lib/storage.ts` (`readStorageLevels`) hace lo mismo cada minuto con la app activa
+  (`ui/StorageNotice.tsx`), solo con las máquinas `on`.
+
+Qué se pinta (componentes y tokens existentes, sin diseño nuevo). Nada que no se cierre queda sobre un control ni
+sobre la conversación:
+
+| Nivel | Desk y web | `/m` |
+|---|---|---|
+| `warn` | `Toast` de la pila (`packages/shell/src/shell/StorageNotice.tsx`, en `src/app/principal.tsx`) con uso, tope y la máquina; se cierra y vuelve si la máquina cambia de nivel y regresa a `warn` | tarjeta de la pila de avisos (`ui/NoticeStack.tsx`, junto a `ActivityNotice` y `UpdateNotice`, sin encimarse), con «×» y la misma regla |
+| `critical` | nota del compositor de la conversación de esa máquina (`FailureNote` en `features/chat/src/screens/chat-composer.tsx`, prop `diskNote`), donde van los otros avisos de la máquina, y el punto rojo del botón «Máquinas» del riel (`shell/Storage.tsx`, con el aviso en su título) | nota en el flujo: en el inicio, en las notas de arriba del cuadro; en la tarea, junto a las notas de la máquina (`storageNote`) |
+| `full` sin turno vivo | lo mismo que `critical`, con la frase «Tu máquina no tiene espacio. Estamos liberando espacio.» | lo mismo, en color de error |
+| `full` con turno vivo | la tarea lo dice en lugar del indicador (`MachineWaitStatus.phase = "no_space"` en `components/TurnStatus.tsx`, por `machineWait`), sin repetirlo en el compositor; y el punto del riel | `ui/chat/TurnStatus.tsx` (`noSpace`) en lugar de los puntos, también con texto en curso o una fila de trabajo viva, que dejan de animarse |
+
+La máquina de la conversación es la de la tarea; sin tarea, la del borrador; si no se sabe, la de esta ventana
+(`packages/shell/src/shell/storage-notices.ts`, `createDiskForChat`). El chat no lee estado de máquinas: lo recibe del
+shell por props (R3). La pila y el riel avisan del peor nivel entre las máquinas encendidas.
+
+`disk_full` (código del cable, clave del motor `cli.error.disk_full`, `detail { path, os_error }`):
+
+- `isDiskFull` lo reconoce como código o clave, `{ code }`, `{ message_key }`, `what.clave` o envuelto en `detail`
+  (`operation_failed`, `command_failed`, hasta cuatro niveles). Los adjuntos conservan `disk_quota_exceeded`.
+- Desk y web: `whatOf` de `packages/ui/src/lib/failure.ts` (lo usan `prosaDe`, `asFailure` y `claveDe`) y `named`
+  del router de la flota (`packages/features/machines/src/queries/router.ts`) lo traducen a la frase de `full`.
+  El diagnóstico (`detail`) conserva lo que mandó el motor.
+- `/m`: `failureKey` (`apps/mobile/src/lib/failureNotice.ts`) devuelve esa clave y las cinco pantallas que la usan
+  dicen la frase en lugar de «task.error».
+
+Claves (iguales en es y en, en Desk, web y `/m`; `WORDS` de `packages/ui/src/words*.ts` para el teléfono):
+`shell.machines.storage.warn` (`{used}`, `{quota}`), `shell.machines.storage.warn_plain`,
+`shell.machines.storage.critical` (`{used}`, `{quota}`), `shell.machines.storage.critical_plain`,
+`shell.machines.storage.full` (lo que se pinta, en `shell.json`, que está desde el primer pintado) y
+`cli.error.disk_full` (la del motor, en `cli.json`, que se carga aparte; misma frase).
+
+**Pendiente:** que E2.4 publique `storage_status` en `machine_resources` y en `status`.
+
 ### Eventos
 
-El manifiesto trae 37 eventos (`events` en `commands.json`). Qué eventos escucha cada feature no está
+El manifiesto trae 36 eventos (`events` en `commands.json`). Qué eventos escucha cada feature no está
 inventariado aquí: **pendiente**.

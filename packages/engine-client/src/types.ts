@@ -41,6 +41,8 @@ export type MachineResources = {
   pressure_alert?: { since: number; memory: number; tasks: { workspace: string; session: string; title: string; memory_bytes: number }[] };
   /** Cuánto tardó la lectura, en µs. */
   measure_us?: number;
+  /** Nivel de disco (E2.4; `storage` ya es la lista de discos): se lee con `storageAlertOf`, docs/API.md § «Disco». */
+  storage_status?: { level?: string; used_bytes?: number; quota_bytes?: number; source?: string };
 };
 /**
  * `engine_update_status` y el bloque `engine` de `machine_resources` (seldon-host
@@ -136,27 +138,6 @@ export type KeepAwakeMode = "on" | "agent" | "off";
 /** `keep_awake_status` y `set_keep_awake`: `active`, si ahora la mantiene despierta; `supported`, si su sistema sabe hacerlo. */
 export type KeepAwakeStatus = { mode: KeepAwakeMode; active: boolean; supported: boolean };
 
-/** Un puerto que escucha en la máquina. */
-export type OpenPort = {
-  /** Estable mientras el puerto sea el mismo. */
-  id: string;
-  pid: number;
-  puerto: number;
-  /** Como la reporta el sistema: `127.0.0.1:3000`, `*:5173`. */
-  direccion: string;
-  /** La que abre un navegador en esa máquina: `http://localhost:5173`. */
-  url: string;
-  comando: string;
-};
-/** Lo que una tarea dejó corriendo fuera del grupo de su agente; `orphan`, si nadie lo va a recoger. */
-export type TaskProcess = { id: string; pid: number; command: string; cpu_percent: number; elapsed_seconds: number; orphan: boolean };
-/** `list_ports`: por tarea y los de fuera; `aviso` dice por qué puede venir vacía. */
-export type OpenPorts = {
-  tareas: { session: string; project: string; tarea: string; proyecto: string | null; puertos: OpenPort[]; processes: TaskProcess[] }[];
-  externos: OpenPort[];
-  aviso: string | null;
-};
-
 /** `list_live_sessions`: una tarea abierta de una carpeta. */
 export type SessionRow = {
   id: string;
@@ -227,6 +208,10 @@ export type Turn = {
   /** Con qué cuenta siguió tras quedarse sin cupo (`quota::QuotaResume`). */
   quota?: { from?: string | null; to?: string | null; until?: number | null } | null;
   model?: string | null;
+  /** Modelo real reportado por el proveedor al cerrar el turno (si difiere del alias pedido). */
+  reported_model?: string | null;
+  /** Proveedor / vendor observado del modelo en este turno (ej. `anthropic`, `openai`, `google`). */
+  model_vendor?: string | null;
   /** Tiempo de trabajo activo del tramo del agente; falta en tareas antiguas. */
   duration_ms?: number | null;
   /** Una decisión de permiso: va firmada por la persona, con el texto vacío. */
@@ -242,6 +227,8 @@ export type Turn = {
   shell?: { cwd: string; output: string; exit_code: number | null; duration_ms: number; truncated: boolean } | null;
   /** El encargado que escribió este input, si no fue la persona (`Turn::agent`). */
   agent?: string | null;
+  /** Autor del turno (ej. `{ kind: "claude" }` o `{ kind: "person" }`); falta en turnos antiguos. */
+  author?: { kind: string; id?: string | null; name?: string | null } | null;
   /** La tarea que lo escribió por el CLI (`Turn::from_task`). */
   from_task?: SenderTask | null;
   /** Lo que el agente pensó, ubicado por `before_piece`; ausente es «no se registró». */
@@ -325,6 +312,9 @@ export type ChatEvent = {
   request_id: string | null;
   target?: string | null;
   starts_message?: boolean;
+  id?: string;
+  segment_id?: string;
+  message_id?: string;
 };
 /** Un evento del motor tal como llega (`service events`). */
 export type EngineEvent = { name: string; payload: unknown; workspace?: string | null };

@@ -1,9 +1,16 @@
 import { TEXT } from "@terminus/design";
-import { dockStatusText, orderDockAgents, taskTitle } from "@terminus/tasks";
-import { router } from "expo-router";
-import { useEffect, useMemo, useState } from "react";
 import {
-  Linking,
+  DEFAULT_SIDEBAR_VIEW,
+  applySidebarView,
+  dockStatusText,
+  groupKey,
+  groupLabel,
+  orderDockAgents,
+  providerMark,
+} from "@terminus/tasks";
+import { router } from "expo-router";
+import { useEffect, useMemo, useRef, useState } from "react";
+import {
   Modal,
   Platform,
   Pressable,
@@ -23,27 +30,34 @@ import Animated, {
 } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useAccount } from "../lib/account";
+import { agentDisplayName, agentLevelText, agentListKey, agentPendingText } from "../lib/accountAgents";
 import { ALPHA_DEMO, ALPHA_ORDINARY } from "../lib/alpha-mode";
 import { cardOf, familyTasks, marksOf } from "../lib/cards";
 import { useCustomization } from "../lib/customization";
-import { foldersForNewTask, taskInSpace, taskKey, type Folder, type Task } from "../lib/engine";
+import { taskKey, workspaceProjects as uniqueFolders, type Folder, type Task } from "../lib/engine";
+import { toggleFolded } from "../lib/foldedGroups";
 import { folderByKey } from "../lib/folderIcon";
 import { lang, t, w } from "../lib/i18n";
 import { useInbox } from "../lib/inbox";
 import { useMachines } from "../lib/machines";
+import { openMessaging as openMessagingApp } from "../lib/openMessaging";
 import { shortWhen } from "../lib/when";
+import { batchForViewport, nearEnd, revealInGroups } from "../lib/scrollBatch";
+import { projectTasksOf, sanitizeTasksView, standaloneTasks } from "../lib/workspaceProjects";
 import { useWorkspaces } from "../lib/workspaces";
+import { AddFolderSheets, type AddFolderMode } from "./AddFolder";
 import { AgentAvatar } from "./AgentAvatar";
 import { BrandMark } from "./BrandMark";
 import { openTask } from "./components";
 import { Icon } from "./Icon";
 import { CountBadge, Tap } from "./list";
-import { SidebarCard, SidebarCardAction } from "./SidebarCard";
-import { TaskMark } from "./TaskStatus";
+import { NewProjectSheet } from "./NewProjectSheet";
+import { NewTaskSheet } from "./NewTaskSheet";
+import { ProjectBadge } from "./ProjectBadge";
+import { SidebarCard } from "./SidebarCard";
+import { TaskCard } from "./TaskCard";
 import { SCRIM, useTheme } from "./theme";
 import { WorkspaceAvatar } from "./WorkspaceAvatar";
-
-const MESSAGING_URL = "https://messaging.danil.ai";
 
 const initials = (text: string | null | undefined) =>
   (text ?? "")
@@ -53,16 +67,23 @@ const initials = (text: string | null | undefined) =>
     .map((part) => part[0]?.toUpperCase())
     .join("") || "?";
 
+type DrawerSheet = "new-project" | "new-task" | AddFolderMode | null;
+
+/** Alto mínimo de una `TaskCard` del cajón: mide el lote que llena la pantalla. */
+const TASK_ROW_HEIGHT = 54;
+/** La lista sin agrupar se reparte como un solo grupo. */
+const UNGROUPED = "\u0000all";
+
 /**
- * Claude-style left navigation drawer for mobile (`apps/mobile` & `/m/`).
+ * Left navigation drawer for mobile web (`apps/mobile` & `<base>m/`).
  *
- * Order (exact parity with desktop):
- *   1. Nueva tarea (ONLY at top — never repeated at bottom)
- *   2. Mensajería
- *   3. Proyectos (collapsible dropdown of `SidebarCard`s without folder icon, each with `+`)
- *   4. Tus agentes (Orca style: collapsed `justify-between` with snug avatars + `+`; expanded vertical `SidebarCard`s)
- *   5. Tareas (recent tasks as `SidebarCard`s)
- * Footer: account/profile row only.
+ * Hierarchy (matching desktop/web PR 4):
+ *   1. Nueva tarea (fixed top button)
+ *   2. Inbox (single entry — opens the messaging / inbox experience)
+ *   3. Danil Bots (collapsible, compact avatar strip when collapsed)
+ *   4. Proyectos (compact rows + `+` New Project sheet; Project tasks stay inside their Project)
+ *   5. Tareas (standalone tasks only, with Filter trigger and `+` New Task sheet)
+ * Footer: account / profile row only.
  */
 export function MobileDrawer({
   visible,
@@ -71,7 +92,6 @@ export function MobileDrawer({
   activeProjectId = null,
   onNewTask,
   onNewTaskInProject,
-  onAddProject,
 }: {
   visible: boolean;
   onClose: () => void;
@@ -79,24 +99,27 @@ export function MobileDrawer({
   activeProjectId?: string | null;
   onNewTask: () => void;
   onNewTaskInProject: (folder: Folder) => void;
-  onAddProject?: () => void;
 }) {
   const theme = useTheme();
   const insets = useSafeAreaInsets();
-  const { width: windowWidth } = useWindowDimensions();
-  const drawerWidth = Math.min(Math.round(windowWidth * 0.86), 348);
+  const { width: windowWidth, height: windowHeight } = useWindowDimensions();
+  const drawerWidth = Math.min(Math.round(windowWidth * 0.92), 388);
 
   const { email, name } = useAccount();
   const customization = useCustomization();
   const inbox = useInbox();
-  const { attention, hosts } = useMachines();
-  const { current, snapshot, space } = useWorkspaces();
+  const { attention, hosts, hostOf, preferred } = useMachines();
+  const { current, snapshot, view, projects, createProject, hostsOfCurrent, reload } = useWorkspaces();
 
   const [mounted, setMounted] = useState(visible);
-  const [projectsOpen, setProjectsOpen] = useState(false);
   const [agentsOpen, setAgentsOpen] = useState(false);
+  const [projectsOpen, setProjectsOpen] = useState(true);
+  const [tasksOpen, setTasksOpen] = useState(true);
   const [agentSearchOpen, setAgentSearchOpen] = useState(false);
   const [agentQuery, setAgentQuery] = useState("");
+  const [hoveredAgent, setHoveredAgent] = useState<string | null>(null);
+  const [activeSheet, setActiveSheet] = useState<DrawerSheet>(null);
+  const [foldedGroups, setFoldedGroups] = useState<string[]>([]);
 
   const progress = useSharedValue(visible ? 1 : 0);
 
@@ -105,6 +128,7 @@ export function MobileDrawer({
       setMounted(true);
       progress.value = withTiming(1, { duration: 240, easing: Easing.out(Easing.cubic) });
     } else {
+      setHoveredAgent(null);
       progress.value = withTiming(0, { duration: 200, easing: Easing.in(Easing.cubic) }, (finished) => {
         if (finished) runOnJS(setMounted)(false);
       });
@@ -124,64 +148,99 @@ export function MobileDrawer({
     [attention, current?.members, snapshot?.live],
   );
 
-  const tasks = useMemo(
+  const allFamilyTasks = useMemo(
     () =>
-      familyTasks(
-        (snapshot?.tasks ?? []).filter((task) => taskInSpace(task, space)),
-        snapshot?.delegated ?? [],
-        marks,
-      ).sort((a, b) => (b.last_turn_at ?? b.updated_at) - (a.last_turn_at ?? a.updated_at)),
-    [snapshot?.tasks, snapshot?.delegated, space, marks],
+      familyTasks(snapshot?.tasks ?? [], snapshot?.delegated ?? [], marks).sort(
+        (a, b) => (b.last_turn_at ?? b.updated_at) - (a.last_turn_at ?? a.updated_at),
+      ),
+    [snapshot?.tasks, snapshot?.delegated, marks],
   );
 
-  const projects = useMemo(
-    () => foldersForNewTask(snapshot?.folders ?? [], space, undefined),
-    [snapshot?.folders, space],
-  );
+  // Standalone tasks only: tasks belonging to any Workspace Project never spill into Tareas.
+  const tasks = useMemo(() => standaloneTasks(allFamilyTasks, projects), [allFamilyTasks, projects]);
 
-  const taskCountByFolder = useMemo(() => {
-    const counts = new Map<string, number>();
+  const cleanView = useMemo(() => sanitizeTasksView(view), [view]);
+  const filterActive =
+    cleanView.group !== DEFAULT_SIDEBAR_VIEW.group || cleanView.sort !== DEFAULT_SIDEBAR_VIEW.sort;
+
+  const taskGroups = useMemo(() => {
+    const live = new Set<string>();
+    const approving = new Set<string>();
     for (const task of tasks) {
-      if (task.folder) counts.set(task.folder, (counts.get(task.folder) ?? 0) + 1);
+      const key = taskKey(task);
+      if (marks.live.has(key)) live.add(task.id);
+      if (marks.attention.get(key) === "approving") approving.add(task.id);
     }
-    return counts;
-  }, [tasks]);
+    return applySidebarView(tasks, cleanView, {
+      live,
+      approving,
+      folderOf: (task) => (task.folder ? task.folderKey : ""),
+      machineOf: (task) => task.machine ?? "",
+    });
+  }, [tasks, cleanView, marks]);
+
+  // Tareas que cargan al hacer scroll: lo que cabe en pantalla más un margen, y
+  // otro lote cada vez que la persona se acerca al final. Nunca un tope fijo.
+  const [scrollViewport, setScrollViewport] = useState(0);
+  const [taskBudget, setTaskBudget] = useState(0);
+  const scrollAt = useRef({ offset: 0, content: 0 });
+  const taskBatch = batchForViewport(scrollViewport || windowHeight, TASK_ROW_HEIGHT);
+  const budget = Math.max(taskBudget, taskBatch);
+  useEffect(() => setTaskBudget(0), [cleanView, current?.id]);
+  const revealed = useMemo(() => {
+    if (!tasksOpen) return { shown: {} as Record<string, number>, more: false };
+    if (cleanView.group === "none") {
+      return revealInGroups([{ key: UNGROUPED, size: (taskGroups[0]?.tasks ?? tasks).length }], budget, []);
+    }
+    return revealInGroups(
+      taskGroups.map((group) => ({ key: groupKey(group), size: group.tasks.length })),
+      budget,
+      foldedGroups,
+    );
+  }, [tasksOpen, cleanView.group, taskGroups, tasks, budget, foldedGroups]);
+  const growTasksIfNearEnd = (viewport: number) => {
+    if (!revealed.more) return;
+    if (!nearEnd({ offset: scrollAt.current.offset, viewport, content: scrollAt.current.content })) return;
+    setTaskBudget((prev) => Math.max(prev, budget) + taskBatch);
+  };
+
+  const folders = useMemo(
+    () => uniqueFolders(snapshot?.folders ?? [], undefined),
+    [snapshot?.folders],
+  );
 
   const allAgents = useMemo(() => {
-    const raw = (snapshot?.agents ?? []).filter((a) => a.workspace);
-    const label = (a: { name: string; displayName?: string | null }) => a.displayName || a.name;
-    return orderDockAgents(raw, label);
+    const raw = snapshot?.agents ?? [];
+    return orderDockAgents(raw, agentDisplayName);
   }, [snapshot?.agents]);
 
   const filteredAgents = useMemo(() => {
     const q = agentSearchOpen ? agentQuery.trim().toLowerCase() : "";
     if (!q) return allAgents;
     return allAgents.filter((a) =>
-      `${a.displayName || ""} ${a.name} ${a.description || ""}`.toLowerCase().includes(q),
+      `${agentDisplayName(a)} ${a.name} ${a.description || ""}`.toLowerCase().includes(q),
     );
   }, [allAgents, agentSearchOpen, agentQuery]);
 
   const machineName = (id: string) => hosts.find((h) => h.id === id)?.label ?? id;
-  const folderName = (task: Task) => {
-    const f = folderByKey(snapshot?.folders ?? [], task.folderKey);
-    return f?.name ?? (task.folder || null);
+  const folderName = (key: string) => snapshot?.folders.find((f) => f.key === key)?.name ?? key;
+  const agentName = (agentId: string) => {
+    const lower = agentId.toLowerCase();
+    const found = allAgents.find((a) => a.name.toLowerCase() === lower);
+    return found ? agentDisplayName(found) : agentId;
   };
 
   const alphaInboxEnabled =
     process.env.EXPO_PUBLIC_TERMINUS_ALPHA === "1" && !ALPHA_ORDINARY && customization.enabled("inbox");
   const unread = alphaInboxEnabled ? inbox.rows.reduce((sum, row) => sum + row.unread_count, 0) : 0;
 
-  const openMessaging = () => {
+  const openInbox = () => {
     onClose();
     if (alphaInboxEnabled) {
       router.push((ALPHA_DEMO ? "/inbox?demo=1" : "/inbox") as never);
       return;
     }
-    if (Platform.OS === "web") {
-      router.push("/chats" as never);
-      return;
-    }
-    void Linking.openURL(MESSAGING_URL);
+    openMessagingApp();
   };
 
   const openAgent = (agentName: string) => {
@@ -193,423 +252,607 @@ export function MobileDrawer({
     }
   };
 
-  const taskCountLabel = (count: number) =>
-    count === 1 ? t("drawer.task_single") : t("drawer.tasks_count", { count });
+  const openProject = (projectId: string) => {
+    onClose();
+    if (current) {
+      router.push({ pathname: "/project/[workspace]/[id]", params: { workspace: current.id, id: projectId } });
+    }
+  };
 
-  if (!mounted) return null;
+  const openSheet = (sheet: DrawerSheet) => {
+    onClose();
+    setActiveSheet(sheet);
+  };
+
+  const preferredHost = preferred(hostsOfCurrent);
+  const preferredWorkspace = preferredHost ? (current?.members.get(preferredHost.id) ?? null) : null;
+  const canAddFolder = Boolean(
+    preferredHost && preferredWorkspace && preferredHost.canAct() !== "asleep" && preferredHost.canAct() !== "outdated",
+  );
+
+  const renderTaskRow = (task: Task) => {
+    const card = cardOf(task, marks, cleanView.group === "folder", cleanView.group === "machine");
+    const when = shortWhen(task.last_turn_at ?? task.updated_at, lang);
+    const host = hostOf(task.host);
+    return (
+      <TaskCard
+        key={taskKey(task)}
+        testID={`drawer-task-${task.id}`}
+        surface="card"
+        active={activeTaskId === task.id}
+        task={task}
+        card={card}
+        folderOf={(key) => folderByKey(snapshot?.folders ?? [], key)}
+        machineLabel={machineName(task.host)}
+        when={when}
+        online={host?.power() === "on" && host?.canAct() === "now"}
+        onPress={() => {
+          onClose();
+          openTask(task.host, task.workspace, task.folder, task.id);
+        }}
+      />
+    );
+  };
 
   return (
-    <Modal
-      visible={mounted}
-      transparent
-      animationType="none"
-      onRequestClose={onClose}
-      statusBarTranslucent
-      navigationBarTranslucent
-    >
-      <View style={styles.root}>
-        <Animated.View style={[styles.scrim, scrimStyle]}>
-          <Pressable
-            testID="drawer-scrim"
-            accessibilityRole="button"
-            accessibilityLabel={t("drawer.close")}
-            style={StyleSheet.absoluteFill}
-            onPress={onClose}
-          />
-        </Animated.View>
-
-        <Animated.View
-          testID="mobile-drawer"
-          style={[
-            styles.panel,
-            panelStyle,
-            {
-              width: drawerWidth,
-              backgroundColor: theme.surface,
-              borderRightColor: theme.border,
-              paddingTop: insets.top + 8,
-              paddingBottom: Math.max(insets.bottom, 10),
-            },
-          ]}
+    <>
+      {mounted ? (
+        <Modal
+          visible={mounted}
+          transparent
+          animationType="none"
+          onRequestClose={onClose}
+          statusBarTranslucent
+          navigationBarTranslucent
         >
-          {/* Drawer top bar: real Danil logo + workspace switcher + close */}
-          <View style={styles.topBar}>
-            <Tap
-              testID="drawer-workspace-switcher"
-              accessibilityRole="button"
-              accessibilityLabel={t("home.switch")}
-              onPress={() => {
-                onClose();
-                router.push("/workspaces");
-              }}
-              style={[styles.brandButton, { backgroundColor: theme.muted }]}
-            >
-              <BrandMark id="danil" size={18} color={theme.text} />
-              <WorkspaceAvatar id={current?.id} name={current?.name ?? "D"} size={20} />
-              <Text numberOfLines={1} style={[styles.brandName, { color: theme.text }]}>
-                {current?.name ?? w("common.brand_name")}
-              </Text>
-              <Icon name="chevron-down" size={13} color={theme.textMuted} />
-            </Tap>
-            <Tap
-              testID="drawer-close"
-              accessibilityRole="button"
-              accessibilityLabel={t("drawer.close")}
-              onPress={onClose}
-              style={styles.iconBtn}
-            >
-              <Icon name="x" size={19} color={theme.textMuted} />
-            </Tap>
-          </View>
+          <View style={styles.root}>
+            <Animated.View style={[styles.scrim, scrimStyle]}>
+              <Pressable
+                testID="drawer-scrim"
+                accessibilityRole="button"
+                accessibilityLabel={t("drawer.close")}
+                style={StyleSheet.absoluteFill}
+                onPress={onClose}
+              />
+            </Animated.View>
 
-          <ScrollView
-            style={styles.scroll}
-            contentContainerStyle={styles.scrollContent}
-            keyboardShouldPersistTaps="handled"
-            showsVerticalScrollIndicator={false}
-          >
-            {/* 1. Nueva tarea (ONLY at top — never duplicated in footer) */}
-            <Pressable
-              testID="drawer-new-task"
-              accessibilityRole="button"
-              accessibilityLabel={w("shell.sidebar.new_task")}
-              onPress={() => {
-                onClose();
-                onNewTask();
-              }}
-              style={({ pressed }) => [
-                styles.newTaskBtn,
-                { backgroundColor: theme.text, opacity: pressed ? 0.86 : 1 },
+            <Animated.View
+              testID="mobile-drawer"
+              style={[
+                styles.panel,
+                panelStyle,
+                {
+                  width: drawerWidth,
+                  backgroundColor: theme.surface,
+                  borderRightColor: theme.border,
+                  paddingTop: insets.top + 8,
+                  paddingBottom: Math.max(insets.bottom, 10),
+                },
               ]}
             >
-              <View style={styles.newTaskLeft}>
-                <Icon name="square-pen" size={16} color={theme.onPrimary} />
-                <Text style={[styles.newTaskText, { color: theme.onPrimary }]}>
-                  {w("shell.sidebar.new_task")}
-                </Text>
-              </View>
-              <Icon name="plus" size={16} color={theme.onPrimary} />
-            </Pressable>
-
-            {/* 2. Mensajería */}
-            <Pressable
-              testID="drawer-messaging"
-              accessibilityRole="button"
-              accessibilityLabel={t("drawer.messaging")}
-              onPress={openMessaging}
-              style={({ pressed }) => [
-                styles.navRow,
-                { backgroundColor: pressed ? theme.muted : "transparent" },
-              ]}
-            >
-              <Icon name="message-square" size={17} color={theme.textMuted} />
-              <Text style={[styles.navRowLabel, { color: theme.text }]}>{t("drawer.messaging")}</Text>
-              {unread > 0 ? <CountBadge count={unread} /> : null}
-            </Pressable>
-
-            <View style={[styles.divider, { backgroundColor: theme.border }]} />
-
-            {/* 3. Proyectos (collapsible dropdown of SidebarCards — NO folder icon) */}
-            <View style={styles.section}>
-              <View style={styles.sectionHeader}>
-                <Pressable
-                  testID="drawer-projects-toggle"
+              {/* Drawer top bar: compact workspace logo switcher (no name text) + close */}
+              <View style={styles.topBar}>
+                <Tap
+                  testID="drawer-workspace-switcher"
                   accessibilityRole="button"
-                  accessibilityState={{ expanded: projectsOpen }}
-                  onPress={() => setProjectsOpen((open) => !open)}
-                  style={styles.sectionTitleBtn}
+                  accessibilityLabel={current?.name ? `${t("home.switch")}: ${current.name}` : t("home.switch")}
+                  onPress={() => {
+                    onClose();
+                    router.push("/workspaces");
+                  }}
+                  style={[styles.brandButton, { backgroundColor: theme.muted }]}
                 >
-                  <Icon
-                    name={projectsOpen ? "chevron-down" : "chevron-right"}
-                    size={15}
-                    color={theme.textMuted}
-                  />
-                  <Text style={[styles.sectionTitle, { color: theme.text }]}>
-                    {t("drawer.projects")}
-                  </Text>
-                </Pressable>
-                {onAddProject ? (
-                  <Tap
-                    testID="drawer-add-project"
-                    accessibilityRole="button"
-                    accessibilityLabel={t("folder.new")}
-                    onPress={() => {
-                      onClose();
-                      onAddProject();
-                    }}
-                    style={styles.smallAction}
-                  >
-                    <Icon name="plus" size={16} color={theme.textMuted} />
-                  </Tap>
-                ) : null}
+                  <WorkspaceAvatar id={current?.id} name={current?.name ?? "D"} size={28} />
+                </Tap>
+                <Tap
+                  testID="drawer-close"
+                  accessibilityRole="button"
+                  accessibilityLabel={t("drawer.close")}
+                  onPress={onClose}
+                  style={styles.iconBtn}
+                >
+                  <Icon name="x" size={19} color={theme.textMuted} />
+                </Tap>
               </View>
 
-              {projectsOpen ? (
-                <View style={styles.cardList}>
-                  {projects.length === 0 ? (
-                    <Text style={[styles.emptyHint, { color: theme.textMuted }]}>
-                      {t("drawer.projects_empty")}
+              <ScrollView
+                style={styles.scroll}
+                contentContainerStyle={styles.scrollContent}
+                keyboardShouldPersistTaps="handled"
+                showsVerticalScrollIndicator={false}
+                scrollEventThrottle={32}
+                onLayout={(event) => setScrollViewport(event.nativeEvent.layout.height)}
+                onScroll={(event) => {
+                  const { contentOffset, contentSize, layoutMeasurement } = event.nativeEvent;
+                  scrollAt.current = { offset: contentOffset.y, content: contentSize.height };
+                  growTasksIfNearEnd(layoutMeasurement.height);
+                }}
+                onContentSizeChange={(_width, height) => {
+                  scrollAt.current = { ...scrollAt.current, content: height };
+                  growTasksIfNearEnd(scrollViewport || windowHeight);
+                }}
+              >
+                {/* 1. Nueva tarea (ONLY at top — never duplicated in footer) */}
+                <Pressable
+                  testID="drawer-new-task"
+                  accessibilityRole="button"
+                  accessibilityLabel={w("shell.sidebar.new_task")}
+                  onPress={() => {
+                    onClose();
+                    onNewTask();
+                  }}
+                  style={({ pressed }) => [
+                    styles.newTaskBtn,
+                    { backgroundColor: pressed ? theme.border : theme.muted },
+                  ]}
+                >
+                  <View style={styles.newTaskLeft}>
+                    <Icon name="square-pen" size={16} color={theme.textMuted} />
+                    <Text style={[styles.newTaskText, { color: theme.text }]}>
+                      {w("shell.sidebar.new_task")}
                     </Text>
-                  ) : (
-                    projects.map((project) => {
-                      const count = taskCountByFolder.get(project.id) ?? 0;
-                      return (
-                        <SidebarCard
-                          key={project.key}
-                          testID={`drawer-project-${project.id}`}
-                          active={activeProjectId === project.id}
-                          title={project.name}
-                          subtitle={count > 0 ? taskCountLabel(count) : undefined}
-                          onPress={() => {
-                            onClose();
-                            onNewTaskInProject(project);
-                          }}
-                          trailing={
-                            <SidebarCardAction
-                              testID={`drawer-project-new-${project.id}`}
-                              accessibilityLabel={t("drawer.new_task_in", { name: project.name })}
-                              onPress={() => {
-                                onClose();
-                                onNewTaskInProject(project);
-                              }}
-                            >
-                              <Icon name="plus" size={14} color={theme.text} />
-                            </SidebarCardAction>
-                          }
-                        />
-                      );
-                    })
-                  )}
-                </View>
-              ) : null}
-            </View>
-
-            <View style={[styles.divider, { backgroundColor: theme.border }]} />
-
-            {/* 4. Tus agentes (Orca style: justify-between with snug avatars + `+` when collapsed) */}
-            <View style={styles.section}>
-              <View style={styles.sectionHeader}>
-                <Pressable
-                  testID="drawer-agents-toggle"
-                  accessibilityRole="button"
-                  accessibilityState={{ expanded: agentsOpen }}
-                  onPress={() => setAgentsOpen((open) => !open)}
-                  style={styles.sectionTitleBtn}
-                >
-                  <Icon
-                    name={agentsOpen ? "chevron-down" : "chevron-right"}
-                    size={15}
-                    color={theme.textMuted}
-                  />
-                  <Text style={[styles.sectionTitle, { color: theme.text }]}>
-                    {w("shell.agent_dock.title")}
-                  </Text>
+                  </View>
+                  <Icon name="plus" size={16} color={theme.textMuted} />
                 </Pressable>
 
-                <View style={styles.sectionRight}>
-                  {!agentsOpen ? (
-                    allAgents.length > 0 ? (
-                      <View style={styles.avatarCluster} testID="drawer-agents-strip">
-                        {allAgents.slice(0, 4).map((agent, idx) => (
-                          <Pressable
-                            key={agent.name}
-                            accessibilityRole="button"
-                            accessibilityLabel={agent.displayName || agent.name}
-                            onPress={() => openAgent(agent.name)}
-                            style={[
-                              styles.miniAvatarWrap,
-                              {
-                                marginLeft: idx === 0 ? 0 : -7,
-                                borderColor: theme.surface,
-                                backgroundColor: theme.muted,
-                              },
-                            ]}
-                          >
-                            <AgentAvatar name={agent.name} size={22} />
-                            {agent.status === "working" ? (
-                              <View
-                                style={[
-                                  styles.miniStatusDot,
-                                  { backgroundColor: theme.success, borderColor: theme.surface },
-                                ]}
-                              />
-                            ) : null}
-                          </Pressable>
-                        ))}
-                      </View>
-                    ) : null
-                  ) : (
-                    <Tap
-                      testID="drawer-agents-search-toggle"
+                {/* 2. Inbox (single entry — opens messaging / inbox experience) */}
+                <Pressable
+                  testID="drawer-inbox"
+                  accessibilityRole="button"
+                  accessibilityLabel={t("drawer.inbox")}
+                  onPress={openInbox}
+                  style={({ pressed }) => [
+                    styles.navRow,
+                    { backgroundColor: pressed ? theme.muted : "transparent" },
+                  ]}
+                >
+                  <Icon name="inbox" size={17} color={theme.textMuted} />
+                  <Text style={[styles.navRowLabel, { color: theme.text }]}>{t("drawer.inbox")}</Text>
+                  {unread > 0 ? <CountBadge count={unread} /> : null}
+                </Pressable>
+
+                <View style={[styles.divider, { backgroundColor: theme.border }]} />
+
+                {/* 3. Danil Bots (positioned above Proyectos) */}
+                <View style={styles.section} testID="drawer-bots-section">
+                  <View style={styles.sectionHeader}>
+                    <Pressable
+                      testID="drawer-agents-toggle"
                       accessibilityRole="button"
-                      accessibilityLabel={t("search.agents")}
-                      onPress={() => setAgentSearchOpen((open) => !open)}
-                      style={[
-                        styles.smallAction,
-                        agentSearchOpen ? { backgroundColor: theme.muted } : null,
-                      ]}
+                      accessibilityState={{ expanded: agentsOpen }}
+                      onPress={() => setAgentsOpen((open) => !open)}
+                      style={styles.sectionTitleBtn}
                     >
-                      <Icon name="search" size={15} color={agentSearchOpen ? theme.text : theme.textMuted} />
-                    </Tap>
-                  )}
-
-                  <Tap
-                    testID="drawer-agents-all"
-                    accessibilityRole="button"
-                    accessibilityLabel={w("shell.agent_dock.see_all")}
-                    onPress={() => {
-                      onClose();
-                      router.push("/agents");
-                    }}
-                    style={styles.smallAction}
-                  >
-                    <Icon name="plus" size={16} color={theme.textMuted} />
-                  </Tap>
-                </View>
-              </View>
-
-              {agentsOpen ? (
-                <View style={styles.cardList}>
-                  {agentSearchOpen ? (
-                    <View style={[styles.searchBox, { backgroundColor: theme.muted, borderColor: theme.border }]}>
-                      <Icon name="search" size={14} color={theme.textMuted} />
-                      <TextInput
-                        testID="drawer-agents-search"
-                        value={agentQuery}
-                        onChangeText={setAgentQuery}
-                        placeholder={t("search.agents")}
-                        placeholderTextColor={theme.textMuted}
-                        autoCorrect={false}
-                        autoCapitalize="none"
-                        style={[styles.searchInput, { color: theme.text }]}
+                      <Icon
+                        name={agentsOpen ? "chevron-down" : "chevron-right"}
+                        size={15}
+                        color={theme.textMuted}
                       />
-                    </View>
-                  ) : null}
+                      <Text style={[styles.sectionTitle, { color: theme.text }]}>
+                        {t("drawer.bots")}
+                      </Text>
+                    </Pressable>
 
-                  {filteredAgents.length === 0 ? (
-                    <Text style={[styles.emptyHint, { color: theme.textMuted }]}>
-                      {t("drawer.agents_empty")}
-                    </Text>
-                  ) : (
-                    filteredAgents.map((agent) => {
-                      const display = agent.displayName || agent.name;
-                      const subtitle = agent.description?.trim() || dockStatusText(lang, agent);
-                      return (
-                        <SidebarCard
-                          key={agent.name}
-                          testID={`drawer-agent-${agent.name}`}
-                          title={display}
-                          subtitle={subtitle}
-                          onPress={() => openAgent(agent.name)}
-                          leading={
-                            <View
-                              style={[
-                                styles.agentAvatarBox,
-                                { backgroundColor: theme.surface, borderColor: theme.border },
-                              ]}
-                            >
-                              <AgentAvatar name={agent.name} size={26} />
-                              {agent.status === "working" ? (
-                                <View
+                    <View style={styles.sectionRight}>
+                      {!agentsOpen ? (
+                        allAgents.length > 0 ? (
+                          <View style={styles.avatarCluster} testID="drawer-agents-strip">
+                            {allAgents.slice(0, 5).map((agent, idx) => (
+                              <View
+                                key={agent.name}
+                                style={{ marginLeft: idx === 0 ? 0 : -7, zIndex: hoveredAgent === agent.name ? 1 : 0 }}
+                              >
+                                <Pressable
+                                  accessibilityRole="button"
+                                  accessibilityLabel={agentDisplayName(agent)}
+                                  onHoverIn={() => setHoveredAgent(agent.name)}
+                                  onHoverOut={() => setHoveredAgent(null)}
+                                  onFocus={() => setHoveredAgent(agent.name)}
+                                  onBlur={() => setHoveredAgent(null)}
+                                  onPress={() => openAgent(agent.name)}
                                   style={[
-                                    styles.cardStatusDot,
-                                    { backgroundColor: theme.success, borderColor: theme.surface },
+                                    styles.miniAvatarWrap,
+                                    {
+                                      borderColor: theme.surface,
+                                      backgroundColor: theme.muted,
+                                    },
                                   ]}
-                                />
-                              ) : null}
-                            </View>
-                          }
-                          trailing={<Icon name="chevron-right" size={15} color={theme.textMuted} />}
-                        />
-                      );
-                    })
-                  )}
-                </View>
-              ) : null}
-            </View>
+                                >
+                                  <AgentAvatar name={agent.name} size={22} />
+                                  {agent.status === "working" ? (
+                                    <View
+                                      style={[
+                                        styles.miniStatusDot,
+                                        { backgroundColor: theme.success, borderColor: theme.surface },
+                                      ]}
+                                    />
+                                  ) : null}
+                                </Pressable>
+                                {Platform.OS === "web" && hoveredAgent === agent.name ? (
+                                  <View pointerEvents="none" style={[styles.agentTooltip, { backgroundColor: theme.text }]}>
+                                    <Text
+                                      style={{
+                                        color: theme.onPrimary,
+                                        fontSize: TEXT.caption,
+                                        lineHeight: 16,
+                                        minHeight: 16,
+                                        flexShrink: 0,
+                                      }}
+                                    >
+                                      {agentDisplayName(agent)}
+                                    </Text>
+                                  </View>
+                                ) : null}
+                              </View>
+                            ))}
+                          </View>
+                        ) : null
+                      ) : (
+                        <Tap
+                          testID="drawer-agents-search-toggle"
+                          accessibilityRole="button"
+                          accessibilityLabel={t("search.bots")}
+                          onPress={() => setAgentSearchOpen((open) => !open)}
+                          style={[
+                            styles.smallAction,
+                            agentSearchOpen ? { backgroundColor: theme.muted } : null,
+                          ]}
+                        >
+                          <Icon name="search" size={15} color={agentSearchOpen ? theme.text : theme.textMuted} />
+                        </Tap>
+                      )}
 
-            <View style={[styles.divider, { backgroundColor: theme.border }]} />
-
-            {/* 5. Tareas */}
-            <View style={styles.section}>
-              <View style={styles.sectionHeader}>
-                <Text style={[styles.sectionTitle, { color: theme.textMuted }]}>
-                  {t("home.title")}
-                </Text>
-                {tasks.length > 0 ? (
-                  <Text style={[styles.countText, { color: theme.textMuted }]}>{tasks.length}</Text>
-                ) : null}
-              </View>
-
-              <View style={styles.cardList}>
-                {tasks.length === 0 ? (
-                  <Text style={[styles.emptyHint, { color: theme.textMuted }]}>
-                    {t("home.empty")}
-                  </Text>
-                ) : (
-                  tasks.slice(0, 25).map((task) => {
-                    const card = cardOf(task, marks);
-                    const folder = folderName(task);
-                    const machine = machineName(task.host);
-                    const when = shortWhen(task.last_turn_at ?? task.updated_at, lang);
-                    const meta = [folder, machine].filter(Boolean).join(" · ");
-                    return (
-                      <SidebarCard
-                        key={taskKey(task)}
-                        testID={`drawer-task-${task.id}`}
-                        active={activeTaskId === task.id}
-                        title={taskTitle(lang, task) || task.id}
-                        subtitle={meta || undefined}
+                      <Tap
+                        testID="drawer-agents-all"
+                        accessibilityRole="button"
+                        accessibilityLabel={w("shell.agent_dock.see_all")}
                         onPress={() => {
                           onClose();
-                          openTask(task.host, task.workspace, task.folder, task.id);
+                          router.push("/agents");
                         }}
-                        leading={<TaskMark state={card.state} />}
-                        trailing={
-                          <Text style={[styles.whenText, { color: theme.textMuted }]}>{when}</Text>
-                        }
-                      />
-                    );
-                  })
-                )}
-              </View>
-            </View>
-          </ScrollView>
+                        style={styles.smallAction}
+                      >
+                        <Icon name="plus" size={16} color={theme.textMuted} />
+                      </Tap>
+                    </View>
+                  </View>
 
-          {/* Clean footer: account / profile ONLY (NO duplicate Nueva tarea button) */}
-          <View style={[styles.footer, { borderTopColor: theme.border }]}>
-            <Pressable
-              testID="drawer-profile"
-              accessibilityRole="button"
-              accessibilityLabel={t("profile.title")}
-              onPress={() => {
-                onClose();
-                router.push("/profile");
-              }}
-              style={({ pressed }) => [
-                styles.profileRow,
-                { backgroundColor: pressed ? theme.muted : "transparent" },
-              ]}
-            >
-              <View style={[styles.avatar, { backgroundColor: theme.merged }]}>
-                <Text style={styles.avatarText}>{initials(name ?? email)}</Text>
+                  {agentsOpen ? (
+                    <View style={styles.cardList}>
+                      {agentSearchOpen ? (
+                        <View style={[styles.searchBox, { backgroundColor: theme.muted, borderColor: theme.border }]}>
+                          <Icon name="search" size={14} color={theme.textMuted} />
+                          <TextInput
+                            testID="drawer-agents-search"
+                            value={agentQuery}
+                            onChangeText={setAgentQuery}
+                            placeholder={t("search.bots")}
+                            placeholderTextColor={theme.textMuted}
+                            autoCorrect={false}
+                            autoCapitalize="none"
+                            style={[styles.searchInput, { color: theme.text }]}
+                          />
+                        </View>
+                      ) : null}
+
+                      {filteredAgents.length === 0 ? (
+                        <Text style={[styles.emptyHint, { color: theme.textMuted }]}>
+                          {t("drawer.bots_empty")}
+                        </Text>
+                      ) : (
+                        filteredAgents.map((agent) => {
+                          const display = agentDisplayName(agent);
+                          const subtitle = [
+                            agentLevelText(agent),
+                            agentPendingText(agent) || agent.description?.trim() || dockStatusText(lang, agent),
+                          ]
+                            .filter(Boolean)
+                            .join(" · ");
+                          return (
+                            <SidebarCard
+                              key={agentListKey(agent)}
+                              testID={`drawer-agent-${agent.name}`}
+                              title={display}
+                              subtitle={subtitle}
+                              onPress={() => openAgent(agent.name)}
+                              leading={
+                                <View
+                                  style={[
+                                    styles.agentAvatarBox,
+                                    { backgroundColor: theme.surface, borderColor: theme.border },
+                                  ]}
+                                >
+                                  <AgentAvatar name={agent.name} size={26} />
+                                  {agent.status === "working" ? (
+                                    <View
+                                      style={[
+                                        styles.cardStatusDot,
+                                        { backgroundColor: theme.success, borderColor: theme.surface },
+                                      ]}
+                                    />
+                                  ) : null}
+                                </View>
+                              }
+                              trailing={<Icon name="chevron-right" size={15} color={theme.textMuted} />}
+                            />
+                          );
+                        })
+                      )}
+                    </View>
+                  ) : null}
+                </View>
+
+                <View style={[styles.divider, { backgroundColor: theme.border }]} />
+
+                {/* 4. Proyectos (replaces Spaces — compact rows below Danil Bots, above Tareas) */}
+                <View style={styles.section} testID="drawer-projects-section">
+                  <View style={styles.sectionHeader}>
+                    <Pressable
+                      testID="drawer-projects-toggle"
+                      accessibilityRole="button"
+                      accessibilityState={{ expanded: projectsOpen }}
+                      onPress={() => setProjectsOpen((open) => !open)}
+                      style={styles.sectionTitleBtn}
+                    >
+                      <Icon
+                        name={projectsOpen ? "chevron-down" : "chevron-right"}
+                        size={15}
+                        color={theme.textMuted}
+                      />
+                      <Text style={[styles.sectionTitle, { color: theme.text }]}>
+                        {t("drawer.projects")}
+                      </Text>
+                    </Pressable>
+                    <Tap
+                      testID="drawer-new-project"
+                      accessibilityRole="button"
+                      accessibilityLabel={t("projects.new")}
+                      onPress={() => openSheet("new-project")}
+                      style={styles.smallAction}
+                    >
+                      <Icon name="plus" size={16} color={theme.textMuted} />
+                    </Tap>
+                  </View>
+
+                  {projectsOpen ? (
+                    <View style={styles.compactList}>
+                      {projects.length === 0 ? (
+                        <Text testID="drawer-projects-empty" style={[styles.emptyHint, { color: theme.textMuted }]}>
+                          {t("drawer.projects_empty")}
+                        </Text>
+                      ) : (
+                        projects.map((project) => {
+                          const linkedCount =
+                            projectTasksOf(project, allFamilyTasks).length ||
+                            project.folderIds.length;
+                          const isActive = activeProjectId === project.id;
+                          return (
+                            <Pressable
+                              key={project.id}
+                              testID={`drawer-project-${project.id}`}
+                              accessibilityRole="button"
+                              accessibilityLabel={project.name}
+                              onPress={() => openProject(project.id)}
+                              style={({ pressed }) => [
+                                styles.projectRow,
+                                {
+                                  backgroundColor: isActive || pressed ? theme.muted : "transparent",
+                                },
+                              ]}
+                            >
+                              <ProjectBadge
+                                icon={project.icon}
+                                color={project.color}
+                                iconImage={project.iconImage}
+                                size={20}
+                                radius={6}
+                              />
+                              <Text
+                                numberOfLines={1}
+                                style={[
+                                  styles.projectRowLabel,
+                                  { color: theme.text, fontWeight: isActive ? "600" : "500" },
+                                ]}
+                              >
+                                {project.name}
+                              </Text>
+                              {linkedCount > 0 ? (
+                                <Text style={[styles.projectRowCount, { color: theme.textMuted }]}>
+                                  {linkedCount}
+                                </Text>
+                              ) : null}
+                            </Pressable>
+                          );
+                        })
+                      )}
+                    </View>
+                  ) : null}
+                </View>
+
+                <View style={[styles.divider, { backgroundColor: theme.border }]} />
+
+                {/* 5. Tareas (standalone tasks only + Filter trigger + `+` creation flow) */}
+                <View style={styles.section} testID="drawer-tasks-section">
+                  <View style={styles.sectionHeader}>
+                    <Pressable
+                      testID="drawer-tasks-toggle"
+                      accessibilityRole="button"
+                      accessibilityState={{ expanded: tasksOpen }}
+                      onPress={() => setTasksOpen((open) => !open)}
+                      style={styles.sectionTitleBtn}
+                    >
+                      <Icon
+                        name={tasksOpen ? "chevron-down" : "chevron-right"}
+                        size={15}
+                        color={theme.textMuted}
+                      />
+                      <Text style={[styles.sectionTitle, { color: theme.text }]}>
+                        {t("home.title")}
+                      </Text>
+                      {tasks.length > 0 ? (
+                        <Text style={[styles.countText, { color: theme.textMuted }]}>{tasks.length}</Text>
+                      ) : null}
+                    </Pressable>
+                    <View style={styles.sectionRight}>
+                      <Tap
+                        testID="drawer-tasks-filter"
+                        accessibilityRole="button"
+                        accessibilityLabel={w("shell.sidebar.view.trigger")}
+                        onPress={() => {
+                          onClose();
+                          router.push("/filter");
+                        }}
+                        style={[
+                          styles.smallAction,
+                          filterActive ? { backgroundColor: theme.muted } : null,
+                        ]}
+                      >
+                        <Icon
+                          name="sliders-horizontal"
+                          size={15}
+                          color={filterActive ? theme.text : theme.textMuted}
+                        />
+                        {filterActive ? (
+                          <View style={[styles.filterDot, { backgroundColor: theme.primary }]} />
+                        ) : null}
+                      </Tap>
+                      <Tap
+                        testID="drawer-tasks-add"
+                        accessibilityRole="button"
+                        accessibilityLabel={w("shell.sidebar.new_task")}
+                        onPress={() => openSheet("new-task")}
+                        style={styles.smallAction}
+                      >
+                        <Icon name="plus" size={16} color={theme.textMuted} />
+                      </Tap>
+                    </View>
+                  </View>
+
+                  {tasksOpen ? (
+                    <View style={styles.cardList}>
+                      {tasks.length === 0 ? (
+                        <Text style={[styles.emptyHint, { color: theme.textMuted }]}>
+                          {t("home.empty")}
+                        </Text>
+                      ) : cleanView.group === "none" ? (
+                        (taskGroups[0]?.tasks ?? tasks).slice(0, revealed.shown[UNGROUPED] ?? 0).map(renderTaskRow)
+                      ) : (
+                        taskGroups.map((group) => {
+                          const key = groupKey(group);
+                          const label = groupLabel(lang, group, folderName, machineName, agentName);
+                          const collapsed = foldedGroups.includes(key);
+                          const providerIcon = group.kind === "provider" && group.key ? providerMark(group.key) : null;
+                          return (
+                            <View
+                              key={key}
+                              testID={`drawer-task-group-${group.kind}-${group.key || "none"}`}
+                              style={styles.taskGroup}
+                            >
+                              <Pressable
+                                testID={`drawer-task-group-toggle-${group.kind}-${group.key || "none"}`}
+                                accessibilityRole="button"
+                                accessibilityState={{ expanded: !collapsed }}
+                                accessibilityLabel={t(collapsed ? "home.group.expand" : "home.group.collapse", { name: label })}
+                                onPress={() => setFoldedGroups((prev) => toggleFolded(prev, key))}
+                                style={styles.taskGroupHeader}
+                              >
+                                <Icon name={collapsed ? "chevron-right" : "chevron-down"} size={13} color={theme.textMuted} />
+                                {group.kind === "agent" && group.key ? <AgentAvatar name={group.key} size={14} /> : null}
+                                {providerIcon ? <BrandMark id={providerIcon} size={13} color={theme.textMuted} /> : null}
+                                <Text numberOfLines={1} style={[styles.taskGroupLabel, { color: theme.textMuted }]}>
+                                  {label}
+                                </Text>
+                              </Pressable>
+                              {!collapsed ? group.tasks.slice(0, revealed.shown[key] ?? 0).map(renderTaskRow) : null}
+                            </View>
+                          );
+                        })
+                      )}
+                    </View>
+                  ) : null}
+                </View>
+              </ScrollView>
+
+              {/* Clean footer: account / profile ONLY (NO duplicate Nueva tarea button) */}
+              <View style={[styles.footer, { borderTopColor: theme.border }]}>
+                <Pressable
+                  testID="drawer-profile"
+                  accessibilityRole="button"
+                  accessibilityLabel={t("profile.title")}
+                  onPress={() => {
+                    onClose();
+                    router.push("/profile");
+                  }}
+                  style={({ pressed }) => [
+                    styles.profileRow,
+                    { backgroundColor: pressed ? theme.muted : "transparent" },
+                  ]}
+                >
+                  <View style={[styles.avatar, { backgroundColor: theme.merged }]}>
+                    <Text style={styles.avatarText}>{initials(name ?? email)}</Text>
+                  </View>
+                  <View style={styles.profileInfo}>
+                    <Text numberOfLines={1} style={[styles.profileName, { color: theme.text }]}>
+                      {name || email || t("profile.title")}
+                    </Text>
+                    {name && email ? (
+                      <Text numberOfLines={1} style={[styles.profileSub, { color: theme.textMuted }]}>
+                        {email}
+                      </Text>
+                    ) : null}
+                  </View>
+                  <Icon name="settings" size={17} color={theme.textMuted} />
+                </Pressable>
               </View>
-              <View style={styles.profileInfo}>
-                <Text numberOfLines={1} style={[styles.profileName, { color: theme.text }]}>
-                  {name || email || t("profile.title")}
-                </Text>
-                {name && email ? (
-                  <Text numberOfLines={1} style={[styles.profileSub, { color: theme.textMuted }]}>
-                    {email}
-                  </Text>
-                ) : null}
-              </View>
-              <Icon name="settings" size={17} color={theme.textMuted} />
-            </Pressable>
+            </Animated.View>
           </View>
-        </Animated.View>
-      </View>
-    </Modal>
+        </Modal>
+      ) : null}
+
+      {/* Secondary sheets stay mounted after the drawer closes so modal transitions never clip */}
+      <NewProjectSheet
+        visible={activeSheet === "new-project"}
+        folders={folders}
+        onClose={() => setActiveSheet(null)}
+        onCreate={createProject}
+        onCreated={(project) => {
+          if (current) {
+            router.push({ pathname: "/project/[workspace]/[id]", params: { workspace: current.id, id: project.id } });
+          }
+        }}
+      />
+
+      <NewTaskSheet
+        visible={activeSheet === "new-task"}
+        folders={folders}
+        machineLabelOf={machineName}
+        multipleMachines={hostsOfCurrent.length > 1}
+        canAddFolder={canAddFolder}
+        hasGitHub={Boolean(current)}
+        onClose={() => setActiveSheet(null)}
+        onNewChat={() => onNewTask()}
+        onNewTaskInFolder={(folder) => onNewTaskInProject(folder)}
+        onAddGitHub={() => {
+          if (current) router.push({ pathname: "/github/[workspace]", params: { workspace: current.id } });
+        }}
+        onAddFromUrl={() => setActiveSheet("clone")}
+        onAddEmptyFolder={() => setActiveSheet("new-folder")}
+      />
+
+      <AddFolderSheets
+        mode={activeSheet === "clone" || activeSheet === "new-folder" ? activeSheet : null}
+        host={preferredHost ?? undefined}
+        workspace={preferredWorkspace}
+        onClose={() => setActiveSheet(null)}
+        onDone={(project) => {
+          setActiveSheet(null);
+          void reload();
+          if (preferredHost) {
+            onNewTaskInProject({ ...project, key: `${preferredHost.id}/${project.id}`, host: preferredHost.id });
+          }
+        }}
+      />
+    </>
   );
 }
 
@@ -640,19 +883,11 @@ const styles = StyleSheet.create({
     paddingBottom: 10,
   },
   brandButton: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 7,
-    paddingHorizontal: 10,
-    paddingVertical: 6,
+    width: 38,
+    height: 38,
     borderRadius: 12,
-    flexShrink: 1,
-    minHeight: 36,
-  },
-  brandName: {
-    fontSize: TEXT.body,
-    fontWeight: "700",
-    flexShrink: 1,
+    alignItems: "center",
+    justifyContent: "center",
   },
   iconBtn: {
     width: 36,
@@ -684,7 +919,7 @@ const styles = StyleSheet.create({
   },
   newTaskText: {
     fontSize: TEXT.body,
-    fontWeight: "700",
+    fontWeight: "500",
   },
   navRow: {
     flexDirection: "row",
@@ -727,15 +962,24 @@ const styles = StyleSheet.create({
   sectionRight: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 6,
+    gap: 4,
     flexShrink: 0,
   },
   smallAction: {
+    position: "relative",
     width: 28,
     height: 28,
     borderRadius: 8,
     alignItems: "center",
     justifyContent: "center",
+  },
+  filterDot: {
+    position: "absolute",
+    top: 4,
+    right: 4,
+    width: 6,
+    height: 6,
+    borderRadius: 3,
   },
   avatarCluster: {
     flexDirection: "row",
@@ -749,6 +993,16 @@ const styles = StyleSheet.create({
     borderWidth: 1.5,
     alignItems: "center",
     justifyContent: "center",
+  },
+  agentTooltip: {
+    position: "absolute",
+    bottom: 32,
+    right: 0,
+    width: 180,
+    minHeight: 26,
+    borderRadius: 6,
+    paddingHorizontal: 8,
+    paddingVertical: 5,
   },
   miniStatusDot: {
     position: "absolute",
@@ -789,23 +1043,57 @@ const styles = StyleSheet.create({
   searchInput: {
     flex: 1,
     fontSize: TEXT.ui,
+    paddingVertical: 4,
     minWidth: 0,
     ...(Platform.OS === "web" ? ({ outlineStyle: "none" } as object) : null),
+  },
+  compactList: {
+    gap: 2,
+  },
+  projectRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 9,
+    borderRadius: 9,
+    paddingHorizontal: 10,
+    minHeight: 38,
+  },
+  projectRowLabel: {
+    flex: 1,
+    fontSize: TEXT.body,
+  },
+  projectRowCount: {
+    fontSize: TEXT.caption,
+    fontVariant: ["tabular-nums"],
   },
   cardList: {
     gap: 6,
   },
-  emptyHint: {
-    fontSize: TEXT.caption,
-    paddingHorizontal: 6,
-    paddingVertical: 4,
+  taskGroup: {
+    gap: 6,
+    marginBottom: 4,
   },
-  countText: {
+  taskGroupHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    paddingHorizontal: 4,
+    paddingVertical: 2,
+  },
+  taskGroupLabel: {
+    flex: 1,
     fontSize: TEXT.caption,
     fontWeight: "600",
   },
-  whenText: {
+  countText: {
     fontSize: TEXT.caption,
+    fontVariant: ["tabular-nums"],
+    marginLeft: 2,
+  },
+  emptyHint: {
+    fontSize: TEXT.ui,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
   },
   footer: {
     borderTopWidth: StyleSheet.hairlineWidth,
@@ -829,7 +1117,7 @@ const styles = StyleSheet.create({
   },
   avatarText: {
     color: "#ffffff",
-    fontSize: TEXT.ui,
+    fontSize: 13,
     fontWeight: "700",
   },
   profileInfo: {
@@ -837,7 +1125,7 @@ const styles = StyleSheet.create({
     minWidth: 0,
   },
   profileName: {
-    fontSize: TEXT.ui,
+    fontSize: TEXT.body,
     fontWeight: "600",
   },
   profileSub: {

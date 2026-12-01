@@ -1,13 +1,15 @@
 import { isOrganizationSelectionRequired } from "@terminus/computers";
+import { announcesOrganizations } from "../../../../packages/platform-client/src/organizations.ts";
 import { machinesClient } from "../../../../packages/platform-client/src/machines.ts";
 import { createEffect, createResource, createSignal, onCleanup, Show, untrack } from "solid-js";
 import { render } from "solid-js/web";
 import { aplicarLengua, t } from "../lib/i18n";
 import { seguirElTema } from "../lib/theme";
-import { Button } from "../../../../packages/ui/src/Button";
+import { BillingLoading, BillingNotice } from "../../../../packages/session/src/BillingPageView";
 import { SessionLoading } from "./auth/SessionLoading";
 import { signInError, WorkosAuthPage } from "./auth/workos";
 import BillingPlan from "./BillingPlan";
+import CreateWorkspacePlan from "../../../../packages/session/src/CreateWorkspacePlan";
 import { billingHref, rememberBillingLogin } from "./billing-route";
 import { billingV2 } from "../../../../packages/platform-client/src/treasury";
 import { organizationSession } from "../../../../packages/session/src/organization-session";
@@ -18,11 +20,26 @@ import type { WebSessionDeployment } from "../../../../packages/session/src/sess
 import CheckoutReturn from "./CheckoutReturn";
 import { BILLING_RETURN_KEY, checkoutReturn } from "./billing-v2-return";
 import { organizationMachine } from "./window-billing";
+import PlanWelcome from "../../../../packages/features/onboarding/src/screens/PlanWelcome";
+import { planOnboarding } from "../../../../packages/platform-client/src/plan-onboarding.ts";
+import { organizationNamingPending, settleOrganizationNaming } from "../../../../packages/session/src/organization-naming";
 import "./phrases";
 
 declare const __DANIL_WEB_RELAY_ORIGINS__: string[];
 
+const ORG_PARAM = /^org_[A-Za-z0-9]{1,64}$/;
+const RETRY_FIRST_MS = 2_000;
+const RETRY_CEILING_MS = 30_000;
+
+/** Regla 10: un 404/501/503 (o la red) se reintenta solo; un 4xx definitivo espera al botón. */
+function transient(error: unknown) {
+  if (error instanceof PlatformSessionError) return error.status === 404 || error.status === 501 || error.status === 503;
+  return error instanceof TypeError && (error as { code?: unknown }).code !== "ERR_INVALID_ARG_TYPE";
+}
+
 export function startBilling(options: WebSessionDeployment, root: HTMLElement) {
+  // El marco de carga de la app (`web.html`) no es de esta página: se quita antes de montar.
+  root.replaceChildren();
   aplicarLengua();
   seguirElTema();
   const dispose = render(() => <BillingPage options={options} />, root);
@@ -36,12 +53,20 @@ function BillingPage(props: { options: WebSessionDeployment }) {
   const plan = query.get("plan") ?? "";
   const initialPlan = plan || undefined;
   const initialPromotion = query.get("promo") ?? undefined;
+  // `?variant=business` preselecciona ese tipo dentro de Team (solo un identificador de variante bien formado).
+  const variantParam = query.get("variant") ?? "";
+  const initialVariant = /^[a-z][a-z0-9_]{0,31}$/.test(variantParam) ? variantParam : undefined;
+  const requestedOrg = ORG_PARAM.test(query.get("org") ?? "") ? query.get("org") as string : undefined;
+  const [attemptedRequested, setAttemptedRequested] = createSignal<string>();
+  const [orgError, setOrgError] = createSignal(false);
   const returnError = signInError(location.search);
   const [expired, setExpired] = createSignal(false);
   const [authOrg, setAuthOrg] = createSignal<string>();
   const [attemptedPersonal, setAttemptedPersonal] = createSignal<string>();
   const returning = !!checkoutReturn(location.href).id || !!sessionStorage.getItem(BILLING_RETURN_KEY);
   const fromDesk = query.get("return") === "desk";
+  // `?create=1`: «Crear workspace» del «+» del riel (web, `/m` y Desk) lleva aquí a elegir Pro o Team.
+  const creating = query.get("create") === "1";
   const lifetime = new AbortController();
   const request: typeof fetch = (input, init) => platformFetch(input, {
     ...init,
@@ -68,13 +93,27 @@ function BillingPage(props: { options: WebSessionDeployment }) {
       }
     }),
   };
+  // Las lecturas del selector: un fallo (salvo el 401, que pide entrar) se muestra con su reintento.
+  const orgTransport = {
+    ...transport,
+    call: async (path: string, init?: RequestInit) => {
+      try {
+        const response = await transport.call(path, init);
+        if (path === "capabilities" && !announcesOrganizations(await response.clone().json().catch(() => null))) setOrgError(true);
+        return response;
+      } catch (error) {
+        if (!lifetime.signal.aborted && !(error instanceof PlatformSessionError && error.status === 401)) setOrgError(true);
+        throw error;
+      }
+    },
+  };
   const machines = machinesClient({ endpoint: `${options.origin}/v1`, relayOrigins: __DANIL_WEB_RELAY_ORIGINS__, transport });
   async function machine(id: string, signal: AbortSignal) {
     if (ready()?.active !== id) return null;
     const result = await machines.list(signal);
     return result.kind === "ok" ? organizationMachine(id, result.value) : null;
   }
-  const session = organizationSession(transport, lifetime.signal, () => {});
+  const session = organizationSession(orgTransport, lifetime.signal, () => {});
   const selection = session.selection;
   const [state, setState] = createSignal(selection.state());
   const unsubscribe = selection.subscribe(() => setState(selection.state()));
@@ -86,6 +125,21 @@ function BillingPage(props: { options: WebSessionDeployment }) {
       throw error;
     }
   });
+  let profileAttempt = 0;
+  let profileTimer: ReturnType<typeof setTimeout> | undefined;
+  const cancelProfileRetry = () => { clearTimeout(profileTimer); profileTimer = undefined; };
+  onCleanup(cancelProfileRetry);
+  createEffect(() => {
+    if (profile.loading) return;
+    const error = profile.error;
+    if (!error) { profileAttempt = 0; cancelProfileRetry(); return; }
+    if (expired() || lifetime.signal.aborted || !transient(error)) return;
+    cancelProfileRetry();
+    const wait = Math.min(RETRY_CEILING_MS, RETRY_FIRST_MS * 2 ** profileAttempt++);
+    profileTimer = setTimeout(() => { profileTimer = undefined; if (!lifetime.signal.aborted) void refetch(); }, wait);
+    (profileTimer as unknown as { unref?: () => void }).unref?.();
+  });
+  function retryProfile() { cancelProfileRetry(); void refetch(); }
   createEffect(() => {
     if (!profile.loading && !profile.error && !expired()) session.load();
   });
@@ -95,16 +149,32 @@ function BillingPage(props: { options: WebSessionDeployment }) {
     return current?.items.find(org => org.id === current.active);
   };
   const personApi = billingV2(transport, null);
+  const welcomeApi = planOnboarding(transport);
   const identifiedProfile = () => profile.error ? null : profile();
   const isPersonal = (org: { id: string; plan?: string }) => {
     const type = identifiedProfile()?.organizations.find(item => item.id === org.id)?.type;
     return type ? type === "personal" : org.plan === "free" || org.plan === "pro";
   };
   const personal = () => ready()?.items.find(isPersonal);
+  createEffect(() => { if (ready()) setOrgError(false); });
+  // `?org=` (lo abre Desk con `deskBillingUrl`) manda sobre la organización personal.
+  const requested = () => requestedOrg && ready()?.items.some(org => org.id === requestedOrg) ? requestedOrg : undefined;
+  createEffect(() => {
+    const current = ready();
+    const id = requested();
+    if (!current || current.busy || !id || current.active === id || attemptedRequested() === id) return;
+    setAttemptedRequested(id);
+    void selection.choose(id);
+  });
+  function retryOrganizations() {
+    setOrgError(false);
+    selection.stop();
+    void selection.load();
+  }
   createEffect(() => {
     const current = ready();
     const id = personal()?.id;
-    if (!current || current.busy || current.active || !id || attemptedPersonal() === id) return;
+    if (!current || current.busy || current.active || requested() || !id || attemptedPersonal() === id) return;
     setAttemptedPersonal(id);
     void selection.choose(id);
   });
@@ -117,19 +187,41 @@ function BillingPage(props: { options: WebSessionDeployment }) {
     <WorkosAuthPage loginUrl={api.loginUrl(home, authOrg())} error={returnError} onLogin={rememberBillingLogin} />
   }>
     <Show when={!profile.loading} fallback={<SessionLoading />}>
-      <main class="h-full overflow-y-auto bg-bg px-4 py-8 text-neutral-950">
-        <div class="mx-auto grid max-w-3xl gap-6">
-          <Show when={!profile.error} fallback={<div role="alert"><p>{t("web.billing_v2.error")}</p><Button onClick={() => void refetch()}>{t("web.computers.retry")}</Button></div>}>
-            <Show when={ready()} fallback={<p role="status">{t("web.billing_v2.loading")}</p>}>{current =>
-              <Show when={!returning} fallback={<section class="mx-auto grid w-full max-w-md gap-4 py-10">
+      <main class="h-full overflow-y-auto bg-bg font-sans text-neutral-950 antialiased">
+        <div class="mx-auto grid w-[min(1180px,calc(100%-32px))] gap-8 pt-6 pb-16 sm:w-[min(1180px,calc(100%-48px))] sm:pt-10">
+          <nav class="flex min-w-0 items-center justify-between gap-3">
+            <a href={home} class="inline-flex min-h-9 items-center gap-2 text-body font-semibold tracking-[-0.01em] text-neutral-950 no-underline">Danil</a>
+            <Show when={active()?.name}>{name => <span class="min-w-0 truncate rounded-full border border-border-strong px-3 py-1 text-ui text-neutral-700">{name()}</span>}</Show>
+          </nav>
+          <Show when={!profile.error} fallback={<BillingNotice urgent message={t("web.billing_v2.error")} onRetry={retryProfile} />}>
+            <Show when={ready()} fallback={<Show when={orgError()} fallback={<BillingLoading />}>
+              <BillingNotice urgent message={t("web.billing_v2.error")} onRetry={retryOrganizations} />
+            </Show>}>{current =>
+              <Show when={!returning} fallback={<section class="mx-auto grid w-full max-w-xl gap-4 sm:my-10">
                 <CheckoutReturn api={personApi} onActive={select} machine={machine} plan={id => billingV2(transport, id).organization()}
-                  confirmation={{ app: home, billing: billingHref(), desk: fromDesk }} />
+                  confirmation={{ app: home, billing: billingHref(), desk: fromDesk }}
+                  welcome={info => {
+                    // Regla 5: una organización Team nueva se compró con nombre provisional; se pregunta ahora.
+                    const naming = organizationNamingPending(info().checkoutId);
+                    return <PlanWelcome organizationId={info().organizationId} plan={info().plan ?? (naming ? "team" : undefined)} machine={info().machine}
+                      needsName={naming} api={welcomeApi} app={home} desk={fromDesk}
+                      onNamed={() => { settleOrganizationNaming(info().checkoutId); void selection.load(); }}
+                      onLeave={() => { settleOrganizationNaming(info().checkoutId); sessionStorage.removeItem(BILLING_RETURN_KEY); }} />;
+                  }} />
               </section>}>
-              <Show when={current().error && !current().busy}><p role="alert">{t("web.billing_v2.error")}</p><Button onClick={() => { setAttemptedPersonal(undefined); void selection.load(); }}>{t("web.computers.retry")}</Button></Show>
-              <Show when={!current().busy && !current().error && (!current().active || active())}><Show when={active()} keyed fallback={
-                <BillingPlan api={personApi} fallbackPlan="free" role={() => ""} context={identifiedProfile()?.id ?? "unselected"} initialPlan={initialPlan} initialPromotion={initialPromotion} />
+              <Show when={current().error && !current().busy}><BillingNotice urgent message={t("web.billing_v2.error")} onRetry={() => { setAttemptedPersonal(undefined); setAttemptedRequested(undefined); void selection.load(); }} /></Show>
+              <Show when={current().busy && !creating}><BillingLoading /></Show>
+              <Show when={!current().busy && !current().error && !creating && current().active && !active()}><BillingNotice urgent message={t("web.billing_v2.error")} onRetry={retryOrganizations} /></Show>
+              {/* No depende de `busy`: Pro elige la organización personal justo antes de pagar y la vista no se desmonta. */}
+              <Show when={creating}>
+                <Show when={personal()?.id} keyed fallback={<CreateWorkspacePlan api={personApi} context={identifiedProfile()?.id ?? "unselected"} initialPromotion={initialPromotion} initialChoice={plan === "team" || plan === "business" ? "team" : undefined} />}>{id =>
+                  <CreateWorkspacePlan api={billingV2(transport, id)} context={`${identifiedProfile()?.id ?? "unselected"}:${id}`} personalPlan={personal()?.plan} selectPersonal={() => select(id)} initialPromotion={initialPromotion} initialChoice={plan === "team" || plan === "business" ? "team" : undefined} />
+                }</Show>
+              </Show>
+              <Show when={!current().busy && !current().error && !creating && (!current().active || active())}><Show when={active()} keyed fallback={
+                <BillingPlan api={personApi} personal fallbackPlan="free" role={() => ""} context={identifiedProfile()?.id ?? "unselected"} initialPlan={initialPlan} initialVariant={initialVariant} initialPromotion={initialPromotion} />
               }>{org =>
-                <BillingPlan api={billingV2(transport, org.id)} fallbackPlan={org.plan} role={() => org.role ?? ""} context={`${identifiedProfile()?.id ?? "unselected"}:${org.id}`} initialPlan={initialPlan} initialPromotion={initialPromotion} />
+                <BillingPlan api={billingV2(transport, org.id)} personal={isPersonal(org)} fallbackPlan={org.plan} role={() => org.role ?? ""} context={`${identifiedProfile()?.id ?? "unselected"}:${org.id}`} initialPlan={initialPlan} initialVariant={initialVariant} initialPromotion={initialPromotion} />
               }</Show></Show>
             </Show>}</Show>
           </Show>

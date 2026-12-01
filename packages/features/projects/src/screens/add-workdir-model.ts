@@ -23,7 +23,7 @@ export type ClonEnCurso = {
 export type RemoteClone = { operation: string; machine: string; workspace: string; name: string };
 export const REMOTE_CLONES = "projects.remote_clones";
 
-import type { InicioDeCarpeta } from "../../../../ui/src/lib/workdirKind.ts";
+import type { AddWorkdirMode, InicioDeCarpeta } from "../../../../ui/src/lib/workdirKind.ts";
 
 /** Cómo se lee la fase que git reporta. La comparten el diálogo y el riel. */
 export function faseDeClon(phase: string | null | undefined) {
@@ -46,11 +46,11 @@ export function faseDeClon(phase: string | null | undefined) {
 export type AnadirCarpetaProps = {
   abierto: boolean;
   workspace: string | null;
-  /** El escritorio activo: la carpeta nueva queda fijada en él. */
-  space?: string | null;
   onCerrar: () => void;
   /** El camino ya elegido; sin él, el diálogo ofrece los tres. */
   inicio?: InicioDeCarpeta | null;
+  /** Initial mode when opened from the Tareas '+' menu. */
+  initialMode?: AddWorkdirMode | null;
   /** Recarga la lista. Rechaza si el backend no aceptó, con su motivo. */
   onHecho: (p: Project, activate: boolean) => Promise<void> | void;
   /** Lo que el riel enseña del clon. `null` es que no hay ninguno. */

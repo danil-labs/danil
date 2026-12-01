@@ -6,7 +6,10 @@
  * los tiene, la entrada sobra y los guardas fallan hasta quitarla: esta lista
  * solo se vacía.
  */
-export const COMANDOS_PENDIENTES = {};
+export const COMANDOS_PENDIENTES = {
+  /** Escribe `extensions.danil.icon` en el `agent.json` del agente; lo anuncia `agent_icon_v1`. */
+  set_agent_icon: "agent_icon_v1",
+};
 
 export const EVENTOS_PENDIENTES = {
   /** El motor avisa que cambió el contexto del workspace; la ventana refresca solo el activo. */

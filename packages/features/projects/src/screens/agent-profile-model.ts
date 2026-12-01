@@ -32,5 +32,9 @@ export type AgentProfileProps = {
   /** Que quien lista los encargados relea: el borrado no deja fila que mirar. */
   onDeleted?: () => void;
   handlerPolicy?: string;
+  /** El nombre visible de su paquete («Danil Business»), si es de uno; lo pone el shell. */
+  packageMark?: string | null;
+  /** La máquina del agente (la de su tarea o la del borrador); sin ella, la de la ventana. */
+  machine?: string | null;
   onClose: () => void;
 };

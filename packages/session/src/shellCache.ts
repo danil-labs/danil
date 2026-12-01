@@ -1,7 +1,6 @@
-import type { SessionRow } from "../../features/projects/src/screens/Sessions";
+import type { SessionRow } from "../../ui/src/lib/session-row.ts";
 import { contextSnapshotKey, contextualSnapshot, createSnapshotWriter, snapshotMatchesContext, snapshotStorageKey } from "./context-snapshot.ts";
 import type { Project } from "../../ui/src/lib/model";
-import type { Space } from "../../ui/src/lib/spaces";
 
 /**
  * Lo que pinta el sidebar, por workspace, para enseñarlo antes del primer IPC.
@@ -14,12 +13,10 @@ export type ShellSnapshot = {
   context?: string;
   projects: Project[];
   sessions: Record<string, SessionRow[]>;
-  spaces: Space[];
-  desk: string | null;
 };
 
-// La versión 2 trae filas con `provider` y `agent`; una foto de la 1 se descarta.
-type Stored = { version: 2; last: string; workspaces: Record<string, { saved: number; snapshot: string }> };
+// La versión 3 retira los espacios de la foto; las fotos de versiones anteriores se descartan.
+type Stored = { version: 3; last: string; workspaces: Record<string, { saved: number; snapshot: string }> };
 
 const KEY = "harness:shell-cache";
 const WORKSPACES = 4;
@@ -31,7 +28,7 @@ function stored(key = contextSnapshotKey(KEY)): Stored | null {
   try {
     const raw = localStorage.getItem(key);
     const value = raw === null ? null : (JSON.parse(raw) as Stored);
-    return value?.version === 2 && typeof value.last === "string" ? value : null;
+    return value?.version === 3 && typeof value.last === "string" ? value : null;
   } catch {
     return null;
   }
@@ -88,13 +85,13 @@ function encodeSnapshot(snapshot: ShellSnapshot, rows: number): string {
   const sessions = Object.entries(snapshot.sessions)
     .map(([folder, values]) => `${JSON.stringify(folder)}:${list(values.slice(0, rows))}`)
     .join(",");
-  return `{"workspace":${JSON.stringify(snapshot.workspace)},"projects":${list(snapshot.projects)},"sessions":{${sessions}},"spaces":${list(snapshot.spaces)},"desk":${JSON.stringify(snapshot.desk)}}`;
+  return `{"workspace":${JSON.stringify(snapshot.workspace)},"projects":${list(snapshot.projects)},"sessions":{${sessions}}}`;
 }
 
 export function writeShellCache(snapshot: ShellSnapshot, now = Date.now()) {
   const key = snapshotStorageKey(KEY, snapshot);
   const text = ROWS.map((rows) => encodeSnapshot(snapshot, rows)).find((t) => t.length <= BYTES);
-  const value = stored(key) ?? { version: 2 as const, last: snapshot.workspace, workspaces: {} };
+  const value = stored(key) ?? { version: 3 as const, last: snapshot.workspace, workspaces: {} };
   // La misma foto ya guardada no se reescribe: cada escritura rehace todo el valor.
   if (value.last === snapshot.workspace && value.workspaces[snapshot.workspace]?.snapshot === text) return;
   if (text === undefined) {

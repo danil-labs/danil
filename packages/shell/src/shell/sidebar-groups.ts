@@ -56,9 +56,10 @@ export function createTareasDelRiel(props: SidebarProps) {
    * tareas. Si ninguna sigue, son todas: un filtro que deja la lista vacía sin
    * decir por qué parece que se borró el trabajo.
    */
-  const vistaEfectiva = createMemo<SidebarView>(() =>
-    effectiveSidebarView(vista(), cuentas(), props.loadingWorkspace),
-  );
+  const vistaEfectiva = createMemo<SidebarView>(() => {
+    const base = effectiveSidebarView(vista(), cuentas(), props.loadingWorkspace);
+    return base.folders.length === 0 ? base : { ...base, folders: [] };
+  });
   const gitCandidates = createMemo(() => applySidebarView(todas().map(task => task.row), { ...vistaEfectiva(), group: "none" }, {
     live: [], approving: [], folderOf: row => carpetaDe(row.id),
   })[0].tasks);
@@ -100,20 +101,16 @@ export function createTareasDelRiel(props: SidebarProps) {
     if (vistaEfectiva().group !== "folder") return todosLosGrupos;
     // Por carpeta, una sin tareas también es grupo, con su «+»: solo tras leerse su carpeta para no
     // parpadear «Sin tareas» antes de que llegue la primera oleada de sesiones.
-    const elegidas = vista().folders;
     const vacias = props.projects
-      .filter((p) => p.id in props.sessions && (cuentas().get(p.id) ?? 0) === 0 && (elegidas.length === 0 || elegidas.includes(p.id)))
+      .filter((p) => p.id in props.sessions && (cuentas().get(p.id) ?? 0) === 0)
       .map((p): SidebarGroup<SessionRow> => ({ kind: "folder", key: p.id, tasks: [] }));
     return [...todosLosGrupos, ...vacias].map((g, i) => ({ g, i })).sort((a, b) => orden(a.g) - orden(b.g) || a.i - b.i).map(({ g }) => g);
   });
   const hayCarpetasVacias = () => grupos().some((g) => g.kind === "folder" && g.key && g.tasks.length === 0);
-  const carpetasDelFiltro = createMemo(() => props.projects
-    .filter((p) => (cuentas().get(p.id) ?? 0) > 0)
-    .map((p) => ({ id: p.id, name: p.name, count: cuentas().get(p.id) ?? 0 })));
 
   return {
     cerrados, setCerrados, alternarGrupo, vista, cambiarVista, carpetaDe, nombreDe, relacionadas, todas,
-    nombreDeMaquina, variasMaquinas, vistaEfectiva, grupos, hayCarpetasVacias, carpetasDelFiltro,
+    nombreDeMaquina, variasMaquinas, vistaEfectiva, grupos, hayCarpetasVacias,
   };
 }
 

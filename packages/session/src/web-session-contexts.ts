@@ -18,9 +18,10 @@
 import { EdgeError, type EdgeTransport } from "../../platform-client/src/edge.ts";
 import { SESSION_ROUTES, SHARED_SESSION_READS } from "../../platform-client/src/identity.ts";
 import { sharedRead, sharedReads } from "../../platform-client/src/shared-read.ts";
+import { uploadWorkspaceOf } from "../../platform-client/src/uploads.ts";
 
 type Args = Record<string, unknown>;
-type Context = { context_id: string; org: string; org_name: string | null; plan: string | null; role?: string | null; personal?: boolean };
+type Context = { context_id: string; org: string; org_name: string | null; plan: string | null; role?: string | null; personal?: boolean; status?: string | null };
 type Family = { family: string; sub: string; email: string | null; contexts: Context[] };
 export type WebSessionStatus = { state: "connected" | "disconnected"; sessions: Family[]; default_context?: string | null };
 
@@ -45,7 +46,7 @@ function parseStatus(body: unknown): WebSessionStatus {
       const c = (entry ?? {}) as Record<string, unknown>;
       const id = text(c.context_id), org = text(c.org);
       if (!id || !OPAQUE.test(id) || !org) return [];
-      return [{ context_id: id, org, org_name: text(c.org_name), plan: text(c.plan), ...(text(c.role) ? { role: text(c.role) } : {}), ...(typeof c.personal === "boolean" ? { personal: c.personal } : {}) }];
+      return [{ context_id: id, org, org_name: text(c.org_name), plan: text(c.plan), ...(text(c.role) ? { role: text(c.role) } : {}), ...(typeof c.personal === "boolean" ? { personal: c.personal } : {}), ...(text(c.status) ? { status: text(c.status) } : {}) }];
     });
     return [{ family, sub, email: text(f.email), contexts }];
   });
@@ -91,6 +92,9 @@ export function webSessionCommands(transport: EdgeTransport, options: { expired:
     const scope = context ? known.get(context) : undefined;
     if (context && !scope) throw refused("session_not_in_set");
     const headers = new Headers({ ...(context ? { "X-Danil-Session": context } : {}) });
+    // Las subidas de archivos de tareas: `workspaces` exige el workspace de la ruta también en el encabezado.
+    const uploadWorkspace = uploadWorkspaceOf(path);
+    if (uploadWorkspace) headers.set("X-Danil-Workspace", uploadWorkspace);
     const key = text(args.idempotencyKey);
     if (method !== "GET") {
       invalidate();

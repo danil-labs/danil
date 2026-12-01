@@ -7,8 +7,33 @@ export { FOLDER_PALETTE, folderColor } from "./lib/folderColor.ts";
 export { type Plural, type Word, type WordKey, WORDS, word } from "./words.ts";
 export { type WebLayout, MOBILE_WEB_DIR, PHONE_QUERY, WEB_LAYOUT_KEY, chosenWebLayout } from "./lib/webLayout.ts";
 export { ASTRO_BODIES, ASTRO_COLORS, ASTRO_SHAPES, astroBody, astroColors, isAstroBody, type AstroBody, type AstroNode } from "./astro.ts";
+export { type AgentFaceArt, type AgentFaceId, type AgentFaceShape, AGENT_FACES, agentFaceInk, agentFaceMotion, agentMosaicCells, agentMosaicId, ensureAgentMosaic } from "./agentFaces.ts";
 export { type AgentMark, type AgentMarkId, type MarkPath, AGENT_MARKS, agentMarkId } from "./agentMarks.ts";
 export { type ToolMark, type ToolMarkId, type ToolMarkPath, TOOL_LABELS, commandMarkId, commandName, toolLabel, toolMarkId, toolMonogram } from "./toolMarkNames.ts";
 
 export { astroMotion, astroBlink } from "./astroMotion.ts";
+export { AGENT_ICONS, agentIcon, agentIconId, isAgentFace, type AgentIconId } from "./agentIcons.ts";
+export {
+  DEFAULT_PROJECT_COLOR,
+  DEFAULT_PROJECT_ICON,
+  PROJECT_COLOR_PALETTE,
+  PROJECT_ICON_IDS,
+  PROJECT_ICON_IMAGE_ACCEPT,
+  PROJECT_ICON_IMAGE_MAX_BYTES,
+  PROJECT_ICON_IMAGE_SIZE,
+  base64DecodedBytes,
+  filterFoldersByQuery,
+  isProjectColorHex,
+  isProjectIconId,
+  isValidProjectIconImage,
+  normalizeProjectColor,
+  normalizeProjectIcon,
+  normalizeProjectIconImage,
+  projectColorTint,
+  squareCropRect,
+  type ProjectColorHex,
+  type ProjectIconId,
+  type SearchableFolderItem,
+} from "./projectIcons.ts";
 export { ACCESS_CONTACT, accessMailto } from "./lib/contact.ts";
+export { type StorageAlert, type StorageLevel, type StorageNotice, DISK_FULL, DISK_FULL_KEY, STORAGE_LEVELS, STORAGE_NOTICE_KEYS, disksOf, isDiskFull, keepDismissed, parseStorageAlert, sameStorageAlert, storageAlertOf, storageNotice, withStorageAlert, worstStorage } from "./lib/disk-space.ts";

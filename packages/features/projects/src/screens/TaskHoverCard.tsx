@@ -14,8 +14,8 @@ import { t } from "../../../../ui/src/lib/i18n";
 import type { AgentModels, AgentProfile, HandlerStatus } from "../../../../ui/src/lib/model";
 import { nombreDeModelo, providerMark } from "../../../../ui/src/lib/models";
 import { MarcaAgente } from "../../../../ui/src/icons";
-import { machineName, machineSystem, machines } from "../model/ports";
-import { AstroAvatar } from "./AstroAvatar";
+import { iconoDeAgente, machineName, machineSystem, machines } from "../model/ports";
+import { AgentAvatar } from "./AgentAvatar";
 import { workLabel } from "../../../../ui/src/lib/workLabel.ts";
 import { displayName } from "../queries/profiles";
 import { type SessionRow, threadTitle } from "./Sessions";
@@ -115,11 +115,10 @@ export function TaskHoverCard(props: TaskHoverCardProps) {
       <Show when={props.task.agent}>
         {(agente) => (
           <Fila label={t("projects.hover_card.agent")}>
-            <AstroAvatar
+            <AgentAvatar
               name={agente()}
               status={props.agentStatus ?? "asleep"}
-              body={props.agentProfile?.body}
-              avatar={props.agentProfile?.avatar}
+              icon={iconoDeAgente(agente(), props.agentProfile?.icon, props.folderId ?? props.task.folder)}
               size={14}
             />
             <span class="truncate">{displayName(agente(), props.agentProfile)}</span>

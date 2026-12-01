@@ -132,6 +132,74 @@ pub(super) fn opaque_id(segment: &str) -> bool {
             .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')
 }
 
+/// `file?path=<ruta codificada>`: una sola ruta bajo `.agents/`, codificada con
+/// `encodeURIComponent` (`/` como `%2F`) y sin otra query. Se decodifica una vez y
+/// la ruta decodificada se valida por segmentos, para que ninguna mezcla de
+/// codificaciones (`.%2E`, `%2E.`, `%252E`, `%00`, `%5C`) cuele un `..`:
+/// - sin `%` (doble codificación), NUL ni `\` después de decodificar;
+/// - el primer segmento es `.agents` y hay al menos otro;
+/// - ningún segmento vacío, `.` ni `..`, y solo `[A-Za-z0-9._-]`.
+///
+/// `workspaces` valida la misma ruta por su cuenta (`agentsPathFrom`).
+fn agents_file_query(segment: &str) -> bool {
+    let Some(raw) = segment.strip_prefix("file?path=") else {
+        return false;
+    };
+    if !(1..=600).contains(&raw.len()) {
+        return false;
+    }
+    let Some(decoded) = percent_decode_once(raw) else {
+        return false;
+    };
+    if decoded.iter().any(|b| matches!(b, b'%' | 0 | b'\\')) {
+        return false;
+    }
+    let mut parts = decoded.split(|b| *b == b'/');
+    if parts.next() != Some(b".agents".as_slice()) {
+        return false;
+    }
+    let mut rest = 0;
+    for part in parts {
+        rest += 1;
+        if part.is_empty()
+            || part == b"."
+            || part == b".."
+            || !part
+                .iter()
+                .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-' | b'.'))
+        {
+            return false;
+        }
+    }
+    rest > 0
+}
+
+/// Decodifica `%XX` una sola vez. `None` si hay un `%` mal formado o un byte que
+/// `encodeURIComponent` habría codificado (`&`, `=`, `#`, `?`, `+`, espacio…).
+fn percent_decode_once(raw: &str) -> Option<Vec<u8>> {
+    let b = raw.as_bytes();
+    let mut out = Vec::with_capacity(b.len());
+    let mut i = 0;
+    while i < b.len() {
+        match b[i] {
+            b'%' => {
+                let hex = b.get(i + 1..i + 3)?;
+                if !hex.iter().all(u8::is_ascii_hexdigit) {
+                    return None;
+                }
+                out.push(u8::from_str_radix(std::str::from_utf8(hex).ok()?, 16).ok()?);
+                i += 3;
+            }
+            c if c.is_ascii_alphanumeric() || matches!(c, b'-' | b'.' | b'_' | b'~') => {
+                out.push(c);
+                i += 1;
+            }
+            _ => return None,
+        }
+    }
+    Some(out)
+}
+
 /// El id de un traspaso: UUID en minúsculas, como lo emite `workspaces`.
 fn opaque_transfer(segment: &str) -> bool {
     let groups: Vec<&str> = segment.split('-').collect();
@@ -208,12 +276,64 @@ pub(crate) fn allowed(method: &str, path: &str) -> bool {
         ("GET", ["", "v1", "operations", id]) => opaque_id(id),
         ("PUT" | "DELETE", ["", "v1", "workspaces", "preferences", "added", id]) => opaque_id(id),
         ("GET" | "POST", ["", "v1", "workspaces", id, "spaces"]) => opaque_id(id),
+        ("GET" | "POST", ["", "v1", "workspaces", id, "projects"]) => opaque_id(id),
+        ("PATCH" | "DELETE", ["", "v1", "workspaces", id, "projects", project_id]) => {
+            opaque_id(id) && opaque_id(project_id)
+        }
+        ("PUT", ["", "v1", "workspaces", id, "projects", "tasks", task_ref]) => {
+            opaque_id(id) && opaque_id(task_ref)
+        }
+        // El árbol `.agents/` del workspace en la cuenta (`platform/workspace-agents-v1`):
+        // Configuración › Agentes lee qué paquetes trae y siembra el de Business.
+        ("GET", ["", "v1", "workspaces", id, "agents", "files"]) => opaque_id(id),
+        ("POST", ["", "v1", "workspaces", id, "agents", "seed"]) => opaque_id(id),
+        ("GET", ["", "v1", "workspaces", id, "agents", file]) => {
+            opaque_id(id) && agents_file_query(file)
+        }
         // Traspaso a otra organización (plan de cuentas § 8): se pide con el contexto de origen y
         // se acepta con el del destino.
         ("POST", ["", "v1", "workspaces", id, "transfers"]) => opaque_id(id),
         ("POST", ["", "v1", "workspaces", "transfers", id, "accept"]) => opaque_transfer(id),
+        // Archivos de tareas sin límite (`terminus-workspace` plan 2026-11-29): los bytes van a S3,
+        // por aquí solo pasan los JSON pequeños de crear, pedir URLs, leer, cerrar y abortar.
+        ("POST", ["", "v1", "workspaces", id, "uploads"]) => numeric_id(id),
+        ("POST", ["", "v1", "workspaces", id, "uploads", up, "parts" | "complete"]) => {
+            numeric_id(id) && upload_id(up)
+        }
+        ("GET" | "DELETE", ["", "v1", "workspaces", id, "uploads", up]) => {
+            numeric_id(id) && upload_id(up)
+        }
         _ => false,
     }
+}
+
+/// El workspace de una ruta de subidas de archivos de tareas
+/// (`/v1/workspaces/{id}/uploads…`): `workspaces` exige el mismo id en
+/// `X-Danil-Workspace`. `None` para cualquier otra ruta.
+pub(super) fn upload_workspace(url: &str) -> Option<&str> {
+    let path = &url[url.find("/v1/workspaces/")?..];
+    let path = path.split('?').next().unwrap_or(path);
+    let parts: Vec<&str> = path.split('/').collect();
+    match parts.as_slice() {
+        ["", "v1", "workspaces", id, "uploads", ..] if numeric_id(id) => Some(*id),
+        _ => None,
+    }
+}
+
+/// El id de cuenta de un workspace: decimal sin ceros a la izquierda.
+fn numeric_id(segment: &str) -> bool {
+    (1..=19).contains(&segment.len())
+        && !segment.starts_with('0')
+        && segment.bytes().all(|b| b.is_ascii_digit())
+}
+
+/// El id opaco de una subida: base64url de la llave, el UploadId de S3 y su
+/// HMAC (`workspaces` `src/task-uploads.ts`), hasta 8192.
+fn upload_id(segment: &str) -> bool {
+    (1..=8192).contains(&segment.len())
+        && segment
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')
 }
 
 /// Crear y adoptar workspaces no se repiten sin la llave de quien llama: una
@@ -333,6 +453,7 @@ pub(super) fn request_context(
 ) -> Result<Reply, Fail> {
     let agent = agent();
     let auth = bearer.map(|t| format!("Bearer {t}"));
+    let workspace = upload_workspace(url);
     let sent = if method == "GET" || method == "DELETE" {
         let mut r = if method == "GET" {
             agent.get(url)
@@ -342,6 +463,9 @@ pub(super) fn request_context(
         r = r.header("Accept", "application/json");
         if let Some(context) = context {
             r = r.header("X-Danil-Session", context);
+        }
+        if let Some(workspace) = workspace {
+            r = r.header("X-Danil-Workspace", workspace);
         }
         if method == "DELETE" && !key.is_empty() {
             r = r.header("Idempotency-Key", key);
@@ -355,6 +479,9 @@ pub(super) fn request_context(
         let mut r = agent.put(url).header("Accept", "application/json");
         if let Some(context) = context {
             r = r.header("X-Danil-Session", context);
+        }
+        if let Some(workspace) = workspace {
+            r = r.header("X-Danil-Workspace", workspace);
         }
         if !key.is_empty() {
             r = r.header("Idempotency-Key", key);
@@ -371,6 +498,9 @@ pub(super) fn request_context(
         if let Some(context) = context {
             r = r.header("X-Danil-Session", context);
         }
+        if let Some(workspace) = workspace {
+            r = r.header("X-Danil-Workspace", workspace);
+        }
         if !key.is_empty() {
             r = r.header("Idempotency-Key", key);
         }
@@ -382,6 +512,9 @@ pub(super) fn request_context(
         let mut r = agent.post(url).header("Accept", "application/json");
         if let Some(context) = context {
             r = r.header("X-Danil-Session", context);
+        }
+        if let Some(workspace) = workspace {
+            r = r.header("X-Danil-Workspace", workspace);
         }
         // Las escrituras del contrato exigen `Idempotency-Key`.
         if !key.is_empty() {

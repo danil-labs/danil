@@ -35,9 +35,9 @@ test("web boots cleanly with 0 machines, every Settings entry renders without er
     if (url.pathname === "/v1/workspaces") return Response.json({ items: [{ id: "11", org: "org_A", name: "W", role: "owner" }], next_cursor: null });
     if (url.pathname === "/v1/identity/csrf") return Response.json({ csrf_token: "bound" });
     if (url.pathname === "/v1/machines") return Response.json({ items: currentMachines, next_cursor: null });
-    if (url.pathname === "/v1/workspaces/11/github") {
+    if (url.pathname === "/v1/credentials/github") {
       githubCalls.push(url.pathname);
-      return Response.json({ connected: false, credential: null, install_url: "https://github.com/apps/danil" });
+      return Response.json({ connected: false, status: null, login: null, avatar: null, version: null, install_url: "https://github.com/apps/danil" });
     }
     const ticket = /^\/v1\/machines\/([^/]+)\/tickets$/.exec(url.pathname);
     if (ticket) {
@@ -72,7 +72,12 @@ test("web boots cleanly with 0 machines, every Settings entry renders without er
   assert.equal(doc.querySelector("[data-toast-error]"), null, "no error toast on 0 machines");
   assert.equal(doc.querySelector("[data-material-status]"), null, "no material error banner on 0 machines");
   assert.equal(doc.body.textContent.includes("Conectar una cuenta"), false, "composer does not suggest connecting an AI account without a machine");
-  assert.ok(doc.querySelector("[data-composer-no-machines]").textContent.includes("Descargar Danil Desk"), "Free plan offers downloading Danil Desk");
+  const noMachinesBanner = doc.querySelector("[data-composer-no-machines]");
+  assert.ok(noMachinesBanner.textContent.includes("Sin máquina conectada"), "composer shows the no-machines status label");
+  assert.equal(noMachinesBanner.querySelectorAll("button").length, 0, "composer does not render CTA buttons when no machine is connected");
+  assert.equal(noMachinesBanner.textContent.includes("Descargar Danil Desk"), false, "composer omits Download Danil Desk CTA");
+  assert.equal(noMachinesBanner.textContent.includes("Ver planes"), false, "composer omits View plans CTA");
+  assert.equal(noMachinesBanner.textContent.includes("Gestionar plan"), false, "composer omits Manage plan CTA");
 
   const settingsButton = doc.querySelector('button[aria-label="Configuración"]');
   assert.ok(settingsButton, "settings trigger exists");
@@ -97,7 +102,7 @@ test("web boots cleanly with 0 machines, every Settings entry renders without er
     assert.ok(tab, `expected settings tab ${id} to exist`);
     tab.click();
     if (id === "cfg-tab-source-control") {
-      assert.ok(await until(() => githubCalls.length >= 1), "Source Control queried /v1/workspaces/11/github over control plane with 0 machines");
+      assert.ok(await until(() => githubCalls.length >= 1), "Source Control queried /v1/credentials/github over control plane with 0 machines");
     }
     await sleep(120);
     const panel = doc.querySelector('[role="tabpanel"]');

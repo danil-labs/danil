@@ -1,0 +1,82 @@
+{
+  "$comment": "Generado por `pnpm -C packages/ui agent-icons:manifest` desde packages/ui/src/agentIcons.ts. No se edita a mano.",
+  "version": 1,
+  "icons": [
+    {
+      "id": "sun",
+      "kind": "astro"
+    },
+    {
+      "id": "planet",
+      "kind": "astro"
+    },
+    {
+      "id": "moon",
+      "kind": "astro"
+    },
+    {
+      "id": "asteroid",
+      "kind": "astro"
+    },
+    {
+      "id": "star",
+      "kind": "astro"
+    },
+    {
+      "id": "hole",
+      "kind": "astro"
+    },
+    {
+      "id": "ringed",
+      "kind": "astro"
+    },
+    {
+      "id": "comet",
+      "kind": "astro"
+    },
+    {
+      "id": "nebula",
+      "kind": "astro"
+    },
+    {
+      "id": "binary",
+      "kind": "astro"
+    },
+    {
+      "id": "dwarf",
+      "kind": "astro"
+    },
+    {
+      "id": "pulsar",
+      "kind": "astro"
+    },
+    {
+      "id": "catplanet",
+      "kind": "astro"
+    },
+    {
+      "id": "monkeyplanet",
+      "kind": "astro"
+    },
+    {
+      "id": "bubble",
+      "kind": "face"
+    },
+    {
+      "id": "cloud",
+      "kind": "face"
+    },
+    {
+      "id": "blossom",
+      "kind": "face"
+    },
+    {
+      "id": "block",
+      "kind": "face"
+    },
+    {
+      "id": "heart",
+      "kind": "face"
+    }
+  ]
+}

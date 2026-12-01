@@ -1,24 +1,28 @@
 import { carpetaDeTrabajo } from "../../../../ui/src/lib/model";
 import { type Project } from "../../../../ui/src/lib/model.ts";
 import { listen } from "../../../../host/src/serviceEvents.ts";
-import { accionDeAtajo, navegacionDePestanas, ventanaVecina } from "../../../../ui/src/lib/shortcuts";
-import { type NavegacionDePestanas } from "../../../../ui/src/lib/shortcuts.ts";
+import { accionDeAtajo } from "../../../../ui/src/lib/shortcuts";
 import { capabilities } from "../../../../host/src/platform";
 import { type ActivityEvent } from "../../../../engine-client/src/index.ts";
 import { createEffect, createSignal, on, onCleanup, onMount, type Accessor, type Setter } from "solid-js";
 import type { CreateSidebarPort, InicioDeCarpeta, SearchFilter } from "./types.ts";
 import type { createTaskFiles } from "../../../../ui/src/lib/taskFiles.ts";
 
+export type ThreadSideDeps = {
+  createSidebar: CreateSidebarPort;
+  alta: Accessor<boolean>;
+  archivosDeTarea: ReturnType<typeof createTaskFiles>;
+  llaveDeBorrador: (proyecto: string | undefined) => string;
+  nuevaSesion: (enProyecto?: string) => void;
+  project: Accessor<string>;
+  projectList: Accessor<Project[]>;
+  sessionId: Accessor<string | null>;
+  setBuscando: Setter<SearchFilter | null>;
+  workspaceActivo: Accessor<string | null>;
+};
 
-/** Lo que el bloque usaba del cuerpo de App. */
-export type ThreadSideDeps = { createSidebar: CreateSidebarPort; alta: Accessor<boolean>; archivosDeTarea: ReturnType<typeof createTaskFiles>; closeActiveTab: () => void;
-  irAPestanaDe: (nav: NavegacionDePestanas) => void; irAVentanaVecina: (salto: 1 | -1) => void; juntarLaActiva: () => void; llaveDeBorrador: (proyecto: string | undefined) => string;
-  nuevaSesion: (enProyecto?: string) => void; partirLaActiva: () => void; project: Accessor<string>; projectList: Accessor<Project[]>; reabrirPestana: () => void; sessionId: Accessor<string | null>;
-  setBuscando: Setter<SearchFilter | null>; workspaceActivo: Accessor<string | null>; };
-
-/** Movido tal cual de packages/shell/src/app/App.tsx (líneas 1451–1516, tarea 2.5). Lo que usaba del cuerpo de App llega por `deps`. */
 export function createThreadSide(deps: ThreadSideDeps) {
-  const { createSidebar, alta, archivosDeTarea, closeActiveTab, irAPestanaDe, irAVentanaVecina, juntarLaActiva, llaveDeBorrador, nuevaSesion, partirLaActiva, project, projectList, reabrirPestana, sessionId, setBuscando, workspaceActivo } = deps;
+  const { createSidebar, alta, archivosDeTarea, llaveDeBorrador, nuevaSesion, project, projectList, sessionId, setBuscando, workspaceActivo } = deps;
   const sidebar = createSidebar();
   const carpetaDelProyecto = () =>
     carpetaDeTrabajo(projectList().find((p) => p.id === project()) ?? {});
@@ -33,32 +37,12 @@ export function createThreadSide(deps: ThreadSideDeps) {
       if (e.defaultPrevented || !(e.metaKey || e.ctrlKey)) return;
       if (settings() !== null || alta()) return;
       const accion = accionDeAtajo(e);
-      if (accion) {
-        e.preventDefault();
-        if (accion === "newTask") nuevaSesion();
-        else if (accion === "closeTab") closeActiveTab();
-        else if (accion === "reopenTab") reabrirPestana();
-        else if (accion === "sidebar") sidebar.alternar();
-        else if (accion === "search") setBuscando((b) => (b === null ? "all" : null));
-        else alternarElArbol();
-        return;
-      }
-      const nav = navegacionDePestanas(e);
-      if (nav) {
-        e.preventDefault();
-        irAPestanaDe(nav);
-        return;
-      }
-      const salto = ventanaVecina(e);
-      if (salto) {
-        e.preventDefault();
-        irAVentanaVecina(salto);
-        return;
-      }
-      if (e.altKey || (e.key.toLowerCase() !== "d" && e.code !== "Backslash")) return;
+      if (!accion) return;
       e.preventDefault();
-      if (e.shiftKey) juntarLaActiva();
-      else partirLaActiva();
+      if (accion === "newTask") nuevaSesion();
+      else if (accion === "sidebar") sidebar.alternar();
+      else if (accion === "search") setBuscando((b) => (b === null ? "all" : null));
+      else alternarElArbol();
     };
     window.addEventListener("keydown", alTeclear);
     onCleanup(() => window.removeEventListener("keydown", alTeclear));

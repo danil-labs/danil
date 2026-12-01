@@ -73,11 +73,10 @@ export const APP_READS = [
   "work_key",
   // El PR de cada tarea en su tarjeta: git por carpeta, primero las tareas visibles.
   "list_session_git",
-  // La UI nueva (`APP_FEATURES`): Mantener despierta, los puertos abiertos y las
+  // La UI nueva (`APP_FEATURES`): Mantener despierta y las
   // archivadas de todas las carpetas. Un motor anterior que no las conoce apaga
   // solo esa función (`isUnknownCommand`).
   "keep_awake_status",
-  "list_ports",
   "archived_tasks",
 ] as const;
 
@@ -102,6 +101,8 @@ export const APP_ACTIONS = [
   "set_task_archived",
   "finish_task",
   "delete_session",
+  // Bifurcar / continuar una conversación desde un turno concreto (`fork::prepare_session_continuation`).
+  "prepare_session_continuation",
   // `!` en el cuadro: un comando de terminal en la carpeta de la tarea.
   "run_shell_command",
   "stop_shell_command",
@@ -111,6 +112,18 @@ export const APP_ACTIONS = [
   "guardar_imagen_pegada",
   "guardar_adjunto",
   "prepare_attachments",
+  // Archivos de cualquier tamaño (`attachment_url_v1`): la máquina baja de una
+  // URL prefirmada del bucket de subidas y sube tramos a S3; los bytes nunca
+  // pasan por el relay.
+  "attachment_fetch_start",
+  "attachment_fetch_status",
+  "attachment_fetch_cancel",
+  "attachment_upload_part",
+  // Descargas de cualquier tamaño (`download_url_v1`): la máquina sube un tramo
+  // de una versión sellada o de un archivo del árbol directo a una URL PUT
+  // prefirmada del bucket de subidas; el navegador baja de la URL GET.
+  "artifact_upload_part",
+  "tree_upload_part",
   // Iniciar sesión en una cuenta de IA en otra máquina (enlace y código) y cerrarla.
   "add_account",
   "rename_account",
@@ -171,7 +184,6 @@ export function isAppAction(command: string): boolean {
 export const APP_FEATURES = {
   spaces: ["list_spaces", "create_space", "rename_space", "space_delete_preview", "delete_space"],
   keep_awake: ["keep_awake_status", "set_keep_awake"],
-  ports: ["list_ports"],
   archived: ["archived_tasks"],
 } as const satisfies Record<string, readonly AppCommand[]>;
 

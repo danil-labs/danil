@@ -4,15 +4,15 @@ import { callEngine } from "../../../../engine-client/src/client.ts";
 import { sessionRefresh } from "../../../../session/src/sessionRefresh.ts";
 import { withRemoteLaunchers, type RemoteScope } from "../../../../ui/src/lib/tasks/remote.ts";
 import type { Machine } from "../model.ts";
-import { clave, threadPreview, type Author, type Msg, type OptimisticHistoryState, type Preview, type Session, type TabsStore } from "../../../../ui/src/lib/project-block-types.ts";
+import { clave, threadPreview, type ActiveViewStore, type Author, type Msg, type OptimisticHistoryState, type Preview, type Session } from "../../../../ui/src/lib/project-block-types.ts";
 import type { AttentionStore, WorkspaceStore } from "../screens/workspace-session.ts";
 import type { ClonEnCurso } from "../screens/AddWorkdir.tsx";
 import type { SessionRow } from "../screens/Sessions.tsx";
 
-export type CloneFolderDeps = { attention: AttentionStore; avisarDeLosArboles: (session: string) => void; claveDelHilo: () => string; colaSuelta: Accessor<Readonly<Record<string, Msg[]>>>; deLaTarea: (id: string | null | undefined) => { headers: { "x-terminus-machine": string } } | undefined; draftOptions: () => { headers: { "x-terminus-machine": string } } | undefined; esperandoFila: Set<string>; grupos: Accessor<string[]>; hiloAbierto: Accessor<OptimisticHistoryState & { base: Msg[]; vivo: Msg[]; guardados?: ReadonlySet<string> }>; hilos: Accessor<Record<string, OptimisticHistoryState & { base: Msg[]; vivo: Msg[]; guardados?: ReadonlySet<string> }>>; leerTarea: (project: string, id: string, before?: number | null | undefined) => Promise<Session>; loadResult: (id: string, session: Session, clear: boolean, generation: number) => void; machines: Accessor<Machine[]>; msgs: Accessor<Msg[]>; naciendo: Accessor<{ project: string; row: SessionRow }[]>; pedidas: Map<string, Set<string>>; pestanas: TabsStore; project: Accessor<string>; remoteChildScope: () => RemoteScope; retoques: Accessor<Record<string, { cambio: Partial<SessionRow>; n: number }>>; sesiones: Accessor<Record<string, SessionRow[]>>; sesionesConPestana: Accessor<string[]>; sessionId: Accessor<string | null>; setSesiones: Setter<Record<string, SessionRow[]>>; unconfirmedOpen: (rows: unknown) => readonly string[]; vivas: Accessor<string[]>; workspaceActivo: Accessor<string | null>; workspaceContext: WorkspaceStore; };
+export type CloneFolderDeps = { activeView: ActiveViewStore; attention: AttentionStore; avisarDeLosArboles: (session: string) => void; claveDelHilo: () => string; colaSuelta: Accessor<Readonly<Record<string, Msg[]>>>; deLaTarea: (id: string | null | undefined) => { headers: { "x-terminus-machine": string } } | undefined; draftOptions: () => { headers: { "x-terminus-machine": string } } | undefined; esperandoFila: Set<string>; grupos: Accessor<string[]>; hiloAbierto: Accessor<OptimisticHistoryState & { base: Msg[]; vivo: Msg[]; guardados?: ReadonlySet<string> }>; hilos: Accessor<Record<string, OptimisticHistoryState & { base: Msg[]; vivo: Msg[]; guardados?: ReadonlySet<string> }>>; leerTarea: (project: string, id: string, before?: number | null | undefined) => Promise<Session>; loadResult: (id: string, session: Session, clear: boolean, generation: number) => void; machines: Accessor<Machine[]>; msgs: Accessor<Msg[]>; naciendo: Accessor<{ project: string; row: SessionRow }[]>; pedidas: Map<string, Set<string>>; project: Accessor<string>; remoteChildScope: () => RemoteScope; retoques: Accessor<Record<string, { cambio: Partial<SessionRow>; n: number }>>; sesiones: Accessor<Record<string, SessionRow[]>>; sesionesAbiertas: Accessor<string[]>; sessionId: Accessor<string | null>; setSesiones: Setter<Record<string, SessionRow[]>>; unconfirmedOpen: (rows: unknown) => readonly string[]; vivas: Accessor<string[]>; workspaceActivo: Accessor<string | null>; workspaceContext: WorkspaceStore; };
 
 export function createCloneFolder(deps: CloneFolderDeps) {
-  const { attention, avisarDeLosArboles, claveDelHilo, colaSuelta, deLaTarea, draftOptions, esperandoFila, grupos, hiloAbierto, hilos, leerTarea, loadResult, machines, msgs, naciendo, pedidas, pestanas, project, remoteChildScope, retoques, sesiones, sesionesConPestana, sessionId, setSesiones, unconfirmedOpen, vivas, workspaceActivo, workspaceContext } = deps;
+  const { activeView, attention, avisarDeLosArboles, claveDelHilo, colaSuelta, deLaTarea, draftOptions, esperandoFila, grupos, hiloAbierto, hilos, leerTarea, loadResult, machines, msgs, naciendo, pedidas, project, remoteChildScope, retoques, sesiones, sesionesAbiertas, sessionId, setSesiones, unconfirmedOpen, vivas, workspaceActivo, workspaceContext } = deps;
   /** El clon en vuelo, que el riel enseña mientras no hay proyecto que listar. */
   const [clonEnCurso, setClonEnCurso] = createSignal<ClonEnCurso | null>(null);
   // Cerrar la configuración es el único momento en que las cuentas pudieron
@@ -107,7 +107,7 @@ export function createCloneFolder(deps: CloneFolderDeps) {
 
   const sessionLists = sessionRefresh<SessionRow>({
     read: async (project) => {
-      const open = sesionesConPestana();
+      const open = sesionesAbiertas();
       const rows = await callEngine<SessionRow[]>("list_live_sessions", { project, open });
       // La pestaña que su máquina no confirmó no cuenta como pedida: no se cierra ni se pide en bucle.
       const sinConfirmar = new Set(unconfirmedOpen(rows));
@@ -151,7 +151,7 @@ export function createCloneFolder(deps: CloneFolderDeps) {
   function releerTrasHueco() {
     const generation = workspaceContext.generation();
     void refreshSessionsOnEvent(grupos());
-    for (const pestana of pestanas.open()) avisarDeLosArboles(pestana.id);
+    for (const entry of activeView.recentTasks()) avisarDeLosArboles(entry.id);
     const abierta = sessionId();
     if (!abierta || vivas().includes(abierta)) return;
     avisarDeLosArboles(abierta);

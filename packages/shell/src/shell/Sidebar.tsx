@@ -1,16 +1,21 @@
-import { SignalDot } from "../../../ui/src/SignalDot";
-import FolderPlus from "lucide-solid/icons/folder-plus";
-import History from "lucide-solid/icons/history";
+import PanelLeftClose from "lucide-solid/icons/panel-left-close";
+import Search from "lucide-solid/icons/search";
 import SquarePen from "lucide-solid/icons/square-pen";
-import { createEffect, createMemo, createSignal, on, onCleanup, Show } from "solid-js";
+import { createEffect, createMemo, createSignal, on, type Setter, Show } from "solid-js";
+import {
+  createFullscreen,
+  needsTrafficLightPadding,
+  toggleMaximizeFromHeader,
+} from "../../../host/src/window";
+import { KeyedList } from "../../../ui/src/KeyedList";
+import { LazyPart, retryableLazy } from "../../../ui/src/LazyPart";
 import { puntoDelArrastre, tareaEnVuelo } from "../../../ui/src/lib/drag";
 import { t } from "../../../ui/src/lib/i18n";
 import { ariaDeAtajo } from "../../../ui/src/lib/shortcuts";
+import { groupKey } from "../../../ui/src/lib/sidebarView";
 import { cn } from "../../../ui/src/lib/utils";
-import { KeyedList } from "../../../ui/src/KeyedList";
-import { Pressable } from "../../../ui/src/Pressable";
+import { BotonConAtajo, TeclaDeAtajo } from "../../../ui/src/Shortcut";
 import { Skeleton } from "../../../ui/src/Skeleton";
-import { TeclaDeAtajo } from "../../../ui/src/Shortcut";
 import {
   SidebarContent,
   SidebarMenu,
@@ -18,24 +23,22 @@ import {
   SidebarMenuItem,
   Sidebar as SidebarShell,
 } from "../../../ui/src/sidebar";
-import { groupKey } from "../../../ui/src/lib/sidebarView";
-import { LazyPart, retryableLazy } from "../../../ui/src/LazyPart";
+import type { AgentDockProps } from "./AgentDock";
+import type { CreateWorkspaceProjectInput, WorkspaceProjectItem } from "./ProjectsSection";
+import { DEFAULT_PROJECT_COLOR, DEFAULT_PROJECT_ICON, normalizeProjectColor, normalizeProjectIcon, normalizeProjectIconImage } from "../../../ui/src/projectIcons";
 import { resolvedRailSections } from "./rail-layout";
-import { CollapsedRailButtons } from "./RailSection";
-import { SidebarSections } from "./SidebarSections";
-import { createTareasDelRiel } from "./sidebar-groups";
+import { RailOrganizerMenu } from "./RailOrganizerMenu";
 import { createDockDelRiel } from "./sidebar-dock";
+import { createTareasDelRiel } from "./sidebar-groups";
 import { createFilas, type SidebarProps } from "./sidebar-rows";
+import { SidebarSections } from "./SidebarSections";
 
 export { createSidebar } from "./sidebar-state";
 
 const NewAgent = retryableLazy(() => import("../../../features/projects/src/screens/NewAgent"));
 
-
-/* El ancho vive en `ColumnaLateral`, que es la columna que envuelve a esta
-   barra. Aquí había cuatro constantes —expandido, mínimo, máximo y el riel— que
-   existían para alimentar un panel redimensionable; ese panel se fue, y con él
-   la única razón de que el ancho fuera un número en este archivo. */
+// Fuera de la carga inicial: el alta de proyecto llega bajo demanda.
+const NewWorkspaceProjectDialog = retryableLazy(() => import("./NewWorkspaceProjectDialog"));
 
 function SidebarTasksSkeleton() {
   return (
@@ -57,80 +60,131 @@ function SidebarTasksSkeleton() {
 }
 
 /**
- * La columna izquierda, montada sobre el shell de `ui/sidebar.tsx`.
- *
- * **Las tareas de todas las carpetas, por carpeta salvo que se elija otra
- * agrupación.** Por carpeta, una sin tareas también tiene su cabecera: la
- * recién agregada se ve. Sin agrupar, la carpeta es un dato de cada fila.
+ * Left navigation rail: utility top row, New task, and customizable sections
+ * (Inbox, Danil Bots, Proyectos, Tareas, plus registered feature/plugin buttons).
+ * Collapses completely to 0px while WorkspaceColumn keeps the expand trigger.
  */
 export default function Sidebar(props: SidebarProps) {
   const [creatingAgentIn, setCreatingAgentIn] = createSignal<{ id: string; name: string } | null>(null);
-  const [agentSearchOpen, setAgentSearchOpen] = createSignal(false);
-  let listViewport: HTMLDivElement | undefined;
-  // Colapsado, el historial no desaparece: se abre al lado del riel.
-  const [desplegado, setDesplegado] = createSignal(false);
-  let riel: HTMLDivElement | undefined;
+  const [creatingProject, setCreatingProject] = createSignal(false);
+  const [localProjects, setLocalProjects] = createSignal<WorkspaceProjectItem[]>([]);
+  const [localSelectedProject, setLocalSelectedProject] = createSignal<string | null>(null);
+  const apartarSemaforo = needsTrafficLightPadding(() => true, createFullscreen());
+  const visibleSections = createMemo(() => resolvedRailSections().filter((section) => section.visible));
+  const noopSetDesplegado = ((value: boolean | ((prev: boolean) => boolean)) =>
+    typeof value === "function" ? value(false) : value) as Setter<boolean>;
 
-  // Expandir vuelve redundante el desplegable: la lista ya está a la vista.
+  // Reset local placeholder workspace projects when switching workspaces.
   createEffect(
     on(
-      () => props.collapsed,
-      (c) => {
-        if (!c) setDesplegado(false);
+      () => props.viewKey,
+      () => {
+        setLocalProjects([]);
+        setLocalSelectedProject(null);
       },
+      { defer: true },
     ),
   );
 
-  createEffect(
-    on(desplegado, (abierto) => {
-      if (!abierto) return;
-      const alPulsar = (e: PointerEvent) => {
-        if (!riel?.contains(e.target as Node)) setDesplegado(false);
-      };
-      const alTeclear = (e: KeyboardEvent) => {
-        if (e.key === "Escape") {
-          e.stopPropagation();
-          setDesplegado(false);
-        }
-      };
-      document.addEventListener("pointerdown", alPulsar);
-      window.addEventListener("keydown", alTeclear, true);
-      onCleanup(() => {
-        document.removeEventListener("pointerdown", alPulsar);
-        window.removeEventListener("keydown", alTeclear, true);
-      });
-    }),
-  );
-
   const tareas = createTareasDelRiel(props);
-  const { todas, grupos, hayCarpetasVacias } = tareas;
-  const dock = createDockDelRiel(props, tareas);
-  const { FilaDeClon, Grupo } = createFilas(props, tareas, { setDesplegado, setCreatingAgentIn });
-  const seccionesVisibles = createMemo(() => resolvedRailSections().filter((section) => section.visible));
+  const { vista, cambiarVista, nombreDe, todas, grupos, hayCarpetasVacias } = tareas;
+  const { carpetaActual, agentesDelDock, carpetasDelAgente, rosterListo, filtro } = createDockDelRiel(props, tareas);
+  const nombreDeAgente = (name: string) => {
+    const lower = name.toLowerCase();
+    return agentesDelDock().find((a) => a.name.toLowerCase() === lower)?.displayName?.trim() || name;
+  };
+  const iconoDeAgente = (name: string) => {
+    const lower = name.toLowerCase();
+    return agentesDelDock().find((a) => a.name.toLowerCase() === lower)?.icon ?? null;
+  };
+  const { FilaDeClon, Grupo } = createFilas(props, tareas, {
+    setDesplegado: noopSetDesplegado,
+    setCreatingAgentIn,
+    agentName: nombreDeAgente,
+    iconOf: iconoDeAgente,
+  });
+
+  const workspaceProjects = () => props.workspaceProjects ?? localProjects();
+  const selectedWorkspaceProject = () => props.selectedWorkspaceProject ?? localSelectedProject();
+  const selectWorkspaceProject = (id: string) => {
+    if (props.onSelectWorkspaceProject) props.onSelectWorkspaceProject(id);
+    else setLocalSelectedProject((prev) => (prev === id ? null : id));
+  };
+  const saveWorkspaceProject = (input: CreateWorkspaceProjectInput, editId?: string) => {
+    if (editId) {
+      if (props.onUpdateWorkspaceProject) {
+        void props.onUpdateWorkspaceProject(editId, input);
+        return;
+      }
+      setLocalProjects((prev) =>
+        prev.map((item) =>
+          item.id === editId
+            ? {
+                ...item,
+                name: input.name,
+                icon: normalizeProjectIcon(input.icon),
+                color: normalizeProjectColor(input.color),
+                iconImage: normalizeProjectIconImage(input.iconImage),
+                folderIds: input.folderIds,
+              }
+            : item,
+        ),
+      );
+      return;
+    }
+    if (props.onCreateWorkspaceProject) {
+      void props.onCreateWorkspaceProject(input);
+      return;
+    }
+    const id = `proj-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+    setLocalProjects((prev) => [
+      ...prev,
+      {
+        id,
+        name: input.name,
+        icon: normalizeProjectIcon(input.icon ?? DEFAULT_PROJECT_ICON),
+        color: normalizeProjectColor(input.color ?? DEFAULT_PROJECT_COLOR),
+        iconImage: normalizeProjectIconImage(input.iconImage),
+        folderIds: input.folderIds,
+        taskIds: [],
+      },
+    ]);
+    setLocalSelectedProject(id);
+  };
+  const projectDialogOpen = () => creatingProject() || Boolean(props.editingWorkspaceProject);
+  const closeProjectDialog = () => {
+    setCreatingProject(false);
+    props.onCloseEditWorkspaceProject?.();
+  };
+
+  const botsProps: AgentDockProps = {
+    get agents() { return agentesDelDock(); },
+    get selected() { return vista().agent; },
+    foldersOf: carpetasDelAgente,
+    get currentFolder() { return carpetaActual(); },
+    get currentFolderName() { return carpetaActual() ? nombreDe(carpetaActual()!) ?? null : null; },
+    get loading() { return !rosterListo(); },
+    onTalk: props.onHablarCon,
+    onShowTasks: (agent) => cambiarVista({ ...vista(), agent }),
+    onProfile: props.onAgentProfile,
+    onSeeAll: () => props.onSettings("agentes"),
+    onNewAgent: () => setCreatingAgentIn({ id: carpetaActual() ?? "", name: "" }),
+  };
 
   const sesionesCargadas = () =>
     props.sessionsReady ?? ("" in props.sessions && props.projects.every((p) => p.id in props.sessions));
 
-  /** La misma lista, montada en dos sitios: expandida y en el desplegable. */
+  const nuevaTarea = () => {
+    props.onNew();
+  };
+
   const Lista = () => (
     <div data-sidebar-tasks class="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-1 rounded-[14px]">
-      <Show
-        when={!props.loadingWorkspace}
-        fallback={<SidebarTasksSkeleton />}
-      >
+      <Show when={!props.loadingWorkspace} fallback={<SidebarTasksSkeleton />}>
         <Show when={props.clon}>{(c) => <FilaDeClon clon={c()} />}</Show>
 
-        <Show when={sesionesCargadas() && todas().length === 0 && !hayCarpetasVacias()}>
-          <Show
-            when={props.projects.length === 0}
-            fallback={<p class="m-0 px-2 pt-1 text-xs text-neutral-500" data-sidebar-empty="">{t("shell.sidebar.empty")}</p>}
-          >
-            <Show when={props.escritorio}>
-              <p class="m-0 px-2 pt-1 text-xs text-neutral-500" data-desk-empty="">
-                {t("spaces.rail.empty", { name: props.escritorio ?? "" })}
-              </p>
-            </Show>
-          </Show>
+        <Show when={sesionesCargadas() && todas().length === 0 && !hayCarpetasVacias() && props.projects.length > 0}>
+          <p class="m-0 px-2 pt-1 text-xs text-neutral-500" data-sidebar-empty="">{t("shell.sidebar.empty")}</p>
         </Show>
 
         <Show when={todas().length > 0 && grupos().every((g) => g.tasks.length === 0)}>
@@ -143,160 +197,132 @@ export default function Sidebar(props: SidebarProps) {
   );
 
   return (
-    <div
-      ref={riel}
-      // El borde que separa esta región del chat lo dibuja `ColumnaLateral`, y
-      // no aquí: es la frontera **entre** las dos columnas, así que tiene que
-      // irse cuando la columna se va. Con el borde en este div, cerrarla lo
-      // recortaba a la vez que el contenido; con el mismo borde en las dos
-      // columnas habría dos definiciones de la misma línea.
-      //
-      // `w-full min-w-0`: sin eso el contenido no se entera del ancho del
-      // contenedor —`overflow-visible` hace falta para el menú del pie y para
-      // el desplegable— así que los títulos largos lo estiraban y empujaban
-      // fuera de la vista lo que estuviera a la derecha, como el «+».
-      class="relative z-40 h-full min-h-0 w-full min-w-0 overflow-hidden"
-    >
-      <Show when={creatingAgentIn()}>{project => <LazyPart><NewAgent
-        abierto onAbrir={open => { if (!open) setCreatingAgentIn(null); }}
-        project={project().id}
-        modelos={props.modelos}
-        createFreeRouterConsent={props.createFreeRouterConsent}
-        onCreado={() => setCreatingAgentIn(null)}
-      /></LazyPart>}</Show>
+    <div class="relative z-40 h-full min-h-0 w-full min-w-0 overflow-hidden">
+      <Show when={creatingAgentIn()}>
+        {(project) => (
+          <LazyPart>
+            <NewAgent
+              abierto
+              onAbrir={(open) => { if (!open) setCreatingAgentIn(null); }}
+              project={project().id}
+              modelos={props.modelos}
+              createFreeRouterConsent={props.createFreeRouterConsent}
+              onCreado={() => setCreatingAgentIn(null)}
+            />
+          </LazyPart>
+        )}
+      </Show>
+
+      <Show when={projectDialogOpen()}>
+        <LazyPart>
+          <NewWorkspaceProjectDialog
+            open
+            folders={props.projects}
+            project={props.editingWorkspaceProject ?? null}
+            onClose={closeProjectDialog}
+            onSave={saveWorkspaceProject}
+          />
+        </LazyPart>
+      </Show>
+
       <SidebarShell
         state={props.collapsed ? "collapsed" : "expanded"}
         class="h-full w-full min-w-0 grid-rows-[minmax(0,1fr)]"
         aria-label={t("shell.sidebar.label")}
       >
-        <SidebarContent class="gap-0 p-0">
-          {/* Un solo scroll unificado para todo el riel izquierdo (estilo claude.ai):
-              «Nueva tarea», «Tus agentes», «Tareas» y cualquier plugin registrado se
-              desplazan juntos. `overflow-x-hidden overflow-y-auto` evita barras
-              horizontales; `data-arrastre-scroll` permite desplazar el riel al
-              arrastrar una tarea hacia sus bordes (`lib/drag.ts`). */}
-          <div
-            ref={listViewport}
-            class={cn(
-              "flex min-h-0 min-w-0 flex-1 flex-col gap-3 px-2 pt-2 pb-4",
-              !props.collapsed && "overflow-x-hidden overflow-y-auto",
-            )}
-            data-arrastre-scroll={!props.collapsed ? "" : undefined}
-          >
-            <SidebarMenu class="shrink-0 gap-1.5">
-              <SidebarMenuItem class={cn(!props.collapsed && "@container flex min-w-0 items-center gap-1.5")}>
-                {/* Nueva tarea es la acción principal, negra y sólida.
-                    `primary` queda reservado para las acciones del agente. */}
-                <SidebarMenuButton
-                  class={cn(
-                    "bg-neutral-950 font-bold text-neutral-50 hover:bg-neutral-950",
-                    !props.collapsed && "min-w-0 flex-1",
-                  )}
-                  aria-keyshortcuts={ariaDeAtajo("newTask")}
-                  aria-label={t("shell.sidebar.new_task")}
-                  onClick={() => {
-                    props.onNew();
-                    setDesplegado(false);
-                  }}
-                >
-                  <SquarePen size={14} aria-hidden="true" />
-                  <Show when={!props.collapsed}>
+        <Show when={!props.collapsed}>
+          <SidebarContent class="gap-0 px-0 pt-0 pb-0">
+            {/* Compact top utility row: workspace title + Customize sidebar + Global Search (⌘K) + Collapse toggle (⌘B) */}
+            <div
+              data-sidebar-header=""
+              data-tauri-drag-region=""
+              onDblClick={toggleMaximizeFromHeader}
+              class={cn(
+                "flex h-[38px] shrink-0 items-center gap-0.5 pr-2",
+                apartarSemaforo() ? "pl-[38px]" : "pl-2.5",
+              )}
+            >
+              <span
+                data-workspace-name=""
+                class="min-w-0 flex-1 truncate text-ui font-semibold text-neutral-950"
+                title={props.workspaceName ?? undefined}
+              >
+                {props.workspaceName || t("shell.directory.unnamed")}
+              </span>
+              {props.sidebarExtra}
+              <RailOrganizerMenu />
+              <BotonConAtajo
+                variant="ghost"
+                size="icon"
+                class="size-7 shrink-0 text-neutral-500"
+                data-global-search-open=""
+                aria-expanded={Boolean(props.searchOpen)}
+                aria-label={t("search.open")}
+                accion="search"
+                etiqueta={t("search.open")}
+                onClick={() => props.onSearch?.()}
+              >
+                <Search size={15} aria-hidden="true" />
+              </BotonConAtajo>
+              <BotonConAtajo
+                variant="ghost"
+                size="icon"
+                class="size-7 shrink-0 text-neutral-500"
+                onClick={props.onToggle}
+                aria-pressed={!props.collapsed}
+                aria-label={t("shell.sidebar.hide")}
+                accion="sidebar"
+                etiqueta={t("shell.sidebar.hide")}
+              >
+                <PanelLeftClose size={15} aria-hidden="true" />
+              </BotonConAtajo>
+            </div>
+
+            {/* Fixed New task button above customizable rail sections */}
+            <div class="shrink-0 px-2 pb-1.5">
+              <SidebarMenu>
+                <SidebarMenuItem class="@container flex min-w-0 items-center gap-1.5">
+                  <SidebarMenuButton
+                    data-sidebar-new-task=""
+                    class="min-w-0 flex-1 bg-surface-muted font-medium text-neutral-700 hover:bg-neutral-200 hover:text-neutral-950"
+                    aria-keyshortcuts={ariaDeAtajo("newTask")}
+                    aria-label={t("shell.sidebar.new_task")}
+                    onClick={nuevaTarea}
+                  >
+                    <SquarePen size={14} aria-hidden="true" />
                     <span>{t("shell.sidebar.new_task")}</span>
                     <TeclaDeAtajo accion="newTask" />
-                  </Show>
-                </SidebarMenuButton>
-                <Show when={!props.collapsed && props.onAddProject}>
-                  {(addProject) => (
-                    <Pressable
-                      class="inline-flex h-[30px] min-w-[30px] shrink-0 items-center justify-center gap-1.5 rounded-sm border border-border bg-surface px-2 text-ui font-medium text-neutral-700 hover:bg-neutral-200 hover:text-neutral-950 focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-primary"
-                      data-add-project=""
-                      aria-label={t("projects.add.title")}
-                      title={t("projects.add.title")}
-                      onClick={() => addProject()()}
-                    >
-                      <FolderPlus size={14} class="shrink-0" aria-hidden="true" />
-                      <span class="hidden truncate @[280px]:inline">{t("shell.sidebar.new_folder")}</span>
-                    </Pressable>
-                  )}
-                </Show>
-              </SidebarMenuItem>
-              <Show when={props.collapsed && props.onAddProject}>
-                {(addProject) => (
-                  <SidebarMenuItem>
-                    <SidebarMenuButton
-                      data-add-project=""
-                      tooltip={t("projects.add.title")}
-                      aria-label={t("projects.add.title")}
-                      onClick={() => addProject()()}
-                    >
-                      <FolderPlus size={15} aria-hidden="true" />
-                    </SidebarMenuButton>
-                  </SidebarMenuItem>
-                )}
-              </Show>
-              <Show when={props.collapsed}>
-                <CollapsedRailButtons sections={seccionesVisibles()} onAfterActivate={() => setDesplegado(false)} />
-                <SidebarMenuItem>
-                  <SidebarMenuButton
-                    isActive={desplegado()}
-                    tooltip={t("shell.sidebar.tasks")}
-                    aria-label={t("shell.sidebar.tasks")}
-                    aria-expanded={desplegado()}
-                    onClick={() => setDesplegado((v) => !v)}
-                  >
-                    <History size={15} />
-                    {/* Con la lista escondida, el riel sigue diciendo que hay una
-                        sesión abierta: sin esto el estado se comunicaría solo al
-                        desplegar. */}
-                    <Show when={props.current}>
-                      <SignalDot tone="working" class="ui-sidebar-menu-badge absolute top-1 right-1" />
-                    </Show>
                   </SidebarMenuButton>
                 </SidebarMenuItem>
-              </Show>
-            </SidebarMenu>
+              </SidebarMenu>
+            </div>
 
-            <Show when={!props.collapsed}>
+            {/* Un solo viewport: agentes, proyectos y tareas se desplazan juntos.
+                El arrastre de tareas usa este mismo contenedor para el autoscroll. */}
+            <div class="flex min-h-0 min-w-0 flex-1 flex-col overflow-x-hidden overflow-y-auto" data-arrastre-scroll="">
               <SidebarSections
-                sidebar={props}
-                secciones={seccionesVisibles()}
-                dock={dock}
-                tareas={tareas}
-                agentSearchOpen={agentSearchOpen}
-                setAgentSearchOpen={setAgentSearchOpen}
-                setDesplegado={setDesplegado}
-                setCreatingAgentIn={setCreatingAgentIn}
-                lista={() => <Lista />}
+                sections={visibleSections()}
+                inboxActive={Boolean(props.inboxActive)}
+                inboxUnread={props.inboxUnread ?? 0}
+                onShowInbox={() => props.onShowInbox?.()}
+                botsProps={botsProps}
+                workspaceProjects={workspaceProjects()}
+                selectedWorkspaceProject={selectedWorkspaceProject()}
+                onSelectWorkspaceProject={selectWorkspaceProject}
+                onNewWorkspaceProject={() => setCreatingProject(true)}
+                filter={filtro}
+                projects={props.projects}
+                onNewChat={() => props.onNuevaTareaEn("")}
+                onNewTaskIn={(id) => props.onNuevaTareaEn(id)}
+                onAddWorkdir={(mode) => props.onAddWorkdir?.(mode)}
+                onAfterPluginActivate={() => {}}
+                renderTaskList={() => <Lista />}
               />
-            </Show>
-          </div>
-        </SidebarContent>
-
+            </div>
+          </SidebarContent>
+        </Show>
       </SidebarShell>
 
-      {/* El historial colapsado no desaparece: se abre al lado del riel. Este SÍ
-          lleva borde y sombra: flota de verdad sobre lo que hay debajo, que es
-          para lo que el sistema reserva la elevación. */}
-      <Show when={props.collapsed && desplegado()}>
-        <div class="absolute top-12 left-full z-40 ml-2 flex max-h-[min(60vh,420px)] w-70 flex-col overflow-hidden rounded-lg border border-border bg-surface-raised shadow-md">
-          <div
-            ref={listViewport}
-            class="min-w-0 overflow-x-hidden overflow-y-auto p-2"
-            data-arrastre-scroll=""
-          >
-            <Lista />
-          </div>
-        </div>
-      </Show>
-
-      {/* Lo que va en la mano mientras se arrastra una tarea.
-
-          **Sin esto el gesto no se ve.** El puntero cambia de forma y el
-          grupo de debajo se enciende, pero nada dice QUÉ se está moviendo.
-
-          `pointer-events-none` no es cosmético: `lib/drag.ts` resuelve el
-          destino con `elementFromPoint`, y un nodo pegado al puntero sería
-          siempre lo que hay debajo del puntero. */}
       <Show when={tareaEnVuelo()}>
         {(enVuelo) => (
           <div

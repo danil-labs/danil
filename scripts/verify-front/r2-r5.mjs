@@ -14,7 +14,8 @@ export function r2(files) {
       "R2: cliente del borde creado fuera del shell o de una app; las features usan usePlatform()"));
 }
 
-const IMPORT = /(?:\bfrom\s*|\bimport\s*\(?\s*|\brequire\s*\(\s*)(["'])([^"']+)\1/;
+// `from` solo lleva comillas; `import(...)` y `require(...)` también aceptan un template literal.
+const IMPORT = /(?:\bfrom\s*(?=["'])|\bimport\s*\(?\s*|\brequire\s*\(\s*)(["'`])([^"'`]+)\1/;
 
 export function r3(files) {
   const v = [];
@@ -32,6 +33,30 @@ export function r3(files) {
         if (other && other !== own) reason = `import relativo hacia la feature ${other}`;
       }
       if (reason) v.push({ path: f.path, line: i + 1, reason: `R3: ${reason}; solo shell y apps/* componen features` });
+    });
+  }
+  return v.concat(baseLayers(files));
+}
+
+// Las capas van en un solo sentido: apps → shell → features → packages. Un paquete base de esta
+// lista no importa features ni shell (B-FR-3: session quedó limpio). host todavía no (FR-P2-8).
+const BASE_WITHOUT_UPPER_LAYERS = ["session"];
+const IMPORTS = new RegExp(IMPORT.source, "g");
+
+function baseLayers(files) {
+  const v = [];
+  for (const f of files) {
+    const base = /^packages\/([^/]+)\//.exec(f.path)?.[1];
+    if (!BASE_WITHOUT_UPPER_LAYERS.includes(base)) continue;
+    f.codeLines.forEach((line, i) => {
+      for (const [, , spec] of line.matchAll(IMPORTS)) {
+        let target = /^@danil\/(feature-|shell\b)/.test(spec) ? spec : null;
+        if (!target && spec.startsWith(".")) {
+          const path = slash(relative(ROOT, join(ROOT, dirname(f.path), spec)));
+          if (featureOf(path + "/") || /^packages\/shell(\/|$)/.test(path)) target = path;
+        }
+        if (target) v.push({ path: f.path, line: i + 1, reason: `R3: packages/${base} importa ${target}; las capas van apps → shell → features → packages` });
+      }
     });
   }
   return v;

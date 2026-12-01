@@ -6,7 +6,6 @@ import { t } from "../../../../ui/src/lib/i18n";
 import { cn } from "../../../../ui/src/lib/utils";
 import { Button } from "../../../../ui/src/Button";
 import { FileMachine } from "../../../../ui/src/fileMachine";
-import { WorkFace } from "../model/workFace";
 import { Skeleton } from "../../../../ui/src/Skeleton";
 import { Pressable } from "../../../../ui/src/Pressable";
 import { type ChatProps } from "./chat-props";
@@ -32,12 +31,12 @@ export default function Chat(props: ChatProps) {
   let entradaArchivo: HTMLInputElement | undefined;
   let pendingCaret: number | null = null;
   let pendingEdit: PendingEdit | undefined;
-  const { actual, attachmentFailure, bloqueoDeSuperficie, cambiarModo, centrada, commandNames, copiado, copiando, dirigido, dismissed, efforts, elegido, esElVivo, escribible, esperaVisible, faltaUnanime, fieldSpans, forkeando, hasHighlight, hilo, listo, margenDelHilo, mostrarProyecto, opciones, pick, preguntaPlegada, preguntasPlegadas, presentation, pulsoDeModo, razonamientos, respuestaRapida, saludo, setAttachmentFailure, setCaret, setCopiado, setCopiando, setDismissed, setForkeando, setPick, setPlegadaEn, setPreguntasPlegadas, reservarCajas, cajasVisibles, cancelarCaja, ordenesOcultas, setRazonamientos, setSoltando, setTrabajos, skillNames, slashGroups, soltando, tomarCampo, trabajos, trigger, vacia, visualBudget } = createChatComposerState(props, { get campo() { return campo; }, set campo(v) { campo = v; }, get preguntaPendiente() { return preguntaPendiente; }, get reclamaElFoco() { return reclamaElFoco; }, set reclamaElFoco(v) { reclamaElFoco = v; } });
+  const { actual, attachmentFailure, bloqueoDeSuperficie, cambiarModo, centrada, commandNames, copiado, copiando, dirigido, dismissed, efforts, elegido, esElVivo, escribible, esperaVisible, faltaUnanime, fieldSpans, forkeando, hasHighlight, hilo, listo, margenDelHilo, mostrarProyecto, opciones, pick, preguntaPlegada, preguntasPlegadas, presentation, pulsoDeModo, razonamientos, respuestaRapida, saludo, setAttachmentFailure, setCaret, setCopiado, setCopiando, setDismissed, setForkeando, setPick, setPlegadaEn, setPreguntasPlegadas, reservarCajas, reservarGrande, cajasVisibles, cancelarCaja, ordenesOcultas, setRazonamientos, setSoltando, setTrabajos, skillNames, slashGroups, soltando, tomarCampo, trabajos, trigger, vacia, visualBudget } = createChatComposerState(props, { get campo() { return campo; }, set campo(v) { campo = v; }, get preguntaPendiente() { return preguntaPendiente; }, get reclamaElFoco() { return reclamaElFoco; }, set reclamaElFoco(v) { reclamaElFoco = v; } });
 
   const { habilitada, insertSuggestion, mensajesNuevos, menuOpen, picked, suggestions } = createChatComposerInput(props, { dismissed, hilo, pick, setCaret, slashGroups, trigger, vacia, get bloqueDeLectura() { return bloqueDeLectura; }, get campo() { return campo; }, set campo(v) { campo = v; }, get origen() { return origen; }, get pendingCaret() { return pendingCaret; }, set pendingCaret(v) { pendingCaret = v; }, get reclamaElFoco() { return reclamaElFoco; }, set reclamaElFoco(v) { reclamaElFoco = v; }, get setFirstChunk() { return setFirstChunk; }, get shownFrom() { return shownFrom; } });
 
-  const { abrirFork, copiarMensaje, elegirArchivos, forkAgentChoice, forkDesde, forkTurn, mandar, pegar, setForkAgentChoice, setForkTurn, ultimoEscrito } = createChatAttachments(props, { copiando, forkeando, hilo, listo, setAttachmentFailure, setCopiado, setCopiando, setForkeando, reservarCajas, setSoltando, get ancla() { return ancla; }, set ancla(v) { ancla = v; }, get entrada() { return entrada; }, get entradaActiva() { return entradaActiva; }, get puedeAdjuntar() { return puedeAdjuntar; }, get teclearAlComando() { return teclearAlComando; } });
-  const { activityBlocked, bloqueDeLectura, bloques, claveFila, clavesDelHilo, esLaTiraViva, handoffStarting, isCurrentActivity, registroCorre, searchMessages } = createChatBlocks(props, { esElVivo, razonamientos, setRazonamientos, setTrabajos, trabajos });
+  const { abrirFork, copiarMensaje, elegirArchivos, forkAgentChoice, forkDesde, forkTurn, mandar, pegar, setForkAgentChoice, setForkTurn, ultimoEscrito } = createChatAttachments(props, { copiando, forkeando, hilo, listo, setAttachmentFailure, setCopiado, setCopiando, setForkeando, reservarCajas, reservarGrande, setSoltando, get ancla() { return ancla; }, set ancla(v) { ancla = v; }, get entrada() { return entrada; }, get entradaActiva() { return entradaActiva; }, get puedeAdjuntar() { return puedeAdjuntar; }, get teclearAlComando() { return teclearAlComando; } });
+  const { activityBlocked, bloqueDeLectura, bloques, claveFila, clavesDelHilo, handoffStarting, isCurrentActivity, searchMessages } = createChatBlocks(props, { razonamientos, setRazonamientos, setTrabajos, trabajos });
   const { chunks, origen, pedirAntiguos, setFirstChunk, shownFrom, volverAReciente, watchOlder } = createChatThreadWindow(props, { bloqueDeLectura, bloques, clavesDelHilo, hilo });
 
   let elContenido: HTMLElement | undefined;
@@ -52,13 +51,12 @@ export default function Chat(props: ChatProps) {
 
   const { filaDeUsuario } = createChatUserRow(props, { claveFila, commandNames, copiado, copiando, copiarMensaje, presentation, skillNames });
 
-  const { filaDelHilo } = createChatThreadRow(props, { abrirFork, activityBlocked, bloques, claveFila, copiado, copiando, copiarMensaje, esElVivo, esLaTiraViva, filaDeUsuario, forkeando, handoffStarting, isCurrentActivity, origen, pieDeTerminal, preguntasPlegadas, registroCorre, respondido, respuestaRapida, setPreguntasPlegadas, setTrabajos, shownFrom, trabajos, ultimoEscrito, visualBudget, volverAReciente });
+  const { filaDelHilo } = createChatThreadRow(props, { abrirFork, activityBlocked, bloques, copiado, copiando, copiarMensaje, esElVivo, filaDeUsuario, forkeando, handoffStarting, isCurrentActivity, origen, pieDeTerminal, preguntasPlegadas, respondido, respuestaRapida, setPreguntasPlegadas, setTrabajos, shownFrom, trabajos, ultimoEscrito, visualBudget, volverAReciente });
 
   const { CabeceraDelEncargado, CapaDeLaCaja, DialogoDeContinuacion, HiloConScroll } = createChatViewParts(props, { Caja, altoDeLaCaja, bloques, cajaDelHilo, centrada, chunks, filaDelHilo, forkAgentChoice, forkDesde, forkTurn, forkeando, hilo, inputsDelHilo, margenDelHilo, medirCaja, mensajeVisto, mostrarProyecto, origen, preguntaPendiente, presentation, rielVisible, saltarAlMensaje, saludo, setForkAgentChoice, setForkTurn, tomarHilo, watchOlder, get elContenido() { return elContenido; }, set elContenido(v) { elContenido = v; } });
 
   return (
     <FileMachine.Provider value={() => props.machine}>
-    <WorkFace.Provider value={() => props.workAgent ? { name: props.workAgent, body: props.chatBody, avatar: props.chatAvatar } : null}>
       <DialogoDeContinuacion />
       {/* Mide la caja de la conversación: el padre es su ventana del reparto. */}
       <span ref={ancla} class="hidden" aria-hidden="true" />
@@ -163,7 +161,6 @@ export default function Chat(props: ChatProps) {
           activa: la propia tarjeta activa su ventana al interactuar. */}
       <CapaDeLaCaja />
     </div>
-    </WorkFace.Provider>
     </FileMachine.Provider>
   );
 }

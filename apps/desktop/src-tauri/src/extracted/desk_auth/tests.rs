@@ -637,6 +637,16 @@ fn only_the_mvp_routes_are_callable() {
             "POST",
             "/v1/workspaces/transfers/8e32f46e-1111-2222-3333-444444444444/accept",
         ),
+        ("GET", "/v1/workspaces/ws_1/agents/files"),
+        ("POST", "/v1/workspaces/ws_1/agents/seed"),
+        (
+            "GET",
+            "/v1/workspaces/ws_1/agents/file?path=.agents%2Fpaquetes.json",
+        ),
+        (
+            "GET",
+            "/v1/workspaces/ws_1/agents/file?path=.agents%2Fagents%2Fventas%2Fagent.md",
+        ),
         ("GET", "/v1/machines"),
         ("GET", "/v1/machines/cmp_lvskjsw4bermfyqioznk5derth"),
         ("POST", "/v1/machines/cmp_1/start"),
@@ -647,6 +657,23 @@ fn only_the_mvp_routes_are_callable() {
     }
     for (m, p) in [
         ("DELETE", "/v1/workspaces/42/spaces"),
+        ("PUT", "/v1/workspaces/ws_1/agents/file"),
+        ("DELETE", "/v1/workspaces/ws_1/agents/file"),
+        ("POST", "/v1/workspaces/ws_1/agents/token"),
+        ("GET", "/v1/workspaces/ws_1/agents/log"),
+        ("GET", "/v1/workspaces/ws_1/agents/file?path=memory%2Fx.md"),
+        (
+            "GET",
+            "/v1/workspaces/ws_1/agents/file?path=.agents%2F..%2Fx",
+        ),
+        (
+            "GET",
+            "/v1/workspaces/ws_1/agents/file?path=.agents%2F%2E%2E%2Fx",
+        ),
+        (
+            "GET",
+            "/v1/workspaces/ws_1/agents/file?path=.agents%2Fx&ref=dev",
+        ),
         ("GET", "/v1/messaging/conversations"),
         ("POST", "/v1/credits/balance"),
         ("GET", "/v1/credits/balance?organization=org_other"),
@@ -686,6 +713,47 @@ fn only_the_mvp_routes_are_callable() {
         "GET",
         &format!("/v1/machines/{}", "a".repeat(129))
     ));
+}
+
+#[test]
+fn task_file_uploads_are_callable_and_carry_their_workspace() {
+    for (m, p) in [
+        ("POST", "/v1/workspaces/42/uploads"),
+        ("POST", "/v1/workspaces/42/uploads/up_AbC-1/parts"),
+        ("GET", "/v1/workspaces/42/uploads/up_AbC-1"),
+        ("POST", "/v1/workspaces/42/uploads/up_AbC-1/complete"),
+        ("DELETE", "/v1/workspaces/42/uploads/up_AbC-1"),
+    ] {
+        assert!(allowed(m, p), "{m} {p}");
+    }
+    for (m, p) in [
+        ("GET", "/v1/workspaces/42/uploads"),
+        ("POST", "/v1/workspaces/042/uploads"),
+        ("POST", "/v1/workspaces/ws_1/uploads"),
+        ("PUT", "/v1/workspaces/42/uploads/up_1"),
+        ("POST", "/v1/workspaces/42/uploads/up.1/parts"),
+        ("POST", "/v1/workspaces/42/uploads/up_1/abort"),
+        ("GET", "/v1/workspaces/42/uploads/up_1/parts"),
+    ] {
+        assert!(!allowed(m, p), "{m} {p}");
+    }
+    let long_id = "A".repeat(2000);
+    assert!(allowed(
+        "GET",
+        &format!("/v1/workspaces/42/uploads/{long_id}")
+    ));
+    assert!(!allowed(
+        "GET",
+        &format!("/v1/workspaces/42/uploads/{}", "A".repeat(8193))
+    ));
+    assert_eq!(
+        session::upload_workspace("https://edge.danil.ai/v1/workspaces/42/uploads/up_1/parts"),
+        Some("42")
+    );
+    assert_eq!(
+        session::upload_workspace("https://edge.danil.ai/v1/workspaces/42/spaces"),
+        None
+    );
 }
 
 #[test]
@@ -1236,6 +1304,58 @@ fn loopback_accepts_a_callback_split_across_tcp_reads() {
     let returned = pkce.poll().unwrap();
     sender.join().unwrap();
     assert_eq!(returned, Some(Returned::Code("abc".into())));
+}
+
+#[test]
+fn agents_file_path_rejects_mixed_encodings_and_bad_segments() {
+    let file = |path: &str| format!("/v1/workspaces/ws_1/agents/file?path={path}");
+    for path in [
+        ".agents%2Fpaquetes.json",
+        ".agents%2Fagents%2Fventas%2Fagent.md",
+        ".agents%2Fskills%2Fdocumentos-pdf%2FSKILL.md",
+        // Una letra codificada de más sigue siendo la misma ruta.
+        "%2Eagents%2Fpaquetes.json",
+    ] {
+        assert!(allowed("GET", &file(path)), "{path}");
+    }
+    for path in [
+        // `..` con codificación mezclada.
+        ".agents%2F.%2E%2Fx",
+        ".agents%2F%2E.%2Fx",
+        ".agents%2F%2e%2e%2Fx",
+        ".agents%2Fagents%2F..%2F..%2Fx",
+        // Doble codificación: queda un `%` después de decodificar.
+        ".agents%2F%252E%252E%2Fx",
+        ".agents%252Fx",
+        // NUL y barra invertida.
+        ".agents%2Fx%00.md",
+        ".agents%2F..%5Cx",
+        ".agents%2Fx%5Cy",
+        // Segmentos vacíos y `.`.
+        ".agents%2F%2Fx",
+        ".agents%2F.%2Fx",
+        ".agents%2F",
+        ".agents",
+        // El primer segmento tiene que ser `.agents`.
+        ".agentsx%2Fy",
+        "x%2F.agents%2Fy",
+        "%2F.agents%2Fx",
+        // `%` mal formado, signo en el hex y bytes que no salen de `encodeURIComponent`.
+        ".agents%2Fx%2",
+        ".agents%2Fx%G1",
+        ".agents%2Fx%+1",
+        ".agents%2Fx y",
+        ".agents%2Fx&ref=dev",
+        ".agents%2Fx#y",
+        ".agents/x",
+        "",
+    ] {
+        assert!(!allowed("GET", &file(path)), "{path}");
+    }
+    assert!(!allowed(
+        "GET",
+        &file(&format!(".agents%2F{}", "a".repeat(600)))
+    ));
 }
 
 #[test]

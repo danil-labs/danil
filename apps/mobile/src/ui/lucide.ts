@@ -114,6 +114,21 @@ export const ICONS = {
   "menu": [{"kind":"line","x1":4,"y1":8,"x2":20,"y2":8},{"kind":"line","x1":4,"y1":16,"x2":14,"y2":16}],
   "layout-grid": [{"kind":"rect","width":7,"height":7,"x":3,"y":3,"rx":1.5},{"kind":"rect","width":7,"height":7,"x":14,"y":3,"rx":1.5},{"kind":"rect","width":7,"height":7,"x":14,"y":14,"rx":1.5},{"kind":"rect","width":7,"height":7,"x":3,"y":14,"rx":1.5}],
   "message-square": [{"kind":"path","d":"M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"}],
+  "code-2": [{"kind":"path","d":"m18 16 4-4-4-4"},{"kind":"path","d":"m6 8-4 4 4 4"},{"kind":"path","d":"m14.5 4-5 16"}],
+  "database": [{"kind":"ellipse","cx":12,"cy":5,"rx":9,"ry":3},{"kind":"path","d":"M3 5V19A9 3 0 0 0 21 19V5"},{"kind":"path","d":"M3 12A9 3 0 0 0 21 12"}],
+  "cpu": [{"kind":"path","d":"M12 20v2"},{"kind":"path","d":"M12 2v2"},{"kind":"path","d":"M17 20v2"},{"kind":"path","d":"M17 2v2"},{"kind":"path","d":"M2 12h2"},{"kind":"path","d":"M2 17h2"},{"kind":"path","d":"M2 7h2"},{"kind":"path","d":"M20 12h2"},{"kind":"path","d":"M20 17h2"},{"kind":"path","d":"M20 7h2"},{"kind":"path","d":"M7 20v2"},{"kind":"path","d":"M7 2v2"},{"kind":"rect","x":4,"y":4,"width":16,"height":16,"rx":2},{"kind":"rect","x":8,"y":8,"width":8,"height":8,"rx":1}],
+  "briefcase": [{"kind":"path","d":"M16 20V4a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"},{"kind":"rect","width":20,"height":14,"x":2,"y":6,"rx":2}],
+  "book-open": [{"kind":"path","d":"M12 5v16"},{"kind":"path","d":"M20.001 19A2 2 0 0022 17V5a2 2 0 00-1.999-2L16 3.002A5 5 0 0012 5a5 5 0 00-4-2H4a2 2 0 00-2 2v12a2 2 0 001.999 2H8a5 5 0 014 2 5 5 0 014-2z"}],
+  "compass": [{"kind":"circle","cx":12,"cy":12,"r":10},{"kind":"path","d":"m16.24 7.76-1.804 5.411a2 2 0 0 1-1.265 1.265L7.76 16.24l1.804-5.411a2 2 0 0 1 1.265-1.265z"}],
+  "zap": [{"kind":"path","d":"M15.914 4a1.5 1.5 0 00-2.474-1.561l-9 9A1.5 1.5 0 005.5 14h4.002a.5.5 0 01.471.666L8.086 20a1.5 1.5 0 002.475 1.56l9-9A1.5 1.5 0 0018.5 10h-3.997a.5.5 0 01-.472-.667z"}],
+  "flame": [{"kind":"path","d":"M12 3q1 4 4 6.5t3 5.5a1 1 0 0 1-14 0 5 5 0 0 1 1-3 1 1 0 0 0 5 0c0-2-1.5-3-1.5-5q0-2 2.5-4"}],
+  "star": [{"kind":"path","d":"M11.525 2.295a.53.53 0 0 1 .95 0l2.31 4.679a2.123 2.123 0 0 0 1.595 1.16l5.166.756a.53.53 0 0 1 .294.904l-3.736 3.638a2.123 2.123 0 0 0-.611 1.878l.882 5.14a.53.53 0 0 1-.771.56l-4.618-2.428a2.122 2.122 0 0 0-1.973 0L6.396 21.01a.53.53 0 0 1-.77-.56l.881-5.139a2.122 2.122 0 0 0-.611-1.879L2.16 9.795a.53.53 0 0 1 .294-.906l5.165-.755a2.122 2.122 0 0 0 1.597-1.16z"}],
+  "heart": [{"kind":"path","d":"M2 9.5a5.5 5.5 0 0 1 9.591-3.676.56.56 0 0 0 .818 0A5.49 5.49 0 0 1 22 9.5c0 2.29-1.5 4-3 5.5l-5.492 5.313a2 2 0 0 1-3 .019L5 15c-1.5-1.5-3-3.2-3-5.5"}],
+  "target": [{"kind":"circle","cx":12,"cy":12,"r":10},{"kind":"circle","cx":12,"cy":12,"r":6},{"kind":"circle","cx":12,"cy":12,"r":2}],
+  "smartphone": [{"kind":"rect","width":14,"height":20,"x":5,"y":2,"rx":2,"ry":2},{"kind":"path","d":"M12 18h.01"}],
+  "cloud": [{"kind":"path","d":"M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z"}],
+  "palette": [{"kind":"path","d":"M12 22a1 1 0 0 1 0-20 10 9 0 0 1 10 9 5 5 0 0 1-5 5h-2.25a1.75 1.75 0 0 0-1.4 2.8l.3.4a1.75 1.75 0 0 1-1.4 2.8z"},{"kind":"circle","cx":13.5,"cy":6.5,"r":0.5,"fill":"currentColor"},{"kind":"circle","cx":17.5,"cy":10.5,"r":0.5,"fill":"currentColor"},{"kind":"circle","cx":6.5,"cy":12.5,"r":0.5,"fill":"currentColor"},{"kind":"circle","cx":8.5,"cy":7.5,"r":0.5,"fill":"currentColor"}],
+  "upload": [{"kind":"path","d":"M12 3v12"},{"kind":"path","d":"m17 8-5-5-5 5"},{"kind":"path","d":"M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"}],
 } satisfies Record<string, LucideShape[]>;
 
 export type IconName = keyof typeof ICONS;

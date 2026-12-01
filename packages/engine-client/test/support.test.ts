@@ -8,7 +8,7 @@ test("cada comando de una función está en la lista cerrada", () => {
 
 test("comando desconocido: el código del relay o del bridge, el del motor dentro de detail, o su frase", () => {
   for (const code of ["command", "unsupported", "command_not_allowed", COMMAND_UNSUPPORTED]) assert.equal(isUnknownCommand({ code }), true, code);
-  assert.equal(isUnknownCommand({ code: "command_failed", detail: { what: { clave: "shell.service.command" }, detail: "list_ports" } }), true);
+  assert.equal(isUnknownCommand({ code: "command_failed", detail: { what: { clave: "shell.service.command" }, detail: "keep_awake_status" } }), true);
   assert.equal(isUnknownCommand({ code: "command_failed", detail: { code: "command" } }), true);
   assert.equal(isUnknownCommand({ code: "io", message_key: "shell.service.command" }), true);
   assert.equal(isUnknownCommand(Object.assign(new Error("command"), { what: { clave: "shell.service.command" } })), true);
@@ -23,9 +23,9 @@ test("apagada, sin respuesta o un error del comando no es «no lo conoce»", () 
 test("una función se enseña cuando contesta su lectura y se oculta si rechaza cualquiera de sus comandos", () => {
   const changed: string[] = [];
   const support = new CommandSupport((m) => changed.push(m));
-  assert.equal(support.feature("vm", "ports"), "unknown");
-  assert.equal(support.note("vm", "list_ports"), false);
-  assert.equal(support.feature("vm", "ports"), "yes");
+  assert.equal(support.feature("vm", "archived"), "unknown");
+  assert.equal(support.note("vm", "archived_tasks"), false);
+  assert.equal(support.feature("vm", "archived"), "yes");
   assert.equal(support.note("vm", "keep_awake_status", { code: "machine_off" }), false);
   assert.equal(support.feature("vm", "keep_awake"), "unknown", "apagada no dice nada");
   support.note("vm", "keep_awake_status");
@@ -33,7 +33,7 @@ test("una función se enseña cuando contesta su lectura y se oculta si rechaza 
   assert.equal(support.feature("vm", "keep_awake"), "no");
   assert.equal(support.feature("mac", "keep_awake"), "unknown", "por máquina");
   assert.deepEqual(changed, ["vm", "vm", "vm"]);
-  support.note("vm", "list_ports");
+  support.note("vm", "archived_tasks");
   assert.equal(changed.length, 3, "sin cambio no avisa");
   support.forget("vm");
   assert.equal(support.feature("vm", "keep_awake"), "unknown", "otro motor: se vuelve a saber al llamar");

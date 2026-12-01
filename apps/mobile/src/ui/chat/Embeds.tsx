@@ -6,6 +6,7 @@ import { ActivityIndicator, Image, Modal, Pressable, ScrollView, StyleSheet, Tex
 import { previewFile, readVisual } from "../../lib/engine";
 import { t } from "../../lib/i18n";
 import { Icon } from "../Icon";
+import { ImageLightbox } from "../ImageLightbox";
 import { useTheme } from "../theme";
 import { router } from "expo-router";
 import { useChatScope } from "./scope";
@@ -124,21 +125,13 @@ export function ChatVisual({ file, title }: { file: string; title: string }) {
 
 /** Una imagen que ya viene en el mensaje (`data:image/…`) o que se leyó de la máquina; tocarla la agranda. */
 export function ChatImage({ uri, alt }: { uri: string; alt?: string }) {
-  const [ratio, setRatio] = useState(4 / 3);
   const [open, setOpen] = useState(false);
-  useEffect(() => {
-    Image.getSize(uri, (w, h) => h && setRatio(w / h), () => undefined);
-  }, [uri]);
   return (
     <>
-      <Pressable onPress={() => setOpen(true)} accessibilityLabel={alt} style={styles.block}>
-        <Image source={{ uri }} style={[styles.image, { aspectRatio: ratio }]} resizeMode="contain" />
+      <Pressable onPress={() => setOpen(true)} accessibilityRole="button" accessibilityLabel={alt} style={styles.thumbnail}>
+        <Image source={{ uri }} style={styles.image} resizeMode="cover" />
       </Pressable>
-      <Modal visible={open} transparent animationType="fade" onRequestClose={() => setOpen(false)}>
-        <Pressable style={styles.viewer} onPress={() => setOpen(false)}>
-          <Image source={{ uri }} style={styles.full} resizeMode="contain" />
-        </Pressable>
-      </Modal>
+      <ImageLightbox uri={uri} alt={alt} visible={open} onClose={() => setOpen(false)} />
     </>
   );
 }
@@ -184,7 +177,8 @@ const styles = StyleSheet.create({
   block: { alignSelf: "stretch", marginVertical: 4, gap: 4 },
   caption: { fontSize: TEXT.label, fontWeight: "600" },
   loading: { alignSelf: "flex-start", marginVertical: 8 },
-  image: { width: "100%", borderRadius: 10 },
+  thumbnail: { width: 140, height: 140, alignSelf: "flex-start", marginVertical: 4 },
+  image: { width: "100%", height: "100%", borderRadius: 10 },
   viewer: { flex: 1, backgroundColor: "rgba(0,0,0,0.92)", justifyContent: "center" },
   full: { width: "100%", height: "100%" },
   card: { flexDirection: "row", alignItems: "center", gap: 10, borderWidth: StyleSheet.hairlineWidth, borderRadius: 12, padding: 10, marginVertical: 4 },

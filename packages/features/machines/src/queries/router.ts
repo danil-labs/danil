@@ -16,12 +16,11 @@
  * no tiene se lee de sus miembros y actúa en el primero.
  */
 import { isDeferrable, systemOf } from "../../../../platform-client/src/machine.ts";
-import { arrangeSpaces } from "../../../../platform-client/src/space-order.ts";
 import { callWorkspace } from "../model/links.ts";
 import { AttentionBook, classOf, type Envelope, FleetError, type MachineInfo, registryRow, type Slice, unwrap, wrap } from "../model/fleet/index.ts";
 import { clavesConocidas, t } from "../../../../ui/src/lib/i18n.ts";
+import { STORAGE_NOTICE_KEYS, isDiskFull } from "../../../../ui/src/lib/disk-space.ts";
 import { setMachineRoute as engineSetMachineRoute } from "../../../../engine-client/src/client.ts";
-import { isUnknownCommand } from "../../../../engine-client/src/support.ts";
 
 export const setMachineRoute = (route: Parameters<typeof engineSetMachineRoute>[0]) => engineSetMachineRoute(route);
 import { readActiveTurns } from "./active-turns-read.ts";
@@ -31,7 +30,7 @@ import type { RouterConfig } from "../model/router-config.ts";
 import { headerOf, withoutHeader } from "../model/router-headers.ts";
 import { markUnconfirmedOpen } from "../model/unconfirmedOpen.ts";
 import { createWebEventQueue } from "../model/web-event-queue.ts";
-import { FAN, CONTEXT, STORAGE, LISTING, CREATE, WITH_SPACE, ofThisMachine, OF_THIS_WINDOW, UNKNOWN, REFUSED_WORKSPACE, FILES, SERVICE_KEYS, REFRESH_GAP, NOTIFY_AFTER, REGISTRY_FOR, REGISTRY_WAIT, FRESH_WAIT, FIRST_ANSWER_GRACE, PROGRESSIVE, NO_SETUP, LIGHT_STATE, LIGHT_COPIES, INDEXED, LOCAL_INDEX_FOR, COPY_INDEX_FOR, CHANGES, withoutChannel, gitSlice, type Args, type Options, type Invoke, type Failure, type SliceChange } from "../model/router-commands.ts";
+import { FAN, CONTEXT, STORAGE, LISTING, CREATE, ofThisMachine, OF_THIS_WINDOW, UNKNOWN, REFUSED_WORKSPACE, FILES, SERVICE_KEYS, REFRESH_GAP, NOTIFY_AFTER, REGISTRY_FOR, REGISTRY_WAIT, FRESH_WAIT, FIRST_ANSWER_GRACE, PROGRESSIVE, NO_SETUP, LIGHT_STATE, LIGHT_COPIES, INDEXED, LOCAL_INDEX_FOR, COPY_INDEX_FOR, CHANGES, withoutChannel, gitSlice, type Args, type Options, type Invoke, type Failure, type SliceChange } from "../model/router-commands.ts";
 export type { Invoke, SliceChange } from "../model/router-commands.ts";
 
 export { unconfirmedOpen } from "../model/unconfirmedOpen.ts";
@@ -177,7 +176,7 @@ function createRouterCore(config: RouterConfig) {
       .then((list) => {
         registryAt = Date.now();
         // Uno que falla deja el último bueno.
-        if (list) learning(() => fleet.setRegistry(list));
+        if (list) fleet.setRegistry(list);
       })
       .finally(() => {
         registryRead = null;
@@ -308,6 +307,8 @@ function createRouterCore(config: RouterConfig) {
   const rereadOnline = new Set<string>();
   const named = (error: FleetError): Failure => {
     const name = error.machine ? fleet.name(error.machine) : "";
+    // El disco lleno de allá se dice igual aunque llegue envuelto (`operation_failed`, `command_failed`).
+    if (isDiskFull(error)) return { what: { clave: STORAGE_NOTICE_KEYS.full }, detail: error.detail == null ? error.code : { code: error.code, detail: error.detail } };
     switch (error.code) {
       // La interfaz nunca ofrece mezclar máquinas: llegar al candado de la flota
       // es un bug. Se registra y la persona ve el fallo genérico, sin explicarle
@@ -379,14 +380,6 @@ function createRouterCore(config: RouterConfig) {
       pending = new Set();
       config.onSlices?.(changes);
     }, NOTIFY_AFTER);
-  }
-
-  /** `step` y, si con él la flota supo de un space más de la cuenta, la ventana relee las tareas. */
-  function learning<T>(step: () => T): T {
-    const known = fleet.sharedCount();
-    const out = step();
-    if (fleet.sharedCount() > known) notify("list_live_sessions");
-    return out;
   }
 
   /** Los listados traen telemetría viva (`machine_resources`, `cached_at`) que cambia en cada lectura sin alterar los workspaces. */
@@ -465,25 +458,33 @@ function createRouterCore(config: RouterConfig) {
 
   /** La primera máquina con datos libera la lista; las pendientes conservan su última rebanada y avisan al contestar. */
   async function gatherAvailable(envelopes: Envelope[], settles: boolean): Promise<Slice[]> {
-    const slices = envelopes.map((envelope) =>
-      envelope.command === "list_live_sessions" && freshSessions.has(freshSessionKey(envelope.machine, envelope.workspace)) && fleet.power(envelope.machine) === "on"
-        ? null
-        : previousSlice(envelope),
+    const needsFresh = envelopes.map((envelope) =>
+      envelope.command === "list_live_sessions" &&
+      freshSessions.has(freshSessionKey(envelope.machine, envelope.workspace)) &&
+      fleet.power(envelope.machine) === "on",
     );
+    const waitingFresh = needsFresh.some(Boolean);
+    const pendingFresh = new Set<number>();
+    for (let i = 0; i < needsFresh.length; i++) if (needsFresh[i]) pendingFresh.add(i);
+    const slices = envelopes.map(previousSlice);
     let returned = false;
     let finish!: () => void;
     const available = new Promise<void>(resolve => { finish = resolve; });
     let timer: ReturnType<typeof setTimeout> | undefined;
     const soon = () => { timer ??= setTimeout(finish, FIRST_ANSWER_GRACE); };
-    if (settles || slices.some(slice => slice?.has)) timer = setTimeout(finish, 0);
+    if (waitingFresh) timer = setTimeout(finish, FRESH_WAIT);
+    else if (settles || slices.some(slice => slice?.has)) timer = setTimeout(finish, 0);
     const live = envelopes.map(async (envelope, i) => {
       const before = slices[i];
       const slice = await fleet.read(envelope);
       if (envelope.command === "list_live_sessions") freshSessions.delete(freshSessionKey(envelope.machine, envelope.workspace));
       slices[i] = slice;
       if (envelope.command === "list_live_sessions" && slice.has) sessionReads.set(JSON.stringify([envelope.machine, envelope.workspace, envelope.args?.project]), envelope);
+      pendingFresh.delete(i);
       if (returned) {
         if (differs(before, slice, envelope.command)) notify(envelope.command);
+      } else if (waitingFresh) {
+        if (pendingFresh.size === 0 && (settles || slices.some(s => s?.has))) finish();
       } else if (slice.has) soon();
     });
     await Promise.race([Promise.all(live), available]);
@@ -503,7 +504,7 @@ function createRouterCore(config: RouterConfig) {
       rereadOnline.add(machine);
       void fleet
         .untilOnline(machine)
-        .then(() => config.onSlices?.(["workspaces", "projects", "sessions", "spaces", "attention", "mentions"]))
+        .then(() => config.onSlices?.(["workspaces", "projects", "sessions", "attention", "mentions"]))
         .catch(() => {})
         .finally(() => rereadOnline.delete(machine));
     }
@@ -577,25 +578,6 @@ function createRouterCore(config: RouterConfig) {
 
   /** Una lectura de la barra: lo de aquí ya, más lo último de cada otra máquina del workspace. */
   async function fanRead(command: string, args: Args, workspace: string | null, options: Options): Promise<unknown> {
-    if (command === "list_spaces" && workspace && config.readWorkspaceSpaces) {
-      const catalog = await config.readWorkspaceSpaces(workspace).catch(() => null);
-      if (catalog?.spaces.length) {
-        return learning(() => {
-          for (const entry of catalog.spaces) fleet.markShared(entry.id);
-          return arrangeSpaces(
-            catalog.spaces.map(entry => ({
-              id: entry.id,
-              name: entry.name,
-              folders: [...entry.folders],
-              created_at: 0,
-              updated_at: 0,
-              account: true,
-            })),
-            catalog.order,
-          );
-        });
-      }
-    }
     const members = command === "list_workspace_attention" ? fleet.machines().map((m) => m.id) : membersOf(workspace);
     if (elsewhere(workspace) && (!local || scopedLocal) && workspace && !members.length && command !== "list_workspace_attention") throw noMachine();
     // El canal de avance se queda en la ventana: por el relay vuelve solo la respuesta final.
@@ -629,7 +611,21 @@ function createRouterCore(config: RouterConfig) {
       slices.push(...result);
     }
     if (command === "list_workspace_attention") for (const s of slices) if (s.has) attention.set(s.machine, fleet.encode(s.machine, s.value));
-    const merged = learning(() => fleet.merge(command, command === "list_session_git" ? slices.map(gitSlice) : slices, workspace));
+    if (command === "list_live_sessions" && Array.isArray(args.open) && args.open.length) {
+      const answered = new Set(slices.filter((s) => s.has).map((s) => s.machine));
+      for (const envelope of asked) {
+        if (answered.has(envelope.machine)) continue;
+        const machineOpen = fleet.argsFor(envelope.machine, args).open;
+        if (!Array.isArray(machineOpen)) continue;
+        for (const id of machineOpen) {
+          if (typeof id === "string") {
+            const wrapped = wrap(envelope.machine, id);
+            if (!unconfirmed.includes(wrapped)) unconfirmed.push(wrapped);
+          }
+        }
+      }
+    }
+    const merged = fleet.merge(command, command === "list_session_git" ? slices.map(gitSlice) : slices, workspace);
     if (Array.isArray(merged) && unconfirmed.length) markUnconfirmedOpen(merged, unconfirmed);
     if (merged !== undefined) return merged;
     throw noAnswer(slices, workspace);
@@ -663,7 +659,6 @@ function createRouterCore(config: RouterConfig) {
       return fleet.call({ machine, workspace: command === "list_workspaces" ? null : workspace, command, args });
     }
     if (CREATE.has(command) && workspace && fleet.inRegistry(workspace) && !fleet.membersOf(workspace).includes(machine)) await materialize(machine, workspace);
-    if (WITH_SPACE.has(command)) args = await withSharedSpace(machine, workspace, args, command);
     if (command === "load_history") {
       const session = await remoteCall(machine, "load_session", {
         project: args.project, id: args.id,
@@ -677,17 +672,7 @@ function createRouterCore(config: RouterConfig) {
     // Apagada no hay turnos ni árbol que revisar: archivar sigue y se aplaza.
     if (command === "task_blockers" && fleet.power(machine) === "off") return { unsaved: [], not_finished: false };
     if (classOf(command) !== "read") {
-      let value: unknown;
-      try {
-        value = await fleet.call(envelope);
-      } catch (error) {
-        const creating = CREATE.has(command) || command === "create_empty_session";
-        if (creating && typeof args.space === "string" && args.space && isMissingSpaceError(error)) {
-          value = await fleet.call({ ...envelope, args: { ...args, space: null } });
-        } else {
-          throw error;
-        }
-      }
+      const value = await fleet.call(envelope);
       // Con la máquina apagada el relay la guardó y su copia ya la refleja: la lista se relee de allá.
       if (isDeferrable(command)) deferredChanged(machine);
       if (SESSION_WRITE.has(command)) sessionsChanged(machine, workspace);
@@ -722,97 +707,11 @@ function createRouterCore(config: RouterConfig) {
   function deferredChanged(machine: string) {
     for (const id of [...lastRead.keys()]) if (id.startsWith(`[${JSON.stringify(machine)},`)) lastRead.delete(id);
     notify("list_live_sessions");
-    notify("list_spaces");
   }
 
-  function machineSpaceIds(machine: string, workspace: string | null): Set<string> | null {
-    if (!workspace) return null;
-    const slice = fleet.peek({ machine, workspace, command: "list_spaces", args: {} });
-    if (!slice?.has || !Array.isArray(slice.value)) return null;
-    const ids = new Set<string>();
-    for (const row of slice.value) {
-      if (row && typeof row === "object" && typeof (row as { id?: unknown }).id === "string") {
-        ids.add((row as { id: string }).id);
-      }
-    }
-    return ids;
-  }
-
-  function isMissingSpaceError(error: unknown): boolean {
-    if (!(error instanceof FleetError)) return false;
-    if (error.code === "spaces.error.missing") return true;
-    if (error.code !== "command_failed" && error.code !== "operation_failed") return false;
-    const detail = error.detail;
-    if (detail === "spaces.error.missing") return true;
-    if (!detail || typeof detail !== "object") return false;
-    const what = (detail as { what?: unknown }).what;
-    return what === "spaces.error.missing" || (!!what && typeof what === "object" && (what as { clave?: unknown }).clave === "spaces.error.missing");
-  }
-
-  /**
-   * Lo nuevo en otra máquina nace en el space de la ventana: uno que aún no es
-   * de la cuenta se comparte antes (`share_space`) en la máquina que lo guarda
-   * (esta computadora, o en la web la de su prefijo), y allá se crea con el mismo
-   * id. El destino valida el id y devuelve el error de espacio si no lo tiene.
-   */
-  async function withSharedSpace(machine: string, workspace: string | null, args: Args, command: string): Promise<Args> {
-    const space = args.space;
-    if (typeof space !== "string" || !space) return args;
-    const own = unwrap(space, fleet.remotes());
-    const id = own?.id ?? space;
-    if (own?.machine === machine) return args;
-    const known = machineSpaceIds(machine, workspace);
-    if (known?.has(id)) return fleet.isShared(id) ? (own ? { ...args, space: id } : args) : { ...args, space: wrap(machine, id) };
-    const isCreate = CREATE.has(command) || command === "create_empty_session";
-    const read = config.readWorkspaceSpaces;
-    const features = fleet.info(machine)?.features;
-    if (workspace && read) {
-      const catalog = await read(workspace).catch(() => null);
-      const entry = catalog?.spaces.find(item => item.id === id);
-      if (entry) {
-        if (features !== undefined && !features.includes("workspace_space_catalog_v1")) {
-          if (isCreate) return { ...args, space: null };
-        } else {
-          try {
-            await fleet.call({ machine, workspace, command: "ensure_workspace_space", args: { id, name: entry.name } });
-            fleet.markShared(id);
-            lastRead.delete(JSON.stringify([machine, "list_spaces", workspace, {}]));
-            return { ...args, space: id };
-          } catch (error) {
-            if (!isUnknownCommand(error)) throw error;
-            if (isCreate) return { ...args, space: null };
-          }
-        }
-      }
-    }
-    const missingOnMachine = isCreate && known !== null && !known.has(id);
-    if (fleet.isShared(id)) {
-      if (missingOnMachine) return { ...args, space: null };
-      return own ? { ...args, space: id } : args;
-    }
-    try {
-      if (own) await fleet.call({ machine: own.machine, workspace, command: "share_space", args: { id } });
-      else if (local && (!scopedLocal || hasHere(workspace))) await native("share_space", { id });
-      else return missingOnMachine ? { ...args, space: null } : { ...args, space: wrap(machine, id) };
-      fleet.markShared(id);
-      return missingOnMachine ? { ...args, space: null } : { ...args, space: id };
-    } catch {
-      return missingOnMachine ? { ...args, space: null } : { ...args, space: wrap(machine, id) };
-    }
-  }
-
-  /** Si el espacio viene del catálogo compartido y aún no existe en esta Mac, se materializa antes de crear/mover aquí. */
-  async function ensureLocalSpace(workspace: string | null, args: Args, opts: Options): Promise<Args> {
-    const space = args.space;
-    if (!local || typeof space !== "string" || !space || !workspace || !config.readWorkspaceSpaces) return args;
-    const own = unwrap(space, fleet.remotes());
-    const id = own?.id ?? space;
-    const catalog = await config.readWorkspaceSpaces(workspace).catch(() => null);
-    const entry = catalog?.spaces.find(item => item.id === id);
-    if (!entry) return args;
-    await native("ensure_workspace_space", { id, name: entry.name }, opts).catch(() => null);
-    fleet.markShared(id);
-    return own ? { ...args, space: id } : args;
+  /** Una orden en el motor de aquí. */
+  async function callLocal(command: string, _workspace: string | null, args: Args, opts: Options): Promise<unknown> {
+    return native(command, fleet.argsFor(self as string, args), opts);
   }
 
   /** Una máquina que no tiene el workspace de algo nuevo lo hace suyo primero, con el mismo id. */
@@ -1034,12 +933,12 @@ function createRouterCore(config: RouterConfig) {
       // Elegida esta computadora para algo nuevo: se crea aquí aunque el workspace viva en otra.
       if (local && machine && machine === self && (CREATE.has(command) || command === "get_project_directory")) {
         const opts = withoutHeader(options, "x-terminus-machine");
-        if (CREATE.has(command) && workspace && !hasHere(workspace)) {
-          await native("materialize_workspace", { id: workspace }, opts);
-          listed?.add(workspace);
+        const targetWorkspace = callWorkspace(workspace, args);
+        if (CREATE.has(command) && targetWorkspace && !hasHere(targetWorkspace)) {
+          await native("materialize_workspace", { id: targetWorkspace }, opts);
+          listed?.add(targetWorkspace);
         }
-        const prepared = WITH_SPACE.has(command) ? await ensureLocalSpace(workspace, args, opts) : args;
-        return await native(command, fleet.argsFor(self, prepared), opts);
+        return await callLocal(command, targetWorkspace, args, opts);
       }
       if (machine && machine !== self && fleet.has(machine)) return await remote(machine, command, args, callWorkspace(workspace, args));
       // Una máquina que ya no es de la cuenta no se cambia por otra en silencio.
@@ -1072,8 +971,7 @@ function createRouterCore(config: RouterConfig) {
         if (lead) return await remote(lead, command, args, callWorkspace(workspace, args));
         if (!local || scopedLocal) throw noMachine();
       }
-      const prepared = WITH_SPACE.has(command) ? await ensureLocalSpace(workspace, args, opts) : args;
-      const value = await native(command, fleet.argsFor(self as string, prepared), opts);
+      const value = await callLocal(command, workspace, args, opts);
       rememberSources(command, self as string, workspace, value);
       if (command === "remove_workspace" && args.id === active) active = null;
       return value;

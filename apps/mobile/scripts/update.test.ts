@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { buildOf, pageOf, scriptsOf, watchChunks } from "../src/lib/update.web.ts";
+import { buildOf, pageOf, scriptsOf, watchChunks } from "../src/lib/update.ts";
 
 test("el build es la lista de scripts del teléfono, no solo la entrada", () => {
   const page = (common: string, entry: string) => `<script src="/m/_expo/static/js/web/__expo-metro-runtime-8c08.js" defer></script>

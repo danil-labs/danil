@@ -14,7 +14,7 @@ export type SidebarView = {
   sort: SidebarSort;
 };
 
-export type SidebarGrouping = "none" | "folder" | "status" | "agent" | "machine";
+export type SidebarGrouping = "none" | "folder" | "status" | "agent" | "provider" | "machine";
 export type SidebarSection = "active";
 /**
  * El orden dentro de cada grupo: `created` la más nueva primero, `recent` la
@@ -29,7 +29,7 @@ export const DEFAULT_SIDEBAR_VIEW: SidebarView = {
   sort: "created",
 };
 
-export const GROUPINGS: readonly SidebarGrouping[] = ["none", "folder", "status", "agent", "machine"];
+export const GROUPINGS: readonly SidebarGrouping[] = ["none", "folder", "status", "agent", "provider", "machine"];
 export const SORTS: readonly SidebarSort[] = ["created", "recent", "status"];
 
 /** Lo que la lista sabe de una fila (`SessionRow`) y basta para colocarla. */
@@ -37,6 +37,7 @@ export type SidebarTask = {
   id: string;
   folder?: string | null;
   agent?: string | null;
+  provider?: string | null;
   /** La máquina que la corre si no es la de la ventana; sin ella, es de esta. */
   machine?: string | null;
   pinned?: boolean | null;
@@ -68,8 +69,8 @@ export type SidebarContext<T extends SidebarTask = SidebarTask> = {
 };
 
 export type SidebarGroup<T> = {
-  kind: "section" | "folder" | "status" | "agent" | "machine";
-  /** Sección, id de carpeta, estado, nombre de agente o máquina; `""` es sin carpeta, sin agente o esta máquina. */
+  kind: "section" | "folder" | "status" | "agent" | "provider" | "machine";
+  /** Sección, id de carpeta, estado, Danil Bot, proveedor IA o máquina; `""` es sin carpeta, sin Danil Bot, sin proveedor o esta máquina. */
   key: string;
   /**
    * Solo en una carpeta con tareas en más de una máquina: cada máquina es su
@@ -232,12 +233,25 @@ export function applySidebarView<T extends SidebarTask>(
     // Esta máquina primero; las demás, en el orden en que aparece su tarea más nueva.
     groups = groupBy(visible, (task) => task.machine ?? "");
     order = ["", ...[...groups.keys()].filter((key) => key !== "")];
-  } else {
-    // Un agente con otra mayúscula cae en el mismo grupo, con el nombre de su tarea más nueva.
+  } else if (view.group === "agent") {
+    // Un Danil Bot con otra mayúscula cae en el mismo grupo, con el nombre de su tarea más nueva.
     const spelling = new Map<string, string>();
-    for (const task of visible) if (task.agent && !spelling.has(task.agent.toLowerCase())) spelling.set(task.agent.toLowerCase(), task.agent);
-    const agentOf = (task: T) => (task.agent ? spelling.get(task.agent.toLowerCase())! : "");
-    groups = groupBy(visible, view.group === "folder" ? folderOf : agentOf);
+    for (const task of visible) {
+      const name = task.agent?.trim();
+      if (name && !spelling.has(name.toLowerCase())) spelling.set(name.toLowerCase(), name);
+    }
+    const agentOf = (task: T) => {
+      const name = task.agent?.trim();
+      return name ? (spelling.get(name.toLowerCase()) ?? name) : "";
+    };
+    groups = groupBy(visible, agentOf);
+    order = [...[...groups.keys()].filter((key) => key !== ""), ""];
+  } else if (view.group === "provider") {
+    const providerOf = (task: T) => task.provider?.trim().toLowerCase() || "";
+    groups = groupBy(visible, providerOf);
+    order = [...[...groups.keys()].filter((key) => key !== ""), ""];
+  } else {
+    groups = groupBy(visible, folderOf);
     order = [...[...groups.keys()].filter((key) => key !== ""), ""];
   }
   const kind = view.group;

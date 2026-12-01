@@ -27,8 +27,19 @@ import {
   machinesClient,
   wokeOf,
 } from "../../../../packages/platform-client/src/machines.ts";
+import type { WorkspaceAgentsSend } from "../../../../packages/platform-client/src/workspace-agents.ts";
 import { type EdgeSessionSet, sessionSetOf } from "./edge-sessions.ts";
-import { type WorkspaceSpaceCatalog, parseSpaceCatalog, workspaceSpacesPath } from "./edge-spaces.ts";
+import { uploadWorkspaceOf, type UploadSend } from "../../../../packages/platform-client/src/uploads.ts";
+import { normalizeProjectColor, normalizeProjectIcon, normalizeProjectIconImage } from "@terminus/design";
+import {
+  type CreateWorkspaceProjectInput,
+  type UpdateWorkspaceProjectInput,
+  type WorkspaceProject,
+  parseWorkspaceProject,
+  parseWorkspaceProjects,
+  workspaceProjectPath,
+  workspaceProjectsPath,
+} from "./workspaceProjects.ts";
 import { catalogPage, type EdgeWorkspace, workspaceRead, type WorkspaceRead } from "./edge-workspaces.ts";
 
 export type EdgeOptions = {
@@ -155,28 +166,127 @@ export function edgeControlPlane(deployment: EdgeDeployment, options: EdgeOption
       }
       return answer.value;
     },
-    /** Catálogo de espacios del workspace en Workspaces; `null` si aún no existe o falla. */
-    async workspaceSpaces(accountWorkspaceId: string): Promise<WorkspaceSpaceCatalog | null> {
-      const path = workspaceSpacesPath(accountWorkspaceId);
+    /** Lista de Proyectos del workspace (`/v1/workspaces/:id/projects`); `null` si devuelve 404/501 o falla. */
+    async workspaceProjects(accountWorkspaceId: string): Promise<WorkspaceProject[] | null> {
+      const path = workspaceProjectsPath(accountWorkspaceId);
       if (!path) return null;
       try {
         const response = await scoped.call(path);
-        return parseSpaceCatalog(await response.json());
+        return parseWorkspaceProjects(await response.json());
       } catch {
         return null;
       }
     },
-    /** Registra en Workspaces en qué espacio nació o vive una tarea; `null` si falla. */
-    async assignTaskSpace(accountWorkspaceId: string, taskId: string, spaceId: string | null): Promise<WorkspaceSpaceCatalog | null> {
-      const path = workspaceSpacesPath(accountWorkspaceId);
+    /** Crea un Proyecto en el borde (`/v1/workspaces/:id/projects`); `null` si aún no existe (404/501) o falla. */
+    async createWorkspaceProject(
+      accountWorkspaceId: string,
+      input: CreateWorkspaceProjectInput,
+    ): Promise<WorkspaceProject | null> {
+      const path = workspaceProjectsPath(accountWorkspaceId);
       if (!path) return null;
       try {
         const key = globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random()}`;
         const response = await scoped.mutation(path, {
           headers: { "Content-Type": "application/json", "Idempotency-Key": key },
-          body: JSON.stringify({ kind: "assign_task", task: taskId, space: spaceId }),
+          body: JSON.stringify({
+            name: input.name,
+            ...(input.description ? { description: input.description } : {}),
+            icon: normalizeProjectIcon(input.icon),
+            color: normalizeProjectColor(input.color),
+            icon_image: normalizeProjectIconImage(input.iconImage),
+            folder_ids: input.folderIds,
+          }),
         });
-        return parseSpaceCatalog(await response.json());
+        return parseWorkspaceProject(await response.json());
+      } catch {
+        return null;
+      }
+    },
+    /** Actualiza un Proyecto en el borde (`PATCH /v1/workspaces/:id/projects/:projectId`); `null` si falla. */
+    async updateWorkspaceProject(
+      accountWorkspaceId: string,
+      projectId: string,
+      patch: UpdateWorkspaceProjectInput,
+    ): Promise<WorkspaceProject | null> {
+      const path = workspaceProjectPath(accountWorkspaceId, projectId);
+      if (!path) return null;
+      try {
+        const key = globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random()}`;
+        const body: Record<string, unknown> = {};
+        if (patch.name !== undefined) body.name = patch.name;
+        if (patch.description !== undefined) body.description = patch.description;
+        if (patch.icon !== undefined) body.icon = normalizeProjectIcon(patch.icon);
+        if (patch.color !== undefined) body.color = normalizeProjectColor(patch.color);
+        if (patch.iconImage !== undefined) body.icon_image = normalizeProjectIconImage(patch.iconImage);
+        if (patch.folderIds !== undefined) body.folder_ids = patch.folderIds;
+        if (patch.sessionId !== undefined) body.session_id = patch.sessionId;
+        if (patch.sessionFolder !== undefined) body.session_folder = patch.sessionFolder;
+        const response = await scoped.mutation(path, {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json", "Idempotency-Key": key },
+          body: JSON.stringify(body),
+        });
+        return parseWorkspaceProject(await response.json());
+      } catch {
+        return null;
+      }
+    },
+    /**
+     * Las rutas de subida de archivos de tareas (`/v1/workspaces/{id}/uploads…`) con el contexto
+     * del teléfono y `X-Danil-Workspace` igual al id de la ruta. Contesta el status tal cual,
+     * como `danil_edge_fetch`: el cliente (`uploads.ts`) decide qué reintenta.
+     */
+    uploadSend: (async (method, path, body, key) => {
+      const workspace = uploadWorkspaceOf(path);
+      if (!workspace) throw { detail: "invalid_request" };
+      const headers: Record<string, string> = { "X-Danil-Workspace": workspace };
+      try {
+        const response = method === "GET"
+          ? await scoped.call(path.slice(4), { headers })
+          : await scoped.mutation(path.slice(4), {
+              method,
+              headers: { ...headers, "Content-Type": "application/json", "Idempotency-Key": key ?? globalThis.crypto.randomUUID() },
+              body: JSON.stringify(body ?? {}),
+            });
+        const json = response.status === 204 ? undefined : await response.json().catch(() => null);
+        return { status: response.status, body: json };
+      } catch (error) {
+        if (!(error instanceof EdgeError)) throw { detail: "unavailable" };
+        const wait = Number(error.retryAfter);
+        return { status: error.status, body: error.code ? { code: error.code } : null, ...(Number.isFinite(wait) && wait >= 0 && error.retryAfter ? { retry_after_ms: wait * 1000 } : {}) };
+      }
+    }) as UploadSend,
+    /**
+     * El árbol `.agents/` de un workspace (`platform/workspace-agents-v1`) con el contexto activo:
+     * contesta el status y el `code` del borde en vez de lanzar, para que quien llama decida.
+     */
+    agents: (async (_context, method, path, body, key) => {
+      if (!path.startsWith("/v1/workspaces/")) return { status: 400, body: { code: "invalid_request" } };
+      try {
+        const response = method === "GET"
+          ? await scoped.call(path.slice(4))
+          : await scoped.mutation(path.slice(4), {
+              // La clave del intento: cada reintento de la misma instalación repite la suya.
+              headers: { "Content-Type": "application/json", "Idempotency-Key": key ?? globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random()}` },
+              body: JSON.stringify(body ?? {}),
+            });
+        return { status: response.status, body: await response.json().catch(() => null) };
+      } catch (error) {
+        if (error instanceof EdgeError) return { status: error.status, body: error.code ? { code: error.code } : null };
+        throw { detail: "unavailable" };
+      }
+    }) satisfies WorkspaceAgentsSend,
+    /** Logo compartido del workspace servido por el borde (`/v1/workspaces/:id/logo`); `null` si falla. */
+    async workspaceLogo(logoUrl: string): Promise<Blob | null> {
+      if (!logoUrl.startsWith("/v1/workspaces/")) return null;
+      const path = logoUrl.slice(4);
+      try {
+        const versioned = /[?&]v=[1-9][0-9]*/.test(logoUrl);
+        const response = await scoped.call(path, {
+          headers: { Accept: "image/*" },
+          cache: versioned ? "default" : "no-cache",
+        });
+        return await response.blob();
       } catch {
         return null;
       }

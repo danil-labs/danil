@@ -46,15 +46,14 @@ const STEP_MS = Number(option("step-ms", "400"));
 const TOKEN = "fake-jwt";
 const FILES = option("files", null) ? resolve(option("files", "")) : null;
 const INTENT = new Set(["send_message", "inject_message", "create_project", "start_project_clone", "create_agent", "create_agent_thread", "add_account", "login_account", "submit_login_code", "respond_permission", "answer_question", "answer_shell_output", "run_shell_command", "queue_ready", "resume_awaiting_quota", "recreate_task_work"]);
-const MIRROR = new Set(["workspaces_startup", "list_workspaces", "list_projects", "list_spaces", "list_live_sessions", "list_agent_status", "list_providers", "load_session", "pending_requests", "list_active_turns", "list_live_turns", "list_workspace_attention", "list_agents", "list_agent_profiles", "archived_tasks"]);
+const MIRROR = new Set(["workspaces_startup", "list_workspaces", "list_projects", "list_live_sessions", "list_agent_status", "list_providers", "load_session", "pending_requests", "list_active_turns", "list_live_turns", "list_workspace_attention", "list_agents", "list_agent_profiles", "archived_tasks"]);
 
 // --- Motores --------------------------------------------------------------------
 
 function engine(name, ws, projects, tasks, accounts) {
   const now = Date.now();
   const sessions = new Map(tasks.map((t, i) => [t.id, { ...t, created_at: now - (i + 1) * 60_000, updated_at: now - i * 60_000, turns: [{ id: `${t.id}-u`, role: "user", text: t.title }, { id: `${t.id}-a`, role: "agent", text: FILES ? `Hecho en ${name}. Revisa ![el informe](${FILES}/informe.pdf) y ![la demo](${FILES}/demo-app.mp4).` : `Hecho en ${name}.` }, ...(t.incoming ?? [])], pending: null }]));
-  const spaces = [{ id: "s1", name: null, folders: [], created_at: now, updated_at: now }];
-  return { name, ws, projects, sessions, spaces, awake: "agent", live: new Set(), cursor: 0, events: [], accounts, files: new Set(), logins: new Map(), gitObserved: new Set() };
+  return { name, ws, projects, sessions, awake: "agent", live: new Set(), cursor: 0, events: [], accounts, files: new Set(), logins: new Map(), gitObserved: new Set() };
 }
 
 const HOUR = 3_600_000;
@@ -92,8 +91,8 @@ const machines = {
   },
 };
 
-// La Mac tiene un motor anterior a la UI nueva: no conoce Mantener despierta ni los puertos y contesta `command`, como el motor.
-machines.cmp_mac.engine.older = new Set(["keep_awake_status", "set_keep_awake", "list_ports"]);
+// La Mac tiene un motor anterior a la UI nueva: no conoce Mantener despierta y contesta `command`, como el motor.
+machines.cmp_mac.engine.older = new Set(["keep_awake_status", "set_keep_awake"]);
 
 const row = (s) => ({
   id: s.id, title: s.title, provider: s.provider, model: s.model, last_message: s.turns.at(-1)?.text ?? null,
@@ -276,11 +275,6 @@ function startClone(m, args) {
   return { operation: args.operation };
 }
 
-/** Lo que eliminar un espacio toca: sus tareas sin archivar, como `TaskSeen`. */
-function seenIn(e, space) {
-  return [...e.sessions.values()].filter((s) => s.space === space && !s.archived).map((s) => ({ folder: s.project, task: s.id, root: s.id, title: s.title, working: e.live.has(s.id), files: [], kn_pending: [] }));
-}
-
 // --- Archivos de la tarea (`--files`), con las reglas de `delivery/development` ---
 const IMAGE_MIME = { png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", gif: "image/gif", webp: "image/webp", svg: "image/svg+xml", ico: "image/x-icon" };
 const PART_MIME = { ...IMAGE_MIME, pdf: "application/pdf", mp4: "video/mp4", m4v: "video/mp4", mov: "video/quicktime", webm: "video/webm", mp3: "audio/mpeg", m4a: "audio/mp4", wav: "audio/wav", ogg: "audio/ogg" };
@@ -382,51 +376,16 @@ function invoke(m, command, args) {
     }
     case "list_workspaces": return { workspaces: [{ id: e.ws, name: "Producto", default_permission_mode: WORKSPACE_MODE }], active: e.ws };
     case "list_projects": return e.projects.map((p) => ({ ...p, working_directory: `/lab/${p.name}` }));
-    // El primero tiene todas las carpetas, también las que se crean después.
-    case "list_spaces": return e.spaces.map((x) => (x.id === "s1" ? { ...x, folders: e.projects.map((p) => p.id) } : x));
-    case "create_space": {
-      const space = { id: `s-${randomUUID().slice(0, 8)}`, name: String(args.name), folders: args.folders ?? [], created_at: Date.now(), updated_at: Date.now() };
-      e.spaces.push(space);
-      return space;
-    }
-    case "rename_space": {
-      const space = e.spaces.find((x) => x.id === args.id);
-      if (!space) throw { code: "command_failed", detail: { what: { clave: "spaces.error.not_found" }, detail: args.id } };
-      Object.assign(space, { name: String(args.name), updated_at: Date.now() });
-      return space;
-    }
-    case "space_delete_preview": {
-      const space = e.spaces.find((x) => x.id === args.id);
-      if (!space) throw { code: "command_failed", detail: { what: { clave: "spaces.error.not_found" }, detail: args.id } };
-      return { space: { id: space.id, name: space.name }, last: e.spaces.length === 1, tasks: seenIn(e, space.id) };
-    }
-    case "delete_space": {
-      const space = e.spaces.find((x) => x.id === args.id);
-      if (!space || e.spaces.length === 1) throw { code: "command_failed", detail: { what: { clave: "spaces.error.last" }, detail: args.id } };
-      // Como el motor: si ve algo que la persona no vio, no borra y devuelve la previa nueva.
-      const now = seenIn(e, space.id);
-      const seen = new Set((args.seen?.tasks ?? []).map((t) => t.task));
-      if (now.some((t) => !seen.has(t.task))) return { deleted: false, changed: { space: { id: space.id, name: space.name }, last: false, tasks: now }, failures: [] };
-      for (const t of now) e.sessions.get(t.task).archived = true;
-      e.spaces.splice(e.spaces.indexOf(space), 1);
-      return { deleted: true, changed: null, failures: [] };
-    }
     case "keep_awake_status": return { mode: e.awake, active: e.awake === "on" || (e.awake === "agent" && e.live.size > 0), supported: true };
     case "set_keep_awake": {
       if (!["on", "agent", "off"].includes(args.mode)) throw { code: "command_failed", detail: "unknown mode" };
       e.awake = args.mode;
       return invoke(m, "keep_awake_status", {});
     }
-    case "list_ports": return { tareas: [], externos: [{ id: "tcp-5173", pid: 4242, puerto: 5173, direccion: "*:5173", url: "http://localhost:5173", comando: "node" }], aviso: null };
     case "archived_tasks": return { tasks: [...e.sessions.values()].filter((s) => s.archived).map((s) => ({ ...row(s), folder: s.project })), spaces: [] };
     case "list_live_sessions": return [...e.sessions.values()].filter((s) => s.project === args.project && !s.archived).map(row);
     case "list_agents": return { agents: args.project === "p-vm-web" ? [{ name: "Ada", description: "Revisa PRs" }] : [] };
-    case "list_agent_profiles": return args.project === "p-vm-web" ? { Ada: { body: "catplanet", avatar: process.argv.includes("--custom-avatar") ? "/lab/avatar.svg" : null } } : {};
-    case "preview_file": {
-      if (args.path !== "/lab/avatar.svg") throw { code: "command_failed", detail: "no fixture image" };
-      const svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="32" fill="#ffd98a"/><path d="m32 8 7 16 18 2-14 12 4 18-15-9-15 9 4-18L7 26l18-2z" fill="#7140ff"/></svg>';
-      return { rel: "avatar.svg", kind: "image", data_url: `data:image/svg+xml;base64,${Buffer.from(svg).toString("base64")}`, bytes: Buffer.byteLength(svg), truncated: false };
-    }
+    case "list_agent_profiles": return args.project === "p-vm-web" ? { Ada: { icon: "catplanet" } } : {};
     case "list_agent_status": return args.project === "p-vm-web" ? [{ name: "Ada", status: "awake", minutes_since_last_turn: 3, live_tasks: 0 }] : [];
     case "list_providers": return [{ id: "codex", label: "Codex", available: true, driver: true }, { id: "claude", label: "Claude", available: true, driver: true }];
     case "list_active_turns": return [...e.live];
@@ -664,7 +623,7 @@ const keyOf = (c) => JSON.stringify([c.command, c.workspace ?? null, c.folder ??
 function seedMirror(m) {
   const W = m.engine.ws;
   const reads = [
-    ["list_workspaces", null, {}], ["list_projects", W, {}], ["list_spaces", W, {}], ["list_active_turns", W, { workspace: W }],
+    ["list_workspaces", null, {}], ["list_projects", W, {}], ["list_active_turns", W, { workspace: W }],
     ["list_workspace_attention", null, {}], ["list_providers", W, {}],
     ...["", ...m.engine.projects.map((p) => p.id)].flatMap((project) => [["list_live_sessions", W, { project, open: [] }], ...(project ? [["list_agents", W, { project }], ["list_agent_status", W, { project }], ["list_agent_profiles", W, { project }]] : [])]),
     ...[...m.engine.sessions.values()].flatMap((s) => [["load_session", W, { project: s.project, id: s.id }], ["pending_requests", W, { session: s.id }]]),

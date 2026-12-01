@@ -6,7 +6,9 @@ import { KeyedList } from "../../../ui/src/KeyedList";
 import { RAIL_MENU_ITEM } from "./rail-menu";
 import { matchesName } from "./hidden-workspaces";
 import { emptyReasonKey } from "./session-empty";
-import { freeSessionRow } from "./session-rail-view";
+import { freeSessionRow, sessionDestination } from "./session-rail-view";
+import { planOnboardingVia, workspaceCreationNotYet } from "../../../platform-client/src/plan-onboarding.ts";
+import { Input } from "../../../ui/src/Input";
 import type { sessionRail } from "./session-groups";
 import WorkspaceSearch, { SEARCH_FROM } from "./WorkspaceSearch";
 import { WorkspaceSourceStatus } from "./WorkspaceSourceStatus";
@@ -32,16 +34,55 @@ export function SessionAddStep(props: { sessions: Rail; context?: string | null;
       setBusy(false);
     }
   }
-  const groups = () => (props.sessions.groups() ?? []).filter((g) => !props.context || g.context_id === props.context);
+  // Regla 11 y P1 de Alejandro (2026-11-30): solo organizaciones con algo que hacer; las demás no aparecen.
+  const groups = () => (props.sessions.groups() ?? []).filter((g) => (!props.context || g.context_id === props.context) && (g.empty_reason === "session_expired" || sessionDestination(g) !== "hidden"));
+  const [naming, setNaming] = createSignal<string>();
+  const [firstName, setFirstName] = createSignal("");
+  const [notice, setNotice] = createSignal<string | null>(null);
+  // Una llave ASCII por intento (nunca el nombre); reintentar el mismo nombre la reusa.
+  let attemptKey = crypto.randomUUID();
+  const editName = (value: string) => { setFirstName(value); attemptKey = crypto.randomUUID(); };
+  async function createFirst(context: string) {
+    const name = firstName().normalize("NFC").trim();
+    if (busy() || !name) return;
+    setBusy(true); setError(null); setNotice(null);
+    try {
+      const send = (method: string, path: string, body?: unknown, key?: string) => props.sessions.sessions.send(context, method, path, body, key);
+      await planOnboardingVia(send as Parameters<typeof planOnboardingVia>[0]).createWorkspace(name, attemptKey);
+      attemptKey = crypto.randomUUID();
+      setNaming(undefined);
+      setNotice("shell.workspaces.create_first_preparing");
+      void props.sessions.refreshContext(context);
+    } catch (failure) {
+      if (workspaceCreationNotYet(failure)) setNotice("shell.workspaces.create_first_soon");
+      else setError("shell.workspaces.create_first_failed");
+    } finally {
+      setBusy(false);
+    }
+  }
   const size = () => groups().reduce((n, g) => n + (g.available?.length ?? 0), 0);
   return <div data-danil-workspaces="">
     <Show when={error()}>{(key) => <p role="alert" class="m-0 px-2 py-1.5 text-caption text-error-strong">{t(key())}</p>}</Show>
+    <Show when={notice()}>{(key) => <p role="status" class={NOTE} data-session-notice="">{t(key())}</p>}</Show>
     <Show when={size() >= SEARCH_FROM}><WorkspaceSearch value={props.query} onInput={props.onQuery} /></Show>
     <div class="max-h-64 overflow-y-auto p-0.5">
       <KeyedList each={groups()} by={(g) => g.context_id}>{(g) => <div data-session-context={g().context_id}>
         <p class={cn("m-0", TITULO_DE_GRUPO)}>{g().email} · {g().org_name ?? g().org}</p>
-        <Show when={g().empty_reason}>{(reason) => <p role="status" class={NOTE}>{t(emptyReasonKey(reason()))}</p>}</Show>
-        <Show when={!g().empty_reason && !g().available}>
+        <Show when={g().empty_reason === "session_expired"}><p role="status" class={NOTE}>{t(emptyReasonKey("session_expired"))}</p></Show>
+        <Show when={sessionDestination(g()) === "create_first"}>
+          <Show when={naming() === g().context_id} fallback={
+            <Pressable role="menuitem" class={cn(RAIL_MENU_ITEM, "flex min-w-0 items-center gap-2")} disabled={busy()} data-session-create-first={g().context_id}
+              onClick={() => { setNaming(g().context_id); setNotice(null); editName(t("onboarding.manual.default_name")); }}>
+              <span class="min-w-0 flex-1 truncate">{t("shell.workspaces.create_first")}</span>
+            </Pressable>
+          }>
+            <form class="flex items-center gap-1.5 px-2 py-1" onSubmit={(event) => { event.preventDefault(); void createFirst(g().context_id); }}>
+              <Input value={firstName()} maxLength={80} aria-label={t("shell.workspaces.create_first_name")} disabled={busy()} onInput={(event) => editName(event.currentTarget.value)} />
+              <Pressable type="submit" role="menuitem" class={cn(RAIL_MENU_ITEM, "shrink-0")} disabled={busy() || !firstName().trim()}>{t("shell.workspaces.create_first_submit")}</Pressable>
+            </form>
+          </Show>
+        </Show>
+        <Show when={sessionDestination(g()) === "unavailable"}>
           <WorkspaceSourceStatus available={g().available} onRetry={() => props.sessions.refreshContext(g().context_id)} />
         </Show>
         <For each={(g().available ?? []).filter((w) => !g().empty_reason && !g().added?.has(w.id) && matchesName(w.name, props.query))}>{(w) => <Pressable role="menuitem" class={cn(RAIL_MENU_ITEM, "flex min-w-0 items-center gap-2")} aria-label={t("shell.workspaces.add_named", { name: w.name })} data-add-danil={w.id} disabled={busy()} onClick={() => void add(g().context_id, w.id, freeSessionRow(g())?.id === w.id)}><span class="min-w-0 flex-1 truncate">{w.name}</span><span class="shrink-0 text-caption text-neutral-500">{t("shell.workspaces.add_row")}</span></Pressable>}</For>

@@ -16,7 +16,7 @@
  */
 import { type AccountWorkspace, type Blocked, type CallResult, cachedAt, callWorkspace, type DeferredFrame, isDeferrable, linkedAttention, linkedEvents, linkedListing, type MachineState, requestId, unlinkedWorkspaces } from "../../../../../computers/src/index.ts";
 import { COMMAND_NOT_HERE, isScopeRefusal, isUnknownCommand } from "../../../../../engine-client/src/index.ts";
-import { classOf, DEADLINES, type Deadlines, PASSIVE } from "./deadlines.ts";
+import { classOf, deadlineOf, DEADLINES, type Deadlines, PASSIVE } from "./deadlines.ts";
 import { FleetError, fromRelay } from "./errors.ts";
 import { argsFor } from "./ids.ts";
 import { memberKey, sameContext } from "./member-key.ts";
@@ -34,8 +34,6 @@ export class Fleet {
   private listings = new Map<string, readonly Listed[]>();
   private listingListeners = new Set<(machine: string, context?: string) => void>();
   private registries = new Map<string, AccountWorkspace[]>();
-  /** Los spaces compartidos con la cuenta que se conocen: del registro y de las respuestas con `account`. */
-  private sharedSpaces = new Map<string, Set<string>>();
   private readonly book: SliceBook;
   private readonly deadlines: Deadlines;
   private readonly inflight = new Map<string, Promise<Slice>>();
@@ -75,18 +73,10 @@ export class Fleet {
   private purgeAbsentScopes() {
     const current = new Set(this.machines().map((m) => m.context ?? ""));
     for (const scope of this.registries.keys()) if (scope && !current.has(scope)) this.registries.delete(scope);
-    for (const scope of this.sharedSpaces.keys()) if (scope && !current.has(scope)) this.sharedSpaces.delete(scope);
   }
 
   private scoped(context?: string): MachineInfo[] {
     return this.machines().filter((info) => sameContext(info.context, context) || this.isLocalChildInfo(info));
-  }
-
-  private shared(context?: string): Set<string> {
-    const key = context ?? "";
-    let value = this.sharedSpaces.get(key);
-    if (!value) { value = new Set(); this.sharedSpaces.set(key, value); }
-    return value;
   }
 
   /**
@@ -139,32 +129,6 @@ export class Fleet {
 
   setRegistry(list: AccountWorkspace[] | null, context?: string) {
     if (list) this.registries.set(context ?? "", list); else this.registries.delete(context ?? "");
-    for (const w of list ?? []) for (const s of w.spaces ?? []) this.shared(context).add(s.id);
-  }
-
-  /** Un space que ya es de la cuenta (`share_space`): viaja sin prefijo a cualquier máquina. */
-  markShared(space: string, context?: string) {
-    if (space) this.shared(context).add(space);
-  }
-
-  isShared(space: string, context?: string): boolean {
-    return this.shared(context).has(space);
-  }
-
-  /**
-   * Cuántos spaces de la cuenta conoce; solo sube. Si subió tras una lectura,
-   * las tareas de otra máquina leídas antes nombraban con prefijo un space que
-   * ya es de la cuenta (al migrar sus spaces): la ventana las relee.
-   */
-  sharedCount(context?: string): number {
-    return this.shared(context).size;
-  }
-
-  /** Aprende los spaces compartidos de una respuesta (`account: true`). */
-  private learn(command: string, value: unknown, context?: string) {
-    if (!/space/.test(command)) return;
-    for (const r of Array.isArray(value) ? value : [value])
-      if (r && typeof r === "object" && (r as Row).account === true && typeof (r as Row).id === "string") this.shared(context).add((r as Row).id as string);
   }
 
   getRegistry(context?: string): AccountWorkspace[] | null {
@@ -363,7 +327,6 @@ export class Fleet {
     const valid = new Set(validContexts);
     for (const member of [...this.members.values()]) if (member.info.context && !valid.has(member.info.context)) this.closeMember(member.info.id, member.info.context);
     for (const scope of this.registries.keys()) if (scope && !valid.has(scope)) this.registries.delete(scope);
-    for (const scope of this.sharedSpaces.keys()) if (scope && !valid.has(scope)) this.sharedSpaces.delete(scope);
     this.book.pruneContexts(valid);
   }
 
@@ -413,7 +376,7 @@ export class Fleet {
 
   /** `args` para `machine`; lanza `cross_machine` si nombran algo de otra. */
   argsFor(machine: string, args: Row, context?: string): Row {
-    return argsFor(args, machine, this.remotes(context), this.self, (s) => this.shared(context).has(s));
+    return argsFor(args, machine, this.remotes(context), this.self);
   }
 
   context(context?: string): MergeContext {
@@ -422,14 +385,12 @@ export class Fleet {
       on: (m) => m === this.self || this.power(m, context) === "on",
       order: this.scoped(context).map((m) => m.id),
       registry: this.getRegistry(context),
-      shared: (s) => this.shared(context).has(s),
       name: (m) => this.name(m, context),
       workspaceContext: (workspace) => this.workspaceContext(workspace, context),
     };
   }
 
   encode(machine: string, value: unknown, command = "", context?: string): unknown {
-    this.learn(command, value, context);
     return encode(this.context(context), machine, value, command);
   }
 
@@ -456,7 +417,6 @@ export class Fleet {
   merge(command: string, slices: readonly Slice[], workspace: string | null = null, context?: string): unknown {
     const scoped = slices.filter((s) => s.machine === this.self || sameContext(s.context, context) || this.isLocalChild(s.machine));
     for (const s of scoped) if (s.has) {
-      this.learn(command, s.value, context);
       if (command === "list_workspaces" || command === "workspaces_startup") {
         const rows = (s.value as { workspaces?: Row[] } | null)?.workspaces;
         if (Array.isArray(rows)) this.contextRows.set(memberKey(s.machine, context), new Map(rows.filter((row) => typeof row?.id === "string").map((row) => [row.id as string, row])));
@@ -661,23 +621,23 @@ export class Fleet {
     const kind = classOf(command);
     // VM apagada (409 `machine_stopped` del ticket): el canal no la enciende. Un mensaje o un gesto
     // de la persona la enciende antes por el plano de control (#883); lo demás sigue detenido.
-    const halted = stopped === "machine_stopped" && kind !== "read" && !PASSIVE.has(command) && !this.defers(command, args, context);
+    const halted = stopped === "machine_stopped" && kind !== "read" && !PASSIVE.has(command) && !this.defers(command);
     if (stopped && !halted) throw new FleetError(stopped, machine);
     if (kind !== "read" && this.isOutdated(member)) throw new FleetError("version_mismatch", machine);
     const off = this.isOff(member);
     // Lo que la ventana pide sola (`PASSIVE`) no enciende la VM: solo un mensaje o un gesto de la persona.
     if (off && PASSIVE.has(command)) throw new FleetError("machine_off", machine);
-    // Archivar, borrar, renombrar, fijar o mover de space: el relay la guarda sin encenderla.
+    // Archivar, borrar, renombrar o fijar: el relay la guarda sin encenderla.
     const waking = this.starting.get(memberKey(member.info.id, member.info.context));
-    if (waking && kind !== "read" && !PASSIVE.has(command) && !this.defers(command, args, context)) {
+    if (waking && kind !== "read" && !PASSIVE.has(command) && !this.defers(command)) {
       await waking;
-    } else if (halted || (off && kind !== "read" && !this.defers(command, args, context))) {
+    } else if (halted || (off && kind !== "read" && !this.defers(command))) {
       if (!member.info.wakes) throw new FleetError("machine_off", machine, null, false);
       // El relay enciende la VM solo con un intent; una hija (WSL), otra acción o el canal detenido se encienden antes aquí.
       if (kind === "action" || halted || member.info.child) await this.wakeMember(member);
     }
     const workspace = callWorkspace(envelope.workspace, args);
-    const timeout = envelope.command === "list_storage" ? this.deadlines.action : this.deadlines[kind];
+    const timeout = deadlineOf(envelope.command, kind, this.deadlines);
     const id = requestId();
     const attempt = async (retried: boolean): Promise<CallResult> => {
       try {
@@ -699,14 +659,9 @@ export class Fleet {
     return { value: this.linkedOnly(member, command, result.value), cached: result.cached };
   }
 
-  /**
-   * Si el relay guarda esta acción con la máquina apagada. Mover a un space de
-   * la cuenta no: ese space es de la cuenta (`share_space`), no de la cola de
-   * una máquina, y sigue el camino de cualquier acción.
-   */
-  private defers(command: string, args: Row, context?: string): boolean {
-    if (!isDeferrable(command)) return false;
-    return !(command === "move_task_to_space" && typeof args.space === "string" && this.shared(context).has(args.space));
+  /** Si el relay guarda esta acción con la máquina apagada. */
+  private defers(command: string): boolean {
+    return isDeferrable(command);
   }
 
   /** Los encendidos en vuelo, uno por máquina: dos intents a la vez esperan el mismo, no piden otro (`409 operation_in_progress`, #883). */

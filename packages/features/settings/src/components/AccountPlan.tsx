@@ -13,8 +13,9 @@ import {
 } from "../model/account-plan";
 import type { SesionesDeAjustes } from "../model/sessions-port";
 import { openExternal } from "../queries/engine-open";
+import { createOrganizationHref } from "../../../../platform-client/src/billing-route";
 
-const webOrigin = import.meta.env.VITE_DANIL_WEB_ORIGIN || "https://beta.danil.ai";
+const webOrigin = import.meta.env.VITE_DANIL_WEB_ORIGIN || "https://app.danil.ai";
 
 type OrgSnapshot = {
   items: readonly AccountOrganization[];
@@ -101,6 +102,18 @@ export default function AccountPlan(props: {
     return t("settings.account.plan_current");
   };
 
+  /** Regla 3 de Alejandro: Team es una organización nueva, también desde «Administrar tu cuenta personal». */
+  const personal = () => ["free", "pro"].includes(target()?.plan?.trim().toLowerCase() ?? "");
+
+  async function openDeskCreateOrganization() {
+    setFailed(false);
+    try {
+      await openExternal({ target: createOrganizationHref(webOrigin) });
+    } catch {
+      setFailed(true);
+    }
+  }
+
   async function openDeskBilling() {
     const org = target()?.org;
     if (!org) return;
@@ -129,6 +142,22 @@ export default function AccountPlan(props: {
             </Button>
           </Show>
         </SettingsRow>
+        <Show when={personal()}>
+          <SettingsRow label={t("settings.account.create_organization")} description={t("settings.account.create_organization_hint")}>
+            <Show
+              when={capabilities().nativeWindow}
+              fallback={
+                <Button as="a" size="sm" variant="secondary" href={createOrganizationHref()} data-create-organization="">
+                  {t("settings.account.create_organization")}
+                </Button>
+              }
+            >
+              <Button size="sm" variant="secondary" onClick={() => void openDeskCreateOrganization()} data-create-organization="">
+                {t("settings.account.create_organization")}
+              </Button>
+            </Show>
+          </SettingsRow>
+        </Show>
         <Show when={failed()}>
           <SettingsBlock>
             <p role="alert" class="m-0 text-caption text-error-strong">

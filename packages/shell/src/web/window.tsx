@@ -1,0 +1,350 @@
+import { RelaySession } from "../../../features/machines/src/queries/relay.ts";
+import type { Machine } from "../../../platform-client/src/machines.ts";
+import { machineToComputer } from "../../../platform-client/src/machines.ts";
+import type { MachinesQuery } from "../../../features/machines/src/queries/machines-query.ts";
+import { Fleet, memberKey, relayLink, type StorageLike, unwrap } from "../../../features/machines/src/model/fleet/index.ts";
+import { createSignal, lazy, Suspense } from "solid-js";
+import { createAutoWaker, createContextRelayPool, createRemoteGuestManager, deriveMachineAvailability, isRemoteGuestMachine, type MachineAvailability, machinesListed, mergeByMachineId } from "../../../features/machines/src";
+import { sessionRailState } from "../shell";
+import { createRouter, type SliceChange } from "../../../features/machines/src/queries/router";
+import type { AccountProfileSource } from "../../../ui/src/lib/account-profile";
+import { t } from "../../../ui/src/lib/i18n";
+import { type Capabilities, setCapabilities, type WebAccountsSource } from "../../../host/src/platform";
+import { leerPref } from "../../../session/src/prefs";
+import { deliver } from "../../../host/src/serviceEvents";
+import { installIpc } from "../../../session/src/ipc";
+import type { MachineStatus } from "../../../features/machines/src/model/SyncNote";
+import { createWebTransport } from "../../../session/src/transport";
+import { composeControlPlane, webEdgeGithubAccount } from "../../../session/src/github-account";
+import type { EdgeTransport } from "../../../platform-client/src/edge";
+import { browser, takeSettingsParam } from "../../../session/src/window-browser";
+import { webMachineCall } from "./workspace-runtime";
+import { chunkBootSucceeded, chunkReloadPending, isChunkLoadError } from "./chunk-reload";
+import { pageUnavailable } from "./page-unavailable";
+import { noticeStaleChunk } from "../../../session/src/update-state";
+import { MACHINE_ACTION } from "../../../host/src/machine-action";
+import { windowContext, type ContextRow } from "../../../session/src/window-context";
+import { openWorkspaceUrl } from "../../../session/src/open-workspace-url";
+import { activeWorkspaceContext } from "../../../session/src/workspace-context";
+
+declare const __TERMINUS_VERSION__: string;
+type Base = { billing: ReturnType<typeof import("../../../session/src/window-billing").windowBilling>; contextMachines: (context: string) => MachinesQuery; sessions: import("../../../session/src/web-session-contexts").WebSessionCommands; active: ReturnType<typeof import("../../../session/src/window-active-context").windowActiveContext>; rail?: Capabilities["webRailCatalog"]; relayOrigin: string; origin?: string; transport?: EdgeTransport; assets?: Capabilities["accountAssets"]; projects?: Capabilities["accountProjects"]; credentials?: Capabilities["accountCredentials"]; permits: (name: string) => boolean; organizations?: Capabilities["organizations"]; promo?: Capabilities["webPromo"]; groupAccount?: Capabilities["groupAccount"]; reauth?: Capabilities["webReauth"]; preparing?: () => boolean; profile: AccountProfileSource; services: Pick<Capabilities, "webWorkspacePicker" | "danilCredits">; onUnavailable: () => void; };
+const Picker = lazy(() => import("../../../features/machines/src/screens/MachinePicker").then(m => ({ default: m.MachinePicker })));
+const AccountMachines = lazy(() => import("../../../features/machines/src/screens/AccountMachines"));
+/** Another machine's slice changed: the window rereads just that. */
+function slicesChanged(changes: SliceChange[]) {
+  if (changes.includes("workspaces")) window.dispatchEvent(new CustomEvent("harness:workspace-name"));
+  window.dispatchEvent(new CustomEvent("harness:machine-slices", { detail: { changes } }));
+  if (changes.includes("attention")) window.dispatchEvent(new CustomEvent("harness:service-resync"));
+}
+/** Browser storage is scoped by the authenticated person and selected workspace. */
+type Mounted = { storage: StorageLike | null; webAccounts?: WebAccountsSource };
+
+/** Mounts the real window before optional machine services are available. */
+export function mountWindow(base: Base, mounted: Mounted) {
+  let stopped = false;
+  let refreshing: Promise<boolean> | undefined;
+  const [settled, setSettled] = createSignal(false);
+  const [serviceError, setServiceError] = createSignal(false);
+  const [permitted, setPermitted] = createSignal(true);
+  const [revision, bump] = createSignal(0);
+  let listed = new Map<string, Machine>();
+  const rowsByContext = new Map<string, ContextRow[]>();
+  const powers = new Map<string, string>();
+  const unavailable = () => ({ what: t("web.machines.unavailable"), detail: "machines_unavailable" });
+  const notifyMachines = () => window.dispatchEvent(new CustomEvent("harness:machines"));
+  const pool = createContextRelayPool();
+  const remoteGuests = createRemoteGuestManager({ onChange: () => { if (!stopped) { fleet.setMachines(remoteGuests.syncHosts()); bump(n => n + 1); notifyMachines(); } } });
+  const scope = windowContext({ factory: base.contextMachines, sessions: base.sessions, groups: () => base.active.groups(), fallback: () => base.active.current()?.context ?? null, active: () => active.activeContext(), fleet: () => fleet, revision, onContextsSettled: contexts => { const valid = new Set(contexts); for (const id of [...rowsByContext.keys()]) if (!valid.has(id)) rowsByContext.delete(id); autoWaker.pruneContexts(contexts); active.pruneContexts(contexts); bump(n => n + 1); }, onContextState: (context, expired) => sessionRailState()?.sessions.noteContext(context, expired) });
+  const fleet: Fleet = new Fleet({ self: null, storage: mounted.storage,
+    connect: info => {
+      if (isRemoteGuestMachine(info.id)) return remoteGuests.connect(info);
+      const create = () => {
+        const relay = new RelaySession({ endpoint: base.relayOrigin, computerId: info.id,
+          getAdmission: async () => {
+            if (!base.permits("machines.session")) throw unavailable();
+            const reply = await scope.client(info.context).admission(info.id);
+            if (reply.kind === "unauthorized") void refresh();
+            // Sin `wake`, una VM apagada contesta 409: la sesión se detiene sin reintentar hasta una acción de la persona.
+            if (reply.kind === "error" && reply.status === 409 && reply.code === "machine_stopped") throw { code: "machine_stopped" };
+            if (reply.kind !== "ok") throw unavailable();
+            return reply.value;
+          },
+          onUnauthorized: () => void refresh(),
+        });
+        const link = relayLink(relay, () => relay.state() === "unknown" ? machineToComputer(listed.get(memberKey(info.id, info.context))!).state : relay.state());
+        return { ...link, call: webMachineCall(link, fleet, info.id, info.context) };
+      };
+      const hostLink = info.context ? pool.link(info.id, create, { onSuspend: () => active.attentionSuspended(info.id, info.context), onResume: (value) => active.attentionResumed(info.id, info.context, value) }) : create();
+      return remoteGuests.attachHost(info, hostLink);
+    },
+    wake: async (id, context) => {
+      if (isRemoteGuestMachine(id)) return remoteGuests.wake(id, context);
+      if (!base.permits("machines.start")) return "not_startable";
+      const answer = await scope.client(context).wake(id);
+      if (answer.kind === "unauthorized") void refresh();
+      if (answer.kind === "ok") { void refresh(); return { ok: true, admission: answer.value }; }
+      return answer.kind === "error" && answer.code === "not_remotely_startable" ? "not_startable" : false;
+    },
+    onChange: (id, context) => {
+      notifyMachines();
+      const power = fleet.power(id, context);
+      const key = memberKey(id, context);
+      const changed = powers.get(key) !== power;
+      autoWaker.onPowerChange(id, context, power);
+      if (power === "on" && powers.get(key) !== "on" && active.unlisted()) window.dispatchEvent(new CustomEvent("harness:workspace"));
+      powers.set(key, power);
+      if (changed && power !== "starting" && !isRemoteGuestMachine(id)) void refresh();
+      bump(n => n + 1);
+      void import("../../../features/machines/src/queries/store").then(({ machineNamesChanged, refetchMachines }) => {
+        if (stopped) return;
+        machineNamesChanged();
+        void refetchMachines();
+      });
+    },
+    onEvents: (_id, events, gap, metadata, context) => {
+      // A connection transition requests fresh reads; only a journal page can report missing output.
+      if (!context || scope.info(context)) active.events(_id, events, metadata ? { ...metadata, gap } : { resync: gap }, context);
+    },
+    onSlice: () => bump(n => n + 1),
+  });
+  const autoWaker = createAutoWaker({
+    fleet: () => fleet,
+    activeTarget: () => ({ context: confirmedActiveContext(), workspace: active.activeWorkspace() }),
+    onAwake: () => {
+      slicesChanged(["workspaces", "projects", "sessions", "attention", "mentions"]);
+      for (const name of ["harness:workspace-name", "harness:machines", "harness:service-resync"]) window.dispatchEvent(new CustomEvent(name));
+    },
+    onSettled: () => bump(n => n + 1),
+  });
+  const stopListing = fleet.onListing(() => bump(n => n + 1));
+  const contextCatalog = (context: string) => {
+    const rows = base.rail?.workspaces(context);
+    if (!rows) return null;
+    const org = scope.info(context)?.org ?? null;
+    return rows.map((row) => ({ id: row.id, name: row.name, org }));
+  };
+  const allCatalog = () => {
+    if (!base.rail) return null;
+    const groups = scope.groups();
+    if (!groups.length) return null;
+    let resolved = false;
+    const seen = new Set<string>();
+    const out: { id: string; name: string; org: string | null }[] = [];
+    for (const group of groups) {
+      const rows = base.rail.workspaces(group.context);
+      if (!rows) continue;
+      resolved = true;
+      for (const row of rows) {
+        if (seen.has(row.id)) continue;
+        seen.add(row.id);
+        out.push({ id: row.id, name: row.name, org: group.org ?? null });
+      }
+    }
+    return resolved ? out : null;
+  };
+  const active = createRouter({ contextInfo: scope.routing, self: null, fleet, native: null, deliver, onSlices: slicesChanged,
+    catalogWorkspaces: allCatalog,
+    contextCatalogWorkspaces: contextCatalog,
+    pickedFor: workspace => {
+      const picked: Record<string, string> = leerPref("machines.run_on", {});
+      return workspace ? picked[workspace] ?? null : null;
+    },
+  });
+  const url = openWorkspaceUrl(active, base.sessions);
+  const availability = (): MachineAvailability => {
+    revision();
+    const context = activeWorkspaceContext() ?? scope.current()?.context ?? base.active.current()?.context ?? undefined;
+    const list = context ? fleet.machines(context) : fleet.machines();
+    return deriveMachineAvailability({
+      permitted: permitted(),
+      settled: settled(),
+      serviceError: serviceError(),
+      machines: list.map((m) => ({ power: fleet.power(m.id, m.context), wakes: m.wakes, child: m.child })),
+      scope: "context",
+    });
+  };
+  const missing = () => availability().kind === "unavailable";
+  const status = (id: string, context?: string): MachineStatus => { const power = fleet.power(id, context); return power === "on" ? "online" : power === "off" ? "offline" : power; };
+  const machines = () => {
+    revision();
+    const slices = fleet.sliceStatuses(scope.current()?.context);
+    return mergeByMachineId(fleet.machines().map(m => ({ machine: listed.get(memberKey(m.id, m.context)) ?? { machine_id: m.id, name: m.name }, organization: { id: m.organizationId ?? m.context ?? "", name: (m.context && scope.info(m.context)?.name) || m.name }, status: status(m.id, m.context), at: slices[m.id]?.status === "cached" ? slices[m.id].at : null })));
+  };
+  const several = () => (revision(), fleet.machines().length > 1);
+  // El chip de la VM en Cuentas de IA se ve aunque sea la única: «Ejecutar en» sí pide más de una.
+  const any = () => (revision(), fleet.machines().length > 0);
+  const confirmedActiveContext = (): string | null => {
+    const candidate = active.activeContext() ?? scope.current()?.context ?? base.active.current()?.context ?? null;
+    return candidate && scope.info(candidate) ? candidate : null;
+  };
+  const applyInventoryRows = (rows: ContextRow[], settle: boolean) => {
+    listed = new Map(rows.map(({ machine, group }) => [memberKey(machine.machine_id, group.context), machine]));
+    setServiceError(false);
+    if (settle) setSettled(true);
+    fleet.setMachines(remoteGuests.syncHosts(rows.map(({ machine, group }) => ({
+      id: machine.machine_id,
+      name: scope.machineName(machine, group, rows),
+      wakes: machineToComputer(machine).wakeable === true && base.permits("machines.start"),
+      kind: scope.fleetKind(machine, group),
+      hosted: scope.hosted(machine),
+      context: group.context,
+      organizationId: machine.organization_id ?? null,
+    }))));
+    for (const { machine, group } of rows) fleet.observe(machine.machine_id, machineToComputer(machine).state, group.context);
+    bump(n => n + 1);
+    machinesListed(fleet);
+    fleet.subscribeEvents();
+    active.registryChanged();
+  };
+  async function update() {
+    if (stopped) return false;
+    if (!base.permits("machines")) { setPermitted(false); setServiceError(false); setSettled(true); rowsByContext.clear(); fleet.setMachines(remoteGuests.syncHosts([])); return false; }
+    setPermitted(true);
+    const inventory = await scope.inventory((group, groupRows) => {
+      if (stopped) return;
+      rowsByContext.set(group.context, groupRows);
+      // El contexto activo se registra y enciende al instante sin esperar organizaciones inactivas lentas.
+      const activeContext = confirmedActiveContext();
+      if (activeContext && group.context === activeContext) {
+        applyInventoryRows([...rowsByContext.values()].flat(), groupRows.length > 0);
+        autoWaker.wake(activeContext, active.activeWorkspace(), { auto: true });
+      }
+    });
+    if (!inventory) { setServiceError(true); setSettled(true); rowsByContext.clear(); fleet.setMachines(remoteGuests.syncHosts([])); bump(n => n + 1); return false; }
+    const { answer, rows } = inventory;
+    if (stopped) return false;
+    if (answer.kind !== "ok") {
+      const transient = answer.kind === "error" && (answer.status === null || answer.status === 408 || answer.status === 429 || answer.status >= 500);
+      if (transient && settled()) { bump(n => n + 1); return false; }
+      setServiceError(true);
+      setSettled(true);
+      if (!transient) { rowsByContext.clear(); fleet.setMachines(remoteGuests.syncHosts([])); }
+      bump(n => n + 1);
+      return false;
+    }
+    rowsByContext.clear();
+    for (const row of rows) {
+      const list = rowsByContext.get(row.group.context) ?? [];
+      list.push(row);
+      rowsByContext.set(row.group.context, list);
+    }
+    applyInventoryRows(rows, true);
+    for (const name of ["harness:workspace-name", "harness:service-resync", "harness:machines"]) window.dispatchEvent(new CustomEvent(name));
+    const activeContext = confirmedActiveContext();
+    if (activeContext) autoWaker.wake(activeContext, active.activeWorkspace(), { auto: true });
+    return true;
+  }
+  function refresh(): Promise<boolean> {
+    if (refreshing) return refreshing;
+    refreshing = update().finally(() => { refreshing = undefined; });
+    return refreshing;
+  }
+  // A file dropped outside the chat would replace the page with it.
+  for (const type of ["dragover", "drop"]) window.addEventListener(type, (e) => e.preventDefault());
+  setCapabilities({
+    nativeWindow: false, updater: false, localSetup: false, computerStatus: true, browserFiles: true, appDownloads: true,
+    accountProfile: base.profile, personalAccount: base.billing.account,
+    ...base.services,
+    organizations: base.organizations,
+    initialSettings: takeSettingsParam(),
+    machineAvailability: availability,
+    activePlan: () => (revision(), base.active.current()?.plan ?? null),
+    machineName: id => id === "local" ? (missing() ? t("web.machines.unavailable") : "") : fleet.name(id, scope.current()?.context),
+    taskWritable: id => {
+      revision();
+      const context = scope.current()?.context;
+      const remotes = fleet.remotes(context);
+      const task = unwrap(id, remotes);
+      if (!task) return !settled() || remotes.size === 0;
+      if (remoteGuests.canContinue(fleet, task.machine, context)) return true;
+      const info = fleet.info(task.machine, context);
+      return !!info?.wakes && fleet.power(task.machine, context) !== "outdated";
+    },
+    taskMachine: id => unwrap(id, fleet.remotes(scope.current()?.context))?.machine ?? null,
+    windowMachine: () => { const id = active.createsOn(null)?.machine; return id ? { id, name: fleet.name(id, scope.current()?.context), local: false } : undefined; },
+    remoteCreate: workspace => active.createsOn(workspace),
+    machineOnCreate: workspace =>
+      several() ? (
+        <Suspense fallback={null}>
+          <div class="flex items-center gap-1 pt-2 text-xs text-neutral-500" data-create-on="">
+            <span>{t("web.machines.create_on")}</span>
+            <Picker workspace={workspace} />
+          </div>
+        </Suspense>
+      ) : null,
+    accountMachines: props =>
+      any() ? (
+        <Suspense fallback={null}>
+          <AccountMachines {...props} machines={machines} />
+        </Suspense>
+      ) : null,
+    machinesLicense: () => {
+      revision();
+      return fleet.license(scope.current()?.context);
+    },
+    accountComputers: { list: async () => { const answer = await scope.client(scope.current()?.context).list(); return answer.kind === "ok" ? { kind: "ok", value: answer.value.map(machineToComputer) } : answer.kind === "unavailable" ? { kind: "error", status: answer.status } : answer; }, onRenamed: () => {}, subscribe: changed => { window.addEventListener("harness:machines", changed); return () => window.removeEventListener("harness:machines", changed); } },
+    accountAssets: base.assets,
+    accountProjects: base.projects,
+    accountCredentials: base.credentials,
+    webAccounts: mounted.webAccounts,
+    webRailCatalog: base.rail, webPromo: base.promo, groupAccount: base.groupAccount, webReauth: base.reauth,
+    retryMachines: () => { fleet.retry(); void refresh(); },
+  });
+  const github = base.origin && base.transport
+    ? webEdgeGithubAccount(base.origin, base.transport, () => window.location.href)
+    : undefined;
+  const engine = scope.engine(active);
+  const ipcEngine = {
+    handle: async (command: string, args?: Record<string, unknown>, init?: { headers?: HeadersInit }) => {
+      const result = await engine.handle(command, args, init);
+      if (command === "set_active_workspace" && typeof args?.id === "string" && args.id) {
+        const ctx = confirmedActiveContext();
+        if (ctx) autoWaker.wake(ctx, args.id, { auto: true });
+      }
+      return result;
+    },
+  };
+  installIpc(window, createWebTransport(ipcEngine, __TERMINUS_VERSION__, browser, composeControlPlane(base.sessions, github)));
+  let disposeApp: (() => void) | undefined;
+  let disposeNotice: (() => void) | undefined;
+  let noticeLayer: HTMLElement | undefined;
+  void import("../../../ui/src/phrases").then(() => import("../app/main")).then(app => {
+    disposeApp = app.disposeWindow;
+    // The app is up: a chunk that fails from now on brings the update notice back, not a reload.
+    chunkBootSucceeded(noticeStaleChunk);
+    if (stopped) disposeApp();
+  }).catch(error => {
+    if (chunkReloadPending()) return;
+    if (!isChunkLoadError(error)) return base.onUnavailable();
+    // A chunk that did not arrive and did not reload the page: an in-page retry would only ask for it
+    // again. «Reintentar» reloads by hand. A window already closed leaves the root to the session.
+    const root = document.getElementById("root");
+    if (!stopped && root) pageUnavailable(root);
+  });
+  window.addEventListener("pagehide", () => fleet.close(), { once: true });
+  const onMachineAction = () => {
+    const ctx = confirmedActiveContext();
+    if (ctx) autoWaker.wake(ctx, active.activeWorkspace());
+  };
+  const onFocus = () => {
+    if (availability().kind === "no_machines") void refresh();
+    const ctx = confirmedActiveContext();
+    if (ctx) autoWaker.wake(ctx, active.activeWorkspace(), { auto: true });
+  };
+  window.addEventListener("focus", onFocus);
+  window.addEventListener(MACHINE_ACTION, onMachineAction);
+  void Promise.all([import("solid-js/web"), import("../../../features/machines/src/model/SyncNote"), import("../../../session/src/UpdateNotice"), import("../../../session/src/ReauthNote"), import("../../../ui/src/phrases")]).then(([{ render }, { MachineStates, MachinesUnavailableNote }, { UpdateNotice }, { ReauthNote, WorkspaceNote }]) => {
+    if (stopped) return;
+    const layer = document.createElement("div");
+    noticeLayer = layer;
+    document.body.append(layer);
+    disposeNotice = render(() => (
+      <>
+        <MachineStates machines={machines} /><MachinesUnavailableNote unavailable={missing()} />
+        <UpdateNotice />{base.billing.returned()}<ReauthNote reauth={base.reauth} /><WorkspaceNote preparing={base.preparing} />
+      </>
+    ), layer);
+  });
+  return { refresh, close: () => { stopped = true; autoWaker.close(); window.removeEventListener("focus", onFocus); window.removeEventListener(MACHINE_ACTION, onMachineAction); stopListing(); remoteGuests.close(); url.close(); active.close(); disposeApp?.(); disposeNotice?.(); noticeLayer?.remove(); } };
+}

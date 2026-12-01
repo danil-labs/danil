@@ -3,9 +3,9 @@ import ChevronDown from "lucide-solid/icons/chevron-down";
 import ChevronUp from "lucide-solid/icons/chevron-up";
 import SlidersHorizontal from "lucide-solid/icons/sliders-horizontal";
 import { createMemo, For, Show } from "solid-js";
+import { Button } from "../../../ui/src/Button";
 import { t } from "../../../ui/src/lib/i18n";
 import { cn } from "../../../ui/src/lib/utils";
-import { Button } from "../../../ui/src/Button";
 import { Popover, PopoverContent, PopoverTrigger } from "../../../ui/src/Popover";
 import { Pressable } from "../../../ui/src/Pressable";
 import {
@@ -23,10 +23,9 @@ const MOVE_BUTTON =
   "grid size-6 shrink-0 place-items-center rounded-sm text-neutral-500 outline-none hover:bg-neutral-200 hover:text-neutral-950 focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-primary disabled:opacity-30 disabled:hover:bg-transparent disabled:hover:text-neutral-500";
 
 /**
- * Organizador del riel izquierdo en la barra superior (`data-personalize`).
- *
- * Permite elegir qué secciones mostrar u ocultar y en qué orden aparecen
- * («Tus agentes», «Tareas» y cualquier plugin que se registre en el riel).
+ * Customizer for the left rail in the sidebar utility row (`data-personalize`).
+ * Lets people show, hide, and reorder core sections (Inbox, Danil Bots,
+ * Proyectos, Tareas) and feature/plugin items registered via `registerRailSection`.
  */
 export function RailOrganizerMenu(props: { layoutKey?: string }) {
   const key = () => props.layoutKey ?? RAIL_LAYOUT_KEY;
@@ -45,7 +44,7 @@ export function RailOrganizerMenu(props: { layoutKey?: string }) {
             size="icon"
             class="relative size-7 shrink-0 text-neutral-500"
             aria-haspopup="dialog"
-            aria-label={t("shell.customize.trigger")}
+            aria-label={t("shell.rail_organizer.title")}
             title={t("shell.rail_organizer.title")}
             data-personalize=""
           >

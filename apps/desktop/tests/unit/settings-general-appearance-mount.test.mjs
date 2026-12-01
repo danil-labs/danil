@@ -165,7 +165,7 @@ test("Desk Apariencia applies theme/styles, persists chat background, and reload
             own: true,
             own_scope: { kind: "workspace" },
           },
-          profile: { display_name: null, body: null, avatar: null },
+          profile: { display_name: null },
           folders: ["/repo"],
         },
       ],
@@ -178,11 +178,11 @@ test("Desk Apariencia applies theme/styles, persists chat background, and reload
   w.document.querySelector('button[aria-label="Configuración"]')?.click();
   await sleep(120);
   w.document.querySelector("#cfg-tab-appearance")?.click();
-  for (let i = 0; i < 60 && !w.document.querySelector("#cfg-panel")?.textContent?.includes("alpha-agent"); i++) await sleep(25);
+  for (let i = 0; i < 60 && w.document.querySelector("#settings-appearance-background-visibility")?.value !== "30"; i++) await sleep(25);
 
   const panel = () => w.document.querySelector("#cfg-panel");
   assert.ok(!panel().textContent.includes("Logo"), "workspace logo editor is absent");
-  assert.ok(panel().textContent.includes("alpha-agent"));
+  assert.ok(!panel().textContent.includes("Avatares"), "no agent avatar section: icons come from the library");
   assertNoFocusOrSelectionRings(panel(), "Desk Apariencia switch");
 
   // Cambiar tema, estilo oscuro y estilo claro se refleja inmediatamente en <html>.
@@ -206,13 +206,12 @@ test("Desk Apariencia applies theme/styles, persists chat background, and reload
   assert.equal(tabsInput()?.value, "40");
   assert.equal(panelsInput()?.value, "25");
 
-  // Cambiar de workspace desde el selector recarga fondo, velos y avatares del nuevo workspace.
+  // Cambiar de workspace desde el selector recarga fondo y velos del nuevo workspace.
   w.document.querySelector("aside [data-settings-workspace-trigger]")?.click();
   for (let i = 0; i < 40 && !w.document.querySelector('[data-settings-workspace-option="w2"]'); i++) await sleep(25);
   w.document.querySelector('[data-settings-workspace-option="w2"]')?.click();
-  for (let i = 0; i < 80 && (!panel()?.textContent?.includes("beta-agent") || visInput()?.value !== "80"); i++) await sleep(25);
+  for (let i = 0; i < 80 && visInput()?.value !== "80"; i++) await sleep(25);
 
-  assert.ok(panel().textContent.includes("beta-agent"), "agents reload for w2");
   assert.equal(visInput()?.value, "80", "visibility slider updates to w2 veil (1 - 0.2 = 80%)");
   assert.equal(tabsInput()?.value, "55", "tabs veil slider updates to w2");
   assert.equal(panelsInput()?.value, "80", "panels veil slider updates to w2");
@@ -225,10 +224,9 @@ test("Desk Apariencia applies theme/styles, persists chat background, and reload
   assert.deepEqual(app.failures, []);
 });
 
-test("Web Apariencia hides workspace logo editing and uploads agent avatars via <input type=file> without Tauri dialog open()", async (t) => {
+test("Web Apariencia hides workspace logo editing and has no agent avatar upload: icons come from the library", async (t) => {
   const pasted = [];
   const avatarCalls = [];
-  const dialogCalls = [];
   const alerts = [];
   const machine = { machine_id: "m1", name: "m1", state: "running", connection: "connected" };
   const f = fleet({
@@ -249,7 +247,7 @@ test("Web Apariencia hides workspace logo editing and uploads agent avatars via 
                 own: true,
                 own_scope: { kind: "workspace" },
               },
-              profile: { display_name: "Web Agent", body: null, avatar: null },
+              profile: { display_name: "Web Agent" },
               folders: ["/ws/app"],
             },
           ],
@@ -261,11 +259,7 @@ test("Web Apariencia hides workspace logo editing and uploads agent avatars via 
         },
         set_agent_avatar: (args) => {
           avatarCalls.push(args);
-          return { display_name: "Web Agent", body: null, avatar: "data:image/png;base64,iVBORw0KGgo=" };
-        },
-        "plugin:dialog|open": () => {
-          dialogCalls.push("open");
-          return null;
+          return { code: "deprecated_use_agent_icon" };
         },
       },
     },
@@ -323,42 +317,18 @@ test("Web Apariencia hides workspace logo editing and uploads agent avatars via 
   w.document.querySelector('button[aria-label="Configuración"]')?.click();
   assert.ok(await until(() => w.document.querySelector("#cfg-tab-appearance")));
   w.document.querySelector("#cfg-tab-appearance")?.click();
-  assert.ok(await until(() => w.document.querySelector("#cfg-panel")?.textContent?.includes("Web Agent")));
+  assert.ok(await until(() => w.document.querySelector('#cfg-panel [role="radio"][aria-label="Oscuro"]')));
 
   const panel = w.document.querySelector("#cfg-panel");
   assert.ok(!panel.textContent.includes("Logo"), "Web Apariencia has no workspace logo editing");
   assertNoFocusOrSelectionRings(panel, "Web Apariencia");
 
-  // Interceptar `<input type="file">` creado por `elegirArchivoDeImagen` y entregar un PNG real en memoria.
-  const createdInputs = [];
-  const origCreateElement = w.document.createElement.bind(w.document);
-  w.document.createElement = (tag, options) => {
-    const el = origCreateElement(tag, options);
-    if (String(tag).toLowerCase() === "input") {
-      el.click = () => {
-        createdInputs.push(el);
-        const pngBytes = new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10]);
-        const file = new w.File([pngBytes], "avatar.png", { type: "image/png" });
-        Object.defineProperty(el, "files", { value: [file], configurable: true });
-        el.onchange?.();
-      };
-    }
-    return el;
-  };
-
-  const pickAvatarBtn = [...panel.querySelectorAll("button")].find((b) => b.textContent?.trim() === "Elegir imagen");
-  assert.ok(pickAvatarBtn, "agent row renders avatar pick button");
-  pickAvatarBtn.click();
-
-  assert.ok(await until(() => avatarCalls.length === 1), "Web avatar upload reaches set_agent_avatar");
-  assert.equal(dialogCalls.length, 0, "Web never calls Tauri plugin:dialog|open");
-  assert.equal(alerts.length, 0, "Web never triggers local_files alert");
-  assert.equal(createdInputs.length, 1, "Web opened an <input type=file>");
-  assert.ok(createdInputs[0].accept.includes("image/png"), "file input advertises image MIME types");
-  assert.equal(pasted.length, 1, "Web uploaded bytes via guardar_imagen_pegada");
-  assert.equal(pasted[0].mime, "image/png");
-  assert.equal(pasted[0].datos, "iVBORw0KGgo=");
-  assert.deepEqual(avatarCalls[0], { project: "/ws/app", name: "web-agent", source: "/tmp/uploaded-avatar.png" });
+  // Sin «Avatares»: nadie sube imágenes de agente ni llama a `set_agent_avatar` (obsoleto).
+  assert.ok(!panel.textContent.includes("Avatares"), "no agent avatar section");
+  assert.equal([...panel.querySelectorAll("button")].filter((b) => b.textContent?.trim() === "Elegir imagen").length <= 1, true, "only the chat background picks an image");
+  await sleep(100);
+  assert.equal(avatarCalls.length, 0, "no set_agent_avatar call");
+  assert.equal(pasted.length, 0, "no image upload");
 
   // Tema y estilos en Web se aplican y persisten en localStorage.
   panel.querySelector('[role="radio"][aria-label="Oscuro"]')?.click();

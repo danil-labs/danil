@@ -1,10 +1,11 @@
 import ChevronRight from "lucide-solid/icons/chevron-right";
 import { createMemo, For, Show } from "solid-js";
 import { t } from "../../../../ui/src/lib/i18n";
+import { iconoDeAgente } from "../model/ports";
 import { createPref } from "../../../../session/src/prefs";
 import { cn } from "../../../../ui/src/lib/utils";
 import { KeyedList } from "../../../../ui/src/KeyedList";
-import { AstroAvatar } from "./AstroAvatar";
+import { AgentAvatar } from "./AgentAvatar";
 import { displayName } from "../queries/profiles";
 import EstadoDeTarea from "./TaskStatus";
 import { authorKey, authorKeys } from "../model/taskAuthors";
@@ -130,7 +131,7 @@ export function createRama(props: SessionsProps, state: SessionsState, Fila: Ret
 }
 
 export function createAuthorGroups(props: SessionsProps, state: SessionsState, Rama: ReturnType<typeof createRama>) {
-  const { profiles, fijada, tarjetaDelRiel } = state;
+  const { profiles, fijada, tarjetaDelRiel, projectOf } = state;
   const [collapsedAuthors, setCollapsedAuthors] = createPref<string[]>(`taskAuthors.collapsed.${props.de}`, []);
   const toggleAuthor = (key: string) => setCollapsedAuthors(collapsedAuthors().includes(key) ? collapsedAuthors().filter(item => item !== key) : [...collapsedAuthors(), key]);
   const authorLabel = (key: string) => key.startsWith("agent:")
@@ -171,7 +172,7 @@ export function createAuthorGroups(props: SessionsProps, state: SessionsState, R
             aria-expanded={!collapsedAuthors().includes(key)}
             aria-label={t(collapsedAuthors().includes(key) ? "shell.sidebar.expand_group" : "shell.sidebar.collapse_group", { name: authorLabel(key) })}
             onClick={() => toggleAuthor(key)}>
-            <span class="transition-opacity group-hover/task-author:opacity-0 group-focus-visible/author-icon:opacity-0"><AstroAvatar name={key.slice(6)} status="asleep" body={profiles()[key.slice(6)]?.body} avatar={profiles()[key.slice(6)]?.avatar} size={18} /></span>
+            <span class="transition-opacity group-hover/task-author:opacity-0 group-focus-visible/author-icon:opacity-0"><AgentAvatar name={key.slice(6)} status="asleep" icon={iconoDeAgente(key.slice(6), profiles()[key.slice(6)]?.icon, ofAuthor(key)[0] ? projectOf(ofAuthor(key)[0].tarea) : null)} size={18} /></span>
             <ChevronRight size={14} class={cn("absolute opacity-0 transition-[opacity,transform] group-hover/task-author:opacity-100 group-focus-visible/author-icon:opacity-100", !collapsedAuthors().includes(key) && "rotate-90")} />
           </Pressable>
         </Show>

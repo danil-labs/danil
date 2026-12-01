@@ -1,5 +1,5 @@
 import { enfocar } from "../../../../ui/src/lib/focus";
-import { isNoMachines, isPaidPlan } from "../../../../host/src/platform";
+import { isNoMachines } from "../../../../host/src/platform";
 import { t } from "../../../../ui/src/lib/i18n";
 import { modelBrand } from "../../../../ui/src/lib/models";
 import { prosa } from "../../../../ui/src/lib/prose";
@@ -32,6 +32,9 @@ import { Show } from "solid-js";
 import { Input } from "../../../../ui/src/Input";
 
 /** Lo que el bloque usa del cuerpo de Chat. */
+/** Los de adjuntos que se arreglan solos al esperar: la máquina o el servicio todavía no están listos (regla 10). */
+const AVISOS_DE_ADJUNTO = new Set(["machine_updating", "uploads_unavailable"]);
+
 export type ChatComposerDeps = { CampoDeLaCaja: ReturnType<typeof createChatComposerField>["CampoDeLaCaja"]; MenuDeSugerencias: ReturnType<typeof createChatComposerPrompts>["MenuDeSugerencias"]; PermisoDeLaCaja: ReturnType<typeof createChatComposerPrompts>["PermisoDeLaCaja"]; PreguntaDeLaCaja: ReturnType<typeof createChatComposerPrompts>["PreguntaDeLaCaja"]; actual: ReturnType<typeof createChatComposerState>["actual"]; attachmentFailure: ReturnType<typeof createChatComposerState>["attachmentFailure"]; bloqueoDeSuperficie: ReturnType<typeof createChatComposerState>["bloqueoDeSuperficie"]; cambiarModo: ReturnType<typeof createChatComposerState>["cambiarModo"]; campo: HTMLTextAreaElement | undefined; carpetaDeTerminal: ReturnType<typeof createChatTurnState>["carpetaDeTerminal"]; composerBox: HTMLDivElement | undefined; efforts: ReturnType<typeof createChatComposerState>["efforts"]; elegido: ReturnType<typeof createChatComposerState>["elegido"]; elegirArchivos: ReturnType<typeof createChatAttachments>["elegirArchivos"]; entradaActiva: ReturnType<typeof createChatTurnState>["entradaActiva"]; entradaArchivo: HTMLInputElement | undefined; faltaUnanime: ReturnType<typeof createChatComposerState>["faltaUnanime"]; listo: ReturnType<typeof createChatComposerState>["listo"]; mandar: ReturnType<typeof createChatAttachments>["mandar"]; menuOpen: ReturnType<typeof createChatComposerInput>["menuOpen"]; modoAlMargen: ReturnType<typeof createChatTurnState>["modoAlMargen"]; modoTerminal: ReturnType<typeof createChatTurnState>["modoTerminal"]; opciones: ReturnType<typeof createChatComposerState>["opciones"]; preguntaPendiente: ReturnType<typeof createChatTurnState>["preguntaPendiente"]; preguntaPlegada: ReturnType<typeof createChatComposerState>["preguntaPlegada"]; presentation: ReturnType<typeof createChatComposerState>["presentation"]; pulsoDeModo: ReturnType<typeof createChatComposerState>["pulsoDeModo"]; setSoltadoDe: ReturnType<typeof createChatTurnState>["setSoltadoDe"]; cajasVisibles: ReturnType<typeof createChatComposerState>["cajasVisibles"]; cancelarCaja: ReturnType<typeof createChatComposerState>["cancelarCaja"]; ordenesOcultas: ReturnType<typeof createChatComposerState>["ordenesOcultas"]; trigger: ReturnType<typeof createChatComposerState>["trigger"] };
 
 /** Movido tal cual de Chat.tsx (el componente `Chat`, tarea 2.6). Lo que usa del cuerpo de Chat llega por `deps`. */
@@ -97,46 +100,6 @@ export function createChatComposer(props: ChatProps, deps: ChatComposerDeps) {
             <Show when={isNoMachines()}>
               <div class="flex min-w-0 items-center gap-1" data-composer-no-machines="">
                 <span class="truncate px-1.5 text-xs text-neutral-500">{t("chat.no_machines.status")}</span>
-                <Show
-                  when={isPaidPlan()}
-                  fallback={
-                    <>
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="sm"
-                        onClick={() => window.dispatchEvent(new window.CustomEvent("harness:open-settings", { detail: "maintenance" }))}
-                      >
-                        {t("chat.no_machines.download_desk")}
-                      </Button>
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="sm"
-                        onClick={() => window.dispatchEvent(new window.CustomEvent("harness:open-settings", { detail: "cuenta-danil" }))}
-                      >
-                        {t("chat.no_machines.view_plans")}
-                      </Button>
-                    </>
-                  }
-                >
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="sm"
-                    onClick={() => window.dispatchEvent(new window.CustomEvent("harness:open-settings", { detail: "cuenta-danil" }))}
-                  >
-                    {t("chat.no_machines.manage_plan")}
-                  </Button>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="sm"
-                    onClick={() => window.dispatchEvent(new window.CustomEvent("harness:open-settings", { detail: "maintenance" }))}
-                  >
-                    {t("chat.no_machines.download_desk")}
-                  </Button>
-                </Show>
               </div>
             </Show>
             <Show
@@ -272,7 +235,12 @@ export function createChatComposer(props: ChatProps, deps: ChatComposerDeps) {
         <Show when={!preguntaPendiente() || props.permission}>
 
         <Show when={attachmentFailure()}>
-          {(failure) => <FailureNote f={failure()} />}
+          {(failure) => <FailureNote f={failure()} tone={AVISOS_DE_ADJUNTO.has(failure().detail) ? "notice" : "error"} />}
+        </Show>
+
+        {/* El disco de la máquina, donde van los demás avisos de la máquina: no tapa ningún control. */}
+        <Show when={props.diskNote}>
+          {(note) => <div data-storage-note={note().level}><FailureNote f={{ what: note().text, detail: "" }} tone={note().tone} /></div>}
         </Show>
 
         {/* Aquí solo van los archivos, no el material: el material vive en

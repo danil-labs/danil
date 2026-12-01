@@ -7,12 +7,21 @@
 
 export type FormaDeCaja = "imagen" | "archivo";
 
+/** Cuánto lleva un archivo grande: subiendo a S3 o bajando a la máquina de la tarea. */
+export type ProgresoDeCaja = { fase: "subiendo" | "llevando"; hecho: number; total: number; nombre: string };
+
 export type CajaEnCamino = {
   id: number;
   forma: FormaDeCaja;
   /** Índice que ocupará el archivo cuando entre en la lista. */
   orden: number;
   cancelada: boolean;
+  /**
+   * Un archivo grande no reserva índice: tarda minutos y los demás entran
+   * antes. Su caja va al final hasta que llega, y entonces entra al final.
+   */
+  fija?: boolean;
+  progreso?: ProgresoDeCaja;
 };
 
 export function reservar(
@@ -22,7 +31,7 @@ export function reservar(
   siguienteId: () => number,
 ): { cajas: CajaEnCamino[]; ids: number[] } {
   const quedan = cajas.filter((c) => c.cancelada || yaEnLaCaja <= c.orden);
-  const esperando = quedan.filter((c) => yaEnLaCaja <= c.orden).length;
+  const esperando = quedan.filter((c) => !c.fija && yaEnLaCaja <= c.orden).length;
   const inicio = yaEnLaCaja + esperando;
   const ids: number[] = [];
   const nuevas = formas.map((forma, i) => {
@@ -33,9 +42,24 @@ export function reservar(
   return { cajas: [...quedan, ...nuevas], ids };
 }
 
-/** Las que todavía no tienen archivo en la lista. Una cancelada no se pinta. */
+/** La caja de un archivo grande, al final de la fila y sin índice. */
+export function reservarFija(cajas: CajaEnCamino[], forma: FormaDeCaja, nombre: string, total: number, id: number): CajaEnCamino[] {
+  return [...cajas, { id, forma, orden: Number.POSITIVE_INFINITY, cancelada: false, fija: true, progreso: { fase: "subiendo", hecho: 0, total, nombre } }];
+}
+
+export function ponerProgreso(cajas: CajaEnCamino[], id: number, progreso: ProgresoDeCaja): CajaEnCamino[] {
+  return cajas.map((c) => (c.id === id ? { ...c, progreso } : c));
+}
+
+/** Suelta la caja de un archivo grande: llegó, falló o se canceló. */
+export function quitarFija(cajas: CajaEnCamino[], id: number): CajaEnCamino[] {
+  return cajas.filter((c) => c.id !== id);
+}
+
+/** Las que todavía no tienen archivo en la lista. Una cancelada no se pinta. Las fijas van al final. */
 export function visibles(cajas: CajaEnCamino[], yaEnLaCaja: number): CajaEnCamino[] {
-  return cajas.filter((c) => !c.cancelada && yaEnLaCaja <= c.orden);
+  const vivas = cajas.filter((c) => !c.cancelada && (c.fija || yaEnLaCaja <= c.orden));
+  return [...vivas.filter((c) => !c.fija), ...vivas.filter((c) => c.fija)];
 }
 
 export function cancelar(cajas: CajaEnCamino[], id: number): CajaEnCamino[] {
@@ -45,7 +69,7 @@ export function cancelar(cajas: CajaEnCamino[], id: number): CajaEnCamino[] {
 /** Índices de este vuelo que la persona quitó antes de que el archivo entrara. */
 export function ordenesCanceladas(cajas: CajaEnCamino[], ids: number[]): number[] {
   const mias = new Set(ids);
-  return cajas.filter((c) => mias.has(c.id) && c.cancelada).map((c) => c.orden);
+  return cajas.filter((c) => mias.has(c.id) && c.cancelada && !c.fija).map((c) => c.orden);
 }
 
 /**
@@ -54,10 +78,10 @@ export function ordenesCanceladas(cajas: CajaEnCamino[], ids: number[]): number[
  */
 export function cerrar(cajas: CajaEnCamino[], ids: number[], noLlegaron: number): CajaEnCamino[] {
   const mias = new Set(ids);
-  const tope = cajas.reduce((max, c) => (mias.has(c.id) ? Math.max(max, c.orden) : max), -1);
+  const tope = cajas.reduce((max, c) => (mias.has(c.id) && !c.fija ? Math.max(max, c.orden) : max), -1);
   return cajas.flatMap((c) => {
     if (mias.has(c.id)) return [];
-    if (noLlegaron > 0 && c.orden > tope) return [{ ...c, orden: c.orden - noLlegaron }];
+    if (noLlegaron > 0 && !c.fija && c.orden > tope) return [{ ...c, orden: c.orden - noLlegaron }];
     return [c];
   });
 }

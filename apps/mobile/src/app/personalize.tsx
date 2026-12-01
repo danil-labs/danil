@@ -1,5 +1,4 @@
 import { DEFAULT_SIDEBAR_VIEW, GROUPINGS, SORTS, groupingLabel, sortLabel } from "@terminus/tasks";
-import { router } from "expo-router";
 import { Linking, ScrollView, Switch, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { MOBILE_WEB_DIR } from "@terminus/design";
@@ -7,6 +6,7 @@ import { ALPHA_DEMO, ALPHA_ORDINARY, WEB_BASE } from "../lib/alpha-mode";
 import { useCustomization } from "../lib/customization";
 import { useHomeLabel } from "../lib/homeLabel";
 import { lang, t, w } from "../lib/i18n";
+import { standaloneTasks } from "../lib/workspaceProjects";
 import { useWorkspaces } from "../lib/workspaces";
 import { Icon, type IconName } from "../ui/Icon";
 import { Group, GroupFooter, GroupHeader, LargeTitle, ListRow, NavBar, pageColor, SoonTag } from "../ui/list";
@@ -24,21 +24,18 @@ const ICONS: Record<string, { icon: IconName; color: string }> = {
 };
 
 /**
- * Personalizar, desde los deslizadores de Inicio: un solo panel. Arriba, qué
- * secciones enseña Inicio (las que aún no existen, apagadas con «pronto»);
- * debajo, Filtrar (carpetas y agente, en la hoja «Filtrar y agrupar») y
- * Agrupar. Al volver, Inicio ya enseña el cambio.
+ * Personalizar: secciones de Inicio (cuando aplica en alfa) y opciones de
+ * Agrupar y Ordenar para la lista de Tareas (sin filtro de carpetas ni agente).
  */
 export default function Personalize() {
   const theme = useTheme();
   const insets = useSafeAreaInsets();
   const back = useHomeLabel();
   const model = useCustomization();
-  const { snapshot, view, setView } = useWorkspaces();
+  const { snapshot, projects, view, setView } = useWorkspaces();
   const sections = process.env.EXPO_PUBLIC_TERMINUS_ALPHA === "1" && !ALPHA_ORDINARY && model.ready;
-  const folderName = (key: string) => snapshot?.folders.find((f) => f.key === key)?.name ?? key;
-  const folders = view.folders.length ? view.folders.map(folderName).join(", ") : w("shell.sidebar.view.all_folders");
-  const machines = new Set((snapshot?.tasks ?? []).map((task) => task.host)).size > 1;
+  const tasks = standaloneTasks(snapshot?.tasks ?? [], projects);
+  const machines = new Set(tasks.map((task) => task.host)).size > 1;
 
   return (
     <View style={{ flex: 1, backgroundColor: pageColor(theme) }}>
@@ -84,12 +81,6 @@ export default function Personalize() {
           </>
         ) : null}
 
-        <GroupHeader>{t("customize.filter")}</GroupHeader>
-        <Group>
-          <ListRow testID="personalize-folders" title={w("shell.sidebar.view.folders")} value={folders} chevron onPress={() => router.push("/filter")} />
-          <ListRow testID="personalize-agent" title={w("shell.sidebar.view.agent")} value={view.agent ?? w("shell.sidebar.view.all_agents")} chevron onPress={() => router.push("/filter")} />
-        </Group>
-
         <GroupHeader>{w("shell.sidebar.view.group")}</GroupHeader>
         <Group>
           {GROUPINGS.filter((g) => g !== "machine" || view.group === g || machines).map((g) => (
@@ -100,7 +91,7 @@ export default function Personalize() {
               value={g === DEFAULT_SIDEBAR_VIEW.group ? w("shell.sidebar.view.default") : undefined}
               right={view.group === g ? <Icon name="check" size={18} color={theme.merged} /> : <View style={{ width: 18 }} />}
               accessibilityLabel={groupingLabel(lang, g)}
-              onPress={() => setView({ ...view, group: g })}
+              onPress={() => setView({ ...view, folders: [], agent: null, group: g })}
             />
           ))}
         </Group>
@@ -115,7 +106,7 @@ export default function Personalize() {
               value={s === DEFAULT_SIDEBAR_VIEW.sort ? w("shell.sidebar.view.default") : undefined}
               right={view.sort === s ? <Icon name="check" size={18} color={theme.merged} /> : <View style={{ width: 18 }} />}
               accessibilityLabel={sortLabel(lang, s)}
-              onPress={() => setView({ ...view, sort: s })}
+              onPress={() => setView({ ...view, folders: [], agent: null, sort: s })}
             />
           ))}
         </Group>
