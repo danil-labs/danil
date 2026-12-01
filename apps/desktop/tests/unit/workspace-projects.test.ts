@@ -1,24 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
-  DEFAULT_PROJECT_COLOR,
-  DEFAULT_PROJECT_ICON,
-  PROJECT_COLOR_PALETTE,
-  PROJECT_ICON_IDS,
-  PROJECT_ICON_IMAGE_MAX_BYTES,
-  PROJECT_ICON_IMAGE_SIZE,
-  base64DecodedBytes,
-  filterFoldersByQuery,
-  isProjectColorHex,
-  isProjectIconId,
-  isValidProjectIconImage,
-  normalizeProjectColor,
-  normalizeProjectIcon,
-  normalizeProjectIconImage,
-  projectColorTint,
-  squareCropRect,
-} from "../../../../packages/ui/src/projectIcons.ts";
-import {
   bareTaskRef,
   filterStandaloneSessions,
   isProjectOwnedTask,
@@ -30,6 +12,24 @@ import {
   workspaceProjectsPath,
 } from "../../../../packages/platform-client/src/workspace-projects.ts";
 import { createActiveView } from "../../../../packages/ui/src/lib/activeView.ts";
+import {
+  base64DecodedBytes,
+  DEFAULT_PROJECT_COLOR,
+  DEFAULT_PROJECT_ICON,
+  filterFoldersByQuery,
+  isProjectColorHex,
+  isProjectIconId,
+  isValidProjectIconImage,
+  normalizeProjectColor,
+  normalizeProjectIcon,
+  normalizeProjectIconImage,
+  PROJECT_COLOR_PALETTE,
+  PROJECT_ICON_IDS,
+  PROJECT_ICON_IMAGE_MAX_BYTES,
+  PROJECT_ICON_IMAGE_SIZE,
+  projectColorTint,
+  squareCropRect,
+} from "../../../../packages/ui/src/projectIcons.ts";
 
 const TINY_PNG =
   "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+ip1sAAAAASUVORK5CYII=";
@@ -137,16 +137,25 @@ test("workspace-projects platform client handles routes, tolerant parsing, singl
       { id: "s_standalone", workspace_project_id: null },
       { id: "s_proj", workspace_project_id: null },
       { id: "s_tagged", workspace_project_id: "prj_2" },
+      { id: "s_orphan", workspace_project_id: "prj_deleted" },
     ],
   };
   assert.equal(isProjectOwnedTask(sessions.p1[0], parsed), false);
   assert.equal(isProjectOwnedTask(sessions.p1[1], parsed), true);
   assert.equal(isProjectOwnedTask(sessions.p1[2], parsed), true);
+  assert.equal(isProjectOwnedTask(sessions.p1[3], parsed), false);
+  assert.equal(isProjectOwnedTask(sessions.p1[2], []), false);
 
   const standalone = filterStandaloneSessions(sessions, parsed);
   assert.deepEqual(
     standalone.p1.map((row) => row.id),
-    ["s_standalone"],
+    ["s_standalone", "s_orphan"],
+    "tasks pointing to a missing/deleted project stay visible in standalone Tareas",
+  );
+  assert.deepEqual(
+    filterStandaloneSessions(sessions, []).p1.map((row) => row.id),
+    ["s_standalone", "s_proj", "s_tagged", "s_orphan"],
+    "no tasks are hidden when the workspace has no known projects",
   );
 });
 

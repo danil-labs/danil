@@ -168,6 +168,7 @@ test("las tareas de Proyectos no se filtran hacia la lista suelta de Tareas", ()
     { id: "t_by_key", host: "vm", folder: "f1" },
     { id: "t_by_field", host: "vm", folder: "f1", workspace_project_id: "prj_1" },
     { id: "t_by_legacy_field", host: "vm", folder: "f1", project_id: "prj_1" },
+    { id: "t_orphan", host: "vm", folder: "f1", workspace_project_id: "prj_deleted" },
   ];
   assert.equal(isProjectTask(tasks[0], projects), false);
   assert.equal(isProjectTask(tasks[1], projects), true);
@@ -175,10 +176,17 @@ test("las tareas de Proyectos no se filtran hacia la lista suelta de Tareas", ()
   assert.equal(isProjectTask(tasks[3], projects), true);
   assert.equal(isProjectTask(tasks[4], projects), true);
   assert.equal(isProjectTask(tasks[5], projects), true);
+  assert.equal(isProjectTask(tasks[6], projects), false);
+  assert.equal(isProjectTask(tasks[4], []), false);
   assert.deepEqual(
     standaloneTasks(tasks, projects).map((t) => t.id),
-    ["t_standalone"],
-    "solo la tarea suelta aparece en Tareas",
+    ["t_standalone", "t_orphan"],
+    "solo la tarea suelta y cualquier tarea cuyo proyecto ya no existe aparecen en Tareas",
+  );
+  assert.deepEqual(
+    standaloneTasks(tasks, []).map((t) => t.id),
+    tasks.map((t) => t.id),
+    "si no hay proyectos cargados, ninguna tarea se oculta",
   );
   assert.deepEqual(
     projectTasksOf(projects[0], tasks).map((t) => t.id),

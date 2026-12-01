@@ -262,9 +262,11 @@ function matchesTaskRef(project: WorkspaceProject, task: ProjectScopedTask): boo
   return false;
 }
 
-/** Returns true if a task belongs to any Workspace Project (and therefore must NOT spill into Tareas). */
+/** Returns true if a task belongs to an existing Workspace Project (and therefore must NOT spill into Tareas). */
 export function isProjectTask(task: ProjectScopedTask, projects: readonly WorkspaceProject[]): boolean {
-  if (explicitProjectIdOf(task)) return true;
+  if (!projects.length) return false;
+  const explicit = explicitProjectIdOf(task);
+  if (explicit && projects.some((project) => project.id === explicit)) return true;
   return projects.some((project) => matchesTaskRef(project, task));
 }
 
