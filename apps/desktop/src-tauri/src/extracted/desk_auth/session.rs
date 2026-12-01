@@ -119,6 +119,8 @@ pub(crate) fn capability_of(path: &str) -> &'static str {
         "workspaces"
     } else if path.starts_with("/v1/machines") || path.starts_with("/v1/operations") {
         "machines"
+    } else if path.starts_with("/v1/credentials") {
+        "credentials"
     } else {
         "edge"
     }
@@ -262,6 +264,8 @@ pub(crate) fn allowed(method: &str, path: &str) -> bool {
             | ("PUT", "/v1/workspaces/preferences")
             | ("GET", "/v1/machines")
             | ("GET", "/v1/connections")
+            | ("GET", "/v1/credentials/providers")
+            | ("POST", "/v1/credentials/oauth/complete")
     );
     if fixed {
         return true;
@@ -272,6 +276,13 @@ pub(crate) fn allowed(method: &str, path: &str) -> bool {
         // Conexiones externas MCP N1 (`platform/mcp-n1-v1`, política `person_only`).
         ("GET" | "PATCH" | "DELETE", ["", "v1", "connections", id]) => opaque_id(id),
         ("GET", ["", "v1", "connections", id, "audit"]) => opaque_id(id),
+        // Proveedores de credenciales (portador `desk`); nunca `/token` ni `/admin/*`.
+        ("POST", ["", "v1", "credentials", "providers", provider, "connections"]) => {
+            opaque_id(provider)
+        }
+        ("DELETE", ["", "v1", "credentials", "providers", provider, "connections", "me"]) => {
+            opaque_id(provider)
+        }
         ("POST", ["", "v1", "machines", id, "start" | "tickets"]) => opaque_id(id),
         ("GET", ["", "v1", "operations", id]) => opaque_id(id),
         ("PUT" | "DELETE", ["", "v1", "workspaces", "preferences", "added", id]) => opaque_id(id),
