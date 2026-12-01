@@ -10,9 +10,7 @@ export type SpaceMenuProps = { title: string; items: MenuItem[]; label: string }
 /**
  * El título grande de Inicio, que es el espacio, con su menú anclado: los
  * espacios con su número de tareas y después Nuevo espacio, Renombrar y
- * Eliminar…. En la web es un popover propio con borde y flecha (`@expo/ui`
- * no tiene menú universal); iOS y Android usan el del sistema
- * (`SpaceMenu.ios.tsx`, `SpaceMenu.android.tsx`).
+ * Eliminar…, en un popover propio con borde y flecha.
  */
 export function SpaceMenu({ title, items, label }: SpaceMenuProps) {
   const theme = useTheme();

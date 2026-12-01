@@ -170,7 +170,6 @@
     "apps/mobile": {
       "entry": [
         "src/app/**/*.tsx",
-        "src/**/*.{web,ios,android}.{ts,tsx}",
         "scripts/*.{ts,mjs}",
         "bridge/*.mjs"
       ],

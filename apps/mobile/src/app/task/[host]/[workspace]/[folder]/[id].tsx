@@ -103,7 +103,7 @@ export default function TaskScreen() {
   const params = useLocalSearchParams<{ host: string; workspace: string; folder: string; id: string }>();
   const { workspace, id } = params;
   const folder = params.folder === "_" ? "" : params.folder;
-  const { ready: machinesReady, contextReady, fleet, attention, hosts, hostOf, subscribe, setOpenTask, titleOf, registry } = useMachines();
+  const { ready: machinesReady, contextReady, fleet, attention, hosts, hostOf, subscribe, titleOf, registry } = useMachines();
   const { getToken, plane } = useAccount();
   const accountBackground = registry?.find((w) => w.id === workspace)?.background_url ?? null;
   const host = hostOf(params.host);
@@ -279,7 +279,6 @@ export default function TaskScreen() {
   // Otra tarea empieza de cero. Solo al cambiar de tarea: que la máquina cambie de objeto (la lista de
   // computadoras se releyó) no vacía la conversación, solo la relee.
   useEffect(() => {
-    setOpenTask(key);
     setView(null);
     pager.current?.pager.close();
     pager.current = null;
@@ -296,8 +295,7 @@ export default function TaskScreen() {
     setRetainedCaption(null);
     follow.current = OPENED;
     setJump({ shown: false, unseen: 0 });
-    return () => setOpenTask(null);
-  }, [key, setOpenTask]);
+  }, [key]);
 
   // El pendiente caduca si se aplicó, si otro cliente cambió el CLI o si la lectura es de otra tarea.
   useEffect(() => {

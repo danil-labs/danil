@@ -1,9 +1,10 @@
 # Danil móvil: guía del área
 
-Aplica [AGENTS.md](../../AGENTS.md). App de Expo (React Native, TypeScript) para
-iOS y Android: un control remoto de Danil, no Danil completo. Opera
-tareas en las máquinas de la persona a través de Danil Machines; la
-arquitectura y el estado están en [docs/mobile.md](docs/mobile.md).
+Aplica [AGENTS.md](../../AGENTS.md). App web del teléfono (Expo para web con
+React Native Web y TypeScript), servida en `<base>m/` junto a Danil web: un
+control remoto de Danil, no Danil completo. Opera tareas en las máquinas de la
+persona a través de Danil Machines; la arquitectura y el estado están en
+[docs/mobile.md](docs/mobile.md).
 
 Es un proyecto aparte de la raíz: tiene su `package.json` y su
 `package-lock.json` con npm, y las comprobaciones del escritorio (`pnpm verify`) no
@@ -14,8 +15,8 @@ lo cubren.
 Desde `apps/mobile/`:
 
 ```bash
-npm install
-npm start               # Metro; Expo Go en el teléfono o el simulador
+npm ci
+npm start               # Metro en web (expo start --web)
 npm run typecheck       # tsc --noEmit
 npm test                # pruebas en Node de la capa de datos (scripts/*.test.ts)
 npm run doctor          # expo-doctor
@@ -23,6 +24,10 @@ npm run computers:fake  # Danil Machines falso en :8787 (login, plano de control
 npm run computers:smoke # la capa de datos contra el falso, por HTTP y WebSocket reales
 npm run bridge          # bridge de desarrollo contra el motor del lab
 ```
+
+El bundle web de producción (`dist-web/m/`, con manifest, `sw.js` y `_headers`)
+se genera desde `apps/desktop/` con `pnpm -C apps/desktop web:phone`
+(`apps/desktop/scripts/web-mobile.mjs`).
 
 Los paquetes compartidos se prueban desde su carpeta: `node --test 'packages/*/test/*.test.ts'`
 en la raíz. Si tocas `packages/design`, `packages/tasks` o `packages/chat`, corre también
@@ -35,7 +40,7 @@ El motor del lab se arranca desde la raíz con `pnpm engine:download` y
 ## Expo cambia en cada SDK
 
 El proyecto usa el SDK que fija `package.json` (`expo`). Antes de usar una API
-de Expo, React Native o EAS, consulta la documentación de esa versión
+de Expo o React Native Web, consulta la documentación de esa versión
 (`https://docs.expo.dev/versions/v<major>.0.0/`) o el índice
 `https://docs.expo.dev/llms.txt`; no la escribas de memoria. Las dependencias
 se agregan con `npx expo install <paquete>`, que elige la versión compatible.
@@ -59,15 +64,13 @@ se agregan con `npx expo install <paquete>`, que elige la versión compatible.
   Una máquina propia apagada no se puede despertar: no se le manda la acción
   (`machine_asleep`) y se dice en tono neutro. Apagada nunca se pinta como
   error.
-- En iOS y Android la cuenta de Danil es la sesión de Supabase y es lo único que se guarda de
-  ella, en el llavero. Nada de contraseñas ni tokens
-  propios.
-- En la web (`<base>m/`, `web-mobile.mjs`) todo va por el borde `/v1`, como la web y Desk:
-  la cookie del borde, identity, organizaciones y `/v1/machines` con ticket de un solo uso
-  (`src/lib/edge.ts`, `src/lib/edge-account.tsx`). Las pantallas no eligen plano de control:
-  lo inyecta la cuenta (`src/lib/controlPlane.ts`), y lo que solo existe con el portador de
-  Danil Machines (push, memoria, directorio) no se ofrece por el borde. Nada de Supabase ni
-  de mensajería en ese camino.
+- **Borde `/v1`.** En `<base>m/` (`apps/desktop/scripts/web-mobile.mjs`) todo
+  va por el borde `/v1`, como la web y Desk: la cookie del borde, identity,
+  organizaciones y `/v1/machines` con ticket de un solo uso (`src/lib/edge.ts`,
+  `src/lib/edge-account.tsx`). Las pantallas no eligen plano de control: lo
+  inyecta la cuenta (`src/lib/controlPlane.ts`), y lo que solo existe con el
+  portador de Danil Machines (push, memoria, directorio) no se ofrece por el
+  borde. Nada de Supabase ni de mensajería en ese camino.
 - Los nombres de comandos y campos son los del motor (`send_message`,
   `respond_permission`, `esperando`); no se traducen en la app.
 - Todo texto que se lee viene de `apps/mobile/src/lib/i18n.ts`, en `es` y `en`. Las palabras
@@ -83,15 +86,12 @@ se agregan con `npx expo install <paquete>`, que elige la versión compatible.
   `@terminus/design`; qué lleva cada línea de la tarjeta lo decide `taskCard`,
   y la vista previa, `taskPreview`.
 - Los íconos son los de Lucide del escritorio (`apps/mobile/src/ui/Icon.tsx`) y las marcas
-  de proveedor, las de `packages/ui/src/icons.tsx` (`apps/mobile/src/ui/BrandMark.tsx`). Nada de SF
-  Symbols sin par en Android: en Android no se ven.
-- Las hojas de la pila (`formSheet`) no pintan cabecera en Android: su título
-  va en el contenido (`SheetTitle`).
+  de proveedor, las de `packages/ui/src/icons.tsx` (`apps/mobile/src/ui/BrandMark.tsx`).
 - `apps/mobile/src/lib/hosts.ts` y `apps/mobile/src/lib/engine.ts` no importan React Native: así los
   recorre `computers:smoke` en Node. Mantenlo así.
 - `package.json` fija `react-dom` a la versión de `react` en `overrides`: sin
   eso npm no resuelve ninguna instalación nueva.
 - Nunca apuntes el bridge a los datos de un Danil instalado: usa el lab. Y no
   pruebes contra `computers.danil.ai` sin la sesión de la persona: usa el falso.
-- No agregues pruebas unitarias de pantallas. Se comprueba en el simulador o en
-  un teléfono, y se dice qué se tocó y qué no.
+- No agregues pruebas unitarias de pantallas. Se comprueba en el navegador a
+  tamaño teléfono y se dice qué se tocó y qué no.

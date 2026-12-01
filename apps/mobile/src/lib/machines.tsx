@@ -5,14 +5,13 @@ import { type EngineEvent, type WorkspaceAttention, mergeAttention } from "@term
 import { store } from "./store";
 import { sliceStorage } from "./sliceStorage";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { AppState, Platform } from "react-native";
+import { AppState } from "react-native";
 import { useAccount } from "./account";
 import { BRIDGE_ENABLED, BRIDGE_WITHOUT_ACCOUNT, loadPairing, savePairing } from "./bridge";
 import { type Notice, attentionOf, noticer, recentTurns } from "./engine";
 import { latestFailureSentence } from "./failureNotice";
 import { type AccountFleet, type Host, type Pairing, accountFleet, bridgeHost } from "./hosts";
 import { t } from "./i18n";
-import { Notifications } from "./notifications";
 import { retryingRead } from "./reload";
 
 type Listener = (host: string, events: EngineEvent[], gap: boolean) => void;
@@ -47,11 +46,10 @@ type Machines = {
   /** Atención por máquina: `hostId → workspaces`. */
   attention: Record<string, WorkspaceAttention[]>;
   activity: { notice: Notice; at: number }[];
-  /** Por qué se detuvo, `host/sesión` → frase. Lo lee la campana; el aviso del sistema lo lleva en el cuerpo. */
+  /** Por qué se detuvo, `host/sesión` → frase. Lo lee la campana. */
   reasonOf: (key: string) => string | undefined;
   titleOf: (key: string) => string | undefined;
   rememberTitles: (entries: [string, string][]) => void;
-  setOpenTask: (key: string | null) => void;
   subscribe: (listener: Listener) => () => void;
   /** Cambia cuando una máquina cambia de estado: para repintar. */
   tick: number;
@@ -70,24 +68,10 @@ export function useMachinesMaybe() {
   return useContext(Context);
 }
 
-const CHANNEL = "tasks";
 const LAST = "terminus.machine.last";
 
 function sayFailure(key: string, vars?: Record<string, string | number>) {
   return t(key as Parameters<typeof t>[0], vars);
-}
-
-async function announce(notice: Notice, title: string | undefined, reason = "") {
-  if (!Notifications) return;
-  const name = title?.trim() || t("notify.untitled");
-  await Notifications.scheduleNotificationAsync({
-    content: {
-      title: t(`notify.${notice.state === "unseen" ? "finished" : notice.state}` as const, { title: name }),
-      body: reason,
-      data: { host: notice.host, workspace: notice.workspace, folder: notice.folder, task: notice.session },
-    },
-    trigger: Platform.OS === "android" ? { channelId: CHANNEL } : null,
-  });
 }
 
 /** La frase del turno guardado. Una sola lectura: si todavía no está, queda el aviso genérico. No enciende la máquina. */
@@ -114,7 +98,7 @@ const demoHost: Host = {
 
 export function MachinesProvider({ children, active = true }: { children: ReactNode; active?: boolean }) {
   const account = useAccount();
-  if (ALPHA_DEMO) return <Context.Provider value={{ ready: true, contextReady: true, fleet: "ok", hosts: [demoHost], hostOf: id => id === demoHost.id ? demoHost : undefined, registry: null, access: null, preferred: () => demoHost, rememberMachine: () => {}, pairing: null, pair: async () => { throw demoDenied(); }, reloadComputers: async () => {}, retryLicense: () => {}, attention: {}, activity: [], reasonOf: () => undefined, titleOf: () => undefined, rememberTitles: () => {}, setOpenTask: () => {}, subscribe: () => () => {}, tick: 0 }}>{children}</Context.Provider>;
+  if (ALPHA_DEMO) return <Context.Provider value={{ ready: true, contextReady: true, fleet: "ok", hosts: [demoHost], hostOf: id => id === demoHost.id ? demoHost : undefined, registry: null, access: null, preferred: () => demoHost, rememberMachine: () => {}, pairing: null, pair: async () => { throw demoDenied(); }, reloadComputers: async () => {}, retryLicense: () => {}, attention: {}, activity: [], reasonOf: () => undefined, titleOf: () => undefined, rememberTitles: () => {}, subscribe: () => () => {}, tick: 0 }}>{children}</Context.Provider>;
   return <LiveMachinesProvider key={account.session?.user.id ?? "signed-out"} active={active}>{children}</LiveMachinesProvider>;
 }
 
@@ -142,7 +126,6 @@ function LiveMachinesProvider({ children, active }: { children: ReactNode; activ
   }, []);
   const [last, setLast] = useState<string | null>(null);
   const listeners = useRef(new Set<Listener>());
-  const openTask = useRef<string | null>(null);
   const titles = useRef(new Map<string, string>());
 
   const signedInAs = account.session?.user.id;
@@ -155,9 +138,6 @@ function LiveMachinesProvider({ children, active }: { children: ReactNode; activ
       setPairingLoaded(true);
     });
     void store.get(LAST).then(setLast);
-    if (Platform.OS === "android" && Notifications) {
-      void Notifications.setNotificationChannelAsync(CHANNEL, { name: t("notify.channel"), importance: Notifications.AndroidImportance.HIGH });
-    }
   }, [active]);
 
   // La lista se relee sola mientras el plano de control no la tenga (404/501) o no conteste (`reload.ts`).
@@ -308,14 +288,7 @@ function LiveMachinesProvider({ children, active }: { children: ReactNode; activ
             for (const notice of notices.take(event)) {
               setActivity((old) => [{ notice, at: Date.now() }, ...old].slice(0, 100));
               const key = `${notice.host}/${notice.session}`;
-              const open = key === openTask.current;
-              const title = titles.current.get(key);
-              const pending = failureReason(host, notice);
-              // La frase espera a la lectura, pero el aviso no se pierde si tarda.
-              const soon = Promise.race([pending, new Promise<string>((resolve) => setTimeout(() => resolve(""), 3000))]);
-              void soon.then(async (reason) => {
-                if (!open) await announce(notice, title, reason);
-                const sentence = reason || (await pending);
+              void failureReason(host, notice).then((sentence) => {
                 if (sentence) rememberReason(key, sentence);
               });
             }
@@ -375,9 +348,6 @@ function LiveMachinesProvider({ children, active }: { children: ReactNode; activ
     listeners.current.add(listener);
     return () => void listeners.current.delete(listener);
   }, []);
-  const setOpenTask = useCallback((key: string | null) => {
-    openTask.current = key;
-  }, []);
   const rememberTitles = useCallback((entries: [string, string][]) => {
     for (const [key, title] of entries) titles.current.set(key, title);
   }, []);
@@ -413,11 +383,10 @@ function LiveMachinesProvider({ children, active }: { children: ReactNode; activ
       reasonOf,
       titleOf,
       rememberTitles,
-      setOpenTask,
       subscribe,
       tick,
     }),
-    [account.ready, pairingLoaded, signedIn, fleet, machinesFleet, computers, fleetState, retryLicense, hosts, hostOf, registry, access, preferred, rememberMachine, pairing, pair, reloadComputers, attention, activity, reasonOf, titleOf, rememberTitles, setOpenTask, subscribe, tick],
+    [account.ready, pairingLoaded, signedIn, fleet, machinesFleet, computers, fleetState, retryLicense, hosts, hostOf, registry, access, preferred, rememberMachine, pairing, pair, reloadComputers, attention, activity, reasonOf, titleOf, rememberTitles, subscribe, tick],
   );
   return <Context.Provider value={value}>{children}</Context.Provider>;
 }
