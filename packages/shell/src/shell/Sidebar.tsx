@@ -104,7 +104,7 @@ export default function Sidebar(props: SidebarProps) {
   const tareas = createTareasDelRiel(props);
   const { todas, grupos, hayCarpetasVacias } = tareas;
   const dock = createDockDelRiel(props, tareas);
-  const { FilaDeClon, Grupo } = createFilas(props, tareas, { setDesplegado, setCreatingAgentIn, iconOf: dock.iconoDe });
+  const { FilaDeClon, Grupo } = createFilas(props, tareas, { setDesplegado, setCreatingAgentIn });
   const seccionesVisibles = createMemo(() => resolvedRailSections().filter((section) => section.visible));
 
   const sesionesCargadas = () =>

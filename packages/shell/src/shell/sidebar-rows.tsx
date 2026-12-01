@@ -8,7 +8,6 @@ import type { Project } from "../../../ui/src/lib/model";
 import { sharedLazy } from "../../../ui/src/lib/sharedLazy";
 import { cn } from "../../../ui/src/lib/utils";
 import { type ClonEnCurso, faseDeClon } from "../../../features/projects/src/screens/AddWorkdir";
-import { AgentAvatar } from "../../../features/projects/src/screens/AgentAvatar";
 import type { ModelChoices } from "../../../features/projects/src/screens/NewAgent";
 import type { CreateFreeRouterConsent } from "../../../ui/src/lib/freeRouterConsent.ts";
 import Sessions, { type SessionRow } from "../../../features/projects/src/screens/Sessions";
@@ -106,8 +105,6 @@ export function createFilas(
   riel: {
     setDesplegado: Setter<boolean>;
     setCreatingAgentIn: Setter<{ id: string; name: string } | null>;
-    /** La cara del agente: el `body` de su perfil y el paquete que lo instaló (`null` si es propio). */
-    iconOf?: (name: string) => string | null | undefined;
   },
 ) {
   const { cerrados, setCerrados, alternarGrupo, carpetaDe, nombreDe, relacionadas, nombreDeMaquina } = tareas;
@@ -265,9 +262,6 @@ export function createFilas(
                       </Pressable>
                     ) : undefined}
                   >
-                    <Show when={g().kind === "agent" && g().key}>
-                      <AgentAvatar name={g().key} icon={riel.iconOf?.(g().key)} status="asleep" size={14} />
-                    </Show>
                     <span class="min-w-0 truncate">{titulo()}</span>
                   </Rotulo>
                 </div>

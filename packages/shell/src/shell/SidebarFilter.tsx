@@ -3,36 +3,29 @@ import ListFilter from "lucide-solid/icons/list-filter";
 import { For, type JSX, Show } from "solid-js";
 import { t } from "../../../ui/src/lib/i18n";
 import {
-  type SidebarGrouping,
   type SidebarView,
   DEFAULT_SIDEBAR_VIEW,
+  GROUPINGS,
   SORTS,
   groupingLabel,
   nonDefaultCount,
-  sameAgent,
   sortLabel,
 } from "../../../ui/src/lib/sidebarView";
 import { cn } from "../../../ui/src/lib/utils";
 import { ITEM_DE_MENU, Popover, PopoverContent, PopoverTrigger } from "../../../ui/src/Popover";
-import { AgentAvatar } from "../../../features/projects/src/screens/AgentAvatar";
 import { FolderSquare } from "../../../features/projects/src/screens/FolderChip";
 import { Pressable } from "../../../ui/src/Pressable";
 
 type SidebarFilterFolder = { id: string; name: string; count: number };
-/** `installed` falso: ya no está instalado, pero tiene tareas. */
-type SidebarFilterAgent = { name: string; installed: boolean; icon?: string | null };
 
 export type SidebarFilterProps = {
   view: SidebarView;
   onChange: (view: SidebarView) => void;
   /** Solo las carpetas que tienen tareas. */
   folders: SidebarFilterFolder[];
-  agents: SidebarFilterAgent[];
   /** Con una sola máquina, «Por máquina» haría un solo grupo: no se ofrece. */
   machines?: boolean;
 };
-
-const GROUPINGS: SidebarGrouping[] = ["none", "folder", "status", "agent", "machine"];
 
 const renglon = cn(ITEM_DE_MENU, "grid grid-cols-[14px_minmax(0,1fr)_auto] items-center gap-2 py-1");
 const titulo = "flex items-center px-2 pt-1.5 pb-0.5 text-caption font-medium text-neutral-500";
@@ -78,7 +71,7 @@ function Opcion(props: {
   );
 }
 
-/** Las secciones de «Filtrar y agrupar»: carpetas, agente, agrupar y ordenar. */
+/** Las secciones de «Filtrar y agrupar»: carpetas, agrupar y ordenar. */
 function SidebarFilterSections(props: SidebarFilterProps) {
   const set = (patch: Partial<SidebarView>) => props.onChange({ ...props.view, ...patch });
   const total = () => props.folders.reduce((sum, f) => sum + f.count, 0);
@@ -114,29 +107,6 @@ function SidebarFilterSections(props: SidebarFilterProps) {
           )}
         </For>
       </div>
-
-      <Show when={props.agents.length > 0}>
-        <span class="my-1 h-px bg-border" />
-        <div role="group" aria-label={t("shell.sidebar.view.agent")} class="grid gap-0.5">
-          <div class={titulo}>{t("shell.sidebar.view.agent")}</div>
-          <Opcion role="menuitemradio" on={props.view.agent === null} onSelect={() => set({ agent: null })}>
-            {t("shell.sidebar.view.all_agents")}
-          </Opcion>
-          <For each={props.agents}>
-            {(a) => (
-              <Opcion
-                role="menuitemradio"
-                on={sameAgent(props.view.agent, a.name)}
-                onSelect={() => set({ agent: a.name })}
-                aside={a.installed ? undefined : t("shell.sidebar.view.agent_uninstalled")}
-              >
-                <AgentAvatar name={a.name} icon={a.icon} status="asleep" size={14} />
-                <span class="truncate">{a.name}</span>
-              </Opcion>
-            )}
-          </For>
-        </div>
-      </Show>
 
       <span class="my-1 h-px bg-border" />
       <div role="group" aria-label={t("shell.sidebar.view.group")} class="grid gap-0.5">

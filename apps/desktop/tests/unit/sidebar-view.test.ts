@@ -90,10 +90,6 @@ test("grouping keeps only non-empty groups; finished tasks stay in theirs", () =
   assert.deepEqual(byStatus.map((g) => g.key), ["unknown"]);
   assert.deepEqual(ids(byStatus[0].tasks), ["d", "a", "b", "c", "e"]);
   assert.equal(groupLabel(byStatus[0], (id) => id), "Desconocido");
-
-  const byAgent = applySidebarView(tasks, view({ group: "agent" }), idle);
-  assert.deepEqual(byAgent.map((g) => g.key), ["ada", "bob", ""]);
-  assert.deepEqual(ids(byAgent[2].tasks), ["d", "b", "e"]);
 });
 
 test("the view survives a restart and bad data falls back to the default", () => {
@@ -105,9 +101,11 @@ test("the view survives a restart and bad data falls back to the default", () =>
   assert.deepEqual(loadSidebarView(key), chosen);
   store.set("harness.layout.sidebar.view.w.s1", "{broken");
   assert.deepEqual(loadSidebarView(key), DEFAULT_SIDEBAR_VIEW);
-  // Una vista guardada con la densidad que ya no existe la pierde sin perder lo demás.
+  // Una vista guardada con la densidad o agrupación por agente que ya no existen vuelve al defecto sin perder lo demás.
   store.set("harness.layout.sidebar.view.w.s1", JSON.stringify({ folders: ["a", 3, "a"], agent: 7, group: "size", density: "compact" }));
   assert.deepEqual(loadSidebarView(key), view({ folders: ["a"] }));
+  store.set("harness.layout.sidebar.view.w.s1", JSON.stringify({ folders: ["a"], group: "agent", sort: "recent" }));
+  assert.deepEqual(loadSidebarView(key), view({ folders: ["a"], group: DEFAULT_SIDEBAR_VIEW.group, sort: "recent" }));
 });
 
 test("a change from the Customize button reaches the rail on screen without a restart", () => {
@@ -142,7 +140,7 @@ test("the badge counts each setting away from its default", () => {
   assert.equal(nonDefaultCount(view({ group: "folder" })), 0);
   assert.equal(nonDefaultCount(view({ group: "none" })), 1);
   assert.equal(nonDefaultCount(view({ folders: ["a", "b"] })), 1);
-  assert.equal(nonDefaultCount(view({ folders: ["a"], agent: "ada", group: "agent" })), 3);
+  assert.equal(nonDefaultCount(view({ folders: ["a"], agent: "ada", group: "status" })), 3);
 });
 
 test("the scope line says what is shown, in the app language", () => {
@@ -155,6 +153,6 @@ test("the scope line says what is shown, in the app language", () => {
   assert.equal(groupLabel({ kind: "folder", key: "", tasks: [] }, name), "Sin carpeta");
   assert.equal(groupLabel({ kind: "section", key: "active", tasks: [] }, name), "Tareas");
   elegirLengua("en");
-  assert.equal(scopeLabel(view({ group: "agent" }), name), "All folders · by agent");
+  assert.equal(scopeLabel(view({ group: "machine" }), name), "All folders · by machine");
   elegirLengua("es");
 });

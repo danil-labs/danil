@@ -1,4 +1,4 @@
-import { dockStatusText, orderDockAgents } from "@terminus/tasks";
+import { dockStatusText, orderDockAgents, sameAgent } from "@terminus/tasks";
 import { router } from "expo-router";
 import { useState } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
@@ -60,7 +60,7 @@ export default function Agents() {
                 hitSlop={8}
                 onPress={(e) => {
                   e.stopPropagation?.();
-                  setView({ ...view, agent: agent.name });
+                  setView({ ...view, agent: sameAgent(view.agent, agent.name) ? null : agent.name });
                   router.back();
                 }}
               >
