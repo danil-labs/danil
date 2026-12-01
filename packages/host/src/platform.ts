@@ -10,6 +10,7 @@ import { createRoot, createSignal, type JSX } from "solid-js";
 import type { AccountProfileSource } from "../../ui/src/lib/account-profile";
 import type { Account } from "../../features/settings/src/queries/accounts-store";
 import type { WorkspaceAssetsSource } from "../../platform-client/src/workspace-assets";
+import type { WorkspaceProjectsSource } from "../../platform-client/src/workspace-projects";
 
 /** Una cuenta agrupada (web y escritorio): las máquinas donde tiene sesión (`@terminus/fleet`, `merge.ts`). */
 export type AccountMachinesProps = {
@@ -91,6 +92,8 @@ export type Capabilities = import("../../session/src/group-account").GroupAccoun
   personalAccount?: { isPersonal: () => Promise<boolean>; plan?: () => JSX.Element };
   /** El logo y el fondo de los workspaces leídos y cambiados en la cuenta con la sesión (la web). */
   accountAssets?: WorkspaceAssetsSource;
+  /** Proyectos por usuario (`/v1/workspaces/:id/projects*`) y asignaciones de tareas. */
+  accountProjects?: WorkspaceProjectsSource;
   /** Botón extra al lado de la búsqueda de la barra lateral (en la web, volver a Danil Agents). */
   sidebarExtra?: () => JSX.Element;
   machineName?: (id: string) => string;

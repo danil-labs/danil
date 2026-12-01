@@ -31,8 +31,17 @@ import ControlesDeVentana from "../shell/WindowControls";
 import { flattenTasks } from "../shell/sidebarTasks";
 import { createFreeRouterConsent } from "./chatSlots";
 import { MachinesLicense, Onboarding } from "./lazy-screens";
-import { Show, Suspense, createEffect, type Accessor, type JSX, type Setter } from "solid-js";
+import { Show, Suspense, createEffect, createMemo, createSignal, type Accessor, type JSX, type Setter } from "solid-js";
 import { INBOX_PLUGIN_ID, inboxPlugin } from "../shell/inbox-plugin";
+import type { CreateWorkspaceProjectInput, WorkspaceProjectItem } from "../shell/ProjectsSection";
+import WorkspaceProjectView, { type ProjectTaskEntry } from "../shell/WorkspaceProjectView";
+import type { WorkspaceProjectRecord } from "../../../platform-client/src/workspace-projects";
+import { sessionRailState } from "../shell/session-groups";
+
+const bareTaskRef = (id: string) => {
+  const tilde = id.indexOf("~");
+  return tilde >= 0 ? id.slice(tilde + 1) : id;
+};
 
 
 /** Lo que el bloque usaba del cuerpo de App. */
@@ -92,6 +101,138 @@ export type ColumnasDePrincipalDeps = {
 
 export function createColumnasDePrincipal(deps: ColumnasDePrincipalDeps) {
   const { activeView, Conversacion, abrirLlevarCarpeta, abrirProyecto, abrirSesion, abrirTraer, agent, agents, alta, arrastrando, arrastrarTarea, attention, borrarProyecto, buscando, clonEnCurso, consumo, deleteTask, enCache, enLaMaquinaDelGrupo, etaparSesion, fijarSesion, hablandoCon, hablarConEncargado, loadingWorkspace, modelosParaAgentes, moverSesion, nuevaSesion, openAgentProfile, permissions, project, projectList, proyectoAbierto, proyectosDelRiel, renombrarProyecto, renombrarSesion, sesiones, sesionesDelRiel, sessionId, setAlta, setAnadiendoCarpeta, setBuscando, setInicioDeCarpeta, setInput, setSettings, settings, sidebar, taskDrag, viewerDrawer, vivas, workspaceActivo, workspaceActual } = deps;
+
+  const [rawWorkspaceProjects, setRawWorkspaceProjects] = createSignal<WorkspaceProjectRecord[]>([]);
+  const [taskProjectMap, setTaskProjectMap] = createSignal<Record<string, string>>({});
+  const [selectedWorkspaceProjectId, setSelectedWorkspaceProjectId] = createSignal<string | null>(null);
+  const [pendingProjectForNewTask, setPendingProjectForNewTask] = createSignal<string | null>(null);
+  let lastSeenSessionId: string | null = null;
+
+  createEffect(() => {
+    const ws = workspaceActivo();
+    const source = capabilities().accountProjects;
+    // Re-read once Desk session contexts finish loading.
+    const _sessionGroupsCount = sessionRailState()?.groups()?.length ?? 0;
+    void _sessionGroupsCount;
+    setSelectedWorkspaceProjectId(null);
+    setPendingProjectForNewTask(null);
+    if (!ws || !source) {
+      setRawWorkspaceProjects([]);
+      setTaskProjectMap({});
+      return;
+    }
+    let cancelled = false;
+    void source.read(ws).then((snapshot) => {
+      if (cancelled || workspaceActivo() !== ws) return;
+      if (!snapshot) {
+        setRawWorkspaceProjects([]);
+        setTaskProjectMap({});
+        return;
+      }
+      setRawWorkspaceProjects(snapshot.projects);
+      setTaskProjectMap(snapshot.taskProjects);
+    });
+    return () => {
+      cancelled = true;
+    };
+  });
+
+  // Auto-assign a newly created task when initiated from a Project view.
+  createEffect(() => {
+    const sid = sessionId();
+    const pendingProject = pendingProjectForNewTask();
+    if (sid && sid !== lastSeenSessionId && pendingProject) {
+      const ws = workspaceActivo();
+      const source = capabilities().accountProjects;
+      const ref = bareTaskRef(sid);
+      setPendingProjectForNewTask(null);
+      setTaskProjectMap((prev) => ({ ...prev, [ref]: pendingProject }));
+      if (ws && source) {
+        void source.assignTask(ws, ref, pendingProject);
+      }
+    }
+    lastSeenSessionId = sid;
+  });
+
+  const activeProjectIds = createMemo(() => new Set(rawWorkspaceProjects().map((p) => p.id)));
+
+  const projectOfRow = (row: SessionRow): string | null => {
+    const map = taskProjectMap();
+    const pid = map[row.id] ?? map[bareTaskRef(row.id)] ?? null;
+    return pid && activeProjectIds().has(pid) ? pid : null;
+  };
+
+  const standaloneSesionesDelRiel = createMemo(() => {
+    const source = sesionesDelRiel();
+    if (rawWorkspaceProjects().length === 0) return source;
+    const out: Record<string, SessionRow[]> = {};
+    for (const [folderId, rows] of Object.entries(source)) {
+      out[folderId] = rows.filter((row) => projectOfRow(row) === null);
+    }
+    return out;
+  });
+
+  const taskEntriesByProject = createMemo(() => {
+    const folderNames = new Map(projectList().map((f) => [f.id, f.name]));
+    const byProject = new Map<string, ProjectTaskEntry[]>();
+    const standalone: ProjectTaskEntry[] = [];
+    for (const [folderId, rows] of Object.entries(sesionesDelRiel())) {
+      const folderName = folderId ? folderNames.get(folderId) ?? null : null;
+      for (const row of rows) {
+        const pid = projectOfRow(row);
+        const entry: ProjectTaskEntry = { folderId, folderName, row, taskRef: bareTaskRef(row.id) };
+        if (pid) {
+          const list = byProject.get(pid);
+          if (list) list.push(entry);
+          else byProject.set(pid, [entry]);
+        } else {
+          standalone.push(entry);
+        }
+      }
+    }
+    return { byProject, standalone };
+  });
+
+  const workspaceProjectItems = createMemo<WorkspaceProjectItem[]>(() => {
+    const { byProject } = taskEntriesByProject();
+    return rawWorkspaceProjects().map((p) => ({
+      id: p.id,
+      name: p.name,
+      folderIds: p.folders.map((f) => f.id),
+      botNames: p.bots,
+      taskCount: byProject.get(p.id)?.length ?? 0,
+    }));
+  });
+
+  const selectedWorkspaceProjectItem = createMemo(
+    () => workspaceProjectItems().find((p) => p.id === selectedWorkspaceProjectId()) ?? null,
+  );
+
+  const handleCreateWorkspaceProject = (input: CreateWorkspaceProjectInput) => {
+    const ws = workspaceActivo();
+    const source = capabilities().accountProjects;
+    if (!ws || !source) return;
+    void source.create(ws, input).then((created) => {
+      if (!created || workspaceActivo() !== ws) return;
+      setRawWorkspaceProjects((prev) => [...prev, created]);
+      setSelectedWorkspaceProjectId(created.id);
+    });
+  };
+
+  const handleAssignTaskToProject = (taskRef: string, projectId: string | null) => {
+    const ws = workspaceActivo();
+    const source = capabilities().accountProjects;
+    setTaskProjectMap((prev) => {
+      const next = { ...prev };
+      if (projectId) next[taskRef] = projectId;
+      else delete next[taskRef];
+      return next;
+    });
+    if (ws && source) {
+      void source.assignTask(ws, taskRef, projectId);
+    }
+  };
+
   const ColumnasDePrincipal = () => (
       <Show
         when={!alta()}
@@ -130,7 +271,7 @@ export function createColumnasDePrincipal(deps: ColumnasDePrincipalDeps) {
           onNewTask={(id) => nuevaSesion(id)}
         />
         {/* El velo del marco cubre la columna y el hueco alrededor de la caja: un solo tono también en la esquina. */}
-        <div class="tab-veil window-frame relative flex min-h-0 flex-1 overflow-visible pb-2 pr-2">
+        <div class="tab-veil window-frame relative flex min-h-0 flex-1 overflow-visible py-2 pr-2">
           <WorkspaceColumn
             attention={attention.list()}
             onSettings={(panel) => setSettings(panel ?? "")}
@@ -186,16 +327,20 @@ export function createColumnasDePrincipal(deps: ColumnasDePrincipalDeps) {
             <Sidebar
               projects={proyectosDelRiel()}
               modelos={modelosParaAgentes()} createFreeRouterConsent={createFreeRouterConsent}
-              sessions={sesionesDelRiel()}
+              sessions={standaloneSesionesDelRiel()}
+              workspaceProjects={workspaceProjectItems()}
+              selectedWorkspaceProject={selectedWorkspaceProjectId()}
+              onSelectWorkspaceProject={(id) => setSelectedWorkspaceProjectId((prev) => (prev === id ? null : id))}
+              onCreateWorkspaceProject={handleCreateWorkspaceProject}
               loadingWorkspace={loadingWorkspace()}
               sessionsReady={"" in sesiones() && projectList().every((p) => p.id in sesiones())}
               viewKey={sidebarViewKey(workspaceActivo())}
               workspace={workspaceActivo()}
-              onHablarCon={hablarConEncargado}
-              onAgentProfile={openAgentProfile}
+              onHablarCon={(enProyecto, name) => { setSelectedWorkspaceProjectId(null); hablarConEncargado(enProyecto, name); }}
+              onAgentProfile={(enProyecto, name) => { setSelectedWorkspaceProjectId(null); openAgentProfile(enProyecto, name); }}
               onBringHere={(p, id) => void abrirTraer(p, id)}
               onCarryFolder={machines().length > 1 ? (id, machine) => void abrirLlevarCarpeta(id, machine) : undefined}
-              current={sessionId() ?? activeView.provisionalId()}
+              current={selectedWorkspaceProjectId() ? null : (sessionId() ?? activeView.provisionalId())}
               vivas={(() => {
                 const provisional = activeView.provisionalId();
                 return provisional && !vivas().includes(provisional) ? [...vivas(), provisional] : vivas();
@@ -210,9 +355,10 @@ export function createColumnasDePrincipal(deps: ColumnasDePrincipalDeps) {
               dragFolder={taskDrag.destination()?.folder}
               onDrag={arrastrarTarea}
               onPick={(p, id) => {
+                setSelectedWorkspaceProjectId(null);
                 void abrirSesion(p, id);
               }}
-              onNew={() => nuevaSesion()}
+              onNew={() => { setSelectedWorkspaceProjectId(null); nuevaSesion(); }}
               onAddProject={() => setAnadiendoCarpeta(true)}
               onRenombrarProyecto={(id, name) =>
                 void renombrarProyecto(id, name)
@@ -222,9 +368,9 @@ export function createColumnasDePrincipal(deps: ColumnasDePrincipalDeps) {
               onAbrirClon={() => setAnadiendoCarpeta(true)}
               proyectoAbierto={proyectoAbierto()}
               carpetaDelBorrador={activeView.view().kind === "draft" && !hablandoCon() ? project() || null : null}
-              onAbrirProyecto={(id, machine) => { abrirProyecto(id); enLaMaquinaDelGrupo(machine); }}
+              onAbrirProyecto={(id, machine) => { setSelectedWorkspaceProjectId(null); abrirProyecto(id); enLaMaquinaDelGrupo(machine); }}
               /* El proyecto viaja en el mismo gesto que abre el borrador. */
-              onNuevaTareaEn={(id, machine) => { nuevaSesion(id); enLaMaquinaDelGrupo(machine); }}
+              onNuevaTareaEn={(id, machine) => { setSelectedWorkspaceProjectId(null); nuevaSesion(id); enLaMaquinaDelGrupo(machine); }}
               onDelete={(p, id, members) => deleteTask(p, id, members)}
               onMove={(p, id, a) => void moverSesion(p, id, a)}
               onEtapa={(p, id, etapa) => void etaparSesion(p, id, etapa)}
@@ -241,9 +387,9 @@ export function createColumnasDePrincipal(deps: ColumnasDePrincipalDeps) {
                 setInicioDeCarpeta(mode);
                 setAnadiendoCarpeta(true);
               }}
-              inboxActive={activeView.activePluginId() === INBOX_PLUGIN_ID}
+              inboxActive={!selectedWorkspaceProjectId() && activeView.activePluginId() === INBOX_PLUGIN_ID}
               inboxUnread={attention.of(workspaceActivo()).length}
-              onShowInbox={() => activeView.openPlugin(inboxPlugin())}
+              onShowInbox={() => { setSelectedWorkspaceProjectId(null); activeView.openPlugin(inboxPlugin()); }}
             />
             </div>
             <Show when={!sidebar.colapsado()}>
@@ -262,7 +408,32 @@ export function createColumnasDePrincipal(deps: ColumnasDePrincipalDeps) {
               Las columnas laterales encogen mil veces más rápido, hasta su
               mínimo; un factor menor que 1 aquí dejaría desbordar la fila. */}
           <div class="min-h-0 min-w-0 flex-[1_1_30rem] overflow-hidden work-background" data-conversacion>
-            <Conversacion />
+            <Show
+              when={selectedWorkspaceProjectItem()}
+              fallback={<Conversacion />}
+            >
+              {(selectedProject) => (
+                <WorkspaceProjectView
+                  project={selectedProject()}
+                  folders={projectList()}
+                  tasks={taskEntriesByProject().byProject.get(selectedProject().id) ?? []}
+                  standaloneTasks={taskEntriesByProject().standalone}
+                  liveTaskIds={vivas()}
+                  approvingTaskIds={permissions().map((p) => p.session)}
+                  onOpenTask={(folderId, taskId) => {
+                    setSelectedWorkspaceProjectId(null);
+                    void abrirSesion(folderId, taskId);
+                  }}
+                  onNewTask={(folderId) => {
+                    setPendingProjectForNewTask(selectedProject().id);
+                    setSelectedWorkspaceProjectId(null);
+                    nuevaSesion(folderId);
+                  }}
+                  onAssignTask={(taskRef) => handleAssignTaskToProject(taskRef, selectedProject().id)}
+                  onUnassignTask={(taskRef) => handleAssignTaskToProject(taskRef, null)}
+                />
+              )}
+            </Show>
           </div>
 
           <ViewerDrawer drawer={viewerDrawer} visible={settings() === null && !alta()} />

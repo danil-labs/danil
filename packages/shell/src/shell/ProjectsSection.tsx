@@ -13,6 +13,7 @@ export type WorkspaceProjectItem = {
   name: string;
   folderIds: string[];
   botNames: string[];
+  taskCount?: number;
 };
 
 export type CreateWorkspaceProjectInput = {
@@ -67,9 +68,9 @@ export function ProjectsSection(props: {
                 >
                   <Layers size={14} class="text-neutral-500" aria-hidden="true" />
                   <span>{item.name}</span>
-                  <Show when={item.folderIds.length + item.botNames.length > 0}>
+                  <Show when={(item.taskCount ?? (item.folderIds.length + item.botNames.length)) > 0}>
                     <span class="ui-sidebar-menu-badge text-2xs text-neutral-500 tabular-nums">
-                      {item.folderIds.length + item.botNames.length}
+                      {item.taskCount ?? (item.folderIds.length + item.botNames.length)}
                     </span>
                   </Show>
                 </SidebarMenuButton>

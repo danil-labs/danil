@@ -276,6 +276,13 @@ pub(crate) fn allowed(method: &str, path: &str) -> bool {
         ("GET", ["", "v1", "operations", id]) => opaque_id(id),
         ("PUT" | "DELETE", ["", "v1", "workspaces", "preferences", "added", id]) => opaque_id(id),
         ("GET" | "POST", ["", "v1", "workspaces", id, "spaces"]) => opaque_id(id),
+        ("GET" | "POST", ["", "v1", "workspaces", id, "projects"]) => opaque_id(id),
+        ("PATCH" | "DELETE", ["", "v1", "workspaces", id, "projects", project_id]) => {
+            opaque_id(id) && opaque_id(project_id)
+        }
+        ("PUT", ["", "v1", "workspaces", id, "projects", "tasks", task_ref]) => {
+            opaque_id(id) && opaque_id(task_ref)
+        }
         // El árbol `.agents/` del workspace en la cuenta (`platform/workspace-agents-v1`):
         // Configuración › Agentes lee qué paquetes trae y siembra el de Business.
         ("GET", ["", "v1", "workspaces", id, "agents", "files"]) => opaque_id(id),
