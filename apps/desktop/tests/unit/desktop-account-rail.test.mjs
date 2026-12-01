@@ -17,18 +17,15 @@ const ACME = { context_id: "acme", org: "org_acme", org_name: "Acme", plan: "pro
 const ACME_W = { id: "w", name: "W", account: { org: ACME.org, account_id: "101" } };
 
 /**
- * Desk with workspace `w` of organization Acme open. The spaces its clients share, and their order, come
- * from the organization's catalog (`/v1/workspaces/101/spaces`); `vm` is the table of its machine (`/v1/machines`).
+ * Desk with workspace `w` of organization Acme open; `vm` is the table of its machine (`/v1/machines`).
  */
-async function openOrganization(name, { catalog, vm = null, storage = {}, extra = {} }) {
+async function openOrganization(name, { vm = null, storage = {}, extra = {} }) {
   const f = fleet(vm ? { cmp_vm: { state: "online", table: vm } } : {});
-  let catalogReads = 0;
   const machine = { machine_id: "cmp_vm", name: "Danil VM", state: "running", connection: "connected", kind: "organization", organization_id: ACME.org };
-  const edge = ({ method = "GET", path }) => {
+  const edge = ({ path }) => {
     if (path === "/v1/identity/me") return { status: 200, body: { id: "person", welcome_seen_at: "2026-11-01T00:00:00Z" } };
     if (path === "/v1/workspaces") return { status: 200, body: { items: [{ id: "101", org: ACME.org, name: "W", engine_workspace_id: "w", runs_on: ["personal", "cloud"] }] } };
     if (path === "/v1/workspaces/preferences") return { status: 200, body: { version: 1, added: ["w"] } };
-    if (method === "GET" && path === "/v1/workspaces/101/spaces") { catalogReads++; return { status: 200, body: structuredClone(catalog) }; }
     if (vm && path === "/v1/capabilities") return { status: 200, body: { contract: "mvp-v1", items: [{ name: "machines", version: 1, status: "available" }] } };
     if (vm && path === "/v1/machines") return { status: 200, body: { items: [machine] } };
     if (vm && path === "/v1/machines/cmp_vm/tickets") return { status: 201, body: { ticket: "qa", url: "wss://machines-session.danil.ai/v1/machines/cmp_vm/session", session_expires_at: new Date(Date.now() + 60_000).toISOString() } };
@@ -52,7 +49,7 @@ async function openOrganization(name, { catalog, vm = null, storage = {}, extra 
   doc.querySelector('[data-workspace-tile="w"]').click();
   assert.ok(await until(() => doc.querySelector('[data-workspace-context="acme"][aria-current="true"]')), "the window opens it in its organization");
   const relayCalls = (id, command) => (f.relays[id]?.calls ?? []).filter((c) => c.command === command);
-  return { app, doc, relayCalls, catalogReads: () => catalogReads };
+  return { app, doc, relayCalls };
 }
 
 test("el composer ofrece los modelos autenticados de la máquina seleccionada", async () => {
@@ -78,58 +75,25 @@ test("el composer ofrece los modelos autenticados de la máquina seleccionada", 
 });
 
 
-test("one desktop uses the shared spaces order instead of an old local preference and refreshes on focus", async () => {
-  const spaces = [
-    { id: "a", name: "Alpha", folders: ["p1"], created_at: 1, updated_at: 1 },
-    { id: "b", name: "Beta", folders: ["p1"], created_at: 2, updated_at: 2 },
-  ];
-  const catalog = { version: 1, spaces: spaces.map(({ id, name, folders }) => ({ id, name, folders })), order: ["a", "b"], task_spaces: {} };
-  const { app, doc, catalogReads } = await openOrganization("desktop-account-space-order", {
-    catalog, extra: { list_spaces: spaces },
-    storage: { "harness.layout.spaces.order.w": '["b","a"]' },
-  });
-  // The spaces are listed in the strip's space menu, which opens on click.
-  const ids = () => {
-    if (!doc.querySelector("[data-space-list]")) doc.querySelector("[data-title-bar] [data-space-menu]")?.click();
-    return [...doc.querySelectorAll("[data-space-list] [data-space]")].map(node => node.getAttribute("data-space"));
-  };
-  assert.ok(await until(() => ids().join(",") === "a,b"), "the organization's order wins over an old local order with only this machine");
-  assert.ok(catalogReads() > 0, "the shared order comes from the organization's catalog");
-  catalog.order = ["b", "a"];
-  catalog.version = 2;
-  const reads = catalogReads();
-  app.w.dispatchEvent(new app.w.Event("focus"));
-  assert.ok(await until(() => ids().join(",") === "b,a"), "an order changed on another client reaches the open window");
-  assert.ok(catalogReads() > reads, "focus reads the catalog again");
-  assert.deepEqual(app.failures, []);
-});
-
-for (const folder of ["", "p1"]) test(`remote row in folder ${JSON.stringify(folder)} stays open across a delayed load in another machine's space`, async () => {
-  const a = { id: "sa", name: "QA A", folders: ["p1"], created_at: 1, updated_at: 1 };
-  const b = { id: "sb", name: "QA B", folders: ["p1"], created_at: 2, updated_at: 2 };
-  const catalog = { version: 1, spaces: [a, b].map(({ id, name, folders }) => ({ id, name, folders })), order: ["sa", "sb"], task_spaces: {} };
-  const { app, doc, relayCalls } = await openOrganization(`remote-row-spaces-${folder || "root"}`, {
-    catalog,
-    extra: { list_spaces: [a, b], list_live_sessions: ({ project: p }) => p === "p1" ? [{ ...row("local", "Local A"), space: "sa" }] : [] },
+for (const folder of ["", "p1"]) test(`remote row in folder ${JSON.stringify(folder)} stays open across a delayed load`, async () => {
+  const { app, doc, relayCalls } = await openOrganization(`remote-row-${folder || "root"}`, {
+    extra: { list_live_sessions: ({ project: p }) => p === "p1" ? [{ ...row("local", "Local A") }] : [] },
     vm: remote("Remote", "Remote B", {
-      list_live_sessions: ({ project: p }) => p === folder ? [{ ...row("t1", "Remote B"), turns: 1, space: "sb" }] : [],
+      list_live_sessions: ({ project: p }) => p === folder ? [{ ...row("t1", "Remote B"), turns: 1 }] : [],
       load_session: async ({ id }) => {
         await sleep(150);
         return { ...engine.load_session({ id }), turns: [{ role: "assistant", text: "Remote transcript B" }] };
       },
     }),
   });
-  doc.querySelector("[data-title-bar] [data-space-menu]").click();
-  assert.ok(await until(() => doc.querySelector('[data-space-list] [data-space="sb"]')), "the space menu lists the organization's space");
-  doc.querySelector('[data-space-list] [data-space="sb"]').click();
-  assert.ok(await until(() => doc.querySelector('[data-sesion="cmp_vm~t1"]')), "the other machine's task is in that space");
+  assert.ok(await until(() => doc.querySelector('[data-sesion="cmp_vm~t1"]')), "the rail lists the remote task");
   const target = doc.querySelector('[data-sesion="cmp_vm~t1"]');
   target.dispatchEvent(new app.w.PointerEvent("pointerdown", { bubbles: true, button: 0, pointerType: "mouse", clientX: 100, clientY: 100 }));
   target.dispatchEvent(new app.w.PointerEvent("pointerup", { bubbles: true, button: 0, pointerType: "mouse", clientX: 100, clientY: 100 }));
   target.click();
   await sleep(800);
   assert.equal(relayCalls("cmp_vm", "load_session").length, 1);
-  assert.ok(doc.querySelector('[data-preview-header]'), "the temporary tab remains");
+  assert.equal(doc.querySelector('[data-sesion="cmp_vm~t1"]')?.getAttribute("aria-current"), "true", "the remote task remains selected");
   assert.ok(doc.body.textContent.includes("Remote transcript B"), "the loaded conversation remains visible");
   assert.deepEqual(app.failures, []);
   app.w.close();
@@ -159,39 +123,6 @@ test("el composer pide proyectos y ramas a la máquina elegida", async () => {
   assert.deepEqual(app.failures, []);
 });
 
-// With a single window there is no edge to split on: a drop near an edge opens in the window too.
-for (const [name, x, y, cells] of [["center", 500, 400, 1], ["right", 950, 400, 1], ["down", 500, 750, 1]]) {
-  test(`rail task drops into ${name} without opening on pointerdown and keeps remote identity`, async () => {
-    const { app, doc, relayCalls } = await open(`rail-drop-${name}`, {
-      computers: [HOME, { ...VM, state: "online" }],
-      relays: { cmp_vm: { state: "online", table: remote("Remote", "Remote drag") } },
-    });
-    try {
-      const target = doc.querySelector('[data-sesion="cmp_vm~t1"]');
-      assert.ok(target);
-      const panel = doc.querySelector('[data-ventana]:not([data-tira])');
-      assert.ok(panel);
-      panel.getBoundingClientRect = () => ({ left: 0, top: 0, right: 1000, bottom: 800, width: 1000, height: 800 });
-      doc.elementFromPoint = () => panel;
-      const pointer = (type, px, py, buttons = 1) => new app.w.PointerEvent(type, {
-        bubbles: true, button: 0, buttons, pointerId: 1, isPrimary: true, clientX: px, clientY: py,
-      });
-      target.dispatchEvent(pointer("pointerdown", 100, 100));
-      assert.equal(relayCalls("cmp_vm", "load_session").length, 0);
-      app.w.dispatchEvent(pointer("pointermove", x, y));
-      app.w.dispatchEvent(pointer("pointerup", x, y, 0));
-      await sleep(700);
-      assert.equal(relayCalls("cmp_vm", "load_session").length, 1);
-      assert.equal(doc.querySelectorAll('[data-preview-header]').length, 0, "the dropped task is retained");
-      const sites = new Set([...doc.querySelectorAll('[data-tira]')].map(el => el.dataset.ventana));
-      assert.equal(sites.size, cells);
-      assert.deepEqual(app.failures, []);
-    } finally {
-      app.w.close();
-    }
-  });
-}
-
 test("rail drag cancels with Escape and preserves a subsequent normal click", async () => {
   const { app, doc, relayCalls } = await open("rail-drag-cancel", {
     computers: [HOME, { ...VM, state: "online" }],
@@ -199,7 +130,7 @@ test("rail drag cancels with Escape and preserves a subsequent normal click", as
   });
   try {
     const target = doc.querySelector('[data-sesion="cmp_vm~t1"]');
-    const panel = doc.querySelector('[data-ventana]:not([data-tira])');
+    const panel = doc.querySelector("[data-conversacion]");
     doc.elementFromPoint = () => panel;
     const pointer = (type, x, buttons = 1) => new app.w.PointerEvent(type, {
       bubbles: true, button: 0, buttons, pointerId: 7, isPrimary: true, clientX: x, clientY: 100,
@@ -216,7 +147,7 @@ test("rail drag cancels with Escape and preserves a subsequent normal click", as
     target.click();
     await sleep(700);
     assert.equal(relayCalls("cmp_vm", "load_session").length, 1);
-    assert.ok(doc.querySelector('[data-preview-header]'), "normal click still opens a preview");
+    assert.equal(doc.querySelector('[data-sesion="cmp_vm~t1"]')?.getAttribute("aria-current"), "true", "normal click still opens the task");
     assert.deepEqual(app.failures, []);
   } finally {
     app.w.close();
@@ -247,34 +178,6 @@ test("rail folder drops still move the task on its own machine without opening a
     assert.equal(moves[0].args.to, "p2");
     assert.equal(relayCalls("cmp_vm", "load_session").length, 0);
     assert.equal(doc.querySelectorAll('[role="tab"]').length, 0);
-    assert.deepEqual(app.failures, []);
-  } finally {
-    app.w.close();
-  }
-});
-
-test("dragging an existing task preview retains that same tab", async () => {
-  const { app, doc, relayCalls } = await open("rail-preview-drop", {
-    computers: [HOME, { ...VM, state: "online" }],
-    relays: { cmp_vm: { state: "online", table: remote("Remote", "Remote preview") } },
-  });
-  try {
-    doc.querySelector('[data-sesion="cmp_vm~t1"]').click();
-    await sleep(700);
-    assert.ok(doc.querySelector('[data-preview-header]'));
-    const target = doc.querySelector('[data-sesion="cmp_vm~t1"]');
-    const panel = doc.querySelector('[data-ventana]:not([data-tira])');
-    doc.elementFromPoint = () => panel;
-    const pointer = (type, x, buttons = 1) => new app.w.PointerEvent(type, {
-      bubbles: true, button: 0, buttons, pointerId: 3, isPrimary: true, clientX: x, clientY: 100,
-    });
-    target.dispatchEvent(pointer("pointerdown", 100));
-    app.w.dispatchEvent(pointer("pointermove", 500));
-    app.w.dispatchEvent(pointer("pointerup", 500, 0));
-    await sleep(100);
-    assert.equal(doc.querySelectorAll('[data-preview-header]').length, 0);
-    assert.equal(doc.querySelectorAll('[role="tab"]').length, 1);
-    assert.ok(relayCalls("cmp_vm", "load_session").every(call => call.args.id === "t1"));
     assert.deepEqual(app.failures, []);
   } finally {
     app.w.close();

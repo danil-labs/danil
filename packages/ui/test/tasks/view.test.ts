@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { DEFAULT_SIDEBAR_VIEW, GROUPINGS, agentOptions, applySidebarView, groupKey, groupLabel, sanitizeSidebarView } from "../../src/lib/tasks/index.ts";
+import { DEFAULT_SIDEBAR_VIEW, GROUPINGS, agentOptions, applySidebarView, groupKey, groupLabel, groupingLabel, providerDisplayLabel, sanitizeSidebarView, scopeLabel } from "../../src/lib/tasks/index.ts";
 
 const task = (id: string, agent: string | null, extra: object = {}) => ({ id, agent, esperando: false, ...extra });
 const ctx = { live: [], approving: [] };
@@ -21,12 +21,79 @@ test("el mismo agente con otra mayúscula sale una vez, como se llama el instala
   ]);
 });
 
-test("filtrar por agente no distingue mayúsculas y agrupar por agente ya no se ofrece", () => {
-  const tasks = [task("t1", "Cottonmouth"), task("t2", "cottonmouth"), task("t3", "bill")];
+test("agrupar por Danil Bot junta mayúsculas, pone Sin Danil Bot al final y formatea rótulos ES/EN", () => {
+  assert.deepEqual([...GROUPINGS], ["none", "folder", "status", "agent", "provider", "machine"]);
+  assert.equal(sanitizeSidebarView({ group: "agent" }).group, "agent");
+  const tasks = [
+    task("t1", "Cottonmouth"),
+    task("t2", null),
+    task("t3", "cottonmouth"),
+    task("t4", "  bill  "),
+    task("t5", "   "),
+  ];
   const filtered = applySidebarView(tasks, { ...DEFAULT_SIDEBAR_VIEW, agent: "cottonmouth" }, ctx);
-  assert.deepEqual(filtered[0].tasks.map((t) => t.id), ["t1", "t2"]);
-  assert.equal((GROUPINGS as readonly string[]).includes("agent"), false);
-  assert.equal(sanitizeSidebarView({ group: "agent" }).group, DEFAULT_SIDEBAR_VIEW.group);
+  assert.deepEqual(filtered[0].tasks.map((t) => t.id), ["t1", "t3"]);
+
+  const grouped = applySidebarView(tasks, { ...DEFAULT_SIDEBAR_VIEW, group: "agent" }, ctx);
+  assert.deepEqual(
+    grouped.map((g) => [g.kind, g.key, g.tasks.map((t) => t.id)]),
+    [
+      ["agent", "Cottonmouth", ["t1", "t3"]],
+      ["agent", "bill", ["t4"]],
+      ["agent", "", ["t2", "t5"]],
+    ],
+  );
+  assert.equal(groupingLabel("es", "agent"), "Por Danil Bot");
+  assert.equal(groupingLabel("en", "agent"), "By Danil Bot");
+  assert.equal(scopeLabel("es", { ...DEFAULT_SIDEBAR_VIEW, group: "agent" }, (id) => id), "Todas las carpetas · por Danil Bot");
+  assert.equal(scopeLabel("en", { ...DEFAULT_SIDEBAR_VIEW, group: "agent" }, (id) => id), "All folders · by Danil Bot");
+  assert.equal(groupLabel("es", grouped[0], (id) => id, (id) => id, (n) => (n === "Cottonmouth" ? "O-Ren" : n)), "O-Ren");
+  assert.equal(groupLabel("es", grouped[1], (id) => id), "bill");
+  assert.equal(groupLabel("es", grouped[2], (id) => id), "Sin Danil Bot");
+  assert.equal(groupLabel("en", grouped[2], (id) => id), "No Danil Bot");
+  assert.equal(groupKey(grouped[0]), "agent:Cottonmouth");
+});
+
+test("agrupar por proveedor IA normaliza ids, pone Sin proveedor IA al final y formatea nombres conocidos", () => {
+  assert.equal(sanitizeSidebarView({ group: "provider" }).group, "provider");
+  const tasks = [
+    task("t1", null, { provider: "Claude" }),
+    task("t2", null, { provider: "" }),
+    task("t3", null, { provider: "codex" }),
+    task("t4", null, { provider: "claude" }),
+    task("t5", null, { provider: "free-router-opencode" }),
+    task("t6", null, { provider: "antigravity" }),
+    task("t7", null, { provider: "grok" }),
+    task("t8", null, { provider: "opencode" }),
+    task("t9", null, { provider: "custom-llm" }),
+    task("t10", null),
+  ];
+  const grouped = applySidebarView(tasks, { ...DEFAULT_SIDEBAR_VIEW, group: "provider" }, ctx);
+  assert.deepEqual(
+    grouped.map((g) => [g.kind, g.key, g.tasks.map((t) => t.id)]),
+    [
+      ["provider", "claude", ["t1", "t4"]],
+      ["provider", "codex", ["t3"]],
+      ["provider", "free-router-opencode", ["t5"]],
+      ["provider", "antigravity", ["t6"]],
+      ["provider", "grok", ["t7"]],
+      ["provider", "opencode", ["t8"]],
+      ["provider", "custom-llm", ["t9"]],
+      ["provider", "", ["t2", "t10"]],
+    ],
+  );
+  assert.equal(groupingLabel("es", "provider"), "Por proveedor IA");
+  assert.equal(groupingLabel("en", "provider"), "By AI provider");
+  assert.equal(scopeLabel("es", { ...DEFAULT_SIDEBAR_VIEW, group: "provider" }, (id) => id), "Todas las carpetas · por proveedor IA");
+  assert.equal(scopeLabel("en", { ...DEFAULT_SIDEBAR_VIEW, group: "provider" }, (id) => id), "All folders · by AI provider");
+  assert.deepEqual(
+    grouped.map((g) => groupLabel("es", g, (id) => id)),
+    ["Claude Code", "Codex", "Free Router · OpenCode", "Antigravity", "Grok", "OpenCode", "custom-llm", "Sin proveedor IA"],
+  );
+  assert.equal(groupLabel("en", grouped[grouped.length - 1], (id) => id), "No AI provider");
+  assert.equal(providerDisplayLabel("claude"), "Claude Code");
+  assert.equal(providerDisplayLabel("unknown-provider"), "unknown-provider");
+  assert.equal(groupKey(grouped[0]), "provider:claude");
 });
 
 test("por máquina, la de la ventana primero y las demás por su tarea más nueva", () => {

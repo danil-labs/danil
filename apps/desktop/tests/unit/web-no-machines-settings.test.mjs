@@ -72,7 +72,12 @@ test("web boots cleanly with 0 machines, every Settings entry renders without er
   assert.equal(doc.querySelector("[data-toast-error]"), null, "no error toast on 0 machines");
   assert.equal(doc.querySelector("[data-material-status]"), null, "no material error banner on 0 machines");
   assert.equal(doc.body.textContent.includes("Conectar una cuenta"), false, "composer does not suggest connecting an AI account without a machine");
-  assert.ok(doc.querySelector("[data-composer-no-machines]").textContent.includes("Descargar Danil Desk"), "Free plan offers downloading Danil Desk");
+  const noMachinesBanner = doc.querySelector("[data-composer-no-machines]");
+  assert.ok(noMachinesBanner.textContent.includes("Sin máquina conectada"), "composer shows the no-machines status label");
+  assert.equal(noMachinesBanner.querySelectorAll("button").length, 0, "composer does not render CTA buttons when no machine is connected");
+  assert.equal(noMachinesBanner.textContent.includes("Descargar Danil Desk"), false, "composer omits Download Danil Desk CTA");
+  assert.equal(noMachinesBanner.textContent.includes("Ver planes"), false, "composer omits View plans CTA");
+  assert.equal(noMachinesBanner.textContent.includes("Gestionar plan"), false, "composer omits Manage plan CTA");
 
   const settingsButton = doc.querySelector('button[aria-label="Configuración"]');
   assert.ok(settingsButton, "settings trigger exists");

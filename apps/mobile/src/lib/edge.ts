@@ -30,7 +30,16 @@ import {
 import type { WorkspaceAgentsSend } from "../../../../packages/platform-client/src/workspace-agents.ts";
 import { type EdgeSessionSet, sessionSetOf } from "./edge-sessions.ts";
 import { uploadWorkspaceOf, type UploadSend } from "../../../../packages/platform-client/src/uploads.ts";
-import { type WorkspaceSpaceCatalog, parseSpaceCatalog, workspaceSpacesPath } from "./edge-spaces.ts";
+import { normalizeProjectColor, normalizeProjectIcon, normalizeProjectIconImage } from "@terminus/design";
+import {
+  type CreateWorkspaceProjectInput,
+  type UpdateWorkspaceProjectInput,
+  type WorkspaceProject,
+  parseWorkspaceProject,
+  parseWorkspaceProjects,
+  workspaceProjectPath,
+  workspaceProjectsPath,
+} from "./workspaceProjects.ts";
 import { catalogPage, type EdgeWorkspace, workspaceRead, type WorkspaceRead } from "./edge-workspaces.ts";
 
 export type EdgeOptions = {
@@ -157,28 +166,67 @@ export function edgeControlPlane(deployment: EdgeDeployment, options: EdgeOption
       }
       return answer.value;
     },
-    /** Catálogo de espacios del workspace en Workspaces; `null` si aún no existe o falla. */
-    async workspaceSpaces(accountWorkspaceId: string): Promise<WorkspaceSpaceCatalog | null> {
-      const path = workspaceSpacesPath(accountWorkspaceId);
+    /** Lista de Proyectos del workspace (`/v1/workspaces/:id/projects`); `null` si devuelve 404/501 o falla. */
+    async workspaceProjects(accountWorkspaceId: string): Promise<WorkspaceProject[] | null> {
+      const path = workspaceProjectsPath(accountWorkspaceId);
       if (!path) return null;
       try {
         const response = await scoped.call(path);
-        return parseSpaceCatalog(await response.json());
+        return parseWorkspaceProjects(await response.json());
       } catch {
         return null;
       }
     },
-    /** Registra en Workspaces en qué espacio nació o vive una tarea; `null` si falla. */
-    async assignTaskSpace(accountWorkspaceId: string, taskId: string, spaceId: string | null): Promise<WorkspaceSpaceCatalog | null> {
-      const path = workspaceSpacesPath(accountWorkspaceId);
+    /** Crea un Proyecto en el borde (`/v1/workspaces/:id/projects`); `null` si aún no existe (404/501) o falla. */
+    async createWorkspaceProject(
+      accountWorkspaceId: string,
+      input: CreateWorkspaceProjectInput,
+    ): Promise<WorkspaceProject | null> {
+      const path = workspaceProjectsPath(accountWorkspaceId);
       if (!path) return null;
       try {
         const key = globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random()}`;
         const response = await scoped.mutation(path, {
           headers: { "Content-Type": "application/json", "Idempotency-Key": key },
-          body: JSON.stringify({ kind: "assign_task", task: taskId, space: spaceId }),
+          body: JSON.stringify({
+            name: input.name,
+            ...(input.description ? { description: input.description } : {}),
+            icon: normalizeProjectIcon(input.icon),
+            color: normalizeProjectColor(input.color),
+            icon_image: normalizeProjectIconImage(input.iconImage),
+            folder_ids: input.folderIds,
+          }),
         });
-        return parseSpaceCatalog(await response.json());
+        return parseWorkspaceProject(await response.json());
+      } catch {
+        return null;
+      }
+    },
+    /** Actualiza un Proyecto en el borde (`PATCH /v1/workspaces/:id/projects/:projectId`); `null` si falla. */
+    async updateWorkspaceProject(
+      accountWorkspaceId: string,
+      projectId: string,
+      patch: UpdateWorkspaceProjectInput,
+    ): Promise<WorkspaceProject | null> {
+      const path = workspaceProjectPath(accountWorkspaceId, projectId);
+      if (!path) return null;
+      try {
+        const key = globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random()}`;
+        const body: Record<string, unknown> = {};
+        if (patch.name !== undefined) body.name = patch.name;
+        if (patch.description !== undefined) body.description = patch.description;
+        if (patch.icon !== undefined) body.icon = normalizeProjectIcon(patch.icon);
+        if (patch.color !== undefined) body.color = normalizeProjectColor(patch.color);
+        if (patch.iconImage !== undefined) body.icon_image = normalizeProjectIconImage(patch.iconImage);
+        if (patch.folderIds !== undefined) body.folder_ids = patch.folderIds;
+        if (patch.sessionId !== undefined) body.session_id = patch.sessionId;
+        if (patch.sessionFolder !== undefined) body.session_folder = patch.sessionFolder;
+        const response = await scoped.mutation(path, {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json", "Idempotency-Key": key },
+          body: JSON.stringify(body),
+        });
+        return parseWorkspaceProject(await response.json());
       } catch {
         return null;
       }

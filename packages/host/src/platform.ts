@@ -6,11 +6,11 @@
 import type { AccountWorkspace, Answer, Computer } from "../../platform-client/src/api.ts";
 import type { CredentialSource } from "../../platform-client/src/account-credentials.ts";
 import type { MemorySource } from "../../platform-client/src/memory.ts";
-import type { SpaceOrderSource } from "../../platform-client/src/space-order.ts";
 import { createRoot, createSignal, type JSX } from "solid-js";
 import type { AccountProfileSource } from "../../ui/src/lib/account-profile";
 import type { Account } from "../../features/settings/src/queries/accounts-store";
 import type { WorkspaceAssetsSource } from "../../platform-client/src/workspace-assets";
+import type { WorkspaceProjectsSource } from "../../platform-client/src/workspace-projects";
 
 /** Una cuenta agrupada (web y escritorio): las máquinas donde tiene sesión (`@terminus/fleet`, `merge.ts`). */
 export type AccountMachinesProps = {
@@ -66,7 +66,6 @@ export type Capabilities = import("../../session/src/group-account").GroupAccoun
   webReauth?: { needed: () => boolean; signIn: () => void; failed?: () => boolean };
   /** Saldo de la cuenta Danil desde un BFF autenticado; ausente hasta verificar el adaptador. */
   danilCredits?: import("../../features/chat/src/model/danil-credits").DanilCreditsSource;
-  spaceOrder?: SpaceOrderSource;
   /** Controles de ventana propios, semáforo de macOS y bandeja. */
   nativeWindow: boolean;
   /** El actualizador firmado de la app. */
@@ -93,6 +92,8 @@ export type Capabilities = import("../../session/src/group-account").GroupAccoun
   personalAccount?: { isPersonal: () => Promise<boolean>; plan?: () => JSX.Element };
   /** El logo y el fondo de los workspaces leídos y cambiados en la cuenta con la sesión (la web). */
   accountAssets?: WorkspaceAssetsSource;
+  /** Proyectos por usuario (`/v1/workspaces/:id/projects*`) y asignaciones de tareas. */
+  accountProjects?: WorkspaceProjectsSource;
   /** Botón extra al lado de la búsqueda de la barra lateral (en la web, volver a Danil Agents). */
   sidebarExtra?: () => JSX.Element;
   machineName?: (id: string) => string;

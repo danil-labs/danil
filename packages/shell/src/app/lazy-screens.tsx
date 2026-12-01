@@ -35,7 +35,6 @@ export const CarryOriginLabel = lazy(() =>
 export const VistaDeProyecto = lazy(() => import("../../../features/projects/src/screens/ProjectView"));
 // Configuración solo se abre a pedido: no entra en la carga inicial.
 export const Settings = lazy(() => import("./settingsSlots"));
-export const DeleteSpace = lazy(() => import("../shell/DeleteSpace"));
 // La bienvenida de la primera vez: chunk aparte, solo se baja con un workspace abierto.
 export const WelcomeTour = lazy(() => import("../../../features/onboarding/src/screens/WelcomeTour"));
 // La web de una cuenta solo Free sin workspaces: invita a descargar Danil Desk.

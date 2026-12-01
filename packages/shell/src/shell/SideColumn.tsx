@@ -23,8 +23,9 @@ export type Lado = "left" | "right";
  */
 export default function ColumnaLateral(props: {
   lado: Lado;
-  /** Cerrada es **ancho cero**, no un riel de iconos: que no quede nada. */
   colapsada: boolean;
+  /** Width in pixels when collapsed (defaults to 48 for left rail, 0 for right). */
+  anchoColapsado?: number;
   /** Con qué clave se recuerda el ancho (`lib/prefs.ts`). */
   clave: string;
   /** Con qué ancho abre la primera vez. */
@@ -43,6 +44,7 @@ export default function ColumnaLateral(props: {
   // arrastre mete `localStorage` en el frame y el desliz se traba.
   const [ancho, setAncho] = createSignal(inicial);
   const [arrastrando, setArrastrando] = createSignal(false);
+  const collapsedWidth = () => props.anchoColapsado ?? (props.lado === "left" ? 48 : 0);
 
   /**
    * **Lo recordado se acota a los topes de hoy, al montar.**
@@ -147,42 +149,22 @@ export default function ColumnaLateral(props: {
       </Show>
 
       <div
+        data-side-column={props.lado}
+        data-collapsed={props.colapsada ? "true" : undefined}
         class={cn(
-          "min-h-0 shrink-[1000]",
+          "min-h-0",
+          props.colapsada && collapsedWidth() > 0 ? "shrink-0" : "shrink-[1000]",
           // Abrir y cerrar sí se anima. Durante el arrastre la transición
           // perseguiría el cursor y el desliz se siente lento.
-          !arrastrando() && "transition-[width] duration-200 ease-out motion-reduce:transition-none",
-          // **Recortado también abierta.** `overflow-visible` dejaba que el
-          // contenido se saliera de los 260 px: los títulos largos llegaban al
-          // borde sin puntos suspensivos y empujaban fuera de cuadro lo que
-          // estuviera a su derecha. Un ancho que el contenido puede ignorar no
-          // es un ancho.
+          !arrastrando() && "motion-safe:transition-[width] motion-safe:duration-[180ms] motion-safe:ease-out motion-reduce:transition-none",
           "overflow-hidden",
-          // **Los dos rieles son un plano propio, y el chat es el de encima.**
-          // Con las tres regiones en `surface`, la ventana entera es un solo tono
-          // —medido sobre una captura: `#1d212f` en el
-          // historial, en el chat, en los artefactos, en la franja de pestañas y
-          // en la de consumo—. Con la rampa vieja no había alternativa: los
-          // escalones se llevaban 1,06:1 y separarlos no se habría visto.
-          //
-          // Esto NO reabre las tarjetas flotando que `App.tsx` descarta. Aquella
-          // nota va contra el hueco, la sombra y la esquina redondeada; lo que se
-          // usa aquí es tono, que es lo que distingue un plano de otro sin
-          // despegarlo. Sigue siendo una superficie continua: los rieles pegan
-          // con el chat y lo único que hay entre ellos es la hairline de abajo.
           "glass-panel",
           props.lado === "left" && "sidebar-tone",
-          // **El borde va aquí y desaparece con la columna.** Sigue haciendo
-          // falta con el tono puesto: 1,22:1 entre `bg` y `surface` separa las
-          // regiones a la vista, y WCAG 1.4.11 pide 3:1 para lo que delimita algo
-          // —la línea es lo que lo sostiene—. Con la columna cerrada no puede
-          // quedarse: a ancho cero un `border` de 1 px sigue pintando su raya.
-          // La barra lateral no lleva línea: en el marco nuevo la separa el tono.
           !props.colapsada && props.lado === "right" && "border-l border-border",
         )}
         style={{
-          width: props.colapsada ? "0px" : `${ancho()}px`,
-          "min-width": props.colapsada ? "0px" : `${props.min}px`,
+          width: props.colapsada ? `${collapsedWidth()}px` : `${ancho()}px`,
+          "min-width": props.colapsada ? `${collapsedWidth()}px` : `${props.min}px`,
         }}
       >
         {props.children}

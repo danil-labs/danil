@@ -9,7 +9,6 @@ import {
   baseBranchesOf,
   createTask,
   runShell,
-  shareSpace,
   suggestedDefaults,
   usableProviders,
   workspaceProjects,
@@ -23,7 +22,7 @@ import { storageNote } from "../../lib/storage";
 import { useStorageAlerts } from "../../ui/StorageNotice";
 import { useMachines } from "../../lib/machines";
 import { store } from "../../lib/store";
-import { spaceName, useWorkspaces } from "../../lib/workspaces";
+import { useWorkspaces } from "../../lib/workspaces";
 import { AddFolderSheets, type AddFolderMode } from "../../ui/AddFolder";
 import { BrandMark } from "../../ui/BrandMark";
 import { ChatHeroStage } from "../../ui/ChatHeroStage";
@@ -57,7 +56,7 @@ export default function Home() {
   const params = useLocalSearchParams<{ folder?: string; agent?: string; host?: string }>();
   const { name } = useAccount();
   const { hosts, fleet, preferred, rememberMachine, tick } = useMachines();
-  const { current, snapshot, agentsIn, loading, space, spaceCatalogManaged, recordTaskSpace, hostsOfCurrent, reload } =
+  const { current, snapshot, agentsIn, loading, hostsOfCurrent, reload } =
     useWorkspaces();
 
   const [drawerOpen, setDrawerOpen] = useState(false);
@@ -72,7 +71,7 @@ export default function Home() {
   const [pending, setPending] = useState<string | null>(null);
 
   useEffect(() => {
-    if (params.folder) setFolder(params.folder);
+    if (params.folder !== undefined) setFolder(params.folder);
     if (params.host) setHostId(params.host);
     if (params.agent !== undefined) setAgent(params.agent || null);
   }, [params.folder, params.agent, params.host]);
@@ -81,8 +80,8 @@ export default function Home() {
   // El disco de la máquina elegida (`critical` o `full`), en las notas de arriba del cuadro: no tapa nada.
   const storage = useStorageAlerts();
   const storageLine = host && host.power() === "on" ? storageNote(storage[host.id], lang) : null;
-  const folders = workspaceProjects(snapshot?.folders ?? [], space, host?.id);
-  const target = folders.find((f) => f.id === folder) ?? folders[0] ?? null;
+  const folders = workspaceProjects(snapshot?.folders ?? [], host?.id);
+  const target = folder === "" ? null : (folders.find((f) => f.id === folder) ?? folders[0] ?? null);
   const folderId = target?.id ?? "";
   const workspace = host ? (current?.members.get(host.id) ?? null) : null;
   // El contexto de la tarea: los agentes de esta carpeta (repo e instalación de proyecto) y los del workspace.
@@ -113,7 +112,6 @@ export default function Home() {
 
   const selectedBranch = branch ?? branches?.selected ?? null;
   const branchLabel = branches?.branches.find((b) => b.reference === selectedBranch)?.name ?? selectedBranch;
-  const spaceOn = (id: string | undefined) => (id ? (space?.on[id] ?? null) : null);
 
   async function start(s: Submission) {
     if (!host || workspace === null) return false;
@@ -123,19 +121,6 @@ export default function Home() {
     if (wakes) setPending(s.shell ? `!${s.command}` : s.prompt);
     try {
       const clientMessageId = Crypto.randomUUID();
-      let spaceId: string | null = null;
-      if (!spaceCatalogManaged) {
-        spaceId = spaceOn(host.id);
-        const owner = !spaceId && space ? Object.entries(space.on)[0] : undefined;
-        const keeper = owner ? hostsOfCurrent.find((h) => h.id === owner[0]) : undefined;
-        const keeperWs = keeper ? current?.members.get(keeper.id) : undefined;
-        if (owner && keeper && keeperWs) {
-          spaceId = await shareSpace(keeper, keeperWs, owner[1]).then(
-            () => owner[1],
-            () => null,
-          );
-        }
-      }
       let baseRef = branch;
       let unwrapSnapshot = false;
       const from = target && target.host !== host.id ? hostsOfCurrent.find((h) => h.id === target.host) : undefined;
@@ -166,7 +151,6 @@ export default function Home() {
               model: s.model,
               effort: s.effort,
               permissionMode: s.permissionMode,
-              space: spaceId,
               agent: chosenAgent,
               baseRef,
             })
@@ -180,12 +164,10 @@ export default function Home() {
             permissionMode: s.permissionMode,
             attachments: s.attachments,
             agent: chosenAgent,
-            space: spaceId,
             baseRef,
             unwrapSnapshot,
             clientMessageId,
           });
-      if (spaceCatalogManaged) void recordTaskSpace(id, space?.id ?? null);
       rememberMachine(host.id);
       openTask(host.id, workspace, folderId, id, false);
       return true;
@@ -239,9 +221,7 @@ export default function Home() {
 
   const firstName = firstNameOf(name);
   const greeting = firstName ? t("home.greeting_name", { name: firstName }) : t("home.greeting");
-  const subtitle = [current?.name, space ? spaceName(space, t("space.general")) : null]
-    .filter(Boolean)
-    .join(" · ");
+  const subtitle = current?.name ?? null;
 
   const selectProjectForNewTask = (proj: Folder) => {
     setHostId(proj.host);
@@ -251,6 +231,7 @@ export default function Home() {
   };
 
   const resetDraft = () => {
+    setFolder("");
     setAgent(null);
     setBranch(null);
     setNote(null);
@@ -361,14 +342,12 @@ export default function Home() {
         onAccounts={() => router.push("/accounts")}
       />
 
-      {/* Left slide-over Claude-style navigation drawer */}
+      {/* Left slide-over navigation drawer */}
       <MobileDrawer
         visible={drawerOpen}
         onClose={() => setDrawerOpen(false)}
-        activeProjectId={target?.id ?? null}
         onNewTask={resetDraft}
         onNewTaskInProject={selectProjectForNewTask}
-        onAddProject={host && workspace ? () => setPicker("new-folder") : undefined}
       />
 
       {/* Pickers for Machine, Project, Branch, Agent, and Create/Clone Project */}
@@ -412,6 +391,18 @@ export default function Home() {
           const shown = folders.filter((f) => matches(query, f.name, f.working_directory));
           return (
             <>
+              {!query.trim() ? (
+                <SheetOption
+                  testID="folder-none"
+                  icon="message-square"
+                  label={t("home.no_project")}
+                  selected={!target}
+                  onPress={() => {
+                    setFolder("");
+                    setPicker(null);
+                  }}
+                />
+              ) : null}
               {shown.length ? (
                 shown.map((f) => (
                   <SheetOption
@@ -459,7 +450,6 @@ export default function Home() {
         mode={picker === "clone" || picker === "new-folder" ? picker : null}
         host={host ?? undefined}
         workspace={workspace}
-        space={spaceOn(host?.id)}
         onClose={() => setPicker(null)}
         onDone={(project) => {
           setFolder(project.id);

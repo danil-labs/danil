@@ -9,10 +9,30 @@ import type { SidebarGroup, SidebarGrouping, SidebarSection, SidebarSort, Sideba
 
 type Lang = "es" | "en";
 
+const PROVIDER_DISPLAY_LABELS: Readonly<Record<string, string>> = {
+  claude: "Claude Code",
+  codex: "Codex",
+  antigravity: "Antigravity",
+  grok: "Grok",
+  opencode: "OpenCode",
+  "opencode-zen": "OpenCode",
+  "opencode-go": "OpenCode Go",
+  "free-router-opencode": "Free Router · OpenCode",
+};
+
+/** Nombre legible de un proveedor de IA conocido; si no se reconoce, devuelve el id tal cual. */
+export function providerDisplayLabel(provider: string): string {
+  const trimmed = provider.trim();
+  if (!trimmed) return "";
+  return PROVIDER_DISPLAY_LABELS[trimmed.toLowerCase()] ?? trimmed;
+}
+
 export function groupingLabel(lang: Lang, group: SidebarGrouping): string {
   switch (group) {
     case "folder": return word(lang, "shell.sidebar.view.group_folder");
     case "status": return word(lang, "shell.sidebar.view.group_status");
+    case "agent": return word(lang, "shell.sidebar.view.group_agent");
+    case "provider": return word(lang, "shell.sidebar.view.group_provider");
     case "machine": return word(lang, "shell.sidebar.view.group_machine");
     default: return word(lang, "shell.sidebar.view.group_none");
   }
@@ -33,6 +53,8 @@ export function scopeLabel(lang: Lang, view: SidebarView, folderName: (id: strin
   switch (view.group) {
     case "folder": parts.push(word(lang, "shell.sidebar.view.scope_by_folder")); break;
     case "status": parts.push(word(lang, "shell.sidebar.view.scope_by_status")); break;
+    case "agent": parts.push(word(lang, "shell.sidebar.view.scope_by_agent")); break;
+    case "provider": parts.push(word(lang, "shell.sidebar.view.scope_by_provider")); break;
     case "machine": parts.push(word(lang, "shell.sidebar.view.scope_by_machine")); break;
   }
   if (view.sort === "recent") parts.push(word(lang, "shell.sidebar.view.scope_sort_recent"));
@@ -60,9 +82,12 @@ export function groupLabel(
   group: SidebarGroup<unknown>,
   folderName: (id: string) => string,
   machineName: (id: string) => string = (id) => id,
+  agentName: (name: string) => string = (name) => name,
 ): string {
   switch (group.kind) {
     case "machine": return group.key ? machineName(group.key) : word(lang, "shell.sidebar.view.this_machine");
+    case "agent": return group.key ? (agentName(group.key) || group.key) : word(lang, "shell.sidebar.view.no_agent");
+    case "provider": return group.key ? providerDisplayLabel(group.key) : word(lang, "shell.sidebar.view.no_provider");
     case "section": return sectionLabel(lang, group.key as SidebarSection);
     case "status": return statusGroupLabel(lang, group.key as SidebarStatusKey);
     case "folder":

@@ -6,6 +6,7 @@ import { invoke } from "../../../engine-client/src/client.ts";
 import { bridgePersonSession } from "../../../session/src/person-session.ts";
 import { capabilities, setCapabilities } from "../../../host/src/platform.ts";
 import { deskEdgeWorkspaceAssets } from "../../../session/src/workspace-assets.ts";
+import { deskEdgeWorkspaceProjects } from "../../../session/src/workspace-projects.ts";
 import { escribirPref, leerPref } from "../../../session/src/prefs.ts";
 import { listen } from "../../../host/src/serviceEvents.ts";
 import { createAccountRequests } from "./account-requests.ts";
@@ -264,8 +265,18 @@ function wire(hidden: () => ReadonlySet<string>, onSeeded: (ids: readonly string
     document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") returned(); });
   }
   if (capabilities().nativeWindow) {
-    if (!capabilities().accountAssets) {
-      setCapabilities({ ...capabilities(), accountAssets: deskEdgeWorkspaceAssets(sessions.send) });
+    if (!capabilities().accountAssets || !capabilities().accountProjects) {
+      setCapabilities({
+        ...capabilities(),
+        accountAssets: capabilities().accountAssets ?? deskEdgeWorkspaceAssets(sessions.send),
+        accountProjects:
+          capabilities().accountProjects ??
+          deskEdgeWorkspaceProjects(
+            sessions.send,
+            () => sessions.defaultContext() ?? groups()?.[0]?.context_id ?? null,
+            () => (groups() ?? []).map((g) => g.context_id),
+          ),
+      });
     }
     // Las peticiones de la CLI (`account.request`); al arrancar se drenan las que llegaron antes.
     void sessions.refresh().then(() => requests.pump());

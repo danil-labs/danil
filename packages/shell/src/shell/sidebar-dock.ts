@@ -17,7 +17,7 @@ const RELECTURA_DE_AGENTES_MS = 10_000;
 
 /** Los agentes del dock y el filtro del riel que la franja personaliza. */
 export function createDockDelRiel(props: SidebarProps, tareas: TareasDelRiel) {
-  const { carpetaDe, nombreDe, todas, vistaEfectiva, cambiarVista, carpetasDelFiltro, variasMaquinas } = tareas;
+  const { carpetaDe, nombreDe, todas, vistaEfectiva, cambiarVista, variasMaquinas } = tareas;
   /**
    * La carpeta activa es el contexto de «Tus agentes» (Alejandro, 2026-11-30): con un proyecto abierto,
    * sus agentes (repo e instalación de proyecto) más los del workspace; sin proyecto, solo los del workspace.
@@ -158,7 +158,6 @@ export function createDockDelRiel(props: SidebarProps, tareas: TareasDelRiel) {
   const filtro: SidebarFilterProps = {
     get view() { return vistaEfectiva(); },
     onChange: cambiarVista,
-    get folders() { return carpetasDelFiltro(); },
     get machines() { return variasMaquinas(); },
   };
 

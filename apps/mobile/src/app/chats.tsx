@@ -193,7 +193,7 @@ export default function MessagingScreen() {
 
   return (
     <View style={[styles.root, { backgroundColor: pageColor(theme) }]}>
-      <NavBar back={back} title={t("drawer.messaging")} />
+      <NavBar back={back} title={t("drawer.inbox")} />
       {Platform.OS !== "web" ? (
         <View style={[styles.center, { paddingBottom: insets.bottom + 24 }]}>
           <Text style={muted}>{t("chats.native")}</Text>
@@ -221,7 +221,7 @@ export default function MessagingScreen() {
             key={attempt}
             ref={iframeRef}
             src={FRAME_URL}
-            title={t("drawer.messaging")}
+            title={t("drawer.inbox")}
             sandbox={FRAME_SANDBOX}
             referrerPolicy="no-referrer"
             allow="clipboard-write; microphone"

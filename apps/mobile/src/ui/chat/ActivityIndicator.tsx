@@ -1,21 +1,20 @@
-import { THINKING_VERBS, reasoningHeadline as sharedReasoningHeadline } from "@terminus/chat";
+import "@terminus/chat/activity-indicator.css";
+import {
+  ACTIVITY_MOTIONS,
+  THINKING_VERBS,
+  createActivityMotionCycle,
+  reasoningHeadline as sharedReasoningHeadline,
+  type ActivityMotion,
+} from "@terminus/chat";
 import { TEXT } from "@terminus/design";
-import { useEffect, useState } from "react";
-import { Platform, type StyleProp, StyleSheet, type TextStyle, View } from "react-native";
-import Animated, {
-  Easing,
-  cancelAnimation,
-  useAnimatedStyle,
-  useSharedValue,
-  withDelay,
-  withRepeat,
-  withSequence,
-  withTiming,
-} from "react-native-reanimated";
+import { type CSSProperties, useEffect, useId, useMemo, useState } from "react";
+import { type StyleProp, StyleSheet, type TextStyle } from "react-native";
 import { t } from "../../lib/i18n";
 import { useTheme } from "../theme";
 
+const PARTICLES = Array.from({ length: 13 }, (_, index) => index);
 const THINKING_CYCLE_MS = 6000;
+type CssVarsStyle = CSSProperties & { [key: `--${string}`]: string };
 
 /**
  * Extracts a short single-line headline from live reasoning text (matching desktop's
@@ -25,9 +24,31 @@ export function reasoningHeadline(text: string): string | null {
   return sharedReasoningHeadline([{ text }], { latest: true, allowSentence: true });
 }
 
+function useMotionPreference(enabled: boolean): boolean {
+  const [allowed, setAllowed] = useState(false);
+
+  useEffect(() => {
+    if (!enabled || typeof document === "undefined" || typeof window === "undefined") {
+      setAllowed(false);
+      return;
+    }
+    const media = window.matchMedia("(prefers-reduced-motion: reduce)");
+    const refresh = () => setAllowed(!document.hidden && !media.matches);
+    document.addEventListener("visibilitychange", refresh);
+    media.addEventListener("change", refresh);
+    refresh();
+    return () => {
+      document.removeEventListener("visibilitychange", refresh);
+      media.removeEventListener("change", refresh);
+    };
+  }, [enabled]);
+
+  return allowed;
+}
+
 /**
- * Mobile port of desktop's orbital 3-dot `ActivityIndicator` (`trio` motion):
- * three small crisp dots rotating smoothly around a shared center with staggered pulse.
+ * Web implementation using the exact same LDRS v1.1.9 CSS loaders (`quantum`,
+ * `trio`, `leapfrog`, `jellyTriangle`) and shuffle cycle as Solid desktop.
  */
 export function ActivityDots({
   active = true,
@@ -41,116 +62,122 @@ export function ActivityDots({
   color?: string;
 }) {
   const theme = useTheme();
-  const dotColor = color ?? (theme.dark ? theme.text : theme.textMuted);
-  const spin = useSharedValue(0);
-  const pulse0 = useSharedValue(1);
-  const pulse1 = useSharedValue(0.65);
-  const pulse2 = useSharedValue(0.4);
+  const cycle = useMemo(() => createActivityMotionCycle(), []);
+  const [motion, setMotion] = useState<ActivityMotion>(cycle.initial);
+  const [mounted, setMounted] = useState(active);
+  const jellyId = `activity-jelly-${useId().replace(/[^a-zA-Z0-9_-]/g, "")}`;
+  const preference = useMotionPreference(mounted);
 
-  const running = active && !paused;
+  const mode = !active ? "finished" : paused ? "paused" : "running";
+  const isPaused = mode !== "running" || !preference;
 
   useEffect(() => {
-    if (!running) {
-      cancelAnimation(spin);
-      cancelAnimation(pulse0);
-      cancelAnimation(pulse1);
-      cancelAnimation(pulse2);
+    if (mode !== "finished") {
+      setMounted(true);
       return;
     }
-    spin.value = 0;
-    spin.value = withRepeat(withTiming(360, { duration: 1800, easing: Easing.linear }), -1, false);
+    if (!mounted) return;
+    const exit = setTimeout(() => setMounted(false), 250);
+    return () => clearTimeout(exit);
+  }, [mode, mounted]);
 
-    const pulseAnim = (delay: number) =>
-      withDelay(
-        delay,
-        withRepeat(
-          withSequence(
-            withTiming(1, { duration: 450, easing: Easing.inOut(Easing.ease) }),
-            withTiming(0.35, { duration: 450, easing: Easing.inOut(Easing.ease) }),
-          ),
-          -1,
-          false,
-        ),
-      );
-    pulse0.value = pulseAnim(0);
-    pulse1.value = pulseAnim(280);
-    pulse2.value = pulseAnim(560);
+  useEffect(() => {
+    if (!mounted || isPaused) return;
+    const change = setTimeout(() => setMotion(cycle.next()), 6000 + Math.random() * 2000);
+    return () => clearTimeout(change);
+  }, [mounted, isPaused, motion, cycle]);
 
-    return () => {
-      cancelAnimation(spin);
-      cancelAnimation(pulse0);
-      cancelAnimation(pulse1);
-      cancelAnimation(pulse2);
-    };
-  }, [running, spin, pulse0, pulse1, pulse2]);
+  if (!mounted && !active) return null;
 
-  const containerStyle = useAnimatedStyle(() => ({
-    transform: [{ rotate: `${spin.value}deg` }],
-  }));
-
-  const dot0Style = useAnimatedStyle(() => ({
-    opacity: pulse0.value,
-    transform: [{ scale: 0.72 + pulse0.value * 0.28 }],
-  }));
-  const dot1Style = useAnimatedStyle(() => ({
-    opacity: pulse1.value,
-    transform: [{ scale: 0.72 + pulse1.value * 0.28 }],
-  }));
-  const dot2Style = useAnimatedStyle(() => ({
-    opacity: pulse2.value,
-    transform: [{ scale: 0.72 + pulse2.value * 0.28 }],
-  }));
-
-  if (!active) return null;
-
-  const dotSize = Math.max(3, Math.round(size * 0.27));
-  const radius = (size - dotSize) / 2;
-  const center = (size - dotSize) / 2;
-  const pos = (deg: number) => {
-    const rad = ((deg - 90) * Math.PI) / 180;
-    return {
-      left: center + Math.cos(rad) * radius,
-      top: center + Math.sin(rad) * radius,
-    };
+  const scale = size !== 14 ? size / 14 : 1;
+  const themeVars: CssVarsStyle = {
+    "--color-neutral-500": theme.textMuted,
+    "--color-neutral-900": theme.text,
+    "--color-neutral-950": color ?? theme.text,
+    "--color-surface": theme.surface,
+    display: "inline-flex",
+    alignItems: "center",
+    justifyContent: "center",
   };
 
   return (
-    <View style={[styles.slot, { width: size, height: size }]} accessible={false}>
-      <Animated.View style={[{ width: size, height: size }, containerStyle]}>
-        <Animated.View
-          style={[
-            styles.dot,
-            pos(0),
-            { width: dotSize, height: dotSize, borderRadius: dotSize / 2, backgroundColor: dotColor },
-            dot0Style,
-          ]}
-        />
-        <Animated.View
-          style={[
-            styles.dot,
-            pos(120),
-            { width: dotSize, height: dotSize, borderRadius: dotSize / 2, backgroundColor: dotColor },
-            dot1Style,
-          ]}
-        />
-        <Animated.View
-          style={[
-            styles.dot,
-            pos(240),
-            { width: dotSize, height: dotSize, borderRadius: dotSize / 2, backgroundColor: dotColor },
-            dot2Style,
-          ]}
-        />
-      </Animated.View>
-    </View>
+    <span data-theme={theme.dark ? "dark" : "light"} style={themeVars}>
+      <span
+        className={`activity-dots-slot${mode !== "running" ? " activity-dots-exited" : ""}`}
+        aria-hidden="true"
+        data-activity-slot=""
+        style={scale !== 1 ? { width: Math.round(24 * scale) } : undefined}
+      >
+        {mounted ? (
+          <span
+            className={`activity-motion${isPaused ? " activity-motion-paused" : ""}`}
+            data-activity-dots=""
+            style={{
+              height: Math.max(20, Math.round(22 * scale)),
+              ...(color ? { color } : null),
+              ...(scale !== 1 ? { transform: `scale(${scale})`, transformOrigin: "center" } : null),
+            }}
+          >
+            {ACTIVITY_MOTIONS.map((name) => (
+              <span
+                key={name}
+                className={`activity-motion-layer${motion === name ? " activity-motion-selected" : ""}`}
+                data-activity-variant={name}
+              >
+                <span className={`activity-loader-${name}`}>
+                  {name === "quantum" ? (
+                    <span className="container">
+                      {PARTICLES.map((particle) => (
+                        <span key={particle} className="particle" />
+                      ))}
+                    </span>
+                  ) : name === "jellyTriangle" ? (
+                    <span className="container">
+                      <svg
+                        className="svg"
+                        viewBox="0 0 12.25 12.25"
+                        width="12.25"
+                        height="12.25"
+                        style={{ filter: `url(#${jellyId})` }}
+                      >
+                        <circle className="dot" />
+                        <circle className="dot" />
+                        <circle className="dot" />
+                        <circle className="traveler" />
+                        <defs>
+                          <filter id={jellyId}>
+                            <feGaussianBlur in="SourceGraphic" stdDeviation="1.361111" result="blur" />
+                            <feColorMatrix
+                              in="blur"
+                              type="matrix"
+                              values="1 0 0 0 0 0 1 0 0 0 0 0 1 0 0 0 0 0 18 -7"
+                              result="ooze"
+                            />
+                            <feBlend in="SourceGraphic" in2="ooze" />
+                          </filter>
+                        </defs>
+                      </svg>
+                    </span>
+                  ) : (
+                    <span className="container">
+                      <span className="dot" />
+                      <span className="dot" />
+                      <span className="dot" />
+                    </span>
+                  )}
+                </span>
+              </span>
+            ))}
+          </span>
+        ) : null}
+      </span>
+    </span>
   );
 }
 
 /**
- * Mobile port of desktop's `ActivityCaption`:
- * - When `active && thinking`: cycles through the 12 localized thinking verbs every 6s
- *   (`Pensando…`, `Cavilando…`, `Atando cabos…`, etc.).
- * - While `active`: applies a calm breathing opacity shimmer matching desktop's live activity feel.
+ * Web `ActivityCaption` using desktop's exact CSS gradient shimmer (`activity-caption-running`)
+ * and shared localized thinking verbs (`THINKING_VERBS` from `@terminus/chat`).
  */
 export function ActivityCaption({
   active,
@@ -166,8 +193,8 @@ export function ActivityCaption({
   style?: StyleProp<TextStyle>;
 }) {
   const theme = useTheme();
+  const preference = useMotionPreference(active);
   const [slot, setSlot] = useState(() => Math.floor(Date.now() / THINKING_CYCLE_MS) % THINKING_VERBS.length);
-  const shimmer = useSharedValue(1);
 
   useEffect(() => {
     if (!active || !thinking) return;
@@ -177,65 +204,41 @@ export function ActivityCaption({
     return () => clearInterval(timer);
   }, [active, thinking]);
 
-  useEffect(() => {
-    if (!active) {
-      cancelAnimation(shimmer);
-      shimmer.value = 1;
-      return;
-    }
-    shimmer.value = 0.58;
-    shimmer.value = withRepeat(
-      withSequence(
-        withTiming(1, { duration: 950, easing: Easing.inOut(Easing.ease) }),
-        withTiming(0.55, { duration: 950, easing: Easing.inOut(Easing.ease) }),
-      ),
-      -1,
-      false,
-    );
-    return () => {
-      cancelAnimation(shimmer);
-    };
-  }, [active, shimmer]);
-
-  const animatedText = useAnimatedStyle(() => ({
-    opacity: active ? shimmer.value : 1,
-  }));
-
   const label = active && thinking ? `${t(`chat.turn.verb.${THINKING_VERBS[slot]}`)}…` : (text ?? "");
+  const flat = StyleSheet.flatten(style) ?? {};
+  const runningShimmer = active && preference;
+
+  const captionStyle: CssVarsStyle = {
+    "--color-neutral-500": theme.textMuted,
+    "--color-neutral-900": theme.text,
+    "--color-neutral-950": theme.text,
+    fontSize: typeof flat.fontSize === "number" ? `${flat.fontSize}px` : `${TEXT.ui}px`,
+    lineHeight: typeof flat.lineHeight === "number" ? `${flat.lineHeight}px` : "19px",
+    fontWeight: flat.fontWeight ?? "500",
+    fontFamily: "system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif",
+    textAlign: flat.textAlign && flat.textAlign !== "auto" ? flat.textAlign : "left",
+    direction: "ltr",
+    minWidth: 0,
+    flexShrink: 1,
+    ...(numberOfLines === 1
+      ? { display: "block", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }
+      : {
+          display: "-webkit-box",
+          WebkitLineClamp: numberOfLines,
+          WebkitBoxOrient: "vertical",
+          overflow: "hidden",
+        }),
+    ...(runningShimmer ? null : { color: typeof flat.color === "string" ? flat.color : theme.textMuted }),
+  };
 
   return (
-    <Animated.Text
-      numberOfLines={numberOfLines}
-      style={[
-        styles.caption,
-        { color: active ? (theme.dark ? theme.text : theme.textMuted) : theme.textMuted },
-        Platform.OS === "web" && active ? styles.captionWeb : null,
-        animatedText,
-        style,
-      ]}
+    <span
+      data-theme={theme.dark ? "dark" : "light"}
+      data-activity-label=""
+      className={`activity-caption${runningShimmer ? " activity-caption-running" : ""}`}
+      style={captionStyle}
     >
       {label}
-    </Animated.Text>
+    </span>
   );
 }
-
-const styles = StyleSheet.create({
-  slot: {
-    alignItems: "center",
-    justifyContent: "center",
-    flexShrink: 0,
-  },
-  dot: {
-    position: "absolute",
-  },
-  caption: {
-    fontSize: TEXT.ui,
-    lineHeight: 19,
-    fontWeight: "500",
-    textAlign: "left",
-    flexShrink: 1,
-  },
-  captionWeb: {
-    letterSpacing: -0.1,
-  },
-});

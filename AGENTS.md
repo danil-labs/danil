@@ -29,7 +29,7 @@ which is not here.
 | Path | What it is | Guide |
 |---|---|---|
 | `apps/desktop/` | The window: Tauri 2 (Rust) with a SolidJS front. The installers ship it. | [apps/desktop/AGENTS.md](apps/desktop/AGENTS.md) |
-| `apps/mobile/` | The iOS and Android app (Expo) and its development bridge. | [apps/mobile/AGENTS.md](apps/mobile/AGENTS.md) |
+| `apps/mobile/` | The phone web app (Expo for web), served at `<base>m/` beside Danil web, and its development bridge. | [apps/mobile/AGENTS.md](apps/mobile/AGENTS.md) |
 | `packages/design` | Shim for `apps/mobile` only: re-exports the task states, marks, words, colors and type and radius scale that now live in `packages/ui/src` (3.6a). | — |
 | `packages/tasks` | Shim for `apps/mobile` only: re-exports the task list, filter and grouping, two-line card and agents dock that now live in `packages/ui/src/lib/tasks/index.ts` (3.6b). | — |
 | `packages/chat` | Shim for `apps/mobile` only: re-exports the message readers (links, visual directive, next steps, tool steps, sandbox) that now live in `packages/ui/src/lib/chat`, and history in `packages/engine-client/src` (3.6d). | — |

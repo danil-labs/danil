@@ -4,8 +4,8 @@
  * `freshSessions`. El siguiente `list_live_sessions` entra en `gatherAvailable`,
  * donde la otra máquina ya tiene `previousSlice` con `has: true` y resuelve en 0 ms
  * omitiendo por completo a la máquina que recibió el mensaje y sin marcar su
- * pestaña en `unconfirmedOpen`. `pestanas.sync` cierra entonces la pestaña activa
- * y `desk-strip.ts` llama a `irAlBlanco()` (home de nueva tarea).
+ * tarea abierta en `unconfirmedOpen`: la lista la daba por borrada y la vista
+ * activa volvía al home de nueva tarea.
  */
 import assert from "node:assert/strict";
 import { test } from "node:test";
@@ -13,7 +13,6 @@ import type { MachineState } from "@terminus/computers";
 import { Fleet, type Link, type MachineInfo } from "@terminus/fleet";
 import "../helpers/catalog.ts";
 import { createRouter, unconfirmedOpen } from "../../../../packages/features/machines/src/queries/router.ts";
-import { createTabs } from "../../../../packages/ui/src/lib/tabs.ts";
 
 type Args = Record<string, unknown>;
 type Call = { command: string; args: Args; workspace: string | null };
@@ -110,10 +109,7 @@ test("web send_message with freshSessions must not drop the active task's machin
       "initial load has tasks from both machines",
     );
 
-    // 2. La persona tiene abierta la pestaña `cmp_vm~t1` (igual que en desk-strip.ts + clone-folder.ts).
-    const pestanas = createTabs();
-    pestanas.ensure({ id: "cmp_vm~t1", project: "p1", titulo: "Tarea en VM" });
-    pestanas.activate("cmp_vm~t1");
+    // 2. La persona tiene abierta la tarea `cmp_vm~t1` (igual que en desk-strip.ts + clone-folder.ts).
     const pedidas = new Map<string, Set<string>>();
     const initialUnconfirmed = new Set(unconfirmedOpen(initial));
     pedidas.set("p1", new Set(["cmp_vm~t1"].filter((id) => !initialUnconfirmed.has(id))));
@@ -133,32 +129,15 @@ test("web send_message with freshSessions must not drop the active task's machin
       open: ["cmp_vm~t1"],
     })) as { id: string; title: string }[];
 
-    // Replicamos el paso exacto de clone-folder.ts:113-115 + desk-strip.ts:86-110.
+    // Replicamos el paso exacto de clone-folder.ts: lo que no vuelve confirmado no se da por borrado.
     const sinConfirmar = new Set(unconfirmedOpen(afterSend));
     pedidas.set("p1", new Set(["cmp_vm~t1"].filter((id) => !sinConfirmar.has(id))));
-    const sinPedir = (id: string) => !pedidas.get("p1")?.has(id);
 
-    const delanteAntes = pestanas.active();
-    pestanas.sync((id) => {
-      const found = afterSend.find((r) => r.id === id);
-      if (found) return { project: "p1", titulo: found.title };
-      const kept = sinPedir(id) && pestanas.open().find((p) => p.session === id);
-      return kept ? { project: kept.project, titulo: "" } : null;
-    });
-    const fueAlBlanco =
-      delanteAntes !== null && !pestanas.open().some((p) => p.id === delanteAntes);
-
-    // 5. Expectativa de regresión: o viene la fila de `cmp_vm~t1`, o queda sin confirmar,
-    //    pero NUNCA puede cerrarse la pestaña activa ni mandar a `irAlBlanco()`.
-    assert.equal(
-      fueAlBlanco,
-      false,
-      `active tab cmp_vm~t1 was closed and redirected to new-task home (rows=${JSON.stringify(afterSend.map((r) => r.id))}, unconfirmed=${JSON.stringify([...sinConfirmar])})`,
-    );
-    assert.equal(pestanas.active(), "cmp_vm~t1");
+    // 5. Expectativa de regresión: o viene la fila de `cmp_vm~t1`, o queda sin confirmar;
+    //    nunca desaparece la tarea activa de la lista.
     assert.ok(
       afterSend.some((r) => r.id === "cmp_vm~t1") || sinConfirmar.has("cmp_vm~t1"),
-      "either the previous slice of cmp_vm is kept while fresh read is in flight, or its open tabs are marked unconfirmed",
+      "either the previous slice of cmp_vm is kept while fresh read is in flight, or its open task is marked unconfirmed",
     );
   } finally {
     releaseVmSessions?.();

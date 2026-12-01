@@ -304,15 +304,14 @@ await sleep(150);
 const rowEl = taskApp.w.document.querySelector('button[title="informe.md"]');
 rowEl?.click();
 await sleep(150);
-const inTabStrip = [...taskApp.w.document.querySelectorAll(':is([role="tab"], [data-preview-header] [role="button"])')].some(
-  (t) => t.textContent?.trim() === "informe.md",
-);
-// Y que además **se pinte**: una pestaña sin visor detrás deja el centro en
-// blanco, que es lo mismo que no haberla abierto.
+const artifactDrawer = taskApp.w.document.querySelector('[data-task-side="artifact"]');
+const inArtifactDrawer =
+  artifactDrawer?.querySelector("[data-artifact-title]")?.textContent?.trim() === "informe.md";
+const artifactInTabStrip = taskApp.w.document.querySelector('[data-tira]') !== null;
 const viewer = taskApp.w.document.querySelector(".preview-path");
-if (!rowEl || !inTabStrip || !viewer || taskApp.failures.length > 0) {
+if (!rowEl || !inArtifactDrawer || artifactInTabStrip || !viewer || taskApp.failures.length > 0) {
   console.error(
-    `Abrir un artefacto no lo pone en la tira del centro: fila=${!!rowEl}, pestaña=${inTabStrip}, visor=${!!viewer}.`,
+    `Abrir un artefacto no lo abre en el panel lateral de la tarea: fila=${!!rowEl}, panel=${inArtifactDrawer}, enTira=${artifactInTabStrip}, visor=${!!viewer}.`,
   );
   for (const f of taskApp.failures.slice(0, 3)) {
     for (const l of String(f).split("\n").slice(0, 6)) console.error(`      ${l}`);
@@ -320,30 +319,24 @@ if (!rowEl || !inTabStrip || !viewer || taskApp.failures.length > 0) {
   process.exit(1);
 }
 
-// **Y cerrar esa pestaña devuelve la conversación**, que es la otra mitad: la
-// conversación se esconde en vez de desmontarse, así que si no vuelve, lo que
-// queda es un centro en blanco sin nada que lo diga.
 taskApp.w.document.hasFocus = () => true;
 taskApp.w.dispatchEvent(new taskApp.w.Event("focus"));
 WITH_TASK.load_session.turns.push({ role: "agent", id: "second", text: "Otra respuesta" });
 WITH_TASK.list_live_sessions[0].result_revision = createHash("sha256").update("1:second:Otra respuesta").digest("hex");
 taskApp.emit("session", { project: "", session: "s1", workspace: "w" });
 await sleep(350);
-const chatTab = [...taskApp.w.document.querySelectorAll(':is([role="tab"], [data-preview-header] [role="button"])')].find(el => el.getAttribute("aria-label")?.includes("sin leer"));
-assert.equal(chatTab, undefined);
-const fileTab = [...taskApp.w.document.querySelectorAll(':is([role="tab"], [data-preview-header] [role="button"])')].find(el => el.textContent.includes("informe.md"));
-assert.equal(fileTab.querySelector("svg.lucide-mail"), null);
-assert.equal(fileTab.querySelector("svg.lucide-git-branch"), null);
+assert.equal(taskApp.w.document.querySelector('[data-sesion="s1"] [aria-label="Respuesta nueva sin leer"]'), null);
 taskApp.w.document
   .querySelector('button[aria-label="Cerrar «informe.md»"]')
   ?.click();
 await sleep(100);
-assert.equal(taskApp.w.document.querySelector('[role="tab"][aria-label*="sin leer"]'), null);
+assert.equal(taskApp.w.document.querySelector('[data-sesion="s1"] [aria-label="Respuesta nueva sin leer"]'), null);
 const returned =
+  !taskApp.w.document.querySelector('[data-task-side="artifact"]') &&
   !taskApp.w.document.querySelector(".preview-path") &&
   !!taskApp.w.document.querySelector("textarea");
 if (!returned || taskApp.failures.length > 0) {
-  console.error("Cerrar la pestaña del artefacto no devuelve la conversación.");
+  console.error("Cerrar el panel del artefacto no libera el visor ni conserva la conversación.");
   for (const f of taskApp.failures.slice(0, 3)) {
     for (const l of String(f).split("\n").slice(0, 6)) console.error(`      ${l}`);
   }

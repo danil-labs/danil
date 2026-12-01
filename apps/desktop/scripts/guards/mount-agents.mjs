@@ -2,7 +2,7 @@
 /** El riel y la caja hablan con los agentes de cada carpeta: burbujas, borradores, menciones, hilos y bandeja. */
 import assert from "node:assert/strict";
 import { sleep } from "../../tests/helpers/jsdom-app.mjs";
-import { WITH_TASK, boot, bootByFolder, searchWindow, talkFromFolder, keepActiveView } from "../../tests/helpers/mount-guard.mjs";
+import { WITH_TASK, boot, bootByFolder, searchWindow, talkFromFolder } from "../../tests/helpers/mount-guard.mjs";
 
 const agentRow = {
   provider: "codex", model: "gpt-5.6", refs: [], created_at: 0, updated_at: 0, turns: 1,
@@ -114,9 +114,9 @@ await sleep(80);
 assert.equal(bubbleDocument.querySelector("[data-global-search]"), null, "Escape cierra el buscador");
 assert.ok(railRows().includes("s-task") && railRows().includes("s-plain"), "el riel sigue con la lista entera");
 
-// Los agentes están en el dock del pie: pulsar uno abre su chat, como su fila
-// de antes; el clic derecho ofrece ver sus tareas, que filtra la lista.
-const dock = () => bubbleDocument.querySelector('[role="group"][aria-label="Agentes"]');
+// Los Danil Bots están en su banda arriba de Proyectos: pulsar uno abre su chat;
+// el clic derecho ofrece ver sus tareas, que filtra la lista.
+const dock = () => bubbleDocument.querySelector('[role="group"][aria-label="Danil Bots"]');
 for (let i = 0; i < 80 && !dock(); i++) await sleep(25);
 const faceOf = (nameText) => [...(dock()?.querySelectorAll("[data-dock-agent]") ?? [])].find((b) => b.getAttribute("aria-label").startsWith(nameText));
 assert.ok(faceOf("Holmes"), "el dock enseña a Holmes");
@@ -186,11 +186,6 @@ const queueEditor = queueList.querySelector("textarea");
 assert.equal(queueEditor?.value, "Mensaje pendiente", "editar conserva el texto completo");
 queueEditor.dispatchEvent(new bubbleApp.w.KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
 await sleep(50);
-keepActiveView(bubbleApp);
-bubbleDocument
-  .querySelector('[role="tab"][data-pestana="0"]')
-  .dispatchEvent(new bubbleApp.w.KeyboardEvent("keydown", { key: "Delete", bubbles: true }));
-await sleep(150);
 bubbleDocument.querySelector('[data-sesion="s-task"]').click();
 await sleep(300);
 assert.equal(bubbles().length, 0, "la tarea con arquetipo conserva las respuestas sin globo");
@@ -202,26 +197,13 @@ assert.equal(
   "el nombre del agente ya no firma la respuesta por encima",
 );
 assert.ok(bubbleDocument.querySelector(".bg-chat-user"), "el input de la persona lleva el tinte de marca en la tarea");
-const taskTabEl = [...bubbleDocument.querySelectorAll(':is([role="tab"], [data-preview-header] [role="button"])')].find(tab => tab.textContent.includes("Una tarea"));
-assert.ok(taskTabEl, "el título de la tarea distingue sus pestañas");
-assert.match(taskTabEl.title, /^Una tarea(?: ·|$)/, "el título de la tarea manda también en la descripción de la pestaña");
-const tabAvatar = taskTabEl.querySelector(".astro-face");
-assert.equal(tabAvatar?.querySelector("svg")?.dataset.astroStatus, "awake", "el avatar de la pestaña es estático");
-assert.equal(tabAvatar?.dataset.astroWorking, undefined, "el tab no anima un trabajo ajeno");
-assert.ok(!tabAvatar?.querySelector("svg")?.classList.contains("opacity-[0.62]"), "el tab no atenúa al agente dormido");
 assert.match(bubbleDocument.querySelector("header.bg-transparent")?.textContent ?? "", /Holmes/, "la cabecera conserva la identidad del agente");
-taskTabEl.dispatchEvent(new bubbleApp.w.KeyboardEvent("keydown", { key: "Delete", bubbles: true }));
-await sleep(150);
 bubbleDocument.querySelector('[data-sesion="s-plain"]').click();
 await sleep(300);
 assert.equal(bubbles().length, 0, "una tarea sin arquetipo conserva su salida sin globos");
 assert.ok(bubbleDocument.querySelector(".bg-chat-user"), "la tarea sin arquetipo pinta igual el input de la persona");
 bubbleDocument.querySelector('[data-sesion="s-transfer"]').click();
 await sleep(300);
-const transferredTab = [...bubbleDocument.querySelectorAll(':is([role="tab"], [data-preview-header] [role="button"])')].find(tab => tab.textContent.includes("Revisar entrega"));
-assert.ok(transferredTab, "la tarea recibida conserva su título al cambiar de responsable");
-assert.match(transferredTab.title, /^Revisar entrega(?: ·|$)/);
-assert.equal(transferredTab.querySelector(".astro-face")?.getAttribute("data-astro-working"), null);
 const transferredHeader = bubbleDocument.querySelector("header.bg-transparent");
 assert.equal(bubbleDocument.querySelectorAll("header.bg-transparent").length, 1, "la tarea tiene una sola cabecera");
 assert.match(transferredHeader.textContent, /Watson/, "la cabecera enseña al responsable de la nueva ejecución");
@@ -444,15 +426,11 @@ sidebarTask("dm").click();
 await sleep(200);
 assert.equal(threadLoads.at(-1), "dm");
 assert.equal(threadDoc.querySelector("textarea"), null, "el chat anterior solo permite leer el historial");
-keepActiveView(threadApp);
 sidebarTask("topic").click();
 await sleep(200);
 assert.equal(threadLoads.at(-1), "topic");
-const tabText = tab => tab.querySelector(".truncate").textContent;
-const tabOf = text => [...threadDoc.querySelectorAll(':is([role="tab"], [data-preview-header] [role="button"])')].find(tab => tabText(tab) === text);
-assert.ok(tabOf("Release planning"), "el tema histórico conserva su título");
-assert.match(tabOf("Release planning").title, /^Holmes · Release planning/);
-assert.ok(tabOf("Holmes"), "el chat directo antiguo sigue accesible");
+assert.ok(sidebarTask("topic")?.textContent?.includes("Release planning"), "el tema histórico conserva su título");
+assert.ok(sidebarTask("dm"), "el chat directo antiguo sigue accesible");
 assert.ok(threadDoc.querySelector('[data-delegated-launch="topic-work"] [data-sesion="topic-work"]'), "el lanzamiento reabierto usa la tarjeta de tareas");
 assert.ok(threadDoc.querySelector('[data-delegated-launch="topic-work-2"] [data-sesion="topic-work-2"]'), "el grupo conserva cada tarjeta creada");
 const createdHeadings = [...threadDoc.querySelectorAll("h3")].filter(heading => heading.textContent === "Tareas creadas");
@@ -548,7 +526,7 @@ assert.equal(inboxApp.commands.includes("open_agent_inbox"), false);
 assert.equal(inboxLoads.at(-1), "inbox");
 assert.equal(inboxDoc.querySelector("textarea"), null, "la Bandeja anterior no inicia turnos nuevos");
 assert.equal(inboxDoc.querySelector('[data-agent-thread]'), null, "no quedan temas anidados bajo los agentes");
-assert.ok([...inboxDoc.querySelectorAll(':is([role="tab"], [data-preview-header] [role="button"]) .truncate')].some(label => label.textContent === "Holmes · Bandeja anterior"), "la Bandeja conserva el agente en su pestaña");
+assert.equal(inboxDoc.querySelector('[data-sidebar-tasks] [data-sesion="inbox"]')?.getAttribute("aria-current"), "true", "la Bandeja queda seleccionada en el riel");
 const agentSigned = inboxDoc.querySelector('[data-sender="agent"]');
 assert.ok(agentSigned, "un mensaje de agente lleva su firma");
 assert.match(agentSigned.textContent, /Watson/);

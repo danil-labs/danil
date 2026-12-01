@@ -8,7 +8,6 @@ type LocalListing = { workspaces?: { id?: unknown; account?: { org?: unknown } }
 type ContextInfo = { org: string; plan?: string | null };
 export type ContextRouterConfig = RouterConfig & {
   contextInfo?: (context: string) => ContextInfo | null;
-  readContextSpaces?: (context: string, organization: string, workspace: string) => ReturnType<NonNullable<RouterConfig["readWorkspaceSpaces"]>>;
   contextCatalogWorkspaces?: (context: string) => readonly CatalogWorkspaceEntry[] | null;
 };
 type Core = {
@@ -77,7 +76,6 @@ export function createContextRouter(config: ContextRouterConfig, createRouterCor
         fleet: scopedFleet(config.fleet, { context, org: info.org, localOnly: free, includeLocalChildren: config.native !== null }),
         localWorkspace: !free && config.native ? workspace => localWorkspaces.get(workspace) === info.org && !workspaceDisallowsPersonal(context, workspace) : undefined,
         organizationCatalog: !free,
-        readWorkspaceSpaces: config.readContextSpaces && (workspace => config.readContextSpaces!(context, info.org, workspace)),
         catalogWorkspaces: config.contextCatalogWorkspaces ? () => config.contextCatalogWorkspaces!(context) : undefined,
         deliverRemote: config.native !== null,
         deliver: events => config.deliver?.(events.filter(event => event.name === "attention" || activeContext === context).map(event => event.name === "attention" ? { ...event, payload: attention.project(event.payload, context) } : event.name === "loopback-login" && event.payload && typeof event.payload === "object" ? { ...event, payload: { ...(event.payload as Record<string, unknown>), context } } : event)),

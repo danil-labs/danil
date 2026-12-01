@@ -61,7 +61,7 @@ const run = spawnSync(npx, ["expo", "export", "--platform", "web", "--clear", "-
 });
 if (run.status !== 0) process.exit(run.status ?? 1);
 
-// Un aviso de «inicia sesión» abre la entrada del propio teléfono (`signin.web.tsx`).
+// Un aviso de «inicia sesión» abre la entrada del propio teléfono (`signin.tsx`).
 writeFileSync(join(out, "sw.js"), phoneWorker(readFileSync(join(out, "sw.js"), "utf8"), `${base}${PHONE_DIR}/signin`, base));
 writeFileSync(join(out, "manifest.webmanifest"), `${JSON.stringify(phoneManifest(base), null, 2)}\n`);
 appendFileSync(join(root, "_headers"), `\n${phoneHeaders(base).join("\n")}`);

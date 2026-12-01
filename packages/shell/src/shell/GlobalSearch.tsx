@@ -8,7 +8,6 @@ import { t } from "../../../ui/src/lib/i18n";
 import { isNoMachines } from "../../../host/src/platform";
 import { callShellViewEngine } from "../../../session/src/shell-view-queries.ts";
 import type { Project } from "../../../ui/src/lib/model";
-import { type Space, type SpaceRef, spaceName } from "../../../ui/src/lib/spaces";
 import { cn } from "../../../ui/src/lib/utils";
 import { Dialog, DialogContent, DialogTitle } from "../../../ui/src/Dialog";
 import { asFailure, FailureNote } from "../../../ui/src/Failure";
@@ -21,14 +20,13 @@ import type { SearchFilter } from "../../../ui/src/lib/search-filter.ts"; export
 type Group = Exclude<SearchFilter, "all">;
 
 
-type Archivadas = { tasks: (SessionRow & { folder: string })[]; spaces: SpaceRef[] };
+type Archivadas = { tasks: (SessionRow & { folder: string })[] };
 
 type Result = {
   key: string;
   group: Group;
   title: string;
   detail: string;
-  deleted?: boolean;
   run: () => void;
 };
 
@@ -53,11 +51,10 @@ export default function GlobalSearch(props: {
   open: SearchFilter | null;
   onClose: () => void;
   tasks: { project: string; row: SessionRow }[];
-  /** Las carpetas del espacio activo. */
+  /** Las carpetas del workspace activo. */
   folders: Project[];
   /** Todas las carpetas, para nombrar la de una archivada. */
   projects: Project[];
-  spaces: Space[];
   onOpenTask: (project: string, id: string) => void;
   onOpenFolder: (id: string) => void;
   onNewTask: (folder: string) => void;
@@ -74,7 +71,7 @@ function Panel(props: Parameters<typeof GlobalSearch>[0] & { initial: SearchFilt
   const [filter, setFilter] = createSignal<SearchFilter>(props.initial);
   const [active, setActive] = createSignal(0);
   const [archived] = createResource(isNoMachines, (noMachines) =>
-    noMachines ? Promise.resolve<Archivadas>({ tasks: [], spaces: [] }) : callShellViewEngine<Archivadas>("archived_tasks"),
+    noMachines ? Promise.resolve<Archivadas>({ tasks: [] }) : callShellViewEngine<Archivadas>("archived_tasks"),
   );
   const query = () => text().trim();
   // Leer un recurso fallido lanza: un fallo de Archivadas no apaga los demás grupos.
@@ -82,14 +79,6 @@ function Panel(props: Parameters<typeof GlobalSearch>[0] & { initial: SearchFilt
   const chips = (): SearchFilter[] => ["all", "tasks", "archived", "folders", "actions"];
 
   const folderName = (id: string) => props.projects.find((p) => p.id === id)?.name ?? "";
-  const live = (id: string | null | undefined) => props.spaces.find((s) => s.id === id) ?? null;
-  const spaceOf = (id: string | null | undefined) => {
-    const own = live(id);
-    if (own) return spaceName(own);
-    const ref = archivadas()?.spaces.find((r) => r.id === id);
-    return ref ? spaceName(ref) : "";
-  };
-  const join = (...parts: string[]) => parts.filter(Boolean).join(" · ");
   const close = (run: () => void) => () => { props.onClose(); run(); };
 
   const candidates = (group: Group): Result[] => {
@@ -103,11 +92,10 @@ function Panel(props: Parameters<typeof GlobalSearch>[0] & { initial: SearchFilt
     }
     if (group === "archived") {
       return (archivadas()?.tasks ?? [])
-        .filter((r) => matchesTaskQuery([r.title, folderName(r.folder), spaceOf(r.space)], q))
+        .filter((r) => matchesTaskQuery([r.title, folderName(r.folder)], q))
         .sort((a, b) => b.updated_at - a.updated_at)
         .map((r) => ({
-          key: `archived:${r.id}`, group, title: r.title, detail: join(folderName(r.folder), spaceOf(r.space)),
-          deleted: !!r.space && !live(r.space),
+          key: `archived:${r.id}`, group, title: r.title, detail: folderName(r.folder),
           run: close(() => props.onOpenTask(r.folder, r.id)),
         }));
     }
@@ -220,11 +208,6 @@ function Panel(props: Parameters<typeof GlobalSearch>[0] & { initial: SearchFilt
                       <span class="min-w-0 flex-1 truncate" title={r.title}>{r.title}</span>
                       <span class="flex min-w-0 shrink items-center gap-1.5 text-xs text-neutral-500">
                         <Show when={r.detail}><span class="truncate">{r.detail}</span></Show>
-                        <Show when={r.deleted}>
-                          <span data-deleted-space="" class="shrink-0 rounded-sm border border-dashed border-neutral-500 px-1 leading-4 text-neutral-700">
-                            {t("search.deleted_space")}
-                          </span>
-                        </Show>
                       </span>
                     </div>
                   );

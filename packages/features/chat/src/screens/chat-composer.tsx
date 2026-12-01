@@ -1,5 +1,5 @@
 import { enfocar } from "../../../../ui/src/lib/focus";
-import { isNoMachines, isPaidPlan } from "../../../../host/src/platform";
+import { isNoMachines } from "../../../../host/src/platform";
 import { t } from "../../../../ui/src/lib/i18n";
 import { modelBrand } from "../../../../ui/src/lib/models";
 import { prosa } from "../../../../ui/src/lib/prose";
@@ -100,46 +100,6 @@ export function createChatComposer(props: ChatProps, deps: ChatComposerDeps) {
             <Show when={isNoMachines()}>
               <div class="flex min-w-0 items-center gap-1" data-composer-no-machines="">
                 <span class="truncate px-1.5 text-xs text-neutral-500">{t("chat.no_machines.status")}</span>
-                <Show
-                  when={isPaidPlan()}
-                  fallback={
-                    <>
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="sm"
-                        onClick={() => window.dispatchEvent(new window.CustomEvent("harness:open-settings", { detail: "maintenance" }))}
-                      >
-                        {t("chat.no_machines.download_desk")}
-                      </Button>
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="sm"
-                        onClick={() => window.dispatchEvent(new window.CustomEvent("harness:open-settings", { detail: "cuenta-danil" }))}
-                      >
-                        {t("chat.no_machines.view_plans")}
-                      </Button>
-                    </>
-                  }
-                >
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="sm"
-                    onClick={() => window.dispatchEvent(new window.CustomEvent("harness:open-settings", { detail: "cuenta-danil" }))}
-                  >
-                    {t("chat.no_machines.manage_plan")}
-                  </Button>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="sm"
-                    onClick={() => window.dispatchEvent(new window.CustomEvent("harness:open-settings", { detail: "maintenance" }))}
-                  >
-                    {t("chat.no_machines.download_desk")}
-                  </Button>
-                </Show>
               </div>
             </Show>
             <Show

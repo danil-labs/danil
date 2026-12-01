@@ -1,9 +1,7 @@
 import type { AgentProfile as AgentProfileData } from "../../../../ui/src/lib/model.ts";
-import type { Session } from "../../../../ui/src/lib/project-block-types.ts";
+import type { ActiveViewStore, Session } from "../../../../ui/src/lib/project-block-types.ts";
 import type { MentionSources } from "../../../../ui/src/lib/mentions.ts";
-import { escritorioDeFila } from "../../../../ui/src/lib/spaces.ts";
 import { esProvisional, sameSources, unirFuentes } from "../../../../ui/src/lib/taskDraft.ts";
-import { isTaskTab, type Tab } from "../../../../ui/src/lib/tabs.ts";
 import { t } from "../../../../ui/src/lib/i18n.ts";
 import { type SessionUsage, ventanaDe } from "../../../../ui/src/lib/usage.ts";
 import { callEngine } from "../../../../engine-client/src/client.ts";
@@ -15,17 +13,17 @@ import { batch, createEffect, createMemo, on, onCleanup } from "solid-js";
 import { rereadProjectsCatalog } from "./reread-projects.ts";
 
 type Deps = {
+  activeView: ActiveViewStore;
   adjuntas: () => string[];
   excludedSourceIds: () => string[];
   sourceIds: () => string[];
   project: () => string;
   sessionId: () => string | null;
   projectCatalog: { refresh(): Promise<{ id: string }[]>; changed(): Promise<unknown>; rename(id: string, name: string): Promise<unknown>; attach(id: string, source: string): Promise<unknown>; detach(id: string, source: string): Promise<unknown>; workTree(id: string, dir: string | null): Promise<unknown>; remove(id: string): Promise<unknown> };
-  pestanas: { ensure(p: { id: string; project: string; titulo: string }): void; activate(id: string | null): void; open(): Tab[] };
-} & Record<"abrirBorradorDeAgente" | "aplicar" | "cambiarEscritorio" | "cola" | "composer" | "deLaTarea" | "drafts" | "engineCanDispatch" | "escritorio" | "filaDe" | "hilos" | "leerTarea" | "loadResult" | "nuevaSesion" | "open" | "paneles" | "proyectoAbierto" | "refreshFolder" | "refreshSessions" | "releerCola" | "reloadSpaces" | "restoreDraftConfiguration" | "restoreSessionConfiguration" | "setError" | "setFolder" | "setHablandoCon" | "setMentionSources" | "setProject" | "setProjectReadError" | "setProyectoAbierto" | "setSessionId" | "setVentana" | "spaces" | "taskQueues" | "threads" | "workspaceActivo" | "workspaceContext", any>;
+} & Record<"abrirBorradorDeAgente" | "aplicar" | "cola" | "composer" | "deLaTarea" | "drafts" | "engineCanDispatch" | "hilos" | "leerTarea" | "loadResult" | "nuevaSesion" | "open" | "proyectoAbierto" | "refreshFolder" | "refreshSessions" | "releerCola" | "restoreDraftConfiguration" | "restoreSessionConfiguration" | "setError" | "setFolder" | "setMentionSources" | "setProjectReadError" | "setVentana" | "taskQueues" | "threads" | "workspaceActivo" | "workspaceContext", any>;
 
 export function createContextSource(deps: Deps) {
-  const { abrirBorradorDeAgente, adjuntas, aplicar, cambiarEscritorio, cola, composer, deLaTarea, drafts, engineCanDispatch, escritorio, excludedSourceIds, filaDe, hilos, leerTarea, loadResult, nuevaSesion, open, paneles, pestanas, project, projectCatalog, proyectoAbierto, refreshFolder, refreshSessions, releerCola, reloadSpaces, sessionId, setError, setFolder, setHablandoCon, setMentionSources, setProject, setProjectReadError, setProyectoAbierto, setSessionId, setVentana, sourceIds, spaces, taskQueues, threads, workspaceContext } = deps;
+  const { abrirBorradorDeAgente, activeView, adjuntas, aplicar, cola, composer, deLaTarea, drafts, engineCanDispatch, excludedSourceIds, hilos, leerTarea, loadResult, nuevaSesion, open, project, projectCatalog, proyectoAbierto, refreshFolder, refreshSessions, releerCola, sessionId, setError, setFolder, setMentionSources, setProjectReadError, setVentana, sourceIds, taskQueues, threads, workspaceActivo, workspaceContext } = deps;
   const restoreDraftConfiguration = (...a: Parameters<typeof deps.restoreDraftConfiguration>) => deps.restoreDraftConfiguration(...a);
   const restoreSessionConfiguration = (...a: Parameters<typeof deps.restoreSessionConfiguration>) => deps.restoreSessionConfiguration(...a);
   /**
@@ -114,8 +112,13 @@ export function createContextSource(deps: Deps) {
   // mirar un proyecto mientras se escribe contra otro es justo el error que
   // el selector de la caja existe para evitar.
   function abrirProyecto(id: string) {
-    elegirProyecto(id);
-    setProyectoAbierto(id);
+    batch(() => {
+      drafts.replaceAttached([]);
+      activeView.openFolder(id);
+      restoreDraftConfiguration();
+      setFolder(null);
+      soltarCola();
+    });
   }
 
   /** Material que leerá toda tarea del proyecto, no solo la abierta. */
@@ -149,34 +152,21 @@ export function createContextSource(deps: Deps) {
   async function borrarProyecto(id: string) {
     try {
       await projectCatalog.remove(id);
-      if (proyectoAbierto() === id) setProyectoAbierto(null);
-      if (project() === id) {
-        nuevaSesion();
-        setProject("");
+      if (proyectoAbierto() === id || project() === id) {
+        nuevaSesion("");
+        activeView.setProject("");
       }
       const quedan = await projectCatalog.refresh();
-      void reloadSpaces();
       await refreshSessions(["", ...quedan.map((p) => p.id)]);
     } catch (e) {
       setError(prosaDe(e));
     }
   }
 
-  // Elegir proyecto en el selector cambia el contexto entero: sesiones, chat
-  // y artefactos son del proyecto y no se arrastran. Es un gesto, no un valor
-  // derivado de un efecto sobre `project`: ahí no se distingue elegir de
-  // restituir, y abrir una sesión de otro proyecto cambia el mismo valor,
-  // corriendo el efecto después y quitándole el id a la sesión recién
-  // abierta.
   function elegirProyecto(name: string) {
-    // Lo que la tarea que se deja ya lee no es de la conversación en blanco.
-    // Su borrador —lo pendiente, lo escrito— se queda en su pestaña y no viaja:
-    // el de la conversación en blanco es el suyo, y si tenía algo puesto antes
-    // de nombrar el trabajo, sigue ahí.
     batch(() => {
       drafts.replaceAttached([]);
-      setProject(name);
-      setSessionId(null);
+      activeView.openDraft(name);
       restoreDraftConfiguration();
       setFolder(null);
       soltarCola();
@@ -193,35 +183,17 @@ export function createContextSource(deps: Deps) {
 
   // Abrir una sesión de otro proyecto cambia el contexto entero: la sesión
   // pertenece a su proyecto y arrastrarla al activo la sacaría de sitio.
-  async function abrirSesion(proyecto: string, id: string, activar = id, propagateError = false) {
+  async function abrirSesion(proyecto: string, id: string, propagateError = false) {
     // Rust no sabe de ella todavía: leerla daría un fallo por una fila que la
     // pantalla pinta a propósito.
     if (esProvisional(id)) return;
-    setHablandoCon(null);
-    // Una tarea se abre en su escritorio: su pestaña va en esa tira.
-    const suyo = escritorioDeFila(filaDe(id), spaces());
-    if (suyo && suyo !== escritorio()) cambiarEscritorio(suyo, false);
-    // Abrir es tener a mano: la tarea gana pestaña si no la tenía, y si la
-    // tenía se activa esa — nunca una segunda.
-  // Antes de cargar nada: `activar` es un parámetro. Poner la pestaña delante
-  // después del `await` enseñaría la conversación un cuadro antes que el
-  // archivo que se acaba de pulsar. Juntas: entre una y otra la pestaña nueva
-  // queda detrás de la que estaba, y `montadas` la desmontaría.
-    batch(() => {
-      if (activar === id) pestanas.ensure({ id, project: proyecto, titulo: filaDe(id)?.title ?? "" });
-      pestanas.activate(activar);
-    });
-    if (id === sessionId() && proyecto === project()) {
-      // Ya estaba cargada: volver a ella desde una pestaña suya no relee la
-      // transcripción ni la cola. Releerlas tiraría lo que el turno vivo lleva
-      // dicho y volvería a poner en la caja lo que quedó encolado.
-      setProyectoAbierto(null);
+    if (activeView.view().kind === "task" && id === sessionId() && proyecto === project()) {
       return;
     }
-    setProyectoAbierto(null);
-    setProject(proyecto);
-    setSessionId(id);
-    soltarCola();
+    batch(() => {
+      activeView.openTask(proyecto, id, workspaceActivo());
+      soltarCola();
+    });
   // Antes del `await`: el hueco que hay que tapar empieza en el
   // `setSessionId` de arriba, no cuando la lectura del disco tarda. Ver
   // `cargandoHilo`. Solo se marca si su hilo NO está ya en memoria: con
@@ -314,11 +286,13 @@ export function createContextSource(deps: Deps) {
     }
   }
 
+  function hablarConEncargado(enProyecto: string, name: string) {
+    abrirBorradorDeAgente(enProyecto, name);
+  }
   /**
-   * Trae la transcripción de una tarea sin abrirla: la usan las ventanas que
-   * vuelven de un reparto guardado, para que su panel enseñe lo suyo aunque el
-   * mando esté en otra. No toca la sesión abierta —eso lo hace `abrirSesion` al
-   * pulsarla—: solo deja su hilo en memoria.
+   * Trae la transcripción de una tarea sin abrirla: la usa el hilo de una
+   * subtarea acoplado junto a la conversación. No toca la vista activa —eso lo
+   * hace `abrirSesion`—: solo deja su hilo en memoria.
    */
   async function loadThread(project: string, id: string) {
     if (esProvisional(id) || hilos()[id]) return;
@@ -328,27 +302,10 @@ export function createContextSource(deps: Deps) {
       if (generation !== workspaceContext.generation()) return;
       loadResult(id, s, false, generation);
     } catch {
-      // Sin hilo, su panel queda vacío hasta pulsarla, y ahí `abrirSesion` lo
-      // reintenta. No hay nada que avisar de una ventana que nadie pidió.
+      // Sin hilo, su panel queda vacío hasta abrirla, y ahí `abrirSesion` lo
+      // reintenta. No hay nada que avisar de una lectura que nadie pidió.
     }
   }
 
-  /**
-   * Carga la tarea de delante de cada ventana del reparto, menos `skip`, que es
-   * la que abre `abrirSesion`. Es lo que hace que volver a un espacio no deje
-   * sus ventanas en blanco, sin cargar ninguna pestaña que no esté delante.
-   */
-  function loadWindowThreads(skip: string | null) {
-    for (const site of paneles.sites()) {
-      const id = paneles.activeTabAt(site);
-      if (!id || id === skip || id === sessionId()) continue;
-      const tab = pestanas.open().find((p) => p.id === id);
-      if (tab && isTaskTab(tab)) void loadThread(tab.project, tab.session);
-    }
-  }
-
-  function hablarConEncargado(enProyecto: string, name: string) {
-    abrirBorradorDeAgente(enProyecto, name);
-  }
-  return { elegirCarpetaDelWorkspace, releerProyectos, renombrarProyecto, abrirProyecto, adjuntarAlProyecto, quitarDelProyecto, carpetaEditable, borrarProyecto, elegirProyecto, soltarCola, abrirSesion, loadThread, loadWindowThreads, hablarConEncargado };
+  return { elegirCarpetaDelWorkspace, releerProyectos, renombrarProyecto, abrirProyecto, adjuntarAlProyecto, quitarDelProyecto, carpetaEditable, borrarProyecto, elegirProyecto, soltarCola, abrirSesion, loadThread, hablarConEncargado };
 }

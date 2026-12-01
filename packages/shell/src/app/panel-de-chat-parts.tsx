@@ -5,7 +5,7 @@ import { type Superficie } from "../../../ui/src/lib/surfaces.ts";
 import { type TaskFiles } from "../../../ui/src/lib/taskFiles.ts";
 import { cn } from "../../../ui/src/lib/utils";
 import { capabilities } from "../../../host/src/platform";
-import { LOCATION_BAR } from "../../../host/src/window";
+import { LOCATION_BAR, toggleMaximizeFromHeader } from "../../../host/src/window";
 import type { default as TaskLocationScreen } from "../../../features/chat/src/screens/TaskLocation";
 import { LazyPart } from "../../../ui/src/LazyPart";
 import { t } from "../../../ui/src/lib/i18n";
@@ -19,7 +19,7 @@ import { Show, Suspense, batch, type Accessor, type Component, type ComponentPro
 
 
 /** Lo que el bloque usaba del cuerpo de App. */
-export type PanelDeChatPartsDeps = { AgentProfile: Component<ComponentProps<typeof AgentProfileScreen>>; TaskLocation: ReturnType<typeof lazy<typeof TaskLocationScreen>>; createFreeRouterConsent: ComponentProps<typeof AgentProfileScreen>["createFreeRouterConsent"]; folderIcon: ComponentProps<typeof TaskLocationScreen>["folderIcon"]; abrirPantalla: (machine: string) => void; abrirSesion: (proyecto: string, id: string, activar?: string, propagateError?: boolean) => Promise<void>; agent: Accessor<string>; apagadas: ReturnType<typeof createDeskStrip>["apagadas"]; archivosDeTarea: TaskFiles; busy: () => boolean; catalogos: Accessor<CatalogosDeModelos>; composer: ReturnType<typeof T_createDeskStrip>["composer"]; draftMachine: () => string | null; effort: Accessor<string>; estadoDePanelDeChat: ReturnType<typeof T_createPanelDeChatState>["estadoDePanelDeChat"]; filaDe: (id: string) => SessionRow | undefined; machineName: (id: string, local?: boolean) => string; machineWakes: (id: string) => boolean; machines: typeof machines; paginaDeAgente: () => boolean; rememberedRunOn: (workspace: string | null) => string | null; saveDraftConfiguration: (mode?: string, clave?: string) => void; sessionId: ReturnType<typeof createWorkspaceSession>["sessionId"]; superficies: Accessor<Superficie[] | null>; workspaceActivo: ReturnType<typeof createWorkspaceSession>["workspaceActivo"] };
+export type PanelDeChatPartsDeps = { AgentProfile: Component<ComponentProps<typeof AgentProfileScreen>>; TaskLocation: ReturnType<typeof lazy<typeof TaskLocationScreen>>; createFreeRouterConsent: ComponentProps<typeof AgentProfileScreen>["createFreeRouterConsent"]; folderIcon: ComponentProps<typeof TaskLocationScreen>["folderIcon"]; abrirPantalla: (machine: string) => void; abrirSesion: (proyecto: string, id: string, propagateError?: boolean) => Promise<void>; agent: Accessor<string>; apagadas: ReturnType<typeof createDeskStrip>["apagadas"]; archivosDeTarea: TaskFiles; busy: () => boolean; catalogos: Accessor<CatalogosDeModelos>; composer: ReturnType<typeof T_createDeskStrip>["composer"]; draftMachine: () => string | null; effort: Accessor<string>; estadoDePanelDeChat: ReturnType<typeof T_createPanelDeChatState>["estadoDePanelDeChat"]; filaDe: (id: string) => SessionRow | undefined; machineName: (id: string, local?: boolean) => string; machineWakes: (id: string) => boolean; machines: typeof machines; paginaDeAgente: () => boolean; rememberedRunOn: (workspace: string | null) => string | null; saveDraftConfiguration: (mode?: string, clave?: string) => void; sessionId: ReturnType<typeof createWorkspaceSession>["sessionId"]; superficies: Accessor<Superficie[] | null>; workspaceActivo: ReturnType<typeof createWorkspaceSession>["workspaceActivo"] };
 
 /** Movido tal cual de packages/shell/src/app/App.tsx (líneas 180–243, tarea 2.5). Lo que usaba del cuerpo de App llega por `deps`. */
 export function createPanelDeChatParts(deps: PanelDeChatPartsDeps) {
@@ -34,7 +34,7 @@ export function createPanelDeChatParts(deps: PanelDeChatPartsDeps) {
     // Máquina, carpeta y rama de la tarea. Fija en la parte superior a todo lo ancho:
     // no se mueve al abrir archivos, buscador, subtareas o hilo dividido.
     const barraDeLaTarea = (contenido: JSX.Element) =>
-      <div data-task-bar="" class={cn("flex min-w-0 shrink-0 flex-col overflow-hidden", LOCATION_BAR)}>{contenido}</div>;
+      <div data-task-bar="" data-tauri-drag-region="" onDblClick={toggleMaximizeFromHeader} class={cn("flex min-w-0 shrink-0 flex-col overflow-hidden", LOCATION_BAR)}>{contenido}</div>;
     const ubicacion = () => <Show when={pp.sesion} fallback={<Show when={!paginaDeAgente()}>{barraDeLaTarea(<Suspense fallback={null}><TaskLocation
       /* La tarea nueva: la máquina y la carpeta donde va a correr. La rama sale al empezarla. */
       machine={(draftMachine() ?? (capabilities().nativeWindow ? null : rememberedRunOn(workspaceActivo()))) ?? undefined} machineName={machineName} machineWakes={machineWakes} folderIcon={folderIcon}
@@ -66,7 +66,7 @@ export function createPanelDeChatParts(deps: PanelDeChatPartsDeps) {
     /** El proyecto de esa tarea. `null` en la ventana en blanco, que no tiene. */
     proyecto?: string | null;
     soloLectura?: boolean;
-  }, { proyectoDeLaCelda, estadoDelEncargado, maquinaDelAgente, cellProfile, iconoDeLaCelda, chatBackground, setViewingProfile, handlerPolicy }: ReturnType<typeof estadoDePanelDeChat>) => (e: Accessor<HandlerDefinition>) => (
+  }, { proyectoDeLaCelda, estadoDelEncargado, maquinaDelAgente, cellProfile, iconoDeLaCelda, chatBackground, closeProfile, handlerPolicy }: ReturnType<typeof estadoDePanelDeChat>) => (e: Accessor<HandlerDefinition>) => (
         <LazyPart><AgentProfile
           project={proyectoDeLaCelda()?.id ?? ""} createFreeRouterConsent={createFreeRouterConsent}
           agent={e()}
@@ -80,17 +80,14 @@ export function createPanelDeChatParts(deps: PanelDeChatPartsDeps) {
           catalogos={catalogos()}
           currentAgent={filaDe(pp.sesion ?? "")?.provider ?? null}
           onModelChosen={(elegidoAgent, elegidoModel) => {
-            // Solo si es la conversación que tiene el mando: las demás
-            // celdas no tienen composer propio con quien aplicarlo, y
-            // pisarían el agente/modelo de la que sí lo tiene.
             if (pp.sesion !== sessionId() || busy()) return;
             batch(() => {
               composer.resumeTask({ provider: elegidoAgent || agent(), model: elegidoModel ?? "", effort: effort() });
               saveDraftConfiguration();
             });
           }}
-          onDeleted={() => setViewingProfile(false)}
-          onClose={() => setViewingProfile(false)}
+          onDeleted={() => closeProfile(true)}
+          onClose={() => closeProfile(false)}
         /></LazyPart>
   );
   return { perfilDePanelDeChat, ubicacionDePanelDeChat };

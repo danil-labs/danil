@@ -160,3 +160,41 @@ test("archivos, buscador, lista de subtareas y subhilo se acoplan todos empujand
   files.closeDock("t");
   assert.equal(taskSideLayout(files.panel("t"), false), "closed");
 });
+
+test("abrir y cerrar un artefacto en el panel lateral mantiene la tarea y limpia al cerrar", () => {
+  const files = createTaskFiles();
+  files.openArtifact("t", { project: "p", session: "t", rel: "informe.md", path: "/tmp/informe.md", kind: "output" });
+  assert.equal(files.panel("t").open, true);
+  assert.equal(files.panel("t").mode, "artifact");
+  assert.equal(files.panel("t").artifact?.rel, "informe.md");
+  files.setExpanded("t", true);
+  assert.equal(files.panel("t").expanded, true);
+  files.closeArtifact("t");
+  assert.equal(files.panel("t").open, false);
+  assert.equal(files.panel("t").expanded, false);
+  assert.equal(files.panel("t").mode, "files");
+  assert.equal(files.panel("t").artifact, null);
+});
+
+test("cerrar el panel lateral con un artefacto abierto lo limpia", () => {
+  const files = createTaskFiles();
+  files.openArtifact("t", { project: "p", session: "t", rel: "doc.html", path: "/tmp/doc.html", kind: "external", codigo: true });
+  files.setOpen("t", false);
+  assert.equal(files.panel("t").open, false);
+  assert.equal(files.panel("t").artifact, null);
+});
+
+test("las pestañas abiertas en el borrador se reatan a la nueva tarea con su árbol", () => {
+  const files = createTaskFiles();
+  files.open("borrador:p", { tree: "base", path: "README.md", changes: false, pinned: true });
+  files.open("borrador:p", { tree: "base", path: "src/index.ts", changes: false });
+  files.setExpanded("borrador:p", true);
+  files.attachPreview("borrador:p", "s1", "work");
+  assert.equal(files.panel("borrador:p").tabs.length, 0);
+  assert.equal(files.panel("borrador:p").open, false);
+  assert.equal(files.panel("s1").open, true);
+  assert.equal(files.panel("s1").expanded, true);
+  assert.deepEqual(ids(files, "s1"), ["README.md", "src/index.ts"]);
+  assert.equal(files.panel("s1").tabs[0].tree, "work");
+  assert.equal(files.panel("s1").active, taskFileTabId("work", "src/index.ts", false));
+});

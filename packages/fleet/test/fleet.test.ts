@@ -583,80 +583,7 @@ test("a read, or what the window asks alone, to a stopped machine starts nothing
   assert.equal(m.link("cmp_vm").calls.length, 0);
 });
 
-test("a space shared with the account keeps its id on every machine; one of a single machine keeps its prefix", async () => {
-  const { fleet, link } = setup({
-    cmp_vm: {
-      answers: {
-        list_spaces: [
-          { id: "s1", name: "Trabajo", folders: [], updated_at: 5, account: true },
-          { id: "v1", name: null, folders: [], updated_at: 1 },
-        ],
-        list_live_sessions: [{ ...row("t9"), space: "s1" }, { ...row("t8"), space: "v1" }],
-      },
-    },
-  });
-  const spaces = await fleet.read({ machine: "cmp_vm", workspace: "w", command: "list_spaces", args: {} });
-  const merged = fleet.merge("list_spaces", [local([{ id: "s1", name: "Viejo", folders: [], updated_at: 2, account: true }, { id: "h1", name: null, folders: [], updated_at: 1 }]), spaces], "w") as { id: string; name: string | null }[];
-  assert.deepEqual(merged.map((s) => [s.id, s.name]), [["s1", "Trabajo"], ["h1", null], ["cmp_vm~v1", null]], "one per id, the newest copy wins");
-  const rows = await fleet.read({ machine: "cmp_vm", workspace: "w", command: "list_live_sessions", args: { project: "p1" } });
-  const tagged = fleet.merge("list_live_sessions", [rows], "w") as { id: string; space: string }[];
-  assert.deepEqual(tagged.map((r) => [r.id, r.space]), [["cmp_vm~t9", "s1"], ["cmp_vm~t8", "cmp_vm~v1"]], "a task in a shared space names it bare");
-  // The window's shared space travels bare to another machine; its own unshared one does not.
-  await fleet.call({ machine: "cmp_vm", workspace: "w", command: "send_message", args: { project: "p1", session: null, space: "s1" } }).catch(() => {});
-  assert.equal(link("cmp_vm").calls.at(-1)?.args.space, "s1");
-  await assert.rejects(fleet.call({ machine: "cmp_vm", workspace: "w", command: "send_message", args: { project: "p1", session: null, space: "h1" } }), (e: FleetError) => e.code === "cross_machine");
-  fleet.markShared("h1");
-  await fleet.call({ machine: "cmp_vm", workspace: "w", command: "send_message", args: { project: "p1", session: null, space: "h1" } }).catch(() => {});
-  assert.equal(link("cmp_vm").calls.at(-1)?.args.space, "h1", "once shared it travels bare");
-});
-
-test("migrated spaces: each keeps its id, two with the same name stay apart and the tasks name them bare", async () => {
-  const { fleet } = setup({
-    cmp_vm: {
-      answers: {
-        // The VM's own «Space 1» and «General», already moved to the account with their ids.
-        list_spaces: [
-          { id: "vmone001", name: null, folders: [], updated_at: 3, account: true },
-          { id: "general2", name: "General", folders: [], updated_at: 4, account: true },
-          { id: "general1", name: "General", folders: [], updated_at: 2, account: true },
-        ],
-        list_live_sessions: [{ ...row("t1"), space: "general2" }, { ...row("t2"), space: "vmone001" }],
-      },
-    },
-  });
-  const before = fleet.sharedCount();
-  const spaces = await fleet.read({ machine: "cmp_vm", workspace: "w", command: "list_spaces", args: {} });
-  const merged = fleet.merge("list_spaces", [local([{ id: "general1", name: "General", folders: [], updated_at: 2, account: true }]), spaces], "w") as { id: string; name: string | null }[];
-  assert.deepEqual(merged.map((s) => [s.id, s.name]), [["general1", "General"], ["vmone001", null], ["general2", "General"]], "never merged by name");
-  assert.ok(fleet.sharedCount() > before, "the fleet learned them: the window rereads the tasks");
-  const rows = await fleet.read({ machine: "cmp_vm", workspace: "w", command: "list_live_sessions", args: { project: "p1" } });
-  const tagged = fleet.merge("list_live_sessions", [rows], "w") as { id: string; space: string }[];
-  assert.deepEqual(tagged.map((r) => [r.id, r.space]), [["cmp_vm~t1", "general2"], ["cmp_vm~t2", "vmone001"]]);
-});
-
-test("a machine that leaves the account takes only its tasks: the space stays with its id", async () => {
-  const shared = { id: "trabajo1", name: "Trabajo", folders: [], updated_at: 5, account: true };
-  const { fleet } = setup({ cmp_vm: { answers: { list_spaces: [shared], list_live_sessions: [{ ...row("t9"), space: "trabajo1" }] } } });
-  const registry = (computers: string[]) => [{ id: "w", name: "W", projects: [], computers, spaces: [{ id: "trabajo1", name: "Trabajo", folders: [], position: 0, changed_at: 5 }] }];
-  fleet.setRegistry(registry(["cmp_vm", "cmp_mac"]));
-  assert.ok(fleet.membersOf("w").includes("cmp_vm"));
-  await fleet.read({ machine: "cmp_vm", workspace: "w", command: "list_live_sessions", args: { project: "p1" } });
-  // The VM leaves (its workspace is unlinked or its session closed): the registry no longer lists it.
-  fleet.setRegistry(registry(["cmp_mac"]));
-  assert.deepEqual(fleet.membersOf("w"), ["cmp_mac"], "its tasks are no longer read");
-  assert.ok(fleet.isShared("trabajo1"), "the space is still the account's");
-  const merged = fleet.merge("list_spaces", [local([{ ...shared, updated_at: 4 }])], "w") as { id: string }[];
-  assert.deepEqual(merged.map((s) => s.id), ["trabajo1"], "same id, not deleted");
-});
-
-test("without a window (the web) the registry's shared spaces show even when no machine answers", () => {
-  const fleet = new Fleet({ self: null, connect: () => fakeLink({}), deadlines: { read: 40, action: 200, intent: 400 } });
-  fleet.setRegistry([{ id: "w", name: "W", projects: [], computers: [], spaces: [{ id: "s1", name: "Trabajo", folders: ["p1"], position: 0, changed_at: 7 }] }]);
-  assert.deepEqual(fleet.merge("list_spaces", [], "w"), [{ id: "s1", name: "Trabajo", folders: ["p1"], created_at: 0, updated_at: 7, account: true }]);
-  assert.equal(fleet.merge("list_spaces", [], "otro"), undefined, "nothing known is no answer, never []");
-});
-
-test("archive, delete, rename, pin or move to an off machine (VM or own) is queued by the relay: no wake, no machine_off", async () => {
+test("archive, delete, rename or pin to an off machine (VM or own) is queued by the relay: no wake, no machine_off", async () => {
   const woken: string[] = [];
   const deferredOf: string[] = [];
   const { fleet, link } = setup({ cmp_vm: { state: "stopped" }, cmp_mac: { state: "offline" } }, [VM, MAC], {
@@ -699,25 +626,6 @@ test("after the queue changes, a read of an off machine asks the relay again (it
   assert.deepEqual((after.value as { id: string }[]).map((r) => r.id), ["t2"], "the relay's copy with the queue applied");
   await read();
   assert.equal(link("cmp_vm").calls.filter((c) => c.command === "list_live_sessions").length, 2, "and then it is settled again");
-});
-
-test("moving a task to a space of the account is not deferred: it follows the path of any action", async () => {
-  const woken: string[] = [];
-  const { fleet, link } = setup({ cmp_vm: { state: "stopped", answers: { move_task_to_space: { id: "s1", name: "Trabajo" } } }, cmp_mac: { state: "offline" } }, [VM, MAC], {
-    wake: async (machine) => {
-      woken.push(machine);
-      setTimeout(() => link(machine).setState("online"), 20);
-      return true;
-    },
-  });
-  fleet.markShared("s1");
-  await fleet.call({ machine: "cmp_vm", workspace: "w", command: "move_task_to_space", args: { project: "p1", id: "cmp_vm~t1", space: "s1" } });
-  assert.deepEqual(woken, ["cmp_vm"]);
-  assert.deepEqual(fleet.deferred("cmp_vm"), []);
-  await assert.rejects(fleet.call({ machine: "cmp_mac", workspace: "w", command: "move_task_to_space", args: { project: "p1", id: "cmp_mac~t1", space: "s1" } }), (e: FleetError) => e.code === "machine_off");
-  // A space only that machine has is still deferred.
-  await fleet.call({ machine: "cmp_mac", workspace: "w", command: "move_task_to_space", args: { project: "p1", id: "cmp_mac~t1", space: "cmp_mac~v1" } });
-  assert.deepEqual(fleet.deferred("cmp_mac").map((a) => a.args), [{ project: "p1", id: "t1", space: "v1" }]);
 });
 
 test("raw answers with the machine's own ids and the relay copy's time, for a client that names the machine apart", async () => {
@@ -860,20 +768,6 @@ test("workspace context survives when only a later machine has a primary source"
   }
 });
 
-test("shared spaces order wins over machine slice order in desktop and web", () => {
-  for (const self of [null, "cmp_mac"]) {
-    const { fleet } = setup({}, [VM, MAC], { self });
-    const spaces = [
-      { id: "a", name: "A", folders: [], position: 0, changed_at: 1 },
-      { id: "b", name: "B", folders: [], position: 1, changed_at: 1 },
-    ];
-    fleet.setRegistry([{ id: "w", name: "Workspace", projects: [], computers: ["cmp_mac"], spaces, settings: { space_order: '["b","a"]' } }]);
-    const value = fleet.merge("list_spaces", [{ ...local(spaces.map(s => ({ ...s, account: true }))), machine: "cmp_mac" }], "w") as { id: string }[];
-    assert.deepEqual(value.map(space => space.id), ["b", "a"]);
-    fleet.close();
-  }
-});
-
 test("storage never wakes a machine and a slow scan is not retried", async () => {
   const off = setup({ cmp_vm: { state: "stopped" } }, [VM]);
   for (const command of ["list_storage", "reclaim_storage", "empty_build_cache", "collect_orphans"]) {
@@ -974,9 +868,9 @@ test("the in-memory slice cache evicts old pages and keeps the recently used one
   assert.equal(book.get("mac", "39"), null);
 });
 
-test("the new phone UI commands: archived_tasks and keep_awake_status are reads; spaces and keep-awake changes are actions", () => {
-  for (const read of ["archived_tasks", "keep_awake_status", "list_ports", "list_spaces"]) assert.equal(classOf(read), "read", read);
-  for (const action of ["create_space", "rename_space", "space_delete_preview", "delete_space", "set_keep_awake"]) assert.equal(classOf(action), "action", action);
+test("the new phone UI commands: archived_tasks and keep_awake_status are reads; keep-awake changes are actions", () => {
+  for (const read of ["archived_tasks", "keep_awake_status", "list_ports"]) assert.equal(classOf(read), "read", read);
+  for (const action of ["set_keep_awake"]) assert.equal(classOf(action), "action", action);
 });
 
 test("the account reads do not wake an off machine; the account changes are actions", () => {
@@ -1276,7 +1170,7 @@ test("legacy calls stay legacy even beside contextual members and saved slices c
   fleet.close();
 });
 
-test("events, registries and shared-space facts retain the exact session context", () => {
+test("events and registries retain the exact session context", () => {
   const links = new Map<string, ReturnType<typeof fakeLink>>();
   const events: { context?: string; text: unknown }[] = [];
   const fleet = new Fleet({ connect: (info) => { const link = fakeLink(); links.set(info.context!, link); return link; }, onEvents: (_id, list, _gap, _metadata, context) => { for (const event of list) events.push({ context, text: (event.payload as { text?: unknown }).text }); } });
@@ -1286,12 +1180,10 @@ test("events, registries and shared-space facts retain the exact session context
   links.get("a")!.push({ cursor: 1, events: [{ name: "chat", payload: { session: "t", text: "private-a" } }] });
   links.get("b")!.push({ cursor: 1, events: [{ name: "chat", payload: { session: "t", text: "private-b" } }] });
   assert.deepEqual(events, [{ context: "a", text: "private-a" }, { context: "b", text: "private-b" }]);
-  fleet.markShared("space", "a");
-  assert.equal(fleet.isShared("space", "a"), true); assert.equal(fleet.isShared("space", "b"), false); assert.equal(fleet.isShared("space"), false);
   fleet.setRegistry([{ id: "w", name: "W", computers: ["physical"], projects: [] }], "a");
   assert.equal(fleet.inRegistry("w", "a"), true); assert.equal(fleet.inRegistry("w", "b"), false); assert.equal(fleet.getRegistry(), null);
   fleet.setMachines([{ ...info, context: "b" }]);
-  assert.equal(fleet.getRegistry("a"), null); assert.equal(fleet.isShared("space", "a"), false);
+  assert.equal(fleet.getRegistry("a"), null);
   fleet.close();
 });
 
@@ -1359,7 +1251,6 @@ test("closing one context prunes all its live and unlisted cached machines, fact
   await Promise.all([fleet.read(query), fleet.read({ ...query, context: "closed" }), fleet.read({ ...query, context: "valid" })]);
   fleet.flush();
   fleet.setRegistry([{ id: "private-workspace", name: "Private" }], "closed");
-  fleet.markShared("private-space", "closed");
   let rejectLate!: (reason: unknown) => void;
   links.get(memberKey("physical", "closed"))!.call = () => new Promise((_resolve, reject) => { rejectLate = reject; });
   const late = fleet.read({ ...query, context: "closed" });
@@ -1371,7 +1262,6 @@ test("closing one context prunes all its live and unlisted cached machines, fact
   assert.equal(links.get(memberKey("second", "closed"))?.closed(), true);
   assert.equal(fleet.has("physical", "closed"), false);
   assert.equal(fleet.getRegistry("closed"), null);
-  assert.equal(fleet.sharedCount("closed"), 0);
   assert.equal(fleet.peek({ ...query, context: "closed" }), null);
   assert.equal(new SliceBook(storage).get("not-in-inventory", "query", "closed"), null);
   assert.equal(fleet.peek(query)?.has, true);

@@ -39,7 +39,7 @@ export {
   planDock,
 } from "./dock.ts";
 export { type CardOptions, type CardTask, type TaskCard, groupCardOptions, taskCard } from "./card.ts";
-export { dockStatusText, groupLabel, groupingLabel, scopeLabel, sectionLabel, sortLabel, statusGroupLabel } from "./labels.ts";
+export { dockStatusText, groupLabel, groupingLabel, providerDisplayLabel, scopeLabel, sectionLabel, sortLabel, statusGroupLabel } from "./labels.ts";
 export {
   type ModelCatalog,
   type PreviewAction,

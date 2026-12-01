@@ -18,7 +18,6 @@ export const GUEST_CREATES = new Set([
   "clone_project",
   "start_project_clone",
   "create_empty_session",
-  "move_task_to_space",
   "set_task_archived",
 ]);
 

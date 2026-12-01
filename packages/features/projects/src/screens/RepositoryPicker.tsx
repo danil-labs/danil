@@ -22,6 +22,7 @@ type AvailableRepository = ProjectRepository & { area: string };
 export default function RepositoryPicker(props: {
   workspace: string;
   disabled: boolean;
+  initialProvider?: string;
   onUrl: () => void;
   /** Sin él no se ofrece una carpeta del disco: en otra máquina el diálogo nativo daría una ruta de esta. */
   onFolder?: () => void;
@@ -50,6 +51,9 @@ export default function RepositoryPicker(props: {
       const connections = await listGitHosts<Provider>(scope);
       if (!active) return;
       setProviders(connections);
+      if (props.initialProvider && connections.some(p => p.id === props.initialProvider && p.connected)) {
+        setProvider(props.initialProvider);
+      }
       await Promise.all(connections.filter(p => p.connected).map(async p => {
         try {
           const areas = await getGitHostAreas(p.id, scope);

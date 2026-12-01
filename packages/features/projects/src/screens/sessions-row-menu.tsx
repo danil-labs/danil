@@ -20,7 +20,7 @@ import type { SessionRow, SessionsProps } from "./sessions-model";
 import type { SessionsState } from "./sessions-state";
 
 export function createFilaMenu(f: { s: SessionRow }, props: SessionsProps, state: SessionsState) {
-  const { menu, setMenu, confirmando, setConfirmando, fijada, setPinned, empezarARenombrar, destinosDe, otherSpaces, projectOf, archiving, intentar, canBringHere, bringHereLabel } = state;
+  const { menu, setMenu, confirmando, setConfirmando, fijada, setPinned, empezarARenombrar, destinosDe, projectOf, archiving, intentar, canBringHere, bringHereLabel } = state;
   const Menu = (m: { riel: boolean }) => (
     <Popover
       open={menu() === f.s.id}
@@ -166,37 +166,6 @@ export function createFilaMenu(f: { s: SessionRow }, props: SessionsProps, state
                 </PopoverContent>
               </Popover>
               <span class="my-1 block h-px bg-border" />
-            </Show>
-
-            <Show when={!f.s.parent && !f.s.archived && otherSpaces(f.s).length > 0}>
-              <Popover placement="right-start" gutter={6}>
-                <div onPointerDown={(e) => e.stopPropagation()} onClick={(e) => e.stopPropagation()}>
-                  <PopoverTrigger as={(trigger: object) => (
-                    <Pressable {...trigger} role="menuitem" aria-haspopup="menu" data-move-space={f.s.id} class={`${ITEM_DE_MENU} flex items-center justify-between gap-2`}>
-                      {t("spaces.move.to")}<ChevronRight size={14} />
-                    </Pressable>
-                  )} />
-                </div>
-                <PopoverContent role="menu" aria-label={t("spaces.move.to")} class="max-h-72 w-60 overflow-y-auto p-1">
-                  <For each={otherSpaces(f.s)}>
-                    {(d) => (
-                      <Pressable
-                        role="menuitem"
-                        class={`${ITEM_DE_MENU} truncate`}
-                        onClick={() => {
-                          setMenu(null);
-                          props.onMoveToSpace?.(f.s.id, d.id);
-                        }}
-                      >
-                        {d.name}
-                      </Pressable>
-                    )}
-                  </For>
-                  <Show when={props.carpetaDe?.(f.s) ?? props.carpeta}>
-                    {(c) => <p class="m-0 px-2 pt-1 pb-1.5 text-caption text-neutral-500">{t("spaces.move.folder_stays", { folder: c() })}</p>}
-                  </Show>
-                </PopoverContent>
-              </Popover>
             </Show>
 
             <Show when={!f.s.parent && projectOf(f.s) !== ""}>

@@ -6,13 +6,12 @@ import { Stack, router, useFocusEffect, useLocalSearchParams } from "expo-router
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { AppState, FlatList, Image, type NativeScrollEvent, type NativeSyntheticEvent, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { type HistoryRead, HistoryPager, type LoadedHistory, type OlderState, hasOlder, hasRecentGap } from "@terminus/chat";
-import { type ChatEvent, DEFAULT_CHAT_VEIL, PROVIDER_HANDOFF_FEATURE, type Question, type Turn, savesSessionModel } from "@terminus/protocol";
-import { delegatedOf, taskTitle } from "@terminus/tasks";
+import { type ChatEvent, DEFAULT_CHAT_VEIL, type Question, type Turn, savesSessionModel } from "@terminus/protocol";
+import { delegatedOf } from "@terminus/tasks";
 import {
   type ChatBackdropView,
   type PendingQuestion,
   type Permission,
-  type Task,
   type TaskView,
   answerQuestion,
   chatBackgroundOf,
@@ -70,7 +69,6 @@ import { MobileDrawer } from "../../../../../ui/MobileDrawer";
 import { TaskHeader } from "../../../../../ui/TaskHeader";
 import { TaskSubtasksSheet } from "../../../../../ui/TaskSubtasksSheet";
 import { BrandMark } from "../../../../../ui/BrandMark";
-import { Avatar } from "../../../../../ui/components";
 import { SlideIn } from "../../../../../ui/SlideIn";
 
 /** Kinds that change what the task reports: pending requests or whether it runs. */
@@ -103,7 +101,7 @@ export default function TaskScreen() {
   const params = useLocalSearchParams<{ host: string; workspace: string; folder: string; id: string }>();
   const { workspace, id } = params;
   const folder = params.folder === "_" ? "" : params.folder;
-  const { ready: machinesReady, contextReady, fleet, attention, hosts, hostOf, subscribe, setOpenTask, titleOf, registry } = useMachines();
+  const { ready: machinesReady, contextReady, fleet, attention, hosts, hostOf, subscribe, titleOf, registry } = useMachines();
   const { getToken, plane } = useAccount();
   const accountBackground = registry?.find((w) => w.id === workspace)?.background_url ?? null;
   const host = hostOf(params.host);
@@ -111,7 +109,14 @@ export default function TaskScreen() {
   const storage = useStorageAlerts();
   const storageAlert = host ? storage[host.id] : undefined;
   const noSpace = storageNotice(storageAlert)?.replacesSpinner ? storageText(storageNotice(storageAlert)!, lang) : null;
-  const { current, snapshot, list: workspaces, reload } = useWorkspaces();
+  const { current, snapshot, list: workspaces, projects: workspaceProjects, reload } = useWorkspaces();
+  const owningProject = useMemo(
+    () =>
+      workspaceProjects.find(
+        (p) => p.sessionId === id || p.taskIds.includes(id) || p.taskIds.includes(`${params.host}/${id}`),
+      ) ?? null,
+    [workspaceProjects, id, params.host],
+  );
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [subtasksOpen, setSubtasksOpen] = useState(false);
   const [view, setView] = useState<TaskView | null>(null);
@@ -279,7 +284,6 @@ export default function TaskScreen() {
   // Otra tarea empieza de cero. Solo al cambiar de tarea: que la máquina cambie de objeto (la lista de
   // computadoras se releyó) no vacía la conversación, solo la relee.
   useEffect(() => {
-    setOpenTask(key);
     setView(null);
     pager.current?.pager.close();
     pager.current = null;
@@ -296,8 +300,7 @@ export default function TaskScreen() {
     setRetainedCaption(null);
     follow.current = OPENED;
     setJump({ shown: false, unseen: 0 });
-    return () => setOpenTask(null);
-  }, [key, setOpenTask]);
+  }, [key]);
 
   // El pendiente caduca si se aplicó, si otro cliente cambió el CLI o si la lectura es de otra tarea.
   useEffect(() => {
@@ -879,7 +882,6 @@ export default function TaskScreen() {
         provider: defaults.provider,
         model: defaults.model,
         agent: view.session.agent ?? null,
-        space: taskRow?.space ?? null,
         permissionMode: view.session.permission_mode ?? workspaceMode ?? null,
         attachments: [context.path],
         sources: context.sources,
@@ -1180,7 +1182,7 @@ export default function TaskScreen() {
         visible={drawerOpen}
         onClose={() => setDrawerOpen(false)}
         activeTaskId={id}
-        activeProjectId={folder || null}
+        activeProjectId={owningProject?.id ?? null}
         onNewTask={() => router.replace("/")}
         onNewTaskInProject={(proj) =>
           router.replace({ pathname: "/", params: { folder: proj.id, host: proj.host } })

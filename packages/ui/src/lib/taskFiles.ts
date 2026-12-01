@@ -14,11 +14,22 @@ type TaskFileTab = {
 
 export type TaskFilesSide = "files" | "changes";
 
-/** Toolbar button identifier for task tools. */
-export type TaskSideMode = "files" | "search" | "usage" | "delegated";
+/** An artifact or external file open in a task's side drawer. */
+export type TaskArtifact = {
+  project: string;
+  session: string;
+  rel: string;
+  path: string;
+  kind: "output" | "input" | "external";
+  /** External file opened from a code task: shown in the loose code viewer. */
+  codigo?: boolean;
+};
+
+/** Toolbar button identifier for task tools; `artifact` is the artifact drawer, which has no button. */
+export type TaskSideMode = "files" | "search" | "usage" | "delegated" | "artifact";
 
 /** Right-hand docked panel beside the main chat (mutually exclusive, pushes the main chat smoothly). */
-export type TaskDockMode = "none" | "files" | "search" | "subtasks" | "subtask" | "usage";
+export type TaskDockMode = "none" | "files" | "search" | "subtasks" | "subtask" | "usage" | "artifact";
 
 /** Legacy popover type retained as `"none"` now that all task panels dock beside the main chat. */
 export type TaskPopoverMode = "none" | "search" | "subtasks" | "usage";
@@ -69,7 +80,7 @@ export function taskSideLayout(
   panel: Pick<TaskFilesPanel, "dock" | "expanded" | "subtask">,
   narrow: boolean,
 ): TaskSideLayout {
-  if (panel.dock === "files") return narrow || panel.expanded ? "files-expanded" : "files-split";
+  if (panel.dock === "files" || panel.dock === "artifact") return narrow || panel.expanded ? "files-expanded" : "files-split";
   if (panel.dock === "subtask" && panel.subtask !== null) return narrow ? "subtask-full" : "subtask-split";
   if (panel.dock === "search" || panel.dock === "subtasks" || panel.dock === "usage") {
     return narrow ? "panel-full" : "panel-split";
@@ -93,14 +104,18 @@ export type TaskFilesPanel = {
   dirty: string[];
   /** Active subtask chat docked beside the main chat. */
   subtask: SubtaskTarget | null;
+  /** Artifact or loose external file shown in the artifact drawer. */
+  artifact: TaskArtifact | null;
 };
 
 export const taskFileTabId = (tree: string, path: string, changes: boolean) =>
   `${changes ? "cambios" : "archivo"}\u0000${tree}\u0000${path}`;
 
-/** True when the docked right pane uses proportional split width (file viewer tabs or subtask thread). */
-export const taskSideUsesSplitWidth = (panel: Pick<TaskFilesPanel, "dock" | "tabs" | "subtask">) =>
-  (panel.dock === "files" && panel.tabs.length > 0) || (panel.dock === "subtask" && panel.subtask !== null);
+/** True when the docked right pane uses proportional split width (file viewer tabs, artifact or subtask thread). */
+export const taskSideUsesSplitWidth = (panel: Pick<TaskFilesPanel, "dock" | "tabs" | "subtask" | "artifact">) =>
+  (panel.dock === "files" && panel.tabs.length > 0) ||
+  (panel.dock === "artifact" && panel.artifact !== null) ||
+  (panel.dock === "subtask" && panel.subtask !== null);
 
 const emptyPanel = (): TaskFilesPanel => ({
   open: false,
@@ -114,6 +129,7 @@ const emptyPanel = (): TaskFilesPanel => ({
   active: null,
   dirty: [],
   subtask: null,
+  artifact: null,
 });
 
 function syncSummary(p: TaskFilesPanel) {
@@ -123,7 +139,9 @@ function syncSummary(p: TaskFilesPanel) {
   else if (p.dock === "subtask" || p.dock === "subtasks") p.mode = "delegated";
   else if (p.dock === "search") p.mode = "search";
   else if (p.dock === "usage") p.mode = "usage";
+  else if (p.dock === "artifact") p.mode = "artifact";
   else p.mode = "files";
+  if (p.dock !== "artifact") p.artifact = null;
 }
 
 /** Per-task state of the right-side dock, in memory; only the widths persist (`lib/prefs.ts`). */
@@ -192,9 +210,42 @@ export function createTaskFiles() {
     activeSubtasks: () => Object.values(panels)
       .filter((p) => p.dock === "subtask" && p.subtask !== null)
       .map((p) => p.subtask!.session),
-    setExpanded: (task: string, expanded: boolean) => edit(task, (p) => { p.expanded = expanded && p.dock === "files" && p.tabs.length > 0; }),
+    setExpanded: (task: string, expanded: boolean) => edit(task, (p) => {
+      p.expanded = expanded && ((p.dock === "files" && p.tabs.length > 0) || (p.dock === "artifact" && p.artifact !== null));
+    }),
     setTree: (task: string, tree: boolean) => edit(task, (p) => { p.tree = tree || p.tabs.length === 0; }),
     setSide: (task: string, side: TaskFilesSide) => edit(task, (p) => { p.side = side; p.tree = true; }),
+    openArtifact: (task: string, artifact: TaskArtifact) => edit(task, (p) => {
+      p.dock = "artifact";
+      p.artifact = artifact;
+    }),
+    closeArtifact: (task: string) => edit(task, (p) => {
+      if (p.dock !== "artifact") return;
+      p.dock = "none";
+      p.expanded = false;
+    }),
+    /** Moves the file tabs a draft looked at before its first turn onto the task that turn created. */
+    attachPreview: (fromTask: string, toTask: string, tree: string) => setPanels(produce((all) => {
+      const draft = all[fromTask];
+      if (!draft || draft.tabs.length === 0) return;
+      const target = (all[toTask] ??= emptyPanel());
+      let mappedActive: string | null = null;
+      for (const tab of draft.tabs) {
+        const id = taskFileTabId(tree, tab.path, tab.changes);
+        if (!target.tabs.some((other) => other.id === id)) {
+          target.tabs.push({ ...tab, id, tree });
+        }
+        if (draft.active === tab.id) mappedActive = id;
+      }
+      if (mappedActive) target.active = mappedActive;
+      if (draft.dock === "files") {
+        target.dock = "files";
+        target.expanded = draft.expanded && target.tabs.length > 0;
+        target.tree = draft.tree;
+      }
+      syncSummary(target);
+      delete all[fromTask];
+    })),
     open: (task: string, file: { tree: string; path: string; changes: boolean; changed?: boolean; pinned?: boolean }) => edit(task, (p) => {
       p.dock = "files";
       p.popover = "none";

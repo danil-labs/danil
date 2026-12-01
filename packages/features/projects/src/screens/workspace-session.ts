@@ -5,9 +5,11 @@ import { createProjectsStore, invoke } from "../queries/store.ts";
 import { prosaDe } from "../../../../ui/src/Failure.tsx";
 import { t } from "../../../../ui/src/lib/i18n.ts";
 import { createPref } from "../../../../session/src/prefs.ts";
+import { clearLastTaskIfMatch, saveLastTask, updateLastTaskProject } from "../../../../session/src/lastTask.ts";
 import { recordarCarpetas } from "../../../../ui/src/lib/folderKinds.ts";
-import { createTabs } from "../../../../ui/src/lib/tabs.ts";
+import { createActiveView } from "../../../../ui/src/lib/activeView.ts";
 import { createTaskFiles } from "../../../../ui/src/lib/taskFiles.ts";
+import { createViewerDrawer } from "../../../../ui/src/lib/viewerDrawer.ts";
 import type { Project, Source } from "../../../../ui/src/lib/model.ts";
 import type { Frase } from "../../../../ui/src/lib/prose.ts";
 import type { Machine, ProjectPlace } from "../../../../ui/src/lib/project-block-types.ts";
@@ -44,8 +46,20 @@ export function createWorkspaceSession(deps: WorkspaceSessionDeps) {
     if (result === "accepted") setMaterialError(null);
   }
   const attention = createAttention();
+  const activeView = createActiveView({
+    onOpenTask: ({ id, project: taskProject, workspace }) =>
+      saveLastTask(workspace ?? workspaceActivo(), { id, project: taskProject }),
+    onMoveTask: (id, nextProject) =>
+      updateLastTaskProject(workspaceActivo(), id, nextProject),
+    onForgetTasks: (ids) =>
+      clearLastTaskIfMatch(workspaceActivo(), ids),
+  });
+  const project = activeView.project;
+  const sessionId = activeView.sessionId;
+  const proyectoAbierto = activeView.openFolderId;
+  const hablandoCon = activeView.talkingTo;
+  const paginaDeAgente = activeView.isAgentPage;
   const [draftBases, setDraftBases] = createSignal<Record<string, string>>({});
-  const [hablandoCon, setHablandoCon] = createSignal<{ project: string; name: string } | null>(null);
   const projectCatalog = createProjectsStore({ scope: () => ({ workspace: workspaceActivo(), machine: null }), invoke });
   const projectList = projectCatalog.rows;
   onCleanup(projectCatalog.dispose);
@@ -136,10 +150,6 @@ export function createWorkspaceSession(deps: WorkspaceSessionDeps) {
   // otra carpeta, no otro mecanismo (`workspace/sessions.rs`, `sessions_root`).
   const grupos = createMemo(() => ["", ...projects()]);
 
-  // Vacío es un estado legítimo y es el de arranque: nadie eligió todavía.
-  // La app no elige por ti — con un proyecto puesto se puede mandar una
-  // pregunta atribuida a un trabajo que nunca se abrió.
-  const [project, setProject] = createSignal("");
   // El historial es de TODO el workspace, agrupado por proyecto. Rust
   // responde por proyecto: se pregunta una vez por cada uno. Son lecturas
   // de un directorio, no de red.
@@ -195,16 +205,8 @@ export function createWorkspaceSession(deps: WorkspaceSessionDeps) {
       return quedan.length === ns.length ? ns : quedan;
     });
   });
-  const [sessionId, setSessionId] = createSignal<string | null>(null);
-  // Qué proyecto se está mirando en el panel principal, si alguno: una
-  // vista y no un modo. No cambia lo que la app hace, cambia lo que el
-  // panel enseña. Abrir una tarea o empezar una la cierra: la
-  // conversación es lo que ocupa ese sitio.
   /** La carpeta que se abrió para ver lo que lee: su página entra una vez por Configuración. */
   const [materialPedido, setMaterialPedido] = createSignal<string | null>(null);
-  const [proyectoAbierto, setProyectoAbierto] = createSignal<string | null>(
-    null,
-  );
   // Con la tarea delante, un turno que cierra tampoco queda sin ver.
   createEffect(() => {
     const workspace = workspaceActivo();
@@ -212,17 +214,12 @@ export function createWorkspaceSession(deps: WorkspaceSessionDeps) {
     if (workspace && id && !proyectoAbierto() && attention.unseen(workspace).has(id)) attention.markSeen(workspace, id);
   });
 
-  // Las pestañas: lo que se tiene a mano en el espacio principal —tareas,
-  // archivos y artefactos en una tira—, una vista y no la vida de la
-  // sesión: cerrar una no toca a Rust ni al historial (`lib/tabs.ts`). La
-  // activa la guarda el módulo (`activarPestana`) y no `sessionId`: una
-  // tarea, uno de sus archivos y uno de sus artefactos pueden estar
-  // abiertos a la vez y los tres dirían "activo" si se derivara de ahí.
-  const pestanas = createTabs({ transient: true });
   const archivosDeTarea = createTaskFiles();
+  const viewerDrawer = createViewerDrawer();
+  createEffect(on(workspaceActivo, () => viewerDrawer.reset(), { defer: true }));
   /** Sin tarea todavía, el panel de la carpeta del proyecto vive bajo su propia llave. */
   const llaveDeBorrador = (proyecto: string | undefined) => (proyecto ? `borrador:${proyecto}` : "");
   const [anchoDeArchivos, setAnchoDeArchivos] = createPref("taskFiles.width", 0.55);
   const [anchoDelArbol, setAnchoDelArbol] = createPref("taskFiles.treeWidth", 330);
-  return { fondoDelAgente, setFondoDelAgente, workspaceContext, contextRoot, contextConfirmed, workspaceMode, workspaceActivo, confirmContext, attention, draftBases, setDraftBases, hablandoCon, setHablandoCon, projectCatalog, projectList, sources, setSources, draftMachine, draftOptions, composerProjects, materialError, setMaterialError, taskSourcesError, setTaskSourcesError, draftProjectError, setDraftProjectError, projectReadError, setProjectReadError, startupReadError, setStartupReadError, connectionError, setConnectionError, readRevision, setReadRevision, draftMachineOn, taskSources, setTaskSources, error, setError, errorVisible, bloqueo, setBloqueo, projects, grupos, project, setProject, sesiones, setSesiones, actividadDeProyectos, elegidosAqui, recordarEleccion, tareasActivas, ocultosAqui, ocultarDelSelector, naciendo, setNaciendo, retoques, setRetoques, retirarNaciendo, sessionId, setSessionId, materialPedido, setMaterialPedido, proyectoAbierto, setProyectoAbierto, pestanas, archivosDeTarea, llaveDeBorrador, anchoDeArchivos, setAnchoDeArchivos, anchoDelArbol, setAnchoDelArbol, };
+  return { activeView, fondoDelAgente, setFondoDelAgente, workspaceContext, contextRoot, contextConfirmed, workspaceMode, workspaceActivo, confirmContext, attention, draftBases, setDraftBases, hablandoCon, paginaDeAgente, projectCatalog, projectList, sources, setSources, draftMachine, draftOptions, composerProjects, materialError, setMaterialError, taskSourcesError, setTaskSourcesError, draftProjectError, setDraftProjectError, projectReadError, setProjectReadError, startupReadError, setStartupReadError, connectionError, setConnectionError, readRevision, setReadRevision, draftMachineOn, taskSources, setTaskSources, error, setError, errorVisible, bloqueo, setBloqueo, projects, grupos, project, sesiones, setSesiones, actividadDeProyectos, elegidosAqui, recordarEleccion, tareasActivas, ocultosAqui, ocultarDelSelector, naciendo, setNaciendo, retoques, setRetoques, retirarNaciendo, sessionId, materialPedido, setMaterialPedido, proyectoAbierto, archivosDeTarea, viewerDrawer, llaveDeBorrador, anchoDeArchivos, setAnchoDeArchivos, anchoDelArbol, setAnchoDelArbol, };
 }

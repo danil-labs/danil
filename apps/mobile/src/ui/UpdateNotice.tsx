@@ -7,7 +7,7 @@ import { useTheme } from "./theme";
 
 /**
  * Un deploy nuevo de la web del teléfono cuando recargar sola borraría algo
- * (`update.web.ts`). «Para después» solo lo cierra: vuelve con el siguiente
+ * (`update.ts`). «Para después» solo lo cierra: vuelve con el siguiente
  * deploy o con la siguiente pantalla que ya no exista.
  */
 export function UpdateNotice() {

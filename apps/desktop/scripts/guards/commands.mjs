@@ -142,7 +142,9 @@ const SIN_INTERFAZ = {
   materialize_workspace: "lo pide la web por el relay a la máquina elegida (features/machines/router.ts); la ventana local abre sus propios workspaces",
   ensure_project: "lo pide la web por el relay antes de crear una tarea en otra máquina; el motor lo llama solo en send_message y run_shell_command",
   sync_workspace: "lo llama el conector del motor al recibir workspace.changed del relay",
-  share_space: "lo pide el router de máquinas (features/machines/router.ts, `native`) antes de crear algo en otra máquina desde un space de esta",
+  ...Object.fromEntries([
+    "list_spaces", "create_space", "rename_space", "set_space_folders", "delete_space", "space_delete_preview", "move_task_to_space", "share_space", "guest_sync_spaces",
+  ].map(command => [command, "los espacios (Spaces) se retiraron del cliente en la simplificación de navegación; queda en el contrato congelado del motor"])),
   danil_workspace_link: "vínculo del prototipo retirado en el motor (E1, danil-engine #455): contesta unsupported y queda en el contrato congelado",
   danil_workspace_unlink: "vínculo del prototipo retirado en el motor (E1, danil-engine #455): contesta unsupported y queda en el contrato congelado",
   danil_workspace_link_status: "vínculo del prototipo retirado en el motor (E1, danil-engine #455): contesta unsupported y queda en el contrato congelado",

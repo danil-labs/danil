@@ -1,45 +1,54 @@
-import Plus from "lucide-solid/icons/plus";
-import Search from "lucide-solid/icons/search";
-import { lazy, Match, Show, Suspense, Switch, type Accessor, type JSX, type Setter } from "solid-js";
-import { t } from "../../../ui/src/lib/i18n";
-import { sameAgent } from "../../../ui/src/lib/sidebarView";
-import { cn } from "../../../ui/src/lib/utils";
+import Inbox from "lucide-solid/icons/inbox";
+import { lazy, Match, Show, Suspense, Switch, type JSX } from "solid-js";
 import { KeyedList } from "../../../ui/src/KeyedList";
+import { t } from "../../../ui/src/lib/i18n";
+import type { Project } from "../../../ui/src/lib/model";
+import type { AddWorkdirMode } from "../../../ui/src/lib/workdirKind";
 import { Pressable } from "../../../ui/src/Pressable";
+import { SidebarMenu, SidebarMenuButton, SidebarMenuItem } from "../../../ui/src/sidebar";
+import type { AgentDockProps } from "./AgentDock";
+import { ProjectsSection, type WorkspaceProjectItem } from "./ProjectsSection";
 import {
   CORE_RAIL_SECTION_IDS,
   resetRailLayout,
-  toggleRailSectionCollapsed,
   type ResolvedRailSection,
 } from "./rail-layout";
-import { RailButton, RailSection } from "./RailSection";
-import { AgentCollapsedStrip } from "./AgentCollapsedStrip";
-import ProjectsDock from "./ProjectsDock";
-import { TasksFilterMenu } from "./SidebarFilter";
-import type { createDockDelRiel } from "./sidebar-dock";
-import type { TareasDelRiel } from "./sidebar-groups";
-import type { SidebarProps } from "./sidebar-rows";
+import { TasksFilterMenu, type SidebarFilterProps } from "./SidebarFilter";
+import TasksAddMenu from "./TasksAddMenu";
 
-// El catálogo conserva su carga perezosa al situarse sobre las tareas.
+// Fuera de la carga inicial: los Danil Bots llegan un instante después de la lista.
 const AgentDock = lazy(() => import("./AgentDock"));
 
-/** Secciones expandidas del riel izquierdo (Danil Bots, proyectos, tareas y plugins registrados). */
+/**
+ * Expanded left-rail sections in their user-configured order:
+ * Inbox, Danil Bots, Proyectos, Tareas, and registered feature/plugin buttons or sections.
+ */
 export function SidebarSections(props: {
-  sidebar: SidebarProps;
-  secciones: ResolvedRailSection[];
-  dock: ReturnType<typeof createDockDelRiel>;
-  tareas: Pick<TareasDelRiel, "vista" | "cambiarVista">;
-  agentSearchOpen: Accessor<boolean>;
-  setAgentSearchOpen: Setter<boolean>;
-  setDesplegado: Setter<boolean>;
-  setCreatingAgentIn: Setter<{ id: string; name: string } | null>;
-  lista: () => JSX.Element;
+  sections: ResolvedRailSection[];
+  inboxActive: boolean;
+  inboxUnread: number;
+  onShowInbox: () => void;
+  botsProps: AgentDockProps;
+  workspaceProjects: WorkspaceProjectItem[];
+  selectedWorkspaceProject: string | null;
+  onSelectWorkspaceProject: (id: string) => void;
+  onNewWorkspaceProject: () => void;
+  filter: SidebarFilterProps;
+  projects: Project[];
+  onNewChat: () => void;
+  onNewTaskIn: (projectId: string) => void;
+  onAddWorkdir: (mode: AddWorkdirMode) => void;
+  onAfterPluginActivate: () => void;
+  renderTaskList: () => JSX.Element;
 }) {
   return (
     <Show
-      when={props.secciones.length > 0}
+      when={props.sections.length > 0}
       fallback={
-        <div class="flex flex-col items-start gap-2 rounded-lg border border-border bg-surface px-3 py-3 text-caption text-neutral-500" data-rail-all-hidden="">
+        <div
+          class="mx-2 mt-2 flex flex-col items-start gap-2 rounded-lg border border-border bg-surface px-3 py-3 text-caption text-neutral-500"
+          data-rail-all-hidden=""
+        >
           <p class="m-0">{t("shell.rail_organizer.all_hidden")}</p>
           <Pressable
             class="rounded-md bg-neutral-200 px-2 py-1 text-caption font-medium text-neutral-950 hover:bg-neutral-300 focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-primary"
@@ -50,144 +59,127 @@ export function SidebarSections(props: {
         </div>
       }
     >
-      <KeyedList each={props.secciones} by={(section) => section.id}>
+      <KeyedList each={props.sections} by={(section) => section.id}>
         {(section) => (
           <Switch>
-            <Match when={section().id === CORE_RAIL_SECTION_IDS.PROJECTS}>
-              <RailSection
-                id={section().id}
-                title={section().descriptor.label()}
-                collapsed={section().collapsed}
-                onToggle={() => toggleRailSectionCollapsed(section().id)}
-                actions={
-                  <Show when={props.sidebar.onAddProject}>
-                    {(addProject) => (
-                      <Pressable
-                        class="relative grid size-6 shrink-0 place-items-center rounded-md border-0 bg-transparent p-0 text-neutral-500 transition-colors hover:bg-neutral-200 hover:text-neutral-950 focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-primary"
-                        aria-label={t("projects.add.title")}
-                        title={t("projects.add.title")}
-                        onClick={() => addProject()()}
-                      >
-                        <Plus size={14} aria-hidden="true" />
-                      </Pressable>
-                    )}
-                  </Show>
-                }
-              >
-                <ProjectsDock
-                  projects={props.sidebar.projects}
-                  activeProjectId={props.sidebar.proyectoAbierto ?? props.sidebar.carpetaDelBorrador ?? null}
-                  taskCountOf={(id) => (props.sidebar.sessions[id] ?? []).filter((r) => !r.archived).length}
-                  onOpenProject={(id) => props.sidebar.onAbrirProyecto(id)}
-                  onNewTaskIn={(id) => { props.sidebar.onNuevaTareaEn(id); props.setDesplegado(false); }}
-                />
-              </RailSection>
+            <Match when={section().id === CORE_RAIL_SECTION_IDS.INBOX}>
+              <div class="shrink-0 px-2 pb-1" data-rail-section={section().id}>
+                <SidebarMenu>
+                  <SidebarMenuItem>
+                    <SidebarMenuButton
+                      data-sidebar-inbox=""
+                      isActive={props.inboxActive}
+                      aria-current={props.inboxActive ? "page" : undefined}
+                      onClick={() => props.onShowInbox()}
+                    >
+                      <Inbox size={15} class="text-neutral-500" aria-hidden="true" />
+                      <span>{t("shell.sidebar.inbox")}</span>
+                      <Show when={props.inboxUnread > 0}>
+                        <span
+                          data-inbox-unread=""
+                          class="ui-sidebar-menu-badge inline-flex min-w-[18px] items-center justify-center rounded-full bg-neutral-200 px-1.5 text-2xs font-semibold text-neutral-950 tabular-nums"
+                        >
+                          {props.inboxUnread}
+                        </span>
+                      </Show>
+                    </SidebarMenuButton>
+                  </SidebarMenuItem>
+                </SidebarMenu>
+              </div>
             </Match>
 
             <Match when={section().id === CORE_RAIL_SECTION_IDS.AGENTS}>
-              <RailSection
-                id={section().id}
-                title={section().descriptor.label()}
-                collapsed={section().collapsed}
-                onToggle={() => toggleRailSectionCollapsed(section().id)}
-                actions={
-                  <div class="flex shrink-0 items-center gap-1">
-                    <Show
-                      when={section().collapsed}
-                      fallback={
-                        <Pressable
-                          class={cn(
-                            "relative grid size-6 shrink-0 place-items-center rounded-md border-0 p-0 text-neutral-500 transition-colors hover:bg-neutral-200 hover:text-neutral-950 focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-primary",
-                            props.agentSearchOpen() ? "bg-neutral-200 text-neutral-950" : "bg-transparent",
-                          )}
-                          aria-label={t("chat.search.placeholder")}
-                          aria-pressed={props.agentSearchOpen()}
-                          title={t("chat.search.placeholder")}
-                          onClick={() => props.setAgentSearchOpen((open) => !open)}
-                        >
-                          <Search size={13} aria-hidden="true" />
-                        </Pressable>
-                      }
-                    >
-                      <AgentCollapsedStrip
-                        agents={props.dock.agentesDelDock()}
-                        foldersOf={props.dock.carpetasDelAgente}
-                        currentFolder={props.dock.carpetaActual()}
-                        loading={!props.dock.rosterListo()}
-                        onTalk={props.sidebar.onHablarCon}
-                      />
-                    </Show>
-                    <Pressable
-                      class="relative grid size-6 shrink-0 place-items-center rounded-md border-0 bg-transparent p-0 text-neutral-500 transition-colors hover:bg-neutral-200 hover:text-neutral-950 focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-primary"
-                      aria-label={t("projects.agents.new_open")}
-                      title={t("projects.agents.new_open")}
-                      onClick={() => props.setCreatingAgentIn({ id: props.dock.carpetaActual() ?? "", name: "" })}
-                    >
-                      <Plus size={14} aria-hidden="true" />
-                    </Pressable>
-                  </div>
-                }
-              >
-                <Suspense fallback={<div class="h-24 rounded-lg border border-border bg-surface motion-safe:animate-pulse" aria-busy="true" />}>
-                  <AgentDock
-                    embedded
-                    searchOpen={props.agentSearchOpen()}
-                    agents={props.dock.agentesDelDock()}
-                    selected={props.tareas.vista().agent}
-                    foldersOf={props.dock.carpetasDelAgente}
-                    currentFolder={props.dock.carpetaActual()}
-                    loading={!props.dock.rosterListo()}
-                    onTalk={props.sidebar.onHablarCon}
-                    onShowTasks={(agent) => {
-                      const current = props.tareas.vista();
-                      props.tareas.cambiarVista({ ...current, agent: sameAgent(current.agent, agent) ? null : agent });
-                    }}
-                    onProfile={props.sidebar.onAgentProfile}
-                    onSeeAll={() => props.sidebar.onSettings("agentes")}
-                    onNewAgent={() => props.setCreatingAgentIn({ id: props.dock.carpetaActual() ?? "", name: "" })}
-                  />
+              <div class="shrink-0" data-rail-section={section().id}>
+                <Suspense fallback={<div class="h-[62px] shrink-0" />}>
+                  <AgentDock {...props.botsProps} />
                 </Suspense>
-              </RailSection>
+              </div>
+            </Match>
+
+            <Match when={section().id === CORE_RAIL_SECTION_IDS.PROJECTS}>
+              <div class="shrink-0" data-rail-section={section().id}>
+                <ProjectsSection
+                  projects={props.workspaceProjects}
+                  selectedId={props.selectedWorkspaceProject}
+                  onSelect={props.onSelectWorkspaceProject}
+                  onNew={props.onNewWorkspaceProject}
+                />
+              </div>
             </Match>
 
             <Match when={section().id === CORE_RAIL_SECTION_IDS.TASKS}>
-              <RailSection
-                id={section().id}
-                title={section().descriptor.label()}
-                collapsed={section().collapsed}
-                onToggle={() => toggleRailSectionCollapsed(section().id)}
-                actions={<TasksFilterMenu {...props.dock.filtro} />}
+              <section
+                aria-label={t("shell.sidebar.tasks")}
+                data-rail-section={section().id}
+                data-sidebar-tasks-section=""
+                class="mt-2 flex min-h-0 flex-1 flex-col border-t border-border pt-2"
               >
-                {props.lista()}
-              </RailSection>
+                <div
+                  data-sidebar-tasks-header=""
+                  class="flex h-7 shrink-0 items-center gap-1 px-2"
+                >
+                  <span class="text-caption font-medium text-neutral-500">{t("shell.sidebar.tasks")}</span>
+                  <div class="ml-auto flex items-center gap-0.5">
+                    <TasksFilterMenu {...props.filter} />
+                    <TasksAddMenu
+                      projects={props.projects}
+                      onNewChat={props.onNewChat}
+                      onNewTaskIn={props.onNewTaskIn}
+                      onAddWorkdir={props.onAddWorkdir}
+                    />
+                  </div>
+                </div>
+                <div
+                  class="min-h-0 min-w-0 flex-1 overflow-x-hidden overflow-y-auto px-2 pb-2"
+                  data-arrastre-scroll=""
+                >
+                  {props.renderTaskList()}
+                </div>
+              </section>
             </Match>
 
             <Match when={section().descriptor.kind === "button" && section().descriptor.onActivate}>
               {(activate) => (
-                <RailButton
-                  id={section().id}
-                  title={section().descriptor.label()}
-                  active={section().descriptor.isActive?.()}
-                  icon={section().descriptor.renderIcon?.()}
-                  onActivate={() => {
-                    activate()();
-                    props.setDesplegado(false);
-                  }}
-                />
+                <div class="shrink-0 px-2 pb-1" data-rail-section={section().id}>
+                  <SidebarMenu>
+                    <SidebarMenuItem>
+                      <SidebarMenuButton
+                        isActive={section().descriptor.isActive?.()}
+                        selectionMark={false}
+                        aria-label={section().descriptor.label()}
+                        data-rail-button={section().id}
+                        class="font-medium text-neutral-700 hover:text-neutral-950"
+                        onClick={() => {
+                          activate()();
+                          props.onAfterPluginActivate();
+                        }}
+                      >
+                        <Show when={section().descriptor.renderIcon}>{(icon) => icon()()}</Show>
+                        <span class="truncate">{section().descriptor.label()}</span>
+                      </SidebarMenuButton>
+                    </SidebarMenuItem>
+                  </SidebarMenu>
+                </div>
               )}
             </Match>
 
             <Match when={section().descriptor.render}>
               {(renderPlugin) => (
-                <RailSection
-                  id={section().id}
-                  title={section().descriptor.label()}
-                  collapsed={section().collapsed}
-                  onToggle={() => toggleRailSectionCollapsed(section().id)}
-                  actions={section().descriptor.renderActions?.()}
+                <section
+                  data-rail-section={section().id}
+                  aria-label={section().descriptor.label()}
+                  class="shrink-0 border-t border-border px-2 pt-2 pb-1"
                 >
-                  {renderPlugin()()}
-                </RailSection>
+                  <div class="flex h-7 items-center gap-1">
+                    <span class="truncate text-caption font-medium text-neutral-500">
+                      {section().descriptor.label()}
+                    </span>
+                    <Show when={section().descriptor.renderActions}>
+                      {(actions) => <div class="ml-auto flex shrink-0 items-center gap-0.5">{actions()()}</div>}
+                    </Show>
+                  </div>
+                  <div class="mt-1 min-w-0">{renderPlugin()()}</div>
+                </section>
               )}
             </Match>
           </Switch>
