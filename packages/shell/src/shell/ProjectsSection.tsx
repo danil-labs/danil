@@ -56,7 +56,7 @@ export function ProjectsSection(props: {
           </p>
         }
       >
-        <SidebarMenu class="max-h-36 overflow-x-hidden overflow-y-auto px-1">
+        <SidebarMenu class="px-1">
           <For each={props.projects}>
             {(item) => (
               <SidebarMenuItem>
