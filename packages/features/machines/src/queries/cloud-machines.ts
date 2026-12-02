@@ -34,12 +34,12 @@ type EdgeError = { detail?: unknown; status?: unknown; retry_after_ms?: number; 
 
 /** El adaptador conserva el recibo nativo; solo las escrituras necesitan reintento por intención. */
 export function edgeFetch(rpc: Invoke, onProblem?: (error: unknown) => void, patience: Patience = {}): Fetch {
-  // Máquinas solo pide GET y POST (más abajo se rechaza lo demás); el tipo es el del transporte común.
+  // Máquinas pide GET y POST, y DELETE para cerrar un túnel (más abajo se rechaza lo demás); el tipo es el del transporte común.
   const send = <T>(method: EdgeMethod, path: string, body?: unknown, idempotencyKey?: string) =>
     rpc("danil_edge_fetch", { method, path, ...(method !== "GET" ? { body, idempotencyKey } : {}) }) as Promise<NativeReply<T>>;
   return async (input, init) => {
     const method = init?.method ?? "GET";
-    if (method !== "GET" && method !== "POST") return { status: 400, ok: false, json: async () => ({ code: "invalid_request" }) };
+    if (method !== "GET" && method !== "POST" && method !== "DELETE") return { status: 400, ok: false, json: async () => ({ code: "invalid_request" }) };
     let body: unknown;
     try { body = JSON.parse(init?.body ?? "{}"); }
     catch { return { status: 400, ok: false, json: async () => ({ code: "invalid_request" }) }; }

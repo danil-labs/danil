@@ -151,6 +151,12 @@ export function edgeControlPlane(deployment: EdgeDeployment, options: EdgeOption
     async wake(id: string): Promise<boolean | "not_startable"> {
       return wokeOf(await machines.wake(id));
     },
+    /** El túnel de un puerto de la máquina (`port_tunnel_v1`): registrar, ticket de un solo uso y cerrar. */
+    tunnels: {
+      openTunnel: (id: string, tunnel: { tunnel_id: string; port: number }) => machines.openTunnel(id, tunnel),
+      closeTunnel: (id: string, tunnelId: string) => machines.closeTunnel(id, tunnelId),
+      tunnelTicket: (id: string, tunnelId: string) => machines.tunnelTicket(id, tunnelId),
+    },
     async wakeWithAdmission(id: string): Promise<boolean | "not_startable" | { ok: true; admission: MachineAdmission }> {
       const answer = await machines.wake(id);
       return answer.kind === "ok" ? { ok: true, admission: answer.value } : wokeOf(answer);

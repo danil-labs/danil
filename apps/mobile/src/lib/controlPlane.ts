@@ -52,6 +52,8 @@ export type ControlPlane = {
   limitToRegistry: boolean;
   /** Cambia cuando cambia el contexto: la flota vuelve a leer con ese contexto. */
   scope: string | null;
+  /** Los túneles de puertos por el borde (`port_tunnel_v1`); sin ellos, un `localhost` del chat se abre como antes. */
+  tunnels?: EdgeControlPlane["tunnels"];
 };
 
 /** El borde: la máquina y los workspaces de la organización, el canal con ticket. */
@@ -71,5 +73,6 @@ export function edgeMachinesPlane(edge: EdgeControlPlane, scope: string | null =
     bearerServices: false,
     limitToRegistry: true,
     scope,
+    tunnels: edge.tunnels,
   };
 }
