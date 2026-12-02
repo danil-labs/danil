@@ -2,7 +2,7 @@ import { createMemo, createSignal, For, type JSX, onCleanup, onMount, Show } fro
 import { Dynamic } from "solid-js/web";
 import { lockedBy } from "../../../../session/src/governance";
 import { t } from "../../../../ui/src/lib/i18n";
-import { displayWorkspaceContext } from "../../../../session/src/workspace-context";
+import { activeWorkspaceContext, displayWorkspaceContext } from "../../../../session/src/workspace-context";
 import { capabilities } from "../../../../host/src/platform";
 import { flechaDeLista } from "../../../../ui/src/lib/shortcuts";
 import { cn } from "../../../../ui/src/lib/utils";
@@ -54,7 +54,7 @@ export default function Settings(props: {
   const webAccounts = capabilities().webAccounts;
   const activeWorkspaceId = () => props.workspace ?? ws.activo() ?? null;
   const activeContext = () =>
-    props.workspace !== undefined ? displayWorkspaceContext() : ws.activoContexto();
+    props.workspace !== undefined ? (activeWorkspaceContext() ?? displayWorkspaceContext()) : ws.activoContexto();
   const subpanelKey = createMemo(() => JSON.stringify([activeWorkspaceId(), activeContext()]));
 
   const workspaceSelection = createMemo(() =>

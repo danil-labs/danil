@@ -14,6 +14,8 @@ export function createCloudRelayFactory(cloud: ReturnType<typeof createSessionCl
       getAdmission: async () => {
         const answer = await cloud.client.admission(info.id, info.context);
         if (answer.kind === "error" && answer.status === 409 && answer.code === "machine_stopped") throw { code: "machine_stopped" };
+        if (answer.kind === "license") throw { code: "license_required" };
+        if (answer.kind === "error" && answer.status === 409 && answer.code === "machine_unreachable") throw { code: "machine_unreachable" };
         if (answer.kind !== "ok") throw new Error(answer.kind);
         return answer.value;
       },

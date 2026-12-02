@@ -164,11 +164,30 @@ export function resolveSettingsWorkspaces(
       }
     } else if (!matchedActive && activeId !== null) {
       // Si el contexto activo cambió o quedó en un workspace fuera de grupos, conservarlo visible solo si corresponde.
-      const existing = options.find((o) => o.id === activeId);
+      const existing = options.find((o) => o.id === activeId && (!activeContext || o.context === activeContext));
+      const activeGroup = activeContext ? groups.find((g) => g.context_id === activeContext) ?? null : null;
       if (existing) {
         existing.active = true;
         matchedActive = true;
-      } else if (allowLocalFallback) {
+      } else if (activeGroup && (allowLocalFallback || options.length > 0)) {
+        // Un workspace recién creado que el catálogo de su organización aún no lista: se muestra en su contexto
+        // (la organización Team), nunca como el primero de otro (la personal Free).
+        const local = byId.get(activeId);
+        matchedActive = true;
+        options.unshift({
+          key: JSON.stringify([activeGroup.context_id, activeId]),
+          id: activeId,
+          name: local?.name || activeGroup.org_name || activeId,
+          logo: local?.logo ?? null,
+          context: activeGroup.context_id,
+          org: activeGroup.org || null,
+          orgName: activeGroup.org_name ?? null,
+          plan: activeGroup.plan ?? null,
+          email: activeGroup.email ?? null,
+          isOrg: Boolean(activeGroup.org && activeGroup.plan !== "free"),
+          active: true,
+        });
+      } else if (!activeGroup && allowLocalFallback) {
         const local = byId.get(activeId);
         if (local) {
           matchedActive = true;
@@ -237,7 +256,12 @@ export function resolveSettingsWorkspaces(
     }
   }
 
-  const active = options.find((o) => o.active) ?? options[0] ?? null;
+  // Con un contexto activo conocido, nunca se presenta como activo el primero de otro contexto.
+  const knownContext = !!activeContext && !!groups?.some((g) => g.context_id === activeContext);
+  const active =
+    options.find((o) => o.active) ??
+    (activeContext ? options.find((o) => o.context === activeContext) : undefined) ??
+    (knownContext ? null : options[0] ?? null);
   return { options, active };
 }
 

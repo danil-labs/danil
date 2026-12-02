@@ -53,6 +53,8 @@ export function fromRelay(error: unknown, machine: string): FleetError {
   if (code === "io" && e.detail === "timeout") return new FleetError("machine_timeout", machine);
   // La sesión se detuvo con la VM apagada (409 del ticket): es una máquina apagada, que una acción enciende.
   if (code === "machine_stopped") return new FleetError("machine_off", machine, null, true);
+  // Desconectada: encenderla desde aquí no la alcanza.
+  if (code === "machine_unreachable") return new FleetError("machine_off", machine, "machine_unreachable", false);
   if (code === "service_version") return new FleetError("version_mismatch", machine, e.detail);
   return new FleetError(code, machine, e.detail ?? null);
 }

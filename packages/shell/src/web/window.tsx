@@ -67,6 +67,9 @@ export function mountWindow(base: Base, mounted: Mounted) {
             if (reply.kind === "unauthorized") void refresh();
             // Sin `wake`, una VM apagada contesta 409: la sesión se detiene sin reintentar hasta una acción de la persona.
             if (reply.kind === "error" && reply.status === 409 && reply.code === "machine_stopped") throw { code: "machine_stopped" };
+            // Sin licencia o con la máquina desconectada, pedir otro ticket cada 10 s no cambia nada: la sesión se detiene.
+            if (reply.kind === "license") throw { code: "license_required" };
+            if (reply.kind === "error" && reply.status === 409 && reply.code === "machine_unreachable") throw { code: "machine_unreachable" };
             if (reply.kind !== "ok") throw unavailable();
             return reply.value;
           },

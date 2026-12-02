@@ -238,6 +238,15 @@ export class RelaySession {
         for (const listener of this.stateListeners) listener(this.machine);
         return this.setBlocked("machine_stopped");
       }
+      // Sin licencia, o la máquina desconectada: tampoco se pide otro ticket en bucle (cada 10 s). La flota
+      // reabre la sesión con «Reintentar» o cuando `/v1/machines` vuelve a ver la máquina `online`.
+      const code = (error as { code?: unknown } | null)?.code;
+      if (code === "license_required") return this.setBlocked("license_required");
+      if (code === "machine_unreachable") {
+        this.machine = "offline";
+        for (const listener of this.stateListeners) listener(this.machine);
+        return this.setBlocked("machine_unreachable");
+      }
       return this.reconnectLater();
     }
     if (this.closed || epoch !== this.connectEpoch) return;

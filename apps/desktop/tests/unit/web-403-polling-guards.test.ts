@@ -1,6 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createRoot, createSignal } from "solid-js";
+import { Fleet } from "../../../../packages/features/machines/src/model/fleet/fleet.ts";
+import { relayLink } from "../../../../packages/features/machines/src/model/fleet/fleet-types.ts";
+import { RelaySession } from "../../../../packages/features/machines/src/queries/relay.ts";
 import { windowContext } from "../../../../packages/session/src/window-context.ts";
 import { watchInboxAgents } from "../../../../packages/shell/src/shell/inbox-agents-feed.ts";
 
@@ -124,4 +127,84 @@ test("inbox agents: no request without organization or workspace, one per (org, 
   assert.deepEqual(asked, ["11", "11"]);
   assert.deepEqual(agents(), [], "leaving the workspace empties the list");
   dispose();
+});
+
+/** Una sesión con ticket cuyo `POST …/tickets` contesta lo que diga `answer`, dentro de una flota. */
+function ticketed(answer: () => { code: string } | null) {
+  let tickets = 0;
+  const sockets: { protocols?: string[] }[] = [];
+  const relay = new RelaySession({
+    endpoint: "wss://connect.danil.ai", computerId: "m",
+    getAdmission: async () => {
+      tickets++;
+      const refusal = answer();
+      if (refusal) throw refusal;
+      return { url: "wss://connect.danil.ai/v1/machines/m/session", ticket: `t-${tickets}`, protocol: "danil.machine-session.v1" };
+    },
+  }, (_url, protocols) => {
+    const socket = { protocol: "danil.machine-session.v1", protocols, readyState: 0, onopen: null, onclose: null, onmessage: null, onerror: null, send() {}, close() {} };
+    sockets.push(socket);
+    return socket as never;
+  });
+  const fleet = new Fleet({ connect: () => relayLink(relay as never, () => relay.state()) });
+  fleet.setMachines([{ id: "m", name: "VM", wakes: false, kind: "organization", context: "ctx" } as never]);
+  return { relay, fleet, tickets: () => tickets, sockets };
+}
+const turn = () => new Promise((resolve) => setImmediate(resolve));
+
+test("409 machine_unreachable: one ticket, no 10 s loop, not a license; online in /v1/machines or Retry asks again", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  let refusal: { code: string } | null = { code: "machine_unreachable" };
+  const s = ticketed(() => refusal);
+  t.after(() => s.relay.close());
+  // La flota abre la sesión al recibir la máquina.
+  await turn();
+  assert.equal(s.tickets(), 1);
+  assert.equal(s.relay.blocked(), "machine_unreachable");
+  assert.equal(s.relay.state(), "offline");
+  for (let i = 0; i < 12; i++) { t.mock.timers.tick(10_000); await turn(); }
+  assert.equal(s.tickets(), 1, "two minutes later still one ticket");
+  assert.equal(s.fleet.blocked("m", "ctx"), "machine_unreachable");
+  assert.equal(s.fleet.license("ctx"), null, "a disconnected machine is not a missing license");
+  s.fleet.retry();
+  await turn();
+  assert.equal(s.tickets(), 2, "Retry asks for one more ticket");
+  assert.equal(s.relay.blocked(), "machine_unreachable");
+  refusal = null;
+  s.fleet.observe("m", "online", "ctx");
+  await turn();
+  assert.equal(s.tickets(), 3, "the account seeing it online asks again");
+  assert.equal(s.relay.blocked(), null, "and the block clears");
+  assert.equal(s.sockets.length, 1);
+});
+
+test("license_required on the ticket stops after one attempt, shows the license notice and waits for Retry", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  let refusal: { code: string } | null = { code: "license_required" };
+  const s = ticketed(() => refusal);
+  t.after(() => s.relay.close());
+  // La flota abre la sesión al recibir la máquina.
+  await turn();
+  for (let i = 0; i < 12; i++) { t.mock.timers.tick(10_000); await turn(); }
+  assert.equal(s.tickets(), 1);
+  assert.equal(s.fleet.license("ctx"), "license_required");
+  s.fleet.observe("m", "online", "ctx");
+  await turn();
+  assert.equal(s.tickets(), 1, "online in the list does not lift a license block");
+  refusal = null;
+  s.fleet.retry();
+  await turn();
+  assert.equal(s.tickets(), 2);
+  assert.equal(s.fleet.license("ctx"), null);
+});
+
+test("a transient ticket failure still reconnects with backoff", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const s = ticketed(() => ({ code: "unavailable" }));
+  t.after(() => s.relay.close());
+  // La flota abre la sesión al recibir la máquina.
+  await turn();
+  for (let i = 0; i < 6; i++) { t.mock.timers.tick(10_000); await turn(); }
+  assert.ok(s.tickets() > 2, `retries on its own (${s.tickets()})`);
+  assert.equal(s.relay.blocked(), null);
 });

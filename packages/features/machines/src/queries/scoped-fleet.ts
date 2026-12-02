@@ -31,7 +31,7 @@ export function scopedFleet(fleet: Fleet, scope: Scope): Fleet {
         const pick = (list: string[]) => list.find(machine => fleet.power(machine, contextFor(machine)) === "on") ?? list[0] ?? null;
         return pick(primary) ?? pick(rows);
       };
-      if (property === "license") return () => machines().map(machine => fleet.blocked(machine.id, contextFor(machine.id))).find(Boolean) ?? null;
+      if (property === "license") return () => machines().map(machine => fleet.blocked(machine.id, contextFor(machine.id))).find((b) => b === "license_required") ?? null;
       if (property === "remotes") return () => new Set(machines().map(machine => machine.id));
       if (property === "organizationMachines") return (org: string) => fleet.organizationMachines(org, scope.context).filter(allowed);
       if (property === "available") return (org: string) => scope.localOnly || scope.org && org !== scope.org ? null : fleet.available(org, scope.context);
