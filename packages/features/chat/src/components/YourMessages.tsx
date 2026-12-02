@@ -1,4 +1,4 @@
-import { createEffect, createSignal, For, on, onCleanup, Show, type JSX } from "solid-js";
+import { createEffect, createMemo, createSignal, For, on, onCleanup, Show, type JSX } from "solid-js";
 import { t } from "../../../../ui/src/lib/i18n";
 import { Popover, PopoverContent } from "../../../../ui/src/Popover";
 import { RETARDO_TOOLTIP } from "../../../../ui/src/Tooltip";
@@ -39,8 +39,13 @@ export default function YourMessages(props: {
   const tope = () => Math.max(0, props.messages.length - cuenta());
   const centrada = (i: number) => Math.max(0, Math.min(tope(), i - Math.floor(cuenta() / 2)));
   const [inicio, setInicio] = createSignal(centrada(props.active));
+  const railPosition = createMemo(
+    () => [props.active, props.messages.length] as const,
+    undefined,
+    { equals: (a, b) => a[0] === b[0] && a[1] === b[1] },
+  );
   // La ventana sigue al mensaje en pantalla cuando este sale de ella.
-  createEffect(on(() => [props.active, props.messages.length] as const, ([activo]) => {
+  createEffect(on(railPosition, ([activo]) => {
     if (activo < inicio() || activo >= inicio() + cuenta()) setInicio(centrada(activo));
     else if (inicio() > tope()) setInicio(tope());
   }));
