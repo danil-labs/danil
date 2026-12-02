@@ -5,6 +5,7 @@ import { WORKSPACES_PROMO_REDEEM_PATH } from "../../platform-client/src/workspac
 import { groupPromoReply } from "./group-promo-reply.ts";
 import { normalizePromoCode } from "./promo-rejections.ts";
 import { settledContextIds } from "./settled-contexts.ts";
+import type { WebRailCatalogOrg, WebRailCatalogStatus } from "./web-rail-catalog.ts";
 
 export type GroupAccount = { context: string; org: string; name: string; plan: string | null; role?: string | null; personal?: boolean };
 export type { GroupReply };
@@ -33,7 +34,15 @@ export async function redeemGroupCode(send: GroupSend, group: GroupAccount, code
   }
 }
 
-export type GroupAccountCapabilities = { webRailCatalog?: { workspaces: (context: string) => readonly { id: string; name: string; logo?: string | null }[] | null; settled?: () => boolean; refresh: () => Promise<void> }; webPromoRole?: string | null; groupAccount?: { send: GroupSend; current: () => Promise<GroupAccount | null>; legacy?: () => boolean; contexts?: () => readonly string[] | null } };
+export type WebRailCatalogCapability = {
+  workspaces: (context: string) => readonly { id: string; name: string; logo?: string | null }[] | null;
+  settled?: () => boolean;
+  status?: () => WebRailCatalogStatus;
+  organizations?: () => readonly WebRailCatalogOrg[];
+  refresh: () => Promise<void>;
+};
+
+export type GroupAccountCapabilities = { webRailCatalog?: WebRailCatalogCapability; webPromoRole?: string | null; groupAccount?: { send: GroupSend; current: () => Promise<GroupAccount | null>; legacy?: () => boolean; contexts?: () => readonly string[] | null } };
 
 export function webGroupAccount(transport: ReturnType<typeof edgeTransport>, credits?: { read: (context: string) => Promise<GroupReply>; clear: () => void }, orgOf?: (context: string) => string | null) {
   let legacy = false;

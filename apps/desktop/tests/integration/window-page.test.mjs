@@ -828,3 +828,51 @@ test('web adds a catalog workspace with the organization machine offline', async
   row().click();
   await until(() => added.has(target) && doc.querySelector(`[data-workspace-tile="${target}"][aria-current="true"]`));
 });
+
+test('web renders FreeEmptyState inside data-surface without covering WorkspaceColumn, and hides it when a pending team org exists', async t => {
+  for (const scenario of ['pending-team', 'free-only']) {
+    const context = 'web_free';
+    const personal = { context_id: context, org: 'org_personal', org_name: 'Personal', plan: 'free', personal: true };
+    const session = { session_id: 's1', sub: 'user_A', email: 'a@example.test', contexts: [personal] };
+    const catalogContexts = scenario === 'pending-team'
+      ? [
+          { ...personal, admission_required: false, catalog_state: 'empty', workspaces: null },
+          { context_id: null, org: 'org_team', org_name: 'Danil', admission_required: true, plan: 'team', catalog_state: 'listed', workspaces: null },
+        ]
+      : [{ ...personal, admission_required: false, catalog_state: 'empty', workspaces: null }];
+    let catalogReads = 0;
+    const fetcher = async (input) => {
+      const { pathname } = new URL(String(input));
+      const headers = { 'X-Danil-Session-Applied': context, 'X-Danil-Session-Applied-Org': 'org_personal' };
+      if (pathname === '/v1/identity/sessions') return Response.json({ version: 1, items: [session], default_context: context });
+      if (pathname === '/v1/identity/sessions/catalog') {
+        catalogReads++;
+        return Response.json({ version: 1, items: [{ ...session, contexts: catalogContexts }] });
+      }
+      if (pathname === '/v1/identity/me') return Response.json({ id: 'user_A', organizations: [] }, { headers });
+      if (pathname === '/v1/identity/csrf') return Response.json({ csrf_token: 'bound' });
+      if (pathname === '/v1/capabilities') return Response.json({ contract: 'mvp-v1', items: ['machines', 'workspaces'].map(name => ({ name, version: 1, status: 'available' })) });
+      if (pathname === '/v1/machines') return Response.json({ items: [] }, { headers });
+      if (pathname === '/v1/workspaces') return Response.json({ items: [] }, { headers });
+      if (pathname === '/v1/workspaces/preferences') return Response.json({ version: 1, added: [] }, { headers });
+      return new Response(null, { status: 404 });
+    };
+    globalThis.fetch = Object.assign(fetcher, { __jsdomApp: true, __sessions: true });
+    const app = await open(t, 'listo', `web-free-empty-${scenario}`, {}, undefined, {}, { web: true });
+    const doc = app.w.document;
+    await until(() => catalogReads > 0 && doc.querySelector('[data-add-workspace]'));
+    if (scenario === 'free-only') {
+      await until(() => doc.querySelector('[data-surface] [data-free-empty]'));
+      const railAdd = doc.querySelector('[data-add-workspace]');
+      const surface = doc.querySelector('[data-surface]');
+      const freeEmpty = doc.querySelector('[data-free-empty]');
+      assert.ok(railAdd && surface && freeEmpty);
+      assert.equal(surface.contains(freeEmpty), true, 'FreeEmptyState must live inside data-surface');
+      assert.equal(surface.contains(railAdd), false, 'WorkspaceColumn must stay outside data-surface');
+      assert.equal(freeEmpty.contains(railAdd), false, 'FreeEmptyState must not cover WorkspaceColumn');
+    } else {
+      await new Promise(resolve => setTimeout(resolve, 150));
+      assert.equal(doc.querySelector('[data-free-empty]'), null, 'pending team org must suppress FreeEmptyState');
+    }
+  }
+});
