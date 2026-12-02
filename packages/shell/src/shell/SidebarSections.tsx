@@ -27,6 +27,9 @@ import TasksAddMenu from "./TasksAddMenu";
 // Fuera de la carga inicial: los Danil Agents llegan un instante después de la lista.
 const AgentDock = lazy(() => import("./AgentDock"));
 
+export const RAIL_PRIMARY_BUTTON_CLASS =
+  "h-9 min-h-9 gap-1.5 rounded-md pl-2.5 pr-2.5 text-sm font-medium text-neutral-700 hover:text-neutral-950";
+
 /**
  * Expanded left-rail sections in their user-configured order:
  * Inbox, Danil Agents, Proyectos, Tareas, and registered feature/plugin buttons or sections.
@@ -85,11 +88,11 @@ export function SidebarSections(props: {
                       data-sidebar-inbox=""
                       isActive={props.inboxActive}
                       selectionMark={false}
-                      class="font-medium text-neutral-700 hover:text-neutral-950"
+                      class={RAIL_PRIMARY_BUTTON_CLASS}
                       aria-current={props.inboxActive ? "page" : undefined}
                       onClick={() => props.onShowInbox()}
                     >
-                      <Inbox size={15} aria-hidden="true" />
+                      <Inbox size={16} aria-hidden="true" />
                       <span>{t("shell.sidebar.inbox")}</span>
                       <Show when={props.inboxUnread > 0}>
                         <span
@@ -113,11 +116,11 @@ export function SidebarSections(props: {
                       data-sidebar-inventory=""
                       isActive={props.inventoryActive}
                       selectionMark={false}
-                      class="font-medium text-neutral-700 hover:text-neutral-950"
+                      class={RAIL_PRIMARY_BUTTON_CLASS}
                       aria-current={props.inventoryActive ? "page" : undefined}
                       onClick={() => props.onShowInventory()}
                     >
-                      <Package size={15} aria-hidden="true" />
+                      <Package size={16} aria-hidden="true" />
                       <span>{t("shell.sidebar.inventory")}</span>
                     </SidebarMenuButton>
                   </SidebarMenuItem>
@@ -133,11 +136,11 @@ export function SidebarSections(props: {
                       data-sidebar-campaigns=""
                       isActive={props.campaignsActive}
                       selectionMark={false}
-                      class="font-medium text-neutral-700 hover:text-neutral-950"
+                      class={RAIL_PRIMARY_BUTTON_CLASS}
                       aria-current={props.campaignsActive ? "page" : undefined}
                       onClick={() => props.onShowCampaigns()}
                     >
-                      <Megaphone size={15} aria-hidden="true" />
+                      <Megaphone size={16} aria-hidden="true" />
                       <span>{t("shell.sidebar.campaigns")}</span>
                     </SidebarMenuButton>
                   </SidebarMenuItem>
@@ -263,7 +266,7 @@ export function SidebarSections(props: {
                         selectionMark={false}
                         aria-label={section().descriptor.label()}
                         data-rail-button={section().id}
-                        class="font-medium text-neutral-700 hover:text-neutral-950"
+                        class={RAIL_PRIMARY_BUTTON_CLASS}
                         onClick={() => {
                           activate()();
                           props.onAfterPluginActivate();
