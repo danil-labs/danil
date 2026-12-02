@@ -23,11 +23,10 @@ export function bytesFromPreview(path: string, preview: HostPreview | null | und
 }
 
 /**
- * Los bytes de un archivo que nombra el chat. Primero el árbol de la tarea
- * (cualquier tipo y tamaño, por partes); si no está en uno, lo que devuelve
- * `preview_file` cuando es el archivo entero. Un binario suelto fuera de los
- * árboles (un `.docx`, un `.zip`) da `null`: el motor aún no tiene una orden
- * que mande sus bytes.
+ * Los bytes de un archivo que nombra el chat. Primero el lector de la tarea,
+ * por partes y de cualquier tipo: su árbol, o fuera de los árboles una ruta
+ * suelta o un adjunto (`chat_file_parts_v1`). Si no hay lector o el motor no lo
+ * conoce, lo que devuelve `preview_file` cuando es el archivo entero.
  */
 export async function readFileForDownload(
   path: string,

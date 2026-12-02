@@ -60,6 +60,10 @@ export const APP_READS = [
   // El visor de archivos: los bytes de un video, un audio o una descarga por partes
   // (`tree_parts_v1`) y el PDF de un Office.
   "tree_read_part",
+  // Lo que el chat nombra fuera de los árboles (una ruta suelta o un adjunto `entradas/…`), por partes
+  // para Descargar (`chat_file_parts_v1`); el motor revalida que sea de la tarea.
+  "file_read_part",
+  "attachment_read_part",
   "tree_office_preview",
   "preview_file",
   "attachment_preview",
