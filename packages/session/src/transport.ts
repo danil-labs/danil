@@ -29,7 +29,7 @@ export type WebTransport = { handle(command: string, args?: Args, options?: Opti
 
 const desktopOnly = (command: string): Failure => ({ what: t("web.desktop_only"), detail: command });
 
-const REFUSED = /^(site_|typst_live_)|^(open_file_external|tree_open_external)$/;
+const REFUSED = /^site_|^(open_file_external|tree_open_external)$/;
 const QUIET = new Set([
   "launcher_continue",
   "window_ready",

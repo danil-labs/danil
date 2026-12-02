@@ -92,14 +92,7 @@ export function createWorkspaceProjectsActions(deps: WorkspaceProjectsActionsDep
     soltarCola,
   } = deps;
 
-  function openWorkspaceProject(id: string) {
-    const wp = workspaceProjects.byId(id);
-    if (!wp) return;
-    const existing = findExistingSession(wp, sesiones());
-    if (existing) {
-      void abrirSesion(existing.folder, existing.id);
-      return;
-    }
+  function openProjectDraft(wp: WorkspaceProject) {
     const targetFolder = projectTargetFolder(wp);
     const contextIds = projectContextSourceIds(wp, projectList(), taskSources() ?? []);
     batch(() => {
@@ -110,6 +103,23 @@ export function createWorkspaceProjectsActions(deps: WorkspaceProjectsActionsDep
       soltarCola();
     });
     pedirElCampo();
+  }
+
+  function openWorkspaceProject(id: string) {
+    const wp = workspaceProjects.byId(id);
+    if (!wp) return;
+    const existing = findExistingSession(wp, sesiones());
+    if (existing) {
+      void abrirSesion(existing.folder, existing.id);
+      return;
+    }
+    openProjectDraft(wp);
+  }
+
+  function newTaskInWorkspaceProject(id: string) {
+    const wp = workspaceProjects.byId(id);
+    if (!wp) return;
+    openProjectDraft(wp);
   }
 
   async function createAndOpenWorkspaceProject(input: CreateWorkspaceProjectInput) {
@@ -132,6 +142,7 @@ export function createWorkspaceProjectsActions(deps: WorkspaceProjectsActionsDep
 
   return {
     openWorkspaceProject,
+    newTaskInWorkspaceProject,
     createAndOpenWorkspaceProject,
     saveEditedWorkspaceProject,
   };

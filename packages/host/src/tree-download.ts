@@ -1,6 +1,7 @@
 import { readTreeFile, TreeFileError, type TreePart } from "../../engine-client/src/index.ts";
 import type { InvokeOptions } from "../../engine-client/src/client.ts";
 import { downloadThroughMachine } from "./large-download.ts";
+import { saveFile } from "./save-file.ts";
 
 /** Lo que se lee del árbol de la tarea, una parte cada vez (`tree_read_part`). */
 export type LeerParte = (offset: number, size: number, revision?: string) => Promise<TreePart>;
@@ -27,12 +28,5 @@ export async function descargar(nombre: string, leer: LeerParte, archivo?: Archi
     await downloadThroughMachine({ name: base, size: total, mime }, "tree_upload_part", { ...archivo.args, revision }, archivo.machine, { onProgress });
     return;
   }
-  const url = URL.createObjectURL(new Blob([leido.bytes as BlobPart], { type: leido.mime }));
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = base;
-  document.body.append(a);
-  a.click();
-  a.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 30_000);
+  saveFile(base, leido);
 }

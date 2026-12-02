@@ -1389,3 +1389,131 @@ fn mcp_n1_connections_routes_are_allowed_and_patch_sends_patch_method() {
     assert_eq!(logged[0].method, "PATCH");
     assert_eq!(logged[0].idempotency_key.as_deref(), Some("idem-1"));
 }
+
+#[test]
+fn credentials_provider_routes_capability_and_allowlist() {
+    for path in [
+        "/v1/credentials/providers",
+        "/v1/credentials/providers/cloudflare/connections",
+        "/v1/credentials/providers/cloudflare/connections/me",
+        "/v1/credentials/oauth/complete",
+    ] {
+        assert_eq!(session::capability_of(path), "credentials", "{path}");
+    }
+
+    for (m, p) in [
+        ("GET", "/v1/credentials/providers"),
+        ("POST", "/v1/credentials/providers/cloudflare/connections"),
+        (
+            "DELETE",
+            "/v1/credentials/providers/cloudflare/connections/me",
+        ),
+        ("POST", "/v1/credentials/oauth/complete"),
+    ] {
+        assert!(allowed(m, p), "{m} {p}");
+    }
+
+    for (m, p) in [
+        // Nunca emitir tokens ni abrir administración o rutas genéricas.
+        ("POST", "/v1/credentials/providers/cloudflare/token"),
+        ("GET", "/v1/credentials/providers/cloudflare/token"),
+        ("GET", "/v1/credentials/admin/providers"),
+        ("GET", "/v1/credentials/admin/providers/cloudflare"),
+        ("PUT", "/v1/credentials/admin/providers/cloudflare"),
+        (
+            "POST",
+            "/v1/credentials/admin/providers/cloudflare/connections",
+        ),
+        (
+            "DELETE",
+            "/v1/credentials/admin/providers/cloudflare/connections/organization",
+        ),
+        ("GET", "/v1/credentials"),
+        ("GET", "/v1/credentials/anything"),
+        // Métodos equivocados.
+        ("DELETE", "/v1/credentials/providers"),
+        ("POST", "/v1/credentials/providers"),
+        ("GET", "/v1/credentials/providers/cloudflare/connections"),
+        ("DELETE", "/v1/credentials/providers/cloudflare/connections"),
+        (
+            "POST",
+            "/v1/credentials/providers/cloudflare/connections/me",
+        ),
+        ("GET", "/v1/credentials/providers/cloudflare/connections/me"),
+        ("GET", "/v1/credentials/oauth/complete"),
+        ("DELETE", "/v1/credentials/oauth/complete"),
+        // Segmentos extra, vacíos o query.
+        ("GET", "/v1/credentials/providers/cloudflare"),
+        ("GET", "/v1/credentials/providers?cursor=a"),
+        (
+            "POST",
+            "/v1/credentials/providers/cloudflare/connections/extra",
+        ),
+        (
+            "DELETE",
+            "/v1/credentials/providers/cloudflare/connections/me/extra",
+        ),
+        ("POST", "/v1/credentials/oauth/complete/extra"),
+        ("POST", "/v1/credentials/providers//connections"),
+        ("DELETE", "/v1/credentials/providers//connections/me"),
+        // Path traversal y codificación.
+        ("POST", "/v1/credentials/providers/../connections"),
+        ("DELETE", "/v1/credentials/providers/../connections/me"),
+        ("POST", "/v1/credentials/providers/a%2fb/connections"),
+        (
+            "DELETE",
+            "/v1/credentials/providers/..%2Fadmin/connections/me",
+        ),
+        ("GET", "/v1/credentials/providers/../admin/providers"),
+    ] {
+        assert!(!allowed(m, p), "{m} {p}");
+    }
+
+    assert!(!allowed(
+        "POST",
+        &format!("/v1/credentials/providers/{}/connections", "a".repeat(129))
+    ));
+}
+
+#[test]
+fn machine_tunnel_routes_capability_and_allowlist() {
+    for path in [
+        "/v1/machines/m_1/tunnels",
+        "/v1/machines/m_1/tunnels/tun_abc",
+        "/v1/machines/m_1/tunnels/tun_abc/ticket",
+    ] {
+        assert_eq!(session::capability_of(path), "machines", "{path}");
+    }
+
+    for (m, p) in [
+        ("POST", "/v1/machines/m_1/tunnels"),
+        (
+            "DELETE",
+            "/v1/machines/m_1/tunnels/tun_ohvv3n7d6zkycttf7sqhiqcd3y",
+        ),
+        ("POST", "/v1/machines/m_1/tunnels/tun_abc/ticket"),
+    ] {
+        assert!(allowed(m, p), "{m} {p}");
+    }
+
+    for (m, p) in [
+        // Métodos equivocados: no se listan ni se leen túneles por aquí.
+        ("GET", "/v1/machines/m_1/tunnels"),
+        ("DELETE", "/v1/machines/m_1/tunnels"),
+        ("GET", "/v1/machines/m_1/tunnels/tun_abc"),
+        ("POST", "/v1/machines/m_1/tunnels/tun_abc"),
+        ("PATCH", "/v1/machines/m_1/tunnels/tun_abc"),
+        ("GET", "/v1/machines/m_1/tunnels/tun_abc/ticket"),
+        ("DELETE", "/v1/machines/m_1/tunnels/tun_abc/ticket"),
+        // Ids que no son opacos ni rutas más largas.
+        ("POST", "/v1/machines/../tunnels"),
+        ("POST", "/v1/machines/m.1/tunnels"),
+        ("DELETE", "/v1/machines/m_1/tunnels/tun%2F.."),
+        ("DELETE", "/v1/machines/m_1/tunnels/"),
+        ("POST", "/v1/machines/m_1/tunnels/tun_abc/ticket/extra"),
+        ("POST", "/v1/machines/m_1/tunnels?x=1"),
+        ("POST", "/v1/machines//tunnels"),
+    ] {
+        assert!(!allowed(m, p), "{m} {p}");
+    }
+}

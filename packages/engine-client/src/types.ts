@@ -138,6 +138,37 @@ export type KeepAwakeMode = "on" | "agent" | "off";
 /** `keep_awake_status` y `set_keep_awake`: `active`, si ahora la mantiene despierta; `supported`, si su sistema sabe hacerlo. */
 export type KeepAwakeStatus = { mode: KeepAwakeMode; active: boolean; supported: boolean };
 
+/**
+ * `port_tunnel_v1` (extensión del motor, fuera de `commands.json`): el lease de un puerto en
+ * loopback que el relay puede servir. Sin URL ni ticket: esos los da el borde
+ * (`platform-client` `tunnelTicket`).
+ */
+export type PortTunnel = {
+  tunnel_id: string;
+  workspace: string;
+  port: number;
+  pid: number;
+  command: string;
+  session: string | null;
+  project?: string | null;
+  external?: boolean;
+  visibility?: "private" | "workspace";
+  created_at?: number;
+  expires_at?: number;
+  idle_ttl_seconds?: number;
+};
+export type PortTunnelClosed = { tunnel_id: string; closed: boolean };
+/** Evento `port-tunnel-changed`; `reason` de un cierre: `port_closed`, `expired`, `closed_by_user`… */
+export type PortTunnelChanged = {
+  workspace: string;
+  tunnel_id: string;
+  state: "open" | "closed";
+  port: number;
+  visibility?: "private" | "workspace";
+  expires_at?: number | null;
+  reason?: string | null;
+};
+
 /** `list_live_sessions`: una tarea abierta de una carpeta. */
 export type SessionRow = {
   id: string;

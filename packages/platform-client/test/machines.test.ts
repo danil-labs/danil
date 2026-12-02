@@ -372,3 +372,30 @@ test("wake reuses Idempotency-Key across 503 machine_starting and returns the va
   });
   assert.deepEqual(await client(badOrigin.fetch).wake("cmp_1"), { kind: "error", status: null, code: "invalid_admission_url" });
 });
+
+test("túnel: registra, pide un ticket https y cierra; 404/501 es «aún no» y un 404 al cerrar ya está cerrado", async () => {
+  const { fetch, calls } = edge({
+    "POST /machines/cmp_1/tunnels": [{ status: 201, body: { tunnel_id: "tun_a", preview_url: "https://tun-a.preview.danil.ai/", expires_at: "2026-12-02T00:00:00Z" } }],
+    "POST /machines/cmp_1/tunnels/tun_a/ticket": [{ status: 201, body: { url: "https://tun-a.preview.danil.ai/__danil_auth?ticket=t1" } }],
+    "DELETE /machines/cmp_1/tunnels/tun_a": [{ status: 404 }],
+  });
+  const c = client(fetch);
+  const opened = await c.openTunnel("cmp_1", { tunnel_id: "tun_a", port: 3000 });
+  assert.deepEqual(opened, { kind: "ok", value: { tunnel_id: "tun_a", preview_url: "https://tun-a.preview.danil.ai/", expires_at: "2026-12-02T00:00:00Z" } });
+  assert.equal(JSON.parse(calls[0].body ?? "{}").port, 3000);
+  assert.deepEqual(await c.tunnelTicket("cmp_1", "tun_a"), { kind: "ok", value: { url: "https://tun-a.preview.danil.ai/__danil_auth?ticket=t1" } });
+  assert.deepEqual(await c.closeTunnel("cmp_1", "tun_a"), { kind: "ok", value: true });
+
+  const old = edge({ "POST /machines/cmp_1/tunnels": [{ status: 501 }] });
+  assert.equal((await client(old.fetch).openTunnel("cmp_1", { tunnel_id: "tun_a", port: 3000 })).kind, "unavailable");
+  const missing = edge({});
+  assert.equal((await client(missing.fetch).tunnelTicket("cmp_1", "tun_a")).kind, "unavailable");
+});
+
+test("túnel: un ticket que no es https absoluto no sale del cliente", async () => {
+  for (const url of ["/__danil_auth?ticket=t", "http://x.danil.ai/?ticket=t", "javascript:alert(1)", "https://u:p@x.danil.ai/"]) {
+    const { fetch } = edge({ "POST /machines/cmp_1/tunnels/tun_a/ticket": [{ status: 200, body: { url } }] });
+    const answer = await client(fetch).tunnelTicket("cmp_1", "tun_a");
+    assert.equal(answer.kind, "error", url);
+  }
+});

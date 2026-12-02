@@ -276,12 +276,13 @@ comentario allí:
 | Fondo del chat | `chat_background` | — |
 | Chat enriquecido | `tree_show` (el árbol `terminus-chat-visuals`), `chat_visual_part`, `preview_file`, `attachment_preview` | — |
 | Archivos de la tarea | `list_task_trees`, `tree_files`, `tree_show` (cualquier árbol de la tarea, solo lectura) | — |
-| Visor de archivos | `tree_read_part` (los bytes por partes de 512 KiB, `tree_parts_v1`: video, audio y Compartir), `tree_upload_part` (`download_url_v1`: un tramo del archivo directo a S3 para descargas grandes), `tree_office_preview` (el PDF de un Office), `tree_typst_export` (la vista de un `.typ`: escribe `dist/<principal>.pdf` en la copia de la tarea, como Exportar en la ventana, y no enciende la máquina) | — |
+| Visor de archivos | `tree_read_part` (los bytes por partes de 512 KiB, `tree_parts_v1`: video, audio y Compartir), `tree_upload_part` (`download_url_v1`: un tramo del archivo directo a S3 para descargas grandes), `tree_office_preview` (el PDF de un Office), `file_read_part` y `attachment_read_part` (`chat_file_parts_v1`: Compartir lo que el chat nombra fuera de los árboles, una ruta suelta o un adjunto `entradas/…`, hasta 100 MiB) | — |
 | Carpetas nuevas | `get_project_directory`, `project_clone_status` | `create_project`, `start_project_clone`, `cancel_project_clone` |
 | Registros de actividad por máquina | `list_activity`, `read_activity`, `read_activity_log` | — |
 | PR en la tarjeta | `list_session_git` (por carpeta, con las visibles en `priority`) | — |
 | Llevar trabajo | `work_status`, `work_key` | `work_export`, `work_read_part`, `work_write_part`, `work_import`, `work_cancel` |
 | Mantener despierta (UI nueva) | `keep_awake_status` | `set_keep_awake` (`on`, `agent`, `off`) |
+| Túneles de puertos (`port_tunnel_v1`) | `port_tunnel_list` | `port_tunnel_open`, `port_tunnel_close` (el `localhost` de un mensaje se abre por el túnel privado de la máquina de la tarea) |
 | Archivadas (UI nueva) | `archived_tasks` (todas las carpetas; el relay la guarda en su espejo) | — |
 
 **Máquinas con un motor anterior.** Las funciones de la UI nueva se agrupan en

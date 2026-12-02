@@ -229,7 +229,6 @@ export default function TaskFilesCard(props: {
                   onSucio={(dirty) => props.files.setDirty(key(), tab.id, dirty)}
                   onGuardador={() => {}}
                   onBorrado={() => props.files.removed(key(), tab.tree, tab.path)}
-                  onAbrirOtro={(path) => open(tab.tree, path, false, true)}
                   onGuardado={props.onSaved}
                   visores={props.visores}
                 />

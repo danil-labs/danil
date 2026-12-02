@@ -300,8 +300,7 @@ the `contract` guard requires the pending contract to be named in
 Git, Python with the document libraries, uv, ripgrep, agent-browser and Cua
 ship prepared inside the app; nothing is extracted or installed at first
 launch. The pins are `resources/work-tools/<target>/pins.json` and
-`documents-requirements.txt` (every wheel with its hash). draw.io is a plugin,
-not part of this base.
+`documents-requirements.txt` (every wheel with its hash).
 
 ```sh
 python3 scripts/work-tools.py prepare --target x86_64-unknown-linux-gnu --download

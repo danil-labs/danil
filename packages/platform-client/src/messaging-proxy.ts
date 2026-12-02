@@ -477,3 +477,63 @@ export function subscribeMessagingEvents(options: {
   void run().finally(() => options.signal?.removeEventListener("abort", onExternalAbort));
   return () => controller.abort();
 }
+
+export type InboxAgentDefinition = {
+  id: string;
+  name: string;
+  description: string | null;
+  status: "active" | "draft" | "archived";
+};
+
+function hasTauriHost(): boolean {
+  return typeof window !== "undefined" && Boolean((window as { __TAURI_INTERNALS__?: unknown }).__TAURI_INTERNALS__);
+}
+
+function normalizeInboxAgentStatus(raw: unknown): InboxAgentDefinition["status"] {
+  if (raw === "active" || raw === "archived") return raw;
+  return "draft";
+}
+
+/**
+ * Lista las definiciones de Danil Agents del plugin de mensajería para el sidebar unificado.
+ * Si el host o endpoint aún no está disponible (Regla 10), devuelve `[]` silenciosamente.
+ */
+export async function listInboxAgents(options: {
+  workspaceId?: string | null;
+  signal?: AbortSignal;
+} = {}): Promise<InboxAgentDefinition[]> {
+  if (!currentEdgeOrigin() && !hasTauriHost()) return [];
+  try {
+    const reply = await executePluginProxyHttp({
+      method: "GET",
+      path: "/v1/agents/definitions",
+      workspaceId: options.workspaceId,
+      signal: options.signal,
+    });
+    if (!reply.ok || !reply.body) return [];
+    const listRaw = Array.isArray(reply.body)
+      ? reply.body
+      : typeof reply.body === "object" && Array.isArray((reply.body as { data?: unknown }).data)
+        ? ((reply.body as { data: unknown[] }).data)
+        : [];
+    const out: InboxAgentDefinition[] = [];
+    for (const entry of listRaw) {
+      if (!entry || typeof entry !== "object") continue;
+      const item = entry as Record<string, unknown>;
+      const id = typeof item.id === "string" ? item.id.trim() : "";
+      const name = typeof item.name === "string" ? item.name.trim() : "";
+      if (!id || !name) continue;
+      const status = normalizeInboxAgentStatus(item.status);
+      if (status === "archived") continue;
+      out.push({
+        id,
+        name,
+        description: typeof item.description === "string" && item.description.trim() ? item.description.trim() : null,
+        status,
+      });
+    }
+    return out;
+  } catch {
+    return [];
+  }
+}

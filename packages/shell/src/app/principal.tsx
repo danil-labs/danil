@@ -3,7 +3,6 @@ import { type Agent } from "../../../ui/src/lib/model.ts";
 import { type CatalogosDeModelos, type OpcionDeModelo } from "../../../ui/src/lib/models.ts";
 import { type Superficie } from "../../../ui/src/lib/surfaces.ts";
 import { handoverProviderLabel, type createSendGates as T_createSendGates, type createThreadSide as T_createThreadSide } from "../../../features/chat/src";
-import { apagarVistasDe } from "../../../features/code/src/queries/typst";
 import { type CarryCheck } from "../../../features/machines/src/queries/carry.ts";
 import { machineName, machines, runOn } from "../../../features/machines/src/queries/store";
 import { type createWorkspaceSession as T_createWorkspaceSession } from "../../../features/projects/src";
@@ -182,7 +181,6 @@ export function createPrincipal(deps: PrincipalDeps) {
 
       <Show when={deleteTarget()}>{target => (
         <DeleteTaskDialog target={target()} dirty={dirtyTaskFiles}
-          prepare={async ids => { for (const id of ids) await apagarVistasDe(id); }}
           isCurrent={() => target().workspace === workspaceActivo()}
           lock={ids => setDeletingEditors(ids.length ? { workspace: target().workspace, ids } : null)}
           onDeleted={members => { if (target().workspace === workspaceActivo()) deletedTaskMembers(members); }}

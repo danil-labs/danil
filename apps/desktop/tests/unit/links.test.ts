@@ -8,7 +8,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { destinoAbrible, imagenInerte, imagenLocal, internalTaskLink, localFilePath } from "../../src/lib/links.ts";
+import { destinoAbrible, imagenInerte, imagenLocal, internalTaskLink, localFilePath, loopbackPort } from "../../src/lib/links.ts";
 
 test("un enlace interno conserva la carpeta, incluida la raíz, y no depende del espacio", () => {
   assert.deepEqual(internalTaskLink("terminus://task?workspace=w1&folder=p2&task=s3"),
@@ -206,4 +206,22 @@ test("una ruta que no es imagen, relativa o de red no se pide al disco", () => {
   ]) {
     assert.equal(imagenLocal(malo), null, malo);
   }
+});
+
+test("loopbackPort: localhost y sus alias dan el puerto; lo demás, null", () => {
+  assert.equal(loopbackPort("http://localhost:3000"), 3000);
+  assert.equal(loopbackPort("http://127.0.0.1:5173/app?x=1"), 5173);
+  assert.equal(loopbackPort("http://0.0.0.0:8080/"), 8080);
+  assert.equal(loopbackPort("http://[::1]:4000"), 4000);
+  assert.equal(loopbackPort("HTTP://LOCALHOST:3000"), 3000);
+  assert.equal(loopbackPort("http://app.localhost:3001"), 3001);
+  // Sin puerto es el 80 o el 443: privilegiados, el motor no los entuneliza.
+  assert.equal(loopbackPort("http://localhost"), null);
+  assert.equal(loopbackPort("https://localhost/"), null);
+  assert.equal(loopbackPort("http://localhost:22"), null);
+  assert.equal(loopbackPort("https://danil.ai:3000"), null);
+  assert.equal(loopbackPort("http://localhost.evil.com:3000"), null);
+  assert.equal(loopbackPort("http://192.168.1.4:3000"), null);
+  assert.equal(loopbackPort("javascript://localhost:3000"), null);
+  assert.equal(loopbackPort(null), null);
 });

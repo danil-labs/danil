@@ -41,7 +41,7 @@ import type {
   LiveTurn,
 } from "@terminus/protocol";
 import { type HistoryRead, readDetailText, readVisualHtml, type VisualPart, type VisualWhole, VISUAL_FILE, VISUAL_TREE } from "@terminus/chat";
-import { readTreeFile, sessionModelArgs, type TreePart } from "@terminus/protocol";
+import { readChatFile, readTreeFile, sessionModelArgs, type TreePart } from "@terminus/protocol";
 import { agentEntryKey, agentOrigin, agentProject, agentShadowedBy, declaredIcon, resolveAgentsInContext, winnersIn, type AgentOrigin, type LeveledAgent, type RepoAgent } from "../../../../packages/features/settings/src/agent-packages.ts";
 import { type AccountWorkspace, groupWorkspaces, linkedAttention, onlyLinked, registryProjects, withRegistry } from "@terminus/computers";
 import {
@@ -1131,26 +1131,23 @@ export function treeBytes(host: Host, workspace: string, folder: string, session
   );
 }
 
+/**
+ * Los bytes de lo que el chat nombra fuera de los árboles de la tarea, por partes (`chat_file_parts_v1`):
+ * una ruta suelta con `file_read_part` o un adjunto `entradas/…` con `attachment_read_part`. El motor
+ * revalida que el archivo sea de la tarea; uno anterior rechaza la orden y no hay bytes.
+ */
+export function looseFileBytes(host: Host, workspace: string, folder: string, session: string, path: string) {
+  return readChatFile({ project: folder, session }, path, async (command, args) => {
+    const answer = await host.call<TreePart>(command, workspace, args);
+    if (!answer.value) throw new HostError("operation_failed");
+    return answer.value;
+  });
+}
+
 /** El PDF de un Word, Excel o PowerPoint del árbol, convertido con el LibreOffice de la máquina. */
 export async function treeOfficePdf(host: Host, workspace: string, folder: string, session: string, tree: string, path: string): Promise<string | null> {
   const answer = await host.call<FilePreview>("tree_office_preview", workspace, { project: folder, session, tree, path });
   return answer.value?.pdf ?? null;
-}
-
-/** Un diagnóstico de `tree_typst_export` (`environment/typst.rs`). */
-export type TypstDiagnostic = { severity: "error" | "warning"; path: string | null; line: number | null; column: number | null; message: string };
-
-/**
- * El PDF de un documento Typst: la máquina lo exporta a `dist/<principal>.pdf`
- * (`tree_typst_export`, como Exportar en la ventana) y se lee con `tree_show`.
- * `pdf` es `null` si no compiló; entonces vienen sus diagnósticos.
- */
-export async function treeTypstPdf(host: Host, workspace: string, folder: string, session: string, tree: string, path: string): Promise<{ pdf: string | null; diagnostics: TypstDiagnostic[]; tooBig: boolean }> {
-  const exported = (await host.call<{ pdf: string | null; diagnostics: TypstDiagnostic[] }>("tree_typst_export", workspace, { project: folder, session, tree, path, main: null })).value;
-  if (!exported) throw new HostError("operation_failed");
-  if (!exported.pdf) return { pdf: null, diagnostics: exported.diagnostics, tooBig: false };
-  const content = await treeFile(host, workspace, folder, session, tree, exported.pdf);
-  return { pdf: content.pdf ?? null, diagnostics: exported.diagnostics, tooBig: !content.pdf };
 }
 
 // --- Cuentas de IA ---------------------------------------------------------------

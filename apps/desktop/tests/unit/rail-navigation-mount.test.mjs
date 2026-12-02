@@ -42,7 +42,7 @@ const RAIL_RESPONSES = {
   list_git_hosts: [{ id: "github", name: "GitHub", connected: null, summary: { clave: "providers.github.summary" }, vocabulary: { change: { clave: "providers.github.change" }, change_short: { clave: "providers.github.change_short" }, change_prefix: "#", checks: { clave: "providers.github.checks" } } }],
 };
 
-test("expanded left rail removes TitleBar, keeps exact hierarchy, and wires Nueva tarea, Inbox, Danil Bots, Proyectos, and Tareas '+' menu", async () => {
+test("expanded left rail removes TitleBar, keeps exact hierarchy, and wires scrollable Nueva tarea, Inbox, collapsible Danil Agents, Proyectos cards, and Tareas '+' menu", async () => {
   const app = await boot("listo", "rail-hierarchy-desktop", RAIL_RESPONSES);
   try {
     await sleep(250);
@@ -56,20 +56,22 @@ test("expanded left rail removes TitleBar, keeps exact hierarchy, and wires Nuev
     assert.ok(personalizeBtn, "Personalizar barra lateral button sits in the sidebar utility row");
     assert.equal(personalizeBtn.getAttribute("aria-label"), "Personalizar barra lateral");
     assert.ok(doc.querySelector("[data-sidebar-header] [data-global-search-open]"));
-    assert.ok(doc.querySelector('[data-sidebar-header] button[aria-label="Ocultar el historial"]'));
+    assert.equal(doc.querySelector('[data-sidebar-header] button[aria-label="Ocultar el historial"]'), null, "collapse toggle is no longer inside sidebar header");
+    assert.ok(doc.querySelector('[data-workspace-column] [data-sidebar-toggle][aria-label="Ocultar el historial"]'), "collapse toggle lives fixed at top of WorkspaceColumn");
+    assert.ok(doc.querySelector("[data-workspace-column] [data-sidebar-toggle-wrap]"));
     assert.equal(doc.querySelector("[data-github-star]"), null, "no GitHub star invitation anywhere in the rail");
     assert.equal(doc.querySelector('[data-app-tools] button[aria-label^="Puertos"]'), null, "Ports button is removed from the utility strip");
 
-    // «Nueva tarea» stays at the top of the rail, neutral (no color accent), with its ⌘T shortcut.
+    // «Nueva tarea» lives inside the shared scroll viewport, neutral (no color accent), with its ⌘T shortcut.
     const newTask = doc.querySelector("[data-sidebar-new-task]");
-    assert.ok(newTask, "Nueva tarea button sits at the top of the rail");
+    assert.ok(newTask, "Nueva tarea button sits inside the scrollable rail");
     assert.match(newTask.textContent ?? "", /Nueva tarea/);
     assert.ok(newTask.className.includes("bg-surface-muted"), "Nueva tarea keeps the neutral surface");
     assert.equal(newTask.className.includes("bg-neutral-950") || newTask.className.includes("bg-primary"), false, "Nueva tarea has no color accent");
     assert.ok(newTask.getAttribute("aria-keyshortcuts"), "Nueva tarea announces its shortcut");
     assert.ok(newTask.querySelector("svg"), "Nueva tarea keeps its SquarePen icon");
 
-    // 2. Exact left rail hierarchy: header -> Nueva tarea -> Inbox -> Danil Bots -> Proyectos -> Tareas.
+    // 2. Exact left rail hierarchy inside one shared scroll viewport: Nueva tarea -> Inbox -> Danil Agents -> Proyectos -> Tareas.
     const header = doc.querySelector("[data-sidebar-header]");
     const inbox = doc.querySelector("[data-sidebar-inbox]");
     const bots = doc.querySelector("[data-sidebar-bots]");
@@ -79,9 +81,20 @@ test("expanded left rail removes TitleBar, keeps exact hierarchy, and wires Nuev
     const FOLLOWS = app.w.Node.DOCUMENT_POSITION_FOLLOWING;
     assert.ok(header.compareDocumentPosition(newTask) & FOLLOWS, "Nueva tarea follows top utility row");
     assert.ok(newTask.compareDocumentPosition(inbox) & FOLLOWS, "Inbox follows Nueva tarea");
-    assert.ok(inbox.compareDocumentPosition(bots) & FOLLOWS, "Danil Bots follows Inbox");
-    assert.ok(bots.compareDocumentPosition(projects) & FOLLOWS, "Proyectos follows Danil Bots");
+    assert.ok(inbox.compareDocumentPosition(bots) & FOLLOWS, "Danil Agents follows Inbox");
+    assert.ok(bots.compareDocumentPosition(projects) & FOLLOWS, "Proyectos follows Danil Agents");
     assert.ok(projects.compareDocumentPosition(tasks) & FOLLOWS, "Tareas follows Proyectos");
+
+    const scrollContainers = doc.querySelectorAll("[data-arrastre-scroll]");
+    assert.equal(scrollContainers.length, 1, "single shared sidebar scroll container");
+    assert.ok(
+      scrollContainers[0].contains(newTask) &&
+        scrollContainers[0].contains(inbox) &&
+        scrollContainers[0].contains(bots) &&
+        scrollContainers[0].contains(projects) &&
+        scrollContainers[0].contains(tasks),
+      "Nueva tarea, Inbox, Danil Agents, Proyectos, and Tareas share one scroll viewport",
+    );
 
     // 3. One Inbox: its copy and unread pill; it opens the messaging plugin (there is no separate Mensajería item).
     assert.match(inbox.textContent ?? "", /Inbox/);
@@ -93,21 +106,29 @@ test("expanded left rail removes TitleBar, keeps exact hierarchy, and wires Nuev
     assert.ok(doc.querySelector('[data-active-view="plugin"] [data-plugin-frame="messaging"]'), "clicking Inbox opens the messaging view");
     assert.equal(inbox.getAttribute("aria-current"), "page", "Inbox is marked as the current view");
 
-    // 4. Danil Bots vertical agent cards + single shared scroll container wrapping Bots, Proyectos, and Tareas.
-    assert.match(bots.querySelector("[data-dock-header]")?.textContent ?? "", /Danil Bots/);
-    assert.ok(bots.querySelector("[data-dock-list]"), "Danil Bots renders vertical card list");
+    // 4. Danil Agents defaults collapsed with overlapping pills next to '+', and toggles open into vertical agent cards.
+    assert.match(bots.querySelector("[data-dock-header]")?.textContent ?? "", /Danil Agents/);
+    assert.equal(bots.getAttribute("data-collapsed"), "true", "Danil Agents starts collapsed like before");
+    assert.ok(bots.querySelector("[data-new-danil-bot]"));
+    const strip = bots.querySelector("[data-dock-header] [data-agent-collapsed-strip]");
+    assert.ok(strip, "collapsed Danil Agents renders compact avatar strip beside '+'");
+    assert.equal(strip.querySelectorAll("[data-dock-agent-pill]").length, 2, "collapsed strip renders workspace agent pills");
+    bots.querySelector('[data-rail-section-toggle="agents"]')?.click();
+    await sleep(80);
+    assert.ok(bots.querySelector("[data-dock-list]"), "expanding Danil Agents renders vertical card list");
     assert.equal(bots.querySelectorAll('[data-sidebar-card="agent"]').length, 2);
     assert.equal(bots.querySelectorAll("[data-dock-agent]").length, 2);
-    assert.ok(bots.querySelector("[data-new-danil-bot]"));
-    const scrollContainers = doc.querySelectorAll("[data-arrastre-scroll]");
-    assert.equal(scrollContainers.length, 1, "single shared sidebar scroll container");
-    assert.ok(
-      scrollContainers[0].contains(bots) && scrollContainers[0].contains(projects) && scrollContainers[0].contains(tasks),
-      "Danil Bots, Proyectos, and Tareas share one scroll viewport",
-    );
+    bots.querySelector('[data-rail-section-toggle="agents"]')?.click();
+    await sleep(60);
+    assert.ok(bots.querySelector("[data-agent-collapsed-strip]"), "re-collapsing Danil Agents restores avatar pills");
 
-    // 5. Proyectos section + New/Edit Project modal (icon/color/upload, searchable folders, NO bots) + Project chat.
-    assert.ok(projects.querySelector("[data-sidebar-projects-empty]"));
+    // 5. Proyectos starts collapsed below Danil Agents, expands with empty state until a WorkspaceProject is created, then renders a card with ProjectIconBadge + borderless '+' and supports modal + chat.
+    assert.equal(projects.getAttribute("data-collapsed"), "true", "Proyectos starts collapsed");
+    projects.querySelector('[data-rail-section-toggle="projects"]')?.click();
+    await sleep(80);
+    assert.ok(projects.querySelector("[data-sidebar-projects-empty]"), "empty Proyectos shows placeholder when no workspace project exists");
+    assert.equal(projects.querySelector('[data-sidebar-project="p1"]'), null, "workspace folders are not rendered as Proyectos cards");
+
     projects.querySelector("[data-new-workspace-project]")?.click();
     await sleep(80);
     const modal = doc.querySelector("[data-new-workspace-project-dialog]");
@@ -115,7 +136,7 @@ test("expanded left rail removes TitleBar, keeps exact hierarchy, and wires Nuev
     assert.ok(modal.querySelector("[data-project-icon-picker]"), "shows Lucide icon picker");
     assert.ok(modal.querySelector("[data-project-color-picker]"), "shows curated color palette");
     assert.ok(modal.querySelector("[data-project-upload-image]"), "shows image upload button");
-    assert.equal(modal.textContent?.includes("Danil Bots"), false, "no Danil Bots picker in New Project dialog");
+    assert.equal(modal.textContent?.includes("Danil Agents") || modal.textContent?.includes("Danil Bots"), false, "no Danil Agents picker in New Project dialog");
 
     // Searchable folder filter narrows list cleanly before selection.
     const folderSearch = modal.querySelector("[data-project-folder-search]");
@@ -134,24 +155,33 @@ test("expanded left rail removes TitleBar, keeps exact hierarchy, and wires Nuev
     modal.querySelector('button[type="submit"]')?.click();
     await sleep(100);
     assert.match(projects.textContent ?? "", /Core Platform/, "created workspace project renders in Proyectos");
+    const projectCard = projects.querySelector('[data-sidebar-card="project"][data-workspace-project]');
+    assert.ok(projectCard, "created workspace project renders inside SidebarCard");
+    const projectPlusBtn = projectCard.querySelector("button");
+    assert.ok(projectPlusBtn, "project card keeps trailing '+' icon action");
+    assert.equal(projectPlusBtn.className.includes("bg-surface"), false, "project card '+' has no solid rounded button background");
+    assert.equal(projectPlusBtn.className.includes("border-border/60"), false, "project card '+' has no box border");
     const railBadge = projects.querySelector("[data-project-badge]");
     assert.equal(railBadge?.getAttribute("data-project-icon-id"), "rocket");
     assert.equal(railBadge?.getAttribute("data-project-color-hex"), "#10B981");
 
-    // Opening a Project opens the real Task chat: keeps Subtasks + Search lupa + Machine selector, hides Folder/Branch pickers.
-    const projectStrip = doc.querySelector("[data-project-context-strip]");
-    assert.ok(projectStrip, "Project chat renders Project context strip");
-    assert.match(projectStrip.querySelector("[data-project-chat-title]")?.textContent ?? "", /Core Platform/);
-    assert.ok(projectStrip.querySelector('[data-project-folder-pill="p1"]'), "shows attached folder pill");
+    // Opening a Project opens the real Task chat: shows machine / project in top TaskLocation bar (no ProjectContextStrip), keeps Subtasks + Search lupa + Machine selector, hides Folder/Branch pickers.
+    assert.equal(doc.querySelector("[data-project-context-strip]"), null, "removes secondary Project context strip completely");
+    assert.equal(doc.querySelector('[data-project-folder-pill="p1"]'), null, "removes attached folder pills bar");
+    const taskLocation = doc.querySelector("[data-task-location]");
+    assert.ok(taskLocation, "Project chat renders top TaskLocation breadcrumb");
+    assert.match(taskLocation.querySelector("[data-project-chat-title]")?.textContent ?? "", /Core Platform/);
+    assert.ok(taskLocation.querySelector("[data-task-location-workspace-project]"), "shows active workspace project in top bar");
+    assert.ok(taskLocation.querySelector("[data-project-badge]"), "shows ProjectIconBadge in top bar");
     assert.equal(doc.querySelector("[data-project-picker]"), null, "hides Folder & Base Branch selector inside Project chat");
     assert.ok(doc.querySelector("[data-project-machine-picker]"), "keeps Machine selector slot inside Project chat");
     assert.ok(doc.querySelector("[data-task-toolbar]"), "keeps top-right Subtasks + Search lupa toolbar intact");
 
-    // Quick Edit project updates name/icon live.
-    projectStrip.querySelector("[data-edit-workspace-project]")?.click();
+    // Quick Edit project updates name/icon live in both rail and top bar.
+    taskLocation.querySelector("[data-edit-workspace-project]")?.click();
     await sleep(80);
     const editModal = doc.querySelector("[data-new-workspace-project-dialog]");
-    assert.ok(editModal, "Edit Project modal opens from Project chat header");
+    assert.ok(editModal, "Edit Project modal opens from Project top breadcrumb");
     const editName = editModal.querySelector("[data-project-name-input]");
     editName.value = "Core Platform v2";
     editName.dispatchEvent(new app.w.Event("input", { bubbles: true }));
@@ -160,9 +190,18 @@ test("expanded left rail removes TitleBar, keeps exact hierarchy, and wires Nuev
     editModal.querySelector('button[type="submit"]')?.click();
     await sleep(100);
     assert.match(projects.textContent ?? "", /Core Platform v2/, "edited name updates in rail");
+    assert.match(doc.querySelector("[data-task-location] [data-project-chat-title]")?.textContent ?? "", /Core Platform v2/, "edited name updates in top bar");
     assert.equal(projects.querySelector("[data-project-badge]")?.getAttribute("data-project-icon-id"), "sparkles");
 
-    // 6. Tareas header + '+' Add Popover menu (Desktop includes local folder option).
+    // 6. Tareas section toggles collapse/expand and keeps filter + '+' Add Popover menu.
+    const tasksToggle = tasks.querySelector('[data-rail-section-toggle="tasks"]');
+    assert.ok(tasksToggle, "Tareas section has collapsible toggle");
+    tasksToggle.click();
+    await sleep(60);
+    assert.equal(tasks.getAttribute("data-collapsed"), "true", "Tareas collapses");
+    tasksToggle.click();
+    await sleep(60);
+    assert.equal(tasks.getAttribute("data-collapsed"), null, "Tareas expands back");
     assert.ok(tasks.querySelector("[data-sidebar-tasks-header] [data-sidebar-filter]"));
     const addBtn = tasks.querySelector("[data-sidebar-tasks-header] [data-tasks-add]");
     assert.ok(addBtn);
@@ -210,7 +249,7 @@ test("expanded left rail removes TitleBar, keeps exact hierarchy, and wires Nuev
     assert.doesNotMatch(organizer.textContent ?? "", /Mensajería/, "no duplicate Mensajería in organizer");
     assert.deepEqual(
       [...organizer.querySelectorAll("[data-rail-organizer-item]")].map((el) => el.getAttribute("data-rail-organizer-item")),
-      ["inbox", "agents", "projects", "tasks"],
+      ["inbox", "inventory", "campaigns", "agents", "projects", "tasks"],
     );
     organizer.querySelector('[data-rail-organizer-toggle="projects"]')?.click();
     await sleep(60);
@@ -218,12 +257,12 @@ test("expanded left rail removes TitleBar, keeps exact hierarchy, and wires Nuev
     organizer.querySelector('[data-rail-organizer-up="agents"]')?.click();
     await sleep(60);
     const sectionOrder = [...doc.querySelectorAll("[data-rail-section]")].map((el) => el.getAttribute("data-rail-section"));
-    assert.deepEqual(sectionOrder, ["agents", "inbox", "tasks"], "reordering updates the rail order");
+    assert.deepEqual(sectionOrder, ["inbox", "inventory", "agents", "campaigns", "tasks"], "reordering updates the rail order");
     organizer.querySelector("[data-rail-organizer-reset]")?.click();
     await sleep(60);
     assert.deepEqual(
       [...doc.querySelectorAll("[data-rail-section]")].map((el) => el.getAttribute("data-rail-section")),
-      ["inbox", "agents", "projects", "tasks"],
+      ["inbox", "inventory", "campaigns", "agents", "projects", "tasks"],
       "Reset restores default rail order and visibility",
     );
     personalizeBtn.click();
@@ -235,28 +274,33 @@ test("expanded left rail removes TitleBar, keeps exact hierarchy, and wires Nuev
   }
 });
 
-test("collapsed left rail collapses completely to 0px without a second thin rail and restores from WorkspaceColumn", async () => {
+test("collapsed left rail collapses completely to 0px without shifting workspaces and keeps fixed toggle in WorkspaceColumn", async () => {
   const app = await boot("listo", "rail-collapsed-zero", RAIL_RESPONSES);
   try {
     await sleep(250);
     const doc = app.w.document;
 
-    doc.querySelector('[data-sidebar-header] button[aria-label="Ocultar el historial"]')?.click();
+    const toggleWrap = doc.querySelector("[data-workspace-column] [data-sidebar-toggle-wrap]");
+    assert.ok(toggleWrap, "fixed toggle wrapper stays mounted when expanded");
+    const hideBtn = doc.querySelector('[data-workspace-column] [data-sidebar-toggle]');
+    assert.ok(hideBtn && hideBtn.getAttribute("aria-label") === "Ocultar el historial");
+    hideBtn.click();
     await sleep(100);
 
     const sideColumn = doc.querySelector('[data-side-column="left"]');
     assert.equal(sideColumn?.style.width, "0px", "collapsed left rail collapses completely to 0px");
     assert.equal(doc.querySelector("[data-collapsed-rail]"), null, "no second thin collapsed rail mounts");
     assert.equal(doc.querySelector("[data-sidebar-header]"), null, "sidebar content unmounts when collapsed");
+    assert.ok(doc.querySelector("[data-workspace-column] [data-sidebar-toggle-wrap]"), "toggle wrapper remains mounted without shifting workspaces");
 
     const expandBtn = doc.querySelector('[data-workspace-column] [data-sidebar-expand]');
-    assert.ok(expandBtn, "WorkspaceColumn shows expand button when sidebar is collapsed");
+    assert.ok(expandBtn, "WorkspaceColumn keeps the same toggle button as expand when collapsed");
     assert.equal(expandBtn.getAttribute("aria-label"), "Mostrar el historial");
 
     expandBtn.click();
     await sleep(100);
     assert.notEqual(sideColumn?.style.width, "0px", "clicking expand restores sidebar width");
-    assert.ok(doc.querySelector('[data-sidebar-header] button[aria-label="Ocultar el historial"]'));
+    assert.equal(doc.querySelector('[data-workspace-column] [data-sidebar-toggle]')?.getAttribute("aria-label"), "Ocultar el historial");
     assert.equal(doc.querySelector('[data-workspace-column] [data-sidebar-expand]'), null);
 
     assert.deepEqual(app.failures, []);
@@ -295,14 +339,14 @@ test("macOS preserves traffic-light padding and Windows places WindowControls at
   }
 });
 
-test("Web omits 'Add local folder or repository' from the Tareas '+' menu", async (t) => {
+test("Web resolves readable workspace name when engine only sends ID and omits 'Add local folder or repository'", async (t) => {
   const f = fleet({
     m1: {
       state: "online",
       table: {
         ...engine,
-        list_workspaces: { workspaces: [{ id: "11", name: "Web Space", context_root: null }], active: "11" },
-        workspaces_startup: { workspaces: [{ id: "11", name: "Web Space", context_root: null }], active: "11" },
+        list_workspaces: { workspaces: [{ id: "fqgx1w8m", name: "fqgx1w8m", context_root: null }], active: "fqgx1w8m" },
+        workspaces_startup: { workspaces: [{ id: "fqgx1w8m", name: "fqgx1w8m", context_root: null }], active: "fqgx1w8m" },
       },
     },
   });
@@ -310,8 +354,8 @@ test("Web omits 'Add local folder or repository' from the Tareas '+' menu", asyn
     const url = new URL(String(input));
     if (url.origin === "http://localhost" && url.pathname.includes("/assets/")) return new Response("");
     if (url.pathname === "/v1/capabilities") return Response.json({ contract: "mvp-v1", items: ["machines", "machines.start", "machines.session", "workspaces"].map((name) => ({ name, version: 1, status: "available" })) });
-    if (url.pathname === "/v1/identity/me") return Response.json({ id: "user_A", name: "Operator", workspace: "11", organizations: [] });
-    if (url.pathname === "/v1/workspaces") return Response.json({ items: [{ id: "11", org: "org_A", name: "Web Space", role: "owner" }], next_cursor: null });
+    if (url.pathname === "/v1/identity/me") return Response.json({ id: "user_A", name: "Operator", workspace: "fqgx1w8m", organizations: [{ id: "org_A", name: "Danil" }] });
+    if (url.pathname === "/v1/workspaces") return Response.json({ items: [{ id: "11", engine_workspace_id: "fqgx1w8m", org: "org_A", name: "Web Space", role: "owner" }], next_cursor: null });
     if (url.pathname === "/v1/identity/csrf") return Response.json({ csrf_token: "bound" });
     if (url.pathname === "/v1/machines") return Response.json({ items: [{ machine_id: "m1", name: "m1", state: "running", connection: "connected" }] });
     if (/^\/v1\/machines\/([^/]+)\/tickets$/.test(url.pathname)) {
@@ -336,6 +380,10 @@ test("Web omits 'Add local folder or repository' from the Tareas '+' menu", asyn
     app.w.close();
   });
   const doc = app.w.document;
+  assert.ok(
+    await until(() => doc.querySelector("[data-sidebar-header] [data-workspace-name]")?.textContent?.trim() === "Web Space"),
+    "sidebar header resolves readable catalog workspace name instead of raw engine id fqgx1w8m",
+  );
   assert.ok(await until(() => doc.querySelector("[data-tasks-add]")), "Web mounts Tareas '+' button");
   doc.querySelector("[data-tasks-add]")?.click();
   await sleep(100);

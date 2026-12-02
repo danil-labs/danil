@@ -10,9 +10,8 @@ import { Input } from "../../../../ui/src/Input";
 import { FailureNote } from "../../../../ui/src/Failure";
 import { ITEM_DE_MENU, Popover, PopoverContent } from "../../../../ui/src/Popover";
 import { Pressable } from "../../../../ui/src/Pressable";
-import { editorTypst, pedirInsercionDeRuta, rutaEnVuelo } from "../queries/typst";
 import type { Nodo } from "../model/tree";
-import { type ArbolProps, nombreDe } from "../model/fileTree";
+import { type ArbolProps } from "../model/fileTree";
 import { createCargaDelArbol } from "../queries/fileTreeLoad";
 import { createOperacionesDelArbol } from "../queries/fileTreeOps";
 import { createFilas } from "./FileTreeRows";
@@ -33,12 +32,6 @@ export default function ArbolDeArchivos(props: ArbolProps) {
 
   // Con el teclado (Mayús+F10, la tecla de menú, Supr) el evento no trae
   // coordenadas: el menú sale pegado a la fila que tiene el foco.
-  /** El editor de Typst a la vista, si es de este árbol: recibe rutas arrastradas o del menú. */
-  const editorTypstAqui = () => {
-    const e = editorTypst();
-    return e && e.session === props.session && e.arbol === props.arbol ? e : null;
-  };
-
   function abrirMenu(e: MouseEvent | KeyboardEvent, nodo: Nodo | null, borrando = false) {
     if (!editable()) return;
     e.preventDefault();
@@ -66,7 +59,7 @@ export default function ArbolDeArchivos(props: ArbolProps) {
     }
   }
 
-  const { CampoNuevo, Fila } = createFilas(props, carga, ops, { abrirMenu, teclaDeFila, editorTypstAqui });
+  const { CampoNuevo, Fila } = createFilas(props, carga, ops, { abrirMenu, teclaDeFila });
 
   return (
     <div
@@ -194,18 +187,6 @@ export default function ArbolDeArchivos(props: ArbolProps) {
         )}
       </Show>
 
-      <Show when={rutaEnVuelo()}>
-        {(v) => (
-          <div
-            class="pointer-events-none fixed z-[90] max-w-64 truncate rounded-md border border-border bg-surface-raised px-2 py-1 font-mono text-xs text-neutral-950 shadow-md"
-            style={{ left: `${v().x + 12}px`, top: `${v().y + 10}px` }}
-            aria-hidden="true"
-          >
-            {nombreDe(v().ruta)}
-          </div>
-        )}
-      </Show>
-
       <Popover
         open={menu() !== null}
         onOpenChange={(abierto) => {
@@ -254,25 +235,6 @@ export default function ArbolDeArchivos(props: ArbolProps) {
                         <>
                           <Show when={nodo().tipo === "carpeta"}>
                             <span class="my-1 block h-px bg-border" />
-                          </Show>
-                          <Show when={nodo().tipo === "archivo" && editorTypstAqui()?.ruta !== nodo().ruta && editorTypstAqui()}>
-                            {(editor) => (
-                              <Pressable
-                                role="menuitem"
-                                class={ITEM_DE_MENU}
-                                onClick={() => {
-                                  setMenu(null);
-                                  pedirInsercionDeRuta({
-                                    session: props.session,
-                                    arbol: props.arbol,
-                                    editor: editor().ruta,
-                                    destino: nodo().ruta,
-                                  });
-                                }}
-                              >
-                                {t("code.tree.insert_path")}
-                              </Pressable>
-                            )}
                           </Show>
                           <Pressable
                             role="menuitem"

@@ -23,6 +23,7 @@ export const can = (command: string) => isAppCommand(command);
 /** Las funciones con sus comandos en `APP_FEATURES`. */
 export const FEATURES = {
   keep_awake: ["keep_awake_status", "set_keep_awake"],
+  port_tunnels: ["port_tunnel_list", "port_tunnel_open", "port_tunnel_close"],
   archived: ["archived_tasks"],
 } as const;
 

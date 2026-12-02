@@ -144,18 +144,24 @@ export function createCeldasDeContenido(deps: CeldasDeContenidoDeps) {
         </Show>
 
         {/* El Inbox (el plugin de mensajería) ocupa la vista principal en su `<iframe>`. */}
-        <Show when={plugin()} keyed>
-          {(pl) => (
-            <div class="col-start-1 row-start-1 flex min-h-0 min-w-0 flex-col overflow-hidden" data-active-view="plugin">
-              <PluginFrame
-                pluginId={pl.pluginId}
-                title={pl.title}
-                url={pl.url}
-                workspaceId={platformCtx().workspaceId}
-                orgId={platformCtx().orgId}
-              />
-            </div>
-          )}
+        <Show when={plugin()?.pluginId} keyed>
+          {(pluginId) => {
+            const currentPlugin = () => plugin()!;
+            return (
+              <div class="col-start-1 row-start-1 flex min-h-0 min-w-0 flex-col overflow-hidden" data-active-view="plugin">
+                <PluginFrame
+                  pluginId={pluginId}
+                  title={currentPlugin().title}
+                  url={currentPlugin().url}
+                  navigation={currentPlugin().navigation}
+                  workspaceId={platformCtx().workspaceId}
+                  orgId={platformCtx().orgId}
+                  onModuleChanged={(module, agentId) =>
+                    activeView.updatePluginNavigation({ module, agentId, hideAgentList: true })}
+                />
+              </div>
+            );
+          }}
         </Show>
 
         {/* Los archivos base de la carpeta, antes de que exista la tarea: el mismo panel acoplado con animación fluida. */}

@@ -37,3 +37,38 @@ export const baseName = (path: string) => path.slice(path.lastIndexOf("/") + 1);
 
 /** `a/b` → `a`; `a` → `""`. */
 export const parentOf = (dir: string) => dir.slice(0, Math.max(0, dir.lastIndexOf("/")));
+
+/** Lo que trae `preview_file` o `tree_show`: el cuerpo, si cupo, en una de sus formas. */
+export type PreviewBody = { kind?: string; truncated?: boolean; pdf?: string | null; data_url?: string | null; text?: string | null };
+
+const decode = (base64: string) => Uint8Array.from(atob(base64), (c) => c.charCodeAt(0));
+
+/** Un `data:` a bytes y su tipo; `null` si no lo es. */
+export function bytesOfDataUrl(url: string): { bytes: Uint8Array; mime: string } | null {
+  const data = url.match(/^data:([^;,]*)((?:;[^;,]*)*?)(;base64)?,(.*)$/s);
+  if (!data) return null;
+  try {
+    return { bytes: data[3] ? decode(data[4]) : new TextEncoder().encode(decodeURIComponent(data[4])), mime: data[1] || "application/octet-stream" };
+  } catch {
+    return null;
+  }
+}
+
+/** Los bytes de lo que llegó entero por `preview_file`; truncado o sin cuerpo no hay. */
+export function bytesOf(content: PreviewBody): { bytes: Uint8Array; mime: string } | null {
+  if (content.truncated) return null;
+  if (content.pdf) return { bytes: decode(content.pdf), mime: "application/pdf" };
+  const data = content.data_url ? bytesOfDataUrl(content.data_url) : null;
+  if (data) return data;
+  if ((content.kind === "text" || content.kind === "html") && typeof content.text === "string") {
+    return { bytes: new TextEncoder().encode(content.text), mime: content.kind === "html" ? "text/html" : "text/plain" };
+  }
+  return null;
+}
+
+/** Un nombre de archivo para una imagen que solo trae su `data:`: el texto alternativo y la extensión del tipo. */
+export function imageFileName(alt: string | undefined, mime: string, fallback: string): string {
+  const base = (alt?.trim() || fallback).replace(/[\\/:*?"<>|]+/g, " ").trim() || fallback;
+  const ext = (mime.split("/")[1] ?? "png").replace("jpeg", "jpg").replace(/\+.*$/, "");
+  return /\.[a-z0-9]{2,5}$/i.test(base) ? base : `${base}.${ext}`;
+}

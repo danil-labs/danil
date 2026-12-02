@@ -1,0 +1,58 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import {
+  CLOUDFLARE_TOKEN,
+  CONNECTORS,
+  cloudflareStatus,
+  hasZoteroCredential,
+  isCloudflareToken,
+} from "../../../../packages/features/settings/src/model/connectors.ts";
+import type { CredentialProvider } from "../../../../packages/platform-client/src/credential-providers.ts";
+
+const cf = (connection: CredentialProvider["connection"], enabled = true): CredentialProvider => ({
+  provider: "cloudflare",
+  enabled,
+  kind: "oauth",
+  modes: ["personal"],
+  expiring_tokens: true,
+  connection,
+});
+const none = { state: "not_connected", account: null, email: null, connected_at: null } as const;
+
+test("the catalog holds only Cloudflare and Google Drive, in that order", () => {
+  assert.deepEqual([...CONNECTORS], ["cloudflare", "drive"]);
+});
+
+test("the Cloudflare token is the sealed api_key in its own slot", () => {
+  assert.deepEqual(CLOUDFLARE_TOKEN, { kind: "api_key", provider: "cloudflare", slot: "proveedores/cloudflare-token" });
+  assert.ok(isCloudflareToken({ kind: "api_key", provider: "cloudflare", slot: "proveedores/cloudflare-token" }));
+  assert.ok(!isCloudflareToken({ kind: "api_key", provider: "openai", slot: "proveedores/openai" }));
+});
+
+test("Cloudflare status: OAuth wins, the token counts when routes are not served yet", () => {
+  const token = { label: "Cloudflare API token", created_at: "2026-11-30" };
+  assert.deepEqual(cloudflareStatus(null, null), { kind: "loading" });
+  assert.deepEqual(cloudflareStatus({ kind: "unavailable", code: "route_unavailable" }, null), { kind: "unavailable", code: "route_unavailable" });
+  assert.equal(cloudflareStatus({ kind: "unavailable", code: "route_unavailable" }, token).kind, "connected");
+  assert.deepEqual(cloudflareStatus({ kind: "ok", value: [] }, null), { kind: "not_offered" });
+  assert.deepEqual(cloudflareStatus({ kind: "ok", value: [cf(none, false)] }, null), { kind: "not_offered" });
+  assert.deepEqual(cloudflareStatus({ kind: "ok", value: [cf(none)] }, null), { kind: "not_connected" });
+  assert.deepEqual(cloudflareStatus({ kind: "ok", value: [cf(none)] }, token), {
+    kind: "connected",
+    via: "token",
+    account: "Cloudflare API token",
+    email: null,
+    since: "2026-11-30",
+  });
+  const oauth = cloudflareStatus({ kind: "ok", value: [cf({ state: "connected", account: "Acme", email: "a@acme.mx", connected_at: "2026-11-28" })] }, token);
+  assert.deepEqual(oauth, { kind: "connected", via: "oauth", account: "Acme", email: "a@acme.mx", since: "2026-11-28" });
+  assert.equal(cloudflareStatus({ kind: "ok", value: [cf({ ...none, state: "needs_reconnect" })] }, null).kind, "needs_reconnect");
+  assert.deepEqual(cloudflareStatus({ kind: "failed", status: 500, code: "x" }, null), { kind: "failed", code: "x" });
+});
+
+test("Zotero stays in Git control only for whoever already saved its key", () => {
+  assert.equal(hasZoteroCredential(null), false);
+  assert.equal(hasZoteroCredential({ credentials: [] }), false);
+  assert.equal(hasZoteroCredential({ credentials: [{ kind: "zotero", provider: "zotero", slot: "referencias/zotero" }] }), true);
+  assert.equal(hasZoteroCredential({ credentials: [], local_only: [{ kind: "zotero" }] }), true);
+});

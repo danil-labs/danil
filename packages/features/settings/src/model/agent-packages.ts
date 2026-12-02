@@ -267,11 +267,20 @@ export type LeveledAgent<T> = { name: string; origin: AgentOrigin | null; shadow
  * proyecto (la carpeta). Sin proyecto solo cuentan los agentes del workspace; con proyecto, los de ese
  * proyecto (repo e instalación de proyecto) más los del workspace. No hay agentes globales.
  */
-export type AgentContext = { project?: string | null };
+export type AgentContext = { project?: string | null; includeAllProjects?: boolean };
 
 /** Un nivel desconocido (`null`) va al final: nunca gana a uno conocido. */
 const rank = (origin: AgentOrigin | null) => (origin ? { repo: 0, project: 1, workspace: 2 }[origin] : 3);
-const best = <T>(entries: readonly LeveledAgent<T>[]) => entries.reduce((a, b) => (rank(b.origin) < rank(a.origin) ? b : a));
+const best = <T>(entries: readonly LeveledAgent<T>[], preferredProject: string | null = null) =>
+  entries.reduce((a, b) => {
+    const rankDiff = rank(b.origin) - rank(a.origin);
+    if (rankDiff !== 0) return rankDiff < 0 ? b : a;
+    if (preferredProject) {
+      if (b.project === preferredProject && a.project !== preferredProject) return b;
+      if (a.project === preferredProject && b.project !== preferredProject) return a;
+    }
+    return a;
+  });
 
 /**
  * Si la entrada está en el contexto: las del workspace en todos; las de repo o proyecto solo en el
@@ -288,7 +297,7 @@ const visibleIn = (entry: LeveledAgent<unknown>, project: string | null) => {
  * el más específico, repo > proyecto > workspace. El `shadowed_by` del motor manda solo si el que tapa
  * está en este mismo contexto: uno de repo de la carpeta A nunca tapa a nadie en la carpeta B.
  */
-function resolveLevels<T>(entries: readonly LeveledAgent<T>[]) {
+function resolveLevels<T>(entries: readonly LeveledAgent<T>[], preferredProject: string | null = null) {
   const byName = new Map<string, LeveledAgent<T>[]>();
   for (const entry of entries) {
     const group = byName.get(entry.name);
@@ -298,7 +307,7 @@ function resolveLevels<T>(entries: readonly LeveledAgent<T>[]) {
   const shown: { winner: LeveledAgent<T>; losers: LeveledAgent<T>[] }[] = [];
   for (const group of byName.values()) {
     const open = group.filter((entry) => !entry.shadowedBy || !group.some((other) => other !== entry && other.origin === entry.shadowedBy));
-    const winner = best(open.length ? open : group);
+    const winner = best(open.length ? open : group, preferredProject);
     const losers = group.filter((entry) => entry !== winner);
     shown.push({ winner, losers });
   }
@@ -338,18 +347,19 @@ export type MergedAgent<T> = {
  */
 export function resolveAgentsInContext<T>(listed: readonly LeveledAgent<T>[], account: readonly RepoAgent[], context: AgentContext): MergedAgent<T>[] {
   const project = context.project || null;
+  const includeAll = context.includeAllProjects === true;
   const fromAccount = new Map(account.map((agent) => [agent.name, agent.package] as const));
   const machine = listed
     .map((entry): LeveledAgent<T> => entry.origin === "workspace"
       ? { ...entry, project: null, package: entry.package ?? fromAccount.get(entry.name) ?? null }
       : { ...entry, package: entry.origin === null ? entry.package : null })
-    .filter((entry) => visibleIn(entry, project));
+    .filter((entry) => includeAll || visibleIn(entry, project));
   const keys = new Set(machine.map((entry) => agentEntryKey(entry.origin, entry.name, entry.project)));
   // Uno que la máquina ya lista en el workspace (o en un nivel desconocido) no se añade: ya lo tiene.
   const pending = account
     .filter((agent) => !keys.has(agentEntryKey("workspace", agent.name, null)) && !machine.some((entry) => entry.origin === null && entry.name === agent.name))
     .map((agent): LeveledAgent<T | null> => ({ name: agent.name, origin: "workspace", shadowedBy: null, package: agent.package, project: null, item: null }));
-  return resolveLevels<T | null>([...machine, ...pending]).map(({ winner, losers }) => ({
+  return resolveLevels<T | null>([...machine, ...pending], project).map(({ winner, losers }) => ({
     name: winner.name,
     origin: winner.origin,
     package: winner.package,

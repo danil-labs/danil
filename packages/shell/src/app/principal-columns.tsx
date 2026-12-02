@@ -17,7 +17,7 @@ import { type AttentionStore } from "../../../features/projects/src/screens/work
 import { ConexionesMenu } from "../../../features/settings/src/screens/Tools";
 import { type Workspace } from "../../../features/settings/src/queries/workspaces-store";
 import { capabilities } from "../../../host/src/platform";
-import { sealFirstFreeWorkspace } from "../shell";
+import { resolveActiveWorkspaceName, sealFirstFreeWorkspace } from "../shell";
 import AppTools from "../shell/AppTools";
 import GlobalSearch from "../shell/GlobalSearch";
 import { type SearchFilter } from "../shell/GlobalSearch.tsx";
@@ -33,7 +33,7 @@ import { createFreeRouterConsent } from "./chatSlots";
 import { MachinesLicense, Onboarding } from "./lazy-screens";
 import { Show, Suspense, createEffect, type Accessor, type JSX, type Setter } from "solid-js";
 import type { CreateWorkspaceProjectInput, WorkspaceProject } from "../../../platform-client/src/workspace-projects";
-import { INBOX_PLUGIN_ID, inboxPlugin } from "../shell/inbox-plugin";
+import { INBOX_PLUGIN_ID, campaignsPlugin, channelsPlugin, connectorsPlugin, inboxAgentPlugin, inboxPlugin, inventoryPlugin } from "../shell/inbox-plugin";
 
 
 /** Lo que el bloque usaba del cuerpo de App. */
@@ -92,6 +92,7 @@ export type ColumnasDePrincipalDeps = {
   workspaceProjects: Accessor<WorkspaceProject[]>;
   selectedWorkspaceProject: () => string | null;
   onSelectWorkspaceProject: (id: string) => void;
+  onNewTaskInWorkspaceProject: (id: string) => void;
   onCreateWorkspaceProject: (input: CreateWorkspaceProjectInput) => void | Promise<void>;
   onUpdateWorkspaceProject: (id: string, input: CreateWorkspaceProjectInput) => void | Promise<void>;
   editingWorkspaceProject: () => WorkspaceProject | null;
@@ -99,7 +100,7 @@ export type ColumnasDePrincipalDeps = {
 };
 
 export function createColumnasDePrincipal(deps: ColumnasDePrincipalDeps) {
-  const { activeView, Conversacion, abrirLlevarCarpeta, abrirProyecto, abrirSesion, abrirTraer, agent, agents, alta, arrastrando, arrastrarTarea, attention, borrarProyecto, buscando, clonEnCurso, consumo, deleteTask, editingWorkspaceProject, enCache, enLaMaquinaDelGrupo, etaparSesion, fijarSesion, hablandoCon, hablarConEncargado, loadingWorkspace, modelosParaAgentes, moverSesion, nuevaSesion, onCloseEditWorkspaceProject, onCreateWorkspaceProject, onSelectWorkspaceProject, onUpdateWorkspaceProject, openAgentProfile, permissions, project, projectList, proyectoAbierto, proyectosDelRiel, renombrarProyecto, renombrarSesion, selectedWorkspaceProject, sesiones, sesionesDelRiel, sessionId, setAlta, setAnadiendoCarpeta, setBuscando, setInicioDeCarpeta, setInput, setSettings, settings, sidebar, taskDrag, viewerDrawer, vivas, workspaceActivo, workspaceActual, workspaceProjects } = deps;
+  const { activeView, Conversacion, abrirLlevarCarpeta, abrirProyecto, abrirSesion, abrirTraer, agent, agents, alta, arrastrando, arrastrarTarea, attention, borrarProyecto, buscando, clonEnCurso, consumo, deleteTask, editingWorkspaceProject, enCache, enLaMaquinaDelGrupo, etaparSesion, fijarSesion, hablandoCon, hablarConEncargado, loadingWorkspace, modelosParaAgentes, moverSesion, nuevaSesion, onCloseEditWorkspaceProject, onCreateWorkspaceProject, onNewTaskInWorkspaceProject, onSelectWorkspaceProject, onUpdateWorkspaceProject, openAgentProfile, permissions, project, projectList, proyectoAbierto, proyectosDelRiel, renombrarProyecto, renombrarSesion, selectedWorkspaceProject, sesiones, sesionesDelRiel, sessionId, setAlta, setAnadiendoCarpeta, setBuscando, setInicioDeCarpeta, setInput, setSettings, settings, sidebar, taskDrag, viewerDrawer, vivas, workspaceActivo, workspaceActual, workspaceProjects } = deps;
   const ColumnasDePrincipal = () => (
       <Show
         when={!alta()}
@@ -146,7 +147,19 @@ export function createColumnasDePrincipal(deps: ColumnasDePrincipalDeps) {
             onSettings={(panel) => setSettings(panel ?? "")}
             onReportarBug={() => setInput(t("chat.composer.bug_report_starter"))}
             tools={<>
-            <ConexionesMenu triggerClass="size-8 rounded-md" onManage={() => setSettings("mcp")} />
+            <ConexionesMenu
+              triggerClass="size-8 rounded-md"
+              onManage={() => setSettings("mcp")}
+              onOpenChannels={() => activeView.openPlugin(channelsPlugin())}
+              onOpenConnectors={() => activeView.openPlugin(connectorsPlugin())}
+              activeMessagingConnection={
+                activeView.activePluginId() === INBOX_PLUGIN_ID &&
+                (activeView.activePluginNavigation()?.module === "channels" ||
+                  activeView.activePluginNavigation()?.module === "connectors")
+                  ? (activeView.activePluginNavigation()?.module as "channels" | "connectors")
+                  : null
+              }
+            />
             <AppTools
               workspace={workspaceActivo()}
               trabajando={vivas()}
@@ -242,7 +255,7 @@ export function createColumnasDePrincipal(deps: ColumnasDePrincipalDeps) {
                 renombrarSesion(p, id, title)
               }
               onSettings={(panel) => setSettings(panel ?? "")}
-              workspaceName={workspaceActual()?.name ?? null}
+              workspaceName={resolveActiveWorkspaceName(workspaceActivo(), workspaceActual()?.name)}
               sidebarExtra={capabilities().sidebarExtra?.()}
               searchOpen={buscando() !== null}
               onSearch={() => setBuscando("all")}
@@ -250,12 +263,39 @@ export function createColumnasDePrincipal(deps: ColumnasDePrincipalDeps) {
                 setInicioDeCarpeta(mode);
                 setAnadiendoCarpeta(true);
               }}
-              inboxActive={activeView.activePluginId() === INBOX_PLUGIN_ID}
+              inboxActive={
+                activeView.activePluginId() === INBOX_PLUGIN_ID &&
+                activeView.activePluginNavigation()?.module !== "inventory" &&
+                activeView.activePluginNavigation()?.module !== "campaigns" &&
+                activeView.activePluginNavigation()?.module !== "templates" &&
+                activeView.activePluginNavigation()?.module !== "agents" &&
+                activeView.activePluginNavigation()?.module !== "channels" &&
+                activeView.activePluginNavigation()?.module !== "connectors"
+              }
               inboxUnread={attention.of(workspaceActivo()).length}
               onShowInbox={() => activeView.openPlugin(inboxPlugin())}
+              inventoryActive={
+                activeView.activePluginId() === INBOX_PLUGIN_ID &&
+                activeView.activePluginNavigation()?.module === "inventory"
+              }
+              onShowInventory={() => activeView.openPlugin(inventoryPlugin())}
+              campaignsActive={
+                activeView.activePluginId() === INBOX_PLUGIN_ID &&
+                (activeView.activePluginNavigation()?.module === "campaigns" ||
+                  activeView.activePluginNavigation()?.module === "templates")
+              }
+              onShowCampaigns={() => activeView.openPlugin(campaignsPlugin())}
+              selectedInboxAgentId={
+                activeView.activePluginId() === INBOX_PLUGIN_ID &&
+                activeView.activePluginNavigation()?.module === "agents"
+                  ? (activeView.activePluginNavigation()?.agentId ?? null)
+                  : null
+              }
+              onOpenInboxAgent={(id, name) => activeView.openPlugin(inboxAgentPlugin(id, name))}
               workspaceProjects={workspaceProjects()}
               selectedWorkspaceProject={selectedWorkspaceProject()}
               onSelectWorkspaceProject={onSelectWorkspaceProject}
+              onNewTaskInWorkspaceProject={onNewTaskInWorkspaceProject}
               onCreateWorkspaceProject={onCreateWorkspaceProject}
               onUpdateWorkspaceProject={onUpdateWorkspaceProject}
               editingWorkspaceProject={editingWorkspaceProject()}

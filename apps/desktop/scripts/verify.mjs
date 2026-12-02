@@ -176,7 +176,6 @@ const steps = [
   ["An agent page paginates tasks without separating subtasks from their parent", process.execPath, ["--test", "--experimental-strip-types", join(root, "tests/unit/agent-page-tasks.test.ts")], root],
   ["The launched subtasks rail drops the finished ones", process.execPath, ["--test", "--experimental-strip-types", join(root, "tests/unit/delegated-rail.test.ts")], root],
   ["Task search ignores accents and finds several words", process.execPath, ["--test", "--experimental-strip-types", join(root, "tests/unit/task-search.test.ts")], root],
-  ["The Typst view only goes with a .typ, not with the file opened next", process.execPath, ["--test", "--experimental-strip-types", join(root, "tests/unit/typst-scope.test.ts")], root],
   ["The agents dock sorts by state and fits in one row", process.execPath, ["--test", "--experimental-strip-types", join(root, "tests/unit/agent-dock.test.ts")], root],
   ["The sidebar joins tasks from all folders without repeating them", process.execPath, ["--test", "--experimental-strip-types", join(root, "tests/unit/sidebar-tasks.test.ts")], root],
   ["The sidebar filters by folder and agent and splits into sections or groups", process.execPath, ["--conditions=browser", "--test", "--experimental-strip-types", join(root, "tests/unit/sidebar-view.test.ts")], root],
@@ -422,12 +421,6 @@ const steps = [
     root,
   ],
   [
-    "A draw.io view does not break the tag that holds it",
-    process.execPath,
-    ["--test", "--experimental-strip-types", join(root, "tests/unit/drawio.test.ts")],
-    root,
-  ],
-  [
     "Ctrl+click or ⌘+click on a chat link opens it outside without asking",
     process.execPath,
     ["--test", "--experimental-strip-types", join(root, "tests/unit/link-click.test.ts")],
@@ -629,6 +622,12 @@ const steps = [
     "Settings opens old ids at their entry and tab",
     process.execPath,
     ["--test", "--experimental-strip-types", join(root, "tests/unit/settings-entries.test.ts")],
+    root,
+  ],
+  [
+    "Connectors lists Cloudflare and Drive, reads provider connections tolerantly and keeps Zotero only for saved keys",
+    process.execPath,
+    ["--test", "--experimental-strip-types", join(root, "tests/unit/connectors-model.test.ts"), join(root, "../../packages/platform-client/test/credential-providers.test.ts")],
     root,
   ],
   [

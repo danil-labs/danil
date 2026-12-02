@@ -1,4 +1,3 @@
-import PanelLeftClose from "lucide-solid/icons/panel-left-close";
 import Search from "lucide-solid/icons/search";
 import SquarePen from "lucide-solid/icons/square-pen";
 import { createEffect, createMemo, createSignal, on, type Setter, Show } from "solid-js";
@@ -31,7 +30,7 @@ import { RailOrganizerMenu } from "./RailOrganizerMenu";
 import { createDockDelRiel } from "./sidebar-dock";
 import { createTareasDelRiel } from "./sidebar-groups";
 import { createFilas, type SidebarProps } from "./sidebar-rows";
-import { SidebarSections } from "./SidebarSections";
+import { RAIL_PRIMARY_BUTTON_CLASS, SidebarSections } from "./SidebarSections";
 
 export { createSidebar } from "./sidebar-state";
 
@@ -66,6 +65,7 @@ function SidebarTasksSkeleton() {
  */
 export default function Sidebar(props: SidebarProps) {
   const [creatingAgentIn, setCreatingAgentIn] = createSignal<{ id: string; name: string } | null>(null);
+  const [agentSearchOpen, setAgentSearchOpen] = createSignal(false);
   const [creatingProject, setCreatingProject] = createSignal(false);
   const [localProjects, setLocalProjects] = createSignal<WorkspaceProjectItem[]>([]);
   const [localSelectedProject, setLocalSelectedProject] = createSignal<string | null>(null);
@@ -109,6 +109,10 @@ export default function Sidebar(props: SidebarProps) {
   const selectWorkspaceProject = (id: string) => {
     if (props.onSelectWorkspaceProject) props.onSelectWorkspaceProject(id);
     else setLocalSelectedProject((prev) => (prev === id ? null : id));
+  };
+  const newTaskInWorkspaceProject = (id: string) => {
+    if (props.onNewTaskInWorkspaceProject) props.onNewTaskInWorkspaceProject(id);
+    else selectWorkspaceProject(id);
   };
   const saveWorkspaceProject = (input: CreateWorkspaceProjectInput, editId?: string) => {
     if (editId) {
@@ -160,11 +164,13 @@ export default function Sidebar(props: SidebarProps) {
   const botsProps: AgentDockProps = {
     get agents() { return agentesDelDock(); },
     get selected() { return vista().agent; },
+    get selectedInboxAgentId() { return props.selectedInboxAgentId ?? null; },
     foldersOf: carpetasDelAgente,
     get currentFolder() { return carpetaActual(); },
     get currentFolderName() { return carpetaActual() ? nombreDe(carpetaActual()!) ?? null : null; },
     get loading() { return !rosterListo(); },
     onTalk: props.onHablarCon,
+    onOpenInboxAgent: props.onOpenInboxAgent,
     onShowTasks: (agent) => cambiarVista({ ...vista(), agent }),
     onProfile: props.onAgentProfile,
     onSeeAll: () => props.onSettings("agentes"),
@@ -264,51 +270,45 @@ export default function Sidebar(props: SidebarProps) {
               >
                 <Search size={15} aria-hidden="true" />
               </BotonConAtajo>
-              <BotonConAtajo
-                variant="ghost"
-                size="icon"
-                class="size-7 shrink-0 text-neutral-500"
-                onClick={props.onToggle}
-                aria-pressed={!props.collapsed}
-                aria-label={t("shell.sidebar.hide")}
-                accion="sidebar"
-                etiqueta={t("shell.sidebar.hide")}
-              >
-                <PanelLeftClose size={15} aria-hidden="true" />
-              </BotonConAtajo>
             </div>
 
-            {/* Fixed New task button above customizable rail sections */}
-            <div class="shrink-0 px-2 pb-1.5">
-              <SidebarMenu>
-                <SidebarMenuItem class="@container flex min-w-0 items-center gap-1.5">
-                  <SidebarMenuButton
-                    data-sidebar-new-task=""
-                    class="min-w-0 flex-1 bg-surface-muted font-medium text-neutral-700 hover:bg-neutral-200 hover:text-neutral-950"
-                    aria-keyshortcuts={ariaDeAtajo("newTask")}
-                    aria-label={t("shell.sidebar.new_task")}
-                    onClick={nuevaTarea}
-                  >
-                    <SquarePen size={14} aria-hidden="true" />
-                    <span>{t("shell.sidebar.new_task")}</span>
-                    <TeclaDeAtajo accion="newTask" />
-                  </SidebarMenuButton>
-                </SidebarMenuItem>
-              </SidebarMenu>
-            </div>
-
-            {/* Un solo viewport: agentes, proyectos y tareas se desplazan juntos.
+            {/* Un solo viewport: Nueva tarea, secciones y tareas se desplazan juntos.
                 El arrastre de tareas usa este mismo contenedor para el autoscroll. */}
-            <div class="flex min-h-0 min-w-0 flex-1 flex-col overflow-x-hidden overflow-y-auto" data-arrastre-scroll="">
+            <div class="flex min-h-0 min-w-0 flex-1 flex-col gap-1 overflow-x-hidden overflow-y-auto pt-1 pb-4" data-arrastre-scroll="">
+              <div class="shrink-0 px-2">
+                <SidebarMenu>
+                  <SidebarMenuItem class="@container flex min-w-0 items-center gap-1.5">
+                    <SidebarMenuButton
+                      data-sidebar-new-task=""
+                      selectionMark={false}
+                      class={cn(RAIL_PRIMARY_BUTTON_CLASS, "min-w-0 flex-1 bg-surface-muted hover:bg-neutral-200")}
+                      aria-keyshortcuts={ariaDeAtajo("newTask")}
+                      aria-label={t("shell.sidebar.new_task")}
+                      onClick={nuevaTarea}
+                    >
+                      <SquarePen size={16} aria-hidden="true" />
+                      <span>{t("shell.sidebar.new_task")}</span>
+                      <TeclaDeAtajo accion="newTask" />
+                    </SidebarMenuButton>
+                  </SidebarMenuItem>
+                </SidebarMenu>
+              </div>
               <SidebarSections
                 sections={visibleSections()}
                 inboxActive={Boolean(props.inboxActive)}
                 inboxUnread={props.inboxUnread ?? 0}
                 onShowInbox={() => props.onShowInbox?.()}
+                inventoryActive={Boolean(props.inventoryActive)}
+                onShowInventory={() => props.onShowInventory?.()}
+                campaignsActive={Boolean(props.campaignsActive)}
+                onShowCampaigns={() => props.onShowCampaigns?.()}
                 botsProps={botsProps}
+                agentSearchOpen={agentSearchOpen}
+                setAgentSearchOpen={setAgentSearchOpen}
                 workspaceProjects={workspaceProjects()}
                 selectedWorkspaceProject={selectedWorkspaceProject()}
                 onSelectWorkspaceProject={selectWorkspaceProject}
+                onNewTaskInWorkspaceProject={newTaskInWorkspaceProject}
                 onNewWorkspaceProject={() => setCreatingProject(true)}
                 filter={filtro}
                 projects={props.projects}
