@@ -172,6 +172,7 @@ const steps = [
   ["The maintenance panel reads the engine version each machine announces", process.execPath, ["--test", "--experimental-strip-types", join(root, "tests/unit/maintenance-version.test.ts")], root],
   ["The harness entry shows only for an organization admin", process.execPath, ["--test", "--experimental-strip-types", join(root, "tests/unit/organization-harness.test.ts")], root],
   ["A shared credential limit on one machine never blocks another machine", process.execPath, ["--test", "--experimental-strip-types", join(root, "tests/unit/shared-credential-multi-machine.test.ts")], root],
+  ["The usage panel names the machines of each account, one row per subscription", process.execPath, ["--test", "--experimental-strip-types", join(root, "tests/unit/usage-account-machines.test.ts")], root],
   ["Remote loopback logins listen only where the window can and deliver once", process.execPath, ["--test", "--experimental-strip-types", join(root, "tests/unit/loopback-login-bridge.test.ts")], root],
   ["An agent page paginates tasks without separating subtasks from their parent", process.execPath, ["--test", "--experimental-strip-types", join(root, "tests/unit/agent-page-tasks.test.ts")], root],
   ["The launched subtasks rail drops the finished ones", process.execPath, ["--test", "--experimental-strip-types", join(root, "tests/unit/delegated-rail.test.ts")], root],
