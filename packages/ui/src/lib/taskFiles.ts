@@ -1,16 +1,31 @@
 import { createStore, produce } from "solid-js/store";
 
 /** A file open in a task's own files panel; `changes` opens it in the diff view. */
-type TaskFileTab = {
+export type TaskCodeTab = { id: string; kind?: "file"; tree: string; path: string; changes: boolean; changed: boolean; pinned: boolean };
+
+export type TaskPreviewTab = {
   id: string;
-  tree: string;
+  kind: "preview";
+  tree: "";
   path: string;
-  changes: boolean;
-  /** The file differs from its base, so the viewer offers its changes. */
-  changed: boolean;
-  /** An unpinned tab is the preview: the next single click replaces it. */
+  changes: false;
+  changed: false;
   pinned: boolean;
+  title: string;
+  port: number;
+  previewPath: string;
+  url: string | null;
+  externalUrl: string | null;
+  machine: string | null;
+  tunnelId: string | null;
+  loading?: boolean;
+  closed?: boolean;
+  error?: string | null;
 };
+
+export type TaskFileTab = TaskCodeTab | TaskPreviewTab;
+export const isPreviewTab = (tab: TaskFileTab | null | undefined): tab is TaskPreviewTab => Boolean(tab && tab.kind === "preview");
+export const taskPreviewTabId = (port: number, previewPath = "/") => `preview:${port}:${previewPath}`;
 
 export type TaskFilesSide = "files" | "changes";
 
@@ -231,6 +246,13 @@ export function createTaskFiles() {
       const target = (all[toTask] ??= emptyPanel());
       let mappedActive: string | null = null;
       for (const tab of draft.tabs) {
+        if (isPreviewTab(tab)) {
+          if (!target.tabs.some((other) => other.id === tab.id)) {
+            target.tabs.push({ ...tab });
+          }
+          if (draft.active === tab.id) mappedActive = tab.id;
+          continue;
+        }
         const id = taskFileTabId(tree, tab.path, tab.changes);
         if (!target.tabs.some((other) => other.id === id)) {
           target.tabs.push({ ...tab, id, tree });
@@ -264,6 +286,38 @@ export function createTaskFiles() {
       }
       p.active = id;
     }),
+    openPreview: (task: string, preview: Omit<TaskPreviewTab, "id" | "kind" | "tree" | "path" | "changes" | "changed" | "pinned"> & { pinned?: boolean }) => edit(task, (p) => {
+      p.dock = "files";
+      p.popover = "none";
+      const id = taskPreviewTabId(preview.port, preview.previewPath);
+      const existing = p.tabs.find((tab): tab is TaskPreviewTab => tab.id === id && isPreviewTab(tab));
+      const fields = {
+        title: preview.title,
+        url: preview.url,
+        externalUrl: preview.externalUrl,
+        machine: preview.machine,
+        tunnelId: preview.tunnelId,
+        loading: Boolean(preview.loading),
+        closed: Boolean(preview.closed),
+        error: preview.error ?? null,
+      };
+      if (existing) {
+        Object.assign(existing, fields);
+        if (preview.pinned !== undefined) existing.pinned = preview.pinned;
+      } else {
+        p.tabs.push({ id, kind: "preview", tree: "", path: preview.previewPath, changes: false, changed: false, pinned: preview.pinned ?? true, port: preview.port, previewPath: preview.previewPath, ...fields });
+      }
+      p.active = id;
+    }),
+    updatePreview: (
+      task: string,
+      id: string,
+      patch: Partial<Pick<TaskPreviewTab, "title" | "url" | "externalUrl" | "machine" | "tunnelId" | "loading" | "closed" | "error">>,
+    ) => edit(task, (p) => {
+      const tab = p.tabs.find((other): other is TaskPreviewTab => other.id === id && isPreviewTab(other));
+      if (!tab) return;
+      Object.assign(tab, patch);
+    }),
     pin: (task: string, id: string) => edit(task, (p) => {
       const tab = p.tabs.find((other) => other.id === id);
       if (tab) tab.pinned = true;
@@ -289,7 +343,7 @@ export function createTaskFiles() {
     },
     renamed: (task: string, tree: string, from: string, to: string) => edit(task, (p) => {
       for (const tab of p.tabs) {
-        if (tab.tree !== tree) continue;
+        if (isPreviewTab(tab) || tab.tree !== tree) continue;
         if (tab.path === from || tab.path.startsWith(`${from}/`)) {
           const previous = tab.id;
           tab.path = to + tab.path.slice(from.length);
@@ -300,7 +354,9 @@ export function createTaskFiles() {
       }
     }),
     removed: (task: string, tree: string, path: string) => edit(task, (p) => {
-      const gone = p.tabs.filter((tab) => tab.tree === tree && (tab.path === path || tab.path.startsWith(`${path}/`))).map((tab) => tab.id);
+      const gone = p.tabs
+        .filter((tab) => !isPreviewTab(tab) && tab.tree === tree && (tab.path === path || tab.path.startsWith(`${path}/`)))
+        .map((tab) => tab.id);
       p.tabs = p.tabs.filter((tab) => !gone.includes(tab.id));
       p.dirty = p.dirty.filter((id) => !gone.includes(id));
       if (!p.tabs.some((tab) => tab.id === p.active)) p.active = p.tabs.at(-1)?.id ?? null;

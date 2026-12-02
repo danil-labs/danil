@@ -175,5 +175,11 @@
   "code.file.download.preparing": "Preparando la descarga… {percent} %",
   "code.file.download.download_machine_updating": "La máquina de esta tarea se está actualizando para descargar archivos grandes; vuelve a intentarlo en unos minutos.",
   "code.file.download.uploads_unavailable": "Las descargas grandes todavía no están disponibles en este workspace; vuelve a intentarlo en unos minutos.",
-  "code.file.download.file_changed": "El archivo cambió mientras se preparaba la descarga; vuelve a intentarlo."
+  "code.file.download.file_changed": "El archivo cambió mientras se preparaba la descarga; vuelve a intentarlo.",
+  "code.preview.tab_title": "Vista previa :{port}",
+  "code.preview.loading": "Conectando vista previa…",
+  "code.preview.closed": "Este servidor ya no está activo.",
+  "code.preview.retry": "Reintentar",
+  "code.preview.reload": "Recargar vista previa",
+  "code.preview.open_outside": "Abrir en el navegador"
 }

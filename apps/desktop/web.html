@@ -13,7 +13,7 @@
          leaves the browser. -->
     <meta
       http-equiv="Content-Security-Policy"
-      content="default-src 'self'; script-src 'self'; script-src-elem 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; media-src 'self' data: blob:; connect-src 'self' %TERMINUS_WEB_CONNECT%; frame-src 'self' https://messaging.danil.ai https://messaging-staging.danil.ai; object-src 'none'; base-uri 'none'; form-action 'none'"
+      content="default-src 'self'; script-src 'self'; script-src-elem 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; media-src 'self' data: blob:; connect-src 'self' %TERMINUS_WEB_CONNECT%; frame-src 'self' https://messaging.danil.ai https://messaging-staging.danil.ai https://*.preview.danil.ai; object-src 'none'; base-uri 'none'; form-action 'none'"
     />
     <title>Danil</title>
     <!-- Rutas absolutas desde web-public/: Vite les antepone la base de la web. -->
@@ -564,7 +564,7 @@
         var skip = false;
         try {
           var path = location.pathname.replace(/\/+$/, "");
-          skip = /\/(connect|auth|sign-in|admin|billing)$/.test(path) || /\/m(\/|$)/.test(location.pathname);
+          skip = /\/(connect|auth|sign-in|admin|billing|preview-auth)$/.test(path) || /\/m(\/|$)/.test(location.pathname);
           if (!skip && new URLSearchParams(location.search).get("demo") === "1") skip = true;
           var layout = localStorage.getItem("terminus.web.layout");
           if (layout === "mobile") skip = true;

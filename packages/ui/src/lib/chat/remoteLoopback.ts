@@ -21,9 +21,9 @@ export type RemoteLoopback = {
   status: "awake" | "asleep" | "offline";
   state: () => RemoteLinkState | null;
   /** Abre por el túnel. **Se llama dentro del clic**: en la web prepara la pestaña antes del `await`. */
-  open: (where: "here" | "outside") => void;
+  open: (where: "here" | "outside", path?: string) => void;
   /** La URL para copiar (la del túnel, nunca `localhost`). */
-  copyUrl: () => Promise<string>;
+  copyUrl: (path?: string) => Promise<string>;
   stop: () => Promise<void>;
   retry: () => void;
   wake: () => Promise<void>;

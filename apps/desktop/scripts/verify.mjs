@@ -554,6 +554,12 @@ const steps = [
     root,
   ],
   [
+    "Preview auth route validates tunnel targets and safely resumes login",
+    process.execPath,
+    ["--test", "--experimental-strip-types", join(root, "tests/unit/preview-auth.test.ts")],
+    root,
+  ],
+  [
     "The viewer drawer hosts sites, browsers and remote screens outside tabs",
     process.execPath,
     ["--conditions=browser", "--test", "--experimental-strip-types", join(root, "tests/unit/viewer-drawer.test.ts")],

@@ -268,7 +268,7 @@ export function machinesClient(config: MachinesConfig) {
      * (`port_tunnel_open`) y esto lo registra en el relay. `preview_url` es la dirección estable que pide
      * sesión de Danil; puede no venir. Un 404 o un 501 es `unavailable`: el borde aún no tiene la ruta.
      */
-    openTunnel: (id: string, tunnel: { tunnel_id: string; port: number }) =>
+    openTunnel: (id: string, tunnel: { tunnel_id: string; port: number; workspace?: string; task?: string }) =>
       call(true, "POST", `${idPath(id)}/tunnels`, (body) => tunnelOf(body, tunnel.tunnel_id), { ok: [200, 201], body: JSON.stringify(tunnel) }),
 
     /** Cierra el túnel en el relay. Un 404 es que ya no estaba: cuenta como cerrado. */
@@ -281,12 +281,12 @@ export function machinesClient(config: MachinesConfig) {
      * Un ticket de un solo uso para abrir el túnel en un navegador (`…/__danil_auth?ticket=…`). Nunca se
      * guarda ni se copia: sirve una vez. Solo sale una URL `https:` absoluta.
      */
-    tunnelTicket: (id: string, tunnelId: string) =>
+    tunnelTicket: (id: string, tunnelId: string, opts?: { next?: string }) =>
       call(true, "POST", `${idPath(id)}/tunnels/${encodeURIComponent(tunnelId)}/ticket`, (body) => {
         const url = httpsUrl((body as { url?: unknown } | null)?.url);
         if (!url) throw new Error("invalid_tunnel_ticket");
         return { url };
-      }, { ok: [200, 201] }),
+      }, { ok: [200, 201], ...(opts?.next ? { body: JSON.stringify({ next: opts.next }) } : {}) }),
   };
 
   async function issueAdmission(id: string, opts: { body?: string; key?: string } = {}): Promise<MachinesAnswer<Admission>> {
