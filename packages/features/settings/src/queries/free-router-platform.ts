@@ -37,7 +37,7 @@ export type FreeRouterRefusal = { code: string; status?: number };
 const PROBLEMS = new Set([
   "free_router_unavailable", "no_access", "not_offered", "consent_required", "consent_revoked",
   "revision_conflict", "binding_required", "binding_proof_invalid", "rate_limited",
-  "temporarily_unavailable", "assignment_conflict",
+  "temporarily_unavailable", "assignment_conflict", "engine_workspace_mismatch",
 ]);
 const UNAVAILABLE = "free_router_unavailable";
 const PLATFORM_FEATURE = "free_router_platform_v1";

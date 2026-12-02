@@ -1,5 +1,6 @@
 /** El Free router de plataforma de esta ventana: un anfitrión (Desk o web) y un cliente por motor; sin anfitrión, cerrado. */
 import { isPlatformFreeModelPolicy, type FreeModelPolicy } from "../../../../session/src/free-model-policy.ts";
+import { loadFreeModelPolicy } from "../../../../session/src/free-model-policy-load.ts";
 import { createFreeRouterPlatform, platformScope, type EdgeSend, type EngineCall, type FreeRouterPlatform, type FreeRouterScope } from "./free-router-platform.ts";
 import type { WorkspaceList } from "../../../../platform-client/src/workspaces.ts";
 
@@ -11,23 +12,42 @@ export type FreeRouterHost = {
   engine: (policy: FreeModelPolicy | null) => EngineCall;
 };
 
+export type PlatformFreeRouterSync = "accepted" | "unconsented" | "not_offered" | "unavailable";
+
 /** El código con que el motor nuevo contesta `set_provider_consent` en un workspace que no es personal. */
 const PLATFORM_REQUIRED = "free_router.platform_required";
 
 let host: FreeRouterHost | null = null;
+let hostGeneration = 0;
 const routers = new Map<string, FreeRouterPlatform>();
 const policies = new Map<string, FreeModelPolicy>();
 const scopes = new Map<string, FreeRouterScope>();
+const syncing = new Map<string, Promise<PlatformFreeRouterSync>>();
+const hostListeners = new Set<() => void>();
+
+export function onFreeRouterHostReady(listener: () => void): () => void {
+  hostListeners.add(listener);
+  return () => { hostListeners.delete(listener); };
+}
 
 export function setFreeRouterHost(next: FreeRouterHost | null): void {
   host = next;
+  hostGeneration++;
   routers.clear();
   policies.clear();
   scopes.clear();
+  syncing.clear();
+  if (next) {
+    for (const listener of [...hostListeners]) listener();
+  }
 }
 
 const keyOf = (policy: FreeModelPolicy) => `${policy.workspace_id}\n${policy.destination_machine ?? ""}`;
 const closed = (code = "free_router_unavailable") => ({ code });
+const matchesPolicy = (
+  remote: { version: number; providers: string[] },
+  local: Pick<FreeModelPolicy, "version" | "providers">,
+) => remote.version === local.version && remote.providers.length === local.providers.length && remote.providers.every((p) => local.providers.includes(p));
 
 function routerFor(policy: FreeModelPolicy, h: FreeRouterHost): FreeRouterPlatform {
   let router = routers.get(keyOf(policy));
@@ -36,13 +56,72 @@ function routerFor(policy: FreeModelPolicy, h: FreeRouterHost): FreeRouterPlatfo
   return router;
 }
 
-/** El account activo de la sesión para este workspace del motor; sin él, el Router no se ofrece. */
+/** El account de la sesión para este workspace del motor; prefiere coincidencia por `engine_workspace_id`. */
 async function scopeOf(policy: FreeModelPolicy, h: FreeRouterHost): Promise<FreeRouterScope> {
   const who = await h.identity(policy.workspace_id).catch(() => null);
-  const active = who && (who.list as WorkspaceList | null)?.active_workspace_id;
-  const scope = who && typeof active === "string" ? platformScope(who.list, active, who.sub, policy.workspace_id) : null;
+  const list = who?.list as WorkspaceList | null | undefined;
+  const items = Array.isArray(list?.items) ? list.items : [];
+  const matched = items.find((row) => row?.engine_workspace_id === policy.workspace_id)?.id;
+  const account = typeof matched === "string" ? matched : list?.active_workspace_id;
+  const scope = who && typeof account === "string" ? platformScope(who.list, account, who.sub, policy.workspace_id) : null;
   if (!scope) throw closed();
   return scope;
+}
+
+/**
+ * Sincroniza el estado del Router de plataforma: si la persona ya consintió para este workspace en cualquier
+ * dispositivo, enlaza este motor e instala el pase ES256 sin volver a preguntar. Deduplicado por destino.
+ */
+export function syncPlatformFreeRouter(policy: FreeModelPolicy): Promise<PlatformFreeRouterSync> {
+  const h = host;
+  if (!h || !isPlatformPolicy(policy)) return Promise.resolve("unavailable");
+  const key = keyOf(policy);
+  const pending = syncing.get(key);
+  if (pending) return pending;
+  const gen = hostGeneration;
+  const run = (async (): Promise<PlatformFreeRouterSync> => {
+    let scope: FreeRouterScope;
+    try {
+      scope = await scopeOf(policy, h);
+    } catch {
+      return "unavailable";
+    }
+    if (gen !== hostGeneration) return "unavailable";
+    const router = routerFor(policy, h);
+    const state = await router.read(scope.account);
+    if (gen !== hostGeneration) return "unavailable";
+    if (state.kind !== "ready") return "unavailable";
+    if (!state.offered) return "not_offered";
+    if (!state.consent.accepted || !matchesPolicy(state.policy, policy)) return "unconsented";
+    try {
+      await router.link(scope);
+      if (gen !== hostGeneration) return "unavailable";
+      await router.grant(scope);
+      if (gen !== hostGeneration) return "unavailable";
+      scopes.set(key, scope);
+      return "accepted";
+    } catch {
+      return "unavailable";
+    }
+  })().finally(() => {
+    if (syncing.get(key) === run) syncing.delete(key);
+  });
+  syncing.set(key, run);
+  return run;
+}
+
+/** Hidrata en segundo plano el pase de plataforma del workspace activo (o destino dado) si la persona ya consintió. */
+export async function hydratePlatformFreeRouter(
+  captured?: Pick<FreeModelPolicy, "workspace_id" | "destination_machine">,
+): Promise<PlatformFreeRouterSync> {
+  if (!host) return "unavailable";
+  const policy = await loadFreeModelPolicy(captured, true).catch(() => null);
+  if (!policy || !isPlatformPolicy(policy)) return "unavailable";
+  const result = await syncPlatformFreeRouter(policy);
+  if (result === "accepted" && !policy.accepted && typeof window !== "undefined") {
+    window.dispatchEvent(new CustomEvent("harness:consentimiento"));
+  }
+  return result;
 }
 
 /** Activar en un workspace de plataforma: el sí en `workspaces` sobre el texto que vio la persona, el vínculo y el pase. */
@@ -55,9 +134,7 @@ export async function activatePlatform(policy: FreeModelPolicy): Promise<void> {
   if (state.kind !== "ready") throw closed(state.kind === "unavailable" ? state.code : undefined);
   if (!state.offered) throw closed("not_offered");
   // Se acepta solo la política que la persona leyó: otra versión o proveedores es otro texto.
-  const same = state.policy.version === policy.version && state.policy.providers.length === policy.providers.length &&
-    state.policy.providers.every((p) => policy.providers.includes(p));
-  if (!same) throw closed("policy_changed");
+  if (!matchesPolicy(state.policy, policy)) throw closed("policy_changed");
   if (!state.consent.accepted) await router.accept(scope.account, { revision: state.consent.revision, ...state.policy });
   await router.link(scope);
   await router.grant(scope);

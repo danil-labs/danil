@@ -125,7 +125,7 @@ export function startWindow(options: WebSessionDeployment, root: HTMLElement) {
         const fromLink = returnSearch.get('org');
         return isWorkosOrganizationId(fromLink) ? fromLink : readLastLoginOrg();
       };
-      disposeGate = render(() => <Show when={identified() && !signedOut() && !preparing()} fallback={<><ToastStack><UpdateNotice /></ToastStack><Show when={signedOut() || returnError} fallback={<SessionLoading onSignOut={preparing() ? () => void exit.leave() : undefined} />}><WorkosAuthPage loginUrl={api.loginUrl(loginReturn.href, loginOrg() ?? undefined)} otherOrgUrl={loginOrg() ? api.loginUrl(loginReturn.href) : undefined} onOtherOrg={() => writeLastLoginOrg(null)} error={returnError} /></Show></>}><main class="flex h-full flex-col gap-4 overflow-y-auto bg-bg p-10 text-neutral-950" data-web-gate="">
+      disposeGate = render(() => <Show when={identified() && !signedOut() && !preparing() && !!error()} fallback={<><ToastStack><UpdateNotice /></ToastStack><Show when={signedOut() || returnError} fallback={<SessionLoading onSignOut={preparing() ? () => void exit.leave() : undefined} />}><WorkosAuthPage loginUrl={api.loginUrl(loginReturn.href, loginOrg() ?? undefined)} otherOrgUrl={loginOrg() ? api.loginUrl(loginReturn.href) : undefined} onOtherOrg={() => writeLastLoginOrg(null)} error={returnError} /></Show></>}><main class="flex h-full flex-col gap-4 overflow-y-auto bg-bg p-10 text-neutral-950" data-web-gate="">
         <ToastStack><UpdateNotice /></ToastStack>
         <h1 class="m-0 font-display text-lead font-bold">{t('common.brand_name')}</h1>
         <Show when={error()}><p role="alert">{t(error())}</p><Button onClick={() => void load()}>{t('web.computers.retry')}</Button></Show>
@@ -222,8 +222,15 @@ export function startWindow(options: WebSessionDeployment, root: HTMLElement) {
         void rail.refresh();
       });
       const organizations = active.organizations(() => sessions.handle('danil_session_status'));
-      setFreeRouterHost({ edge: freeRouterWebEdge(transport), engine: policy => freeRouterEngine(policy ? freeModelScope(policy) : undefined),
-        identity: active.freeRouterIdentity(rail.accountOf) });
+      const webIdentity = active.freeRouterIdentity(rail.accountOf);
+      setFreeRouterHost({
+        edge: freeRouterWebEdge(transport),
+        engine: policy => freeRouterEngine(policy ? freeModelScope(policy) : undefined),
+        identity: async (workspace) => {
+          if (!rail.settled()) await rail.refresh().catch(() => {});
+          return webIdentity(workspace);
+        },
+      });
       const billing = windowBilling(active.scoped(plain, active.of(profile.active_organization_id, profile.id)), profile, organizations, () => undefined, async (id, signal) => {
         const group = active.of(id)();
         const listed = group ? await machines(group.context).list(signal) : null;
