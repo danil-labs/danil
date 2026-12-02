@@ -15,6 +15,7 @@ import {
   isMessagingConnectCall,
   isSafeConnectUrl,
   parseAllowedOriginsInput,
+  parseChannelConnectedMessage,
   parseConnectSessionPayload,
   parseMessagingCardTarget,
 } from "../../../../packages/features/chat/src/model/messagingMcpApp.ts";
@@ -1069,4 +1070,34 @@ test("splitMessagingConnectLinks reemplaza enlaces sueltos, anexa tarjetas tras 
   if (boldStandalone[1].kind === "connect_card") {
     assert.equal(boldStandalone[1].url, "https://messaging.danil.ai/c#ct1.bold");
   }
+});
+
+test("parseChannelConnectedMessage soporta hostBridge camelCase, JSON-RPC y snake_case", () => {
+  assert.deepEqual(
+    parseChannelConnectedMessage({
+      type: "danil:channel-connected",
+      sessionId: "cs_1",
+      channel: { name: "Danil WA" },
+    }),
+    { sessionId: "cs_1", channelName: "Danil WA" },
+  );
+  assert.deepEqual(
+    parseChannelConnectedMessage({
+      jsonrpc: "2.0",
+      method: "ui/notifications/channel-connected",
+      params: { sessionId: "cs_2", channel: { name: "Mi IG" } },
+    }),
+    { sessionId: "cs_2", channelName: "Mi IG" },
+  );
+  assert.deepEqual(
+    parseChannelConnectedMessage({
+      type: "danil:channel-connected",
+      session_id: "cs_3",
+      channel_name: "Mi Web",
+    }),
+    { sessionId: "cs_3", channelName: "Mi Web" },
+  );
+  assert.equal(parseChannelConnectedMessage({ type: "other:event" }), null);
+  assert.equal(parseChannelConnectedMessage("raw-string"), null);
+  assert.equal(parseChannelConnectedMessage(null), null);
 });

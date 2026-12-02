@@ -338,3 +338,23 @@ export function connectCallChannelHint(call: McpAppCall | undefined): MessagingC
     normalizeExplicitChannel(args?.channel_type)
   );
 }
+
+/** Normaliza eventos `postMessage` emitidos por `danil-messaging-ui` al completar la conexión. */
+export function parseChannelConnectedMessage(
+  raw: unknown,
+): { sessionId: string | null; channelName: string | null } | null {
+  const msg = asRecord(raw);
+  if (!msg) return null;
+  if (
+    msg.type !== "danil:channel-connected" &&
+    msg.method !== "ui/notifications/channel-connected"
+  ) {
+    return null;
+  }
+  const params = asRecord(msg.params) ?? msg;
+  const channel = asRecord(params.channel);
+  return {
+    sessionId: asString(params.session_id) ?? asString(params.sessionId),
+    channelName: asString(params.channel_name) ?? asString(channel?.name),
+  };
+}
