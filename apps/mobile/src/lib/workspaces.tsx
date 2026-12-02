@@ -75,6 +75,8 @@ type Workspaces = {
   createProject: (input: CreateWorkspaceProjectInput) => Promise<WorkspaceProject>;
   /** Actualiza nombre, ícono, color, imagen o carpetas vinculadas de un Proyecto. */
   updateProject: (projectId: string, patch: UpdateWorkspaceProjectInput) => Promise<WorkspaceProject | null>;
+  /** Archiva un Proyecto en el borde y lo quita del estado local. */
+  archiveProject: (projectId: string) => Promise<boolean>;
   /** Vincula una tarea recién creada dentro de un Proyecto para que no se mezcle con Tareas sueltas. */
   recordProjectTask: (projectId: string, taskId: string, meta?: { hostId?: string; folderId?: string }) => void;
   /** Las máquinas que tienen el workspace actual. */
@@ -166,6 +168,10 @@ function DemoWorkspacesProvider({ children }: { children: ReactNode }) {
     },
     [],
   );
+  const archiveProject = useCallback(async (projectId: string): Promise<boolean> => {
+    setProjects((old) => old.filter((p) => p.id !== projectId));
+    return true;
+  }, []);
   const recordProjectTask = useCallback((projectId: string, taskId: string, meta?: { hostId?: string; folderId?: string }) => {
     setProjects((old) =>
       old.map((p) =>
@@ -231,6 +237,7 @@ function DemoWorkspacesProvider({ children }: { children: ReactNode }) {
         projects,
         createProject,
         updateProject,
+        archiveProject,
         recordProjectTask,
         hostsOfCurrent: hosts,
         reload: async () => {},
@@ -590,6 +597,26 @@ function LiveWorkspacesProvider({ children }: { children: ReactNode }) {
     [plane, projects, registry, saveLocalProjects],
   );
 
+  const archiveProject = useCallback(
+    async (projectId: string): Promise<boolean> => {
+      const workspaceId = currentNow.current;
+      if (!workspaceId || !projectId) return false;
+      setRemoteProjects((old) => {
+        const list = old[workspaceId];
+        if (!list) return old;
+        return { ...old, [workspaceId]: list.filter((p) => p.id !== projectId) };
+      });
+      saveLocalProjects(workspaceId, (prev) => prev.filter((p) => p.id !== projectId));
+      const accountId =
+        (registry?.find((row) => row.id === workspaceId) as EdgeWorkspace | undefined)?.account_id ?? null;
+      if (plane.archiveWorkspaceProject && accountId) {
+        await plane.archiveWorkspaceProject(accountId, projectId).catch(() => false);
+      }
+      return true;
+    },
+    [plane, registry, saveLocalProjects],
+  );
+
   const recordProjectTask = useCallback(
     (projectId: string, taskId: string, meta?: { hostId?: string; folderId?: string }) => {
       const workspaceId = currentNow.current;
@@ -729,6 +756,7 @@ function LiveWorkspacesProvider({ children }: { children: ReactNode }) {
       projects,
       createProject,
       updateProject,
+      archiveProject,
       recordProjectTask,
       hostsOfCurrent,
       reload,
@@ -746,6 +774,7 @@ function LiveWorkspacesProvider({ children }: { children: ReactNode }) {
       projects,
       createProject,
       updateProject,
+      archiveProject,
       recordProjectTask,
       hostsOfCurrent,
       reload,

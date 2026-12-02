@@ -4,6 +4,7 @@ import { t } from "../../../ui/src/lib/i18n.ts";
 export type RailSectionId = string;
 export type RailSectionSource = "core" | "plugin";
 export type RailSectionKind = "section" | "button";
+export type RailDropPosition = "before" | "after";
 
 /**
  * Definición declarativa de una sección del riel izquierdo.
@@ -278,6 +279,27 @@ export function moveRailSectionInLayout(
   const swapped = [...ids];
   [swapped[index], swapped[target]] = [swapped[target], swapped[index]];
   return reorderRailLayout(layout, descriptors, swapped);
+}
+
+/** Moves `id` directly before or after `targetId` in one atomic update. */
+export function moveRailSectionToInLayout(
+  layout: RailLayoutState,
+  descriptors: readonly RailSectionDescriptor[],
+  id: RailSectionId,
+  targetId: RailSectionId,
+  position: RailDropPosition,
+): RailLayoutState {
+  if (!id || !targetId || id === targetId) return layout;
+  const ids = resolveRailSections(layout, descriptors).map((s) => s.id);
+  const fromIndex = ids.indexOf(id);
+  const targetIndex = ids.indexOf(targetId);
+  if (fromIndex === -1 || targetIndex === -1) return layout;
+  const without = ids.filter((entry) => entry !== id);
+  const anchorIndex = without.indexOf(targetId);
+  const insertAt = position === "after" ? anchorIndex + 1 : anchorIndex;
+  const reordered = [...without.slice(0, insertAt), id, ...without.slice(insertAt)];
+  if (reordered.every((entry, idx) => entry === ids[idx])) return layout;
+  return reorderRailLayout(layout, descriptors, reordered);
 }
 
 export function setRailSectionVisibleInLayout(

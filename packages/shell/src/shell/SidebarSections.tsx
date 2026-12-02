@@ -49,7 +49,8 @@ export function SidebarSections(props: {
   workspaceProjects: WorkspaceProjectItem[];
   selectedWorkspaceProject: string | null;
   onSelectWorkspaceProject: (id: string) => void;
-  onNewTaskInWorkspaceProject?: (id: string) => void;
+  onConfigureWorkspaceProject?: (id: string) => void;
+  onArchiveWorkspaceProject?: (id: string) => void | Promise<void>;
   onNewWorkspaceProject: () => void;
   filter: SidebarFilterProps;
   projects: Project[];
@@ -227,7 +228,8 @@ export function SidebarSections(props: {
                   projects={props.workspaceProjects}
                   selectedId={props.selectedWorkspaceProject}
                   onSelect={props.onSelectWorkspaceProject}
-                  onNewTask={props.onNewTaskInWorkspaceProject}
+                  onConfigure={props.onConfigureWorkspaceProject}
+                  onArchive={props.onArchiveWorkspaceProject}
                 />
               </RailSection>
             </Match>

@@ -129,10 +129,6 @@ export function NewProjectSheet({
   };
 
   const canSubmit = Boolean(name.trim()) && !busy;
-  const selectedLabel =
-    selectedFolders.length === 1
-      ? t("projects.folders_selected_one")
-      : t("projects.folders_selected", { count: selectedFolders.length });
 
   return (
     <Sheet visible={visible} title={isEdit ? t("projects.edit") : t("projects.new")} onClose={close}>
@@ -275,16 +271,7 @@ export function NewProjectSheet({
         {/* Searchable Repo / Folder checklist */}
         {folders.length > 0 ? (
           <View style={styles.field} testID="new-project-folders">
-            <View style={styles.fieldHeader}>
-              <Text style={[styles.label, { color: theme.textMuted }]}>{t("projects.folders")}</Text>
-              {selectedFolders.length > 0 ? (
-                <View style={[styles.countPill, { backgroundColor: theme.muted }]}>
-                  <Text testID="new-project-folders-count" style={[styles.countText, { color: theme.text }]}>
-                    {selectedLabel}
-                  </Text>
-                </View>
-              ) : null}
-            </View>
+            <Text style={[styles.label, { color: theme.textMuted }]}>{t("projects.folders")}</Text>
             <View
               style={[
                 styles.searchWrap,
@@ -471,15 +458,6 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     alignItems: "center",
     justifyContent: "center",
-  },
-  countPill: {
-    borderRadius: 999,
-    paddingHorizontal: 8,
-    paddingVertical: 2,
-  },
-  countText: {
-    fontSize: 11,
-    fontWeight: "600",
   },
   searchWrap: {
     flexDirection: "row",
