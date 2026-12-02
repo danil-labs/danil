@@ -184,7 +184,7 @@ function BillingPage(props: { options: WebSessionDeployment }) {
   return <Show when={!(expired() || authOrg() || returnError)} fallback={
     <WorkosAuthPage loginUrl={api.loginUrl(home, authOrg())} error={returnError} onLogin={rememberBillingLogin} />
   }>
-    <Show when={!profile.loading} fallback={<SessionLoading />}>
+    <Show when={!profile.loading} fallback={<SessionLoading minimal />}>
       <main class="h-full overflow-y-auto bg-bg font-sans text-neutral-950 antialiased">
         <div class="mx-auto grid w-[min(1180px,calc(100%-32px))] gap-8 pt-6 pb-16 sm:w-[min(1180px,calc(100%-48px))] sm:pt-10">
           <nav class="flex min-w-0 items-center justify-between gap-3">

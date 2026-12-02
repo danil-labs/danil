@@ -261,6 +261,7 @@ export function createFilas(
     return (
       <Show when={g().tasks.length > 0 || proyecto()}>
         <section
+          class="motion-safe:animate-fade-in"
           data-sidebar-section={g().kind === "section" ? g().key : undefined}
           data-sidebar-group={g().kind === "section" ? undefined : g().key}
           data-sidebar-group-kind={g().kind === "section" ? undefined : g().kind}

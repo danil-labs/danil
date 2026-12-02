@@ -14,7 +14,6 @@ import { ariaDeAtajo } from "../../../ui/src/lib/shortcuts";
 import { groupKey } from "../../../ui/src/lib/sidebarView";
 import { cn } from "../../../ui/src/lib/utils";
 import { BotonConAtajo, TeclaDeAtajo } from "../../../ui/src/Shortcut";
-import { Skeleton } from "../../../ui/src/Skeleton";
 import {
   SidebarContent,
   SidebarMenu,
@@ -38,25 +37,6 @@ const NewAgent = retryableLazy(() => import("../../../features/projects/src/scre
 
 // Fuera de la carga inicial: el alta de proyecto llega bajo demanda.
 const NewWorkspaceProjectDialog = retryableLazy(() => import("./NewWorkspaceProjectDialog"));
-
-function SidebarTasksSkeleton() {
-  return (
-    <div
-      data-sidebar-loading=""
-      role="status"
-      aria-busy="true"
-      aria-label={t("shell.sidebar.loading")}
-      class="flex min-w-0 flex-col gap-2 px-1 pt-1"
-    >
-      <div aria-hidden="true" class="px-1 py-1.5">
-        <Skeleton class="h-3 w-20 rounded-sm" />
-      </div>
-      <div aria-hidden="true">
-        <Skeleton filas={5} class="h-11 w-full rounded-[10px]" />
-      </div>
-    </div>
-  );
-}
 
 /**
  * Left navigation rail: utility top row, New task, and customizable sections
@@ -186,15 +166,15 @@ export default function Sidebar(props: SidebarProps) {
 
   const Lista = () => (
     <div data-sidebar-tasks class="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-1 rounded-[14px]">
-      <Show when={!props.loadingWorkspace} fallback={<SidebarTasksSkeleton />}>
+      <Show when={!props.loadingWorkspace}>
         <Show when={props.clon}>{(c) => <FilaDeClon clon={c()} />}</Show>
 
-        <Show when={sesionesCargadas() && todas().length === 0 && !hayCarpetasVacias() && props.projects.length > 0}>
-          <p class="m-0 px-2.5 pt-1 text-xs text-neutral-500" data-sidebar-empty="">{t("shell.sidebar.empty")}</p>
+        <Show when={sesionesCargadas() && todas().length === 0 && !hayCarpetasVacias()}>
+          <p class="m-0 px-2.5 pt-1 text-xs text-neutral-500 motion-safe:animate-fade-in" data-sidebar-empty="">{t("shell.sidebar.empty")}</p>
         </Show>
 
         <Show when={todas().length > 0 && grupos().every((g) => g.tasks.length === 0)}>
-          <p class="m-0 px-2.5 pt-1 text-xs text-neutral-500" data-sidebar-filtered-empty="">{t("shell.sidebar.filter_empty")}</p>
+          <p class="m-0 px-2.5 pt-1 text-xs text-neutral-500 motion-safe:animate-fade-in" data-sidebar-filtered-empty="">{t("shell.sidebar.filter_empty")}</p>
         </Show>
 
         <KeyedList each={grupos()} by={groupKey}>{(g) => <Grupo grupo={g()} />}</KeyedList>

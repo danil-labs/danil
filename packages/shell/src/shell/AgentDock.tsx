@@ -127,11 +127,7 @@ export default function AgentDock(props: AgentDockProps) {
       >
         <Show
           when={!props.loading && bots().length > 0}
-          fallback={
-            <div class="flex min-w-0 flex-col gap-1.5" data-dock-loading="" aria-busy="true">
-              <div class="h-12 w-full rounded-lg border border-border/50 bg-transparent motion-safe:animate-pulse" />
-            </div>
-          }
+          fallback={null}
         >
           <ContextMenu>
             <ContextMenuTrigger
@@ -144,7 +140,7 @@ export default function AgentDock(props: AgentDockProps) {
               }}
             >
               <div
-                class="scroll-visible flex max-h-64 min-w-0 flex-col gap-1.5 overflow-x-hidden overflow-y-auto overscroll-contain"
+                class="scroll-visible flex max-h-64 min-w-0 flex-col gap-1.5 overflow-x-hidden overflow-y-auto overscroll-contain motion-safe:animate-fade-in"
                 data-dock-list=""
               >
                 <KeyedList each={filteredBots()} by={(agent) => agent.name}>
