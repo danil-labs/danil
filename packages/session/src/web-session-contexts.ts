@@ -55,21 +55,42 @@ function parseStatus(body: unknown): WebSessionStatus {
   return { state: "connected", sessions, default_context: (first?.find((c) => c.personal) ?? first?.[0])?.context_id ?? null };
 }
 
-export function webSessionCommands(transport: EdgeTransport, options: { expired: () => void; changed?: (status: WebSessionStatus) => void }) {
+export function sessionSetSignature(status: WebSessionStatus): string {
+  const entries = status.sessions
+    .flatMap((f) => f.contexts.map((c) => JSON.stringify([c.context_id, c.org, c.status ?? ""])))
+    .sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
+  return JSON.stringify([status.state, entries]);
+}
+
+export function webSessionCommands(transport: EdgeTransport, options: { expired: () => void; changed?: (status: WebSessionStatus) => void; now?: () => number }) {
   let last: WebSessionStatus | null = null;
+  let lastSessionSig: string | null = null;
+  let sessionSigEpoch = 0;
   const known = new Map<string, { org: string; sub: string; family: string }>();
 
-  // Un conjunto leído de nuevo puede traer otros contextos: lo guardado de cada contexto se olvida.
-  const sessionSet = sharedRead(async () => { const read = parseStatus(await (await transport.call("identity/sessions")).json()); reads.invalidate(); return read; });
+  // Un conjunto con las mismas sesiones conserva las lecturas cacheadas; un cambio real sí las invalida.
+  const sessionSet = sharedRead(async () => {
+    const epoch = sessionSigEpoch;
+    const read = parseStatus(await (await transport.call("identity/sessions")).json());
+    if (epoch === sessionSigEpoch) {
+      const sig = sessionSetSignature(read);
+      if (lastSessionSig !== null && sig !== lastSessionSig) reads.invalidate();
+      lastSessionSig = sig;
+    }
+    return read;
+  }, options.now ? { now: options.now } : undefined);
   /** Clave: la petición misma (ruta y contexto); solo se guarda una respuesta 200. */
-  const reads = sharedReads((key) => edgeRequest(JSON.parse(key) as Args), { keep: (reply) => reply.status === 200 });
-  const invalidate = () => { sessionSet.invalidate(); reads.invalidate(); };
+  const reads = sharedReads((key) => edgeRequest(JSON.parse(key) as Args), { ...(options.now ? { now: options.now } : {}), keep: (reply) => reply.status === 200 });
+  const invalidate = () => { sessionSigEpoch += 1; lastSessionSig = null; sessionSet.invalidate(); reads.invalidate(); };
 
   async function status(): Promise<WebSessionStatus> {
     try {
       last = await sessionSet.read();
     } catch (error) {
       if (error instanceof EdgeError && error.status === 401) {
+        sessionSigEpoch += 1;
+        lastSessionSig = null;
+        reads.invalidate();
         last = { state: "disconnected", sessions: [] };
         known.clear();
         options.expired();
