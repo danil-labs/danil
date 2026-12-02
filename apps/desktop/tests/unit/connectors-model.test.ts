@@ -3,9 +3,12 @@ import test from "node:test";
 import {
   CLOUDFLARE_TOKEN,
   CONNECTORS,
+  PIPES_CONNECTORS,
   cloudflareStatus,
   hasZoteroCredential,
   isCloudflareToken,
+  isConnectorId,
+  providerStatus,
 } from "../../../../packages/features/settings/src/model/connectors.ts";
 import type { CredentialProvider } from "../../../../packages/platform-client/src/credential-providers.ts";
 
@@ -19,8 +22,31 @@ const cf = (connection: CredentialProvider["connection"], enabled = true): Crede
 });
 const none = { state: "not_connected", account: null, email: null, connected_at: null } as const;
 
-test("the catalog holds only Cloudflare and Google Drive, in that order", () => {
-  assert.deepEqual([...CONNECTORS], ["cloudflare", "drive"]);
+test("the catalog holds Batch 1 WorkOS Pipes connectors plus Google Drive, in order", () => {
+  assert.deepEqual([...PIPES_CONNECTORS], ["cloudflare", "github", "linear", "jira", "confluence", "notion"]);
+  assert.deepEqual([...CONNECTORS], ["cloudflare", "github", "linear", "jira", "confluence", "notion", "drive"]);
+  assert.equal(isConnectorId("linear"), true);
+  assert.equal(isConnectorId("slack"), false);
+});
+
+test("providerStatus resolves OAuth state cleanly for Batch 1 providers", () => {
+  assert.deepEqual(providerStatus(null, "linear"), { kind: "loading" });
+  assert.deepEqual(providerStatus({ kind: "unavailable", code: "route_unavailable" }, "linear"), { kind: "unavailable", code: "route_unavailable" });
+  assert.deepEqual(providerStatus({ kind: "ok", value: [] }, "linear"), { kind: "not_offered" });
+  assert.deepEqual(
+    providerStatus({
+      kind: "ok",
+      value: [{ provider: "linear", enabled: true, kind: "oauth", modes: ["personal"], expiring_tokens: true, connection: { state: "connected", account: "Ana", email: "ana@acme.mx", connected_at: "2026-12-02" } }],
+    }, "linear"),
+    { kind: "connected", account: "Ana", email: "ana@acme.mx", since: "2026-12-02" },
+  );
+  assert.equal(
+    providerStatus({
+      kind: "ok",
+      value: [{ provider: "notion", enabled: true, kind: "oauth", modes: ["personal"], expiring_tokens: false, connection: { ...none, state: "needs_reconnect" } }],
+    }, "notion").kind,
+    "needs_reconnect",
+  );
 });
 
 test("the Cloudflare token is the sealed api_key in its own slot", () => {

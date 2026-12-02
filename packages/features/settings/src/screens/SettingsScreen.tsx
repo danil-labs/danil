@@ -25,6 +25,7 @@ import {
   settingsScopeBadge,
   type SettingsWorkspaceOption,
 } from "../model/settings-workspaces";
+import { openConnectorIfValid } from "../queries/connector-intent";
 import { createWorkspaces } from "../queries/workspaces-store";
 import { createSuperficiesDeAjustes } from "./SettingsSurfaces";
 import { type Entrada, idSub, idTab, type Pestana, SIN_PESTANA } from "./SettingsTabs";
@@ -86,6 +87,7 @@ export default function Settings(props: {
     context: activeContext,
   });
   const pedido = settingsTarget(props.panel);
+  openConnectorIfValid(props.panel);
   const inicial = ENTRADAS.find((e) => e.id === pedido?.entry) ?? ENTRADAS[0];
   const [activo, setActivo] = createSignal<SettingsEntryId>(inicial.id);
   // La pestaña elegida en cada entrada: volver a una entrada la deja como estaba.
@@ -97,42 +99,42 @@ export default function Settings(props: {
   const [foco, setFoco] = createSignal<SettingsEntryId>(inicial.id);
   onMount(() => {
     const alTeclear = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
-        // Si el selector de workspace está desplegado, Esc solo lo cierra a él.
-        if (desktopSelectorOpen() || mobileSelectorOpen()) {
-          e.preventDefault();
-          e.stopPropagation();
-          setDesktopSelectorOpen(false);
-          setMobileSelectorOpen(false);
-          return;
-        }
-        // Un campo marcado cancela lo suyo con Esc y se queda con la tecla:
-        // esta escucha va en captura y de otro modo llega antes que él.
-        if ((e.target as Element | null)?.closest?.("[data-owns-escape]")) return;
-        // Un diálogo abierto encima, como «Añadir un proyecto», cierra él solo.
-        const otro = (e.target as Element | null)?.closest?.("[role=dialog]");
-        if (otro && otro !== hoja) return;
-        // La superficie está encima de todo: se queda con el Esc y no deja que
-        // llegue a cerrar la columna de artefactos que hay detrás.
+      if (e.key !== "Escape") return;
+      // Si el selector de workspace está desplegado, Esc solo lo cierra a él.
+      if (desktopSelectorOpen() || mobileSelectorOpen()) {
+        e.preventDefault();
         e.stopPropagation();
-        props.onClose();
+        setDesktopSelectorOpen(false);
+        setMobileSelectorOpen(false);
+        return;
       }
+      // Un campo marcado cancela lo suyo con Esc y se queda con la tecla:
+      // esta escucha va en captura y de otro modo llega antes que él.
+      if ((e.target as Element | null)?.closest?.("[data-owns-escape]")) return;
+      // Un diálogo abierto encima, como «Añadir un proyecto», cierra él solo.
+      const otro = (e.target as Element | null)?.closest?.("[role=dialog]");
+      if (otro && otro !== hoja) return;
+      // La superficie está encima de todo: se queda con el Esc y no deja que
+      // llegue a cerrar la columna de artefactos que hay detrás.
+      e.stopPropagation();
+      props.onClose();
     };
-    window.addEventListener("keydown", alTeclear, true);
-    onCleanup(() => window.removeEventListener("keydown", alTeclear, true));
-  });
-  // Con la hoja ya abierta, `panel` no vuelve a leerse: un enlace interno cambia de destino por aquí.
-  onMount(() => {
+    // Con la hoja ya abierta, `panel` no vuelve a leerse: un enlace interno cambia de destino por aquí.
     const alPedir = (e: Event) => {
       const id = (e as CustomEvent<unknown>).detail;
       const target = settingsTarget(typeof id === "string" ? id : undefined);
       const d = ENTRADAS.find((x) => x.id === target?.entry);
       if (!d) return;
+      openConnectorIfValid(id);
       if (target?.tab) setSubs((s) => ({ ...s, [d.id]: target.tab! }));
       abrir(d);
     };
+    window.addEventListener("keydown", alTeclear, true);
     window.addEventListener("harness:open-settings", alPedir);
-    onCleanup(() => window.removeEventListener("harness:open-settings", alPedir));
+    onCleanup(() => {
+      window.removeEventListener("keydown", alTeclear, true);
+      window.removeEventListener("harness:open-settings", alPedir);
+    });
   });
 
   function mover(paso: number | "inicio" | "fin") {

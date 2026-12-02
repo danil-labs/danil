@@ -3,7 +3,7 @@
  * la cuenta (hoy Cloudflare y Google Drive). Cada tarjeta dice su estado en una
  * línea y abre un diálogo con la configuración completa.
  */
-import { createSignal, For, type JSX, onMount, Show, Suspense } from "solid-js";
+import { createEffect, createSignal, For, type JSX, onMount, Show, Suspense } from "solid-js";
 import { isNoMachines } from "../../../../host/src/platform.ts";
 import type { CredentialProvider, ProviderAnswer } from "../../../../platform-client/src/credential-providers.ts";
 import { Badge } from "../../../../ui/src/Badge";
@@ -12,11 +12,20 @@ import { Dialog, DialogContent, DialogTitle } from "../../../../ui/src/Dialog";
 import { t } from "../../../../ui/src/lib/i18n";
 import { MarcaConector } from "../../../../ui/src/toolMarks";
 import { TOOL_LABELS } from "../../../../ui/src/toolMarkNames";
-import { type CloudflareStatus, cloudflareStatus, CONNECTORS, type ConnectorId } from "../model/connectors";
+import {
+  type CloudflareStatus,
+  cloudflareStatus,
+  CONNECTORS,
+  type ConnectorId,
+  OAUTH_CONNECTORS,
+  providerStatus,
+} from "../model/connectors";
 import { cloudflareToken, readProviders } from "../queries/cloudflare";
+import { clearConnectorIntent, connectorIntent } from "../queries/connector-intent";
 import { reloadCredentials } from "../queries/credentials-store";
 import { CloudflareDialog } from "./CloudflareDialog";
 import { MachineRequiredNotice } from "./MachineRequiredNotice";
+import { ProviderConnectorDialog } from "./ProviderConnectorDialog";
 
 /** Así la declara la hoja (`SettingsTabs`); la de onboarding sí pasa cuántas quedaron conectadas. */
 type Integraciones = (p: { solo: string[]; onCambio: () => void }) => JSX.Element;
@@ -27,6 +36,11 @@ type CardState = "connected" | "needs_reconnect" | "not_connected" | null;
 
 const NAMES: Record<ConnectorId, () => string> = {
   cloudflare: () => TOOL_LABELS.cloudflare,
+  github: () => TOOL_LABELS.github,
+  linear: () => TOOL_LABELS.linear,
+  jira: () => t("settings.connectors.jira.name"),
+  confluence: () => t("settings.connectors.confluence.name"),
+  notion: () => TOOL_LABELS.notion,
   drive: () => t("onboarding.tools.drive"),
 };
 
@@ -84,18 +98,25 @@ export default function Connectors(props: { integraciones?: Integraciones }) {
     void readProviders().then(setProviders);
   });
 
-  // Abrir Cloudflare vuelve a preguntar: la ruta puede estar disponible aunque al cargar el catálogo no lo estuviera.
+  // Abrir cualquier proveedor OAuth vuelve a preguntar: la ruta puede estar disponible aunque al cargar el catálogo no lo estuviera.
   const open = (id: ConnectorId) => {
     setOpened(id);
-    if (id === "cloudflare") void refresh();
+    if (id !== "drive") void refresh();
   };
+
+  createEffect(() => {
+    const requested = connectorIntent();
+    if (!requested) return;
+    open(requested);
+    clearConnectorIntent(requested);
+  });
 
   const stateOf = (id: ConnectorId): CardState => {
     if (id === "drive") {
       const d = driveConnected();
       return d === null ? null : d ? "connected" : "not_connected";
     }
-    const s = cloudflare();
+    const s = id === "cloudflare" ? cloudflare() : providerStatus(providers(), id);
     if (s.kind === "connected" || s.kind === "needs_reconnect") return s.kind;
     return s.kind === "loading" ? null : "not_connected";
   };
@@ -109,6 +130,19 @@ export default function Connectors(props: { integraciones?: Integraciones }) {
       </ul>
 
       <CloudflareDialog open={opened() === "cloudflare"} status={cloudflare()} refresh={refresh} onOpenChange={(o) => setOpened(o ? "cloudflare" : null)} />
+
+      <For each={OAUTH_CONNECTORS}>
+        {(id) => (
+          <ProviderConnectorDialog
+            provider={id}
+            name={NAMES[id]()}
+            open={opened() === id}
+            status={providerStatus(providers(), id)}
+            refresh={refresh}
+            onOpenChange={(o) => setOpened(o ? id : null)}
+          />
+        )}
+      </For>
 
       <Dialog open={opened() === "drive"} onOpenChange={(o) => setOpened(o ? "drive" : null)}>
         <DialogContent class="grid max-h-[calc(100dvh-48px)] max-w-[560px] grid-rows-[auto_minmax(0,1fr)_auto] gap-0" data-connector-dialog="drive">

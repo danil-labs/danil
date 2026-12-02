@@ -6,7 +6,7 @@ import {
 } from "solid-js";
 import { SolidMarkdown } from "solid-markdown";
 import { t } from "./lib/i18n";
-import { clicEnEnlaceWeb, destinoAbrible, imagenInerte, imagenLocal, internalTaskLink, localFilePath, loopbackPort } from "./lib/chat/links";
+import { clicEnEnlaceWeb, connectorLink, destinoAbrible, imagenInerte, imagenLocal, internalTaskLink, localFilePath, loopbackPort } from "./lib/chat/links";
 import { remoteLoopback } from "./lib/chat/remoteLoopback";
 import { MenuDeEnlaceRemoto } from "./markdown-tunnel";
 import { cn } from "./lib/utils";
@@ -78,16 +78,32 @@ export const COMPONENTES = {
   // Los archivos usan el visor; una URL web conserva sus opciones de apertura.
   a: (p) => {
     const task = internalTaskLink(p.href);
-    return task ? (
-      <button
-        type="button"
-        title={t("markdown.link.open_task")}
-        class="cursor-pointer rounded-sm bg-surface-muted px-1 font-semibold text-link underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-primary"
-        onClick={() => window.dispatchEvent(new CustomEvent("harness:open-task-link", { detail: task }))}
-      >
-        {p.children}
-      </button>
-    ) : (
+    if (task) {
+      return (
+        <button
+          type="button"
+          title={t("markdown.link.open_task")}
+          class="cursor-pointer rounded-sm bg-surface-muted px-1 font-semibold text-link underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-primary"
+          onClick={() => window.dispatchEvent(new CustomEvent("harness:open-task-link", { detail: task }))}
+        >
+          {p.children}
+        </button>
+      );
+    }
+    const connector = connectorLink(p.href);
+    if (connector) {
+      return (
+        <button
+          type="button"
+          title={t("markdown.link.connect_provider")}
+          class="cursor-pointer rounded-sm bg-surface-muted px-1 font-semibold text-link underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-primary"
+          onClick={() => window.dispatchEvent(new CustomEvent("harness:open-settings", { detail: connector.provider }))}
+        >
+          {p.children}
+        </button>
+      );
+    }
+    return (
     <Show
       when={localFilePath(p.href)}
       fallback={

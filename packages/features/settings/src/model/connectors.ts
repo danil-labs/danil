@@ -5,9 +5,21 @@
  */
 import type { CredentialProvider, ProviderAnswer } from "../../../../platform-client/src/credential-providers.ts";
 
-/** El catálogo, en este orden. Zotero, Slack, Notion, Linear… no entran todavía. */
-export const CONNECTORS = ["cloudflare", "drive"] as const;
+/** Conectores OAuth por WorkOS Pipes (Lote 1 a nivel personal). */
+export const PIPES_CONNECTORS = ["cloudflare", "github", "linear", "jira", "confluence", "notion"] as const;
+export type PipesConnectorId = (typeof PIPES_CONNECTORS)[number];
+
+/** Conectores de Lote 1 que usan el diálogo OAuth genérico (todos menos Cloudflare, que suma token sellado y guía). */
+export const OAUTH_CONNECTORS = ["github", "linear", "jira", "confluence", "notion"] as const;
+export type OAuthConnectorId = (typeof OAUTH_CONNECTORS)[number];
+
+/** El catálogo completo de Configuración › Conectores, en este orden. */
+export const CONNECTORS = [...PIPES_CONNECTORS, "drive"] as const;
 export type ConnectorId = (typeof CONNECTORS)[number];
+
+export function isConnectorId(value: unknown): value is ConnectorId {
+  return typeof value === "string" && (CONNECTORS as readonly string[]).includes(value);
+}
 
 /** El token de Cloudflare sellado en la cuenta (alternativa a OAuth). */
 export const CLOUDFLARE_TOKEN = { kind: "api_key", provider: "cloudflare", slot: "proveedores/cloudflare-token" } as const;
@@ -57,6 +69,31 @@ export function cloudflareStatus(
   if (c.state === "connected") return { kind: "connected", via: "oauth", account: c.account, email: c.email, since: c.connected_at };
   if (c.state === "needs_reconnect") return { kind: "needs_reconnect", account: c.account, email: c.email };
   return byToken() ?? { kind: "not_connected" };
+}
+
+export type OAuthProviderStatus =
+  | { kind: "loading" }
+  | { kind: "unavailable"; code: string }
+  | { kind: "not_offered" }
+  | { kind: "failed"; code: string | null }
+  | { kind: "not_connected" }
+  | { kind: "needs_reconnect"; account: string | null; email: string | null }
+  | { kind: "connected"; account: string | null; email: string | null; since: string | null };
+
+/** El estado OAuth de cualquier proveedor de WorkOS Pipes a partir de `/v1/credentials/providers`. */
+export function providerStatus(
+  answer: ProviderAnswer<CredentialProvider[]> | null,
+  provider: string,
+): OAuthProviderStatus {
+  if (!answer) return { kind: "loading" };
+  if (answer.kind === "unavailable") return { kind: "unavailable", code: answer.code };
+  if (answer.kind === "failed") return { kind: "failed", code: answer.code };
+  const entry = answer.value.find((p) => p.provider === provider);
+  if (!entry || !entry.enabled) return { kind: "not_offered" };
+  const c = entry.connection;
+  if (c.state === "connected") return { kind: "connected", account: c.account, email: c.email, since: c.connected_at };
+  if (c.state === "needs_reconnect") return { kind: "needs_reconnect", account: c.account, email: c.email };
+  return { kind: "not_connected" };
 }
 
 /** Cuánto se espera a que la autorización vuelva del navegador (el borde completa en 90 s). */
