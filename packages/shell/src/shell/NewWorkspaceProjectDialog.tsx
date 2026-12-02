@@ -273,21 +273,9 @@ export default function NewWorkspaceProjectDialog(props: {
           {/* Searchable Repositories / Folders picker */}
           <Show when={props.folders.length > 0}>
             <div class="grid gap-1.5" data-project-folders-picker="">
-              <div class="flex items-center justify-between gap-2">
-                <span class="text-caption font-medium text-neutral-500">
-                  {t("shell.sidebar.projects_folders")}
-                </span>
-                <Show when={selectedFolders().length > 0}>
-                  <span
-                    data-project-folders-count=""
-                    class="rounded-full bg-surface-muted px-2 py-0.5 text-2xs font-medium text-neutral-700 tabular-nums"
-                  >
-                    {t("shell.sidebar.projects_folders_selected", {
-                      count: selectedFolders().length,
-                    })}
-                  </span>
-                </Show>
-              </div>
+              <span class="text-caption font-medium text-neutral-500">
+                {t("shell.sidebar.projects_folders")}
+              </span>
               <div class="relative">
                 <Search
                   size={13}

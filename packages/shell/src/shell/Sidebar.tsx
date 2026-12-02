@@ -47,6 +47,7 @@ export default function Sidebar(props: SidebarProps) {
   const [creatingAgentIn, setCreatingAgentIn] = createSignal<{ id: string; name: string } | null>(null);
   const [agentSearchOpen, setAgentSearchOpen] = createSignal(false);
   const [creatingProject, setCreatingProject] = createSignal(false);
+  const [localEditingProjectId, setLocalEditingProjectId] = createSignal<string | null>(null);
   const [localProjects, setLocalProjects] = createSignal<WorkspaceProjectItem[]>([]);
   const [localSelectedProject, setLocalSelectedProject] = createSignal<string | null>(null);
   const apartarSemaforo = needsTrafficLightPadding(() => true, createFullscreen());
@@ -61,6 +62,7 @@ export default function Sidebar(props: SidebarProps) {
       () => {
         setLocalProjects([]);
         setLocalSelectedProject(null);
+        setLocalEditingProjectId(null);
       },
       { defer: true },
     ),
@@ -90,9 +92,18 @@ export default function Sidebar(props: SidebarProps) {
     if (props.onSelectWorkspaceProject) props.onSelectWorkspaceProject(id);
     else setLocalSelectedProject((prev) => (prev === id ? null : id));
   };
-  const newTaskInWorkspaceProject = (id: string) => {
-    if (props.onNewTaskInWorkspaceProject) props.onNewTaskInWorkspaceProject(id);
-    else selectWorkspaceProject(id);
+  const configureWorkspaceProject = (id: string) => {
+    if (props.onConfigureWorkspaceProject) props.onConfigureWorkspaceProject(id);
+    else setLocalEditingProjectId(id);
+  };
+  const archiveWorkspaceProject = (id: string) => {
+    if (props.onArchiveWorkspaceProject) {
+      void props.onArchiveWorkspaceProject(id);
+      return;
+    }
+    setLocalProjects((prev) => prev.filter((item) => item.id !== id));
+    if (localSelectedProject() === id) setLocalSelectedProject(null);
+    if (localEditingProjectId() === id) setLocalEditingProjectId(null);
   };
   const saveWorkspaceProject = (input: CreateWorkspaceProjectInput, editId?: string) => {
     if (editId) {
@@ -135,9 +146,15 @@ export default function Sidebar(props: SidebarProps) {
     ]);
     setLocalSelectedProject(id);
   };
-  const projectDialogOpen = () => creatingProject() || Boolean(props.editingWorkspaceProject);
+  const editingProject = () =>
+    props.editingWorkspaceProject ??
+    (localEditingProjectId()
+      ? (workspaceProjects().find((item) => item.id === localEditingProjectId()) ?? null)
+      : null);
+  const projectDialogOpen = () => creatingProject() || Boolean(editingProject());
   const closeProjectDialog = () => {
     setCreatingProject(false);
+    setLocalEditingProjectId(null);
     props.onCloseEditWorkspaceProject?.();
   };
 
@@ -204,7 +221,7 @@ export default function Sidebar(props: SidebarProps) {
           <NewWorkspaceProjectDialog
             open
             folders={props.projects}
-            project={props.editingWorkspaceProject ?? null}
+            project={editingProject()}
             onClose={closeProjectDialog}
             onSave={saveWorkspaceProject}
           />
@@ -291,7 +308,8 @@ export default function Sidebar(props: SidebarProps) {
                 workspaceProjects={workspaceProjects()}
                 selectedWorkspaceProject={selectedWorkspaceProject()}
                 onSelectWorkspaceProject={selectWorkspaceProject}
-                onNewTaskInWorkspaceProject={newTaskInWorkspaceProject}
+                onConfigureWorkspaceProject={configureWorkspaceProject}
+                onArchiveWorkspaceProject={archiveWorkspaceProject}
                 onNewWorkspaceProject={() => setCreatingProject(true)}
                 filter={filtro}
                 projects={props.projects}

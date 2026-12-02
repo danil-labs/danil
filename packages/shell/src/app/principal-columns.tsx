@@ -97,12 +97,14 @@ export type ColumnasDePrincipalDeps = {
   onNewTaskInWorkspaceProject: (id: string) => void;
   onCreateWorkspaceProject: (input: CreateWorkspaceProjectInput) => void | Promise<void>;
   onUpdateWorkspaceProject: (id: string, input: CreateWorkspaceProjectInput) => void | Promise<void>;
+  onConfigureWorkspaceProject: (id: string) => void;
+  onArchiveWorkspaceProject: (id: string) => void | Promise<void>;
   editingWorkspaceProject: () => WorkspaceProject | null;
   onCloseEditWorkspaceProject: () => void;
 };
 
 export function createColumnasDePrincipal(deps: ColumnasDePrincipalDeps) {
-  const { activeView, Conversacion, abrirLlevarCarpeta, abrirProyecto, abrirSesion, abrirTraer, agent, agents, alta, arrastrando, arrastrarTarea, attention, borrarProyecto, buscando, clonEnCurso, consumo, deleteTask, editingWorkspaceProject, enCache, enLaMaquinaDelGrupo, etaparSesion, fijarSesion, hablandoCon, hablarConEncargado, loadingWorkspace, modelosParaAgentes, moverSesion, nuevaSesion, onCloseEditWorkspaceProject, onCreateWorkspaceProject, onNewTaskInWorkspaceProject, onSelectWorkspaceProject, onUpdateWorkspaceProject, openAgentProfile, permissions, project, projectList, proyectoAbierto, proyectosDelRiel, renombrarProyecto, renombrarSesion, selectedWorkspaceProject, sesiones, sesionesDelRiel, sessionId, setAlta, setAnadiendoCarpeta, setBuscando, setInicioDeCarpeta, setInput, setSettings, settings, sidebar, taskDrag, viewerDrawer, vivas, workspaceActivo, workspaceActual, workspaceProjects } = deps;
+  const { activeView, Conversacion, abrirLlevarCarpeta, abrirProyecto, abrirSesion, abrirTraer, agent, agents, alta, arrastrando, arrastrarTarea, attention, borrarProyecto, buscando, clonEnCurso, consumo, deleteTask, editingWorkspaceProject, enCache, enLaMaquinaDelGrupo, etaparSesion, fijarSesion, hablandoCon, hablarConEncargado, loadingWorkspace, modelosParaAgentes, moverSesion, nuevaSesion, onArchiveWorkspaceProject, onCloseEditWorkspaceProject, onConfigureWorkspaceProject, onCreateWorkspaceProject, onNewTaskInWorkspaceProject, onSelectWorkspaceProject, onUpdateWorkspaceProject, openAgentProfile, permissions, project, projectList, proyectoAbierto, proyectosDelRiel, renombrarProyecto, renombrarSesion, selectedWorkspaceProject, sesiones, sesionesDelRiel, sessionId, setAlta, setAnadiendoCarpeta, setBuscando, setInicioDeCarpeta, setInput, setSettings, settings, sidebar, taskDrag, viewerDrawer, vivas, workspaceActivo, workspaceActual, workspaceProjects } = deps;
   // Canales y sus módulos solo en Business y Enterprise (fail-closed hasta que treasury responde).
   const canales = createBusinessChannels(workspaceActivo);
   const ColumnasDePrincipal = () => (
@@ -303,6 +305,8 @@ export function createColumnasDePrincipal(deps: ColumnasDePrincipalDeps) {
               onNewTaskInWorkspaceProject={onNewTaskInWorkspaceProject}
               onCreateWorkspaceProject={onCreateWorkspaceProject}
               onUpdateWorkspaceProject={onUpdateWorkspaceProject}
+              onConfigureWorkspaceProject={onConfigureWorkspaceProject}
+              onArchiveWorkspaceProject={onArchiveWorkspaceProject}
               editingWorkspaceProject={editingWorkspaceProject()}
               onCloseEditWorkspaceProject={onCloseEditWorkspaceProject}
             />

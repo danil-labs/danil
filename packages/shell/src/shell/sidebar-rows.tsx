@@ -117,6 +117,8 @@ export type SidebarProps = {
   onNewTaskInWorkspaceProject?: (id: string) => void;
   onCreateWorkspaceProject?: (input: CreateWorkspaceProjectInput) => void | Promise<void>;
   onUpdateWorkspaceProject?: (id: string, input: CreateWorkspaceProjectInput) => void | Promise<void>;
+  onConfigureWorkspaceProject?: (id: string) => void;
+  onArchiveWorkspaceProject?: (id: string) => void | Promise<void>;
   editingWorkspaceProject?: WorkspaceProjectItem | null;
   onCloseEditWorkspaceProject?: () => void;
 };

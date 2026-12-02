@@ -9,6 +9,8 @@ import {
   loadRailLayout,
   moveRailSection,
   moveRailSectionInLayout,
+  moveRailSectionTo,
+  moveRailSectionToInLayout,
   registerRailSection,
   registeredRailSections,
   reorderRailLayout,
@@ -267,3 +269,68 @@ test("button-kind rail plugins integrate with ordering and visibility in the org
     setRailLayout(DEFAULT_RAIL_LAYOUT, key);
   }
 });
+
+test("moveRailSectionToInLayout and moveRailSectionTo support before/after drag reordering, no-ops, persistence, and reset", () => {
+  const descriptors = [
+    section("inbox", 5),
+    section("agents", 8),
+    section("projects", 10),
+    section("tasks", 20),
+  ];
+
+  // Self-drop and adjacent no-ops return the same layout reference
+  assert.equal(moveRailSectionToInLayout(DEFAULT_RAIL_LAYOUT, descriptors, "agents", "agents", "before"), DEFAULT_RAIL_LAYOUT);
+  assert.equal(moveRailSectionToInLayout(DEFAULT_RAIL_LAYOUT, descriptors, "agents", "agents", "after"), DEFAULT_RAIL_LAYOUT);
+  assert.equal(moveRailSectionToInLayout(DEFAULT_RAIL_LAYOUT, descriptors, "agents", "projects", "before"), DEFAULT_RAIL_LAYOUT);
+  assert.equal(moveRailSectionToInLayout(DEFAULT_RAIL_LAYOUT, descriptors, "agents", "inbox", "after"), DEFAULT_RAIL_LAYOUT);
+  assert.equal(moveRailSectionToInLayout(DEFAULT_RAIL_LAYOUT, descriptors, "missing", "inbox", "before"), DEFAULT_RAIL_LAYOUT);
+  assert.equal(moveRailSectionToInLayout(DEFAULT_RAIL_LAYOUT, descriptors, "agents", "missing", "after"), DEFAULT_RAIL_LAYOUT);
+
+  // Move later item before first item
+  let state = moveRailSectionToInLayout(DEFAULT_RAIL_LAYOUT, descriptors, "tasks", "inbox", "before");
+  assert.deepEqual(resolveRailSections(state, descriptors).map((s) => s.id), ["tasks", "inbox", "agents", "projects"]);
+
+  // Move first item after last item
+  state = moveRailSectionToInLayout(state, descriptors, "tasks", "projects", "after");
+  assert.deepEqual(resolveRailSections(state, descriptors).map((s) => s.id), ["inbox", "agents", "projects", "tasks"]);
+
+  // Move earlier item before a later item
+  state = moveRailSectionToInLayout(state, descriptors, "inbox", "tasks", "before");
+  assert.deepEqual(resolveRailSections(state, descriptors).map((s) => s.id), ["agents", "projects", "inbox", "tasks"]);
+
+  // Move later item after an earlier item
+  state = moveRailSectionToInLayout(state, descriptors, "tasks", "agents", "after");
+  assert.deepEqual(resolveRailSections(state, descriptors).map((s) => s.id), ["agents", "tasks", "projects", "inbox"]);
+
+  // Reactive store persistence + reset
+  store.clear();
+  const key = "sidebar.rail.layout.test-drag-drop";
+  saveRailLayout(DEFAULT_RAIL_LAYOUT, key);
+  try {
+    moveRailSectionTo("tasks", "inbox", "before", key);
+    assert.deepEqual(
+      resolvedRailSections(key).map((s) => s.id),
+      ["tasks", "inbox", "inventory", "campaigns", "agents", "projects"],
+    );
+    assert.equal(isRailLayoutCustomized(railLayoutForCheck(key), registeredRailSections()), true);
+    assert.deepEqual(loadRailLayout(key).order, ["tasks", "inbox", "inventory", "campaigns", "agents", "projects"]);
+
+    moveRailSectionTo("tasks", "projects", "after", key);
+    assert.deepEqual(
+      resolvedRailSections(key).map((s) => s.id),
+      ["inbox", "inventory", "campaigns", "agents", "projects", "tasks"],
+    );
+
+    resetRailLayout(key);
+    assert.deepEqual(
+      resolvedRailSections(key).map((s) => s.id),
+      ["inbox", "inventory", "campaigns", "agents", "projects", "tasks"],
+    );
+  } finally {
+    setRailLayout(DEFAULT_RAIL_LAYOUT, key);
+  }
+});
+
+function railLayoutForCheck(key: string) {
+  return loadRailLayout(key);
+}
