@@ -24,13 +24,29 @@ function esExcalidraw(v: AppView, tool: string) {
   return v.resource_uri === "ui://excalidraw/mcp-app.html" && tool === "create_view";
 }
 
-export default function McpAppView(props: { call: McpAppCall; workspaceId?: string | null }) {
+export default function McpAppView(props: {
+  call: McpAppCall;
+  workspaceId?: string | null;
+  contextId?: string | null;
+}) {
   if (isMessagingConnectCall(props.call)) {
-    return <MessagingConnectCard call={props.call} workspaceId={props.workspaceId} />;
+    return (
+      <MessagingConnectCard
+        call={props.call}
+        workspaceId={props.workspaceId}
+        contextId={props.contextId}
+      />
+    );
   }
   const cardTarget = parseMessagingCardTarget(props.call);
   if (cardTarget) {
-    return <MessagingMcpCard target={cardTarget} workspaceId={props.workspaceId} />;
+    return (
+      <MessagingMcpCard
+        target={cardTarget}
+        workspaceId={props.workspaceId}
+        contextId={props.contextId}
+      />
+    );
   }
 
   let frame: HTMLIFrameElement | undefined;

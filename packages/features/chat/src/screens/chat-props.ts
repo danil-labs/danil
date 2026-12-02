@@ -381,4 +381,6 @@ export type ChatProps = {
   machineOf: MachineOf;
   /** Identificador numérico de workspace en plataforma (opcional, para proxy MCP). */
   workspaceId?: string | null;
+  /** Contexto de sesión de plataforma (opcional, para proxy MCP en Desk). */
+  contextId?: string | null;
 };

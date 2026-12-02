@@ -82,8 +82,8 @@ const SIN_INTERFAZ = {
   create_empty_session: "la pedía la columna derecha de la tarea nueva, que ya no existe; queda en el contrato del motor",
   // La sesión vive en el motor: estas órdenes las llama Rust (`desk_auth/engine_session.rs`), no la webview.
   ...Object.fromEntries([
-    "person_session_login", "person_session_login_complete", "person_session_status", "person_session_logout", "person_session_select_organization", "person_session_fetch",
-  ].map(command => [command, "las llama desk_auth en Rust detrás de danil_session_status, danil_sign_in, danil_sign_in_complete, danil_sign_out y danil_edge_fetch"])),
+    "person_session_login", "person_session_login_complete", "person_session_status", "person_session_logout", "person_session_select_organization", "person_session_fetch", "person_session_sse_open", "person_session_sse_close",
+  ].map(command => [command, "las llama desk_auth en Rust detrás de danil_session_status, danil_sign_in, danil_sign_in_complete, danil_sign_out, danil_edge_fetch, danil_plugin_sse_open y danil_plugin_sse_close"])),
   danil_connected_detach: "quitar una máquina conectada aún no tiene pantalla; el motor la vuelve a inscribir mientras haya sesión",
   engine_adoption_status: "el login inicial lee el avance de la adopción del motor en su propio cambio",
   engine_adoption_retry: "el login inicial ofrece reintentar la adopción del motor en su propio cambio",

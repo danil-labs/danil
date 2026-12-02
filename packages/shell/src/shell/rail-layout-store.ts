@@ -3,6 +3,7 @@ import { escribirPref, leerPref } from "../../../session/src/prefs.ts";
 import {
   CORE_ID_SET,
   CORE_RAIL_SECTIONS,
+  CORE_RAIL_SECTION_IDS,
   DEFAULT_RAIL_LAYOUT,
   RAIL_LAYOUT_KEY,
   moveRailSectionInLayout,
@@ -57,12 +58,19 @@ export function registeredRailSections(): RailSectionDescriptor[] {
   return [...CORE_RAIL_SECTIONS, ...pluginSections()];
 }
 
+function stripAgentsCollapsed(layout: RailLayoutState): RailLayoutState {
+  if (!(CORE_RAIL_SECTION_IDS.AGENTS in layout.collapsed)) return layout;
+  const collapsed = { ...layout.collapsed };
+  delete collapsed[CORE_RAIL_SECTION_IDS.AGENTS];
+  return { ...layout, collapsed };
+}
+
 export function loadRailLayout(key: string = RAIL_LAYOUT_KEY): RailLayoutState {
-  return sanitizeRailLayout(leerPref<unknown>(key, null));
+  return stripAgentsCollapsed(sanitizeRailLayout(leerPref<unknown>(key, null)));
 }
 
 export function saveRailLayout(layout: RailLayoutState, key: string = RAIL_LAYOUT_KEY): void {
-  escribirPref(key, sanitizeRailLayout(layout));
+  escribirPref(key, stripAgentsCollapsed(sanitizeRailLayout(layout)));
 }
 
 export function railLayout(key: string = RAIL_LAYOUT_KEY): RailLayoutState {
