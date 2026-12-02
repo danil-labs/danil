@@ -31,7 +31,7 @@ export function ProjectsSection(props: {
         </p>
       }
     >
-      <div class="flex min-w-0 flex-col gap-1.5 px-2 pb-1" data-projects-dock="">
+      <div class="flex min-w-0 flex-col gap-1.5 px-2 pb-1 motion-safe:animate-fade-in" data-projects-dock="">
         <For each={props.projects}>
           {(item) => (
             <SidebarCard

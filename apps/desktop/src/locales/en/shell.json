@@ -170,7 +170,7 @@
   "shell.sidebar.rename_label": "New name for “{name}”",
   "shell.sidebar.show": "Show the history",
   "shell.sidebar.filter_empty": "No tasks match these filters.",
-  "shell.sidebar.empty": "No tasks yet.",
+  "shell.sidebar.empty": "No tasks",
   "shell.sidebar.loading": "Loading tasks",
   "shell.sidebar.folder_empty": "No tasks yet",
   "shell.sidebar.tasks": "Tasks",

@@ -198,7 +198,7 @@ export function SidebarSections(props: {
                   </div>
                 }
               >
-                <Suspense fallback={<div class="mx-2 h-12 rounded-lg border border-border/50 bg-transparent motion-safe:animate-pulse" aria-busy="true" />}>
+                <Suspense fallback={null}>
                   <AgentDock embedded searchOpen={props.agentSearchOpen()} {...props.botsProps} />
                 </Suspense>
               </RailSection>

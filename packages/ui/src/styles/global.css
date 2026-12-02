@@ -319,6 +319,7 @@
   --animate-barrido: barrido 1.5s steps(18) infinite;
   /* Lo que aparece en su sitio: sube poco y se enciende. */
   --animate-entrar: entrar 0.35s ease both;
+  --animate-fade-in: danil-fade-in 0.22s ease-out both;
   /* Lo que falló tiembla de lado a lado una vez. */
   --animate-sacudir: sacudir 0.45s ease-in-out both;
   @keyframes sacudir {
@@ -330,6 +331,14 @@
     from {
       opacity: 0;
       transform: translateY(6px);
+    }
+  }
+  @keyframes danil-fade-in {
+    from {
+      opacity: 0;
+    }
+    to {
+      opacity: 1;
     }
   }
   @keyframes flujo {
