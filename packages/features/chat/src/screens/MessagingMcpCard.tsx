@@ -14,7 +14,11 @@ const CARD_SANDBOX =
  * Ajusta su altura mediante `terminus:visual-height` / `ui/notifications/size-changed`
  * y atiende `danil/http` vía Modalidad 1 (`proxy`).
  */
-export default function MessagingMcpCard(props: { target: MessagingCardTarget; workspaceId?: string | null }) {
+export default function MessagingMcpCard(props: {
+  target: MessagingCardTarget;
+  workspaceId?: string | null;
+  contextId?: string | null;
+}) {
   let frame: HTMLIFrameElement | undefined;
   const [height, setHeight] = createSignal(220);
   const targetOrigin = createMemo(() => originOf(props.target.url));
@@ -100,9 +104,11 @@ export default function MessagingMcpCard(props: { target: MessagingCardTarget; w
               ? (params.headers as Record<string, string>)
               : undefined,
           body: params.body,
+          context: props.contextId,
           workspaceId: props.workspaceId,
           signal: pending.signal,
         }).then((result) => {
+          if (pending.signal.aborted) return;
           frame?.contentWindow?.postMessage({ jsonrpc: "2.0", id: msg.id, result }, origin);
         }).catch((error) => {
           if (pending.signal.aborted) return;

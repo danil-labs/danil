@@ -59,7 +59,11 @@ function resolveProblem(status: number, code: string | null | undefined, fallbac
  * Delega el popup de Meta/OAuth al origen aislado de mensajería (sin abrir `script-src` en Danil)
  * y sincroniza el cierre por `postMessage` y sondeo de estado vía `queries/messaging-connect`.
  */
-export default function MessagingConnectCard(props: { call: McpAppCall; workspaceId?: string | null }) {
+export default function MessagingConnectCard(props: {
+  call: McpAppCall;
+  workspaceId?: string | null;
+  contextId?: string | null;
+}) {
   const initial = parseConnectSessionPayload(props.call);
   if (!initial) return null;
 
@@ -119,7 +123,10 @@ export default function MessagingConnectCard(props: { call: McpAppCall; workspac
       return;
     }
     try {
-      const res = await fetchConnectSessionStatus(initial.id, { workspaceId: props.workspaceId });
+      const res = await fetchConnectSessionStatus(initial.id, {
+        context: props.contextId,
+        workspaceId: props.workspaceId,
+      });
       if (disposed) return;
       if (res.ok && res.session) {
         applySessionUpdate(res.session);
@@ -146,7 +153,10 @@ export default function MessagingConnectCard(props: { call: McpAppCall; workspac
     setPhase("completing");
     setErrorText(null);
     try {
-      const res = await submitConnectSessionCompletion(initial.id, payload, { workspaceId: props.workspaceId });
+      const res = await submitConnectSessionCompletion(initial.id, payload, {
+        context: props.contextId,
+        workspaceId: props.workspaceId,
+      });
       if (disposed) return;
       if (res.ok && res.session) {
         applySessionUpdate(res.session);

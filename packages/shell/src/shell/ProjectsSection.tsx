@@ -1,5 +1,4 @@
 import Archive from "lucide-solid/icons/archive";
-import Ellipsis from "lucide-solid/icons/ellipsis";
 import Settings from "lucide-solid/icons/settings";
 import { createSignal, For, Show } from "solid-js";
 import type {
@@ -9,9 +8,10 @@ import type {
 } from "../../../platform-client/src/workspace-projects";
 import { t } from "../../../ui/src/lib/i18n";
 import { cn } from "../../../ui/src/lib/utils";
-import { ITEM_DE_MENU, Popover, PopoverContent, PopoverTrigger } from "../../../ui/src/Popover";
+import { ITEM_DE_MENU, Popover, PopoverContent } from "../../../ui/src/Popover";
 import { Pressable } from "../../../ui/src/Pressable";
 import { ProjectGlyph } from "../../../ui/src/ProjectIcon";
+import { RowMenuTrigger } from "../../../ui/src/RowMenuTrigger";
 import {
   normalizeProjectColor,
   normalizeProjectIcon,
@@ -126,29 +126,23 @@ export function ProjectsSection(props: {
                 <Popover
                   open={menuOpen()}
                   onOpenChange={(open) => setOpenMenuId(open ? item.id : null)}
-                  placement="bottom-end"
-                  gutter={4}
+                  placement="right-start"
+                  gutter={6}
                 >
                   <div
-                    class="absolute top-1/2 right-1 -translate-y-1/2"
+                    class="absolute top-1/2 right-1.5 inline-flex w-[22px] -translate-y-1/2 items-center justify-center"
                     onPointerDown={(e) => e.stopPropagation()}
                     onClick={(e) => e.stopPropagation()}
                   >
-                    <PopoverTrigger
-                      as={(trigger: object) => (
-                        <Pressable
-                          {...trigger}
-                          data-project-menu-trigger={item.id}
-                          aria-label={t("shell.sidebar.project_actions", { name: item.name })}
-                          aria-haspopup="menu"
-                          title={t("shell.sidebar.actions")}
-                          class={cn(
-                            "grid size-6 shrink-0 place-items-center rounded-sm text-neutral-500 opacity-0 outline-none transition-opacity hover:bg-neutral-200 hover:text-neutral-950 focus-visible:opacity-100 focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary group-hover:opacity-100 group-focus-within:opacity-100 data-[expanded]:opacity-100",
-                            menuOpen() && "bg-neutral-200 text-neutral-950 opacity-100",
-                          )}
-                        >
-                          <Ellipsis size={15} aria-hidden="true" />
-                        </Pressable>
+                    <RowMenuTrigger
+                      rail
+                      open={menuOpen()}
+                      data-project-menu-trigger={item.id}
+                      label={t("shell.sidebar.project_actions", { name: item.name })}
+                      title={t("shell.sidebar.actions")}
+                      class={cn(
+                        "opacity-0 outline-none transition-opacity focus-visible:opacity-100 group-hover:opacity-100 group-focus-within:opacity-100 data-[expanded]:opacity-100",
+                        menuOpen() && "opacity-100",
                       )}
                     />
                   </div>

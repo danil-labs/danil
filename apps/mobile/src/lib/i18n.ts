@@ -755,6 +755,9 @@ const es = {
   "task.unavailable.detail": "La máquina ya no está disponible en tu sesión actual o cambió de workspace.",
   "task.unavailable.home": "Ir al inicio",
   "workspaces.empty_desk": "Abre Danil en tu computadora para crear tu primer workspace.",
+  "workspace_projects.error.archived": "Este proyecto está archivado.",
+  "workspace_projects.error.invalid_name": "Ponle un nombre válido al proyecto.",
+  "workspace_projects.error.missing": "Ese proyecto todavía no existe en esta máquina.",
 } as const;
 
 type Key = keyof typeof es;
@@ -1512,6 +1515,9 @@ const en: Record<Key, string> = {
   "task.unavailable.detail": "Its machine is no longer reachable in your current session or workspace.",
   "task.unavailable.home": "Go to home",
   "workspaces.empty_desk": "Open Danil on your computer to create your first workspace.",
+  "workspace_projects.error.archived": "This project is archived.",
+  "workspace_projects.error.invalid_name": "Give the project a valid name.",
+  "workspace_projects.error.missing": "That project does not exist on this machine yet.",
 };
 
 /** The language the app speaks, also for the words that come from `@terminus/design`. */

@@ -186,6 +186,14 @@ test("expanded left rail removes TitleBar, keeps exact hierarchy, and wires scro
     // 3-dots menu on the project row opens with 'Configuración' and 'Archivar'; clicking 'Configuración' opens Edit Project dialog pre-filled.
     const menuTrigger = projectRow.querySelector(`[data-project-menu-trigger="${createdProjectId}"]`);
     assert.ok(menuTrigger, "project row exposes 3-dots menu trigger");
+    const menuDots = [...menuTrigger.querySelectorAll("circle")];
+    assert.equal(menuDots.length, 3, "3-dots trigger renders 3 Lucide dots");
+    assert.ok(menuDots.every((c) => c.getAttribute("cx") === "12"), "3-dots trigger uses vertical MoreVertical icon like Tasks/Folders");
+    assert.ok(
+      menuTrigger.className.includes("task-card-mark") && menuTrigger.className.includes("rounded-[5px]"),
+      "3-dots trigger reuses shared rail RowMenuTrigger styling from Tasks",
+    );
+    assert.equal(menuTrigger.querySelector("svg")?.getAttribute("width"), "14", "rail RowMenuTrigger uses size=14");
     assert.ok(
       projectRow.className.includes("bg-neutral-200") &&
         projectRow.className.includes("hover:bg-neutral-200") &&
@@ -246,7 +254,19 @@ test("expanded left rail removes TitleBar, keeps exact hierarchy, and wires scro
     tasksToggle.click();
     await sleep(60);
     assert.equal(tasks.getAttribute("data-collapsed"), null, "Tareas expands back");
-    assert.ok(tasks.querySelector("[data-sidebar-tasks-header] [data-sidebar-filter]"));
+    const tasksFilter = tasks.querySelector("[data-sidebar-tasks-header] [data-sidebar-filter]");
+    assert.ok(tasksFilter);
+    tasksFilter.click();
+    await sleep(60);
+    const nonDefaultGroup = [...doc.querySelectorAll('[role="menuitemradio"]')].find((el) => el.getAttribute("aria-checked") === "false");
+    assert.ok(nonDefaultGroup, "Tareas grouping popover exposes non-default option");
+    nonDefaultGroup.click();
+    await sleep(40);
+    tasksFilter.click();
+    await sleep(40);
+    assert.equal(tasksFilter.getAttribute("data-filter-active"), null, "Tareas filter trigger has no active badge attribute after selecting non-default grouping");
+    assert.equal(tasksFilter.querySelector("span"), null, "Tareas filter trigger has no corner dot badge after selecting non-default grouping");
+    assert.equal(tasksFilter.className.split(/\s+/).includes("bg-neutral-200"), false, "Tareas filter trigger has no permanent active highlight at rest");
     const addBtn = tasks.querySelector("[data-sidebar-tasks-header] [data-tasks-add]");
     assert.ok(addBtn);
     addBtn.click();
@@ -469,5 +489,106 @@ test("Web resolves readable workspace name when engine only sends ID and omits '
   assert.ok(menu.querySelector("[data-add-menu-url]"));
   assert.ok(menu.querySelector("[data-add-menu-empty]"));
   assert.equal(menu.querySelector("[data-add-menu-folder]"), null, "Web omits local folder option when !capabilities().nativeWindow");
+
+  // Web New Project dialog also shows the Machine selector when >= 1 remote/cloud machine exists,
+  // and opening the Project draft keeps MachinePicker visible in the composer.
+  doc.querySelector('[data-sidebar-projects] [data-rail-section-toggle="projects"]')?.click();
+  await sleep(60);
+  doc.querySelector("[data-new-workspace-project]")?.click();
+  await sleep(100);
+  const webModal = doc.querySelector("[data-new-workspace-project-dialog]");
+  assert.ok(webModal, "Web opens New Project dialog");
+  const webMachineTrigger = webModal.querySelector("[data-project-machine-field] [data-project-machine-trigger]");
+  assert.ok(webMachineTrigger, "Web New Project dialog shows Machine selector");
+  assert.match(webMachineTrigger.textContent ?? "", /m1/, "Web Machine selector pre-selects cloud machine m1");
+  const webName = webModal.querySelector("[data-project-name-input]");
+  webName.value = "Web Cloud Project";
+  webName.dispatchEvent(new app.w.Event("input", { bubbles: true }));
+  await sleep(30);
+  webModal.querySelector('button[type="submit"]')?.click();
+  await sleep(120);
+  assert.ok(
+    await until(() => Boolean(doc.querySelector("[data-project-machine-picker] button"))),
+    "Web Project draft keeps MachinePicker visible in the composer",
+  );
   assert.deepEqual(app.failures, []);
+});
+
+test("NewWorkspaceProjectDialog lets users choose a target machine in Desktop, disables offline local-only folders, and materializes on that chosen machine", async () => {
+  const createdOnMachines = [];
+  const app = await boot("listo", "project-dialog-machine-picker", {
+    ...RAIL_RESPONSES,
+    machine_list: [
+      { id: "local", label: "Esta máquina", local: true, active: true, on: true, hosts: true, features: ["workspace_projects_v1"] },
+      { id: "vm_cloud_1", label: "Cloud VM", local: false, active: false, on: true, hosts: true, materializes: true, features: ["workspace_projects_v1"] },
+      { id: "mac_off", label: "Mac Offline", local: false, active: false, on: false, hosts: true, features: ["workspace_projects_v1"] },
+    ],
+    list_projects: [
+      { id: "p1", name: "Frontend", kind: "git", branch: "dev", remote_url: "https://github.com/org/front.git", working_directory: "/lab/front", machines: ["local", "vm_cloud_1"], sources: [] },
+      { id: "p_off", name: "Offline Local Only", kind: "folder", working_directory: "/mac/only", machines: ["mac_off"], sources: [] },
+    ],
+    create_workspace_project: (args, opts) => {
+      createdOnMachines.push({ id: args?.id, name: args?.name, machine: opts?.headers?.["x-terminus-machine"] ?? null });
+      return { id: args?.id };
+    },
+  });
+  try {
+    await sleep(250);
+    const doc = app.w.document;
+    const projects = doc.querySelector("[data-sidebar-projects]");
+    assert.ok(projects, "Proyectos section mounts");
+    projects.querySelector('[data-rail-section-toggle="projects"]')?.click();
+    await sleep(60);
+    projects.querySelector("[data-new-workspace-project]")?.click();
+    await sleep(100);
+
+    const modal = doc.querySelector("[data-new-workspace-project-dialog]");
+    assert.ok(modal, "New Project dialog opens");
+    const machineField = modal.querySelector("[data-project-machine-field]");
+    assert.ok(machineField, "Machine selector renders inside New Project dialog");
+    const trigger = machineField.querySelector("[data-project-machine-trigger]");
+    assert.ok(trigger, "Machine selector trigger mounts");
+    assert.match(trigger.textContent ?? "", /Esta máquina|local/i, "defaults to active local machine");
+
+    // Open machine popover and select Cloud VM.
+    trigger.click();
+    await sleep(80);
+    const cloudOpt = doc.querySelector('[data-project-machine-option="vm_cloud_1"]');
+    assert.ok(cloudOpt, "Cloud VM appears as selectable machine option");
+    cloudOpt.click();
+    await sleep(60);
+    assert.match(trigger.textContent ?? "", /vm_cloud_1/, "trigger updates to selected Cloud VM");
+
+    // Folder local-only on offline other machine with no remote is disabled; git repo stays enabled.
+    const offlineFolder = modal.querySelector('[data-project-folder-option="p_off"]');
+    const frontFolder = modal.querySelector('[data-project-folder-option="p1"]');
+    assert.equal(offlineFolder?.disabled, true, "offline local-only folder checkbox is disabled for Cloud VM");
+    assert.equal(frontFolder?.disabled, false, "git folder remains selectable for Cloud VM");
+    frontFolder?.click();
+
+    const nameInput = modal.querySelector("[data-project-name-input]");
+    nameInput.value = "Cloud Project";
+    nameInput.dispatchEvent(new app.w.Event("input", { bubbles: true }));
+    await sleep(30);
+    modal.querySelector('button[type="submit"]')?.click();
+    await sleep(120);
+
+    assert.equal(createdOnMachines.length, 1, "materializes workspace project immediately on save");
+    assert.equal(createdOnMachines[0].name, "Cloud Project");
+    assert.equal(createdOnMachines[0].machine, "vm_cloud_1", "materializes on the chosen Cloud VM");
+
+    // Re-opening Edit Project preserves the chosen Cloud VM selection.
+    const row = projects.querySelector("[data-workspace-project]");
+    const createdId = row?.getAttribute("data-workspace-project");
+    assert.ok(createdId);
+    projects.querySelector(`[data-project-menu-trigger="${createdId}"]`)?.click();
+    await sleep(80);
+    doc.querySelector(`[data-project-menu-settings="${createdId}"]`)?.click();
+    await sleep(80);
+    const editTrigger = doc.querySelector("[data-new-workspace-project-dialog] [data-project-machine-trigger]");
+    assert.match(editTrigger?.textContent ?? "", /vm_cloud_1/, "Edit Project pre-selects saved machineId");
+    assert.deepEqual(app.failures, []);
+  } finally {
+    app.w.close();
+  }
 });

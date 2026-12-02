@@ -5,7 +5,7 @@ import { forgetMachineNames } from '../../../session/src/known-machine-names';
 import { aplicarLengua, t } from '../../../ui/src/lib/i18n';
 import { setShellCacheScope } from '../../../session/src/shellCache';
 import { seguirElTema } from '../../../ui/src/lib/theme';
-import { bloquearAtajoDeEscala, restablecerEscala } from '../../../ui/src/lib/window-zoom';
+import { restablecerEscala } from '../../../ui/src/lib/window-zoom';
 import { Button } from '../../../ui/src/Button';
 import { ToastStack } from '../../../ui/src/Toast';
 import { SessionLoading } from '../../../session/src/auth/SessionLoading';
@@ -54,7 +54,6 @@ export function startWindow(options: WebSessionDeployment, root: HTMLElement) {
     aplicarLengua();
     seguirElTema();
     restablecerEscala();
-    window.addEventListener('keydown', bloquearAtajoDeEscala);
     const lifetime = new AbortController();
     const request: typeof fetch = (input, init = {}) => lifetime.signal.aborted ? Promise.reject(new DOMException('The page was closed', 'AbortError')) : platformFetch(input, { ...init, signal: init.signal ? AbortSignal.any([init.signal, lifetime.signal]) : lifetime.signal });
     // El eco de la organización se comprueba con el conjunto de la cookie (M2 del dictamen de seguridad).
@@ -282,7 +281,7 @@ export function startWindow(options: WebSessionDeployment, root: HTMLElement) {
     }
     const expiredGroup = () => sessionRailState()?.groups()?.find(g => g.empty_reason === 'session_expired') ?? null;
     function stopServices() { unsubscribePicker?.(); unsubscribePicker = undefined; clearTimeout(timer); waitingForVisible = false; document.removeEventListener('visibilitychange', onVisibility); lifetime.abort(); }
-    const close = () => { stopped = true; window.removeEventListener('keydown', bloquearAtajoDeEscala); stopServices(); setEdgeContext(null); windowApp?.close(); disposeGate?.(); dispose(); };
+    const close = () => { stopped = true; stopServices(); setEdgeContext(null); windowApp?.close(); disposeGate?.(); dispose(); };
     window.addEventListener('pagehide', close, { once: true });
     gate();
     void load();

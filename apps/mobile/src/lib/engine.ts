@@ -685,7 +685,7 @@ export function suggestedDefaults(tasks: Task[], host: string, workspace: string
 export async function createTask(
   host: Host,
   workspace: string,
-  args: { folder: string; prompt: string; provider: string; model: string | null; agent: string | null } & Partial<Pick<Draft, "effort" | "permissionMode" | "attachments" | "clientMessageId">> & { baseRef?: string | null; unwrapSnapshot?: boolean; sources?: string[]; excludedSources?: string[] },
+  args: { folder: string; prompt: string; provider: string; model: string | null; agent: string | null } & Partial<Pick<Draft, "effort" | "permissionMode" | "attachments" | "clientMessageId">> & { baseRef?: string | null; unwrapSnapshot?: boolean; sources?: string[]; excludedSources?: string[]; workspaceProjectId?: string | null },
 ) {
   const { value } = await host.call<string>("send_message", workspace, {
     ...MESSAGE_DEFAULTS,
@@ -704,6 +704,9 @@ export async function createTask(
     agent: args.agent,
     taskFromAgent: Boolean(args.agent),
     space: null,
+    ...(args.workspaceProjectId
+      ? { workspaceProjectId: args.workspaceProjectId, workspace_project_id: args.workspaceProjectId }
+      : {}),
     clientMessageId: args.clientMessageId || newClientMessageId(),
   });
   if (typeof value !== "string" || !value) throw new HostError("operation_failed");

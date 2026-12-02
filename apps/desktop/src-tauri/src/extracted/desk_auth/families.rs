@@ -205,6 +205,12 @@ impl<V: FamilyVault> Families<V> {
     pub fn access(&self) -> Result<session::Live, Fail> {
         self.selected(None, None)?.access()
     }
+    pub(super) fn desk_for_context(&self, context: &str) -> Result<Arc<Desk<V>>, Fail> {
+        if !session::opaque_id(context) {
+            return Err(refused("session_not_in_set"));
+        }
+        self.selected(None, Some(context))
+    }
     pub fn edge(&self) -> &str {
         &self.edge
     }
@@ -555,6 +561,7 @@ impl<V: FamilyVault> Families<V> {
         }
         value
     }
+    #[allow(dead_code)]
     pub fn fetch(
         &self,
         method: &str,
@@ -563,14 +570,35 @@ impl<V: FamilyVault> Families<V> {
         key: &str,
         context: Option<&str>,
     ) -> Result<Reply, Fail> {
+        self.fetch_with_workspace(method, path, body, key, context, None)
+    }
+    pub fn fetch_with_workspace(
+        &self,
+        method: &str,
+        path: &str,
+        body: Option<&Value>,
+        key: &str,
+        context: Option<&str>,
+        workspace_id: Option<&str>,
+    ) -> Result<Reply, Fail> {
         if !session::valid_promo_request(method, path, body, context) {
+            return Err(refused("invalid_request"));
+        }
+        let is_plugin_proxy = super::plugin_proxy::is_plugin_proxy_path(path);
+        if let Some(ws) = workspace_id {
+            if !is_plugin_proxy || !session::numeric_id(ws) {
+                return Err(refused("invalid_request"));
+            }
+        }
+        if is_plugin_proxy && !context.is_some_and(session::opaque_id) {
             return Err(refused("invalid_request"));
         }
         if context.is_some_and(|c| !session::opaque_id(c)) {
             return Err(refused("session_not_in_set"));
         }
         let desk = self.selected(None, context)?;
-        let result = desk.fetch_context(method, path, body, key, context);
+        let result =
+            desk.fetch_context_with_workspace(method, path, body, key, context, workspace_id);
         match &result {
             Err(Fail::NoSession) => self.retire_family(&desk),
             Ok(reply)

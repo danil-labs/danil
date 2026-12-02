@@ -1,9 +1,13 @@
 import Check from "lucide-solid/icons/check";
-import Search from "lucide-solid/icons/search";
 import Trash2 from "lucide-solid/icons/trash-2";
 import Upload from "lucide-solid/icons/upload";
-import { createEffect, createMemo, createSignal, For, Show } from "solid-js";
-import { FolderSquare } from "../../../features/projects/src/screens/FolderChip";
+import { createEffect, createMemo, createSignal, For, on, Show } from "solid-js";
+import {
+  machines,
+  refetchMachines,
+  runOn,
+} from "../../../features/machines/src/queries/store";
+import { capabilities } from "../../../host/src/platform";
 import { Button } from "../../../ui/src/Button";
 import { Dialog, DialogContent, DialogTitle } from "../../../ui/src/Dialog";
 import { Input } from "../../../ui/src/Input";
@@ -12,12 +16,10 @@ import { t } from "../../../ui/src/lib/i18n";
 import type { Project } from "../../../ui/src/lib/model";
 import { resizeProjectIconImage } from "../../../ui/src/lib/projectImage";
 import { cn } from "../../../ui/src/lib/utils";
-import { Pressable } from "../../../ui/src/Pressable";
 import { ProjectGlyph, ProjectIconBadge } from "../../../ui/src/ProjectIcon";
 import {
   DEFAULT_PROJECT_COLOR,
   DEFAULT_PROJECT_ICON,
-  filterFoldersByQuery,
   normalizeProjectColor,
   normalizeProjectIcon,
   normalizeProjectIconImage,
@@ -27,6 +29,12 @@ import {
   type ProjectIconId,
   projectColorTint,
 } from "../../../ui/src/projectIcons";
+import { ProjectFoldersField } from "./ProjectFoldersField";
+import { ProjectMachineField } from "./ProjectMachineField";
+import {
+  resolveInitialProjectMachineId,
+  selectableProjectMachines,
+} from "./project-machine";
 import type {
   CreateWorkspaceProjectInput,
   WorkspaceProjectItem,
@@ -36,11 +44,14 @@ import type {
  * Modal for creating or editing a Workspace Project:
  * - Name + live icon/image preview badge
  * - Standard Lucide icon grid, curated color palette, and small square image upload (96x96 <= 64 KB)
+ * - Target machine selector (cloud VM or local/paired computer)
  * - Searchable repository/folder checklist (no Danil Bots selector)
  */
 export default function NewWorkspaceProjectDialog(props: {
   open: boolean;
   folders: Project[];
+  /** Active workspace id, used to resolve the default target machine. */
+  workspace?: string | null;
   /** When provided, dialog runs in Edit mode prefilled with this Project. */
   project?: WorkspaceProjectItem | null;
   onClose: () => void;
@@ -54,25 +65,55 @@ export default function NewWorkspaceProjectDialog(props: {
   const [selectedFolders, setSelectedFolders] = createSignal<string[]>([]);
   const [folderQuery, setFolderQuery] = createSignal("");
   const [busyImage, setBusyImage] = createSignal(false);
+  const [selectedMachineId, setSelectedMachineId] = createSignal<string | null>(null);
+  const [machineTouched, setMachineTouched] = createSignal(false);
   let fileInput: HTMLInputElement | undefined;
 
   const isEdit = () => Boolean(props.project);
+  const availableMachines = createMemo(() =>
+    selectableProjectMachines(machines(), Boolean(capabilities().nativeWindow)),
+  );
+  const selectedMachine = createMemo(
+    () =>
+      availableMachines().find((m) => m.id === selectedMachineId()) ??
+      availableMachines()[0] ??
+      null,
+  );
+
+  createEffect(
+    on(
+      () => [props.open, props.project] as const,
+      ([open, current]) => {
+        if (!open) return;
+        setName(current?.name ?? "");
+        setIcon(normalizeProjectIcon(current?.icon));
+        setColor(normalizeProjectColor(current?.color));
+        setIconImage(normalizeProjectIconImage(current?.iconImage));
+        setSelectedFolders(current?.folderIds ? [...current.folderIds] : []);
+        setFolderQuery("");
+        setImageError(null);
+        setMachineTouched(false);
+        setSelectedMachineId(
+          resolveInitialProjectMachineId(
+            availableMachines(),
+            current?.machineId,
+            runOn(props.workspace ?? null),
+          ),
+        );
+        void refetchMachines();
+      },
+    ),
+  );
 
   createEffect(() => {
-    if (!props.open) return;
-    const current = props.project;
-    setName(current?.name ?? "");
-    setIcon(normalizeProjectIcon(current?.icon));
-    setColor(normalizeProjectColor(current?.color));
-    setIconImage(normalizeProjectIconImage(current?.iconImage));
-    setSelectedFolders(current?.folderIds ? [...current.folderIds] : []);
-    setFolderQuery("");
-    setImageError(null);
+    if (!props.open || machineTouched()) return;
+    const next = resolveInitialProjectMachineId(
+      availableMachines(),
+      props.project?.machineId,
+      runOn(props.workspace ?? null),
+    );
+    if (next && next !== selectedMachineId()) setSelectedMachineId(next);
   });
-
-  const filteredFolders = createMemo(() =>
-    filterFoldersByQuery(props.folders, folderQuery()),
-  );
 
   const toggleFolder = (id: string) =>
     setSelectedFolders((prev) =>
@@ -103,6 +144,7 @@ export default function NewWorkspaceProjectDialog(props: {
     event.preventDefault();
     const trimmed = name().trim();
     if (!trimmed || busyImage()) return;
+    const chosenMachineId = selectedMachine()?.id ?? selectedMachineId() ?? undefined;
     void props.onSave(
       {
         name: trimmed,
@@ -110,6 +152,7 @@ export default function NewWorkspaceProjectDialog(props: {
         color: color(),
         iconImage: iconImage(),
         folderIds: selectedFolders(),
+        ...(chosenMachineId ? { machineId: chosenMachineId } : {}),
       },
       props.project?.id,
     );
@@ -270,72 +313,30 @@ export default function NewWorkspaceProjectDialog(props: {
             </div>
           </div>
 
+          {/* Target machine selector (Desktop & Web) */}
+          <ProjectMachineField
+            options={availableMachines()}
+            allMachines={machines()}
+            selectedId={selectedMachine()?.id ?? selectedMachineId()}
+            onOpen={() => {
+              void refetchMachines();
+            }}
+            onSelect={(id) => {
+              setMachineTouched(true);
+              setSelectedMachineId(id);
+            }}
+          />
+
           {/* Searchable Repositories / Folders picker */}
-          <Show when={props.folders.length > 0}>
-            <div class="grid gap-1.5" data-project-folders-picker="">
-              <span class="text-caption font-medium text-neutral-500">
-                {t("shell.sidebar.projects_folders")}
-              </span>
-              <div class="relative">
-                <Search
-                  size={13}
-                  class="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 text-neutral-500"
-                  aria-hidden="true"
-                />
-                <Input
-                  data-project-folder-search=""
-                  value={folderQuery()}
-                  placeholder={t("shell.sidebar.projects_folders_search")}
-                  class="pl-8"
-                  onInput={(e) => setFolderQuery(e.currentTarget.value)}
-                />
-              </div>
-              <div class="grid max-h-36 gap-0.5 overflow-y-auto rounded-md border border-border p-1">
-                <Show
-                  when={filteredFolders().length > 0}
-                  fallback={
-                    <p
-                      data-project-folders-no-match=""
-                      class="m-0 px-2 py-2.5 text-center text-caption text-neutral-500"
-                    >
-                      {t("shell.sidebar.projects_folders_no_match")}
-                    </p>
-                  }
-                >
-                  <For each={filteredFolders()}>
-                    {(folder) => {
-                      const checked = () => selectedFolders().includes(folder.id);
-                      return (
-                        <Pressable
-                          role="checkbox"
-                          data-project-folder-option={folder.id}
-                          aria-checked={checked()}
-                          class="flex w-full items-center gap-2 rounded-sm px-2 py-1 text-left text-ui hover:bg-surface-muted"
-                          onClick={() => toggleFolder(folder.id)}
-                        >
-                          <span
-                            aria-hidden="true"
-                            class={cn(
-                              "grid size-3.5 shrink-0 place-items-center rounded-[3px] border",
-                              checked()
-                                ? "border-neutral-950 bg-neutral-950 text-surface-raised"
-                                : "border-neutral-500",
-                            )}
-                          >
-                            <Show when={checked()}>
-                              <Check size={10} stroke-width={3} />
-                            </Show>
-                          </span>
-                          <FolderSquare id={folder.id} />
-                          <span class="min-w-0 flex-1 truncate">{folder.name}</span>
-                        </Pressable>
-                      );
-                    }}
-                  </For>
-                </Show>
-              </div>
-            </div>
-          </Show>
+          <ProjectFoldersField
+            folders={props.folders}
+            query={folderQuery()}
+            onQuery={setFolderQuery}
+            selectedIds={selectedFolders()}
+            onToggle={toggleFolder}
+            selectedMachine={selectedMachine()}
+            allMachines={machines()}
+          />
 
           <div class="flex items-center justify-end gap-2 pt-1">
             <Button type="button" variant="ghost" size="sm" onClick={close}>

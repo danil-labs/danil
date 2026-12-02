@@ -896,7 +896,6 @@ function createRouterCore(config: RouterConfig) {
     const machine = headerOf(options, "x-terminus-machine");
     const workspace = LISTING.has(command) ? null : headerOf(options, "x-terminus-workspace") ?? active;
     if (scopedLocal && machine && machine === self && !LISTING.has(command) && !hasHere(workspace)) throw missing(machine);
-    if (scopedLocal && machine === self && LISTING.has(command)) return listing(command, args, options);
     if (command === "list_workspaces") options = withoutHeader(options, "x-terminus-workspace");
     if (command === "handler_action") {
       const input = args.input as Args | undefined;
@@ -928,7 +927,18 @@ function createRouterCore(config: RouterConfig) {
       if (command === "list_active_turns") return await readActiveTurns(args, workspace, { fleet, self, machine, native: local ? () => native(command, args, options) : null, here: !elsewhere(workspace) });
       if (machine && machine === self && (STORAGE.has(command) || command === "list_workspaces" || command === "workspaces_startup" || command === "set_provider_consent")) {
         if (STORAGE.has(command) && !hasHere(workspace)) throw missing(machine);
-        return await native(command, fleet.argsFor(machine, args), withoutHeader(options, "x-terminus-machine"));
+        const value = await native(command, fleet.argsFor(machine, args), withoutHeader(options, "x-terminus-machine"));
+        if (scopedLocal && LISTING.has(command) && value && typeof value === "object") {
+          const row = value as { workspaces?: { id?: unknown }[]; active?: unknown };
+          const workspaces = Array.isArray(row.workspaces)
+            ? row.workspaces.filter((w) => typeof w?.id === "string" && scopedLocal(w.id))
+            : undefined;
+          const activeUpdate = "active" in row
+            ? { active: typeof row.active === "string" && scopedLocal(row.active) ? row.active : null }
+            : {};
+          return { ...row, ...(workspaces !== undefined ? { workspaces } : {}), ...activeUpdate };
+        }
+        return value;
       }
       // Elegida esta computadora para algo nuevo: se crea aquí aunque el workspace viva en otra.
       if (local && machine && machine === self && (CREATE.has(command) || command === "get_project_directory")) {

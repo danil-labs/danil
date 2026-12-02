@@ -47,6 +47,7 @@ import { type ThreadSearchTarget } from "../../../features/chat/src/screens/Thre
 import TranscriptSource from "../../../features/chat/src/screens/TranscriptSource";
 import ArrowLeft from "lucide-solid/icons/arrow-left";
 import { Show, Suspense, type Accessor, type JSX, type Resource, type Setter, type ComponentProps, type lazy } from "solid-js";
+import { agentOrigin } from "../../../features/settings/src/index";
 
 
 /** Lo que el bloque usaba del cuerpo de App. */
@@ -67,6 +68,12 @@ export function createPanelDeChatCell(deps: PanelDeChatCellDeps) {
     const { iconoDeLaCelda, iconoDe, openProfile, visualWorkspace, claveDelHilo, esperandoAqui, proyectoDeLaCelda, clavePanel, estadoDelTrabajo, refreshWork, delegation, delegationData, delegatedRows, delegatedList, coordinatingTask, recuperable, origenArchivada, esRepositorio, encargadoDeLaCelda, bloqueoDeTraspaso, motivoDeTraspaso, identidadVisualDeLaCelda, estadoDelEncargado, cellProfile, declared, viewingProfile, lecturaDeLaCelda, preguntasDeLaCelda, vistaDeLaCelda, mensajes, historialAnteriorEnReposo, soloPorSerAnterior, seguirConElAgente } = estado;
     const ubicacion = pp.inline ? undefined : ubicacionDePanelDeChat(pp, estado);
     const inline = pp.inline ? createInlineComposer(inlineDeps, { session: () => pp.sesion ?? "", project: () => proyectoDeLaCelda()?.id ?? pp.proyecto ?? "", msgs: mensajes }) : null;
+    const isWorkspaceAgent = () => {
+      const info = declared();
+      if (info) return agentOrigin(info) === "workspace";
+      return !proyectoDeLaCelda()?.id;
+    };
+    const folderLocked = () => Boolean(encargadoDeLaCelda()) && !isWorkspaceAgent();
     const chatElement = (
     <FileBytesSource.Provider value={chatFileBytes(() => pp.proyecto, () => pp.sesion)}>
     <Chat
@@ -216,9 +223,9 @@ export function createPanelDeChatCell(deps: PanelDeChatCellDeps) {
         proyecto={
           <Show
             when={!workspaceProjectFor(pp.sesion)}
-            fallback={<SelectorDeProyecto nueva={!pp.sesion} locked={!!encargadoDeLaCelda()} projectMode />}
+            fallback={<SelectorDeProyecto nueva={!pp.sesion} locked={folderLocked()} projectMode />}
           >
-            <SelectorDeProyecto nueva={!pp.sesion} locked={!!encargadoDeLaCelda()} branch={
+            <SelectorDeProyecto nueva={!pp.sesion} locked={folderLocked()} branch={
               /* Apagada no contesta sus ramas: la tarea sale de la rama por defecto. */
               <Show when={!pp.sesion && esRepositorio() && draftMachineOn() !== false}>
                 <BaseBranchPicker
@@ -316,6 +323,7 @@ export function createPanelDeChatCell(deps: PanelDeChatCellDeps) {
         onInput={inline ? inline.setInput : setInput}
         onSend={inline ? inline.mandar : mandar} renderAvatar={renderAvatar} renderPdf={renderPdf} createFreeRouterConsent={createFreeRouterConsent} machineOf={machineOf}
         workspaceId={resolveActivePlatformContext(visualWorkspace, activeWorkspaceContext() ?? displayWorkspaceContext()).workspaceId}
+        contextId={resolveActivePlatformContext(visualWorkspace, activeWorkspaceContext() ?? displayWorkspaceContext()).contextId}
         onRespuestaRapida={inline ? inline.mandarTexto : mandarTexto}
         visualScope={JSON.stringify([visualWorkspace, pp.proyecto ?? "", pp.sesion])}
         readVisual={(file) => readChatVisual({ workspace: visualWorkspace, project: pp.proyecto ?? "", session: pp.sesion ?? "", machine: machineOf(pp.sesion) }, file)}

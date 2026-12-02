@@ -108,7 +108,8 @@ export function createContextRouter(config: ContextRouterConfig, createRouterCor
       const rows = await Promise.all([legacy.handle(command, args, clean).catch(() => []), ...ids.map(async context => attention.project(await core(context).handle(command, args, clean).catch(() => attention.cached(context)), context))]);
       return rows.flat();
     }
-    const router = !explicit && (command === "list_workspaces" || command === "workspaces_startup" || command === "service_poll" && config.native !== null) ? legacy : core(selected);
+    const explicitMachine = Boolean(headers.get("x-terminus-machine"));
+    const router = !explicit && (((command === "list_workspaces" || command === "workspaces_startup") && !explicitMachine) || command === "service_poll" && config.native !== null) ? legacy : core(selected);
     const selectedWorkspace = selected && selectedWorkspaces.get(selected);
     if (selectedWorkspace && !headers.has("x-terminus-workspace") && !["set_active_workspace", "list_workspaces", "workspaces_startup"].includes(command)) {
       headers.set("x-terminus-workspace", selectedWorkspace); clean = { ...clean, headers: Object.fromEntries(headers) };

@@ -9,17 +9,21 @@ mod engine_session;
 mod families;
 mod login_browser;
 pub(crate) mod pkce;
+pub(crate) mod plugin_proxy;
 pub(crate) mod session;
+pub(crate) mod sse;
 #[cfg(test)]
 mod tests;
+
+pub(super) use sse::SseManager;
 
 use serde_json::{json, Value};
 #[cfg(test)]
 use session::Desk;
 use session::{Fail, Stored, Vault};
-use std::sync::OnceLock;
+use std::sync::{Arc, OnceLock};
 use std::time::{Duration, Instant};
-use tauri::Emitter;
+use tauri::{Emitter, Manager};
 
 /// La única puerta: el borde `/v1`.
 const EDGE: &str = "https://edge.danil.ai";
@@ -391,6 +395,9 @@ pub(super) fn danil_sign_out(
     family: Option<String>,
     context: Option<String>,
 ) -> Result<Value, Value> {
+    if let Some(mgr) = app.try_state::<sse::SseManager>() {
+        mgr.cancel_all();
+    }
     if let engine_session::Owner::Engine(engine) = owner_ready(&app)? {
         let value = engine_session::sign_out(&engine, family.as_deref(), context.as_deref())?;
         announce(&app, &value);
@@ -410,6 +417,77 @@ pub(super) fn danil_sign_out(
     Ok(value)
 }
 
+struct BoundedLenWriter {
+    len: usize,
+    limit: usize,
+}
+
+impl std::io::Write for BoundedLenWriter {
+    fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+        self.len = self.len.saturating_add(buf.len());
+        if self.len > self.limit {
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::InvalidInput,
+                "payload_too_large",
+            ));
+        }
+        Ok(buf.len())
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+
+pub(super) fn validate_edge_fetch(
+    method: &str,
+    path: &str,
+    body: Option<&Value>,
+    idempotency_key: Option<String>,
+    context: Option<&str>,
+    workspace_id: Option<&str>,
+) -> Result<(String, String), Value> {
+    let method = method.to_ascii_uppercase();
+    if !session::allowed(&method, path) {
+        return Err(coded("invalid_request"));
+    }
+    let is_plugin_proxy = plugin_proxy::is_plugin_proxy_path(path);
+    if is_plugin_proxy {
+        if !context.is_some_and(session::opaque_id) {
+            return Err(coded("invalid_request"));
+        }
+        if (method == "GET" || method == "DELETE") && body.is_some() {
+            return Err(coded("invalid_request"));
+        }
+        if let Some(value) = body {
+            let mut counter = BoundedLenWriter {
+                len: 0,
+                limit: session::MAX_BODY as usize,
+            };
+            if serde_json::to_writer(&mut counter, value).is_err() {
+                if counter.len > counter.limit {
+                    return Err(coded("payload_too_large"));
+                }
+                return Err(coded("invalid_request"));
+            }
+        }
+    }
+    if let Some(ws) = workspace_id {
+        if !is_plugin_proxy || !session::numeric_id(ws) {
+            return Err(coded("invalid_request"));
+        }
+    }
+    let key = match idempotency_key {
+        Some(k) if (1..=128).contains(&k.len()) && k.bytes().all(|b| b.is_ascii_graphic()) => k,
+        Some(_) => return Err(coded("invalid_request")),
+        None if session::requires_caller_key(&method, path) => {
+            return Err(coded("invalid_request"))
+        }
+        None => pkce::random(18).ok_or_else(|| coded("unavailable"))?,
+    };
+    Ok((method, key))
+}
+
 /// Una llamada al borde con el Bearer de Desk, solo a la lista cerrada de
 /// `session::allowed`. Contesta `{status, body, location?, idempotency_key,
 /// retry_after_ms?}` con el status del borde tal cual: un 404 o un 501 no es un
@@ -423,19 +501,16 @@ pub(super) fn danil_edge_fetch(
     body: Option<Value>,
     idempotency_key: Option<String>,
     context: Option<String>,
+    workspace_id: Option<String>,
 ) -> Result<Value, Value> {
-    let method = method.to_ascii_uppercase();
-    if !session::allowed(&method, &path) {
-        return Err(coded("invalid_request"));
-    }
-    let key = match idempotency_key {
-        Some(k) if (1..=128).contains(&k.len()) && k.bytes().all(|b| b.is_ascii_graphic()) => k,
-        Some(_) => return Err(coded("invalid_request")),
-        None if session::requires_caller_key(&method, &path) => {
-            return Err(coded("invalid_request"))
-        }
-        None => pkce::random(18).ok_or_else(|| coded("unavailable"))?,
-    };
+    let (method, key) = validate_edge_fetch(
+        &method,
+        &path,
+        body.as_ref(),
+        idempotency_key,
+        context.as_deref(),
+        workspace_id.as_deref(),
+    )?;
     if let engine_session::Owner::Engine(engine) = owner_ready(&app)? {
         return engine_session::fetch(
             &engine,
@@ -444,12 +519,112 @@ pub(super) fn danil_edge_fetch(
             body.as_ref(),
             &key,
             context.as_deref(),
+            workspace_id.as_deref(),
         );
     }
     desk(&app)
-        .fetch(&method, &path, body.as_ref(), &key, context.as_deref())
+        .fetch_with_workspace(
+            &method,
+            &path,
+            body.as_ref(),
+            &key,
+            context.as_deref(),
+            workspace_id.as_deref(),
+        )
         .map(|reply| edge_reply(&method, &reply, &key))
         .map_err(|fail| error(&fail))
+}
+
+pub(super) fn validate_sse_open(
+    context: &str,
+    workspace_id: Option<&str>,
+    channel_id: Option<&str>,
+    last_event_id: Option<&str>,
+) -> Result<(), Value> {
+    if !session::opaque_id(context) {
+        return Err(coded("invalid_request"));
+    }
+    if workspace_id.is_some_and(|ws| !session::numeric_id(ws)) {
+        return Err(coded("invalid_request"));
+    }
+    if channel_id.is_some_and(|ch| !session::opaque_id(ch)) {
+        return Err(coded("invalid_request"));
+    }
+    if last_event_id.is_some_and(|id| !plugin_proxy::valid_last_event_id(id)) {
+        return Err(coded("invalid_request"));
+    }
+    Ok(())
+}
+
+pub(super) fn validate_sse_close(subscription_id: Option<&str>) -> Result<(), Value> {
+    if subscription_id.is_some_and(|id| !session::opaque_id(id)) {
+        return Err(coded("invalid_request"));
+    }
+    Ok(())
+}
+
+/// Abre o reemplaza la suscripción SSE de mensajería para el plugin de Desk.
+/// Nunca devuelve tokens a la webview; los marcos llegan por `"person-session-sse"`.
+#[tauri::command(async)]
+pub(super) fn danil_plugin_sse_open(
+    app: tauri::AppHandle,
+    context: String,
+    workspace_id: Option<String>,
+    channel_id: Option<String>,
+    last_event_id: Option<String>,
+) -> Result<Value, Value> {
+    validate_sse_open(
+        &context,
+        workspace_id.as_deref(),
+        channel_id.as_deref(),
+        last_event_id.as_deref(),
+    )?;
+    if let engine_session::Owner::Engine(engine) = owner_ready(&app)? {
+        return engine_session::sse_open(
+            &engine,
+            &context,
+            workspace_id.as_deref(),
+            channel_id.as_deref(),
+            last_event_id.as_deref(),
+        );
+    }
+    let d = desk(&app);
+    let target = d.desk_for_context(&context).map_err(|fail| error(&fail))?;
+    let mgr = app
+        .try_state::<sse::SseManager>()
+        .ok_or_else(|| coded("unavailable"))?;
+    let emit_app = app.clone();
+    let emit: Arc<dyn Fn(Value) + Send + Sync> = Arc::new(move |payload| {
+        let _ = emit_app.emit("person-session-sse", payload);
+    });
+    let subscription_id = mgr.open(
+        sse::OpenRequest {
+            context,
+            workspace_id,
+            channel_id,
+            last_event_id,
+        },
+        sse::DeskTokenSource::new(d.edge().to_owned(), target),
+        emit,
+        sse::SseConfig::default(),
+    )?;
+    Ok(json!({ "subscriptionId": subscription_id }))
+}
+
+/// Cierra la suscripción SSE activa del plugin de Desk.
+#[tauri::command(async)]
+pub(super) fn danil_plugin_sse_close(
+    app: tauri::AppHandle,
+    subscription_id: Option<String>,
+) -> Result<Value, Value> {
+    validate_sse_close(subscription_id.as_deref())?;
+    if let engine_session::Owner::Engine(engine) = owner_ready(&app)? {
+        return engine_session::sse_close(&engine, subscription_id.as_deref());
+    }
+    let closed = app
+        .try_state::<sse::SseManager>()
+        .is_some_and(|mgr| mgr.close(subscription_id.as_deref()));
+    Ok(json!({ "closed": closed }))
 }
 
 #[cfg(test)]

@@ -40,6 +40,8 @@ export function RegistroDeTrabajo(props: {
   onVerCambios?: () => void;
   /** Identificador numérico de workspace de plataforma para tarjetas MCP. */
   workspaceId?: string | null;
+  /** Contexto de sesión de plataforma para tarjetas MCP en Desk. */
+  contextId?: string | null;
 }) {
   const panelId = createUniqueId();
   // Sin contar los pasos con error: fallar y reintentar es normal en un turno
@@ -160,7 +162,7 @@ export function RegistroDeTrabajo(props: {
       <Index each={todos()}>
         {(step) => (
           <Show when={!step().corriendo && !isInteractiveMcpApp(step().mcpApp) ? step().mcpApp : undefined}>
-            {(call) => <McpAppView call={call()} workspaceId={props.workspaceId} />}
+            {(call) => <McpAppView call={call()} workspaceId={props.workspaceId} contextId={props.contextId} />}
           </Show>
         )}
       </Index>
@@ -173,7 +175,7 @@ export function RegistroDeTrabajo(props: {
       <Index each={todos()}>
         {(step) => (
           <Show when={!step().corriendo && isInteractiveMcpApp(step().mcpApp) ? step().mcpApp : undefined}>
-            {(call) => <McpAppView call={call()} workspaceId={props.workspaceId} />}
+            {(call) => <McpAppView call={call()} workspaceId={props.workspaceId} contextId={props.contextId} />}
           </Show>
         )}
       </Index>

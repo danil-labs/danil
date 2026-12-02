@@ -2,6 +2,7 @@ import { For, Show } from "solid-js";
 import { t } from "../../../ui/src/lib/i18n";
 import { Button } from "../../../ui/src/Button";
 import {
+  readBootAgentsCount,
   readBootProjectsCount,
   readBootRailCollapsed,
   readBootWorkspaceGroups,
@@ -70,6 +71,7 @@ export function SessionLoading(props: { onSignOut?: () => void; minimal?: boolea
   const saved = readSavedSidebarState();
   const savedWorkspaceGroups = readBootWorkspaceGroups();
   const savedCollapsed = readBootRailCollapsed();
+  const savedAgentsCount = readBootAgentsCount();
   const savedProjectsCount = readBootProjectsCount();
 
   return (
@@ -241,10 +243,21 @@ export function SessionLoading(props: { onSignOut?: () => void; minimal?: boolea
                 <div class="flex h-8 items-center justify-between pl-3.5 pr-3 text-ui font-medium text-neutral-500">
                   <span class="flex min-w-0 items-center gap-1 px-1">
                     <span class="truncate">{t("shell.agent_dock.team")}</span>
-                    <StaticIcon size={14} d={savedCollapsed.agents ? "m9 18 6-6-6-6" : "m6 9 6 6 6-6"} />
+                    <StaticIcon size={14} d="m9 18 6-6-6-6" />
                   </span>
-                  <span class="grid size-6 shrink-0 place-items-center">
-                    <StaticIcon size={16} d={["M5 12h14", "M12 5v14"]} />
+                  <span class="flex shrink-0 items-center gap-1">
+                    <Show when={savedAgentsCount > 0}>
+                      <span class="flex shrink-0 items-center" aria-hidden="true">
+                        <For each={Array.from({ length: savedAgentsCount })}>
+                          {() => (
+                            <span class="-ml-1.5 size-6 shrink-0 rounded-full border border-surface bg-neutral-200/70 first:ml-0 motion-safe:animate-skeleton" />
+                          )}
+                        </For>
+                      </span>
+                    </Show>
+                    <span class="grid size-6 shrink-0 place-items-center">
+                      <StaticIcon size={16} d={["M5 12h14", "M12 5v14"]} />
+                    </span>
                   </span>
                 </div>
               </div>

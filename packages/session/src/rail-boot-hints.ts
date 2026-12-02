@@ -1,8 +1,10 @@
 export const BOOT_WORKSPACES_KEY = "harness.layout.rail.workspaces";
 export const BOOT_PROJECTS_KEY = "harness.layout.rail.projects";
+export const BOOT_AGENTS_KEY = "harness.layout.rail.agents";
 export const BOOT_RAIL_LAYOUT_KEY = "harness.layout.sidebar.rail.layout";
 
 const MAX_BOOT_SLOTS = 12;
+const MAX_AGENT_PILLS = 4;
 
 function clampCount(value: unknown, max: number = MAX_BOOT_SLOTS): number {
   if (typeof value !== "number" || !Number.isFinite(value)) return 0;
@@ -70,15 +72,15 @@ export function writeBootWorkspaceGroups(groupSizes: readonly number[]): void {
   writeJson(BOOT_WORKSPACES_KEY, sanitizeGroupSizes(groupSizes));
 }
 
-type StoredProjectsHint = {
+type StoredWorkspaceCountHint = {
   last?: number;
   byWorkspace?: Record<string, number>;
 };
 
-function readStoredProjectsHint(): StoredProjectsHint {
-  const raw = readJson(BOOT_PROJECTS_KEY);
+function readStoredWorkspaceCountHint(key: string, maxCount: number): StoredWorkspaceCountHint {
+  const raw = readJson(key);
   if (typeof raw === "number") {
-    const last = clampCount(raw);
+    const last = clampCount(raw, maxCount);
     return { last, byWorkspace: {} };
   }
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return {};
@@ -86,41 +88,59 @@ function readStoredProjectsHint(): StoredProjectsHint {
   const byWorkspace: Record<string, number> = {};
   if (obj.byWorkspace && typeof obj.byWorkspace === "object" && !Array.isArray(obj.byWorkspace)) {
     for (const [k, v] of Object.entries(obj.byWorkspace as Record<string, unknown>)) {
-      if (k) byWorkspace[k] = clampCount(v);
+      if (k) byWorkspace[k] = clampCount(v, maxCount);
     }
   }
-  const last = typeof obj.last === "number" ? clampCount(obj.last) : undefined;
+  const last = typeof obj.last === "number" ? clampCount(obj.last, maxCount) : undefined;
   return { ...(last !== undefined ? { last } : {}), byWorkspace };
 }
 
-/** Reads expected Proyecto row count so initial render can reserve exact vertical space. */
-export function readBootProjectsCount(workspaceId?: string | null): number {
-  const hint = readStoredProjectsHint();
+function readBootWorkspaceCount(key: string, maxCount: number, workspaceId?: string | null): number {
+  const hint = readStoredWorkspaceCountHint(key, maxCount);
   if (workspaceId && hint.byWorkspace && workspaceId in hint.byWorkspace) {
-    return clampCount(hint.byWorkspace[workspaceId]);
+    return clampCount(hint.byWorkspace[workspaceId], maxCount);
   }
   if (!workspaceId && hint.last !== undefined) {
-    return clampCount(hint.last);
+    return clampCount(hint.last, maxCount);
   }
   return 0;
 }
 
-/** Persists Proyecto count for a workspace and updates the last-seen count for early boot. */
-export function writeBootProjectsCount(workspaceId: string, count: number): void {
+function writeBootWorkspaceCount(key: string, maxCount: number, workspaceId: string, count: number): void {
   if (!workspaceId) return;
-  const clamped = clampCount(count);
-  const hint = readStoredProjectsHint();
-  const next: StoredProjectsHint = {
+  const clamped = clampCount(count, maxCount);
+  const hint = readStoredWorkspaceCountHint(key, maxCount);
+  const next: StoredWorkspaceCountHint = {
     last: clamped,
     byWorkspace: {
       ...(hint.byWorkspace ?? {}),
       [workspaceId]: clamped,
     },
   };
-  writeJson(BOOT_PROJECTS_KEY, next);
+  writeJson(key, next);
 }
 
-/** Reads initial rail section collapsed flags matching CORE_RAIL_SECTIONS defaults. */
+/** Reads expected Proyecto row count so initial render can reserve exact vertical space. */
+export function readBootProjectsCount(workspaceId?: string | null): number {
+  return readBootWorkspaceCount(BOOT_PROJECTS_KEY, MAX_BOOT_SLOTS, workspaceId);
+}
+
+/** Persists Proyecto count for a workspace and updates the last-seen count for early boot. */
+export function writeBootProjectsCount(workspaceId: string, count: number): void {
+  writeBootWorkspaceCount(BOOT_PROJECTS_KEY, MAX_BOOT_SLOTS, workspaceId, count);
+}
+
+/** Reads expected collapsed Danil Bots avatar count so initial render can show skeleton pills. */
+export function readBootAgentsCount(workspaceId?: string | null): number {
+  return readBootWorkspaceCount(BOOT_AGENTS_KEY, MAX_AGENT_PILLS, workspaceId);
+}
+
+/** Persists collapsed Danil Bots avatar count for a workspace and updates early boot hint. */
+export function writeBootAgentsCount(workspaceId: string, count: number): void {
+  writeBootWorkspaceCount(BOOT_AGENTS_KEY, MAX_AGENT_PILLS, workspaceId, count);
+}
+
+/** Reads initial rail section collapsed flags matching CORE_RAIL_SECTIONS defaults (agents always collapsed on boot). */
 export function readBootRailCollapsed(): { agents: boolean; projects: boolean; tasks: boolean } {
   const raw = readJson(BOOT_RAIL_LAYOUT_KEY);
   const collapsed =
@@ -128,7 +148,7 @@ export function readBootRailCollapsed(): { agents: boolean; projects: boolean; t
       ? ((raw as Record<string, unknown>).collapsed as Record<string, unknown>)
       : {};
   return {
-    agents: typeof collapsed.agents === "boolean" ? collapsed.agents : true,
+    agents: true,
     projects: typeof collapsed.projects === "boolean" ? collapsed.projects : true,
     tasks: typeof collapsed.tasks === "boolean" ? collapsed.tasks : false,
   };
