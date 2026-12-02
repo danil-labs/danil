@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { type AddedRecord, type AddedScope, createAddedSync, outcomeOf, parsePreferences, type PreferencesReply, seedOf } from '../../../../packages/shell/src/shell/workspace-added-sync.ts';
+import { type AddedRecord, type AddedScope, createAddedSync, outcomeOf, type PreferencesReply, parsePreferences, seedOf } from '../../../../packages/shell/src/shell/workspace-added-sync.ts';
 
 const ID = /^[A-Za-z0-9_-]{1,128}$/;
 
@@ -314,3 +314,82 @@ test('regression (web): with the route at 404 and the rail list as evidence, the
   assert.equal(empty.records.get('user_1:org_A')?.local ?? null, null, 'without any evidence no empty list is kept');
   assert.equal(empty.sync.added(), null, 'so the rail keeps showing them');
 });
+
+/** Como `device`, pero guarda la espera de cada reintento. */
+function timedDevice(transport: Parameters<typeof createAddedSync>[0]['transport'], w: World) {
+  const records = new Map<string, AddedRecord>();
+  const waits: { run: () => void; ms: number }[] = [];
+  const sync = createAddedSync({
+    transport,
+    store: { read: (k) => structuredClone(records.get(k) ?? null), write: (k, r) => void records.set(k, structuredClone(r)) },
+    scope: () => w.scope,
+    available: () => w.available,
+    shown: () => w.shown,
+    hidden: () => w.hidden,
+    onChange: () => {},
+    schedule: (run, ms) => void waits.push({ run, ms }),
+  });
+  return { sync, records, waits };
+}
+
+test('failures back off 30 s → 60 s → 120 s … up to 5 min, and a success starts over at 30 s', async () => {
+  const svc = service({ down: 503 });
+  const d = timedDevice(svc.transport, world());
+  await d.sync.sync();
+  for (let i = 0; i < 6; i++) {
+    const next = d.waits.shift();
+    assert.ok(next, `retry ${i + 1} scheduled`);
+    next.run();
+    await d.sync.sync();
+  }
+  assert.deepEqual(d.waits.map((w) => w.ms), [300_000], 'the seventh wait stays at the ceiling');
+  svc.up();
+  d.waits.shift()?.run();
+  await d.sync.sync();
+  assert.equal(d.waits.length, 0, 'a success schedules nothing');
+  const svc2 = service({ down: 503 });
+  const again = timedDevice(svc2.transport, world());
+  const seen: number[] = [];
+  await again.sync.sync();
+  seen.push(again.waits[0].ms);
+  again.waits.shift()?.run();
+  await again.sync.sync();
+  seen.push(again.waits[0].ms);
+  again.waits.shift()?.run();
+  await again.sync.sync();
+  seen.push(again.waits[0].ms);
+  assert.deepEqual(seen, [30_000, 60_000, 120_000]);
+  // Un cambio de la persona vuelve a empezar la espera.
+  const svc3 = service({ down: 503 });
+  const reset = timedDevice(svc3.transport, world());
+  await reset.sync.sync();
+  reset.waits.shift()?.run();
+  await reset.sync.sync();
+  assert.equal(reset.waits[0].ms, 60_000);
+  reset.sync.add('labs');
+  await reset.sync.sync();
+  reset.waits.shift()?.run();
+  await reset.sync.sync();
+  assert.equal(reset.waits.at(-1)?.ms, 30_000, 'add/remove resets the attempts');
+});
+
+for (const reply of [{ status: 403, body: { code: 'workspace_selection_required' } }, { status: 404, body: { code: 'no_workspace_access' } }]) {
+  test(`an organization without workspaces answering ${reply.status} ${reply.body.code} settles locally and does not poll`, async () => {
+    let gets = 0;
+    const transport = {
+      get: async () => { gets++; return reply; },
+      put: async () => reply,
+      remove: async () => reply,
+      seed: async () => reply,
+    };
+    const d = timedDevice(transport, world({ available: [] }));
+    await d.sync.sync();
+    assert.equal(d.sync.settled(), true);
+    assert.equal(d.waits.length, 0, 'no retry is scheduled');
+    assert.equal(gets, 1);
+    // Sin fuente asentada (aún no se sabe si hay workspaces) sí se reintenta.
+    const unsettled = timedDevice(transport, world({ available: null }));
+    await unsettled.sync.sync();
+    assert.equal(unsettled.waits.length, 1);
+  });
+}
