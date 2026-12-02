@@ -32,6 +32,7 @@ export default function PluginFrame(props: {
   title: string;
   url: string;
   navigation?: PluginNavigation;
+  contextId?: string | null;
   workspaceId?: string | null;
   orgId?: string | null;
   onBadge?: (count: number) => void;
@@ -45,7 +46,7 @@ export default function PluginFrame(props: {
   const [ready, setReady] = createSignal(false);
   const targetOrigin = createMemo(() => originOf(props.url));
   const initialSrc = untrack(() => buildPluginUrl(props.url, props.navigation));
-  const pendingRequests = new AbortController();
+  let pendingRequests = new AbortController();
 
   const postToFrame = (payload: unknown) => {
     const origin = targetOrigin();
@@ -104,6 +105,7 @@ export default function PluginFrame(props: {
 
   const handleHttpRpc = async (id: unknown, rawParams: unknown) => {
     const params = (rawParams && typeof rawParams === "object" ? rawParams : {}) as Record<string, unknown>;
+    const controller = pendingRequests;
     try {
       const result = await executePluginProxyHttp({
         method: typeof params.method === "string" ? params.method : "GET",
@@ -113,12 +115,14 @@ export default function PluginFrame(props: {
             ? (params.headers as Record<string, string>)
             : undefined,
         body: params.body,
+        context: props.contextId,
         workspaceId: props.workspaceId,
-        signal: pendingRequests.signal,
+        signal: controller.signal,
       });
+      if (controller.signal.aborted) return;
       postToFrame({ jsonrpc: "2.0", id, result });
     } catch (error) {
-      if (pendingRequests.signal.aborted) return;
+      if (controller.signal.aborted) return;
       postToFrame({
         jsonrpc: "2.0",
         id,
@@ -131,7 +135,15 @@ export default function PluginFrame(props: {
   };
 
   createEffect(
-    on([ready, () => props.workspaceId, () => props.orgId], ([isReady]) => {
+    on([() => props.contextId, () => props.orgId, () => props.workspaceId], () => {
+      const controller = new AbortController();
+      pendingRequests = controller;
+      onCleanup(() => controller.abort());
+    }),
+  );
+
+  createEffect(
+    on([ready, () => props.contextId, () => props.workspaceId, () => props.orgId], ([isReady]) => {
       if (!isReady) return;
       sendContext();
       if (props.pluginId !== "messaging") return;

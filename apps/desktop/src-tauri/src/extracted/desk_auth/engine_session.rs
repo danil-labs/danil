@@ -5,6 +5,7 @@
 use serde_json::{json, Value};
 
 pub(crate) const FEATURE: &str = "person_session_v1";
+pub(crate) const PLUGIN_PROXY_FEATURE: &str = "person_session_plugin_proxy_v1";
 const STATUS: &str = "person_session_status";
 const LOGIN: &str = "person_session_login";
 const LOGIN_COMPLETE: &str = "person_session_login_complete";
@@ -50,10 +51,14 @@ pub(crate) fn resolve<E: Engine>(attached: bool, engine: Option<E>) -> Resolved<
     }
 }
 
-fn announces(features: &Value) -> bool {
+fn announces_feature(features: &Value, name: &str) -> bool {
     features
         .as_array()
-        .is_some_and(|list| list.iter().any(|f| f.as_str() == Some(FEATURE)))
+        .is_some_and(|list| list.iter().any(|f| f.as_str() == Some(name)))
+}
+
+fn announces(features: &Value) -> bool {
+    announces_feature(features, FEATURE)
 }
 
 fn coded(code: &str) -> Value {
@@ -123,14 +128,27 @@ pub(crate) fn fetch<E: Engine>(
     body: Option<&Value>,
     key: &str,
     context: Option<&str>,
+    workspace_id: Option<&str>,
 ) -> Result<Value, Value> {
     if (method, path) == ("POST", SELECT_PATH) {
         return select(engine, body, key, context);
     }
-    let mut reply = engine.call(
-        FETCH,
-        json!({ "method": method, "path": path, "body": body, "idempotencyKey": key, "context": context }),
-    )?;
+    if (super::plugin_proxy::is_plugin_proxy_path(path) || workspace_id.is_some())
+        && !announces_feature(&engine.features(), PLUGIN_PROXY_FEATURE)
+    {
+        return Err(coded("not_available_yet"));
+    }
+    let mut args = json!({
+        "method": method,
+        "path": path,
+        "body": body,
+        "idempotencyKey": key,
+        "context": context
+    });
+    if let Some(ws) = workspace_id {
+        args["workspaceId"] = json!(ws);
+    }
+    let mut reply = engine.call(FETCH, args)?;
     if !reply.get("status").is_some_and(Value::is_u64) {
         return Err(coded("unavailable"));
     }
@@ -335,6 +353,7 @@ mod tests {
             Some(&body),
             "k-1",
             Some("ctx-1"),
+            None,
         )
         .unwrap();
         assert_eq!(
@@ -348,7 +367,11 @@ mod tests {
                 json!({"method": "POST", "path": "/v1/workspaces", "body": body, "idempotencyKey": "k-1", "context": "ctx-1"})
             )
         );
-        let get = fetch(&&e, "GET", "/v1/machines", None, "k-2", None).unwrap();
+        assert!(
+            e.calls.borrow()[0].1.get("workspaceId").is_none(),
+            "workspaceId se omite cuando es None"
+        );
+        let get = fetch(&&e, "GET", "/v1/machines", None, "k-2", None, None).unwrap();
         assert!(get.get("idempotency_key").is_none());
         assert!(get.get("idempotencyKey").is_none());
     }
@@ -359,7 +382,16 @@ mod tests {
             Ok(json!({"default_context": "ctx-2"}))
         });
         let body = json!({"organization_id": "org_personal"});
-        let reply = fetch(&&e, "POST", SELECT_PATH, Some(&body), "k-1", Some("ctx-1")).unwrap();
+        let reply = fetch(
+            &&e,
+            "POST",
+            SELECT_PATH,
+            Some(&body),
+            "k-1",
+            Some("ctx-1"),
+            None,
+        )
+        .unwrap();
         assert_eq!(
             reply,
             json!({"status": 200, "body": {"default_context": "ctx-2"}, "idempotency_key": "k-1"})
@@ -371,7 +403,16 @@ mod tests {
                 json!({"organizationId": "org_personal", "context": "ctx-1"})
             )
         );
-        let empty = fetch(&&e, "POST", SELECT_PATH, Some(&json!({})), "k-2", None).unwrap();
+        let empty = fetch(
+            &&e,
+            "POST",
+            SELECT_PATH,
+            Some(&json!({})),
+            "k-2",
+            None,
+            None,
+        )
+        .unwrap();
         assert_eq!(empty["status"], 400);
         assert_eq!(e.calls.borrow().len(), 1);
     }
@@ -380,15 +421,63 @@ mod tests {
     fn una_respuesta_sin_status_o_un_fallo_del_motor_es_un_error() {
         let odd = fake(json!([FEATURE]), |_, _| Ok(json!({"body": {}})));
         assert_eq!(
-            fetch(&&odd, "GET", "/v1/machines", None, "k", None).unwrap_err()["detail"],
+            fetch(&&odd, "GET", "/v1/machines", None, "k", None, None).unwrap_err()["detail"],
             "unavailable"
         );
         let down = fake(json!([FEATURE]), |_, _| {
             Err(json!({"detail": "no_session"}))
         });
         assert_eq!(
-            fetch(&&down, "GET", "/v1/machines", None, "k", None).unwrap_err()["detail"],
+            fetch(&&down, "GET", "/v1/machines", None, "k", None, None).unwrap_err()["detail"],
             "no_session"
         );
+    }
+
+    #[test]
+    fn motor_sin_rasgo_plugin_proxy_rechaza_sin_llamar_y_sin_workspace_null() {
+        let legacy = fake(json!([FEATURE]), |_, _| {
+            Ok(json!({"status": 200, "body": {"items": []}}))
+        });
+        let err = fetch(
+            &&legacy,
+            "GET",
+            "/v1/connectors/catalog",
+            None,
+            "k-1",
+            Some("ctx_1"),
+            Some("42"),
+        )
+        .unwrap_err();
+        assert_eq!(err["detail"], "not_available_yet");
+        assert!(legacy.calls.borrow().is_empty());
+
+        let modern = fake(json!([FEATURE, PLUGIN_PROXY_FEATURE]), |_, _| {
+            Ok(json!({"status": 200, "body": {"items": []}}))
+        });
+        let ok_without_ws = fetch(
+            &&modern,
+            "GET",
+            "/v1/connectors/catalog",
+            None,
+            "k-2",
+            Some("ctx_1"),
+            None,
+        )
+        .unwrap();
+        assert_eq!(ok_without_ws["status"], 200);
+        assert!(modern.calls.borrow()[0].1.get("workspaceId").is_none());
+
+        let ok_with_ws = fetch(
+            &&modern,
+            "GET",
+            "/v1/connectors/catalog",
+            None,
+            "k-3",
+            Some("ctx_1"),
+            Some("42"),
+        )
+        .unwrap();
+        assert_eq!(ok_with_ws["status"], 200);
+        assert_eq!(modern.calls.borrow()[1].1["workspaceId"], "42");
     }
 }

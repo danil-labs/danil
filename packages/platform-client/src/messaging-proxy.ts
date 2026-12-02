@@ -10,12 +10,13 @@ import { currentEdgeOrigin, edgeFetch, platformFetch, type EdgeMethod } from "./
 import { newIdempotencyKey } from "./idempotency.ts";
 
 const ALLOWED_METHODS = new Set<EdgeMethod>(["GET", "POST", "PATCH", "PUT", "DELETE"]);
-const ALLOWED_PREFIXES = ["/v1/messaging/", "/v1/agents/", "/v1/inventory/"] as const;
-/** Conectores: lista cerrada de recursos públicos del Hub; cualquier otro (`admin`, `internal`, `billing`…) queda fuera. */
-const ALLOWED_CONNECTORS_RE = /^\/v1\/connectors\/(?:catalog|custom|installations)(?:\/.*)?$/;
-const ALLOWED_EXACT = new Set(["/v1/messaging", "/v1/agents", "/v1/inventory"]);
-// Segunda línea de defensa, sin distinguir mayúsculas: aunque la lista cerrada crezca, admin e internal nunca pasan.
-const BLOCKED_CONNECTOR_PREFIXES = ["/v1/connectors/admin", "/v1/connectors/internal"] as const;
+const ALLOWED_CONNECTOR_ROOTS = new Set(["catalog", "custom", "installations"]);
+const BLOCKED_SEGMENTS = new Set(["internal", "admin", "operator"]);
+const BLOCKED_MESSAGING_ROOTS = new Set(["events", "widget"]);
+const MAX_PATHNAME_LEN = 512;
+const MAX_SEGMENTS = 16;
+const MAX_SEGMENT_LEN = 128;
+const MAX_QUERY_LEN = 2048;
 const FORWARDED_REQUEST_HEADERS = new Set([
   "accept",
   "content-type",
@@ -24,12 +25,27 @@ const FORWARDED_REQUEST_HEADERS = new Set([
   "x-request-id",
 ]);
 const NUMERIC_WORKSPACE_RE = /^[1-9][0-9]{0,18}$/;
+const OPAQUE_ID_RE = /^[A-Za-z0-9_-]{1,128}$/;
+const IDEMPOTENCY_KEY_RE = /^[\x21-\x7e]{1,128}$/;
+const QUERY_CHAR_RE = /^[A-Za-z0-9._~=&%+,:-]$/;
+
+const DESK_ERROR_STATUS: Record<string, { status: number; title: string }> = {
+  no_session: { status: 401, title: "Authentication required" },
+  session_not_in_set: { status: 403, title: "Session context not allowed" },
+  invalid_request: { status: 400, title: "Invalid proxy request" },
+  payload_too_large: { status: 413, title: "Request payload too large" },
+  not_available_yet: { status: 501, title: "Plugin proxy not available yet" },
+  session_echo_mismatch: { status: 502, title: "Session context echo mismatch" },
+  response_too_large: { status: 502, title: "Response payload too large" },
+  unavailable: { status: 503, title: "Service temporarily unavailable" },
+};
 
 export type PluginProxyHttpRequest = {
   method?: string;
   path: string;
   headers?: Record<string, string>;
   body?: unknown;
+  context?: string | null;
   workspaceId?: string | null;
   signal?: AbortSignal;
 };
@@ -69,37 +85,118 @@ export type ConnectSessionState = {
   error_message?: string | null;
 };
 
+function hexVal(code: number): number {
+  if (code >= 0x30 && code <= 0x39) return code - 0x30;
+  if (code >= 0x61 && code <= 0x66) return code - 0x61 + 10;
+  if (code >= 0x41 && code <= 0x46) return code - 0x41 + 10;
+  return -1;
+}
+
+function decodeSegmentOnce(segment: string): string | null {
+  if (segment.length < 1 || segment.length > MAX_SEGMENT_LEN || segment === "." || segment === "..") {
+    return null;
+  }
+  if (!segment.includes("%")) return segment;
+  let decoded = "";
+  for (let i = 0; i < segment.length; ) {
+    const ch = segment.charCodeAt(i);
+    if (ch === 0x25) {
+      if (i + 2 >= segment.length) return null;
+      const hi = hexVal(segment.charCodeAt(i + 1));
+      const lo = hexVal(segment.charCodeAt(i + 2));
+      if (hi < 0 || lo < 0) return null;
+      const byte = (hi << 4) | lo;
+      if (
+        byte <= 0x1f ||
+        byte === 0x7f ||
+        byte === 0x25 ||
+        byte === 0x2f ||
+        byte === 0x5c ||
+        byte === 0x3f ||
+        byte === 0x23
+      ) {
+        return null;
+      }
+      decoded += String.fromCharCode(byte);
+      i += 3;
+    } else {
+      decoded += segment[i];
+      i += 1;
+    }
+  }
+  if (decoded === "." || decoded === "..") return null;
+  return decoded;
+}
+
+function isValidQuery(query: string): boolean {
+  if (query.length < 1 || query.length > MAX_QUERY_LEN) return false;
+  for (let i = 0; i < query.length; ) {
+    const ch = query[i];
+    if (ch === "%") {
+      if (i + 2 >= query.length) return false;
+      const hi = hexVal(query.charCodeAt(i + 1));
+      const lo = hexVal(query.charCodeAt(i + 2));
+      if (hi < 0 || lo < 0) return false;
+      const byte = (hi << 4) | lo;
+      if (byte === 0x00 || byte === 0x0a || byte === 0x0d) return false;
+      i += 3;
+    } else if (QUERY_CHAR_RE.test(ch)) {
+      i += 1;
+    } else {
+      return false;
+    }
+  }
+  return true;
+}
+
 /** Normaliza y valida una ruta pedida por el `<iframe>` contra la allowlist estricta. */
 export function normalizePluginProxyPath(raw: string): string | null {
   if (typeof raw !== "string") return null;
   let trimmed = raw.trim();
-  if (!trimmed || /[\r\n\0]/.test(trimmed)) return null;
+  if (!trimmed) return null;
+  for (let i = 0; i < trimmed.length; i++) {
+    const code = trimmed.charCodeAt(i);
+    if (code <= 0x20 || code === 0x7f || code === 0x23 || code === 0x5c) return null;
+  }
   if (trimmed.startsWith("/api/v1/")) trimmed = trimmed.slice("/api".length);
   if (!trimmed.startsWith("/") || trimmed.startsWith("//")) return null;
 
   const queryIndex = trimmed.indexOf("?");
   const pathname = queryIndex >= 0 ? trimmed.slice(0, queryIndex) : trimmed;
-  const search = queryIndex >= 0 ? trimmed.slice(queryIndex) : "";
-  if (/%(?:2e|2f|5c)/i.test(pathname) || pathname.includes("..") || pathname.includes("\\") || pathname.includes("#")) {
-    return null;
+  const query = queryIndex >= 0 ? trimmed.slice(queryIndex + 1) : null;
+  if (pathname.length > MAX_PATHNAME_LEN) return null;
+
+  const rawSegments = pathname.slice(1).split("/");
+  if (rawSegments.length < 2 || rawSegments.length > MAX_SEGMENTS) return null;
+
+  const decodedLower: string[] = [];
+  for (const seg of rawSegments) {
+    const decoded = decodeSegmentOnce(seg);
+    if (decoded === null) return null;
+    decodedLower.push(decoded.toLowerCase());
   }
-  const canonical = new URL(pathname, "https://edge.invalid").pathname;
-  const lower = canonical.toLowerCase();
-  if (
-    BLOCKED_CONNECTOR_PREFIXES.some(
-      (blocked) => lower === blocked || lower.startsWith(`${blocked}/`),
-    )
-  ) {
+
+  if (rawSegments[0].toLowerCase() !== "v1") return null;
+  const domain = rawSegments[1].toLowerCase();
+  if (domain === "messaging") {
+    if (decodedLower.length >= 3 && BLOCKED_MESSAGING_ROOTS.has(decodedLower[2])) return null;
+  } else if (domain === "agents" || domain === "inventory") {
+    // Prefijos permitidos salvo segmentos bloqueados más abajo.
+  } else if (domain === "connectors") {
+    if (rawSegments.length < 3 || !ALLOWED_CONNECTOR_ROOTS.has(rawSegments[2].toLowerCase())) {
+      return null;
+    }
+  } else {
     return null;
   }
 
-  const allowed =
-    ALLOWED_EXACT.has(canonical) ||
-    ALLOWED_PREFIXES.some((prefix) => canonical.startsWith(prefix)) ||
-    ALLOWED_CONNECTORS_RE.test(canonical);
-  if (!allowed) return null;
+  for (let i = 2; i < decodedLower.length; i++) {
+    if (BLOCKED_SEGMENTS.has(decodedLower[i])) return null;
+  }
 
-  return `${canonical}${search}`;
+  if (query !== null && !isValidQuery(query)) return null;
+
+  return query !== null ? `${pathname}?${query}` : pathname;
 }
 
 export function normalizeProxyMethod(raw: string | undefined): EdgeMethod | null {
@@ -118,6 +215,7 @@ export function sanitizeProxyHeaders(
       const lower = key.toLowerCase();
       if (!FORWARDED_REQUEST_HEADERS.has(lower) || typeof value !== "string") continue;
       if (/[\r\n\0]/.test(value)) continue;
+      if (lower === "idempotency-key" && !IDEMPOTENCY_KEY_RE.test(value)) continue;
       out[key] = value;
     }
   }
@@ -230,14 +328,84 @@ export async function executePluginProxyHttp(
   }
 
   const deskFetch = deps.deskFetch ?? edgeFetch;
+  let normalizedBody: unknown;
+  if (method === "GET" || method === "DELETE") {
+    if (request.body !== undefined && request.body !== null && request.body !== "") {
+      return problemResponse(400, "invalid_request", "Request body is not allowed for GET/DELETE");
+    }
+    normalizedBody = undefined;
+  } else if (typeof request.body === "string") {
+    if (request.body === "") {
+      normalizedBody = undefined;
+    } else {
+      try {
+        normalizedBody = JSON.parse(request.body);
+      } catch {
+        return problemResponse(400, "invalid_request", "Invalid JSON body");
+      }
+    }
+  } else {
+    normalizedBody = request.body;
+  }
+
   const idempotencyKey = Object.entries(headers).find(
     ([k]) => k.toLowerCase() === "idempotency-key",
   )?.[1];
-  const reply = await deskFetch(method, normalizedPath, request.body, idempotencyKey);
+  const validContext =
+    typeof request.context === "string" && OPAQUE_ID_RE.test(request.context)
+      ? request.context
+      : undefined;
+  const validWorkspaceId =
+    typeof request.workspaceId === "string" && NUMERIC_WORKSPACE_RE.test(request.workspaceId)
+      ? request.workspaceId
+      : undefined;
+
+  let reply;
+  try {
+    reply = await deskFetch(
+      method,
+      normalizedPath,
+      normalizedBody,
+      idempotencyKey,
+      validContext,
+      validWorkspaceId,
+    );
+  } catch (err) {
+    if (request.signal?.aborted) throw err;
+    const errObj =
+      err && typeof err === "object"
+        ? (err as { detail?: unknown; retry_after_ms?: unknown })
+        : null;
+    const detail = typeof errObj?.detail === "string" ? errObj.detail : null;
+    const mapped = detail ? DESK_ERROR_STATUS[detail] : undefined;
+    if (!mapped) throw err;
+    const res = problemResponse(mapped.status, detail!, mapped.title);
+    if (
+      typeof errObj?.retry_after_ms === "number" &&
+      Number.isFinite(errObj.retry_after_ms) &&
+      errObj.retry_after_ms >= 0
+    ) {
+      res.headers["retry-after"] = String(Math.ceil(errObj.retry_after_ms / 1000));
+    }
+    return res;
+  }
+
+  const replyHeaders: Record<string, string> = {};
+  if (reply.body !== null && reply.body !== undefined) {
+    replyHeaders["content-type"] = "application/json";
+  }
+  if (reply.location) replyHeaders.location = reply.location;
+  if (
+    typeof reply.retry_after_ms === "number" &&
+    Number.isFinite(reply.retry_after_ms) &&
+    reply.retry_after_ms >= 0
+  ) {
+    replyHeaders["retry-after"] = String(Math.ceil(reply.retry_after_ms / 1000));
+  }
   return {
     status: reply.status,
     ok: reply.status >= 200 && reply.status < 300,
-    headers: reply.location ? { location: reply.location } : {},
+    headers: replyHeaders,
     body: reply.body,
   };
 }
@@ -245,12 +413,13 @@ export async function executePluginProxyHttp(
 /** Lee el estado actual de una sesión `cs_...` de conexión de canal. */
 export async function readConnectSession(
   sessionId: string,
-  options: { workspaceId?: string | null; signal?: AbortSignal } = {},
+  options: { context?: string | null; workspaceId?: string | null; signal?: AbortSignal } = {},
 ): Promise<{ ok: boolean; status: number; session: ConnectSessionState | null; problem: Record<string, unknown> | null }> {
   const safeId = encodeURIComponent(sessionId.trim());
   const reply = await executePluginProxyHttp({
     method: "GET",
     path: `/v1/messaging/connect-sessions/${safeId}`,
+    context: options.context,
     workspaceId: options.workspaceId,
     signal: options.signal,
   });
@@ -267,7 +436,7 @@ export async function readConnectSession(
 export async function completeConnectSession(
   sessionId: string,
   payload: Record<string, unknown>,
-  options: { workspaceId?: string | null; idempotencyKey?: string; signal?: AbortSignal } = {},
+  options: { context?: string | null; workspaceId?: string | null; idempotencyKey?: string; signal?: AbortSignal } = {},
 ): Promise<{ ok: boolean; status: number; session: ConnectSessionState | null; problem: Record<string, unknown> | null }> {
   const safeId = encodeURIComponent(sessionId.trim());
   const reply = await executePluginProxyHttp({
@@ -275,6 +444,7 @@ export async function completeConnectSession(
     path: `/v1/messaging/connect-sessions/${safeId}/complete`,
     headers: options.idempotencyKey ? { "Idempotency-Key": options.idempotencyKey } : undefined,
     body: payload,
+    context: options.context,
     workspaceId: options.workspaceId,
     signal: options.signal,
   });
@@ -498,18 +668,34 @@ function normalizeInboxAgentStatus(raw: unknown): InboxAgentDefinition["status"]
  * Lista las definiciones de Danil Agents del plugin de mensajería para el sidebar unificado.
  * Si el host o endpoint aún no está disponible (Regla 10), devuelve `[]` silenciosamente.
  */
-export async function listInboxAgents(options: {
-  workspaceId?: string | null;
-  signal?: AbortSignal;
-} = {}): Promise<InboxAgentDefinition[]> {
-  if (!currentEdgeOrigin() && !hasTauriHost()) return [];
+export async function listInboxAgents(
+  options: {
+    context?: string | null;
+    workspaceId?: string | null;
+    signal?: AbortSignal;
+  } = {},
+  deps: {
+    origin?: string | null;
+    fetcher?: typeof fetch;
+    deskFetch?: typeof edgeFetch;
+  } = {},
+): Promise<InboxAgentDefinition[]> {
+  const origin = deps.origin !== undefined ? deps.origin : currentEdgeOrigin();
+  if (!origin) {
+    if (!options.context) return [];
+    if (!deps.deskFetch && !hasTauriHost()) return [];
+  }
   try {
-    const reply = await executePluginProxyHttp({
-      method: "GET",
-      path: "/v1/agents/definitions",
-      workspaceId: options.workspaceId,
-      signal: options.signal,
-    });
+    const reply = await executePluginProxyHttp(
+      {
+        method: "GET",
+        path: "/v1/agents/definitions",
+        context: options.context,
+        workspaceId: options.workspaceId,
+        signal: options.signal,
+      },
+      deps,
+    );
     if (!reply.ok || !reply.body) return [];
     const listRaw = Array.isArray(reply.body)
       ? reply.body

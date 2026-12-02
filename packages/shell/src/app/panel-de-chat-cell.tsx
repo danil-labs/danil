@@ -316,6 +316,7 @@ export function createPanelDeChatCell(deps: PanelDeChatCellDeps) {
         onInput={inline ? inline.setInput : setInput}
         onSend={inline ? inline.mandar : mandar} renderAvatar={renderAvatar} renderPdf={renderPdf} createFreeRouterConsent={createFreeRouterConsent} machineOf={machineOf}
         workspaceId={resolveActivePlatformContext(visualWorkspace, activeWorkspaceContext() ?? displayWorkspaceContext()).workspaceId}
+        contextId={resolveActivePlatformContext(visualWorkspace, activeWorkspaceContext() ?? displayWorkspaceContext()).contextId}
         onRespuestaRapida={inline ? inline.mandarTexto : mandarTexto}
         visualScope={JSON.stringify([visualWorkspace, pp.proyecto ?? "", pp.sesion])}
         readVisual={(file) => readChatVisual({ workspace: visualWorkspace, project: pp.proyecto ?? "", session: pp.sesion ?? "", machine: machineOf(pp.sesion) }, file)}

@@ -9,6 +9,7 @@ mod engine_session;
 mod families;
 mod login_browser;
 pub(crate) mod pkce;
+pub(crate) mod plugin_proxy;
 pub(crate) mod session;
 #[cfg(test)]
 mod tests;
@@ -410,6 +411,77 @@ pub(super) fn danil_sign_out(
     Ok(value)
 }
 
+struct BoundedLenWriter {
+    len: usize,
+    limit: usize,
+}
+
+impl std::io::Write for BoundedLenWriter {
+    fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+        self.len = self.len.saturating_add(buf.len());
+        if self.len > self.limit {
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::InvalidInput,
+                "payload_too_large",
+            ));
+        }
+        Ok(buf.len())
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+
+pub(super) fn validate_edge_fetch(
+    method: &str,
+    path: &str,
+    body: Option<&Value>,
+    idempotency_key: Option<String>,
+    context: Option<&str>,
+    workspace_id: Option<&str>,
+) -> Result<(String, String), Value> {
+    let method = method.to_ascii_uppercase();
+    if !session::allowed(&method, path) {
+        return Err(coded("invalid_request"));
+    }
+    let is_plugin_proxy = plugin_proxy::is_plugin_proxy_path(path);
+    if is_plugin_proxy {
+        if !context.is_some_and(session::opaque_id) {
+            return Err(coded("invalid_request"));
+        }
+        if (method == "GET" || method == "DELETE") && body.is_some() {
+            return Err(coded("invalid_request"));
+        }
+        if let Some(value) = body {
+            let mut counter = BoundedLenWriter {
+                len: 0,
+                limit: session::MAX_BODY as usize,
+            };
+            if serde_json::to_writer(&mut counter, value).is_err() {
+                if counter.len > counter.limit {
+                    return Err(coded("payload_too_large"));
+                }
+                return Err(coded("invalid_request"));
+            }
+        }
+    }
+    if let Some(ws) = workspace_id {
+        if !is_plugin_proxy || !session::numeric_id(ws) {
+            return Err(coded("invalid_request"));
+        }
+    }
+    let key = match idempotency_key {
+        Some(k) if (1..=128).contains(&k.len()) && k.bytes().all(|b| b.is_ascii_graphic()) => k,
+        Some(_) => return Err(coded("invalid_request")),
+        None if session::requires_caller_key(&method, path) => {
+            return Err(coded("invalid_request"))
+        }
+        None => pkce::random(18).ok_or_else(|| coded("unavailable"))?,
+    };
+    Ok((method, key))
+}
+
 /// Una llamada al borde con el Bearer de Desk, solo a la lista cerrada de
 /// `session::allowed`. Contesta `{status, body, location?, idempotency_key,
 /// retry_after_ms?}` con el status del borde tal cual: un 404 o un 501 no es un
@@ -423,19 +495,16 @@ pub(super) fn danil_edge_fetch(
     body: Option<Value>,
     idempotency_key: Option<String>,
     context: Option<String>,
+    workspace_id: Option<String>,
 ) -> Result<Value, Value> {
-    let method = method.to_ascii_uppercase();
-    if !session::allowed(&method, &path) {
-        return Err(coded("invalid_request"));
-    }
-    let key = match idempotency_key {
-        Some(k) if (1..=128).contains(&k.len()) && k.bytes().all(|b| b.is_ascii_graphic()) => k,
-        Some(_) => return Err(coded("invalid_request")),
-        None if session::requires_caller_key(&method, &path) => {
-            return Err(coded("invalid_request"))
-        }
-        None => pkce::random(18).ok_or_else(|| coded("unavailable"))?,
-    };
+    let (method, key) = validate_edge_fetch(
+        &method,
+        &path,
+        body.as_ref(),
+        idempotency_key,
+        context.as_deref(),
+        workspace_id.as_deref(),
+    )?;
     if let engine_session::Owner::Engine(engine) = owner_ready(&app)? {
         return engine_session::fetch(
             &engine,
@@ -444,10 +513,18 @@ pub(super) fn danil_edge_fetch(
             body.as_ref(),
             &key,
             context.as_deref(),
+            workspace_id.as_deref(),
         );
     }
     desk(&app)
-        .fetch(&method, &path, body.as_ref(), &key, context.as_deref())
+        .fetch_with_workspace(
+            &method,
+            &path,
+            body.as_ref(),
+            &key,
+            context.as_deref(),
+            workspace_id.as_deref(),
+        )
         .map(|reply| edge_reply(&method, &reply, &key))
         .map_err(|fail| error(&fail))
 }
