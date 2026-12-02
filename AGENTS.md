@@ -44,7 +44,32 @@ Read the guide of the area before editing it.
 
 Cómo está el front en `dev` hoy, después de que se fusionara `rebuild/move` (merge 09e6ca7b, plan
 [front-move](https://github.com/danil-labs/terminus-workspace/blob/c37f889f474c7c3da30359fdb8e63438685e07d0/docs/plans/2026-11-21-front-move/README.md)).
-Las reglas R1–R16 están en
+Los criterios compartidos vigentes están en
+[danil-workspace: modularidad del front](https://github.com/danil-labs/danil-workspace/blob/main/docs/engineering/fleet-front-invariants.md).
+Los requisitos locales de revisión se conservan aquí; describen lo exigido al
+cambio, no acreditan que todo el árbol ya los cumpla. La verificación usa los
+comandos y contratos actuales del repo.
+
+| Regla | Requisito local |
+|---|---|
+| R1 | Red, WebSocket e invoke permanecen detrás de platform-client, engine-client, session o host; no se duplican en pantallas. |
+| R2 | Tipos de contrato generados; los modelos de vista se derivan, no copian respuestas a mano. |
+| R3 | Las features no se importan entre sí; shell o la app las compone. |
+| R4 | ui no importa dominio ni red. |
+| R5 | La diferencia de transporte local/nube pertenece a engine-client y las capacidades nativas a host. |
+| R6 | El criterio local de tamaño es 400 líneas por archivo; comprueba el gate real y justifica excepciones en revisión. |
+| R7 | Cambios de contrato RPC1/OpenAPI coordinan regeneración y adopción de clientes. |
+| R8 | No reactivar appv2, Supabase histórico ni compute legado; mensajería vigente se consume según los contratos por edge, sin acceso a bases internas. |
+| R9 | Evitar componentes y parseos duplicados; compartirlos en el módulo dueño apropiado. |
+| R10 | Manejar errores y capacidades ausentes con gracia; reintentos acotados solo donde el contrato e idempotencia lo permiten. |
+| R11 | Importar clientes por su interfaz pública; configuración base única, sin URLs ni métodos duplicados en pantallas. |
+| R12 | Componentes presentan; queries llama clientes; model deriva tipos. |
+| R13 | Reusar tokens y componentes de packages/ui; respetar el diseño aprobado. |
+| R14 | Una capacidad ausente se declara pendiente; no se resuelve conectando un servicio retirado. |
+| R15 | Una responsabilidad por módulo, sin estado global suelto ni negocio de servidor en el cliente; capacidades nativas detrás de host. |
+| R16 | Documentar paquetes/features y actualizar docs/API.md y AGENTS.md con el cambio aplicable. |
+
+El diseño anterior R1–R16 se conserva solo como antecedente histórico:
 [03-structure.md](https://github.com/danil-labs/terminus-workspace/blob/c37f889f474c7c3da30359fdb8e63438685e07d0/docs/plans/2026-11-20-front-rebuild/03-structure.md).
 Las rutas `/v1` y los comandos RPC1, con archivo y línea, están en [docs/API.md](docs/API.md).
 Cada paquete tiene su `README.md`, y los que inventarió la fase 1 tienen además un `INVENTORY.md`
