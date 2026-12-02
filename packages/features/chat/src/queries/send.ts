@@ -1,4 +1,3 @@
-
 import { t } from "../../../../ui/src/lib/i18n";
 import { type Agent, type Source } from "../../../../ui/src/lib/model.ts";
 import { type CatalogosDeModelos } from "../../../../ui/src/lib/models.ts";
@@ -25,7 +24,7 @@ import type { createResync } from "./resync.ts";
 import type { createSendGates } from "./send-gates.ts";
 import type { createThreadStream } from "./thread-stream.ts";
 import { handleSendFailure, readPendingRequests } from "./send-failure.ts";
-
+import { sendWithFreeRouterRetry } from "./free-router-send.ts";
 
 /** Lo que corta un envío cuya copia se detuvo: el fallo y su arreglo quedan en el encabezado. */
 const CARRY_STOPPED = Symbol("carry-stopped");
@@ -46,6 +45,7 @@ export type SendDeps = {
   draftBases: Accessor<Record<string, string>>;
   draftOptions: () => { headers: { "x-terminus-machine": string; }; } | undefined;
   drafts: DraftsPort;
+  ensureFreeRouterGrant?: (targetMachine?: string) => Promise<boolean>;
   excludedSourceIds: Accessor<string[]>;
   filaDe: (id: string) => SessionRow | undefined;
   finishedTurns: ReturnType<typeof createThreadStream>["finishedTurns"];
@@ -223,7 +223,7 @@ export function createSend(deps: SendDeps) {
       const targetMachineId = opciones?.headers?.["x-terminus-machine"];
       const targetMachine = targetMachineId ? machines().find((row) => row.id === targetMachineId) : undefined;
       const supportsWorkspaceProjects = targetMachine?.features?.includes("workspace_projects_v1") === true;
-      const mandarTurno = () => callEngine<string>("send_message", {
+      const mandarTurno = () => sendWithFreeRouterRetry(m.model, targetMachineId, deps.ensureFreeRouterGrant, () => callEngine<string>("send_message", {
         provider: m.provider,
         project: proyecto,
         session: abierta,
@@ -269,7 +269,7 @@ export function createSend(deps: SendDeps) {
           ? { workspaceProjectId: activeWorkspaceProjectId, workspace_project_id: activeWorkspaceProjectId }
           : {}),
         clientMessageId,
-      }, opciones);
+      }, opciones));
       // El consentimiento del traspaso va justo antes del turno: el motor lo
       // consume en `send_message` y deja de valer para el siguiente.
       const pendiente = abierta ? drafts.peek(claveBorrador)?.provider ?? null : null;

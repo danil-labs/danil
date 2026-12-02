@@ -2,8 +2,9 @@ import { onCleanup } from "solid-js";
 import { t } from "../../../../ui/src/lib/i18n";
 import { callEngine } from "../../../../engine-client/src/client.ts";
 import { cancelLoopbackForAccount } from "../../../../engine-client/src/loopbackLogin.ts";
-import { freeModelScope } from "../../../../session/src/free-model-policy.ts";
+import { freeModelScope, isPlatformFreeModelPolicy } from "../../../../session/src/free-model-policy.ts";
 import { loadFreeModelPolicy } from "../../../../session/src/free-model-policy-load.ts";
+import { needsPlatformFreeRouter, platformFreeRouterError, withdrawPlatformFreeRouter } from "../model/ports";
 import { machineOf } from "../../../../host/src/machine.ts";
 import { listen } from "../../../../host/src/serviceEvents.ts";
 import { accountPresentation } from "../../../../ui/src/lib/accounts.ts";
@@ -230,9 +231,22 @@ export function crearEntradaDeConexiones(estado: EstadoDeConexiones, carga: Carg
     poner(id, { k: "saliendo" });
     try {
       if (f.modo === "consentimiento") {
-        const policy = await loadFreeModelPolicy();
+        const policy = await loadFreeModelPolicy(undefined, true);
         if (!policy) throw new Error(t("settings.accounts.free.unavailable"));
-        await callEngine("set_provider_consent", { provider: f.agente, accepted: false }, freeModelScope(policy));
+        if (isPlatformFreeModelPolicy(policy)) {
+          await withdrawPlatformFreeRouter(policy).catch((e: unknown) => {
+            throw new Error(platformFreeRouterError(e));
+          });
+        } else {
+          const withdrawn = await callEngine("set_provider_consent", { provider: f.agente, accepted: false }, freeModelScope(policy))
+            .then(() => true)
+            .catch((e: unknown) => (needsPlatformFreeRouter(e) ? false : Promise.reject(e)));
+          if (!withdrawn) {
+            await withdrawPlatformFreeRouter(policy).catch((e: unknown) => {
+              throw new Error(platformFreeRouterError(e));
+            });
+          }
+        }
         window.dispatchEvent(new CustomEvent("harness:consentimiento"));
       } else {
         const lista = await callEngine<AccountList>("list_accounts", { provider: f.agente });
