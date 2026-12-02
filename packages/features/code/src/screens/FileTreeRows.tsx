@@ -1,8 +1,6 @@
 import ChevronDown from "lucide-solid/icons/chevron-down";
 import ChevronRight from "lucide-solid/icons/chevron-right";
 import Cloud from "lucide-solid/icons/cloud";
-import Eye from "lucide-solid/icons/eye";
-import EyeClosed from "lucide-solid/icons/eye-closed";
 import FilePlus from "lucide-solid/icons/file-plus";
 import Folder from "lucide-solid/icons/folder";
 import FolderOpen from "lucide-solid/icons/folder-open";
@@ -13,13 +11,6 @@ import { FailureNote } from "../../../../ui/src/Failure";
 import { IconoDeArchivo } from "../../../../ui/src/FileIcon";
 import { Pressable } from "../../../../ui/src/Pressable";
 import { colorDeMarca, describirEstado } from "../queries/localStatus";
-import {
-  arrastrarRuta,
-  type editorTypst,
-  elegirPrincipal,
-  fueArrastreDeRuta,
-  principalElegido,
-} from "../queries/typst";
 import type { Nodo } from "../model/tree";
 import { type ArbolProps, CHEVRON, nombreDe, SANGRIA } from "../model/fileTree";
 import type { CargaDelArbol } from "../queries/fileTreeLoad";
@@ -30,14 +21,13 @@ import { CampoDeNombre, HuecoDeChevron } from "../components/FileTreeNameField";
 export type MenuDeFila = {
   abrirMenu: (e: MouseEvent | KeyboardEvent, nodo: Nodo | null, borrando?: boolean) => void;
   teclaDeFila: (e: KeyboardEvent, nodo: Nodo) => void;
-  editorTypstAqui: () => ReturnType<typeof editorTypst>;
 };
 
 /** Las filas del árbol: carpetas, archivos, el campo de lo nuevo y el pie de una carpeta plegada. */
 export function createFilas(props: ArbolProps, carga: CargaDelArbol, ops: OperacionesDelArbol, menu: MenuDeFila) {
   const { plegadas, cargarPlegada, abiertasAhora, alternar, busca } = carga;
-  const { nuevo, setNuevo, crear, seleccion, setSeleccion, renombrando, setRenombrando, renombrar, conOjo } = ops;
-  const { abrirMenu, teclaDeFila, editorTypstAqui } = menu;
+  const { nuevo, setNuevo, crear, seleccion, setSeleccion, renombrando, setRenombrando, renombrar } = ops;
+  const { abrirMenu, teclaDeFila } = menu;
 
   function CampoNuevo(p: { hondura: number }) {
     return (
@@ -59,10 +49,6 @@ export function createFilas(props: ArbolProps, carga: CargaDelArbol, ops: Operac
       </Show>
     );
   }
-
-  /** El documento Typst que se compila en esta tarea: el que resolvió la última compilación. */
-  /** El ojo abierto es la elección de la persona; sin ella, la vista compila el `main.typ` más cercano. */
-  const principalTypst = () => principalElegido(props.project);
 
   /** Lo que falta de una carpeta plegada abierta: cargando, vacía o «Mostrar más». */
   function PieDePlegada(p: { ruta: string; hondura: number }) {
@@ -226,16 +212,11 @@ export function createFilas(props: ArbolProps, carga: CargaDelArbol, ops: Operac
                   <IconoDeArchivo ruta={a().ruta} size={13} class="shrink-0 text-neutral-500" />,
                 )}
               >
-                <div class="group/fila relative">
                 <Pressable
                   data-ruta={a().ruta}
-                  class={cn(clasesDeFila(), conOjo(a().ruta) && "pr-7")}
+                  class={clasesDeFila()}
                   style={{ "padding-left": sangria() }}
-                  onPointerDown={(e) => {
-                    if (editorTypstAqui()) arrastrarRuta(e, props.session, props.arbol, a().ruta);
-                  }}
                   onClick={() => {
-                    if (fueArrastreDeRuta()) return;
                     setSeleccion({ ruta: a().ruta, tipo: "archivo" });
                     props.onAbrir(a().ruta, Boolean(a().cambio));
                   }}
@@ -275,33 +256,6 @@ export function createFilas(props: ArbolProps, carga: CargaDelArbol, ops: Operac
                     )}
                   </Show>
                 </Pressable>
-                <Show when={conOjo(a().ruta)}>
-                  <Pressable
-                    class={cn(
-                      "absolute top-1/2 right-1.5 flex size-5 -translate-y-1/2 items-center justify-center rounded-sm outline-none hover:bg-neutral-200 focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-primary",
-                      principalTypst() === a().ruta ? "text-primary" : "text-neutral-500 hover:text-neutral-950",
-                    )}
-                    aria-pressed={principalTypst() === a().ruta}
-                    aria-label={
-                      principalTypst() === a().ruta
-                        ? t("code.typst.main.current", { name: a().nombre })
-                        : t("code.typst.main.choose", { name: a().nombre })
-                    }
-                    title={
-                      principalTypst() === a().ruta
-                        ? t("code.typst.main.current", { name: a().nombre })
-                        : t("code.typst.main.choose", { name: a().nombre })
-                    }
-                    onClick={() => elegirPrincipal(props.project, principalTypst() === a().ruta ? null : a().ruta)}
-                  >
-                    {principalTypst() === a().ruta ? (
-                      <Eye size={12} aria-hidden="true" />
-                    ) : (
-                      <EyeClosed size={12} aria-hidden="true" />
-                    )}
-                  </Pressable>
-                </Show>
-                </div>
               </Show>
             </Show>
           )}

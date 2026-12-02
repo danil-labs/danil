@@ -36,6 +36,9 @@ export type DockAgent = {
   pendingSync?: boolean;
   /** El mismo nombre en niveles que este tapa (repo > proyecto > workspace): van en su detalle. */
   alsoIn?: readonly { origin: "repo" | "project" | "workspace" | null; package: string | null }[];
+  /** Si existe, es un agente de Danil Agents (mensajería / Inbox) y abre el plugin en lugar del chat. */
+  inboxAgentId?: string | null;
+  inboxStatus?: "active" | "draft" | "archived" | null;
 };
 
 const RANK: Record<AgentPresence, number> = { working: 0, awake: 1, asleep: 2 };

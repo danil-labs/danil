@@ -18,11 +18,18 @@ export function freeRouterEngine(options?: InvokeOptions): EngineCall {
   return (command, args) => orders[command]?.(args) ?? Promise.reject("free_router.invalid_request");
 }
 
-/** Desk: `danil_edge_fetch` pone el Bearer en Rust y contesta el status tal cual; sin red rechaza y se reintenta. */
-export const freeRouterDeskEdge: EdgeSend = async (method, path, body, key) => {
-  const reply = await edgeFetch(method, path, body, key);
-  return { status: reply.status, body: reply.body, ...(reply.retry_after_ms === undefined ? {} : { retryAfterMs: reply.retry_after_ms }) };
-};
+/** Desk: `danil_edge_fetch` pone el Bearer en Rust y el contexto (`X-Danil-Session`) resuelto para la cuenta. */
+export function createFreeRouterDeskEdge(
+  contextFor?: (path: string) => string | undefined,
+  send: typeof edgeFetch = edgeFetch,
+): EdgeSend {
+  return async (method, path, body, key) => {
+    const reply = await send(method, path, body, key, contextFor?.(path));
+    return { status: reply.status, body: reply.body, ...(reply.retry_after_ms === undefined ? {} : { retryAfterMs: reply.retry_after_ms }) };
+  };
+}
+
+export const freeRouterDeskEdge: EdgeSend = createFreeRouterDeskEdge();
 
 /** La web: la cookie y el CSRF de `edgeTransport`; un `EdgeError` vuelve a ser un status con su código. */
 export function freeRouterWebEdge(transport: EdgeTransport): EdgeSend {

@@ -2,12 +2,11 @@ import { batch, type Accessor } from "solid-js";
 import { callEngine } from "../../../../engine-client/src/client.ts";
 import { claveDe } from "../../../../ui/src/Failure";
 import { type Agent } from "../../../../ui/src/lib/model.ts";
-import type { createTabs } from "../../../../ui/src/lib/tabs.ts";
+import type { ActiveViewStore } from "../../../../ui/src/lib/activeView.ts";
 import { type Encolado } from "../components/MessageQueue";
 import { mensajeDeFallo } from "../model/failures";
 import { comandoEscrito } from "../model/slashOutput";
 import { type Msg } from "../screens/Chat";
-import type { createPanelDeChat } from "../screens/PanelDeChat.tsx";
 import type { createThreadStream } from "./thread-stream.ts";
 import type { SessionRow, WorkspaceContextPort, createThreadsStore } from "./types.ts";
 
@@ -27,16 +26,14 @@ export function readPendingRequests(
   return callEngine<Pendientes>("pending_requests", { session }, opcionesDeLaTarea(session, workspace)).catch(() => null);
 }
 
-/** Revierte o registra un fallo de envío conservando la consistencia entre pestaña provisional, cola y actividad. */
+/** Revierte o registra un fallo de envío conservando la consistencia entre vista provisional, cola y actividad. */
 export function handleSendFailure(
   deps: {
+    activeView: ActiveViewStore;
     agents: Accessor<Agent[]>;
     conversationScope: ReturnType<typeof createThreadStream>["conversationScope"];
     handoff: ReturnType<typeof createThreadStream>["handoff"];
     marcarQuieta: ReturnType<typeof createThreadStream>["marcarQuieta"];
-    olvidarPestana: ReturnType<typeof createPanelDeChat>["olvidarPestana"];
-    paneles: { showDraft(): void };
-    pestanas: ReturnType<typeof createTabs>;
     retirarNaciendo: (id: string) => { project: string; row: SessionRow }[];
     sessionId: Accessor<string | null>;
     setArrancando: ReturnType<typeof createThreadStream>["setArrancando"];
@@ -64,7 +61,7 @@ export function handleSendFailure(
     destination: { session: string; project: string } | undefined;
   },
 ): boolean {
-  const { agents, conversationScope, handoff, marcarQuieta, olvidarPestana, paneles, pestanas, retirarNaciendo, sessionId, setArrancando, taskQueues, threads, workspaceContext } = deps;
+  const { activeView, agents, conversationScope, handoff, marcarQuieta, retirarNaciendo, sessionId, setArrancando, taskQueues, threads, workspaceContext } = deps;
   const { error: e, carryStopped, abierta, provisional, dormida, naceDormida, enviado, generation, proyecto, clave, turnoPropio, entrando, m, clientMessageId, respuestas, deLaCola, destination } = state;
 
   if (abierta && dormida) threads.markMachineWait(abierta, null);
@@ -74,14 +71,9 @@ export function handleSendFailure(
   const retirarProvisional = () => {
     if (!provisional || enviado) return;
     retirarNaciendo(provisional);
-    // Cerrar la pestaña provisional con `close` deja delante a su vecina
-    // (la tarea anterior) y la vista volvía a lo que se estaba mirando.
-    // Se vuelve al blanco en el mismo lote: el fallo se pinta en la celda
-    // vacía y el texto vuelve a la caja (`mandar` lo repone con `false`).
-    pestanas.close(provisional);
-    pestanas.activate(null);
-    paneles.showDraft();
-    olvidarPestana(provisional);
+    // La vista vuelve al borrador en el mismo lote: el fallo se pinta en el
+    // blanco y el texto vuelve a la caja (`mandar` lo repone con `false`).
+    activeView.clearProvisional(provisional);
   };
   if (generation !== workspaceContext.generation()) {
     batch(() => {

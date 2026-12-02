@@ -133,7 +133,6 @@ class WorkToolsTests(unittest.TestCase):
             target = "x86_64-unknown-linux-gnu"
             self.assertEqual((manifest["schema"], manifest["layout"], manifest["inventory"]), (2, "tree", "inventory.json"))
             self.assertEqual([e["id"] for e in manifest["entries"]], ["git", "python", "uv", "ripgrep", "agent-browser", "computer-use"])
-            self.assertNotIn("drawio", json.dumps(manifest))
             raw = (out / "inventory.json").read_bytes()
             self.assertEqual(manifest["inventory_sha256"], tools.hashlib.sha256(raw).hexdigest())
             inventory = json.loads(raw)

@@ -1,15 +1,19 @@
-import { createEffect, createMemo, createSignal, on, onCleanup, onMount, Show } from "solid-js";
+import { createEffect, createMemo, createSignal, on, onCleanup, onMount, Show, untrack } from "solid-js";
 import { openExternalTarget } from "../../../host/src/file-preview";
+import { listen } from "../../../host/src/serviceEvents";
 import {
   executePluginProxyHttp,
   subscribeMessagingEvents,
   unwrapPluginSseEvent,
   type PluginSseEvent,
 } from "../../../platform-client/src/messaging-proxy";
+import type { PluginNavigation } from "../../../ui/src/lib/activeView";
 import { VISUAL_THEME_TOKENS, type VisualTheme } from "../../../ui/src/lib/chat/inlineVisual";
 import { t } from "../../../ui/src/lib/i18n";
 import { isSafeExternalUrl, originOf } from "../../../ui/src/lib/url";
 import { Spinner } from "../../../ui/src/Spinner";
+import { createSentTracker } from "./plugin-frame-sent";
+import { buildPluginUrl } from "./inbox-plugin";
 
 const PLUGIN_SANDBOX =
   "allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox allow-downloads";
@@ -29,22 +33,28 @@ export default function PluginFrame(props: {
   pluginId: string;
   title: string;
   url: string;
+  navigation?: PluginNavigation;
+  contextId?: string | null;
   workspaceId?: string | null;
   orgId?: string | null;
   onBadge?: (count: number) => void;
   onChannelConnected?: (payload: unknown) => void;
+  onModuleChanged?: (module: string, agentId: string | null) => void;
+  onAgentsChanged?: () => void;
 }) {
   let container: HTMLDivElement | undefined;
   let frame: HTMLIFrameElement | undefined;
   const [loaded, setLoaded] = createSignal(false);
   const [ready, setReady] = createSignal(false);
   const targetOrigin = createMemo(() => originOf(props.url));
-  const pendingRequests = new AbortController();
+  const initialSrc = untrack(() => buildPluginUrl(props.url, props.navigation));
+  let pendingRequests = new AbortController();
 
-  const postToFrame = (payload: unknown) => {
+  const postToFrame = (payload: unknown): boolean => {
     const origin = targetOrigin();
-    if (!origin || !frame?.contentWindow) return;
+    if (!origin || !frame?.contentWindow) return false;
     frame.contentWindow.postMessage(payload, origin);
+    return true;
   };
 
   const readTheme = (): VisualTheme => {
@@ -60,15 +70,29 @@ export default function PluginFrame(props: {
     };
   };
 
+  const sent = createSentTracker();
+  const sendNavigation = () => {
+    if (!props.navigation) return;
+    const message = {
+      type: "danil:navigate",
+      module: props.navigation.module ?? null,
+      agentId: props.navigation.agentId ?? null,
+      hideAgentList: Boolean(props.navigation.hideAgentList),
+    };
+    sent.sendIfChanged("navigation", message, () => postToFrame(message));
+  };
+
   const sendContext = () => {
     const theme = readTheme();
-    postToFrame({
+    const message = {
       type: "danil:context",
       mode: "proxy",
       orgId: props.orgId ?? null,
       workspaceId: props.workspaceId ?? null,
       theme: theme.mode,
-    });
+      navigation: props.navigation ?? null,
+    };
+    sent.sendIfChanged("context", message, () => postToFrame(message));
   };
 
   const syncTheme = () => {
@@ -87,6 +111,7 @@ export default function PluginFrame(props: {
 
   const handleHttpRpc = async (id: unknown, rawParams: unknown) => {
     const params = (rawParams && typeof rawParams === "object" ? rawParams : {}) as Record<string, unknown>;
+    const controller = pendingRequests;
     try {
       const result = await executePluginProxyHttp({
         method: typeof params.method === "string" ? params.method : "GET",
@@ -96,12 +121,14 @@ export default function PluginFrame(props: {
             ? (params.headers as Record<string, string>)
             : undefined,
         body: params.body,
+        context: props.contextId,
         workspaceId: props.workspaceId,
-        signal: pendingRequests.signal,
+        signal: controller.signal,
       });
+      if (controller.signal.aborted) return;
       postToFrame({ jsonrpc: "2.0", id, result });
     } catch (error) {
-      if (pendingRequests.signal.aborted) return;
+      if (controller.signal.aborted) return;
       postToFrame({
         jsonrpc: "2.0",
         id,
@@ -114,16 +141,46 @@ export default function PluginFrame(props: {
   };
 
   createEffect(
-    on([ready, () => props.workspaceId, () => props.orgId], ([isReady]) => {
+    on([() => props.contextId, () => props.orgId, () => props.workspaceId], () => {
+      const controller = new AbortController();
+      pendingRequests = controller;
+      onCleanup(() => controller.abort());
+    }),
+  );
+
+  createEffect(
+    on([ready, () => props.contextId, () => props.workspaceId, () => props.orgId], ([isReady]) => {
       if (!isReady) return;
       sendContext();
       if (props.pluginId !== "messaging") return;
       const stopSse = subscribeMessagingEvents({
+        context: props.contextId,
         workspaceId: props.workspaceId,
+        deskListen: (cb) => listen("person-session-sse", (ev) => cb(ev.payload)),
         onEvent: forwardSseEvent,
       });
-      onCleanup(stopSse);
+      const onUnload = () => stopSse();
+      window.addEventListener("beforeunload", onUnload);
+      onCleanup(() => {
+        window.removeEventListener("beforeunload", onUnload);
+        stopSse();
+      });
     }),
+  );
+
+  createEffect(
+    on(
+      [
+        ready,
+        () => props.navigation?.module,
+        () => props.navigation?.agentId,
+        () => props.navigation?.hideAgentList,
+      ],
+      ([isReady]) => {
+        if (!isReady) return;
+        sendNavigation();
+      },
+    ),
   );
 
   onMount(() => {
@@ -134,14 +191,17 @@ export default function PluginFrame(props: {
       if (!msg || typeof msg !== "object") return;
 
       if (msg.type === "danil:ready") {
+        sent.onReady();
         setLoaded(true);
         setReady(true);
         sendContext();
+        sendNavigation();
         syncTheme();
         return;
       }
 
       if (msg.method === "ui/initialize") {
+        sent.onReady();
         setLoaded(true);
         setReady(true);
         if (msg.id !== undefined) {
@@ -161,6 +221,7 @@ export default function PluginFrame(props: {
           });
         }
         sendContext();
+        sendNavigation();
         syncTheme();
         return;
       }
@@ -180,7 +241,23 @@ export default function PluginFrame(props: {
         return;
       }
 
+      if (msg.type === "danil:agents-changed") {
+        if (typeof window !== "undefined") {
+          window.dispatchEvent(new CustomEvent("danil:inbox-agents-changed"));
+        }
+        props.onAgentsChanged?.();
+        return;
+      }
+
+      if (msg.type === "danil:module-changed" && typeof msg.module === "string") {
+        props.onModuleChanged?.(msg.module, typeof msg.agentId === "string" ? msg.agentId : null);
+        return;
+      }
+
       if (msg.type === "danil:channel-connected" || msg.method === "ui/notifications/channel-connected") {
+        if (typeof window !== "undefined") {
+          window.dispatchEvent(new CustomEvent("danil:channels-changed"));
+        }
         props.onChannelConnected?.(msg.params ?? msg);
       }
     };
@@ -215,15 +292,17 @@ export default function PluginFrame(props: {
       </Show>
       <iframe
         ref={frame}
-        src={props.url}
+        src={initialSrc}
         title={props.title}
         sandbox={PLUGIN_SANDBOX}
         allow="clipboard-write; microphone"
         referrerPolicy="no-referrer"
         class="block h-full w-full flex-1 border-0 bg-surface"
         onLoad={() => {
+          sent.onLoad();
           setLoaded(true);
           sendContext();
+          sendNavigation();
           syncTheme();
         }}
       />

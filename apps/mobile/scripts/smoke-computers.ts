@@ -20,7 +20,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { groupAccounts, groupWorkspaces, listComputers, listWorkspaces, orderComputers, startComputer, windowLabel } from "@terminus/computers";
 import { readTaskGit, canFinishTask, type TaskGitStatus } from "@terminus/tasks";
-import type { AiAccount, ArchivedTasks, DeleteOutcome, DeletePreview, EngineEvent, KeepAwakeStatus, LoginEvent, OpenPorts, Space } from "@terminus/protocol";
+import type { AiAccount, ArchivedTasks, EngineEvent, KeepAwakeStatus, LoginEvent } from "@terminus/protocol";
 import {
   type Notice,
   accountsOf,
@@ -129,7 +129,6 @@ const ok = (step: string) => {
     const parts = await Promise.all([snapshotOf(vm, "w-prod"), snapshotOf(mac, "w-prod")]);
     const merged = mergeSnapshots(parts, (id) => ({ machine: byId(id).label, on: byId(id).power() === "on" }));
     assert.deepEqual(merged.folders.map((f) => f.key), ["cmp_vm/p-vm-web", "cmp_mac/p-mac-web", "cmp_mac/p-mac-api"]);
-    assert.ok(merged.spaces[0].folders.includes("cmp_mac/p-mac-api"), "las carpetas de las demás máquinas entran en los spaces");
     assert.equal(merged.tasks.length, 4);
     assert.ok(merged.tasks.every((t) => t.machine));
     assert.equal(merged.tasks.find((t) => t.id === "t-vm-1")?.machine_on, false);
@@ -148,7 +147,7 @@ const ok = (step: string) => {
     const vmNotices = noticer("cmp_vm");
     const defaults = await defaultsFor(vm, "w-prod", merged.tasks, null);
     assert.equal(defaults.provider, "codex");
-    const created = createTask(vm, "w-prod", { folder: "p-vm-web", prompt: "Escribe el changelog", ...defaults, agent: null, space: null });
+    const created = createTask(vm, "w-prod", { folder: "p-vm-web", prompt: "Escribe el changelog", ...defaults, agent: null });
     await until("la VM se enciende", () => vm.power() === "starting" || vm.power() === "on");
     const id = await created;
     assert.equal(vm.power(), "on");
@@ -161,7 +160,7 @@ const ok = (step: string) => {
     ok("Nueva tarea en la VM apagada: la enciende el relay, el turno corre y llega el aviso de terminada");
 
     const macNotices = noticer("cmp_mac");
-    const pid = await createTask(mac, "w-prod", { folder: "p-mac-api", prompt: "Pide permiso para borrar build", provider: "claude", model: null, agent: null, space: null });
+    const pid = await createTask(mac, "w-prod", { folder: "p-mac-api", prompt: "Pide permiso para borrar build", provider: "claude", model: null, agent: null });
     await until("pide permiso", () => (events.get("cmp_mac") ?? []).some((e) => e.name === "chat" && (e.payload as { kind: string }).kind === "permission"));
     const waiting = await loadTask(mac, "w-prod", "p-mac-api", pid);
     assert.equal(typeof waiting.liveSince, "number", "el reloj del turno sale de list_live_turns");
@@ -175,7 +174,7 @@ const ok = (step: string) => {
     assert.equal((await loadTask(mac, "w-prod", "p-mac-api", pid)).permissions.length, 0);
     ok("en la Mac: la tarea pide permiso, se aprueba desde el teléfono y termina; avisos de aprobación y de terminada");
 
-    const aid = await createTask(mac, "w-prod", { folder: "p-mac-api", prompt: "Pide permiso para borrar build", provider: "claude", model: null, agent: null, space: null, permissionMode: "manual" });
+    const aid = await createTask(mac, "w-prod", { folder: "p-mac-api", prompt: "Pide permiso para borrar build", provider: "claude", model: null, agent: null, permissionMode: "manual" });
     const asking = () => (events.get("cmp_mac") ?? []).some((e) => e.name === "chat" && (e.payload as { kind: string; session: string }).kind === "permission" && (e.payload as { session: string }).session === aid);
     await until("pide permiso en manual", asking);
     assert.equal((await loadTask(mac, "w-prod", "p-mac-api", aid)).permissions.length, 1);
@@ -203,7 +202,7 @@ const ok = (step: string) => {
     const ws = await workspacesOf(mac);
     assert.equal(ws.list, null, "sin copia, una lectura apagada no dice nada, y no es un error");
     await assert.rejects(
-      createTask(mac, "w-prod", { folder: "p-mac-api", prompt: "hola", provider: "claude", model: null, agent: null, space: null }),
+      createTask(mac, "w-prod", { folder: "p-mac-api", prompt: "hola", provider: "claude", model: null, agent: null }),
       (e: HostError) => e.code === "machine_asleep",
     );
     assert.equal(mac.power(), "off");
@@ -219,7 +218,7 @@ const ok = (step: string) => {
     const vmWs = await workspacesOf(byId("cmp_vm"));
     const entries = workspaceEntries(hosts, { cmp_vm: vmWs.list, cmp_mac: ws.list }, accountList);
     assert.deepEqual(entries.map((e) => [e.id, e.hosts.includes("cmp_mac")]), [["w-prod", true]], "el workspace de la cuenta sigue en la Mac apagada");
-    const folders = withAccountFolders({ folders: [], spaces: [] }, accountList, "w-prod", ["cmp_mac"]).folders;
+    const folders = withAccountFolders({ folders: [] }, accountList, "w-prod", ["cmp_mac"]).folders;
     assert.deepEqual(folders.map((f) => f.key), ["cmp_mac/p-mac-api"], "con sus carpetas del registro");
     ok("el registro de la cuenta (GET /v1/workspaces) trae el workspace y sus carpetas con la máquina apagada");
     close();
@@ -320,18 +319,18 @@ const ok = (step: string) => {
 
     // Carpetas nuevas en la máquina elegida: vacía y clonada, con su avance por eventos.
     assert.equal(await projectDirectoryOf(vm, "w-vm"), "/home/danil/code");
-    const folder = await createFolder(vm, "w-vm", "notas", null);
+    const folder = await createFolder(vm, "w-vm", "notas");
     assert.equal(folder.working_directory, "/home/danil/code/notas");
     const phases: string[] = [];
-    const cloned = await cloneRepo(vm, "w-vm", { operation: "00000000-0000-4000-8000-000000000001", url: "https://github.com/danil/panel.git", name: "", space: null }, (e) => phases.push(e.phase), 200);
+    const cloned = await cloneRepo(vm, "w-vm", { operation: "00000000-0000-4000-8000-000000000001", url: "https://github.com/danil/panel.git", name: "" }, (e) => phases.push(e.phase), 200);
     assert.equal(cloned.name, "panel");
     assert.deepEqual([...new Set(phases)], ["waiting", "receiving", "resolving"], "el estado repite el último evento, no inventa otro");
     assert.ok((await snapshotOf(vm, "w-vm")).folders.some((f) => f.id === cloned.id), "la carpeta clonada se lista");
     await assert.rejects(
-      cloneRepo(vm, "w-vm", { operation: "00000000-0000-4000-8000-000000000002", url: "ftp://nope", name: "", space: null }, () => {}),
+      cloneRepo(vm, "w-vm", { operation: "00000000-0000-4000-8000-000000000002", url: "ftp://nope", name: "" }, () => {}),
       (e: HostError) => (e.detail as { what?: { clave?: string } })?.what?.clave === "projects.error.clone_failed",
     );
-    const slow = cloneRepo(vm, "w-vm", { operation: "00000000-0000-4000-8000-000000000003", url: "https://github.com/danil/slow.git", name: "", space: null }, () => {}, 200);
+    const slow = cloneRepo(vm, "w-vm", { operation: "00000000-0000-4000-8000-000000000003", url: "https://github.com/danil/slow.git", name: "" }, () => {}, 200);
     await sleep(300);
     await cancelClone(vm, "w-vm", "00000000-0000-4000-8000-000000000003");
     await assert.rejects(slow, (e: HostError) => (e.detail as { what?: { clave?: string } })?.what?.clave === "projects.error.clone_cancelled");
@@ -347,28 +346,14 @@ const ok = (step: string) => {
     assert.ok("blocked" in await finishTask(mac, "w-prod", "p-mac-web", "t-mac-2"));
     ok("Git y Finalizar: lectura local y PR por el mismo motor; el cierre valida bloqueos y retira la tarea");
 
-    // La UI nueva: espacios, Mantener despierta, puertos y archivadas.
-    const spaces = async () => (await vm.call<Space[]>("list_spaces", "w-prod", {})).value;
-    const made = (await vm.call<Space>("create_space", "w-prod", { name: "Pagos" })).value;
-    await vm.call("rename_space", "w-prod", { id: made.id, name: "Cobros" });
-    assert.equal((await spaces()).find((x) => x.id === made.id)?.name, "Cobros");
-    const preview = (await vm.call<DeletePreview>("space_delete_preview", "w-prod", { id: made.id })).value;
-    const gone = (await vm.call<DeleteOutcome>("delete_space", "w-prod", { id: made.id, seen: { tasks: preview.tasks, discard: false } })).value;
-    assert.equal(gone.deleted, true);
-    assert.ok(!(await spaces()).some((x) => x.id === made.id));
-    assert.equal(vm.available?.("spaces"), "yes");
-    ok("espacios: crear, renombrar, ver qué toca eliminar y eliminar (create_space, rename_space, space_delete_preview, delete_space)");
-
+    // La UI nueva: Mantener despierta y archivadas.
     assert.equal((await vm.call<KeepAwakeStatus>("keep_awake_status", "w-prod", {})).value.mode, "agent");
     assert.equal((await vm.call<KeepAwakeStatus>("set_keep_awake", "w-prod", { mode: "on" })).value.mode, "on");
     assert.equal(vm.available?.("keep_awake"), "yes");
-    assert.equal((await vm.call<OpenPorts>("list_ports", "w-prod", {})).value.externos[0].url, "http://localhost:5173");
     await assert.rejects(mac.call("keep_awake_status", "w-prod", {}), (e: HostError) => e.code === "command_unsupported");
-    await assert.rejects(mac.call("list_ports", "w-prod", {}), (e: HostError) => e.code === "command_unsupported");
     assert.equal(mac.available?.("keep_awake"), "no");
-    assert.equal(mac.available?.("ports"), "no");
     assert.equal(mac.canAct(), "now", "la Mac con su motor anterior sigue en servicio");
-    ok("Mantener despierta y puertos (keep_awake_status, set_keep_awake, list_ports); la Mac de motor anterior contesta command_unsupported y solo se apagan esas funciones");
+    ok("Mantener despierta (keep_awake_status, set_keep_awake); la Mac de motor anterior contesta command_unsupported y solo se apaga esa función");
 
     const archived = (await vm.call<ArchivedTasks>("archived_tasks", "w-prod", {})).value;
     assert.ok(archived.tasks.some((t) => t.id === "t-vm-2" && t.folder === "p-vm-web"), "la que se archivó arriba");

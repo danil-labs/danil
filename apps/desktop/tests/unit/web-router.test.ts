@@ -160,17 +160,6 @@ test("a message to a task of the VM that is off wakes it and is delivered; to th
   assert.equal(mac.calls.filter((c) => c.command === "send_message").length, 0, "nothing was sent to it");
 });
 
-test("the spaces of the Mac and of the VM come out together, each with its machine", async () => {
-  const vm = fakeLink({ list_spaces: [{ id: "s1", name: "VM", folders: [] }] });
-  const mac = fakeLink({ list_spaces: [{ id: "s1", name: "Mac", folders: [] }] });
-  const { router } = web({ cmp_vm: vm, cmp_mac: mac });
-  await router.handle("list_workspaces");
-  const first = (await router.handle("list_spaces")) as { id: string; name: string }[];
-  assert.deepEqual(first.map((s) => [s.id, s.name]), [["cmp_vm~s1", "VM"], ["cmp_mac~s1", "Mac"]]);
-  await router.handle("rename_space", { id: "cmp_mac~s1", name: "Mac nueva" }, on("cmp_mac")).catch(() => null);
-  assert.deepEqual(mac.calls.filter((c) => c.command === "rename_space").map((c) => c.args.id), ["s1"], "renaming goes only to its machine");
-});
-
 test("nobody answering is a named error, never an empty list", async () => {
   const mac = fakeLink({}, "offline");
   const { router } = web({ cmp_mac: mac });

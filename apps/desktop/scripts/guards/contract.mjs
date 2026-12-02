@@ -20,10 +20,10 @@ const CONTRACT = fileURLToPath(new URL("../../src-tauri/crates/engine-protocol/c
 const PROVENANCE = fileURLToPath(new URL("../../src-tauri/crates/engine-protocol/PROVENANCE.md", import.meta.url));
 const LOCK = fileURLToPath(new URL("../../seldon-runtime.lock", import.meta.url));
 
-/** El contrato copiado cuyo motor aún no tiene release publicada, y qué falta. */
+/** Contrato pendiente de release de danil-engine dev >= 7fe089a (incluye #581 MCP logueado, #608 y #609). */
 const MOTOR_PENDIENTE = {
-  contract: "3aa165a22b88d4c99d30f93776c37468e9f017d201477019eaa1bba2717ccdad",
-  why: "falta fijar un binario que hable el contrato nuevo (danil-engine#541)",
+  contract: "c709fce517516b3530a0979b80682e7a906bb5238111b08213671a220b1d1de9",
+  why: "falta publicar y fijar un binario de danil-engine dev >= 7fe089a (incluye #581 MCP logueado, #608 y #609) en seldon-runtime.lock",
 };
 
 const vendored = createHash("sha256").update(readFileSync(CONTRACT)).digest("hex");

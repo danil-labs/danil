@@ -9,7 +9,7 @@ export type Invoke = (command: string, args?: Args, options?: Options) => Promis
 export type Failure = { what: unknown; detail: unknown };
 
 /** Content reads may use display copies; list_live_turns remains local to the window. */
-export const FAN = new Set(["list_projects", "list_portfolios", "list_live_sessions", "list_spaces", "list_workspace_attention", "list_session_git", "list_task_mentions"]);
+export const FAN = new Set(["list_projects", "list_portfolios", "list_live_sessions", "list_workspace_attention", "list_session_git", "list_task_mentions"]);
 
 export const CONTEXT = new Set(["add_folder", "add_repo_url", "set_workspace_source", "set_root", "list_sources", "source_freshness", "source_detail", "update_source", "remove_source", "list_source_branches", "set_source_skill", "sync_workspace_context"]);
 
@@ -18,22 +18,13 @@ export const STORAGE = new Set(["list_storage", "reclaim_storage", "empty_build_
 export const LISTING = new Set(["list_workspaces", "workspaces_startup"]);
 
 /** Lo que crea algo nuevo: en un workspace que esa máquina no tiene, primero lo hace suyo. */
-export const CREATE = new Set(["send_message", "run_shell_command", "create_project", "clone_project", "start_project_clone"]);
-
-/**
- * Lo que nace en un space (`args.space`). Si la máquina destino no puede tener
- * ese space, lo nuevo nace en su space por omisión (`space: null`).
- */
-export const CREATES_IN_SPACE = new Set([...CREATE, "create_empty_session"]);
-
-/** Lo que pone una tarea de otra máquina en un space de esta ventana: el space se comparte antes. */
-export const WITH_SPACE = new Set([...CREATES_IN_SPACE, "move_task_to_space", "set_task_archived"]);
+export const CREATE = new Set(["send_message", "run_shell_command", "create_project", "create_workspace_project", "clone_project", "start_project_clone"]);
 
 /** De esta computadora por definición: sus cuentas de IA, su sesión de Danil, Radiant. */
 const OF_THIS_MACHINE = /(^|_)accounts?($|_)|login|^radiant_|^danil_|^account_relay_token$/;
 
 /** Las credenciales de la cuenta son del workspace: van a la máquina que lo atiende, como las demás órdenes con `scope`. */
-const ACCOUNT_CREDENTIALS = /^account_credentials?_|^github_account_/;
+const ACCOUNT_CREDENTIALS = /^account_credentials?_|^github_account_|^cloudflare_/;
 
 export const ofThisMachine = (command: string) => OF_THIS_MACHINE.test(command) && !ACCOUNT_CREDENTIALS.test(command);
 
@@ -49,7 +40,7 @@ export const UNKNOWN = new Set(["command", "unsupported", "command_not_allowed"]
 export const REFUSED_WORKSPACE = new Set(["workspace_not_linked", "workspace_mismatch"]);
 
 /** Lo que abre un archivo en esta computadora: el de una tarea de otra máquina está allá. */
-export const FILES = /^(site_|typst_live_)|^(open_file_external|tree_open_external)$/;
+export const FILES = /^site_|^(open_file_external|tree_open_external)$/;
 
 /** Los demás códigos del relay, con la frase que la ventana ya conoce (los de `proxy.rs`). */
 export const SERVICE_KEYS: Record<string, string> = {
@@ -78,7 +69,7 @@ export const FRESH_WAIT = 1_500;
 
 export const FIRST_ANSWER_GRACE = 100;
 
-export const PROGRESSIVE = new Set([...LISTING, "list_projects", "list_portfolios", "list_live_sessions", "list_spaces", "list_workspace_attention", "list_task_mentions"]);
+export const PROGRESSIVE = new Set([...LISTING, "list_projects", "list_portfolios", "list_live_sessions", "list_workspace_attention", "list_task_mentions"]);
 
 /** En la web no hay instalador: lo que la ventana pregunta de él se contesta aquí. */
 export const NO_SETUP: Record<string, unknown> = { setup_required: false, prepare_runtime: { stages: [], running: false }, list_live_turns: [] };
@@ -98,7 +89,7 @@ export const LOCAL_INDEX_FOR = 1_000;
 export const COPY_INDEX_FOR = 30_000;
 
 /** Qué vuelve a leer la ventana cuando cambia la rebanada de una lectura. */
-export type SliceChange = "sessions" | "projects" | "spaces" | "attention" | "mentions" | "workspaces";
+export type SliceChange = "sessions" | "projects" | "attention" | "mentions" | "workspaces";
 
 export const CHANGES: Record<string, SliceChange> = {
   list_workspaces: "workspaces",
@@ -106,7 +97,6 @@ export const CHANGES: Record<string, SliceChange> = {
   list_live_sessions: "sessions",
   list_projects: "projects",
   list_portfolios: "projects",
-  list_spaces: "spaces",
   list_workspace_attention: "attention",
   list_task_mentions: "mentions",
 };

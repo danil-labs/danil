@@ -28,7 +28,7 @@ export function createLecturaDelVisor(props: VisorProps, deps: EstadoDelVisor & 
   const {
     previa, contenido, setContenido, diff, setDiff, setLeyendo, setComparando, setFallo, borrador,
     setBorrador, guardando, setGuardando, desincronizado, setDesincronizado, setBorrado, setFalloAfuera,
-    setHayCambios, editable, sucio, guardaSolo, ladoCodigo, mostrarCambios,
+    setHayCambios, editable, sucio, ladoCodigo, mostrarCambios,
   } = deps;
   /** Cuenta los guardados: una relectura que se cruzó con uno no pisa el editor con lo de antes. */
   let escrituras = 0;
@@ -76,6 +76,8 @@ export function createLecturaDelVisor(props: VisorProps, deps: EstadoDelVisor & 
 
   /** Fuera de esta computadora (la web, o una tarea de otra máquina) el archivo se baja aquí en vez de abrirse allá. */
   const conDescarga = () => leerParte() !== null && (!capabilities().nativeWindow || !!machineOf(props.session));
+  /** «Descargar» en la cabecera también en esta computadora: guarda una copia, al lado de «Abrir afuera». */
+  const puedeBajar = () => leerParte() !== null;
   /** La salida usa lo que hay en disco, no lo escrito sin guardar. */
   const canOpenExternal = () => !conGuardadoManual() && (props.suelto || props.session !== "") && !machineOf(props.session) && !conDescarga();
   const [bajando, setBajando] = createSignal(false);
@@ -291,10 +293,9 @@ export function createLecturaDelVisor(props: VisorProps, deps: EstadoDelVisor & 
     if (traer) void refrescar();
   }
 
-  /** Con el plugin, el archivo se guarda solo en la copia: Guardar y Descartar sobran salvo ante un cambio ajeno. */
-  const conGuardadoManual = () => sucio() && (!guardaSolo() || !editable() || desincronizado());
+  const conGuardadoManual = () => sucio();
   return {
-    guardar, conDescarga, canOpenExternal, bajando, bajar, openExternal, conEditor, leerParte, pedirOffice,
+    guardar, conDescarga, puedeBajar, canOpenExternal, bajando, bajar, openExternal, conEditor, leerParte, pedirOffice,
     descartar, conGuardadoManual, avance, archivoDelArbol,
   };
 }

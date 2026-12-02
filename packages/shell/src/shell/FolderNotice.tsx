@@ -1,4 +1,4 @@
-import { Show, createEffect, createSignal, on, onCleanup, onMount } from "solid-js";
+import { Show, createEffect, createMemo, createSignal, on, onCleanup, onMount } from "solid-js";
 import { callShellViewEngine } from "../../../session/src/shell-view-queries.ts";
 import { machineOf } from "../../../features/machines/src/queries/store";
 import { Button } from "../../../ui/src/Button";
@@ -42,7 +42,13 @@ export default function AvisoDeCarpeta(props: {
     }
   }
 
-  createEffect(on(() => [props.project, props.session] as const, () => void mirar()));
+  const noticeTarget = createMemo(
+    () => [props.project, props.session] as const,
+    undefined,
+    { equals: (a, b) => a[0] === b[0] && a[1] === b[1] },
+  );
+
+  createEffect(on(noticeTarget, () => void mirar()));
 
   onMount(() => {
     const alVolver = () => {

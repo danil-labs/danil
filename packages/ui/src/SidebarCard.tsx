@@ -21,7 +21,9 @@ export function SidebarCard(props: {
   "data-dock-agent"?: string;
   "data-dock-origin"?: string;
   "data-dock-package"?: string;
+  "data-inbox-agent"?: string;
   "data-sidebar-project"?: string;
+  "data-workspace-project"?: string;
 }) {
   return (
     <div
@@ -34,9 +36,11 @@ export function SidebarCard(props: {
       data-dock-agent={props["data-dock-agent"]}
       data-dock-origin={props["data-dock-origin"]}
       data-dock-package={props["data-dock-package"]}
+      data-inbox-agent={props["data-inbox-agent"]}
       data-sidebar-project={props["data-sidebar-project"]}
+      data-workspace-project={props["data-workspace-project"]}
       class={cn(
-        "group/sidebar-card flex w-full min-w-0 items-center gap-2.5 rounded-lg border px-2.5 py-2 text-left transition-colors focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-primary",
+        "group/sidebar-card flex w-full min-w-0 shrink-0 items-center gap-2.5 rounded-lg border px-2.5 py-2 text-left transition-colors focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-primary",
         props.onClick && "cursor-pointer",
         props.active
           ? "border-border-strong bg-surface-raised text-neutral-950"
@@ -81,7 +85,7 @@ export function SidebarCardAction(props: {
       aria-label={props.ariaLabel}
       title={props.title ?? props.ariaLabel}
       class={cn(
-        "grid size-6 shrink-0 place-items-center rounded-md border border-border/60 bg-surface text-neutral-600 transition-colors hover:border-border-strong hover:bg-neutral-950 hover:text-neutral-50 focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-primary",
+        "grid size-6 shrink-0 place-items-center border-0 bg-transparent p-0 text-neutral-500 transition-colors hover:bg-transparent hover:text-neutral-950 focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-primary",
         props.class,
       )}
       onClick={(event) => {

@@ -26,12 +26,16 @@ export function fuenteLocal(src: unknown): string | null {
 // Solo la web lo usa: el escritorio pinta la imagen desde su disco.
 export const ImagenRemota = lazy(() => import("./RemoteImage"));
 
-// El menú sigue abierto tras copiar para que la confirmación o el fallo se lean.
-export function CopiarEnlace(props: { destino: string }) {
+// El menú puede seguir abierto un instante tras copiar para que la confirmación o el fallo se lean.
+export function CopiarEnlace(props: { destino: string; onCopied?: () => void; withIcon?: boolean }) {
   const [copiado, setCopiado] = createSignal(false);
   const [fallo, setFallo] = createSignal<string | null>(null);
   let apagar: ReturnType<typeof setTimeout> | undefined;
-  onCleanup(() => clearTimeout(apagar));
+  let cerrar: ReturnType<typeof setTimeout> | undefined;
+  onCleanup(() => {
+    clearTimeout(apagar);
+    clearTimeout(cerrar);
+  });
   const copiar = async () => {
     try {
       await copyText(props.destino);
@@ -39,6 +43,10 @@ export function CopiarEnlace(props: { destino: string }) {
       setCopiado(true);
       clearTimeout(apagar);
       apagar = setTimeout(() => setCopiado(false), 1500);
+      if (props.onCopied) {
+        clearTimeout(cerrar);
+        cerrar = setTimeout(() => props.onCopied?.(), 650);
+      }
     } catch (e) {
       setCopiado(false);
       setFallo(prosaDe(e));
@@ -46,7 +54,20 @@ export function CopiarEnlace(props: { destino: string }) {
   };
   return (
     <>
-      <button type="button" class={ITEM_DE_MENU} onClick={copiar}>
+      <button
+        type="button"
+        class={
+          props.withIcon
+            ? "flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-ui text-neutral-950 outline-none transition-colors hover:bg-surface-muted focus-visible:bg-surface-muted focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+            : ITEM_DE_MENU
+        }
+        onClick={copiar}
+      >
+        <Show when={props.withIcon}>
+          <Show when={copiado()} fallback={<Copy size={14} class="shrink-0 text-neutral-500" aria-hidden />}>
+            <Check size={14} class="shrink-0 text-success-strong" aria-hidden />
+          </Show>
+        </Show>
         {copiado() ? t("markdown.link.copied") : t("markdown.link.copy")}
       </button>
       <Show when={fallo()}>

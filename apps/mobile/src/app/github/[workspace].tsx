@@ -1,9 +1,11 @@
 import { disconnectGithub, githubAuthorize, githubInstallations, githubStatus, type GithubAnswer, type GithubInstallations, type GithubStatus } from "@terminus/computers";
 import { useLocalSearchParams } from "expo-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Alert, AppState, Linking, Platform, ScrollView, Text, View } from "react-native";
+import { Alert, Linking, Platform, ScrollView, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useAccount } from "../../lib/account";
+import { cooldown } from "../../lib/focusGate";
+import { foreground, onReturn } from "../../lib/foreground";
 import { t } from "../../lib/i18n";
 import { useMachines } from "../../lib/machines";
 import { COMPUTERS } from "../../lib/computersEndpoint";
@@ -42,14 +44,14 @@ export default function GithubScreen() {
   }, [source, value, workspace]);
   useEffect(() => {
     void load();
-    const sub = AppState.addEventListener("change", state => { if (state === "active") void load(); });
-    const onFocus = () => void load();
-    if (Platform.OS === "web") window.addEventListener("focus", onFocus);
-    return () => { ++request.current; sub.remove(); if (Platform.OS === "web") window.removeEventListener("focus", onFocus); };
+    // AppState + focus + visibilitychange llegan juntos al volver del OAuth: una sola carga por ventana corta.
+    const gate = cooldown(1_500);
+    const off = onReturn(() => { if (gate.hit()) void load(); });
+    return () => { ++request.current; off(); };
   }, [load]);
   useEffect(() => {
     if (!waiting) return;
-    const timer = setInterval(() => void load(), 3000);
+    const timer = setInterval(() => { if (foreground()) void load(); }, 3000);
     const deadline = setTimeout(() => setWaiting(false), 5 * 60 * 1000);
     return () => { clearInterval(timer); clearTimeout(deadline); };
   }, [waiting, load]);

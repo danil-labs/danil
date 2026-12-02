@@ -1,7 +1,7 @@
-import { RelaySession } from "./relay.ts";
 import type { MachineInfo } from "../model/fleet/index.ts";
 import { EDGE_ENDPOINT } from "./cloud-machines.ts";
 import { createContextRelayPool } from "./context-relay-pool.ts";
+import { RelaySession } from "./relay.ts";
 import type { createSessionCloud } from "./session-cloud.ts";
 
 /** Los tickets son de un solo uso y nunca se comparten entre identidades de la misma máquina. */
@@ -14,6 +14,8 @@ export function createCloudRelayFactory(cloud: ReturnType<typeof createSessionCl
       getAdmission: async () => {
         const answer = await cloud.client.admission(info.id, info.context);
         if (answer.kind === "error" && answer.status === 409 && answer.code === "machine_stopped") throw { code: "machine_stopped" };
+        if (answer.kind === "license") throw { code: "license_required" };
+        if (answer.kind === "error" && answer.status === 409 && answer.code === "machine_unreachable") throw { code: "machine_unreachable" };
         if (answer.kind !== "ok") throw new Error(answer.kind);
         return answer.value;
       },

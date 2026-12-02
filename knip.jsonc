@@ -76,7 +76,6 @@
     "packages/ui/src/lib/sourceOrigin.ts": ["exports"],               // proveedorDe: models.test.ts
     "packages/engine-client/src/client.ts": ["exports", "duplicates"], // canRepeat, neverRan, retrying, WAITS, untilConnected: invoke-retry, early-startup; invoke es alias de callEngine
     "packages/engine-client/src/loopbackLogin.ts": ["exports"],       // loopbackLoginPending, loopbackLoginDeliver (#1175)
-    "packages/features/projects/src/queries/space-ops.ts": ["types"], // SpaceOpsCatalog (#1173)
     "packages/engine-client/src/retries.ts": ["exports"],             // WAITS, neverRan: invoke-retry.test.ts
     "packages/features/chat/src/components/TaskChatPresentation.tsx": ["exports"], // TaskUserBubble: helpers/activity-header.tsx
     "packages/features/chat/src/model/failures.ts": ["exports"],      // gestoDelFallo: turn-failure.test.ts
@@ -96,8 +95,7 @@
     "packages/features/machines/src/queries/danil-source.ts": ["exports"], // listedOf, noteListing, danilAvailableContext, readDanilContext: danil-source.test.ts
     "packages/features/machines/src/queries/engine-workspaces.ts": ["exports", "types"], // LIGHT_STATE_MACHINES_FEATURE, RailWorkspace: engine-workspaces.test.ts / #1136
     "apps/desktop/src/lib/{activityObservation,projectNames,promo-role,scrollbars,sharedLazy,terminal-themes,turnActivity}.ts": ["files"], // reexportaciones de F4.4 lote 3
-    "apps/desktop/src/lib/{panels-grid,panels-split,panels-storage,panels-store,panels-types,tabs-close,tabs-files,tabs-storage,tabs-store,tabs-types}.ts": ["files"], // reexportaciones de F4.4 lote 8a
-    "apps/desktop/src/lib/{context-snapshot,folderKinds,gitHosts,governance,group-promo-reply,native-workspace-add-link,navigation-order,pointer-drag,preferenceKeys,project-block-types,serviceEvents,settled-contexts,space-navigation-order,steps-group,steps-label,steps-model,workspace-add-link,workspace-view-scope,wrap,zoom}.ts": ["files"], // reexportaciones de F4.4 lotes 5, 8b y 9
+    "apps/desktop/src/lib/{context-snapshot,folderKinds,gitHosts,governance,group-promo-reply,native-workspace-add-link,navigation-order,pointer-drag,preferenceKeys,project-block-types,serviceEvents,settled-contexts,steps-group,steps-label,steps-model,workspace-add-link,workspace-view-scope,wrap,zoom}.ts": ["files"], // reexportaciones de F4.4 lotes 5, 8b y 9
     "apps/desktop/src/locales/{danilPhrases,failurePhrases,handlerPhrases,handoverPhrases,packs,settingsPhrases,workPhrases}.ts": ["files"], // reexportaciones de F4.4 lote 9
     "apps/desktop/src/web/{group-promo,ipc,OnboardingAccounts,open-workspace-url,platform-workspaces,ReauthNote,SyncNote,UpdateNotice,web-rail-catalog,window-browser}.{ts,tsx}": ["files"], // reexportaciones de F4.4 lotes 1 y 7
     "packages/features/machines/src/queries/router.ts": ["exports"],  // unconfirmedOpen: machine-router.test.ts
@@ -172,7 +170,6 @@
     "apps/mobile": {
       "entry": [
         "src/app/**/*.tsx",
-        "src/**/*.{web,ios,android}.{ts,tsx}",
         "scripts/*.{ts,mjs}",
         "bridge/*.mjs"
       ],

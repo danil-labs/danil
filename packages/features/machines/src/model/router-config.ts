@@ -1,10 +1,9 @@
 import type { AccountWorkspace } from "../../../../platform-client/src/api.ts";
 import type { SystemId } from "../../../../platform-client/src/machine.ts";
 import type { Fleet } from "./fleet/index.ts";
-import type { WorkspaceSpaceCatalog } from "../../../../platform-client/src/workspace-spaces.ts";
 import type { EngineWorkspace } from "../queries/engine-workspaces.ts";
 export type Invoke = (command: string, args?: Record<string, unknown>, options?: { headers?: HeadersInit }) => Promise<unknown>;
-type SliceChange = "sessions" | "projects" | "spaces" | "attention" | "mentions" | "workspaces";
+type SliceChange = "sessions" | "projects" | "attention" | "mentions" | "workspaces";
 export type CatalogWorkspaceEntry = { id: string; name: string; org?: string | null; account?: string | null };
 export type RouterConfig = {
   /** La máquina de la ventana; `null` en la web. */
@@ -20,7 +19,6 @@ export type RouterConfig = {
    * son elegibles bajo demanda sin exigir que ya tengan el workspace en disco.
    */
   organizationCatalog?: boolean;
-  readWorkspaceSpaces?: (workspace: string) => Promise<WorkspaceSpaceCatalog | null>;
   deliverRemote?: boolean;
   /** El registro de la cuenta (`GET /v1/workspaces`), o `null` si no se pudo leer. */
   registry?: () => Promise<AccountWorkspace[] | null>;

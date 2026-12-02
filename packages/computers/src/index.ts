@@ -35,6 +35,7 @@ export { type WorkspaceGroup, type WorkspaceRow, groupWorkspaces, hasAccountWork
 export { callWorkspace, hasLinkedWorkspaces, linkedAttention, linkedEvent, linkedEvents, linkedListing, linkedWorkspaces, onlyLinked, organizationOf, serviceFeatures, unlinkedWorkspaces } from "./links.ts";
 export { machineContracts } from "./compatibility.ts";
 export {
+  type AdmissionFailure,
   type Blocked,
   type Cached,
   type CallResult,
@@ -47,12 +48,16 @@ export {
   type RelayFailure,
   type SocketFactory,
   type SocketLike,
+  type TicketAdmissionReply,
   CALL_TIMEOUT,
   RelaySession,
   SUBPROTOCOL,
   TOKEN_EXPIRED,
+  TRANSIENT_CONFLICT_MAX_RETRIES,
   WAKE_TIMEOUT,
   cachedAt,
+  classifyTicketAdmissionFailure,
+  parseRetryAfterMs,
   requestId,
   sessionUrl,
   tokenExpiry,

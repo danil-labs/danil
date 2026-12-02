@@ -1,16 +1,17 @@
 import { aplicarLenguaDeWorkspace, t } from "../../../ui/src/lib/i18n";
 import { type InternalTaskLink } from "../../../ui/src/lib/chat/links";
 import { listen } from "../../../host/src/serviceEvents.ts";
-import { type ContentTab, type FileTab, type Tab } from "../../../ui/src/lib/tabs-types.ts";
+import { type ActiveViewStore } from "../../../ui/src/lib/activeView.ts";
+import { type TaskFiles } from "../../../ui/src/lib/taskFiles.ts";
 import { type UsageRecord, ventanaDe } from "../../../ui/src/lib/usage";
 import { type Ventana } from "../../../ui/src/lib/usage.ts";
 import { callShellEngine } from "../../../session/src/shell-queries.ts";
 import { mountLoopbackLoginBridge } from "../../../engine-client/src/loopbackLogin.ts";
+import { mountChatTunnels } from "../shell/chat-tunnels";
 import { type createChatEvents as T_createChatEvents } from "../../../features/chat/src";
 import { type ChatEvent, type PreguntaEvent, type SessionEvent } from "../../../features/chat/src/model/transcript";
 import { type Session } from "../../../features/chat/src/model/transcript.ts";
 import { avisarDeLosArboles } from "../../../features/code/src/queries/refresh";
-import { apagarVistasDe, hayVistasDe } from "../../../features/code/src/queries/typst";
 import { asleep } from "../../../features/machines/src/queries/lastAnswer";
 import { type createDeskStrip as T_createDeskStrip, type createWorkspaceSession as T_createWorkspaceSession } from "../../../features/projects/src";
 import { type SessionRow } from "../../../features/projects/src/screens/Sessions.tsx";
@@ -21,15 +22,51 @@ import { onCleanup, onMount, type Accessor, type Setter } from "solid-js";
 
 
 /** Lo que el bloque usaba del cuerpo de App. */
-export type ServiceListenersDeps = { abrirEnlace: (url: string) => Promise<void>; abrirRuta: (path: string, rel?: string) => Promise<void>; abrirSesion: (proyecto: string, id: string, activar?: string, propagateError?: boolean) => Promise<void>; agent: Accessor<string>; alEventoDeChat: ReturnType<typeof T_createChatEvents>["alEventoDeChat"]; aplicar: (a: Startup) => Promise<void>; carpetasDeTarea: (session: string, project?: string | null) => string[]; composer: ReturnType<typeof T_createDeskStrip>["composer"]; esDeLaAbierta: (session: string) => boolean; esDelWorkspaceAbierto: (ws?: string) => boolean; filaDe: (id: string) => SessionRow | undefined; grupos: Accessor<string[]>; input: () => string; leerTarea: (project: string, id: string, before?: number | null | undefined) => Promise<Session>; loadResult: (id: string, session: Session, clear: boolean, generation: number) => void; mandarTexto: (texto: string) => Promise<boolean>; pestanas: { pinned: Accessor<ReadonlySet<string>>; isPinned: (id: string) => boolean; pin: (id: string) => void; restorable: () => string[]; replacePreviews(groups: readonly (readonly string[])[], visible: readonly (string | null)[]): void; open: Accessor<Tab[]>; active: Accessor<string | null>; activeTab: () => Tab | null; load(ws: string | null, desk?: string | null): string | null; ensure(p: { id: string; project: string; titulo: string; }): void; commitDraft(draft: string, p: { id: string; project: string; titulo: string; }): void; openScreen(machine: string, title: string): void; openContent(p: ContentTab): void; activate: (id: string | null) => void; close: (id: string) => Tab | null; closeMany: (ids: readonly string[], opts?: { remember?: boolean; }) => Tab | null; canReopen: () => boolean; reopen(alive: (p: Tab) => boolean): Tab | null; attachPreviewFiles: (project: string, session: string, tree: string) => [string, string][]; renameFiles: (session: string, tree: string, from: string, end: string) => [string, string][]; navigate(id: string, url: string): void; moveToProject(session: string, project: string): void; markChanged: (id: string) => void; dirty: Accessor<ReadonlySet<string>>; setDirty: (id: string, dirty: boolean) => void; registerSaver: (id: string, save: (() => Promise<boolean>) | null) => void; dirtyTabsToClose: (ids: string | readonly string[]) => FileTab[]; saveFiles: (ids: string[]) => Promise<boolean>; sync(find: (id: string) => { project: string; titulo: string; } | null): string[]; }; project: Accessor<string>; projectCatalog: ReturnType<typeof T_createWorkspaceSession>["projectCatalog"]; reconcileSoon: () => void; refreshSessions: (proyectos: string[]) => Promise<void>; refreshSessionsOnEvent: (proyectos: string[]) => Promise<void>; refreshTaskCandidates: () => Promise<void>; releerTrasHueco: () => void; reloadSpaces: () => Promise<void>; serviceListenersReady: Promise<unknown>; sessionId: Accessor<string | null>; setCuentasTocadas: Setter<number>; setError: Setter<string | null>; setProjectReadError: ReturnType<typeof T_createWorkspaceSession>["setProjectReadError"]; setStartupReadError: ReturnType<typeof T_createWorkspaceSession>["setStartupReadError"]; setVentana: Setter<Ventana>; threads: ReturnType<typeof T_createDeskStrip>["threads"]; vivas: Accessor<string[]>; workspaceActivo: Accessor<string | null>; workspaceContext: WorkspaceStore };
+export type ServiceListenersDeps = {
+  abrirEnlace: (url: string) => Promise<void>;
+  abrirRuta: (path: string, rel?: string) => Promise<void>;
+  abrirSesion: (proyecto: string, id: string, propagateError?: boolean) => Promise<void>;
+  activeView: ActiveViewStore;
+  agent: Accessor<string>;
+  alEventoDeChat: ReturnType<typeof T_createChatEvents>["alEventoDeChat"];
+  aplicar: (a: Startup) => Promise<void>;
+  archivosDeTarea: TaskFiles;
+  carpetasDeTarea: (session: string, project?: string | null) => string[];
+  composer: ReturnType<typeof T_createDeskStrip>["composer"];
+  esDeLaAbierta: (session: string) => boolean;
+  esDelWorkspaceAbierto: (ws?: string) => boolean;
+  filaDe: (id: string) => SessionRow | undefined;
+  grupos: Accessor<string[]>;
+  input: () => string;
+  leerTarea: (project: string, id: string, before?: number | null | undefined) => Promise<Session>;
+  llaveDeBorrador: (project: string) => string;
+  loadResult: (id: string, session: Session, clear: boolean, generation: number) => void;
+  project: Accessor<string>;
+  projectCatalog: ReturnType<typeof T_createWorkspaceSession>["projectCatalog"];
+  reconcileSoon: () => void;
+  refreshSessions: (proyectos: string[]) => Promise<void>;
+  refreshSessionsOnEvent: (proyectos: string[]) => Promise<void>;
+  refreshTaskCandidates: () => Promise<void>;
+  releerTrasHueco: () => void;
+  serviceListenersReady: Promise<unknown>;
+  sessionId: Accessor<string | null>;
+  setCuentasTocadas: Setter<number>;
+  setError: Setter<string | null>;
+  setProjectReadError: ReturnType<typeof T_createWorkspaceSession>["setProjectReadError"];
+  setStartupReadError: ReturnType<typeof T_createWorkspaceSession>["setStartupReadError"];
+  setVentana: Setter<Ventana>;
+  threads: ReturnType<typeof T_createDeskStrip>["threads"];
+  vivas: Accessor<string[]>;
+  workspaceActivo: Accessor<string | null>;
+  workspaceContext: WorkspaceStore;
+};
 
 /** Movido tal cual de packages/shell/src/app/App.tsx (líneas 484–718, tarea 2.5). Lo que usaba del cuerpo de App llega por `deps`. */
 export function createServiceListeners(deps: ServiceListenersDeps) {
-  const { agent, alEventoDeChat, aplicar, carpetasDeTarea, composer, esDeLaAbierta, esDelWorkspaceAbierto, filaDe, grupos, input, leerTarea, loadResult, pestanas, project, projectCatalog, reconcileSoon, refreshSessions, refreshSessionsOnEvent, refreshTaskCandidates, releerTrasHueco, reloadSpaces, sessionId, setCuentasTocadas, setError, setProjectReadError, setStartupReadError, setVentana, threads, vivas, workspaceActivo, workspaceContext } = deps;
+  const { activeView, agent, alEventoDeChat, aplicar, archivosDeTarea, carpetasDeTarea, composer, esDeLaAbierta, esDelWorkspaceAbierto, filaDe, grupos, input, leerTarea, llaveDeBorrador, loadResult, project, projectCatalog, reconcileSoon, refreshSessions, refreshSessionsOnEvent, refreshTaskCandidates, releerTrasHueco, sessionId, setCuentasTocadas, setError, setProjectReadError, setStartupReadError, setVentana, threads, vivas, workspaceActivo, workspaceContext } = deps;
   const abrirEnlace: ServiceListenersDeps["abrirEnlace"] = (...a: Parameters<ServiceListenersDeps["abrirEnlace"]>) => deps.abrirEnlace(...a);
   const abrirRuta: ServiceListenersDeps["abrirRuta"] = (...a: Parameters<ServiceListenersDeps["abrirRuta"]>) => deps.abrirRuta(...a);
   const abrirSesion: ServiceListenersDeps["abrirSesion"] = (...a: Parameters<ServiceListenersDeps["abrirSesion"]>) => deps.abrirSesion(...a);
-  const mandarTexto: ServiceListenersDeps["mandarTexto"] = (...a: Parameters<ServiceListenersDeps["mandarTexto"]>) => deps.mandarTexto(...a);
   onMount(() => {
     const chat = listen<ChatEvent>("chat", alEventoDeChat);
     onCleanup(() => void chat.then((f) => f()));
@@ -76,7 +113,7 @@ export function createServiceListeners(deps: ServiceListenersDeps) {
     });
     onCleanup(() => void agentsEv.then((f) => f()));
 
-    // Un plugin instalado o activado trae skills: sin esto `/typst` no se
+    // Un plugin instalado o activado trae skills: sin esto sus comandos no se
     // reconoce hasta el siguiente turno.
     const pluginsEv = listen("integrations-changed", () => composer.refreshCommands(agent()));
     onCleanup(() => void pluginsEv.then((f) => f()));
@@ -94,6 +131,15 @@ export function createServiceListeners(deps: ServiceListenersDeps) {
     });
     onCleanup(() => void cuentaEv.then((f) => f()));
     onCleanup(mountLoopbackLoginBridge());
+    // Un `localhost` o `danil://preview` del chat se abre en el panel de archivos o por túnel (`port_tunnel_v1`).
+    onCleanup(
+      mountChatTunnels({
+        sessionId,
+        workspaceActivo,
+        archivosDeTarea,
+        panelKeyForSession: () => sessionId() ?? (project() ? llaveDeBorrador(project()) : null),
+      }),
+    );
 
     // La otra ventana escribió en esta carpeta de datos: hay que releer,
     // igual que el `done` de un turno propio, con dos diferencias. Rust
@@ -117,17 +163,6 @@ export function createServiceListeners(deps: ServiceListenersDeps) {
     };
     window.addEventListener("harness:open-file", localFileLink);
     onCleanup(() => window.removeEventListener("harness:open-file", localFileLink));
-    // «Que lo arregle el agente» en un documento Typst: sale como si la persona lo escribiera, en su tarea.
-    const pedirAlAgente = (e: Event) => {
-      const pedido = (e as CustomEvent<{ project: string; session: string; texto: string } | null>).detail;
-      if (!pedido?.texto || !pedido.session) return;
-      void (async () => {
-        if (sessionId() !== pedido.session) await abrirSesion(pedido.project, pedido.session);
-        if (sessionId() === pedido.session) await mandarTexto(pedido.texto);
-      })();
-    };
-    window.addEventListener("harness:pedir-al-agente", pedirAlAgente);
-    onCleanup(() => window.removeEventListener("harness:pedir-al-agente", pedirAlAgente));
     const taskLink = (e: Event) => {
       const target = (e as CustomEvent<InternalTaskLink>).detail;
       if (!target || target.workspace !== workspaceActivo()) {
@@ -156,7 +191,6 @@ export function createServiceListeners(deps: ServiceListenersDeps) {
         void refreshSessionsOnEvent(grupos());
         reconcileSoon();
       }
-      if (changes.includes("spaces")) void reloadSpaces();
       if (changes.includes("mentions") && input().includes("@")) void refreshTaskCandidates();
       if (changes.includes("projects")) {
         const readToken = setProjectReadError.begin();
@@ -186,7 +220,6 @@ export function createServiceListeners(deps: ServiceListenersDeps) {
       void projectCatalog.changed().then(() => {
         setProjectReadError.setFor(projectToken, null);
       }).catch((error) => { if (!asleep(error)) setProjectReadError.setFor(projectToken, prosaDe(error)); });
-      void reloadSpaces();
       void composer.refreshSurfaces(false);
       setCuentasTocadas((n) => n + 1);
       window.dispatchEvent(new CustomEvent("harness:tasks-changed"));
@@ -221,7 +254,7 @@ export function createServiceListeners(deps: ServiceListenersDeps) {
           await callShellEngine("set_active_workspace", { id: e.payload.workspace });
           await aplicar(await callShellEngine<Startup>("list_workspaces"));
         }
-        await abrirSesion(e.payload.folder, e.payload.task, e.payload.task, true);
+        await abrirSesion(e.payload.folder, e.payload.task, true);
         const opened = sessionId() === e.payload.task && project() === e.payload.folder;
         await callShellEngine("cli_task_opened", { operation: e.payload.operation, error: opened ? null : "open_superseded" });
       })().catch((error) => {
@@ -250,9 +283,6 @@ export function createServiceListeners(deps: ServiceListenersDeps) {
       // La otra instancia escribió esa tarea: su árbol también pudo moverse.
       // Mismo motivo que en el cierre de turno.
       avisarDeLosArboles(session);
-      // Borrada desde el CLI con su vista de Typst abierta: su Tinymist no tiene ya árbol que servir.
-      if (hayVistasDe(session))
-        void leerTarea(project, session).catch(() => void apagarVistasDe(session));
       if (vivas().includes(session)) return;
       if (esDeLaAbierta(session)) {
         void leerTarea(project, session)
@@ -260,9 +290,9 @@ export function createServiceListeners(deps: ServiceListenersDeps) {
           .catch(() => {});
         return;
       }
-      const pestana = pestanas.open().find((p) => p.id === session);
-      if (pestana)
-        void leerTarea(pestana.project, session)
+      const recentProject = activeView.taskProject(session);
+      if (recentProject !== undefined)
+        void leerTarea(recentProject, session)
           .then((s) => loadResult(session, s, true, generation))
           .catch(() => {});
     });

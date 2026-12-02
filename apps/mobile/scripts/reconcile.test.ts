@@ -18,7 +18,6 @@ const row = (host: string, id: string, extra: Partial<Task> = {}): Task =>
 const part = (host: string, tasks: Task[], live: string[] = []): HostSnapshot => ({
   host,
   folders: [{ id: "p1", name: "Aplicación", key: `${host}/p1`, host } as HostSnapshot["folders"][number]],
-  spaces: [{ id: "s1", name: null, folders: ["p1"] } as HostSnapshot["spaces"][number]],
   tasks: tasks.map((t) => ({ ...t })),
   delegated: [],
   agents: [{ name: "ana", description: null, status: "asleep", liveTasks: 0, minutesSinceLastTurn: null, places: [{ host, folder: "p1" }] }],
@@ -44,7 +43,6 @@ test("una tarea nueva se agrega y las demás conservan su objeto", () => {
   assert.deepEqual(after.tasks.map((t) => t.id), ["t9", "t3", "t2", "t1"]);
   for (const task of before.tasks) assert.equal(after.tasks.find((t) => t.host === task.host && t.id === task.id), task, task.id);
   assert.equal(after.folders, before.folders);
-  assert.equal(after.spaces, before.spaces);
   assert.equal(after.agents, before.agents);
   assert.equal(after.live, before.live);
 });

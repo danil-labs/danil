@@ -1,90 +1,194 @@
-import { For, Show, createSignal, onMount } from "solid-js";
-import { SignalDot } from "../../../../ui/src/SignalDot";
-import { listKnownMcp, listMcpServers } from "../queries/engine-mcp";
-import { openExternal } from "../queries/engine-open";
+import Link from "lucide-solid/icons/link";
+import Plug from "lucide-solid/icons/plug";
+import { createEffect, createMemo, createSignal, For, type JSX, on, onCleanup, onMount, Show } from "solid-js";
+import type { CredentialProvider, ProviderAnswer } from "../../../../platform-client/src/credential-providers.ts";
 import { Button } from "../../../../ui/src/Button";
 import { FailureNote } from "../../../../ui/src/Failure";
-import { cn } from "../../../../ui/src/lib/utils";
-import { McpMark } from "../../../../ui/src/icons";
-import { MarcaServicio } from "../../../../ui/src/marcas";
 import { toolMarkId } from "../../../../ui/src/index";
 import { t } from "../../../../ui/src/lib/i18n";
+import { cn } from "../../../../ui/src/lib/utils";
+import { MarcaServicio } from "../../../../ui/src/marcas";
+import { channelIconColorClass, MessagingChannelIcon } from "../../../../ui/src/MessagingChannelIcon";
 import { ITEM_DE_MENU, Popover, PopoverContent, PopoverTrigger } from "../../../../ui/src/Popover";
 import { Pressable } from "../../../../ui/src/Pressable";
+import { SignalDot } from "../../../../ui/src/SignalDot";
+import { TOOL_LABELS } from "../../../../ui/src/toolMarkNames";
+import { MarcaConector } from "../../../../ui/src/toolMarks";
+import { connectedMenuConnectors } from "../model/connectors";
+import {
+  CATALOG_MESSAGING_CHANNELS,
+  groupChannelsByType,
+  summarizeMenuChip,
+  type CatalogMessagingChannelId,
+} from "../model/messaging-connectors";
+import { cloudflareToken, readProviders } from "../queries/cloudflare";
+import { openConnectorIfValid } from "../queries/connector-intent";
+import { listKnownMcp, listMcpServers } from "../queries/engine-mcp";
+import { openExternal } from "../queries/engine-open";
+import {
+  peekMessagingConnectorsSnapshot,
+  readMessagingConnectorsSnapshot,
+  type MessagingConnectorsSnapshot,
+} from "../queries/messaging-connectors";
 import { mcpLoginUrl, mcpPendingSignIn, mcpSignIn, mcpSignInFailure, mcpSignInState } from "./McpSignInNotice";
 import { type Conocido, type Puesto, sinSecretos } from "./ToolsModel";
 
 // -------------------------------------------------------------- vistazo
 
 /**
- * Qué MCP tiene conectados este workspace, de un vistazo desde el pie del
- * riel, al lado de `WorkspaceMenu` y no dentro de Configuración: esa pantalla
- * conecta y administra, y para «¿qué tiene puesto este cliente ahora mismo?»
- * era una puerta de más.
- *
- * Reusa `list_known_mcp` / `list_mcp_servers`, mismos datos que la pantalla
- * completa, y no llama a `check_mcp`: la comprobación en vivo es una
- * petición de red por servidor, y esto es un vistazo bajo demanda.
- *
- * No pinta verde nada: ese color es «se le habló en MCP y contestó»
- * (`estado`, arriba), y este vistazo nunca hace esa llamada. Un local sin
- * nada escuchando se marca en ámbar —dato gratis, un `connect_timeout` de
- * TCP—: un local muerto rompe todos los turnos de este workspace.
- *
- * Ícono chico siempre, sin variante con rótulo: va al lado de `WorkspaceMenu`
- * y del ícono de Configuración, a la misma altura; un botón del tamaño de
- * «Nueva tarea» pesaría como una acción, y esto es una consulta de estado.
+ * Qué herramientas y conexiones tiene este workspace, de un vistazo desde el riel
+ * lateral, al lado de `WorkspaceMenu`: servidores MCP, conectores OAuth, canales de
+ * mensajería (WhatsApp, Instagram, Web) y APIs HTTP en una sola lista unificada.
  */
 export function ConexionesMenu(props: {
-  /** Abre Configuración en el panel de Conexiones. */
+  /** Abre Configuración en el panel de Conectores. */
   onManage: () => void;
+  /** Abre Canales de Danil Agents embebido. */
+  onOpenChannels?: () => void;
+  /** Abre Conectores HTTP de Danil Agents embebido. */
+  onOpenConnectors?: () => void;
+  /** Contexto activo de plataforma (organización y workspace) para leer canales y APIs HTTP. */
+  platformContext?: () => { contextId: string | null; orgId: string | null; workspaceId: string | null };
   /** El tamaño del disparador donde lo monten. */
   triggerClass?: string;
 }) {
   const [conocidos, setConocidos] = createSignal<Conocido[]>([]);
   const [puestos, setPuestos] = createSignal<Puesto[]>([]);
+  const [providers, setProviders] = createSignal<ProviderAnswer<CredentialProvider[]> | null>(null);
+  const [messagingSnapshot, setMessagingSnapshot] = createSignal<MessagingConnectorsSnapshot>({
+    channels: [],
+    httpConnectors: [],
+  });
   const [abierto, setAbierto] = createSignal(false);
 
+  let loadSeq = 0;
+
   async function cargar() {
-    try {
-      const [c, p] = await Promise.all([
-        listKnownMcp<Conocido[]>(),
-        listMcpServers<Puesto[]>(),
-      ]);
-      setConocidos(c);
-      setPuestos(sinSecretos(p));
-    } catch {
-      // Un vistazo que no pudo cargar se queda vacío: la razón, si hay
-      // alguna que decir, la explica la pantalla completa detrás de
-      // «Administrar», que es la que ya sabe pintar un `Failure`.
+    const seq = ++loadSeq;
+    const ctx = props.platformContext?.();
+    const needsMessaging = Boolean(props.onOpenChannels || props.onOpenConnectors);
+    if (needsMessaging) {
+      setMessagingSnapshot(
+        peekMessagingConnectorsSnapshot({
+          context: ctx?.contextId ?? null,
+          workspaceId: ctx?.workspaceId ?? null,
+        }),
+      );
+    }
+    const [knownRes, serversRes, providersRes, messagingRes] = await Promise.allSettled([
+      listKnownMcp<Conocido[]>(),
+      listMcpServers<Puesto[]>(),
+      readProviders(),
+      needsMessaging
+        ? readMessagingConnectorsSnapshot({
+            context: ctx?.contextId ?? null,
+            workspaceId: ctx?.workspaceId ?? null,
+          })
+        : Promise.resolve(null),
+    ]);
+    if (seq !== loadSeq) return;
+    if (knownRes.status === "fulfilled") setConocidos(knownRes.value);
+    if (serversRes.status === "fulfilled") setPuestos(sinSecretos(serversRes.value));
+    if (providersRes.status === "fulfilled") setProviders(providersRes.value);
+    if (messagingRes.status === "fulfilled" && messagingRes.value) {
+      setMessagingSnapshot(messagingRes.value);
     }
   }
 
-  // Al montar, para que el punto del disparador no dependa de haber abierto el
-  // panel una vez, y otra vez cada apertura: lo declarado pudo cambiar desde
-  // Configuración mientras el riel seguía a la vista.
-  onMount(() => void cargar());
+  onMount(() => {
+    void cargar();
+    const onChannelsChanged = () => void cargar();
+    window.addEventListener("danil:channels-changed", onChannelsChanged);
+    onCleanup(() => window.removeEventListener("danil:channels-changed", onChannelsChanged));
+  });
+
+  createEffect(
+    on(
+      () => {
+        const ctx = props.platformContext?.();
+        return `${ctx?.contextId ?? ""}|${ctx?.workspaceId ?? ""}|${Boolean(props.onOpenChannels || props.onOpenConnectors)}`;
+      },
+      () => void cargar(),
+      { defer: true },
+    ),
+  );
 
   const conectados = () => conocidos().filter((c) => c.conectado);
-  /** Igual que `aMano` de arriba: de `conocidos()`, no de una lista aparte. */
   const declaradas = () => new Set(conocidos().map((c) => c.clave));
   const manuales = () => puestos().filter((p) => !declaradas().has(p.name));
   const pendientes = () => new Set(mcpPendingSignIn().map((s) => s.name));
-  /** Los que piden sesión y no aparecen en ninguna de las dos listas. */
   const sueltos = () => {
     const vistos = new Set([...conectados().map((c) => c.clave), ...manuales().map((p) => p.name)]);
     return mcpPendingSignIn().filter((s) => !vistos.has(s.name));
   };
-  const total = () => conectados().length + manuales().length + sueltos().length;
+  const oauthConectores = () => {
+    const tok = cloudflareToken();
+    return connectedMenuConnectors(providers(), tok ? { label: tok.label, created_at: tok.created_at } : null);
+  };
+  const channelsByType = createMemo(() => groupChannelsByType(messagingSnapshot().channels));
+  const necesitaReconectar = () => oauthConectores().some((item) => item.state === "needs_reconnect");
+  const total = () =>
+    conectados().length +
+    manuales().length +
+    sueltos().length +
+    oauthConectores().length +
+    (props.onOpenChannels ? CATALOG_MESSAGING_CHANNELS.length : 0) +
+    (props.onOpenConnectors ? 1 : 0);
 
-  /**
-   * Un renglón del menú. La dirección no se pinta: va en el `title`, a la
-   * vista solo con el puntero encima. Si el servidor pide sesión, el renglón
-   * entero es el botón que la inicia; el punto rojo solo lo señala.
-   */
+  const channelLabel = (type: CatalogMessagingChannelId) => {
+    if (type === "instagram") return "Instagram";
+    if (type === "web") return t("settings.connectors.web.name");
+    return "WhatsApp";
+  };
+
+  const QuickConnectRow = (p: {
+    attrName: string;
+    attrValue: string;
+    icon: JSX.Element;
+    label: string;
+    items: readonly { name: string }[];
+    emptyAction: string;
+    onClick: () => void;
+  }) => {
+    const summary = () => summarizeMenuChip(p.items);
+    const title = () => (p.items.length > 0 ? p.items.map((item) => item.name).join(", ") : undefined);
+    const dataAttrs = () => ({ [p.attrName]: p.attrValue });
+    return (
+      <li>
+        <Pressable
+          role="menuitem"
+          {...dataAttrs()}
+          class={cn(ITEM_DE_MENU, "flex min-h-8 items-center gap-2 py-1")}
+          title={title()}
+          onClick={() => {
+            setAbierto(false);
+            p.onClick();
+          }}
+        >
+          {p.icon}
+          <span class="min-w-0 flex-1 truncate">{p.label}</span>
+          <Show
+            when={summary().label}
+            fallback={<span class="shrink-0 text-caption text-neutral-500">{p.emptyAction}</span>}
+          >
+            {(chip) => (
+              <>
+                <span class="max-w-[104px] truncate rounded-full border border-border bg-surface-muted px-1.5 py-0.5 text-2xs font-medium text-neutral-700">
+                  {chip()}
+                </span>
+                <Show when={summary().extraCount > 0}>
+                  <span class="shrink-0 text-2xs font-semibold text-neutral-500">+{summary().extraCount}</span>
+                </Show>
+                <SignalDot tone="success" />
+              </>
+            )}
+          </Show>
+        </Pressable>
+      </li>
+    );
+  };
+
   const Renglon = (p: { name: string; label: string; marca?: string; detalle?: string; muerto?: boolean }) => {
-    // Sin grupo (el CLI de Danil, uno pegado a mano) el nombre del servidor
-    // sigue diciendo de qué servicio es; sin esto la fila queda sin marca.
     const marca = () => toolMarkId(p.marca ?? p.name);
     const pide = () => pendientes().has(p.name);
     const estado = () => mcpSignInState(p.name);
@@ -102,7 +206,6 @@ export function ConexionesMenu(props: {
           fallback={
             <div class="flex min-h-8 items-center gap-2 px-2 py-1 text-ui" title={p.detalle || undefined}>
               {contenido()}
-              {/* Ámbar si está muerto, verde si está puesto y sano. */}
               <SignalDot tone={p.muerto ? "warning" : "success"} title={p.muerto ? t("settings.tools.dead_now") : undefined} />
             </div>
           }
@@ -113,8 +216,6 @@ export function ConexionesMenu(props: {
             title={p.detalle ? `${aviso()} · ${p.detalle}` : aviso()}
             aria-label={`${aviso()}: ${p.label}`}
             onClick={() => {
-              // Esperando al navegador: el clic vuelve a abrir la página, no
-              // lanza otro login.
               if (estado() !== "waiting") return void mcpSignIn(p.name);
               const u = mcpLoginUrl();
               if (u) void openExternal({ target: u });
@@ -153,12 +254,12 @@ export function ConexionesMenu(props: {
             size="icon"
             class={cn("relative size-7 shrink-0 text-neutral-500", props.triggerClass)}
             aria-haspopup="menu"
+            data-mcp-trigger=""
             aria-label={t("shell.sidebar.mcp.trigger")}
             title={t("shell.sidebar.mcp.trigger")}
           >
-            <McpMark size={props.triggerClass ? 16 : 14} />
-            {/* Sin contador: solo el punto, arriba, cuando alguno pide sesión. */}
-            <Show when={pendientes().size > 0}>
+            <Plug size={props.triggerClass ? 17 : 14} aria-hidden="true" />
+            <Show when={pendientes().size > 0 || necesitaReconectar()}>
               <SignalDot tone="error" class="absolute top-0.5 right-0.5" />
             </Show>
           </Button>
@@ -167,10 +268,7 @@ export function ConexionesMenu(props: {
 
       <PopoverContent
         role="menu"
-        class="grid w-[260px] grid-cols-[minmax(0,1fr)] gap-0.5 p-1"
-        // Mismo motivo que en `WorkspaceMenu`: con una lista variable el
-        // primer renglón no es fiable como «el que importa»; nada se enfoca
-        // solo al abrir.
+        class="grid w-[280px] grid-cols-[minmax(0,1fr)] gap-0.5 p-1"
         onOpenAutoFocus={(e: Event) => e.preventDefault()}
       >
         <Show
@@ -197,6 +295,60 @@ export function ConexionesMenu(props: {
               {(p) => <Renglon name={p.name} label={p.name} detalle={p.detalle || t("settings.tools.no_source")} />}
             </For>
             <For each={sueltos()}>{(p) => <Renglon name={p.name} label={p.name} />}</For>
+            <For each={oauthConectores()}>
+              {(item) => (
+                <li>
+                  <Pressable
+                    role="menuitem"
+                    data-menu-connector={item.id}
+                    class={cn(ITEM_DE_MENU, "flex min-h-8 items-center gap-2 py-1")}
+                    title={item.detail ?? undefined}
+                    onClick={() => {
+                      setAbierto(false);
+                      openConnectorIfValid(item.id);
+                      props.onManage();
+                    }}
+                  >
+                    <MarcaConector name={TOOL_LABELS[item.id]} mark={item.id} size={14} />
+                    <span class="min-w-0 flex-1 truncate">{TOOL_LABELS[item.id]}</span>
+                    <SignalDot
+                      tone={item.state === "needs_reconnect" ? "warning" : "success"}
+                      title={
+                        item.state === "needs_reconnect"
+                          ? t("settings.connectors.state.needs_reconnect")
+                          : t("settings.connectors.state.connected")
+                      }
+                    />
+                  </Pressable>
+                </li>
+              )}
+            </For>
+            <Show when={props.onOpenChannels}>
+              <For each={CATALOG_MESSAGING_CHANNELS}>
+                {(ch) => (
+                  <QuickConnectRow
+                    attrName="data-menu-channel"
+                    attrValue={ch}
+                    icon={<MessagingChannelIcon type={ch} size={14} class={cn("shrink-0", channelIconColorClass(ch))} />}
+                    label={channelLabel(ch)}
+                    items={channelsByType()[ch]}
+                    emptyAction={t("settings.connectors.connect")}
+                    onClick={() => props.onOpenChannels?.()}
+                  />
+                )}
+              </For>
+            </Show>
+            <Show when={props.onOpenConnectors}>
+              <QuickConnectRow
+                attrName="data-menu-http-apis"
+                attrValue=""
+                icon={<Link size={14} class="shrink-0 text-neutral-500" aria-hidden="true" />}
+                label={t("settings.connectors.http_apis.name")}
+                items={messagingSnapshot().httpConnectors}
+                emptyAction={t("settings.connectors.configure")}
+                onClick={() => props.onOpenConnectors?.()}
+              />
+            </Show>
           </ul>
         </Show>
         <Show when={mcpSignInFailure()}>{(f) => <FailureNote f={f()} />}</Show>

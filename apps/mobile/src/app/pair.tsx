@@ -9,7 +9,7 @@ import { useTheme } from "../ui/theme";
 
 /**
  * El camino de desarrollo: un Terminus de la red local por el bridge. También
- * se abre con `terminus-mobile://pair?url=…&token=…`, el enlace que imprime el bridge.
+ * se abre con `pair?url=…&token=…`.
  */
 export default function Pair() {
   const theme = useTheme();

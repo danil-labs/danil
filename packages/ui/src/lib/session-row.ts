@@ -113,6 +113,8 @@ export type SessionRow = {
   chat_de_agente: boolean;
   /** De qué espacio es (`spaces::of_rows`). Ver `lib/spaces.ts`. */
   space?: string | null;
+  /** Workspace Project que agrupa esta tarea (`workspace_projects_v1`). */
+  workspace_project_id?: string | null;
   /** La máquina que la corre si no es la de la ventana (`@terminus/fleet`); apagada, `machine_on` es `false`. */
   machine?: string;
   machine_on?: boolean;

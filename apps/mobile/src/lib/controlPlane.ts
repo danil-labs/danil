@@ -6,7 +6,11 @@
 import type { AccountWorkspace, Answer, Computer } from "@terminus/computers";
 import type { WorkspaceAgentsSend } from "../../../../packages/platform-client/src/workspace-agents.ts";
 import type { EdgeControlPlane, EdgeWorkspace } from "./edge.ts";
-import type { WorkspaceSpaceCatalog } from "./edge-spaces.ts";
+import type {
+  CreateWorkspaceProjectInput,
+  UpdateWorkspaceProjectInput,
+  WorkspaceProject,
+} from "./workspaceProjects.ts";
 import type { RelayAuth, Waker } from "./hosts.ts";
 import type { UploadSend } from "../../../../packages/platform-client/src/uploads.ts";
 
@@ -14,10 +18,27 @@ export type ControlPlane = {
   computers(): Promise<Answer<Computer[]>>;
   /** El registro de workspaces de la cuenta; `null` si este plano de control no lo dice. */
   workspaces(): Promise<Answer<AccountWorkspace[] | EdgeWorkspace[]> | null>;
-  /** Catálogo de espacios de un workspace por `account_id`; opcional según el plano de control. */
-  workspaceSpaces?: (accountWorkspaceId: string) => Promise<WorkspaceSpaceCatalog | null>;
-  /** Registra el espacio de una tarea recién creada en Workspaces. */
-  assignTaskSpace?: (accountWorkspaceId: string, taskId: string, spaceId: string | null) => Promise<WorkspaceSpaceCatalog | null>;
+  /** Lista de Proyectos del workspace (`/v1/workspaces/:id/projects`); `null` si aún no existe o falla. */
+  workspaceProjects?: (accountWorkspaceId: string) => Promise<WorkspaceProject[] | null>;
+  /** Crea un Proyecto en el borde (`/v1/workspaces/:id/projects`); `null` si aún no existe o falla. */
+  createWorkspaceProject?: (
+    accountWorkspaceId: string,
+    input: CreateWorkspaceProjectInput,
+  ) => Promise<WorkspaceProject | null>;
+  /** Actualiza un Proyecto en el borde (`PATCH /v1/workspaces/:id/projects/:projectId`); `null` si falla. */
+  updateWorkspaceProject?: (
+    accountWorkspaceId: string,
+    projectId: string,
+    patch: UpdateWorkspaceProjectInput,
+  ) => Promise<WorkspaceProject | null>;
+  /** Archiva un Proyecto en el borde (`DELETE /v1/workspaces/:id/projects/:projectId`); `false` si falla. */
+  archiveWorkspaceProject?: (accountWorkspaceId: string, projectId: string) => Promise<boolean>;
+  /** Vincula una tarea a un Proyecto en el borde (`PUT /v1/workspaces/:id/projects/tasks/:taskRef`). */
+  assignWorkspaceProjectTask?: (
+    accountWorkspaceId: string,
+    taskRef: string,
+    projectId: string | null,
+  ) => Promise<boolean>;
   /** Lee el logo de un workspace desde el borde (`/v1/workspaces/:id/logo`). */
   workspaceLogo?: (logoUrl: string) => Promise<Blob | null>;
   /** Las subidas multiparte de archivos de tareas por el borde; solo en la web. */
@@ -39,6 +60,8 @@ export type ControlPlane = {
   limitToRegistry: boolean;
   /** Cambia cuando cambia el contexto: la flota vuelve a leer con ese contexto. */
   scope: string | null;
+  /** Los túneles de puertos por el borde (`port_tunnel_v1`); sin ellos, un `localhost` del chat se abre como antes. */
+  tunnels?: EdgeControlPlane["tunnels"];
 };
 
 /** El borde: la máquina y los workspaces de la organización, el canal con ticket. */
@@ -46,8 +69,14 @@ export function edgeMachinesPlane(edge: EdgeControlPlane, scope: string | null =
   return {
     computers: () => edge.computers(),
     workspaces: () => edge.workspaces(),
-    workspaceSpaces: (accountWorkspaceId) => edge.workspaceSpaces(accountWorkspaceId),
-    assignTaskSpace: (accountWorkspaceId, taskId, spaceId) => edge.assignTaskSpace(accountWorkspaceId, taskId, spaceId),
+    workspaceProjects: (accountWorkspaceId) => edge.workspaceProjects(accountWorkspaceId),
+    createWorkspaceProject: (accountWorkspaceId, input) => edge.createWorkspaceProject(accountWorkspaceId, input),
+    updateWorkspaceProject: (accountWorkspaceId, projectId, patch) =>
+      edge.updateWorkspaceProject(accountWorkspaceId, projectId, patch),
+    archiveWorkspaceProject: (accountWorkspaceId, projectId) =>
+      edge.archiveWorkspaceProject(accountWorkspaceId, projectId),
+    assignWorkspaceProjectTask: (accountWorkspaceId, taskRef, projectId) =>
+      edge.assignWorkspaceProjectTask(accountWorkspaceId, taskRef, projectId),
     workspaceLogo: (logoUrl) => edge.workspaceLogo(logoUrl),
     uploadSend: edge.uploadSend,
     workspaceAgents: edge.agents,
@@ -56,5 +85,6 @@ export function edgeMachinesPlane(edge: EdgeControlPlane, scope: string | null =
     bearerServices: false,
     limitToRegistry: true,
     scope,
+    tunnels: edge.tunnels,
   };
 }

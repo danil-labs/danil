@@ -282,7 +282,6 @@ test('the usage control reads the active account again after switching workspace
     }),
     account_status: { connected: true },
     account_limits: { mode: 'read', windows: [{ label: '5 hours', used_pct: 25, duration_s: 18_000, resets_at: null }], plan: null, fetched_at: Date.now() },
-    list_spaces: [{ id: 'cloud-space', name: 'Cloud', folders: [], created_at: 1, updated_at: 1 }],
     send_message: 'test-task',
   } });
   const app = await open(t, 'web-usage-workspace', fake, '?workspace=wp&org=org_p&account=user_a');
@@ -294,11 +293,9 @@ test('the usage control reads the active account again after switching workspace
   await until(() => fake.calls.some(c => c.command === 'account_limits' && c.workspace === 'wx1' && c.args.id === 'cloud'), 'usage reads the cloud account');
   await until(() => doc.querySelector('button [role="progressbar"][aria-valuenow="75"]'), 'the usage bar shows the remaining quota');
   const headers = { 'x-danil-context': 'ctx_x', 'x-terminus-workspace': 'wx1', 'x-terminus-machine': 'mx' };
-  const workspaceSpaces = await app.w.__TAURI_INTERNALS__.invoke('list_spaces', {}, { headers });
-  assert.equal(workspaceSpaces[0].id, 'mx~cloud-space');
-  const task = await app.w.__TAURI_INTERNALS__.invoke('send_message', { text: 'Test', space: workspaceSpaces[0].id }, { headers });
+  const task = await app.w.__TAURI_INTERNALS__.invoke('send_message', { text: 'Test', space: null }, { headers });
   assert.equal(task, 'mx~test-task');
-  assert.ok(fake.calls.some(c => c.command === 'send_message' && c.workspace === 'wx1' && c.args.space === 'cloud-space'));
+  assert.ok(fake.calls.some(c => c.command === 'send_message' && c.workspace === 'wx1' && c.args.space === null));
 
 });
 
@@ -349,44 +346,6 @@ test('web discovers safe deletion on the engine that owns the task', async t => 
   assert.equal(review.consent, 'preview-proof');
   assert.ok(fake.calls.some(call => call.command === 'task_lifecycle_preview' && call.workspace === 'wp' && call.args.id === 't1'));
   assert.equal(fake.calls.some(call => call.command === 'task_lifecycle_apply'), false);
-});
-
-test('web creates a new cloud task when the shared catalog leads with a Mac space missing on an older cloud VM', async t => {
-  const state = edge({
-    extraX: [{ id: 'wcat', account: '101', name: 'X Catalog' }],
-    spacesFor: (accountWorkspace) => accountWorkspace === '101' ? {
-      version: 1,
-      spaces: [
-        { id: 'mac_s1', name: 'Mac Space', folders: [] },
-        { id: 'cloud_s1', name: 'Cloud', folders: [] },
-      ],
-      order: ['mac_s1', 'cloud_s1'],
-    } : null,
-  });
-  const sentSpaces = [];
-  const catalogTable = {
-    ...table,
-    list_workspaces: { workspaces: [...WORKSPACES, { id: 'wcat', name: 'X Catalog' }].map(w => ({ ...w, context_root: null })), active: null },
-    workspaces_startup: { workspaces: [...WORKSPACES, { id: 'wcat', name: 'X Catalog' }].map(w => ({ ...w, context_root: null })), active: null },
-    list_spaces: [{ id: 'cloud_s1', name: 'Cloud', folders: [], created_at: 1, updated_at: 1 }],
-    send_message: ({ space }) => {
-      sentSpaces.push(space);
-      return 'new-cloud-task';
-    },
-  };
-  const fake = relay({ table: catalogTable });
-  const app = await open(t, 'web-cloud-task-catalog-space', fake, '?workspace=wcat&org=org_x&account=user_a');
-  const doc = app.w.document;
-  await until(() => tile(doc, 'wp'), 'rail after reload');
-  if (!tile(doc, 'wcat')) doc.querySelector('[data-org-stack="org_x"]')?.click();
-  await until(() => tile(doc, 'wcat')?.getAttribute('aria-current') === 'true', 'cloud workspace active');
-  const spaces = await app.w.__TAURI_INTERNALS__.invoke('list_spaces', {}, { headers: { 'x-danil-context': 'ctx_x', 'x-terminus-workspace': 'wcat' } });
-  assert.equal(spaces[0].id, 'mac_s1', 'catalog puts Mac space first');
-  const task = await app.w.__TAURI_INTERNALS__.invoke('send_message', { text: 'Nueva tarea', space: spaces[0].id }, { headers: { 'x-danil-context': 'ctx_x', 'x-terminus-workspace': 'wcat', 'x-terminus-machine': 'mx' } });
-  assert.equal(task, 'mx~new-cloud-task');
-  assert.deepEqual(sentSpaces, [null], 'older cloud VM must fall back to null instead of nonexistent Mac space');
-  const catalogReads = state.calls.filter(c => c.startsWith('GET /v1/workspaces/101/spaces ')).length;
-  assert.ok(catalogReads >= 1 && catalogReads <= 10, `space catalog should not refetch in a tight loop (got ${catalogReads})`);
 });
 
 test('web usage button recovers after initial provider failure and renders when composer agent differs from active account', async t => {

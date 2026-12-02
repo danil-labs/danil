@@ -82,8 +82,8 @@ const SIN_INTERFAZ = {
   create_empty_session: "la pedía la columna derecha de la tarea nueva, que ya no existe; queda en el contrato del motor",
   // La sesión vive en el motor: estas órdenes las llama Rust (`desk_auth/engine_session.rs`), no la webview.
   ...Object.fromEntries([
-    "person_session_login", "person_session_login_complete", "person_session_status", "person_session_logout", "person_session_select_organization", "person_session_fetch",
-  ].map(command => [command, "las llama desk_auth en Rust detrás de danil_session_status, danil_sign_in, danil_sign_in_complete, danil_sign_out y danil_edge_fetch"])),
+    "person_session_login", "person_session_login_complete", "person_session_status", "person_session_logout", "person_session_select_organization", "person_session_fetch", "person_session_sse_open", "person_session_sse_close",
+  ].map(command => [command, "las llama desk_auth en Rust detrás de danil_session_status, danil_sign_in, danil_sign_in_complete, danil_sign_out, danil_edge_fetch, danil_plugin_sse_open y danil_plugin_sse_close"])),
   danil_connected_detach: "quitar una máquina conectada aún no tiene pantalla; el motor la vuelve a inscribir mientras haya sesión",
   engine_adoption_status: "el login inicial lee el avance de la adopción del motor en su propio cambio",
   engine_adoption_retry: "el login inicial ofrece reintentar la adopción del motor en su propio cambio",
@@ -101,7 +101,6 @@ const SIN_INTERFAZ = {
   // Los pide el conector al recibir `credentials.changed` y `credentials.reseal` del relay (seldon-host #144, #145).
   sync_account_credentials: "la reconciliación de las credenciales la programa el conector; ninguna pantalla la pide",
   reseal_account_credential: "sellar para otra máquina lo pide el relay al conector; ninguna pantalla lo hace",
-  github_account_set_areas: "la tarjeta de GitHub refleja las instalaciones de la App y ya no elige áreas; queda en el contrato del motor",
   github_account_changed: "tirar la caché del token de GitHub lo pide el conector con `credentials.changed`; ninguna pantalla lo hace",
   // El backend prepara los árboles; esta lectura aún no tiene pantalla.
   session_worktree: "el árbol y sus notas aún no se pintan en ninguna pantalla",
@@ -127,7 +126,11 @@ const SIN_INTERFAZ = {
   local_downloads: "modelos locales retirados: el motor lo conserva en el contrato y contesta chat.failure.local_models_removed",
   remove_local_model: "modelos locales retirados: el motor lo conserva en el contrato y contesta chat.failure.local_models_removed",
   set_active_local_model: "modelos locales retirados: el motor lo conserva en el contrato y contesta chat.failure.local_models_removed",
-  tree_typst_target: "lo pide typst_live::typst_live_open desde el Rust de la ventana: el webview nunca da la ruta de arranque",
+  // draw.io y Typst salieron de la ventana y del teléfono; sus comandos siguen en el contrato congelado del motor.
+  ...Object.fromEntries([
+    "read_drawio_asset", "tree_typst_export", "tree_typst_target",
+    "typst_live_open", "typst_live_change", "typst_live_close_doc", "typst_live_reveal", "typst_live_stop",
+  ].map(command => [command, "draw.io y Typst se retiraron de la ventana y del teléfono; el comando queda en el contrato congelado del motor"])),
   danil_client_token: "lo pide proxy::account_relay_token desde el Rust de la ventana: la credencial de máquina no sale del motor",
   import_chat_background_data: "lo usaba «Usar este workspace aquí», ya borrado; el fondo llegará desde la cuenta de Danil en la fase 2 (docs/account-workspace.md)",
   remove_provider: "sin forma confiable de saber qué instaló Terminus, se quitó el botón",
@@ -142,7 +145,9 @@ const SIN_INTERFAZ = {
   materialize_workspace: "lo pide la web por el relay a la máquina elegida (features/machines/router.ts); la ventana local abre sus propios workspaces",
   ensure_project: "lo pide la web por el relay antes de crear una tarea en otra máquina; el motor lo llama solo en send_message y run_shell_command",
   sync_workspace: "lo llama el conector del motor al recibir workspace.changed del relay",
-  share_space: "lo pide el router de máquinas (features/machines/router.ts, `native`) antes de crear algo en otra máquina desde un space de esta",
+  ...Object.fromEntries([
+    "list_spaces", "create_space", "rename_space", "set_space_folders", "delete_space", "space_delete_preview", "move_task_to_space", "share_space", "guest_sync_spaces",
+  ].map(command => [command, "los espacios (Spaces) se retiraron del cliente en la simplificación de navegación; queda en el contrato congelado del motor"])),
   danil_workspace_link: "vínculo del prototipo retirado en el motor (E1, danil-engine #455): contesta unsupported y queda en el contrato congelado",
   danil_workspace_unlink: "vínculo del prototipo retirado en el motor (E1, danil-engine #455): contesta unsupported y queda en el contrato congelado",
   danil_workspace_link_status: "vínculo del prototipo retirado en el motor (E1, danil-engine #455): contesta unsupported y queda en el contrato congelado",

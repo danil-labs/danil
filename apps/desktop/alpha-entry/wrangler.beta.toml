@@ -9,12 +9,8 @@ preview_urls = false
 pattern = "beta.danil.ai"
 custom_domain = true
 
-[[routes]]
-pattern = "app.danil.ai"
-custom_domain = true
-
 [vars]
-ENTRY_HOST = "beta.danil.ai,app.danil.ai"
+ENTRY_HOST = "beta.danil.ai"
 
 [assets]
 directory = "../dist-web"
@@ -22,3 +18,6 @@ binding = "TERMINUS_WEB"
 run_worker_first = true
 not_found_handling = "single-page-application"
 html_handling = "auto-trailing-slash"
+
+[build]
+command = "node -e \"const fs=require('node:fs'),path=require('node:path'),{pathToFileURL}=require('node:url');const p=['check-dist.mjs','alpha-entry/check-dist.mjs','apps/desktop/alpha-entry/check-dist.mjs'].find(f=>fs.existsSync(f));if(!p)throw new Error('check-dist.mjs not found');import(pathToFileURL(path.resolve(p)).href).then(m=>m.assertDistWeb()).catch(e=>{console.error(e?.message||e);process.exit(1)})\""

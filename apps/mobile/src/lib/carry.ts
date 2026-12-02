@@ -75,7 +75,7 @@ export async function carryForNewTask(
       progress: args.onProgress,
       hasProject: async () => args.targetHasFolder,
       clone: create || !url ? undefined : async () => {
-        await cloneRepo(args.target.host, args.target.workspace, { operation: args.newId(), url, name: args.folder.name, space: null, id: args.folder.id }, () => {});
+        await cloneRepo(args.target.host, args.target.workspace, { operation: args.newId(), url, name: args.folder.name, id: args.folder.id }, () => {});
       },
     },
   );

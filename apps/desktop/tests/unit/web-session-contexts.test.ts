@@ -307,15 +307,71 @@ test("webRailCatalog does not latch settled on transient 503 or network errors a
 
   await catalog.refresh();
   assert.equal(catalog.settled(), false, "network failure must not mark catalog settled");
+  assert.equal(catalog.status(), "error");
   assert.equal(catalog.workspaces("ctx_danil"), null);
 
   mode = "503";
   await catalog.refresh();
   assert.equal(catalog.settled(), false, "transient 503 must not mark catalog settled");
+  assert.equal(catalog.status(), "error");
 
   mode = "200";
   await catalog.refresh();
   assert.equal(catalog.settled(), true, "200 marks catalog settled");
+  assert.equal(catalog.status(), "ok");
   assert.deepEqual(catalog.workspaces("ctx_danil"), [{ id: "fqgx1w8m", name: "Danil Workspace", account: "130" }]);
+});
+
+test("webRailCatalog preserves unadmitted organizations and distinguishes 404/501 from 200", async () => {
+  const { webRailCatalog } = await import("../../../../packages/session/src/web-rail-catalog.ts");
+  const { freeWithoutWorkspaces } = await import("../../../../packages/shell/src/shell/session-rail-view.ts");
+  const freeGroup = { plan: "free", free: undefined, available: [], settled: true, empty_reason: null };
+
+  let reply: { status: number; body?: unknown } = { status: 404 };
+  const catalog = webRailCatalog({ handle: async () => reply });
+  assert.equal(catalog.status(), "pending");
+
+  await catalog.refresh();
+  assert.equal(catalog.settled(), true);
+  assert.equal(catalog.status(), "unsupported");
+  assert.deepEqual(catalog.organizations(), []);
+  assert.equal(freeWithoutWorkspaces([freeGroup], { status: catalog.status(), organizations: catalog.organizations() }), false);
+
+  reply = {
+    status: 200,
+    body: {
+      items: [
+        {
+          contexts: [
+            { context_id: "ctx_free", org: "org_personal", admission_required: false, plan: "free", catalog_state: "empty", workspaces: null },
+            { context_id: null, org: "org_team", admission_required: true, plan: "team", catalog_state: "listed", workspaces: null },
+          ],
+        },
+      ],
+    },
+  };
+  await catalog.refresh();
+  assert.equal(catalog.status(), "ok");
+  assert.deepEqual(catalog.workspaces("ctx_free"), []);
+  assert.deepEqual(catalog.organizations(), [
+    { context_id: "ctx_free", org: "org_personal", admission_required: false, plan: "free", catalog_state: "empty", workspace_count: 0 },
+    { context_id: null, org: "org_team", admission_required: true, plan: "team", catalog_state: "listed", workspace_count: 0 },
+  ]);
+  assert.equal(freeWithoutWorkspaces([freeGroup], { status: catalog.status(), organizations: catalog.organizations() }), false);
+
+  reply = {
+    status: 200,
+    body: {
+      items: [
+        {
+          contexts: [
+            { context_id: "ctx_free", org: "org_personal", admission_required: false, plan: "free", catalog_state: "empty", workspaces: null },
+          ],
+        },
+      ],
+    },
+  };
+  await catalog.refresh();
+  assert.equal(freeWithoutWorkspaces([freeGroup], { status: catalog.status(), organizations: catalog.organizations() }), true);
 });
 

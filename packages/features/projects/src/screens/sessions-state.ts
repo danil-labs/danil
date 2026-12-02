@@ -39,10 +39,6 @@ export function createSessionsState(props: SessionsProps) {
   };
   const avisarCambio = (project: string) =>
     window.dispatchEvent(new CustomEvent("harness:tasks-changed", { detail: { project } }));
-  const otherSpaces = (row: SessionRow) =>
-    row.chat_de_agente || row.agent_thread || row.inbox
-      ? []
-      : (props.spaces ?? []).filter((i) => i.id !== row.space);
   const [finishing, setFinishing] = createSignal<string[]>([]);
   const [archiving, setArchiving] = createSignal<string[]>([]);
   /**
@@ -202,7 +198,17 @@ export function createSessionsState(props: SessionsProps) {
   const [confirmando, setConfirmando] = createSignal<string | null>(null);
   // El menú va por portal: escapa del recorte deliberado del sidebar, y con
   // veinte proyectos la lista de destinos no desplaza lo que hay debajo.
-  const [menu, setMenu] = createSignal<string | null>(null);
+  const [menu, setMenuRaw] = createSignal<string | null>(null);
+  const [menuPoint, setMenuPoint] = createSignal<{ x: number; y: number } | null>(null);
+  const setMenu = (
+    next: string | null | ((prev: string | null) => string | null),
+    point?: { x: number; y: number } | null,
+  ) => {
+    const resolved = typeof next === "function" ? next(menu()) : next;
+    if (resolved === null) setMenuPoint(null);
+    else if (point !== undefined) setMenuPoint(point);
+    setMenuRaw(resolved);
+  };
   // Qué tarea se está renombrando, y con qué borrador. **El campo sustituye al
   // título en su propia fila** en vez de abrir un diálogo: lo que se está
   // corrigiendo es lo que se lee ahí, y sacarlo a una hoja aparte lo separa de
@@ -294,7 +300,7 @@ export function createSessionsState(props: SessionsProps) {
    * fila que no las conoce no puede volver a reservarles sitio.
    */
   const gitDe = (row: SessionRow) => effectiveTaskGit(row, gitRows(), props.relatedSessions ?? props.sessions);
-  return { tarjetaDelRiel, projectOf, otherSpaces, finishing, archiving, actionFailure, setActionFailure, aviso, setAviso, intentar, descartarYSeguir, gitRows, confirmando, setConfirmando, menu, setMenu, renombrando, setRenombrando, borrador, setBorrador, empezarARenombrar, profiles, query, matchedSessions, contextual, expansionOverrides, setExpansionOverrides, temporaryExpansion, activas, hayMaquinas, hideFolder, destinosDe, fijada, setPinned, gitDe, machines, canBringHere, bringHereLabel };
+  return { tarjetaDelRiel, projectOf, finishing, archiving, actionFailure, setActionFailure, aviso, setAviso, intentar, descartarYSeguir, gitRows, confirmando, setConfirmando, menu, setMenu, menuPoint, renombrando, setRenombrando, borrador, setBorrador, empezarARenombrar, profiles, query, matchedSessions, contextual, expansionOverrides, setExpansionOverrides, temporaryExpansion, activas, hayMaquinas, hideFolder, destinosDe, fijada, setPinned, gitDe, machines, canBringHere, bringHereLabel };
 }
 
 export type SessionsState = ReturnType<typeof createSessionsState>;

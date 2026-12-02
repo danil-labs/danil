@@ -17,6 +17,7 @@ import {
   type EdgeTransport,
   type OrganizationSource,
   EdgeError,
+  classifyTicketAdmissionFailure,
   edgeIdentity,
   edgeTransport,
 } from "@terminus/computers";
@@ -30,7 +31,18 @@ import {
 import type { WorkspaceAgentsSend } from "../../../../packages/platform-client/src/workspace-agents.ts";
 import { type EdgeSessionSet, sessionSetOf } from "./edge-sessions.ts";
 import { uploadWorkspaceOf, type UploadSend } from "../../../../packages/platform-client/src/uploads.ts";
-import { type WorkspaceSpaceCatalog, parseSpaceCatalog, workspaceSpacesPath } from "./edge-spaces.ts";
+import {
+  type CreateWorkspaceProjectInput,
+  type UpdateWorkspaceProjectInput,
+  type WorkspaceProject,
+  normalizeTaskRef,
+  parseWorkspaceProject,
+  parseWorkspaceProjects,
+  workspaceProjectCreatePayload,
+  workspaceProjectPath,
+  workspaceProjectUpdatePayload,
+  workspaceProjectsPath,
+} from "./workspaceProjects.ts";
 import { catalogPage, type EdgeWorkspace, workspaceRead, type WorkspaceRead } from "./edge-workspaces.ts";
 
 export type EdgeOptions = {
@@ -142,45 +154,119 @@ export function edgeControlPlane(deployment: EdgeDeployment, options: EdgeOption
     async wake(id: string): Promise<boolean | "not_startable"> {
       return wokeOf(await machines.wake(id));
     },
+    /** El túnel de un puerto de la máquina (`port_tunnel_v1`): registrar, ticket de un solo uso y cerrar. */
+    tunnels: {
+      openTunnel: (id: string, tunnel: { tunnel_id: string; port: number }) => machines.openTunnel(id, tunnel),
+      closeTunnel: (id: string, tunnelId: string) => machines.closeTunnel(id, tunnelId),
+      tunnelTicket: (id: string, tunnelId: string) => machines.tunnelTicket(id, tunnelId),
+    },
     async wakeWithAdmission(id: string): Promise<boolean | "not_startable" | { ok: true; admission: MachineAdmission }> {
       const answer = await machines.wake(id);
       return answer.kind === "ok" ? { ok: true, admission: answer.value } : wokeOf(answer);
     },
     async admit(id: string): Promise<MachineAdmission> {
       const answer = await machines.admission(id);
-      if (answer.kind !== "ok") {
-        const code = answer.kind === "error" ? (answer.code ?? "machine_unreachable") : answer.kind;
-        const error = new Error(code) as Error & { code?: string; status?: number | null };
-        error.code = code;
-        if (answer.kind === "error" || answer.kind === "unavailable") error.status = answer.status;
-        throw error;
-      }
-      return answer.value;
+      if (answer.kind === "ok") return answer.value;
+      const failure = classifyTicketAdmissionFailure(answer);
+      const error = new Error(failure.code) as Error & {
+        code: string;
+        kind: "blocked" | "retry";
+        detail?: string;
+        status?: number | null;
+        retryAfterMs?: number;
+        maxRetries?: number;
+      };
+      error.code = failure.code;
+      error.kind = failure.kind;
+      if (failure.kind === "blocked" && failure.detail !== undefined) error.detail = failure.detail;
+      if (answer.kind === "error" || answer.kind === "unavailable") error.status = answer.status;
+      if (failure.kind === "retry" && failure.retryAfterMs !== undefined) error.retryAfterMs = failure.retryAfterMs;
+      if (failure.kind === "retry" && failure.maxRetries !== undefined) error.maxRetries = failure.maxRetries;
+      throw error;
     },
-    /** Catálogo de espacios del workspace en Workspaces; `null` si aún no existe o falla. */
-    async workspaceSpaces(accountWorkspaceId: string): Promise<WorkspaceSpaceCatalog | null> {
-      const path = workspaceSpacesPath(accountWorkspaceId);
+    /** Lista de Proyectos del workspace (`/v1/workspaces/:id/projects`); `null` si devuelve 404/501 o falla. */
+    async workspaceProjects(accountWorkspaceId: string): Promise<WorkspaceProject[] | null> {
+      const path = workspaceProjectsPath(accountWorkspaceId);
       if (!path) return null;
       try {
         const response = await scoped.call(path);
-        return parseSpaceCatalog(await response.json());
+        return parseWorkspaceProjects(await response.json());
       } catch {
         return null;
       }
     },
-    /** Registra en Workspaces en qué espacio nació o vive una tarea; `null` si falla. */
-    async assignTaskSpace(accountWorkspaceId: string, taskId: string, spaceId: string | null): Promise<WorkspaceSpaceCatalog | null> {
-      const path = workspaceSpacesPath(accountWorkspaceId);
+    /** Crea un Proyecto en el borde (`/v1/workspaces/:id/projects`); `null` si aún no existe (404/501) o falla. */
+    async createWorkspaceProject(
+      accountWorkspaceId: string,
+      input: CreateWorkspaceProjectInput,
+    ): Promise<WorkspaceProject | null> {
+      const path = workspaceProjectsPath(accountWorkspaceId);
       if (!path) return null;
       try {
         const key = globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random()}`;
         const response = await scoped.mutation(path, {
           headers: { "Content-Type": "application/json", "Idempotency-Key": key },
-          body: JSON.stringify({ kind: "assign_task", task: taskId, space: spaceId }),
+          body: JSON.stringify(workspaceProjectCreatePayload(input)),
         });
-        return parseSpaceCatalog(await response.json());
+        return parseWorkspaceProject(await response.json());
       } catch {
         return null;
+      }
+    },
+    /** Actualiza un Proyecto en el borde (`PATCH /v1/workspaces/:id/projects/:projectId`); `null` si falla. */
+    async updateWorkspaceProject(
+      accountWorkspaceId: string,
+      projectId: string,
+      patch: UpdateWorkspaceProjectInput,
+    ): Promise<WorkspaceProject | null> {
+      const path = workspaceProjectPath(accountWorkspaceId, projectId);
+      if (!path) return null;
+      try {
+        const key = globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random()}`;
+        const response = await scoped.mutation(path, {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json", "Idempotency-Key": key },
+          body: JSON.stringify(workspaceProjectUpdatePayload(patch)),
+        });
+        return parseWorkspaceProject(await response.json());
+      } catch {
+        return null;
+      }
+    },
+    /** Vincula una tarea a un Proyecto en el borde (`PUT /v1/workspaces/:id/projects/tasks/:taskRef`). */
+    async assignWorkspaceProjectTask(
+      accountWorkspaceId: string,
+      taskRef: string,
+      projectId: string | null,
+    ): Promise<boolean> {
+      const base = workspaceProjectsPath(accountWorkspaceId);
+      const ref = normalizeTaskRef(taskRef);
+      if (!base || !ref) return false;
+      try {
+        const key = globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random()}`;
+        await scoped.mutation(`${base}/tasks/${encodeURIComponent(ref)}`, {
+          method: "PUT",
+          headers: { "Content-Type": "application/json", "Idempotency-Key": key },
+          body: JSON.stringify({ project_id: projectId }),
+        });
+        return true;
+      } catch {
+        return false;
+      }
+    },
+    /** Archiva un Proyecto en el borde (`DELETE /v1/workspaces/:id/projects/:projectId`); `false` si falla. */
+    async archiveWorkspaceProject(accountWorkspaceId: string, projectId: string): Promise<boolean> {
+      const path = workspaceProjectPath(accountWorkspaceId, projectId);
+      if (!path) return false;
+      try {
+        const key = globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random()}`;
+        await scoped.mutation(path, {
+          method: "DELETE",
+          headers: { "Idempotency-Key": key },
+        });
+        return true;
+      } catch {
+        return false;
       }
     },
     /**

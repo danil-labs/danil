@@ -241,13 +241,17 @@ test("P60/P61: reordering or dropping providers in list_surfaces keeps the live 
   s.fin();
 });
 
-test("P62: in a governed workspace this screen has no governance notice and Add account still works; Tools keeps its notice", async () => {
+test("P62: in a governed workspace this screen has no governance notice and Add account still works; Skills keeps its notice", async () => {
   const m = motor();
   m.provs.codex = { cuentas: [] };
-  const governed = { workspace_id: "w", workspace_name: "Equipo", server: "x", mode: "managed", locked: ["models", "mcp_servers"], policy_revision: "1", expires_at: 9999999999, last_ok: 1 };
-  const s = await abrir("p62", m, [sup("codex", "Codex")], { radiant_governance_status: { governed, stale: false, notice: null, summary: null } });
-  s.app.w.dispatchEvent(new s.app.w.CustomEvent("harness:open-settings", { detail: "operation" }));
-  await waitFor(() => s.app.w.document.querySelector("#cfg-panel")?.textContent.includes("Lo administra Danil Teams · workspace Equipo"), "el workspace está gobernado: Tools lo dice");
+  const governed = { workspace_id: "w", workspace_name: "Equipo", server: "x", mode: "managed", locked: ["models", "skills"], policy_revision: "1", expires_at: 9999999999, last_ok: 1 };
+  const s = await abrir("p62", m, [sup("codex", "Codex")], {
+    radiant_governance_status: { governed, stale: false, notice: null, summary: null },
+    list_skill_sources: { fuentes: [], rotas: [] },
+    list_source_skills: [],
+  });
+  s.app.w.dispatchEvent(new s.app.w.CustomEvent("harness:open-settings", { detail: "skills" }));
+  await waitFor(() => s.app.w.document.querySelector("#cfg-panel")?.textContent.includes("Lo administra Danil Teams · workspace Equipo"), "el workspace está gobernado: Skills lo dice");
   s.app.w.dispatchEvent(new s.app.w.CustomEvent("harness:open-settings", { detail: "proveedores-ia" }));
   const panel = await waitFor(() => s.app.w.document.querySelector("[data-add-account]")?.closest("#cfg-panel"), "Proveedores de IA");
   assert.doesNotMatch(panel.textContent, /Lo administra Danil Teams/);

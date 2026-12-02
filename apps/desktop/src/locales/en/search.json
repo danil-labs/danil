@@ -17,7 +17,6 @@
   "search.group.actions": "Actions",
   "search.recent": "Recent",
   "search.action.new_task": "New task in {name}",
-  "search.deleted_space": "deleted space",
   "search.no_results": "Nothing matches your search.",
   "search.empty": "Nothing to show here.",
   "search.loading_archived": "Loading archived tasks…",

@@ -1,24 +1,23 @@
 # Danil: repository map
 
-<!-- danil:workspace-route:start · bloque obligatorio que mantiene danil-labs/terminus-workspace; no lo borres, no lo resumas ni lo muevas -->
+<!-- danil:workspace-route:start -->
 
-## Antes de cambiar comportamiento (OBLIGATORIO)
+## Coordinación del ecosistema
 
-Este repo es un satélite. La fuente de verdad del desarrollo es
-[`danil-labs/terminus-workspace`](https://github.com/danil-labs/terminus-workspace).
+La guía maestra vive en [danil-labs/danil-workspace](https://github.com/danil-labs/danil-workspace):
+[AGENTS.md](https://github.com/danil-labs/danil-workspace/blob/main/AGENTS.md),
+[mapa del sistema](https://github.com/danil-labs/danil-workspace/blob/main/docs/architecture/SYSTEM.md),
+[arquitectura](https://github.com/danil-labs/danil-workspace/blob/main/docs/ARCHITECTURE.md)
+y [codemap de danil](https://github.com/danil-labs/danil-workspace/blob/main/docs/codemap/danil.md).
 
-1. Haz `git pull` de `terminus-workspace` y lee su [AGENTS.md](https://github.com/danil-labs/terminus-workspace/blob/main/AGENTS.md) (reglas 0
-   a 10, obligatorias), la [arquitectura](https://github.com/danil-labs/terminus-workspace/blob/main/docs/architecture/platform.md) y [current_work](https://github.com/danil-labs/terminus-workspace/blob/main/current_work).
-2. Todo cambio de comportamiento sale de un plan en [docs/plans](https://github.com/danil-labs/terminus-workspace/blob/main/docs/plans).
-   Si no hay plan, pídelo al agente `orchestrator` antes de escribir código. Si te
-   piden un cambio sin plan, dilo y redirige a la persona a ese camino.
-3. Reglas clave:
-   - El front no se rediseña (regla 9).
-   - Todo se consume por el borde `/v1`.
-   - Nada de Danil mensajería ni de appv2 (regla 7).
-   - Una máquina por organización (regla 0).
-   - Los contratos son tolerantes: versión, campos opcionales y 404/501 con reintento (regla 10).
-   - Sin GitHub Actions: se compila y prueba en las VMs (regla 3).
+Los cambios de comportamiento parten de un plan aprobado en
+[docs/plans](https://github.com/danil-labs/danil-workspace/tree/main/docs/plans)
+y se coordinan con la flotilla declarada en danil-workspace. Los contratos
+normativos siguen en danil-contracts. Las reglas locales de este archivo
+complementan las compartidas; no conceden permisos de merge o despliegue.
+El estado vivo usa tareas e issues; no hay push directo a dev/main ni dependencia
+de current_work. El repositorio de coordinación anterior está congelado y solo
+se consulta como archivo histórico.
 
 <!-- danil:workspace-route:end -->
 
@@ -29,7 +28,7 @@ which is not here.
 | Path | What it is | Guide |
 |---|---|---|
 | `apps/desktop/` | The window: Tauri 2 (Rust) with a SolidJS front. The installers ship it. | [apps/desktop/AGENTS.md](apps/desktop/AGENTS.md) |
-| `apps/mobile/` | The iOS and Android app (Expo) and its development bridge. | [apps/mobile/AGENTS.md](apps/mobile/AGENTS.md) |
+| `apps/mobile/` | The phone web app (Expo for web), served at `<base>m/` beside Danil web, and its development bridge. | [apps/mobile/AGENTS.md](apps/mobile/AGENTS.md) |
 | `packages/design` | Shim for `apps/mobile` only: re-exports the task states, marks, words, colors and type and radius scale that now live in `packages/ui/src` (3.6a). | — |
 | `packages/tasks` | Shim for `apps/mobile` only: re-exports the task list, filter and grouping, two-line card and agents dock that now live in `packages/ui/src/lib/tasks/index.ts` (3.6b). | — |
 | `packages/chat` | Shim for `apps/mobile` only: re-exports the message readers (links, visual directive, next steps, tool steps, sandbox) that now live in `packages/ui/src/lib/chat`, and history in `packages/engine-client/src` (3.6d). | — |
@@ -44,9 +43,34 @@ Read the guide of the area before editing it.
 ## Front nuevo (rebuild)
 
 Cómo está el front en `dev` hoy, después de que se fusionara `rebuild/move` (merge 09e6ca7b, plan
-[front-move](https://github.com/danil-labs/terminus-workspace/blob/main/docs/plans/2026-11-21-front-move/README.md)).
-Las reglas R1–R16 están en
-[03-structure.md](https://github.com/danil-labs/terminus-workspace/blob/main/docs/plans/2026-11-20-front-rebuild/03-structure.md).
+[front-move](https://github.com/danil-labs/terminus-workspace/blob/c37f889f474c7c3da30359fdb8e63438685e07d0/docs/plans/2026-11-21-front-move/README.md)).
+Los criterios compartidos vigentes están en
+[danil-workspace: modularidad del front](https://github.com/danil-labs/danil-workspace/blob/main/docs/engineering/fleet-front-invariants.md).
+Los requisitos locales de revisión se conservan aquí; describen lo exigido al
+cambio, no acreditan que todo el árbol ya los cumpla. La verificación usa los
+comandos y contratos actuales del repo.
+
+| Regla | Requisito local |
+|---|---|
+| R1 | Red, WebSocket e invoke permanecen detrás de platform-client, engine-client, session o host; no se duplican en pantallas. |
+| R2 | Tipos de contrato generados; los modelos de vista se derivan, no copian respuestas a mano. |
+| R3 | Las features no se importan entre sí; shell o la app las compone. |
+| R4 | ui no importa dominio ni red. |
+| R5 | La diferencia de transporte local/nube pertenece a engine-client y las capacidades nativas a host. |
+| R6 | El criterio local de tamaño es 400 líneas por archivo; comprueba el gate real y justifica excepciones en revisión. |
+| R7 | Cambios de contrato RPC1/OpenAPI coordinan regeneración y adopción de clientes. |
+| R8 | No reactivar appv2, Supabase histórico ni compute legado; mensajería vigente se consume según los contratos por edge, sin acceso a bases internas. |
+| R9 | Evitar componentes y parseos duplicados; compartirlos en el módulo dueño apropiado. |
+| R10 | Manejar errores y capacidades ausentes con gracia; reintentos acotados solo donde el contrato e idempotencia lo permiten. |
+| R11 | Importar clientes por su interfaz pública; configuración base única, sin URLs ni métodos duplicados en pantallas. |
+| R12 | Componentes presentan; queries llama clientes; model deriva tipos. |
+| R13 | Reusar tokens y componentes de packages/ui; respetar el diseño aprobado. |
+| R14 | Una capacidad ausente se declara pendiente; no se resuelve conectando un servicio retirado. |
+| R15 | Una responsabilidad por módulo, sin estado global suelto ni negocio de servidor en el cliente; capacidades nativas detrás de host. |
+| R16 | Documentar paquetes/features y actualizar docs/API.md y AGENTS.md con el cambio aplicable. |
+
+El diseño anterior R1–R16 se conserva solo como antecedente histórico:
+[03-structure.md](https://github.com/danil-labs/terminus-workspace/blob/c37f889f474c7c3da30359fdb8e63438685e07d0/docs/plans/2026-11-20-front-rebuild/03-structure.md).
 Las rutas `/v1` y los comandos RPC1, con archivo y línea, están en [docs/API.md](docs/API.md).
 Cada paquete tiene su `README.md`, y los que inventarió la fase 1 tienen además un `INVENTORY.md`
 con cada archivo y cada export clasificado.
@@ -82,10 +106,10 @@ a otra feature rompen R3 (fase 2.4 en curso).
 |---|---|---|---|
 | `chat` | La pantalla de una tarea: la conversación con el agente y el compositor «¿Qué resolvemos?» (el nombre `chat` se queda, 4.3). | `apps/desktop (235)`, `ui (133)`, `engine-client (20)`, `host (19)`, `@terminus/protocol`, `features/projects (8)` y otras 11 features | 59 comandos RPC1 (`send_message`, `respond_permission`, `answer_question`…); adjuntos sin tope: `/v1/workspaces/{id}/uploads…` (por `platform-client`) y `attachment_fetch_*` / `attachment_upload_part` (`attachment_url_v1`) |
 | `projects` | Proyectos, espacios, tareas por máquina, agentes, memoria, fuentes y ciclo de vida de una tarea. | `apps/desktop (135)`, `ui (111)`, `engine-client (22)`, `host`, `features/{chat,machines,settings,code}` | 69 comandos (`list_projects`, `list_live_sessions`, `task_lifecycle_*`…); `/v1/workspaces/{id}/memory` |
-| `code` | El árbol de archivos con su estado git, el visor y el editor, Typst, Office y el control de código (`kn_*`). | `apps/desktop (43)`, `ui (43)`, `host (21)`, `engine-client (6)`, `@terminus/protocol` | 44 comandos (`tree_*`, `kn_*`, `typst_live_*`…); descargas grandes por `host` (`tree_upload_part`) |
+| `code` | El árbol de archivos con su estado git, el visor y el editor, Office y el control de código (`kn_*`). | `apps/desktop (43)`, `ui (43)`, `host (21)`, `engine-client (6)`, `@terminus/protocol` | 44 comandos (`tree_*`, `kn_*`…); descargas grandes por `host` (`tree_upload_part`) |
 | `machines` | Las máquinas: la lista compartida (`queries/machines-query.ts`), el reparto por máquina (`router.ts`, `context-*.ts`), el relay, la flota, carry, WSL e invitados. | `ui (35)`, `apps/desktop (34)`, `host (14)`, `@terminus/fleet (13)`, `@terminus/computers (12)`, `platform-client (6)`, `engine-client (5)`, `@terminus/carry` | `/v1/machines` (por `platform-client`, más rutas escritas en `queries/`); 42 comandos (`guest_*`, `wsl_*`, `work_*`…) |
 | `settings` | Configuración: cuenta, cuentas de IA, integraciones, MCP, skills, idioma, harness y free-router. | `ui (255)`, `apps/desktop (176)`, `host (25)`, `engine-client (25)`, `@terminus/computers (9)`, `shell (6)`, `platform-client (6)` | 155 comandos (`radiant_*`, `account_credential*`, `github_account_*`…); `/v1/credentials/*`, `/v1/workspaces` y los paquetes de agentes (`/v1/workspaces/{id}/agents/{files,file,seed}`, Configuración › Agentes) |
-| `onboarding` | El alta: `Setup`, `ConnectAI` y `ConnectAccount`. Después de pagar, `PlanWelcome` (nombre de la organización Team → primer workspace → «Vamos a echar un vistazo»); la guía `WelcomeTour` (una vez por persona, `welcome_seen_at` de identity); `FreeEmptyState` (web, Free sin workspace). Reglas en `docs/business/` y flujo en `docs/API.md` § «Compra y bienvenida». | `apps/desktop (38)`, `ui (33)`, `features/settings (9)`, `host (6)`, `shell (3)`, `engine-client (3)` | 60 comandos (instalación, login de proveedores, Google Drive, Zotero…) |
+| `onboarding` | El alta: `Setup`, `ConnectAI` y `ConnectAccount`. Después de pagar, `PlanWelcome` (nombre de la organización Team/Business → primer workspace → la app, sin GitHub ni cuentas de IA; `?org=…&welcome=` lo retoma desde `/` con `PlanWelcomeResume`); la guía `WelcomeTour` (una vez por persona, `welcome_seen_at` de identity); `FreePlansDialog` (web, Free sin suscripción: la app real con los planes encima; enviar los reabre con el borrador intacto). Reglas en `docs/business/` y flujo en `docs/API.md` § «Compra y bienvenida». | `apps/desktop (38)`, `ui (33)`, `features/settings (9)`, `host (6)`, `shell (3)`, `engine-client (3)` | 60 comandos (instalación, login de proveedores, Google Drive, Zotero…) |
 | `workspaces` | `createContextSource` (`queries/context-source.ts`), el contexto de la tarea que antes estaba en `App.tsx` (2.5c). El riel sigue en `packages/shell/src/shell`. | `apps/desktop (7)`, `packages/ui/src/lib/tasks (2)`, `engine-client`, `ui` | `list_mentions`, `list_workspaces`, `load_session`, `session_usage`, `set_workspace_source` |
 | `workspace` | `createWorkspaceStore`: el contexto de trabajo del motor. | nada | ninguno |
 | `artifacts` | Visor, versiones, descargas y publicaciones de artefactos. | `ui (15)`, `apps/desktop (6)`, `features/{viewers,machines}`, `engine-client` | 10 comandos (`artifact_*`, `read_version`, `restore_version`…); arriba de 256 MiB, `artifact_upload_part` por `host` (`download_url_v1`) |
@@ -131,19 +155,16 @@ crudos 65, R12 0, qjsx 0, dup 56, anyb 2.
   [docs/API.md](docs/API.md#rutas-v1-escritas-fuera-de-platform-client-deuda-restante-de-r11--34).
 - No hay `createPlatformClient` ni `usePlatform()`: las features importan las funciones de dominio
   de `platform-client` desde sus `queries/`. Un cliente único por app es **propuesta** (R2 y R11).
-- Beta es el Worker `danil-web-beta` (`apps/desktop/alpha-entry/wrangler.beta.toml`), con los dominios
-  `beta.danil.ai` y `app.danil.ai`. Se publica **sola** desde la rama `deploy/beta` con Workers Builds de
-  Cloudflare: se fusiona `dev` → `deploy/beta` por PR y unos 4 min después hay una versión nueva (PR #1338 →
-  `15daa6e5`, PR #1339 → `c2dae6d0`, 2026-11-30, con los mismos chunks que un `web:build && web:phone` local del
-  mismo árbol). La configuración de Workers Builds vive en Cloudflare, no en este repo. Las versiones de Workers
-  Builds salen sin mensaje en `wrangler deployments list --config wrangler.beta.toml`; las manuales llevan uno.
-- `~/work/move/deploy-beta.sh` ya no existe en las VMs de agentes. Si a los ~5 min no apareció la versión, se
-  despliega a mano: construir como producción desde `apps/desktop`
-  (`export DANIL_WEB_API_ORIGIN=https://edge.danil.ai TERMINUS_WEB_BASE=/ DANIL_WEB_PHONE=1; pnpm web:build && pnpm web:phone`;
-  sin `TERMINUS_WEB_BASE=/` los assets quedan en `/terminus/` y sin `web:phone` sale sin `/m`) y, desde
-  `apps/desktop/alpha-entry`, `wrangler deploy --config wrangler.beta.toml --message "…"`. El árbol construido tiene
-  que ser igual a `origin/deploy/beta`: un despliegue manual de otro árbol pisa lo de los demás frentes. Antes, anota
-  la versión vigente (`wrangler deployments status`) para saber qué reemplazas.
+- La web se divide en **tres ambientes independientes en Cloudflare** (cada uno con su Worker y dominio propios; no comparten dominio):
+
+  | Ambiente | Dominio | Worker | Config | Rama / Origen | Uso y regla |
+  |---|---|---|---|---|---|
+  | **Producción final** | `app.danil.ai` | `danil-web-app` | `apps/desktop/alpha-entry/wrangler.app.toml` | `main` (Workers Builds automático) | Producción final. Nunca tocar con deploys automáticos o de prueba |
+  | **Integración (`dev`)** | `alfa.danil.ai` | `danil-web-alfa` | `apps/desktop/alpha-entry/wrangler.alfa.toml` | `dev` (Workers Builds automático) | Seguimiento continuo de `dev`. Nunca tocar con deploys automáticos de prueba fuera de `dev` |
+  | **Beta / Pruebas automáticas** | `beta.danil.ai` | `danil-web-beta` | `apps/desktop/alpha-entry/wrangler.beta.toml` | `deploy/beta` (Workers Builds) o deploys automáticos/de prueba | **Único destino permitido** para cualquier deploy automático o de prueba hecho por agentes o desarrolladores |
+
+  **Regla obligatoria de despliegue automático/de prueba:** todo deploy automático o de prueba debe ir exclusivamente a **`beta.danil.ai`** (`danil-web-beta` / `apps/desktop/alpha-entry/wrangler.beta.toml`) y **nunca tocar `alfa.danil.ai` ni `app.danil.ai`**. La configuración de Workers Builds vive en Cloudflare; sus versiones salen sin mensaje en `wrangler deployments list`, las manuales llevan uno.
+- `~/work/move/deploy-beta.sh` ya no existe en las VMs de agentes. Para compilar como web/producción desde `apps/desktop` (`export DANIL_WEB_API_ORIGIN=https://edge.danil.ai TERMINUS_WEB_BASE=/ DANIL_WEB_PHONE=1; pnpm web:build && pnpm web:phone`; sin `TERMINUS_WEB_BASE=/` los assets quedan en `/terminus/` y sin `web:phone` sale sin `/m`) y desplegar manualmente un ambiente específico desde `apps/desktop/alpha-entry`, usa `wrangler deploy --config <wrangler.{beta|alfa|app}.toml> --message "…"` respetando el aislamiento anterior: un agente nunca despliega en `app.danil.ai` ni `alfa.danil.ai` fuera del flujo automático de su rama (`main` / `dev`). Antes, anota la versión vigente (`wrangler deployments status`) para saber qué reemplazas.
 
 ## Product names
 
@@ -221,6 +242,10 @@ the pnpm workspace: it installs with npm from its own folder.
 
 - Desplegar Danil web es independiente de publicar desktop. Una petición de
   «desplegar» o «merge and deploy» se refiere a web; no autoriza publicar desktop.
+- Todo deploy automático o de prueba de la web debe dirigirse **únicamente a `beta.danil.ai`**
+  (`danil-web-beta`, `apps/desktop/alpha-entry/wrangler.beta.toml`) y **nunca tocar
+  `alfa.danil.ai`** (integración `dev`, Worker `danil-web-alfa`) **ni `app.danil.ai`**
+  (producción final `main`, Worker `danil-web-app`).
 - Toda publicación de desktop, tanto pre-release como release, requiere
   confirmación explícita del desarrollador para esa publicación antes de
   disparar builds de distribución o flujos de publicación. Preparar cambios,
@@ -234,3 +259,13 @@ the pnpm workspace: it installs with npm from its own folder.
 - File names and identifiers are in English; internal docs and comments are
   mostly in Spanish.
 - Only `AGENTS.md` files guide agents here; there is no `CLAUDE.md`.
+
+## Referencia a `danil-workspace`
+
+Este repositorio forma parte del ecosistema Danil. La guía maestra y la arquitectura cross-repo viven en [`danil-labs/danil-workspace`](https://github.com/danil-labs/danil-workspace):
+
+- **Reglas universales (`AGENTS.md` único, cero `CLAUDE.md`):** `danil-workspace/AGENTS.md` (`../AGENTS.md` en el workspace local).
+- **Mapa del ecosistema y arquitectura:** `danil-workspace/docs/architecture/SYSTEM.md` y `danil-workspace/docs/ARCHITECTURE.md`.
+- **Codemap de referencia:** `danil-workspace/docs/codemap/danil.md`.
+
+> Política obligatoria: este repositorio mantiene `AGENTS.md` en su raíz como única guía para todos los agentes y modelos. No crear ni mantener archivos `CLAUDE.md`.

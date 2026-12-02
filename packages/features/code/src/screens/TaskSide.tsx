@@ -37,6 +37,7 @@ function sideModeOf(dock: TaskDockMode): TaskSideMode {
   if (dock === "subtask" || dock === "subtasks") return "delegated";
   if (dock === "search") return "search";
   if (dock === "usage") return "usage";
+  if (dock === "artifact") return "artifact";
   return "files";
 }
 
@@ -61,6 +62,28 @@ export function TaskFilesFrame(props: { active: boolean; layout: TaskSideLayout;
         expanded() ? "mx-2" : "mr-2",
         sideResizeBorderClass(cue()),
         !props.active && "hidden",
+      )}
+    >
+      {props.children}
+    </section>
+  );
+}
+
+/** Full-height card for the artifact drawer (an artifact or a loose external file), same geometry as files. */
+export function TaskArtifactFrame(props: { layout: TaskSideLayout; children: JSX.Element }) {
+  const expanded = () => props.layout === "files-expanded";
+  const cue = (): SideResizeCue => (props.layout === "files-split" ? sideResizeCue() : "idle");
+  return (
+    <section
+      data-task-dock="artifact"
+      data-task-side="artifact"
+      data-task-panel={taskSidePanelKind("artifact")}
+      data-task-layout={props.layout}
+      data-resize-cue={cue() !== "idle" ? cue() : undefined}
+      class={cn(
+        "@container relative mb-3 flex min-h-0 min-w-0 flex-1 overflow-hidden rounded-lg border border-border bg-surface shadow-md transition-colors duration-150",
+        expanded() ? "mx-2" : "mr-2",
+        sideResizeBorderClass(cue()),
       )}
     >
       {props.children}
@@ -133,6 +156,7 @@ export function TaskCompactPanel(props: {
 /**
  * Orchestrates each docked right-hand panel in its own dedicated component inside the fluid push-drawer:
  * - Files: `TaskFilesFrame` (full-height files card, preserved across switches).
+ * - Artifact: `TaskArtifactFrame` (full-height card with the artifact drawer).
  * - Subtask thread: `TaskSubtaskFrame` (full-height vertical split with `border-l`).
  * - Search, Subtasks list, Usage: `TaskCompactPanel` (compact content-height card, never full-height).
  */
@@ -144,6 +168,7 @@ export function TaskSideShell(props: {
   searchSlot?: JSX.Element;
   delegatedSlot?: JSX.Element;
   usageSlot?: JSX.Element;
+  artifactSlot?: JSX.Element;
   children: JSX.Element;
 }) {
   return (
@@ -152,6 +177,9 @@ export function TaskSideShell(props: {
         {props.children}
       </TaskFilesFrame>
       <Switch>
+        <Match when={props.dock === "artifact"}>
+          <TaskArtifactFrame layout={props.layout}>{props.artifactSlot}</TaskArtifactFrame>
+        </Match>
         <Match when={props.dock === "subtask"}>
           <TaskSubtaskFrame layout={props.layout}>{props.subtaskSlot}</TaskSubtaskFrame>
         </Match>

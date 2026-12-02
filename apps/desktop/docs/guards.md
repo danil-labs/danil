@@ -77,7 +77,6 @@ sends).
 | `mount-workspaces` | `scripts/guards/mount-workspaces.mjs` | Same harness: workspace column, title bar, finishing a task, local links and first-run setup. |
 | `mount-permissions` | `scripts/guards/mount-permissions.mjs` | Same harness: live questions, newborn tasks and permission choices. |
 | `mount-content` | `scripts/guards/mount-content.mjs` | Same harness: chat prose and diagrams, background child tasks, a rejected first turn and updates. |
-| `mount-spaces` | `scripts/guards/mount-spaces.mjs` | Same harness: the window's spaces with the rail grouped by folder. |
 | `storage-refresh` | `tests/unit/storage-refresh.test.ts` | Refresh batching, stale responses and workspace switches. |
 | `open-task-cost` | `tests/perf/open-task-cost.mjs` | Nodes, mutations, IPC calls and IPC bytes when opening a 480-turn thread. The ceiling only goes down. |
 | `reread-thread` | `tests/perf/reread-thread.mjs` | Unmounts when re-reading an unchanged thread, with a new turn and during refreshes. The ceiling only goes down. |
@@ -94,7 +93,7 @@ sends).
 | `literals` | `scripts/guards/literals.mjs` | Interface text outside the catalog in files already migrated. |
 | `copy` | `scripts/guards/copy.mjs` | Help text in `src/locales/es` does not grow: keys ending in `description`, `hint`, `why`, `lede`, `intro`, `help`, `note`, `subtitle` or `tagline`, with a dot or an underscore. The baseline only goes down; `--list` audits them. The rule is in [copy.md](./copy.md). |
 | `comments` | `scripts/guards/comments.mjs` | Limits long blocks, Markdown, argument and history in comments. The baseline only goes down. |
-| `messaging-isolation` | `scripts/guards/messaging-isolation.mjs` | Rejects messaging service routes, satellite imports, sidebar/tab mounts and the removed native proxy in Desk/web sources. Engine task attention and task delivery rows remain allowed. The frozen engine manifests are outside this source scan. |
+| `messaging-isolation` | `scripts/guards/messaging-isolation.mjs` | Rejects messaging service routes, satellite imports, sidebar/tab mounts and the removed native proxy in Desk/web sources, exempting only `packages/platform-client/src/messaging-proxy.ts` and the pure validator `src-tauri/src/extracted/desk_auth/plugin_proxy.rs` (with a secondary scan forbidding legacy BFF/attention/Keychain/token patterns). Engine task attention and task delivery rows remain allowed. The frozen engine manifests are outside this source scan. |
 | `web-platform` | `scripts/guards/web-platform.mjs` | Rejects database credentials, direct database clients, appv2 bindings and retired session/inbox switches in web sources and alpha-entry. |
 | `test-policy` | `scripts/guards/test-policy.mjs` | Counts direct source reads in tests. |
 | `icons` | `scripts/icons.mjs` | File icons match the ones generated from the package. |

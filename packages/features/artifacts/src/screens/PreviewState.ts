@@ -1,4 +1,4 @@
-import { createEffect, createSignal, on, onCleanup } from "solid-js";
+import { createEffect, createMemo, createSignal, on, onCleanup } from "solid-js";
 import { useFileMachine } from "../../../../ui/src/fileMachine";
 import { formaDe } from "../model/sandbox";
 import { historiaDe, publicacionesDe, type History, type Publicacion, type VersionRef } from "../queries";
@@ -50,16 +50,25 @@ export function createPreviewState(props: Parameters<typeof PreviewPane>[0]) {
   //
   // Con `on(...)` y la lista escrita: el cuerpo lee y escribe casi todas las
   // señales de arriba; rastreando solo, se relanzaría a sí mismo.
+  const previewKey = createMemo(
+    () =>
+      [
+        props.preview?.rel,
+        props.preview?.text,
+        props.preview?.kind,
+        props.absPath,
+        props.esArtefacto,
+      ] as const,
+    undefined,
+    {
+      equals: (a, b) =>
+        a[0] === b[0] && a[1] === b[1] && a[2] === b[2] && a[3] === b[3] && a[4] === b[4],
+    },
+  );
+
   createEffect(
     on(
-      () =>
-        [
-          props.preview?.rel,
-          props.preview?.text,
-          props.preview?.kind,
-          props.absPath,
-          props.esArtefacto,
-        ] as const,
+      previewKey,
       ([, , kind, absPath, esArtefacto]) => {
 
         const texto =

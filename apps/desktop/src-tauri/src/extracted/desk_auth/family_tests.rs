@@ -919,6 +919,9 @@ mod family_death_tests;
 #[path = "promo_tests.rs"]
 mod promo_tests;
 
+#[path = "free_router_tests.rs"]
+mod free_router_tests;
+
 #[test]
 fn sessions_list_passes_short_roles_to_status_and_discards_oversized_roles() {
     let vault = VaultSet::default();

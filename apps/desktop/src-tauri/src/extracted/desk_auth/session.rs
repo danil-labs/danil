@@ -12,8 +12,8 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 pub(crate) const CLIENT_ID: &str = "danil-desktop";
 /// Pide otro access este tiempo antes de que venza.
 const EARLY_SECONDS: i64 = 30;
-const HTTP_WAIT: Duration = Duration::from_secs(20);
-const MAX_BODY: u64 = 4 * 1024 * 1024;
+const HTTP_WAIT: Duration = Duration::from_secs(30);
+pub(super) const MAX_BODY: u64 = 4 * 1024 * 1024;
 /// Cuánto vale la lista de `/v1/capabilities` antes de volver a pedirla.
 const CAPABILITIES_TTL: Duration = Duration::from_secs(60);
 
@@ -63,6 +63,17 @@ pub(crate) struct Live {
     persisted: bool,
 }
 
+#[cfg(test)]
+pub(super) fn test_live(generation: u64, access_token: &str) -> Live {
+    Live {
+        generation,
+        access_token: access_token.to_owned(),
+        expires_at: now() + 300,
+        refresh_token: "test_refresh".to_owned(),
+        persisted: false,
+    }
+}
+
 /// Por qué no salió una llamada. Ningún caso lleva tokens.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Fail {
@@ -110,6 +121,9 @@ pub(crate) fn backoff(attempt: u32, retry_after: Option<Duration>, cap: Duration
 
 /// La capacidad que anuncia cada ruta en `/v1/capabilities`.
 pub(crate) fn capability_of(path: &str) -> &'static str {
+    if let Some(cap) = super::plugin_proxy::capability_of_plugin_proxy(path) {
+        return cap;
+    }
     if path.starts_with("/v1/identity/organizations") {
         "identity.organizations"
     } else if path.starts_with("/v1/identity/") {
@@ -119,6 +133,8 @@ pub(crate) fn capability_of(path: &str) -> &'static str {
         "workspaces"
     } else if path.starts_with("/v1/machines") || path.starts_with("/v1/operations") {
         "machines"
+    } else if path.starts_with("/v1/credentials") {
+        "credentials"
     } else {
         "edge"
     }
@@ -262,6 +278,8 @@ pub(crate) fn allowed(method: &str, path: &str) -> bool {
             | ("PUT", "/v1/workspaces/preferences")
             | ("GET", "/v1/machines")
             | ("GET", "/v1/connections")
+            | ("GET", "/v1/credentials/providers")
+            | ("POST", "/v1/credentials/oauth/complete")
     );
     if fixed {
         return true;
@@ -272,10 +290,33 @@ pub(crate) fn allowed(method: &str, path: &str) -> bool {
         // Conexiones externas MCP N1 (`platform/mcp-n1-v1`, política `person_only`).
         ("GET" | "PATCH" | "DELETE", ["", "v1", "connections", id]) => opaque_id(id),
         ("GET", ["", "v1", "connections", id, "audit"]) => opaque_id(id),
+        // Proveedores de credenciales (portador `desk`); nunca `/token` ni `/admin/*`.
+        ("POST", ["", "v1", "credentials", "providers", provider, "connections"]) => {
+            opaque_id(provider)
+        }
+        ("DELETE", ["", "v1", "credentials", "providers", provider, "connections", "me"]) => {
+            opaque_id(provider)
+        }
         ("POST", ["", "v1", "machines", id, "start" | "tickets"]) => opaque_id(id),
+        // Túneles de puertos de la máquina (`port_tunnel_v1`): registrar en el relay, cerrar y el
+        // ticket de un solo uso para abrirlo en el navegador. Nada de listar ni de otros métodos.
+        ("POST", ["", "v1", "machines", id, "tunnels"]) => opaque_id(id),
+        ("DELETE", ["", "v1", "machines", id, "tunnels", tunnel]) => {
+            opaque_id(id) && opaque_id(tunnel)
+        }
+        ("POST", ["", "v1", "machines", id, "tunnels", tunnel, "ticket"]) => {
+            opaque_id(id) && opaque_id(tunnel)
+        }
         ("GET", ["", "v1", "operations", id]) => opaque_id(id),
         ("PUT" | "DELETE", ["", "v1", "workspaces", "preferences", "added", id]) => opaque_id(id),
         ("GET" | "POST", ["", "v1", "workspaces", id, "spaces"]) => opaque_id(id),
+        ("GET" | "POST", ["", "v1", "workspaces", id, "projects"]) => opaque_id(id),
+        ("PATCH" | "DELETE", ["", "v1", "workspaces", id, "projects", project_id]) => {
+            opaque_id(id) && opaque_id(project_id)
+        }
+        ("PUT", ["", "v1", "workspaces", id, "projects", "tasks", task_ref]) => {
+            opaque_id(id) && opaque_id(task_ref)
+        }
         // El árbol `.agents/` del workspace en la cuenta (`platform/workspace-agents-v1`):
         // Configuración › Agentes lee qué paquetes trae y siembra el de Business.
         ("GET", ["", "v1", "workspaces", id, "agents", "files"]) => opaque_id(id),
@@ -296,8 +337,47 @@ pub(crate) fn allowed(method: &str, path: &str) -> bool {
         ("GET" | "DELETE", ["", "v1", "workspaces", id, "uploads", up]) => {
             numeric_id(id) && upload_id(up)
         }
+        _ => {
+            is_free_router_route(method, path)
+                || super::plugin_proxy::allowed_plugin_proxy(method, path)
+        }
+    }
+}
+
+/// Rutas cerradas del Router IA gratis de plataforma (`free-router`).
+fn is_free_router_route(method: &str, path: &str) -> bool {
+    let parts: Vec<&str> = path.split('/').collect();
+    match (method, parts.as_slice()) {
+        ("GET", ["", "v1", "workspaces", id, "free-router"]) => positive_i64_id(id),
+        ("PUT", ["", "v1", "workspaces", id, "free-router", "offer"]) => positive_i64_id(id),
+        ("PUT" | "DELETE", ["", "v1", "workspaces", id, "free-router", "consent"]) => {
+            positive_i64_id(id)
+        }
+        ("POST", ["", "v1", "workspaces", id, "free-router", "grant"]) => positive_i64_id(id),
+        (
+            "POST",
+            ["", "v1", "workspaces", id, "free-router", "engine-workspaces", ws, "challenge"],
+        ) => positive_i64_id(id) && opaque_id(ws),
+        (
+            "PUT" | "DELETE",
+            ["", "v1", "workspaces", id, "free-router", "engine-workspaces", ws],
+        ) => positive_i64_id(id) && opaque_id(ws),
+        (
+            "DELETE",
+            ["", "v1", "workspaces", id, "free-router", "engine-workspaces", ws, "bindings", binding],
+        ) => positive_i64_id(id) && opaque_id(ws) && opaque_id(binding),
         _ => false,
     }
+}
+
+fn is_free_router_url(method: &str, url: &str) -> bool {
+    url.find("/v1/workspaces/")
+        .is_some_and(|start| is_free_router_route(method, &url[start..]))
+}
+
+/// El id de cuenta de un workspace: `i64` positivo en decimal sin ceros a la izquierda.
+fn positive_i64_id(segment: &str) -> bool {
+    numeric_id(segment) && segment.parse::<i64>().is_ok_and(|n| n > 0)
 }
 
 /// El workspace de una ruta de subidas de archivos de tareas
@@ -314,7 +394,7 @@ pub(super) fn upload_workspace(url: &str) -> Option<&str> {
 }
 
 /// El id de cuenta de un workspace: decimal sin ceros a la izquierda.
-fn numeric_id(segment: &str) -> bool {
+pub(super) fn numeric_id(segment: &str) -> bool {
     (1..=19).contains(&segment.len())
         && !segment.starts_with('0')
         && segment.bytes().all(|b| b.is_ascii_digit())
@@ -336,6 +416,9 @@ pub(super) fn requires_caller_key(method: &str, path: &str) -> bool {
         (method, path),
         ("POST", "/v1/workspaces") | ("POST", "/v1/workspaces/adopt")
     ) {
+        return true;
+    }
+    if matches!(method, "PUT" | "POST" | "DELETE") && is_free_router_route(method, path) {
         return true;
     }
     if method != "POST" {
@@ -436,6 +519,17 @@ pub(crate) fn request_keyed(
     request_context(url, method, bearer, body, key, None)
 }
 
+fn url_path(url: &str) -> &str {
+    if let Some((_, rest)) = url.split_once("://") {
+        match rest.find('/') {
+            Some(idx) => &rest[idx..],
+            None => "",
+        }
+    } else {
+        url
+    }
+}
+
 pub(super) fn request_context(
     url: &str,
     method: &str,
@@ -444,9 +538,26 @@ pub(super) fn request_context(
     key: &str,
     context: Option<&str>,
 ) -> Result<Reply, Fail> {
+    request_context_with_workspace(url, method, bearer, body, key, context, None)
+}
+
+pub(super) fn request_context_with_workspace(
+    url: &str,
+    method: &str,
+    bearer: Option<&str>,
+    body: Option<&Value>,
+    key: &str,
+    context: Option<&str>,
+    workspace_id: Option<&str>,
+) -> Result<Reply, Fail> {
     let agent = agent();
     let auth = bearer.map(|t| format!("Bearer {t}"));
-    let workspace = upload_workspace(url);
+    let is_plugin_proxy = super::plugin_proxy::is_plugin_proxy_path(url_path(url));
+    let workspace = if is_plugin_proxy {
+        workspace_id.filter(|ws| numeric_id(ws))
+    } else {
+        upload_workspace(url)
+    };
     let sent = if method == "GET" || method == "DELETE" {
         let mut r = if method == "GET" {
             agent.get(url)
@@ -522,18 +633,18 @@ pub(super) fn request_context(
         retry_after: Duration::from_secs(1),
     })?;
     let status = response.status().as_u16();
-    if let Some(context) = context.filter(|_| (200..300).contains(&status)) {
-        if response
+    let session_echo_matches = context.is_some_and(|ctx| {
+        response
             .headers()
             .get("X-Danil-Session-Applied")
             .and_then(|v| v.to_str().ok())
-            != Some(context)
-        {
-            return Err(Fail::Refused {
-                status: 502,
-                code: "session_echo_mismatch".into(),
-            });
-        }
+            == Some(ctx)
+    });
+    if context.is_some() && (200..300).contains(&status) && !session_echo_matches {
+        return Err(Fail::Refused {
+            status: 502,
+            code: "session_echo_mismatch".into(),
+        });
     }
     let retry_after = response
         .headers()
@@ -546,13 +657,28 @@ pub(super) fn request_context(
         .get("Location")
         .and_then(|v| v.to_str().ok())
         .map(str::to_owned);
-    let text = response
-        .body_mut()
-        .with_config()
-        .limit(MAX_BODY)
-        .read_to_string()
-        .unwrap_or_default();
-    let body: Value = serde_json::from_str(&text).unwrap_or(Value::Null);
+    let body: Value = if status == 204 {
+        Value::Null
+    } else {
+        let mut bytes = Vec::new();
+        let mut reader = std::io::Read::take(response.body_mut().as_reader(), MAX_BODY + 1);
+        if std::io::Read::read_to_end(&mut reader, &mut bytes).is_err() {
+            return Err(Fail::Unavailable {
+                retry_after: Duration::from_secs(1),
+            });
+        }
+        if bytes.len() as u64 > MAX_BODY {
+            return Err(Fail::Refused {
+                status: 502,
+                code: "response_too_large".into(),
+            });
+        }
+        if bytes.is_empty() {
+            Value::Null
+        } else {
+            serde_json::from_slice(&bytes).unwrap_or(Value::Null)
+        }
+    };
     let code = match body["code"].as_str() {
         Some("session_expired") => Some("session_expired"),
         Some("session_not_in_set") => Some("session_not_in_set"),
@@ -563,20 +689,22 @@ pub(super) fn request_context(
         .headers()
         .get("X-Danil-Empty-Reason")
         .map(|h| h.to_str().ok().and_then(empty_reason).unwrap_or("unknown"));
-    let rejection_code = (method == "POST"
-        && url.ends_with("/v1/workspaces/promo/redeem")
-        && (400..600).contains(&status))
-    .then(|| {
-        body["code"]
-            .as_str()
-            .filter(|code| {
-                (1..=64).contains(&code.len())
-                    && code.bytes().all(|b| b.is_ascii_lowercase() || b == b'_')
-            })
-            .map(str::to_owned)
-    })
-    .flatten();
-    let discard = context.is_some() && !(200..300).contains(&status);
+    let preserve_code = (method == "POST" && url.ends_with("/v1/workspaces/promo/redeem"))
+        || is_free_router_url(method, url);
+    let rejection_code = (preserve_code && (400..600).contains(&status))
+        .then(|| {
+            body["code"]
+                .as_str()
+                .filter(|code| {
+                    (1..=64).contains(&code.len())
+                        && code.bytes().all(|b| b.is_ascii_lowercase() || b == b'_')
+                })
+                .map(str::to_owned)
+        })
+        .flatten();
+    let discard = context.is_some()
+        && !(200..300).contains(&status)
+        && !(is_plugin_proxy && session_echo_matches);
     Ok(Reply {
         status,
         body: if discard { Value::Null } else { body },
@@ -834,6 +962,12 @@ impl<V: Vault> Desk<V> {
         self.access_for(self.generation(), None)
     }
 
+    /// Renueva una vez el access rechazado sin marcar la sesión como perdida si la
+    /// ruta protegida vuelve a responder 401/403 (usado por el stream SSE).
+    pub(super) fn refresh_access(&self, generation: u64, rejected: &str) -> Result<Live, Fail> {
+        self.access_for(generation, Some(rejected))
+    }
+
     fn usable<'a>(session: &'a Session, rejected: Option<&str>) -> Option<&'a Live> {
         session.live.as_ref().filter(|live| {
             live.expires_at - EARLY_SECONDS > now() && rejected != Some(live.access_token.as_str())
@@ -1073,16 +1207,44 @@ impl<V: Vault> Desk<V> {
         key: &str,
         context: Option<&str>,
     ) -> Result<Reply, Fail> {
+        self.fetch_context_with_workspace(method, path, body, key, context, None)
+    }
+
+    pub(super) fn fetch_context_with_workspace(
+        &self,
+        method: &str,
+        path: &str,
+        body: Option<&Value>,
+        key: &str,
+        context: Option<&str>,
+        workspace_id: Option<&str>,
+    ) -> Result<Reply, Fail> {
         let url = format!("{}{path}", self.edge);
         let live = self.access()?;
-        let reply = request_context(&url, method, Some(&live.access_token), body, key, context)?;
+        let reply = request_context_with_workspace(
+            &url,
+            method,
+            Some(&live.access_token),
+            body,
+            key,
+            context,
+            workspace_id,
+        )?;
         self.finish_authenticated(&live, false)?;
         if reply.status != 401 || (context.is_some() && reply.code == Some("session_not_in_set")) {
             return Ok(reply);
         }
         let expired = reply.code == Some("session_expired");
         let live = self.access_for(live.generation, Some(&live.access_token))?;
-        let reply = request_context(&url, method, Some(&live.access_token), body, key, context)?;
+        let reply = request_context_with_workspace(
+            &url,
+            method,
+            Some(&live.access_token),
+            body,
+            key,
+            context,
+            workspace_id,
+        )?;
         self.finish_authenticated(
             &live,
             reply.status == 401

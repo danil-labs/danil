@@ -18,7 +18,7 @@ import { serviceFeatures } from "../model/links.ts";
 import { RelaySession } from "../queries/relay.ts";
 import { createScreenAccess } from "../queries/screen-access.ts";
 import { settledContextIds } from "../../../../session/src/settled-contexts.ts";
-import { cancelEdgeWrites, isRetiredComputersEndpoint, listComputers, readContextSpaces, sessionProbe, setMachineRoute, startComputer, startedOf, wokeOf } from "../queries";
+import { cancelEdgeWrites, isRetiredComputersEndpoint, listComputers, sessionProbe, setMachineRoute, startComputer, startedOf, wokeOf } from "../queries";
 import { Fleet, type MachineInfo, unwrap } from "../model/fleet/index.ts";
 import { applyDeskCloudContextReady, createDeskAutoWakeController } from "../model/desk-cloud-sync.ts";
 import { createRoot, createSignal } from "solid-js";
@@ -227,8 +227,6 @@ export function startAccountMachines<DanilSessionInfo, WorkspaceAccount>(
 
   const disconnect = () => {
     uninstall();
-    const { spaceOrder: _order, ...rest } = capabilities();
-    setCapabilities(rest);
   };
 
   /** `endpoint` null: modo local, solo huéspedes, sin nada de la cuenta (token, relay, registro, pantallas, espacios). */
@@ -286,7 +284,6 @@ export function startAccountMachines<DanilSessionInfo, WorkspaceAccount>(
     });
     const router = createRouter({
       self, contextInfo: cloud.contextInfo,
-      readContextSpaces: readContextSpaces(native),
       fleet,
       native,
       onSlices: slicesChanged,
@@ -302,7 +299,7 @@ export function startAccountMachines<DanilSessionInfo, WorkspaceAccount>(
       hasContextInfo: (ctx) => Boolean(cloud.contextInfo(ctx)),
       isCloudMachine: (id) => cloudIds.has(id),
       onAwake: () => {
-        slicesChanged(["workspaces", "projects", "sessions", "spaces", "attention", "mentions"]);
+        slicesChanged(["workspaces", "projects", "sessions", "attention", "mentions"]);
         refresh();
       },
       onSettled: () => bump((n) => n + 1),

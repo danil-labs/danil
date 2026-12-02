@@ -1,5 +1,6 @@
 import { enfocar } from "../../../../ui/src/lib/focus";
-import { isNoMachines, isPaidPlan } from "../../../../host/src/platform";
+import { isNoMachines } from "../../../../host/src/platform";
+import { sendInterceptor } from "../../../../host/src/send-guard";
 import { t } from "../../../../ui/src/lib/i18n";
 import { modelBrand } from "../../../../ui/src/lib/models";
 import { prosa } from "../../../../ui/src/lib/prose";
@@ -10,6 +11,7 @@ import { FailureNote } from "../../../../ui/src/Failure";
 import { Pressable } from "../../../../ui/src/Pressable";
 import { MARCA_SIN_ELEGIR } from "../../../../ui/src/lib/surfaceMarks";
 import { FilaDeAdjuntos } from "./Attachments";
+import { PlanNotice } from "./PlanNotice";
 import VentanaDeContexto from "../components/ContextWindow";
 import ColaDeMensajes from "../components/MessageQueue";
 import SelectorDeModo from "../components/ModePicker";
@@ -100,46 +102,6 @@ export function createChatComposer(props: ChatProps, deps: ChatComposerDeps) {
             <Show when={isNoMachines()}>
               <div class="flex min-w-0 items-center gap-1" data-composer-no-machines="">
                 <span class="truncate px-1.5 text-xs text-neutral-500">{t("chat.no_machines.status")}</span>
-                <Show
-                  when={isPaidPlan()}
-                  fallback={
-                    <>
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="sm"
-                        onClick={() => window.dispatchEvent(new window.CustomEvent("harness:open-settings", { detail: "maintenance" }))}
-                      >
-                        {t("chat.no_machines.download_desk")}
-                      </Button>
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="sm"
-                        onClick={() => window.dispatchEvent(new window.CustomEvent("harness:open-settings", { detail: "cuenta-danil" }))}
-                      >
-                        {t("chat.no_machines.view_plans")}
-                      </Button>
-                    </>
-                  }
-                >
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="sm"
-                    onClick={() => window.dispatchEvent(new window.CustomEvent("harness:open-settings", { detail: "cuenta-danil" }))}
-                  >
-                    {t("chat.no_machines.manage_plan")}
-                  </Button>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="sm"
-                    onClick={() => window.dispatchEvent(new window.CustomEvent("harness:open-settings", { detail: "maintenance" }))}
-                  >
-                    {t("chat.no_machines.download_desk")}
-                  </Button>
-                </Show>
               </div>
             </Show>
             <Show
@@ -208,7 +170,7 @@ export function createChatComposer(props: ChatProps, deps: ChatComposerDeps) {
               </Button>
             </Show>
             <Show when={!modoTerminal() || props.busy}>
-            <ComposerAction busy={props.busy || Boolean(props.handoff && props.stopping)} stopping={props.stopping} hasMessage={Boolean(props.input.trim() || props.adjuntos.length)} canSend={listo()} onStop={props.onStop} />
+            <ComposerAction busy={props.busy || Boolean(props.handoff && props.stopping)} stopping={props.stopping} hasMessage={Boolean(props.input.trim() || props.adjuntos.length)} canSend={listo() || !!sendInterceptor()} onStop={props.onStop} />
             </Show>
           </div>
         </div>
@@ -217,6 +179,7 @@ export function createChatComposer(props: ChatProps, deps: ChatComposerDeps) {
   const Caja = () => (
     <div
       ref={deps.composerBox}
+      data-composer=""
       class={cn(
         "relative flex max-h-full min-h-0 w-full flex-col overflow-hidden",
         "max-w-[860px]",
@@ -235,6 +198,9 @@ export function createChatComposer(props: ChatProps, deps: ChatComposerDeps) {
           La pregunta es una decisión de producto; el permiso ejecuta algo y
           exige un acto separado, con el literal que Rust conserva. */}
       <PermisoDeLaCaja />
+
+      {/* El aviso de vencimiento según plan y rol: solo avisa, el envío no cambia. */}
+      <PlanNotice workspace={props.workspaceId} />
 
       <form
         class={cn(

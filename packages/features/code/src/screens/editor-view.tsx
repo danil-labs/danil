@@ -29,7 +29,6 @@ import { frasesDelEditor } from "../model/editorPhrases";
 import { sangriaDe } from "../model/indent";
 import { RESALTADO, TEMA } from "../model/editorTheme";
 import { gramaticaDe, gramaticaLista } from "../model/languages";
-import { type DondeTypst, autocompletadoTypst } from "../queries/typstComplete";
 import {
   RESALTADO_HASTA,
   conAjuste,
@@ -61,15 +60,11 @@ export default function EditorDeCodigo(props: {
   onGuardar: () => void;
   /** Dónde está el cursor, en línea y columna contadas desde 1: lo pinta la barra de estado. */
   onCursor?: (linea: number, columna: number) => void;
-  /** El cursor se movió con un clic, no al escribir: la vista de Typst lo sigue solo entonces. */
-  onClic?: (linea: number, columna: number) => void;
   /** Con marcas, el número de cada línea con error se pinta de su color. */
   marcas?: MarcaDelEditor[];
   /** Llevar el cursor a una línea; `n` distingue dos saltos al mismo sitio. */
   irA?: { linea: number; columna: number; n: number } | null;
   onIdoA?: (n: number) => void;
-  /** En un `.typ`, de dónde pide el panel de propuestas (`typstComplete.ts`); se lee al montar. */
-  typst?: () => DondeTypst;
 }) {
   let caja!: HTMLDivElement;
   const lenguaje = new Compartment();
@@ -132,15 +127,9 @@ export default function EditorDeCodigo(props: {
           keymap.of([...closeBracketsKeymap, ...defaultKeymap, ...historyKeymap, ...searchKeymap, ...foldKeymap, indentWithTab]),
           lenguaje.of((!grande && gramaticaLista(props.ruta)) || []),
           textos.of([]),
-          props.typst ? autocompletadoTypst(props.typst) : [],
           TEMA,
           EditorView.updateListener.of((u) => {
             if (u.selectionSet || u.docChanged) avisarCursor(u.state);
-            if (props.onClic && u.transactions.some((tr) => tr.isUserEvent("select.pointer"))) {
-              const cabeza = u.state.selection.main.head;
-              const linea = u.state.doc.lineAt(cabeza);
-              props.onClic(linea.number, cabeza - linea.from + 1);
-            }
             if (!u.docChanged || u.transactions.every((tr) => tr.annotation(deFuera))) return;
             props.onEscribir(u.state.doc.toString());
           }),
@@ -224,7 +213,7 @@ export default function EditorDeCodigo(props: {
         annotations: [deFuera.of(true), Transaction.addToHistory.of(false)],
       });
       vista.dispatch({ effects: historial.reconfigure(history()) });
-      // Reemplazar el documento entero borra las marcas; las de la última compilación vuelven.
+      // Reemplazar el documento entero borra las marcas; se vuelven a poner.
       untrack(() => marcar(props.marcas));
     });
   });

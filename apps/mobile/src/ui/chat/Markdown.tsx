@@ -1,5 +1,5 @@
 import { RADIUS } from "@terminus/design";
-import { destinoAbrible, imagenInerte, imagenLocal, internalTaskLink, localFilePath, MAX_CHAT_VISUALS, parseVisualDirective } from "@terminus/chat";
+import { destinoAbrible, imagenInerte, imagenLocal, internalTaskLink, localFilePath, loopbackPort, MAX_CHAT_VISUALS, parseVisualDirective } from "@terminus/chat";
 import * as Clipboard from "expo-clipboard";
 import { type Token, type Tokens, marked } from "marked";
 import { type ReactNode, memo, useMemo, useState } from "react";
@@ -12,10 +12,11 @@ import { type Theme, useTheme } from "../theme";
 import { ChatImage, ChatVisual, LocalFile } from "./Embeds";
 import { MermaidDiagram } from "./Mermaid";
 import { type ChatScope, useChatScope } from "./scope";
+import { TunnelSheet } from "./TunnelSheet";
 
 const MONO = Platform.select({ ios: "Menlo", default: "monospace" });
 
-type Ctx = { theme: Theme; scope: ChatScope | null; streaming: boolean; visuals: { count: number }; size: number };
+type Ctx = { theme: Theme; scope: ChatScope | null; streaming: boolean; visuals: { count: number }; size: number; openLoopback: (port: number) => void };
 
 /**
  * El markdown de un mensaje con lo mismo que pinta la ventana (`Markdown.tsx`):
@@ -28,8 +29,21 @@ export const Markdown = memo(function Markdown({ text, streaming = false, size =
   const theme = useTheme();
   const scope = useChatScope();
   const tokens = useMemo(() => marked.lexer(text), [text]);
-  const ctx: Ctx = { theme, scope, streaming, visuals: { count: 0 }, size };
-  return <View style={styles.root}>{blocks(tokens, ctx, "b")}</View>;
+  // El `localhost` de un mensaje es de la máquina de la tarea: se abre por su túnel (`TunnelSheet`).
+  const [loopback, setLoopback] = useState<number | null>(null);
+  // Se monta al primer toque y no antes: un hilo largo no carga una hoja por mensaje.
+  const [used, setUsed] = useState(false);
+  const openLoopback = (port: number) => {
+    setUsed(true);
+    setLoopback(port);
+  };
+  const ctx: Ctx = { theme, scope, streaming, visuals: { count: 0 }, size, openLoopback };
+  return (
+    <View style={styles.root}>
+      {blocks(tokens, ctx, "b")}
+      {scope && used ? <TunnelSheet scope={scope} port={loopback} onClose={() => setLoopback(null)} /> : null}
+    </View>
+  );
 });
 
 function blocks(tokens: Token[], ctx: Ctx, key: string): ReactNode[] {
@@ -205,8 +219,8 @@ function inline(tokens: Token[] | undefined, ctx: Ctx, key: string): ReactNode[]
 
 /**
  * Como la ventana: una tarea del mismo workspace abre la tarea (la de otro lo
- * dice, como `markdown.link.other_workspace`); http(s) y mailto, el navegador;
- * lo demás no navega.
+ * dice, como `markdown.link.other_workspace`); un `localhost`, la hoja del túnel
+ * de su máquina; http(s) y mailto, el navegador; lo demás no navega.
  */
 function linkAction(href: string, ctx: Ctx): (() => void) | undefined {
   const task = internalTaskLink(href);
@@ -216,6 +230,9 @@ function linkAction(href: string, ctx: Ctx): (() => void) | undefined {
     return () => openTask(scope.hostId, task.workspace, task.folder, task.task);
   }
   const target = destinoAbrible(href);
+  // En el teléfono, `localhost` nunca es la máquina de la tarea: abierto tal cual no lleva a nada.
+  const port = scope && scope.host.kind === "computer" ? loopbackPort(target) : null;
+  if (port) return () => ctx.openLoopback(port);
   if (target) return () => void Linking.openURL(target);
   return undefined;
 }

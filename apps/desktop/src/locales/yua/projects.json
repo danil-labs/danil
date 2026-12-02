@@ -1,11 +1,12 @@
 {
+  "projects.agents.new_open": "Túumben Danil Bot",
   "projects.context.connect": "Nupʼej",
   "projects.context.empty": "Minaʼan u chuunil baʼalil xook",
   "projects.context.pick_folder": "Yéeyej u kúuchil juʼunoʼob",
   "projects.new.cancel": "Pʼatej",
   "projects.new.placeholder": "U túumbenkuunsaʼal le xokoʼ",
   "projects.picker.label": "Noj meyaj",
-  "projects.picker.none": "Minaʼan noj meyaj",
+  "projects.picker.none": "Tsikbal",
   "projects.picker.source_missing": "{name} · minaʼaniʼ",
   "projects.sessions.actions": "Beetajoʼob",
   "projects.sessions.actions_named": "U beetajiloʼob le meyaj «{title}»",

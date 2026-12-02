@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import idl from "jsdom/lib/generated/idl/utils.js";
-import { boot } from '../helpers/jsdom-app.mjs';
 import { relay } from '../helpers/fake-relay.mjs';
+import { boot } from '../helpers/jsdom-app.mjs';
 import { RESPONSES } from '../helpers/mount-guard.mjs';
 
 const origin = new URL(process.env.DANIL_WEB_API_ORIGIN).origin;
@@ -47,7 +47,7 @@ test('identity and workspaces mount the real window without any compute or relay
     w.WebSocket = class { constructor(url) { sockets.push(url); throw new Error('No relay is approved'); } };
     globalThis.WebSocket = w.WebSocket;
   } });
-  await until(() => app.w.document.querySelector('[data-tira]'));
+  await until(() => app.w.document.querySelector('[data-sidebar-header]'));
   await until(() => app.w.document.querySelector('[data-danil-foot]'));
   assert.ok(app.w.document.querySelector('[data-machines-unavailable]'));
   assert.ok(calls.every(path => ['/v1/identity/me', '/v1/workspaces', '/v1/capabilities', '/v1/identity/organizations', '/v1/machines'].includes(path)), calls.join(', '));
@@ -79,7 +79,7 @@ test('the window mounts against an edge that has no /v1/compute and announces ma
     w.WebSocket = fake.Socket;
     globalThis.WebSocket = fake.Socket;
   } });
-  await until(() => app.w.document.querySelector('[data-tira]'));
+  await until(() => app.w.document.querySelector('[data-sidebar-header]'));
   await until(() => fake.calls.some(c => c.command === 'workspaces_startup' || c.command === 'list_workspaces'));
   assert.ok(calls.includes('GET /v1/machines'));
   assert.ok(calls.includes('POST /v1/machines/m1/tickets'));
@@ -104,7 +104,7 @@ test('machines 404 shows the cloud as unavailable, retries by itself and never f
   };
   fetcher.__jsdomApp = true; globalThis.fetch = fetcher;
   const app = await open(t, 'listo', 'machines-404', {}, undefined, {}, { web: true, beforeImport(w) { w.WebSocket = fake.Socket; globalThis.WebSocket = fake.Socket; } });
-  await until(() => app.w.document.querySelector('[data-tira]'));
+  await until(() => app.w.document.querySelector('[data-sidebar-header]'));
   await until(() => app.w.document.querySelector('[data-machines-unavailable]'));
   await until(() => calls.filter(call => call === 'GET /v1/machines').length >= 2);
   await until(() => app.w.document.querySelector('[data-task-location-machine]'));
@@ -141,7 +141,7 @@ test('a 403 from identity on the first mount keeps loading and retries by itself
   assert.equal(gate(), null, 'no blocking screen while identity is retried');
   assert.equal(app.w.document.querySelector('[data-web-auth]'), null, 'no sign-in while the session is checked');
   assert.equal(app.w.document.querySelector('[role="alert"]'), null, 'no fatal access error on the first mount');
-  await until(() => app.w.document.querySelector('[data-tira]'));
+  await until(() => app.w.document.querySelector('[data-sidebar-header]'));
   assert.ok(meCalls >= 2, 'identity was read again without the person asking');
   assert.equal(gate(), null);
   assert.ok(calls.includes('GET /v1/identity/me'));
@@ -163,7 +163,7 @@ for (const status of [401, 403, 503]) test(`identity HTTP ${status} stays distin
   const app = await open(t, 'listo', `window-denied-${status}`, {}, undefined, { 'danil.web.previous.11.tasks': 'private' }, { web: true });
   const selector = status === 401 ? 'a[href*="/v1/identity/login"]' : '[data-web-loading]';
   await until(() => app.w.document.querySelector(selector));
-  assert.equal(app.w.document.querySelector('[data-tira]'), null);
+  assert.equal(app.w.document.querySelector('[data-sidebar-header]'), null);
   assert.ok(calls.includes('/v1/capabilities'));
   assert.ok(calls.includes('/v1/identity/me'));
   assert.equal(app.w.localStorage.getItem('danil.web.previous.11.tasks'), status === 401 ? null : 'private');
@@ -209,7 +209,7 @@ test('a window without a session shows the original WorkOS sign-in screen and it
   // Nothing of the minimal platform entry is left on the way in.
   assert.equal(doc.querySelector('[data-web-gate]'), null);
   assert.equal(doc.querySelector('[data-platform-session]'), null);
-  assert.equal(doc.querySelector('[data-tira]'), null);
+  assert.equal(doc.querySelector('[data-sidebar-header]'), null);
   assert.deepEqual(app.failures, []);
 });
 
@@ -226,7 +226,7 @@ test('an authenticated session with no workspaces mounts the window without the 
   };
   fetcher.__jsdomApp = true; globalThis.fetch = fetcher;
   const app = await open(t, 'listo', 'empty-cloud-workspaces', {}, undefined, {}, { web: true });
-  await until(() => app.w.document.querySelector('[data-tira]'));
+  await until(() => app.w.document.querySelector('[data-sidebar-header]'));
   assert.equal(app.w.document.querySelector('[data-web-gate]'), null);
   assert.ok(!app.w.document.body.textContent.includes('No tienes nada'));
   assert.ok(!calls.some(path => path.startsWith('/v1/compute')));
@@ -314,7 +314,7 @@ test('sign out stays active and stable through the retries, and a click during a
   const after = meCalls;
   release();
   await new Promise(resolve => realTimeout(resolve, 400));
-  assert.equal(doc.querySelector('[data-tira]'), null, 'the late identity reply does not mount the window');
+  assert.equal(doc.querySelector('[data-sidebar-header]'), null, 'the late identity reply does not mount the window');
   assert.equal(meCalls, after, 'no retry after signing out');
   assert.ok(doc.querySelector('a[href*="/v1/identity/login"]'));
   assert.deepEqual(app.failures, []);
@@ -344,7 +344,7 @@ test('a valid session shows only the loading screen while it is checked and then
   assert.equal(doc.querySelector('a[href*="/v1/identity/login"]'), null, 'no sign-in button while loading');
   assert.equal(doc.querySelector('[data-web-loading] button, [data-web-loading] a'), null);
   release();
-  await until(() => doc.querySelector('[data-tira]'));
+  await until(() => doc.querySelector('[data-sidebar-header]'));
   assert.equal(doc.querySelector('[data-web-loading]'), null);
   assert.equal(signIn, 0, 'the sign-in screen never painted');
   assert.deepEqual(app.failures, []);
@@ -456,7 +456,7 @@ for (const end of ['logout', '401']) test(`${end} revokes the mounted person's c
     'danil.web.user_B.11.tasks': 'another person',
   }, { web: true });
   const doc = app.w.document;
-  await until(() => doc.querySelector('[data-tira]'));
+  await until(() => doc.querySelector('[data-sidebar-header]'));
   if (end === 'logout') {
     doc.querySelector('[data-profile-menu] button').click();
     await until(() => doc.querySelector('[data-sign-out]'));
@@ -466,7 +466,7 @@ for (const end of ['logout', '401']) test(`${end} revokes the mounted person's c
     doc.querySelector('button[aria-label="Configuración"]').click();
   }
   await until(() => doc.querySelector('a[href*="/v1/identity/login"]'));
-  assert.equal(doc.querySelector('[data-tira]'), null);
+  assert.equal(doc.querySelector('[data-sidebar-header]'), null);
   assert.equal(app.w.localStorage.getItem('danil.web.user_A.11.tasks'), null);
   assert.equal(app.w.localStorage.getItem('danil.web.user_A.12.tasks'), null);
   assert.equal(app.w.localStorage.getItem('danil.web.user_B.11.tasks'), 'another person');
@@ -529,7 +529,7 @@ for (const end of ['pagehide', '401']) test(`${end} during startup cannot mount 
   for (let i = 0; i < 20; i++) await new Promise(resolve => setImmediate(resolve));
   assert.ok(signals.every(signal => signal.aborted));
   assert.deepEqual([...calls].sort(), ['/v1/capabilities', '/v1/identity/me']);
-  assert.equal(app.w.document.querySelector('[data-tira]'), null);
+  assert.equal(app.w.document.querySelector('[data-sidebar-header]'), null);
   assert.deepEqual(app.failures, []);
 });
 
@@ -827,4 +827,64 @@ test('web adds a catalog workspace with the organization machine offline', async
   assert.equal(doc.querySelector('[data-web-workspace-picker] [role="alert"]'), null);
   row().click();
   await until(() => added.has(target) && doc.querySelector(`[data-workspace-tile="${target}"][aria-current="true"]`));
+});
+
+test('web Free without a plan mounts the real app with the plans dialog inside data-surface; sending reopens it and keeps the draft; a pending team org suppresses it', async t => {
+  for (const scenario of ['pending-team', 'free-only']) {
+    const context = 'web_free';
+    const personal = { context_id: context, org: 'org_personal', org_name: 'Personal', plan: 'free', personal: true };
+    const session = { session_id: 's1', sub: 'user_A', email: 'a@example.test', contexts: [personal] };
+    const catalogContexts = scenario === 'pending-team'
+      ? [
+          { ...personal, admission_required: false, catalog_state: 'empty', workspaces: null },
+          { context_id: null, org: 'org_team', org_name: 'Danil', admission_required: true, plan: 'team', catalog_state: 'listed', workspaces: null },
+        ]
+      : [{ ...personal, admission_required: false, catalog_state: 'empty', workspaces: null }];
+    let catalogReads = 0;
+    const fetcher = async (input) => {
+      const { pathname } = new URL(String(input));
+      const headers = { 'X-Danil-Session-Applied': context, 'X-Danil-Session-Applied-Org': 'org_personal' };
+      if (pathname === '/v1/identity/sessions') return Response.json({ version: 1, items: [session], default_context: context });
+      if (pathname === '/v1/identity/sessions/catalog') {
+        catalogReads++;
+        return Response.json({ version: 1, items: [{ ...session, contexts: catalogContexts }] });
+      }
+      if (pathname === '/v1/identity/me') return Response.json({ id: 'user_A', organizations: [] }, { headers });
+      if (pathname === '/v1/identity/csrf') return Response.json({ csrf_token: 'bound' });
+      if (pathname === '/v1/capabilities') return Response.json({ contract: 'mvp-v1', items: ['machines', 'workspaces'].map(name => ({ name, version: 1, status: 'available' })) });
+      if (pathname === '/v1/machines') return Response.json({ items: [] }, { headers });
+      if (pathname === '/v1/workspaces') return Response.json({ items: [] }, { headers });
+      if (pathname === '/v1/workspaces/preferences') return Response.json({ version: 1, added: [] }, { headers });
+      return new Response(null, { status: 404 });
+    };
+    globalThis.fetch = Object.assign(fetcher, { __jsdomApp: true, __sessions: true });
+    const app = await open(t, 'listo', `web-free-plans-${scenario}`, {}, undefined, {}, { web: true });
+    const doc = app.w.document;
+    await until(() => catalogReads > 0 && doc.querySelector('[data-add-workspace]'));
+    if (scenario === 'free-only') {
+      await until(() => doc.querySelector('[data-surface] [data-free-plans]'));
+      const railAdd = doc.querySelector('[data-add-workspace]');
+      const surface = doc.querySelector('[data-surface]');
+      const plans = doc.querySelector('[data-free-plans]');
+      assert.equal(doc.querySelector('[data-free-empty]'), null, 'the dedicated Desk download screen is gone');
+      assert.equal(surface.contains(plans), true, 'the plans dialog lives inside data-surface');
+      assert.equal(surface.contains(railAdd), false, 'WorkspaceColumn stays outside data-surface');
+      assert.ok(surface.querySelector('[data-conversacion]'), 'the real app is mounted under the dialog');
+      assert.match(plans.querySelector('[data-free-plans-choose="pro"]').getAttribute('href'), /billing\?create=1&plan=pro$/);
+      assert.match(plans.querySelector('[data-free-plans-choose="team"]').getAttribute('href'), /billing\?create=1&plan=team$/);
+      assert.match(plans.querySelector('[data-free-plans-download]').textContent, /Descargar Danil Desktop/);
+      plans.querySelector('[data-free-plans-close]').click();
+      await until(() => !doc.querySelector('[data-free-plans]'));
+      const field = doc.querySelector('[data-conversacion] textarea');
+      assert.ok(field && !field.disabled, 'the composer accepts a draft after closing the plans');
+      field.value = 'Hola Danil';
+      field.dispatchEvent(new app.w.InputEvent('input', { bubbles: true }));
+      field.dispatchEvent(new app.w.KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+      await until(() => doc.querySelector('[data-free-plans] [data-free-plans-lead="draft"]'));
+      assert.equal(doc.querySelector('[data-conversacion] textarea').value, 'Hola Danil', 'the draft survives the blocked send');
+    } else {
+      await new Promise(resolve => setTimeout(resolve, 150));
+      assert.equal(doc.querySelector('[data-free-plans]'), null, 'pending team org must suppress the Free plans dialog');
+    }
+  }
 });

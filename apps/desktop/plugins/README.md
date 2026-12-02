@@ -15,9 +15,7 @@ también pertenece al workspace.
 |---|---|---|
 | `yua` | Catálogo embebido en maya yucateco | [Lengua](../src/locales/yua/README.md) |
 | `libreoffice` | Conversión de documentos | LibreOffice (motor) |
-| `drawio` | Visor de diagramas en el chat | draw.io (motor) |
 | `computer-use` | Pantalla y acciones de escritorio por MCP | Cua Driver (motor) |
-| `typst` | Vista en vivo y exportación de documentos Typst en la vista del archivo | Typst (motor) |
 
 ## Lenguas
 

@@ -10,6 +10,8 @@
  * Sin APIs del DOM más allá de `fetch`, `AbortSignal` y `crypto.randomUUID`.
  */
 
+import { clearCsrfCache, csrfRequest, isReplayableBody } from "./csrf-cache.ts";
+
 export type EdgeDeployment = { origin: string; timeoutMs: number };
 
 export class EdgeError extends Error {
@@ -59,11 +61,21 @@ export function edgeTransport(options: EdgeDeployment, request: typeof fetch = f
     }
     return response;
   }
-  async function mutation(path: string, init: RequestInit = {}) {
-    const body = (await (await call("identity/csrf", { signal: init.signal })).json().catch(() => null)) as { csrf_token?: unknown } | null;
+  async function loadCsrf(signal?: AbortSignal): Promise<string> {
+    const body = (await (await call("identity/csrf", { signal })).json().catch(() => null)) as { csrf_token?: unknown } | null;
     const token = body?.csrf_token;
     if (typeof token !== "string" || !token || token.length > 128) throw new Error("invalid_csrf");
-    return call(path, { ...init, method: init.method ?? "POST", headers: withHeaders(init.headers, { "X-CSRF-Token": token }, true) });
+    return token;
+  }
+  async function mutation(path: string, init: RequestInit = {}) {
+    return csrfRequest<Response>({
+      origin: options.origin,
+      load: () => loadCsrf(),
+      signal: init.signal ?? undefined,
+      retryable: isReplayableBody(init.body),
+      send: (token) => call(path, { ...init, method: init.method ?? "POST", headers: withHeaders(init.headers, { "X-CSRF-Token": token ?? "" }, true) }),
+      classify: (o) => (!o.ok && o.error instanceof EdgeError ? { status: o.error.status, code: o.error.code } : null),
+    });
   }
   return { call, mutation };
 }
@@ -110,7 +122,11 @@ export function edgeIdentity(transport: EdgeTransport, origin: string) {
       return personOf(await (await transport.call("identity/me")).json());
     },
     async logout(): Promise<void> {
-      await transport.mutation("identity/logout", { headers: { "Idempotency-Key": crypto.randomUUID() } });
+      try {
+        await transport.mutation("identity/logout", { headers: { "Idempotency-Key": crypto.randomUUID() } });
+      } finally {
+        clearCsrfCache(origin);
+      }
     },
   };
 }

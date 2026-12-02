@@ -1,8 +1,7 @@
-import * as SecureStore from "expo-secure-store";
-
-/** Lo que el teléfono recuerda entre aperturas, en el llavero. En el navegador, `store.web.ts`. */
+import { ALPHA_DEMO, alphaMemory } from "./alpha-mode";
+/** En el navegador no hay llavero: lo que se recuerda va en `localStorage`, como en la web de escritorio. */
 export const store = {
-  get: (key: string) => SecureStore.getItemAsync(key),
-  set: (key: string, value: string) => SecureStore.setItemAsync(key, value),
-  remove: (key: string) => SecureStore.deleteItemAsync(key),
+  get: async (key: string) => ALPHA_DEMO ? alphaMemory.get(key) ?? null : localStorage.getItem(key),
+  set: async (key: string, value: string) => ALPHA_DEMO ? void alphaMemory.set(key, value) : localStorage.setItem(key, value),
+  remove: async (key: string) => ALPHA_DEMO ? void alphaMemory.delete(key) : localStorage.removeItem(key),
 };

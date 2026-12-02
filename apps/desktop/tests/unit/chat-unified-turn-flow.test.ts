@@ -7,7 +7,6 @@ import { lotesDeDeltas, type StreamChunk } from "../../../../packages/features/c
 import type { Msg } from "../../../../packages/features/chat/src/model/messageTypes.ts";
 import { sealLiveIntoBase } from "../../../../packages/features/chat/src/model/turnSeal.ts";
 import { pasoDe } from "../../../../packages/ui/src/lib/steps.ts";
-import { createTabs } from "../../../../packages/ui/src/lib/tabs-store.ts";
 
 test("sealLiveIntoBase preserves intermediate agent outputs (Option B), tool detalle and live reasoning without duplicating saved pieces", () => {
   const previousBase: Msg[] = [{ role: "user", turno: "u1", text: "Analiza el proyecto" }];
@@ -113,34 +112,56 @@ test("lotesDeDeltas batches delta and reasoning chunks in exact arrival order", 
   ]);
 });
 
-test("createTabs preserves mountKey across provisional-to-real commitDraft without persisting mountKey", () => {
-  const stored = new Map<string, string>();
-  const storage = {
-    getItem: (k: string) => stored.get(k) ?? null,
-    setItem: (k: string, v: string) => { stored.set(k, v); },
-    removeItem: (k: string) => { stored.delete(k); },
-    key: (i: number) => [...stored.keys()][i] ?? null,
-    get length() { return stored.size; },
-    clear: () => stored.clear(),
-  };
-  Object.defineProperty(globalThis, "localStorage", { value: storage, configurable: true, writable: true });
+test("sealLiveIntoBase merges live mcpApp arguments and result into disk step that only kept tool name", () => {
+  const previousBase: Msg[] = [{ role: "user", turno: "u1", text: "Conecta WhatsApp" }];
+  const liveMcpStep = pasoDe("mcp_danil_messaging_connect_channel_start", undefined, {
+    corriendo: false,
+    ok: true,
+    detalle: { kind: "output", text: "sesión creada", truncated: false },
+    mcpApp: {
+      server: "danil",
+      tool: "messaging_connect_channel_start",
+      arguments: { channel_type: "whatsapp" },
+      result: {
+        structuredContent: {
+          id: "cs_seal_1",
+          channel_type: "whatsapp",
+          connect_url: "https://messaging.danil.ai/c#ct1.sealed",
+        },
+      },
+    },
+  });
+  const previousLive: Msg[] = [
+    { role: "system", text: "mcp_danil_messaging_connect_channel_start", paso: liveMcpStep },
+    { role: "agent", text: "Abre el enlace." },
+  ];
+  const diskMcpStep = pasoDe("mcp_danil_messaging_connect_channel_start", undefined, {
+    corriendo: false,
+    ok: true,
+    detalle: { kind: "output", text: "sesión creada", truncated: false },
+    mcpApp: {
+      server: "danil",
+      tool: "messaging_connect_channel_start",
+    },
+  });
+  const incomingBase: Msg[] = [
+    ...previousBase,
+    { role: "system", text: "mcp_danil_messaging_connect_channel_start", tramo: "a1", paso: diskMcpStep },
+    { role: "agent", turno: "a1", text: "Abre el enlace." },
+  ];
 
-  const tabs = createTabs();
-  tabs.load("w1", "space1");
-  tabs.ensure({ id: "provisional:1", project: "p1", titulo: "Borrador" });
-  const before = tabs.open()[0];
-  assert.equal(before.clase, "tarea");
-  const initialMountKey = before.mountKey;
-  assert.equal(initialMountKey, "provisional:1");
-
-  tabs.commitDraft("provisional:1", { id: "real-session-1", project: "p1", titulo: "Tarea real" });
-  const after = tabs.open()[0];
-  assert.equal(after.id, "real-session-1");
-  assert.equal(after.session, "real-session-1");
-  assert.equal(after.clase === "tarea" ? after.mountKey : undefined, initialMountKey);
-
-  // Al persistir en localStorage, no guarda la propiedad efímera `mountKey`.
-  const persistedRaw = [...stored.values()].find((v) => v.includes("real-session-1"));
-  assert.ok(persistedRaw);
-  assert.equal(persistedRaw.includes("mountKey"), false);
+  const sealed = sealLiveIntoBase(previousBase, previousLive, incomingBase);
+  const sealedStep = sealed.find((m) => m.paso?.nombre === "mcp_danil_messaging_connect_channel_start");
+  assert.deepEqual(sealedStep?.paso?.mcpApp, {
+    server: "danil",
+    tool: "messaging_connect_channel_start",
+    arguments: { channel_type: "whatsapp" },
+    result: {
+      structuredContent: {
+        id: "cs_seal_1",
+        channel_type: "whatsapp",
+        connect_url: "https://messaging.danil.ai/c#ct1.sealed",
+      },
+    },
+  });
 });

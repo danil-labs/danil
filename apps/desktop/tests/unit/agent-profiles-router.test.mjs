@@ -11,6 +11,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { open, openTask, remote, row, until } from "../helpers/desktop-account.mjs";
+import { dockEntry } from "../helpers/dock.mjs";
 
 const definition = (where, folder) => ({ name: "asesor", description: `Asesor de ${where}`, instructions: `Instrucciones de ${where}`, tools: [], model: null, origin: ".agents/agents/asesor/agent.md", folder, providers: ["codex"], own: true, own_scope: { kind: "workspace" }, level: "workspace" });
 /** El mismo agente en las dos máquinas, con definiciones distintas: la vista tiene que enseñar y conservar la de su máquina. */
@@ -176,8 +177,7 @@ test("Desk signed in: the draft carries this computer's id (`cmp_home`) and the 
   t.after(() => app.w.dispatchEvent(new app.w.Event("pagehide")));
   const { doc, view, type, nameField, instructionsField } = profileView(app);
   // La página del agente desde el dock es el borrador: su máquina es la del borrador, no la de una tarea.
-  doc.querySelector('[data-rail-section="agents"][data-collapsed="true"] [data-rail-section-toggle="agents"]')?.click();
-  const entry = () => doc.querySelector('[data-rail-section="agents"] [data-dock-agent="asesor"]');
+  const entry = () => dockEntry(doc, "asesor");
   assert.ok(await until(() => entry()), "the dock lists the agent");
   entry().click();
   const header = () => doc.querySelector("[data-agent-page] header");

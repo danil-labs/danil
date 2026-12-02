@@ -6,7 +6,7 @@ Apache-2.0); the manifest was regenerated on
 `b40d34999d140d30a0e1192ba752b2fdb860dc90`. The generator reads the engine
 source and is not part of this repository.
 
-`commands.json`: 547 entries: 366 invocations, 146 CLI routes, 12 RPC routes,
+`commands.json`: 543 entries: 362 invocations, 146 CLI routes, 12 RPC routes,
 three channels and twenty window/bridge functions; 36 events. Names, camelCase parameters, reference Rust
 types and literal events are kept.
 
@@ -20,7 +20,7 @@ repositories, and `GitHostInfo`. Files on disk keep their keys; the types that
 are stored and also travel cross the contract wrapped in `Wire`, which renames
 their keys. There are no aliases. This copy is byte-identical to the engine's.
 SHA-256:
-`3aa165a22b88d4c99d30f93776c37468e9f017d201477019eaa1bba2717ccdad`.
+`c709fce517516b3530a0979b80682e7a906bb5238111b08213671a220b1d1de9`.
 
 seldon-host `4e21caf` (#66) added the Danil account (321 commands, 28 events):
 `danil_connect_start`, `danil_connect_status`, `danil_connect_options`,
@@ -260,6 +260,13 @@ while active MCP secrets (`${secret:mcp/...}`) remain intact, and
 `task_result_v1`. This copy is `git show 51b36933:crates/engine-manifest/commands.json`
 byte for byte.
 
+danil-engine `origin/dev` (merging #608 `workspace_projects_v1` and #609
+`refactor/remove-ports`) retires `list_ports`, `close_port`, `close_process`
+and `github_account_set_areas` from `commands.json` (543 entries, 36 events;
+SHA-256 `c709fce517516b3530a0979b80682e7a906bb5238111b08213671a220b1d1de9`).
+This copy is byte-identical to the engine's `crates/engine-manifest/commands.json`;
+no `seldon-runtime` with it is published yet.
+
 Handler and peer error keys come from the CLI catalogs at seldon-host
 `437a280` (`crates/terminus-cli/src/messages.{es,en}.json`); the window completes
 the Spanish translations. Pending error codes come from that engine
@@ -325,8 +332,10 @@ them answers that the command is unknown, and only that feature turns off.
   SHA-256 `3c957da1463df967f551f8f82746e99158511bdf7ee2787f587fd9564f36d5d6`.
 - `chat_queue_v1.json`: `get_turn`, `stop_turn_if`, `queue_resume`, `clientMessageId` on `send_message` and `engineDispatch` on `save_queue`; the engine dispatches a task's queue only with `chat_queue_dispatch_v1` and when the window asks for it, and stops only the visible turn (terminus-workspace#357), copied from danil-engine `feat/cola-en-el-motor` `315e2266`,
   SHA-256 `b1593d7d55434f07a0b4b7e306b1df9ce5486b171e4bd6fd66163364483606de`.
-- `person_session_v1.json`: `person_session_login`, `person_session_login_complete`, `person_session_status`, `person_session_logout`, `person_session_select_organization`, `person_session_fetch` and the `person-session` event: the person's session lives in the engine (terminus-workspace decision 2026-11-20-sesion-en-el-motor; danil-engine#504), copied from danil-engine `feat/maquinas-conectadas` `1e96f512`,
-  SHA-256 `fd6c0371c4269e904c9f6a90c453493c1cd4c189a32227634ce42e4f481f9c11`.
+- `person_session_v1.json`: `person_session_login`, `person_session_login_complete`, `person_session_status`, `person_session_logout`, `person_session_select_organization`, `person_session_fetch` (including `workspaceId?` and feature `person_session_plugin_proxy_v1`) and the `person-session` event: the person's session lives in the engine (terminus-workspace decision 2026-11-20-sesion-en-el-motor; danil-engine#504), updated from danil-engine `feat/person-session-plugin-proxy` `3ad6d37f`,
+  SHA-256 `adc85fd253cdf334285f6b7e2b047abe0248ba2985519b49e763cd7300c1914b`.
+- `person_session_messaging_sse_v1.json`: `person_session_sse_open`, `person_session_sse_close` (feature `person_session_messaging_sse_v1`) and the `person-session-sse` event: real-time messaging SSE stream for Danil Desk Mode 1 `proxy` (no tokens in webview/iframe), copied from danil-engine `feat/person-session-messaging-sse` `df0aef13`,
+  SHA-256 `278ca5fcbefd69e8a44253370adecaabb38ba0142f6e771bc13fb8a3ea4673f9`.
 - `connected_machines_v1.json`: `danil_connected_status` and `danil_connected_detach`: the engine enrolls itself in each organization of the session (danil-engine#504), copied from danil-engine `feat/maquinas-conectadas` `1e96f512`,
   SHA-256 `c9fe6c5231d7367319baef17eb42219c5c1d92d8b7bfc0a23f97a30504d0b678`.
 - `engine_adoption_v1.json`: `engine_adoption_status`, `engine_adoption_retry` and the `engine-adoption` event: the engine adopts its local workspaces into the personal organization (danil-engine#504), copied from danil-engine `feat/maquinas-conectadas` `1e96f512`,

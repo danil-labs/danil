@@ -127,7 +127,6 @@ export const DEFERRED_COMMANDS: ReadonlySet<string> = new Set([
   "delete_session",
   "rename_session",
   "set_session_pinned",
-  "move_task_to_space",
 ]);
 
 export const isDeferrable = (command: string) => DEFERRED_COMMANDS.has(command);
@@ -138,7 +137,6 @@ export const MIRROR_COMMANDS: ReadonlySet<string> = new Set([
   "list_workspaces",
   "get_profile",
   "list_projects",
-  "list_spaces",
   "list_live_sessions",
   "list_archived",
   "archived_tasks",

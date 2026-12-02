@@ -66,10 +66,10 @@ test("lo que la cadena comparte y lo que el mapa no ubica piden todo", () => {
 
 test("un doc no pide pruebas, y el código pasa por el mapa", () => {
   assert.deepEqual(classify([desktop("docs/guards.md"), "packages/tasks/README.md", "apps/mobile/app/index.tsx"]), { full: [], rust: [], code: [], tests: [] });
-  const groups = classify([desktop("src/lib/format.ts"), desktop("tests/unit/tabs.test.ts"), desktop("src-tauri/src/lib.rs"), desktop("seldon-runtime.lock")]);
+  const groups = classify([desktop("src/lib/format.ts"), desktop("tests/unit/active-view.test.ts"), desktop("src-tauri/src/lib.rs"), desktop("seldon-runtime.lock")]);
   assert.deepEqual(groups.full, []);
   assert.deepEqual(groups.code, [desktop("src/lib/format.ts")]);
-  assert.deepEqual(groups.tests, [desktop("tests/unit/tabs.test.ts")]);
+  assert.deepEqual(groups.tests, [desktop("tests/unit/active-view.test.ts")]);
   assert.equal(groups.rust.length, 2);
 });
 
@@ -90,7 +90,7 @@ test("una ruta nombrada cuenta como dependencia, también si es una carpeta", ()
 test("montar dist pide los builds; una prueba de fuente no", () => {
   const read = testReader(root);
   assert.equal(read([join(root, "tests/integration/window-page.test.mjs")]).needsBuild, true);
-  assert.equal(read([join(root, "tests/unit/tabs.test.ts")]).needsBuild, false);
+  assert.equal(read([join(root, "tests/unit/active-view.test.ts")]).needsBuild, false);
 });
 
 test("un paso con comodín se expande a sus archivos", (t) => {

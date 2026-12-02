@@ -163,7 +163,7 @@ test("sendToTask, createTask y answerQuestion siempre mandan clientMessageId vá
     },
   };
 
-  await createTask(host, "w1", { folder: "", prompt: "hola", provider: "claude", model: DANIL_CREDITS_MODEL, agent: null, space: null });
+  await createTask(host, "w1", { folder: "", prompt: "hola", provider: "claude", model: DANIL_CREDITS_MODEL, agent: null });
   await sendToTask(host, "w1", "", "t1", { prompt: "sigue", provider: "claude", model: DANIL_CREDITS_MODEL, effort: null, permissionMode: null, attachments: [] });
   await sendToTask(host, "w1", "", "t1", { prompt: "reintento", provider: "claude", model: DANIL_CREDITS_MODEL, effort: null, permissionMode: null, attachments: [], clientMessageId: "retry-123" });
   await answerQuestion(host, "w1", "", "t1", { request_id: null, turn: "u1", questions: [{ id: "q1", question: "?", options: [], multiple: false }] }, {}, { q1: "sí" });

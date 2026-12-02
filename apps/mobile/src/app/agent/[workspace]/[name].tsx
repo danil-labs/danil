@@ -94,7 +94,6 @@ export default function AgentScreen() {
             permissionMode: s.permissionMode,
             attachments: s.attachments,
             agent: name,
-            space: null,
           });
       rememberMachine(host.id);
       openTask(host.id, local, folder, id, true);

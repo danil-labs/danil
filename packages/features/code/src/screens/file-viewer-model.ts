@@ -1,13 +1,14 @@
 import { type JSX } from "solid-js";
-import { createPref, hayPref } from "../../../../session/src/prefs";
+import { createPref } from "../../../../session/src/prefs";
 import type { LeerParte } from "../../../../host/src/tree-download";
 
-/** Los visores de pdf, imagen, tabla y medio los compone el shell. */
+/** Los visores de pdf, imagen, tabla, medio y sitio los compone el shell. */
 export type Visores = {
   pdf: (props: { base64: string; name: string }) => JSX.Element;
   imagen: (props: { src: string; alt: string }) => JSX.Element;
   tabla: (props: { text: string; delim: string }) => JSX.Element;
   medio: (props: { ruta: string; tipo: "video" | "audio"; leer: LeerParte }) => JSX.Element;
+  sitio?: (props: { url: string; visible: boolean }) => JSX.Element;
 };
 
 /**
@@ -39,19 +40,12 @@ const disposicionRecordada = (): Disposicion => {
   return d === "lado" || d === "previa" ? d : "codigo";
 };
 
-/** Un documento Typst abre lado a lado mientras nadie haya elegido otra cosa: su PDF es para lo que se abre. */
-const disposicionTypstRecordada = (): Disposicion =>
-  hayPref("file.layout") && disposicionRecordada() === "codigo" ? "codigo" : "lado";
-
 /** Cuánto del ancho se lleva el código con la vista lado a lado; doble clic en el divisor vuelve a la mitad. */
 const [repartoGuardado, recordarReparto] = createPref<number>("file.split", 0.5);
 const reparto = () => Math.min(0.8, Math.max(0.2, Number(repartoGuardado()) || 0.5));
 
 /** Cuánto espera la vista previa a que se deje de teclear: cada cambio recarga el marco entero. */
 const PAUSA_DE_LA_PREVIA = 250;
-
-/** Cuánto espera, sin teclear, el guardado de un `.typ` en vivo: pone al día el disco, el índice y los cambios. */
-const PAUSA_DEL_INDICE = 1500;
 
 /** Cuánto se espera a releer un archivo que no está: reescribirlo puede ser borrarlo y crearlo. */
 const ESPERA_DEL_BORRADO = 600;
@@ -105,8 +99,6 @@ export type VisorProps = {
   readOnly?: boolean;
   /** Guardar lo convierte en un archivo cambiado, y eso lo tiene que saber el panel. */
   onGuardado: () => void;
-  /** Abre otro archivo del mismo árbol en su pestaña: ahí lleva un error de Typst. */
-  onAbrirOtro?: (ruta: string) => void;
   /** Si hay algo escrito que no está en disco: lo pinta la pestaña. */
   onSucio: (sucio: boolean) => void;
   /** El archivo se borró y no había nada escrito, o se eligió cerrar: la pestaña se va sin preguntar. */
@@ -119,5 +111,5 @@ export type VisorProps = {
 };
 
 export type { Contenido, Disposicion };
-export { recordarDisposicion, disposicionRecordada, disposicionTypstRecordada, recordarReparto, reparto };
-export { PAUSA_DE_LA_PREVIA, PAUSA_DEL_INDICE, ESPERA_DEL_BORRADO, extension };
+export { recordarDisposicion, disposicionRecordada, recordarReparto, reparto };
+export { PAUSA_DE_LA_PREVIA, ESPERA_DEL_BORRADO, extension };

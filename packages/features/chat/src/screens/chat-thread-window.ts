@@ -1,4 +1,4 @@
-import { CHUNK, chunkIds, chunkStart, headChunk, tailChunk } from "../model/threadWindow";
+import { CHUNK, chunkIds, chunkStart, headChunk, prependedBlockShift, tailChunk } from "../model/threadWindow";
 import type { createChatBlocks } from "./chat-blocks";
 import type { createChatComposerState } from "./chat-composer-state";
 import { SOLTAR_LO_LEIDO_MS } from "./chat-model";
@@ -57,7 +57,7 @@ export function createChatThreadWindow(props: ChatProps, deps: ChatThreadWindowD
   // esto cada tramo que alguien subió a leer queda montado hasta cerrar la pestaña.
   const sobranTramos = createMemo(() => {
     const tail = tailChunk(bloques().length, origen());
-    return hilo.alFondo() && shownFrom() < tail && cabeHasta() !== tail;
+    return hilo.siguiendo() && shownFrom() < tail && cabeHasta() !== tail;
   });
   createEffect(() => {
     if (!sobranTramos()) return;
@@ -84,14 +84,13 @@ export function createChatThreadWindow(props: ChatProps, deps: ChatThreadWindowD
       pidiendo = false;
     });
     if (!poner || conversacion !== props.conversacion) return;
-    const cabeza = bloques()[0];
-    const primero = cabeza && props.msgs[cabeza.i];
+    const bloquesAntes = bloques();
+    const msgsAntes = props.msgs;
     hilo.anteponer(() =>
       batch(() => {
         poner();
-        const at = primero ? props.msgs.indexOf(primero) : -1;
-        const bloque = at > 0 ? bloques().findIndex((b) => b.i === at) : -1;
-        if (bloque > 0) setOrigen((o) => o + bloque);
+        const shift = prependedBlockShift(bloquesAntes, msgsAntes, bloques(), props.msgs);
+        if (shift > 0) setOrigen((o) => o + shift);
       }),
     );
   };

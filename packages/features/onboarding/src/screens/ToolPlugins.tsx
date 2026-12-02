@@ -20,7 +20,6 @@ import {
   installIntegration,
   listIntegrations,
   setIntegrationEnabled,
-  typstLiveStop,
   uninstallIntegration,
   type Plugin,
 } from "../queries";
@@ -115,8 +114,6 @@ export function Plugins(props: { onCambio: (estado: { instalados: number; instal
     setOcupados(p.id, "desinstalando");
     avisar();
     try {
-      // Un Tinymist vivo bloquea en Windows la carpeta que desinstalar borra.
-      if (p.id === "typst") await typstLiveStop().catch(() => {});
       await uninstallIntegration(p.id);
     } catch (e) {
       setErrores(p.id, explicar(e));

@@ -122,7 +122,7 @@ apps/desktop/             the window (this is what the installers ship)
     crates/engine-protocol  contract: commands, events, phrase keys
   scripts/                guards, tests and dev tooling (pnpm verify)
   npx/                    the npx installer
-apps/mobile/              the iOS and Android app (Expo) and its dev bridge
+apps/mobile/              the phone web app (Expo for web, at <base>m/) and its dev bridge
 packages/design           shim for apps/mobile only; the tokens live in packages/ui
 packages/tasks            shim for apps/mobile: re-exports packages/ui/src/lib/tasks/index.ts
 packages/chat             shim for apps/mobile: re-exports packages/ui/src/lib/chat and engine-client history

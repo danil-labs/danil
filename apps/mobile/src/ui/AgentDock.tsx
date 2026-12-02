@@ -36,9 +36,9 @@ export function AgentDock({
   const plan = planDock(orderDockAgents(agents), capacity, { selected });
   const presence = (status: DockAgent["status"]) => (status === "working" ? theme.success : status === "awake" ? theme.info : theme.border);
   return (
-    <View style={[styles.dock, { borderColor: theme.border }]} accessibilityLabel={w("shell.agent_dock.title")}>
+    <View style={[styles.dock, { borderColor: theme.border }]} accessibilityLabel={t("drawer.bots")}>
       <View style={styles.head}>
-        <Text style={[styles.title, { color: theme.textMuted }]}>{w("shell.agent_dock.title")}</Text>
+        <Text style={[styles.title, { color: theme.textMuted }]}>{t("drawer.bots")}</Text>
         <Pressable hitSlop={8} onPress={onSeeAll} testID="dock-see-all">
           <Text style={[styles.title, { color: theme.textMuted }]}>{w("shell.agent_dock.see_all")} ›</Text>
         </Pressable>

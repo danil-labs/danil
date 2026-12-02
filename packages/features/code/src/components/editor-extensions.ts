@@ -110,7 +110,7 @@ const numerosMarcados = StateField.define<RangeSet<GutterMarker>>({
   provide: (campo) => gutterLineClass.from(campo),
 });
 
-/** El lugar al que se saltó: una gota en el punto y la línea encendida, como en la vista de Typst. */
+/** El lugar al que se saltó: una gota en el punto y la línea encendida. */
 const marcarSalto = StateEffect.define<number | null>();
 
 class Gota extends WidgetType {

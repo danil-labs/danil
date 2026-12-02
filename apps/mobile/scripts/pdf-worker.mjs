@@ -2,7 +2,7 @@
 /**
  * Copia el worker de pdf.js a `public/`, que Expo sirve tal cual en desarrollo y
  * en `expo export`: Metro no empaqueta workers, y la política de la web solo
- * deja cargar scripts de `'self'` (`ui/files/PdfView.web.tsx`). No se versiona:
+ * deja cargar scripts de `'self'` (`ui/files/PdfView.tsx`). No se versiona:
  * sale de `node_modules/pdfjs-dist`, la misma versión que importa el visor.
  */
 import { copyFileSync } from "node:fs";

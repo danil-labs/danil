@@ -1,0 +1,263 @@
+/**
+ * Configuración › Conectores: catálogo unificado (canales de mensajería,
+ * APIs HTTP personalizadas y servicios OAuth/personales) en una sola cuadrícula.
+ */
+import { createEffect, createMemo, createSignal, For, on, onCleanup, onMount, Show } from "solid-js";
+import type { CredentialProvider, ProviderAnswer } from "../../../../platform-client/src/credential-providers.ts";
+import { Badge } from "../../../../ui/src/Badge";
+import { Button } from "../../../../ui/src/Button";
+import { t } from "../../../../ui/src/lib/i18n";
+import { cn } from "../../../../ui/src/lib/utils";
+import { MarcaConector } from "../../../../ui/src/toolMarks";
+import { TOOL_LABELS } from "../../../../ui/src/toolMarkNames";
+import {
+  type CloudflareStatus,
+  cloudflareStatus,
+  CONNECTORS,
+  type ConnectorId,
+  isActiveConnectorId,
+  isComingSoonConnector,
+  OAUTH_CONNECTORS,
+  providerStatus,
+} from "../model/connectors";
+import { CATALOG_MESSAGING_CHANNELS, groupChannelsByType } from "../model/messaging-connectors";
+import { cloudflareToken, readProviders } from "../queries/cloudflare";
+import { clearConnectorIntent, connectorIntent } from "../queries/connector-intent";
+import { reloadCredentials } from "../queries/credentials-store";
+import {
+  peekMessagingConnectorsSnapshot,
+  readMessagingConnectorsSnapshot,
+  type MessagingConnectorsSnapshot,
+} from "../queries/messaging-connectors";
+import { CloudflareDialog } from "./CloudflareDialog";
+import { HttpApisCard, MessagingChannelCard } from "./MessagingConnectorCards";
+import { ProviderConnectorDialog } from "./ProviderConnectorDialog";
+
+/** El estado de una tarjeta OAuth en el catálogo. */
+type CardState = "connected" | "needs_reconnect" | "not_connected" | "coming_soon" | null;
+
+export type PlatformScopeResolver = (
+  workspace: string | null,
+  context: string | null,
+) => { contextId: string | null; orgId: string | null; workspaceId: string | null };
+
+const NAMES: Record<ConnectorId, () => string> = {
+  cloudflare: () => TOOL_LABELS.cloudflare,
+  github: () => TOOL_LABELS.github,
+  linear: () => TOOL_LABELS.linear,
+  jira: () => t("settings.connectors.jira.name"),
+  confluence: () => t("settings.connectors.confluence.name"),
+  notion: () => TOOL_LABELS.notion,
+  drive: () => t("onboarding.tools.drive"),
+};
+
+function Card(props: { id: ConnectorId; state: CardState; account: string | null; onOpen: () => void }) {
+  const comingSoon = () => props.state === "coming_soon";
+  const action = () =>
+    props.state === "connected"
+      ? t("settings.connectors.manage")
+      : props.state === "needs_reconnect"
+        ? t("settings.connectors.reconnect")
+        : props.state === "not_connected"
+          ? t("settings.connectors.connect")
+          : t("settings.connectors.open");
+
+  return (
+    <li
+      class={cn(
+        "flex min-w-0 flex-col gap-4 rounded-lg border border-border p-5",
+        comingSoon()
+          ? "min-h-40 bg-surface-muted"
+          : "min-h-48 bg-surface-raised shadow-sm transition-[border-color,background-color,box-shadow] duration-150 ease-out hover:border-border-strong hover:shadow-md",
+      )}
+      data-connector={props.id}
+      data-state={props.state ?? "unknown"}
+    >
+      <div class="flex items-start justify-between gap-3">
+        <span
+          class={cn(
+            "grid size-12 shrink-0 place-items-center rounded-lg border border-border",
+            comingSoon() ? "bg-surface text-neutral-700 opacity-80" : "bg-surface-muted text-neutral-950",
+          )}
+          aria-hidden="true"
+        >
+          <MarcaConector name={NAMES[props.id]()} mark={props.id} size={26} />
+        </span>
+        <Show when={props.state === "connected"}>
+          <Badge tone="success" class="shrink-0">{t("settings.connectors.state.connected")}</Badge>
+        </Show>
+        <Show when={props.state === "needs_reconnect"}>
+          <Badge tone="warning" class="shrink-0">{t("settings.connectors.state.needs_reconnect")}</Badge>
+        </Show>
+        <Show when={comingSoon()}>
+          <Badge tone="neutral" class="shrink-0">{t("settings.connectors.coming_soon")}</Badge>
+        </Show>
+      </div>
+
+      <div class="grid min-w-0 gap-1.5">
+        <h3 class={cn("m-0 truncate text-lead font-semibold", comingSoon() ? "text-neutral-700" : "text-neutral-950")}>
+          {NAMES[props.id]()}
+        </h3>
+        <p class="m-0 text-ui leading-relaxed text-neutral-500">
+          {t(`settings.connectors.${props.id}.summary_long`)}
+        </p>
+      </div>
+
+      <Show when={!comingSoon()}>
+        <div class="mt-auto flex items-center justify-between gap-3 border-t border-border pt-3.5">
+          <span class="min-w-0 flex-1 truncate text-xs text-neutral-500">{props.account ?? ""}</span>
+          <Button
+            variant={props.state === "needs_reconnect" ? "primary" : "secondary"}
+            size="sm"
+            aria-label={`${action()} ${NAMES[props.id]()}`}
+            onClick={props.onOpen}
+          >
+            {action()}
+          </Button>
+        </div>
+      </Show>
+    </li>
+  );
+}
+
+export default function Connectors(props: {
+  workspace?: string | null;
+  context?: string | null;
+  resolvePlatformContext?: PlatformScopeResolver;
+  onOpenChannels?: () => void;
+  onOpenConnectors?: () => void;
+}) {
+  const scope = createMemo(() =>
+    props.resolvePlatformContext?.(props.workspace ?? null, props.context ?? null) ?? {
+      contextId: props.context ?? null,
+      orgId: null,
+      workspaceId: null,
+    },
+  );
+  const scopeKey = () => `${scope().contextId ?? ""}|${scope().workspaceId ?? ""}|${Boolean(props.onOpenChannels || props.onOpenConnectors)}`;
+
+  const [providers, setProviders] = createSignal<ProviderAnswer<CredentialProvider[]> | null>(null);
+  const [opened, setOpened] = createSignal<ConnectorId | null>(null);
+  const [messagingSnapshot, setMessagingSnapshot] = createSignal<MessagingConnectorsSnapshot>(
+    peekMessagingConnectorsSnapshot({ context: scope().contextId, workspaceId: scope().workspaceId }),
+  );
+
+  const channelsByType = createMemo(() => groupChannelsByType(messagingSnapshot().channels));
+
+  const token = () => {
+    const c = cloudflareToken();
+    return c ? { label: c.label, created_at: c.created_at } : null;
+  };
+  const cloudflare = (): CloudflareStatus => cloudflareStatus(providers(), token());
+
+  const loadMessaging = (signal?: AbortSignal) => {
+    if (!props.onOpenChannels && !props.onOpenConnectors) return;
+    const current = scope();
+    const cached = peekMessagingConnectorsSnapshot({ context: current.contextId, workspaceId: current.workspaceId });
+    setMessagingSnapshot(cached);
+    void readMessagingConnectorsSnapshot({
+      context: current.contextId,
+      workspaceId: current.workspaceId,
+      signal,
+    }).then((snap) => {
+      if (!signal?.aborted) setMessagingSnapshot(snap);
+    });
+  };
+
+  async function refresh(): Promise<CloudflareStatus> {
+    const [answer] = await Promise.all([readProviders(), reloadCredentials()]);
+    setProviders(answer);
+    loadMessaging();
+    return cloudflare();
+  }
+
+  onMount(() => {
+    void reloadCredentials(false);
+    void readProviders().then(setProviders);
+    const onChanged = () => loadMessaging();
+    window.addEventListener("danil:channels-changed", onChanged);
+    onCleanup(() => window.removeEventListener("danil:channels-changed", onChanged));
+  });
+
+  createEffect(
+    on(scopeKey, () => {
+      const stop = new AbortController();
+      onCleanup(() => stop.abort());
+      loadMessaging(stop.signal);
+    }),
+  );
+
+  const open = (id: ConnectorId) => {
+    if (!isActiveConnectorId(id)) return;
+    setOpened(id);
+    void refresh();
+  };
+
+  createEffect(() => {
+    const requested = connectorIntent();
+    if (!requested) return;
+    open(requested);
+    clearConnectorIntent(requested);
+  });
+
+  const stateOf = (id: ConnectorId): CardState => {
+    if (isComingSoonConnector(id)) return "coming_soon";
+    const s = id === "cloudflare" ? cloudflare() : providerStatus(providers(), id);
+    if (s.kind === "connected" || s.kind === "needs_reconnect") return s.kind;
+    return s.kind === "loading" ? null : "not_connected";
+  };
+
+  const accountLabel = (id: ConnectorId): string | null => {
+    if (isComingSoonConnector(id)) return null;
+    const s = id === "cloudflare" ? cloudflare() : providerStatus(providers(), id);
+    if (s.kind !== "connected" && s.kind !== "needs_reconnect") return null;
+    return [s.account, s.email].filter(Boolean).join(" · ") || null;
+  };
+
+  return (
+    <div class="grid min-w-0" data-connectors-catalog="">
+      <ul class="m-0 grid list-none grid-cols-[minmax(0,1fr)] gap-4 p-0 sm:grid-cols-2">
+        <Show when={props.onOpenChannels}>
+          <For each={CATALOG_MESSAGING_CHANNELS}>
+            {(channelType) => (
+              <MessagingChannelCard
+                channelType={channelType}
+                channels={channelsByType()[channelType]}
+                onOpen={() => props.onOpenChannels?.()}
+              />
+            )}
+          </For>
+        </Show>
+        <Show when={props.onOpenConnectors}>
+          <HttpApisCard
+            connectors={messagingSnapshot().httpConnectors}
+            onOpen={() => props.onOpenConnectors?.()}
+          />
+        </Show>
+        <For each={CONNECTORS}>
+          {(id) => <Card id={id} state={stateOf(id)} account={accountLabel(id)} onOpen={() => open(id)} />}
+        </For>
+      </ul>
+
+      <CloudflareDialog
+        open={opened() === "cloudflare"}
+        status={cloudflare()}
+        refresh={refresh}
+        onOpenChange={(o) => setOpened(o ? "cloudflare" : null)}
+      />
+
+      <For each={OAUTH_CONNECTORS.filter(isActiveConnectorId)}>
+        {(id) => (
+          <ProviderConnectorDialog
+            provider={id}
+            name={NAMES[id]()}
+            open={opened() === id}
+            status={providerStatus(providers(), id)}
+            refresh={refresh}
+            onOpenChange={(o) => setOpened(o ? id : null)}
+          />
+        )}
+      </For>
+    </div>
+  );
+}

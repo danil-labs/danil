@@ -18,8 +18,6 @@ const snapshot = (workspace: string, rows = 3, text = ""): Snapshot => ({
   workspace,
   projects: [{ id: "p" } as Snapshot["projects"][number]],
   sessions: { "": Array.from({ length: rows }, (_, n) => row(`${workspace}${n}`, text)), p: [] },
-  spaces: [],
-  desk: null,
 });
 
 beforeEach(() => {
@@ -70,6 +68,15 @@ test("guardar espera a que pare de cambiar y escribe solo la última", () => {
 
 test("una foto ilegible no rompe el arranque", () => {
   store.set("harness:shell-cache", "{no es json");
+  assert.equal(readShellCache(), null);
+});
+
+test("una foto de versión anterior (v2 con spaces) se descarta al arrancar", () => {
+  store.set("harness:shell-cache", JSON.stringify({
+    version: 2,
+    last: "a",
+    workspaces: { a: { saved: 1, snapshot: JSON.stringify({ workspace: "a", projects: [], sessions: {}, spaces: [], desk: null }) } },
+  }));
   assert.equal(readShellCache(), null);
 });
 

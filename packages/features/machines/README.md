@@ -11,6 +11,7 @@ Exporta desde `src/index.ts`:
 - Tipos y fusión de filas: `MachineOrganization`, `MergedMachineRow`, `SessionMachineRow`, `mergeByMachineId`.
 
 - Disco de la máquina: `queries/storage-alerts.ts` (`noteStorage`, `storageAlerts`, `storageAlertOn`), el último `storage_status` de cada máquina, que escribe y lee el shell ([docs/API.md](../../../docs/API.md) § «Disco de la máquina»).
+- Sesión detenida (`Blocked` en `model/relay-frames.ts`): `license_required`, `machine_stopped` y `machine_unreachable` (`409` del ticket: la máquina está desconectada y queda `offline`). Ninguno pide otro ticket en bucle. `Fleet.retry()` («Reintentar») reabre `license_required` y `machine_unreachable`. `Fleet.observe(id, "online")` reabre `machine_unreachable` solo al pasar a `online`. `machine_stopped` lo enciende `wake`.
 
 ## Qué consume
 - `@danil/platform-client`, `@danil/engine-client`, `@danil/ui`.

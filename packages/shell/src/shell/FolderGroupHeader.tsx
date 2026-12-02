@@ -46,8 +46,6 @@ export default function FolderGroupHeader(pp: {
   onAbrir: () => void;
   onRenombrar: (name: string) => Promise<void> | void;
   onBorrar: () => Promise<void> | void;
-  /** Con más de un espacio, la carpeta sale del activo en vez de borrarse. */
-  onQuitarDelEspacio?: () => void;
   onNuevaTarea: () => void;
   onNuevoAgente: () => void;
   /** «Llevar a otra máquina…»: con más de una máquina y una carpeta de git. */
@@ -67,7 +65,7 @@ export default function FolderGroupHeader(pp: {
       data-folder-group={p().id}
       data-folder-machine={pp.maquina}
       class={cn(
-        "group grid min-w-0 grid-cols-[20px_minmax(0,1fr)_auto_auto] items-center rounded-sm",
+        "group grid min-w-0 grid-cols-[16px_minmax(0,1fr)_auto_auto] items-center gap-2.5 rounded-sm pl-2.5 pr-1",
         // Abierta, un respiro entre la cabecera y su primera tarea.
         pp.abierto && "mb-1",
         recibiendo() && RECIBE_LA_TAREA,
@@ -75,7 +73,7 @@ export default function FolderGroupHeader(pp: {
       data-destino={p().id}
     >
       <Pressable
-        class="relative grid size-5 place-items-center rounded-sm text-neutral-500 outline-none hover:bg-surface-muted hover:text-neutral-950 focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+        class="relative grid size-4 place-items-center rounded-sm text-neutral-500 outline-none hover:bg-surface-muted hover:text-neutral-950 focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
         aria-expanded={pp.abierto}
         aria-label={
           pp.abierto
@@ -84,7 +82,7 @@ export default function FolderGroupHeader(pp: {
         }
         onClick={() => pp.onToggle()}
       >
-        <span class="transition-opacity group-hover:opacity-0"><FolderSquare id={p().id} /></span>
+        <span class="transition-opacity group-hover:opacity-0"><FolderSquare id={p().id} size={16} /></span>
         <ChevronRight size={14} class={cn("absolute opacity-0 transition-[opacity,transform] group-hover:opacity-100", pp.abierto && "rotate-90")} />
       </Pressable>
 
@@ -95,7 +93,7 @@ export default function FolderGroupHeader(pp: {
         fallback={
           <SidebarMenuButton
             data-folder-open=""
-            class="h-[34px] min-h-[34px] grid-cols-[minmax(0,1fr)_auto] text-label font-semibold"
+            class="h-[34px] min-h-[34px] grid-cols-[minmax(0,1fr)_auto] pl-0 pr-2 text-label font-semibold"
             isActive={pp.proyectoAbierto === p().id}
             selectionMark={false}
             onDblClick={() => { setNombre(p().name); setRenombrando(true); }}
@@ -201,31 +199,13 @@ export default function FolderGroupHeader(pp: {
                 >
                   {t("shell.sidebar.rename")}
                 </Pressable>
-                <Show
-                  when={pp.onQuitarDelEspacio}
-                  fallback={
-                    <Pressable
-                      role="menuitem"
-                      class={`${ITEM_DE_MENU} text-error-strong`}
-                      onClick={() => setConfirmando(true)}
-                    >
-                      {t("shell.sidebar.delete_project")}
-                    </Pressable>
-                  }
+                <Pressable
+                  role="menuitem"
+                  class={`${ITEM_DE_MENU} text-error-strong`}
+                  onClick={() => setConfirmando(true)}
                 >
-                  {(quitar) => (
-                    <Pressable
-                      role="menuitem"
-                      class={ITEM_DE_MENU}
-                      onClick={() => {
-                        setMenu(false);
-                        quitar()();
-                      }}
-                    >
-                      {t("shell.sidebar.remove_from_space")}
-                    </Pressable>
-                  )}
-                </Show>
+                  {t("shell.sidebar.delete_project")}
+                </Pressable>
               </>
             }
           >

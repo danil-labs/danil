@@ -138,25 +138,35 @@ export type KeepAwakeMode = "on" | "agent" | "off";
 /** `keep_awake_status` y `set_keep_awake`: `active`, si ahora la mantiene despierta; `supported`, si su sistema sabe hacerlo. */
 export type KeepAwakeStatus = { mode: KeepAwakeMode; active: boolean; supported: boolean };
 
-/** Un puerto que escucha en la máquina. */
-export type OpenPort = {
-  /** Estable mientras el puerto sea el mismo. */
-  id: string;
+/**
+ * `port_tunnel_v1` (extensión del motor, fuera de `commands.json`): el lease de un puerto en
+ * loopback que el relay puede servir. Sin URL ni ticket: esos los da el borde
+ * (`platform-client` `tunnelTicket`).
+ */
+export type PortTunnel = {
+  tunnel_id: string;
+  workspace: string;
+  port: number;
   pid: number;
-  puerto: number;
-  /** Como la reporta el sistema: `127.0.0.1:3000`, `*:5173`. */
-  direccion: string;
-  /** La que abre un navegador en esa máquina: `http://localhost:5173`. */
-  url: string;
-  comando: string;
+  command: string;
+  session: string | null;
+  project?: string | null;
+  external?: boolean;
+  visibility?: "private" | "workspace";
+  created_at?: number;
+  expires_at?: number;
+  idle_ttl_seconds?: number;
 };
-/** Lo que una tarea dejó corriendo fuera del grupo de su agente; `orphan`, si nadie lo va a recoger. */
-export type TaskProcess = { id: string; pid: number; command: string; cpu_percent: number; elapsed_seconds: number; orphan: boolean };
-/** `list_ports`: por tarea y los de fuera; `aviso` dice por qué puede venir vacía. */
-export type OpenPorts = {
-  tareas: { session: string; project: string; tarea: string; proyecto: string | null; puertos: OpenPort[]; processes: TaskProcess[] }[];
-  externos: OpenPort[];
-  aviso: string | null;
+export type PortTunnelClosed = { tunnel_id: string; closed: boolean };
+/** Evento `port-tunnel-changed`; `reason` de un cierre: `port_closed`, `expired`, `closed_by_user`… */
+export type PortTunnelChanged = {
+  workspace: string;
+  tunnel_id: string;
+  state: "open" | "closed";
+  port: number;
+  visibility?: "private" | "workspace";
+  expires_at?: number | null;
+  reason?: string | null;
 };
 
 /** `list_live_sessions`: una tarea abierta de una carpeta. */

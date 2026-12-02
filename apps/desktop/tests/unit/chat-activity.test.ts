@@ -234,7 +234,7 @@ test("consolidateTurnActivities merges multiple TurnActivity records in the same
   assert.equal(consolidated[1].activity!.messages.filter((m) => Boolean(m.paso)).length, 2);
 });
 
-test("consolidateTurnActivities absorbs legacy pasos BEFORE an activity anchor and strips pasos with outside progress", () => {
+test("consolidateTurnActivities absorbs legacy pasos BEFORE an activity anchor and folds progress followed by work", () => {
   const sBefore = pasoDe("read_file", "before.ts", { id: "b1", ok: true });
   const sAfter = pasoDe("read_file", "after.ts", { id: "a1", ok: true });
   const activeRun = {
@@ -261,9 +261,82 @@ test("consolidateTurnActivities absorbs legacy pasos BEFORE an activity anchor a
   assert.equal(consolidated.filter((b) => Boolean(b.activity)).length, 1, "exactly ONE activity block in the span");
   assert.equal(consolidated.filter((b) => b.tipo === "pasos" && !b.activity).length, 0, "zero legacy pasos blocks survive");
   assert.equal(consolidated[1].activity!.messages.filter((m) => Boolean(m.paso)).length, 2, "absorbs both before and after steps");
-  assert.equal(consolidated[2].tipo, "trabajo");
-  assert.equal(consolidated[2].responseOnly, true, "outside progress stays visible as pure response without dropdown");
-  if (consolidated[2].tipo === "trabajo") assert.equal(consolidated[2].msg.text, "Avance visible");
+  assert.equal(consolidated.length, 2, "live progress already followed by work is narration, not a visible answer");
+  assert.deepEqual(
+    consolidated[1].activity!.messages.flatMap((m) => (m.razonamiento as { text: string }[] | undefined)?.map((r) => r.text) ?? []),
+    ["Avance visible"],
+    "the narration enters the fold as thinking",
+  );
+});
+
+const narrationTexts = (block: PresentedActivityBlock<Record<string, unknown>> | undefined) =>
+  block?.activity?.messages.flatMap((m) => (m.razonamiento as { text: string }[] | undefined)?.map((r) => r.text) ?? []) ?? [];
+
+test("a closed turn shows only its last text; mid-turn narration goes into the fold in order", () => {
+  const s1 = pasoDe("grep", "chart.tsx", { id: "s1", ok: true });
+  const s2 = pasoDe("write_file", "heatmap.ts", { id: "s2", ok: true });
+  const blocks: PresentedActivityBlock<Record<string, unknown>>[] = [
+    { tipo: "msg", i: 0, msg: { role: "user", text: "haz el heatmap" } },
+    {
+      tipo: "trabajo",
+      i: 1,
+      pasos: [s2],
+      msg: { role: "agent", text: "Listo: el heatmap está en Resumen.", turno: "t1", duration_ms: 9_000 },
+      avance: [{ pasos: [s1], msg: { role: "agent", text: "Veamos cómo se usa el ToggleGroup." }, outside: true }],
+    },
+  ];
+  const consolidated = consolidateTurnActivities(blocks);
+  const answers = consolidated.filter((b) => b.tipo === "trabajo");
+  assert.equal(answers.length, 1, "one visible answer");
+  if (answers[0].tipo === "trabajo") {
+    assert.equal(answers[0].msg.text, "Listo: el heatmap está en Resumen.");
+    assert.equal(answers[0].avance, undefined, "no progress rendered outside the fold");
+  }
+  const activity = consolidated.find((b) => b.activity);
+  assert.deepEqual(narrationTexts(activity), ["Veamos cómo se usa el ToggleGroup."]);
+  const order = activity!.activity!.messages.map((m) => (m.paso ? `paso:${(m.paso as { objetivo: string }).objetivo}` : "narración"));
+  assert.deepEqual(order, ["paso:chart.tsx", "narración", "paso:heatmap.ts"], "narration keeps its chronological place");
+  assert.deepEqual(visibleActivityMessages(answers[0]).map((m) => m.text), ["Listo: el heatmap está en Resumen."], "copy and search use only the answer");
+});
+
+test("live: a streamed text stays visible until work follows it, then the next text replaces it", () => {
+  const step = pasoDe("read_file", "a.ts", { id: "r1", corriendo: true });
+  const streaming: PresentedActivityBlock<Record<string, unknown>>[] = [
+    { tipo: "msg", i: 0, msg: { role: "user", text: "arregla" } },
+    { tipo: "trabajo", i: 1, pasos: [], msg: { role: "agent", text: "Reviso a.ts primero." } },
+  ];
+  const first = consolidateTurnActivities(streaming, { liveTail: true });
+  assert.deepEqual(first.filter((b) => b.tipo === "trabajo").map((b) => (b.tipo === "trabajo" ? b.msg.text : null)), ["Reviso a.ts primero."]);
+
+  const afterTool: PresentedActivityBlock<Record<string, unknown>>[] = [...streaming, { tipo: "pasos", i: 2, pasos: [step] }];
+  const second = consolidateTurnActivities(afterTool, { liveTail: true });
+  assert.equal(second.filter((b) => b.tipo === "trabajo").length, 0, "the earlier text is no longer shown as an answer");
+  assert.deepEqual(narrationTexts(second.find((b) => b.activity)), ["Reviso a.ts primero."]);
+
+  const withFinal: PresentedActivityBlock<Record<string, unknown>>[] = [...afterTool, { tipo: "trabajo", i: 3, pasos: [], msg: { role: "agent", text: "Corregido." } }];
+  const third = consolidateTurnActivities(withFinal, { liveTail: true });
+  assert.deepEqual(third.filter((b) => b.tipo === "trabajo").map((b) => (b.tipo === "trabajo" ? b.msg.text : null)), ["Corregido."], "only the newest text is visible");
+});
+
+test("narration that carries questions keeps its questions visible but not its text", () => {
+  const step = pasoDe("read_file", "a.ts", { id: "q1", ok: true });
+  const blocks: PresentedActivityBlock<Record<string, unknown>>[] = [
+    { tipo: "msg", i: 0, msg: { role: "user", text: "decide" } },
+    {
+      tipo: "trabajo",
+      i: 1,
+      pasos: [step],
+      msg: { role: "agent", text: "Hecho.", turno: "t2", duration_ms: 1_000 },
+      avance: [{ pasos: [], msg: { role: "agent", text: "Antes, una pregunta.", preguntas: [{ id: "p" }] }, outside: true }],
+    },
+  ];
+  const rows = consolidateTurnActivities(blocks).filter((b) => b.tipo === "trabajo");
+  assert.equal(rows.length, 2);
+  if (rows[0].tipo === "trabajo") {
+    assert.equal(rows[0].msg.text, "");
+    assert.equal((rows[0].msg.preguntas as unknown[]).length, 1);
+  }
+  if (rows[1].tipo === "trabajo") assert.equal(rows[1].msg.text, "Hecho.");
 });
 
 test("consolidateTurnActivities omits activity header for plain answers without tools, reasoning, or duration", () => {

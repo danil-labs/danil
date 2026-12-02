@@ -1,40 +1,49 @@
-import { parseWorkspaceAddLink } from "../../../session/src/workspace-add-link";
 import { createRoot, createSignal, Show } from 'solid-js';
 import { render } from 'solid-js/web';
-import { forgetMachineNames } from '../../../session/src/known-machine-names';
-import { aplicarLengua, t } from '../../../ui/src/lib/i18n';
-import { setShellCacheScope } from '../../../session/src/shellCache';
-import { seguirElTema } from '../../../ui/src/lib/theme';
-import { Button } from '../../../ui/src/Button';
-import { ToastStack } from '../../../ui/src/Toast';
+import { webCredentialSource } from '../../../platform-client/src/credentials';
+import { clearCsrfCache } from '../../../platform-client/src/csrf-cache';
+import { webAccountProfile } from '../../../session/src/account';
 import { SessionLoading } from '../../../session/src/auth/SessionLoading';
 import { signInError, WorkosAuthPage } from '../../../session/src/auth/workos';
-import { webWorkspacePicker } from '../../../session/src/workspace-picker';
-import { webCredentialSource } from '../../../platform-client/src/credentials';
-import { webEdgeWorkspaceAssets } from '../../../session/src/workspace-assets';
-import { webAccountProfile } from '../../../session/src/account';
+import { forgetMachineNames } from '../../../session/src/known-machine-names';
 import { contextMachines, type PlatformProfile, PlatformSessionError, platformSession, platformTransport } from '../../../session/src/platform-session';
 import { type CapabilitiesSnapshot, readCapabilities, supports } from '../../../session/src/service-capabilities';
 import type { WebSessionDeployment } from '../../../session/src/session-config';
 import { clearWebCaches, retryWait, sessionExit, workspaceCache } from '../../../session/src/session-wait';
+import { setShellCacheScope } from '../../../session/src/shellCache';
 import { UpdateNotice } from '../../../session/src/UpdateNotice';
+import { parseWorkspaceAddLink } from "../../../session/src/workspace-add-link";
+import { webEdgeWorkspaceAssets } from '../../../session/src/workspace-assets';
+import { webWorkspacePicker } from '../../../session/src/workspace-picker';
+import { webEdgeWorkspaceProjects } from '../../../session/src/workspace-projects';
+import { Button } from '../../../ui/src/Button';
+import { aplicarLengua, t } from '../../../ui/src/lib/i18n';
+import { seguirElTema } from '../../../ui/src/lib/theme';
+import { restablecerEscala } from '../../../ui/src/lib/window-zoom';
+import { ToastStack } from '../../../ui/src/Toast';
+import { webDanilCreditsSource } from './danil-credits-source';
 import { mountWindow } from './window';
 import '../../../ui/src/phrases';
-import { organizationMachine, windowBilling } from '../../../session/src/window-billing';
-import { webSessionCommands, type WebSessionStatus } from '../../../session/src/web-session-contexts';
-import { webRailCatalog } from '../../../session/src/web-rail-catalog';
-import { windowActiveContext } from '../../../session/src/window-active-context';
-import { isWorkosOrganizationId, readLastLoginOrg, readLastWorkspace, requestedWorkspaceFromSearch, writeLastLoginOrg } from '../../../session/src/last-workspace';
-import { freeModelScope } from '../../../session/src/free-model-policy';
+import { contextMachinesQuery } from '../../../features/machines/src/queries/machines-query';
 import { freeRouterEngine, freeRouterWebEdge } from '../../../features/settings/src/queries/free-router-adapters';
 import { setFreeRouterHost, signOutPlatform } from '../../../features/settings/src/queries/free-router-session';
-import { sessionRailState } from '../shell';
+import { billingHref, reactivateHref } from '../../../platform-client/src/billing-route';
 import { platformFetch, setEdgeContext } from '../../../platform-client/src/client';
-import { contextMachinesQuery } from '../../../features/machines/src/queries/machines-query';
+import { freeModelScope } from '../../../session/src/free-model-policy';
+import { isWorkosOrganizationId, readLastLoginOrg, readLastWorkspace, requestedWorkspaceFromSearch, writeLastLoginOrg } from '../../../session/src/last-workspace';
+import { webRailCatalog } from '../../../session/src/web-rail-catalog';
+import { type WebSessionStatus, webSessionCommands } from '../../../session/src/web-session-contexts';
+import { windowActiveContext } from '../../../session/src/window-active-context';
+import { organizationMachine, windowBilling } from '../../../session/src/window-billing';
+import { sessionRailState } from '../shell';
 
 declare const __DANIL_WEB_RELAY_ORIGINS__: string[];
 const FIRST_RETRY_MS = 1000;
 const POLL_MS = 30_000;
+/** Al volver a la pestaña, la lectura pendiente no sale antes de esto desde la anterior. */
+const VISIBLE_MIN_GAP_MS = 5_000;
+/** Las capacidades se releen despacio: una `degraded` al arrancar se recupera sin pedirlas en cada vuelta. */
+const CAPS_REFRESH_MS = 5 * 60_000;
 /** Identity puede no contestar aún al primer montaje; la ventana monta en cuanto da el conjunto. */
 const FIRST_MOUNT_ATTEMPTS = 8;
 const FIRST_MOUNT_TRANSIENT = [403, 404, 503];
@@ -49,6 +58,7 @@ export function startWindow(options: WebSessionDeployment, root: HTMLElement) {
   return createRoot(dispose => {
     aplicarLengua();
     seguirElTema();
+    restablecerEscala();
     const lifetime = new AbortController();
     const request: typeof fetch = (input, init = {}) => lifetime.signal.aborted ? Promise.reject(new DOMException('The page was closed', 'AbortError')) : platformFetch(input, { ...init, signal: init.signal ? AbortSignal.any([init.signal, lifetime.signal]) : lifetime.signal });
     // El eco de la organización se comprueba con el conjunto de la cookie (M2 del dictamen de seguridad).
@@ -71,6 +81,10 @@ export function startWindow(options: WebSessionDeployment, root: HTMLElement) {
     let attempts = 0;
     let timer: ReturnType<typeof setTimeout> | undefined;
     let wait = FIRST_RETRY_MS;
+    /** Con la pestaña oculta no se sondea: la vuelta pendiente sale al volver a verla. */
+    let waitingForVisible = false;
+    let lastPoll = 0;
+    let lastCapsAt = 0;
     const home = new URL(import.meta.env.BASE_URL, window.location.origin).href;
     const returnSearch = new URLSearchParams(window.location.search);
     let harnessWorkspace = parseWorkspaceAddLink(returnSearch);
@@ -114,22 +128,25 @@ export function startWindow(options: WebSessionDeployment, root: HTMLElement) {
       windowApp?.close();
       windowApp = undefined;
       disposeGate?.();
-      root.replaceChildren();
+      const gateHost = document.createElement('div');
+      gateHost.className = 'h-full w-full';
+      root.replaceChildren(gateHost);
       const loginOrg = () => {
         if (returnError) return null;
         const fromLink = returnSearch.get('org');
         return isWorkosOrganizationId(fromLink) ? fromLink : readLastLoginOrg();
       };
-      disposeGate = render(() => <Show when={identified() && !signedOut() && !preparing()} fallback={<><ToastStack><UpdateNotice /></ToastStack><Show when={signedOut() || returnError} fallback={<SessionLoading onSignOut={preparing() ? () => void exit.leave() : undefined} />}><WorkosAuthPage loginUrl={api.loginUrl(loginReturn.href, loginOrg() ?? undefined)} otherOrgUrl={loginOrg() ? api.loginUrl(loginReturn.href) : undefined} onOtherOrg={() => writeLastLoginOrg(null)} error={returnError} /></Show></>}><main class="flex h-full flex-col gap-4 overflow-y-auto bg-bg p-10 text-neutral-950" data-web-gate="">
+      disposeGate = render(() => <Show when={identified() && !signedOut() && !preparing() && !!error()} fallback={<><ToastStack><UpdateNotice /></ToastStack><Show when={signedOut() || returnError} fallback={<SessionLoading onSignOut={preparing() ? () => void exit.leave() : undefined} />}><WorkosAuthPage loginUrl={api.loginUrl(loginReturn.href, loginOrg() ?? undefined)} otherOrgUrl={loginOrg() ? api.loginUrl(loginReturn.href) : undefined} onOtherOrg={() => writeLastLoginOrg(null)} error={returnError} /></Show></>}><main class="flex h-full flex-col gap-4 overflow-y-auto bg-bg p-10 text-neutral-950" data-web-gate="">
         <ToastStack><UpdateNotice /></ToastStack>
         <h1 class="m-0 font-display text-lead font-bold">{t('common.brand_name')}</h1>
         <Show when={error()}><p role="alert">{t(error())}</p><Button onClick={() => void load()}>{t('web.computers.retry')}</Button></Show>
         <Button variant="ghost" data-web-sign-out="" onClick={() => void exit.leave()}>{t('web.platform.sign_out')}</Button>
-      </main></Show>, root);
+      </main></Show>, gateHost);
     }
     function expired() {
       if (stopped || signedOut()) return;
       stopServices();
+      clearCsrfCache(options.origin);
       if (cache) cache.clear();
       else clearWebCaches(localStorage);
       setSignedOut(true);
@@ -138,17 +155,33 @@ export function startWindow(options: WebSessionDeployment, root: HTMLElement) {
       setIdentified(true);
       gate();
     }
+    function arm(delay: number) {
+      clearTimeout(timer);
+      timer = setTimeout(() => void (mounted ? refresh() : load()), delay);
+    }
     function later(delay = wait) {
       clearTimeout(timer);
       if (gone()) return;
-      timer = setTimeout(() => void (mounted ? refresh() : load()), delay);
       wait = Math.min(wait * 2, POLL_MS);
+      if (document.visibilityState === 'hidden') { waitingForVisible = true; return; }
+      arm(delay);
     }
+    function onVisibility() {
+      if (document.visibilityState !== 'visible' || !waitingForVisible || gone()) return;
+      waitingForVisible = false;
+      arm(Math.max(0, VISIBLE_MIN_GAP_MS - (Date.now() - lastPoll)));
+    }
+    document.addEventListener('visibilitychange', onVisibility);
     async function refresh() {
       if (gone()) return;
+      lastPoll = Date.now();
       let ready = false;
       try {
-        setCaps(await readCapabilities(plain));
+        // Las capacidades ya leídas no se piden en cada vuelta: solo sin ninguna o cada `CAPS_REFRESH_MS`.
+        if (caps() === null || Date.now() - lastCapsAt >= CAPS_REFRESH_MS) {
+          setCaps(await readCapabilities(plain));
+          lastCapsAt = Date.now();
+        }
         if (!gone()) [ready] = await Promise.all([windowApp?.refresh() ?? false, rail.refresh()]);
       } catch (cause) { wait = retryWait(cause, wait); }
       finally { later(ready ? POLL_MS : wait); }
@@ -167,9 +200,10 @@ export function startWindow(options: WebSessionDeployment, root: HTMLElement) {
     }
     async function load() {
       if (gone() || mounted) return;
+      lastPoll = Date.now();
       setError('');
       try {
-        const [status, capabilities] = await Promise.all([sessions.handle('danil_session_status') as Promise<WebSessionStatus>, readCapabilities(plain).catch(() => caps())]);
+        const [status, capabilities] = await Promise.all([sessions.handle('danil_session_status') as Promise<WebSessionStatus>, readCapabilities(plain).then((read) => { lastCapsAt = Date.now(); return read; }).catch(() => caps())]);
         if (gone() || status.state !== 'connected') return;
         setCaps(capabilities);
         if (!status.sessions.length) throw new PlatformSessionError(503, null);
@@ -201,8 +235,6 @@ export function startWindow(options: WebSessionDeployment, root: HTMLElement) {
       }
       cache = workspaceCache(localStorage, profile.id, 'contexts');
       setShellCacheScope({ mine: () => false, prefer: null });
-      disposeGate?.();
-      disposeGate = undefined;
       const picker = webWorkspacePicker(plain, {
         // Plan, rol y estado de los grupos de sesión ya leídos: el picker no repite `identity/sessions`.
         details: (session, org) => sessionRailState()?.groups()?.find((g) => g.family === session && g.org === org),
@@ -219,24 +251,38 @@ export function startWindow(options: WebSessionDeployment, root: HTMLElement) {
         void rail.refresh();
       });
       const organizations = active.organizations(() => sessions.handle('danil_session_status'));
-      setFreeRouterHost({ edge: freeRouterWebEdge(transport), engine: policy => freeRouterEngine(policy ? freeModelScope(policy) : undefined),
-        identity: active.freeRouterIdentity(rail.accountOf) });
+      const webIdentity = active.freeRouterIdentity(rail.accountOf);
+      setFreeRouterHost({
+        edge: freeRouterWebEdge(transport),
+        engine: policy => freeRouterEngine(policy ? freeModelScope(policy) : undefined),
+        identity: async (workspace) => {
+          if (!rail.settled()) await rail.refresh().catch(() => {});
+          return webIdentity(workspace);
+        },
+      });
       const billing = windowBilling(active.scoped(plain, active.of(profile.active_organization_id, profile.id)), profile, organizations, () => undefined, async (id, signal) => {
         const group = active.of(id)();
         const listed = group ? await machines(group.context).list(signal) : null;
         return listed?.kind === 'ok' ? organizationMachine(id, listed.value) : null;
       }, active.billingFor(plain, profile.id));
       const current = async () => { const group = active.current(); return group ? { context: group.context, org: group.org, name: group.name, plan: group.plan, role: group.role, personal: group.personal } : null; };
-      windowApp = mountWindow({ sessions, rail, contextMachines: machines, permits, relayOrigin: __DANIL_WEB_RELAY_ORIGINS__[0], origin: options.origin, transport, assets: webEdgeWorkspaceAssets(plain, () => active.current()?.context ?? null), credentials: webCredentialSource(options.origin, transport),
+      windowApp = mountWindow({ sessions, rail, contextMachines: machines, permits, relayOrigin: __DANIL_WEB_RELAY_ORIGINS__[0], origin: options.origin, transport, assets: webEdgeWorkspaceAssets(plain, () => active.current()?.context ?? null), projects: webEdgeWorkspaceProjects(plain, () => active.current()?.context ?? null, {
+        accountOf: (ctx, ws) => rail.accountOf(ctx, ws),
+        waitCatalog: () => (rail.settled() ? Promise.resolve() : rail.refresh()),
+      }), credentials: webCredentialSource(options.origin, transport),
         profile: webAccountProfile(transport), active,
+        onAppMounted: () => { disposeGate?.(); disposeGate = undefined; },
         onUnavailable: () => { setError('web.platform.unavailable'); mounted = false; gate(); later(); },
         services: {
           webWorkspacePicker: picker,
-          danilCredits: {
-            readBalance: async signal => { const group = active.current(); return group ? api.creditsBalance(group.org, signal, group.context) : null; },
-            scope: () => active.current()?.context ?? null,
+          danilCredits: webDanilCreditsSource({
+            current: () => active.current(),
+            read: (org, signal, context) => api.creditsBalance(org, signal, context),
             clearCache: () => api.clearCreditsCache(),
-          },
+            onSessionChange: picker.subscribe,
+            billingFor: org => (org ? reactivateHref(org) : billingHref()),
+            navigate: href => window.location.assign(href),
+          }),
         },
         // W4: una organización con la sesión vencida ofrece volver a entrar a esa organización.
         // Admite solo esa organización (como el «+»): un login completo reemplazaría todo el conjunto de la cookie. Solo
@@ -250,7 +296,7 @@ export function startWindow(options: WebSessionDeployment, root: HTMLElement) {
       void refresh();
     }
     const expiredGroup = () => sessionRailState()?.groups()?.find(g => g.empty_reason === 'session_expired') ?? null;
-    function stopServices() { unsubscribePicker?.(); unsubscribePicker = undefined; clearTimeout(timer); lifetime.abort(); }
+    function stopServices() { unsubscribePicker?.(); unsubscribePicker = undefined; clearTimeout(timer); waitingForVisible = false; document.removeEventListener('visibilitychange', onVisibility); lifetime.abort(); }
     const close = () => { stopped = true; stopServices(); setEdgeContext(null); windowApp?.close(); disposeGate?.(); dispose(); };
     window.addEventListener('pagehide', close, { once: true });
     gate();

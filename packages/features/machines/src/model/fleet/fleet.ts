@@ -16,16 +16,17 @@
  */
 import { type AccountWorkspace, type Blocked, type CallResult, cachedAt, callWorkspace, type DeferredFrame, isDeferrable, linkedAttention, linkedEvents, linkedListing, type MachineState, requestId, unlinkedWorkspaces } from "../../../../../computers/src/index.ts";
 import { COMMAND_NOT_HERE, isScopeRefusal, isUnknownCommand } from "../../../../../engine-client/src/index.ts";
-import { classOf, deadlineOf, DEADLINES, type Deadlines, PASSIVE } from "./deadlines.ts";
+import { classOf, DEADLINES, type Deadlines, deadlineOf, PASSIVE } from "./deadlines.ts";
 import { FleetError, fromRelay } from "./errors.ts";
+import { alwaysOn, type Envelope, type FleetConfig, type Listed, type MachineInfo, type Member, normalized, OFF, OUTDATED, type Power, RETRY_ACTION, RETRY_READ, type Row, sameLinks, serves } from "./fleet-types.ts";
 import { argsFor } from "./ids.ts";
 import { memberKey, sameContext } from "./member-key.ts";
 import { encode, encodeEvent, type MergeContext, merge } from "./merge.ts";
 import { type Slice, SliceBook } from "./slices.ts";
 import { listedWorkspaces } from "./workspace-listing.ts";
-import { serves, alwaysOn, normalized, OFF, OUTDATED, RETRY_ACTION, RETRY_READ, sameLinks, type Row, type MachineInfo, type Listed, type Power, type Envelope, type FleetConfig, type Member } from "./fleet-types.ts";
+
+export type { Envelope, FleetConfig, FleetEvent, Link, Listed, MachineInfo, Power, WakeResult } from "./fleet-types.ts";
 export { relayLink } from "./fleet-types.ts";
-export type { MachineInfo, Listed, Power, Envelope, Link, FleetEvent, FleetConfig, WakeResult } from "./fleet-types.ts";
 
 export class Fleet {
   readonly self: string | null;
@@ -34,8 +35,6 @@ export class Fleet {
   private listings = new Map<string, readonly Listed[]>();
   private listingListeners = new Set<(machine: string, context?: string) => void>();
   private registries = new Map<string, AccountWorkspace[]>();
-  /** Los spaces compartidos con la cuenta que se conocen: del registro y de las respuestas con `account`. */
-  private sharedSpaces = new Map<string, Set<string>>();
   private readonly book: SliceBook;
   private readonly deadlines: Deadlines;
   private readonly inflight = new Map<string, Promise<Slice>>();
@@ -75,18 +74,10 @@ export class Fleet {
   private purgeAbsentScopes() {
     const current = new Set(this.machines().map((m) => m.context ?? ""));
     for (const scope of this.registries.keys()) if (scope && !current.has(scope)) this.registries.delete(scope);
-    for (const scope of this.sharedSpaces.keys()) if (scope && !current.has(scope)) this.sharedSpaces.delete(scope);
   }
 
   private scoped(context?: string): MachineInfo[] {
     return this.machines().filter((info) => sameContext(info.context, context) || this.isLocalChildInfo(info));
-  }
-
-  private shared(context?: string): Set<string> {
-    const key = context ?? "";
-    let value = this.sharedSpaces.get(key);
-    if (!value) { value = new Set(); this.sharedSpaces.set(key, value); }
-    return value;
   }
 
   /**
@@ -139,32 +130,6 @@ export class Fleet {
 
   setRegistry(list: AccountWorkspace[] | null, context?: string) {
     if (list) this.registries.set(context ?? "", list); else this.registries.delete(context ?? "");
-    for (const w of list ?? []) for (const s of w.spaces ?? []) this.shared(context).add(s.id);
-  }
-
-  /** Un space que ya es de la cuenta (`share_space`): viaja sin prefijo a cualquier máquina. */
-  markShared(space: string, context?: string) {
-    if (space) this.shared(context).add(space);
-  }
-
-  isShared(space: string, context?: string): boolean {
-    return this.shared(context).has(space);
-  }
-
-  /**
-   * Cuántos spaces de la cuenta conoce; solo sube. Si subió tras una lectura,
-   * las tareas de otra máquina leídas antes nombraban con prefijo un space que
-   * ya es de la cuenta (al migrar sus spaces): la ventana las relee.
-   */
-  sharedCount(context?: string): number {
-    return this.shared(context).size;
-  }
-
-  /** Aprende los spaces compartidos de una respuesta (`account: true`). */
-  private learn(command: string, value: unknown, context?: string) {
-    if (!/space/.test(command)) return;
-    for (const r of Array.isArray(value) ? value : [value])
-      if (r && typeof r === "object" && (r as Row).account === true && typeof (r as Row).id === "string") this.shared(context).add((r as Row).id as string);
   }
 
   getRegistry(context?: string): AccountWorkspace[] | null {
@@ -275,7 +240,10 @@ export class Fleet {
    */
   observe(machine: string, state: MachineState, context?: string) {
     const member = this.member(machine, context);
-    if (!member || member.hint === state) return;
+    if (!member) return;
+    // La cuenta la vuelve a ver en línea (solo al pasar a `online`): la sesión detenida por desconexión pide otro ticket.
+    if (state === "online" && member.hint !== "online" && member.link.blocked?.() === "machine_unreachable") member.link.retry?.();
+    if (member.hint === state) return;
     const before = this.power(machine, context);
     member.hint = state;
     if (this.power(machine, context) !== before) this.config.onChange?.(machine, context);
@@ -363,7 +331,6 @@ export class Fleet {
     const valid = new Set(validContexts);
     for (const member of [...this.members.values()]) if (member.info.context && !valid.has(member.info.context)) this.closeMember(member.info.id, member.info.context);
     for (const scope of this.registries.keys()) if (scope && !valid.has(scope)) this.registries.delete(scope);
-    for (const scope of this.sharedSpaces.keys()) if (scope && !valid.has(scope)) this.sharedSpaces.delete(scope);
     this.book.pruneContexts(valid);
   }
 
@@ -413,7 +380,7 @@ export class Fleet {
 
   /** `args` para `machine`; lanza `cross_machine` si nombran algo de otra. */
   argsFor(machine: string, args: Row, context?: string): Row {
-    return argsFor(args, machine, this.remotes(context), this.self, (s) => this.shared(context).has(s));
+    return argsFor(args, machine, this.remotes(context), this.self);
   }
 
   context(context?: string): MergeContext {
@@ -422,14 +389,12 @@ export class Fleet {
       on: (m) => m === this.self || this.power(m, context) === "on",
       order: this.scoped(context).map((m) => m.id),
       registry: this.getRegistry(context),
-      shared: (s) => this.shared(context).has(s),
       name: (m) => this.name(m, context),
       workspaceContext: (workspace) => this.workspaceContext(workspace, context),
     };
   }
 
   encode(machine: string, value: unknown, command = "", context?: string): unknown {
-    this.learn(command, value, context);
     return encode(this.context(context), machine, value, command);
   }
 
@@ -456,7 +421,6 @@ export class Fleet {
   merge(command: string, slices: readonly Slice[], workspace: string | null = null, context?: string): unknown {
     const scoped = slices.filter((s) => s.machine === this.self || sameContext(s.context, context) || this.isLocalChild(s.machine));
     for (const s of scoped) if (s.has) {
-      this.learn(command, s.value, context);
       if (command === "list_workspaces" || command === "workspaces_startup") {
         const rows = (s.value as { workspaces?: Row[] } | null)?.workspaces;
         if (Array.isArray(rows)) this.contextRows.set(memberKey(s.machine, context), new Map(rows.filter((row) => typeof row?.id === "string").map((row) => [row.id as string, row])));
@@ -548,6 +512,7 @@ export class Fleet {
     if (this.online(member) || (alwaysOn(member.info) && !OFF.includes(this.stateOf(member)))) return;
     const inflight = this.starting.get(memberKey(member.info.id, member.info.context));
     if (inflight) return inflight;
+    if (member.link.blocked?.() === "machine_unreachable") throw new FleetError("machine_off", machine, "machine_unreachable", member.info.wakes);
     if (member.link.state() !== "starting") throw new FleetError("machine_off", machine, null, member.info.wakes);
     await new Promise<void>((resolve, reject) => {
       const done = (ok: boolean) => {
@@ -579,7 +544,11 @@ export class Fleet {
   /** «Reintentar»: vuelve a abrir las sesiones detenidas. */
   retry() {
     // Una VM apagada no se reabre aquí: reabrirla pide un ticket sin `wake` y vuelve el 409. La enciende `wake`.
-    for (const m of this.members.values()) if (m.link.blocked?.() === "license_required") m.link.retry?.();
+    // Sin licencia o desconectada, sí: es otro ticket, y el borde dirá si cambió.
+    for (const m of this.members.values()) {
+      const b = m.link.blocked?.();
+      if (b === "license_required" || b === "machine_unreachable") m.link.retry?.();
+    }
   }
 
   /** Los eventos de todas: cada máquina se suscribe ahora y las que lleguen después, al agregarse. */
@@ -659,19 +628,24 @@ export class Fleet {
     // Sin licencia no se pregunta nada: la sesión espera a «Reintentar».
     const stopped = member.link.blocked?.();
     const kind = classOf(command);
-    // VM apagada (409 `machine_stopped` del ticket): el canal no la enciende. Un mensaje o un gesto
-    // de la persona la enciende antes por el plano de control (#883); lo demás sigue detenido.
-    const halted = stopped === "machine_stopped" && kind !== "read" && !PASSIVE.has(command) && !this.defers(command, args, context);
-    if (stopped && !halted) throw new FleetError(stopped, machine);
+    const explicit = kind !== "read" && !PASSIVE.has(command) && !this.defers(command);
+    // VM apagada (`machine_stopped`) o bloqueada en `machine_unreachable`: solo un intent o gesto explícito la despierta.
+    const halted = (stopped === "machine_stopped" || (stopped === "machine_unreachable" && member.info.wakes)) && explicit;
+    const retryUnreachable = stopped === "machine_unreachable" && !member.info.wakes && explicit;
+    if (stopped === "machine_unreachable" && !halted && !retryUnreachable) {
+      throw new FleetError("machine_off", machine, "machine_unreachable", member.info.wakes);
+    }
+    if (stopped && !halted && !retryUnreachable) throw new FleetError(stopped, machine);
     if (kind !== "read" && this.isOutdated(member)) throw new FleetError("version_mismatch", machine);
+    if (retryUnreachable) await this.reconnectUnreachable(member);
     const off = this.isOff(member);
     // Lo que la ventana pide sola (`PASSIVE`) no enciende la VM: solo un mensaje o un gesto de la persona.
     if (off && PASSIVE.has(command)) throw new FleetError("machine_off", machine);
-    // Archivar, borrar, renombrar, fijar o mover de space: el relay la guarda sin encenderla.
+    // Archivar, borrar, renombrar o fijar: el relay la guarda sin encenderla.
     const waking = this.starting.get(memberKey(member.info.id, member.info.context));
-    if (waking && kind !== "read" && !PASSIVE.has(command) && !this.defers(command, args, context)) {
+    if (waking && explicit) {
       await waking;
-    } else if (halted || (off && kind !== "read" && !this.defers(command, args, context))) {
+    } else if (halted || (off && kind !== "read" && !this.defers(command))) {
       if (!member.info.wakes) throw new FleetError("machine_off", machine, null, false);
       // El relay enciende la VM solo con un intent; una hija (WSL), otra acción o el canal detenido se encienden antes aquí.
       if (kind === "action" || halted || member.info.child) await this.wakeMember(member);
@@ -699,18 +673,59 @@ export class Fleet {
     return { value: this.linkedOnly(member, command, result.value), cached: result.cached };
   }
 
-  /**
-   * Si el relay guarda esta acción con la máquina apagada. Mover a un space de
-   * la cuenta no: ese space es de la cuenta (`share_space`), no de la cola de
-   * una máquina, y sigue el camino de cualquier acción.
-   */
-  private defers(command: string, args: Row, context?: string): boolean {
-    if (!isDeferrable(command)) return false;
-    return !(command === "move_task_to_space" && typeof args.space === "string" && this.shared(context).has(args.space));
+  /** Si el relay guarda esta acción con la máquina apagada. */
+  private defers(command: string): boolean {
+    return isDeferrable(command);
   }
 
   /** Los encendidos en vuelo, uno por máquina: dos intents a la vez esperan el mismo, no piden otro (`409 operation_in_progress`, #883). */
   private starting = new Map<string, Promise<void>>();
+  private reconnecting = new Map<string, Promise<void>>();
+
+  /** Reintento único acotado cuando un equipo no administrado quedó `machine_unreachable`. */
+  private reconnectUnreachable(member: Member): Promise<void> {
+    const key = memberKey(member.info.id, member.info.context);
+    const pending = this.reconnecting.get(key);
+    if (pending) return pending;
+    const { id } = member.info;
+    const run = new Promise<void>((resolve, reject) => {
+      if (!member.link.retry) return reject(new FleetError("machine_off", id, "machine_unreachable", false));
+      let settled = false;
+      const deadline = Math.min(this.deadlines.read, this.deadlines.action);
+      const done = (error: FleetError | null) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        stopState();
+        stopBlocked();
+        stopClose();
+        error ? reject(error) : resolve();
+      };
+      const timer = setTimeout(() => done(new FleetError("machine_off", id, "machine_unreachable", false)), deadline);
+      const stopState = member.link.onState((state) => {
+        if (state === "online") done(null);
+        else if (state === "stopped") done(new FleetError("machine_off", id, "machine_stopped", false));
+        else if (state === "offline") done(new FleetError("machine_off", id, "machine_unreachable", false));
+      });
+      const stopBlocked = member.link.onBlocked?.((blocked) => {
+        if (blocked === "license_required") done(new FleetError("license_required", id));
+        else if (blocked === "machine_unreachable" || blocked === "machine_stopped") done(new FleetError("machine_off", id, blocked, false));
+      }) ?? (() => {});
+      const stopClose = member.link.onClose?.(() => done(new FleetError("machine_off", id, "machine_unreachable", false))) ?? (() => {});
+      const accepted = member.link.retry();
+      if (accepted === false) return done(new FleetError("machine_off", id, "machine_unreachable", false));
+      if (member.link.state() === "online") return done(null);
+      const nowBlocked = member.link.blocked?.();
+      if (nowBlocked === "license_required") return done(new FleetError("license_required", id));
+      if (nowBlocked === "machine_unreachable" || nowBlocked === "machine_stopped") {
+        done(new FleetError("machine_off", id, nowBlocked, false));
+      }
+    }).finally(() => {
+      this.reconnecting.delete(key);
+    });
+    this.reconnecting.set(key, run);
+    return run;
+  }
 
   /** Enciende la VM y espera a que diga `online`, con el tope de un intent. */
   private wakeMember(member: Member): Promise<void> {
@@ -746,7 +761,7 @@ export class Fleet {
     if (admission) {
       const accepted = member.link.retry?.(admission);
       if (accepted === false) throw new FleetError("machine_off", id, "start_failed", true);
-    } else if (member.link.blocked?.() === "machine_stopped") {
+    } else if (member.link.blocked?.() === "machine_stopped" || member.link.blocked?.() === "machine_unreachable") {
       const accepted = member.link.retry?.();
       if (accepted === false) throw new FleetError("machine_off", id, "start_failed", true);
     }
@@ -770,6 +785,7 @@ export class Fleet {
       const stopBlocked = member.link.onBlocked?.((blocked) => {
         if (blocked === "license_required") done(new FleetError("license_required", id));
         else if (blocked === "machine_stopped") done(new FleetError("machine_off", id, "start_failed", true));
+        else if (blocked === "machine_unreachable") done(new FleetError("machine_off", id, "machine_unreachable", member.info.wakes));
       }) ?? (() => {});
       const stopClose = member.link.onClose?.(() => done(new FleetError("machine_lost", id, "start"))) ?? (() => {});
       if (this.online(member)) done(null);

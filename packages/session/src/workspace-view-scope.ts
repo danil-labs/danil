@@ -7,9 +7,6 @@ export function workspaceViewKey(workspace: string, context = displayWorkspaceCo
   return !context || workspace.startsWith(PREFIX) ? workspace : `${PREFIX}${JSON.stringify([context, workspace])}`;
 }
 
-export const tabViewKey = (workspace: string, space: string | null) => space ? `pestanas.${workspaceViewKey(workspace)}.${space}` : `pestanas.${workspaceViewKey(workspace)}`;
-export const panelViewKey = (workspace: string, space: string) => `panels.${workspaceViewKey(workspace)}.${space}`;
-
 /** El core anterior queda ligado hasta que la transición guarda y activa la vista siguiente. */
 export function createContextViews<T extends { activateWorkspace(workspace: string | null): unknown; dispose(): void }>(create: () => T): T {
   const owner = getOwner();

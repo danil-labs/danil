@@ -13,14 +13,6 @@ export function GoogleDriveMark(props: { size?: number }) {
   return <MarcaServicio id="drive" size={props.size} />;
 }
 
-function DrawioMark(props: { size?: number }) {
-  return <MarcaServicio id="drawio" size={props.size} />;
-}
-
-function TypstMark(props: { size?: number }) {
-  return <MarcaServicio id="typst" size={props.size} />;
-}
-
 function LibreOfficeMark(props: { size?: number }) {
   return <MarcaServicio id="libreoffice" size={props.size} />;
 }
@@ -53,6 +45,22 @@ export function MarcaHerramienta(props: { source: ToolSource; size?: number; fal
   );
 }
 
+/**
+ * La marca de un conector, de un servidor MCP o de cualquier servicio que solo
+ * se conoce por su nombre: `mark` (un id o alias) y luego `name` pasan por
+ * `toolMarkId`; sin marca conocida, la baldosa con la inicial. Así ninguna
+ * fila queda con el hueco de una marca que no existe.
+ */
+export function MarcaConector(props: { name: string; mark?: string | null; size?: number }) {
+  const id = () => toolMarkId(props.mark) ?? toolMarkId(props.name);
+  const baldosa = () => <Baldosa server={props.name} size={props.size} />;
+  return (
+    <Show when={id()} keyed fallback={baldosa()}>
+      {(marca) => <MarcaServicio id={marca} size={props.size} fallback={baldosa()} />}
+    </Show>
+  );
+}
+
 /** La inicial del servidor en una baldosa del tamaño de una marca. */
 function Baldosa(props: { server: string; size?: number }) {
   const lado = () => props.size ?? 14;
@@ -80,8 +88,6 @@ function Baldosa(props: { server: string; size?: number }) {
 export function MarcaPlugin(props: { id: string; size?: number }) {
   return (
     <Switch>
-      <Match when={props.id === "drawio"}><DrawioMark size={props.size} /></Match>
-      <Match when={props.id === "typst"}><TypstMark size={props.size} /></Match>
       <Match when={props.id === "libreoffice"}><LibreOfficeMark size={props.size} /></Match>
       <Match when={props.id === "computer-use"}><CuaMark size={props.size} /></Match>
     </Switch>

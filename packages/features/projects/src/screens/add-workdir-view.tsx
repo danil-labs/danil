@@ -23,7 +23,7 @@ const RepositoryPicker = retryableLazy(() => import("./RepositoryPicker"));
  * clonarlo fuera y volver.
  */
 export default function AnadirCarpeta(props: AnadirCarpetaProps) {
-  const { escondido, alCambiar, trabajando, explorar, remota, elegirCamino, setProvider, setRepositoryName, chooseRepository, camino, clone, repositoryName, url, setUrl, destino, directorio, eligiendo, elegirDestino, fallo, provider, operation, phase, progress, cancelling, cancelClone, limpiar, terminar, nombre, setNombre, spaceAlli, enElegida } = createAnadirCarpeta(props);
+  const { escondido, alCambiar, trabajando, explorar, remota, elegirCamino, setProvider, setRepositoryName, chooseRepository, camino, clone, repositoryName, url, setUrl, destino, directorio, eligiendo, elegirDestino, fallo, provider, operation, phase, progress, cancelling, cancelClone, limpiar, terminar, nombre, setNombre, enElegida } = createAnadirCarpeta(props);
   return (
     <Dialog open={props.abierto && !escondido()} onOpenChange={alCambiar}>
       <DialogContent class="max-w-[560px]">
@@ -37,8 +37,9 @@ export default function AnadirCarpeta(props: AnadirCarpetaProps) {
             <Show when={props.abierto ? props.workspace : null} keyed>{workspace =>
               <LazyPart fallback={<p role="status" class="m-0 text-xs text-neutral-500">{t("projects.add.loading_repositories")}</p>}>
                 <RepositoryPicker workspace={workspace} disabled={trabajando()}
+                  initialProvider={(props.initialMode ?? props.inicio) === "github" ? "github" : undefined}
                   onUrl={() => { setProvider(null); setRepositoryName(""); void elegirCamino("clonar"); }}
-                  onFolder={remota() ? undefined : () => void explorar()} onEmpty={() => void elegirCamino("vacia")}
+                  onFolder={remota() || !capabilities().nativeWindow ? undefined : () => void explorar()} onEmpty={() => void elegirCamino("vacia")}
                   onRepository={repo => void chooseRepository(repo)} />
               </LazyPart>
             }</Show>
@@ -130,7 +131,7 @@ export default function AnadirCarpeta(props: AnadirCarpetaProps) {
                 e.preventDefault();
                 void terminar(
                   createProject({
-                    name: nombre(), space: spaceAlli(), directory: remota() ? undefined : (destino() ?? undefined),
+                    name: nombre(), directory: remota() ? undefined : (destino() ?? undefined),
                   }, enElegida()),
                 );
               }}

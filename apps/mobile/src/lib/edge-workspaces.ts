@@ -6,7 +6,7 @@
 import type { AccountWorkspace, Computer } from "@terminus/computers";
 
 export type EdgeWorkspace = AccountWorkspace & {
-  /** Id numérico del workspace en el servicio `workspaces` (para `/v1/workspaces/{id}/spaces`). */
+  /** Id numérico del workspace en el servicio `workspaces` (para `/v1/workspaces/{id}/projects`). */
   account_id?: string | null;
   /** Dónde puede correr. `null`: el catálogo no lo limita. */
   runs_on?: ReadonlyArray<"personal" | "cloud"> | null;

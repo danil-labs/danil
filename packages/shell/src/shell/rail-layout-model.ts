@@ -4,6 +4,7 @@ import { t } from "../../../ui/src/lib/i18n.ts";
 export type RailSectionId = string;
 export type RailSectionSource = "core" | "plugin";
 export type RailSectionKind = "section" | "button";
+export type RailDropPosition = "before" | "after";
 
 /**
  * Definición declarativa de una sección del riel izquierdo.
@@ -55,6 +56,9 @@ export interface ResolvedRailSection {
 export const RAIL_LAYOUT_KEY = "sidebar.rail.layout";
 
 export const CORE_RAIL_SECTION_IDS = {
+  INBOX: "inbox",
+  INVENTORY: "inventory",
+  CAMPAIGNS: "campaigns",
   AGENTS: "agents",
   PROJECTS: "projects",
   TASKS: "tasks",
@@ -68,6 +72,36 @@ export const DEFAULT_RAIL_LAYOUT: RailLayoutState = {
 
 export const CORE_RAIL_SECTIONS: readonly RailSectionDescriptor[] = [
   {
+    id: CORE_RAIL_SECTION_IDS.INBOX,
+    label: () => t("shell.sidebar.inbox"),
+    defaultOrder: 5,
+    defaultVisible: true,
+    defaultCollapsed: false,
+    hideable: true,
+    source: "core",
+    kind: "button",
+  },
+  {
+    id: CORE_RAIL_SECTION_IDS.INVENTORY,
+    label: () => t("shell.sidebar.inventory"),
+    defaultOrder: 6,
+    defaultVisible: true,
+    defaultCollapsed: false,
+    hideable: true,
+    source: "core",
+    kind: "button",
+  },
+  {
+    id: CORE_RAIL_SECTION_IDS.CAMPAIGNS,
+    label: () => t("shell.sidebar.campaigns"),
+    defaultOrder: 7,
+    defaultVisible: true,
+    defaultCollapsed: false,
+    hideable: true,
+    source: "core",
+    kind: "button",
+  },
+  {
     id: CORE_RAIL_SECTION_IDS.AGENTS,
     label: () => t("shell.agent_dock.team"),
     defaultOrder: 8,
@@ -78,7 +112,7 @@ export const CORE_RAIL_SECTIONS: readonly RailSectionDescriptor[] = [
   },
   {
     id: CORE_RAIL_SECTION_IDS.PROJECTS,
-    label: () => t("settings.general.section.projects"),
+    label: () => t("shell.sidebar.projects"),
     defaultOrder: 10,
     defaultVisible: true,
     defaultCollapsed: true,
@@ -245,6 +279,27 @@ export function moveRailSectionInLayout(
   const swapped = [...ids];
   [swapped[index], swapped[target]] = [swapped[target], swapped[index]];
   return reorderRailLayout(layout, descriptors, swapped);
+}
+
+/** Moves `id` directly before or after `targetId` in one atomic update. */
+export function moveRailSectionToInLayout(
+  layout: RailLayoutState,
+  descriptors: readonly RailSectionDescriptor[],
+  id: RailSectionId,
+  targetId: RailSectionId,
+  position: RailDropPosition,
+): RailLayoutState {
+  if (!id || !targetId || id === targetId) return layout;
+  const ids = resolveRailSections(layout, descriptors).map((s) => s.id);
+  const fromIndex = ids.indexOf(id);
+  const targetIndex = ids.indexOf(targetId);
+  if (fromIndex === -1 || targetIndex === -1) return layout;
+  const without = ids.filter((entry) => entry !== id);
+  const anchorIndex = without.indexOf(targetId);
+  const insertAt = position === "after" ? anchorIndex + 1 : anchorIndex;
+  const reordered = [...without.slice(0, insertAt), id, ...without.slice(insertAt)];
+  if (reordered.every((entry, idx) => entry === ids[idx])) return layout;
+  return reorderRailLayout(layout, descriptors, reordered);
 }
 
 export function setRailSectionVisibleInLayout(

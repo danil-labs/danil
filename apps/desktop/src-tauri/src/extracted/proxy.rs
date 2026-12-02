@@ -276,7 +276,8 @@ pub(super) fn desktop_command(name: &str) -> bool {
                 | "danil_sign_in_complete"
                 | "danil_sign_out"
                 | "danil_edge_fetch"
-                | "typst_live_complete"
+                | "danil_plugin_sse_open"
+                | "danil_plugin_sse_close"
                 | "service_filter"
                 | "load_history"
                 | "handler_action"
@@ -1128,8 +1129,7 @@ mod tests {
 
     /// Todo comando que la ventana registra en `generate_handler!` tiene que
     /// pasar `desktop_command`; si no, `with_desktop` lo manda al motor y la
-    /// llamada falla. Pasó con `harness_org_fetch`, `typst_live_complete` y
-    /// `wsl_detect`.
+    /// llamada falla.
     #[test]
     fn todo_comando_registrado_se_queda_en_la_ventana() {
         let source = include_str!("mod.rs");

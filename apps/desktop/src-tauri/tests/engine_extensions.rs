@@ -2,7 +2,7 @@
 //! `full_manifest` salta un nombre repetido sin avisar: esta prueba lo hace fallar.
 use std::collections::HashSet;
 
-use terminus_engine_protocol::{EXTENSIONS, MANIFEST};
+use terminus_engine_protocol::{full_manifest, EXTENSIONS, MANIFEST};
 
 #[test]
 fn extensions_do_not_redefine_commands() {
@@ -23,4 +23,14 @@ fn extensions_do_not_redefine_commands() {
             );
         }
     }
+}
+
+#[test]
+fn full_manifest_includes_extension_events() {
+    let merged = full_manifest();
+    let events = merged["events"].as_array().expect("merged events");
+    assert!(
+        events.iter().any(|e| e == "person-session-sse"),
+        "full_manifest debe incluir eventos declarados en extensiones"
+    );
 }

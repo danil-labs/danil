@@ -285,3 +285,97 @@ test("organizaciones `degraded` en /v1/capabilities es «no disponible», como e
   assert.equal(announcesOrganizations({ contract: "mvp-v1", items: [{ name: "identity.organizations", version: 1, status: "degraded" }] }), false);
   assert.equal(announcesOrganizations({ contract: "mvp-v1", items: [{ name: "identity.organizations", version: 1, status: "available" }] }), true);
 });
+
+test("`choose` agrega la organización que devuelve `select`: una Team recién pagada queda en la lista y activa sin releer", async () => {
+  const PERSONAL = { id: "org_personal", name: "Personal", plan: "free", type: "personal" };
+  const NUEVA = { id: "org_nueva", name: "Acme", plan: "team" };
+  let listed = 0;
+  const sel = createOrganizationSelection(
+    {
+      list: async () => { listed++; return { items: [PERSONAL, OTRA], next_cursor: null, active_organization_id: null }; },
+      select: async (id) => ({ organization: id === NUEVA.id ? NUEVA : PERSONAL, workspace: null }),
+    },
+    { schedule: clock().schedule, key: () => "k" },
+  );
+  await sel.load();
+  await sel.choose(NUEVA.id);
+  const s = sel.state();
+  assert.equal(s.kind, "ready");
+  if (s.kind !== "ready") return;
+  assert.equal(s.active, NUEVA.id);
+  assert.deepEqual(s.items.find((o) => o.id === NUEVA.id), NUEVA, "la nueva aparece al instante");
+  assert.deepEqual(s.items.map((o) => o.id), [PERSONAL.id, OTRA.id, NUEVA.id], "las demás se conservan");
+  assert.equal(listed, 1, "no relee organizations");
+  // Una que ya estaba se reemplaza en su sitio con lo que dice `select`.
+  await sel.choose(PERSONAL.id);
+  const after = sel.state();
+  assert.deepEqual(after.kind === "ready" && after.items.map((o) => o.id), [PERSONAL.id, OTRA.id, NUEVA.id]);
+});
+
+test("`load` pide /v1/capabilities solo hasta confirmar `identity.organizations`; `stop` vuelve a comprobarla", async () => {
+  let capsCalls = 0;
+  const sel = createOrganizationSelection(
+    {
+      capabilities: async () => { capsCalls++; return CAPS; },
+      list: async () => ({ items: [DANIL, OTRA], next_cursor: null, active_organization_id: DANIL.id }),
+      select: async () => null,
+    },
+    { schedule: clock().schedule },
+  );
+  await sel.load();
+  await sel.load();
+  assert.equal(capsCalls, 1, "una recarga no vuelve a pedir capabilities");
+  sel.stop();
+  await sel.load();
+  assert.equal(capsCalls, 2, "tras `stop` se comprueba otra vez");
+});
+
+test("`rename` cambia el nombre en la lista sin tocar la activa ni pedir red", async () => {
+  let listed = 0;
+  let emitted = 0;
+  const sel = createOrganizationSelection(
+    {
+      list: async () => { listed++; return { items: [DANIL, OTRA], next_cursor: null, active_organization_id: OTRA.id }; },
+      select: async () => { throw new Error("no debe elegir"); },
+    },
+    { schedule: clock().schedule },
+  );
+  await sel.load();
+  sel.subscribe(() => emitted++);
+  sel.rename(OTRA.id, "Los de siempre");
+  const s = sel.state();
+  assert.equal(s.kind === "ready" && s.active, OTRA.id);
+  assert.equal(s.kind === "ready" && s.items.find((o) => o.id === OTRA.id)?.name, "Los de siempre");
+  assert.equal(s.kind === "ready" && s.items.find((o) => o.id === DANIL.id)?.name, DANIL.name);
+  assert.equal(emitted, 1);
+  sel.rename("org_desconocida", "X");
+  assert.equal(emitted, 1, "una organización que no está no cambia nada");
+  assert.equal(listed, 1);
+});
+
+test("a `choose` that arrives while another `select` is in flight waits for it instead of being dropped", async () => {
+  const PERSONAL = { id: "org_personal", name: "Personal", plan: "free" };
+  const NUEVA = { id: "org_nueva", name: "Acme", plan: "team" };
+  const sent: string[] = [];
+  let release!: () => void;
+  const first = new Promise<void>((r) => { release = r; });
+  const sel = createOrganizationSelection(
+    {
+      list: async () => ({ items: [PERSONAL], next_cursor: null, active_organization_id: null }),
+      select: async (id) => {
+        sent.push(id);
+        if (id === PERSONAL.id) await first;
+        return { organization: id === NUEVA.id ? NUEVA : PERSONAL, workspace: null };
+      },
+    },
+    { schedule: clock().schedule, key: () => "k" },
+  );
+  const loading = sel.load(); // con una sola organización y sin activa, elige la personal
+  await new Promise((r) => setTimeout(r, 0));
+  const paid = sel.choose(NUEVA.id); // el retorno de Stripe llega mientras tanto
+  release();
+  await Promise.all([loading, paid]);
+  assert.deepEqual(sent, [PERSONAL.id, NUEVA.id]);
+  const s = sel.state();
+  assert.equal(s.kind === "ready" && s.active, NUEVA.id, "the later intent wins");
+});

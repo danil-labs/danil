@@ -17,6 +17,14 @@ import { createConexionDeProveedor } from "./ProvidersConnected";
 import { createFormularioDeProveedor } from "./ProvidersForm";
 import { GithubAccount, LocalKeysBanner, CredentialsInUse } from "./ProvidersModel";
 import { MachineRequiredNotice } from "./MachineRequiredNotice";
+import { hasZoteroCredential } from "../model/connectors";
+import { credentialsView, reloadCredentials } from "../queries/credentials-store";
+
+/** Lo que la cuenta tiene guardado en este workspace; `null` mientras no se sabe. */
+const listing = () => {
+  const v = credentialsView();
+  return v.kind === "ready" ? v.listing : null;
+};
 
 /**
  * `solo` limita el catálogo a uno o varios proveedores. Configuración los
@@ -48,6 +56,7 @@ function WorkspaceProviders(props: ProvidersProps) {
   const { cargando, fallo, githubAccount, conectarEnNavegador, hostUsable, hostGithub, savingHost, changeHostGithub, hostFailure, scopeId, setGithubAccount, githubLocal, cancelarNavegador, montajes, actualizarAcceso, cliFailure, cli, loadingCli, installingCli, installCli } = proveedores;
   const accionesDeProveedores = createAccionesDeProveedores(props, proveedores);
   const { visibles } = accionesDeProveedores;
+  onMount(() => void reloadCredentials(false));
   return (
     <Show when={!cargando()} fallback={<Skeleton filas={3} />}>
       <Show when={!fallo()} fallback={<FailureNote f={fallo()!} />}>
@@ -261,26 +270,19 @@ function WorkspaceProviders(props: ProvidersProps) {
           <Show when={isNoMachines()}>
             <MachineRequiredNotice />
           </Show>
-          <Show when={!props.solo && !isNoMachines() && props.integraciones}>
+          {/* Drive vive en Configuración › Conectores. Zotero salió del catálogo:
+              solo lo ve aquí quien ya guardó su clave, para poder quitarla. */}
+          <Show when={!props.solo && !isNoMachines() && props.integraciones && hasZoteroCredential(listing()) ? props.integraciones : null}>
             {(Integraciones) => (
-              <>
-                <SettingsSection title={t("onboarding.tools.drive")} description={t("onboarding.tools.about.drive")}>
-                  <div class="mt-3">
-                    <Suspense fallback={null}>
-                      {Integraciones()({ solo: ["drive"], onCambio: () => {} })}
-                    </Suspense>
-                  </div>
-                </SettingsSection>
-                <SettingsSection title={t("onboarding.tools.references.group")} description={t("onboarding.tools.references.about")}>
-                  <div class="mt-3">
-                    <Suspense fallback={null}>
-                      {Integraciones()({ solo: ["zotero"], onCambio: () => {} })}
-                      <LocalKeysBanner kinds={["zotero"]} maquinas={props.maquinas} />
-                      <CredentialsInUse kinds={["zotero"]} title={t("danil.credentials.zotero_title")} />
-                    </Suspense>
-                  </div>
-                </SettingsSection>
-              </>
+              <SettingsSection title={t("onboarding.tools.references.group")} description={t("onboarding.tools.references.about")}>
+                <div class="mt-3">
+                  <Suspense fallback={null}>
+                    {Integraciones()({ solo: ["zotero"], onCambio: () => {} })}
+                    <LocalKeysBanner kinds={["zotero"]} maquinas={props.maquinas} />
+                    <CredentialsInUse kinds={["zotero"]} title={t("danil.credentials.zotero_title")} />
+                  </Suspense>
+                </div>
+              </SettingsSection>
             )}
           </Show>
         </SettingsPanel>

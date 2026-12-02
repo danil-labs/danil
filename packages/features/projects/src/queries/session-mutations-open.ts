@@ -2,13 +2,38 @@ import type { Accessor, Setter } from "solid-js";
 import { callEngine } from "../../../../engine-client/src/client.ts";
 import { prosaDe } from "../../../../ui/src/Failure.tsx";
 import { t } from "../../../../ui/src/lib/i18n.ts";
-import { carpetasDelEscritorio, type Space } from "../../../../ui/src/lib/spaces.ts";
-import { artifactTabId, browserTabId, fileTabId, siteTabId, type ArtifactTab, type SiteTab } from "../../../../ui/src/lib/tabs.ts";
-import type { ArbolEnTarea, Project, Source } from "../../../../ui/src/lib/model.ts";
-import type { ChatExportado, DraftsStore, PanelsStore, TabsStore, TaskFilesStore } from "../../../../ui/src/lib/project-block-types.ts";
+import type { TaskArtifact } from "../../../../ui/src/lib/taskFiles.ts";
+import type { ArbolEnTarea, Source } from "../../../../ui/src/lib/model.ts";
+import type { ChatExportado, DraftsStore, TaskFilesStore, ViewerDrawerStore } from "../../../../ui/src/lib/project-block-types.ts";
 import type { SessionRow } from "../screens/Sessions.tsx";
 
-export type SessionMutationsOpenDeps = { abrirBorradorDeAgente: (enProyecto: string, name: string) => void; abrirSesion: (proyecto: string, id: string, activar?: string, propagateError?: boolean) => Promise<void>; activeSpace: Accessor<Space | null>; adjuntarFuente: (id: string) => Promise<void>; arbolesDe: (project: string, session: string) => Promise<ArbolEnTarea[]>; archivosDeTarea: TaskFilesStore; cerrarPestana: (id: string) => void; claveAbierta: () => string; contiene: (carpeta: string, absoluta: string) => boolean; deLaTarea: (id: string | null | undefined) => { headers: { "x-terminus-machine": string } } | undefined; draftBases: Accessor<Record<string, string>>; drafts: DraftsStore; esDeCodigo: (kind: string) => boolean; filaDe: (id: string) => SessionRow | undefined; folder: Accessor<string | null>; machineOf: (id: string | null | undefined) => { headers: { "x-terminus-machine": string } } | undefined; maquinaDeLaVentana: () => string; materialTarget: () => string; nuevaSesion: (enProyecto?: string) => void; paneles: PanelsStore; pestanas: TabsStore; project: Accessor<string>; projectList: Accessor<Project[]>; quitarFuente: (id: string) => Promise<void>; sesiones: Accessor<Record<string, SessionRow[]>>; sessionId: Accessor<string | null>; setError: Setter<string | null>; setProyectoAbierto: Setter<string | null>; setRunOn: (workspace: string | null, id: string | null) => void; taskMaterialOptions: () => { headers: Record<string, string> } | undefined; ubicar: (arboles: readonly ArbolEnTarea[], absoluta: string) => { arbol: ArbolEnTarea; rel: string } | null; workspaceActivo: Accessor<string | null>; };
+export type SessionMutationsOpenDeps = {
+  abrirBorradorDeAgente: (enProyecto: string, name: string) => void;
+  abrirSesion: (proyecto: string, id: string, propagateError?: boolean) => Promise<void>;
+  adjuntarFuente: (id: string) => Promise<void>;
+  arbolesDe: (project: string, session: string) => Promise<ArbolEnTarea[]>;
+  archivosDeTarea: TaskFilesStore;
+  contiene: (carpeta: string, absoluta: string) => boolean;
+  deLaTarea: (id: string | null | undefined) => { headers: { "x-terminus-machine": string } } | undefined;
+  drafts: DraftsStore;
+  esDeCodigo: (kind: string) => boolean;
+  filaDe: (id: string) => SessionRow | undefined;
+  folder: Accessor<string | null>;
+  llaveDeBorrador: (proyecto: string | undefined) => string;
+  machineOf: (id: string | null | undefined) => { headers: { "x-terminus-machine": string } } | undefined;
+  maquinaDeLaVentana: () => string;
+  materialTarget: () => string;
+  nuevaSesion: (enProyecto?: string) => void;
+  project: Accessor<string>;
+  quitarFuente: (id: string) => Promise<void>;
+  sessionId: Accessor<string | null>;
+  setError: Setter<string | null>;
+  setRunOn: (workspace: string | null, id: string | null) => void;
+  taskMaterialOptions: () => { headers: Record<string, string> } | undefined;
+  ubicar: (arboles: readonly ArbolEnTarea[], absoluta: string) => { arbol: ArbolEnTarea; rel: string } | null;
+  viewerDrawer: ViewerDrawerStore;
+  workspaceActivo: Accessor<string | null>;
+};
 
 export function createSessionMutationOpen(deps: SessionMutationsOpenDeps) {
   const maquinaDeLaVentana = () => deps.maquinaDeLaVentana();
@@ -17,7 +42,7 @@ export function createSessionMutationOpen(deps: SessionMutationsOpenDeps) {
   const materialTarget = () => deps.materialTarget();
   const taskMaterialOptions = () => deps.taskMaterialOptions();
 
-  const { abrirBorradorDeAgente, abrirSesion, activeSpace, arbolesDe, archivosDeTarea, cerrarPestana, claveAbierta, contiene, deLaTarea, draftBases, drafts, esDeCodigo, filaDe, folder, machineOf, nuevaSesion, paneles, pestanas, project, projectList, sesiones, sessionId, setError, setProyectoAbierto, setRunOn, ubicar, workspaceActivo } = deps;
+  const { abrirBorradorDeAgente, abrirSesion, arbolesDe, archivosDeTarea, contiene, deLaTarea, drafts, esDeCodigo, filaDe, folder, llaveDeBorrador, machineOf, nuevaSesion, project, sessionId, setError, setRunOn, ubicar, viewerDrawer, workspaceActivo } = deps;
 
   /**
    * Cambiar la rama de una fuente sustituyéndola: su identidad incluye la
@@ -42,22 +67,16 @@ export function createSessionMutationOpen(deps: SessionMutationsOpenDeps) {
     window.dispatchEvent(new CustomEvent("harness:sources"));
   };
 
-  /**
-   * Abrir un artefacto es abrir una pestaña del centro, con su propio
-   * visor (`ArtifactViewer.tsx`). Llega por aquí lo que el hilo anunció
-   * y la conversación exportada: lo que la tarea produjo, nunca un adjunto.
-   */
+  /** Abre un artefacto en el panel lateral de la tarea (ArtifactDrawer). */
   function abrirArtefacto(
     rel: string,
     path: string,
-    kind: ArtifactTab["kind"] = "output",
+    kind: TaskArtifact["kind"] = "output",
     codigo = false,
   ) {
     const id = sessionId();
     if (!id) return;
-    pestanas.openContent({
-      clase: "artefacto",
-      id: artifactTabId({ session: id, rel }),
+    archivosDeTarea.openArtifact(id, {
       project: project(),
       session: id,
       rel,
@@ -92,59 +111,29 @@ export function createSessionMutationOpen(deps: SessionMutationsOpenDeps) {
     );
   }
 
-  /**
-   * Un archivo del árbol de código, en su pestaña del centro. Sin tarea aún lo
-   * mismo: la pestaña lee el commit base y el primer turno la reata
-   * (`lib/tabs.ts`). Un archivo no se enseña de dos maneras según cuándo se
-   * abra.
-   */
+  /** Un archivo del árbol de código en el panel de archivos de la tarea o borrador. */
   function abrirArchivo(arbol: string, ruta: string, cambiado: boolean) {
-    const tarea = sessionId();
-    if (tarea) { archivosDeTarea.open(tarea, { tree: arbol, path: ruta, changes: cambiado }); return; }
-    const proyecto = project();
-    const id = sessionId() ?? "";
-    if (!proyecto && !id) return;
-    pestanas.openContent({
-      clase: "archivo",
-      id: fileTabId({ project: proyecto, session: id, arbol, ruta }),
-      project: proyecto,
-      session: id,
-      arbol,
-      ruta,
-      cambiado,
-      ...(id ? {} : { base: draftBases()[claveAbierta()] }),
-    });
+    const key = sessionId() || llaveDeBorrador(project());
+    if (!key) return;
+    archivosDeTarea.open(key, { tree: arbol, path: ruta, changes: cambiado });
   }
 
   function archivoMovido(session: string, arbol: string, desde: string, hasta: string) {
     archivosDeTarea.renamed(session, arbol, desde, hasta);
-    paneles.renameTabs(pestanas.renameFiles(session, arbol, desde, hasta));
   }
 
   function archivoBorrado(session: string, arbol: string, ruta: string) {
     archivosDeTarea.removed(session, arbol, ruta);
-    const fuera = pestanas
-      .open()
-      .filter(
-        (p) =>
-          p.clase === "archivo" &&
-          p.session === session &&
-          p.arbol === arbol &&
-          (p.ruta === ruta || p.ruta.startsWith(`${ruta}/`)),
-      );
-    for (const p of fuera) cerrarPestana(p.id);
   }
 
   /**
    * Los archivos que se miraban antes del primer turno pasan a la tarea que ese
-   * turno creó. La clave del árbol no se adivina: se pide, y es una
-   * (`development::list_task_trees`).
+   * turno creó. La clave del árbol no se adivina: se pide al motor.
    */
   async function reatarVistaPrevia(proyecto: string, session: string) {
-    const sueltas = pestanas
-      .open()
-      .some((p) => p.clase === "archivo" && p.session === "" && p.project === proyecto);
-    if (!sueltas) return;
+    const draftKey = llaveDeBorrador(proyecto);
+    const draftTabs = draftKey ? archivosDeTarea.panel(draftKey).tabs.length > 0 : false;
+    if (!draftTabs) return;
     try {
       const arboles = await callEngine<ArbolEnTarea[]>("list_task_trees", {
         project: proyecto,
@@ -152,78 +141,39 @@ export function createSessionMutationOpen(deps: SessionMutationsOpenDeps) {
       }, deLaTarea(session));
       const arbol = arboles[0]?.key;
       if (!arbol) return;
-      paneles.renameTabs(pestanas.attachPreviewFiles(proyecto, session, arbol));
+      archivosDeTarea.attachPreview(draftKey, session, arbol);
     } catch {
-      // Sin clave de árbol las pestañas se quedan en el commit del que nació la
-      // copia: enseñan el archivo, no un error.
+      // Sin clave de árbol las vistas previas se quedan en el commit del que nació la copia.
     }
   }
 
-  /**
-   * El servidor que levantó una tarea, pestaña más del centro. Se abre
-   * la tarea primero: `pestanas.abrir` mete la de contenido detrás de
-   * las de su tarea, o dejaría un hueco al cerrarla (`lib/tabs.ts`).
-   * El puerto puede ser de una tarea no abierta: pasa por `abrirSesion`.
-   */
-
-  /**
-   * Un enlace, en una pestaña de esta ventana. Dos entradas y un solo
-   * camino: el clic en un enlace del chat (evento `harness:abrir-sitio`)
-   * y el guarda de navegación (`lib.rs` · `sitio-pedido`) —así el
-   * «abrir enlace» del menú nativo acaba en el mismo sitio que un clic.
-   */
-
-  /**
-   * Un sitio cuelga de una tarea (`lib/tabs.ts`): se cuelga de la que
-   * esté delante. Sin ninguna se entrega al navegador del sistema: un
-   * enlace que no hace nada se lee como que la app está rota.
-   */
+  /** Abre un enlace en el panel de visores junto a la conversación, o en el navegador del sistema. */
   async function abrirEnlace(url: string) {
-    // `activa()` es el id, no la pestaña: se busca en las abiertas.
-    const p = pestanas.open().find((x) => x.id === pestanas.active());
-    // Delante hay un navegador suelto: no hay tarea de la que colgarlo, así
-    // que va a otra pestaña de navegador.
-    if (p?.clase === "sitio" && p.navegador) return abrirNavegador(url);
-    if (p) return void abrirSitio(url, p.project, p.session);
+    const activeViewer = viewerDrawer.activeItem();
+    if (activeViewer?.kind === "site") {
+      if (activeViewer.browser) {
+        abrirNavegador(url);
+        return;
+      }
+      viewerDrawer.openSite({ url, project: activeViewer.project, session: activeViewer.session, browser: false });
+      return;
+    }
+    const sid = sessionId();
+    if (sid) {
+      viewerDrawer.openSite({ url, project: project(), session: sid, browser: false });
+      return;
+    }
     await callEngine("open_external", { target: url }).catch(() => {});
   }
 
-  /**
-   * Una pestaña de navegador suelta, la del «+» de la tira. Sin dirección
-   * abre vacía, con la barra lista para teclear (`features/sites/Site.tsx`).
-   */
+  /** Abre un navegador libre en el panel lateral de visores. */
   function abrirNavegador(url = "") {
-    setProyectoAbierto(null);
-    pestanas.openContent({
-      clase: "sitio",
-      id: browserTabId(),
-      project: "",
-      session: "",
-      url,
-      navegador: true,
-    });
+    viewerDrawer.openBrowser(url);
   }
 
-  /**
-   * Las carpetas que ofrece el «+» de la tira: las del riel de este espacio.
-   * Se calcula aquí y no con `proyectosDelRiel`, que se declara después de
-   * la cabecera que lo usa.
-   */
-  const carpetasDelMas = () =>
-    carpetasDelEscritorio(projectList(), activeSpace(), sesiones()).map((p) => ({
-      id: p.id,
-      name: p.name,
-    }));
   async function abrirSitio(url: string, proyecto: string, session: string) {
-    await abrirSesion(proyecto, session);
-    const p: SiteTab = {
-      clase: "sitio",
-      id: siteTabId({ session, url }),
-      project: proyecto,
-      session,
-      url,
-    };
-    pestanas.openContent(p);
+    if (session) await abrirSesion(proyecto, session);
+    viewerDrawer.openSite({ url, project: proyecto, session, browser: false });
   }
 
   /**
@@ -277,5 +227,5 @@ export function createSessionMutationOpen(deps: SessionMutationsOpenDeps) {
     else nuevaSesion(proyecto);
     drafts.continueFrom(prompt, context.path, context.sources, context.excluded_sources);
   }
-  return { cambiarRama, abrirRuta, archivoMovido, archivoBorrado, reatarVistaPrevia, abrirEnlace, abrirNavegador, carpetasDelMas, abrirSitio, abrirPorRel, exportarChat, forkDesde, };
+  return { cambiarRama, abrirRuta, archivoMovido, archivoBorrado, reatarVistaPrevia, abrirEnlace, abrirNavegador, abrirSitio, abrirPorRel, exportarChat, forkDesde, };
 }

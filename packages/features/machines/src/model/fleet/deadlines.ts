@@ -12,7 +12,7 @@ export const INTENT_DEADLINE = 330_000;
 export type Deadlines = { read: number; action: number; intent: number };
 export const DEADLINES: Deadlines = { read: READ_DEADLINE, action: ACTION_DEADLINE, intent: INTENT_DEADLINE };
 
-const READ = /^(list_|load_|read_|get_|preview_)|_status$|^(workspaces_startup|archived_tasks|session_usage|task_history|session_folder|setup_required|check_environment|account_limits|project_base_branches|chat_background|file_size|pending_requests|task_coordinator|turn_authors|danil_sessions|danil_workspace_account|danil_connect_options|account_relay_token|account_credentials_list|account_exists|artifact_history|attachment_preview|office_preview|session_worktree)$|^tree_(changes|diff|files|folder|show|summary|office_preview|typst_target)$/;
+const READ = /^(list_|load_|read_|get_|preview_)|_status$|^(workspaces_startup|archived_tasks|session_usage|task_history|session_folder|setup_required|check_environment|account_limits|project_base_branches|chat_background|file_size|pending_requests|task_coordinator|turn_authors|danil_sessions|danil_workspace_account|danil_connect_options|account_relay_token|account_credentials_list|account_exists|artifact_history|attachment_preview|office_preview|session_worktree)$|^tree_(changes|diff|files|folder|show|summary|office_preview)$/;
 
 // El panel de una tarea (árbol, cambios, vistas previas) solo lee: abrirla no enciende su VM.
 // `archived_tasks` es una lectura (el relay la guarda en su espejo): con la máquina apagada contesta la copia, no la enciende.
@@ -37,7 +37,7 @@ export const PASSIVE: ReadonlySet<string> = new Set([
   "kn_pending", "kn_cloud_state", "source_freshness", "skill_source_freshness", "source_detail", "sync_workspace_context",
   "install_size", "provider_download_size", "machine_list", "tasks_awaiting_quota",
   "git_host_projects", "git_host_areas", "git_host_available_areas", "repo_branches", "publications_of",
-  "chat_visual_part", "artifact_read_part", "tree_read_part", "artifact_upload_part", "tree_upload_part", "has_mcp_app", "space_delete_preview", "task_lifecycle_preview",
+  "chat_visual_part", "artifact_read_part", "tree_read_part", "file_read_part", "attachment_read_part", "artifact_upload_part", "tree_upload_part", "has_mcp_app", "task_lifecycle_preview",
   "wsl_state", "launcher_state", "zotero_bib_links",
   "check_git_host", "check_google_drive", "check_integration", "check_mcp",
   "guest_children", "guest_channels", "guest_events",

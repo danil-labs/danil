@@ -79,21 +79,10 @@ export function createGuestLink(machine: string, native?: Invoke): Link {
       ? (native(command, {}, workspace ? { headers: { "x-terminus-workspace": workspace } } : undefined) as Promise<T>)
       : invokeNative<T>(command);
 
-  const spaces = new Set<string>();
-
-  /** Los espacios de esta PC, con el mismo id: sin ellos la distribución rechaza la tarea (`spaces.error.missing`). */
-  async function syncSpaces(workspace: string) {
-    const here = await localRead<{ id: string }[]>("list_spaces", workspace).catch(() => [] as { id: string }[]);
-    const list = Array.isArray(here) ? here : [];
-    await invokeNative("guest_sync_spaces", { machine, workspace, spaces: list });
-    for (const s of list) spaces.add(s.id);
-  }
-
   /** El workspace de la ventana, con el mismo id, en la distribución (la hija no tiene cuenta que lo traiga). */
   async function ensureWorkspace(workspace: string | null) {
     if (!workspace || workspaces.has(workspace)) return;
     await childCall("materialize_workspace", { id: workspace }, workspace);
-    await syncSpaces(workspace);
     workspaces.add(workspace);
   }
 
@@ -194,8 +183,6 @@ export function createGuestLink(machine: string, native?: Invoke): Link {
       if (GUEST_CREATES.has(command)) {
         await ensureWorkspace(workspace);
         await ensureFolder((args as { project?: unknown } | null)?.project, workspace);
-        const space = (args as { space?: unknown } | null)?.space;
-        if (workspace && typeof space === "string" && space && !spaces.has(space)) await syncSpaces(workspace);
       }
       const value = await invokeNative<unknown>("guest_call", { machine, command, workspace, folder, args: args ?? {}, timeoutMs: timeoutMs ?? null });
       if (channels.state() !== "online") channels.setState("online");

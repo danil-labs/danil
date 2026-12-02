@@ -115,11 +115,6 @@ export type SessionsProps = {
   onRenombrar: (id: string, title: string) => void;
   /** Se conecta cuando el backend ofrece la guarda persistente. */
   onPin?: (id: string, pinned: boolean) => void | Promise<void>;
-  /** Los espacios a los que puede irse una tarea raíz. Con una sola no se ofrece. */
-  spaces?: { id: string; name: string }[];
-  /** El nombre de la carpeta, que no cambia al moverla de espacio. */
-  carpeta?: string;
-  onMoveToSpace?: (id: string, space: string) => void;
   /** Traer a la máquina de la ventana el trabajo de una tarea que corre en otra. */
   onBringHere?: (id: string) => void;
   /** Con tareas de varias carpetas en la misma lista, la de cada fila. Sin esto es `de`. */

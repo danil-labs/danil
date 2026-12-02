@@ -1,13 +1,19 @@
 import {
   type ComponentProps,
+  createSignal,
+  type JSX,
   Show,
   Suspense,
   useContext,
 } from "solid-js";
 import { SolidMarkdown } from "solid-markdown";
 import { t } from "./lib/i18n";
-import { clicEnEnlaceWeb, destinoAbrible, imagenInerte, imagenLocal, internalTaskLink, localFilePath } from "./lib/chat/links";
+import { clicEnEnlaceWeb, connectorLink, destinoAbrible, imagenInerte, imagenLocal, internalTaskLink, isRawLoopbackText, localFilePath, loopbackPort, loopbackPreview, previewLink } from "./lib/chat/links";
+import { remoteLoopback } from "./lib/chat/remoteLoopback";
+import { MenuDeEnlaceRemoto } from "./markdown-tunnel";
 import { cn } from "./lib/utils";
+import ExternalLink from "lucide-solid/icons/external-link";
+import PanelRight from "lucide-solid/icons/panel-right";
 import { isMac } from "../../host/src/window";
 import { EnlargeableImage } from "./EnlargeableImage";
 import { FilePreview } from "./FilePreview";
@@ -15,7 +21,7 @@ import { FileMachine } from "./fileMachine";
 import { BordeDeColumna, MarkdownTable } from "./MarkdownTable";
 import { MermaidDiagram } from "./Mermaid";
 import { textoDelBloque } from "./markdown-code";
-import { ITEM_DE_MENU, Popover, PopoverContent, PopoverTrigger } from "./Popover";
+import { Popover, PopoverContent, PopoverTrigger } from "./Popover";
 import {
   BloqueDeCodigo,
   CopiarEnlace,
@@ -27,6 +33,155 @@ import {
   textoDe,
   tieneClase,
 } from "./markdown-widgets";
+
+const LOCAL_ACTION_ROW =
+  "flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-ui text-neutral-950 outline-none transition-colors hover:bg-surface-muted focus-visible:bg-surface-muted focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary";
+
+function EnlaceWebConMenu(props: { destino: string; children: JSX.Element }) {
+  const [abierto, setAbierto] = createSignal(false);
+  const cerrar = () => setAbierto(false);
+
+  return (
+    <Popover open={abierto()} onOpenChange={setAbierto} placement="bottom-start" gutter={4}>
+      <PopoverTrigger
+        as={(p: ComponentProps<"a">) => (
+          <a
+            {...p}
+            href={props.destino}
+            /* `preventDefault` evita que el `href` navegue la ventana, y
+               reenviar el `onClick` de Kobalte es lo que abre el panel:
+               Kobalte lo pasa dentro de `p` y en JSX gana el último
+               con el mismo nombre (`tests/unit/triggers.test.mjs` lo
+               comprueba). El `href` se queda aunque no navegue: enseña el
+               destino al pasar por encima. */
+            onClick={(e) => {
+              // ⌘/Ctrl+clic de un `localhost` de otra máquina sale por su túnel, no a esta computadora.
+              const remoto = remoteLoopback(loopbackPort(props.destino));
+              if (remoto && (isMac() ? e.metaKey : e.ctrlKey)) {
+                e.preventDefault();
+                remoto.open("outside");
+                return;
+              }
+              clicEnEnlaceWeb(
+                e,
+                props.destino,
+                (ev) => (p as { onClick?: (ev: MouseEvent) => void }).onClick?.(ev),
+                isMac(),
+              );
+            }}
+            class="cursor-pointer font-semibold text-link underline-offset-2 hover:underline"
+          >
+            {props.children}
+          </a>
+        )}
+      />
+      <PopoverContent class="w-max min-w-0 p-1.5">
+        <Show
+          when={remoteLoopback(loopbackPort(props.destino))}
+          fallback={
+            <div class="flex min-w-52 flex-col">
+              <button
+                type="button"
+                class={LOCAL_ACTION_ROW}
+                onClick={() => {
+                  window.dispatchEvent(new CustomEvent("harness:abrir-sitio", { detail: props.destino }));
+                  cerrar();
+                }}
+              >
+                <PanelRight size={14} class="shrink-0 text-neutral-500" aria-hidden />
+                {t("markdown.link.here")}
+              </button>
+              <button
+                type="button"
+                class={LOCAL_ACTION_ROW}
+                onClick={() => {
+                  window.dispatchEvent(new CustomEvent("harness:abrir-fuera", { detail: props.destino }));
+                  cerrar();
+                }}
+              >
+                <ExternalLink size={14} class="shrink-0 text-neutral-500" aria-hidden />
+                {t("markdown.link.outside")}
+              </button>
+              <CopiarEnlace destino={props.destino} onCopied={cerrar} withIcon />
+            </div>
+          }
+        >
+          {(remoto) => <MenuDeEnlaceRemoto remoto={remoto()} onClose={cerrar} />}
+        </Show>
+      </PopoverContent>
+    </Popover>
+  );
+}
+
+function OpcionesDeVistaPrevia(props: {
+  port: number;
+  path: string;
+  onOpenInline: () => void;
+  onOpenOutsideLocal: () => void;
+}) {
+  const [abierto, setAbierto] = createSignal(false);
+  const cerrar = () => setAbierto(false);
+
+  return (
+    <Popover open={abierto()} onOpenChange={setAbierto} placement="bottom-start" gutter={4}>
+      <PopoverTrigger
+        type="button"
+        aria-label={t("markdown.preview.options")}
+        title={t("markdown.preview.options")}
+        class="inline-flex size-4 translate-y-0.5 items-center justify-center rounded-sm text-neutral-500 hover:bg-neutral-950/10 hover:text-neutral-950"
+      >
+        <ExternalLink size={11} />
+      </PopoverTrigger>
+      <PopoverContent class="w-max min-w-0 p-1.5">
+        <Show
+          when={remoteLoopback(props.port)}
+          fallback={
+            <div class="flex min-w-52 flex-col">
+              <button
+                type="button"
+                class={LOCAL_ACTION_ROW}
+                onClick={() => {
+                  props.onOpenInline();
+                  cerrar();
+                }}
+              >
+                <PanelRight size={14} class="shrink-0 text-neutral-500" aria-hidden />
+                {t("markdown.link.here")}
+              </button>
+              <button
+                type="button"
+                class={LOCAL_ACTION_ROW}
+                onClick={() => {
+                  props.onOpenOutsideLocal();
+                  cerrar();
+                }}
+              >
+                <ExternalLink size={14} class="shrink-0 text-neutral-500" aria-hidden />
+                {t("markdown.link.outside")}
+              </button>
+              <CopiarEnlace
+                destino={`http://127.0.0.1:${props.port}${props.path}`}
+                onCopied={cerrar}
+                withIcon
+              />
+            </div>
+          }
+        >
+          {(remoto) => <MenuDeEnlaceRemoto remoto={remoto()} path={props.path} onClose={cerrar} />}
+        </Show>
+      </PopoverContent>
+    </Popover>
+  );
+}
+
+function plainLinkText(node: unknown): string {
+  if (typeof node === "string" || typeof node === "number") return String(node);
+  if (Array.isArray(node)) return node.map(plainLinkText).join("");
+  if (node && typeof node === "object" && "textContent" in node && typeof (node as { textContent?: unknown }).textContent === "string") {
+    return (node as { textContent: string }).textContent;
+  }
+  return "";
+}
 
 /**
  * Cómo se pinta cada etiqueta. **Es una constante del módulo y no un literal
@@ -73,97 +228,118 @@ export const COMPONENTES = {
     <ol start={p.start} class="my-3 list-decimal pl-5 marker:text-neutral-500">{p.children}</ol>
   ),
   li: (p) => <li class={cn("my-0.5", p.checked !== null && p.checked !== undefined && "list-none")}>{p.children}</li>,
-  // Los archivos usan el visor; una URL web conserva sus opciones de apertura.
+  // Los archivos usan el visor; las vistas previas abren el panel de archivos; una URL web conserva sus opciones.
   a: (p) => {
     const task = internalTaskLink(p.href);
-    return task ? (
-      <button
-        type="button"
-        title={t("markdown.link.open_task")}
-        class="cursor-pointer rounded-sm bg-surface-muted px-1 font-semibold text-link underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-primary"
-        onClick={() => window.dispatchEvent(new CustomEvent("harness:open-task-link", { detail: task }))}
-      >
-        {p.children}
-      </button>
-    ) : (
-    <Show
-      when={localFilePath(p.href)}
-      fallback={
-        <Show when={destinoAbrible(p.href)} fallback={<span>{p.children}</span>}>
-          {(destino) => (
-            <Popover placement="bottom-start" gutter={4}>
-              <PopoverTrigger
-                as={(props: ComponentProps<"a">) => (
-                  <a
-                    {...props}
-                    href={destino()}
-                    /* `preventDefault` evita que el `href` navegue la ventana, y
-                       reenviar el `onClick` de Kobalte es lo que abre el panel:
-                       Kobalte lo pasa dentro de `props` y en JSX gana el último
-                       con el mismo nombre (`tests/unit/triggers.test.mjs` lo
-                       comprueba). El `href` se queda aunque no navegue: enseña el
-                       destino al pasar por encima. */
-                    onClick={(e) =>
-                      clicEnEnlaceWeb(
-                        e,
-                        destino(),
-                        (e) => (props as { onClick?: (e: MouseEvent) => void }).onClick?.(e),
-                        isMac(),
-                      )
-                    }
-                    class="cursor-pointer font-semibold text-link underline-offset-2 hover:underline"
-                  >
-                    {p.children}
-                  </a>
-                )}
-              />
-              <PopoverContent class="w-max min-w-0 p-1">
-                <div class="flex flex-col">
-                  <button
-                    type="button"
-                    class={ITEM_DE_MENU}
-                    onClick={() =>
-                      window.dispatchEvent(
-                        new CustomEvent("harness:abrir-sitio", { detail: destino() }),
-                      )
-                    }
-                  >
-                    {t("markdown.link.here")}
-                  </button>
-                  <button
-                    type="button"
-                    class={ITEM_DE_MENU}
-                    onClick={() =>
-                      window.dispatchEvent(
-                        new CustomEvent("harness:abrir-fuera", { detail: destino() }),
-                      )
-                    }
-                  >
-                    {t("markdown.link.outside")}
-                  </button>
-                  <CopiarEnlace destino={destino()} />
-                </div>
-              </PopoverContent>
-            </Popover>
-          )}
-        </Show>
-      }
-    >
-      {(path) => (
+    if (task) {
+      return (
         <button
           type="button"
-          title={path()}
-          class="cursor-pointer text-left font-semibold text-link underline-offset-2 hover:underline"
-          onClick={() => {
-            window.dispatchEvent(
-              new CustomEvent("harness:open-file", { detail: path() }),
-            );
-          }}
+          title={t("markdown.link.open_task")}
+          class="cursor-pointer rounded-sm bg-surface-muted px-1 font-semibold text-link underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-primary"
+          onClick={() => window.dispatchEvent(new CustomEvent("harness:open-task-link", { detail: task }))}
         >
           {p.children}
         </button>
-      )}
-    </Show>
+      );
+    }
+    const connector = connectorLink(p.href);
+    if (connector) {
+      return (
+        <button
+          type="button"
+          title={t("markdown.link.connect_provider")}
+          class="cursor-pointer rounded-sm bg-surface-muted px-1 font-semibold text-link underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-primary"
+          onClick={() => window.dispatchEvent(new CustomEvent("harness:open-settings", { detail: connector.provider }))}
+        >
+          {p.children}
+        </button>
+      );
+    }
+    const preview = () => previewLink(p.href) ?? loopbackPreview(p.href);
+    return (
+      <Show
+        when={preview()}
+        fallback={
+          <Show
+            when={localFilePath(p.href)}
+            fallback={
+              <Show when={destinoAbrible(p.href)} fallback={<span>{p.children}</span>}>
+                {(destino) => <EnlaceWebConMenu destino={destino()}>{p.children}</EnlaceWebConMenu>}
+              </Show>
+            }
+          >
+            {(path) => (
+              <button
+                type="button"
+                title={path()}
+                class="cursor-pointer text-left font-semibold text-link underline-offset-2 hover:underline"
+                onClick={() => {
+                  window.dispatchEvent(
+                    new CustomEvent("harness:open-file", { detail: path() }),
+                  );
+                }}
+              >
+                {p.children}
+              </button>
+            )}
+          </Show>
+        }
+      >
+        {(info) => {
+          const displayLabel = () => {
+            const explicit = info().label;
+            if (explicit) return explicit;
+            const rawText = plainLinkText(p.children);
+            return isRawLoopbackText(rawText) ? t("markdown.preview.keyword") : p.children;
+          };
+          const openInline = () => {
+            window.dispatchEvent(
+              new CustomEvent("harness:open-preview", {
+                detail: {
+                  port: info().port,
+                  path: info().path,
+                  tunnelId: info().tunnelId,
+                  label: info().label,
+                },
+              }),
+            );
+          };
+          const openOutsideLocal = () => {
+            window.dispatchEvent(
+              new CustomEvent("harness:abrir-fuera", {
+                detail: `http://127.0.0.1:${info().port}${info().path}`,
+              }),
+            );
+          };
+          return (
+            <span class="inline-flex items-baseline gap-1">
+              <button
+                type="button"
+                title={t("markdown.preview.title", { port: info().port })}
+                class="cursor-pointer font-semibold text-link underline underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-primary"
+                onClick={(e) => {
+                  const remoto = remoteLoopback(info().port);
+                  if (isMac() ? e.metaKey : e.ctrlKey) {
+                    if (remoto) remoto.open("outside", info().path);
+                    else openOutsideLocal();
+                    return;
+                  }
+                  openInline();
+                }}
+              >
+                {displayLabel()}
+              </button>
+              <OpcionesDeVistaPrevia
+                port={info().port}
+                path={info().path}
+                onOpenInline={openInline}
+                onOpenOutsideLocal={openOutsideLocal}
+              />
+            </span>
+          );
+        }}
+      </Show>
     );
   },
   /* Una imagen remota se pide sola, sin script y sin un clic, con lo que
@@ -191,7 +367,7 @@ export const COMPONENTES = {
         </Show>
       }
     >
-      {(fuente) => <EnlargeableImage src={fuente()} alt={p.alt} />}
+      {(fuente) => <EnlargeableImage src={fuente()} alt={p.alt} path={imagenLocal(p.src) ?? undefined} />}
     </Show>
     );
   },

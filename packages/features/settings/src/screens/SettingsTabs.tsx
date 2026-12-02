@@ -17,9 +17,7 @@ import { type Superficie } from "../../../../ui/src/lib/surfaces";
 import { SettingsPanel } from "../../../../ui/src/SettingsLayout";
 import AIProviders from "../components/AIProviders";
 import Connections from "../components/Connections";
-import ConnectionsOperation from "../components/ConnectionsOperation";
 import General from "../components/General";
-import Integrations from "../components/Integrations";
 import LoginSecurity from "../components/LoginSecurity";
 import Providers from "../components/Providers";
 import Skills from "../components/Skills";
@@ -37,6 +35,8 @@ const Appearance = lazy(() => import("../components/Appearance"));
 const Agents = lazy(() => import("../components/Agents"));
 
 const Maintenance = lazy(() => import("../components/Maintenance"));
+
+const Connectors = lazy(() => import("../components/Connectors"));
 
 /**
  * Configuración: entradas y pestañas definidas en `settings-entries.ts`.
@@ -82,6 +82,10 @@ export const pestanasDe = (
   piezas: PiezasDeAjustes,
   sesiones: SesionesDeAjustes,
   integraciones?: (p: { solo: string[]; onCambio: () => void }) => JSX.Element,
+  conexiones?: {
+    onOpenChannels: () => (() => void) | undefined;
+    onOpenConnectors: () => (() => void) | undefined;
+  },
 ): Record<string, Pestana | undefined> => {
   const cuenta = capabilities().danilAccount || capabilities().accountProfile;
   const tab = (id: string, name: () => string, panel: Pestana["panel"]): Pestana => ({ id, get name() { return name(); }, panel });
@@ -106,8 +110,19 @@ export const pestanasDe = (
       </Suspense>
     )),
     skills: tab("skills", () => t("settings.nav.skills"), () => <Skills />),
-    operation: tab("operation", () => t("settings.skills.tab_mcp"), () => <ConnectionsOperation maquinas={maquinas} />),
-    plugins: tab("plugins", () => t("settings.tab.plugins"), () => <SettingsPanel><Integrations /></SettingsPanel>),
+    connectors: tab("connectors", () => t("settings.tab.connectors"), () => (
+      <SettingsPanel>
+        <Suspense fallback={null}>
+          <Connectors
+            workspace={workspace()}
+            context={context()}
+            resolvePlatformContext={sesiones.resolvePlatformContext}
+            onOpenChannels={conexiones?.onOpenChannels()}
+            onOpenConnectors={conexiones?.onOpenConnectors()}
+          />
+        </Suspense>
+      </SettingsPanel>
+    )),
     external: cuenta ? tab("external", () => t("settings.entry.personal_ai_agent"), () => <Suspense fallback={null}><Connections /></Suspense>) : undefined,
     maintenance: tab("maintenance", () => t("settings.entry.maintenance"), () => <Suspense fallback={null}><Maintenance maquinas={maquinas} /></Suspense>),
   };

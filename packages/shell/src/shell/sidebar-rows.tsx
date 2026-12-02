@@ -1,31 +1,39 @@
-import { groupCardOptions } from "../../../ui/src/lib/tasks/index.ts";
-import Plus from "lucide-solid/icons/plus";
+import { groupCardOptions, providerMark } from "../../../ui/src/lib/tasks/index.ts";
+import ChevronRight from "lucide-solid/icons/chevron-right";
 import TriangleAlert from "lucide-solid/icons/triangle-alert";
-import { createMemo, type JSX, type Setter, Show, Suspense } from "solid-js";
+import { createMemo, type JSX, type Setter, Show } from "solid-js";
 import { destinoEnVuelo } from "../../../ui/src/lib/drag";
 import { t } from "../../../ui/src/lib/i18n";
 import type { Project } from "../../../ui/src/lib/model";
-import { sharedLazy } from "../../../ui/src/lib/sharedLazy";
 import { cn } from "../../../ui/src/lib/utils";
+import { MarcaAgente } from "../../../ui/src/icons";
 import { type ClonEnCurso, faseDeClon } from "../../../features/projects/src/screens/AddWorkdir";
+import { AgentAvatar } from "../../../features/projects/src/screens/AgentAvatar";
 import type { ModelChoices } from "../../../features/projects/src/screens/NewAgent";
 import type { CreateFreeRouterConsent } from "../../../ui/src/lib/freeRouterConsent.ts";
 import Sessions, { type SessionRow } from "../../../features/projects/src/screens/Sessions";
 import type { Etapa } from "../../../features/projects/src/screens/TaskStage";
-import { groupLabel, type SidebarGroup } from "../../../ui/src/lib/sidebarView";
+import { groupKey, groupLabel, type SidebarGroup } from "../../../ui/src/lib/sidebarView";
+import ChatGroupHeader from "./ChatGroupHeader";
 import type { TareasDelRiel } from "./sidebar-groups";
+import type { AddWorkdirMode } from "../../../ui/src/lib/workdirKind";
+import type { CreateWorkspaceProjectInput, WorkspaceProjectItem } from "./ProjectsSection";
+import FolderGroupHeader from "./FolderGroupHeader";
 import { Spinner } from "../../../ui/src/Spinner";
 import { Pressable } from "../../../ui/src/Pressable";
 
 export type { SessionRow };
-
-const FolderGroupHeader = sharedLazy(() => import("./FolderGroupHeader"));
 
 /**
  * El rasgo que enciende la cabecera sobre la que se soltaría la tarea que va en
  * la mano. Solo agrupando por carpeta hay cabeceras que reciben tareas.
  */
 const RECIBE_LA_TAREA = ["ring-2", "ring-primary"];
+
+/** Clave de plegado en `historial.cerrados`: no vacía para «Chat» y compatible con ids previos. */
+const CHAT_COLLAPSE_KEY = "folder:";
+const collapseKey = (key: string, machine?: string) =>
+  key === "" ? CHAT_COLLAPSE_KEY : machine ? `${key}@${machine}` : key;
 
 export type SidebarProps = {
   projects: Project[];
@@ -49,8 +57,6 @@ export type SidebarProps = {
   onAddProject?: () => void;
   onRenombrarProyecto: (id: string, name: string) => Promise<void> | void;
   onBorrarProyecto: (id: string) => Promise<void> | void;
-  /** With more than one space, the folder leaves the active one instead of being deleted. */
-  onRemoveFromSpace?: (id: string) => void;
   /** Abre «Añadir un proyecto»; `inicio` salta a uno de sus caminos. */
   /** El clon que corre ahora mismo, si lo hay. Ver `projects/AddWorkdir.tsx`. */
   clon: ClonEnCurso | null;
@@ -82,20 +88,44 @@ export type SidebarProps = {
   /** Abre el chat con un agente de esa carpeta, como su fila de antes. */
   onHablarCon: (project: string, name: string) => void;
   onAgentProfile: (project: string, name: string) => void;
-  /** Dónde se guarda la vista del riel: una por workspace y espacio (`sidebarViewKey`). */
+  /** Dónde se guarda la vista del riel: una por workspace (`sidebarViewKey`). */
   viewKey: string;
   /** El workspace abierto (id del motor): sus agentes de la cuenta completan los que la máquina aún no lista. */
   workspace?: string | null;
+  cachedTasks?: boolean;
   /** Verdadero mientras se cambia de workspace sin caché y llegan proyectos, espacios y tareas. */
   loadingWorkspace?: boolean;
-  /** El nombre del escritorio activo, para su riel vacío. */
-  escritorio?: string | null;
-  spaces?: { id: string; name: string }[];
-  onMoveToSpace?: (project: string, id: string, space: string) => void;
   /** «Traer a esta Mac» en el menú de una tarea de otra máquina; solo en el escritorio. */
   onBringHere?: (project: string, id: string) => void;
   /** «Llevar a otra máquina…» en el menú de una carpeta de git. */
   onCarryFolder?: (project: string, machine?: string) => void;
+  workspaceName?: string | null;
+  sidebarExtra?: JSX.Element;
+  searchOpen?: boolean;
+  onSearch?: () => void;
+  onAddWorkdir?: (mode: AddWorkdirMode) => void;
+  inboxActive?: boolean;
+  /** Secciones del riel que este workspace no enseña por su plan (p. ej. Inventario y Campañas fuera de Business). */
+  hiddenSections?: readonly string[];
+  inboxUnread?: number;
+  onShowInbox?: () => void;
+  inventoryActive?: boolean;
+  onShowInventory?: () => void;
+  campaignsActive?: boolean;
+  onShowCampaigns?: () => void;
+  selectedInboxAgentId?: string | null;
+  onOpenInboxAgent?: (agentId: string, name: string) => void;
+  workspaceProjects?: WorkspaceProjectItem[];
+  workspaceProjectsLoading?: boolean;
+  selectedWorkspaceProject?: string | null;
+  onSelectWorkspaceProject?: (id: string) => void;
+  onNewTaskInWorkspaceProject?: (id: string) => void;
+  onCreateWorkspaceProject?: (input: CreateWorkspaceProjectInput) => void | Promise<void>;
+  onUpdateWorkspaceProject?: (id: string, input: CreateWorkspaceProjectInput) => void | Promise<void>;
+  onConfigureWorkspaceProject?: (id: string) => void;
+  onArchiveWorkspaceProject?: (id: string) => void | Promise<void>;
+  editingWorkspaceProject?: WorkspaceProjectItem | null;
+  onCloseEditWorkspaceProject?: () => void;
 };
 
 /** Las filas del riel: los tramos de tareas, su rótulo, el clon en curso y cada grupo. */
@@ -105,6 +135,8 @@ export function createFilas(
   riel: {
     setDesplegado: Setter<boolean>;
     setCreatingAgentIn: Setter<{ id: string; name: string } | null>;
+    agentName?: (name: string) => string;
+    iconOf?: (name: string) => string | null;
   },
 ) {
   const { cerrados, setCerrados, alternarGrupo, carpetaDe, nombreDe, relacionadas, nombreDeMaquina } = tareas;
@@ -154,13 +186,12 @@ export function createFilas(
       onEtapa={(s, etapa) => props.onEtapa(carpetaDe(s), s, etapa)}
       onRenombrar={(s, title) => props.onRenombrar(carpetaDe(s), s, title)}
       onPin={props.onPin ? (s, pinned) => props.onPin?.(carpetaDe(s), s, pinned) : undefined}
-      spaces={props.spaces}
-      onMoveToSpace={(s, space) => props.onMoveToSpace?.(carpetaDe(s), s, space)}
       onBringHere={props.onBringHere ? (s) => props.onBringHere?.(carpetaDe(s), s) : undefined}
       onMove={(s, to) => {
         // El grupo de destino se abre: una tarea que se mueve a una carpeta
         // plegada desaparece de la pantalla, y eso se lee como que se borró.
-        setCerrados(cerrados().filter((x) => x !== to));
+        const destino = collapseKey(to);
+        setCerrados(cerrados().filter((x) => x !== destino));
         props.onMove(carpetaDe(s), s, to);
       }}
     />
@@ -228,68 +259,105 @@ export function createFilas(
 
   const Grupo = (p: { grupo: SidebarGroup<SessionRow> }) => {
     const g = () => p.grupo;
-    const plegado = () => g().machine ? `${g().key}@${g().machine}` : g().key;
-    const titulo = () => groupLabel(g(), (id) => nombreDe(id) ?? id, nombreDeMaquina);
+    const plegado = () => g().kind === "folder" ? collapseKey(g().key, g().machine) : groupKey(g());
+    const titulo = () => groupLabel(g(), (id) => nombreDe(id) ?? id, nombreDeMaquina, riel.agentName);
     const proyecto = () => g().kind === "folder" ? props.projects.find((x) => x.id === g().key) : undefined;
-    const abierto = () => g().kind !== "folder" || !cerrados().includes(plegado());
+    const esChat = () => g().kind === "folder" && g().key === "";
+    const plegable = () => g().kind === "folder" ? (Boolean(proyecto()) || esChat()) : g().kind !== "section";
+    const abierto = () => !plegable() || !cerrados().includes(plegado());
     const necesita = () => g().kind === "status" && ["approving", "asked", "failed"].includes(g().key);
+    const marcaProveedor = () => g().kind === "provider" && g().key ? providerMark(g().key) : null;
     return (
-      <Show when={g().tasks.length > 0 || proyecto()}>
+      <Show when={g().tasks.length > 0 || proyecto() || esChat()}>
         <section
+          class="motion-safe:animate-fade-in"
           data-sidebar-section={g().kind === "section" ? g().key : undefined}
           data-sidebar-group={g().kind === "section" ? undefined : g().key}
+          data-sidebar-group-kind={g().kind === "section" ? undefined : g().kind}
           aria-label={titulo()}
         >
           <Show
             when={proyecto()}
             fallback={
-              <Show when={g().kind !== "section"}>
-                <div
-                  data-destino={g().kind === "folder" ? "" : undefined}
-                  class={cn("rounded-sm", g().kind === "folder" && (props.dragFolder ?? destinoEnVuelo()) === "" && RECIBE_LA_TAREA)}
-                >
-                  <Rotulo
-                    tono={necesita() ? "need" : undefined}
-                    accion={g().kind === "folder" && !g().key ? (
-                      <Pressable
-                        class="mr-1 grid size-6 shrink-0 place-items-center rounded-sm text-neutral-500 opacity-0 outline-none hover:bg-surface-muted hover:text-neutral-950 focus-visible:opacity-100 focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary group-hover:opacity-100 group-focus-within:opacity-100"
-                        data-loose-task=""
-                        aria-label={t("shell.sidebar.new_loose_task")}
-                        title={t("shell.sidebar.new_loose_task")}
-                        onClick={() => { props.onNuevaTareaEn(""); setDesplegado(false); }}
+              <Show
+                when={esChat()}
+                fallback={
+                  <Show when={g().kind !== "section"}>
+                    <div
+                      data-destino={g().kind === "folder" ? "" : undefined}
+                      class={cn("rounded-sm", g().kind === "folder" && (props.dragFolder ?? destinoEnVuelo()) === "" && RECIBE_LA_TAREA)}
+                    >
+                      <Show
+                        when={plegable()}
+                        fallback={
+                          <Rotulo tono={necesita() ? "need" : undefined}>
+                            <span class="min-w-0 truncate">{titulo()}</span>
+                          </Rotulo>
+                        }
                       >
-                        <Plus size={15} aria-hidden="true" />
-                      </Pressable>
-                    ) : undefined}
-                  >
-                    <span class="min-w-0 truncate">{titulo()}</span>
-                  </Rotulo>
-                </div>
-              </Show>
-            }
-          >
-            {(proj) => (
-              <Suspense>
-                <FolderGroupHeader
+                        <Pressable
+                          class={cn(
+                            "group flex h-7 w-full min-w-0 items-center gap-1.5 rounded-sm px-2 pt-1 text-left text-caption font-medium outline-none hover:bg-surface-muted focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary",
+                            necesita() ? "text-warning" : "text-neutral-500",
+                          )}
+                          aria-expanded={abierto()}
+                          aria-label={
+                            abierto()
+                              ? t("shell.sidebar.collapse_group", { name: titulo() })
+                              : t("shell.sidebar.expand_group", { name: titulo() })
+                          }
+                          onClick={() => alternarGrupo(plegado())}
+                        >
+                          <ChevronRight
+                            size={12}
+                            aria-hidden="true"
+                            class={cn("shrink-0 transition-transform", abierto() && "rotate-90")}
+                          />
+                          <Show when={g().kind === "agent" && g().key}>
+                            <AgentAvatar name={g().key} icon={riel.iconOf?.(g().key)} status="asleep" size={14} />
+                          </Show>
+                          <Show when={marcaProveedor()}>
+                            {(marca) => <MarcaAgente id={marca()} size={13} />}
+                          </Show>
+                          <span class="min-w-0 truncate">{titulo()}</span>
+                        </Pressable>
+                      </Show>
+                    </div>
+                  </Show>
+                }
+              >
+                <ChatGroupHeader
                   dragFolder={props.dragFolder}
-                  p={proj()}
-                  rotulo={g().machine === undefined ? undefined : titulo()}
-                  maquina={g().machine}
+                  rotulo={titulo()}
                   abierto={abierto()}
                   tareas={g().tasks}
                   vivas={props.vivas}
                   aprobando={props.aprobando}
-                  proyectoAbierto={props.proyectoAbierto ?? props.carpetaDelBorrador ?? null}
                   onToggle={() => alternarGrupo(plegado())}
-                  onAbrir={() => { props.onAbrirProyecto(proj().id, g().machine); setDesplegado(false); }}
-                  onRenombrar={(name) => props.onRenombrarProyecto(proj().id, name)}
-                  onBorrar={() => props.onBorrarProyecto(proj().id)}
-                  onQuitarDelEspacio={props.onRemoveFromSpace ? () => props.onRemoveFromSpace?.(proj().id) : undefined}
-                  onNuevaTarea={() => props.onNuevaTareaEn(proj().id, g().machine)}
-                  onNuevoAgente={() => setCreatingAgentIn({ id: proj().id, name: proj().name })}
-                  onLlevar={props.onCarryFolder && proj().kind === "git" ? () => props.onCarryFolder?.(proj().id, g().machine) : undefined}
+                  onNuevaTarea={() => { props.onNuevaTareaEn(""); setDesplegado(false); }}
                 />
-              </Suspense>
+              </Show>
+            }
+          >
+            {(proj) => (
+              <FolderGroupHeader
+                dragFolder={props.dragFolder}
+                p={proj()}
+                rotulo={g().machine === undefined ? undefined : titulo()}
+                maquina={g().machine}
+                abierto={abierto()}
+                tareas={g().tasks}
+                vivas={props.vivas}
+                aprobando={props.aprobando}
+                proyectoAbierto={props.proyectoAbierto ?? props.carpetaDelBorrador ?? null}
+                onToggle={() => alternarGrupo(plegado())}
+                onAbrir={() => { props.onAbrirProyecto(proj().id, g().machine); setDesplegado(false); }}
+                onRenombrar={(name) => props.onRenombrarProyecto(proj().id, name)}
+                onBorrar={() => props.onBorrarProyecto(proj().id)}
+                onNuevaTarea={() => props.onNuevaTareaEn(proj().id, g().machine)}
+                onNuevoAgente={() => setCreatingAgentIn({ id: proj().id, name: proj().name })}
+                onLlevar={props.onCarryFolder && proj().kind === "git" ? () => props.onCarryFolder?.(proj().id, g().machine) : undefined}
+              />
             )}
           </Show>
           <Show when={abierto()}>

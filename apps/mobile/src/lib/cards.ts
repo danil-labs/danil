@@ -33,7 +33,7 @@ export function cardTask(task: Task, marks: Marks): CardTask & { key: string } {
     ...task,
     id: key,
     key,
-    folder: task.folderKey,
+    folder: task.folder ? task.folderKey : "",
     esperando: task.esperando || state === "asked",
     outcome: state === "failed" ? "failed" : task.outcome,
     sin_ver: state === "unseen",

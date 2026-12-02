@@ -175,6 +175,8 @@ export function UsagePanel(props: { usage: Usage; agent: string; onManage: () =>
                   onRefreshLimits={() => props.usage.refresh(p.agent, p.cuenta.id)}
                   onRename={(label) => props.usage.rename(p.agent, p.cuenta.id, label)}
                 />
+                {/* Dónde tiene sesión esta cuenta. La misma cuenta en varias máquinas ya llega unida (`mergeAccounts`). */}
+                {capabilities().accountMachines?.({ account: p.cuenta, provider: p.agent, readOnly: true, add: async () => {}, refresh: () => {} })}
               </div>
             </section>
           )}

@@ -1,7 +1,8 @@
-import { For, Show, Suspense, createResource, createSignal, onCleanup, onMount } from "solid-js";
+import { For, Show, Suspense, createResource, createSignal, lazy, onCleanup, onMount } from "solid-js";
 import { SignalDot } from "../../../../ui/src/SignalDot";
 import Ellipsis from "lucide-solid/icons/ellipsis";
 import GitCompare from "lucide-solid/icons/git-compare";
+import Globe from "lucide-solid/icons/globe";
 import ListTree from "lucide-solid/icons/list-tree";
 import Maximize2 from "lucide-solid/icons/maximize-2";
 import MessageSquare from "lucide-solid/icons/message-square";
@@ -21,13 +22,15 @@ import {
 import { copyText } from "../../../../host/src/clipboard";
 import { cn } from "../../../../ui/src/lib/utils";
 import { HEADER_HEIGHT } from "../../../../host/src/window";
-import type { TaskFiles } from "../../../../ui/src/lib/taskFiles";
+import { isPreviewTab, type TaskFiles } from "../../../../ui/src/lib/taskFiles";
 import { machineOf } from "../../../../host/src/machine";
 import type { Cambios } from "../components/Changes";
 import Codigo from "./Code";
 import KnIntegrate from "./KnIntegrate";
 import VistaPreviaDeTarea from "./TaskPreview";
 import VisorDeArchivo, { type Visores } from "./FileViewer";
+
+const PreviewTab = lazy(() => import("../components/PreviewTab"));
 import { IconoDeArchivo } from "../../../../ui/src/FileIcon";
 import { alMoverseElArbol } from "../queries/refresh";
 import { Pressable } from "../../../../ui/src/Pressable";
@@ -98,12 +101,13 @@ export default function TaskFilesCard(props: {
   };
   const openOutside = async () => {
     const tab = activeTab();
-    if (!tab) return;
+    if (!tab || isPreviewTab(tab)) return;
     await openTreeExternal({ project: props.project, session: props.session, tree: tab.tree, path: tab.path }, machineOf(props.session)).catch(() => {});
   };
   const showInFolder = async () => {
     const tab = activeTab();
-    const path = tab && (await absolute(tab));
+    if (!tab || isPreviewTab(tab)) return;
+    const path = await absolute(tab);
     if (!path) return;
     const folder = path.slice(0, Math.max(path.lastIndexOf("/"), path.lastIndexOf("\\")));
     await openExternal(folder).catch(() => {});
@@ -148,7 +152,7 @@ export default function TaskFilesCard(props: {
             </Pressable>
             <div class="my-1 h-px bg-border" />
           </Show>
-          <Show when={activeTab() && here()}>
+          <Show when={activeTab() && !isPreviewTab(activeTab()) && here()}>
             <Pressable class={ITEM_DE_MENU} onClick={() => { setMenu(false); void openOutside(); }}>{t("code.file.open_external")}</Pressable>
             <Pressable class={ITEM_DE_MENU} onClick={() => { setMenu(false); void showInFolder(); }}>{t("code.panel.show_in_folder")}</Pressable>
             <div class="my-1 h-px bg-border" />
@@ -187,17 +191,25 @@ export default function TaskFilesCard(props: {
               <For each={panel().tabs}>{(tab) => {
                 const active = () => panel().active === tab.id;
                 const dirty = () => panel().dirty.includes(tab.id);
+                const previewTab = () => (isPreviewTab(tab) ? tab : null);
                 return (
-                  <div role="tab" aria-selected={active()} title={tab.path}
+                  <div role="tab" aria-selected={active()} title={previewTab()?.title ?? tab.path}
                     class={cn("group relative z-10 flex h-full max-w-[200px] shrink-0 cursor-default items-center gap-1.5 pr-1 pl-2 font-mono text-label select-none",
                       active() ? "tab-join font-semibold text-neutral-950" : "font-medium text-neutral-500 hover:bg-neutral-950/5 hover:text-neutral-950")}
                     onClick={() => props.files.activate(key(), tab.id)}
                     onDblClick={() => props.files.pin(key(), tab.id)}
                     onAuxClick={() => props.files.close(key(), [tab.id])}>
-                    <Show when={tab.changes} fallback={<IconoDeArchivo ruta={tab.path} class="shrink-0 text-neutral-500" />}>
-                      <GitCompare size={13} class="shrink-0 text-neutral-500" />
+                    <Show
+                      when={previewTab()}
+                      fallback={
+                        <Show when={tab.changes} fallback={<IconoDeArchivo ruta={tab.path} class="shrink-0 text-neutral-500" />}>
+                          <GitCompare size={13} class="shrink-0 text-neutral-500" />
+                        </Show>
+                      }
+                    >
+                      <Globe size={13} class="shrink-0 text-neutral-500" />
                     </Show>
-                    <span class="min-w-0 truncate" classList={{ italic: !tab.pinned }}>{nameOf(tab.path)}</span>
+                    <span class="min-w-0 truncate" classList={{ italic: !tab.pinned }}>{previewTab()?.title ?? nameOf(tab.path)}</span>
                     <Show when={tab.changes}><span class="shrink-0 font-sans text-caption font-normal text-neutral-500">{t("code.panel.side.changes")}</span></Show>
                     <Pressable aria-label={t("code.panel.tab.close")}
                       class={cn("grid size-5 shrink-0 place-items-center rounded-sm text-neutral-500 hover:bg-neutral-200",
@@ -215,24 +227,38 @@ export default function TaskFilesCard(props: {
             <Suspense fallback={null}>
             <For each={panel().tabs}>{(tab) => (
               <div class="absolute inset-0 flex flex-col" classList={{ hidden: panel().active !== tab.id }}>
-                <VisorDeArchivo
-                  toolbarMount={toolbarMount}
-                  project={props.project}
-                  session={props.session}
-                  readOnly={props.readOnly}
-                  base={props.preview?.baseRef}
-                  arbol={tab.tree}
-                  ruta={tab.path}
-                  cambiado={tab.changed}
-                  enCambios={tab.changes}
-                  visible={props.visible && panel().active === tab.id}
-                  onSucio={(dirty) => props.files.setDirty(key(), tab.id, dirty)}
-                  onGuardador={() => {}}
-                  onBorrado={() => props.files.removed(key(), tab.tree, tab.path)}
-                  onAbrirOtro={(path) => open(tab.tree, path, false, true)}
-                  onGuardado={props.onSaved}
-                  visores={props.visores}
-                />
+                <Show
+                  when={isPreviewTab(tab) ? tab : null}
+                  fallback={
+                    <VisorDeArchivo
+                      toolbarMount={toolbarMount}
+                      project={props.project}
+                      session={props.session}
+                      readOnly={props.readOnly}
+                      base={props.preview?.baseRef}
+                      arbol={tab.tree}
+                      ruta={tab.path}
+                      cambiado={tab.changed}
+                      enCambios={tab.changes}
+                      visible={props.visible && panel().active === tab.id}
+                      onSucio={(dirty) => props.files.setDirty(key(), tab.id, dirty)}
+                      onGuardador={() => {}}
+                      onBorrado={() => props.files.removed(key(), tab.tree, tab.path)}
+                      onGuardado={props.onSaved}
+                      visores={props.visores}
+                    />
+                  }
+                >
+                  {(previewTab) => (
+                    <PreviewTab
+                      tab={previewTab()}
+                      taskKey={key()}
+                      visible={props.visible && panel().active === tab.id}
+                      visores={props.visores}
+                      onClosed={() => props.files.updatePreview(key(), previewTab().id, { closed: true, loading: false })}
+                    />
+                  )}
+                </Show>
               </div>
             )}</For>
             </Suspense>
@@ -273,7 +299,7 @@ export default function TaskFilesCard(props: {
           <Show when={panel().side === "changes"}>
             <Suspense fallback={null}>
             <ChangesList project={props.project} session={props.session} visible={props.visible}
-              active={panel().tabs.find((tab) => tab.id === panel().active)}
+              active={(() => { const t = activeTab(); return t && !isPreviewTab(t) ? t : undefined; })()}
               onOpen={(tree, path) => open(tree, path, true)} />
             </Suspense>
           </Show>

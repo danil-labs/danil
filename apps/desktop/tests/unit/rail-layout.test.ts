@@ -9,6 +9,8 @@ import {
   loadRailLayout,
   moveRailSection,
   moveRailSectionInLayout,
+  moveRailSectionTo,
+  moveRailSectionToInLayout,
   registerRailSection,
   registeredRailSections,
   reorderRailLayout,
@@ -193,17 +195,17 @@ test("reactive registry and store persist changes and notify memos immediately",
       ),
     );
 
-    assert.deepEqual(summary(), ["agents:v:c", "projects:v:c", "tasks:v:e", "plugin:bookmarks:v:e"]);
+    assert.deepEqual(summary(), ["inbox:v:e", "inventory:v:e", "campaigns:v:e", "agents:v:c", "projects:v:c", "tasks:v:e", "plugin:bookmarks:v:e"]);
 
     moveRailSection("plugin:bookmarks", "up", key);
     toggleRailSectionVisible("agents", key);
     toggleRailSectionCollapsed("tasks", key);
 
-    assert.deepEqual(summary(), ["agents:h:c", "projects:v:c", "plugin:bookmarks:v:e", "tasks:v:c"]);
+    assert.deepEqual(summary(), ["inbox:v:e", "inventory:v:e", "campaigns:v:e", "agents:h:c", "projects:v:c", "plugin:bookmarks:v:e", "tasks:v:c"]);
 
     // Persisted cleanly to localStorage
     const persisted = loadRailLayout(key);
-    assert.deepEqual(persisted.order, ["agents", "projects", "plugin:bookmarks", "tasks"]);
+    assert.deepEqual(persisted.order, ["inbox", "inventory", "campaigns", "agents", "projects", "plugin:bookmarks", "tasks"]);
     assert.equal(persisted.visible.agents, false);
     assert.equal(persisted.collapsed.tasks, true);
 
@@ -213,7 +215,7 @@ test("reactive registry and store persist changes and notify memos immediately",
 
     // Reset restores defaults
     resetRailLayout(key);
-    assert.deepEqual(summary(), ["agents:v:c", "projects:v:c", "tasks:v:e", "plugin:bookmarks:v:e"]);
+    assert.deepEqual(summary(), ["inbox:v:e", "inventory:v:e", "campaigns:v:e", "agents:v:c", "projects:v:c", "tasks:v:e", "plugin:bookmarks:v:e"]);
   } finally {
     noop();
     disposePlugin();
@@ -222,7 +224,14 @@ test("reactive registry and store persist changes and notify memos immediately",
 
   assert.deepEqual(
     registeredRailSections().map((s) => s.id),
-    [CORE_RAIL_SECTION_IDS.AGENTS, CORE_RAIL_SECTION_IDS.PROJECTS, CORE_RAIL_SECTION_IDS.TASKS],
+    [
+      CORE_RAIL_SECTION_IDS.INBOX,
+      CORE_RAIL_SECTION_IDS.INVENTORY,
+      CORE_RAIL_SECTION_IDS.CAMPAIGNS,
+      CORE_RAIL_SECTION_IDS.AGENTS,
+      CORE_RAIL_SECTION_IDS.PROJECTS,
+      CORE_RAIL_SECTION_IDS.TASKS,
+    ],
   );
 });
 
@@ -233,9 +242,9 @@ test("button-kind rail plugins integrate with ordering and visibility in the org
 
   let activated = 0;
   const dispose = registerRailSection({
-    id: "plugin:messaging",
-    label: () => "Mensajería",
-    defaultOrder: 5,
+    id: "plugin:notes",
+    label: () => "Notas",
+    defaultOrder: 15,
     defaultVisible: true,
     hideable: true,
     source: "plugin",
@@ -245,18 +254,103 @@ test("button-kind rail plugins integrate with ordering and visibility in the org
 
   try {
     const initial = resolvedRailSections(key);
-    assert.deepEqual(initial.map((s) => s.id), ["plugin:messaging", "agents", "projects", "tasks"]);
-    assert.equal(initial[0]?.descriptor.kind, "button");
-    initial[0]?.descriptor.onActivate?.();
+    assert.deepEqual(initial.map((s) => s.id), ["inbox", "inventory", "campaigns", "agents", "projects", "plugin:notes", "tasks"]);
+    assert.equal(initial[5]?.descriptor.kind, "button");
+    initial[5]?.descriptor.onActivate?.();
     assert.equal(activated, 1);
 
-    moveRailSection("plugin:messaging", "down", key);
-    toggleRailSectionVisible("plugin:messaging", key);
+    moveRailSection("plugin:notes", "up", key);
+    toggleRailSectionVisible("plugin:notes", key);
     const updated = resolvedRailSections(key);
-    assert.deepEqual(updated.map((s) => s.id), ["agents", "plugin:messaging", "projects", "tasks"]);
-    assert.equal(updated[1]?.visible, false);
+    assert.deepEqual(updated.map((s) => s.id), ["inbox", "inventory", "campaigns", "agents", "plugin:notes", "projects", "tasks"]);
+    assert.equal(updated[4]?.visible, false);
   } finally {
     dispose();
     setRailLayout(DEFAULT_RAIL_LAYOUT, key);
   }
+});
+
+test("moveRailSectionToInLayout and moveRailSectionTo support before/after drag reordering, no-ops, persistence, and reset", () => {
+  const descriptors = [
+    section("inbox", 5),
+    section("agents", 8),
+    section("projects", 10),
+    section("tasks", 20),
+  ];
+
+  // Self-drop and adjacent no-ops return the same layout reference
+  assert.equal(moveRailSectionToInLayout(DEFAULT_RAIL_LAYOUT, descriptors, "agents", "agents", "before"), DEFAULT_RAIL_LAYOUT);
+  assert.equal(moveRailSectionToInLayout(DEFAULT_RAIL_LAYOUT, descriptors, "agents", "agents", "after"), DEFAULT_RAIL_LAYOUT);
+  assert.equal(moveRailSectionToInLayout(DEFAULT_RAIL_LAYOUT, descriptors, "agents", "projects", "before"), DEFAULT_RAIL_LAYOUT);
+  assert.equal(moveRailSectionToInLayout(DEFAULT_RAIL_LAYOUT, descriptors, "agents", "inbox", "after"), DEFAULT_RAIL_LAYOUT);
+  assert.equal(moveRailSectionToInLayout(DEFAULT_RAIL_LAYOUT, descriptors, "missing", "inbox", "before"), DEFAULT_RAIL_LAYOUT);
+  assert.equal(moveRailSectionToInLayout(DEFAULT_RAIL_LAYOUT, descriptors, "agents", "missing", "after"), DEFAULT_RAIL_LAYOUT);
+
+  // Move later item before first item
+  let state = moveRailSectionToInLayout(DEFAULT_RAIL_LAYOUT, descriptors, "tasks", "inbox", "before");
+  assert.deepEqual(resolveRailSections(state, descriptors).map((s) => s.id), ["tasks", "inbox", "agents", "projects"]);
+
+  // Move first item after last item
+  state = moveRailSectionToInLayout(state, descriptors, "tasks", "projects", "after");
+  assert.deepEqual(resolveRailSections(state, descriptors).map((s) => s.id), ["inbox", "agents", "projects", "tasks"]);
+
+  // Move earlier item before a later item
+  state = moveRailSectionToInLayout(state, descriptors, "inbox", "tasks", "before");
+  assert.deepEqual(resolveRailSections(state, descriptors).map((s) => s.id), ["agents", "projects", "inbox", "tasks"]);
+
+  // Move later item after an earlier item
+  state = moveRailSectionToInLayout(state, descriptors, "tasks", "agents", "after");
+  assert.deepEqual(resolveRailSections(state, descriptors).map((s) => s.id), ["agents", "tasks", "projects", "inbox"]);
+
+  // Reactive store persistence + reset
+  store.clear();
+  const key = "sidebar.rail.layout.test-drag-drop";
+  saveRailLayout(DEFAULT_RAIL_LAYOUT, key);
+  try {
+    moveRailSectionTo("tasks", "inbox", "before", key);
+    assert.deepEqual(
+      resolvedRailSections(key).map((s) => s.id),
+      ["tasks", "inbox", "inventory", "campaigns", "agents", "projects"],
+    );
+    assert.equal(isRailLayoutCustomized(railLayoutForCheck(key), registeredRailSections()), true);
+    assert.deepEqual(loadRailLayout(key).order, ["tasks", "inbox", "inventory", "campaigns", "agents", "projects"]);
+
+    moveRailSectionTo("tasks", "projects", "after", key);
+    assert.deepEqual(
+      resolvedRailSections(key).map((s) => s.id),
+      ["inbox", "inventory", "campaigns", "agents", "projects", "tasks"],
+    );
+
+    resetRailLayout(key);
+    assert.deepEqual(
+      resolvedRailSections(key).map((s) => s.id),
+      ["inbox", "inventory", "campaigns", "agents", "projects", "tasks"],
+    );
+  } finally {
+    setRailLayout(DEFAULT_RAIL_LAYOUT, key);
+  }
+});
+
+function railLayoutForCheck(key: string) {
+  return loadRailLayout(key);
+}
+
+test("agents section always boots collapsed even if localStorage stores collapsed.agents = false", () => {
+  store.clear();
+  const key = "sidebar.rail.layout.test-agents-boot";
+  store.set(
+    `harness.layout.${key}`,
+    JSON.stringify({ order: [], visible: {}, collapsed: { agents: false, projects: false, tasks: true } }),
+  );
+  const loaded = loadRailLayout(key);
+  assert.equal("agents" in loaded.collapsed, false);
+  assert.equal(loaded.collapsed.projects, false);
+  assert.equal(loaded.collapsed.tasks, true);
+  assert.equal(resolvedRailSections(key).find((s) => s.id === CORE_RAIL_SECTION_IDS.AGENTS)?.collapsed, true);
+
+  // Toggling in-session still expands while keeping boot behavior collapsed.
+  toggleRailSectionCollapsed(CORE_RAIL_SECTION_IDS.AGENTS, key);
+  assert.equal(resolvedRailSections(key).find((s) => s.id === CORE_RAIL_SECTION_IDS.AGENTS)?.collapsed, false);
+  assert.equal("agents" in loadRailLayout(key).collapsed, false);
+  setRailLayout(DEFAULT_RAIL_LAYOUT, key);
 });

@@ -3,20 +3,65 @@ import { callEngine } from "../../../../engine-client/src/client.ts";
 import { prosaDe } from "../../../../ui/src/Failure.tsx";
 import { t } from "../../../../ui/src/lib/i18n.ts";
 import type { ArbolEnTarea, Project, Source } from "../../../../ui/src/lib/model.ts";
-import type { Capabilities, DraftsStore, Machine, PanelsStore, TabsStore, TaskFilesStore, ThreadsStore } from "../../../../ui/src/lib/project-block-types.ts";
-import type { Space } from "../../../../ui/src/lib/spaces.ts";
-import type { Tab } from "../../../../ui/src/lib/tabs.ts";
+import type { ActiveViewStore, Capabilities, DraftsStore, Machine, TaskFilesStore, ThreadsStore, ViewerDrawerStore } from "../../../../ui/src/lib/project-block-types.ts";
 import type { WorkspaceStore } from "../screens/workspace-session.ts";
 import type { SessionRow } from "../screens/Sessions.tsx";
 import type { Etapa } from "../screens/TaskStage.tsx";
 import { createSessionMutationOpen } from "./session-mutations-open.ts";
 import type { DeleteTarget } from "./deleteTask.ts";
 
-export type SessionMutationsDeps = { abrirBorradorDeAgente: (enProyecto: string, name: string) => void; abrirSesion: (proyecto: string, id: string, activar?: string, propagateError?: boolean) => Promise<void>; activarPestana: (p: Tab) => Promise<void>; activeSpace: Accessor<Space | null>; arbolesDe: (project: string, session: string) => Promise<ArbolEnTarea[]>; archivosDeTarea: TaskFilesStore; capabilities: () => Capabilities; cerrarPestana: (id: string) => void; claveAbierta: () => string; contiene: (carpeta: string, absoluta: string) => boolean; contextConfirmed: Accessor<boolean>; deLaTarea: (id: string | null | undefined) => { headers: { "x-terminus-machine": string } } | undefined; draftBases: Accessor<Record<string, string>>; draftOptions: () => { headers: { "x-terminus-machine": string } } | undefined; drafts: DraftsStore; esDeCodigo: (kind: string) => boolean; filaDe: (id: string) => SessionRow | undefined; folder: Accessor<string | null>; irAlBlanco: (enProyecto?: string) => void; machineName: (id: string, local?: boolean) => string; machineOf: (id: string | null | undefined) => { headers: { "x-terminus-machine": string } } | undefined; machines: Accessor<Machine[]>; maquinaDeLaVentana: () => string; nuevaSesion: (enProyecto?: string) => void; olvidarPestana: (session: string) => void; opcionesDeLaTarea: (id: string | null | undefined, workspace: string | null | undefined) => { headers: Record<string, string> }; paneles: PanelsStore; pestanas: TabsStore; project: Accessor<string>; projectCatalog: { changed: () => Promise<unknown> }; projectList: Accessor<Project[]>; proyectoAbierto: Accessor<string | null>; readRevision: Accessor<number>; refreshSessions: (proyectos: string[]) => Promise<void>; retirarNaciendo?: (id: string) => void; senderTaskId: (machine: string, task: string) => string; sesiones: Accessor<Record<string, SessionRow[]>>; sessionId: Accessor<string | null>; setError: Setter<string | null>; setProject: Setter<string>; setProyectoAbierto: Setter<string | null>; setRetoques: Setter<Record<string, { cambio: Partial<SessionRow>; n: number }>>; setRunOn: (workspace: string | null, id: string | null) => void; setSesiones?: Setter<Record<string, SessionRow[]>>; setTaskSources: Setter<Source[] | null>; setTaskSourcesError: Setter<string | null>; soltarHilo: (session: string) => void; sources: Accessor<Source[]>; threads: ThreadsStore; ubicar: (arboles: readonly ArbolEnTarea[], absoluta: string) => { arbol: ArbolEnTarea; rel: string } | null; workspaceActivo: Accessor<string | null>; workspaceContext: WorkspaceStore; };
+export type SessionMutationsDeps = {
+  abrirBorradorDeAgente: (enProyecto: string, name: string) => void;
+  abrirSesion: (proyecto: string, id: string, propagateError?: boolean) => Promise<void>;
+  activeView: ActiveViewStore;
+  arbolesDe: (project: string, session: string) => Promise<ArbolEnTarea[]>;
+  archivosDeTarea: TaskFilesStore;
+  capabilities: () => Capabilities;
+  claveAbierta: () => string;
+  contextConfirmed: Accessor<boolean>;
+  contiene: (carpeta: string, absoluta: string) => boolean;
+  deLaTarea: (id: string | null | undefined) => { headers: { "x-terminus-machine": string } } | undefined;
+  draftOptions: () => { headers: { "x-terminus-machine": string } } | undefined;
+  drafts: DraftsStore;
+  esDeCodigo: (kind: string) => boolean;
+  filaDe: (id: string) => SessionRow | undefined;
+  folder: Accessor<string | null>;
+  irAlBlanco: (enProyecto?: string, agent?: string | null) => void;
+  llaveDeBorrador: (proyecto: string | undefined) => string;
+  machineName: (id: string, local?: boolean) => string;
+  machineOf: (id: string | null | undefined) => { headers: { "x-terminus-machine": string } } | undefined;
+  machines: Accessor<Machine[]>;
+  maquinaDeLaVentana: () => string;
+  nuevaSesion: (enProyecto?: string) => void;
+  olvidarTarea: (session: string) => void;
+  opcionesDeLaTarea: (id: string | null | undefined, workspace: string | null | undefined) => { headers: Record<string, string> };
+  project: Accessor<string>;
+  projectCatalog: { changed: () => Promise<unknown> };
+  projectList: Accessor<Project[]>;
+  proyectoAbierto: Accessor<string | null>;
+  readRevision: Accessor<number>;
+  refreshSessions: (proyectos: string[]) => Promise<void>;
+  retirarNaciendo?: (id: string) => void;
+  senderTaskId: (machine: string, task: string) => string;
+  sessionId: Accessor<string | null>;
+  setError: Setter<string | null>;
+  setRetoques: Setter<Record<string, { cambio: Partial<SessionRow>; n: number }>>;
+  setRunOn: (workspace: string | null, id: string | null) => void;
+  setSesiones?: Setter<Record<string, SessionRow[]>>;
+  setTaskSources: Setter<Source[] | null>;
+  setTaskSourcesError: Setter<string | null>;
+  soltarHilo: (session: string) => void;
+  sources: Accessor<Source[]>;
+  threads: ThreadsStore;
+  ubicar: (arboles: readonly ArbolEnTarea[], absoluta: string) => { arbol: ArbolEnTarea; rel: string } | null;
+  viewerDrawer: ViewerDrawerStore;
+  workspaceActivo: Accessor<string | null>;
+  workspaceContext: WorkspaceStore;
+};
 
 export function createSessionMutations(deps: SessionMutationsDeps) {
   const maquinaDeLaVentana = () => deps.maquinaDeLaVentana();
-  const { abrirBorradorDeAgente, abrirSesion, activarPestana, activeSpace, arbolesDe, archivosDeTarea, capabilities, cerrarPestana, claveAbierta, contiene, contextConfirmed, deLaTarea, draftBases, draftOptions, drafts, esDeCodigo, filaDe, folder, irAlBlanco, machineName, machineOf, machines, nuevaSesion, olvidarPestana, opcionesDeLaTarea, paneles, pestanas, project, projectCatalog, projectList, proyectoAbierto, readRevision, refreshSessions, retirarNaciendo, senderTaskId, sesiones, sessionId, setError, setProject, setProyectoAbierto, setRetoques, setRunOn, setSesiones, setTaskSources, setTaskSourcesError, soltarHilo, sources, threads, ubicar, workspaceActivo, workspaceContext, } = deps;
+  const { abrirBorradorDeAgente, abrirSesion, activeView, arbolesDe, archivosDeTarea, capabilities, claveAbierta, contiene, contextConfirmed, deLaTarea, draftOptions, drafts, esDeCodigo, filaDe, folder, irAlBlanco, llaveDeBorrador, machineName, machineOf, machines, nuevaSesion, olvidarTarea, opcionesDeLaTarea, project, projectCatalog, projectList, proyectoAbierto, readRevision, refreshSessions, retirarNaciendo, senderTaskId, sessionId, setError, setRetoques, setRunOn, setSesiones, setTaskSources, setTaskSourcesError, soltarHilo, sources, threads, ubicar, viewerDrawer, workspaceActivo, workspaceContext, } = deps;
 
   let ultimoRetoque = 0;
   const [deleteTarget, setDeleteTarget] = createSignal<DeleteTarget | null>(null);
@@ -46,15 +91,14 @@ export function createSessionMutations(deps: SessionMutationsDeps) {
     const idSet = new Set(ids);
     const projects = [...new Set(members.map(member => member.project))];
     const activeRemoved = ids.includes(sessionId() ?? "");
-    const tabIds = pestanas.open().filter(tab => ids.includes(tab.id) || ids.includes(tab.session)).map(tab => tab.id);
-    const neighbor = pestanas.closeMany(tabIds);
-    paneles.sync(pestanas.open().map(tab => tab.id));
+    activeView.forgetTasks(ids);
     for (const id of ids) {
       soltarHilo(id);
       drafts.drop(id);
-      olvidarPestana(id);
+      olvidarTarea(id);
       archivosDeTarea.forget(id);
       retirarNaciendo?.(id);
+      viewerDrawer.closeSession(id);
     }
     setSesiones?.((prev) => {
       let changed = false;
@@ -71,17 +115,15 @@ export function createSessionMutations(deps: SessionMutationsDeps) {
       return changed ? next : prev;
     });
     if (activeRemoved) {
-      if (!view && neighbor) void activarPestana(neighbor);
-      else { irAlBlanco(); setProyectoAbierto(view); }
+      if (view) activeView.openFolder(view);
+      else irAlBlanco();
     }
     void refreshSessions(projects);
   }
 
   function dirtyTaskFiles(id: string): string[] {
-    const tabIds = pestanas.open().filter(tab => tab.id === id || tab.session === id).map(tab => tab.id);
-    const tabs = pestanas.dirtyTabsToClose(tabIds).map(tab => tab.ruta);
     const panel = archivosDeTarea.panel(id);
-    return [...new Set([...tabs, ...panel.tabs.filter(tab => panel.dirty.includes(tab.id)).map(tab => tab.path)])];
+    return [...new Set(panel.tabs.filter(tab => panel.dirty.includes(tab.id)).map(tab => tab.path))];
   }
 
   /**
@@ -92,8 +134,7 @@ export function createSessionMutations(deps: SessionMutationsDeps) {
   async function moverSesion(de: string, id: string, a: string) {
     try {
       await callEngine("move_session", { project: de, id, to: a }, deLaTarea(id));
-      if (id === sessionId()) setProject(a);
-      pestanas.moveToProject(id, a);
+      activeView.moveTask(id, a);
       void refreshSessions([de, a]);
       await projectCatalog.changed();
     } catch (e) {
@@ -245,7 +286,7 @@ export function createSessionMutations(deps: SessionMutationsDeps) {
   const head = { deleteTarget, setDeleteTarget, setDeletingEditors, editorDeletionLocked, deleteTask, deletedTaskMembers, dirtyTaskFiles, moverSesion, etaparSesion, fijarSesion, renombrarSesion, adjuntarFuente, quitarFuente, taskMaterialOptions, materialTarget, };
 
 
-  const open = createSessionMutationOpen({ abrirBorradorDeAgente, abrirSesion, activeSpace, adjuntarFuente, arbolesDe, archivosDeTarea, cerrarPestana, claveAbierta, contiene, deLaTarea, draftBases, drafts, esDeCodigo, filaDe, folder, machineOf, maquinaDeLaVentana, materialTarget, nuevaSesion, paneles, pestanas, project, projectList, quitarFuente, sesiones, sessionId, setError, setProyectoAbierto, setRunOn, taskMaterialOptions, ubicar, workspaceActivo, });
+  const open = createSessionMutationOpen({ abrirBorradorDeAgente, abrirSesion, adjuntarFuente, arbolesDe, archivosDeTarea, contiene, deLaTarea, drafts, esDeCodigo, filaDe, folder, llaveDeBorrador, machineOf, maquinaDeLaVentana, materialTarget, nuevaSesion, project, quitarFuente, sessionId, setError, setRunOn, taskMaterialOptions, ubicar, viewerDrawer, workspaceActivo });
 
 
   return { ...head, ...open };

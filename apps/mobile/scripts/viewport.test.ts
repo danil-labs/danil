@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { pinToVisibleArea } from "../src/lib/viewport.web.ts";
+import { pinToVisibleArea } from "../src/lib/viewport.ts";
 
 test("la cabecera sigue el área visible al abrir, desplazar y cerrar el teclado", () => {
   const viewport = Object.assign(new EventTarget(), { height: 800, pageTop: 0 });

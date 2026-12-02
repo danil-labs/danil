@@ -4,9 +4,9 @@ import { mediaKindOf } from "@terminus/protocol";
 /**
  * Cómo se ve un archivo en el visor del teléfono, por su nombre. El motor dice
  * después si los bytes alcanzan (`tree_show`: `text`, `image`, `pdf`, `binary`).
- * `typst`, `markdown` y `html` tienen dos lados, código y vista, como en la web.
+ * `markdown` y `html` tienen dos lados, código y vista, como en la web.
  */
-export type FileKind = "image" | "pdf" | "typst" | "markdown" | "html" | "table" | "video" | "audio" | "office" | "text";
+export type FileKind = "image" | "pdf" | "markdown" | "html" | "table" | "video" | "audio" | "office" | "text";
 
 const IMAGE = ["png", "jpg", "jpeg", "gif", "webp", "svg", "ico", "bmp", "avif", "heic"];
 const OFFICE = ["doc", "docx", "xls", "xlsx", "ppt", "pptx", "odt", "ods", "odp", "rtf"];
@@ -23,7 +23,6 @@ export function fileKindOf(path: string): FileKind {
   if (media) return media;
   if (IMAGE.includes(ext)) return "image";
   if (ext === "pdf") return "pdf";
-  if (ext === "typ") return "typst";
   if (ext === "md" || ext === "markdown") return "markdown";
   if (ext === "html" || ext === "htm") return "html";
   if (delimiterFor(path)) return "table";
@@ -32,4 +31,4 @@ export function fileKindOf(path: string): FileKind {
 }
 
 /** Los que se miran de dos formas: el código y lo que el código pinta. */
-export const hasTwoSides = (kind: FileKind) => kind === "typst" || kind === "markdown" || kind === "html";
+export const hasTwoSides = (kind: FileKind) => kind === "markdown" || kind === "html";

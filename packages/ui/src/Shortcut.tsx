@@ -1,11 +1,12 @@
 import { splitProps } from "solid-js";
 import { ariaDeAtajo, textoDeAtajo, type AccionDeAtajo } from "./lib/shortcuts";
+import { cn } from "./lib/utils";
 import { Button, type ButtonProps } from "./Button";
 import { RETARDO_TOOLTIP, TooltipContent, TooltipRoot, TooltipTrigger } from "./Tooltip";
 
-export function TeclaDeAtajo(props: { accion: AccionDeAtajo }) {
+export function TeclaDeAtajo(props: { accion: AccionDeAtajo; class?: string }) {
   return (
-    <kbd class="shrink-0 rounded border border-current/20 px-1 font-mono text-xs font-normal">
+    <kbd class={cn("shrink-0 rounded border border-current/20 px-1 font-mono text-xs font-normal", props.class)}>
       {textoDeAtajo(props.accion)}
     </kbd>
   );

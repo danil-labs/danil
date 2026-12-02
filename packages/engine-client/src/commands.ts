@@ -58,11 +58,13 @@ export const APP_READS = [
   // Un visual que no cabe de una vez: por partes de 512 KiB, con sus imágenes incrustadas.
   "chat_visual_part",
   // El visor de archivos: los bytes de un video, un audio o una descarga por partes
-  // (`tree_parts_v1`), el PDF de un Office y el de un documento Typst, que se
-  // exporta a `dist/` dentro de la copia de la tarea, como el Exportar de la ventana.
+  // (`tree_parts_v1`) y el PDF de un Office.
   "tree_read_part",
+  // Lo que el chat nombra fuera de los árboles (una ruta suelta o un adjunto `entradas/…`), por partes
+  // para Descargar (`chat_file_parts_v1`); el motor revalida que sea de la tarea.
+  "file_read_part",
+  "attachment_read_part",
   "tree_office_preview",
-  "tree_typst_export",
   "preview_file",
   "attachment_preview",
   // Carpeta nueva y clonar en la máquina: dónde quedan y cómo va un clon.
@@ -73,12 +75,13 @@ export const APP_READS = [
   "work_key",
   // El PR de cada tarea en su tarjeta: git por carpeta, primero las tareas visibles.
   "list_session_git",
-  // La UI nueva (`APP_FEATURES`): Mantener despierta, los puertos abiertos y las
+  // La UI nueva (`APP_FEATURES`): Mantener despierta y las
   // archivadas de todas las carpetas. Un motor anterior que no las conoce apaga
   // solo esa función (`isUnknownCommand`).
   "keep_awake_status",
-  "list_ports",
   "archived_tasks",
+  // Los túneles de puertos (`port_tunnel_v1`): abrir desde el teléfono un `localhost` de la máquina de la tarea.
+  "port_tunnel_list",
 ] as const;
 
 export const APP_ACTIONS = [
@@ -163,6 +166,13 @@ export const APP_ACTIONS = [
   "delete_space",
   // Mantener despierta la máquina de la tarea: Siempre (`on`), Con agentes (`agent`) o Apagado (`off`).
   "set_keep_awake",
+  // Proyectos del workspace (`workspace_projects_v1`): materializar, actualizar o archivar en la máquina.
+  "create_workspace_project",
+  "update_workspace_project",
+  "delete_workspace_project",
+  // Abrir y cerrar el túnel de un puerto (`port_tunnel_v1`); el motor revalida que sea de la tarea.
+  "port_tunnel_open",
+  "port_tunnel_close",
 ] as const;
 
 export const APP_COMMANDS: readonly AppCommand[] = [...APP_READS, ...APP_ACTIONS];
@@ -185,7 +195,7 @@ export function isAppAction(command: string): boolean {
 export const APP_FEATURES = {
   spaces: ["list_spaces", "create_space", "rename_space", "space_delete_preview", "delete_space"],
   keep_awake: ["keep_awake_status", "set_keep_awake"],
-  ports: ["list_ports"],
+  port_tunnels: ["port_tunnel_list", "port_tunnel_open", "port_tunnel_close"],
   archived: ["archived_tasks"],
 } as const satisfies Record<string, readonly AppCommand[]>;
 

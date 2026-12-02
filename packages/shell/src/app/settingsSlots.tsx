@@ -5,6 +5,7 @@ import type { PiezasDeAjustes } from "../../../features/settings/src/model/featu
 import type { SesionesDeAjustes } from "../../../features/settings/src/model/sessions-port";
 import { accountReturn, MoveWorkspaceDialog, noteWebAccountMode, sessionRailState, usesGroupAccounts } from "../shell";
 import { organizationLogo } from "../shell/organization-logo";
+import { resolveActivePlatformContext } from "../shell/session-groups";
 import { MarcaDeWorkspace } from "../shell/WorkspaceMarks";
 import { AgentAvatar } from "../../../features/projects/src/screens/AgentAvatar";
 import NewAgent from "../../../features/projects/src/screens/NewAgent";
@@ -41,6 +42,7 @@ const sesionesDeAjustes: SesionesDeAjustes = {
   MoveWorkspaceDialog,
   MarcaDeWorkspace,
   organizationLogo,
+  resolvePlatformContext: resolveActivePlatformContext,
 };
 
 /** Configuración con sus máquinas: viaja en el mismo chunk perezoso que la pantalla. */

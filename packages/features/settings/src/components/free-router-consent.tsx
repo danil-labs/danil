@@ -6,12 +6,51 @@ import { acceptedFreeModelPolicy, freeModelPolicyAvailable, freeModelScope, same
 import { loadFreeModelPolicy } from "../../../../session/src/free-model-policy-load.ts";
 import type { Consentimiento } from "../../../../ui/src/lib/freeRouterConsent.ts";
 import { prosaDe } from "../../../../ui/src/Failure";
-import { activatePlatform, isPlatformPolicy, needsPlatform, withdrawPlatform } from "../queries/free-router-session.ts";
+import { activatePlatform, isPlatformPolicy, needsPlatform, syncPlatformFreeRouter, withdrawPlatform } from "../queries/free-router-session.ts";
 
 const cargarDialogo = () => import("./FreeRouterConsentDialog");
 const DialogoDeConsentimiento = lazy(cargarDialogo);
 const INTENTOS = 3;
 const ESPERA_MS = 1000;
+
+/** Extrae el código cerrado de un rechazo del cliente de plataforma. */
+export function platformRefusalCode(error: unknown): string | null {
+  if (typeof error === "string" && error) return error;
+  if (error && typeof error === "object" && typeof (error as { code?: unknown }).code === "string") {
+    return (error as { code: string }).code;
+  }
+  return null;
+}
+
+/** Traduce un rechazo cerrado de la plataforma sin convertir fallos transitorios o de permiso en «motor sin Router». */
+export function platformErrorMessage(error: unknown): string {
+  switch (platformRefusalCode(error)) {
+    case "policy_changed":
+    case "revision_conflict":
+    case "engine_workspace_mismatch":
+      return t("settings.accounts.free.policy_changed");
+    case "rate_limited":
+      return t("danil.error.rate_limited");
+    case "temporarily_unavailable":
+    case "unavailable":
+    case "binding_proof_invalid":
+    case "binding_required":
+    case "assignment_conflict":
+      return t("danil.error.unavailable");
+    case "no_session":
+    case "not_connected":
+      return t("danil.error.not_connected");
+    case "no_access":
+      return t("danil.error.workspace_not_found");
+    case "not_offered":
+      return t("danil.error.unsupported");
+    case "consent_required":
+    case "consent_revoked":
+      return t("settings.accounts.free.error_save");
+    default:
+      return t("settings.accounts.free.unavailable");
+  }
+}
 
 /** El motor con consentimiento central publica `acceptance_ref` tras un refresco en segundo plano. */
 async function politicaConReintento(): Promise<FreeModelPolicy | null> {
@@ -22,12 +61,6 @@ async function politicaConReintento(): Promise<FreeModelPolicy | null> {
   }
 }
 
-/**
- * Lo que hay que aceptar antes de activar, y a qué versión de texto. Los dos
- * llegan juntos con la política del workspace: quien cambie la
- * frase tiene el número al lado, y un guarda en Rust falla si el texto se
- * mueve sin que la versión suba.
- */
 export type { Consentimiento };
 
 /** El consentimiento de Router IA gratis: lo comparten Configuración y el selector de modelos. */
@@ -36,12 +69,18 @@ export function createFreeRouterConsent(opts: { agente: () => string; despues?: 
   onCleanup(() => { catalogGeneration++; });
   const [routeAvailable, setRouteAvailable] = createSignal<boolean | null>(null);
   const [aceptado, setAceptado] = createSignal(false);
+  const [platformOffered, setPlatformOffered] = createSignal(true);
   const [guardando, setGuardando] = createSignal(false);
   const [fallo, setFallo] = createSignal<string | null>(null);
   const [texto, setTexto] = createSignal<Consentimiento | null>(null);
   const [cargado, setCargado] = createSignal(false);
   const [preguntando, setPreguntando] = createSignal(false);
   const [leyendo, setLeyendo] = createSignal(false);
+
+  const disponible = () => {
+    const policy = texto()?.policy;
+    return !!policy && (policy.enabled || (isPlatformPolicy(policy) && platformOffered()));
+  };
 
   async function refreshRoute(policy: FreeModelPolicy) {
     const generation = ++catalogGeneration;
@@ -56,8 +95,27 @@ export function createFreeRouterConsent(opts: { agente: () => string; despues?: 
       const policy = await loadFreeModelPolicy(undefined, true);
       if (generation !== catalogGeneration) return;
       setTexto(policy ? { lineas: policy.lines, version: policy.version, policy } : null);
+      setPlatformOffered(true);
       setAceptado(!!policy?.accepted);
       setCargado(true);
+      if (policy && isPlatformPolicy(policy)) {
+        const wasAccepted = policy.accepted;
+        const synced = await syncPlatformFreeRouter(policy);
+        if (generation !== catalogGeneration) return;
+        if (synced === "accepted") {
+          setPlatformOffered(true);
+          setAceptado(true);
+          await refreshRoute(policy);
+          if (!wasAccepted) window.dispatchEvent(new CustomEvent("harness:consentimiento"));
+          return;
+        }
+        if (synced === "not_offered") {
+          setPlatformOffered(false);
+        } else if (synced === "unconsented") {
+          setPlatformOffered(true);
+          setAceptado(false);
+        }
+      }
       if (policy) void refreshRoute(policy);
     } catch {
       // Sin política legible se trata como motor sin Router.
@@ -75,7 +133,9 @@ export function createFreeRouterConsent(opts: { agente: () => string; despues?: 
       // En un workspace de plataforma no hay oferta local: el texto se lee sin referencia y decide `workspaces`.
       const shown = texto()?.policy;
       const policy = shown && isPlatformPolicy(shown) ? shown : await politicaConReintento();
-      if (!freeModelPolicyAvailable(policy)) throw new Error(t("settings.accounts.free.unavailable"));
+      if (!freeModelPolicyAvailable(policy) || (policy && isPlatformPolicy(policy) && !platformOffered())) {
+        throw new Error(platformOffered() ? t("settings.accounts.free.unavailable") : t("danil.error.unsupported"));
+      }
       setTexto({ lineas: policy!.lines, version: policy!.version, policy: policy! });
     } catch (e) {
       // Sin texto vigente el diálogo no ofrece aceptar; el error queda dentro.
@@ -141,9 +201,11 @@ export function createFreeRouterConsent(opts: { agente: () => string; despues?: 
     try {
       if (valor) await activatePlatform(policy);
       else await withdrawPlatform(policy);
-    } catch {
-      throw new Error(t("settings.accounts.free.unavailable"));
+    } catch (e) {
+      if (platformRefusalCode(e) === "not_offered") setPlatformOffered(false);
+      throw new Error(platformErrorMessage(e));
     }
+    setPlatformOffered(true);
     setAceptado(valor);
     await refreshRoute(policy);
     setPreguntando(false);
@@ -166,5 +228,5 @@ export function createFreeRouterConsent(opts: { agente: () => string; despues?: 
     </Show>
   );
 
-  return { routeAvailable, aceptado, guardando, fallo, texto, cargado, preguntando, cargar, preguntar, cambiar, dialogo };
+  return { routeAvailable, aceptado, platformOffered, disponible, guardando, fallo, texto, cargado, preguntando, cargar, preguntar, cambiar, dialogo };
 }

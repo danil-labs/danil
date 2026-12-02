@@ -184,7 +184,7 @@ test("una lista de turnos guardada no deja en cola los mensajes a una VM apagada
 
 test("un motor anterior que no conoce un comando de la UI nueva: error claro, se oculta esa función y la máquina sigue", async () => {
   FakeSocket.replies.set("cmp_vm", ({ command }) => {
-    if (command === "list_ports") return { error: { code: "command", detail: "list_ports" } };
+    if (command === "archived_tasks") return { error: { code: "command", detail: "archived_tasks" } };
     if (command === "set_keep_awake") return { error: { code: "command_failed", detail: { what: { clave: "shell.service.command" }, detail: "set_keep_awake" } } };
     if (command === "keep_awake_status") return { value: { mode: "agent", active: false, supported: true } };
     if (command === "list_projects") return { value: [] };
@@ -195,9 +195,9 @@ test("un motor anterior que no conoce un comando de la UI nueva: error claro, se
   const vm = byId("cmp_vm");
   let changes = 0;
   vm.onChange(() => changes++);
-  assert.equal(vm.available?.("ports"), "unknown");
-  await assert.rejects(vm.call("list_ports", "w1", {}), (e: HostError) => e.code === "command_unsupported" && e.detail === "list_ports");
-  assert.equal(vm.available?.("ports"), "no");
+  assert.equal(vm.available?.("archived"), "unknown");
+  await assert.rejects(vm.call("archived_tasks", "w1", {}), (e: HostError) => e.code === "command_unsupported" && e.detail === "archived_tasks");
+  assert.equal(vm.available?.("archived"), "no");
   assert.ok(changes > 0, "la UI se entera y la oculta");
   assert.deepEqual((await vm.call("keep_awake_status", "w1", {})).value, { mode: "agent", active: false, supported: true });
   assert.equal(vm.available?.("keep_awake"), "yes");
@@ -208,10 +208,10 @@ test("un motor anterior que no conoce un comando de la UI nueva: error claro, se
   machines.close();
 });
 
-test("crear, renombrar y eliminar espacios y cambiar Mantener despierta encienden antes la VM; leer puertos o archivadas no", async () => {
+test("cambiar Mantener despierta enciende antes la VM; leer Keep awake o archivadas no", async () => {
   const woken: string[] = [];
   FakeSocket.replies.set("cmp_vm", ({ command, args }) => {
-    if (command === "create_space") return { value: { id: "s9", name: args.name, folders: [] } };
+    if (command === "set_keep_awake") return { value: { mode: args.mode, active: args.mode === "on", supported: true } };
     return { error: { code: "machine_off" } };
   });
   const { machines, byId } = await start([VM], {
@@ -223,12 +223,12 @@ test("crear, renombrar y eliminar espacios y cambiar Mantener despierta enciende
   });
   socketOf("cmp_vm").open("offline");
   const vm = byId("cmp_vm");
-  await assert.rejects(vm.call("list_ports", "w1", {}), (e: HostError) => e.code === "machine_off");
+  await assert.rejects(vm.call("keep_awake_status", "w1", {}), (e: HostError) => e.code === "machine_off");
   await assert.rejects(vm.call("archived_tasks", "w1", {}), (e: HostError) => e.code === "machine_off");
   assert.deepEqual(woken, [], "leer no enciende");
-  assert.equal(vm.available?.("ports"), "unknown", "apagada no dice si lo conoce");
-  const made = await vm.call<{ id: string }>("create_space", "w1", { name: "Pagos" });
-  assert.equal(made.value.id, "s9");
+  assert.equal(vm.available?.("keep_awake"), "unknown", "apagada no dice si lo conoce");
+  const updated = await vm.call<{ mode: string }>("set_keep_awake", "w1", { mode: "on" });
+  assert.equal(updated.value.mode, "on");
   assert.deepEqual(woken, ["cmp_vm"]);
   machines.close();
 });

@@ -11,7 +11,7 @@ import { edgeControlPlane, relayOriginsOf } from "./edge";
 import { contextFor } from "./edge-sessions";
 import { type EdgeSession, type EdgeSessionState, edgeSession } from "./edgeSession";
 
-/** Marca de «salió a propósito»: la entrada no vuelve a abrir WorkOS sola (`signin.web.tsx`). */
+/** Marca de «salió a propósito»: la entrada no vuelve a abrir WorkOS sola (`signin.tsx`). */
 export const SIGNED_OUT = "terminus.web.signed-out";
 
 export function EdgeAccountProvider({ children, context: Provided, deployment }: { children: ReactNode; context: Context<Account | null>; deployment: EdgeDeployment }) {

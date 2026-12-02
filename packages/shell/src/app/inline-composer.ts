@@ -18,7 +18,6 @@ export type InlineComposerDeps = {
   drafts: ReturnType<typeof createDeskStrip>["drafts"];
   effort: Accessor<string>;
   enviar: ReturnType<typeof createSend>["enviar"];
-  escritorio: Accessor<string | null>;
   filaDe: (id: string) => SessionRow | undefined;
   handoff: ReturnType<typeof createThreadStream>["handoff"];
   hilos: ReturnType<typeof createDeskStrip>["hilos"];
@@ -42,7 +41,7 @@ export function createInlineComposer(
 ) {
   const {
     agent, configDeLaSesion, conversationScope, drafts, effort, enviar,
-    escritorio, filaDe, handoff, hilos, loadThread, marcarQuieta, model, modo, reponerGates,
+    filaDe, handoff, hilos, loadThread, marcarQuieta, model, modo, reponerGates,
     vivas, workspaceContext,
   } = deps;
 
@@ -136,7 +135,6 @@ export function createInlineComposer(
           effort: inlineEffort() || null,
           permission_mode: inlineModo() || null,
           attachments,
-          space: escritorio(),
         },
         undefined,
         { project: projectId, session: id },
@@ -160,7 +158,6 @@ export function createInlineComposer(
         effort: inlineEffort() || null,
         permission_mode: inlineModo() || null,
         attachments: [],
-        space: escritorio(),
       },
       undefined,
       { project: projectId, session: id },

@@ -596,15 +596,11 @@ cliente deja de abrir una conexión TCP por petición:
 Sin la marca, la ventana sondea `service events` cada 250 ms y abre las tareas
 con `load_session`, como antes; Configuración sondea así siempre.
 
-## Live Typst view
+## Window functions of the contract
 
-The window serves the seven window functions of the contract: `site_open_local`,
-`site_zoom` and the `typst_live_*` family (`src-tauri/src/extracted/typst_live.rs`).
-For each task tree the window runs one `tinymist lsp` and shows its preview as a
-native site limited to `127.0.0.1:<port>`. The engine resolves the folder, the
-main file and the binary (`tree_typst_target`); the window never starts
-Tinymist with a path from the webview. On Windows a Job Object kills the
-Tinymist processes if the window dies.
+The window serves two window functions of the contract: `site_open_local` and
+`site_zoom`. The contract still lists the `typst_live_*` family, but Typst was
+removed from the window and nothing serves or calls it.
 
 ## Updating on Windows
 
@@ -674,10 +670,6 @@ those systems.
 - The engine is pinned for the three desktop platforms and bundled on all of
   them. The published installers were tried on Windows 11, macOS 15.8 (Apple
   silicon) and Linux, updating from 0.2.74 with real data (#60).
-- The engine still installs, updates and removes the Typst plugin, while the
-  window runs its Tinymist. Settings stops every live view before touching the
-  plugin (`typst_live_stop`); moving the plugin into the window is planned in
-  seldon-host.
 
 ## Handler policy and durable decisions
 

@@ -6,7 +6,6 @@ import LogIn from "lucide-solid/icons/log-in";
 import Plus from "lucide-solid/icons/plus";
 import Trash2 from "lucide-solid/icons/trash-2";
 import { type Component, createEffect, createSignal, For, onCleanup, Show } from "solid-js";
-import { Dynamic } from "solid-js/web";
 import { capabilities } from "../../../host/src/platform";
 import { t } from "../../../ui/src/lib/i18n";
 import { cn } from "../../../ui/src/lib/utils";
@@ -90,7 +89,6 @@ export default function AddWorkspaceMenu(props: {
         class="relative mt-1 grid size-8 shrink-0 place-items-center rounded-md border border-dashed border-neutral-500 text-neutral-500 outline-none hover:bg-neutral-200 hover:text-neutral-950 focus-visible:bg-neutral-200"
         aria-label={label()} title={label()}>
         <Plus size={16} aria-hidden="true" />
-        <Show when={waiting()}>{(s) => <Dynamic component={props.badge} state={s()} class="absolute -top-1 -right-1" />}</Show>
       </PopoverTrigger>
       <PopoverContent role="menu" class={step() !== "menu" && picker ? "w-76 p-0" : "w-64 p-1"} onKeyDown={menuArrows}>
         <Show when={step() === "menu"} fallback={picker

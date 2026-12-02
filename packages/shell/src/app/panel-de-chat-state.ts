@@ -6,6 +6,7 @@ import { type AgentProfile, type HandlerStatus } from "../../../ui/src/lib/model
 import { type SenderTask } from "../../../ui/src/lib/recipients";
 import { esProvisional } from "../../../ui/src/lib/taskDraft";
 import { type TaskFiles } from "../../../ui/src/lib/taskFiles.ts";
+import { type ActiveViewStore } from "../../../ui/src/lib/activeView.ts";
 import { callShellEngine } from "../../../session/src/shell-queries.ts";
 import { conservar } from "../../../session/src/sessionRefresh";
 import { type Encolado } from "../../../ui/src/lib/queue.ts";
@@ -17,7 +18,7 @@ import { mensajesDelHilo } from "../../../features/chat/src/model/transcript";
 import { type Msg } from "../../../features/chat/src/screens/Chat";
 import { type PermissionRequest, type VistaDeLaConversacion } from "../../../features/chat/src/screens/Chat.tsx";
 import { delegatedDescendants, type DelegatedListProps, type DelegatedPanelModel } from "../../../features/projects/src/screens/DelegatedTasks";
-import { type createCloneFolder, type createDeskStrip, type createNewTask, type createSessionMutations, type createWorkspaceSession } from "../../../features/projects/src";
+import { type createCloneFolder, type createDeskStrip, type createSessionMutations, type createWorkspaceSession } from "../../../features/projects/src";
 import { type createTaskWork } from "../../../features/projects/src/screens/TaskHistory";
 import { type HandlerTarget } from "../../../features/projects/src/screens/HandlerPolicy";
 import { type Preview } from "../../../ui/src/lib/preview.ts";
@@ -27,14 +28,63 @@ import { createEffect, createMemo, createResource, createSignal, onCleanup, type
 
 
 /** Lo que el bloque usaba del cuerpo de App. */
-export type PanelDeChatStateDeps = { DEFAULT_PROFILE: AgentProfile; abrirSesion: (proyecto: string, id: string, activar?: string, propagateError?: boolean) => Promise<void>; almacenDePreguntas: (session: () => string | null) => AlmacenDePreguntas; archivosDeTarea: TaskFiles; attention: ReturnType<typeof createWorkspaceSession>["attention"]; carpetaDelProyecto: () => string | null; cola: Accessor<Encolado[]>; colaDe: Accessor<string | null>; composerProjects: ReturnType<typeof createWorkspaceSession>["composerProjects"]; createTaskWork: typeof createTaskWork; deLaTarea: (id: string | null | undefined) => { headers: { "x-terminus-machine": string; }; } | undefined; deleteTask: (project: string, id: string, members?: number) => void; esChatDeAgente: (s: { chat_de_agente?: boolean; }) => boolean; esperando: ReturnType<typeof createCloneFolder>["esperando"]; etaparSesion: ReturnType<typeof createSessionMutations>["etaparSesion"]; fijarSesion: (proyecto: string, id: string, pinned: boolean) => Promise<void>; filaDe: (id: string) => SessionRow | undefined; fondoDelAgente: ReturnType<typeof createWorkspaceSession>["fondoDelAgente"]; hablandoCon: ReturnType<typeof createWorkspaceSession>["hablandoCon"]; hablarConEncargado: (enProyecto: string, name: string) => void; hilos: ReturnType<typeof createDeskStrip>["hilos"]; lecturas: Map<string, Lectura>; llaveDeBorrador: (proyecto: string | undefined) => string; machineOf: (id: string | null | undefined) => { headers: { "x-terminus-machine": string; }; } | undefined; moverSesion: (de: string, id: string, a: string) => Promise<void>; opcionesDeLaTarea: (id: string | null | undefined, workspace: string | null | undefined) => { headers: { [k: string]: string; }; }; origenes: ReturnType<typeof createDeskStrip>["origenes"]; permissions: Accessor<PermissionRequest[]>; preguntadas: ReturnType<typeof createCloneFolder>["preguntadas"]; project: ReturnType<typeof createWorkspaceSession>["project"]; projectList: ReturnType<typeof createWorkspaceSession>["projectList"]; renombrarSesion: (proyecto: string, id: string, title: string) => Promise<boolean>; requestedProfile: ReturnType<typeof createNewTask>["requestedProfile"]; senderTaskId: (machine: string, task: string) => string; sesiones: ReturnType<typeof createWorkspaceSession>["sesiones"]; sesionesConEstado: () => { [k: string]: SessionRow[]; }; sessionId: ReturnType<typeof createWorkspaceSession>["sessionId"]; setDelegatedPanels: Setter<Map<string, () => DelegatedPanelModel>>; setFondoDelAgente: ReturnType<typeof createWorkspaceSession>["setFondoDelAgente"]; setRequestedProfile: ReturnType<typeof createNewTask>["setRequestedProfile"]; situacionDeTraspaso: (id: string) => { session: string | null; running: boolean; announced: boolean | null; state: HandoverState; }; tareaDelRiel: (id: string) => SenderTask | null; vistaDe: (session: string) => VistaDeLaConversacion; vivas: Accessor<string[]>; watchHandlerStatus: (selectedHandler: () => { project: string; name: string; } | null) => () => HandlerStatus; watchProfiles: (project: string, machine?: string | null) => () => Record<string, AgentProfile>; draftMachine: () => string | null; rememberedRunOn: (workspace: string | null) => string | null; workspaceActivo: ReturnType<typeof createWorkspaceSession>["workspaceActivo"] };
+export type PanelDeChatStateDeps = {
+  abrirSesion: (proyecto: string, id: string, propagateError?: boolean) => Promise<void>;
+  activeView: ActiveViewStore;
+  almacenDePreguntas: (session: () => string | null) => AlmacenDePreguntas;
+  archivosDeTarea: TaskFiles;
+  attention: ReturnType<typeof createWorkspaceSession>["attention"];
+  carpetaDelProyecto: () => string | null;
+  cola: Accessor<Encolado[]>;
+  colaDe: Accessor<string | null>;
+  composerProjects: ReturnType<typeof createWorkspaceSession>["composerProjects"];
+  createTaskWork: typeof createTaskWork;
+  DEFAULT_PROFILE: AgentProfile;
+  deLaTarea: (id: string | null | undefined) => { headers: { "x-terminus-machine": string; }; } | undefined;
+  deleteTask: (project: string, id: string, members?: number) => void;
+  draftMachine: () => string | null;
+  esChatDeAgente: (s: { chat_de_agente?: boolean; }) => boolean;
+  esperando: ReturnType<typeof createCloneFolder>["esperando"];
+  etaparSesion: ReturnType<typeof createSessionMutations>["etaparSesion"];
+  fijarSesion: (proyecto: string, id: string, pinned: boolean) => Promise<void>;
+  filaDe: (id: string) => SessionRow | undefined;
+  fondoDelAgente: ReturnType<typeof createWorkspaceSession>["fondoDelAgente"];
+  hablandoCon: ReturnType<typeof createWorkspaceSession>["hablandoCon"];
+  hablarConEncargado: (enProyecto: string, name: string) => void;
+  hilos: ReturnType<typeof createDeskStrip>["hilos"];
+  lecturas: Map<string, Lectura>;
+  llaveDeBorrador: (proyecto: string | undefined) => string;
+  machineOf: (id: string | null | undefined) => { headers: { "x-terminus-machine": string; }; } | undefined;
+  moverSesion: (de: string, id: string, a: string) => Promise<void>;
+  opcionesDeLaTarea: (id: string | null | undefined, workspace: string | null | undefined) => { headers: { [k: string]: string; }; };
+  origenes: ReturnType<typeof createDeskStrip>["origenes"];
+  permissions: Accessor<PermissionRequest[]>;
+  preguntadas: ReturnType<typeof createCloneFolder>["preguntadas"];
+  project: ReturnType<typeof createWorkspaceSession>["project"];
+  projectList: ReturnType<typeof createWorkspaceSession>["projectList"];
+  rememberedRunOn: (workspace: string | null) => string | null;
+  renombrarSesion: (proyecto: string, id: string, title: string) => Promise<boolean>;
+  senderTaskId: (machine: string, task: string) => string;
+  sesiones: ReturnType<typeof createWorkspaceSession>["sesiones"];
+  sesionesConEstado: () => { [k: string]: SessionRow[]; };
+  sessionId: ReturnType<typeof createWorkspaceSession>["sessionId"];
+  setDelegatedPanels: Setter<Map<string, () => DelegatedPanelModel>>;
+  setFondoDelAgente: ReturnType<typeof createWorkspaceSession>["setFondoDelAgente"];
+  situacionDeTraspaso: (id: string) => { session: string | null; running: boolean; announced: boolean | null; state: HandoverState; };
+  tareaDelRiel: (id: string) => SenderTask | null;
+  vistaDe: (session: string) => VistaDeLaConversacion;
+  vivas: Accessor<string[]>;
+  watchHandlerStatus: (selectedHandler: () => { project: string; name: string; } | null) => () => HandlerStatus;
+  watchProfiles: (project: string, machine?: string | null) => () => Record<string, AgentProfile>;
+  workspaceActivo: ReturnType<typeof createWorkspaceSession>["workspaceActivo"];
+};
 
 /** Movido tal cual de packages/shell/src/app/App.tsx (líneas 191–466, tarea 2.5). Lo que usaba del cuerpo de App llega por `deps`. */
 export function createPanelDeChatState(deps: PanelDeChatStateDeps) {
   // El repo `.agents/` del workspace en la cuenta: el ícono que declara cada `agent.json`, aunque no haya
   // máquina. Es el de la ventana: lo lee `windowAgentIcon` aquí y en projects (su puerto).
   createWorkspaceAgentsCatalog(() => deps.workspaceActivo(), { window: true });
-  const { draftMachine, rememberedRunOn, DEFAULT_PROFILE, abrirSesion, almacenDePreguntas, archivosDeTarea, attention, carpetaDelProyecto, cola, colaDe, composerProjects, createTaskWork, deLaTarea, deleteTask, esChatDeAgente, esperando, etaparSesion, fijarSesion, filaDe, fondoDelAgente, hablandoCon, hablarConEncargado, hilos, lecturas, llaveDeBorrador, machineOf, moverSesion, opcionesDeLaTarea, origenes, permissions, preguntadas, project, projectList, renombrarSesion, requestedProfile, senderTaskId, sesiones, sesionesConEstado, sessionId, setDelegatedPanels, setFondoDelAgente, setRequestedProfile, situacionDeTraspaso, tareaDelRiel, vistaDe, vivas, watchHandlerStatus, watchProfiles, workspaceActivo } = deps;
+  const { activeView, draftMachine, rememberedRunOn, DEFAULT_PROFILE, abrirSesion, almacenDePreguntas, archivosDeTarea, attention, carpetaDelProyecto, cola, colaDe, composerProjects, createTaskWork, deLaTarea, deleteTask, esChatDeAgente, esperando, etaparSesion, fijarSesion, filaDe, fondoDelAgente, hablandoCon, hablarConEncargado, hilos, lecturas, llaveDeBorrador, machineOf, moverSesion, opcionesDeLaTarea, origenes, permissions, preguntadas, project, projectList, renombrarSesion, senderTaskId, sesiones, sesionesConEstado, sessionId, setDelegatedPanels, setFondoDelAgente, situacionDeTraspaso, tareaDelRiel, vistaDe, vivas, watchHandlerStatus, watchProfiles, workspaceActivo } = deps;
   const estadoDePanelDeChat = (pp: {
     sesion: string | null;
     /** El proyecto de esa tarea. `null` en la ventana en blanco, que no tiene. */
@@ -278,21 +328,27 @@ export function createPanelDeChatState(deps: PanelDeChatStateDeps) {
         }
       },
     );
-    const [viewingProfile, setViewingProfile] = createSignal(false);
+    const [viewingTaskProfile, setViewingTaskProfile] = createSignal(false);
     createEffect(() => {
-      // Cambiar de conversación cierra el perfil: seguiría abierto sobre un
-      // chat que ya es de otro agente.
+      // Cambiar de conversación cierra el perfil local de una tarea.
       identidadVisualDeLaCelda();
-      setViewingProfile(false);
+      setViewingTaskProfile(false);
     });
-    createEffect(() => {
-      const pedido = requestedProfile();
-      if (!pedido) return;
-      if (pedido.name !== identidadVisualDeLaCelda()) return;
-      if (pedido.project !== (proyectoDeLaCelda()?.id ?? "")) return;
-      setRequestedProfile(null);
-      setViewingProfile(true);
-    });
+    const viewingProfile = () => (!pp.sesion && activeView.isBotProfile()) || viewingTaskProfile();
+    const openProfile = () => {
+      const name = identidadVisualDeLaCelda();
+      const folder = proyectoDeLaCelda()?.id ?? "";
+      if (!pp.sesion && name) activeView.openBotProfile(folder, name);
+      else setViewingTaskProfile(true);
+    };
+    const closeProfile = (deleted = false) => {
+      if (!pp.sesion && activeView.isBotProfile()) {
+        const name = deleted ? null : identidadVisualDeLaCelda();
+        activeView.openDraft(proyectoDeLaCelda()?.id ?? "", name);
+      } else {
+        setViewingTaskProfile(false);
+      }
+    };
     // Una cadena y no un objeto: releer la lista de proyectos no reinicia el panel ni borra su resultado.
     const handlerPolicy = createMemo<HandlerTarget | undefined>(() => {
       const workspace = workspaceActivo();
@@ -332,7 +388,7 @@ export function createPanelDeChatState(deps: PanelDeChatStateDeps) {
     };
     /** El de cualquier encargado que firma o recibe un mensaje en la celda, con su nivel en la carpeta. */
     const iconoDe = (name: string) => windowAgentIcon(name, profiles()[name]?.icon, pp.proyecto ?? project());
-    return { iconoDeLaCelda, iconoDe, maquinaDelAgente, visualWorkspace, claveDelHilo, esperandoAqui, proyectoDeLaCelda, clavePanel, estadoDelTrabajo, refreshWork, delegation, delegationData, delegatedRows, delegatedList, coordinatingTask, recuperable, origenArchivada, esRepositorio, encargadoDeLaCelda, bloqueoDeTraspaso, motivoDeTraspaso, identidadVisualDeLaCelda, estadoDelEncargado, profiles, cellProfile, chatBackground, declared, viewingProfile, setViewingProfile, handlerPolicy, lecturaDeLaCelda, preguntasDeLaCelda, vistaDeLaCelda, mensajes, historialAnteriorEnReposo, soloPorSerAnterior, seguirConElAgente };
+    return { closeProfile, iconoDeLaCelda, iconoDe, maquinaDelAgente, openProfile, visualWorkspace, claveDelHilo, esperandoAqui, proyectoDeLaCelda, clavePanel, estadoDelTrabajo, refreshWork, delegation, delegationData, delegatedRows, delegatedList, coordinatingTask, recuperable, origenArchivada, esRepositorio, encargadoDeLaCelda, bloqueoDeTraspaso, motivoDeTraspaso, identidadVisualDeLaCelda, estadoDelEncargado, profiles, cellProfile, chatBackground, declared, viewingProfile, handlerPolicy, lecturaDeLaCelda, preguntasDeLaCelda, vistaDeLaCelda, mensajes, historialAnteriorEnReposo, soloPorSerAnterior, seguirConElAgente };
   };
   return { estadoDePanelDeChat };
 }

@@ -3,6 +3,7 @@ import test from "node:test";
 import { until } from "../helpers/desktop-account.mjs";
 import { sleep } from "../helpers/jsdom-app.mjs";
 import { boot as bootDesk, WITH_TASK } from "../helpers/mount-guard.mjs";
+import { dockEntry } from "../helpers/dock.mjs";
 
 const failures = (app) => app.failures.filter((msg) => !msg.includes("Not implemented: HTMLCanvasElement"));
 const profile = (icon) => ({ display_name: null, background: null, veil: 0.82, provider: null, model: null, effort: null, hidden: false, ...(icon === undefined ? {} : { icon }) });
@@ -73,8 +74,7 @@ async function openSettingsAgents(doc) {
 }
 
 async function openProfile(doc, name) {
-  doc.querySelector('[data-rail-section="agents"][data-collapsed="true"] [data-rail-section-toggle="agents"]')?.click();
-  const entry = () => doc.querySelector(`[data-rail-section="agents"] [data-dock-agent="${name}"]`);
+  const entry = () => dockEntry(doc, name);
   assert.ok(await until(() => entry()), `the dock lists ${name}`);
   entry().click();
   const header = () => doc.querySelector("[data-agent-page] header");
@@ -91,10 +91,11 @@ test("every kind of agent paints the icon it declares, the same in every surface
   t.after(() => app.w.dispatchEvent(new app.w.Event("pagehide")));
   const doc = app.w.document;
   // La tira del riel y el dock: los agentes del contexto sin proyecto (los del workspace).
-  for (const name of ["asistente", "vendedor"]) assert.ok(await until(() => painted(doc.querySelector(`[data-dock-agent-pill="${name}"]`))?.face === AGENTS[name].icon), `${name}: strip`);
-  const fallback = painted(doc.querySelector('[data-dock-agent-pill="raro"]'));
+  for (const name of ["asistente", "vendedor"]) assert.ok(await until(() => painted(dockEntry(doc, name))?.face === AGENTS[name].icon), `${name}: dock`);
+  assert.ok(await until(() => dockEntry(doc, "raro") && dockEntry(doc, "mio")), "the dock lists every workspace agent");
+  const fallback = painted(dockEntry(doc, "raro"));
   assert.ok(fallback?.astro && !fallback.face && fallback.icon !== "ventas", "an icon the library does not know gets the fallback");
-  assert.ok(painted(doc.querySelector('[data-dock-agent-pill="mio"]'))?.astro, "an agent without an icon gets the fallback");
+  assert.ok(painted(dockEntry(doc, "mio"))?.astro, "an agent without an icon gets the fallback");
   // La vista de la carpeta: los de su repo y los instalados en ese proyecto, con el mismo componente.
   for (let i = 0; i < 80 && !doc.querySelector('[data-folder-group="p"] [data-folder-open]'); i++) await sleep(25);
   doc.querySelector('[data-folder-group="p"] [data-folder-open]').click();
@@ -138,7 +139,7 @@ test("a package agent's picker is locked with its reason; an agent the user made
   assert.ok(await until(() => writes.length === 1), "the pick goes to the engine");
   assert.deepEqual({ name: writes[0].name, icon: writes[0].icon }, { name: "mio", icon: "blossom" }, "set_agent_icon writes the declaration, nothing else");
   assert.ok(await until(() => painted(view())?.face === "blossom"), "the view paints what the engine now returns");
-  assert.ok(await until(() => painted(doc.querySelector('[data-dock-agent="mio"]'))?.face === "blossom"), "and so does the dock");
+  assert.ok(await until(() => painted(dockEntry(doc, "mio"))?.face === "blossom"), "and so does the dock");
   assert.equal(view().querySelector('[data-icon-option="blossom"]').getAttribute("aria-pressed"), "true");
 
   // Guardar el nombre visible no reenvía la cara del almacén de antes: `body` va siempre en `null`.
@@ -189,13 +190,12 @@ test("the same name in two levels: the dock shows the icon, name and visibility 
   });
   t.after(() => app.w.dispatchEvent(new app.w.Event("pagehide")));
   const doc = app.w.document;
-  const card = () => doc.querySelector('[data-dock-agent="ventas"]');
+  const card = () => dockEntry(doc, "ventas");
   const open = async (folder) => {
     assert.ok(await until(() => doc.querySelector(`[data-folder-group="${folder}"] [data-folder-open]`)), `folder ${folder} has its header`);
     doc.querySelector(`[data-folder-group="${folder}"] [data-folder-open]`).click();
   };
-  assert.ok(await until(() => card() || doc.querySelector("[data-dock-agent-pill]")), "the agents section renders");
-  if (!card()) doc.querySelector("[data-dock-agent-pill]")?.closest("[data-rail-section]")?.querySelector("[data-rail-section-toggle]")?.click();
+  assert.ok(await until(() => card()), "the agents section renders");
   const label = () => card()?.getAttribute("aria-label") ?? "";
   assert.ok(await until(() => painted(card())?.face === "bubble"), "without a project: the workspace «ventas» and its face");
   assert.match(label(), /^Ventas Business/, "and its display name");
@@ -203,7 +203,7 @@ test("the same name in two levels: the dock shows the icon, name and visibility 
   assert.ok(await until(() => card()?.dataset.dockOrigin === "repo" && painted(card())?.icon === "comet"), `in A: its repo «ventas» and its own icon (${JSON.stringify(painted(card()))})`);
   assert.match(label(), /^Ventas del repo/, "in A: the repo agent's display name, not the workspace one");
   await sleep(200);
-  assert.equal(doc.querySelector('[data-dock-agent="oculto"]'), null, "in A: a repo agent hidden in its profile stays off the dock");
+  assert.equal(dockEntry(doc, "oculto"), null, "in A: a repo agent hidden in its profile stays off the dock");
   await open("B");
   assert.ok(await until(() => painted(card())?.face === "bubble"), "in B: back to the workspace «ventas»");
   assert.match(label(), /^Ventas Business/);

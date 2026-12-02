@@ -9,38 +9,63 @@ import { type Session } from "../model/transcript.ts";
 import { type LiveTurn } from "./sleepSession.ts";
 import { batch, createEffect, on, onCleanup, onMount, type Accessor, type Setter } from "solid-js";
 import type { CreateServiceStream, MachinesPort, ServicePage, WorkspaceContextPort, createThreadsStore } from "./types.ts";
-import type { createTabs } from "../../../../ui/src/lib/tabs.ts";
+import type { ActiveViewStore } from "../../../../ui/src/lib/activeView.ts";
 import type { createAttachmentsMount } from "./attachments-mount.ts";
 import type { createAttachments } from "./attachments.ts";
 import type { createResyncCommands } from "./resync-commands.ts";
 import type { createSendGates } from "./send-gates.ts";
+import { createCooldown, eventDrivenTurns, RETURN_COOLDOWN_MS, tabVisible } from "./resync-policy.ts";
 import type { createThreadStream } from "./thread-stream.ts";
 
 
 /** Lo que el bloque usaba del cuerpo de App. */
-export type ResyncDeps = { applyPushed: ReturnType<typeof createAttachmentsMount>["applyPushed"]; asleep: (error: unknown) => boolean;
-  conversationScope: ReturnType<typeof createThreadStream>["conversationScope"]; createServiceStream: CreateServiceStream;
-  esDeLaAbierta: ReturnType<typeof createThreadStream>["esDeLaAbierta"]; handoff: ReturnType<typeof createThreadStream>["handoff"];
-  leerTarea: (project: string, id: string, before?: number | null | undefined) => Promise<Session>; lifecycleRevision: number; liveThreads: ReturnType<typeof createThreadStream>["liveThreads"];
-  loadResult: (id: string, session: Session, clear: boolean, generation: number) => void; machines: MachinesPort; marcarViva: ReturnType<typeof createThreadStream>["marcarViva"];
-  pendingStarts: ReturnType<typeof createThreadStream>["pendingStarts"]; pestanas: ReturnType<typeof createTabs>; ponerTerminal: ReturnType<typeof createResyncCommands>["ponerTerminal"];
-  project: Accessor<string>; recargarMaterial: ReturnType<typeof createAttachments>["recargarMaterial"]; releerTrasHueco: () => void; reponerGates: ReturnType<typeof createSendGates>["reponerGates"];
-  serviceListenersReady: Promise<unknown>; sesionesConPestana: Accessor<string[]>; sessionId: Accessor<string | null>; setConnectionError: Setter<string | null>;
-  setDesdeDeTurno: ReturnType<typeof createThreadStream>["setDesdeDeTurno"]; setEnFondo: ReturnType<typeof createThreadStream>["setEnFondo"]; setError: Setter<string | null>;
-  setPermissions: ReturnType<typeof createThreadStream>["setPermissions"]; settleTurn: ReturnType<typeof createAttachmentsMount>["settleTurn"];
-  settlingTurns: ReturnType<typeof createThreadStream>["settlingTurns"]; soltarVistasHuerfanas: () => void; subtasks?: () => string[]; tareaDelRiel: (id: string) => SenderTask | null;
-  terminales: ReturnType<typeof createThreadStream>["terminales"]; threads: ReturnType<typeof createThreadsStore>; vivas: ReturnType<typeof createThreadStream>["vivas"];
-  workspaceActivo: Accessor<string | null>; workspaceContext: WorkspaceContextPort; };
+export type ResyncDeps = {
+  activeView: ActiveViewStore;
+  applyPushed: ReturnType<typeof createAttachmentsMount>["applyPushed"];
+  asleep: (error: unknown) => boolean;
+  conversationScope: ReturnType<typeof createThreadStream>["conversationScope"];
+  createServiceStream: CreateServiceStream;
+  esDeLaAbierta: ReturnType<typeof createThreadStream>["esDeLaAbierta"];
+  handoff: ReturnType<typeof createThreadStream>["handoff"];
+  leerTarea: (project: string, id: string, before?: number | null | undefined) => Promise<Session>;
+  lifecycleRevision: number;
+  liveThreads: ReturnType<typeof createThreadStream>["liveThreads"];
+  loadResult: (id: string, session: Session, clear: boolean, generation: number) => void;
+  machines: MachinesPort;
+  marcarViva: ReturnType<typeof createThreadStream>["marcarViva"];
+  pendingStarts: ReturnType<typeof createThreadStream>["pendingStarts"];
+  ponerTerminal: ReturnType<typeof createResyncCommands>["ponerTerminal"];
+  project: Accessor<string>;
+  recargarMaterial: ReturnType<typeof createAttachments>["recargarMaterial"];
+  releerTrasHueco: () => void;
+  reponerGates: ReturnType<typeof createSendGates>["reponerGates"];
+  serviceListenersReady: Promise<unknown>;
+  sessionId: Accessor<string | null>;
+  setConnectionError: Setter<string | null>;
+  setDesdeDeTurno: ReturnType<typeof createThreadStream>["setDesdeDeTurno"];
+  setEnFondo: ReturnType<typeof createThreadStream>["setEnFondo"];
+  setError: Setter<string | null>;
+  setPermissions: ReturnType<typeof createThreadStream>["setPermissions"];
+  settleTurn: ReturnType<typeof createAttachmentsMount>["settleTurn"];
+  settlingTurns: ReturnType<typeof createThreadStream>["settlingTurns"];
+  subtasks?: () => string[];
+  tareaDelRiel: (id: string) => SenderTask | null;
+  terminales: ReturnType<typeof createThreadStream>["terminales"];
+  threads: ReturnType<typeof createThreadsStore>;
+  vivas: ReturnType<typeof createThreadStream>["vivas"];
+  workspaceActivo: Accessor<string | null>;
+  workspaceContext: WorkspaceContextPort;
+};
 
 /** Movido tal cual de packages/shell/src/app/App.tsx (líneas 2197–2350, tarea 2.5). Lo que usaba del cuerpo de App llega por `deps`. */
 export function createResync(deps: ResyncDeps) {
-  const { applyPushed, asleep, conversationScope, createServiceStream, esDeLaAbierta, handoff, leerTarea, liveThreads, loadResult, machines, marcarViva, pendingStarts, pestanas, project, recargarMaterial, releerTrasHueco, sesionesConPestana, sessionId, setConnectionError, setDesdeDeTurno, setEnFondo, setError, setPermissions, settleTurn, settlingTurns, soltarVistasHuerfanas, subtasks, tareaDelRiel, terminales, threads, vivas, workspaceActivo, workspaceContext } = deps;
+  const { activeView, applyPushed, asleep, conversationScope, createServiceStream, esDeLaAbierta, handoff, leerTarea, liveThreads, loadResult, machines, marcarViva, pendingStarts, project, recargarMaterial, releerTrasHueco, sessionId, setConnectionError, setDesdeDeTurno, setEnFondo, setError, setPermissions, settleTurn, settlingTurns, subtasks, tareaDelRiel, terminales, threads, vivas, workspaceActivo, workspaceContext } = deps;
   const ponerTerminal: ResyncDeps["ponerTerminal"] = (...a: Parameters<ResyncDeps["ponerTerminal"]>) => deps.ponerTerminal(...a);
   const reponerGates: ResyncDeps["reponerGates"] = (...a: Parameters<ResyncDeps["reponerGates"]>) => deps.reponerGates(...a);
   /** `session_resync`: el turno en curso no cupo en el reenvío; se relee lo guardado y se conserva lo vivo. */
   function releerUna(session: string) {
     const generation = workspaceContext.generation();
-    const projectId = esDeLaAbierta(session) ? project() : pestanas.open().find((p) => p.id === session)?.project ?? tareaDelRiel(session)?.folder;
+    const projectId = esDeLaAbierta(session) ? project() : activeView.taskProject(session) ?? tareaDelRiel(session)?.folder;
     if (projectId === undefined) return;
     void leerTarea(projectId, session)
       .then((s) => loadResult(session, s, false, generation))
@@ -48,12 +73,12 @@ export function createResync(deps: ResyncDeps) {
   }
   // El filtro de la suscripción: de las demás tareas solo llegan inicio y fin, no su flujo token a token.
   const tareasQueSeVen = () => {
-    const ids = new Set([...sesionesConPestana(), sessionId() ?? "", ...vivas(), ...(subtasks?.() ?? [])]);
+    const ids = new Set([sessionId() ?? "", ...vivas(), ...(subtasks?.() ?? [])]);
     for (const key of liveThreads) ids.add(key.slice(key.indexOf("/") + 1));
     return [...ids].filter((id) => id !== "" && !esProvisional(id)).sort();
   };
   const enviarFiltro = () => serviceStream.filterChanged();
-  createEffect(on([sesionesConPestana, sessionId, vivas, () => subtasks?.() ?? []], enviarFiltro, { defer: true }));
+  createEffect(on([sessionId, vivas, () => subtasks?.() ?? []], enviarFiltro, { defer: true }));
 
   const serviceStream = createServiceStream({
     ready: () => deps.serviceListenersReady,
@@ -144,7 +169,7 @@ export function createResync(deps: ResyncDeps) {
 
   // Con el índice de estado ligero del motor, los turnos vivos se reconcilian por
   // eventos (`session`, una copia de otra máquina, un hueco); sin él, cada 5 s.
-  const turnosPorEventos = () => machines().find((m) => m.local)?.features?.includes("light_state_v1") === true;
+  const turnosPorEventos = () => eventDrivenTurns(machines());
   let reconcileTimer: ReturnType<typeof setTimeout> | undefined;
   let lastReconcile = 0;
   /** Una tanda de eventos reconcilia una vez, como mucho cada 2 s. */
@@ -160,30 +185,37 @@ export function createResync(deps: ResyncDeps) {
   createEffect(() => {
     const verifyingStop = handoff.hasPendingStopVerification();
     if (!verifyingStop && turnosPorEventos()) return;
-    const timer = setInterval(() => void reconcileActiveTurns(), verifyingStop ? 1000 : 5000);
+    // Una pestaña oculta no sondea: al volver se reconcilia una vez (`alHacerseVisible`).
+    const timer = setInterval(() => { if (tabVisible()) void reconcileActiveTurns(); }, verifyingStop ? 1000 : 5000);
     onCleanup(() => clearInterval(timer));
   });
 
   onMount(() => {
-    const refresh = () => void reconcileActiveTurns();
+    // `focus` y `visibilitychange` llegan juntos al volver a la pestaña: una sola ráfaga cada `RETURN_COOLDOWN_MS`.
+    const puedeVolver = createCooldown(RETURN_COOLDOWN_MS);
+    const puedeRefrescarAgentes = createCooldown(RETURN_COOLDOWN_MS);
+    const alVolver = () => { if (puedeVolver()) void reconcileActiveTurns(); };
     const resync = () => { reconcileSoon(); void recargarMaterial(); };
     const refrescarAgentes = () => {
+      if (!puedeRefrescarAgentes()) return;
       // Al volver a la ventana (o a la pestaña) se releen los agentes: pueden
       // haberse escrito o editado archivos en `.agents/` por fuera de la app.
       window.dispatchEvent(new CustomEvent("harness:encargados"));
       window.dispatchEvent(new CustomEvent("harness:profiles"));
     };
+    const alEnfocar = () => { alVolver(); refrescarAgentes(); };
     const alHacerseVisible = () => {
-      if (document.visibilityState === "visible") refrescarAgentes();
+      if (document.visibilityState !== "visible") return;
+      // Con el índice ligero y sin verificar un stop, los eventos bastan: no hay sondeo que reponer.
+      if (!turnosPorEventos() || handoff.hasPendingStopVerification()) alVolver();
+      refrescarAgentes();
     };
-    window.addEventListener("focus", refresh);
-    window.addEventListener("focus", refrescarAgentes);
+    window.addEventListener("focus", alEnfocar);
     window.addEventListener("harness:service-resync", resync);
     document.addEventListener("visibilitychange", alHacerseVisible);
     onCleanup(() => {
       window.removeEventListener("harness:service-resync", resync);
-      window.removeEventListener("focus", refresh);
-      window.removeEventListener("focus", refrescarAgentes);
+      window.removeEventListener("focus", alEnfocar);
       document.removeEventListener("visibilitychange", alHacerseVisible);
     });
   });
@@ -202,7 +234,5 @@ export function createResync(deps: ResyncDeps) {
   // cierre. Aquí es el primer instante en que se sabe que el documento es
   // nuevo. Ver `sites::site_sweep`.
   onMount(() => void callEngine("site_sweep").catch(() => {}));
-  // Lo mismo con los Tinymist de la vista de Typst: sin visor que los suelte, seguirían vivos.
-  onMount(soltarVistasHuerfanas);
   return { enviarFiltro, reconcileActiveTurns, reconcileSoon, releerUna, serviceStream };
 }

@@ -1,4 +1,5 @@
 import { savedActivityTurn } from "./activityAnchor.ts";
+import { mergeMcpApp } from "./activityBlocks.ts";
 import type { Msg, Razonamiento } from "./messageTypes.ts";
 
 /**
@@ -36,7 +37,7 @@ export function sealLiveIntoBase(
     const used = new Set<number>();
     tail = tail.map((msg) => {
       const paso = msg.paso;
-      if (!paso || (paso.detalle && paso.mcpApp)) return msg;
+      if (!paso || (paso.detalle && paso.mcpApp?.arguments !== undefined && paso.mcpApp?.result !== undefined)) return msg;
       const matchIndex = liveSteps.findIndex((live, index) => {
         if (used.has(index) || !live.paso) return false;
         return live.paso.nombre === paso.nombre && (live.paso.objetivo ?? null) === (paso.objetivo ?? null);
@@ -49,7 +50,7 @@ export function sealLiveIntoBase(
         paso: {
           ...paso,
           detalle: paso.detalle ?? livePaso.detalle,
-          mcpApp: paso.mcpApp ?? livePaso.mcpApp,
+          mcpApp: mergeMcpApp(livePaso.mcpApp, paso.mcpApp),
         },
       };
     });

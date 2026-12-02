@@ -68,3 +68,9 @@ export function formatCreditsCount(value: number): string {
   const rounded = Math.round(value * 100) / 100;
   return Number.isInteger(rounded) ? String(rounded) : rounded.toFixed(2).replace(/0$/, "");
 }
+
+/** Saldo entero para espacios compactos (trunca decimales para no prometer créditos de más). */
+export function formatCreditsInteger(value: number): string {
+  if (!Number.isFinite(value) || value <= 0) return "0";
+  return String(Math.floor(value));
+}

@@ -1,16 +1,16 @@
 import { createMemo, createSignal, For, type JSX, onCleanup, onMount, Show } from "solid-js";
 import { Dynamic } from "solid-js/web";
-import { lockedBy } from "../../../../session/src/governance";
-import { t } from "../../../../ui/src/lib/i18n";
-import { displayWorkspaceContext } from "../../../../session/src/workspace-context";
 import { capabilities } from "../../../../host/src/platform";
-import { flechaDeLista } from "../../../../ui/src/lib/shortcuts";
-import { cn } from "../../../../ui/src/lib/utils";
+import { lockedBy } from "../../../../session/src/governance";
+import { activeWorkspaceContext, displayWorkspaceContext } from "../../../../session/src/workspace-context";
 import { Badge } from "../../../../ui/src/Badge";
 import { Button } from "../../../../ui/src/Button";
 import { Dialog, DialogContent, DialogTitle } from "../../../../ui/src/Dialog";
 import { Close } from "../../../../ui/src/icons";
+import { t } from "../../../../ui/src/lib/i18n";
 import type { ModelChoices } from "../../../../ui/src/lib/model-choices";
+import { flechaDeLista } from "../../../../ui/src/lib/shortcuts";
+import { cn } from "../../../../ui/src/lib/utils";
 import { Pressable } from "../../../../ui/src/Pressable";
 import { Select } from "../../../../ui/src/Select";
 import { Sidebar, SidebarContent, SidebarHeader, SidebarMenu, SidebarMenuButton, SidebarMenuItem } from "../../../../ui/src/sidebar";
@@ -22,9 +22,10 @@ import { type SettingsEntryId, settingsTarget } from "../model/settings-entries"
 import {
   governedSectionFor,
   resolveSettingsWorkspaces,
-  settingsScopeBadge,
   type SettingsWorkspaceOption,
+  settingsScopeBadge,
 } from "../model/settings-workspaces";
+import { openConnectorIfValid } from "../queries/connector-intent";
 import { createWorkspaces } from "../queries/workspaces-store";
 import { createSuperficiesDeAjustes } from "./SettingsSurfaces";
 import { type Entrada, idSub, idTab, type Pestana, SIN_PESTANA } from "./SettingsTabs";
@@ -42,19 +43,18 @@ export default function Settings(props: {
   agentesEnUso?: string[];
   /** Abre el perfil de un agente en esa carpeta; quien llama cierra la hoja. */
   onAgentProfile?: (project: string, name: string) => void;
+  onOpenChannels?: () => void;
+  onOpenConnectors?: () => void;
   integraciones?: (p: { solo: string[]; onCambio: () => void }) => JSX.Element;
-  /** Lo de máquinas que usan las pestañas: lo enchufa el shell. */
   maquinas: MaquinasDeAjustes;
-  /** Lo de projects y chat que pintan las pestañas: lo enchufa el shell. */
   piezas: PiezasDeAjustes;
-  /** Lo del riel de sesiones y de cuentas que leen las pestañas: lo enchufa el shell. */
   sesiones: SesionesDeAjustes;
 }) {
   const ws = createWorkspaces();
   const webAccounts = capabilities().webAccounts;
   const activeWorkspaceId = () => props.workspace ?? ws.activo() ?? null;
   const activeContext = () =>
-    props.workspace !== undefined ? displayWorkspaceContext() : ws.activoContexto();
+    props.workspace !== undefined ? (activeWorkspaceContext() ?? displayWorkspaceContext()) : ws.activoContexto();
   const subpanelKey = createMemo(() => JSON.stringify([activeWorkspaceId(), activeContext()]));
 
   const workspaceSelection = createMemo(() =>
@@ -86,6 +86,7 @@ export default function Settings(props: {
     context: activeContext,
   });
   const pedido = settingsTarget(props.panel);
+  openConnectorIfValid(props.panel);
   const inicial = ENTRADAS.find((e) => e.id === pedido?.entry) ?? ENTRADAS[0];
   const [activo, setActivo] = createSignal<SettingsEntryId>(inicial.id);
   // La pestaña elegida en cada entrada: volver a una entrada la deja como estaba.
@@ -97,42 +98,42 @@ export default function Settings(props: {
   const [foco, setFoco] = createSignal<SettingsEntryId>(inicial.id);
   onMount(() => {
     const alTeclear = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
-        // Si el selector de workspace está desplegado, Esc solo lo cierra a él.
-        if (desktopSelectorOpen() || mobileSelectorOpen()) {
-          e.preventDefault();
-          e.stopPropagation();
-          setDesktopSelectorOpen(false);
-          setMobileSelectorOpen(false);
-          return;
-        }
-        // Un campo marcado cancela lo suyo con Esc y se queda con la tecla:
-        // esta escucha va en captura y de otro modo llega antes que él.
-        if ((e.target as Element | null)?.closest?.("[data-owns-escape]")) return;
-        // Un diálogo abierto encima, como «Añadir un proyecto», cierra él solo.
-        const otro = (e.target as Element | null)?.closest?.("[role=dialog]");
-        if (otro && otro !== hoja) return;
-        // La superficie está encima de todo: se queda con el Esc y no deja que
-        // llegue a cerrar la columna de artefactos que hay detrás.
+      if (e.key !== "Escape") return;
+      // Si el selector de workspace está desplegado, Esc solo lo cierra a él.
+      if (desktopSelectorOpen() || mobileSelectorOpen()) {
+        e.preventDefault();
         e.stopPropagation();
-        props.onClose();
+        setDesktopSelectorOpen(false);
+        setMobileSelectorOpen(false);
+        return;
       }
+      // Un campo marcado cancela lo suyo con Esc y se queda con la tecla:
+      // esta escucha va en captura y de otro modo llega antes que él.
+      if ((e.target as Element | null)?.closest?.("[data-owns-escape]")) return;
+      // Un diálogo abierto encima, como «Añadir un proyecto», cierra él solo.
+      const otro = (e.target as Element | null)?.closest?.("[role=dialog]");
+      if (otro && otro !== hoja) return;
+      // La superficie está encima de todo: se queda con el Esc y no deja que
+      // llegue a cerrar la columna de artefactos que hay detrás.
+      e.stopPropagation();
+      props.onClose();
     };
-    window.addEventListener("keydown", alTeclear, true);
-    onCleanup(() => window.removeEventListener("keydown", alTeclear, true));
-  });
-  // Con la hoja ya abierta, `panel` no vuelve a leerse: un enlace interno cambia de destino por aquí.
-  onMount(() => {
+    // Con la hoja ya abierta, `panel` no vuelve a leerse: un enlace interno cambia de destino por aquí.
     const alPedir = (e: Event) => {
       const id = (e as CustomEvent<unknown>).detail;
       const target = settingsTarget(typeof id === "string" ? id : undefined);
       const d = ENTRADAS.find((x) => x.id === target?.entry);
       if (!d) return;
+      openConnectorIfValid(id);
       if (target?.tab) setSubs((s) => ({ ...s, [d.id]: target.tab! }));
       abrir(d);
     };
+    window.addEventListener("keydown", alTeclear, true);
     window.addEventListener("harness:open-settings", alPedir);
-    onCleanup(() => window.removeEventListener("harness:open-settings", alPedir));
+    onCleanup(() => {
+      window.removeEventListener("keydown", alTeclear, true);
+      window.removeEventListener("harness:open-settings", alPedir);
+    });
   });
 
   function mover(paso: number | "inicio" | "fin") {

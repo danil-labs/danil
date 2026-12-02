@@ -31,7 +31,6 @@ mod service_plan;
 mod sites;
 mod startup;
 mod tray;
-mod typst_live;
 mod update;
 pub mod util;
 use std::{path::PathBuf, sync::Arc};
@@ -398,6 +397,7 @@ fn start(client: Option<Arc<Client>>, autostart: bool, launcher: launcher::Launc
         .build();
     tauri::Builder::default()
         .manage(launcher)
+        .manage(desk_auth::SseManager::new())
         // Tauri guarda un solo manejador: colocación y cierre van juntos.
         .on_window_event(move |window, event| {
             placement::track(window, event, &placed);
@@ -503,6 +503,8 @@ fn start(client: Option<Arc<Client>>, autostart: bool, launcher: launcher::Launc
             desk_auth::danil_sign_in_complete,
             desk_auth::danil_sign_out,
             desk_auth::danil_edge_fetch,
+            desk_auth::danil_plugin_sse_open,
+            desk_auth::danil_plugin_sse_close,
             proxy::service_filter,
             proxy::load_history,
             handler_policy::handler_action,
@@ -517,12 +519,6 @@ fn start(client: Option<Arc<Client>>, autostart: bool, launcher: launcher::Launc
             sites::site_open_external,
             sites::site_open_local,
             sites::site_zoom,
-            typst_live::typst_live_open,
-            typst_live::typst_live_change,
-            typst_live::typst_live_close_doc,
-            typst_live::typst_live_reveal,
-            typst_live::typst_live_complete,
-            typst_live::typst_live_stop,
             update::update_install,
             update::update_pending,
             wsl_state,
@@ -563,6 +559,9 @@ fn start(client: Option<Arc<Client>>, autostart: bool, launcher: launcher::Launc
                 tray::show_window(app);
             }
             if matches!(event, tauri::RunEvent::Exit) {
+                if let Some(mgr) = app.try_state::<desk_auth::SseManager>() {
+                    mgr.cancel_all();
+                }
                 loopback_login::cancel_all();
                 instance::exiting();
                 placement::write(&placed_on_exit);

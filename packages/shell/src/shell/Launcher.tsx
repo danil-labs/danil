@@ -1,5 +1,6 @@
 import { listen } from "../../../host/src/serviceEvents.ts";
 import { createEffect, For, type JSX, Match, onCleanup, onMount, Show, Switch, createSignal } from "solid-js";
+import { capabilities } from "../../../host/src/platform";
 import { markConnected } from "../../../session/src/engineConnection.ts";
 import { t } from "../../../ui/src/lib/i18n";
 import { callShellViewEngine } from "../../../session/src/shell-view-queries.ts";
@@ -59,11 +60,15 @@ const MOTIVOS: Record<string, () => string> = {
 };
 
 export default function Lanzador(props: { children: JSX.Element }) {
-  const [fase, setFase] = createSignal<Fase | null>(null);
+  const [fase, setFase] = createSignal<Fase | null>(capabilities().nativeWindow ? null : { phase: "ready" });
   const pantallaCompleta = createFullscreen();
   const apartarSemaforo = needsTrafficLightPadding(() => true, pantallaCompleta);
 
   onMount(() => {
+    if (!capabilities().nativeWindow) {
+      markConnected();
+      return;
+    }
     const escucha = listen<Fase>("launcher", (e) => setFase(e.payload));
     // Sin lanzador que conteste no hay nada que esperar: la ventana abrió con una selección.
     void callShellViewEngine<Fase>("launcher_state")
