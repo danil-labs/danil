@@ -74,16 +74,18 @@ export function SidebarSections(props: {
         {(section) => (
           <Switch>
             <Match when={section().id === CORE_RAIL_SECTION_IDS.INBOX}>
-              <div class="shrink-0 px-2 pb-1" data-rail-section={section().id}>
+              <div class="shrink-0 px-2" data-rail-section={section().id}>
                 <SidebarMenu>
                   <SidebarMenuItem>
                     <SidebarMenuButton
                       data-sidebar-inbox=""
                       isActive={props.inboxActive}
+                      selectionMark={false}
+                      class="font-medium text-neutral-700 hover:text-neutral-950"
                       aria-current={props.inboxActive ? "page" : undefined}
                       onClick={() => props.onShowInbox()}
                     >
-                      <Inbox size={15} class="text-neutral-500" aria-hidden="true" />
+                      <Inbox size={15} aria-hidden="true" />
                       <span>{t("shell.sidebar.inbox")}</span>
                       <Show when={props.inboxUnread > 0}>
                         <span
@@ -100,16 +102,18 @@ export function SidebarSections(props: {
             </Match>
 
             <Match when={section().id === CORE_RAIL_SECTION_IDS.INVENTORY}>
-              <div class="shrink-0 px-2 pb-1" data-rail-section={section().id}>
+              <div class="shrink-0 px-2" data-rail-section={section().id}>
                 <SidebarMenu>
                   <SidebarMenuItem>
                     <SidebarMenuButton
                       data-sidebar-inventory=""
                       isActive={props.inventoryActive}
+                      selectionMark={false}
+                      class="font-medium text-neutral-700 hover:text-neutral-950"
                       aria-current={props.inventoryActive ? "page" : undefined}
                       onClick={() => props.onShowInventory()}
                     >
-                      <Package size={15} class="text-neutral-500" aria-hidden="true" />
+                      <Package size={15} aria-hidden="true" />
                       <span>{t("shell.sidebar.inventory")}</span>
                     </SidebarMenuButton>
                   </SidebarMenuItem>
@@ -226,7 +230,7 @@ export function SidebarSections(props: {
 
             <Match when={section().descriptor.kind === "button" && section().descriptor.onActivate}>
               {(activate) => (
-                <div class="shrink-0 px-2 pb-1" data-rail-section={section().id}>
+                <div class="shrink-0 px-2" data-rail-section={section().id}>
                   <SidebarMenu>
                     <SidebarMenuItem>
                       <SidebarMenuButton

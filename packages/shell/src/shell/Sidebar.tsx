@@ -270,12 +270,13 @@ export default function Sidebar(props: SidebarProps) {
 
             {/* Un solo viewport: Nueva tarea, secciones y tareas se desplazan juntos.
                 El arrastre de tareas usa este mismo contenedor para el autoscroll. */}
-            <div class="flex min-h-0 min-w-0 flex-1 flex-col gap-1.5 overflow-x-hidden overflow-y-auto pt-0.5" data-arrastre-scroll="">
-              <div class="shrink-0 px-2 pb-1">
+            <div class="flex min-h-0 min-w-0 flex-1 flex-col gap-1 overflow-x-hidden overflow-y-auto pt-1 pb-4" data-arrastre-scroll="">
+              <div class="shrink-0 px-2">
                 <SidebarMenu>
                   <SidebarMenuItem class="@container flex min-w-0 items-center gap-1.5">
                     <SidebarMenuButton
                       data-sidebar-new-task=""
+                      selectionMark={false}
                       class="min-w-0 flex-1 bg-surface-muted font-medium text-neutral-700 hover:bg-neutral-200 hover:text-neutral-950"
                       aria-keyshortcuts={ariaDeAtajo("newTask")}
                       aria-label={t("shell.sidebar.new_task")}
