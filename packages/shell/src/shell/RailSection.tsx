@@ -37,7 +37,7 @@ export function RailSection(props: {
       <div
         data-dock-header={props.headerDataDock ? "" : undefined}
         data-sidebar-tasks-header={props.headerDataTasks ? "" : undefined}
-        class="group/rail-section flex h-7 min-w-0 items-center justify-between gap-1 px-2"
+        class="group/rail-section flex h-7 min-w-0 items-center justify-between gap-1 pl-3.5 pr-3"
       >
         <Pressable
           class="flex min-w-0 items-center gap-1 rounded-sm px-1 py-0.5 text-caption font-medium text-neutral-500 transition-colors hover:bg-neutral-200 hover:text-neutral-950 focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-primary"

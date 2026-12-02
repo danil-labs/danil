@@ -26,7 +26,7 @@ export function ProjectsSection(props: {
     <Show
       when={props.projects.length > 0}
       fallback={
-        <p class="m-0 px-2 py-1 text-caption text-neutral-500" data-sidebar-projects-empty="">
+        <p class="m-0 px-[18px] py-1 text-caption text-neutral-500" data-sidebar-projects-empty="">
           {t("shell.sidebar.projects_empty")}
         </p>
       }

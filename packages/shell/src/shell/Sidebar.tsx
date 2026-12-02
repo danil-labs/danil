@@ -190,11 +190,11 @@ export default function Sidebar(props: SidebarProps) {
         <Show when={props.clon}>{(c) => <FilaDeClon clon={c()} />}</Show>
 
         <Show when={sesionesCargadas() && todas().length === 0 && !hayCarpetasVacias() && props.projects.length > 0}>
-          <p class="m-0 px-2 pt-1 text-xs text-neutral-500" data-sidebar-empty="">{t("shell.sidebar.empty")}</p>
+          <p class="m-0 px-2.5 pt-1 text-xs text-neutral-500" data-sidebar-empty="">{t("shell.sidebar.empty")}</p>
         </Show>
 
         <Show when={todas().length > 0 && grupos().every((g) => g.tasks.length === 0)}>
-          <p class="m-0 px-2 pt-1 text-xs text-neutral-500" data-sidebar-filtered-empty="">{t("shell.sidebar.filter_empty")}</p>
+          <p class="m-0 px-2.5 pt-1 text-xs text-neutral-500" data-sidebar-filtered-empty="">{t("shell.sidebar.filter_empty")}</p>
         </Show>
 
         <KeyedList each={grupos()} by={groupKey}>{(g) => <Grupo grupo={g()} />}</KeyedList>
@@ -244,8 +244,8 @@ export default function Sidebar(props: SidebarProps) {
               data-tauri-drag-region=""
               onDblClick={toggleMaximizeFromHeader}
               class={cn(
-                "flex h-[38px] shrink-0 items-center gap-0.5 pr-2",
-                apartarSemaforo() ? "pl-[38px]" : "pl-2.5",
+                "flex h-[38px] shrink-0 items-center gap-0.5 pr-3",
+                apartarSemaforo() ? "pl-[38px]" : "pl-[18px]",
               )}
             >
               <span
