@@ -3,6 +3,7 @@ import "../lib/sharedClock";
 import { chunkBootSucceeded, chunkReloadPending } from "../../../../packages/shell/src/web/chunk-reload";
 import { pageUnavailable } from "../../../../packages/shell/src/web/page-unavailable";
 import { billingEntry } from "./billing-route";
+import { isOAuthReturnPath } from "./oauth-return";
 import { phoneRoute } from "./phone";
 import { previewAuthEntry } from "./preview-auth";
 
@@ -20,6 +21,8 @@ else if (billing) {
 } else if (preview && preview.href !== window.location.href) window.location.replace(preview.href);
 else if (preview) {
   void import("./PreviewAuthPage").then(m => { m.startPreviewAuth(__DANIL_WEB_API__, root); chunkBootSucceeded(); }).catch(unavailable(root));
+} else if (isOAuthReturnPath(window.location.pathname)) {
+  void import("./OAuthReturnPage").then(m => { m.startOAuthReturn(__DANIL_WEB_API__, root); chunkBootSucceeded(); }).catch(unavailable(root));
 } else if (phone) window.location.replace(phone);
 else {
   document.querySelector("link[data-app-preload]")?.setAttribute("rel", "modulepreload");

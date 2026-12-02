@@ -293,5 +293,11 @@
   "web.preview_auth.ended_title": "Esta vista previa ya cerró",
   "web.preview_auth.failed": "No pudimos abrir la vista previa. Inténtalo de nuevo.",
   "web.preview_auth.retry": "Reintentar",
-  "web.preview_auth.back": "Volver a Danil"
+  "web.preview_auth.back": "Volver a Danil",
+  "web.oauth_return.connected_title": "Cuenta conectada",
+  "web.oauth_return.connected_body": "Ya puedes cerrar esta pestaña y volver a Danil.",
+  "web.oauth_return.failed_title": "No se pudo completar la conexión",
+  "web.oauth_return.failed_body": "Revisa los permisos solicitados e inténtalo de nuevo desde Danil.",
+  "web.oauth_return.close": "Cerrar pestaña",
+  "web.oauth_return.back": "Volver a Danil"
 }

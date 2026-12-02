@@ -26,6 +26,8 @@ export type ProviderConnection = {
   connected_at: string | null;
 };
 
+export type ProviderOAuthCompletion = { outcome: string; redirect: string | null };
+
 export type CredentialProvider = {
   provider: string;
   enabled: boolean;
@@ -177,4 +179,19 @@ export function connectCredentialProvider(transport: ProvidersTransport, provide
 
 export function disconnectCredentialProvider(transport: ProvidersTransport, provider: string) {
   return call(transport, "DELETE", `${providerPath(provider)}/me`, () => null);
+}
+
+export function providerOAuthCompletionOf(raw: unknown): ProviderOAuthCompletion {
+  if (!isObj(raw)) throw new Error("bad_complete");
+  const outcome = str(raw.outcome);
+  if (!outcome) throw new Error("bad_complete");
+  return { outcome, redirect: str(raw.redirect) };
+}
+
+/** Completa un flujo OAuth web (PKCE) desde el mismo origen (`/oauth/return`). */
+export function completeCredentialProviderOAuth(
+  transport: ProvidersTransport,
+  input: { state: string; connect_code: string },
+) {
+  return call(transport, "POST", "/v1/credentials/oauth/complete", providerOAuthCompletionOf, input);
 }
