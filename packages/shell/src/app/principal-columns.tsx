@@ -33,7 +33,7 @@ import { createFreeRouterConsent } from "./chatSlots";
 import { MachinesLicense, Onboarding } from "./lazy-screens";
 import { Show, Suspense, createEffect, type Accessor, type JSX, type Setter } from "solid-js";
 import type { CreateWorkspaceProjectInput, WorkspaceProject } from "../../../platform-client/src/workspace-projects";
-import { INBOX_PLUGIN_ID, campaignsPlugin, inboxAgentPlugin, inboxPlugin, inventoryPlugin } from "../shell/inbox-plugin";
+import { INBOX_PLUGIN_ID, campaignsPlugin, channelsPlugin, connectorsPlugin, inboxAgentPlugin, inboxPlugin, inventoryPlugin } from "../shell/inbox-plugin";
 
 
 /** Lo que el bloque usaba del cuerpo de App. */
@@ -147,7 +147,19 @@ export function createColumnasDePrincipal(deps: ColumnasDePrincipalDeps) {
             onSettings={(panel) => setSettings(panel ?? "")}
             onReportarBug={() => setInput(t("chat.composer.bug_report_starter"))}
             tools={<>
-            <ConexionesMenu triggerClass="size-8 rounded-md" onManage={() => setSettings("mcp")} />
+            <ConexionesMenu
+              triggerClass="size-8 rounded-md"
+              onManage={() => setSettings("mcp")}
+              onOpenChannels={() => activeView.openPlugin(channelsPlugin())}
+              onOpenConnectors={() => activeView.openPlugin(connectorsPlugin())}
+              activeMessagingConnection={
+                activeView.activePluginId() === INBOX_PLUGIN_ID &&
+                (activeView.activePluginNavigation()?.module === "channels" ||
+                  activeView.activePluginNavigation()?.module === "connectors")
+                  ? (activeView.activePluginNavigation()?.module as "channels" | "connectors")
+                  : null
+              }
+            />
             <AppTools
               workspace={workspaceActivo()}
               trabajando={vivas()}
@@ -256,7 +268,9 @@ export function createColumnasDePrincipal(deps: ColumnasDePrincipalDeps) {
                 activeView.activePluginNavigation()?.module !== "inventory" &&
                 activeView.activePluginNavigation()?.module !== "campaigns" &&
                 activeView.activePluginNavigation()?.module !== "templates" &&
-                activeView.activePluginNavigation()?.module !== "agents"
+                activeView.activePluginNavigation()?.module !== "agents" &&
+                activeView.activePluginNavigation()?.module !== "channels" &&
+                activeView.activePluginNavigation()?.module !== "connectors"
               }
               inboxUnread={attention.of(workspaceActivo()).length}
               onShowInbox={() => activeView.openPlugin(inboxPlugin())}
