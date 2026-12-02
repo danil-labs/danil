@@ -5,10 +5,12 @@ type MachineLike = { local?: boolean; on?: boolean; features?: readonly string[]
 
 /**
  * Con el índice de estado ligero (`light_state_v1`) los turnos vivos se reconcilian por eventos. En Web no hay
- * máquina `local`: basta una máquina conectada que lo anuncie.
+ * máquina `local`: cuentan las máquinas conectadas.
  */
 export function eventDrivenTurns(machines: readonly MachineLike[]): boolean {
-  return machines.some((m) => (m.local || m.on) && m.features?.includes("light_state_v1") === true);
+  // `list_active_turns` se lee en todas las máquinas conectadas: basta una sin el índice para necesitar el sondeo.
+  const relevant = machines.filter((m) => m.local || m.on);
+  return relevant.length > 0 && relevant.every((m) => m.features?.includes("light_state_v1") === true);
 }
 
 /** El respaldo por sondeo solo corre con la pestaña a la vista. */

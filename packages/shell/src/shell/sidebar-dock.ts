@@ -9,7 +9,7 @@ import { watchRoster } from "../../../ui/src/lib/handlerRoster.ts";
 import { t } from "../../../ui/src/lib/i18n";
 import type { HandlerList, HandlerStatus } from "../../../ui/src/lib/model";
 import { type DockAgent } from "./dockLayout";
-import { nextRound, rosterRefreshKey } from "./dock-refresh";
+import { createRosterRefreshKey, nextRound } from "./dock-refresh";
 import { watchInboxAgents } from "./inbox-agents-feed";
 import type { SidebarFilterProps } from "./SidebarFilter";
 import { resolveActivePlatformContext } from "./session-groups";
@@ -64,13 +64,14 @@ export function createDockDelRiel(props: SidebarProps, tareas: TareasDelRiel) {
   onCleanup(() => clearInterval(relectura));
   const porCarpeta = createMemo(mapArray(carpetasConTareas, (clave) => {
     const [project, machine] = clave.split("\n");
+    const refreshKey = createRosterRefreshKey(altas, rondas, () => (project || null) === carpetaActual());
     const roster = watchRoster(
       machine ? `${project}@${machine}` : project,
       async () => {
         const { agents } = await callShellEngine<HandlerList>("list_agents", { project }, machine ? { headers: { "x-terminus-machine": machine } } : undefined);
         return project ? agents : agents.filter((agent) => agent.own_scope?.kind === "workspace");
       },
-      () => rosterRefreshKey(altas(), rondas(), (project || null) === carpetaActual()),
+      refreshKey,
     );
     return {
       project,

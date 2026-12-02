@@ -516,6 +516,22 @@ test("controller: a retry that comes due while hidden is parked, and background 
   await settle();
   let reads = 0;
   while (await clock.tick()) reads++;
-  assert.ok(reads < LOAD_ATTEMPTS, `polling stops after ${LOAD_ATTEMPTS} attempts (ran ${reads})`);
+  assert.equal(reads, LOAD_ATTEMPTS - 1, "polling stops after LOAD_ATTEMPTS reads in a row (the first is the reload itself)");
   controller.dispose();
+});
+
+test("controller: dispose removes the visibilitychange listener", async () => {
+  const added: Array<() => void> = [];
+  const removed: Array<() => void> = [];
+  const doc = { addEventListener: (_: string, f: () => void) => added.push(f), removeEventListener: (_: string, f: () => void) => removed.push(f) };
+  const previous = Object.getOwnPropertyDescriptor(globalThis, "document");
+  Object.defineProperty(globalThis, "document", { value: doc, configurable: true });
+  try {
+    const controller = agentPackagesController({ schedule: manualClock().schedule, hidden: () => false });
+    assert.equal(added.length, 1);
+    controller.dispose();
+    assert.deepEqual(removed, added, "the same listener is removed");
+  } finally {
+    if (previous) Object.defineProperty(globalThis, "document", previous); else delete (globalThis as { document?: unknown }).document;
+  }
 });

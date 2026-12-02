@@ -50,10 +50,11 @@ export default function PluginFrame(props: {
   const initialSrc = untrack(() => buildPluginUrl(props.url, props.navigation));
   let pendingRequests = new AbortController();
 
-  const postToFrame = (payload: unknown) => {
+  const postToFrame = (payload: unknown): boolean => {
     const origin = targetOrigin();
-    if (!origin || !frame?.contentWindow) return;
+    if (!origin || !frame?.contentWindow) return false;
     frame.contentWindow.postMessage(payload, origin);
+    return true;
   };
 
   const readTheme = (): VisualTheme => {
@@ -78,7 +79,7 @@ export default function PluginFrame(props: {
       agentId: props.navigation.agentId ?? null,
       hideAgentList: Boolean(props.navigation.hideAgentList),
     };
-    if (sent.changed("navigation", message)) postToFrame(message);
+    sent.sendIfChanged("navigation", message, () => postToFrame(message));
   };
 
   const sendContext = () => {
@@ -91,7 +92,7 @@ export default function PluginFrame(props: {
       theme: theme.mode,
       navigation: props.navigation ?? null,
     };
-    if (sent.changed("context", message)) postToFrame(message);
+    sent.sendIfChanged("context", message, () => postToFrame(message));
   };
 
   const syncTheme = () => {
@@ -190,7 +191,7 @@ export default function PluginFrame(props: {
       if (!msg || typeof msg !== "object") return;
 
       if (msg.type === "danil:ready") {
-        sent.handshake("ready");
+        sent.onReady();
         setLoaded(true);
         setReady(true);
         sendContext();
@@ -200,7 +201,7 @@ export default function PluginFrame(props: {
       }
 
       if (msg.method === "ui/initialize") {
-        sent.handshake("ready");
+        sent.onReady();
         setLoaded(true);
         setReady(true);
         if (msg.id !== undefined) {
@@ -295,7 +296,7 @@ export default function PluginFrame(props: {
         referrerPolicy="no-referrer"
         class="block h-full w-full flex-1 border-0 bg-surface"
         onLoad={() => {
-          sent.handshake("load");
+          sent.onLoad();
           setLoaded(true);
           sendContext();
           sendNavigation();

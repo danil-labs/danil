@@ -19,7 +19,11 @@ export const FIRST_RETRY_MS = 5_000;
 export const MAX_RETRY_MS = 60_000;
 /** Intentos automáticos de `POST seed` que contestan `not_yet` antes de pedir un reintento manual. */
 export const SEED_ATTEMPTS = 4;
-/** Lecturas seguidas que contestan `not_yet` antes de parar el sondeo (se retoma al ver la pestaña o con `reload`). */
+/**
+ * Lecturas seguidas que contestan `not_yet` antes de parar el sondeo (~4 min con las esperas de 5 s a 60 s).
+ * Decisión de producto de `danil-workspace#389` (E6): corta los bucles 404/501 en segundo plano; el sondeo se
+ * retoma al volver la pestaña a la vista, al cambiar de workspace o con `reload()`.
+ */
 export const LOAD_ATTEMPTS = 8;
 
 /** Lo que la tarjeta dice después de pedir la instalación. */
