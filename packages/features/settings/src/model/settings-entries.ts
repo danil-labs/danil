@@ -11,16 +11,18 @@ export const SETTINGS_ENTRIES = [
   { id: "ai-accounts", tabs: ["proveedores-ia"] },
   { id: "source-control", tabs: ["fuentes"] },
   { id: "agents-skills", tabs: ["agentes", "skills"] },
-  { id: "connections", tabs: ["connectors", "operation", "plugins"] },
+  { id: "connections", tabs: ["connectors"] },
   { id: "personal-ai-agent", tabs: ["external"] },
   { id: "maintenance", footer: true, tabs: ["maintenance"] },
 ] as const;
 
 const MOVED: Record<string, string> = {
-  mcp: "operation",
-  memory: "operation",
+  operation: "connectors",
+  plugins: "connectors",
+  mcp: "connectors",
+  memory: "connectors",
   conexiones: "external",
-  radiant: "operation",
+  radiant: "connectors",
   drive: "connectors",
   cloudflare: "connectors",
   github: "connectors",
