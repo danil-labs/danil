@@ -1,4 +1,4 @@
-import { createSignal, createUniqueId, type JSX, lazy, onCleanup, Suspense } from "solid-js";
+import { createEffect, createSignal, createUniqueId, type JSX, lazy, onCleanup, Suspense } from "solid-js";
 import { Popover, PopoverContent } from "../../../../ui/src/Popover";
 import { threadTitle } from "./Sessions";
 import type { TaskHoverCardProps } from "./TaskHoverCard";
@@ -54,7 +54,7 @@ export function WithTaskHoverCard(props: TaskHoverCardProps & {
     const cuerpo = TaskHoverCard.preload();
     abrir = setTimeout(() => {
       cuerpo.then(() => {
-        if (turno !== vigente) return;
+        if (props.disabled || turno !== vigente) return;
         describir(destino);
         setOpen(true);
       }, () => {});
@@ -65,6 +65,9 @@ export function WithTaskHoverCard(props: TaskHoverCardProps & {
     clearTimeout(cerrar);
     cerrar = setTimeout(ocultar, CLOSE_DELAY);
   };
+  createEffect(() => {
+    if (props.disabled) ocultar();
+  });
   onCleanup(ocultar);
 
   // El portal de Solid hace burbujear los eventos delegados de la tarjeta hasta aquí.

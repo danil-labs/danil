@@ -20,13 +20,21 @@ import type { SessionRow, SessionsProps } from "./sessions-model";
 import type { SessionsState } from "./sessions-state";
 
 export function createFilaMenu(f: { s: SessionRow }, props: SessionsProps, state: SessionsState) {
-  const { menu, setMenu, confirmando, setConfirmando, fijada, setPinned, empezarARenombrar, destinosDe, projectOf, archiving, intentar, canBringHere, bringHereLabel } = state;
+  const { menu, setMenu, menuPoint, confirmando, setConfirmando, fijada, setPinned, empezarARenombrar, destinosDe, projectOf, archiving, intentar, canBringHere, bringHereLabel } = state;
   const Menu = (m: { riel: boolean }) => (
     <Popover
       open={menu() === f.s.id}
       onOpenChange={(abierto) => {
-        setMenu(abierto ? f.s.id : null);
-        if (!abierto) setConfirmando(null);
+        if (abierto) {
+          setMenu(f.s.id, null);
+        } else {
+          setMenu((actual) => (actual === f.s.id ? null : actual));
+          setConfirmando((actual) => (actual === f.s.id ? null : actual));
+        }
+      }}
+      getAnchorRect={(anchor) => {
+        const punto = menu() === f.s.id ? menuPoint() : null;
+        return punto ? { x: punto.x, y: punto.y, width: 0, height: 0 } : anchor?.getBoundingClientRect();
       }}
       placement="right-start"
       gutter={6}
