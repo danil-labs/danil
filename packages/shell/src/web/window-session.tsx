@@ -5,6 +5,7 @@ import { forgetMachineNames } from '../../../session/src/known-machine-names';
 import { aplicarLengua, t } from '../../../ui/src/lib/i18n';
 import { setShellCacheScope } from '../../../session/src/shellCache';
 import { seguirElTema } from '../../../ui/src/lib/theme';
+import { aplicarEscala } from '../../../ui/src/lib/window-zoom';
 import { Button } from '../../../ui/src/Button';
 import { ToastStack } from '../../../ui/src/Toast';
 import { SessionLoading } from '../../../session/src/auth/SessionLoading';
@@ -50,6 +51,7 @@ export function startWindow(options: WebSessionDeployment, root: HTMLElement) {
   return createRoot(dispose => {
     aplicarLengua();
     seguirElTema();
+    aplicarEscala();
     const lifetime = new AbortController();
     const request: typeof fetch = (input, init = {}) => lifetime.signal.aborted ? Promise.reject(new DOMException('The page was closed', 'AbortError')) : platformFetch(input, { ...init, signal: init.signal ? AbortSignal.any([init.signal, lifetime.signal]) : lifetime.signal });
     // El eco de la organización se comprueba con el conjunto de la cookie (M2 del dictamen de seguridad).
@@ -115,7 +117,9 @@ export function startWindow(options: WebSessionDeployment, root: HTMLElement) {
       windowApp?.close();
       windowApp = undefined;
       disposeGate?.();
-      root.replaceChildren();
+      const gateHost = document.createElement('div');
+      gateHost.className = 'h-full w-full';
+      root.replaceChildren(gateHost);
       const loginOrg = () => {
         if (returnError) return null;
         const fromLink = returnSearch.get('org');
@@ -126,7 +130,7 @@ export function startWindow(options: WebSessionDeployment, root: HTMLElement) {
         <h1 class="m-0 font-display text-lead font-bold">{t('common.brand_name')}</h1>
         <Show when={error()}><p role="alert">{t(error())}</p><Button onClick={() => void load()}>{t('web.computers.retry')}</Button></Show>
         <Button variant="ghost" data-web-sign-out="" onClick={() => void exit.leave()}>{t('web.platform.sign_out')}</Button>
-      </main></Show>, root);
+      </main></Show>, gateHost);
     }
     function expired() {
       if (stopped || signedOut()) return;
@@ -202,8 +206,6 @@ export function startWindow(options: WebSessionDeployment, root: HTMLElement) {
       }
       cache = workspaceCache(localStorage, profile.id, 'contexts');
       setShellCacheScope({ mine: () => false, prefer: null });
-      disposeGate?.();
-      disposeGate = undefined;
       const picker = webWorkspacePicker(plain, {
         // Plan, rol y estado de los grupos de sesión ya leídos: el picker no repite `identity/sessions`.
         details: (session, org) => sessionRailState()?.groups()?.find((g) => g.family === session && g.org === org),
@@ -230,6 +232,7 @@ export function startWindow(options: WebSessionDeployment, root: HTMLElement) {
       const current = async () => { const group = active.current(); return group ? { context: group.context, org: group.org, name: group.name, plan: group.plan, role: group.role, personal: group.personal } : null; };
       windowApp = mountWindow({ sessions, rail, contextMachines: machines, permits, relayOrigin: __DANIL_WEB_RELAY_ORIGINS__[0], origin: options.origin, transport, assets: webEdgeWorkspaceAssets(plain, () => active.current()?.context ?? null), projects: webEdgeWorkspaceProjects(plain, () => active.current()?.context ?? null), credentials: webCredentialSource(options.origin, transport),
         profile: webAccountProfile(transport), active,
+        onAppMounted: () => { disposeGate?.(); disposeGate = undefined; },
         onUnavailable: () => { setError('web.platform.unavailable'); mounted = false; gate(); later(); },
         services: {
           webWorkspacePicker: picker,

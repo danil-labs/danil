@@ -66,14 +66,14 @@ export function SessionLoading(props: { onSignOut?: () => void; minimal?: boolea
 
   return (
     <main
-      class="tab-veil window-frame relative flex h-full min-h-0 flex-1 overflow-hidden py-2 pr-2 font-sans text-neutral-950 antialiased"
+      class="relative isolate flex h-full w-full flex-col overflow-hidden bg-surface font-sans text-neutral-950 antialiased"
       data-web-loading=""
       aria-busy="true"
     >
       <span class="sr-only" role="status">{t("web.auth.waiting")}</span>
-
-      {/* Left 48px static icon rail matching WorkspaceColumn */}
-      <div class="flex h-full w-12 shrink-0 flex-col items-center">
+      <div class="tab-veil window-frame relative flex min-h-0 flex-1 overflow-hidden py-2 pr-2">
+        {/* Left 48px static icon rail matching WorkspaceColumn */}
+        <div class="flex h-full w-12 shrink-0 flex-col items-center">
         <div class="flex h-[38px] shrink-0 items-center justify-center text-neutral-500">
           <Show
             when={saved.collapsed}
@@ -145,8 +145,8 @@ export function SessionLoading(props: { onSignOut?: () => void; minimal?: boolea
       <div class="relative flex min-h-0 min-w-0 flex-1 overflow-hidden rounded-[10px] bg-surface">
         <Show when={!saved.collapsed}>
           <div
-            class="sidebar-tone glass-panel hidden min-h-0 shrink-0 flex-col overflow-hidden sm:flex"
-            style={{ width: `${saved.width}px` }}
+            class="sidebar-tone glass-panel hidden min-h-0 shrink-[1000] flex-col overflow-hidden sm:flex"
+            style={{ width: `${saved.width}px`, "min-width": "220px" }}
           >
             <div class="flex h-[38px] shrink-0 items-center gap-0.5 pl-[18px] pr-3 text-neutral-500">
               <span class="min-w-0 flex-1" />
@@ -268,7 +268,7 @@ export function SessionLoading(props: { onSignOut?: () => void; minimal?: boolea
           </div>
 
           <div class="flex flex-1 flex-col items-center justify-center px-6">
-            <div class="w-full max-w-[720px] rounded-xl border border-border bg-surface-raised/80 px-4 py-3">
+            <div class="w-full max-w-[860px] rounded-xl border border-border bg-surface-raised/80 px-4 py-3">
               <div class="h-10" />
               <div class="flex items-center justify-between pt-2">
                 <span class="grid size-8 place-items-center text-neutral-500">
@@ -289,6 +289,7 @@ export function SessionLoading(props: { onSignOut?: () => void; minimal?: boolea
             </Show>
           </div>
         </div>
+      </div>
       </div>
     </main>
   );
