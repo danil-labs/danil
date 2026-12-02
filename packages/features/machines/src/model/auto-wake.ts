@@ -1,4 +1,26 @@
-import { FleetError, memberKey, type Fleet, type MachineInfo } from "./fleet/index.ts";
+import { FleetError, memberKey, type Fleet, type MachineInfo, type WakeResult } from "./fleet/index.ts";
+import { classifyTicketAdmissionFailure, type RelayAdmission, type TicketAdmissionReply } from "./relay-frames.ts";
+
+export type WakeAdmissionReply = { kind: "ok"; value: RelayAdmission } | TicketAdmissionReply;
+
+/** Resuelve un `wake` en web preservando la distinción entre `not_remotely_startable`, bloqueo y transitorio. */
+export async function resolveWebWake(options: {
+  permitted: boolean;
+  wake: () => Promise<WakeAdmissionReply>;
+  onRefresh: () => void;
+  onUnstartable: () => void;
+}): Promise<WakeResult> {
+  if (!options.permitted) return "not_startable";
+  const answer = await options.wake();
+  if (answer.kind === "unauthorized") options.onRefresh();
+  if (answer.kind === "ok") {
+    options.onRefresh();
+    return { ok: true, admission: answer.value };
+  }
+  const failure = classifyTicketAdmissionFailure(answer);
+  if (failure.kind === "blocked" && failure.code !== "machine_stopped") options.onUnstartable();
+  return answer.kind === "error" && answer.code === "not_remotely_startable" ? "not_startable" : false;
+}
 
 export const AUTO_WAKE_BACKOFF_MS = [5_000, 15_000, 30_000] as const;
 

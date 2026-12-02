@@ -704,7 +704,8 @@ export class Fleet {
       const timer = setTimeout(() => done(new FleetError("machine_off", id, "machine_unreachable", false)), deadline);
       const stopState = member.link.onState((state) => {
         if (state === "online") done(null);
-        else if (state === "offline" || state === "stopped") done(new FleetError("machine_off", id, "machine_unreachable", false));
+        else if (state === "stopped") done(new FleetError("machine_off", id, "machine_stopped", false));
+        else if (state === "offline") done(new FleetError("machine_off", id, "machine_unreachable", false));
       });
       const stopBlocked = member.link.onBlocked?.((blocked) => {
         if (blocked === "license_required") done(new FleetError("license_required", id));

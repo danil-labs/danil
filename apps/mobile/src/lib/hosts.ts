@@ -143,6 +143,8 @@ export type AccountFleetConfig = RelayAuth & {
 export type AccountFleet = {
   /** Las máquinas como las dice ahora `/v1/computers`: las nuevas se conectan y las que ya no están se cierran, sin tocar las demás. */
   set(computers: readonly Computer[]): Host[];
+  /** Observa estados actualizados de `/v1/machines` sin recrear ni desuscribir hosts existentes. */
+  observe(computers: readonly Computer[]): void;
   /** Lo que se guardó de cada máquina, al cerrar o al irse la app al fondo. */
   flush(): void;
   /** `license_required` si el relay detuvo alguna sesión por falta de Terminus de pago; `null` si no. */
@@ -304,6 +306,13 @@ export function accountFleet(config: AccountFleetConfig, factory?: SocketFactory
     return host;
   }
 
+  const observe = (computers: readonly Computer[]) => {
+    for (const c of computers) {
+      if (rows.has(c.computer_id)) rows.set(c.computer_id, c);
+      fleet.observe(c.computer_id, (c.state as MachineState | undefined) ?? "unknown");
+    }
+  };
+
   return {
     set(computers) {
       const ordered = orderComputers(computers);
@@ -311,7 +320,7 @@ export function accountFleet(config: AccountFleetConfig, factory?: SocketFactory
       fleet.setMachines(
         ordered.map((c) => ({ id: c.computer_id, name: c.name?.trim() || c.computer_id, wakes: wakes(c), outdated: c.state === "outdated", linked: linkedWorkspaces(c), features: serviceFeatures(c) })),
       );
-      for (const c of ordered) fleet.observe(c.computer_id, (c.state as MachineState | undefined) ?? "unknown");
+      observe(ordered);
       for (const id of [...hosts.keys()]) if (!rows.has(id)) hosts.delete(id);
       return ordered.map((c) => {
         const known = hosts.get(c.computer_id) ?? hostOf(c);
@@ -319,6 +328,7 @@ export function accountFleet(config: AccountFleetConfig, factory?: SocketFactory
         return known;
       });
     },
+    observe,
     flush: () => fleet.flush(),
     license: () => fleet.license(),
     retry: () => fleet.retry(),

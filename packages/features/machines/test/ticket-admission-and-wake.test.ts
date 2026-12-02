@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createAutoWaker } from "../src/model/auto-wake.ts";
+import { createAutoWaker, resolveWebWake } from "../src/model/auto-wake.ts";
 import { FleetError } from "../src/model/fleet/errors.ts";
 import { Fleet } from "../src/model/fleet/fleet.ts";
 import { relayLink } from "../src/model/fleet/fleet-types.ts";
@@ -124,6 +124,22 @@ test("classifyTicketAdmissionFailure classifies definitive vs transient ticket e
   assert.deepEqual(
     classifyTicketAdmissionFailure({ kind: "error", status: 503, code: "machine_starting", retryAfter: "2" }, now),
     { kind: "retry", code: "machine_starting", retryAfterMs: 2_000 },
+  );
+  assert.deepEqual(
+    classifyTicketAdmissionFailure({ kind: "error", status: 401 }, now),
+    { kind: "retry", code: "unauthorized" },
+  );
+  assert.deepEqual(
+    classifyTicketAdmissionFailure({ kind: "error", status: 503, code: "machine_unreachable" }, now),
+    { kind: "retry", code: "machines_unavailable" },
+  );
+  assert.deepEqual(
+    classifyTicketAdmissionFailure({ kind: "error", status: 503, code: "machine_stopped", retryAfter: "2" }, now),
+    { kind: "retry", code: "machines_unavailable", retryAfterMs: 2_000 },
+  );
+  assert.deepEqual(
+    classifyTicketAdmissionFailure({ kind: "error", status: 429, code: "machine_unreachable" }, now),
+    { kind: "retry", code: "rate_limited" },
   );
   assert.equal(parseRetryAfterMs("invalid", now), undefined);
   assert.equal(parseRetryAfterMs("Wed, 02 Dec 2026 11:59:50 GMT", now), 0);
@@ -308,4 +324,59 @@ test("createAutoWaker.markUnstartable blocks auto wakes until explicit wake or o
   await turn();
   assert.equal(attempts, 2, "onPowerChange('on') clears unstartable mark for future auto wakes");
   waker.close();
+});
+
+test("resolveWebWake distinguishes missing permission, not_remotely_startable, machine_unreachable and transient failures", async () => {
+  let wakes = 0;
+  let refreshes = 0;
+  let unstartableMarks = 0;
+  const run = (permitted: boolean, wake: () => Promise<Parameters<typeof resolveWebWake>[0]["wake"] extends () => Promise<infer R> ? R : never>) =>
+    resolveWebWake({
+      permitted,
+      wake,
+      onRefresh: () => { refreshes += 1; },
+      onUnstartable: () => { unstartableMarks += 1; },
+    });
+
+  assert.equal(await run(false, async () => { wakes += 1; return { kind: "unavailable", status: 503 }; }), "not_startable");
+  assert.equal(wakes, 0);
+  assert.equal(unstartableMarks, 0);
+
+  assert.equal(await run(true, async () => ({ kind: "error", status: 409, code: "not_remotely_startable" })), "not_startable");
+  assert.equal(unstartableMarks, 1);
+
+  assert.equal(await run(true, async () => ({ kind: "error", status: 409, code: "machine_unreachable" })), false);
+  assert.equal(unstartableMarks, 2);
+
+  assert.equal(await run(true, async () => ({ kind: "error", status: 503 })), false);
+  assert.equal(unstartableMarks, 2, "transient 503 never calls markUnstartable");
+
+  assert.equal(await run(true, async () => ({ kind: "unauthorized" })), false);
+  assert.equal(refreshes, 1);
+  assert.equal(unstartableMarks, 2, "unauthorized refreshes without marking unstartable");
+
+  const admission = { url: "wss://connect.danil.ai/v1/machines/m1/session", ticket: "t-ok", protocol: "danil.machine-session.v1" };
+  assert.deepEqual(await run(true, async () => ({ kind: "ok", value: admission })), { ok: true, admission });
+  assert.equal(refreshes, 2);
+});
+
+test("Fleet.reconnectUnreachable preserves machine_stopped when onState('stopped') arrives before onBlocked('machine_stopped')", async () => {
+  let currentReply: TicketAdmissionReply = { kind: "error", status: 409, code: "machine_unreachable" };
+  const { relay, fleet, tickets } = createTicketFleet(() => currentReply);
+  try {
+    fleet.subscribeEvents();
+    await turn();
+    assert.equal(tickets(), 1);
+    assert.equal(relay.blocked(), "machine_unreachable");
+
+    currentReply = { kind: "error", status: 409, code: "machine_stopped" };
+    await assert.rejects(
+      fleet.send({ machine: "m1", context: "ctx", workspace: "w1", command: "send_message", args: { session: "s1", prompt: "hola" } }),
+      (error: unknown) => error instanceof FleetError && error.code === "machine_off" && error.detail === "machine_stopped" && error.canWake === false,
+      "must surface machine_stopped rather than masking it as machine_unreachable",
+    );
+    assert.equal(tickets(), 2);
+  } finally {
+    fleet.close();
+  }
 });

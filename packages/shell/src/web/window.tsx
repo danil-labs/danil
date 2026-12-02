@@ -1,5 +1,5 @@
 import { createSignal, lazy, Suspense } from "solid-js";
-import { createAutoWaker, createContextRelayPool, createRemoteGuestManager, deriveMachineAvailability, isRemoteGuestMachine, type MachineAvailability, machinesListed, mergeByMachineId } from "../../../features/machines/src";
+import { createAutoWaker, createContextRelayPool, createRemoteGuestManager, deriveMachineAvailability, isRemoteGuestMachine, type MachineAvailability, machinesListed, mergeByMachineId, resolveWebWake } from "../../../features/machines/src";
 import { Fleet, memberKey, relayLink, type StorageLike, unwrap } from "../../../features/machines/src/model/fleet/index.ts";
 import type { MachineStatus } from "../../../features/machines/src/model/SyncNote";
 import type { MachinesQuery } from "../../../features/machines/src/queries/machines-query.ts";
@@ -91,13 +91,12 @@ export function mountWindow(base: Base, mounted: Mounted) {
     },
     wake: async (id, context) => {
       if (isRemoteGuestMachine(id)) return remoteGuests.wake(id, context);
-      if (!base.permits("machines.start")) return "not_startable";
-      const answer = await scope.client(context).wake(id);
-      if (answer.kind === "unauthorized") void refresh();
-      if (answer.kind === "ok") { void refresh(); return { ok: true, admission: answer.value }; }
-      const failure = classifyTicketAdmissionFailure(answer);
-      if (failure.kind === "blocked" && failure.code !== "machine_stopped") autoWaker.markUnstartable(id, context);
-      return answer.kind === "error" && answer.code === "not_remotely_startable" ? "not_startable" : false;
+      return resolveWebWake({
+        permitted: base.permits("machines.start"),
+        wake: () => scope.client(context).wake(id),
+        onRefresh: () => void refresh(),
+        onUnstartable: () => autoWaker.markUnstartable(id, context),
+      });
     },
     onChange: (id, context) => {
       notifyMachines();
@@ -230,7 +229,7 @@ export function mountWindow(base: Base, mounted: Mounted) {
     const wakeActiveOnce = (context: string | null) => {
       if (!context) return;
       const workspace = active.activeWorkspace();
-      const key = memberKey(context, workspace ?? undefined);
+      const key = `${context}\0${workspace ?? ""}`;
       if (woken.has(key)) return;
       woken.add(key);
       autoWaker.wake(context, workspace, { auto: true });

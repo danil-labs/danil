@@ -264,10 +264,16 @@ export function classifyTicketAdmissionFailure(reply: TicketAdmissionReply, now:
         if (code === "csrf_failed") return retry("csrf_failed");
         return { kind: "blocked", code: "machine_unreachable", detail: code ?? "forbidden" };
       }
+      if (status === 401) return retry("unauthorized");
       if (status === 429 || (status !== null && status >= 500) || status === null || status === 408) {
-        return retry(code ?? (status === 429 ? "rate_limited" : "machines_unavailable"));
+        const transientCode = code === "machine_unreachable" || code === "machine_stopped" ? undefined : code;
+        return retry(transientCode ?? (status === 429 ? "rate_limited" : "machines_unavailable"));
       }
       return { kind: "blocked", code: "machine_unreachable", detail: code ?? `http_${status}` };
+    }
+    default: {
+      const _exhaustive: never = reply;
+      return _exhaustive;
     }
   }
 }

@@ -651,44 +651,38 @@ test("createAutoWaker runs all 3 scheduled retries (5s/15s/30s), admits inventor
   waker.close();
 });
 
-test("createAutoWaker avoids background retries on machine_unreachable and not_remotely_startable while preserving explicit user wake", async () => {
-  for (const error of [
-    new FleetError("machine_off", "vm1", "machine_unreachable", false),
-    new FleetError("machine_unreachable", "vm1"),
-    new FleetError("not_remotely_startable", "vm1"),
-  ]) {
-    let attempts = 0;
-    let scheduled = 0;
-    let nextError: unknown = error;
-    const fleet = {
-      machines: (ctx?: string) => ctx === "ctx-a" ? [{ id: "vm1", name: "VM", wakes: true, hosted: true, context: "ctx-a", linked: new Set(["ws-a"]) }] : [],
-      power: () => "off",
-      lists: () => true,
-      wake: async () => {
-        attempts += 1;
-        if (nextError) throw nextError;
-      },
-    } as unknown as Fleet;
-    const waker = createAutoWaker({
-      fleet: () => fleet,
-      activeTarget: () => ({ context: "ctx-a", workspace: "ws-a" }),
-      setTimer: () => { scheduled += 1; return scheduled as unknown as ReturnType<typeof setTimeout>; },
-      clearTimer: () => {},
-    });
-    waker.wake("ctx-a", "ws-a", { auto: true });
-    await Promise.resolve(); await Promise.resolve();
-    assert.equal(attempts, 1);
-    assert.equal(scheduled, 0);
-    waker.wake("ctx-a", "ws-a", { auto: true });
-    await Promise.resolve();
-    assert.equal(attempts, 1);
+test("createAutoWaker avoids background retries on machine_unreachable with canWake=true while preserving explicit user wake", async () => {
+  let attempts = 0;
+  let scheduled = 0;
+  let nextError: unknown = new FleetError("machine_off", "vm1", "machine_unreachable", true);
+  const fleet = {
+    machines: (ctx?: string) => ctx === "ctx-a" ? [{ id: "vm1", name: "VM", wakes: true, hosted: true, context: "ctx-a", linked: new Set(["ws-a"]) }] : [],
+    power: () => "off",
+    lists: () => true,
+    wake: async () => {
+      attempts += 1;
+      if (nextError) throw nextError;
+    },
+  } as unknown as Fleet;
+  const waker = createAutoWaker({
+    fleet: () => fleet,
+    activeTarget: () => ({ context: "ctx-a", workspace: "ws-a" }),
+    setTimer: () => { scheduled += 1; return scheduled as unknown as ReturnType<typeof setTimeout>; },
+    clearTimer: () => {},
+  });
+  waker.wake("ctx-a", "ws-a", { auto: true });
+  await Promise.resolve(); await Promise.resolve();
+  assert.equal(attempts, 1);
+  assert.equal(scheduled, 0);
+  waker.wake("ctx-a", "ws-a", { auto: true });
+  await Promise.resolve();
+  assert.equal(attempts, 1);
 
-    nextError = null;
-    waker.wake("ctx-a", "ws-a");
-    await Promise.resolve(); await Promise.resolve();
-    assert.equal(attempts, 2, "explicit user action still wakes");
-    waker.close();
-  }
+  nextError = null;
+  waker.wake("ctx-a", "ws-a");
+  await Promise.resolve(); await Promise.resolve();
+  assert.equal(attempts, 2, "explicit user action still wakes");
+  waker.close();
 });
 
 test("Desk cold start with linked account restores selection and emits wake POST before slow inactive org resolves in all arrival orders", async () => {
