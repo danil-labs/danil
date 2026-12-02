@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { test } from "node:test";
+import { beforeEach, test } from "node:test";
 import {
   extractHostedConnectSessionId,
   inferConnectChannelType,
@@ -21,6 +21,7 @@ import {
 } from "../../../../packages/features/chat/src/model/messagingMcpApp.ts";
 import { watchPopupClose } from "../../../../packages/features/chat/src/model/messagingPopupWatch.ts";
 import { setEdgeContext } from "../../../../packages/platform-client/src/client.ts";
+import { clearCsrfCache } from "../../../../packages/platform-client/src/csrf-cache.ts";
 import {
   completeConnectSession,
   executePluginProxyHttp,
@@ -32,6 +33,9 @@ import {
   unwrapPluginSseEvent,
   type PluginSseEvent,
 } from "../../../../packages/platform-client/src/messaging-proxy.ts";
+
+// El token CSRF se cachea por origen en RAM: cada caso arranca sin él.
+beforeEach(() => clearCsrfCache());
 
 test("normalizePluginProxyPath permite solo rutas de messaging, agents, inventory y connectors y bloquea traversal codificado", () => {
   assert.equal(normalizePluginProxyPath("/v1/messaging/channels"), "/v1/messaging/channels");
@@ -1154,4 +1158,29 @@ test("watchPopupClose notifica al cerrar popup y cancela limpio si llega stop du
   await sleep(30);
   stop3();
   assert.equal(thrownCount, 0);
+});
+
+test("executePluginProxyHttp comparte caché, singleflight y el reintento único", async () => {
+  const calls: { url: string; csrf: string | null; key: string | null }[] = [];
+  let tokens = 0;
+  let writes = 0;
+  const fetcher = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const h = new Headers(init?.headers);
+    const url = String(input);
+    calls.push({ url, csrf: h.get("X-CSRF-Token"), key: h.get("Idempotency-Key") });
+    if (url.endsWith("/v1/identity/csrf")) return Response.json({ csrf_token: `t${++tokens}` });
+    return ++writes === 1
+      ? Response.json({ code: "csrf_failed" }, { status: 403, headers: { "content-type": "application/problem+json" } })
+      : Response.json({ ok: true });
+  }) as typeof fetch;
+  const run = (key: string) =>
+    executePluginProxyHttp({ method: "POST", path: "/v1/agents/x", headers: { "Idempotency-Key": key }, body: "{}" } as never, { origin: "https://edge.danil.ai", fetcher });
+  const [a, b] = await Promise.all([run("k1"), run("k2")]);
+  assert.equal(a.ok && b.ok, true);
+  assert.equal(calls.filter((c) => c.url.endsWith("/v1/identity/csrf")).length, 2); // uno compartido + uno fresco tras el 403
+  const sent = calls.filter((c) => !c.url.endsWith("/v1/identity/csrf"));
+  assert.equal(sent.length, 3);
+  const retried = sent.find((c) => c.csrf === "t2");
+  assert.ok(retried);
+  assert.equal(sent.filter((c) => c.key === retried.key).length, 2, "el reintento conserva la Idempotency-Key");
 });

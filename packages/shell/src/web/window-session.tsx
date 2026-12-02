@@ -1,6 +1,7 @@
 import { createRoot, createSignal, Show } from 'solid-js';
 import { render } from 'solid-js/web';
 import { webCredentialSource } from '../../../platform-client/src/credentials';
+import { clearCsrfCache } from '../../../platform-client/src/csrf-cache';
 import { webAccountProfile } from '../../../session/src/account';
 import { SessionLoading } from '../../../session/src/auth/SessionLoading';
 import { signInError, WorkosAuthPage } from '../../../session/src/auth/workos';
@@ -145,6 +146,7 @@ export function startWindow(options: WebSessionDeployment, root: HTMLElement) {
     function expired() {
       if (stopped || signedOut()) return;
       stopServices();
+      clearCsrfCache(options.origin);
       if (cache) cache.clear();
       else clearWebCaches(localStorage);
       setSignedOut(true);
