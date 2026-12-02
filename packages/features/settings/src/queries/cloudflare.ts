@@ -32,6 +32,19 @@ function currentTransport(): ProvidersTransport | null {
 
 const NO_TRANSPORT = { kind: "unavailable", code: "no_edge" } as const;
 
+function currentReturnTo(): string | undefined {
+  if (capabilities().nativeWindow) return "terminus://integrations/connected";
+  if (typeof window !== "undefined" && window.location?.href) {
+    try {
+      const url = new URL(window.location.href);
+      if (url.protocol === "https:" || url.protocol === "http:") return `${url.origin}${url.pathname}`;
+    } catch {
+      return undefined;
+    }
+  }
+  return undefined;
+}
+
 export function readProviders() {
   const transport = currentTransport();
   return transport ? listCredentialProviders(transport) : Promise.resolve(NO_TRANSPORT);
@@ -39,7 +52,7 @@ export function readProviders() {
 
 export function startProviderConnection(provider: string) {
   const transport = currentTransport();
-  return transport ? connectCredentialProvider(transport, provider) : Promise.resolve(NO_TRANSPORT);
+  return transport ? connectCredentialProvider(transport, provider, currentReturnTo()) : Promise.resolve(NO_TRANSPORT);
 }
 
 export function disconnectProviderConnection(provider: string) {

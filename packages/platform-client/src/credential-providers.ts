@@ -14,6 +14,7 @@
  */
 import type { EdgeMethod, EdgeReply } from "./client.ts";
 import { EdgeError, type EdgeTransport } from "./edge.ts";
+import { newIdempotencyKey, withIdempotencyKey } from "./idempotency.ts";
 
 export type ProviderConnectionState = "connected" | "needs_reconnect" | "not_connected";
 
@@ -47,12 +48,12 @@ export type ProvidersTransport = {
 
 /** Ventana: `danil_edge_fetch`. Una ruta fuera de su lista llega como `Err` y se lee como `route_unavailable`. */
 export function deskProvidersTransport(
-  send: <T = unknown>(method: EdgeMethod, path: string, body?: unknown) => Promise<EdgeReply<T>>,
+  send: <T = unknown>(method: EdgeMethod, path: string, body?: unknown, idempotencyKey?: string) => Promise<EdgeReply<T>>,
 ): ProvidersTransport {
   return {
     async send(method, path, body) {
       try {
-        const reply = await send(method, path, body);
+        const reply = await send(method, path, body, method === "GET" ? undefined : newIdempotencyKey());
         return { status: reply.status, body: reply.body };
       } catch (e) {
         const code = e && typeof e === "object" && typeof (e as { code?: unknown }).code === "string" ? (e as { code: string }).code : null;
@@ -62,7 +63,7 @@ export function deskProvidersTransport(
   };
 }
 
-/** Web: la cookie de la sesión por `edgeTransport`; las escrituras llevan su `Idempotency-Key` desde `mutation`. */
+/** Web: la cookie de la sesión por `edgeTransport`; las escrituras mandan `Idempotency-Key` junto al CSRF de `mutation`. */
 export function webProvidersTransport(transport: EdgeTransport): ProvidersTransport {
   return {
     async send(method, path, body) {
@@ -73,7 +74,8 @@ export function webProvidersTransport(transport: EdgeTransport): ProvidersTransp
             ? await transport.call(rel)
             : await transport.mutation(rel, {
                 method,
-                ...(body !== undefined ? { headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) } : {}),
+                headers: withIdempotencyKey(body !== undefined ? { "Content-Type": "application/json" } : {}),
+                ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
               });
         const parsed = res.status === 204 ? null : await res.json().catch(() => null);
         return { status: res.status, body: parsed };
@@ -165,12 +167,12 @@ export function listCredentialProviders(transport: ProvidersTransport) {
 }
 
 /** Inicia la conexión; devuelve la página de autorización que hay que abrir. */
-export function connectCredentialProvider(transport: ProvidersTransport, provider: string) {
+export function connectCredentialProvider(transport: ProvidersTransport, provider: string, returnTo?: string) {
   return call(transport, "POST", providerPath(provider), (body) => {
     const url = authorizeUrlOf(body);
     if (!url) throw new Error("bad_connect");
     return url;
-  }, {});
+  }, returnTo ? { return_to: returnTo } : {});
 }
 
 export function disconnectCredentialProvider(transport: ProvidersTransport, provider: string) {
