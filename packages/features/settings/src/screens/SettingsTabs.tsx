@@ -82,6 +82,10 @@ export const pestanasDe = (
   piezas: PiezasDeAjustes,
   sesiones: SesionesDeAjustes,
   integraciones?: (p: { solo: string[]; onCambio: () => void }) => JSX.Element,
+  conexiones?: {
+    onOpenChannels: () => (() => void) | undefined;
+    onOpenConnectors: () => (() => void) | undefined;
+  },
 ): Record<string, Pestana | undefined> => {
   const cuenta = capabilities().danilAccount || capabilities().accountProfile;
   const tab = (id: string, name: () => string, panel: Pestana["panel"]): Pestana => ({ id, get name() { return name(); }, panel });
@@ -106,7 +110,19 @@ export const pestanasDe = (
       </Suspense>
     )),
     skills: tab("skills", () => t("settings.nav.skills"), () => <Skills />),
-    connectors: tab("connectors", () => t("settings.tab.connectors"), () => <SettingsPanel><Suspense fallback={null}><Connectors /></Suspense></SettingsPanel>),
+    connectors: tab("connectors", () => t("settings.tab.connectors"), () => (
+      <SettingsPanel>
+        <Suspense fallback={null}>
+          <Connectors
+            workspace={workspace()}
+            context={context()}
+            resolvePlatformContext={sesiones.resolvePlatformContext}
+            onOpenChannels={conexiones?.onOpenChannels()}
+            onOpenConnectors={conexiones?.onOpenConnectors()}
+          />
+        </Suspense>
+      </SettingsPanel>
+    )),
     external: cuenta ? tab("external", () => t("settings.entry.personal_ai_agent"), () => <Suspense fallback={null}><Connections /></Suspense>) : undefined,
     maintenance: tab("maintenance", () => t("settings.entry.maintenance"), () => <Suspense fallback={null}><Maintenance maquinas={maquinas} /></Suspense>),
   };

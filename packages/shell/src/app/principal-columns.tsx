@@ -10,7 +10,9 @@ import { type ViewerDrawerStore } from "../../../ui/src/lib/viewerDrawer.ts";
 import { type InicioDeCarpeta } from "../../../ui/src/lib/workdirKind.ts";
 import { type PermissionRequest } from "../../../features/chat/src/screens/Chat.tsx";
 import { readLastWorkspace } from "../../../session/src/last-workspace";
+import { activeWorkspaceContext, displayWorkspaceContext } from "../../../session/src/workspace-context";
 import { machines } from "../../../features/machines/src/queries/store";
+import { resolveActivePlatformContext } from "../shell/session-groups";
 import { type createSessionMutations as T_createSessionMutations } from "../../../features/projects/src";
 import { type ClonEnCurso } from "../../../features/projects/src/screens/AddWorkdir.tsx";
 import { type SessionRow } from "../../../features/projects/src/screens/Sessions.tsx";
@@ -169,13 +171,7 @@ export function createColumnasDePrincipal(deps: ColumnasDePrincipalDeps) {
               onManage={() => setSettings("mcp")}
               onOpenChannels={canales() ? () => activeView.openPlugin(channelsPlugin()) : undefined}
               onOpenConnectors={canales() ? () => activeView.openPlugin(connectorsPlugin()) : undefined}
-              activeMessagingConnection={
-                activeView.activePluginId() === INBOX_PLUGIN_ID &&
-                (activeView.activePluginNavigation()?.module === "channels" ||
-                  activeView.activePluginNavigation()?.module === "connectors")
-                  ? (activeView.activePluginNavigation()?.module as "channels" | "connectors")
-                  : null
-              }
+              platformContext={() => resolveActivePlatformContext(workspaceActivo(), activeWorkspaceContext() ?? displayWorkspaceContext())}
             />
             <AppTools
               workspace={workspaceActivo()}
