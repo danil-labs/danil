@@ -31,10 +31,11 @@
         root.dataset.theme = dark ? "dark" : "light";
         if (localStorage.getItem("harness:dark-style") !== "navy") root.dataset.darkStyle = "graphite";
         if (localStorage.getItem("harness:light-style") === "graphite") root.dataset.lightStyle = "graphite";
-        try {
-          var scale = Number(JSON.parse(localStorage.getItem("harness.layout.ui.scale") || "null"));
-          if ([0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2].indexOf(scale) !== -1) root.style.setProperty("--escala-ui", String(scale));
-        } catch (_) {}
+        window.addEventListener("keydown", function (e) {
+          if (!(e.metaKey || e.ctrlKey) || e.altKey || e.defaultPrevented) return;
+          var k = e.key, c = e.code;
+          if (k === "+" || k === "=" || c === "Equal" || c === "NumpadAdd" || k === "-" || k === "_" || c === "Minus" || c === "NumpadSubtract") e.preventDefault();
+        });
       } catch (e) {}
     </script>
     <!-- El marco del primer pintado. Sus variables son suyas: la hoja de la app no las hereda ni al revés. -->

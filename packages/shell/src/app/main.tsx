@@ -12,7 +12,7 @@ import { Lanzador, sealFirstFreeWorkspace, SessionGate } from "../shell";
 import ControlesDeVentana from "../shell/WindowControls";
 import { callShellViewEngine } from "../../../session/src/shell-view-queries.ts";
 import { seguirElTema } from "../../../ui/src/lib/theme";
-import { aplicarEscala, atajoDeEscala } from "../../../ui/src/lib/window-zoom.ts";
+import { aplicarEscala, atajoDeEscala, bloquearAtajoDeEscala, restablecerEscala } from "../../../ui/src/lib/window-zoom.ts";
 import { trimNativeMenu } from "../../../host/src/contextMenu";
 import { acotarSeleccionarTodo } from "../../../host/src/selectAll";
 import { activarBarrasAlDesplazar } from "../../../host/src/scrollbars";
@@ -61,9 +61,14 @@ new MutationObserver(reportarFondo).observe(document.documentElement, {
   attributes: true,
   attributeFilter: ["data-theme", "data-dark-style", "data-light-style"],
 });
-aplicarEscala();
+if (capabilities().nativeWindow) {
+  aplicarEscala();
+  window.addEventListener("keydown", atajoDeEscala);
+} else {
+  restablecerEscala();
+  window.addEventListener("keydown", bloquearAtajoDeEscala);
+}
 aplicarVeloDePestanas();
-window.addEventListener("keydown", atajoDeEscala);
 trimNativeMenu(window, import.meta.env.DEV);
 acotarSeleccionarTodo(window);
 activarBarrasAlDesplazar();

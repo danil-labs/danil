@@ -26,6 +26,11 @@ export function aplicarEscala() {
   fijar(PASOS.includes(escala() as (typeof PASOS)[number]) ? escala() : 1);
 }
 
+/** Resets root `--escala-ui` to 1 in web so stale Desk UI scales are never applied in the browser. */
+export function restablecerEscala() {
+  document.documentElement.style.setProperty("--escala-ui", "1");
+}
+
 function mover(pasos: number) {
   const guardada = PASOS.indexOf(escala() as (typeof PASOS)[number]);
   // Una escala fuera de la lista arranca desde el 100 %: `indexOf` da -1 y
@@ -58,5 +63,23 @@ export function atajoDeEscala(e: KeyboardEvent) {
   } else if (tecla === "0") {
     e.preventDefault();
     escalaNormal();
+  }
+}
+
+/** Blocks Ctrl/Cmd + and Ctrl/Cmd - zoom shortcuts in browser builds without changing UI scale. */
+export function bloquearAtajoDeEscala(e: KeyboardEvent) {
+  if (!(e.metaKey || e.ctrlKey) || e.altKey || e.defaultPrevented) return;
+  const tecla = e.key;
+  if (
+    tecla === "+" ||
+    tecla === "=" ||
+    e.code === "Equal" ||
+    e.code === "NumpadAdd" ||
+    tecla === "-" ||
+    tecla === "_" ||
+    e.code === "Minus" ||
+    e.code === "NumpadSubtract"
+  ) {
+    e.preventDefault();
   }
 }
