@@ -2,8 +2,10 @@ import { RADIUS, TEXT } from "@terminus/design";
 import { useLocalSearchParams } from "expo-router";
 import type { Activity, ActivityLog, ActivityRow } from "@terminus/protocol";
 import { useEffect, useRef, useState } from "react";
-import { AppState, Pressable, RefreshControl, ScrollView, Text, View } from "react-native";
+import { Pressable, RefreshControl, ScrollView, Text, View } from "react-native";
 import { failureText } from "../lib/engine";
+import { cooldown } from "../lib/focusGate";
+import { foreground, onReturn } from "../lib/foreground";
 import { t } from "../lib/i18n";
 import { useMachines } from "../lib/machines";
 import { useWorkspaces } from "../lib/workspaces";
@@ -69,9 +71,12 @@ export default function ActivityLogs() {
     return () => { generation.current++; logRequest.current++; };
   }, [host?.id, workspace]);
   useEffect(() => {
-    const timer = setInterval(() => { if (AppState.currentState === "active") latest.current.refresh(); }, 5_000);
+    const timer = setInterval(() => { if (foreground()) latest.current.refresh(); }, 5_000);
+    // El sondeo calla en segundo plano: al volver se lee una vez, sin ráfagas de foco.
+    const gate = cooldown(2_000);
+    const offReturn = onReturn(() => { if (gate.hit()) latest.current.refresh(); });
     const off = subscribe((id, events) => { if (id === host?.id && events.some(e => e.name === "activity" && (e.payload as { workspace?: string })?.workspace === workspace)) latest.current.refresh(); });
-    return () => { clearInterval(timer); off(); };
+    return () => { clearInterval(timer); offReturn(); off(); };
   }, [host?.id, workspace, subscribe]);
   const action = { color: theme.primary, fontSize: TEXT.body, fontWeight: "600" as const };
   return <ScrollView contentInsetAdjustmentBehavior="automatic" refreshControl={<RefreshControl refreshing={busy} onRefresh={refresh} />} contentContainerStyle={{ padding: 16, gap: 16 }}>
