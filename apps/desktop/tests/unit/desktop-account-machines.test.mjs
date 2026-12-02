@@ -110,7 +110,7 @@ test("a new task follows «Ejecutar en» even when the selected engine speaks an
   assert.ok(await until(() => doc.querySelector('[data-machine-option="cmp_vm"]')), "the picker lists the account's machines");
   doc.querySelector('[data-machine-option="cmp_vm"]').click();
   await sleep(200);
-  assert.equal(doc.querySelector('[aria-label="Proyecto"]').textContent.trim(), "Sin proyecto", "switching machines clears the previous folder");
+  assert.equal(doc.querySelector('[aria-label="Proyecto"]').textContent.trim(), "Chat", "switching machines clears the previous folder");
   doc.querySelector('[aria-label="Proyecto"]').click();
   const remoteProject = () => [...doc.querySelectorAll("button")].find(b => b.querySelector("span")?.textContent === "Panel" && b.textContent.includes("tarea"));
   assert.ok(await until(remoteProject), "the VM offers its own folders");

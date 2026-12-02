@@ -82,7 +82,8 @@ export function sortLabel(sort: SidebarSort): string {
 
 /** La línea bajo «Nueva tarea» que dice qué se enseña. */
 export function scopeLabel(view: SidebarView, folderName: (id: string) => string): string {
-  const parts = [view.folders.length ? view.folders.map(folderName).join(", ") : t("shell.sidebar.view.all_folders")];
+  const labelOf = (id: string) => (id ? folderName(id) : t("shell.sidebar.view.no_folder"));
+  const parts = [view.folders.length ? view.folders.map(labelOf).join(", ") : t("shell.sidebar.view.all_folders")];
   if (view.agent) parts.push(view.agent);
   switch (view.group) {
     case "folder": parts.push(t("shell.sidebar.view.scope_by_folder")); break;

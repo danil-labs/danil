@@ -65,6 +65,8 @@ test("folders and agent filter before grouping", () => {
   ];
   const all = (v: SidebarView) => applySidebarView(tasks, v, idle).flatMap((g) => ids(g.tasks));
   assert.deepEqual(all(view({ folders: ["terminus"] })), ["a", "c"]);
+  assert.deepEqual(all(view({ folders: [""] })), ["d"]);
+  assert.deepEqual(all(view({ folders: ["", "web"] })), ["b", "d"]);
   assert.deepEqual(all(view({ agent: "ada" })), ["a", "b"]);
   assert.deepEqual(all(view({ folders: ["web", "terminus"], agent: "bob" })), ["c"]);
   assert.deepEqual(
@@ -108,6 +110,10 @@ test("the view survives a restart and bad data falls back to the default", () =>
   assert.deepEqual(loadSidebarView(key), view({ folders: ["a"], group: "agent", sort: "recent" }));
   store.set("harness.layout.sidebar.view.w", JSON.stringify({ folders: [], group: "provider", sort: "status" }));
   assert.deepEqual(loadSidebarView(key), view({ folders: [], group: "provider", sort: "status" }));
+  // El filtro «Chat» (`""`) sobrevive a guardar y volver a leer.
+  const chatOnly = view({ folders: [""] });
+  saveSidebarView(key, chatOnly);
+  assert.deepEqual(loadSidebarView(key), chatOnly);
 });
 
 test("a change from the Customize button reaches the rail on screen without a restart", () => {
@@ -151,7 +157,8 @@ test("the scope line says what is shown, in the app language", () => {
   assert.equal(scopeLabel(view({ group: "none" }), name), "Todas las carpetas");
   assert.equal(scopeLabel(view({ folders: ["f1"], group: "status" }), name), "terminus · por estado del código");
   assert.equal(scopeLabel(view({ folders: ["f1", "f2"], agent: "ada", group: "none" }), name), "terminus, web · ada");
-  assert.equal(groupLabel({ kind: "folder", key: "", tasks: [] }, name), "Sin carpeta");
+  assert.equal(scopeLabel(view({ folders: [""], group: "folder" }), name), "Chat · por carpeta");
+  assert.equal(groupLabel({ kind: "folder", key: "", tasks: [] }, name), "Chat");
   assert.equal(groupLabel({ kind: "agent", key: "qa", tasks: [] }, name, undefined, (a) => (a === "qa" ? "QA Bot" : a)), "QA Bot");
   assert.equal(groupLabel({ kind: "agent", key: "", tasks: [] }, name), "Sin Danil Bot");
   assert.equal(groupLabel({ kind: "provider", key: "claude", tasks: [] }, name), "Claude Code");
@@ -164,6 +171,8 @@ test("the scope line says what is shown, in the app language", () => {
   assert.equal(scopeLabel(view({ group: "machine" }), name), "All folders · by machine");
   assert.equal(scopeLabel(view({ group: "agent" }), name), "All folders · by Danil Bot");
   assert.equal(scopeLabel(view({ group: "provider" }), name), "All folders · by AI provider");
+  assert.equal(scopeLabel(view({ folders: [""], group: "none" }), name), "Chat");
+  assert.equal(groupLabel({ kind: "folder", key: "", tasks: [] }, name), "Chat");
   assert.equal(groupLabel({ kind: "agent", key: "", tasks: [] }, name), "No Danil Bot");
   assert.equal(groupLabel({ kind: "provider", key: "", tasks: [] }, name), "No AI provider");
   elegirLengua("es");
