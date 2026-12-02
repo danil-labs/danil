@@ -140,7 +140,7 @@ export default function AgentDock(props: AgentDockProps) {
               }}
             >
               <div
-                class="scroll-visible flex max-h-64 min-w-0 flex-col gap-1.5 overflow-x-hidden overflow-y-auto overscroll-contain motion-safe:animate-fade-in"
+                class="scroll-visible flex max-h-64 min-w-0 flex-col gap-1.5 overflow-x-hidden overflow-y-auto overscroll-y-auto motion-safe:animate-fade-in"
                 data-dock-list=""
               >
                 <KeyedList each={filteredBots()} by={(agent) => agent.name}>

@@ -272,6 +272,7 @@ test("archiveWorkspaceProject removes the project and resets activeView cleanly 
   const actions = createWorkspaceProjectsActions({
     workspaceProjects: {
       projects: () => projectsList,
+      loading: () => false,
       byId: (id) => projectsList.find((p) => p.id === id) ?? null,
       projectOfSession: (sid) => projectsList.find((p) => p.sessionId === sid) ?? null,
       createProject: async () => { throw new Error("unused"); },

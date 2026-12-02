@@ -116,7 +116,7 @@ assert.ok(railRows().includes("s-task") && railRows().includes("s-plain"), "el r
 
 // Los Danil Agents están en su banda arriba de Proyectos: pulsar uno abre su chat;
 // el clic derecho ofrece ver sus tareas, que filtra la lista.
-const dock = () => bubbleDocument.querySelector('[role="group"][aria-label="Danil Agents"]');
+const dock = () => bubbleDocument.querySelector('[role="group"][aria-label="Danil Bots"]');
 for (let i = 0; i < 80 && !dock(); i++) await sleep(25);
 const agentsToggle = dock()?.querySelector('[data-rail-section-toggle="agents"][aria-expanded="false"]');
 if (agentsToggle) {

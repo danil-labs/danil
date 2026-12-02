@@ -112,6 +112,7 @@ export type SidebarProps = {
   selectedInboxAgentId?: string | null;
   onOpenInboxAgent?: (agentId: string, name: string) => void;
   workspaceProjects?: WorkspaceProjectItem[];
+  workspaceProjectsLoading?: boolean;
   selectedWorkspaceProject?: string | null;
   onSelectWorkspaceProject?: (id: string) => void;
   onNewTaskInWorkspaceProject?: (id: string) => void;

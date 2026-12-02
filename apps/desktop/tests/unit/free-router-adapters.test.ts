@@ -70,3 +70,77 @@ test("the web edge sends writes with their method, key and CSRF transport, and t
   assert.equal(seen[2].init?.body, JSON.stringify({ revision: 1 }));
   await assert.rejects(freeRouterWebEdge({ call: async () => { throw new TypeError("offline"); }, mutation: async () => new Response() })("GET", "/v1/workspaces/42/free-router"), TypeError);
 });
+
+test("Desk multi-context host resolves workspace across contexts with pagination and sends context on free-router calls", async () => {
+  const { createDeskFreeRouterHost } = await import("../../../../packages/features/settings/src/queries/free-router-desk.ts");
+  const edgeCalls: { method: string; path: string; context?: string; key?: string }[] = [];
+  const host = createDeskFreeRouterHost({
+    activeContext: () => "ctx_a",
+    readSessionStatus: async () => ({
+      state: "connected",
+      sessions: [
+        { contexts: [{ context_id: "ctx_a", org: "org_A" }] },
+        { contexts: [{ context_id: "ctx_b", org: "org_B" }] },
+      ],
+    }),
+    edgeFetch: async <T>(method: string, path: string, _body?: unknown, key?: string, context?: string) => {
+      edgeCalls.push({ method, path, context, key });
+      if (path === "/v1/workspaces" && context === "ctx_a") {
+        return { status: 200, body: { items: [{ id: "10", org: "org_A", engine_workspace_id: "ws_other" }], next_cursor: null } as T };
+      }
+      if (path === "/v1/workspaces" && context === "ctx_b") {
+        return { status: 200, body: { items: [{ id: "20", org: "org_B", engine_workspace_id: "ws_page1" }], next_cursor: "p2" } as T };
+      }
+      if (path === "/v1/workspaces?cursor=p2" && context === "ctx_b") {
+        return { status: 200, body: { items: [{ id: "42", org: "org_B", engine_workspace_id: "ws_target" }], next_cursor: null } as T };
+      }
+      if (path === "/v1/identity/me" && context === "ctx_b") {
+        return { status: 200, body: { id: "user_B" } as T };
+      }
+      if (path === "/v1/workspaces/42/free-router" && context === "ctx_b") {
+        return { status: 200, body: { offered: true } as T };
+      }
+      return { status: 404, body: null as T };
+    },
+  });
+
+  const resolved = await host.identity("ws_target");
+  assert.deepEqual(resolved, {
+    sub: "user_B",
+    list: {
+      active_workspace_id: "42",
+      items: [{ id: "42", org: "org_B", engine_workspace_id: "ws_target" }],
+    },
+  });
+
+  const answer = await host.edge("GET", "/v1/workspaces/42/free-router");
+  assert.deepEqual(answer, { status: 200, body: { offered: true } });
+  assert.deepEqual(edgeCalls.at(-1), {
+    method: "GET",
+    path: "/v1/workspaces/42/free-router",
+    context: "ctx_b",
+    key: undefined,
+  });
+
+  assert.equal(await host.identity("ws_missing"), null, "unknown workspace fails closed across multi-context status");
+});
+
+test("Desk single-session fallback prefers row.engine_workspace_id over active_workspace_id", async () => {
+  const { createDeskFreeRouterHost } = await import("../../../../packages/features/settings/src/queries/free-router-desk.ts");
+  const host = createDeskFreeRouterHost({
+    activeContext: () => null,
+    readSessionStatus: async () => ({ state: "connected" }),
+    me: async () => ({ id: "user_single" } as never),
+    workspaces: async () => ({
+      active_workspace_id: "10",
+      items: [
+        { id: "10", org: "org_A", engine_workspace_id: "ws_a" },
+        { id: "55", org: "org_A", engine_workspace_id: "ws_b" },
+      ],
+    } as never),
+  });
+
+  const resolved = await host.identity("ws_b");
+  assert.equal(resolved?.sub, "user_single");
+  assert.equal((resolved?.list as { active_workspace_id?: string }).active_workspace_id, "55");
+});

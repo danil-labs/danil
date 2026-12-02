@@ -24,7 +24,8 @@ import {
 import type { AgentDockProps } from "./AgentDock";
 import type { CreateWorkspaceProjectInput, WorkspaceProjectItem } from "./ProjectsSection";
 import { DEFAULT_PROJECT_COLOR, DEFAULT_PROJECT_ICON, normalizeProjectColor, normalizeProjectIcon, normalizeProjectIconImage } from "../../../ui/src/projectIcons";
-import { resolvedRailSections } from "./rail-layout";
+import { readBootProjectsCount } from "../../../session/src/rail-boot-hints";
+import { CORE_RAIL_SECTION_IDS, resolvedRailSections, setRailSectionCollapsed } from "./rail-layout";
 import { RailOrganizerMenu } from "./RailOrganizerMenu";
 import { createDockDelRiel } from "./sidebar-dock";
 import { createTareasDelRiel } from "./sidebar-groups";
@@ -127,6 +128,7 @@ export default function Sidebar(props: SidebarProps) {
       );
       return;
     }
+    setRailSectionCollapsed(CORE_RAIL_SECTION_IDS.PROJECTS, false);
     if (props.onCreateWorkspaceProject) {
       void props.onCreateWorkspaceProject(input);
       return;
@@ -250,7 +252,9 @@ export default function Sidebar(props: SidebarProps) {
                 class="min-w-0 flex-1 truncate text-ui font-semibold text-neutral-950"
                 title={props.workspaceName ?? undefined}
               >
-                {props.workspaceName || t("shell.directory.unnamed")}
+                <Show when={props.workspaceName?.trim()} keyed>
+                  {(name) => <span class="motion-safe:animate-fade-in">{name}</span>}
+                </Show>
               </span>
               {props.sidebarExtra}
               <RailOrganizerMenu hidden={props.hiddenSections} />
@@ -306,6 +310,8 @@ export default function Sidebar(props: SidebarProps) {
                 agentSearchOpen={agentSearchOpen}
                 setAgentSearchOpen={setAgentSearchOpen}
                 workspaceProjects={workspaceProjects()}
+                workspaceProjectsLoading={Boolean(props.workspaceProjectsLoading)}
+                workspaceProjectsReserved={readBootProjectsCount(props.workspace)}
                 selectedWorkspaceProject={selectedWorkspaceProject()}
                 onSelectWorkspaceProject={selectWorkspaceProject}
                 onConfigureWorkspaceProject={configureWorkspaceProject}

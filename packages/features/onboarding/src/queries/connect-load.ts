@@ -1,8 +1,9 @@
 import { batch } from "solid-js";
 import { t } from "../../../../ui/src/lib/i18n";
 import { callEngine } from "../../../../engine-client/src/client.ts";
-import { freeModelPolicyAvailable } from "../../../../session/src/free-model-policy.ts";
+import { freeModelPolicyAvailable, isPlatformFreeModelPolicy } from "../../../../session/src/free-model-policy.ts";
 import { loadFreeModelPolicy } from "../../../../session/src/free-model-policy-load.ts";
+import { syncPlatformFreeRouter } from "../model/ports";
 import type { Superficie } from "../../../../ui/src/lib/surfaces.ts";
 import { textoDeFalta } from "../../../../ui/src/lib/no-space";
 import { prosaDe } from "../../../../ui/src/Failure";
@@ -36,7 +37,13 @@ export function crearCargaDeConexiones(estado: EstadoDeConexiones) {
 
   async function consentida() {
     const policy = await loadFreeModelPolicy(undefined, true);
-    return policy?.accepted ? policy : null;
+    if (!policy) return null;
+    if (isPlatformFreeModelPolicy(policy)) {
+      const status = await syncPlatformFreeRouter(policy);
+      if (status === "accepted") return { ...policy, accepted: true };
+      if (status === "unconsented" || status === "not_offered") return null;
+    }
+    return policy.accepted ? policy : null;
   }
 
   async function pasoGuardado(f: Fila): Promise<Paso> {

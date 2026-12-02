@@ -18,6 +18,7 @@ import {
   normalizeProjectIcon,
   normalizeProjectIconImage,
 } from "../../../../ui/src/projectIcons.ts";
+import { writeBootProjectsCount } from "../../../../session/src/rail-boot-hints.ts";
 
 function newProjectId(): string {
   const suffix =
@@ -66,6 +67,7 @@ export type WorkspaceProjectsStoreDeps = {
 export function createWorkspaceProjectsStore(deps: WorkspaceProjectsStoreDeps) {
   const [localByWorkspace, setLocalByWorkspace] = createSignal<Record<string, WorkspaceProject[]>>({});
   const [remoteByWorkspace, setRemoteByWorkspace] = createSignal<Record<string, WorkspaceProject[]>>({});
+  const [loadedByWorkspace, setLoadedByWorkspace] = createSignal<Record<string, boolean>>({});
 
   createEffect(
     on(
@@ -81,16 +83,28 @@ export function createWorkspaceProjectsStore(deps: WorkspaceProjectsStoreDeps) {
         const stored = readLocal(workspaceId);
         setLocalByWorkspace((prev) => ({ ...prev, [workspaceId]: stored }));
         let alive = true;
+        const markLoaded = () => {
+          if (!alive) return;
+          setLoadedByWorkspace((prev) => (prev[workspaceId] ? prev : { ...prev, [workspaceId]: true }));
+        };
         if (source) {
-          void source.read(workspaceId).then((snapshot) => {
-            if (!alive || !snapshot) return;
-            setRemoteByWorkspace((prev) => ({ ...prev, [workspaceId]: snapshot.projects }));
-          });
+          void source.read(workspaceId)
+            .then((snapshot) => {
+              if (!alive || !snapshot) return;
+              setRemoteByWorkspace((prev) => ({ ...prev, [workspaceId]: snapshot.projects }));
+            })
+            .catch(() => undefined)
+            .finally(markLoaded);
         } else if (accountId) {
-          void listWorkspaceProjects(accountId).then((remote) => {
-            if (!alive || !remote) return;
-            setRemoteByWorkspace((prev) => ({ ...prev, [workspaceId]: remote }));
-          });
+          void listWorkspaceProjects(accountId)
+            .then((remote) => {
+              if (!alive || !remote) return;
+              setRemoteByWorkspace((prev) => ({ ...prev, [workspaceId]: remote }));
+            })
+            .catch(() => undefined)
+            .finally(markLoaded);
+        } else {
+          markLoaded();
         }
         return () => {
           alive = false;
@@ -103,6 +117,18 @@ export function createWorkspaceProjectsStore(deps: WorkspaceProjectsStoreDeps) {
     const wid = deps.workspaceId();
     if (!wid) return [];
     return mergeWorkspaceProjects(remoteByWorkspace()[wid], localByWorkspace()[wid]);
+  });
+
+  const loading = createMemo<boolean>(() => {
+    const wid = deps.workspaceId();
+    if (!wid) return true;
+    return projects().length === 0 && !loadedByWorkspace()[wid];
+  });
+
+  createEffect(() => {
+    const wid = deps.workspaceId();
+    if (!wid || loading()) return;
+    writeBootProjectsCount(wid, projects().length);
   });
 
   const byId = (id: string | null | undefined): WorkspaceProject | null => {
@@ -292,6 +318,7 @@ export function createWorkspaceProjectsStore(deps: WorkspaceProjectsStoreDeps) {
 
   return {
     projects,
+    loading,
     byId,
     projectOfSession,
     createProject,

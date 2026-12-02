@@ -106,8 +106,8 @@ test("expanded left rail removes TitleBar, keeps exact hierarchy, and wires scro
     assert.ok(doc.querySelector('[data-active-view="plugin"] [data-plugin-frame="messaging"]'), "clicking Inbox opens the messaging view");
     assert.equal(inbox.getAttribute("aria-current"), "page", "Inbox is marked as the current view");
 
-    // 4. Danil Agents defaults collapsed with overlapping pills next to '+', and toggles open into vertical agent cards.
-    assert.match(bots.querySelector("[data-dock-header]")?.textContent ?? "", /Danil Agents/);
+    // 4. Danil Bots defaults collapsed with overlapping pills next to '+', and toggles open into vertical agent cards.
+    assert.match(bots.querySelector("[data-dock-header]")?.textContent ?? "", /Danil Bots/);
     assert.equal(bots.getAttribute("data-collapsed"), "true", "Danil Agents starts collapsed like before");
     assert.ok(bots.querySelector("[data-new-danil-bot]"));
     const strip = bots.querySelector("[data-dock-header] [data-agent-collapsed-strip]");

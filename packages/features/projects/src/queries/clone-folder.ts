@@ -105,6 +105,7 @@ export function createCloneFolder(deps: CloneFolderDeps) {
     }));
   }
 
+  const [retryingFolders, setRetryingFolders] = createSignal(0);
   const sessionLists = sessionRefresh<SessionRow>({
     read: async (project) => {
       const open = sesionesAbiertas();
@@ -119,6 +120,7 @@ export function createCloneFolder(deps: CloneFolderDeps) {
     apply: (update) => setSesiones(update),
     projects: () => grupos(),
     key: (row) => row.id,
+    onPendingChange: setRetryingFolders,
     // Una mutación del CLI avisa dos veces seguidas, y varios agentes a la vez, una ráfaga.
     gather: 200,
     // Junta las carpetas rápidas de una oleada inicial en un solo pintado sin bloquearse por una lenta.
@@ -215,5 +217,6 @@ export function createCloneFolder(deps: CloneFolderDeps) {
     const abierta = sessionId();
     return abierta ? deLaTarea(abierta) : draftOptions();
   }
-  return { clonEnCurso, setClonEnCurso, cuentasTocadas, setCuentasTocadas, firmas, modelosEnVivo, esperando, preguntadas, sesionesConEstado, sessionLists, refreshSessions, carpetasDeTarea, refreshSessionsOnEvent, releerTrasHueco, previewDeAdjunto, miniaturaDeAdjunto, documentosEn, opcionesDeAdjunto, };
+  const sessionsRetrying = () => retryingFolders() > 0;
+  return { clonEnCurso, setClonEnCurso, cuentasTocadas, setCuentasTocadas, firmas, modelosEnVivo, esperando, preguntadas, sesionesConEstado, sessionLists, refreshSessions, sessionsRetrying, carpetasDeTarea, refreshSessionsOnEvent, releerTrasHueco, previewDeAdjunto, miniaturaDeAdjunto, documentosEn, opcionesDeAdjunto, };
 }

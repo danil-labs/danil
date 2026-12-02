@@ -132,3 +132,10 @@ test("el scope conserva juntos el workspace y la máquina capturados", () => {
     headers: { "x-terminus-workspace": "workspace-a", "x-terminus-machine": "machine-a" },
   });
 });
+
+test("una política de plataforma se reconoce sin acceptance_ref mientras las locales siguen exigiéndolo", () => {
+  const platformPolicy = policy({ authority: "platform", enabled: false, acceptance_ref: "" });
+  assert.equal(recognizedFreeModelPolicy({ active: "workspace-a", free_model_policy: platformPolicy }), platformPolicy);
+  assert.equal(recognizedFreeModelPolicy({ active: "workspace-a", free_model_policy: policy({ authority: "local", acceptance_ref: "" }) }), null);
+  assert.equal(recognizedFreeModelPolicy({ active: "workspace-a", free_model_policy: policy({ acceptance_ref: "" }) }), null);
+});

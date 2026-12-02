@@ -5,7 +5,7 @@ import { forgetMachineNames } from '../../../session/src/known-machine-names';
 import { aplicarLengua, t } from '../../../ui/src/lib/i18n';
 import { setShellCacheScope } from '../../../session/src/shellCache';
 import { seguirElTema } from '../../../ui/src/lib/theme';
-import { aplicarEscala } from '../../../ui/src/lib/window-zoom';
+import { bloquearAtajoDeEscala, restablecerEscala } from '../../../ui/src/lib/window-zoom';
 import { Button } from '../../../ui/src/Button';
 import { ToastStack } from '../../../ui/src/Toast';
 import { SessionLoading } from '../../../session/src/auth/SessionLoading';
@@ -53,7 +53,8 @@ export function startWindow(options: WebSessionDeployment, root: HTMLElement) {
   return createRoot(dispose => {
     aplicarLengua();
     seguirElTema();
-    aplicarEscala();
+    restablecerEscala();
+    window.addEventListener('keydown', bloquearAtajoDeEscala);
     const lifetime = new AbortController();
     const request: typeof fetch = (input, init = {}) => lifetime.signal.aborted ? Promise.reject(new DOMException('The page was closed', 'AbortError')) : platformFetch(input, { ...init, signal: init.signal ? AbortSignal.any([init.signal, lifetime.signal]) : lifetime.signal });
     // El eco de la organización se comprueba con el conjunto de la cookie (M2 del dictamen de seguridad).
@@ -241,8 +242,15 @@ export function startWindow(options: WebSessionDeployment, root: HTMLElement) {
         void rail.refresh();
       });
       const organizations = active.organizations(() => sessions.handle('danil_session_status'));
-      setFreeRouterHost({ edge: freeRouterWebEdge(transport), engine: policy => freeRouterEngine(policy ? freeModelScope(policy) : undefined),
-        identity: active.freeRouterIdentity(rail.accountOf) });
+      const webIdentity = active.freeRouterIdentity(rail.accountOf);
+      setFreeRouterHost({
+        edge: freeRouterWebEdge(transport),
+        engine: policy => freeRouterEngine(policy ? freeModelScope(policy) : undefined),
+        identity: async (workspace) => {
+          if (!rail.settled()) await rail.refresh().catch(() => {});
+          return webIdentity(workspace);
+        },
+      });
       const billing = windowBilling(active.scoped(plain, active.of(profile.active_organization_id, profile.id)), profile, organizations, () => undefined, async (id, signal) => {
         const group = active.of(id)();
         const listed = group ? await machines(group.context).list(signal) : null;
@@ -274,7 +282,7 @@ export function startWindow(options: WebSessionDeployment, root: HTMLElement) {
     }
     const expiredGroup = () => sessionRailState()?.groups()?.find(g => g.empty_reason === 'session_expired') ?? null;
     function stopServices() { unsubscribePicker?.(); unsubscribePicker = undefined; clearTimeout(timer); waitingForVisible = false; document.removeEventListener('visibilitychange', onVisibility); lifetime.abort(); }
-    const close = () => { stopped = true; stopServices(); setEdgeContext(null); windowApp?.close(); disposeGate?.(); dispose(); };
+    const close = () => { stopped = true; window.removeEventListener('keydown', bloquearAtajoDeEscala); stopServices(); setEdgeContext(null); windowApp?.close(); disposeGate?.(); dispose(); };
     window.addEventListener('pagehide', close, { once: true });
     gate();
     void load();

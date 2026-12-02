@@ -1,6 +1,11 @@
-import { Show } from "solid-js";
+import { For, Show } from "solid-js";
 import { t } from "../../../ui/src/lib/i18n";
 import { Button } from "../../../ui/src/Button";
+import {
+  readBootProjectsCount,
+  readBootRailCollapsed,
+  readBootWorkspaceGroups,
+} from "../rail-boot-hints";
 
 function StaticIcon(props: { size: number; d: string | readonly string[]; rects?: readonly { width: string; height: string; x: string; y: string; rx?: string; ry?: string }[]; circles?: readonly { cx: string; cy: string; r: string }[]; lines?: readonly { x1: string; x2: string; y1: string; y2: string }[]; polylines?: readonly string[] }) {
   const paths = () => (Array.isArray(props.d) ? props.d : [props.d]);
@@ -63,6 +68,9 @@ export function SessionLoading(props: { onSignOut?: () => void; minimal?: boolea
   }
 
   const saved = readSavedSidebarState();
+  const savedWorkspaceGroups = readBootWorkspaceGroups();
+  const savedCollapsed = readBootRailCollapsed();
+  const savedProjectsCount = readBootProjectsCount();
 
   return (
     <main
@@ -92,8 +100,25 @@ export function SessionLoading(props: { onSignOut?: () => void; minimal?: boolea
             />
           </Show>
         </div>
-        <div class="flex min-h-0 flex-1 flex-col items-center pt-1 pb-2">
-          <div class="grid size-8 place-items-center rounded-md border border-dashed border-border-strong/70 text-neutral-500">
+        <div class="flex min-h-0 w-full flex-1 flex-col items-center gap-2 pt-1 pb-2">
+          <Show when={savedWorkspaceGroups.length > 0}>
+            <div class="flex w-full flex-col" aria-hidden="true">
+              <For each={savedWorkspaceGroups}>
+                {(count, groupIdx) => (
+                  <div class="flex w-full flex-col items-center gap-2" classList={{ "mt-3": groupIdx() > 0 }}>
+                    <For each={Array.from({ length: count })}>
+                      {() => (
+                        <div class="grid h-[calc(2rem+8px)] min-h-10 w-full shrink-0 place-items-center">
+                          <span class="size-8 rounded-md bg-neutral-200/70 motion-safe:animate-skeleton" />
+                        </div>
+                      )}
+                    </For>
+                  </div>
+                )}
+              </For>
+            </div>
+          </Show>
+          <div class="mt-1 grid size-8 shrink-0 place-items-center rounded-md border border-dashed border-neutral-500 text-neutral-500">
             <StaticIcon size={16} d={["M5 12h14", "M12 5v14"]} />
           </div>
         </div>
@@ -162,8 +187,8 @@ export function SessionLoading(props: { onSignOut?: () => void; minimal?: boolea
             </div>
 
             <div class="flex min-h-0 flex-1 flex-col gap-1 pt-1">
-              <div class="flex flex-col gap-0.5 px-2">
-                <div class="grid h-9 grid-cols-[16px_minmax(0,1fr)] items-center gap-2.5 rounded-md bg-surface-muted px-2.5 text-sm font-medium text-neutral-700">
+              <div class="shrink-0 px-2">
+                <div class="grid h-9 min-h-9 grid-cols-[16px_minmax(0,1fr)] items-center gap-2.5 rounded-md border border-transparent bg-surface-muted px-2.5 text-sm font-medium text-neutral-700">
                   <StaticIcon
                     size={16}
                     d={[
@@ -173,7 +198,9 @@ export function SessionLoading(props: { onSignOut?: () => void; minimal?: boolea
                   />
                   <span class="truncate">{t("shell.sidebar.new_task")}</span>
                 </div>
-                <div class="grid h-9 grid-cols-[16px_minmax(0,1fr)] items-center gap-2.5 rounded-md px-2.5 text-sm font-medium text-neutral-700">
+              </div>
+              <div class="shrink-0 px-2">
+                <div class="grid h-9 min-h-9 grid-cols-[16px_minmax(0,1fr)] items-center gap-2.5 rounded-md border border-transparent px-2.5 text-sm font-medium text-neutral-700">
                   <StaticIcon
                     size={16}
                     polylines={["22 12 16 12 14 15 10 15 8 12 2 12"]}
@@ -181,7 +208,9 @@ export function SessionLoading(props: { onSignOut?: () => void; minimal?: boolea
                   />
                   <span class="truncate">{t("shell.sidebar.inbox")}</span>
                 </div>
-                <div class="grid h-9 grid-cols-[16px_minmax(0,1fr)] items-center gap-2.5 rounded-md px-2.5 text-sm font-medium text-neutral-700">
+              </div>
+              <div class="shrink-0 px-2">
+                <div class="grid h-9 min-h-9 grid-cols-[16px_minmax(0,1fr)] items-center gap-2.5 rounded-md border border-transparent px-2.5 text-sm font-medium text-neutral-700">
                   <StaticIcon
                     size={16}
                     d={[
@@ -193,7 +222,9 @@ export function SessionLoading(props: { onSignOut?: () => void; minimal?: boolea
                   />
                   <span class="truncate">{t("shell.sidebar.inventory")}</span>
                 </div>
-                <div class="grid h-9 grid-cols-[16px_minmax(0,1fr)] items-center gap-2.5 rounded-md px-2.5 text-sm font-medium text-neutral-700">
+              </div>
+              <div class="shrink-0 px-2">
+                <div class="grid h-9 min-h-9 grid-cols-[16px_minmax(0,1fr)] items-center gap-2.5 rounded-md border border-transparent px-2.5 text-sm font-medium text-neutral-700">
                   <StaticIcon
                     size={16}
                     d={[
@@ -206,29 +237,42 @@ export function SessionLoading(props: { onSignOut?: () => void; minimal?: boolea
                 </div>
               </div>
 
-              <div class="mt-0.5 flex flex-col">
+              <div class="mt-0.5 flex shrink-0 flex-col">
                 <div class="flex h-8 items-center justify-between pl-3.5 pr-3 text-ui font-medium text-neutral-500">
                   <span class="flex min-w-0 items-center gap-1 px-1">
                     <span class="truncate">{t("shell.agent_dock.team")}</span>
-                    <StaticIcon size={14} d="m9 18 6-6-6-6" />
+                    <StaticIcon size={14} d={savedCollapsed.agents ? "m9 18 6-6-6-6" : "m6 9 6 6 6-6"} />
                   </span>
                   <span class="grid size-6 shrink-0 place-items-center">
                     <StaticIcon size={16} d={["M5 12h14", "M12 5v14"]} />
                   </span>
                 </div>
+              </div>
+
+              <div class="mt-0.5 flex shrink-0 flex-col">
                 <div class="flex h-8 items-center justify-between pl-3.5 pr-3 text-ui font-medium text-neutral-500">
                   <span class="flex min-w-0 items-center gap-1 px-1">
                     <span class="truncate">{t("shell.sidebar.projects")}</span>
-                    <StaticIcon size={14} d="m6 9 6 6 6-6" />
+                    <StaticIcon size={14} d={savedCollapsed.projects ? "m9 18 6-6-6-6" : "m6 9 6 6 6-6"} />
                   </span>
                   <span class="grid size-6 shrink-0 place-items-center">
                     <StaticIcon size={16} d={["M5 12h14", "M12 5v14"]} />
                   </span>
                 </div>
+                <Show when={!savedCollapsed.projects && savedProjectsCount > 0}>
+                  <div class="mt-1 flex min-w-0 flex-col gap-0.5 px-2 pb-1" aria-hidden="true">
+                    <For each={Array.from({ length: savedProjectsCount })}>
+                      {() => <div class="h-[2.125rem]" />}
+                    </For>
+                  </div>
+                </Show>
+              </div>
+
+              <div class="mt-0.5 flex shrink-0 flex-col">
                 <div class="flex h-8 items-center justify-between pl-3.5 pr-3 text-ui font-medium text-neutral-500">
                   <span class="flex min-w-0 items-center gap-1 px-1">
                     <span class="truncate">{t("shell.sidebar.tasks")}</span>
-                    <StaticIcon size={14} d="m6 9 6 6 6-6" />
+                    <StaticIcon size={14} d={savedCollapsed.tasks ? "m9 18 6-6-6-6" : "m6 9 6 6 6-6"} />
                   </span>
                   <span class="flex shrink-0 items-center gap-0.5">
                     <span class="grid size-6 place-items-center">
