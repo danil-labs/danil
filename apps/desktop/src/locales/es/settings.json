@@ -475,6 +475,7 @@
   "settings.connectors.cloudflare.workspace_account.active": "Activa en el motor",
   "settings.connectors.cloudflare.workspace_account.missing": "Falta elegir cuenta",
   "settings.connectors.cloudflare.workspace_account.change": "Cambiar",
+  "settings.connectors.cloudflare.workspace_account.selected": "Cuenta configurada",
   "settings.connectors.cloudflare.workspace_account.field": "Account ID de Cloudflare",
   "settings.connectors.cloudflare.workspace_account.placeholder": "Pega el Account ID de 32 caracteres",
   "settings.connectors.cloudflare.workspace_account.save": "Guardar",

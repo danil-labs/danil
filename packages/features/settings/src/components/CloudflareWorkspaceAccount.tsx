@@ -9,7 +9,11 @@ import { detalleDe, type Failure, FailureNote } from "../../../../ui/src/Failure
 import { Input } from "../../../../ui/src/Input";
 import { Select } from "../../../../ui/src/Select";
 import { t } from "../../../../ui/src/lib/i18n";
-import { isValidCloudflareAccountId } from "../model/connectors";
+import {
+  cloudflareAccountOptions,
+  isValidCloudflareAccountId,
+  pinnedCloudflareAccountLabel,
+} from "../model/connectors";
 import {
   type CloudflareEngineStatus,
   readCloudflareEngineStatus,
@@ -60,12 +64,9 @@ export function CloudflareWorkspaceAccount() {
       {(s) => {
         const accounts = () => s().accounts ?? [];
         const pinnedId = () => s().account_id;
-        const pinnedLabel = () => {
-          const id = pinnedId();
-          if (!id) return null;
-          const match = accounts().find((a) => a.id === id);
-          return match?.name ? `${match.name} (${id})` : id;
-        };
+        const fallbackLabel = () => t("settings.connectors.cloudflare.workspace_account.selected");
+        const accountOptions = () => cloudflareAccountOptions(accounts(), fallbackLabel());
+        const pinnedLabel = () => pinnedCloudflareAccountLabel(pinnedId(), accounts(), fallbackLabel());
 
         return (
           <div class="grid gap-2 border-b border-border py-3" data-cloudflare-workspace-account="">
@@ -84,7 +85,7 @@ export function CloudflareWorkspaceAccount() {
               when={!pinnedId() || editing()}
               fallback={
                 <div class="flex min-w-0 items-center justify-between gap-2">
-                  <code class="min-w-0 truncate text-ui text-neutral-950">{pinnedLabel()}</code>
+                  <span class="min-w-0 truncate text-ui text-neutral-950">{pinnedLabel()}</span>
                   <Button
                     variant="secondary"
                     size="compact"
@@ -119,10 +120,8 @@ export function CloudflareWorkspaceAccount() {
                       value={value()}
                       onChange={(e) => setValue(e.currentTarget.value)}
                     >
-                      <For each={accounts()}>
-                        {(acc) => (
-                          <option value={acc.id}>{acc.name ? `${acc.name} (${acc.id})` : acc.id}</option>
-                        )}
+                      <For each={accountOptions()}>
+                        {(acc) => <option value={acc.id}>{acc.label}</option>}
                       </For>
                     </Select>
                   </Show>

@@ -475,6 +475,7 @@
   "settings.connectors.cloudflare.workspace_account.active": "Active in engine",
   "settings.connectors.cloudflare.workspace_account.missing": "Account not selected",
   "settings.connectors.cloudflare.workspace_account.change": "Change",
+  "settings.connectors.cloudflare.workspace_account.selected": "Configured account",
   "settings.connectors.cloudflare.workspace_account.field": "Cloudflare Account ID",
   "settings.connectors.cloudflare.workspace_account.placeholder": "Paste the 32-character Account ID",
   "settings.connectors.cloudflare.workspace_account.save": "Save",
