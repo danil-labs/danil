@@ -26,31 +26,41 @@ export type WorkspaceProject = {
   icon: ProjectIconId;
   color: string;
   iconImage?: string | null;
+  /** Preferred target machine (`computer_id` or `"local"`) chosen for this Project. */
+  machineId?: string | null;
   folderIds: string[];
   /** Persistent chat session created for this Project, if any. */
   sessionId?: string | null;
   /** Target folder where the persistent session lives (`""` for workspace root). */
   sessionFolder?: string | null;
   taskIds: string[];
+  /** Monotonic server version from `/v1/workspaces/:id/projects` (`undefined` = local-only unsynced). */
+  version?: number;
   createdAt?: number;
   updatedAt?: number;
 };
 
 export type CreateWorkspaceProjectInput = {
+  /** Optional client-generated `prj_...` id (sent only when matching `/^prj_[A-Za-z0-9_-]{8,64}$/`). */
+  id?: string;
   name: string;
   description?: string | null;
   icon?: ProjectIconId;
   color?: string | null;
   iconImage?: string | null;
+  machineId?: string | null;
   folderIds: string[];
 };
 
 export type UpdateWorkspaceProjectInput = {
+  /** Optimistic-concurrency version required by `PATCH /v1/workspaces/:id/projects/:projectId`. */
+  ifVersion?: number;
   name?: string;
   description?: string | null;
   icon?: ProjectIconId;
   color?: string | null;
   iconImage?: string | null;
+  machineId?: string | null;
   folderIds?: string[];
   sessionId?: string | null;
   sessionFolder?: string | null;
@@ -83,10 +93,27 @@ export type ProjectScopedTaskLike = {
   launched_by?: string | null;
 };
 
+/** Strict project id pattern enforced by `workspaces` (`z.strictObject`). */
+export const WORKSPACE_PROJECT_ID_RE = /^prj_[A-Za-z0-9_-]{8,64}$/;
+
+/** Strict bare task/session ref pattern enforced by `workspaces`. */
+export const WORKSPACE_TASK_REF_RE = /^[A-Za-z0-9_-]{1,128}$/;
+
+export function isValidWorkspaceProjectId(id: string | null | undefined): id is string {
+  return typeof id === "string" && WORKSPACE_PROJECT_ID_RE.test(id.trim());
+}
+
 /** Strips a fleet `machine~` prefix from a composite task id so it matches bare task refs. */
 export function bareTaskRef(id: string): string {
   const tilde = id.indexOf("~");
   return tilde >= 0 ? id.slice(tilde + 1) : id;
+}
+
+/** Normalizes a task/session ref to a bare id matching `/^[A-Za-z0-9_-]{1,128}$/`, or `null`. */
+export function normalizeTaskRef(id: string | null | undefined): string | null {
+  if (typeof id !== "string") return null;
+  const bare = bareTaskRef(id.trim());
+  return WORKSPACE_TASK_REF_RE.test(bare) ? bare : null;
 }
 
 const ACCOUNT_ID = /^[1-9][0-9]{0,18}$/;
@@ -161,6 +188,7 @@ export function parseWorkspaceProject(value: unknown): WorkspaceProject | null {
   const icon = normalizeProjectIcon(raw.icon);
   const color = normalizeProjectColor(raw.color);
   const iconImage = normalizeProjectIconImage(raw.iconImage ?? raw.icon_image);
+  const machineId = readOptionalString(raw.machineId, raw.machine_id);
   const sessionId = readOptionalString(
     raw.sessionId,
     raw.session_id,
@@ -175,6 +203,10 @@ export function parseWorkspaceProject(value: unknown): WorkspaceProject | null {
         : null;
   const createdAt = readTimestamp(raw.createdAt, raw.created_at);
   const updatedAt = readTimestamp(raw.updatedAt, raw.updated_at);
+  const version =
+    typeof raw.version === "number" && Number.isInteger(raw.version) && raw.version >= 0
+      ? raw.version
+      : undefined;
   const taskIds = readStringList(raw.taskIds, raw.task_ids, raw.tasks);
   if (sessionId && !taskIds.includes(sessionId)) taskIds.unshift(sessionId);
   return {
@@ -184,10 +216,12 @@ export function parseWorkspaceProject(value: unknown): WorkspaceProject | null {
     icon,
     color,
     ...(iconImage ? { iconImage } : {}),
+    ...(machineId ? { machineId } : {}),
     folderIds: readStringList(raw.folderIds, raw.folder_ids, raw.folders),
     ...(sessionId ? { sessionId } : {}),
     ...(sessionFolder !== null ? { sessionFolder } : {}),
     taskIds,
+    ...(version !== undefined ? { version } : {}),
     ...(createdAt !== undefined ? { createdAt } : {}),
     ...(updatedAt !== undefined ? { updatedAt } : {}),
   };
@@ -236,20 +270,40 @@ export function parseWorkspaceProjects(value: unknown): WorkspaceProject[] | nul
   return parseWorkspaceProjectsSnapshot(value)?.projects ?? null;
 }
 
-/** Merges remote projects with local fallback state without losing local edits or session bindings. */
+/**
+ * Merges remote projects with local fallback state without resurrecting remotely archived projects:
+ * - When `remote` is null/undefined, returns `local` as-is.
+ * - When `remote` is an array, drops previously synced local items (`version != null`) missing from
+ *   `remote`, while keeping unsynced local-only items (`version == null`) and local-only fields
+ *   such as `machineId`.
+ */
 export function mergeWorkspaceProjects(
   remote: readonly WorkspaceProject[] | null | undefined,
   local: readonly WorkspaceProject[] | null | undefined,
 ): WorkspaceProject[] {
+  if (remote == null) return [...(local ?? [])];
   const byId = new Map<string, WorkspaceProject>();
-  for (const item of remote ?? []) byId.set(item.id, item);
+  for (const item of remote) byId.set(item.id, item);
   for (const item of local ?? []) {
     const existing = byId.get(item.id);
     if (!existing) {
-      byId.set(item.id, item);
+      if (item.version === undefined) {
+        byId.set(item.id, item);
+      }
     } else {
-      const localNewer = (item.updatedAt ?? 0) > (existing.updatedAt ?? 0);
+      const remoteAhead =
+        existing.version !== undefined &&
+        item.version !== undefined &&
+        existing.version > item.version;
+      const localNewer = !remoteAhead && (item.updatedAt ?? 0) > (existing.updatedAt ?? 0);
       const mergedTasks = [...new Set([...existing.taskIds, ...item.taskIds])];
+      const mergedMachineId = localNewer
+        ? (item.machineId !== undefined ? item.machineId : (existing.machineId ?? null))
+        : (existing.machineId ?? item.machineId ?? null);
+      const mergedVersion =
+        existing.version !== undefined && item.version !== undefined
+          ? Math.max(existing.version, item.version)
+          : (existing.version ?? item.version);
       byId.set(item.id, {
         ...existing,
         ...(localNewer
@@ -267,6 +321,8 @@ export function mergeWorkspaceProjects(
               iconImage: existing.iconImage ?? item.iconImage ?? null,
               folderIds: existing.folderIds.length ? existing.folderIds : item.folderIds,
             }),
+        ...(mergedMachineId ? { machineId: mergedMachineId } : {}),
+        ...(mergedVersion !== undefined ? { version: mergedVersion } : {}),
         sessionId: existing.sessionId ?? item.sessionId ?? null,
         sessionFolder: existing.sessionFolder ?? item.sessionFolder ?? null,
         taskIds: mergedTasks,
@@ -337,38 +393,52 @@ export function filterStandaloneSessions<T extends ProjectScopedTaskLike>(
   return out;
 }
 
-/** Serializes a CreateWorkspaceProjectInput for `POST /v1/workspaces/:id/projects`. */
+/**
+ * Serializes a CreateWorkspaceProjectInput for `POST /v1/workspaces/:id/projects`.
+ * Matches `workspaces`'s strict schema (`z.strictObject`): ONLY emits accepted keys.
+ */
 export function workspaceProjectCreatePayload(input: CreateWorkspaceProjectInput): Record<string, unknown> {
   const folderIds = [...new Set(input.folderIds.map((id) => id.trim()).filter(Boolean))];
+  const iconImage = normalizeProjectIconImage(input.iconImage);
   return {
+    ...(isValidWorkspaceProjectId(input.id) ? { id: input.id.trim() } : {}),
     name: input.name.trim(),
-    ...(input.description?.trim() ? { description: input.description.trim() } : {}),
     icon: normalizeProjectIcon(input.icon),
     color: normalizeProjectColor(input.color),
-    icon_image: normalizeProjectIconImage(input.iconImage),
+    ...(iconImage ? { icon_image: iconImage } : {}),
     folders: folderIds.map((id) => ({ id })),
-    folder_ids: folderIds,
   };
 }
 
-/** Serializes an UpdateWorkspaceProjectInput for `PATCH /v1/workspaces/:id/projects/:projectId`. */
+/**
+ * Serializes an UpdateWorkspaceProjectInput for `PATCH /v1/workspaces/:id/projects/:projectId`.
+ * Matches `workspaces`'s strict schema (`z.strictObject`): requires `if_version` and ONLY emits accepted keys.
+ */
 export function workspaceProjectUpdatePayload(patch: UpdateWorkspaceProjectInput): Record<string, unknown> {
   const body: Record<string, unknown> = {};
-  if (patch.name !== undefined) body.name = patch.name.trim();
-  if (patch.description !== undefined) body.description = patch.description;
+  if (
+    typeof patch.ifVersion === "number" &&
+    Number.isInteger(patch.ifVersion) &&
+    patch.ifVersion >= 0
+  ) {
+    body.if_version = patch.ifVersion;
+  }
+  if (patch.name?.trim()) body.name = patch.name.trim();
   if (patch.icon !== undefined) body.icon = normalizeProjectIcon(patch.icon);
   if (patch.color !== undefined) body.color = normalizeProjectColor(patch.color);
   if (patch.iconImage !== undefined) body.icon_image = normalizeProjectIconImage(patch.iconImage);
   if (patch.folderIds !== undefined) {
     const folderIds = [...new Set(patch.folderIds.map((id) => id.trim()).filter(Boolean))];
     body.folders = folderIds.map((id) => ({ id }));
-    body.folder_ids = folderIds;
   }
   if (patch.sessionId !== undefined) {
-    body.session_id = patch.sessionId;
-    body.chat_session_id = patch.sessionId;
+    if (patch.sessionId === null) {
+      body.chat_session_id = null;
+    } else {
+      const ref = normalizeTaskRef(patch.sessionId);
+      if (ref) body.chat_session_id = ref;
+    }
   }
-  if (patch.sessionFolder !== undefined) body.session_folder = patch.sessionFolder;
   return body;
 }
 

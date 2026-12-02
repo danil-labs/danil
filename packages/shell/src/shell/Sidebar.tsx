@@ -122,6 +122,7 @@ export default function Sidebar(props: SidebarProps) {
                 color: normalizeProjectColor(input.color),
                 iconImage: normalizeProjectIconImage(input.iconImage),
                 folderIds: input.folderIds,
+                ...(input.machineId !== undefined ? { machineId: input.machineId } : {}),
               }
             : item,
         ),
@@ -143,6 +144,7 @@ export default function Sidebar(props: SidebarProps) {
         color: normalizeProjectColor(input.color ?? DEFAULT_PROJECT_COLOR),
         iconImage: normalizeProjectIconImage(input.iconImage),
         folderIds: input.folderIds,
+        ...(input.machineId ? { machineId: input.machineId } : {}),
         taskIds: [],
       },
     ]);
@@ -222,6 +224,7 @@ export default function Sidebar(props: SidebarProps) {
         <LazyPart>
           <NewWorkspaceProjectDialog
             open
+            workspace={props.workspace ?? null}
             folders={props.projects}
             project={editingProject()}
             onClose={closeProjectDialog}

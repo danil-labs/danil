@@ -1,5 +1,4 @@
 import ChevronRight from "lucide-solid/icons/chevron-right";
-import MoreVertical from "lucide-solid/icons/more-vertical";
 import Pin from "lucide-solid/icons/pin";
 import PinOff from "lucide-solid/icons/pin-off";
 import { For, Show } from "solid-js";
@@ -12,6 +11,7 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from "../../../../ui/src/Popover";
+import { RowMenuTrigger } from "../../../../ui/src/RowMenuTrigger";
 import { ETAPAS } from "./TaskStage";
 import { taskTree } from "../model/taskTree";
 import { familySubtasks } from "../../../../ui/src/lib/tasks/index.ts";
@@ -32,25 +32,13 @@ export function createFilaMenu(f: { s: SessionRow }, props: SessionsProps, state
       gutter={6}
     >
       {/* Sin `onClick` propio: ver la cabecera del módulo. */}
-      <PopoverTrigger
-        as={(p: object) => (
-          <Pressable
-            {...p}
-            class={m.riel
-              ? cn(
-                  "task-card-mark rounded-[5px] border-0 bg-transparent p-0 text-neutral-500 hover:bg-neutral-200 hover:text-neutral-950 focus-visible:outline-2 focus-visible:outline-primary",
-                  menu() === f.s.id && "bg-neutral-200 text-neutral-950",
-                )
-              : "grid place-items-center rounded-sm border-0 bg-transparent px-1 py-0.5 leading-[1.3] text-neutral-500 hover:bg-neutral-200 hover:text-neutral-950"}
-            aria-label={t("projects.sessions.actions_named", {
-              title: f.s.title,
-            })}
-            aria-haspopup="menu"
-            title={t("projects.sessions.actions")}
-          >
-            <MoreVertical size={m.riel ? 14 : 15} />
-          </Pressable>
-        )}
+      <RowMenuTrigger
+        rail={m.riel}
+        open={menu() === f.s.id}
+        label={t("projects.sessions.actions_named", {
+          title: f.s.title,
+        })}
+        title={t("projects.sessions.actions")}
       />
       <PopoverContent
         role={confirmando() === f.s.id ? "alertdialog" : "menu"}

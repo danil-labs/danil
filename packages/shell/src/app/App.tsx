@@ -15,7 +15,7 @@ import { AgentProfile, CarryOriginLabel, CarryProgress, MachinePicker, TaskLocat
 import { noteMcpSignIn } from "../../../features/settings/src/screens/McpSignInNotice";
 import { modoInicial, modoRecordado, recordarModo } from "../../../features/chat/src/model/modes";
 import { createComposerStore } from "../../../features/composer/src";
-import { createCloneFolder, createDeskStrip, createNewTask, createRailSessions, createWorkspaceProjectsStore, createWorkspaceSession } from "../../../features/projects/src";
+import { createCloneFolder, createDeskStrip, createNewTask, createRailSessions, createWorkspaceProjectsStore, createWorkspaceSession, ensureWorkspaceProjectOnMachine, resolveOnlineWorkspaceProjectsMachine } from "../../../features/projects/src";
 import type { WorkspaceProject } from "../../../platform-client/src/workspace-projects";
 import { createThreadsStore } from "../../../features/chat/src/index.ts";
 import { createWorkspaceStore } from "../../../features/workspace/src";
@@ -24,7 +24,7 @@ import { avisarDeLosArboles } from "../../../features/code/src/queries/refresh";
 import TaskFilesRow from "../../../features/code/src/screens/TaskFilesRow";
 import AgentPageTasks from "../../../features/projects/src/screens/AgentPageTasks";
 import { createFreeRouterConsent, folderIcon, importCarry, renderAvatar, renderPdf } from "./chatSlots";
-import { bringHereLabel, canBringHere, carryOrigin, machineName, machineOf, machines, machineWakes, refetchMachines, rememberedRunOn, remoteChildScope, runOn, senderTaskId, setRunOn } from "../../../features/machines/src/queries/store";
+import { bringHereLabel, canBringHere, carryOrigin, machineName, machineOf, machines, machineWakes, refetchMachines, rememberedRunOn, remoteChildScope, runOn, runsWorkspace, senderTaskId, setRunOn } from "../../../features/machines/src/queries/store";
 import { createdTasks } from "../../../features/projects/src/model/agentPageFilters";
 import BaseBranchPicker from "../../../features/projects/src/screens/BaseBranchPicker";
 import { watchHandlerStatus, watchHandlerStatuses } from "../../../features/projects/src/queries/handlerPresence";
@@ -77,6 +77,7 @@ export default function App() {
     accountWorkspaceId: () => workspaceActual()?.id ?? null,
     source: () => capabilities().accountProjects,
     readySignal: () => sessionRailState()?.groups()?.length ?? 0,
+    targetMachineOptions: (preferredMachineId) => resolveOnlineWorkspaceProjectsMachine(machines(), preferredMachineId ?? draftMachine()),
   });
   const [editingProjectId, setEditingProjectId] = createSignal<string | null>(null);
   const editingWorkspaceProject = () => workspaceProjects.byId(editingProjectId());
@@ -124,7 +125,7 @@ export default function App() {
   let gateSeq = 0;
 
   const { ensureFreeRouterGrant } = createPlatformFreeRouterHydration({ workspaceActivo, machines });
-  const { enviar, pendientesDe } = createSend({ activeView, adoptarNacida, advanceTurn, agents, apagadas, attachmentsFor, catalogos, claveAbierta, conversationScope, deLaTarea, draftBases, draftOptions, drafts, ensureFreeRouterGrant, excludedSourceIds, filaDe, finishedTurns, firmas, grupos, hablandoCon, handoff, leerTarea, loadResult, machineWaits, machines, marcarQuieta, marcarViva, modelosEnVivo, onProjectSessionCreated: (projectId, createdSessionId, folderId) => workspaceProjects.bindSession(projectId, createdSessionId, folderId), opcionesDeLaTarea, pendingStarts, pintarNaciendo, project, reconcileActiveTurns, refetchMachines, refreshSessions, retirarNaciendo, sessionId, setArrancando, setError, settleTurn, sourceIds, taskQueues, taskSources, threads, traspasos, workspaceActivo, workspaceContext, get carryModule() { return carryModule; }, get lifecycleRevision() { return lifecycleRevision; }, set lifecycleRevision(v) { lifecycleRevision = v; } });
+  const { enviar, pendientesDe } = createSend({ activeView, adoptarNacida, advanceTurn, agents, apagadas, attachmentsFor, catalogos, claveAbierta, conversationScope, deLaTarea, draftBases, draftOptions, drafts, ensureFreeRouterGrant, ensureWorkspaceProjectOnMachine: (projectId, options) => { const wp = workspaceProjects.byId(projectId); return wp ? ensureWorkspaceProjectOnMachine(wp, options) : Promise.resolve(false); }, excludedSourceIds, filaDe, finishedTurns, firmas, grupos, hablandoCon, handoff, leerTarea, loadResult, machineWaits, machines, marcarQuieta, marcarViva, modelosEnVivo, onProjectSessionCreated: (projectId, createdSessionId, folderId) => workspaceProjects.bindSession(projectId, createdSessionId, folderId), opcionesDeLaTarea, pendingStarts, pintarNaciendo, project, reconcileActiveTurns, refetchMachines, refreshSessions, retirarNaciendo, sessionId, setArrancando, setError, settleTurn, sourceIds, taskQueues, taskSources, threads, traspasos, workspaceActivo, workspaceContext, get carryModule() { return carryModule; }, get lifecycleRevision() { return lifecycleRevision; }, set lifecycleRevision(v) { lifecycleRevision = v; } });
 
   const { abrirLlevarCarpeta, abrirTraer, cancelarPregunta, carryModule, despuesDeTraer, esRemota, hojaDeLlevar, mandar, maquinaDeLaVentana, permissionReads, reponerGates, responder, setHojaDeLlevar, traer } = createSendGates({ importCarry, abrirConComando, agent, archivos, attachmentsFor, borrador, busy, claveAbierta, cola, configDeLaSesion, deLaTarea, drafts, effortDelTurno, ejecutarComando, engineCanDispatch, enviar, filaDe, input, leerTarea, machineName, machines, model, modo, msgs, nuevaSesion, opcionesDeLaTarea, pendientesDe, preguntarAlMargen, project, projectList, queueBusy, runOn, sessionId, setArchivos, setAviso, setError, setInput, setPermissions, setRunOn, sideCommand, soltarPreguntas, threads, vivas, workspaceActivo, workspaceContext, get encolar() { return encolar; }, get encolarYSoltar() { return encolarYSoltar; }, get gateSeq() { return gateSeq; }, set gateSeq(v) { gateSeq = v; } });
 
@@ -146,7 +147,14 @@ export default function App() {
   const { Conversacion } = createConversacion({ CeldasDeContenido, CeldasDeTareas, activeView, paginaDeAgente, toolbarForDraft, toolbarForTask });
 
   const { proyectosDelRiel, sesionesDelRiel } = createRailSessions({ permissions, projectList, remoteChildScope, sesiones, sesionesConEstado, vivas, workspaceProjects: workspaceProjects.projects });
-  const { openWorkspaceProject, newTaskInWorkspaceProject, createAndOpenWorkspaceProject, saveEditedWorkspaceProject, archiveWorkspaceProject } = createWorkspaceProjectsActions({ workspaceProjects, activeView, sesiones, projectList, taskSources, drafts, abrirSesion, restoreDraftConfiguration, setFolder, soltarCola });
+  const syncProjectMachine = (machineId: string | null | undefined) => {
+    const ws = workspaceActivo();
+    if (!ws || !machineId) return;
+    const chosen = machines().find((m) => m.id === machineId);
+    if (!chosen || !runsWorkspace(chosen)) return;
+    setRunOn(ws, chosen.active ? null : chosen.id);
+  };
+  const { openWorkspaceProject, newTaskInWorkspaceProject, createAndOpenWorkspaceProject, saveEditedWorkspaceProject, archiveWorkspaceProject } = createWorkspaceProjectsActions({ workspaceProjects, activeView, sesiones, projectList, taskSources, drafts, abrirSesion, restoreDraftConfiguration, setFolder, soltarCola, syncProjectMachine });
 
   const { ColumnasDePrincipal } = createColumnasDePrincipal({ Conversacion, abrirLlevarCarpeta, abrirProyecto, abrirSesion, abrirTraer, activeView, alta, arrastrando, arrastrarTarea, attention, borrarProyecto, buscando, catalogReady, clonEnCurso, deleteTask, editingWorkspaceProject, enCache, enLaMaquinaDelGrupo, etaparSesion, fijarSesion, hablandoCon, hablarConEncargado, modelosParaAgentes, moverSesion, nuevaSesion, onArchiveWorkspaceProject: (id) => { if (editingProjectId() === id) setEditingProjectId(null); return archiveWorkspaceProject(id); }, onCloseEditWorkspaceProject: () => setEditingProjectId(null), onConfigureWorkspaceProject: (id) => setEditingProjectId(id), onCreateWorkspaceProject: createAndOpenWorkspaceProject, onNewTaskInWorkspaceProject: newTaskInWorkspaceProject, onSelectWorkspaceProject: openWorkspaceProject, onUpdateWorkspaceProject: saveEditedWorkspaceProject, openAgentProfile, permissions, project, projectList, proyectoAbierto, proyectosDelRiel, renombrarProyecto, renombrarSesion, selectedWorkspaceProject: () => activeWorkspaceProject()?.id ?? null, sesiones, sesionesDelRiel, sessionId, sessionsRetrying, setAlta, setAnadiendoCarpeta, setBuscando, setInput, setSettings, settings, sidebar, taskDrag, viewerDrawer, vivas, workspaceActivo, agent, agents, consumo, loadingWorkspace, setInicioDeCarpeta, workspaceActual, workspaceProjects: workspaceProjects.projects, workspaceProjectsLoading: workspaceProjects.loading });
 

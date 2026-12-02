@@ -1,6 +1,7 @@
 import type { EdgeTransport } from "../../platform-client/src/edge.ts";
 import { workspacesPagePath } from "../../platform-client/src/workspaces.ts";
 import {
+  normalizeTaskRef,
   parseWorkspaceProject,
   parseWorkspaceProjectsSnapshot,
   workspaceProjectCreatePayload,
@@ -144,9 +145,10 @@ export function webEdgeWorkspaceProjects(
     },
     async assignTask(workspace, taskRef, projectId, context) {
       const target = await resolveAccountId(workspace, context);
-      if (!target || !taskRef) return false;
+      const ref = normalizeTaskRef(taskRef);
+      if (!target || !ref) return false;
       try {
-        await transport.mutation(`workspaces/${target.accountId}/projects/tasks/${encodeURIComponent(taskRef)}`, {
+        await transport.mutation(`workspaces/${target.accountId}/projects/tasks/${encodeURIComponent(ref)}`, {
           method: "PUT",
           headers: {
             "X-Danil-Session": target.ctx,
@@ -282,12 +284,13 @@ export function deskEdgeWorkspaceProjects(
     },
     async assignTask(workspace, taskRef, projectId, context) {
       const target = await resolveAccountId(workspace, context);
-      if (!target || !taskRef) return false;
+      const ref = normalizeTaskRef(taskRef);
+      if (!target || !ref) return false;
       try {
         const reply = await send(
           target.ctx,
           "PUT",
-          `/v1/workspaces/${target.accountId}/projects/tasks/${encodeURIComponent(taskRef)}`,
+          `/v1/workspaces/${target.accountId}/projects/tasks/${encodeURIComponent(ref)}`,
           { project_id: projectId },
         );
         return reply.status >= 200 && reply.status < 300;
