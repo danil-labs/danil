@@ -24,6 +24,7 @@ import type { AccountProfileSource } from "../../../ui/src/lib/account-profile";
 import { t } from "../../../ui/src/lib/i18n";
 import { sessionRailState } from "../shell";
 import { chunkBootSucceeded, chunkReloadPending, isChunkLoadError } from "./chunk-reload";
+import { inventorySignature } from "./inventory-signature";
 import { pageUnavailable } from "./page-unavailable";
 import { webMachineCall } from "./workspace-runtime";
 
@@ -49,6 +50,7 @@ export function mountWindow(base: Base, mounted: Mounted) {
   const [permitted, setPermitted] = createSignal(true);
   const [revision, bump] = createSignal(0);
   let listed = new Map<string, Machine>();
+  let lastInventorySig: string | null = null;
   const rowsByContext = new Map<string, ContextRow[]>();
   const powers = new Map<string, string>();
   const ON_CHANGE_REFRESH_COOLDOWN_MS = 10_000;
@@ -225,7 +227,7 @@ export function mountWindow(base: Base, mounted: Mounted) {
    */
   async function update(force = false) {
     if (stopped) return false;
-    if (!base.permits("machines")) { setPermitted(false); setServiceError(false); setSettled(true); rowsByContext.clear(); fleet.setMachines(remoteGuests.syncHosts([])); return false; }
+    if (!base.permits("machines")) { setPermitted(false); setServiceError(false); setSettled(true); lastInventorySig = null; rowsByContext.clear(); fleet.setMachines(remoteGuests.syncHosts([])); return false; }
     setPermitted(true);
     const woken = new Set<string>();
     const wakeActiveOnce = (context: string | null) => {
@@ -246,7 +248,7 @@ export function mountWindow(base: Base, mounted: Mounted) {
         wakeActiveOnce(activeContext);
       }
     }, { force });
-    if (!inventory) { setServiceError(true); setSettled(true); rowsByContext.clear(); fleet.setMachines(remoteGuests.syncHosts([])); bump(n => n + 1); return false; }
+    if (!inventory) { setServiceError(true); setSettled(true); lastInventorySig = null; rowsByContext.clear(); fleet.setMachines(remoteGuests.syncHosts([])); bump(n => n + 1); return false; }
     const { answer, rows } = inventory;
     if (stopped) return false;
     if (answer.kind !== "ok") {
@@ -254,7 +256,7 @@ export function mountWindow(base: Base, mounted: Mounted) {
       if (transient && settled()) { bump(n => n + 1); return false; }
       setServiceError(true);
       setSettled(true);
-      if (!transient) { rowsByContext.clear(); fleet.setMachines(remoteGuests.syncHosts([])); }
+      if (!transient) { lastInventorySig = null; rowsByContext.clear(); fleet.setMachines(remoteGuests.syncHosts([])); }
       bump(n => n + 1);
       // Un rechazo definitivo (licencia, 403, sesión) queda asentado: reintentar cada segundo no lo cambia.
       const refused = definitiveMachinesRefusal(answer) || answer.kind === "unauthorized";
@@ -267,7 +269,8 @@ export function mountWindow(base: Base, mounted: Mounted) {
       rowsByContext.set(row.group.context, list);
     }
     applyInventoryRows(rows, true);
-    for (const name of ["harness:workspace-name", "harness:service-resync", "harness:machines"]) window.dispatchEvent(new CustomEvent(name));
+    const sig = inventorySignature(rows);
+    if (lastInventorySig !== sig) { lastInventorySig = sig; for (const name of ["harness:service-resync", "harness:machines"]) window.dispatchEvent(new CustomEvent(name)); }
     wakeActiveOnce(confirmedActiveContext());
     return true;
   }
