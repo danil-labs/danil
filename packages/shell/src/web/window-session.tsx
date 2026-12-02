@@ -1,44 +1,46 @@
-import { parseWorkspaceAddLink } from "../../../session/src/workspace-add-link";
 import { createRoot, createSignal, Show } from 'solid-js';
 import { render } from 'solid-js/web';
-import { forgetMachineNames } from '../../../session/src/known-machine-names';
-import { aplicarLengua, t } from '../../../ui/src/lib/i18n';
-import { setShellCacheScope } from '../../../session/src/shellCache';
-import { seguirElTema } from '../../../ui/src/lib/theme';
-import { bloquearAtajoDeEscala, restablecerEscala } from '../../../ui/src/lib/window-zoom';
-import { Button } from '../../../ui/src/Button';
-import { ToastStack } from '../../../ui/src/Toast';
+import { webCredentialSource } from '../../../platform-client/src/credentials';
+import { webAccountProfile } from '../../../session/src/account';
 import { SessionLoading } from '../../../session/src/auth/SessionLoading';
 import { signInError, WorkosAuthPage } from '../../../session/src/auth/workos';
-import { webWorkspacePicker } from '../../../session/src/workspace-picker';
-import { webCredentialSource } from '../../../platform-client/src/credentials';
-import { webEdgeWorkspaceAssets } from '../../../session/src/workspace-assets';
-import { webEdgeWorkspaceProjects } from '../../../session/src/workspace-projects';
-import { webAccountProfile } from '../../../session/src/account';
+import { forgetMachineNames } from '../../../session/src/known-machine-names';
 import { contextMachines, type PlatformProfile, PlatformSessionError, platformSession, platformTransport } from '../../../session/src/platform-session';
 import { type CapabilitiesSnapshot, readCapabilities, supports } from '../../../session/src/service-capabilities';
 import type { WebSessionDeployment } from '../../../session/src/session-config';
 import { clearWebCaches, retryWait, sessionExit, workspaceCache } from '../../../session/src/session-wait';
+import { setShellCacheScope } from '../../../session/src/shellCache';
 import { UpdateNotice } from '../../../session/src/UpdateNotice';
+import { parseWorkspaceAddLink } from "../../../session/src/workspace-add-link";
+import { webEdgeWorkspaceAssets } from '../../../session/src/workspace-assets';
+import { webWorkspacePicker } from '../../../session/src/workspace-picker';
+import { webEdgeWorkspaceProjects } from '../../../session/src/workspace-projects';
+import { Button } from '../../../ui/src/Button';
+import { aplicarLengua, t } from '../../../ui/src/lib/i18n';
+import { seguirElTema } from '../../../ui/src/lib/theme';
+import { bloquearAtajoDeEscala, restablecerEscala } from '../../../ui/src/lib/window-zoom';
+import { ToastStack } from '../../../ui/src/Toast';
 import { mountWindow } from './window';
 import '../../../ui/src/phrases';
-import { organizationMachine, windowBilling } from '../../../session/src/window-billing';
-import { webSessionCommands, type WebSessionStatus } from '../../../session/src/web-session-contexts';
-import { webRailCatalog } from '../../../session/src/web-rail-catalog';
-import { windowActiveContext } from '../../../session/src/window-active-context';
-import { isWorkosOrganizationId, readLastLoginOrg, readLastWorkspace, requestedWorkspaceFromSearch, writeLastLoginOrg } from '../../../session/src/last-workspace';
-import { freeModelScope } from '../../../session/src/free-model-policy';
+import { contextMachinesQuery } from '../../../features/machines/src/queries/machines-query';
 import { freeRouterEngine, freeRouterWebEdge } from '../../../features/settings/src/queries/free-router-adapters';
 import { setFreeRouterHost, signOutPlatform } from '../../../features/settings/src/queries/free-router-session';
-import { sessionRailState } from '../shell';
 import { platformFetch, setEdgeContext } from '../../../platform-client/src/client';
-import { contextMachinesQuery } from '../../../features/machines/src/queries/machines-query';
+import { freeModelScope } from '../../../session/src/free-model-policy';
+import { isWorkosOrganizationId, readLastLoginOrg, readLastWorkspace, requestedWorkspaceFromSearch, writeLastLoginOrg } from '../../../session/src/last-workspace';
+import { webRailCatalog } from '../../../session/src/web-rail-catalog';
+import { type WebSessionStatus, webSessionCommands } from '../../../session/src/web-session-contexts';
+import { windowActiveContext } from '../../../session/src/window-active-context';
+import { organizationMachine, windowBilling } from '../../../session/src/window-billing';
+import { sessionRailState } from '../shell';
 
 declare const __DANIL_WEB_RELAY_ORIGINS__: string[];
 const FIRST_RETRY_MS = 1000;
 const POLL_MS = 30_000;
 /** Al volver a la pestaña, la lectura pendiente no sale antes de esto desde la anterior. */
 const VISIBLE_MIN_GAP_MS = 5_000;
+/** Las capacidades se releen despacio: una `degraded` al arrancar se recupera sin pedirlas en cada vuelta. */
+const CAPS_REFRESH_MS = 5 * 60_000;
 /** Identity puede no contestar aún al primer montaje; la ventana monta en cuanto da el conjunto. */
 const FIRST_MOUNT_ATTEMPTS = 8;
 const FIRST_MOUNT_TRANSIENT = [403, 404, 503];
@@ -80,6 +82,7 @@ export function startWindow(options: WebSessionDeployment, root: HTMLElement) {
     /** Con la pestaña oculta no se sondea: la vuelta pendiente sale al volver a verla. */
     let waitingForVisible = false;
     let lastPoll = 0;
+    let lastCapsAt = 0;
     const home = new URL(import.meta.env.BASE_URL, window.location.origin).href;
     const returnSearch = new URLSearchParams(window.location.search);
     let harnessWorkspace = parseWorkspaceAddLink(returnSearch);
@@ -171,8 +174,11 @@ export function startWindow(options: WebSessionDeployment, root: HTMLElement) {
       lastPoll = Date.now();
       let ready = false;
       try {
-        // Las capacidades ya leídas al cargar no se piden en cada vuelta; solo si aún no hay ninguna.
-        if (caps() === null) setCaps(await readCapabilities(plain));
+        // Las capacidades ya leídas no se piden en cada vuelta: solo sin ninguna o cada `CAPS_REFRESH_MS`.
+        if (caps() === null || Date.now() - lastCapsAt >= CAPS_REFRESH_MS) {
+          setCaps(await readCapabilities(plain));
+          lastCapsAt = Date.now();
+        }
         if (!gone()) [ready] = await Promise.all([windowApp?.refresh() ?? false, rail.refresh()]);
       } catch (cause) { wait = retryWait(cause, wait); }
       finally { later(ready ? POLL_MS : wait); }
@@ -194,7 +200,7 @@ export function startWindow(options: WebSessionDeployment, root: HTMLElement) {
       lastPoll = Date.now();
       setError('');
       try {
-        const [status, capabilities] = await Promise.all([sessions.handle('danil_session_status') as Promise<WebSessionStatus>, readCapabilities(plain).catch(() => caps())]);
+        const [status, capabilities] = await Promise.all([sessions.handle('danil_session_status') as Promise<WebSessionStatus>, readCapabilities(plain).then((read) => { lastCapsAt = Date.now(); return read; }).catch(() => caps())]);
         if (gone() || status.state !== 'connected') return;
         setCaps(capabilities);
         if (!status.sessions.length) throw new PlatformSessionError(503, null);

@@ -13,6 +13,8 @@
  * - Mientras no hay nada que decir (`added()` es `null`), el riel conserva lo que mostraba.
  */
 
+import { isDefinitiveWorkspace403 } from "../../../platform-client/src/machines-config.ts";
+
 export type PreferencesReply = { status: number; body?: unknown };
 /** Una llamada por operación, sin reintentos; un error de red rechaza. */
 export type AddedTransport = {
@@ -30,8 +32,6 @@ export type AddedStore = { read(key: string): AddedRecord | null; write(key: str
 const ENGINE_ID = /^[A-Za-z0-9_-]{1,128}$/;
 const RETRY_FIRST_MS = 30_000;
 const RETRY_CEILING_MS = 300_000;
-/** Lo que el borde responde a quien no tiene ningún workspace en la organización. */
-const NO_WORKSPACE_403 = new Set(["workspace_selection_required", "workspace_forbidden", "organization_access_denied"]);
 const MAX = 500;
 
 type Outcome = "ok" | "local" | "refused" | "conflict";
@@ -135,7 +135,7 @@ export function createAddedSync(deps: {
   const noWorkspaces = (reply: PreferencesReply) => {
     const available = deps.available();
     if (available === null || available.length > 0) return false;
-    return reply.status === 404 || (reply.status === 403 && NO_WORKSPACE_403.has(codeOf(reply) ?? ""));
+    return reply.status === 404 || (reply.status === 403 && isDefinitiveWorkspace403(codeOf(reply)));
   };
 
   /**

@@ -1,20 +1,20 @@
 import { createEffect, createMemo, createSignal, mapArray, onCleanup } from "solid-js";
-import { t } from "../../../ui/src/lib/i18n";
-import { watchRoster } from "../../../ui/src/lib/handlerRoster.ts";
-import { callShellEngine } from "../../../session/src/shell-queries.ts";
-import type { HandlerList, HandlerStatus } from "../../../ui/src/lib/model";
 import { watchHandlerStatuses } from "../../../features/projects/src/queries/handlerPresence";
 import { notifyProfiles, watchProfiles } from "../../../features/projects/src/queries/profiles";
-import { agentEntryKey, agentOrigin, agentProject, agentShadowedBy, declaredIcon, packageAgentLabelKey, resolveAgentsInContext, winnersIn, type LeveledAgent } from "../../../features/settings/src/agent-packages.ts";
+import { agentEntryKey, agentOrigin, agentProject, agentShadowedBy, declaredIcon, type LeveledAgent, packageAgentLabelKey, resolveAgentsInContext, winnersIn } from "../../../features/settings/src/agent-packages.ts";
 import { listInboxAgents } from "../../../platform-client/src/messaging-proxy.ts";
+import { callShellEngine } from "../../../session/src/shell-queries.ts";
 import { activeWorkspaceContext, displayWorkspaceContext } from "../../../session/src/workspace-context.ts";
-import { resolveActivePlatformContext } from "./session-groups";
-import { createWorkspaceAgentsCatalog } from "./workspace-agents-catalog";
-import { watchInboxAgents } from "./inbox-agents-feed";
+import { watchRoster } from "../../../ui/src/lib/handlerRoster.ts";
+import { t } from "../../../ui/src/lib/i18n";
+import type { HandlerList, HandlerStatus } from "../../../ui/src/lib/model";
 import { type DockAgent } from "./dockLayout";
+import { watchInboxAgents } from "./inbox-agents-feed";
 import type { SidebarFilterProps } from "./SidebarFilter";
-import type { SidebarProps } from "./sidebar-rows";
+import { resolveActivePlatformContext } from "./session-groups";
 import type { TareasDelRiel } from "./sidebar-groups";
+import type { SidebarProps } from "./sidebar-rows";
+import { createWorkspaceAgentsCatalog } from "./workspace-agents-catalog";
 
 /** Cada cuánto se vuelven a pedir los agentes con la ventana a la vista. */
 const RELECTURA_DE_AGENTES_MS = 10_000;

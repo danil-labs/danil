@@ -16,16 +16,17 @@
  */
 import { type AccountWorkspace, type Blocked, type CallResult, cachedAt, callWorkspace, type DeferredFrame, isDeferrable, linkedAttention, linkedEvents, linkedListing, type MachineState, requestId, unlinkedWorkspaces } from "../../../../../computers/src/index.ts";
 import { COMMAND_NOT_HERE, isScopeRefusal, isUnknownCommand } from "../../../../../engine-client/src/index.ts";
-import { classOf, deadlineOf, DEADLINES, type Deadlines, PASSIVE } from "./deadlines.ts";
+import { classOf, DEADLINES, type Deadlines, deadlineOf, PASSIVE } from "./deadlines.ts";
 import { FleetError, fromRelay } from "./errors.ts";
+import { alwaysOn, type Envelope, type FleetConfig, type Listed, type MachineInfo, type Member, normalized, OFF, OUTDATED, type Power, RETRY_ACTION, RETRY_READ, type Row, sameLinks, serves } from "./fleet-types.ts";
 import { argsFor } from "./ids.ts";
 import { memberKey, sameContext } from "./member-key.ts";
 import { encode, encodeEvent, type MergeContext, merge } from "./merge.ts";
 import { type Slice, SliceBook } from "./slices.ts";
 import { listedWorkspaces } from "./workspace-listing.ts";
-import { serves, alwaysOn, normalized, OFF, OUTDATED, RETRY_ACTION, RETRY_READ, sameLinks, type Row, type MachineInfo, type Listed, type Power, type Envelope, type FleetConfig, type Member } from "./fleet-types.ts";
+
+export type { Envelope, FleetConfig, FleetEvent, Link, Listed, MachineInfo, Power, WakeResult } from "./fleet-types.ts";
 export { relayLink } from "./fleet-types.ts";
-export type { MachineInfo, Listed, Power, Envelope, Link, FleetEvent, FleetConfig, WakeResult } from "./fleet-types.ts";
 
 export class Fleet {
   readonly self: string | null;
@@ -240,8 +241,8 @@ export class Fleet {
   observe(machine: string, state: MachineState, context?: string) {
     const member = this.member(machine, context);
     if (!member) return;
-    // La cuenta la vuelve a ver en línea: la sesión detenida por desconexión pide otro ticket.
-    if (state === "online" && member.link.blocked?.() === "machine_unreachable") member.link.retry?.();
+    // La cuenta la vuelve a ver en línea (solo al pasar a `online`): la sesión detenida por desconexión pide otro ticket.
+    if (state === "online" && member.hint !== "online" && member.link.blocked?.() === "machine_unreachable") member.link.retry?.();
     if (member.hint === state) return;
     const before = this.power(machine, context);
     member.hint = state;

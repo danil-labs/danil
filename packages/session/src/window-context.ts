@@ -1,5 +1,5 @@
 import type { Machine } from "../../platform-client/src/machines.ts";
-import type { MachinesAnswer } from "../../platform-client/src/machines-config.ts";
+import { isDefinitiveWorkspace403, type MachinesAnswer } from "../../platform-client/src/machines-config.ts";
 import type { GroupAccount } from "./group-account.ts";
 import type { WebSessionCommands, WebSessionStatus } from "./web-session-contexts.ts";
 
@@ -13,20 +13,30 @@ type ContextPruning = { pruneContexts(contexts: readonly string[]): void };
 /** Las lecturas que el motor responde por workspace (tareas, proyectos, cuentas, modelos). */
 const OF_THE_WORKSPACE = new Set(["list_live_sessions", "list_projects", "list_portfolios", "list_accounts", "account_status", "account_limits", "list_models", "list_providers", "list_surfaces", "list_agents"]);
 export type ContextRow = { machine: Machine; group: GroupAccount };
-/** Rechazos que no cambian solos: sin licencia, o un 403 de workspace u organización ajena. */
-const DEFINITIVE_403 = new Set(["workspace_selection_required", "workspace_forbidden", "organization_access_denied"]);
+/** Rechazos que no cambian solos: sin licencia, o un 403 de workspace u organización ajena. Nunca un 401. */
 export const definitiveMachinesRefusal = (answer: Answer) =>
-  answer.kind === "license" || (answer.kind === "error" && answer.status === 403 && DEFINITIVE_403.has(answer.code ?? ""));
+  answer.kind === "license" || (answer.kind === "error" && answer.status === 403 && isDefinitiveWorkspace403(answer.code));
 
 /**
  * Todas las organizaciones del conjunto a la vez (plan web varias sesiones § 2.1): cada una con su
  * cliente de máquinas, su `X-Danil-Session` y su eco. La organización de la ventana es la del
  * workspace abierto (`active`), nunca un contexto por omisión del servidor.
  */
-export function windowContext<Client extends MachinesList>(options: { factory: (context: string) => Client; sessions: Pick<WebSessionCommands, "handle">; groups: () => readonly GroupAccount[]; fallback: () => string | null; active: () => string | null; fleet: () => ContextPruning; revision: () => unknown; onContextsSettled?: (contexts: readonly string[]) => void; onContextState?: (context: string, expired: boolean) => void }) {
+export function windowContext<Client extends MachinesList>(options: { factory: (context: string) => Client; sessions: Pick<WebSessionCommands, "handle">; groups: () => readonly GroupAccount[]; fallback: () => string | null; active: () => string | null; fleet: () => ContextPruning; revision: () => unknown; onContextsSettled?: (contexts: readonly string[]) => void; onContextState?: (context: string, expired: boolean) => void;
+  /** Lo que, al cambiar, invalida el rechazo guardado de un contexto (sus workspaces y el abierto): un workspace nuevo vuelve a pedir. */
+  suppressionKey?: (context: string) => string }) {
   const clients = new Map<string, Client>();
   /** El último rechazo definitivo de cada contexto: las vueltas periódicas no lo vuelven a pedir. */
-  const suppressed = new Map<string, Answer>();
+  const suppressed = new Map<string, { answer: Answer; key: string }>();
+  const keyOf = (context: string) => options.suppressionKey?.(context) ?? "";
+  /** El rechazo guardado de `context`, si su clave no cambió; con otra clave se olvida. */
+  function heldRefusal(context: string): Answer | null {
+    const entry = suppressed.get(context);
+    if (!entry) return null;
+    if (entry.key === keyOf(context)) return entry.answer;
+    suppressed.delete(context);
+    return null;
+  }
   const groups = options.groups;
   const info = (context: string) => groups().find((g) => g.context === context) ?? null;
   function client(context?: string | null): Client {
@@ -40,7 +50,7 @@ export function windowContext<Client extends MachinesList>(options: { factory: (
     /** Olvida los rechazos definitivos (de un contexto o de todos): la próxima vuelta los vuelve a pedir. */
     clearSuppressed(context?: string) { if (context) suppressed.delete(context); else suppressed.clear(); },
     /** `true` si todos los contextos del conjunto están en un rechazo definitivo ya asentado. */
-    allSuppressed: () => { const ids = groups().map((g) => g.context); return ids.length > 0 && ids.every((id) => suppressed.has(id)); },
+    allSuppressed: () => { const ids = groups().map((g) => g.context); return ids.length > 0 && ids.every((id) => heldRefusal(id) !== null); },
     /**
      * Lo que el router sabe de un contexto. En la web no hay «esta computadora»: una organización
      * Free la sirven sus máquinas conectadas, como cualquier otra (no `localOnly`).
@@ -102,13 +112,11 @@ export function windowContext<Client extends MachinesList>(options: { factory: (
       options.fleet().pruneContexts(ids);
       options.onContextsSettled?.(ids);
       const answers = await Promise.all(settled.map(async (group) => {
-        const held = suppressed.get(group.context);
-        if (held) {
-          options.onContextState?.(group.context, false);
-          return { group, answer: held };
-        }
+        // Sin avisar `onContextState`: un `false` borraría la marca de sesión vencida que otra vía puso en el grupo.
+        const held = heldRefusal(group.context);
+        if (held) return { group, answer: held };
         const answer = await client(group.context).list(undefined, { fresh: true }).catch(() => ({ kind: "unavailable", status: 0 }) as Answer);
-        if (definitiveMachinesRefusal(answer)) suppressed.set(group.context, answer);
+        if (definitiveMachinesRefusal(answer)) suppressed.set(group.context, { answer, key: keyOf(group.context) });
         else suppressed.delete(group.context);
         // Un 401 de un contexto marca solo su grupo; uno que vuelve a contestar se desmarca.
         if (answer.kind === "ok" || answer.kind === "unauthorized") options.onContextState?.(group.context, answer.kind === "unauthorized");

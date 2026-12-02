@@ -1,16 +1,16 @@
 import { createMemo, createSignal, For, type JSX, onCleanup, onMount, Show } from "solid-js";
 import { Dynamic } from "solid-js/web";
-import { lockedBy } from "../../../../session/src/governance";
-import { t } from "../../../../ui/src/lib/i18n";
-import { activeWorkspaceContext, displayWorkspaceContext } from "../../../../session/src/workspace-context";
 import { capabilities } from "../../../../host/src/platform";
-import { flechaDeLista } from "../../../../ui/src/lib/shortcuts";
-import { cn } from "../../../../ui/src/lib/utils";
+import { lockedBy } from "../../../../session/src/governance";
+import { activeWorkspaceContext, displayWorkspaceContext } from "../../../../session/src/workspace-context";
 import { Badge } from "../../../../ui/src/Badge";
 import { Button } from "../../../../ui/src/Button";
 import { Dialog, DialogContent, DialogTitle } from "../../../../ui/src/Dialog";
 import { Close } from "../../../../ui/src/icons";
+import { t } from "../../../../ui/src/lib/i18n";
 import type { ModelChoices } from "../../../../ui/src/lib/model-choices";
+import { flechaDeLista } from "../../../../ui/src/lib/shortcuts";
+import { cn } from "../../../../ui/src/lib/utils";
 import { Pressable } from "../../../../ui/src/Pressable";
 import { Select } from "../../../../ui/src/Select";
 import { Sidebar, SidebarContent, SidebarHeader, SidebarMenu, SidebarMenuButton, SidebarMenuItem } from "../../../../ui/src/sidebar";
@@ -22,8 +22,8 @@ import { type SettingsEntryId, settingsTarget } from "../model/settings-entries"
 import {
   governedSectionFor,
   resolveSettingsWorkspaces,
-  settingsScopeBadge,
   type SettingsWorkspaceOption,
+  settingsScopeBadge,
 } from "../model/settings-workspaces";
 import { createWorkspaces } from "../queries/workspaces-store";
 import { createSuperficiesDeAjustes } from "./SettingsSurfaces";

@@ -294,7 +294,11 @@ test("a new Team workspace its catalog does not list yet stays in its context, n
   const named = resolveSettingsWorkspaces({ activeId: "331wxixe", activeContext: "ctx_team", engineWorkspaces: [{ id: "331wxixe", name: "Ventas" }], groups, allowLocalFallback: true });
   assert.equal(named.active?.name, "Ventas");
   assert.equal(named.active?.context, "ctx_team");
-  // El mismo id en otro contexto no cuenta como el activo.
-  const elsewhere = resolveSettingsWorkspaces({ activeId: "w_free", activeContext: "ctx_team", engineWorkspaces: [], groups, allowLocalFallback: false });
-  assert.equal(elsewhere.active?.context, "ctx_team");
+  // Un id que ya está en otro grupo no se fabrica bajo la Team ni se elige el de la personal.
+  for (const allowLocalFallback of [true, false]) {
+    const elsewhere = resolveSettingsWorkspaces({ activeId: "w_free", activeContext: "ctx_team", engineWorkspaces: [], groups, allowLocalFallback });
+    assert.equal(elsewhere.active, null, `allowLocalFallback=${allowLocalFallback}`);
+    assert.ok(!elsewhere.options.some((o) => o.context === "ctx_team"), "no option is made up under the Team");
+    assert.ok(elsewhere.options.every((o) => !o.active));
+  }
 });

@@ -10,7 +10,7 @@ import { watchInboxAgents } from "../../../../packages/shell/src/shell/inbox-age
 type Reply = { kind: string; status?: number | null; code?: string; value?: unknown[] };
 
 /** Un conjunto con dos organizaciones; cada `GET /v1/machines` contesta lo que diga `replies[context]`. */
-function scope(replies: Record<string, () => Reply>) {
+function scope(replies: Record<string, () => Reply>, hooks: { onContextState?: (context: string, expired: boolean) => void; suppressionKey?: (context: string) => string } = {}) {
   const calls: string[] = [];
   let groups = [
     { context: "ctx_A", org: "org_A", name: "A" },
@@ -24,6 +24,7 @@ function scope(replies: Record<string, () => Reply>) {
     active: () => "ctx_A",
     fleet: () => ({ pruneContexts: () => {} }),
     revision: () => 0,
+    ...hooks,
   });
   return { ctx, calls, setGroups: (next: typeof groups) => { groups = next; } };
 }
@@ -207,4 +208,52 @@ test("a transient ticket failure still reconnects with backoff", async (t) => {
   for (let i = 0; i < 6; i++) { t.mock.timers.tick(10_000); await turn(); }
   assert.ok(s.tickets() > 2, `retries on its own (${s.tickets()})`);
   assert.equal(s.relay.blocked(), null);
+});
+
+test("inventory: a held refusal never reports the context as not expired (it would clear session_expired)", async () => {
+  for (const refusal of [{ kind: "error", status: 403, code: "workspace_selection_required" }, { kind: "license" }] as Reply[]) {
+    const marks = new Map<string, boolean>([["ctx_A", true]]); // session_expired puesto por otra vía
+    const notes: [string, boolean][] = [];
+    const s = scope({ ctx_A: () => refusal, ctx_B: ok }, { onContextState: (context, expired) => { notes.push([context, expired]); marks.set(context, expired); } });
+    await s.ctx.inventory();
+    await s.ctx.inventory();
+    await s.ctx.inventory();
+    assert.deepEqual(notes.filter(([context]) => context === "ctx_A"), [], `${refusal.kind}: ctx_A is never noted`);
+    assert.equal(marks.get("ctx_A"), true, "the previous session_expired mark stays");
+  }
+});
+
+test("inventory: a new or opened workspace in the same context (suppressionKey) asks /v1/machines again", async () => {
+  let key = "|";
+  const refused = (): Reply => ({ kind: "error", status: 403, code: "workspace_selection_required" });
+  const s = scope({ ctx_A: refused, ctx_B: refused }, { suppressionKey: (context) => (context === "ctx_A" ? key : "|") });
+  await s.ctx.inventory();
+  s.calls.length = 0;
+  await s.ctx.inventory();
+  assert.deepEqual(s.calls, [], "round 2: both held");
+  assert.equal(s.ctx.allSuppressed(), true);
+  key = "331wxixe|331wxixe"; // la Team creó y abrió su primer workspace
+  assert.equal(s.ctx.allSuppressed(), false);
+  await s.ctx.inventory();
+  assert.deepEqual(s.calls, ["ctx_A"], "only the context whose key changed is asked again");
+});
+
+test("Fleet.observe retries a machine_unreachable session only on the transition to online", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  let refusal: { code: string } | null = { code: "machine_unreachable" };
+  const s = ticketed(() => refusal);
+  t.after(() => s.relay.close());
+  await turn();
+  assert.equal(s.tickets(), 1);
+  s.fleet.observe("m", "offline", "ctx");
+  await turn();
+  assert.equal(s.tickets(), 1, "offline does not ask");
+  s.fleet.observe("m", "online", "ctx");
+  await turn();
+  assert.equal(s.tickets(), 2, "offline → online asks once");
+  assert.equal(s.relay.blocked(), "machine_unreachable", "still unreachable");
+  for (let i = 0; i < 3; i++) s.fleet.observe("m", "online", "ctx");
+  await turn();
+  assert.equal(s.tickets(), 2, "online over online does not ask again");
+  refusal = null;
 });

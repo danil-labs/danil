@@ -88,6 +88,9 @@ const WORKSPACE_SCOPED_ENTRIES: ReadonlySet<SettingsEntryId> = new Set([
  * unificando los grupos de sesión (Desk y Web), los workspaces locales del
  * motor como respaldo y las cuentas adicionales del navegador (Web).
  */
+/** Una organización con plan de pago (no la personal Free). */
+const isOrgGroup = (group: { org?: string | null; plan?: string | null }) => Boolean(group.org && group.plan !== "free");
+
 export function resolveSettingsWorkspaces(
   input: ResolveSettingsWorkspacesInput,
 ): {
@@ -134,7 +137,7 @@ export function resolveSettingsWorkspaces(
           orgName: group.org_name ?? null,
           plan: group.plan ?? null,
           email: group.email ?? null,
-          isOrg: Boolean(group.org && group.plan !== "free"),
+          isOrg: isOrgGroup(group),
           active: isActive,
         });
       }
@@ -169,9 +172,9 @@ export function resolveSettingsWorkspaces(
       if (existing) {
         existing.active = true;
         matchedActive = true;
-      } else if (activeGroup && (allowLocalFallback || options.length > 0)) {
-        // Un workspace recién creado que el catálogo de su organización aún no lista: se muestra en su contexto
-        // (la organización Team), nunca como el primero de otro (la personal Free).
+      } else if (activeGroup && !options.some((o) => o.id === activeId) && (allowLocalFallback || options.length > 0)) {
+        // Un workspace recién creado que ningún catálogo lista aún: se muestra en su contexto (la organización
+        // Team), nunca como el primero de otro (la personal Free). Uno que ya está en otro grupo no se fabrica aquí.
         const local = byId.get(activeId);
         matchedActive = true;
         options.unshift({
@@ -184,7 +187,7 @@ export function resolveSettingsWorkspaces(
           orgName: activeGroup.org_name ?? null,
           plan: activeGroup.plan ?? null,
           email: activeGroup.email ?? null,
-          isOrg: Boolean(activeGroup.org && activeGroup.plan !== "free"),
+          isOrg: isOrgGroup(activeGroup),
           active: true,
         });
       } else if (!activeGroup && allowLocalFallback) {

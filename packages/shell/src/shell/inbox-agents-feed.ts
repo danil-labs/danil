@@ -22,9 +22,12 @@ export function watchInboxAgents<Agent>(context: () => InboxAgentsContext, refre
     }
     const controller = new AbortController();
     onCleanup(() => controller.abort());
-    void list({ workspaceId, signal: controller.signal }).then((found) => {
-      if (!controller.signal.aborted) setAgents(found);
-    });
+    void list({ workspaceId, signal: controller.signal })
+      .then((found) => {
+        if (!controller.signal.aborted) setAgents(found);
+      })
+      // Un fallo (o el aborto al cambiar de contexto) deja la lista como estaba, sin rechazo suelto.
+      .catch(() => {});
   });
   return agents;
 }
