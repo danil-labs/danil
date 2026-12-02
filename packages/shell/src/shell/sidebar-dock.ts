@@ -9,6 +9,7 @@ import { watchRoster } from "../../../ui/src/lib/handlerRoster.ts";
 import { t } from "../../../ui/src/lib/i18n";
 import type { HandlerList, HandlerStatus } from "../../../ui/src/lib/model";
 import { type DockAgent } from "./dockLayout";
+import { nextRound, rosterRefreshKey } from "./dock-refresh";
 import { watchInboxAgents } from "./inbox-agents-feed";
 import type { SidebarFilterProps } from "./SidebarFilter";
 import { resolveActivePlatformContext } from "./session-groups";
@@ -55,8 +56,10 @@ export function createDockDelRiel(props: SidebarProps, tareas: TareasDelRiel) {
   const inboxAgents = watchInboxAgents(platformCtx, inboxRefresh, listInboxAgents);
   // Un agente escrito a mano en `.agents/agents/` (o traído con un `git pull`)
   // no avisa a la ventana: con ella a la vista, la lista se vuelve a pedir sola.
+  // Solo la carpeta activa se relee sola; las demás, por eventos (`harness:encargados`) o al abrirse.
+  const [rondas, setRondas] = createSignal(0);
   const relectura = setInterval(() => {
-    if (document.visibilityState === "visible") alCrearAgente();
+    setRondas((n) => nextRound(n, document));
   }, RELECTURA_DE_AGENTES_MS);
   onCleanup(() => clearInterval(relectura));
   const porCarpeta = createMemo(mapArray(carpetasConTareas, (clave) => {
@@ -67,7 +70,7 @@ export function createDockDelRiel(props: SidebarProps, tareas: TareasDelRiel) {
         const { agents } = await callShellEngine<HandlerList>("list_agents", { project }, machine ? { headers: { "x-terminus-machine": machine } } : undefined);
         return project ? agents : agents.filter((agent) => agent.own_scope?.kind === "workspace");
       },
-      altas,
+      () => rosterRefreshKey(altas(), rondas(), (project || null) === carpetaActual()),
     );
     return {
       project,

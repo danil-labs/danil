@@ -19,6 +19,8 @@ export const FIRST_RETRY_MS = 5_000;
 export const MAX_RETRY_MS = 60_000;
 /** Intentos automáticos de `POST seed` que contestan `not_yet` antes de pedir un reintento manual. */
 export const SEED_ATTEMPTS = 4;
+/** Lecturas seguidas que contestan `not_yet` antes de parar el sondeo (se retoma al ver la pestaña o con `reload`). */
+export const LOAD_ATTEMPTS = 8;
 
 /** Lo que la tarjeta dice después de pedir la instalación. */
 export type InstallNotice =
@@ -46,6 +48,8 @@ export type ControllerDeps = {
   /** Tras una instalación confirmada (la ventana avisa a la lista de agentes). */
   onInstalled?: () => void;
   schedule?: (run: () => void, ms: number) => Timer;
+  /** La pestaña no se ve: no se sondea. Por omisión, `document.visibilityState`. */
+  hidden?: () => boolean;
 };
 
 const EMPTY: AgentPackagesSnapshot = { view: null, role: null, installing: false, notice: null, noticeCode: null, descriptions: {} };
@@ -64,12 +68,16 @@ const defaultKey = () => {
 export function agentPackagesController(deps: ControllerDeps = {}) {
   const schedule = deps.schedule ?? defaultSchedule;
   const newKey = deps.newKey ?? defaultKey;
+  const hidden = deps.hidden ?? (() => typeof document !== "undefined" && document.visibilityState === "hidden");
   let scope: PackagesScope | null = null;
   let snapshot = EMPTY;
   let generation = 0;
   let loadTimer: Timer | null = null;
   let seedTimer: Timer | null = null;
   let loadDelay = FIRST_RETRY_MS;
+  let loadTries = 0;
+  /** Hay una lectura pendiente que no se programó por pestaña oculta o por agotar los intentos. */
+  let parked = false;
   const listeners = new Set<() => void>();
 
   const set = (patch: Partial<AgentPackagesSnapshot>) => {
@@ -93,6 +101,7 @@ export function agentPackagesController(deps: ControllerDeps = {}) {
     loadTimer?.cancel();
     loadTimer = null;
     loading = true;
+    parked = false;
     try {
       const next = await loadAgentPackages(selected).catch((): PackagesView => ({ kind: "not_yet" }));
       if (current !== generation) return;
@@ -104,18 +113,36 @@ export function agentPackagesController(deps: ControllerDeps = {}) {
         if (read) icons = read;
         set({ view: withIcons(next) });
         loadDelay = FIRST_RETRY_MS;
+        loadTries = 0;
         return;
       }
       // Mientras no contesta, se conserva la última lectura buena.
       set({ view: next.kind === "not_yet" && snapshot.view?.kind === "ready" ? snapshot.view : next });
       if (next.kind === "not_yet") {
-        loadTimer = schedule(() => void load(current), loadDelay);
-        loadDelay = Math.min(loadDelay * 2, MAX_RETRY_MS);
-      } else loadDelay = FIRST_RETRY_MS;
+        loadTries++;
+        if (hidden() || loadTries >= LOAD_ATTEMPTS) {
+          parked = true;
+        } else {
+          loadTimer = schedule(() => {
+            // Una pestaña oculta no sondea: se aparca hasta que se vea.
+            if (hidden()) { parked = true; loadTimer = null; return; }
+            void load(current);
+          }, loadDelay);
+          loadDelay = Math.min(loadDelay * 2, MAX_RETRY_MS);
+        }
+      } else { loadDelay = FIRST_RETRY_MS; loadTries = 0; }
     } finally {
       if (current === generation) loading = false;
     }
   }
+
+  const onVisible = () => {
+    if (!parked || hidden() || !scope || snapshot.installing || loading) return;
+    loadTries = 0;
+    loadDelay = FIRST_RETRY_MS;
+    void load(generation);
+  };
+  if (typeof document !== "undefined") document.addEventListener("visibilitychange", onVisible);
 
   async function attempt(current: number, key: string, tries: number, delay: number) {
     const selected = scope;
@@ -159,6 +186,8 @@ export function agentPackagesController(deps: ControllerDeps = {}) {
       generation++;
       cancel();
       loadDelay = FIRST_RETRY_MS;
+      loadTries = 0;
+      parked = false;
       icons = {};
       snapshot = { ...EMPTY, role: next ? next.role : null };
       set({});
@@ -167,7 +196,7 @@ export function agentPackagesController(deps: ControllerDeps = {}) {
     /** Vuelve a leer el árbol (otra pantalla cambió el workspace); no durante una instalación. */
     reload() {
       // Con una lectura en vuelo no se pide otra: varias superficies comparten este estado.
-      if (scope && !snapshot.installing && !loading) void load(generation);
+      if (scope && !snapshot.installing && !loading) { loadTries = 0; void load(generation); }
     },
     install() {
       if (!scope || snapshot.installing) return;
@@ -187,6 +216,7 @@ export function agentPackagesController(deps: ControllerDeps = {}) {
     dispose() {
       generation++;
       cancel();
+      if (typeof document !== "undefined") document.removeEventListener("visibilitychange", onVisible);
       scope = null;
       snapshot = { ...snapshot, installing: false };
     },

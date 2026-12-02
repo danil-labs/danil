@@ -767,6 +767,7 @@ const steps = [
   ["Workspace logo image fades in when loaded without writing localStorage", process.execPath, ["--test", "--test-force-exit", join(root, "tests/unit/workspace-logo-fade-in.test.mjs")], root],
   ["Organization rail preferences, contextual grouping and overflow model", process.execPath, ["--test", "--experimental-strip-types", join(root, "tests/unit/organization-rail.test.ts")], root],
   ["Agent packages: detection, one idempotency key per install attempt, capped seed retries and on-demand descriptions", process.execPath, ["--test", "--experimental-strip-types", join(root, "tests/unit/agent-packages.test.ts")], root],
+  ["Web WS gates: hidden tab does not poll, remote light_state_v1, coalesced focus, active-folder dock refresh, PluginFrame dedupe", process.execPath, ["--test", "--experimental-strip-types", join(root, "tests/unit/web-ws-polling-gates.test.ts")], root],
   ["/m reaches agent packages only through the framework-free settings entry", process.execPath, ["--test", join(root, "tests/unit/agent-packages-entry.test.mjs")], root],
   ["Agent packages mount on the web: install, lost seed reply, forbidden and agents under their package", process.execPath, ["--test", "--test-force-exit", join(root, "tests/unit/agent-packages-mount.test.mjs")], root],
   ["«Tus agentes» follows the task context: workspace only without a project, a folder's repo agents only in that folder", process.execPath, ["--test", "--test-force-exit", join(root, "tests/unit/sidebar-agent-context-mount.test.mjs")], root],

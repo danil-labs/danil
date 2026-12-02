@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { acquireAgentPackages, agentPackagesController, SEED_ATTEMPTS } from "../../../../packages/features/settings/src/agent-packages.ts";
+import { LOAD_ATTEMPTS } from "../../../../packages/features/settings/src/queries/agent-packages-controller.ts";
 import {
   agentDescription,
   agentEntryKey,
@@ -480,4 +481,41 @@ test("winnersIn: a folder's status and launch belong to the entry that wins ther
   assert.deepEqual([...winnersIn([entry("ventas", "workspace")], "B")], [agentEntryKey("workspace", "ventas", null)]);
   assert.equal(agentEntryKey("workspace", "x", "A"), agentEntryKey("workspace", "x", null), "a workspace entry is the same in every folder");
   assert.notEqual(agentEntryKey("repo", "x", "A"), agentEntryKey("repo", "x", "B"), "repo entries of two folders never merge");
+});
+
+test("controller: not_yet reads are not scheduled while the tab is hidden and resume once visible", async () => {
+  const { send, calls } = fakeSend({ [FILES]: { status: 503 } });
+  const clock = manualClock();
+  let hidden = true;
+  const controller = agentPackagesController({ schedule: clock.schedule, hidden: () => hidden });
+  controller.setScope(scopeOf(send));
+  await settle();
+  const first = calls.length;
+  assert.ok(first > 0);
+  assert.equal(clock.pending(), 0, "hidden: no retry is scheduled");
+  hidden = false;
+  controller.reload();
+  await settle();
+  assert.ok(clock.pending() > 0, "visible: retries are scheduled again");
+  controller.dispose();
+});
+
+test("controller: a retry that comes due while hidden is parked, and background polling is capped", async () => {
+  const { send, calls } = fakeSend({ [FILES]: { status: 503 } });
+  const clock = manualClock();
+  let hidden = false;
+  const controller = agentPackagesController({ schedule: clock.schedule, hidden: () => hidden });
+  controller.setScope(scopeOf(send));
+  await settle();
+  hidden = true;
+  const before = calls.length;
+  await clock.tick();
+  assert.equal(calls.length, before, "due while hidden: nothing is read");
+  hidden = false;
+  controller.reload();
+  await settle();
+  let reads = 0;
+  while (await clock.tick()) reads++;
+  assert.ok(reads < LOAD_ATTEMPTS, `polling stops after ${LOAD_ATTEMPTS} attempts (ran ${reads})`);
+  controller.dispose();
 });
