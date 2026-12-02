@@ -40,7 +40,7 @@ export const portTunnels = createPortTunnels({
   edge: {
     openTunnel: (machine, tunnel) => edge().openTunnel(machine, tunnel),
     closeTunnel: (machine, id) => edge().closeTunnel(machine, id),
-    tunnelTicket: (machine, id) => edge().tunnelTicket(machine, id),
+    tunnelTicket: (machine, id, opts) => edge().tunnelTicket(machine, id, opts),
   },
   supports,
   unknownCommand: isUnknownCommand,
