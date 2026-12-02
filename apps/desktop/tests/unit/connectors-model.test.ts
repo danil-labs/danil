@@ -11,6 +11,7 @@ import {
   connectedMenuConnectors,
   hasZoteroCredential,
   isActiveConnectorId,
+  isCloudflareEngineCacheStale,
   isCloudflareToken,
   isComingSoonConnector,
   isConnectorId,
@@ -178,4 +179,19 @@ test("Cloudflare account labels never expose raw Account IDs", () => {
     { id: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", label: "Danil · 1" },
     { id: "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", label: "Danil · 2" },
   ]);
+});
+
+test("isCloudflareEngineCacheStale detects outdated engine Pipes cache after OAuth reconnect", () => {
+  const newerIso = "2026-12-02T21:10:00.000Z";
+  const olderMs = Date.parse("2026-12-02T20:00:00.000Z");
+  const sameMs = Date.parse(newerIso);
+
+  assert.equal(isCloudflareEngineCacheStale(null, { connected: true, source: "pipes", connected_at: olderMs }), false);
+  assert.equal(isCloudflareEngineCacheStale("not-a-date", { connected: true, source: "pipes", connected_at: olderMs }), false);
+  assert.equal(isCloudflareEngineCacheStale(newerIso, null), false);
+  assert.equal(isCloudflareEngineCacheStale(newerIso, { connected: false, source: null }), true);
+  assert.equal(isCloudflareEngineCacheStale(newerIso, { connected: true, source: "api_key", connected_at: olderMs }), false);
+  assert.equal(isCloudflareEngineCacheStale(newerIso, { connected: true, source: "pipes" }), false);
+  assert.equal(isCloudflareEngineCacheStale(newerIso, { connected: true, source: "pipes", connected_at: sameMs }), false);
+  assert.equal(isCloudflareEngineCacheStale(newerIso, { connected: true, source: "pipes", connected_at: olderMs }), true);
 });

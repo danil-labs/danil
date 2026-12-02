@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { Fleet, type Link, type MachineInfo } from "@terminus/fleet";
 import "../helpers/catalog.ts";
-import { CONTEXT } from "../../../../packages/features/machines/src/model/router-commands.ts";
+import { CONTEXT, ofThisMachine } from "../../../../packages/features/machines/src/model/router-commands.ts";
 import { createRouter } from "../../../../packages/features/machines/src/queries/router.ts";
 
 type Args = Record<string, unknown>;
@@ -57,4 +57,18 @@ test("router-commands includes sync_workspace_context in CONTEXT and routes it t
   } finally {
     fleet.close();
   }
+});
+
+test("ofThisMachine routes cloudflare workspace RPCs to the workspace machine instead of local host", () => {
+  for (const cmd of [
+    "cloudflare_account_status",
+    "cloudflare_select_account",
+    "cloudflare_account_changed",
+    "cloudflare_set_api_token",
+    "cloudflare_clear_api_token",
+  ]) {
+    assert.equal(ofThisMachine(cmd), false, `${cmd} should route to the workspace machine`);
+  }
+  assert.equal(ofThisMachine("list_accounts"), true);
+  assert.equal(ofThisMachine("set_active_account"), true);
 });

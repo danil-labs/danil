@@ -24,7 +24,7 @@ export const CREATE = new Set(["send_message", "run_shell_command", "create_proj
 const OF_THIS_MACHINE = /(^|_)accounts?($|_)|login|^radiant_|^danil_|^account_relay_token$/;
 
 /** Las credenciales de la cuenta son del workspace: van a la máquina que lo atiende, como las demás órdenes con `scope`. */
-const ACCOUNT_CREDENTIALS = /^account_credentials?_|^github_account_/;
+const ACCOUNT_CREDENTIALS = /^account_credentials?_|^github_account_|^cloudflare_/;
 
 export const ofThisMachine = (command: string) => OF_THIS_MACHINE.test(command) && !ACCOUNT_CREDENTIALS.test(command);
 

@@ -117,6 +117,8 @@ export type CloudflareEngineStatus = {
   account_id: string | null;
   accounts?: CloudflareEngineAccount[];
   scopes: string[];
+  expires_at?: number | null;
+  connected_at?: number | null;
   error?: string | null;
 };
 
@@ -132,4 +134,16 @@ export async function readCloudflareEngineStatus(): Promise<CloudflareEngineStat
 /** Fija el `CLOUDFLARE_ACCOUNT_ID` permitido para este workspace en el motor (`cloudflare_select_account`). */
 export function selectCloudflareEngineAccount(accountId: string): Promise<{ account_id: string }> {
   return callEngine<{ account_id: string }>("cloudflare_select_account", { accountId });
+}
+
+/** Invalida la caché de token de Cloudflare y sesiones del broker en el motor para el workspace activo. */
+export async function invalidateCloudflareEngineAccount(): Promise<void> {
+  try {
+    const listing = await callEngine<{ active?: string | null; workspaces?: { id: string }[] }>("list_workspaces");
+    const id = listing?.active ?? listing?.workspaces?.[0]?.id;
+    if (!id) return;
+    await callEngine("cloudflare_account_changed", { id });
+  } catch {
+    // Tolerante con motores antiguos o sin conexión activa.
+  }
 }

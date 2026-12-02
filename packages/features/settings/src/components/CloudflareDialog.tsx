@@ -27,6 +27,7 @@ import {
   cloudflareToken,
   deleteCloudflareToken,
   disconnectCloudflareConnection,
+  invalidateCloudflareEngineAccount,
   saveCloudflareToken,
   startCloudflareConnection,
 } from "../queries/cloudflare";
@@ -209,9 +210,15 @@ export function CloudflareDialog(props: {
   const [guideOpen, setGuideOpen] = createSignal(false);
   const [confirming, setConfirming] = createSignal(false);
   const [busy, setBusy] = createSignal(false);
+  const [engineSync, setEngineSync] = createSignal(0);
   let poll: ReturnType<typeof setTimeout> | undefined;
   let attempt = 0;
   let alive = true;
+
+  const syncEngine = async () => {
+    await invalidateCloudflareEngineAccount();
+    if (alive) setEngineSync((n) => n + 1);
+  };
 
   const stopWaiting = () => {
     attempt++;
@@ -253,6 +260,7 @@ export function CloudflareDialog(props: {
       if (!alive || mine !== attempt) return;
       if (isNew(status)) {
         stopWaiting();
+        await syncEngine();
         return;
       }
       if (Date.now() >= deadline) {
@@ -282,6 +290,7 @@ export function CloudflareDialog(props: {
     setFailure(f);
     if (!f) {
       setConfirming(false);
+      await syncEngine();
       await props.refresh();
     }
   }
@@ -343,7 +352,7 @@ export function CloudflareDialog(props: {
                   </Show>
                 </div>
                 <Disclosure label={t("settings.connectors.cloudflare.use_token")} open={tokenOpen()} onToggle={() => setTokenOpen((o) => !o)}>
-                  <TokenForm onSaved={() => void props.refresh()} />
+                  <TokenForm onSaved={() => void syncEngine().then(() => props.refresh())} />
                 </Disclosure>
                 <Disclosure label={t("settings.connectors.cloudflare.no_account")} open={guideOpen()} onToggle={() => setGuideOpen((o) => !o)}>
                   <CreateAccountGuide canConnect={canConnect()} onConnect={() => void connect()} />
@@ -356,7 +365,10 @@ export function CloudflareDialog(props: {
                 <p class="m-0 border-b border-border py-3 text-ui text-warning-strong">{t("settings.connectors.cloudflare.needs_reconnect_body")}</p>
               </Show>
               <Show when={props.open}>
-                <CloudflareWorkspaceAccount />
+                <CloudflareWorkspaceAccount
+                  connectedSince={props.status.kind === "connected" && props.status.via === "oauth" ? props.status.since : null}
+                  syncVersion={engineSync()}
+                />
               </Show>
               <p class="m-0 pt-3 text-caption font-medium uppercase tracking-wide text-neutral-500">{t("settings.connectors.cloudflare.can_use")}</p>
               <ul class="m-0 grid list-none p-0">
