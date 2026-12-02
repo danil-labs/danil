@@ -18,15 +18,6 @@ import type { Msg } from "../model/messageTypes";
 import { type Avance, textoVisible, FILA_DEL_MENSAJE } from "./chat-model";
 
 
-/** Native stream messages have no semantic phase: their responses never enter the activity fold. */
-function RespuestasDeAvance(props: { route: MachineOf; avance: Avance[]; visualBudget: VisualBudget; visualScope?: string; readVisual?: (file: string) => Promise<string>; openVisual?: (file: string) => Promise<void> }) {
-  return <Index each={props.avance.filter(chunk => chunk.outside)}>{(chunk) => <>
-    <Show when={textoVisible(chunk().msg.text)}>{(text) => <TextoConSiguientes texto={text()} vivo={false} rapida={null} readVisual={props.readVisual} openVisual={props.openVisual} owner={props.visualScope ?? ""} visualBudget={props.visualBudget} />}</Show>
-    <Show when={chunk().msg.historyRefs?.length}><HistoryDetails refs={chunk().msg.historyRefs!} turnId={chunk().msg.turno} route={props.route} renderText={(text) => <TextoConSiguientes texto={text} vivo={false} rapida={null} readVisual={props.readVisual} openVisual={props.openVisual} owner={props.visualScope ?? ""} visualBudget={props.visualBudget} />} /></Show>
-    <Show when={chunk().msg.images?.length ? chunk().msg.images : null}>{(images) => <ImagenesEntregadas items={images()} />}</Show>
-  </>}</Index>;
-}
-
 /**
  * Respuesta visible del agente (prosa, preguntas, visuales, imágenes y barra de acciones).
  * La actividad plegable del turno vive en un único sitio (`<RegistroDeTrabajo>` en `chat-thread-row.tsx`):
@@ -93,7 +84,6 @@ function TrabajoDeAgente(props: {
           respuesta con un renglón encima; ahí competía con el texto y nombraba
           al encargado del hilo, que ya lo dice la cabecera. */}
       <div data-thread-search-text={props.searchBlock}>
-      <RespuestasDeAvance route={props.route} avance={props.avance} visualBudget={props.visualBudget} visualScope={props.visualScope} readVisual={props.readVisual} openVisual={props.openVisual} />
       <Show when={texto()}>
         {(md) => (
           <AltoMonotono vivo={props.vivo}>
@@ -158,4 +148,4 @@ function TrabajoDeAgente(props: {
     </article>
   );
 }
-export { RespuestasDeAvance, TrabajoDeAgente };
+export { TrabajoDeAgente };

@@ -316,8 +316,8 @@ function itemsOf(flow: readonly (Step | { note: string })[]): WorkItem[] {
 type Stretch = { key: string; at: number | null; turns: readonly { turn: Turn; index: number }[] };
 
 /**
- * Una ejecución en renglones. Cerrada, sus avances entran al grupo y queda un resumen
- * por respuesta; abierta, cada tramo es un grupo y los avances siguen a la vista. Una
+ * Una ejecución en renglones. Sus avances entran siempre al grupo, abierta o cerrada, y
+ * solo la respuesta queda a la vista. Una
  * decisión guardada no parte nada: entra al grupo de lo que sigue, aunque siga vivo.
  */
 function deriveRun(stretch: Stretch, pieces: readonly LivePiece[], open: boolean, imagesOf: (turn: Turn) => string[], observations: readonly LivePiece[] = pieces) {
@@ -364,15 +364,13 @@ function deriveRun(stretch: Stretch, pieces: readonly LivePiece[], open: boolean
   const addNote = (line: Extract<Line, { kind: "progress" }>) => {
     keep();
     flow.push({ note: line.text });
+    // Lo que el agente dice a mitad del turno es razonamiento, vivo o cerrado: entra al grupo
+    // y solo la respuesta final queda a la vista.
     const hit = { at: steps.length, text: line.text };
-    if (live) {
-      seal();
-      target.push(line);
-    } else {
-      const now = opened();
-      now.notes.push({ line, hit });
-      now.hits.push(hit);
-    }
+    const now = opened();
+    now.notes.push({ line, hit });
+    now.hits.push(hit);
+    now.activity.push({ key: `${line.key}:narration`, kind: "reasoning", text: line.text, durationMs: null, live: false });
   };
   const addLine = (line: Line, segment: boolean) => {
     if (line.kind === "steps") return line.rows.forEach((row) => row.steps.forEach(addStep));
