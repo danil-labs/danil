@@ -10,6 +10,7 @@ import { createAssistantHistory, idsDeTurnos } from "../model/assistant-history.
 import { createOptimisticHistory, hasUnsettledPrefix, type OptimisticHistoryState } from "../model/optimistic-history.ts";
 import { type TranscriptMetadata, transcriptEvent } from "../model/transcript-events.ts";
 import { sealLiveIntoBase } from "../model/turnSeal.ts";
+import { createThreadsCache } from "./threads-cache.ts";
 
 export type MachineWait = { machine: string; phase: "waking" | "connecting" };
 
@@ -36,7 +37,8 @@ export function createThreadsCore(deps: {
   };
   type Hilo = OptimisticHistoryState & { base: Msg[]; vivo: Msg[]; guardados?: ReadonlySet<string> };
   const SIN_HILO: Hilo = { base: [], vivo: [] };
-  const workspaceThreads = new Map<string, Record<string, Hilo>>();
+  const cache = createThreadsCache<Hilo>();
+  const workspaceThreads = cache.workspaces;
   const [hilos, setHilos] = createSignal<Record<string, Hilo>>({});
   const hiloAbierto = createMemo(() => hilos()[(deps.activeSession() ?? "")]);
   const msgs = createMemo<Msg[]>(() => {
@@ -181,12 +183,26 @@ export function createThreadsCore(deps: {
     historias.set(id, pager);
     return pager;
   };
-  const leerTarea = (project: string, id: string, before: number | null = null) => {
+  const fetchTarea = (project: string, id: string, before: number | null = null) => {
     proyectosDeHistoria.set(id, project);
+    cache.touch(id);
     return optimisticHistory.read(project, id, () => deps.scope.paged()
       ? rpc<Session>("load_history", { project, id, before }, route(id))
       : rpc<Session>("load_session", { project, id, history_request: { version: 1, before } }, route(id)));
   };
+  const leerTarea = (project: string, id: string, before: number | null = null) => {
+    if (before === null) {
+      const hit = cache.consumePrefetch(project, id, deps.scope.workspace());
+      if (hit) { proyectosDeHistoria.set(id, project); return hit; }
+    }
+    return fetchTarea(project, id, before);
+  };
+  function prefetch(project: string, id: string) {
+    if (disposed || !id || id.startsWith("nueva:")) return;
+    const existing = untrack(hilos)[id];
+    if (existing && (existing.base.length > 0 || existing.vivo.length > 0)) return;
+    cache.storePrefetch(project, id, deps.scope.workspace(), () => fetchTarea(project, id, null));
+  }
   async function cargarAntiguos(project: string, id: string): Promise<(() => void) | null> {
     const pager = historias.get(id);
     if (!pager) return null;
@@ -205,6 +221,7 @@ export function createThreadsCore(deps: {
   function loadResult(id: string, session: Session, clear: boolean, generation: number, latest = false) {
     if (disposed || generation !== deps.scope.generation()) return false;
     if (!optimisticHistory.accepts(id, session, generation, clear)) return false;
+    cache.touch(id);
     const read = optimisticHistory.provenance(session);
     anotar(setApagadas, id, session.offline?.machine ?? null);
     setTraspasos((all) => {
@@ -310,12 +327,17 @@ export function createThreadsCore(deps: {
   function saveWorkspace(previous: string | null) {
     assistantHistory.detach();
     deltasPorCuadro.vaciar();
+    cache.clearPrefetch();
     for (const pager of historias.values()) pager.close();
-    if (previous) workspaceThreads.set(previous, Object.fromEntries(Object.entries(untrack(hilos)).filter(([id]) => deps.liveThreads().has(`${previous}/${id}`))));
+    historias.clear();
+    if (previous) cache.saveWorkspace(previous, untrack(hilos), deps.liveThreads());
   }
-  function activateWorkspace(workspace: string | null) { if (!disposed) setHilos(workspace ? workspaceThreads.get(workspace) ?? {} : {}); }
+  function activateWorkspace(workspace: string | null) {
+    cache.clearPrefetch();
+    if (!disposed) setHilos(workspace ? workspaceThreads.get(workspace) ?? {} : {});
+  }
   function resetService() {
-    deltasPorCuadro.vaciar(); workspaceThreads.clear();
+    deltasPorCuadro.vaciar(); workspaceThreads.clear(); cache.clearPrefetch();
     assistantHistory.clear(); activity.clear(); activityChanged();
     setHilos(before => Object.fromEntries(Object.entries(before).map(([id, thread]) => [id, { ...thread, vivo: thread.optimistic?.flatMap(entry => entry.persisted ? [] : [entry.row]) ?? [] }])));
   }
@@ -352,7 +374,7 @@ export function createThreadsCore(deps: {
     rows: hilos, current: hiloAbierto, messages: msgs, loading: cargandoHilo, origins: origenes, offline: apagadas, machineWaits, handovers: traspasos,
     olderAvailable: conAntiguos, recentAvailable: conRecientes, olderStatus: estadoAntiguos, recentTail: colaSuelta,
     appendLive, appendPersisted, appendOptimistic, acknowledgeOptimistic, commitUniqueTurn, replaceTurn, reviseOptimistic, rejectOptimistic, question, replay, finishSteps, event,
-    read: leerTarea, acceptSession: loadResult, older: cargarAntiguos, latest,
+    read: leerTarea, prefetch, acceptSession: loadResult, older: cargarAntiguos, latest,
     replaceHistory: releer, saveWorkspace, activateWorkspace, resetService, adoptDraft, dropSaved,
     flush: deltasPorCuadro.vaciar,
     markMachineWait: (id: string, wait: MachineWait | null) => { if (!disposed) anotar(setMachineWaits, id, wait); },
@@ -361,6 +383,6 @@ export function createThreadsCore(deps: {
     finishLoading: (id: string) => { if (!disposed) setCargandoHilo(before => before === id ? null : before); },
     reading: (id: string, active: boolean) => { if (active) leyendoLejos.add(id); else leyendoLejos.delete(id); },
     drop: soltarHilo,
-    dispose: () => { disposed = true; assistantHistory.clear(); activity.clear(); deltasPorCuadro.vaciar(); for (const pager of historias.values()) pager.close(); },
+    dispose: () => { disposed = true; cache.clearPrefetch(); assistantHistory.clear(); activity.clear(); deltasPorCuadro.vaciar(); for (const pager of historias.values()) pager.close(); },
   };
 }

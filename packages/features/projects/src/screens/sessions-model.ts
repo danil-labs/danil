@@ -92,6 +92,8 @@ export type SessionsProps = {
    */
   de: string;
   onPick: (id: string) => void;
+  /** Pre-carga el historial al posar el puntero sobre la fila para reducir latencia al hacer clic. */
+  onPrefetch?: (id: string) => void;
   draggedTask?: string | null;
   onDrag?: (row: SessionRow, event: PointerEvent) => void;
   onDelete: (id: string, members?: number) => void;

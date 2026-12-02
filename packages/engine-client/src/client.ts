@@ -52,6 +52,11 @@ export function setMachineRoute(next: Route | null) {
   route = next;
 }
 
+/** Verdadero cuando el router multi-máquina ya está instalado sobre el transporte. */
+export function hasMachineRoute(): boolean {
+  return route !== null;
+}
+
 const call = <T>(command: string, args?: InvokeArgs, options?: InvokeOptions): Promise<T> =>
   (route ? route(command, args, options) : tauri<T>(command, withoutAbout(args as Record<string, unknown> | undefined) as InvokeArgs | undefined, options)) as Promise<T>;
 

@@ -76,12 +76,12 @@ export function createProjectsStore(deps: { scope: () => ProjectsScope; invoke: 
     refresh,
     changed,
     fromCache(projects: Project[]) { resource.seed(scopeKey(currentScope()), projects); },
-    workspaceChanged(preserveCached = false) {
+    workspaceChanged(preserveCached = false, cachedProjects?: Project[]) {
       generation++;
       setReadyScope(null);
       const previous = untrack(resource.state);
       const key = scopeKey(currentScope());
-      const kept = preserveCached || (previous.status !== "idle" && previous.key === key) ? untrack(snapshotRows) : [];
+      const kept = cachedProjects ?? (preserveCached || (previous.status !== "idle" && previous.key === key) ? untrack(snapshotRows) : []);
       for (const [routeKey, reader] of routed) if ((JSON.parse(routeKey) as [string | null, string | null])[0] !== currentScope().workspace) { reader.dispose(); routed.delete(routeKey); }
       resource.seed(key, kept);
     },

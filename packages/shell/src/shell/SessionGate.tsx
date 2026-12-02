@@ -4,6 +4,7 @@ import { t } from "../../../ui/src/lib/i18n";
 import { callShellViewEngine } from "../../../session/src/shell-view-queries";
 import { capabilities } from "../../../host/src/platform";
 import { escribirPref, leerPref } from "../../../session/src/prefs";
+import { hasShellCache } from "../../../session/src/shellCache";
 import { listen } from "../../../host/src/serviceEvents.ts";
 import { Button } from "../../../ui/src/Button";
 import { Spinner } from "../../../ui/src/Spinner";
@@ -59,8 +60,9 @@ export function SessionGate(props: { children: JSX.Element }) {
     onCleanup(() => { window.removeEventListener("focus", read); void changes.then((off) => off()); });
   });
 
+  const optimistic = hasShellCache();
   const view = createMemo(() => capabilities().nativeWindow
-    ? linker() || engineRun() ? { t: "linking" as const } : gateView({ status: status(), done: done(), signedInThisRun: firstLoginSignedIn() || confirmed(), linked: linked() })
+    ? linker() || engineRun() ? { t: "linking" as const } : gateView({ status: status(), done: done(), signedInThisRun: firstLoginSignedIn() || confirmed(), linked: linked(), optimistic })
     : { t: "open" as const });
 
   const markDone = () => { escribirPref(FIRST_LOGIN_KEY, true); setDone(true); };

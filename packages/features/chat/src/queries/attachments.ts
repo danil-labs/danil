@@ -4,9 +4,9 @@ import { aplicarLenguaDeWorkspace, t } from "../../../../ui/src/lib/i18n";
 import { type Source } from "../../../../ui/src/lib/model";
 import { type Frase } from "../../../../ui/src/lib/prose.ts";
 import { NotMovable, attachmentsOn } from "./remoteAttachments";
-import { shellCacheMatches } from "../../../../session/src/shellCache";
+import { readShellCacheFor, shellCacheMatches } from "../../../../session/src/shellCache";
 import { type ShellSnapshot } from "../../../../session/src/shellCache.ts";
-import { resolveRestorableLastTask } from "../../../../session/src/lastTask.ts";
+import { readLastTask, resolveRestorableLastTask } from "../../../../session/src/lastTask.ts";
 import { aplicarTemaDeTerminal } from "../model/terminal-themes";
 import { displayWorkspaceSnapshot, callEngine, requestedWorkspaceSnapshot } from "../../../../engine-client/src/client.ts";
 import { capabilities, isNoMachines } from "../../../../host/src/platform";
@@ -259,11 +259,14 @@ export function createAttachments(deps: AttachmentsDeps) {
       // «Ejecutar en» dice qué tiene cada máquina del workspace abierto: con otro, se relee.
       void refetchMachines();
       setDraftBases({});
-      // El mismo workspace que la caché: sus filas se quedan hasta que lleguen las de verdad.
-      desdeCache = enCache() && shellCacheMatches(shellCache, a.active);
-      projectCatalog.workspaceChanged(desdeCache);
+      // El mismo workspace que la caché de arranque, o una foto guardada del workspace destino:
+      // sus filas se pintan en 0 ms mientras llegan las del motor en paralelo.
+      const bootCacheMatch = enCache() && shellCacheMatches(shellCache, a.active);
+      const switchCache = !bootCacheMatch && a.active ? readShellCacheFor(a.active) : null;
+      desdeCache = bootCacheMatch || switchCache !== null;
+      projectCatalog.workspaceChanged(bootCacheMatch, switchCache?.projects);
       setCatalogReady(desdeCache);
-      if (!desdeCache) setEnCache(false);
+      setEnCache(desdeCache);
       workspaceLoading.begin(desdeCache, a.active);
       setAviso(null);
       activeView.reset("");
@@ -276,7 +279,8 @@ export function createAttachments(deps: AttachmentsDeps) {
       deps.lifecycleRevision++;
       setFolder(null);
       setVentana(null);
-      if (!desdeCache) setSesiones({});
+      if (switchCache) setSesiones(switchCache.sessions);
+      else if (!bootCacheMatch) setSesiones({});
       soltarCola();
       drafts.replaceAttached([]);
       // Y las cuentas, que también son de este workspace: la franja de consumo las
@@ -309,7 +313,12 @@ export function createAttachments(deps: AttachmentsDeps) {
         setMaterialError(null);
         setProjectReadError(null);
       } else {
+        // Pre-cargar la última tarea del workspace en paralelo con proyectos y carpetas,
+        // para que al confirmarla en `sesiones()` su historial ya esté listo o en vuelo.
+        const savedLastTask = readLastTask(a.active);
+        if (savedLastTask) threads.prefetch(savedLastTask.project, savedLastTask.id);
         // Con las carpetas de la caché, sus tareas se leen a la vez que la lista de carpetas.
+        const cachedFolders = desdeCache ? new Set(grupos()) : null;
         const primeras = desdeCache ? refreshSessions(grupos()) : null;
         try {
           // A la vez, no una detrás de otra: no dependen entre sí, y
@@ -343,8 +352,9 @@ export function createAttachments(deps: AttachmentsDeps) {
           }
         }
         if (primeras) {
-          // Si cambiaron las carpetas, `grupos` relee también las nuevas; esta lectura ya vale para las de siempre.
-          await primeras;
+          const addedFolders = cachedFolders ? grupos().filter((g) => !cachedFolders.has(g)) : [];
+          const extra = addedFolders.length > 0 ? refreshSessions(addedFolders).catch(() => undefined) : null;
+          await Promise.all([primeras, extra]);
           if (generation !== workspaceContext.generation()) return;
           setEnCache(false);
         } else {

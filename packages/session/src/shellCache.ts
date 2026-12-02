@@ -19,9 +19,10 @@ export type ShellSnapshot = {
 type Stored = { version: 3; last: string; workspaces: Record<string, { saved: number; snapshot: string }> };
 
 const KEY = "harness:shell-cache";
-const WORKSPACES = 4;
+export const MAX_CACHED_WORKSPACES = 8;
 const ROWS = [80, 30, 10];
 const BYTES = 400_000;
+const TOTAL_BYTES = 1_400_000;
 export const SAVE_DELAY = 500;
 
 function stored(key = contextSnapshotKey(KEY)): Stored | null {
@@ -45,11 +46,7 @@ export function setShellCacheScope(next: typeof scope) {
   scope = next;
 }
 
-export function readShellCache(): ShellSnapshot | null {
-  const value = stored();
-  const wanted = scope?.prefer && value?.workspaces[scope.prefer] ? scope.prefer : value?.last;
-  if (!value || !wanted || (scope && !scope.mine(wanted))) return null;
-  const entry = value.workspaces[wanted];
+function parseSnapshot(wanted: string, entry: { saved: number; snapshot: string } | undefined): ShellSnapshot | null {
   if (!entry) return null;
   try {
     const snapshot = JSON.parse(entry.snapshot) as ShellSnapshot;
@@ -61,6 +58,24 @@ export function readShellCache(): ShellSnapshot | null {
   } catch {
     return null;
   }
+}
+
+export function readShellCache(): ShellSnapshot | null {
+  const value = stored();
+  const wanted = scope?.prefer && value?.workspaces[scope.prefer] ? scope.prefer : value?.last;
+  if (!value || !wanted || (scope && !scope.mine(wanted))) return null;
+  return parseSnapshot(wanted, value.workspaces[wanted]);
+}
+
+/**
+ * Lee la foto guardada de un workspace concreto al cambiar de workspace en caliente,
+ * para pintar proyectos y tareas en 0 ms mientras el motor revalida por detrás.
+ */
+export function readShellCacheFor(workspace: string | null): ShellSnapshot | null {
+  if (!workspace || (scope && !scope.mine(workspace))) return null;
+  const value = stored();
+  if (!value) return null;
+  return parseSnapshot(workspace, value.workspaces[workspace]);
 }
 
 export const shellCacheMatches = (snapshot: ShellSnapshot | null, workspace: string | null) => snapshot?.workspace === workspace && snapshotMatchesContext(snapshot);
@@ -100,9 +115,17 @@ export function writeShellCache(snapshot: ShellSnapshot, now = Date.now()) {
     value.workspaces[snapshot.workspace] = { saved: now, snapshot: text };
   }
   value.last = snapshot.workspace;
-  const kept = Object.entries(value.workspaces)
+  const sorted = Object.entries(value.workspaces)
     .sort(([, a], [, b]) => b.saved - a.saved)
-    .slice(0, WORKSPACES);
+    .slice(0, MAX_CACHED_WORKSPACES);
+  let usedBytes = 0;
+  const kept: [string, { saved: number; snapshot: string }][] = [];
+  for (const item of sorted) {
+    const size = item[1].snapshot.length;
+    if (kept.length > 0 && usedBytes + size > TOTAL_BYTES) continue;
+    usedBytes += size;
+    kept.push(item);
+  }
   value.workspaces = Object.fromEntries(kept);
   try {
     localStorage.setItem(key, JSON.stringify(value));

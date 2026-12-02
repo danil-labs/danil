@@ -204,6 +204,11 @@ export function createContextSource(deps: Deps) {
     if (!hilos()[id]) threads.startLoading(id);
     const generation = workspaceContext.generation();
     const current = () => generation === workspaceContext.generation() && sessionId() === id && project() === proyecto;
+    // La carpeta de trabajo y la cola de la tarea no dependen de leer el transcript: salen en paralelo.
+    void refreshFolder(proyecto, id);
+    const queueLoad = taskQueues
+      .openSession(id, proyecto, current, engineCanDispatch(id))
+      .then(() => ({ ok: true as const }), (error: unknown) => ({ ok: false as const, error }));
     try {
       const s = await leerTarea(proyecto, id);
       if (!current()) return;
@@ -213,7 +218,6 @@ export function createContextSource(deps: Deps) {
       composer.resumeTask({ provider: canonicalAgentId(s.provider, modeloDeSubtarea(s)), model: modeloDeSubtarea(s) ?? "", effort: s.effort ?? "" });
       // La transcripción ya llegó; las preferencias opcionales no retienen su pintura.
       loadResult(id, s, false, generation);
-      void refreshFolder(proyecto, id);
       // El chat de un encargado no es una tarea que se reabre para releer
       // su historial: es su conversación de siempre, y su perfil dice con
       // qué prefiere seguir. Una preferencia guardada gana a lo último que
@@ -251,7 +255,6 @@ export function createContextSource(deps: Deps) {
         composer.resumeTask({ provider: canonicalAgentId(state.provider, modeloDeSubtarea(state)), model: modeloDeSubtarea(state) ?? "", effort: state.effort ?? "", mode: state.permission_mode ?? "" });
         drafts.replaceAttached(state.sources ?? []);
         restoreSessionConfiguration(state);
-        void refreshFolder(proyecto, id);
       } catch { /* Sin estado autoritativo se conserva el error de la lectura original. */ }
       if (!current()) return;
       threads.replaceHistory(id, [{ role: "system", text: prosaDe(e) }], false);
@@ -264,14 +267,14 @@ export function createContextSource(deps: Deps) {
     }
     // Después de la transcripción, que la reemplaza entera: un aviso
     // escrito antes de este punto no dejaría rastro.
-    try {
-      await taskQueues.openSession(id, proyecto, current, engineCanDispatch(id));
+    const queueResult = await queueLoad;
+    if (queueResult.ok) {
       // Lo que ya esperaba cuando se le pide al motor queda retenido por él: se relee tras pedírselo.
-      if (engineCanDispatch(id) && sessionId() === id) {
+      if (current() && engineCanDispatch(id) && sessionId() === id) {
         const hadQueued = cola().length > 0;
         void taskQueues.persist(id, proyecto, cola()).then(() => { if (hadQueued) void releerCola(id); }, () => {});
       }
-    } catch (e) {
+    } else {
       if (!current()) return;
       // Sin esto la cola queda sin dueño: no es «no pude leerla», es que
       // la de esta tarea deja de funcionar —el despacho exige que la cola
@@ -281,7 +284,7 @@ export function createContextSource(deps: Deps) {
       taskQueues.adopt(id);
       threads.appendLive(id, [{
                   role: "system",
-                  text: t("shell.queue.load_failed", { error: prosaDe(e) }),
+                  text: t("shell.queue.load_failed", { error: prosaDe(queueResult.error) }),
                   meta: "aviso",
                 }]);
     }

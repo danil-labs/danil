@@ -10,7 +10,7 @@ Object.defineProperty(globalThis, "localStorage", {
     removeItem: (key: string) => void store.delete(key),
   },
 });
-const { forgetShellCache, readShellCache, setShellCacheScope, shellCacheMatches, shellCacheWriter, writeShellCache, SAVE_DELAY } = await import("../../src/lib/shellCache.ts");
+const { forgetShellCache, MAX_CACHED_WORKSPACES, readShellCache, readShellCacheFor, setShellCacheScope, shellCacheMatches, shellCacheWriter, writeShellCache, SAVE_DELAY } = await import("../../src/lib/shellCache.ts");
 
 type Snapshot = Parameters<typeof writeShellCache>[0];
 const row = (id: string, text = "") => ({ id, title: `Tarea ${id}`, last_message: text }) as unknown as Snapshot["sessions"][string][number];
@@ -32,10 +32,24 @@ test("la última foto guardada es la que se lee al arrancar", () => {
   assert.deepEqual(readShellCache()?.sessions[""].map((r) => r.id), ["b0", "b1", "b2"]);
 });
 
-test("solo se guardan los cuatro workspaces más recientes", () => {
-  for (const [n, id] of ["a", "b", "c", "d", "e"].entries()) writeShellCache(snapshot(id), n);
+test("solo se guardan los workspaces más recientes hasta el límite configurado", () => {
+  const ids = Array.from({ length: MAX_CACHED_WORKSPACES + 2 }, (_, n) => `w${n}`);
+  for (const [n, id] of ids.entries()) writeShellCache(snapshot(id), n + 1);
   const stored = JSON.parse(store.get("harness:shell-cache") ?? "{}");
-  assert.deepEqual(Object.keys(stored.workspaces).sort(), ["b", "c", "d", "e"]);
+  assert.deepEqual(Object.keys(stored.workspaces).sort(), ids.slice(2).sort());
+});
+
+test("readShellCacheFor devuelve la foto guardada de otro workspace al cambiar en caliente", () => {
+  writeShellCache(snapshot("a"), 1);
+  writeShellCache(snapshot("b"), 2);
+  assert.equal(readShellCache()?.workspace, "b");
+  const fromA = readShellCacheFor("a");
+  assert.equal(fromA?.workspace, "a");
+  assert.deepEqual(fromA?.sessions[""].map((r) => r.id), ["a0", "a1", "a2"]);
+  assert.equal(readShellCacheFor("inexistente"), null);
+  setShellCacheScope({ mine: (w) => w === "b", prefer: null });
+  assert.equal(readShellCacheFor("a"), null);
+  assert.equal(readShellCacheFor("b")?.workspace, "b");
 });
 
 test("una foto demasiado grande se recorta por carpeta y, si no cabe, no se guarda", () => {
