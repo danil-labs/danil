@@ -1,5 +1,5 @@
 import { createSignal } from "solid-js";
-import { type ConnectorId, isConnectorId } from "../model/connectors";
+import { type ConnectorId, isActiveConnectorId } from "../model/connectors";
 
 /** Conector solicitado desde enlaces del chat (`danil://connect?provider=…`) o atajos externos. */
 const [connectorIntent, setConnectorIntent] = createSignal<ConnectorId | null>(null);
@@ -11,7 +11,7 @@ export function requestConnectorOpen(id: ConnectorId) {
 }
 
 export function openConnectorIfValid(id: unknown): void {
-  if (isConnectorId(id)) requestConnectorOpen(id);
+  if (isActiveConnectorId(id)) requestConnectorOpen(id);
 }
 
 export function clearConnectorIntent(id?: ConnectorId) {

@@ -17,8 +17,20 @@ export type OAuthConnectorId = (typeof OAUTH_CONNECTORS)[number];
 export const CONNECTORS = [...PIPES_CONNECTORS, "drive"] as const;
 export type ConnectorId = (typeof CONNECTORS)[number];
 
+/** Conectores activos hoy en el catálogo; el resto se muestra como «Próximamente». */
+export const ACTIVE_CONNECTORS = ["cloudflare", "github"] as const;
+export type ActiveConnectorId = (typeof ACTIVE_CONNECTORS)[number];
+
 export function isConnectorId(value: unknown): value is ConnectorId {
   return typeof value === "string" && (CONNECTORS as readonly string[]).includes(value);
+}
+
+export function isActiveConnectorId(value: unknown): value is ActiveConnectorId {
+  return typeof value === "string" && (ACTIVE_CONNECTORS as readonly string[]).includes(value);
+}
+
+export function isComingSoonConnector(id: ConnectorId): boolean {
+  return !isActiveConnectorId(id);
 }
 
 /** El token de Cloudflare sellado en la cuenta (alternativa a OAuth). */

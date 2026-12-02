@@ -201,7 +201,7 @@ export function ProviderConnectorDialog(props: {
                   {(cap) => (
                     <li class="flex min-w-0 items-start gap-2.5 border-b border-border py-2.5 last:border-b-0">
                       <Check size={14} aria-hidden class="mt-0.5 shrink-0 text-success-strong" />
-                      <span class="text-sm text-neutral-800">{t(`settings.connectors.${props.provider}.cap.${cap}`)}</span>
+                      <span class="text-sm text-neutral-900">{t(`settings.connectors.${props.provider}.cap.${cap}`)}</span>
                     </li>
                   )}
                 </For>
