@@ -32,7 +32,7 @@ export function RailSection(props: {
       data-sidebar-projects={props.dataSidebarProjects ? "" : undefined}
       data-sidebar-tasks-section={props.dataSidebarTasksSection ? "" : undefined}
       aria-label={props.title}
-      class={cn("flex min-w-0 shrink-0 flex-col", props.class)}
+      class={cn("mt-0.5 flex min-w-0 shrink-0 flex-col", props.class)}
     >
       <div
         data-dock-header={props.headerDataDock ? "" : undefined}
