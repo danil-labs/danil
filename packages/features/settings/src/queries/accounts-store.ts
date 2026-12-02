@@ -5,7 +5,7 @@
  * **Las cuentas son del workspace, no de la máquina**: con qué suscripción se
  * trabaja es parte de con quién trabajas (`src-tauri/src/secrets/accounts.rs`).
  */
-import { createEffect, createSignal, on, onCleanup } from "solid-js";
+import { createEffect, createMemo, createSignal, on, onCleanup } from "solid-js";
 import { callEngine } from "../../../../engine-client/src/client.ts";
 import { legible, type Query, type Read } from "../../../../ui/src/lib/limits";
 import { t } from "../../../../ui/src/lib/i18n";
@@ -67,9 +67,15 @@ export function createAccountLimit(props: {
    * que solo cambia de etiqueta —porque el CLI publicó su correo— relanzaría la
    * consulta al proveedor. Cuáles disparan es una decisión, así que se escribe.
    */
+  const queryTrigger = createMemo(
+    () => [props.active, props.enabled, props.orden, props.tras] as const,
+    undefined,
+    { equals: (a, b) => a[0] === b[0] && a[1] === b[1] && a[2] === b[2] && a[3] === b[3] },
+  );
+
   createEffect(
     on(
-      () => [props.active, props.enabled, props.orden, props.tras] as const,
+      queryTrigger,
       ([active, enabled, orden, tras]) => {
         setEstado(undefined);
         setUltimo(undefined);

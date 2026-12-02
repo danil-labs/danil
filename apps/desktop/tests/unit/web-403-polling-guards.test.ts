@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createRoot, createSignal } from "solid-js";
+import { FleetError } from "../../../../packages/features/machines/src/model/fleet/errors.ts";
 import { Fleet } from "../../../../packages/features/machines/src/model/fleet/fleet.ts";
 import { relayLink } from "../../../../packages/features/machines/src/model/fleet/fleet-types.ts";
-import { RelaySession } from "../../../../packages/features/machines/src/queries/relay.ts";
+import { classifyTicketAdmissionFailure, RelaySession, type TicketAdmissionReply } from "../../../../packages/features/machines/src/queries/relay.ts";
 import { windowContext } from "../../../../packages/session/src/window-context.ts";
 import { watchInboxAgents } from "../../../../packages/shell/src/shell/inbox-agents-feed.ts";
 
@@ -257,3 +258,233 @@ test("Fleet.observe retries a machine_unreachable session only on the transition
   assert.equal(s.tickets(), 2, "online over online does not ask again");
   refusal = null;
 });
+
+function classifiedTicketed(answer: () => TicketAdmissionReply | null, random = () => 0.5) {
+  let tickets = 0;
+  const sockets: { protocols?: string[] }[] = [];
+  const relay = new RelaySession({
+    endpoint: "wss://connect.danil.ai", computerId: "m", random,
+    getAdmission: async () => {
+      tickets++;
+      const refusal = answer();
+      if (refusal) throw classifyTicketAdmissionFailure(refusal);
+      return { url: "wss://connect.danil.ai/v1/machines/m/session", ticket: `t-${tickets}`, protocol: "danil.machine-session.v1" };
+    },
+  }, (_url, protocols) => {
+    const socket = { protocol: "danil.machine-session.v1", protocols, readyState: 0, onopen: null, onclose: null, onmessage: null, onerror: null, send() {}, close() {} };
+    sockets.push(socket);
+    return socket as never;
+  });
+  const fleet = new Fleet({ connect: () => relayLink(relay as never, () => relay.state()) });
+  fleet.setMachines([{ id: "m", name: "VM", wakes: false, kind: "organization", context: "ctx" } as never]);
+  return { relay, fleet, tickets: () => tickets, sockets };
+}
+
+for (const refusal of [
+  { kind: "error", status: 409 },
+  { kind: "error", status: 409, code: "not_remotely_startable" },
+  { kind: "missing" },
+  { kind: "error", status: 404 },
+  { kind: "error", status: 403, code: "runs_on_denied" },
+] as TicketAdmissionReply[]) {
+  test(`residual ${refusal.kind} ${"status" in refusal ? refusal.status : ""} ${"code" in refusal ? refusal.code ?? "no_code" : ""} stops loop until Retry or online`, async (t) => {
+    t.mock.timers.enable({ apis: ["setTimeout"] });
+    let current: TicketAdmissionReply | null = refusal;
+    const s = classifiedTicketed(() => current);
+    t.after(() => s.relay.close());
+    await turn();
+    assert.equal(s.tickets(), 1);
+    assert.equal(s.relay.blocked(), "machine_unreachable");
+    assert.equal(s.fleet.license("ctx"), null);
+    for (let i = 0; i < 6; i++) { t.mock.timers.tick(10_000); await turn(); }
+    assert.equal(s.tickets(), 1);
+    current = null;
+    s.fleet.observe("m", "online", "ctx");
+    await turn();
+    assert.equal(s.tickets(), 2);
+    assert.equal(s.relay.blocked(), null);
+  });
+}
+
+for (const code of ["operation_in_progress", "ticket_already_issued"] as const) {
+  test(`transient 409 ${code} honors Retry-After with jitter and recovers on 201`, async (t) => {
+    t.mock.timers.enable({ apis: ["setTimeout"] });
+    let current: TicketAdmissionReply | null = { kind: "error", status: 409, code, retryAfter: "3" };
+    const s = classifiedTicketed(() => current, () => 0.5);
+    t.after(() => s.relay.close());
+    await turn();
+    assert.equal(s.tickets(), 1);
+    assert.equal(s.relay.blocked(), null);
+    t.mock.timers.tick(3_299);
+    await turn();
+    assert.equal(s.tickets(), 1, "waits Retry-After + equal jitter");
+    current = null;
+    t.mock.timers.tick(1);
+    await turn();
+    assert.equal(s.tickets(), 2);
+    assert.equal(s.sockets.length, 1);
+  });
+}
+
+function makeInteractiveFleet(options: {
+  wakes: boolean;
+  answer: () => TicketAdmissionReply | null;
+  wake?: () => Promise<boolean | "not_startable" | { ok: true; admission: { url: string; ticket: string; protocol?: string } }>;
+}) {
+  let tickets = 0;
+  let wakeCalls = 0;
+  const relays: RelaySession[] = [];
+  const fleet = new Fleet({
+    connect: () => {
+      const relay = new RelaySession(
+        {
+          endpoint: "wss://connect.danil.ai",
+          computerId: "m",
+          random: () => 0.5,
+          getAdmission: async () => {
+            tickets += 1;
+            const refusal = options.answer();
+            if (refusal) throw classifyTicketAdmissionFailure(refusal);
+            return { url: "wss://connect.danil.ai/v1/machines/m/session", ticket: `t-${tickets}`, protocol: "danil.machine-session.v1" };
+          },
+        },
+        (_url, protocols) => {
+          const sock = {
+            protocol: "danil.machine-session.v1",
+            protocols,
+            readyState: 1,
+            onopen: null as ((ev: unknown) => void) | null,
+            onclose: null as ((ev: { code: number; reason?: string }) => void) | null,
+            onmessage: null as ((ev: { data: string }) => void) | null,
+            onerror: null as ((ev: unknown) => void) | null,
+            send(data: string) {
+              const msg = JSON.parse(data) as { type?: string; id?: string; command?: string };
+              if (msg.type === "call" && msg.id) {
+                queueMicrotask(() => {
+                  sock.onmessage?.({ data: JSON.stringify({ type: "result", id: msg.id, value: `ok:${msg.command}` }) });
+                });
+              }
+            },
+            close() {},
+          };
+          queueMicrotask(() => {
+            sock.onopen?.({});
+            sock.onmessage?.({ data: JSON.stringify({ type: "state", state: "online" }) });
+          });
+          return sock as never;
+        },
+      );
+      relays.push(relay);
+      return relayLink(relay as never, () => relay.state());
+    },
+    wake: async () => {
+      wakeCalls += 1;
+      if (options.wake) return options.wake();
+      return { ok: true, admission: { url: "wss://connect.danil.ai/v1/machines/m/session", ticket: "t-wake", protocol: "danil.machine-session.v1" } };
+    },
+  });
+  fleet.setMachines([{ id: "m", name: "VM", wakes: options.wakes, kind: options.wakes ? "organization" : "personal", context: "ctx" } as never]);
+  return { fleet, relay: () => relays[0], tickets: () => tickets, wakeCalls: () => wakeCalls };
+}
+
+test("P0: passive read and PASSIVE command on machine_unreachable never wake or retry", async (t) => {
+  const s = makeInteractiveFleet({ wakes: true, answer: () => ({ kind: "error", status: 409, code: "machine_unreachable" }) });
+  t.after(() => s.fleet.close());
+  await turn();
+  assert.equal(s.tickets(), 1);
+  assert.equal(s.relay().blocked(), "machine_unreachable");
+
+  const slice = await s.fleet.read({ machine: "m", context: "ctx", workspace: "w", command: "list_projects" });
+  assert.equal(slice.status, "off");
+  await assert.rejects(
+    s.fleet.call({ machine: "m", context: "ctx", workspace: "w", command: "mark_task_seen" }),
+    (err: unknown) => err instanceof FleetError && err.code === "machine_off",
+  );
+  assert.equal(s.tickets(), 1, "passive read and PASSIVE command do not retry tickets");
+  assert.equal(s.wakeCalls(), 0, "passive calls do not invoke wake");
+});
+
+test("P0: send_message on managed VM blocked in machine_unreachable wakes, unblocks, and delivers; failure keeps canWake=true", async (t) => {
+  let refusal: TicketAdmissionReply | null = { kind: "error", status: 409, code: "machine_unreachable" };
+  const s = makeInteractiveFleet({
+    wakes: true,
+    answer: () => refusal,
+    wake: async () => {
+      refusal = null;
+      return { ok: true, admission: { url: "wss://connect.danil.ai/v1/machines/m/session", ticket: "t-wake", protocol: "danil.machine-session.v1" } };
+    },
+  });
+  t.after(() => s.fleet.close());
+  await turn();
+  assert.equal(s.relay().blocked(), "machine_unreachable");
+
+  const out = await s.fleet.call({ machine: "m", context: "ctx", workspace: "w", command: "send_message", args: { text: "hola" } });
+  assert.equal(out, "m~ok:send_message");
+  assert.equal(s.wakeCalls(), 1, "invokes wake once for managed VM blocked in machine_unreachable");
+  assert.equal(s.relay().blocked(), null, "unblocks RelaySession");
+
+  // If wake connects with true (without prefetched admission) and the fresh ticket still returns 409 machine_unreachable,
+  // startMember's onBlocked failure must keep canWake = member.info.wakes (true) instead of showing local desktop message.
+  const failing = makeInteractiveFleet({
+    wakes: true,
+    answer: () => ({ kind: "error", status: 409, code: "machine_unreachable" }),
+    wake: async () => true,
+  });
+  t.after(() => failing.fleet.close());
+  await turn();
+  assert.equal(failing.relay().blocked(), "machine_unreachable");
+  await assert.rejects(
+    failing.fleet.call({ machine: "m", context: "ctx", workspace: "w", command: "send_message", args: { text: "hola" } }),
+    (err: unknown) => err instanceof FleetError && err.code === "machine_off" && err.detail === "machine_unreachable" && err.canWake === true,
+    "managed VM keeps canWake=true when startMember observes machine_unreachable",
+  );
+});
+
+test("P0: send_message on wakes=false blocked in machine_unreachable tries 1 bounded retry() and recovers or fails with canWake=false", async (t) => {
+  const stillDown = makeInteractiveFleet({ wakes: false, answer: () => ({ kind: "error", status: 409, code: "machine_unreachable" }) });
+  t.after(() => stillDown.fleet.close());
+  await turn();
+  assert.equal(stillDown.tickets(), 1);
+  assert.equal(stillDown.relay().blocked(), "machine_unreachable");
+
+  await assert.rejects(
+    stillDown.fleet.call({ machine: "m", context: "ctx", workspace: "w", command: "send_message", args: { text: "hola" } }),
+    (err: unknown) => err instanceof FleetError && err.code === "machine_off" && err.detail === "machine_unreachable" && err.canWake === false,
+  );
+  assert.equal(stillDown.tickets(), 2, "tries 1 fresh ticket retry before failing with canWake=false");
+  assert.equal(stillDown.wakeCalls(), 0);
+
+  let refusal: TicketAdmissionReply | null = { kind: "error", status: 409, code: "machine_unreachable" };
+  const recovered = makeInteractiveFleet({ wakes: false, answer: () => refusal });
+  t.after(() => recovered.fleet.close());
+  await turn();
+  assert.equal(recovered.tickets(), 1);
+  assert.equal(recovered.relay().blocked(), "machine_unreachable");
+
+  refusal = null;
+  const out = await recovered.fleet.call({ machine: "m", context: "ctx", workspace: "w", command: "send_message", args: { text: "hola" } });
+  assert.equal(out, "m~ok:send_message");
+  assert.equal(recovered.tickets(), 2, "recovers on 1 fresh retry and delivers send_message");
+  assert.equal(recovered.relay().blocked(), null);
+});
+
+for (const transient of [
+  { kind: "error", status: null },
+  { kind: "error", status: 503 },
+  { kind: "error", status: 503, code: "machine_starting" },
+] as TicketAdmissionReply[]) {
+  test(`P0: transient admission ${transient.kind}/${"status" in transient ? transient.status : ""} never blocks as machine_unreachable`, async (t) => {
+    t.mock.timers.enable({ apis: ["setTimeout"] });
+    let current: TicketAdmissionReply | null = transient;
+    const s = classifiedTicketed(() => current, () => 0.5);
+    t.after(() => s.relay.close());
+    await turn();
+    assert.equal(s.tickets(), 1);
+    assert.equal(s.relay.blocked(), null, "never blocked on transient failure");
+    current = null;
+    t.mock.timers.tick(500);
+    await turn();
+    assert.equal(s.tickets(), 2, "reconnects automatically");
+    assert.equal(s.sockets.length, 1);
+  });
+}

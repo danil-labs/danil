@@ -512,7 +512,7 @@ export class Fleet {
     if (this.online(member) || (alwaysOn(member.info) && !OFF.includes(this.stateOf(member)))) return;
     const inflight = this.starting.get(memberKey(member.info.id, member.info.context));
     if (inflight) return inflight;
-    if (member.link.blocked?.() === "machine_unreachable") throw new FleetError("machine_off", machine, "machine_unreachable", false);
+    if (member.link.blocked?.() === "machine_unreachable") throw new FleetError("machine_off", machine, "machine_unreachable", member.info.wakes);
     if (member.link.state() !== "starting") throw new FleetError("machine_off", machine, null, member.info.wakes);
     await new Promise<void>((resolve, reject) => {
       const done = (ok: boolean) => {
@@ -628,18 +628,22 @@ export class Fleet {
     // Sin licencia no se pregunta nada: la sesión espera a «Reintentar».
     const stopped = member.link.blocked?.();
     const kind = classOf(command);
-    // VM apagada (409 `machine_stopped` del ticket): el canal no la enciende. Un mensaje o un gesto
-    // de la persona la enciende antes por el plano de control (#883); lo demás sigue detenido.
-    const halted = stopped === "machine_stopped" && kind !== "read" && !PASSIVE.has(command) && !this.defers(command);
-    if (stopped === "machine_unreachable") throw new FleetError("machine_off", machine, "machine_unreachable", false);
-    if (stopped && !halted) throw new FleetError(stopped, machine);
+    const explicit = kind !== "read" && !PASSIVE.has(command) && !this.defers(command);
+    // VM apagada (`machine_stopped`) o bloqueada en `machine_unreachable`: solo un intent o gesto explícito la despierta.
+    const halted = (stopped === "machine_stopped" || (stopped === "machine_unreachable" && member.info.wakes)) && explicit;
+    const retryUnreachable = stopped === "machine_unreachable" && !member.info.wakes && explicit;
+    if (stopped === "machine_unreachable" && !halted && !retryUnreachable) {
+      throw new FleetError("machine_off", machine, "machine_unreachable", member.info.wakes);
+    }
+    if (stopped && !halted && !retryUnreachable) throw new FleetError(stopped, machine);
     if (kind !== "read" && this.isOutdated(member)) throw new FleetError("version_mismatch", machine);
+    if (retryUnreachable) await this.reconnectUnreachable(member);
     const off = this.isOff(member);
     // Lo que la ventana pide sola (`PASSIVE`) no enciende la VM: solo un mensaje o un gesto de la persona.
     if (off && PASSIVE.has(command)) throw new FleetError("machine_off", machine);
     // Archivar, borrar, renombrar o fijar: el relay la guarda sin encenderla.
     const waking = this.starting.get(memberKey(member.info.id, member.info.context));
-    if (waking && kind !== "read" && !PASSIVE.has(command) && !this.defers(command)) {
+    if (waking && explicit) {
       await waking;
     } else if (halted || (off && kind !== "read" && !this.defers(command))) {
       if (!member.info.wakes) throw new FleetError("machine_off", machine, null, false);
@@ -676,6 +680,52 @@ export class Fleet {
 
   /** Los encendidos en vuelo, uno por máquina: dos intents a la vez esperan el mismo, no piden otro (`409 operation_in_progress`, #883). */
   private starting = new Map<string, Promise<void>>();
+  private reconnecting = new Map<string, Promise<void>>();
+
+  /** Reintento único acotado cuando un equipo no administrado quedó `machine_unreachable`. */
+  private reconnectUnreachable(member: Member): Promise<void> {
+    const key = memberKey(member.info.id, member.info.context);
+    const pending = this.reconnecting.get(key);
+    if (pending) return pending;
+    const { id } = member.info;
+    const run = new Promise<void>((resolve, reject) => {
+      if (!member.link.retry) return reject(new FleetError("machine_off", id, "machine_unreachable", false));
+      let settled = false;
+      const deadline = Math.min(this.deadlines.read, this.deadlines.action);
+      const done = (error: FleetError | null) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        stopState();
+        stopBlocked();
+        stopClose();
+        error ? reject(error) : resolve();
+      };
+      const timer = setTimeout(() => done(new FleetError("machine_off", id, "machine_unreachable", false)), deadline);
+      const stopState = member.link.onState((state) => {
+        if (state === "online") done(null);
+        else if (state === "stopped") done(new FleetError("machine_off", id, "machine_stopped", false));
+        else if (state === "offline") done(new FleetError("machine_off", id, "machine_unreachable", false));
+      });
+      const stopBlocked = member.link.onBlocked?.((blocked) => {
+        if (blocked === "license_required") done(new FleetError("license_required", id));
+        else if (blocked === "machine_unreachable" || blocked === "machine_stopped") done(new FleetError("machine_off", id, blocked, false));
+      }) ?? (() => {});
+      const stopClose = member.link.onClose?.(() => done(new FleetError("machine_off", id, "machine_unreachable", false))) ?? (() => {});
+      const accepted = member.link.retry();
+      if (accepted === false) return done(new FleetError("machine_off", id, "machine_unreachable", false));
+      if (member.link.state() === "online") return done(null);
+      const nowBlocked = member.link.blocked?.();
+      if (nowBlocked === "license_required") return done(new FleetError("license_required", id));
+      if (nowBlocked === "machine_unreachable" || nowBlocked === "machine_stopped") {
+        done(new FleetError("machine_off", id, nowBlocked, false));
+      }
+    }).finally(() => {
+      this.reconnecting.delete(key);
+    });
+    this.reconnecting.set(key, run);
+    return run;
+  }
 
   /** Enciende la VM y espera a que diga `online`, con el tope de un intent. */
   private wakeMember(member: Member): Promise<void> {
@@ -735,7 +785,7 @@ export class Fleet {
       const stopBlocked = member.link.onBlocked?.((blocked) => {
         if (blocked === "license_required") done(new FleetError("license_required", id));
         else if (blocked === "machine_stopped") done(new FleetError("machine_off", id, "start_failed", true));
-        else if (blocked === "machine_unreachable") done(new FleetError("machine_off", id, "machine_unreachable", false));
+        else if (blocked === "machine_unreachable") done(new FleetError("machine_off", id, "machine_unreachable", member.info.wakes));
       }) ?? (() => {});
       const stopClose = member.link.onClose?.(() => done(new FleetError("machine_lost", id, "start"))) ?? (() => {});
       if (this.online(member)) done(null);

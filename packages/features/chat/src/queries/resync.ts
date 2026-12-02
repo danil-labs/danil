@@ -14,6 +14,7 @@ import type { createAttachmentsMount } from "./attachments-mount.ts";
 import type { createAttachments } from "./attachments.ts";
 import type { createResyncCommands } from "./resync-commands.ts";
 import type { createSendGates } from "./send-gates.ts";
+import { createCooldown, eventDrivenTurns, RETURN_COOLDOWN_MS, tabVisible } from "./resync-policy.ts";
 import type { createThreadStream } from "./thread-stream.ts";
 
 
@@ -168,7 +169,7 @@ export function createResync(deps: ResyncDeps) {
 
   // Con el índice de estado ligero del motor, los turnos vivos se reconcilian por
   // eventos (`session`, una copia de otra máquina, un hueco); sin él, cada 5 s.
-  const turnosPorEventos = () => machines().find((m) => m.local)?.features?.includes("light_state_v1") === true;
+  const turnosPorEventos = () => eventDrivenTurns(machines());
   let reconcileTimer: ReturnType<typeof setTimeout> | undefined;
   let lastReconcile = 0;
   /** Una tanda de eventos reconcilia una vez, como mucho cada 2 s. */
@@ -184,30 +185,37 @@ export function createResync(deps: ResyncDeps) {
   createEffect(() => {
     const verifyingStop = handoff.hasPendingStopVerification();
     if (!verifyingStop && turnosPorEventos()) return;
-    const timer = setInterval(() => void reconcileActiveTurns(), verifyingStop ? 1000 : 5000);
+    // Una pestaña oculta no sondea: al volver se reconcilia una vez (`alHacerseVisible`).
+    const timer = setInterval(() => { if (tabVisible()) void reconcileActiveTurns(); }, verifyingStop ? 1000 : 5000);
     onCleanup(() => clearInterval(timer));
   });
 
   onMount(() => {
-    const refresh = () => void reconcileActiveTurns();
+    // `focus` y `visibilitychange` llegan juntos al volver a la pestaña: una sola ráfaga cada `RETURN_COOLDOWN_MS`.
+    const puedeVolver = createCooldown(RETURN_COOLDOWN_MS);
+    const puedeRefrescarAgentes = createCooldown(RETURN_COOLDOWN_MS);
+    const alVolver = () => { if (puedeVolver()) void reconcileActiveTurns(); };
     const resync = () => { reconcileSoon(); void recargarMaterial(); };
     const refrescarAgentes = () => {
+      if (!puedeRefrescarAgentes()) return;
       // Al volver a la ventana (o a la pestaña) se releen los agentes: pueden
       // haberse escrito o editado archivos en `.agents/` por fuera de la app.
       window.dispatchEvent(new CustomEvent("harness:encargados"));
       window.dispatchEvent(new CustomEvent("harness:profiles"));
     };
+    const alEnfocar = () => { alVolver(); refrescarAgentes(); };
     const alHacerseVisible = () => {
-      if (document.visibilityState === "visible") refrescarAgentes();
+      if (document.visibilityState !== "visible") return;
+      // Con el índice ligero y sin verificar un stop, los eventos bastan: no hay sondeo que reponer.
+      if (!turnosPorEventos() || handoff.hasPendingStopVerification()) alVolver();
+      refrescarAgentes();
     };
-    window.addEventListener("focus", refresh);
-    window.addEventListener("focus", refrescarAgentes);
+    window.addEventListener("focus", alEnfocar);
     window.addEventListener("harness:service-resync", resync);
     document.addEventListener("visibilitychange", alHacerseVisible);
     onCleanup(() => {
       window.removeEventListener("harness:service-resync", resync);
-      window.removeEventListener("focus", refresh);
-      window.removeEventListener("focus", refrescarAgentes);
+      window.removeEventListener("focus", alEnfocar);
       document.removeEventListener("visibilitychange", alHacerseVisible);
     });
   });

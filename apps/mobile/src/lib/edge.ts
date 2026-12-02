@@ -17,6 +17,7 @@ import {
   type EdgeTransport,
   type OrganizationSource,
   EdgeError,
+  classifyTicketAdmissionFailure,
   edgeIdentity,
   edgeTransport,
 } from "@terminus/computers";
@@ -165,14 +166,23 @@ export function edgeControlPlane(deployment: EdgeDeployment, options: EdgeOption
     },
     async admit(id: string): Promise<MachineAdmission> {
       const answer = await machines.admission(id);
-      if (answer.kind !== "ok") {
-        const code = answer.kind === "error" ? (answer.code ?? "machine_unreachable") : answer.kind;
-        const error = new Error(code) as Error & { code?: string; status?: number | null };
-        error.code = code;
-        if (answer.kind === "error" || answer.kind === "unavailable") error.status = answer.status;
-        throw error;
-      }
-      return answer.value;
+      if (answer.kind === "ok") return answer.value;
+      const failure = classifyTicketAdmissionFailure(answer);
+      const error = new Error(failure.code) as Error & {
+        code: string;
+        kind: "blocked" | "retry";
+        detail?: string;
+        status?: number | null;
+        retryAfterMs?: number;
+        maxRetries?: number;
+      };
+      error.code = failure.code;
+      error.kind = failure.kind;
+      if (failure.kind === "blocked" && failure.detail !== undefined) error.detail = failure.detail;
+      if (answer.kind === "error" || answer.kind === "unavailable") error.status = answer.status;
+      if (failure.kind === "retry" && failure.retryAfterMs !== undefined) error.retryAfterMs = failure.retryAfterMs;
+      if (failure.kind === "retry" && failure.maxRetries !== undefined) error.maxRetries = failure.maxRetries;
+      throw error;
     },
     /** Lista de Proyectos del workspace (`/v1/workspaces/:id/projects`); `null` si devuelve 404/501 o falla. */
     async workspaceProjects(accountWorkspaceId: string): Promise<WorkspaceProject[] | null> {

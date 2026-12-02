@@ -80,9 +80,15 @@ export default function NewWorkspaceProjectDialog(props: {
       null,
   );
 
+  const dialogTarget = createMemo(
+    () => [props.open, props.project] as const,
+    undefined,
+    { equals: (a, b) => a[0] === b[0] && a[1] === b[1] },
+  );
+
   createEffect(
     on(
-      () => [props.open, props.project] as const,
+      dialogTarget,
       ([open, current]) => {
         if (!open) return;
         setName(current?.name ?? "");

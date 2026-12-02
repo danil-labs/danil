@@ -9,6 +9,7 @@ import { AppState } from "react-native";
 import { useAccount } from "./account";
 import { BRIDGE_ENABLED, BRIDGE_WITHOUT_ACCOUNT, loadPairing, savePairing } from "./bridge";
 import { type Notice, attentionOf, noticer, recentTurns } from "./engine";
+import { cooldown, singleflight } from "./focusGate";
 import { latestFailureSentence } from "./failureNotice";
 import { type AccountFleet, type Host, type Pairing, accountFleet, bridgeHost } from "./hosts";
 import { t } from "./i18n";
@@ -87,6 +88,8 @@ async function failureReason(host: Host, notice: Notice): Promise<string> {
 
 /** Un plano de control que aún no contesta la lista se vuelve a leer solo, con espera creciente (regla 10). */
 const RETRY_FIRST_MS = 5_000;
+// Ventana mínima entre recargas de la lista por volver al frente.
+const RETURN_COOLDOWN_MS = 30_000;
 const RETRY_MAX_MS = 5 * 60_000;
 
 const demoHost: Host = {
@@ -175,6 +178,10 @@ function LiveMachinesProvider({ children, active }: { children: ReactNode; activ
           return;
         }
         const { answer, workspaces, access } = read;
+        const applyComputers = (next: Computer[]) => {
+          machinesFleetRef.current?.observe(next);
+          setComputers((old) => (sameComputers(old, next) ? old : next));
+        };
         setAccess(access);
         if (access === "organization") {
           setRegistry([]);
@@ -187,8 +194,7 @@ function LiveMachinesProvider({ children, active }: { children: ReactNode; activ
           setRegistry([]);
           if (answer.kind === "ok") {
             setFleet("ok");
-            const next = placeWorkspaces([], listed).machines;
-            setComputers((old) => (sameComputers(old, next) ? old : next));
+            applyComputers(placeWorkspaces([], listed).machines);
           } else if (answer.kind === "license" || answer.kind === "no_account") setFleet(answer.kind);
           else if (answer.kind !== "unauthorized") setFleet("error");
           return;
@@ -200,12 +206,11 @@ function LiveMachinesProvider({ children, active }: { children: ReactNode; activ
           setRegistry((old) => (JSON.stringify(old) === JSON.stringify(registryValue) ? old : registryValue));
           if (answer.kind === "ok") {
             setFleet("ok");
-            const next = placed ? placed.machines : answer.value;
-            setComputers((old) => (sameComputers(old, next) ? old : next));
+            applyComputers(placed ? placed.machines : answer.value);
           }
         } else if (answer.kind === "ok") {
           setFleet("ok");
-          setComputers((old) => (sameComputers(old, answer.value) ? old : answer.value));
+          applyComputers(answer.value);
         }
         if (answer.kind === "license" || answer.kind === "no_account") setFleet(answer.kind);
         else if (answer.kind === "error") setFleet("error");
@@ -219,7 +224,10 @@ function LiveMachinesProvider({ children, active }: { children: ReactNode; activ
     if (signedIn) setFleet("loading");
     void reloadComputers();
     // Al volver al frente, la lista (y su estado) puede haber cambiado. Nunca enciende nada.
-    const sub = AppState.addEventListener("change", (state) => state === "active" && void reloadComputers());
+    // Con ventana mínima desde la carga anterior: las ráfagas de foco no recargan.
+    const gate = cooldown(RETURN_COOLDOWN_MS);
+    gate.mark();
+    const sub = AppState.addEventListener("change", (state) => state === "active" && gate.hit() && void reloadComputers());
     return () => {
       sub.remove();
       reader.stop();
@@ -227,11 +235,14 @@ function LiveMachinesProvider({ children, active }: { children: ReactNode; activ
   }, [signedIn, reader, reloadComputers]);
 
   // Una sola flota por sesión de Danil (`@terminus/fleet`), como el escritorio y la web: una sesión de relay por computadora.
+  const machinesFleetRef = useRef<AccountFleet | null>(null);
   const [machinesFleet, setMachinesFleet] = useState<AccountFleet | null>(null);
   useEffect(() => {
-    if (!signedIn) return setMachinesFleet(null);
+    if (!signedIn) { machinesFleetRef.current = null; return setMachinesFleet(null); }
     let made: AccountFleet | null = null;
     let gone = false;
+    // M reconexiones simultáneas comparten una sola lectura de `plane.computers()`; se reinicia con la sesión o el plano.
+    const listing = singleflight(() => plane.computers());
     void sliceStorage().then((storage) => {
       if (gone) return;
       made = accountFleet({
@@ -240,22 +251,19 @@ function LiveMachinesProvider({ children, active }: { children: ReactNode; activ
         // Fijar, archivar o cerrar una sesión no son intenciones del relay: la VM se enciende por aquí.
         wake: plane.wake,
         beforeReconnect: (computer) => async () => {
-          const answer = await plane.computers();
+          const answer = await listing();
           if (answer.kind === "license" || answer.kind === "no_account") setFleet(answer.kind);
           if (answer.kind === "ok" && !answer.value.some((c) => c.computer_id === computer)) return false;
           return answer.kind !== "license" && answer.kind !== "no_account" && answer.kind !== "unauthorized";
         },
         storage,
       });
+      machinesFleetRef.current = made;
       setMachinesFleet(made);
     });
     // Al irse al fondo se guarda lo último de cada máquina.
     const sub = AppState.addEventListener("change", (state) => state !== "active" && made?.flush());
-    return () => {
-      gone = true;
-      sub.remove();
-      made?.close();
-    };
+    return () => { gone = true; machinesFleetRef.current = null; sub.remove(); made?.close(); };
   }, [signedIn, plane, account.unauthorized]);
 
   // Las computadoras de la cuenta en la flota (altas y bajas en vivo) y el bridge si está emparejado.

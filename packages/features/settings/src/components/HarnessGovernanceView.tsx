@@ -1,7 +1,7 @@
 import { listGovernedMcpLogins, listRadiantConnections, radiantConnectAccount, radiantGovernDisable, radiantGovernEnable, radiantGovernRefresh } from "../queries/engine-harness";
 import { listMcpProviders, mcpLogin } from "../queries/engine-mcp";
 import { listen } from "../../../../host/src/serviceEvents.ts";
-import { createEffect, createSignal, For, on, onCleanup, Show } from "solid-js";
+import { createEffect, createMemo, createSignal, For, on, onCleanup, Show } from "solid-js";
 import { adoptGovernance, governance, type GovernanceStatus, type RemoteConnection } from "../../../../session/src/governance";
 import { df } from "../../../../ui/src/lib/format";
 import { t } from "../../../../ui/src/lib/i18n";
@@ -79,9 +79,15 @@ export default function HarnessGovernance(props: { remote: { id: string; name: s
   });
   onCleanup(() => void ended.then((stop) => stop()));
 
+  const governanceScope = createMemo(
+    () => [governed()?.workspace_id, governed()?.policy_revision] as const,
+    undefined,
+    { equals: (a, b) => a[0] === b[0] && a[1] === b[1] },
+  );
+
   createEffect(
     on(
-      () => [governed()?.workspace_id, governed()?.policy_revision] as const,
+      governanceScope,
       ([id]) => {
         connectionsRequest++;
         loginsRequest++;

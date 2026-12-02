@@ -1,4 +1,4 @@
-import { createEffect, on, type Accessor } from "solid-js";
+import { createEffect, createMemo, on, type Accessor } from "solid-js";
 import { VELO_DE_FONDO } from "../../../ui/src/lib/chat-background";
 import { fondoDeChat, imagenDelWorkspace, veloDeFondo } from "../../../ui/src/lib/chat-background-store";
 import { createChatBackground } from "../../../features/chat/src";
@@ -22,9 +22,15 @@ export function createWindowBackground(deps: WindowBackgroundDeps) {
 
   /* El fondo, la imagen y los velos son del workspace: su motor los recuerda
      y se leen al abrirlo, aquí y en la web. */
+  const backgroundScope = createMemo(
+    () => [workspaceActivo(), displayWorkspaceContext()] as const,
+    undefined,
+    { equals: (a, b) => a[0] === b[0] && a[1] === b[1] },
+  );
+
   createEffect(
     on(
-      () => [workspaceActivo(), displayWorkspaceContext()] as const,
+      backgroundScope,
       ([workspace]) => void import("../../../session/src/chat-background-engine").then((m) => m.cargarFondoDelWorkspace(workspace)),
     ),
   );

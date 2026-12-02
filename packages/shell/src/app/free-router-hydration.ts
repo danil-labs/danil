@@ -1,6 +1,6 @@
-import { createEffect, on, onCleanup, type Accessor } from "solid-js";
-import { activeWorkspaceContext } from "../../../session/src/workspace-context";
-import { hydratePlatformFreeRouter, onFreeRouterHostReady } from "../../../features/settings/src/queries/free-router-session";
+import { createEffect, createMemo, on, onCleanup, type Accessor } from "solid-js";
+import { activeWorkspaceContext } from "../../../session/src/workspace-context.ts";
+import { hydratePlatformFreeRouter, onFreeRouterHostReady } from "../../../features/settings/src/queries/free-router-session.ts";
 
 /**
  * Hidrata el pase temporal del Router IA gratis de plataforma cuando cambia el workspace, la máquina activa
@@ -19,9 +19,15 @@ export function createPlatformFreeRouterHydration(deps: {
     return hydratePlatformFreeRouter(destination).then((status) => status === "accepted");
   };
 
+  const hydrateScope = createMemo(
+    () => [deps.workspaceActivo(), activeMachineId(), activeWorkspaceContext()] as const,
+    undefined,
+    { equals: (a, b) => a[0] === b[0] && a[1] === b[1] && a[2] === b[2] },
+  );
+
   createEffect(
     on(
-      () => [deps.workspaceActivo(), activeMachineId(), activeWorkspaceContext()] as const,
+      hydrateScope,
       ([ws]) => {
         if (ws) void hydrate();
       },
