@@ -2,7 +2,7 @@
 import type { Accessor, Setter } from "solid-js";
 import { MARGEN_DE_FONDO } from "./paste-spring.ts";
 
-export function crearObservador({ cajaActual, sigue, escapado, enTurno, encogidoArriba, ponScrollTop, fondo, scrollTop, ponCerca, estaCerca, ponNuevos, restaurarAncla, pegar, tomarAncla, ponEscapado, ponSigue, rellenoActual, ponRelleno, topeDeRelleno, ruedaArribaActiva, interaccionActual }: { cajaActual: () => HTMLElement | undefined; sigue: Accessor<boolean>; escapado: Accessor<boolean>; enTurno: () => boolean; encogidoArriba: () => number; ponScrollTop: (valor: number) => void; fondo: () => number; scrollTop: () => number; ponCerca: Setter<boolean>; estaCerca: () => boolean; ponNuevos: Setter<boolean>; restaurarAncla: (modo?: "contenido" | "vista") => void; pegar: () => void; tomarAncla: () => void; ponEscapado: Setter<boolean>; ponSigue: Setter<boolean>; rellenoActual: () => number; ponRelleno: (valor: number) => void; topeDeRelleno: () => number; ruedaArribaActiva: () => boolean; interaccionActual: () => "abrir" | "cerrar" | null }) {
+export function crearObservador({ cajaActual, sigue, escapado, ponScrollTop, fondo, scrollTop, ponCerca, estaCerca, ponNuevos, restaurarAncla, pegar, tomarAncla, ponEscapado, ponSigue, ruedaArribaActiva, interaccionActual }: { cajaActual: () => HTMLElement | undefined; sigue: Accessor<boolean>; escapado: Accessor<boolean>; ponScrollTop: (valor: number) => void; fondo: () => number; scrollTop: () => number; ponCerca: Setter<boolean>; estaCerca: () => boolean; ponNuevos: Setter<boolean>; restaurarAncla: (modo?: "contenido" | "vista") => void; pegar: () => void; tomarAncla: () => void; ponEscapado: Setter<boolean>; ponSigue: Setter<boolean>; ruedaArribaActiva: () => boolean; interaccionActual: () => "abrir" | "cerrar" | null }) {
   /**
    * Cuánto acaba de crecer o encoger el contenido, mientras dura el tic en que
    * eso se confunde con un gesto. Ver el `setTimeout` de [`alScrollear`].
@@ -30,20 +30,12 @@ export function crearObservador({ cajaActual, sigue, escapado, enTurno, encogido
           // Una pestaña escondida mide cero sin que cambie nada de lo que se
           // lee: tomarlo por un encogimiento la pondría a seguir el fondo.
           if (alto === 0 && cajaActual()?.clientHeight === 0) {
-            // Escondida, el relleno no se ve: soltarlo aquí no mueve nada.
-            ponRelleno(0);
             return;
           }
           const diferencia = alto - (altoPrevio ?? alto);
           diferenciaDeTamano = diferencia;
 
-          // Ver [`relleno`]. Solo lo que encoge por debajo de lo primero que se
-          // ve: lo de arriba, como el recorte de tramos, lo devuelve el ancla.
-          // Un colapso manual de un desplegable nunca inyecta blanco artificial.
           const cubierto = diferencia < 0 && sigue();
-          // Sin turno nada ocupa el relleno: se quedaría en blanco bajo el último renglón.
-          if (cubierto && enTurno() && interaccionActual() !== "cerrar") ponRelleno(Math.min(rellenoActual() + Math.max(0, -diferencia - encogidoArriba()), topeDeRelleno()));
-          else if (diferencia > 0 && rellenoActual()) ponRelleno(Math.max(0, rellenoActual() - diferencia));
 
           // El navegador puede dejar la barra pasada del final cuando el
           // contenido encoge de golpe. Se corrige antes de medir nada.

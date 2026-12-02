@@ -624,12 +624,16 @@ test("lo que encoge con el turno cerrado no deja blanco bajo el último renglón
   assert.equal(h.p.alFondo(), true);
 });
 
-test("el relleno de un turno se suelta al cerrarlo", async () => {
+test("encoger durante un turno activo no inyecta espacio vacío bajo el último bloque", async () => {
   const h = await hiloConTurno();
   await h.encoger(150);
-  assert.equal(h.c.style.paddingBottom, "150px", "en vuelo, lo que encoge se devuelve como relleno");
+  assert.equal(h.c.style.paddingBottom ?? "", "", "no debe inyectar relleno vacío mientras corren herramientas o razonamiento");
+  assert.equal(h.p.alFondo(), true);
+  await h.encoger(350);
+  assert.equal(h.c.style.paddingBottom ?? "", "", "tampoco tras encoger más al plegar narración dentro de TurnActivity");
+  assert.equal(h.p.alFondo(), true);
   await h.cerrarTurno();
-  assert.equal(h.c.style.paddingBottom ?? "", "", "el relleno del turno siguió puesto después de cerrarlo");
+  assert.equal(h.c.style.paddingBottom ?? "", "");
   assert.equal(h.p.alFondo(), true);
 });
 
@@ -984,4 +988,115 @@ test("tomarAncla ignora el espaciador decorativo aria-hidden al final del hilo",
   const lectura = p.lectura();
   assert.ok(lectura, "debe tener ancla de lectura");
   assert.notEqual(lectura.el, espaciador, "no debe anclarse al espaciador aria-hidden");
+});
+
+test("anteponer siguiendo al fondo compensa scrollTop antes de ResizeObserver y rodar arriba no teletransporta", async () => {
+  // Simula 2 tramos cortos (600 px) en una caja de 500 px: `watchOlder` dispara con `sigue() === true`.
+  const { el, emitir } = contenedorFalso(500, 600);
+  const p = createRoot(() => seguirElFondo());
+  const bloqueAlturas = [300, 300];
+  const makeChild = (idx: () => number) => ({
+    isConnected: true,
+    getBoundingClientRect() {
+      const i = idx();
+      const inicio = bloqueAlturas.slice(0, i).reduce((a, b) => a + b, 0);
+      return { top: inicio - el.scrollTop, bottom: inicio + bloqueAlturas[i]! - el.scrollTop };
+    },
+  });
+  const c = Object.assign(
+    {
+      style: {} as Record<string, string>,
+      children: bloqueAlturas.map((_, i) => makeChild(() => i)),
+    },
+    {},
+  );
+  p.contenedor(el as unknown as HTMLElement);
+  p.contenido(c as unknown as HTMLElement);
+  disparar!(c, 600);
+  await cuadros(3);
+  assert.equal(p.siguiendo(), true);
+  assert.equal(el.scrollTop, 73); // 600 - 1 - 500 - 26 = 73
+
+  // Se anteponen 2400 px de historial previo mientras sigue pegado al final.
+  p.anteponer(() => {
+    bloqueAlturas.unshift(...Array(8).fill(300));
+    const nuevos = Array.from({ length: 8 }, (_, k) => makeChild(() => k));
+    const desplazados = c.children.map((node, oldIdx) => {
+      const targetIdx = oldIdx + 8;
+      return Object.assign(node, {
+        getBoundingClientRect() {
+          const inicio = bloqueAlturas.slice(0, targetIdx).reduce((a, b) => a + b, 0);
+          return { top: inicio - el.scrollTop, bottom: inicio + bloqueAlturas[targetIdx]! - el.scrollTop };
+        },
+      });
+    });
+    c.children = [...nuevos, ...desplazados];
+    el.scrollHeight += 2400; // total 3000
+  });
+
+  // Antes de ResizeObserver o rAF, scrollTop ya bajó al nuevo final (3000 - 1 - 500 - 26 = 2473).
+  assert.equal(el.scrollTop, 2473, "anteponer con sigue=true debe bajar al nuevo fondo de inmediato");
+
+  // Si la persona empieza a rodar hacia arriba justo antes/en el cambio, NO teletransporta arriba.
+  emitir("wheel", { target: el, deltaY: -120 });
+  el.scrollTop = 2353;
+  disparar!(c, el.scrollHeight);
+  await cuadros(3);
+  assert.equal(el.scrollTop, 2353, "rodar arriba tras anteponer debe quedarse en 2353 y nunca saltar a 73");
+  assert.equal(p.hayNuevos(), false, "anteponer historia vieja nunca debe anunciar mensajes nuevos");
+});
+
+test("anteponer estando suelto compensa el desplazamiento real del hijo visible aunque se recorte por debajo", async () => {
+  const { el } = contenedorFalso(400, 2000);
+  const p = createRoot(() => seguirElFondo());
+  const bloqueAlturas = Array(10).fill(200);
+  const makeChild = (idx: () => number) => ({
+    isConnected: true,
+    getBoundingClientRect() {
+      const i = idx();
+      const inicio = bloqueAlturas.slice(0, i).reduce((a, b) => a + b, 0);
+      return { top: inicio - el.scrollTop, bottom: inicio + bloqueAlturas[i]! - el.scrollTop };
+    },
+  });
+  const c = {
+    style: {} as Record<string, string>,
+    children: bloqueAlturas.map((_, i) => makeChild(() => i)),
+  };
+  p.contenedor(el as unknown as HTMLElement);
+  p.contenido(c as unknown as HTMLElement);
+  disparar!(c, 2000);
+  await cuadros(3);
+
+  // Suelto leyendo bloque 2 (y=400, top=-50).
+  el.scrollTop = 450;
+  await cuadros(1);
+  const leido = c.children[2]!;
+  assert.equal(leido.getBoundingClientRect().top, -50);
+
+  // Se anteponen 1200 px arriba (4 bloques de 300) y simultáneamente se recortan 400 px al final (2 bloques de 200):
+  // crecio = 1200 - 400 = +800, pero el bloque leído realmente bajó +1200 px.
+  p.anteponer(() => {
+    bloqueAlturas.splice(-2, 2);
+    bloqueAlturas.unshift(...Array(4).fill(300));
+    const nuevos = Array.from({ length: 4 }, (_, k) => makeChild(() => k));
+    const desplazados = c.children.slice(0, -2).map((node, oldIdx) => {
+      const targetIdx = oldIdx + 4;
+      return Object.assign(node, {
+        getBoundingClientRect() {
+          const inicio = bloqueAlturas.slice(0, targetIdx).reduce((a, b) => a + b, 0);
+          return { top: inicio - el.scrollTop, bottom: inicio + bloqueAlturas[targetIdx]! - el.scrollTop };
+        },
+      });
+    });
+    c.children = [...nuevos, ...desplazados];
+    el.scrollHeight += 800; // 2800
+  });
+
+  // 450 + 1200 = 1650 (no 450 + 800 = 1250).
+  assert.equal(el.scrollTop, 1650, "debe compensar los +1200 px reales por encima aunque haya recorte abajo");
+  assert.equal(leido.getBoundingClientRect().top, -50, "el bloque leído conserva su posición exacta en pantalla");
+  disparar!(c, el.scrollHeight);
+  await cuadros(3);
+  assert.equal(el.scrollTop, 1650, "el ResizeObserver posterior no debe volver a ajustar scrollTop");
+  assert.equal(p.hayNuevos(), false);
 });
