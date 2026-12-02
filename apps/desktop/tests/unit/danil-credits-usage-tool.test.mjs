@@ -167,3 +167,36 @@ test("createDanilCreditsBalance comparte caché SWR entre vistas, no vuelve a Co
     d2();
   });
 });
+
+test("un saldo no disponible no queda pegado 30 s: se reintenta al reabrir tras un enfriamiento corto", async () => {
+  await withDom(async ({ setCapabilities, mountCredits }, root) => {
+    let calls = 0;
+    let fail = true;
+    setCapabilities({
+      danilCredits: {
+        scope: () => "ctx-negative",
+        readBalance: async () => { calls += 1; if (fail) throw new Error("machine_person"); return 12; },
+      },
+    });
+    const d1 = mountCredits(root);
+    await TICK();
+    assert.match(root.querySelector('[role="status"]')?.textContent ?? "", /No disponible/);
+    assert.equal(calls, 1);
+    d1();
+    root.innerHTML = "";
+
+    fail = false;
+    const d2 = mountCredits(root);
+    await TICK();
+    assert.equal(calls, 1, "dentro del enfriamiento no hay bucle de lecturas");
+    d2();
+    root.innerHTML = "";
+
+    await new Promise((resolve) => setTimeout(resolve, 2_100));
+    const d3 = mountCredits(root);
+    await TICK();
+    assert.equal(calls, 2, "pasado el enfriamiento reabrir vuelve a leer");
+    assert.equal(root.querySelector('[role="status"]')?.textContent?.trim(), "12 créditos");
+    d3();
+  });
+});

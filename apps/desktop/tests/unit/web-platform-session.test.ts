@@ -218,3 +218,19 @@ for (const role of ["owner", "admin", undefined, "future-role", "member", "guest
   const api = platformSession({ origin: "https://edge.test", timeoutMs: 1000 }, async () => Response.json({ default_context: "a", items: [{ contexts: [{ context_id: "a", org: "org_A", role }] }] }));
   assert.equal((await api.groupAccount.current())?.role, role && role.length > 128 ? undefined : role);
 });
+
+test("a scoped credits read without a valid balance is not held for 30 s", async () => {
+  let valid = false;
+  let reads = 0;
+  const api = platformSession({ origin: "https://edge.test", timeoutMs: 1000 }, async () => {
+    reads += 1;
+    return Response.json(valid ? { organization_id: "org_A", available: { currency: "MXN", amount_micro: "1000000" } } : { error: "warming_up" }, { headers: { "X-Danil-Session-Applied": "a" } });
+  });
+  const signal = new AbortController().signal;
+  assert.equal(await api.creditsBalance("org_A", signal, "a"), null);
+  valid = true;
+  assert.equal(await api.creditsBalance("org_A", signal, "a"), 1);
+  assert.equal(reads, 2);
+  assert.equal(await api.creditsBalance("org_A", signal, "a"), 1);
+  assert.equal(reads, 2, "a valid balance still shares the 30 s read");
+});

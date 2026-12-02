@@ -20,11 +20,13 @@ import { aplicarLengua, t } from '../../../ui/src/lib/i18n';
 import { seguirElTema } from '../../../ui/src/lib/theme';
 import { restablecerEscala } from '../../../ui/src/lib/window-zoom';
 import { ToastStack } from '../../../ui/src/Toast';
+import { webDanilCreditsSource } from './danil-credits-source';
 import { mountWindow } from './window';
 import '../../../ui/src/phrases';
 import { contextMachinesQuery } from '../../../features/machines/src/queries/machines-query';
 import { freeRouterEngine, freeRouterWebEdge } from '../../../features/settings/src/queries/free-router-adapters';
 import { setFreeRouterHost, signOutPlatform } from '../../../features/settings/src/queries/free-router-session';
+import { billingHref, reactivateHref } from '../../../platform-client/src/billing-route';
 import { platformFetch, setEdgeContext } from '../../../platform-client/src/client';
 import { freeModelScope } from '../../../session/src/free-model-policy';
 import { isWorkosOrganizationId, readLastLoginOrg, readLastWorkspace, requestedWorkspaceFromSearch, writeLastLoginOrg } from '../../../session/src/last-workspace';
@@ -271,11 +273,14 @@ export function startWindow(options: WebSessionDeployment, root: HTMLElement) {
         onUnavailable: () => { setError('web.platform.unavailable'); mounted = false; gate(); later(); },
         services: {
           webWorkspacePicker: picker,
-          danilCredits: {
-            readBalance: async signal => { const group = active.current(); return group ? api.creditsBalance(group.org, signal, group.context) : null; },
-            scope: () => active.current()?.context ?? null,
+          danilCredits: webDanilCreditsSource({
+            current: () => active.current(),
+            read: (org, signal, context) => api.creditsBalance(org, signal, context),
             clearCache: () => api.clearCreditsCache(),
-          },
+            onSessionChange: picker.subscribe,
+            billingFor: org => (org ? reactivateHref(org) : billingHref()),
+            navigate: href => window.location.assign(href),
+          }),
         },
         // W4: una organización con la sesión vencida ofrece volver a entrar a esa organización.
         // Admite solo esa organización (como el «+»): un login completo reemplazaría todo el conjunto de la cookie. Solo
