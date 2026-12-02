@@ -8,7 +8,21 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { destinoAbrible, imagenInerte, imagenLocal, internalTaskLink, isRawLoopbackText, localFilePath, loopbackPort, loopbackPreview, previewLink } from "../../src/lib/links.ts";
+import { connectorLink, destinoAbrible, imagenInerte, imagenLocal, internalTaskLink, isRawLoopbackText, localFilePath, loopbackPort, loopbackPreview, previewLink } from "../../src/lib/links.ts";
+
+test("connectorLink valida danil://connect?provider=<slug> y rechaza destinos ambiguos", () => {
+  assert.deepEqual(connectorLink("danil://connect?provider=linear"), { provider: "linear" });
+  assert.deepEqual(connectorLink("danil://connect?provider=GitHub"), { provider: "github" });
+  for (const bad of [
+    "danil://connect",
+    "danil://connect?provider=linear&extra=1",
+    "danil://connect?provider=../admin",
+    "danil://connect/extra?provider=linear",
+    "danil://connect?provider=linear#hash",
+    "https://example.test/?provider=linear",
+    null,
+  ]) assert.equal(connectorLink(bad), null, String(bad));
+});
 
 test("un enlace interno conserva la carpeta, incluida la raíz, y no depende del espacio", () => {
   assert.deepEqual(internalTaskLink("terminus://task?workspace=w1&folder=p2&task=s3"),

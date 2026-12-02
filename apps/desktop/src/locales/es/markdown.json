@@ -4,6 +4,7 @@
   "markdown.link.copy": "Copiar enlace",
   "markdown.link.copied": "Enlace copiado",
   "markdown.link.open_task": "Abrir tarea",
+  "markdown.link.connect_provider": "Conectar en Configuración › Conectores",
   "markdown.link.other_workspace": "Esta tarea pertenece a otro workspace. Ábrela desde ese workspace.",
   "markdown.diagram.loading": "Cargando diagrama",
   "markdown.diagram.reload": "Volver a dibujar el diagrama",

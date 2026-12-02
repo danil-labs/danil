@@ -37,15 +37,19 @@ export function readProviders() {
   return transport ? listCredentialProviders(transport) : Promise.resolve(NO_TRANSPORT);
 }
 
-export function startCloudflareConnection() {
+export function startProviderConnection(provider: string) {
   const transport = currentTransport();
-  return transport ? connectCredentialProvider(transport, "cloudflare") : Promise.resolve(NO_TRANSPORT);
+  return transport ? connectCredentialProvider(transport, provider) : Promise.resolve(NO_TRANSPORT);
 }
 
-export function disconnectCloudflareConnection() {
+export function disconnectProviderConnection(provider: string) {
   const transport = currentTransport();
-  return transport ? disconnectCredentialProvider(transport, "cloudflare") : Promise.resolve(NO_TRANSPORT);
+  return transport ? disconnectCredentialProvider(transport, provider) : Promise.resolve(NO_TRANSPORT);
 }
+
+export const startCloudflareConnection = () => startProviderConnection("cloudflare");
+
+export const disconnectCloudflareConnection = () => disconnectProviderConnection("cloudflare");
 
 /** El token de Cloudflare guardado en la cuenta para este workspace, si hay. */
 export function cloudflareToken(): Credential | null {

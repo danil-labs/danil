@@ -20,6 +20,24 @@
 const TOPE_DESTINO = 2000;
 
 export type InternalTaskLink = { workspace: string; folder: string; task: string };
+export type ConnectorLink = { provider: string };
+
+/** Enlaces del chat hacia Configuración › Conectores (`danil://connect?provider=<slug>`). */
+export function connectorLink(value: unknown): ConnectorLink | null {
+  if (typeof value !== "string" || value.length > TOPE_DESTINO || !value.startsWith("danil://connect?")) return null;
+  let url: URL;
+  try {
+    url = new URL(value);
+  } catch {
+    return null;
+  }
+  if (url.protocol !== "danil:" || url.hostname !== "connect" || (url.pathname && url.pathname !== "/") || url.hash ||
+    url.username || url.password || url.port) return null;
+  const keys = [...url.searchParams.keys()];
+  if (keys.length !== 1 || keys[0] !== "provider") return null;
+  const provider = (url.searchParams.get("provider") ?? "").trim().toLowerCase();
+  return /^[a-z][a-z0-9_-]{1,39}$/.test(provider) ? { provider } : null;
+}
 
 /** Enlaces del chat a tareas del mismo workspace; el espacio sale de la tarea. */
 export function internalTaskLink(value: unknown): InternalTaskLink | null {

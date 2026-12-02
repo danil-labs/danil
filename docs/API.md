@@ -285,6 +285,7 @@ Las cuatro escrituras (`PUT`, los dos `DELETE` y `POST …/restore`) mandan la c
 | Módulo | Rutas o contrato |
 |---|---|
 | `src/github.ts` | GitHub de la persona (`platform/credentials-v1`, sin workspace): `GET /v1/credentials/github` (estado plano), `POST /v1/credentials/github/authorize`, `GET /v1/credentials/github/installations` y `DELETE /v1/credentials/github`. |
+| `src/credential-providers.ts` | Conectores OAuth personales por WorkOS Pipes (Lote 1 en `Configuración › Conectores`: `cloudflare`, `github`, `linear`, `jira`, `confluence`, `notion`): `GET /v1/credentials/providers`, `POST /v1/credentials/providers/{provider}/connections` y `DELETE /v1/credentials/providers/{provider}/connections/me`. Enlazable desde el chat con `danil://connect?provider=<slug>`. |
 | `src/memory.ts` | `GET /v1/workspaces/{ws}/memory/{files,file,history,log}`, `PUT`/`DELETE …/file` (`:85-155`). |
 | `src/connections.ts` | `GET /v1/connections`, `GET /v1/connections/capabilities`, `GET`/`PATCH`/`DELETE /v1/connections/{id}`, `GET /v1/connections/{id}/audit` (`:45-86`, cliente MCP N1 `:122-309`). |
 | `src/audit-log.ts` | Contrato de lectura `AuditLogSource` (`AuditEntry`, `AuditActorType`) para `/admin`. |
