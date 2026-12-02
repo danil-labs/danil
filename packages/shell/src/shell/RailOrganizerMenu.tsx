@@ -27,9 +27,10 @@ const MOVE_BUTTON =
  * Lets people show, hide, and reorder core sections (Inbox, Danil Bots,
  * Proyectos, Tareas) and feature/plugin items registered via `registerRailSection`.
  */
-export function RailOrganizerMenu(props: { layoutKey?: string }) {
+export function RailOrganizerMenu(props: { layoutKey?: string; hidden?: readonly string[] }) {
   const key = () => props.layoutKey ?? RAIL_LAYOUT_KEY;
-  const sections = createMemo(() => resolvedRailSections(key()));
+  // Lo que el plan no enseña tampoco se ofrece aquí: mostrarlo no lo haría aparecer en el riel.
+  const sections = createMemo(() => resolvedRailSections(key()).filter((section) => !props.hidden?.includes(section.id)));
   const customized = createMemo(() =>
     isRailLayoutCustomized(railLayout(key()), registeredRailSections()),
   );

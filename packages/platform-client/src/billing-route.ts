@@ -1,6 +1,8 @@
 export const BILLING_LOGIN_KEY = "danil.billing.login";
 export const BILLING_PAYMENT_KEY = "danil.billing.payment";
 const BILLING_MAX_AGE_MS = 60 * 60_000;
+/** El origen de la app web donde Desk abre el cobro (la compra es web). */
+export const WEB_APP_ORIGIN: string = import.meta.env.VITE_DANIL_WEB_ORIGIN || "https://app.danil.ai";
 const billingPath = () => `${import.meta.env.BASE_URL}billing`;
 
 export function billingHref() {
@@ -30,6 +32,17 @@ export function createPlanHref(plan: "pro" | "team") {
  */
 export function planWelcomeHref(organizationId: string, step: "name" | "workspace") {
   return `${billingPath()}?org=${encodeURIComponent(organizationId)}&welcome=${step}`;
+}
+
+/**
+ * «Reactivar plan» / «Reactivar Pro» del aviso junto al composer: `/billing` de esa organización, con Pro ya
+ * elegido cuando es Pro. Desk la abre en el navegador (`origin`) con `return=desk`, como `deskBillingUrl`.
+ */
+export function reactivateHref(org: string, plan?: "pro", origin?: string) {
+  const query = new URLSearchParams({ org });
+  if (plan) query.set("plan", plan);
+  if (origin) query.set("return", "desk");
+  return origin ? new URL(`/billing?${query}`, origin).href : `${billingPath()}?${query}`;
 }
 
 export function rememberBillingLogin() {

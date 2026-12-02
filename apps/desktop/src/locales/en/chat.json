@@ -565,5 +565,16 @@
   "chat.narration.live.web_site": "Checking {target}…",
   "chat.narration.done.web_site": "Checked {target}",
   "chat.narration.live.web_query": "Searching the web for “{target}”…",
-  "chat.narration.done.web_query": "Searched the web for “{target}”"
+  "chat.narration.done.web_query": "Searched the web for “{target}”",
+  "chat.plan_notice.team.title": "{plan} plan canceled",
+  "chat.plan_notice.team.owner_body": "Your organization is locked and you can no longer send tasks. Reactivate the plan to get back to work.",
+  "chat.plan_notice.team.member_body": "You can no longer send tasks in this organization. Contact its administrator to restore access.",
+  "chat.plan_notice.pro.title": "Your Pro plan ended",
+  "chat.plan_notice.pro.body": "You keep your spaces, but you need Pro to work from the browser. You can also keep going for free on your computer.",
+  "chat.plan_notice.pro.credits_split": "Purchased: {purchased}, kept. Included with Pro: {included}.",
+  "chat.plan_notice.pro.credits_purchased": "You keep your purchased credits: {purchased}.",
+  "chat.plan_notice.reactivate": "Reactivate plan",
+  "chat.plan_notice.reactivate_pro": "Reactivate Pro",
+  "chat.plan_notice.download": "Download Danil Desktop",
+  "chat.plan_notice.personal": "Go to my personal account"
 }

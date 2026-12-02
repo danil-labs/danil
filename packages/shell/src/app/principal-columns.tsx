@@ -35,6 +35,7 @@ import { WebPlanGates } from "./web-plan-gates";
 import { Show, Suspense, createEffect, type Accessor, type JSX, type Setter } from "solid-js";
 import type { CreateWorkspaceProjectInput, WorkspaceProject } from "../../../platform-client/src/workspace-projects";
 import { INBOX_PLUGIN_ID, campaignsPlugin, channelsPlugin, connectorsPlugin, inboxAgentPlugin, inboxPlugin, inventoryPlugin } from "../shell/inbox-plugin";
+import { BUSINESS_RAIL_SECTIONS, createBusinessChannels } from "../shell/business-channels";
 
 
 /** Lo que el bloque usaba del cuerpo de App. */
@@ -102,6 +103,8 @@ export type ColumnasDePrincipalDeps = {
 
 export function createColumnasDePrincipal(deps: ColumnasDePrincipalDeps) {
   const { activeView, Conversacion, abrirLlevarCarpeta, abrirProyecto, abrirSesion, abrirTraer, agent, agents, alta, arrastrando, arrastrarTarea, attention, borrarProyecto, buscando, clonEnCurso, consumo, deleteTask, editingWorkspaceProject, enCache, enLaMaquinaDelGrupo, etaparSesion, fijarSesion, hablandoCon, hablarConEncargado, loadingWorkspace, modelosParaAgentes, moverSesion, nuevaSesion, onCloseEditWorkspaceProject, onCreateWorkspaceProject, onNewTaskInWorkspaceProject, onSelectWorkspaceProject, onUpdateWorkspaceProject, openAgentProfile, permissions, project, projectList, proyectoAbierto, proyectosDelRiel, renombrarProyecto, renombrarSesion, selectedWorkspaceProject, sesiones, sesionesDelRiel, sessionId, setAlta, setAnadiendoCarpeta, setBuscando, setInicioDeCarpeta, setInput, setSettings, settings, sidebar, taskDrag, viewerDrawer, vivas, workspaceActivo, workspaceActual, workspaceProjects } = deps;
+  // Canales y sus módulos solo en Business y Enterprise (fail-closed hasta que treasury responde).
+  const canales = createBusinessChannels(workspaceActivo);
   const ColumnasDePrincipal = () => (
       <Show
         when={!alta()}
@@ -151,8 +154,8 @@ export function createColumnasDePrincipal(deps: ColumnasDePrincipalDeps) {
             <ConexionesMenu
               triggerClass="size-8 rounded-md"
               onManage={() => setSettings("mcp")}
-              onOpenChannels={() => activeView.openPlugin(channelsPlugin())}
-              onOpenConnectors={() => activeView.openPlugin(connectorsPlugin())}
+              onOpenChannels={canales() ? () => activeView.openPlugin(channelsPlugin()) : undefined}
+              onOpenConnectors={canales() ? () => activeView.openPlugin(connectorsPlugin()) : undefined}
               activeMessagingConnection={
                 activeView.activePluginId() === INBOX_PLUGIN_ID &&
                 (activeView.activePluginNavigation()?.module === "channels" ||
@@ -274,6 +277,7 @@ export function createColumnasDePrincipal(deps: ColumnasDePrincipalDeps) {
                 activeView.activePluginNavigation()?.module !== "connectors"
               }
               inboxUnread={attention.of(workspaceActivo()).length}
+              hiddenSections={canales() ? undefined : BUSINESS_RAIL_SECTIONS}
               onShowInbox={() => activeView.openPlugin(inboxPlugin())}
               inventoryActive={
                 activeView.activePluginId() === INBOX_PLUGIN_ID &&

@@ -25,13 +25,22 @@ Exporta desde `src/index.ts`:
 - El shell carga en lazy `FreePlansDialog`, `PlanWelcomeResume` y `WelcomeTour`; `apps/desktop/src/web/BillingPage.tsx`
   monta `PlanWelcome`.
 
+- Recorrido de bienvenida (onboarding web de Mauricio, F4): `screens/WelcomeTour.tsx` sale una vez por persona (`welcome_seen_at` de identity, con respaldo local) y señala piezas reales de la UI vigente (#1395) con `components/TourSpotlight.tsx`: un foco **gris** (cuatro paneles oscuros y borde gris iluminado, cero morado; los botones del recorrido también enfocan en gris). Los pasos, sus anclas y sus textos viven en `model/welcome-tour.ts`:
+  - `STEP_TARGETS`: Proyectos (`[data-sidebar-projects]`), Inbox (`[data-sidebar-inbox]`), agentes (`[data-sidebar-bots]`), canales (`[data-mcp-trigger]`, el menú de Conexiones), créditos (`[data-sidebar-usage-bar]`, la barra de consumo real) y composer (`[data-composer]`). Un paso cuya pieza no está en pantalla (riel plegado, sección oculta) no sale.
+  - `tourAudience`/`tourSteps`/`stepCopy`/`stepExamples`: por plan (`personal`, `team`, `business` = Team con edición Business o Enterprise) y rol (miembro = en un equipo no es quien paga). El paso `channels` solo sale en Business y Enterprise.
+  - Ejemplos que se prueban: desplegar Proyectos o agentes (el recorrido sigue), abrir Inbox, Canales o el saldo, y escribir un pedido de ejemplo en el composer (estos cierran el recorrido para usarlo).
+  - `placeCard`: la tarjeta va a la derecha del riel, encima o debajo de la pieza y nunca fuera de la ventana; por debajo de 640 px va abajo, a lo ancho. «Saltar», «Atrás», «Siguiente» y «Listo» con teclado; Esc cierra desde cualquier parte (escucha en `document`), Tab y Mayús+Tab no salen de la tarjeta, y al cerrar el foco vuelve a donde estaba.
+  - El plan sale de `readPlanAccess(activeWorkspaceContext())` (`platform-client/src/organization-access.ts`); sin respuesta de treasury (o en Desk, donde la ruta aún no está en `danil_edge_fetch`), recorrido `personal` sin canales.
+
 ## Qué consume
 - `@danil/engine-client`, `@danil/ui`, `@danil/host`, `@danil/session` (`BillingPageView`), `features/settings`,
   `apps/desktop`.
 
 ## Qué contratos toca
-- Rutas `/v1` del borde (por `platform-client/src/plan-onboarding.ts`): `POST /v1/identity/organizations/{org}/name`,
-  `GET /v1/workspaces` y `POST /v1/workspaces` (`placement: organization_machine`), con `Idempotency-Key` estable.
+- Rutas `/v1` del borde (por `platform-client/src/plan-onboarding.ts` y `organization-access.ts`):
+  `POST /v1/identity/organizations/{org}/name`, `GET /v1/workspaces`, `POST /v1/workspaces`
+  (`placement: organization_machine`), `GET /v1/identity/me`, `POST /v1/identity/me/welcome` y
+  `GET /v1/billing/organization` (plan, edición y quién paga, para el recorrido), con `Idempotency-Key` estable.
 - Campo opcional `name_state` en `GET /v1/identity/sessions/catalog` y `GET /v1/identity/me` (regla 10): sin él no se
   ofrece nombrar desde `/`. Detalle en `docs/API.md` § «Compra y bienvenida».
 - Fallos (`model/plan-welcome.ts`): 503/409/429/5xx de pasarela y la red son propagación y se reintentan en silencio,
