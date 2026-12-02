@@ -52,6 +52,7 @@ import { createPanelDeChatCell } from "./panel-de-chat-cell.tsx";
 import { createWorkspaceProjectsActions } from "./workspace-projects-actions.ts";
 import { createPlatformFreeRouterHydration } from "./free-router-hydration";
 import { capabilities } from "../../../host/src/platform";
+import { readLastWorkspace, requestedWorkspaceFromSearch } from "../../../session/src/last-workspace";
 import { sessionRailState } from "../shell/session-groups";
 import { createEngineQueue, createTaskQueues } from "../../../features/task-queues/src";
 import { connected } from "../../../session/src/engineConnection.ts";
@@ -72,8 +73,18 @@ export default function App() {
   const { activeView, fondoDelAgente, setFondoDelAgente, workspaceContext, contextRoot, contextConfirmed, workspaceMode, workspaceActivo, confirmContext, attention, draftBases, setDraftBases, hablandoCon, paginaDeAgente, projectCatalog, projectList, sources, setSources, draftMachine, draftOptions, composerProjects, materialError, setMaterialError, taskSourcesError, setTaskSourcesError, draftProjectError, setDraftProjectError, projectReadError, setProjectReadError, startupReadError, setStartupReadError, connectionError, setConnectionError, readRevision, setReadRevision, draftMachineOn, taskSources, setTaskSources, setError, errorVisible, bloqueo, setBloqueo, grupos, project, sesiones, setSesiones, actividadDeProyectos, elegidosAqui, recordarEleccion, tareasActivas, ocultosAqui, ocultarDelSelector, naciendo, setNaciendo, retoques, setRetoques, retirarNaciendo, sessionId, materialPedido, setMaterialPedido, proyectoAbierto, archivosDeTarea, viewerDrawer, llaveDeBorrador, anchoDeArchivos, setAnchoDeArchivos, anchoDelArbol, setAnchoDelArbol } = createWorkspaceSession({ asleep, createAttention, createWorkspaceStore, machineName, machines, runOn });
 
   const { buscando, enCache, guardarCache, setBuscando, setEnCache, shellCache, aviso, setAviso, workspaceActual } = createSpacesState({ bloqueo, projectCatalog, projectList, sesiones, setSesiones, workspaceActivo });
+  const projectsWorkspaceId = () => {
+    const active = workspaceActivo();
+    if (active) return active;
+    if (typeof window !== "undefined") {
+      const requested = requestedWorkspaceFromSearch(window.location.search)?.workspace;
+      if (requested) return requested;
+    }
+    if (enCache() && shellCache?.workspace) return shellCache.workspace;
+    return readLastWorkspace()?.workspace ?? null;
+  };
   const workspaceProjects = createWorkspaceProjectsStore({
-    workspaceId: workspaceActivo,
+    workspaceId: projectsWorkspaceId,
     accountWorkspaceId: () => workspaceActual()?.id ?? null,
     source: () => capabilities().accountProjects,
     readySignal: () => sessionRailState()?.groups()?.length ?? 0,

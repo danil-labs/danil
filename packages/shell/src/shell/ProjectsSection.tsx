@@ -36,6 +36,8 @@ export function ProjectsSection(props: {
   onArchive?: (id: string) => void | Promise<void>;
 }) {
   const [openMenuId, setOpenMenuId] = createSignal<string | null>(null);
+  const trailingReserved = () =>
+    props.loading ? Math.max(0, (props.reservedCount ?? 0) - props.projects.length) : 0;
 
   return (
     <Show
@@ -181,6 +183,11 @@ export function ProjectsSection(props: {
             );
           }}
         </For>
+        <Show when={trailingReserved() > 0}>
+          <For each={Array.from({ length: trailingReserved() })}>
+            {() => <div class="h-[2.125rem]" aria-hidden="true" data-projects-reserved-slot="" />}
+          </For>
+        </Show>
       </div>
     </Show>
   );
