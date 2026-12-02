@@ -6,6 +6,9 @@
  *
  * - 404, 501, `403 organization_selection_required`, 429, 503 o un error de red: sin lista de la
  *   cuenta. Se usa una lista local de agregados y se sube con la siembra cuando la ruta aparece.
+ * - Los reintentos van con backoff acotado (30 s, 60 s, … hasta 5 min). Una organización sin workspaces
+ *   (fuente asentada vacía) que responde 404 o un 403 de workspace no se sondea: la próxima `sync()`
+ *   llega cuando aparezcan workspaces.
  * - Se siembra solo con `version: 0`, la fuente asentada y una lista no vacía.
  * - Mientras no hay nada que decir (`added()` es `null`), el riel conserva lo que mostraba.
  */
@@ -25,7 +28,10 @@ export type AddedRecord = { local: string[] | null; pending: PendingOp[] };
 export type AddedStore = { read(key: string): AddedRecord | null; write(key: string, record: AddedRecord): void };
 
 const ENGINE_ID = /^[A-Za-z0-9_-]{1,128}$/;
-const RETRY_MS = 30_000;
+const RETRY_FIRST_MS = 30_000;
+const RETRY_CEILING_MS = 300_000;
+/** Lo que el borde responde a quien no tiene ningún workspace en la organización. */
+const NO_WORKSPACE_403 = new Set(["workspace_selection_required", "workspace_forbidden", "organization_access_denied"]);
 const MAX = 500;
 
 type Outcome = "ok" | "local" | "refused" | "conflict";
@@ -102,6 +108,10 @@ export function createAddedSync(deps: {
   let running: Promise<void> | null = null;
   let again = false;
   let retrying = false;
+  /** Fallos seguidos del alcance actual: cada reintento espera el doble, hasta el techo. */
+  let retryAttempt = 0;
+  let failedRound = false;
+  let lastKey: string | null = null;
   const markSettled = (key: string) => {
     if (settledKey === key) return;
     settledKey = key;
@@ -111,12 +121,21 @@ export function createAddedSync(deps: {
   const record = (key: string): AddedRecord => deps.store.read(key) ?? { local: null, pending: [] };
   const localOf = (value: AddedRecord) => deps.seed === "explicit" ? value.local : validLocal(value);
   const retry = () => {
+    failedRound = true;
     if (retrying) return;
     retrying = true;
+    const wait = Math.min(RETRY_CEILING_MS, RETRY_FIRST_MS * 2 ** Math.min(retryAttempt, 16));
+    retryAttempt++;
     schedule(() => {
       retrying = false;
       void sync();
-    }, RETRY_MS);
+    }, wait);
+  };
+  /** Sin workspaces en la organización: un 404 o un 403 de workspace no cambia hasta que llegue uno. */
+  const noWorkspaces = (reply: PreferencesReply) => {
+    const available = deps.available();
+    if (available === null || available.length > 0) return false;
+    return reply.status === 404 || (reply.status === 403 && NO_WORKSPACE_403.has(codeOf(reply) ?? ""));
   };
 
   /**
@@ -171,6 +190,7 @@ export function createAddedSync(deps: {
       return;
     }
     const key = keyOf(scope);
+    if (lastKey !== key) (lastKey = key), (retryAttempt = 0);
     if (server && server.key !== key) (server = null), deps.onChange();
     // Un error de red cuenta como una ruta ausente.
     let seeding: string[] | null = null;
@@ -179,6 +199,7 @@ export function createAddedSync(deps: {
     if (!read) {
       keepLocal(key);
       markSettled(key);
+      if (noWorkspaces(reply)) return;
       return retry();
     }
     // Sin fila, o una fila en `version` 1 sin ids: quitar uno exige haberlo agregado antes, así que nunca tuvo nada.
@@ -248,7 +269,9 @@ export function createAddedSync(deps: {
     running = (async () => {
       do {
         again = false;
+        failedRound = false;
         await once().catch(() => retry());
+        if (!failedRound) retryAttempt = 0;
       } while (again);
     })().finally(() => {
       running = null;
@@ -264,6 +287,7 @@ export function createAddedSync(deps: {
     const kept = localOf(current);
     const local = kept ? [...apply(kept, [{ op, id }])] : null;
     deps.store.write(key, { local, pending: enqueue(current.pending, { op, id }) });
+    retryAttempt = 0;
     if (server?.key === key) op === "add" ? server.added.add(id) : server.added.delete(id);
     deps.onChange();
     void sync();

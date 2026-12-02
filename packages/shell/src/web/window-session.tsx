@@ -37,6 +37,8 @@ import { contextMachinesQuery } from '../../../features/machines/src/queries/mac
 declare const __DANIL_WEB_RELAY_ORIGINS__: string[];
 const FIRST_RETRY_MS = 1000;
 const POLL_MS = 30_000;
+/** Al volver a la pestaña, la lectura pendiente no sale antes de esto desde la anterior. */
+const VISIBLE_MIN_GAP_MS = 5_000;
 /** Identity puede no contestar aún al primer montaje; la ventana monta en cuanto da el conjunto. */
 const FIRST_MOUNT_ATTEMPTS = 8;
 const FIRST_MOUNT_TRANSIENT = [403, 404, 503];
@@ -74,6 +76,9 @@ export function startWindow(options: WebSessionDeployment, root: HTMLElement) {
     let attempts = 0;
     let timer: ReturnType<typeof setTimeout> | undefined;
     let wait = FIRST_RETRY_MS;
+    /** Con la pestaña oculta no se sondea: la vuelta pendiente sale al volver a verla. */
+    let waitingForVisible = false;
+    let lastPoll = 0;
     const home = new URL(import.meta.env.BASE_URL, window.location.origin).href;
     const returnSearch = new URLSearchParams(window.location.search);
     let harnessWorkspace = parseWorkspaceAddLink(returnSearch);
@@ -143,17 +148,30 @@ export function startWindow(options: WebSessionDeployment, root: HTMLElement) {
       setIdentified(true);
       gate();
     }
+    function arm(delay: number) {
+      clearTimeout(timer);
+      timer = setTimeout(() => void (mounted ? refresh() : load()), delay);
+    }
     function later(delay = wait) {
       clearTimeout(timer);
       if (gone()) return;
-      timer = setTimeout(() => void (mounted ? refresh() : load()), delay);
       wait = Math.min(wait * 2, POLL_MS);
+      if (document.visibilityState === 'hidden') { waitingForVisible = true; return; }
+      arm(delay);
     }
+    function onVisibility() {
+      if (document.visibilityState !== 'visible' || !waitingForVisible || gone()) return;
+      waitingForVisible = false;
+      arm(Math.max(0, VISIBLE_MIN_GAP_MS - (Date.now() - lastPoll)));
+    }
+    document.addEventListener('visibilitychange', onVisibility);
     async function refresh() {
       if (gone()) return;
+      lastPoll = Date.now();
       let ready = false;
       try {
-        setCaps(await readCapabilities(plain));
+        // Las capacidades ya leídas al cargar no se piden en cada vuelta; solo si aún no hay ninguna.
+        if (caps() === null) setCaps(await readCapabilities(plain));
         if (!gone()) [ready] = await Promise.all([windowApp?.refresh() ?? false, rail.refresh()]);
       } catch (cause) { wait = retryWait(cause, wait); }
       finally { later(ready ? POLL_MS : wait); }
@@ -172,6 +190,7 @@ export function startWindow(options: WebSessionDeployment, root: HTMLElement) {
     }
     async function load() {
       if (gone() || mounted) return;
+      lastPoll = Date.now();
       setError('');
       try {
         const [status, capabilities] = await Promise.all([sessions.handle('danil_session_status') as Promise<WebSessionStatus>, readCapabilities(plain).catch(() => caps())]);
@@ -254,7 +273,7 @@ export function startWindow(options: WebSessionDeployment, root: HTMLElement) {
       void refresh();
     }
     const expiredGroup = () => sessionRailState()?.groups()?.find(g => g.empty_reason === 'session_expired') ?? null;
-    function stopServices() { unsubscribePicker?.(); unsubscribePicker = undefined; clearTimeout(timer); lifetime.abort(); }
+    function stopServices() { unsubscribePicker?.(); unsubscribePicker = undefined; clearTimeout(timer); waitingForVisible = false; document.removeEventListener('visibilitychange', onVisibility); lifetime.abort(); }
     const close = () => { stopped = true; stopServices(); setEdgeContext(null); windowApp?.close(); disposeGate?.(); dispose(); };
     window.addEventListener('pagehide', close, { once: true });
     gate();

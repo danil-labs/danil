@@ -6,10 +6,11 @@ import type { HandlerList, HandlerStatus } from "../../../ui/src/lib/model";
 import { watchHandlerStatuses } from "../../../features/projects/src/queries/handlerPresence";
 import { notifyProfiles, watchProfiles } from "../../../features/projects/src/queries/profiles";
 import { agentEntryKey, agentOrigin, agentProject, agentShadowedBy, declaredIcon, packageAgentLabelKey, resolveAgentsInContext, winnersIn, type LeveledAgent } from "../../../features/settings/src/agent-packages.ts";
-import { listInboxAgents, type InboxAgentDefinition } from "../../../platform-client/src/messaging-proxy.ts";
+import { listInboxAgents } from "../../../platform-client/src/messaging-proxy.ts";
 import { activeWorkspaceContext, displayWorkspaceContext } from "../../../session/src/workspace-context.ts";
 import { resolveActivePlatformContext } from "./session-groups";
 import { createWorkspaceAgentsCatalog } from "./workspace-agents-catalog";
+import { watchInboxAgents } from "./inbox-agents-feed";
 import { type DockAgent } from "./dockLayout";
 import type { SidebarFilterProps } from "./SidebarFilter";
 import type { SidebarProps } from "./sidebar-rows";
@@ -40,7 +41,6 @@ export function createDockDelRiel(props: SidebarProps, tareas: TareasDelRiel) {
   window.addEventListener("harness:encargados", alCrearAgente);
   onCleanup(() => window.removeEventListener("harness:encargados", alCrearAgente));
 
-  const [inboxAgents, setInboxAgents] = createSignal<InboxAgentDefinition[]>([]);
   const [inboxRefresh, setInboxRefresh] = createSignal(0);
   const refreshInboxAgents = () => setInboxRefresh((n) => n + 1);
   if (typeof window !== "undefined") {
@@ -52,17 +52,7 @@ export function createDockDelRiel(props: SidebarProps, tareas: TareasDelRiel) {
       props.workspace ?? null,
       activeWorkspaceContext() ?? displayWorkspaceContext(),
     );
-  createEffect(() => {
-    const { workspaceId, orgId } = platformCtx();
-    void altas();
-    void inboxRefresh();
-    void orgId;
-    const controller = new AbortController();
-    onCleanup(() => controller.abort());
-    void listInboxAgents({ workspaceId, signal: controller.signal }).then((list) => {
-      if (!controller.signal.aborted) setInboxAgents(list);
-    });
-  });
+  const inboxAgents = watchInboxAgents(platformCtx, inboxRefresh, listInboxAgents);
   // Un agente escrito a mano en `.agents/agents/` (o traído con un `git pull`)
   // no avisa a la ventana: con ella a la vista, la lista se vuelve a pedir sola.
   const relectura = setInterval(() => {

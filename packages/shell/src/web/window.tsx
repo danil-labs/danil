@@ -197,7 +197,11 @@ export function mountWindow(base: Base, mounted: Mounted) {
     fleet.subscribeEvents();
     active.registryChanged();
   };
-  async function update() {
+  /**
+   * `true` si el estado quedó asentado (lista o rechazo definitivo); `false` solo ante un fallo transitorio,
+   * que la sesión reintenta con backoff. `force` vuelve a pedir los contextos con un rechazo definitivo.
+   */
+  async function update(force = false) {
     if (stopped) return false;
     if (!base.permits("machines")) { setPermitted(false); setServiceError(false); setSettled(true); rowsByContext.clear(); fleet.setMachines(remoteGuests.syncHosts([])); return false; }
     setPermitted(true);
@@ -210,7 +214,7 @@ export function mountWindow(base: Base, mounted: Mounted) {
         applyInventoryRows([...rowsByContext.values()].flat(), groupRows.length > 0);
         autoWaker.wake(activeContext, active.activeWorkspace(), { auto: true });
       }
-    });
+    }, { force });
     if (!inventory) { setServiceError(true); setSettled(true); rowsByContext.clear(); fleet.setMachines(remoteGuests.syncHosts([])); bump(n => n + 1); return false; }
     const { answer, rows } = inventory;
     if (stopped) return false;
@@ -221,7 +225,9 @@ export function mountWindow(base: Base, mounted: Mounted) {
       setSettled(true);
       if (!transient) { rowsByContext.clear(); fleet.setMachines(remoteGuests.syncHosts([])); }
       bump(n => n + 1);
-      return false;
+      // Un rechazo definitivo (licencia, 403, sesión) queda asentado: reintentar cada segundo no lo cambia.
+      const refused = answer.kind === "license" || answer.kind === "unauthorized" || (answer.kind === "error" && answer.status === 403);
+      return refused;
     }
     rowsByContext.clear();
     for (const row of rows) {
@@ -235,9 +241,11 @@ export function mountWindow(base: Base, mounted: Mounted) {
     if (activeContext) autoWaker.wake(activeContext, active.activeWorkspace(), { auto: true });
     return true;
   }
-  function refresh(): Promise<boolean> {
-    if (refreshing) return refreshing;
-    refreshing = update().finally(() => { refreshing = undefined; });
+  function refresh(force = false): Promise<boolean> {
+    if (force) scope.clearSuppressed();
+    // Una lectura forzada no se conforma con la que ya va: espera a que acabe y pide otra.
+    if (refreshing) return force ? refreshing.then(() => refresh(true)) : refreshing;
+    refreshing = update(force).finally(() => { refreshing = undefined; });
     return refreshing;
   }
   // A file dropped outside the chat would replace the page with it.
@@ -289,7 +297,7 @@ export function mountWindow(base: Base, mounted: Mounted) {
     accountCredentials: base.credentials,
     webAccounts: mounted.webAccounts,
     webRailCatalog: base.rail, webPromo: base.promo, groupAccount: base.groupAccount, webReauth: base.reauth,
-    retryMachines: () => { fleet.retry(); void refresh(); },
+    retryMachines: () => { fleet.retry(); void refresh(true); },
   });
   const github = base.origin && base.transport
     ? webEdgeGithubAccount(base.origin, base.transport, () => window.location.href)
@@ -331,7 +339,8 @@ export function mountWindow(base: Base, mounted: Mounted) {
     if (ctx) autoWaker.wake(ctx, active.activeWorkspace());
   };
   const onFocus = () => {
-    if (availability().kind === "no_machines") void refresh();
+    // Volver a la ventana relee una flota vacía, no un rechazo definitivo ya asentado (eso es «Reintentar»).
+    if (availability().kind === "no_machines" && !scope.allSuppressed()) void refresh();
     const ctx = confirmedActiveContext();
     if (ctx) autoWaker.wake(ctx, active.activeWorkspace(), { auto: true });
   };

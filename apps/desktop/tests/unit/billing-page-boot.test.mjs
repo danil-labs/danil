@@ -208,3 +208,48 @@ test("an invalid ?org= falls back to the personal organization", async (t) => {
   assert.ok(await until(() => chosen.length > 0));
   assert.deepEqual(chosen, ["org_A"]);
 });
+
+test("Stripe return with organizations not yet listing the new Team: no select back to Personal, no 403, and the name updates the badge", async (t) => {
+  const PERSONAL = { id: "org_A", name: "Personal", type: "personal", plan: "free" };
+  const chosen = [];
+  const named = [];
+  let session = null;
+  const page = await mount(t, "/billing?checkout=bchk_1234567890abcdef", {
+    ...ok,
+    "identity/me": () => Response.json({ id: "user_A", name: "Ana", workspace: null, organizations: [{ id: "org_A", name: "Personal", type: "personal" }, { id: "org_B", name: "Acme", type: "team", name_state: "provisional" }] }),
+    // identity todavía no lista la Team recién pagada y no dice cuál está activa (producción, 2026-12-02).
+    "identity/organizations": () => Response.json({ items: [PERSONAL], active_organization_id: null }),
+    "identity/organizations/select": (init) => {
+      const id = JSON.parse(init.body).organization_id;
+      chosen.push(id);
+      session = id;
+      return Response.json({ organization: id === "org_B" ? { id: "org_B", name: "Acme", plan: "team" } : PERSONAL });
+    },
+    "billing/checkout-sessions/bchk_1234567890abcdef": () => Response.json({ checkout_id: "bchk_1234567890abcdef", url: null, expires_at: null, kind: "plan", state: "active", terminal: true, organization_id: "org_B" }),
+    "identity/organizations/org_B/name": (init) => {
+      named.push(session);
+      if (session !== "org_B") return Response.json({ code: "organization_forbidden" }, { status: 403 });
+      return Response.json({ organization: { id: "org_B", name: JSON.parse(init.body).name } });
+    },
+    workspaces: () => Response.json({ items: [] }),
+  });
+  const input = () => page.root.querySelector("[data-plan-welcome-org-name]");
+  assert.ok(await until(() => input()), "PlanWelcome asks for the name");
+  const badge = () => page.root.querySelector("nav span.rounded-full")?.textContent;
+  assert.equal(badge(), "Acme", "the new Team is the active organization at once");
+  const afterB = chosen.slice(chosen.indexOf("org_B") + 1);
+  assert.ok(chosen.includes("org_B"));
+  assert.deepEqual(afterB, [], "nothing selects Personal after the new Team");
+  const listsBefore = count(page.calls, "identity/organizations");
+  input().value = "Los de siempre";
+  input().dispatchEvent(new globalThis.InputEvent("input", { bubbles: true }));
+  input().form.requestSubmit();
+  assert.ok(await until(() => badge() === "Los de siempre"), "the badge shows the saved name");
+  assert.deepEqual(named, ["org_B"], "the name is sent with the session on the Team, never a 403");
+  await sleep(200);
+  assert.equal(count(page.calls, "identity/organizations"), listsBefore, "naming does not reload the selection");
+  assert.equal(count(page.calls, "capabilities"), 1, "capabilities is asked once");
+  assert.equal(chosen.at(-1), "org_B");
+  assert.ok(page.root.querySelector("[data-plan-welcome]"), "the welcome stays mounted");
+  assert.deepEqual(page.failures, []);
+});
