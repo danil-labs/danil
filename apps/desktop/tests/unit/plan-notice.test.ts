@@ -1,7 +1,7 @@
 import { strict as assert } from "node:assert";
 import { test } from "node:test";
 import { creditsLine, planNotice } from "../../../../packages/features/chat/src/model/plan-notice.ts";
-import { hasBusinessChannels, parseCreditsSplit, parsePlanAccess } from "../../../../packages/platform-client/src/organization-access.ts";
+import { hasBusinessChannels, parseCreditsSplit, parsePlanAccess, readPlanAccess } from "../../../../packages/platform-client/src/organization-access.ts";
 
 const access = (body: Record<string, unknown>) => parsePlanAccess({ organization_id: "org_1", plan_key: "team", state: "suspended", payer: { is_you: true }, ...body });
 
@@ -54,4 +54,36 @@ test("el saldo distingue comprado de incluido cuando treasury lo da, y si no vie
   // El saldo de otra organización no se enseña.
   assert.equal(parseCreditsSplit({ organization_id: "org_2", purchased: money("1") }, "org_1"), null);
   assert.equal(creditsLine(null), null);
+});
+
+test("riel, bienvenida y composer comparten una sola lectura al abrir; otra clave más tarde relee y un fallo no se guarda", async () => {
+  let clock = 1_000_000;
+  const now = () => clock;
+  const paths: string[] = [];
+  let status = 200;
+  const send = (async (_method: string, path: string) => {
+    paths.push(path);
+    return { status, body: { organization_id: "org_1", plan_key: "team", edition: "business", state: "active", payer: { is_you: true } }, headers: {} };
+  }) as unknown as Parameters<typeof readPlanAccess>[1];
+  const [rail, composer, tour] = await Promise.all([readPlanAccess("ws_a", send, now), readPlanAccess("123", send, now), readPlanAccess("", send, now)]);
+  assert.equal(paths.length, 1);
+  assert.equal(paths[0], "/v1/billing/organization");
+  assert.equal(hasBusinessChannels(rail), true);
+  assert.deepEqual(composer, rail);
+  assert.deepEqual(tour, rail);
+  // La misma clave dentro de 30 s no vuelve a pedir.
+  clock += 5_000;
+  await readPlanAccess("ws_a", send, now);
+  assert.equal(paths.length, 1);
+  // Otra clave después del arranque (otro workspace) no se suma a una lectura vieja.
+  await readPlanAccess("ws_b", send, now);
+  assert.equal(paths.length, 2);
+  // Un fallo no queda guardado: la próxima vez se relee.
+  status = 503;
+  clock += 1_000;
+  assert.equal(await readPlanAccess("ws_c", send, now), null);
+  status = 200;
+  clock += 1_000;
+  assert.notEqual(await readPlanAccess("ws_c", send, now), null);
+  assert.equal(paths.length, 4);
 });

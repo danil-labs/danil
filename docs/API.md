@@ -225,7 +225,7 @@ La lista compartida por contexto vive en `packages/features/machines/src/queries
 |---|---|---|
 | `GET /v1/credits/balance` | `readCreditsSplit` (`purchased` e `included` del aviso de Pro vencido, `src/organization-access.ts`), `readCreditsBalance` (Desk), `billingV2().balance`, `scopedCreditsRead` (web, por contexto, 30 s, exige el eco `X-Danil-Session-Applied[-Org]`) | `src/treasury.ts`: 20, 23, 72-76, 112-129 |
 | `GET /v1/billing/catalog` | `billingV2().catalog` | `src/treasury.ts`: 66 |
-| `GET /v1/billing/organization` | `billingV2().organization`; `readPlanAccess` (plan, `edition`, `state`, `payer.is_you` del workspace activo, 30 s por workspace: recorrido de bienvenida, canales del riel solo en Business/Enterprise y aviso de vencimiento junto al composer) | `src/treasury.ts`: 67-71; `src/organization-access.ts` |
+| `GET /v1/billing/organization` | `billingV2().organization`; `readPlanAccess` (plan, `edition`, `state`, `payer.is_you` del workspace activo, una sola petición para lo que se pide a la vez y 30 s por workspace: recorrido de bienvenida, canales del riel solo en Business/Enterprise y aviso de vencimiento junto al composer) | `src/treasury.ts`: 67-71; `src/organization-access.ts` |
 | `GET /v1/credits/transactions[?cursor=]` | `billingV2().transactions` | `src/treasury.ts`: 77 |
 | `POST /v1/billing/checkout-sessions` | `checkout` (`intent: "upgrade"`), `createOrganization` (`intent: "new_organization"`, D-P15) | `src/treasury.ts`: 78-84 |
 | `GET /v1/billing/checkout-sessions/{id}` | `checkoutStatus` | `src/treasury.ts`: 85-89 |

@@ -23,6 +23,8 @@ const PLANS: readonly PlanAccess["plan_key"][] = ["free", "pro", "team", "enterp
 const STATES: readonly PlanAccess["state"][] = ["none", "pending_checkout", "incomplete", "active", "canceled_pending", "suspended", "terminated"];
 const MICRO = /^(0|[1-9][0-9]{0,18})$/;
 const TTL_MS = 30_000;
+/** Cuánto después de salir una petición otra clave todavía se suma a ella. */
+const JOIN_MS = 100;
 
 const text = (value: unknown) => (typeof value === "string" && value.trim() ? value.trim() : null);
 
@@ -59,15 +61,24 @@ export function parseCreditsSplit(body: unknown, organizationId: string): Credit
 type Send = typeof edgeFetch;
 
 /**
- * Una lectura compartida 30 s por clave (el workspace activo): el riel, la bienvenida y el composer piden lo
- * mismo al abrir un workspace y se llevan una sola llamada. Lo que falla no se guarda: la próxima vez se relee.
+ * Una lectura compartida: lo que piden a la vez el riel, la bienvenida y el composer al abrir o cambiar de
+ * workspace (cada uno con su propia clave) sale en **una** petición, porque `edgeFetch` lee siempre el contexto
+ * activo. Solo se comparte una petición que salió hace menos de `JOIN_MS` (el mismo arranque o el mismo cambio):
+ * una que salió antes de que la persona cambiara de workspace puede ser del contexto anterior. Después, cada clave
+ * reutiliza su respuesta 30 s. Lo que falla no se guarda: la próxima vez se relee.
  */
 function shared<T>(load: (send: Send) => Promise<T | null>) {
   const reads = new Map<string, { promise: Promise<T | null>; until: number }>();
+  let inflight: { promise: Promise<T | null>; at: number } | null = null;
   return (scope = "", send: Send = edgeFetch, now: () => number = Date.now): Promise<T | null> => {
     const existing = reads.get(scope);
     if (existing && existing.until > now()) return existing.promise;
-    const promise = load(send).catch(() => null);
+    if (!inflight || now() - inflight.at > JOIN_MS) {
+      const current = { promise: load(send).catch(() => null), at: now() };
+      inflight = current;
+      void current.promise.finally(() => { if (inflight === current) inflight = null; });
+    }
+    const promise = inflight.promise;
     reads.set(scope, { promise, until: now() + TTL_MS });
     void promise.then((value) => { if (value === null && reads.get(scope)?.promise === promise) reads.delete(scope); });
     return promise;
