@@ -43,12 +43,11 @@ export default function Settings(props: {
   agentesEnUso?: string[];
   /** Abre el perfil de un agente en esa carpeta; quien llama cierra la hoja. */
   onAgentProfile?: (project: string, name: string) => void;
+  onOpenChannels?: () => void;
+  onOpenConnectors?: () => void;
   integraciones?: (p: { solo: string[]; onCambio: () => void }) => JSX.Element;
-  /** Lo de máquinas que usan las pestañas: lo enchufa el shell. */
   maquinas: MaquinasDeAjustes;
-  /** Lo de projects y chat que pintan las pestañas: lo enchufa el shell. */
   piezas: PiezasDeAjustes;
-  /** Lo del riel de sesiones y de cuentas que leen las pestañas: lo enchufa el shell. */
   sesiones: SesionesDeAjustes;
 }) {
   const ws = createWorkspaces();

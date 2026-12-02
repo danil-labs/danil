@@ -40,4 +40,8 @@ export type SesionesDeAjustes = {
   MoveWorkspaceDialog: Component<{ sessions: RielDeAjustes; workspace: { id: string; name: string }; onClose: () => void }>;
   MarcaDeWorkspace: Component<{ id?: string; context?: string | null; name: string; logo?: string | null; load?: () => Promise<string | null> }>;
   organizationLogo?: (context: string, workspace: string, path: string | null) => Promise<string | null>;
+  resolvePlatformContext?: (
+    workspace: string | null,
+    context: string | null,
+  ) => { contextId: string | null; orgId: string | null; workspaceId: string | null };
 };

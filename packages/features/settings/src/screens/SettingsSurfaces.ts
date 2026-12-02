@@ -144,6 +144,10 @@ export function createSuperficiesDeAjustes(
     props.piezas,
     props.sesiones,
     props.integraciones,
+    {
+      onOpenChannels: () => props.onOpenChannels,
+      onOpenConnectors: () => props.onOpenConnectors,
+    },
   );
   const ENTRADAS = entradasDe(pestanas);
   return { ENTRADAS };

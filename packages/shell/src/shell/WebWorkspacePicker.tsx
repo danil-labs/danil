@@ -13,7 +13,7 @@ import { openCreateWorkspace, RAIL_MENU_ITEM } from "./rail-menu";
 import { type PickerOrg, type PickerRow, pickerDestination, type WorkspacePicker } from "../../../session/src/workspace-picker";
 
 const rowClass = cn(RAIL_MENU_ITEM, "flex items-center gap-2.5 rounded-lg border border-border bg-surface px-2.5 py-2 disabled:cursor-default");
-const sectionLabel = "m-0 px-1 pb-1 text-caption font-semibold text-neutral-600";
+const sectionLabel = "m-0 px-1 pb-1 text-caption font-semibold text-neutral-500";
 const markClass = "grid size-8 shrink-0 place-items-center rounded-md text-label font-semibold";
 const pillClass = "ml-auto shrink-0 rounded-full px-2.5 py-1 text-caption font-semibold";
 
@@ -164,7 +164,7 @@ export function WebWorkspacePicker(props: { picker: WorkspacePicker; fromHarness
             <Pressable role="menuitem" data-picker-workspace="" data-picker-org={org.org} disabled={busy()} class={rowClass} onClick={() => void choose(row)}>
               <span aria-hidden="true" class={cn(markClass, "bg-primary/10 text-primary")}>{row.name.slice(0, 1).toUpperCase()}</span>
               <span class="min-w-0 flex-1 truncate font-medium">{row.name}</span>
-              <span class={cn(pillClass, "bg-surface-muted text-neutral-800")}>{t("shell.workspaces.picker_add")}</span>
+              <span class={cn(pillClass, "bg-neutral-950 text-neutral-50")}>{t("shell.workspaces.picker_add")}</span>
             </Pressable>
           }</For>
         </div>
@@ -178,11 +178,11 @@ export function WebWorkspacePicker(props: { picker: WorkspacePicker; fromHarness
                 <span aria-hidden="true" class={cn(markClass, "border border-dashed border-border-strong bg-surface-muted text-neutral-700")}>{nameOf(org).slice(0, 1).toUpperCase()}</span>
                 <span class="flex min-w-0 flex-1 flex-col text-left">
                   <span class="truncate font-medium">{subtitleOf(org)}</span>
-                  <span class="truncate text-caption text-neutral-600">{admittingOrg() === org.org
+                  <span class="truncate text-caption text-neutral-500">{admittingOrg() === org.org
                     ? t("shell.workspaces.picker_opening_access")
                     : stateOf(org) || t("shell.workspaces.picker_enable_access")}</span>
                 </span>
-                <span class={cn(pillClass, "bg-primary/10 text-primary")}>
+                <span class={cn(pillClass, "bg-neutral-950 text-neutral-50")}>
                   <Show when={admittingOrg() === org.org} fallback={t("shell.workspaces.admit")}>
                     <LoaderCircle size={14} class="animate-spin" aria-hidden="true" />
                   </Show>
@@ -203,7 +203,7 @@ export function WebWorkspacePicker(props: { picker: WorkspacePicker; fromHarness
           }>
             <form class="flex items-center gap-1.5" onSubmit={event => { event.preventDefault(); void createFirst(org); }}>
               <Input value={firstName()} maxLength={80} aria-label={t("shell.workspaces.create_first_name")} disabled={busy()} onInput={event => editName(event.currentTarget.value)} data-picker-create-first-name="" />
-              <Pressable type="submit" role="menuitem" disabled={busy() || !firstName().trim()} class={cn(pillClass, "bg-primary/10 text-primary")}>
+              <Pressable type="submit" role="menuitem" disabled={busy() || !firstName().trim()} class={cn(pillClass, "bg-neutral-950 text-neutral-50 disabled:opacity-50")}>
                 <Show when={busy()} fallback={t("shell.workspaces.create_first_submit")}><LoaderCircle size={14} class="animate-spin" aria-hidden="true" /></Show>
               </Pressable>
             </form>
