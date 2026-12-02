@@ -16,16 +16,17 @@
  */
 import { type AccountWorkspace, type Blocked, type CallResult, cachedAt, callWorkspace, type DeferredFrame, isDeferrable, linkedAttention, linkedEvents, linkedListing, type MachineState, requestId, unlinkedWorkspaces } from "../../../../../computers/src/index.ts";
 import { COMMAND_NOT_HERE, isScopeRefusal, isUnknownCommand } from "../../../../../engine-client/src/index.ts";
-import { classOf, deadlineOf, DEADLINES, type Deadlines, PASSIVE } from "./deadlines.ts";
+import { classOf, DEADLINES, type Deadlines, deadlineOf, PASSIVE } from "./deadlines.ts";
 import { FleetError, fromRelay } from "./errors.ts";
+import { alwaysOn, type Envelope, type FleetConfig, type Listed, type MachineInfo, type Member, normalized, OFF, OUTDATED, type Power, RETRY_ACTION, RETRY_READ, type Row, sameLinks, serves } from "./fleet-types.ts";
 import { argsFor } from "./ids.ts";
 import { memberKey, sameContext } from "./member-key.ts";
 import { encode, encodeEvent, type MergeContext, merge } from "./merge.ts";
 import { type Slice, SliceBook } from "./slices.ts";
 import { listedWorkspaces } from "./workspace-listing.ts";
-import { serves, alwaysOn, normalized, OFF, OUTDATED, RETRY_ACTION, RETRY_READ, sameLinks, type Row, type MachineInfo, type Listed, type Power, type Envelope, type FleetConfig, type Member } from "./fleet-types.ts";
+
+export type { Envelope, FleetConfig, FleetEvent, Link, Listed, MachineInfo, Power, WakeResult } from "./fleet-types.ts";
 export { relayLink } from "./fleet-types.ts";
-export type { MachineInfo, Listed, Power, Envelope, Link, FleetEvent, FleetConfig, WakeResult } from "./fleet-types.ts";
 
 export class Fleet {
   readonly self: string | null;
@@ -239,7 +240,10 @@ export class Fleet {
    */
   observe(machine: string, state: MachineState, context?: string) {
     const member = this.member(machine, context);
-    if (!member || member.hint === state) return;
+    if (!member) return;
+    // La cuenta la vuelve a ver en línea (solo al pasar a `online`): la sesión detenida por desconexión pide otro ticket.
+    if (state === "online" && member.hint !== "online" && member.link.blocked?.() === "machine_unreachable") member.link.retry?.();
+    if (member.hint === state) return;
     const before = this.power(machine, context);
     member.hint = state;
     if (this.power(machine, context) !== before) this.config.onChange?.(machine, context);
@@ -508,6 +512,7 @@ export class Fleet {
     if (this.online(member) || (alwaysOn(member.info) && !OFF.includes(this.stateOf(member)))) return;
     const inflight = this.starting.get(memberKey(member.info.id, member.info.context));
     if (inflight) return inflight;
+    if (member.link.blocked?.() === "machine_unreachable") throw new FleetError("machine_off", machine, "machine_unreachable", false);
     if (member.link.state() !== "starting") throw new FleetError("machine_off", machine, null, member.info.wakes);
     await new Promise<void>((resolve, reject) => {
       const done = (ok: boolean) => {
@@ -539,7 +544,11 @@ export class Fleet {
   /** «Reintentar»: vuelve a abrir las sesiones detenidas. */
   retry() {
     // Una VM apagada no se reabre aquí: reabrirla pide un ticket sin `wake` y vuelve el 409. La enciende `wake`.
-    for (const m of this.members.values()) if (m.link.blocked?.() === "license_required") m.link.retry?.();
+    // Sin licencia o desconectada, sí: es otro ticket, y el borde dirá si cambió.
+    for (const m of this.members.values()) {
+      const b = m.link.blocked?.();
+      if (b === "license_required" || b === "machine_unreachable") m.link.retry?.();
+    }
   }
 
   /** Los eventos de todas: cada máquina se suscribe ahora y las que lleguen después, al agregarse. */
@@ -622,6 +631,7 @@ export class Fleet {
     // VM apagada (409 `machine_stopped` del ticket): el canal no la enciende. Un mensaje o un gesto
     // de la persona la enciende antes por el plano de control (#883); lo demás sigue detenido.
     const halted = stopped === "machine_stopped" && kind !== "read" && !PASSIVE.has(command) && !this.defers(command);
+    if (stopped === "machine_unreachable") throw new FleetError("machine_off", machine, "machine_unreachable", false);
     if (stopped && !halted) throw new FleetError(stopped, machine);
     if (kind !== "read" && this.isOutdated(member)) throw new FleetError("version_mismatch", machine);
     const off = this.isOff(member);
@@ -701,7 +711,7 @@ export class Fleet {
     if (admission) {
       const accepted = member.link.retry?.(admission);
       if (accepted === false) throw new FleetError("machine_off", id, "start_failed", true);
-    } else if (member.link.blocked?.() === "machine_stopped") {
+    } else if (member.link.blocked?.() === "machine_stopped" || member.link.blocked?.() === "machine_unreachable") {
       const accepted = member.link.retry?.();
       if (accepted === false) throw new FleetError("machine_off", id, "start_failed", true);
     }
@@ -725,6 +735,7 @@ export class Fleet {
       const stopBlocked = member.link.onBlocked?.((blocked) => {
         if (blocked === "license_required") done(new FleetError("license_required", id));
         else if (blocked === "machine_stopped") done(new FleetError("machine_off", id, "start_failed", true));
+        else if (blocked === "machine_unreachable") done(new FleetError("machine_off", id, "machine_unreachable", false));
       }) ?? (() => {});
       const stopClose = member.link.onClose?.(() => done(new FleetError("machine_lost", id, "start"))) ?? (() => {});
       if (this.online(member)) done(null);

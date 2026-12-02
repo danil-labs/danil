@@ -71,6 +71,7 @@ export {
   creditsBalanceState,
   danilCreditsTierLabel,
   formatCreditsCount,
+  formatCreditsInteger,
   danilServiceOf,
   isDanilCreditsModel,
   isDanilCreditsSurface,

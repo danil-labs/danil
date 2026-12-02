@@ -9,6 +9,7 @@ import { type TextEdit } from "../../../ui/src/lib/taskMentions.ts";
 import { type ViewerDrawerStore } from "../../../ui/src/lib/viewerDrawer.ts";
 import { type InicioDeCarpeta } from "../../../ui/src/lib/workdirKind.ts";
 import { type PermissionRequest } from "../../../features/chat/src/screens/Chat.tsx";
+import { readLastWorkspace } from "../../../session/src/last-workspace";
 import { machines } from "../../../features/machines/src/queries/store";
 import { type createSessionMutations as T_createSessionMutations } from "../../../features/projects/src";
 import { type ClonEnCurso } from "../../../features/projects/src/screens/AddWorkdir.tsx";
@@ -87,6 +88,7 @@ export type ColumnasDePrincipalDeps = {
   setInput: (value: string, inputType?: string, change?: TextEdit) => void;
   setSettings: Setter<string | null>;
   settings: Accessor<string | null>;
+  shellCacheWorkspace?: string | null;
   sidebar: { colapsado: () => boolean; alternar: () => boolean | void };
   taskDrag: { source: Accessor<string | null>; cursor: Accessor<DragPoint | null>; destination: Accessor<{ folder: string } | null>; start: (id: string, event: PointerEvent) => void };
   viewerDrawer: ViewerDrawerStore;
@@ -107,7 +109,13 @@ export type ColumnasDePrincipalDeps = {
 };
 
 export function createColumnasDePrincipal(deps: ColumnasDePrincipalDeps) {
-  const { activeView, Conversacion, abrirLlevarCarpeta, abrirProyecto, abrirSesion, abrirTraer, agent, agents, alta, arrastrando, arrastrarTarea, attention, borrarProyecto, buscando, catalogReady, clonEnCurso, consumo, deleteTask, editingWorkspaceProject, enCache, enLaMaquinaDelGrupo, etaparSesion, fijarSesion, hablandoCon, hablarConEncargado, loadingWorkspace, modelosParaAgentes, moverSesion, nuevaSesion, onArchiveWorkspaceProject, onCloseEditWorkspaceProject, onConfigureWorkspaceProject, onCreateWorkspaceProject, onNewTaskInWorkspaceProject, onSelectWorkspaceProject, onUpdateWorkspaceProject, openAgentProfile, permissions, project, projectList, proyectoAbierto, proyectosDelRiel, renombrarProyecto, renombrarSesion, selectedWorkspaceProject, sesiones, sesionesDelRiel, sessionId, sessionsRetrying, setAlta, setAnadiendoCarpeta, setBuscando, setInicioDeCarpeta, setInput, setSettings, settings, sidebar, taskDrag, viewerDrawer, vivas, workspaceActivo, workspaceActual, workspaceProjects, workspaceProjectsLoading } = deps;
+  const { activeView, Conversacion, abrirLlevarCarpeta, abrirProyecto, abrirSesion, abrirTraer, agent, agents, alta, arrastrando, arrastrarTarea, attention, borrarProyecto, buscando, catalogReady, clonEnCurso, consumo, deleteTask, editingWorkspaceProject, enCache, enLaMaquinaDelGrupo, etaparSesion, fijarSesion, hablandoCon, hablarConEncargado, loadingWorkspace, modelosParaAgentes, moverSesion, nuevaSesion, onArchiveWorkspaceProject, onCloseEditWorkspaceProject, onConfigureWorkspaceProject, onCreateWorkspaceProject, onNewTaskInWorkspaceProject, onSelectWorkspaceProject, onUpdateWorkspaceProject, openAgentProfile, permissions, project, projectList, proyectoAbierto, proyectosDelRiel, renombrarProyecto, renombrarSesion, selectedWorkspaceProject, sesiones, sesionesDelRiel, sessionId, sessionsRetrying, setAlta, setAnadiendoCarpeta, setBuscando, setInicioDeCarpeta, setInput, setSettings, settings, shellCacheWorkspace, sidebar, taskDrag, viewerDrawer, vivas, workspaceActivo, workspaceActual, workspaceProjects, workspaceProjectsLoading } = deps;
+  const sidebarViewWorkspace = () => {
+    const active = workspaceActivo();
+    if (active) return active;
+    if (enCache() && shellCacheWorkspace) return shellCacheWorkspace;
+    return readLastWorkspace()?.workspace ?? null;
+  };
   // Canales y sus módulos solo en Business y Enterprise (fail-closed hasta que treasury responde).
   const canales = createBusinessChannels(workspaceActivo);
   const ColumnasDePrincipal = () => (
@@ -228,8 +236,9 @@ export function createColumnasDePrincipal(deps: ColumnasDePrincipalDeps) {
                 "" in sesiones() &&
                 projectList().every((p) => p.id in sesiones())
               }
-              viewKey={sidebarViewKey(workspaceActivo())}
+              viewKey={sidebarViewKey(sidebarViewWorkspace())}
               workspace={workspaceActivo()}
+              cachedTasks={enCache()}
               onHablarCon={hablarConEncargado}
               onAgentProfile={openAgentProfile}
               onBringHere={(p, id) => void abrirTraer(p, id)}
@@ -328,6 +337,8 @@ export function createColumnasDePrincipal(deps: ColumnasDePrincipalDeps) {
                 usage={consumo}
                 agent={agent()}
                 agents={agents()}
+                workspace={sidebarViewWorkspace()}
+                activeWorkspace={workspaceActivo()}
                 onManage={() => setSettings("proveedores-ia")}
               />
             </Show>

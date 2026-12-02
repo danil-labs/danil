@@ -172,13 +172,15 @@ function BillingPage(props: { options: WebSessionDeployment }) {
   createEffect(() => {
     const current = ready();
     const id = personal()?.id;
-    if (!current || current.busy || current.active || requested() || !id || attemptedPersonal() === id) return;
+    // Al volver de Stripe o al retomar un alta, la organización es la pagada: elegir la personal le quitaría la sesión.
+    if (returning || resuming || !current || current.busy || current.active || requested() || !id || attemptedPersonal() === id) return;
     setAttemptedPersonal(id);
     void selection.choose(id);
   });
   async function select(id: string) {
     if (ready()?.active !== id) await selection.choose(id);
     if (ready()?.active !== id) throw new Error("billing_selection_pending");
+    // `choose` ya agrega la organización elegida a la lista; releer queda solo de respaldo.
     if (!active()) await selection.load();
   }
   return <Show when={!(expired() || authOrg() || returnError)} fallback={
@@ -203,7 +205,7 @@ function BillingPage(props: { options: WebSessionDeployment }) {
                     const naming = organizationNamingPending(info().checkoutId) || provisionalName(info().organizationId);
                     return <PlanWelcome organizationId={info().organizationId} plan={info().plan ?? (naming ? "team" : undefined)}
                       needsName={naming} api={welcomeApi} app={home} desk={fromDesk}
-                      onNamed={() => { settleOrganizationNaming(info().checkoutId); void selection.load(); }}
+                      onNamed={name => { settleOrganizationNaming(info().checkoutId); selection.rename(info().organizationId, name); }}
                       onLeave={() => { settleOrganizationNaming(info().checkoutId); sessionStorage.removeItem(BILLING_RETURN_KEY); }} />;
                   }} />
               </section>}>
@@ -211,10 +213,10 @@ function BillingPage(props: { options: WebSessionDeployment }) {
               <Show when={current().busy && !creating && !resumeTarget()}><BillingLoading /></Show>
               <Show when={resumeTarget()}>
                 <section class="mx-auto grid w-full max-w-xl gap-4 sm:my-10">
-                  {/* Por id: recargar la selección tras nombrarla no debe reiniciar la bienvenida. */}
+                  {/* Por id: renombrar la organización en la selección no debe reiniciar la bienvenida. */}
                   <Show when={resumed()?.id} keyed fallback={<Show when={!current().error}><BillingLoading /></Show>}>{id =>
                     <PlanWelcome organizationId={id} plan={resumed()?.plan} needsName={welcomeStep === "name" || provisionalName(id)}
-                      api={welcomeApi} app={home} desk={fromDesk} onNamed={() => void selection.load()} />
+                      api={welcomeApi} app={home} desk={fromDesk} onNamed={name => selection.rename(id, name)} />
                   }</Show>
                 </section>
               </Show>

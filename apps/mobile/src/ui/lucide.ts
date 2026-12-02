@@ -15,6 +15,7 @@ export type LucideShape =
 
 export const ICONS = {
   "user-check": [{"kind": "path", "d": "m16 11 2 2 4-4"}, {"kind": "path", "d": "M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"}, {"kind": "circle", "cx": 9.0, "cy": 7.0, "r": 4.0}],
+  "message-square": [{"kind": "path", "d": "M22 17a2 2 0 0 1-2 2H6.828a2 2 0 0 0-1.414.586l-2.202 2.202A.71.71 0 0 1 2 21.286V5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2z"}],
   "message-square-warning": [{"kind": "path", "d": "M22 17a2 2 0 0 1-2 2H6.828a2 2 0 0 0-1.414.586l-2.202 2.202A.71.71 0 0 1 2 21.286V5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2z"}, {"kind": "path", "d": "M12 15h.01"}, {"kind": "path", "d": "M12 7v4"}],
   "circle-check": [{"kind": "circle", "cx": 12.0, "cy": 12.0, "r": 10.0}, {"kind": "path", "d": "m9 12 2 2 4-4"}],
   "circle-x": [{"kind": "circle", "cx": 12.0, "cy": 12.0, "r": 10.0}, {"kind": "path", "d": "m15 9-6 6"}, {"kind": "path", "d": "m9 9 6 6"}],
@@ -68,6 +69,7 @@ export const ICONS = {
   "user-round": [{"kind": "circle", "cx": 12.0, "cy": 8.0, "r": 5.0}, {"kind": "path", "d": "M20 21a8 8 0 0 0-16 0"}],
   "rocket": [{"kind":"path","d":"M12 15v5s3.03-.55 4-2c1.08-1.62 0-5 0-5"},{"kind":"path","d":"M4.5 16.5c-1.5 1.26-2 5-2 5s3.74-.5 5-2c.71-.84.7-2.13-.09-2.91a2.18 2.18 0 0 0-2.91-.09"},{"kind":"path","d":"M9 12a22 22 0 0 1 2-3.95A12.88 12.88 0 0 1 22 2c0 2.72-.78 7.5-6 11a22.4 22.4 0 0 1-4 2z"},{"kind":"path","d":"M9 12H4s.55-3.03 2-4c1.62-1.08 5 .05 5 .05"}],
   "ellipsis": [{"kind":"circle","cx":5,"cy":12,"r":1},{"kind":"circle","cx":12,"cy":12,"r":1},{"kind":"circle","cx":19,"cy":12,"r":1}],
+  "ellipsis-vertical": [{"kind":"circle","cx":12,"cy":12,"r":1},{"kind":"circle","cx":12,"cy":5,"r":1},{"kind":"circle","cx":12,"cy":19,"r":1}],
   "file-pen-line": [{"kind":"path","d":"M14.364 13.634a2 2 0 0 0-.506.854l-.837 2.87a.5.5 0 0 0 .62.62l2.87-.837a2 2 0 0 0 .854-.506l4.013-4.009a1 1 0 0 0-3.004-3.004z"},{"kind":"path","d":"M14.487 7.858A1 1 0 0 1 14 7V2"},{"kind":"path","d":"M20 19.645V20a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l2.516 2.516"},{"kind":"path","d":"M8 18h1"}],
   "square-terminal": [{"kind":"path","d":"m7 11 2-2-2-2"},{"kind":"path","d":"M11 13h4"},{"kind":"rect","width":18,"height":18,"x":3,"y":3,"rx":2,"ry":2}],
   "globe": [{"kind":"circle","cx":12,"cy":12,"r":10},{"kind":"path","d":"M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"},{"kind":"path","d":"M2 12h20"}],

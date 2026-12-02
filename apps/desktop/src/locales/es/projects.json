@@ -214,7 +214,7 @@
   "projects.new.placeholder": "Revamp de scoring",
   "projects.picker.label": "Proyecto",
   "projects.picker.no_match": "Ninguna se llama así.",
-  "projects.picker.none": "Sin proyecto",
+  "projects.picker.none": "Chat",
   "projects.picker.search": "Buscar proyecto",
   "projects.picker.source_missing": "{name} · no está",
   "projects.sessions.actions": "Acciones",

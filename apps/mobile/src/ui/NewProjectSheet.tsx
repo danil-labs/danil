@@ -15,9 +15,15 @@ import {
 import { useEffect, useMemo, useState } from "react";
 import { Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 import { failureText, type Folder } from "../lib/engine";
-import { t } from "../lib/i18n";
+import type { Host } from "../lib/hosts";
+import { t, w } from "../lib/i18n";
 import { resizeProjectIconImage } from "../lib/projectImage";
-import type { CreateWorkspaceProjectInput, WorkspaceProject } from "../lib/workspaceProjects";
+import {
+  foldersForProjectHost,
+  resolveInitialProjectHostId,
+  type CreateWorkspaceProjectInput,
+  type WorkspaceProject,
+} from "../lib/workspaceProjects";
 import { FolderIcon } from "./FolderIcon";
 import { Icon } from "./Icon";
 import { ProjectBadge } from "./ProjectBadge";
@@ -32,6 +38,8 @@ import { useTheme } from "./theme";
 export function NewProjectSheet({
   visible,
   folders,
+  hosts = [],
+  defaultHostId = null,
   project,
   onClose,
   onSave,
@@ -40,6 +48,10 @@ export function NewProjectSheet({
 }: {
   visible: boolean;
   folders: readonly Folder[];
+  /** Available target machines (cloud VM or local/paired computer) for the current workspace. */
+  hosts?: readonly Pick<Host, "id" | "label" | "power" | "managed">[];
+  /** Preferred/current host id when creating a new Project. */
+  defaultHostId?: string | null;
   /** Cuando viene definido, el sheet opera en modo edición precargado con este Proyecto. */
   project?: WorkspaceProject | null;
   onClose: () => void;
@@ -52,6 +64,8 @@ export function NewProjectSheet({
   const [icon, setIcon] = useState<ProjectIconId>(DEFAULT_PROJECT_ICON);
   const [color, setColor] = useState<string>(DEFAULT_PROJECT_COLOR);
   const [iconImage, setIconImage] = useState<string | null>(null);
+  const [selectedHostId, setSelectedHostId] = useState<string | null>(null);
+  const [hostTouched, setHostTouched] = useState(false);
   const [selectedFolders, setSelectedFolders] = useState<string[]>([]);
   const [folderQuery, setFolderQuery] = useState("");
   const [busy, setBusy] = useState(false);
@@ -65,14 +79,29 @@ export function NewProjectSheet({
     setIcon(normalizeProjectIcon(project?.icon));
     setColor(normalizeProjectColor(project?.color));
     setIconImage(normalizeProjectIconImage(project?.iconImage));
+    setSelectedHostId(null);
+    setHostTouched(false);
     setSelectedFolders(project?.folderIds ? [...project.folderIds] : []);
     setFolderQuery("");
     setError(null);
   }, [visible, project]);
 
+  const activeHostId = useMemo(
+    () =>
+      hostTouched
+        ? selectedHostId
+        : (selectedHostId ?? resolveInitialProjectHostId(hosts, project?.machineId, defaultHostId)),
+    [hostTouched, selectedHostId, hosts, project?.machineId, defaultHostId],
+  );
+
+  const scopedFolders = useMemo(
+    () => foldersForProjectHost(folders, activeHostId, selectedFolders),
+    [folders, activeHostId, selectedFolders],
+  );
+
   const filteredFolders = useMemo(
-    () => filterFoldersByQuery(folders, folderQuery),
-    [folders, folderQuery],
+    () => filterFoldersByQuery(scopedFolders, folderQuery),
+    [scopedFolders, folderQuery],
   );
 
   const toggle = (list: string[], value: string) =>
@@ -112,6 +141,7 @@ export function NewProjectSheet({
       color,
       iconImage,
       folderIds: selectedFolders,
+      ...(activeHostId ? { machineId: activeHostId } : {}),
     };
     try {
       const saved = onSave
@@ -268,8 +298,73 @@ export function NewProjectSheet({
           </View>
         </View>
 
+        {/* Target machine selector (cloud VM or local/paired computer) */}
+        {hosts.length > 0 ? (
+          <View style={styles.field} testID="new-project-machines">
+            <Text style={[styles.label, { color: theme.textMuted }]}>{w("shell.machines.label")}</Text>
+            <View style={styles.hostRow}>
+              {hosts.map((h) => {
+                const selected = h.id === activeHostId;
+                const online = h.power() === "on";
+                return (
+                  <Pressable
+                    key={h.id}
+                    testID={`new-project-machine-${h.id}`}
+                    accessibilityRole="button"
+                    accessibilityState={{ selected }}
+                    disabled={busy}
+                    onPress={() => {
+                      setHostTouched(true);
+                      setSelectedHostId(h.id);
+                    }}
+                    style={({ pressed }) => [
+                      styles.hostChip,
+                      {
+                        borderColor: selected ? theme.primary : theme.border,
+                        backgroundColor: selected
+                          ? theme.primary
+                          : pressed
+                            ? theme.muted
+                            : theme.bg,
+                      },
+                    ]}
+                  >
+                    <Icon
+                      name={h.managed ? "server" : "laptop"}
+                      size={13}
+                      color={selected ? theme.onPrimary : theme.textMuted}
+                    />
+                    <View
+                      style={[
+                        styles.hostDot,
+                        {
+                          backgroundColor: online
+                            ? theme.success
+                            : selected
+                              ? theme.onPrimary
+                              : theme.textMuted,
+                          opacity: online ? 1 : 0.45,
+                        },
+                      ]}
+                    />
+                    <Text
+                      numberOfLines={1}
+                      style={[
+                        styles.hostChipText,
+                        { color: selected ? theme.onPrimary : theme.text },
+                      ]}
+                    >
+                      {h.label}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+          </View>
+        ) : null}
+
         {/* Searchable Repo / Folder checklist */}
-        {folders.length > 0 ? (
+        {scopedFolders.length > 0 ? (
           <View style={styles.field} testID="new-project-folders">
             <Text style={[styles.label, { color: theme.textMuted }]}>{t("projects.folders")}</Text>
             <View
@@ -458,6 +553,31 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     alignItems: "center",
     justifyContent: "center",
+  },
+  hostRow: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 8,
+  },
+  hostChip: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    paddingHorizontal: 10,
+    minHeight: 34,
+    maxWidth: "100%",
+    borderRadius: 999,
+    borderWidth: StyleSheet.hairlineWidth,
+  },
+  hostDot: {
+    width: 7,
+    height: 7,
+    borderRadius: 999,
+  },
+  hostChipText: {
+    fontSize: TEXT.ui,
+    fontWeight: "500",
+    flexShrink: 1,
   },
   searchWrap: {
     flexDirection: "row",

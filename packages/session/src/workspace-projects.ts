@@ -1,6 +1,7 @@
 import type { EdgeTransport } from "../../platform-client/src/edge.ts";
 import { workspacesPagePath } from "../../platform-client/src/workspaces.ts";
 import {
+  normalizeTaskRef,
   parseWorkspaceProject,
   parseWorkspaceProjectsSnapshot,
   workspaceProjectCreatePayload,
@@ -30,9 +31,15 @@ function relativeV1Path(path: string): string {
   return path.startsWith("/v1/") ? path.slice(4) : path.replace(/^\/+/, "");
 }
 
+export type WebEdgeWorkspaceProjectsOptions = {
+  accountOf?: (context: string, workspace: string) => string | null;
+  waitCatalog?: () => Promise<unknown>;
+};
+
 export function webEdgeWorkspaceProjects(
   transport: EdgeTransport,
   resolveContext: () => string | null,
+  options?: WebEdgeWorkspaceProjectsOptions,
 ): WorkspaceProjectsSource {
   const catalogs = new Map<string, Promise<Map<string, string> | null>>();
 
@@ -68,6 +75,13 @@ export function webEdgeWorkspaceProjects(
     const ctx = context ?? resolveContext();
     if (!ctx || !workspace) return null;
     if (/^[1-9][0-9]{0,18}$/.test(workspace)) return { ctx, accountId: workspace };
+    const known = options?.accountOf?.(ctx, workspace);
+    if (known) return { ctx, accountId: known };
+    if (options?.waitCatalog) {
+      await options.waitCatalog().catch(() => {});
+      const afterWait = options.accountOf?.(ctx, workspace);
+      if (afterWait) return { ctx, accountId: afterWait };
+    }
     const map = await listContext(ctx);
     const accountId = map?.get(workspace);
     return accountId ? { ctx, accountId } : null;
@@ -144,9 +158,10 @@ export function webEdgeWorkspaceProjects(
     },
     async assignTask(workspace, taskRef, projectId, context) {
       const target = await resolveAccountId(workspace, context);
-      if (!target || !taskRef) return false;
+      const ref = normalizeTaskRef(taskRef);
+      if (!target || !ref) return false;
       try {
-        await transport.mutation(`workspaces/${target.accountId}/projects/tasks/${encodeURIComponent(taskRef)}`, {
+        await transport.mutation(`workspaces/${target.accountId}/projects/tasks/${encodeURIComponent(ref)}`, {
           method: "PUT",
           headers: {
             "X-Danil-Session": target.ctx,
@@ -282,12 +297,13 @@ export function deskEdgeWorkspaceProjects(
     },
     async assignTask(workspace, taskRef, projectId, context) {
       const target = await resolveAccountId(workspace, context);
-      if (!target || !taskRef) return false;
+      const ref = normalizeTaskRef(taskRef);
+      if (!target || !ref) return false;
       try {
         const reply = await send(
           target.ctx,
           "PUT",
-          `/v1/workspaces/${target.accountId}/projects/tasks/${encodeURIComponent(taskRef)}`,
+          `/v1/workspaces/${target.accountId}/projects/tasks/${encodeURIComponent(ref)}`,
           { project_id: projectId },
         );
         return reply.status >= 200 && reply.status < 300;

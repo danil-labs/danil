@@ -1,6 +1,5 @@
 import { TEXT } from "@terminus/design";
 import {
-  DEFAULT_SIDEBAR_VIEW,
   applySidebarView,
   dockStatusText,
   groupKey,
@@ -109,7 +108,7 @@ export function MobileDrawer({
   const { email, name } = useAccount();
   const customization = useCustomization();
   const inbox = useInbox();
-  const { attention, hosts, hostOf, preferred } = useMachines();
+  const { attention, hosts, hostOf, preferred, rememberMachine } = useMachines();
   const { current, snapshot, view, projects, createProject, updateProject, archiveProject, hostsOfCurrent, reload } = useWorkspaces();
 
   const [mounted, setMounted] = useState(visible);
@@ -163,8 +162,6 @@ export function MobileDrawer({
   const tasks = useMemo(() => standaloneTasks(allFamilyTasks, projects), [allFamilyTasks, projects]);
 
   const cleanView = useMemo(() => sanitizeTasksView(view), [view]);
-  const filterActive =
-    cleanView.group !== DEFAULT_SIDEBAR_VIEW.group || cleanView.sort !== DEFAULT_SIDEBAR_VIEW.sort;
 
   const taskGroups = useMemo(() => {
     const live = new Set<string>();
@@ -674,7 +671,7 @@ export function MobileDrawer({
                                 }}
                                 style={styles.projectRowMenuBtn}
                               >
-                                <Icon name="ellipsis" size={16} color={theme.textMuted} />
+                                <Icon name="ellipsis-vertical" size={16} color={theme.textMuted} />
                               </Tap>
                             </View>
                           );
@@ -717,19 +714,13 @@ export function MobileDrawer({
                           onClose();
                           router.push("/filter");
                         }}
-                        style={[
-                          styles.smallAction,
-                          filterActive ? { backgroundColor: theme.muted } : null,
-                        ]}
+                        style={styles.smallAction}
                       >
                         <Icon
                           name="sliders-horizontal"
                           size={15}
-                          color={filterActive ? theme.text : theme.textMuted}
+                          color={theme.textMuted}
                         />
-                        {filterActive ? (
-                          <View style={[styles.filterDot, { backgroundColor: theme.primary }]} />
-                        ) : null}
                       </Tap>
                       <Tap
                         testID="drawer-tasks-add"
@@ -861,16 +852,20 @@ export function MobileDrawer({
 
       <NewProjectSheet
         visible={activeSheet === "new-project" || Boolean(editingProject)}
-        folders={folders}
+        folders={snapshot?.folders ?? []}
+        hosts={hostsOfCurrent}
+        defaultHostId={preferredHost?.id ?? null}
         project={editingProject}
         onClose={() => {
           setActiveSheet(null);
           setEditingProject(null);
         }}
-        onSave={(input, projectId) =>
-          projectId ? updateProject(projectId, input) : createProject(input)
-        }
+        onSave={async (input, projectId) => {
+          if (input.machineId) rememberMachine(input.machineId);
+          return projectId ? updateProject(projectId, input) : createProject(input);
+        }}
         onCreated={(project) => {
+          if (project.machineId) rememberMachine(project.machineId);
           if (current) {
             router.push({ pathname: "/project/[workspace]/[id]", params: { workspace: current.id, id: project.id } });
           }
@@ -1027,14 +1022,6 @@ const styles = StyleSheet.create({
     borderRadius: 8,
     alignItems: "center",
     justifyContent: "center",
-  },
-  filterDot: {
-    position: "absolute",
-    top: 4,
-    right: 4,
-    width: 6,
-    height: 6,
-    borderRadius: 3,
   },
   avatarCluster: {
     flexDirection: "row",

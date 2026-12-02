@@ -99,7 +99,7 @@ export function createFilaDelRiel(props: SessionsProps, state: SessionsState) {
               tarjeta
               provisional={esProvisional(r.s.id)} archivada={!!r.s.archived} />
           </span>
-          <Show when={r.conMenu}><span data-session-actions class={cn("absolute inset-y-0 left-1/2 z-10 hidden w-[22px] -translate-x-1/2 items-center justify-center group-hover/session:inline-flex group-focus-within/session:inline-flex", abierto() && "inline-flex")} data-abierto={abierto() ? "true" : undefined}>{r.menu()}</span></Show>
+          <Show when={r.conMenu}><span data-session-actions class={cn("absolute inset-y-0 left-1/2 z-10 inline-flex w-[22px] -translate-x-1/2 items-center justify-center opacity-0 group-hover/session:opacity-100 group-focus-within/session:opacity-100", abierto() && "opacity-100")} data-abierto={abierto() ? "true" : undefined}>{r.menu()}</span></Show>
         </div>
         <span data-session-time class="task-card-time text-[0.71875rem] tabular-nums">{shortTaskTime(cuando())}</span>
       </div>

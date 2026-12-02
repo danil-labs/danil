@@ -2,6 +2,7 @@ import { aplicarLenguaDeWorkspace, t } from "../../../ui/src/lib/i18n";
 import { type InternalTaskLink } from "../../../ui/src/lib/chat/links";
 import { listen } from "../../../host/src/serviceEvents.ts";
 import { type ActiveViewStore } from "../../../ui/src/lib/activeView.ts";
+import { type TaskFiles } from "../../../ui/src/lib/taskFiles.ts";
 import { type UsageRecord, ventanaDe } from "../../../ui/src/lib/usage";
 import { type Ventana } from "../../../ui/src/lib/usage.ts";
 import { callShellEngine } from "../../../session/src/shell-queries.ts";
@@ -29,6 +30,7 @@ export type ServiceListenersDeps = {
   agent: Accessor<string>;
   alEventoDeChat: ReturnType<typeof T_createChatEvents>["alEventoDeChat"];
   aplicar: (a: Startup) => Promise<void>;
+  archivosDeTarea: TaskFiles;
   carpetasDeTarea: (session: string, project?: string | null) => string[];
   composer: ReturnType<typeof T_createDeskStrip>["composer"];
   esDeLaAbierta: (session: string) => boolean;
@@ -37,6 +39,7 @@ export type ServiceListenersDeps = {
   grupos: Accessor<string[]>;
   input: () => string;
   leerTarea: (project: string, id: string, before?: number | null | undefined) => Promise<Session>;
+  llaveDeBorrador: (project: string) => string;
   loadResult: (id: string, session: Session, clear: boolean, generation: number) => void;
   project: Accessor<string>;
   projectCatalog: ReturnType<typeof T_createWorkspaceSession>["projectCatalog"];
@@ -60,7 +63,7 @@ export type ServiceListenersDeps = {
 
 /** Movido tal cual de packages/shell/src/app/App.tsx (líneas 484–718, tarea 2.5). Lo que usaba del cuerpo de App llega por `deps`. */
 export function createServiceListeners(deps: ServiceListenersDeps) {
-  const { activeView, agent, alEventoDeChat, aplicar, carpetasDeTarea, composer, esDeLaAbierta, esDelWorkspaceAbierto, filaDe, grupos, input, leerTarea, loadResult, project, projectCatalog, reconcileSoon, refreshSessions, refreshSessionsOnEvent, refreshTaskCandidates, releerTrasHueco, sessionId, setCuentasTocadas, setError, setProjectReadError, setStartupReadError, setVentana, threads, vivas, workspaceActivo, workspaceContext } = deps;
+  const { activeView, agent, alEventoDeChat, aplicar, archivosDeTarea, carpetasDeTarea, composer, esDeLaAbierta, esDelWorkspaceAbierto, filaDe, grupos, input, leerTarea, llaveDeBorrador, loadResult, project, projectCatalog, reconcileSoon, refreshSessions, refreshSessionsOnEvent, refreshTaskCandidates, releerTrasHueco, sessionId, setCuentasTocadas, setError, setProjectReadError, setStartupReadError, setVentana, threads, vivas, workspaceActivo, workspaceContext } = deps;
   const abrirEnlace: ServiceListenersDeps["abrirEnlace"] = (...a: Parameters<ServiceListenersDeps["abrirEnlace"]>) => deps.abrirEnlace(...a);
   const abrirRuta: ServiceListenersDeps["abrirRuta"] = (...a: Parameters<ServiceListenersDeps["abrirRuta"]>) => deps.abrirRuta(...a);
   const abrirSesion: ServiceListenersDeps["abrirSesion"] = (...a: Parameters<ServiceListenersDeps["abrirSesion"]>) => deps.abrirSesion(...a);
@@ -128,8 +131,15 @@ export function createServiceListeners(deps: ServiceListenersDeps) {
     });
     onCleanup(() => void cuentaEv.then((f) => f()));
     onCleanup(mountLoopbackLoginBridge());
-    // Un `localhost` del chat de una tarea en otra máquina sale por su túnel (`port_tunnel_v1`).
-    onCleanup(mountChatTunnels(sessionId));
+    // Un `localhost` o `danil://preview` del chat se abre en el panel de archivos o por túnel (`port_tunnel_v1`).
+    onCleanup(
+      mountChatTunnels({
+        sessionId,
+        workspaceActivo,
+        archivosDeTarea,
+        panelKeyForSession: () => sessionId() ?? (project() ? llaveDeBorrador(project()) : null),
+      }),
+    );
 
     // La otra ventana escribió en esta carpeta de datos: hay que releer,
     // igual que el `done` de un turno propio, con dos diferencias. Rust

@@ -26,6 +26,11 @@ export function aplicarEscala() {
   fijar(PASOS.includes(escala() as (typeof PASOS)[number]) ? escala() : 1);
 }
 
+/** Resets root `--escala-ui` to 1 in web so stale Desk UI scales are never applied in the browser. */
+export function restablecerEscala() {
+  document.documentElement.style.setProperty("--escala-ui", "1");
+}
+
 function mover(pasos: number) {
   const guardada = PASOS.indexOf(escala() as (typeof PASOS)[number]);
   // Una escala fuera de la lista arranca desde el 100 %: `indexOf` da -1 y

@@ -29,5 +29,8 @@
   "markdown.link.failed.unavailable": "Danil can't open links to this machine yet. Try again in a moment.",
   "markdown.link.failed.not_listening": "Nothing is listening on port {port} on {machine}. Ask the agent to start it again.",
   "markdown.link.failed.forbidden": "Port {port} isn't one of this task's ports, so Danil doesn't share it.",
-  "markdown.link.failed.unknown": "Couldn't reach port {port} on {machine}."
+  "markdown.link.failed.unknown": "Couldn't reach port {port} on {machine}.",
+  "markdown.preview.keyword": "here",
+  "markdown.preview.title": "Open preview (port {port})",
+  "markdown.preview.options": "More preview options"
 }

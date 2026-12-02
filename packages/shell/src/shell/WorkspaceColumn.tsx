@@ -26,6 +26,7 @@ export { AttentionBadge } from "./WorkspaceMarks";
 import { organizationStartTarget, resolveStartupWorkspace } from "./organization-start-target";
 import { readLastWorkspace, writeLastLoginOrg, writeLastWorkspace } from "../../../session/src/last-workspace";
 import { isRailGroupPending, readBootWorkspaceGroups, writeBootWorkspaceGroups } from "../../../session/src/rail-boot-hints";
+import { preloadOrganizationLogos } from "./organization-logo";
 import { displayWorkspaceContext } from "../../../session/src/workspace-context";
 import ProfileMenu from "./ProfileMenu";
 import { SessionWorkspaceRows } from "./SessionWorkspaceRows";
@@ -220,12 +221,32 @@ export default function WorkspaceColumn(props: {
 
   const savedWorkspaceGroups = readBootWorkspaceGroups();
   const [railBootSettled, setRailBootSettled] = createSignal(savedWorkspaceGroups.length === 0);
-  const railPending = () => {
+  const [railLogosReady, setRailLogosReady] = createSignal(savedWorkspaceGroups.length === 0);
+  let logoPreloadStarted = false;
+  const railGroupsPending = () => {
     const g = sessions.groups();
     if (g === null || g === undefined) return true;
     if (g.some(isRailGroupPending)) return true;
     return visibles().length === 0 && ws.cargando();
   };
+  createEffect(() => {
+    if (railBootSettled() || logoPreloadStarted || railGroupsPending()) return;
+    logoPreloadStarted = true;
+    const g = sessions.groups() ?? [];
+    const open = ws.activo();
+    const ctx = activeCtx();
+    const tiles: { context: string; id: string; logo: string | null }[] = [];
+    for (const group of g) {
+      for (const row of group.available ?? []) {
+        if (isHidden(row.id, group.context_id)) continue;
+        if (group.added?.has(row.id) || (open === row.id && ctx === group.context_id)) {
+          tiles.push({ context: group.context_id, id: row.id, logo: row.logo ?? null });
+        }
+      }
+    }
+    void preloadOrganizationLogos(tiles).finally(() => setRailLogosReady(true));
+  });
+  const railPending = () => railGroupsPending() || !railLogosReady();
   createEffect(() => {
     if (!railBootSettled() && !railPending()) {
       setRailBootSettled(true);

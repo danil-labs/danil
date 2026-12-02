@@ -87,7 +87,7 @@ export const en: Record<WordKey, Word> = {
   "projects.kn.clean": "No changes",
   "projects.kn.draft": "Unsaved draft",
   "projects.kn.saved": "Saved to the folder",
-  "shell.sidebar.view.no_folder": "No folder",
+  "shell.sidebar.view.no_folder": "Chat",
   "shell.sidebar.view.no_agent": "No Danil Bot",
   "shell.sidebar.view.no_provider": "No AI provider",
   "shell.sidebar.view.this_machine": "This machine",

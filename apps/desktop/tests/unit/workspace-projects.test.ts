@@ -1,21 +1,45 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
+import {
+  isWorkspaceProjectMissingError,
+  sendMessageWithWorkspaceProject,
+} from "../../../../packages/features/chat/src/queries/send-workspace-project.ts";
+import {
+  ensureWorkspaceProjectOnMachine,
+  resolveOnlineWorkspaceProjectsMachine,
+  syncWorkspaceProjectDeleteOnMachine,
+  syncWorkspaceProjectUpdateOnMachine,
+} from "../../../../packages/features/projects/src/queries/workspaceProjectsEngine.ts";
+import { createWorkspaceProjectsStore } from "../../../../packages/features/projects/src/queries/workspaceProjectsStore.ts";
+import { reconcileLocalProjectsWithRemote } from "../../../../packages/features/projects/src/queries/workspaceProjectsSync.ts";
+import { readBootProjectsCount, writeBootProjectsCount } from "../../../../packages/session/src/rail-boot-hints.ts";
 import {
   bareTaskRef,
   filterStandaloneSessions,
   isProjectOwnedTask,
+  isValidWorkspaceProjectId,
   mergeWorkspaceProjects,
+  normalizeTaskRef,
+  parseWorkspaceProject,
   parseWorkspaceProjects,
   parseWorkspaceProjectsSnapshot,
   projectTargetFolder,
+  workspaceProjectCreatePayload,
   workspaceProjectPath,
+  workspaceProjectUpdatePayload,
   workspaceProjectsPath,
+  workspaceProjectsStorageKey,
 } from "../../../../packages/platform-client/src/workspace-projects.ts";
 import {
   deskEdgeWorkspaceProjects,
   webEdgeWorkspaceProjects,
 } from "../../../../packages/session/src/workspace-projects.ts";
 import { createWorkspaceProjectsActions } from "../../../../packages/shell/src/app/workspace-projects-actions.ts";
+import {
+  resolveInitialProjectMachineId,
+  selectableProjectMachines,
+} from "../../../../packages/shell/src/shell/project-machine.ts";
 import { createActiveView } from "../../../../packages/ui/src/lib/activeView.ts";
 import {
   base64DecodedBytes,
@@ -312,4 +336,811 @@ test("archiveWorkspaceProject removes the project and resets activeView cleanly 
   assert.deepEqual(attached, []);
   assert.equal(restored, 1);
   assert.equal(clearedQueue, 1);
+});
+
+test("ensureWorkspaceProjectOnMachine sends create_workspace_project with id to the exact target machine", async () => {
+  const calls: Array<{ command: string; args: unknown; options: unknown }> = [];
+  const invoke = (async (command: string, args?: unknown, options?: unknown) => {
+    calls.push({ command, args, options });
+    return { id: "prj_cloud_1", name: "Checkout" };
+  }) as never;
+
+  const wp = {
+    id: "prj_cloud_1",
+    name: "Checkout",
+    icon: "rocket" as const,
+    color: "#10B981",
+    iconImage: null,
+    folderIds: ["repo_a"],
+    taskIds: [],
+  };
+  const opts = { headers: { "x-terminus-machine": "vm_cloud_7" } };
+  const ok = await ensureWorkspaceProjectOnMachine(wp, opts, invoke);
+  assert.equal(ok, true);
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].command, "create_workspace_project");
+  assert.deepEqual(calls[0].args, {
+    id: "prj_cloud_1",
+    name: "Checkout",
+    folders: ["repo_a"],
+    icon: "rocket",
+    color: "#10B981",
+    iconImage: null,
+  });
+  assert.deepEqual(calls[0].options, opts);
+
+  // Older engine that silently ignores `id` and returns a different random id returns false.
+  const ignoredId = await ensureWorkspaceProjectOnMachine(
+    wp,
+    opts,
+    (async () => ({ id: "prj_random_other" })) as never,
+  );
+  assert.equal(ignoredId, false);
+
+  // Already-exists error is treated as materialized (`true`); unknown/unsupported error returns `false`.
+  assert.equal(
+    await ensureWorkspaceProjectOnMachine(
+      wp,
+      opts,
+      (async () => { throw new Error("already_exists"); }) as never,
+    ),
+    true,
+  );
+  assert.equal(
+    await ensureWorkspaceProjectOnMachine(
+      wp,
+      opts,
+      (async () => { throw new Error("unknown field `id`"); }) as never,
+    ),
+    false,
+  );
+});
+
+test("sendMessageWithWorkspaceProject materializes before send_message and falls back on older engines or missing project errors", async () => {
+  const wp = {
+    id: "prj_new_42",
+    name: "Payments",
+    icon: "layers" as const,
+    color: "#6366F1",
+    iconImage: null,
+    folderIds: ["repo_pay"],
+    taskIds: [],
+  };
+  const targetOptions = { headers: { "x-terminus-machine": "vm_cloud_9" } };
+
+  // 1) Happy path: materializes on the target machine BEFORE send_message, then sends with workspaceProjectId.
+  const order: Array<{ command: string; args: Record<string, unknown>; machine?: string }> = [];
+  const invokeHappy = (async (
+    command: string,
+    args?: Record<string, unknown>,
+    options?: { headers?: Record<string, string> },
+  ) => {
+    order.push({ command, args: args ?? {}, machine: options?.headers?.["x-terminus-machine"] });
+    if (command === "create_workspace_project") return { id: wp.id };
+    return "sess_ok_1";
+  }) as never;
+
+  const sid1 = await sendMessageWithWorkspaceProject({
+    args: { project: "repo_pay", prompt: "hello", clientMessageId: "cm_1" },
+    options: targetOptions,
+    workspaceProjectId: wp.id,
+    supportsWorkspaceProjects: true,
+    ensureWorkspaceProject: (_id, opts) => ensureWorkspaceProjectOnMachine(wp, opts, invokeHappy),
+    invoke: invokeHappy,
+  });
+  assert.equal(sid1, "sess_ok_1");
+  assert.deepEqual(
+    order.map((c) => [c.command, c.machine]),
+    [
+      ["create_workspace_project", "vm_cloud_9"],
+      ["send_message", "vm_cloud_9"],
+    ],
+  );
+  assert.equal(order[0].args.id, "prj_new_42");
+  assert.equal(order[1].args.workspaceProjectId, "prj_new_42");
+  assert.equal(order[1].args.workspace_project_id, "prj_new_42");
+
+  // 2) Older engine rejects create_workspace_project with explicit id -> falls back cleanly without workspaceProjectId.
+  const oldEngineCalls: Array<{ command: string; args: Record<string, unknown> }> = [];
+  const invokeOld = (async (command: string, args?: Record<string, unknown>) => {
+    oldEngineCalls.push({ command, args: args ?? {} });
+    if (command === "create_workspace_project") throw new Error("unknown field `id`");
+    return "sess_old_ok";
+  }) as never;
+
+  const sid2 = await sendMessageWithWorkspaceProject({
+    args: { project: "repo_pay", prompt: "hi", sources: ["src_1"], clientMessageId: "cm_2" },
+    options: targetOptions,
+    workspaceProjectId: wp.id,
+    supportsWorkspaceProjects: true,
+    ensureWorkspaceProject: (_id, opts) => ensureWorkspaceProjectOnMachine(wp, opts, invokeOld),
+    invoke: invokeOld,
+  });
+  assert.equal(sid2, "sess_old_ok");
+  assert.deepEqual(oldEngineCalls.map((c) => c.command), ["create_workspace_project", "send_message"]);
+  assert.equal("workspaceProjectId" in oldEngineCalls[1].args, false);
+  assert.equal("workspace_project_id" in oldEngineCalls[1].args, false);
+  assert.equal(oldEngineCalls[1].args.project, "repo_pay");
+  assert.deepEqual(oldEngineCalls[1].args.sources, ["src_1"]);
+
+  // 3) If send_message still rejects with workspace_projects.error.missing, automatically retries ONCE without workspaceProjectId.
+  const retryCalls: Array<Record<string, unknown>> = [];
+  let assigned: Array<{ projectId: string; sessionId: string }> = [];
+  const invokeRetry = (async (command: string, args?: Record<string, unknown>) => {
+    if (command === "create_workspace_project") return null;
+    retryCalls.push(args ?? {});
+    if (args?.workspaceProjectId) {
+      throw { what: { clave: "workspace_projects.error.missing" }, detail: "command_failed" };
+    }
+    return "sess_retried_ok";
+  }) as never;
+
+  const sid3 = await sendMessageWithWorkspaceProject({
+    args: { project: "repo_pay", prompt: "retry me", clientMessageId: "cm_3" },
+    options: targetOptions,
+    workspaceProjectId: wp.id,
+    supportsWorkspaceProjects: true,
+    ensureWorkspaceProject: (_id, opts) => ensureWorkspaceProjectOnMachine(wp, opts, invokeRetry),
+    invoke: invokeRetry,
+  });
+  assigned = [...assigned, { projectId: wp.id, sessionId: sid3 }];
+  assert.equal(sid3, "sess_retried_ok");
+  assert.equal(retryCalls.length, 2);
+  assert.equal(retryCalls[0].workspaceProjectId, "prj_new_42");
+  assert.equal("workspaceProjectId" in retryCalls[1], false);
+  assert.equal("workspace_project_id" in retryCalls[1], false);
+  assert.equal(retryCalls[1].clientMessageId, "cm_3");
+  assert.deepEqual(assigned, [{ projectId: "prj_new_42", sessionId: "sess_retried_ok" }]);
+
+  // 4) Unrelated errors are NOT swallowed or retried.
+  let unrelatedAttempts = 0;
+  await assert.rejects(
+    () =>
+      sendMessageWithWorkspaceProject({
+        args: { project: "repo_pay", prompt: "fail", clientMessageId: "cm_4" },
+        options: targetOptions,
+        workspaceProjectId: wp.id,
+        supportsWorkspaceProjects: true,
+        ensureWorkspaceProject: async () => true,
+        invoke: (async () => {
+          unrelatedAttempts += 1;
+          throw new Error("network_down");
+        }) as never,
+      }),
+    /network_down/,
+  );
+  assert.equal(unrelatedAttempts, 1);
+
+  // Error classifier handles raw strings, Errors, Failure envelopes, and nested detail.
+  assert.equal(isWorkspaceProjectMissingError("workspace_projects.error.missing"), true);
+  assert.equal(isWorkspaceProjectMissingError(new Error("workspace_projects.error.archived")), true);
+  assert.equal(
+    isWorkspaceProjectMissingError({ detail: { what: { clave: "workspace_projects.error.missing" } } }),
+    true,
+  );
+  assert.equal(isWorkspaceProjectMissingError(new Error("history.error.busy")), false);
+});
+
+test("workspaceProjectsStore best-effort syncs create, update, and archive to online workspace_projects_v1 machine without breaking CRUD", async () => {
+  const { createRoot } = await import("solid-js");
+  const engineCalls: Array<{ command: string; args: Record<string, unknown>; machine?: string }> = [];
+  const invokeEngine = (async (
+    command: string,
+    args?: Record<string, unknown>,
+    options?: { headers?: Record<string, string> },
+  ) => {
+    engineCalls.push({ command, args: args ?? {}, machine: options?.headers?.["x-terminus-machine"] });
+    if (command === "delete_workspace_project") throw new Error("unsupported");
+    return { id: args?.id };
+  }) as never;
+
+  const onlineOptions = resolveOnlineWorkspaceProjectsMachine(
+    [
+      { id: "vm_off", local: false, active: false, on: false, features: ["workspace_projects_v1"] },
+      { id: "vm_live", local: false, active: true, on: true, features: ["workspace_projects_v1"] },
+    ],
+    "vm_live",
+  );
+  assert.deepEqual(onlineOptions, { headers: { "x-terminus-machine": "vm_live" } });
+  assert.equal(
+    resolveOnlineWorkspaceProjectsMachine(
+      [{ id: "vm_off", local: false, active: true, on: false, features: ["workspace_projects_v1"] }],
+      "vm_off",
+    ),
+    null,
+  );
+
+  await createRoot(async (dispose) => {
+    try {
+      const store = createWorkspaceProjectsStore({
+        workspaceId: () => "ws_sync_1",
+        accountWorkspaceId: () => null,
+        targetMachineOptions: () => onlineOptions,
+        invokeEngine,
+      });
+      const created = await store.createProject({ name: "Core", folderIds: ["f1"], icon: "rocket", color: "#10B981" });
+      await store.updateProject(created.id, { name: "Core v2", folderIds: ["f1", "f2"] });
+      const archived = await store.archiveProject(created.id);
+      assert.equal(archived, true);
+      await Promise.resolve();
+      assert.deepEqual(
+        engineCalls.map((c) => [c.command, c.machine]),
+        [
+          ["create_workspace_project", "vm_live"],
+          ["update_workspace_project", "vm_live"],
+          ["delete_workspace_project", "vm_live"],
+        ],
+      );
+      assert.equal(engineCalls[0].args.id, created.id);
+      assert.equal(engineCalls[1].args.name, "Core v2");
+      assert.equal(engineCalls[2].args.id, created.id);
+    } finally {
+      dispose();
+    }
+  });
+
+  // Update fallback: if update_workspace_project reports missing, materializes via create_workspace_project.
+  const updateFallbackCalls: string[] = [];
+  const okFallback = await syncWorkspaceProjectUpdateOnMachine(
+    { id: "prj_u1", name: "Sync", icon: "layers", color: "#6366F1", iconImage: null, folderIds: [] },
+    onlineOptions ?? undefined,
+    (async (command: string) => {
+      updateFallbackCalls.push(command);
+      if (command === "update_workspace_project") throw new Error("workspace_projects.error.missing");
+      return { id: "prj_u1" };
+    }) as never,
+  );
+  assert.equal(okFallback, true);
+  assert.deepEqual(updateFallbackCalls, ["update_workspace_project", "create_workspace_project"]);
+
+  assert.equal(
+    await syncWorkspaceProjectDeleteOnMachine(
+      "prj_u1",
+      onlineOptions ?? undefined,
+      (async () => { throw new Error("offline"); }) as never,
+    ),
+    false,
+  );
+});
+
+test("workspace_projects locale files define friendly en and es messages for engine errors", () => {
+  for (const lang of ["en", "es"]) {
+    const raw = JSON.parse(
+      readFileSync(new URL(`../../src/locales/${lang}/workspace_projects.json`, import.meta.url), "utf8"),
+    ) as Record<string, string>;
+    for (const key of [
+      "workspace_projects.error.missing",
+      "workspace_projects.error.archived",
+      "workspace_projects.error.invalid_name",
+    ]) {
+      assert.equal(typeof raw[key], "string", `${lang}: ${key}`);
+      assert.ok(raw[key].trim().length > 0, `${lang}: ${key} non-empty`);
+    }
+  }
+});
+
+test("machineId persists in parseWorkspaceProjects and mergeWorkspaceProjects even when remote omits it", () => {
+  const parsed = parseWorkspaceProjects({
+    projects: [
+      { id: "p1", name: "Cloud API", machine_id: "vm_cloud_1", folderIds: ["f1"] },
+      { id: "p2", name: "Local App", machineId: "mac_local", folderIds: [] },
+    ],
+  });
+  assert.equal(parsed?.[0]?.machineId, "vm_cloud_1");
+  assert.equal(parsed?.[1]?.machineId, "mac_local");
+
+  // Remote omits machineId (e.g. cloud API doesn't store machineId yet): local machineId is preserved.
+  const merged = mergeWorkspaceProjects(
+    [{ id: "p1", name: "Cloud API", icon: "layers", color: "#6366F1", folderIds: ["f1"], taskIds: [], updatedAt: 200 }],
+    [{ id: "p1", name: "Cloud API", icon: "layers", color: "#6366F1", folderIds: ["f1"], machineId: "vm_cloud_1", taskIds: [], updatedAt: 100 }],
+  );
+  assert.equal(merged[0]?.machineId, "vm_cloud_1");
+
+  // Local newer edit switches machineId to a different machine and wins over remote.
+  const switched = mergeWorkspaceProjects(
+    [{ id: "p1", name: "Cloud API", icon: "layers", color: "#6366F1", folderIds: ["f1"], machineId: "vm_cloud_1", taskIds: [], updatedAt: 100 }],
+    [{ id: "p1", name: "Cloud API", icon: "layers", color: "#6366F1", folderIds: ["f1"], machineId: "vm_cloud_2", taskIds: [], updatedAt: 300 }],
+  );
+  assert.equal(switched[0]?.machineId, "vm_cloud_2");
+});
+
+test("selectableProjectMachines and resolveInitialProjectMachineId match Desktop vs Web rules", () => {
+  const inventory = [
+    { id: "local", local: true, active: true, hosts: true, materializes: false, refuses: false },
+    { id: "vm_1", local: false, active: false, hosts: true, materializes: true, refuses: false },
+    { id: "vm_refused", local: false, active: false, hosts: false, materializes: false, refuses: true },
+    { id: "vm_2", local: false, active: false, hosts: true, materializes: true, refuses: false },
+  ];
+
+  const desktopOpts = selectableProjectMachines(inventory, true);
+  assert.deepEqual(desktopOpts.map((m) => m.id), ["local", "vm_1", "vm_2"]);
+
+  const webOpts = selectableProjectMachines(inventory, false);
+  assert.deepEqual(webOpts.map((m) => m.id), ["vm_1", "vm_2"]);
+
+  // Edit mode pre-selects project's machineId if still in options.
+  assert.equal(resolveInitialProjectMachineId(desktopOpts, "vm_2", "vm_1"), "vm_2");
+  // Missing project machineId falls back to workspace runOn.
+  assert.equal(resolveInitialProjectMachineId(desktopOpts, "vm_deleted", "vm_1"), "vm_1");
+  // No runOn falls back to active machine on Desktop.
+  assert.equal(resolveInitialProjectMachineId(desktopOpts, null, null), "local");
+  // On Web (no active local), falls back to first remote option.
+  assert.equal(resolveInitialProjectMachineId(webOpts, null, null), "vm_1");
+  // Empty inventory returns null.
+  assert.equal(resolveInitialProjectMachineId([], "vm_1", "vm_2"), null);
+});
+
+test("workspaceProjectsStore materializes on the chosen machineId and actions sync workspace runOn", async () => {
+  const { createRoot } = await import("solid-js");
+  const engineCalls: Array<{ command: string; machine?: string; args: Record<string, unknown> }> = [];
+  const fleet = [
+    { id: "local", local: true, active: true, on: true, features: ["workspace_projects_v1"] },
+    { id: "vm_cloud_7", local: false, active: false, on: true, features: ["workspace_projects_v1"] },
+    { id: "vm_cloud_8", local: false, active: false, on: true, features: ["workspace_projects_v1"] },
+  ];
+  const syncedMachines: Array<string | null | undefined> = [];
+
+  await createRoot(async (dispose) => {
+    try {
+      const store = createWorkspaceProjectsStore({
+        workspaceId: () => "ws_machine_pick",
+        accountWorkspaceId: () => null,
+        targetMachineOptions: (preferred) =>
+          resolveOnlineWorkspaceProjectsMachine(fleet, preferred ?? "local"),
+        invokeEngine: (async (
+          command: string,
+          args?: Record<string, unknown>,
+          options?: { headers?: Record<string, string> },
+        ) => {
+          engineCalls.push({
+            command,
+            machine: options?.headers?.["x-terminus-machine"],
+            args: args ?? {},
+          });
+          return { id: args?.id };
+        }) as never,
+      });
+
+      const activeView = createActiveView();
+      const actions = createWorkspaceProjectsActions({
+        workspaceProjects: store,
+        activeView,
+        sesiones: () => ({}),
+        projectList: () => [],
+        taskSources: () => [],
+        drafts: {
+          replaceAttached: () => {},
+        } as never,
+        abrirSesion: async () => {},
+        restoreDraftConfiguration: () => {},
+        setFolder: (() => {}) as never,
+        soltarCola: () => {},
+        syncProjectMachine: (machineId) => {
+          syncedMachines.push(machineId);
+        },
+      });
+
+      await actions.createAndOpenWorkspaceProject({
+        name: "Cloud Service",
+        folderIds: ["f1"],
+        machineId: "vm_cloud_7",
+      });
+      const created = store.projects().find((p) => p.name === "Cloud Service");
+      assert.ok(created);
+      assert.equal(created.machineId, "vm_cloud_7");
+
+      // Edit switches target machine to vm_cloud_8 -> materializes/syncs on vm_cloud_8 and updates runOn.
+      await actions.saveEditedWorkspaceProject(created.id, {
+        name: "Cloud Service",
+        folderIds: ["f1"],
+        machineId: "vm_cloud_8",
+      });
+      assert.equal(store.byId(created.id)?.machineId, "vm_cloud_8");
+
+      // Opening the draft syncs runOn to vm_cloud_8.
+      actions.newTaskInWorkspaceProject(created.id);
+
+      await Promise.resolve();
+      assert.deepEqual(
+        engineCalls.map((c) => [c.command, c.machine]),
+        [
+          ["create_workspace_project", "vm_cloud_7"],
+          ["update_workspace_project", "vm_cloud_8"],
+        ],
+      );
+      assert.ok(syncedMachines.includes("vm_cloud_7"));
+      assert.equal(syncedMachines.at(-1), "vm_cloud_8");
+    } finally {
+      dispose();
+    }
+  });
+});
+
+test("workspaceProjectCreatePayload and workspaceProjectUpdatePayload strictly match workspaces z.strictObject", () => {
+  const ALLOWED_CREATE_KEYS = new Set(["id", "name", "folders", "bots", "chat_session_id", "icon", "color", "icon_image"]);
+  const ALLOWED_PATCH_KEYS = new Set(["if_version", "name", "folders", "bots", "chat_session_id", "icon", "color", "icon_image"]);
+
+  assert.equal(isValidWorkspaceProjectId("prj_abcd1234"), true);
+  assert.equal(isValidWorkspaceProjectId("proj-bad"), false);
+  assert.equal(normalizeTaskRef("vm_cloud~sess_42"), "sess_42");
+  assert.equal(normalizeTaskRef("bad/ref with space"), null);
+
+  const createBody = workspaceProjectCreatePayload({
+    id: "prj_sync123456",
+    name: "  Platform  ",
+    description: "ignored by strict schema",
+    icon: "rocket",
+    color: "#10B981",
+    iconImage: null,
+    machineId: "vm_cloud_1",
+    folderIds: ["f1", "f2", "f1"],
+  });
+  for (const key of Object.keys(createBody)) {
+    assert.ok(ALLOWED_CREATE_KEYS.has(key), `unexpected POST key: ${key}`);
+  }
+  assert.deepEqual(createBody, {
+    id: "prj_sync123456",
+    name: "Platform",
+    icon: "rocket",
+    color: "#10B981",
+    folders: [{ id: "f1" }, { id: "f2" }],
+  });
+  assert.equal("folder_ids" in createBody, false);
+  assert.equal("description" in createBody, false);
+  assert.equal("machineId" in createBody, false);
+
+  // Invalid local id is omitted from POST payload.
+  const createWithoutBadId = workspaceProjectCreatePayload({
+    id: "proj-123",
+    name: "Legacy Local",
+    folderIds: [],
+  });
+  assert.equal("id" in createWithoutBadId, false);
+
+  const patchBody = workspaceProjectUpdatePayload({
+    ifVersion: 3,
+    name: "Platform v2",
+    description: "must not be sent",
+    icon: "sparkles",
+    color: "#3B82F6",
+    iconImage: null,
+    machineId: "vm_cloud_2",
+    folderIds: ["f2"],
+    sessionId: "vm_cloud_2~sess_99",
+    sessionFolder: "f2",
+  });
+  for (const key of Object.keys(patchBody)) {
+    assert.ok(ALLOWED_PATCH_KEYS.has(key), `unexpected PATCH key: ${key}`);
+  }
+  assert.deepEqual(patchBody, {
+    if_version: 3,
+    name: "Platform v2",
+    icon: "sparkles",
+    color: "#3B82F6",
+    icon_image: null,
+    folders: [{ id: "f2" }],
+    chat_session_id: "sess_99",
+  });
+  assert.equal("folder_ids" in patchBody, false);
+  assert.equal("session_id" in patchBody, false);
+  assert.equal("session_folder" in patchBody, false);
+  assert.equal("description" in patchBody, false);
+
+  const parsed = parseWorkspaceProject({ id: "prj_v1234567", name: "V", version: 4, folders: [{ id: "f1" }] });
+  assert.equal(parsed?.version, 4);
+});
+
+test("assignTask normalizes fleet-prefixed task refs and cross-device sync prunes remote archives, pushes unsynced local projects, and retries PATCH on 409/missing version", async () => {
+  // 1) deskEdgeWorkspaceProjects.assignTask strips fleet `machine~` prefix.
+  const deskSent: Array<{ method: string; path: string; body: unknown }> = [];
+  const deskSource = deskEdgeWorkspaceProjects(
+    async (_ctx, method, path, body) => {
+      deskSent.push({ method, path, body });
+      if (path === "/v1/workspaces" || path.startsWith("/v1/workspaces?")) {
+        return { status: 200, body: { items: [{ id: "77", engine_workspace_id: "ws_sync_x" }], next_cursor: null } };
+      }
+      return { status: 204, body: null };
+    },
+    () => "ctx_1",
+  );
+  assert.equal(await deskSource.assignTask("ws_sync_x", "vm_1~task_abc_9", "prj_12345678"), true);
+  assert.ok(
+    deskSent.some((c) => c.method === "PUT" && c.path === "/v1/workspaces/77/projects/tasks/task_abc_9"),
+    "assignTask sends bare task ref without fleet prefix",
+  );
+
+  // 2) mergeWorkspaceProjects drops previously synced (version != null) items deleted remotely,
+  //    while keeping unsynced local-only (version == null) items.
+  const mergedAfterArchive = mergeWorkspaceProjects(
+    [{ id: "prj_kept0001", name: "Kept", icon: "layers", color: "#6366F1", folderIds: [], taskIds: [], version: 2, updatedAt: 200 }],
+    [
+      { id: "prj_kept0001", name: "Kept", icon: "layers", color: "#6366F1", machineId: "vm_1", folderIds: [], taskIds: [], version: 1, updatedAt: 100 },
+      { id: "prj_gone0002", name: "Archived On Phone", icon: "layers", color: "#6366F1", folderIds: [], taskIds: [], version: 1, updatedAt: 150 },
+      { id: "prj_local003", name: "Created Offline", icon: "layers", color: "#6366F1", machineId: "local", folderIds: [], taskIds: [], updatedAt: 160 },
+    ],
+  );
+  assert.deepEqual(mergedAfterArchive.map((p) => p.id), ["prj_kept0001", "prj_local003"]);
+  assert.equal(mergedAfterArchive[0]?.version, 2);
+  assert.equal(mergedAfterArchive[0]?.machineId, "vm_1");
+
+  // 3) Full store sync: pushes unsynced local project once on refresh, prunes remotely deleted synced project,
+  //    and retries PATCH with fresh version after a 409 conflict.
+  const { createRoot } = await import("solid-js");
+  let remoteList = [
+    {
+      id: "prj_srv00001",
+      name: "Server Project",
+      icon: "layers" as const,
+      color: "#6366F1",
+      folderIds: ["f1"],
+      taskIds: [],
+      version: 1,
+      updatedAt: 100,
+    },
+  ];
+  const createdCalls: Array<Record<string, unknown>> = [];
+  const patchCalls: Array<{ id: string; ifVersion?: number; name?: string }> = [];
+  let rejectFirstPatch = true;
+
+  const mockSource = {
+    async read() {
+      return { projects: remoteList.map((p) => ({ ...p })), taskProjects: {} };
+    },
+    async create(_ws: string, input: { id?: string; name: string; folderIds: string[] }) {
+      createdCalls.push({ ...input });
+      const created = {
+        id: input.id ?? "prj_pushed99",
+        name: input.name,
+        icon: "layers" as const,
+        color: "#6366F1",
+        folderIds: input.folderIds,
+        taskIds: [],
+        version: 1,
+        updatedAt: Date.now(),
+      };
+      remoteList = [...remoteList.filter((p) => p.id !== created.id), created];
+      return created;
+    },
+    async update(_ws: string, projectId: string, patch: { ifVersion?: number; name?: string }) {
+      patchCalls.push({ id: projectId, ifVersion: patch.ifVersion, name: patch.name });
+      if (rejectFirstPatch) {
+        rejectFirstPatch = false;
+        // Simulate server moved ahead to version 2 on another device -> 409 null.
+        remoteList = remoteList.map((p) => (p.id === projectId ? { ...p, version: 2 } : p));
+        return null;
+      }
+      const existing = remoteList.find((p) => p.id === projectId);
+      if (!existing || patch.ifVersion !== existing.version) return null;
+      const next = { ...existing, name: patch.name ?? existing.name, version: existing.version + 1, updatedAt: Date.now() };
+      remoteList = remoteList.map((p) => (p.id === projectId ? next : p));
+      return next;
+    },
+    async assignTask() {
+      return true;
+    },
+    forget() {},
+  };
+
+  await createRoot(async (dispose) => {
+    try {
+      // Seed offline unsynced project first (no source yet).
+      let activeSource: typeof mockSource | undefined = undefined;
+      const store = createWorkspaceProjectsStore({
+        workspaceId: () => "ws_cross_dev",
+        accountWorkspaceId: () => null,
+        source: () => activeSource,
+      });
+      const offline = await store.createProject({ name: "Offline Draft", folderIds: ["f9"], machineId: "mac_1" });
+      assert.equal(offline.version, undefined);
+
+      // Go online and refresh: pushes offline project up ONCE and fetches server project.
+      activeSource = mockSource;
+      await store.refresh();
+      await new Promise((r) => setTimeout(r, 20));
+      assert.equal(createdCalls.length, 1, "unsynced local project pushed once");
+      assert.equal(createdCalls[0].id, offline.id);
+      assert.equal(store.byId(offline.id)?.version, 1);
+      assert.equal(store.byId(offline.id)?.machineId, "mac_1");
+      assert.ok(store.byId("prj_srv00001"));
+
+      // Edit server project: first PATCH (ifVersion=1) hits 409, re-reads remote (version=2), retries PATCH with ifVersion=2 -> version=3.
+      await store.updateProject("prj_srv00001", { name: "Server Project Renamed" });
+      await new Promise((r) => setTimeout(r, 20));
+      assert.deepEqual(
+        patchCalls.map((c) => [c.id, c.ifVersion]),
+        [
+          ["prj_srv00001", 1],
+          ["prj_srv00001", 2],
+        ],
+      );
+      assert.equal(store.byId("prj_srv00001")?.version, 3);
+
+      // Archive on another device -> refresh prunes it instead of resurrecting from local cache.
+      remoteList = remoteList.filter((p) => p.id !== "prj_srv00001");
+      await store.refresh();
+      assert.equal(store.byId("prj_srv00001"), null, "remotely archived synced project is pruned");
+      assert.ok(store.byId(offline.id), "still-present synced project remains");
+    } finally {
+      dispose();
+    }
+  });
+});
+
+function withMemoryStorage<T>(fn: (mem: Map<string, string>) => T | Promise<T>): Promise<T> | T {
+  const prevDesc = Object.getOwnPropertyDescriptor(globalThis, "localStorage");
+  const mem = new Map<string, string>();
+  Object.defineProperty(globalThis, "localStorage", {
+    configurable: true,
+    writable: true,
+    value: {
+      getItem: (k: string) => mem.get(k) ?? null,
+      setItem: (k: string, v: string) => void mem.set(k, v),
+      removeItem: (k: string) => void mem.delete(k),
+      key: (i: number) => [...mem.keys()][i] ?? null,
+      get length() { return mem.size; },
+    },
+  });
+  const restore = () => {
+    if (prevDesc) Object.defineProperty(globalThis, "localStorage", prevDesc);
+    else delete (globalThis as { localStorage?: unknown }).localStorage;
+  };
+  try {
+    const out = fn(mem);
+    if (out && typeof (out as Promise<T>).then === "function") {
+      return (out as Promise<T>).finally(restore);
+    }
+    restore();
+    return out;
+  } catch (err) {
+    restore();
+    throw err;
+  }
+}
+
+test("reconcileLocalProjectsWithRemote persists remote-only projects locally alongside merged and unsynced draft items", () => {
+  const reconciled = reconcileLocalProjectsWithRemote(
+    [
+      { id: "prj_kept0001", name: "Local Copy", icon: "layers", color: "#6366F1", machineId: "mac_1", folderIds: [], taskIds: ["t1"], version: 1 },
+      { id: "prj_gone0002", name: "Removed Remotely", icon: "layers", color: "#6366F1", folderIds: [], taskIds: [], version: 1 },
+      { id: "prj_draft003", name: "Unsynced Draft", icon: "layers", color: "#6366F1", folderIds: ["f9"], taskIds: [] },
+    ],
+    [
+      { id: "prj_kept0001", name: "Server Updated", icon: "rocket", color: "#10B981", folderIds: ["f1"], taskIds: ["t2"], version: 2 },
+      { id: "prj_remote04", name: "Created On Another Device", icon: "sparkles", color: "#3B82F6", folderIds: ["f2"], taskIds: [], version: 1 },
+    ],
+  );
+  assert.deepEqual(
+    reconciled.map((p) => p.id),
+    ["prj_kept0001", "prj_draft003", "prj_remote04"],
+  );
+  assert.equal(reconciled[0]?.name, "Server Updated");
+  assert.equal(reconciled[0]?.machineId, "mac_1");
+  assert.equal(reconciled[2]?.version, 1);
+});
+
+test("workspaceProjectsStore stays loading while remote is in flight, preserves boot count, and caches all remote projects", async () => {
+  await withMemoryStorage(async () => {
+    const { createRoot, createSignal } = await import("solid-js");
+    const ws = "ws_boot_cache";
+    // Seed 1 stale cached project + expected boot hint of 3.
+    localStorage.setItem(
+      workspaceProjectsStorageKey(ws),
+      JSON.stringify([{ id: "prj_cached01", name: "Cached One", icon: "layers", color: "#6366F1", folderIds: [], taskIds: [], version: 1 }]),
+    );
+    writeBootProjectsCount(ws, 3);
+
+    let resolveRead: ((snap: { projects: Array<Record<string, unknown>>; taskProjects: Record<string, string> } | null) => void) | null = null;
+    const remoteQueue: Array<Promise<{ projects: Array<Record<string, unknown>>; taskProjects: Record<string, string> } | null>> = [];
+
+    const source = {
+      async read() {
+        if (remoteQueue.length > 0) return await remoteQueue.shift()!;
+        return await new Promise<{ projects: Array<Record<string, unknown>>; taskProjects: Record<string, string> } | null>((resolve) => {
+          resolveRead = resolve;
+        });
+      },
+      async create() { return null; },
+      async assignTask() { return true; },
+      forget() {},
+    };
+
+    const [ready, setReady] = createSignal(0);
+
+    await createRoot(async (dispose) => {
+      try {
+        const store = createWorkspaceProjectsStore({
+          workspaceId: () => ws,
+          accountWorkspaceId: () => null,
+          source: () => source as never,
+          readySignal: ready,
+        });
+
+        // Wait a microtask so createEffect runs its initial readLocal() + refresh() while source.read() stays pending.
+        await Promise.resolve();
+        // While initial read is in flight, local 1 project shows, loading stays true, and boot count stays 3.
+        assert.equal(store.projects().length, 1);
+        assert.equal(store.loading(), true);
+        assert.equal(readBootProjectsCount(ws), 3);
+
+        // Even if an early read returns null while readySignal() === 0, loading stays true & boot count is preserved.
+        resolveRead?.(null);
+        await new Promise((r) => setTimeout(r, 15));
+        assert.equal(store.loading(), true);
+        assert.equal(readBootProjectsCount(ws), 3);
+
+        // Once readySignal > 0 and server returns all 3 projects, loading finishes, localStorage caches all 3, and boot count stays 3.
+        remoteQueue.push(
+          Promise.resolve({
+            projects: [
+              { id: "prj_cached01", name: "Cached One", icon: "layers", color: "#6366F1", folderIds: [], taskIds: [], version: 1 },
+              { id: "prj_remote02", name: "Two", icon: "rocket", color: "#10B981", folderIds: [], taskIds: [], version: 1 },
+              { id: "prj_remote03", name: "Three", icon: "sparkles", color: "#3B82F6", folderIds: [], taskIds: [], version: 1 },
+            ],
+            taskProjects: {},
+          }),
+        );
+        setReady(1);
+        await new Promise((r) => setTimeout(r, 25));
+        assert.equal(store.loading(), false);
+        assert.equal(store.projects().length, 3);
+        const persisted = parseWorkspaceProjects(JSON.parse(localStorage.getItem(workspaceProjectsStorageKey(ws)) ?? "[]")) ?? [];
+        assert.deepEqual(
+          persisted.map((p) => p.id),
+          ["prj_cached01", "prj_remote02", "prj_remote03"],
+        );
+        assert.equal(readBootProjectsCount(ws), 3);
+      } finally {
+        dispose();
+      }
+    });
+  });
+});
+
+test("webEdgeWorkspaceProjects reuses accountOf and waitCatalog without redundant GET workspaces calls", async () => {
+  const calls: string[] = [];
+  let catalogAccount: string | null = "77";
+  let waited = 0;
+
+  const transport = {
+    call: async (path: string) => {
+      calls.push(path);
+      if (path === "workspaces" || path.startsWith("workspaces?")) {
+        return Response.json({ items: [{ id: "99", engine_workspace_id: "ws_fallback" }], next_cursor: null });
+      }
+      return Response.json({ projects: [], task_projects: {} });
+    },
+    mutation: async () => new Response(null, { status: 204 }),
+  };
+
+  // 1) Immediate cache hit via accountOf skips GET workspaces completely.
+  const srcImmediate = webEdgeWorkspaceProjects(transport, () => "ctx_1", {
+    accountOf: (_ctx, ws) => (ws === "ws_known" ? catalogAccount : null),
+    waitCatalog: async () => { waited += 1; },
+  });
+  await srcImmediate.read("ws_known");
+  assert.deepEqual(calls, ["workspaces/77/projects"]);
+  assert.equal(waited, 0);
+
+  // 2) Unsettled initially: awaits waitCatalog once, then uses accountOf without GET workspaces.
+  calls.length = 0;
+  let settled = false;
+  const srcAfterWait = webEdgeWorkspaceProjects(transport, () => "ctx_1", {
+    accountOf: (_ctx, ws) => (settled && ws === "ws_late" ? "88" : null),
+    waitCatalog: async () => {
+      waited += 1;
+      settled = true;
+    },
+  });
+  await srcAfterWait.read("ws_late");
+  assert.equal(waited, 1);
+  assert.deepEqual(calls, ["workspaces/88/projects"]);
+
+  // 3) Fallback to GET workspaces only if accountOf remains null even after waitCatalog.
+  calls.length = 0;
+  await srcAfterWait.read("ws_fallback");
+  assert.equal(calls.length, 2);
+  assert.match(calls[0], /^workspaces(\?|$)/);
+  assert.equal(calls[1], "workspaces/99/projects");
+  catalogAccount = "77";
+  assert.equal(catalogAccount, "77");
 });

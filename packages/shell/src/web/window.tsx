@@ -1,31 +1,31 @@
-import { RelaySession } from "../../../features/machines/src/queries/relay.ts";
-import type { Machine } from "../../../platform-client/src/machines.ts";
-import { machineToComputer } from "../../../platform-client/src/machines.ts";
-import type { MachinesQuery } from "../../../features/machines/src/queries/machines-query.ts";
-import { Fleet, memberKey, relayLink, type StorageLike, unwrap } from "../../../features/machines/src/model/fleet/index.ts";
 import { createSignal, lazy, Suspense } from "solid-js";
 import { createAutoWaker, createContextRelayPool, createRemoteGuestManager, deriveMachineAvailability, isRemoteGuestMachine, type MachineAvailability, machinesListed, mergeByMachineId } from "../../../features/machines/src";
-import { sessionRailState } from "../shell";
+import { Fleet, memberKey, relayLink, type StorageLike, unwrap } from "../../../features/machines/src/model/fleet/index.ts";
+import type { MachineStatus } from "../../../features/machines/src/model/SyncNote";
+import type { MachinesQuery } from "../../../features/machines/src/queries/machines-query.ts";
+import { RelaySession } from "../../../features/machines/src/queries/relay.ts";
 import { createRouter, type SliceChange } from "../../../features/machines/src/queries/router";
+import { MACHINE_ACTION } from "../../../host/src/machine-action";
+import { type Capabilities, setCapabilities, type WebAccountsSource } from "../../../host/src/platform";
+import { deliver } from "../../../host/src/serviceEvents";
+import type { EdgeTransport } from "../../../platform-client/src/edge";
+import type { Machine } from "../../../platform-client/src/machines.ts";
+import { machineToComputer } from "../../../platform-client/src/machines.ts";
+import { composeControlPlane, webEdgeGithubAccount } from "../../../session/src/github-account";
+import { installIpc } from "../../../session/src/ipc";
+import { openWorkspaceUrl } from "../../../session/src/open-workspace-url";
+import { leerPref } from "../../../session/src/prefs";
+import { createWebTransport } from "../../../session/src/transport";
+import { noticeStaleChunk } from "../../../session/src/update-state";
+import { browser, takeSettingsParam } from "../../../session/src/window-browser";
+import { type ContextRow, definitiveMachinesRefusal, windowContext } from "../../../session/src/window-context";
+import { activeWorkspaceContext } from "../../../session/src/workspace-context";
 import type { AccountProfileSource } from "../../../ui/src/lib/account-profile";
 import { t } from "../../../ui/src/lib/i18n";
-import { type Capabilities, setCapabilities, type WebAccountsSource } from "../../../host/src/platform";
-import { leerPref } from "../../../session/src/prefs";
-import { deliver } from "../../../host/src/serviceEvents";
-import { installIpc } from "../../../session/src/ipc";
-import type { MachineStatus } from "../../../features/machines/src/model/SyncNote";
-import { createWebTransport } from "../../../session/src/transport";
-import { composeControlPlane, webEdgeGithubAccount } from "../../../session/src/github-account";
-import type { EdgeTransport } from "../../../platform-client/src/edge";
-import { browser, takeSettingsParam } from "../../../session/src/window-browser";
-import { webMachineCall } from "./workspace-runtime";
+import { sessionRailState } from "../shell";
 import { chunkBootSucceeded, chunkReloadPending, isChunkLoadError } from "./chunk-reload";
 import { pageUnavailable } from "./page-unavailable";
-import { noticeStaleChunk } from "../../../session/src/update-state";
-import { MACHINE_ACTION } from "../../../host/src/machine-action";
-import { windowContext, type ContextRow } from "../../../session/src/window-context";
-import { openWorkspaceUrl } from "../../../session/src/open-workspace-url";
-import { activeWorkspaceContext } from "../../../session/src/workspace-context";
+import { webMachineCall } from "./workspace-runtime";
 
 declare const __TERMINUS_VERSION__: string;
 type Base = { billing: ReturnType<typeof import("../../../session/src/window-billing").windowBilling>; contextMachines: (context: string) => MachinesQuery; sessions: import("../../../session/src/web-session-contexts").WebSessionCommands; active: ReturnType<typeof import("../../../session/src/window-active-context").windowActiveContext>; rail?: Capabilities["webRailCatalog"]; relayOrigin: string; origin?: string; transport?: EdgeTransport; assets?: Capabilities["accountAssets"]; projects?: Capabilities["accountProjects"]; credentials?: Capabilities["accountCredentials"]; permits: (name: string) => boolean; organizations?: Capabilities["organizations"]; promo?: Capabilities["webPromo"]; groupAccount?: Capabilities["groupAccount"]; reauth?: Capabilities["webReauth"]; preparing?: () => boolean; profile: AccountProfileSource; services: Pick<Capabilities, "webWorkspacePicker" | "danilCredits">; onAppMounted?: () => void; onUnavailable: () => void; };
@@ -55,7 +55,13 @@ export function mountWindow(base: Base, mounted: Mounted) {
   const notifyMachines = () => window.dispatchEvent(new CustomEvent("harness:machines"));
   const pool = createContextRelayPool();
   const remoteGuests = createRemoteGuestManager({ onChange: () => { if (!stopped) { fleet.setMachines(remoteGuests.syncHosts()); bump(n => n + 1); notifyMachines(); } } });
-  const scope = windowContext({ factory: base.contextMachines, sessions: base.sessions, groups: () => base.active.groups(), fallback: () => base.active.current()?.context ?? null, active: () => active.activeContext(), fleet: () => fleet, revision, onContextsSettled: contexts => { const valid = new Set(contexts); for (const id of [...rowsByContext.keys()]) if (!valid.has(id)) rowsByContext.delete(id); autoWaker.pruneContexts(contexts); active.pruneContexts(contexts); bump(n => n + 1); }, onContextState: (context, expired) => sessionRailState()?.sessions.noteContext(context, expired) });
+  const scope = windowContext({ factory: base.contextMachines, sessions: base.sessions, groups: () => base.active.groups(), fallback: () => base.active.current()?.context ?? null, active: () => active.activeContext(), fleet: () => fleet, revision, onContextsSettled: contexts => { const valid = new Set(contexts); for (const id of [...rowsByContext.keys()]) if (!valid.has(id)) rowsByContext.delete(id); autoWaker.pruneContexts(contexts); active.pruneContexts(contexts); bump(n => n + 1); }, onContextState: (context, expired) => sessionRailState()?.sessions.noteContext(context, expired),
+    // Un workspace nuevo (o abrir otro) en la organización invalida su 403 de workspace guardado.
+    suppressionKey: (ctx) => {
+      const workspaces = (base.rail?.workspaces(ctx) ?? []).map((w) => w.id).sort().join(",");
+      const current = active.activeContext() === ctx ? (active.activeWorkspace() ?? "") : "";
+      return `${workspaces}|${current}`;
+    } });
   const fleet: Fleet = new Fleet({ self: null, storage: mounted.storage,
     connect: info => {
       if (isRemoteGuestMachine(info.id)) return remoteGuests.connect(info);
@@ -67,6 +73,9 @@ export function mountWindow(base: Base, mounted: Mounted) {
             if (reply.kind === "unauthorized") void refresh();
             // Sin `wake`, una VM apagada contesta 409: la sesión se detiene sin reintentar hasta una acción de la persona.
             if (reply.kind === "error" && reply.status === 409 && reply.code === "machine_stopped") throw { code: "machine_stopped" };
+            // Sin licencia o con la máquina desconectada, pedir otro ticket cada 10 s no cambia nada: la sesión se detiene.
+            if (reply.kind === "license") throw { code: "license_required" };
+            if (reply.kind === "error" && reply.status === 409 && reply.code === "machine_unreachable") throw { code: "machine_unreachable" };
             if (reply.kind !== "ok") throw unavailable();
             return reply.value;
           },
@@ -197,7 +206,11 @@ export function mountWindow(base: Base, mounted: Mounted) {
     fleet.subscribeEvents();
     active.registryChanged();
   };
-  async function update() {
+  /**
+   * `true` si el estado quedó asentado (lista o rechazo definitivo); `false` solo ante un fallo transitorio,
+   * que la sesión reintenta con backoff. `force` vuelve a pedir los contextos con un rechazo definitivo.
+   */
+  async function update(force = false) {
     if (stopped) return false;
     if (!base.permits("machines")) { setPermitted(false); setServiceError(false); setSettled(true); rowsByContext.clear(); fleet.setMachines(remoteGuests.syncHosts([])); return false; }
     setPermitted(true);
@@ -210,7 +223,7 @@ export function mountWindow(base: Base, mounted: Mounted) {
         applyInventoryRows([...rowsByContext.values()].flat(), groupRows.length > 0);
         autoWaker.wake(activeContext, active.activeWorkspace(), { auto: true });
       }
-    });
+    }, { force });
     if (!inventory) { setServiceError(true); setSettled(true); rowsByContext.clear(); fleet.setMachines(remoteGuests.syncHosts([])); bump(n => n + 1); return false; }
     const { answer, rows } = inventory;
     if (stopped) return false;
@@ -221,7 +234,9 @@ export function mountWindow(base: Base, mounted: Mounted) {
       setSettled(true);
       if (!transient) { rowsByContext.clear(); fleet.setMachines(remoteGuests.syncHosts([])); }
       bump(n => n + 1);
-      return false;
+      // Un rechazo definitivo (licencia, 403, sesión) queda asentado: reintentar cada segundo no lo cambia.
+      const refused = definitiveMachinesRefusal(answer) || answer.kind === "unauthorized";
+      return refused;
     }
     rowsByContext.clear();
     for (const row of rows) {
@@ -235,9 +250,11 @@ export function mountWindow(base: Base, mounted: Mounted) {
     if (activeContext) autoWaker.wake(activeContext, active.activeWorkspace(), { auto: true });
     return true;
   }
-  function refresh(): Promise<boolean> {
-    if (refreshing) return refreshing;
-    refreshing = update().finally(() => { refreshing = undefined; });
+  function refresh(force = false): Promise<boolean> {
+    if (force) scope.clearSuppressed();
+    // Una lectura forzada no se conforma con la que ya va: espera a que acabe y pide otra.
+    if (refreshing) return force ? refreshing.then(() => refresh(true)) : refreshing;
+    refreshing = update(force).finally(() => { refreshing = undefined; });
     return refreshing;
   }
   // A file dropped outside the chat would replace the page with it.
@@ -289,7 +306,7 @@ export function mountWindow(base: Base, mounted: Mounted) {
     accountCredentials: base.credentials,
     webAccounts: mounted.webAccounts,
     webRailCatalog: base.rail, webPromo: base.promo, groupAccount: base.groupAccount, webReauth: base.reauth,
-    retryMachines: () => { fleet.retry(); void refresh(); },
+    retryMachines: () => { fleet.retry(); void refresh(true); },
   });
   const github = base.origin && base.transport
     ? webEdgeGithubAccount(base.origin, base.transport, () => window.location.href)
@@ -300,7 +317,12 @@ export function mountWindow(base: Base, mounted: Mounted) {
       const result = await engine.handle(command, args, init);
       if (command === "set_active_workspace" && typeof args?.id === "string" && args.id) {
         const ctx = confirmedActiveContext();
-        if (ctx) autoWaker.wake(ctx, args.id, { auto: true });
+        if (ctx) {
+          // El primer workspace de una Team (o elegir otro) desbloquea `/v1/machines` de su organización al instante.
+          scope.clearSuppressed(ctx);
+          if (missing() || !rowsByContext.get(ctx)?.length) void refresh();
+          autoWaker.wake(ctx, args.id, { auto: true });
+        }
       }
       return result;
     },
@@ -331,7 +353,8 @@ export function mountWindow(base: Base, mounted: Mounted) {
     if (ctx) autoWaker.wake(ctx, active.activeWorkspace());
   };
   const onFocus = () => {
-    if (availability().kind === "no_machines") void refresh();
+    // Volver a la ventana relee una flota vacía, no un rechazo definitivo ya asentado (eso es «Reintentar»).
+    if (availability().kind === "no_machines" && !scope.allSuppressed()) void refresh();
     const ctx = confirmedActiveContext();
     if (ctx) autoWaker.wake(ctx, active.activeWorkspace(), { auto: true });
   };

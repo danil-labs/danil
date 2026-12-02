@@ -34,16 +34,16 @@ export type TunnelState =
   | { kind: "failed"; reason: TunnelFailure };
 
 /** Un puerto de una máquina. `pid` y `session` los revalida el motor; `external`, un puerto que no abrió ninguna tarea. */
-export type TunnelTarget = { machine: string; port: number; pid?: number | null; session?: string | null; external?: boolean };
+export type TunnelTarget = { machine: string; port: number; pid?: number | null; session?: string | null; external?: boolean; path?: string | null; workspace?: string | null; task?: string | null };
 
 export type TunnelDeps = {
   /** Una orden al motor de esa máquina. */
   engine: <T>(machine: string, command: string, args?: Record<string, unknown>) => Promise<T>;
   /** El cliente de máquinas del borde (`platform-client` `machinesClient`). */
   edge: {
-    openTunnel(machine: string, tunnel: { tunnel_id: string; port: number }): Promise<MachinesAnswer<MachineTunnel>>;
+    openTunnel(machine: string, tunnel: { tunnel_id: string; port: number; workspace?: string; task?: string }): Promise<MachinesAnswer<MachineTunnel>>;
     closeTunnel(machine: string, tunnelId: string): Promise<MachinesAnswer<true>>;
-    tunnelTicket(machine: string, tunnelId: string): Promise<MachinesAnswer<{ url: string }>>;
+    tunnelTicket(machine: string, tunnelId: string, opts?: { next?: string }): Promise<MachinesAnswer<{ url: string }>>;
   };
   /** Si el motor anuncia `port_tunnel_v1`: `null` si aún no se sabe (se intenta). */
   supports?: (machine: string) => boolean | null;
@@ -107,7 +107,12 @@ export function createPortTunnels(deps: TunnelDeps) {
       } catch (error) {
         throw new TunnelError(failureOf(error, deps.unknownCommand));
       }
-      const registered = await deps.edge.openTunnel(target.machine, { tunnel_id: lease.tunnel_id, port: target.port });
+      const registered = await deps.edge.openTunnel(target.machine, {
+        tunnel_id: lease.tunnel_id,
+        port: target.port,
+        ...(target.workspace ? { workspace: target.workspace } : {}),
+        ...(target.task ? { task: target.task } : {}),
+      });
       if (registered.kind !== "ok") {
         // El lease sin relay no lleva a ningún lado: se suelta para no ocupar una de las 8 plazas.
         void deps.engine(target.machine, "port_tunnel_close", { tunnelId: lease.tunnel_id }).catch(() => {});
@@ -125,7 +130,7 @@ export function createPortTunnels(deps: TunnelDeps) {
   /** La URL para abrir en un navegador: un ticket de un solo uso. */
   async function openUrl(target: TunnelTarget): Promise<string> {
     const { tunnelId } = await ensure(target);
-    const ticket = await deps.edge.tunnelTicket(target.machine, tunnelId);
+    const ticket = await deps.edge.tunnelTicket(target.machine, tunnelId, target.path ? { next: target.path } : undefined);
     if (ticket.kind === "ok") return ticket.value.url;
     // Fallido y no activo: si el relay ya no conoce el túnel, el siguiente clic lo crea de nuevo.
     const error = edgeFailure(ticket);
@@ -136,7 +141,17 @@ export function createPortTunnels(deps: TunnelDeps) {
   /** La URL para copiar: la estable si el borde la dio; si no, un ticket. */
   async function copyUrl(target: TunnelTarget): Promise<string> {
     const { previewUrl } = await ensure(target);
-    return previewUrl ?? openUrl(target);
+    if (previewUrl) {
+      if (target.path && target.path !== "/") {
+        try {
+          return new URL(target.path, previewUrl).href;
+        } catch {
+          return previewUrl;
+        }
+      }
+      return previewUrl;
+    }
+    return openUrl(target);
   }
 
   /** «Detener el enlace»: cierra el túnel en las dos mitades. El servidor sigue corriendo. */

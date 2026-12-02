@@ -1,0 +1,5 @@
+{
+  "workspace_projects.error.archived": "Este proyecto está archivado.",
+  "workspace_projects.error.invalid_name": "Ponle un nombre válido al proyecto.",
+  "workspace_projects.error.missing": "Ese proyecto todavía no existe en esta máquina."
+}

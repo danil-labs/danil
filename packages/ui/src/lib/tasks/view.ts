@@ -119,7 +119,7 @@ export function sanitizeSidebarView(raw: unknown): SidebarView {
   if (!raw || typeof raw !== "object") return { ...DEFAULT_SIDEBAR_VIEW };
   const v = raw as Record<string, unknown>;
   const folders = Array.isArray(v.folders)
-    ? [...new Set(v.folders.filter((f): f is string => typeof f === "string" && f !== ""))]
+    ? [...new Set(v.folders.filter((f): f is string => typeof f === "string"))]
     : [];
   return {
     folders,

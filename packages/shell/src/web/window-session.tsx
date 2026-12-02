@@ -1,42 +1,46 @@
-import { parseWorkspaceAddLink } from "../../../session/src/workspace-add-link";
 import { createRoot, createSignal, Show } from 'solid-js';
 import { render } from 'solid-js/web';
-import { forgetMachineNames } from '../../../session/src/known-machine-names';
-import { aplicarLengua, t } from '../../../ui/src/lib/i18n';
-import { setShellCacheScope } from '../../../session/src/shellCache';
-import { seguirElTema } from '../../../ui/src/lib/theme';
-import { aplicarEscala } from '../../../ui/src/lib/window-zoom';
-import { Button } from '../../../ui/src/Button';
-import { ToastStack } from '../../../ui/src/Toast';
+import { webCredentialSource } from '../../../platform-client/src/credentials';
+import { webAccountProfile } from '../../../session/src/account';
 import { SessionLoading } from '../../../session/src/auth/SessionLoading';
 import { signInError, WorkosAuthPage } from '../../../session/src/auth/workos';
-import { webWorkspacePicker } from '../../../session/src/workspace-picker';
-import { webCredentialSource } from '../../../platform-client/src/credentials';
-import { webEdgeWorkspaceAssets } from '../../../session/src/workspace-assets';
-import { webEdgeWorkspaceProjects } from '../../../session/src/workspace-projects';
-import { webAccountProfile } from '../../../session/src/account';
+import { forgetMachineNames } from '../../../session/src/known-machine-names';
 import { contextMachines, type PlatformProfile, PlatformSessionError, platformSession, platformTransport } from '../../../session/src/platform-session';
 import { type CapabilitiesSnapshot, readCapabilities, supports } from '../../../session/src/service-capabilities';
 import type { WebSessionDeployment } from '../../../session/src/session-config';
 import { clearWebCaches, retryWait, sessionExit, workspaceCache } from '../../../session/src/session-wait';
+import { setShellCacheScope } from '../../../session/src/shellCache';
 import { UpdateNotice } from '../../../session/src/UpdateNotice';
+import { parseWorkspaceAddLink } from "../../../session/src/workspace-add-link";
+import { webEdgeWorkspaceAssets } from '../../../session/src/workspace-assets';
+import { webWorkspacePicker } from '../../../session/src/workspace-picker';
+import { webEdgeWorkspaceProjects } from '../../../session/src/workspace-projects';
+import { Button } from '../../../ui/src/Button';
+import { aplicarLengua, t } from '../../../ui/src/lib/i18n';
+import { seguirElTema } from '../../../ui/src/lib/theme';
+import { restablecerEscala } from '../../../ui/src/lib/window-zoom';
+import { ToastStack } from '../../../ui/src/Toast';
 import { mountWindow } from './window';
 import '../../../ui/src/phrases';
-import { organizationMachine, windowBilling } from '../../../session/src/window-billing';
-import { webSessionCommands, type WebSessionStatus } from '../../../session/src/web-session-contexts';
-import { webRailCatalog } from '../../../session/src/web-rail-catalog';
-import { windowActiveContext } from '../../../session/src/window-active-context';
-import { isWorkosOrganizationId, readLastLoginOrg, readLastWorkspace, requestedWorkspaceFromSearch, writeLastLoginOrg } from '../../../session/src/last-workspace';
-import { freeModelScope } from '../../../session/src/free-model-policy';
+import { contextMachinesQuery } from '../../../features/machines/src/queries/machines-query';
 import { freeRouterEngine, freeRouterWebEdge } from '../../../features/settings/src/queries/free-router-adapters';
 import { setFreeRouterHost, signOutPlatform } from '../../../features/settings/src/queries/free-router-session';
-import { sessionRailState } from '../shell';
 import { platformFetch, setEdgeContext } from '../../../platform-client/src/client';
-import { contextMachinesQuery } from '../../../features/machines/src/queries/machines-query';
+import { freeModelScope } from '../../../session/src/free-model-policy';
+import { isWorkosOrganizationId, readLastLoginOrg, readLastWorkspace, requestedWorkspaceFromSearch, writeLastLoginOrg } from '../../../session/src/last-workspace';
+import { webRailCatalog } from '../../../session/src/web-rail-catalog';
+import { type WebSessionStatus, webSessionCommands } from '../../../session/src/web-session-contexts';
+import { windowActiveContext } from '../../../session/src/window-active-context';
+import { organizationMachine, windowBilling } from '../../../session/src/window-billing';
+import { sessionRailState } from '../shell';
 
 declare const __DANIL_WEB_RELAY_ORIGINS__: string[];
 const FIRST_RETRY_MS = 1000;
 const POLL_MS = 30_000;
+/** Al volver a la pestaña, la lectura pendiente no sale antes de esto desde la anterior. */
+const VISIBLE_MIN_GAP_MS = 5_000;
+/** Las capacidades se releen despacio: una `degraded` al arrancar se recupera sin pedirlas en cada vuelta. */
+const CAPS_REFRESH_MS = 5 * 60_000;
 /** Identity puede no contestar aún al primer montaje; la ventana monta en cuanto da el conjunto. */
 const FIRST_MOUNT_ATTEMPTS = 8;
 const FIRST_MOUNT_TRANSIENT = [403, 404, 503];
@@ -51,7 +55,7 @@ export function startWindow(options: WebSessionDeployment, root: HTMLElement) {
   return createRoot(dispose => {
     aplicarLengua();
     seguirElTema();
-    aplicarEscala();
+    restablecerEscala();
     const lifetime = new AbortController();
     const request: typeof fetch = (input, init = {}) => lifetime.signal.aborted ? Promise.reject(new DOMException('The page was closed', 'AbortError')) : platformFetch(input, { ...init, signal: init.signal ? AbortSignal.any([init.signal, lifetime.signal]) : lifetime.signal });
     // El eco de la organización se comprueba con el conjunto de la cookie (M2 del dictamen de seguridad).
@@ -74,6 +78,10 @@ export function startWindow(options: WebSessionDeployment, root: HTMLElement) {
     let attempts = 0;
     let timer: ReturnType<typeof setTimeout> | undefined;
     let wait = FIRST_RETRY_MS;
+    /** Con la pestaña oculta no se sondea: la vuelta pendiente sale al volver a verla. */
+    let waitingForVisible = false;
+    let lastPoll = 0;
+    let lastCapsAt = 0;
     const home = new URL(import.meta.env.BASE_URL, window.location.origin).href;
     const returnSearch = new URLSearchParams(window.location.search);
     let harnessWorkspace = parseWorkspaceAddLink(returnSearch);
@@ -143,17 +151,33 @@ export function startWindow(options: WebSessionDeployment, root: HTMLElement) {
       setIdentified(true);
       gate();
     }
+    function arm(delay: number) {
+      clearTimeout(timer);
+      timer = setTimeout(() => void (mounted ? refresh() : load()), delay);
+    }
     function later(delay = wait) {
       clearTimeout(timer);
       if (gone()) return;
-      timer = setTimeout(() => void (mounted ? refresh() : load()), delay);
       wait = Math.min(wait * 2, POLL_MS);
+      if (document.visibilityState === 'hidden') { waitingForVisible = true; return; }
+      arm(delay);
     }
+    function onVisibility() {
+      if (document.visibilityState !== 'visible' || !waitingForVisible || gone()) return;
+      waitingForVisible = false;
+      arm(Math.max(0, VISIBLE_MIN_GAP_MS - (Date.now() - lastPoll)));
+    }
+    document.addEventListener('visibilitychange', onVisibility);
     async function refresh() {
       if (gone()) return;
+      lastPoll = Date.now();
       let ready = false;
       try {
-        setCaps(await readCapabilities(plain));
+        // Las capacidades ya leídas no se piden en cada vuelta: solo sin ninguna o cada `CAPS_REFRESH_MS`.
+        if (caps() === null || Date.now() - lastCapsAt >= CAPS_REFRESH_MS) {
+          setCaps(await readCapabilities(plain));
+          lastCapsAt = Date.now();
+        }
         if (!gone()) [ready] = await Promise.all([windowApp?.refresh() ?? false, rail.refresh()]);
       } catch (cause) { wait = retryWait(cause, wait); }
       finally { later(ready ? POLL_MS : wait); }
@@ -172,9 +196,10 @@ export function startWindow(options: WebSessionDeployment, root: HTMLElement) {
     }
     async function load() {
       if (gone() || mounted) return;
+      lastPoll = Date.now();
       setError('');
       try {
-        const [status, capabilities] = await Promise.all([sessions.handle('danil_session_status') as Promise<WebSessionStatus>, readCapabilities(plain).catch(() => caps())]);
+        const [status, capabilities] = await Promise.all([sessions.handle('danil_session_status') as Promise<WebSessionStatus>, readCapabilities(plain).then((read) => { lastCapsAt = Date.now(); return read; }).catch(() => caps())]);
         if (gone() || status.state !== 'connected') return;
         setCaps(capabilities);
         if (!status.sessions.length) throw new PlatformSessionError(503, null);
@@ -237,7 +262,10 @@ export function startWindow(options: WebSessionDeployment, root: HTMLElement) {
         return listed?.kind === 'ok' ? organizationMachine(id, listed.value) : null;
       }, active.billingFor(plain, profile.id));
       const current = async () => { const group = active.current(); return group ? { context: group.context, org: group.org, name: group.name, plan: group.plan, role: group.role, personal: group.personal } : null; };
-      windowApp = mountWindow({ sessions, rail, contextMachines: machines, permits, relayOrigin: __DANIL_WEB_RELAY_ORIGINS__[0], origin: options.origin, transport, assets: webEdgeWorkspaceAssets(plain, () => active.current()?.context ?? null), projects: webEdgeWorkspaceProjects(plain, () => active.current()?.context ?? null), credentials: webCredentialSource(options.origin, transport),
+      windowApp = mountWindow({ sessions, rail, contextMachines: machines, permits, relayOrigin: __DANIL_WEB_RELAY_ORIGINS__[0], origin: options.origin, transport, assets: webEdgeWorkspaceAssets(plain, () => active.current()?.context ?? null), projects: webEdgeWorkspaceProjects(plain, () => active.current()?.context ?? null, {
+        accountOf: (ctx, ws) => rail.accountOf(ctx, ws),
+        waitCatalog: () => (rail.settled() ? Promise.resolve() : rail.refresh()),
+      }), credentials: webCredentialSource(options.origin, transport),
         profile: webAccountProfile(transport), active,
         onAppMounted: () => { disposeGate?.(); disposeGate = undefined; },
         onUnavailable: () => { setError('web.platform.unavailable'); mounted = false; gate(); later(); },
@@ -261,7 +289,7 @@ export function startWindow(options: WebSessionDeployment, root: HTMLElement) {
       void refresh();
     }
     const expiredGroup = () => sessionRailState()?.groups()?.find(g => g.empty_reason === 'session_expired') ?? null;
-    function stopServices() { unsubscribePicker?.(); unsubscribePicker = undefined; clearTimeout(timer); lifetime.abort(); }
+    function stopServices() { unsubscribePicker?.(); unsubscribePicker = undefined; clearTimeout(timer); waitingForVisible = false; document.removeEventListener('visibilitychange', onVisibility); lifetime.abort(); }
     const close = () => { stopped = true; stopServices(); setEdgeContext(null); windowApp?.close(); disposeGate?.(); dispose(); };
     window.addEventListener('pagehide', close, { once: true });
     gate();
