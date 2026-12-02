@@ -1,5 +1,6 @@
 import { enfocar } from "../../../../ui/src/lib/focus";
 import { isNoMachines } from "../../../../host/src/platform";
+import { sendInterceptor } from "../../../../host/src/send-guard";
 import { t } from "../../../../ui/src/lib/i18n";
 import { modelBrand } from "../../../../ui/src/lib/models";
 import { prosa } from "../../../../ui/src/lib/prose";
@@ -168,7 +169,7 @@ export function createChatComposer(props: ChatProps, deps: ChatComposerDeps) {
               </Button>
             </Show>
             <Show when={!modoTerminal() || props.busy}>
-            <ComposerAction busy={props.busy || Boolean(props.handoff && props.stopping)} stopping={props.stopping} hasMessage={Boolean(props.input.trim() || props.adjuntos.length)} canSend={listo()} onStop={props.onStop} />
+            <ComposerAction busy={props.busy || Boolean(props.handoff && props.stopping)} stopping={props.stopping} hasMessage={Boolean(props.input.trim() || props.adjuntos.length)} canSend={listo() || !!sendInterceptor()} onStop={props.onStop} />
             </Show>
           </div>
         </div>
