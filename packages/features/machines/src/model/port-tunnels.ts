@@ -198,3 +198,14 @@ export function createPortTunnels(deps: TunnelDeps) {
 }
 
 export type PortTunnels = ReturnType<typeof createPortTunnels>;
+
+/** Añade el contexto de sesión vigente (`X-Danil-Session`) a `danil_edge_fetch` cuando existe. */
+export function withTunnelEdgeContext(
+  rpc: (command: string, args?: Record<string, unknown>) => Promise<unknown>,
+  readContext: () => string | null,
+): (command: string, args?: Record<string, unknown>) => Promise<unknown> {
+  return (command, args) => {
+    const context = readContext();
+    return rpc(command, context && args?.context === undefined ? { ...(args ?? {}), context } : args);
+  };
+}

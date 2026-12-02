@@ -6,7 +6,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { createPortTunnels, failureOf, type TunnelDeps } from "../../../../packages/features/machines/src/model/port-tunnels.ts";
+import { createPortTunnels, failureOf, type TunnelDeps, withTunnelEdgeContext } from "../../../../packages/features/machines/src/model/port-tunnels.ts";
 
 const UNKNOWN = { code: "command" };
 const unknownCommand = (e: unknown) => (e as { code?: string } | null)?.code === "command";
@@ -169,4 +169,28 @@ test("envía workspace, task y next path al registrar túnel y pedir ticket", as
   assert.deepEqual(seenOpen[0], { tunnel_id: "tun_path1234", port: 3000, workspace: "ws_1", task: "tsk_2" });
   assert.deepEqual(seenTicket[0], { next: "/app?a=1" });
   assert.equal(await tunnels.copyUrl(target), "https://tun-path1234.preview.danil.ai/app?a=1");
+});
+
+test("withTunnelEdgeContext adjunta el contexto activo y respeta un context explícito o null", async () => {
+  const seen: Array<{ command: string; args?: Record<string, unknown> }> = [];
+  let ctx: string | null = "ctx_1";
+  const wrapped = withTunnelEdgeContext(
+    async (command, args) => {
+      seen.push({ command, args });
+      return { ok: true };
+    },
+    () => ctx,
+  );
+  await wrapped("danil_edge_fetch", { method: "POST", path: "/v1/machines/m_1/tunnels" });
+  ctx = "ctx_2";
+  await wrapped("danil_edge_fetch", { method: "POST", path: "/v1/machines/m_1/tunnels/t_1/ticket" });
+  await wrapped("danil_edge_fetch", { method: "GET", path: "/v1/machines", context: "ctx_explicit" });
+  ctx = null;
+  await wrapped("danil_edge_fetch", { method: "POST", path: "/v1/machines/m_1/tunnels" });
+  assert.deepEqual(seen, [
+    { command: "danil_edge_fetch", args: { method: "POST", path: "/v1/machines/m_1/tunnels", context: "ctx_1" } },
+    { command: "danil_edge_fetch", args: { method: "POST", path: "/v1/machines/m_1/tunnels/t_1/ticket", context: "ctx_2" } },
+    { command: "danil_edge_fetch", args: { method: "GET", path: "/v1/machines", context: "ctx_explicit" } },
+    { command: "danil_edge_fetch", args: { method: "POST", path: "/v1/machines/m_1/tunnels" } },
+  ]);
 });
