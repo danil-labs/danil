@@ -100,7 +100,7 @@ export function SessionLoading(props: { onSignOut?: () => void; minimal?: boolea
             />
           </Show>
         </div>
-        <div class="flex min-h-0 flex-1 flex-col items-center gap-2 pt-1 pb-2">
+        <div class="flex min-h-0 w-full flex-1 flex-col items-center gap-2 pt-1 pb-2">
           <Show when={savedWorkspaceGroups.length > 0}>
             <div class="flex w-full flex-col" aria-hidden="true">
               <For each={savedWorkspaceGroups}>

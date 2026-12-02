@@ -52,6 +52,19 @@ export function readBootWorkspaceGroups(): number[] {
   return sanitizeGroupSizes(readJson(BOOT_WORKSPACES_KEY));
 }
 
+export type BootRailGroupState = {
+  available: readonly unknown[] | null;
+  added: ReadonlySet<string> | null;
+  settled?: boolean;
+};
+
+/** Returns true while a workspace session group has not finished loading its catalog and added set. */
+export function isRailGroupPending(group: BootRailGroupState): boolean {
+  if (group.settled === true) return false;
+  if (group.settled === false) return true;
+  return group.available === null || group.added === null;
+}
+
 /** Persists visible workspace counts per organization for smooth subsequent boot skeletons. */
 export function writeBootWorkspaceGroups(groupSizes: readonly number[]): void {
   writeJson(BOOT_WORKSPACES_KEY, sanitizeGroupSizes(groupSizes));
@@ -119,4 +132,46 @@ export function readBootRailCollapsed(): { agents: boolean; projects: boolean; t
     projects: typeof collapsed.projects === "boolean" ? collapsed.projects : true,
     tasks: typeof collapsed.tasks === "boolean" ? collapsed.tasks : false,
   };
+}
+
+export type BootWorkspaceNameGroup = {
+  context_id: string;
+  org_name?: string | null;
+  available: readonly { id: string; name: string }[] | null;
+  free?: { id: string; name: string };
+  settled?: boolean;
+};
+
+/** Resolves a readable workspace name without flashing org_name (e.g. "Danil") or raw ids while booting. */
+export function pickActiveWorkspaceName(
+  groups: readonly BootWorkspaceNameGroup[] | null | undefined,
+  engineWorkspaceId: string | null | undefined,
+  engineName?: string | null,
+  contextId: string | null = null,
+): string | null {
+  const isReadable = (candidate: string | null | undefined) => {
+    const trimmed = candidate?.trim();
+    return Boolean(trimmed && (!engineWorkspaceId || trimmed !== engineWorkspaceId));
+  };
+  if (!engineWorkspaceId) {
+    return isReadable(engineName) ? engineName!.trim() : null;
+  }
+  const list = groups ?? [];
+  const activeGroup =
+    (contextId ? list.find((g) => g.context_id === contextId) : undefined) ??
+    list.find((g) => g.available?.some((w) => w.id === engineWorkspaceId));
+  const match = activeGroup?.available?.find((w) => w.id === engineWorkspaceId);
+  if (isReadable(match?.name)) return match!.name.trim();
+  const free = activeGroup?.free;
+  if (free?.id === engineWorkspaceId && isReadable(free.name)) {
+    return free.name.trim();
+  }
+  if (isReadable(engineName)) return engineName!.trim();
+  // Never flash org_name (e.g. "Danil") or raw workspace ids while session/catalog data is still loading.
+  if (groups === null || groups === undefined) return null;
+  if (activeGroup && activeGroup.settled !== true) return null;
+  const orgName = activeGroup?.org_name?.trim();
+  if (orgName) return orgName;
+  if (list.length > 0 && list.some((g) => g.settled !== true)) return null;
+  return match?.name?.trim() || engineName?.trim() || null;
 }

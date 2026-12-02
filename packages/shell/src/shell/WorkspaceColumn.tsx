@@ -25,7 +25,7 @@ export { AttentionBadge } from "./WorkspaceMarks";
 
 import { organizationStartTarget, resolveStartupWorkspace } from "./organization-start-target";
 import { readLastWorkspace, writeLastLoginOrg, writeLastWorkspace } from "../../../session/src/last-workspace";
-import { readBootWorkspaceGroups, writeBootWorkspaceGroups } from "../../../session/src/rail-boot-hints";
+import { isRailGroupPending, readBootWorkspaceGroups, writeBootWorkspaceGroups } from "../../../session/src/rail-boot-hints";
 import { displayWorkspaceContext } from "../../../session/src/workspace-context";
 import ProfileMenu from "./ProfileMenu";
 import { SessionWorkspaceRows } from "./SessionWorkspaceRows";
@@ -219,14 +219,23 @@ export default function WorkspaceColumn(props: {
   };
 
   const savedWorkspaceGroups = readBootWorkspaceGroups();
-  const railLoading = () => {
+  const [railBootSettled, setRailBootSettled] = createSignal(savedWorkspaceGroups.length === 0);
+  const railPending = () => {
     const g = sessions.groups();
     if (g === null || g === undefined) return true;
-    return visibles().length === 0 && g.some((group) => group.available === null);
+    if (g.some(isRailGroupPending)) return true;
+    return visibles().length === 0 && ws.cargando();
   };
   createEffect(() => {
+    if (!railBootSettled() && !railPending()) {
+      setRailBootSettled(true);
+    }
+  });
+  const showRailSkeleton = () => !railBootSettled() && railPending();
+  createEffect(() => {
     const g = sessions.groups();
-    if (!g || g.some((group) => group.available === null)) return;
+    if (!g || g.some(isRailGroupPending)) return;
+    if (visibles().length === 0 && ws.cargando()) return;
     const open = ws.activo();
     const ctx = activeCtx();
     const sizes = new Map<string, Set<string>>();
@@ -283,25 +292,23 @@ export default function WorkspaceColumn(props: {
           <AccountHeader accounts={accounts} id={accounts!.current.user_id} email={accounts!.current.email} extra={accounts!.current.extra} signedIn />
         </Show>
         <Show
-          when={!railLoading()}
+          when={!showRailSkeleton()}
           fallback={
-            <Show when={savedWorkspaceGroups.length > 0}>
-              <div class="flex w-full flex-col" aria-hidden="true" data-workspace-rail-skeleton="">
-                <For each={savedWorkspaceGroups}>
-                  {(count, groupIdx) => (
-                    <div class="flex w-full flex-col items-center gap-2" classList={{ "mt-3": groupIdx() > 0 }}>
-                      <For each={Array.from({ length: count })}>
-                        {() => (
-                          <div class="grid h-[calc(2rem+8px)] min-h-10 w-full shrink-0 place-items-center" data-workspace-tile-skeleton="">
-                            <span class="size-8 rounded-md bg-neutral-200/70 motion-safe:animate-skeleton" />
-                          </div>
-                        )}
-                      </For>
-                    </div>
-                  )}
-                </For>
-              </div>
-            </Show>
+            <div class="flex w-full flex-col" aria-hidden="true" data-workspace-rail-skeleton="">
+              <For each={savedWorkspaceGroups}>
+                {(count, groupIdx) => (
+                  <div class="flex w-full flex-col items-center gap-2" classList={{ "mt-3": groupIdx() > 0 }}>
+                    <For each={Array.from({ length: count })}>
+                      {() => (
+                        <div class="grid h-[calc(2rem+8px)] min-h-10 w-full shrink-0 place-items-center" data-workspace-tile-skeleton="">
+                          <span class="size-8 rounded-md bg-neutral-200/70 motion-safe:animate-skeleton" />
+                        </div>
+                      )}
+                    </For>
+                  </div>
+                )}
+              </For>
+            </div>
           }
         >
           <SessionWorkspaceRows suppressTooltips={addMenuOpen()} sessions={sessions} rows={visibles()} active={ws.activo() && activeCtx() ? { workspace: ws.activo()!, context: activeCtx()! } : null} tasksOf={(id, context) => props.attention.find((row) => row.workspace === id && row.context === context)?.tasks ?? []} staleOf={(id, context) => props.attention.find((row) => row.workspace === id && row.context === context)?.stale ?? false} stateLabel={(state) => state ? taskLabel(state, true) : ""} onOpen={(id, context) => void openWorkspace(id, context)} onHide={hide} onRemove={setRemoving} hidden={isHidden} />

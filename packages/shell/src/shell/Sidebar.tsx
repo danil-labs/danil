@@ -252,8 +252,8 @@ export default function Sidebar(props: SidebarProps) {
                 class="min-w-0 flex-1 truncate text-ui font-semibold text-neutral-950"
                 title={props.workspaceName ?? undefined}
               >
-                <Show when={props.workspaceName?.trim()}>
-                  {(name) => <span class="motion-safe:animate-fade-in">{name()}</span>}
+                <Show when={props.workspaceName?.trim()} keyed>
+                  {(name) => <span class="motion-safe:animate-fade-in">{name}</span>}
                 </Show>
               </span>
               {props.sidebarExtra}
