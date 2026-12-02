@@ -49,7 +49,14 @@ export function transcriptEvent(messages: Msg[], event: ChatEvent, metadata: Tra
             corriendo: false,
             ok,
             detalle: detail ?? p.detalle,
-            mcpApp: mcp_app ? { ...p.mcpApp, ...mcp_app, arguments: mcp_app.arguments ?? p.mcpApp?.arguments } : p.mcpApp ?? mcpCallFromName(text),
+            mcpApp: mcp_app
+              ? {
+                  ...p.mcpApp,
+                  ...mcp_app,
+                  arguments: mcp_app.arguments ?? p.mcpApp?.arguments,
+                  result: mcp_app.result ?? p.mcpApp?.result,
+                }
+              : p.mcpApp ?? mcpCallFromName(text),
           });
           let i = m.length - 1;
           while (i >= 0 && !(id !== undefined && m[i].paso && m[i].paso?.id === id && (segment_id ? m[i].tramo === segment_id : m[i].paso?.corriendo))) i--;
