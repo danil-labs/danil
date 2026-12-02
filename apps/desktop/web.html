@@ -22,7 +22,7 @@
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <meta name="theme-color" content="#f9f9f9" media="(prefers-color-scheme: light)" />
     <meta name="theme-color" content="#111113" media="(prefers-color-scheme: dark)" />
-    <!-- Antes del primer pintado, igual que lib/theme.ts. No toca las variables de la app. -->
+    <!-- Antes del primer pintado, igual que lib/theme.ts y window-zoom.ts. No toca las variables de la app. -->
     <script>
       try {
         var root = document.documentElement;
@@ -31,12 +31,17 @@
         root.dataset.theme = dark ? "dark" : "light";
         if (localStorage.getItem("harness:dark-style") !== "navy") root.dataset.darkStyle = "graphite";
         if (localStorage.getItem("harness:light-style") === "graphite") root.dataset.lightStyle = "graphite";
+        window.addEventListener("keydown", function (e) {
+          if (!(e.metaKey || e.ctrlKey) || e.altKey || e.defaultPrevented) return;
+          var k = e.key, c = e.code;
+          if (k === "+" || k === "=" || c === "Equal" || c === "NumpadAdd" || k === "-" || k === "_" || c === "Minus" || c === "NumpadSubtract") e.preventDefault();
+        });
       } catch (e) {}
     </script>
     <!-- El marco del primer pintado. Sus variables son suyas: la hoja de la app no las hereda ni al revés. -->
     <style>
       html, body, #root { height: 100%; margin: 0; overflow: hidden; }
-      html { background-color: #f9f9f9; }
+      html { background-color: #f9f9f9; font-size: calc(16px * var(--escala-ui, 1)); }
       [data-theme="dark"] { background-color: #070b1c; }
       [data-theme="dark"][data-dark-style="graphite"] { background-color: #111113; }
       [data-theme="light"][data-light-style="graphite"] { background-color: #f4f4f5; }
@@ -74,40 +79,45 @@
         --marco-surface: #ffffff;
         --marco-raised: #ffffff;
         --marco-muted: #f3f4f8;
+        --marco-soft: rgb(10 13 35 / 0.06);
         --marco-ink: #0a0d23;
-        --marco-on-ink: #fafbfd;
+        --marco-ink-muted: #3f435a;
         --marco-frame: #e2e4ee;
         --marco-faint: #62647a;
-        --marco-line: rgb(10 13 35 / 0.16);
+        --marco-line: rgb(10 13 35 / 0.14);
         display: flex;
-        flex-direction: column;
         overflow: hidden;
+        box-sizing: border-box;
+        padding: 0.5rem 0.5rem 0.5rem 0;
         background: var(--marco-frame);
         color: var(--marco-ink);
-        font-family: ui-sans-serif, system-ui, sans-serif;
+        font-family: ui-sans-serif, system-ui, -apple-system, sans-serif;
+        -webkit-font-smoothing: antialiased;
       }
       [data-theme="dark"] .marco {
         --marco-bg: #070b1c;
         --marco-surface: #1a2240;
         --marco-raised: #242e54;
         --marco-muted: #101630;
+        --marco-soft: rgb(255 255 255 / 0.08);
         --marco-ink: #e9ecf8;
-        --marco-on-ink: #070b1c;
+        --marco-ink-muted: #b8c0dd;
         --marco-frame: #070b1c;
         --marco-faint: #8d96bc;
-        --marco-line: rgb(255 255 255 / 0.16);
+        --marco-line: rgb(255 255 255 / 0.14);
         background: var(--marco-bg);
       }
       [data-theme="dark"][data-dark-style="graphite"] .marco {
-        --marco-bg: #111113;
+        --marco-bg: #171719;
         --marco-surface: #212124;
         --marco-raised: #2c2c30;
         --marco-muted: #19191c;
+        --marco-soft: rgb(255 255 255 / 0.07);
         --marco-ink: #ececef;
-        --marco-on-ink: #111113;
-        --marco-frame: #111113;
+        --marco-ink-muted: #c2c2c8;
+        --marco-frame: #171719;
         --marco-faint: #9a9aa3;
-        --marco-line: rgb(255 255 255 / 0.14);
+        --marco-line: rgb(255 255 255 / 0.12);
         background: var(--marco-bg);
       }
       [data-theme="light"][data-light-style="graphite"] .marco {
@@ -115,11 +125,12 @@
         --marco-surface: #ffffff;
         --marco-raised: #ffffff;
         --marco-muted: #ececee;
+        --marco-soft: rgb(9 9 11 / 0.06);
         --marco-ink: #0a0a0b;
-        --marco-on-ink: #fafafa;
+        --marco-ink-muted: #3f3f46;
         --marco-frame: #e0e0e4;
         --marco-faint: #5f5f68;
-        --marco-line: rgb(9 9 11 / 0.15);
+        --marco-line: rgb(9 9 11 / 0.13);
       }
       .marco-sr {
         position: absolute;
@@ -131,109 +142,93 @@
         clip: rect(0, 0, 0, 0);
         border: 0;
       }
-      .marco-bar {
-        display: flex;
-        align-items: stretch;
-        height: 30px;
-        flex: none;
-        padding-left: 8px;
-      }
-      .marco-bar-side {
-        display: flex;
-        align-items: center;
-        gap: 4px;
-        box-sizing: border-box;
-        width: var(--marco-bar, 300px);
-        flex: none;
-        padding-right: 8px;
-      }
-      .marco-space {
-        display: flex;
-        align-items: center;
-        gap: 6px;
-        box-sizing: border-box;
-        height: 30px;
-        min-width: 0;
-        max-width: 176px;
-        flex: none;
-        padding: 0 8px;
-        border-radius: 6px;
-        color: var(--marco-ink);
-        font-size: 13px;
-        font-weight: 600;
-        line-height: 1.25;
-      }
-      .marco-space-bone { width: 72px; }
-      .marco-space .marco-svg { flex: none; color: var(--marco-faint); }
-      .marco-tabs {
-        display: flex;
-        align-items: flex-end;
-        gap: 2px;
-        min-width: 0;
-        flex: 1;
-        margin-left: -6px;
-        padding-left: 6px;
-      }
-      .marco-tab {
-        position: relative;
-        display: flex;
-        align-items: center;
-        width: 220px;
-        height: 30px;
-        flex: none;
-        padding: 0 8px 0 8px;
-        border-radius: 6px 6px 0 0;
-        background: var(--marco-surface);
-      }
-      .marco-tab::after {
-        content: "";
-        position: absolute;
-        bottom: 0;
-        left: 100%;
-        width: 6px;
-        height: 6px;
-        background: var(--marco-surface);
-        -webkit-mask: radial-gradient(circle at 100% 0, transparent 6px, #000 6.5px);
-        mask: radial-gradient(circle at 100% 0, transparent 6px, #000 6.5px);
-      }
-      .marco-plus {
-        display: grid;
-        place-items: center;
-        width: 24px;
-        height: 24px;
-        flex: none;
-        margin-left: 2px;
-        color: var(--marco-faint);
-        font-size: 16px;
-      }
-      .marco-body { display: flex; min-height: 0; flex: 1; }
       .marco-rail {
         display: flex;
         flex-direction: column;
         align-items: center;
-        gap: 4px;
-        width: 48px;
+        width: 3rem;
+        height: 100%;
         flex: none;
-        padding: 8px 0;
+        color: var(--marco-faint);
       }
-      .marco-mark { width: 32px; height: 32px; border-radius: 6px; }
+      .marco-rail-top {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        height: 38px;
+        flex: none;
+      }
+      .marco-rail-mid {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 0.5rem;
+        flex: 1;
+        min-height: 0;
+        width: 100%;
+        padding: 0.25rem 0 0.5rem;
+      }
+      .marco-ws-groups {
+        display: flex;
+        flex-direction: column;
+        width: 100%;
+      }
+      .marco-ws-groups:empty { display: none; }
+      .marco-ws-group {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 0.5rem;
+        width: 100%;
+      }
+      .marco-ws-group + .marco-ws-group { margin-top: 0.75rem; }
+      .marco-ws-slot {
+        display: grid;
+        place-items: center;
+        width: 100%;
+        min-height: 2.5rem;
+        height: calc(2rem + 8px);
+        flex: none;
+      }
+      .marco-ws-skel {
+        width: 2rem;
+        height: 2rem;
+        border-radius: 0.375rem;
+        background: var(--marco-soft);
+      }
+      .marco-rail-foot {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 0.25rem;
+        flex: none;
+        padding: 0.25rem 0 0.5rem;
+      }
       .marco-add {
         display: grid;
         place-items: center;
-        width: 32px;
-        height: 32px;
-        margin-top: 4px;
+        flex: none;
+        box-sizing: border-box;
+        width: 2rem;
+        height: 2rem;
+        margin-top: 0.25rem;
         border: 1px dashed var(--marco-faint);
-        border-radius: 6px;
+        border-radius: 0.375rem;
         color: var(--marco-faint);
-        font-size: 16px;
       }
-      .marco-rule { width: 24px; height: 1px; margin: 4px 0; background: var(--marco-line); }
+      .marco-rule { width: 1.5rem; height: 1px; margin: 0.25rem 0; background: var(--marco-line); }
+      .marco-icon-rail {
+        display: grid;
+        place-items: center;
+        width: 2rem;
+        height: 2rem;
+        flex: none;
+      }
       .marco-surface {
         display: flex;
         min-width: 0;
+        min-height: 0;
         flex: 1;
-        margin: 0 4px 4px 0;
         overflow: hidden;
         border-radius: 10px;
         background: var(--marco-surface);
@@ -241,133 +236,193 @@
       .marco-side {
         display: flex;
         flex-direction: column;
-        gap: 8px;
+        min-height: 0;
         box-sizing: border-box;
         width: var(--marco-side, 260px);
-        flex: none;
-        padding: 8px 8px 0;
+        min-width: 220px;
+        flex: 0 1000 auto;
+        overflow: hidden;
         background: var(--marco-muted);
       }
-      .marco-new {
-        display: grid;
-        grid-template-columns: 22px minmax(0, 1fr);
-        align-items: center;
-        gap: 2px;
-        height: 30px;
-        min-height: 30px;
-        padding: 0 8px;
-        border-radius: 4px;
-        background: var(--marco-ink);
-        color: var(--marco-on-ink);
-      }
-      .marco-new svg { justify-self: center; }
-      .marco-new .marco-bone {
-        width: 88px;
-        background: color-mix(in srgb, var(--marco-on-ink) 22%, transparent);
-      }
-      .marco-main { display: flex; flex-direction: column; min-width: 0; flex: 1; }
-      .marco-askwrap {
-        box-sizing: border-box;
-        width: 100%;
-        max-width: 860px;
-        margin: 0 auto;
-        padding: 12px 16px;
-      }
-      .marco-sources {
+      .marco-side-head {
         display: flex;
         align-items: center;
-        gap: 6px;
-        padding: 0 4px 4px;
-        color: var(--marco-faint);
-        font-size: 11px;
-      }
-      .marco-composer {
-        display: flex;
-        flex-direction: column;
-        gap: 6px;
-        padding: 2px 4px 6px;
-        border: 1px solid var(--marco-line);
-        border-radius: 8px;
-        background: var(--marco-raised);
-        box-shadow: 0 4px 6px -1px rgb(0 0 0 / 0.12), 0 2px 4px -2px rgb(0 0 0 / 0.12);
-      }
-      .marco-field {
-        box-sizing: border-box;
-        min-height: 40px;
-        margin: 0;
-        padding: 6px 8px;
-        color: var(--marco-faint);
-        font-size: 13px;
-        line-height: 1.4;
-      }
-      .marco-tools {
-        display: flex;
-        align-items: center;
-        gap: 4px;
-        height: 32px;
-        padding: 0 8px;
-      }
-      .marco-clip {
-        display: grid;
-        place-items: center;
-        width: 32px;
-        height: 32px;
+        gap: 0.125rem;
+        height: 38px;
         flex: none;
+        padding: 0 0.75rem 0 1.125rem;
         color: var(--marco-faint);
-      }
-      .marco-pill {
-        width: 196px;
-        height: 32px;
-        flex: none;
-        margin-left: auto;
-        border-radius: 999px;
-        background: var(--marco-muted);
-      }
-      .marco-send {
-        width: 32px;
-        height: 32px;
-        flex: none;
-        border-radius: 50%;
-        background: var(--marco-ink);
       }
       .marco-icon {
         display: grid;
         place-items: center;
-        width: 30px;
-        height: 30px;
+        width: 1.75rem;
+        height: 1.75rem;
         flex: none;
         color: var(--marco-faint);
       }
-      .marco-icon-sm { width: 28px; height: 28px; }
-      .marco-rail .marco-icon { width: 32px; height: 32px; }
+      .marco-scroll {
+        display: flex;
+        flex-direction: column;
+        gap: 0.25rem;
+        min-height: 0;
+        flex: 1;
+        padding-top: 0.25rem;
+        overflow: hidden;
+      }
+      .marco-nav-wrap {
+        flex: none;
+        padding: 0 0.5rem;
+      }
+      .marco-nav-item {
+        display: grid;
+        grid-template-columns: 16px minmax(0, 1fr);
+        align-items: center;
+        gap: 0.625rem;
+        box-sizing: border-box;
+        height: 2.25rem;
+        padding: 0 0.625rem;
+        border: 1px solid transparent;
+        border-radius: 0.375rem;
+        color: var(--marco-ink-muted);
+        font-size: 0.875rem;
+        font-weight: 500;
+        line-height: 1.25;
+      }
+      .marco-nav-item.is-primary {
+        background: var(--marco-soft);
+      }
+      .marco-nav-label {
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .marco-section {
+        display: flex;
+        flex-direction: column;
+        flex: none;
+        margin-top: 0.125rem;
+      }
+      .marco-section-row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 0.25rem;
+        height: 2rem;
+        padding: 0 0.75rem 0 0.875rem;
+        color: var(--marco-faint);
+        font-size: 0.8125rem;
+        font-weight: 500;
+        line-height: 1.25;
+      }
+      .marco-projects-space {
+        display: flex;
+        flex-direction: column;
+        gap: 0.125rem;
+        margin-top: 0.25rem;
+        padding: 0 0.5rem 0.25rem;
+      }
+      .marco-projects-space:empty { display: none; }
+      .marco-proj-slot {
+        height: 2.125rem;
+        flex: none;
+      }
+      .marco-section-title {
+        display: flex;
+        align-items: center;
+        gap: 0.25rem;
+        min-width: 0;
+        padding: 0 0.25rem;
+      }
+      .marco-section-actions {
+        display: flex;
+        align-items: center;
+        gap: 0.125rem;
+        flex: none;
+      }
+      .marco-action-icon {
+        display: grid;
+        place-items: center;
+        width: 1.5rem;
+        height: 1.5rem;
+        flex: none;
+      }
+      .marco-main {
+        display: flex;
+        flex-direction: column;
+        min-width: 0;
+        min-height: 0;
+        flex: 1;
+        background: var(--marco-surface);
+      }
+      .marco-main-head {
+        display: flex;
+        align-items: center;
+        justify-content: flex-end;
+        gap: 0.25rem;
+        height: 38px;
+        flex: none;
+        padding: 0 0.75rem;
+        color: var(--marco-faint);
+      }
+      .marco-center {
+        display: flex;
+        flex: 1;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        padding: 0 1.5rem;
+      }
+      .marco-composer {
+        box-sizing: border-box;
+        width: 100%;
+        max-width: 860px;
+        padding: 0.75rem 1rem;
+        border: 1px solid var(--marco-line);
+        border-radius: 0.75rem;
+        background: var(--marco-raised);
+      }
+      .marco-field {
+        height: 2.5rem;
+      }
+      .marco-tools {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding-top: 0.5rem;
+      }
+      .marco-clip {
+        display: grid;
+        place-items: center;
+        width: 2rem;
+        height: 2rem;
+        flex: none;
+        color: var(--marco-faint);
+      }
+      .marco-send {
+        width: 2rem;
+        height: 2rem;
+        flex: none;
+        border-radius: 50%;
+        background: var(--marco-soft);
+      }
       .marco-ico-open { display: none; }
       .marco-svg {
         display: block;
+        flex: none;
         fill: none;
         stroke: currentColor;
         stroke-width: 2;
         stroke-linecap: round;
         stroke-linejoin: round;
       }
-      .marco-svg-fill { display: block; fill: currentColor; stroke: none; }
       .marco.marco-colapsado .marco-side { display: none; }
-      .marco.marco-colapsado .marco-bar-side { width: auto; max-width: calc(100% - 2rem); }
       .marco.marco-colapsado .marco-ico-close { display: none; }
       .marco.marco-colapsado .marco-ico-open { display: grid; }
-      .marco-grow { flex: 1; }
-      .marco-bone {
-        display: block;
-        height: 10px;
-        border-radius: 4px;
-        background: color-mix(in srgb, var(--marco-faint) 28%, var(--marco-surface));
-        animation: marco-breath 1.5s ease-in-out infinite;
-      }
-      .marco-mark.marco-bone { height: 32px; }
-      @keyframes marco-breath { 0%, 100% { opacity: 1; } 50% { opacity: 0.55; } }
-      @media (prefers-reduced-motion: reduce) { .marco-bone { animation: none; } }
+      .marco-grow { flex: 1; min-width: 0; }
       @media (max-width: 600px) {
         .marco-side { display: none; }
-        .marco-bar-side { width: auto; max-width: calc(100% - 2rem); }
         .marco-ico-close { display: none; }
         .marco-ico-open { display: grid; }
       }
@@ -378,54 +433,100 @@
     <template id="marco-de-carga">
       <div class="marco" data-marco-de-carga aria-busy="true">
         <p class="marco-sr" data-marco="status" aria-label="Cargando"></p>
-        <div class="marco-bar">
-          <div class="marco-bar-side">
-            <span class="marco-icon marco-ico-close" aria-hidden="true"><svg class="marco-svg" width="16" height="16" viewBox="0 0 24 24"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M9 3v18"/><path d="m16 15-3-3 3-3"/></svg></span>
-            <span class="marco-icon marco-ico-open" aria-hidden="true"><svg class="marco-svg" width="16" height="16" viewBox="0 0 24 24"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M9 3v18"/><path d="m14 9 3 3-3 3"/></svg></span>
-            <span class="marco-space">
-              <span class="marco-space-bone marco-bone"></span>
-              <svg class="marco-svg" width="13" height="13" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
-            </span>
-            <span class="marco-grow"></span>
-            <span class="marco-icon" aria-hidden="true"><svg class="marco-svg" width="15" height="15" viewBox="0 0 24 24"><path d="m21 21-4.34-4.34"/><circle cx="11" cy="11" r="8"/></svg></span>
-            <span class="marco-icon" aria-hidden="true"><svg class="marco-svg" width="15" height="15" viewBox="0 0 24 24"><path d="M12 10v6"/><path d="M9 13h6"/><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/></svg></span>
-            <span class="marco-icon marco-icon-sm" aria-hidden="true"><svg class="marco-svg" width="15" height="15" viewBox="0 0 24 24"><path d="M10 5H3"/><path d="M12 19H3"/><path d="M14 3v4"/><path d="M16 17v4"/><path d="M21 12h-9"/><path d="M21 19h-5"/><path d="M21 5h-7"/><path d="M8 10v4"/><path d="M8 12H3"/></svg></span>
+        <div class="marco-rail" aria-hidden="true">
+          <div class="marco-rail-top">
+            <span class="marco-icon-rail marco-ico-close"><svg class="marco-svg" width="16" height="16" viewBox="0 0 24 24"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M9 3v18"/><path d="m16 15-3-3 3-3"/></svg></span>
+            <span class="marco-icon-rail marco-ico-open"><svg class="marco-svg" width="16" height="16" viewBox="0 0 24 24"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M9 3v18"/><path d="m14 9 3 3-3 3"/></svg></span>
           </div>
-          <div class="marco-tabs">
-            <span class="marco-tab"><span class="marco-bone" style="width:62%"></span></span>
-            <span class="marco-plus" aria-hidden="true">+</span>
+          <div class="marco-rail-mid">
+            <div class="marco-ws-groups" data-marco-ws-groups></div>
+            <span class="marco-add"><svg class="marco-svg" width="16" height="16" viewBox="0 0 24 24"><path d="M5 12h14"/><path d="M12 5v14"/></svg></span>
+          </div>
+          <div class="marco-rail-foot">
+            <span class="marco-icon-rail"><svg class="marco-svg" width="16" height="16" viewBox="0 0 24 24"><path d="M12 22v-5"/><path d="M15 8V2"/><path d="M17 8a1 1 0 0 1 1 1v4a4 4 0 0 1-4 4h-4a4 4 0 0 1-4-4V9a1 1 0 0 1 1-1z"/><path d="M9 8V2"/></svg></span>
+            <span class="marco-icon-rail"><svg class="marco-svg" width="16" height="16" viewBox="0 0 24 24"><rect width="20" height="8" x="2" y="2" rx="2" ry="2"/><rect width="20" height="8" x="2" y="14" rx="2" ry="2"/><line x1="6" x2="6.01" y1="6" y2="6"/><line x1="6" x2="6.01" y1="18" y2="18"/></svg></span>
+            <span class="marco-rule"></span>
+            <span class="marco-icon-rail"><svg class="marco-svg" width="17" height="17" viewBox="0 0 24 24"><path d="M9.671 4.136a2.34 2.34 0 0 1 4.659 0 2.34 2.34 0 0 0 3.319 1.915 2.34 2.34 0 0 1 2.33 4.033 2.34 2.34 0 0 0 0 3.831 2.34 2.34 0 0 1-2.33 4.033 2.34 2.34 0 0 0-3.319 1.915 2.34 2.34 0 0 1-4.659 0 2.34 2.34 0 0 0-3.32-1.915 2.34 2.34 0 0 1-2.33-4.033 2.34 2.34 0 0 0 0-3.831A2.34 2.34 0 0 1 6.35 6.051a2.34 2.34 0 0 0 3.319-1.915"/><circle cx="12" cy="12" r="3"/></svg></span>
+            <span class="marco-icon-rail"><svg class="marco-svg" width="17" height="17" viewBox="0 0 24 24"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg></span>
           </div>
         </div>
-        <div class="marco-body">
-          <div class="marco-rail">
-            <span class="marco-mark marco-bone"></span>
-            <span class="marco-add" aria-hidden="true"><svg class="marco-svg" width="16" height="16" viewBox="0 0 24 24"><path d="M5 12h14"/><path d="M12 5v14"/></svg></span>
-            <span class="marco-grow"></span>
-            <span class="marco-icon" aria-hidden="true"><svg class="marco-svg-fill" width="16" height="16" viewBox="0 0 24 24"><path d="M13.85 0a4.16 4.16 0 0 0-2.95 1.217L1.456 10.66a.835.835 0 0 0 0 1.18.835.835 0 0 0 1.18 0l9.442-9.442a2.49 2.49 0 0 1 3.541 0 2.49 2.49 0 0 1 0 3.541L8.59 12.97l-.1.1a.835.835 0 0 0 0 1.18.835.835 0 0 0 1.18 0l.1-.098 7.03-7.034a2.49 2.49 0 0 1 3.542 0l.049.05a2.49 2.49 0 0 1 0 3.54l-8.54 8.54a1.96 1.96 0 0 0 0 2.755l1.753 1.753a.835.835 0 0 0 1.18 0 .835.835 0 0 0 0-1.18l-1.753-1.753a.266.266 0 0 1 0-.394l8.54-8.54a4.185 4.185 0 0 0 0-5.9l-.05-.05a4.16 4.16 0 0 0-2.95-1.218c-.2 0-.401.02-.6.048a4.17 4.17 0 0 0-1.17-3.552A4.16 4.16 0 0 0 13.85 0m0 3.333a.84.84 0 0 0-.59.245L6.275 10.56a4.186 4.186 0 0 0 0 5.902 4.186 4.186 0 0 0 5.902 0L19.16 9.48a.835.835 0 0 0 0-1.18.835.835 0 0 0-1.18 0l-6.985 6.984a2.49 2.49 0 0 1-3.54 0 2.49 2.49 0 0 1 0-3.54l6.983-6.985a.835.835 0 0 0 0-1.18.84.84 0 0 0-.59-.245"/></svg></span>
-            <span class="marco-icon" aria-hidden="true"><svg class="marco-svg" width="16" height="16" viewBox="0 0 24 24"><path d="M12 22v-5"/><path d="M15 8V2"/><path d="M17 8a1 1 0 0 1 1 1v4a4 4 0 0 1-4 4h-4a4 4 0 0 1-4-4V9a1 1 0 0 1 1-1z"/><path d="M9 8V2"/></svg></span>
-            <span class="marco-icon" aria-hidden="true"><svg class="marco-svg" width="16" height="16" viewBox="0 0 24 24"><rect width="20" height="8" x="2" y="2" rx="2" ry="2"/><rect width="20" height="8" x="2" y="14" rx="2" ry="2"/><line x1="6" x2="6.01" y1="6" y2="6"/><line x1="6" x2="6.01" y1="18" y2="18"/></svg></span>
-            <span class="marco-rule"></span>
-            <span class="marco-icon" aria-hidden="true"><svg class="marco-svg" width="17" height="17" viewBox="0 0 24 24"><path d="M9.671 4.136a2.34 2.34 0 0 1 4.659 0 2.34 2.34 0 0 0 3.319 1.915 2.34 2.34 0 0 1 2.33 4.033 2.34 2.34 0 0 0 0 3.831 2.34 2.34 0 0 1-2.33 4.033 2.34 2.34 0 0 0-3.319 1.915 2.34 2.34 0 0 1-4.659 0 2.34 2.34 0 0 0-3.32-1.915 2.34 2.34 0 0 1-2.33-4.033 2.34 2.34 0 0 0 0-3.831A2.34 2.34 0 0 1 6.35 6.051a2.34 2.34 0 0 0 3.319-1.915"/><circle cx="12" cy="12" r="3"/></svg></span>
-            <span class="marco-icon" aria-hidden="true"><svg class="marco-svg" width="17" height="17" viewBox="0 0 24 24"><circle cx="12" cy="8" r="5"/><path d="M20 21a8 8 0 0 0-16 0"/></svg></span>
-          </div>
-          <div class="marco-surface">
-            <div class="marco-side">
-              <div class="marco-new">
-                <svg class="marco-svg" width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.375 2.625a1 1 0 0 1 3 3l-9.013 9.014a2 2 0 0 1-.853.505l-2.873.84a.5.5 0 0 1-.62-.62l.84-2.873a2 2 0 0 1 .506-.852z"/></svg>
-                <span class="marco-bone"></span>
+        <div class="marco-surface" aria-hidden="true">
+          <div class="marco-side">
+            <div class="marco-side-head">
+              <span class="marco-grow"></span>
+              <span class="marco-icon"><svg class="marco-svg" width="15" height="15" viewBox="0 0 24 24"><path d="M10 5H3"/><path d="M12 19H3"/><path d="M14 3v4"/><path d="M16 17v4"/><path d="M21 12h-9"/><path d="M21 19h-5"/><path d="M21 5h-7"/><path d="M8 10v4"/><path d="M8 12H3"/></svg></span>
+              <span class="marco-icon"><svg class="marco-svg" width="15" height="15" viewBox="0 0 24 24"><path d="m21 21-4.34-4.34"/><circle cx="11" cy="11" r="8"/></svg></span>
+            </div>
+            <div class="marco-scroll">
+              <div class="marco-nav-wrap">
+                <div class="marco-nav-item is-primary">
+                  <svg class="marco-svg" width="16" height="16" viewBox="0 0 24 24"><path d="M12 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.375 2.625a1 1 0 0 1 3 3l-9.013 9.014a2 2 0 0 1-.853.505l-2.873.84a.5.5 0 0 1-.62-.62l.84-2.873a2 2 0 0 1 .506-.852z"/></svg>
+                  <span class="marco-nav-label" data-marco-label="new_task">Nueva tarea</span>
+                </div>
+              </div>
+              <div class="marco-nav-wrap">
+                <div class="marco-nav-item">
+                  <svg class="marco-svg" width="16" height="16" viewBox="0 0 24 24"><polyline points="22 12 16 12 14 15 10 15 8 12 2 12"/><path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/></svg>
+                  <span class="marco-nav-label">Inbox</span>
+                </div>
+              </div>
+              <div class="marco-nav-wrap">
+                <div class="marco-nav-item">
+                  <svg class="marco-svg" width="16" height="16" viewBox="0 0 24 24"><path d="M11 21.73a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73z"/><path d="M12 22V12"/><polyline points="3.29 7 12 12 20.71 7"/><path d="m7.5 4.27 9 5.15"/></svg>
+                  <span class="marco-nav-label" data-marco-label="inventory">Inventario</span>
+                </div>
+              </div>
+              <div class="marco-nav-wrap">
+                <div class="marco-nav-item">
+                  <svg class="marco-svg" width="16" height="16" viewBox="0 0 24 24"><path d="M11 6a13 13 0 0 0 8.4-2.8A1 1 0 0 1 21 4v12a1 1 0 0 1-1.6.8A13 13 0 0 0 11 14H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2z"/><path d="M6 14a12 12 0 0 0 2.4 7.2 2 2 0 0 0 3.2-2.4A8 8 0 0 1 10 14"/><path d="M8 6v8"/></svg>
+                  <span class="marco-nav-label" data-marco-label="campaigns">Campañas</span>
+                </div>
+              </div>
+              <div class="marco-section">
+                <div class="marco-section-row">
+                  <span class="marco-section-title">
+                    <span>Danil Bots</span>
+                    <svg class="marco-svg" data-marco-chevron="agents" width="14" height="14" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></svg>
+                  </span>
+                  <span class="marco-action-icon"><svg class="marco-svg" width="16" height="16" viewBox="0 0 24 24"><path d="M5 12h14"/><path d="M12 5v14"/></svg></span>
+                </div>
+              </div>
+              <div class="marco-section">
+                <div class="marco-section-row">
+                  <span class="marco-section-title">
+                    <span data-marco-label="projects">Proyectos</span>
+                    <svg class="marco-svg" data-marco-chevron="projects" width="14" height="14" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></svg>
+                  </span>
+                  <span class="marco-action-icon"><svg class="marco-svg" width="16" height="16" viewBox="0 0 24 24"><path d="M5 12h14"/><path d="M12 5v14"/></svg></span>
+                </div>
+                <div class="marco-projects-space" data-marco-projects-space></div>
+              </div>
+              <div class="marco-section">
+                <div class="marco-section-row">
+                  <span class="marco-section-title">
+                    <span data-marco-label="tasks">Tareas</span>
+                    <svg class="marco-svg" data-marco-chevron="tasks" width="14" height="14" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg>
+                  </span>
+                  <span class="marco-section-actions">
+                    <span class="marco-action-icon"><svg class="marco-svg" width="14" height="14" viewBox="0 0 24 24"><path d="M2 5h20"/><path d="M6 12h12"/><path d="M9 19h6"/></svg></span>
+                    <span class="marco-action-icon"><svg class="marco-svg" width="16" height="16" viewBox="0 0 24 24"><path d="M5 12h14"/><path d="M12 5v14"/></svg></span>
+                  </span>
+                </div>
               </div>
             </div>
-            <div class="marco-main">
-              <span class="marco-grow"></span>
-              <div class="marco-askwrap">
-                <div class="marco-sources"><span class="marco-bone" style="width:52px"></span><span aria-hidden="true">+</span></div>
-                <div class="marco-composer">
-                  <p class="marco-field"></p>
-                  <div class="marco-tools">
-                    <span class="marco-clip" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="m21 11-8.5 8.5a5 5 0 0 1-7-7L14 4a3.5 3.5 0 0 1 5 5L10.5 17.5a2 2 0 0 1-3-3L15 7"/></svg></span>
-                    <span class="marco-pill"></span>
-                    <span class="marco-send" aria-hidden="true"></span>
-                  </div>
+          </div>
+          <div class="marco-main">
+            <div class="marco-main-head">
+              <span class="marco-icon"><svg class="marco-svg" width="15" height="15" viewBox="0 0 24 24"><path d="m21 21-4.34-4.34"/><circle cx="11" cy="11" r="8"/></svg></span>
+              <span class="marco-icon"><svg class="marco-svg" width="15" height="15" viewBox="0 0 24 24"><path d="M15 6a9 9 0 0 0-9 9V3"/><circle cx="18" cy="6" r="3"/><circle cx="6" cy="18" r="3"/></svg></span>
+              <span class="marco-icon"><svg class="marco-svg" width="15" height="15" viewBox="0 0 24 24"><path d="m6 14 1.5-2.9A2 2 0 0 1 9.24 10H20a2 2 0 0 1 1.94 2.5l-1.54 6a2 2 0 0 1-1.95 1.5H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H18a2 2 0 0 1 2 2v2"/></svg></span>
+            </div>
+            <div class="marco-center">
+              <div class="marco-composer">
+                <div class="marco-field"></div>
+                <div class="marco-tools">
+                  <span class="marco-clip"><svg class="marco-svg" width="16" height="16" viewBox="0 0 24 24"><path d="m16 6-8.414 8.586a2 2 0 0 0 2.829 2.829l8.414-8.586a4 4 0 1 0-5.657-5.657l-8.379 8.551a6 6 0 1 0 8.485 8.485l8.379-8.551"/></svg></span>
+                  <span class="marco-send"></span>
                 </div>
               </div>
             </div>
@@ -457,6 +558,20 @@
         } catch (e) {}
         var status = tpl.content.querySelector("[data-marco=status]");
         if (status) status.setAttribute("aria-label", es ? "Cargando" : "Loading");
+        if (!es) {
+          var labels = {
+            new_task: "New task",
+            inventory: "Inventory",
+            campaigns: "Campaigns",
+            projects: "Projects",
+            tasks: "Tasks",
+          };
+          var nodes = tpl.content.querySelectorAll("[data-marco-label]");
+          for (var k = 0; k < nodes.length; k++) {
+            var name = nodes[k].getAttribute("data-marco-label");
+            if (name && labels[name]) nodes[k].textContent = labels[name];
+          }
+        }
         // El ancho y el pliegue son los que el cliente dejó: la columna los
         // guarda en harness.layout y el marco nace ya con esa medida.
         var marco = tpl.content.querySelector(".marco");
@@ -470,9 +585,67 @@
         try { if (matchMedia("(max-width: 600px)").matches) colapsado = true; } catch (e) {}
         if (marco) {
           marco.style.setProperty("--marco-side", ancho + "px");
-          marco.style.setProperty("--marco-bar", (ancho + 40) + "px");
           if (colapsado) marco.classList.add("marco-colapsado");
         }
+        try {
+          var wsGroupsHost = tpl.content.querySelector("[data-marco-ws-groups]");
+          if (wsGroupsHost) {
+            var rawWs = JSON.parse(localStorage.getItem("harness.layout.rail.workspaces") || "null");
+            var groupSizes = [];
+            if (typeof rawWs === "number" && isFinite(rawWs)) {
+              var single = Math.max(0, Math.min(12, Math.floor(rawWs)));
+              if (single > 0) groupSizes.push(single);
+            } else if (Array.isArray(rawWs)) {
+              var totalWs = 0;
+              for (var gi = 0; gi < rawWs.length && totalWs < 12; gi++) {
+                var gv = typeof rawWs[gi] === "number" && isFinite(rawWs[gi]) ? Math.max(0, Math.min(12 - totalWs, Math.floor(rawWs[gi]))) : 0;
+                if (gv > 0) { groupSizes.push(gv); totalWs += gv; }
+              }
+            }
+            for (var gIdx = 0; gIdx < groupSizes.length; gIdx++) {
+              var gEl = document.createElement("div");
+              gEl.className = "marco-ws-group";
+              for (var tIdx = 0; tIdx < groupSizes[gIdx]; tIdx++) {
+                var slot = document.createElement("div");
+                slot.className = "marco-ws-slot";
+                var skel = document.createElement("span");
+                skel.className = "marco-ws-skel";
+                slot.appendChild(skel);
+                gEl.appendChild(slot);
+              }
+              wsGroupsHost.appendChild(gEl);
+            }
+          }
+        } catch (e) {}
+        var railCollapsed = { agents: true, projects: true, tasks: false };
+        try {
+          var rawLayout = JSON.parse(localStorage.getItem("harness.layout.sidebar.rail.layout") || "null");
+          var colMap = rawLayout && typeof rawLayout === "object" && !Array.isArray(rawLayout) ? rawLayout.collapsed : null;
+          if (colMap && typeof colMap === "object" && !Array.isArray(colMap)) {
+            if (typeof colMap.agents === "boolean") railCollapsed.agents = colMap.agents;
+            if (typeof colMap.projects === "boolean") railCollapsed.projects = colMap.projects;
+            if (typeof colMap.tasks === "boolean") railCollapsed.tasks = colMap.tasks;
+          }
+        } catch (e) {}
+        try {
+          var chevKeys = ["agents", "projects", "tasks"];
+          for (var ci = 0; ci < chevKeys.length; ci++) {
+            var ck = chevKeys[ci];
+            var chevPath = tpl.content.querySelector('[data-marco-chevron="' + ck + '"] path');
+            if (chevPath) chevPath.setAttribute("d", railCollapsed[ck] ? "m9 18 6-6-6-6" : "m6 9 6 6 6-6");
+          }
+          var projHost = tpl.content.querySelector("[data-marco-projects-space]");
+          if (projHost && !railCollapsed.projects) {
+            var rawProj = JSON.parse(localStorage.getItem("harness.layout.rail.projects") || "null");
+            var pCount = typeof rawProj === "number" ? rawProj : (rawProj && typeof rawProj === "object" && typeof rawProj.last === "number" ? rawProj.last : 0);
+            pCount = isFinite(pCount) ? Math.max(0, Math.min(12, Math.floor(pCount))) : 0;
+            for (var pi = 0; pi < pCount; pi++) {
+              var pSlot = document.createElement("div");
+              pSlot.className = "marco-proj-slot";
+              projHost.appendChild(pSlot);
+            }
+          }
+        } catch (e) {}
         // Sin sesión en este navegador no se pinta: si no la hay, la página se va
         // al inicio de sesión y el marco de la app no debe aparecer ahí. En alfa la
         // sesión vive en una cookie; `start` pinta el marco cuando ya comprobó que hay.

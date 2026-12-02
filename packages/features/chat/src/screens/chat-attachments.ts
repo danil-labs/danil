@@ -2,6 +2,7 @@ import { t } from "../../../../ui/src/lib/i18n";
 import { base64De, copyText, imagenPegada } from "../../../../host/src/clipboard";
 import { dragDropInPoints, getCurrentWebview, getCurrentWindow } from "../../../../host/src/native";
 import { capabilities } from "../../../../host/src/platform";
+import { sendInterceptor } from "../../../../host/src/send-guard";
 import { asFailure, prosaDe } from "../../../../ui/src/Failure";
 import type { createChatComposerState } from "./chat-composer-state";
 import { pareceImagen } from "./Attachments";
@@ -247,7 +248,11 @@ export function createChatAttachments(props: ChatProps, deps: ChatAttachmentsDep
       void teclearAlComando(`${entrada()}\r`);
       return;
     }
-    if ((!props.input.trim() && props.adjuntos.length === 0) || !listo()) return;
+    if (!props.input.trim() && props.adjuntos.length === 0) return;
+    // Free en la web sin plan: el envío reabre los planes y el borrador se queda intacto (F3).
+    const interceptado = sendInterceptor();
+    if (interceptado) return interceptado();
+    if (!listo()) return;
     // Mandar es volver al final, se estuviera donde se estuviera: lo que se
     // acaba de escribir va abajo, y quedarse leyendo arriba mientras aparece
     // fuera de la vista es la conversación diciendo que no se envió nada.

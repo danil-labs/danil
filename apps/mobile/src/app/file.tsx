@@ -5,7 +5,7 @@ import { useLocalSearchParams } from "expo-router";
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { ActivityIndicator, Image, Platform, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { previewFile, taskTrees, treeBytes, treeFile, treeOfficePdf } from "../lib/engine";
+import { looseFileBytes, previewFile, taskTrees, treeBytes, treeFile, treeOfficePdf } from "../lib/engine";
 import { baseName, bytesOf, parentOf } from "../lib/files";
 import { fileKindOf, hasTwoSides, type FileKind } from "../lib/fileKinds";
 import { type Host } from "../lib/hosts";
@@ -77,18 +77,19 @@ export default function FileScreen() {
     [host, params.workspace, params.folder, params.id, tree, path],
   );
 
-  // Fuera de los árboles de la tarea solo se baja lo que `preview_file` trajo entero. Un binario
-  // suelto (un `.docx` o un `.zip` fuera de los árboles) o un texto truncado no tienen bytes aquí:
-  // espera a la orden del motor que mande el archivo por partes, como `tree_read_part`.
+  // Fuera de los árboles de la tarea, lo que `preview_file` ya trajo entero; si no (un `.docx`, un
+  // `.zip` o un texto truncado), el archivo por partes (`file_read_part` / `attachment_read_part`).
   const loose = !tree && content && content !== "error" ? bytesOf(content) : null;
-  const canSave = CAN_SAVE && !!host && (!!tree || !!loose);
+  const canSave = CAN_SAVE && !!host && (!!tree || content !== null);
 
   async function share() {
-    if (!host || saving || (!tree && !loose)) return;
+    if (!host || saving || (!tree && content === null)) return;
     setSaving(true);
     setSaveFailed(false);
     try {
-      const { bytes, mime } = tree ? await treeBytes(host, params.workspace, params.folder, params.id, tree, path) : loose!;
+      const { bytes, mime } = tree
+        ? await treeBytes(host, params.workspace, params.folder, params.id, tree, path)
+        : loose ?? await looseFileBytes(host, params.workspace, params.folder, params.id, path);
       await saveFile(baseName(path), bytes, mime);
     } catch (error) {
       const big = tree && error instanceof TreeFileError && error.detail === "tree_file_too_large" ? error.file : undefined;

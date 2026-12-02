@@ -1,3 +1,7 @@
+import Blocks from "lucide-solid/icons/blocks";
+import ChevronDown from "lucide-solid/icons/chevron-down";
+import ChevronRight from "lucide-solid/icons/chevron-right";
+import Link from "lucide-solid/icons/link";
 import Plug from "lucide-solid/icons/plug";
 import { For, Show, createSignal, onMount } from "solid-js";
 import { SignalDot } from "../../../../ui/src/SignalDot";
@@ -38,12 +42,19 @@ import { type Conocido, type Puesto, sinSecretos } from "./ToolsModel";
 export function ConexionesMenu(props: {
   /** Abre Configuración en el panel de Conexiones. */
   onManage: () => void;
+  /** Abre Canales de Danil Agents embebido. */
+  onOpenChannels?: () => void;
+  /** Abre Conectores de Danil Agents embebido. */
+  onOpenConnectors?: () => void;
+  /** Qué módulo de conexiones de mensajería está activo ahora, si alguno. */
+  activeMessagingConnection?: "channels" | "connectors" | null;
   /** El tamaño del disparador donde lo monten. */
   triggerClass?: string;
 }) {
   const [conocidos, setConocidos] = createSignal<Conocido[]>([]);
   const [puestos, setPuestos] = createSignal<Puesto[]>([]);
   const [abierto, setAbierto] = createSignal(false);
+  const [conexionesAbierto, setConexionesAbierto] = createSignal(true);
 
   async function cargar() {
     try {
@@ -153,6 +164,7 @@ export function ConexionesMenu(props: {
             size="icon"
             class={cn("relative size-7 shrink-0 text-neutral-500", props.triggerClass)}
             aria-haspopup="menu"
+            data-mcp-trigger=""
             aria-label={t("shell.sidebar.mcp.trigger")}
             title={t("shell.sidebar.mcp.trigger")}
           >
@@ -212,6 +224,71 @@ export function ConexionesMenu(props: {
         >
           {t("shell.sidebar.mcp.manage")}
         </Pressable>
+        <Show when={props.onOpenChannels || props.onOpenConnectors}>
+          <span class="my-1 h-px bg-border" />
+          <Pressable
+            data-mcp-connections-toggle=""
+            class={cn(ITEM_DE_MENU, "flex items-center gap-2 font-medium text-neutral-700 hover:text-neutral-950")}
+            aria-expanded={conexionesAbierto()}
+            aria-controls="mcp-group-conexiones"
+            onClick={() => setConexionesAbierto((v) => !v)}
+          >
+            <Link size={14} class="shrink-0 text-neutral-500" aria-hidden="true" />
+            <span class="min-w-0 flex-1 truncate">{t("shell.sidebar.connections")}</span>
+            <Show
+              when={conexionesAbierto()}
+              fallback={<ChevronRight size={14} class="ml-auto shrink-0 text-neutral-500" aria-hidden="true" />}
+            >
+              <ChevronDown size={14} class="ml-auto shrink-0 text-neutral-500" aria-hidden="true" />
+            </Show>
+          </Pressable>
+          <Show when={conexionesAbierto()}>
+            <div id="mcp-group-conexiones" class="mt-0.5 ml-3.5 grid gap-0.5 border-l border-border pl-2.5">
+              <Show when={props.onOpenChannels}>
+                <Pressable
+                  role="menuitem"
+                  data-mcp-open-channels=""
+                  aria-current={props.activeMessagingConnection === "channels" ? "page" : undefined}
+                  class={cn(
+                    ITEM_DE_MENU,
+                    "flex items-center gap-2",
+                    props.activeMessagingConnection === "channels"
+                      ? "bg-surface-muted font-semibold text-neutral-950"
+                      : "text-neutral-700 hover:text-neutral-950",
+                  )}
+                  onClick={() => {
+                    setAbierto(false);
+                    props.onOpenChannels?.();
+                  }}
+                >
+                  <Plug size={14} class="shrink-0" aria-hidden="true" />
+                  <span class="min-w-0 flex-1 truncate">{t("shell.sidebar.channels")}</span>
+                </Pressable>
+              </Show>
+              <Show when={props.onOpenConnectors}>
+                <Pressable
+                  role="menuitem"
+                  data-mcp-open-connectors=""
+                  aria-current={props.activeMessagingConnection === "connectors" ? "page" : undefined}
+                  class={cn(
+                    ITEM_DE_MENU,
+                    "flex items-center gap-2",
+                    props.activeMessagingConnection === "connectors"
+                      ? "bg-surface-muted font-semibold text-neutral-950"
+                      : "text-neutral-700 hover:text-neutral-950",
+                  )}
+                  onClick={() => {
+                    setAbierto(false);
+                    props.onOpenConnectors?.();
+                  }}
+                >
+                  <Blocks size={14} class="shrink-0" aria-hidden="true" />
+                  <span class="min-w-0 flex-1 truncate">{t("shell.sidebar.connectors")}</span>
+                </Pressable>
+              </Show>
+            </div>
+          </Show>
+        </Show>
       </PopoverContent>
     </Popover>
   );

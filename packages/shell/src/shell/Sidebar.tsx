@@ -14,7 +14,6 @@ import { ariaDeAtajo } from "../../../ui/src/lib/shortcuts";
 import { groupKey } from "../../../ui/src/lib/sidebarView";
 import { cn } from "../../../ui/src/lib/utils";
 import { BotonConAtajo, TeclaDeAtajo } from "../../../ui/src/Shortcut";
-import { Skeleton } from "../../../ui/src/Skeleton";
 import {
   SidebarContent,
   SidebarMenu,
@@ -25,12 +24,13 @@ import {
 import type { AgentDockProps } from "./AgentDock";
 import type { CreateWorkspaceProjectInput, WorkspaceProjectItem } from "./ProjectsSection";
 import { DEFAULT_PROJECT_COLOR, DEFAULT_PROJECT_ICON, normalizeProjectColor, normalizeProjectIcon, normalizeProjectIconImage } from "../../../ui/src/projectIcons";
-import { resolvedRailSections } from "./rail-layout";
+import { readBootProjectsCount } from "../../../session/src/rail-boot-hints";
+import { CORE_RAIL_SECTION_IDS, resolvedRailSections, setRailSectionCollapsed } from "./rail-layout";
 import { RailOrganizerMenu } from "./RailOrganizerMenu";
 import { createDockDelRiel } from "./sidebar-dock";
 import { createTareasDelRiel } from "./sidebar-groups";
 import { createFilas, type SidebarProps } from "./sidebar-rows";
-import { SidebarSections } from "./SidebarSections";
+import { RAIL_PRIMARY_BUTTON_CLASS, SidebarSections } from "./SidebarSections";
 
 export { createSidebar } from "./sidebar-state";
 
@@ -38,25 +38,6 @@ const NewAgent = retryableLazy(() => import("../../../features/projects/src/scre
 
 // Fuera de la carga inicial: el alta de proyecto llega bajo demanda.
 const NewWorkspaceProjectDialog = retryableLazy(() => import("./NewWorkspaceProjectDialog"));
-
-function SidebarTasksSkeleton() {
-  return (
-    <div
-      data-sidebar-loading=""
-      role="status"
-      aria-busy="true"
-      aria-label={t("shell.sidebar.loading")}
-      class="flex min-w-0 flex-col gap-2 px-1 pt-1"
-    >
-      <div aria-hidden="true" class="px-1 py-1.5">
-        <Skeleton class="h-3 w-20 rounded-sm" />
-      </div>
-      <div aria-hidden="true">
-        <Skeleton filas={5} class="h-11 w-full rounded-[10px]" />
-      </div>
-    </div>
-  );
-}
 
 /**
  * Left navigation rail: utility top row, New task, and customizable sections
@@ -67,10 +48,11 @@ export default function Sidebar(props: SidebarProps) {
   const [creatingAgentIn, setCreatingAgentIn] = createSignal<{ id: string; name: string } | null>(null);
   const [agentSearchOpen, setAgentSearchOpen] = createSignal(false);
   const [creatingProject, setCreatingProject] = createSignal(false);
+  const [localEditingProjectId, setLocalEditingProjectId] = createSignal<string | null>(null);
   const [localProjects, setLocalProjects] = createSignal<WorkspaceProjectItem[]>([]);
   const [localSelectedProject, setLocalSelectedProject] = createSignal<string | null>(null);
   const apartarSemaforo = needsTrafficLightPadding(() => true, createFullscreen());
-  const visibleSections = createMemo(() => resolvedRailSections().filter((section) => section.visible));
+  const visibleSections = createMemo(() => resolvedRailSections().filter((section) => section.visible && !props.hiddenSections?.includes(section.id)));
   const noopSetDesplegado = ((value: boolean | ((prev: boolean) => boolean)) =>
     typeof value === "function" ? value(false) : value) as Setter<boolean>;
 
@@ -81,6 +63,7 @@ export default function Sidebar(props: SidebarProps) {
       () => {
         setLocalProjects([]);
         setLocalSelectedProject(null);
+        setLocalEditingProjectId(null);
       },
       { defer: true },
     ),
@@ -110,9 +93,18 @@ export default function Sidebar(props: SidebarProps) {
     if (props.onSelectWorkspaceProject) props.onSelectWorkspaceProject(id);
     else setLocalSelectedProject((prev) => (prev === id ? null : id));
   };
-  const newTaskInWorkspaceProject = (id: string) => {
-    if (props.onNewTaskInWorkspaceProject) props.onNewTaskInWorkspaceProject(id);
-    else selectWorkspaceProject(id);
+  const configureWorkspaceProject = (id: string) => {
+    if (props.onConfigureWorkspaceProject) props.onConfigureWorkspaceProject(id);
+    else setLocalEditingProjectId(id);
+  };
+  const archiveWorkspaceProject = (id: string) => {
+    if (props.onArchiveWorkspaceProject) {
+      void props.onArchiveWorkspaceProject(id);
+      return;
+    }
+    setLocalProjects((prev) => prev.filter((item) => item.id !== id));
+    if (localSelectedProject() === id) setLocalSelectedProject(null);
+    if (localEditingProjectId() === id) setLocalEditingProjectId(null);
   };
   const saveWorkspaceProject = (input: CreateWorkspaceProjectInput, editId?: string) => {
     if (editId) {
@@ -136,6 +128,7 @@ export default function Sidebar(props: SidebarProps) {
       );
       return;
     }
+    setRailSectionCollapsed(CORE_RAIL_SECTION_IDS.PROJECTS, false);
     if (props.onCreateWorkspaceProject) {
       void props.onCreateWorkspaceProject(input);
       return;
@@ -155,9 +148,15 @@ export default function Sidebar(props: SidebarProps) {
     ]);
     setLocalSelectedProject(id);
   };
-  const projectDialogOpen = () => creatingProject() || Boolean(props.editingWorkspaceProject);
+  const editingProject = () =>
+    props.editingWorkspaceProject ??
+    (localEditingProjectId()
+      ? (workspaceProjects().find((item) => item.id === localEditingProjectId()) ?? null)
+      : null);
+  const projectDialogOpen = () => creatingProject() || Boolean(editingProject());
   const closeProjectDialog = () => {
     setCreatingProject(false);
+    setLocalEditingProjectId(null);
     props.onCloseEditWorkspaceProject?.();
   };
 
@@ -186,15 +185,15 @@ export default function Sidebar(props: SidebarProps) {
 
   const Lista = () => (
     <div data-sidebar-tasks class="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-1 rounded-[14px]">
-      <Show when={!props.loadingWorkspace} fallback={<SidebarTasksSkeleton />}>
+      <Show when={!props.loadingWorkspace}>
         <Show when={props.clon}>{(c) => <FilaDeClon clon={c()} />}</Show>
 
-        <Show when={sesionesCargadas() && todas().length === 0 && !hayCarpetasVacias() && props.projects.length > 0}>
-          <p class="m-0 px-2 pt-1 text-xs text-neutral-500" data-sidebar-empty="">{t("shell.sidebar.empty")}</p>
+        <Show when={sesionesCargadas() && todas().length === 0 && !hayCarpetasVacias()}>
+          <p class="m-0 px-2.5 pt-1 text-xs text-neutral-500 motion-safe:animate-fade-in" data-sidebar-empty="">{t("shell.sidebar.empty")}</p>
         </Show>
 
         <Show when={todas().length > 0 && grupos().every((g) => g.tasks.length === 0)}>
-          <p class="m-0 px-2 pt-1 text-xs text-neutral-500" data-sidebar-filtered-empty="">{t("shell.sidebar.filter_empty")}</p>
+          <p class="m-0 px-2.5 pt-1 text-xs text-neutral-500 motion-safe:animate-fade-in" data-sidebar-filtered-empty="">{t("shell.sidebar.filter_empty")}</p>
         </Show>
 
         <KeyedList each={grupos()} by={groupKey}>{(g) => <Grupo grupo={g()} />}</KeyedList>
@@ -224,7 +223,7 @@ export default function Sidebar(props: SidebarProps) {
           <NewWorkspaceProjectDialog
             open
             folders={props.projects}
-            project={props.editingWorkspaceProject ?? null}
+            project={editingProject()}
             onClose={closeProjectDialog}
             onSave={saveWorkspaceProject}
           />
@@ -244,8 +243,8 @@ export default function Sidebar(props: SidebarProps) {
               data-tauri-drag-region=""
               onDblClick={toggleMaximizeFromHeader}
               class={cn(
-                "flex h-[38px] shrink-0 items-center gap-0.5 pr-2",
-                apartarSemaforo() ? "pl-[38px]" : "pl-2.5",
+                "flex h-[38px] shrink-0 items-center gap-0.5 pr-3",
+                apartarSemaforo() ? "pl-[38px]" : "pl-[18px]",
               )}
             >
               <span
@@ -253,10 +252,12 @@ export default function Sidebar(props: SidebarProps) {
                 class="min-w-0 flex-1 truncate text-ui font-semibold text-neutral-950"
                 title={props.workspaceName ?? undefined}
               >
-                {props.workspaceName || t("shell.directory.unnamed")}
+                <Show when={props.workspaceName?.trim()} keyed>
+                  {(name) => <span class="motion-safe:animate-fade-in">{name}</span>}
+                </Show>
               </span>
               {props.sidebarExtra}
-              <RailOrganizerMenu />
+              <RailOrganizerMenu hidden={props.hiddenSections} />
               <BotonConAtajo
                 variant="ghost"
                 size="icon"
@@ -281,14 +282,17 @@ export default function Sidebar(props: SidebarProps) {
                     <SidebarMenuButton
                       data-sidebar-new-task=""
                       selectionMark={false}
-                      class="min-w-0 flex-1 bg-surface-muted font-medium text-neutral-700 hover:bg-neutral-200 hover:text-neutral-950"
+                      class={cn(RAIL_PRIMARY_BUTTON_CLASS, "group/new-task min-w-0 flex-1 bg-surface-muted hover:bg-neutral-200")}
                       aria-keyshortcuts={ariaDeAtajo("newTask")}
                       aria-label={t("shell.sidebar.new_task")}
                       onClick={nuevaTarea}
                     >
-                      <SquarePen size={14} aria-hidden="true" />
-                      <span>{t("shell.sidebar.new_task")}</span>
-                      <TeclaDeAtajo accion="newTask" />
+                      <SquarePen size={16} aria-hidden="true" />
+                      <span class="truncate">{t("shell.sidebar.new_task")}</span>
+                      <TeclaDeAtajo
+                        accion="newTask"
+                        class="border-border/70 text-[11px] text-neutral-500 opacity-0 transition-opacity duration-150 group-hover/new-task:opacity-100 group-focus-visible/new-task:opacity-100"
+                      />
                     </SidebarMenuButton>
                   </SidebarMenuItem>
                 </SidebarMenu>
@@ -306,9 +310,12 @@ export default function Sidebar(props: SidebarProps) {
                 agentSearchOpen={agentSearchOpen}
                 setAgentSearchOpen={setAgentSearchOpen}
                 workspaceProjects={workspaceProjects()}
+                workspaceProjectsLoading={Boolean(props.workspaceProjectsLoading)}
+                workspaceProjectsReserved={readBootProjectsCount(props.workspace)}
                 selectedWorkspaceProject={selectedWorkspaceProject()}
                 onSelectWorkspaceProject={selectWorkspaceProject}
-                onNewTaskInWorkspaceProject={newTaskInWorkspaceProject}
+                onConfigureWorkspaceProject={configureWorkspaceProject}
+                onArchiveWorkspaceProject={archiveWorkspaceProject}
                 onNewWorkspaceProject={() => setCreatingProject(true)}
                 filter={filtro}
                 projects={props.projects}

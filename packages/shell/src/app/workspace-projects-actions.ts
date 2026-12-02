@@ -6,9 +6,9 @@ import {
   projectTargetFolder,
   type CreateWorkspaceProjectInput,
   type WorkspaceProject,
-} from "../../../platform-client/src/workspace-projects";
-import type { ActiveViewStore } from "../../../ui/src/lib/activeView";
-import { pedirElCampo } from "../../../ui/src/lib/focus";
+} from "../../../platform-client/src/workspace-projects.ts";
+import type { ActiveViewStore } from "../../../ui/src/lib/activeView.ts";
+import { pedirElCampo } from "../../../ui/src/lib/focus.ts";
 import type { Project, Source } from "../../../ui/src/lib/model";
 import type { SessionRow } from "../../../ui/src/lib/session-row";
 
@@ -140,10 +140,27 @@ export function createWorkspaceProjectsActions(deps: WorkspaceProjectsActionsDep
     }
   }
 
+  async function archiveWorkspaceProject(id: string) {
+    const viewingArchived =
+      activeView.workspaceProjectId() === id ||
+      workspaceProjects.projectOfSession(activeView.sessionId())?.id === id;
+    await workspaceProjects.archiveProject(id);
+    if (viewingArchived) {
+      batch(() => {
+        drafts.replaceAttached([]);
+        activeView.openDraft("", null, null);
+        restoreDraftConfiguration();
+        setFolder(null);
+        soltarCola();
+      });
+    }
+  }
+
   return {
     openWorkspaceProject,
     newTaskInWorkspaceProject,
     createAndOpenWorkspaceProject,
     saveEditedWorkspaceProject,
+    archiveWorkspaceProject,
   };
 }

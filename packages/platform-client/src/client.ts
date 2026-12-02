@@ -80,7 +80,10 @@ const sleep = (ms: number, signal?: AbortSignal) =>
 /** Estado resumido de la sesión de Desk para resolver el contexto de una organización. */
 export type DeskSessionStatus = {
   state?: string;
+  account?: string;
+  default_context?: string | null;
   sessions?: Array<{
+    sub?: string;
     contexts?: Array<{ context_id?: string; org?: string }>;
   }>;
 };

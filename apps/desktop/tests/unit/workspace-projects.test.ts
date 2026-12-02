@@ -1,24 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
-  DEFAULT_PROJECT_COLOR,
-  DEFAULT_PROJECT_ICON,
-  PROJECT_COLOR_PALETTE,
-  PROJECT_ICON_IDS,
-  PROJECT_ICON_IMAGE_MAX_BYTES,
-  PROJECT_ICON_IMAGE_SIZE,
-  base64DecodedBytes,
-  filterFoldersByQuery,
-  isProjectColorHex,
-  isProjectIconId,
-  isValidProjectIconImage,
-  normalizeProjectColor,
-  normalizeProjectIcon,
-  normalizeProjectIconImage,
-  projectColorTint,
-  squareCropRect,
-} from "../../../../packages/ui/src/projectIcons.ts";
-import {
   bareTaskRef,
   filterStandaloneSessions,
   isProjectOwnedTask,
@@ -29,7 +11,30 @@ import {
   workspaceProjectPath,
   workspaceProjectsPath,
 } from "../../../../packages/platform-client/src/workspace-projects.ts";
+import {
+  deskEdgeWorkspaceProjects,
+  webEdgeWorkspaceProjects,
+} from "../../../../packages/session/src/workspace-projects.ts";
+import { createWorkspaceProjectsActions } from "../../../../packages/shell/src/app/workspace-projects-actions.ts";
 import { createActiveView } from "../../../../packages/ui/src/lib/activeView.ts";
+import {
+  base64DecodedBytes,
+  DEFAULT_PROJECT_COLOR,
+  DEFAULT_PROJECT_ICON,
+  filterFoldersByQuery,
+  isProjectColorHex,
+  isProjectIconId,
+  isValidProjectIconImage,
+  normalizeProjectColor,
+  normalizeProjectIcon,
+  normalizeProjectIconImage,
+  PROJECT_COLOR_PALETTE,
+  PROJECT_ICON_IDS,
+  PROJECT_ICON_IMAGE_MAX_BYTES,
+  PROJECT_ICON_IMAGE_SIZE,
+  projectColorTint,
+  squareCropRect,
+} from "../../../../packages/ui/src/projectIcons.ts";
 
 const TINY_PNG =
   "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+ip1sAAAAASUVORK5CYII=";
@@ -137,16 +142,25 @@ test("workspace-projects platform client handles routes, tolerant parsing, singl
       { id: "s_standalone", workspace_project_id: null },
       { id: "s_proj", workspace_project_id: null },
       { id: "s_tagged", workspace_project_id: "prj_2" },
+      { id: "s_orphan", workspace_project_id: "prj_deleted" },
     ],
   };
   assert.equal(isProjectOwnedTask(sessions.p1[0], parsed), false);
   assert.equal(isProjectOwnedTask(sessions.p1[1], parsed), true);
   assert.equal(isProjectOwnedTask(sessions.p1[2], parsed), true);
+  assert.equal(isProjectOwnedTask(sessions.p1[3], parsed), false);
+  assert.equal(isProjectOwnedTask(sessions.p1[2], []), false);
 
   const standalone = filterStandaloneSessions(sessions, parsed);
   assert.deepEqual(
     standalone.p1.map((row) => row.id),
-    ["s_standalone"],
+    ["s_standalone", "s_orphan"],
+    "tasks pointing to a missing/deleted project stay visible in standalone Tareas",
+  );
+  assert.deepEqual(
+    filterStandaloneSessions(sessions, []).p1.map((row) => row.id),
+    ["s_standalone", "s_proj", "s_tagged", "s_orphan"],
+    "no tasks are hidden when the workspace has no known projects",
   );
 });
 
@@ -206,4 +220,96 @@ test("parseWorkspaceProjectsSnapshot folds chat_session_id and task_projects int
     standalone.repo_1.map((row) => row.id),
     ["m2~task_free"],
   );
+});
+
+test("webEdgeWorkspaceProjects and deskEdgeWorkspaceProjects archive projects via DELETE with tolerant fallback", async () => {
+  const webCalls: Array<{ path: string; method?: string }> = [];
+  const webSource = webEdgeWorkspaceProjects(
+    {
+      call: async (path) => {
+        webCalls.push({ path, method: "GET" });
+        return Response.json({ items: [{ id: "77", engine_workspace_id: "ws_1" }], next_cursor: null });
+      },
+      mutation: async (path, init) => {
+        webCalls.push({ path, method: init?.method });
+        if (path.endsWith("/prj_missing")) throw new Error("404");
+        return new Response(null, { status: 204 });
+      },
+    },
+    () => "ctx_web",
+  );
+  assert.equal(await webSource.archive?.("ws_1", "prj_9"), true);
+  assert.equal(await webSource.archive?.("ws_1", "prj_missing"), false);
+  assert.ok(webCalls.some((c) => c.method === "DELETE" && c.path === "workspaces/77/projects/prj_9"));
+
+  const deskCalls: Array<{ method: string; path: string }> = [];
+  const deskSource = deskEdgeWorkspaceProjects(
+    async (_ctx, method, path) => {
+      deskCalls.push({ method, path });
+      if (method === "GET") {
+        return { status: 200, body: { items: [{ id: "88", engine_workspace_id: "ws_2" }], next_cursor: null } };
+      }
+      if (path.endsWith("/prj_unimpl")) return { status: 501 };
+      return { status: 204 };
+    },
+    () => "ctx_desk",
+  );
+  assert.equal(await deskSource.archive?.("ws_2", "prj_5"), true);
+  assert.equal(await deskSource.archive?.("ws_2", "prj_unimpl"), false);
+  assert.ok(deskCalls.some((c) => c.method === "DELETE" && c.path === "/v1/workspaces/88/projects/prj_5"));
+});
+
+test("archiveWorkspaceProject removes the project and resets activeView cleanly when currently open", async () => {
+  const activeView = createActiveView();
+  let projectsList = [
+    { id: "prj_1", name: "Core", icon: "rocket" as const, color: "#10B981", folderIds: ["p1"], taskIds: ["s_1"], sessionId: "s_1" },
+    { id: "prj_2", name: "Docs", icon: "book-open" as const, color: "#6366F1", folderIds: [], taskIds: [] },
+  ];
+  const archived: string[] = [];
+  let attached: string[] = ["src_1"];
+  let restored = 0;
+  let clearedQueue = 0;
+  const actions = createWorkspaceProjectsActions({
+    workspaceProjects: {
+      projects: () => projectsList,
+      loading: () => false,
+      byId: (id) => projectsList.find((p) => p.id === id) ?? null,
+      projectOfSession: (sid) => projectsList.find((p) => p.sessionId === sid) ?? null,
+      createProject: async () => { throw new Error("unused"); },
+      updateProject: async () => null,
+      archiveProject: async (id) => {
+        archived.push(id);
+        projectsList = projectsList.filter((p) => p.id !== id);
+        return true;
+      },
+      bindSession: () => {},
+    },
+    activeView,
+    sesiones: () => ({}),
+    projectList: () => [],
+    taskSources: () => [],
+    drafts: {
+      replaceAttached: (ids: string[]) => { attached = ids; },
+    } as never,
+    abrirSesion: async () => {},
+    restoreDraftConfiguration: () => { restored += 1; },
+    setFolder: (() => {}) as never,
+    soltarCola: () => { clearedQueue += 1; },
+  });
+
+  // Archiving an inactive project leaves the currently open project intact.
+  activeView.openDraft("p1", null, "prj_1");
+  await actions.archiveWorkspaceProject("prj_2");
+  assert.deepEqual(archived, ["prj_2"]);
+  assert.equal(activeView.workspaceProjectId(), "prj_1");
+
+  // Archiving the currently open project returns cleanly to the blank draft.
+  await actions.archiveWorkspaceProject("prj_1");
+  assert.deepEqual(archived, ["prj_2", "prj_1"]);
+  assert.equal(activeView.view().kind, "draft");
+  assert.equal(activeView.workspaceProjectId(), null);
+  assert.equal(activeView.project(), "");
+  assert.deepEqual(attached, []);
+  assert.equal(restored, 1);
+  assert.equal(clearedQueue, 1);
 });

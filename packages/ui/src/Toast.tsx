@@ -20,11 +20,18 @@ export function ToastPortal(props: { children?: JSX.Element }) {
  * de la esquina de la conversación.
  */
 export function ToastStack(props: { children?: JSX.Element }) {
-  onCleanup(() => setToastHost(undefined));
+  let host: HTMLDivElement | undefined;
+  onCleanup(() => setToastHost((current) => (current === host ? undefined : current)));
   return (
     // `z` alto: se pone por encima de la conversación, pero **no** encima
     // de un diálogo que esté pidiendo algo — esos van más arriba.
-    <div ref={setToastHost} class="pointer-events-none fixed bottom-4 right-4 z-50 grid justify-items-end gap-2">
+    <div
+      ref={(el) => {
+        host = el;
+        setToastHost(el);
+      }}
+      class="pointer-events-none fixed bottom-4 right-4 z-50 grid justify-items-end gap-2"
+    >
       {props.children}
     </div>
   );

@@ -27,6 +27,9 @@ import TasksAddMenu from "./TasksAddMenu";
 // Fuera de la carga inicial: los Danil Agents llegan un instante después de la lista.
 const AgentDock = lazy(() => import("./AgentDock"));
 
+export const RAIL_PRIMARY_BUTTON_CLASS =
+  "h-9 min-h-9 grid-cols-[16px_minmax(0,1fr)_auto] gap-2.5 rounded-md pl-2.5 pr-2.5 text-sm font-medium text-neutral-700 hover:text-neutral-950";
+
 /**
  * Expanded left-rail sections in their user-configured order:
  * Inbox, Danil Agents, Proyectos, Tareas, and registered feature/plugin buttons or sections.
@@ -44,9 +47,12 @@ export function SidebarSections(props: {
   agentSearchOpen: Accessor<boolean>;
   setAgentSearchOpen: Setter<boolean>;
   workspaceProjects: WorkspaceProjectItem[];
+  workspaceProjectsLoading?: boolean;
+  workspaceProjectsReserved?: number;
   selectedWorkspaceProject: string | null;
   onSelectWorkspaceProject: (id: string) => void;
-  onNewTaskInWorkspaceProject?: (id: string) => void;
+  onConfigureWorkspaceProject?: (id: string) => void;
+  onArchiveWorkspaceProject?: (id: string) => void | Promise<void>;
   onNewWorkspaceProject: () => void;
   filter: SidebarFilterProps;
   projects: Project[];
@@ -85,11 +91,11 @@ export function SidebarSections(props: {
                       data-sidebar-inbox=""
                       isActive={props.inboxActive}
                       selectionMark={false}
-                      class="font-medium text-neutral-700 hover:text-neutral-950"
+                      class={RAIL_PRIMARY_BUTTON_CLASS}
                       aria-current={props.inboxActive ? "page" : undefined}
                       onClick={() => props.onShowInbox()}
                     >
-                      <Inbox size={15} aria-hidden="true" />
+                      <Inbox size={16} aria-hidden="true" />
                       <span>{t("shell.sidebar.inbox")}</span>
                       <Show when={props.inboxUnread > 0}>
                         <span
@@ -113,11 +119,11 @@ export function SidebarSections(props: {
                       data-sidebar-inventory=""
                       isActive={props.inventoryActive}
                       selectionMark={false}
-                      class="font-medium text-neutral-700 hover:text-neutral-950"
+                      class={RAIL_PRIMARY_BUTTON_CLASS}
                       aria-current={props.inventoryActive ? "page" : undefined}
                       onClick={() => props.onShowInventory()}
                     >
-                      <Package size={15} aria-hidden="true" />
+                      <Package size={16} aria-hidden="true" />
                       <span>{t("shell.sidebar.inventory")}</span>
                     </SidebarMenuButton>
                   </SidebarMenuItem>
@@ -133,11 +139,11 @@ export function SidebarSections(props: {
                       data-sidebar-campaigns=""
                       isActive={props.campaignsActive}
                       selectionMark={false}
-                      class="font-medium text-neutral-700 hover:text-neutral-950"
+                      class={RAIL_PRIMARY_BUTTON_CLASS}
                       aria-current={props.campaignsActive ? "page" : undefined}
                       onClick={() => props.onShowCampaigns()}
                     >
-                      <Megaphone size={15} aria-hidden="true" />
+                      <Megaphone size={16} aria-hidden="true" />
                       <span>{t("shell.sidebar.campaigns")}</span>
                     </SidebarMenuButton>
                   </SidebarMenuItem>
@@ -190,12 +196,12 @@ export function SidebarSections(props: {
                       disabled={!props.botsProps.onNewAgent}
                       onClick={() => props.botsProps.onNewAgent?.()}
                     >
-                      <Plus size={14} aria-hidden="true" />
+                      <Plus size={16} aria-hidden="true" />
                     </Pressable>
                   </div>
                 }
               >
-                <Suspense fallback={<div class="mx-2 h-12 rounded-lg border border-border/50 bg-transparent motion-safe:animate-pulse" aria-busy="true" />}>
+                <Suspense fallback={null}>
                   <AgentDock embedded searchOpen={props.agentSearchOpen()} {...props.botsProps} />
                 </Suspense>
               </RailSection>
@@ -216,15 +222,18 @@ export function SidebarSections(props: {
                     title={t("shell.sidebar.projects_new")}
                     onClick={() => props.onNewWorkspaceProject()}
                   >
-                    <Plus size={14} aria-hidden="true" />
+                    <Plus size={16} aria-hidden="true" />
                   </Pressable>
                 }
               >
                 <ProjectsSection
                   projects={props.workspaceProjects}
+                  loading={props.workspaceProjectsLoading}
+                  reservedCount={props.workspaceProjectsReserved}
                   selectedId={props.selectedWorkspaceProject}
                   onSelect={props.onSelectWorkspaceProject}
-                  onNewTask={props.onNewTaskInWorkspaceProject}
+                  onConfigure={props.onConfigureWorkspaceProject}
+                  onArchive={props.onArchiveWorkspaceProject}
                 />
               </RailSection>
             </Match>
@@ -263,7 +272,7 @@ export function SidebarSections(props: {
                         selectionMark={false}
                         aria-label={section().descriptor.label()}
                         data-rail-button={section().id}
-                        class="font-medium text-neutral-700 hover:text-neutral-950"
+                        class={RAIL_PRIMARY_BUTTON_CLASS}
                         onClick={() => {
                           activate()();
                           props.onAfterPluginActivate();

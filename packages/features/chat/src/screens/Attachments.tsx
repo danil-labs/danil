@@ -116,7 +116,9 @@ export function Adjunto(props: {
     const img = imagen();
     const enLinea = (img ? bytesFromDataUrl(img) : null) ?? bytesFromPreview(props.rel, documento());
     if (enLinea) return enLinea;
-    return absoluta() ? readFileForDownload(props.rel, { tree: delArbol, machine: enSuMaquina() }) : null;
+    if (absoluta()) return readFileForDownload(props.rel, { tree: delArbol, machine: enSuMaquina() });
+    // Un adjunto viejo `entradas/…` solo lo lee el lector de la tarea (`attachment_read_part`).
+    return (await delArbol?.(props.rel).catch(() => null)) ?? null;
   };
   const abrir = async () => {
     if (imagen()) {
@@ -181,7 +183,8 @@ export function Adjunto(props: {
           <div class="flex items-center justify-between gap-3">
             <DialogTitle class="min-w-0 truncate text-sm">{nombreDe(props.rel)}</DialogTitle>
             <div class="flex shrink-0 items-center gap-1">
-              <Show when={!fallo()}>
+              {/* Sin vista previa (un `.zip`, un binario) se baja igual si la tarea tiene lector. */}
+              <Show when={!fallo() || delArbol}>
                 <DownloadButton name={nombreDe(props.rel)} read={paraBajar} />
               </Show>
               <Dialog.CloseButton class="shrink-0 rounded p-1 hover:bg-surface-muted" aria-label={t("chat.attachments.close")}>

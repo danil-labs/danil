@@ -276,7 +276,7 @@ comentario allí:
 | Fondo del chat | `chat_background` | — |
 | Chat enriquecido | `tree_show` (el árbol `terminus-chat-visuals`), `chat_visual_part`, `preview_file`, `attachment_preview` | — |
 | Archivos de la tarea | `list_task_trees`, `tree_files`, `tree_show` (cualquier árbol de la tarea, solo lectura) | — |
-| Visor de archivos | `tree_read_part` (los bytes por partes de 512 KiB, `tree_parts_v1`: video, audio y Compartir), `tree_upload_part` (`download_url_v1`: un tramo del archivo directo a S3 para descargas grandes), `tree_office_preview` (el PDF de un Office) | — |
+| Visor de archivos | `tree_read_part` (los bytes por partes de 512 KiB, `tree_parts_v1`: video, audio y Compartir), `tree_upload_part` (`download_url_v1`: un tramo del archivo directo a S3 para descargas grandes), `tree_office_preview` (el PDF de un Office), `file_read_part` y `attachment_read_part` (`chat_file_parts_v1`: Compartir lo que el chat nombra fuera de los árboles, una ruta suelta o un adjunto `entradas/…`, hasta 100 MiB) | — |
 | Carpetas nuevas | `get_project_directory`, `project_clone_status` | `create_project`, `start_project_clone`, `cancel_project_clone` |
 | Registros de actividad por máquina | `list_activity`, `read_activity`, `read_activity_log` | — |
 | PR en la tarjeta | `list_session_git` (por carpeta, con las visibles en `priority`) | — |

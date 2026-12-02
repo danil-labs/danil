@@ -1,6 +1,7 @@
 /**
  * Workspace Projects (`Proyectos`) for the mobile web app:
- * - Edge contract: `GET/POST /v1/workspaces/:id/projects`, `PATCH /v1/workspaces/:id/projects/:projectId`
+ * - Edge contract: `GET/POST /v1/workspaces/:id/projects`,
+ *   `PATCH/DELETE /v1/workspaces/:id/projects/:projectId`
  * - Engine capability: `workspace_projects_v1` (tolerant fallback on `404`/`501`/`command_unsupported`)
  * - Stores icon, color, and small 96x96 image data URL (`iconImage` / `icon_image`) without requiring bots
  * - Pure helpers to keep Project tasks inside their Project view and out of standalone `Tareas`,
@@ -262,9 +263,11 @@ function matchesTaskRef(project: WorkspaceProject, task: ProjectScopedTask): boo
   return false;
 }
 
-/** Returns true if a task belongs to any Workspace Project (and therefore must NOT spill into Tareas). */
+/** Returns true if a task belongs to an existing Workspace Project (and therefore must NOT spill into Tareas). */
 export function isProjectTask(task: ProjectScopedTask, projects: readonly WorkspaceProject[]): boolean {
-  if (explicitProjectIdOf(task)) return true;
+  if (!projects.length) return false;
+  const explicit = explicitProjectIdOf(task);
+  if (explicit && projects.some((project) => project.id === explicit)) return true;
   return projects.some((project) => matchesTaskRef(project, task));
 }
 

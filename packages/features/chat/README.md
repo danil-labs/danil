@@ -13,13 +13,19 @@ Exporta desde `src/index.ts`:
 - Adjuntos sin tope (#1322, #1326): `model/attachmentRoute.ts` (`caminoDeArchivo`: `bytes` hasta 11 MiB y tipo admitido, `partes` si la máquina anuncia `attachment_url_v1`, `actualizando` si no; `ATTACHMENT_URL_FEATURE`, `aceptaGrandes`) y `queries/largeAttachments.ts` (`createLargeAttachments`: sube por partes a S3 y la máquina lo trae; en Desk el `PUT` de cada parte lo hace el motor de la ventana con `attachment_upload_part`). `model/multipartUpload.ts` solo reexporta `packages/platform-client/src/multipartUpload.ts` (#1337). Llenar el disco dice «cuota de disco» (`chat.attachments.disk_full`), nunca «archivo demasiado grande».
 - Disco de la máquina (plan «disco lleno» E4): el chat no lee estado de máquinas. El shell le pasa `machineWait` con la fase `no_space` (`full` con turno vivo: `components/TurnStatus.tsx` dice «Tu máquina no tiene espacio. Estamos liberando espacio.» en lugar del indicador) y `diskNote` (`critical`, o `full` sin turno vivo: una `FailureNote` en el compositor, `screens/chat-composer.tsx`). Ver [docs/API.md](../../../docs/API.md) § «Disco de la máquina».
 
+- Aviso de vencimiento junto al composer (onboarding web de Mauricio, F6): `screens/PlanNotice.tsx`, montado encima del formulario en `screens/chat-composer.tsx` (que solo gana `data-composer` y el montaje; el envío no cambia). `model/plan-notice.ts` decide por plan y rol con el `PlanAccess` del contexto activo (`activeWorkspaceContext`, relee al cambiar `props.workspaceId` y suelta la lectura anterior); el nombre Business sale de la regla única `hasBusinessChannels` (`platform-client/src/plan-rules.ts`). En Desk la ruta aún no está en la lista de `danil_edge_fetch`, así que el aviso no sale:
+  - Team, Business o Enterprise en `state: "suspended"`: si `payer.is_you`, solo «Reactivar plan» (`/billing?org=…`; Desk lo abre en el navegador con `return=desk`). Si no paga o no se sabe, «comunícate con el administrador» y «Ir a mi cuenta personal» (con el selector de organizaciones de la ventana; sin selector u organización personal, sin botón). Ninguna acción de cobro para el miembro.
+  - Pro en `state: "suspended"`: «Reactivar Pro» (`/billing?org=…&plan=pro`) y, donde se ofrece descargar la app (`appDownloads`, la web), «Descargar Danil Desktop». Con `GET /v1/credits/balance` distingue lo comprado de lo incluido; si falta el comprado, no se enseña la línea.
+  - Nunca «Descargar copia» ni días de conservación: los respaldos los define Infra.
+  - **Pendiente:** «Pro vencido que ya volvió a Free» (`plan_key: "free"`, `state: "none"`) no se distingue de un Free normal en `GET /v1/billing/organization`; hace falta que treasury publique el plan anterior para avisarlo.
+
 ## Qué consume
 - `@danil/engine-client`, `@danil/platform-client`, `@danil/ui`.
 - `packages/ui/src/lib/chat`, `packages/engine-client` (history), `packages/ui` (`src/lib/tasks/index.ts`), `@terminus/protocol`.
 - `apps/desktop`.
 
 ## Qué contratos toca
-- Rutas `/v1` del borde: ninguna escrita aquí; `/v1/workspaces/{id}/uploads…` a través de `platform-client` (`uploads.ts`).
+- Rutas `/v1` del borde: ninguna escrita aquí; `/v1/workspaces/{id}/uploads…` a través de `platform-client` (`uploads.ts`), y `GET /v1/billing/organization` y `GET /v1/credits/balance` (`organization-access.ts`) para el aviso de vencimiento.
 - Comandos RPC1 del motor: `load_session`, `send_message`, `stop_turn`, `respond_permission`, `answer_question`, `call_mcp_app_tool`, `close_mcp_app`, `chat_visual_part`, `account_limits`, `guardar_adjunto`, etc.; con `attachment_url_v1`: `attachment_fetch_start`, `attachment_fetch_status`, `attachment_fetch_cancel` y `attachment_upload_part`.
 
 ## Qué falta según la fase 2 del plan

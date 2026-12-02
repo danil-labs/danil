@@ -31,9 +31,11 @@ import ControlesDeVentana from "../shell/WindowControls";
 import { flattenTasks } from "../shell/sidebarTasks";
 import { createFreeRouterConsent } from "./chatSlots";
 import { MachinesLicense, Onboarding } from "./lazy-screens";
+import { WebPlanGates } from "./web-plan-gates";
 import { Show, Suspense, createEffect, type Accessor, type JSX, type Setter } from "solid-js";
 import type { CreateWorkspaceProjectInput, WorkspaceProject } from "../../../platform-client/src/workspace-projects";
-import { INBOX_PLUGIN_ID, campaignsPlugin, inboxAgentPlugin, inboxPlugin, inventoryPlugin } from "../shell/inbox-plugin";
+import { INBOX_PLUGIN_ID, campaignsPlugin, channelsPlugin, connectorsPlugin, inboxAgentPlugin, inboxPlugin, inventoryPlugin } from "../shell/inbox-plugin";
+import { BUSINESS_RAIL_SECTIONS, createBusinessChannels } from "../shell/business-channels";
 
 
 /** Lo que el bloque usaba del cuerpo de App. */
@@ -62,6 +64,8 @@ export type ColumnasDePrincipalDeps = {
   hablandoCon: Accessor<{ project: string; name: string } | null>;
   hablarConEncargado: (enProyecto: string, name: string) => void;
   loadingWorkspace: Accessor<boolean>;
+  catalogReady?: Accessor<boolean>;
+  sessionsRetrying?: Accessor<boolean>;
   modelosParaAgentes: Accessor<{ superficies: Superficie[]; catalogos: CatalogosDeModelos }>;
   moverSesion: (de: string, id: string, a: string) => Promise<void>;
   nuevaSesion: (enProyecto?: string) => void;
@@ -90,17 +94,22 @@ export type ColumnasDePrincipalDeps = {
   workspaceActivo: Accessor<string | null>;
   workspaceActual: () => Workspace | null;
   workspaceProjects: Accessor<WorkspaceProject[]>;
+  workspaceProjectsLoading?: Accessor<boolean>;
   selectedWorkspaceProject: () => string | null;
   onSelectWorkspaceProject: (id: string) => void;
   onNewTaskInWorkspaceProject: (id: string) => void;
   onCreateWorkspaceProject: (input: CreateWorkspaceProjectInput) => void | Promise<void>;
   onUpdateWorkspaceProject: (id: string, input: CreateWorkspaceProjectInput) => void | Promise<void>;
+  onConfigureWorkspaceProject: (id: string) => void;
+  onArchiveWorkspaceProject: (id: string) => void | Promise<void>;
   editingWorkspaceProject: () => WorkspaceProject | null;
   onCloseEditWorkspaceProject: () => void;
 };
 
 export function createColumnasDePrincipal(deps: ColumnasDePrincipalDeps) {
-  const { activeView, Conversacion, abrirLlevarCarpeta, abrirProyecto, abrirSesion, abrirTraer, agent, agents, alta, arrastrando, arrastrarTarea, attention, borrarProyecto, buscando, clonEnCurso, consumo, deleteTask, editingWorkspaceProject, enCache, enLaMaquinaDelGrupo, etaparSesion, fijarSesion, hablandoCon, hablarConEncargado, loadingWorkspace, modelosParaAgentes, moverSesion, nuevaSesion, onCloseEditWorkspaceProject, onCreateWorkspaceProject, onNewTaskInWorkspaceProject, onSelectWorkspaceProject, onUpdateWorkspaceProject, openAgentProfile, permissions, project, projectList, proyectoAbierto, proyectosDelRiel, renombrarProyecto, renombrarSesion, selectedWorkspaceProject, sesiones, sesionesDelRiel, sessionId, setAlta, setAnadiendoCarpeta, setBuscando, setInicioDeCarpeta, setInput, setSettings, settings, sidebar, taskDrag, viewerDrawer, vivas, workspaceActivo, workspaceActual, workspaceProjects } = deps;
+  const { activeView, Conversacion, abrirLlevarCarpeta, abrirProyecto, abrirSesion, abrirTraer, agent, agents, alta, arrastrando, arrastrarTarea, attention, borrarProyecto, buscando, catalogReady, clonEnCurso, consumo, deleteTask, editingWorkspaceProject, enCache, enLaMaquinaDelGrupo, etaparSesion, fijarSesion, hablandoCon, hablarConEncargado, loadingWorkspace, modelosParaAgentes, moverSesion, nuevaSesion, onArchiveWorkspaceProject, onCloseEditWorkspaceProject, onConfigureWorkspaceProject, onCreateWorkspaceProject, onNewTaskInWorkspaceProject, onSelectWorkspaceProject, onUpdateWorkspaceProject, openAgentProfile, permissions, project, projectList, proyectoAbierto, proyectosDelRiel, renombrarProyecto, renombrarSesion, selectedWorkspaceProject, sesiones, sesionesDelRiel, sessionId, sessionsRetrying, setAlta, setAnadiendoCarpeta, setBuscando, setInicioDeCarpeta, setInput, setSettings, settings, sidebar, taskDrag, viewerDrawer, vivas, workspaceActivo, workspaceActual, workspaceProjects, workspaceProjectsLoading } = deps;
+  // Canales y sus módulos solo en Business y Enterprise (fail-closed hasta que treasury responde).
+  const canales = createBusinessChannels(workspaceActivo);
   const ColumnasDePrincipal = () => (
       <Show
         when={!alta()}
@@ -147,7 +156,19 @@ export function createColumnasDePrincipal(deps: ColumnasDePrincipalDeps) {
             onSettings={(panel) => setSettings(panel ?? "")}
             onReportarBug={() => setInput(t("chat.composer.bug_report_starter"))}
             tools={<>
-            <ConexionesMenu triggerClass="size-8 rounded-md" onManage={() => setSettings("mcp")} />
+            <ConexionesMenu
+              triggerClass="size-8 rounded-md"
+              onManage={() => setSettings("mcp")}
+              onOpenChannels={canales() ? () => activeView.openPlugin(channelsPlugin()) : undefined}
+              onOpenConnectors={canales() ? () => activeView.openPlugin(connectorsPlugin()) : undefined}
+              activeMessagingConnection={
+                activeView.activePluginId() === INBOX_PLUGIN_ID &&
+                (activeView.activePluginNavigation()?.module === "channels" ||
+                  activeView.activePluginNavigation()?.module === "connectors")
+                  ? (activeView.activePluginNavigation()?.module as "channels" | "connectors")
+                  : null
+              }
+            />
             <AppTools
               workspace={workspaceActivo()}
               trabajando={vivas()}
@@ -198,7 +219,15 @@ export function createColumnasDePrincipal(deps: ColumnasDePrincipalDeps) {
               modelos={modelosParaAgentes()} createFreeRouterConsent={createFreeRouterConsent}
               sessions={sesionesDelRiel()}
               loadingWorkspace={loadingWorkspace()}
-              sessionsReady={"" in sesiones() && projectList().every((p) => p.id in sesiones())}
+              sessionsReady={
+                Boolean(workspaceActivo()) &&
+                !loadingWorkspace() &&
+                !enCache() &&
+                (catalogReady ? catalogReady() : true) &&
+                !(sessionsRetrying ? sessionsRetrying() : false) &&
+                "" in sesiones() &&
+                projectList().every((p) => p.id in sesiones())
+              }
               viewKey={sidebarViewKey(workspaceActivo())}
               workspace={workspaceActivo()}
               onHablarCon={hablarConEncargado}
@@ -256,9 +285,12 @@ export function createColumnasDePrincipal(deps: ColumnasDePrincipalDeps) {
                 activeView.activePluginNavigation()?.module !== "inventory" &&
                 activeView.activePluginNavigation()?.module !== "campaigns" &&
                 activeView.activePluginNavigation()?.module !== "templates" &&
-                activeView.activePluginNavigation()?.module !== "agents"
+                activeView.activePluginNavigation()?.module !== "agents" &&
+                activeView.activePluginNavigation()?.module !== "channels" &&
+                activeView.activePluginNavigation()?.module !== "connectors"
               }
               inboxUnread={attention.of(workspaceActivo()).length}
+              hiddenSections={canales() ? undefined : BUSINESS_RAIL_SECTIONS}
               onShowInbox={() => activeView.openPlugin(inboxPlugin())}
               inventoryActive={
                 activeView.activePluginId() === INBOX_PLUGIN_ID &&
@@ -279,11 +311,14 @@ export function createColumnasDePrincipal(deps: ColumnasDePrincipalDeps) {
               }
               onOpenInboxAgent={(id, name) => activeView.openPlugin(inboxAgentPlugin(id, name))}
               workspaceProjects={workspaceProjects()}
+              workspaceProjectsLoading={workspaceProjectsLoading?.() ?? false}
               selectedWorkspaceProject={selectedWorkspaceProject()}
               onSelectWorkspaceProject={onSelectWorkspaceProject}
               onNewTaskInWorkspaceProject={onNewTaskInWorkspaceProject}
               onCreateWorkspaceProject={onCreateWorkspaceProject}
               onUpdateWorkspaceProject={onUpdateWorkspaceProject}
+              onConfigureWorkspaceProject={onConfigureWorkspaceProject}
+              onArchiveWorkspaceProject={onArchiveWorkspaceProject}
               editingWorkspaceProject={editingWorkspaceProject()}
               onCloseEditWorkspaceProject={onCloseEditWorkspaceProject}
             />
@@ -308,6 +343,8 @@ export function createColumnasDePrincipal(deps: ColumnasDePrincipalDeps) {
           </div>
 
           <ViewerDrawer drawer={viewerDrawer} visible={settings() === null && !alta()} />
+          {/* Web: los planes de Free (F3) o retomar un alta pagada (F7), encima de la app y sin tapar el riel. */}
+          <WebPlanGates workspaceActivo={workspaceActivo} />
 
           </div>
         </div>

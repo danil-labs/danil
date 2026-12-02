@@ -16,7 +16,7 @@ const BASE_POLICY = {
   terms: [{ label: "OpenCode", url: "https://opencode.ai/terms" }],
 };
 
-async function openAiAccounts(name, policy) {
+async function openAiAccounts(name, policy, extraResponses = {}) {
   const m = motor();
   m.activo = true;
   m.provs.claude = { cuentas: [] };
@@ -43,6 +43,7 @@ async function openAiAccounts(name, policy) {
     },
     list_models: { models: [{ id: "danil-free/reflection/beam-free", gratis: true }], fallback: false },
     list_surfaces: [{ id: "claude", provider: "claude", label: "Claude Code", catalogo: "todo", usable: true, marca: null, porque: null }],
+    ...extraResponses,
   });
   await sleep(400);
   app.w.dispatchEvent(new app.w.CustomEvent("harness:open-settings", { detail: "proveedores-ia" }));
@@ -121,5 +122,87 @@ test("FreeRouterRow keeps Activar modelos gratuitos disabled for a non-platform 
     true,
     "Activar modelos gratuitos must stay disabled when local policy has enabled === false",
   );
+  assert.deepEqual(app.failures, []);
+});
+
+test("FreeRouterRow auto-hydrates an already-consented platform policy without prompting", async () => {
+  const engineOps = [];
+  const edgeContexts = [];
+  const { app, panel } = await openAiAccounts(
+    "free-router-platform-autohydrate",
+    { ...BASE_POLICY, authority: "platform", accepted: false },
+    {
+      danil_session_status: {
+        state: "connected",
+        sessions: [{ sub: "user_A", contexts: [{ context_id: "ctx_org", org: "org_A" }] }],
+      },
+      danil_edge_fetch: (args) => {
+        if (args.path.startsWith("/v1/workspaces/42/free-router")) edgeContexts.push(args.context);
+        if (args.path === "/v1/workspaces") {
+          return { status: 200, body: { items: [{ id: "42", org: "org_A", engine_workspace_id: "w" }], next_cursor: null } };
+        }
+        if (args.path === "/v1/workspaces/42/free-router" && args.method === "GET") {
+          return {
+            status: 200,
+            body: {
+              offered: true,
+              policy: { version: 3, policy_id: "p", providers: ["kilo", "vercel", "reflection"] },
+              consent: { accepted: true, revision: 1 },
+            },
+          };
+        }
+        if (args.path.endsWith("/challenge")) return { status: 200, body: { nonce: "n1", expires_at: "x" } };
+        if (args.path.endsWith("/engine-workspaces/w")) return { status: 200, body: { assignment_id: "fra_1", binding_id: "frb_1" } };
+        if (args.path.endsWith("/grant")) return { status: 200, body: { grant: "jws", expires_at: new Date(Date.now() + 120_000).toISOString() } };
+        return { status: 404, body: null };
+      },
+      set_free_router_union: () => { engineOps.push("union"); return {}; },
+      prove_free_router_binding: () => { engineOps.push("prove"); return { jwk: {}, sig: "s" }; },
+      free_router_binding: () => { engineOps.push("binding"); return { jkt: "j", nonce: "local-nonce-0001" }; },
+      set_free_router_grant: () => { engineOps.push("grant"); return {}; },
+    },
+  );
+
+  await waitFor(
+    () => [...panel.querySelectorAll("button")].some((btn) => btn.textContent?.trim() === "Desactivar"),
+    "botón Desactivar tras hidratación automática",
+  );
+  assert.ok(panel.textContent?.includes("activados"), `Expected activados badge, got: ${panel.textContent}`);
+  assert.ok(engineOps.includes("grant"), "grant must be installed on the engine");
+  assert.ok(edgeContexts.length > 0 && edgeContexts.every((ctx) => ctx === "ctx_org"), `Expected ctx_org on all free-router edge calls, got: ${JSON.stringify(edgeContexts)}`);
+  assert.deepEqual(app.failures, []);
+});
+
+test("FreeRouterRow disables Activar modelos gratuitos when platform returns offered: false", async () => {
+  const { app, panel } = await openAiAccounts(
+    "free-router-platform-not-offered",
+    { ...BASE_POLICY, authority: "platform", accepted: false },
+    {
+      danil_session_status: {
+        state: "connected",
+        sessions: [{ sub: "user_A", contexts: [{ context_id: "ctx_org", org: "org_A" }] }],
+      },
+      danil_edge_fetch: (args) => {
+        if (args.path === "/v1/workspaces") {
+          return { status: 200, body: { items: [{ id: "42", org: "org_A", engine_workspace_id: "w" }], next_cursor: null } };
+        }
+        if (args.path === "/v1/workspaces/42/free-router" && args.method === "GET") {
+          return {
+            status: 200,
+            body: {
+              offered: false,
+              policy: { version: 3, policy_id: "p", providers: ["kilo", "vercel", "reflection"] },
+              consent: { accepted: false, revision: 1 },
+            },
+          };
+        }
+        return { status: 404, body: null };
+      },
+    },
+  );
+
+  const findActivate = () => [...panel.querySelectorAll("button")].find((btn) => btn.textContent?.trim() === "Activar modelos gratuitos");
+  await waitFor(() => findActivate()?.disabled === true, "botón Activar deshabilitado cuando offered === false");
+  assert.equal(findActivate().disabled, true);
   assert.deepEqual(app.failures, []);
 });

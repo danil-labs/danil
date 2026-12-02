@@ -2178,3 +2178,46 @@ fn desk_sse_persistent_401_and_403_stop_without_erasing_desk_family_and_reconnec
         vec![None, Some("evt_10".into())]
     );
 }
+
+#[test]
+fn machine_tunnel_routes_capability_and_allowlist() {
+    for path in [
+        "/v1/machines/m_1/tunnels",
+        "/v1/machines/m_1/tunnels/tun_abc",
+        "/v1/machines/m_1/tunnels/tun_abc/ticket",
+    ] {
+        assert_eq!(session::capability_of(path), "machines", "{path}");
+    }
+
+    for (m, p) in [
+        ("POST", "/v1/machines/m_1/tunnels"),
+        (
+            "DELETE",
+            "/v1/machines/m_1/tunnels/tun_ohvv3n7d6zkycttf7sqhiqcd3y",
+        ),
+        ("POST", "/v1/machines/m_1/tunnels/tun_abc/ticket"),
+    ] {
+        assert!(allowed(m, p), "{m} {p}");
+    }
+
+    for (m, p) in [
+        // Métodos equivocados: no se listan ni se leen túneles por aquí.
+        ("GET", "/v1/machines/m_1/tunnels"),
+        ("DELETE", "/v1/machines/m_1/tunnels"),
+        ("GET", "/v1/machines/m_1/tunnels/tun_abc"),
+        ("POST", "/v1/machines/m_1/tunnels/tun_abc"),
+        ("PATCH", "/v1/machines/m_1/tunnels/tun_abc"),
+        ("GET", "/v1/machines/m_1/tunnels/tun_abc/ticket"),
+        ("DELETE", "/v1/machines/m_1/tunnels/tun_abc/ticket"),
+        // Ids que no son opacos ni rutas más largas.
+        ("POST", "/v1/machines/../tunnels"),
+        ("POST", "/v1/machines/m.1/tunnels"),
+        ("DELETE", "/v1/machines/m_1/tunnels/tun%2F.."),
+        ("DELETE", "/v1/machines/m_1/tunnels/"),
+        ("POST", "/v1/machines/m_1/tunnels/tun_abc/ticket/extra"),
+        ("POST", "/v1/machines/m_1/tunnels?x=1"),
+        ("POST", "/v1/machines//tunnels"),
+    ] {
+        assert!(!allowed(m, p), "{m} {p}");
+    }
+}

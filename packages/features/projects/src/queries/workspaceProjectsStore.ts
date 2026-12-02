@@ -1,5 +1,6 @@
 import { createEffect, createMemo, createSignal, on, type Accessor } from "solid-js";
 import {
+  archiveWorkspaceProjectRemote,
   bareTaskRef,
   createWorkspaceProjectRemote,
   listWorkspaceProjects,
@@ -17,6 +18,7 @@ import {
   normalizeProjectIcon,
   normalizeProjectIconImage,
 } from "../../../../ui/src/projectIcons.ts";
+import { writeBootProjectsCount } from "../../../../session/src/rail-boot-hints.ts";
 
 function newProjectId(): string {
   const suffix =
@@ -65,6 +67,7 @@ export type WorkspaceProjectsStoreDeps = {
 export function createWorkspaceProjectsStore(deps: WorkspaceProjectsStoreDeps) {
   const [localByWorkspace, setLocalByWorkspace] = createSignal<Record<string, WorkspaceProject[]>>({});
   const [remoteByWorkspace, setRemoteByWorkspace] = createSignal<Record<string, WorkspaceProject[]>>({});
+  const [loadedByWorkspace, setLoadedByWorkspace] = createSignal<Record<string, boolean>>({});
 
   createEffect(
     on(
@@ -80,16 +83,28 @@ export function createWorkspaceProjectsStore(deps: WorkspaceProjectsStoreDeps) {
         const stored = readLocal(workspaceId);
         setLocalByWorkspace((prev) => ({ ...prev, [workspaceId]: stored }));
         let alive = true;
+        const markLoaded = () => {
+          if (!alive) return;
+          setLoadedByWorkspace((prev) => (prev[workspaceId] ? prev : { ...prev, [workspaceId]: true }));
+        };
         if (source) {
-          void source.read(workspaceId).then((snapshot) => {
-            if (!alive || !snapshot) return;
-            setRemoteByWorkspace((prev) => ({ ...prev, [workspaceId]: snapshot.projects }));
-          });
+          void source.read(workspaceId)
+            .then((snapshot) => {
+              if (!alive || !snapshot) return;
+              setRemoteByWorkspace((prev) => ({ ...prev, [workspaceId]: snapshot.projects }));
+            })
+            .catch(() => undefined)
+            .finally(markLoaded);
         } else if (accountId) {
-          void listWorkspaceProjects(accountId).then((remote) => {
-            if (!alive || !remote) return;
-            setRemoteByWorkspace((prev) => ({ ...prev, [workspaceId]: remote }));
-          });
+          void listWorkspaceProjects(accountId)
+            .then((remote) => {
+              if (!alive || !remote) return;
+              setRemoteByWorkspace((prev) => ({ ...prev, [workspaceId]: remote }));
+            })
+            .catch(() => undefined)
+            .finally(markLoaded);
+        } else {
+          markLoaded();
         }
         return () => {
           alive = false;
@@ -102,6 +117,18 @@ export function createWorkspaceProjectsStore(deps: WorkspaceProjectsStoreDeps) {
     const wid = deps.workspaceId();
     if (!wid) return [];
     return mergeWorkspaceProjects(remoteByWorkspace()[wid], localByWorkspace()[wid]);
+  });
+
+  const loading = createMemo<boolean>(() => {
+    const wid = deps.workspaceId();
+    if (!wid) return true;
+    return projects().length === 0 && !loadedByWorkspace()[wid];
+  });
+
+  createEffect(() => {
+    const wid = deps.workspaceId();
+    if (!wid || loading()) return;
+    writeBootProjectsCount(wid, projects().length);
   });
 
   const byId = (id: string | null | undefined): WorkspaceProject | null => {
@@ -270,12 +297,33 @@ export function createWorkspaceProjectsStore(deps: WorkspaceProjectsStoreDeps) {
     }
   }
 
+  async function archiveProject(id: string): Promise<boolean> {
+    const workspaceId = deps.workspaceId();
+    if (!workspaceId || !id) return false;
+    setRemoteByWorkspace((prev) => {
+      const current = prev[workspaceId];
+      if (!current) return prev;
+      return { ...prev, [workspaceId]: current.filter((item) => item.id !== id) };
+    });
+    updateLocal(workspaceId, (prev) => prev.filter((item) => item.id !== id));
+    const source = deps.source?.();
+    const accountId = deps.accountWorkspaceId();
+    if (source?.archive) {
+      await source.archive(workspaceId, id).catch(() => false);
+    } else if (accountId) {
+      await archiveWorkspaceProjectRemote(accountId, id).catch(() => false);
+    }
+    return true;
+  }
+
   return {
     projects,
+    loading,
     byId,
     projectOfSession,
     createProject,
     updateProject,
+    archiveProject,
     bindSession,
   };
 }

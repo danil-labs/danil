@@ -107,7 +107,7 @@ export default function AgentDock(props: AgentDockProps) {
       <Show when={!props.embedded}>
         <div class="flex h-6 items-center gap-1" data-dock-header="">
           <span class="text-caption font-medium text-neutral-500">{t("shell.agent_dock.team")}</span>
-          <Pressable class={cn(ICON_BUTTON, "ml-auto border-0")} data-new-danil-bot="" aria-label={t("projects.agents.new_open")} title={t("projects.agents.new_open")} disabled={!props.onNewAgent} onClick={() => props.onNewAgent?.()}><Plus size={14} aria-hidden="true" /></Pressable>
+          <Pressable class={cn(ICON_BUTTON, "ml-auto border-0")} data-new-danil-bot="" aria-label={t("projects.agents.new_open")} title={t("projects.agents.new_open")} disabled={!props.onNewAgent} onClick={() => props.onNewAgent?.()}><Plus size={16} aria-hidden="true" /></Pressable>
         </div>
       </Show>
       <Show when={props.searchOpen}>
@@ -123,15 +123,11 @@ export default function AgentDock(props: AgentDockProps) {
       </Show>
       <Show
         when={bots().length > 0 || props.loading}
-        fallback={<p class="m-0 px-2 py-1 text-caption text-neutral-500">{t("shell.agent_dock.empty")}</p>}
+        fallback={<p class="m-0 px-2.5 py-1 text-caption text-neutral-500">{t("shell.agent_dock.empty")}</p>}
       >
         <Show
           when={!props.loading && bots().length > 0}
-          fallback={
-            <div class="flex min-w-0 flex-col gap-1.5" data-dock-loading="" aria-busy="true">
-              <div class="h-12 w-full rounded-lg border border-border/50 bg-transparent motion-safe:animate-pulse" />
-            </div>
-          }
+          fallback={null}
         >
           <ContextMenu>
             <ContextMenuTrigger
@@ -143,7 +139,10 @@ export default function AgentDock(props: AgentDockProps) {
                 setMenu(name ?? null);
               }}
             >
-              <div class="flex min-w-0 flex-col gap-1.5" data-dock-list="">
+              <div
+                class="scroll-visible flex max-h-64 min-w-0 flex-col gap-1.5 overflow-x-hidden overflow-y-auto overscroll-y-auto motion-safe:animate-fade-in"
+                data-dock-list=""
+              >
                 <KeyedList each={filteredBots()} by={(agent) => agent.name}>
                   {(agent) => (
                     <SidebarCard

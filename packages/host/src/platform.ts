@@ -12,6 +12,9 @@ import type { Account } from "../../features/settings/src/queries/accounts-store
 import type { WorkspaceAssetsSource } from "../../platform-client/src/workspace-assets";
 import type { WorkspaceProjectsSource } from "../../platform-client/src/workspace-projects";
 
+export type { WebRailCatalogCapability } from "../../session/src/group-account";
+export type { WebRailCatalogOrg, WebRailCatalogSnapshot, WebRailCatalogStatus } from "../../session/src/web-rail-catalog";
+
 /** Una cuenta agrupada (web y escritorio): las máquinas donde tiene sesión (`@terminus/fleet`, `merge.ts`). */
 export type AccountMachinesProps = {
   account: Account;
@@ -19,6 +22,8 @@ export type AccountMachinesProps = {
   /** Agrega y conecta una cuenta en otra máquina con el flujo de siempre. */
   add: (options: { headers: Record<string, string> }) => Promise<void>;
   refresh: () => void;
+  /** Solo dice dónde tiene sesión, sin cerrar ni abrir sesiones: el panel de consumo. Eso se hace en Configuración. */
+  readOnly?: boolean;
 };
 
 /** Las computadoras de la cuenta en Configuración: leerlas, renombrarlas y avisar del nombre nuevo. */

@@ -40,7 +40,7 @@ export function SidebarCard(props: {
       data-sidebar-project={props["data-sidebar-project"]}
       data-workspace-project={props["data-workspace-project"]}
       class={cn(
-        "group/sidebar-card flex w-full min-w-0 items-center gap-2.5 rounded-lg border px-2.5 py-2 text-left transition-colors focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-primary",
+        "group/sidebar-card flex w-full min-w-0 shrink-0 items-center gap-2.5 rounded-lg border px-2.5 py-2 text-left transition-colors focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-primary",
         props.onClick && "cursor-pointer",
         props.active
           ? "border-border-strong bg-surface-raised text-neutral-950"

@@ -12,7 +12,7 @@ import { Lanzador, sealFirstFreeWorkspace, SessionGate } from "../shell";
 import ControlesDeVentana from "../shell/WindowControls";
 import { callShellViewEngine } from "../../../session/src/shell-view-queries.ts";
 import { seguirElTema } from "../../../ui/src/lib/theme";
-import { aplicarEscala, atajoDeEscala } from "../../../ui/src/lib/window-zoom.ts";
+import { aplicarEscala, atajoDeEscala, bloquearAtajoDeEscala, restablecerEscala } from "../../../ui/src/lib/window-zoom.ts";
 import { trimNativeMenu } from "../../../host/src/contextMenu";
 import { acotarSeleccionarTodo } from "../../../host/src/selectAll";
 import { activarBarrasAlDesplazar } from "../../../host/src/scrollbars";
@@ -61,9 +61,14 @@ new MutationObserver(reportarFondo).observe(document.documentElement, {
   attributes: true,
   attributeFilter: ["data-theme", "data-dark-style", "data-light-style"],
 });
-aplicarEscala();
+if (capabilities().nativeWindow) {
+  aplicarEscala();
+  window.addEventListener("keydown", atajoDeEscala);
+} else {
+  restablecerEscala();
+  window.addEventListener("keydown", bloquearAtajoDeEscala);
+}
 aplicarVeloDePestanas();
-window.addEventListener("keydown", atajoDeEscala);
 trimNativeMenu(window, import.meta.env.DEV);
 acotarSeleccionarTodo(window);
 activarBarrasAlDesplazar();
@@ -93,10 +98,21 @@ function laQueTocaYaEstaDentro(): boolean {
 
 let disposeApp: (() => void) | undefined;
 let stopped = false;
-export function disposeWindow() { stopped = true; disposeApp?.(); }
+let markMounted!: () => void;
+export const whenMounted = new Promise<void>((resolve) => {
+  markMounted = resolve;
+});
+export function disposeWindow() {
+  stopped = true;
+  markMounted();
+  disposeApp?.();
+}
 
 const montar = () => {
-  if (stopped) return;
+  if (stopped) {
+    markMounted();
+    return;
+  }
   const root = document.getElementById("root")!;
   // En la web el marco ya es hijo de `#root`. `render` de Solid, si hay un hijo,
   // inserta al final y lo deja: la ventana se vería dos veces.
@@ -123,6 +139,7 @@ const montar = () => {
     ),
     root,
   );
+  markMounted();
 };
 
 const lenguasDeDisco = cargarPaquetes().then(refreshLanguage);

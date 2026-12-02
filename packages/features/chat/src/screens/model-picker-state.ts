@@ -21,7 +21,9 @@ export function createSelectorDeModelo(props: SelectorDeModeloProps, deps: { cam
   const filas = new Map<string, HTMLElement>();
   const consent = props.createFreeRouterConsent({ agente: () => FREE_ROUTER_OPENCODE });
   const estadoRouter = () => routerOfferState(
-    consent.cargado() ? (consent.texto() ? { enabled: freeModelPolicyAvailable(consent.texto()!.policy), accepted: consent.aceptado() } : null) : undefined,
+    consent.cargado()
+      ? (consent.texto() ? { enabled: consent.disponible ? consent.disponible() : freeModelPolicyAvailable(consent.texto()!.policy), accepted: consent.aceptado() } : null)
+      : undefined,
     consent.routeAvailable(),
   );
 

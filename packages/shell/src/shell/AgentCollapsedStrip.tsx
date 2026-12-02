@@ -39,7 +39,7 @@ export function AgentCollapsedStrip(props: {
   const destination = (name: string) => agentFolder(props.foldersOf(name).map((folder) => folder.id), props.currentFolder) ?? "";
   return (
     <Show when={!props.loading && visible().length > 0}>
-      <div class="flex shrink-0 items-center" data-agent-collapsed-strip="">
+      <div class="flex shrink-0 items-center motion-safe:animate-fade-in" data-agent-collapsed-strip="">
         <For each={visible()}>
           {(agent) => (
             <TooltipRoot openDelay={RETARDO_TOOLTIP} placement="top" gutter={6}>

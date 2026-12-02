@@ -106,8 +106,8 @@ test("expanded left rail removes TitleBar, keeps exact hierarchy, and wires scro
     assert.ok(doc.querySelector('[data-active-view="plugin"] [data-plugin-frame="messaging"]'), "clicking Inbox opens the messaging view");
     assert.equal(inbox.getAttribute("aria-current"), "page", "Inbox is marked as the current view");
 
-    // 4. Danil Agents defaults collapsed with overlapping pills next to '+', and toggles open into vertical agent cards.
-    assert.match(bots.querySelector("[data-dock-header]")?.textContent ?? "", /Danil Agents/);
+    // 4. Danil Bots defaults collapsed with overlapping pills next to '+', and toggles open into vertical agent cards.
+    assert.match(bots.querySelector("[data-dock-header]")?.textContent ?? "", /Danil Bots/);
     assert.equal(bots.getAttribute("data-collapsed"), "true", "Danil Agents starts collapsed like before");
     assert.ok(bots.querySelector("[data-new-danil-bot]"));
     const strip = bots.querySelector("[data-dock-header] [data-agent-collapsed-strip]");
@@ -122,12 +122,12 @@ test("expanded left rail removes TitleBar, keeps exact hierarchy, and wires scro
     await sleep(60);
     assert.ok(bots.querySelector("[data-agent-collapsed-strip]"), "re-collapsing Danil Agents restores avatar pills");
 
-    // 5. Proyectos starts collapsed below Danil Agents, expands with empty state until a WorkspaceProject is created, then renders a card with ProjectIconBadge + borderless '+' and supports modal + chat.
+    // 5. Proyectos starts collapsed below Danil Agents, expands with empty state until a WorkspaceProject is created, then renders a minimalist single-line row (bare colored icon, no SidebarCard box, no subtitle, no row '+') with a 3-dots menu ('Configuración' & 'Archivar').
     assert.equal(projects.getAttribute("data-collapsed"), "true", "Proyectos starts collapsed");
     projects.querySelector('[data-rail-section-toggle="projects"]')?.click();
     await sleep(80);
     assert.ok(projects.querySelector("[data-sidebar-projects-empty]"), "empty Proyectos shows placeholder when no workspace project exists");
-    assert.equal(projects.querySelector('[data-sidebar-project="p1"]'), null, "workspace folders are not rendered as Proyectos cards");
+    assert.equal(projects.querySelector('[data-sidebar-project="p1"]'), null, "workspace folders are not rendered as Proyectos rows");
 
     projects.querySelector("[data-new-workspace-project]")?.click();
     await sleep(80);
@@ -146,6 +146,8 @@ test("expanded left rail removes TitleBar, keeps exact hierarchy, and wires scro
     await sleep(30);
     assert.equal(modal.querySelectorAll('[role="checkbox"]').length, 1, "folder search filters to Frontend");
     modal.querySelector('[data-project-folder-option="p1"]')?.click();
+    assert.equal(modal.querySelector("[data-project-folders-count]"), null, "removes 'N seleccionadas' counter badge from New/Edit Project dialog");
+    assert.doesNotMatch(modal.textContent ?? "", /seleccionadas?/i, "no selected folder counter text in New/Edit Project dialog");
     modal.querySelector('[data-project-icon="rocket"]')?.click();
     modal.querySelector('[data-project-color="#10B981"]')?.click();
     const nameInput = modal.querySelector("[data-project-name-input]");
@@ -155,15 +157,19 @@ test("expanded left rail removes TitleBar, keeps exact hierarchy, and wires scro
     modal.querySelector('button[type="submit"]')?.click();
     await sleep(100);
     assert.match(projects.textContent ?? "", /Core Platform/, "created workspace project renders in Proyectos");
-    const projectCard = projects.querySelector('[data-sidebar-card="project"][data-workspace-project]');
-    assert.ok(projectCard, "created workspace project renders inside SidebarCard");
-    const projectPlusBtn = projectCard.querySelector("button");
-    assert.ok(projectPlusBtn, "project card keeps trailing '+' icon action");
-    assert.equal(projectPlusBtn.className.includes("bg-surface"), false, "project card '+' has no solid rounded button background");
-    assert.equal(projectPlusBtn.className.includes("border-border/60"), false, "project card '+' has no box border");
-    const railBadge = projects.querySelector("[data-project-badge]");
-    assert.equal(railBadge?.getAttribute("data-project-icon-id"), "rocket");
-    assert.equal(railBadge?.getAttribute("data-project-color-hex"), "#10B981");
+    assert.equal(projects.querySelector('[data-sidebar-card="project"]'), null, "project row no longer wraps in SidebarCard box");
+    const projectRow = projects.querySelector("[data-workspace-project]");
+    assert.ok(projectRow, "created workspace project renders as a minimalist row");
+    const createdProjectId = projectRow.getAttribute("data-workspace-project");
+    assert.ok(createdProjectId, "project row exposes workspace project id");
+    assert.equal(projectRow.getAttribute("data-active"), "true", "newly created project is active");
+    assert.equal(projectRow.querySelector("[data-project-badge]"), null, "project row uses bare icon instead of boxed ProjectIconBadge");
+    assert.doesNotMatch(projectRow.textContent ?? "", /seleccionada|carpetas/i, "project row omits folder count subtitle");
+    const rowButtons = projectRow.querySelectorAll("button");
+    assert.equal(rowButtons.length, 2, "project row has only the select row button and the 3-dots menu trigger (no trailing '+')");
+    const rowIcon = projectRow.querySelector("[data-project-row-icon]");
+    assert.equal(rowIcon?.getAttribute("data-project-icon-id"), "rocket");
+    assert.equal(rowIcon?.getAttribute("data-project-color-hex"), "#10B981");
 
     // Opening a Project opens the real Task chat: shows machine / project in top TaskLocation bar (no ProjectContextStrip), keeps Subtasks + Search lupa + Machine selector, hides Folder/Branch pickers.
     assert.equal(doc.querySelector("[data-project-context-strip]"), null, "removes secondary Project context strip completely");
@@ -177,12 +183,40 @@ test("expanded left rail removes TitleBar, keeps exact hierarchy, and wires scro
     assert.ok(doc.querySelector("[data-project-machine-picker]"), "keeps Machine selector slot inside Project chat");
     assert.ok(doc.querySelector("[data-task-toolbar]"), "keeps top-right Subtasks + Search lupa toolbar intact");
 
-    // Quick Edit project updates name/icon live in both rail and top bar.
-    taskLocation.querySelector("[data-edit-workspace-project]")?.click();
+    // 3-dots menu on the project row opens with 'Configuración' and 'Archivar'; clicking 'Configuración' opens Edit Project dialog pre-filled.
+    const menuTrigger = projectRow.querySelector(`[data-project-menu-trigger="${createdProjectId}"]`);
+    assert.ok(menuTrigger, "project row exposes 3-dots menu trigger");
+    assert.ok(
+      projectRow.className.includes("bg-neutral-200") &&
+        projectRow.className.includes("hover:bg-neutral-200") &&
+        projectRow.className.includes("border-border"),
+      "active project row reuses Tasks selected surface styling",
+    );
+    assert.ok(
+      menuTrigger.className.includes("opacity-0") &&
+        menuTrigger.className.includes("group-hover:opacity-100") &&
+        menuTrigger.className.includes("group-focus-within:opacity-100") &&
+        menuTrigger.className.includes("focus-visible:opacity-100"),
+      "3-dots trigger uses hover/focus-revealed visibility pattern like Tasks",
+    );
+    menuTrigger.click();
+    await sleep(80);
+    const projectMenu = doc.querySelector(`[data-project-menu="${createdProjectId}"][role="menu"]`);
+    assert.ok(projectMenu, "clicking 3-dots trigger opens the project popover menu");
+    const settingsMenuItem = projectMenu.querySelector(`[data-project-menu-settings="${createdProjectId}"]`);
+    const archiveMenuItem = projectMenu.querySelector(`[data-project-menu-archive="${createdProjectId}"]`);
+    assert.match(settingsMenuItem?.textContent ?? "", /Configuración/);
+    assert.match(archiveMenuItem?.textContent ?? "", /Archivar/);
+
+    settingsMenuItem.click();
     await sleep(80);
     const editModal = doc.querySelector("[data-new-workspace-project-dialog]");
-    assert.ok(editModal, "Edit Project modal opens from Project top breadcrumb");
+    assert.ok(editModal, "Configuración opens Edit Project dialog");
     const editName = editModal.querySelector("[data-project-name-input]");
+    assert.equal(editName?.value, "Core Platform", "Edit Project dialog pre-fills name");
+    assert.equal(editModal.querySelector('[data-project-icon="rocket"]')?.getAttribute("aria-pressed"), "true", "Edit Project dialog pre-fills icon");
+    assert.equal(editModal.querySelector('[data-project-color="#10B981"]')?.getAttribute("aria-pressed"), "true", "Edit Project dialog pre-fills color");
+    assert.equal(editModal.querySelector('[data-project-folder-option="p1"]')?.getAttribute("aria-checked"), "true", "Edit Project dialog pre-fills attached folder");
     editName.value = "Core Platform v2";
     editName.dispatchEvent(new app.w.Event("input", { bubbles: true }));
     editModal.querySelector('[data-project-icon="sparkles"]')?.click();
@@ -191,7 +225,17 @@ test("expanded left rail removes TitleBar, keeps exact hierarchy, and wires scro
     await sleep(100);
     assert.match(projects.textContent ?? "", /Core Platform v2/, "edited name updates in rail");
     assert.match(doc.querySelector("[data-task-location] [data-project-chat-title]")?.textContent ?? "", /Core Platform v2/, "edited name updates in top bar");
-    assert.equal(projects.querySelector("[data-project-badge]")?.getAttribute("data-project-icon-id"), "sparkles");
+    assert.equal(projects.querySelector("[data-project-row-icon]")?.getAttribute("data-project-icon-id"), "sparkles");
+
+    // Clicking 'Archivar' in the 3-dots menu removes the project from the rail and cleanly leaves the active project view.
+    projects.querySelector(`[data-project-menu-trigger="${createdProjectId}"]`)?.click();
+    await sleep(80);
+    doc.querySelector(`[data-project-menu-archive="${createdProjectId}"]`)?.click();
+    await sleep(100);
+    assert.equal(projects.querySelector(`[data-workspace-project="${createdProjectId}"]`), null, "archived project is removed from Proyectos");
+    assert.ok(projects.querySelector("[data-sidebar-projects-empty]"), "empty placeholder returns once last project is archived");
+    assert.equal(doc.querySelector("[data-task-location-workspace-project]"), null, "archiving the open project leaves its view cleanly");
+    assert.ok(doc.querySelector('[data-active-view="draft"]'), "returns cleanly to default draft view");
 
     // 6. Tareas section toggles collapse/expand and keeps filter + '+' Add Popover menu.
     const tasksToggle = tasks.querySelector('[data-rail-section-toggle="tasks"]');
@@ -240,7 +284,7 @@ test("expanded left rail removes TitleBar, keeps exact hierarchy, and wires scro
     assert.equal(doc.querySelector('[data-active-view="plugin"]'), null, "Nueva tarea leaves the Inbox view");
     assert.ok(doc.querySelector('[data-active-view="draft"]'), "Nueva tarea shows the blank draft");
 
-    // 9. «Personalizar barra lateral» lists Inbox, Danil Bots, Proyectos, Tareas; toggles visibility, reorders, and resets cleanly.
+    // 9. «Personalizar barra lateral» lists Inbox, Danil Bots, Proyectos, Tareas; renders drag handles + subtle arrows, supports pointer drag-to-reorder, toggles visibility, reorders, and resets cleanly.
     personalizeBtn.click();
     await sleep(80);
     const organizer = doc.querySelector("[data-rail-organizer]");
@@ -251,6 +295,37 @@ test("expanded left rail removes TitleBar, keeps exact hierarchy, and wires scro
       [...organizer.querySelectorAll("[data-rail-organizer-item]")].map((el) => el.getAttribute("data-rail-organizer-item")),
       ["inbox", "inventory", "campaigns", "agents", "projects", "tasks"],
     );
+    assert.equal(organizer.querySelectorAll("[data-rail-organizer-handle]").length, 6, "every organizer row renders a 6-dot drag handle");
+    // Simulate pointer drag of 'tasks' handle above 'inbox' row.
+    const organizerRows = [...organizer.querySelectorAll("[data-rail-organizer-item]")];
+    organizerRows.forEach((row, idx) => {
+      row.getBoundingClientRect = () => ({ top: idx * 32, bottom: (idx + 1) * 32, left: 0, right: 260, width: 260, height: 32 });
+    });
+    const tasksHandle = organizer.querySelector('[data-rail-organizer-handle="tasks"]');
+    const pointer = (type, y, buttons = 1) => new app.w.PointerEvent(type, {
+      bubbles: true,
+      button: 0,
+      buttons,
+      pointerId: 1,
+      isPrimary: true,
+      clientX: 16,
+      clientY: y,
+    });
+    tasksHandle.dispatchEvent(pointer("pointerdown", 5 * 32 + 16, 1));
+    app.w.dispatchEvent(pointer("pointermove", 6, 1));
+    await sleep(30);
+    assert.equal(organizer.querySelector('[data-rail-organizer-item="tasks"]')?.getAttribute("data-dragging"), "true", "dragged row marks data-dragging");
+    assert.equal(organizer.querySelector('[data-rail-organizer-item="inbox"]')?.getAttribute("data-drop-indicator"), "before", "target row shows before drop indicator");
+    assert.ok(organizer.querySelector('[data-rail-organizer-item="inbox"] [data-rail-drop-line="before"]'), "renders 2px drop line on target row");
+    app.w.dispatchEvent(pointer("pointerup", 6, 0));
+    await sleep(60);
+    assert.deepEqual(
+      [...doc.querySelectorAll("[data-rail-section]")].map((el) => el.getAttribute("data-rail-section")),
+      ["tasks", "inbox", "inventory", "campaigns", "agents", "projects"],
+      "dropping tasks before inbox reorders the rail immediately",
+    );
+    organizer.querySelector("[data-rail-organizer-reset]")?.click();
+    await sleep(60);
     organizer.querySelector('[data-rail-organizer-toggle="projects"]')?.click();
     await sleep(60);
     assert.equal(doc.querySelector("[data-sidebar-projects]"), null, "hiding Proyectos removes it from the rail");

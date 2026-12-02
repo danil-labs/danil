@@ -1,6 +1,7 @@
 import type { Component } from "solid-js";
 import type { ConnectionDialogProps } from "../../../../ui/src/lib/account-auth.ts";
 import type { Consentimiento } from "../../../../ui/src/lib/freeRouterConsent.ts";
+import type { FreeModelPolicy } from "../../../../session/src/free-model-policy.ts";
 
 /** Lo que el alta lee de la sesión de Danil de Configuración. */
 type SesionDelAlta = {
@@ -26,6 +27,11 @@ export type PuertosDelAlta = {
   TerminusLicense: Component<{ onRequest: () => void; onRetry: () => void; busy?: boolean; compact?: boolean }>;
   Consentir: Component<{ texto: Consentimiento; guardando: boolean; error?: string | null; onAceptar: () => void; onCancelar: () => void }>;
   DialogoDeConexion: Component<ConnectionDialogProps>;
+  activatePlatformFreeRouter: (policy: FreeModelPolicy) => Promise<void>;
+  withdrawPlatformFreeRouter: (policy: FreeModelPolicy) => Promise<void>;
+  syncPlatformFreeRouter: (policy: FreeModelPolicy) => Promise<"accepted" | "unconsented" | "not_offered" | "unavailable">;
+  needsPlatformFreeRouter: (error: unknown) => boolean;
+  platformFreeRouterError: (error: unknown) => string;
 };
 
 let puertos: PuertosDelAlta;
@@ -40,3 +46,10 @@ export const requestAccessInBrowser = () => puertos.requestAccessInBrowser();
 export const TerminusLicense: PuertosDelAlta["TerminusLicense"] = (props) => puertos.TerminusLicense(props);
 export const Consentir: PuertosDelAlta["Consentir"] = (props) => puertos.Consentir(props);
 export const DialogoDeConexion: PuertosDelAlta["DialogoDeConexion"] = (props) => puertos.DialogoDeConexion(props);
+export const activatePlatformFreeRouter: PuertosDelAlta["activatePlatformFreeRouter"] = (policy) => puertos.activatePlatformFreeRouter(policy);
+export const withdrawPlatformFreeRouter: PuertosDelAlta["withdrawPlatformFreeRouter"] = (policy) => puertos.withdrawPlatformFreeRouter(policy);
+export const syncPlatformFreeRouter: PuertosDelAlta["syncPlatformFreeRouter"] = (policy) =>
+  puertos?.syncPlatformFreeRouter ? puertos.syncPlatformFreeRouter(policy) : Promise.resolve("unavailable");
+export const needsPlatformFreeRouter: PuertosDelAlta["needsPlatformFreeRouter"] = (error) =>
+  puertos?.needsPlatformFreeRouter ? puertos.needsPlatformFreeRouter(error) : false;
+export const platformFreeRouterError: PuertosDelAlta["platformFreeRouterError"] = (error) => puertos.platformFreeRouterError(error);

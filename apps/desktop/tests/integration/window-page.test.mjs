@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import idl from "jsdom/lib/generated/idl/utils.js";
-import { boot } from '../helpers/jsdom-app.mjs';
 import { relay } from '../helpers/fake-relay.mjs';
+import { boot } from '../helpers/jsdom-app.mjs';
 import { RESPONSES } from '../helpers/mount-guard.mjs';
 
 const origin = new URL(process.env.DANIL_WEB_API_ORIGIN).origin;
@@ -827,4 +827,64 @@ test('web adds a catalog workspace with the organization machine offline', async
   assert.equal(doc.querySelector('[data-web-workspace-picker] [role="alert"]'), null);
   row().click();
   await until(() => added.has(target) && doc.querySelector(`[data-workspace-tile="${target}"][aria-current="true"]`));
+});
+
+test('web Free without a plan mounts the real app with the plans dialog inside data-surface; sending reopens it and keeps the draft; a pending team org suppresses it', async t => {
+  for (const scenario of ['pending-team', 'free-only']) {
+    const context = 'web_free';
+    const personal = { context_id: context, org: 'org_personal', org_name: 'Personal', plan: 'free', personal: true };
+    const session = { session_id: 's1', sub: 'user_A', email: 'a@example.test', contexts: [personal] };
+    const catalogContexts = scenario === 'pending-team'
+      ? [
+          { ...personal, admission_required: false, catalog_state: 'empty', workspaces: null },
+          { context_id: null, org: 'org_team', org_name: 'Danil', admission_required: true, plan: 'team', catalog_state: 'listed', workspaces: null },
+        ]
+      : [{ ...personal, admission_required: false, catalog_state: 'empty', workspaces: null }];
+    let catalogReads = 0;
+    const fetcher = async (input) => {
+      const { pathname } = new URL(String(input));
+      const headers = { 'X-Danil-Session-Applied': context, 'X-Danil-Session-Applied-Org': 'org_personal' };
+      if (pathname === '/v1/identity/sessions') return Response.json({ version: 1, items: [session], default_context: context });
+      if (pathname === '/v1/identity/sessions/catalog') {
+        catalogReads++;
+        return Response.json({ version: 1, items: [{ ...session, contexts: catalogContexts }] });
+      }
+      if (pathname === '/v1/identity/me') return Response.json({ id: 'user_A', organizations: [] }, { headers });
+      if (pathname === '/v1/identity/csrf') return Response.json({ csrf_token: 'bound' });
+      if (pathname === '/v1/capabilities') return Response.json({ contract: 'mvp-v1', items: ['machines', 'workspaces'].map(name => ({ name, version: 1, status: 'available' })) });
+      if (pathname === '/v1/machines') return Response.json({ items: [] }, { headers });
+      if (pathname === '/v1/workspaces') return Response.json({ items: [] }, { headers });
+      if (pathname === '/v1/workspaces/preferences') return Response.json({ version: 1, added: [] }, { headers });
+      return new Response(null, { status: 404 });
+    };
+    globalThis.fetch = Object.assign(fetcher, { __jsdomApp: true, __sessions: true });
+    const app = await open(t, 'listo', `web-free-plans-${scenario}`, {}, undefined, {}, { web: true });
+    const doc = app.w.document;
+    await until(() => catalogReads > 0 && doc.querySelector('[data-add-workspace]'));
+    if (scenario === 'free-only') {
+      await until(() => doc.querySelector('[data-surface] [data-free-plans]'));
+      const railAdd = doc.querySelector('[data-add-workspace]');
+      const surface = doc.querySelector('[data-surface]');
+      const plans = doc.querySelector('[data-free-plans]');
+      assert.equal(doc.querySelector('[data-free-empty]'), null, 'the dedicated Desk download screen is gone');
+      assert.equal(surface.contains(plans), true, 'the plans dialog lives inside data-surface');
+      assert.equal(surface.contains(railAdd), false, 'WorkspaceColumn stays outside data-surface');
+      assert.ok(surface.querySelector('[data-conversacion]'), 'the real app is mounted under the dialog');
+      assert.match(plans.querySelector('[data-free-plans-choose="pro"]').getAttribute('href'), /billing\?create=1&plan=pro$/);
+      assert.match(plans.querySelector('[data-free-plans-choose="team"]').getAttribute('href'), /billing\?create=1&plan=team$/);
+      assert.match(plans.querySelector('[data-free-plans-download]').textContent, /Descargar Danil Desktop/);
+      plans.querySelector('[data-free-plans-close]').click();
+      await until(() => !doc.querySelector('[data-free-plans]'));
+      const field = doc.querySelector('[data-conversacion] textarea');
+      assert.ok(field && !field.disabled, 'the composer accepts a draft after closing the plans');
+      field.value = 'Hola Danil';
+      field.dispatchEvent(new app.w.InputEvent('input', { bubbles: true }));
+      field.dispatchEvent(new app.w.KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+      await until(() => doc.querySelector('[data-free-plans] [data-free-plans-lead="draft"]'));
+      assert.equal(doc.querySelector('[data-conversacion] textarea').value, 'Hola Danil', 'the draft survives the blocked send');
+    } else {
+      await new Promise(resolve => setTimeout(resolve, 150));
+      assert.equal(doc.querySelector('[data-free-plans]'), null, 'pending team org must suppress the Free plans dialog');
+    }
+  }
 });

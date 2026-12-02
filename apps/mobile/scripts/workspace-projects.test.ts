@@ -168,6 +168,7 @@ test("las tareas de Proyectos no se filtran hacia la lista suelta de Tareas", ()
     { id: "t_by_key", host: "vm", folder: "f1" },
     { id: "t_by_field", host: "vm", folder: "f1", workspace_project_id: "prj_1" },
     { id: "t_by_legacy_field", host: "vm", folder: "f1", project_id: "prj_1" },
+    { id: "t_orphan", host: "vm", folder: "f1", workspace_project_id: "prj_deleted" },
   ];
   assert.equal(isProjectTask(tasks[0], projects), false);
   assert.equal(isProjectTask(tasks[1], projects), true);
@@ -175,10 +176,17 @@ test("las tareas de Proyectos no se filtran hacia la lista suelta de Tareas", ()
   assert.equal(isProjectTask(tasks[3], projects), true);
   assert.equal(isProjectTask(tasks[4], projects), true);
   assert.equal(isProjectTask(tasks[5], projects), true);
+  assert.equal(isProjectTask(tasks[6], projects), false);
+  assert.equal(isProjectTask(tasks[4], []), false);
   assert.deepEqual(
     standaloneTasks(tasks, projects).map((t) => t.id),
-    ["t_standalone"],
-    "solo la tarea suelta aparece en Tareas",
+    ["t_standalone", "t_orphan"],
+    "solo la tarea suelta y cualquier tarea cuyo proyecto ya no existe aparecen en Tareas",
+  );
+  assert.deepEqual(
+    standaloneTasks(tasks, []).map((t) => t.id),
+    tasks.map((t) => t.id),
+    "si no hay proyectos cargados, ninguna tarea se oculta",
   );
   assert.deepEqual(
     projectTasksOf(projects[0], tasks).map((t) => t.id),
@@ -290,5 +298,46 @@ test("sanitizeTasksView conserva solo Agrupar y Ordenar y elimina filtros hereda
       ["Codex", ["t2"]],
       ["Sin proveedor IA", ["t3"]],
     ],
+  );
+});
+
+test("edgeControlPlane.archiveWorkspaceProject llama a DELETE /v1/workspaces/:id/projects/:projectId con respaldo tolerante", async () => {
+  const { edgeControlPlane } = await import("../src/lib/edge.ts");
+  const seen: Array<{ url: string; method: string; session: string | null }> = [];
+  const edge = edgeControlPlane(
+    { origin: "https://edge.danil.ai", timeoutMs: 5000 },
+    {
+      context: () => "ctx_mob",
+      organization: () => "org_1",
+      fetch: async (input, init) => {
+        const url = String(input);
+        const method = init?.method ?? "GET";
+        const headers = new Headers(init?.headers);
+        seen.push({ url, method, session: headers.get("X-Danil-Session") });
+        const echo = {
+          "X-Danil-Session-Applied": "ctx_mob",
+          "X-Danil-Session-Applied-Org": "org_1",
+        };
+        if (url.endsWith("/identity/csrf")) {
+          return new Response(JSON.stringify({ csrf_token: "tok" }), { status: 200, headers: { ...echo, "Content-Type": "application/json" } });
+        }
+        if (url.endsWith("/prj_404")) {
+          return new Response(JSON.stringify({ code: "not_found" }), { status: 404, headers: { ...echo, "Content-Type": "application/json" } });
+        }
+        return new Response(null, { status: 204, headers: echo });
+      },
+    },
+  );
+
+  assert.equal(await edge.archiveWorkspaceProject("42", "prj_9"), true);
+  assert.equal(await edge.archiveWorkspaceProject("42", "prj_404"), false);
+  assert.equal(await edge.archiveWorkspaceProject("local-ws", "prj_9"), false);
+  assert.ok(
+    seen.some(
+      (call) =>
+        call.method === "DELETE" &&
+        call.url === "https://edge.danil.ai/v1/workspaces/42/projects/prj_9" &&
+        call.session === "ctx_mob",
+    ),
   );
 });

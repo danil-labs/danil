@@ -298,6 +298,15 @@ pub(crate) fn allowed(method: &str, path: &str) -> bool {
             opaque_id(provider)
         }
         ("POST", ["", "v1", "machines", id, "start" | "tickets"]) => opaque_id(id),
+        // Túneles de puertos de la máquina (`port_tunnel_v1`): registrar en el relay, cerrar y el
+        // ticket de un solo uso para abrirlo en el navegador. Nada de listar ni de otros métodos.
+        ("POST", ["", "v1", "machines", id, "tunnels"]) => opaque_id(id),
+        ("DELETE", ["", "v1", "machines", id, "tunnels", tunnel]) => {
+            opaque_id(id) && opaque_id(tunnel)
+        }
+        ("POST", ["", "v1", "machines", id, "tunnels", tunnel, "ticket"]) => {
+            opaque_id(id) && opaque_id(tunnel)
+        }
         ("GET", ["", "v1", "operations", id]) => opaque_id(id),
         ("PUT" | "DELETE", ["", "v1", "workspaces", "preferences", "added", id]) => opaque_id(id),
         ("GET" | "POST", ["", "v1", "workspaces", id, "spaces"]) => opaque_id(id),
@@ -328,8 +337,47 @@ pub(crate) fn allowed(method: &str, path: &str) -> bool {
         ("GET" | "DELETE", ["", "v1", "workspaces", id, "uploads", up]) => {
             numeric_id(id) && upload_id(up)
         }
-        _ => super::plugin_proxy::allowed_plugin_proxy(method, path),
+        _ => {
+            is_free_router_route(method, path)
+                || super::plugin_proxy::allowed_plugin_proxy(method, path)
+        }
     }
+}
+
+/// Rutas cerradas del Router IA gratis de plataforma (`free-router`).
+fn is_free_router_route(method: &str, path: &str) -> bool {
+    let parts: Vec<&str> = path.split('/').collect();
+    match (method, parts.as_slice()) {
+        ("GET", ["", "v1", "workspaces", id, "free-router"]) => positive_i64_id(id),
+        ("PUT", ["", "v1", "workspaces", id, "free-router", "offer"]) => positive_i64_id(id),
+        ("PUT" | "DELETE", ["", "v1", "workspaces", id, "free-router", "consent"]) => {
+            positive_i64_id(id)
+        }
+        ("POST", ["", "v1", "workspaces", id, "free-router", "grant"]) => positive_i64_id(id),
+        (
+            "POST",
+            ["", "v1", "workspaces", id, "free-router", "engine-workspaces", ws, "challenge"],
+        ) => positive_i64_id(id) && opaque_id(ws),
+        (
+            "PUT" | "DELETE",
+            ["", "v1", "workspaces", id, "free-router", "engine-workspaces", ws],
+        ) => positive_i64_id(id) && opaque_id(ws),
+        (
+            "DELETE",
+            ["", "v1", "workspaces", id, "free-router", "engine-workspaces", ws, "bindings", binding],
+        ) => positive_i64_id(id) && opaque_id(ws) && opaque_id(binding),
+        _ => false,
+    }
+}
+
+fn is_free_router_url(method: &str, url: &str) -> bool {
+    url.find("/v1/workspaces/")
+        .is_some_and(|start| is_free_router_route(method, &url[start..]))
+}
+
+/// El id de cuenta de un workspace: `i64` positivo en decimal sin ceros a la izquierda.
+fn positive_i64_id(segment: &str) -> bool {
+    numeric_id(segment) && segment.parse::<i64>().is_ok_and(|n| n > 0)
 }
 
 /// El workspace de una ruta de subidas de archivos de tareas
@@ -368,6 +416,9 @@ pub(super) fn requires_caller_key(method: &str, path: &str) -> bool {
         (method, path),
         ("POST", "/v1/workspaces") | ("POST", "/v1/workspaces/adopt")
     ) {
+        return true;
+    }
+    if matches!(method, "PUT" | "POST" | "DELETE") && is_free_router_route(method, path) {
         return true;
     }
     if method != "POST" {
@@ -638,19 +689,19 @@ pub(super) fn request_context_with_workspace(
         .headers()
         .get("X-Danil-Empty-Reason")
         .map(|h| h.to_str().ok().and_then(empty_reason).unwrap_or("unknown"));
-    let rejection_code = (method == "POST"
-        && url.ends_with("/v1/workspaces/promo/redeem")
-        && (400..600).contains(&status))
-    .then(|| {
-        body["code"]
-            .as_str()
-            .filter(|code| {
-                (1..=64).contains(&code.len())
-                    && code.bytes().all(|b| b.is_ascii_lowercase() || b == b'_')
-            })
-            .map(str::to_owned)
-    })
-    .flatten();
+    let preserve_code = (method == "POST" && url.ends_with("/v1/workspaces/promo/redeem"))
+        || is_free_router_url(method, url);
+    let rejection_code = (preserve_code && (400..600).contains(&status))
+        .then(|| {
+            body["code"]
+                .as_str()
+                .filter(|code| {
+                    (1..=64).contains(&code.len())
+                        && code.bytes().all(|b| b.is_ascii_lowercase() || b == b'_')
+                })
+                .map(str::to_owned)
+        })
+        .flatten();
     let discard = context.is_some()
         && !(200..300).contains(&status)
         && !(is_plugin_proxy && session_echo_matches);

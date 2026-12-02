@@ -25,6 +25,8 @@ export { AttentionBadge } from "./WorkspaceMarks";
 
 import { organizationStartTarget, resolveStartupWorkspace } from "./organization-start-target";
 import { readLastWorkspace, writeLastLoginOrg, writeLastWorkspace } from "../../../session/src/last-workspace";
+import { isRailGroupPending, readBootWorkspaceGroups, writeBootWorkspaceGroups } from "../../../session/src/rail-boot-hints";
+import { displayWorkspaceContext } from "../../../session/src/workspace-context";
 import ProfileMenu from "./ProfileMenu";
 import { SessionWorkspaceRows } from "./SessionWorkspaceRows";
 import { sessionRail } from "./session-groups";
@@ -74,7 +76,8 @@ export default function WorkspaceColumn(props: {
   const hiddenRows = (): RailWorkspaceTarget[] => (sessions.groups() ?? []).flatMap((g) => (g.available ?? [])
     .filter((w) => g.added?.has(w.id) && isHidden(w.id, g.context_id))
     .map((w) => ({ id: w.id, name: w.name, context: g.context_id })));
-  const isActive = (target: RailWorkspaceTarget) => ws.activo() === target.id && ws.activoContexto() === (target.context ?? null);
+  const activeCtx = () => ws.activoContexto() ?? displayWorkspaceContext();
+  const isActive = (target: RailWorkspaceTarget) => ws.activo() === target.id && activeCtx() === (target.context ?? null);
   async function moveAway(target: RailWorkspaceTarget) {
     if (!isActive(target)) return;
     const fallback = visibles().find((w) => w.id !== target.id);
@@ -215,6 +218,40 @@ export default function WorkspaceColumn(props: {
     );
   };
 
+  const savedWorkspaceGroups = readBootWorkspaceGroups();
+  const [railBootSettled, setRailBootSettled] = createSignal(savedWorkspaceGroups.length === 0);
+  const railPending = () => {
+    const g = sessions.groups();
+    if (g === null || g === undefined) return true;
+    if (g.some(isRailGroupPending)) return true;
+    return visibles().length === 0 && ws.cargando();
+  };
+  createEffect(() => {
+    if (!railBootSettled() && !railPending()) {
+      setRailBootSettled(true);
+    }
+  });
+  const showRailSkeleton = () => !railBootSettled() && railPending();
+  createEffect(() => {
+    const g = sessions.groups();
+    if (!g || g.some(isRailGroupPending)) return;
+    if (visibles().length === 0 && ws.cargando()) return;
+    const open = ws.activo();
+    const ctx = activeCtx();
+    const sizes = new Map<string, Set<string>>();
+    for (const group of g) {
+      const ids = sizes.get(group.org) ?? new Set<string>();
+      for (const row of group.available ?? []) {
+        if (isHidden(row.id, group.context_id)) continue;
+        if (group.added?.has(row.id) || (open === row.id && ctx === group.context_id)) {
+          ids.add(`${group.context_id}\0${row.id}`);
+        }
+      }
+      if (ids.size > 0) sizes.set(group.org, ids);
+    }
+    writeBootWorkspaceGroups([...sizes.values()].map((s) => s.size));
+  });
+
   // Siempre a la vista: es el único sitio donde se cambia de workspace.
   return (
     <nav
@@ -250,11 +287,32 @@ export default function WorkspaceColumn(props: {
           </BotonConAtajo>
         </div>
       </Show>
-      <div class="flex min-h-0 flex-1 flex-col items-center gap-1 overflow-x-hidden overflow-y-auto pt-1 pb-2">
+      <div class="flex min-h-0 flex-1 flex-col items-center gap-2 overflow-x-hidden overflow-y-auto pt-1 pb-2">
         <Show when={accounts && others().length > 0}>
           <AccountHeader accounts={accounts} id={accounts!.current.user_id} email={accounts!.current.email} extra={accounts!.current.extra} signedIn />
         </Show>
-        <SessionWorkspaceRows suppressTooltips={addMenuOpen()} sessions={sessions} rows={visibles()} active={ws.activo() && ws.activoContexto() ? { workspace: ws.activo()!, context: ws.activoContexto()! } : null} tasksOf={(id, context) => props.attention.find((row) => row.workspace === id && row.context === context)?.tasks ?? []} staleOf={(id, context) => props.attention.find((row) => row.workspace === id && row.context === context)?.stale ?? false} stateLabel={(state) => state ? taskLabel(state, true) : ""} onOpen={(id, context) => void openWorkspace(id, context)} onHide={hide} onRemove={setRemoving} hidden={isHidden} />
+        <Show
+          when={!showRailSkeleton()}
+          fallback={
+            <div class="flex w-full flex-col" aria-hidden="true" data-workspace-rail-skeleton="">
+              <For each={savedWorkspaceGroups}>
+                {(count, groupIdx) => (
+                  <div class="flex w-full flex-col items-center gap-2" classList={{ "mt-3": groupIdx() > 0 }}>
+                    <For each={Array.from({ length: count })}>
+                      {() => (
+                        <div class="grid h-[calc(2rem+8px)] min-h-10 w-full shrink-0 place-items-center" data-workspace-tile-skeleton="">
+                          <span class="size-8 rounded-md bg-neutral-200/70 motion-safe:animate-skeleton" />
+                        </div>
+                      )}
+                    </For>
+                  </div>
+                )}
+              </For>
+            </div>
+          }
+        >
+          <SessionWorkspaceRows suppressTooltips={addMenuOpen()} sessions={sessions} rows={visibles()} active={ws.activo() && activeCtx() ? { workspace: ws.activo()!, context: activeCtx()! } : null} tasksOf={(id, context) => props.attention.find((row) => row.workspace === id && row.context === context)?.tasks ?? []} staleOf={(id, context) => props.attention.find((row) => row.workspace === id && row.context === context)?.stale ?? false} stateLabel={(state) => state ? taskLabel(state, true) : ""} onOpen={(id, context) => void openWorkspace(id, context)} onHide={hide} onRemove={setRemoving} hidden={isHidden} />
+        </Show>
         <AddWorkspaceMenu
           onOpenChange={setAddMenuOpen}
           sessions={sessions}

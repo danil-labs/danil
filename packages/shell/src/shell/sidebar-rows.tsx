@@ -101,6 +101,8 @@ export type SidebarProps = {
   onSearch?: () => void;
   onAddWorkdir?: (mode: AddWorkdirMode) => void;
   inboxActive?: boolean;
+  /** Secciones del riel que este workspace no enseña por su plan (p. ej. Inventario y Campañas fuera de Business). */
+  hiddenSections?: readonly string[];
   inboxUnread?: number;
   onShowInbox?: () => void;
   inventoryActive?: boolean;
@@ -110,11 +112,14 @@ export type SidebarProps = {
   selectedInboxAgentId?: string | null;
   onOpenInboxAgent?: (agentId: string, name: string) => void;
   workspaceProjects?: WorkspaceProjectItem[];
+  workspaceProjectsLoading?: boolean;
   selectedWorkspaceProject?: string | null;
   onSelectWorkspaceProject?: (id: string) => void;
   onNewTaskInWorkspaceProject?: (id: string) => void;
   onCreateWorkspaceProject?: (input: CreateWorkspaceProjectInput) => void | Promise<void>;
   onUpdateWorkspaceProject?: (id: string, input: CreateWorkspaceProjectInput) => void | Promise<void>;
+  onConfigureWorkspaceProject?: (id: string) => void;
+  onArchiveWorkspaceProject?: (id: string) => void | Promise<void>;
   editingWorkspaceProject?: WorkspaceProjectItem | null;
   onCloseEditWorkspaceProject?: () => void;
 };
@@ -261,6 +266,7 @@ export function createFilas(
     return (
       <Show when={g().tasks.length > 0 || proyecto()}>
         <section
+          class="motion-safe:animate-fade-in"
           data-sidebar-section={g().kind === "section" ? g().key : undefined}
           data-sidebar-group={g().kind === "section" ? undefined : g().key}
           data-sidebar-group-kind={g().kind === "section" ? undefined : g().kind}
@@ -287,7 +293,7 @@ export function createFilas(
                             title={t("shell.sidebar.new_loose_task")}
                             onClick={() => { props.onNuevaTareaEn(""); setDesplegado(false); }}
                           >
-                            <Plus size={15} aria-hidden="true" />
+                            <Plus size={16} aria-hidden="true" />
                           </Pressable>
                         ) : undefined}
                       >

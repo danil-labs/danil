@@ -43,7 +43,7 @@ import { useMachines } from "../lib/machines";
 import { openMessaging as openMessagingApp } from "../lib/openMessaging";
 import { shortWhen } from "../lib/when";
 import { batchForViewport, nearEnd, revealInGroups } from "../lib/scrollBatch";
-import { projectTasksOf, sanitizeTasksView, standaloneTasks } from "../lib/workspaceProjects";
+import { sanitizeTasksView, standaloneTasks, type WorkspaceProject } from "../lib/workspaceProjects";
 import { useWorkspaces } from "../lib/workspaces";
 import { AddFolderSheets, type AddFolderMode } from "./AddFolder";
 import { AgentAvatar } from "./AgentAvatar";
@@ -54,6 +54,7 @@ import { CountBadge, Tap } from "./list";
 import { NewProjectSheet } from "./NewProjectSheet";
 import { NewTaskSheet } from "./NewTaskSheet";
 import { ProjectBadge } from "./ProjectBadge";
+import { Sheet, SheetOption } from "./Sheet";
 import { SidebarCard } from "./SidebarCard";
 import { TaskCard } from "./TaskCard";
 import { SCRIM, useTheme } from "./theme";
@@ -109,7 +110,7 @@ export function MobileDrawer({
   const customization = useCustomization();
   const inbox = useInbox();
   const { attention, hosts, hostOf, preferred } = useMachines();
-  const { current, snapshot, view, projects, createProject, hostsOfCurrent, reload } = useWorkspaces();
+  const { current, snapshot, view, projects, createProject, updateProject, archiveProject, hostsOfCurrent, reload } = useWorkspaces();
 
   const [mounted, setMounted] = useState(visible);
   const [agentsOpen, setAgentsOpen] = useState(false);
@@ -119,6 +120,8 @@ export function MobileDrawer({
   const [agentQuery, setAgentQuery] = useState("");
   const [hoveredAgent, setHoveredAgent] = useState<string | null>(null);
   const [activeSheet, setActiveSheet] = useState<DrawerSheet>(null);
+  const [menuProject, setMenuProject] = useState<WorkspaceProject | null>(null);
+  const [editingProject, setEditingProject] = useState<WorkspaceProject | null>(null);
   const [foldedGroups, setFoldedGroups] = useState<string[]>([]);
 
   const progress = useSharedValue(visible ? 1 : 0);
@@ -622,46 +625,58 @@ export function MobileDrawer({
                         </Text>
                       ) : (
                         projects.map((project) => {
-                          const linkedCount =
-                            projectTasksOf(project, allFamilyTasks).length ||
-                            project.folderIds.length;
                           const isActive = activeProjectId === project.id;
                           return (
-                            <Pressable
+                            <View
                               key={project.id}
-                              testID={`drawer-project-${project.id}`}
-                              accessibilityRole="button"
-                              accessibilityLabel={project.name}
-                              onPress={() => openProject(project.id)}
-                              style={({ pressed }) => [
+                              style={[
                                 styles.projectRow,
                                 {
-                                  backgroundColor: isActive || pressed ? theme.muted : "transparent",
+                                  backgroundColor: isActive ? theme.muted : "transparent",
                                 },
                               ]}
                             >
-                              <ProjectBadge
-                                icon={project.icon}
-                                color={project.color}
-                                iconImage={project.iconImage}
-                                size={20}
-                                radius={6}
-                              />
-                              <Text
-                                numberOfLines={1}
-                                style={[
-                                  styles.projectRowLabel,
-                                  { color: theme.text, fontWeight: isActive ? "600" : "500" },
+                              <Pressable
+                                testID={`drawer-project-${project.id}`}
+                                accessibilityRole="button"
+                                accessibilityLabel={project.name}
+                                onPress={() => openProject(project.id)}
+                                style={({ pressed }) => [
+                                  styles.projectRowMain,
+                                  pressed && !isActive ? { backgroundColor: theme.muted } : null,
                                 ]}
                               >
-                                {project.name}
-                              </Text>
-                              {linkedCount > 0 ? (
-                                <Text style={[styles.projectRowCount, { color: theme.textMuted }]}>
-                                  {linkedCount}
+                                <ProjectBadge
+                                  bare
+                                  icon={project.icon}
+                                  color={project.color}
+                                  iconImage={project.iconImage}
+                                  size={18}
+                                  radius={4}
+                                />
+                                <Text
+                                  numberOfLines={1}
+                                  style={[
+                                    styles.projectRowLabel,
+                                    { color: theme.text, fontWeight: isActive ? "600" : "400" },
+                                  ]}
+                                >
+                                  {project.name}
                                 </Text>
-                              ) : null}
-                            </Pressable>
+                              </Pressable>
+                              <Tap
+                                testID={`drawer-project-menu-${project.id}`}
+                                accessibilityRole="button"
+                                accessibilityLabel={t("projects.actions", { name: project.name })}
+                                onPress={() => {
+                                  onClose();
+                                  setMenuProject(project);
+                                }}
+                                style={styles.projectRowMenuBtn}
+                              >
+                                <Icon name="ellipsis" size={16} color={theme.textMuted} />
+                              </Tap>
+                            </View>
                           );
                         })
                       )}
@@ -810,11 +825,51 @@ export function MobileDrawer({
       ) : null}
 
       {/* Secondary sheets stay mounted after the drawer closes so modal transitions never clip */}
+      <Sheet
+        visible={Boolean(menuProject)}
+        title={menuProject?.name}
+        onClose={() => setMenuProject(null)}
+      >
+        {menuProject ? (
+          <View testID="project-actions-sheet">
+            <SheetOption
+              testID="project-action-settings"
+              icon="settings"
+              label={t("projects.settings")}
+              onPress={() => {
+                const target = menuProject;
+                setMenuProject(null);
+                setEditingProject(target);
+              }}
+            />
+            <SheetOption
+              testID="project-action-archive"
+              icon="archive"
+              label={t("projects.archive")}
+              onPress={() => {
+                const target = menuProject;
+                setMenuProject(null);
+                void archiveProject(target.id);
+                if (activeProjectId === target.id) {
+                  router.replace("/");
+                }
+              }}
+            />
+          </View>
+        ) : null}
+      </Sheet>
+
       <NewProjectSheet
-        visible={activeSheet === "new-project"}
+        visible={activeSheet === "new-project" || Boolean(editingProject)}
         folders={folders}
-        onClose={() => setActiveSheet(null)}
-        onCreate={createProject}
+        project={editingProject}
+        onClose={() => {
+          setActiveSheet(null);
+          setEditingProject(null);
+        }}
+        onSave={(input, projectId) =>
+          projectId ? updateProject(projectId, input) : createProject(input)
+        }
         onCreated={(project) => {
           if (current) {
             router.push({ pathname: "/project/[workspace]/[id]", params: { workspace: current.id, id: project.id } });
@@ -1053,18 +1108,32 @@ const styles = StyleSheet.create({
   projectRow: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 9,
     borderRadius: 9,
-    paddingHorizontal: 10,
     minHeight: 38,
+    overflow: "hidden",
+  },
+  projectRowMain: {
+    flex: 1,
+    minWidth: 0,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    paddingLeft: 10,
+    paddingRight: 4,
+    minHeight: 38,
+    borderRadius: 9,
   },
   projectRowLabel: {
     flex: 1,
     fontSize: TEXT.body,
   },
-  projectRowCount: {
-    fontSize: TEXT.caption,
-    fontVariant: ["tabular-nums"],
+  projectRowMenuBtn: {
+    width: 32,
+    height: 32,
+    borderRadius: 8,
+    alignItems: "center",
+    justifyContent: "center",
+    marginRight: 4,
   },
   cardList: {
     gap: 6,

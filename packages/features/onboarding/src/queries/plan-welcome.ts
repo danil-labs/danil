@@ -1,8 +1,13 @@
-import type { planOnboarding, PlanWorkspace } from "../../../../platform-client/src/plan-onboarding.ts";
+import { type planOnboarding, workspaceCreationNotYet } from "../../../../platform-client/src/plan-onboarding.ts";
+import { welcomeFailure } from "../model/plan-welcome.ts";
 
 export type PlanWelcomeApi = ReturnType<typeof planOnboarding>;
+type PlanWorkspace = Awaited<ReturnType<PlanWelcomeApi["createWorkspace"]>>;
 
 const KEYS = "danil.onboarding.plan_welcome.keys";
+/** Reintentos silenciosos de una propagación (F8), encima de la paciencia de cada llamada (`edgeUntil`, 20 s). */
+const PROPAGATION_ATTEMPTS = 3;
+const PROPAGATION_FIRST_MS = 2_000;
 
 /** Una llave de idempotencia por acción, estable entre reintentos de la misma pantalla. */
 function keyFor(action: string, storage: Pick<Storage, "getItem" | "setItem"> | null = safeSession()): string {
@@ -19,6 +24,32 @@ function safeSession(): Storage | null {
   try { return typeof sessionStorage === "undefined" ? null : sessionStorage; } catch { return null; }
 }
 
+function pause(ms: number, signal: AbortSignal): Promise<void> {
+  return new Promise((resolve, reject) => {
+    if (signal.aborted) return reject(signal.reason);
+    const timer = setTimeout(() => { signal.removeEventListener("abort", stop); resolve(); }, ms);
+    const stop = () => { clearTimeout(timer); reject(signal.reason); };
+    signal.addEventListener("abort", stop, { once: true });
+  });
+}
+
+/** El fallo de un paso de la bienvenida, ya clasificado (`model/plan-welcome.ts`). */
+export const classifyWelcomeFailure = (error: unknown) => welcomeFailure(error, workspaceCreationNotYet);
+
+/**
+ * Repite `call` mientras el fallo sea una propagación transitoria (F8), con espera creciente y un tope; cualquier otro
+ * fallo, o el último transitorio, sube a la pantalla. Cortar `signal` (la pantalla se cerró) corta la espera.
+ */
+export async function untilPropagated<T>(call: () => Promise<T>, signal: AbortSignal): Promise<T> {
+  for (let attempt = 1; ; attempt++) {
+    try { return await call(); }
+    catch (error) {
+      if (signal.aborted || attempt >= PROPAGATION_ATTEMPTS || classifyWelcomeFailure(error) !== "transient") throw error;
+      await pause(PROPAGATION_FIRST_MS * 2 ** (attempt - 1) * (0.75 + Math.random() / 2), signal);
+    }
+  }
+}
+
 /**
  * El nombre real de una organización Team comprada con nombre provisional. Si la ruta aún no existe, no se traba el
  * alta: la organización queda con su nombre provisional y `false` dice que no se pudo.
@@ -30,6 +61,12 @@ export async function nameOrganization(api: PlanWelcomeApi, organizationId: stri
 /** Los workspaces de la organización seleccionada; `null` si todavía no se pueden leer. */
 export async function organizationWorkspaces(api: PlanWelcomeApi): Promise<PlanWorkspace[] | null> {
   return api.workspaces();
+}
+
+/** Si la organización ya tiene workspace (`null`: todavía no se puede saber). */
+export async function hasWorkspace(api: PlanWelcomeApi, organizationId: string): Promise<boolean | null> {
+  const list = await organizationWorkspaces(api);
+  return list ? list.some(item => !item.org || item.org === organizationId) : null;
 }
 
 export async function createFirstWorkspace(api: PlanWelcomeApi, organizationId: string, name: string): Promise<PlanWorkspace> {

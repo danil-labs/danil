@@ -51,7 +51,7 @@ export default function TasksAddMenu(props: TasksAddMenuProps) {
             aria-label={t("shell.sidebar.new_task")}
             title={t("shell.sidebar.new_task")}
           >
-            <Plus size={15} aria-hidden="true" />
+            <Plus size={16} aria-hidden="true" />
           </Button>
         )}
       />
