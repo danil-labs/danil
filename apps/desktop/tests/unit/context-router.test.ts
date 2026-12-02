@@ -873,3 +873,122 @@ test("Desk hides this machine (refuses: true) whenever it cannot run an org work
     cloudOnly.router.close();
   }
 });
+
+test("Desk paid-org list_workspaces with x-terminus-machine (no x-danil-context) reads VM and local machine_resources while keeping headerless list_workspaces on legacy", async () => {
+  const vmResources = {
+    measured_at: 1_700_000_001,
+    memory: { total_bytes: 4_000_000_000, available_bytes: 2_500_000_000 },
+    cpu: { cores: 2, usage_pct: 18 },
+    pressure: { level: "ok" },
+    storage_status: { level: "ok", free_bytes: 40_000_000_000 },
+    engine: { version: "0.3.5", build: "abc1234" },
+  };
+  const localResources = {
+    measured_at: 1_700_000_002,
+    memory: { total_bytes: 16_000_000_000, available_bytes: 9_000_000_000 },
+    cpu: { cores: 10, usage_pct: 12 },
+    pressure: { level: "ok" },
+    storage_status: { level: "ok", free_bytes: 200_000_000_000 },
+    engine: { version: "0.3.5", build: "def5678" },
+  };
+
+  const makeDesk = (includeOrgLocally: boolean) => {
+    const remoteCalls: { context: string; command: string; workspace: string | null }[] = [];
+    const nativeCalls: { command: string; options: unknown }[] = [];
+    const fleet = new Fleet({
+      self: "local",
+      connect(info) {
+        return {
+          state: () => "online",
+          start() {},
+          close() {},
+          subscribe() {},
+          onState: () => () => {},
+          onEvents: () => () => {},
+          async call(_id, command, workspace) {
+            remoteCalls.push({ context: info.context ?? "", command, workspace });
+            if (command === "list_workspaces") {
+              return {
+                value: {
+                  workspaces: [{ id: "same", name: "Shared" }],
+                  active: "same",
+                  machine_resources: vmResources,
+                },
+                cached: null,
+              };
+            }
+            return { value: null, cached: null };
+          },
+        } satisfies Link;
+      },
+    });
+    fleet.setMachines([
+      { id: "vm", name: "Nube Org", wakes: true, kind: "organization", organizationId: "org", context: "a", linked: new Set(["same"]) },
+    ]);
+    fleet.setListing("vm", [{ id: "same", name: "Shared" }], "a");
+    const router = createRouter({
+      self: "local",
+      fleet,
+      contextInfo: (context) => (context === "a" ? { org: "org", plan: "teams" } : null),
+      native: async (command, _args, options) => {
+        nativeCalls.push({ command, options });
+        if (command === "list_workspaces") {
+          return {
+            workspaces: [
+              { id: "local", name: "Personal" },
+              ...(includeOrgLocally ? [{ id: "same", name: "Shared", account: { org: "org" } }] : []),
+              { id: "other_org_ws", name: "Other Org", account: { org: "other-org" } },
+            ],
+            active: includeOrgLocally ? "same" : "local",
+            machine_resources: localResources,
+          };
+        }
+        return null;
+      },
+    });
+    return { router, remoteCalls, nativeCalls };
+  };
+
+  for (const includeOrgLocally of [true, false]) {
+    const { router, remoteCalls, nativeCalls } = makeDesk(includeOrgLocally);
+    try {
+      await router.handle("set_active_workspace", { id: "same" }, contextOptions("a"));
+      remoteCalls.length = 0;
+      nativeCalls.length = 0;
+
+      // 1. VM summary without x-danil-context routes to core("a") and returns VM machine_resources (not unknown_machine).
+      const vmSummary = (await router.handle("list_workspaces", {}, { headers: { "x-terminus-machine": "vm" } })) as {
+        workspaces: { id: string }[];
+        machine_resources?: unknown;
+      };
+      assert.deepEqual(vmSummary.machine_resources, vmResources);
+      assert.deepEqual(remoteCalls, [{ context: "a", command: "list_workspaces", workspace: null }]);
+
+      // 2. Local Mac summary without x-danil-context returns local machine_resources directly without calling VM or leaking other orgs.
+      remoteCalls.length = 0;
+      const localSummary = (await router.handle("list_workspaces", {}, { headers: { "x-terminus-machine": "local" } })) as {
+        workspaces: { id: string }[];
+        active?: string | null;
+        machine_resources?: unknown;
+      };
+      assert.deepEqual(localSummary.machine_resources, localResources);
+      assert.deepEqual(remoteCalls, [], "explicit local list_workspaces must not query remote VMs");
+      assert.deepEqual(
+        localSummary.workspaces.map((w) => w.id),
+        includeOrgLocally ? ["same"] : [],
+        "scoped local summary must not leak personal or other-org workspaces",
+      );
+      assert.equal(localSummary.active, includeOrgLocally ? "same" : null);
+
+      // 3. Headerless list_workspaces still goes to legacy and never reads another context's machines.
+      remoteCalls.length = 0;
+      const legacyList = (await router.handle("list_workspaces")) as {
+        workspaces: { id: string }[];
+      };
+      assert.ok(legacyList.workspaces.some((w) => w.id === "local"), "legacy list still returns native local workspaces");
+      assert.equal(remoteCalls.length, 0, "headerless list_workspaces must stay on legacy and never query context machines");
+    } finally {
+      router.close();
+    }
+  }
+});
