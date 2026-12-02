@@ -44,6 +44,7 @@ export function createUsage(props: {
   workspace: () => string | null;
 }) {
   const [accountsByAgent, setAccountsByAgent] = createSignal<AccountsByAgent[]>([]);
+  const [accountsLoadedFor, setAccountsLoadedFor] = createSignal<string | null>(null);
   const [reads, setReads] = createSignal<Record<string, Query>>({});
   // Un fallo de lectura no invalida la última lectura buena.
   const [lastGoodReads, setLastGoodReads] = createSignal<Record<string, Read>>({});
@@ -105,12 +106,14 @@ export function createUsage(props: {
       .filter((a) => a.limits)
       .map((a) => a.id)
       .join(",");
+  const hasAgents = () => props.agents().length > 0;
 
   createEffect(
-    on([agentIds, props.reload, scope, sources, online], ([ids, , nextScope]) => {
+    on([agentIds, hasAgents, props.reload, scope, sources, online], ([ids, anyAgents, , nextScope]) => {
       if (accountScope !== nextScope) {
         accountScope = nextScope;
         setAccountsByAgent([]);
+        setAccountsLoadedFor(null);
         setReads({});
         setLastGoodReads({});
         setStatuses({});
@@ -118,6 +121,8 @@ export function createUsage(props: {
       }
       if (!ids) {
         setAccountsByAgent([]);
+        const workspace = props.workspace();
+        setAccountsLoadedFor(workspace && anyAgents ? workspace : null);
         return;
       }
       let alive = true;
@@ -142,10 +147,15 @@ export function createUsage(props: {
             }
           }),
         );
-        if (alive) setAccountsByAgent(previous => ids.split(",").flatMap((id, index) => {
-          const row = rowCount[index] ?? previous.find(item => item.agent === id);
-          return row ? [row] : [];
-        }));
+        if (alive) {
+          setAccountsByAgent(previous => ids.split(",").flatMap((id, index) => {
+            const row = rowCount[index] ?? previous.find(item => item.agent === id);
+            return row ? [row] : [];
+          }));
+          if (rowCount.some((row) => row !== null)) {
+            setAccountsLoadedFor(workspace || null);
+          }
+        }
       })();
     }),
   );
@@ -260,6 +270,7 @@ export function createUsage(props: {
 
   return {
     accountsByAgent,
+    accountsLoadedFor,
     activeCards,
     reads,
     lastGoodReads,

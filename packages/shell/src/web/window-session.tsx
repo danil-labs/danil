@@ -1,6 +1,7 @@
 import { createRoot, createSignal, Show } from 'solid-js';
 import { render } from 'solid-js/web';
 import { webCredentialSource } from '../../../platform-client/src/credentials';
+import { clearCsrfCache } from '../../../platform-client/src/csrf-cache';
 import { webAccountProfile } from '../../../session/src/account';
 import { SessionLoading } from '../../../session/src/auth/SessionLoading';
 import { signInError, WorkosAuthPage } from '../../../session/src/auth/workos';
@@ -20,11 +21,13 @@ import { aplicarLengua, t } from '../../../ui/src/lib/i18n';
 import { seguirElTema } from '../../../ui/src/lib/theme';
 import { restablecerEscala } from '../../../ui/src/lib/window-zoom';
 import { ToastStack } from '../../../ui/src/Toast';
+import { webDanilCreditsSource } from './danil-credits-source';
 import { mountWindow } from './window';
 import '../../../ui/src/phrases';
 import { contextMachinesQuery } from '../../../features/machines/src/queries/machines-query';
 import { freeRouterEngine, freeRouterWebEdge } from '../../../features/settings/src/queries/free-router-adapters';
 import { setFreeRouterHost, signOutPlatform } from '../../../features/settings/src/queries/free-router-session';
+import { billingHref, reactivateHref } from '../../../platform-client/src/billing-route';
 import { platformFetch, setEdgeContext } from '../../../platform-client/src/client';
 import { freeModelScope } from '../../../session/src/free-model-policy';
 import { isWorkosOrganizationId, readLastLoginOrg, readLastWorkspace, requestedWorkspaceFromSearch, writeLastLoginOrg } from '../../../session/src/last-workspace';
@@ -143,6 +146,7 @@ export function startWindow(options: WebSessionDeployment, root: HTMLElement) {
     function expired() {
       if (stopped || signedOut()) return;
       stopServices();
+      clearCsrfCache(options.origin);
       if (cache) cache.clear();
       else clearWebCaches(localStorage);
       setSignedOut(true);
@@ -262,17 +266,23 @@ export function startWindow(options: WebSessionDeployment, root: HTMLElement) {
         return listed?.kind === 'ok' ? organizationMachine(id, listed.value) : null;
       }, active.billingFor(plain, profile.id));
       const current = async () => { const group = active.current(); return group ? { context: group.context, org: group.org, name: group.name, plan: group.plan, role: group.role, personal: group.personal } : null; };
-      windowApp = mountWindow({ sessions, rail, contextMachines: machines, permits, relayOrigin: __DANIL_WEB_RELAY_ORIGINS__[0], origin: options.origin, transport, assets: webEdgeWorkspaceAssets(plain, () => active.current()?.context ?? null), projects: webEdgeWorkspaceProjects(plain, () => active.current()?.context ?? null), credentials: webCredentialSource(options.origin, transport),
+      windowApp = mountWindow({ sessions, rail, contextMachines: machines, permits, relayOrigin: __DANIL_WEB_RELAY_ORIGINS__[0], origin: options.origin, transport, assets: webEdgeWorkspaceAssets(plain, () => active.current()?.context ?? null), projects: webEdgeWorkspaceProjects(plain, () => active.current()?.context ?? null, {
+        accountOf: (ctx, ws) => rail.accountOf(ctx, ws),
+        waitCatalog: () => (rail.settled() ? Promise.resolve() : rail.refresh()),
+      }), credentials: webCredentialSource(options.origin, transport),
         profile: webAccountProfile(transport), active,
         onAppMounted: () => { disposeGate?.(); disposeGate = undefined; },
         onUnavailable: () => { setError('web.platform.unavailable'); mounted = false; gate(); later(); },
         services: {
           webWorkspacePicker: picker,
-          danilCredits: {
-            readBalance: async signal => { const group = active.current(); return group ? api.creditsBalance(group.org, signal, group.context) : null; },
-            scope: () => active.current()?.context ?? null,
+          danilCredits: webDanilCreditsSource({
+            current: () => active.current(),
+            read: (org, signal, context) => api.creditsBalance(org, signal, context),
             clearCache: () => api.clearCreditsCache(),
-          },
+            onSessionChange: picker.subscribe,
+            billingFor: org => (org ? reactivateHref(org) : billingHref()),
+            navigate: href => window.location.assign(href),
+          }),
         },
         // W4: una organización con la sesión vencida ofrece volver a entrar a esa organización.
         // Admite solo esa organización (como el «+»): un login completo reemplazaría todo el conjunto de la cookie. Solo

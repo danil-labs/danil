@@ -1,36 +1,46 @@
 /**
- * Configuración › Conectores › Conectores: el catálogo compacto de servicios de
- * la cuenta (hoy Cloudflare y Google Drive). Cada tarjeta dice su estado en una
- * línea y abre un diálogo con la configuración completa.
+ * Configuración › Conectores: tarjetas de servicios personales en el
+ * catálogo (Cloudflare y GitHub activos; el resto marcado como «Próximamente»).
  */
-import { createSignal, For, type JSX, onMount, Show, Suspense } from "solid-js";
-import { isNoMachines } from "../../../../host/src/platform.ts";
+import { createEffect, createSignal, For, onMount, Show } from "solid-js";
 import type { CredentialProvider, ProviderAnswer } from "../../../../platform-client/src/credential-providers.ts";
 import { Badge } from "../../../../ui/src/Badge";
 import { Button } from "../../../../ui/src/Button";
-import { Dialog, DialogContent, DialogTitle } from "../../../../ui/src/Dialog";
 import { t } from "../../../../ui/src/lib/i18n";
+import { cn } from "../../../../ui/src/lib/utils";
 import { MarcaConector } from "../../../../ui/src/toolMarks";
 import { TOOL_LABELS } from "../../../../ui/src/toolMarkNames";
-import { type CloudflareStatus, cloudflareStatus, CONNECTORS, type ConnectorId } from "../model/connectors";
+import {
+  type CloudflareStatus,
+  cloudflareStatus,
+  CONNECTORS,
+  type ConnectorId,
+  isActiveConnectorId,
+  isComingSoonConnector,
+  OAUTH_CONNECTORS,
+  providerStatus,
+} from "../model/connectors";
 import { cloudflareToken, readProviders } from "../queries/cloudflare";
+import { clearConnectorIntent, connectorIntent } from "../queries/connector-intent";
 import { reloadCredentials } from "../queries/credentials-store";
 import { CloudflareDialog } from "./CloudflareDialog";
-import { MachineRequiredNotice } from "./MachineRequiredNotice";
+import { ProviderConnectorDialog } from "./ProviderConnectorDialog";
 
-/** Así la declara la hoja (`SettingsTabs`); la de onboarding sí pasa cuántas quedaron conectadas. */
-type Integraciones = (p: { solo: string[]; onCambio: () => void }) => JSX.Element;
-type IntegracionesConCuenta = (p: { solo: string[]; onCambio: (conectadas: number) => void }) => JSX.Element;
-
-/** El estado de una tarjeta: `null` cuando todavía no se sabe (Drive, hasta abrirlo). */
-type CardState = "connected" | "needs_reconnect" | "not_connected" | null;
+/** El estado de una tarjeta en el catálogo. */
+type CardState = "connected" | "needs_reconnect" | "not_connected" | "coming_soon" | null;
 
 const NAMES: Record<ConnectorId, () => string> = {
   cloudflare: () => TOOL_LABELS.cloudflare,
+  github: () => TOOL_LABELS.github,
+  linear: () => TOOL_LABELS.linear,
+  jira: () => t("settings.connectors.jira.name"),
+  confluence: () => t("settings.connectors.confluence.name"),
+  notion: () => TOOL_LABELS.notion,
   drive: () => t("onboarding.tools.drive"),
 };
 
-function Card(props: { id: ConnectorId; state: CardState; disabled?: boolean; onOpen: () => void }) {
+function Card(props: { id: ConnectorId; state: CardState; account: string | null; onOpen: () => void }) {
+  const comingSoon = () => props.state === "coming_soon";
   const action = () =>
     props.state === "connected"
       ? t("settings.connectors.manage")
@@ -39,33 +49,67 @@ function Card(props: { id: ConnectorId; state: CardState; disabled?: boolean; on
         : props.state === "not_connected"
           ? t("settings.connectors.connect")
           : t("settings.connectors.open");
+
   return (
-    <li class="flex min-h-14 min-w-0 items-center gap-2.5 rounded-md border border-border bg-surface-raised px-3 py-2.5" data-connector={props.id} data-state={props.state ?? "unknown"}>
-      <span class="grid size-8 shrink-0 place-items-center rounded-md border border-border bg-surface-muted text-neutral-950" aria-hidden="true">
-        <MarcaConector name={NAMES[props.id]()} mark={props.id} size={18} />
-      </span>
-      <span class="grid min-w-0 flex-1 gap-px">
-        <span class="flex min-w-0 items-center gap-1.5 text-ui font-semibold">
-          <span class="truncate">{NAMES[props.id]()}</span>
-          <Show when={props.state === "connected"}>
-            <Badge tone="success" class="shrink-0 px-2 py-0 text-caption">{t("settings.connectors.state.connected")}</Badge>
-          </Show>
-          <Show when={props.state === "needs_reconnect"}>
-            <Badge tone="warning" class="shrink-0 px-2 py-0 text-caption">{t("settings.connectors.state.needs_reconnect")}</Badge>
-          </Show>
+    <li
+      class={cn(
+        "flex min-w-0 flex-col gap-4 rounded-lg border border-border p-5",
+        comingSoon()
+          ? "min-h-40 bg-surface-muted"
+          : "min-h-48 bg-surface-raised shadow-sm transition-[border-color,background-color,box-shadow] duration-150 ease-out hover:border-border-strong hover:shadow-md",
+      )}
+      data-connector={props.id}
+      data-state={props.state ?? "unknown"}
+    >
+      <div class="flex items-start justify-between gap-3">
+        <span
+          class={cn(
+            "grid size-12 shrink-0 place-items-center rounded-lg border border-border",
+            comingSoon() ? "bg-surface text-neutral-700 opacity-80" : "bg-surface-muted text-neutral-950",
+          )}
+          aria-hidden="true"
+        >
+          <MarcaConector name={NAMES[props.id]()} mark={props.id} size={26} />
         </span>
-        <span class="truncate text-xs text-neutral-500">{t(`settings.connectors.${props.id}.summary`)}</span>
-      </span>
-      <Button variant="secondary" size="compact" disabled={props.disabled} aria-label={`${action()} ${NAMES[props.id]()}`} onClick={props.onOpen}>
-        {action()}
-      </Button>
+        <Show when={props.state === "connected"}>
+          <Badge tone="success" class="shrink-0">{t("settings.connectors.state.connected")}</Badge>
+        </Show>
+        <Show when={props.state === "needs_reconnect"}>
+          <Badge tone="warning" class="shrink-0">{t("settings.connectors.state.needs_reconnect")}</Badge>
+        </Show>
+        <Show when={comingSoon()}>
+          <Badge tone="neutral" class="shrink-0">{t("settings.connectors.coming_soon")}</Badge>
+        </Show>
+      </div>
+
+      <div class="grid min-w-0 gap-1.5">
+        <h3 class={cn("m-0 truncate text-lead font-semibold", comingSoon() ? "text-neutral-700" : "text-neutral-950")}>
+          {NAMES[props.id]()}
+        </h3>
+        <p class="m-0 text-ui leading-relaxed text-neutral-500">
+          {t(`settings.connectors.${props.id}.summary_long`)}
+        </p>
+      </div>
+
+      <Show when={!comingSoon()}>
+        <div class="mt-auto flex items-center justify-between gap-3 border-t border-border pt-3.5">
+          <span class="min-w-0 flex-1 truncate text-xs text-neutral-500">{props.account ?? ""}</span>
+          <Button
+            variant={props.state === "needs_reconnect" ? "primary" : "secondary"}
+            size="sm"
+            aria-label={`${action()} ${NAMES[props.id]()}`}
+            onClick={props.onOpen}
+          >
+            {action()}
+          </Button>
+        </div>
+      </Show>
     </li>
   );
 }
 
-export default function Connectors(props: { integraciones?: Integraciones }) {
+export default function Connectors() {
   const [providers, setProviders] = createSignal<ProviderAnswer<CredentialProvider[]> | null>(null);
-  const [driveConnected, setDriveConnected] = createSignal<boolean | null>(null);
   const [opened, setOpened] = createSignal<ConnectorId | null>(null);
 
   const token = () => {
@@ -84,57 +128,60 @@ export default function Connectors(props: { integraciones?: Integraciones }) {
     void readProviders().then(setProviders);
   });
 
-  // Abrir Cloudflare vuelve a preguntar: la ruta puede estar disponible aunque al cargar el catálogo no lo estuviera.
   const open = (id: ConnectorId) => {
+    if (!isActiveConnectorId(id)) return;
     setOpened(id);
-    if (id === "cloudflare") void refresh();
+    void refresh();
   };
 
+  createEffect(() => {
+    const requested = connectorIntent();
+    if (!requested) return;
+    open(requested);
+    clearConnectorIntent(requested);
+  });
+
   const stateOf = (id: ConnectorId): CardState => {
-    if (id === "drive") {
-      const d = driveConnected();
-      return d === null ? null : d ? "connected" : "not_connected";
-    }
-    const s = cloudflare();
+    if (isComingSoonConnector(id)) return "coming_soon";
+    const s = id === "cloudflare" ? cloudflare() : providerStatus(providers(), id);
     if (s.kind === "connected" || s.kind === "needs_reconnect") return s.kind;
     return s.kind === "loading" ? null : "not_connected";
   };
+
+  const accountLabel = (id: ConnectorId): string | null => {
+    if (isComingSoonConnector(id)) return null;
+    const s = id === "cloudflare" ? cloudflare() : providerStatus(providers(), id);
+    if (s.kind !== "connected" && s.kind !== "needs_reconnect") return null;
+    return [s.account, s.email].filter(Boolean).join(" · ") || null;
+  };
+
   return (
     <div class="grid min-w-0" data-connectors-catalog="">
-      {/* Sin grupos «Conectados / Disponibles»: el estado de Drive solo se sabe al abrirlo, y la tarjeta ya lo dice. */}
-      <ul class="m-0 grid list-none grid-cols-[minmax(0,1fr)] gap-2 p-0 sm:grid-cols-2">
+      <ul class="m-0 grid list-none grid-cols-[minmax(0,1fr)] gap-4 p-0 sm:grid-cols-2">
         <For each={CONNECTORS}>
-          {(id) => <Card id={id} state={stateOf(id)} disabled={id === "drive" && !props.integraciones} onOpen={() => open(id)} />}
+          {(id) => <Card id={id} state={stateOf(id)} account={accountLabel(id)} onOpen={() => open(id)} />}
         </For>
       </ul>
 
-      <CloudflareDialog open={opened() === "cloudflare"} status={cloudflare()} refresh={refresh} onOpenChange={(o) => setOpened(o ? "cloudflare" : null)} />
+      <CloudflareDialog
+        open={opened() === "cloudflare"}
+        status={cloudflare()}
+        refresh={refresh}
+        onOpenChange={(o) => setOpened(o ? "cloudflare" : null)}
+      />
 
-      <Dialog open={opened() === "drive"} onOpenChange={(o) => setOpened(o ? "drive" : null)}>
-        <DialogContent class="grid max-h-[calc(100dvh-48px)] max-w-[560px] grid-rows-[auto_minmax(0,1fr)_auto] gap-0" data-connector-dialog="drive">
-          <div class="flex min-w-0 items-center gap-3 border-b border-border pb-4">
-            <span class="grid size-10 shrink-0 place-items-center rounded-lg border border-border bg-surface-muted" aria-hidden="true">
-              <MarcaConector name={NAMES.drive()} mark="drive" size={22} />
-            </span>
-            <div class="grid min-w-0 flex-1 gap-0.5">
-              <DialogTitle class="m-0 text-sm font-semibold">{NAMES.drive()}</DialogTitle>
-              <Dialog.Description class="m-0 text-xs text-neutral-500">{t("onboarding.tools.about.drive")}</Dialog.Description>
-            </div>
-          </div>
-          <div class="min-h-0 overflow-auto py-3">
-            <Show when={!isNoMachines()} fallback={<MachineRequiredNotice compact />}>
-              <Show when={props.integraciones}>
-                {(Integraciones) => (
-                  <Suspense fallback={null}>{(Integraciones() as IntegracionesConCuenta)({ solo: ["drive"], onCambio: (n) => setDriveConnected(n > 0) })}</Suspense>
-                )}
-              </Show>
-            </Show>
-          </div>
-          <div class="flex justify-end border-t border-border pt-3">
-            <Button size="sm" onClick={() => setOpened(null)}>{t("settings.connectors.done")}</Button>
-          </div>
-        </DialogContent>
-      </Dialog>
+      <For each={OAUTH_CONNECTORS.filter(isActiveConnectorId)}>
+        {(id) => (
+          <ProviderConnectorDialog
+            provider={id}
+            name={NAMES[id]()}
+            open={opened() === id}
+            status={providerStatus(providers(), id)}
+            refresh={refresh}
+            onOpenChange={(o) => setOpened(o ? id : null)}
+          />
+        )}
+      </For>
     </div>
   );
 }

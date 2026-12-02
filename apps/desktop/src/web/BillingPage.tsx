@@ -203,7 +203,7 @@ function BillingPage(props: { options: WebSessionDeployment }) {
                   welcome={info => {
                     // Regla 5: una organización Team nueva se compró con nombre provisional; se pregunta ahora.
                     const naming = organizationNamingPending(info().checkoutId) || provisionalName(info().organizationId);
-                    return <PlanWelcome organizationId={info().organizationId} plan={info().plan ?? (naming ? "team" : undefined)}
+                    return <PlanWelcome organizationId={info().organizationId} accountId={identifiedProfile()?.id} plan={info().plan ?? (naming ? "team" : undefined)}
                       needsName={naming} api={welcomeApi} app={home} desk={fromDesk}
                       onNamed={name => { settleOrganizationNaming(info().checkoutId); selection.rename(info().organizationId, name); }}
                       onLeave={() => { settleOrganizationNaming(info().checkoutId); sessionStorage.removeItem(BILLING_RETURN_KEY); }} />;
@@ -215,7 +215,7 @@ function BillingPage(props: { options: WebSessionDeployment }) {
                 <section class="mx-auto grid w-full max-w-xl gap-4 sm:my-10">
                   {/* Por id: renombrar la organización en la selección no debe reiniciar la bienvenida. */}
                   <Show when={resumed()?.id} keyed fallback={<Show when={!current().error}><BillingLoading /></Show>}>{id =>
-                    <PlanWelcome organizationId={id} plan={resumed()?.plan} needsName={welcomeStep === "name" || provisionalName(id)}
+                    <PlanWelcome organizationId={id} accountId={identifiedProfile()?.id} plan={resumed()?.plan} needsName={welcomeStep === "name" || provisionalName(id)}
                       api={welcomeApi} app={home} desk={fromDesk} onNamed={name => selection.rename(id, name)} />
                   }</Show>
                 </section>

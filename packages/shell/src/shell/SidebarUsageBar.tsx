@@ -1,79 +1,57 @@
 import AlertTriangle from "lucide-solid/icons/triangle-alert";
-import { createMemo, createSignal, For, Show } from "solid-js";
+import { createEffect, createMemo, createSignal, For, Show, untrack } from "solid-js";
 import { immediateWindow } from "../../../ui/src/lib/account-usage.ts";
 import { t } from "../../../ui/src/lib/i18n";
 import { left, legible } from "../../../ui/src/lib/limits";
 import { type Agent } from "../../../ui/src/lib/model.ts";
-import { isRetiredAgent } from "../../../ui/src/lib/tasks/index.ts";
+import { formatCreditsCount, formatCreditsInteger, isRetiredAgent, providerDisplayLabel } from "../../../ui/src/lib/tasks/index.ts";
 import { cn } from "../../../ui/src/lib/utils";
 import { MarcaAgente } from "../../../ui/src/icons";
+import { QuotaRing, ringToneClass } from "../../../ui/src/QuotaRing";
 import { Popover, PopoverContent, PopoverTrigger } from "../../../ui/src/Popover";
 import { Pressable } from "../../../ui/src/Pressable";
+import { capabilities, isNoMachines } from "../../../host/src/platform";
+import {
+  type BootProviderUsage,
+  readBootUsageSnapshot,
+  resolveCachedRemaining,
+  sortSidebarProviders,
+  writeBootUsageSnapshot,
+} from "../../../session/src/rail-boot-hints";
+import { displayWorkspaceContext } from "../../../session/src/workspace-context";
 import { hasDanilCreditsCapability, UsagePanel, useDanilCreditsStatus } from "./UsageTool";
 import { type ActiveCard, type Usage, usageKey } from "./usage";
 
-const RING_R = 4.4;
-const RING_C = 2 * Math.PI * RING_R;
+export { ringToneClass };
 
-export function ringToneClass(remaining: number): string {
-  if (remaining <= 20) return "text-error-strong";
-  if (remaining <= 50) return "text-warning-strong";
-  return "text-success-strong";
-}
-
-/** Mini circular progress ring badge tucked tightly over the top-right corner of a provider icon. */
-function QuotaRing(props: { remaining: number; stale?: boolean }) {
-  const offset = () => RING_C * (1 - Math.max(0, Math.min(100, props.remaining)) / 100);
-  return (
-    <span
-      class={cn(
-        "pointer-events-none absolute top-[1px] right-[1px] grid size-[11px] place-items-center rounded-full bg-surface/90",
-        props.stale && "opacity-60",
-      )}
-      aria-hidden="true"
-    >
-      <svg viewBox="0 0 12 12" class="size-[11px] -rotate-90" aria-hidden="true">
-        <circle
-          cx="6"
-          cy="6"
-          r={RING_R}
-          fill="none"
-          stroke="currentColor"
-          stroke-width="2.1"
-          class="text-neutral-500/25"
-        />
-        <circle
-          cx="6"
-          cy="6"
-          r={RING_R}
-          fill="none"
-          stroke="currentColor"
-          stroke-width="2.1"
-          stroke-linecap="round"
-          stroke-dasharray={`${RING_C}`}
-          stroke-dashoffset={`${offset()}`}
-          class={ringToneClass(props.remaining)}
-        />
-      </svg>
-    </span>
-  );
-}
+type SidebarProviderItem = {
+  id: string;
+  label: string;
+  card: ActiveCard | null;
+  connected: boolean;
+  remaining: number | null;
+  failed: boolean;
+  stale: boolean;
+};
 
 /**
  * Compact AI providers & quota strip pinned to the bottom of the left sidebar:
- * connected providers render in full color with a top-right circular quota ring;
- * unconnected providers appear dimmed; clicking any icon opens the full UsagePanel popover above.
+ * Danil Credits appears first with its numeric balance, followed by external providers
+ * in a fixed canonical order using cached consumption hints until live reads arrive.
  */
 export default function SidebarUsageBar(props: {
   usage: Usage;
   agent: string;
   agents: readonly Agent[];
+  workspace?: string | null;
+  activeWorkspace?: string | null;
   onManage: () => void;
 }) {
   const [open, setOpen] = createSignal(false);
   const [selectedAgent, setSelectedAgent] = createSignal<string | null>(null);
   const showCredits = () => hasDanilCreditsCapability();
   const credits = useDanilCreditsStatus(showCredits);
+  const cached = createMemo(() => readBootUsageSnapshot(props.workspace));
 
   const cardRead = (card: ActiveCard) => {
     const k = usageKey(card.agent, card.cuenta.id);
@@ -83,23 +61,169 @@ export default function SidebarUsageBar(props: {
     return old ? { read: old, stale: true } : null;
   };
 
-  const cardRemaining = (card: ActiveCard) => {
-    const w = immediateWindow(cardRead(card)?.read.windows ?? []);
-    return w ? left(w) : null;
-  };
-
   const cardFailed = (card: ActiveCard) => {
     if (cardRead(card)) return false;
     const mode = props.usage.reads()[usageKey(card.agent, card.cuenta.id)]?.mode;
     return mode === "failed" || mode === "revoked" || mode === "waiting";
   };
 
-  const disconnectedAgents = createMemo(() => {
-    const connected = new Set(props.usage.activeCards().map((c) => c.agent));
-    return props.agents.filter((a) => !isRetiredAgent(a.id) && !connected.has(a.id));
+  const displayCreditsAmount = () => {
+    const live = credits.amount();
+    if (typeof live === "number" && Number.isFinite(live)) return live;
+    return cached()?.credits ?? null;
+  };
+
+  const displayCreditsCompact = () => {
+    const value = displayCreditsAmount();
+    return value !== null ? formatCreditsCount(value) : null;
+  };
+
+  const displayCreditsInteger = () => {
+    const value = displayCreditsAmount();
+    return value !== null ? formatCreditsInteger(value) : null;
+  };
+
+  const creditsTitle = () => {
+    const live = credits.amount();
+    if (typeof live === "number" && Number.isFinite(live)) {
+      return t("usage.tool.credits_title", { balance: credits.label() });
+    }
+    const compact = displayCreditsCompact();
+    if (compact !== null) {
+      return t("usage.tool.credits_title", {
+        balance: t("chat.credits.amount", { count: compact }),
+      });
+    }
+    return t("usage.tool.credits_title", { balance: credits.label() });
+  };
+
+  const liveAccountsReady = () => {
+    const loadedFor = props.usage.accountsLoadedFor;
+    if (loadedFor) {
+      return Boolean(props.activeWorkspace && loadedFor() === props.activeWorkspace);
+    }
+    return props.usage.accountsByAgent().length > 0 || props.usage.activeCards().length > 0;
+  };
+
+  const liveProvidersList = createMemo(() => {
+    const active = props.usage.activeCards();
+    const byId = new Map<string, { id: string; label: string; card: ActiveCard | null }>();
+    for (const a of props.agents) {
+      if (isRetiredAgent(a.id) || byId.has(a.id)) continue;
+      byId.set(a.id, { id: a.id, label: a.label, card: null });
+    }
+    for (const card of active) {
+      if (isRetiredAgent(card.agent)) continue;
+      const prev = byId.get(card.agent);
+      byId.set(card.agent, {
+        id: card.agent,
+        label: prev?.label || card.label,
+        card,
+      });
+    }
+    return sortSidebarProviders([...byId.values()]);
   });
 
-  const hasAny = () => props.usage.activeCards().length > 0 || disconnectedAgents().length > 0 || showCredits();
+  const orderedProviders = createMemo<SidebarProviderItem[]>(() => {
+    const liveList = liveProvidersList();
+    const cachedProviders = cached()?.providers ?? [];
+    const cachedById = new Map(cachedProviders.map((entry) => [entry.id, entry]));
+
+    const sourceList: Array<{ id: string; label: string; card: ActiveCard | null }> =
+      liveList.length > 0
+        ? liveList
+        : isNoMachines()
+          ? []
+          : sortSidebarProviders(
+              cachedProviders
+                .filter((p) => !isRetiredAgent(p.id))
+                .map((p) => ({
+                  id: p.id,
+                  label: p.label || providerDisplayLabel(p.id),
+                  card: null as ActiveCard | null,
+                })),
+            );
+
+    const accountsReady = liveAccountsReady();
+    return sourceList.map((entry) => {
+      const cachedEntry = cachedById.get(entry.id) ?? null;
+      const connected = accountsReady ? Boolean(entry.card) : Boolean(entry.card || cachedEntry?.connected);
+      const liveRead = entry.card ? cardRead(entry.card) : null;
+      const liveWin = liveRead ? immediateWindow(liveRead.read.windows) : null;
+      const liveRemaining = liveWin ? left(liveWin) : null;
+      const failed = Boolean(entry.card && cardFailed(entry.card));
+      let remaining: number | null = null;
+      if (connected) {
+        if (liveRemaining !== null) remaining = liveRemaining;
+        else if (failed) remaining = null;
+        else remaining = resolveCachedRemaining(cachedEntry);
+      }
+      return {
+        id: entry.id,
+        label: entry.label,
+        card: entry.card,
+        connected,
+        remaining,
+        failed,
+        stale: Boolean(liveRead?.stale),
+      };
+    });
+  });
+
+  // Persist latest Danil Credits amount into workspace-scoped cache.
+  createEffect(() => {
+    const ws = props.activeWorkspace;
+    const live = credits.amount();
+    if (!ws || typeof live !== "number" || !Number.isFinite(live)) return;
+    const cScope = capabilities().danilCredits?.scope?.() ?? null;
+    const wCtx = displayWorkspaceContext() ?? null;
+    if (cScope && wCtx && cScope !== wCtx) return;
+    writeBootUsageSnapshot(ws, { credits: live });
+  });
+
+  // Persist settled provider connection & latest quota readings without wiping on transient failures.
+  createEffect(() => {
+    const ws = props.activeWorkspace;
+    if (!ws || !liveAccountsReady() || isNoMachines()) return;
+    const liveList = liveProvidersList();
+    if (liveList.length === 0) return;
+
+    const prevSnap = untrack(() => readBootUsageSnapshot(ws));
+    const prevById = new Map((prevSnap?.providers ?? []).map((p) => [p.id, p]));
+    const providers: BootProviderUsage[] = liveList.map((entry) => {
+      if (!entry.card) {
+        return {
+          id: entry.id,
+          label: entry.label,
+          connected: false,
+          remaining: null,
+          resetsAt: null,
+        };
+      }
+      const liveRead = cardRead(entry.card);
+      if (liveRead) {
+        const w = immediateWindow(liveRead.read.windows);
+        return {
+          id: entry.id,
+          label: entry.label,
+          connected: true,
+          remaining: w ? left(w) : null,
+          resetsAt: w?.resets_at ?? null,
+        };
+      }
+      const prevEntry = prevById.get(entry.id);
+      return {
+        id: entry.id,
+        label: entry.label,
+        connected: true,
+        remaining: prevEntry?.connected ? (prevEntry.remaining ?? null) : null,
+        resetsAt: prevEntry?.connected ? (prevEntry.resetsAt ?? null) : null,
+      };
+    });
+    writeBootUsageSnapshot(ws, { providers });
+  });
+
+  const hasAny = () => showCredits() || orderedProviders().length > 0;
   const focusedAgent = () => selectedAgent() ?? props.agent;
 
   const openFor = (agentId: string) => {
@@ -130,37 +254,70 @@ export default function SidebarUsageBar(props: {
                   if (e.target === e.currentTarget) e.stopPropagation();
                 }}
               >
-                <For each={props.usage.activeCards()}>
-                  {(card) => {
-                    const remaining = () => cardRemaining(card);
-                    const failed = () => cardFailed(card);
-                    const stale = () => Boolean(cardRead(card)?.stale);
+                <Show when={showCredits()}>
+                  <Pressable
+                    data-provider-usage="danil"
+                    aria-label={creditsTitle()}
+                    title={creditsTitle()}
+                    aria-pressed={open() && selectedAgent() === "danil"}
+                    class={cn(
+                      "relative inline-flex h-7 min-w-8 shrink-0 items-center justify-center gap-1.5 rounded-md border border-border/70 bg-surface/50 px-2 text-neutral-950 transition-colors hover:border-border-strong hover:bg-neutral-200/70 focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-primary",
+                      open() && selectedAgent() === "danil" && "border-border-strong bg-neutral-200/80",
+                    )}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      openFor("danil");
+                    }}
+                  >
+                    <MarcaAgente id="danil" size={17} />
+                    <Show when={displayCreditsInteger()}>
+                      {(saldo) => (
+                        <span
+                          class="inline-flex items-center whitespace-nowrap pt-px text-caption font-bold leading-none tracking-tight tabular-nums text-neutral-950/90"
+                          data-danil-credits-balance=""
+                        >
+                          {saldo()}
+                        </span>
+                      )}
+                    </Show>
+                  </Pressable>
+                </Show>
+
+                <Show when={showCredits() && orderedProviders().length > 0}>
+                  <span aria-hidden="true" class="mx-0.5 h-4 w-px shrink-0 bg-border" />
+                </Show>
+
+                <For each={orderedProviders()}>
+                  {(item) => {
                     const title = () => {
-                      const pct = remaining();
-                      return pct !== null
-                        ? t("usage.tool.title", { agent: card.label, left: pct })
-                        : card.label;
+                      if (item.connected && item.remaining !== null) {
+                        return t("usage.tool.title", { agent: item.label, left: item.remaining });
+                      }
+                      return item.label;
                     };
                     return (
                       <Pressable
-                        data-provider-usage={card.agent}
+                        data-provider-usage={item.id}
+                        data-provider-disconnected={item.connected ? undefined : ""}
                         aria-label={title()}
                         title={title()}
-                        aria-pressed={open() && selectedAgent() === card.agent}
+                        aria-pressed={open() && selectedAgent() === item.id}
                         class={cn(
-                          "relative grid size-8 shrink-0 place-items-center rounded-md text-neutral-950 transition-colors hover:bg-neutral-200/70 focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-primary",
-                          open() && selectedAgent() === card.agent && "bg-neutral-200/80",
+                          item.connected
+                            ? "relative grid size-8 shrink-0 place-items-center rounded-md text-neutral-950 transition-colors hover:bg-neutral-200/70 focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-primary"
+                            : "relative grid size-8 shrink-0 place-items-center rounded-md text-neutral-500 opacity-55 grayscale transition-all hover:bg-neutral-200/70 hover:opacity-90 hover:grayscale-0 focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-primary",
+                          open() && selectedAgent() === item.id && "bg-neutral-200/80",
                         )}
                         onClick={(e) => {
                           e.stopPropagation();
-                          openFor(card.agent);
+                          openFor(item.id);
                         }}
                       >
-                        <MarcaAgente id={card.agent} size={18} />
-                        <Show when={remaining() !== null}>
-                          <QuotaRing remaining={remaining()!} stale={stale()} />
+                        <MarcaAgente id={item.id} size={18} />
+                        <Show when={item.connected && item.remaining !== null}>
+                          <QuotaRing remaining={item.remaining!} stale={item.stale} />
                         </Show>
-                        <Show when={remaining() === null && failed()}>
+                        <Show when={item.connected && item.remaining === null && item.failed}>
                           <span
                             class="pointer-events-none absolute top-[1px] right-[1px] grid size-[11px] place-items-center rounded-full bg-surface/90 text-warning-strong"
                             aria-hidden="true"
@@ -171,51 +328,6 @@ export default function SidebarUsageBar(props: {
                       </Pressable>
                     );
                   }}
-                </For>
-
-                <Show when={showCredits()}>
-                  {(() => {
-                    const title = () => t("usage.tool.credits_title", { balance: credits.label() });
-                    return (
-                      <Pressable
-                        data-provider-usage="danil"
-                        aria-label={title()}
-                        title={title()}
-                        aria-pressed={open() && selectedAgent() === "danil"}
-                        class={cn(
-                          "relative grid size-8 shrink-0 place-items-center rounded-md text-neutral-950 transition-colors hover:bg-neutral-200/70 focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-primary",
-                          open() && selectedAgent() === "danil" && "bg-neutral-200/80",
-                        )}
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          openFor("danil");
-                        }}
-                      >
-                        <MarcaAgente id="danil" size={18} />
-                        <Show when={(credits.amount() ?? 0) > 0}>
-                          <QuotaRing remaining={100} />
-                        </Show>
-                      </Pressable>
-                    );
-                  })()}
-                </Show>
-
-                <For each={disconnectedAgents()}>
-                  {(agent) => (
-                    <Pressable
-                      data-provider-usage={agent.id}
-                      data-provider-disconnected=""
-                      aria-label={agent.label}
-                      title={agent.label}
-                      class="relative grid size-8 shrink-0 place-items-center rounded-md text-neutral-500 opacity-55 grayscale transition-all hover:bg-neutral-200/70 hover:opacity-90 hover:grayscale-0 focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-primary"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        openFor(agent.id);
-                      }}
-                    >
-                      <MarcaAgente id={agent.id} size={18} />
-                    </Pressable>
-                  )}
                 </For>
               </div>
             )}

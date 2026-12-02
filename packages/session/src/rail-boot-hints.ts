@@ -1,10 +1,26 @@
 export const BOOT_WORKSPACES_KEY = "harness.layout.rail.workspaces";
 export const BOOT_PROJECTS_KEY = "harness.layout.rail.projects";
 export const BOOT_AGENTS_KEY = "harness.layout.rail.agents";
+export const BOOT_USAGE_KEY = "harness.layout.rail.usage";
 export const BOOT_RAIL_LAYOUT_KEY = "harness.layout.sidebar.rail.layout";
+
+/** Canonical presentation order for external AI providers in the bottom sidebar bar (after Danil Credits). */
+export const SIDEBAR_PROVIDER_ORDER = [
+  "claude",
+  "codex",
+  "antigravity",
+  "grok",
+  "opencode",
+  "zcode",
+] as const;
+
+const SIDEBAR_PROVIDER_RANK: Readonly<Record<string, number>> = Object.fromEntries(
+  SIDEBAR_PROVIDER_ORDER.map((id, index) => [id, index]),
+);
 
 const MAX_BOOT_SLOTS = 12;
 const MAX_AGENT_PILLS = 4;
+const MAX_USAGE_PROVIDERS = 16;
 
 function clampCount(value: unknown, max: number = MAX_BOOT_SLOTS): number {
   if (typeof value !== "number" || !Number.isFinite(value)) return 0;
@@ -194,4 +210,146 @@ export function pickActiveWorkspaceName(
   if (orgName) return orgName;
   if (list.length > 0 && list.some((g) => g.settled !== true)) return null;
   return match?.name?.trim() || engineName?.trim() || null;
+}
+
+export type BootProviderUsage = {
+  id: string;
+  label?: string;
+  connected: boolean;
+  remaining: number | null;
+  resetsAt?: number | null;
+};
+
+export type BootUsageSnapshot = {
+  credits: number | null;
+  providers: BootProviderUsage[];
+};
+
+type StoredUsageMap = {
+  last?: BootUsageSnapshot;
+  byWorkspace?: Record<string, BootUsageSnapshot>;
+};
+
+/** Sorts AI providers into canonical sidebar order, with unknown ids sorted alphabetically afterward. */
+export function sortSidebarProviders<T extends { id: string }>(providers: readonly T[]): T[] {
+  return [...providers].sort((a, b) => {
+    const ka = a.id.trim().toLowerCase();
+    const kb = b.id.trim().toLowerCase();
+    const ra = Object.prototype.hasOwnProperty.call(SIDEBAR_PROVIDER_RANK, ka) ? SIDEBAR_PROVIDER_RANK[ka] : Number.MAX_SAFE_INTEGER;
+    const rb = Object.prototype.hasOwnProperty.call(SIDEBAR_PROVIDER_RANK, kb) ? SIDEBAR_PROVIDER_RANK[kb] : Number.MAX_SAFE_INTEGER;
+    if (ra !== rb) return ra - rb;
+    return a.id.localeCompare(b.id);
+  });
+}
+
+/** Resolves cached quota percentage, resetting to 100 if the recorded reset timestamp has elapsed. */
+export function resolveCachedRemaining(
+  entry: Pick<BootProviderUsage, "remaining" | "resetsAt"> | null | undefined,
+  now = Date.now(),
+): number | null {
+  if (!entry || typeof entry.remaining !== "number" || !Number.isFinite(entry.remaining)) {
+    return null;
+  }
+  if (typeof entry.resetsAt === "number" && Number.isFinite(entry.resetsAt) && entry.resetsAt <= now) {
+    return 100;
+  }
+  return Math.max(0, Math.min(100, Math.round(entry.remaining)));
+}
+
+function sanitizeCreditsValue(value: unknown): number | null {
+  return typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : null;
+}
+
+function sanitizeUsageProviders(raw: unknown): BootProviderUsage[] {
+  if (!Array.isArray(raw)) return [];
+  const seen = new Set<string>();
+  const out: BootProviderUsage[] = [];
+  for (const item of raw) {
+    if (!item || typeof item !== "object" || Array.isArray(item)) continue;
+    const rec = item as Record<string, unknown>;
+    const id = typeof rec.id === "string" ? rec.id.trim() : "";
+    if (!id || seen.has(id)) continue;
+    seen.add(id);
+    const connected = Boolean(rec.connected);
+    const label = typeof rec.label === "string" && rec.label.trim() ? rec.label.trim() : undefined;
+    const rawRemaining = rec.remaining;
+    const remaining =
+      connected && typeof rawRemaining === "number" && Number.isFinite(rawRemaining)
+        ? Math.max(0, Math.min(100, Math.round(rawRemaining)))
+        : null;
+    const rawResets = rec.resetsAt;
+    const resetsAt =
+      connected && typeof rawResets === "number" && Number.isFinite(rawResets) ? rawResets : null;
+    out.push({
+      id,
+      ...(label ? { label } : {}),
+      connected,
+      remaining,
+      resetsAt,
+    });
+    if (out.length >= MAX_USAGE_PROVIDERS) break;
+  }
+  return sortSidebarProviders(out);
+}
+
+function sanitizeUsageSnapshot(raw: unknown): BootUsageSnapshot | null {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+  const rec = raw as Record<string, unknown>;
+  return {
+    credits: sanitizeCreditsValue(rec.credits),
+    providers: sanitizeUsageProviders(rec.providers),
+  };
+}
+
+function readStoredUsageMap(): StoredUsageMap {
+  const raw = readJson(BOOT_USAGE_KEY);
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return {};
+  const obj = raw as Record<string, unknown>;
+  const byWorkspace: Record<string, BootUsageSnapshot> = {};
+  if (obj.byWorkspace && typeof obj.byWorkspace === "object" && !Array.isArray(obj.byWorkspace)) {
+    for (const [k, v] of Object.entries(obj.byWorkspace as Record<string, unknown>)) {
+      if (!k) continue;
+      const snap = sanitizeUsageSnapshot(v);
+      if (snap) byWorkspace[k] = snap;
+    }
+  }
+  const last = sanitizeUsageSnapshot(obj.last) ?? undefined;
+  return { ...(last ? { last } : {}), byWorkspace };
+}
+
+/** Reads persisted sidebar usage/credits snapshot for strict workspace isolation or early boot fallback. */
+export function readBootUsageSnapshot(workspaceId?: string | null): BootUsageSnapshot | null {
+  const map = readStoredUsageMap();
+  if (workspaceId) {
+    return map.byWorkspace?.[workspaceId] ?? null;
+  }
+  return map.last ?? null;
+}
+
+/** Merges and persists sidebar credits/providers consumption snapshot into localStorage if changed. */
+export function writeBootUsageSnapshot(
+  workspaceId: string,
+  patch: { credits?: number | null; providers?: readonly BootProviderUsage[] },
+): void {
+  if (!workspaceId || typeof localStorage === "undefined") return;
+  const currentMap = readStoredUsageMap();
+  const prev = currentMap.byWorkspace?.[workspaceId] ?? { credits: null, providers: [] };
+  const merged: BootUsageSnapshot = {
+    credits: patch.credits !== undefined ? sanitizeCreditsValue(patch.credits) : prev.credits,
+    providers: patch.providers !== undefined ? sanitizeUsageProviders(patch.providers) : prev.providers,
+  };
+  const next: StoredUsageMap = {
+    last: merged,
+    byWorkspace: {
+      ...(currentMap.byWorkspace ?? {}),
+      [workspaceId]: merged,
+    },
+  };
+  try {
+    const serialized = JSON.stringify(next);
+    if (localStorage.getItem(BOOT_USAGE_KEY) === serialized) return;
+    localStorage.setItem(BOOT_USAGE_KEY, serialized);
+  } catch {
+    // Ignore storage quota or sandbox access errors; boot hints are best-effort.
+  }
 }

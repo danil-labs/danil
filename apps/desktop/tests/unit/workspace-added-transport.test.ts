@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
-import test from 'node:test';
+import test, { beforeEach } from 'node:test';
+import { clearCsrfCache } from '../../../../packages/platform-client/src/csrf-cache.ts';
 import { platformTransport } from '../../../../packages/session/src/platform-session.ts';
 import { createAddedSync } from '../../../../packages/shell/src/shell/workspace-added-sync.ts';
 import { edgeAddedTransport, prefsAddedStore, webAddedTransport } from '../../../../packages/shell/src/shell/workspace-added-transport.ts';
@@ -20,6 +21,8 @@ function server(routes: Record<string, Route>) {
   }) as typeof fetch;
   return { seen, transport: webAddedTransport(platformTransport({ origin: 'https://edge.example', timeoutMs: 1000 }, request)) };
 }
+// The CSRF token is cached per origin in RAM: every case starts without it.
+beforeEach(() => clearCsrfCache());
 const CSRF = { 'GET /v1/identity/csrf': () => json(200, { csrf_token: 'tok' }) };
 
 test('web: GET by cookie; PUT, DELETE and the seed ask for CSRF and send it', async () => {
@@ -37,8 +40,8 @@ test('web: GET by cookie; PUT, DELETE and the seed ask for CSRF and send it', as
   assert.deepEqual(s.seen.map(r => `${r.method} ${r.path} ${r.csrf ?? '-'}`), [
     'GET /v1/workspaces/preferences -',
     'GET /v1/identity/csrf -', 'PUT /v1/workspaces/preferences/added/ws_b tok',
-    'GET /v1/identity/csrf -', 'DELETE /v1/workspaces/preferences/added/ws_a tok',
-    'GET /v1/identity/csrf -', 'PUT /v1/workspaces/preferences tok',
+    'DELETE /v1/workspaces/preferences/added/ws_a tok',
+    'PUT /v1/workspaces/preferences tok',
   ]);
   assert.deepEqual(JSON.parse(s.seen.at(-1)?.body ?? 'null'), { added: ['ws_a'], if_version: 0 });
   assert.ok(s.seen.every(r => r.credentials === 'include'), 'always the page cookie');

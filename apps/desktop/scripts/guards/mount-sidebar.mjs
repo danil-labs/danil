@@ -329,6 +329,11 @@ folderToggle.click(); await sleep(30);
 assert.equal(grouped.w.document.querySelector('[data-sidebar-group="folder"] [data-sesion]'), null);
 folderToggle.click(); await sleep(30);
 assert.ok(grouped.w.document.querySelector('[data-sidebar-group="folder"] [data-sesion="p"]'));
+// Even with 0 folderless tasks, «Chat» renders as a collapsible group with its «+» and drag target.
+const emptyChatGroup = grouped.w.document.querySelector('[data-sidebar-group=""]');
+assert.ok(emptyChatGroup?.querySelector('[data-chat-group][data-destino=""]'), "«Chat» aparece vacío con su destino de arrastre");
+assert.equal(emptyChatGroup.querySelector("[data-folder-empty]")?.textContent, "Sin tareas todavía");
+assert.equal(emptyChatGroup.querySelector("button[data-loose-task]")?.getAttribute("aria-label"), "Nuevo chat");
 assert.deepEqual(grouped.failures, []);
 const newTaskClick = await boot("listo", "new-task-click", TASK_AFTER_QUEUE);
 let newTaskRequests = 0;
@@ -610,6 +615,74 @@ finishClone({ id: "clone", name: "Cloned", kind: "git", sources: [] });
 await sleep(100);
 assert.equal(controlsDoc.querySelector('[role="dialog"]'), null);
 assert.deepEqual(sidebarControls.failures, []);
+sidebarControls.w.close();
+
+// El grupo «Chat»: plegado con estado resumido, «+» de nuevo chat, destino de arrastre y filtro.
+{
+  const chatApp = await bootByFolder("listo", "chat-group", {
+    ...TASK_AFTER_QUEUE,
+    list_projects: [{ id: "p1", name: "Carpeta A", kind: "folder", portfolio: null, sources: [] }],
+    list_live_sessions: ({ project }) => project === "p1"
+      ? [{ ...TASK_AFTER_QUEUE.list_live_sessions[0], id: "task-p1", title: "Tarea en carpeta" }]
+      : project === ""
+        ? [{ ...TASK_AFTER_QUEUE.list_live_sessions[0], id: "chat-1", title: "Consulta rápida", esperando: true }]
+        : [],
+    list_session_git: {},
+  });
+  const doc = chatApp.w.document;
+  const chatSection = () => doc.querySelector('[data-sidebar-group=""]');
+  const chatHeader = () => chatSection()?.querySelector('[data-chat-group][data-destino=""]');
+  assert.ok(chatHeader(), "«Chat» conserva data-destino vacío para arrastrar tareas");
+  assert.equal(chatHeader().querySelector('button[aria-haspopup="menu"]'), null, "«Chat» no tiene menú de proyecto");
+  assert.ok(chatHeader().querySelector("svg.lucide-message-square"), "«Chat» usa el ícono de conversación");
+  assert.ok(chatSection().querySelector('[data-sesion="chat-1"]'));
+  assert.ok(doc.querySelector('[data-sidebar-group="p1"] [data-sesion="task-p1"]'));
+
+  const chatToggle = chatHeader().querySelector("button[aria-expanded]");
+  assert.equal(chatToggle.getAttribute("aria-expanded"), "true");
+  assert.equal(chatToggle.getAttribute("aria-label"), "Plegar «Chat»");
+  chatToggle.click();
+  await sleep(40);
+  assert.equal(chatToggle.getAttribute("aria-expanded"), "false");
+  assert.equal(chatToggle.getAttribute("aria-label"), "Desplegar «Chat»");
+  assert.equal(chatSection().querySelector('[data-sesion="chat-1"]'), null, "plegar «Chat» oculta sus tareas");
+  assert.ok(chatHeader().querySelector('[aria-label="Aquí dentro te preguntaron algo"]'), "plegado muestra el estado resumido");
+  chatToggle.click();
+  await sleep(40);
+  assert.equal(chatToggle.getAttribute("aria-expanded"), "true");
+  assert.ok(chatSection().querySelector('[data-sesion="chat-1"]'), "desplegar «Chat» devuelve sus tareas");
+
+  // Empezar una tarea en la carpeta y luego pulsar el «+» de «Chat» vuelve el selector a «Chat».
+  doc.querySelector('[data-destino="p1"] button[aria-label="Nueva tarea en Carpeta A"]').click();
+  await sleep(40);
+  assert.equal(doc.querySelector('button[aria-label="Proyecto"]')?.textContent?.trim(), "Carpeta A");
+  const newChatBtn = chatHeader().querySelector("button[data-loose-task]");
+  assert.equal(newChatBtn?.getAttribute("aria-label"), "Nuevo chat");
+  newChatBtn.click();
+  await sleep(40);
+  assert.equal(doc.querySelector('button[aria-label="Proyecto"]')?.textContent?.trim(), "Chat");
+
+  // Filtrar por «Chat» desde Personalizar deja solo las tareas de «Chat».
+  doc.querySelector("button[data-personalize]").click();
+  await sleep(80);
+  const foldersGroup = () => doc.querySelector('[role="menu"] [role="group"][aria-label="Carpetas"]');
+  const chatOption = () => [...(foldersGroup()?.querySelectorAll('[role="menuitemcheckbox"]') ?? [])]
+    .find((b) => b.children[1]?.textContent?.trim() === "Chat");
+  assert.ok(chatOption(), "el filtro ofrece «Chat»");
+  assert.ok(chatOption().querySelector("svg.lucide-message-square"), "«Chat» en el filtro lleva ícono de chat");
+  assert.equal(chatOption().querySelector("[data-folder-square]"), null);
+  chatOption().click();
+  await sleep(80);
+  assert.ok(doc.querySelector('[data-sesion="chat-1"]'), "filtrando por «Chat» quedan sus tareas");
+  assert.equal(doc.querySelector('[data-sesion="task-p1"]'), null, "las tareas de carpetas quedan fuera");
+  assert.equal(doc.querySelector('[data-sidebar-group="p1"]'), null);
+  chatOption().click();
+  await sleep(80);
+  assert.ok(doc.querySelector('[data-sesion="task-p1"]'), "quitar el filtro devuelve las carpetas");
+  assert.ok(doc.querySelector('[data-sesion="chat-1"]'));
+  assert.deepEqual(chatApp.failures, []);
+  chatApp.w.close();
+}
 
 // Los árboles montados conservan sus relojes: el proceso no termina solo.
 process.exit(0);

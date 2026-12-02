@@ -14,7 +14,7 @@ import { SignalDot } from "./SignalDot";
  * los tres van por el túnel privado de esa máquina. Abierto tal cual, `localhost`
  * sería esta computadora, donde no escucha nada.
  */
-export function MenuDeEnlaceRemoto(props: { remoto: RemoteLoopback }) {
+export function MenuDeEnlaceRemoto(props: { remoto: RemoteLoopback; path?: string }) {
   const r = () => props.remoto;
   const estado = () => r().state();
   const conectando = () => estado()?.kind === "connecting";
@@ -26,7 +26,7 @@ export function MenuDeEnlaceRemoto(props: { remoto: RemoteLoopback }) {
 
   const copiar = async () => {
     try {
-      await copyText(await r().copyUrl());
+      await copyText(await r().copyUrl(props.path));
       setFallo(null);
       setCopiado(true);
       clearTimeout(apagar);
@@ -76,10 +76,10 @@ export function MenuDeEnlaceRemoto(props: { remoto: RemoteLoopback }) {
           </>
         }
       >
-        <button type="button" class={ITEM_DE_MENU} disabled={conectando()} onClick={() => r().open("here")}>
+        <button type="button" class={ITEM_DE_MENU} disabled={conectando()} onClick={() => r().open("here", props.path)}>
           {t("markdown.link.here")}
         </button>
-        <button type="button" class={ITEM_DE_MENU} disabled={conectando()} onClick={() => r().open("outside")}>
+        <button type="button" class={ITEM_DE_MENU} disabled={conectando()} onClick={() => r().open("outside", props.path)}>
           {t("markdown.link.outside")}
         </button>
         <button type="button" class={ITEM_DE_MENU} disabled={conectando()} onClick={() => void copiar()}>

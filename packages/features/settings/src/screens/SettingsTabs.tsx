@@ -17,9 +17,7 @@ import { type Superficie } from "../../../../ui/src/lib/surfaces";
 import { SettingsPanel } from "../../../../ui/src/SettingsLayout";
 import AIProviders from "../components/AIProviders";
 import Connections from "../components/Connections";
-import ConnectionsOperation from "../components/ConnectionsOperation";
 import General from "../components/General";
-import Integrations from "../components/Integrations";
 import LoginSecurity from "../components/LoginSecurity";
 import Providers from "../components/Providers";
 import Skills from "../components/Skills";
@@ -108,9 +106,7 @@ export const pestanasDe = (
       </Suspense>
     )),
     skills: tab("skills", () => t("settings.nav.skills"), () => <Skills />),
-    connectors: tab("connectors", () => t("settings.tab.connectors"), () => <SettingsPanel><Suspense fallback={null}><Connectors integraciones={integraciones} /></Suspense></SettingsPanel>),
-    operation: tab("operation", () => t("settings.skills.tab_mcp"), () => <ConnectionsOperation maquinas={maquinas} />),
-    plugins: tab("plugins", () => t("settings.tab.plugins"), () => <SettingsPanel><Integrations /></SettingsPanel>),
+    connectors: tab("connectors", () => t("settings.tab.connectors"), () => <SettingsPanel><Suspense fallback={null}><Connectors /></Suspense></SettingsPanel>),
     external: cuenta ? tab("external", () => t("settings.entry.personal_ai_agent"), () => <Suspense fallback={null}><Connections /></Suspense>) : undefined,
     maintenance: tab("maintenance", () => t("settings.entry.maintenance"), () => <Suspense fallback={null}><Maintenance maquinas={maquinas} /></Suspense>),
   };

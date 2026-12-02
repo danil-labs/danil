@@ -14,7 +14,10 @@ import RegistroPreguntas from "../components/QuestionLog";
 import { type Respuesta } from "../components/Questions";
 import { HoraDelTurno, LineaDeProveedor, BotonCopiar } from "../components/thread/MessageDecorations";
 import { TextoConSiguientes, ImagenesEntregadas, type RespuestaRapida } from "../components/thread/AgentAnswer";
+import type { MessagingConnectPart } from "../model/messagingConnectLinks";
+import type { MessagingChannelType } from "../model/messagingMcpApp";
 import type { Msg } from "../model/messageTypes";
+import MessagingConnectCard from "./MessagingConnectCard";
 import { type Avance, textoVisible, FILA_DEL_MENSAJE } from "./chat-model";
 
 
@@ -55,8 +58,32 @@ function TrabajoDeAgente(props: {
   forkDeshabilitado: boolean;
   /** `null` si esta conversación no puede mandar respuestas rápidas. */
   rapida: RespuestaRapida | null;
+  workspaceId?: string | null;
+  contextId?: string | null;
+  renderedConnectUrls?: ReadonlySet<string>;
+  hintConnectChannel?: MessagingChannelType | null;
 }) {
   const texto = () => textoVisible(props.msg.text);
+  const renderConnectCard = (card: Extract<MessagingConnectPart, { kind: "connect_card" }>) => (
+    <div class="my-2.5">
+      <MessagingConnectCard
+        call={{
+          server: "danil",
+          tool: "messaging_connect_channel_start",
+          arguments: { channel_type: card.channelType },
+          result: {
+            structuredContent: {
+              ...(card.sessionId ? { id: card.sessionId } : {}),
+              channel_type: card.channelType,
+              connect_url: card.url,
+            },
+          },
+        }}
+        workspaceId={props.workspaceId}
+        contextId={props.contextId}
+      />
+    </div>
+  );
   return (
     <article class="group/mensaje col-start-1 min-w-0 max-w-full">
       {/* Entre el registro y la respuesta, que es donde ocurrió: el
@@ -87,13 +114,24 @@ function TrabajoDeAgente(props: {
       <Show when={texto()}>
         {(md) => (
           <AltoMonotono vivo={props.vivo}>
-            <TextoConSiguientes texto={md()} vivo={props.vivo} rapida={props.rapida} readVisual={props.readVisual} openVisual={props.openVisual} owner={props.visualScope ?? ""} visualBudget={props.visualBudget} />
+            <TextoConSiguientes
+              texto={md()}
+              vivo={props.vivo}
+              rapida={props.rapida}
+              readVisual={props.readVisual}
+              openVisual={props.openVisual}
+              owner={props.visualScope ?? ""}
+              visualBudget={props.visualBudget}
+              skipConnectUrls={props.renderedConnectUrls}
+              hintConnectChannel={props.hintConnectChannel}
+              renderConnectCard={renderConnectCard}
+            />
           </AltoMonotono>
         )}
       </Show>
 
       </div>
-      <Show when={props.msg.historyRefs?.length}><HistoryDetails refs={props.msg.historyRefs!} turnId={props.msg.turno} route={props.route} renderText={(text) => <TextoConSiguientes texto={text} vivo={props.vivo} rapida={props.rapida} readVisual={props.readVisual} openVisual={props.openVisual} owner={props.visualScope ?? ""} visualBudget={props.visualBudget} />} /></Show>
+      <Show when={props.msg.historyRefs?.length}><HistoryDetails refs={props.msg.historyRefs!} turnId={props.msg.turno} route={props.route} renderText={(text) => <TextoConSiguientes texto={text} vivo={props.vivo} rapida={props.rapida} readVisual={props.readVisual} openVisual={props.openVisual} owner={props.visualScope ?? ""} visualBudget={props.visualBudget} skipConnectUrls={props.renderedConnectUrls} hintConnectChannel={props.hintConnectChannel} renderConnectCard={renderConnectCard} />} /></Show>
       <Show when={props.msg.images?.length ? props.msg.images : null}>
         {(images) => <ImagenesEntregadas items={images()} />}
       </Show>

@@ -1,11 +1,19 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
+  ACTIVE_CONNECTORS,
   CLOUDFLARE_TOKEN,
   CONNECTORS,
+  PIPES_CONNECTORS,
   cloudflareStatus,
+  connectedMenuConnectors,
   hasZoteroCredential,
+  isActiveConnectorId,
   isCloudflareToken,
+  isComingSoonConnector,
+  isConnectorId,
+  isValidCloudflareAccountId,
+  providerStatus,
 } from "../../../../packages/features/settings/src/model/connectors.ts";
 import type { CredentialProvider } from "../../../../packages/platform-client/src/credential-providers.ts";
 
@@ -19,8 +27,41 @@ const cf = (connection: CredentialProvider["connection"], enabled = true): Crede
 });
 const none = { state: "not_connected", account: null, email: null, connected_at: null } as const;
 
-test("the catalog holds only Cloudflare and Google Drive, in that order", () => {
-  assert.deepEqual([...CONNECTORS], ["cloudflare", "drive"]);
+test("the catalog holds Batch 1 WorkOS Pipes connectors plus Google Drive, with Cloudflare and GitHub active", () => {
+  assert.deepEqual([...PIPES_CONNECTORS], ["cloudflare", "github", "linear", "jira", "confluence", "notion"]);
+  assert.deepEqual([...CONNECTORS], ["cloudflare", "github", "linear", "jira", "confluence", "notion", "drive"]);
+  assert.deepEqual([...ACTIVE_CONNECTORS], ["cloudflare", "github"]);
+  assert.equal(isConnectorId("linear"), true);
+  assert.equal(isConnectorId("slack"), false);
+  assert.equal(isActiveConnectorId("cloudflare"), true);
+  assert.equal(isActiveConnectorId("github"), true);
+  assert.equal(isActiveConnectorId("linear"), false);
+  assert.equal(isActiveConnectorId("drive"), false);
+  assert.equal(isComingSoonConnector("cloudflare"), false);
+  assert.equal(isComingSoonConnector("github"), false);
+  for (const id of ["linear", "jira", "confluence", "notion", "drive"] as const) {
+    assert.equal(isComingSoonConnector(id), true);
+  }
+});
+
+test("providerStatus resolves OAuth state cleanly for Batch 1 providers", () => {
+  assert.deepEqual(providerStatus(null, "linear"), { kind: "loading" });
+  assert.deepEqual(providerStatus({ kind: "unavailable", code: "route_unavailable" }, "linear"), { kind: "unavailable", code: "route_unavailable" });
+  assert.deepEqual(providerStatus({ kind: "ok", value: [] }, "linear"), { kind: "not_offered" });
+  assert.deepEqual(
+    providerStatus({
+      kind: "ok",
+      value: [{ provider: "linear", enabled: true, kind: "oauth", modes: ["personal"], expiring_tokens: true, connection: { state: "connected", account: "Ana", email: "ana@acme.mx", connected_at: "2026-12-02" } }],
+    }, "linear"),
+    { kind: "connected", account: "Ana", email: "ana@acme.mx", since: "2026-12-02" },
+  );
+  assert.equal(
+    providerStatus({
+      kind: "ok",
+      value: [{ provider: "notion", enabled: true, kind: "oauth", modes: ["personal"], expiring_tokens: false, connection: { ...none, state: "needs_reconnect" } }],
+    }, "notion").kind,
+    "needs_reconnect",
+  );
 });
 
 test("the Cloudflare token is the sealed api_key in its own slot", () => {
@@ -55,4 +96,48 @@ test("Zotero stays in Git control only for whoever already saved its key", () =>
   assert.equal(hasZoteroCredential({ credentials: [] }), false);
   assert.equal(hasZoteroCredential({ credentials: [{ kind: "zotero", provider: "zotero", slot: "referencias/zotero" }] }), true);
   assert.equal(hasZoteroCredential({ credentials: [], local_only: [{ kind: "zotero" }] }), true);
+});
+
+test("isValidCloudflareAccountId validates trimmed non-empty Cloudflare account IDs", () => {
+  assert.equal(isValidCloudflareAccountId("e1f9a060a59fa8a648440321571892de"), true);
+  assert.equal(isValidCloudflareAccountId("  acc_123-abc  "), true);
+  assert.equal(isValidCloudflareAccountId(""), false);
+  assert.equal(isValidCloudflareAccountId("bad account"), false);
+  assert.equal(isValidCloudflareAccountId("../etc"), false);
+});
+
+test("connectedMenuConnectors lists connected and needs_reconnect active OAuth or token connectors", () => {
+  assert.deepEqual(connectedMenuConnectors(null, null), []);
+  const tokenOnly = connectedMenuConnectors(null, { label: "CF token", created_at: "2026-12-01" });
+  assert.deepEqual(tokenOnly, [{ id: "cloudflare", state: "connected", detail: "CF token" }]);
+
+  const mixed = connectedMenuConnectors(
+    {
+      kind: "ok",
+      value: [
+        cf({ state: "connected", account: "Mi Cuenta", email: "yo@danil.ai", connected_at: "2026-12-02" }),
+        {
+          provider: "github",
+          enabled: true,
+          kind: "oauth",
+          modes: ["personal"],
+          expiring_tokens: false,
+          connection: { state: "needs_reconnect", account: "octocat", email: null, connected_at: "2026-12-01" },
+        },
+        {
+          provider: "notion",
+          enabled: true,
+          kind: "oauth",
+          modes: ["personal"],
+          expiring_tokens: false,
+          connection: { state: "connected", account: "Workspace", email: null, connected_at: "2026-12-01" },
+        },
+      ],
+    },
+    null,
+  );
+  assert.deepEqual(mixed, [
+    { id: "cloudflare", state: "connected", detail: "Mi Cuenta · yo@danil.ai" },
+    { id: "github", state: "needs_reconnect", detail: "octocat" },
+  ]);
 });

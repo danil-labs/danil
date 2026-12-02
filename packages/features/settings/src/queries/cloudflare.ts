@@ -4,7 +4,8 @@
  * token sellado por el almacén de credenciales de la cuenta.
  */
 import type { Credential } from "../../../../platform-client/src/account-credentials.ts";
-import { edgeFetch, platformFetch } from "../../../../platform-client/src/client.ts";
+import { callEngine } from "../../../../engine-client/src/client.ts";
+import { currentEdgeSession, edgeFetch, platformFetch } from "../../../../platform-client/src/client.ts";
 import {
   connectCredentialProvider,
   deskProvidersTransport,
@@ -31,21 +32,53 @@ function currentTransport(): ProvidersTransport | null {
 }
 
 const NO_TRANSPORT = { kind: "unavailable", code: "no_edge" } as const;
+const OAUTH_PENDING_CONTEXT_KEY = "danil.oauth.pending_context";
+const OAUTH_CONTEXT_TTL_MS = 10 * 60_000;
+
+function currentReturnTo(): string | undefined {
+  if (capabilities().nativeWindow) return "terminus://integrations/connected";
+  if (typeof window !== "undefined" && window.location?.href) {
+    try {
+      const url = new URL(window.location.href);
+      if (url.protocol === "https:" || url.protocol === "http:") return `${url.origin}/oauth/return`;
+    } catch {
+      return undefined;
+    }
+  }
+  return undefined;
+}
+
+function rememberPendingOAuthContext(): void {
+  if (capabilities().nativeWindow || typeof localStorage === "undefined") return;
+  const context = currentEdgeSession();
+  if (!context) return;
+  try {
+    localStorage.setItem(OAUTH_PENDING_CONTEXT_KEY, JSON.stringify({ context, expires: Date.now() + OAUTH_CONTEXT_TTL_MS }));
+  } catch {
+    // Ignora fallo de almacenamiento en navegación privada.
+  }
+}
 
 export function readProviders() {
   const transport = currentTransport();
   return transport ? listCredentialProviders(transport) : Promise.resolve(NO_TRANSPORT);
 }
 
-export function startCloudflareConnection() {
+export function startProviderConnection(provider: string) {
   const transport = currentTransport();
-  return transport ? connectCredentialProvider(transport, "cloudflare") : Promise.resolve(NO_TRANSPORT);
+  if (!transport) return Promise.resolve(NO_TRANSPORT);
+  rememberPendingOAuthContext();
+  return connectCredentialProvider(transport, provider, currentReturnTo());
 }
 
-export function disconnectCloudflareConnection() {
+export function disconnectProviderConnection(provider: string) {
   const transport = currentTransport();
-  return transport ? disconnectCredentialProvider(transport, "cloudflare") : Promise.resolve(NO_TRANSPORT);
+  return transport ? disconnectCredentialProvider(transport, provider) : Promise.resolve(NO_TRANSPORT);
 }
+
+export const startCloudflareConnection = () => startProviderConnection("cloudflare");
+
+export const disconnectCloudflareConnection = () => disconnectProviderConnection("cloudflare");
 
 /** El token de Cloudflare guardado en la cuenta para este workspace, si hay. */
 export function cloudflareToken(): Credential | null {
@@ -71,4 +104,32 @@ export function saveCloudflareToken(value: string): Promise<Failure | null> {
 
 export function deleteCloudflareToken(credential: string): Promise<Failure | null> {
   return act((backend, workspace) => backend.remove(workspace, credential));
+}
+
+export type CloudflareEngineAccount = {
+  id: string;
+  name?: string | null;
+};
+
+export type CloudflareEngineStatus = {
+  connected: boolean;
+  source: "pipes" | "api_key" | null;
+  account_id: string | null;
+  accounts?: CloudflareEngineAccount[];
+  scopes: string[];
+  error?: string | null;
+};
+
+/** Estado del intermediario local de Cloudflare en el motor para el workspace activo, o `null` si el motor no lo expone. */
+export async function readCloudflareEngineStatus(): Promise<CloudflareEngineStatus | null> {
+  try {
+    return await callEngine<CloudflareEngineStatus>("cloudflare_account_status");
+  } catch {
+    return null;
+  }
+}
+
+/** Fija el `CLOUDFLARE_ACCOUNT_ID` permitido para este workspace en el motor (`cloudflare_select_account`). */
+export function selectCloudflareEngineAccount(accountId: string): Promise<{ account_id: string }> {
+  return callEngine<{ account_id: string }>("cloudflare_select_account", { accountId });
 }

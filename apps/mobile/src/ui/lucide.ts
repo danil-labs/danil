@@ -15,6 +15,7 @@ export type LucideShape =
 
 export const ICONS = {
   "user-check": [{"kind": "path", "d": "m16 11 2 2 4-4"}, {"kind": "path", "d": "M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"}, {"kind": "circle", "cx": 9.0, "cy": 7.0, "r": 4.0}],
+  "message-square": [{"kind": "path", "d": "M22 17a2 2 0 0 1-2 2H6.828a2 2 0 0 0-1.414.586l-2.202 2.202A.71.71 0 0 1 2 21.286V5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2z"}],
   "message-square-warning": [{"kind": "path", "d": "M22 17a2 2 0 0 1-2 2H6.828a2 2 0 0 0-1.414.586l-2.202 2.202A.71.71 0 0 1 2 21.286V5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2z"}, {"kind": "path", "d": "M12 15h.01"}, {"kind": "path", "d": "M12 7v4"}],
   "circle-check": [{"kind": "circle", "cx": 12.0, "cy": 12.0, "r": 10.0}, {"kind": "path", "d": "m9 12 2 2 4-4"}],
   "circle-x": [{"kind": "circle", "cx": 12.0, "cy": 12.0, "r": 10.0}, {"kind": "path", "d": "m15 9-6 6"}, {"kind": "path", "d": "m9 9 6 6"}],

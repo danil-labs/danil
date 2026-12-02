@@ -55,6 +55,8 @@ Exporta desde `src/index.ts`:
 - El 503 `organization_profile_unavailable` al crear el primer workspace de Team es del backend (workspaces #144): el
   front lo trata como propagación acotada y después ofrece «Reintentar».
 
+- Al salir de la bienvenida en la web, la app abre la organización recién pagada: `/?workspace=&org=&account=` con el workspace de `org` exacto, y `lastLoginOrg`/`lastWorkspace` recordados (`welcomeAppHref`, `rememberWelcomeDestination`); sin `engine_workspace_id` solo `lastLoginOrg`.
+
 ## Qué falta según la fase 2 del plan
 - Fase 2.4: eliminar 52 imports cruzados hacia `features/settings` (`Prepare`, `Repair`, `ConnectAI`); los diálogos se proveen mediante slots desde `shell` (R3).
 - Fuente y detalle: [INVENTORY.md](./INVENTORY.md).

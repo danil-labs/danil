@@ -8,6 +8,7 @@
  */
 import { invoke } from "../../engine-client/src/client.ts";
 import { currentEdgeOrigin, edgeFetch, platformFetch, type EdgeMethod } from "./client.ts";
+import { csrfRequest } from "./csrf-cache.ts";
 import { newIdempotencyKey } from "./idempotency.ts";
 
 const ALLOWED_METHODS = new Set<EdgeMethod>(["GET", "POST", "PATCH", "PUT", "DELETE"]);
@@ -242,24 +243,19 @@ function problemResponse(status: number, code: string, title: string): PluginPro
   };
 }
 
-async function readCsrfToken(
-  origin: string,
-  fetcher: typeof fetch,
-  signal?: AbortSignal,
-): Promise<string | null> {
+async function readCsrfToken(origin: string, fetcher: typeof fetch): Promise<string> {
   const res = await fetcher(`${origin}/v1/identity/csrf`, {
     method: "GET",
     credentials: "include",
     cache: "no-store",
     redirect: "error",
-    signal,
+    signal: AbortSignal.timeout(10_000),
     headers: { Accept: "application/json" },
   });
-  if (!res.ok) return null;
+  if (!res.ok) throw new Error("csrf_unavailable");
   const parsed = (await res.json().catch(() => null)) as { csrf_token?: unknown } | null;
-  return typeof parsed?.csrf_token === "string" && parsed.csrf_token.length > 0 && parsed.csrf_token.length <= 128
-    ? parsed.csrf_token
-    : null;
+  if (typeof parsed?.csrf_token !== "string" || !parsed.csrf_token || parsed.csrf_token.length > 128) throw new Error("invalid_csrf");
+  return parsed.csrf_token;
 }
 
 /**
@@ -287,10 +283,6 @@ export async function executePluginProxyHttp(
 
   if (origin) {
     const fetcher = deps.fetcher ?? platformFetch;
-    if (method !== "GET") {
-      const csrf = await readCsrfToken(origin, fetcher, request.signal).catch(() => null);
-      if (csrf) headers["X-CSRF-Token"] = csrf;
-    }
     let serializedBody: BodyInit | undefined;
     if (request.body !== undefined && method !== "GET") {
       if (typeof request.body === "string") {
@@ -304,15 +296,34 @@ export async function executePluginProxyHttp(
     }
     const timeout = AbortSignal.timeout(30_000);
     const signal = request.signal ? AbortSignal.any([request.signal, timeout]) : timeout;
-    const res = await fetcher(`${origin}${normalizedPath}`, {
-      method,
-      credentials: "include",
-      cache: "no-store",
-      redirect: "error",
-      headers,
-      body: serializedBody,
-      signal,
-    });
+    const send = (csrf: string | null) =>
+      fetcher(`${origin}${normalizedPath}`, {
+        method,
+        credentials: "include",
+        cache: "no-store",
+        redirect: "error",
+        headers: csrf ? { ...headers, "X-CSRF-Token": csrf } : headers,
+        body: serializedBody,
+        signal,
+      });
+    const res =
+      method === "GET"
+        ? await send(null)
+        : await csrfRequest<Response>({
+            origin,
+            load: () => readCsrfToken(origin, fetcher),
+            signal: request.signal,
+            optional: true,
+            retryable: true,
+            send,
+            classify: async (o) => {
+              if (!o.ok) return null;
+              const status = o.value.status;
+              if (status !== 403) return { status, code: null };
+              const problem = (await o.value.clone().json().catch(() => null)) as { code?: unknown } | null;
+              return { status, code: typeof problem?.code === "string" ? problem.code : null };
+            },
+          });
     const contentType = res.headers.get("content-type") ?? "";
     const parsedBody =
       res.status === 204

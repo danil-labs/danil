@@ -20,6 +20,24 @@
 const TOPE_DESTINO = 2000;
 
 export type InternalTaskLink = { workspace: string; folder: string; task: string };
+export type ConnectorLink = { provider: string };
+
+/** Enlaces del chat hacia Configuración › Conectores (`danil://connect?provider=<slug>`). */
+export function connectorLink(value: unknown): ConnectorLink | null {
+  if (typeof value !== "string" || value.length > TOPE_DESTINO || !value.startsWith("danil://connect?")) return null;
+  let url: URL;
+  try {
+    url = new URL(value);
+  } catch {
+    return null;
+  }
+  if (url.protocol !== "danil:" || url.hostname !== "connect" || (url.pathname && url.pathname !== "/") || url.hash ||
+    url.username || url.password || url.port) return null;
+  const keys = [...url.searchParams.keys()];
+  if (keys.length !== 1 || keys[0] !== "provider") return null;
+  const provider = (url.searchParams.get("provider") ?? "").trim().toLowerCase();
+  return /^[a-z][a-z0-9_-]{1,39}$/.test(provider) ? { provider } : null;
+}
 
 /** Enlaces del chat a tareas del mismo workspace; el espacio sale de la tarea. */
 export function internalTaskLink(value: unknown): InternalTaskLink | null {
@@ -151,6 +169,71 @@ export function enlacesEnTexto(texto: string): TrozoDeTexto[] {
 
 /** Los nombres que en la máquina de la tarea significan «esta misma máquina». */
 const LOOPBACK = new Set(["localhost", "127.0.0.1", "0.0.0.0", "[::1]", "[::]"]);
+
+export type PreviewLink = {
+  port: number;
+  path: string;
+  tunnelId: string | null;
+  label: string | null;
+};
+
+const PREVIEW_PATH_CONTROL_RE = /[\x00-\x1f\x7f\\]/;
+const TUNNEL_ID_RE = /^tun_[a-z0-9]{4,58}$/;
+const RAW_LOOPBACK_TEXT_RE =
+  /^(?:https?:\/\/)?(?:localhost|127\.0\.0\.1|0\.0\.0\.0|\[::1\]|[a-z0-9-]+\.localhost)(?::\d{1,5})?(?:[/?#].*)?$/i;
+
+function cleanPreviewPath(raw: string | null | undefined): string {
+  if (typeof raw !== "string" || !raw) return "/";
+  if (!raw.startsWith("/") || raw.startsWith("//") || PREVIEW_PATH_CONTROL_RE.test(raw)) return "/";
+  return raw;
+}
+
+/**
+ * Interpreta enlaces `danil://preview?port=…(&path=/…&tunnel=tun_…&label=…)` para
+ * abrir una vista previa autenticada sin exponer `localhost` crudo en el chat.
+ */
+export function previewLink(v: unknown): PreviewLink | null {
+  if (typeof v !== "string" || v.length > TOPE_DESTINO) return null;
+  const trimmed = v.trim();
+  if (!/^danil:\/\/preview(?:[/?#]|$)/i.test(trimmed)) return null;
+  let url: URL;
+  try {
+    url = new URL(trimmed);
+  } catch {
+    return null;
+  }
+  const port = Number(url.searchParams.get("port"));
+  if (!Number.isInteger(port) || port < 1024 || port > 65535) return null;
+  const rawTunnel = url.searchParams.get("tunnel");
+  const tunnelId = rawTunnel && TUNNEL_ID_RE.test(rawTunnel) ? rawTunnel : null;
+  const rawLabel = url.searchParams.get("label")?.trim() ?? "";
+  const label = rawLabel.length > 0 ? rawLabel.slice(0, 120) : null;
+  const fallbackPath = url.pathname && url.pathname !== "/" ? url.pathname : "/";
+  const path = cleanPreviewPath(url.searchParams.get("path") ?? fallbackPath);
+  return { port, path, tunnelId, label };
+}
+
+/**
+ * Extrae `{ port, path }` de un `http(s)://localhost:PORT/...` para convertir enlaces
+ * crudos heredados en la palabra clave y el panel de vista previa.
+ */
+export function loopbackPreview(v: unknown): PreviewLink | null {
+  const port = loopbackPort(v);
+  if (port === null || typeof v !== "string") return null;
+  let url: URL;
+  try {
+    url = new URL(v);
+  } catch {
+    return null;
+  }
+  return { port, path: cleanPreviewPath(url.pathname + url.search), tunnelId: null, label: null };
+}
+
+/** `true` si el texto visible es vacío o un `localhost:PUERTO` crudo que debe sustituirse por palabra clave. */
+export function isRawLoopbackText(text: string): boolean {
+  const trimmed = text.trim();
+  return trimmed.length === 0 || RAW_LOOPBACK_TEXT_RE.test(trimmed);
+}
 
 /**
  * El puerto, si el enlace apunta a loopback (`localhost`, `127.0.0.1`,

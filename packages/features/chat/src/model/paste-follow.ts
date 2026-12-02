@@ -14,7 +14,7 @@
  * Licensed under the MIT License.
  * https://github.com/stackblitz-labs/use-stick-to-bottom
  */
-import { createEffect, createSignal, on, onCleanup } from "solid-js";
+import { createSignal, onCleanup } from "solid-js";
 import { HOLGURA, MARGEN_DE_FONDO } from "./paste-spring.ts";
 import { botonAbajo, subePorDentro, vigilarElRaton } from "./paste-mouse.ts";
 import type { Pegado } from "./paste-types.ts";
@@ -25,9 +25,8 @@ import { crearObservador } from "./paste-resize.ts";
 
 /**
  * Sin opciones a propósito: seguir al contenido se pega de un corte, nunca se anima. Ver [`pegar`].
- * `enTurno` dice si queda texto por llegar que ocupe el [`relleno`].
  */
-export function seguirElFondo(enTurno: () => boolean = () => true): Pegado {
+export function seguirElFondo(_enTurno: () => boolean = () => true): Pegado {
   vigilarElRaton();
 
   let caja: HTMLElement | undefined;
@@ -125,7 +124,7 @@ export function seguirElFondo(enTurno: () => boolean = () => true): Pegado {
     );
   };
 
-  const { tomarAncla, encogidoArriba, restaurarAncla, lectura, olvidarAncla } = crearAncla({ cajaActual: () => caja, dentroActual: () => dentro, scrollTop, ponScrollTop, sigue });
+  const { tomarAncla, medirReferencia, restaurarAncla, lectura, olvidarAncla } = crearAncla({ cajaActual: () => caja, dentroActual: () => dentro, scrollTop, ponScrollTop, sigue });
   const { bajar, animacionActual } = crearBajada({ ponSigue, ponEscapado, ponNuevos, sigue, destino, scrollTop, ponScrollTop, haySeleccion });
 
   const soltar = () => {
@@ -176,9 +175,6 @@ export function seguirElFondo(enTurno: () => boolean = () => true): Pegado {
     if (!sigue() && !esNuestro && !(ahora < previo && ahora >= fondo())) {
       tomarAncla();
     }
-
-    // Con la persona arriba el hueco queda fuera de la vista: quitarlo no mueve nada.
-    if (relleno && !sigue() && ahora <= fondo() - relleno) ponRelleno(0);
 
     setTimeout(() => {
       if (esNuestro) return;
@@ -240,25 +236,10 @@ export function seguirElFondo(enTurno: () => boolean = () => true): Pegado {
   };
 
 
-  /**
-   * Lo que el contenido encogió siguiendo el fondo, devuelto como hueco bajo el
-   * último renglón. Sin él, la cola de pasos que se pliega al llegar el texto
-   * acota `scrollTop` y lo ya leído baja de golpe. Va en `padding-bottom`: el
-   * observador mide la caja sin relleno y no se re-dispara al escribirlo.
-   */
-  let relleno = 0;
-  const ponRelleno = (valor: number) => {
-    if (valor === relleno) return;
-    relleno = valor;
-    if (dentro) dentro.style.paddingBottom = valor ? `${valor}px` : "";
-  };
-  // Más de un tercio de la caja en blanco se lee peor que el salto que evita.
-  const topeDeRelleno = () => Math.round((caja?.clientHeight ?? 0) / 3);
-
   const desplegables = crearRastreadorDeDesplegables(soltar);
   const { alInteractuar } = desplegables;
 
-  const { observador, diferenciaActual, olvidarAlto, sumarAntepuesto } = crearObservador({ cajaActual: () => caja, sigue, escapado, enTurno, encogidoArriba, ponScrollTop, fondo, scrollTop, ponCerca, estaCerca, ponNuevos, restaurarAncla, pegar, tomarAncla, ponEscapado, ponSigue, rellenoActual: () => relleno, ponRelleno, topeDeRelleno, ruedaArribaActiva: () => performance.now() - ultimaRuedaArriba < 250, interaccionActual: desplegables.actual });
+  const { observador, diferenciaActual, olvidarAlto, sumarAntepuesto } = crearObservador({ cajaActual: () => caja, sigue, escapado, ponScrollTop, fondo, scrollTop, ponCerca, estaCerca, ponNuevos, restaurarAncla, pegar, tomarAncla, ponEscapado, ponSigue, ruedaArribaActiva: () => performance.now() - ultimaRuedaArriba < 250, interaccionActual: desplegables.actual });
 
   /**
    * Los dos `ref` sueltan lo anterior antes de tomar lo nuevo: la caja de una
@@ -285,7 +266,6 @@ export function seguirElFondo(enTurno: () => boolean = () => true): Pegado {
     dentro?.removeEventListener?.("click", alInteractuar, true);
     observador?.disconnect();
     olvidarAlto();
-    ponRelleno(0);
     dentro = el;
     el.addEventListener?.("click", alInteractuar, true);
     olvidarAncla();
@@ -299,20 +279,37 @@ export function seguirElFondo(enTurno: () => boolean = () => true): Pegado {
    */
   const recolocar = () => {
     olvidarAlto();
-    ponRelleno(0);
     ponEscapado(false);
     ponNuevos(false);
   };
 
   const anteponer = (poner: () => void) => {
-    if (!caja || sigue()) return poner();
+    if (!caja) return poner();
     const antes = caja.scrollHeight;
+    const ref = sigue() ? undefined : medirReferencia();
     poner();
     const crecio = caja.scrollHeight - antes;
-    if (crecio <= 0) return;
-    sumarAntepuesto(crecio);
-    ponScrollTop(scrollTop() + crecio);
+    if (sigue()) {
+      if (crecio > 0) {
+        sumarAntepuesto(crecio);
+        pegar();
+      }
+      tomarAncla();
+      ponCerca(estaCerca());
+      return;
+    }
+    const desplazamiento =
+      ref?.el.isConnected
+        ? Math.max(0, ref.el.getBoundingClientRect().top - caja.getBoundingClientRect().top + scrollTop() - ref.y)
+        : Math.max(0, crecio);
+    if (desplazamiento <= 0) {
+      if (crecio > 0) sumarAntepuesto(crecio);
+      return;
+    }
+    sumarAntepuesto(Math.max(desplazamiento, crecio));
+    ponScrollTop(scrollTop() + desplazamiento);
     tomarAncla();
+    ponCerca(estaCerca());
   };
 
   const retomar = (hijo: number, desfase: number) => {
@@ -342,20 +339,6 @@ export function seguirElFondo(enTurno: () => boolean = () => true): Pegado {
     tomarAncla();
   };
 
-  // Quitar el padding no cambia `contentRect`: el observador no avisaría del cierre.
-  createEffect(
-    on(
-      enTurno,
-      (vivo) => {
-        if (vivo || !relleno) return;
-        ponRelleno(0);
-        if (scrollTop() > fondo()) ponScrollTop(fondo());
-        ponCerca(estaCerca());
-      },
-      { defer: true },
-    ),
-  );
-
   onCleanup(() => {
     desplegables.limpiar();
     caja?.removeEventListener("scroll", alScrollear);
@@ -374,6 +357,7 @@ export function seguirElFondo(enTurno: () => boolean = () => true): Pegado {
     contenedor,
     contenido,
     alFondo,
+    siguiendo: sigue,
     hayNuevos,
     bajar: (o) => void bajar(o),
     soltar,

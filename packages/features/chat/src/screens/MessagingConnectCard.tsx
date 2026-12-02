@@ -1,26 +1,26 @@
 import Check from "lucide-solid/icons/check";
-import Copy from "lucide-solid/icons/copy";
-import Globe from "lucide-solid/icons/globe";
-import MessageCircle from "lucide-solid/icons/message-circle";
 import RefreshCw from "lucide-solid/icons/refresh-cw";
 import { createSignal, For, onCleanup, onMount, Show } from "solid-js";
 import { openExternalTarget } from "../../../../host/src/file-preview";
 import { Button } from "../../../../ui/src/Button";
-import { Input } from "../../../../ui/src/Input";
 import { Spinner } from "../../../../ui/src/Spinner";
 import { t } from "../../../../ui/src/lib/i18n";
 import { cn } from "../../../../ui/src/lib/utils";
+import { channelBadgeClass, MessagingChannelIcon } from "../components/MessagingChannelIcon";
+import { MessagingConnectWebForm, MessagingConnectedBanner } from "../components/MessagingConnectSections";
 import {
   ALLOWED_MESSAGING_ORIGINS,
   classifyConnectProblem,
   deriveInitialConnectPhase,
   isSafeConnectUrl,
   parseAllowedOriginsInput,
+  parseChannelConnectedMessage,
   parseConnectSessionPayload,
   type ConnectCardPhase,
   type MessagingChannelType,
   type MessagingConnectAsset,
 } from "../model/messagingMcpApp";
+import { openConnectWindow, watchPopupClose } from "../model/messagingPopupWatch";
 import type { McpAppCall } from "../model/transcript";
 import {
   fetchConnectSessionStatus,
@@ -36,13 +36,6 @@ function channelLabel(type: MessagingChannelType): string {
   if (type === "messenger") return "Messenger";
   if (type === "web") return t("chat.messaging_connect.channel.web");
   return "WhatsApp";
-}
-
-function channelBadgeClass(type: MessagingChannelType): string {
-  if (type === "instagram") return "bg-primary/15 text-primary border-primary/25";
-  if (type === "messenger") return "bg-info/15 text-info-strong border-info/25";
-  if (type === "web") return "bg-neutral-200 text-neutral-700 border-border";
-  return "bg-success/15 text-success-strong border-success/25";
 }
 
 function resolveProblem(status: number, code: string | null | undefined, fallback?: string | null) {
@@ -67,6 +60,8 @@ export default function MessagingConnectCard(props: {
   const initial = parseConnectSessionPayload(props.call);
   if (!initial) return null;
 
+  const canCompleteWebInline = () => initial.channelType === "web" && Boolean(initial.id);
+
   const [phase, setPhase] = createSignal<ConnectCardPhase>(deriveInitialConnectPhase(initial));
   const [channelName, setChannelName] = createSignal<string | null>(initial.channelName);
   const [publishableKey, setPublishableKey] = createSignal<string | null>(initial.publishableKey);
@@ -80,6 +75,7 @@ export default function MessagingConnectCard(props: {
 
   let popup: Window | null = null;
   let pollTimer: ReturnType<typeof setInterval> | undefined;
+  let cancelPopupWatch: (() => void) | undefined;
   let pollStartedAt = 0;
   let disposed = false;
 
@@ -90,6 +86,18 @@ export default function MessagingConnectCard(props: {
     }
   };
 
+  const stopPopupWatch = () => {
+    if (cancelPopupWatch) {
+      cancelPopupWatch();
+      cancelPopupWatch = undefined;
+    }
+  };
+
+  const stopAll = () => {
+    stopPolling();
+    stopPopupWatch();
+  };
+
   const applySessionUpdate = (next: ConnectSessionState) => {
     if (next.channel_name) setChannelName(next.channel_name);
     if (next.publishable_key) setPublishableKey(next.publishable_key);
@@ -97,19 +105,19 @@ export default function MessagingConnectCard(props: {
       setAssets(next.discovered_assets);
     }
     if (next.status === "connected" || next.status === "completed") {
-      stopPolling();
+      stopAll();
       setErrorText(null);
       setPhase("connected");
     } else if (next.status === "selecting_asset") {
-      stopPolling();
+      stopAll();
       setErrorText(null);
       setPhase("selecting_asset");
     } else if (next.status === "expired") {
-      stopPolling();
+      stopAll();
       setErrorText(t("chat.messaging_connect.error_expired"));
       setPhase("expired");
     } else if (next.status === "failed") {
-      stopPolling();
+      stopAll();
       const mapped = resolveProblem(0, next.error_code, next.error_message);
       setErrorText(mapped.message);
       setPhase(mapped.phase);
@@ -119,7 +127,7 @@ export default function MessagingConnectCard(props: {
   const pollOnce = async () => {
     if (disposed || !initial.id) return;
     if (Date.now() - pollStartedAt > MAX_POLL_DURATION_MS) {
-      stopPolling();
+      stopAll();
       return;
     }
     try {
@@ -131,7 +139,7 @@ export default function MessagingConnectCard(props: {
       if (res.ok && res.session) {
         applySessionUpdate(res.session);
       } else if (res.status === 410 || res.problem?.code === "connect_session_expired") {
-        stopPolling();
+        stopAll();
         setErrorText(t("chat.messaging_connect.error_expired"));
         setPhase("expired");
       }
@@ -149,7 +157,7 @@ export default function MessagingConnectCard(props: {
 
   const completeWith = async (payload: Record<string, unknown>) => {
     if (!initial.id) return;
-    stopPolling();
+    stopAll();
     setPhase("completing");
     setErrorText(null);
     try {
@@ -176,27 +184,50 @@ export default function MessagingConnectCard(props: {
     }
   };
 
+  const markCancelled = () => {
+    stopAll();
+    popup = null;
+    setErrorText(t("chat.messaging_connect.error_cancelled"));
+    setPhase("error");
+  };
+
+  const cancelConnect = () => {
+    try {
+      popup?.close();
+    } catch {
+      // Ignora bloqueo cross-origin si ya cerró.
+    }
+    markCancelled();
+  };
+
+  const handlePopupClosed = async () => {
+    if (disposed || phase() !== "waiting") return;
+    if (initial.id) {
+      stopPolling();
+      await pollOnce();
+      if (disposed || phase() !== "waiting") return;
+    }
+    markCancelled();
+  };
+
   const openConnectPopup = () => {
     if (!isSafeConnectUrl(initial.connectUrl)) {
       setErrorText(t("chat.messaging_connect.error_invalid_url"));
       setPhase("error");
       return;
     }
+    stopAll();
     setErrorText(null);
     setPhase("waiting");
-    const width = 640;
-    const height = 760;
-    const left = Math.max(0, Math.round((window.screenX || 0) + (window.outerWidth - width) / 2));
-    const top = Math.max(0, Math.round((window.screenY || 0) + (window.outerHeight - height) / 2));
-    const opened = window.open(
-      initial.connectUrl,
-      "danil_channel_connect",
-      `width=${width},height=${height},left=${left},top=${top},resizable=yes,scrollbars=yes`,
-    );
+    const opened = openConnectWindow(initial.connectUrl);
     if (opened) {
       popup = opened;
       popup.focus();
+      cancelPopupWatch = watchPopupClose(opened, {
+        onClosed: () => void handlePopupClosed(),
+      });
     } else {
+      popup = null;
       // En Desk (Tauri) o si el navegador bloqueó el popup, abre en el navegador del sistema.
       void openExternalTarget(initial.connectUrl).catch(() => {});
     }
@@ -226,11 +257,12 @@ export default function MessagingConnectCard(props: {
       const msg = event.data;
       if (!msg || typeof msg !== "object") return;
 
-      if (msg.type === "danil:channel-connected" || msg.method === "ui/notifications/channel-connected") {
-        const params = (msg.params && typeof msg.params === "object" ? msg.params : msg) as Record<string, unknown>;
-        if (initial.id && (typeof params.session_id !== "string" || params.session_id !== initial.id)) return;
-        stopPolling();
-        if (typeof params.channel_name === "string") setChannelName(params.channel_name);
+      const connected = parseChannelConnectedMessage(msg);
+      if (connected) {
+        if (initial.id && connected.sessionId !== initial.id) return;
+        if (!initial.id && phase() !== "waiting" && !(popup && event.source === popup)) return;
+        stopAll();
+        if (connected.channelName) setChannelName(connected.channelName);
         setErrorText(null);
         setPhase("connected");
         return;
@@ -238,7 +270,7 @@ export default function MessagingConnectCard(props: {
 
       if (msg.type === "danil_channel_oauth") {
         if (typeof msg.error === "string" && msg.error) {
-          stopPolling();
+          stopAll();
           setErrorText(typeof msg.error_description === "string" ? msg.error_description : msg.error);
           setPhase("error");
           return;
@@ -253,7 +285,7 @@ export default function MessagingConnectCard(props: {
     window.addEventListener("message", onMessage);
     onCleanup(() => {
       disposed = true;
-      stopPolling();
+      stopAll();
       window.removeEventListener("message", onMessage);
     });
   });
@@ -278,9 +310,7 @@ export default function MessagingConnectCard(props: {
             channelBadgeClass(initial.channelType),
           )}
         >
-          <Show when={initial.channelType === "web"} fallback={<MessageCircle size={18} />}>
-            <Globe size={18} />
-          </Show>
+          <MessagingChannelIcon type={initial.channelType} size={18} />
         </span>
         <div class="min-w-0 flex-1">
           <p class="m-0 text-sm font-semibold text-neutral-950">
@@ -296,32 +326,18 @@ export default function MessagingConnectCard(props: {
         </Show>
       </div>
 
-      <Show when={initial.channelType === "web" && phase() !== "connected" && phase() !== "expired"}>
-        <div class="flex flex-col gap-2">
-          <Input
-            type="text"
-            aria-label={t("chat.messaging_connect.web_origins_label")}
-            placeholder={t("chat.messaging_connect.web_origins_placeholder")}
-            value={allowedOrigins()}
-            onInput={(e) => setAllowedOrigins(e.currentTarget.value)}
-          />
-          <Input
-            type="text"
-            aria-label={t("chat.messaging_connect.web_welcome_label")}
-            placeholder={t("chat.messaging_connect.web_welcome_placeholder")}
-            value={welcomeMessage()}
-            onInput={(e) => setWelcomeMessage(e.currentTarget.value)}
-          />
-          <Button variant="terminal" class="w-full" disabled={phase() === "completing"} onClick={submitWebChannel}>
-            <Show when={phase() === "completing"} fallback={t("chat.messaging_connect.web_submit")}>
-              <Spinner size={14} label={t("chat.messaging_connect.completing")} />
-              <span>{t("chat.messaging_connect.completing")}</span>
-            </Show>
-          </Button>
-        </div>
+      <Show when={canCompleteWebInline() && phase() !== "connected" && phase() !== "expired"}>
+        <MessagingConnectWebForm
+          allowedOrigins={allowedOrigins()}
+          onAllowedOrigins={setAllowedOrigins}
+          welcomeMessage={welcomeMessage()}
+          onWelcomeMessage={setWelcomeMessage}
+          completing={phase() === "completing"}
+          onSubmit={submitWebChannel}
+        />
       </Show>
 
-      <Show when={initial.channelType !== "web" && (phase() === "idle" || phase() === "error")}>
+      <Show when={!canCompleteWebInline() && (phase() === "idle" || phase() === "error")}>
         <Button variant="terminal" class="w-full" data-messaging-connect-action="" onClick={openConnectPopup}>
           {t("chat.messaging_connect.cta", { channel: name() })}
         </Button>
@@ -336,10 +352,15 @@ export default function MessagingConnectCard(props: {
             </span>
           </span>
           <Show when={phase() === "waiting"}>
-            <Button variant="ghost" size="sm" onClick={openConnectPopup}>
-              <RefreshCw size={12} aria-hidden="true" />
-              <span>{t("chat.messaging_connect.reopen")}</span>
-            </Button>
+            <div class="flex shrink-0 items-center gap-1">
+              <Button variant="ghost" size="sm" onClick={openConnectPopup}>
+                <RefreshCw size={12} aria-hidden="true" />
+                <span>{t("chat.messaging_connect.reopen")}</span>
+              </Button>
+              <Button variant="ghost" size="sm" data-messaging-connect-cancel="" onClick={cancelConnect}>
+                <span>{t("chat.messaging_connect.cancel")}</span>
+              </Button>
+            </div>
           </Show>
         </div>
       </Show>
@@ -359,26 +380,13 @@ export default function MessagingConnectCard(props: {
       </Show>
 
       <Show when={phase() === "connected"}>
-        <div class="flex flex-col gap-2 rounded-lg border border-border bg-surface px-3 py-2.5 text-xs text-neutral-700">
-          <p class="m-0 font-medium text-neutral-950">
-            {channelName()
-              ? t("chat.messaging_connect.connected_named", { name: channelName()! })
-              : t("chat.messaging_connect.connected_generic", { channel: name() })}
-          </p>
-          <Show when={publishableKey()}>
-            {(key) => (
-              <div class="flex items-center gap-2">
-                <code class="min-w-0 flex-1 truncate rounded bg-surface-muted px-2 py-1 font-mono text-2xs text-neutral-950">{key()}</code>
-                <Button variant="outline" size="sm" onClick={copyPublishableKey}>
-                  <Show when={copiedKey()} fallback={<Copy size={12} aria-hidden="true" />}>
-                    <Check size={12} aria-hidden="true" />
-                  </Show>
-                  <span>{copiedKey() ? t("chat.messaging_connect.copied") : t("chat.messaging_connect.copy_key")}</span>
-                </Button>
-              </div>
-            )}
-          </Show>
-        </div>
+        <MessagingConnectedBanner
+          channelName={channelName()}
+          channelLabel={name()}
+          publishableKey={publishableKey()}
+          copiedKey={copiedKey()}
+          onCopyKey={copyPublishableKey}
+        />
       </Show>
 
       <Show when={errorText() && (phase() === "error" || phase() === "expired")}>

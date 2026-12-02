@@ -30,6 +30,7 @@ import {
   saveCloudflareToken,
   startCloudflareConnection,
 } from "../queries/cloudflare";
+import { CloudflareWorkspaceAccount } from "./CloudflareWorkspaceAccount";
 
 const CLOUDFLARE_SIGNUP = "https://dash.cloudflare.com/sign-up";
 const CLOUDFLARE_TOKENS = "https://dash.cloudflare.com/profile/api-tokens";
@@ -353,6 +354,9 @@ export function CloudflareDialog(props: {
             <div class="grid">
               <Show when={props.status.kind === "needs_reconnect"}>
                 <p class="m-0 border-b border-border py-3 text-ui text-warning-strong">{t("settings.connectors.cloudflare.needs_reconnect_body")}</p>
+              </Show>
+              <Show when={props.open}>
+                <CloudflareWorkspaceAccount />
               </Show>
               <p class="m-0 pt-3 text-caption font-medium uppercase tracking-wide text-neutral-500">{t("settings.connectors.cloudflare.can_use")}</p>
               <ul class="m-0 grid list-none p-0">

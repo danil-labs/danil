@@ -31,8 +31,10 @@ export type Pegado = {
   contenedor: (el: HTMLElement) => void;
   /** `ref` del elemento que crece dentro. Es lo que se mide. */
   contenido: (el: HTMLElement) => void;
-  /** Si el hilo está siguiendo al fondo ahora mismo. */
+  /** Si el hilo está siguiendo al fondo o ya está viendo el final. */
   alFondo: Accessor<boolean>;
+  /** Si el hilo persigue activamente el fondo (sin contar estar cerca estando suelto). */
+  siguiendo: Accessor<boolean>;
   /**
    * Si entró algo después de que alguien se soltara. Separa «te fuiste arriba»
    * de «te fuiste arriba y el agente contestó mientras tanto»; solo lo segundo
@@ -58,9 +60,8 @@ export type Pegado = {
    */
   recolocar: () => void;
   /**
-   * Monta algo por encima de lo que se lee sin moverlo: lo que creció se suma a
-   * `scrollTop` en el mismo gesto, antes de pintar. Siguiendo al fondo no hace
-   * falta: ya lo resuelve [`pegar`].
+   * Monta algo por encima de lo que se lee sin moverlo: ajusta `scrollTop` en
+   * el mismo gesto, antes de pintar, incluso cuando el hilo sigue al fondo.
    */
   anteponer: (poner: () => void) => void;
   /**

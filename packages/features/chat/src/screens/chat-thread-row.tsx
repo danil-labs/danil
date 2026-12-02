@@ -12,8 +12,14 @@ import { handoffStatus } from "./thread/PendingHandoff";
 import { Interrupcion, LineaDeSistema, SiguioTrasElCupo, TraspasoDeProveedor } from "../components/thread/SystemMarkers";
 import { observedActivityAction } from "../model/activityPresentation";
 import { esFilaDeLaBandeja } from "../model/inboxRows";
+import {
+  collectConnectUrls,
+  connectCallChannelHint,
+  type MessagingChannelType,
+} from "../model/messagingMcpApp";
 import { claseDeSalida, comandoDe, esSalidaDeComando } from "../model/slashOutput";
 import { chunkStart } from "../model/threadWindow";
+import type { McpAppCall } from "../model/transcript";
 import { TrabajoDeAgente } from "./chat-agent-work";
 import type { createChatAttachments } from "./chat-attachments";
 import type { createChatBlocks } from "./chat-blocks";
@@ -28,6 +34,40 @@ import { Match, Show, Switch } from "solid-js";
 
 /** Lo que el bloque usa del cuerpo de Chat. */
 export type ChatThreadRowDeps = { abrirFork: ReturnType<typeof createChatAttachments>["abrirFork"]; activityBlocked: ReturnType<typeof createChatBlocks>["activityBlocked"]; bloques: ReturnType<typeof createChatBlocks>["bloques"]; copiado: ReturnType<typeof createChatComposerState>["copiado"]; copiando: ReturnType<typeof createChatComposerState>["copiando"]; copiarMensaje: ReturnType<typeof createChatAttachments>["copiarMensaje"]; esElVivo: ReturnType<typeof createChatComposerState>["esElVivo"]; filaDeUsuario: ReturnType<typeof createChatUserRow>["filaDeUsuario"]; forkeando: ReturnType<typeof createChatComposerState>["forkeando"]; handoffStarting: ReturnType<typeof createChatBlocks>["handoffStarting"]; isCurrentActivity: ReturnType<typeof createChatBlocks>["isCurrentActivity"]; origen: ReturnType<typeof createChatThreadWindow>["origen"]; pieDeTerminal: ReturnType<typeof createChatTurnState>["pieDeTerminal"]; preguntasPlegadas: ReturnType<typeof createChatComposerState>["preguntasPlegadas"]; respondido: ReturnType<typeof createChatTurnState>["respondido"]; respuestaRapida: ReturnType<typeof createChatComposerState>["respuestaRapida"]; setPreguntasPlegadas: ReturnType<typeof createChatComposerState>["setPreguntasPlegadas"]; setTrabajos: ReturnType<typeof createChatComposerState>["setTrabajos"]; shownFrom: ReturnType<typeof createChatThreadWindow>["shownFrom"]; trabajos: ReturnType<typeof createChatComposerState>["trabajos"]; ultimoEscrito: ReturnType<typeof createChatAttachments>["ultimoEscrito"]; visualBudget: ReturnType<typeof createChatComposerState>["visualBudget"]; volverAReciente: ReturnType<typeof createChatThreadWindow>["volverAReciente"] };
+
+const EMPTY_CONNECT_URLS: ReadonlySet<string> = new Set();
+
+function connectContextBefore(
+  blocks: readonly Bloque[],
+  index: number,
+): { urls: ReadonlySet<string>; hintChannel: MessagingChannelType | null } {
+  const calls: McpAppCall[] = [];
+  for (let i = index - 1; i >= 0; i -= 1) {
+    const prev = blocks[i];
+    if (!prev) continue;
+    if (prev.tipo === "msg" && prev.msg.role === "user") break;
+    const blockCalls: McpAppCall[] = [];
+    if (prev.activity) {
+      for (const paso of activitySteps(prev.activity)) {
+        if (paso.mcpApp) blockCalls.push(paso.mcpApp);
+      }
+    }
+    if (prev.tipo === "msg" && prev.msg.paso?.mcpApp) {
+      blockCalls.push(prev.msg.paso.mcpApp);
+    }
+    if (blockCalls.length > 0) calls.unshift(...blockCalls);
+  }
+  if (calls.length === 0) return { urls: EMPTY_CONNECT_URLS, hintChannel: null };
+  let hintChannel: MessagingChannelType | null = null;
+  for (let i = calls.length - 1; i >= 0; i -= 1) {
+    const hint = connectCallChannelHint(calls[i]);
+    if (hint) {
+      hintChannel = hint;
+      break;
+    }
+  }
+  return { urls: collectConnectUrls(calls), hintChannel };
+}
 
 /** Movido tal cual de Chat.tsx (el componente `Chat`, tarea 2.6). Lo que usa del cuerpo de Chat llega por `deps`. */
 export function createChatThreadRow(props: ChatProps, deps: ChatThreadRowDeps) {
@@ -108,6 +148,10 @@ export function createChatThreadRow(props: ChatProps, deps: ChatThreadRowDeps) {
                       forkeando={fromWork(b(), (t) => forkeando() === t.msg.turno, false)}
                       forkDeshabilitado={forkeando() !== null}
                       rapida={respuestaRapida(fromWork(b(), (t) => t.i, 0))}
+                      workspaceId={props.workspaceId}
+                      contextId={props.contextId}
+                      renderedConnectUrls={fromWork(b(), () => connectContextBefore(bloques(), indice()).urls, EMPTY_CONNECT_URLS)}
+                      hintConnectChannel={fromWork(b(), () => connectContextBefore(bloques(), indice()).hintChannel, null)}
                     />
                 </Match>
 

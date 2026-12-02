@@ -210,6 +210,9 @@ usa el `transport` de la web (cookie y CSRF), `getToken` (Bearer) o `fetch` inye
 | `GET /v1/operations/{id}` | sondeo de `start` (solo ids `[A-Za-z0-9_-]`) | `src/machines.ts`: 167, 219-223 | |
 | `POST /v1/machines/{id}/tickets` `{"wake":true}` | `wake`: solo por una acción de la persona; reintenta `503 machine_starting` con la misma `Idempotency-Key` | `src/machines.ts`: 240-250 | sin `wake`, una VM apagada contesta `409 machine_stopped` |
 | `POST /v1/machines/{id}/tickets` | `admission`: ticket de un solo uso; la URL tiene que ser `wss://<origen permitido>/v1/machines/{id}/session` | `src/machines.ts`: 253-271, 89-107 | |
+| `POST /v1/machines/{id}/tunnels` | `openTunnel`: registra túnel de puerto (`port_tunnel_v1`) con `{ tunnel_id, port, workspace?, task? }` y devuelve `{ tunnel_id, preview_url?, expires_at }` | `src/machines.ts`: 271-272 | 200/201; 404/501 = `unavailable` |
+| `DELETE /v1/machines/{id}/tunnels/{tid}` | `closeTunnel`: cierra el túnel en relay | `src/machines.ts`: 275-278 | 200/202/204; 404 = cuenta como cerrado |
+| `POST /v1/machines/{id}/tunnels/{tid}/ticket` | `tunnelTicket`: ticket de un solo uso (`/__danil_auth?ticket=…`) para navegar la vista previa, con `{ next? }` opcional | `src/machines.ts`: 284-289 | 200/201 (`https:` absoluta); 401/403/404 |
 | `GET /v1/capabilities` | `CAPABILITIES_PATH`, `capabilitiesUrl`; lectura tolerante en `src/capabilities.ts` (`capabilityList`, `announces`, `mayCall`) | `src/machines.ts`: 20-23; `src/capabilities.ts`: 18-37 | |
 
 Otros códigos: 401 = `unauthorized`, `403 license_required` = `license` (`src/machines.ts:120-128`).
@@ -218,6 +221,10 @@ Los relays permitidos son `DEFAULT_RELAY_ORIGINS` (`src/machines.ts:33`). **No h
 
 La lista compartida por contexto vive en `packages/features/machines/src/queries/machines-query.ts`
 (`machinesQuery`, `contextMachinesQuery`), con 1 petición por carga (`requests.mjs`: `machines=1`).
+
+Para vistas previas web y enlaces de servidor local:
+- Los enlaces `danil://preview?port=…` o URLs `http(s)://localhost:…` en mensajes se resuelven en `packages/ui/src/markdown-tunnel.tsx` y `packages/shell/src/shell/chat-tunnels.ts` mostrando palabra clave (`aquí`/`here`), abriendo una pestaña de vista previa dentro del panel de Archivos (`packages/features/code/src/components/PreviewTab.tsx`).
+- La ruta web `/preview-auth` (`apps/desktop/src/web/preview-auth.ts`, `apps/desktop/src/web/PreviewAuthPage.tsx`) autentica con WorkOS (si hace falta) y canjea `tunnelTicket` para recargas directas en `https://*.preview.danil.ai` sin cookie.
 
 #### treasury: créditos y facturación (`src/treasury.ts`, `src/billing-route.ts`)
 
@@ -278,6 +285,7 @@ Las cuatro escrituras (`PUT`, los dos `DELETE` y `POST …/restore`) mandan la c
 | Módulo | Rutas o contrato |
 |---|---|
 | `src/github.ts` | GitHub de la persona (`platform/credentials-v1`, sin workspace): `GET /v1/credentials/github` (estado plano), `POST /v1/credentials/github/authorize`, `GET /v1/credentials/github/installations` y `DELETE /v1/credentials/github`. |
+| `src/credential-providers.ts` | Conectores OAuth personales por WorkOS Pipes (Lote 1 en `Configuración › Conectores`: `cloudflare`, `github`, `linear`, `jira`, `confluence`, `notion`): `GET /v1/credentials/providers`, `POST /v1/credentials/providers/{provider}/connections` y `DELETE /v1/credentials/providers/{provider}/connections/me`. Enlazable desde el chat con `danil://connect?provider=<slug>`. |
 | `src/memory.ts` | `GET /v1/workspaces/{ws}/memory/{files,file,history,log}`, `PUT`/`DELETE …/file` (`:85-155`). |
 | `src/connections.ts` | `GET /v1/connections`, `GET /v1/connections/capabilities`, `GET`/`PATCH`/`DELETE /v1/connections/{id}`, `GET /v1/connections/{id}/audit` (`:45-86`, cliente MCP N1 `:122-309`). |
 | `src/audit-log.ts` | Contrato de lectura `AuditLogSource` (`AuditEntry`, `AuditActorType`) para `/admin`. |

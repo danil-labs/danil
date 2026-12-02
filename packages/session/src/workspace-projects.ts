@@ -31,9 +31,15 @@ function relativeV1Path(path: string): string {
   return path.startsWith("/v1/") ? path.slice(4) : path.replace(/^\/+/, "");
 }
 
+export type WebEdgeWorkspaceProjectsOptions = {
+  accountOf?: (context: string, workspace: string) => string | null;
+  waitCatalog?: () => Promise<unknown>;
+};
+
 export function webEdgeWorkspaceProjects(
   transport: EdgeTransport,
   resolveContext: () => string | null,
+  options?: WebEdgeWorkspaceProjectsOptions,
 ): WorkspaceProjectsSource {
   const catalogs = new Map<string, Promise<Map<string, string> | null>>();
 
@@ -69,6 +75,13 @@ export function webEdgeWorkspaceProjects(
     const ctx = context ?? resolveContext();
     if (!ctx || !workspace) return null;
     if (/^[1-9][0-9]{0,18}$/.test(workspace)) return { ctx, accountId: workspace };
+    const known = options?.accountOf?.(ctx, workspace);
+    if (known) return { ctx, accountId: known };
+    if (options?.waitCatalog) {
+      await options.waitCatalog().catch(() => {});
+      const afterWait = options.accountOf?.(ctx, workspace);
+      if (afterWait) return { ctx, accountId: afterWait };
+    }
     const map = await listContext(ctx);
     const accountId = map?.get(workspace);
     return accountId ? { ctx, accountId } : null;

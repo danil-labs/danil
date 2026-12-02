@@ -2,14 +2,21 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { commandSource, mcpCallFromName, readableToolName, toolSource } from "../src/lib/chat/tools.ts";
 
-test("el nombre de un MCP se parte en servidor y herramienta, con las dos formas", () => {
+test("el nombre de un MCP se parte en servidor y herramienta, con las tres formas", () => {
   assert.deepEqual(mcpCallFromName("mcp__github__create_issue"), { server: "github", tool: "create_issue" });
   assert.deepEqual(mcpCallFromName("figma·get_file"), { server: "figma", tool: "get_file" });
+  assert.deepEqual(mcpCallFromName("mcp_danil_messaging_connect_channel_start"), {
+    server: "danil",
+    tool: "messaging_connect_channel_start",
+  });
 });
 
 test("lo que no es de un MCP no tiene servidor", () => {
   assert.equal(mcpCallFromName("Read"), undefined);
   assert.equal(mcpCallFromName("mcp__solo"), undefined);
+  assert.equal(mcpCallFromName("mcp__a_b"), undefined);
+  assert.equal(mcpCallFromName("mcp_solo"), undefined);
+  assert.equal(mcpCallFromName("mcp_danil_"), undefined);
   assert.equal(mcpCallFromName(""), undefined);
 });
 

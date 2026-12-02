@@ -1,16 +1,27 @@
 import assert from "node:assert/strict";
-import { test } from "node:test";
+import { beforeEach, test } from "node:test";
+import {
+  extractHostedConnectSessionId,
+  inferConnectChannelType,
+  isHostedConnectUrl,
+  splitMessagingConnectLinks,
+} from "../../../../packages/features/chat/src/model/messagingConnectLinks.ts";
 import {
   classifyConnectProblem,
+  collectConnectUrls,
+  connectCallChannelHint,
   deriveInitialConnectPhase,
   isInteractiveMcpApp,
   isMessagingConnectCall,
   isSafeConnectUrl,
   parseAllowedOriginsInput,
+  parseChannelConnectedMessage,
   parseConnectSessionPayload,
   parseMessagingCardTarget,
 } from "../../../../packages/features/chat/src/model/messagingMcpApp.ts";
+import { watchPopupClose } from "../../../../packages/features/chat/src/model/messagingPopupWatch.ts";
 import { setEdgeContext } from "../../../../packages/platform-client/src/client.ts";
+import { clearCsrfCache } from "../../../../packages/platform-client/src/csrf-cache.ts";
 import {
   completeConnectSession,
   executePluginProxyHttp,
@@ -22,6 +33,9 @@ import {
   unwrapPluginSseEvent,
   type PluginSseEvent,
 } from "../../../../packages/platform-client/src/messaging-proxy.ts";
+
+// El token CSRF se cachea por origen en RAM: cada caso arranca sin él.
+beforeEach(() => clearCsrfCache());
 
 test("normalizePluginProxyPath permite solo rutas de messaging, agents, inventory y connectors y bloquea traversal codificado", () => {
   assert.equal(normalizePluginProxyPath("/v1/messaging/channels"), "/v1/messaging/channels");
@@ -843,4 +857,330 @@ test("subscribeMessagingEvents en Desk detiene en stopped 401/403, cierra si se 
   await flush();
   assert.equal(openAttempts, 1);
   assert.equal(unlistenedOldEngine, 1);
+});
+
+test("isMessagingConnectCall soporta nombres de Neon/Gemini con guion bajo sencillo y prefijos", () => {
+  assert.equal(
+    isMessagingConnectCall({ server: "danil", tool: "mcp_danil_messaging_connect_channel_start" }),
+    true,
+  );
+  assert.equal(
+    isMessagingConnectCall({ server: "danil", tool: "danil_messaging_connect_channel_start" }),
+    true,
+  );
+  assert.equal(
+    isMessagingConnectCall({ server: "danil", tool: "messaging_connect_channel_start" }),
+    true,
+  );
+  assert.equal(
+    isMessagingConnectCall({ server: "danil", tool: "mcp__danil__messaging_connect_channel_start" }),
+    true,
+  );
+  assert.equal(
+    isMessagingConnectCall({ server: "danil", tool: "danil·messaging_connect_channel_start" }),
+    true,
+  );
+  assert.equal(
+    isMessagingConnectCall({ server: "danil", tool: "messaging_channels_list" }),
+    false,
+  );
+});
+
+test("parseConnectSessionPayload desenvuelve payloads anidados connect_session + channel", () => {
+  const session = parseConnectSessionPayload({
+    server: "danil",
+    tool: "mcp_danil_messaging_connect_channel_start",
+    arguments: { channel_type: "web" },
+    result: {
+      structuredContent: {
+        connect_session: {
+          id: "cs_nested_1",
+          status: "connected",
+          connect_url: "https://messaging.danil.ai/c#ct1.nested",
+        },
+        channel: {
+          id: "ch_nested_1",
+          name: "Chat Sitio Web",
+          channel_type: "web",
+          config: { publishable_key: "pk_live_nested" },
+        },
+      },
+    },
+  });
+  assert.equal(session?.id, "cs_nested_1");
+  assert.equal(session?.channelType, "web");
+  assert.equal(session?.status, "connected");
+  assert.equal(session?.connectUrl, "https://messaging.danil.ai/c#ct1.nested");
+  assert.equal(session?.channelId, "ch_nested_1");
+  assert.equal(session?.channelName, "Chat Sitio Web");
+  assert.equal(session?.publishableKey, "pk_live_nested");
+});
+
+test("isHostedConnectUrl y extractHostedConnectSessionId validan formatos hospedados y orígenes permitidos", () => {
+  assert.equal(isHostedConnectUrl("https://messaging.danil.ai/c#ct1.abc"), true);
+  assert.equal(extractHostedConnectSessionId("https://messaging.danil.ai/c#ct1.abc"), null);
+
+  assert.equal(isHostedConnectUrl("https://messaging.danil.ai/channels/connect/cs_path_1"), true);
+  assert.equal(extractHostedConnectSessionId("https://messaging.danil.ai/channels/connect/cs_path_1"), "cs_path_1");
+
+  assert.equal(
+    isHostedConnectUrl("https://messaging-staging.danil.ai/?mode=connect&channel_type=instagram&session_id=cs_q1"),
+    true,
+  );
+  assert.equal(
+    extractHostedConnectSessionId("https://messaging-staging.danil.ai/?mode=connect&channel_type=instagram&session_id=cs_q1"),
+    "cs_q1",
+  );
+
+  assert.equal(isHostedConnectUrl("https://messaging.danil.ai/c"), false);
+  assert.equal(isHostedConnectUrl("https://messaging.danil.ai/channels/connect/"), false);
+  assert.equal(isHostedConnectUrl("https://evil.example/c#ct1.abc"), false);
+  assert.equal(isHostedConnectUrl("http://messaging.danil.ai/c#ct1.abc"), false);
+});
+
+test("inferConnectChannelType prioriza parámetro URL, luego texto explícito y luego hint del turno", () => {
+  assert.equal(
+    inferConnectChannelType(
+      "https://messaging.danil.ai/?mode=connect&channel_type=instagram&session_id=cs_1",
+      "Conectar WhatsApp",
+      "messenger",
+    ),
+    "instagram",
+  );
+  assert.equal(
+    inferConnectChannelType("https://messaging.danil.ai/c#ct1.ig", "Conecta tu cuenta de Instagram aquí", "whatsapp"),
+    "instagram",
+  );
+  assert.equal(
+    inferConnectChannelType("https://messaging.danil.ai/c#ct1.fb", "Flujo de Facebook Messenger"),
+    "messenger",
+  );
+  assert.equal(
+    inferConnectChannelType("https://messaging.danil.ai/c#ct1.wa", "Abre el enlace web para conectar WhatsApp"),
+    "whatsapp",
+  );
+  assert.equal(
+    inferConnectChannelType("https://messaging.danil.ai/c#ct1.web", "Configura tu webchat"),
+    "web",
+  );
+  assert.equal(
+    inferConnectChannelType("https://messaging.danil.ai/c#ct1.hint", "Abre el siguiente enlace:", "instagram"),
+    "instagram",
+  );
+  assert.equal(
+    inferConnectChannelType("https://messaging.danil.ai/c#ct1.web2", "Conecta web aquí"),
+    "web",
+  );
+  assert.equal(inferConnectChannelType("https://messaging.danil.ai/c#ct1.def", "Abre este link"), "whatsapp");
+  assert.equal(
+    connectCallChannelHint({
+      server: "danil",
+      tool: "mcp_danil_messaging_connect_channel_start",
+      arguments: { channel_type: "messenger" },
+    }),
+    "messenger",
+  );
+});
+
+test("splitMessagingConnectLinks reemplaza enlaces sueltos, anexa tarjetas tras prosa, omite bloques de código, espera en streaming y deduplica", () => {
+  const standalone = splitMessagingConnectLinks(
+    "Se creó una sesión para conectar un canal de WhatsApp.\n\nhttps://messaging.danil.ai/c#ct1.wa123\n\nNota: vence en 30 minutos.",
+    { streaming: false },
+  );
+  assert.deepEqual(
+    standalone.map((p) => p.kind),
+    ["markdown", "connect_card", "markdown"],
+  );
+  assert.equal(standalone[1].kind === "connect_card" ? standalone[1].channelType : null, "whatsapp");
+  assert.equal(
+    standalone[1].kind === "connect_card" ? standalone[1].url : null,
+    "https://messaging.danil.ai/c#ct1.wa123",
+  );
+
+  const mdLink = splitMessagingConnectLinks(
+    "[Conectar Instagram ahora](https://messaging.danil.ai/c#ct1.ig123).",
+    { streaming: false },
+  );
+  assert.equal(mdLink.length, 1);
+  assert.equal(mdLink[0].kind, "connect_card");
+  if (mdLink[0].kind === "connect_card") {
+    assert.equal(mdLink[0].channelType, "instagram");
+    assert.equal(mdLink[0].url, "https://messaging.danil.ai/c#ct1.ig123");
+  }
+
+  const inlinePunct = splitMessagingConnectLinks(
+    "Abre https://messaging.danil.ai/c#ct1.fb123, para conectar Facebook.\nLuego me avisas.",
+    { streaming: false },
+  );
+  assert.deepEqual(
+    inlinePunct.map((p) => p.kind),
+    ["markdown", "connect_card", "markdown"],
+  );
+  if (inlinePunct[1].kind === "connect_card") {
+    assert.equal(inlinePunct[1].url, "https://messaging.danil.ai/c#ct1.fb123");
+    assert.equal(inlinePunct[1].channelType, "messenger");
+  }
+
+  const fenced = splitMessagingConnectLinks(
+    "Ejemplo:\n```\nhttps://messaging.danil.ai/c#ct1.fenced\n```\n",
+    { streaming: false },
+  );
+  assert.deepEqual(
+    fenced.map((p) => p.kind),
+    ["markdown"],
+  );
+
+  const streamingUnterminated = splitMessagingConnectLinks(
+    "Abre el enlace:\nhttps://messaging.danil.ai/c#ct1.partial",
+    { streaming: true },
+  );
+  assert.deepEqual(
+    streamingUnterminated.map((p) => p.kind),
+    ["markdown"],
+  );
+
+  const streamingClosed = splitMessagingConnectLinks(
+    "Abre el enlace:\nhttps://messaging.danil.ai/c#ct1.partial\n",
+    { streaming: true },
+  );
+  assert.deepEqual(
+    streamingClosed.map((p) => p.kind),
+    ["markdown", "connect_card"],
+  );
+
+  const skipUrls = collectConnectUrls([
+    {
+      server: "danil",
+      tool: "messaging_connect_channel_start",
+      arguments: { channel_type: "whatsapp" },
+      result: { structuredContent: { connect_url: "https://messaging.danil.ai/c#ct1.already" } },
+    },
+  ]);
+  const deduped = splitMessagingConnectLinks(
+    "Ya tienes https://messaging.danil.ai/c#ct1.already y aquí otro nuevo https://messaging.danil.ai/c#ct1.fresh y repetido https://messaging.danil.ai/c#ct1.fresh",
+    { streaming: false, skipUrls },
+  );
+  const cards = deduped.filter((p) => p.kind === "connect_card");
+  assert.equal(cards.length, 1);
+  assert.equal(cards[0].url, "https://messaging.danil.ai/c#ct1.fresh");
+
+  const boldStandalone = splitMessagingConnectLinks(
+    "Abre el enlace:\n**https://messaging.danil.ai/c#ct1.bold**",
+    { streaming: false },
+  );
+  assert.deepEqual(
+    boldStandalone.map((p) => p.kind),
+    ["markdown", "connect_card"],
+  );
+  if (boldStandalone[1].kind === "connect_card") {
+    assert.equal(boldStandalone[1].url, "https://messaging.danil.ai/c#ct1.bold");
+  }
+});
+
+test("parseChannelConnectedMessage soporta hostBridge camelCase, JSON-RPC y snake_case", () => {
+  assert.deepEqual(
+    parseChannelConnectedMessage({
+      type: "danil:channel-connected",
+      sessionId: "cs_1",
+      channel: { name: "Danil WA" },
+    }),
+    { sessionId: "cs_1", channelName: "Danil WA" },
+  );
+  assert.deepEqual(
+    parseChannelConnectedMessage({
+      jsonrpc: "2.0",
+      method: "ui/notifications/channel-connected",
+      params: { sessionId: "cs_2", channel: { name: "Mi IG" } },
+    }),
+    { sessionId: "cs_2", channelName: "Mi IG" },
+  );
+  assert.deepEqual(
+    parseChannelConnectedMessage({
+      type: "danil:channel-connected",
+      session_id: "cs_3",
+      channel_name: "Mi Web",
+    }),
+    { sessionId: "cs_3", channelName: "Mi Web" },
+  );
+  assert.equal(parseChannelConnectedMessage({ type: "other:event" }), null);
+  assert.equal(parseChannelConnectedMessage("raw-string"), null);
+  assert.equal(parseChannelConnectedMessage(null), null);
+});
+
+test("watchPopupClose notifica al cerrar popup y cancela limpio si llega stop durante settleMs", async () => {
+  const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+  const fakePopup = { closed: false };
+  let closedCount = 0;
+  const stop1 = watchPopupClose(fakePopup, {
+    pollMs: 10,
+    settleMs: 20,
+    onClosed: () => {
+      closedCount++;
+    },
+  });
+  await sleep(25);
+  assert.equal(closedCount, 0);
+  fakePopup.closed = true;
+  await sleep(50);
+  assert.equal(closedCount, 1);
+  stop1();
+
+  // Si stop() se llama mientras corre settleMs (por postMessage en tránsito), onClosed nunca se dispara.
+  const racePopup = { closed: true };
+  let raceCount = 0;
+  const stop2 = watchPopupClose(racePopup, {
+    pollMs: 10,
+    settleMs: 60,
+    onClosed: () => {
+      raceCount++;
+    },
+  });
+  await sleep(25);
+  stop2();
+  await sleep(60);
+  assert.equal(raceCount, 0);
+
+  // Un getter de `.closed` que lanza no rompe el intervalo y se detiene limpio con stop().
+  const throwingPopup = {
+    get closed(): boolean {
+      throw new Error("cross-origin access blocked");
+    },
+  };
+  let thrownCount = 0;
+  const stop3 = watchPopupClose(throwingPopup, {
+    pollMs: 10,
+    settleMs: 10,
+    onClosed: () => {
+      thrownCount++;
+    },
+  });
+  await sleep(30);
+  stop3();
+  assert.equal(thrownCount, 0);
+});
+
+test("executePluginProxyHttp comparte caché, singleflight y el reintento único", async () => {
+  const calls: { url: string; csrf: string | null; key: string | null }[] = [];
+  let tokens = 0;
+  let writes = 0;
+  const fetcher = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const h = new Headers(init?.headers);
+    const url = String(input);
+    calls.push({ url, csrf: h.get("X-CSRF-Token"), key: h.get("Idempotency-Key") });
+    if (url.endsWith("/v1/identity/csrf")) return Response.json({ csrf_token: `t${++tokens}` });
+    return ++writes === 1
+      ? Response.json({ code: "csrf_failed" }, { status: 403, headers: { "content-type": "application/problem+json" } })
+      : Response.json({ ok: true });
+  }) as typeof fetch;
+  const run = (key: string) =>
+    executePluginProxyHttp({ method: "POST", path: "/v1/agents/x", headers: { "Idempotency-Key": key }, body: "{}" } as never, { origin: "https://edge.danil.ai", fetcher });
+  const [a, b] = await Promise.all([run("k1"), run("k2")]);
+  assert.equal(a.ok && b.ok, true);
+  assert.equal(calls.filter((c) => c.url.endsWith("/v1/identity/csrf")).length, 2); // uno compartido + uno fresco tras el 403
+  const sent = calls.filter((c) => !c.url.endsWith("/v1/identity/csrf"));
+  assert.equal(sent.length, 3);
+  const retried = sent.find((c) => c.csrf === "t2");
+  assert.ok(retried);
+  assert.equal(sent.filter((c) => c.key === retried.key).length, 2, "el reintento conserva la Idempotency-Key");
 });

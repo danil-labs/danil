@@ -22,6 +22,8 @@ import { createEffect, createMemo, createSignal, onCleanup, type JSX } from "sol
  * `node --test` y el jsdom de `scripts/guards/mount-frontend.mjs` no implementan
  * `ResizeObserver`.
  */
+const MAX_REFLEJO_PX = 96;
+
 export function AltoMonotono(props: { vivo: boolean; children: JSX.Element; searchBlock?: number }) {
   const [minimo, setMinimo] = createSignal(0);
   // El observador la lee sin dueño: leída directo, una prop con condición dejaría un memo vivo por medida.
@@ -40,7 +42,7 @@ export function AltoMonotono(props: { vivo: boolean; children: JSX.Element; sear
       // `vivo` se lee aquí dentro y no se captura: el observador es uno
       // solo para toda la vida del componente, y el turno se cierra mientras
       // sigue mirando.
-      setMinimo((previo) => (!vivo() ? 0 : otroAncho ? alto : Math.max(previo, alto)));
+      setMinimo((previo) => (!vivo() ? 0 : otroAncho ? alto : Math.min(Math.max(previo, alto), alto + MAX_REFLEJO_PX)));
     });
     ojo.observe(el);
     onCleanup(() => ojo.disconnect());

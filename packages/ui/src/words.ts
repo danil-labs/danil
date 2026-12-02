@@ -97,7 +97,7 @@ const es = {
   "projects.kn.clean": "Sin cambios",
   "projects.kn.draft": "Borrador sin guardar",
   "projects.kn.saved": "Guardado en la carpeta",
-  "shell.sidebar.view.no_folder": "Sin carpeta",
+  "shell.sidebar.view.no_folder": "Chat",
   "shell.sidebar.view.no_agent": "Sin Danil Bot",
   "shell.sidebar.view.no_provider": "Sin proveedor IA",
   "shell.sidebar.view.this_machine": "Esta máquina",

@@ -129,3 +129,44 @@ test("failureOf traduce los códigos del motor", () => {
   assert.equal(failureOf({ code: "pid_mismatch" }, unknownCommand), "not_listening");
   assert.equal(failureOf(new Error("x"), unknownCommand), "unknown");
 });
+
+test("envía workspace, task y next path al registrar túnel y pedir ticket", async () => {
+  const seenOpen: unknown[] = [];
+  const seenTicket: unknown[] = [];
+  const deps: TunnelDeps = {
+    engine: async () => ({
+      tunnel_id: "tun_path1234",
+      workspace: "/tmp/w",
+      port: 3000,
+      bind_host: "127.0.0.1",
+      bind_family: "ipv4",
+      pid: 1,
+      command: "node",
+      session: null,
+      project: null,
+      external: false,
+      visibility: "private",
+      created_at: 0,
+      expires_at: 9999999999999,
+      idle_ttl_seconds: 300,
+    }) as never,
+    edge: {
+      openTunnel: async (_m, body) => {
+        seenOpen.push(body);
+        return { kind: "ok", value: { tunnel_id: body.tunnel_id, preview_url: "https://tun-path1234.preview.danil.ai/", expires_at: null } };
+      },
+      closeTunnel: async () => ({ kind: "ok", value: true }),
+      tunnelTicket: async (_m, _id, opts) => {
+        seenTicket.push(opts);
+        return { kind: "ok", value: { url: "https://tun-path1234.preview.danil.ai/__danil_auth?ticket=t&next=%2Fapp" } };
+      },
+    },
+    unknownCommand,
+  };
+  const tunnels = createPortTunnels(deps);
+  const target = { machine: "m1", port: 3000, workspace: "ws_1", task: "tsk_2", path: "/app?a=1" };
+  await tunnels.openUrl(target);
+  assert.deepEqual(seenOpen[0], { tunnel_id: "tun_path1234", port: 3000, workspace: "ws_1", task: "tsk_2" });
+  assert.deepEqual(seenTicket[0], { next: "/app?a=1" });
+  assert.equal(await tunnels.copyUrl(target), "https://tun-path1234.preview.danil.ai/app?a=1");
+});

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-const { createTaskFiles, isTaskToolActive, taskFileTabId, taskSideLayout, taskSidePanelKind, taskSideUsesSplitWidth } = await import("../../src/lib/taskFiles.ts");
+const { createTaskFiles, isPreviewTab, isTaskToolActive, taskFileTabId, taskPreviewTabId, taskSideLayout, taskSidePanelKind, taskSideUsesSplitWidth } = await import("../../src/lib/taskFiles.ts");
 
 const ids = (files: ReturnType<typeof createTaskFiles>, task: string) => files.panel(task).tabs.map((tab) => tab.path);
 
@@ -197,4 +197,36 @@ test("las pestañas abiertas en el borrador se reatan a la nueva tarea con su á
   assert.deepEqual(ids(files, "s1"), ["README.md", "src/index.ts"]);
   assert.equal(files.panel("s1").tabs[0].tree, "work");
   assert.equal(files.panel("s1").active, taskFileTabId("work", "src/index.ts", false));
+});
+
+test("las pestañas de vista previa viven dentro del panel de archivos y no se pierden al renombrar o borrar archivos", () => {
+  const files = createTaskFiles();
+  files.open("s1", { tree: "work", path: "README.md", changes: false, pinned: true });
+  files.openPreview("s1", {
+    title: "Vista previa :3000",
+    port: 3000,
+    previewPath: "/app",
+    url: null,
+    externalUrl: null,
+    machine: "mch_1",
+    tunnelId: null,
+    loading: true,
+  });
+  const previewId = taskPreviewTabId(3000, "/app");
+  assert.equal(files.panel("s1").active, previewId);
+  files.updatePreview("s1", previewId, {
+    url: "https://tun-abc.preview.danil.ai/__danil_auth?ticket=x",
+    externalUrl: "https://tun-abc.preview.danil.ai/app",
+    tunnelId: "tun_abc",
+    loading: false,
+  });
+  files.renamed("s1", "work", "README.md", "README2.md");
+  files.removed("s1", "work", "README2.md");
+  assert.equal(files.panel("s1").tabs.length, 1);
+  const tab = files.panel("s1").tabs[0];
+  assert.equal(isPreviewTab(tab), true);
+  if (isPreviewTab(tab)) {
+    assert.equal(tab.tunnelId, "tun_abc");
+    assert.equal(tab.loading, false);
+  }
 });
