@@ -33,6 +33,10 @@ import {
   unwrapPluginSseEvent,
   type PluginSseEvent,
 } from "../../../../packages/platform-client/src/messaging-proxy.ts";
+import {
+  listCustomHttpConnectors,
+  listMessagingChannels,
+} from "../../../../packages/platform-client/src/messaging-connectors.ts";
 
 // El token CSRF se cachea por origen en RAM: cada caso arranca sin él.
 beforeEach(() => clearCsrfCache());
@@ -1183,4 +1187,76 @@ test("executePluginProxyHttp comparte caché, singleflight y el reintento único
   const retried = sent.find((c) => c.csrf === "t2");
   assert.ok(retried);
   assert.equal(sent.filter((c) => c.key === retried.key).length, 2, "el reintento conserva la Idempotency-Key");
+});
+
+test("listMessagingChannels y listCustomHttpConnectors leen listas activas y degradan ante 404/501/sin context", async () => {
+  let called = 0;
+  assert.deepEqual(
+    await listMessagingChannels(
+      { context: null, workspaceId: "42" },
+      {
+        origin: null,
+        deskFetch: async () => {
+          called++;
+          return { status: 200, body: [] };
+        },
+      },
+    ),
+    [],
+  );
+  assert.equal(called, 0);
+
+  const channels = await listMessagingChannels(
+    { context: "ctx_1", workspaceId: "42" },
+    {
+      origin: null,
+      deskFetch: async (_m, path) => {
+        assert.equal(path, "/v1/messaging/channels");
+        return {
+          status: 200,
+          body: {
+            data: [
+              { id: "ch_1", channel_type: "whatsapp", name: "Danil Onboarding", identity: "+52 1 81", status: "active" },
+              { id: "ch_2", channel_type: "instagram", name: "@danil", status: "archived" },
+              { id: "ch_3", channel_type: "web", identity: "danil.ai", status: "active" },
+            ],
+          },
+        };
+      },
+    },
+  );
+  assert.deepEqual(channels, [
+    { id: "ch_1", channelType: "whatsapp", name: "Danil Onboarding", identity: "+52 1 81", status: "active" },
+    { id: "ch_3", channelType: "web", name: "danil.ai", identity: "danil.ai", status: "active" },
+  ]);
+
+  const httpConnectors = await listCustomHttpConnectors(
+    { context: "ctx_1", workspaceId: "42" },
+    {
+      origin: null,
+      deskFetch: async (_m, path) => {
+        assert.equal(path, "/v1/connectors/custom");
+        return {
+          status: 200,
+          body: {
+            items: [
+              { id: "c1", slug: "bitrix24", display_name: "Bitrix24 CRM", state: "active", operations: [{}, {}] },
+              { id: "c2", slug: "old", display_name: "Old", state: "disabled", operations: [] },
+            ],
+          },
+        };
+      },
+    },
+  );
+  assert.deepEqual(httpConnectors, [
+    { id: "c1", slug: "bitrix24", name: "Bitrix24 CRM", state: "active", operationsCount: 2 },
+  ]);
+
+  assert.deepEqual(
+    await listCustomHttpConnectors(
+      { context: "ctx_1", workspaceId: "42" },
+      { origin: null, deskFetch: async () => ({ status: 501, body: {} }) },
+    ),
+    [],
+  );
 });

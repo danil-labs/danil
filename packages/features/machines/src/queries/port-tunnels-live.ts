@@ -11,11 +11,13 @@ import { createRoot, createSignal } from "solid-js";
 import { callEngine } from "../../../../engine-client/src/client.ts";
 import { isUnknownCommand } from "../../../../engine-client/src/support.ts";
 import type { PortTunnel, PortTunnelChanged } from "../../../../engine-client/src/types.ts";
+import { currentEdgeSession } from "../../../../platform-client/src/client.ts";
 import { machinesClient, wokeOf } from "../../../../platform-client/src/machines.ts";
 import { capabilities } from "../../../../host/src/platform";
 import { machineOf } from "../../../../host/src/machine";
 import { listen } from "../../../../host/src/serviceEvents.ts";
-import { createPortTunnels, PORT_TUNNEL_FEATURE, type TunnelState, type TunnelTarget } from "../model/port-tunnels.ts";
+import { activeWorkspaceContext, displayWorkspaceContext } from "../../../../session/src/workspace-context.ts";
+import { createPortTunnels, PORT_TUNNEL_FEATURE, type TunnelState, type TunnelTarget, withTunnelEdgeContext } from "../model/port-tunnels.ts";
 import { EDGE_ENDPOINT, edgeFetch } from "./cloud-machines.ts";
 import { machineName, machines } from "./store.ts";
 
@@ -25,7 +27,11 @@ export type { TunnelFailure } from "../model/port-tunnels.ts";
 /** Un borde sin la ruta no deja la fila «conectando» medio minuto: ocho segundos y se dice. */
 const EDGE_PATIENCE_MS = 8_000;
 let edgeClient: ReturnType<typeof machinesClient> | null = null;
-const edge = () => (edgeClient ??= machinesClient({ endpoint: EDGE_ENDPOINT, fetch: edgeFetch(callEngine, undefined, { retryBudgetMs: EDGE_PATIENCE_MS }) }));
+const edgeRpc = withTunnelEdgeContext(
+  callEngine,
+  () => activeWorkspaceContext() ?? displayWorkspaceContext() ?? currentEdgeSession(),
+);
+const edge = () => (edgeClient ??= machinesClient({ endpoint: EDGE_ENDPOINT, fetch: edgeFetch(edgeRpc, undefined, { retryBudgetMs: EDGE_PATIENCE_MS }) }));
 
 const onMachine = (machine: string) => ({ headers: { "x-terminus-machine": machine } });
 

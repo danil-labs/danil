@@ -1,8 +1,8 @@
 /**
- * Configuración › Conectores: tarjetas de servicios personales en el
- * catálogo (Cloudflare y GitHub activos; el resto marcado como «Próximamente»).
+ * Configuración › Conectores: catálogo unificado (canales de mensajería,
+ * APIs HTTP personalizadas y servicios OAuth/personales) en una sola cuadrícula.
  */
-import { createEffect, createSignal, For, onMount, Show } from "solid-js";
+import { createEffect, createMemo, createSignal, For, on, onCleanup, onMount, Show } from "solid-js";
 import type { CredentialProvider, ProviderAnswer } from "../../../../platform-client/src/credential-providers.ts";
 import { Badge } from "../../../../ui/src/Badge";
 import { Button } from "../../../../ui/src/Button";
@@ -20,14 +20,26 @@ import {
   OAUTH_CONNECTORS,
   providerStatus,
 } from "../model/connectors";
+import { CATALOG_MESSAGING_CHANNELS, groupChannelsByType } from "../model/messaging-connectors";
 import { cloudflareToken, readProviders } from "../queries/cloudflare";
 import { clearConnectorIntent, connectorIntent } from "../queries/connector-intent";
 import { reloadCredentials } from "../queries/credentials-store";
+import {
+  peekMessagingConnectorsSnapshot,
+  readMessagingConnectorsSnapshot,
+  type MessagingConnectorsSnapshot,
+} from "../queries/messaging-connectors";
 import { CloudflareDialog } from "./CloudflareDialog";
+import { HttpApisCard, MessagingChannelCard } from "./MessagingConnectorCards";
 import { ProviderConnectorDialog } from "./ProviderConnectorDialog";
 
-/** El estado de una tarjeta en el catálogo. */
+/** El estado de una tarjeta OAuth en el catálogo. */
 type CardState = "connected" | "needs_reconnect" | "not_connected" | "coming_soon" | null;
+
+export type PlatformScopeResolver = (
+  workspace: string | null,
+  context: string | null,
+) => { contextId: string | null; orgId: string | null; workspaceId: string | null };
 
 const NAMES: Record<ConnectorId, () => string> = {
   cloudflare: () => TOOL_LABELS.cloudflare,
@@ -108,9 +120,29 @@ function Card(props: { id: ConnectorId; state: CardState; account: string | null
   );
 }
 
-export default function Connectors() {
+export default function Connectors(props: {
+  workspace?: string | null;
+  context?: string | null;
+  resolvePlatformContext?: PlatformScopeResolver;
+  onOpenChannels?: () => void;
+  onOpenConnectors?: () => void;
+}) {
+  const scope = createMemo(() =>
+    props.resolvePlatformContext?.(props.workspace ?? null, props.context ?? null) ?? {
+      contextId: props.context ?? null,
+      orgId: null,
+      workspaceId: null,
+    },
+  );
+  const scopeKey = () => `${scope().contextId ?? ""}|${scope().workspaceId ?? ""}|${Boolean(props.onOpenChannels || props.onOpenConnectors)}`;
+
   const [providers, setProviders] = createSignal<ProviderAnswer<CredentialProvider[]> | null>(null);
   const [opened, setOpened] = createSignal<ConnectorId | null>(null);
+  const [messagingSnapshot, setMessagingSnapshot] = createSignal<MessagingConnectorsSnapshot>(
+    peekMessagingConnectorsSnapshot({ context: scope().contextId, workspaceId: scope().workspaceId }),
+  );
+
+  const channelsByType = createMemo(() => groupChannelsByType(messagingSnapshot().channels));
 
   const token = () => {
     const c = cloudflareToken();
@@ -118,15 +150,42 @@ export default function Connectors() {
   };
   const cloudflare = (): CloudflareStatus => cloudflareStatus(providers(), token());
 
+  const loadMessaging = (signal?: AbortSignal) => {
+    if (!props.onOpenChannels && !props.onOpenConnectors) return;
+    const current = scope();
+    const cached = peekMessagingConnectorsSnapshot({ context: current.contextId, workspaceId: current.workspaceId });
+    setMessagingSnapshot(cached);
+    void readMessagingConnectorsSnapshot({
+      context: current.contextId,
+      workspaceId: current.workspaceId,
+      signal,
+    }).then((snap) => {
+      if (!signal?.aborted) setMessagingSnapshot(snap);
+    });
+  };
+
   async function refresh(): Promise<CloudflareStatus> {
     const [answer] = await Promise.all([readProviders(), reloadCredentials()]);
     setProviders(answer);
+    loadMessaging();
     return cloudflare();
   }
+
   onMount(() => {
     void reloadCredentials(false);
     void readProviders().then(setProviders);
+    const onChanged = () => loadMessaging();
+    window.addEventListener("danil:channels-changed", onChanged);
+    onCleanup(() => window.removeEventListener("danil:channels-changed", onChanged));
   });
+
+  createEffect(
+    on(scopeKey, () => {
+      const stop = new AbortController();
+      onCleanup(() => stop.abort());
+      loadMessaging(stop.signal);
+    }),
+  );
 
   const open = (id: ConnectorId) => {
     if (!isActiveConnectorId(id)) return;
@@ -158,6 +217,23 @@ export default function Connectors() {
   return (
     <div class="grid min-w-0" data-connectors-catalog="">
       <ul class="m-0 grid list-none grid-cols-[minmax(0,1fr)] gap-4 p-0 sm:grid-cols-2">
+        <Show when={props.onOpenChannels}>
+          <For each={CATALOG_MESSAGING_CHANNELS}>
+            {(channelType) => (
+              <MessagingChannelCard
+                channelType={channelType}
+                channels={channelsByType()[channelType]}
+                onOpen={() => props.onOpenChannels?.()}
+              />
+            )}
+          </For>
+        </Show>
+        <Show when={props.onOpenConnectors}>
+          <HttpApisCard
+            connectors={messagingSnapshot().httpConnectors}
+            onOpen={() => props.onOpenConnectors?.()}
+          />
+        </Show>
         <For each={CONNECTORS}>
           {(id) => <Card id={id} state={stateOf(id)} account={accountLabel(id)} onOpen={() => open(id)} />}
         </For>

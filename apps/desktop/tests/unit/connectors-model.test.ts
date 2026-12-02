@@ -5,14 +5,18 @@ import {
   CLOUDFLARE_TOKEN,
   CONNECTORS,
   PIPES_CONNECTORS,
+  cloudflareAccountLabel,
+  cloudflareAccountOptions,
   cloudflareStatus,
   connectedMenuConnectors,
   hasZoteroCredential,
   isActiveConnectorId,
+  isCloudflareEngineCacheStale,
   isCloudflareToken,
   isComingSoonConnector,
   isConnectorId,
   isValidCloudflareAccountId,
+  pinnedCloudflareAccountLabel,
   providerStatus,
 } from "../../../../packages/features/settings/src/model/connectors.ts";
 import type { CredentialProvider } from "../../../../packages/platform-client/src/credential-providers.ts";
@@ -140,4 +144,54 @@ test("connectedMenuConnectors lists connected and needs_reconnect active OAuth o
     { id: "cloudflare", state: "connected", detail: "Mi Cuenta · yo@danil.ai" },
     { id: "github", state: "needs_reconnect", detail: "octocat" },
   ]);
+});
+
+test("Cloudflare account labels never expose raw Account IDs", () => {
+  const accounts = [
+    { id: "98c2eafacd01cc3bbe33ed31b03e96a9", name: "  Mauricio@danil.ai's Account  " },
+    { id: "e1f9a060a59fa8a648440321571892de", name: "" },
+    { id: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", name: "Danil" },
+    { id: "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", name: "Danil" },
+  ];
+
+  assert.equal(cloudflareAccountLabel(accounts[0], "Cuenta configurada"), "Mauricio@danil.ai's Account");
+  assert.equal(cloudflareAccountLabel({ id: "e1f9a060a59fa8a648440321571892de", name: null }, "Cuenta configurada"), "Cuenta configurada");
+  assert.equal(cloudflareAccountLabel(null, "Cuenta configurada"), "Cuenta configurada");
+
+  assert.equal(pinnedCloudflareAccountLabel(null, accounts, "Cuenta configurada"), null);
+  assert.equal(pinnedCloudflareAccountLabel("   ", accounts, "Cuenta configurada"), null);
+  assert.equal(
+    pinnedCloudflareAccountLabel("98c2eafacd01cc3bbe33ed31b03e96a9", accounts, "Cuenta configurada"),
+    "Mauricio@danil.ai's Account",
+  );
+  assert.equal(
+    pinnedCloudflareAccountLabel("missing-id-123456", accounts, "Cuenta configurada"),
+    "Cuenta configurada",
+  );
+  assert.equal(
+    pinnedCloudflareAccountLabel("e1f9a060a59fa8a648440321571892de", accounts, "Cuenta configurada"),
+    "Cuenta configurada",
+  );
+
+  assert.deepEqual(cloudflareAccountOptions(accounts, "Cuenta configurada"), [
+    { id: "98c2eafacd01cc3bbe33ed31b03e96a9", label: "Mauricio@danil.ai's Account" },
+    { id: "e1f9a060a59fa8a648440321571892de", label: "Cuenta configurada" },
+    { id: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", label: "Danil · 1" },
+    { id: "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", label: "Danil · 2" },
+  ]);
+});
+
+test("isCloudflareEngineCacheStale detects outdated engine Pipes cache after OAuth reconnect", () => {
+  const newerIso = "2026-12-02T21:10:00.000Z";
+  const olderMs = Date.parse("2026-12-02T20:00:00.000Z");
+  const sameMs = Date.parse(newerIso);
+
+  assert.equal(isCloudflareEngineCacheStale(null, { connected: true, source: "pipes", connected_at: olderMs }), false);
+  assert.equal(isCloudflareEngineCacheStale("not-a-date", { connected: true, source: "pipes", connected_at: olderMs }), false);
+  assert.equal(isCloudflareEngineCacheStale(newerIso, null), false);
+  assert.equal(isCloudflareEngineCacheStale(newerIso, { connected: false, source: null }), true);
+  assert.equal(isCloudflareEngineCacheStale(newerIso, { connected: true, source: "api_key", connected_at: olderMs }), false);
+  assert.equal(isCloudflareEngineCacheStale(newerIso, { connected: true, source: "pipes" }), false);
+  assert.equal(isCloudflareEngineCacheStale(newerIso, { connected: true, source: "pipes", connected_at: sameMs }), false);
+  assert.equal(isCloudflareEngineCacheStale(newerIso, { connected: true, source: "pipes", connected_at: olderMs }), true);
 });

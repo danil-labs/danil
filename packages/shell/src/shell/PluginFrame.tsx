@@ -255,6 +255,9 @@ export default function PluginFrame(props: {
       }
 
       if (msg.type === "danil:channel-connected" || msg.method === "ui/notifications/channel-connected") {
+        if (typeof window !== "undefined") {
+          window.dispatchEvent(new CustomEvent("danil:channels-changed"));
+        }
         props.onChannelConnected?.(msg.params ?? msg);
       }
     };

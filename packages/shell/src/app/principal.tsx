@@ -82,10 +82,13 @@ export type PrincipalDeps = {
   traspasoPendiente: Accessor<{ clave: string; sesion: string; desde: string; desdeModelo: string | null; opcion: OpcionDeModelo } | null>;
   veloDeVentana: () => number;
   workspaceActivo: Accessor<string | null>;
+  canOpenMessaging?: Accessor<boolean>;
+  openMessagingChannels?: () => void;
+  openMessagingConnectors?: () => void;
 };
 
 export function createPrincipal(deps: PrincipalDeps) {
-  const { ColumnasDePrincipal, abrirSesion, activityNotice, agentesEnUso, agents, anadiendoCarpeta, archivos, attention, aviso, carryModule, cerrarAjustes, claveAbierta, confirmarTraspaso, connectionError, deleteTarget, deletedTaskMembers, despuesDeTraer, dirtyTaskFiles, draftProjectError, errorVisible, filaDe, hojaDeLlevar, imagenDeVentana, inicioDeCarpeta, mandar, modelosParaAgentes, nuevaSesion, openAgentProfile, project, projectCatalog, projectReadError, proyectoAbierto, recargarMaterial, retryStartupRead, sessionId, setActivityNotice, setAnadiendoCarpeta, setAviso, setClonEnCurso, setDeleteTarget, setDeletingEditors, setDraftProjectError, setError, setHojaDeLlevar, setInicioDeCarpeta, setProjectReadError, setReadRevision, setStartupReadError, setTraspasoPendiente, settings, startupReadError, traer, traspasoPendiente, veloDeVentana, workspaceActivo } = deps;
+  const { ColumnasDePrincipal, abrirSesion, activityNotice, agentesEnUso, agents, anadiendoCarpeta, archivos, attention, aviso, canOpenMessaging, carryModule, cerrarAjustes, claveAbierta, confirmarTraspaso, connectionError, deleteTarget, deletedTaskMembers, despuesDeTraer, dirtyTaskFiles, draftProjectError, errorVisible, filaDe, hojaDeLlevar, imagenDeVentana, inicioDeCarpeta, mandar, modelosParaAgentes, nuevaSesion, openAgentProfile, openMessagingChannels, openMessagingConnectors, project, projectCatalog, projectReadError, proyectoAbierto, recargarMaterial, retryStartupRead, sessionId, setActivityNotice, setAnadiendoCarpeta, setAviso, setClonEnCurso, setDeleteTarget, setDeletingEditors, setDraftProjectError, setError, setHojaDeLlevar, setInicioDeCarpeta, setProjectReadError, setReadRevision, setStartupReadError, setTraspasoPendiente, settings, startupReadError, traer, traspasoPendiente, veloDeVentana, workspaceActivo } = deps;
   const Principal = () => (
     // UNA superficie continua, no tres tarjetas flotando: las columnas
     // pegan con el chat y se separan con hairline y divisor arrastrable
@@ -262,6 +265,14 @@ export function createPrincipal(deps: PrincipalDeps) {
               cerrarAjustes();
               openAgentProfile(enProyecto, name);
             }}
+            onOpenChannels={canOpenMessaging?.() && openMessagingChannels ? () => {
+              cerrarAjustes();
+              openMessagingChannels();
+            } : undefined}
+            onOpenConnectors={canOpenMessaging?.() && openMessagingConnectors ? () => {
+              cerrarAjustes();
+              openMessagingConnectors();
+            } : undefined}
           />
         </Suspense>
       </Show>

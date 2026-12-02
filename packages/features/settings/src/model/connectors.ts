@@ -26,6 +26,63 @@ export function isValidCloudflareAccountId(value: string): boolean {
   return /^[A-Za-z0-9_-]{1,128}$/.test(trimmed);
 }
 
+export type CloudflareAccountOption = { id: string; name?: string | null };
+
+/** Etiqueta visible de una cuenta de Cloudflare sin exponer su Account ID. */
+export function cloudflareAccountLabel(account: CloudflareAccountOption | null | undefined, fallback: string): string {
+  return account?.name?.trim() || fallback;
+}
+
+/** Opciones del selector de cuentas de Cloudflare sin mostrar IDs crudos; desambigua nombres repetidos. */
+export function cloudflareAccountOptions(
+  accounts: readonly CloudflareAccountOption[],
+  fallback: string,
+): { id: string; label: string }[] {
+  const baseLabels = accounts.map((acc) => cloudflareAccountLabel(acc, fallback));
+  const counts = new Map<string, number>();
+  for (const label of baseLabels) {
+    counts.set(label, (counts.get(label) ?? 0) + 1);
+  }
+  const seen = new Map<string, number>();
+  return accounts.map((acc, index) => {
+    const base = baseLabels[index] ?? fallback;
+    if ((counts.get(base) ?? 0) <= 1) {
+      return { id: acc.id, label: base };
+    }
+    const n = (seen.get(base) ?? 0) + 1;
+    seen.set(base, n);
+    return { id: acc.id, label: `${base} · ${n}` };
+  });
+}
+
+/** Etiqueta legible de la cuenta fijada en el workspace, o `null` si no hay ninguna fijada. */
+export function pinnedCloudflareAccountLabel(
+  accountId: string | null | undefined,
+  accounts: readonly CloudflareAccountOption[],
+  fallback: string,
+): string | null {
+  const id = accountId?.trim();
+  if (!id) return null;
+  const match = accounts.find((a) => a.id === id);
+  return cloudflareAccountLabel(match, fallback);
+}
+
+/** Detecta si el estado de Cloudflare cacheado en el motor quedó atrás respecto a la conexión OAuth activa. */
+export function isCloudflareEngineCacheStale(
+  connectedSinceIso: string | null | undefined,
+  engineStatus: { connected: boolean; source: "pipes" | "api_key" | null; connected_at?: number | null } | null,
+): boolean {
+  if (!connectedSinceIso || !engineStatus) return false;
+  const expectedMs = Date.parse(connectedSinceIso);
+  if (!Number.isFinite(expectedMs)) return false;
+  if (!engineStatus.connected) return true;
+  if (engineStatus.source !== "pipes") return false;
+  if (typeof engineStatus.connected_at !== "number" || !Number.isFinite(engineStatus.connected_at)) {
+    return false;
+  }
+  return expectedMs > engineStatus.connected_at + 1_000;
+}
+
 export type ConnectedMenuConnector = {
   id: ActiveConnectorId;
   state: "connected" | "needs_reconnect";
