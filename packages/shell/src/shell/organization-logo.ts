@@ -123,3 +123,43 @@ export function readOrganizationLogo(context: string, workspace: string, path: s
 export function organizationLogo(context: string, workspace: string, path: string | null): Promise<string | null> {
   return readOrganizationLogo(context, workspace, path).then((r) => (r.ok ? r.url : null));
 }
+
+function preloadImage(url: string): Promise<void> {
+  if (typeof Image === "undefined") return Promise.resolve();
+  return new Promise<void>((resolve) => {
+    const img = new Image();
+    const done = () => {
+      img.onload = null;
+      img.onerror = null;
+      resolve();
+    };
+    img.onload = done;
+    img.onerror = done;
+    img.src = url;
+    if (typeof img.decode === "function") {
+      void img.decode().then(done, () => undefined);
+    }
+  });
+}
+
+/** Preloads and decodes workspace logos for all visible rail tiles, bounded by timeoutMs. */
+export function preloadOrganizationLogos(
+  tiles: readonly { context: string; id: string; logo: string | null }[],
+  timeoutMs = 3000,
+): Promise<void> {
+  if (tiles.length === 0) return Promise.resolve();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const all = Promise.all(
+    tiles.map((tile) =>
+      readOrganizationLogo(tile.context, tile.id, tile.logo)
+        .then((res) => (res.ok && res.url ? preloadImage(res.url) : undefined))
+        .catch(() => undefined),
+    ),
+  ).then(() => undefined);
+  const timeout = new Promise<void>((resolve) => {
+    timer = setTimeout(resolve, timeoutMs);
+  });
+  return Promise.race([all, timeout]).finally(() => {
+    if (timer !== undefined) clearTimeout(timer);
+  });
+}

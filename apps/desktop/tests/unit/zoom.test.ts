@@ -22,8 +22,8 @@ test("el punto bajo el cursor se queda quieto al acercar", () => {
   });
 });
 
-test("bloquearAtajoDeEscala bloquea Ctrl/Cmd + y - en web sin alterar la escala y permite Ctrl+0", async () => {
-  const store = new Map<string, string>();
+test("restablecerEscala fija --escala-ui en 1 sin modificar localStorage y atajoDeEscala escala solo cuando se invoca (Desk)", async () => {
+  const store = new Map<string, string>([["harness.layout.ui.scale", "1.5"]]);
   const styleVars = new Map<string, string>();
   Object.assign(globalThis, {
     localStorage: {
@@ -43,12 +43,13 @@ test("bloquearAtajoDeEscala bloquea Ctrl/Cmd + y - en web sin alterar la escala 
     },
   });
 
-  const { bloquearAtajoDeEscala, restablecerEscala } = await import(
+  const { atajoDeEscala, restablecerEscala } = await import(
     "../../../../packages/ui/src/lib/window-zoom.ts"
   );
 
   restablecerEscala();
   assert.equal(styleVars.get("--escala-ui"), "1");
+  assert.equal(store.get("harness.layout.ui.scale"), "1.5");
 
   const makeEvent = (overrides: Partial<KeyboardEvent>) => {
     let prevented = false;
@@ -65,35 +66,18 @@ test("bloquearAtajoDeEscala bloquea Ctrl/Cmd + y - en web sin alterar la escala 
     return { event, wasPrevented: () => prevented };
   };
 
-  for (const overrides of [
-    { ctrlKey: true, key: "+" },
-    { ctrlKey: true, key: "=" },
-    { ctrlKey: true, key: "", code: "Equal" },
-    { ctrlKey: true, key: "", code: "NumpadAdd" },
-    { ctrlKey: true, key: "-" },
-    { ctrlKey: true, key: "_" },
-    { ctrlKey: true, key: "", code: "Minus" },
-    { ctrlKey: true, key: "", code: "NumpadSubtract" },
-    { metaKey: true, key: "=" },
-    { metaKey: true, key: "-" },
-  ]) {
-    const { event, wasPrevented } = makeEvent(overrides);
-    bloquearAtajoDeEscala(event);
-    assert.equal(wasPrevented(), true, `Expected preventDefault for ${JSON.stringify(overrides)}`);
-  }
+  const zoomIn = makeEvent({ ctrlKey: true, key: "+" });
+  atajoDeEscala(zoomIn.event);
+  assert.equal(zoomIn.wasPrevented(), true);
+  assert.equal(styleVars.get("--escala-ui"), "1.75");
 
-  for (const overrides of [
-    { ctrlKey: true, key: "0" },
-    { key: "+" },
-    { key: "-" },
-    { ctrlKey: true, altKey: true, key: "=" },
-    { ctrlKey: true, key: "=", defaultPrevented: true },
-  ]) {
-    const { event, wasPrevented } = makeEvent(overrides);
-    bloquearAtajoDeEscala(event);
-    assert.equal(wasPrevented(), false, `Did not expect preventDefault for ${JSON.stringify(overrides)}`);
-  }
+  const zoomOut = makeEvent({ ctrlKey: true, key: "-" });
+  atajoDeEscala(zoomOut.event);
+  assert.equal(zoomOut.wasPrevented(), true);
+  assert.equal(styleVars.get("--escala-ui"), "1.5");
 
+  const reset = makeEvent({ metaKey: true, key: "0" });
+  atajoDeEscala(reset.event);
+  assert.equal(reset.wasPrevented(), true);
   assert.equal(styleVars.get("--escala-ui"), "1");
-  assert.equal(store.size, 0);
 });

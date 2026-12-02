@@ -180,6 +180,22 @@ export default function Sidebar(props: SidebarProps) {
 
   const sesionesCargadas = () =>
     props.sessionsReady ?? ("" in props.sessions && props.projects.every((p) => p.id in props.sessions));
+  const tareasListas = () => sesionesCargadas() || (Boolean(props.cachedTasks) && todas().length > 0);
+  const [tareasReveladas, setTareasReveladas] = createSignal(tareasListas());
+  createEffect(
+    on(
+      () => props.viewKey,
+      () => {
+        setTareasReveladas(tareasListas());
+      },
+      { defer: true },
+    ),
+  );
+  createEffect(() => {
+    if (!tareasReveladas() && tareasListas()) {
+      setTareasReveladas(true);
+    }
+  });
 
   const nuevaTarea = () => {
     props.onNew();
@@ -189,16 +205,19 @@ export default function Sidebar(props: SidebarProps) {
     <div data-sidebar-tasks class="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-1 rounded-[14px]">
       <Show when={!props.loadingWorkspace}>
         <Show when={props.clon}>{(c) => <FilaDeClon clon={c()} />}</Show>
+        <Show when={tareasReveladas()}>
+          <div class="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-1 motion-safe:animate-fade-in">
+            <Show when={sesionesCargadas() && todas().length === 0 && !hayCarpetasVacias()}>
+              <p class="m-0 px-2.5 pt-1 text-xs text-neutral-500 motion-safe:animate-fade-in" data-sidebar-empty="">{t("shell.sidebar.empty")}</p>
+            </Show>
 
-        <Show when={sesionesCargadas() && todas().length === 0 && !hayCarpetasVacias()}>
-          <p class="m-0 px-2.5 pt-1 text-xs text-neutral-500 motion-safe:animate-fade-in" data-sidebar-empty="">{t("shell.sidebar.empty")}</p>
+            <Show when={todas().length > 0 && grupos().every((g) => g.tasks.length === 0)}>
+              <p class="m-0 px-2.5 pt-1 text-xs text-neutral-500 motion-safe:animate-fade-in" data-sidebar-filtered-empty="">{t("shell.sidebar.filter_empty")}</p>
+            </Show>
+
+            <KeyedList each={grupos()} by={groupKey}>{(g) => <Grupo grupo={g()} />}</KeyedList>
+          </div>
         </Show>
-
-        <Show when={todas().length > 0 && grupos().every((g) => g.tasks.length === 0)}>
-          <p class="m-0 px-2.5 pt-1 text-xs text-neutral-500 motion-safe:animate-fade-in" data-sidebar-filtered-empty="">{t("shell.sidebar.filter_empty")}</p>
-        </Show>
-
-        <KeyedList each={grupos()} by={groupKey}>{(g) => <Grupo grupo={g()} />}</KeyedList>
       </Show>
     </div>
   );
@@ -310,6 +329,7 @@ export default function Sidebar(props: SidebarProps) {
                 campaignsActive={Boolean(props.campaignsActive)}
                 onShowCampaigns={() => props.onShowCampaigns?.()}
                 botsProps={botsProps}
+                workspaceId={props.workspace}
                 agentSearchOpen={agentSearchOpen}
                 setAgentSearchOpen={setAgentSearchOpen}
                 workspaceProjects={workspaceProjects()}

@@ -12,7 +12,7 @@ import { Lanzador, sealFirstFreeWorkspace, SessionGate } from "../shell";
 import ControlesDeVentana from "../shell/WindowControls";
 import { callShellViewEngine } from "../../../session/src/shell-view-queries.ts";
 import { seguirElTema } from "../../../ui/src/lib/theme";
-import { aplicarEscala, atajoDeEscala, bloquearAtajoDeEscala, restablecerEscala } from "../../../ui/src/lib/window-zoom.ts";
+import { aplicarEscala, atajoDeEscala, restablecerEscala } from "../../../ui/src/lib/window-zoom.ts";
 import { trimNativeMenu } from "../../../host/src/contextMenu";
 import { acotarSeleccionarTodo } from "../../../host/src/selectAll";
 import { activarBarrasAlDesplazar } from "../../../host/src/scrollbars";
@@ -66,7 +66,6 @@ if (capabilities().nativeWindow) {
   window.addEventListener("keydown", atajoDeEscala);
 } else {
   restablecerEscala();
-  window.addEventListener("keydown", bloquearAtajoDeEscala);
 }
 aplicarVeloDePestanas();
 trimNativeMenu(window, import.meta.env.DEV);

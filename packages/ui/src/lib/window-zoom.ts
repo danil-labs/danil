@@ -65,21 +65,3 @@ export function atajoDeEscala(e: KeyboardEvent) {
     escalaNormal();
   }
 }
-
-/** Blocks Ctrl/Cmd + and Ctrl/Cmd - zoom shortcuts in browser builds without changing UI scale. */
-export function bloquearAtajoDeEscala(e: KeyboardEvent) {
-  if (!(e.metaKey || e.ctrlKey) || e.altKey || e.defaultPrevented) return;
-  const tecla = e.key;
-  if (
-    tecla === "+" ||
-    tecla === "=" ||
-    e.code === "Equal" ||
-    e.code === "NumpadAdd" ||
-    tecla === "-" ||
-    tecla === "_" ||
-    e.code === "Minus" ||
-    e.code === "NumpadSubtract"
-  ) {
-    e.preventDefault();
-  }
-}
