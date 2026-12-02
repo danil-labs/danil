@@ -111,7 +111,7 @@ export function createAutoWaker(options: AutoWakeOptions) {
             inflight.delete(key);
             if (closed) return;
             // Fallos definitivos (sin wake, inalcanzable o sin licencia) detienen el autoencendido.
-            if (isDefinitiveWakeFailure(error)) {
+            if (unstartable.has(key) || isDefinitiveWakeFailure(error)) {
               unstartable.add(key);
               resetKey(key);
               return;

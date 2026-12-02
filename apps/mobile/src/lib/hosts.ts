@@ -311,6 +311,7 @@ export function accountFleet(config: AccountFleetConfig, factory?: SocketFactory
       fleet.setMachines(
         ordered.map((c) => ({ id: c.computer_id, name: c.name?.trim() || c.computer_id, wakes: wakes(c), outdated: c.state === "outdated", linked: linkedWorkspaces(c), features: serviceFeatures(c) })),
       );
+      for (const c of ordered) fleet.observe(c.computer_id, (c.state as MachineState | undefined) ?? "unknown");
       for (const id of [...hosts.keys()]) if (!rows.has(id)) hosts.delete(id);
       return ordered.map((c) => {
         const known = hosts.get(c.computer_id) ?? hostOf(c);

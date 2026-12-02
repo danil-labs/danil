@@ -44,6 +44,15 @@ import {
 } from "./workspaceProjects.ts";
 import { catalogPage, type EdgeWorkspace, workspaceRead, type WorkspaceRead } from "./edge-workspaces.ts";
 
+function parseRetryAfter(value: string | undefined): number | undefined {
+  if (!value) return undefined;
+  const trimmed = value.trim();
+  if (!trimmed) return undefined;
+  if (/^\d+$/.test(trimmed)) return Number(trimmed) * 1000;
+  const at = Date.parse(trimmed);
+  return Number.isFinite(at) ? Math.max(0, at - Date.now()) : undefined;
+}
+
 export type EdgeOptions = {
   fetch?: typeof fetch;
   /** Orígenes exactos del relay que pueden recibir el ticket; sin lista, los de Desk y la web. */
@@ -165,14 +174,48 @@ export function edgeControlPlane(deployment: EdgeDeployment, options: EdgeOption
     },
     async admit(id: string): Promise<MachineAdmission> {
       const answer = await machines.admission(id);
-      if (answer.kind !== "ok") {
-        const code = answer.kind === "error" ? (answer.code ?? "machine_unreachable") : answer.kind;
-        const error = new Error(code) as Error & { code?: string; status?: number | null };
+      if (answer.kind === "ok") return answer.value;
+      const retryAfterMs = parseRetryAfter(answer.retryAfter);
+      const fail = (
+        code: string,
+        kind: "blocked" | "retry",
+        status?: number | null,
+        maxRetries?: number,
+      ): never => {
+        const error = new Error(code) as Error & {
+          code: string;
+          kind: "blocked" | "retry";
+          status?: number | null;
+          retryAfterMs?: number;
+          maxRetries?: number;
+        };
         error.code = code;
-        if (answer.kind === "error" || answer.kind === "unavailable") error.status = answer.status;
+        error.kind = kind;
+        if (status !== undefined) error.status = status;
+        if (retryAfterMs !== undefined) error.retryAfterMs = retryAfterMs;
+        if (maxRetries !== undefined) error.maxRetries = maxRetries;
         throw error;
+      };
+      if (answer.kind === "license") return fail("license_required", "blocked");
+      if (answer.kind === "missing" || answer.kind === "no_account") return fail(answer.kind, "blocked");
+      if (answer.kind === "unauthorized") return fail("unauthorized", "retry");
+      if (answer.kind === "unavailable") return fail("machines_unavailable", "retry", answer.status);
+      const { status, code } = answer;
+      if (status === 409) {
+        if (code === "machine_stopped") return fail("machine_stopped", "blocked", status);
+        if (code === "machine_unreachable") return fail("machine_unreachable", "blocked", status);
+        if (code === "operation_in_progress" || code === "ticket_already_issued") return fail(code, "retry", status, 5);
+        return fail(code ?? "conflict", "blocked", status);
       }
-      return answer.value;
+      if (status === 403) {
+        if (code === "csrf_failed") return fail("csrf_failed", "retry", status);
+        return fail(code ?? "forbidden", "blocked", status);
+      }
+      if (status === null || status === 408 || status === 429 || status >= 500) {
+        const transientCode = code === "machine_unreachable" || code === "machine_stopped" ? undefined : code;
+        return fail(transientCode ?? (status === 429 ? "rate_limited" : "machines_unavailable"), "retry", status);
+      }
+      return fail(code ?? `http_${status}`, "blocked", status);
     },
     /** Lista de Proyectos del workspace (`/v1/workspaces/:id/projects`); `null` si devuelve 404/501 o falla. */
     async workspaceProjects(accountWorkspaceId: string): Promise<WorkspaceProject[] | null> {

@@ -238,24 +238,26 @@ export class RelaySession {
       if (this.closed || epoch !== this.connectEpoch) return;
       const err = error as { kind?: unknown; code?: unknown; retryAfterMs?: unknown; maxRetries?: unknown } | null;
       const code = err?.code;
-      // VM apagada: no se reintenta en bucle. Queda detenida hasta que una acción la encienda y llame a `retry()`.
-      if (code === "machine_stopped") {
-        this.boundedRetries = 0;
-        this.machine = "stopped";
-        for (const listener of this.stateListeners) listener(this.machine);
-        return this.setBlocked("machine_stopped");
-      }
-      // Sin licencia, o la máquina desconectada: tampoco se pide otro ticket en bucle (cada 10 s). La flota
-      // reabre la sesión con «Reintentar» o cuando `/v1/machines` vuelve a ver la máquina `online`.
-      if (code === "license_required") {
-        this.boundedRetries = 0;
-        return this.setBlocked("license_required");
-      }
-      if (code === "machine_unreachable" || code === "not_remotely_startable" || err?.kind === "blocked") {
-        this.boundedRetries = 0;
-        this.machine = "offline";
-        for (const listener of this.stateListeners) listener(this.machine);
-        return this.setBlocked("machine_unreachable");
+      if (err?.kind !== "retry") {
+        // VM apagada: no se reintenta en bucle. Queda detenida hasta que una acción la encienda y llame a `retry()`.
+        if (code === "machine_stopped") {
+          this.boundedRetries = 0;
+          this.machine = "stopped";
+          for (const listener of this.stateListeners) listener(this.machine);
+          return this.setBlocked("machine_stopped");
+        }
+        // Sin licencia, o la máquina desconectada: tampoco se pide otro ticket en bucle (cada 10 s). La flota
+        // reabre la sesión con «Reintentar» o cuando `/v1/machines` vuelve a ver la máquina `online`.
+        if (code === "license_required") {
+          this.boundedRetries = 0;
+          return this.setBlocked("license_required");
+        }
+        if (code === "machine_unreachable" || code === "not_remotely_startable" || err?.kind === "blocked") {
+          this.boundedRetries = 0;
+          this.machine = "offline";
+          for (const listener of this.stateListeners) listener(this.machine);
+          return this.setBlocked("machine_unreachable");
+        }
       }
       const retryAfterMs = typeof err?.retryAfterMs === "number" && Number.isFinite(err.retryAfterMs) && err.retryAfterMs > 0 ? err.retryAfterMs : undefined;
       const maxRetries = typeof err?.maxRetries === "number" && Number.isFinite(err.maxRetries) && err.maxRetries >= 0 ? err.maxRetries : undefined;

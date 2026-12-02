@@ -96,7 +96,8 @@ export function mountWindow(base: Base, mounted: Mounted) {
       if (answer.kind === "unauthorized") void refresh();
       if (answer.kind === "ok") { void refresh(); return { ok: true, admission: answer.value }; }
       const failure = classifyTicketAdmissionFailure(answer);
-      return failure.kind === "blocked" && failure.code !== "machine_stopped" ? "not_startable" : false;
+      if (failure.kind === "blocked" && failure.code !== "machine_stopped") autoWaker.markUnstartable(id, context);
+      return answer.kind === "error" && answer.code === "not_remotely_startable" ? "not_startable" : false;
     },
     onChange: (id, context) => {
       notifyMachines();
