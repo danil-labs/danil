@@ -8,6 +8,13 @@ const WHATSAPP_PATH =
 const MESSENGER_PATH =
   "M12 2C6.477 2 2 6.145 2 11.259c0 2.913 1.454 5.512 3.726 7.21V22l3.405-1.869c.909.252 1.873.388 2.869.388 5.523 0 10-4.145 10-9.26S17.523 2 12 2zm.993 12.469-2.547-2.717-4.97 2.717 5.467-5.803 2.609 2.717 4.908-2.717-5.467 5.803z";
 
+export function channelBadgeClass(type: MessagingChannelType): string {
+  if (type === "instagram") return "bg-pink-500/15 text-pink-600 dark:text-pink-400 border-pink-500/25";
+  if (type === "messenger") return "bg-info/15 text-info-strong border-info/25";
+  if (type === "web") return "bg-neutral-200 text-neutral-700 border-border";
+  return "bg-success/15 text-success-strong border-success/25";
+}
+
 export function MessagingChannelIcon(props: {
   type: MessagingChannelType;
   size?: number;
