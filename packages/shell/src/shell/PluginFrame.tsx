@@ -12,6 +12,7 @@ import { VISUAL_THEME_TOKENS, type VisualTheme } from "../../../ui/src/lib/chat/
 import { t } from "../../../ui/src/lib/i18n";
 import { isSafeExternalUrl, originOf } from "../../../ui/src/lib/url";
 import { Spinner } from "../../../ui/src/Spinner";
+import { createSentTracker } from "./plugin-frame-sent";
 import { buildPluginUrl } from "./inbox-plugin";
 
 const PLUGIN_SANDBOX =
@@ -49,10 +50,11 @@ export default function PluginFrame(props: {
   const initialSrc = untrack(() => buildPluginUrl(props.url, props.navigation));
   let pendingRequests = new AbortController();
 
-  const postToFrame = (payload: unknown) => {
+  const postToFrame = (payload: unknown): boolean => {
     const origin = targetOrigin();
-    if (!origin || !frame?.contentWindow) return;
+    if (!origin || !frame?.contentWindow) return false;
     frame.contentWindow.postMessage(payload, origin);
+    return true;
   };
 
   const readTheme = (): VisualTheme => {
@@ -68,26 +70,29 @@ export default function PluginFrame(props: {
     };
   };
 
+  const sent = createSentTracker();
   const sendNavigation = () => {
     if (!props.navigation) return;
-    postToFrame({
+    const message = {
       type: "danil:navigate",
       module: props.navigation.module ?? null,
       agentId: props.navigation.agentId ?? null,
       hideAgentList: Boolean(props.navigation.hideAgentList),
-    });
+    };
+    sent.sendIfChanged("navigation", message, () => postToFrame(message));
   };
 
   const sendContext = () => {
     const theme = readTheme();
-    postToFrame({
+    const message = {
       type: "danil:context",
       mode: "proxy",
       orgId: props.orgId ?? null,
       workspaceId: props.workspaceId ?? null,
       theme: theme.mode,
       navigation: props.navigation ?? null,
-    });
+    };
+    sent.sendIfChanged("context", message, () => postToFrame(message));
   };
 
   const syncTheme = () => {
@@ -186,6 +191,7 @@ export default function PluginFrame(props: {
       if (!msg || typeof msg !== "object") return;
 
       if (msg.type === "danil:ready") {
+        sent.onReady();
         setLoaded(true);
         setReady(true);
         sendContext();
@@ -195,6 +201,7 @@ export default function PluginFrame(props: {
       }
 
       if (msg.method === "ui/initialize") {
+        sent.onReady();
         setLoaded(true);
         setReady(true);
         if (msg.id !== undefined) {
@@ -289,6 +296,7 @@ export default function PluginFrame(props: {
         referrerPolicy="no-referrer"
         class="block h-full w-full flex-1 border-0 bg-surface"
         onLoad={() => {
+          sent.onLoad();
           setLoaded(true);
           sendContext();
           sendNavigation();

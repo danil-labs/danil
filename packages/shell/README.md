@@ -43,3 +43,7 @@ Exporta desde `src/shell/index.ts`:
 - Fase 2.4: mover componentes de riel a `features/workspaces` (`OrganizationStack`, `AddWorkspaceMenu`, etc.) y componentes de cuenta a `features/account`.
 - Fase 2.5: refactorizar `src/app/App.tsx` para que exclusivamente componga mediante slots y reduzca sus líneas de 7.775 a menos de 300.
 - Fuente y detalle: [INVENTORY.md](./INVENTORY.md).
+
+`src/shell/dock-refresh.ts` (clave de relectura de `list_agents` por carpeta: el reloj de 10 s solo toca
+la activa) y `src/shell/plugin-frame-sent.ts` (`PluginFrame` no reenvía `context` / `navigation`
+idénticos al mismo documento del iframe) apoyan a `sidebar-dock.ts` y `PluginFrame.tsx`.

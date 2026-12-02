@@ -36,3 +36,7 @@ Exporta desde `src/index.ts`:
 
 Los módulos `model/activityNarration.ts` y `activityPresentation.ts` adaptan los
 tipos de esta feature al núcleo puro compartido de `packages/ui/src/lib/chat`.
+
+`src/queries/resync-policy.ts` reúne las reglas del respaldo de `resync.ts`: cuándo los turnos vivos
+se reconcilian por eventos (`light_state_v1` en todas las máquinas conectadas), el sondeo solo con la
+pestaña visible y el cooldown de 30 s de `focus` / `visibilitychange`.
