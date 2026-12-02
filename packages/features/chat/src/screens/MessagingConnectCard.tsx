@@ -1,7 +1,5 @@
 import Check from "lucide-solid/icons/check";
 import Copy from "lucide-solid/icons/copy";
-import Globe from "lucide-solid/icons/globe";
-import MessageCircle from "lucide-solid/icons/message-circle";
 import RefreshCw from "lucide-solid/icons/refresh-cw";
 import { createSignal, For, onCleanup, onMount, Show } from "solid-js";
 import { openExternalTarget } from "../../../../host/src/file-preview";
@@ -10,12 +8,14 @@ import { Input } from "../../../../ui/src/Input";
 import { Spinner } from "../../../../ui/src/Spinner";
 import { t } from "../../../../ui/src/lib/i18n";
 import { cn } from "../../../../ui/src/lib/utils";
+import { MessagingChannelIcon } from "../components/MessagingChannelIcon";
 import {
   ALLOWED_MESSAGING_ORIGINS,
   classifyConnectProblem,
   deriveInitialConnectPhase,
   isSafeConnectUrl,
   parseAllowedOriginsInput,
+  parseChannelConnectedMessage,
   parseConnectSessionPayload,
   type ConnectCardPhase,
   type MessagingChannelType,
@@ -39,7 +39,7 @@ function channelLabel(type: MessagingChannelType): string {
 }
 
 function channelBadgeClass(type: MessagingChannelType): string {
-  if (type === "instagram") return "bg-primary/15 text-primary border-primary/25";
+  if (type === "instagram") return "bg-pink-500/15 text-pink-600 dark:text-pink-400 border-pink-500/25";
   if (type === "messenger") return "bg-info/15 text-info-strong border-info/25";
   if (type === "web") return "bg-neutral-200 text-neutral-700 border-border";
   return "bg-success/15 text-success-strong border-success/25";
@@ -228,12 +228,12 @@ export default function MessagingConnectCard(props: {
       const msg = event.data;
       if (!msg || typeof msg !== "object") return;
 
-      if (msg.type === "danil:channel-connected" || msg.method === "ui/notifications/channel-connected") {
-        const params = (msg.params && typeof msg.params === "object" ? msg.params : msg) as Record<string, unknown>;
-        if (initial.id && (typeof params.session_id !== "string" || params.session_id !== initial.id)) return;
+      const connected = parseChannelConnectedMessage(msg);
+      if (connected) {
+        if (initial.id && connected.sessionId !== initial.id) return;
         if (!initial.id && phase() !== "waiting" && !(popup && event.source === popup)) return;
         stopPolling();
-        if (typeof params.channel_name === "string") setChannelName(params.channel_name);
+        if (connected.channelName) setChannelName(connected.channelName);
         setErrorText(null);
         setPhase("connected");
         return;
@@ -281,9 +281,7 @@ export default function MessagingConnectCard(props: {
             channelBadgeClass(initial.channelType),
           )}
         >
-          <Show when={initial.channelType === "web"} fallback={<MessageCircle size={18} />}>
-            <Globe size={18} />
-          </Show>
+          <MessagingChannelIcon type={initial.channelType} size={18} />
         </span>
         <div class="min-w-0 flex-1">
           <p class="m-0 text-sm font-semibold text-neutral-950">
