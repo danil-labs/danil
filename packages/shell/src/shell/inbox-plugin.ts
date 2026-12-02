@@ -3,7 +3,7 @@ import type { PluginNavigation } from "../../../ui/src/lib/activeView";
 
 /** The Inbox is the messaging plugin: the rail's Inbox, Inventory, and Inbox Agents open it inside the shared `<iframe>`. */
 export const INBOX_PLUGIN_ID = "messaging";
-export type MessagingModule = "inbox" | "inventory" | "agents";
+export type MessagingModule = "inbox" | "inventory" | "campaigns" | "agents";
 
 const DEFAULT_INBOX_URL = "https://messaging.danil.ai";
 const ALLOWED_INBOX_ORIGINS = new Set([
@@ -53,6 +53,14 @@ export const inventoryPlugin = () => ({
   title: t("shell.sidebar.inventory"),
   url: INBOX_URL,
   navigation: { module: "inventory", hideAgentList: true } satisfies PluginNavigation,
+});
+
+/** Opens the messaging plugin directly on Campaigns (and Templates). */
+export const campaignsPlugin = () => ({
+  pluginId: INBOX_PLUGIN_ID,
+  title: t("shell.sidebar.campaigns"),
+  url: INBOX_URL,
+  navigation: { module: "campaigns", hideAgentList: true } satisfies PluginNavigation,
 });
 
 /** Opens Danil Agents directly on a specific messaging agent detail (without internal sidebar list). */

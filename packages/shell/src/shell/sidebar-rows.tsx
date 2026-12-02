@@ -105,6 +105,8 @@ export type SidebarProps = {
   onShowInbox?: () => void;
   inventoryActive?: boolean;
   onShowInventory?: () => void;
+  campaignsActive?: boolean;
+  onShowCampaigns?: () => void;
   selectedInboxAgentId?: string | null;
   onOpenInboxAgent?: (agentId: string, name: string) => void;
   workspaceProjects?: WorkspaceProjectItem[];

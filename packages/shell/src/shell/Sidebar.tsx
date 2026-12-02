@@ -296,6 +296,8 @@ export default function Sidebar(props: SidebarProps) {
                 onShowInbox={() => props.onShowInbox?.()}
                 inventoryActive={Boolean(props.inventoryActive)}
                 onShowInventory={() => props.onShowInventory?.()}
+                campaignsActive={Boolean(props.campaignsActive)}
+                onShowCampaigns={() => props.onShowCampaigns?.()}
                 botsProps={botsProps}
                 agentSearchOpen={agentSearchOpen}
                 setAgentSearchOpen={setAgentSearchOpen}

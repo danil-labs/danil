@@ -245,7 +245,7 @@ test("expanded left rail removes TitleBar, keeps exact hierarchy, and wires scro
     assert.doesNotMatch(organizer.textContent ?? "", /Mensajería/, "no duplicate Mensajería in organizer");
     assert.deepEqual(
       [...organizer.querySelectorAll("[data-rail-organizer-item]")].map((el) => el.getAttribute("data-rail-organizer-item")),
-      ["inbox", "inventory", "agents", "projects", "tasks"],
+      ["inbox", "inventory", "campaigns", "agents", "projects", "tasks"],
     );
     organizer.querySelector('[data-rail-organizer-toggle="projects"]')?.click();
     await sleep(60);
@@ -253,12 +253,12 @@ test("expanded left rail removes TitleBar, keeps exact hierarchy, and wires scro
     organizer.querySelector('[data-rail-organizer-up="agents"]')?.click();
     await sleep(60);
     const sectionOrder = [...doc.querySelectorAll("[data-rail-section]")].map((el) => el.getAttribute("data-rail-section"));
-    assert.deepEqual(sectionOrder, ["inbox", "agents", "inventory", "tasks"], "reordering updates the rail order");
+    assert.deepEqual(sectionOrder, ["inbox", "inventory", "agents", "campaigns", "tasks"], "reordering updates the rail order");
     organizer.querySelector("[data-rail-organizer-reset]")?.click();
     await sleep(60);
     assert.deepEqual(
       [...doc.querySelectorAll("[data-rail-section]")].map((el) => el.getAttribute("data-rail-section")),
-      ["inbox", "inventory", "agents", "projects", "tasks"],
+      ["inbox", "inventory", "campaigns", "agents", "projects", "tasks"],
       "Reset restores default rail order and visibility",
     );
     personalizeBtn.click();

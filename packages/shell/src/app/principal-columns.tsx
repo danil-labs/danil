@@ -33,7 +33,7 @@ import { createFreeRouterConsent } from "./chatSlots";
 import { MachinesLicense, Onboarding } from "./lazy-screens";
 import { Show, Suspense, createEffect, type Accessor, type JSX, type Setter } from "solid-js";
 import type { CreateWorkspaceProjectInput, WorkspaceProject } from "../../../platform-client/src/workspace-projects";
-import { INBOX_PLUGIN_ID, inboxAgentPlugin, inboxPlugin, inventoryPlugin } from "../shell/inbox-plugin";
+import { INBOX_PLUGIN_ID, campaignsPlugin, inboxAgentPlugin, inboxPlugin, inventoryPlugin } from "../shell/inbox-plugin";
 
 
 /** Lo que el bloque usaba del cuerpo de App. */
@@ -253,6 +253,8 @@ export function createColumnasDePrincipal(deps: ColumnasDePrincipalDeps) {
               inboxActive={
                 activeView.activePluginId() === INBOX_PLUGIN_ID &&
                 activeView.activePluginNavigation()?.module !== "inventory" &&
+                activeView.activePluginNavigation()?.module !== "campaigns" &&
+                activeView.activePluginNavigation()?.module !== "templates" &&
                 activeView.activePluginNavigation()?.module !== "agents"
               }
               inboxUnread={attention.of(workspaceActivo()).length}
@@ -262,6 +264,12 @@ export function createColumnasDePrincipal(deps: ColumnasDePrincipalDeps) {
                 activeView.activePluginNavigation()?.module === "inventory"
               }
               onShowInventory={() => activeView.openPlugin(inventoryPlugin())}
+              campaignsActive={
+                activeView.activePluginId() === INBOX_PLUGIN_ID &&
+                (activeView.activePluginNavigation()?.module === "campaigns" ||
+                  activeView.activePluginNavigation()?.module === "templates")
+              }
+              onShowCampaigns={() => activeView.openPlugin(campaignsPlugin())}
               selectedInboxAgentId={
                 activeView.activePluginId() === INBOX_PLUGIN_ID &&
                 activeView.activePluginNavigation()?.module === "agents"

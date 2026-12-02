@@ -1,4 +1,5 @@
 import Inbox from "lucide-solid/icons/inbox";
+import Megaphone from "lucide-solid/icons/megaphone";
 import Package from "lucide-solid/icons/package";
 import Plus from "lucide-solid/icons/plus";
 import Search from "lucide-solid/icons/search";
@@ -37,6 +38,8 @@ export function SidebarSections(props: {
   onShowInbox: () => void;
   inventoryActive: boolean;
   onShowInventory: () => void;
+  campaignsActive: boolean;
+  onShowCampaigns: () => void;
   botsProps: AgentDockProps;
   agentSearchOpen: Accessor<boolean>;
   setAgentSearchOpen: Setter<boolean>;
@@ -115,6 +118,26 @@ export function SidebarSections(props: {
                     >
                       <Package size={15} aria-hidden="true" />
                       <span>{t("shell.sidebar.inventory")}</span>
+                    </SidebarMenuButton>
+                  </SidebarMenuItem>
+                </SidebarMenu>
+              </div>
+            </Match>
+
+            <Match when={section().id === CORE_RAIL_SECTION_IDS.CAMPAIGNS}>
+              <div class="shrink-0 px-2" data-rail-section={section().id}>
+                <SidebarMenu>
+                  <SidebarMenuItem>
+                    <SidebarMenuButton
+                      data-sidebar-campaigns=""
+                      isActive={props.campaignsActive}
+                      selectionMark={false}
+                      class="font-medium text-neutral-700 hover:text-neutral-950"
+                      aria-current={props.campaignsActive ? "page" : undefined}
+                      onClick={() => props.onShowCampaigns()}
+                    >
+                      <Megaphone size={15} aria-hidden="true" />
+                      <span>{t("shell.sidebar.campaigns")}</span>
                     </SidebarMenuButton>
                   </SidebarMenuItem>
                 </SidebarMenu>
