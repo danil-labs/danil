@@ -237,6 +237,21 @@ export function edgeControlPlane(deployment: EdgeDeployment, options: EdgeOption
         return null;
       }
     },
+    /** Archiva un Proyecto en el borde (`DELETE /v1/workspaces/:id/projects/:projectId`); `false` si falla. */
+    async archiveWorkspaceProject(accountWorkspaceId: string, projectId: string): Promise<boolean> {
+      const path = workspaceProjectPath(accountWorkspaceId, projectId);
+      if (!path) return false;
+      try {
+        const key = globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random()}`;
+        await scoped.mutation(path, {
+          method: "DELETE",
+          headers: { "Idempotency-Key": key },
+        });
+        return true;
+      } catch {
+        return false;
+      }
+    },
     /**
      * Las rutas de subida de archivos de tareas (`/v1/workspaces/{id}/uploads…`) con el contexto
      * del teléfono y `X-Danil-Workspace` igual al id de la ruta. Contesta el status tal cual,

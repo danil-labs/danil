@@ -5,6 +5,38 @@ import type { Msg } from "../screens/Chat.tsx";
 export const idsDeTurnos = (turns: readonly Turn[]) => new Set(turns.flatMap(turn => turn.id ? [turn.id] : []));
 
 type Loaded = { turns: Session["turns"]; start: number; total: number };
+
+const isUserBoundary = (turn: Turn, liveUsers: ReadonlySet<string>) =>
+  turn.role === "user" && !turn.permission && !turn.shell && !(turn.id && liveUsers.has(turn.id));
+
+function deferralStart(turns: readonly Turn[], known: ReadonlySet<string>, live: readonly Msg[]): number {
+  const liveUsers = new Set(live.flatMap(row => row.role === "user" && row.turno ? [row.turno] : []));
+  let lastKnown = -1;
+  if (known.size > 0) {
+    for (let i = turns.length - 1; i >= 0; i--) {
+      const turnId = turns[i].id;
+      if (turnId && known.has(turnId)) { lastKnown = i; break; }
+    }
+  }
+  if (lastKnown === -1) {
+    // Cold load (or disjoint page): every agent turn before the latest persisted
+    // user prompt belongs to an earlier completed turn and must paint immediately.
+    for (let i = turns.length - 1; i >= 0; i--) {
+      if (isUserBoundary(turns[i], liveUsers)) return i;
+    }
+    return -1;
+  }
+  let lastAgent = -1;
+  for (let i = turns.length - 1; i > lastKnown; i--) {
+    if (turns[i].role === "agent" && turns[i].id) { lastAgent = i; break; }
+  }
+  let lastUserBeforeLastAgent = -1;
+  for (let i = lastAgent - 1; i > lastKnown; i--) {
+    if (isUserBoundary(turns[i], liveUsers)) { lastUserBeforeLastAgent = i; break; }
+  }
+  return Math.max(lastKnown, lastUserBeforeLastAgent);
+}
+
 /** A new durable assistant segment cannot replace live rows until its marker binds their IDs. */
 export function createAssistantHistory(scope: { workspace: () => string | null; generation: () => number }) {
   const pending = new Map<string, ReadonlySet<string>>();
@@ -18,8 +50,13 @@ export function createAssistantHistory(scope: { workspace: () => string | null; 
     const known = represented(base);
     if (clear) { replaying.delete(key(id)); baselines.delete(key(id)); }
     const unbound = live.some(row => !row.turno && !row.tramo && (row.role === "agent" || row.meta === "usó"));
-    const hidden = new Set(!clear && unbound ? loaded.turns.flatMap(turn =>
-      turn.role === "agent" && turn.id && !known.has(turn.id) ? [turn.id] : []) : []);
+    const start = !clear && unbound ? deferralStart(loaded.turns, known, live) : loaded.turns.length;
+    const hidden = new Set(
+      !clear && unbound
+        ? loaded.turns.slice(start + 1).flatMap(turn =>
+            turn.role === "agent" && turn.id && !known.has(turn.id) ? [turn.id] : [])
+        : [],
+    );
     if (hidden.size) pending.set(key(id), hidden); else pending.delete(key(id));
   }
   function paint(id: string, loaded: Loaded) {

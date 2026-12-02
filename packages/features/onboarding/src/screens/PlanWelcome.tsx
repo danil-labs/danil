@@ -1,41 +1,37 @@
-import Check from "lucide-solid/icons/check";
 import { createSignal, Match, onCleanup, onMount, Show, Switch } from "solid-js";
 import { t } from "../../../../ui/src/lib/i18n";
 import { Button } from "../../../../ui/src/Button";
 import { Input } from "../../../../ui/src/Input";
 import { Spinner } from "../../../../ui/src/Spinner";
 import { BillingCard, Eyebrow, INK, SECONDARY } from "../../../../session/src/BillingPageView";
-import { workspaceCreationNotYet } from "../../../../platform-client/src/plan-onboarding.ts";
-import { createFirstWorkspace, nameOrganization, organizationWorkspaces, type PlanWelcomeApi } from "../queries/plan-welcome";
+import { cleanName, NAME_MAX, organizationPlan, validName, type WelcomeFailure } from "../model/plan-welcome";
+import { classifyWelcomeFailure, createFirstWorkspace, hasWorkspace, nameOrganization, type PlanWelcomeApi, untilPropagated } from "../queries/plan-welcome";
 
-/** Cómo va la máquina de la organización: se está creando, ya está, o tarda más de lo esperado (nunca «No disponible»). */
-export type PlanMachine = "creating" | "ready" | "slow";
+type Step = "loading" | "name" | "workspace" | "creating" | "done" | "failed";
 
-type Step = "name" | "checking" | "workspace" | "ai" | "github" | "creating" | "done";
-
-const NAME_MAX = 80;
-const validName = (value: string) => {
-  const name = value.normalize("NFC").trim();
-  return name.length > 0 && [...name].length <= NAME_MAX && !/[\u0000-\u001f\u007f-\u009f<>]/u.test(name);
+/** La frase de cada fallo; un transitorio que llega aquí ya agotó sus reintentos silenciosos. */
+const FAILURE_TEXT: Record<WelcomeFailure, string> = {
+  transient: "web.plan_welcome.workspace_failed",
+  persistent: "web.plan_welcome.workspace_failed",
+  not_yet: "web.plan_welcome.workspace_soon",
+  workspace_limit: "web.plan_welcome.workspace_limit",
+  admin_required: "web.plan_welcome.workspace_admin",
 };
-/** Identity (`POST /v1/identity/organizations/{org}/name`, `normalizeReservationName`): NFC, trim, 1 a 80 caracteres. */
-const orgNameOf = (value: string) => value.normalize("NFC").trim();
-const validOrgName = validName;
 
 /**
- * Lo que ve la persona al volver del pago (regla 6 y 7 de Alejandro, 2026-11-30):
- * «Bienvenido a tu cuenta Team/Pro» y, en orden, solo lo que falta:
- * 1. Team: «¿Cómo se llama tu organización?» (se compró con un nombre provisional).
- * 2. Si la organización no tiene workspace: «Crea tu primer workspace» (nombre → cuenta de IA o después →
- *    GitHub o después → crear, con su carga).
- * 3. «Vamos a echar un vistazo», que abre la app (y su tour de bienvenida).
- * La máquina se muestra con una carga digna mientras se crea; un error o una espera larga no detienen el alta.
+ * La bienvenida después de pagar, o al retomarla desde `/` (F1, F7 y F8 del onboarding web acordado con Mauricio,
+ * 2026-12-01). Solo lo que falta, en dos pasos como mucho, y directo a la app:
+ * 1. Team o Business (Business es una edición de Team): «¿Cómo se llama tu organización?» si sigue provisional.
+ *    Pro conserva su organización personal y se lo salta.
+ * 2. «Crea tu primer workspace» si la organización no tiene ninguno.
+ * No pide GitHub ni cuentas de IA (se conectan después desde la app). Las esperas usan una carga neutra, sin hablar de
+ * máquinas ni de preparar el entorno; la propagación transitoria se reintenta sola y un fallo que persiste ofrece
+ * «Reintentar», que vuelve a leer antes de escribir para no crear dos veces.
  */
 export default function PlanWelcome(props: {
   plan?: string;
   organizationId: string;
   needsName: boolean;
-  machine: PlanMachine;
   api: PlanWelcomeApi;
   app: string;
   desk: boolean;
@@ -44,61 +40,78 @@ export default function PlanWelcome(props: {
 }) {
   const lifetime = new AbortController();
   onCleanup(() => lifetime.abort());
-  const [step, setStep] = createSignal<Step>(props.needsName ? "name" : "checking");
+  const [step, setStep] = createSignal<Step>(props.needsName ? "name" : "loading");
   const [orgName, setOrgName] = createSignal("");
   const [workspaceName, setWorkspaceName] = createSignal(t("onboarding.manual.default_name"));
-  const [connectAi, setConnectAi] = createSignal(false);
-  const [connectGithub, setConnectGithub] = createSignal(false);
   const [busy, setBusy] = createSignal(false);
-  const [failure, setFailure] = createSignal("");
-  const team = () => props.plan === "team" || props.plan === "business" || props.plan === "enterprise";
+  const [failure, setFailure] = createSignal<WelcomeFailure | null>(null);
+  const [nameFailed, setNameFailed] = createSignal(false);
+  /** Lo que «Reintentar» vuelve a correr desde `failed`, y si lo que falló fue leer la cuenta o crear el workspace. */
+  let again: () => void = () => void check();
+  const [reading, setReading] = createSignal(false);
+  const team = () => organizationPlan(props.plan);
+  const total = () => (props.needsName ? 2 : 1);
+  const alive = () => !lifetime.signal.aborted;
 
-  async function checkWorkspaces() {
-    setFailure("");
-    setStep("checking");
-    const list = await organizationWorkspaces(props.api).catch(() => null);
-    if (lifetime.signal.aborted) return;
-    // Sin lista (la máquina todavía no existe, o la ruta no responde) se ofrece crearlo: `POST` es idempotente.
-    setStep(list?.some(item => !item.org || item.org === props.organizationId) ? "done" : "workspace");
+  function fail(error: unknown, retry: () => void, read: boolean) {
+    if (!alive()) return;
+    setReading(read);
+    const kind = classifyWelcomeFailure(error);
+    setFailure(kind);
+    again = retry;
+    setStep(kind === "not_yet" ? "done" : "failed");
   }
-  onMount(() => { if (!props.needsName) void checkWorkspaces(); });
+
+  async function check() {
+    setFailure(null);
+    setStep("loading");
+    try {
+      // Sin lista (la ruta no responde o la membresía aún no llega) se ofrece crearlo: `POST` es idempotente.
+      const exists = await untilPropagated(() => hasWorkspace(props.api, props.organizationId), lifetime.signal);
+      if (alive()) exists ? finish() : setStep("workspace");
+    } catch (error) { fail(error, () => void check(), true); }
+  }
+  onMount(() => { if (!props.needsName) void check(); });
 
   async function saveName() {
-    const name = orgNameOf(orgName());
-    if (busy() || !validOrgName(name)) return;
-    setBusy(true); setFailure("");
+    const name = cleanName(orgName());
+    if (busy() || !validName(name)) return;
+    setBusy(true); setNameFailed(false);
     try {
-      if (await nameOrganization(props.api, props.organizationId, name)) props.onNamed?.(name);
-      if (!lifetime.signal.aborted) void checkWorkspaces();
-    } catch { if (!lifetime.signal.aborted) setFailure("web.plan_welcome.name_failed"); }
-    finally { if (!lifetime.signal.aborted) setBusy(false); }
+      if (await untilPropagated(() => nameOrganization(props.api, props.organizationId, name), lifetime.signal)) props.onNamed?.(name);
+      if (alive()) void check();
+    } catch { if (alive()) setNameFailed(true); }
+    finally { if (alive()) setBusy(false); }
   }
 
   async function create() {
-    const name = workspaceName().normalize("NFC").trim();
+    const name = cleanName(workspaceName());
     if (busy() || !validName(name)) return;
-    setBusy(true); setFailure(""); setStep("creating");
+    setBusy(true); setFailure(null); setStep("creating");
     try {
-      await createFirstWorkspace(props.api, props.organizationId, name);
-      if (!lifetime.signal.aborted) setStep("done");
-    } catch (error) {
-      if (lifetime.signal.aborted) return;
-      // `EdgeRefusal.detail` es el `code` del problem+json.
-      const code = (error as { detail?: unknown; code?: unknown } | null)?.detail ?? (error as { code?: unknown } | null)?.code;
-      if (workspaceCreationNotYet(error)) { setFailure("web.plan_welcome.workspace_soon"); setStep("github"); return; }
-      setFailure(code === "workspace_limit" ? "web.plan_welcome.workspace_limit" : code === "admin_required" ? "web.plan_welcome.workspace_admin" : "web.plan_welcome.workspace_failed");
-      setStep("github");
-    } finally { if (!lifetime.signal.aborted) setBusy(false); }
+      // Un reintento tras un fallo ambiguo (la respuesta se perdió) no crea otro: primero se mira si ya existe.
+      const exists = await untilPropagated(() => hasWorkspace(props.api, props.organizationId), lifetime.signal).catch(() => null);
+      if (!exists) await untilPropagated(() => createFirstWorkspace(props.api, props.organizationId, name), lifetime.signal);
+      if (alive()) finish();
+    } catch (error) { fail(error, () => setStep("workspace"), false); }
+    finally { if (alive()) setBusy(false); }
   }
 
-  const appHref = (settings?: string) => {
-    if (props.desk && !settings) return "terminus-notice://open";
-    const url = new URL(props.app, location.origin);
-    if (settings) url.searchParams.set("settings", settings);
-    return url.href;
-  };
+  const appHref = () => (props.desk ? "terminus-notice://open" : new URL(props.app, location.origin).href);
 
-  const later = (next: () => void) => <Button variant="ghost" class={SECONDARY} disabled={busy()} onClick={next}>{t("web.plan_welcome.later")}</Button>;
+  /** Entra directo a la app; desde Desk se queda la tarjeta para volver (el protocolo no cambia esta pestaña). */
+  function finish() {
+    setStep("done");
+    if (props.desk || failure()) return;
+    props.onLeave?.();
+    location.assign(appHref());
+  }
+
+  const stepLabel = (n: number) => <Show when={total() > 1}><span class="text-ui text-neutral-500">{t("web.plan_welcome.step", { n, total: total() })}</span></Show>;
+  const neutral = (label: string) => <div class="flex items-center gap-2.5 text-ui text-neutral-700" role="status" data-plan-welcome-loading=""><Spinner size={16} /><span>{label}</span></div>;
+  const open = (primary: boolean) => <Button as="a" class={primary ? INK : SECONDARY} variant={primary ? undefined : "secondary"} href={appHref()} onClick={() => props.onLeave?.()} data-plan-welcome-open="">
+    {t(props.desk ? "web.billing_v2.back_to_desk" : "web.plan_welcome.open_app")}
+  </Button>;
 
   return <div class="mx-auto grid w-full max-w-xl gap-8" data-plan-welcome={step()}>
     <header class="grid gap-3">
@@ -106,85 +119,67 @@ export default function PlanWelcome(props: {
       <h1 class="m-0 text-[clamp(28px,3.6vw,40px)] leading-[1.08] font-semibold tracking-[-0.035em] text-neutral-950">
         {t(team() ? "web.plan_welcome.title_team" : "web.plan_welcome.title_pro")}
       </h1>
-      <p class="m-0 text-lead leading-[1.55] text-neutral-700">{t("web.plan_welcome.lead")}</p>
-      <div class="flex items-start gap-2.5 rounded-xl border border-border bg-surface px-4 py-3 text-ui text-neutral-700" role="status" data-plan-welcome-machine={props.machine}>
-        <Show when={props.machine === "ready"} fallback={<Spinner size={16} class="mt-0.5 shrink-0" speed={props.machine === "slow" ? "slow" : undefined} />}>
-          <Check size={16} class="mt-0.5 shrink-0 text-success-strong" aria-hidden="true" />
-        </Show>
-        <span>{t(`web.plan_welcome.machine_${props.machine}`)}</span>
-      </div>
     </header>
 
     <Switch>
+      <Match when={step() === "loading"}>{neutral(t("web.plan_welcome.loading"))}</Match>
       <Match when={step() === "name"}>
-        <BillingCard title={t("web.plan_welcome.name_title")}>
+        <BillingCard title={t("web.plan_welcome.name_title")} aside={stepLabel(1)}>
           <form class="grid gap-4" onSubmit={event => { event.preventDefault(); void saveName(); }}>
             <p class="m-0 text-body text-neutral-700">{t("web.plan_welcome.name_lead")}</p>
             <label class="grid gap-1.5">
               <span class="text-ui font-semibold">{t("web.billing_v2.org_name")}</span>
               <Input value={orgName()} maxLength={NAME_MAX} autocomplete="organization" disabled={busy()} onInput={event => setOrgName(event.currentTarget.value)} data-plan-welcome-org-name="" />
             </label>
-            <Show when={failure()}><p role={failure().endsWith("_soon") ? "status" : "alert"} class={failure().endsWith("_soon") ? "m-0 text-ui text-neutral-700" : "m-0 text-ui text-error-strong"}>{t(failure())}</p></Show>
+            <Show when={nameFailed()}><p role="alert" class="m-0 text-ui text-error-strong">{t("web.plan_welcome.name_failed")}</p></Show>
             <div class="flex flex-wrap gap-2">
-              <Button type="submit" class={INK} disabled={busy() || !validOrgName(orgName())}>{t("web.plan_welcome.continue")}</Button>
-              {later(() => { setFailure(""); void checkWorkspaces(); })}
+              <Button type="submit" class={INK} disabled={busy() || !validName(orgName())}>
+                <Show when={busy()} fallback={t("web.plan_welcome.continue")}><Spinner size={14} /></Show>
+              </Button>
+              <Button variant="ghost" class={SECONDARY} disabled={busy()} onClick={() => { setNameFailed(false); void check(); }}>{t("web.plan_welcome.later")}</Button>
             </div>
           </form>
         </BillingCard>
       </Match>
-      <Match when={step() === "checking"}>
-        <div class="flex items-center gap-2.5 text-ui text-neutral-700" role="status"><Spinner size={16} /><span>{t("web.plan_welcome.checking")}</span></div>
-      </Match>
       <Match when={step() === "workspace"}>
-        <BillingCard title={t("web.plan_welcome.workspace_title")} aside={<span class="text-ui text-neutral-500">{t("web.plan_welcome.step", { n: 1, total: 3 })}</span>}>
-          <form class="grid gap-4" onSubmit={event => { event.preventDefault(); if (validName(workspaceName())) setStep("ai"); }}>
+        <BillingCard title={t("web.plan_welcome.workspace_title")} aside={stepLabel(total())}>
+          <form class="grid gap-4" onSubmit={event => { event.preventDefault(); void create(); }}>
             <p class="m-0 text-body text-neutral-700">{t("web.plan_welcome.workspace_lead")}</p>
             <label class="grid gap-1.5">
               <span class="text-ui font-semibold">{t("onboarding.workspace.name")}</span>
               <Input value={workspaceName()} maxLength={NAME_MAX} onInput={event => setWorkspaceName(event.currentTarget.value)} data-plan-welcome-workspace-name="" />
             </label>
-            <div class="flex flex-wrap gap-2"><Button type="submit" class={INK} disabled={!validName(workspaceName())}>{t("web.plan_welcome.continue")}</Button></div>
+            <div class="flex flex-wrap gap-2">
+              <Button type="submit" class={INK} disabled={busy() || !validName(workspaceName())} data-plan-welcome-create="">{t("web.plan_welcome.enter")}</Button>
+            </div>
           </form>
         </BillingCard>
       </Match>
-      <Match when={step() === "ai"}>
-        <BillingCard title={t("web.plan_welcome.ai_title")} aside={<span class="text-ui text-neutral-500">{t("web.plan_welcome.step", { n: 2, total: 3 })}</span>}>
-          <p class="m-0 text-body text-neutral-700">{t("web.plan_welcome.ai_lead")}</p>
+      <Match when={step() === "creating"}>{neutral(t("web.plan_welcome.entering"))}</Match>
+      <Match when={step() === "failed"}>
+        <BillingCard title={t("web.plan_welcome.failed_title")}>
+          <p role="alert" class="m-0 text-body text-neutral-700" data-plan-welcome-failure={failure() ?? ""}>{t(reading() && (failure() === "transient" || failure() === "persistent") ? "web.plan_welcome.check_failed" : FAILURE_TEXT[failure() ?? "persistent"])}</p>
           <div class="flex flex-wrap gap-2">
-            <Button class={INK} onClick={() => { setConnectAi(true); setStep("github"); }} data-plan-welcome-ai="connect">{t("web.plan_welcome.ai_connect")}</Button>
-            {later(() => { setConnectAi(false); setStep("github"); })}
+            <Show when={failure() === "transient" || failure() === "persistent"}>
+              <Button class={INK} onClick={() => again()} data-plan-welcome-retry="">{t("web.plan_welcome.retry")}</Button>
+            </Show>
+            {open(failure() !== "transient" && failure() !== "persistent")}
           </div>
-        </BillingCard>
-      </Match>
-      <Match when={step() === "github"}>
-        <BillingCard title={t("web.plan_welcome.github_title")} aside={<span class="text-ui text-neutral-500">{t("web.plan_welcome.step", { n: 3, total: 3 })}</span>}>
-          <p class="m-0 text-body text-neutral-700">{t("web.plan_welcome.github_lead")}</p>
-          <Show when={failure()}>
-            <p role={failure().endsWith("_soon") ? "status" : "alert"} class={failure().endsWith("_soon") ? "m-0 text-ui text-neutral-700" : "m-0 text-ui text-error-strong"}>{t(failure())}</p>
-            {/* Sin poder crearlo aquí (p. ej. el borde aún no lo permite desde la web), la persona sigue en la app. */}
-            <div class="flex"><Button as="a" variant="secondary" class={SECONDARY} href={appHref()} onClick={() => props.onLeave?.()} data-plan-welcome-open="">{t("web.plan_welcome.open_app")}</Button></div>
-          </Show>
-          <div class="flex flex-wrap gap-2">
-            <Button class={INK} disabled={busy()} onClick={() => { setConnectGithub(true); void create(); }} data-plan-welcome-github="connect">{t("web.plan_welcome.github_connect")}</Button>
-            {later(() => { setConnectGithub(false); void create(); })}
-          </div>
-        </BillingCard>
-      </Match>
-      <Match when={step() === "creating"}>
-        <BillingCard title={t("web.plan_welcome.creating_title")}>
-          <div class="flex items-center gap-2.5 text-body text-neutral-700" role="status"><Spinner size={18} /><span>{t("web.plan_welcome.creating", { name: workspaceName().trim() })}</span></div>
         </BillingCard>
       </Match>
       <Match when={step() === "done"}>
-        <BillingCard title={t("web.plan_welcome.done_title")}>
-          <p class="m-0 text-body text-neutral-700">{t("web.plan_welcome.done_lead")}</p>
-          <div class="flex flex-wrap gap-2">
-            <Button as="a" class={INK} href={appHref()} onClick={() => props.onLeave?.()} data-plan-welcome-open="">{t("web.plan_welcome.look_around")}</Button>
-            <Show when={connectAi()}><Button as="a" variant="secondary" class={SECONDARY} href={appHref("proveedores-ia")} onClick={() => props.onLeave?.()}>{t("web.plan_welcome.ai_connect")}</Button></Show>
-            <Show when={connectGithub()}><Button as="a" variant="secondary" class={SECONDARY} href={appHref("fuentes")} onClick={() => props.onLeave?.()}>{t("web.plan_welcome.github_connect")}</Button></Show>
-          </div>
-          <Show when={props.desk}><p class="m-0 text-ui text-neutral-500">{t("web.billing_v2.desk_fallback")}</p></Show>
-        </BillingCard>
+        <Show when={props.desk || failure()} fallback={neutral(t("web.plan_welcome.entering"))}>
+          <BillingCard title={t("web.plan_welcome.done_title")}>
+            <Show when={failure()} fallback={<p class="m-0 text-body text-neutral-700">{t("web.plan_welcome.done_lead")}</p>}>
+              {kind => <p role="status" class="m-0 text-body text-neutral-700">{t(FAILURE_TEXT[kind()])}</p>}
+            </Show>
+            <div class="flex flex-wrap gap-2">
+              {open(true)}
+              <Show when={props.desk}><Button as="a" variant="ghost" class={SECONDARY} href={new URL(props.app, location.origin).href} onClick={() => props.onLeave?.()}>{t("web.plan_welcome.open_app")}</Button></Show>
+            </div>
+            <Show when={props.desk}><p class="m-0 text-ui text-neutral-500">{t("web.billing_v2.desk_fallback")}</p></Show>
+          </BillingCard>
+        </Show>
       </Match>
     </Switch>
   </div>;

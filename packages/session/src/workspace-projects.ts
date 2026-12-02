@@ -126,6 +126,22 @@ export function webEdgeWorkspaceProjects(
         return null;
       }
     },
+    async archive(workspace, projectId, context) {
+      const target = await resolveAccountId(workspace, context);
+      if (!target || !projectId.trim()) return false;
+      try {
+        await transport.mutation(
+          `workspaces/${target.accountId}/projects/${encodeURIComponent(projectId.trim())}`,
+          {
+            method: "DELETE",
+            headers: { "X-Danil-Session": target.ctx },
+          },
+        );
+        return true;
+      } catch {
+        return false;
+      }
+    },
     async assignTask(workspace, taskRef, projectId, context) {
       const target = await resolveAccountId(workspace, context);
       if (!target || !taskRef) return false;
@@ -248,6 +264,20 @@ export function deskEdgeWorkspaceProjects(
         return parseWorkspaceProject(reply.body);
       } catch {
         return null;
+      }
+    },
+    async archive(workspace, projectId, context) {
+      const target = await resolveAccountId(workspace, context);
+      if (!target || !projectId.trim()) return false;
+      try {
+        const reply = await send(
+          target.ctx,
+          "DELETE",
+          `/v1/workspaces/${target.accountId}/projects/${encodeURIComponent(projectId.trim())}`,
+        );
+        return reply.status >= 200 && reply.status < 300;
+      } catch {
+        return false;
       }
     },
     async assignTask(workspace, taskRef, projectId, context) {

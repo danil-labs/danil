@@ -6,7 +6,7 @@ import { webRedeemPromo } from "./group-promo.ts";
 import { listWorkspaces, workspaceId } from "./platform-workspaces.ts";
 import { platformFetch } from "../../platform-client/src/client.ts";
 
-const profile = z.object({ id: z.string().startsWith("user_"), name: z.string(), email: z.unknown().optional(), workspace: workspaceId.nullable(), organizations: z.array(z.object({ id: z.string(), name: z.string(), type: z.string().nullish() })), active_organization_id: z.string().min(1).nullish() });
+const profile = z.object({ id: z.string().startsWith("user_"), name: z.string(), email: z.unknown().optional(), workspace: workspaceId.nullable(), organizations: z.array(z.object({ id: z.string(), name: z.string(), type: z.string().nullish(), name_state: z.unknown().optional() })), active_organization_id: z.string().min(1).nullish() });
 export type PlatformProfile = z.infer<typeof profile>;
 
 /** The edge's cookie transport and its error are shared with the phone on the web (`@terminus/computers`). */

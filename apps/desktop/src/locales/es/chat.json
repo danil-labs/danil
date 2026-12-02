@@ -565,5 +565,16 @@
   "chat.narration.live.web_site": "Consultando {target}…",
   "chat.narration.done.web_site": "Consultó {target}",
   "chat.narration.live.web_query": "Buscando «{target}» en la web…",
-  "chat.narration.done.web_query": "Buscó «{target}» en la web"
+  "chat.narration.done.web_query": "Buscó «{target}» en la web",
+  "chat.plan_notice.team.title": "Plan {plan} cancelado",
+  "chat.plan_notice.team.owner_body": "Tu organización está bloqueada y ya no puedes enviar tareas. Reactiva el plan para volver a operar.",
+  "chat.plan_notice.team.member_body": "Ya no puedes enviar tareas en esta organización. Comunícate con su administrador para restaurar el acceso.",
+  "chat.plan_notice.pro.title": "Tu plan Pro terminó",
+  "chat.plan_notice.pro.body": "Conservas tus espacios, pero necesitas Pro para trabajar desde el navegador. También puedes seguir gratis en tu computadora.",
+  "chat.plan_notice.pro.credits_split": "Comprados: {purchased}, se conservan. Incluidos en Pro: {included}.",
+  "chat.plan_notice.pro.credits_purchased": "Conservas tus créditos comprados: {purchased}.",
+  "chat.plan_notice.reactivate": "Reactivar plan",
+  "chat.plan_notice.reactivate_pro": "Reactivar Pro",
+  "chat.plan_notice.download": "Descargar Danil Desktop",
+  "chat.plan_notice.personal": "Ir a mi cuenta personal"
 }

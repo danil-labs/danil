@@ -17,6 +17,7 @@ export function ProjectBadge({
   iconImage,
   size = 24,
   radius,
+  bare = false,
   testID,
 }: {
   icon?: string | null;
@@ -24,11 +25,30 @@ export function ProjectBadge({
   iconImage?: string | null;
   size?: number;
   radius?: number;
+  bare?: boolean;
   testID?: string;
 }) {
   const resolvedColor = normalizeProjectColor(color);
   const resolvedIcon = normalizeProjectIcon(icon);
   const resolvedImage = normalizeProjectIconImage(iconImage);
+
+  if (bare) {
+    const imageRadius = radius ?? 4;
+    return (
+      <View testID={testID} style={[styles.bare, { width: size, height: size }]}>
+        {resolvedImage ? (
+          <Image
+            source={{ uri: resolvedImage }}
+            style={{ width: size, height: size, borderRadius: imageRadius }}
+            resizeMode="cover"
+          />
+        ) : (
+          <Icon name={resolvedIcon} size={size} color={resolvedColor} />
+        )}
+      </View>
+    );
+  }
+
   const borderRadius = radius ?? Math.max(6, Math.round(size * 0.28));
   const glyphSize = Math.max(12, Math.round(size * 0.56));
 
@@ -59,6 +79,10 @@ export function ProjectBadge({
 }
 
 const styles = StyleSheet.create({
+  bare: {
+    alignItems: "center",
+    justifyContent: "center",
+  },
   badge: {
     alignItems: "center",
     justifyContent: "center",

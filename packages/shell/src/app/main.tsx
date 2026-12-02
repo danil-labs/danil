@@ -93,10 +93,21 @@ function laQueTocaYaEstaDentro(): boolean {
 
 let disposeApp: (() => void) | undefined;
 let stopped = false;
-export function disposeWindow() { stopped = true; disposeApp?.(); }
+let markMounted!: () => void;
+export const whenMounted = new Promise<void>((resolve) => {
+  markMounted = resolve;
+});
+export function disposeWindow() {
+  stopped = true;
+  markMounted();
+  disposeApp?.();
+}
 
 const montar = () => {
-  if (stopped) return;
+  if (stopped) {
+    markMounted();
+    return;
+  }
   const root = document.getElementById("root")!;
   // En la web el marco ya es hijo de `#root`. `render` de Solid, si hay un hijo,
   // inserta al final y lo deja: la ventana se vería dos veces.
@@ -123,6 +134,7 @@ const montar = () => {
     ),
     root,
   );
+  markMounted();
 };
 
 const lenguasDeDisco = cargarPaquetes().then(refreshLanguage);

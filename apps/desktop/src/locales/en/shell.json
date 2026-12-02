@@ -170,7 +170,7 @@
   "shell.sidebar.rename_label": "New name for “{name}”",
   "shell.sidebar.show": "Show the history",
   "shell.sidebar.filter_empty": "No tasks match these filters.",
-  "shell.sidebar.empty": "No tasks yet.",
+  "shell.sidebar.empty": "No tasks",
   "shell.sidebar.loading": "Loading tasks",
   "shell.sidebar.folder_empty": "No tasks yet",
   "shell.sidebar.tasks": "Tasks",
@@ -183,6 +183,8 @@
   "shell.sidebar.projects": "Projects",
   "shell.sidebar.projects_new": "New project",
   "shell.sidebar.projects_edit": "Edit project",
+  "shell.sidebar.projects_settings": "Settings",
+  "shell.sidebar.projects_archive": "Archive",
   "shell.sidebar.projects_empty": "No projects yet.",
   "shell.sidebar.projects_name": "Project name",
   "shell.sidebar.projects_icon": "Icon and color",
@@ -192,10 +194,6 @@
   "shell.sidebar.projects_folders": "Repositories and folders",
   "shell.sidebar.projects_folders_search": "Search repositories or folders…",
   "shell.sidebar.projects_folders_no_match": "No matches",
-  "shell.sidebar.projects_folders_selected": {
-    "one": "{count} selected",
-    "other": "{count} selected"
-  },
   "shell.sidebar.projects_folders_none": "No linked folders",
   "shell.sidebar.projects_create": "Create project",
   "shell.sidebar.projects_save": "Save changes",

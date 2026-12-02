@@ -37,10 +37,10 @@ export function RailSection(props: {
       <div
         data-dock-header={props.headerDataDock ? "" : undefined}
         data-sidebar-tasks-header={props.headerDataTasks ? "" : undefined}
-        class="group/rail-section flex h-7 min-w-0 items-center justify-between gap-1 pl-3.5 pr-3"
+        class="group/rail-section flex h-8 min-w-0 items-center justify-between gap-1 pl-3.5 pr-3"
       >
         <Pressable
-          class="flex min-w-0 items-center gap-1 rounded-sm px-1 py-0.5 text-caption font-medium text-neutral-500 transition-colors hover:bg-neutral-200 hover:text-neutral-950 focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-primary"
+          class="flex min-w-0 items-center gap-1 rounded-sm px-1 py-0.5 text-ui font-medium text-neutral-500 transition-colors hover:bg-neutral-200 hover:text-neutral-950 focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-primary"
           data-rail-section-toggle={props.id}
           aria-expanded={!props.collapsed}
           aria-label={
@@ -52,7 +52,7 @@ export function RailSection(props: {
         >
           <span class="truncate">{props.title}</span>
           <ChevronDown
-            size={12}
+            size={14}
             aria-hidden="true"
             class={cn(
               "shrink-0 text-neutral-500 transition-transform duration-150 motion-reduce:transition-none",

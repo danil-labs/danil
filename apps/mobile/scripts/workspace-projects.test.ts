@@ -300,3 +300,44 @@ test("sanitizeTasksView conserva solo Agrupar y Ordenar y elimina filtros hereda
     ],
   );
 });
+
+test("edgeControlPlane.archiveWorkspaceProject llama a DELETE /v1/workspaces/:id/projects/:projectId con respaldo tolerante", async () => {
+  const { edgeControlPlane } = await import("../src/lib/edge.ts");
+  const seen: Array<{ url: string; method: string; session: string | null }> = [];
+  const edge = edgeControlPlane(
+    { origin: "https://edge.danil.ai", timeoutMs: 5000 },
+    {
+      context: () => "ctx_mob",
+      organization: () => "org_1",
+      fetch: async (input, init) => {
+        const url = String(input);
+        const method = init?.method ?? "GET";
+        const headers = new Headers(init?.headers);
+        seen.push({ url, method, session: headers.get("X-Danil-Session") });
+        const echo = {
+          "X-Danil-Session-Applied": "ctx_mob",
+          "X-Danil-Session-Applied-Org": "org_1",
+        };
+        if (url.endsWith("/identity/csrf")) {
+          return new Response(JSON.stringify({ csrf_token: "tok" }), { status: 200, headers: { ...echo, "Content-Type": "application/json" } });
+        }
+        if (url.endsWith("/prj_404")) {
+          return new Response(JSON.stringify({ code: "not_found" }), { status: 404, headers: { ...echo, "Content-Type": "application/json" } });
+        }
+        return new Response(null, { status: 204, headers: echo });
+      },
+    },
+  );
+
+  assert.equal(await edge.archiveWorkspaceProject("42", "prj_9"), true);
+  assert.equal(await edge.archiveWorkspaceProject("42", "prj_404"), false);
+  assert.equal(await edge.archiveWorkspaceProject("local-ws", "prj_9"), false);
+  assert.ok(
+    seen.some(
+      (call) =>
+        call.method === "DELETE" &&
+        call.url === "https://edge.danil.ai/v1/workspaces/42/projects/prj_9" &&
+        call.session === "ctx_mob",
+    ),
+  );
+});

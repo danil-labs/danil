@@ -1,6 +1,7 @@
 /**
  * Workspace Projects (`Proyectos`) for the mobile web app:
- * - Edge contract: `GET/POST /v1/workspaces/:id/projects`, `PATCH /v1/workspaces/:id/projects/:projectId`
+ * - Edge contract: `GET/POST /v1/workspaces/:id/projects`,
+ *   `PATCH/DELETE /v1/workspaces/:id/projects/:projectId`
  * - Engine capability: `workspace_projects_v1` (tolerant fallback on `404`/`501`/`command_unsupported`)
  * - Stores icon, color, and small 96x96 image data URL (`iconImage` / `icon_image`) without requiring bots
  * - Pure helpers to keep Project tasks inside their Project view and out of standalone `Tareas`,

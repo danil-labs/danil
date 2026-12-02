@@ -1,5 +1,6 @@
 import { createEffect, createMemo, createSignal, on, type Accessor } from "solid-js";
 import {
+  archiveWorkspaceProjectRemote,
   bareTaskRef,
   createWorkspaceProjectRemote,
   listWorkspaceProjects,
@@ -270,12 +271,32 @@ export function createWorkspaceProjectsStore(deps: WorkspaceProjectsStoreDeps) {
     }
   }
 
+  async function archiveProject(id: string): Promise<boolean> {
+    const workspaceId = deps.workspaceId();
+    if (!workspaceId || !id) return false;
+    setRemoteByWorkspace((prev) => {
+      const current = prev[workspaceId];
+      if (!current) return prev;
+      return { ...prev, [workspaceId]: current.filter((item) => item.id !== id) };
+    });
+    updateLocal(workspaceId, (prev) => prev.filter((item) => item.id !== id));
+    const source = deps.source?.();
+    const accountId = deps.accountWorkspaceId();
+    if (source?.archive) {
+      await source.archive(workspaceId, id).catch(() => false);
+    } else if (accountId) {
+      await archiveWorkspaceProjectRemote(accountId, id).catch(() => false);
+    }
+    return true;
+  }
+
   return {
     projects,
     byId,
     projectOfSession,
     createProject,
     updateProject,
+    archiveProject,
     bindSession,
   };
 }

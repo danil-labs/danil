@@ -6,11 +6,13 @@ import {
   DEFAULT_RAIL_LAYOUT,
   RAIL_LAYOUT_KEY,
   moveRailSectionInLayout,
+  moveRailSectionToInLayout,
   reorderRailLayout,
   resolveRailSections,
   sanitizeRailLayout,
   setRailSectionCollapsedInLayout,
   setRailSectionVisibleInLayout,
+  type RailDropPosition,
   type RailLayoutState,
   type RailSectionDescriptor,
   type RailSectionId,
@@ -114,6 +116,17 @@ export function moveRailSection(
 ): void {
   const next = moveRailSectionInLayout(railLayout(key), registeredRailSections(), id, direction);
   setRailLayout(next, key);
+}
+
+export function moveRailSectionTo(
+  id: RailSectionId,
+  targetId: RailSectionId,
+  position: RailDropPosition,
+  key: string = RAIL_LAYOUT_KEY,
+): void {
+  const current = railLayout(key);
+  const next = moveRailSectionToInLayout(current, registeredRailSections(), id, targetId, position);
+  if (next !== current) setRailLayout(next, key);
 }
 
 export function reorderRailSections(

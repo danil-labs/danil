@@ -25,6 +25,7 @@ export { AttentionBadge } from "./WorkspaceMarks";
 
 import { organizationStartTarget, resolveStartupWorkspace } from "./organization-start-target";
 import { readLastWorkspace, writeLastLoginOrg, writeLastWorkspace } from "../../../session/src/last-workspace";
+import { displayWorkspaceContext } from "../../../session/src/workspace-context";
 import ProfileMenu from "./ProfileMenu";
 import { SessionWorkspaceRows } from "./SessionWorkspaceRows";
 import { sessionRail } from "./session-groups";
@@ -74,7 +75,8 @@ export default function WorkspaceColumn(props: {
   const hiddenRows = (): RailWorkspaceTarget[] => (sessions.groups() ?? []).flatMap((g) => (g.available ?? [])
     .filter((w) => g.added?.has(w.id) && isHidden(w.id, g.context_id))
     .map((w) => ({ id: w.id, name: w.name, context: g.context_id })));
-  const isActive = (target: RailWorkspaceTarget) => ws.activo() === target.id && ws.activoContexto() === (target.context ?? null);
+  const activeCtx = () => ws.activoContexto() ?? displayWorkspaceContext();
+  const isActive = (target: RailWorkspaceTarget) => ws.activo() === target.id && activeCtx() === (target.context ?? null);
   async function moveAway(target: RailWorkspaceTarget) {
     if (!isActive(target)) return;
     const fallback = visibles().find((w) => w.id !== target.id);
@@ -254,7 +256,7 @@ export default function WorkspaceColumn(props: {
         <Show when={accounts && others().length > 0}>
           <AccountHeader accounts={accounts} id={accounts!.current.user_id} email={accounts!.current.email} extra={accounts!.current.extra} signedIn />
         </Show>
-        <SessionWorkspaceRows suppressTooltips={addMenuOpen()} sessions={sessions} rows={visibles()} active={ws.activo() && ws.activoContexto() ? { workspace: ws.activo()!, context: ws.activoContexto()! } : null} tasksOf={(id, context) => props.attention.find((row) => row.workspace === id && row.context === context)?.tasks ?? []} staleOf={(id, context) => props.attention.find((row) => row.workspace === id && row.context === context)?.stale ?? false} stateLabel={(state) => state ? taskLabel(state, true) : ""} onOpen={(id, context) => void openWorkspace(id, context)} onHide={hide} onRemove={setRemoving} hidden={isHidden} />
+        <SessionWorkspaceRows suppressTooltips={addMenuOpen()} sessions={sessions} rows={visibles()} active={ws.activo() && activeCtx() ? { workspace: ws.activo()!, context: activeCtx()! } : null} tasksOf={(id, context) => props.attention.find((row) => row.workspace === id && row.context === context)?.tasks ?? []} staleOf={(id, context) => props.attention.find((row) => row.workspace === id && row.context === context)?.stale ?? false} stateLabel={(state) => state ? taskLabel(state, true) : ""} onOpen={(id, context) => void openWorkspace(id, context)} onHide={hide} onRemove={setRemoving} hidden={isHidden} />
         <AddWorkspaceMenu
           onOpenChange={setAddMenuOpen}
           sessions={sessions}

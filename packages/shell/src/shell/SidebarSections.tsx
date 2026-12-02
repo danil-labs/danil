@@ -49,7 +49,8 @@ export function SidebarSections(props: {
   workspaceProjects: WorkspaceProjectItem[];
   selectedWorkspaceProject: string | null;
   onSelectWorkspaceProject: (id: string) => void;
-  onNewTaskInWorkspaceProject?: (id: string) => void;
+  onConfigureWorkspaceProject?: (id: string) => void;
+  onArchiveWorkspaceProject?: (id: string) => void | Promise<void>;
   onNewWorkspaceProject: () => void;
   filter: SidebarFilterProps;
   projects: Project[];
@@ -193,12 +194,12 @@ export function SidebarSections(props: {
                       disabled={!props.botsProps.onNewAgent}
                       onClick={() => props.botsProps.onNewAgent?.()}
                     >
-                      <Plus size={14} aria-hidden="true" />
+                      <Plus size={16} aria-hidden="true" />
                     </Pressable>
                   </div>
                 }
               >
-                <Suspense fallback={<div class="mx-2 h-12 rounded-lg border border-border/50 bg-transparent motion-safe:animate-pulse" aria-busy="true" />}>
+                <Suspense fallback={null}>
                   <AgentDock embedded searchOpen={props.agentSearchOpen()} {...props.botsProps} />
                 </Suspense>
               </RailSection>
@@ -219,7 +220,7 @@ export function SidebarSections(props: {
                     title={t("shell.sidebar.projects_new")}
                     onClick={() => props.onNewWorkspaceProject()}
                   >
-                    <Plus size={14} aria-hidden="true" />
+                    <Plus size={16} aria-hidden="true" />
                   </Pressable>
                 }
               >
@@ -227,7 +228,8 @@ export function SidebarSections(props: {
                   projects={props.workspaceProjects}
                   selectedId={props.selectedWorkspaceProject}
                   onSelect={props.onSelectWorkspaceProject}
-                  onNewTask={props.onNewTaskInWorkspaceProject}
+                  onConfigure={props.onConfigureWorkspaceProject}
+                  onArchive={props.onArchiveWorkspaceProject}
                 />
               </RailSection>
             </Match>

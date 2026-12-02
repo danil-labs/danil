@@ -749,3 +749,83 @@ test("an empty post-ACK read does not erase the first optimistic user message be
     assert.deepEqual(f.store.messages().map((row) => row.turno), ["u1"]);
   } finally { f.dispose(); }
 });
+
+test("cold load while a running turn streams keeps earlier persisted agent replies visible", async () => {
+  const f = fixture(async <T>() => session([
+    { id: "u1", role: "user", text: "first prompt" },
+    { id: "a1", role: "agent", text: "first answer" },
+    { id: "u2", role: "user", text: "second prompt" },
+    { id: "a2", role: "agent", text: "second answer" },
+    { id: "u3", role: "user", text: "third prompt" },
+  ]) as T);
+  try {
+    f.store.beginActivity("s", 1000, true);
+    f.store.event(event("delta", "live third reply", { starts_message: true, message_id: "native-3" }), metadata);
+    f.store.flush();
+    f.store.acceptSession("s", await f.store.read("p", "s"), false, f.generation());
+    assert.deepEqual(
+      f.store.messages().map((row) => row.text),
+      ["first prompt", "first answer", "second prompt", "second answer", "third prompt", "live third reply"],
+    );
+  } finally { f.dispose(); }
+});
+
+test("cold load with a trailing persisted segment defers only the trailing segment while keeping earlier agent replies", async () => {
+  const f = fixture(async <T>() => session([
+    { id: "u1", role: "user", text: "first prompt" },
+    { id: "a1", role: "agent", text: "first answer" },
+    { id: "u2", role: "user", text: "second prompt" },
+    { id: "a2", role: "agent", text: "second answer" },
+    { id: "u3", role: "user", text: "third prompt" },
+    { id: "a3", role: "agent", text: "live third reply" },
+  ]) as T);
+  try {
+    f.store.beginActivity("s", 1000, true);
+    f.store.event(event("delta", "live third reply", { starts_message: true, message_id: "native-3" }), metadata);
+    f.store.flush();
+    f.store.acceptSession("s", await f.store.read("p", "s"), false, f.generation());
+    assert.deepEqual(
+      f.store.messages().map((row) => row.text),
+      ["first prompt", "first answer", "second prompt", "second answer", "third prompt", "live third reply"],
+    );
+    f.store.event(event("segment_saved", "", { id: "a3" }), metadata);
+    assert.deepEqual(
+      f.store.messages().map((row) => row.text),
+      ["first prompt", "first answer", "second prompt", "second answer", "third prompt", "live third reply"],
+    );
+    assert.equal(f.store.messages().filter((row) => row.text === "live third reply").length, 1);
+  } finally { f.dispose(); }
+});
+
+test("warm load with older turns before lastKnown and multiple rounds after it defers only the trailing agent turn", async () => {
+  const f = fixture(async <T>() => session([
+    { id: "u0", role: "user", text: "prompt 0" },
+    { id: "a0", role: "agent", text: "answer 0" },
+    { id: "u1", role: "user", text: "prompt 1" },
+    { id: "a1", role: "agent", text: "answer 1" },
+    { id: "u2", role: "user", text: "prompt 2" },
+    { id: "a2", role: "agent", text: "answer 2" },
+    { id: "u3", role: "user", text: "prompt 3" },
+    { id: "a3", role: "agent", text: "live reply 3" },
+  ]) as T);
+  try {
+    f.store.acceptSession("s", session([
+      { id: "u1", role: "user", text: "prompt 1" },
+      { id: "a1", role: "agent", text: "answer 1" },
+    ]), false, f.generation());
+    f.store.beginActivity("s", 1000, true);
+    f.store.event(event("delta", "live reply 3", { starts_message: true, message_id: "native-3" }), metadata);
+    f.store.flush();
+    f.store.acceptSession("s", await f.store.read("p", "s"), false, f.generation());
+    assert.deepEqual(
+      f.store.messages().map((row) => row.text),
+      ["prompt 0", "answer 0", "prompt 1", "answer 1", "prompt 2", "answer 2", "prompt 3", "live reply 3"],
+    );
+    f.store.event(event("segment_saved", "", { id: "a3" }), metadata);
+    assert.deepEqual(
+      f.store.messages().map((row) => row.text),
+      ["prompt 0", "answer 0", "prompt 1", "answer 1", "prompt 2", "answer 2", "prompt 3", "live reply 3"],
+    );
+    assert.equal(f.store.messages().filter((row) => row.text === "live reply 3").length, 1);
+  } finally { f.dispose(); }
+});
