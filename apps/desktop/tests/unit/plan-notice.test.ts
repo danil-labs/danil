@@ -2,7 +2,7 @@ import { strict as assert } from "node:assert";
 import { test } from "node:test";
 import { creditsLine, planNotice } from "../../../../packages/features/chat/src/model/plan-notice.ts";
 import { clearPlanAccessCache, hasBusinessChannels, parseCreditsSplit, parsePlanAccess, peekPlanAccess, readPlanAccess } from "../../../../packages/platform-client/src/organization-access.ts";
-import { showsBusinessChannels } from "../../../../packages/shell/src/shell/business-channels-rule.ts";
+import { CHANNELS_PLAN_GATE_ENABLED, showsBusinessChannels } from "../../../../packages/shell/src/shell/business-channels-rule.ts";
 
 const access = (body: Record<string, unknown>) => parsePlanAccess({ organization_id: "org_1", plan_key: "team", state: "suspended", payer: { is_you: true }, ...body });
 
@@ -141,12 +141,15 @@ test("una respuesta de otra organización se descarta: nunca se pinta el plan de
   assert.equal(peekPlanAccess("ctx_x", "org_mine"), undefined);
 });
 
-test("Desk enseña los canales siempre; la web solo con Business o Enterprise", () => {
-  assert.equal(showsBusinessChannels(true, null), true);
-  assert.equal(showsBusinessChannels(true, access({ plan_key: "pro" })), true);
-  assert.equal(showsBusinessChannels(false, null), false);
-  assert.equal(showsBusinessChannels(false, undefined), false);
-  assert.equal(showsBusinessChannels(false, access({ edition: "business" })), true);
-  assert.equal(showsBusinessChannels(false, access({ plan_key: "enterprise" })), true);
-  assert.equal(showsBusinessChannels(false, access({})), false);
+test("sin filtro por plan, web y Desk enseñan Canales, Conectores, Inventario y Campañas junto con Inbox en todos los planes", () => {
+  // Decisión de Alejandro (2026-12-02): sin filtro por plan, Canales, Conectores, Inventario y Campañas se ven
+  // junto con Inbox en todos los planes, en la web y en Desk, aunque no haya dato del plan.
+  assert.equal(CHANNELS_PLAN_GATE_ENABLED, false);
+  const plans = [null, undefined, access({ plan_key: "free" }), access({ plan_key: "pro" }), access({}), access({ edition: "business" }), access({ plan_key: "enterprise" })];
+  for (const nativeWindow of [false, true]) {
+    for (const plan of plans) assert.equal(showsBusinessChannels(nativeWindow, plan), true, `nativeWindow=${nativeWindow} plan=${plan?.plan_key ?? plan}`);
+  }
+  // La regla de plan sigue definida para cuando se vuelva a encender el filtro.
+  assert.equal(hasBusinessChannels(access({ edition: "business" })), true);
+  assert.equal(hasBusinessChannels(access({ plan_key: "pro" })), false);
 });
