@@ -46,8 +46,8 @@ export function changeOrgPreference(preference: OrgPreference, ids: readonly str
 export function stackedOrganizations(groups: readonly RailOrganization[], height: number, openOrg: string | null, used: Readonly<Record<string, number>>): ReadonlySet<string> {
   const stack = new Set<string>();
   if (height <= 0) return stack;
-  let needed = groups.reduce((n, g) => n + g.tiles.length * 44 - 4, 0) + Math.max(0, groups.length - 1) * 12;
+  let needed = groups.reduce((n, g) => n + g.tiles.length * 48 - 8, 0) + Math.max(0, groups.length - 1) * 12;
   const candidates = groups.map((g, i) => ({ g, i })).filter(({ g }) => !g.pinned && g.id !== openOrg && g.tiles.length > 1).sort((a, b) => (used[a.g.id] ?? 0) - (used[b.g.id] ?? 0) || b.i - a.i);
-  for (const { g } of candidates) { if (needed <= height) break; stack.add(g.id); needed -= (g.tiles.length - 1) * 44; }
+  for (const { g } of candidates) { if (needed <= height) break; stack.add(g.id); needed -= (g.tiles.length - 1) * 48; }
   return stack;
 }
