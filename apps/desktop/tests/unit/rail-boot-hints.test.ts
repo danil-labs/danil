@@ -1,14 +1,17 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
+  BOOT_AGENTS_KEY,
   BOOT_PROJECTS_KEY,
   BOOT_RAIL_LAYOUT_KEY,
   BOOT_WORKSPACES_KEY,
   isRailGroupPending,
   pickActiveWorkspaceName,
+  readBootAgentsCount,
   readBootProjectsCount,
   readBootRailCollapsed,
   readBootWorkspaceGroups,
+  writeBootAgentsCount,
   writeBootProjectsCount,
   writeBootWorkspaceGroups,
 } from "../../../../packages/session/src/rail-boot-hints.ts";
@@ -49,7 +52,7 @@ test("rail-boot-hints sanitizes and persists workspace groups and project counts
   assert.equal(readBootProjectsCount("ws-a"), 0);
 });
 
-test("readBootRailCollapsed defaults agents and projects collapsed and honors stored overrides", () => {
+test("readBootRailCollapsed always keeps agents collapsed and honors projects/tasks overrides", () => {
   store.clear();
   assert.deepEqual(readBootRailCollapsed(), { agents: true, projects: true, tasks: false });
 
@@ -57,7 +60,25 @@ test("readBootRailCollapsed defaults agents and projects collapsed and honors st
     BOOT_RAIL_LAYOUT_KEY,
     JSON.stringify({ collapsed: { agents: false, projects: false, tasks: true } }),
   );
-  assert.deepEqual(readBootRailCollapsed(), { agents: false, projects: false, tasks: true });
+  assert.deepEqual(readBootRailCollapsed(), { agents: true, projects: false, tasks: true });
+});
+
+test("readBootAgentsCount and writeBootAgentsCount clamp to 0..4 per workspace with last fallback", () => {
+  store.clear();
+  assert.equal(readBootAgentsCount(), 0);
+  writeBootAgentsCount("ws-a", 3);
+  writeBootAgentsCount("ws-b", 12);
+  assert.equal(readBootAgentsCount("ws-a"), 3);
+  assert.equal(readBootAgentsCount("ws-b"), 4);
+  assert.equal(readBootAgentsCount(), 4);
+  assert.equal(readBootAgentsCount("ws-unknown"), 0);
+
+  store.set(BOOT_AGENTS_KEY, "2");
+  assert.equal(readBootAgentsCount(), 2);
+  assert.equal(readBootAgentsCount("ws-a"), 0);
+
+  store.set(BOOT_AGENTS_KEY, "{bad");
+  assert.equal(readBootAgentsCount(), 0);
 });
 
 test("sessionRefresh reports pendingCount and notifies onPendingChange through retry and reset", async () => {

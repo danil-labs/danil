@@ -334,3 +334,23 @@ test("moveRailSectionToInLayout and moveRailSectionTo support before/after drag 
 function railLayoutForCheck(key: string) {
   return loadRailLayout(key);
 }
+
+test("agents section always boots collapsed even if localStorage stores collapsed.agents = false", () => {
+  store.clear();
+  const key = "sidebar.rail.layout.test-agents-boot";
+  store.set(
+    `harness.layout.${key}`,
+    JSON.stringify({ order: [], visible: {}, collapsed: { agents: false, projects: false, tasks: true } }),
+  );
+  const loaded = loadRailLayout(key);
+  assert.equal("agents" in loaded.collapsed, false);
+  assert.equal(loaded.collapsed.projects, false);
+  assert.equal(loaded.collapsed.tasks, true);
+  assert.equal(resolvedRailSections(key).find((s) => s.id === CORE_RAIL_SECTION_IDS.AGENTS)?.collapsed, true);
+
+  // Toggling in-session still expands while keeping boot behavior collapsed.
+  toggleRailSectionCollapsed(CORE_RAIL_SECTION_IDS.AGENTS, key);
+  assert.equal(resolvedRailSections(key).find((s) => s.id === CORE_RAIL_SECTION_IDS.AGENTS)?.collapsed, false);
+  assert.equal("agents" in loadRailLayout(key).collapsed, false);
+  setRailLayout(DEFAULT_RAIL_LAYOUT, key);
+});

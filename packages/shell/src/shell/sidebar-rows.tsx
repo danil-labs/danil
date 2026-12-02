@@ -2,11 +2,10 @@ import { groupCardOptions, providerMark } from "../../../ui/src/lib/tasks/index.
 import ChevronRight from "lucide-solid/icons/chevron-right";
 import Plus from "lucide-solid/icons/plus";
 import TriangleAlert from "lucide-solid/icons/triangle-alert";
-import { createMemo, type JSX, type Setter, Show, Suspense } from "solid-js";
+import { createMemo, type JSX, type Setter, Show } from "solid-js";
 import { destinoEnVuelo } from "../../../ui/src/lib/drag";
 import { t } from "../../../ui/src/lib/i18n";
 import type { Project } from "../../../ui/src/lib/model";
-import { sharedLazy } from "../../../ui/src/lib/sharedLazy";
 import { cn } from "../../../ui/src/lib/utils";
 import { MarcaAgente } from "../../../ui/src/icons";
 import { type ClonEnCurso, faseDeClon } from "../../../features/projects/src/screens/AddWorkdir";
@@ -19,12 +18,11 @@ import { groupKey, groupLabel, type SidebarGroup } from "../../../ui/src/lib/sid
 import type { TareasDelRiel } from "./sidebar-groups";
 import type { AddWorkdirMode } from "../../../ui/src/lib/workdirKind";
 import type { CreateWorkspaceProjectInput, WorkspaceProjectItem } from "./ProjectsSection";
+import FolderGroupHeader from "./FolderGroupHeader";
 import { Spinner } from "../../../ui/src/Spinner";
 import { Pressable } from "../../../ui/src/Pressable";
 
 export type { SessionRow };
-
-const FolderGroupHeader = sharedLazy(() => import("./FolderGroupHeader"));
 
 /**
  * El rasgo que enciende la cabecera sobre la que se soltaría la tarea que va en
@@ -89,6 +87,7 @@ export type SidebarProps = {
   viewKey: string;
   /** El workspace abierto (id del motor): sus agentes de la cuenta completan los que la máquina aún no lista. */
   workspace?: string | null;
+  cachedTasks?: boolean;
   /** Verdadero mientras se cambia de workspace sin caché y llegan proyectos, espacios y tareas. */
   loadingWorkspace?: boolean;
   /** «Traer a esta Mac» en el menú de una tarea de otra máquina; solo en el escritorio. */
@@ -333,26 +332,24 @@ export function createFilas(
             }
           >
             {(proj) => (
-              <Suspense>
-                <FolderGroupHeader
-                  dragFolder={props.dragFolder}
-                  p={proj()}
-                  rotulo={g().machine === undefined ? undefined : titulo()}
-                  maquina={g().machine}
-                  abierto={abierto()}
-                  tareas={g().tasks}
-                  vivas={props.vivas}
-                  aprobando={props.aprobando}
-                  proyectoAbierto={props.proyectoAbierto ?? props.carpetaDelBorrador ?? null}
-                  onToggle={() => alternarGrupo(plegado())}
-                  onAbrir={() => { props.onAbrirProyecto(proj().id, g().machine); setDesplegado(false); }}
-                  onRenombrar={(name) => props.onRenombrarProyecto(proj().id, name)}
-                  onBorrar={() => props.onBorrarProyecto(proj().id)}
-                  onNuevaTarea={() => props.onNuevaTareaEn(proj().id, g().machine)}
-                  onNuevoAgente={() => setCreatingAgentIn({ id: proj().id, name: proj().name })}
-                  onLlevar={props.onCarryFolder && proj().kind === "git" ? () => props.onCarryFolder?.(proj().id, g().machine) : undefined}
-                />
-              </Suspense>
+              <FolderGroupHeader
+                dragFolder={props.dragFolder}
+                p={proj()}
+                rotulo={g().machine === undefined ? undefined : titulo()}
+                maquina={g().machine}
+                abierto={abierto()}
+                tareas={g().tasks}
+                vivas={props.vivas}
+                aprobando={props.aprobando}
+                proyectoAbierto={props.proyectoAbierto ?? props.carpetaDelBorrador ?? null}
+                onToggle={() => alternarGrupo(plegado())}
+                onAbrir={() => { props.onAbrirProyecto(proj().id, g().machine); setDesplegado(false); }}
+                onRenombrar={(name) => props.onRenombrarProyecto(proj().id, name)}
+                onBorrar={() => props.onBorrarProyecto(proj().id)}
+                onNuevaTarea={() => props.onNuevaTareaEn(proj().id, g().machine)}
+                onNuevoAgente={() => setCreatingAgentIn({ id: proj().id, name: proj().name })}
+                onLlevar={props.onCarryFolder && proj().kind === "git" ? () => props.onCarryFolder?.(proj().id, g().machine) : undefined}
+              />
             )}
           </Show>
           <Show when={abierto()}>

@@ -166,7 +166,8 @@ export function createContextSource(deps: Deps) {
   function elegirProyecto(name: string) {
     batch(() => {
       drafts.replaceAttached([]);
-      activeView.openDraft(name);
+      const talking = activeView.talkingTo();
+      activeView.openDraft(name, talking?.name ?? null);
       restoreDraftConfiguration();
       setFolder(null);
       soltarCola();
