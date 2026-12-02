@@ -337,6 +337,8 @@ export function createColumnasDePrincipal(deps: ColumnasDePrincipalDeps) {
                 usage={consumo}
                 agent={agent()}
                 agents={agents()}
+                workspace={sidebarViewWorkspace()}
+                activeWorkspace={workspaceActivo()}
                 onManage={() => setSettings("proveedores-ia")}
               />
             </Show>

@@ -4,15 +4,21 @@ import {
   BOOT_AGENTS_KEY,
   BOOT_PROJECTS_KEY,
   BOOT_RAIL_LAYOUT_KEY,
+  BOOT_USAGE_KEY,
   BOOT_WORKSPACES_KEY,
   isRailGroupPending,
   pickActiveWorkspaceName,
   readBootAgentsCount,
   readBootProjectsCount,
   readBootRailCollapsed,
+  readBootUsageSnapshot,
   readBootWorkspaceGroups,
+  resolveCachedRemaining,
+  SIDEBAR_PROVIDER_ORDER,
+  sortSidebarProviders,
   writeBootAgentsCount,
   writeBootProjectsCount,
+  writeBootUsageSnapshot,
   writeBootWorkspaceGroups,
 } from "../../../../packages/session/src/rail-boot-hints.ts";
 import { sessionRefresh, type SessionLists } from "../../../../packages/session/src/sessionRefresh.ts";
@@ -168,4 +174,85 @@ test("pickActiveWorkspaceName avoids flashing org_name or raw ids while booting"
     pickActiveWorkspaceName(null, "fqgx1w8m", "fqgx1w8m", "c1"),
     null,
   );
+});
+
+test("sortSidebarProviders places known providers in fixed canonical order and unknown alphabetically after", () => {
+  const input = [
+    { id: "zeta" },
+    { id: "zcode" },
+    { id: "codex" },
+    { id: "alpha" },
+    { id: "opencode" },
+    { id: "claude" },
+    { id: "grok" },
+    { id: "antigravity" },
+  ];
+  assert.deepEqual(
+    sortSidebarProviders(input).map((p) => p.id),
+    [...SIDEBAR_PROVIDER_ORDER, "alpha", "zeta"],
+  );
+});
+
+test("resolveCachedRemaining clamps percentage, handles null, and returns 100 when resetsAt has elapsed", () => {
+  const now = 1_700_000_000_000;
+  assert.equal(resolveCachedRemaining(null, now), null);
+  assert.equal(resolveCachedRemaining({ remaining: null, resetsAt: now - 1000 }, now), null);
+  assert.equal(resolveCachedRemaining({ remaining: 42.6, resetsAt: now + 60_000 }, now), 43);
+  assert.equal(resolveCachedRemaining({ remaining: 140, resetsAt: null }, now), 100);
+  assert.equal(resolveCachedRemaining({ remaining: -5, resetsAt: null }, now), 0);
+  assert.equal(resolveCachedRemaining({ remaining: 25, resetsAt: now - 1 }, now), 100);
+  assert.equal(resolveCachedRemaining({ remaining: 25, resetsAt: now }, now), 100);
+});
+
+test("readBootUsageSnapshot and writeBootUsageSnapshot merge partial updates, isolate workspaces, and avoid redundant writes", () => {
+  store.clear();
+  assert.equal(readBootUsageSnapshot(), null);
+  assert.equal(readBootUsageSnapshot("ws-a"), null);
+
+  writeBootUsageSnapshot("ws-a", { credits: 974.88 });
+  assert.deepEqual(readBootUsageSnapshot("ws-a"), { credits: 974.88, providers: [] });
+  assert.equal(readBootUsageSnapshot("ws-b"), null);
+  assert.deepEqual(readBootUsageSnapshot(), { credits: 974.88, providers: [] });
+
+  writeBootUsageSnapshot("ws-a", {
+    providers: [
+      { id: "grok", connected: false, remaining: 50, resetsAt: 12345 },
+      { id: "codex", label: "Codex", connected: true, remaining: 82.4, resetsAt: 9999999999999 },
+      { id: "claude", label: "Claude Code", connected: true, remaining: 120, resetsAt: null },
+      { id: "codex", label: "Duplicate", connected: true, remaining: 10, resetsAt: null },
+    ],
+  });
+
+  const snapA = readBootUsageSnapshot("ws-a");
+  assert.deepEqual(snapA, {
+    credits: 974.88,
+    providers: [
+      { id: "claude", label: "Claude Code", connected: true, remaining: 100, resetsAt: null },
+      { id: "codex", label: "Codex", connected: true, remaining: 82, resetsAt: 9999999999999 },
+      { id: "grok", connected: false, remaining: null, resetsAt: null },
+    ],
+  });
+
+  writeBootUsageSnapshot("ws-b", { credits: 12.5 });
+  assert.deepEqual(readBootUsageSnapshot("ws-b"), { credits: 12.5, providers: [] });
+  assert.equal(readBootUsageSnapshot("ws-a")?.credits, 974.88);
+  assert.equal(readBootUsageSnapshot("ws-unknown"), null);
+  assert.deepEqual(readBootUsageSnapshot(), { credits: 12.5, providers: [] });
+
+  let setCalls = 0;
+  const origSetItem = localStorage.setItem;
+  localStorage.setItem = (k: string, v: string) => {
+    setCalls += 1;
+    origSetItem(k, v);
+  };
+  try {
+    writeBootUsageSnapshot("ws-b", { credits: 12.5 });
+    assert.equal(setCalls, 0);
+  } finally {
+    localStorage.setItem = origSetItem;
+  }
+
+  store.set(BOOT_USAGE_KEY, "{broken");
+  assert.equal(readBootUsageSnapshot("ws-a"), null);
+  assert.equal(readBootUsageSnapshot(), null);
 });

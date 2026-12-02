@@ -1,11 +1,16 @@
 import { For, Show } from "solid-js";
 import { t } from "../../../ui/src/lib/i18n";
 import { Button } from "../../../ui/src/Button";
+import { MarcaAgente } from "../../../ui/src/icons";
+import { QuotaRing } from "../../../ui/src/QuotaRing";
+import { formatCreditsCount } from "../../../ui/src/lib/tasks/danil-services.ts";
 import {
   readBootAgentsCount,
   readBootProjectsCount,
   readBootRailCollapsed,
+  readBootUsageSnapshot,
   readBootWorkspaceGroups,
+  resolveCachedRemaining,
 } from "../rail-boot-hints";
 
 function StaticIcon(props: { size: number; d: string | readonly string[]; rects?: readonly { width: string; height: string; x: string; y: string; rx?: string; ry?: string }[]; circles?: readonly { cx: string; cy: string; r: string }[]; lines?: readonly { x1: string; x2: string; y1: string; y2: string }[]; polylines?: readonly string[] }) {
@@ -73,6 +78,7 @@ export function SessionLoading(props: { onSignOut?: () => void; minimal?: boolea
   const savedCollapsed = readBootRailCollapsed();
   const savedAgentsCount = readBootAgentsCount();
   const savedProjectsCount = readBootProjectsCount();
+  const savedUsage = readBootUsageSnapshot();
 
   return (
     <main
@@ -127,7 +133,7 @@ export function SessionLoading(props: { onSignOut?: () => void; minimal?: boolea
         <div class="flex shrink-0 flex-col items-center gap-1 pt-1 pb-2 text-neutral-500">
           <span class="grid size-8 place-items-center">
             <StaticIcon
-              size={16}
+              size={17}
               d={[
                 "M12 22v-5",
                 "M15 8V2",
@@ -298,6 +304,42 @@ export function SessionLoading(props: { onSignOut?: () => void; minimal?: boolea
                 </div>
               </div>
             </div>
+            <Show when={savedUsage && (savedUsage.credits !== null || savedUsage.providers.length > 0)}>
+              <div class="shrink-0 border-t border-border px-2 pt-2 pb-1.5" aria-hidden="true">
+                <div class="flex min-w-0 items-center gap-0.5 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+                  <span class="relative inline-flex h-8 min-w-8 shrink-0 items-center justify-center gap-1 rounded-md px-1.5 text-neutral-950">
+                    <MarcaAgente id="danil" size={18} />
+                    <Show when={savedUsage!.credits !== null}>
+                      <span class="whitespace-nowrap text-xs font-medium tabular-nums text-neutral-700">
+                        {formatCreditsCount(savedUsage!.credits!)}
+                      </span>
+                    </Show>
+                  </span>
+                  <Show when={savedUsage!.providers.length > 0}>
+                    <span class="mx-0.5 h-4 w-px shrink-0 bg-border" />
+                  </Show>
+                  <For each={savedUsage!.providers}>
+                    {(provider) => {
+                      const remaining = resolveCachedRemaining(provider);
+                      return (
+                        <span
+                          class={
+                            provider.connected
+                              ? "relative grid size-8 shrink-0 place-items-center rounded-md text-neutral-950"
+                              : "relative grid size-8 shrink-0 place-items-center rounded-md text-neutral-500 opacity-55 grayscale"
+                          }
+                        >
+                          <MarcaAgente id={provider.id} size={18} />
+                          <Show when={provider.connected && remaining !== null}>
+                            <QuotaRing remaining={remaining!} />
+                          </Show>
+                        </span>
+                      );
+                    }}
+                  </For>
+                </div>
+              </div>
+            </Show>
           </div>
         </Show>
 
