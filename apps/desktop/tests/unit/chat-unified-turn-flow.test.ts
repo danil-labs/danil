@@ -111,3 +111,57 @@ test("lotesDeDeltas batches delta and reasoning chunks in exact arrival order", 
     ["delta", "mundo"],
   ]);
 });
+
+test("sealLiveIntoBase merges live mcpApp arguments and result into disk step that only kept tool name", () => {
+  const previousBase: Msg[] = [{ role: "user", turno: "u1", text: "Conecta WhatsApp" }];
+  const liveMcpStep = pasoDe("mcp_danil_messaging_connect_channel_start", undefined, {
+    corriendo: false,
+    ok: true,
+    detalle: { kind: "output", text: "sesión creada", truncated: false },
+    mcpApp: {
+      server: "danil",
+      tool: "messaging_connect_channel_start",
+      arguments: { channel_type: "whatsapp" },
+      result: {
+        structuredContent: {
+          id: "cs_seal_1",
+          channel_type: "whatsapp",
+          connect_url: "https://messaging.danil.ai/c#ct1.sealed",
+        },
+      },
+    },
+  });
+  const previousLive: Msg[] = [
+    { role: "system", text: "mcp_danil_messaging_connect_channel_start", paso: liveMcpStep },
+    { role: "agent", text: "Abre el enlace." },
+  ];
+  const diskMcpStep = pasoDe("mcp_danil_messaging_connect_channel_start", undefined, {
+    corriendo: false,
+    ok: true,
+    detalle: { kind: "output", text: "sesión creada", truncated: false },
+    mcpApp: {
+      server: "danil",
+      tool: "messaging_connect_channel_start",
+    },
+  });
+  const incomingBase: Msg[] = [
+    ...previousBase,
+    { role: "system", text: "mcp_danil_messaging_connect_channel_start", tramo: "a1", paso: diskMcpStep },
+    { role: "agent", turno: "a1", text: "Abre el enlace." },
+  ];
+
+  const sealed = sealLiveIntoBase(previousBase, previousLive, incomingBase);
+  const sealedStep = sealed.find((m) => m.paso?.nombre === "mcp_danil_messaging_connect_channel_start");
+  assert.deepEqual(sealedStep?.paso?.mcpApp, {
+    server: "danil",
+    tool: "messaging_connect_channel_start",
+    arguments: { channel_type: "whatsapp" },
+    result: {
+      structuredContent: {
+        id: "cs_seal_1",
+        channel_type: "whatsapp",
+        connect_url: "https://messaging.danil.ai/c#ct1.sealed",
+      },
+    },
+  });
+});

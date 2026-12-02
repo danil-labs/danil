@@ -116,7 +116,7 @@ function reasoningMessage<M extends LiveMessage>(blocks: readonly Razonamiento[]
   return { role: "agent", text: "", razonamiento: [...blocks] } as M;
 }
 
-function mergeMcpApp(
+export function mergeMcpApp(
   existing: Paso["mcpApp"],
   incoming: Paso["mcpApp"],
 ): Paso["mcpApp"] {

@@ -19,6 +19,11 @@ export function mcpCallFromName(name: string): McpCall | undefined {
   if (name.startsWith("mcp__")) {
     const split = name.slice(5).indexOf("__");
     if (split > 0) return { server: name.slice(5, 5 + split), tool: name.slice(7 + split) };
+  } else if (name.startsWith("mcp_")) {
+    const split = name.slice(4).indexOf("_");
+    if (split > 0 && 5 + split < name.length) {
+      return { server: name.slice(4, 4 + split), tool: name.slice(5 + split) };
+    }
   }
   const split = name.indexOf("·");
   if (split > 0) return { server: name.slice(0, split), tool: name.slice(split + 1) };

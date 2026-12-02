@@ -67,6 +67,8 @@ export default function MessagingConnectCard(props: {
   const initial = parseConnectSessionPayload(props.call);
   if (!initial) return null;
 
+  const canCompleteWebInline = () => initial.channelType === "web" && Boolean(initial.id);
+
   const [phase, setPhase] = createSignal<ConnectCardPhase>(deriveInitialConnectPhase(initial));
   const [channelName, setChannelName] = createSignal<string | null>(initial.channelName);
   const [publishableKey, setPublishableKey] = createSignal<string | null>(initial.publishableKey);
@@ -229,6 +231,7 @@ export default function MessagingConnectCard(props: {
       if (msg.type === "danil:channel-connected" || msg.method === "ui/notifications/channel-connected") {
         const params = (msg.params && typeof msg.params === "object" ? msg.params : msg) as Record<string, unknown>;
         if (initial.id && (typeof params.session_id !== "string" || params.session_id !== initial.id)) return;
+        if (!initial.id && phase() !== "waiting" && !(popup && event.source === popup)) return;
         stopPolling();
         if (typeof params.channel_name === "string") setChannelName(params.channel_name);
         setErrorText(null);
@@ -296,7 +299,7 @@ export default function MessagingConnectCard(props: {
         </Show>
       </div>
 
-      <Show when={initial.channelType === "web" && phase() !== "connected" && phase() !== "expired"}>
+      <Show when={canCompleteWebInline() && phase() !== "connected" && phase() !== "expired"}>
         <div class="flex flex-col gap-2">
           <Input
             type="text"
@@ -321,7 +324,7 @@ export default function MessagingConnectCard(props: {
         </div>
       </Show>
 
-      <Show when={initial.channelType !== "web" && (phase() === "idle" || phase() === "error")}>
+      <Show when={!canCompleteWebInline() && (phase() === "idle" || phase() === "error")}>
         <Button variant="terminal" class="w-full" data-messaging-connect-action="" onClick={openConnectPopup}>
           {t("chat.messaging_connect.cta", { channel: name() })}
         </Button>

@@ -58,8 +58,22 @@ function asString(value: unknown): string | null {
 }
 
 function normalizeToolName(raw: string): string {
-  const parts = raw.split("__");
-  return (parts[parts.length - 1] ?? raw).trim().toLowerCase();
+  const trimmed = raw.trim();
+  if (trimmed.includes("__")) {
+    const parts = trimmed.split("__");
+    return (parts[parts.length - 1] ?? trimmed).trim().toLowerCase();
+  }
+  if (trimmed.includes("·")) {
+    const parts = trimmed.split("·");
+    return (parts[parts.length - 1] ?? trimmed).trim().toLowerCase();
+  }
+  if (trimmed.startsWith("mcp_")) {
+    const split = trimmed.slice(4).indexOf("_");
+    if (split > 0 && 5 + split < trimmed.length) {
+      return trimmed.slice(5 + split).trim().toLowerCase();
+    }
+  }
+  return trimmed.toLowerCase();
 }
 
 function extractPayload(result: Record<string, unknown> | null | undefined): Record<string, unknown> | null {
@@ -93,7 +107,13 @@ function uiMetaOf(call: McpAppCall): Record<string, unknown> | null {
 /** Detecta si una llamada MCP corresponde al flujo interactivo `ui://danil-messaging/connect`. */
 export function isMessagingConnectCall(call: McpAppCall | undefined): boolean {
   if (!call) return false;
-  if (normalizeToolName(call.tool) === "messaging_connect_channel_start") return true;
+  const normalized = normalizeToolName(call.tool);
+  if (
+    normalized === "messaging_connect_channel_start" ||
+    normalized.endsWith("_messaging_connect_channel_start")
+  ) {
+    return true;
+  }
   const ui = uiMetaOf(call);
   return ui?.resourceUri === "ui://danil-messaging/connect";
 }
@@ -142,10 +162,22 @@ function parseAssets(raw: unknown): MessagingConnectAsset[] {
 export function parseConnectSessionPayload(call: McpAppCall): MessagingConnectSession | null {
   if (!isMessagingConnectCall(call)) return null;
   const payload = extractPayload(call.result);
+  const sessionRec = asRecord(payload?.connect_session) ?? payload;
+  const channelRec = asRecord(payload?.channel);
+  const channelConfig = asRecord(channelRec?.config);
   const args = asRecord(call.arguments);
-  const id = asString(payload?.id) ?? asString(payload?.session_id);
-  const channelType = normalizeChannelType(payload?.channel_type ?? args?.channel_type);
-  const rawConnectUrl = asString(payload?.connect_url);
+  const id =
+    asString(sessionRec?.id) ??
+    asString(sessionRec?.session_id) ??
+    asString(payload?.id) ??
+    asString(payload?.session_id);
+  const channelType = normalizeChannelType(
+    sessionRec?.channel_type ??
+      channelRec?.channel_type ??
+      payload?.channel_type ??
+      args?.channel_type,
+  );
+  const rawConnectUrl = asString(sessionRec?.connect_url) ?? asString(payload?.connect_url);
   const fallbackConnectUrl = id
     ? `${messagingUiOrigin()}/?mode=connect&channel_type=${encodeURIComponent(channelType)}&session_id=${encodeURIComponent(id)}`
     : null;
@@ -156,16 +188,34 @@ export function parseConnectSessionPayload(call: McpAppCall): MessagingConnectSe
   return {
     id: id ?? "",
     channelType,
-    status: asString(payload?.status) ?? "pending",
+    status: asString(sessionRec?.status) ?? asString(payload?.status) ?? "pending",
     connectUrl,
-    state: asString(payload?.state),
-    expiresAt: asString(payload?.expires_at),
-    channelId: asString(payload?.channel_id),
-    channelName: asString(payload?.channel_name),
-    publishableKey: asString(payload?.publishable_key),
-    discoveredAssets: parseAssets(payload?.discovered_assets),
-    errorCode: asString(payload?.error_code) ?? asString(payload?.code),
-    errorMessage: asString(payload?.error_message) ?? asString(payload?.detail),
+    state: asString(sessionRec?.state) ?? asString(payload?.state),
+    expiresAt: asString(sessionRec?.expires_at) ?? asString(payload?.expires_at),
+    channelId:
+      asString(sessionRec?.channel_id) ??
+      asString(channelRec?.id) ??
+      asString(payload?.channel_id),
+    channelName:
+      asString(sessionRec?.channel_name) ??
+      asString(channelRec?.name) ??
+      asString(payload?.channel_name),
+    publishableKey:
+      asString(sessionRec?.publishable_key) ??
+      asString(channelConfig?.publishable_key) ??
+      asString(channelRec?.publishable_key) ??
+      asString(payload?.publishable_key),
+    discoveredAssets: parseAssets(sessionRec?.discovered_assets ?? payload?.discovered_assets),
+    errorCode:
+      asString(sessionRec?.error_code) ??
+      asString(payload?.error_code) ??
+      asString(sessionRec?.code) ??
+      asString(payload?.code),
+    errorMessage:
+      asString(sessionRec?.error_message) ??
+      asString(payload?.error_message) ??
+      asString(sessionRec?.detail) ??
+      asString(payload?.detail),
   };
 }
 
@@ -240,4 +290,51 @@ export function parseAllowedOriginsInput(raw: string): string[] {
  */
 export function isInteractiveMcpApp(call: McpAppCall | undefined): boolean {
   return isMessagingConnectCall(call) || parseMessagingCardTarget(call) !== null;
+}
+
+export function canonicalUrlKey(raw: string): string {
+  const trimmed = raw.trim();
+  try {
+    return new URL(trimmed).href;
+  } catch {
+    return trimmed;
+  }
+}
+
+export function normalizeExplicitChannel(raw: unknown): MessagingChannelType | null {
+  const value = typeof raw === "string" ? raw.trim().toLowerCase() : "";
+  if (value === "whatsapp" || value === "instagram" || value === "messenger" || value === "web") {
+    return value;
+  }
+  return null;
+}
+
+/** Reúne las URLs de conexión ya cubiertas por tarjetas de llamadas MCP del turno. */
+export function collectConnectUrls(calls: readonly (McpAppCall | undefined)[]): Set<string> {
+  const urls = new Set<string>();
+  for (const call of calls) {
+    if (!call) continue;
+    const session = parseConnectSessionPayload(call);
+    if (!session?.connectUrl) continue;
+    const trimmed = session.connectUrl.trim();
+    const canonical = canonicalUrlKey(trimmed);
+    urls.add(trimmed);
+    urls.add(canonical);
+  }
+  return urls;
+}
+
+/** Extrae una pista explícita de canal (`channel_type`) desde una llamada MCP de conexión. */
+export function connectCallChannelHint(call: McpAppCall | undefined): MessagingChannelType | null {
+  if (!call || !isMessagingConnectCall(call)) return null;
+  const payload = extractPayload(call.result);
+  const sessionRec = asRecord(payload?.connect_session) ?? payload;
+  const channelRec = asRecord(payload?.channel);
+  const args = asRecord(call.arguments);
+  return (
+    normalizeExplicitChannel(sessionRec?.channel_type) ??
+    normalizeExplicitChannel(channelRec?.channel_type) ??
+    normalizeExplicitChannel(payload?.channel_type) ??
+    normalizeExplicitChannel(args?.channel_type)
+  );
 }
