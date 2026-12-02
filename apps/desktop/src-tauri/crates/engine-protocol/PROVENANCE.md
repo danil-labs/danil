@@ -334,6 +334,8 @@ them answers that the command is unknown, and only that feature turns off.
   SHA-256 `b1593d7d55434f07a0b4b7e306b1df9ce5486b171e4bd6fd66163364483606de`.
 - `person_session_v1.json`: `person_session_login`, `person_session_login_complete`, `person_session_status`, `person_session_logout`, `person_session_select_organization`, `person_session_fetch` (including `workspaceId?` and feature `person_session_plugin_proxy_v1`) and the `person-session` event: the person's session lives in the engine (terminus-workspace decision 2026-11-20-sesion-en-el-motor; danil-engine#504), updated from danil-engine `feat/person-session-plugin-proxy` `3ad6d37f`,
   SHA-256 `adc85fd253cdf334285f6b7e2b047abe0248ba2985519b49e763cd7300c1914b`.
+- `person_session_messaging_sse_v1.json`: `person_session_sse_open`, `person_session_sse_close` (feature `person_session_messaging_sse_v1`) and the `person-session-sse` event: real-time messaging SSE stream for Danil Desk Mode 1 `proxy` (no tokens in webview/iframe), copied from danil-engine `feat/person-session-messaging-sse` `df0aef13`,
+  SHA-256 `278ca5fcbefd69e8a44253370adecaabb38ba0142f6e771bc13fb8a3ea4673f9`.
 - `connected_machines_v1.json`: `danil_connected_status` and `danil_connected_detach`: the engine enrolls itself in each organization of the session (danil-engine#504), copied from danil-engine `feat/maquinas-conectadas` `1e96f512`,
   SHA-256 `c9fe6c5231d7367319baef17eb42219c5c1d92d8b7bfc0a23f97a30504d0b678`.
 - `engine_adoption_v1.json`: `engine_adoption_status`, `engine_adoption_retry` and the `engine-adoption` event: the engine adopts its local workspaces into the personal organization (danil-engine#504), copied from danil-engine `feat/maquinas-conectadas` `1e96f512`,
