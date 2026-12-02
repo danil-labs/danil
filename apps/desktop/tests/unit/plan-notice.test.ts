@@ -1,7 +1,8 @@
 import { strict as assert } from "node:assert";
 import { test } from "node:test";
 import { creditsLine, planNotice } from "../../../../packages/features/chat/src/model/plan-notice.ts";
-import { hasBusinessChannels, parseCreditsSplit, parsePlanAccess, readPlanAccess } from "../../../../packages/platform-client/src/organization-access.ts";
+import { clearPlanAccessCache, hasBusinessChannels, parseCreditsSplit, parsePlanAccess, peekPlanAccess, readPlanAccess } from "../../../../packages/platform-client/src/organization-access.ts";
+import { showsBusinessChannels } from "../../../../packages/shell/src/shell/business-channels-rule.ts";
 
 const access = (body: Record<string, unknown>) => parsePlanAccess({ organization_id: "org_1", plan_key: "team", state: "suspended", payer: { is_you: true }, ...body });
 
@@ -56,34 +57,96 @@ test("el saldo distingue comprado de incluido cuando treasury lo da, y si no vie
   assert.equal(creditsLine(null), null);
 });
 
-test("riel, bienvenida y composer comparten una sola lectura al abrir; otra clave más tarde relee y un fallo no se guarda", async () => {
+
+type Reply = { status: number; body?: unknown } | Error;
+/** Un `edgeFetch` falso: responde la cola en orden y anota ruta y contexto de cada llamada. */
+function fakeEdge(replies: Reply[]) {
+  const calls: { path: string; context: string | undefined }[] = [];
+  const send = (async (_method: string, path: string, _body?: unknown, _key?: string, context?: string) => {
+    calls.push({ path, context });
+    const next = replies.shift() ?? { status: 200, body: org("org_1") };
+    if (next instanceof Error) throw next;
+    return { ...next, headers: {} };
+  }) as never;
+  return { send, calls };
+}
+const org = (id: string, extra: Record<string, unknown> = {}) => ({ organization_id: id, plan_key: "team", edition: "business", state: "active", payer: { is_you: true }, ...extra });
+const noSleep = async () => {};
+
+test("una lectura por contexto real: las simultáneas comparten la petición, llevan su X-Danil-Session y se reutilizan 30 s", async () => {
+  clearPlanAccessCache();
   let clock = 1_000_000;
   const now = () => clock;
-  const paths: string[] = [];
-  let status = 200;
-  const send = (async (_method: string, path: string) => {
-    paths.push(path);
-    return { status, body: { organization_id: "org_1", plan_key: "team", edition: "business", state: "active", payer: { is_you: true } }, headers: {} };
-  }) as unknown as Parameters<typeof readPlanAccess>[1];
-  const [rail, composer, tour] = await Promise.all([readPlanAccess("ws_a", send, now), readPlanAccess("123", send, now), readPlanAccess("", send, now)]);
-  assert.equal(paths.length, 1);
-  assert.equal(paths[0], "/v1/billing/organization");
+  const { send, calls } = fakeEdge([{ status: 200, body: org("org_1") }, { status: 200, body: org("org_2", { edition: null }) }]);
+  const [rail, composer] = await Promise.all([readPlanAccess("ctx_1", "org_1", { send, now }), readPlanAccess("ctx_1", null, { send, now })]);
+  assert.deepEqual(calls, [{ path: "/v1/billing/organization", context: "ctx_1" }]);
   assert.equal(hasBusinessChannels(rail), true);
   assert.deepEqual(composer, rail);
-  assert.deepEqual(tour, rail);
-  // La misma clave dentro de 30 s no vuelve a pedir.
+  // Otro contexto es otra lectura, nunca la del primero.
+  const other = await readPlanAccess("ctx_2", "org_2", { send, now });
+  assert.equal(calls.length, 2);
+  assert.equal(calls[1].context, "ctx_2");
+  assert.equal(hasBusinessChannels(other), false);
+  // Dentro de 30 s no se vuelve a pedir; lo guardado se ve sin pedir (sin parpadeo al volver).
   clock += 5_000;
-  await readPlanAccess("ws_a", send, now);
-  assert.equal(paths.length, 1);
-  // Otra clave después del arranque (otro workspace) no se suma a una lectura vieja.
-  await readPlanAccess("ws_b", send, now);
-  assert.equal(paths.length, 2);
-  // Un fallo no queda guardado: la próxima vez se relee.
-  status = 503;
-  clock += 1_000;
-  assert.equal(await readPlanAccess("ws_c", send, now), null);
-  status = 200;
-  clock += 1_000;
-  assert.notEqual(await readPlanAccess("ws_c", send, now), null);
-  assert.equal(paths.length, 4);
+  await readPlanAccess("ctx_1", "org_1", { send, now });
+  assert.equal(calls.length, 2);
+  assert.equal(peekPlanAccess("ctx_1", "org_1", now)?.organization_id, "org_1");
+  // Al cambiar de sesión o cuenta se olvida todo.
+  clearPlanAccessCache();
+  assert.equal(peekPlanAccess("ctx_1", "org_1", now), undefined);
+});
+
+test("un fallo pasajero se reintenta con espera acotada y nunca se guarda; uno definitivo no se reintenta", async () => {
+  clearPlanAccessCache();
+  const waits: number[] = [];
+  const sleep = async (ms: number) => void waits.push(ms);
+  const flaky = fakeEdge([{ status: 503 }, new TypeError("Failed to fetch"), { status: 200, body: org("org_1") }]);
+  assert.equal((await readPlanAccess("ctx_f", "org_1", { send: flaky.send, sleep }))?.organization_id, "org_1");
+  assert.equal(flaky.calls.length, 3);
+  assert.equal(waits.length, 2);
+  assert.ok(waits[0] >= 250 && waits[0] <= 750 && waits[1] >= 500 && waits[1] <= 1500, `espera con jitter: ${waits}`);
+
+  clearPlanAccessCache();
+  const down = fakeEdge([{ status: 503 }, { status: 503 }, { status: 502 }, { status: 500 }]);
+  assert.equal(await readPlanAccess("ctx_d", null, { send: down.send, sleep: noSleep }), null);
+  assert.equal(down.calls.length, 4, "1 intento y 3 reintentos, no más");
+  // El fallo no quedó guardado: la siguiente vez se relee.
+  const back = fakeEdge([{ status: 200, body: org("org_1") }]);
+  assert.notEqual(await readPlanAccess("ctx_d", null, { send: back.send, sleep: noSleep }), null);
+  assert.equal(back.calls.length, 1);
+
+  clearPlanAccessCache();
+  const missing = fakeEdge([{ status: 404, body: { code: "not_found" } }]);
+  assert.equal(await readPlanAccess("ctx_m", null, { send: missing.send, sleep: noSleep }), null);
+  // Desk: una ruta fuera de la lista cerrada de Rust llega como negativa con `code`; tampoco se reintenta.
+  const desk = fakeEdge([Object.assign(new Error("refused"), { code: "invalid_request" })]);
+  assert.equal(await readPlanAccess(null, null, { send: desk.send, sleep: noSleep }), null);
+  assert.equal(missing.calls.length + desk.calls.length, 2);
+});
+
+test("cancelar (desmontar o cambiar de workspace) corta los reintentos", async () => {
+  clearPlanAccessCache();
+  const stop = new AbortController();
+  const down = fakeEdge([{ status: 503 }, { status: 503 }, { status: 503 }, { status: 503 }]);
+  const sleep = async () => stop.abort();
+  assert.equal(await readPlanAccess("ctx_a", null, { send: down.send, sleep, signal: stop.signal }), null);
+  assert.equal(down.calls.length, 1);
+});
+
+test("una respuesta de otra organización se descarta: nunca se pinta el plan de otra", async () => {
+  clearPlanAccessCache();
+  const { send } = fakeEdge([{ status: 200, body: org("org_other") }]);
+  assert.equal(await readPlanAccess("ctx_x", "org_mine", { send, sleep: noSleep }), null);
+  assert.equal(peekPlanAccess("ctx_x", "org_mine"), undefined);
+});
+
+test("Desk enseña los canales siempre; la web solo con Business o Enterprise", () => {
+  assert.equal(showsBusinessChannels(true, null), true);
+  assert.equal(showsBusinessChannels(true, access({ plan_key: "pro" })), true);
+  assert.equal(showsBusinessChannels(false, null), false);
+  assert.equal(showsBusinessChannels(false, undefined), false);
+  assert.equal(showsBusinessChannels(false, access({ edition: "business" })), true);
+  assert.equal(showsBusinessChannels(false, access({ plan_key: "enterprise" })), true);
+  assert.equal(showsBusinessChannels(false, access({})), false);
 });

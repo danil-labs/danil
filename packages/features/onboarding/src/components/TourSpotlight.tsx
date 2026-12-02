@@ -16,7 +16,6 @@ export function TourSpotlight(props: {
   place: Placement;
   titleId: string;
   onDismiss: () => void;
-  onKeyDown: (event: KeyboardEvent) => void;
   cardRef: (el: HTMLDivElement) => void;
   children: JSX.Element;
 }) {
@@ -51,7 +50,6 @@ export function TourSpotlight(props: {
           aria-labelledby={props.titleId}
           data-welcome-card={props.place.side}
           tabIndex={-1}
-          onKeyDown={props.onKeyDown}
           class={cn(
             "pointer-events-auto fixed z-[82] flex flex-col gap-2 rounded-xl border border-border-strong bg-surface-raised p-4 shadow-lg outline-none",
             props.place.side === "center" ? "w-[min(400px,calc(100vw-24px))]" : "w-[min(336px,calc(100vw-24px))]",

@@ -23,8 +23,6 @@ const PLANS: readonly PlanAccess["plan_key"][] = ["free", "pro", "team", "enterp
 const STATES: readonly PlanAccess["state"][] = ["none", "pending_checkout", "incomplete", "active", "canceled_pending", "suspended", "terminated"];
 const MICRO = /^(0|[1-9][0-9]{0,18})$/;
 const TTL_MS = 30_000;
-/** Cuánto después de salir una petición otra clave todavía se suma a ella. */
-const JOIN_MS = 100;
 
 const text = (value: unknown) => (typeof value === "string" && value.trim() ? value.trim() : null);
 
@@ -39,11 +37,7 @@ export function parsePlanAccess(body: unknown): PlanAccess | null {
   return { organization_id, plan_key, state, edition: text(raw.edition), payer: typeof payer === "boolean" ? payer : null };
 }
 
-/** Mensajería y canales: solo Business (Team con edición Business) y Enterprise. Sin dato, no (fail-closed). */
-export function hasBusinessChannels(access: PlanAccess | null): boolean {
-  if (!access) return false;
-  return access.plan_key === "enterprise" || (access.plan_key === "team" && access.edition === "business");
-}
+export { hasBusinessChannels } from "./plan-rules.ts";
 
 function mxn(value: unknown): number | null {
   const money = value as { currency?: unknown; amount_micro?: unknown } | null | undefined;
@@ -59,43 +53,124 @@ export function parseCreditsSplit(body: unknown, organizationId: string): Credit
 }
 
 type Send = typeof edgeFetch;
+type ReadOptions = { send?: Send; now?: () => number; signal?: AbortSignal; sleep?: (ms: number, signal?: AbortSignal) => Promise<void> };
+
+/** Reintentos ante un fallo pasajero (5xx, 429, red): tres, con espera creciente y jitter. */
+const RETRIES = 3;
+const BASE_DELAY_MS = 500;
+
+/** Lo que se lee de una vez: un valor, o por qué no hay (`transient` se reintenta y nunca se guarda). */
+type Outcome<T> = { kind: "ok"; value: T } | { kind: "absent" } | { kind: "transient" };
+
+/** `edgeFetch` lanza: en Desk una ruta fuera de su lista llega con `code`; en la web una negativa del borde con `detail`. */
+function thrown(error: unknown): Outcome<never> {
+  const reason = error && typeof error === "object" ? ((error as { code?: unknown }).code ?? (error as { detail?: unknown }).detail) : undefined;
+  return typeof reason === "string" && reason !== "unavailable" && reason !== "offline" ? { kind: "absent" } : { kind: "transient" };
+}
+
+const transientStatus = (status: number) => status === 429 || status >= 500;
+
+const wait = (ms: number, signal?: AbortSignal) => new Promise<void>((resolve) => {
+  const timer = setTimeout(resolve, ms);
+  signal?.addEventListener("abort", () => { clearTimeout(timer); resolve(); }, { once: true });
+});
 
 /**
- * Una lectura compartida: lo que piden a la vez el riel, la bienvenida y el composer al abrir o cambiar de
- * workspace (cada uno con su propia clave) sale en **una** petición, porque `edgeFetch` lee siempre el contexto
- * activo. Solo se comparte una petición que salió hace menos de `JOIN_MS` (el mismo arranque o el mismo cambio):
- * una que salió antes de que la persona cambiara de workspace puede ser del contexto anterior. Después, cada clave
- * reutiliza su respuesta 30 s. Lo que falla no se guarda: la próxima vez se relee.
+ * Una lectura por contexto (`X-Danil-Session`; en la web la capa de sesión exige su eco y el de su organización):
+ * las llamadas simultáneas del mismo contexto comparten la petición, y una respuesta buena se reutiliza 30 s.
+ * Un fallo nunca se guarda. Un fallo pasajero se reintenta con espera acotada; la petición se suelta cuando todos
+ * los que esperan cancelaron (se desmontó o cambió de workspace).
  */
-function shared<T>(load: (send: Send) => Promise<T | null>) {
-  const reads = new Map<string, { promise: Promise<T | null>; until: number }>();
-  let inflight: { promise: Promise<T | null>; at: number } | null = null;
-  return (scope = "", send: Send = edgeFetch, now: () => number = Date.now): Promise<T | null> => {
-    const existing = reads.get(scope);
-    if (existing && existing.until > now()) return existing.promise;
-    if (!inflight || now() - inflight.at > JOIN_MS) {
-      const current = { promise: load(send).catch(() => null), at: now() };
-      inflight = current;
-      void current.promise.finally(() => { if (inflight === current) inflight = null; });
+function shared<T>(path: string, parse: (body: unknown) => T | null) {
+  const good = new Map<string, { value: T; until: number }>();
+  const pending = new Map<string, { promise: Promise<T | null>; waiters: Set<AbortSignal | null>; stop: AbortController }>();
+
+  async function attempt(send: Send, context: string | null): Promise<Outcome<T>> {
+    try {
+      const reply = await send<unknown>("GET", path, undefined, undefined, context ?? undefined);
+      if (reply.status === 200) {
+        const value = parse(reply.body);
+        return value === null ? { kind: "absent" } : { kind: "ok", value };
+      }
+      return transientStatus(reply.status) ? { kind: "transient" } : { kind: "absent" };
+    } catch (error) {
+      return thrown(error);
     }
-    const promise = inflight.promise;
-    reads.set(scope, { promise, until: now() + TTL_MS });
-    void promise.then((value) => { if (value === null && reads.get(scope)?.promise === promise) reads.delete(scope); });
-    return promise;
+  }
+
+  async function load(context: string | null, options: Required<Pick<ReadOptions, "send" | "now" | "sleep">>, stop: AbortSignal) {
+    for (let retry = 0; ; retry++) {
+      const outcome = await attempt(options.send, context);
+      if (outcome.kind === "ok") {
+        good.set(context ?? "", { value: outcome.value, until: options.now() + TTL_MS });
+        return outcome.value;
+      }
+      if (outcome.kind === "absent" || retry >= RETRIES || stop.aborted) return null;
+      const delay = BASE_DELAY_MS * 2 ** retry;
+      await options.sleep(delay / 2 + Math.random() * delay, stop);
+      if (stop.aborted) return null;
+    }
+  }
+
+  const read = (context: string | null, options: ReadOptions = {}): Promise<T | null> => {
+    const now = options.now ?? Date.now;
+    const key = context ?? "";
+    const hit = good.get(key);
+    if (hit && hit.until > now()) return Promise.resolve(hit.value);
+    let entry = pending.get(key);
+    if (!entry) {
+      const stop = new AbortController();
+      const promise = load(context, { send: options.send ?? edgeFetch, now, sleep: options.sleep ?? wait }, stop.signal);
+      const created = { promise, waiters: new Set<AbortSignal | null>(), stop };
+      entry = created;
+      pending.set(key, created);
+      void promise.finally(() => { if (pending.get(key) === created) pending.delete(key); });
+    }
+    const signal = options.signal ?? null;
+    const current = entry;
+    current.waiters.add(signal);
+    signal?.addEventListener("abort", () => {
+      current.waiters.delete(signal);
+      if (current.waiters.size === 0) current.stop.abort();
+    }, { once: true });
+    return current.promise;
+  };
+  return {
+    read,
+    /** Lo guardado y vigente de ese contexto, sin pedir nada; `undefined` si no hay. */
+    peek: (context: string | null, now: () => number = Date.now): T | undefined => {
+      const hit = good.get(context ?? "");
+      return hit && hit.until > now() ? hit.value : undefined;
+    },
+    clear: () => { good.clear(); for (const entry of pending.values()) entry.stop.abort(); pending.clear(); },
   };
 }
 
-export const readPlanAccess = shared(async (send) => {
-  const reply = await send<unknown>("GET", "/v1/billing/organization");
-  return reply.status === 200 ? parsePlanAccess(reply.body) : null;
-});
+const planAccess = shared("/v1/billing/organization", parsePlanAccess);
+const creditsBalance = shared("/v1/credits/balance", (body) => (body && typeof body === "object" ? body : null));
 
-const balance = shared(async (send) => {
-  const reply = await send<unknown>("GET", "/v1/credits/balance");
-  return reply.status === 200 ? reply.body : null;
-});
+/**
+ * El plan visible del contexto (`context`, el `X-Danil-Session` del workspace activo; `null` en Desk, que usa su
+ * sesión). Con `org`, una respuesta de otra organización se descarta (`null`): nunca se pinta el plan de otra.
+ */
+export async function readPlanAccess(context: string | null, org?: string | null, options?: ReadOptions): Promise<PlanAccess | null> {
+  const access = await planAccess.read(context, options);
+  return access && org && access.organization_id !== org ? null : access;
+}
+
+/** Lo guardado para ese contexto (y esa organización, si se da), sin pedir nada: evita el parpadeo al volver. */
+export function peekPlanAccess(context: string | null, org?: string | null, now: () => number = Date.now): PlanAccess | undefined {
+  const access = planAccess.peek(context, now);
+  return access && org && access.organization_id !== org ? undefined : access;
+}
+
+/** Olvida todo lo leído y suelta lo pendiente: al cambiar de sesión o de cuenta. */
+export function clearPlanAccessCache() {
+  planAccess.clear();
+  creditsBalance.clear();
+}
 
 /** El saldo comprado e incluido de la misma organización que `access`; `null` si no responde o es de otra. */
-export async function readCreditsSplit(access: PlanAccess, scope = "", send: Send = edgeFetch): Promise<CreditsSplit | null> {
-  return parseCreditsSplit(await balance(scope, send), access.organization_id);
+export async function readCreditsSplit(access: PlanAccess, context: string | null, options?: ReadOptions): Promise<CreditsSplit | null> {
+  return parseCreditsSplit(await creditsBalance.read(context, options), access.organization_id);
 }

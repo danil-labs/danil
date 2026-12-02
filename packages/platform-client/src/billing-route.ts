@@ -1,6 +1,8 @@
 export const BILLING_LOGIN_KEY = "danil.billing.login";
 export const BILLING_PAYMENT_KEY = "danil.billing.payment";
 const BILLING_MAX_AGE_MS = 60 * 60_000;
+/** El origen de la app web donde Desk abre el cobro (la compra es web). */
+export const WEB_APP_ORIGIN: string = import.meta.env.VITE_DANIL_WEB_ORIGIN || "https://app.danil.ai";
 const billingPath = () => `${import.meta.env.BASE_URL}billing`;
 
 export function billingHref() {

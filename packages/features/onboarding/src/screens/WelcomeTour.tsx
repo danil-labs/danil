@@ -90,6 +90,38 @@ export default function WelcomeTour() {
     });
   }));
 
+  // Teclado mientras está abierto: Esc cierra desde cualquier parte, Tab y Mayús+Tab no salen de la tarjeta, y al
+  // cerrar el foco vuelve a donde estaba.
+  createEffect(on(person, (who) => {
+    if (!who) return;
+    const before = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        close();
+        return;
+      }
+      if (event.key !== "Tab" || !card) return;
+      const focusables = [...card.querySelectorAll<HTMLElement>("button:not([disabled]), a[href], [tabindex]:not([tabindex='-1'])")];
+      if (focusables.length === 0) return;
+      const first = focusables[0];
+      const lastOne = focusables[focusables.length - 1];
+      const inside = card.contains(document.activeElement);
+      if (event.shiftKey && (!inside || document.activeElement === first)) {
+        event.preventDefault();
+        lastOne.focus();
+      } else if (!event.shiftKey && (!inside || document.activeElement === lastOne)) {
+        event.preventDefault();
+        first.focus();
+      }
+    };
+    document.addEventListener("keydown", onKey, true);
+    onCleanup(() => {
+      document.removeEventListener("keydown", onKey, true);
+      if (before?.isConnected && !card?.contains(before)) before.focus();
+    });
+  }));
+
   createEffect(on(person, (who) => {
     if (!who) return;
     const sync = () => requestAnimationFrame(measure);
@@ -136,13 +168,6 @@ export default function WelcomeTour() {
     });
   }
 
-  function onKeyDown(event: KeyboardEvent) {
-    if (event.key === "Escape") {
-      event.preventDefault();
-      close();
-    }
-  }
-
   const place = () => placeCard(box(), viewport(), cardSize());
   const copy = () => {
     const id = current();
@@ -155,7 +180,7 @@ export default function WelcomeTour() {
 
   return (
     <Show when={person()}>
-      <TourSpotlight box={box()} place={place()} titleId={TITLE_ID} onDismiss={close} onKeyDown={onKeyDown} cardRef={(el) => (card = el)}>
+      <TourSpotlight box={box()} place={place()} titleId={TITLE_ID} onDismiss={close} cardRef={(el) => (card = el)}>
         <div class="flex items-center justify-between gap-2" data-welcome-tour={current() ?? "hello"}>
           <Show when={step() >= 0} fallback={<span />}>
             <span class="rounded-full border border-border bg-surface-muted px-2 py-0.5 text-2xs font-semibold text-neutral-700">

@@ -6,26 +6,28 @@
 import { capabilities } from "../../../../host/src/platform";
 import { downloadsFor } from "../../../../host/src/downloads";
 import { openNativeExternal } from "../../../../host/src/native-workspace-add-link";
-import { reactivateHref } from "../../../../platform-client/src/billing-route";
+import { reactivateHref, WEB_APP_ORIGIN } from "../../../../platform-client/src/billing-route";
 import { readCreditsSplit, readPlanAccess } from "../../../../platform-client/src/organization-access";
+import { activeWorkspaceContext } from "../../../../session/src/workspace-context";
 import { creditsLine, planNotice, type PlanNotice } from "../model/plan-notice";
-
-const WEB_ORIGIN = import.meta.env.VITE_DANIL_WEB_ORIGIN || "https://app.danil.ai";
 
 export type PlanNoticeRead = { notice: PlanNotice; org: string; credits: ReturnType<typeof creditsLine> };
 
-/** El aviso del workspace activo, o `null` si no aplica o treasury no responde (no se avisa a ciegas). */
-export async function readPlanNotice(scope: string): Promise<PlanNoticeRead | null> {
-  const access = await readPlanAccess(scope);
+/** El contexto (`X-Danil-Session`) del workspace activo; `null` en Desk, que usa su propia sesión. */
+export const noticeContext = () => activeWorkspaceContext();
+
+/** El aviso del contexto activo, o `null` si no aplica o treasury no responde (no se avisa a ciegas). */
+export async function readPlanNotice(context: string | null, signal?: AbortSignal): Promise<PlanNoticeRead | null> {
+  const access = await readPlanAccess(context, null, { signal });
   const notice = planNotice(access);
   if (!access || !notice) return null;
-  const credits = notice.kind === "pro_expired" ? creditsLine(await readCreditsSplit(access, scope)) : null;
+  const credits = notice.kind === "pro_expired" ? creditsLine(await readCreditsSplit(access, context, { signal })) : null;
   return { notice, org: access.organization_id, credits };
 }
 
 /** Abre `/billing` de esa organización; en Desk, en el navegador (la compra es web). */
 export function reactivate(org: string, plan?: "pro") {
-  if (capabilities().nativeWindow) return openNativeExternal(reactivateHref(org, plan, WEB_ORIGIN));
+  if (capabilities().nativeWindow) return openNativeExternal(reactivateHref(org, plan, WEB_APP_ORIGIN));
   window.location.assign(reactivateHref(org, plan));
   return Promise.resolve();
 }
