@@ -8,7 +8,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { destinoAbrible, imagenInerte, imagenLocal, internalTaskLink, localFilePath, loopbackPort } from "../../src/lib/links.ts";
+import { destinoAbrible, imagenInerte, imagenLocal, internalTaskLink, isRawLoopbackText, localFilePath, loopbackPort, loopbackPreview, previewLink } from "../../src/lib/links.ts";
 
 test("un enlace interno conserva la carpeta, incluida la raíz, y no depende del espacio", () => {
   assert.deepEqual(internalTaskLink("terminus://task?workspace=w1&folder=p2&task=s3"),
@@ -224,4 +224,32 @@ test("loopbackPort: localhost y sus alias dan el puerto; lo demás, null", () =>
   assert.equal(loopbackPort("http://192.168.1.4:3000"), null);
   assert.equal(loopbackPort("javascript://localhost:3000"), null);
   assert.equal(loopbackPort(null), null);
+});
+
+test("previewLink y loopbackPreview aceptan danil://preview y localhost con ruta segura", () => {
+  assert.deepEqual(previewLink("danil://preview?port=3000&path=/dashboard%3Fx%3D1&tunnel=tun_abcdef&label=Mi%20app"), {
+    port: 3000,
+    path: "/dashboard?x=1",
+    tunnelId: "tun_abcdef",
+    label: "Mi app",
+  });
+  assert.deepEqual(previewLink("danil://preview?port=2020&path=//evil.com"), {
+    port: 2020,
+    path: "/",
+    tunnelId: null,
+    label: null,
+  });
+  assert.equal(previewLink("danil://preview?port=80"), null);
+  assert.equal(previewLink("danil://other?port=3000"), null);
+  assert.deepEqual(loopbackPreview("http://localhost:2020/app?tab=2"), {
+    port: 2020,
+    path: "/app?tab=2",
+    tunnelId: null,
+    label: null,
+  });
+  assert.equal(isRawLoopbackText("http://localhost:2020"), true);
+  assert.equal(isRawLoopbackText("localhost:5173/home"), true);
+  assert.equal(isRawLoopbackText(""), true);
+  assert.equal(isRawLoopbackText("aquí"), false);
+  assert.equal(isRawLoopbackText("Mi aplicación"), false);
 });

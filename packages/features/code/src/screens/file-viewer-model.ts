@@ -2,12 +2,13 @@ import { type JSX } from "solid-js";
 import { createPref } from "../../../../session/src/prefs";
 import type { LeerParte } from "../../../../host/src/tree-download";
 
-/** Los visores de pdf, imagen, tabla y medio los compone el shell. */
+/** Los visores de pdf, imagen, tabla, medio y sitio los compone el shell. */
 export type Visores = {
   pdf: (props: { base64: string; name: string }) => JSX.Element;
   imagen: (props: { src: string; alt: string }) => JSX.Element;
   tabla: (props: { text: string; delim: string }) => JSX.Element;
   medio: (props: { ruta: string; tipo: "video" | "audio"; leer: LeerParte }) => JSX.Element;
+  sitio?: (props: { url: string; visible: boolean }) => JSX.Element;
 };
 
 /**

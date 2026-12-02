@@ -78,6 +78,7 @@ const PERMITIDO = {
     "http://terminus-page.localhost",
     "https://messaging.danil.ai",
     "https://messaging-staging.danil.ai",
+    "https://*.preview.danil.ai",
   ],
   "object-src": ["'none'"],
   // Las dos que NO heredan de `default-src`: sin escribirlas quedan abiertas.

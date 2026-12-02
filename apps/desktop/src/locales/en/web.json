@@ -287,5 +287,11 @@
   "web.plan_welcome.enter": "Create and enter",
   "web.plan_welcome.retry": "Try again",
   "web.plan_welcome.failed_title": "We couldn't finish this step",
-  "web.plan_welcome.check_failed": "We couldn't check your account. Try again in a moment."
+  "web.plan_welcome.check_failed": "We couldn't check your account. Try again in a moment.",
+  "web.preview_auth.denied_title": "No access to this preview",
+  "web.preview_auth.denied_body": "This preview belongs to another Danil account.",
+  "web.preview_auth.ended_title": "This preview has ended",
+  "web.preview_auth.failed": "We couldn't open the preview. Try again.",
+  "web.preview_auth.retry": "Try again",
+  "web.preview_auth.back": "Back to Danil"
 }

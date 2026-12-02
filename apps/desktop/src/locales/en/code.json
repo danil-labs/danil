@@ -175,5 +175,11 @@
   "code.file.download.preparing": "Preparing the download… {percent}%",
   "code.file.download.download_machine_updating": "This task's machine is updating to download large files; try again in a few minutes.",
   "code.file.download.uploads_unavailable": "Large downloads are not available in this workspace yet; try again in a few minutes.",
-  "code.file.download.file_changed": "The file changed while the download was being prepared; try again."
+  "code.file.download.file_changed": "The file changed while the download was being prepared; try again.",
+  "code.preview.tab_title": "Preview :{port}",
+  "code.preview.loading": "Connecting preview…",
+  "code.preview.closed": "This server is no longer running.",
+  "code.preview.retry": "Retry",
+  "code.preview.reload": "Reload preview",
+  "code.preview.open_outside": "Open in browser"
 }

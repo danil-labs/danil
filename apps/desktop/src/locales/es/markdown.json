@@ -28,5 +28,8 @@
   "markdown.link.failed.unavailable": "Danil todavía no puede abrir enlaces a esta máquina. Inténtalo de nuevo en un momento.",
   "markdown.link.failed.not_listening": "Nada escucha en el puerto {port} de {machine}. Pídele al agente que lo vuelva a levantar.",
   "markdown.link.failed.forbidden": "El puerto {port} no es de esta tarea, así que Danil no lo comparte.",
-  "markdown.link.failed.unknown": "No se pudo llegar al puerto {port} de {machine}."
+  "markdown.link.failed.unknown": "No se pudo llegar al puerto {port} de {machine}.",
+  "markdown.preview.keyword": "aquí",
+  "markdown.preview.title": "Abrir vista previa (puerto {port})",
+  "markdown.preview.options": "Más opciones de vista previa"
 }

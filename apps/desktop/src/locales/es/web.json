@@ -287,5 +287,11 @@
   "web.plan_welcome.enter": "Crear y entrar",
   "web.plan_welcome.retry": "Reintentar",
   "web.plan_welcome.failed_title": "No pudimos terminar este paso",
-  "web.plan_welcome.check_failed": "No pudimos revisar tu cuenta. Inténtalo de nuevo en un momento."
+  "web.plan_welcome.check_failed": "No pudimos revisar tu cuenta. Inténtalo de nuevo en un momento.",
+  "web.preview_auth.denied_title": "Sin acceso a esta vista previa",
+  "web.preview_auth.denied_body": "Esta vista previa pertenece a otra cuenta de Danil.",
+  "web.preview_auth.ended_title": "Esta vista previa ya cerró",
+  "web.preview_auth.failed": "No pudimos abrir la vista previa. Inténtalo de nuevo.",
+  "web.preview_auth.retry": "Reintentar",
+  "web.preview_auth.back": "Volver a Danil"
 }
