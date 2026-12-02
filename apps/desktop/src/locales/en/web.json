@@ -293,5 +293,11 @@
   "web.preview_auth.ended_title": "This preview has ended",
   "web.preview_auth.failed": "We couldn't open the preview. Try again.",
   "web.preview_auth.retry": "Try again",
-  "web.preview_auth.back": "Back to Danil"
+  "web.preview_auth.back": "Back to Danil",
+  "web.oauth_return.connected_title": "Account connected",
+  "web.oauth_return.connected_body": "You can close this tab and go back to Danil.",
+  "web.oauth_return.failed_title": "Could not complete connection",
+  "web.oauth_return.failed_body": "Check the requested permissions and try again from Danil.",
+  "web.oauth_return.close": "Close tab",
+  "web.oauth_return.back": "Back to Danil"
 }

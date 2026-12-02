@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
   authorizeUrlOf,
+  completeCredentialProviderOAuth,
   connectCredentialProvider,
   credentialProvidersOf,
   deskProvidersTransport,
@@ -152,4 +153,25 @@ test("deskProvidersTransport pasa idempotencyKey distinto en POST y DELETE, y un
   assert.deepEqual(seen[1]?.body, { return_to: "terminus://integrations/connected" });
   assert.match(seen[2]?.idempotencyKey ?? "", /^[0-9a-f-]{36}$/);
   assert.notEqual(seen[1]?.idempotencyKey, seen[2]?.idempotencyKey);
+});
+
+test("completeCredentialProviderOAuth envía POST /v1/credentials/oauth/complete y lee outcome", async () => {
+  const seen: { method: string; path: string; body?: unknown }[] = [];
+  const ok = await completeCredentialProviderOAuth(
+    fixed(200, { outcome: "connected", redirect: "https://alfa.danil.ai/oauth/return?result=connected" }, seen),
+    { state: "01K8ZQ6Y3J4N5P7R9T2V4W6X8Z", connect_code: "cc_123" },
+  );
+  assert.deepEqual(ok, {
+    kind: "ok",
+    value: { outcome: "connected", redirect: "https://alfa.danil.ai/oauth/return?result=connected" },
+  });
+  assert.deepEqual(seen[0], {
+    method: "POST",
+    path: "/v1/credentials/oauth/complete",
+    body: { state: "01K8ZQ6Y3J4N5P7R9T2V4W6X8Z", connect_code: "cc_123" },
+  });
+  assert.deepEqual(
+    await completeCredentialProviderOAuth(fixed(200, {}), { state: "s", connect_code: "c" }),
+    { kind: "failed", status: 200, code: "bad_response" },
+  );
 });
