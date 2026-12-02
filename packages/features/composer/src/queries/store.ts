@@ -58,7 +58,11 @@ export function createComposerStore(deps: {
     } };
   };
   let composerRevision = 0;
-  /** Reintentos acotados de `list_surfaces` mientras Danil Credits nace `usable: false` (la máquina aún negocia). */
+  /**
+   * Reintentos acotados de `list_surfaces` mientras Danil Credits nace `usable: false`: al despertar la máquina aún negocia
+   * `machine_person` y los modelos. 12 s y 25 s cubren esa ventana inicial; el tope de 2 por máquina/workspace evita
+   * un sondeo continuo (el contador se reinicia al cambiar de ámbito o cuando Credits pasa a `usable`).
+   */
   const CREDITS_RETRY_MS = [12_000, 25_000];
   let creditsRetries = 0;
   let creditsTimer: ReturnType<typeof setTimeout> | undefined;
@@ -66,7 +70,7 @@ export function createComposerStore(deps: {
   function cancelCreditsRetry() {
     clearTimeout(creditsTimer);
     creditsTimer = undefined;
-    if (creditsVisibility) document.removeEventListener("visibilitychange", creditsVisibility);
+    if (creditsVisibility && typeof document !== "undefined") document.removeEventListener("visibilitychange", creditsVisibility);
     creditsVisibility = undefined;
   }
   function scheduleCreditsRetry(rows: Superficie[], revision: number) {

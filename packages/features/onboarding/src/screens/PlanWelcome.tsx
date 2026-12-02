@@ -5,7 +5,7 @@ import { Input } from "../../../../ui/src/Input";
 import { Spinner } from "../../../../ui/src/Spinner";
 import { BillingCard, Eyebrow, INK, SECONDARY } from "../../../../session/src/BillingPageView";
 import { cleanName, NAME_MAX, organizationPlan, validName, type WelcomeFailure } from "../model/plan-welcome";
-import { classifyWelcomeFailure, createFirstWorkspace, findWorkspace, nameOrganization, type PlanWelcomeApi, rememberWelcomeDestination, untilPropagated, welcomeAppHref } from "../queries/plan-welcome";
+import { classifyWelcomeFailure, createFirstWorkspace, inspectOrganizationWorkspace, nameOrganization, type PlanWelcomeApi, rememberWelcomeDestination, untilPropagated, welcomeAppHref } from "../queries/plan-welcome";
 
 type Step = "loading" | "name" | "workspace" | "creating" | "done" | "failed";
 
@@ -55,7 +55,7 @@ export default function PlanWelcome(props: {
   const total = () => (props.needsName ? 2 : 1);
   const alive = () => !lifetime.signal.aborted;
   /** El workspace de la organización recién pagada, cuando ya se conoce. */
-  let known: { engine_workspace_id?: string | null } | null = null;
+  const [known, setKnown] = createSignal<{ engine_workspace_id?: string | null } | null>(null);
 
   function fail(error: unknown, retry: () => void, read: boolean) {
     if (!alive()) return;
@@ -71,9 +71,9 @@ export default function PlanWelcome(props: {
     setStep("loading");
     try {
       // Sin lista (la ruta no responde o la membresía aún no llega) se ofrece crearlo: `POST` es idempotente.
-      const found = await untilPropagated(() => findWorkspace(props.api, props.organizationId), lifetime.signal);
-      if (found) known = found;
-      if (alive()) found ? finish() : setStep("workspace");
+      const seen = await untilPropagated(() => inspectOrganizationWorkspace(props.api, props.organizationId), lifetime.signal);
+      if (!alive()) return;
+      if (seen?.exists) { setKnown(seen.target); finish(); } else setStep("workspace");
     } catch (error) { fail(error, () => void check(), true); }
   }
   onMount(() => { if (!props.needsName) void check(); });
@@ -95,15 +95,16 @@ export default function PlanWelcome(props: {
     setBusy(true); setFailure(null); setStep("creating");
     try {
       // Un reintento tras un fallo ambiguo (la respuesta se perdió) no crea otro: primero se mira si ya existe.
-      const exists = await untilPropagated(() => findWorkspace(props.api, props.organizationId), lifetime.signal).catch(() => null);
-      known = exists ?? await untilPropagated(() => createFirstWorkspace(props.api, props.organizationId, name), lifetime.signal);
+      const seen = await untilPropagated(() => inspectOrganizationWorkspace(props.api, props.organizationId), lifetime.signal).catch(() => null);
+      if (seen?.exists) setKnown(seen.target);
+      else setKnown(await untilPropagated(() => createFirstWorkspace(props.api, props.organizationId, name), lifetime.signal));
       if (alive()) finish();
     } catch (error) { fail(error, () => setStep("workspace"), false); }
     finally { if (alive()) setBusy(false); }
   }
 
-  const appHref = () => (props.desk ? "terminus-notice://open" : welcomeAppHref(props.app, location.origin, props.organizationId, props.accountId, known?.engine_workspace_id));
-  const rememberDestination = () => { if (!props.desk) rememberWelcomeDestination(props.organizationId, props.accountId, known?.engine_workspace_id); };
+  const appHref = () => (props.desk ? "terminus-notice://open" : welcomeAppHref(props.app, location.origin, props.organizationId, props.accountId, known()?.engine_workspace_id));
+  const rememberDestination = () => { if (!props.desk) rememberWelcomeDestination(props.organizationId, props.accountId, known()?.engine_workspace_id); };
 
   /** Entra directo a la app; desde Desk se queda la tarjeta para volver (el protocolo no cambia esta pestaña). */
   function finish() {

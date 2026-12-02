@@ -1,7 +1,7 @@
 import { strict as assert } from "node:assert";
 import { test } from "node:test";
 import { welcomeFailure } from "../../../../packages/features/onboarding/src/model/plan-welcome.ts";
-import { findWorkspace, hasWorkspace, rememberWelcomeDestination, untilPropagated, welcomeAppHref } from "../../../../packages/features/onboarding/src/queries/plan-welcome.ts";
+import { findWorkspace, hasWorkspace, inspectOrganizationWorkspace, rememberWelcomeDestination, untilPropagated, welcomeAppHref } from "../../../../packages/features/onboarding/src/queries/plan-welcome.ts";
 import { EdgeError } from "../../../../packages/platform-client/src/edge.ts";
 import { planOnboarding, workspaceCreationNotYet } from "../../../../packages/platform-client/src/plan-onboarding.ts";
 
@@ -111,4 +111,24 @@ test("findWorkspace devuelve el workspace de la organización, y hasWorkspace si
   assert.equal(await hasWorkspace(api([mine]), "org_a"), true);
   assert.equal(await hasWorkspace(api([]), "org_a"), false);
   assert.equal(await hasWorkspace(api(null), "org_a"), null);
+});
+
+test("el destino es solo el ítem con org exacta, aunque antes venga uno sin org (una sola lectura)", async () => {
+  let reads = 0;
+  const mine = { id: "w1", org: "org_a", engine_workspace_id: "eng1" };
+  const api = { workspaces: async () => { reads++; return [{ id: "w0", engine_workspace_id: "engX" }, mine]; } } as unknown as Parameters<typeof findWorkspace>[0];
+  assert.deepEqual(await inspectOrganizationWorkspace(api, "org_a"), { exists: true, target: mine });
+  assert.equal(reads, 1);
+  assert.deepEqual(await findWorkspace(api, "org_a"), mine);
+});
+
+test("solo un ítem sin org: existe, pero no es destino; entra a «/» y solo se recuerda la organización", async () => {
+  const api = { workspaces: async () => [{ id: "w0", engine_workspace_id: "engX" }] } as unknown as Parameters<typeof findWorkspace>[0];
+  const seen = await inspectOrganizationWorkspace(api, "org_a");
+  assert.deepEqual(seen, { exists: true, target: null });
+  const stored = new Map<string, string>();
+  const storage = { setItem: (k: string, v: string) => void stored.set(k, v), removeItem: (k: string) => void stored.delete(k) };
+  assert.equal(welcomeAppHref("http://x.test/", "http://x.test", "org_a", "user_1", seen?.target?.engine_workspace_id), "http://x.test/");
+  rememberWelcomeDestination("org_a", "user_1", seen?.target?.engine_workspace_id, storage);
+  assert.deepEqual([...stored.keys()], ["danil.login.last-org"]);
 });

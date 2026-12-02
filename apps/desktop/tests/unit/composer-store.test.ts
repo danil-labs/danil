@@ -348,3 +348,31 @@ test("danil credits retry waits for the tab to be visible", async () => {
     if (had) Object.defineProperty(globalThis, "document", had); else delete (globalThis as { document?: unknown }).document;
   }
 });
+
+test("a hidden tab waiting to retry danil credits issues no RPC for the previous workspace after a switch", async () => {
+  const realSet = globalThis.setTimeout, realClear = globalThis.clearTimeout;
+  const timers: { fn: () => void; live: boolean }[] = [];
+  globalThis.setTimeout = ((fn: () => void) => { const t = { fn, live: true }; timers.push(t); return t; }) as unknown as typeof setTimeout;
+  globalThis.clearTimeout = ((t?: { live: boolean }) => { if (t) t.live = false; }) as unknown as typeof clearTimeout;
+  const doc = Object.assign(new EventTarget(), { visibilityState: "hidden" });
+  const had = Object.getOwnPropertyDescriptor(globalThis, "document");
+  Object.defineProperty(globalThis, "document", { value: doc, configurable: true, writable: true });
+  try {
+    const listed: (string | undefined)[] = [];
+    const f = fixture({ connected: true, install: true, invoke: async <T>(command: string, args?: Record<string, unknown>, routed?: { headers: Record<string, string> }) => {
+      if (command === "list_surfaces") { listed.push(routed?.headers["x-terminus-workspace"]); return [surface, { ...surface, id: "danil-credits", usable: false }] as T; }
+      return (command === "list_models" ? catalog(String(args?.provider), "first") : command === "list_permission_modes" ? permissionModes : command === "list_slash_menu" ? { commands: [], skills: [] } : []) as T;
+    } });
+    await f.store.refreshSurfaces(true); await tick();
+    timers.filter(x => x.live).pop()!.fn(); await tick();
+    assert.equal(listed.length, 1, "hidden: waiting");
+    f.setWorkspace("B"); await tick();
+    const afterSwitch = listed.length;
+    doc.visibilityState = "visible"; doc.dispatchEvent(new Event("visibilitychange")); await tick();
+    assert.equal(listed.slice(afterSwitch).filter(w => w === "A").length, 0, "no retry for workspace A");
+    f.dispose();
+  } finally {
+    globalThis.setTimeout = realSet; globalThis.clearTimeout = realClear;
+    if (had) Object.defineProperty(globalThis, "document", had); else delete (globalThis as { document?: unknown }).document;
+  }
+});

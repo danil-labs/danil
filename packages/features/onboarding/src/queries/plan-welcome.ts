@@ -64,16 +64,26 @@ export async function organizationWorkspaces(api: PlanWelcomeApi): Promise<PlanW
   return api.workspaces();
 }
 
-/** El workspace de la organización (`null`: no tiene; `undefined`: todavía no se puede saber). */
-export async function findWorkspace(api: PlanWelcomeApi, organizationId: string): Promise<PlanWorkspace | null | undefined> {
+/**
+ * Una sola lectura: `exists` es laxo (un ítem sin `org` cuenta, como siempre) y `target` solo el ítem cuyo `org` es
+ * exactamente la organización: nunca se manda a la app un workspace que quizá es de otra. `null`: todavía no se puede saber.
+ */
+export async function inspectOrganizationWorkspace(api: PlanWelcomeApi, organizationId: string): Promise<{ exists: boolean; target: PlanWorkspace | null } | null> {
   const list = await organizationWorkspaces(api);
-  return list ? list.find(item => !item.org || item.org === organizationId) ?? null : undefined;
+  if (!list) return null;
+  return { exists: list.some(item => !item.org || item.org === organizationId), target: list.find(item => item.org === organizationId) ?? null };
+}
+
+/** El workspace exacto de la organización (`null`: ninguno; `undefined`: todavía no se puede saber). */
+export async function findWorkspace(api: PlanWelcomeApi, organizationId: string): Promise<PlanWorkspace | null | undefined> {
+  const seen = await inspectOrganizationWorkspace(api, organizationId);
+  return seen ? seen.target : undefined;
 }
 
 /** Si la organización ya tiene workspace (`null`: todavía no se puede saber). */
 export async function hasWorkspace(api: PlanWelcomeApi, organizationId: string): Promise<boolean | null> {
-  const found = await findWorkspace(api, organizationId);
-  return found === undefined ? null : found !== null;
+  const seen = await inspectOrganizationWorkspace(api, organizationId);
+  return seen ? seen.exists : null;
 }
 
 export async function createFirstWorkspace(api: PlanWelcomeApi, organizationId: string, name: string): Promise<PlanWorkspace> {
