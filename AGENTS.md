@@ -235,3 +235,13 @@ the pnpm workspace: it installs with npm from its own folder.
 - File names and identifiers are in English; internal docs and comments are
   mostly in Spanish.
 - Only `AGENTS.md` files guide agents here; there is no `CLAUDE.md`.
+
+## Referencia a `danil-workspace`
+
+Este repositorio forma parte del ecosistema Danil. La guía maestra y la arquitectura cross-repo viven en [`danil-labs/danil-workspace`](https://github.com/danil-labs/danil-workspace):
+
+- **Reglas universales (`AGENTS.md` único, cero `CLAUDE.md`):** `danil-workspace/AGENTS.md` (`../AGENTS.md` en el workspace local).
+- **Mapa del ecosistema y arquitectura:** `danil-workspace/docs/architecture/SYSTEM.md` y `danil-workspace/docs/ARCHITECTURE.md`.
+- **Codemap de referencia:** `danil-workspace/docs/codemap/danil.md`.
+
+> Política obligatoria: este repositorio mantiene `AGENTS.md` en su raíz como única guía para todos los agentes y modelos. No crear ni mantener archivos `CLAUDE.md`.
