@@ -3,7 +3,7 @@ import { createAutoWaker, createContextRelayPool, createRemoteGuestManager, deri
 import { Fleet, memberKey, relayLink, type StorageLike, unwrap } from "../../../features/machines/src/model/fleet/index.ts";
 import type { MachineStatus } from "../../../features/machines/src/model/SyncNote";
 import type { MachinesQuery } from "../../../features/machines/src/queries/machines-query.ts";
-import { RelaySession } from "../../../features/machines/src/queries/relay.ts";
+import { classifyTicketAdmissionFailure, RelaySession } from "../../../features/machines/src/queries/relay.ts";
 import { createRouter, type SliceChange } from "../../../features/machines/src/queries/router";
 import { MACHINE_ACTION } from "../../../host/src/machine-action";
 import { type Capabilities, setCapabilities, type WebAccountsSource } from "../../../host/src/platform";
@@ -51,6 +51,8 @@ export function mountWindow(base: Base, mounted: Mounted) {
   let listed = new Map<string, Machine>();
   const rowsByContext = new Map<string, ContextRow[]>();
   const powers = new Map<string, string>();
+  const ON_CHANGE_REFRESH_COOLDOWN_MS = 10_000;
+  let lastOnChangeRefreshAt = -Infinity;
   const unavailable = () => ({ what: t("web.machines.unavailable"), detail: "machines_unavailable" });
   const notifyMachines = () => window.dispatchEvent(new CustomEvent("harness:machines"));
   const pool = createContextRelayPool();
@@ -71,14 +73,14 @@ export function mountWindow(base: Base, mounted: Mounted) {
             if (!base.permits("machines.session")) throw unavailable();
             const reply = await scope.client(info.context).admission(info.id);
             if (reply.kind === "unauthorized") void refresh();
-            // Sin `wake`, una VM apagada contesta 409: la sesión se detiene sin reintentar hasta una acción de la persona.
-            if (reply.kind === "error" && reply.status === 409 && reply.code === "machine_stopped") throw { code: "machine_stopped" };
-            // Sin licencia o con la máquina desconectada, pedir otro ticket cada 10 s no cambia nada: la sesión se detiene.
-            if (reply.kind === "license") throw { code: "license_required" };
-            if (reply.kind === "error" && reply.status === 409 && reply.code === "machine_unreachable") throw { code: "machine_unreachable" };
-            if (reply.kind !== "ok") throw unavailable();
+            if (reply.kind !== "ok") {
+              const failure = classifyTicketAdmissionFailure(reply);
+              if (failure.kind === "blocked" && failure.code !== "machine_stopped") autoWaker.markUnstartable(info.id, info.context);
+              throw failure;
+            }
             return reply.value;
           },
+          renewInChannel: () => base.permits("machines.session.renew"),
           onUnauthorized: () => void refresh(),
         });
         const link = relayLink(relay, () => relay.state() === "unknown" ? machineToComputer(listed.get(memberKey(info.id, info.context))!).state : relay.state());
@@ -93,17 +95,26 @@ export function mountWindow(base: Base, mounted: Mounted) {
       const answer = await scope.client(context).wake(id);
       if (answer.kind === "unauthorized") void refresh();
       if (answer.kind === "ok") { void refresh(); return { ok: true, admission: answer.value }; }
-      return answer.kind === "error" && answer.code === "not_remotely_startable" ? "not_startable" : false;
+      const failure = classifyTicketAdmissionFailure(answer);
+      return failure.kind === "blocked" && failure.code !== "machine_stopped" ? "not_startable" : false;
     },
     onChange: (id, context) => {
       notifyMachines();
-      const power = fleet.power(id, context);
       const key = memberKey(id, context);
-      const changed = powers.get(key) !== power;
+      const prevPower = powers.get(key);
+      const present = fleet.has(id, context);
+      const power = present ? fleet.power(id, context) : "off";
+      const changed = present && prevPower !== undefined && prevPower !== power;
       autoWaker.onPowerChange(id, context, power);
-      if (power === "on" && powers.get(key) !== "on" && active.unlisted()) window.dispatchEvent(new CustomEvent("harness:workspace"));
-      powers.set(key, power);
-      if (changed && power !== "starting" && !isRemoteGuestMachine(id)) void refresh();
+      if (present && power === "on" && prevPower !== "on" && active.unlisted()) window.dispatchEvent(new CustomEvent("harness:workspace"));
+      if (present) powers.set(key, power); else powers.delete(key);
+      if (!refreshing && changed && !(prevPower === "starting" && power === "off") && power !== "starting" && !isRemoteGuestMachine(id)) {
+        const now = Date.now();
+        if (now - lastOnChangeRefreshAt >= ON_CHANGE_REFRESH_COOLDOWN_MS) {
+          lastOnChangeRefreshAt = now;
+          void refresh();
+        }
+      }
       bump(n => n + 1);
       void import("../../../features/machines/src/queries/store").then(({ machineNamesChanged, refetchMachines }) => {
         if (stopped) return;
@@ -214,6 +225,15 @@ export function mountWindow(base: Base, mounted: Mounted) {
     if (stopped) return false;
     if (!base.permits("machines")) { setPermitted(false); setServiceError(false); setSettled(true); rowsByContext.clear(); fleet.setMachines(remoteGuests.syncHosts([])); return false; }
     setPermitted(true);
+    const woken = new Set<string>();
+    const wakeActiveOnce = (context: string | null) => {
+      if (!context) return;
+      const workspace = active.activeWorkspace();
+      const key = memberKey(context, workspace ?? undefined);
+      if (woken.has(key)) return;
+      woken.add(key);
+      autoWaker.wake(context, workspace, { auto: true });
+    };
     const inventory = await scope.inventory((group, groupRows) => {
       if (stopped) return;
       rowsByContext.set(group.context, groupRows);
@@ -221,7 +241,7 @@ export function mountWindow(base: Base, mounted: Mounted) {
       const activeContext = confirmedActiveContext();
       if (activeContext && group.context === activeContext) {
         applyInventoryRows([...rowsByContext.values()].flat(), groupRows.length > 0);
-        autoWaker.wake(activeContext, active.activeWorkspace(), { auto: true });
+        wakeActiveOnce(activeContext);
       }
     }, { force });
     if (!inventory) { setServiceError(true); setSettled(true); rowsByContext.clear(); fleet.setMachines(remoteGuests.syncHosts([])); bump(n => n + 1); return false; }
@@ -246,8 +266,7 @@ export function mountWindow(base: Base, mounted: Mounted) {
     }
     applyInventoryRows(rows, true);
     for (const name of ["harness:workspace-name", "harness:service-resync", "harness:machines"]) window.dispatchEvent(new CustomEvent(name));
-    const activeContext = confirmedActiveContext();
-    if (activeContext) autoWaker.wake(activeContext, active.activeWorkspace(), { auto: true });
+    wakeActiveOnce(confirmedActiveContext());
     return true;
   }
   function refresh(force = false): Promise<boolean> {

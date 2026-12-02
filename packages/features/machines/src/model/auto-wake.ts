@@ -2,6 +2,22 @@ import { FleetError, memberKey, type Fleet, type MachineInfo } from "./fleet/ind
 
 export const AUTO_WAKE_BACKOFF_MS = [5_000, 15_000, 30_000] as const;
 
+const DEFINITIVE_WAKE_CODES = new Set(["machine_unreachable", "not_remotely_startable", "license_required"]);
+
+function isDefinitiveWakeFailure(error: unknown): boolean {
+  if (error instanceof FleetError) {
+    if (error.code === "machine_off" && !error.canWake) return true;
+    if (DEFINITIVE_WAKE_CODES.has(error.code)) return true;
+    return typeof error.detail === "string" && DEFINITIVE_WAKE_CODES.has(error.detail);
+  }
+  if (error && typeof error === "object") {
+    const e = error as { code?: unknown; detail?: unknown };
+    return (typeof e.code === "string" && DEFINITIVE_WAKE_CODES.has(e.code))
+      || (typeof e.detail === "string" && DEFINITIVE_WAKE_CODES.has(e.detail));
+  }
+  return false;
+}
+
 type Timer = ReturnType<typeof setTimeout>;
 
 export type AutoWakeOptions = {
@@ -94,8 +110,8 @@ export function createAutoWaker(options: AutoWakeOptions) {
           .catch((error) => {
             inflight.delete(key);
             if (closed) return;
-            // Solo un rechazo explícito `not_remotely_startable` (`machine_off` sin `canWake`) detiene el autoencendido.
-            if (error instanceof FleetError && error.code === "machine_off" && !error.canWake) {
+            // Fallos definitivos (sin wake, inalcanzable o sin licencia) detienen el autoencendido.
+            if (isDefinitiveWakeFailure(error)) {
               unstartable.add(key);
               resetKey(key);
               return;
@@ -133,6 +149,11 @@ export function createAutoWaker(options: AutoWakeOptions) {
         unstartable.delete(key);
         resetKey(key);
       }
+    },
+    markUnstartable(machine: string, context: string | undefined) {
+      const key = memberKey(machine, context);
+      unstartable.add(key);
+      resetKey(key);
     },
     pruneContexts(validContexts: Iterable<string>) {
       const valid = new Set(validContexts);

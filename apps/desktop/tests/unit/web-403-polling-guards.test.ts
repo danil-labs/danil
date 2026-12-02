@@ -3,7 +3,7 @@ import test from "node:test";
 import { createRoot, createSignal } from "solid-js";
 import { Fleet } from "../../../../packages/features/machines/src/model/fleet/fleet.ts";
 import { relayLink } from "../../../../packages/features/machines/src/model/fleet/fleet-types.ts";
-import { RelaySession } from "../../../../packages/features/machines/src/queries/relay.ts";
+import { classifyTicketAdmissionFailure, RelaySession, type TicketAdmissionReply } from "../../../../packages/features/machines/src/queries/relay.ts";
 import { windowContext } from "../../../../packages/session/src/window-context.ts";
 import { watchInboxAgents } from "../../../../packages/shell/src/shell/inbox-agents-feed.ts";
 
@@ -257,3 +257,70 @@ test("Fleet.observe retries a machine_unreachable session only on the transition
   assert.equal(s.tickets(), 2, "online over online does not ask again");
   refusal = null;
 });
+
+function classifiedTicketed(answer: () => TicketAdmissionReply | null, random = () => 0.5) {
+  let tickets = 0;
+  const sockets: { protocols?: string[] }[] = [];
+  const relay = new RelaySession({
+    endpoint: "wss://connect.danil.ai", computerId: "m", random,
+    getAdmission: async () => {
+      tickets++;
+      const refusal = answer();
+      if (refusal) throw classifyTicketAdmissionFailure(refusal);
+      return { url: "wss://connect.danil.ai/v1/machines/m/session", ticket: `t-${tickets}`, protocol: "danil.machine-session.v1" };
+    },
+  }, (_url, protocols) => {
+    const socket = { protocol: "danil.machine-session.v1", protocols, readyState: 0, onopen: null, onclose: null, onmessage: null, onerror: null, send() {}, close() {} };
+    sockets.push(socket);
+    return socket as never;
+  });
+  const fleet = new Fleet({ connect: () => relayLink(relay as never, () => relay.state()) });
+  fleet.setMachines([{ id: "m", name: "VM", wakes: false, kind: "organization", context: "ctx" } as never]);
+  return { relay, fleet, tickets: () => tickets, sockets };
+}
+
+for (const refusal of [
+  { kind: "error", status: 409 },
+  { kind: "error", status: 409, code: "not_remotely_startable" },
+  { kind: "missing" },
+  { kind: "error", status: 404 },
+  { kind: "error", status: 403, code: "runs_on_denied" },
+] as TicketAdmissionReply[]) {
+  test(`residual ${refusal.kind} ${"status" in refusal ? refusal.status : ""} ${"code" in refusal ? refusal.code ?? "no_code" : ""} stops loop until Retry or online`, async (t) => {
+    t.mock.timers.enable({ apis: ["setTimeout"] });
+    let current: TicketAdmissionReply | null = refusal;
+    const s = classifiedTicketed(() => current);
+    t.after(() => s.relay.close());
+    await turn();
+    assert.equal(s.tickets(), 1);
+    assert.equal(s.relay.blocked(), "machine_unreachable");
+    assert.equal(s.fleet.license("ctx"), null);
+    for (let i = 0; i < 6; i++) { t.mock.timers.tick(10_000); await turn(); }
+    assert.equal(s.tickets(), 1);
+    current = null;
+    s.fleet.observe("m", "online", "ctx");
+    await turn();
+    assert.equal(s.tickets(), 2);
+    assert.equal(s.relay.blocked(), null);
+  });
+}
+
+for (const code of ["operation_in_progress", "ticket_already_issued"] as const) {
+  test(`transient 409 ${code} honors Retry-After with jitter and recovers on 201`, async (t) => {
+    t.mock.timers.enable({ apis: ["setTimeout"] });
+    let current: TicketAdmissionReply | null = { kind: "error", status: 409, code, retryAfter: "3" };
+    const s = classifiedTicketed(() => current, () => 0.5);
+    t.after(() => s.relay.close());
+    await turn();
+    assert.equal(s.tickets(), 1);
+    assert.equal(s.relay.blocked(), null);
+    t.mock.timers.tick(3_299);
+    await turn();
+    assert.equal(s.tickets(), 1, "waits Retry-After + equal jitter");
+    current = null;
+    t.mock.timers.tick(1);
+    await turn();
+    assert.equal(s.tickets(), 2);
+    assert.equal(s.sockets.length, 1);
+  });
+}
