@@ -9,10 +9,10 @@
 import type { MachineState } from "../../../../platform-client/src/machine.ts";
 import { EventRecovery } from "../model/event-recovery.ts";
 import { relayArgs } from "../model/mcp-block.ts";
-import { ADMISSION_RENEW_BEFORE, ADMISSION_RENEW_WAIT, BACKOFF, type Blocked, CALL_TIMEOUT, type Cached, type CallResult, type DeferredAction, type DeferredFrame, defaultFactory, type EngineInfo, type EventsPage, MACHINE_SESSION_PROTOCOL, MISSED_PINGS, OPEN, type Pending, PING_EVERY, RENEW_BEFORE, RENEW_RETRY, REPLACED, REVOKED, type RelayAdmission, type RelayConfig, type RelayFailure, requestId, type SocketFactory, type SocketLike, SUBPROTOCOL, sessionUrl, TICKET_CONTEXT_REVOKED, timeOf, tokenExpiry } from "../model/relay-frames.ts";
+import { ADMISSION_RENEW_BEFORE, ADMISSION_RENEW_WAIT, type Blocked, CALL_TIMEOUT, type Cached, type CallResult, type DeferredAction, type DeferredFrame, defaultFactory, type EngineInfo, type EventsPage, MACHINE_SESSION_PROTOCOL, MISSED_PINGS, OPEN, type Pending, PING_EVERY, RENEW_BEFORE, RENEW_RETRY, REPLACED, REVOKED, type RelayAdmission, type RelayConfig, type RelayFailure, reconnectDelayMs, requestId, type SocketFactory, type SocketLike, SUBPROTOCOL, sessionUrl, TICKET_CONTEXT_REVOKED, timeOf, tokenExpiry } from "../model/relay-frames.ts";
 
-export type { Blocked, Cached, CallResult, DeferredAction, DeferredFrame, EngineInfo, EventsPage, RelayAdmission, RelayConfig, RelayFailure, SocketFactory, SocketLike } from "../model/relay-frames.ts";
-export { CALL_TIMEOUT, cachedAt, requestId, SUBPROTOCOL, sessionUrl, TOKEN_EXPIRED, tokenExpiry, WAKE_TIMEOUT } from "../model/relay-frames.ts";
+export type { AdmissionFailure, Blocked, Cached, CallResult, DeferredAction, DeferredFrame, EngineInfo, EventsPage, RelayAdmission, RelayConfig, RelayFailure, SocketFactory, SocketLike, TicketAdmissionReply } from "../model/relay-frames.ts";
+export { CALL_TIMEOUT, cachedAt, classifyTicketAdmissionFailure, parseRetryAfterMs, reconnectDelayMs, requestId, SUBPROTOCOL, sessionUrl, TOKEN_EXPIRED, tokenExpiry, TRANSIENT_CONFLICT_MAX_RETRIES, WAKE_TIMEOUT } from "../model/relay-frames.ts";
 
 export class RelaySession {
   private socket: SocketLike | null = null;
@@ -25,6 +25,7 @@ export class RelaySession {
   private readonly eventRecovery = new EventRecovery();
   private afterRuntime: string | null = null;
   private attempt = 0;
+  private boundedRetries = 0;
   private missed = 0;
   private pinger: ReturnType<typeof setInterval> | undefined;
   private retryTimer: ReturnType<typeof setTimeout> | undefined;
@@ -96,12 +97,14 @@ export class RelaySession {
       clearTimeout(this.retryTimer);
       this.setBlocked(null);
       this.attempt = 0;
+      this.boundedRetries = 0;
       void this.connect();
       return true;
     }
     if (!this.stopped) return false;
     this.setBlocked(null);
     this.attempt = 0;
+    this.boundedRetries = 0;
     void this.connect();
     return true;
   }
@@ -233,22 +236,43 @@ export class RelaySession {
       } else throw new Error("relay_admission_required");
     } catch (error) {
       if (this.closed || epoch !== this.connectEpoch) return;
-      // VM apagada: no se reintenta en bucle. Queda detenida hasta que una acción la encienda y llame a `retry()`.
-      if ((error as { code?: unknown } | null)?.code === "machine_stopped") {
-        this.machine = "stopped";
-        for (const listener of this.stateListeners) listener(this.machine);
-        return this.setBlocked("machine_stopped");
+      const err = error as { kind?: unknown; code?: unknown; retryAfterMs?: unknown; maxRetries?: unknown } | null;
+      const code = err?.code;
+      if (err?.kind !== "retry") {
+        // VM apagada: no se reintenta en bucle. Queda detenida hasta que una acción la encienda y llame a `retry()`.
+        if (code === "machine_stopped") {
+          this.boundedRetries = 0;
+          this.machine = "stopped";
+          for (const listener of this.stateListeners) listener(this.machine);
+          return this.setBlocked("machine_stopped");
+        }
+        // Sin licencia, o la máquina desconectada: tampoco se pide otro ticket en bucle (cada 10 s). La flota
+        // reabre la sesión con «Reintentar» o cuando `/v1/machines` vuelve a ver la máquina `online`.
+        if (code === "license_required") {
+          this.boundedRetries = 0;
+          return this.setBlocked("license_required");
+        }
+        if (code === "machine_unreachable" || code === "not_remotely_startable" || err?.kind === "blocked") {
+          this.boundedRetries = 0;
+          this.machine = "offline";
+          for (const listener of this.stateListeners) listener(this.machine);
+          return this.setBlocked("machine_unreachable");
+        }
       }
-      // Sin licencia, o la máquina desconectada: tampoco se pide otro ticket en bucle (cada 10 s). La flota
-      // reabre la sesión con «Reintentar» o cuando `/v1/machines` vuelve a ver la máquina `online`.
-      const code = (error as { code?: unknown } | null)?.code;
-      if (code === "license_required") return this.setBlocked("license_required");
-      if (code === "machine_unreachable") {
-        this.machine = "offline";
-        for (const listener of this.stateListeners) listener(this.machine);
-        return this.setBlocked("machine_unreachable");
+      const retryAfterMs = typeof err?.retryAfterMs === "number" && Number.isFinite(err.retryAfterMs) && err.retryAfterMs > 0 ? err.retryAfterMs : undefined;
+      const maxRetries = typeof err?.maxRetries === "number" && Number.isFinite(err.maxRetries) && err.maxRetries >= 0 ? err.maxRetries : undefined;
+      if (maxRetries !== undefined) {
+        this.boundedRetries += 1;
+        if (this.boundedRetries > maxRetries) {
+          this.boundedRetries = 0;
+          this.machine = "offline";
+          for (const listener of this.stateListeners) listener(this.machine);
+          return this.setBlocked("machine_unreachable");
+        }
+      } else {
+        this.boundedRetries = 0;
       }
-      return this.reconnectLater();
+      return this.reconnectLater(retryAfterMs);
     }
     if (this.closed || epoch !== this.connectEpoch) return;
     // Un WebSocket de navegador no puede poner Authorization; el relay rechaza el token en la query.
@@ -286,6 +310,7 @@ export class RelaySession {
         previous?.close(1000);
       }
       this.attempt = 0;
+      this.boundedRetries = 0;
       this.missed = 0;
       this.token = token;
       if (!this.config.getAdmission) this.scheduleRenew(tokenExpiry(token));
@@ -457,9 +482,9 @@ export class RelaySession {
     void this.connect();
   }
 
-  private reconnectLater() {
+  private reconnectLater(retryAfterMs?: number) {
     if (this.closed) return;
-    const wait = BACKOFF[Math.min(this.attempt, BACKOFF.length - 1)];
+    const wait = reconnectDelayMs(this.attempt, retryAfterMs, this.config.random);
     this.attempt += 1;
     clearTimeout(this.retryTimer);
     this.retryTimer = setTimeout(() => void this.connect(), wait);

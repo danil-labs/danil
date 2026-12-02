@@ -26,6 +26,8 @@ export type RelayConfig = {
    * `license_required` para la sesión hasta `retry()`; `null` reintenta como siempre.
    */
   probe?: () => Promise<Blocked | null>;
+  /** Generador [0, 1) para jitter determinista en pruebas; por defecto `Math.random`. */
+  random?: () => number;
 } & (
   | { getToken: () => string | Promise<string>; getAdmission?: never }
   | { getAdmission: () => Promise<RelayAdmission>; getToken?: never }
@@ -91,6 +93,12 @@ export const MACHINE_SESSION_PROTOCOL = "danil.machine-session.v1";
 export const OPEN = 1;
 
 export const BACKOFF = [500, 1000, 2000, 5000, 10000];
+
+export const TRANSIENT_TICKET_CONFLICT_CODES = ["operation_in_progress", "ticket_already_issued"] as const;
+
+export const TRANSIENT_CONFLICT_MAX_RETRIES = 5;
+
+export const MAX_RETRY_AFTER_MS = 120_000;
 
 export const PING_EVERY = 20_000;
 
@@ -184,4 +192,88 @@ export function cachedAt(cached: Cached | null): number | null {
   const at = typeof cached.updated_at === "number" ? cached.updated_at : Date.parse(cached.updated_at);
   if (!Number.isFinite(at)) return null;
   return at < 1e12 ? at * 1000 : at;
+}
+
+export type TicketAdmissionReply =
+  | { kind: "unauthorized"; retryAfter?: string }
+  | { kind: "license"; retryAfter?: string }
+  | { kind: "missing"; retryAfter?: string }
+  | { kind: "unavailable"; status: number; retryAfter?: string }
+  | { kind: "no_account"; retryAfter?: string }
+  | { kind: "error"; status: number | null; code?: string; retryAfter?: string };
+
+export type AdmissionFailure =
+  | { kind: "blocked"; code: Blocked; detail?: string }
+  | { kind: "retry"; code: string; retryAfterMs?: number; maxRetries?: number };
+
+/** Convierte un `Retry-After` (segundos enteros o fecha HTTP) a milisegundos. */
+export function parseRetryAfterMs(value: string | null | undefined, now: () => number = Date.now): number | undefined {
+  if (!value) return undefined;
+  const trimmed = value.trim();
+  if (!trimmed) return undefined;
+  if (/^\d+$/.test(trimmed)) return Number(trimmed) * 1000;
+  const at = Date.parse(trimmed);
+  return Number.isFinite(at) ? Math.max(0, at - now()) : undefined;
+}
+
+/** Backoff con equal jitter (`[step/2, step]`) y piso acotado por `retryAfterMs`. */
+export function reconnectDelayMs(attempt: number, retryAfterMs?: number | null, random: () => number = Math.random): number {
+  const step = BACKOFF[Math.min(Math.max(0, attempt), BACKOFF.length - 1)];
+  const r = Math.min(1, Math.max(0, random()));
+  const base = Math.round(step / 2 + r * (step / 2));
+  if (typeof retryAfterMs === "number" && Number.isFinite(retryAfterMs) && retryAfterMs > 0) {
+    const floor = Math.min(MAX_RETRY_AFTER_MS, Math.ceil(retryAfterMs));
+    const spread = Math.min(1_000, Math.round(floor * 0.2));
+    return Math.max(base, floor + Math.round(r * spread));
+  }
+  return base;
+}
+
+/** Clasifica fallos de `POST /v1/machines/:id/tickets` en bloqueo o reintento acotado. */
+export function classifyTicketAdmissionFailure(reply: TicketAdmissionReply, now: () => number = Date.now): AdmissionFailure {
+  const retryAfterMs = parseRetryAfterMs(reply.retryAfter, now);
+  const retry = (code: string, maxRetries?: number): AdmissionFailure => ({
+    kind: "retry",
+    code,
+    ...(retryAfterMs !== undefined ? { retryAfterMs } : {}),
+    ...(maxRetries !== undefined ? { maxRetries } : {}),
+  });
+  switch (reply.kind) {
+    case "license":
+      return { kind: "blocked", code: "license_required" };
+    case "missing":
+      return { kind: "blocked", code: "machine_unreachable", detail: "machine_not_found" };
+    case "no_account":
+      return { kind: "blocked", code: "machine_unreachable", detail: "no_account" };
+    case "unauthorized":
+      return retry("unauthorized");
+    case "unavailable":
+      return retry("machines_unavailable");
+    case "error": {
+      const { status, code } = reply;
+      if (status === 409) {
+        if (code === "machine_stopped") return { kind: "blocked", code: "machine_stopped" };
+        if (code === "machine_unreachable") return { kind: "blocked", code: "machine_unreachable" };
+        if (code && (TRANSIENT_TICKET_CONFLICT_CODES as readonly string[]).includes(code)) {
+          return retry(code, TRANSIENT_CONFLICT_MAX_RETRIES);
+        }
+        return { kind: "blocked", code: "machine_unreachable", detail: code ?? "conflict" };
+      }
+      if (status === 403) {
+        if (code === "license_required") return { kind: "blocked", code: "license_required" };
+        if (code === "csrf_failed") return retry("csrf_failed");
+        return { kind: "blocked", code: "machine_unreachable", detail: code ?? "forbidden" };
+      }
+      if (status === 401) return retry("unauthorized");
+      if (status === 429 || (status !== null && status >= 500) || status === null || status === 408) {
+        const transientCode = code === "machine_unreachable" || code === "machine_stopped" ? undefined : code;
+        return retry(transientCode ?? (status === 429 ? "rate_limited" : "machines_unavailable"));
+      }
+      return { kind: "blocked", code: "machine_unreachable", detail: code ?? `http_${status}` };
+    }
+    default: {
+      const _exhaustive: never = reply;
+      return _exhaustive;
+    }
+  }
 }

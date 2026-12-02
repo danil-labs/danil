@@ -1,6 +1,44 @@
-import { FleetError, memberKey, type Fleet, type MachineInfo } from "./fleet/index.ts";
+import { FleetError, memberKey, type Fleet, type MachineInfo, type WakeResult } from "./fleet/index.ts";
+import { classifyTicketAdmissionFailure, type RelayAdmission, type TicketAdmissionReply } from "./relay-frames.ts";
+
+export type WakeAdmissionReply = { kind: "ok"; value: RelayAdmission } | TicketAdmissionReply;
+
+/** Resuelve un `wake` en web preservando la distinción entre `not_remotely_startable`, bloqueo y transitorio. */
+export async function resolveWebWake(options: {
+  permitted: boolean;
+  wake: () => Promise<WakeAdmissionReply>;
+  onRefresh: () => void;
+  onUnstartable: () => void;
+}): Promise<WakeResult> {
+  if (!options.permitted) return "not_startable";
+  const answer = await options.wake();
+  if (answer.kind === "unauthorized") options.onRefresh();
+  if (answer.kind === "ok") {
+    options.onRefresh();
+    return { ok: true, admission: answer.value };
+  }
+  const failure = classifyTicketAdmissionFailure(answer);
+  if (failure.kind === "blocked" && failure.code !== "machine_stopped") options.onUnstartable();
+  return answer.kind === "error" && answer.code === "not_remotely_startable" ? "not_startable" : false;
+}
 
 export const AUTO_WAKE_BACKOFF_MS = [5_000, 15_000, 30_000] as const;
+
+const DEFINITIVE_WAKE_CODES = new Set(["machine_unreachable", "not_remotely_startable", "license_required"]);
+
+function isDefinitiveWakeFailure(error: unknown): boolean {
+  if (error instanceof FleetError) {
+    if (error.code === "machine_off" && !error.canWake) return true;
+    if (DEFINITIVE_WAKE_CODES.has(error.code)) return true;
+    return typeof error.detail === "string" && DEFINITIVE_WAKE_CODES.has(error.detail);
+  }
+  if (error && typeof error === "object") {
+    const e = error as { code?: unknown; detail?: unknown };
+    return (typeof e.code === "string" && DEFINITIVE_WAKE_CODES.has(e.code))
+      || (typeof e.detail === "string" && DEFINITIVE_WAKE_CODES.has(e.detail));
+  }
+  return false;
+}
 
 type Timer = ReturnType<typeof setTimeout>;
 
@@ -94,8 +132,8 @@ export function createAutoWaker(options: AutoWakeOptions) {
           .catch((error) => {
             inflight.delete(key);
             if (closed) return;
-            // Solo un rechazo explícito `not_remotely_startable` (`machine_off` sin `canWake`) detiene el autoencendido.
-            if (error instanceof FleetError && error.code === "machine_off" && !error.canWake) {
+            // Fallos definitivos (sin wake, inalcanzable o sin licencia) detienen el autoencendido.
+            if (unstartable.has(key) || isDefinitiveWakeFailure(error)) {
               unstartable.add(key);
               resetKey(key);
               return;
@@ -133,6 +171,11 @@ export function createAutoWaker(options: AutoWakeOptions) {
         unstartable.delete(key);
         resetKey(key);
       }
+    },
+    markUnstartable(machine: string, context: string | undefined) {
+      const key = memberKey(machine, context);
+      unstartable.add(key);
+      resetKey(key);
     },
     pruneContexts(validContexts: Iterable<string>) {
       const valid = new Set(validContexts);

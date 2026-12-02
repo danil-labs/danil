@@ -178,6 +178,10 @@ function LiveMachinesProvider({ children, active }: { children: ReactNode; activ
           return;
         }
         const { answer, workspaces, access } = read;
+        const applyComputers = (next: Computer[]) => {
+          machinesFleetRef.current?.observe(next);
+          setComputers((old) => (sameComputers(old, next) ? old : next));
+        };
         setAccess(access);
         if (access === "organization") {
           setRegistry([]);
@@ -190,8 +194,7 @@ function LiveMachinesProvider({ children, active }: { children: ReactNode; activ
           setRegistry([]);
           if (answer.kind === "ok") {
             setFleet("ok");
-            const next = placeWorkspaces([], listed).machines;
-            setComputers((old) => (sameComputers(old, next) ? old : next));
+            applyComputers(placeWorkspaces([], listed).machines);
           } else if (answer.kind === "license" || answer.kind === "no_account") setFleet(answer.kind);
           else if (answer.kind !== "unauthorized") setFleet("error");
           return;
@@ -203,12 +206,11 @@ function LiveMachinesProvider({ children, active }: { children: ReactNode; activ
           setRegistry((old) => (JSON.stringify(old) === JSON.stringify(registryValue) ? old : registryValue));
           if (answer.kind === "ok") {
             setFleet("ok");
-            const next = placed ? placed.machines : answer.value;
-            setComputers((old) => (sameComputers(old, next) ? old : next));
+            applyComputers(placed ? placed.machines : answer.value);
           }
         } else if (answer.kind === "ok") {
           setFleet("ok");
-          setComputers((old) => (sameComputers(old, answer.value) ? old : answer.value));
+          applyComputers(answer.value);
         }
         if (answer.kind === "license" || answer.kind === "no_account") setFleet(answer.kind);
         else if (answer.kind === "error") setFleet("error");
@@ -233,9 +235,10 @@ function LiveMachinesProvider({ children, active }: { children: ReactNode; activ
   }, [signedIn, reader, reloadComputers]);
 
   // Una sola flota por sesión de Danil (`@terminus/fleet`), como el escritorio y la web: una sesión de relay por computadora.
+  const machinesFleetRef = useRef<AccountFleet | null>(null);
   const [machinesFleet, setMachinesFleet] = useState<AccountFleet | null>(null);
   useEffect(() => {
-    if (!signedIn) return setMachinesFleet(null);
+    if (!signedIn) { machinesFleetRef.current = null; return setMachinesFleet(null); }
     let made: AccountFleet | null = null;
     let gone = false;
     // M reconexiones simultáneas comparten una sola lectura de `plane.computers()`; se reinicia con la sesión o el plano.
@@ -255,15 +258,12 @@ function LiveMachinesProvider({ children, active }: { children: ReactNode; activ
         },
         storage,
       });
+      machinesFleetRef.current = made;
       setMachinesFleet(made);
     });
     // Al irse al fondo se guarda lo último de cada máquina.
     const sub = AppState.addEventListener("change", (state) => state !== "active" && made?.flush());
-    return () => {
-      gone = true;
-      sub.remove();
-      made?.close();
-    };
+    return () => { gone = true; machinesFleetRef.current = null; sub.remove(); made?.close(); };
   }, [signedIn, plane, account.unauthorized]);
 
   // Las computadoras de la cuenta en la flota (altas y bajas en vivo) y el bridge si está emparejado.
