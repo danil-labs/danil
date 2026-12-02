@@ -28,6 +28,8 @@ export type { CreateWorkspaceProjectInput, UpdateWorkspaceProjectInput };
  */
 export function ProjectsSection(props: {
   projects: WorkspaceProjectItem[];
+  loading?: boolean;
+  reservedCount?: number;
   selectedId: string | null;
   onSelect: (id: string) => void;
   onConfigure?: (id: string) => void;
@@ -39,9 +41,22 @@ export function ProjectsSection(props: {
     <Show
       when={props.projects.length > 0}
       fallback={
-        <p class="m-0 px-[18px] py-1 text-caption text-neutral-500" data-sidebar-projects-empty="">
-          {t("shell.sidebar.projects_empty")}
-        </p>
+        <Show
+          when={props.loading}
+          fallback={
+            <p class="m-0 px-[18px] py-1 text-caption text-neutral-500 motion-safe:animate-fade-in" data-sidebar-projects-empty="">
+              {t("shell.sidebar.projects_empty")}
+            </p>
+          }
+        >
+          <Show when={(props.reservedCount ?? 0) > 0}>
+            <div class="flex min-w-0 flex-col gap-0.5 px-2 pb-1" aria-hidden="true" data-projects-reserved="">
+              <For each={Array.from({ length: props.reservedCount ?? 0 })}>
+                {() => <div class="h-[2.125rem]" />}
+              </For>
+            </div>
+          </Show>
+        </Show>
       }
     >
       <div class="flex min-w-0 flex-col gap-0.5 px-2 pb-1 motion-safe:animate-fade-in" data-projects-dock="">
@@ -57,7 +72,7 @@ export function ProjectsSection(props: {
                 data-workspace-project={item.id}
                 data-active={active() ? "true" : undefined}
                 class={cn(
-                  "group relative flex w-full min-w-0 items-center rounded-lg border border-transparent bg-transparent transition-colors hover:bg-neutral-100",
+                  "group relative flex min-h-[2.125rem] w-full min-w-0 items-center rounded-lg border border-transparent bg-transparent transition-colors hover:bg-neutral-100",
                   active() && "border-border bg-neutral-200 hover:bg-neutral-200",
                   menuOpen() && !active() && "bg-neutral-100",
                 )}

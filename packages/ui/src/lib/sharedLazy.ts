@@ -5,7 +5,10 @@ import { type Component, createMemo, createRoot, createSignal, type JSX, untrack
  * cada carpeta del riel. El de Solid 1.9 olvida el módulo al desmontarse la
  * instancia que lo pidió, y las demás se repintan vacías.
  */
-export function sharedLazy<P extends object>(load: () => Promise<{ default: Component<P> }>): Component<P> {
+export function sharedLazy<P extends object>(
+  load: () => Promise<{ default: Component<P> }>,
+  fallback?: (props: P) => JSX.Element,
+): Component<P> {
   const [loaded, setLoaded] = createRoot(() => createSignal<Component<P>>());
   let pending: Promise<void> | undefined;
   return (props: P) => {
@@ -13,7 +16,7 @@ export function sharedLazy<P extends object>(load: () => Promise<{ default: Comp
     if (!pending) pending = load().then((mod) => { setLoaded(() => mod.default); }, () => { pending = undefined; });
     return createMemo(() => {
       const Comp = loaded();
-      return Comp ? untrack(() => Comp(props)) : null;
+      return Comp ? untrack(() => Comp(props)) : fallback ? untrack(() => fallback(props)) : null;
     }) as unknown as JSX.Element;
   };
 }

@@ -47,6 +47,8 @@ export function SidebarSections(props: {
   agentSearchOpen: Accessor<boolean>;
   setAgentSearchOpen: Setter<boolean>;
   workspaceProjects: WorkspaceProjectItem[];
+  workspaceProjectsLoading?: boolean;
+  workspaceProjectsReserved?: number;
   selectedWorkspaceProject: string | null;
   onSelectWorkspaceProject: (id: string) => void;
   onConfigureWorkspaceProject?: (id: string) => void;
@@ -226,6 +228,8 @@ export function SidebarSections(props: {
               >
                 <ProjectsSection
                   projects={props.workspaceProjects}
+                  loading={props.workspaceProjectsLoading}
+                  reservedCount={props.workspaceProjectsReserved}
                   selectedId={props.selectedWorkspaceProject}
                   onSelect={props.onSelectWorkspaceProject}
                   onConfigure={props.onConfigureWorkspaceProject}

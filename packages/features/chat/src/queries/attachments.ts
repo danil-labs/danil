@@ -11,7 +11,7 @@ import { aplicarTemaDeTerminal } from "../model/terminal-themes";
 import { displayWorkspaceSnapshot, callEngine, requestedWorkspaceSnapshot } from "../../../../engine-client/src/client.ts";
 import { capabilities, isNoMachines } from "../../../../host/src/platform";
 import { prosaDe } from "../../../../ui/src/Failure";
-import { batch, type Accessor, type Setter } from "solid-js";
+import { batch, createSignal, type Accessor, type Setter } from "solid-js";
 import { createWorkspaceLoading } from "./workspace-loading.ts";
 import { createLargeAttachments } from "./largeAttachments.ts";
 import type { ComposerPort, ContextSourcePort, DraftsPort, MachinesPort, ProjectsPort, ScopedReadErrorSetter, SessionRow, Startup, WorkspaceContextPort, createThreadsStore } from "./types.ts";
@@ -181,7 +181,10 @@ export function createAttachments(deps: AttachmentsDeps) {
       const root = current.context_root;
       const [, fuentes] = await Promise.all([
         projectCatalog.changed().then(rows => {
-          if (workspaceContext.currentMaterial(request)) setProjectReadError.setFor(projectToken, null);
+          if (workspaceContext.currentMaterial(request)) {
+            setProjectReadError.setFor(projectToken, null);
+            setCatalogReady(true);
+          }
           return rows;
         }),
         callEngine<Source[]>("list_sources"),
@@ -226,6 +229,7 @@ export function createAttachments(deps: AttachmentsDeps) {
   let altaMostrada = false;
   const workspaceLoading = createWorkspaceLoading(() => workspaceContext.generation());
   const loadingWorkspace = workspaceLoading.loadingWorkspace;
+  const [catalogReady, setCatalogReady] = createSignal(false);
   async function aplicar(a: Startup) {
     if (!requestedWorkspaceSnapshot(a)) return;
     guardarCache.flush();
@@ -258,6 +262,7 @@ export function createAttachments(deps: AttachmentsDeps) {
       // El mismo workspace que la caché: sus filas se quedan hasta que lleguen las de verdad.
       desdeCache = enCache() && shellCacheMatches(shellCache, a.active);
       projectCatalog.workspaceChanged(desdeCache);
+      setCatalogReady(desdeCache);
       if (!desdeCache) setEnCache(false);
       workspaceLoading.begin(desdeCache, a.active);
       setAviso(null);
@@ -313,7 +318,10 @@ export function createAttachments(deps: AttachmentsDeps) {
           // no usa su respuesta.
           // Las fuentes que no llegan (su máquina apagada, sin copia) dejan las de antes y no tumban las carpetas.
           const [, fuentes] = await Promise.all([
-            projectCatalog.refresh(),
+            projectCatalog.refresh().then((rows) => {
+              if (generation === workspaceContext.generation()) setCatalogReady(true);
+              return rows;
+            }),
             callEngine<Source[]>("list_sources").catch(() => null),
           ]);
           if (generation !== workspaceContext.generation()) return;
@@ -367,5 +375,5 @@ export function createAttachments(deps: AttachmentsDeps) {
       workspaceLoading.finish(generation);
     }
   }
-  return { aplicar, attachmentsFor, grandesEn, loadingWorkspace, pegarImagen, recargarMaterial, refreshFolder, retryStartupRead, subirGrande };
+  return { aplicar, attachmentsFor, catalogReady, grandesEn, loadingWorkspace, pegarImagen, recargarMaterial, refreshFolder, retryStartupRead, subirGrande };
 }
