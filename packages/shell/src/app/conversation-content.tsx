@@ -154,6 +154,7 @@ export function createCeldasDeContenido(deps: CeldasDeContenidoDeps) {
                   title={currentPlugin().title}
                   url={currentPlugin().url}
                   navigation={currentPlugin().navigation}
+                  contextId={platformCtx().contextId}
                   workspaceId={platformCtx().workspaceId}
                   orgId={platformCtx().orgId}
                   onModuleChanged={(module, agentId) =>

@@ -18,6 +18,7 @@ struct Req {
     authorization: Option<String>,
     idempotency_key: Option<String>,
     context: Option<String>,
+    workspace: Option<String>,
     body: Value,
 }
 
@@ -62,10 +63,12 @@ fn answer(mut stream: TcpStream, handler: &Handler, seen: &Mutex<Vec<Req>>) {
     let mut authorization = None;
     let mut idempotency_key = None;
     let mut context = None;
+    let mut workspace = None;
     for line in lines {
         if let Some((k, v)) = line.split_once(':') {
             match k.trim().to_ascii_lowercase().as_str() {
                 "x-danil-session" => context = Some(v.trim().to_owned()),
+                "x-danil-workspace" => workspace = Some(v.trim().to_owned()),
                 "content-length" => length = v.trim().parse().unwrap_or(0),
                 "authorization" => authorization = Some(v.trim().to_owned()),
                 "idempotency-key" => idempotency_key = Some(v.trim().to_owned()),
@@ -87,6 +90,7 @@ fn answer(mut stream: TcpStream, handler: &Handler, seen: &Mutex<Vec<Req>>) {
         authorization,
         idempotency_key,
         context,
+        workspace,
         body,
     };
     let n = {
@@ -674,7 +678,7 @@ fn only_the_mvp_routes_are_callable() {
             "GET",
             "/v1/workspaces/ws_1/agents/file?path=.agents%2Fx&ref=dev",
         ),
-        ("GET", "/v1/messaging/conversations"),
+        ("GET", "/v1/messaging/events"),
         ("POST", "/v1/credits/balance"),
         ("GET", "/v1/credits/balance?organization=org_other"),
         ("POST", "/v1/credits/inference"),
@@ -1473,6 +1477,706 @@ fn credentials_provider_routes_capability_and_allowlist() {
         "POST",
         &format!("/v1/credentials/providers/{}/connections", "a".repeat(129))
     ));
+}
+
+#[test]
+fn plugin_proxy_allowlist_capabilities_and_traversal_guards() {
+    use super::plugin_proxy::{
+        allowed_plugin_proxy, capability_of_plugin_proxy, is_plugin_proxy_path,
+    };
+
+    assert_eq!(
+        capability_of_plugin_proxy("/v1/messaging"),
+        Some("messaging")
+    );
+    assert_eq!(
+        capability_of_plugin_proxy("/v1/messaging/conversations"),
+        Some("messaging")
+    );
+    assert_eq!(
+        capability_of_plugin_proxy("/v1/messaging?limit=10"),
+        Some("messaging")
+    );
+    assert_eq!(
+        capability_of_plugin_proxy("/v1/agents/definitions"),
+        Some("agents")
+    );
+    assert_eq!(
+        capability_of_plugin_proxy("/v1/inventory/items"),
+        Some("inventory")
+    );
+    assert_eq!(
+        capability_of_plugin_proxy("/v1/connectors/catalog"),
+        Some("connectors")
+    );
+    assert_eq!(capability_of_plugin_proxy("/v1/messaging2"), None);
+    assert_eq!(capability_of_plugin_proxy("/v1/connections"), None);
+    assert_eq!(
+        session::capability_of("/v1/messaging/channels"),
+        "messaging"
+    );
+    assert_eq!(session::capability_of("/v1/agents/definitions"), "agents");
+    assert_eq!(session::capability_of("/v1/inventory/items"), "inventory");
+    assert_eq!(
+        session::capability_of("/v1/connectors/catalog"),
+        "connectors"
+    );
+
+    for method in ["GET", "POST", "PUT", "PATCH", "DELETE"] {
+        for path in [
+            "/v1/messaging",
+            "/v1/messaging/conversations?limit=20&status=open,snoozed&since=2026-12-01T10:00:00Z",
+            "/v1/Messaging/channels",
+            "/v1/agents",
+            "/v1/agents/definitions",
+            "/v1/inventory",
+            "/v1/inventory/items?q=llanta+205%20r16",
+            "/v1/connectors/catalog",
+            "/v1/connectors/custom/550e8400-e29b-41d4-a716-446655440000/operations/consultar",
+            "/v1/connectors/installations/550e8400-e29b-41d4-a716-446655440000/grants",
+        ] {
+            assert!(allowed(method, path), "should allow {method} {path}");
+            assert!(allowed_plugin_proxy(method, path), "proxy {method} {path}");
+            assert!(is_plugin_proxy_path(path), "is_plugin_proxy_path {path}");
+        }
+    }
+
+    for bad_method in ["HEAD", "OPTIONS", "CONNECT", "TRACE", "get"] {
+        assert!(!allowed_plugin_proxy(bad_method, "/v1/messaging/channels"));
+    }
+
+    for blocked in [
+        "/v1/messaging/events",
+        "/v1/messaging/EVENTS",
+        "/v1/messaging/events?channel_id=ch_1",
+        "/v1/messaging/events/stream",
+        "/v1/messaging/%65vents",
+        "/v1/messaging/widget",
+        "/v1/messaging/Widget/config",
+        "/v1/messaging/internal/health",
+        "/v1/messaging/admin/channels",
+        "/v1/messaging/operator/queues",
+        "/v1/messaging/%61dmin/channels",
+        "/v1/agents/internal",
+        "/v1/agents/agt_1/Admin",
+        "/v1/agents/agt_1/OPERATOR/run",
+        "/v1/inventory/internal/sync",
+        "/v1/inventory/admin",
+        "/v1/inventory/item/operator",
+        "/v1/connectors",
+        "/v1/connectors/admin",
+        "/v1/connectors/Admin/secrets",
+        "/v1/connectors/internal/events",
+        "/v1/connectors/operator/health",
+        "/v1/connectors/catalog/admin",
+        "/v1/connectors/custom/id/internal",
+        "/v1/connectors/installations/id/operator",
+        "/v1/connectors/billing",
+        "/v1/connectors/catalogx",
+        // Traversal & percent-encoding bypasses
+        "/v1/messaging/..",
+        "/v1/messaging/.",
+        "/v1/messaging/../identity/me",
+        "/v1/messaging/%2e/channels",
+        "/v1/messaging/%2e%2e/identity/me",
+        "/v1/messaging/.%2e/identity/me",
+        "/v1/messaging/%2E%2E%2fidentity/me",
+        "/v1/messaging/a%2fb",
+        "/v1/messaging/a%5cb",
+        "/v1/messaging/%252e%252e",
+        "/v1/messaging/a%00b",
+        "/v1/messaging/a%0ab",
+        "/v1/messaging/a%0db",
+        "/v1/messaging/a%3fb",
+        "/v1/messaging/a%23b",
+        "/v1/messaging/a%2",
+        "/v1/messaging/a%zz",
+        // Bad raw chars & structure
+        "/v1/messaging/channels#frag",
+        "/v1/messaging/channels\\x",
+        "/v1/messaging/channels with space",
+        "/v1/messaging/channels\0",
+        "/v1/messaging/channels\r\nX-Injected: 1",
+        "/v1/messaging/channels\x7f",
+        "/v1/messaging//channels",
+        "/v1/messaging/channels/",
+        // Bad queries
+        "/v1/messaging/channels?",
+        "/v1/messaging/channels?a=1#frag",
+        "/v1/messaging/channels?a=1\\2",
+        "/v1/messaging/channels?a=1?b=2",
+        "/v1/messaging/channels?a=1 b=2",
+        "/v1/messaging/channels?a=1%00",
+        "/v1/messaging/channels?a=1%0a",
+        "/v1/messaging/channels?a=1%0A",
+        "/v1/messaging/channels?a=1%0d",
+        "/v1/messaging/channels?a=1%0D",
+        "/v1/messaging/channels?a=%2",
+        "/v1/messaging/channels?a=%zz",
+        "/v1/messaging/channels?a=1;b=2",
+    ] {
+        assert!(!allowed("GET", blocked), "must reject GET {blocked}");
+        assert!(!is_plugin_proxy_path(blocked), "must reject path {blocked}");
+    }
+
+    // Length & segment count boundaries
+    let seg128 = "a".repeat(128);
+    let seg129 = "a".repeat(129);
+    assert!(allowed("GET", &format!("/v1/messaging/{seg128}")));
+    assert!(!allowed("GET", &format!("/v1/messaging/{seg129}")));
+
+    let segs16 = format!("/v1/messaging{}", "/a".repeat(14));
+    let segs17 = format!("/v1/messaging{}", "/a".repeat(15));
+    assert!(allowed("GET", &segs16));
+    assert!(!allowed("GET", &segs17));
+
+    // Pathname <= 512 vs 513
+    let path512 = format!(
+        "/v1/messaging/{}/{}/{}/{}",
+        "a".repeat(124),
+        "b".repeat(124),
+        "c".repeat(124),
+        "d".repeat(123)
+    );
+    assert_eq!(path512.len(), 512);
+    assert!(allowed("GET", &path512));
+    assert!(!allowed("GET", &format!("{path512}x")));
+
+    // Query <= 2048 vs 2049
+    let q2048 = format!("q={}", "a".repeat(2046));
+    assert_eq!(q2048.len(), 2048);
+    assert!(allowed("GET", &format!("/v1/messaging/channels?{q2048}")));
+    assert!(!allowed("GET", &format!("/v1/messaging/channels?{q2048}x")));
+}
+
+#[test]
+fn validate_edge_fetch_enforces_plugin_proxy_context_workspace_body_and_size() {
+    use super::validate_edge_fetch;
+
+    // Context required and opaque_id for plugin proxy
+    assert_eq!(
+        validate_edge_fetch("GET", "/v1/messaging/channels", None, None, None, None).unwrap_err()
+            ["detail"],
+        "invalid_request"
+    );
+    assert_eq!(
+        validate_edge_fetch(
+            "GET",
+            "/v1/messaging/channels",
+            None,
+            None,
+            Some("bad/ctx"),
+            None
+        )
+        .unwrap_err()["detail"],
+        "invalid_request"
+    );
+    assert!(validate_edge_fetch(
+        "GET",
+        "/v1/messaging/channels",
+        None,
+        None,
+        Some("ctx_1"),
+        None
+    )
+    .is_ok());
+
+    // workspace_id valid numeric only on plugin proxy routes
+    assert!(validate_edge_fetch(
+        "GET",
+        "/v1/inventory/items",
+        None,
+        None,
+        Some("ctx_1"),
+        Some("42")
+    )
+    .is_ok());
+    for bad_ws in ["", "0", "042", "ws_1", "12345678901234567890"] {
+        assert_eq!(
+            validate_edge_fetch(
+                "GET",
+                "/v1/inventory/items",
+                None,
+                None,
+                Some("ctx_1"),
+                Some(bad_ws)
+            )
+            .unwrap_err()["detail"],
+            "invalid_request",
+            "bad workspace_id {bad_ws}"
+        );
+    }
+    for non_plugin in [
+        "/v1/workspaces",
+        "/v1/machines",
+        "/v1/workspaces/42/uploads",
+    ] {
+        let method = if non_plugin.ends_with("uploads") {
+            "POST"
+        } else {
+            "GET"
+        };
+        assert_eq!(
+            validate_edge_fetch(method, non_plugin, None, None, Some("ctx_1"), Some("42"))
+                .unwrap_err()["detail"],
+            "invalid_request",
+            "workspace_id forbidden on {non_plugin}"
+        );
+    }
+
+    // Body rejected on GET and DELETE
+    let sample_body = json!({"hello": "world"});
+    for method in ["GET", "DELETE"] {
+        assert_eq!(
+            validate_edge_fetch(
+                method,
+                "/v1/messaging/channels/ch_1",
+                Some(&sample_body),
+                None,
+                Some("ctx_1"),
+                Some("42")
+            )
+            .unwrap_err()["detail"],
+            "invalid_request",
+            "body forbidden on {method}"
+        );
+    }
+
+    // Request body > 4 MiB rejected with payload_too_large before network
+    let oversized = json!({ "data": "x".repeat(4 * 1024 * 1024) });
+    assert_eq!(
+        validate_edge_fetch(
+            "POST",
+            "/v1/messaging/conversations/c_1/messages",
+            Some(&oversized),
+            Some("idem-1".into()),
+            Some("ctx_1"),
+            Some("42")
+        )
+        .unwrap_err()["detail"],
+        "payload_too_large"
+    );
+}
+
+#[test]
+fn plugin_proxy_echo_workspace_204_and_response_size_limit() {
+    let (base, seen) = serve(Arc::new(|r: &Req, _| match r.path.as_str() {
+        "/v1/messaging/channels" => (
+            200,
+            json!({ "__echo": "ctx_1", "items": [{ "id": "ch_1" }] }),
+        ),
+        "/v1/messaging/no-echo-200" => (200, json!({ "items": [] })),
+        "/v1/messaging/err-with-echo" => (
+            422,
+            json!({ "__echo": "ctx_1", "code": "invalid_channel", "title": "Bad channel" }),
+        ),
+        "/v1/messaging/err-no-echo" => (
+            422,
+            json!({ "code": "secret_other_org", "title": "Must be discarded" }),
+        ),
+        "/v1/messaging/err-wrong-echo" => (
+            422,
+            json!({ "__echo": "ctx_other", "code": "secret_other_org" }),
+        ),
+        "/v1/workspaces" => (
+            403,
+            json!({ "__echo": "ctx_1", "code": "organization_access_denied" }),
+        ),
+        "/v1/messaging/channels/ch_1" if r.method == "DELETE" => {
+            (204, json!({ "__echo": "ctx_1" }))
+        }
+        "/v1/messaging/huge" => (
+            200,
+            json!({ "__echo": "ctx_1", "blob": "a".repeat(4 * 1024 * 1024 + 16) }),
+        ),
+        _ => (404, Value::Null),
+    }));
+
+    // 2xx with matching echo and X-Danil-Workspace header
+    let ok = session::request_context_with_workspace(
+        &format!("{base}/v1/messaging/channels"),
+        "GET",
+        Some("tok"),
+        None,
+        "k1",
+        Some("ctx_1"),
+        Some("42"),
+    )
+    .unwrap();
+    assert_eq!(ok.status, 200);
+    assert_eq!(ok.body["items"][0]["id"], "ch_1");
+    assert_eq!(seen.lock().unwrap()[0].workspace.as_deref(), Some("42"));
+    assert_eq!(seen.lock().unwrap()[0].context.as_deref(), Some("ctx_1"));
+
+    // 2xx missing echo fails with 502 session_echo_mismatch
+    let bad_echo = session::request_context_with_workspace(
+        &format!("{base}/v1/messaging/no-echo-200"),
+        "GET",
+        Some("tok"),
+        None,
+        "k2",
+        Some("ctx_1"),
+        None,
+    )
+    .unwrap_err();
+    assert_eq!(
+        bad_echo,
+        Fail::Refused {
+            status: 502,
+            code: "session_echo_mismatch".into()
+        }
+    );
+
+    // Non-2xx on plugin proxy WITH matching echo preserves JSON error body
+    let err_ok = session::request_context_with_workspace(
+        &format!("{base}/v1/messaging/err-with-echo"),
+        "GET",
+        Some("tok"),
+        None,
+        "k3",
+        Some("ctx_1"),
+        Some("42"),
+    )
+    .unwrap();
+    assert_eq!(err_ok.status, 422);
+    assert_eq!(err_ok.body["code"], "invalid_channel");
+
+    // Non-2xx on plugin proxy WITHOUT echo or with wrong echo discards body
+    for path in ["/v1/messaging/err-no-echo", "/v1/messaging/err-wrong-echo"] {
+        let discarded = session::request_context_with_workspace(
+            &format!("{base}{path}"),
+            "GET",
+            Some("tok"),
+            None,
+            "k4",
+            Some("ctx_1"),
+            None,
+        )
+        .unwrap();
+        assert_eq!(discarded.status, 422);
+        assert_eq!(discarded.body, Value::Null, "{path} must discard body");
+    }
+
+    // Non-plugin route non-2xx STILL discards body even with matching echo
+    let ws_err = session::request_context_with_workspace(
+        &format!("{base}/v1/workspaces"),
+        "GET",
+        Some("tok"),
+        None,
+        "k5",
+        Some("ctx_1"),
+        None,
+    )
+    .unwrap();
+    assert_eq!(ws_err.status, 403);
+    assert_eq!(ws_err.body, Value::Null);
+
+    // 204 No Content returns Value::Null
+    let deleted = session::request_context_with_workspace(
+        &format!("{base}/v1/messaging/channels/ch_1"),
+        "DELETE",
+        Some("tok"),
+        None,
+        "k6",
+        Some("ctx_1"),
+        Some("42"),
+    )
+    .unwrap();
+    assert_eq!(deleted.status, 204);
+    assert_eq!(deleted.body, Value::Null);
+
+    // Response > 4 MiB fails explicitly with 502 response_too_large
+    let huge = session::request_context_with_workspace(
+        &format!("{base}/v1/messaging/huge"),
+        "GET",
+        Some("tok"),
+        None,
+        "k7",
+        Some("ctx_1"),
+        None,
+    )
+    .unwrap_err();
+    assert_eq!(
+        huge,
+        Fail::Refused {
+            status: 502,
+            code: "response_too_large".into()
+        }
+    );
+}
+
+#[test]
+fn engine_session_plugin_proxy_gate_rejects_old_engine_across_all_domains() {
+    use super::engine_session::{self, Engine};
+    use std::cell::RefCell;
+
+    struct StubEngine {
+        features: Value,
+        calls: RefCell<Vec<(String, Value)>>,
+    }
+
+    impl Engine for StubEngine {
+        fn features(&self) -> Value {
+            self.features.clone()
+        }
+        fn call(&self, command: &str, args: Value) -> Result<Value, Value> {
+            self.calls.borrow_mut().push((command.to_owned(), args));
+            Ok(json!({ "status": 200, "body": { "ok": true } }))
+        }
+    }
+
+    let old_engine = StubEngine {
+        features: json!([engine_session::FEATURE]),
+        calls: RefCell::new(vec![]),
+    };
+    for path in [
+        "/v1/messaging/conversations",
+        "/v1/agents/definitions",
+        "/v1/inventory/items",
+        "/v1/connectors/catalog",
+    ] {
+        let err = engine_session::fetch(
+            &old_engine,
+            "GET",
+            path,
+            None,
+            "k1",
+            Some("ctx_1"),
+            Some("42"),
+        )
+        .unwrap_err();
+        assert_eq!(err["detail"], "not_available_yet", "{path}");
+    }
+    assert!(old_engine.calls.borrow().is_empty());
+
+    let new_engine = StubEngine {
+        features: json!([
+            engine_session::FEATURE,
+            engine_session::PLUGIN_PROXY_FEATURE
+        ]),
+        calls: RefCell::new(vec![]),
+    };
+    let ok = engine_session::fetch(
+        &new_engine,
+        "GET",
+        "/v1/messaging/conversations",
+        None,
+        "k1",
+        Some("ctx_1"),
+        Some("42"),
+    )
+    .unwrap();
+    assert_eq!(ok["status"], 200);
+    assert_eq!(new_engine.calls.borrow()[0].1["workspaceId"], "42");
+    assert_eq!(new_engine.calls.borrow()[0].1["context"], "ctx_1");
+
+    let ok_no_ws = engine_session::fetch(
+        &new_engine,
+        "GET",
+        "/v1/agents/definitions",
+        None,
+        "k2",
+        Some("ctx_1"),
+        None,
+    )
+    .unwrap();
+    assert_eq!(ok_no_ws["status"], 200);
+    assert!(new_engine.calls.borrow()[1].1.get("workspaceId").is_none());
+}
+
+#[test]
+fn plugin_sse_path_and_argument_validation() {
+    use super::plugin_proxy::{messaging_events_path, valid_last_event_id};
+    use super::{validate_sse_close, validate_sse_open};
+
+    assert_eq!(messaging_events_path(None).unwrap(), "/v1/messaging/events");
+    assert_eq!(
+        messaging_events_path(Some("ch_abc-123")).unwrap(),
+        "/v1/messaging/events?channel_id=ch_abc-123"
+    );
+    for bad_ch in ["", "ch/1", "ch?x=1", "ch&a=1", "../x", &"a".repeat(129)] {
+        assert!(messaging_events_path(Some(bad_ch)).is_err(), "{bad_ch}");
+    }
+
+    assert!(valid_last_event_id("evt-123_abc:42"));
+    assert!(valid_last_event_id(&"x".repeat(256)));
+    for bad_id in [
+        "",
+        "bad\nid",
+        "bad\rid",
+        "bad\0id",
+        "bad\x1fid",
+        "bad\x7fid",
+        "café",
+        &"x".repeat(257),
+    ] {
+        assert!(!valid_last_event_id(bad_id), "{bad_id:?}");
+    }
+
+    assert!(validate_sse_open("ctx_1", Some("42"), Some("ch_1"), Some("evt_1")).is_ok());
+    assert!(validate_sse_open("ctx_1", None, None, None).is_ok());
+    assert_eq!(
+        validate_sse_open("bad/ctx", None, None, None).unwrap_err()["detail"],
+        "invalid_request"
+    );
+    assert_eq!(
+        validate_sse_open("ctx_1", Some("0"), None, None).unwrap_err()["detail"],
+        "invalid_request"
+    );
+    assert_eq!(
+        validate_sse_open("ctx_1", Some("ws_1"), None, None).unwrap_err()["detail"],
+        "invalid_request"
+    );
+    assert_eq!(
+        validate_sse_open("ctx_1", None, Some("bad/ch"), None).unwrap_err()["detail"],
+        "invalid_request"
+    );
+    assert_eq!(
+        validate_sse_open("ctx_1", None, None, Some("bad\r\nheader")).unwrap_err()["detail"],
+        "invalid_request"
+    );
+
+    assert!(validate_sse_close(None).is_ok());
+    assert!(validate_sse_close(Some("sse_abc123")).is_ok());
+    assert_eq!(
+        validate_sse_close(Some("bad/sub")).unwrap_err()["detail"],
+        "invalid_request"
+    );
+}
+
+#[test]
+fn desk_sse_persistent_401_and_403_stop_without_erasing_desk_family_and_reconnect_sends_last_event_id(
+) {
+    use super::sse::{DeskTokenSource, OpenRequest, SseConfig, SseManager};
+
+    // Real Desk<MemoryVault> whose refresh endpoint returns a fresh token, while
+    // the SSE endpoint returns persistent 401 -> family must stay intact in vault!
+    let sse_calls = Arc::new(AtomicUsize::new(0));
+    let sse_calls_srv = sse_calls.clone();
+    let (base, _seen) = serve(Arc::new(move |r: &Req, _| match r.path.as_str() {
+        "/v1/identity/desk/refresh" => (200, issued(2, 300)),
+        "/v1/messaging/events" => {
+            sse_calls_srv.fetch_add(1, Ordering::SeqCst);
+            (401, json!({ "code": "unauthorized" }))
+        }
+        _ => (404, Value::Null),
+    }));
+
+    let vault = MemoryVault::default();
+    vault.save(&Stored {
+        refresh_token: "ref_1".into(),
+        sid: "sid_1".into(),
+    });
+    let desk = Arc::new(Desk::new(base.clone(), vault, || {}));
+    assert!(desk.has_session());
+
+    let mgr = SseManager::new();
+    let (tx, rx) = mpsc::channel();
+    let cfg = SseConfig {
+        connect_timeout: Duration::from_secs(2),
+        response_timeout: Duration::from_secs(2),
+        idle_read_timeout: Duration::from_secs(2),
+        retry_base_ms: 20,
+        retry_cap_ms: 80,
+        ..Default::default()
+    };
+
+    let sub_id = mgr
+        .open(
+            OpenRequest {
+                context: "ctx_1".into(),
+                workspace_id: Some("42".into()),
+                channel_id: None,
+                last_event_id: None,
+            },
+            DeskTokenSource::new(base, desk.clone()),
+            Arc::new(move |v| {
+                let _ = tx.send(v);
+            }),
+            cfg.clone(),
+        )
+        .unwrap();
+
+    let stopped = rx.recv_timeout(Duration::from_secs(3)).unwrap();
+    assert_eq!(stopped["subscriptionId"], sub_id);
+    assert_eq!(stopped["kind"], "stopped");
+    assert_eq!(stopped["status"], 401);
+    assert_eq!(sse_calls.load(Ordering::SeqCst), 2);
+    assert!(
+        desk.has_session(),
+        "401 persistente en SSE no debe borrar la familia de Desk"
+    );
+
+    // Reconnect after EOF sends updated Last-Event-ID
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let sse_base = format!("http://{}", listener.local_addr().unwrap());
+    let seen_last_ids = Arc::new(Mutex::new(Vec::<Option<String>>::new()));
+    let seen_clone = seen_last_ids.clone();
+    std::thread::spawn(move || {
+        for i in 0..2 {
+            let Ok((mut s, _)) = listener.accept() else {
+                break;
+            };
+            let mut raw = Vec::new();
+            let mut buf = [0u8; 2048];
+            loop {
+                let n = s.read(&mut buf).unwrap_or(0);
+                if n == 0 {
+                    break;
+                }
+                raw.extend_from_slice(&buf[..n]);
+                if raw.windows(4).any(|w| w == b"\r\n\r\n") {
+                    break;
+                }
+            }
+            let head = String::from_utf8_lossy(&raw);
+            let last_id = head.lines().find_map(|line| {
+                let (k, v) = line.split_once(':')?;
+                k.trim()
+                    .eq_ignore_ascii_case("last-event-id")
+                    .then(|| v.trim().to_owned())
+            });
+            seen_clone.lock().unwrap().push(last_id);
+            let body = if i == 0 {
+                "id: evt_10\nevent: message.created\ndata: {\"n\":1}\n\n"
+            } else {
+                "id: evt_11\nevent: message.created\ndata: {\"n\":2}\n\n"
+            };
+            let _ = write!(
+                s,
+                "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nX-Danil-Session-Applied: ctx_1\r\nConnection: close\r\n\r\n{body}"
+            );
+            if i == 1 {
+                std::thread::sleep(Duration::from_millis(200));
+            }
+        }
+    });
+
+    let (tx2, rx2) = mpsc::channel();
+    let sub2 = mgr
+        .open(
+            OpenRequest {
+                context: "ctx_1".into(),
+                workspace_id: None,
+                channel_id: None,
+                last_event_id: None,
+            },
+            DeskTokenSource::new(sse_base, desk),
+            Arc::new(move |v| {
+                let _ = tx2.send(v);
+            }),
+            cfg,
+        )
+        .unwrap();
+    let ev1 = rx2.recv_timeout(Duration::from_secs(3)).unwrap();
+    let ev2 = rx2.recv_timeout(Duration::from_secs(3)).unwrap();
+    mgr.close(Some(&sub2));
+    assert_eq!(ev1["id"], "evt_10");
+    assert_eq!(ev2["id"], "evt_11");
+    assert_eq!(
+        *seen_last_ids.lock().unwrap(),
+        vec![None, Some("evt_10".into())]
+    );
 }
 
 #[test]

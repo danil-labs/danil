@@ -52,14 +52,20 @@ export function createDockDelRiel(props: SidebarProps, tareas: TareasDelRiel) {
       props.workspace ?? null,
       activeWorkspaceContext() ?? displayWorkspaceContext(),
     );
+  const inboxScope = createMemo(
+    () => {
+      const { contextId, workspaceId } = platformCtx();
+      return { contextId, workspaceId };
+    },
+    undefined,
+    { equals: (a, b) => a?.contextId === b?.contextId && a?.workspaceId === b?.workspaceId },
+  );
   createEffect(() => {
-    const { workspaceId, orgId } = platformCtx();
-    void altas();
+    const { contextId, workspaceId } = inboxScope();
     void inboxRefresh();
-    void orgId;
     const controller = new AbortController();
     onCleanup(() => controller.abort());
-    void listInboxAgents({ workspaceId, signal: controller.signal }).then((list) => {
+    void listInboxAgents({ context: contextId, workspaceId, signal: controller.signal }).then((list) => {
       if (!controller.signal.aborted) setInboxAgents(list);
     });
   });

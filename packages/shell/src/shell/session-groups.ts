@@ -57,11 +57,11 @@ export const sessionRail = (hidden: () => ReadonlySet<string>, seeded: (ids: rea
 
 const NUMERIC_PLATFORM_WORKSPACE_RE = /^[1-9][0-9]{0,18}$/;
 
-/** Resuelve `orgId` y el `account_id` numérico de plataforma a partir del workspace del motor activo. */
+/** Resuelve `contextId`, `orgId` y el `account_id` numérico de plataforma del mismo grupo activo de forma atómica. */
 export function resolveActivePlatformContext(
   engineWorkspaceId: string | null | undefined,
   contextId?: string | null,
-): { orgId: string | null; workspaceId: string | null } {
+): { contextId: string | null; orgId: string | null; workspaceId: string | null } {
   const groups = sessionRailState()?.groups() ?? [];
   const activeGroup =
     (contextId ? groups.find((g) => g.context_id === contextId) : undefined) ??
@@ -69,9 +69,10 @@ export function resolveActivePlatformContext(
       ? groups.find((g) => g.available?.some((w) => w.id === engineWorkspaceId))
       : undefined) ??
     groups[0];
+  const resolvedContextId = activeGroup?.context_id ?? null;
   const orgId = activeGroup?.org ?? null;
   if (engineWorkspaceId && NUMERIC_PLATFORM_WORKSPACE_RE.test(engineWorkspaceId)) {
-    return { orgId, workspaceId: engineWorkspaceId };
+    return { contextId: resolvedContextId, orgId, workspaceId: engineWorkspaceId };
   }
   const match = engineWorkspaceId
     ? activeGroup?.available?.find((w) => w.id === engineWorkspaceId)
@@ -80,7 +81,7 @@ export function resolveActivePlatformContext(
     match?.account && NUMERIC_PLATFORM_WORKSPACE_RE.test(match.account)
       ? match.account
       : null;
-  return { orgId, workspaceId: accountId };
+  return { contextId: resolvedContextId, orgId, workspaceId: accountId };
 }
 
 export { pickActiveWorkspaceName } from "../../../session/src/rail-boot-hints.ts";
