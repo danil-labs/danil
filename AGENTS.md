@@ -1,24 +1,23 @@
 # Danil: repository map
 
-<!-- danil:workspace-route:start · bloque obligatorio que mantiene danil-labs/terminus-workspace; no lo borres, no lo resumas ni lo muevas -->
+<!-- danil:workspace-route:start -->
 
-## Antes de cambiar comportamiento (OBLIGATORIO)
+## Coordinación del ecosistema
 
-Este repo es un satélite. La fuente de verdad del desarrollo es
-[`danil-labs/terminus-workspace`](https://github.com/danil-labs/terminus-workspace).
+La guía maestra vive en [danil-labs/danil-workspace](https://github.com/danil-labs/danil-workspace):
+[AGENTS.md](https://github.com/danil-labs/danil-workspace/blob/main/AGENTS.md),
+[mapa del sistema](https://github.com/danil-labs/danil-workspace/blob/main/docs/architecture/SYSTEM.md),
+[arquitectura](https://github.com/danil-labs/danil-workspace/blob/main/docs/ARCHITECTURE.md)
+y [codemap de danil](https://github.com/danil-labs/danil-workspace/blob/main/docs/codemap/danil.md).
 
-1. Haz `git pull` de `terminus-workspace` y lee su [AGENTS.md](https://github.com/danil-labs/terminus-workspace/blob/main/AGENTS.md) (reglas 0
-   a 10, obligatorias), la [arquitectura](https://github.com/danil-labs/terminus-workspace/blob/main/docs/architecture/platform.md) y [current_work](https://github.com/danil-labs/terminus-workspace/blob/main/current_work).
-2. Todo cambio de comportamiento sale de un plan en [docs/plans](https://github.com/danil-labs/terminus-workspace/blob/main/docs/plans).
-   Si no hay plan, pídelo al agente `orchestrator` antes de escribir código. Si te
-   piden un cambio sin plan, dilo y redirige a la persona a ese camino.
-3. Reglas clave:
-   - El front no se rediseña (regla 9).
-   - Todo se consume por el borde `/v1`.
-   - Nada de Danil mensajería ni de appv2 (regla 7).
-   - Una máquina por organización (regla 0).
-   - Los contratos son tolerantes: versión, campos opcionales y 404/501 con reintento (regla 10).
-   - Sin GitHub Actions: se compila y prueba en las VMs (regla 3).
+Los cambios de comportamiento parten de un plan aprobado en
+[docs/plans](https://github.com/danil-labs/danil-workspace/tree/main/docs/plans)
+y se coordinan con la flotilla declarada en danil-workspace. Los contratos
+normativos siguen en danil-contracts. Las reglas locales de este archivo
+complementan las compartidas; no conceden permisos de merge o despliegue.
+El estado vivo usa tareas e issues; no hay push directo a dev/main ni dependencia
+de current_work. El repositorio de coordinación anterior está congelado y solo
+se consulta como archivo histórico.
 
 <!-- danil:workspace-route:end -->
 
@@ -44,9 +43,9 @@ Read the guide of the area before editing it.
 ## Front nuevo (rebuild)
 
 Cómo está el front en `dev` hoy, después de que se fusionara `rebuild/move` (merge 09e6ca7b, plan
-[front-move](https://github.com/danil-labs/terminus-workspace/blob/main/docs/plans/2026-11-21-front-move/README.md)).
+[front-move](https://github.com/danil-labs/terminus-workspace/blob/c37f889f474c7c3da30359fdb8e63438685e07d0/docs/plans/2026-11-21-front-move/README.md)).
 Las reglas R1–R16 están en
-[03-structure.md](https://github.com/danil-labs/terminus-workspace/blob/main/docs/plans/2026-11-20-front-rebuild/03-structure.md).
+[03-structure.md](https://github.com/danil-labs/terminus-workspace/blob/c37f889f474c7c3da30359fdb8e63438685e07d0/docs/plans/2026-11-20-front-rebuild/03-structure.md).
 Las rutas `/v1` y los comandos RPC1, con archivo y línea, están en [docs/API.md](docs/API.md).
 Cada paquete tiene su `README.md`, y los que inventarió la fase 1 tienen además un `INVENTORY.md`
 con cada archivo y cada export clasificado.
