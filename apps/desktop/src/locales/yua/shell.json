@@ -38,8 +38,10 @@
   "shell.sidebar.delete_with_tasks": {
     "other": "Ku lukʼsaʼal xan u {count} meyajiloʼob, u tsikbaliloʼob yéetel u yichoʼob meyaj."
   },
+  "shell.agent_dock.inbox_badge": "Atiende tu inbox",
   "shell.sidebar.hide": "Taʼakej u tsoolil úuchben",
   "shell.sidebar.inbox": "Inbox",
+  "shell.sidebar.inventory": "Inventario",
   "shell.sidebar.keep": "Kanáantej",
   "shell.sidebar.label": "Meyajoʼob yéetel nuʼukbesajil",
   "shell.sidebar.new_task": "Túumben meyaj",

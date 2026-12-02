@@ -160,11 +160,13 @@ export default function Sidebar(props: SidebarProps) {
   const botsProps: AgentDockProps = {
     get agents() { return agentesDelDock(); },
     get selected() { return vista().agent; },
+    get selectedInboxAgentId() { return props.selectedInboxAgentId ?? null; },
     foldersOf: carpetasDelAgente,
     get currentFolder() { return carpetaActual(); },
     get currentFolderName() { return carpetaActual() ? nombreDe(carpetaActual()!) ?? null : null; },
     get loading() { return !rosterListo(); },
     onTalk: props.onHablarCon,
+    onOpenInboxAgent: props.onOpenInboxAgent,
     onShowTasks: (agent) => cambiarVista({ ...vista(), agent }),
     onProfile: props.onAgentProfile,
     onSeeAll: () => props.onSettings("agentes"),
@@ -291,15 +293,14 @@ export default function Sidebar(props: SidebarProps) {
                 inboxActive={Boolean(props.inboxActive)}
                 inboxUnread={props.inboxUnread ?? 0}
                 onShowInbox={() => props.onShowInbox?.()}
+                inventoryActive={Boolean(props.inventoryActive)}
+                onShowInventory={() => props.onShowInventory?.()}
                 botsProps={botsProps}
                 agentSearchOpen={agentSearchOpen}
                 setAgentSearchOpen={setAgentSearchOpen}
                 workspaceProjects={workspaceProjects()}
                 selectedWorkspaceProject={selectedWorkspaceProject()}
-                activeFolderId={props.proyectoAbierto ?? props.carpetaDelBorrador ?? null}
-                taskCountOf={(id) => (props.sessions[id] ?? []).filter((r) => !r.archived).length}
                 onSelectWorkspaceProject={selectWorkspaceProject}
-                onOpenFolder={(id) => props.onAbrirProyecto(id)}
                 onNewWorkspaceProject={() => setCreatingProject(true)}
                 filter={filtro}
                 projects={props.projects}

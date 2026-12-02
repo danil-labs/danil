@@ -1,4 +1,4 @@
-import { createEffect, createMemo, createSignal, on, onCleanup, onMount, Show } from "solid-js";
+import { createEffect, createMemo, createSignal, on, onCleanup, onMount, Show, untrack } from "solid-js";
 import { openExternalTarget } from "../../../host/src/file-preview";
 import {
   executePluginProxyHttp,
@@ -6,10 +6,12 @@ import {
   unwrapPluginSseEvent,
   type PluginSseEvent,
 } from "../../../platform-client/src/messaging-proxy";
+import type { PluginNavigation } from "../../../ui/src/lib/activeView";
 import { VISUAL_THEME_TOKENS, type VisualTheme } from "../../../ui/src/lib/chat/inlineVisual";
 import { t } from "../../../ui/src/lib/i18n";
 import { isSafeExternalUrl, originOf } from "../../../ui/src/lib/url";
 import { Spinner } from "../../../ui/src/Spinner";
+import { buildPluginUrl } from "./inbox-plugin";
 
 const PLUGIN_SANDBOX =
   "allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox allow-downloads";
@@ -29,16 +31,20 @@ export default function PluginFrame(props: {
   pluginId: string;
   title: string;
   url: string;
+  navigation?: PluginNavigation;
   workspaceId?: string | null;
   orgId?: string | null;
   onBadge?: (count: number) => void;
   onChannelConnected?: (payload: unknown) => void;
+  onModuleChanged?: (module: string, agentId: string | null) => void;
+  onAgentsChanged?: () => void;
 }) {
   let container: HTMLDivElement | undefined;
   let frame: HTMLIFrameElement | undefined;
   const [loaded, setLoaded] = createSignal(false);
   const [ready, setReady] = createSignal(false);
   const targetOrigin = createMemo(() => originOf(props.url));
+  const initialSrc = untrack(() => buildPluginUrl(props.url, props.navigation));
   const pendingRequests = new AbortController();
 
   const postToFrame = (payload: unknown) => {
@@ -60,6 +66,16 @@ export default function PluginFrame(props: {
     };
   };
 
+  const sendNavigation = () => {
+    if (!props.navigation) return;
+    postToFrame({
+      type: "danil:navigate",
+      module: props.navigation.module ?? null,
+      agentId: props.navigation.agentId ?? null,
+      hideAgentList: Boolean(props.navigation.hideAgentList),
+    });
+  };
+
   const sendContext = () => {
     const theme = readTheme();
     postToFrame({
@@ -68,6 +84,7 @@ export default function PluginFrame(props: {
       orgId: props.orgId ?? null,
       workspaceId: props.workspaceId ?? null,
       theme: theme.mode,
+      navigation: props.navigation ?? null,
     });
   };
 
@@ -126,6 +143,21 @@ export default function PluginFrame(props: {
     }),
   );
 
+  createEffect(
+    on(
+      [
+        ready,
+        () => props.navigation?.module,
+        () => props.navigation?.agentId,
+        () => props.navigation?.hideAgentList,
+      ],
+      ([isReady]) => {
+        if (!isReady) return;
+        sendNavigation();
+      },
+    ),
+  );
+
   onMount(() => {
     const onMessage = (event: MessageEvent) => {
       const origin = targetOrigin();
@@ -137,6 +169,7 @@ export default function PluginFrame(props: {
         setLoaded(true);
         setReady(true);
         sendContext();
+        sendNavigation();
         syncTheme();
         return;
       }
@@ -161,6 +194,7 @@ export default function PluginFrame(props: {
           });
         }
         sendContext();
+        sendNavigation();
         syncTheme();
         return;
       }
@@ -177,6 +211,19 @@ export default function PluginFrame(props: {
 
       if (msg.method === "ui/badge" && typeof msg.params?.count === "number" && Number.isFinite(msg.params.count)) {
         props.onBadge?.(Math.max(0, Math.floor(msg.params.count)));
+        return;
+      }
+
+      if (msg.type === "danil:agents-changed") {
+        if (typeof window !== "undefined") {
+          window.dispatchEvent(new CustomEvent("danil:inbox-agents-changed"));
+        }
+        props.onAgentsChanged?.();
+        return;
+      }
+
+      if (msg.type === "danil:module-changed" && typeof msg.module === "string") {
+        props.onModuleChanged?.(msg.module, typeof msg.agentId === "string" ? msg.agentId : null);
         return;
       }
 
@@ -215,7 +262,7 @@ export default function PluginFrame(props: {
       </Show>
       <iframe
         ref={frame}
-        src={props.url}
+        src={initialSrc}
         title={props.title}
         sandbox={PLUGIN_SANDBOX}
         allow="clipboard-write; microphone"
@@ -224,6 +271,7 @@ export default function PluginFrame(props: {
         onLoad={() => {
           setLoaded(true);
           sendContext();
+          sendNavigation();
           syncTheme();
         }}
       />

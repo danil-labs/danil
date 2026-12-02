@@ -193,17 +193,17 @@ test("reactive registry and store persist changes and notify memos immediately",
       ),
     );
 
-    assert.deepEqual(summary(), ["inbox:v:e", "agents:v:c", "projects:v:c", "tasks:v:e", "plugin:bookmarks:v:e"]);
+    assert.deepEqual(summary(), ["inbox:v:e", "inventory:v:e", "agents:v:c", "projects:v:c", "tasks:v:e", "plugin:bookmarks:v:e"]);
 
     moveRailSection("plugin:bookmarks", "up", key);
     toggleRailSectionVisible("agents", key);
     toggleRailSectionCollapsed("tasks", key);
 
-    assert.deepEqual(summary(), ["inbox:v:e", "agents:h:c", "projects:v:c", "plugin:bookmarks:v:e", "tasks:v:c"]);
+    assert.deepEqual(summary(), ["inbox:v:e", "inventory:v:e", "agents:h:c", "projects:v:c", "plugin:bookmarks:v:e", "tasks:v:c"]);
 
     // Persisted cleanly to localStorage
     const persisted = loadRailLayout(key);
-    assert.deepEqual(persisted.order, ["inbox", "agents", "projects", "plugin:bookmarks", "tasks"]);
+    assert.deepEqual(persisted.order, ["inbox", "inventory", "agents", "projects", "plugin:bookmarks", "tasks"]);
     assert.equal(persisted.visible.agents, false);
     assert.equal(persisted.collapsed.tasks, true);
 
@@ -213,7 +213,7 @@ test("reactive registry and store persist changes and notify memos immediately",
 
     // Reset restores defaults
     resetRailLayout(key);
-    assert.deepEqual(summary(), ["inbox:v:e", "agents:v:c", "projects:v:c", "tasks:v:e", "plugin:bookmarks:v:e"]);
+    assert.deepEqual(summary(), ["inbox:v:e", "inventory:v:e", "agents:v:c", "projects:v:c", "tasks:v:e", "plugin:bookmarks:v:e"]);
   } finally {
     noop();
     disposePlugin();
@@ -224,6 +224,7 @@ test("reactive registry and store persist changes and notify memos immediately",
     registeredRailSections().map((s) => s.id),
     [
       CORE_RAIL_SECTION_IDS.INBOX,
+      CORE_RAIL_SECTION_IDS.INVENTORY,
       CORE_RAIL_SECTION_IDS.AGENTS,
       CORE_RAIL_SECTION_IDS.PROJECTS,
       CORE_RAIL_SECTION_IDS.TASKS,
@@ -250,16 +251,16 @@ test("button-kind rail plugins integrate with ordering and visibility in the org
 
   try {
     const initial = resolvedRailSections(key);
-    assert.deepEqual(initial.map((s) => s.id), ["inbox", "agents", "projects", "plugin:notes", "tasks"]);
-    assert.equal(initial[3]?.descriptor.kind, "button");
-    initial[3]?.descriptor.onActivate?.();
+    assert.deepEqual(initial.map((s) => s.id), ["inbox", "inventory", "agents", "projects", "plugin:notes", "tasks"]);
+    assert.equal(initial[4]?.descriptor.kind, "button");
+    initial[4]?.descriptor.onActivate?.();
     assert.equal(activated, 1);
 
     moveRailSection("plugin:notes", "up", key);
     toggleRailSectionVisible("plugin:notes", key);
     const updated = resolvedRailSections(key);
-    assert.deepEqual(updated.map((s) => s.id), ["inbox", "agents", "plugin:notes", "projects", "tasks"]);
-    assert.equal(updated[2]?.visible, false);
+    assert.deepEqual(updated.map((s) => s.id), ["inbox", "inventory", "agents", "plugin:notes", "projects", "tasks"]);
+    assert.equal(updated[3]?.visible, false);
   } finally {
     dispose();
     setRailLayout(DEFAULT_RAIL_LAYOUT, key);

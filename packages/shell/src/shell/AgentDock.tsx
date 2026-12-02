@@ -1,6 +1,6 @@
 import ChevronRight from "lucide-solid/icons/chevron-right";
 import Plus from "lucide-solid/icons/plus";
-import { createMemo, createSignal, For, Show } from "solid-js";
+import { createMemo, createSignal, Show } from "solid-js";
 import { describeAlsoIn, packageMarkKey } from "../../../features/settings/src/agent-packages.ts";
 import { AgentAvatar } from "../../../features/projects/src/screens/AgentAvatar";
 import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuTrigger } from "../../../ui/src/ContextMenu";
@@ -33,10 +33,12 @@ type DockFolder = { id: string; name: string };
 export type AgentDockProps = {
   agents: DockAgent[];
   selected: string | null;
+  selectedInboxAgentId?: string | null;
   foldersOf: (name: string) => DockFolder[];
   currentFolder: string | null;
   currentFolderName?: string | null;
   onTalk: (project: string, name: string) => void;
+  onOpenInboxAgent?: (agentId: string, name: string) => void;
   onShowTasks: (name: string) => void;
   onProfile: (project: string, name: string) => void;
   onSeeAll: () => void;
@@ -88,7 +90,10 @@ export default function AgentDock(props: AgentDockProps) {
   /** Un agente que solo está en la cuenta: lo mismo que dice Configuración. */
   const subtitleOf = (agent: DockAgent) =>
     agent.pendingSync ? t("settings.agent_packages.pending_sync") : agent.description?.trim() || packageMark(agent.package) || dockStatusText(agent);
-  const agentTitle = (agent: DockAgent) => [label(agent.name), packageMark(agent.package), dockStatusText(agent), alsoDefined(agent)].filter(Boolean).join(" · ");
+  const agentTitle = (agent: DockAgent) =>
+    agent.inboxAgentId
+      ? [label(agent.name), t("shell.agent_dock.inbox_badge"), agent.description?.trim()].filter(Boolean).join(" · ")
+      : [label(agent.name), packageMark(agent.package), dockStatusText(agent), alsoDefined(agent)].filter(Boolean).join(" · ");
   const destination = (name: string) => agentFolder(props.foldersOf(name).map((folder) => folder.id), props.currentFolder) ?? "";
 
   return (
@@ -124,17 +129,7 @@ export default function AgentDock(props: AgentDockProps) {
           when={!props.loading && bots().length > 0}
           fallback={
             <div class="flex min-w-0 flex-col gap-1.5" data-dock-loading="" aria-busy="true">
-              <For each={[0, 1, 2]}>
-                {() => (
-                  <div class="flex items-center gap-2.5 rounded-lg border border-border/60 bg-surface-muted/60 px-2.5 py-2 motion-safe:animate-pulse">
-                    <span class="size-8 shrink-0 rounded-lg bg-neutral-200/70" />
-                    <div class="flex min-w-0 flex-1 flex-col gap-1.5">
-                      <span class="h-3 w-24 rounded bg-neutral-200/70" />
-                      <span class="h-2.5 w-36 rounded bg-neutral-200/50" />
-                    </div>
-                  </div>
-                )}
-              </For>
+              <div class="h-12 w-full rounded-lg border border-border/50 bg-transparent motion-safe:animate-pulse" />
             </div>
           }
         >
@@ -142,7 +137,8 @@ export default function AgentDock(props: AgentDockProps) {
             <ContextMenuTrigger
               class="min-w-0"
               onContextMenu={(event: MouseEvent) => {
-                const name = (event.target as HTMLElement).closest<HTMLElement>("[data-dock-agent]")?.dataset.dockAgent;
+                const card = (event.target as HTMLElement).closest<HTMLElement>("[data-dock-agent]");
+                const name = card?.dataset.inboxAgent ? undefined : card?.dataset.dockAgent;
                 if (!name) event.preventDefault();
                 setMenu(name ?? null);
               }}
@@ -155,13 +151,25 @@ export default function AgentDock(props: AgentDockProps) {
                       data-dock-agent={agent().name}
                       data-dock-origin={agent().origin ?? undefined}
                       data-dock-package={agent().package ?? undefined}
-                      active={props.selected === agent().name}
+                      data-inbox-agent={agent().inboxAgentId ?? undefined}
+                      active={
+                        agent().inboxAgentId
+                          ? props.selectedInboxAgentId === agent().inboxAgentId
+                          : props.selected === agent().name
+                      }
                       ariaLabel={agentTitle(agent())}
-                      onClick={() => props.onTalk(destination(agent().name), agent().name)}
+                      onClick={() => {
+                        const inboxId = agent().inboxAgentId;
+                        if (inboxId) {
+                          props.onOpenInboxAgent?.(inboxId, label(agent().name));
+                          return;
+                        }
+                        props.onTalk(destination(agent().name), agent().name);
+                      }}
                       leading={
                         <span class="relative grid size-8 shrink-0 place-items-center rounded-lg border border-border/60 bg-surface-raised">
                           <AgentAvatar
-                            name={agent().name}
+                            name={agent().inboxAgentId ? label(agent().name) : agent().name}
                             status={agent().status ?? "asleep"}
                             icon={agent().icon}
                             size={24}
@@ -172,7 +180,23 @@ export default function AgentDock(props: AgentDockProps) {
                         </span>
                       }
                       title={<span class="block truncate">{label(agent().name)}</span>}
-                      subtitle={subtitleOf(agent())}
+                      subtitle={
+                        agent().inboxAgentId ? (
+                          <span class="flex min-w-0 items-center gap-1.5">
+                            <span
+                              data-inbox-agent-badge=""
+                              class="inline-flex shrink-0 items-center rounded bg-primary/12 px-1.5 py-0.5 text-[10px] leading-none font-medium text-primary"
+                            >
+                              {t("shell.agent_dock.inbox_badge")}
+                            </span>
+                            <Show when={agent().description?.trim()}>
+                              <span class="truncate">{agent().description?.trim()}</span>
+                            </Show>
+                          </span>
+                        ) : (
+                          subtitleOf(agent())
+                        )
+                      }
                       trailing={<ChevronRight size={14} aria-hidden="true" class="text-neutral-500 transition-transform group-hover/sidebar-card:translate-x-0.5" />}
                     />
                   )}

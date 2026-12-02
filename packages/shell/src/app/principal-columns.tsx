@@ -33,7 +33,7 @@ import { createFreeRouterConsent } from "./chatSlots";
 import { MachinesLicense, Onboarding } from "./lazy-screens";
 import { Show, Suspense, createEffect, type Accessor, type JSX, type Setter } from "solid-js";
 import type { CreateWorkspaceProjectInput, WorkspaceProject } from "../../../platform-client/src/workspace-projects";
-import { INBOX_PLUGIN_ID, inboxPlugin } from "../shell/inbox-plugin";
+import { INBOX_PLUGIN_ID, inboxAgentPlugin, inboxPlugin, inventoryPlugin } from "../shell/inbox-plugin";
 
 
 /** Lo que el bloque usaba del cuerpo de App. */
@@ -250,9 +250,25 @@ export function createColumnasDePrincipal(deps: ColumnasDePrincipalDeps) {
                 setInicioDeCarpeta(mode);
                 setAnadiendoCarpeta(true);
               }}
-              inboxActive={activeView.activePluginId() === INBOX_PLUGIN_ID}
+              inboxActive={
+                activeView.activePluginId() === INBOX_PLUGIN_ID &&
+                activeView.activePluginNavigation()?.module !== "inventory" &&
+                activeView.activePluginNavigation()?.module !== "agents"
+              }
               inboxUnread={attention.of(workspaceActivo()).length}
               onShowInbox={() => activeView.openPlugin(inboxPlugin())}
+              inventoryActive={
+                activeView.activePluginId() === INBOX_PLUGIN_ID &&
+                activeView.activePluginNavigation()?.module === "inventory"
+              }
+              onShowInventory={() => activeView.openPlugin(inventoryPlugin())}
+              selectedInboxAgentId={
+                activeView.activePluginId() === INBOX_PLUGIN_ID &&
+                activeView.activePluginNavigation()?.module === "agents"
+                  ? (activeView.activePluginNavigation()?.agentId ?? null)
+                  : null
+              }
+              onOpenInboxAgent={(id, name) => activeView.openPlugin(inboxAgentPlugin(id, name))}
               workspaceProjects={workspaceProjects()}
               selectedWorkspaceProject={selectedWorkspaceProject()}
               onSelectWorkspaceProject={onSelectWorkspaceProject}

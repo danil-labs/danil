@@ -21,6 +21,7 @@ export function SidebarCard(props: {
   "data-dock-agent"?: string;
   "data-dock-origin"?: string;
   "data-dock-package"?: string;
+  "data-inbox-agent"?: string;
   "data-sidebar-project"?: string;
 }) {
   return (
@@ -34,6 +35,7 @@ export function SidebarCard(props: {
       data-dock-agent={props["data-dock-agent"]}
       data-dock-origin={props["data-dock-origin"]}
       data-dock-package={props["data-dock-package"]}
+      data-inbox-agent={props["data-inbox-agent"]}
       data-sidebar-project={props["data-sidebar-project"]}
       class={cn(
         "group/sidebar-card flex w-full min-w-0 items-center gap-2.5 rounded-lg border px-2.5 py-2 text-left transition-colors focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-primary",

@@ -35,7 +35,7 @@ async function until(check, ms = 4000) {
   return check();
 }
 
-test("«Tus agentes»: workspace only without a project; folder A's repo «ventas» shadows Business only in A; B is untouched", async (t) => {
+test("Danil Agents shows all workspace and project agents unified without depending on the open project", async (t) => {
   const app = await boot("listo", "sidebar-agent-context", responses);
   t.after(() => app.w.dispatchEvent(new app.w.Event("pagehide")));
   const doc = app.w.document;
@@ -54,17 +54,14 @@ test("«Tus agentes»: workspace only without a project; folder A's repo «venta
     assert.ok(toggle, "the agents section has its toggle");
     toggle.click();
   }
-  assert.ok(await until(() => shown().includes("mio:workspace")), `the dock loads: ${shown()}`);
-  assert.deepEqual(shown(), ["mio:workspace", "ventas:workspace"], "without a project only workspace agents (no repo agent of any folder)");
-  assert.equal(working("ventas"), false, "what A says about «ventas» is its repo agent, not the workspace one");
+  assert.ok(await until(() => shown().includes("mio:workspace") && shown().includes("qa:repo")), `the dock loads all agents: ${shown()}`);
+  assert.deepEqual(shown(), ["mio:workspace", "qa:repo", "ventas:repo"], "without an open project all workspace and repo agents render together");
 
   await open("A");
-  assert.ok(await until(() => shown().includes("qa:repo")), `A's repo agents show up: ${shown()}`);
-  assert.deepEqual(shown(), ["mio:workspace", "qa:repo", "ventas:repo"], "in A its repo «ventas» shadows the workspace one (one card)");
-  assert.ok(await until(() => working("ventas")), "and it is the one working in A");
+  assert.deepEqual(shown(), ["mio:workspace", "qa:repo", "ventas:repo"], "opening A keeps all agents visible");
+  assert.ok(await until(() => working("ventas")), "A's working status is reflected");
 
   await open("B");
-  assert.ok(await until(() => !shown().includes("qa:repo")), `A's agents leave in B: ${shown()}`);
-  assert.deepEqual(shown(), ["mio:workspace", "ventas:workspace"], "A's repo agent never affects B");
-  assert.equal(working("ventas"), false, "nor its status");
+  assert.ok(await until(() => shown().includes("qa:repo")), "opening B keeps all agents visible in the unified list");
+  assert.deepEqual(shown(), ["mio:workspace", "qa:repo", "ventas:repo"]);
 });
