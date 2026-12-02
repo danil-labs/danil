@@ -19,6 +19,7 @@ import {
   parseConnectSessionPayload,
   parseMessagingCardTarget,
 } from "../../../../packages/features/chat/src/model/messagingMcpApp.ts";
+import { watchPopupClose } from "../../../../packages/features/chat/src/model/messagingPopupWatch.ts";
 import { setEdgeContext } from "../../../../packages/platform-client/src/client.ts";
 import {
   completeConnectSession,
@@ -1100,4 +1101,57 @@ test("parseChannelConnectedMessage soporta hostBridge camelCase, JSON-RPC y snak
   assert.equal(parseChannelConnectedMessage({ type: "other:event" }), null);
   assert.equal(parseChannelConnectedMessage("raw-string"), null);
   assert.equal(parseChannelConnectedMessage(null), null);
+});
+
+test("watchPopupClose notifica al cerrar popup y cancela limpio si llega stop durante settleMs", async () => {
+  const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+  const fakePopup = { closed: false };
+  let closedCount = 0;
+  const stop1 = watchPopupClose(fakePopup, {
+    pollMs: 10,
+    settleMs: 20,
+    onClosed: () => {
+      closedCount++;
+    },
+  });
+  await sleep(25);
+  assert.equal(closedCount, 0);
+  fakePopup.closed = true;
+  await sleep(50);
+  assert.equal(closedCount, 1);
+  stop1();
+
+  // Si stop() se llama mientras corre settleMs (por postMessage en tránsito), onClosed nunca se dispara.
+  const racePopup = { closed: true };
+  let raceCount = 0;
+  const stop2 = watchPopupClose(racePopup, {
+    pollMs: 10,
+    settleMs: 60,
+    onClosed: () => {
+      raceCount++;
+    },
+  });
+  await sleep(25);
+  stop2();
+  await sleep(60);
+  assert.equal(raceCount, 0);
+
+  // Un getter de `.closed` que lanza no rompe el intervalo y se detiene limpio con stop().
+  const throwingPopup = {
+    get closed(): boolean {
+      throw new Error("cross-origin access blocked");
+    },
+  };
+  let thrownCount = 0;
+  const stop3 = watchPopupClose(throwingPopup, {
+    pollMs: 10,
+    settleMs: 10,
+    onClosed: () => {
+      thrownCount++;
+    },
+  });
+  await sleep(30);
+  stop3();
+  assert.equal(thrownCount, 0);
 });
