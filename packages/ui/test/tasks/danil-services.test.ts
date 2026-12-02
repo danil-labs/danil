@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { DANIL_CREDITS_MODEL, DANIL_CREDITS_TIERS, FREE_ROUTER_MODEL, creditsBalanceState, danilCreditsTierLabel, danilServiceOf, formatCreditsCount, isDanilCreditsModel } from "../../src/lib/tasks/index.ts";
+import { DANIL_CREDITS_MODEL, DANIL_CREDITS_TIERS, FREE_ROUTER_MODEL, creditsBalanceState, danilCreditsTierLabel, danilServiceOf, formatCreditsCount, formatCreditsInteger, isDanilCreditsModel } from "../../src/lib/tasks/index.ts";
 
 test("only the canonical Danil Credits tiers and Free Router are presented as services", () => {
   assert.equal(DANIL_CREDITS_MODEL, "danil-credits/danil/equilibrado");
@@ -41,4 +41,13 @@ test("formatCreditsCount rounds cleanly to 2 decimals without hiding positive mi
   assert.equal(formatCreditsCount(12.5), "12.5");
   assert.equal(formatCreditsCount(12.001), "12");
   assert.equal(formatCreditsCount(0.004), "<0.01");
+});
+
+test("formatCreditsInteger truncates decimals to whole numbers without overstating balance", () => {
+  assert.equal(formatCreditsInteger(974.88), "974");
+  assert.equal(formatCreditsInteger(50), "50");
+  assert.equal(formatCreditsInteger(0.9), "0");
+  assert.equal(formatCreditsInteger(0), "0");
+  assert.equal(formatCreditsInteger(-5), "0");
+  assert.equal(formatCreditsInteger(Number.NaN), "0");
 });

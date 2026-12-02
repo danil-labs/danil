@@ -136,7 +136,8 @@ test("SidebarUsageBar renders Danil Credits first with numeric balance, fixed pr
     assert.deepEqual(order(), ["danil", "claude", "codex", "antigravity", "grok", "opencode", "zcode"]);
 
     const danilBtn = buttons()[0];
-    assert.equal(danilBtn.querySelector("[data-danil-credits-balance]")?.textContent?.trim(), "974.88");
+    assert.equal(danilBtn.querySelector("[data-danil-credits-balance]")?.textContent?.trim(), "974");
+    assert.match(danilBtn.getAttribute("aria-label") ?? "", /974\.88/);
     // Danil Credits shows number instead of QuotaRing svg (the brand SVG itself has viewBox "0 0 211 200", ring has "0 0 12 12").
     assert.equal(danilBtn.querySelector('svg[viewBox="0 0 12 12"]'), null);
 
@@ -210,7 +211,9 @@ test("SidebarUsageBar renders Danil Credits first with numeric balance, fixed pr
     else nextBalance = 512.25;
     await TICK();
 
-    assert.equal(root.querySelector('[data-provider-usage="danil"] [data-danil-credits-balance]')?.textContent?.trim(), "512.25");
+    const danilBtnAfter = root.querySelector('[data-provider-usage="danil"]');
+    assert.equal(danilBtnAfter?.querySelector("[data-danil-credits-balance]")?.textContent?.trim(), "512");
+    assert.match(danilBtnAfter?.getAttribute("aria-label") ?? "", /512\.25/);
     assert.match(root.querySelector('[data-provider-usage="codex"]').getAttribute("aria-label") ?? "", /65%/);
     assert.match(root.querySelector('[data-provider-usage="antigravity"]').getAttribute("aria-label") ?? "", /90%/);
 

@@ -3,7 +3,7 @@ import { t } from "../../../ui/src/lib/i18n";
 import { Button } from "../../../ui/src/Button";
 import { MarcaAgente } from "../../../ui/src/icons";
 import { QuotaRing } from "../../../ui/src/QuotaRing";
-import { formatCreditsCount } from "../../../ui/src/lib/tasks/danil-services.ts";
+import { formatCreditsInteger } from "../../../ui/src/lib/tasks/danil-services.ts";
 import {
   readBootAgentsCount,
   readBootProjectsCount,
@@ -307,11 +307,11 @@ export function SessionLoading(props: { onSignOut?: () => void; minimal?: boolea
             <Show when={savedUsage && (savedUsage.credits !== null || savedUsage.providers.length > 0)}>
               <div class="shrink-0 border-t border-border px-2 pt-2 pb-1.5" aria-hidden="true">
                 <div class="flex min-w-0 items-center gap-0.5 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-                  <span class="relative inline-flex h-8 min-w-8 shrink-0 items-center justify-center gap-1 rounded-md px-1.5 text-neutral-950">
-                    <MarcaAgente id="danil" size={18} />
+                  <span class="relative inline-flex h-7 min-w-8 shrink-0 items-center justify-center gap-1.5 rounded-md border border-border/70 bg-surface/50 px-2 text-neutral-950">
+                    <MarcaAgente id="danil" size={17} />
                     <Show when={savedUsage!.credits !== null}>
-                      <span class="whitespace-nowrap text-xs font-medium tabular-nums text-neutral-700">
-                        {formatCreditsCount(savedUsage!.credits!)}
+                      <span class="inline-flex items-center whitespace-nowrap pt-px text-caption font-bold leading-none tracking-tight tabular-nums text-neutral-950/90">
+                        {formatCreditsInteger(savedUsage!.credits!)}
                       </span>
                     </Show>
                   </span>
