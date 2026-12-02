@@ -1,4 +1,4 @@
-import { createResource, createSignal, Show, For, Suspense, type JSX } from "solid-js";
+import { createResource, createSignal, Show, For, Suspense, useContext, type JSX } from "solid-js";
 import { openExternal } from "../queries";
 import X from "lucide-solid/icons/x";
 import { Dialog, DialogContent, DialogTitle } from "../../../../ui/src/Dialog";
@@ -9,6 +9,10 @@ import type { Preview } from "../../../../ui/src/lib/preview.ts";
 import { Pressable } from "../../../../ui/src/Pressable";
 import { ProgressBar } from "../../../../ui/src/ProgressBar";
 import type { ProgresoDeCaja } from "../model/attachmentSlots";
+import { DownloadButton } from "../../../../ui/src/DownloadButton";
+import { FileBytesSource, useFileMachine } from "../../../../ui/src/fileMachine";
+import { bytesFromPreview, readFileForDownload } from "../../../../ui/src/lib/file-download";
+import { bytesFromDataUrl } from "../../../../host/src/save-file.ts";
 
 export default function Adjuntos(props: {
   /** Las rutas del archivo, tal como las guarda el turno. */
@@ -104,6 +108,16 @@ export function Adjunto(props: {
     const p = documento();
     return p?.kind === "text" ? p.text : null;
   };
+  const delArbol = useContext(FileBytesSource);
+  const enSuMaquina = useFileMachine();
+  const absoluta = () => /^(\/|[a-z]:[\\/]|\\\\)/i.test(props.rel);
+  // Lo que el diálogo ya enseña, si es el archivo entero; si no, el árbol de la tarea o su motor.
+  const paraBajar = async () => {
+    const img = imagen();
+    const enLinea = (img ? bytesFromDataUrl(img) : null) ?? bytesFromPreview(props.rel, documento());
+    if (enLinea) return enLinea;
+    return absoluta() ? readFileForDownload(props.rel, { tree: delArbol, machine: enSuMaquina() }) : null;
+  };
   const abrir = async () => {
     if (imagen()) {
       setFallo(false);
@@ -166,9 +180,14 @@ export function Adjunto(props: {
         >
           <div class="flex items-center justify-between gap-3">
             <DialogTitle class="min-w-0 truncate text-sm">{nombreDe(props.rel)}</DialogTitle>
-            <Dialog.CloseButton class="shrink-0 rounded p-1 hover:bg-surface-muted" aria-label={t("chat.attachments.close")}>
-              <X size={18} />
-            </Dialog.CloseButton>
+            <div class="flex shrink-0 items-center gap-1">
+              <Show when={!fallo()}>
+                <DownloadButton name={nombreDe(props.rel)} read={paraBajar} />
+              </Show>
+              <Dialog.CloseButton class="shrink-0 rounded p-1 hover:bg-surface-muted" aria-label={t("chat.attachments.close")}>
+                <X size={18} />
+              </Dialog.CloseButton>
+            </div>
           </div>
           <Show when={!fallo()} fallback={<p class="text-sm text-error-strong">{t("chat.attachments.open_failed")}</p>}>
             <Show when={pdf()} fallback={

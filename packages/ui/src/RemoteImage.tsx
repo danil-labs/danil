@@ -24,7 +24,7 @@ export default function RemoteImage(props: { path: string; alt?: string }) {
         </Show>
       }
     >
-      {(src) => <EnlargeableImage src={src()} alt={props.alt} />}
+      {(src) => <EnlargeableImage src={src()} alt={props.alt} path={props.path} />}
     </Show>
   );
 }

@@ -1,5 +1,8 @@
-import { type ComponentRef, type ReactNode, type ReactPortal, useEffect, useRef } from "react";
-import { Image, Modal, Platform, Pressable, StyleSheet, View } from "react-native";
+import { type ComponentRef, type ReactNode, type ReactPortal, useEffect, useRef, useState } from "react";
+import { ActivityIndicator, Image, Modal, Platform, Pressable, StyleSheet, Text, View } from "react-native";
+import { TEXT } from "@terminus/design";
+import { bytesOfDataUrl, imageFileName } from "../lib/files";
+import { CAN_SAVE, saveFile } from "./files/share";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { t } from "../lib/i18n";
 import { Icon } from "./Icon";
@@ -7,6 +10,8 @@ import { Icon } from "./Icon";
 /**
  * Fullscreen image lightbox shared by chat embeds (`ChatImage`) and composer
  * attachment previews:
+ * - With `download`, a Download button saves a `data:` image (share sheet on
+ *   native, share or blob download on web); a failure is said under it.
  * - On web, portals directly into `document.body` above all headers/composers,
  *   marks background siblings `inert` + `aria-hidden`, traps keyboard focus inside
  *   the dialog, closes on Escape / backdrop tap / close button, and restores prior focus.
@@ -16,13 +21,37 @@ export function ImageLightbox({
   alt,
   visible,
   onClose,
+  download,
 }: {
   uri: string | null;
   alt?: string;
   visible: boolean;
   onClose: () => void;
+  /** Ofrece «Descargar»; `name` es el nombre del archivo si se sabe. */
+  download?: { name?: string };
 }) {
   const insets = useSafeAreaInsets();
+  const [saving, setSaving] = useState(false);
+  const [saveFailed, setSaveFailed] = useState(false);
+  useEffect(() => {
+    if (!visible) setSaveFailed(false);
+  }, [visible]);
+  // La imagen ya está entera en su `data:`; se decodifica al pulsar, no en cada pintura.
+  const canSave = !!download && CAN_SAVE && !!uri && /^data:/i.test(uri);
+  async function save() {
+    if (!canSave || saving || !uri) return;
+    setSaving(true);
+    setSaveFailed(false);
+    try {
+      const file = bytesOfDataUrl(uri);
+      if (!file) throw new Error("not_data_url");
+      await saveFile(download?.name || imageFileName(alt, file.mime, t("chat.image.title")), file.bytes, file.mime);
+    } catch {
+      setSaveFailed(true);
+    } finally {
+      setSaving(false);
+    }
+  }
   const dialogRef = useRef<ComponentRef<typeof View>>(null);
   const closeRef = useRef<ComponentRef<typeof Pressable>>(null);
 
@@ -127,6 +156,26 @@ export function ImageLightbox({
           resizeMode="contain"
         />
       </Pressable>
+      {canSave ? (
+        <Pressable
+          testID="image-lightbox-download"
+          hitSlop={10}
+          accessibilityRole="button"
+          accessibilityLabel={t("chat.image.save_label")}
+          accessibilityState={{ busy: saving, disabled: saving }}
+          disabled={saving}
+          onPress={() => void save()}
+          style={[styles.download, { top: Math.max(insets.top, 12) + 8 }]}
+        >
+          {saving ? <ActivityIndicator size="small" color="#ffffff" /> : <Icon name="download" size={17} color="#ffffff" />}
+          <Text style={styles.downloadLabel}>{t("chat.image.save")}</Text>
+        </Pressable>
+      ) : null}
+      {saveFailed ? (
+        <Text style={[styles.error, { bottom: Math.max(insets.bottom, 12) + 16 }]} accessibilityLiveRegion="polite">
+          {t("chat.image.save_failed")}
+        </Text>
+      ) : null}
       <Pressable
         ref={closeRef}
         testID="image-lightbox-close"
@@ -173,6 +222,20 @@ const styles = StyleSheet.create({
     width: "100%",
     height: "100%",
   },
+  // Blanco sobre el velo negro del visor, igual en los dos temas (más de 15:1).
+  download: {
+    position: "absolute",
+    right: 64,
+    height: 38,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    paddingHorizontal: 14,
+    borderRadius: 19,
+    backgroundColor: "rgba(255,255,255,0.18)",
+  },
+  downloadLabel: { color: "#ffffff", fontSize: TEXT.label, fontWeight: "600" },
+  error: { position: "absolute", left: 16, right: 16, textAlign: "center", color: "#ffffff", fontSize: TEXT.label },
   close: {
     position: "absolute",
     right: 16,

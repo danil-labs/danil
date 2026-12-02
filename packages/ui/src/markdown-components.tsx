@@ -207,7 +207,7 @@ export const COMPONENTES = {
         </Show>
       }
     >
-      {(fuente) => <EnlargeableImage src={fuente()} alt={p.alt} />}
+      {(fuente) => <EnlargeableImage src={fuente()} alt={p.alt} path={imagenLocal(p.src) ?? undefined} />}
     </Show>
     );
   },

@@ -123,15 +123,15 @@ export function ChatVisual({ file, title }: { file: string; title: string }) {
   );
 }
 
-/** Una imagen que ya viene en el mensaje (`data:image/…`) o que se leyó de la máquina; tocarla la agranda. */
-export function ChatImage({ uri, alt }: { uri: string; alt?: string }) {
+/** Una imagen que ya viene en el mensaje (`data:image/…`) o que se leyó de la máquina; tocarla la agranda con «Descargar». */
+export function ChatImage({ uri, alt, name }: { uri: string; alt?: string; name?: string }) {
   const [open, setOpen] = useState(false);
   return (
     <>
       <Pressable onPress={() => setOpen(true)} accessibilityRole="button" accessibilityLabel={alt} style={styles.thumbnail}>
         <Image source={{ uri }} style={styles.image} resizeMode="cover" />
       </Pressable>
-      <ImageLightbox uri={uri} alt={alt} visible={open} onClose={() => setOpen(false)} />
+      <ImageLightbox uri={uri} alt={alt} visible={open} onClose={() => setOpen(false)} download={{ name }} />
     </>
   );
 }
@@ -150,7 +150,7 @@ export function LocalFile({ path, alt }: { path: string; alt?: string }) {
   const key = scope && isImage ? `${scope.hostId}/${path}` : null;
   const { value, failed } = useLoad<FilePreview>(key, () => previewFile(scope!.host, scope!.workspace, path, scope!));
   if (isImage) {
-    if (value?.data_url) return <ChatImage uri={value.data_url} alt={alt} />;
+    if (value?.data_url) return <ChatImage uri={value.data_url} alt={alt} name={path.split("/").pop()} />;
     if (failed || !scope) return <Muted>{alt || path}</Muted>;
     return <ActivityIndicator style={styles.loading} />;
   }

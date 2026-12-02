@@ -1,4 +1,4 @@
-import { Match, Show, Suspense, Switch, createResource, createSignal, lazy, onCleanup, onMount } from "solid-js";
+import { Match, Show, Suspense, Switch, createResource, createSignal, lazy, onCleanup, onMount, useContext } from "solid-js";
 import { openFileExternalTarget, readHostFilePreview, readHostFileSize, readHostOfficePreview } from "../../host/src/file-preview.ts";
 import FileIcon from "lucide-solid/icons/file";
 import FileText from "lucide-solid/icons/file-text";
@@ -13,7 +13,10 @@ import PanelRight from "lucide-solid/icons/panel-right";
 import { Button } from "./Button";
 import { Dialog, DialogContent, DialogTitle } from "./Dialog";
 import { envolver, SANDBOX_ARTEFACTO } from "./lib/sandbox";
-import { useFileMachine } from "./fileMachine";
+import { FileBytesSource, useFileMachine } from "./fileMachine";
+import { DownloadButton } from "./DownloadButton";
+import { bytesFromBase64 } from "../../host/src/save-file.ts";
+import { readFileForDownload } from "./lib/file-download";
 
 // El visor entero baja solo al abrir la vista previa: `pdfjs-dist` no entra en el arranque.
 const PdfDocument = lazy(() => import("../../features/viewers/src/screens/Pdf"));
@@ -74,6 +77,7 @@ export function FilePreview(props: { path: string; alt?: string }) {
   const [enPantalla, setEnPantalla] = createSignal(false);
   // El archivo de una tarea de otra máquina está en el disco de esa máquina.
   const enSuMaquina = useFileMachine();
+  const delArbol = useContext(FileBytesSource);
 
   const [bytes] = createResource(() =>
     readHostFileSize(props.path, enSuMaquina()).catch(() => null),
@@ -128,6 +132,15 @@ export function FilePreview(props: { path: string; alt?: string }) {
   const enPestana = () => {
     setAbierta(false);
     window.dispatchEvent(new CustomEvent("harness:open-file", { detail: props.path }));
+  };
+  // Lo ya leído sirve si es el archivo: el PDF tal cual o el HTML entero. Un PDF de Office es una conversión.
+  const paraBajar = async () => {
+    const leido = await readFileForDownload(props.path, { tree: delArbol, machine: enSuMaquina() });
+    if (leido) return leido;
+    const base64 = ext === "pdf" ? pdf() : null;
+    if (base64) return { bytes: bytesFromBase64(base64), mime: "application/pdf" };
+    const texto = esHtml ? html() : null;
+    return texto ? { bytes: new TextEncoder().encode(texto), mime: "text/html" } : null;
   };
   const conSuApp = () => void openFileExternalTarget(props.path).catch(() => enPestana());
   const abrir = () => {
@@ -216,6 +229,7 @@ export function FilePreview(props: { path: string; alt?: string }) {
         <div class="flex items-center justify-between gap-3">
           <DialogTitle class="min-w-0 truncate text-sm">{props.alt?.trim() || nombreDe(props.path)}</DialogTitle>
           <div class="flex shrink-0 items-center gap-1">
+            <DownloadButton name={nombreDe(props.path)} read={paraBajar} />
             <Button variant="ghost" size="compact" class="gap-1.5 text-neutral-500" onClick={enPestana}>
               <PanelRight size={13} aria-hidden="true" />
               {t("chat.file.open_tab")}
