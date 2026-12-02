@@ -831,6 +831,7 @@ const steps = [
   ["Web opens cleanly with zero machines, keeps Settings functional and recovers when a machine arrives", process.execPath, ["--test", "--test-force-exit", join(root, "tests/unit/web-no-machines-settings.test.mjs")], root],
   ["Web workspace membership, selection and rail preferences", process.execPath, ["--test", "--experimental-strip-types", join(root, "tests/unit/web-workspace-picker.test.ts"), join(root, "tests/unit/web-workspace-runtime.test.ts")], root],
   ["The platform session always uses cookies, CSRF and a configured edge", process.execPath, ["--test", "--experimental-strip-types", join(root, "tests/unit/web-platform-session.test.ts")], root],
+  ["Danil Credits on the web: balance source, subscribe clears and recharge opens billing", process.execPath, ["--conditions=browser", "--test", "--experimental-strip-types", join(root, "tests/unit/web-danil-credits-source.test.ts")], root],
   ["The entry serves assets and closes every retired proxy", process.execPath, ["--test", join(root, "alpha-entry/worker.test.mjs")], root],
   ["The first-run account choice is remembered", process.execPath, ["--test", "--experimental-strip-types", join(root, "tests/unit/account-welcome.test.ts")]],
   ["The first-time welcome tour is shown once per person and points at the live UI by plan and role", process.execPath, ["--test", "--experimental-strip-types", join(root, "tests/unit/welcome-tour.test.ts")]],

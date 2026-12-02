@@ -27,7 +27,11 @@ export function platformSession(options: { origin: string; timeoutMs: number }, 
     async creditsBalance(organizationId: string | null | undefined, signal: AbortSignal, context?: string) {
       if (!organizationId || signal.aborted) return null;
       const body = context ? (await credits.read(context)).body : await (await call("credits/balance", { signal })).json();
-      return signal.aborted ? null : availableDanilCredits(body, organizationId);
+      if (signal.aborted) return null;
+      const available = availableDanilCredits(body, organizationId);
+      // Una lectura sin saldo válido no se queda 30 s en la lectura compartida.
+      if (available === null) credits.clear();
+      return available;
     },
     clearCreditsCache: () => credits.clear(),
     workspaces: () => listWorkspaces(call),

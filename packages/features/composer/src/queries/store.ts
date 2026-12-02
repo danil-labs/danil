@@ -4,6 +4,7 @@ import type { Agent, AgentModels, ModoDePermiso } from "../../../../ui/src/lib/m
 import { type CatalogosDeModelos, effortAlCambiarDeModelo, type OpcionDeModelo } from "../../../../ui/src/lib/models.ts";
 import type { CliCommand, Skill, SlashMenu } from "../../../../ui/src/lib/skills.ts";
 import { esDe, modeloPredeterminadoDe, paraElMenu, type Superficie, superficieDe } from "../../../../ui/src/lib/surfaces.ts";
+import { isDanilCreditsSurface } from "../../../../ui/src/lib/tasks/danil-services.ts";
 
 type Invoke = <T>(command: string, args?: Record<string, unknown>, options?: { headers: Record<string, string> }) => Promise<T>;
 export type ComposerConfiguration = { agent: string; surface: string; model: string; effort: string; mode?: string };
@@ -57,6 +58,40 @@ export function createComposerStore(deps: {
     } };
   };
   let composerRevision = 0;
+  /** Reintentos acotados de `list_surfaces` mientras Danil Credits nace `usable: false` (la máquina aún negocia). */
+  const CREDITS_RETRY_MS = [12_000, 25_000];
+  let creditsRetries = 0;
+  let creditsTimer: ReturnType<typeof setTimeout> | undefined;
+  let creditsVisibility: (() => void) | undefined;
+  function cancelCreditsRetry() {
+    clearTimeout(creditsTimer);
+    creditsTimer = undefined;
+    if (creditsVisibility) document.removeEventListener("visibilitychange", creditsVisibility);
+    creditsVisibility = undefined;
+  }
+  function scheduleCreditsRetry(rows: Superficie[], revision: number) {
+    cancelCreditsRetry();
+    const credits = rows.filter((x) => isDanilCreditsSurface(x.id));
+    if (credits.length === 0 || credits.some((x) => x.usable)) { creditsRetries = 0; return; }
+    if (disposed || creditsRetries >= CREDITS_RETRY_MS.length) return;
+    const delay = CREDITS_RETRY_MS[creditsRetries];
+    const fire = () => {
+      creditsTimer = undefined;
+      if (disposed || revision !== composerRevision || isNoMachines() || !connected() || !workspaceActivo()) return;
+      if (typeof document !== "undefined" && document.visibilityState !== "visible") {
+        creditsVisibility = () => {
+          if (document.visibilityState !== "visible") return;
+          cancelCreditsRetry();
+          fire();
+        };
+        document.addEventListener("visibilitychange", creditsVisibility);
+        return;
+      }
+      creditsRetries += 1;
+      void cargarSuperficies(false);
+    };
+    creditsTimer = setTimeout(fire, delay);
+  }
   const catalogosEnVuelo = new Map<string, Promise<void>>();
   const cargarComandos = (a: string) => {
     if (disposed) return;
@@ -145,6 +180,7 @@ export function createComposerStore(deps: {
           setEffort("");
         }
       });
+      if (!isNoMachines() && connected() && workspaceActivo()) scheduleCreditsRetry(s, revision);
       const agentes = new Set(
         s.filter((x) => x.usable || x.provider === agent()).map((x) => x.provider),
       );
@@ -229,6 +265,8 @@ export function createComposerStore(deps: {
   createEffect(on([composerMachine, workspaceActivo], () => {
     if (disposed) return;
     composerRevision++;
+    cancelCreditsRetry();
+    creditsRetries = 0;
     catalogosEnVuelo.clear();
     batch(() => {
       setCatalogos({});
@@ -348,6 +386,6 @@ export function createComposerStore(deps: {
     chooseEffort: (id: string) => { if (!disposed) setEffort(id); },
     chooseMode: (id: string) => { if (!disposed) { recordarModo(id); setModo(id); } },
     unavailable: () => { if (!disposed) setSuperficies([]); },
-    dispose: () => { disposed = true; composerRevision++; catalogosEnVuelo.clear(); },
+    dispose: () => { disposed = true; composerRevision++; cancelCreditsRetry(); catalogosEnVuelo.clear(); },
   };
 }

@@ -1,7 +1,7 @@
 import { strict as assert } from "node:assert";
 import { test } from "node:test";
 import { welcomeFailure } from "../../../../packages/features/onboarding/src/model/plan-welcome.ts";
-import { untilPropagated } from "../../../../packages/features/onboarding/src/queries/plan-welcome.ts";
+import { findWorkspace, hasWorkspace, rememberWelcomeDestination, untilPropagated, welcomeAppHref } from "../../../../packages/features/onboarding/src/queries/plan-welcome.ts";
 import { EdgeError } from "../../../../packages/platform-client/src/edge.ts";
 import { planOnboarding, workspaceCreationNotYet } from "../../../../packages/platform-client/src/plan-onboarding.ts";
 
@@ -75,4 +75,40 @@ test("F8: a transient failure is retried silently and boundedly; a persistent on
   calls = 0;
   await assert.rejects(untilPropagated(async () => { calls++; throw { detail: "invalid_name", status: 422 }; }, signal));
   assert.equal(calls, 1, "a persistent failure is not retried");
+});
+
+test("la bienvenida entra a la organización pagada: URL con workspace, org y account, y lo deja recordado", () => {
+  const stored = new Map<string, string>();
+  const storage = { setItem: (k: string, v: string) => void stored.set(k, v), removeItem: (k: string) => void stored.delete(k) };
+  const href = welcomeAppHref("http://x.test/", "http://x.test", "org_new", "user_1", "ws_engine");
+  const url = new URL(href);
+  assert.equal(url.pathname, "/");
+  assert.deepEqual(Object.fromEntries(url.searchParams), { workspace: "ws_engine", org: "org_new", account: "user_1" });
+  rememberWelcomeDestination("org_new", "user_1", "ws_engine", storage);
+  assert.equal(stored.get("danil.login.last-org"), "org_new");
+  const remembered = [...stored].filter(([key]) => key !== "danil.login.last-org").map(([, value]) => JSON.parse(value));
+  assert.deepEqual(remembered, [{ workspace: "ws_engine", org: "org_new", account: "user_1" }]);
+});
+
+test("sin el id del motor la bienvenida solo recuerda la organización y entra a «/» sin parámetros", () => {
+  const stored = new Map<string, string>();
+  const storage = { setItem: (k: string, v: string) => void stored.set(k, v), removeItem: (k: string) => void stored.delete(k) };
+  assert.equal(welcomeAppHref("http://x.test/", "http://x.test", "org_new", "user_1", null), "http://x.test/");
+  assert.equal(welcomeAppHref("http://x.test/", "http://x.test", "org_new", undefined, "ws_engine"), "http://x.test/");
+  rememberWelcomeDestination("org_new", "user_1", undefined, storage);
+  assert.equal(stored.get("danil.login.last-org"), "org_new");
+  assert.deepEqual([...stored.keys()], ["danil.login.last-org"]);
+  rememberWelcomeDestination("personal", "user_1", "ws_engine", storage);
+  assert.equal(stored.get("danil.login.last-org"), "org_new", "una organización personal no se recuerda");
+});
+
+test("findWorkspace devuelve el workspace de la organización, y hasWorkspace sigue igual", async () => {
+  const api = (list: unknown) => ({ workspaces: async () => list }) as unknown as Parameters<typeof findWorkspace>[0];
+  const mine = { id: "w1", org: "org_a", engine_workspace_id: "eng1" };
+  assert.deepEqual(await findWorkspace(api([{ id: "w0", org: "org_b" }, mine]), "org_a"), mine);
+  assert.equal(await findWorkspace(api([{ id: "w0", org: "org_b" }]), "org_a"), null);
+  assert.equal(await findWorkspace(api(null), "org_a"), undefined);
+  assert.equal(await hasWorkspace(api([mine]), "org_a"), true);
+  assert.equal(await hasWorkspace(api([]), "org_a"), false);
+  assert.equal(await hasWorkspace(api(null), "org_a"), null);
 });

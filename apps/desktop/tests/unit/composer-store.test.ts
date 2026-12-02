@@ -275,3 +275,76 @@ test("switching machine or workspace still clears previous catalogs", async () =
   assert.deepEqual(f.store.catalogos(), {});
   f.dispose();
 });
+
+test("danil credits surface born unusable retries list_surfaces at most twice, then stops", async () => {
+  const realSet = globalThis.setTimeout, realClear = globalThis.clearTimeout;
+  const timers: { fn: () => void; ms: number; live: boolean }[] = [];
+  globalThis.setTimeout = ((fn: () => void, ms?: number) => { const t = { fn, ms: ms ?? 0, live: true }; timers.push(t); return t; }) as unknown as typeof setTimeout;
+  globalThis.clearTimeout = ((t?: { live: boolean }) => { if (t) t.live = false; }) as unknown as typeof clearTimeout;
+  const run = async () => { const t = timers.filter(x => x.live).pop(); if (!t) return false; t.live = false; t.fn(); await tick(); return true; };
+  try {
+    const credits: Superficie = { ...surface, id: "danil-credits", provider: "opencode", usable: false };
+    let listed = 0;
+    const f = fixture({ connected: true, invoke: async <T>(command: string, args?: Record<string, unknown>) => {
+      if (command === "list_surfaces") { listed++; return [surface, credits] as T; }
+      return (command === "list_models" ? catalog(String(args?.provider), "first") : command === "list_permission_modes" ? permissionModes : command === "list_slash_menu" ? { commands: [], skills: [] } : []) as T;
+    } });
+    await f.store.refreshSurfaces(true); await tick();
+    assert.equal(listed, 1);
+    assert.deepEqual(timers.filter(x => x.live).map(x => x.ms), [12_000]);
+    assert.equal(await run(), true); assert.equal(listed, 2);
+    assert.deepEqual(timers.filter(x => x.live).map(x => x.ms), [25_000]);
+    assert.equal(await run(), true); assert.equal(listed, 3);
+    assert.equal(timers.filter(x => x.live).length, 0, "no third retry");
+    f.dispose();
+  } finally { globalThis.setTimeout = realSet; globalThis.clearTimeout = realClear; }
+});
+
+test("danil credits retry stops when usable, on dispose, without machines, and is not scheduled when already usable", async () => {
+  const realSet = globalThis.setTimeout, realClear = globalThis.clearTimeout;
+  const timers: { fn: () => void; ms: number; live: boolean }[] = [];
+  globalThis.setTimeout = ((fn: () => void, ms?: number) => { const t = { fn, ms: ms ?? 0, live: true }; timers.push(t); return t; }) as unknown as typeof setTimeout;
+  globalThis.clearTimeout = ((t?: { live: boolean }) => { if (t) t.live = false; }) as unknown as typeof clearTimeout;
+  const live = () => timers.filter(x => x.live).length;
+  try {
+    let usable = false;
+    const f = fixture({ connected: true, invoke: async <T>(command: string) => (command === "list_surfaces" ? [surface, { ...surface, id: "danil-credits-claude", usable }] : command === "list_models" ? catalog("claude", "first") : command === "list_permission_modes" ? permissionModes : command === "list_slash_menu" ? { commands: [], skills: [] } : []) as T });
+    await f.store.refreshSurfaces(true); await tick();
+    assert.equal(live(), 1);
+    usable = true;
+    await f.store.refreshSurfaces(false); await tick();
+    assert.equal(live(), 0, "usable credits cancel the retry");
+    usable = false;
+    await f.store.refreshSurfaces(false); await tick();
+    assert.equal(live(), 1);
+    f.dispose();
+    assert.equal(live(), 0, "dispose cancels the retry");
+    const ready = fixture({ connected: true });
+    await ready.store.refreshSurfaces(true); await tick();
+    assert.equal(live(), 0, "no credits surface, nothing to retry");
+    ready.dispose();
+  } finally { globalThis.setTimeout = realSet; globalThis.clearTimeout = realClear; }
+});
+
+test("danil credits retry waits for the tab to be visible", async () => {
+  const realSet = globalThis.setTimeout, realClear = globalThis.clearTimeout;
+  const timers: { fn: () => void; live: boolean }[] = [];
+  globalThis.setTimeout = ((fn: () => void) => { const t = { fn, live: true }; timers.push(t); return t; }) as unknown as typeof setTimeout;
+  globalThis.clearTimeout = ((t?: { live: boolean }) => { if (t) t.live = false; }) as unknown as typeof clearTimeout;
+  const doc = Object.assign(new EventTarget(), { visibilityState: "hidden" });
+  const had = Object.getOwnPropertyDescriptor(globalThis, "document");
+  Object.defineProperty(globalThis, "document", { value: doc, configurable: true, writable: true });
+  try {
+    let listed = 0;
+    const f = fixture({ connected: true, invoke: async <T>(command: string) => { if (command === "list_surfaces") { listed++; return [surface, { ...surface, id: "danil-credits", usable: false }] as T; } return (command === "list_models" ? catalog("claude", "first") : command === "list_permission_modes" ? permissionModes : command === "list_slash_menu" ? { commands: [], skills: [] } : []) as T; } });
+    await f.store.refreshSurfaces(true); await tick();
+    timers.filter(x => x.live).pop()!.fn(); await tick();
+    assert.equal(listed, 1, "hidden tab issues no RPC");
+    doc.visibilityState = "visible"; doc.dispatchEvent(new Event("visibilitychange")); await tick();
+    assert.equal(listed, 2, "visible tab retries once");
+    f.dispose();
+  } finally {
+    globalThis.setTimeout = realSet; globalThis.clearTimeout = realClear;
+    if (had) Object.defineProperty(globalThis, "document", had); else delete (globalThis as { document?: unknown }).document;
+  }
+});

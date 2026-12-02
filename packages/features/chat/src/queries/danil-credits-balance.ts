@@ -6,6 +6,8 @@ import type { DanilCreditsSource } from "../model/danil-credits";
 import { desktopCredits } from "./danil-credits-desktop";
 
 const STALE_MS = 30_000;
+/** Sin saldo numérico («No disponible») se reintenta pronto al reabrir, sin bucles inmediatos. */
+const NEGATIVE_STALE_MS = 2_000;
 const DEFAULT_SCOPE = "__default__";
 
 type SlotState = {
@@ -78,7 +80,8 @@ function fetchSlot(
     source.clearCache?.();
     slot.set({ amount: undefined, fetchedAt: 0, refreshing: true });
   } else {
-    if (!options.force && state.fetchedAt > 0 && now - state.fetchedAt < STALE_MS) {
+    const freshMs = typeof state.amount === "number" ? STALE_MS : NEGATIVE_STALE_MS;
+    if (!options.force && state.fetchedAt > 0 && now - state.fetchedAt < freshMs) {
       return Promise.resolve(state.amount ?? null);
     }
     if (slot.inflight) {

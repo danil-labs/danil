@@ -5,7 +5,7 @@ import { Input } from "../../../../ui/src/Input";
 import { Spinner } from "../../../../ui/src/Spinner";
 import { BillingCard, Eyebrow, INK, SECONDARY } from "../../../../session/src/BillingPageView";
 import { cleanName, NAME_MAX, organizationPlan, validName, type WelcomeFailure } from "../model/plan-welcome";
-import { classifyWelcomeFailure, createFirstWorkspace, hasWorkspace, nameOrganization, type PlanWelcomeApi, untilPropagated } from "../queries/plan-welcome";
+import { classifyWelcomeFailure, createFirstWorkspace, findWorkspace, nameOrganization, type PlanWelcomeApi, rememberWelcomeDestination, untilPropagated, welcomeAppHref } from "../queries/plan-welcome";
 
 type Step = "loading" | "name" | "workspace" | "creating" | "done" | "failed";
 
@@ -31,6 +31,8 @@ const FAILURE_TEXT: Record<WelcomeFailure, string> = {
 export default function PlanWelcome(props: {
   plan?: string;
   organizationId: string;
+  /** La cuenta de la sesión: con el workspace conocido, la app abre directo esa organización. */
+  accountId?: string;
   needsName: boolean;
   api: PlanWelcomeApi;
   app: string;
@@ -52,6 +54,8 @@ export default function PlanWelcome(props: {
   const team = () => organizationPlan(props.plan);
   const total = () => (props.needsName ? 2 : 1);
   const alive = () => !lifetime.signal.aborted;
+  /** El workspace de la organización recién pagada, cuando ya se conoce. */
+  let known: { engine_workspace_id?: string | null } | null = null;
 
   function fail(error: unknown, retry: () => void, read: boolean) {
     if (!alive()) return;
@@ -67,8 +71,9 @@ export default function PlanWelcome(props: {
     setStep("loading");
     try {
       // Sin lista (la ruta no responde o la membresía aún no llega) se ofrece crearlo: `POST` es idempotente.
-      const exists = await untilPropagated(() => hasWorkspace(props.api, props.organizationId), lifetime.signal);
-      if (alive()) exists ? finish() : setStep("workspace");
+      const found = await untilPropagated(() => findWorkspace(props.api, props.organizationId), lifetime.signal);
+      if (found) known = found;
+      if (alive()) found ? finish() : setStep("workspace");
     } catch (error) { fail(error, () => void check(), true); }
   }
   onMount(() => { if (!props.needsName) void check(); });
@@ -90,26 +95,28 @@ export default function PlanWelcome(props: {
     setBusy(true); setFailure(null); setStep("creating");
     try {
       // Un reintento tras un fallo ambiguo (la respuesta se perdió) no crea otro: primero se mira si ya existe.
-      const exists = await untilPropagated(() => hasWorkspace(props.api, props.organizationId), lifetime.signal).catch(() => null);
-      if (!exists) await untilPropagated(() => createFirstWorkspace(props.api, props.organizationId, name), lifetime.signal);
+      const exists = await untilPropagated(() => findWorkspace(props.api, props.organizationId), lifetime.signal).catch(() => null);
+      known = exists ?? await untilPropagated(() => createFirstWorkspace(props.api, props.organizationId, name), lifetime.signal);
       if (alive()) finish();
     } catch (error) { fail(error, () => setStep("workspace"), false); }
     finally { if (alive()) setBusy(false); }
   }
 
-  const appHref = () => (props.desk ? "terminus-notice://open" : new URL(props.app, location.origin).href);
+  const appHref = () => (props.desk ? "terminus-notice://open" : welcomeAppHref(props.app, location.origin, props.organizationId, props.accountId, known?.engine_workspace_id));
+  const rememberDestination = () => { if (!props.desk) rememberWelcomeDestination(props.organizationId, props.accountId, known?.engine_workspace_id); };
 
   /** Entra directo a la app; desde Desk se queda la tarjeta para volver (el protocolo no cambia esta pestaña). */
   function finish() {
     setStep("done");
     if (props.desk || failure()) return;
+    rememberDestination();
     props.onLeave?.();
     location.assign(appHref());
   }
 
   const stepLabel = (n: number) => <Show when={total() > 1}><span class="text-ui text-neutral-500">{t("web.plan_welcome.step", { n, total: total() })}</span></Show>;
   const neutral = (label: string) => <div class="flex items-center gap-2.5 text-ui text-neutral-700" role="status" data-plan-welcome-loading=""><Spinner size={16} /><span>{label}</span></div>;
-  const open = (primary: boolean) => <Button as="a" class={primary ? INK : SECONDARY} variant={primary ? undefined : "secondary"} href={appHref()} onClick={() => props.onLeave?.()} data-plan-welcome-open="">
+  const open = (primary: boolean) => <Button as="a" class={primary ? INK : SECONDARY} variant={primary ? undefined : "secondary"} href={appHref()} onClick={() => { rememberDestination(); props.onLeave?.(); }} data-plan-welcome-open="">
     {t(props.desk ? "web.billing_v2.back_to_desk" : "web.plan_welcome.open_app")}
   </Button>;
 
