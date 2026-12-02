@@ -12,6 +12,8 @@ import {
   syncWorkspaceProjectUpdateOnMachine,
 } from "../../../../packages/features/projects/src/queries/workspaceProjectsEngine.ts";
 import { createWorkspaceProjectsStore } from "../../../../packages/features/projects/src/queries/workspaceProjectsStore.ts";
+import { reconcileLocalProjectsWithRemote } from "../../../../packages/features/projects/src/queries/workspaceProjectsSync.ts";
+import { readBootProjectsCount, writeBootProjectsCount } from "../../../../packages/session/src/rail-boot-hints.ts";
 import {
   bareTaskRef,
   filterStandaloneSessions,
@@ -27,6 +29,7 @@ import {
   workspaceProjectPath,
   workspaceProjectUpdatePayload,
   workspaceProjectsPath,
+  workspaceProjectsStorageKey,
 } from "../../../../packages/platform-client/src/workspace-projects.ts";
 import {
   deskEdgeWorkspaceProjects,
@@ -961,4 +964,183 @@ test("assignTask normalizes fleet-prefixed task refs and cross-device sync prune
       dispose();
     }
   });
+});
+
+function withMemoryStorage<T>(fn: (mem: Map<string, string>) => T | Promise<T>): Promise<T> | T {
+  const prevDesc = Object.getOwnPropertyDescriptor(globalThis, "localStorage");
+  const mem = new Map<string, string>();
+  Object.defineProperty(globalThis, "localStorage", {
+    configurable: true,
+    writable: true,
+    value: {
+      getItem: (k: string) => mem.get(k) ?? null,
+      setItem: (k: string, v: string) => void mem.set(k, v),
+      removeItem: (k: string) => void mem.delete(k),
+      key: (i: number) => [...mem.keys()][i] ?? null,
+      get length() { return mem.size; },
+    },
+  });
+  const restore = () => {
+    if (prevDesc) Object.defineProperty(globalThis, "localStorage", prevDesc);
+    else delete (globalThis as { localStorage?: unknown }).localStorage;
+  };
+  try {
+    const out = fn(mem);
+    if (out && typeof (out as Promise<T>).then === "function") {
+      return (out as Promise<T>).finally(restore);
+    }
+    restore();
+    return out;
+  } catch (err) {
+    restore();
+    throw err;
+  }
+}
+
+test("reconcileLocalProjectsWithRemote persists remote-only projects locally alongside merged and unsynced draft items", () => {
+  const reconciled = reconcileLocalProjectsWithRemote(
+    [
+      { id: "prj_kept0001", name: "Local Copy", icon: "layers", color: "#6366F1", machineId: "mac_1", folderIds: [], taskIds: ["t1"], version: 1 },
+      { id: "prj_gone0002", name: "Removed Remotely", icon: "layers", color: "#6366F1", folderIds: [], taskIds: [], version: 1 },
+      { id: "prj_draft003", name: "Unsynced Draft", icon: "layers", color: "#6366F1", folderIds: ["f9"], taskIds: [] },
+    ],
+    [
+      { id: "prj_kept0001", name: "Server Updated", icon: "rocket", color: "#10B981", folderIds: ["f1"], taskIds: ["t2"], version: 2 },
+      { id: "prj_remote04", name: "Created On Another Device", icon: "sparkles", color: "#3B82F6", folderIds: ["f2"], taskIds: [], version: 1 },
+    ],
+  );
+  assert.deepEqual(
+    reconciled.map((p) => p.id),
+    ["prj_kept0001", "prj_draft003", "prj_remote04"],
+  );
+  assert.equal(reconciled[0]?.name, "Server Updated");
+  assert.equal(reconciled[0]?.machineId, "mac_1");
+  assert.equal(reconciled[2]?.version, 1);
+});
+
+test("workspaceProjectsStore stays loading while remote is in flight, preserves boot count, and caches all remote projects", async () => {
+  await withMemoryStorage(async () => {
+    const { createRoot, createSignal } = await import("solid-js");
+    const ws = "ws_boot_cache";
+    // Seed 1 stale cached project + expected boot hint of 3.
+    localStorage.setItem(
+      workspaceProjectsStorageKey(ws),
+      JSON.stringify([{ id: "prj_cached01", name: "Cached One", icon: "layers", color: "#6366F1", folderIds: [], taskIds: [], version: 1 }]),
+    );
+    writeBootProjectsCount(ws, 3);
+
+    let resolveRead: ((snap: { projects: Array<Record<string, unknown>>; taskProjects: Record<string, string> } | null) => void) | null = null;
+    const remoteQueue: Array<Promise<{ projects: Array<Record<string, unknown>>; taskProjects: Record<string, string> } | null>> = [];
+
+    const source = {
+      async read() {
+        if (remoteQueue.length > 0) return await remoteQueue.shift()!;
+        return await new Promise<{ projects: Array<Record<string, unknown>>; taskProjects: Record<string, string> } | null>((resolve) => {
+          resolveRead = resolve;
+        });
+      },
+      async create() { return null; },
+      async assignTask() { return true; },
+      forget() {},
+    };
+
+    const [ready, setReady] = createSignal(0);
+
+    await createRoot(async (dispose) => {
+      try {
+        const store = createWorkspaceProjectsStore({
+          workspaceId: () => ws,
+          accountWorkspaceId: () => null,
+          source: () => source as never,
+          readySignal: ready,
+        });
+
+        // Wait a microtask so createEffect runs its initial readLocal() + refresh() while source.read() stays pending.
+        await Promise.resolve();
+        // While initial read is in flight, local 1 project shows, loading stays true, and boot count stays 3.
+        assert.equal(store.projects().length, 1);
+        assert.equal(store.loading(), true);
+        assert.equal(readBootProjectsCount(ws), 3);
+
+        // Even if an early read returns null while readySignal() === 0, loading stays true & boot count is preserved.
+        resolveRead?.(null);
+        await new Promise((r) => setTimeout(r, 15));
+        assert.equal(store.loading(), true);
+        assert.equal(readBootProjectsCount(ws), 3);
+
+        // Once readySignal > 0 and server returns all 3 projects, loading finishes, localStorage caches all 3, and boot count stays 3.
+        remoteQueue.push(
+          Promise.resolve({
+            projects: [
+              { id: "prj_cached01", name: "Cached One", icon: "layers", color: "#6366F1", folderIds: [], taskIds: [], version: 1 },
+              { id: "prj_remote02", name: "Two", icon: "rocket", color: "#10B981", folderIds: [], taskIds: [], version: 1 },
+              { id: "prj_remote03", name: "Three", icon: "sparkles", color: "#3B82F6", folderIds: [], taskIds: [], version: 1 },
+            ],
+            taskProjects: {},
+          }),
+        );
+        setReady(1);
+        await new Promise((r) => setTimeout(r, 25));
+        assert.equal(store.loading(), false);
+        assert.equal(store.projects().length, 3);
+        const persisted = parseWorkspaceProjects(JSON.parse(localStorage.getItem(workspaceProjectsStorageKey(ws)) ?? "[]")) ?? [];
+        assert.deepEqual(
+          persisted.map((p) => p.id),
+          ["prj_cached01", "prj_remote02", "prj_remote03"],
+        );
+        assert.equal(readBootProjectsCount(ws), 3);
+      } finally {
+        dispose();
+      }
+    });
+  });
+});
+
+test("webEdgeWorkspaceProjects reuses accountOf and waitCatalog without redundant GET workspaces calls", async () => {
+  const calls: string[] = [];
+  let catalogAccount: string | null = "77";
+  let waited = 0;
+
+  const transport = {
+    call: async (path: string) => {
+      calls.push(path);
+      if (path === "workspaces" || path.startsWith("workspaces?")) {
+        return Response.json({ items: [{ id: "99", engine_workspace_id: "ws_fallback" }], next_cursor: null });
+      }
+      return Response.json({ projects: [], task_projects: {} });
+    },
+    mutation: async () => new Response(null, { status: 204 }),
+  };
+
+  // 1) Immediate cache hit via accountOf skips GET workspaces completely.
+  const srcImmediate = webEdgeWorkspaceProjects(transport, () => "ctx_1", {
+    accountOf: (_ctx, ws) => (ws === "ws_known" ? catalogAccount : null),
+    waitCatalog: async () => { waited += 1; },
+  });
+  await srcImmediate.read("ws_known");
+  assert.deepEqual(calls, ["workspaces/77/projects"]);
+  assert.equal(waited, 0);
+
+  // 2) Unsettled initially: awaits waitCatalog once, then uses accountOf without GET workspaces.
+  calls.length = 0;
+  let settled = false;
+  const srcAfterWait = webEdgeWorkspaceProjects(transport, () => "ctx_1", {
+    accountOf: (_ctx, ws) => (settled && ws === "ws_late" ? "88" : null),
+    waitCatalog: async () => {
+      waited += 1;
+      settled = true;
+    },
+  });
+  await srcAfterWait.read("ws_late");
+  assert.equal(waited, 1);
+  assert.deepEqual(calls, ["workspaces/88/projects"]);
+
+  // 3) Fallback to GET workspaces only if accountOf remains null even after waitCatalog.
+  calls.length = 0;
+  await srcAfterWait.read("ws_fallback");
+  assert.equal(calls.length, 2);
+  assert.match(calls[0], /^workspaces(\?|$)/);
+  assert.equal(calls[1], "workspaces/99/projects");
+  catalogAccount = "77";
+  assert.equal(catalogAccount, "77");
 });

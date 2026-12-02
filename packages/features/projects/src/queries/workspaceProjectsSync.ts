@@ -28,6 +28,7 @@ export function mergeServerProjectWithLocal(
  * - Drops previously synced items (`version != null`) absent from `remote` (archived on another device).
  * - Keeps unsynced local-only items (`version == null`) so they can be pushed up cleanly.
  * - Refreshes server `version` and fields on items still present remotely while retaining `machineId`.
+ * - Caches remote-only projects locally so subsequent reloads render the full list immediately.
  */
 export function reconcileLocalProjectsWithRemote(
   local: readonly WorkspaceProject[],
@@ -35,12 +36,17 @@ export function reconcileLocalProjectsWithRemote(
 ): WorkspaceProject[] {
   const remoteById = new Map(remote.map((item) => [item.id, item]));
   const next: WorkspaceProject[] = [];
+  const seen = new Set<string>();
   for (const item of local) {
     const server = remoteById.get(item.id);
     if (!server) {
-      if (item.version === undefined) next.push(item);
+      if (item.version === undefined) {
+        seen.add(item.id);
+        next.push(item);
+      }
       continue;
     }
+    seen.add(item.id);
     const remoteAhead =
       server.version !== undefined &&
       (item.version === undefined || server.version > item.version);
@@ -54,6 +60,11 @@ export function reconcileLocalProjectsWithRemote(
         taskIds: [...new Set([...server.taskIds, ...item.taskIds])],
       });
     }
+  }
+  for (const server of remote) {
+    if (seen.has(server.id)) continue;
+    seen.add(server.id);
+    next.push(mergeServerProjectWithLocal(server, null));
   }
   return next;
 }

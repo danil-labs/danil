@@ -202,17 +202,29 @@ export function createWorkspaceProjectsStore(deps: WorkspaceProjectsStoreDeps) {
     const workspaceId = targetWorkspaceId ?? deps.workspaceId();
     if (!workspaceId || refreshingWorkspaces.has(workspaceId)) return;
     refreshingWorkspaces.add(workspaceId);
+    let shouldMarkLoaded = false;
     try {
+      const hasRemote = Boolean(deps.source?.() || deps.accountWorkspaceId());
+      if (!hasRemote) {
+        shouldMarkLoaded = true;
+        return;
+      }
       const remote = await readRemote(workspaceId);
-      if (!remote || deps.workspaceId() !== workspaceId) return;
-      setRemoteByWorkspace((prev) => ({ ...prev, [workspaceId]: remote }));
-      updateLocal(workspaceId, (prev) => reconcileLocalProjectsWithRemote(prev, remote));
-      pushUnsyncedLocal(workspaceId, remote);
+      if (deps.workspaceId() !== workspaceId) return;
+      if (remote !== null) {
+        shouldMarkLoaded = true;
+        setRemoteByWorkspace((prev) => ({ ...prev, [workspaceId]: remote }));
+        updateLocal(workspaceId, (prev) => reconcileLocalProjectsWithRemote(prev, remote));
+        pushUnsyncedLocal(workspaceId, remote);
+      } else {
+        shouldMarkLoaded = !deps.readySignal || deps.readySignal() > 0;
+      }
     } catch {
+      shouldMarkLoaded = !deps.readySignal || deps.readySignal() > 0;
       // Preserve local state on transient read failures.
     } finally {
       refreshingWorkspaces.delete(workspaceId);
-      if (deps.workspaceId() === workspaceId) {
+      if (shouldMarkLoaded && deps.workspaceId() === workspaceId) {
         setLoadedByWorkspace((prev) => (prev[workspaceId] ? prev : { ...prev, [workspaceId]: true }));
       }
     }
@@ -275,12 +287,12 @@ export function createWorkspaceProjectsStore(deps: WorkspaceProjectsStoreDeps) {
   const loading = createMemo<boolean>(() => {
     const wid = deps.workspaceId();
     if (!wid) return true;
-    return projects().length === 0 && !loadedByWorkspace()[wid];
+    return !loadedByWorkspace()[wid];
   });
 
   createEffect(() => {
     const wid = deps.workspaceId();
-    if (!wid || loading()) return;
+    if (!wid || !loadedByWorkspace()[wid]) return;
     writeBootProjectsCount(wid, projects().length);
   });
 
