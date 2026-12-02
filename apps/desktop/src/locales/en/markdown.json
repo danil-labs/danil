@@ -15,5 +15,18 @@
   "markdown.diagram.close": "Exit whole-window view",
   "markdown.code.copy": "Copy code",
   "markdown.code.copied": "Copied",
-  "markdown.table.resize_column": "Drag to resize the column; double-click to fit it automatically"
+  "markdown.table.resize_column": "Drag to resize the column; double-click to fit it automatically",
+  "markdown.link.runs_on": "Runs on {machine} · port {port}",
+  "markdown.link.connecting": "Connecting…",
+  "markdown.link.stop": "Stop the link",
+  "markdown.link.retry": "Retry",
+  "markdown.link.wake": "Wake {machine}",
+  "markdown.link.asleep": "{machine} is asleep. Its ports come back when it wakes.",
+  "markdown.link.offline": "{machine} is not connected to Danil right now.",
+  "markdown.link.source_closed": "The server on port {port} stopped. The link is closed.",
+  "markdown.link.failed.unsupported": "This machine can't share ports yet.",
+  "markdown.link.failed.unavailable": "Danil can't open links to this machine yet. Try again in a moment.",
+  "markdown.link.failed.not_listening": "Nothing is listening on port {port} on {machine}. Ask the agent to start it again.",
+  "markdown.link.failed.forbidden": "Port {port} isn't one of this task's ports, so Danil doesn't share it.",
+  "markdown.link.failed.unknown": "Couldn't reach port {port} on {machine}."
 }

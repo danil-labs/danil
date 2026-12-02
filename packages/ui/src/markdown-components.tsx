@@ -6,7 +6,9 @@ import {
 } from "solid-js";
 import { SolidMarkdown } from "solid-markdown";
 import { t } from "./lib/i18n";
-import { clicEnEnlaceWeb, destinoAbrible, imagenInerte, imagenLocal, internalTaskLink, localFilePath } from "./lib/chat/links";
+import { clicEnEnlaceWeb, destinoAbrible, imagenInerte, imagenLocal, internalTaskLink, localFilePath, loopbackPort } from "./lib/chat/links";
+import { remoteLoopback } from "./lib/chat/remoteLoopback";
+import { MenuDeEnlaceRemoto } from "./markdown-tunnel";
 import { cn } from "./lib/utils";
 import { isMac } from "../../host/src/window";
 import { EnlargeableImage } from "./EnlargeableImage";
@@ -103,14 +105,21 @@ export const COMPONENTES = {
                        con el mismo nombre (`tests/unit/triggers.test.mjs` lo
                        comprueba). El `href` se queda aunque no navegue: enseña el
                        destino al pasar por encima. */
-                    onClick={(e) =>
+                    onClick={(e) => {
+                      // ⌘/Ctrl+clic de un `localhost` de otra máquina sale por su túnel, no a esta computadora.
+                      const remoto = remoteLoopback(loopbackPort(destino()));
+                      if (remoto && (isMac() ? e.metaKey : e.ctrlKey)) {
+                        e.preventDefault();
+                        remoto.open("outside");
+                        return;
+                      }
                       clicEnEnlaceWeb(
                         e,
                         destino(),
                         (e) => (props as { onClick?: (e: MouseEvent) => void }).onClick?.(e),
                         isMac(),
-                      )
-                    }
+                      );
+                    }}
                     class="cursor-pointer font-semibold text-link underline-offset-2 hover:underline"
                   >
                     {p.children}
@@ -118,6 +127,9 @@ export const COMPONENTES = {
                 )}
               />
               <PopoverContent class="w-max min-w-0 p-1">
+                <Show
+                  when={remoteLoopback(loopbackPort(destino()))}
+                  fallback={
                 <div class="flex flex-col">
                   <button
                     type="button"
@@ -143,6 +155,10 @@ export const COMPONENTES = {
                   </button>
                   <CopiarEnlace destino={destino()} />
                 </div>
+                  }
+                >
+                  {(remoto) => <MenuDeEnlaceRemoto remoto={remoto()} />}
+                </Show>
               </PopoverContent>
             </Popover>
           )}

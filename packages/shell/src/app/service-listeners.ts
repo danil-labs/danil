@@ -6,6 +6,7 @@ import { type UsageRecord, ventanaDe } from "../../../ui/src/lib/usage";
 import { type Ventana } from "../../../ui/src/lib/usage.ts";
 import { callShellEngine } from "../../../session/src/shell-queries.ts";
 import { mountLoopbackLoginBridge } from "../../../engine-client/src/loopbackLogin.ts";
+import { mountChatTunnels } from "../shell/chat-tunnels";
 import { type createChatEvents as T_createChatEvents } from "../../../features/chat/src";
 import { type ChatEvent, type PreguntaEvent, type SessionEvent } from "../../../features/chat/src/model/transcript";
 import { type Session } from "../../../features/chat/src/model/transcript.ts";
@@ -127,6 +128,8 @@ export function createServiceListeners(deps: ServiceListenersDeps) {
     });
     onCleanup(() => void cuentaEv.then((f) => f()));
     onCleanup(mountLoopbackLoginBridge());
+    // Un `localhost` del chat de una tarea en otra máquina sale por su túnel (`port_tunnel_v1`).
+    onCleanup(mountChatTunnels(sessionId));
 
     // La otra ventana escribió en esta carpeta de datos: hay que releer,
     // igual que el `done` de un turno propio, con dos diferencias. Rust

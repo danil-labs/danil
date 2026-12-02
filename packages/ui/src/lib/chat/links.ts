@@ -148,3 +148,28 @@ export function enlacesEnTexto(texto: string): TrozoDeTexto[] {
   if (desde < texto.length) trozos.push({ texto: texto.slice(desde), url: null });
   return trozos;
 }
+
+/** Los nombres que en la máquina de la tarea significan «esta misma máquina». */
+const LOOPBACK = new Set(["localhost", "127.0.0.1", "0.0.0.0", "[::1]", "[::]"]);
+
+/**
+ * El puerto, si el enlace apunta a loopback (`localhost`, `127.0.0.1`,
+ * `0.0.0.0`, `[::1]` o un `*.localhost`), o `null`. Sin puerto escrito vale el
+ * del esquema. Lo usa quien decide si un enlace del chat de una tarea en otra
+ * máquina tiene que ir por su túnel: abierto tal cual, `localhost` sería esta
+ * computadora y no la de la tarea. Los puertos privilegiados (<1024) quedan
+ * fuera, como en el motor (`port_tunnel_v1` los rechaza).
+ */
+export function loopbackPort(v: unknown): number | null {
+  if (typeof v !== "string" || v.length > TOPE_DESTINO || !/^https?:\/\//i.test(v)) return null;
+  let url: URL;
+  try {
+    url = new URL(v);
+  } catch {
+    return null;
+  }
+  const host = url.hostname.toLowerCase();
+  if (!LOOPBACK.has(host) && !host.endsWith(".localhost")) return null;
+  const port = url.port ? Number(url.port) : url.protocol === "https:" ? 443 : 80;
+  return Number.isInteger(port) && port >= 1024 && port <= 65535 ? port : null;
+}

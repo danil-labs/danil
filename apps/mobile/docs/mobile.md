@@ -282,6 +282,7 @@ comentario allí:
 | PR en la tarjeta | `list_session_git` (por carpeta, con las visibles en `priority`) | — |
 | Llevar trabajo | `work_status`, `work_key` | `work_export`, `work_read_part`, `work_write_part`, `work_import`, `work_cancel` |
 | Mantener despierta (UI nueva) | `keep_awake_status` | `set_keep_awake` (`on`, `agent`, `off`) |
+| Túneles de puertos (`port_tunnel_v1`) | `port_tunnel_list` | `port_tunnel_open`, `port_tunnel_close` (el `localhost` de un mensaje se abre por el túnel privado de la máquina de la tarea) |
 | Archivadas (UI nueva) | `archived_tasks` (todas las carpetas; el relay la guarda en su espejo) | — |
 
 **Máquinas con un motor anterior.** Las funciones de la UI nueva se agrupan en

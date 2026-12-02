@@ -262,6 +262,31 @@ export function machinesClient(config: MachinesConfig) {
 
     /** Un ticket de un solo uso para el canal de datos. Si la URL no pasa la validación, el ticket no sale de aquí. */
     admission: (id: string): Promise<MachinesAnswer<Admission>> => issueAdmission(id),
+
+    /**
+     * El túnel de un puerto de la máquina hacia el borde (`port_tunnel_v1`): el motor ya aprobó el lease
+     * (`port_tunnel_open`) y esto lo registra en el relay. `preview_url` es la dirección estable que pide
+     * sesión de Danil; puede no venir. Un 404 o un 501 es `unavailable`: el borde aún no tiene la ruta.
+     */
+    openTunnel: (id: string, tunnel: { tunnel_id: string; port: number }) =>
+      call(true, "POST", `${idPath(id)}/tunnels`, (body) => tunnelOf(body, tunnel.tunnel_id), { ok: [200, 201], body: JSON.stringify(tunnel) }),
+
+    /** Cierra el túnel en el relay. Un 404 es que ya no estaba: cuenta como cerrado. */
+    async closeTunnel(id: string, tunnelId: string): Promise<MachinesAnswer<true>> {
+      const answer = await call(false, "DELETE", `${idPath(id)}/tunnels/${encodeURIComponent(tunnelId)}`, () => true as const, { ok: [200, 202, 204] });
+      return answer.kind === "missing" ? { kind: "ok", value: true } : answer;
+    },
+
+    /**
+     * Un ticket de un solo uso para abrir el túnel en un navegador (`…/__danil_auth?ticket=…`). Nunca se
+     * guarda ni se copia: sirve una vez. Solo sale una URL `https:` absoluta.
+     */
+    tunnelTicket: (id: string, tunnelId: string) =>
+      call(true, "POST", `${idPath(id)}/tunnels/${encodeURIComponent(tunnelId)}/ticket`, (body) => {
+        const url = httpsUrl((body as { url?: unknown } | null)?.url);
+        if (!url) throw new Error("invalid_tunnel_ticket");
+        return { url };
+      }, { ok: [200, 201] }),
   };
 
   async function issueAdmission(id: string, opts: { body?: string; key?: string } = {}): Promise<MachinesAnswer<Admission>> {
@@ -290,6 +315,26 @@ export function machinesClient(config: MachinesConfig) {
       },
     };
   }
+}
+
+/** El túnel tal como lo registró el borde. */
+export type MachineTunnel = { tunnel_id: string; preview_url: string | null; expires_at: string | null };
+
+/** Solo una URL `https:` absoluta sale hacia el navegador o el portapapeles. */
+function httpsUrl(raw: unknown): string | null {
+  if (typeof raw !== "string") return null;
+  try {
+    const url = new URL(raw);
+    return url.protocol === "https:" && !url.username && !url.password ? url.href : null;
+  } catch {
+    return null;
+  }
+}
+
+function tunnelOf(body: unknown, tunnelId: string): MachineTunnel {
+  const b = (body ?? {}) as { tunnel_id?: unknown; preview_url?: unknown; expires_at?: unknown };
+  if (b.tunnel_id !== undefined && b.tunnel_id !== tunnelId) throw new Error("invalid_tunnel");
+  return { tunnel_id: tunnelId, preview_url: httpsUrl(b.preview_url), expires_at: typeof b.expires_at === "string" ? b.expires_at : null };
 }
 
 /** Lo que la flota entiende de un encendido: encendida, no se pudo, o la nube no la enciende. */
