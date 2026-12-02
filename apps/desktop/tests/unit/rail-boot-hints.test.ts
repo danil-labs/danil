@@ -4,6 +4,8 @@ import {
   BOOT_PROJECTS_KEY,
   BOOT_RAIL_LAYOUT_KEY,
   BOOT_WORKSPACES_KEY,
+  isRailGroupPending,
+  pickActiveWorkspaceName,
   readBootProjectsCount,
   readBootRailCollapsed,
   readBootWorkspaceGroups,
@@ -93,4 +95,56 @@ test("sessionRefresh reports pendingCount and notifies onPendingChange through r
   refresh.reset();
   assert.equal(refresh.pendingCount(), 0);
   assert.deepEqual(counts, [1, 0, 1, 0]);
+});
+
+test("isRailGroupPending waits through both available catalog and added sync until settled", () => {
+  assert.equal(isRailGroupPending({ available: null, added: null, settled: false }), true);
+  assert.equal(isRailGroupPending({ available: [{ id: "w1" }], added: null, settled: false }), true);
+  assert.equal(isRailGroupPending({ available: [{ id: "w1" }], added: new Set(["w1"]), settled: true }), false);
+  assert.equal(isRailGroupPending({ available: null, added: null, settled: true }), false);
+  assert.equal(isRailGroupPending({ available: [], added: null, settled: true }), false);
+  assert.equal(isRailGroupPending({ available: [{ id: "w1" }], added: null }), true);
+  assert.equal(isRailGroupPending({ available: [{ id: "w1" }], added: new Set() }), false);
+});
+
+test("pickActiveWorkspaceName avoids flashing org_name or raw ids while booting", () => {
+  assert.equal(
+    pickActiveWorkspaceName([{ context_id: "c1", org_name: "Danil", available: null, settled: false }], null),
+    null,
+  );
+  assert.equal(
+    pickActiveWorkspaceName(
+      [{ context_id: "c1", org_name: "Danil", available: null, settled: false }],
+      "fqgx1w8m",
+      "fqgx1w8m",
+      "c1",
+    ),
+    null,
+  );
+  assert.equal(
+    pickActiveWorkspaceName(
+      [{ context_id: "c1", org_name: "Danil", available: [{ id: "fqgx1w8m", name: "Danil Workspace" }], settled: false }],
+      "fqgx1w8m",
+      "fqgx1w8m",
+      "c1",
+    ),
+    "Danil Workspace",
+  );
+  assert.equal(
+    pickActiveWorkspaceName(
+      [{ context_id: "c1", org_name: "Danil", available: [{ id: "fqgx1w8m", name: "fqgx1w8m" }], settled: true }],
+      "fqgx1w8m",
+      "fqgx1w8m",
+      "c1",
+    ),
+    "Danil",
+  );
+  assert.equal(
+    pickActiveWorkspaceName([], "w", "Acme Corp", null),
+    "Acme Corp",
+  );
+  assert.equal(
+    pickActiveWorkspaceName(null, "fqgx1w8m", "fqgx1w8m", "c1"),
+    null,
+  );
 });
