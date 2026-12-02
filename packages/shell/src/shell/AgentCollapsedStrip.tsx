@@ -30,6 +30,7 @@ export function AgentCollapsedStrip(props: {
   currentFolder: string | null;
   loading?: boolean;
   onTalk: (project: string, name: string) => void;
+  onOpenInboxAgent?: (agentId: string, name: string) => void;
 }) {
   const visible = createMemo(() =>
     props.agents.filter((agent) => !agent.hidden).slice(0, 4),
@@ -45,15 +46,23 @@ export function AgentCollapsedStrip(props: {
               <TooltipTrigger
                 as={Pressable}
                 data-dock-agent-pill={agent.name}
-                aria-label={`${label(agent)} · ${statusLabel(agent)}`}
+                aria-label={
+                  agent.inboxAgentId
+                    ? `${label(agent)} · ${t("shell.agent_dock.inbox_badge")}`
+                    : `${label(agent)} · ${statusLabel(agent)}`
+                }
                 class="relative -ml-1.5 grid size-6 shrink-0 place-items-center rounded-full border border-surface bg-surface-muted transition-transform first:ml-0 hover:z-10 hover:scale-105 focus-visible:z-10 focus-visible:outline-2 focus-visible:outline-primary"
                 onClick={(event) => {
                   event.stopPropagation();
+                  if (agent.inboxAgentId) {
+                    props.onOpenInboxAgent?.(agent.inboxAgentId, label(agent));
+                    return;
+                  }
                   props.onTalk(destination(agent.name), agent.name);
                 }}
               >
                 <AgentAvatar
-                  name={agent.name}
+                  name={agent.inboxAgentId ? label(agent) : agent.name}
                   status={agent.status ?? "asleep"}
                   icon={agent.icon}
                   size={18}
@@ -62,7 +71,9 @@ export function AgentCollapsedStrip(props: {
                   <SignalDot tone="working" class="absolute -right-0.5 -bottom-0.5 ring-1 ring-surface" />
                 </Show>
               </TooltipTrigger>
-              <TooltipContent>{label(agent)}</TooltipContent>
+              <TooltipContent>
+                {agent.inboxAgentId ? `${label(agent)} · ${t("shell.agent_dock.inbox_badge")}` : label(agent)}
+              </TooltipContent>
             </TooltipRoot>
           )}
         </For>

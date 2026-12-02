@@ -1,4 +1,5 @@
 import Inbox from "lucide-solid/icons/inbox";
+import Package from "lucide-solid/icons/package";
 import Plus from "lucide-solid/icons/plus";
 import Search from "lucide-solid/icons/search";
 import { lazy, Match, Show, Suspense, Switch, type Accessor, type JSX, type Setter } from "solid-js";
@@ -34,15 +35,14 @@ export function SidebarSections(props: {
   inboxActive: boolean;
   inboxUnread: number;
   onShowInbox: () => void;
+  inventoryActive: boolean;
+  onShowInventory: () => void;
   botsProps: AgentDockProps;
   agentSearchOpen: Accessor<boolean>;
   setAgentSearchOpen: Setter<boolean>;
   workspaceProjects: WorkspaceProjectItem[];
   selectedWorkspaceProject: string | null;
-  activeFolderId: string | null;
-  taskCountOf: (folderId: string) => number;
   onSelectWorkspaceProject: (id: string) => void;
-  onOpenFolder: (folderId: string) => void;
   onNewWorkspaceProject: () => void;
   filter: SidebarFilterProps;
   projects: Project[];
@@ -99,6 +99,24 @@ export function SidebarSections(props: {
               </div>
             </Match>
 
+            <Match when={section().id === CORE_RAIL_SECTION_IDS.INVENTORY}>
+              <div class="shrink-0 px-2 pb-1" data-rail-section={section().id}>
+                <SidebarMenu>
+                  <SidebarMenuItem>
+                    <SidebarMenuButton
+                      data-sidebar-inventory=""
+                      isActive={props.inventoryActive}
+                      aria-current={props.inventoryActive ? "page" : undefined}
+                      onClick={() => props.onShowInventory()}
+                    >
+                      <Package size={15} class="text-neutral-500" aria-hidden="true" />
+                      <span>{t("shell.sidebar.inventory")}</span>
+                    </SidebarMenuButton>
+                  </SidebarMenuItem>
+                </SidebarMenu>
+              </div>
+            </Match>
+
             <Match when={section().id === CORE_RAIL_SECTION_IDS.AGENTS}>
               <RailSection
                 id={section().id}
@@ -133,6 +151,7 @@ export function SidebarSections(props: {
                         currentFolder={props.botsProps.currentFolder}
                         loading={props.botsProps.loading}
                         onTalk={props.botsProps.onTalk}
+                        onOpenInboxAgent={props.botsProps.onOpenInboxAgent}
                       />
                     </Show>
                     <Pressable
@@ -148,7 +167,7 @@ export function SidebarSections(props: {
                   </div>
                 }
               >
-                <Suspense fallback={<div class="mx-2 h-24 rounded-lg border border-border bg-surface motion-safe:animate-pulse" aria-busy="true" />}>
+                <Suspense fallback={<div class="mx-2 h-12 rounded-lg border border-border/50 bg-transparent motion-safe:animate-pulse" aria-busy="true" />}>
                   <AgentDock embedded searchOpen={props.agentSearchOpen()} {...props.botsProps} />
                 </Suspense>
               </RailSection>
@@ -175,13 +194,8 @@ export function SidebarSections(props: {
               >
                 <ProjectsSection
                   projects={props.workspaceProjects}
-                  folders={props.projects}
                   selectedId={props.selectedWorkspaceProject}
-                  activeFolderId={props.activeFolderId}
-                  taskCountOf={props.taskCountOf}
                   onSelect={props.onSelectWorkspaceProject}
-                  onOpenFolder={props.onOpenFolder}
-                  onNewTaskIn={props.onNewTaskIn}
                 />
               </RailSection>
             </Match>
@@ -194,7 +208,6 @@ export function SidebarSections(props: {
                 onToggle={() => toggleRailSectionCollapsed(section().id)}
                 dataSidebarTasksSection
                 headerDataTasks
-                class="mt-1 border-t border-border pt-1.5"
                 actions={
                   <>
                     <TasksFilterMenu {...props.filter} />

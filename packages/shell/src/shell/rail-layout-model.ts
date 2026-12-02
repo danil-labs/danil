@@ -56,6 +56,7 @@ export const RAIL_LAYOUT_KEY = "sidebar.rail.layout";
 
 export const CORE_RAIL_SECTION_IDS = {
   INBOX: "inbox",
+  INVENTORY: "inventory",
   AGENTS: "agents",
   PROJECTS: "projects",
   TASKS: "tasks",
@@ -72,6 +73,16 @@ export const CORE_RAIL_SECTIONS: readonly RailSectionDescriptor[] = [
     id: CORE_RAIL_SECTION_IDS.INBOX,
     label: () => t("shell.sidebar.inbox"),
     defaultOrder: 5,
+    defaultVisible: true,
+    defaultCollapsed: false,
+    hideable: true,
+    source: "core",
+    kind: "button",
+  },
+  {
+    id: CORE_RAIL_SECTION_IDS.INVENTORY,
+    label: () => t("shell.sidebar.inventory"),
+    defaultOrder: 6,
     defaultVisible: true,
     defaultCollapsed: false,
     hideable: true,

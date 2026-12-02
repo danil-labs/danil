@@ -1,6 +1,12 @@
 import { batch, createMemo, createSignal, type Accessor } from "solid-js";
 import { esProvisional } from "./taskDraft.ts";
 
+export type PluginNavigation = {
+  module?: string;
+  agentId?: string | null;
+  hideAgentList?: boolean;
+};
+
 /**
  * Single authoritative view rendered in the main pane, driven by left-rail
  * navigation. Replaces the retired window tab strip and split-panel grid.
@@ -11,7 +17,7 @@ export type ActiveView =
   | { kind: "folder"; projectId: string }
   | { kind: "bot_profile"; project: string; agent: string }
   /** A plugin in an `<iframe>`, independent of tasks: the Inbox is the messaging plugin. */
-  | { kind: "plugin"; pluginId: string; title: string; url: string };
+  | { kind: "plugin"; pluginId: string; title: string; url: string; navigation?: PluginNavigation };
 
 /** Stable identity for a recently visited task kept in the lightweight LRU. */
 export type RecentTaskEntry = {
@@ -77,6 +83,11 @@ export function createActiveView(options: ActiveViewOptions = {}) {
   const activePluginId = (): string | null => {
     const current = view();
     return current.kind === "plugin" ? current.pluginId : null;
+  };
+
+  const activePluginNavigation = (): PluginNavigation | null => {
+    const current = view();
+    return current.kind === "plugin" ? (current.navigation ?? null) : null;
   };
 
   const workspaceProjectId = (): string | null => {
@@ -162,8 +173,21 @@ export function createActiveView(options: ActiveViewOptions = {}) {
     setView({ kind: "bot_profile", project: projectId, agent });
   }
 
-  function openPlugin(plugin: { pluginId: string; title: string; url: string }) {
-    setView({ kind: "plugin", pluginId: plugin.pluginId, title: plugin.title, url: plugin.url });
+  function openPlugin(plugin: { pluginId: string; title: string; url: string; navigation?: PluginNavigation }) {
+    setView({
+      kind: "plugin",
+      pluginId: plugin.pluginId,
+      title: plugin.title,
+      url: plugin.url,
+      ...(plugin.navigation ? { navigation: plugin.navigation } : {}),
+    });
+  }
+
+  function updatePluginNavigation(navigation: PluginNavigation) {
+    setView((current) => {
+      if (current.kind !== "plugin") return current;
+      return { ...current, navigation };
+    });
   }
 
   function setProject(projectId: string) {
@@ -270,6 +294,7 @@ export function createActiveView(options: ActiveViewOptions = {}) {
     isAgentPage,
     isBotProfile,
     activePluginId,
+    activePluginNavigation,
     workspaceProjectId,
     recentTasks: recentTasks as Accessor<RecentTaskEntry[]>,
     recentTaskIds,
@@ -279,6 +304,7 @@ export function createActiveView(options: ActiveViewOptions = {}) {
     openFolder,
     openBotProfile,
     openPlugin,
+    updatePluginNavigation,
     setProject,
     setTalkingTo,
     setProvisional,

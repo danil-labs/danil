@@ -122,17 +122,12 @@ test("expanded left rail removes TitleBar, keeps exact hierarchy, and wires scro
     await sleep(60);
     assert.ok(bots.querySelector("[data-agent-collapsed-strip]"), "re-collapsing Danil Agents restores avatar pills");
 
-    // 5. Proyectos starts collapsed below Danil Agents, expands into folder/project cards with borderless '+', and supports WorkspaceProject modal + chat.
+    // 5. Proyectos starts collapsed below Danil Agents, expands with empty state until a WorkspaceProject is created, then renders a card with ProjectIconBadge + borderless '+' and supports modal + chat.
     assert.equal(projects.getAttribute("data-collapsed"), "true", "Proyectos starts collapsed");
     projects.querySelector('[data-rail-section-toggle="projects"]')?.click();
     await sleep(80);
-    const folderCard = projects.querySelector('[data-sidebar-card="project"][data-sidebar-project="p1"]');
-    assert.ok(folderCard, "expanding Proyectos renders workspace folder cards");
-    assert.match(folderCard.textContent ?? "", /Frontend/);
-    const folderPlusBtn = folderCard.querySelector("button");
-    assert.ok(folderPlusBtn, "folder card keeps trailing '+' icon action");
-    assert.equal(folderPlusBtn.className.includes("bg-surface"), false, "folder card '+' has no solid rounded button background");
-    assert.equal(folderPlusBtn.className.includes("border-border/60"), false, "folder card '+' has no box border");
+    assert.ok(projects.querySelector("[data-sidebar-projects-empty]"), "empty Proyectos shows placeholder when no workspace project exists");
+    assert.equal(projects.querySelector('[data-sidebar-project="p1"]'), null, "workspace folders are not rendered as Proyectos cards");
 
     projects.querySelector("[data-new-workspace-project]")?.click();
     await sleep(80);
@@ -160,6 +155,12 @@ test("expanded left rail removes TitleBar, keeps exact hierarchy, and wires scro
     modal.querySelector('button[type="submit"]')?.click();
     await sleep(100);
     assert.match(projects.textContent ?? "", /Core Platform/, "created workspace project renders in Proyectos");
+    const projectCard = projects.querySelector('[data-sidebar-card="project"][data-workspace-project]');
+    assert.ok(projectCard, "created workspace project renders inside SidebarCard");
+    const projectPlusBtn = projectCard.querySelector("button");
+    assert.ok(projectPlusBtn, "project card keeps trailing '+' icon action");
+    assert.equal(projectPlusBtn.className.includes("bg-surface"), false, "project card '+' has no solid rounded button background");
+    assert.equal(projectPlusBtn.className.includes("border-border/60"), false, "project card '+' has no box border");
     const railBadge = projects.querySelector("[data-project-badge]");
     assert.equal(railBadge?.getAttribute("data-project-icon-id"), "rocket");
     assert.equal(railBadge?.getAttribute("data-project-color-hex"), "#10B981");
@@ -244,7 +245,7 @@ test("expanded left rail removes TitleBar, keeps exact hierarchy, and wires scro
     assert.doesNotMatch(organizer.textContent ?? "", /Mensajería/, "no duplicate Mensajería in organizer");
     assert.deepEqual(
       [...organizer.querySelectorAll("[data-rail-organizer-item]")].map((el) => el.getAttribute("data-rail-organizer-item")),
-      ["inbox", "agents", "projects", "tasks"],
+      ["inbox", "inventory", "agents", "projects", "tasks"],
     );
     organizer.querySelector('[data-rail-organizer-toggle="projects"]')?.click();
     await sleep(60);
@@ -252,12 +253,12 @@ test("expanded left rail removes TitleBar, keeps exact hierarchy, and wires scro
     organizer.querySelector('[data-rail-organizer-up="agents"]')?.click();
     await sleep(60);
     const sectionOrder = [...doc.querySelectorAll("[data-rail-section]")].map((el) => el.getAttribute("data-rail-section"));
-    assert.deepEqual(sectionOrder, ["agents", "inbox", "tasks"], "reordering updates the rail order");
+    assert.deepEqual(sectionOrder, ["inbox", "agents", "inventory", "tasks"], "reordering updates the rail order");
     organizer.querySelector("[data-rail-organizer-reset]")?.click();
     await sleep(60);
     assert.deepEqual(
       [...doc.querySelectorAll("[data-rail-section]")].map((el) => el.getAttribute("data-rail-section")),
-      ["inbox", "agents", "projects", "tasks"],
+      ["inbox", "inventory", "agents", "projects", "tasks"],
       "Reset restores default rail order and visibility",
     );
     personalizeBtn.click();

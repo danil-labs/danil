@@ -6,6 +6,9 @@ import type { HandlerList, HandlerStatus } from "../../../ui/src/lib/model";
 import { watchHandlerStatuses } from "../../../features/projects/src/queries/handlerPresence";
 import { notifyProfiles, watchProfiles } from "../../../features/projects/src/queries/profiles";
 import { agentEntryKey, agentOrigin, agentProject, agentShadowedBy, declaredIcon, packageAgentLabelKey, resolveAgentsInContext, winnersIn, type LeveledAgent } from "../../../features/settings/src/agent-packages.ts";
+import { listInboxAgents, type InboxAgentDefinition } from "../../../platform-client/src/messaging-proxy.ts";
+import { activeWorkspaceContext, displayWorkspaceContext } from "../../../session/src/workspace-context.ts";
+import { resolveActivePlatformContext } from "./session-groups";
 import { createWorkspaceAgentsCatalog } from "./workspace-agents-catalog";
 import { type DockAgent } from "./dockLayout";
 import type { SidebarFilterProps } from "./SidebarFilter";
@@ -36,6 +39,30 @@ export function createDockDelRiel(props: SidebarProps, tareas: TareasDelRiel) {
   const alCrearAgente = () => setAltas((n) => n + 1);
   window.addEventListener("harness:encargados", alCrearAgente);
   onCleanup(() => window.removeEventListener("harness:encargados", alCrearAgente));
+
+  const [inboxAgents, setInboxAgents] = createSignal<InboxAgentDefinition[]>([]);
+  const [inboxRefresh, setInboxRefresh] = createSignal(0);
+  const refreshInboxAgents = () => setInboxRefresh((n) => n + 1);
+  if (typeof window !== "undefined") {
+    window.addEventListener("danil:inbox-agents-changed", refreshInboxAgents);
+    onCleanup(() => window.removeEventListener("danil:inbox-agents-changed", refreshInboxAgents));
+  }
+  const platformCtx = () =>
+    resolveActivePlatformContext(
+      props.workspace ?? null,
+      activeWorkspaceContext() ?? displayWorkspaceContext(),
+    );
+  createEffect(() => {
+    const { workspaceId, orgId } = platformCtx();
+    void altas();
+    void inboxRefresh();
+    void orgId;
+    const controller = new AbortController();
+    onCleanup(() => controller.abort());
+    void listInboxAgents({ workspaceId, signal: controller.signal }).then((list) => {
+      if (!controller.signal.aborted) setInboxAgents(list);
+    });
+  });
   // Un agente escrito a mano en `.agents/agents/` (o traído con un `git pull`)
   // no avisa a la ventana: con ella a la vista, la lista se vuelve a pedir sola.
   const relectura = setInterval(() => {
@@ -115,22 +142,38 @@ export function createDockDelRiel(props: SidebarProps, tareas: TareasDelRiel) {
       }
     }
     const vista = cuenta.view();
-    return resolveAgentsInContext([...juntos.values()], vista?.kind === "ready" ? vista.agents : [], { project: carpetaActual() });
+    return resolveAgentsInContext([...juntos.values()], vista?.kind === "ready" ? vista.agents : [], {
+      project: carpetaActual(),
+      includeAllProjects: true,
+    });
   });
   const packageDisplayName = (pkg: string | null | undefined, name: string) => {
     const key = packageAgentLabelKey(pkg, name);
     return key ? t(`settings.${key}`) : null;
   };
-  const agentesDelDock = createMemo<DockAgent[]>(() => resueltos().map((entry): DockAgent => ({
-    ...(entry.item ?? { name: entry.name, status: "asleep", liveTasks: 0, minutesSinceLastTurn: null }),
-    origin: entry.origin,
-    package: entry.package,
-    pendingSync: entry.pendingSync,
-    alsoIn: entry.alsoIn,
-    displayName: entry.item?.displayName || packageDisplayName(entry.package, entry.name) || null,
-    // El del motor (perfil o declaración de la carpeta donde gana) y, sin él, el que declara su `agent.json` en la cuenta.
-    icon: declaredIcon(entry.item?.icon, catalogo.accountIcon(entry.name), entry.origin),
-  })));
+  const agentesDelDock = createMemo<DockAgent[]>(() => {
+    const delMotor = resueltos().map((entry): DockAgent => ({
+      ...(entry.item ?? { name: entry.name, status: "asleep", liveTasks: 0, minutesSinceLastTurn: null }),
+      origin: entry.origin,
+      package: entry.package,
+      pendingSync: entry.pendingSync,
+      alsoIn: entry.alsoIn,
+      displayName: entry.item?.displayName || packageDisplayName(entry.package, entry.name) || null,
+      // El del motor (perfil o declaración de la carpeta donde gana) y, sin él, el que declara su `agent.json` en la cuenta.
+      icon: declaredIcon(entry.item?.icon, catalogo.accountIcon(entry.name), entry.origin),
+    }));
+    const deMensajeria: DockAgent[] = inboxAgents().map((def) => ({
+      name: `inbox:${def.id}`,
+      displayName: def.name,
+      description: def.description,
+      status: def.status === "active" ? "awake" : "asleep",
+      liveTasks: 0,
+      minutesSinceLastTurn: null,
+      inboxAgentId: def.id,
+      inboxStatus: def.status,
+    }));
+    return [...delMotor, ...deMensajeria];
+  });
   // Un agente que llegó por su cuenta —el paquete Business, un `git pull`— trae
   // su nombre visible y su cara en el perfil. La lista se relee sola cada 10 s,
   // los perfiles no: sin esto se pintaba con la cara de omisión hasta recargar.
