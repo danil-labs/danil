@@ -4,7 +4,7 @@ import { immediateWindow } from "../../../ui/src/lib/account-usage.ts";
 import { t } from "../../../ui/src/lib/i18n";
 import { left, legible } from "../../../ui/src/lib/limits";
 import { type Agent } from "../../../ui/src/lib/model.ts";
-import { formatCreditsCount, isRetiredAgent, providerDisplayLabel } from "../../../ui/src/lib/tasks/index.ts";
+import { formatCreditsCount, formatCreditsInteger, isRetiredAgent, providerDisplayLabel } from "../../../ui/src/lib/tasks/index.ts";
 import { cn } from "../../../ui/src/lib/utils";
 import { MarcaAgente } from "../../../ui/src/icons";
 import { QuotaRing, ringToneClass } from "../../../ui/src/QuotaRing";
@@ -76,6 +76,11 @@ export default function SidebarUsageBar(props: {
   const displayCreditsCompact = () => {
     const value = displayCreditsAmount();
     return value !== null ? formatCreditsCount(value) : null;
+  };
+
+  const displayCreditsInteger = () => {
+    const value = displayCreditsAmount();
+    return value !== null ? formatCreditsInteger(value) : null;
   };
 
   const creditsTitle = () => {
@@ -256,19 +261,19 @@ export default function SidebarUsageBar(props: {
                     title={creditsTitle()}
                     aria-pressed={open() && selectedAgent() === "danil"}
                     class={cn(
-                      "relative inline-flex h-8 min-w-8 shrink-0 items-center justify-center gap-1 rounded-md px-1.5 text-neutral-950 transition-colors hover:bg-neutral-200/70 focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-primary",
-                      open() && selectedAgent() === "danil" && "bg-neutral-200/80",
+                      "relative inline-flex h-7 min-w-8 shrink-0 items-center justify-center gap-1.5 rounded-md border border-border/70 bg-surface/50 px-2 text-neutral-950 transition-colors hover:border-border-strong hover:bg-neutral-200/70 focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-primary",
+                      open() && selectedAgent() === "danil" && "border-border-strong bg-neutral-200/80",
                     )}
                     onClick={(e) => {
                       e.stopPropagation();
                       openFor("danil");
                     }}
                   >
-                    <MarcaAgente id="danil" size={18} />
-                    <Show when={displayCreditsCompact()}>
+                    <MarcaAgente id="danil" size={17} />
+                    <Show when={displayCreditsInteger()}>
                       {(saldo) => (
                         <span
-                          class="whitespace-nowrap text-xs font-medium tabular-nums text-neutral-700"
+                          class="inline-flex items-center whitespace-nowrap pt-px text-caption font-bold leading-none tracking-tight tabular-nums text-neutral-950/90"
                           data-danil-credits-balance=""
                         >
                           {saldo()}
