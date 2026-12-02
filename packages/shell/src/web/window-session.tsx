@@ -222,8 +222,15 @@ export function startWindow(options: WebSessionDeployment, root: HTMLElement) {
         void rail.refresh();
       });
       const organizations = active.organizations(() => sessions.handle('danil_session_status'));
-      setFreeRouterHost({ edge: freeRouterWebEdge(transport), engine: policy => freeRouterEngine(policy ? freeModelScope(policy) : undefined),
-        identity: active.freeRouterIdentity(rail.accountOf) });
+      const webIdentity = active.freeRouterIdentity(rail.accountOf);
+      setFreeRouterHost({
+        edge: freeRouterWebEdge(transport),
+        engine: policy => freeRouterEngine(policy ? freeModelScope(policy) : undefined),
+        identity: async (workspace) => {
+          if (!rail.settled()) await rail.refresh().catch(() => {});
+          return webIdentity(workspace);
+        },
+      });
       const billing = windowBilling(active.scoped(plain, active.of(profile.active_organization_id, profile.id)), profile, organizations, () => undefined, async (id, signal) => {
         const group = active.of(id)();
         const listed = group ? await machines(group.context).list(signal) : null;

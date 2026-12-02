@@ -10,7 +10,7 @@ export type FreeModelPolicy = {
   terms: { label: string; url: string }[];
   accepted: boolean;
   destination_machine?: string;
-  authority?: string;
+  authority?: "platform" | "local";
 };
 
 export type FreeModelConsent = {
@@ -49,7 +49,7 @@ export function freeModelPolicy(startup: FreeModelStartup): FreeModelPolicy | nu
 export function recognizedFreeModelPolicy(startup: FreeModelStartup, pendingRef = false): FreeModelPolicy | null {
   const policy = startup.free_model_policy;
   if (!policy || policy.workspace_id !== startup.active || policy.version !== 3 ||
-    (!pendingRef && !policy.acceptance_ref) || !Array.isArray(policy.lines) || policy.lines.length === 0 ||
+    (!pendingRef && !isPlatformFreeModelPolicy(policy) && !policy.acceptance_ref) || !Array.isArray(policy.lines) || policy.lines.length === 0 ||
     !sameProviders(policy.providers, ["kilo", "vercel", "reflection"])) return null;
   return policy;
 }

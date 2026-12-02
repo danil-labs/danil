@@ -3,7 +3,6 @@ import { t } from "../../../../ui/src/lib/i18n";
 import { Badge } from "../../../../ui/src/Badge";
 import { Button } from "../../../../ui/src/Button";
 import { FailureNote } from "../../../../ui/src/Failure";
-import { freeModelPolicyAvailable } from "../../../../session/src/free-model-policy.ts";
 import { createFreeRouterConsent } from "./free-router-consent";
 import { SettingsRow } from "../../../../ui/src/SettingsLayout";
 
@@ -46,8 +45,7 @@ export function ModelosGratuitos(props: {
     agente: () => props.agente,
     despues: () => props.preparar?.(),
   });
-  const { routeAvailable, aceptado, guardando, fallo, texto, preguntando, preguntar, cambiar } = consent;
-  const disponible = () => freeModelPolicyAvailable(texto()?.policy);
+  const { routeAvailable, aceptado, disponible, guardando, fallo, texto, preguntando, preguntar, cambiar } = consent;
   onMount(() => void consent.cargar());
 
   return (

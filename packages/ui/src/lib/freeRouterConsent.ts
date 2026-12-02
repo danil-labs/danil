@@ -5,8 +5,9 @@ import type { Frase } from "./prose";
 /** Lo que el selector de modelos usa del consentimiento de Router IA gratis. */
 type FreeRouterConsent = {
   cargado: () => boolean;
-  texto: () => { policy: { enabled: boolean } } | null;
+  texto: () => { policy: { enabled: boolean; authority?: "platform" | "local" } } | null;
   aceptado: () => boolean;
+  disponible?: () => boolean;
   routeAvailable: () => boolean | null;
   cargar: () => Promise<void>;
   dialogo: () => JSX.Element;

@@ -2,7 +2,7 @@ import { invoke } from "../../engine-client/src/client.ts";
 import { freeModelScope, recognizedFreeModelPolicy, type FreeModelPolicy, type FreeModelStartup } from "./free-model-policy.ts";
 
 /** La política se lee en un destino fijo; nunca se acepta el resultado fusionado. */
-export async function loadFreeModelPolicy(captured?: FreeModelPolicy, pendingRef = false): Promise<FreeModelPolicy | null> {
+export async function loadFreeModelPolicy(captured?: Pick<FreeModelPolicy, "workspace_id" | "destination_machine">, pendingRef = false): Promise<FreeModelPolicy | null> {
   let destination: Pick<FreeModelPolicy, "workspace_id" | "destination_machine"> | undefined = captured;
   if (!destination) {
     const startup = await invoke<FreeModelStartup>("workspaces_startup");
