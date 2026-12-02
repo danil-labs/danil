@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { isPaidPlanKey } from "../../../../packages/host/src/platform.ts";
-import { sessionDestination, freeOnlyGroups } from "../../../../packages/shell/src/shell/session-rail-view.ts";
+import { freeOnlyGroups, pendingPlanWelcome, sessionDestination } from "../../../../packages/shell/src/shell/session-rail-view.ts";
 import { pickerDestination, webWorkspacePicker } from "../../src/web/workspace-picker.ts";
 
 // P1 de Alejandro y regla 11 de AGENTS.md (2026-11-30): el «+» no lista organizaciones deshabilitadas, y Free sin
@@ -94,4 +94,19 @@ test("el catálogo toma plan, rol y estado (del catálogo o de los grupos ya le�
   assert.equal(row?.account_id, "77");
   assert.equal(row?.context, "ctx_team");
   assert.ok(calls.every(path => path === "identity/sessions/catalog"));
+});
+
+test("F7: an owner's paid organization without a name or a first workspace is resumed from the server state", () => {
+  const group = (over: Record<string, unknown> = {}) => ({ org: "org_team", org_name: "Nueva organización", context_id: "ctx_team", plan: "team", role: "owner", status: null, available: [], settled: true, ...over });
+  const org = (over: Record<string, unknown> = {}) => ({ context_id: "ctx_team", org: "org_team", admission_required: false, plan: "team", catalog_state: "empty" as const, workspace_count: 0, ...over });
+  const catalog = (...organizations: ReturnType<typeof org>[]) => ({ status: "ok" as const, organizations });
+  assert.deepEqual(pendingPlanWelcome([group()], catalog(org())), { org: "org_team", name: "Nueva organización", step: "workspace" });
+  assert.deepEqual(pendingPlanWelcome([group({ available: [{ id: "w1", name: "Ventas" }] })], catalog(org({ catalog_state: "listed", workspace_count: 1, name_state: "provisional" }))), { org: "org_team", name: "Nueva organización", step: "name" });
+  assert.equal(pendingPlanWelcome([group({ available: [{ id: "w1", name: "Ventas" }] })], catalog(org({ catalog_state: "listed", workspace_count: 1, name_state: "set" }))), null, "named and with a workspace: nothing pending");
+  assert.equal(pendingPlanWelcome([group({ role: "member" })], catalog(org())), null, "a member cannot finish it");
+  assert.equal(pendingPlanWelcome([group({ plan: "free", role: "owner" })], catalog(org({ plan: "free" }))), null, "Free never resumes a paid onboarding");
+  assert.equal(pendingPlanWelcome([group({ status: "blocked" })], catalog(org())), null, "a cancelled organization is not resumed");
+  assert.equal(pendingPlanWelcome([group()], catalog(org({ catalog_state: "unavailable" }))), null, "an unread catalog is not «empty»");
+  assert.equal(pendingPlanWelcome([group({ settled: false })], catalog(org())), null);
+  assert.equal(pendingPlanWelcome([group()], { status: "error", organizations: [org()] }), null);
 });

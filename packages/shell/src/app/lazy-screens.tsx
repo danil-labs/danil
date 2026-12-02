@@ -37,5 +37,7 @@ export const VistaDeProyecto = lazy(() => import("../../../features/projects/src
 export const Settings = lazy(() => import("./settingsSlots"));
 // La bienvenida de la primera vez: chunk aparte, solo se baja con un workspace abierto.
 export const WelcomeTour = lazy(() => import("../../../features/onboarding/src/screens/WelcomeTour"));
-// La web de una cuenta solo Free sin workspaces: invita a descargar Danil Desk.
-export const FreeEmptyState = lazy(() => import("../../../features/onboarding/src/screens/FreeEmptyState"));
+// La web de una cuenta solo Free sin suscripción: los planes encima de la app real (F3).
+export const FreePlansDialog = lazy(() => import("../../../features/onboarding/src/screens/FreePlansDialog"));
+// Un alta pagada que quedó a medias, al volver a `/` (F7).
+export const PlanWelcomeResume = lazy(() => import("../../../features/onboarding/src/screens/PlanWelcomeResume"));

@@ -19,6 +19,19 @@ export function createOrganizationHref(origin?: string) {
   return `${href}&plan=team`;
 }
 
+/** «Elegir Pro» o «Elegir Team» en los planes de Free en la web (F3): el mismo `/billing?create=1`, directo a ese plan. */
+export function createPlanHref(plan: "pro" | "team") {
+  return `${createWorkspaceHref()}&plan=${plan}`;
+}
+
+/**
+ * Retomar el alta de una organización ya pagada (F7): `/billing?org=…&welcome=name|workspace` selecciona esa organización y
+ * abre la bienvenida en el paso que falte, sin depender del retorno de Stripe de esta pestaña.
+ */
+export function planWelcomeHref(organizationId: string, step: "name" | "workspace") {
+  return `${billingPath()}?org=${encodeURIComponent(organizationId)}&welcome=${step}`;
+}
+
 export function rememberBillingLogin() {
   const url = new URL(location.href);
   url.searchParams.delete("error");

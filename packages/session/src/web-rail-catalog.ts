@@ -14,6 +14,11 @@ export type WebRailCatalogOrg = {
   plan: string | null;
   catalog_state: "listed" | "empty" | "unavailable";
   workspace_count: number;
+  /**
+   * Si la organización conserva el nombre provisional del checkout (Team comprada sin nombre) o ya tiene el suyo.
+   * Opcional y tolerante (regla 10): mientras identity no lo publique no aparece y el alta no lo pregunta desde `/`.
+   */
+  name_state?: "provisional" | "set" | null;
 };
 
 export type WebRailCatalogSnapshot = {
@@ -77,6 +82,8 @@ export function webRailCatalog(sessions: Pick<WebSessionCommands, "handle">) {
           plan,
           catalog_state: parseCatalogState(raw),
           workspace_count,
+          // Aditivo: solo aparece cuando identity lo publica.
+          ...(raw.name_state === "provisional" || raw.name_state === "set" ? { name_state: raw.name_state } : {}),
         });
         if (!context) continue;
         const rows = Array.isArray(raw.workspaces)

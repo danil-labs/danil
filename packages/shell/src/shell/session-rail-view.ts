@@ -66,6 +66,34 @@ export function freeWithoutWorkspaces(
   );
 }
 
+/** El paso del alta pagada que quedó pendiente (F7): nombrar la organización Team o crear su primer workspace. */
+export type PendingPlanWelcome = { org: string; name: string | null; step: "name" | "workspace" };
+
+/**
+ * F7: la organización de pago cuya alta quedó a medias, según lo que publica el servidor (no la pestaña que volvió de
+ * Stripe): su nombre sigue provisional (`name_state`, opcional) o el catálogo confirma que no tiene ningún workspace.
+ * Solo cuenta quien puede terminarla (owner o admin de una organización activa y de pago, la misma regla que el
+ * «Crear tu primer workspace» del «+»). Un catálogo sin leer, en error o un grupo sin asentar no cuenta.
+ */
+export function pendingPlanWelcome(
+  groups: readonly Pick<SessionRailGroup, "org" | "org_name" | "context_id" | "plan" | "role" | "status" | "available" | "settled" | "free">[] | null | undefined,
+  catalog: WebRailCatalogSnapshot | null | undefined,
+): PendingPlanWelcome | null {
+  if (!groups?.length || !catalog || catalog.status !== "ok") return null;
+  for (const group of groups) {
+    if (!group.org || group.settled !== true || group.free || !Array.isArray(group.available)) continue;
+    const entry = catalog.organizations.find((org) => org.org === group.org && org.context_id === group.context_id);
+    if (!entry || entry.admission_required) continue;
+    const manages = pickerDestination({ admission_required: false, catalog_state: "empty", plan: group.plan, role: group.role ?? null, status: group.status ?? null }, 0) === "create_first";
+    if (!manages) continue;
+    const step = entry.name_state === "provisional" ? "name"
+      : entry.catalog_state === "empty" && entry.workspace_count === 0 && group.available.length === 0 ? "workspace"
+      : null;
+    if (step) return { org: group.org, name: group.org_name ?? null, step };
+  }
+  return null;
+}
+
 type DestinationGroup = Pick<SessionRailGroup, "plan" | "role" | "status" | "available" | "added" | "empty_reason" | "free">;
 
 /**

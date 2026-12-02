@@ -29,10 +29,9 @@ import WorkspaceColumn from "../shell/WorkspaceColumn";
 import ViewerDrawer from "../shell/ViewerDrawer";
 import ControlesDeVentana from "../shell/WindowControls";
 import { flattenTasks } from "../shell/sidebarTasks";
-import { sessionRailState } from "../shell/session-groups";
-import { freeWithoutWorkspaces } from "../shell/session-rail-view";
 import { createFreeRouterConsent } from "./chatSlots";
-import { FreeEmptyState, MachinesLicense, Onboarding } from "./lazy-screens";
+import { MachinesLicense, Onboarding } from "./lazy-screens";
+import { WebPlanGates } from "./web-plan-gates";
 import { Show, Suspense, createEffect, type Accessor, type JSX, type Setter } from "solid-js";
 import type { CreateWorkspaceProjectInput, WorkspaceProject } from "../../../platform-client/src/workspace-projects";
 import { INBOX_PLUGIN_ID, campaignsPlugin, channelsPlugin, connectorsPlugin, inboxAgentPlugin, inboxPlugin, inventoryPlugin } from "../shell/inbox-plugin";
@@ -103,14 +102,6 @@ export type ColumnasDePrincipalDeps = {
 
 export function createColumnasDePrincipal(deps: ColumnasDePrincipalDeps) {
   const { activeView, Conversacion, abrirLlevarCarpeta, abrirProyecto, abrirSesion, abrirTraer, agent, agents, alta, arrastrando, arrastrarTarea, attention, borrarProyecto, buscando, clonEnCurso, consumo, deleteTask, editingWorkspaceProject, enCache, enLaMaquinaDelGrupo, etaparSesion, fijarSesion, hablandoCon, hablarConEncargado, loadingWorkspace, modelosParaAgentes, moverSesion, nuevaSesion, onCloseEditWorkspaceProject, onCreateWorkspaceProject, onNewTaskInWorkspaceProject, onSelectWorkspaceProject, onUpdateWorkspaceProject, openAgentProfile, permissions, project, projectList, proyectoAbierto, proyectosDelRiel, renombrarProyecto, renombrarSesion, selectedWorkspaceProject, sesiones, sesionesDelRiel, sessionId, setAlta, setAnadiendoCarpeta, setBuscando, setInicioDeCarpeta, setInput, setSettings, settings, sidebar, taskDrag, viewerDrawer, vivas, workspaceActivo, workspaceActual, workspaceProjects } = deps;
-  const mostrarVacioFree = () => {
-    if (capabilities().nativeWindow || workspaceActivo()) return false;
-    const catalog = capabilities().webRailCatalog;
-    return freeWithoutWorkspaces(
-      sessionRailState()?.groups(),
-      catalog ? { status: catalog.status?.() ?? "pending", organizations: catalog.organizations?.() ?? [] } : null,
-    );
-  };
   const ColumnasDePrincipal = () => (
       <Show
         when={!alta()}
@@ -187,15 +178,6 @@ export function createColumnasDePrincipal(deps: ColumnasDePrincipalDeps) {
           />
           {/* La superficie: barra, ventana y panel derecho, una caja redondeada pegada a la franja para fundirse con la pestaña activa. */}
           <div class="relative flex min-h-0 min-w-0 flex-1 overflow-hidden rounded-[10px] bg-surface" data-surface="">
-          {/* En web solo-Free sin workspaces se mantiene visible WorkspaceColumn para admitir orgs o cerrar sesión. */}
-          <Show
-            when={!mostrarVacioFree()}
-            fallback={
-              <div class="flex min-h-0 min-w-0 flex-1 flex-col bg-bg">
-                <Suspense fallback={null}><FreeEmptyState /></Suspense>
-              </div>
-            }
-          >
           {/* Los topes los pone quien monta: el ancho por debajo del
               cual algo deja de caber solo lo sabe su contenido. Por
               debajo de 220 los títulos del historial dejan de caber; por
@@ -341,7 +323,8 @@ export function createColumnasDePrincipal(deps: ColumnasDePrincipalDeps) {
           </div>
 
           <ViewerDrawer drawer={viewerDrawer} visible={settings() === null && !alta()} />
-          </Show>
+          {/* Web: los planes de Free (F3) o retomar un alta pagada (F7), encima de la app y sin tapar el riel. */}
+          <WebPlanGates workspaceActivo={workspaceActivo} />
 
           </div>
         </div>

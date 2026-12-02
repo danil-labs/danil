@@ -1,13 +1,11 @@
-import { createResource, createSignal, lazy, onMount, Show, Suspense } from "solid-js";
+import { createSignal, lazy, onMount, Show, Suspense } from "solid-js";
 import { t } from "../../../../ui/src/lib/i18n";
-import { capabilities } from "../../../../host/src/platform";
 import { Button } from "../../../../ui/src/Button";
 import { FailureNote, asFailure, prosaDe } from "../../../../ui/src/Failure";
 import { crearConexiones } from "../queries/connect-store";
 import { Comprobacion, MapaDeConexiones, PanelDeIA } from "./ConnectAI";
 import { accountWelcomeAnswered } from "../model/account-welcome";
 import { entrarAlWorkspaceFree } from "../queries/onboarding-store";
-import { leerPlanActivo } from "../queries/active-plan";
 import type { ControlesDeVentanaDelShell, SellarWorkspaceFree } from "../model/shell-port";
 import Personalizar from "./Personalize";
 import { CabeceraDelAlta } from "../components/Phases";
@@ -19,17 +17,15 @@ import { Escenario, TituloCambiante } from "../components/Stage";
  * Exige la sesión de Danil y entra al workspace de la organización personal
  * Free; nunca crea uno local (plan de cuentas F1.2).
  */
-// Una computadora gestionada llega preparada y con sus asistentes: en el navegador el alta es otra.
-const AltaGestionada = lazy(() => import("./WebOnboarding"));
 const ConectarCuenta = lazy(() => import("./ConnectAccount"));
-// Free en la web no tiene dónde crear un workspace (corre en la computadora de la persona): invita a descargar Desk.
-const VacioFree = lazy(() => import("./FreeEmptyState"));
 
 type Props = { onListo: () => void; sealFirstFreeWorkspace: SellarWorkspaceFree; ControlesDeVentana: ControlesDeVentanaDelShell };
 
-/** La primera alta de esta computadora pide antes la sesión de Danil. */
+/**
+ * La primera alta de esta computadora pide antes la sesión de Danil. Solo Desk la abre (`localSetup`): en la web no
+ * hay alta de herramientas (F2, 2026-12-01); Free ve los planes encima de la app y el alta pagada es `PlanWelcome`.
+ */
 export default function Onboarding(props: Props) {
-  if (!capabilities().localSetup) return <AltaWeb {...props} />;
   const [respondida, setRespondida] = createSignal(accountWelcomeAnswered());
   const [tomado, setTomado] = createSignal<{ id: string; nombre: string } | null>(null);
   return (
@@ -47,20 +43,6 @@ export default function Onboarding(props: Props) {
       }
     >
       <AltaConSesion {...props} tomado={tomado()} onWorkspace={setTomado} onAtras={() => setRespondida(false)} />
-    </Show>
-  );
-}
-
-/** En la web, el plan de la organización activa elige el mensaje: Free no crea aquí; Pro y Team, sí. */
-function AltaWeb(props: Props) {
-  const [plan] = createResource(() => leerPlanActivo());
-  return (
-    <Show when={!plan.loading} fallback={null}>
-      <Suspense fallback={null}>
-        <Show when={plan() === "free"} fallback={<AltaGestionada {...props} />}>
-          <VacioFree />
-        </Show>
-      </Suspense>
     </Show>
   );
 }

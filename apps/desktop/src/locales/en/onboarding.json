@@ -192,8 +192,19 @@
   "onboarding.welcome.done": "Done",
   "onboarding.welcome.skip": "Skip",
   "onboarding.welcome.later": "Not now",
-  "onboarding.free_empty.title": "Nothing here yet",
   "onboarding.free_empty.body": "Download Danil Desk to get started on your computer.",
-  "onboarding.free_empty.download": "Download Danil Desk",
-  "onboarding.free_empty.plans": "See plans"
+  "onboarding.free_plans.eyebrow": "Danil plans",
+  "onboarding.free_plans.title": "Choose a plan to work from your browser",
+  "onboarding.free_plans.lead": "Choose whether you'll work on your own or with your team.",
+  "onboarding.free_plans.lead_draft": "Your draft is saved. Choose a plan to send it from here.",
+  "onboarding.free_plans.desktop": "Prefer to use it for free on your computer?",
+  "onboarding.free_plans.download": "Download Danil Desktop",
+  "onboarding.free_plans.close": "Close",
+  "onboarding.plan_resume.eyebrow": "Your plan is active",
+  "onboarding.plan_resume.title": "Finish setting up your account",
+  "onboarding.plan_resume.title_named": "Finish setting up {name}",
+  "onboarding.plan_resume.lead_name": "Your organization still needs a name.",
+  "onboarding.plan_resume.lead_workspace": "Your first workspace is still missing.",
+  "onboarding.plan_resume.continue": "Continue",
+  "onboarding.plan_resume.later": "Not now"
 }
