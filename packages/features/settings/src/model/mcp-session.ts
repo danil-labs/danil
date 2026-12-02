@@ -7,9 +7,9 @@ export type ManagedMcpEntry = {
 
 const DANIL_SESSION_DETAIL_RE = /\(Danil session\)\s*$/i;
 
-/** Distingue la ranura integrada `danil` de servidores gobernados por Danil Teams (Harness). */
+/** Distingue las ranuras integradas `danil` y `danil-connectors` de servidores gobernados por Danil Teams (Harness). */
 export function isDanilSessionMcpServer(entry: ManagedMcpEntry): boolean {
-  return Boolean(entry.managed) && entry.name === "danil" && DANIL_SESSION_DETAIL_RE.test(entry.detalle ?? "");
+  return Boolean(entry.managed) && (entry.name === "danil" || entry.name === "danil-connectors") && DANIL_SESSION_DETAIL_RE.test(entry.detalle ?? "");
 }
 
 /** Clave de insignia para un servidor MCP marcado como `managed`. */

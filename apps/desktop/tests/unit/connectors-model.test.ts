@@ -6,11 +6,13 @@ import {
   CONNECTORS,
   PIPES_CONNECTORS,
   cloudflareStatus,
+  connectedMenuConnectors,
   hasZoteroCredential,
   isActiveConnectorId,
   isCloudflareToken,
   isComingSoonConnector,
   isConnectorId,
+  isValidCloudflareAccountId,
   providerStatus,
 } from "../../../../packages/features/settings/src/model/connectors.ts";
 import type { CredentialProvider } from "../../../../packages/platform-client/src/credential-providers.ts";
@@ -94,4 +96,48 @@ test("Zotero stays in Git control only for whoever already saved its key", () =>
   assert.equal(hasZoteroCredential({ credentials: [] }), false);
   assert.equal(hasZoteroCredential({ credentials: [{ kind: "zotero", provider: "zotero", slot: "referencias/zotero" }] }), true);
   assert.equal(hasZoteroCredential({ credentials: [], local_only: [{ kind: "zotero" }] }), true);
+});
+
+test("isValidCloudflareAccountId validates trimmed non-empty Cloudflare account IDs", () => {
+  assert.equal(isValidCloudflareAccountId("e1f9a060a59fa8a648440321571892de"), true);
+  assert.equal(isValidCloudflareAccountId("  acc_123-abc  "), true);
+  assert.equal(isValidCloudflareAccountId(""), false);
+  assert.equal(isValidCloudflareAccountId("bad account"), false);
+  assert.equal(isValidCloudflareAccountId("../etc"), false);
+});
+
+test("connectedMenuConnectors lists connected and needs_reconnect active OAuth or token connectors", () => {
+  assert.deepEqual(connectedMenuConnectors(null, null), []);
+  const tokenOnly = connectedMenuConnectors(null, { label: "CF token", created_at: "2026-12-01" });
+  assert.deepEqual(tokenOnly, [{ id: "cloudflare", state: "connected", detail: "CF token" }]);
+
+  const mixed = connectedMenuConnectors(
+    {
+      kind: "ok",
+      value: [
+        cf({ state: "connected", account: "Mi Cuenta", email: "yo@danil.ai", connected_at: "2026-12-02" }),
+        {
+          provider: "github",
+          enabled: true,
+          kind: "oauth",
+          modes: ["personal"],
+          expiring_tokens: false,
+          connection: { state: "needs_reconnect", account: "octocat", email: null, connected_at: "2026-12-01" },
+        },
+        {
+          provider: "notion",
+          enabled: true,
+          kind: "oauth",
+          modes: ["personal"],
+          expiring_tokens: false,
+          connection: { state: "connected", account: "Workspace", email: null, connected_at: "2026-12-01" },
+        },
+      ],
+    },
+    null,
+  );
+  assert.deepEqual(mixed, [
+    { id: "cloudflare", state: "connected", detail: "Mi Cuenta · yo@danil.ai" },
+    { id: "github", state: "needs_reconnect", detail: "octocat" },
+  ]);
 });

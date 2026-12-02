@@ -42,4 +42,20 @@ test("built-in Danil in-app MCP server is distinguished from Harness-governed se
   };
   assert.equal(isDanilSessionMcpServer(manualDanil), false);
   assert.equal(managedMcpBadgeKey(manualDanil), "settings.tools.harness");
+
+  const connectorsBuiltIn = {
+    name: "danil-connectors",
+    detalle: "https://edge.danil.ai/v1/credentials/relay/mcp (Danil session)",
+    managed: true,
+  };
+  assert.equal(isDanilSessionMcpServer(connectorsBuiltIn), true);
+  assert.equal(managedMcpBadgeKey(connectorsBuiltIn), "settings.tools.danil_session");
+
+  const harnessNamedConnectors = {
+    name: "danil-connectors",
+    detalle: "https://corp.internal/relay/mcp",
+    managed: true,
+  };
+  assert.equal(isDanilSessionMcpServer(harnessNamedConnectors), false);
+  assert.equal(managedMcpBadgeKey(harnessNamedConnectors), "settings.tools.harness");
 });
