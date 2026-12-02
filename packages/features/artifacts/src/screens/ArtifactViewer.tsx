@@ -38,9 +38,15 @@ export default function VisorDeArtefacto(props: {
 
   // La misma ruta puede pertenecer a otra tarea o máquina. Una lectura vieja
   // no puede reemplazar el documento que ya cambió de ámbito.
+  const artifactScope = createMemo(
+    () => [props.path, props.rel, props.session, machine()] as const,
+    undefined,
+    { equals: (a, b) => a[0] === b[0] && a[1] === b[1] && a[2] === b[2] && a[3] === b[3] },
+  );
+
   createEffect(
     on(
-      () => [props.path, props.rel, props.session, machine()] as const,
+      artifactScope,
       ([path, rel]) => {
         let current = true;
         onCleanup(() => { current = false; });

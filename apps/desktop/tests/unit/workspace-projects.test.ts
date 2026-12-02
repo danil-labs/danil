@@ -12,7 +12,13 @@ import {
   syncWorkspaceProjectUpdateOnMachine,
 } from "../../../../packages/features/projects/src/queries/workspaceProjectsEngine.ts";
 import { createWorkspaceProjectsStore } from "../../../../packages/features/projects/src/queries/workspaceProjectsStore.ts";
-import { reconcileLocalProjectsWithRemote } from "../../../../packages/features/projects/src/queries/workspaceProjectsSync.ts";
+import {
+  PUSH_RETRY_CEILING_MS,
+  PUSH_RETRY_MAX_ATTEMPTS,
+  createPushRetryTracker,
+  isTerminalClientStatus,
+  reconcileLocalProjectsWithRemote,
+} from "../../../../packages/features/projects/src/queries/workspaceProjectsSync.ts";
 import { readBootProjectsCount, writeBootProjectsCount } from "../../../../packages/session/src/rail-boot-hints.ts";
 import {
   bareTaskRef,
@@ -1143,4 +1149,415 @@ test("webEdgeWorkspaceProjects reuses accountOf and waitCatalog without redundan
   assert.equal(calls[1], "workspaces/99/projects");
   catalogAccount = "77";
   assert.equal(catalogAccount, "77");
+});
+
+function createListenerRegistry() {
+  const listeners = new Map<string, Set<() => void>>();
+  return {
+    addEventListener(type: string, fn: () => void) {
+      let set = listeners.get(type);
+      if (!set) listeners.set(type, (set = new Set()));
+      set.add(fn);
+    },
+    removeEventListener(type: string, fn: () => void) {
+      listeners.get(type)?.delete(fn);
+    },
+    emit(type: string) {
+      for (const fn of [...(listeners.get(type) ?? [])]) fn();
+    },
+    count(type: string) {
+      return listeners.get(type)?.size ?? 0;
+    },
+  };
+}
+
+async function withWindowDocument<T>(
+  fn: (env: {
+    win: ReturnType<typeof createListenerRegistry>;
+    doc: ReturnType<typeof createListenerRegistry> & { visibilityState: string };
+  }) => Promise<T>,
+): Promise<T> {
+  const prevWin = Object.getOwnPropertyDescriptor(globalThis, "window");
+  const prevDoc = Object.getOwnPropertyDescriptor(globalThis, "document");
+  const win = createListenerRegistry();
+  const docBase = createListenerRegistry();
+  const doc = Object.assign(docBase, { visibilityState: "visible" });
+  Object.defineProperty(globalThis, "window", { configurable: true, writable: true, value: win });
+  Object.defineProperty(globalThis, "document", { configurable: true, writable: true, value: doc });
+  try {
+    return await fn({ win, doc });
+  } finally {
+    if (prevWin) Object.defineProperty(globalThis, "window", prevWin);
+    else delete (globalThis as { window?: unknown }).window;
+    if (prevDoc) Object.defineProperty(globalThis, "document", prevDoc);
+    else delete (globalThis as { document?: unknown }).document;
+  }
+}
+
+test("workspaceProjectsStore ignores equivalent dependency recomputations without extra reads", async () => {
+  await withMemoryStorage(async () => {
+    const { createRoot, createSignal } = await import("solid-js");
+    let readCount = 0;
+    const source = {
+      async read() {
+        readCount += 1;
+        return { projects: [], taskProjects: {} };
+      },
+      async create() {
+        return null;
+      },
+      async assignTask() {
+        return true;
+      },
+      forget() {},
+    };
+
+    const [wsState, setWsState] = createSignal({ ws: "ws_memo_1", account: "77", rev: 1 });
+    const [groups, setGroups] = createSignal(["g1", "g2"]);
+
+    await createRoot(async (dispose) => {
+      try {
+        createWorkspaceProjectsStore({
+          workspaceId: () => wsState().ws,
+          accountWorkspaceId: () => wsState().account,
+          source: () => source as never,
+          readySignal: () => groups().length,
+        });
+        await new Promise((r) => setTimeout(r, 15));
+        assert.equal(readCount, 1);
+
+        // New object/array references with identical scalar values trigger 0 extra reads.
+        setWsState({ ws: "ws_memo_1", account: "77", rev: 2 });
+        setGroups(["g1", "g3"]);
+        await new Promise((r) => setTimeout(r, 15));
+        assert.equal(readCount, 1);
+
+        // An actual scalar change triggers 1 read.
+        setGroups(["g1", "g3", "g4"]);
+        await new Promise((r) => setTimeout(r, 15));
+        assert.equal(readCount, 2);
+      } finally {
+        dispose();
+      }
+    });
+  });
+});
+
+test("workspaceProjectsStore coalesces focus and visibilitychange within 30s and ignores harness:machines", async () => {
+  await withMemoryStorage(async () => {
+    await withWindowDocument(async ({ win, doc }) => {
+      const { createRoot } = await import("solid-js");
+      let clock = 100_000;
+      let readCount = 0;
+      const source = {
+        async read() {
+          readCount += 1;
+          return { projects: [], taskProjects: {} };
+        },
+        async create() {
+          return null;
+        },
+        async assignTask() {
+          return true;
+        },
+        forget() {},
+      };
+
+      await createRoot(async (dispose) => {
+        try {
+          createWorkspaceProjectsStore({
+            workspaceId: () => "ws_focus_1",
+            accountWorkspaceId: () => null,
+            source: () => source as never,
+            now: () => clock,
+          });
+          await new Promise((r) => setTimeout(r, 15));
+          assert.equal(readCount, 1);
+          assert.equal(win.count("harness:machines"), 0);
+
+          // Machine inventory events do not trigger project refetches.
+          clock += 60_000;
+          win.emit("harness:machines");
+          await new Promise((r) => setTimeout(r, 15));
+          assert.equal(readCount, 1);
+
+          // A focus + visibilitychange burst inside 30s triggers at most 1 read.
+          doc.visibilityState = "visible";
+          doc.emit("visibilitychange");
+          clock += 20;
+          win.emit("focus");
+          clock += 10_000;
+          win.emit("focus");
+          clock += 19_979;
+          doc.emit("visibilitychange");
+          await new Promise((r) => setTimeout(r, 15));
+          assert.equal(readCount, 2);
+
+          // Hidden visibility does not trigger refreshes even after 30s.
+          clock += 40_000;
+          doc.visibilityState = "hidden";
+          doc.emit("visibilitychange");
+          win.emit("focus");
+          await new Promise((r) => setTimeout(r, 15));
+          assert.equal(readCount, 2);
+
+          // Becoming visible after the cooldown allows 1 refresh.
+          doc.visibilityState = "visible";
+          doc.emit("visibilitychange");
+          await new Promise((r) => setTimeout(r, 15));
+          assert.equal(readCount, 3);
+        } finally {
+          dispose();
+        }
+      });
+      assert.equal(win.count("focus"), 0);
+      assert.equal(doc.count("visibilitychange"), 0);
+    });
+  });
+});
+
+test("pushUnsyncedLocal stops immediately on terminal 4xx and keeps local record intact", async () => {
+  await withMemoryStorage(async () => {
+    const { createRoot } = await import("solid-js");
+    let clock = 10_000;
+    let activeSource: Record<string, unknown> | undefined;
+    let createAttempts = 0;
+
+    let allowRead = true;
+    let rejectCreate = true;
+    const rejectingSource = {
+      async read() {
+        return allowRead ? { projects: [], taskProjects: {} } : null;
+      },
+      async create(_ws: string, input: { id?: string; name: string; folderIds: string[] }) {
+        createAttempts += 1;
+        if (rejectCreate) {
+          throw Object.assign(new Error("Edge HTTP 422"), { status: 422 });
+        }
+        return {
+          id: input.id ?? "prj_fixed001",
+          name: input.name,
+          icon: "layers" as const,
+          color: "#6366F1",
+          folderIds: input.folderIds,
+          taskIds: [],
+          version: 1,
+          updatedAt: clock,
+        };
+      },
+      async assignTask() {
+        return true;
+      },
+      forget() {},
+    };
+
+    await createRoot(async (dispose) => {
+      try {
+        const store = createWorkspaceProjectsStore({
+          workspaceId: () => "ws_push_4xx",
+          accountWorkspaceId: () => null,
+          source: () => activeSource as never,
+          now: () => clock,
+          random: () => 1,
+        });
+        const offline = await store.createProject({ name: "Offline Bad", folderIds: ["f1"] });
+        assert.equal(offline.version, undefined);
+
+        activeSource = rejectingSource;
+        for (let i = 0; i < 4; i++) {
+          clock += 120_000;
+          await store.refresh();
+          await new Promise((r) => setTimeout(r, 15));
+        }
+        assert.equal(createAttempts, 1);
+        assert.equal(store.byId(offline.id)?.name, "Offline Bad");
+        const stored = parseWorkspaceProjects(
+          JSON.parse(localStorage.getItem(workspaceProjectsStorageKey("ws_push_4xx")) ?? "[]"),
+        );
+        assert.equal(stored?.[0]?.id, offline.id);
+
+        // Editing while remote read is unavailable keeps version undefined, but clears terminal pushRetry state.
+        allowRead = false;
+        await store.updateProject(offline.id, { name: "Offline Fixed" });
+        await new Promise((r) => setTimeout(r, 15));
+        assert.equal(createAttempts, 1);
+        assert.equal(store.byId(offline.id)?.version, undefined);
+
+        // Once remote recovers, refresh() can push the edited project only because pushRetry.clear() ran.
+        allowRead = true;
+        rejectCreate = false;
+        clock += 120_000;
+        await store.refresh();
+        await new Promise((r) => setTimeout(r, 15));
+        assert.equal(createAttempts, 2);
+        assert.equal(store.byId(offline.id)?.version, 1);
+        assert.equal(store.byId(offline.id)?.name, "Offline Fixed");
+      } finally {
+        dispose();
+      }
+    });
+  });
+});
+
+test("pushUnsyncedLocal keeps 401 Unauthorized recoverable with backoff instead of marking terminal", async () => {
+  assert.equal(isTerminalClientStatus(401), false);
+  assert.equal(isTerminalClientStatus(408), false);
+  assert.equal(isTerminalClientStatus(429), false);
+  assert.equal(isTerminalClientStatus(422), true);
+
+  await withMemoryStorage(async () => {
+    const { createRoot } = await import("solid-js");
+    let clock = 0;
+    let activeSource: Record<string, unknown> | undefined;
+    let createAttempts = 0;
+    let expired = true;
+
+    const reauthSource = {
+      async read() {
+        return { projects: [], taskProjects: {} };
+      },
+      async create(_ws: string, input: { id?: string; name: string; folderIds: string[] }) {
+        createAttempts += 1;
+        if (expired) {
+          throw Object.assign(new Error("Edge HTTP 401"), { status: 401 });
+        }
+        return {
+          id: input.id ?? "prj_reauth01",
+          name: input.name,
+          icon: "layers" as const,
+          color: "#6366F1",
+          folderIds: input.folderIds,
+          taskIds: [],
+          version: 1,
+          updatedAt: clock,
+        };
+      },
+      async assignTask() {
+        return true;
+      },
+      forget() {},
+    };
+
+    await createRoot(async (dispose) => {
+      try {
+        const store = createWorkspaceProjectsStore({
+          workspaceId: () => "ws_push_401",
+          accountWorkspaceId: () => null,
+          source: () => activeSource as never,
+          now: () => clock,
+          random: () => 1,
+        });
+        const offline = await store.createProject({ name: "Needs Reauth", folderIds: ["f1"] });
+        assert.equal(offline.version, undefined);
+
+        activeSource = reauthSource;
+        await store.refresh();
+        await new Promise((r) => setTimeout(r, 15));
+        assert.equal(createAttempts, 1);
+
+        clock = 4_999;
+        await store.refresh();
+        await new Promise((r) => setTimeout(r, 15));
+        assert.equal(createAttempts, 1);
+
+        expired = false;
+        clock = 5_000;
+        await store.refresh();
+        await new Promise((r) => setTimeout(r, 15));
+        assert.equal(createAttempts, 2);
+        assert.equal(store.byId(offline.id)?.version, 1);
+      } finally {
+        dispose();
+      }
+    });
+  });
+});
+
+test("pushUnsyncedLocal applies capped exponential backoff with ceiling jitter and stops after max attempts", async () => {
+  const sampleDelays = (r: number): number[] => {
+    let clock = 0;
+    const tracker = createPushRetryTracker({ now: () => clock, random: () => r });
+    const delays: number[] = [];
+    for (let i = 0; i < 5; i++) {
+      const state = tracker.recordFailure("ws:prj", null);
+      assert.equal(state.terminal, false);
+      delays.push(state.nextAttemptAt - clock);
+    }
+    return delays;
+  };
+  const minJitter = sampleDelays(0);
+  const midJitter = sampleDelays(0.5);
+  const maxJitter = sampleDelays(1);
+  assert.deepEqual(minJitter, [3_750, 7_500, 15_000, 30_000, 45_000]);
+  assert.deepEqual(midJitter, [4_375, 8_750, 17_500, 35_000, 52_500]);
+  assert.deepEqual(maxJitter, [5_000, 10_000, 20_000, 40_000, PUSH_RETRY_CEILING_MS]);
+  assert.equal(minJitter[4] < PUSH_RETRY_CEILING_MS && midJitter[4] < PUSH_RETRY_CEILING_MS, true);
+
+  const hintTracker = createPushRetryTracker({ now: () => 0, random: () => 0 });
+  const hinted = hintTracker.recordFailure("ws:hint", { retry_after_ms: 90_000 });
+  assert.equal(hinted.nextAttemptAt, 90_000);
+
+  await withMemoryStorage(async () => {
+    const { createRoot } = await import("solid-js");
+    let clock = 0;
+    let activeSource: Record<string, unknown> | undefined;
+    let createAttempts = 0;
+
+    const failingSource = {
+      async read() {
+        return { projects: [], taskProjects: {} };
+      },
+      async create() {
+        createAttempts += 1;
+        return null;
+      },
+      async assignTask() {
+        return true;
+      },
+      forget() {},
+    };
+
+    await createRoot(async (dispose) => {
+      try {
+        const store = createWorkspaceProjectsStore({
+          workspaceId: () => "ws_push_backoff",
+          accountWorkspaceId: () => null,
+          source: () => activeSource as never,
+          now: () => clock,
+          random: () => 1,
+        });
+        const offline = await store.createProject({ name: "Offline Retry", folderIds: ["f1"] });
+
+        activeSource = failingSource;
+        await store.refresh();
+        await new Promise((r) => setTimeout(r, 10));
+        assert.equal(createAttempts, 1);
+
+        // Steps follow 5s -> 10s -> 20s -> 40s -> 60s cap until PUSH_RETRY_MAX_ATTEMPTS.
+        const stepDelays = [5_000, 10_000, 20_000, 40_000, 60_000];
+        let nextAt = 0;
+        for (const delay of stepDelays) {
+          nextAt += delay;
+          clock = nextAt - 1;
+          await store.refresh();
+          await new Promise((r) => setTimeout(r, 10));
+          const before = createAttempts;
+          clock = nextAt;
+          await store.refresh();
+          await new Promise((r) => setTimeout(r, 10));
+          assert.equal(createAttempts, before + 1);
+        }
+        assert.equal(createAttempts, PUSH_RETRY_MAX_ATTEMPTS);
+
+        // Further refreshes never enter an infinite retry loop.
+        clock += 600_000;
+        await store.refresh();
+        await new Promise((r) => setTimeout(r, 10));
+        assert.equal(createAttempts, PUSH_RETRY_MAX_ATTEMPTS);
+        assert.equal(store.byId(offline.id)?.name, "Offline Retry");
+      } finally {
+        dispose();
+      }
+    });
+  });
 });

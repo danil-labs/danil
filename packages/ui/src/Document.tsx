@@ -70,9 +70,15 @@ export default function Documento(props: {
 
   });
 
+  const presentationKeys = createMemo(
+    () => [forma(), pos().total] as const,
+    undefined,
+    { equals: (a, b) => a[0] === b[0] && a[1] === b[1] },
+  );
+
   createEffect(
     on(
-      () => [forma(), pos().total] as const,
+      presentationKeys,
       ([f, total]) => {
         if (f !== "presentacion" || total === 0) return;
         const alTeclear = (e: KeyboardEvent) => {
