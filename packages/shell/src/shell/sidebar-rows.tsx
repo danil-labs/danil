@@ -287,7 +287,7 @@ export function createFilas(
                             title={t("shell.sidebar.new_loose_task")}
                             onClick={() => { props.onNuevaTareaEn(""); setDesplegado(false); }}
                           >
-                            <Plus size={15} aria-hidden="true" />
+                            <Plus size={16} aria-hidden="true" />
                           </Pressable>
                         ) : undefined}
                       >

@@ -38,6 +38,7 @@ export function ProjectsSection(props: {
               data-sidebar-card="project"
               data-workspace-project={item.id}
               active={props.selectedId === item.id}
+              class="pr-[3px]"
               leading={
                 <ProjectIconBadge
                   icon={item.icon}
@@ -58,9 +59,10 @@ export function ProjectsSection(props: {
                 <SidebarCardAction
                   ariaLabel={item.name}
                   title={item.name}
+                  class="opacity-0 transition-opacity group-hover/sidebar-card:opacity-100 group-focus-within/sidebar-card:opacity-100 focus-visible:opacity-100"
                   onClick={() => (props.onNewTask ?? props.onSelect)(item.id)}
                 >
-                  <Plus size={14} aria-hidden="true" />
+                  <Plus size={16} aria-hidden="true" />
                 </SidebarCardAction>
               }
             />

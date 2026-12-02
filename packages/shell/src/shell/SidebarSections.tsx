@@ -193,7 +193,7 @@ export function SidebarSections(props: {
                       disabled={!props.botsProps.onNewAgent}
                       onClick={() => props.botsProps.onNewAgent?.()}
                     >
-                      <Plus size={14} aria-hidden="true" />
+                      <Plus size={16} aria-hidden="true" />
                     </Pressable>
                   </div>
                 }
@@ -219,7 +219,7 @@ export function SidebarSections(props: {
                     title={t("shell.sidebar.projects_new")}
                     onClick={() => props.onNewWorkspaceProject()}
                   >
-                    <Plus size={14} aria-hidden="true" />
+                    <Plus size={16} aria-hidden="true" />
                   </Pressable>
                 }
               >

@@ -1,3 +1,4 @@
+import { capabilities } from "../../../host/src/platform.ts";
 import { isMac } from "../../../host/src/window.ts";
 
 const ATAJOS = {
@@ -15,15 +16,26 @@ const ATAJOS = {
   closeSideQuestion: { mac: "Esc", windows: "Esc", ariaMac: "Escape", ariaWindows: "Escape" },
 } as const;
 
+const NEW_TASK_WEB = {
+  mac: "⇧⌘O",
+  windows: "Ctrl+Shift+O",
+  ariaMac: "Meta+Shift+O",
+  ariaWindows: "Control+Shift+O",
+} as const;
+
+const shortcutEntry = (accion: AccionDeAtajo) =>
+  accion === "newTask" && !capabilities().nativeWindow ? NEW_TASK_WEB : ATAJOS[accion];
+
 export type AccionDeAtajo = keyof typeof ATAJOS;
 export const textoDeAtajo = (accion: AccionDeAtajo) =>
-  ATAJOS[accion][isMac() ? "mac" : "windows"];
+  shortcutEntry(accion)[isMac() ? "mac" : "windows"];
 export const ariaDeAtajo = (accion: AccionDeAtajo) =>
-  ATAJOS[accion][isMac() ? "ariaMac" : "ariaWindows"];
+  shortcutEntry(accion)[isMac() ? "ariaMac" : "ariaWindows"];
 
 export function accionDeAtajo(e: KeyboardEvent): AccionDeAtajo | null {
-  if (!(e.metaKey || e.ctrlKey) || e.defaultPrevented || e.shiftKey) return null;
+  if (!(e.metaKey || e.ctrlKey) || e.defaultPrevented) return null;
   const tecla = e.key.toLowerCase();
+  if (e.shiftKey) return !e.altKey && (tecla === "o" || e.code === "KeyO") ? "newTask" : null;
   // Option puede producir «∫» en macOS: con Alt se reconoce la tecla física.
   if (e.altKey) return tecla === "b" || e.code === "KeyB" ? "workTree" : null;
   if (tecla === "b") return "sidebar";

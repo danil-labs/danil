@@ -2,12 +2,28 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import { type Accessor, createSignal, onCleanup, onMount } from "solid-js";
 import { capabilities } from "./platform.ts";
 
-// Resolver macOS de forma asíncrona taparía los controles durante el primer render.
-export const isMac = () =>
-  typeof navigator !== "undefined" && /Mac/.test(navigator.userAgent);
+type NavigatorWithUAData = Navigator & { userAgentData?: { platform?: string } };
 
-export const isWindows = () =>
-  typeof navigator !== "undefined" && /Windows/.test(navigator.userAgent);
+const detectedPlatform = () => {
+  if (typeof navigator === "undefined") return "";
+  const nav = navigator as NavigatorWithUAData;
+  const uaPlatform = nav.userAgentData?.platform?.trim();
+  if (uaPlatform) return uaPlatform;
+  const platform = nav.platform?.trim();
+  if (platform) return platform;
+  return nav.userAgent ?? "";
+};
+
+// Resolver macOS de forma asíncrona taparía los controles durante el primer render.
+export const isMac = () => {
+  const value = detectedPlatform();
+  return /mac|darwin/i.test(value) && !/iphone|ipad|ipod/i.test(value);
+};
+
+export const isWindows = () => {
+  const value = detectedPlatform();
+  return !/darwin/i.test(value) && /\bwin/i.test(value);
+};
 
 export function toggleMaximizeFromHeader(event: MouseEvent) {
   if (!isWindows()) return;
