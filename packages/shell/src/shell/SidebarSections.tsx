@@ -28,7 +28,7 @@ import TasksAddMenu from "./TasksAddMenu";
 const AgentDock = lazy(() => import("./AgentDock"));
 
 export const RAIL_PRIMARY_BUTTON_CLASS =
-  "h-9 min-h-9 gap-1.5 rounded-md pl-2.5 pr-2.5 text-sm font-medium text-neutral-700 hover:text-neutral-950";
+  "h-9 min-h-9 grid-cols-[16px_minmax(0,1fr)_auto] gap-2.5 rounded-md pl-2.5 pr-2.5 text-sm font-medium text-neutral-700 hover:text-neutral-950";
 
 /**
  * Expanded left-rail sections in their user-configured order:
