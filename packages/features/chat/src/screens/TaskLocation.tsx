@@ -2,6 +2,7 @@ import { SignalDot } from "../../../../ui/src/SignalDot";
 import GitBranch from "lucide-solid/icons/git-branch";
 import Monitor from "lucide-solid/icons/monitor";
 import { MachineIcon } from "../../../../ui/src/MachineIcon";
+import { ProjectIconBadge } from "../../../../ui/src/ProjectIcon";
 import { type JSX, Show } from "solid-js";
 import { createCopied } from "../../../../host/src/clipboard";
 import { t } from "../../../../ui/src/lib/i18n";
@@ -9,6 +10,14 @@ import { abbreviateHomePath } from "../../../../ui/src/lib/remote-path";
 import { capabilities, machineScreen } from "../../../../host/src/platform";
 import { cn } from "../../../../ui/src/lib/utils";
 import { RETARDO_TOOLTIP, TooltipContent, TooltipRoot, TooltipTrigger } from "../../../../ui/src/Tooltip";
+
+export type TaskLocationWorkspaceProject = {
+  id: string;
+  name: string;
+  icon?: string | null;
+  color?: string | null;
+  iconImage?: string | null;
+};
 
 export type TaskLocationProps = {
   /** El `machine` de la fila; sin él, la máquina de la ventana. */
@@ -18,6 +27,8 @@ export type TaskLocationProps = {
   folderIcon: (project: { kind: string; cloud?: string | null }) => JSX.Element;
   on: boolean;
   project?: { name: string; kind: string; cloud?: string | null };
+  workspaceProject?: TaskLocationWorkspaceProject | null;
+  onEditWorkspaceProject?: () => void;
   /** La carpeta de trabajo de la tarea (su worktree). */
   path?: string;
   branch?: string;
@@ -28,13 +39,14 @@ export type TaskLocationProps = {
 
 const PARTE = "flex h-[30px] min-w-0 items-center gap-1.5 rounded-sm px-2 whitespace-nowrap";
 
-function Pista(props: { tip: JSX.Element; children: JSX.Element; class?: string; onClick?: () => void; label?: string }) {
+function Pista(props: { tip: JSX.Element; children: JSX.Element; class?: string; onClick?: () => void; label?: string; dataEditWorkspaceProject?: boolean }) {
   return (
     <TooltipRoot openDelay={RETARDO_TOOLTIP} placement="bottom-start" gutter={4}>
       <TooltipTrigger
         as={props.onClick ? "button" : "span"}
         type={props.onClick ? "button" : undefined}
         aria-label={props.label}
+        data-edit-workspace-project={props.dataEditWorkspaceProject ? "" : undefined}
         class={cn(PARTE, props.onClick && "cursor-pointer border-0 bg-transparent font-[inherit] outline-none hover:bg-neutral-200 hover:text-neutral-950 focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-primary", props.class)}
         onClick={props.onClick}
       >
@@ -74,23 +86,44 @@ export default function TaskLocation(props: TaskLocationProps) {
         <span data-task-location-machine="" class="min-w-0 truncate">{nombre()}</span>
         <SignalDot tone={props.on ? "success" : "off"} />
       </Pista>
-      <Show when={props.project}>
-        {(proyecto) => (
+      <Show
+        when={props.workspaceProject}
+        fallback={
+          <Show when={props.project}>
+            {(proyecto) => (
+              <>
+                <Sep />
+                <Pista
+                  class="max-w-[35%] shrink font-medium text-neutral-700"
+                  onClick={props.onFiles}
+                  label={props.onFiles ? t("shell.folder.view_on", { name: nombre() }) : undefined}
+                  tip={<>{props.onFiles ? t("shell.folder.view_on", { name: nombre() }) : t("chat.location.project")}<Show when={props.path}>{(ruta) => <span class="block font-mono text-caption font-normal opacity-80">{abbreviateHomePath(ruta())}</span>}</Show></>}
+                >
+                  <span aria-hidden="true" class="inline-flex shrink-0">{props.folderIcon(proyecto())}</span>
+                  <span data-task-location-project="" class="min-w-0 truncate">{proyecto().name}</span>
+                </Pista>
+              </>
+            )}
+          </Show>
+        }
+      >
+        {(wp) => (
           <>
             <Sep />
             <Pista
               class="max-w-[35%] shrink font-medium text-neutral-700"
-              onClick={props.onFiles}
-              label={props.onFiles ? t("shell.folder.view_on", { name: nombre() }) : undefined}
-              tip={<>{props.onFiles ? t("shell.folder.view_on", { name: nombre() }) : t("chat.location.project")}<Show when={props.path}>{(ruta) => <span class="block font-mono text-caption font-normal opacity-80">{abbreviateHomePath(ruta())}</span>}</Show></>}
+              onClick={props.onEditWorkspaceProject}
+              dataEditWorkspaceProject={Boolean(props.onEditWorkspaceProject)}
+              label={props.onEditWorkspaceProject ? t("shell.sidebar.projects_edit") : undefined}
+              tip={props.onEditWorkspaceProject ? t("shell.sidebar.projects_edit") : t("chat.location.project")}
             >
-              <span aria-hidden="true" class="inline-flex shrink-0">{props.folderIcon(proyecto())}</span>
-              <span data-task-location-project="" class="min-w-0 truncate">{proyecto().name}</span>
+              <ProjectIconBadge icon={wp().icon} color={wp().color} iconImage={wp().iconImage} size={18} />
+              <span data-task-location-project="" data-task-location-workspace-project={wp().id} data-project-chat-title="" class="min-w-0 truncate">{wp().name}</span>
             </Pista>
           </>
         )}
       </Show>
-      <Show when={props.branch}>
+      <Show when={!props.workspaceProject && props.branch}>
         {(rama) => (
           <>
             <Sep />

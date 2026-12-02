@@ -176,6 +176,7 @@
   "shell.sidebar.tasks": "Tareas",
   "shell.sidebar.inbox": "Inbox",
   "shell.sidebar.inventory": "Inventario",
+  "shell.sidebar.campaigns": "Campañas",
   "shell.sidebar.projects": "Proyectos",
   "shell.sidebar.projects_new": "Nuevo proyecto",
   "shell.sidebar.projects_edit": "Editar proyecto",

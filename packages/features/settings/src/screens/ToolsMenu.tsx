@@ -1,3 +1,4 @@
+import Plug from "lucide-solid/icons/plug";
 import { For, Show, createSignal, onMount } from "solid-js";
 import { SignalDot } from "../../../../ui/src/SignalDot";
 import { listKnownMcp, listMcpServers } from "../queries/engine-mcp";
@@ -5,7 +6,6 @@ import { openExternal } from "../queries/engine-open";
 import { Button } from "../../../../ui/src/Button";
 import { FailureNote } from "../../../../ui/src/Failure";
 import { cn } from "../../../../ui/src/lib/utils";
-import { McpMark } from "../../../../ui/src/icons";
 import { MarcaServicio } from "../../../../ui/src/marcas";
 import { toolMarkId } from "../../../../ui/src/index";
 import { t } from "../../../../ui/src/lib/i18n";
@@ -156,7 +156,7 @@ export function ConexionesMenu(props: {
             aria-label={t("shell.sidebar.mcp.trigger")}
             title={t("shell.sidebar.mcp.trigger")}
           >
-            <McpMark size={props.triggerClass ? 16 : 14} />
+            <Plug size={props.triggerClass ? 17 : 14} aria-hidden="true" />
             {/* Sin contador: solo el punto, arriba, cuando alguno pide sesión. */}
             <Show when={pendientes().size > 0}>
               <SignalDot tone="error" class="absolute top-0.5 right-0.5" />

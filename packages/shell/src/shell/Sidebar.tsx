@@ -110,6 +110,10 @@ export default function Sidebar(props: SidebarProps) {
     if (props.onSelectWorkspaceProject) props.onSelectWorkspaceProject(id);
     else setLocalSelectedProject((prev) => (prev === id ? null : id));
   };
+  const newTaskInWorkspaceProject = (id: string) => {
+    if (props.onNewTaskInWorkspaceProject) props.onNewTaskInWorkspaceProject(id);
+    else selectWorkspaceProject(id);
+  };
   const saveWorkspaceProject = (input: CreateWorkspaceProjectInput, editId?: string) => {
     if (editId) {
       if (props.onUpdateWorkspaceProject) {
@@ -296,12 +300,15 @@ export default function Sidebar(props: SidebarProps) {
                 onShowInbox={() => props.onShowInbox?.()}
                 inventoryActive={Boolean(props.inventoryActive)}
                 onShowInventory={() => props.onShowInventory?.()}
+                campaignsActive={Boolean(props.campaignsActive)}
+                onShowCampaigns={() => props.onShowCampaigns?.()}
                 botsProps={botsProps}
                 agentSearchOpen={agentSearchOpen}
                 setAgentSearchOpen={setAgentSearchOpen}
                 workspaceProjects={workspaceProjects()}
                 selectedWorkspaceProject={selectedWorkspaceProject()}
                 onSelectWorkspaceProject={selectWorkspaceProject}
+                onNewTaskInWorkspaceProject={newTaskInWorkspaceProject}
                 onNewWorkspaceProject={() => setCreatingProject(true)}
                 filter={filtro}
                 projects={props.projects}

@@ -33,7 +33,7 @@ import { createFreeRouterConsent } from "./chatSlots";
 import { MachinesLicense, Onboarding } from "./lazy-screens";
 import { Show, Suspense, createEffect, type Accessor, type JSX, type Setter } from "solid-js";
 import type { CreateWorkspaceProjectInput, WorkspaceProject } from "../../../platform-client/src/workspace-projects";
-import { INBOX_PLUGIN_ID, inboxAgentPlugin, inboxPlugin, inventoryPlugin } from "../shell/inbox-plugin";
+import { INBOX_PLUGIN_ID, campaignsPlugin, inboxAgentPlugin, inboxPlugin, inventoryPlugin } from "../shell/inbox-plugin";
 
 
 /** Lo que el bloque usaba del cuerpo de App. */
@@ -92,6 +92,7 @@ export type ColumnasDePrincipalDeps = {
   workspaceProjects: Accessor<WorkspaceProject[]>;
   selectedWorkspaceProject: () => string | null;
   onSelectWorkspaceProject: (id: string) => void;
+  onNewTaskInWorkspaceProject: (id: string) => void;
   onCreateWorkspaceProject: (input: CreateWorkspaceProjectInput) => void | Promise<void>;
   onUpdateWorkspaceProject: (id: string, input: CreateWorkspaceProjectInput) => void | Promise<void>;
   editingWorkspaceProject: () => WorkspaceProject | null;
@@ -99,7 +100,7 @@ export type ColumnasDePrincipalDeps = {
 };
 
 export function createColumnasDePrincipal(deps: ColumnasDePrincipalDeps) {
-  const { activeView, Conversacion, abrirLlevarCarpeta, abrirProyecto, abrirSesion, abrirTraer, agent, agents, alta, arrastrando, arrastrarTarea, attention, borrarProyecto, buscando, clonEnCurso, consumo, deleteTask, editingWorkspaceProject, enCache, enLaMaquinaDelGrupo, etaparSesion, fijarSesion, hablandoCon, hablarConEncargado, loadingWorkspace, modelosParaAgentes, moverSesion, nuevaSesion, onCloseEditWorkspaceProject, onCreateWorkspaceProject, onSelectWorkspaceProject, onUpdateWorkspaceProject, openAgentProfile, permissions, project, projectList, proyectoAbierto, proyectosDelRiel, renombrarProyecto, renombrarSesion, selectedWorkspaceProject, sesiones, sesionesDelRiel, sessionId, setAlta, setAnadiendoCarpeta, setBuscando, setInicioDeCarpeta, setInput, setSettings, settings, sidebar, taskDrag, viewerDrawer, vivas, workspaceActivo, workspaceActual, workspaceProjects } = deps;
+  const { activeView, Conversacion, abrirLlevarCarpeta, abrirProyecto, abrirSesion, abrirTraer, agent, agents, alta, arrastrando, arrastrarTarea, attention, borrarProyecto, buscando, clonEnCurso, consumo, deleteTask, editingWorkspaceProject, enCache, enLaMaquinaDelGrupo, etaparSesion, fijarSesion, hablandoCon, hablarConEncargado, loadingWorkspace, modelosParaAgentes, moverSesion, nuevaSesion, onCloseEditWorkspaceProject, onCreateWorkspaceProject, onNewTaskInWorkspaceProject, onSelectWorkspaceProject, onUpdateWorkspaceProject, openAgentProfile, permissions, project, projectList, proyectoAbierto, proyectosDelRiel, renombrarProyecto, renombrarSesion, selectedWorkspaceProject, sesiones, sesionesDelRiel, sessionId, setAlta, setAnadiendoCarpeta, setBuscando, setInicioDeCarpeta, setInput, setSettings, settings, sidebar, taskDrag, viewerDrawer, vivas, workspaceActivo, workspaceActual, workspaceProjects } = deps;
   const ColumnasDePrincipal = () => (
       <Show
         when={!alta()}
@@ -253,6 +254,8 @@ export function createColumnasDePrincipal(deps: ColumnasDePrincipalDeps) {
               inboxActive={
                 activeView.activePluginId() === INBOX_PLUGIN_ID &&
                 activeView.activePluginNavigation()?.module !== "inventory" &&
+                activeView.activePluginNavigation()?.module !== "campaigns" &&
+                activeView.activePluginNavigation()?.module !== "templates" &&
                 activeView.activePluginNavigation()?.module !== "agents"
               }
               inboxUnread={attention.of(workspaceActivo()).length}
@@ -262,6 +265,12 @@ export function createColumnasDePrincipal(deps: ColumnasDePrincipalDeps) {
                 activeView.activePluginNavigation()?.module === "inventory"
               }
               onShowInventory={() => activeView.openPlugin(inventoryPlugin())}
+              campaignsActive={
+                activeView.activePluginId() === INBOX_PLUGIN_ID &&
+                (activeView.activePluginNavigation()?.module === "campaigns" ||
+                  activeView.activePluginNavigation()?.module === "templates")
+              }
+              onShowCampaigns={() => activeView.openPlugin(campaignsPlugin())}
               selectedInboxAgentId={
                 activeView.activePluginId() === INBOX_PLUGIN_ID &&
                 activeView.activePluginNavigation()?.module === "agents"
@@ -272,6 +281,7 @@ export function createColumnasDePrincipal(deps: ColumnasDePrincipalDeps) {
               workspaceProjects={workspaceProjects()}
               selectedWorkspaceProject={selectedWorkspaceProject()}
               onSelectWorkspaceProject={onSelectWorkspaceProject}
+              onNewTaskInWorkspaceProject={onNewTaskInWorkspaceProject}
               onCreateWorkspaceProject={onCreateWorkspaceProject}
               onUpdateWorkspaceProject={onUpdateWorkspaceProject}
               editingWorkspaceProject={editingWorkspaceProject()}
