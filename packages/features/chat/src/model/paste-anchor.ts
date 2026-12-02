@@ -26,20 +26,12 @@ export function crearAncla({ cajaActual, dentroActual, scrollTop, ponScrollTop, 
 
   const esEspaciador = (el: Element) => el.getAttribute?.("aria-hidden") === "true";
 
-  /**
-   * Busca desde el último hijo que sirvió y camina hacia donde haga falta.
-   * Recorrer desde el principio es O(mensajes) por cambio de tamaño: con el
-   * hilo cerca del final, la conversación entera por cada token.
-   */
-  const tomarAncla = () => {
+  const localizarVisible = () => {
     const caja = cajaActual(), dentro = dentroActual();
     // `children` se pregunta con cuidado: un contenido sin hijos es un estado
     // real —la conversación vacía— y los dos entornos sin layout de este repo
     // (`node --test` y el jsdom de `mount-frontend.mjs`) tampoco lo traen.
-    if (!caja || !dentro?.children?.length) {
-      ancla = undefined;
-      return;
-    }
+    if (!caja || !dentro?.children?.length) return undefined;
     const cajaRect = caja.getBoundingClientRect();
     const arriba = cajaRect.top;
     const abajo = cajaRect.bottom;
@@ -51,30 +43,31 @@ export function crearAncla({ cajaActual, dentroActual, scrollTop, ponScrollTop, 
     while (i < hijos.length - 1 && hijos[i]!.getBoundingClientRect().bottom <= arriba) i++;
     // Nunca anclar al espaciador decorativo del composer (`aria-hidden="true"`).
     while (i > 0 && esEspaciador(hijos[i]!)) i--;
-    if (esEspaciador(hijos[i]!)) {
-      ancla = undefined;
-      return;
-    }
+    if (esEspaciador(hijos[i]!)) return undefined;
     const el = hijos[i]!;
     const rect = el.getBoundingClientRect();
     // Si incluso el primer hijo montado queda por debajo de la vista (p. ej. al
     // scrollear rápido hacia arriba dentro del margen virtual aún sin montar),
     // no anclar a un elemento fuera de pantalla.
-    if (abajo > arriba && rect.top >= abajo) {
-      ancla = undefined;
-      return;
-    }
+    if (abajo > arriba && rect.top >= abajo) return undefined;
     const st = scrollTop();
     const desfase = rect.top - arriba;
-    ancla = { el, desfase, y: desfase + st, i, st };
+    return { el, desfase, y: desfase + st, i, st };
   };
 
-  /** Cuánto encogió el contenido por encima del ancla desde que se tomó. */
-  const encogidoArriba = () => {
-    const caja = cajaActual();
-    if (!ancla || !caja || !ancla.el.isConnected) return Infinity;
-    const y = ancla.el.getBoundingClientRect().top - caja.getBoundingClientRect().top + scrollTop();
-    return Math.max(0, ancla.y - y);
+  /**
+   * Busca desde el último hijo que sirvió y camina hacia donde haga falta.
+   * Recorrer desde el principio es O(mensajes) por cambio de tamaño: con el
+   * hilo cerca del final, la conversación entera por cada token.
+   */
+  const tomarAncla = () => {
+    ancla = localizarVisible();
+  };
+
+  /** Devuelve el primer hijo visible y su `y` en espacio de contenido sin mutar el ancla. */
+  const medirReferencia = () => {
+    const v = localizarVisible();
+    return v ? { el: v.el, y: v.y } : undefined;
   };
 
   /**
@@ -121,5 +114,5 @@ export function crearAncla({ cajaActual, dentroActual, scrollTop, ponScrollTop, 
     ancla = undefined;
   };
 
-  return { tomarAncla, encogidoArriba, restaurarAncla, lectura, olvidarAncla };
+  return { tomarAncla, medirReferencia, restaurarAncla, lectura, olvidarAncla };
 }
