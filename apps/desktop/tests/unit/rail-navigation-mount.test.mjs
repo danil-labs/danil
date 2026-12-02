@@ -165,20 +165,23 @@ test("expanded left rail removes TitleBar, keeps exact hierarchy, and wires scro
     assert.equal(railBadge?.getAttribute("data-project-icon-id"), "rocket");
     assert.equal(railBadge?.getAttribute("data-project-color-hex"), "#10B981");
 
-    // Opening a Project opens the real Task chat: keeps Subtasks + Search lupa + Machine selector, hides Folder/Branch pickers.
-    const projectStrip = doc.querySelector("[data-project-context-strip]");
-    assert.ok(projectStrip, "Project chat renders Project context strip");
-    assert.match(projectStrip.querySelector("[data-project-chat-title]")?.textContent ?? "", /Core Platform/);
-    assert.ok(projectStrip.querySelector('[data-project-folder-pill="p1"]'), "shows attached folder pill");
+    // Opening a Project opens the real Task chat: shows machine / project in top TaskLocation bar (no ProjectContextStrip), keeps Subtasks + Search lupa + Machine selector, hides Folder/Branch pickers.
+    assert.equal(doc.querySelector("[data-project-context-strip]"), null, "removes secondary Project context strip completely");
+    assert.equal(doc.querySelector('[data-project-folder-pill="p1"]'), null, "removes attached folder pills bar");
+    const taskLocation = doc.querySelector("[data-task-location]");
+    assert.ok(taskLocation, "Project chat renders top TaskLocation breadcrumb");
+    assert.match(taskLocation.querySelector("[data-project-chat-title]")?.textContent ?? "", /Core Platform/);
+    assert.ok(taskLocation.querySelector("[data-task-location-workspace-project]"), "shows active workspace project in top bar");
+    assert.ok(taskLocation.querySelector("[data-project-badge]"), "shows ProjectIconBadge in top bar");
     assert.equal(doc.querySelector("[data-project-picker]"), null, "hides Folder & Base Branch selector inside Project chat");
     assert.ok(doc.querySelector("[data-project-machine-picker]"), "keeps Machine selector slot inside Project chat");
     assert.ok(doc.querySelector("[data-task-toolbar]"), "keeps top-right Subtasks + Search lupa toolbar intact");
 
-    // Quick Edit project updates name/icon live.
-    projectStrip.querySelector("[data-edit-workspace-project]")?.click();
+    // Quick Edit project updates name/icon live in both rail and top bar.
+    taskLocation.querySelector("[data-edit-workspace-project]")?.click();
     await sleep(80);
     const editModal = doc.querySelector("[data-new-workspace-project-dialog]");
-    assert.ok(editModal, "Edit Project modal opens from Project chat header");
+    assert.ok(editModal, "Edit Project modal opens from Project top breadcrumb");
     const editName = editModal.querySelector("[data-project-name-input]");
     editName.value = "Core Platform v2";
     editName.dispatchEvent(new app.w.Event("input", { bubbles: true }));
@@ -187,6 +190,7 @@ test("expanded left rail removes TitleBar, keeps exact hierarchy, and wires scro
     editModal.querySelector('button[type="submit"]')?.click();
     await sleep(100);
     assert.match(projects.textContent ?? "", /Core Platform v2/, "edited name updates in rail");
+    assert.match(doc.querySelector("[data-task-location] [data-project-chat-title]")?.textContent ?? "", /Core Platform v2/, "edited name updates in top bar");
     assert.equal(projects.querySelector("[data-project-badge]")?.getAttribute("data-project-icon-id"), "sparkles");
 
     // 6. Tareas section toggles collapse/expand and keeps filter + '+' Add Popover menu.

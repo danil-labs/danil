@@ -20,6 +20,7 @@ export function ProjectsSection(props: {
   projects: WorkspaceProjectItem[];
   selectedId: string | null;
   onSelect: (id: string) => void;
+  onNewTask?: (id: string) => void;
 }) {
   return (
     <Show
@@ -57,7 +58,7 @@ export function ProjectsSection(props: {
                 <SidebarCardAction
                   ariaLabel={item.name}
                   title={item.name}
-                  onClick={() => props.onSelect(item.id)}
+                  onClick={() => (props.onNewTask ?? props.onSelect)(item.id)}
                 >
                   <Plus size={14} aria-hidden="true" />
                 </SidebarCardAction>

@@ -110,6 +110,10 @@ export default function Sidebar(props: SidebarProps) {
     if (props.onSelectWorkspaceProject) props.onSelectWorkspaceProject(id);
     else setLocalSelectedProject((prev) => (prev === id ? null : id));
   };
+  const newTaskInWorkspaceProject = (id: string) => {
+    if (props.onNewTaskInWorkspaceProject) props.onNewTaskInWorkspaceProject(id);
+    else selectWorkspaceProject(id);
+  };
   const saveWorkspaceProject = (input: CreateWorkspaceProjectInput, editId?: string) => {
     if (editId) {
       if (props.onUpdateWorkspaceProject) {
@@ -304,6 +308,7 @@ export default function Sidebar(props: SidebarProps) {
                 workspaceProjects={workspaceProjects()}
                 selectedWorkspaceProject={selectedWorkspaceProject()}
                 onSelectWorkspaceProject={selectWorkspaceProject}
+                onNewTaskInWorkspaceProject={newTaskInWorkspaceProject}
                 onNewWorkspaceProject={() => setCreatingProject(true)}
                 filter={filtro}
                 projects={props.projects}

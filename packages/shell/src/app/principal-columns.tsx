@@ -92,6 +92,7 @@ export type ColumnasDePrincipalDeps = {
   workspaceProjects: Accessor<WorkspaceProject[]>;
   selectedWorkspaceProject: () => string | null;
   onSelectWorkspaceProject: (id: string) => void;
+  onNewTaskInWorkspaceProject: (id: string) => void;
   onCreateWorkspaceProject: (input: CreateWorkspaceProjectInput) => void | Promise<void>;
   onUpdateWorkspaceProject: (id: string, input: CreateWorkspaceProjectInput) => void | Promise<void>;
   editingWorkspaceProject: () => WorkspaceProject | null;
@@ -99,7 +100,7 @@ export type ColumnasDePrincipalDeps = {
 };
 
 export function createColumnasDePrincipal(deps: ColumnasDePrincipalDeps) {
-  const { activeView, Conversacion, abrirLlevarCarpeta, abrirProyecto, abrirSesion, abrirTraer, agent, agents, alta, arrastrando, arrastrarTarea, attention, borrarProyecto, buscando, clonEnCurso, consumo, deleteTask, editingWorkspaceProject, enCache, enLaMaquinaDelGrupo, etaparSesion, fijarSesion, hablandoCon, hablarConEncargado, loadingWorkspace, modelosParaAgentes, moverSesion, nuevaSesion, onCloseEditWorkspaceProject, onCreateWorkspaceProject, onSelectWorkspaceProject, onUpdateWorkspaceProject, openAgentProfile, permissions, project, projectList, proyectoAbierto, proyectosDelRiel, renombrarProyecto, renombrarSesion, selectedWorkspaceProject, sesiones, sesionesDelRiel, sessionId, setAlta, setAnadiendoCarpeta, setBuscando, setInicioDeCarpeta, setInput, setSettings, settings, sidebar, taskDrag, viewerDrawer, vivas, workspaceActivo, workspaceActual, workspaceProjects } = deps;
+  const { activeView, Conversacion, abrirLlevarCarpeta, abrirProyecto, abrirSesion, abrirTraer, agent, agents, alta, arrastrando, arrastrarTarea, attention, borrarProyecto, buscando, clonEnCurso, consumo, deleteTask, editingWorkspaceProject, enCache, enLaMaquinaDelGrupo, etaparSesion, fijarSesion, hablandoCon, hablarConEncargado, loadingWorkspace, modelosParaAgentes, moverSesion, nuevaSesion, onCloseEditWorkspaceProject, onCreateWorkspaceProject, onNewTaskInWorkspaceProject, onSelectWorkspaceProject, onUpdateWorkspaceProject, openAgentProfile, permissions, project, projectList, proyectoAbierto, proyectosDelRiel, renombrarProyecto, renombrarSesion, selectedWorkspaceProject, sesiones, sesionesDelRiel, sessionId, setAlta, setAnadiendoCarpeta, setBuscando, setInicioDeCarpeta, setInput, setSettings, settings, sidebar, taskDrag, viewerDrawer, vivas, workspaceActivo, workspaceActual, workspaceProjects } = deps;
   const ColumnasDePrincipal = () => (
       <Show
         when={!alta()}
@@ -280,6 +281,7 @@ export function createColumnasDePrincipal(deps: ColumnasDePrincipalDeps) {
               workspaceProjects={workspaceProjects()}
               selectedWorkspaceProject={selectedWorkspaceProject()}
               onSelectWorkspaceProject={onSelectWorkspaceProject}
+              onNewTaskInWorkspaceProject={onNewTaskInWorkspaceProject}
               onCreateWorkspaceProject={onCreateWorkspaceProject}
               onUpdateWorkspaceProject={onUpdateWorkspaceProject}
               editingWorkspaceProject={editingWorkspaceProject()}
