@@ -829,3 +829,39 @@ test("warm load with older turns before lastKnown and multiple rounds after it d
     assert.equal(f.store.messages().filter((row) => row.text === "live reply 3").length, 1);
   } finally { f.dispose(); }
 });
+
+test("workspace switches retain recently persisted idle threads in LRU and drop orphan live-only threads", () => {
+  const f = fixture();
+  try {
+    f.store.acceptSession("persisted-a", session([{ id: "u1", role: "user", text: "cached in A" }]), false, f.generation());
+    f.store.appendLive("orphan-live", [msg("ephemeral")]);
+    f.move("B");
+    assert.equal(f.store.rows()["persisted-a"], undefined);
+    f.store.acceptSession("persisted-b", session([{ id: "u2", role: "user", text: "cached in B" }]), false, f.generation());
+    f.move("A");
+    assert.deepEqual(f.store.rows()["persisted-a"]?.base.map((m) => m.text), ["cached in A"]);
+    assert.equal(f.store.rows()["orphan-live"], undefined);
+  } finally { f.dispose(); }
+});
+
+test("prefetch deduplicates in-flight reads and is invalidated on workspace switch", async () => {
+  let calls = 0;
+  const f = fixture(async <T>(_cmd, args) => {
+    calls++;
+    return session([{ id: "u1", role: "user", text: `loaded:${String(args?.id)}` }]) as T;
+  });
+  try {
+    f.store.prefetch("p", "t1");
+    f.store.prefetch("p", "t1");
+    assert.equal(calls, 1);
+    const loaded = await f.store.read("p", "t1");
+    assert.equal(calls, 1, "read reuses in-flight prefetch without issuing a second IPC");
+    assert.equal(loaded.turns[0].text, "loaded:t1");
+
+    f.store.prefetch("p", "t2");
+    assert.equal(calls, 2);
+    f.move("B");
+    await f.store.read("p", "t2");
+    assert.equal(calls, 3, "switching workspace invalidates prior prefetch entries");
+  } finally { f.dispose(); }
+});

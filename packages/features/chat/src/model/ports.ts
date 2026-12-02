@@ -53,7 +53,7 @@ export type ProjectsPort = {
   discardUnconfirmedCache: () => void;
   readyScope: Accessor<{ workspace: string | null; machine: string | null; revision: number } | null>;
   refresh: () => Promise<Project[]>;
-  workspaceChanged: (preserveCached?: boolean) => void;
+  workspaceChanged: (preserveCached?: boolean, cachedProjects?: Project[]) => void;
 };
 
 /** `features/workspace`: `createWorkspaceStore`. */

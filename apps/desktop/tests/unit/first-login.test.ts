@@ -290,6 +290,10 @@ test("the gate shows loading until the session is known, the login without one, 
   assert.deepEqual(gateView({ status: { state: "connected", email: "ana@danil.ai" }, done: true, signedInThisRun: false, linked: false }), { t: "open" });
   assert.deepEqual(gateView({ status: { state: "connected", email: "ana@danil.ai" }, done: false, signedInThisRun: false, linked: false }), { t: "continue", email: "ana@danil.ai" });
   assert.deepEqual(gateView({ status: { state: "connected", email: "ana@danil.ai" }, done: false, signedInThisRun: false, linked: true }), { t: "open" }, "ligado en esta ejecución, aunque quede algo para el siguiente arranque");
+  // Arranque optimista con shellCache y primer login completo: monta la app sin esperar el primer IPC y cae a sign_in si la sesión ya no existe.
+  assert.deepEqual(gateView({ status: undefined, done: true, signedInThisRun: false, linked: false, optimistic: true }), { t: "open" });
+  assert.deepEqual(gateView({ status: undefined, done: false, signedInThisRun: false, linked: false, optimistic: true }), { t: "loading" });
+  assert.deepEqual(gateView({ status: { state: "disconnected" }, done: true, signedInThisRun: false, linked: false, optimistic: true }), { t: "sign_in" });
 });
 
 test("the session is read through one source: desk_auth, which is the engine adapter once it announces person_session_v1", async () => {

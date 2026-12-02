@@ -49,6 +49,7 @@ export type SidebarProps = {
   collapsed: boolean;
   onToggle: () => void;
   onPick: (project: string, id: string) => void;
+  onPrefetch?: (project: string, id: string) => void;
   draggedTask?: string | null;
   dragFolder?: string | null;
   onDrag?: (project: string, row: SessionRow, event: PointerEvent) => void;
@@ -182,6 +183,7 @@ export function createFilas(
         props.onPick(carpetaDe(s), s);
         setDesplegado(false);
       }}
+      onPrefetch={props.onPrefetch ? (s) => props.onPrefetch?.(carpetaDe(s), s) : undefined}
       onDelete={(s, members) => props.onDelete(carpetaDe(s), s, members)}
       onEtapa={(s, etapa) => props.onEtapa(carpetaDe(s), s, etapa)}
       onRenombrar={(s, title) => props.onRenombrar(carpetaDe(s), s, title)}

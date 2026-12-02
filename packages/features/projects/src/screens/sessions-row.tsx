@@ -1,6 +1,6 @@
 import Pin from "lucide-solid/icons/pin";
 import TriangleAlert from "lucide-solid/icons/triangle-alert";
-import { createMemo, Show } from "solid-js";
+import { createMemo, onCleanup, Show } from "solid-js";
 import { arrastrar, fueArrastre, tareaEnVuelo } from "../../../../ui/src/lib/drag";
 import { enfocarYSeleccionar } from "../../../../ui/src/lib/focus";
 import { t } from "../../../../ui/src/lib/i18n";
@@ -130,6 +130,22 @@ export function createFila(props: SessionsProps, state: SessionsState, FilaDelRi
      * capa de acciones, con la etapa.
      */
     const Menu = createFilaMenu(f, props, state);
+    let prefetchTimer: ReturnType<typeof setTimeout> | undefined;
+    const cancelPrefetch = () => {
+      if (prefetchTimer !== undefined) {
+        clearTimeout(prefetchTimer);
+        prefetchTimer = undefined;
+      }
+    };
+    const schedulePrefetch = () => {
+      if (!props.onPrefetch || props.readOnly || f.s.id === props.current || esProvisional(f.s.id)) return;
+      cancelPrefetch();
+      prefetchTimer = setTimeout(() => {
+        prefetchTimer = undefined;
+        if (f.s.id !== props.current) props.onPrefetch?.(f.s.id);
+      }, 90);
+    };
+    onCleanup(cancelPrefetch);
 
     return (
       <ConTarjeta s={f.s}>
@@ -196,7 +212,12 @@ export function createFila(props: SessionsProps, state: SessionsState, FilaDelRi
           data-en-vuelo={(props.draggedTask ?? tareaEnVuelo()?.id) === f.s.id ? "true" : undefined}
           // El shell puede abrir la vista en un panel; el gesto de mover
           // entre carpetas conserva sus restricciones para tareas hijas.
+          onPointerEnter={(e) => {
+            if (e.pointerType !== "touch") schedulePrefetch();
+          }}
+          onPointerLeave={cancelPrefetch}
           onPointerDown={(e) => {
+            cancelPrefetch();
             if (props.readOnly || e.button !== 0) return;
             const en = e.target instanceof Element ? e.target : null;
             if (en?.closest("[data-session-actions]")) return;

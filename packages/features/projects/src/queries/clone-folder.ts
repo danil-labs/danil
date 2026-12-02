@@ -1,6 +1,7 @@
 import { ATTACHMENT_DOCUMENTS_FEATURE } from "../../../../engine-client/src/index.ts";
 import { createMemo, createSignal, onCleanup, type Accessor, type Setter } from "solid-js";
-import { callEngine } from "../../../../engine-client/src/client.ts";
+import { callEngine, hasMachineRoute } from "../../../../engine-client/src/client.ts";
+import { capabilities } from "../../../../host/src/platform.ts";
 import { sessionRefresh } from "../../../../session/src/sessionRefresh.ts";
 import { withRemoteLaunchers, type RemoteScope } from "../../../../ui/src/lib/tasks/remote.ts";
 import type { Machine } from "../model.ts";
@@ -106,10 +107,73 @@ export function createCloneFolder(deps: CloneFolderDeps) {
   }
 
   const [retryingFolders, setRetryingFolders] = createSignal(0);
+  // Antes de que `startAccountMachines` instale el router multi-máquina en escritorio,
+  // una oleada inicial de N carpetas puede leer el índice ligero local (`state_resource`)
+  // en 1 solo IPC en lugar de N llamadas `list_live_sessions`. Si el motor no anuncia
+  // `state_resource` o una pestaña abierta está archivada, cae sin ruido al camino habitual.
+  const COLD_INDEX_TTL_MS = 1_000;
+  let coldIndexSupported = true;
+  let coldIndexCache: { workspace: string; version: string | null; rows: SessionRow[]; at: number } | null = null;
+  let coldIndexInFlight: { workspace: string; promise: Promise<SessionRow[] | null> } | null = null;
+  const invalidateColdIndex = () => {
+    coldIndexCache = null;
+    coldIndexInFlight = null;
+  };
+  async function readColdLightTasks(workspace: string): Promise<SessionRow[] | null> {
+    if (!coldIndexSupported || !capabilities().nativeWindow || hasMachineRoute()) return null;
+    const now = Date.now();
+    if (coldIndexCache && coldIndexCache.workspace === workspace && now - coldIndexCache.at < COLD_INDEX_TTL_MS) {
+      return coldIndexCache.rows;
+    }
+    if (coldIndexInFlight && coldIndexInFlight.workspace === workspace) return coldIndexInFlight.promise;
+    const prevVersion = coldIndexCache?.workspace === workspace ? coldIndexCache.version : null;
+    const promise = callEngine<{ version?: unknown; not_modified?: unknown; data?: unknown }>(
+      "state_resource",
+      { workspace, resource: "tasks", version: prevVersion },
+    )
+      .then((answer) => {
+        if (answer?.not_modified === true && coldIndexCache?.workspace === workspace) {
+          coldIndexCache = { ...coldIndexCache, at: Date.now() };
+          return coldIndexCache.rows;
+        }
+        if (!Array.isArray(answer?.data)) return null;
+        const rows = answer.data as SessionRow[];
+        coldIndexCache = {
+          workspace,
+          version: typeof answer.version === "string" ? answer.version : null,
+          rows,
+          at: Date.now(),
+        };
+        return rows;
+      })
+      .catch(() => {
+        coldIndexSupported = false;
+        coldIndexCache = null;
+        return null;
+      })
+      .finally(() => {
+        if (coldIndexInFlight?.promise === promise) coldIndexInFlight = null;
+      });
+    coldIndexInFlight = { workspace, promise };
+    return promise;
+  }
   const sessionLists = sessionRefresh<SessionRow>({
     read: async (project) => {
       const open = sesionesAbiertas();
-      const rows = await callEngine<SessionRow[]>("list_live_sessions", { project, open });
+      const ws = workspaceActivo();
+      let rows: SessionRow[] | null = null;
+      if (ws && capabilities().nativeWindow && !hasMachineRoute()) {
+        const all = await readColdLightTasks(ws);
+        if (all) {
+          const allIds = new Set(all.map((r) => r.id));
+          if (open.every((id) => allIds.has(id))) {
+            rows = all.filter((r) => ((r as SessionRow & { folder?: string }).folder ?? "") === project);
+          }
+        }
+      }
+      if (rows === null) {
+        rows = await callEngine<SessionRow[]>("list_live_sessions", { project, open });
+      }
       // La pestaña que su máquina no confirmó no cuenta como pedida: no se cierra ni se pide en bucle.
       const sinConfirmar = new Set(unconfirmedOpen(rows));
       const confirmadas = open.filter((id) => !sinConfirmar.has(id));
@@ -126,6 +190,11 @@ export function createCloneFolder(deps: CloneFolderDeps) {
     // Junta las carpetas rápidas de una oleada inicial en un solo pintado sin bloquearse por una lenta.
     coalesce: 250,
   });
+  const baseReset = sessionLists.reset;
+  sessionLists.reset = () => {
+    invalidateColdIndex();
+    baseReset();
+  };
   onCleanup(() => sessionLists.reset());
   function refreshSessions(proyectos: string[]) {
     return sessionLists.refresh(proyectos);
@@ -146,6 +215,7 @@ export function createCloneFolder(deps: CloneFolderDeps) {
   }
   /** La relectura que pide un evento del servicio; la de un gesto de la persona va sin espera. */
   function refreshSessionsOnEvent(proyectos: string[]) {
+    invalidateColdIndex();
     return sessionLists.gathered(proyectos);
   }
   // Un hueco del stream o un motor nuevo se lleva los eventos `session` de en medio: se
