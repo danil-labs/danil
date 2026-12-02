@@ -3,12 +3,15 @@
  * marcarla. Lo puro está en `model/welcome-tour.ts`.
  */
 import { fetchIdentityMe, postWelcomeSeen } from "../../../../platform-client/src/identity";
+import { hasBusinessChannels, readPlanAccess } from "../../../../platform-client/src/organization-access";
 import {
   localWelcomeSeen,
   needsWelcomeSync,
   rememberWelcomeSeen,
   serverSeen,
   shouldShowWelcome,
+  tourAudience,
+  type TourAudience,
 } from "../model/welcome-tour";
 
 function storage(): Storage | null {
@@ -35,4 +38,10 @@ export async function readWelcome(): Promise<{ person: string; show: boolean } |
 export async function markWelcomeSeen(person: string): Promise<void> {
   rememberWelcomeSeen(storage(), person, new Date().toISOString());
   await postWelcomeSeen().catch(() => undefined);
+}
+
+/** El plan y el rol visibles de la organización activa, para elegir pasos y textos; sin dato, `personal`. */
+export async function readTourAudience(): Promise<TourAudience> {
+  const access = await readPlanAccess();
+  return tourAudience(access, hasBusinessChannels(access));
 }

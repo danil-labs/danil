@@ -70,7 +70,7 @@ export default function Sidebar(props: SidebarProps) {
   const [localProjects, setLocalProjects] = createSignal<WorkspaceProjectItem[]>([]);
   const [localSelectedProject, setLocalSelectedProject] = createSignal<string | null>(null);
   const apartarSemaforo = needsTrafficLightPadding(() => true, createFullscreen());
-  const visibleSections = createMemo(() => resolvedRailSections().filter((section) => section.visible));
+  const visibleSections = createMemo(() => resolvedRailSections().filter((section) => section.visible && !props.hiddenSections?.includes(section.id)));
   const noopSetDesplegado = ((value: boolean | ((prev: boolean) => boolean)) =>
     typeof value === "function" ? value(false) : value) as Setter<boolean>;
 
@@ -256,7 +256,7 @@ export default function Sidebar(props: SidebarProps) {
                 {props.workspaceName || t("shell.directory.unnamed")}
               </span>
               {props.sidebarExtra}
-              <RailOrganizerMenu />
+              <RailOrganizerMenu hidden={props.hiddenSections} />
               <BotonConAtajo
                 variant="ghost"
                 size="icon"

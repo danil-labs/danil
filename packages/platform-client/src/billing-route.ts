@@ -32,6 +32,17 @@ export function planWelcomeHref(organizationId: string, step: "name" | "workspac
   return `${billingPath()}?org=${encodeURIComponent(organizationId)}&welcome=${step}`;
 }
 
+/**
+ * «Reactivar plan» / «Reactivar Pro» del aviso junto al composer: `/billing` de esa organización, con Pro ya
+ * elegido cuando es Pro. Desk la abre en el navegador (`origin`) con `return=desk`, como `deskBillingUrl`.
+ */
+export function reactivateHref(org: string, plan?: "pro", origin?: string) {
+  const query = new URLSearchParams({ org });
+  if (plan) query.set("plan", plan);
+  if (origin) query.set("return", "desk");
+  return origin ? new URL(`/billing?${query}`, origin).href : `${billingPath()}?${query}`;
+}
+
 export function rememberBillingLogin() {
   const url = new URL(location.href);
   url.searchParams.delete("error");

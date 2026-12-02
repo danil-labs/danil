@@ -101,6 +101,8 @@ export type SidebarProps = {
   onSearch?: () => void;
   onAddWorkdir?: (mode: AddWorkdirMode) => void;
   inboxActive?: boolean;
+  /** Secciones del riel que este workspace no enseña por su plan (p. ej. Inventario y Campañas fuera de Business). */
+  hiddenSections?: readonly string[];
   inboxUnread?: number;
   onShowInbox?: () => void;
   inventoryActive?: boolean;

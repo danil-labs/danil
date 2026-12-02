@@ -19,6 +19,8 @@ Exporta desde `src/shell/index.ts`:
 
 - Disco de la máquina: `src/shell/storage-state.ts` deja el nivel en `features/machines/src/queries/storage-alerts.ts` con cada resumen; `src/shell/storage-notices.ts` decide dónde se dice. `warn`: el `Toast` de la pila (`src/shell/StorageNotice.tsx`), que se cierra. `critical` y `full`: el punto de «Máquinas» del riel (`src/shell/Storage.tsx`) y, por props al chat, la nota del compositor o la fase `no_space` de la tarea ([docs/API.md](../../docs/API.md) § «Disco de la máquina»).
 
+- Canales solo en Business y Enterprise (onboarding web de Mauricio, F5): `src/shell/business-channels.ts` (`createBusinessChannels`) lee el plan del workspace activo (`readPlanAccess`) y `src/app/principal-columns.tsx` oculta, fuera de Business (Team con edición Business) y Enterprise, las secciones `inventory` y `campaigns` del riel (`BUSINESS_RAIL_SECTIONS`, también fuera del organizador del riel) y las entradas Canales y Conectores del menú de Conexiones. Fail-closed: hasta que treasury responde no salen. El Inbox único queda para todos. Solo decide qué se pinta: la autorización la hace el servicio.
+
 ## Qué consume
 - Compone los componentes y pantallas de las features (`@danil/features/*`).
 - `@danil/platform-client`, `@danil/engine-client`, `@danil/ui`, `@danil/session`, `@danil/host`.

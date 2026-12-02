@@ -164,6 +164,7 @@ export function ConexionesMenu(props: {
             size="icon"
             class={cn("relative size-7 shrink-0 text-neutral-500", props.triggerClass)}
             aria-haspopup="menu"
+            data-mcp-trigger=""
             aria-label={t("shell.sidebar.mcp.trigger")}
             title={t("shell.sidebar.mcp.trigger")}
           >

@@ -11,6 +11,7 @@ import { FailureNote } from "../../../../ui/src/Failure";
 import { Pressable } from "../../../../ui/src/Pressable";
 import { MARCA_SIN_ELEGIR } from "../../../../ui/src/lib/surfaceMarks";
 import { FilaDeAdjuntos } from "./Attachments";
+import { PlanNotice } from "./PlanNotice";
 import VentanaDeContexto from "../components/ContextWindow";
 import ColaDeMensajes from "../components/MessageQueue";
 import SelectorDeModo from "../components/ModePicker";
@@ -178,6 +179,7 @@ export function createChatComposer(props: ChatProps, deps: ChatComposerDeps) {
   const Caja = () => (
     <div
       ref={deps.composerBox}
+      data-composer=""
       class={cn(
         "relative flex max-h-full min-h-0 w-full flex-col overflow-hidden",
         "max-w-[860px]",
@@ -196,6 +198,9 @@ export function createChatComposer(props: ChatProps, deps: ChatComposerDeps) {
           La pregunta es una decisión de producto; el permiso ejecuta algo y
           exige un acto separado, con el literal que Rust conserva. */}
       <PermisoDeLaCaja />
+
+      {/* El aviso de vencimiento según plan y rol: solo avisa, el envío no cambia. */}
+      <PlanNotice workspace={props.workspaceId} />
 
       <form
         class={cn(
