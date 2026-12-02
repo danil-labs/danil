@@ -13,7 +13,7 @@
  */
 
 export type ToolMarkId =
-  | "github" | "git" | "bitbucket" | "atlassian" | "notion" | "figma" | "excalidraw" | "mcp" | "drive" | "zotero" | "drawio" | "typst" | "libreoffice" | "cua" | "danil" | "supabase" | "slack" | "linear" | "sentry" | "vercel" | "docker" | "postgresql" | "playwright" | "stripe" | "cloudflare" | "googlecloud" | "aws" | "workos";
+  | "github" | "git" | "bitbucket" | "atlassian" | "notion" | "figma" | "excalidraw" | "mcp" | "drive" | "zotero" | "libreoffice" | "cua" | "danil" | "supabase" | "slack" | "linear" | "sentry" | "vercel" | "docker" | "postgresql" | "playwright" | "stripe" | "cloudflare" | "googlecloud" | "aws" | "workos";
 
 export type ToolMarkPath = { d: string; fill: string | null };
 
@@ -42,8 +42,6 @@ export const TOOL_LABELS: Record<ToolMarkId, string> = {
   mcp: "MCP",
   drive: "Google Drive",
   zotero: "Zotero",
-  drawio: "draw.io",
-  typst: "Typst",
   libreoffice: "LibreOffice",
   cua: "Computer Use",
   danil: "Danil",
@@ -79,8 +77,6 @@ const ALIASES: Record<ToolMarkId, readonly string[]> = {
   mcp: ["mcp"],
   drive: ["drive", "gdrive", "google-drive", "googledrive"],
   zotero: ["zotero"],
-  drawio: ["drawio", "draw-io", "diagrams", "diagrams.net"],
-  typst: ["typst"],
   libreoffice: ["libreoffice", "soffice"],
   cua: ["cua", "computer-use", "cua-driver"],
   danil: ["danil", "dn", "terminus", "seldon", "computers"],

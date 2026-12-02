@@ -24,14 +24,12 @@ async function describir(ruta: string) {
 }
 
 async function cargar(ruta: string): Promise<Extension | null> {
-  if (claveDe(ruta) === "typ") return (await import("./typstLanguage")).typst;
   const lenguaje = await describir(ruta);
   return lenguaje ? lenguaje.load() : null;
 }
 
 /** El nombre con el que el catálogo de CodeMirror llama al lenguaje del archivo, o `null` si no lo reconoce. */
 export async function nombreDeLenguaje(ruta: string): Promise<string | null> {
-  if (claveDe(ruta) === "typ") return "Typst";
   return (await describir(ruta))?.name ?? null;
 }
 

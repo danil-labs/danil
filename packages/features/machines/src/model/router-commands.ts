@@ -40,7 +40,7 @@ export const UNKNOWN = new Set(["command", "unsupported", "command_not_allowed"]
 export const REFUSED_WORKSPACE = new Set(["workspace_not_linked", "workspace_mismatch"]);
 
 /** Lo que abre un archivo en esta computadora: el de una tarea de otra máquina está allá. */
-export const FILES = /^(site_|typst_live_)|^(open_file_external|tree_open_external)$/;
+export const FILES = /^site_|^(open_file_external|tree_open_external)$/;
 
 /** Los demás códigos del relay, con la frase que la ventana ya conoce (los de `proxy.rs`). */
 export const SERVICE_KEYS: Record<string, string> = {

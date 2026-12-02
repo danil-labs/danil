@@ -25,7 +25,6 @@ type Read =
 const KIND_ICON: Record<FileKind, IconName> = {
   image: "image",
   pdf: "file",
-  typst: "file-text",
   markdown: "file-text",
   html: "code",
   table: "table",

@@ -1137,22 +1137,6 @@ export async function treeOfficePdf(host: Host, workspace: string, folder: strin
   return answer.value?.pdf ?? null;
 }
 
-/** Un diagnóstico de `tree_typst_export` (`environment/typst.rs`). */
-export type TypstDiagnostic = { severity: "error" | "warning"; path: string | null; line: number | null; column: number | null; message: string };
-
-/**
- * El PDF de un documento Typst: la máquina lo exporta a `dist/<principal>.pdf`
- * (`tree_typst_export`, como Exportar en la ventana) y se lee con `tree_show`.
- * `pdf` es `null` si no compiló; entonces vienen sus diagnósticos.
- */
-export async function treeTypstPdf(host: Host, workspace: string, folder: string, session: string, tree: string, path: string): Promise<{ pdf: string | null; diagnostics: TypstDiagnostic[]; tooBig: boolean }> {
-  const exported = (await host.call<{ pdf: string | null; diagnostics: TypstDiagnostic[] }>("tree_typst_export", workspace, { project: folder, session, tree, path, main: null })).value;
-  if (!exported) throw new HostError("operation_failed");
-  if (!exported.pdf) return { pdf: null, diagnostics: exported.diagnostics, tooBig: false };
-  const content = await treeFile(host, workspace, folder, session, tree, exported.pdf);
-  return { pdf: content.pdf ?? null, diagnostics: exported.diagnostics, tooBig: !content.pdf };
-}
-
 // --- Cuentas de IA ---------------------------------------------------------------
 
 /**

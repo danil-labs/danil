@@ -104,7 +104,7 @@ test("un conector de claude.ai lleva la marca de su servicio", () => {
 
 test("quitar el prefijo y los guiones bajos no cambia lo que ya resolvía", () => {
   // Cada alias, tal cual y con sufijo, sigue en su marca.
-  for (const [alias, id] of [["github", "github"], ["gh", "github"], ["google-drive", "drive"], ["jira", "atlassian"], ["figma-escritorio", "figma"], ["cua-driver", "cua"], ["postgres", "postgresql"], ["google-cloud", "googlecloud"], ["diagrams.net", "drawio"]] as const)
+  for (const [alias, id] of [["github", "github"], ["gh", "github"], ["google-drive", "drive"], ["jira", "atlassian"], ["figma-escritorio", "figma"], ["cua-driver", "cua"], ["postgres", "postgresql"], ["google-cloud", "googlecloud"]] as const)
     assert.equal(toolMarkId(alias), id, alias);
   assert.equal(toolMarkId("google_drive"), "drive");
   assert.equal(toolMarkId("my_server"), null);

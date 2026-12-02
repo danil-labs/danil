@@ -13,14 +13,6 @@ export function GoogleDriveMark(props: { size?: number }) {
   return <MarcaServicio id="drive" size={props.size} />;
 }
 
-function DrawioMark(props: { size?: number }) {
-  return <MarcaServicio id="drawio" size={props.size} />;
-}
-
-function TypstMark(props: { size?: number }) {
-  return <MarcaServicio id="typst" size={props.size} />;
-}
-
 function LibreOfficeMark(props: { size?: number }) {
   return <MarcaServicio id="libreoffice" size={props.size} />;
 }
@@ -80,8 +72,6 @@ function Baldosa(props: { server: string; size?: number }) {
 export function MarcaPlugin(props: { id: string; size?: number }) {
   return (
     <Switch>
-      <Match when={props.id === "drawio"}><DrawioMark size={props.size} /></Match>
-      <Match when={props.id === "typst"}><TypstMark size={props.size} /></Match>
       <Match when={props.id === "libreoffice"}><LibreOfficeMark size={props.size} /></Match>
       <Match when={props.id === "computer-use"}><CuaMark size={props.size} /></Match>
     </Switch>

@@ -10,7 +10,6 @@ import { type createChatEvents as T_createChatEvents } from "../../../features/c
 import { type ChatEvent, type PreguntaEvent, type SessionEvent } from "../../../features/chat/src/model/transcript";
 import { type Session } from "../../../features/chat/src/model/transcript.ts";
 import { avisarDeLosArboles } from "../../../features/code/src/queries/refresh";
-import { apagarVistasDe, hayVistasDe } from "../../../features/code/src/queries/typst";
 import { asleep } from "../../../features/machines/src/queries/lastAnswer";
 import { type createDeskStrip as T_createDeskStrip, type createWorkspaceSession as T_createWorkspaceSession } from "../../../features/projects/src";
 import { type SessionRow } from "../../../features/projects/src/screens/Sessions.tsx";
@@ -38,7 +37,6 @@ export type ServiceListenersDeps = {
   input: () => string;
   leerTarea: (project: string, id: string, before?: number | null | undefined) => Promise<Session>;
   loadResult: (id: string, session: Session, clear: boolean, generation: number) => void;
-  mandarTexto: (texto: string) => Promise<boolean>;
   project: Accessor<string>;
   projectCatalog: ReturnType<typeof T_createWorkspaceSession>["projectCatalog"];
   reconcileSoon: () => void;
@@ -65,7 +63,6 @@ export function createServiceListeners(deps: ServiceListenersDeps) {
   const abrirEnlace: ServiceListenersDeps["abrirEnlace"] = (...a: Parameters<ServiceListenersDeps["abrirEnlace"]>) => deps.abrirEnlace(...a);
   const abrirRuta: ServiceListenersDeps["abrirRuta"] = (...a: Parameters<ServiceListenersDeps["abrirRuta"]>) => deps.abrirRuta(...a);
   const abrirSesion: ServiceListenersDeps["abrirSesion"] = (...a: Parameters<ServiceListenersDeps["abrirSesion"]>) => deps.abrirSesion(...a);
-  const mandarTexto: ServiceListenersDeps["mandarTexto"] = (...a: Parameters<ServiceListenersDeps["mandarTexto"]>) => deps.mandarTexto(...a);
   onMount(() => {
     const chat = listen<ChatEvent>("chat", alEventoDeChat);
     onCleanup(() => void chat.then((f) => f()));
@@ -112,7 +109,7 @@ export function createServiceListeners(deps: ServiceListenersDeps) {
     });
     onCleanup(() => void agentsEv.then((f) => f()));
 
-    // Un plugin instalado o activado trae skills: sin esto `/typst` no se
+    // Un plugin instalado o activado trae skills: sin esto sus comandos no se
     // reconoce hasta el siguiente turno.
     const pluginsEv = listen("integrations-changed", () => composer.refreshCommands(agent()));
     onCleanup(() => void pluginsEv.then((f) => f()));
@@ -153,17 +150,6 @@ export function createServiceListeners(deps: ServiceListenersDeps) {
     };
     window.addEventListener("harness:open-file", localFileLink);
     onCleanup(() => window.removeEventListener("harness:open-file", localFileLink));
-    // «Que lo arregle el agente» en un documento Typst: sale como si la persona lo escribiera, en su tarea.
-    const pedirAlAgente = (e: Event) => {
-      const pedido = (e as CustomEvent<{ project: string; session: string; texto: string } | null>).detail;
-      if (!pedido?.texto || !pedido.session) return;
-      void (async () => {
-        if (sessionId() !== pedido.session) await abrirSesion(pedido.project, pedido.session);
-        if (sessionId() === pedido.session) await mandarTexto(pedido.texto);
-      })();
-    };
-    window.addEventListener("harness:pedir-al-agente", pedirAlAgente);
-    onCleanup(() => window.removeEventListener("harness:pedir-al-agente", pedirAlAgente));
     const taskLink = (e: Event) => {
       const target = (e as CustomEvent<InternalTaskLink>).detail;
       if (!target || target.workspace !== workspaceActivo()) {
@@ -284,9 +270,6 @@ export function createServiceListeners(deps: ServiceListenersDeps) {
       // La otra instancia escribió esa tarea: su árbol también pudo moverse.
       // Mismo motivo que en el cierre de turno.
       avisarDeLosArboles(session);
-      // Borrada desde el CLI con su vista de Typst abierta: su Tinymist no tiene ya árbol que servir.
-      if (hayVistasDe(session))
-        void leerTarea(project, session).catch(() => void apagarVistasDe(session));
       if (vivas().includes(session)) return;
       if (esDeLaAbierta(session)) {
         void leerTarea(project, session)

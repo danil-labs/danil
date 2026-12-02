@@ -16,10 +16,6 @@ export function setIntegrationEnabled<res = unknown>(args?: InvokeArgs, options?
   return callEngine<res>("set_integration_enabled", args, options);
 }
 
-export function typstLiveStop<res = unknown>(args?: InvokeArgs, options?: InvokeOptions): Promise<res> {
-  return callEngine<res>("typst_live_stop", args, options);
-}
-
 export function uninstallIntegration<res = unknown>(args?: InvokeArgs, options?: InvokeOptions): Promise<res> {
   return callEngine<res>("uninstall_integration", args, options);
 }

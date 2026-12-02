@@ -28,7 +28,7 @@ export function createLecturaDelVisor(props: VisorProps, deps: EstadoDelVisor & 
   const {
     previa, contenido, setContenido, diff, setDiff, setLeyendo, setComparando, setFallo, borrador,
     setBorrador, guardando, setGuardando, desincronizado, setDesincronizado, setBorrado, setFalloAfuera,
-    setHayCambios, editable, sucio, guardaSolo, ladoCodigo, mostrarCambios,
+    setHayCambios, editable, sucio, ladoCodigo, mostrarCambios,
   } = deps;
   /** Cuenta los guardados: una relectura que se cruzó con uno no pisa el editor con lo de antes. */
   let escrituras = 0;
@@ -291,8 +291,7 @@ export function createLecturaDelVisor(props: VisorProps, deps: EstadoDelVisor & 
     if (traer) void refrescar();
   }
 
-  /** Con el plugin, el archivo se guarda solo en la copia: Guardar y Descartar sobran salvo ante un cambio ajeno. */
-  const conGuardadoManual = () => sucio() && (!guardaSolo() || !editable() || desincronizado());
+  const conGuardadoManual = () => sucio();
   return {
     guardar, conDescarga, canOpenExternal, bajando, bajar, openExternal, conEditor, leerParte, pedirOffice,
     descartar, conGuardadoManual, avance, archivoDelArbol,

@@ -126,7 +126,11 @@ const SIN_INTERFAZ = {
   local_downloads: "modelos locales retirados: el motor lo conserva en el contrato y contesta chat.failure.local_models_removed",
   remove_local_model: "modelos locales retirados: el motor lo conserva en el contrato y contesta chat.failure.local_models_removed",
   set_active_local_model: "modelos locales retirados: el motor lo conserva en el contrato y contesta chat.failure.local_models_removed",
-  tree_typst_target: "lo pide typst_live::typst_live_open desde el Rust de la ventana: el webview nunca da la ruta de arranque",
+  // draw.io y Typst salieron de la ventana y del teléfono; sus comandos siguen en el contrato congelado del motor.
+  ...Object.fromEntries([
+    "read_drawio_asset", "tree_typst_export", "tree_typst_target",
+    "typst_live_open", "typst_live_change", "typst_live_close_doc", "typst_live_reveal", "typst_live_stop",
+  ].map(command => [command, "draw.io y Typst se retiraron de la ventana y del teléfono; el comando queda en el contrato congelado del motor"])),
   danil_client_token: "lo pide proxy::account_relay_token desde el Rust de la ventana: la credencial de máquina no sale del motor",
   import_chat_background_data: "lo usaba «Usar este workspace aquí», ya borrado; el fondo llegará desde la cuenta de Danil en la fase 2 (docs/account-workspace.md)",
   remove_provider: "sin forma confiable de saber qué instaló Terminus, se quitó el botón",
