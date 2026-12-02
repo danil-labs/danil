@@ -1,6 +1,7 @@
 import type { SessionRailGroup } from "./session-groups.ts";
 import { isPaidPlanKey } from "../../../host/src/platform.ts";
 import { type PickerDestination, pickerDestination } from "../../../session/src/workspace-picker.ts";
+import type { WebRailCatalogSnapshot } from "../../../session/src/web-rail-catalog.ts";
 
 /** Los workspaces de un grupo que tienen cuadro en el riel: los agregados y el abierto. */
 export function railTileWorkspaces<W extends { id: string }>(group: { available: readonly W[] | null; added: ReadonlySet<string> | null }, open: string | null): readonly W[] {
@@ -30,14 +31,39 @@ export function sessionStartTarget(list: readonly { id: string }[], open: string
   return first?.id ?? list.find((w) => !ids.has(w.id) && !hidden.has(w.id))?.id ?? null;
 }
 
+const isConfirmedFreePlan = (plan: string | null | undefined): boolean => {
+  const key = (plan ?? "").trim().toLowerCase();
+  return key === "free" && !isPaidPlanKey(key);
+};
+
 /**
- * La web de una cuenta solo Free y sin ningún workspace (ni el personal en una computadora): no hay dónde crear
- * uno aquí (Free corre en Danil Desk, sin VM). Solo con todas las familias ya leídas; un error o una sesión
- * vencida no cuenta como vacío.
+ * La web de una cuenta solo Free sin workspaces: exige catálogo 200 completo y todas las familias leídas.
+ * Cualquier organización pendiente de admitir, de pago, con plan desconocido, unavailable o con workspaces devuelve false.
  */
-export function freeWithoutWorkspaces(groups: readonly Pick<SessionRailGroup, "plan" | "free" | "available" | "settled" | "empty_reason">[] | null | undefined): boolean {
+export function freeWithoutWorkspaces(
+  groups: readonly Pick<SessionRailGroup, "plan" | "free" | "available" | "settled" | "empty_reason">[] | null | undefined,
+  catalog: WebRailCatalogSnapshot | null | undefined,
+): boolean {
   if (!groups?.length) return false;
-  return groups.every((g) => g.settled === true && g.plan === "free" && !g.free && (g.available?.length ?? 0) === 0 && (!g.empty_reason || g.empty_reason === "no_workspace_access"));
+  if (!catalog || catalog.status !== "ok" || !catalog.organizations.length) return false;
+  const groupsAllFreeEmpty = groups.every(
+    (g) =>
+      g.settled === true &&
+      isConfirmedFreePlan(g.plan) &&
+      !g.free &&
+      Array.isArray(g.available) &&
+      g.available.length === 0 &&
+      (!g.empty_reason || g.empty_reason === "no_workspace_access"),
+  );
+  if (!groupsAllFreeEmpty) return false;
+  return catalog.organizations.every(
+    (org) =>
+      !org.admission_required &&
+      Boolean(org.context_id) &&
+      isConfirmedFreePlan(org.plan) &&
+      org.catalog_state === "empty" &&
+      org.workspace_count === 0,
+  );
 }
 
 type DestinationGroup = Pick<SessionRailGroup, "plan" | "role" | "status" | "available" | "added" | "empty_reason" | "free">;
