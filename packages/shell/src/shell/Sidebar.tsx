@@ -281,14 +281,17 @@ export default function Sidebar(props: SidebarProps) {
                     <SidebarMenuButton
                       data-sidebar-new-task=""
                       selectionMark={false}
-                      class={cn(RAIL_PRIMARY_BUTTON_CLASS, "min-w-0 flex-1 bg-surface-muted hover:bg-neutral-200")}
+                      class={cn(RAIL_PRIMARY_BUTTON_CLASS, "group/new-task min-w-0 flex-1 bg-surface-muted hover:bg-neutral-200")}
                       aria-keyshortcuts={ariaDeAtajo("newTask")}
                       aria-label={t("shell.sidebar.new_task")}
                       onClick={nuevaTarea}
                     >
                       <SquarePen size={16} aria-hidden="true" />
-                      <span>{t("shell.sidebar.new_task")}</span>
-                      <TeclaDeAtajo accion="newTask" />
+                      <span class="truncate">{t("shell.sidebar.new_task")}</span>
+                      <TeclaDeAtajo
+                        accion="newTask"
+                        class="border-border/70 text-[11px] text-neutral-500 opacity-0 transition-opacity duration-150 group-hover/new-task:opacity-100 group-focus-visible/new-task:opacity-100"
+                      />
                     </SidebarMenuButton>
                   </SidebarMenuItem>
                 </SidebarMenu>
