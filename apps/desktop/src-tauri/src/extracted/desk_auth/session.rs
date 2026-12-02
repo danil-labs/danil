@@ -284,6 +284,15 @@ pub(crate) fn allowed(method: &str, path: &str) -> bool {
             opaque_id(provider)
         }
         ("POST", ["", "v1", "machines", id, "start" | "tickets"]) => opaque_id(id),
+        // Túneles de puertos de la máquina (`port_tunnel_v1`): registrar en el relay, cerrar y el
+        // ticket de un solo uso para abrirlo en el navegador. Nada de listar ni de otros métodos.
+        ("POST", ["", "v1", "machines", id, "tunnels"]) => opaque_id(id),
+        ("DELETE", ["", "v1", "machines", id, "tunnels", tunnel]) => {
+            opaque_id(id) && opaque_id(tunnel)
+        }
+        ("POST", ["", "v1", "machines", id, "tunnels", tunnel, "ticket"]) => {
+            opaque_id(id) && opaque_id(tunnel)
+        }
         ("GET", ["", "v1", "operations", id]) => opaque_id(id),
         ("PUT" | "DELETE", ["", "v1", "workspaces", "preferences", "added", id]) => opaque_id(id),
         ("GET" | "POST", ["", "v1", "workspaces", id, "spaces"]) => opaque_id(id),
