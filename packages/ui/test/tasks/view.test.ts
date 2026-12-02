@@ -187,3 +187,24 @@ test("una vista guardada sin orden, o con uno que no existe, vuelve al de por de
   assert.equal(sanitizeSidebarView({ group: "none", sort: "nope" }).sort, "created");
   assert.equal(sanitizeSidebarView({ group: "none", sort: "status" }).sort, "status");
 });
+
+test("el grupo Chat (clave vacía) se rotula «Chat», sobrevive al filtro guardado y filtra tareas sin carpeta", () => {
+  const emptyChat = { kind: "folder" as const, key: "", tasks: [] };
+  assert.equal(groupLabel("es", emptyChat, names), "Chat");
+  assert.equal(groupLabel("en", emptyChat, names), "Chat");
+
+  const saved = sanitizeSidebarView({ folders: ["", "terminus", "", 42], group: "folder" });
+  assert.deepEqual(saved.folders, ["", "terminus"]);
+  assert.equal(scopeLabel("es", { ...DEFAULT_SIDEBAR_VIEW, folders: [""] }, names), "Chat · por carpeta");
+  assert.equal(scopeLabel("en", { ...DEFAULT_SIDEBAR_VIEW, folders: ["terminus", ""] }, names), "Terminus, Chat · by folder");
+
+  const tasks = [
+    task("p1", null, { folder: "terminus" }),
+    task("c1", null, { folder: "" }),
+    task("c2", null, { folder: null, machine: "vm-1" }),
+  ];
+  const onlyChat = applySidebarView(tasks, sanitizeSidebarView({ folders: [""], group: "folder" }), ctx);
+  assert.deepEqual(onlyChat.map((g) => [g.kind, g.key, g.machine, g.tasks.map((t) => t.id)]), [
+    ["folder", "", undefined, ["c1", "c2"]],
+  ]);
+});

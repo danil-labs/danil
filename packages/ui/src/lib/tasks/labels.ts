@@ -48,7 +48,8 @@ export function sortLabel(lang: Lang, sort: SidebarSort): string {
 
 /** La línea que dice qué se enseña. */
 export function scopeLabel(lang: Lang, view: SidebarView, folderName: (id: string) => string): string {
-  const parts = [view.folders.length ? view.folders.map(folderName).join(", ") : word(lang, "shell.sidebar.view.all_folders")];
+  const labelOf = (id: string) => (id ? folderName(id) : word(lang, "shell.sidebar.view.no_folder"));
+  const parts = [view.folders.length ? view.folders.map(labelOf).join(", ") : word(lang, "shell.sidebar.view.all_folders")];
   if (view.agent) parts.push(view.agent);
   switch (view.group) {
     case "folder": parts.push(word(lang, "shell.sidebar.view.scope_by_folder")); break;

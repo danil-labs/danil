@@ -104,7 +104,11 @@ export function createTareasDelRiel(props: SidebarProps) {
     const vacias = props.projects
       .filter((p) => p.id in props.sessions && (cuentas().get(p.id) ?? 0) === 0)
       .map((p): SidebarGroup<SessionRow> => ({ kind: "folder", key: p.id, tasks: [] }));
-    return [...todosLosGrupos, ...vacias].map((g, i) => ({ g, i })).sort((a, b) => orden(a.g) - orden(b.g) || a.i - b.i).map(({ g }) => g);
+    const chatVacio: SidebarGroup<SessionRow>[] =
+      "" in props.sessions && (cuentas().get("") ?? 0) === 0
+        ? [{ kind: "folder", key: "", tasks: [] }]
+        : [];
+    return [...todosLosGrupos, ...vacias, ...chatVacio].map((g, i) => ({ g, i })).sort((a, b) => orden(a.g) - orden(b.g) || a.i - b.i).map(({ g }) => g);
   });
   const hayCarpetasVacias = () => grupos().some((g) => g.kind === "folder" && g.key && g.tasks.length === 0);
 

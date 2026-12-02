@@ -65,8 +65,8 @@ test("31 projects with tasks only in «Danil App»: it is among the 8 rows, the 
     assert.ok(await until(() => more()), "«Más proyectos…» is offered");
 
     const closed = rows();
-    assert.equal(closed.length, 1 + 8 + 1, `«Sin proyecto», 8 projects and «Más proyectos…»: ${closed.join(" | ")}`);
-    assert.equal(closed[0], "Sin proyecto");
+    assert.equal(closed.length, 1 + 8 + 1, `«Chat», 8 projects and «Más proyectos…»: ${closed.join(" | ")}`);
+    assert.equal(closed[0], "Chat");
     assert.match(closed[1], /^Danil App/);
     assert.equal(closed.at(-1), "Más proyectos… (23)");
 

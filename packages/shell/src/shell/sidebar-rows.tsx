@@ -1,6 +1,5 @@
 import { groupCardOptions, providerMark } from "../../../ui/src/lib/tasks/index.ts";
 import ChevronRight from "lucide-solid/icons/chevron-right";
-import Plus from "lucide-solid/icons/plus";
 import TriangleAlert from "lucide-solid/icons/triangle-alert";
 import { createMemo, type JSX, type Setter, Show } from "solid-js";
 import { destinoEnVuelo } from "../../../ui/src/lib/drag";
@@ -15,6 +14,7 @@ import type { CreateFreeRouterConsent } from "../../../ui/src/lib/freeRouterCons
 import Sessions, { type SessionRow } from "../../../features/projects/src/screens/Sessions";
 import type { Etapa } from "../../../features/projects/src/screens/TaskStage";
 import { groupKey, groupLabel, type SidebarGroup } from "../../../ui/src/lib/sidebarView";
+import ChatGroupHeader from "./ChatGroupHeader";
 import type { TareasDelRiel } from "./sidebar-groups";
 import type { AddWorkdirMode } from "../../../ui/src/lib/workdirKind";
 import type { CreateWorkspaceProjectInput, WorkspaceProjectItem } from "./ProjectsSection";
@@ -29,6 +29,11 @@ export type { SessionRow };
  * la mano. Solo agrupando por carpeta hay cabeceras que reciben tareas.
  */
 const RECIBE_LA_TAREA = ["ring-2", "ring-primary"];
+
+/** Clave de plegado en `historial.cerrados`: no vacía para «Chat» y compatible con ids previos. */
+const CHAT_COLLAPSE_KEY = "folder:";
+const collapseKey = (key: string, machine?: string) =>
+  key === "" ? CHAT_COLLAPSE_KEY : machine ? `${key}@${machine}` : key;
 
 export type SidebarProps = {
   projects: Project[];
@@ -185,7 +190,8 @@ export function createFilas(
       onMove={(s, to) => {
         // El grupo de destino se abre: una tarea que se mueve a una carpeta
         // plegada desaparece de la pantalla, y eso se lee como que se borró.
-        setCerrados(cerrados().filter((x) => x !== to));
+        const destino = collapseKey(to);
+        setCerrados(cerrados().filter((x) => x !== destino));
         props.onMove(carpetaDe(s), s, to);
       }}
     />
@@ -253,17 +259,16 @@ export function createFilas(
 
   const Grupo = (p: { grupo: SidebarGroup<SessionRow> }) => {
     const g = () => p.grupo;
-    const plegado = () => g().kind === "folder"
-      ? (g().machine ? `${g().key}@${g().machine}` : g().key)
-      : groupKey(g());
+    const plegado = () => g().kind === "folder" ? collapseKey(g().key, g().machine) : groupKey(g());
     const titulo = () => groupLabel(g(), (id) => nombreDe(id) ?? id, nombreDeMaquina, riel.agentName);
     const proyecto = () => g().kind === "folder" ? props.projects.find((x) => x.id === g().key) : undefined;
-    const plegable = () => g().kind === "folder" ? Boolean(proyecto()) : g().kind !== "section";
+    const esChat = () => g().kind === "folder" && g().key === "";
+    const plegable = () => g().kind === "folder" ? (Boolean(proyecto()) || esChat()) : g().kind !== "section";
     const abierto = () => !plegable() || !cerrados().includes(plegado());
     const necesita = () => g().kind === "status" && ["approving", "asked", "failed"].includes(g().key);
     const marcaProveedor = () => g().kind === "provider" && g().key ? providerMark(g().key) : null;
     return (
-      <Show when={g().tasks.length > 0 || proyecto()}>
+      <Show when={g().tasks.length > 0 || proyecto() || esChat()}>
         <section
           class="motion-safe:animate-fade-in"
           data-sidebar-section={g().kind === "section" ? g().key : undefined}
@@ -274,60 +279,63 @@ export function createFilas(
           <Show
             when={proyecto()}
             fallback={
-              <Show when={g().kind !== "section"}>
-                <div
-                  data-destino={g().kind === "folder" ? "" : undefined}
-                  class={cn("rounded-sm", g().kind === "folder" && (props.dragFolder ?? destinoEnVuelo()) === "" && RECIBE_LA_TAREA)}
-                >
-                  <Show
-                    when={plegable()}
-                    fallback={
-                      <Rotulo
-                        tono={necesita() ? "need" : undefined}
-                        accion={g().kind === "folder" && !g().key ? (
-                          <Pressable
-                            class="mr-1 grid size-6 shrink-0 place-items-center rounded-sm text-neutral-500 opacity-0 outline-none hover:bg-surface-muted hover:text-neutral-950 focus-visible:opacity-100 focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary group-hover:opacity-100 group-focus-within:opacity-100"
-                            data-loose-task=""
-                            aria-label={t("shell.sidebar.new_loose_task")}
-                            title={t("shell.sidebar.new_loose_task")}
-                            onClick={() => { props.onNuevaTareaEn(""); setDesplegado(false); }}
-                          >
-                            <Plus size={16} aria-hidden="true" />
-                          </Pressable>
-                        ) : undefined}
-                      >
-                        <span class="min-w-0 truncate">{titulo()}</span>
-                      </Rotulo>
-                    }
-                  >
-                    <Pressable
-                      class={cn(
-                        "group flex h-7 w-full min-w-0 items-center gap-1.5 rounded-sm px-2 pt-1 text-left text-caption font-medium outline-none hover:bg-surface-muted focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary",
-                        necesita() ? "text-warning" : "text-neutral-500",
-                      )}
-                      aria-expanded={abierto()}
-                      aria-label={
-                        abierto()
-                          ? t("shell.sidebar.collapse_group", { name: titulo() })
-                          : t("shell.sidebar.expand_group", { name: titulo() })
-                      }
-                      onClick={() => alternarGrupo(plegado())}
+              <Show
+                when={esChat()}
+                fallback={
+                  <Show when={g().kind !== "section"}>
+                    <div
+                      data-destino={g().kind === "folder" ? "" : undefined}
+                      class={cn("rounded-sm", g().kind === "folder" && (props.dragFolder ?? destinoEnVuelo()) === "" && RECIBE_LA_TAREA)}
                     >
-                      <ChevronRight
-                        size={12}
-                        aria-hidden="true"
-                        class={cn("shrink-0 transition-transform", abierto() && "rotate-90")}
-                      />
-                      <Show when={g().kind === "agent" && g().key}>
-                        <AgentAvatar name={g().key} icon={riel.iconOf?.(g().key)} status="asleep" size={14} />
+                      <Show
+                        when={plegable()}
+                        fallback={
+                          <Rotulo tono={necesita() ? "need" : undefined}>
+                            <span class="min-w-0 truncate">{titulo()}</span>
+                          </Rotulo>
+                        }
+                      >
+                        <Pressable
+                          class={cn(
+                            "group flex h-7 w-full min-w-0 items-center gap-1.5 rounded-sm px-2 pt-1 text-left text-caption font-medium outline-none hover:bg-surface-muted focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary",
+                            necesita() ? "text-warning" : "text-neutral-500",
+                          )}
+                          aria-expanded={abierto()}
+                          aria-label={
+                            abierto()
+                              ? t("shell.sidebar.collapse_group", { name: titulo() })
+                              : t("shell.sidebar.expand_group", { name: titulo() })
+                          }
+                          onClick={() => alternarGrupo(plegado())}
+                        >
+                          <ChevronRight
+                            size={12}
+                            aria-hidden="true"
+                            class={cn("shrink-0 transition-transform", abierto() && "rotate-90")}
+                          />
+                          <Show when={g().kind === "agent" && g().key}>
+                            <AgentAvatar name={g().key} icon={riel.iconOf?.(g().key)} status="asleep" size={14} />
+                          </Show>
+                          <Show when={marcaProveedor()}>
+                            {(marca) => <MarcaAgente id={marca()} size={13} />}
+                          </Show>
+                          <span class="min-w-0 truncate">{titulo()}</span>
+                        </Pressable>
                       </Show>
-                      <Show when={marcaProveedor()}>
-                        {(marca) => <MarcaAgente id={marca()} size={13} />}
-                      </Show>
-                      <span class="min-w-0 truncate">{titulo()}</span>
-                    </Pressable>
+                    </div>
                   </Show>
-                </div>
+                }
+              >
+                <ChatGroupHeader
+                  dragFolder={props.dragFolder}
+                  rotulo={titulo()}
+                  abierto={abierto()}
+                  tareas={g().tasks}
+                  vivas={props.vivas}
+                  aprobando={props.aprobando}
+                  onToggle={() => alternarGrupo(plegado())}
+                  onNuevaTarea={() => { props.onNuevaTareaEn(""); setDesplegado(false); }}
+                />
               </Show>
             }
           >
