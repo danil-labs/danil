@@ -67,6 +67,22 @@ export function pinnedCloudflareAccountLabel(
   return cloudflareAccountLabel(match, fallback);
 }
 
+/** Detecta si el estado de Cloudflare cacheado en el motor quedó atrás respecto a la conexión OAuth activa. */
+export function isCloudflareEngineCacheStale(
+  connectedSinceIso: string | null | undefined,
+  engineStatus: { connected: boolean; source: "pipes" | "api_key" | null; connected_at?: number | null } | null,
+): boolean {
+  if (!connectedSinceIso || !engineStatus) return false;
+  const expectedMs = Date.parse(connectedSinceIso);
+  if (!Number.isFinite(expectedMs)) return false;
+  if (!engineStatus.connected) return true;
+  if (engineStatus.source !== "pipes") return false;
+  if (typeof engineStatus.connected_at !== "number" || !Number.isFinite(engineStatus.connected_at)) {
+    return false;
+  }
+  return expectedMs > engineStatus.connected_at + 1_000;
+}
+
 export type ConnectedMenuConnector = {
   id: ActiveConnectorId;
   state: "connected" | "needs_reconnect";

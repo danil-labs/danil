@@ -2,7 +2,7 @@
  * Cuenta de Cloudflare fijada en el motor para el workspace actual.
  * Solo se renderiza si el motor conectado expone `cloudflare_account_status`.
  */
-import { createSignal, For, onMount, Show } from "solid-js";
+import { createEffect, createSignal, For, on, Show } from "solid-js";
 import { Badge } from "../../../../ui/src/Badge";
 import { Button } from "../../../../ui/src/Button";
 import { detalleDe, type Failure, FailureNote } from "../../../../ui/src/Failure";
@@ -11,33 +11,48 @@ import { Select } from "../../../../ui/src/Select";
 import { t } from "../../../../ui/src/lib/i18n";
 import {
   cloudflareAccountOptions,
+  isCloudflareEngineCacheStale,
   isValidCloudflareAccountId,
   pinnedCloudflareAccountLabel,
 } from "../model/connectors";
 import {
   type CloudflareEngineStatus,
+  invalidateCloudflareEngineAccount,
   readCloudflareEngineStatus,
   selectCloudflareEngineAccount,
 } from "../queries/cloudflare";
 
-export function CloudflareWorkspaceAccount() {
+export function CloudflareWorkspaceAccount(props: { connectedSince?: string | null; syncVersion?: number }) {
   const [status, setStatus] = createSignal<CloudflareEngineStatus | null>(null);
   const [value, setValue] = createSignal("");
   const [editing, setEditing] = createSignal(false);
   const [saving, setSaving] = createSignal(false);
   const [failure, setFailure] = createSignal<Failure | null>(null);
+  let generation = 0;
 
-  async function load() {
-    const next = await readCloudflareEngineStatus();
+  async function load(allowStaleRefresh = true) {
+    const mine = ++generation;
+    let next = await readCloudflareEngineStatus();
+    if (mine !== generation) return;
+    if (allowStaleRefresh && isCloudflareEngineCacheStale(props.connectedSince, next)) {
+      await invalidateCloudflareEngineAccount();
+      next = await readCloudflareEngineStatus();
+      if (mine !== generation) return;
+    }
     setStatus(next);
     if (!next) return;
     setValue(next.account_id ?? next.accounts?.[0]?.id ?? "");
     if (next.account_id) setEditing(false);
   }
 
-  onMount(() => {
-    void load();
-  });
+  createEffect(
+    on(
+      () => props.syncVersion ?? 0,
+      () => {
+        void load();
+      },
+    ),
+  );
 
   async function save(e: Event) {
     e.preventDefault();
@@ -47,7 +62,7 @@ export function CloudflareWorkspaceAccount() {
     setFailure(null);
     try {
       await selectCloudflareEngineAccount(id);
-      await load();
+      await load(false);
       setEditing(false);
     } catch (err) {
       setFailure({
