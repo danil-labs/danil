@@ -33,7 +33,7 @@ export function OrganizationRailLayout(props: { groups: readonly SessionRailGrou
     window.addEventListener("resize", measure); measure();
     onCleanup(() => { resize.disconnect(); children.disconnect(); window.removeEventListener("resize", measure); });
   });
-  return <div ref={root} class="flex w-full flex-col" data-organization-rail="">
-    <KeyedList each={groups()} by={(org) => org.id}>{(org) => { const stacked = createMemo(() => collapsed().has(org().id)); const contents = untrack(() => props.render(org, stacked)); return <div role="group" data-rail-organization={org().id} aria-label={`${org().name}${org().pinned ? t("shell.rail.pinned_suffix") : ""}`} class="flex w-full flex-col items-center gap-1" classList={{ "mt-3": groups()[0]?.id !== org().id }}>{contents}</div>; }}</KeyedList>
+  return <div ref={root} class="flex w-full flex-col" classList={{ hidden: groups().length === 0 }} data-organization-rail="">
+    <KeyedList each={groups()} by={(org) => org.id}>{(org) => { const stacked = createMemo(() => collapsed().has(org().id)); const contents = untrack(() => props.render(org, stacked)); return <div role="group" data-rail-organization={org().id} aria-label={`${org().name}${org().pinned ? t("shell.rail.pinned_suffix") : ""}`} class="flex w-full flex-col items-center gap-2" classList={{ "mt-3": groups()[0]?.id !== org().id }}>{contents}</div>; }}</KeyedList>
   </div>;
 }

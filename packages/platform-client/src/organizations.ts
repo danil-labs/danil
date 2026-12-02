@@ -95,6 +95,10 @@ export function createOrganizationSelection(source: OrganizationSource, options:
   let attempt = 0;
   let cancel: (() => void) | null = null;
   let pending: { id: string; key: string } | null = null;
+  // `identity.organizations` no se retira: confirmada una vez, las recargas no vuelven a pedir `capabilities`.
+  let capabilitiesConfirmed = false;
+  /** El `select` en curso: otro llega después, no se pierde (el retorno de un pago mientras se elige la única). */
+  let inflight: Promise<void> | null = null;
   const listeners = new Set<() => void>();
   const emit = () => listeners.forEach((l) => l());
   const set = (next: OrganizationState) => {
@@ -114,10 +118,13 @@ export function createOrganizationSelection(source: OrganizationSource, options:
 
   async function load(): Promise<void> {
     try {
-      if (source.capabilities && !announcesOrganizations(await source.capabilities())) {
-        set({ kind: "hidden" });
-        retryLater();
-        return;
+      if (!capabilitiesConfirmed && source.capabilities) {
+        if (!announcesOrganizations(await source.capabilities())) {
+          set({ kind: "hidden" });
+          retryLater();
+          return;
+        }
+        capabilitiesConfirmed = true;
       }
       const body = record(await source.list());
       const items = (Array.isArray(body?.items) ? body.items : []).map(organizationOf).filter((o): o is Organization => o !== null);
@@ -142,6 +149,14 @@ export function createOrganizationSelection(source: OrganizationSource, options:
   }
 
   async function choose(id: string): Promise<void> {
+    while (inflight) await inflight.catch(() => {});
+    const run = chooseNow(id);
+    inflight = run;
+    try { await run; } finally { if (inflight === run) inflight = null; }
+  }
+
+  /** Nunca rechaza: un fallo queda en `state.error`. */
+  async function chooseNow(id: string): Promise<void> {
     if (state.kind !== "ready" || state.busy) return;
     if (state.active === id && !pending) {
       needed = false;
@@ -158,7 +173,12 @@ export function createOrganizationSelection(source: OrganizationSource, options:
       const workspace = text(reply?.workspace) ?? null;
       pending = null;
       needed = false;
-      set({ ...before, active: organization.id, busy: false, error: null });
+      // La respuesta trae la organización elegida: una recién creada (el retorno de un pago Team) entra en
+      // la lista al instante, sin releer `organizations` (que aún puede no conocerla).
+      const items = before.items.some((o) => o.id === organization.id)
+        ? before.items.map((o) => (o.id === organization.id ? organization : o))
+        : [...before.items, organization];
+      set({ ...before, items, active: organization.id, busy: false, error: null });
       await options.onSelected?.(organization, workspace);
     } catch (e) {
       const status = statusOf(e);
@@ -184,6 +204,11 @@ export function createOrganizationSelection(source: OrganizationSource, options:
       if (state.kind === "hidden") void load();
       return true;
     },
+    /** Un nombre ya guardado en identity: se actualiza en la lista sin releerla ni tocar la activa. */
+    rename(id: string, name: string) {
+      if (state.kind !== "ready" || !state.items.some((o) => o.id === id)) return;
+      set({ ...state, items: state.items.map((o) => (o.id === id ? { ...o, name } : o)) });
+    },
     dismiss() {
       needed = false;
       emit();
@@ -195,6 +220,7 @@ export function createOrganizationSelection(source: OrganizationSource, options:
     stop() {
       cancel?.();
       cancel = null;
+      capabilitiesConfirmed = false;
     },
   };
 }

@@ -24,7 +24,8 @@ import {
 import type { AgentDockProps } from "./AgentDock";
 import type { CreateWorkspaceProjectInput, WorkspaceProjectItem } from "./ProjectsSection";
 import { DEFAULT_PROJECT_COLOR, DEFAULT_PROJECT_ICON, normalizeProjectColor, normalizeProjectIcon, normalizeProjectIconImage } from "../../../ui/src/projectIcons";
-import { resolvedRailSections } from "./rail-layout";
+import { readBootProjectsCount } from "../../../session/src/rail-boot-hints";
+import { CORE_RAIL_SECTION_IDS, resolvedRailSections, setRailSectionCollapsed } from "./rail-layout";
 import { RailOrganizerMenu } from "./RailOrganizerMenu";
 import { createDockDelRiel } from "./sidebar-dock";
 import { createTareasDelRiel } from "./sidebar-groups";
@@ -121,12 +122,14 @@ export default function Sidebar(props: SidebarProps) {
                 color: normalizeProjectColor(input.color),
                 iconImage: normalizeProjectIconImage(input.iconImage),
                 folderIds: input.folderIds,
+                ...(input.machineId !== undefined ? { machineId: input.machineId } : {}),
               }
             : item,
         ),
       );
       return;
     }
+    setRailSectionCollapsed(CORE_RAIL_SECTION_IDS.PROJECTS, false);
     if (props.onCreateWorkspaceProject) {
       void props.onCreateWorkspaceProject(input);
       return;
@@ -141,6 +144,7 @@ export default function Sidebar(props: SidebarProps) {
         color: normalizeProjectColor(input.color ?? DEFAULT_PROJECT_COLOR),
         iconImage: normalizeProjectIconImage(input.iconImage),
         folderIds: input.folderIds,
+        ...(input.machineId ? { machineId: input.machineId } : {}),
         taskIds: [],
       },
     ]);
@@ -176,6 +180,22 @@ export default function Sidebar(props: SidebarProps) {
 
   const sesionesCargadas = () =>
     props.sessionsReady ?? ("" in props.sessions && props.projects.every((p) => p.id in props.sessions));
+  const tareasListas = () => sesionesCargadas() || (Boolean(props.cachedTasks) && todas().length > 0);
+  const [tareasReveladas, setTareasReveladas] = createSignal(tareasListas());
+  createEffect(
+    on(
+      () => props.viewKey,
+      () => {
+        setTareasReveladas(tareasListas());
+      },
+      { defer: true },
+    ),
+  );
+  createEffect(() => {
+    if (!tareasReveladas() && tareasListas()) {
+      setTareasReveladas(true);
+    }
+  });
 
   const nuevaTarea = () => {
     props.onNew();
@@ -185,16 +205,19 @@ export default function Sidebar(props: SidebarProps) {
     <div data-sidebar-tasks class="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-1 rounded-[14px]">
       <Show when={!props.loadingWorkspace}>
         <Show when={props.clon}>{(c) => <FilaDeClon clon={c()} />}</Show>
+        <Show when={tareasReveladas()}>
+          <div class="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-1 motion-safe:animate-fade-in">
+            <Show when={sesionesCargadas() && todas().length === 0 && !hayCarpetasVacias()}>
+              <p class="m-0 px-2.5 pt-1 text-xs text-neutral-500 motion-safe:animate-fade-in" data-sidebar-empty="">{t("shell.sidebar.empty")}</p>
+            </Show>
 
-        <Show when={sesionesCargadas() && todas().length === 0 && !hayCarpetasVacias()}>
-          <p class="m-0 px-2.5 pt-1 text-xs text-neutral-500 motion-safe:animate-fade-in" data-sidebar-empty="">{t("shell.sidebar.empty")}</p>
+            <Show when={todas().length > 0 && grupos().every((g) => g.tasks.length === 0)}>
+              <p class="m-0 px-2.5 pt-1 text-xs text-neutral-500 motion-safe:animate-fade-in" data-sidebar-filtered-empty="">{t("shell.sidebar.filter_empty")}</p>
+            </Show>
+
+            <KeyedList each={grupos()} by={groupKey}>{(g) => <Grupo grupo={g()} />}</KeyedList>
+          </div>
         </Show>
-
-        <Show when={todas().length > 0 && grupos().every((g) => g.tasks.length === 0)}>
-          <p class="m-0 px-2.5 pt-1 text-xs text-neutral-500 motion-safe:animate-fade-in" data-sidebar-filtered-empty="">{t("shell.sidebar.filter_empty")}</p>
-        </Show>
-
-        <KeyedList each={grupos()} by={groupKey}>{(g) => <Grupo grupo={g()} />}</KeyedList>
       </Show>
     </div>
   );
@@ -220,6 +243,7 @@ export default function Sidebar(props: SidebarProps) {
         <LazyPart>
           <NewWorkspaceProjectDialog
             open
+            workspace={props.workspace ?? null}
             folders={props.projects}
             project={editingProject()}
             onClose={closeProjectDialog}
@@ -250,7 +274,9 @@ export default function Sidebar(props: SidebarProps) {
                 class="min-w-0 flex-1 truncate text-ui font-semibold text-neutral-950"
                 title={props.workspaceName ?? undefined}
               >
-                {props.workspaceName || t("shell.directory.unnamed")}
+                <Show when={props.workspaceName?.trim()} keyed>
+                  {(name) => <span class="motion-safe:animate-fade-in">{name}</span>}
+                </Show>
               </span>
               {props.sidebarExtra}
               <RailOrganizerMenu hidden={props.hiddenSections} />
@@ -303,9 +329,12 @@ export default function Sidebar(props: SidebarProps) {
                 campaignsActive={Boolean(props.campaignsActive)}
                 onShowCampaigns={() => props.onShowCampaigns?.()}
                 botsProps={botsProps}
+                workspaceId={props.workspace}
                 agentSearchOpen={agentSearchOpen}
                 setAgentSearchOpen={setAgentSearchOpen}
                 workspaceProjects={workspaceProjects()}
+                workspaceProjectsLoading={Boolean(props.workspaceProjectsLoading)}
+                workspaceProjectsReserved={readBootProjectsCount(props.workspace)}
                 selectedWorkspaceProject={selectedWorkspaceProject()}
                 onSelectWorkspaceProject={selectWorkspaceProject}
                 onConfigureWorkspaceProject={configureWorkspaceProject}

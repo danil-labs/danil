@@ -32,8 +32,12 @@ export type RelayConfig = {
 );
 
 /** Lo que detiene la sesión sin reintentar sola: la persona no tiene Terminus de pago (computers#22). */
-/** `license_required`: sin licencia. `machine_stopped`: la VM está apagada (409 del ticket); solo una acción de la persona la enciende y llama a `retry()`. */
-export type Blocked = "license_required" | "machine_stopped";
+/**
+ * `license_required`: sin licencia (hasta «Reintentar»). `machine_stopped`: la VM está apagada (409 del ticket); solo una
+ * acción de la persona la enciende y llama a `retry()`. `machine_unreachable`: la máquina está desconectada (409 del
+ * ticket); la flota reintenta cuando `/v1/machines` la vuelve a ver `online`, o con «Reintentar».
+ */
+export type Blocked = "license_required" | "machine_stopped" | "machine_unreachable";
 
 /** Lo que el relay sabe del motor por su último `hello` (`{"type":"engine"}`). */
 export type EngineInfo = { contract: string | null; host_version: string | null; service_features?: readonly string[] };

@@ -20,7 +20,7 @@ import { HostError } from "../../../lib/hosts";
 import { hasKey, lang, t, w } from "../../../lib/i18n";
 import { useMachines } from "../../../lib/machines";
 import { shortWhen } from "../../../lib/when";
-import { projectTargetFolder, projectTasksOf } from "../../../lib/workspaceProjects";
+import { projectTargetFolder, projectTasksOf, sendInWorkspaceProjectOnHost } from "../../../lib/workspaceProjects";
 import { useWorkspaces } from "../../../lib/workspaces";
 import { openTask } from "../../../ui/components";
 import { Composer, SelectorChip, type Submission } from "../../../ui/Composer";
@@ -63,7 +63,9 @@ export default function ProjectScreen() {
   const [waking, setWaking] = useState(false);
   void tick;
 
-  const host = hostsOfCurrent.find((h) => h.id === hostId) ?? preferred(hostsOfCurrent);
+  const host =
+    hostsOfCurrent.find((h) => h.id === (hostId ?? project?.machineId ?? null)) ??
+    preferred(hostsOfCurrent);
   const workspace = host ? (current?.members.get(host.id) ?? workspaceParam ?? null) : null;
   const allFolders = useMemo(() => uniqueFolders(snapshot?.folders ?? [], host?.id), [snapshot?.folders, host?.id]);
   const linkedFolders = useMemo<Folder[]>(() => {
@@ -137,18 +139,21 @@ export default function ProjectScreen() {
               baseRef: null,
             })
           ).session
-        : await createTask(host, workspace, {
-            folder: folderId,
-            prompt: s.prompt,
-            provider: s.provider,
-            model: s.model,
-            effort: s.effort,
-            permissionMode: s.permissionMode,
-            attachments: s.attachments,
-            agent: null,
-            baseRef: null,
-            clientMessageId,
-          });
+        : await sendInWorkspaceProjectOnHost(host, workspace, project, (workspaceProjectId) =>
+            createTask(host, workspace, {
+              folder: folderId,
+              prompt: s.prompt,
+              provider: s.provider,
+              model: s.model,
+              effort: s.effort,
+              permissionMode: s.permissionMode,
+              attachments: s.attachments,
+              agent: null,
+              baseRef: null,
+              clientMessageId,
+              workspaceProjectId,
+            }),
+          );
       recordProjectTask(project.id, createdId, { hostId: host.id, folderId });
       rememberMachine(host.id);
       openTask(host.id, workspace, folderId, createdId, false);
@@ -375,12 +380,21 @@ export default function ProjectScreen() {
 
       <NewProjectSheet
         visible={editingOpen}
-        folders={allFolders}
+        folders={snapshot?.folders ?? []}
+        hosts={hostsOfCurrent}
+        defaultHostId={host?.id ?? null}
         project={project}
         onClose={() => setEditingOpen(false)}
-        onSave={(input, projectId) =>
-          projectId ? updateProject(projectId, input) : Promise.resolve(null)
-        }
+        onSave={async (input, projectId) => {
+          if (!projectId) return null;
+          const saved = await updateProject(projectId, input);
+          const nextHostId = saved?.machineId ?? input.machineId ?? null;
+          if (nextHostId) {
+            setHostId(nextHostId);
+            rememberMachine(nextHostId);
+          }
+          return saved;
+        }}
       />
 
       <TaskSubtasksSheet

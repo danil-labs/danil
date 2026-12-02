@@ -30,14 +30,16 @@ import {
 import type { WorkspaceAgentsSend } from "../../../../packages/platform-client/src/workspace-agents.ts";
 import { type EdgeSessionSet, sessionSetOf } from "./edge-sessions.ts";
 import { uploadWorkspaceOf, type UploadSend } from "../../../../packages/platform-client/src/uploads.ts";
-import { normalizeProjectColor, normalizeProjectIcon, normalizeProjectIconImage } from "@terminus/design";
 import {
   type CreateWorkspaceProjectInput,
   type UpdateWorkspaceProjectInput,
   type WorkspaceProject,
+  normalizeTaskRef,
   parseWorkspaceProject,
   parseWorkspaceProjects,
+  workspaceProjectCreatePayload,
   workspaceProjectPath,
+  workspaceProjectUpdatePayload,
   workspaceProjectsPath,
 } from "./workspaceProjects.ts";
 import { catalogPage, type EdgeWorkspace, workspaceRead, type WorkspaceRead } from "./edge-workspaces.ts";
@@ -194,14 +196,7 @@ export function edgeControlPlane(deployment: EdgeDeployment, options: EdgeOption
         const key = globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random()}`;
         const response = await scoped.mutation(path, {
           headers: { "Content-Type": "application/json", "Idempotency-Key": key },
-          body: JSON.stringify({
-            name: input.name,
-            ...(input.description ? { description: input.description } : {}),
-            icon: normalizeProjectIcon(input.icon),
-            color: normalizeProjectColor(input.color),
-            icon_image: normalizeProjectIconImage(input.iconImage),
-            folder_ids: input.folderIds,
-          }),
+          body: JSON.stringify(workspaceProjectCreatePayload(input)),
         });
         return parseWorkspaceProject(await response.json());
       } catch {
@@ -218,23 +213,35 @@ export function edgeControlPlane(deployment: EdgeDeployment, options: EdgeOption
       if (!path) return null;
       try {
         const key = globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random()}`;
-        const body: Record<string, unknown> = {};
-        if (patch.name !== undefined) body.name = patch.name;
-        if (patch.description !== undefined) body.description = patch.description;
-        if (patch.icon !== undefined) body.icon = normalizeProjectIcon(patch.icon);
-        if (patch.color !== undefined) body.color = normalizeProjectColor(patch.color);
-        if (patch.iconImage !== undefined) body.icon_image = normalizeProjectIconImage(patch.iconImage);
-        if (patch.folderIds !== undefined) body.folder_ids = patch.folderIds;
-        if (patch.sessionId !== undefined) body.session_id = patch.sessionId;
-        if (patch.sessionFolder !== undefined) body.session_folder = patch.sessionFolder;
         const response = await scoped.mutation(path, {
           method: "PATCH",
           headers: { "Content-Type": "application/json", "Idempotency-Key": key },
-          body: JSON.stringify(body),
+          body: JSON.stringify(workspaceProjectUpdatePayload(patch)),
         });
         return parseWorkspaceProject(await response.json());
       } catch {
         return null;
+      }
+    },
+    /** Vincula una tarea a un Proyecto en el borde (`PUT /v1/workspaces/:id/projects/tasks/:taskRef`). */
+    async assignWorkspaceProjectTask(
+      accountWorkspaceId: string,
+      taskRef: string,
+      projectId: string | null,
+    ): Promise<boolean> {
+      const base = workspaceProjectsPath(accountWorkspaceId);
+      const ref = normalizeTaskRef(taskRef);
+      if (!base || !ref) return false;
+      try {
+        const key = globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random()}`;
+        await scoped.mutation(`${base}/tasks/${encodeURIComponent(ref)}`, {
+          method: "PUT",
+          headers: { "Content-Type": "application/json", "Idempotency-Key": key },
+          body: JSON.stringify({ project_id: projectId }),
+        });
+        return true;
+      } catch {
+        return false;
       }
     },
     /** Archiva un Proyecto en el borde (`DELETE /v1/workspaces/:id/projects/:projectId`); `false` si falla. */

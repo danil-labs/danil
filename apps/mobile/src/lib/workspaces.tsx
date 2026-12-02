@@ -30,11 +30,18 @@ import {
   type CreateWorkspaceProjectInput,
   type UpdateWorkspaceProjectInput,
   type WorkspaceProject,
+  bareTaskRef,
+  ensureWorkspaceProjectOnHost,
+  isValidWorkspaceProjectId,
+  mergeServerProjectWithLocal,
   mergeWorkspaceProjects,
   parseWorkspaceProjects,
   projectsStorageKey,
   readEngineWorkspaceProjects,
+  reconcileLocalProjectsWithRemote,
   sanitizeTasksView,
+  syncWorkspaceProjectDeleteOnHost,
+  syncWorkspaceProjectUpdateOnHost,
 } from "./workspaceProjects";
 import { readSyncStoredValue, resolveActiveWorkspace } from "./workspaceSelection";
 
@@ -101,8 +108,9 @@ const viewKey = (workspace: string) => `terminus.view.${workspace}`.replace(/[^\
 
 function newLocalProjectId(): string {
   const uuid = globalThis.crypto?.randomUUID?.();
-  if (uuid) return `prj_${uuid.slice(0, 12)}`;
-  return `prj_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
+  if (uuid) return `prj_${uuid.replace(/-/g, "").slice(0, 12)}`;
+  const raw = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 10)}`.slice(0, 12);
+  return `prj_${raw.length >= 8 ? raw : raw.padEnd(8, "0")}`;
 }
 
 export function WorkspacesProvider({ children }: { children: ReactNode }) {
@@ -131,6 +139,7 @@ function DemoWorkspacesProvider({ children }: { children: ReactNode }) {
     },
   ]);
   const createProject = useCallback(async (input: CreateWorkspaceProjectInput): Promise<WorkspaceProject> => {
+    const machineId = input.machineId?.trim() || null;
     const made: WorkspaceProject = {
       id: newLocalProjectId(),
       name: input.name.trim(),
@@ -139,6 +148,7 @@ function DemoWorkspacesProvider({ children }: { children: ReactNode }) {
       color: normalizeProjectColor(input.color),
       ...(normalizeProjectIconImage(input.iconImage) ? { iconImage: normalizeProjectIconImage(input.iconImage) } : {}),
       folderIds: [...input.folderIds],
+      ...(machineId ? { machineId } : {}),
       taskIds: [],
       createdAt: Date.now(),
       updatedAt: Date.now(),
@@ -159,6 +169,7 @@ function DemoWorkspacesProvider({ children }: { children: ReactNode }) {
             ...(patch.color !== undefined ? { color: normalizeProjectColor(patch.color) } : {}),
             ...(patch.iconImage !== undefined ? { iconImage: normalizeProjectIconImage(patch.iconImage) } : {}),
             ...(patch.folderIds !== undefined ? { folderIds: [...patch.folderIds] } : {}),
+            ...(patch.machineId !== undefined ? { machineId: patch.machineId?.trim() || null } : {}),
             updatedAt: Date.now(),
           };
           return updated;
@@ -276,6 +287,9 @@ function LiveWorkspacesProvider({ children }: { children: ReactNode }) {
   scopeRef.current = plane.scope;
   const [remoteProjects, setRemoteProjects] = useState<Record<string, WorkspaceProject[]>>({});
   const [localProjects, setLocalProjects] = useState<Record<string, WorkspaceProject[]>>({});
+  const localProjectsRef = useRef(localProjects);
+  localProjectsRef.current = localProjects;
+  const pushingProjectsRef = useRef<Set<string>>(new Set());
   const hasSnapshot = useRef(false);
   hasSnapshot.current = snapshot !== null;
   const autoWaking = useRef<Set<string>>(new Set());
@@ -381,6 +395,58 @@ function LiveWorkspacesProvider({ children }: { children: ReactNode }) {
                 .then((found) => {
                   if (!found || scopeRef.current !== scope) return;
                   setRemoteProjects((old) => ({ ...old, [entry.id]: found }));
+                  setLocalProjects((old) => {
+                    const prev = old[entry.id] ?? [];
+                    const reconciled = reconcileLocalProjectsWithRemote(prev, found);
+                    void store.set(projectsStorageKey(entry.id), JSON.stringify(reconciled));
+                    return { ...old, [entry.id]: reconciled };
+                  });
+                  if (plane.createWorkspaceProject) {
+                    const remoteIds = new Set(found.map((item) => item.id));
+                    const unsynced = (localProjectsRef.current[entry.id] ?? []).filter(
+                      (item) => item.version === undefined && !remoteIds.has(item.id),
+                    );
+                    for (const item of unsynced) {
+                      const key = `${entry.id}:${item.id}`;
+                      if (pushingProjectsRef.current.has(key)) continue;
+                      pushingProjectsRef.current.add(key);
+                      void plane
+                        .createWorkspaceProject(accountId, {
+                          ...(isValidWorkspaceProjectId(item.id) ? { id: item.id } : {}),
+                          name: item.name,
+                          icon: item.icon,
+                          color: item.color,
+                          iconImage: item.iconImage,
+                          folderIds: item.folderIds,
+                        })
+                        .then((created) => {
+                          if (!created || scopeRef.current !== scope) return;
+                          const synced = mergeServerProjectWithLocal(created, item);
+                          setRemoteProjects((old) => ({
+                            ...old,
+                            [entry.id]: mergeWorkspaceProjects(
+                              [...(old[entry.id] ?? []).filter((p) => p.id !== item.id && p.id !== synced.id), synced],
+                              null,
+                            ),
+                          }));
+                          setLocalProjects((old) => {
+                            const next = [
+                              ...(old[entry.id] ?? []).filter((p) => p.id !== item.id && p.id !== synced.id),
+                              synced,
+                            ];
+                            void store.set(projectsStorageKey(entry.id), JSON.stringify(next));
+                            return { ...old, [entry.id]: next };
+                          });
+                          if (plane.assignWorkspaceProjectTask && item.sessionId) {
+                            void plane.assignWorkspaceProjectTask(accountId, bareTaskRef(item.sessionId), synced.id);
+                          }
+                        })
+                        .catch(() => {})
+                        .finally(() => {
+                          pushingProjectsRef.current.delete(key);
+                        });
+                    }
+                  }
                 })
                 .catch(() => {})
             : Promise.resolve();
@@ -510,6 +576,7 @@ function LiveWorkspacesProvider({ children }: { children: ReactNode }) {
     async (input: CreateWorkspaceProjectInput): Promise<WorkspaceProject> => {
       const workspaceId = currentNow.current;
       const cleanName = input.name.trim();
+      const machineId = input.machineId?.trim() || null;
       const normalized: CreateWorkspaceProjectInput = {
         name: cleanName,
         ...(input.description?.trim() ? { description: input.description.trim() } : {}),
@@ -517,6 +584,7 @@ function LiveWorkspacesProvider({ children }: { children: ReactNode }) {
         color: normalizeProjectColor(input.color),
         iconImage: normalizeProjectIconImage(input.iconImage),
         folderIds: [...new Set(input.folderIds)],
+        ...(machineId ? { machineId } : {}),
       };
       const accountId = workspaceId
         ? ((registry?.find((row) => row.id === workspaceId) as EdgeWorkspace | undefined)?.account_id ?? null)
@@ -525,31 +593,50 @@ function LiveWorkspacesProvider({ children }: { children: ReactNode }) {
         plane.createWorkspaceProject && accountId
           ? await plane.createWorkspaceProject(accountId, normalized).catch(() => null)
           : null;
-      const made: WorkspaceProject = createdRemote ?? {
-        id: newLocalProjectId(),
-        name: normalized.name,
-        ...(normalized.description ? { description: normalized.description } : {}),
-        icon: normalizeProjectIcon(normalized.icon),
-        color: normalizeProjectColor(normalized.color),
-        ...(normalized.iconImage ? { iconImage: normalized.iconImage } : {}),
-        folderIds: normalized.folderIds,
-        taskIds: [],
-        createdAt: Date.now(),
-        updatedAt: Date.now(),
-      };
+      const resolvedMachineId = machineId ?? createdRemote?.machineId ?? null;
+      const made: WorkspaceProject = createdRemote
+        ? {
+            ...createdRemote,
+            ...(resolvedMachineId ? { machineId: resolvedMachineId } : {}),
+          }
+        : {
+            id: newLocalProjectId(),
+            name: normalized.name,
+            ...(normalized.description ? { description: normalized.description } : {}),
+            icon: normalizeProjectIcon(normalized.icon),
+            color: normalizeProjectColor(normalized.color),
+            ...(normalized.iconImage ? { iconImage: normalized.iconImage } : {}),
+            folderIds: normalized.folderIds,
+            ...(resolvedMachineId ? { machineId: resolvedMachineId } : {}),
+            taskIds: [],
+            createdAt: Date.now(),
+            updatedAt: Date.now(),
+          };
       if (workspaceId) {
         if (createdRemote) {
           setRemoteProjects((old) => ({
             ...old,
-            [workspaceId]: mergeWorkspaceProjects([...(old[workspaceId] ?? []), createdRemote], null),
+            [workspaceId]: mergeWorkspaceProjects([...(old[workspaceId] ?? []), made], null),
           }));
-        } else {
+        }
+        if (!createdRemote || resolvedMachineId) {
           saveLocalProjects(workspaceId, (prev) => [...prev.filter((p) => p.id !== made.id), made]);
+        }
+        const entry = list.find((w) => w.id === workspaceId);
+        const preferredTarget = made.machineId
+          ? hosts.find((h) => h.id === made.machineId && entry?.members.has(h.id))
+          : undefined;
+        const targets = preferredTarget ? [preferredTarget] : hosts;
+        for (const host of targets) {
+          const localWs = entry?.members.get(host.id);
+          if (localWs && host.power() === "on") {
+            void ensureWorkspaceProjectOnHost(host, localWs, made);
+          }
         }
       }
       return made;
     },
-    [plane, registry, saveLocalProjects],
+    [hosts, list, plane, registry, saveLocalProjects],
   );
 
   const updateProject = useCallback(
@@ -566,6 +653,7 @@ function LiveWorkspacesProvider({ children }: { children: ReactNode }) {
         ...(patch.color !== undefined ? { color: normalizeProjectColor(patch.color) } : {}),
         ...(patch.iconImage !== undefined ? { iconImage: normalizeProjectIconImage(patch.iconImage) } : {}),
         ...(patch.folderIds !== undefined ? { folderIds: [...new Set(patch.folderIds)] } : {}),
+        ...(patch.machineId !== undefined ? { machineId: patch.machineId?.trim() || null } : {}),
         ...(patch.sessionId !== undefined ? { sessionId: patch.sessionId } : {}),
         ...(patch.sessionFolder !== undefined ? { sessionFolder: patch.sessionFolder } : {}),
         ...(patch.sessionHost !== undefined ? { sessionHost: patch.sessionHost } : {}),
@@ -577,24 +665,68 @@ function LiveWorkspacesProvider({ children }: { children: ReactNode }) {
       });
       const accountId =
         (registry?.find((row) => row.id === workspaceId) as EdgeWorkspace | undefined)?.account_id ?? null;
-      if (plane.updateWorkspaceProject && accountId) {
-        void plane
-          .updateWorkspaceProject(accountId, projectId, patch)
-          .then((remote) => {
-            if (!remote) return;
-            setRemoteProjects((old) => ({
-              ...old,
-              [workspaceId]: mergeWorkspaceProjects(
-                [...(old[workspaceId] ?? []).filter((p) => p.id !== projectId), remote],
-                null,
-              ),
-            }));
-          })
-          .catch(() => {});
+      if (accountId && (plane.updateWorkspaceProject || plane.createWorkspaceProject)) {
+        const applyServerRecord = (server: WorkspaceProject) => {
+          const merged = mergeServerProjectWithLocal(server, updated);
+          setRemoteProjects((old) => ({
+            ...old,
+            [workspaceId]: mergeWorkspaceProjects(
+              [...(old[workspaceId] ?? []).filter((p) => p.id !== projectId && p.id !== merged.id), merged],
+              null,
+            ),
+          }));
+          saveLocalProjects(workspaceId, (prev) => [
+            ...prev.filter((p) => p.id !== projectId && p.id !== merged.id),
+            merged,
+          ]);
+        };
+        void (async () => {
+          const initialVersion = patch.ifVersion ?? existing.version;
+          if (initialVersion !== undefined && plane.updateWorkspaceProject) {
+            const first = await plane
+              .updateWorkspaceProject(accountId, projectId, { ...patch, ifVersion: initialVersion })
+              .catch(() => null);
+            if (first) return applyServerRecord(first);
+          }
+          const snapshot = plane.workspaceProjects
+            ? await plane.workspaceProjects(accountId).catch(() => null)
+            : null;
+          if (!snapshot) return;
+          const latest = snapshot.find((item) => item.id === projectId);
+          if (latest && latest.version !== undefined && plane.updateWorkspaceProject) {
+            const retried = await plane
+              .updateWorkspaceProject(accountId, projectId, { ...patch, ifVersion: latest.version })
+              .catch(() => null);
+            if (retried) applyServerRecord(retried);
+          } else if (!latest && plane.createWorkspaceProject) {
+            const created = await plane
+              .createWorkspaceProject(accountId, {
+                ...(isValidWorkspaceProjectId(updated.id) ? { id: updated.id } : {}),
+                name: updated.name,
+                icon: updated.icon,
+                color: updated.color,
+                iconImage: updated.iconImage,
+                folderIds: updated.folderIds,
+              })
+              .catch(() => null);
+            if (created) applyServerRecord(created);
+          }
+        })();
+      }
+      const entry = list.find((w) => w.id === workspaceId);
+      const preferredTarget = updated.machineId
+        ? hosts.find((h) => h.id === updated.machineId && entry?.members.has(h.id))
+        : undefined;
+      const targets = preferredTarget ? [preferredTarget] : hosts;
+      for (const host of targets) {
+        const localWs = entry?.members.get(host.id);
+        if (localWs && host.power() === "on") {
+          void syncWorkspaceProjectUpdateOnHost(host, localWs, updated);
+        }
       }
       return updated;
     },
-    [plane, projects, registry, saveLocalProjects],
+    [hosts, list, plane, projects, registry, saveLocalProjects],
   );
 
   const archiveProject = useCallback(
@@ -612,15 +744,24 @@ function LiveWorkspacesProvider({ children }: { children: ReactNode }) {
       if (plane.archiveWorkspaceProject && accountId) {
         await plane.archiveWorkspaceProject(accountId, projectId).catch(() => false);
       }
+      const entry = list.find((w) => w.id === workspaceId);
+      for (const host of hosts) {
+        const localWs = entry?.members.get(host.id);
+        if (localWs && host.power() === "on") {
+          void syncWorkspaceProjectDeleteOnHost(host, localWs, projectId);
+        }
+      }
       return true;
     },
-    [plane, registry, saveLocalProjects],
+    [hosts, list, plane, registry, saveLocalProjects],
   );
 
   const recordProjectTask = useCallback(
     (projectId: string, taskId: string, meta?: { hostId?: string; folderId?: string }) => {
       const workspaceId = currentNow.current;
       if (!workspaceId || !projectId || !taskId) return;
+      const bare = bareTaskRef(taskId);
+      const currentProject = projects.find((p) => p.id === projectId);
       saveLocalProjects(workspaceId, (prev) => {
         const existing = prev.find((p) => p.id === projectId);
         if (existing) {
@@ -652,8 +793,32 @@ function LiveWorkspacesProvider({ children }: { children: ReactNode }) {
           },
         ];
       });
+      const accountId =
+        (registry?.find((row) => row.id === workspaceId) as EdgeWorkspace | undefined)?.account_id ?? null;
+      if (accountId && plane.assignWorkspaceProjectTask) {
+        void plane.assignWorkspaceProjectTask(accountId, bare, projectId).catch(() => false);
+      }
+      if (accountId && plane.updateWorkspaceProject && currentProject?.version !== undefined) {
+        void plane
+          .updateWorkspaceProject(accountId, projectId, {
+            sessionId: bare,
+            ifVersion: currentProject.version,
+          })
+          .then((server) => {
+            if (!server) return;
+            const merged = mergeServerProjectWithLocal(server, currentProject);
+            setRemoteProjects((old) => ({
+              ...old,
+              [workspaceId]: mergeWorkspaceProjects(
+                [...(old[workspaceId] ?? []).filter((p) => p.id !== projectId), merged],
+                null,
+              ),
+            }));
+          })
+          .catch(() => {});
+      }
     },
-    [remoteProjects, saveLocalProjects],
+    [plane, projects, registry, remoteProjects, saveLocalProjects],
   );
 
   const current = list.find((w) => w.id === currentId) ?? null;

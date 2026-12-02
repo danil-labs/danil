@@ -88,6 +88,9 @@ const WORKSPACE_SCOPED_ENTRIES: ReadonlySet<SettingsEntryId> = new Set([
  * unificando los grupos de sesión (Desk y Web), los workspaces locales del
  * motor como respaldo y las cuentas adicionales del navegador (Web).
  */
+/** Una organización con plan de pago (no la personal Free). */
+const isOrgGroup = (group: { org?: string | null; plan?: string | null }) => Boolean(group.org && group.plan !== "free");
+
 export function resolveSettingsWorkspaces(
   input: ResolveSettingsWorkspacesInput,
 ): {
@@ -134,7 +137,7 @@ export function resolveSettingsWorkspaces(
           orgName: group.org_name ?? null,
           plan: group.plan ?? null,
           email: group.email ?? null,
-          isOrg: Boolean(group.org && group.plan !== "free"),
+          isOrg: isOrgGroup(group),
           active: isActive,
         });
       }
@@ -164,11 +167,30 @@ export function resolveSettingsWorkspaces(
       }
     } else if (!matchedActive && activeId !== null) {
       // Si el contexto activo cambió o quedó en un workspace fuera de grupos, conservarlo visible solo si corresponde.
-      const existing = options.find((o) => o.id === activeId);
+      const existing = options.find((o) => o.id === activeId && (!activeContext || o.context === activeContext));
+      const activeGroup = activeContext ? groups.find((g) => g.context_id === activeContext) ?? null : null;
       if (existing) {
         existing.active = true;
         matchedActive = true;
-      } else if (allowLocalFallback) {
+      } else if (activeGroup && !options.some((o) => o.id === activeId) && (allowLocalFallback || options.length > 0)) {
+        // Un workspace recién creado que ningún catálogo lista aún: se muestra en su contexto (la organización
+        // Team), nunca como el primero de otro (la personal Free). Uno que ya está en otro grupo no se fabrica aquí.
+        const local = byId.get(activeId);
+        matchedActive = true;
+        options.unshift({
+          key: JSON.stringify([activeGroup.context_id, activeId]),
+          id: activeId,
+          name: local?.name || activeGroup.org_name || activeId,
+          logo: local?.logo ?? null,
+          context: activeGroup.context_id,
+          org: activeGroup.org || null,
+          orgName: activeGroup.org_name ?? null,
+          plan: activeGroup.plan ?? null,
+          email: activeGroup.email ?? null,
+          isOrg: isOrgGroup(activeGroup),
+          active: true,
+        });
+      } else if (!activeGroup && allowLocalFallback) {
         const local = byId.get(activeId);
         if (local) {
           matchedActive = true;
@@ -237,7 +259,12 @@ export function resolveSettingsWorkspaces(
     }
   }
 
-  const active = options.find((o) => o.active) ?? options[0] ?? null;
+  // Con un contexto activo conocido, nunca se presenta como activo el primero de otro contexto.
+  const knownContext = !!activeContext && !!groups?.some((g) => g.context_id === activeContext);
+  const active =
+    options.find((o) => o.active) ??
+    (activeContext ? options.find((o) => o.context === activeContext) : undefined) ??
+    (knownContext ? null : options[0] ?? null);
   return { options, active };
 }
 

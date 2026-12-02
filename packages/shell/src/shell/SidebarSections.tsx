@@ -44,9 +44,12 @@ export function SidebarSections(props: {
   campaignsActive: boolean;
   onShowCampaigns: () => void;
   botsProps: AgentDockProps;
+  workspaceId?: string | null;
   agentSearchOpen: Accessor<boolean>;
   setAgentSearchOpen: Setter<boolean>;
   workspaceProjects: WorkspaceProjectItem[];
+  workspaceProjectsLoading?: boolean;
+  workspaceProjectsReserved?: number;
   selectedWorkspaceProject: string | null;
   onSelectWorkspaceProject: (id: string) => void;
   onConfigureWorkspaceProject?: (id: string) => void;
@@ -181,6 +184,7 @@ export function SidebarSections(props: {
                         agents={props.botsProps.agents}
                         foldersOf={props.botsProps.foldersOf}
                         currentFolder={props.botsProps.currentFolder}
+                        workspaceId={props.workspaceId}
                         loading={props.botsProps.loading}
                         onTalk={props.botsProps.onTalk}
                         onOpenInboxAgent={props.botsProps.onOpenInboxAgent}
@@ -226,6 +230,8 @@ export function SidebarSections(props: {
               >
                 <ProjectsSection
                   projects={props.workspaceProjects}
+                  loading={props.workspaceProjectsLoading}
+                  reservedCount={props.workspaceProjectsReserved}
                   selectedId={props.selectedWorkspaceProject}
                   onSelect={props.onSelectWorkspaceProject}
                   onConfigure={props.onConfigureWorkspaceProject}

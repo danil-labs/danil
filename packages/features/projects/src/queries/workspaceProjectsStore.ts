@@ -1,8 +1,9 @@
-import { createEffect, createMemo, createSignal, on, type Accessor } from "solid-js";
+import { createEffect, createMemo, createSignal, on, onCleanup, type Accessor } from "solid-js";
 import {
   archiveWorkspaceProjectRemote,
   bareTaskRef,
   createWorkspaceProjectRemote,
+  isValidWorkspaceProjectId,
   listWorkspaceProjects,
   mergeWorkspaceProjects,
   parseWorkspaceProjects,
@@ -18,13 +19,37 @@ import {
   normalizeProjectIcon,
   normalizeProjectIconImage,
 } from "../../../../ui/src/projectIcons.ts";
+import { writeBootProjectsCount } from "../../../../session/src/rail-boot-hints.ts";
+import {
+  ensureWorkspaceProjectOnMachine,
+  resolveOnlineWorkspaceProjectsMachine,
+  syncWorkspaceProjectDeleteOnMachine,
+  syncWorkspaceProjectUpdateOnMachine,
+  type EngineCall,
+  type WorkspaceProjectMachineOptions,
+} from "./workspaceProjectsEngine.ts";
+import {
+  mergeServerProjectWithLocal,
+  reconcileLocalProjectsWithRemote,
+  syncProjectUpdateRemote,
+} from "./workspaceProjectsSync.ts";
+
+export {
+  ensureWorkspaceProjectOnMachine,
+  resolveOnlineWorkspaceProjectsMachine,
+  syncWorkspaceProjectDeleteOnMachine,
+  syncWorkspaceProjectUpdateOnMachine,
+  type EngineCall,
+  type WorkspaceProjectMachineOptions,
+};
 
 function newProjectId(): string {
-  const suffix =
+  const raw =
     typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
-      ? crypto.randomUUID().slice(0, 8)
-      : Math.random().toString(36).slice(2, 10);
-  return `prj_${suffix}`;
+      ? crypto.randomUUID().replace(/-/g, "").slice(0, 12)
+      : `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 10)}`.slice(0, 12);
+  const padded = raw.length >= 8 ? raw : raw.padEnd(8, "0");
+  return `prj_${padded}`;
 }
 
 function readLocal(workspaceId: string): WorkspaceProject[] {
@@ -54,18 +79,144 @@ export type WorkspaceProjectsStoreDeps = {
   source?: () => WorkspaceProjectsSource | undefined;
   /** Optional reactive signal (e.g. Desk session groups count) that triggers a remote re-read when ready. */
   readySignal?: () => number;
+  /** Optional target machine options for best-effort engine sync when online and advertising `workspace_projects_v1`. */
+  targetMachineOptions?: (preferredMachineId?: string | null) => WorkspaceProjectMachineOptions | null;
+  /** Optional engine invoker override for unit tests. */
+  invokeEngine?: EngineCall;
 };
 
 /**
  * Workspace Projects store for Desktop & Web:
  * - Syncs with `/v1/workspaces/:id/projects` via the authenticated `WorkspaceProjectsSource` (Web & Desk)
  *   or direct `edgeFetch` fallback when available.
- * - Falls back seamlessly to per-workspace `localStorage` when the edge/engine does not expose it yet,
- *   and preserves local visual customization (`icon`, `color`, `iconImage`) across reloads.
+ * - Refreshes live on window focus, visibility restore, and `harness:machines` events.
+ * - Prunes remotely archived synced records (`version != null`) while pushing unsynced local-only
+ *   records (`version == null`) up to the server once connectivity is available.
  */
 export function createWorkspaceProjectsStore(deps: WorkspaceProjectsStoreDeps) {
   const [localByWorkspace, setLocalByWorkspace] = createSignal<Record<string, WorkspaceProject[]>>({});
   const [remoteByWorkspace, setRemoteByWorkspace] = createSignal<Record<string, WorkspaceProject[]>>({});
+  const [loadedByWorkspace, setLoadedByWorkspace] = createSignal<Record<string, boolean>>({});
+  const pushingIds = new Set<string>();
+  const refreshingWorkspaces = new Set<string>();
+
+  const updateLocal = (
+    workspaceId: string,
+    updater: (prev: WorkspaceProject[]) => WorkspaceProject[],
+  ) => {
+    setLocalByWorkspace((prev) => {
+      const next = updater(prev[workspaceId] ?? readLocal(workspaceId));
+      writeLocal(workspaceId, next);
+      return { ...prev, [workspaceId]: next };
+    });
+  };
+
+  async function readRemote(workspaceId: string): Promise<WorkspaceProject[] | null> {
+    const source = deps.source?.();
+    if (source) {
+      const snapshot = await source.read(workspaceId);
+      return snapshot ? snapshot.projects : null;
+    }
+    const accountId = deps.accountWorkspaceId();
+    if (accountId) return await listWorkspaceProjects(accountId);
+    return null;
+  }
+
+  async function createRemote(
+    workspaceId: string,
+    input: CreateWorkspaceProjectInput,
+  ): Promise<WorkspaceProject | null> {
+    const source = deps.source?.();
+    if (source) return await source.create(workspaceId, input);
+    const accountId = deps.accountWorkspaceId();
+    if (accountId) return await createWorkspaceProjectRemote(accountId, input);
+    return null;
+  }
+
+  async function patchRemote(
+    workspaceId: string,
+    projectId: string,
+    patch: UpdateWorkspaceProjectInput,
+  ): Promise<WorkspaceProject | null> {
+    const source = deps.source?.();
+    if (source?.update) return await source.update(workspaceId, projectId, patch);
+    const accountId = deps.accountWorkspaceId();
+    if (accountId) return await updateWorkspaceProjectRemote(accountId, projectId, patch);
+    return null;
+  }
+
+  function applyRemoteRecord(
+    workspaceId: string,
+    previousId: string,
+    server: WorkspaceProject,
+    localFallback?: WorkspaceProject | null,
+  ) {
+    const merged = mergeServerProjectWithLocal(server, localFallback);
+    setRemoteByWorkspace((prev) => ({
+      ...prev,
+      [workspaceId]: mergeWorkspaceProjects(
+        [...(prev[workspaceId] ?? []).filter((item) => item.id !== previousId && item.id !== merged.id), merged],
+        null,
+      ),
+    }));
+    updateLocal(workspaceId, (prev) => [
+      ...prev.filter((item) => item.id !== previousId && item.id !== merged.id),
+      merged,
+    ]);
+    return merged;
+  }
+
+  function pushUnsyncedLocal(workspaceId: string, remote: readonly WorkspaceProject[]) {
+    const source = deps.source?.();
+    const accountId = deps.accountWorkspaceId();
+    if (!source && !accountId) return;
+    const remoteIds = new Set(remote.map((item) => item.id));
+    const localItems = localByWorkspace()[workspaceId] ?? [];
+    for (const item of localItems) {
+      if (item.version !== undefined || remoteIds.has(item.id)) continue;
+      const key = `${workspaceId}:${item.id}`;
+      if (pushingIds.has(key)) continue;
+      pushingIds.add(key);
+      void createRemote(workspaceId, {
+        ...(isValidWorkspaceProjectId(item.id) ? { id: item.id } : {}),
+        name: item.name,
+        icon: item.icon,
+        color: item.color,
+        iconImage: item.iconImage,
+        folderIds: item.folderIds,
+      })
+        .then((created) => {
+          if (!created) return;
+          const synced = applyRemoteRecord(workspaceId, item.id, created, item);
+          if (source && item.sessionId) {
+            void source.assignTask(workspaceId, bareTaskRef(item.sessionId), synced.id);
+          }
+        })
+        .finally(() => {
+          pushingIds.delete(key);
+        });
+    }
+  }
+
+  async function refresh(targetWorkspaceId?: string | null): Promise<void> {
+    const workspaceId = targetWorkspaceId ?? deps.workspaceId();
+    if (!workspaceId || refreshingWorkspaces.has(workspaceId)) return;
+    refreshingWorkspaces.add(workspaceId);
+    try {
+      const remote = await readRemote(workspaceId);
+      if (!remote || deps.workspaceId() !== workspaceId) return;
+      setRemoteByWorkspace((prev) => ({ ...prev, [workspaceId]: remote }));
+      updateLocal(workspaceId, (prev) => reconcileLocalProjectsWithRemote(prev, remote));
+      pushUnsyncedLocal(workspaceId, remote);
+    } catch {
+      // Preserve local state on transient read failures.
+    } finally {
+      refreshingWorkspaces.delete(workspaceId);
+      if (deps.workspaceId() === workspaceId) {
+        setLoadedByWorkspace((prev) => (prev[workspaceId] ? prev : { ...prev, [workspaceId]: true }));
+      }
+    }
+  }
 
   createEffect(
     on(
@@ -76,33 +227,61 @@ export function createWorkspaceProjectsStore(deps: WorkspaceProjectsStoreDeps) {
           deps.source?.() ?? null,
           deps.readySignal?.() ?? 0,
         ] as const,
-      ([workspaceId, accountId, source]) => {
+      ([workspaceId]) => {
         if (!workspaceId) return;
         const stored = readLocal(workspaceId);
-        setLocalByWorkspace((prev) => ({ ...prev, [workspaceId]: stored }));
-        let alive = true;
-        if (source) {
-          void source.read(workspaceId).then((snapshot) => {
-            if (!alive || !snapshot) return;
-            setRemoteByWorkspace((prev) => ({ ...prev, [workspaceId]: snapshot.projects }));
-          });
-        } else if (accountId) {
-          void listWorkspaceProjects(accountId).then((remote) => {
-            if (!alive || !remote) return;
-            setRemoteByWorkspace((prev) => ({ ...prev, [workspaceId]: remote }));
-          });
-        }
-        return () => {
-          alive = false;
-        };
+        setLocalByWorkspace((prev) => ({
+          ...prev,
+          [workspaceId]: prev[workspaceId]?.length
+            ? mergeWorkspaceProjects(stored, prev[workspaceId])
+            : stored,
+        }));
+        void refresh(workspaceId);
       },
     ),
   );
+
+  createEffect(() => {
+    const workspaceId = deps.workspaceId();
+    if (!workspaceId || typeof window === "undefined") return;
+    const trigger = () => {
+      void refresh(workspaceId);
+    };
+    const onVisibility = () => {
+      if (typeof document !== "undefined" && document.visibilityState === "visible") {
+        trigger();
+      }
+    };
+    window.addEventListener("focus", trigger);
+    window.addEventListener("harness:machines", trigger);
+    if (typeof document !== "undefined") {
+      document.addEventListener("visibilitychange", onVisibility);
+    }
+    onCleanup(() => {
+      window.removeEventListener("focus", trigger);
+      window.removeEventListener("harness:machines", trigger);
+      if (typeof document !== "undefined") {
+        document.removeEventListener("visibilitychange", onVisibility);
+      }
+    });
+  });
 
   const projects = createMemo<WorkspaceProject[]>(() => {
     const wid = deps.workspaceId();
     if (!wid) return [];
     return mergeWorkspaceProjects(remoteByWorkspace()[wid], localByWorkspace()[wid]);
+  });
+
+  const loading = createMemo<boolean>(() => {
+    const wid = deps.workspaceId();
+    if (!wid) return true;
+    return projects().length === 0 && !loadedByWorkspace()[wid];
+  });
+
+  createEffect(() => {
+    const wid = deps.workspaceId();
+    if (!wid || loading()) return;
+    writeBootProjectsCount(wid, projects().length);
   });
 
   const byId = (id: string | null | undefined): WorkspaceProject | null => {
@@ -123,35 +302,22 @@ export function createWorkspaceProjectsStore(deps: WorkspaceProjectsStoreDeps) {
     );
   };
 
-  const updateLocal = (
-    workspaceId: string,
-    updater: (prev: WorkspaceProject[]) => WorkspaceProject[],
-  ) => {
-    setLocalByWorkspace((prev) => {
-      const next = updater(prev[workspaceId] ?? readLocal(workspaceId));
-      writeLocal(workspaceId, next);
-      return { ...prev, [workspaceId]: next };
-    });
-  };
-
   async function createProject(input: CreateWorkspaceProjectInput): Promise<WorkspaceProject> {
     const workspaceId = deps.workspaceId() ?? "default";
-    const accountId = deps.accountWorkspaceId();
-    const source = deps.source?.();
     const now = Date.now();
+    const machineId = input.machineId?.trim() || null;
     const normalized: CreateWorkspaceProjectInput = {
+      ...(isValidWorkspaceProjectId(input.id) ? { id: input.id.trim() } : {}),
       name: input.name.trim(),
       ...(input.description?.trim() ? { description: input.description.trim() } : {}),
       icon: normalizeProjectIcon(input.icon),
       color: normalizeProjectColor(input.color),
       iconImage: normalizeProjectIconImage(input.iconImage),
       folderIds: [...new Set(input.folderIds.filter(Boolean))],
+      ...(machineId ? { machineId } : {}),
     };
-    const remote = source
-      ? await source.create(workspaceId, normalized)
-      : accountId
-        ? await createWorkspaceProjectRemote(accountId, normalized)
-        : null;
+    const remote = await createRemote(workspaceId, normalized);
+    const resolvedMachineId = machineId ?? remote?.machineId ?? null;
     const created: WorkspaceProject = remote
       ? {
           ...remote,
@@ -160,16 +326,18 @@ export function createWorkspaceProjectsStore(deps: WorkspaceProjectsStoreDeps) {
           ...(normalized.iconImage || remote.iconImage
             ? { iconImage: normalized.iconImage ?? remote.iconImage ?? null }
             : {}),
+          ...(resolvedMachineId ? { machineId: resolvedMachineId } : {}),
           folderIds: remote.folderIds.length ? remote.folderIds : normalized.folderIds,
           updatedAt: Math.max(now, remote.updatedAt ?? 0),
         }
       : {
-          id: newProjectId(),
+          id: normalized.id ?? newProjectId(),
           name: normalized.name,
           ...(normalized.description ? { description: normalized.description } : {}),
           icon: normalizeProjectIcon(normalized.icon),
           color: normalizeProjectColor(normalized.color),
           ...(normalized.iconImage ? { iconImage: normalized.iconImage } : {}),
+          ...(resolvedMachineId ? { machineId: resolvedMachineId } : {}),
           folderIds: normalized.folderIds,
           taskIds: [],
           createdAt: now,
@@ -182,6 +350,10 @@ export function createWorkspaceProjectsStore(deps: WorkspaceProjectsStoreDeps) {
       }));
     }
     updateLocal(workspaceId, (prev) => [...prev.filter((item) => item.id !== created.id), created]);
+    const machineOptions = deps.targetMachineOptions?.(created.machineId);
+    if (machineOptions) {
+      void ensureWorkspaceProjectOnMachine(created, machineOptions, deps.invokeEngine);
+    }
     return created;
   }
 
@@ -196,7 +368,7 @@ export function createWorkspaceProjectsStore(deps: WorkspaceProjectsStoreDeps) {
     const now = Date.now();
     const updated: WorkspaceProject = {
       ...existing,
-      ...(patch.name !== undefined && patch.name.trim() ? { name: patch.name.trim() } : {}),
+      ...(patch.name?.trim() ? { name: patch.name.trim() } : {}),
       ...(patch.description !== undefined ? { description: patch.description } : {}),
       ...(patch.icon !== undefined ? { icon: normalizeProjectIcon(patch.icon) } : {}),
       ...(patch.color !== undefined ? { color: normalizeProjectColor(patch.color) } : {}),
@@ -206,6 +378,7 @@ export function createWorkspaceProjectsStore(deps: WorkspaceProjectsStoreDeps) {
       ...(patch.folderIds !== undefined
         ? { folderIds: [...new Set(patch.folderIds.filter(Boolean))] }
         : {}),
+      ...(patch.machineId !== undefined ? { machineId: patch.machineId?.trim() || null } : {}),
       ...(patch.sessionId !== undefined ? { sessionId: patch.sessionId } : {}),
       ...(patch.sessionFolder !== undefined ? { sessionFolder: patch.sessionFolder } : {}),
       updatedAt: now,
@@ -217,24 +390,18 @@ export function createWorkspaceProjectsStore(deps: WorkspaceProjectsStoreDeps) {
       const has = prev.some((item) => item.id === id);
       return has ? prev.map((item) => (item.id === id ? updated : item)) : [...prev, updated];
     });
-    const source = deps.source?.();
-    const accountId = deps.accountWorkspaceId();
-    const sync = source?.update
-      ? source.update(workspaceId, id, patch)
-      : accountId
-        ? updateWorkspaceProjectRemote(accountId, id, patch)
-        : null;
-    if (sync) {
-      void sync.then((remote) => {
-        if (!remote) return;
-        setRemoteByWorkspace((prev) => ({
-          ...prev,
-          [workspaceId]: mergeWorkspaceProjects(
-            [...(prev[workspaceId] ?? []).filter((item) => item.id !== id), remote],
-            null,
-          ),
-        }));
+    if (deps.source?.() || deps.accountWorkspaceId()) {
+      void syncProjectUpdateRemote(id, updated, { ...patch, ifVersion: patch.ifVersion ?? existing.version }, {
+        readRemote: () => readRemote(workspaceId),
+        createRemote: (input) => createRemote(workspaceId, input),
+        patchRemote: (projectId, body) => patchRemote(workspaceId, projectId, body),
+      }).then((server) => {
+        if (server) applyRemoteRecord(workspaceId, id, server, updated);
       });
+    }
+    const machineOptions = deps.targetMachineOptions?.(updated.machineId);
+    if (machineOptions) {
+      void syncWorkspaceProjectUpdateOnMachine(updated, machineOptions, deps.invokeEngine);
     }
     return updated;
   }
@@ -260,20 +427,22 @@ export function createWorkspaceProjectsStore(deps: WorkspaceProjectsStoreDeps) {
       return has ? prev.map((item) => (item.id === projectId ? next : item)) : [...prev, next];
     });
     const source = deps.source?.();
-    const accountId = deps.accountWorkspaceId();
-    if (source) {
-      void source.assignTask(workspaceId, bare, projectId);
-      if (source.update) {
-        void source.update(workspaceId, projectId, { sessionId: bare, sessionFolder });
-      }
-    } else if (accountId) {
-      void updateWorkspaceProjectRemote(accountId, projectId, { sessionId: bare, sessionFolder });
+    if (source) void source.assignTask(workspaceId, bare, projectId);
+    if (source || deps.accountWorkspaceId()) {
+      void syncProjectUpdateRemote(projectId, next, { sessionId: bare, ifVersion: existing.version }, {
+        readRemote: () => readRemote(workspaceId),
+        createRemote: (input) => createRemote(workspaceId, input),
+        patchRemote: (id, body) => patchRemote(workspaceId, id, body),
+      }).then((server) => {
+        if (server) applyRemoteRecord(workspaceId, projectId, server, next);
+      });
     }
   }
 
   async function archiveProject(id: string): Promise<boolean> {
     const workspaceId = deps.workspaceId();
     if (!workspaceId || !id) return false;
+    const existing = byId(id);
     setRemoteByWorkspace((prev) => {
       const current = prev[workspaceId];
       if (!current) return prev;
@@ -287,13 +456,19 @@ export function createWorkspaceProjectsStore(deps: WorkspaceProjectsStoreDeps) {
     } else if (accountId) {
       await archiveWorkspaceProjectRemote(accountId, id).catch(() => false);
     }
+    const machineOptions = deps.targetMachineOptions?.(existing?.machineId);
+    if (machineOptions) {
+      void syncWorkspaceProjectDeleteOnMachine(id, machineOptions, deps.invokeEngine);
+    }
     return true;
   }
 
   return {
     projects,
+    loading,
     byId,
     projectOfSession,
+    refresh,
     createProject,
     updateProject,
     archiveProject,

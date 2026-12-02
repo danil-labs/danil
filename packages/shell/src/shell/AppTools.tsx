@@ -1,6 +1,17 @@
+import Server from "lucide-solid/icons/server";
 import { sharedLazy } from "../../../ui/src/lib/sharedLazy";
 
-const Almacenamiento = sharedLazy(() => import("./Storage"));
+const Almacenamiento = sharedLazy(
+  () => import("./Storage"),
+  (props: { vertical?: boolean }) => (
+    <span
+      aria-hidden="true"
+      class={props.vertical ? "grid size-8 shrink-0 place-items-center rounded-md text-neutral-500" : "inline-flex items-center gap-1 px-1.5 py-0.5 text-neutral-500"}
+    >
+      <Server size={props.vertical ? 16 : 12} aria-hidden="true" />
+    </span>
+  ),
+);
 
 // Lo de la app que avisa de algo, al pie de la columna de organizaciones; tema, mantener despierta y bug viven en el perfil (`ProfileMenu`).
 

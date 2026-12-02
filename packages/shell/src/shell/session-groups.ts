@@ -22,6 +22,7 @@ import { sessionSeedInputs, sessionSyncKey } from "./session-seeding.ts";
 import { createAddedSync } from "./workspace-added-sync.ts";
 import { ADDED_KEY, edgeAddedTransport, prefsAddedStore } from "./workspace-added-transport.ts";
 import { activeWorkspaceContext, clearWorkspacePersonalPolicy, setWorkspacePersonalPolicy } from "../../../session/src/workspace-context.ts";
+import { pickActiveWorkspaceName } from "../../../session/src/rail-boot-hints.ts";
 import { sendIdentityMe } from "../../../platform-client/src/identity.ts";
 
 /** `role`: el de la persona en ese workspace, cuando el catálogo lo trae (`GET /v1/workspaces`). */
@@ -56,11 +57,11 @@ export const sessionRail = (hidden: () => ReadonlySet<string>, seeded: (ids: rea
 
 const NUMERIC_PLATFORM_WORKSPACE_RE = /^[1-9][0-9]{0,18}$/;
 
-/** Resuelve `orgId` y el `account_id` numérico de plataforma a partir del workspace del motor activo. */
+/** Resuelve `contextId`, `orgId` y el `account_id` numérico de plataforma del mismo grupo activo de forma atómica. */
 export function resolveActivePlatformContext(
   engineWorkspaceId: string | null | undefined,
   contextId?: string | null,
-): { orgId: string | null; workspaceId: string | null } {
+): { contextId: string | null; orgId: string | null; workspaceId: string | null } {
   const groups = sessionRailState()?.groups() ?? [];
   const activeGroup =
     (contextId ? groups.find((g) => g.context_id === contextId) : undefined) ??
@@ -68,9 +69,10 @@ export function resolveActivePlatformContext(
       ? groups.find((g) => g.available?.some((w) => w.id === engineWorkspaceId))
       : undefined) ??
     groups[0];
+  const resolvedContextId = activeGroup?.context_id ?? null;
   const orgId = activeGroup?.org ?? null;
   if (engineWorkspaceId && NUMERIC_PLATFORM_WORKSPACE_RE.test(engineWorkspaceId)) {
-    return { orgId, workspaceId: engineWorkspaceId };
+    return { contextId: resolvedContextId, orgId, workspaceId: engineWorkspaceId };
   }
   const match = engineWorkspaceId
     ? activeGroup?.available?.find((w) => w.id === engineWorkspaceId)
@@ -79,8 +81,10 @@ export function resolveActivePlatformContext(
     match?.account && NUMERIC_PLATFORM_WORKSPACE_RE.test(match.account)
       ? match.account
       : null;
-  return { orgId, workspaceId: accountId };
+  return { contextId: resolvedContextId, orgId, workspaceId: accountId };
 }
+
+export { pickActiveWorkspaceName } from "../../../session/src/rail-boot-hints.ts";
 
 /** Resuelve un nombre legible del workspace activo para la cabecera del riel (evitando mostrar el id interno cuando el motor no trae nombre). */
 export function resolveActiveWorkspaceName(
@@ -88,29 +92,9 @@ export function resolveActiveWorkspaceName(
   engineName?: string | null,
   contextId: string | null = activeWorkspaceContext(),
 ): string | null {
-  const groups = sessionRailState()?.groups() ?? [];
-  const activeGroup =
-    (contextId ? groups.find((g) => g.context_id === contextId) : undefined) ??
-    (engineWorkspaceId
-      ? groups.find((g) => g.available?.some((w) => w.id === engineWorkspaceId))
-      : undefined) ??
-    groups[0];
-  const match = engineWorkspaceId
-    ? activeGroup?.available?.find((w) => w.id === engineWorkspaceId)
-    : undefined;
-  const isReadable = (candidate: string | null | undefined) => {
-    const trimmed = candidate?.trim();
-    return Boolean(trimmed && (!engineWorkspaceId || trimmed !== engineWorkspaceId));
-  };
-  if (isReadable(match?.name)) return match!.name.trim();
-  const free = activeGroup?.free;
-  if (engineWorkspaceId && free?.id === engineWorkspaceId && isReadable(free.name)) {
-    return free.name.trim();
-  }
-  if (isReadable(engineName)) return engineName!.trim();
-  const orgName = activeGroup?.org_name?.trim();
-  if (orgName) return orgName;
-  return match?.name?.trim() || engineName?.trim() || null;
+  const rail = sessionRailState();
+  const groups = rail ? rail.groups() : capabilities().webRailCatalog ? null : [];
+  return pickActiveWorkspaceName(groups, engineWorkspaceId, engineName, contextId);
 }
 
 function wire(hidden: () => ReadonlySet<string>, onSeeded: (ids: readonly string[]) => void, shown: () => readonly string[]) {

@@ -120,6 +120,8 @@ export function sessionRefresh<T>(options: {
    * pinta juntas las rápidas al vencer la ventana para no congelar la barra.
    */
   coalesce?: number;
+  /** Se llama cuando cambia el número de carpetas con reintento pendiente. */
+  onPendingChange?: (count: number) => void;
 }) {
   const schedule = options.schedule ?? ((run, ms) => setTimeout(run, ms));
   const cancel = options.cancel ?? ((handle) => clearTimeout(handle as ReturnType<typeof setTimeout>));
@@ -134,6 +136,12 @@ export function sessionRefresh<T>(options: {
   // turno cuando ya salió otra más reciente se salta sin pegar al motor.
   const latestRequest = new Map<string, number>();
   const pendingRetry = new Set<string>();
+  let lastReportedPending = 0;
+  const syncPending = () => {
+    if (pendingRetry.size === lastReportedPending) return;
+    lastReportedPending = pendingRetry.size;
+    options.onPendingChange?.(lastReportedPending);
+  };
   const waveTimers = new Set<unknown>();
   let active = 0;
   const waiters: ((acquired: boolean) => void)[] = [];
@@ -183,6 +191,7 @@ export function sessionRefresh<T>(options: {
           pendingRetry.add(project);
         }
       }
+      syncPending();
       options.apply((previous) => {
         const next: SessionLists<T> = {};
         for (const [k, v] of Object.entries(previous)) if (vigentes.has(k)) next[k] = v;
@@ -273,6 +282,7 @@ export function sessionRefresh<T>(options: {
     for (const project of [...pendingRetry]) {
       if (!activeProjects.has(project)) pendingRetry.delete(project);
     }
+    syncPending();
     if (pendingRetry.size === 0) {
       clearRetry();
       delay = 0;
@@ -307,11 +317,13 @@ export function sessionRefresh<T>(options: {
   return {
     refresh,
     gathered,
+    pendingCount: () => pendingRetry.size,
     reset() {
       generation++;
       applied.clear();
       latestRequest.clear();
       pendingRetry.clear();
+      syncPending();
       drainWaiters();
       delay = 0;
       clearRetry();

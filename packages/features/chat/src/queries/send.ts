@@ -25,6 +25,7 @@ import type { createSendGates } from "./send-gates.ts";
 import type { createThreadStream } from "./thread-stream.ts";
 import { handleSendFailure, readPendingRequests } from "./send-failure.ts";
 import { sendWithFreeRouterRetry } from "./free-router-send.ts";
+import { sendMessageWithWorkspaceProject, type EnsureWorkspaceProjectFn } from "./send-workspace-project.ts";
 
 /** Lo que corta un envío cuya copia se detuvo: el fallo y su arreglo quedan en el encabezado. */
 const CARRY_STOPPED = Symbol("carry-stopped");
@@ -46,6 +47,7 @@ export type SendDeps = {
   draftOptions: () => { headers: { "x-terminus-machine": string; }; } | undefined;
   drafts: DraftsPort;
   ensureFreeRouterGrant?: (targetMachine?: string) => Promise<boolean>;
+  ensureWorkspaceProjectOnMachine?: EnsureWorkspaceProjectFn;
   excludedSourceIds: Accessor<string[]>;
   filaDe: (id: string) => SessionRow | undefined;
   finishedTurns: ReturnType<typeof createThreadStream>["finishedTurns"];
@@ -85,7 +87,7 @@ export type SendDeps = {
 
 /** Movido tal cual de packages/shell/src/app/App.tsx (líneas 4892–5203, tarea 2.5). Lo que usaba del cuerpo de App llega por `deps`. */
 export function createSend(deps: SendDeps) {
-  const { activeView, adoptarNacida, advanceTurn, agents, apagadas, attachmentsFor, catalogos, claveAbierta, conversationScope, deLaTarea, draftBases, draftOptions, drafts, excludedSourceIds, filaDe, finishedTurns, firmas, grupos, hablandoCon, handoff, leerTarea, loadResult, machineWaits, machines, marcarQuieta, marcarViva, modelosEnVivo, onProjectSessionCreated, opcionesDeLaTarea, pendingStarts, pintarNaciendo, project, reconcileActiveTurns, refetchMachines, refreshSessions, retirarNaciendo, sessionId, setArrancando, setError, settleTurn, sourceIds, taskQueues, taskSources, threads, traspasos, workspaceActivo, workspaceContext } = deps;
+  const { activeView, adoptarNacida, advanceTurn, agents, apagadas, attachmentsFor, catalogos, claveAbierta, conversationScope, deLaTarea, draftBases, draftOptions, drafts, ensureWorkspaceProjectOnMachine, excludedSourceIds, filaDe, finishedTurns, firmas, grupos, hablandoCon, handoff, leerTarea, loadResult, machineWaits, machines, marcarQuieta, marcarViva, modelosEnVivo, onProjectSessionCreated, opcionesDeLaTarea, pendingStarts, pintarNaciendo, project, reconcileActiveTurns, refetchMachines, refreshSessions, retirarNaciendo, sessionId, setArrancando, setError, settleTurn, sourceIds, taskQueues, taskSources, threads, traspasos, workspaceActivo, workspaceContext } = deps;
   const carryModule: SendDeps["carryModule"] = (...a: Parameters<SendDeps["carryModule"]>) => deps.carryModule(...a);
   /**
    * Lanza un turno. Devuelve si llegó a arrancar: con `false`, quien
@@ -221,55 +223,31 @@ export function createSend(deps: SendDeps) {
         if (!selected || selected.gratis === true) throw new Error(t("surfaces.free_off"));
       }
       const targetMachineId = opciones?.headers?.["x-terminus-machine"];
-      const targetMachine = targetMachineId ? machines().find((row) => row.id === targetMachineId) : undefined;
+      const targetMachine = targetMachineId
+        ? machines().find((row) => row.id === targetMachineId)
+        : machines().find((row) => row.local || row.active);
       const supportsWorkspaceProjects = targetMachine?.features?.includes("workspace_projects_v1") === true;
-      const mandarTurno = () => sendWithFreeRouterRetry(m.model, targetMachineId, deps.ensureFreeRouterGrant, () => callEngine<string>("send_message", {
-        provider: m.provider,
-        project: proyecto,
-        session: abierta,
-        prompt: m.text,
-        taskMentions: m.task_mentions ?? [],
-        // A quién va dirigido. Lista aparte del material: con destinatarios,
-        // el turno no lo contesta esta conversación —`chat::send_message` lo
-        // entrega al buzón de cada uno y deja aquí a quién se entregó—.
-        recipients: m.recipients ?? [],
-        model: m.model,
-        effort: m.effort,
-        permissionMode: m.permission_mode,
-        attachments,
-        // Viaja con el turno: en el primero la tarea aún no existe, y guardarlo
-        // después llegaba tarde a su propio contexto.
-        sources: pendientes,
-        excludedSources: excluidas,
-        respuestas: respuestas?.manda ?? null,
+      const sendArgs = {
+        provider: m.provider, project: proyecto, session: abierta, prompt: m.text,
+        taskMentions: m.task_mentions ?? [], recipients: m.recipients ?? [],
+        model: m.model, effort: m.effort, permissionMode: m.permission_mode, attachments,
+        sources: pendientes, excludedSources: excluidas, respuestas: respuestas?.manda ?? null,
         baseRef: abierta ? null : (llevado?.baseRef ?? selectedBase),
-        // La tarea nace en la foto del trabajo llevado y la deshace en cambios sin commit.
         ...(llevado?.unwrapSnapshot ? { unwrapSnapshot: true } : {}),
-        // Solo al crear: el encargado sale de haber pulsado su fila en el
-        // riel, no de un selector. Una tarea ya abierta lleva el suyo
-        // sellado y volver a mandarlo lo reescribiría.
-        agent: agenteDelBorrador,
-        taskFromAgent: !!agenteDelBorrador,
-        // Quién escribió esto, cuando no fue la persona: una entrega que la
-        // cola guardó mientras el chat contestaba sale por aquí, y sin este
-        // renglón aterriza firmada por quien mira la pantalla.
-        fromAgent: m.agent ?? null,
-        // Y por dónde lo escribió la persona: sin esto, lo que llegó por
-        // Telegram mientras el chat contestaba ya no vuelve por Telegram.
-        fromChannel: m.channel ?? null,
-        // Y la otra mitad del sobre. El remitente sin dirección de retorno
-        // firma la entrega pero no dice dónde se contesta: quien preguntó se
-        // queda esperando una respuesta que no vuelve
-        // (`docs/specs/handler-mentions.md` § 3).
-        replyTo: m.reply_to ?? null,
-        hops: m.hops ?? null,
-        fromTask: m.from_task ?? null,
-        space: null,
-        ...(activeWorkspaceProjectId && supportsWorkspaceProjects
-          ? { workspaceProjectId: activeWorkspaceProjectId, workspace_project_id: activeWorkspaceProjectId }
-          : {}),
-        clientMessageId,
-      }, opciones));
+        agent: agenteDelBorrador, taskFromAgent: !!agenteDelBorrador,
+        fromAgent: m.agent ?? null, fromChannel: m.channel ?? null,
+        replyTo: m.reply_to ?? null, hops: m.hops ?? null, fromTask: m.from_task ?? null,
+        space: null, clientMessageId,
+      };
+      const mandarTurno = () => sendMessageWithWorkspaceProject({
+        args: sendArgs,
+        options: opciones,
+        workspaceProjectId: activeWorkspaceProjectId,
+        supportsWorkspaceProjects,
+        ensureWorkspaceProject: ensureWorkspaceProjectOnMachine,
+        invoke: <T>(cmd: string, args?: Parameters<typeof callEngine>[1], opts?: Parameters<typeof callEngine>[2]) =>
+          sendWithFreeRouterRetry(m.model, targetMachineId, deps.ensureFreeRouterGrant, () => callEngine<T>(cmd, args, opts)),
+      });
       // El consentimiento del traspaso va justo antes del turno: el motor lo
       // consume en `send_message` y deja de valer para el siguiente.
       const pendiente = abierta ? drafts.peek(claveBorrador)?.provider ?? null : null;

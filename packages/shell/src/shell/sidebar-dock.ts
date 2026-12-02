@@ -1,19 +1,20 @@
 import { createEffect, createMemo, createSignal, mapArray, onCleanup } from "solid-js";
-import { t } from "../../../ui/src/lib/i18n";
-import { watchRoster } from "../../../ui/src/lib/handlerRoster.ts";
-import { callShellEngine } from "../../../session/src/shell-queries.ts";
-import type { HandlerList, HandlerStatus } from "../../../ui/src/lib/model";
 import { watchHandlerStatuses } from "../../../features/projects/src/queries/handlerPresence";
 import { notifyProfiles, watchProfiles } from "../../../features/projects/src/queries/profiles";
-import { agentEntryKey, agentOrigin, agentProject, agentShadowedBy, declaredIcon, packageAgentLabelKey, resolveAgentsInContext, winnersIn, type LeveledAgent } from "../../../features/settings/src/agent-packages.ts";
-import { listInboxAgents, type InboxAgentDefinition } from "../../../platform-client/src/messaging-proxy.ts";
+import { agentEntryKey, agentOrigin, agentProject, agentShadowedBy, declaredIcon, type LeveledAgent, packageAgentLabelKey, resolveAgentsInContext, winnersIn } from "../../../features/settings/src/agent-packages.ts";
+import { listInboxAgents } from "../../../platform-client/src/messaging-proxy.ts";
+import { callShellEngine } from "../../../session/src/shell-queries.ts";
 import { activeWorkspaceContext, displayWorkspaceContext } from "../../../session/src/workspace-context.ts";
-import { resolveActivePlatformContext } from "./session-groups";
-import { createWorkspaceAgentsCatalog } from "./workspace-agents-catalog";
+import { watchRoster } from "../../../ui/src/lib/handlerRoster.ts";
+import { t } from "../../../ui/src/lib/i18n";
+import type { HandlerList, HandlerStatus } from "../../../ui/src/lib/model";
 import { type DockAgent } from "./dockLayout";
+import { watchInboxAgents } from "./inbox-agents-feed";
 import type { SidebarFilterProps } from "./SidebarFilter";
-import type { SidebarProps } from "./sidebar-rows";
+import { resolveActivePlatformContext } from "./session-groups";
 import type { TareasDelRiel } from "./sidebar-groups";
+import type { SidebarProps } from "./sidebar-rows";
+import { createWorkspaceAgentsCatalog } from "./workspace-agents-catalog";
 
 /** Cada cuánto se vuelven a pedir los agentes con la ventana a la vista. */
 const RELECTURA_DE_AGENTES_MS = 10_000;
@@ -40,7 +41,6 @@ export function createDockDelRiel(props: SidebarProps, tareas: TareasDelRiel) {
   window.addEventListener("harness:encargados", alCrearAgente);
   onCleanup(() => window.removeEventListener("harness:encargados", alCrearAgente));
 
-  const [inboxAgents, setInboxAgents] = createSignal<InboxAgentDefinition[]>([]);
   const [inboxRefresh, setInboxRefresh] = createSignal(0);
   const refreshInboxAgents = () => setInboxRefresh((n) => n + 1);
   if (typeof window !== "undefined") {
@@ -52,17 +52,7 @@ export function createDockDelRiel(props: SidebarProps, tareas: TareasDelRiel) {
       props.workspace ?? null,
       activeWorkspaceContext() ?? displayWorkspaceContext(),
     );
-  createEffect(() => {
-    const { workspaceId, orgId } = platformCtx();
-    void altas();
-    void inboxRefresh();
-    void orgId;
-    const controller = new AbortController();
-    onCleanup(() => controller.abort());
-    void listInboxAgents({ workspaceId, signal: controller.signal }).then((list) => {
-      if (!controller.signal.aborted) setInboxAgents(list);
-    });
-  });
+  const inboxAgents = watchInboxAgents(platformCtx, inboxRefresh, listInboxAgents);
   // Un agente escrito a mano en `.agents/agents/` (o traído con un `git pull`)
   // no avisa a la ventana: con ella a la vista, la lista se vuelve a pedir sola.
   const relectura = setInterval(() => {

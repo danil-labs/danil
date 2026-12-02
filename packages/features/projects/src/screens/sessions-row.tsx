@@ -18,7 +18,7 @@ import type { createConTarjeta, createFilaDelRiel } from "./sessions-card";
 import { createFilaMenu } from "./sessions-row-menu";
 
 export function createFila(props: SessionsProps, state: SessionsState, FilaDelRiel: ReturnType<typeof createFilaDelRiel>, ConTarjeta: ReturnType<typeof createConTarjeta>) {
-  const { renombrando, setRenombrando, borrador, setBorrador, tarjetaDelRiel, fijada, contextual, gitRows, empezarARenombrar, finishing, intentar, menu, projectOf } = state;
+  const { renombrando, setRenombrando, borrador, setBorrador, tarjetaDelRiel, fijada, contextual, gitRows, empezarARenombrar, finishing, intentar, menu, setMenu, setConfirmando, projectOf } = state;
   const Fila = (f: { s: SessionRow }) => {
     // En la barra el coordinador lleva también la actividad de sus subtareas, que no se pintan ahí.
     const activity = (): TaskActivity => (props.sidebar ? f.s.delegated_activity : undefined) ?? ({
@@ -197,16 +197,16 @@ export function createFila(props: SessionsProps, state: SessionsState, FilaDelRi
           // El shell puede abrir la vista en un panel; el gesto de mover
           // entre carpetas conserva sus restricciones para tareas hijas.
           onPointerDown={(e) => {
-            if (props.readOnly) return;
-            const en = e.target as HTMLElement;
-            if (en.closest("[data-session-actions]")) return;
+            if (props.readOnly || e.button !== 0) return;
+            const en = e.target instanceof Element ? e.target : null;
+            if (en?.closest("[data-session-actions]")) return;
             // Tampoco desde la confirmación de borrado: ahí lo que hay
             // que poder hacer es pulsar uno de los dos botones.
-            if (en.closest("[data-session-confirm]")) return;
+            if (en?.closest("[data-session-confirm]")) return;
             // Ni desde el campo de renombrar: ahí el gesto de arrastrar es
             // seleccionar texto, y sin esta línea seleccionar media palabra
             // levantaría la tarea y la movería de proyecto al soltar.
-            if (en.closest("[data-session-rename]")) return;
+            if (en?.closest("[data-session-rename]")) return;
             if (props.onDrag) {
               props.onDrag(f.s, e);
               return;
@@ -216,15 +216,27 @@ export function createFila(props: SessionsProps, state: SessionsState, FilaDelRi
               props.onMove(f.s.id, a),
             );
           }}
+          onContextMenu={(e) => {
+            if (!conMenu() || tareaEnVuelo() || props.draggedTask) return;
+            const rawTarget: EventTarget | null = e.target;
+            const target = rawTarget instanceof Element ? rawTarget : (rawTarget instanceof Node ? rawTarget.parentElement : null);
+            if (!target || !e.currentTarget.contains(target)) return;
+            if (target.closest("[data-session-rename], [data-session-confirm], input, textarea, [contenteditable=''], [contenteditable='true']")) return;
+            e.preventDefault();
+            setConfirmando(null);
+            const punto = e.clientX > 0 || e.clientY > 0 ? { x: e.clientX, y: e.clientY } : null;
+            setMenu(f.s.id, punto);
+          }}
           onClick={(e) => {
             // El menú vive en un portal: Solid deja subir su clic por esta
             // fila aunque el botón no esté dentro de ella.
             if (!e.currentTarget.contains(e.target as Node)) return;
+            const en = e.target instanceof Element ? e.target : null;
             // Lo de la columna de acciones no abre la tarea, y esto es
             // lo único que lo impide: el disparador del menú NO puede
             // llevar un `onClick` propio sin matar el que lo abre.
-            if ((e.target as HTMLElement).closest("[data-session-actions]")) return;
-            if ((e.target as HTMLElement).closest("[data-session-rename]")) return;
+            if (en?.closest("[data-session-actions]")) return;
+            if (en?.closest("[data-session-rename]")) return;
             // Soltar después de arrastrar dispara un `click` igual.
             if (fueArrastre()) return;
             props.onPick(f.s.id);

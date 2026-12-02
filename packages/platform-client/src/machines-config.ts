@@ -9,6 +9,15 @@ import type { MachineTicket } from "./generated/types.ts";
 /** El ticket que entrega `admission()`: el del contrato con `url` (ya validada) y `ticket` presentes. */
 export type Admission = MachineTicket & Required<Pick<MachineTicket, "url" | "ticket">>;
 
+/**
+ * Los `403` que dicen «no hay workspace tuyo aquí» (sin elegir, ajeno, u organización sin acceso): no cambian
+ * solos, así que no se sondean. Un solo dueño para la ventana web (`/v1/machines`) y el riel (`preferences`).
+ */
+export const DEFINITIVE_WORKSPACE_403_CODES = ["workspace_selection_required", "workspace_forbidden", "organization_access_denied"] as const;
+export function isDefinitiveWorkspace403(code: string | null | undefined): boolean {
+  return (DEFINITIVE_WORKSPACE_403_CODES as readonly string[]).includes(code ?? "");
+}
+
 /** `Answer` más «el servidor aún no tiene esta ruta» (404 o 501 de una colección). */
 export type MachinesAnswer<T> = (Answer<T> | { kind: "unavailable"; status: number }) & { retryAfter?: string };
 export type MachinesTransport = {

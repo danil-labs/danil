@@ -1,5 +1,4 @@
 import ChevronRight from "lucide-solid/icons/chevron-right";
-import MoreVertical from "lucide-solid/icons/more-vertical";
 import Pin from "lucide-solid/icons/pin";
 import PinOff from "lucide-solid/icons/pin-off";
 import { For, Show } from "solid-js";
@@ -12,6 +11,7 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from "../../../../ui/src/Popover";
+import { RowMenuTrigger } from "../../../../ui/src/RowMenuTrigger";
 import { ETAPAS } from "./TaskStage";
 import { taskTree } from "../model/taskTree";
 import { familySubtasks } from "../../../../ui/src/lib/tasks/index.ts";
@@ -20,37 +20,33 @@ import type { SessionRow, SessionsProps } from "./sessions-model";
 import type { SessionsState } from "./sessions-state";
 
 export function createFilaMenu(f: { s: SessionRow }, props: SessionsProps, state: SessionsState) {
-  const { menu, setMenu, confirmando, setConfirmando, fijada, setPinned, empezarARenombrar, destinosDe, projectOf, archiving, intentar, canBringHere, bringHereLabel } = state;
+  const { menu, setMenu, menuPoint, confirmando, setConfirmando, fijada, setPinned, empezarARenombrar, destinosDe, projectOf, archiving, intentar, canBringHere, bringHereLabel } = state;
   const Menu = (m: { riel: boolean }) => (
     <Popover
       open={menu() === f.s.id}
       onOpenChange={(abierto) => {
-        setMenu(abierto ? f.s.id : null);
-        if (!abierto) setConfirmando(null);
+        if (abierto) {
+          setMenu(f.s.id, null);
+        } else {
+          setMenu((actual) => (actual === f.s.id ? null : actual));
+          setConfirmando((actual) => (actual === f.s.id ? null : actual));
+        }
+      }}
+      getAnchorRect={(anchor) => {
+        const punto = menu() === f.s.id ? menuPoint() : null;
+        return punto ? { x: punto.x, y: punto.y, width: 0, height: 0 } : anchor?.getBoundingClientRect();
       }}
       placement="right-start"
       gutter={6}
     >
       {/* Sin `onClick` propio: ver la cabecera del módulo. */}
-      <PopoverTrigger
-        as={(p: object) => (
-          <Pressable
-            {...p}
-            class={m.riel
-              ? cn(
-                  "task-card-mark rounded-[5px] border-0 bg-transparent p-0 text-neutral-500 hover:bg-neutral-200 hover:text-neutral-950 focus-visible:outline-2 focus-visible:outline-primary",
-                  menu() === f.s.id && "bg-neutral-200 text-neutral-950",
-                )
-              : "grid place-items-center rounded-sm border-0 bg-transparent px-1 py-0.5 leading-[1.3] text-neutral-500 hover:bg-neutral-200 hover:text-neutral-950"}
-            aria-label={t("projects.sessions.actions_named", {
-              title: f.s.title,
-            })}
-            aria-haspopup="menu"
-            title={t("projects.sessions.actions")}
-          >
-            <MoreVertical size={m.riel ? 14 : 15} />
-          </Pressable>
-        )}
+      <RowMenuTrigger
+        rail={m.riel}
+        open={menu() === f.s.id}
+        label={t("projects.sessions.actions_named", {
+          title: f.s.title,
+        })}
+        title={t("projects.sessions.actions")}
       />
       <PopoverContent
         role={confirmando() === f.s.id ? "alertdialog" : "menu"}
