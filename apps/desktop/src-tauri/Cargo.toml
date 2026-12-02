@@ -67,11 +67,12 @@ getrandom = "0.3"
 httparse = "1.10"
 reqwest = { version = "0.13", default-features = false, features = ["rustls", "stream"] }
 tokio = { version = "1", features = ["sync", "macros"] }
-# La vista en vivo de Typst arranca Tinymist en una carpeta de trabajo vacía.
-tempfile = "3"
 terminus-engine-client = { path = "crates/engine-client" }
 terminus-engine-protocol = { path = "crates/engine-protocol" }
 tauri-plugin-deep-link = "2"
+
+[dev-dependencies]
+tempfile = "3"
 
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"
@@ -86,6 +87,8 @@ zeroize = "1"
 
 [target.'cfg(target_os = "linux")'.dependencies]
 gtk = "0.18.2"
+# `resources::materialize` prepara la copia de recursos en una carpeta temporal junto al destino.
+tempfile = "3"
 
 [target.'cfg(windows)'.dependencies]
 windows = { version = "0.62", features = ["Win32_Foundation", "Foundation_Collections", "Data_Xml_Dom", "UI_Notifications"] }

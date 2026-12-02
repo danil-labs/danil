@@ -234,7 +234,7 @@ pub fn site_open(
     })
 }
 
-/// La vista de un servidor de esta ventana en `127.0.0.1:<port>`, como la de Typst:
+/// La vista de un servidor de esta ventana en `127.0.0.1:<port>`:
 /// solo navega dentro de ese origen. `css` se añade como hoja de estilos de la página.
 #[tauri::command(async)]
 #[allow(clippy::too_many_arguments)]

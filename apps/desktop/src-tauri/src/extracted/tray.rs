@@ -53,7 +53,7 @@ pub(super) struct Item {
     title: String,
 }
 
-/// `get_window`: con Typst o un sitio abiertos la ventana tiene varias vistas y
+/// `get_window`: con un sitio abierto la ventana tiene varias vistas y
 /// `get_webview_window` ya no la devuelve.
 pub(super) fn show_window(app: &AppHandle) {
     if let Some(window) = app.get_window("main") {

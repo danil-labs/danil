@@ -31,7 +31,6 @@ mod service_plan;
 mod sites;
 mod startup;
 mod tray;
-mod typst_live;
 mod update;
 pub mod util;
 use std::{path::PathBuf, sync::Arc};
@@ -517,12 +516,6 @@ fn start(client: Option<Arc<Client>>, autostart: bool, launcher: launcher::Launc
             sites::site_open_external,
             sites::site_open_local,
             sites::site_zoom,
-            typst_live::typst_live_open,
-            typst_live::typst_live_change,
-            typst_live::typst_live_close_doc,
-            typst_live::typst_live_reveal,
-            typst_live::typst_live_complete,
-            typst_live::typst_live_stop,
             update::update_install,
             update::update_pending,
             wsl_state,
