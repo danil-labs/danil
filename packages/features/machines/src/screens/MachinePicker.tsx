@@ -31,7 +31,7 @@ export function MachinePicker(props: { workspace: string | null; project?: Proje
   const opciones = () => machines().filter((m) => (!capabilities().nativeWindow ? !m.local : true) && runsWorkspace(m));
   const elegida = () => {
     const id = runOn(props.workspace, props.project);
-    return opciones().find((m) => (id ? m.id === id : m.active)) ?? (!capabilities().nativeWindow && opciones().length === 1 ? opciones()[0] : undefined);
+    return opciones().find((m) => (id ? m.id === id : m.active)) ?? (!capabilities().nativeWindow ? opciones()[0] : undefined);
   };
   const nombre = (m: Machine) => machineName(m.id, m.local);
 

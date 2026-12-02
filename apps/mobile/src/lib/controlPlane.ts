@@ -33,6 +33,12 @@ export type ControlPlane = {
   ) => Promise<WorkspaceProject | null>;
   /** Archiva un Proyecto en el borde (`DELETE /v1/workspaces/:id/projects/:projectId`); `false` si falla. */
   archiveWorkspaceProject?: (accountWorkspaceId: string, projectId: string) => Promise<boolean>;
+  /** Vincula una tarea a un Proyecto en el borde (`PUT /v1/workspaces/:id/projects/tasks/:taskRef`). */
+  assignWorkspaceProjectTask?: (
+    accountWorkspaceId: string,
+    taskRef: string,
+    projectId: string | null,
+  ) => Promise<boolean>;
   /** Lee el logo de un workspace desde el borde (`/v1/workspaces/:id/logo`). */
   workspaceLogo?: (logoUrl: string) => Promise<Blob | null>;
   /** Las subidas multiparte de archivos de tareas por el borde; solo en la web. */
@@ -69,6 +75,8 @@ export function edgeMachinesPlane(edge: EdgeControlPlane, scope: string | null =
       edge.updateWorkspaceProject(accountWorkspaceId, projectId, patch),
     archiveWorkspaceProject: (accountWorkspaceId, projectId) =>
       edge.archiveWorkspaceProject(accountWorkspaceId, projectId),
+    assignWorkspaceProjectTask: (accountWorkspaceId, taskRef, projectId) =>
+      edge.assignWorkspaceProjectTask(accountWorkspaceId, taskRef, projectId),
     workspaceLogo: (logoUrl) => edge.workspaceLogo(logoUrl),
     uploadSend: edge.uploadSend,
     workspaceAgents: edge.agents,

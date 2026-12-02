@@ -6,4 +6,13 @@ export { createCloneFolder, type CloneFolderDeps } from "./queries/clone-folder.
 export { createNewTask, type NewTaskDeps } from "./queries/new-task.ts";
 export { createSessionMutations, type SessionMutationsDeps } from "./queries/session-mutations.ts";
 export { createRailSessions, type RailSessionsDeps } from "./model/rail-sessions.ts";
-export { createWorkspaceProjectsStore, type WorkspaceProjectsStore, type WorkspaceProjectsStoreDeps } from "./queries/workspaceProjectsStore.ts";
+export {
+  createWorkspaceProjectsStore,
+  ensureWorkspaceProjectOnMachine,
+  resolveOnlineWorkspaceProjectsMachine,
+  syncWorkspaceProjectDeleteOnMachine,
+  syncWorkspaceProjectUpdateOnMachine,
+  type WorkspaceProjectMachineOptions,
+  type WorkspaceProjectsStore,
+  type WorkspaceProjectsStoreDeps,
+} from "./queries/workspaceProjectsStore.ts";

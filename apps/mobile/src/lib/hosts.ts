@@ -104,6 +104,8 @@ export const WAKES_FIRST: ReadonlySet<string> = new Set([
   "prepare_attachments",
   "add_account",
   "remove_account",
+  // Materializar un Proyecto del workspace en la VM antes de enviar un mensaje.
+  "create_workspace_project",
   // Mantener despierta (UI nueva).
   "set_keep_awake",
 ]);

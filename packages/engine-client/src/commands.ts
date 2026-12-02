@@ -166,6 +166,10 @@ export const APP_ACTIONS = [
   "delete_space",
   // Mantener despierta la máquina de la tarea: Siempre (`on`), Con agentes (`agent`) o Apagado (`off`).
   "set_keep_awake",
+  // Proyectos del workspace (`workspace_projects_v1`): materializar, actualizar o archivar en la máquina.
+  "create_workspace_project",
+  "update_workspace_project",
+  "delete_workspace_project",
   // Abrir y cerrar el túnel de un puerto (`port_tunnel_v1`); el motor revalida que sea de la tarea.
   "port_tunnel_open",
   "port_tunnel_close",

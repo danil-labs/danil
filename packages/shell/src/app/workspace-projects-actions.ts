@@ -23,6 +23,8 @@ export type WorkspaceProjectsActionsDeps = {
   restoreDraftConfiguration: () => void;
   setFolder: Setter<string | null>;
   soltarCola: () => void;
+  /** Syncs the active workspace's target machine (`runOn`) with the project's chosen machine. */
+  syncProjectMachine?: (machineId: string | null | undefined) => void;
 };
 
 /** Resolves source ids to attach to a multi-folder Project draft from its linked folders. */
@@ -90,12 +92,14 @@ export function createWorkspaceProjectsActions(deps: WorkspaceProjectsActionsDep
     restoreDraftConfiguration,
     setFolder,
     soltarCola,
+    syncProjectMachine,
   } = deps;
 
   function openProjectDraft(wp: WorkspaceProject) {
     const targetFolder = projectTargetFolder(wp);
     const contextIds = projectContextSourceIds(wp, projectList(), taskSources() ?? []);
     batch(() => {
+      syncProjectMachine?.(wp.machineId);
       drafts.replaceAttached(contextIds);
       activeView.openDraft(targetFolder, null, wp.id);
       restoreDraftConfiguration();
@@ -124,12 +128,14 @@ export function createWorkspaceProjectsActions(deps: WorkspaceProjectsActionsDep
 
   async function createAndOpenWorkspaceProject(input: CreateWorkspaceProjectInput) {
     const created = await workspaceProjects.createProject(input);
+    syncProjectMachine?.(created.machineId ?? input.machineId);
     openWorkspaceProject(created.id);
   }
 
   async function saveEditedWorkspaceProject(id: string, input: CreateWorkspaceProjectInput) {
     const updated = await workspaceProjects.updateProject(id, input);
     if (!updated) return;
+    syncProjectMachine?.(updated.machineId ?? input.machineId);
     if (activeView.view().kind === "draft" && activeView.workspaceProjectId() === id) {
       const targetFolder = projectTargetFolder(updated);
       const contextIds = projectContextSourceIds(updated, projectList(), taskSources() ?? []);

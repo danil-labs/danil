@@ -91,33 +91,19 @@ function SidebarFilterSections(props: SidebarFilterProps) {
  * Botón «Filtrar y agrupar» junto a la cabecera «Tareas» en el riel izquierdo.
  */
 export function TasksFilterMenu(props: SidebarFilterProps) {
-  const activeCount = () =>
-    Number(props.view.group !== DEFAULT_SIDEBAR_VIEW.group)
-    + Number((props.view.sort ?? DEFAULT_SIDEBAR_VIEW.sort) !== DEFAULT_SIDEBAR_VIEW.sort);
-
   return (
     <Popover placement="bottom-end" gutter={4}>
       <PopoverTrigger
         as={(p: object) => (
           <Pressable
             {...p}
-            class={cn(
-              "relative grid size-6 shrink-0 place-items-center rounded-md border-0 bg-transparent p-0 text-neutral-500 transition-colors hover:bg-neutral-200 hover:text-neutral-950 focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-primary data-[expanded]:bg-neutral-200 data-[expanded]:text-neutral-950",
-              activeCount() > 0 && "bg-neutral-200 text-neutral-950",
-            )}
+            class="relative grid size-6 shrink-0 place-items-center rounded-md border-0 bg-transparent p-0 text-neutral-500 transition-colors hover:bg-neutral-200 hover:text-neutral-950 focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-primary data-[expanded]:bg-neutral-200 data-[expanded]:text-neutral-950"
             aria-haspopup="dialog"
             aria-label={t("shell.sidebar.view.trigger")}
             title={t("shell.sidebar.view.trigger")}
             data-sidebar-filter=""
-            data-filter-active={activeCount() > 0 ? "true" : undefined}
           >
             <ListFilter size={13} aria-hidden="true" />
-            <Show when={activeCount() > 0}>
-              <span
-                aria-hidden="true"
-                class="pointer-events-none absolute top-0.5 right-0.5 size-1.5 rounded-full bg-primary"
-              />
-            </Show>
           </Pressable>
         )}
       />

@@ -24,14 +24,23 @@ import {
 } from "@terminus/design";
 import {
   WORKSPACE_PROJECTS_FEATURE,
+  bareTaskRef,
+  ensureWorkspaceProjectOnHost,
+  foldersForProjectHost,
   isProjectTask,
+  isWorkspaceProjectMissingError,
   mergeWorkspaceProjects,
   parseWorkspaceProject,
   parseWorkspaceProjects,
   projectTargetFolder,
   projectTasksOf,
   readEngineWorkspaceProjects,
+  reconcileLocalProjectsWithRemote,
+  resolveInitialProjectHostId,
+  workspaceProjectCreatePayload,
+  workspaceProjectUpdatePayload,
   sanitizeTasksView,
+  sendInWorkspaceProjectOnHost,
   standaloneTasks,
   workspaceProjectPath,
   workspaceProjectsPath,
@@ -339,5 +348,261 @@ test("edgeControlPlane.archiveWorkspaceProject llama a DELETE /v1/workspaces/:id
         call.url === "https://edge.danil.ai/v1/workspaces/42/projects/prj_9" &&
         call.session === "ctx_mob",
     ),
+  );
+});
+
+test("ensureWorkspaceProjectOnHost y sendInWorkspaceProjectOnHost materializan el Proyecto y caen limpiamente en motores anteriores", async () => {
+  const project = {
+    id: "prj_mob_1",
+    name: "Mobile Core",
+    icon: "rocket" as const,
+    color: "#10B981",
+    iconImage: null,
+    folderIds: ["repo_1"],
+  };
+
+  // 1) Host con workspace_projects_v1 materializa con id exacto y manda workspaceProjectId.
+  const hostCalls: Array<{ command: string; workspace: string | null; args: unknown }> = [];
+  const modernHost = {
+    features: () => [WORKSPACE_PROJECTS_FEATURE],
+    call: async <T,>(command: string, workspace: string | null, args?: object) => {
+      hostCalls.push({ command, workspace, args });
+      return { value: { id: project.id } as T, cachedAt: null };
+    },
+  };
+  const sentIds: Array<string | null> = [];
+  const taskId1 = await sendInWorkspaceProjectOnHost(modernHost, "ws_1", project, async (wpId) => {
+    sentIds.push(wpId);
+    return "task_modern_1";
+  });
+  assert.equal(taskId1, "task_modern_1");
+  assert.equal(hostCalls.length, 1);
+  assert.equal(hostCalls[0].command, "create_workspace_project");
+  assert.equal(hostCalls[0].workspace, "ws_1");
+  assert.deepEqual(hostCalls[0].args, {
+    id: "prj_mob_1",
+    name: "Mobile Core",
+    folders: ["repo_1"],
+    icon: "rocket",
+    color: "#10B981",
+    iconImage: null,
+  });
+  assert.deepEqual(sentIds, ["prj_mob_1"]);
+
+  // 2) Motor antiguo que rechaza `id` en create_workspace_project: cae sin workspaceProjectId.
+  const oldRejectHost = {
+    features: () => [WORKSPACE_PROJECTS_FEATURE],
+    call: async () => {
+      throw new Error("unknown field `id`");
+    },
+  };
+  const sentOld: Array<string | null> = [];
+  const taskId2 = await sendInWorkspaceProjectOnHost(oldRejectHost, "ws_1", project, async (wpId) => {
+    sentOld.push(wpId);
+    return "task_old_1";
+  });
+  assert.equal(taskId2, "task_old_1");
+  assert.deepEqual(sentOld, [null]);
+
+  // 3) Motor antiguo que ignora `id` y devuelve otro id aleatorio: cae sin workspaceProjectId.
+  const ignoredIdHost = {
+    features: () => [WORKSPACE_PROJECTS_FEATURE],
+    call: async <T,>() => ({ value: { id: "prj_random_other" } as T, cachedAt: null }),
+  };
+  assert.equal(await ensureWorkspaceProjectOnHost(ignoredIdHost, "ws_1", project), false);
+
+  // 4) Si send_message aún responde workspace_projects.error.missing, reintenta UNA vez sin workspaceProjectId.
+  const retryAttempts: Array<string | null> = [];
+  const taskId3 = await sendInWorkspaceProjectOnHost(modernHost, "ws_1", project, async (wpId) => {
+    retryAttempts.push(wpId);
+    if (wpId) throw { code: "command_failed", detail: "workspace_projects.error.missing" };
+    return "task_fallback_ok";
+  });
+  assert.equal(taskId3, "task_fallback_ok");
+  assert.deepEqual(retryAttempts, ["prj_mob_1", null]);
+
+  // 5) Sin workspace_projects_v1 ni llama a create_workspace_project.
+  let calledLegacy = 0;
+  const legacyHost = {
+    features: () => [] as readonly string[],
+    call: async <T,>() => {
+      calledLegacy += 1;
+      return { value: null as T, cachedAt: null };
+    },
+  };
+  assert.equal(await ensureWorkspaceProjectOnHost(legacyHost, "ws_1", project), false);
+  assert.equal(calledLegacy, 0);
+
+  assert.equal(isWorkspaceProjectMissingError({ detail: "workspace_projects.error.archived" }), true);
+  assert.equal(isWorkspaceProjectMissingError(new Error("machine_off")), false);
+});
+
+test("machineId se conserva en parse/merge y helpers de selección de máquina y carpetas por host", () => {
+  const parsed = parseWorkspaceProject({
+    id: "prj_m1",
+    name: "Cloud API",
+    machine_id: "vm_cloud_1",
+    folder_ids: ["repo_a"],
+  });
+  assert.equal(parsed?.machineId, "vm_cloud_1");
+
+  // Si la respuesta remota no devuelve machineId todavía, se retiene el machineId local.
+  const merged = mergeWorkspaceProjects(
+    [{ id: "prj_m1", name: "Cloud API", icon: "layers", color: "#6366F1", folderIds: ["repo_a"], taskIds: [], updatedAt: 200 }],
+    [{ id: "prj_m1", name: "Cloud API", icon: "layers", color: "#6366F1", folderIds: ["repo_a"], machineId: "vm_cloud_1", taskIds: [], updatedAt: 100 }],
+  );
+  assert.equal(merged[0]?.machineId, "vm_cloud_1");
+
+  const hosts = [{ id: "vm_cloud_1" }, { id: "mac_local" }];
+  assert.equal(resolveInitialProjectHostId(hosts, "mac_local", "vm_cloud_1"), "mac_local");
+  assert.equal(resolveInitialProjectHostId(hosts, "gone", "mac_local"), "mac_local");
+  assert.equal(resolveInitialProjectHostId(hosts, null, null), "vm_cloud_1");
+  assert.equal(resolveInitialProjectHostId([], "vm_cloud_1", "mac_local"), null);
+
+  const folders = [
+    { id: "f_cloud", host: "vm_cloud_1", kind: "folder" as const },
+    { id: "repo_shared", host: "vm_cloud_1", kind: "git" as const },
+    { id: "f_mac_only", host: "mac_local", kind: "folder" as const },
+    { id: "repo_shared", host: "mac_local", kind: "git" as const },
+    { id: "repo_mac", host: "mac_local", kind: "git" as const },
+  ];
+
+  // Al elegir vm_cloud_1: incluye carpetas de vm_cloud_1 + repos git de otros hosts, excluye carpetas solo locales de mac_local.
+  const forCloud = foldersForProjectHost(folders, "vm_cloud_1", []);
+  assert.deepEqual(
+    forCloud.map((f) => [f.id, f.host]),
+    [
+      ["f_cloud", "vm_cloud_1"],
+      ["repo_shared", "vm_cloud_1"],
+      ["repo_mac", "mac_local"],
+    ],
+  );
+
+  // Al editar un proyecto que ya tenía f_mac_only marcada, nunca se pierde al cambiar de host.
+  const forCloudEditing = foldersForProjectHost(folders, "vm_cloud_1", ["f_mac_only"]);
+  assert.deepEqual(
+    forCloudEditing.map((f) => f.id),
+    ["f_cloud", "repo_shared", "f_mac_only", "repo_mac"],
+  );
+});
+
+test("mobile edge.ts envía payloads estrictos (folders, if_version, bareTaskRef) y respeta borrados remotos", async () => {
+  const ALLOWED_CREATE = new Set(["id", "name", "folders", "bots", "chat_session_id", "icon", "color", "icon_image"]);
+  const ALLOWED_PATCH = new Set(["if_version", "name", "folders", "bots", "chat_session_id", "icon", "color", "icon_image"]);
+
+  assert.equal(bareTaskRef("vm_1~sess_77"), "sess_77");
+  assert.equal(bareTaskRef("vm_1/sess_77"), "sess_77");
+
+  const createPayload = workspaceProjectCreatePayload({
+    id: "prj_mob1234567",
+    name: "Mobile Sync",
+    description: "no se envia",
+    icon: "rocket",
+    color: "#10B981",
+    machineId: "vm_cloud_1",
+    folderIds: ["repo_a"],
+  });
+  for (const key of Object.keys(createPayload)) assert.ok(ALLOWED_CREATE.has(key), `POST key: ${key}`);
+  assert.deepEqual(createPayload, {
+    id: "prj_mob1234567",
+    name: "Mobile Sync",
+    icon: "rocket",
+    color: "#10B981",
+    folders: [{ id: "repo_a" }],
+  });
+
+  const patchPayload = workspaceProjectUpdatePayload({
+    ifVersion: 2,
+    name: "Mobile Sync v2",
+    description: "no se envia",
+    folderIds: ["repo_a", "repo_b"],
+    sessionId: "vm_cloud_1~sess_88",
+    sessionFolder: "repo_a",
+  });
+  for (const key of Object.keys(patchPayload)) assert.ok(ALLOWED_PATCH.has(key), `PATCH key: ${key}`);
+  assert.deepEqual(patchPayload, {
+    if_version: 2,
+    name: "Mobile Sync v2",
+    folders: [{ id: "repo_a" }, { id: "repo_b" }],
+    chat_session_id: "sess_88",
+  });
+
+  // Verifica los cuerpos reales que manda edgeControlPlane.createWorkspaceProject / updateWorkspaceProject / assignWorkspaceProjectTask.
+  const { edgeControlPlane } = await import("../src/lib/edge.ts");
+  const requests: Array<{ method: string; url: string; body: unknown }> = [];
+  const edge = edgeControlPlane(
+    { origin: "https://edge.danil.ai", timeoutMs: 5000 },
+    {
+      context: () => "ctx_mob",
+      organization: () => "org_1",
+      fetch: async (input, init) => {
+        const url = String(input);
+        const method = init?.method ?? "GET";
+        const body = typeof init?.body === "string" ? JSON.parse(init.body) : null;
+        requests.push({ method, url, body });
+        const echo = {
+          "X-Danil-Session-Applied": "ctx_mob",
+          "X-Danil-Session-Applied-Org": "org_1",
+          "Content-Type": "application/json",
+        };
+        if (url.endsWith("/identity/csrf")) {
+          return new Response(JSON.stringify({ csrf_token: "tok" }), { status: 200, headers: echo });
+        }
+        if (method === "POST") {
+          return new Response(
+            JSON.stringify({ project: { id: "prj_mob1234567", name: "Mobile Sync", version: 1, folders: [{ id: "repo_a" }] } }),
+            { status: 201, headers: echo },
+          );
+        }
+        if (method === "PATCH") {
+          return new Response(
+            JSON.stringify({ project: { id: "prj_mob1234567", name: "Mobile Sync v2", version: 2, folders: [{ id: "repo_a" }] } }),
+            { status: 200, headers: echo },
+          );
+        }
+        return new Response(null, { status: 204, headers: echo });
+      },
+    },
+  );
+
+  const created = await edge.createWorkspaceProject("42", {
+    id: "prj_mob1234567",
+    name: "Mobile Sync",
+    description: "dropped",
+    folderIds: ["repo_a"],
+    machineId: "vm_cloud_1",
+  });
+  assert.equal(created?.version, 1);
+
+  const updated = await edge.updateWorkspaceProject("42", "prj_mob1234567", {
+    ifVersion: 1,
+    name: "Mobile Sync v2",
+    folderIds: ["repo_a"],
+    sessionId: "vm_cloud_1/sess_88",
+    sessionFolder: "repo_a",
+  });
+  assert.equal(updated?.version, 2);
+
+  assert.equal(await edge.assignWorkspaceProjectTask("42", "vm_cloud_1~sess_88", "prj_mob1234567"), true);
+
+  const postReq = requests.find((r) => r.method === "POST");
+  const patchReq = requests.find((r) => r.method === "PATCH");
+  const putReq = requests.find((r) => r.method === "PUT");
+  assert.deepEqual(Object.keys((postReq?.body as Record<string, unknown>) ?? {}).sort(), ["color", "folders", "icon", "id", "name"]);
+  assert.deepEqual(Object.keys((patchReq?.body as Record<string, unknown>) ?? {}).sort(), ["chat_session_id", "folders", "if_version", "name"]);
+  assert.equal((patchReq?.body as Record<string, unknown>)?.chat_session_id, "sess_88");
+  assert.equal(putReq?.url, "https://edge.danil.ai/v1/workspaces/42/projects/tasks/sess_88");
+
+  // Borrado remoto elimina proyectos previamente sincronizados (version != null) y conserva locales sin sincronizar (version == null).
+  const syncedKept = { id: "prj_kept0001", name: "Kept", icon: "layers" as const, color: "#6366F1", folderIds: [], taskIds: [], version: 2 };
+  const syncedGone = { id: "prj_gone0002", name: "Deleted on Web", icon: "layers" as const, color: "#6366F1", folderIds: [], taskIds: [], version: 1 };
+  const unsyncedLocal = { id: "prj_local003", name: "Offline Mobile", icon: "layers" as const, color: "#6366F1", machineId: "vm_1", folderIds: [], taskIds: [] };
+  assert.deepEqual(
+    mergeWorkspaceProjects([syncedKept], [syncedKept, syncedGone, unsyncedLocal]).map((p) => p.id),
+    ["prj_kept0001", "prj_local003"],
+  );
+  assert.deepEqual(
+    reconcileLocalProjectsWithRemote([syncedKept, syncedGone, unsyncedLocal], [syncedKept]).map((p) => p.id),
+    ["prj_kept0001", "prj_local003"],
   );
 });
