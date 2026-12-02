@@ -108,13 +108,14 @@ pub const EXTENSIONS: &[&str] = &[
     include_str!("../extensions/account_adoption_proof_v1.json"),
     include_str!("../extensions/chat_queue_v1.json"),
     include_str!("../extensions/person_session_v1.json"),
+    include_str!("../extensions/person_session_messaging_sse_v1.json"),
     include_str!("../extensions/connected_machines_v1.json"),
     include_str!("../extensions/engine_adoption_v1.json"),
     include_str!("../extensions/account_rename_v1.json"),
     include_str!("../extensions/loopback_login_v1.json"),
 ];
 
-/// Las órdenes del contrato más las de las extensiones. La huella sigue siendo
+/// Las órdenes y eventos del contrato más los de las extensiones. La huella sigue siendo
 /// solo de [`MANIFEST`].
 pub fn full_manifest() -> serde_json::Value {
     let mut manifest: serde_json::Value =
@@ -126,6 +127,14 @@ pub fn full_manifest() -> serde_json::Value {
             for command in extra {
                 if !list.iter().any(|c| c["name"] == command["name"]) {
                     list.push(command);
+                }
+            }
+        }
+        let extra_events = ext["events"].as_array().cloned().unwrap_or_default();
+        if let Some(list) = manifest["events"].as_array_mut() {
+            for event in extra_events {
+                if !list.iter().any(|e| e == &event) {
+                    list.push(event);
                 }
             }
         }

@@ -1,5 +1,6 @@
 import { createEffect, createMemo, createSignal, on, onCleanup, onMount, Show, untrack } from "solid-js";
 import { openExternalTarget } from "../../../host/src/file-preview";
+import { listen } from "../../../host/src/serviceEvents";
 import {
   executePluginProxyHttp,
   subscribeMessagingEvents,
@@ -148,10 +149,17 @@ export default function PluginFrame(props: {
       sendContext();
       if (props.pluginId !== "messaging") return;
       const stopSse = subscribeMessagingEvents({
+        context: props.contextId,
         workspaceId: props.workspaceId,
+        deskListen: (cb) => listen("person-session-sse", (ev) => cb(ev.payload)),
         onEvent: forwardSseEvent,
       });
-      onCleanup(stopSse);
+      const onUnload = () => stopSse();
+      window.addEventListener("beforeunload", onUnload);
+      onCleanup(() => {
+        window.removeEventListener("beforeunload", onUnload);
+        stopSse();
+      });
     }),
   );
 

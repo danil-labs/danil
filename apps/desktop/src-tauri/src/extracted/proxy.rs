@@ -276,6 +276,8 @@ pub(super) fn desktop_command(name: &str) -> bool {
                 | "danil_sign_in_complete"
                 | "danil_sign_out"
                 | "danil_edge_fetch"
+                | "danil_plugin_sse_open"
+                | "danil_plugin_sse_close"
                 | "service_filter"
                 | "load_history"
                 | "handler_action"

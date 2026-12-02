@@ -205,6 +205,12 @@ impl<V: FamilyVault> Families<V> {
     pub fn access(&self) -> Result<session::Live, Fail> {
         self.selected(None, None)?.access()
     }
+    pub(super) fn desk_for_context(&self, context: &str) -> Result<Arc<Desk<V>>, Fail> {
+        if !session::opaque_id(context) {
+            return Err(refused("session_not_in_set"));
+        }
+        self.selected(None, Some(context))
+    }
     pub fn edge(&self) -> &str {
         &self.edge
     }

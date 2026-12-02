@@ -201,3 +201,20 @@ pub(crate) fn is_plugin_proxy_path(path: &str) -> bool {
 pub(crate) fn allowed_plugin_proxy(method: &str, path: &str) -> bool {
     matches!(method, "GET" | "POST" | "PUT" | "PATCH" | "DELETE") && is_plugin_proxy_path(path)
 }
+
+/// Construye la ruta dedicada para la suscripción SSE de mensajería en Desk.
+/// Valida `channel_id` con `opaque_id` cuando se proporciona.
+pub(crate) fn messaging_events_path(channel_id: Option<&str>) -> Result<String, ()> {
+    match channel_id {
+        None => Ok("/v1/messaging/events".to_owned()),
+        Some(ch) if super::session::opaque_id(ch) => {
+            Ok(format!("/v1/messaging/events?channel_id={ch}"))
+        }
+        Some(_) => Err(()),
+    }
+}
+
+/// Valida `Last-Event-ID`: 1..=256 bytes ASCII imprimibles (0x20..=0x7E), sin CR/LF/NUL.
+pub(crate) fn valid_last_event_id(id: &str) -> bool {
+    (1..=256).contains(&id.len()) && id.bytes().all(|b| (0x20..=0x7E).contains(&b))
+}

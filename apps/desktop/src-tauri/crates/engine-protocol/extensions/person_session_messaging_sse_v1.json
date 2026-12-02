@@ -1,0 +1,68 @@
+{
+  "version": 1,
+  "name": "person_session_messaging_sse",
+  "description": "Suscripción SSE en tiempo real para mensajería desde la sesión de la persona en el motor (Modalidad 1 proxy, cero tokens en webview/iframe). person_session_sse_open {context, workspaceId?, channelId?, lastEventId?} -> {subscriptionId}: abre o reemplaza la única suscripción activa hacia GET /v1/messaging/events con Bearer en el motor, X-Danil-Session, X-Danil-Workspace opcional y Last-Event-ID opcional, exige eco X-Danil-Session-Applied antes de emitir eventos, limita cada evento SSE a 64 KiB y emite marcos por el evento person-session-sse ({subscriptionId, kind: \"event\", id, event, data, raw} o parada terminal {subscriptionId, kind: \"stopped\", status: 401|403|502, code?}). person_session_sse_close {subscriptionId?} -> {closed}: cierra la suscripción indicada o la activa. Solo ventana y CLI local (relay: false). Fuera del hash de compatibilidad (status.contract).",
+  "features": [
+    "person_session_messaging_sse_v1"
+  ],
+  "events": [
+    "person-session-sse"
+  ],
+  "commands": [
+    {
+      "async": false,
+      "channel": null,
+      "kind": "invoke",
+      "name": "person_session_sse_open",
+      "output": "-> Result < Value , Failure >",
+      "parameters": [
+        {
+          "key": "context",
+          "name": "context",
+          "type": "String"
+        },
+        {
+          "key": "workspaceId",
+          "name": "workspace_id",
+          "type": "Option < String >"
+        },
+        {
+          "key": "channelId",
+          "name": "channel_id",
+          "type": "Option < String >"
+        },
+        {
+          "key": "lastEventId",
+          "name": "last_event_id",
+          "type": "Option < String >"
+        }
+      ],
+      "path": "danil::person::person_session_sse_open",
+      "relay": false,
+      "audience": "window",
+      "authority": "admin",
+      "durable": false,
+      "enforcement": "server"
+    },
+    {
+      "async": false,
+      "channel": null,
+      "kind": "invoke",
+      "name": "person_session_sse_close",
+      "output": "-> Result < Value , Failure >",
+      "parameters": [
+        {
+          "key": "subscriptionId",
+          "name": "subscription_id",
+          "type": "Option < String >"
+        }
+      ],
+      "path": "danil::person::person_session_sse_close",
+      "relay": false,
+      "audience": "window",
+      "authority": "admin",
+      "durable": false,
+      "enforcement": "server"
+    }
+  ]
+}

@@ -11,16 +11,19 @@ mod login_browser;
 pub(crate) mod pkce;
 pub(crate) mod plugin_proxy;
 pub(crate) mod session;
+pub(crate) mod sse;
 #[cfg(test)]
 mod tests;
+
+pub(super) use sse::SseManager;
 
 use serde_json::{json, Value};
 #[cfg(test)]
 use session::Desk;
 use session::{Fail, Stored, Vault};
-use std::sync::OnceLock;
+use std::sync::{Arc, OnceLock};
 use std::time::{Duration, Instant};
-use tauri::Emitter;
+use tauri::{Emitter, Manager};
 
 /// La única puerta: el borde `/v1`.
 const EDGE: &str = "https://edge.danil.ai";
@@ -392,6 +395,9 @@ pub(super) fn danil_sign_out(
     family: Option<String>,
     context: Option<String>,
 ) -> Result<Value, Value> {
+    if let Some(mgr) = app.try_state::<sse::SseManager>() {
+        mgr.cancel_all();
+    }
     if let engine_session::Owner::Engine(engine) = owner_ready(&app)? {
         let value = engine_session::sign_out(&engine, family.as_deref(), context.as_deref())?;
         announce(&app, &value);
@@ -527,6 +533,98 @@ pub(super) fn danil_edge_fetch(
         )
         .map(|reply| edge_reply(&method, &reply, &key))
         .map_err(|fail| error(&fail))
+}
+
+pub(super) fn validate_sse_open(
+    context: &str,
+    workspace_id: Option<&str>,
+    channel_id: Option<&str>,
+    last_event_id: Option<&str>,
+) -> Result<(), Value> {
+    if !session::opaque_id(context) {
+        return Err(coded("invalid_request"));
+    }
+    if workspace_id.is_some_and(|ws| !session::numeric_id(ws)) {
+        return Err(coded("invalid_request"));
+    }
+    if channel_id.is_some_and(|ch| !session::opaque_id(ch)) {
+        return Err(coded("invalid_request"));
+    }
+    if last_event_id.is_some_and(|id| !plugin_proxy::valid_last_event_id(id)) {
+        return Err(coded("invalid_request"));
+    }
+    Ok(())
+}
+
+pub(super) fn validate_sse_close(subscription_id: Option<&str>) -> Result<(), Value> {
+    if subscription_id.is_some_and(|id| !session::opaque_id(id)) {
+        return Err(coded("invalid_request"));
+    }
+    Ok(())
+}
+
+/// Abre o reemplaza la suscripción SSE de mensajería para el plugin de Desk.
+/// Nunca devuelve tokens a la webview; los marcos llegan por `"person-session-sse"`.
+#[tauri::command(async)]
+pub(super) fn danil_plugin_sse_open(
+    app: tauri::AppHandle,
+    context: String,
+    workspace_id: Option<String>,
+    channel_id: Option<String>,
+    last_event_id: Option<String>,
+) -> Result<Value, Value> {
+    validate_sse_open(
+        &context,
+        workspace_id.as_deref(),
+        channel_id.as_deref(),
+        last_event_id.as_deref(),
+    )?;
+    if let engine_session::Owner::Engine(engine) = owner_ready(&app)? {
+        return engine_session::sse_open(
+            &engine,
+            &context,
+            workspace_id.as_deref(),
+            channel_id.as_deref(),
+            last_event_id.as_deref(),
+        );
+    }
+    let d = desk(&app);
+    let target = d.desk_for_context(&context).map_err(|fail| error(&fail))?;
+    let mgr = app
+        .try_state::<sse::SseManager>()
+        .ok_or_else(|| coded("unavailable"))?;
+    let emit_app = app.clone();
+    let emit: Arc<dyn Fn(Value) + Send + Sync> = Arc::new(move |payload| {
+        let _ = emit_app.emit("person-session-sse", payload);
+    });
+    let subscription_id = mgr.open(
+        sse::OpenRequest {
+            context,
+            workspace_id,
+            channel_id,
+            last_event_id,
+        },
+        sse::DeskTokenSource::new(d.edge().to_owned(), target),
+        emit,
+        sse::SseConfig::default(),
+    )?;
+    Ok(json!({ "subscriptionId": subscription_id }))
+}
+
+/// Cierra la suscripción SSE activa del plugin de Desk.
+#[tauri::command(async)]
+pub(super) fn danil_plugin_sse_close(
+    app: tauri::AppHandle,
+    subscription_id: Option<String>,
+) -> Result<Value, Value> {
+    validate_sse_close(subscription_id.as_deref())?;
+    if let engine_session::Owner::Engine(engine) = owner_ready(&app)? {
+        return engine_session::sse_close(&engine, subscription_id.as_deref());
+    }
+    let closed = app
+        .try_state::<sse::SseManager>()
+        .is_some_and(|mgr| mgr.close(subscription_id.as_deref()));
+    Ok(json!({ "closed": closed }))
 }
 
 #[cfg(test)]

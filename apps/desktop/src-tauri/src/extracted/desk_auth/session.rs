@@ -63,6 +63,17 @@ pub(crate) struct Live {
     persisted: bool,
 }
 
+#[cfg(test)]
+pub(super) fn test_live(generation: u64, access_token: &str) -> Live {
+    Live {
+        generation,
+        access_token: access_token.to_owned(),
+        expires_at: now() + 300,
+        refresh_token: "test_refresh".to_owned(),
+        persisted: false,
+    }
+}
+
 /// Por qué no salió una llamada. Ningún caso lleva tokens.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Fail {
@@ -898,6 +909,12 @@ impl<V: Vault> Desk<V> {
     /// Un access vigente; renueva con el refresh, de uno en uno, si hace falta.
     pub(crate) fn access(&self) -> Result<Live, Fail> {
         self.access_for(self.generation(), None)
+    }
+
+    /// Renueva una vez el access rechazado sin marcar la sesión como perdida si la
+    /// ruta protegida vuelve a responder 401/403 (usado por el stream SSE).
+    pub(super) fn refresh_access(&self, generation: u64, rejected: &str) -> Result<Live, Fail> {
+        self.access_for(generation, Some(rejected))
     }
 
     fn usable<'a>(session: &'a Session, rejected: Option<&str>) -> Option<&'a Live> {

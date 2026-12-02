@@ -18,7 +18,9 @@ import {
   normalizePluginProxyPath,
   parseSseChunk,
   sanitizeProxyHeaders,
+  subscribeMessagingEvents,
   unwrapPluginSseEvent,
+  type PluginSseEvent,
 } from "../../../../packages/platform-client/src/messaging-proxy.ts";
 
 test("normalizePluginProxyPath permite solo rutas de messaging, agents, inventory y connectors y bloquea traversal codificado", () => {
@@ -655,4 +657,190 @@ test("completeConnectSession desenvuelve connect_session y conserva channel_name
     setEdgeContext(null);
     globalThis.fetch = originalFetch;
   }
+});
+
+test("subscribeMessagingEvents en Desk abre con context+workspaceId, filtra por subscriptionId y limpia al cerrar", async () => {
+  const flush = () => new Promise((r) => setTimeout(r, 0));
+
+  // Sin context o sin deskListen -> no-op
+  let noopInvokes = 0;
+  const stopNoCtx = subscribeMessagingEvents({
+    origin: null,
+    context: null,
+    deskListen: async () => () => {},
+    deskInvoke: async <T,>() => {
+      noopInvokes++;
+      return {} as T;
+    },
+    onEvent: () => {},
+  });
+  stopNoCtx();
+  await flush();
+  assert.equal(noopInvokes, 0);
+
+  // Flujo normal: apertura, filtrado por subscriptionId, reenvío y cierre limpio
+  const invokes: Array<{ command: string; args?: Record<string, unknown> }> = [];
+  let listener: ((payload: unknown) => void) | null = null;
+  let unlistened = 0;
+  const received: PluginSseEvent[] = [];
+
+  const stop = subscribeMessagingEvents({
+    origin: null,
+    context: "ctx_desk_42",
+    workspaceId: "77",
+    channelId: "ch_wa_1",
+    deskListen: async (handler) => {
+      listener = handler;
+      return () => {
+        unlistened++;
+        listener = null;
+      };
+    },
+    deskInvoke: async <T,>(command: string, args?: Record<string, unknown>) => {
+      invokes.push({ command, args });
+      if (command === "danil_plugin_sse_open") {
+        return { subscriptionId: "sse_sub_1" } as T;
+      }
+      return { closed: true } as T;
+    },
+    onEvent: (ev) => received.push(ev),
+  });
+
+  await flush();
+  assert.equal(invokes.length, 1);
+  assert.deepEqual(invokes[0], {
+    command: "danil_plugin_sse_open",
+    args: { context: "ctx_desk_42", workspaceId: "77", channelId: "ch_wa_1" },
+  });
+  assert.ok(listener);
+
+  // Evento de otra suscripción se ignora
+  listener!({
+    subscriptionId: "sse_other",
+    kind: "event",
+    id: "evt_0",
+    event: "message.created",
+    data: { id: "wrong" },
+    raw: "{\"id\":\"wrong\"}",
+  });
+  // Evento de la suscripción activa se reenvía
+  listener!({
+    subscriptionId: "sse_sub_1",
+    kind: "event",
+    id: "evt_1",
+    event: "message.created",
+    data: { id: "m_1" },
+    raw: "{\"id\":\"m_1\"}",
+  });
+  assert.deepEqual(received, [
+    { id: "evt_1", event: "message.created", data: { id: "m_1" }, raw: "{\"id\":\"m_1\"}" },
+  ]);
+
+  stop();
+  await flush();
+  assert.equal(unlistened, 1);
+  assert.deepEqual(invokes[1], {
+    command: "danil_plugin_sse_close",
+    args: { subscriptionId: "sse_sub_1" },
+  });
+});
+
+test("subscribeMessagingEvents en Desk detiene en stopped 401/403, cierra si se cancela en vuelo y degrada limpio ante not_available_yet", async () => {
+  const flush = () => new Promise((r) => setTimeout(r, 0));
+
+  // Caso 1: stopped 401 y 403 invocan onStop y limpian listener
+  for (const status of [401, 403] as const) {
+    let listener: ((payload: unknown) => void) | null = null;
+    let unlistened = 0;
+    const stops: Array<{ status: 401 | 403 }> = [];
+    const events: PluginSseEvent[] = [];
+
+    subscribeMessagingEvents({
+      origin: null,
+      context: "ctx_1",
+      deskListen: async (handler) => {
+        listener = handler;
+        return () => {
+          unlistened++;
+        };
+      },
+      deskInvoke: async <T,>() => ({ subscriptionId: "sse_s1" }) as T,
+      onEvent: (ev) => events.push(ev),
+      onStop: (reason) => stops.push(reason),
+    });
+
+    await flush();
+    listener!({ subscriptionId: "sse_s1", kind: "stopped", status });
+    listener!({
+      subscriptionId: "sse_s1",
+      kind: "event",
+      id: "late",
+      event: "message.created",
+      data: { late: true },
+      raw: "{\"late\":true}",
+    });
+    assert.deepEqual(stops, [{ status }]);
+    assert.equal(unlistened, 1);
+    assert.equal(events.length, 0);
+  }
+
+  // Caso 2: cancelación mientras danil_plugin_sse_open está en vuelo cierra de inmediato al resolver
+  let resolveOpen!: (v: { subscriptionId: string }) => void;
+  const openPromise = new Promise<{ subscriptionId: string }>((resolve) => {
+    resolveOpen = resolve;
+  });
+  const calls: Array<{ command: string; args?: Record<string, unknown> }> = [];
+  let unlistenedInFlight = 0;
+
+  const stopEarly = subscribeMessagingEvents({
+    origin: null,
+    context: "ctx_race",
+    deskListen: async () => () => {
+      unlistenedInFlight++;
+    },
+    deskInvoke: async <T,>(command: string, args?: Record<string, unknown>) => {
+      calls.push({ command, args });
+      if (command === "danil_plugin_sse_open") {
+        return (await openPromise) as T;
+      }
+      return { closed: true } as T;
+    },
+    onEvent: () => {},
+  });
+
+  await flush();
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].command, "danil_plugin_sse_open");
+  stopEarly();
+  assert.equal(unlistenedInFlight, 1);
+  resolveOpen({ subscriptionId: "sse_orphan_guarded" });
+  await flush();
+  assert.equal(calls.length, 2);
+  assert.deepEqual(calls[1], {
+    command: "danil_plugin_sse_close",
+    args: { subscriptionId: "sse_orphan_guarded" },
+  });
+
+  // Caso 3: not_available_yet (motor anterior) degrada limpio sin reintentos ni rechazo
+  let openAttempts = 0;
+  let unlistenedOldEngine = 0;
+  subscribeMessagingEvents({
+    origin: null,
+    context: "ctx_old",
+    deskListen: async () => () => {
+      unlistenedOldEngine++;
+    },
+    deskInvoke: async <T,>(command: string) => {
+      if (command === "danil_plugin_sse_open") {
+        openAttempts++;
+        throw { detail: "not_available_yet" };
+      }
+      return {} as T;
+    },
+    onEvent: () => {},
+  });
+
+  await flush();
+  assert.equal(openAttempts, 1);
+  assert.equal(unlistenedOldEngine, 1);
 });

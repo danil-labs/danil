@@ -1983,3 +1983,198 @@ fn engine_session_plugin_proxy_gate_rejects_old_engine_across_all_domains() {
     assert_eq!(ok_no_ws["status"], 200);
     assert!(new_engine.calls.borrow()[1].1.get("workspaceId").is_none());
 }
+
+#[test]
+fn plugin_sse_path_and_argument_validation() {
+    use super::plugin_proxy::{messaging_events_path, valid_last_event_id};
+    use super::{validate_sse_close, validate_sse_open};
+
+    assert_eq!(messaging_events_path(None).unwrap(), "/v1/messaging/events");
+    assert_eq!(
+        messaging_events_path(Some("ch_abc-123")).unwrap(),
+        "/v1/messaging/events?channel_id=ch_abc-123"
+    );
+    for bad_ch in ["", "ch/1", "ch?x=1", "ch&a=1", "../x", &"a".repeat(129)] {
+        assert!(messaging_events_path(Some(bad_ch)).is_err(), "{bad_ch}");
+    }
+
+    assert!(valid_last_event_id("evt-123_abc:42"));
+    assert!(valid_last_event_id(&"x".repeat(256)));
+    for bad_id in [
+        "",
+        "bad\nid",
+        "bad\rid",
+        "bad\0id",
+        "bad\x1fid",
+        "bad\x7fid",
+        "café",
+        &"x".repeat(257),
+    ] {
+        assert!(!valid_last_event_id(bad_id), "{bad_id:?}");
+    }
+
+    assert!(validate_sse_open("ctx_1", Some("42"), Some("ch_1"), Some("evt_1")).is_ok());
+    assert!(validate_sse_open("ctx_1", None, None, None).is_ok());
+    assert_eq!(
+        validate_sse_open("bad/ctx", None, None, None).unwrap_err()["detail"],
+        "invalid_request"
+    );
+    assert_eq!(
+        validate_sse_open("ctx_1", Some("0"), None, None).unwrap_err()["detail"],
+        "invalid_request"
+    );
+    assert_eq!(
+        validate_sse_open("ctx_1", Some("ws_1"), None, None).unwrap_err()["detail"],
+        "invalid_request"
+    );
+    assert_eq!(
+        validate_sse_open("ctx_1", None, Some("bad/ch"), None).unwrap_err()["detail"],
+        "invalid_request"
+    );
+    assert_eq!(
+        validate_sse_open("ctx_1", None, None, Some("bad\r\nheader")).unwrap_err()["detail"],
+        "invalid_request"
+    );
+
+    assert!(validate_sse_close(None).is_ok());
+    assert!(validate_sse_close(Some("sse_abc123")).is_ok());
+    assert_eq!(
+        validate_sse_close(Some("bad/sub")).unwrap_err()["detail"],
+        "invalid_request"
+    );
+}
+
+#[test]
+fn desk_sse_persistent_401_and_403_stop_without_erasing_desk_family_and_reconnect_sends_last_event_id(
+) {
+    use super::sse::{DeskTokenSource, OpenRequest, SseConfig, SseManager};
+
+    // Real Desk<MemoryVault> whose refresh endpoint returns a fresh token, while
+    // the SSE endpoint returns persistent 401 -> family must stay intact in vault!
+    let sse_calls = Arc::new(AtomicUsize::new(0));
+    let sse_calls_srv = sse_calls.clone();
+    let (base, _seen) = serve(Arc::new(move |r: &Req, _| match r.path.as_str() {
+        "/v1/identity/desk/refresh" => (200, issued(2, 300)),
+        "/v1/messaging/events" => {
+            sse_calls_srv.fetch_add(1, Ordering::SeqCst);
+            (401, json!({ "code": "unauthorized" }))
+        }
+        _ => (404, Value::Null),
+    }));
+
+    let vault = MemoryVault::default();
+    vault.save(&Stored {
+        refresh_token: "ref_1".into(),
+        sid: "sid_1".into(),
+    });
+    let desk = Arc::new(Desk::new(base.clone(), vault, || {}));
+    assert!(desk.has_session());
+
+    let mgr = SseManager::new();
+    let (tx, rx) = mpsc::channel();
+    let cfg = SseConfig {
+        connect_timeout: Duration::from_secs(2),
+        response_timeout: Duration::from_secs(2),
+        idle_read_timeout: Duration::from_secs(2),
+        retry_base_ms: 20,
+        retry_cap_ms: 80,
+        ..Default::default()
+    };
+
+    let sub_id = mgr
+        .open(
+            OpenRequest {
+                context: "ctx_1".into(),
+                workspace_id: Some("42".into()),
+                channel_id: None,
+                last_event_id: None,
+            },
+            DeskTokenSource::new(base, desk.clone()),
+            Arc::new(move |v| {
+                let _ = tx.send(v);
+            }),
+            cfg.clone(),
+        )
+        .unwrap();
+
+    let stopped = rx.recv_timeout(Duration::from_secs(3)).unwrap();
+    assert_eq!(stopped["subscriptionId"], sub_id);
+    assert_eq!(stopped["kind"], "stopped");
+    assert_eq!(stopped["status"], 401);
+    assert_eq!(sse_calls.load(Ordering::SeqCst), 2);
+    assert!(
+        desk.has_session(),
+        "401 persistente en SSE no debe borrar la familia de Desk"
+    );
+
+    // Reconnect after EOF sends updated Last-Event-ID
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let sse_base = format!("http://{}", listener.local_addr().unwrap());
+    let seen_last_ids = Arc::new(Mutex::new(Vec::<Option<String>>::new()));
+    let seen_clone = seen_last_ids.clone();
+    std::thread::spawn(move || {
+        for i in 0..2 {
+            let Ok((mut s, _)) = listener.accept() else {
+                break;
+            };
+            let mut raw = Vec::new();
+            let mut buf = [0u8; 2048];
+            loop {
+                let n = s.read(&mut buf).unwrap_or(0);
+                if n == 0 {
+                    break;
+                }
+                raw.extend_from_slice(&buf[..n]);
+                if raw.windows(4).any(|w| w == b"\r\n\r\n") {
+                    break;
+                }
+            }
+            let head = String::from_utf8_lossy(&raw);
+            let last_id = head.lines().find_map(|line| {
+                let (k, v) = line.split_once(':')?;
+                k.trim()
+                    .eq_ignore_ascii_case("last-event-id")
+                    .then(|| v.trim().to_owned())
+            });
+            seen_clone.lock().unwrap().push(last_id);
+            let body = if i == 0 {
+                "id: evt_10\nevent: message.created\ndata: {\"n\":1}\n\n"
+            } else {
+                "id: evt_11\nevent: message.created\ndata: {\"n\":2}\n\n"
+            };
+            let _ = write!(
+                s,
+                "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nX-Danil-Session-Applied: ctx_1\r\nConnection: close\r\n\r\n{body}"
+            );
+            if i == 1 {
+                std::thread::sleep(Duration::from_millis(200));
+            }
+        }
+    });
+
+    let (tx2, rx2) = mpsc::channel();
+    let sub2 = mgr
+        .open(
+            OpenRequest {
+                context: "ctx_1".into(),
+                workspace_id: None,
+                channel_id: None,
+                last_event_id: None,
+            },
+            DeskTokenSource::new(sse_base, desk),
+            Arc::new(move |v| {
+                let _ = tx2.send(v);
+            }),
+            cfg,
+        )
+        .unwrap();
+    let ev1 = rx2.recv_timeout(Duration::from_secs(3)).unwrap();
+    let ev2 = rx2.recv_timeout(Duration::from_secs(3)).unwrap();
+    mgr.close(Some(&sub2));
+    assert_eq!(ev1["id"], "evt_10");
+    assert_eq!(ev2["id"], "evt_11");
+    assert_eq!(
+        *seen_last_ids.lock().unwrap(),
+        vec![None, Some("evt_10".into())]
+    );
+}

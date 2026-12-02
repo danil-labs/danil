@@ -6,6 +6,7 @@
  * `/v1/agents/*`, `/v1/inventory/*` y `/v1/connectors/{catalog,custom,installations}/*` a través
  * del borde `/v1` de Danil.
  */
+import { invoke } from "../../engine-client/src/client.ts";
 import { currentEdgeOrigin, edgeFetch, platformFetch, type EdgeMethod } from "./client.ts";
 import { newIdempotencyKey } from "./idempotency.ts";
 
@@ -559,17 +560,152 @@ export function sseRetryDelayMs(attempt: number, baseMs: number, capMs: number, 
  */
 export function subscribeMessagingEvents(options: {
   onEvent: (event: PluginSseEvent) => void;
+  context?: string | null;
   workspaceId?: string | null;
   channelId?: string | null;
   origin?: string | null;
   fetcher?: typeof fetch;
+  deskListen?: (handler: (payload: unknown) => void) => Promise<() => void>;
+  deskInvoke?: <T>(command: string, args?: Record<string, unknown>) => Promise<T>;
   signal?: AbortSignal;
   onStop?: (reason: SseStopReason) => void;
   retry?: Partial<SseRetryPolicy>;
   random?: () => number;
 }): () => void {
   const origin = options.origin !== undefined ? options.origin : currentEdgeOrigin();
-  if (!origin || options.signal?.aborted) return () => {};
+  if (options.signal?.aborted) return () => {};
+
+  if (!origin) {
+    if (!options.context || !OPAQUE_ID_RE.test(options.context) || !options.deskListen) {
+      return () => {};
+    }
+    const deskListen = options.deskListen;
+    const deskInvoke = options.deskInvoke ?? invoke;
+    const validContext = options.context;
+    let closed = false;
+    let subscriptionId: string | null = null;
+    let unlisten: (() => void) | null = null;
+    const buffered: Array<Record<string, unknown>> = [];
+
+    const cleanup = (sendClose: boolean) => {
+      if (closed) return;
+      closed = true;
+      options.signal?.removeEventListener("abort", onAbort);
+      buffered.length = 0;
+      const detach = unlisten;
+      unlisten = null;
+      if (detach) {
+        try {
+          detach();
+        } catch {
+          // Limpieza mejor esfuerzo.
+        }
+      }
+      if (sendClose && subscriptionId) {
+        const id = subscriptionId;
+        subscriptionId = null;
+        void deskInvoke("danil_plugin_sse_close", { subscriptionId: id }).catch(() => {});
+      } else {
+        subscriptionId = null;
+      }
+    };
+
+    const onAbort = () => cleanup(true);
+    options.signal?.addEventListener("abort", onAbort, { once: true });
+
+    const handlePayload = (rawPayload: unknown) => {
+      if (closed || !rawPayload || typeof rawPayload !== "object") return;
+      const payload = rawPayload as Record<string, unknown>;
+      if (subscriptionId === null) {
+        if (buffered.length < 64) buffered.push(payload);
+        return;
+      }
+      if (payload.subscriptionId !== subscriptionId) return;
+      if (payload.kind === "event") {
+        const id = typeof payload.id === "string" ? payload.id : null;
+        const event = typeof payload.event === "string" && payload.event ? payload.event : "message";
+        const raw =
+          typeof payload.raw === "string"
+            ? payload.raw
+            : typeof payload.data === "string"
+              ? payload.data
+              : "";
+        options.onEvent({ id, event, data: payload.data, raw });
+        return;
+      }
+      if (payload.kind === "stopped") {
+        const status = payload.status;
+        cleanup(false);
+        if (status === 401 || status === 403) {
+          options.onStop?.({ status });
+        }
+      }
+    };
+
+    const start = async () => {
+      let detach: (() => void) | null = null;
+      try {
+        detach = await deskListen(handlePayload);
+      } catch {
+        cleanup(false);
+        return;
+      }
+      if (closed) {
+        try {
+          detach();
+        } catch {
+          // Limpieza mejor esfuerzo.
+        }
+        return;
+      }
+      unlisten = detach;
+
+      const openArgs: Record<string, unknown> = { context: validContext };
+      if (options.workspaceId && NUMERIC_WORKSPACE_RE.test(options.workspaceId)) {
+        openArgs.workspaceId = options.workspaceId;
+      }
+      if (options.channelId && OPAQUE_ID_RE.test(options.channelId)) {
+        openArgs.channelId = options.channelId;
+      }
+
+      let opened: { subscriptionId?: unknown } | null = null;
+      try {
+        opened = await deskInvoke<{ subscriptionId?: unknown }>("danil_plugin_sse_open", openArgs);
+      } catch {
+        // Incluye `not_available_yet` con motor anterior: degradación limpia sin bucle agresivo.
+        cleanup(false);
+        return;
+      }
+
+      const id =
+        typeof opened?.subscriptionId === "string" && OPAQUE_ID_RE.test(opened.subscriptionId)
+          ? opened.subscriptionId
+          : null;
+
+      if (closed) {
+        if (id) {
+          void deskInvoke("danil_plugin_sse_close", { subscriptionId: id }).catch(() => {});
+        }
+        return;
+      }
+
+      if (!id) {
+        cleanup(false);
+        return;
+      }
+
+      subscriptionId = id;
+      const pending = buffered.splice(0, buffered.length);
+      for (const item of pending) {
+        if (closed) break;
+        handlePayload(item);
+      }
+    };
+
+    void start();
+    return () => cleanup(true);
+  }
+
   const fetcher = options.fetcher ?? platformFetch;
   const policy: SseRetryPolicy = { ...DEFAULT_SSE_RETRY, ...options.retry };
   const random = options.random ?? Math.random;
