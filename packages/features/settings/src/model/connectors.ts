@@ -21,6 +21,17 @@ export type ConnectorId = (typeof CONNECTORS)[number];
 export const ACTIVE_CONNECTORS = ["cloudflare", "github"] as const;
 export type ActiveConnectorId = (typeof ACTIVE_CONNECTORS)[number];
 
+export function isValidCloudflareAccountId(value: string): boolean {
+  const trimmed = value.trim();
+  return /^[A-Za-z0-9_-]{1,128}$/.test(trimmed);
+}
+
+export type ConnectedMenuConnector = {
+  id: ActiveConnectorId;
+  state: "connected" | "needs_reconnect";
+  detail: string | null;
+};
+
 export function isConnectorId(value: unknown): value is ConnectorId {
   return typeof value === "string" && (CONNECTORS as readonly string[]).includes(value);
 }
@@ -106,6 +117,22 @@ export function providerStatus(
   if (c.state === "connected") return { kind: "connected", account: c.account, email: c.email, since: c.connected_at };
   if (c.state === "needs_reconnect") return { kind: "needs_reconnect", account: c.account, email: c.email };
   return { kind: "not_connected" };
+}
+
+/** Conectores activos ya conectados (OAuth o token de Cloudflare) para mostrarlos en el menú de herramientas. */
+export function connectedMenuConnectors(
+  answer: ProviderAnswer<CredentialProvider[]> | null,
+  cloudflareTokenInfo: { label: string | null; created_at: string | null } | null,
+): ConnectedMenuConnector[] {
+  const out: ConnectedMenuConnector[] = [];
+  for (const id of ACTIVE_CONNECTORS) {
+    const status = id === "cloudflare" ? cloudflareStatus(answer, cloudflareTokenInfo) : providerStatus(answer, id);
+    if (status.kind === "connected" || status.kind === "needs_reconnect") {
+      const detail = [status.account, status.email].filter(Boolean).join(" · ") || null;
+      out.push({ id, state: status.kind, detail });
+    }
+  }
+  return out;
 }
 
 /** Cuánto se espera a que la autorización vuelva del navegador (el borde completa en 90 s). */

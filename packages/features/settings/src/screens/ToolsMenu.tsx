@@ -4,17 +4,23 @@ import ChevronRight from "lucide-solid/icons/chevron-right";
 import Link from "lucide-solid/icons/link";
 import Plug from "lucide-solid/icons/plug";
 import { For, Show, createSignal, onMount } from "solid-js";
+import type { CredentialProvider, ProviderAnswer } from "../../../../platform-client/src/credential-providers.ts";
 import { SignalDot } from "../../../../ui/src/SignalDot";
+import { cloudflareToken, readProviders } from "../queries/cloudflare";
+import { openConnectorIfValid } from "../queries/connector-intent";
 import { listKnownMcp, listMcpServers } from "../queries/engine-mcp";
 import { openExternal } from "../queries/engine-open";
 import { Button } from "../../../../ui/src/Button";
 import { FailureNote } from "../../../../ui/src/Failure";
 import { cn } from "../../../../ui/src/lib/utils";
 import { MarcaServicio } from "../../../../ui/src/marcas";
+import { MarcaConector } from "../../../../ui/src/toolMarks";
+import { TOOL_LABELS } from "../../../../ui/src/toolMarkNames";
 import { toolMarkId } from "../../../../ui/src/index";
 import { t } from "../../../../ui/src/lib/i18n";
 import { ITEM_DE_MENU, Popover, PopoverContent, PopoverTrigger } from "../../../../ui/src/Popover";
 import { Pressable } from "../../../../ui/src/Pressable";
+import { connectedMenuConnectors } from "../model/connectors";
 import { mcpLoginUrl, mcpPendingSignIn, mcpSignIn, mcpSignInFailure, mcpSignInState } from "./McpSignInNotice";
 import { type Conocido, type Puesto, sinSecretos } from "./ToolsModel";
 
@@ -53,22 +59,19 @@ export function ConexionesMenu(props: {
 }) {
   const [conocidos, setConocidos] = createSignal<Conocido[]>([]);
   const [puestos, setPuestos] = createSignal<Puesto[]>([]);
+  const [providers, setProviders] = createSignal<ProviderAnswer<CredentialProvider[]> | null>(null);
   const [abierto, setAbierto] = createSignal(false);
   const [conexionesAbierto, setConexionesAbierto] = createSignal(true);
 
   async function cargar() {
-    try {
-      const [c, p] = await Promise.all([
-        listKnownMcp<Conocido[]>(),
-        listMcpServers<Puesto[]>(),
-      ]);
-      setConocidos(c);
-      setPuestos(sinSecretos(p));
-    } catch {
-      // Un vistazo que no pudo cargar se queda vacío: la razón, si hay
-      // alguna que decir, la explica la pantalla completa detrás de
-      // «Administrar», que es la que ya sabe pintar un `Failure`.
-    }
+    const [knownRes, serversRes, providersRes] = await Promise.allSettled([
+      listKnownMcp<Conocido[]>(),
+      listMcpServers<Puesto[]>(),
+      readProviders(),
+    ]);
+    if (knownRes.status === "fulfilled") setConocidos(knownRes.value);
+    if (serversRes.status === "fulfilled") setPuestos(sinSecretos(serversRes.value));
+    if (providersRes.status === "fulfilled") setProviders(providersRes.value);
   }
 
   // Al montar, para que el punto del disparador no dependa de haber abierto el
@@ -86,7 +89,12 @@ export function ConexionesMenu(props: {
     const vistos = new Set([...conectados().map((c) => c.clave), ...manuales().map((p) => p.name)]);
     return mcpPendingSignIn().filter((s) => !vistos.has(s.name));
   };
-  const total = () => conectados().length + manuales().length + sueltos().length;
+  const oauthConectores = () => {
+    const tok = cloudflareToken();
+    return connectedMenuConnectors(providers(), tok ? { label: tok.label, created_at: tok.created_at } : null);
+  };
+  const necesitaReconectar = () => oauthConectores().some((item) => item.state === "needs_reconnect");
+  const total = () => conectados().length + manuales().length + sueltos().length + oauthConectores().length;
 
   /**
    * Un renglón del menú. La dirección no se pinta: va en el `title`, a la
@@ -169,8 +177,8 @@ export function ConexionesMenu(props: {
             title={t("shell.sidebar.mcp.trigger")}
           >
             <Plug size={props.triggerClass ? 17 : 14} aria-hidden="true" />
-            {/* Sin contador: solo el punto, arriba, cuando alguno pide sesión. */}
-            <Show when={pendientes().size > 0}>
+            {/* Sin contador: solo el punto, arriba, cuando alguno pide sesión o reconexión. */}
+            <Show when={pendientes().size > 0 || necesitaReconectar()}>
               <SignalDot tone="error" class="absolute top-0.5 right-0.5" />
             </Show>
           </Button>
@@ -209,6 +217,34 @@ export function ConexionesMenu(props: {
               {(p) => <Renglon name={p.name} label={p.name} detalle={p.detalle || t("settings.tools.no_source")} />}
             </For>
             <For each={sueltos()}>{(p) => <Renglon name={p.name} label={p.name} />}</For>
+            <For each={oauthConectores()}>
+              {(item) => (
+                <li>
+                  <Pressable
+                    role="menuitem"
+                    data-menu-connector={item.id}
+                    class={cn(ITEM_DE_MENU, "flex min-h-8 items-center gap-2 py-1")}
+                    title={item.detail ?? undefined}
+                    onClick={() => {
+                      setAbierto(false);
+                      openConnectorIfValid(item.id);
+                      props.onManage();
+                    }}
+                  >
+                    <MarcaConector name={TOOL_LABELS[item.id]} mark={item.id} size={14} />
+                    <span class="min-w-0 flex-1 truncate">{TOOL_LABELS[item.id]}</span>
+                    <SignalDot
+                      tone={item.state === "needs_reconnect" ? "warning" : "success"}
+                      title={
+                        item.state === "needs_reconnect"
+                          ? t("settings.connectors.state.needs_reconnect")
+                          : t("settings.connectors.state.connected")
+                      }
+                    />
+                  </Pressable>
+                </li>
+              )}
+            </For>
           </ul>
         </Show>
         <Show when={mcpSignInFailure()}>{(f) => <FailureNote f={f()} />}</Show>

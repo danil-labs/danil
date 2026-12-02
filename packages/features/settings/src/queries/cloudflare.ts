@@ -4,6 +4,7 @@
  * token sellado por el almacén de credenciales de la cuenta.
  */
 import type { Credential } from "../../../../platform-client/src/account-credentials.ts";
+import { callEngine } from "../../../../engine-client/src/client.ts";
 import { currentEdgeSession, edgeFetch, platformFetch } from "../../../../platform-client/src/client.ts";
 import {
   connectCredentialProvider,
@@ -103,4 +104,32 @@ export function saveCloudflareToken(value: string): Promise<Failure | null> {
 
 export function deleteCloudflareToken(credential: string): Promise<Failure | null> {
   return act((backend, workspace) => backend.remove(workspace, credential));
+}
+
+export type CloudflareEngineAccount = {
+  id: string;
+  name?: string | null;
+};
+
+export type CloudflareEngineStatus = {
+  connected: boolean;
+  source: "pipes" | "api_key" | null;
+  account_id: string | null;
+  accounts?: CloudflareEngineAccount[];
+  scopes: string[];
+  error?: string | null;
+};
+
+/** Estado del intermediario local de Cloudflare en el motor para el workspace activo, o `null` si el motor no lo expone. */
+export async function readCloudflareEngineStatus(): Promise<CloudflareEngineStatus | null> {
+  try {
+    return await callEngine<CloudflareEngineStatus>("cloudflare_account_status");
+  } catch {
+    return null;
+  }
+}
+
+/** Fija el `CLOUDFLARE_ACCOUNT_ID` permitido para este workspace en el motor (`cloudflare_select_account`). */
+export function selectCloudflareEngineAccount(accountId: string): Promise<{ account_id: string }> {
+  return callEngine<{ account_id: string }>("cloudflare_select_account", { accountId });
 }
