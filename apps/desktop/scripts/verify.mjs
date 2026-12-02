@@ -625,6 +625,12 @@ const steps = [
     root,
   ],
   [
+    "Connectors lists Cloudflare and Drive, reads provider connections tolerantly and keeps Zotero only for saved keys",
+    process.execPath,
+    ["--test", "--experimental-strip-types", join(root, "tests/unit/connectors-model.test.ts"), join(root, "../../packages/platform-client/test/credential-providers.test.ts")],
+    root,
+  ],
+  [
     "Settings resolves workspaces across Desk and Web with metadata and scope badges",
     process.execPath,
     ["--test", "--experimental-strip-types", join(root, "tests/unit/settings-workspaces.test.ts")],
