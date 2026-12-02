@@ -87,7 +87,7 @@ export function MarcaDeWorkspace(props: { id?: string; context?: string | null; 
   });
   return (
     <Show when={url()} fallback={<>{monogram(props.name)}</>}>
-      {(src) => <img src={src()} alt="" draggable={false} class="absolute inset-0 size-full object-cover" />}
+      {(src) => <img src={src()} alt="" draggable={false} class="absolute inset-0 size-full object-cover motion-safe:animate-fade-in" />}
     </Show>
   );
 }
