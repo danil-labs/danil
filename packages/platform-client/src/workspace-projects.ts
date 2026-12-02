@@ -283,14 +283,14 @@ export function projectTargetFolder(project: Pick<WorkspaceProject, "folderIds">
   return project.folderIds.length === 1 ? project.folderIds[0] : "";
 }
 
-/** True when a task belongs to a Workspace Project (must stay out of standalone `Tareas`). */
+/** True when a task belongs to an existing Workspace Project (must stay out of standalone `Tareas`). */
 export function isProjectOwnedTask(
   task: ProjectScopedTaskLike,
   projects: readonly WorkspaceProject[],
 ): boolean {
-  const explicit = typeof task.workspace_project_id === "string" && task.workspace_project_id.trim();
-  if (explicit) return true;
   if (!projects.length) return false;
+  const explicit = typeof task.workspace_project_id === "string" ? task.workspace_project_id.trim() : "";
+  if (explicit && projects.some((project) => project.id === explicit)) return true;
   const bare = bareTaskRef(task.id);
   for (const project of projects) {
     if (
@@ -304,19 +304,16 @@ export function isProjectOwnedTask(
   return false;
 }
 
-/** Filters standalone `Tareas` rows by excluding tasks owned by any Workspace Project. */
+/** Filters standalone `Tareas` rows by excluding tasks owned by an existing Workspace Project. */
 export function filterStandaloneSessions<T extends ProjectScopedTaskLike>(
   sessionsByFolder: Record<string, T[]>,
   projects: readonly WorkspaceProject[],
 ): Record<string, T[]> {
-  if (!projects.length) {
-    const hasExplicit = Object.values(sessionsByFolder).some((rows) =>
-      rows.some((row) => typeof row.workspace_project_id === "string" && row.workspace_project_id.trim().length > 0),
-    );
-    if (!hasExplicit) return sessionsByFolder;
-  }
+  if (!projects.length) return sessionsByFolder;
+  const knownProjectIds = new Set<string>();
   const ownedIds = new Set<string>();
   for (const project of projects) {
+    knownProjectIds.add(project.id);
     if (project.sessionId) {
       ownedIds.add(project.sessionId);
       ownedIds.add(bareTaskRef(project.sessionId));
@@ -329,7 +326,8 @@ export function filterStandaloneSessions<T extends ProjectScopedTaskLike>(
   const out: Record<string, T[]> = {};
   for (const [folder, rows] of Object.entries(sessionsByFolder)) {
     out[folder] = rows.filter((row) => {
-      if (typeof row.workspace_project_id === "string" && row.workspace_project_id.trim()) return false;
+      const explicit = typeof row.workspace_project_id === "string" ? row.workspace_project_id.trim() : "";
+      if (explicit && knownProjectIds.has(explicit)) return false;
       if (ownedIds.has(row.id) || ownedIds.has(bareTaskRef(row.id))) return false;
       return true;
     });
