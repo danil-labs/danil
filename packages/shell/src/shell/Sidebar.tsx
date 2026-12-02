@@ -30,7 +30,7 @@ import { RailOrganizerMenu } from "./RailOrganizerMenu";
 import { createDockDelRiel } from "./sidebar-dock";
 import { createTareasDelRiel } from "./sidebar-groups";
 import { createFilas, type SidebarProps } from "./sidebar-rows";
-import { SidebarSections } from "./SidebarSections";
+import { RAIL_PRIMARY_BUTTON_CLASS, SidebarSections } from "./SidebarSections";
 
 export { createSidebar } from "./sidebar-state";
 
@@ -281,12 +281,12 @@ export default function Sidebar(props: SidebarProps) {
                     <SidebarMenuButton
                       data-sidebar-new-task=""
                       selectionMark={false}
-                      class="min-w-0 flex-1 bg-surface-muted font-medium text-neutral-700 hover:bg-neutral-200 hover:text-neutral-950"
+                      class={cn(RAIL_PRIMARY_BUTTON_CLASS, "min-w-0 flex-1 bg-surface-muted hover:bg-neutral-200")}
                       aria-keyshortcuts={ariaDeAtajo("newTask")}
                       aria-label={t("shell.sidebar.new_task")}
                       onClick={nuevaTarea}
                     >
-                      <SquarePen size={14} aria-hidden="true" />
+                      <SquarePen size={16} aria-hidden="true" />
                       <span>{t("shell.sidebar.new_task")}</span>
                       <TeclaDeAtajo accion="newTask" />
                     </SidebarMenuButton>
