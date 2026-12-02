@@ -123,7 +123,7 @@ export default function AgentDock(props: AgentDockProps) {
       </Show>
       <Show
         when={bots().length > 0 || props.loading}
-        fallback={<p class="m-0 px-2 py-1 text-caption text-neutral-500">{t("shell.agent_dock.empty")}</p>}
+        fallback={<p class="m-0 px-2.5 py-1 text-caption text-neutral-500">{t("shell.agent_dock.empty")}</p>}
       >
         <Show
           when={!props.loading && bots().length > 0}
