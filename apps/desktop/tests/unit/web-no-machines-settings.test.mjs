@@ -107,6 +107,11 @@ test("web boots cleanly with 0 machines, every Settings entry renders without er
     await sleep(120);
     const panel = doc.querySelector('[role="tabpanel"]');
     assert.ok(panel, `tabpanel renders for ${id}`);
+    if (id === "cfg-tab-general") {
+      assert.equal(panel.querySelector('[data-setting="notify-behavior"]'), null, "web hides task notification behavior in General");
+      const headings = [...panel.querySelectorAll("h3")].map((h) => h.textContent?.trim());
+      assert.ok(!headings.includes("Notificaciones"), "web hides Notificaciones section in General");
+    }
     const alerts = [...panel.querySelectorAll('[role="alert"]')].map((el) => el.textContent.trim());
     assert.deepEqual(alerts, [], `expected 0 alert banners in ${id}, got: ${alerts.join(" | ")}`);
     assert.equal(panel.textContent.includes("Ninguna máquina con acceso"), false, `${id} should not show raw no_machine failure prose`);
