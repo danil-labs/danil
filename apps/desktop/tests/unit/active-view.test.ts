@@ -173,3 +173,36 @@ test("openPlugin shows the Inbox (the messaging plugin) and setProject leaves it
     assert.equal(nav.activePluginId(), null);
   });
 });
+
+test("openPlugin and updatePluginNavigation preserve and update generic tab navigation", () => {
+  withRoot(() => {
+    const nav = createActiveView();
+    nav.openPlugin({
+      pluginId: "messaging",
+      title: "Ventas",
+      url: "https://messaging.danil.ai",
+      navigation: { module: "agents", agentId: "ag_1", tab: "test", hideAgentList: true },
+    });
+    assert.deepEqual(nav.activePluginNavigation(), {
+      module: "agents",
+      agentId: "ag_1",
+      tab: "test",
+      hideAgentList: true,
+    });
+
+    nav.updatePluginNavigation({ module: "agents", agentId: "ag_1", tab: "skills", hideAgentList: true });
+    assert.deepEqual(nav.activePluginNavigation(), {
+      module: "agents",
+      agentId: "ag_1",
+      tab: "skills",
+      hideAgentList: true,
+    });
+
+    nav.updatePluginNavigation({ module: "connectors", agentId: null, hideAgentList: true });
+    assert.deepEqual(nav.activePluginNavigation(), {
+      module: "connectors",
+      agentId: null,
+      hideAgentList: true,
+    });
+  });
+});

@@ -4,6 +4,7 @@ import { esProvisional } from "./taskDraft.ts";
 export type PluginNavigation = {
   module?: string;
   agentId?: string | null;
+  tab?: string | null;
   hideAgentList?: boolean;
 };
 

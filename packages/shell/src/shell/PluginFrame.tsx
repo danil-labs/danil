@@ -39,7 +39,7 @@ export default function PluginFrame(props: {
   orgId?: string | null;
   onBadge?: (count: number) => void;
   onChannelConnected?: (payload: unknown) => void;
-  onModuleChanged?: (module: string, agentId: string | null) => void;
+  onModuleChanged?: (module: string, agentId: string | null, tab?: string | null) => void;
   onAgentsChanged?: () => void;
 }) {
   let container: HTMLDivElement | undefined;
@@ -77,6 +77,7 @@ export default function PluginFrame(props: {
       type: "danil:navigate",
       module: props.navigation.module ?? null,
       agentId: props.navigation.agentId ?? null,
+      tab: props.navigation.tab ?? null,
       hideAgentList: Boolean(props.navigation.hideAgentList),
     };
     sent.sendIfChanged("navigation", message, () => postToFrame(message));
@@ -174,6 +175,7 @@ export default function PluginFrame(props: {
         ready,
         () => props.navigation?.module,
         () => props.navigation?.agentId,
+        () => props.navigation?.tab,
         () => props.navigation?.hideAgentList,
       ],
       ([isReady]) => {
@@ -250,7 +252,11 @@ export default function PluginFrame(props: {
       }
 
       if (msg.type === "danil:module-changed" && typeof msg.module === "string") {
-        props.onModuleChanged?.(msg.module, typeof msg.agentId === "string" ? msg.agentId : null);
+        props.onModuleChanged?.(
+          msg.module,
+          typeof msg.agentId === "string" ? msg.agentId : null,
+          typeof msg.tab === "string" ? msg.tab : null,
+        );
         return;
       }
 

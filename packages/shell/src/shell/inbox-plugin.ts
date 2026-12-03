@@ -1,5 +1,5 @@
-import { t } from "../../../ui/src/lib/i18n";
-import type { PluginNavigation } from "../../../ui/src/lib/activeView";
+import { t } from "../../../ui/src/lib/i18n.ts";
+import type { PluginNavigation } from "../../../ui/src/lib/activeView.ts";
 
 /** The Inbox is the messaging plugin: the rail's Inbox, Inventory, and Inbox Agents open it inside the shared `<iframe>`. */
 export const INBOX_PLUGIN_ID = "messaging";
@@ -25,13 +25,14 @@ function resolveInboxUrl(): string {
 
 const INBOX_URL = resolveInboxUrl();
 
-/** Adds initial route hints (`module`, `agent_id`, `hide_agent_list`) cleanly to the messaging URL. */
+/** Adds initial route hints (`module`, `agent_id`, `tab`, `hide_agent_list`) cleanly to the plugin URL. */
 export function buildPluginUrl(baseUrl: string, navigation?: PluginNavigation): string {
-  if (!navigation?.module && !navigation?.agentId && !navigation?.hideAgentList) return baseUrl;
+  if (!navigation?.module && !navigation?.agentId && !navigation?.tab && !navigation?.hideAgentList) return baseUrl;
   try {
     const parsed = new URL(baseUrl);
     if (navigation.module) parsed.searchParams.set("module", navigation.module);
     if (navigation.agentId) parsed.searchParams.set("agent_id", navigation.agentId);
+    if (navigation.tab) parsed.searchParams.set("tab", navigation.tab);
     if (navigation.hideAgentList) parsed.searchParams.set("hide_agent_list", "1");
     return parsed.toString();
   } catch {
@@ -63,12 +64,12 @@ export const campaignsPlugin = () => ({
   navigation: { module: "campaigns", hideAgentList: true } satisfies PluginNavigation,
 });
 
-/** Opens Danil Agents directly on a specific messaging agent detail (without internal sidebar list). */
-export const inboxAgentPlugin = (agentId: string, title?: string) => ({
+/** Opens Danil Agents directly on a specific agent detail (defaulting to the live Test Chat tab, without internal sidebar list). */
+export const inboxAgentPlugin = (agentId: string, title?: string, tab: string | null = "test") => ({
   pluginId: INBOX_PLUGIN_ID,
   title: title || t("shell.agent_dock.title"),
   url: INBOX_URL,
-  navigation: { module: "agents", agentId, hideAgentList: true } satisfies PluginNavigation,
+  navigation: { module: "agents", agentId, ...(tab ? { tab } : {}), hideAgentList: true } satisfies PluginNavigation,
 });
 
 /** Opens the messaging plugin directly on Channels (`Canales`). */

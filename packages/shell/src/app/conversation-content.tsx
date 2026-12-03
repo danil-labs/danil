@@ -157,8 +157,8 @@ export function createCeldasDeContenido(deps: CeldasDeContenidoDeps) {
                   contextId={platformCtx().contextId}
                   workspaceId={platformCtx().workspaceId}
                   orgId={platformCtx().orgId}
-                  onModuleChanged={(module, agentId) =>
-                    activeView.updatePluginNavigation({ module, agentId, hideAgentList: true })}
+                  onModuleChanged={(module, agentId, tab) =>
+                    activeView.updatePluginNavigation({ module, agentId, ...(tab ? { tab } : {}), hideAgentList: true })}
                 />
               </div>
             );
