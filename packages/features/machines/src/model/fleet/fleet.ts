@@ -599,7 +599,7 @@ export class Fleet {
       if (this.member(machine, context) !== member) throw new FleetError("unknown_machine", machine);
       const e = fromRelay(error, machine);
       if (e.code === "cross_machine" || e.code === "unknown_machine") throw e;
-      if (e.code === "machine_lost" && member) member.missed = true;
+      if (e.detail === "link_down" && member) member.missed = true;
       if (e.code === "machine_off") slice = before?.has ? { ...before, status: "cached", error: e.code } : keep("off", e.code);
       else if (e.code === "version_mismatch") slice = keep("outdated", e.code);
       else if (e.code === "license_required") slice = keep("license_required", e.code);
