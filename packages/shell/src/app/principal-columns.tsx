@@ -38,7 +38,7 @@ import { WebPlanGates } from "./web-plan-gates";
 import { Show, Suspense, createEffect, type Accessor, type JSX, type Setter } from "solid-js";
 import type { CreateWorkspaceProjectInput, WorkspaceProject } from "../../../platform-client/src/workspace-projects";
 import { INBOX_PLUGIN_ID, campaignsPlugin, channelsPlugin, connectorsPlugin, inboxAgentPlugin, inboxPlugin, inventoryPlugin } from "../shell/inbox-plugin";
-import { BUSINESS_RAIL_SECTIONS, createBusinessChannels } from "../shell/business-channels";
+import { BUSINESS_RAIL_SECTIONS } from "../shell/business-channels";
 
 
 /** Lo que el bloque usaba del cuerpo de App. */
@@ -108,6 +108,8 @@ export type ColumnasDePrincipalDeps = {
   onArchiveWorkspaceProject: (id: string) => void | Promise<void>;
   editingWorkspaceProject: () => WorkspaceProject | null;
   onCloseEditWorkspaceProject: () => void;
+  /** Canales y sus módulos solo en Business y Enterprise; la misma instancia que usa `App` (una lectura del plan). */
+  canales: Accessor<boolean>;
 };
 
 export function createColumnasDePrincipal(deps: ColumnasDePrincipalDeps) {
@@ -119,7 +121,7 @@ export function createColumnasDePrincipal(deps: ColumnasDePrincipalDeps) {
     return readLastWorkspace()?.workspace ?? null;
   };
   // Canales y sus módulos solo en Business y Enterprise (fail-closed hasta que treasury responde).
-  const canales = createBusinessChannels(workspaceActivo);
+  const canales = deps.canales;
   const ColumnasDePrincipal = () => (
       <Show
         when={!alta()}

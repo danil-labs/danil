@@ -9,8 +9,9 @@ const deps = { onInstalled: () => window.dispatchEvent(new Event("harness:encarg
 /**
  * Los paquetes y agentes del repo `.agents/` del workspace en la ventana. El estado es uno por
  * (contexto, workspace) y lo comparten el riel y Configuración (`acquireAgentPackages`): una sola
- * lectura. Tras instalar avisa a la lista de agentes de la máquina (`harness:encargados`) y relee
- * cuando otra pantalla cambia el workspace. El rol es el del `scope` de cada superficie.
+ * lectura. Tras instalar avisa a la lista de agentes de la máquina (`harness:encargados`). Cambiar de
+ * workspace cambia la clave y eso ya lee el nuevo; un `harness:workspace` con la misma clave (alta, nombre,
+ * máquina que enciende) no relee el árbol. El rol es el del `scope` de cada superficie.
  */
 export function createAgentPackages(scope: () => PackagesScope | null) {
   const [snapshot, setSnapshot] = createSignal<AgentPackagesSnapshot>(EMPTY);
@@ -36,11 +37,7 @@ export function createAgentPackages(scope: () => PackagesScope | null) {
   const reload = () => held?.controller.reload();
   // Por identidad: un aviso o las descripciones no hacen recalcular a quien solo lee la vista.
   const view = createMemo(() => snapshot().view);
-  window.addEventListener("harness:workspace", reload);
-  onCleanup(() => {
-    drop();
-    window.removeEventListener("harness:workspace", reload);
-  });
+  onCleanup(drop);
   return {
     view,
     role: () => scope()?.role,
