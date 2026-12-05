@@ -546,6 +546,11 @@ export class Fleet {
     for (const m of this.members.values()) m.link.subscribe(null);
   }
 
+  /** Al volver a la ventana (visible, en línea o foco): cada sesión reconecta ya o prueba su socket. */
+  kick() {
+    for (const m of this.members.values()) m.link.kick?.();
+  }
+
   close() {
     this.closed = true;
     for (const m of this.members.values()) this.drop(m);

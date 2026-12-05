@@ -113,6 +113,9 @@ export const PING_EVERY = 10_000;
 
 export const MISSED_PINGS = 2;
 
+/** Al volver a la ventana, el socket abierto debe contestar un ping en este plazo. */
+export const PROBE_DEADLINE = 5_000;
+
 /** Un handshake que no abre en este plazo se cierra: retiene los demás al mismo host (RFC 6455 § 4.1). */
 export const CONNECT_DEADLINE = 10_000;
 

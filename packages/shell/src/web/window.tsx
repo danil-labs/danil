@@ -29,6 +29,7 @@ import { chunkBootSucceeded, chunkReloadPending, isChunkLoadError } from "./chun
 import { inventorySignature } from "./inventory-signature";
 import { createUnauthorizedGuard, onAwakeSignals, slicesChanged, throttleNotice, UNAUTHORIZED_BLOCKED } from "./machine-signals";
 import { pageUnavailable } from "./page-unavailable";
+import { watchRelayReturn } from "./relay-return";
 import { webMachineCall } from "./workspace-runtime";
 
 declare const __TERMINUS_VERSION__: string;
@@ -382,7 +383,7 @@ export function mountWindow(base: Base, mounted: Mounted) {
     const ctx = confirmedActiveContext();
     if (ctx) autoWaker.wake(ctx, active.activeWorkspace(), { auto: true });
   };
-  window.addEventListener("focus", onFocus);
+  const stopReturn = watchRelayReturn(fleet, { onFocus });
   window.addEventListener(MACHINE_ACTION, onMachineAction);
   void Promise.all([import("../../../features/machines/src/model/SyncNote"), import("../../../session/src/ReauthNote")]).then(([{ MachineStates, MachinesUnavailableNote }, { ReauthNote, WorkspaceNote }]) => {
     if (stopped) return;
@@ -396,5 +397,5 @@ export function mountWindow(base: Base, mounted: Mounted) {
       </>
     ), layer);
   });
-  return { refresh, close: () => { stopped = true; machinesChanged.stop(); autoWaker.close(); window.removeEventListener("focus", onFocus); window.removeEventListener(MACHINE_ACTION, onMachineAction); stopListing(); remoteGuests.close(); url.close(); active.close(); disposeApp?.(); disposeNotice?.(); noticeLayer?.remove(); } };
+  return { refresh, close: () => { stopped = true; machinesChanged.stop(); autoWaker.close(); stopReturn(); window.removeEventListener(MACHINE_ACTION, onMachineAction); stopListing(); remoteGuests.close(); url.close(); active.close(); disposeApp?.(); disposeNotice?.(); noticeLayer?.remove(); } };
 }

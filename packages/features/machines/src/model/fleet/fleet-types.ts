@@ -78,15 +78,18 @@ export type Link = {
   onLink?(listener: (open: boolean) => void): () => void;
   /** Se cayó el socket y espera otro: una lectura con copia no lo espera. */
   reconnecting?(): boolean;
+  /** Al volver a la ventana: reconecta ya, o prueba el socket abierto. */
+  kick?(): void;
 };
 
-type LivenessKeys = "onLink" | "reconnecting";
+type LivenessKeys = "onLink" | "reconnecting" | "kick";
 
 /** Una sesión de relay como enlace de la flota, con su estado leído aparte: hasta que el relay lo diga vale el de la fila. */
 export function relayLink(relay: Required<Omit<Link, LivenessKeys>> & Pick<Link, LivenessKeys>, state: Link["state"]): Link {
   return {
     onLink: (listener) => relay.onLink?.(listener) ?? (() => {}),
     reconnecting: () => relay.reconnecting?.() ?? false,
+    kick: () => relay.kick?.(),
     state,
     call: (id, command, workspace, folder, args, timeout) => relay.call(id, command, workspace, folder, args, timeout),
     onState: (listener) => relay.onState(listener),

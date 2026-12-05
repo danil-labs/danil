@@ -69,6 +69,20 @@ export class RelaySession {
     return this.dropped && !this.closed && !this.stopped && !this.connected();
   }
 
+  /**
+   * Al volver a la ventana (visible, en línea o foco): en la espera del backoff reconecta ya, con el
+   * backoff a cero; con el socket abierto, lo prueba con un ping que contesta en `PROBE_DEADLINE`.
+   */
+  kick() {
+    if (this.closed || this.stopped) return;
+    if (this.connected()) return this.live.check();
+    // Abriendo un socket o pidiendo un ticket: ya va, otro lo cancelaría.
+    if (this.retryTimer === undefined) return;
+    this.cancelRetry();
+    this.attempt = 0;
+    void this.connect();
+  }
+
   onState(listener: (state: MachineState) => void): () => void {
     this.stateListeners.add(listener);
     return () => void this.stateListeners.delete(listener);

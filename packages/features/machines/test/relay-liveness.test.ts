@@ -167,3 +167,38 @@ test("a handshake that never opens is closed after 10 s and the session keeps it
   assert.equal(FakeWS.live().length, 1);
   relay.close();
 });
+
+test("kick on return: a drop while hidden reconnects at once instead of after the 30-60 s hidden backoff", async () => {
+  let hidden = true;
+  const relay = session({ isHidden: () => hidden });
+  const first = await online(relay);
+  first.drop(1006);
+  hidden = false;
+  await tick(1_000);
+  assert.equal(FakeWS.all.length, 1, "the hidden backoff is still waiting");
+  relay.kick();
+  await flush();
+  assert.equal(FakeWS.all.length, 2, "kick opens a new socket now");
+  relay.kick();
+  await flush();
+  assert.equal(FakeWS.all.length, 2, "a kick while the handshake is in flight does not open another");
+  relay.close();
+});
+
+test("kick on return probes an open socket: no frame in 5 s closes it and reconnects; an answer keeps it", async () => {
+  const relay = session();
+  const ws = await online(relay);
+  relay.kick();
+  assert.equal(ws.sent.at(-1)?.type, "ping", "an immediate ping");
+  await tick(4_000);
+  ws.msg({ type: "pong" });
+  await tick(2_000);
+  assert.deepEqual(ws.closeCalls, [], "answered in time");
+  relay.kick();
+  await tick(5_100);
+  assert.deepEqual(ws.closeCalls, [4000], "silent for 5 s: dead");
+  assert.equal(relay.reconnecting(), true);
+  await tick(1_000);
+  assert.equal(FakeWS.all.length, 2, "reconnects right away (backoff reset by a stable session)");
+  relay.close();
+});

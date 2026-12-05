@@ -1,8 +1,9 @@
 /**
  * Si el socket de una sesión de relay sigue vivo. Un ping cada `PING_EVERY`; sin ningún frame en
- * `MISSED_PINGS` vueltas, el socket está muerto. Abrir también tiene plazo (`connectDeadline`).
+ * `MISSED_PINGS` vueltas, el socket está muerto. Al volver a la ventana, `check()` manda un ping que
+ * debe contestarse en `PROBE_DEADLINE`. Abrir también tiene plazo (`connectDeadline`).
  */
-import { CONNECT_DEADLINE, MISSED_PINGS, PING_EVERY, type SocketLike } from "../model/relay-frames.ts";
+import { CONNECT_DEADLINE, MISSED_PINGS, PING_EVERY, PROBE_DEADLINE, type SocketLike } from "../model/relay-frames.ts";
 
 export class Liveness {
   private missed = 0;
@@ -36,6 +37,16 @@ export class Liveness {
     this.pinger = undefined;
     this.probe = undefined;
     this.missed = 0;
+  }
+
+  /** Prueba el socket ya: sin un frame en `PROBE_DEADLINE`, está muerto. Una prueba en curso no se repite. */
+  check() {
+    if (this.pinger === undefined || this.probe !== undefined) return;
+    this.ping();
+    this.probe = setTimeout(() => {
+      this.stop();
+      this.dead();
+    }, PROBE_DEADLINE);
   }
 
   private tick() {
