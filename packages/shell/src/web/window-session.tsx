@@ -32,7 +32,7 @@ import { platformFetch, setEdgeContext } from '../../../platform-client/src/clie
 import { freeModelScope } from '../../../session/src/free-model-policy';
 import { isWorkosOrganizationId, readLastLoginOrg, readLastWorkspace, requestedWorkspaceFromSearch, writeLastLoginOrg } from '../../../session/src/last-workspace';
 import { webRailCatalog } from '../../../session/src/web-rail-catalog';
-import { type WebSessionStatus, webSessionCommands } from '../../../session/src/web-session-contexts';
+import { mutatesSessionReads, type WebSessionStatus, webSessionCommands } from '../../../session/src/web-session-contexts';
 import { windowActiveContext } from '../../../session/src/window-active-context';
 import { organizationMachine, windowBilling } from '../../../session/src/window-billing';
 import { invalidateWorkspaceLogo, sessionRailState } from '../shell';
@@ -116,8 +116,7 @@ export function startWindow(options: WebSessionDeployment, root: HTMLElement) {
     };
     /** Una escritura de identity o workspaces cambia el conjunto, el catálogo o la persona: las lecturas compartidas se olvidan. */
     const invalidating = (send: typeof raw.mutation): typeof raw.mutation => (path, init) => {
-      if (!/^\/?(identity|workspaces)(\/|\?|$)/.test(path)) return send(path, init);
-      sessions.invalidate();
+      if (!mutatesSessionReads(path)) return send(path, init);
       return send(path, init).finally(sessions.invalidate);
     };
     const plain = { call: guarded(raw.call), mutation: guarded(invalidating(raw.mutation)) };

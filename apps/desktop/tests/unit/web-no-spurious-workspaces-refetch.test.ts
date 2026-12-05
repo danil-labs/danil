@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { EdgeError, type EdgeTransport } from "../../../../packages/platform-client/src/edge.ts";
 import {
+  mutatesSessionReads,
   sessionSetSignature,
   webSessionCommands,
   type WebSessionStatus,
@@ -204,6 +205,58 @@ describe("webSessionCommands conditional reads.invalidate()", () => {
     });
     await web.handle("danil_edge_fetch", { method: "GET", path: "/v1/identity/me", context: "ctx_a" });
     assert.equal(meFetches, 5);
+  });
+
+  test("sessionSetSignature changes when a context's plan or role changes (P2-4)", () => {
+    const base = (plan: string | null, role?: string): WebSessionStatus => ({
+      state: "connected",
+      sessions: [{ family: "ses_1", sub: "user_1", email: "a@example.test", contexts: [{ context_id: "ctx_a", org: "org_a", org_name: "A", plan, ...(role ? { role } : {}), status: "active" }] }],
+    });
+    assert.notEqual(sessionSetSignature(base("free")), sessionSetSignature(base("team")), "an upgrade changes the signature");
+    assert.notEqual(sessionSetSignature(base("team", "member")), sessionSetSignature(base("team", "owner")), "a role change changes the signature");
+    assert.equal(sessionSetSignature(base("team", "owner")), sessionSetSignature(base("team", "owner")));
+  });
+
+  test("only identity or workspaces writes forget the shared reads, once per write (P2-1)", async () => {
+    assert.equal(mutatesSessionReads("/v1/identity/me/welcome"), true);
+    assert.equal(mutatesSessionReads("identity/contexts"), true);
+    assert.equal(mutatesSessionReads("/v1/workspaces/ws_1/uploads"), true);
+    assert.equal(mutatesSessionReads("workspaces?x=1"), true);
+    assert.equal(mutatesSessionReads("/v1/credentials/providers"), false);
+    assert.equal(mutatesSessionReads("/v1/machines/m_1/tickets"), false);
+    assert.equal(mutatesSessionReads("/v1/identityx"), false);
+
+    let meFetches = 0;
+    const transport: EdgeTransport = {
+      async call(path, init) {
+        const ctx = new Headers(init?.headers).get("X-Danil-Session") ?? "";
+        if (path === "identity/sessions") {
+          return Response.json({ version: 1, primary: "ses_1", items: [{ session_id: "ses_1", sub: "user_1", email: "a@example.test", contexts: [{ context_id: "ctx_a", org: "org_a", org_name: "A", plan: "team", status: "active", personal: true }] }] });
+        }
+        if (path === "identity/me") {
+          meFetches += 1;
+          return Response.json({ id: "user_1" }, { headers: { "X-Danil-Session-Applied": ctx, "X-Danil-Session-Applied-Org": "org_a" } });
+        }
+        return new Response(null, { status: 404 });
+      },
+      async mutation(_path, init) {
+        const ctx = new Headers(init?.headers).get("X-Danil-Session") ?? "";
+        return new Response(null, { status: 204, headers: { "X-Danil-Session-Applied": ctx, "X-Danil-Session-Applied-Org": "org_a" } });
+      },
+    };
+    const web = webSessionCommands(transport, { expired: () => assert.fail("session must not expire"), now: () => 0 });
+    await web.handle("danil_session_status");
+    await web.handle("danil_edge_fetch", { method: "GET", path: "/v1/identity/me", context: "ctx_a" });
+    assert.equal(meFetches, 1);
+
+    await web.handle("danil_edge_fetch", { method: "POST", path: "/v1/credentials/providers", context: "ctx_a", body: {} });
+    await web.handle("danil_edge_fetch", { method: "DELETE", path: "/v1/machines/m_1", context: "ctx_a" });
+    await web.handle("danil_edge_fetch", { method: "GET", path: "/v1/identity/me", context: "ctx_a" });
+    assert.equal(meFetches, 1, "a credentials or machines write keeps the cached me");
+
+    await web.handle("danil_edge_fetch", { method: "POST", path: "/v1/identity/me/welcome", context: "ctx_a", body: {} });
+    await web.handle("danil_edge_fetch", { method: "GET", path: "/v1/identity/me", context: "ctx_a" });
+    assert.equal(meFetches, 2, "an identity write forgets the cached me");
   });
 
   test("stale in-flight session read started before invalidate() does not overwrite lastSessionSig (P2-5)", async () => {
