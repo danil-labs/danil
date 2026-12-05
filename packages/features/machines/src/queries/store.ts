@@ -38,12 +38,23 @@ const [cloudInventory, setCloudInventory] = createRoot(() => createSignal<"initi
 export { machines, cloudInventory, setCloudInventory };
 
 let machinesRead = 0;
-export const refetchMachines = () => {
+let machinesBurst: Promise<void> | null = null;
+const readMachines = () => {
   const read = ++machinesRead;
   return callEngine<Machine[]>("machine_list")
     .then((rows) => { if (read === machinesRead) setMachines(rows); })
     .catch(() => setMachines([]));
 };
+/**
+ * Relee la lista. Un mismo aviso (encendido, envío, adjuntos, túneles) la pide desde varios módulos en el mismo
+ * turno: todos esos reciben una sola lectura. Una petición de un turno posterior abre la suya y la última gana,
+ * así una lectura colgada del motor nunca retiene a las siguientes.
+ */
+export const refetchMachines = (): Promise<void> =>
+  (machinesBurst ??= Promise.resolve().then(() => {
+    machinesBurst = null;
+    return readMachines();
+  }));
 
 /**
  * Dónde se crea la próxima tarea, por workspace; sin entrada, en la máquina de la

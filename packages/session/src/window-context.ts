@@ -41,6 +41,9 @@ export function windowContext<Client extends MachinesList>(options: { factory: (
   deferInactiveMs?: number }) {
   const createdAt = Date.now();
   const clients = new Map<string, Client>();
+  // Contextos con inventario ya leído en esta carga: el primero se une a la lectura compartida (en curso o de hace
+  // menos de 3 s, que en el arranque solo puede ser de esta carga); los siguientes releen, porque el estado cambió.
+  const inventoried = new Set<string>();
   /** El último rechazo definitivo de cada contexto: las vueltas periódicas no lo vuelven a pedir. */
   const suppressed = new Map<string, { answer: Answer; key: string }>();
   const keyOf = (context: string) => options.suppressionKey?.(context) ?? "";
@@ -122,6 +125,7 @@ export function windowContext<Client extends MachinesList>(options: { factory: (
       const settled = groups();
       const ids = settled.map((g) => g.context);
       for (const id of [...clients.keys()]) if (!ids.includes(id)) clients.delete(id);
+      for (const id of [...inventoried]) if (!ids.includes(id)) inventoried.delete(id);
       for (const id of [...suppressed.keys()]) if (!ids.includes(id)) suppressed.delete(id);
       if (inventoryOptions?.force) suppressed.clear();
       options.fleet().pruneContexts(ids);
@@ -138,7 +142,9 @@ export function windowContext<Client extends MachinesList>(options: { factory: (
           await new Promise((resolve) => setTimeout(resolve, Math.max(0, deferUntil - Date.now())));
           await idle(1_000);
         }
-        const answer = await client(group.context).list(undefined, { fresh: true }).catch(() => ({ kind: "unavailable", status: 0 }) as Answer);
+        const fresh = !!inventoryOptions?.force || inventoried.has(group.context);
+        inventoried.add(group.context);
+        const answer = await client(group.context).list(undefined, { fresh }).catch(() => ({ kind: "unavailable", status: 0 }) as Answer);
         if (definitiveMachinesRefusal(answer)) suppressed.set(group.context, { answer, key: keyOf(group.context) });
         else suppressed.delete(group.context);
         // Un 401 de un contexto marca solo su grupo; uno que vuelve a contestar se desmarca.

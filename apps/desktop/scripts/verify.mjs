@@ -126,6 +126,7 @@ const steps = [
   ["Hidden workspaces leave the rail, keep their place and stay with the browser person", process.execPath, ["--test", "--experimental-strip-types", join(root, "tests/unit/hidden-workspaces.test.ts")], root],
   ["Account menus keep balances and redemption in their organization context", process.execPath, ["--test", "--experimental-strip-types", join(root, "tests/unit/group-account.test.ts")], root],
   ["Session machines isolate inventory, admission and account workspaces", process.execPath, ["--test", "--experimental-strip-types", join(root, "tests/unit/session-machines.test.ts")], root],
+  ["One notice fanned out in the same turn reads machine_list once", process.execPath, ["--test", "--test-force-exit", join(root, "tests/unit/refetch-machines-burst.test.mjs")], root],
   ["PR-3: a ticket 401 refreshes once per 30 s per context and blocks after 3, a foreign admission URL blocks, wake never retries under 1 s, and waking emits each notice once", process.execPath, ["--test", "--experimental-strip-types", join(root, "tests/unit/web-ticket-cascade.test.ts")], root],
   ["Machine availability distinguishes loading, no_machines, offline, ready and unavailable", process.execPath, ["--test", "--experimental-strip-types", join(root, "tests/unit/machine-availability.test.ts")], root],
   ["Web GitHub account commands route over EdgeTransport without touching engine", process.execPath, ["--test", "--experimental-strip-types", join(root, "tests/unit/web-github-control-plane.test.ts")], root],

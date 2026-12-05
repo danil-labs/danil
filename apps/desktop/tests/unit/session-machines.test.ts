@@ -875,3 +875,26 @@ test("accounts.materialize resolves local machine and account_workspace_v1 on de
     args: { "x-terminus-machine": "local", id: "ws_new", name: "Nuevo", account: { org: "org_1", account_id: "77" } },
   });
 });
+
+test("the first inventory of a context joins the shared machines read; later and forced ones read fresh", async () => {
+  const asked: (boolean | undefined)[] = [];
+  const groups = [{ context: "ctx-a", org: "org-a", name: "A", plan: "enterprise", email: "a@danil.ai" }];
+  const scope = windowContext({
+    factory: () => ({
+      list: (_signal?: AbortSignal, options?: { fresh?: boolean }) => {
+        asked.push(options?.fresh);
+        return Promise.resolve({ kind: "ok", value: [] });
+      },
+    }) as never,
+    sessions: { handle: async () => ({ state: "connected" }) } as never,
+    groups: () => groups as never,
+    fallback: () => "ctx-a",
+    active: () => "ctx-a",
+    fleet: () => ({ pruneContexts() {} }) as never,
+    revision: () => 0,
+  });
+  await scope.inventory();
+  await scope.inventory();
+  await scope.inventory(undefined, { force: true });
+  assert.deepEqual(asked, [false, true, true]);
+});
