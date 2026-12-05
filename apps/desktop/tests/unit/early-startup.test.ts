@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { listaBasta, reconciliar } from "../../../../packages/features/settings/src/model/early-startup.ts";
+import { listaBasta } from "../../../../packages/features/settings/src/model/early-startup.ts";
+import { classifyApply, reconciliar } from "../../../../packages/features/workspace/src/model/apply-kind.ts";
 import { mountAfterLanguagePacks } from "../../src/locales/startup.ts";
 import { untilConnected } from "../../../../packages/engine-client/src/client.ts";
 import "../helpers/catalog.ts";
@@ -93,4 +94,28 @@ test("otro activo, otros workspaces o una migración nueva reaplican", () => {
   assert.equal(reconciliar(lista, { ...lista, active: "b", workspaces: ws("a", "b") }), "aplicar");
   assert.equal(reconciliar(lista, { ...lista, workspaces: ws("a", "c") }), "aplicar");
   assert.equal(reconciliar(lista, { ...lista, migrations: [1, 2] }), "aplicar");
+});
+
+test("classifyApply: el mismo workspace con la misma lista es none, aunque cambie el orden", () => {
+  const applied = { context: "ctx_a", workspaces: ws("a", "b"), active: "a", migrations: [1] };
+  assert.equal(classifyApply(applied, { ...applied, workspaces: ws("b", "a") }), "none");
+});
+
+test("classifyApply: misma clave con otra lista o una migración nueva es refresh, no switch", () => {
+  const applied = { context: "ctx_a", workspaces: ws("a"), active: "a", migrations: [1] };
+  assert.equal(classifyApply(applied, { ...applied, workspaces: ws("a", "c") }), "refresh");
+  assert.equal(classifyApply(applied, { ...applied, migrations: [1, 2] }), "refresh");
+});
+
+test("classifyApply: otro activo, otro contexto, sin activo o un activo fuera de la lista es switch", () => {
+  const applied = { context: "ctx_a", workspaces: ws("a", "b"), active: "a" };
+  assert.equal(classifyApply(null, applied), "switch", "nada aplicado todavía");
+  assert.equal(classifyApply(applied, { ...applied, active: "b" }), "switch", "otro workspace");
+  assert.equal(classifyApply(applied, { ...applied, context: "ctx_b" }), "switch", "el mismo id en otra organización");
+  assert.equal(classifyApply(applied, { ...applied, active: null }), "switch", "sin activo");
+  assert.equal(classifyApply(applied, { ...applied, workspaces: ws("b") }), "switch", "el activo ya no está");
+});
+
+test("classifyApply: en Desk (sin contexto) ausente y null son la misma clave", () => {
+  assert.equal(classifyApply({ workspaces: ws("a"), active: "a" }, { context: null, workspaces: ws("a"), active: "a" }), "none");
 });

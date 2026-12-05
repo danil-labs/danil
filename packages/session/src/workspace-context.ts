@@ -26,6 +26,8 @@ function snapshotWorkspaceContext(value: object): string | null {
   return snapshots.has(value) ? snapshots.get(value)! : (value as { context?: string }).context ?? null;
 }
 export const requestedWorkspaceSnapshot = (value: object) => snapshotWorkspaceContext(value) === activeWorkspaceContext();
+/** The session context a workspace snapshot was read under: half of the `${context}|${active}` apply key. */
+export const workspaceSnapshotContext = (value: object) => snapshotWorkspaceContext(value);
 export const displayWorkspaceSnapshot = (value: object) => setDisplayWorkspaceContext(snapshotWorkspaceContext(value));
 export function workspaceContextOptions(context: string | null) {
   return { headers: { "x-danil-context": context ?? "" } };

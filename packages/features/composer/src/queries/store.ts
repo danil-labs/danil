@@ -139,6 +139,8 @@ export function createComposerStore(deps: {
         if (a !== agent()) return;
         const actual = superficies()?.find((s) => s.id === superficie());
         const disponibles = catalogo.models.filter((m) => esDe(actual, m));
+        // Un catálogo de respaldo (la máquina no contestó el suyo) no quita el modelo que la persona eligió (A5).
+        if (catalogo.fallback && model()) return;
         if (
           disponibles.length > 0 &&
           !disponibles.some((m) => m.id === model())
@@ -192,7 +194,9 @@ export function createComposerStore(deps: {
       await Promise.all([...agentes].map((a) => cargarModelos(a, !inicial)));
     } catch {
       if (disposed || revision !== composerRevision) return;
-      setSuperficies([]);
+      // Un fallo pasajero (la máquina rebotando) no borra el menú: se quedan las
+      // superficies que ya había. Vacío solo si nunca llegó ninguna (A5).
+      setSuperficies((antes) => antes ?? []);
     }
   }
   function startWithWorkspaceMode() {

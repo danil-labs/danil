@@ -376,3 +376,26 @@ test("a hidden tab waiting to retry danil credits issues no RPC for the previous
     if (had) Object.defineProperty(globalThis, "document", had); else delete (globalThis as { document?: unknown }).document;
   }
 });
+
+test("A5: a passing list_surfaces failure on a same-workspace refresh keeps the menu and the chosen model", async () => {
+  let failSurfaces = false;
+  let fallback = false;
+  const f = fixture({ invoke: async <T>(command: string, args?: Record<string, unknown>) => {
+    if (command === "list_surfaces") { if (failSurfaces) throw { code: "machine_off" }; return [surface] as T; }
+    if (command === "list_models") return (fallback ? { provider: String(args?.provider), models: [model("guess")], fallback: true } : catalog(String(args?.provider), "first")) as T;
+    return (command === "list_slash_menu" ? { commands: [], skills: [] } : []) as T;
+  } });
+  await f.store.refreshSurfaces(true);
+  f.store.useProfile({ model: "mine" });
+  assert.equal(f.store.superficies()?.length, 1);
+
+  failSurfaces = true;
+  await f.store.refreshSurfaces(false);
+  assert.equal(f.store.superficies()?.length, 1, "the previous surfaces stay on a passing failure");
+  assert.equal(f.store.superficie(), "claude");
+
+  failSurfaces = false; fallback = true;
+  await f.store.refreshSurfaces(false); await tick();
+  assert.equal(f.store.model(), "mine", "a fallback catalog does not replace the person's model");
+  f.dispose();
+});

@@ -84,8 +84,7 @@ export function mountWindow(base: Base, mounted: Mounted) {
           },
           renewInChannel: () => base.permits("machines.session.renew"),
           onUnauthorized: () => void refresh(),
-          // P1-1: con la pestaña oculta el reintento del ticket espera el techo del backoff.
-          isHidden: () => typeof document !== "undefined" && document.visibilityState === "hidden",
+          isHidden: () => typeof document !== "undefined" && document.visibilityState === "hidden", // P1-1: oculta, el ticket espera el techo del backoff.
         });
         const link = relayLink(relay, () => relay.state() === "unknown" ? machineToComputer(listed.get(memberKey(info.id, info.context))!).state : relay.state());
         return { ...link, call: webMachineCall(link, fleet, info.id, info.context) };
@@ -110,7 +109,8 @@ export function mountWindow(base: Base, mounted: Mounted) {
       const power = present ? fleet.power(id, context) : "off";
       const changed = present && prevPower !== undefined && prevPower !== power;
       autoWaker.onPowerChange(id, context, power);
-      if (present && power === "on" && prevPower !== "on" && active.unlisted()) window.dispatchEvent(new CustomEvent("harness:workspace"));
+      // Volver con el workspace sin listar no es una mudanza (`harness:workspace` tiraría tarea, borrador y cachés): se relee (A2/A3).
+      if (present && power === "on" && prevPower !== "on" && active.unlisted()) window.dispatchEvent(new CustomEvent("harness:workspace-relisted"));
       if (present) powers.set(key, power); else powers.delete(key);
       if (!refreshing && changed && !(prevPower === "starting" && power === "off") && power !== "starting" && !isRemoteGuestMachine(id)) {
         const now = Date.now();

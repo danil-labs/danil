@@ -1,19 +1,19 @@
 
 import { lista } from "../../../../ui/src/lib/format";
-import { aplicarLenguaDeWorkspace, t } from "../../../../ui/src/lib/i18n";
+import { t } from "../../../../ui/src/lib/i18n";
 import { type Source } from "../../../../ui/src/lib/model";
 import { type Frase } from "../../../../ui/src/lib/prose.ts";
 import { NotMovable, attachmentsOn } from "./remoteAttachments";
 import { shellCacheMatches } from "../../../../session/src/shellCache";
 import { type ShellSnapshot } from "../../../../session/src/shellCache.ts";
 import { resolveRestorableLastTask } from "../../../../session/src/lastTask.ts";
-import { aplicarTemaDeTerminal } from "../model/terminal-themes";
-import { displayWorkspaceSnapshot, callEngine, requestedWorkspaceSnapshot } from "../../../../engine-client/src/client.ts";
+import { displayWorkspaceSnapshot, callEngine, requestedWorkspaceSnapshot, workspaceSnapshotContext } from "../../../../engine-client/src/client.ts";
 import { capabilities, isNoMachines } from "../../../../host/src/platform";
 import { prosaDe } from "../../../../ui/src/Failure";
 import { batch, createSignal, type Accessor, type Setter } from "solid-js";
 import { createWorkspaceLoading } from "./workspace-loading.ts";
 import { createLargeAttachments } from "./largeAttachments.ts";
+import { createSameWorkspace } from "./same-workspace.ts";
 import type { ComposerPort, ContextSourcePort, DraftsPort, MachinesPort, ProjectsPort, ScopedReadErrorSetter, SessionRow, Startup, WorkspaceContextPort, createThreadsStore } from "./types.ts";
 import type { ActiveViewStore } from "../../../../ui/src/lib/activeView.ts";
 import type { sessionRefresh } from "../../../../session/src/sessionRefresh.ts";
@@ -230,23 +230,27 @@ export function createAttachments(deps: AttachmentsDeps) {
   const workspaceLoading = createWorkspaceLoading(() => workspaceContext.generation());
   const loadingWorkspace = workspaceLoading.loadingWorkspace;
   const [catalogReady, setCatalogReady] = createSignal(false);
+  const mismo = createSameWorkspace({ composer, grupos, recargarMaterial, refetchMachines, refreshSessions, workspaceContext, reconcileActiveTurns: () => reconcileActiveTurns() });
   async function aplicar(a: Startup) {
     if (!requestedWorkspaceSnapshot(a)) return;
-    guardarCache.flush();
     const activo = a.workspaces.find((w: { id: string }) => w.id === a.active);
+    // El mismo workspace (`classifyApply`: refresh/none) se relee sin mudar (`same-workspace.ts`).
+    const startup = { ...a, context: workspaceSnapshotContext(a) };
+    const kind = workspaceContext.classify(startup);
+    if (kind !== "switch") return mismo.reaplicar(a, startup, kind);
+    guardarCache.flush();
     // El alta se ofrece una vez. Con una sesión válida puede terminar sin
     // seleccionar un workspace, y el siguiente repaso deja abierto el riel.
     if (a.active === null && capabilities().localSetup && !altaMostrada) {
       altaMostrada = true;
       setAlta(true);
     }
-    const transition = workspaceContext.beginTransition(a);
+    const transition = workspaceContext.beginTransition(startup);
   // La lengua es del workspace, y cambia al cambiar de cliente: eso es lo que
   // se pidió, no un efecto secundario. `null` hereda la de la máquina.
-    aplicarLenguaDeWorkspace(activo?.lengua ?? null);
   // El tema de terminal sigue al workspace por lo mismo: es cómo se distingue
   // en qué cliente se está sin leer el nombre.
-    aplicarTemaDeTerminal(activo?.terminal_theme ?? null);
+    mismo.mudanza(activo);
     threads.saveWorkspace(transition.previous);
     const generation = workspaceContext.generation();
     let desdeCache = false;
