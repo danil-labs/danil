@@ -12,10 +12,10 @@
 // omisión, como `/v1/identity/me` en producción) retrasa cada respuesta del borde: con un borde instantáneo las
 // lecturas que se solapan en producción no se solapan y una fuga por ventana de tiempo no se ve.
 import http from "node:http";
-import { createReadStream, existsSync, readFileSync, statSync } from "node:fs";
+import { createReadStream, existsSync, readdirSync, readFileSync } from "node:fs";
 import { execSync } from "node:child_process";
 import { createRequire } from "node:module";
-import { extname, isAbsolute, join, relative, resolve } from "node:path";
+import { extname, join, relative, sep } from "node:path";
 
 const SKIPPED = 3;
 const LATENCY_MS = Number(process.env.REQUESTS_LATENCY_MS ?? 800);
@@ -55,11 +55,19 @@ const webBase = /(?:src|href)="(\/(?:[^"/]+\/)*)assets\//.exec(readFileSync(inde
 const served = join(DIST, webBase);
 
 const MIME = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".json": "application/json", ".svg": "image/svg+xml", ".png": "image/png", ".woff2": "font/woff2", ".woff": "font/woff", ".wasm": "application/wasm" };
+/** Los archivos servibles, por URL: se listan una vez y la petición solo elige entre ellos. */
+const files = new Map();
+const listar = (dir) => {
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    const full = join(dir, entry.name);
+    if (entry.isDirectory()) listar(full);
+    else files.set(`/${relative(DIST, full).split(sep).join("/")}`, full);
+  }
+};
+listar(DIST);
+const fallback = join(served, "index.html");
 const server = http.createServer((req, res) => {
-  // Solo archivos dentro de DIST: una ruta que sale de ahí (`..`, absoluta) recibe el index.
-  let p = resolve(DIST, `.${decodeURIComponent(req.url.split("?")[0])}`);
-  const rel = relative(DIST, p);
-  if (rel.startsWith("..") || isAbsolute(rel) || !existsSync(p) || statSync(p).isDirectory()) p = join(served, "index.html");
+  const p = files.get(decodeURIComponent(req.url.split("?")[0])) ?? fallback;
   res.writeHead(200, { "content-type": MIME[extname(p)] ?? "application/octet-stream" });
   createReadStream(p).pipe(res);
 });
