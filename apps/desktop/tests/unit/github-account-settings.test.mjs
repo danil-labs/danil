@@ -343,7 +343,8 @@ test("Bitbucket explains the token in a fold with a button, and prefixes the wor
   const bb = [...w.document.querySelectorAll("section")].find((s) => s.querySelector("h3")?.textContent.includes("Bitbucket"));
   assert.ok(bb, text(w).slice(0, 400));
   assert.equal(bb.querySelector("a"), null, "no loose link that reads as text");
-  assert.ok(bb.textContent.includes("bitbucket.org/"), "the workspace field says what goes before it");
+  const prefix = [...bb.querySelectorAll("span, label, div")].find((el) => el.childElementCount === 0 && el.textContent.trim() === "bitbucket.org/");
+  assert.ok(prefix, "the workspace field says what goes before it");
   assert.equal(buttonIn(bb, "Abrir Bitbucket"), undefined, "folded at first");
   buttonIn(bb, "Cómo crear el token").click();
   await sleep(50);
