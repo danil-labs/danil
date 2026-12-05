@@ -29,25 +29,35 @@ ignoran en R1–R5, R8 y R10 (no en R6 ni R9).
 
 ## Peticiones por recurso (`requests.mjs`)
 
-Plan front-move 3.2: una carga de la web pide cada recurso del borde una vez. Sirve la build web de
-`apps/desktop` (base `/`) con el borde simulado de `scripts/verify-parity/edge-fixtures.mjs`, abre la
-página como persona con sesión, espera `networkidle` + 3 s y cuenta los GET de `/v1/machines`,
-`/v1/identity/sessions`, `/v1/identity/sessions/catalog` y `/v1/identity/me`.
+Plan front-move 3.2: una carga de la web pide cada lectura del borde una vez por contexto. Sirve el
+`apps/desktop/dist-web` que haya (con la base con que se compiló: `/` o `/terminus/`; sin build, compila con
+base `/`) con el borde simulado de `scripts/verify-parity/edge-fixtures.mjs`, intercepta el origen del borde
+que trae la build, responde cada petición con 800 ms de latencia (`REQUESTS_LATENCY_MS`, como `me` en
+producción: con un borde instantáneo las lecturas que en producción se solapan no se solapan), cierra los
+WebSocket del relé (la carga no toca servicios reales), espera `networkidle` + 3 s y cuenta los GET por
+(ruta, `X-Danil-Session`) de `machines`, `identity/sessions`, `identity/sessions/catalog`, `identity/me`,
+`credits/balance`, `workspaces/preferences`, `billing/organization`, `capabilities`,
+`workspaces/{id}/projects` y `workspaces/{id}/agents/files`.
 
 ```bash
-cd scripts/verify-parity && npm ci            # una vez (Playwright)
-node scripts/verify-front/requests.mjs        # machines=1 sessions=1 catalog=1 me=1
+cd scripts/verify-parity && npm ci && npx playwright install chromium   # una vez
+node scripts/verify-front/requests.mjs        # machines=1 sessions=1 … projects=1 agents_files=1
 REQUESTS_BUILD=1 node scripts/verify-front/requests.mjs   # recompila antes
-REQUESTS_VERBOSE=1 node scripts/verify-front/requests.mjs # lista cada petición con su contexto y tiempo
+REQUESTS_VERBOSE=1 node scripts/verify-front/requests.mjs # cada petición con su contexto y tiempo
+REQUESTS_STACK=credits/balance REQUESTS_CONSOLE=STACK REQUESTS_VERBOSE=1 node scripts/verify-front/requests.mjs # quién la pide
 ```
 
-Sale 1 si alguno pasa de 1. Un recurso con contexto (`X-Danil-Session`) se cuenta por contexto: la lista
-de máquinas de dos organizaciones son dos recursos, y el número impreso es el máximo entre contextos.
-Si `dist-web` se compiló con otra base (move-gate usa `/terminus/`), recompila solo. El borde simulado
-repite `X-Danil-Session-Applied[-Org]` como el real: sin ese eco la web descarta cada respuesta con
-contexto y reintenta, y la cuenta no sería la de beta.
+Sale 1 si alguna ruta se pide más de una vez en un mismo contexto (la misma ruta en dos organizaciones son
+dos lecturas legítimas); el número impreso es el máximo entre contextos y rutas del recurso. Sin Playwright
+o sin su Chromium sale 3, que `pnpm verify` cuenta como SKIPPED; en CI (`verify.yml`) se instalan ambos y el
+paso corre en la cadena después de «Bundles the browser entry». El borde simulado repite
+`X-Danil-Session-Applied[-Org]` como el real: sin ese eco la web descarta cada respuesta con contexto y
+reintenta, y la cuenta no sería la de producción.
 
 Las lecturas se comparten con `sharedRead` (`packages/platform-client/src/shared-read.ts`): la misma
 lectura en curso, o la de hace menos de 3 s, para todos; un fallo no se guarda y una escritura la olvida.
 Máquinas: `features/machines/src/queries/machines-query.ts`. Sesión, catálogo y `me` en la web:
-`webSessionCommands` (`apps/desktop/src/web/web-session-contexts.ts`).
+`webSessionCommands` (`packages/session/src/web-session-contexts.ts`); `me` de cada contexto se conserva
+hasta que una escritura de identity o workspaces, un cambio del conjunto, un 401 o cerrar sesión lo olvida.
+El saldo en la web: `scopedCreditsRead` (`packages/platform-client/src/treasury.ts`), que también usa el aviso
+del plan (`shareCreditsBalance`).
