@@ -241,8 +241,12 @@ export function createWorkspaceProjectsStore(deps: WorkspaceProjectsStoreDeps) {
     { equals: (a, b) => a[0] === b[0] && a[1] === b[1] && a[2] === b[2] && a[3] === b[3] },
   );
 
-  createEffect(on(loadDeps, ([workspaceId]) => {
+  createEffect(on(loadDeps, ([workspaceId, accountId, source], previous) => {
     if (!workspaceId) return;
+    // Ya leído ese workspace con esa fuente: que lleguen los grupos de sesión (`readySignal`) o, con fuente, el id de
+    // cuenta (la fuente lo resuelve sola) no cambia lo que contesta el borde; era la segunda `GET …/projects` del arranque.
+    const same = previous && previous[0] === workspaceId && previous[2] === source && (source !== null || previous[1] === accountId);
+    if (same && remoteByWorkspace()[workspaceId] !== undefined) return;
     const stored = readLocalWorkspaceProjects(workspaceId);
     setLocalByWorkspace((prev) => ({
       ...prev,
