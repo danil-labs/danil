@@ -597,7 +597,8 @@ test("parseConnectSessionPayload interpreta structuredContent y JSON en content[
 
 test("isSafeConnectUrl solo permite orígenes HTTPS de messaging y rechaza javascript/externos", () => {
   assert.equal(isSafeConnectUrl("https://messaging.danil.ai/channels/connect/cs_1"), true);
-  assert.equal(isSafeConnectUrl("https://messaging-staging.danil.ai/channels/connect/cs_1"), true);
+  // `messaging-staging` se retiró: ya no es un origen de messaging.
+  assert.equal(isSafeConnectUrl("https://messaging-staging.danil.ai/channels/connect/cs_1"), false);
   assert.equal(isSafeConnectUrl("javascript:alert(1)"), false);
   assert.equal(isSafeConnectUrl("https://evil.example/channels/connect/cs_1"), false);
   assert.equal(isSafeConnectUrl(null), false);
@@ -928,12 +929,17 @@ test("isHostedConnectUrl y extractHostedConnectSessionId validan formatos hosped
   assert.equal(extractHostedConnectSessionId("https://messaging.danil.ai/channels/connect/cs_path_1"), "cs_path_1");
 
   assert.equal(
-    isHostedConnectUrl("https://messaging-staging.danil.ai/?mode=connect&channel_type=instagram&session_id=cs_q1"),
+    isHostedConnectUrl("https://messaging.danil.ai/?mode=connect&channel_type=instagram&session_id=cs_q1"),
     true,
   );
   assert.equal(
-    extractHostedConnectSessionId("https://messaging-staging.danil.ai/?mode=connect&channel_type=instagram&session_id=cs_q1"),
+    extractHostedConnectSessionId("https://messaging.danil.ai/?mode=connect&channel_type=instagram&session_id=cs_q1"),
     "cs_q1",
+  );
+  assert.equal(
+    isHostedConnectUrl("https://messaging-staging.danil.ai/?mode=connect&channel_type=instagram&session_id=cs_q1"),
+    false,
+    "messaging-staging se retiró",
   );
 
   assert.equal(isHostedConnectUrl("https://messaging.danil.ai/c"), false);
