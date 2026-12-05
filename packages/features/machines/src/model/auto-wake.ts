@@ -8,11 +8,13 @@ export async function resolveWebWake(options: {
   permitted: boolean;
   wake: () => Promise<WakeAdmissionReply>;
   onRefresh: () => void;
+  /** Un `401`: quien lo pasa decide cuándo releer (enfriamiento por contexto, P0-1); sin él, `onRefresh`. */
+  onUnauthorized?: () => void;
   onUnstartable: () => void;
 }): Promise<WakeResult> {
   if (!options.permitted) return "not_startable";
   const answer = await options.wake();
-  if (answer.kind === "unauthorized") options.onRefresh();
+  if (answer.kind === "unauthorized") (options.onUnauthorized ?? options.onRefresh)();
   if (answer.kind === "ok") {
     options.onRefresh();
     return { ok: true, admission: answer.value };

@@ -42,6 +42,8 @@ export type MachinesConfig = {
   relayOrigins?: readonly string[];
   now?: () => number;
   sleep?: (ms: number) => Promise<void>;
+  /** El azar del jitter de `wake` (pruebas). */
+  random?: () => number;
   /** Cuánto se espera a que termine una operación de encendido. */
   operationTimeoutMs?: number;
 };

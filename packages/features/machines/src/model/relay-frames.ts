@@ -258,6 +258,8 @@ export function classifyTicketAdmissionFailure(reply: TicketAdmissionReply, now:
       return retry("machines_unavailable");
     case "error": {
       const { status, code } = reply;
+      // El borde dio un ticket para un relay que no es el nuestro: pedir otro trae la misma URL (P1-8).
+      if (code === "invalid_admission_url") return { kind: "blocked", code: "machine_unreachable", detail: code };
       if (status === 409) {
         if (code === "machine_stopped") return { kind: "blocked", code: "machine_stopped" };
         if (code === "machine_unreachable") return { kind: "blocked", code: "machine_unreachable" };

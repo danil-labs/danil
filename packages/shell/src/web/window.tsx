@@ -4,7 +4,7 @@ import { Fleet, memberKey, relayLink, type StorageLike, unwrap } from "../../../
 import type { MachineStatus } from "../../../features/machines/src/model/SyncNote";
 import type { MachinesQuery } from "../../../features/machines/src/queries/machines-query.ts";
 import { classifyTicketAdmissionFailure, RelaySession } from "../../../features/machines/src/queries/relay.ts";
-import { createRouter, type SliceChange } from "../../../features/machines/src/queries/router";
+import { createRouter } from "../../../features/machines/src/queries/router";
 import { MACHINE_ACTION } from "../../../host/src/machine-action";
 import { type Capabilities, setCapabilities, type WebAccountsSource } from "../../../host/src/platform";
 import { deliver } from "../../../host/src/serviceEvents";
@@ -25,6 +25,7 @@ import { t } from "../../../ui/src/lib/i18n";
 import { sessionRailState } from "../shell";
 import { chunkBootSucceeded, chunkReloadPending, isChunkLoadError } from "./chunk-reload";
 import { inventorySignature } from "./inventory-signature";
+import { createUnauthorizedGuard, onAwakeSignals, slicesChanged, throttleNotice, UNAUTHORIZED_BLOCKED } from "./machine-signals";
 import { pageUnavailable } from "./page-unavailable";
 import { webMachineCall } from "./workspace-runtime";
 
@@ -32,12 +33,6 @@ declare const __TERMINUS_VERSION__: string;
 type Base = { billing: ReturnType<typeof import("../../../session/src/window-billing").windowBilling>; contextMachines: (context: string) => MachinesQuery; sessions: import("../../../session/src/web-session-contexts").WebSessionCommands; active: ReturnType<typeof import("../../../session/src/window-active-context").windowActiveContext>; rail?: Capabilities["webRailCatalog"]; relayOrigin: string; origin?: string; transport?: EdgeTransport; assets?: Capabilities["accountAssets"]; projects?: Capabilities["accountProjects"]; credentials?: Capabilities["accountCredentials"]; permits: (name: string) => boolean; organizations?: Capabilities["organizations"]; promo?: Capabilities["webPromo"]; groupAccount?: Capabilities["groupAccount"]; reauth?: Capabilities["webReauth"]; preparing?: () => boolean; profile: AccountProfileSource; services: Pick<Capabilities, "webWorkspacePicker" | "danilCredits">; onAppMounted?: () => void; onUnavailable: () => void; };
 const Picker = lazy(() => import("../../../features/machines/src/screens/MachinePicker").then(m => ({ default: m.MachinePicker })));
 const AccountMachines = lazy(() => import("../../../features/machines/src/screens/AccountMachines"));
-/** Another machine's slice changed: the window rereads just that. */
-function slicesChanged(changes: SliceChange[]) {
-  if (changes.includes("workspaces")) window.dispatchEvent(new CustomEvent("harness:workspace-name"));
-  window.dispatchEvent(new CustomEvent("harness:machine-slices", { detail: { changes } }));
-  if (changes.includes("attention")) window.dispatchEvent(new CustomEvent("harness:service-resync"));
-}
 /** Browser storage is scoped by the authenticated person and selected workspace. */
 type Mounted = { storage: StorageLike | null; webAccounts?: WebAccountsSource };
 
@@ -57,6 +52,14 @@ export function mountWindow(base: Base, mounted: Mounted) {
   let lastOnChangeRefreshAt = -Infinity;
   const unavailable = () => ({ what: t("web.machines.unavailable"), detail: "machines_unavailable" });
   const notifyMachines = () => window.dispatchEvent(new CustomEvent("harness:machines"));
+  // P1-3: una ráfaga de cambios de encendido es un aviso y una relectura de «Ejecutar en», no una por cambio.
+  const machinesChanged = throttleNotice(() => {
+    notifyMachines();
+    void import("../../../features/machines/src/queries/store").then(({ machineNamesChanged, refetchMachines }) => { if (!stopped) { machineNamesChanged(); void refetchMachines(); } });
+  });
+  // P0-1: un 401 de ticket o del relay relee el inventario una vez cada 30 s por contexto; tras 3 seguidos, la sesión se bloquea.
+  const unauthorized = createUnauthorizedGuard();
+  const ticketUnauthorized = (context: string | undefined) => { const { refresh: now, blocked } = unauthorized.hit(context); if (now) void refresh(); return blocked; };
   const pool = createContextRelayPool();
   const remoteGuests = createRemoteGuestManager({ onChange: () => { if (!stopped) { fleet.setMachines(remoteGuests.syncHosts()); bump(n => n + 1); notifyMachines(); } } });
   const scope = windowContext({ factory: base.contextMachines, sessions: base.sessions, groups: () => base.active.groups(), fallback: () => base.active.current()?.context ?? null, active: () => active.activeContext(), fleet: () => fleet, revision, onContextsSettled: contexts => { const valid = new Set(contexts); for (const id of [...rowsByContext.keys()]) if (!valid.has(id)) rowsByContext.delete(id); autoWaker.pruneContexts(contexts); active.pruneContexts(contexts); bump(n => n + 1); }, onContextState: (context, expired) => sessionRailState()?.sessions.noteContext(context, expired),
@@ -74,16 +77,17 @@ export function mountWindow(base: Base, mounted: Mounted) {
           getAdmission: async () => {
             if (!base.permits("machines.session")) throw unavailable();
             const reply = await scope.client(info.context).admission(info.id);
-            if (reply.kind === "unauthorized") void refresh();
+            if (reply.kind === "unauthorized" && ticketUnauthorized(info.context)) throw UNAUTHORIZED_BLOCKED;
             if (reply.kind !== "ok") {
               const failure = classifyTicketAdmissionFailure(reply);
               if (failure.kind === "blocked" && failure.code !== "machine_stopped") autoWaker.markUnstartable(info.id, info.context);
               throw failure;
             }
+            unauthorized.recovered(info.context);
             return reply.value;
           },
           renewInChannel: () => base.permits("machines.session.renew"),
-          onUnauthorized: () => void refresh(),
+          onUnauthorized: () => void ticketUnauthorized(info.context),
           isHidden: () => typeof document !== "undefined" && document.visibilityState === "hidden", // P1-1: oculta, el ticket espera el techo del backoff.
         });
         const link = relayLink(relay, () => relay.state() === "unknown" ? machineToComputer(listed.get(memberKey(info.id, info.context))!).state : relay.state());
@@ -98,11 +102,11 @@ export function mountWindow(base: Base, mounted: Mounted) {
         permitted: base.permits("machines.start"),
         wake: () => scope.client(context).wake(id),
         onRefresh: () => void refresh(),
+        onUnauthorized: () => void ticketUnauthorized(context),
         onUnstartable: () => autoWaker.markUnstartable(id, context),
       });
     },
     onChange: (id, context) => {
-      notifyMachines();
       const key = memberKey(id, context);
       const prevPower = powers.get(key);
       const present = fleet.has(id, context);
@@ -120,11 +124,7 @@ export function mountWindow(base: Base, mounted: Mounted) {
         }
       }
       bump(n => n + 1);
-      void import("../../../features/machines/src/queries/store").then(({ machineNamesChanged, refetchMachines }) => {
-        if (stopped) return;
-        machineNamesChanged();
-        void refetchMachines();
-      });
+      machinesChanged.schedule();
     },
     onEvents: (_id, events, gap, metadata, context) => {
       // A connection transition requests fresh reads; only a journal page can report missing output.
@@ -135,10 +135,7 @@ export function mountWindow(base: Base, mounted: Mounted) {
   const autoWaker = createAutoWaker({
     fleet: () => fleet,
     activeTarget: () => ({ context: confirmedActiveContext(), workspace: active.activeWorkspace() }),
-    onAwake: () => {
-      slicesChanged(["workspaces", "projects", "sessions", "attention", "mentions"]);
-      for (const name of ["harness:workspace-name", "harness:machines", "harness:service-resync"]) window.dispatchEvent(new CustomEvent(name));
-    },
+    onAwake: onAwakeSignals,
     onSettled: () => bump(n => n + 1),
   });
   const stopListing = fleet.onListing(() => bump(n => n + 1));
@@ -396,5 +393,5 @@ export function mountWindow(base: Base, mounted: Mounted) {
       </>
     ), layer);
   });
-  return { refresh, close: () => { stopped = true; autoWaker.close(); window.removeEventListener("focus", onFocus); window.removeEventListener(MACHINE_ACTION, onMachineAction); stopListing(); remoteGuests.close(); url.close(); active.close(); disposeApp?.(); disposeNotice?.(); noticeLayer?.remove(); } };
+  return { refresh, close: () => { stopped = true; machinesChanged.stop(); autoWaker.close(); window.removeEventListener("focus", onFocus); window.removeEventListener(MACHINE_ACTION, onMachineAction); stopListing(); remoteGuests.close(); url.close(); active.close(); disposeApp?.(); disposeNotice?.(); noticeLayer?.remove(); } };
 }
