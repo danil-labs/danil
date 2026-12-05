@@ -47,6 +47,12 @@ export function disposeWindow() {
   disposeApp?.();
 }
 
+/** Cede el hilo entre evaluar el trozo y pintar: la tarea larga se parte y el navegador pinta lo que tenga. */
+const cederAlNavegador = (): Promise<void> => {
+  const scheduler = (globalThis as { scheduler?: { yield?: () => Promise<void> } }).scheduler;
+  return scheduler?.yield ? scheduler.yield() : new Promise((resolve) => setTimeout(resolve, 0));
+};
+
 /** Monta la ventana una sola vez por carga; con la ventana ya cerrada solo resuelve `whenMounted`. */
 export function mountApp(): Promise<void> {
   if (started) return whenMounted;
@@ -117,6 +123,7 @@ export function mountApp(): Promise<void> {
     // Las frases de ajustes y del alta (`locale-app-<código>`): la app las pinta al montar.
     await loadAppPhrases();
     const Desk = deskShell ? (await deskShell).default : null;
+    await cederAlNavegador();
     if (stopped) {
       markMounted();
       return;
