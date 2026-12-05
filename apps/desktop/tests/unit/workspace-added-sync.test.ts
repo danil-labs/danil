@@ -393,3 +393,35 @@ for (const reply of [{ status: 403, body: { code: 'workspace_selection_required'
     assert.equal(unsettled.waits.length, 1);
   });
 }
+
+test('a sync that arrives during another reuses its GET: one read, the new source still applies', async () => {
+  const svc = service();
+  svc.rows.set('org_A', { version: 2, added: ['acme'] });
+  const w = world({ available: null });
+  const { sync } = device(svc, w);
+  const first = sync.sync();
+  // Llega la fuente mientras la primera vuelta lee: otra vuelta, sin otro GET.
+  w.available = [{ id: 'acme' }, { id: 'ops' }];
+  const second = sync.sync();
+  await Promise.all([first, second]);
+  assert.deepEqual(svc.calls, ['GET']);
+  assert.deepEqual(list(sync.added()), ['acme']);
+  // Una sync posterior, ya fuera de esa vuelta, vuelve a preguntar.
+  await sync.sync();
+  assert.deepEqual(svc.calls, ['GET', 'GET']);
+});
+
+test('a write between overlapping rounds forces the extra round to read again', async () => {
+  const svc = service();
+  // Sin fila: la siembra choca (409) y la vuelta extra relee la cuenta.
+  const w = world();
+  const { sync } = device(svc, w);
+  svc.transport.seed = async (added: readonly string[]) => {
+    svc.calls.push(`SEED ${added.join(',')}`);
+    svc.rows.set('org_A', { version: 3, added: ['labs'] });
+    return { status: 409, body: { code: 'already_initialized', version: 3 } };
+  };
+  await sync.sync();
+  assert.deepEqual(svc.calls, ['GET', 'SEED acme', 'GET']);
+  assert.deepEqual(list(sync.added()), ['labs']);
+});

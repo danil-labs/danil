@@ -112,6 +112,17 @@ export function createAddedSync(deps: {
   let retryAttempt = 0;
   let failedRound = false;
   let lastKey: string | null = null;
+  /**
+   * El `GET` de la vuelta anterior de esta misma `sync()`. Una llamada que llega durante otra pide una vuelta más
+   * para mirar la fuente o la persona nuevas, no para releer la cuenta: si nada se escribió desde entonces, la
+   * vuelta extra reusa esa respuesta. Una escritura (siembra, agregar o quitar; también un 409) obliga a releer.
+   */
+  let roundRead: { key: string; writes: number; reply: PreferencesReply } | null = null;
+  let writes = 0;
+  const wrote = <T>(run: Promise<T>) => {
+    writes++;
+    return run.finally(() => void writes++);
+  };
   const markSettled = (key: string) => {
     if (settledKey === key) return;
     settledKey = key;
@@ -166,7 +177,7 @@ export function createAddedSync(deps: {
     for (;;) {
       const [first] = record(key).pending;
       if (!first) return true;
-      const reply = await (first.op === "add" ? deps.transport.put(first.id) : deps.transport.remove(first.id));
+      const reply = await wrote(first.op === "add" ? deps.transport.put(first.id) : deps.transport.remove(first.id));
       const outcome = outcomeOf(reply);
       if (outcome === "local") return false;
       if (outcome === "refused" && codeOf(reply) === "too_many") await prune(key);
@@ -180,7 +191,7 @@ export function createAddedSync(deps: {
     const available = deps.available();
     if (!available || server?.key !== key) return;
     const served = new Set(available.map((w) => w.id));
-    for (const id of [...server.added]) if (!served.has(id) && outcomeOf(await deps.transport.remove(id)) === "ok") server.added.delete(id);
+    for (const id of [...server.added]) if (!served.has(id) && outcomeOf(await wrote(deps.transport.remove(id))) === "ok") server.added.delete(id);
   }
 
   async function once(): Promise<void> {
@@ -194,7 +205,10 @@ export function createAddedSync(deps: {
     if (server && server.key !== key) (server = null), deps.onChange();
     // Un error de red cuenta como una ruta ausente.
     let seeding: string[] | null = null;
-    const reply = await deps.transport.get().catch((): PreferencesReply => ({ status: 0 }));
+    const reused = roundRead && roundRead.key === key && roundRead.writes === writes ? roundRead.reply : null;
+    const reply = reused ?? await deps.transport.get().catch((): PreferencesReply => ({ status: 0 }));
+    // Solo una lectura buena se reusa: un fallo vuelve a preguntar.
+    roundRead = outcomeOf(reply) === "ok" ? { key, writes, reply } : null;
     const read = outcomeOf(reply) === "ok" ? parsePreferences(reply.body) : null;
     if (!read) {
       keepLocal(key);
@@ -225,7 +239,7 @@ export function createAddedSync(deps: {
         return;
       }
       if (read.version === 0) {
-        const sent = await deps.transport.seed(seed).catch((): PreferencesReply => ({ status: 0 }));
+        const sent = await wrote(deps.transport.seed(seed)).catch((): PreferencesReply => ({ status: 0 }));
         const outcome = outcomeOf(sent);
         if (outcome === "ok") {
           deps.store.write(key, { local: null, pending: [] });
@@ -267,6 +281,7 @@ export function createAddedSync(deps: {
       return running;
     }
     running = (async () => {
+      roundRead = null;
       do {
         again = false;
         failedRound = false;
@@ -275,6 +290,7 @@ export function createAddedSync(deps: {
       } while (again);
     })().finally(() => {
       running = null;
+      roundRead = null;
     });
     return running;
   }

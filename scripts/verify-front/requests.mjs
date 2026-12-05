@@ -78,6 +78,8 @@ const page = await ctx.newPage();
 const counts = Object.fromEntries(Object.keys(RESOURCES).map((k) => [k, new Map()]));
 const seen = [];
 const t0 = Date.now();
+// REQUESTS_CONSOLE=<texto>: intercala las líneas de consola que lo contienen (para rastrear quién pide).
+if (process.env.REQUESTS_CONSOLE) page.on("console", (m) => { if (m.text().includes(process.env.REQUESTS_CONSOLE)) seen.push(`+${Date.now() - t0}ms console ${m.text()}`); });
 // El borde es el origen con que se compiló la build: todo `/v1/…` que no sea el servidor local.
 await page.route((url) => url.pathname.startsWith("/v1/") && url.origin !== local, (route) => {
   const req = route.request();
