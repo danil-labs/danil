@@ -30,6 +30,7 @@ export function createContextRelayPool(time: Clock = clock, limit = 4) {
       const blocked = new Set<(value: Blocked | null) => void>();
       const deferred = new Set<(value: DeferredFrame) => void>();
       const closes = new Set<() => void>();
+      const links = new Set<(value: boolean) => void>();
       let stops: (() => void)[] = [];
       let opened = false;
       let recoveringRelay: Link | null = null;
@@ -71,6 +72,7 @@ export function createContextRelayPool(time: Clock = clock, limit = 4) {
             if (relay.onEngine) stops.push(relay.onEngine((value) => { if (entry.relay === relay) for (const listener of engines) listener(value); }));
             if (relay.onBlocked) stops.push(relay.onBlocked((value) => { if (entry.relay === relay) for (const listener of blocked) listener(value); }));
             if (relay.onDeferred) stops.push(relay.onDeferred((value) => { if (entry.relay === relay) for (const listener of deferred) listener(value); }));
+            if (relay.onLink) stops.push(relay.onLink((value) => { if (entry.relay === relay) for (const listener of links) listener(value); }));
             // Si la sesión interna cerró definitivamente (revocada/reemplazada), se suelta y avisa a quien espere su encendido.
             if (relay.onClose) {
               stops.push(relay.onClose(() => {
@@ -178,6 +180,9 @@ export function createContextRelayPool(time: Clock = clock, limit = 4) {
         onState: (listener) => subscribeHook(states, listener), onEvents: (listener) => subscribeHook(events, listener),
         onEngine: (listener) => subscribeHook(engines, listener), onBlocked: (listener) => subscribeHook(blocked, listener), onDeferred: (listener) => subscribeHook(deferred, listener),
         onClose: (listener) => { closes.add(listener); return () => { closes.delete(listener); }; },
+        onLink: (listener) => subscribeHook(links, listener),
+        // Una entrada suspendida no tiene socket que reconectar: abre en la próxima llamada.
+        reconnecting: () => entry.relay?.reconnecting?.() ?? false,
         blocked: () => entry.relay?.blocked?.() ?? null,
         deferred: () => entry.relay?.deferred?.() ?? { actions: [], done: [] },
         subscribe(value) { after = value; if (recoveringRelay !== entry.relay) entry.relay?.subscribe(value); },

@@ -14,11 +14,11 @@
  * La máquina de la ventana no pasa por aquí: quien la tiene la lee nativa y
  * suma su rebanada con `merge`.
  */
-import { type AccountWorkspace, type Blocked, type CallResult, cachedAt, callWorkspace, type DeferredFrame, isDeferrable, linkedAttention, linkedEvents, linkedListing, type MachineState, requestId, unlinkedWorkspaces } from "../../../../../computers/src/index.ts";
+import { type AccountWorkspace, type Blocked, type CallResult, cachedAt, callWorkspace, type DeferredFrame, isDeferrable, linkedEvents, type MachineState, requestId, unlinkedWorkspaces } from "../../../../../computers/src/index.ts";
 import { COMMAND_NOT_HERE, isScopeRefusal, isUnknownCommand } from "../../../../../engine-client/src/index.ts";
 import { classOf, DEADLINES, type Deadlines, deadlineOf, PASSIVE } from "./deadlines.ts";
 import { FleetError, fromRelay } from "./errors.ts";
-import { alwaysOn, type Envelope, type FleetConfig, type Listed, type MachineInfo, type Member, normalized, OFF, OUTDATED, type Power, RETRY_ACTION, RETRY_READ, type Row, sameLinks, serves } from "./fleet-types.ts";
+import { alwaysOn, type Envelope, type FleetConfig, type Listed, linkedOnly, type MachineInfo, type Member, normalized, OFF, organizationWorkspaces, OUTDATED, type Power, RETRY_ACTION, RETRY_READ, type Row, sameInfo, serves } from "./fleet-types.ts";
 import { argsFor } from "./ids.ts";
 import { memberKey, sameContext } from "./member-key.ts";
 import { encode, encodeEvent, type MergeContext, merge } from "./merge.ts";
@@ -105,11 +105,7 @@ export class Fleet {
         continue;
       }
       const before = member.info;
-      const same = before.name === info.name && before.wakes === info.wakes && before.os === info.os && !!before.outdated === !!info.outdated && sameLinks(before.linked ?? null, info.linked ?? null)
-        && !!before.child === !!info.child && (before.host ?? null) === (info.host ?? null)
-        && (before.features ?? []).join() === (info.features ?? []).join()
-        && JSON.stringify(before.organization ?? null) === JSON.stringify(info.organization ?? null)
-        && (before.kind ?? null) === (info.kind ?? null) && (before.organizationId ?? null) === (info.organizationId ?? null);
+      const same = sameInfo(before, info);
       // Un contrato que vuelve a ser compatible quita la marca que puso el relay.
       if (before.outdated && !info.outdated) member.outdated = false;
       member.info = info;
@@ -358,15 +354,7 @@ export class Fleet {
 
   /** Los workspaces de organización que atienden las máquinas según sus filas, con su nombre y quién los atiende. */
   organizationWorkspaces(context?: string): { id: string; name: string; machines: string[] }[] {
-    const found = new Map<string, { id: string; name: string; machines: string[] }>();
-    for (const m of this.scoped(context)) {
-      for (const w of m.organization?.workspaces ?? []) {
-        const seen = found.get(w.id) ?? { id: w.id, name: w.name, machines: [] };
-        seen.machines.push(m.id);
-        found.set(w.id, seen);
-      }
-    }
-    return [...found.values()];
+    return organizationWorkspaces(this.scoped(context));
   }
 
   inRegistry(workspace: string | null, context?: string): boolean {
@@ -591,7 +579,7 @@ export class Fleet {
     if (member && this.isOutdated(member)) return this.settle(keep("outdated", "version_mismatch"), key);
     let slice: Slice;
     try {
-      const { value, cached } = await this.send(envelope);
+      const { value, cached } = await this.send(envelope, !!before?.has);
       if (this.member(machine, context) !== member) throw new FleetError("unknown_machine", machine);
       const at = cachedAt(cached);
       slice = { machine, ...(context ? { context } : {}), status: cached ? "cached" : "ok", has: true, value, at: at ?? Date.now() };
@@ -601,6 +589,7 @@ export class Fleet {
       if (this.member(machine, context) !== member) throw new FleetError("unknown_machine", machine);
       const e = fromRelay(error, machine);
       if (e.code === "cross_machine" || e.code === "unknown_machine") throw e;
+      if (e.code === "machine_lost" && member) member.missed = true;
       if (e.code === "machine_off") slice = before?.has ? { ...before, status: "cached", error: e.code } : keep("off", e.code);
       else if (e.code === "version_mismatch") slice = keep("outdated", e.code);
       else if (e.code === "license_required") slice = keep("license_required", e.code);
@@ -619,8 +608,9 @@ export class Fleet {
     return slice;
   }
 
-  /** Una llamada con el sobre: plazo por clase, un reintento y la VM encendida antes si hace falta. */
-  private async send(envelope: Envelope): Promise<{ value: unknown; cached: CallResult["cached"] }> {
+  /** Una llamada con el sobre: plazo por clase, un reintento y la VM encendida antes si hace falta. `fallback`: hay una
+   * rebanada guardada, y con el socket caído la lectura no espera a que reconecte (falla con `machine_lost`). */
+  private async send(envelope: Envelope, fallback = false): Promise<{ value: unknown; cached: CallResult["cached"] }> {
     const { machine, command, context } = envelope;
     const member = this.member(machine, context);
     if (!member) throw new FleetError("unknown_machine", machine);
@@ -654,6 +644,7 @@ export class Fleet {
     const timeout = deadlineOf(envelope.command, kind, this.deadlines);
     const id = requestId();
     const attempt = async (retried: boolean): Promise<CallResult> => {
+      if (fallback && member.link.reconnecting?.()) throw new FleetError("machine_lost", machine, "link_down");
       try {
         // Un intent reintentado lleva el mismo id: el relay no lo entrega dos veces.
         return await member.link.call(kind === "read" ? requestId() : id, command, workspace, null, args, timeout);
@@ -670,7 +661,7 @@ export class Fleet {
     const result = await attempt(false);
     if (this.member(machine, context) !== member) throw new FleetError("unknown_machine", machine);
     if (!result.cached && !result.deferred) this.answered(member);
-    return { value: this.linkedOnly(member, command, result.value), cached: result.cached };
+    return { value: linkedOnly(member.info, command, result.value), cached: result.cached };
   }
 
   /** Si el relay guarda esta acción con la máquina apagada. */
@@ -792,14 +783,6 @@ export class Fleet {
     });
   }
 
-  private linkedOnly(member: Member, command: string, value: unknown): unknown {
-    const linked = member.info.linked ?? null;
-    if (!linked) return value;
-    if (command === "list_workspaces" || command === "workspaces_startup") return linkedListing(value, linked);
-    if (command === "list_workspace_attention") return linkedAttention(value, linked);
-    return value;
-  }
-
   private isOutdated(member: Member): boolean {
     if (member.outdated) return true;
     return member.engine === null ? !!member.info.outdated : !member.engine;
@@ -837,6 +820,12 @@ export class Fleet {
         this.config.onChange?.(info.id, info.context);
       }) ?? (() => {}),
       link.onBlocked?.(() => this.config.onChange?.(info.id, info.context)) ?? (() => {}),
+      // Reabrió tras contestar de su rebanada con el socket caído: lo leído entonces se relee.
+      link.onLink?.((open) => {
+        if (!open || !member.missed) return;
+        member.missed = false;
+        if (this.listening) this.config.onEvents?.(info.id, [], true, undefined, info.context);
+      }) ?? (() => {}),
       link.onDeferred?.((frame) => {
         if (!frame.actions.length && !frame.done.length && !member.fresh) return;
         member.fresh = new Set();

@@ -11,6 +11,7 @@ Exporta desde `src/index.ts`:
 - Tipos y fusión de filas: `MachineOrganization`, `MergedMachineRow`, `SessionMachineRow`, `mergeByMachineId`.
 
 - Disco de la máquina: `queries/storage-alerts.ts` (`noteStorage`, `storageAlerts`, `storageAlertOn`), el último `storage_status` de cada máquina, que escribe y lee el shell ([docs/API.md](../../../docs/API.md) § «Disco de la máquina»).
+- Vida del socket del relay (`queries/relay-liveness.ts`): un ping cada 10 s; sin ningún frame en dos vueltas (20–30 s) el socket se cierra y se reconecta. Lo que ya salió por un socket caído falla con `machine_lost` (`link_down`) y quien llama decide si reintenta (la flota: una vez, con el mismo id si es una acción); lo que no salió espera al próximo socket. Con el socket caído (`reconnecting()`), una lectura de la flota con rebanada guardada contesta de ella sin esperar su plazo, y al reabrir se relee.
 - Sesión detenida (`Blocked` en `model/relay-frames.ts`): `license_required`, `machine_stopped` y `machine_unreachable` (`409` del ticket: la máquina está desconectada y queda `offline`). Ninguno pide otro ticket en bucle. `Fleet.retry()` («Reintentar») reabre `license_required` y `machine_unreachable`. `Fleet.observe(id, "online")` reabre `machine_unreachable` solo al pasar a `online`. `machine_stopped` lo enciende `wake`.
 
 ## Qué consume
