@@ -156,7 +156,11 @@ export function startWindow(options: WebSessionDeployment, root: HTMLElement) {
     }
     function arm(delay: number) {
       clearTimeout(timer);
-      timer = setTimeout(() => void (mounted ? refresh() : load()), delay);
+      timer = setTimeout(() => {
+        // Armado con la pestaña visible, puede vencer ya oculta: no pide y espera a que vuelva.
+        if (mounted && document.visibilityState === 'hidden') { waitingForVisible = true; return; }
+        void (mounted ? refresh() : load());
+      }, delay);
     }
     function later(delay = wait) {
       clearTimeout(timer);
