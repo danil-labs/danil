@@ -311,6 +311,10 @@ export type OpenedSession = {
   observed_model?: string | null;
   agent?: string | null;
   permission_mode?: string | null;
+  /** El modo que aplica el próximo turno según el motor; la caja enseña este. */
+  effective_permission_mode?: string | null;
+  /** Quién lo deja por debajo del elegido, o nada. */
+  permission_mode_limit?: { source: string; mode: string } | null;
   turns: Turn[];
   history?: HistoryPage | null;
   /**

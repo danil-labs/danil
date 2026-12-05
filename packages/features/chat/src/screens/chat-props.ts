@@ -216,6 +216,8 @@ export type ChatProps = {
    */
   modo: string;
   modos: ModoDePermiso[];
+  /** Quién deja el modo de la tarea abierta por debajo del elegido, según su motor. */
+  modoLimite?: { source: string; mode: string } | null;
   onModo: (id: string) => void;
   skills: Skill[];
   /** Los que el propio CLI publica. Vacío es que no se pudo saber. */

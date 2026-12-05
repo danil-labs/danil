@@ -12,6 +12,8 @@ import { Pressable } from "../../../../ui/src/Pressable";
 type Props = {
   modo: string;
   modos: ModoDePermiso[];
+  /** Quién deja el modo de esta tarea por debajo del elegido, según su motor. */
+  limite?: { source: string; mode: string } | null;
   disabled?: boolean;
   onChange: (id: string) => void;
   /**
@@ -35,6 +37,11 @@ type Props = {
  *   lejos del cursor, y un rótulo que cambia fuera de la mirada no ha cambiado
  *   para quien escribe. El pulso dura lo justo para verse.
  */
+const limitKey = (source: string) =>
+  source === "launcher" ? "chat.mode.limit.launcher"
+    : source === "handler_read_only" ? "chat.mode.limit.handler_read_only"
+    : "chat.mode.limit.agent_cli";
+
 export default function SelectorDeModo(props: Props) {
   const [abierto, setAbierto] = createSignal(false);
   const [acusando, setAcusando] = createSignal(false);
@@ -85,6 +92,15 @@ export default function SelectorDeModo(props: Props) {
       />
 
       <PopoverContent class="w-64 p-1">
+        {/* Lo que el motor aplica de verdad, cuando algo lo baja: el modo de
+            arriba ya es ese; aquí va por qué no es el elegido. */}
+        <Show when={props.limite}>
+          {(l) => (
+            <p class="px-2 pb-1.5 pt-1 text-xs text-neutral-500" data-mode-limit={l().source}>
+              {t(limitKey(l().source), { mode: prosa(props.modos.find((m) => m.id === l().mode)?.label ?? l().mode) })}
+            </p>
+          )}
+        </Show>
         <div role="listbox" aria-label={t("chat.mode.listbox")}>
           <For each={props.modos}>
             {(m) => (
