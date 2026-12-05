@@ -109,7 +109,7 @@ export default function CreateWorkspacePlan(props: { api: Api; context: string; 
             <div class="grid gap-6 lg:grid-cols-[minmax(0,360px)_minmax(0,1fr)] lg:items-start">
               <PlanTier id={variant() ?? option().id} label={option().types.find(type => type.variant === variant())?.label} price={option().price} facts={option().facts} featured={team()} />
               <BillingCard title={t(`web.billing_v2.plan_${option().id}`)}>
-                <Show when={option().price}>{price => <p class="m-0 text-body text-neutral-700">{displayMoney(price())} MXN / {t("web.billing_v2.month")}</p>}</Show>
+                <Show when={option().price}>{price => <p class="m-0 text-body text-neutral-700">{displayMoney(price())} MXN / {t("web.billing_v2.month_plus_tax")}</p>}</Show>
                 <Show when={team()}>
                   <p role="status" class="m-0 text-ui text-neutral-500">{t("web.billing_v2.new_org_note")}</p>
                   <Show when={option().types.length}>

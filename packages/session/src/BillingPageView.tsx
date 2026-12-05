@@ -103,7 +103,7 @@ export function PlanTier(props: { id: string; label?: string; price: Money | nul
     </div>
     <p class="mt-[18px] mb-0 text-[34px] leading-none font-semibold tracking-[-0.035em] whitespace-nowrap text-neutral-950 sm:text-[38px]">
       <Show when={props.price} fallback={<span class="text-[28px] sm:text-[30px]">{t("web.billing_v2.contact_price")}</span>}>{price => <Show when={BigInt(price().amount_micro) > 0n} fallback={t("web.billing_v2.free_price")}>
-        {planPrice(price())}<small class="ml-1 text-[13px] font-normal tracking-normal text-neutral-500">MXN / {t("web.billing_v2.month")}</small>
+        {planPrice(price())}<small class="ml-1 text-[13px] font-normal tracking-normal text-neutral-500">MXN / {t("web.billing_v2.month_plus_tax")}</small>
       </Show>}</Show>
     </p>
     <Show when={DESCRIPTION[props.id]}>{key => <p class="mt-[18px] mb-0 text-[15px] leading-[1.45] text-neutral-700 sm:min-h-[44px]">{t(key())}</p>}</Show>
