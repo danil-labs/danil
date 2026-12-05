@@ -16,6 +16,7 @@
   "settings.providers.choose_area": "Acceso de este workspace",
   "settings.providers.connect": "Conectar",
   "settings.providers.connecting": "Comprobando…",
+  "settings.providers.create_token": "Crea uno en {name} y pégalo aquí.",
   "settings.providers.disconnect": "desconectar",
   "settings.providers.disconnect_title": "Borra el token de tu llavero. No lo revoca en {name}: eso se hace allá.",
   "settings.providers.hide": "ocultar",
@@ -42,8 +43,5 @@
   "settings.providers.choose_access": "Cambiar",
   "settings.providers.inherited_access": "Acceso: todos los repositorios que tu GitHub permite, incluidos los que se creen después. Se cambia en GitHub.",
   "settings.providers.repositories": "Repositorios",
-  "settings.providers.change_on_github": "Cambiar en GitHub",
-  "settings.providers.token_quick": "Lo creas en {name} en un minuto.",
-  "settings.providers.token_howto": "Cómo crear el token",
-  "settings.providers.open_site": "Abrir {name}"
+  "settings.providers.change_on_github": "Cambiar en GitHub"
 }

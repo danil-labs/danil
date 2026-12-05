@@ -1,90 +1,72 @@
 import Ellipsis from "lucide-solid/icons/ellipsis";
-import RefreshCw from "lucide-solid/icons/refresh-cw";
-import Unplug from "lucide-solid/icons/unplug";
-import { Show, createSignal, type JSX } from "solid-js";
+import ExternalIcon from "lucide-solid/icons/external-link";
+import { Show } from "solid-js";
 import { t } from "../../../../ui/src/lib/i18n";
-import { imagenInerte } from "../../../../ui/src/lib/chat/links";
-import { cn } from "../../../../ui/src/lib/utils";
+import { Badge } from "../../../../ui/src/Badge";
 import { Button } from "../../../../ui/src/Button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "../../../../ui/src/DropdownMenu";
+import { PLANS_URL } from "./GithubAccountTypes";
 import type { createConexionDeGithub } from "./GithubAccountConnection";
 
-/**
- * La foto de la cuenta o el logo de una organización, con la inicial detrás.
- * Solo se pinta un `data:image/…`: la política de la ventana no carga imágenes
- * remotas (`scripts/guards/csp.mjs`), así que una URL de GitHub se queda en la inicial.
- */
-export function GitAvatar(props: { name: string; src?: string | null; round?: boolean; size: number }) {
-  const [failed, setFailed] = createSignal(false);
-  const src = () => (failed() ? null : imagenInerte(props.src));
-  return (
+export function createPartesDeGithub(conexion: ReturnType<typeof createConexionDeGithub>) {
+  const { reauthorize, license, unavailable, busy, check, disconnect, connect, openUrl } = conexion;
+  const Initial = (p: { name: string; round?: boolean }) => (
     <span
       aria-hidden="true"
-      class={cn(
-        "relative grid shrink-0 place-items-center overflow-hidden bg-neutral-200 font-semibold text-neutral-700",
-        props.round ? "rounded-full" : "rounded-md",
-        props.size >= 32 ? "text-sm" : "text-caption",
-      )}
-      style={{ width: `${props.size}px`, height: `${props.size}px` }}
+      class={`grid size-6 shrink-0 place-items-center bg-neutral-200 text-caption font-semibold text-neutral-700 ${p.round ? "rounded-full" : "rounded-sm"}`}
     >
-      {props.name.slice(0, 1).toUpperCase()}
-      <Show when={src()}>
-        {(url) => <img data-git-avatar="" src={url()} alt="" class="absolute inset-0 size-full object-cover" onError={() => setFailed(true)} />}
-      </Show>
+      {p.name.slice(0, 1).toUpperCase()}
     </span>
   );
-}
 
-export type CalloutTone = "neutral" | "warning" | "error";
-
-/** Un aviso de la sección con su única acción: reconectar, ver planes o reintentar. */
-export function GitCallout(props: { tone?: CalloutTone; icon: JSX.Element; title: string; description: JSX.Element; action?: JSX.Element; role?: "alert" | "status" }) {
-  const tone = () => props.tone ?? "neutral";
-  return (
-    <div
-      role={props.role}
-      data-git-callout={tone()}
-      class={cn(
-        "my-2 flex flex-wrap items-center gap-3 rounded-lg border px-3.5 py-3",
-        tone() === "warning" && "border-warning/40 bg-warning/10",
-        tone() === "error" && "border-error-strong/40 bg-error/5",
-        tone() === "neutral" && "border-border bg-surface-muted",
-      )}
+  /** Lo que la fila de la cuenta dice en vez del menú: un estado con su acción. */
+  const AccountState = () => (
+    <Show
+      when={reauthorize() || license() || unavailable()}
+      fallback={
+        <DropdownMenu>
+          <DropdownMenuTrigger as={Button} variant="ghost" size="iconCompact" aria-label={t("providers.github.more_actions")} disabled={busy() !== null}>
+            <Ellipsis size={16} aria-hidden />
+          </DropdownMenuTrigger>
+          <DropdownMenuContent class="z-[90]" data-owns-escape>
+            <DropdownMenuItem disabled={busy() !== null} onSelect={() => void check()}>
+              {t("providers.github.check_connection")}
+            </DropdownMenuItem>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem class="text-error-strong" disabled={busy() !== null} onSelect={() => void disconnect()}>
+              {t("providers.github.disconnect")}
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      }
     >
-      <span class={cn("shrink-0", tone() === "warning" && "text-warning-strong", tone() === "error" && "text-error-strong", tone() === "neutral" && "text-neutral-500")}>
-        {props.icon}
-      </span>
-      <div class="grid min-w-0 flex-1 gap-0.5">
-        <div class="text-sm font-semibold text-neutral-950">{props.title}</div>
-        <div class="text-ui leading-[19px] text-neutral-500">{props.description}</div>
-      </div>
-      {props.action}
-    </div>
-  );
-}
-
-export function createPartesDeGithub(conexion: ReturnType<typeof createConexionDeGithub>) {
-  const { busy, check, disconnect } = conexion;
-
-  /** Comprobar y desconectar viven en el menú ⋯ de la cuenta; desconectar al final y en rojo. */
-  const AccountMenu = () => (
-    <DropdownMenu>
-      <DropdownMenuTrigger as={Button} variant="ghost" size="iconCompact" aria-label={t("providers.github.more_actions")} disabled={busy() !== null}>
-        <Ellipsis size={16} aria-hidden />
-      </DropdownMenuTrigger>
-      <DropdownMenuContent class="z-[90]" data-owns-escape>
-        <DropdownMenuItem disabled={busy() !== null} onSelect={() => void check()}>
-          <RefreshCw size={14} aria-hidden />
-          {t("providers.github.check_connection")}
-        </DropdownMenuItem>
-        <DropdownMenuSeparator />
-        <DropdownMenuItem class="text-error-strong" disabled={busy() !== null} onSelect={() => void disconnect()}>
-          <Unplug size={14} aria-hidden />
-          {t("providers.github.disconnect")}
-        </DropdownMenuItem>
-      </DropdownMenuContent>
-    </DropdownMenu>
+      <Show when={reauthorize()}>
+        <span class="inline-flex items-center gap-2 text-ui text-warning-strong">
+          <Badge tone="warning">{t("providers.github.account.reauthorize_badge")}</Badge>
+          {t("providers.github.account.reauthorize")}
+        </span>
+        <Button size="sm" disabled={busy() !== null} onClick={() => void connect()}>
+          {t("providers.github.account.reconnect")}
+        </Button>
+      </Show>
+      <Show when={!reauthorize() && license()}>
+        <span class="inline-flex items-center gap-2 text-ui text-warning-strong">
+          <Badge tone="warning">{t("providers.github.account.license_badge")}</Badge>
+          {t("providers.github.account.license")}
+        </span>
+        <Button variant="outline" size="compact" onClick={() => void openUrl(PLANS_URL)}>
+          {t("providers.github.account.plans")}
+          <ExternalIcon size={12} aria-hidden />
+        </Button>
+      </Show>
+      <Show when={!reauthorize() && !license() && unavailable()}>
+        <span class="text-ui text-error-strong" role="alert">{t("providers.github.account.unavailable")}</span>
+        <Button variant="outline" size="compact" disabled={busy() !== null} onClick={() => void check()}>
+          {t("providers.github.account.retry")}
+        </Button>
+      </Show>
+    </Show>
   );
 
-  return { AccountMenu };
+  return { AccountState, Initial };
 }

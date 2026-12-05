@@ -12,7 +12,7 @@ const base = {
   list_live_turns: [], list_models: { models: [], fallback: false },
   service_poll: { cursor: 0, gap: false, replay: false, runtime: "fixture", reset: false },
 };
-const install = "https://github.com/apps/danil-app/installations/new";
+const install = "https://github.com/apps/terminus-app/installations/new";
 for (const scenario of ["connected-workspace", "existing-installation", "no-installation", "cancel-login"]) {
   let connected = scenario === "connected-workspace";
   let loginCount = 0;
@@ -68,8 +68,14 @@ for (const scenario of ["connected-workspace", "existing-installation", "no-inst
     assert.equal(button("desconectar"), undefined);
     assert.equal(menuItem("Administrar permisos en GitHub"), undefined);
     assert.ok(app.w.document.body.textContent.includes("Person · @person"));
-    assert.equal(app.w.document.body.textContent.includes("Herramientas para agentes"), false, "gh no se enseña cuando ya es compatible");
-    assert.equal(app.w.document.body.textContent.includes("gh version 2.102.0"), false);
+    const tools = [...app.w.document.querySelectorAll("details")].find(el => el.querySelector("summary")?.textContent === "Herramientas para agentes");
+    assert.ok(tools);
+    assert.equal(tools.open, false);
+    assert.equal(app.w.document.body.textContent.includes("Requiere atención"), false);
+    tools.querySelector("summary").click(); await espera(30);
+    assert.equal(tools.open, true);
+    assert.ok(tools.textContent.includes("gh version 2.102.0"));
+    tools.querySelector("summary").click(); await espera(30);
     button("Más acciones de GitHub").dispatchEvent(new app.w.KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true })); await espera(50);
     let finishAreas;
     pendingAreas = new Promise(resolve => { finishAreas = resolve; });
@@ -164,22 +170,33 @@ for (const scenario of ["absent", "incompatible", "unknown"]) {
   const button = text => [...app.w.document.querySelectorAll("button")].find(el => el.textContent?.trim() === text || el.getAttribute("aria-label") === text);
   button("Configuración").click(); await espera(100);
   app.w.document.querySelector("#cfg-tab-source-control").click(); await espera(50);
-  button("Control git")?.click(); await espera(150);
-  assert.equal(app.w.document.body.textContent.includes("Herramientas para agentes"), false, "ya no hay desplegable de herramientas");
+  button("Control git")?.click(); await espera(100);
+  const tools = [...app.w.document.querySelectorAll("details")].find(el => el.querySelector("summary")?.textContent.startsWith("Herramientas para agentes"));
+  const summary = tools.querySelector("summary");
+  assert.equal(tools.open, false);
+  assert.equal(summary.textContent.includes("Requiere atención"), scenario === "incompatible", "la ausencia opcional no dispara alertas");
+  summary.click(); await espera(30);
+  assert.equal(tools.open, true);
   if (scenario === "unknown") {
-    assert.equal(installCount, 0, "sin estado no se instala nada");
-    assert.equal(button("Reintentar"), undefined);
+    assert.ok(tools.textContent.includes("Estado no disponible"));
   } else {
-    assert.equal(installCount, 1, "gh se instala solo, una vez");
+    button("Descargar gh compatible").click(); await espera(100);
+    summary.click(); await espera(30);
+    assert.equal(tools.open, false);
     const error = [...app.w.document.querySelectorAll("span")].find(el => el.textContent === "No se pudo descargar gh");
-    assert.ok(error, "un fallo de la instalación automática se enseña");
+    assert.ok(error);
+    assert.equal(error.closest("details"), null, "el error se ve aunque las herramientas estén plegadas");
+    assert.ok(summary.textContent.includes("Requiere atención"));
+    summary.click(); await espera(30);
     failInstall = false;
-    button("Reintentar").click(); await espera(150);
+    button("Descargar gh compatible").click(); await espera(100);
     assert.equal(installCount, 2);
-    assert.equal(button("Reintentar"), undefined);
+    assert.equal(summary.textContent.includes("Requiere atención"), false);
+    assert.equal(button("Descargar gh compatible"), undefined);
+    assert.ok(tools.textContent.includes("Compatible"));
     assert.equal(app.w.document.body.textContent.includes("No se pudo descargar gh"), false);
   }
   assert.deepEqual(app.failures, []);
-  console.log(`PASS github-cli-${scenario}: gh se instala solo y solo se enseña el fallo`);
+  console.log(`PASS github-cli-${scenario}: herramientas plegadas y estado visible`);
 }
 process.exit(0);

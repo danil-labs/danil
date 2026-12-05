@@ -70,10 +70,7 @@ El proceso nativo del agente conserva su acceso al equipo: esto no es un sandbox
 
 ## Ventana y motor
 
-La ventana implementa selección, retorno del navegador e instalación automática
-de `gh`: si `githubCli` llega sin una copia compatible e instalable, la ventana
-llama `install_gh` una vez sin preguntar (el motor hace lo mismo al ligar la
-sesión). Solo un fallo se enseña, con «Reintentar».
+La ventana implementa selección, retorno del navegador e instalación a demanda.
 La bóveda, la resolución del alcance en GitHub, el intermediario y el entorno de
 agentes pertenecen al motor privado. `check_environment` comunica el inventario
 opcional `githubCli`; `install_gh` es el comando existente. No se agrega un
@@ -87,6 +84,6 @@ ventana y motor se revisan coordinadamente antes de una release.
 
 `node tests/helpers/github-workspace-ui.mjs`, después de `pnpm build`, comprueba
 el selector de cuentas, el resumen del acceso heredado, que no exista paso de
-confirmación y la instalación automática de `gh` sobre el frontend
+confirmación y las herramientas opcionales sobre el frontend
 compilado con IPC simulado.
 Es integración; no prueba el navegador nativo, login o permisos reales de GitHub.

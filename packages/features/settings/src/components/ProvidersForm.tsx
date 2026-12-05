@@ -4,7 +4,7 @@ import { prosa } from "../../../../ui/src/lib/prose";
 import { Button } from "../../../../ui/src/Button";
 import { Input } from "../../../../ui/src/Input";
 import { SettingsBlock, SettingsRow } from "../../../../ui/src/SettingsLayout";
-import { TokenHowTo, fieldPrefix } from "./ProvidersTokenHelp";
+import { ExternalLink } from "../../../../ui/src/ExternalLink";
 import type { Provider } from "./ProvidersModel";
 import type { createProveedores } from "./ProvidersState";
 import type { createAccionesDeProveedores } from "./ProvidersActions";
@@ -57,9 +57,6 @@ export function createFormularioDeProveedor(p: Provider, proveedores: ReturnType
               }
               description={prosa(c.help)}
             >
-              <Show when={fieldPrefix(p.id, c.id)}>
-                {(pre) => <span class="font-mono text-xs text-neutral-500">{pre()}</span>}
-              </Show>
               <Input
                 class="w-[220px] font-mono text-xs"
                 type="text"
@@ -90,7 +87,11 @@ export function createFormularioDeProveedor(p: Provider, proveedores: ReturnType
               ? t("settings.providers.or_token")
               : prosa(p.token_label)
           }
-          description={t("settings.providers.token_quick", { name: p.name })}
+          description={
+            <ExternalLink url={p.token_url}>
+              {t("settings.providers.create_token", { name: p.name })}
+            </ExternalLink>
+          }
         >
           {/* Oculto mientras se pega, y en cuanto el llavero lo
               tiene no vuelve a existir ningún campo con él. La
@@ -135,7 +136,6 @@ export function createFormularioDeProveedor(p: Provider, proveedores: ReturnType
               : t("settings.providers.connect")}
           </Button>
         </SettingsRow>
-        <TokenHowTo p={p} />
         </Show>
       </form>
     </Match>
