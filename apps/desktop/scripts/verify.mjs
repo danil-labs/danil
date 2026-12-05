@@ -855,6 +855,7 @@ const steps = [
   ["The cookie session mounts the real window with identity and workspaces, and machines from /v1/machines", process.execPath, ["--test", "--test-force-exit", join(root, "tests/integration/window-page.test.mjs")], root],
   ["Web startup and sixty idle seconds stay within the HTTP and relay budget", process.execPath, ["--test", "--test-force-exit", join(root, "tests/integration/web-network-budget.test.mjs")], root],
   ["The published web preloads the window entry without executing it early", process.execPath, ["--test", join(root, "tests/integration/web-app-preload.test.mjs")], root],
+  ["Web relay sockets follow the page: sign-out closes them all and none reopens", process.execPath, ["--test", "--test-force-exit", join(root, "tests/unit/web-relay-lifecycle.test.mjs")], root],
   ["Web machine inventory preserves transient failures and invalidates definitive responses", process.execPath, ["--test", "--test-force-exit", join(root, "tests/unit/web-machine-inventory.test.mjs")], root],
   ["Definitive 403s are not polled: machines inventory holds them until Retry, inbox agents need a workspace", process.execPath, ["--conditions=browser", "--test", "--experimental-strip-types", join(root, "tests/unit/web-403-polling-guards.test.ts")], root],
   ["Web opens cleanly with zero machines, keeps Settings functional and recovers when a machine arrives", process.execPath, ["--test", "--test-force-exit", join(root, "tests/unit/web-no-machines-settings.test.mjs")], root],
