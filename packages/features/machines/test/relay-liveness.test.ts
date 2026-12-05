@@ -32,7 +32,7 @@ class FakeWS implements SocketLike {
 }
 
 let tickets = 0;
-const admission = async () => ({ url: "wss://connect.example/v1/computers/m1/session", ticket: `t${++tickets}`, protocol: "danil.machine-session.v1" });
+const admission = async () => ({ url: "wss://connect.example/v1/machines/m1/session", ticket: `t${++tickets}`, protocol: "danil.machine-session.v1" });
 const flush = async () => { for (let i = 0; i < 10; i++) await Promise.resolve(); };
 const tick = async (ms: number, step = 100) => { for (let t = 0; t < ms; t += step) { mock.timers.tick(Math.min(step, ms - t)); await flush(); } };
 const session = (extra: Partial<ConstructorParameters<typeof RelaySession>[0]> = {}) =>
@@ -220,5 +220,15 @@ test("bfcache: pause releases the socket without reconnecting, and kick reopens 
   assert.equal(tickets, before + 1, "a fresh ticket");
   FakeWS.all[1].open();
   assert.equal(relay.reconnecting(), false);
+  relay.close();
+});
+
+test("bfcache: a retry() with a wake ticket also takes the session out of the pause", async () => {
+  const relay = session();
+  await online(relay);
+  relay.pause();
+  relay.retry({ url: "wss://connect.example/v1/machines/m1/session", ticket: "wake", protocol: "danil.machine-session.v1" });
+  await flush();
+  assert.equal(FakeWS.all.length, 2);
   relay.close();
 });

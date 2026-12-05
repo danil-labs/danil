@@ -124,6 +124,8 @@ export class RelaySession {
       this.setBlocked(null);
       this.attempt = 0;
       this.boundedRetries = 0;
+      // Un ticket de `wake` (o «Reintentar», abajo) también saca la sesión de la pausa del bfcache.
+      this.paused = false;
       void this.connect();
       return true;
     }
@@ -134,6 +136,7 @@ export class RelaySession {
       this.boundedRetries = 0;
     }
     this.clearStableTimer();
+    this.paused = false;
     void this.connect();
     return true;
   }
