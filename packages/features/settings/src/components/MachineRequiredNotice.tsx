@@ -1,6 +1,6 @@
 import Laptop from "lucide-solid/icons/laptop";
 import { Show } from "solid-js";
-import { isPaidPlan } from "../../../../host/src/platform";
+import { activePlanState } from "../../../../host/src/platform";
 import { Button } from "../../../../ui/src/Button";
 import { t } from "../../../../ui/src/lib/i18n";
 
@@ -9,18 +9,21 @@ function openSettings(panel: string) {
 }
 
 function MachineActions() {
+  // Sin plan confirmado (`unknown`) no se ofrece ni «Ver planes» (de Free) ni «Administrar plan» (de pago).
   return (
     <div class="flex flex-wrap items-center gap-2">
       <Show
-        when={isPaidPlan()}
+        when={activePlanState() === "paid"}
         fallback={
           <>
             <Button type="button" size="sm" variant="secondary" onClick={() => openSettings("maintenance")}>
               {t("settings.no_machines.download_desk")}
             </Button>
-            <Button type="button" size="sm" variant="ghost" onClick={() => openSettings("cuenta-danil")}>
-              {t("settings.no_machines.view_plans")}
-            </Button>
+            <Show when={activePlanState() === "free"}>
+              <Button type="button" size="sm" variant="ghost" onClick={() => openSettings("cuenta-danil")}>
+                {t("settings.no_machines.view_plans")}
+              </Button>
+            </Show>
           </>
         }
       >

@@ -2,7 +2,9 @@
  * `/billing` never hangs on the app skeleton or on «Cargando» (Regla 10):
  * `web.html` does not paint `[data-marco-de-carga]` there, `startBilling` clears it,
  * a failed edge read shows an alert with Retry (and retries by itself on 404/501/503),
- * and `?org=` chooses that organization.
+ * and `?org=` chooses that organization. Without `?org=`, the organization of the last open workspace (then the
+ * last login) goes before the personal one, which is the one typed personal (never guessed from its plan), and
+ * an unconfirmed plan is never painted as Free (PR-4: P0-2, P2-3).
  */
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -90,12 +92,13 @@ const ok = {
   "identity/organizations/select": (init) => Response.json({ organization: ORGS.find((org) => org.id === JSON.parse(init.body).organization_id) }),
 };
 
-async function mount(t, path, routes) {
+async function mount(t, path, routes, storage = {}) {
   const html = '<!doctype html><html><body><div id="root"><div class="marco" data-marco-de-carga aria-busy="true"></div></div></body></html>';
   const dom = new JSDOM(html, { url: `http://localhost${path}`, pretendToBeVisual: true });
   const w = dom.window;
   w.matchMedia = () => ({ matches: false, media: "", addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {} });
   w.localStorage.setItem("harness:lengua", "es");
+  for (const [key, value] of Object.entries(storage)) w.localStorage.setItem(key, value);
   for (const key of copied) globalThis[key] = w[key];
   for (const key of Object.getOwnPropertyNames(w)) {
     if (key in globalThis) continue;
@@ -252,4 +255,76 @@ test("Stripe return with organizations not yet listing the new Team: no select b
   assert.equal(chosen.at(-1), "org_B");
   assert.ok(page.root.querySelector("[data-plan-welcome]"), "the welcome stays mounted");
   assert.deepEqual(page.failures, []);
+});
+
+const recordChoices = (chosen) => (init) => {
+  chosen.push(JSON.parse(init.body).organization_id);
+  return ok["identity/organizations/select"](init);
+};
+
+test("without ?org=, /billing chooses the organization of the last open workspace over the personal one (P0-2)", async (t) => {
+  const chosen = [];
+  const page = await mount(t, "/billing", { ...ok, "identity/organizations/select": recordChoices(chosen) }, {
+    "danil.web.last-workspace": JSON.stringify({ workspace: "ws_1", org: "org_B", account: "user_A" }),
+  });
+  assert.ok(await until(() => chosen.length > 0));
+  await sleep(200);
+  assert.deepEqual(chosen, ["org_B"], "the Team being worked on, not the personal Free");
+  assert.equal(page.alert(), null);
+});
+
+test("without ?org= nor a last workspace, the last login organization goes before the personal one", async (t) => {
+  const chosen = [];
+  await mount(t, "/billing", { ...ok, "identity/organizations/select": recordChoices(chosen) }, { "danil.login.last-org": "org_B" });
+  assert.ok(await until(() => chosen.length > 0));
+  await sleep(200);
+  assert.deepEqual(chosen, ["org_B"]);
+});
+
+test("a remembered organization that is no longer listed falls back to the personal one", async (t) => {
+  const chosen = [];
+  await mount(t, "/billing", { ...ok, "identity/organizations/select": recordChoices(chosen) }, {
+    "danil.web.last-workspace": JSON.stringify({ workspace: "ws_1", org: "org_gone", account: "user_A" }),
+  });
+  assert.ok(await until(() => chosen.length > 0));
+  await sleep(200);
+  assert.deepEqual(chosen, ["org_A"]);
+});
+
+test("the personal organization is the one typed personal, never guessed from a free/pro plan (P2-3)", async (t) => {
+  const chosen = [];
+  // identity/me does not say the type; the list does. A Pro organization of a team is listed first.
+  const items = [{ id: "org_P", name: "Estudio", type: "team", plan: "pro" }, { id: "org_A", name: "Personal", type: "personal", plan: "free" }];
+  await mount(t, "/billing", {
+    ...ok,
+    "identity/me": () => Response.json({ id: "user_A", name: "Ana", workspace: null, organizations: items.map(({ id, name }) => ({ id, name })) }),
+    "identity/organizations": () => Response.json({ items, active_organization_id: null }),
+    "identity/organizations/select": (init) => {
+      const id = JSON.parse(init.body).organization_id;
+      chosen.push(id);
+      return Response.json({ organization: items.find((org) => org.id === id) });
+    },
+  });
+  assert.ok(await until(() => chosen.length > 0));
+  await sleep(200);
+  assert.deepEqual(chosen, ["org_A"], "the Pro team organization is not taken for the personal one");
+});
+
+test("without an active organization nor a confirmed plan, /billing never says «Free» (P0-2)", async (t) => {
+  // No organization to choose and treasury does not answer: there is no plan to show (without a role the
+  // organization is not even read, so the only source of a plan label would be a supposed fallback).
+  const page = await mount(t, "/billing", {
+    ...ok,
+    "identity/me": () => Response.json({ id: "user_A", name: "Ana", workspace: null, organizations: [] }),
+    "identity/organizations": () => Response.json({ items: [], active_organization_id: null }),
+    "billing/organization": failing(404),
+    "billing/catalog": failing(404),
+    "credits/balance": failing(404),
+    "credits/transactions": failing(404),
+  });
+  const heading = () => page.root.querySelector("h1")?.textContent ?? "";
+  assert.ok(await until(() => heading().length > 0), "the plan page is painted");
+  await sleep(200);
+  assert.doesNotMatch(heading(), /Free/, "an unknown plan is not labeled Free");
+  assert.equal(heading(), "Tu plan");
 });
