@@ -77,6 +77,16 @@ for (const [what, key] of [["web/main", webMainKey], ["window-session", sessionK
   }
 }
 
+// La lengua del arranque se pide desde el `<head>` (`localePreload` en vite.config.ts): sin eso el
+// navegador descubre su trozo al evaluar `catalogs.ts`, una vuelta de red tarde.
+for (const lang of LANGS) {
+  const key = Object.keys(manifest).find((k) => manifest[k].name === `locale-${lang}`);
+  if (!key || !html.includes(`"${lang}":"`) || !html.includes(manifest[key].file)) {
+    console.error(`index.html no precarga el trozo de frases locale-${lang}.`);
+    process.exit(1);
+  }
+}
+
 const bootLocale = (key) => LANGS.some((lang) => new RegExp(`^locale-${lang}(-|$)`).test(manifest[key]?.name ?? ""));
 /**
  * Static closure of a chunk: itself, its static imports, and every CSS they carry. With `locales`,

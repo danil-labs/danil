@@ -63,6 +63,26 @@ function localeChunk(id: string): string | undefined {
   return lazy ? undefined : `locale-${code}`;
 }
 
+/**
+ * El trozo de frases de la lengua que se va a pintar, pedido desde el `<head>`: sin esto el navegador
+ * lo descubre cuando `catalogs.ts` evalúa su `await`, una vuelta de red después de `window-session`.
+ * Repite la resolución del arranque (`lib/i18n.ts`: `harness:lengua:ultima`, la preferencia o el
+ * sistema; el código, su forma corta, `en`, `es`) y, si la lengua no está completa, pide también `es`,
+ * como `necesarias` en `catalogs.ts`. Solo con las lenguas empotradas: un paquete de disco entra después.
+ */
+function localePreload(bundle: Record<string, { type: string; name?: string; fileName: string }>, base: string): string {
+  const files: Record<string, string> = {};
+  for (const chunk of Object.values(bundle)) {
+    const code = chunk.type === "chunk" ? /^locale-([a-z]+)$/.exec(chunk.name ?? "")?.[1] : undefined;
+    if (code) files[code] = `${base}${chunk.fileName}`;
+  }
+  if (!files.es) return "";
+  return `<script>(function(){try{var f=${JSON.stringify(files)},s=localStorage,p=s.getItem("harness:lengua:ultima")||s.getItem("harness:lengua")||"sistema";`
+    + `if(p==="sistema")p=navigator.language||"es";var c=f[p]?p:f[p.split("-")[0]]?p.split("-")[0]:f.en?"en":"es";`
+    + `var l=c==="es"||c==="en"?[c]:[c,"es"];for(var i=0;i<l.length;i++){var a=document.createElement("link");`
+    + `a.rel="modulepreload";a.crossOrigin="";a.href=f[l[i]];document.head.appendChild(a);}}catch(e){}})();</script>`;
+}
+
 // The same hash the engine announces (`engine-client` `contract()`): a computer with another one needs an update.
 const CONTRACT = JSON.stringify(
   createHash("sha256").update(readFileSync(fileURLToPath(new URL("./src-tauri/crates/engine-protocol/commands.json", import.meta.url)))).digest("hex"),
@@ -131,7 +151,9 @@ function webBuild(serve: boolean): UserConfig {
         // El teléfono, la facturación y el retorno de OAuth no la activan.
         const preload = [app.fileName, ...app.imports];
         const links = preload.map(file => `<link data-app-preload crossorigin href="${base}${file}">`).join("\n");
-        html.source = html.source.replace("</head>", `${links}\n</head>`);
+        const locale = localePreload(bundle, base);
+        if (!locale) this.error("No se encontró el trozo locale-es para precargar la lengua");
+        html.source = html.source.replace("</head>", `${locale}\n${links}\n</head>`);
         html.fileName = "index.html";
       }
       if (!policy) this.error("web.html sin Content-Security-Policy");
