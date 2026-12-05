@@ -17,7 +17,7 @@ import { type createSessionMutations as T_createSessionMutations } from "../../.
 import { type ClonEnCurso } from "../../../features/projects/src/screens/AddWorkdir.tsx";
 import { type SessionRow } from "../../../features/projects/src/screens/Sessions.tsx";
 import { type AttentionStore } from "../../../features/projects/src/screens/workspace-session.ts";
-import { ConexionesMenu } from "../../../features/settings/src/screens/Tools";
+import { ConexionesMenu } from "../../../features/settings/src/connections";
 import { type Workspace } from "../../../features/settings/src/queries/workspaces-store";
 import { capabilities } from "../../../host/src/platform";
 import { resolveActiveWorkspaceName, sealFirstFreeWorkspace } from "../shell";

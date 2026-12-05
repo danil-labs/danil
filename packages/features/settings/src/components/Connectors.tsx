@@ -2,8 +2,7 @@
  * Configuración › Conectores: catálogo unificado (canales de mensajería,
  * APIs HTTP personalizadas y servicios OAuth/personales) en una sola cuadrícula.
  */
-import { createEffect, createMemo, createSignal, For, on, onCleanup, onMount, Show } from "solid-js";
-import type { CredentialProvider, ProviderAnswer } from "../../../../platform-client/src/credential-providers.ts";
+import { createEffect, createMemo, createSignal, For, on, onMount, Show } from "solid-js";
 import { Badge } from "../../../../ui/src/Badge";
 import { Button } from "../../../../ui/src/Button";
 import { t } from "../../../../ui/src/lib/i18n";
@@ -21,14 +20,17 @@ import {
   providerStatus,
 } from "../model/connectors";
 import { CATALOG_MESSAGING_CHANNELS, groupChannelsByType } from "../model/messaging-connectors";
-import { cloudflareToken, readProviders } from "../queries/cloudflare";
+import { cloudflareToken } from "../queries/cloudflare";
 import { clearConnectorIntent, connectorIntent } from "../queries/connector-intent";
 import { reloadCredentials } from "../queries/credentials-store";
 import {
-  peekMessagingConnectorsSnapshot,
-  readMessagingConnectorsSnapshot,
-  type MessagingConnectorsSnapshot,
-} from "../queries/messaging-connectors";
+  type ConnectionsPart,
+  type ConnectionsScope,
+  connectionsStore,
+  emptyMessagingSnapshot,
+  NO_SCOPE,
+  sameScope,
+} from "../queries/connections-store";
 import { CloudflareDialog } from "./CloudflareDialog";
 import { HttpApisCard, MessagingChannelCard } from "./MessagingConnectorCards";
 import { ProviderConnectorDialog } from "./ProviderConnectorDialog";
@@ -127,20 +129,26 @@ export default function Connectors(props: {
   onOpenChannels?: () => void;
   onOpenConnectors?: () => void;
 }) {
-  const scope = createMemo(() =>
-    props.resolvePlatformContext?.(props.workspace ?? null, props.context ?? null) ?? {
-      contextId: props.context ?? null,
-      orgId: null,
-      workspaceId: null,
+  const store = connectionsStore();
+  const scope = createMemo<ConnectionsScope>(
+    () => {
+      const resolved = props.resolvePlatformContext?.(props.workspace ?? null, props.context ?? null);
+      return resolved
+        ? { contextId: resolved.contextId, workspaceId: resolved.workspaceId }
+        : { contextId: props.context ?? null, workspaceId: null };
     },
+    NO_SCOPE,
+    { equals: sameScope },
   );
-  const scopeKey = () => `${scope().contextId ?? ""}|${scope().workspaceId ?? ""}|${Boolean(props.onOpenChannels || props.onOpenConnectors)}`;
+  const needsMessaging = createMemo(() => Boolean(props.onOpenChannels || props.onOpenConnectors));
+  /** Lo que este catálogo pinta; `messaging` solo si hay canales o APIs HTTP que mostrar. */
+  const parts = createMemo<readonly ConnectionsPart[]>(() => (needsMessaging() ? ["providers", "messaging"] : ["providers"]));
+  const scopeKey = createMemo(() => store.keyOf(scope()));
 
-  const [providers, setProviders] = createSignal<ProviderAnswer<CredentialProvider[]> | null>(null);
   const [opened, setOpened] = createSignal<ConnectorId | null>(null);
-  const [messagingSnapshot, setMessagingSnapshot] = createSignal<MessagingConnectorsSnapshot>(
-    peekMessagingConnectorsSnapshot({ context: scope().contextId, workspaceId: scope().workspaceId }),
-  );
+  const providers = () => store.peek(scope(), "providers").value ?? null;
+  const messagingSnapshot = () =>
+    (needsMessaging() ? store.peek(scope(), "messaging").value : null) ?? emptyMessagingSnapshot();
 
   const channelsByType = createMemo(() => groupChannelsByType(messagingSnapshot().channels));
 
@@ -150,40 +158,30 @@ export default function Connectors(props: {
   };
   const cloudflare = (): CloudflareStatus => cloudflareStatus(providers(), token());
 
-  const loadMessaging = (signal?: AbortSignal) => {
-    if (!props.onOpenChannels && !props.onOpenConnectors) return;
-    const current = scope();
-    const cached = peekMessagingConnectorsSnapshot({ context: current.contextId, workspaceId: current.workspaceId });
-    setMessagingSnapshot(cached);
-    void readMessagingConnectorsSnapshot({
-      context: current.contextId,
-      workspaceId: current.workspaceId,
-      signal,
-    }).then((snap) => {
-      if (!signal?.aborted) setMessagingSnapshot(snap);
-    });
-  };
-
+  /**
+   * Después de conectar, desconectar o volver de OAuth: lo de la caché ya no
+   * vale (tampoco para el menú del riel), se vuelve a leer y se espera.
+   */
   async function refresh(): Promise<CloudflareStatus> {
-    const [answer] = await Promise.all([readProviders(), reloadCredentials()]);
-    setProviders(answer);
-    loadMessaging();
+    store.invalidate(parts());
+    await Promise.all([store.ensure(scope(), parts()), reloadCredentials()]);
     return cloudflare();
   }
 
-  onMount(() => {
-    void reloadCredentials(false);
-    void readProviders().then(setProviders);
-    const onChanged = () => loadMessaging();
-    window.addEventListener("danil:channels-changed", onChanged);
-    onCleanup(() => window.removeEventListener("danil:channels-changed", onChanged));
-  });
+  onMount(() => void reloadCredentials(false));
 
+  // Una lectura por alcance (lo fresco del menú se reutiliza) y otra tras cada
+  // invalidación. Cambiar de alcance suelta la lectura anterior.
+  let controller: AbortController | null = null;
+  let leida: string | null | undefined;
   createEffect(
-    on(scopeKey, () => {
-      const stop = new AbortController();
-      onCleanup(() => stop.abort());
-      loadMessaging(stop.signal);
+    on([scopeKey, parts, store.invalidations], ([key]) => {
+      if (key !== leida) {
+        controller?.abort();
+        controller = new AbortController();
+        leida = key;
+      }
+      void store.ensure(scope(), parts(), controller?.signal);
     }),
   );
 
