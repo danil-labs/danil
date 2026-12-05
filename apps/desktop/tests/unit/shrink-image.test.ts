@@ -5,7 +5,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { BACKGROUND_MAX, SHRINK_STEPS, SHRINK_TARGET, ShrinkError, blobToDataUrl, bytesToBase64, fitWithin, shrinkLadder, type ShrinkStep } from "../../src/lib/shrink-image.ts";
+import { BACKGROUND_MAX, blobToDataUrl, bytesToBase64, fitWithin, SHRINK_STEPS, SHRINK_TARGET, ShrinkError, type ShrinkStep, shrinkLadder } from "../../src/lib/shrink-image.ts";
 
 const of = (bytes: number) => new Blob([new Uint8Array(bytes)], { type: "image/webp" });
 
