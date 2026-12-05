@@ -60,6 +60,19 @@ for (const [ruta, manifiesto] of Object.entries(MANIFIESTOS)) {
 }
 
 /**
+ * Las frases de un glob ansioso (`<x>Phrases.ts`), agrupadas por lengua: un `sumarFrases` por
+ * lengua con todos sus archivos, no uno por archivo.
+ */
+export function sumarPorLengua(frases: Record<string, unknown>) {
+  const porLengua = new Map<string, Frases[]>();
+  for (const [ruta, parte] of Object.entries(frases)) {
+    const codigo = codigoDe(ruta);
+    if (codigo) porLengua.set(codigo, [...(porLengua.get(codigo) ?? []), parte as Frases]);
+  }
+  for (const [codigo, partes] of porLengua) sumarFrases(codigo, ...partes);
+}
+
+/**
  * Cuáles viajan dentro del binario.
  *
  * La necesita `lenguas/packs.ts` para no dejar que un paquete de disco pise
@@ -97,8 +110,8 @@ function cargar(indice: number, codigo: string): Promise<void> | null {
     return null;
   }
   const carga = Promise.all(cargas).then((partes) => {
-    // Un solo `sumarFrases` por trozo: cada llamada copia el catálogo entero.
-    sumarFrases(codigo, Object.assign({}, ...partes) as Frases);
+    // Un solo `sumarFrases` por trozo: una revisión, no una por archivo.
+    sumarFrases(codigo, ...(partes as Frases[]));
     listas.add(llave);
   }).finally(() => enCurso.delete(llave));
   enCurso.set(llave, carga);

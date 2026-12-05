@@ -183,6 +183,7 @@ const steps = [
   ["The Folder panel retries by itself, does not pile up reads and keeps the last good result", process.execPath, ["--test", "--experimental-strip-types", join(root, "tests/unit/tree-loader.test.ts")], root],
   ["The window opens with the light list and startup confirms it without skipping a denial", process.execPath, ["--test", "--experimental-strip-types", join(root, "tests/unit/early-startup.test.ts")], root],
   ["A disk language pack keeps the translations of phrases that load later", process.execPath, ["--test", "--experimental-strip-types", join(root, "tests/unit/language-pack-lazy-phrases.test.ts")], root],
+  ["Phrases merge into their language in place, normalized like a registered catalog", process.execPath, ["--test", "--experimental-strip-types", join(root, "tests/unit/i18n-merge-in-place.test.ts")], root],
   ["The release note comes in the app language", process.execPath, ["--test", "--experimental-strip-types", join(root, "tests/unit/release-notes.test.ts")], root],
   ["Maayatʼaan ships as a built-in locale and survives a refresh", process.execPath, ["--test", "--experimental-strip-types", join(root, "tests/unit/builtin-yua-locale.test.ts")], root],
   ["The maintenance panel reads the engine version each machine announces", process.execPath, ["--test", "--experimental-strip-types", join(root, "tests/unit/maintenance-version.test.ts")], root],
