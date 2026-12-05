@@ -139,4 +139,5 @@ else void mountAfterLanguagePacks(lenguasDeDisco, () => void montar());
 
 // Las otras computadoras de la cuenta de Danil, en un trozo aparte: sin sesión no instala nada.
 // La web trae su propio transporte (`web/main.tsx`).
-if (capabilities().nativeWindow) void Promise.all([import("../../../features/machines/src/screens/account"), import("../../../features/settings/src/queries/danil-sessions")]).then(([m, s]) => m.startAccountMachines(s.railSession));
+// Tras montar: la puerta de sesión (`desk-shell`, su propio trozo) lee el motor primero, como cuando venía en este.
+if (capabilities().nativeWindow) void whenMounted.then(() => Promise.all([import("../../../features/machines/src/screens/account"), import("../../../features/settings/src/queries/danil-sessions")])).then(([m, s]) => { if (!stopped) m.startAccountMachines(s.railSession); });

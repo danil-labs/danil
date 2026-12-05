@@ -22,28 +22,30 @@
  * de nivel superior**: quien lo importa —`app/main.tsx`, `window-session`, las
  * páginas de la web— no se evalúa hasta tenerla, así que `t()` nunca pinta la
  * clave en el arranque. Cambiar de lengua espera su trozo antes de repintar
- * (`elegirLengua`, `aplicarLenguaDeWorkspace`).
+ * (`elegirLengua`, `aplicarLenguaDeWorkspace`). **Es el único `await` de nivel
+ * superior de las frases**: no importa nada más que el motor, así que no entra
+ * en ningún ciclo; los módulos de frases perezosos son síncronos.
  *
  * **Se importa antes que nada en `app/main.tsx`.** Un `t()` llamado antes de
  * esto devuelve la clave, y lo que lo caza es `scripts/guards/mount-frontend.mjs`, que monta el
  * árbol de verdad y busca los rótulos en español.
  */
-import { definirCargadorDeLengua, lengua, refreshLanguage, registrarCatalogo, sumarFrases, type Manifiesto, type Plural } from "../lib/i18n.ts";
+import { definirCargadorDeLengua, refreshLanguage, registrarCatalogo, sumarFrases, type Manifiesto, type Plural } from "../lib/i18n.ts";
 
 type Frases = Record<string, string | Plural>;
 /** Ruta de un JSON de `src/locales/<código>/` → su carga perezosa. */
-export type FuenteDeFrases = Record<string, () => Promise<unknown>>;
+type FuenteDeFrases = Record<string, () => Promise<unknown>>;
 
 const MANIFIESTOS = import.meta.glob("../../../../apps/desktop/src/locales/*/manifiesto.json", {
   eager: true,
   import: "default",
 }) as Record<string, Manifiesto>;
 
-// Las del arranque. `web.json` lo lleva la entrada web (`ui/src/phrases.ts`);
+// Las del arranque, por lengua. `web.json` lo lleva la entrada web (`ui/src/phrases.ts`);
 // `danil.json`, `work.json`, `settings.json` y todos los `settings.<sección>.json`, `onboarding.json`, `setup.json`,
 // `cli.json`, `chat.notice.json`, `chat.session_model.json` y `chat.handover.confirm.json`, los módulos
-// perezosos que los enseñan (`danilPhrases.ts`, `workPhrases.ts`, `settingsPhrases.ts`, `onboardingPhrases.ts`,
-// `handlerPhrases.ts`, `failurePhrases.ts`, `handoverPhrases.ts`).
+// que los enseñan (`danilPhrases.ts`, `workPhrases.ts`, `settingsPhrases.ts`, `onboardingPhrases.ts`,
+// `handlerPhrases.ts`, `failurePhrases.ts`, `handoverPhrases.ts`): esos son síncronos y traen todas las lenguas.
 const ARRANQUE = import.meta.glob(["../../../../apps/desktop/src/locales/*/*.json", "!../../../../apps/desktop/src/locales/*/manifiesto.json", "!../../../../apps/desktop/src/locales/*/web.json", "!../../../../apps/desktop/src/locales/*/danil.json", "!../../../../apps/desktop/src/locales/*/work.json", "!../../../../apps/desktop/src/locales/*/settings.json", "!../../../../apps/desktop/src/locales/*/settings.*.json", "!../../../../apps/desktop/src/locales/*/onboarding.json", "!../../../../apps/desktop/src/locales/*/setup.json", "!../../../../apps/desktop/src/locales/*/onboarding.ai.*.json", "!../../../../apps/desktop/src/locales/*/workspaces.consent.free_models.json", "!../../../../apps/desktop/src/locales/*/cli.json", "!../../../../apps/desktop/src/locales/*/chat.notice.json", "!../../../../apps/desktop/src/locales/*/chat.failure.json", "!../../../../apps/desktop/src/locales/*/chat.session_model.json", "!../../../../apps/desktop/src/locales/*/chat.handover.confirm.json"], {
   import: "default",
 }) as FuenteDeFrases;
@@ -110,16 +112,6 @@ function cargar(indice: number, codigo: string): Promise<void> | null {
 export function asegurarLengua(codigo: string): Promise<void> | null {
   const pendientes = necesarias(codigo).flatMap((c) => fuentes.map((_, i) => cargar(i, c))).filter((p): p is Promise<void> => p !== null);
   return pendientes.length ? Promise.all(pendientes).then(() => undefined) : null;
-}
-
-/**
- * Un módulo perezoso que trae sus propias frases (`settingsPhrases.ts`…). Se esperan las de la lengua
- * activa —quien lo importa lo hace con `await`, así que su pantalla pinta ya traducida— y las
- * de otra lengua entran cuando se elija.
- */
-export function sumarFuente(fuente: FuenteDeFrases): Promise<void> {
-  fuentes.push(fuente);
-  return asegurarLengua(lengua()) ?? Promise.resolve();
 }
 
 /** El respaldo (`es`) entero, para quien compara contra él: las claves que conoce la app (`packs.ts`). */

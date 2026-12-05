@@ -47,26 +47,20 @@ function excalidrawFonts(): Plugin {
 }
 
 /**
- * Las frases viajan por lengua (`ui/src/locales/catalogs.ts`): cada `import()` de un JSON de
- * `src/locales/<código>/` cae en el trozo de su lengua y de su módulo de frases, así que cambiar
- * de lengua o abrir ajustes es una petición, no una por archivo. El grupo sale del nombre del
- * archivo, igual que los globs de cada módulo; si uno no coincide solo cuesta bytes, no frases.
+ * Las frases del arranque viajan por lengua (`ui/src/locales/catalogs.ts`): cada `import()` de un
+ * JSON de `src/locales/<código>/` cae en el trozo de su lengua (`locale-<código>`), así que cambiar
+ * de lengua es una petición, no una por archivo. La lista de los que no van ahí sale del nombre del
+ * archivo, igual que los globs de cada módulo de frases; si uno no coincide solo cuesta bytes, no frases.
  */
 function localeChunk(id: string): string | undefined {
   const match = /\/apps\/desktop\/src\/locales\/([^/]+)\/([^/]+)\.json$/.exec(normalizePath(id));
   if (!match || match[2] === "manifiesto") return undefined;
   const [, code, file] = match;
-  const group =
-    file === "web" ? "web"
-    : file === "danil" ? "danil"
-    : file === "work" ? "work"
-    : file === "settings.handler" ? "handler"
-    : file === "settings" || file.startsWith("settings.") || file.startsWith("onboarding.ai.") || file === "workspaces.consent.free_models" ? "settings"
-    : file === "onboarding" || file === "setup" ? "onboarding"
-    : file === "cli" || file === "chat.notice" || file === "chat.failure" || file === "chat.session_model" ? "failure"
-    : file === "chat.handover.confirm" ? "handover"
-    : null;
-  return group ? `locale-${code}-${group}` : `locale-${code}`;
+  // Los de los módulos de frases (`settingsPhrases.ts`…) viajan con su módulo, todas las lenguas juntas.
+  const lazy = file === "web" || file === "danil" || file === "work" || file === "settings" || file.startsWith("settings.")
+    || file.startsWith("onboarding.ai.") || file === "workspaces.consent.free_models" || file === "onboarding" || file === "setup"
+    || file === "cli" || file.startsWith("chat.notice") || file === "chat.failure" || file === "chat.session_model" || file === "chat.handover.confirm";
+  return lazy ? undefined : `locale-${code}`;
 }
 
 // The same hash the engine announces (`engine-client` `contract()`): a computer with another one needs an update.

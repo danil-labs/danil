@@ -35,6 +35,8 @@ before(async () => {
     build: {
       outDir: dir,
       emptyOutDir: true,
+      // Los catálogos esperan su lengua con `await` de nivel superior (`ui/src/locales/catalogs.ts`).
+      target: "esnext",
       lib: { entry: join(appRoot, "tests/helpers/window-billing-plan.tsx"), formats: ["es"], fileName: () => "fixture.mjs" },
       rollupOptions: { output: { inlineDynamicImports: true } },
     },

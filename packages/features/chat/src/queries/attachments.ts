@@ -329,6 +329,13 @@ export function createAttachments(deps: AttachmentsDeps) {
               setSources(fuentes);
               confirmContext(transition, activo?.context_root ?? null, fuentes);
             } else if (!isNoMachines()) setMaterialError(t("projects.context.unavailable"));
+          }).catch((e) => {
+            // La raíz de contexto que no aparece entre las fuentes: lo mismo que cuando las fuentes salían con las carpetas.
+            if (generation !== workspaceContext.generation() || !workspaceContext.currentMaterial(transition)) return;
+            if (!asleep(e) && !isNoMachines()) {
+              setSources([]);
+              setMaterialError(prosaDe(e));
+            }
           });
           await projectCatalog.refresh().then((rows) => {
             if (generation === workspaceContext.generation()) setCatalogReady(true);

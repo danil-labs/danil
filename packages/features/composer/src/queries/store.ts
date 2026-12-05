@@ -104,8 +104,9 @@ export function createComposerStore(deps: {
   const catalogosEnVuelo = new Map<string, Promise<void>>();
   /**
    * El menú de `/` (`list_slash_menu`) se pide cuando alguien lo va a usar: la primera vez que la persona toca o
-   * escribe en un composer (`wantCommands`). Desde entonces se relee como antes al cambiar de agente, máquina o
-   * workspace. Antes de eso, los avisos que lo refrescaban (uso, fuentes) no salen a la red.
+   * escribe en un composer, o cuando se abre una tarea (sus mensajes pintan los chips de `/comando`) —`wantCommands`—.
+   * Desde entonces se relee como antes al cambiar de agente, máquina o workspace. Antes de eso, los avisos que lo
+   * refrescaban (uso, fuentes) no salen a la red.
    */
   let commandsWanted = false;
   let commandsKey: string | null = null;
@@ -427,6 +428,8 @@ export function createComposerStore(deps: {
     onCleanup(() => { for (const type of ["pointerdown", "keydown", "input"]) document.removeEventListener(type, intent, true); });
   });
   createEffect(on([agent, composerMachine, workspaceActivo], ([a]) => refreshCommandsIfWanted(a)));
+  // Una tarea abierta pinta su conversación, y los chips de `/comando` de sus mensajes salen de este menú.
+  createEffect(on(sessionId, (session) => { if (session && !commandsWanted) wantCommands(); }));
 
   }
   return {

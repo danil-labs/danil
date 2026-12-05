@@ -15,7 +15,7 @@ test("account return opens first, announces counts, retries errors and keeps can
   const dir = await mkdtemp(join(tmpdir(), "danil-account-return-"));
   t.after(() => rm(dir, { recursive: true, force: true }));
   const entry = fileURLToPath(new URL("../helpers/account-return.tsx", import.meta.url));
-  await build({ configFile: false, root: fileURLToPath(new URL("../../", import.meta.url)), plugins: [solid()], logLevel: "silent", define: { __TERMINUS_VERSION__: JSON.stringify("test") }, build: { outDir: dir, emptyOutDir: true, lib: { entry, formats: ["es"], fileName: () => "fixture.mjs" }, rollupOptions: { output: { inlineDynamicImports: true } } } });
+  await build({ configFile: false, root: fileURLToPath(new URL("../../", import.meta.url)), plugins: [solid()], logLevel: "silent", define: { __TERMINUS_VERSION__: JSON.stringify("test") }, build: { outDir: dir, emptyOutDir: true, target: "esnext", lib: { entry, formats: ["es"], fileName: () => "fixture.mjs" }, rollupOptions: { output: { inlineDynamicImports: true } } } });
   const app = await boot("listo", "account-return-host", RESPONSES);
   app.w.matchMedia = () => ({ matches: true, addEventListener() {}, removeEventListener() {} });
   const root = app.w.document.createElement("div"); app.w.document.body.append(root);
