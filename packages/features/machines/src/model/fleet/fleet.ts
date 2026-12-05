@@ -546,9 +546,14 @@ export class Fleet {
     for (const m of this.members.values()) m.link.subscribe(null);
   }
 
-  /** Al volver a la ventana (visible, en línea o foco): cada sesión reconecta ya o prueba su socket. */
+  /** Al volver a la ventana (visible, en línea, foco o bfcache): cada sesión reconecta ya o prueba su socket. */
   kick() {
     for (const m of this.members.values()) m.link.kick?.();
+  }
+
+  /** La página entra al bfcache: suelta los sockets sin olvidar las máquinas; `kick()` los reabre. */
+  pause() {
+    for (const m of this.members.values()) m.link.pause?.();
   }
 
   close() {

@@ -51,3 +51,16 @@ test("signing out closes every machine socket and none reopens", async t => {
   await sleep(1_500);
   assert.equal(sockets().length, created, "and the sessions do not reconnect");
 });
+
+test("bfcache: a persisted pagehide releases the sockets and a persisted pageshow reopens them, without a reload", async t => {
+  const { app, sockets, open } = await web(t, "bfcache");
+  const transition = (name, persisted) => Object.assign(new app.w.Event(name), { persisted });
+  app.w.dispatchEvent(transition("pagehide", true));
+  assert.ok(await until(() => open() === 0), "no socket stays open while in the bfcache");
+  const created = sockets().length;
+  await sleep(1_500);
+  assert.equal(sockets().length, created, "and none reconnects while frozen");
+  app.w.dispatchEvent(transition("pageshow", true));
+  assert.ok(await until(() => open() === 2), "restored: one socket per machine again");
+  assert.ok(app.w.document.querySelector('[data-machine-row="m2"]'), "the same window, still mounted");
+});

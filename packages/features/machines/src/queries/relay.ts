@@ -22,8 +22,9 @@ export class RelaySession {
   private attempt = 0;
   private boundedRetries = 0;
   private readonly live = new Liveness(() => this.send({ type: "ping", t: Date.now() }), () => this.dead());
-  /** Se cayó el socket y la sesión espera otro (`reconnecting`). */
+  /** Se cayó el socket y la sesión espera otro (`reconnecting`); `paused`, la página está en el bfcache. */
   private dropped = false;
+  private paused = false;
   private retryTimer: ReturnType<typeof setTimeout> | undefined;
   private stableTimer: ReturnType<typeof setTimeout> | undefined;
   private closed = false;
@@ -70,17 +71,25 @@ export class RelaySession {
   }
 
   /**
-   * Al volver a la ventana (visible, en línea o foco): en la espera del backoff reconecta ya, con el
-   * backoff a cero; con el socket abierto, lo prueba con un ping que contesta en `PROBE_DEADLINE`.
+   * Al volver a la ventana (visible, en línea, foco o bfcache): en la espera del backoff (o en pausa) reconecta
+   * ya, con el backoff a cero; con el socket abierto, lo prueba con un ping que contesta en `PROBE_DEADLINE`.
    */
   kick() {
     if (this.closed || this.stopped) return;
     if (this.connected()) return this.live.check();
     // Abriendo un socket o pidiendo un ticket: ya va, otro lo cancelaría.
-    if (this.retryTimer === undefined) return;
+    if (!this.paused && this.retryTimer === undefined) return;
+    this.paused = false;
     this.cancelRetry();
     this.attempt = 0;
     void this.connect();
+  }
+
+  /** La página entra al bfcache: suelta los sockets sin cerrar la sesión; `kick()` la reabre. */
+  pause() {
+    if (this.closed || this.paused) return;
+    this.paused = true;
+    this.lost(this.halt());
   }
 
   onState(listener: (state: MachineState) => void): () => void {
@@ -209,7 +218,7 @@ export class RelaySession {
     for (const listener of [...this.closeListeners]) listener();
   }
 
-  /** Detiene timers y sockets; devuelve el socket que estaba vivo. */
+  /** Detiene timers y sockets (cerrar o pausar); devuelve el socket que estaba vivo. */
   private halt(): SocketLike | null {
     this.connectEpoch += 1;
     this.prefetchedAdmission = null;
@@ -252,7 +261,7 @@ export class RelaySession {
   }
 
   private async connect() {
-    if (this.closed || this.stopped) return;
+    if (this.closed || this.stopped || this.paused) return;
     const epoch = ++this.connectEpoch;
     const prefetched = this.prefetchedAdmission;
     this.prefetchedAdmission = null;
@@ -519,7 +528,7 @@ export class RelaySession {
   }
 
   private reconnectLater(retryAfterMs?: number) {
-    if (this.closed) return;
+    if (this.closed || this.paused) return;
     const effectiveAttempt = this.config.isHidden?.() ? Math.max(this.attempt, BACKOFF.length - 1) : this.attempt;
     const wait = reconnectDelayMs(effectiveAttempt, retryAfterMs, this.config.random);
     this.attempt += 1;

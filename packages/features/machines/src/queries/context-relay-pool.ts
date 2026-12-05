@@ -184,6 +184,7 @@ export function createContextRelayPool(time: Clock = clock, limit = 4) {
         // Una entrada suspendida no tiene socket que reconectar: abre en la próxima llamada.
         reconnecting: () => entry.relay?.reconnecting?.() ?? false,
         kick: () => entry.relay?.kick?.(),
+        pause: () => entry.relay?.pause?.(),
         blocked: () => entry.relay?.blocked?.() ?? null,
         deferred: () => entry.relay?.deferred?.() ?? { actions: [], done: [] },
         subscribe(value) { after = value; if (recoveringRelay !== entry.relay) entry.relay?.subscribe(value); },

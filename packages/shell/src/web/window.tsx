@@ -372,7 +372,6 @@ export function mountWindow(base: Base, mounted: Mounted) {
     const root = document.getElementById("root");
     if (!stopped && root) pageUnavailable(root);
   });
-  window.addEventListener("pagehide", () => fleet.close(), { once: true });
   const onMachineAction = () => {
     const ctx = confirmedActiveContext();
     if (ctx) autoWaker.wake(ctx, active.activeWorkspace());
@@ -383,7 +382,7 @@ export function mountWindow(base: Base, mounted: Mounted) {
     const ctx = confirmedActiveContext();
     if (ctx) autoWaker.wake(ctx, active.activeWorkspace(), { auto: true });
   };
-  const stopReturn = watchRelayReturn(fleet, { onFocus });
+  const stopReturn = watchRelayReturn(fleet, { onFocus, onRestore: () => void refresh() });
   window.addEventListener(MACHINE_ACTION, onMachineAction);
   void Promise.all([import("../../../features/machines/src/model/SyncNote"), import("../../../session/src/ReauthNote")]).then(([{ MachineStates, MachinesUnavailableNote }, { ReauthNote, WorkspaceNote }]) => {
     if (stopped) return;

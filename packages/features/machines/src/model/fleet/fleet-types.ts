@@ -80,9 +80,11 @@ export type Link = {
   reconnecting?(): boolean;
   /** Al volver a la ventana: reconecta ya, o prueba el socket abierto. */
   kick?(): void;
+  /** La página entra al bfcache: suelta el socket; `kick()` lo reabre. */
+  pause?(): void;
 };
 
-type LivenessKeys = "onLink" | "reconnecting" | "kick";
+type LivenessKeys = "onLink" | "reconnecting" | "kick" | "pause";
 
 /** Una sesión de relay como enlace de la flota, con su estado leído aparte: hasta que el relay lo diga vale el de la fila. */
 export function relayLink(relay: Required<Omit<Link, LivenessKeys>> & Pick<Link, LivenessKeys>, state: Link["state"]): Link {
@@ -90,6 +92,7 @@ export function relayLink(relay: Required<Omit<Link, LivenessKeys>> & Pick<Link,
     onLink: (listener) => relay.onLink?.(listener) ?? (() => {}),
     reconnecting: () => relay.reconnecting?.() ?? false,
     kick: () => relay.kick?.(),
+    pause: () => relay.pause?.(),
     state,
     call: (id, command, workspace, folder, args, timeout) => relay.call(id, command, workspace, folder, args, timeout),
     onState: (listener) => relay.onState(listener),

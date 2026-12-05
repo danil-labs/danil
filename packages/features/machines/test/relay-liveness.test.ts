@@ -202,3 +202,23 @@ test("kick on return probes an open socket: no frame in 5 s closes it and reconn
   assert.equal(FakeWS.all.length, 2, "reconnects right away (backoff reset by a stable session)");
   relay.close();
 });
+
+test("bfcache: pause releases the socket without reconnecting, and kick reopens it with a fresh ticket", async () => {
+  const relay = session();
+  const ws = await online(relay);
+  const sent = relay.call("a1", "list_workspaces", null, null, {}, 15_000).then(() => "ok", (e: { code: string }) => e.code);
+  relay.pause();
+  assert.deepEqual(ws.closeCalls, [1000]);
+  assert.equal(await sent, "machine_lost");
+  assert.equal(relay.reconnecting(), true);
+  await tick(120_000, 1_000);
+  assert.equal(FakeWS.all.length, 1, "a paused session does not reconnect on its own");
+  const before = tickets;
+  relay.kick();
+  await flush();
+  assert.equal(FakeWS.all.length, 2);
+  assert.equal(tickets, before + 1, "a fresh ticket");
+  FakeWS.all[1].open();
+  assert.equal(relay.reconnecting(), false);
+  relay.close();
+});

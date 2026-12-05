@@ -22,7 +22,7 @@ test("returning to the page kicks the relay sockets once per cooldown, for visib
   let now = 0;
   let kicks = 0;
   let focuses = 0;
-  const stop = watchRelayReturn({ kick: () => kicks++ }, { target, now: () => now, onFocus: () => focuses++ });
+  const stop = watchRelayReturn({ kick: () => kicks++, pause() {}, close() {} }, { target, now: () => now, onFocus: () => focuses++ });
   document.dispatchEvent(new Event("visibilitychange"));
   window.dispatchEvent(new Event("focus"));
   window.dispatchEvent(new Event("online"));
@@ -37,7 +37,7 @@ test("returning to the page kicks the relay sockets once per cooldown, for visib
 test("a hidden page does not kick, and stopping removes every listener", () => {
   const { target, document, window, listeners } = page();
   let kicks = 0;
-  const stop = watchRelayReturn({ kick: () => kicks++ }, { target, now: () => 0 });
+  const stop = watchRelayReturn({ kick: () => kicks++, pause() {}, close() {} }, { target, now: () => 0 });
   document.visibilityState = "hidden";
   document.dispatchEvent(new Event("visibilitychange"));
   window.dispatchEvent(new Event("online"));
@@ -48,4 +48,19 @@ test("a hidden page does not kick, and stopping removes every listener", () => {
   document.visibilityState = "visible";
   window.dispatchEvent(new Event("focus"));
   assert.equal(kicks, 0);
+});
+
+/** Un `pagehide` o `pageshow`; `persisted`: la página entra al bfcache o vuelve de él. */
+const transition = (name: string, persisted: boolean) => Object.assign(new Event(name), { persisted });
+
+test("bfcache: pagehide persisted pauses the sockets, pageshow persisted kicks them and rereads; unloading closes them", () => {
+  const { target, window } = page();
+  const calls: string[] = [];
+  const stop = watchRelayReturn({ kick: () => calls.push("kick"), pause: () => calls.push("pause"), close: () => calls.push("close") }, { target, now: () => 0, onRestore: () => calls.push("restore") });
+  window.dispatchEvent(transition("pagehide", true));
+  window.dispatchEvent(transition("pageshow", true));
+  window.dispatchEvent(transition("pageshow", false));
+  window.dispatchEvent(transition("pagehide", false));
+  assert.deepEqual(calls, ["pause", "kick", "restore", "close"]);
+  stop();
 });
