@@ -273,7 +273,6 @@ function wire(hidden: () => ReadonlySet<string>, onSeeded: (ids: readonly string
   createEffect(on(syncKey, () => {
     for (const g of rows() ?? []) if (g.available && g.person) void records.get(g.context_id)?.sync.sync();
   }));
-  // El arranque gasta el primer regreso; `focus` y `visibilitychange` releen como mucho una vez por enfriamiento.
   if (catalog) onWindowReturn(createSessionReturn(async () => { await sessions.refresh(); await catalog.refresh(); }), { now: true });
   if (capabilities().nativeWindow) {
     if (!capabilities().accountAssets || !capabilities().accountProjects) {
@@ -305,8 +304,7 @@ function wire(hidden: () => ReadonlySet<string>, onSeeded: (ids: readonly string
         if (report?.adopted.length) handAdoptionReport(report);
       }).catch(() => {});
     });
-    const refreshed = createSessionReturn(refreshAccounts);
-    window.addEventListener("harness:machines", refreshed);
+    const refreshed = createSessionReturn(refreshAccounts); window.addEventListener("harness:machines", refreshed);
     onWindowReturn(createSessionReturn(async () => { await sessions.refresh(); refreshed(); await refreshCatalog(); }));
   }
   async function ensureLocal(context: string, id: string, options?: { strict?: boolean; entry?: DeskCatalogEntry }): Promise<"present" | "created" | "skipped"> {
