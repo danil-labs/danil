@@ -39,11 +39,11 @@ export { machines, cloudInventory, setCloudInventory };
 
 let machinesRead = 0;
 let machinesBurst: Promise<void> | null = null;
-const readMachines = () => {
+const readMachines = (): Promise<void> => {
   const read = ++machinesRead;
   return callEngine<Machine[]>("machine_list")
     .then((rows) => { if (read === machinesRead) setMachines(rows); })
-    .catch(() => setMachines([]));
+    .catch(() => void setMachines([]));
 };
 /**
  * Relee la lista. Un mismo aviso (encendido, envío, adjuntos, túneles) la pide desde varios módulos en el mismo
