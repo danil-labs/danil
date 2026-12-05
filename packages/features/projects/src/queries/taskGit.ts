@@ -1,6 +1,8 @@
 import { resolveTaskGit as resolveSharedTaskGit } from "../../../../ui/src/lib/tasks/index.ts";
 import { Channel, callEngine } from "../../../../engine-client/src/client.ts";
 import { type Accessor, createSignal } from "solid-js";
+import { createCooldown, RETURN_COOLDOWN_MS } from "../../../../ui/src/lib/cooldown.ts";
+import { createWorkspaceSwitch } from "../../../../ui/src/lib/workspace-switch.ts";
 
 import { type TaskGitStatus, mergeRemoteGit, readTaskGit, retainGitObservation, sameGit as mismoGit, UNKNOWN_TASK_GIT } from "../../../../ui/src/lib/tasks/index.ts";
 export type { CheckState, KnState, ReviewState } from "../../../../ui/src/lib/tasks/index.ts";
@@ -32,13 +34,16 @@ const parked = new Map<string, { rows: Record<string, GitStatus>; forget: () => 
 function park(project: string, rows: Record<string, GitStatus>) {
   parked.get(project)?.forget();
   const target = window;
+  const moved = createWorkspaceSwitch();
   const forget = () => {
     clearTimeout(timer);
-    target.removeEventListener("harness:workspace", forget);
+    target.removeEventListener("harness:workspace", onWorkspace);
     if (parked.get(project)?.rows === rows) parked.delete(project);
   };
+  // Un rebote del mismo workspace no es otro cliente: lo visto sigue valiendo.
+  const onWorkspace = () => { if (moved()) forget(); };
   const timer = setTimeout(forget, 3_000);
-  target.addEventListener("harness:workspace", forget);
+  target.addEventListener("harness:workspace", onWorkspace);
   parked.set(project, { rows, forget });
 }
 function unpark(project: string) {
@@ -156,8 +161,17 @@ export function watchSessionGit(project: string, routing?: { workspace: string; 
       void refresh();
     }, 15_000);
     const remoteTimer = setInterval(() => void remote(), 3_000);
-    const focus = () => { lastRemote = 0; remoteEvery = 3_000; void refresh(); };
+    // `focus` y `visibilitychange` llegan juntos al volver: una sola relectura cada `RETURN_COOLDOWN_MS`.
+    const canReturn = createCooldown(RETURN_COOLDOWN_MS);
+    const focus = () => { if (!canReturn()) return; lastRemote = 0; remoteEvery = 3_000; void refresh(); };
+    const moved = createWorkspaceSwitch();
     const workspace = () => {
+      // Un rebote del mismo workspace (alta, nombre, máquina que enciende) no vacía las insignias ni relee cada
+      // carpeta; solo reintenta si la última lectura local no salió.
+      if (!moved()) {
+        if (localFailed || !localReady) void refresh();
+        return;
+      }
       generation++;
       remoteQueue.delete(queueKey);
       localBusy = false;

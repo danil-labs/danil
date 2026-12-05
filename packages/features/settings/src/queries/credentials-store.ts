@@ -26,14 +26,14 @@ import {
 } from "../../../../platform-client/src/account-credentials.ts";
 import { canSeal, sealForRecipients } from "../../../../platform-client/src/seal.ts";
 export { credentialMachines };
-import { createRoot, createSignal } from "solid-js";
+import { createRoot, createSignal, getOwner, onCleanup } from "solid-js";
 import { t } from "../../../../ui/src/lib/i18n";
 import { callEngine } from "../../../../engine-client/src/client.ts";
 import { isOwnMachine } from "../../../../host/src/machine";
 import { capabilities } from "../../../../host/src/platform";
 import { detalleDe, type Failure } from "../../../../ui/src/Failure";
 import type { MaquinasDeAjustes } from "../model/machines-port";
-import type { Startup } from "./workspaces-store";
+import { pedirEspacios } from "./workspaces-store";
 
 type CredentialsView =
   | { kind: "loading" }
@@ -153,14 +153,26 @@ export const credentialsBackend = (): CredentialsBackend => {
 };
 
 const [view, setView] = createRoot(() => createSignal<CredentialsView>({ kind: "loading" }));
-export { view as credentialsView };
+/** Cuántas partes de la pantalla leen la vista ahora mismo (un componente o un efecto montado). */
+let watchers = 0;
+
+/** La vista compartida. Quien la lee desde la pantalla cuenta como interesado mientras vive. */
+export function credentialsView(): CredentialsView {
+  if (getOwner()) {
+    watchers++;
+    onCleanup(() => { watchers--; });
+  }
+  return view();
+}
 
 let inFlight: Promise<void> | null = null;
 let readAt = 0;
+/** Cambió el workspace con una lectura en vuelo: lo que traiga ya es del anterior. */
+let staleInFlight = false;
 const FRESH_MS = 5_000;
 
 async function read(): Promise<void> {
-  const startup = await callEngine<Startup>("list_workspaces").catch(() => null);
+  const startup = await pedirEspacios().catch(() => null);
   const workspace = startup?.active ?? null;
   if (!workspace) {
     setView({ kind: "none" });
@@ -177,16 +189,36 @@ async function read(): Promise<void> {
 /** Vuelve a leer; varias secciones montadas a la vez comparten una sola lectura. */
 export function reloadCredentials(force = true): Promise<void> {
   if (inFlight) return inFlight;
-  if (!force && Date.now() - readAt < FRESH_MS) return Promise.resolve();
+  if (!force && readAt > 0 && Date.now() - readAt < FRESH_MS) return Promise.resolve();
   const running = read().finally(() => {
     readAt = Date.now();
     inFlight = null;
+    if (staleInFlight) {
+      staleInFlight = false;
+      credentialsWorkspaceChanged();
+    }
   });
   inFlight = running;
   return running;
 }
 
-if (typeof window !== "undefined") window.addEventListener("harness:workspace", () => void reloadCredentials());
+/**
+ * Al cambiar de workspace. Si nadie leyó todavía (Configuración nunca se abrió) no se pide nada; si ya se leyó,
+ * la vista queda vieja y la próxima apertura relee. Solo se relee al momento si hay alguien en pantalla mirándola.
+ */
+export function credentialsWorkspaceChanged() {
+  if (inFlight) {
+    staleInFlight = true;
+    return;
+  }
+  if (readAt === 0) return;
+  readAt = 0;
+  if (watchers > 0) void reloadCredentials();
+  // Lo leído es de otro cliente: quien abra después ve la carga, nunca las credenciales del anterior.
+  else setView({ kind: "loading" });
+}
+
+if (typeof window !== "undefined") window.addEventListener("harness:workspace", credentialsWorkspaceChanged);
 
 /** Dónde corre el motor que contesta: esta máquina, salvo que el workspace viva en otra. */
 export function whereName({ machines, machineName }: MaquinasDeAjustes): string | null {

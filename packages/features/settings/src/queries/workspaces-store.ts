@@ -41,7 +41,7 @@ export function anunciarRenombrado() {
  */
 let enVuelo: Promise<Startup> | null = null;
 
-function pedirEspacios(): Promise<Startup> {
+export function pedirEspacios(): Promise<Startup> {
   enVuelo ??= callEngine<Startup>("list_workspaces").finally(() => {
     enVuelo = null;
   });

@@ -1,4 +1,4 @@
-import { createEffect, createSignal, on, type Accessor, type Setter } from "solid-js";
+import { createEffect, createMemo, createSignal, on, type Accessor, type Setter } from "solid-js";
 import { callEngine } from "../../../../engine-client/src/client.ts";
 import { prosaDe } from "../../../../ui/src/Failure.tsx";
 import { t } from "../../../../ui/src/lib/i18n.ts";
@@ -258,16 +258,18 @@ export function createSessionMutations(deps: SessionMutationsDeps) {
 
   const materialTarget = () => `${workspaceActivo()}:${workspaceContext.generation()}:${sessionId()}:${claveAbierta()}:${JSON.stringify(taskMaterialOptions())}`;
   let taskSourcesRequest = 0;
-  createEffect(on(() => ({
-    target: materialTarget(),
-    retry: readRevision(),
-    workspace: workspaceActivo(),
-    options: taskMaterialOptions(),
-    ready: !sessionId() || !!taskMaterialOptions(),
-    single: (!capabilities().remoteCreate && capabilities().nativeWindow) || machines().length === 1,
-    confirmed: contextConfirmed(),
-    catalog: sources(),
-  }), ({ workspace, options, ready, single, confirmed, catalog }) => {
+  const materialSingle = () => (!capabilities().remoteCreate && capabilities().nativeWindow) || machines().length === 1;
+  // Clave de texto: `machines()` se emite con cada latido de la flota, y un objeto nuevo como fuente vaciaba y
+  // releía las fuentes de la tarea aunque nada de lo que cuenta hubiera cambiado. El catálogo cuenta por identidad.
+  const materialKey = createMemo(() => JSON.stringify([
+    materialTarget(), readRevision(), workspaceActivo(), !sessionId() || !!taskMaterialOptions(), materialSingle(), contextConfirmed(),
+  ]));
+  createEffect(on([materialKey, sources], ([, catalog]) => {
+    const workspace = workspaceActivo();
+    const options = taskMaterialOptions();
+    const ready = !sessionId() || !!options;
+    const single = materialSingle();
+    const confirmed = contextConfirmed();
     const request = ++taskSourcesRequest;
     setTaskSources(null);
     setTaskSourcesError(null);
