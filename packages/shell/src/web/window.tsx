@@ -249,7 +249,7 @@ export function mountWindow(base: Base, mounted: Mounted) {
         wakeActiveOnce(activeContext);
       }
     }, { force });
-    if (!inventory) { setServiceError(true); setSettled(true); lastInventorySig = null; rowsByContext.clear(); fleet.setMachines(remoteGuests.syncHosts([])); bump(n => n + 1); return false; }
+    if (!inventory) { if (!settled()) { setServiceError(true); setSettled(true); } bump(n => n + 1); return false; } // Sin estado de sesión, la flota que había sigue: cerrar sus sockets no arregla nada.
     const { answer, rows } = inventory;
     if (stopped) return false;
     if (answer.kind !== "ok") {
