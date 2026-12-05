@@ -181,11 +181,11 @@ describe("webSessionCommands conditional reads.invalidate()", () => {
     assert.equal(meFetches, 1, "me cache stays warm when session set is unchanged");
     assert.equal(catalogFetches, 1, "catalog cache stays warm when session set is unchanged");
 
-    // Advance past reads fresh window, refresh reads, then mutate session status.
+    // Past the 3 s window the catalog is read again; a good `me` stays until something invalidates it.
     clock = 5_100;
     await web.handle("danil_edge_fetch", { method: "GET", path: "/v1/identity/me", context: "ctx_a" });
     await web.handle("danil_edge_fetch", { method: "GET", path: "/v1/identity/sessions/catalog" });
-    assert.equal(meFetches, 2);
+    assert.equal(meFetches, 1, "me has no clock: late boot reads reuse it");
     assert.equal(catalogFetches, 2);
 
     clock = 6_600;
@@ -199,13 +199,13 @@ describe("webSessionCommands conditional reads.invalidate()", () => {
     // Session signature changed: reads must be invalidated even within 3s.
     await web.handle("danil_edge_fetch", { method: "GET", path: "/v1/identity/me", context: "ctx_a" });
     await web.handle("danil_edge_fetch", { method: "GET", path: "/v1/identity/sessions/catalog" });
-    assert.equal(meFetches, 3, "session set change invalidates cached me");
+    assert.equal(meFetches, 2, "session set change invalidates cached me");
     assert.equal(catalogFetches, 3, "session set change invalidates cached catalog");
 
     // Explicit invalidate() resets both cached reads and stored signature.
     web.invalidate();
     await web.handle("danil_edge_fetch", { method: "GET", path: "/v1/identity/me", context: "ctx_a" });
-    assert.equal(meFetches, 4);
+    assert.equal(meFetches, 3);
 
     // Write mutation also invalidates reads and resets signature.
     await web.handle("danil_edge_fetch", {
@@ -215,7 +215,7 @@ describe("webSessionCommands conditional reads.invalidate()", () => {
       body: { a: 1 },
     });
     await web.handle("danil_edge_fetch", { method: "GET", path: "/v1/identity/me", context: "ctx_a" });
-    assert.equal(meFetches, 5);
+    assert.equal(meFetches, 4);
   });
 
   test("sessionSetSignature changes when a context's plan or role changes (P2-4)", () => {
@@ -649,5 +649,47 @@ describe("deskEdgeWorkspaceAssets eviction on non-200/empty_reason and 5 min TTL
     assert.equal(listCalls.ctx_b, 1, "forget(ctx_a) leaves ctx_b cached");
     assert.equal(await desk.read("ws_a", "logo", "ctx_a"), LOGO_DATA);
     assert.equal(listCalls.ctx_a, 8, "forget(ctx_a) refreshes only ctx_a");
+  });
+});
+
+describe("the window transport reads me through the shared session read", () => {
+  test("the account profile, the rail and the boot share one GET /v1/identity/me per context; a refusal stays an EdgeError", async () => {
+    const { windowActiveContext } = await import("../../../../packages/session/src/window-active-context.ts");
+    const { webAccountProfile } = await import("../../../../packages/session/src/account.ts");
+    const me: string[] = [];
+    let meStatus = 200;
+    const orgByCtx: Record<string, string> = { ctx_a: "org_a", ctx_b: "org_b" };
+    const transport: EdgeTransport = {
+      async call(path, init) {
+        const ctx = new Headers(init?.headers).get("X-Danil-Session") ?? "";
+        if (path === "identity/sessions") {
+          return Response.json({ version: 1, items: [{ session_id: "ses_1", sub: "user_1", email: "a@example.test", contexts: [
+            { context_id: "ctx_a", org: "org_a", org_name: "A", plan: "pro", personal: true },
+            { context_id: "ctx_b", org: "org_b", org_name: "B", plan: "team" },
+          ] }] });
+        }
+        if (path === "identity/me") {
+          me.push(ctx);
+          if (meStatus !== 200) throw new EdgeError(meStatus, null, "not_found");
+          return Response.json({ id: "user_1", name: "Ana", email: "a@example.test" }, { headers: { "X-Danil-Session-Applied": ctx, "X-Danil-Session-Applied-Org": orgByCtx[ctx] } });
+        }
+        return new Response(null, { status: 404 });
+      },
+      async mutation() { return new Response(null, { status: 204 }); },
+    };
+    let clock = 0;
+    const web = webSessionCommands(transport, { expired: () => assert.fail("session must not expire"), now: () => clock });
+    await web.handle("danil_session_status");
+    const active = windowActiveContext(web);
+    const scoped = active.scoped(transport);
+    await web.handle("danil_edge_fetch", { method: "GET", path: "/v1/identity/me", context: "ctx_a" });
+    clock = 60_000;
+    const profile = await webAccountProfile(scoped).read();
+    assert.deepEqual([profile.name, profile.email], ["Ana", "a@example.test"]);
+    await web.handle("danil_edge_fetch", { method: "GET", path: "/v1/identity/me", context: "ctx_b" });
+    assert.deepEqual(me, ["ctx_a", "ctx_b"], "one read per context, late readers included");
+    web.invalidate();
+    meStatus = 404;
+    await assert.rejects(scoped.call("identity/me"), (error: unknown) => error instanceof EdgeError && error.status === 404);
   });
 });
