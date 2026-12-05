@@ -207,22 +207,25 @@ export async function adoptLocals(
   return { adopted, already, refused, failed, unavailable: false, cause: null, attempted };
 }
 
+/** Organización personal por su marca explícita (`personal` de `DeskContext` o `type` de identity); el plan nunca la decide. */
+export const isPersonalGroup = (g: { personal?: boolean | null; org_type?: string | null }) => g.personal === true || g.org_type === "personal";
+
 /**
- * El Free donde adoptar: solo si hay uno. Con dos correos, cada uno con su Free,
- * el destino lo tiene que elegir la persona (pendiente, con diseño), porque el
- * sello no se deshace; mientras tanto no se adopta.
+ * La organización personal donde adoptar: solo si hay una. Con dos correos, cada uno
+ * con la suya, el destino lo tiene que elegir la persona (pendiente, con diseño),
+ * porque el sello no se deshace; mientras tanto, y sin marca explícita, no se adopta.
  */
-export function adoptionTarget<G extends { org: string; plan?: string | null }>(groups: readonly G[]): G | undefined {
-  const personals = groups.filter((g) => g.plan === "free");
+export function adoptionTarget<G extends { org: string; personal?: boolean | null; org_type?: string | null }>(groups: readonly G[]): G | undefined {
+  const personals = groups.filter(isPersonalGroup);
   return new Set(personals.map((g) => g.org)).size === 1 ? personals[0] : undefined;
 }
 
 /**
  * El destino es la organización **personal** de la persona, no cualquiera con plan
  * Free: un equipo puede tener plan Free y no puede recibir adopciones. identity la
- * marca con `type: "personal"`; un servidor anterior que no lo manda cae al plan.
+ * marca con `type: "personal"`; si no lo manda, decide la marca `personal` del contexto.
  */
-export async function adoptionTargetOf<G extends { context_id: string; org: string; plan?: string | null }>(groups: readonly G[], send: Send): Promise<G | undefined> {
+export async function adoptionTargetOf<G extends { context_id: string; org: string; plan?: string | null; personal?: boolean | null; org_type?: string | null }>(groups: readonly G[], send: Send): Promise<G | undefined> {
   if (!groups.length) return undefined;
   const me = await sendIdentityMe(send, groups[0].context_id).catch(() => null);
   if (!me || me.status !== 200) return adoptionTarget(groups);

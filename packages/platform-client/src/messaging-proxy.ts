@@ -282,6 +282,10 @@ export async function executePluginProxyHttp(
   const origin = deps.origin !== undefined ? deps.origin : currentEdgeOrigin();
 
   if (origin) {
+    // El contexto que da quien llama manda sobre el grupo activo global: tras un cambio rápido no se cruzan respuestas.
+    if (typeof request.context === "string" && OPAQUE_ID_RE.test(request.context)) {
+      headers["X-Danil-Session"] = request.context;
+    }
     const fetcher = deps.fetcher ?? platformFetch;
     let serializedBody: BodyInit | undefined;
     if (request.body !== undefined && method !== "GET") {

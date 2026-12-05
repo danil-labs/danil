@@ -84,7 +84,7 @@ const wait = (ms: number, signal?: AbortSignal) => new Promise<void>((resolve) =
  */
 function shared<T>(path: string, parse: (body: unknown) => T | null) {
   const good = new Map<string, { value: T; until: number }>();
-  const pending = new Map<string, { promise: Promise<T | null>; waiters: Set<AbortSignal | null>; stop: AbortController }>();
+  const pending = new Map<string, { promise: Promise<T | null>; waiters: Set<object>; stop: AbortController }>();
 
   async function attempt(send: Send, context: string | null): Promise<Outcome<T>> {
     try {
@@ -118,21 +118,26 @@ function shared<T>(path: string, parse: (body: unknown) => T | null) {
     const key = context ?? "";
     const hit = context === null ? undefined : good.get(context);
     if (hit && hit.until > now()) return Promise.resolve(hit.value);
+    const signal = options.signal ?? null;
+    if (signal?.aborted) return Promise.resolve(null);
     let entry = pending.get(key);
     if (!entry) {
       const stop = new AbortController();
       const promise = load(context, { send: options.send ?? edgeFetch, now, sleep: options.sleep ?? wait }, stop.signal);
-      const created = { promise, waiters: new Set<AbortSignal | null>(), stop };
+      const created = { promise, waiters: new Set<object>(), stop };
       entry = created;
       pending.set(key, created);
       void promise.finally(() => { if (pending.get(key) === created) pending.delete(key); });
     }
-    const signal = options.signal ?? null;
     const current = entry;
-    current.waiters.add(signal);
+    // Una ficha por suscripción: dos lectores con la misma señal (o sin señal) no se cuentan como uno.
+    const ticket = {};
+    current.waiters.add(ticket);
     signal?.addEventListener("abort", () => {
-      current.waiters.delete(signal);
-      if (current.waiters.size === 0) current.stop.abort();
+      if (!current.waiters.delete(ticket) || current.waiters.size > 0) return;
+      current.stop.abort();
+      // Abandonada: el siguiente lector arranca una lectura nueva en vez de heredar esta.
+      if (pending.get(key) === current) pending.delete(key);
     }, { once: true });
     return current.promise;
   };

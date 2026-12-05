@@ -228,8 +228,8 @@ function wire(hidden: () => ReadonlySet<string>, onSeeded: (ids: readonly string
         const match = orgs.find((item) => item && typeof item === "object" && (item as { id?: unknown }).id === g.org) as { type?: unknown; role?: unknown } | undefined;
         if (typeof match?.type === "string" && match.type) record.orgType = match.type;
         if (typeof match?.role === "string" && match.role) record.orgRole = match.role;
+        // La lectura de agregados la lanza `syncKey` cuando ya hay persona y catálogo: sin catálogo no sirve y repetiría el GET.
         changed();
-        void record.sync.sync();
       }
     }).catch(() => {}).finally(() => {
       record.asking = false;

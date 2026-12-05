@@ -29,6 +29,7 @@ import {
   emptyMessagingSnapshot,
   NO_SCOPE,
   sameScope,
+  unknownAfterError,
 } from "../queries/connections-store";
 import { openConnectorIfValid } from "../queries/connector-intent";
 import { openExternal } from "../queries/engine-open";
@@ -118,6 +119,7 @@ export function ConexionesMenu(props: {
     const tok = cloudflareToken();
     return connectedMenuConnectors(providers(), tok ? { label: tok.label, created_at: tok.created_at } : null);
   };
+  const messagingUnknown = () => needsMessaging() && unknownAfterError(store.peek(scope(), "messaging"));
   const channelsByType = createMemo(() => groupChannelsByType(messagingSnapshot().channels));
   const necesitaReconectar = () => oauthConectores().some((item) => item.state === "needs_reconnect");
   const total = () =>
@@ -141,6 +143,8 @@ export function ConexionesMenu(props: {
     label: string;
     items: readonly { name: string }[];
     emptyAction: string;
+    /** La lectura falló sin valor previo: no se invita a conectar lo que quizá ya está. */
+    unknown?: boolean;
     onClick: () => void;
   }) => {
     const summary = () => summarizeMenuChip(p.items);
@@ -151,6 +155,7 @@ export function ConexionesMenu(props: {
         <Pressable
           role="menuitem"
           {...dataAttrs()}
+          data-state={p.unknown ? "unknown" : undefined}
           class={cn(ITEM_DE_MENU, "flex min-h-8 items-center gap-2 py-1")}
           title={title()}
           onClick={() => {
@@ -162,7 +167,11 @@ export function ConexionesMenu(props: {
           <span class="min-w-0 flex-1 truncate">{p.label}</span>
           <Show
             when={summary().label}
-            fallback={<span class="shrink-0 text-caption text-neutral-500">{p.emptyAction}</span>}
+            fallback={
+              <Show when={!p.unknown}>
+                <span class="shrink-0 text-caption text-neutral-500">{p.emptyAction}</span>
+              </Show>
+            }
           >
             {(chip) => (
               <>
@@ -324,6 +333,7 @@ export function ConexionesMenu(props: {
                     label={channelLabel(ch)}
                     items={channelsByType()[ch]}
                     emptyAction={t("settings.connectors.connect")}
+                    unknown={messagingUnknown()}
                     onClick={() => props.onOpenChannels?.()}
                   />
                 )}
@@ -337,6 +347,7 @@ export function ConexionesMenu(props: {
                 label={t("settings.connectors.http_apis.name")}
                 items={messagingSnapshot().httpConnectors}
                 emptyAction={t("settings.connectors.configure")}
+                unknown={messagingUnknown()}
                 onClick={() => props.onOpenConnectors?.()}
               />
             </Show>

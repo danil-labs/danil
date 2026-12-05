@@ -70,7 +70,7 @@ test("old status has a single inventory and no context; no sessions makes no edg
 test("Free needs native window, advertised E1, matching context org and server engine id; creation stays on the local machine", async () => {
   for (const native of [false, true]) for (const feature of [false, true]) for (const serverId of [false, true]) {
     const calls: { command: string; args?: Record<string, unknown> }[] = [];
-    const group = { context_id: "free", org: "A", plan: "free" };
+    const group = { context_id: "free", org: "A", plan: "free", personal: true };
     const invoke = async <T>(command: string, args?: Record<string, unknown>) => {
       calls.push({ command, args });
       return (command === "machine_list" ? [{ id: "local", local: true, features: feature ? ["account_workspace_v1"] : [] }] : command === "list_workspaces" ? { workspaces: [{ id: "local-free", name: "Mine", account: { org: "A", account_id: "42" } }, { id: "local", name: "Local" }] } : {}) as T;

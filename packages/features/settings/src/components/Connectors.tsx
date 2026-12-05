@@ -30,6 +30,7 @@ import {
   emptyMessagingSnapshot,
   NO_SCOPE,
   sameScope,
+  unknownAfterError,
 } from "../queries/connections-store";
 import { CloudflareDialog } from "./CloudflareDialog";
 import { HttpApisCard, MessagingChannelCard } from "./MessagingConnectorCards";
@@ -150,6 +151,7 @@ export default function Connectors(props: {
   const messagingSnapshot = () =>
     (needsMessaging() ? store.peek(scope(), "messaging").value : null) ?? emptyMessagingSnapshot();
 
+  const messagingUnknown = () => needsMessaging() && unknownAfterError(store.peek(scope(), "messaging"));
   const channelsByType = createMemo(() => groupChannelsByType(messagingSnapshot().channels));
 
   const token = () => {
@@ -221,6 +223,7 @@ export default function Connectors(props: {
               <MessagingChannelCard
                 channelType={channelType}
                 channels={channelsByType()[channelType]}
+                unknown={messagingUnknown()}
                 onOpen={() => props.onOpenChannels?.()}
               />
             )}
@@ -229,6 +232,7 @@ export default function Connectors(props: {
         <Show when={props.onOpenConnectors}>
           <HttpApisCard
             connectors={messagingSnapshot().httpConnectors}
+            unknown={messagingUnknown()}
             onOpen={() => props.onOpenConnectors?.()}
           />
         </Show>

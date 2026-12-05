@@ -1,4 +1,4 @@
-// CM-1..CM-6: el menú de Conexiones del riel no pide nada mientras está
+// CM-1..CM-8: el menú de Conexiones del riel no pide nada mientras está
 // cerrado, pide una vez por recurso al abrirse (TTL 30 s compartido), suelta la
 // lectura del alcance anterior y `danil:channels-changed` solo marca `messaging`.
 //
@@ -86,6 +86,7 @@ function harness(t, initialCtx = CTX_A) {
   const calls = [];
   const held = new Map();
   const holding = new Set();
+  const failing = new Map();
   let session = initialCtx.contextId;
 
   const answer = (resource, body) =>
@@ -118,6 +119,7 @@ function harness(t, initialCtx = CTX_A) {
     const tag = call.session ?? "none";
     return answer(resource, () => {
       if (init.signal?.aborted) throw new DOMException("aborted", "AbortError");
+      if (failing.has(resource)) return new Response(JSON.stringify({ code: "forbidden" }), { status: failing.get(resource), headers: { "content-type": "application/json" } });
       if (resource === "providers") return json({ items: [] });
       if (resource === "channels") return json({ data: [{ id: `ch-${tag}`, channel_type: "whatsapp", name: `WA ${tag}` }] });
       if (resource === "custom") return json({ data: [{ id: `api-${tag}`, slug: `api-${tag}`, name: `API ${tag}` }] });
@@ -154,6 +156,9 @@ function harness(t, initialCtx = CTX_A) {
     unexpected: () => calls.filter((c) => c.resource.startsWith("unexpected:")),
     advance: (ms) => { offset += ms; },
     setCtx: (next) => { session = next.contextId; setCtx(next); },
+    /** Solo el grupo activo de la ventana: el menú conserva su propio contexto. */
+    setGlobalSession: (next) => { session = next; },
+    fail: (resource, status) => failing.set(resource, status),
     panel,
     async open() {
       assert.equal(panel(), null, "the menu starts closed");
@@ -348,4 +353,31 @@ test("store: single-flight per key, explicit states, errors are kept and stale-w
 
   store.invalidate(["messaging"]);
   assert.equal(store.peek(scope, "providers").status, "error", "invalidating another part leaves this one alone");
+});
+
+test("CM-7: the menu's own context wins over the window's active group while switching fast", async (t) => {
+  const h = harness(t);
+  await TICK();
+  h.setGlobalSession(CTX_B.contextId);
+  await h.open();
+  await TICK();
+  const messaging = h.calls.filter((c) => c.resource === "channels" || c.resource === "custom");
+  assert.equal(messaging.length, 2);
+  for (const call of messaging) assert.equal(call.session, CTX_A.contextId, `${call.resource} carries the menu's context, not the window's`);
+  assert.ok(h.panel().querySelector('[data-menu-channel="whatsapp"]')?.textContent.includes("WA ctx-a"));
+});
+
+test("CM-8: a 403 on channels is an error, not an empty list: no false «Conectar», and the store says error", async (t) => {
+  const h = harness(t);
+  await TICK();
+  h.fail("channels", 403);
+  await h.open();
+  await TICK();
+  const entry = mod.connectionsStore().peek({ contextId: CTX_A.contextId, workspaceId: CTX_A.workspaceId }, "messaging");
+  assert.equal(entry.status, "error");
+  assert.equal(entry.value, null);
+  for (const row of h.panel().querySelectorAll("[data-menu-channel], [data-menu-http-apis]")) {
+    assert.equal(row.getAttribute("data-state"), "unknown");
+    assert.equal(row.querySelector(".text-caption"), null, "no call to connect is painted");
+  }
 });

@@ -11,7 +11,7 @@ import {
 import { setCapabilities } from "../../../../packages/host/src/platform";
 import { setEdgeContext } from "../../../../packages/platform-client/src/client";
 
-export { CHANNELS_CHANGED_EVENT, CONNECTIONS_TTL_MS, createConnectionsStore, createSignal };
+export { CHANNELS_CHANGED_EVENT, CONNECTIONS_TTL_MS, connectionsStore, createConnectionsStore, createSignal };
 
 export type PlatformCtx = { contextId: string | null; orgId: string | null; workspaceId: string | null };
 

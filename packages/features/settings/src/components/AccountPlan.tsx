@@ -102,8 +102,8 @@ export default function AccountPlan(props: {
     return t("settings.account.plan_current");
   };
 
-  /** Regla 3 de Alejandro: Team es una organización nueva, también desde «Administrar tu cuenta personal». */
-  const personal = () => ["free", "pro"].includes(target()?.plan?.trim().toLowerCase() ?? "");
+  /** Regla 3 de Alejandro: Team es una organización nueva, también desde «Administrar tu cuenta personal». Sin marca explícita no se ofrece. */
+  const personal = () => target()?.personal === true;
 
   async function openDeskCreateOrganization() {
     setFailed(false);

@@ -72,6 +72,9 @@ export type ConnectionsEntry<T> = {
   pending: boolean;
 };
 
+/** La lectura falló y no hay nada bueno guardado: no se sabe, que no es «vacío» ni invita a conectar. */
+export const unknownAfterError = (entry: ConnectionsEntry<unknown>) => entry.status === "error" && entry.value === null;
+
 export type ConnectionsDeps = {
   readProviders: () => Promise<ProviderAnswer<CredentialProvider[]>>;
   readMessaging: (options: { context: string | null; workspaceId: string | null; signal: AbortSignal }) => Promise<MessagingConnectorsSnapshot>;
