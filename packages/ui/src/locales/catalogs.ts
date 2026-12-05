@@ -30,7 +30,7 @@
  * esto devuelve la clave, y lo que lo caza es `scripts/guards/mount-frontend.mjs`, que monta el
  * árbol de verdad y busca los rótulos en español.
  */
-import { definirCargadorDeLengua, refreshLanguage, registrarCatalogo, sumarFrases, type Manifiesto, type Plural } from "../lib/i18n.ts";
+import { definirCargadorDeLengua, lengua, refreshLanguage, registrarCatalogo, sumarFrases, type Manifiesto, type Plural } from "../lib/i18n.ts";
 
 type Frases = Record<string, string | Plural>;
 /** Ruta de un JSON de `src/locales/<código>/` → su carga perezosa. */
@@ -41,12 +41,22 @@ const MANIFIESTOS = import.meta.glob("../../../../apps/desktop/src/locales/*/man
   import: "default",
 }) as Record<string, Manifiesto>;
 
-// Las del arranque, por lengua. `web.json` lo lleva la entrada web (`ui/src/phrases.ts`);
-// `danil.json`, `work.json`, `settings.json` y todos los `settings.<sección>.json`, `onboarding.json`, `setup.json`,
-// `cli.json`, `chat.notice.json`, `chat.session_model.json` y `chat.handover.confirm.json`, los módulos
-// que los enseñan (`danilPhrases.ts`, `workPhrases.ts`, `settingsPhrases.ts`, `onboardingPhrases.ts`,
-// `handlerPhrases.ts`, `failurePhrases.ts`, `handoverPhrases.ts`): esos son síncronos y traen todas las lenguas.
-const ARRANQUE = import.meta.glob(["../../../../apps/desktop/src/locales/*/*.json", "!../../../../apps/desktop/src/locales/*/manifiesto.json", "!../../../../apps/desktop/src/locales/*/web.json", "!../../../../apps/desktop/src/locales/*/danil.json", "!../../../../apps/desktop/src/locales/*/work.json", "!../../../../apps/desktop/src/locales/*/settings.json", "!../../../../apps/desktop/src/locales/*/settings.*.json", "!../../../../apps/desktop/src/locales/*/onboarding.json", "!../../../../apps/desktop/src/locales/*/setup.json", "!../../../../apps/desktop/src/locales/*/onboarding.ai.*.json", "!../../../../apps/desktop/src/locales/*/workspaces.consent.free_models.json", "!../../../../apps/desktop/src/locales/*/cli.json", "!../../../../apps/desktop/src/locales/*/chat.notice.json", "!../../../../apps/desktop/src/locales/*/chat.failure.json", "!../../../../apps/desktop/src/locales/*/chat.session_model.json", "!../../../../apps/desktop/src/locales/*/chat.handover.confirm.json"], {
+// Las del arranque, por lengua: lo que pinta la puerta de sesión, también `web.json`. Fuera quedan las de la
+// app (`APP`, abajo) y las de los módulos de frases que solo piden trozos perezosos —`danil.json`, `work.json`,
+// `settings.handler.json`, `cli.json`, `chat.notice.json`, `chat.failure.json`, `chat.session_model.json` y
+// `chat.handover.confirm.json` (`danilPhrases.ts`, `workPhrases.ts`, `handlerPhrases.ts`, `failurePhrases.ts`,
+// `handoverPhrases.ts`)—: esos son síncronos y traen todas las lenguas. Las mismas listas, por nombre de
+// archivo, están en `localeChunk` (`vite.config.ts`).
+const ARRANQUE = import.meta.glob(["../../../../apps/desktop/src/locales/*/*.json", "!../../../../apps/desktop/src/locales/*/manifiesto.json", "!../../../../apps/desktop/src/locales/*/danil.json", "!../../../../apps/desktop/src/locales/*/work.json", "!../../../../apps/desktop/src/locales/*/settings.json", "!../../../../apps/desktop/src/locales/*/settings.*.json", "!../../../../apps/desktop/src/locales/*/onboarding.json", "!../../../../apps/desktop/src/locales/*/onboarding.ai.*.json", "!../../../../apps/desktop/src/locales/*/setup.json", "!../../../../apps/desktop/src/locales/*/workspaces.consent.free_models.json", "!../../../../apps/desktop/src/locales/*/cli.json", "!../../../../apps/desktop/src/locales/*/chat.notice.json", "!../../../../apps/desktop/src/locales/*/chat.failure.json", "!../../../../apps/desktop/src/locales/*/chat.session_model.json", "!../../../../apps/desktop/src/locales/*/chat.handover.confirm.json"], {
+  import: "default",
+}) as FuenteDeFrases;
+
+/**
+ * Las de la app montada —ajustes y alta: `settings*.json` salvo `settings.handler.json`, `onboarding*.json`,
+ * `setup.json` y `workspaces.consent.free_models.json`—, por lengua (`locale-app-<código>`). La puerta de
+ * sesión no las pinta: no las espera. Las espera quien monta la app, con `loadAppPhrases`.
+ */
+const APP = import.meta.glob(["../../../../apps/desktop/src/locales/*/settings.json", "../../../../apps/desktop/src/locales/*/settings.*.json", "!../../../../apps/desktop/src/locales/*/settings.handler.json", "../../../../apps/desktop/src/locales/*/onboarding.json", "../../../../apps/desktop/src/locales/*/onboarding.ai.*.json", "../../../../apps/desktop/src/locales/*/setup.json", "../../../../apps/desktop/src/locales/*/workspaces.consent.free_models.json"], {
   import: "default",
 }) as FuenteDeFrases;
 
@@ -57,6 +67,19 @@ for (const [ruta, manifiesto] of Object.entries(MANIFIESTOS)) {
   if (!codigo || manifiesto.codigo !== codigo) throw new Error(`src/locales/${codigo}/manifiesto.json no es de «${codigo}»`);
   // Sin frases todavía: entran con `asegurarLengua`, y `sumarFrases` las añade sin pisar las de otro trozo.
   registrarCatalogo(manifiesto, {});
+}
+
+/**
+ * Las frases de un glob ansioso (`<x>Phrases.ts`), agrupadas por lengua: un `sumarFrases` por
+ * lengua con todos sus archivos, no uno por archivo.
+ */
+export function sumarPorLengua(frases: Record<string, unknown>) {
+  const porLengua = new Map<string, Frases[]>();
+  for (const [ruta, parte] of Object.entries(frases)) {
+    const codigo = codigoDe(ruta);
+    if (codigo) porLengua.set(codigo, [...(porLengua.get(codigo) ?? []), parte as Frases]);
+  }
+  for (const [codigo, partes] of porLengua) sumarFrases(codigo, ...partes);
 }
 
 /**
@@ -97,8 +120,8 @@ function cargar(indice: number, codigo: string): Promise<void> | null {
     return null;
   }
   const carga = Promise.all(cargas).then((partes) => {
-    // Un solo `sumarFrases` por trozo: cada llamada copia el catálogo entero.
-    sumarFrases(codigo, Object.assign({}, ...partes) as Frases);
+    // Un solo `sumarFrases` por trozo: una revisión, no una por archivo.
+    sumarFrases(codigo, ...(partes as Frases[]));
     listas.add(llave);
   }).finally(() => enCurso.delete(llave));
   enCurso.set(llave, carga);
@@ -119,7 +142,27 @@ export function asegurarRespaldo(): Promise<void> {
   return asegurarLengua("es") ?? Promise.resolve();
 }
 
-definirCargadorDeLengua(asegurarLengua);
+/** La última lengua pedida: un cambio en curso cuando la app se monta también necesita las frases de la app. */
+let pedida: string | null = null;
+
+/**
+ * Las frases de la app (`APP`) de la lengua que se pinta y de la que se esté pidiendo, antes de montar la
+ * app. Desde aquí `APP` es una fuente más: cambiar de lengua la trae junto al arranque (`asegurarLengua`).
+ * Si el trozo no llega, la app monta igual: sin él se verían claves, y sin montar no se vería nada.
+ */
+export function loadAppPhrases(): Promise<void> {
+  if (!fuentes.includes(APP)) fuentes.push(APP);
+  const cargas = [...new Set([lengua(), pedida ?? lengua()])].map(asegurarLengua).filter((p): p is Promise<void> => p !== null);
+  return Promise.all(cargas).then(
+    () => undefined,
+    (error) => console.warn("[lenguas] no llegaron las frases de la app", error),
+  );
+}
+
+definirCargadorDeLengua((codigo) => {
+  pedida = codigo;
+  return asegurarLengua(codigo);
+});
 // El motor resolvió su lengua antes de que hubiera catálogos (cae a `es`): ahora se resuelve la que
 // toca —lo último pintado, o la del sistema— y se espera su trozo antes de dejar evaluar a quien importa esto.
 await refreshLanguage();

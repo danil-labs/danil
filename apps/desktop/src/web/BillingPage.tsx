@@ -1,5 +1,6 @@
 import "../../../../packages/ui/src/locales/onboardingPhrases";
 import "../../../../packages/ui/src/locales/settingsPhrases";
+import { loadAppPhrases } from "../../../../packages/ui/src/locales/catalogs";
 import { isOrganizationSelectionRequired } from "@terminus/computers";
 import { createEffect, createResource, createSignal, onCleanup, Show, untrack } from "solid-js";
 import { render } from "solid-js/web";
@@ -37,12 +38,15 @@ function transient(error: unknown) {
 }
 
 export function startBilling(options: WebSessionDeployment, root: HTMLElement) {
-  // El marco de carga de la app (`web.html`) no es de esta página: se quita antes de montar.
-  root.replaceChildren();
-  aplicarLengua();
   seguirElTema();
-  const dispose = render(() => <BillingPage options={options} />, root);
-  window.addEventListener("pagehide", event => { if (!event.persisted) dispose(); });
+  // Pinta frases de ajustes y del alta (`locale-app-<código>`): monta cuando están dentro.
+  void loadAppPhrases().then(() => {
+    // El marco de carga de la app (`web.html`) no es de esta página: se quita antes de montar.
+    root.replaceChildren();
+    aplicarLengua();
+    const dispose = render(() => <BillingPage options={options} />, root);
+    window.addEventListener("pagehide", event => { if (!event.persisted) dispose(); });
+  });
 }
 
 function BillingPage(props: { options: WebSessionDeployment }) {

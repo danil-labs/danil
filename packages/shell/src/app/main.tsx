@@ -1,12 +1,7 @@
 /* @refresh reload */
 // Antes que nada: sin los catálogos dentro, `t()` devuelve la clave. Cada módulo espera con `await`
 // las frases de la lengua activa, así que nada de abajo se evalúa sin ellas.
-import "../../../ui/src/locales/catalogs";
-// Lo que la ventana pinta al montar también pide claves de ajustes (`settings.*`: herramientas,
-// permisos, aviso de versión) y del alta (`onboarding.*`: añadir workspace, bienvenida del plan).
-// `scripts/guards/locales.mjs` comprueba que toda clave perezosa llegue con su módulo.
-import "../../../ui/src/locales/settingsPhrases";
-import "../../../ui/src/locales/onboardingPhrases";
+import { loadAppPhrases } from "../../../ui/src/locales/catalogs";
 import { render } from "solid-js/web";
 import App from "./App";
 import { enchufarProyectos } from "./projectsPorts";
@@ -118,6 +113,8 @@ export function disposeWindow() {
 }
 
 const montar = async () => {
+  // Las frases de ajustes y del alta (`locale-app-<código>`): la app las pinta al montar.
+  await loadAppPhrases();
   const Desk = deskShell ? (await deskShell).default : null;
   if (stopped) {
     markMounted();

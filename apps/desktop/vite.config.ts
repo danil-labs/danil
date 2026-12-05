@@ -56,11 +56,36 @@ function localeChunk(id: string): string | undefined {
   const match = /\/apps\/desktop\/src\/locales\/([^/]+)\/([^/]+)\.json$/.exec(normalizePath(id));
   if (!match || match[2] === "manifiesto") return undefined;
   const [, code, file] = match;
-  // Los de los módulos de frases (`settingsPhrases.ts`…) viajan con su módulo, todas las lenguas juntas.
-  const lazy = file === "web" || file === "danil" || file === "work" || file === "settings" || file.startsWith("settings.")
-    || file.startsWith("onboarding.ai.") || file === "workspaces.consent.free_models" || file === "onboarding" || file === "setup"
+  // Los de los módulos de frases perezosos (`handlerPhrases.ts`…) viajan con su módulo, todas las lenguas juntas.
+  const lazy = file === "danil" || file === "work" || file === "settings.handler"
     || file === "cli" || file.startsWith("chat.notice") || file === "chat.failure" || file === "chat.session_model" || file === "chat.handover.confirm";
-  return lazy ? undefined : `locale-${code}`;
+  if (lazy) return undefined;
+  // Los de la app montada (`APP` en `catalogs.ts`): la puerta de sesión no los espera.
+  const app = file === "settings" || file.startsWith("settings.") || file === "onboarding" || file.startsWith("onboarding.ai.")
+    || file === "setup" || file === "workspaces.consent.free_models";
+  return app ? `locale-app-${code}` : `locale-${code}`;
+}
+
+/**
+ * El trozo de frases de la lengua que se va a pintar, pedido desde el `<head>`: sin esto el navegador
+ * lo descubre cuando `catalogs.ts` evalúa su `await`, una vuelta de red después de `window-session`.
+ * Repite la resolución del arranque (`lib/i18n.ts`: `harness:lengua:ultima`, la preferencia o el
+ * sistema; el código, su forma corta, `en`, `es`) con sus dos trozos —arranque y app— y, si la lengua
+ * no está completa, también los de `es`, como `necesarias` en `catalogs.ts`. Solo con las lenguas
+ * empotradas: un paquete de disco entra después.
+ */
+function localePreload(bundle: Record<string, { type: string; name?: string; fileName: string }>, base: string): string {
+  // Código → los trozos de esa lengua: el del arranque y el de la app (`locale-app-<código>`).
+  const files: Record<string, string[]> = {};
+  for (const chunk of Object.values(bundle)) {
+    const code = chunk.type === "chunk" ? /^locale-(?:app-)?([a-z]+)$/.exec(chunk.name ?? "")?.[1] : undefined;
+    if (code) (files[code] ??= []).push(`${base}${chunk.fileName}`);
+  }
+  if (files.es?.length !== 2) return "";
+  return `<script>(function(){try{var f=${JSON.stringify(files)},s=localStorage,p=s.getItem("harness:lengua:ultima")||s.getItem("harness:lengua")||"sistema";`
+    + `if(p==="sistema")p=navigator.language||"es";var c=f[p]?p:f[p.split("-")[0]]?p.split("-")[0]:f.en?"en":"es";`
+    + `var l=c==="es"||c==="en"?f[c]:f[c].concat(f.es);for(var i=0;i<l.length;i++){var a=document.createElement("link");`
+    + `a.rel="modulepreload";a.crossOrigin="";a.href=l[i];document.head.appendChild(a);}}catch(e){}})();</script>`;
 }
 
 // The same hash the engine announces (`engine-client` `contract()`): a computer with another one needs an update.
@@ -131,7 +156,9 @@ function webBuild(serve: boolean): UserConfig {
         // El teléfono, la facturación y el retorno de OAuth no la activan.
         const preload = [app.fileName, ...app.imports];
         const links = preload.map(file => `<link data-app-preload crossorigin href="${base}${file}">`).join("\n");
-        html.source = html.source.replace("</head>", `${links}\n</head>`);
+        const locale = localePreload(bundle, base);
+        if (!locale) this.error("No se encontraron los trozos locale-es y locale-app-es para precargar la lengua");
+        html.source = html.source.replace("</head>", `${locale}\n${links}\n</head>`);
         html.fileName = "index.html";
       }
       if (!policy) this.error("web.html sin Content-Security-Policy");
