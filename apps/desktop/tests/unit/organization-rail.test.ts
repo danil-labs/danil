@@ -58,6 +58,10 @@ test("tooltip balance shares a context read, rejects the wrong organization and 
   assert.deepEqual(calls, ["one", "two", "one", "one"]);
   cache.clear();
   assert.equal(await cache.read(group, async () => { throw { detail: "session_echo_mismatch" }; }), null);
+  // Un saldo que no llegó no queda guardado hasta el próximo aviso: el siguiente lector vuelve a leer.
+  await Promise.resolve();
+  responseOrg = "a";
+  assert.equal(await cache.read(group, send), 1);
 });
 
 test("attention for the same workspace stays personal and organization priority combines both contexts", async () => {

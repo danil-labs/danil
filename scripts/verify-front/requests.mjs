@@ -78,6 +78,15 @@ const page = await ctx.newPage();
 const counts = Object.fromEntries(Object.keys(RESOURCES).map((k) => [k, new Map()]));
 const seen = [];
 const t0 = Date.now();
+// REQUESTS_STACK=<texto>: cada `fetch` cuya URL lo contiene escribe su pila en la consola (con REQUESTS_CONSOLE=STACK).
+if (process.env.REQUESTS_STACK) await page.addInitScript((needle) => {
+  Error.stackTraceLimit = 40;
+  const fetch = window.fetch;
+  window.fetch = function (input, init) {
+    if (String(input?.url ?? input).includes(needle)) console.log(`STACK ${needle} ${new Error().stack?.split("\n").slice(2, 24).map((l) => l.trim().replace(/https?:\/\/[^/]+\/assets\//, "")).join(" < ")}`);
+    return fetch.call(this, input, init);
+  };
+}, process.env.REQUESTS_STACK);
 // REQUESTS_CONSOLE=<texto>: intercala las líneas de consola que lo contienen (para rastrear quién pide).
 if (process.env.REQUESTS_CONSOLE) page.on("console", (m) => { if (m.text().includes(process.env.REQUESTS_CONSOLE)) seen.push(`+${Date.now() - t0}ms console ${m.text()}`); });
 // El borde es el origen con que se compiló la build: todo `/v1/…` que no sea el servidor local.

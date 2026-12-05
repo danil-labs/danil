@@ -115,7 +115,10 @@ export function availableDanilCredits(value: unknown, organizationId: string): n
   return Number(amount_micro) / 1_000_000;
 }
 
-/** El compositor y los menús comparten la lectura 30 s, sin sondeo; ningún saldo sin eco alimenta un grupo. */
+/**
+ * El compositor, los menús, el tooltip y el aviso del plan comparten la lectura 30 s por contexto, sin sondeo; ningún
+ * saldo sin eco alimenta un grupo. Solo se guarda una respuesta 2xx: un 4xx/5xx o un fallo se vuelve a pedir.
+ */
 export function scopedCreditsRead(transport: ReturnType<typeof edgeTransport>, now: () => number = Date.now, orgOf?: (context: string) => string | null) {
   const reads = new Map<string, { promise: Promise<GroupReply>; until: number }>();
   return {
@@ -129,7 +132,8 @@ export function scopedCreditsRead(transport: ReturnType<typeof edgeTransport>, n
         return { status: response.status, body: await response.json() };
       })();
       reads.set(context, { promise: pending, until: now() + 30_000 });
-      void pending.catch(() => { if (reads.get(context)?.promise === pending) reads.delete(context); });
+      const forget = () => { if (reads.get(context)?.promise === pending) reads.delete(context); };
+      void pending.then((reply) => { if (reply.status < 200 || reply.status >= 300) forget(); }, forget);
       return pending;
     },
   };

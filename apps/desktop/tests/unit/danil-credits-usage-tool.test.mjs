@@ -200,3 +200,26 @@ test("un saldo no disponible no queda pegado 30 s: se reintenta al reabrir tras 
     d3();
   });
 });
+
+test("a session change reads the balance once: clearing the slot does not rerun the reading effect", async () => {
+  await withDom(async ({ setCapabilities, mountCredits }, root) => {
+    let calls = 0;
+    let changed = null;
+    setCapabilities({
+      danilCredits: {
+        scope: () => "ctx-once",
+        clearCache: () => {},
+        subscribe: (clear) => { changed = clear; return () => { changed = null; }; },
+        readBalance: async () => { calls += 1; return 10 + calls; },
+      },
+    });
+    const dispose = mountCredits(root);
+    await TICK();
+    assert.equal(calls, 1, "one read on mount");
+    changed();
+    await TICK();
+    assert.equal(calls, 2, "one forced read per session change, none from the effect");
+    assert.equal(root.querySelector('[role="status"]')?.textContent?.trim(), "12 créditos");
+    dispose();
+  });
+});
