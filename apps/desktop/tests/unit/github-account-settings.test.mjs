@@ -53,13 +53,13 @@ const github = (connected = null, source = undefined) => ({
 });
 const INSTALL_URL = "https://github.com/apps/danil-app/installations/new?state=s";
 /** `GET /v1/credentials/github` tal cual lo devuelve el motor: plano. */
-const account = (install_url = INSTALL_URL, status = "active") => ({ connected: true, status, login: "nosoypoot", avatar: null, version: 2, install_url });
+const account = (install_url = INSTALL_URL, status = "active") => ({ connected: true, status, login: "nosoypoot", avatar: "https://avatars.githubusercontent.com/u/42", avatar_data_url: LOGO, version: 2, install_url });
 const none = (install_url = INSTALL_URL) => ({ connected: false, status: null, login: null, avatar: null, version: null, install_url });
 /** Un PNG de 1×1 ya como `data:`: lo único que la política de la ventana deja pintar. */
 const LOGO = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=";
 const INSTALLS = {
   installations: [
-    { key: "danil-labs", installation_id: 7, account: { login: "danil-labs", type: "Organization", avatar: LOGO }, repository_selection: "all", html_url: "https://github.com/organizations/danil-labs/settings/installations/7" },
+    { key: "danil-labs", installation_id: 7, account: { login: "danil-labs", type: "Organization", avatar: "https://avatars.githubusercontent.com/u/7", avatar_data_url: LOGO }, repository_selection: "all", html_url: "https://github.com/organizations/danil-labs/settings/installations/7" },
     { key: "nosoypoot", installation_id: 8, account: { login: "nosoypoot", type: "User" }, repository_selection: "selected", html_url: "https://github.com/settings/installations/8" },
     { key: "raelay", installation_id: 9, account: { login: "raelay", type: "Organization", avatar: "https://avatars.githubusercontent.com/u/9" }, repository_selection: "selected" },
   ],
@@ -137,7 +137,8 @@ test("with a Danil session the card reflects where the App is installed, with no
   assert.ok(row(w, "danil-labs")?.textContent.includes("Todos los repositorios"));
   assert.ok(row(w, "nosoypoot")?.textContent.includes("Algunos repositorios"));
   assert.ok(row(w, "raelay")?.textContent.includes("Algunos repositorios"));
-  assert.equal(row(w, "danil-labs").querySelector("img[data-git-avatar]")?.getAttribute("src"), LOGO, "a data: logo is painted");
+  assert.equal(row(w, "danil-labs").querySelector("img[data-git-avatar]")?.getAttribute("src"), LOGO, "credentials' data: logo is painted");
+  assert.equal(card(w).querySelector('[data-github-login="nosoypoot"] img[data-git-avatar]')?.getAttribute("src"), LOGO, "the user's GitHub photo is painted");
   assert.equal(row(w, "raelay").querySelector("img"), null, "a remote logo stays as the initial (the window policy blocks remote images)");
   assert.equal(text(w).includes("Herramientas para agentes"), false, "gh installs by itself; no agent tools dropdown");
   assert.equal(text(w).includes("Vale en todas tus máquinas"), false);

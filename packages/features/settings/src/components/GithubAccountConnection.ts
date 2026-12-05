@@ -181,7 +181,7 @@ export function createConexionDeGithub(props: Parameters<typeof GithubAccount>[0
       await githubAccountDisconnect({ scope: props.scope });
       if (disposed) return;
       setInstalls(null);
-      applyStatus({ connected: false, status: null, login: null, avatar: null, version: null, install_url: installUrl() });
+      applyStatus({ connected: false, status: null, login: null, avatar: null, avatar_data: null, version: null, install_url: installUrl() });
     } catch (e) {
       fail(e);
     } finally {

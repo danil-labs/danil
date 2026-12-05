@@ -125,7 +125,7 @@ export default function GithubAccount(props: {
             <SettingsRow
               class={cn(reauthorize() && "opacity-60")}
               data-github-login={c().login ?? ""}
-              lead={<GitAvatar name={c().login ?? "?"} src={c().avatar} round size={36} />}
+              lead={<GitAvatar name={c().login ?? "?"} src={c().avatar_data ?? c().avatar} round size={36} />}
               label={<span class="truncate font-semibold">@{c().login ?? ""}</span>}
               description={
                 <Show when={adoptNotice()} fallback={t("providers.github.account.account_desc")}>
@@ -168,7 +168,7 @@ export default function GithubAccount(props: {
                         <SettingsRow
                           class={cn("pl-6", reauthorize() && "opacity-60")}
                           data-github-installation={i.key}
-                          lead={<GitAvatar name={i.account.login} src={i.account.avatar} round={i.account.type === "User"} size={28} />}
+                          lead={<GitAvatar name={i.account.login} src={i.account.avatar_data ?? i.account.avatar} round={i.account.type === "User"} size={28} />}
                           label={i.account.login}
                           description={scopeOf(i)}
                         >
