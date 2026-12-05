@@ -1,5 +1,6 @@
 
 import { lista } from "../../../../ui/src/lib/format";
+import { afterIdle } from "../../../../ui/src/lib/idle";
 import { t } from "../../../../ui/src/lib/i18n";
 import { type Source } from "../../../../ui/src/lib/model";
 import { type Frase } from "../../../../ui/src/lib/prose.ts";
@@ -316,26 +317,24 @@ export function createAttachments(deps: AttachmentsDeps) {
         // Con las carpetas de la caché, sus tareas se leen a la vez que la lista de carpetas.
         const primeras = desdeCache ? refreshSessions(grupos()) : null;
         try {
-          // A la vez, no una detrás de otra: no dependen entre sí, y
-          // encadenadas sumaban sus latencias en el arranque. `list_sources`
-          // esperaba a que volviera `list_projects` para preguntar algo que
-          // no usa su respuesta.
+          // Las carpetas primero; las fuentes (el material para adjuntar) no las pinta el arranque: salen en
+          // reposo (7b.5) y no retienen ni la lista de carpetas ni la lectura de tareas.
           // Las fuentes que no llegan (su máquina apagada, sin copia) dejan las de antes y no tumban las carpetas.
-          const [, fuentes] = await Promise.all([
-            projectCatalog.refresh().then((rows) => {
-              if (generation === workspaceContext.generation()) setCatalogReady(true);
-              return rows;
-            }),
-            callEngine<Source[]>("list_sources").catch(() => null),
-          ]);
-          if (generation !== workspaceContext.generation()) return;
-
-          if (workspaceContext.currentMaterial(transition)) {
+          void afterIdle().then(() => {
+            if (generation !== workspaceContext.generation()) return null;
+            return callEngine<Source[]>("list_sources").catch(() => null);
+          }).then((fuentes) => {
+            if (generation !== workspaceContext.generation() || !workspaceContext.currentMaterial(transition)) return;
             if (fuentes) {
               setSources(fuentes);
               confirmContext(transition, activo?.context_root ?? null, fuentes);
             } else if (!isNoMachines()) setMaterialError(t("projects.context.unavailable"));
-          }
+          });
+          await projectCatalog.refresh().then((rows) => {
+            if (generation === workspaceContext.generation()) setCatalogReady(true);
+            return rows;
+          });
+          if (generation !== workspaceContext.generation()) return;
         } catch (e) {
           if (generation !== workspaceContext.generation() || !workspaceContext.currentMaterial(transition)) return;
           // Una máquina dormida no es un fallo, pero el arranque sigue: sin salir

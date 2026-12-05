@@ -86,6 +86,8 @@ export function startWindow(options: WebSessionDeployment, root: HTMLElement) {
     let waitingForVisible = false;
     let lastPoll = 0;
     let lastCapsAt = 0;
+    /** El catálogo del riel pedido en `load`: la primera vuelta tras montar lo reutiliza en vez de pedirlo otra vez. */
+    let bootRail: Promise<void> | null = null;
     const home = new URL(import.meta.env.BASE_URL, window.location.origin).href;
     const returnSearch = new URLSearchParams(window.location.search);
     let harnessWorkspace = parseWorkspaceAddLink(returnSearch);
@@ -182,7 +184,9 @@ export function startWindow(options: WebSessionDeployment, root: HTMLElement) {
           setCaps(await readCapabilities(plain));
           lastCapsAt = Date.now();
         }
-        if (!gone()) [ready] = await Promise.all([windowApp?.refresh() ?? false, rail.refresh()]);
+        const railRead = bootRail ?? rail.refresh();
+        bootRail = null;
+        if (!gone()) [ready] = await Promise.all([windowApp?.refresh() ?? false, railRead]);
       } catch (cause) { wait = retryWait(cause, wait); }
       finally { later(ready ? POLL_MS : wait); }
     }
@@ -203,11 +207,21 @@ export function startWindow(options: WebSessionDeployment, root: HTMLElement) {
       lastPoll = Date.now();
       setError('');
       try {
-        const [status, capabilities] = await Promise.all([sessions.handle('danil_session_status') as Promise<WebSessionStatus>, readCapabilities(plain).then((read) => { lastCapsAt = Date.now(); return read; }).catch(() => caps())]);
+        // Arranque progresivo (7b.1/7b.2): estado y capacidades salen a la vez; con la sesión confirmada, `me` del contexto
+        // y el catálogo del riel salen en cuanto llega el estado, sin esperar a las capacidades. Antes de confirmar la
+        // sesión no sale nada más (una cookie muerta no paga el catálogo). El catálogo no bloquea el montaje.
+        const statusP = sessions.handle('danil_session_status') as Promise<WebSessionStatus>;
+        const capsP = readCapabilities(plain).then((read) => { lastCapsAt = Date.now(); return read; }).catch(() => caps());
+        const meP = statusP.then(status => {
+          if (status.state !== 'connected' || !status.sessions.length || gone()) return null;
+          bootRail = rail.refresh();
+          return person(status);
+        });
+        const [status, capabilities, profile] = await Promise.all([statusP, capsP, meP]);
         if (gone() || status.state !== 'connected') return;
         setCaps(capabilities);
-        if (!status.sessions.length) throw new PlatformSessionError(503, null);
-        mount(await person(status));
+        if (!status.sessions.length || !profile) throw new PlatformSessionError(503, null);
+        mount(profile);
       } catch (cause) {
         if (gone()) return;
         const status = cause instanceof PlatformSessionError ? cause.status : (cause as { status?: number } | null)?.status ?? 0;

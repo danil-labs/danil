@@ -32,7 +32,8 @@ test("tras el cambio de cuenta por cupo, la franja lee el consumo de la cuenta n
     },
     service_poll: { cursor: 0, gap: false, replay: false, runtime: "test-service", reset: false },
   });
-  await sleep(500);
+  // Arranque progresivo (7b.5): la franja pinta su foto guardada y lee las cuentas pasados 2 s y en reposo.
+  await sleep(3_000);
   assert.ok(leidas.includes(AGOTADA.id), `la franja no leyó la cuenta activa al abrir; leyó ${JSON.stringify(leidas)}`);
 
   activa = CON_CUPO.id;

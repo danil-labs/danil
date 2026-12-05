@@ -21,7 +21,8 @@ import AvisoDeMaterial from "../shell/MaterialNotice";
 import TaskNotifier from "../shell/TaskNotifier";
 import AvisoDeVersion from "../shell/VersionNotice";
 import { AnadirCarpeta, CarrySheet, DeleteTaskDialog, HandoverDialog, Integraciones, onceTrue, Settings, WelcomeTour } from "./lazy-screens";
-import { Show, Suspense, batch, type Accessor, type JSX, type Setter } from "solid-js";
+import { Show, Suspense, batch, createSignal, type Accessor, type JSX, type Setter } from "solid-js";
+import { afterIdle } from "../../../ui/src/lib/idle";
 
 
 /** Lo que el bloque usaba del cuerpo de App. */
@@ -89,6 +90,9 @@ export type PrincipalDeps = {
 export function createPrincipal(deps: PrincipalDeps) {
   const { ColumnasDePrincipal, abrirSesion, activityNotice, agentesEnUso, agents, anadiendoCarpeta, archivos, attention, aviso, canOpenMessaging, carryModule, cerrarAjustes, claveAbierta, confirmarTraspaso, connectionError, deleteTarget, deletedTaskMembers, despuesDeTraer, dirtyTaskFiles, draftProjectError, errorVisible, filaDe, hojaDeLlevar, imagenDeVentana, inicioDeCarpeta, mandar, modelosParaAgentes, nuevaSesion, openAgentProfile, openMessagingChannels, openMessagingConnectors, project, projectCatalog, projectReadError, proyectoAbierto, recargarMaterial, retryStartupRead, sessionId, setActivityNotice, setAnadiendoCarpeta, setAviso, setClonEnCurso, setDeleteTarget, setDeletingEditors, setDraftProjectError, setError, setHojaDeLlevar, setInicioDeCarpeta, setProjectReadError, setReadRevision, setStartupReadError, setTraspasoPendiente, settings, startupReadError, traer, traspasoPendiente, veloDeVentana, workspaceActivo } = deps;
   const anadioAlgunaVez = onceTrue(anadiendoCarpeta);
+  // La bienvenida (su trozo y su lectura de identity) no sale con el arranque: espera al reposo tras el primer pintado.
+  const [trasElArranque, setTrasElArranque] = createSignal(false);
+  void afterIdle().then(() => setTrasElArranque(true));
   const Principal = () => (
     // UNA superficie continua, no tres tarjetas flotando: las columnas
     // pegan con el chat y se separan con hairline y divisor arrastrable
@@ -187,8 +191,8 @@ export function createPrincipal(deps: PrincipalDeps) {
           onClose={() => setDeleteTarget(null)} />
       )}</Show>
 
-      {/* Una vez por persona (identity), en web, `/m` y Desk: con un workspace abierto. */}
-      <Show when={workspaceActivo()}>
+      {/* Una vez por persona (identity), en web, `/m` y Desk: con un workspace abierto, tras el primer pintado y en reposo. */}
+      <Show when={workspaceActivo() && trasElArranque()}>
         <Suspense fallback={null}><WelcomeTour /></Suspense>
       </Show>
 

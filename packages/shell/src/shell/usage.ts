@@ -9,6 +9,7 @@ import { machines, machineOf } from "../../../features/machines/src/queries/stor
 import type { Account, AccountList, AccountStatus } from "../../../features/settings/src/queries/accounts-store";
 import { isDanilCreditsModel } from "../../../ui/src/lib/tasks/danil-services.ts";
 import { refreshDanilCreditsBalance } from "../../../features/chat/src/queries/danil-credits-balance";
+import { afterDelayAndIdle } from "../../../ui/src/lib/idle";
 
 // Consumo de las cuentas activas; las lecturas fallidas conservan el último dato marcado como antiguo.
 // El refresco automático debe respetar el caché y evitar cuentas sin consumo disponible.
@@ -42,6 +43,12 @@ export function createUsage(props: {
   // Conectar una cuenta desde Configuración debe invalidar la lista visible.
   reload: () => number;
   workspace: () => string | null;
+  /**
+   * Arranque progresivo (7b.5): la ventana pinta la foto guardada (`harness.layout.rail.usage`) y lee las cuentas
+   * (`list_accounts`, y tras ellas `account_status`) pasado este tiempo desde que se crea y en reposo, no en el
+   * segundo 0. Sin él, se leen ya.
+   */
+  bootDeferMs?: number;
 }) {
   const [accountsByAgent, setAccountsByAgent] = createSignal<AccountsByAgent[]>([]);
   const [accountsLoadedFor, setAccountsLoadedFor] = createSignal<string | null>(null);
@@ -66,6 +73,7 @@ export function createUsage(props: {
     if (moved) setScope((n) => n + 1);
   });
   let accountScope = scope();
+  const bootUntil = Date.now() + (props.bootDeferMs ?? 0);
 
   const accountLabel = (id: string) =>
     props.agents().find((a) => a.id === id)?.label ?? id;
@@ -141,6 +149,10 @@ export function createUsage(props: {
       const workspace = props.workspace();
       const accountOptions = workspace ? { headers: { "x-terminus-workspace": workspace } } : undefined;
       void (async () => {
+        if (Date.now() < bootUntil) {
+          await afterDelayAndIdle(bootUntil - Date.now());
+          if (!alive) return;
+        }
         const rowCount = await Promise.all(
           ids.split(",").map(async (id): Promise<AccountsByAgent | null> => {
             try {
