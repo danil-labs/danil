@@ -5,7 +5,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { BACKGROUND_MAX, SHRINK_STEPS, SHRINK_TARGET, ShrinkError, fitWithin, shrinkLadder, type ShrinkStep } from "../../src/lib/shrink-image.ts";
+import { BACKGROUND_MAX, SHRINK_STEPS, SHRINK_TARGET, ShrinkError, blobToDataUrl, bytesToBase64, fitWithin, shrinkLadder, type ShrinkStep } from "../../src/lib/shrink-image.ts";
 
 const of = (bytes: number) => new Blob([new Uint8Array(bytes)], { type: "image/webp" });
 
@@ -60,4 +60,18 @@ test("el lado largo baja hasta el paso sin deformar ni agrandar", () => {
   assert.deepEqual(fitWithin(4000, 3000, 2560), { width: 2560, height: 1920 });
   assert.deepEqual(fitWithin(3000, 6000, 1920), { width: 960, height: 1920 });
   assert.deepEqual(fitWithin(800, 600, 2560), { width: 800, height: 600 });
+});
+
+test("bytesToBase64 coincide con el base64 estándar en los bordes de trozo y con un fondo de 525 KB", () => {
+  for (const n of [0, 1, 2, 3, 0x1fff, 0x2000, 0x2001, 525_000]) {
+    const bytes = Uint8Array.from({ length: n }, (_, i) => (i * 131 + 7) & 0xff);
+    assert.equal(bytesToBase64(bytes), Buffer.from(bytes).toString("base64"), `${n} bytes`);
+  }
+});
+
+test("blobToDataUrl escribe el tipo pedido delante del base64", async () => {
+  const bytes = Uint8Array.from({ length: 20_000 }, (_, i) => i & 0xff);
+  const base64 = Buffer.from(bytes).toString("base64");
+  assert.equal(await blobToDataUrl(new Blob([bytes], { type: "image/webp" })), `data:image/webp;base64,${base64}`);
+  assert.equal(await blobToDataUrl(new Blob([bytes]), "image/png"), `data:image/png;base64,${base64}`);
 });
