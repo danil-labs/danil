@@ -82,6 +82,8 @@ export function mountWindow(base: Base, mounted: Mounted) {
           },
           renewInChannel: () => base.permits("machines.session.renew"),
           onUnauthorized: () => void refresh(),
+          // P1-1: con la pestaña oculta el reintento del ticket espera el techo del backoff.
+          isHidden: () => typeof document !== "undefined" && document.visibilityState === "hidden",
         });
         const link = relayLink(relay, () => relay.state() === "unknown" ? machineToComputer(listed.get(memberKey(info.id, info.context))!).state : relay.state());
         return { ...link, call: webMachineCall(link, fleet, info.id, info.context) };
