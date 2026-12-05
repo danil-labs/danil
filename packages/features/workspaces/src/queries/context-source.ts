@@ -231,16 +231,14 @@ export function createContextSource(deps: Deps) {
           // Un perfil que no se pudo leer deja la caja con lo de la sesión.
         }
       }
-  // Y con cuánta vigilancia corrió: una tarea escrita antes de que esto
-  // existiera no lo dice, y ahí se deja vacío. El efecto de arriba lo baja al
-  // que el agente sostenga, lo mismo que hace el backend con lo que nadie
-  // eligió (`agents::Permisos::resolver`).
-      composer.runtimeFact({ kind: "mode", value: s.permission_mode ?? "" });
       // Lo que esta tarea ya lee. No son pendientes: están guardados en ella.
       drafts.replaceAttached(s.sources ?? []);
       drafts.restoreSession(id, s.excluded_sources ?? []);
       // Y encima, lo que se eligió en su caja sin llegar a mandar nada.
       restoreSessionConfiguration(s);
+      // El modo, al final y del motor: el que aplica su próximo turno y quién lo
+      // limita. Ni el borrador ni el modo del workspace lo pisan.
+      composer.taskMode(s);
     } catch (e) {
       if (!current()) return;
       try {
@@ -248,9 +246,10 @@ export function createContextSource(deps: Deps) {
           project: proyecto, id, history_request: { version: 1, kind: "state" },
         }, deLaTarea(id));
         if (!current()) return;
-        composer.resumeTask({ provider: canonicalAgentId(state.provider, modeloDeSubtarea(state)), model: modeloDeSubtarea(state) ?? "", effort: state.effort ?? "", mode: state.permission_mode ?? "" });
+        composer.resumeTask({ provider: canonicalAgentId(state.provider, modeloDeSubtarea(state)), model: modeloDeSubtarea(state) ?? "", effort: state.effort ?? "" });
         drafts.replaceAttached(state.sources ?? []);
         restoreSessionConfiguration(state);
+        composer.taskMode(state);
         void refreshFolder(proyecto, id);
       } catch { /* Sin estado autoritativo se conserva el error de la lectura original. */ }
       if (!current()) return;

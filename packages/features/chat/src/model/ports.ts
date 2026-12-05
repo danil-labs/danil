@@ -29,6 +29,9 @@ export type ComposerPort = {
   runtimeFact: (fact: { kind: "model" | "effort" | "mode"; value: string }) => void;
   selectModel: (choice: OpcionDeModelo) => string;
   snapshot: () => DraftConfiguration;
+  /** El modo de la tarea abierta según su motor (`load_session`), con su límite. */
+  taskMode: (state: { permission_mode?: string | null; effective_permission_mode?: string | null; permission_mode_limit?: { source: string; mode: string } | null }) => void;
+  modoLimite: Accessor<{ source: string; mode: string } | null>;
   unavailable: () => void;
 };
 

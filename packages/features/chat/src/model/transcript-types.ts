@@ -175,6 +175,10 @@ export type Session = {
   effort: string | null;
   /** Cuánto se aprobó a mano. `null` en las tareas anteriores a este control. */
   permission_mode?: string | null;
+  /** El modo que aplica el próximo turno según el motor (`load_session`). */
+  effective_permission_mode?: string | null;
+  /** Quién lo deja por debajo del elegido, o nada. */
+  permission_mode_limit?: { source: string; mode: string } | null;
   /** Ver `SessionRow.subagent`. */
   subagent?: string | null;
   parent?: string | null;
