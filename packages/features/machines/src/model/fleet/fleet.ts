@@ -242,7 +242,7 @@ export class Fleet {
     const member = this.member(machine, context);
     if (!member) return;
     // La cuenta la vuelve a ver en línea (solo al pasar a `online`): la sesión detenida por desconexión pide otro ticket.
-    if (state === "online" && member.hint !== "online" && member.link.blocked?.() === "machine_unreachable") member.link.retry?.();
+    if (state === "online" && member.hint !== "online" && member.link.blocked?.() === "machine_unreachable") member.link.retry?.(undefined, { preserveBackoff: true });
     if (member.hint === state) return;
     const before = this.power(machine, context);
     member.hint = state;

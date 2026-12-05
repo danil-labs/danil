@@ -41,12 +41,14 @@
  * - **Si la traducción dice lo que dice el original.** Eso no lo comprueba un
  *   guarda. Lo comprueba quien habla la lengua.
  */
-import { readFileSync, readdirSync, } from "node:fs";
-import { join, dirname, relative, basename } from "node:path";
+import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
+import { join, dirname, relative, basename, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const RAIZ = join(dirname(fileURLToPath(import.meta.url)), "../..");
 const FUENTE = join(RAIZ, "src");
+/** El front vive en `packages/` desde la modularización: sin leerlo, casi todas las claves parecerían huérfanas. */
+const PAQUETES = join(RAIZ, "../../packages");
 const LENGUAS = join(RAIZ, "src/locales");
 /** Las claves que manda el motor: su código no vive en este repositorio. */
 const ENGINE_KEYS = join(RAIZ, "src-tauri/crates/engine-protocol/phrase-keys.json");
@@ -62,12 +64,15 @@ const SEMVER =
 
 function tsx(dir, salida = []) {
   for (const e of readdirSync(dir, { withFileTypes: true })) {
+    if (e.name === "node_modules" || e.name === "test" || e.name === "dist") continue;
     const p = join(dir, e.name);
     if (e.isDirectory()) tsx(p, salida);
-    else if (/\.tsx?$/.test(e.name)) salida.push(p);
+    else if (/\.tsx?$/.test(e.name) && !/\.d\.ts$/.test(e.name)) salida.push(p);
   }
   return salida;
 }
+/** El código del front: la app y los paquetes que monta. */
+const CODIGO = [...tsx(FUENTE), ...tsx(PAQUETES)];
 
 /** Quita comentarios: una clave citada en una cabecera de módulo no es un uso. */
 const sinComentarios = (s) =>
@@ -79,7 +84,7 @@ const usos = new Map();
 /** Prefijos de claves compuestas: `t(\`setup.row.${x}\`)` → `setup.row.` */
 const dinamicas = new Set();
 
-for (const archivo of tsx(FUENTE)) {
+for (const archivo of CODIGO) {
   if (archivo.startsWith(LENGUAS)) continue;
   const crudo = readFileSync(archivo, "utf8");
   const limpio = sinComentarios(crudo);
@@ -310,7 +315,103 @@ function noComprueba() {
   );
 }
 
-const hay = faltantes.length || huerfanas.length || descuadres.length || problemas.length;
+// ── 5 · Claves de un catálogo perezoso que su módulo no carga ───────────────
+/**
+ * Las frases entran por lengua y por trozo (`ui/src/locales/catalogs.ts`): el
+ * arranque trae las suyas y cada módulo de frases perezoso (`settingsPhrases.ts`,
+ * `onboardingPhrases.ts`, `phrases.ts`…) las de sus archivos, con un `await` que
+ * espera la lengua activa. **Una clave de esos archivos pedida por un módulo que
+ * no alcanza su módulo de frases por imports estáticos pinta la clave misma** —
+ * o, peor, la frase solo si otra pantalla lo cargó antes—, sin error en ningún
+ * sitio. Los grupos salen de los propios globs, no de una lista escrita aquí.
+ */
+const UI_LOCALES = join(PAQUETES, "ui/src/locales");
+const modulosDeFrases = [
+  join(PAQUETES, "ui/src/phrases.ts"),
+  ...readdirSync(UI_LOCALES).filter((n) => /Phrases\.ts$/.test(n)).map((n) => join(UI_LOCALES, n)),
+];
+const comoRegex = (glob) => new RegExp(`^${basename(glob).replace(/[.+^${}()|[\]\\]/g, "\\$&").replace(/\*/g, "[^/]*")}$`);
+/** archivo de catálogo (`settings.json`) → módulo que lo carga */
+const grupoDe = new Map();
+for (const modulo of modulosDeFrases) {
+  // Sin `sinComentarios`: `locales/*/x.json` tiene la forma de un comentario de bloque.
+  const globs = [...readFileSync(modulo, "utf8").matchAll(/"([^"]*locales\/\*\/[^"]+\.json)"/g)].map((m) => m[1]);
+  const si = globs.filter((g) => !g.startsWith("!")).map(comoRegex);
+  const no = globs.filter((g) => g.startsWith("!")).map((g) => comoRegex(g.slice(1)));
+  for (const nombre of readdirSync(join(LENGUAS, BASE))) {
+    if (si.some((r) => r.test(nombre)) && !no.some((r) => r.test(nombre))) grupoDe.set(nombre, modulo);
+  }
+}
+/** Los imports estáticos de un archivo, ya resueltos a archivos del repo. */
+const importsDe = new Map();
+function resolverImport(desde, especificador) {
+  if (!especificador.startsWith(".")) return null;
+  const base = resolve(dirname(desde), especificador);
+  for (const candidato of [base, `${base}.ts`, `${base}.tsx`, join(base, "index.ts"), join(base, "index.tsx")]) {
+    if (existsSync(candidato) && statSync(candidato).isFile()) return candidato;
+  }
+  return null;
+}
+function estaticos(archivo) {
+  if (!importsDe.has(archivo)) {
+    const texto = sinComentarios(readFileSync(archivo, "utf8"));
+    const salida = [];
+    for (const m of texto.matchAll(/(?:^|[;\n])\s*(?:import|export)\s+(?:type\s+)?(?:[^"'`;]*?\s+from\s+)?["']([^"']+)["']/g)) {
+      if (/^\s*(?:import|export)\s+type\s/.test(m[0].replace(/^[;\n]/, ""))) continue;
+      const destino = resolverImport(archivo, m[1]);
+      if (destino) salida.push(destino);
+    }
+    importsDe.set(archivo, salida);
+  }
+  return importsDe.get(archivo);
+}
+const alcanzaCache = new Map();
+function alcanza(archivo) {
+  if (!alcanzaCache.has(archivo)) {
+    const vistos = new Set([archivo]);
+    const pila = [archivo];
+    while (pila.length) for (const siguiente of estaticos(pila.pop())) if (!vistos.has(siguiente)) { vistos.add(siguiente); pila.push(siguiente); }
+    alcanzaCache.set(archivo, vistos);
+  }
+  return alcanzaCache.get(archivo);
+}
+/**
+ * Cada trozo empieza en una entrada —la de la ventana o un `import()`— y evalúa entera su
+ * clausura estática antes de pintar (los módulos de frases esperan su lengua con `await`).
+ * Un módulo que pide una clave perezosa está a salvo si **toda** entrada que lo trae trae
+ * también el módulo de frases de esa clave.
+ */
+const ENTRADAS = new Set([join(PAQUETES, "shell/src/app/main.tsx"), join(FUENTE, "web/main.tsx")]);
+for (const archivo of CODIGO) {
+  for (const m of sinComentarios(readFileSync(archivo, "utf8")).matchAll(/\bimport\(\s*["']([^"']+)["']\s*\)/g)) {
+    const destino = resolverImport(archivo, m[1]);
+    if (destino) ENTRADAS.add(destino);
+  }
+}
+/** archivo → entradas cuya clausura lo trae */
+const entradasDe = new Map();
+for (const entrada of ENTRADAS) for (const archivo of alcanza(entrada)) {
+  if (!entradasDe.has(archivo)) entradasDe.set(archivo, []);
+  entradasDe.get(archivo).push(entrada);
+}
+// `web.json` solo lo pintan las pantallas de la entrada web, que lo carga antes que la app
+// (`window-session` → `app/main`): ese orden entre trozos no se ve desde aquí.
+const WEB = join(PAQUETES, "ui/src/phrases.ts");
+const sinCargar = [];
+for (const [clave, sitios] of usos) {
+  const definida = base.frases.get(clave);
+  if (!definida) continue;
+  const modulo = grupoDe.get(basename(definida.archivo));
+  if (!modulo || modulo === WEB) continue;
+  for (const { archivo, linea } of sitios) {
+    if (!/\.tsx?$/.test(archivo)) continue;
+    const absoluto = join(RAIZ, archivo);
+    const faltan = (entradasDe.get(absoluto) ?? [absoluto]).filter((entrada) => !alcanza(entrada).has(modulo));
+    if (faltan.length) sinCargar.push({ clave, archivo, linea, modulo: relative(RAIZ, modulo), catalogo: basename(definida.archivo), entrada: relative(RAIZ, faltan[0]) });
+  }
+}
+
+const hay = faltantes.length || huerfanas.length || descuadres.length || problemas.length || sinCargar.length;
 if (!hay) {
   const cuenta = [...catalogos]
     .map(([c, { frases }]) => `${c}: ${frases.size}`)
@@ -352,6 +453,15 @@ if (descuadres.length) {
 if (problemas.length) {
   console.error(`\n${problemas.length} problema(s) de catálogo:\n`);
   for (const p of problemas) console.error(`  ${p}`);
+}
+
+if (sinCargar.length) {
+  console.error(`\n${sinCargar.length} clave(s) de un catálogo perezoso pedidas por un módulo que no lo carga:\n`);
+  for (const f of sinCargar) console.error(`  ${f.clave} (${f.catalogo} → ${f.modulo})\n    ${f.archivo}:${f.linea}, desde ${f.entrada}`);
+  console.error(
+    "\n  Sus frases solo entran con ese módulo: sin importarlo, se pinta la clave\n" +
+      "  —o la frase solo si otra pantalla lo cargó antes—. Impórtalo donde se pide.",
+  );
 }
 
 noComprueba();

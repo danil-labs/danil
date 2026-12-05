@@ -14,7 +14,7 @@ import type { createAttachmentsMount } from "./attachments-mount.ts";
 import type { createAttachments } from "./attachments.ts";
 import type { createResyncCommands } from "./resync-commands.ts";
 import type { createSendGates } from "./send-gates.ts";
-import { createCooldown, eventDrivenTurns, RETURN_COOLDOWN_MS, tabVisible } from "./resync-policy.ts";
+import { coalesce, createCooldown, eventDrivenTurns, RETURN_COOLDOWN_MS, tabVisible } from "./resync-policy.ts";
 import type { createThreadStream } from "./thread-stream.ts";
 
 
@@ -195,7 +195,10 @@ export function createResync(deps: ResyncDeps) {
     const puedeVolver = createCooldown(RETURN_COOLDOWN_MS);
     const puedeRefrescarAgentes = createCooldown(RETURN_COOLDOWN_MS);
     const alVolver = () => { if (puedeVolver()) void reconcileActiveTurns(); };
-    const resync = () => { reconcileSoon(); void recargarMaterial(); };
+    // Una ráfaga de `harness:service-resync` (hueco, reinicio, rebote del relé) relee el material una vez y,
+    // si llegó otra durante la lectura, una más al terminar: no una por aviso.
+    const releerMaterial = coalesce(recargarMaterial);
+    const resync = () => { reconcileSoon(); void releerMaterial(); };
     const refrescarAgentes = () => {
       if (!puedeRefrescarAgentes()) return;
       // Al volver a la ventana (o a la pestaña) se releen los agentes: pueden

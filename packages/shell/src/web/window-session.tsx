@@ -32,10 +32,11 @@ import { platformFetch, setEdgeContext } from '../../../platform-client/src/clie
 import { freeModelScope } from '../../../session/src/free-model-policy';
 import { isWorkosOrganizationId, readLastLoginOrg, readLastWorkspace, requestedWorkspaceFromSearch, writeLastLoginOrg } from '../../../session/src/last-workspace';
 import { webRailCatalog } from '../../../session/src/web-rail-catalog';
-import { type WebSessionStatus, webSessionCommands } from '../../../session/src/web-session-contexts';
+import { mutatesSessionReads, type WebSessionStatus, webSessionCommands } from '../../../session/src/web-session-contexts';
 import { windowActiveContext } from '../../../session/src/window-active-context';
 import { organizationMachine, windowBilling } from '../../../session/src/window-billing';
-import { sessionRailState } from '../shell';
+import { invalidateWorkspaceLogo } from '../shell/logo-src';
+import { sessionRailState } from '../shell/session-groups';
 
 declare const __DANIL_WEB_RELAY_ORIGINS__: string[];
 const FIRST_RETRY_MS = 1000;
@@ -85,6 +86,8 @@ export function startWindow(options: WebSessionDeployment, root: HTMLElement) {
     let waitingForVisible = false;
     let lastPoll = 0;
     let lastCapsAt = 0;
+    /** El catálogo del riel pedido en `load`: la primera vuelta tras montar lo reutiliza en vez de pedirlo otra vez. */
+    let bootRail: Promise<void> | null = null;
     const home = new URL(import.meta.env.BASE_URL, window.location.origin).href;
     const returnSearch = new URLSearchParams(window.location.search);
     let harnessWorkspace = parseWorkspaceAddLink(returnSearch);
@@ -116,8 +119,7 @@ export function startWindow(options: WebSessionDeployment, root: HTMLElement) {
     };
     /** Una escritura de identity o workspaces cambia el conjunto, el catálogo o la persona: las lecturas compartidas se olvidan. */
     const invalidating = (send: typeof raw.mutation): typeof raw.mutation => (path, init) => {
-      if (!/^\/?(identity|workspaces)(\/|\?|$)/.test(path)) return send(path, init);
-      sessions.invalidate();
+      if (!mutatesSessionReads(path)) return send(path, init);
       return send(path, init).finally(sessions.invalidate);
     };
     const plain = { call: guarded(raw.call), mutation: guarded(invalidating(raw.mutation)) };
@@ -157,7 +159,11 @@ export function startWindow(options: WebSessionDeployment, root: HTMLElement) {
     }
     function arm(delay: number) {
       clearTimeout(timer);
-      timer = setTimeout(() => void (mounted ? refresh() : load()), delay);
+      timer = setTimeout(() => {
+        // Armado con la pestaña visible, puede vencer ya oculta: no pide y espera a que vuelva.
+        if (mounted && document.visibilityState === 'hidden') { waitingForVisible = true; return; }
+        void (mounted ? refresh() : load());
+      }, delay);
     }
     function later(delay = wait) {
       clearTimeout(timer);
@@ -182,7 +188,9 @@ export function startWindow(options: WebSessionDeployment, root: HTMLElement) {
           setCaps(await readCapabilities(plain));
           lastCapsAt = Date.now();
         }
-        if (!gone()) [ready] = await Promise.all([windowApp?.refresh() ?? false, rail.refresh()]);
+        const railRead = bootRail ?? rail.refresh();
+        bootRail = null;
+        if (!gone()) [ready] = await Promise.all([windowApp?.refresh() ?? false, railRead]);
       } catch (cause) { wait = retryWait(cause, wait); }
       finally { later(ready ? POLL_MS : wait); }
     }
@@ -203,11 +211,21 @@ export function startWindow(options: WebSessionDeployment, root: HTMLElement) {
       lastPoll = Date.now();
       setError('');
       try {
-        const [status, capabilities] = await Promise.all([sessions.handle('danil_session_status') as Promise<WebSessionStatus>, readCapabilities(plain).then((read) => { lastCapsAt = Date.now(); return read; }).catch(() => caps())]);
+        // Arranque progresivo (7b.1/7b.2): estado y capacidades salen a la vez; con la sesión confirmada, `me` del contexto
+        // y el catálogo del riel salen en cuanto llega el estado, sin esperar a las capacidades. Antes de confirmar la
+        // sesión no sale nada más (una cookie muerta no paga el catálogo). El catálogo no bloquea el montaje.
+        const statusP = sessions.handle('danil_session_status') as Promise<WebSessionStatus>;
+        const capsP = readCapabilities(plain).then((read) => { lastCapsAt = Date.now(); return read; }).catch(() => caps());
+        const meP = statusP.then(status => {
+          if (status.state !== 'connected' || !status.sessions.length || gone()) return null;
+          bootRail = rail.refresh();
+          return person(status);
+        });
+        const [status, capabilities, profile] = await Promise.all([statusP, capsP, meP]);
         if (gone() || status.state !== 'connected') return;
         setCaps(capabilities);
-        if (!status.sessions.length) throw new PlatformSessionError(503, null);
-        mount(await person(status));
+        if (!status.sessions.length || !profile) throw new PlatformSessionError(503, null);
+        mount(profile);
       } catch (cause) {
         if (gone()) return;
         const status = cause instanceof PlatformSessionError ? cause.status : (cause as { status?: number } | null)?.status ?? 0;
@@ -264,9 +282,16 @@ export function startWindow(options: WebSessionDeployment, root: HTMLElement) {
         const group = active.of(id)();
         const listed = group ? await machines(group.context).list(signal) : null;
         return listed?.kind === 'ok' ? organizationMachine(id, listed.value) : null;
-      }, active.billingFor(plain, profile.id));
+      }, active.billingFor(plain, profile.id), () => active.current()?.org ?? null);
       const current = async () => { const group = active.current(); return group ? { context: group.context, org: group.org, name: group.name, plan: group.plan, role: group.role, personal: group.personal } : null; };
-      windowApp = mountWindow({ sessions, rail, contextMachines: machines, permits, relayOrigin: __DANIL_WEB_RELAY_ORIGINS__[0], origin: options.origin, transport, assets: webEdgeWorkspaceAssets(plain, () => active.current()?.context ?? null), projects: webEdgeWorkspaceProjects(plain, () => active.current()?.context ?? null, {
+      // Las frases de ajustes y del alta que la app pinta al montar bajan ya, en paralelo con su trozo.
+      void Promise.all([import('../../../ui/src/locales/settingsPhrases'), import('../../../ui/src/locales/onboardingPhrases')]).catch(() => {});
+      windowApp = mountWindow({ sessions, rail, contextMachines: machines, permits, relayOrigin: __DANIL_WEB_RELAY_ORIGINS__[0], origin: options.origin, transport, assets: webEdgeWorkspaceAssets(plain, () => active.current()?.context ?? null, {
+        accountOf: (ctx, ws) => rail.accountOf(ctx, ws),
+        catalogWorkspaces: (ctx) => rail.workspaces(ctx),
+        waitCatalog: () => (rail.settled() ? Promise.resolve() : rail.refresh()),
+        onMutated: ({ context, workspace }) => invalidateWorkspaceLogo({ context, workspace }),
+      }), projects: webEdgeWorkspaceProjects(plain, () => active.current()?.context ?? null, {
         accountOf: (ctx, ws) => rail.accountOf(ctx, ws),
         waitCatalog: () => (rail.settled() ? Promise.resolve() : rail.refresh()),
       }), credentials: webCredentialSource(options.origin, transport),

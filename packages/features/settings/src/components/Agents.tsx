@@ -1,3 +1,5 @@
+import "../../../../ui/src/locales/danilPhrases";
+import "../../../../ui/src/locales/settingsPhrases";
 import Plus from "lucide-solid/icons/plus";
 import { createEffect, createMemo, createSignal, For, type JSX, on, onCleanup, onMount, Show } from "solid-js";
 import { createStore, reconcile } from "solid-js/store";

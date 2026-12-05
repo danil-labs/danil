@@ -1,4 +1,4 @@
-import { createEffect, createMemo, createSignal, on, onCleanup } from "solid-js";
+import { createComputed, createEffect, createMemo, createSignal, on, onCleanup, untrack } from "solid-js";
 import { t } from "../../../ui/src/lib/i18n";
 import { callShellEngine } from "../../../session/src/shell-queries.ts";
 import { legible, type Query, type Read } from "../../../ui/src/lib/limits";
@@ -9,6 +9,7 @@ import { machines, machineOf } from "../../../features/machines/src/queries/stor
 import type { Account, AccountList, AccountStatus } from "../../../features/settings/src/queries/accounts-store";
 import { isDanilCreditsModel } from "../../../ui/src/lib/tasks/danil-services.ts";
 import { refreshDanilCreditsBalance } from "../../../features/chat/src/queries/danil-credits-balance";
+import { afterDelayAndIdle } from "../../../ui/src/lib/idle";
 
 // Consumo de las cuentas activas; las lecturas fallidas conservan el último dato marcado como antiguo.
 // El refresco automático debe respetar el caché y evitar cuentas sin consumo disponible.
@@ -42,6 +43,12 @@ export function createUsage(props: {
   // Conectar una cuenta desde Configuración debe invalidar la lista visible.
   reload: () => number;
   workspace: () => string | null;
+  /**
+   * Arranque progresivo (7b.5): la ventana pinta la foto guardada (`harness.layout.rail.usage`) y lee las cuentas
+   * (`list_accounts`, y tras ellas `account_status`) pasado este tiempo desde que se crea y en reposo, no en el
+   * segundo 0. Sin él, se leen ya.
+   */
+  bootDeferMs?: number;
 }) {
   const [accountsByAgent, setAccountsByAgent] = createSignal<AccountsByAgent[]>([]);
   const [accountsLoadedFor, setAccountsLoadedFor] = createSignal<string | null>(null);
@@ -52,11 +59,21 @@ export function createUsage(props: {
   const [inProgress, setInProgress] = createSignal<Record<string, boolean>>({});
 
   let running = props.busy();
-  const scope = createMemo(() => JSON.stringify([displayWorkspaceContext(), props.workspace()]));
   const sources = createMemo(() => workspaceMachineSources(props.workspace(), displayWorkspaceContext()));
   const online = createMemo(() => JSON.stringify(machines().filter(machine => machine.on && machine.hosts !== false)
     .map(machine => machine.id).sort()));
+  // Lo leído es de un workspace y un contexto. Al arrancar, el contexto pasa de `null` al primero que se resuelve:
+  // eso no es cambiar de cuenta, y vaciar ahí hacía parpadear la franja y repetir todas las lecturas.
+  let seen = { context: displayWorkspaceContext(), workspace: props.workspace() };
+  const [scope, setScope] = createSignal(0);
+  createComputed(() => {
+    const next = { context: displayWorkspaceContext(), workspace: props.workspace() };
+    const moved = next.workspace !== seen.workspace || (seen.context !== null && next.context !== seen.context);
+    seen = next;
+    if (moved) setScope((n) => n + 1);
+  });
   let accountScope = scope();
+  const bootUntil = Date.now() + (props.bootDeferMs ?? 0);
 
   const accountLabel = (id: string) =>
     props.agents().find((a) => a.id === id)?.label ?? id;
@@ -132,6 +149,10 @@ export function createUsage(props: {
       const workspace = props.workspace();
       const accountOptions = workspace ? { headers: { "x-terminus-workspace": workspace } } : undefined;
       void (async () => {
+        if (Date.now() < bootUntil) {
+          await afterDelayAndIdle(bootUntil - Date.now());
+          if (!alive) return;
+        }
         const rowCount = await Promise.all(
           ids.split(",").map(async (id): Promise<AccountsByAgent | null> => {
             try {
@@ -148,10 +169,17 @@ export function createUsage(props: {
           }),
         );
         if (alive) {
-          setAccountsByAgent(previous => ids.split(",").flatMap((id, index) => {
-            const row = rowCount[index] ?? previous.find(item => item.agent === id);
-            return row ? [row] : [];
-          }));
+          // Se conserva cada fila igual a la anterior (y la lista entera si nada cambió): una relectura idéntica
+          // no avisa a nadie.
+          setAccountsByAgent(previous => {
+            const next = ids.split(",").flatMap((id, index) => {
+              const row = rowCount[index] ?? previous.find(item => item.agent === id);
+              if (!row) return [];
+              const before = previous.find(item => item.agent === id);
+              return [before && JSON.stringify(before) === JSON.stringify(row) ? before : row];
+            });
+            return next.length === previous.length && next.every((row, i) => row === previous[i]) ? previous : next;
+          });
           if (rowCount.some((row) => row !== null)) {
             setAccountsLoadedFor(workspace || null);
           }
@@ -180,9 +208,14 @@ export function createUsage(props: {
     }),
   );
 
+  // Las tarjetas activas por su clave: `list_accounts` trae objetos nuevos en cada lectura aunque nada cambie, y
+  // un arreglo nuevo relanzaba `account_status` para todas.
+  const cardsKey = createMemo(() => activeCards().map((card) => usageKey(card.agent, card.cuenta.id)).join(","));
+
   // detail cubre el intervalo entre descubrir el correo y releer meta.json.
   createEffect(
-    on(activeCards, (cards) => {
+    on(cardsKey, () => {
+      const cards = untrack(activeCards);
       let alive = true;
       onCleanup(() => {
         alive = false;

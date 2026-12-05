@@ -1,3 +1,4 @@
+import "../../../../ui/src/locales/onboardingPhrases";
 import { createEffect, createSignal, For, on, onCleanup, onMount, Show } from "solid-js";
 import { t } from "../../../../ui/src/lib/i18n";
 import { cn } from "../../../../ui/src/lib/utils";
@@ -15,7 +16,7 @@ import {
   tourSteps,
   type WelcomeStep,
 } from "../model/welcome-tour";
-import { markWelcomeSeen, readTourAudience, readWelcome } from "../queries/welcome-tour";
+import { markWelcomeSeen, readTour } from "../queries/welcome-tour";
 
 const TITLE_ID = "welcome-tour-title";
 /** Cero morado en el recorrido: el foco de teclado también es gris. */
@@ -66,10 +67,10 @@ export default function WelcomeTour() {
   let primary: HTMLButtonElement | undefined;
 
   onMount(() => {
-    void Promise.all([readWelcome(), readTourAudience()]).then(([welcome, who]) => {
-      if (!welcome?.show) return;
-      setAudience(who);
-      setPerson(welcome.person);
+    void readTour().then((tour) => {
+      if (!tour) return;
+      setAudience(tour.audience);
+      setPerson(tour.person);
     });
   });
 

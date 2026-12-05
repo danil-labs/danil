@@ -13,8 +13,8 @@ Object.defineProperty(globalThis, "localStorage", {
   value: { getItem: (k: string) => data.get(k) ?? null, setItem: (k: string, v: string) => void data.set(k, v), removeItem: (k: string) => void data.delete(k) },
 });
 
-type Family = { family: string; email: string; contexts: { context_id: string; org: string; org_name: string; plan: string | null }[] };
-const FREE: Family = { family: "f1", email: "ana@norte.mx", contexts: [{ context_id: "c1", org: "org_1", org_name: "Ana", plan: "free" }] };
+type Family = { family: string; email: string; contexts: { context_id: string; org: string; org_name: string; plan: string | null; personal?: boolean }[] };
+const FREE: Family = { family: "f1", email: "ana@norte.mx", contexts: [{ context_id: "c1", org: "org_1", org_name: "Ana", plan: "free", personal: true }] };
 
 function engine(o: { sessions?: Family[]; statusFailsOnce?: boolean; features?: string[]; noMachine?: boolean; catalogAfter?: number; catalogStatus?: number; sealed?: string[] } = {}) {
   const sessions = o.sessions ?? [FREE];
@@ -105,8 +105,8 @@ for (const [detail, setup] of permanent) {
 }
 
 test("an authenticated session without an unambiguous Free organization can open the main app", async () => {
-  const paid = { ...FREE, contexts: [{ ...FREE.contexts[0], plan: "teams" }] };
-  const multiple = { ...FREE, contexts: [...FREE.contexts, { context_id: "c2", org: "org_2", org_name: "Ana 2", plan: "free" }] };
+  const paid = { ...FREE, contexts: [{ ...FREE.contexts[0], plan: "teams", personal: false }] };
+  const multiple = { ...FREE, contexts: [...FREE.contexts, { context_id: "c2", org: "org_2", org_name: "Ana 2", plan: "free", personal: true }] };
   for (const family of [paid, multiple]) {
     const e = engine({ sessions: [family] });
     assert.equal(await sealFirstFreeWorkspace(e.invoke, { wait: async () => assert.fail("no wait") }), null);

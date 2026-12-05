@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { copyFileSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { defineConfig, mergeConfig, normalizePath, type Plugin, type UserConfig } from "vite";
@@ -46,6 +46,23 @@ function excalidrawFonts(): Plugin {
   };
 }
 
+/**
+ * Las frases del arranque viajan por lengua (`ui/src/locales/catalogs.ts`): cada `import()` de un
+ * JSON de `src/locales/<código>/` cae en el trozo de su lengua (`locale-<código>`), así que cambiar
+ * de lengua es una petición, no una por archivo. La lista de los que no van ahí sale del nombre del
+ * archivo, igual que los globs de cada módulo de frases; si uno no coincide solo cuesta bytes, no frases.
+ */
+function localeChunk(id: string): string | undefined {
+  const match = /\/apps\/desktop\/src\/locales\/([^/]+)\/([^/]+)\.json$/.exec(normalizePath(id));
+  if (!match || match[2] === "manifiesto") return undefined;
+  const [, code, file] = match;
+  // Los de los módulos de frases (`settingsPhrases.ts`…) viajan con su módulo, todas las lenguas juntas.
+  const lazy = file === "web" || file === "danil" || file === "work" || file === "settings" || file.startsWith("settings.")
+    || file.startsWith("onboarding.ai.") || file === "workspaces.consent.free_models" || file === "onboarding" || file === "setup"
+    || file === "cli" || file.startsWith("chat.notice") || file === "chat.failure" || file === "chat.session_model" || file === "chat.handover.confirm";
+  return lazy ? undefined : `locale-${code}`;
+}
+
 // The same hash the engine announces (`engine-client` `contract()`): a computer with another one needs an update.
 const CONTRACT = JSON.stringify(
   createHash("sha256").update(readFileSync(fileURLToPath(new URL("./src-tauri/crates/engine-protocol/commands.json", import.meta.url)))).digest("hex"),
@@ -61,12 +78,20 @@ function webBuild(serve: boolean): UserConfig {
   const relayOrigins = webRelayOrigins(env.RELAY_ORIGIN);
   const connect = webConnectSources(session.origin, relayOrigins);
   const version = JSON.parse(readFileSync(new URL("./package.json", import.meta.url), "utf8")).version as string;
-  const root = fileURLToPath(new URL("./dist-web/", import.meta.url));
-  const outDir = join(root, base);
+  const defaultRoot = fileURLToPath(new URL("./dist-web/", import.meta.url));
+  const defaultOut = join(defaultRoot, base);
+  // `--outDir` (o dos builds a la vez) escribe en otra carpeta: `_headers` y la
+  // copia de la raíz van junto a lo que de verdad salió, no a `dist-web/`.
+  let outDir = defaultOut;
+  let root = defaultRoot;
   let policy = "";
   const page: Plugin = {
     name: "terminus-web-page",
     enforce: "post",
+    configResolved(config) {
+      outDir = resolve(config.root, config.build.outDir);
+      root = outDir === resolve(defaultOut) ? defaultRoot : outDir;
+    },
     buildStart() {
       if (!serve) rmSync(root, { recursive: true, force: true });
     },
@@ -76,13 +101,37 @@ function webBuild(serve: boolean): UserConfig {
       return out;
     },
     generateBundle(_, bundle) {
+      // Un `import()` hacia un módulo que ya viaja en el mismo trozo que quien lo pide no parte
+      // nada: Vite solo lo avisa («dynamic import will not move module into another chunk») y el
+      // módulo se queda en la carga de ese trozo. La web lo rechaza; no hay lista de excepciones.
+      const mixed: { module: string; dynamicImporters: string[]; importers: string[] }[] = [];
+      const here = fileURLToPath(new URL("../../", import.meta.url));
+      const short = (id: string) => normalizePath(relative(here, id));
+      for (const chunk of Object.values(bundle)) {
+        if (chunk.type !== "chunk") continue;
+        const inChunk = new Set(chunk.moduleIds);
+        for (const id of chunk.moduleIds) {
+          const info = this.getModuleInfo(id);
+          if (!info?.importers.length || !info.dynamicImporters.length) continue;
+          const sameChunk = info.dynamicImporters.filter(by => !by.includes("/node_modules/") && inChunk.has(by));
+          if (sameChunk.length) mixed.push({ module: short(id), dynamicImporters: sameChunk.map(short), importers: info.importers.map(short) });
+        }
+      }
+      this.emitFile({ type: "asset", fileName: ".vite/mixed-imports.json", source: `${JSON.stringify(mixed, null, 2)}\n` });
+      if (mixed.length) {
+        this.error(`import() anulado por un import estático (dynamic import will not move module into another chunk):\n${mixed.map(m => `  ${m.module}\n    perezoso desde ${m.dynamicImporters.join(", ")}\n    estático desde ${m.importers.join(", ")}`).join("\n")}`);
+      }
       const html = bundle["web.html"];
       if (html?.type === "asset" && typeof html.source === "string") {
         const entry = normalizePath(fileURLToPath(new URL("../../packages/shell/src/app/main.tsx", import.meta.url)));
         const app = Object.values(bundle).find(chunk => chunk.type === "chunk" && Object.hasOwn(chunk.modules, entry));
-        if (!app) this.error("No se encontró la entrada de la ventana para precargarla");
-        // La ruta de escritorio activa la descarga; el teléfono redirige sin pedir esta entrada.
-        html.source = html.source.replace("</head>", `<link data-app-preload crossorigin href="${base}${app.fileName}">\n</head>`);
+        if (!app || app.type !== "chunk") this.error("No se encontró la entrada de la ventana para precargarla");
+        // La ruta de escritorio activa la descarga de la entrada y de todo lo que importa estático:
+        // sin sus imports, el navegador los descubre al evaluar `app/main`, en otra vuelta de red.
+        // El teléfono, la facturación y el retorno de OAuth no la activan.
+        const preload = [app.fileName, ...app.imports];
+        const links = preload.map(file => `<link data-app-preload crossorigin href="${base}${file}">`).join("\n");
+        html.source = html.source.replace("</head>", `${links}\n</head>`);
         html.fileName = "index.html";
       }
       if (!policy) this.error("web.html sin Content-Security-Policy");
@@ -97,11 +146,13 @@ function webBuild(serve: boolean): UserConfig {
         "  X-Content-Type-Options: nosniff",
         "  Referrer-Policy: strict-origin-when-cross-origin",
         "  Strict-Transport-Security: max-age=31536000",
-        '  Permissions-Policy: camera=(), microphone=(self "https://messaging.danil.ai" "https://messaging-staging.danil.ai"), geolocation=(), payment=(), usb=()',
+        '  Permissions-Policy: camera=(), microphone=(self "https://messaging.danil.ai"), geolocation=(), payment=(), usb=()',
         "",
       ];
+      mkdirSync(root, { recursive: true });
       writeFileSync(join(root, "_headers"), headers.join("\n"));
-      if (base !== "/") copyFileSync(join(outDir, "index.html"), join(root, "index.html"));
+      const index = join(outDir, "index.html");
+      if (root !== outDir && existsSync(index)) copyFileSync(index, join(root, "index.html"));
     },
   };
   return {
@@ -119,8 +170,10 @@ function webBuild(serve: boolean): UserConfig {
     // Los iconos de la pestaña solo los usa la web; la ventana de escritorio no los copia.
     publicDir: fileURLToPath(new URL("./web-public/", import.meta.url)),
     build: {
-      outDir,
+      outDir: defaultOut,
       emptyOutDir: true,
+      // `tests/perf/web-bundle-size.mjs` mide la carga de la web sobre este manifiesto.
+      manifest: true,
       rollupOptions: { input: fileURLToPath(new URL("./web.html", import.meta.url)) },
     },
   };
@@ -141,6 +194,7 @@ const desktop: UserConfig = {
   // su trozo perezoso: un webview sin soporte falla al abrir esa pestaña, no la app.
   esbuild: { supported: { "top-level-await": true } },
   clearScreen: false,
+  build: { rollupOptions: { output: { manualChunks: localeChunk } } },
   // **Sin esto la ventana sale en blanco en desarrollo, y sin un solo error.**
   //
   // `micromark` —que `solid-markdown` arrastra— publica dos builds por

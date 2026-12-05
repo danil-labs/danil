@@ -125,3 +125,32 @@ test("legacy single-org session omits context and returns balance cleanly", asyn
     { path: "/v1/credits/balance", context: undefined },
   ]);
 });
+
+test("A13: a harness:workspace bounce with the same workspace does not clear the balance; a real move does", async () => {
+  const { ORGANIZATION_CHANGED } = await import("../../../../packages/platform-client/src/client.ts");
+  const target = new EventTarget();
+  const saved = Object.getOwnPropertyDescriptor(globalThis, "window");
+  Object.defineProperty(globalThis, "window", { value: target, configurable: true, writable: true });
+  try {
+    let key = "w1\u0000ctx_A";
+    const source = createDesktopCredits({ workspaceKey: () => key });
+    let cleared = 0;
+    const stop = source.subscribe(() => { cleared++; });
+    for (let i = 0; i < 10; i++) target.dispatchEvent(new Event("harness:workspace"));
+    assert.equal(cleared, 0, "rename, onboarding or machine waking up: the amount stays");
+    key = "w2\u0000ctx_A";
+    target.dispatchEvent(new Event("harness:workspace"));
+    assert.equal(cleared, 1, "another workspace clears and rereads");
+    target.dispatchEvent(new Event("harness:workspace"));
+    assert.equal(cleared, 1);
+    target.dispatchEvent(new Event(ORGANIZATION_CHANGED));
+    assert.equal(cleared, 2, "an organization change always rereads");
+    stop();
+    key = "w3\u0000ctx_A";
+    target.dispatchEvent(new Event("harness:workspace"));
+    assert.equal(cleared, 2, "unsubscribed");
+  } finally {
+    if (saved) Object.defineProperty(globalThis, "window", saved);
+    else delete globalThis.window;
+  }
+});

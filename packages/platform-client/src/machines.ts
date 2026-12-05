@@ -117,6 +117,17 @@ function admissionUrl(raw: unknown, machineId: string, origins: readonly string[
   return allowed ? url.href : null;
 }
 
+/** El reintento de `wake` ante `503 machine_starting`: nunca menos de 1 s, nunca más de 10 s salvo un `Retry-After` mayor. */
+export const WAKE_RETRY_MIN_MS = 1_000;
+export const WAKE_RETRY_MAX_MS = 10_000;
+/** Backoff exponencial con equal jitter (`[step/2, step]`, `step = 1 s · 2^attempt` hasta 10 s), con piso de 1 s y el `Retry-After` si pide más. */
+export function wakeRetryDelayMs(attempt: number, retryAfterMs: number, random: () => number = Math.random): number {
+  const step = Math.min(WAKE_RETRY_MAX_MS, WAKE_RETRY_MIN_MS * 2 ** Math.max(0, attempt));
+  const r = Math.min(1, Math.max(0, random()));
+  const jittered = Math.round(step / 2 + r * (step / 2));
+  return Math.max(WAKE_RETRY_MIN_MS, jittered, Number.isFinite(retryAfterMs) ? retryAfterMs : 0);
+}
+
 /** El cursor opaco codificado según RFC 3986 (también `!'()*`), la forma que la lista de rutas de Desk admite. */
 const cursorParam = (cursor: string) => encodeURIComponent(cursor).replace(/[!'()*]/g, c => `%${c.charCodeAt(0).toString(16).toUpperCase()}`);
 
@@ -124,6 +135,7 @@ export function machinesClient(config: MachinesConfig) {
   const f = config.fetch ?? globalFetch;
   const now = config.now ?? Date.now;
   const sleep = config.sleep ?? defaultSleep;
+  const random = config.random ?? Math.random;
   const origins = config.relayOrigins ?? DEFAULT_RELAY_ORIGINS;
   const url = (path: string) => apiUrl(config.endpoint, path);
   const idPath = (id: string) => `/machines/${encodeURIComponent(id)}`;
@@ -251,10 +263,12 @@ export function machinesClient(config: MachinesConfig) {
     async wake(id: string): Promise<MachinesAnswer<Admission>> {
       const key = newIdempotencyKey();
       const deadline = now() + (config.operationTimeoutMs ?? OPERATION_TIMEOUT_MS);
+      let attempt = 0;
       for (;;) {
         const answer = await issueAdmission(id, { body: '{"wake":true}', key });
         if (answer.kind !== "error" || answer.status !== 503 || answer.code !== "machine_starting") return answer;
-        const wait = pollingDelay(answer.retryAfter, 2_000);
+        // P1-2: nunca 0 ms aunque llegue `Retry-After: 0`; backoff con jitter hasta 10 s, o el `Retry-After` si es mayor.
+        const wait = wakeRetryDelayMs(attempt++, answer.retryAfter ? pollingDelay(answer.retryAfter, 0) : 0, random);
         if (now() + wait > deadline) return { kind: "error", status: 503, code: "operation_timeout" };
         await sleep(wait);
       }

@@ -4,6 +4,7 @@
  * panel leen el mismo estado; las cuentas cuelgan del workspace activo.
  */
 
+import "../../../../ui/src/locales/onboardingPhrases";
 import { type Fila, nombreDeFila } from "./connect-rows";
 import { crearCargaDeConexiones } from "./connect-load";
 import { crearConsentimiento } from "./connect-consent";

@@ -1,3 +1,4 @@
+import "../../../../ui/src/locales/onboardingPhrases";
 import Download from "lucide-solid/icons/download";
 import X from "lucide-solid/icons/x";
 import { onMount, Show } from "solid-js";

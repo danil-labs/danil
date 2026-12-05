@@ -1,3 +1,4 @@
+import "../../../../ui/src/locales/settingsPhrases";
 import { For, Show } from "solid-js";
 import { addMcpServers, removeMcpServer } from "../queries/engine-mcp";
 import { Button } from "../../../../ui/src/Button";

@@ -12,8 +12,8 @@
  *   cookie viva cierra la página.
  * - Una lectura por recurso y carga (plan front-move 3.2): el conjunto, el catálogo y `me` de cada
  *   contexto son lecturas compartidas (`sharedRead`); la ventana, el riel y el shell reciben la misma.
- *   Cualquier escritura de la sesión (o `invalidate()`, que llama el transporte en cada escritura de
- *   identity o workspaces) las olvida.
+ *   Solo una escritura de identity o workspaces (`mutatesSessionReads`) o de la sesión misma las
+ *   olvida, una vez al terminar; el transporte de la ventana usa la misma regla.
  */
 import { EdgeError, type EdgeTransport } from "../../platform-client/src/edge.ts";
 import { SESSION_ROUTES, SHARED_SESSION_READS } from "../../platform-client/src/identity.ts";
@@ -29,11 +29,11 @@ const COMMANDS = new Set(["danil_session_status", "danil_edge_fetch", "danil_sig
 const OPAQUE = /^[A-Za-z0-9_-]{1,128}$/;
 const PATH = /^\/v1\/[A-Za-z0-9_\-./]+(\?[A-Za-z0-9_\-.=&%]*)?$/;
 const METHODS = new Set(["GET", "POST", "PUT", "DELETE"]);
-/** Las rutas de la sesión misma: no son de una organización y no llevan contexto. */
-
 const text = (value: unknown) => (typeof value === "string" && value ? value : null);
 const shared = (args: Args) => String(args.method ?? "GET").toUpperCase() === "GET" && typeof args.path === "string" && SHARED_SESSION_READS.has(args.path);
 const refused = (detail: string, extra: Args = {}) => ({ detail, ...extra });
+/** Una escritura que puede cambiar el conjunto, el catálogo o `me`: las rutas de identity y workspaces (con o sin `/v1`). */
+export const mutatesSessionReads = (path: string) => /^\/?(?:v1\/)?(identity|workspaces)(\/|\?|$)/.test(path);
 
 function parseStatus(body: unknown): WebSessionStatus {
   const raw = (body && typeof body === "object" ? body : {}) as { items?: unknown; default_context?: unknown };
@@ -55,21 +55,43 @@ function parseStatus(body: unknown): WebSessionStatus {
   return { state: "connected", sessions, default_context: (first?.find((c) => c.personal) ?? first?.[0])?.context_id ?? null };
 }
 
-export function webSessionCommands(transport: EdgeTransport, options: { expired: () => void; changed?: (status: WebSessionStatus) => void }) {
+export function sessionSetSignature(status: WebSessionStatus): string {
+  const entries = status.sessions
+    // `plan` y `role` incluidos: un upgrade o cambio de rol invalida las lecturas al momento (P2-4).
+    .flatMap((f) => f.contexts.map((c) => JSON.stringify([c.context_id, c.org, c.status ?? "", c.plan ?? "", c.role ?? ""])))
+    .sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
+  return JSON.stringify([status.state, entries]);
+}
+
+export function webSessionCommands(transport: EdgeTransport, options: { expired: () => void; changed?: (status: WebSessionStatus) => void; now?: () => number }) {
   let last: WebSessionStatus | null = null;
+  let lastSessionSig: string | null = null;
+  let sessionSigEpoch = 0;
   const known = new Map<string, { org: string; sub: string; family: string }>();
 
-  // Un conjunto leído de nuevo puede traer otros contextos: lo guardado de cada contexto se olvida.
-  const sessionSet = sharedRead(async () => { const read = parseStatus(await (await transport.call("identity/sessions")).json()); reads.invalidate(); return read; });
+  // Un conjunto con las mismas sesiones conserva las lecturas cacheadas; un cambio real sí las invalida.
+  const sessionSet = sharedRead(async () => {
+    const epoch = sessionSigEpoch;
+    const read = parseStatus(await (await transport.call("identity/sessions")).json());
+    if (epoch === sessionSigEpoch) {
+      const sig = sessionSetSignature(read);
+      if (lastSessionSig !== null && sig !== lastSessionSig) reads.invalidate();
+      lastSessionSig = sig;
+    }
+    return read;
+  }, options.now ? { now: options.now } : undefined);
   /** Clave: la petición misma (ruta y contexto); solo se guarda una respuesta 200. */
-  const reads = sharedReads((key) => edgeRequest(JSON.parse(key) as Args), { keep: (reply) => reply.status === 200 });
-  const invalidate = () => { sessionSet.invalidate(); reads.invalidate(); };
+  const reads = sharedReads((key) => edgeRequest(JSON.parse(key) as Args), { ...(options.now ? { now: options.now } : {}), keep: (reply) => reply.status === 200 });
+  const invalidate = () => { sessionSigEpoch += 1; lastSessionSig = null; sessionSet.invalidate(); reads.invalidate(); };
 
   async function status(): Promise<WebSessionStatus> {
     try {
       last = await sessionSet.read();
     } catch (error) {
       if (error instanceof EdgeError && error.status === 401) {
+        sessionSigEpoch += 1;
+        lastSessionSig = null;
+        reads.invalidate();
         last = { state: "disconnected", sessions: [] };
         known.clear();
         options.expired();
@@ -97,13 +119,12 @@ export function webSessionCommands(transport: EdgeTransport, options: { expired:
     if (uploadWorkspace) headers.set("X-Danil-Workspace", uploadWorkspace);
     const key = text(args.idempotencyKey);
     if (method !== "GET") {
-      invalidate();
       headers.set("Content-Type", "application/json");
       headers.set("Idempotency-Key", key && /^[\x21-\x7e]{1,128}$/.test(key) ? key : crypto.randomUUID());
     }
     let response: Response;
     try {
-      response = method === "GET" ? await transport.call(path.slice(4), { headers }) : await transport.mutation(path.slice(4), { method, headers, body: JSON.stringify(args.body ?? {}) }).finally(invalidate);
+      response = method === "GET" ? await transport.call(path.slice(4), { headers }) : await transport.mutation(path.slice(4), { method, headers, body: JSON.stringify(args.body ?? {}) }).finally(() => { if (mutatesSessionReads(path)) invalidate(); });
     } catch (error) {
       if (!(error instanceof EdgeError)) throw refused("unavailable");
       if (error.status === 401) throw refused(error.code ?? "session_expired", { status: 401, ...(context ? { context } : {}) });

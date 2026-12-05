@@ -221,7 +221,7 @@ test("adoption that the server turned off is retried after a new sign-in, not in
     return method === "GET" ? { status: 200, body: path === "/v1/identity/me" ? { id: SUB } : { items: [] } } : { status: 500 };
   };
   const accounts = createAccountWorkspaces(invoke, true, () => {});
-  const group = (context_id: string) => [{ context_id, org: "org_free", plan: "free" }];
+  const group = (context_id: string) => [{ context_id, org: "org_free", plan: "free", personal: true }];
   await accounts.refresh(group("ctx-1"), send, () => SUB);
   await accounts.refresh(group("ctx-1"), send, () => SUB);
   assert.equal(challenges, 1, "en la misma sesión no se repite");
@@ -274,7 +274,7 @@ test("the window keeps the adoption report for the notice, with names, causes an
     return { status: 201, body: { id: String(5000 + n), engine_workspace_id: (body as { engine_workspace_id: string }).engine_workspace_id, org: "org_free", possession: { jkt: JKT } } };
   };
   const accounts = createAccountWorkspaces(invoke, true, () => {});
-  const groups = [{ context_id: "ctx-1", org: "org_free", org_name: "Cuenta de Ana", plan: "free" }];
+  const groups = [{ context_id: "ctx-1", org: "org_free", org_name: "Cuenta de Ana", plan: "free", personal: true }];
   await accounts.refresh(groups, send, () => SUB);
   assert.equal(accounts.adoptionReport()?.cause, "adoption_disabled");
   assert.equal(accounts.adoptionReport()?.unavailable, true);
@@ -308,7 +308,7 @@ test("a second pass with nothing to claim leaves no notice", async () => {
       : command === "list_workspaces" ? { workspaces: [] } : undefined) as T;
   const send = async () => ({ status: 200, body: { id: SUB, items: [], next_cursor: null } });
   const accounts = createAccountWorkspaces(invoke, true, () => {});
-  await accounts.refresh([{ context_id: "ctx-1", org: "org_free", plan: "free" }], send, () => SUB);
+  await accounts.refresh([{ context_id: "ctx-1", org: "org_free", plan: "free", personal: true }], send, () => SUB);
   assert.equal(accounts.adoptionReport(), null, "cero reclamos, cero avisos");
 });
 
@@ -320,13 +320,17 @@ test("the adoption target is the personal organization, never a team that happen
   const me = (organizations: unknown[]) => async () => ({ status: 200, body: { id: SUB, organizations } });
   assert.equal((await adoptionTargetOf(groups, me([{ id: "org_team", type: "team" }, { id: "org_personal", type: "personal" }])) as { org: string }).org, "org_personal", "no depende del plan");
   assert.equal(await adoptionTargetOf(groups, me([{ id: "org_team", type: "team" }, { id: "org_personal", type: "personal" }, { id: "org_other", type: "personal" }])), undefined, "dos personales: elige la persona");
-  // Un identity anterior no manda `type`: se conserva el plan Free de siempre.
-  assert.equal((await adoptionTargetOf([{ context_id: "c", org: "org_free", plan: "free" }], me([{ id: "org_free" }])) as { org: string }).org, "org_free");
+  // Un identity anterior no manda `type`: decide la marca `personal` del contexto, nunca el plan Free.
+  assert.equal((await adoptionTargetOf([{ context_id: "c", org: "org_free", plan: "free", personal: true }], me([{ id: "org_free" }])) as { org: string }).org, "org_free");
+  assert.equal(await adoptionTargetOf([{ context_id: "c", org: "org_free", plan: "free" }], me([{ id: "org_free" }])), undefined, "Free sin marca no es personal");
 });
 
-test("locals are adopted only when there is exactly one Free org", () => {
-  const g = (org: string, plan: string | null) => ({ context_id: `c-${org}`, org, plan });
-  assert.equal(adoptionTarget([g("org_free", "free"), g("org_acme", "paid")])?.org, "org_free");
-  assert.equal(adoptionTarget([g("org_a", "free"), g("org_b", "free")]), undefined, "dos correos con su Free: elige la persona");
-  assert.equal(adoptionTarget([g("org_acme", "paid")]), undefined);
+test("locals are adopted only when there is exactly one personal org, never by the Free plan alone", () => {
+  const g = (org: string, plan: string | null, personal?: boolean) => ({ context_id: `c-${org}`, org, plan, ...(personal === undefined ? {} : { personal }) });
+  assert.equal(adoptionTarget([g("org_free", "free", true), g("org_acme", "paid", false)])?.org, "org_free");
+  assert.equal(adoptionTarget([g("org_a", "free", true), g("org_b", "free", true)]), undefined, "dos correos con su personal: elige la persona");
+  assert.equal(adoptionTarget([g("org_acme", "paid", false)]), undefined);
+  assert.equal(adoptionTarget([g("org_team", "free")]), undefined, "un Free sin marca no es personal");
+  assert.equal(adoptionTarget([g("org_team", "free", false)]), undefined, "un equipo Free no recibe adopciones");
+  assert.equal(adoptionTarget([{ context_id: "c", org: "org_p", plan: "pro", org_type: "personal" }])?.org, "org_p", "la personal en Pro también");
 });

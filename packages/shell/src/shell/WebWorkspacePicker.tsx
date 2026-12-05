@@ -7,7 +7,7 @@ import { createEffect, createMemo, createResource, createSignal, For, onCleanup,
 import { t } from "../../../ui/src/lib/i18n";
 import { cn } from "../../../ui/src/lib/utils";
 import { Input } from "../../../ui/src/Input";
-import { isPaidPlanKey } from "../../../host/src/platform";
+import { classifyPlanState } from "../../../host/src/platform";
 import { workspaceCreationNotYet } from "../../../platform-client/src/plan-onboarding.ts";
 import { openCreateWorkspace, RAIL_MENU_ITEM } from "./rail-menu";
 import { type PickerOrg, type PickerRow, pickerDestination, type WorkspacePicker } from "../../../session/src/workspace-picker";
@@ -61,8 +61,9 @@ export function WebWorkspacePicker(props: { picker: WorkspacePicker; fromHarness
   // Regla 11: Free (todas sus organizaciones son Free) no ve «Crear workspace», solo «Contratar un plan», y si no hay
   // nada que agregar, el mensaje de Danil Desk. Sin saber el plan (lectura caída) no se le muestra a nadie la de Free.
   const freeOnly = () => {
+    // Sin lista (cargando o lectura caída) no se sabe: no se rotula «Contratar un plan» a quien quizá ya paga.
     const orgs = data.latest?.organizations ?? [];
-    return orgs.every(org => !!org.plan && !isPaidPlanKey(org.plan));
+    return orgs.length > 0 && orgs.every(org => classifyPlanState(org.plan) === "free");
   };
   const nothing = () => !!data.latest && !sections().ready.length && !sections().pending.length && !sections().createFirst.length;
   const [naming, setNaming] = createSignal<string>();

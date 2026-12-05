@@ -1,4 +1,5 @@
 export { accountReturn } from "./account-return-state";
+export { invalidateWorkspaceLogo, type LogoInvalidationTarget } from "./logo-src";
 export { sealFirstFreeWorkspace } from "./first-free-workspace";
 export { default as Lanzador } from "./Launcher";
 export { default as MoveWorkspaceDialog } from "./MoveWorkspaceDialog";

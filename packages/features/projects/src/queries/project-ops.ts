@@ -1,5 +1,6 @@
 import { callEngine } from "../../../../engine-client/src/client.ts";
 import type { HandlerList } from "../../../../ui/src/lib/model";
+import { agentsReadKey, sharedRead } from "../../../../engine-client/src/shared-read.ts";
 
 export const listSourceBranches = (payload: {
   source: string;
@@ -25,7 +26,7 @@ export const setProjectSetupCommand = (payload: {
   callEngine("set_project_setup_command", payload);
 
 export const listAgents = (project: string): Promise<(HandlerList)> =>
-  callEngine<(HandlerList)>("list_agents", { project });
+  sharedRead(agentsReadKey(project), () => callEngine<(HandlerList)>("list_agents", { project }));
 
 export const setAgentHidden = (payload: {
   project: string;

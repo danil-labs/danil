@@ -3,8 +3,7 @@ import Maximize2 from "lucide-solid/icons/maximize-2";
 import Minimize2 from "lucide-solid/icons/minimize-2";
 import Monitor from "lucide-solid/icons/monitor";
 import X from "lucide-solid/icons/x";
-import { For, Match, Show, Suspense, Switch, createSignal } from "solid-js";
-import Sitio from "../../../features/sites/src/screens/Site";
+import { For, Match, Show, Suspense, Switch, createSignal, lazy } from "solid-js";
 import { openMachineScreen } from "../../../host/src/platform";
 import { HEADER_HEIGHT } from "../../../host/src/window";
 import { createPref } from "../../../session/src/prefs";
@@ -15,6 +14,9 @@ import { corta, moviendoHueco, setMoviendoHueco } from "../../../ui/src/lib/site
 import { cn } from "../../../ui/src/lib/utils";
 import type { ViewerDrawerStore, ViewerEntry } from "../../../ui/src/lib/viewerDrawer";
 import { Screen } from "../app/lazy-screens";
+
+// Perezoso como en el visor de código (`featureSlots.tsx`): el sitio solo se baja al abrir uno.
+const Sitio = lazy(() => import("../../../features/sites/src/screens/Site"));
 
 const MIN_WIDTH = 340;
 const MAX_WIDTH = 1100;
@@ -215,12 +217,14 @@ export default function ViewerDrawer(props: {
                   <Switch>
                     <Match when={item.kind === "site" ? item : null}>
                       {(site) => (
-                        <Sitio
-                          url={site().url}
-                          visible={props.visible && isCurrent() && !moviendoHueco()}
-                          navegador={site().browser}
-                          onNavego={(url) => site().browser && props.drawer.navigate(site().id, url)}
-                        />
+                        <Suspense fallback={null}>
+                          <Sitio
+                            url={site().url}
+                            visible={props.visible && isCurrent() && !moviendoHueco()}
+                            navegador={site().browser}
+                            onNavego={(url) => site().browser && props.drawer.navigate(site().id, url)}
+                          />
+                        </Suspense>
                       )}
                     </Match>
                     <Match when={item.kind === "screen" ? item : null}>

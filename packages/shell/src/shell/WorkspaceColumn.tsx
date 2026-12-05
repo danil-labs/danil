@@ -34,6 +34,9 @@ import { sessionRail } from "./session-groups";
 import { sessionVisible } from "./session-rail-view";
 import { Pressable } from "../../../ui/src/Pressable";
 
+/** Lo más que el riel espera el logo de la organización activa antes de quitar el esqueleto. */
+const ACTIVE_LOGO_WAIT_MS = 400;
+
 /** Cambiar de workspace con un clic y ver, sin entrar, qué espera en cada uno. */
 
 export default function WorkspaceColumn(props: {
@@ -244,7 +247,11 @@ export default function WorkspaceColumn(props: {
         }
       }
     }
-    void preloadOrganizationLogos(tiles).finally(() => setRailLogosReady(true));
+    // El esqueleto espera solo los logos de la organización activa, y como mucho `ACTIVE_LOGO_WAIT_MS`: los de las
+    // demás bajan por detrás y cada cuadro los pinta al llegar (antes, hasta 3 s de riel gris por logos inactivos).
+    const first = tiles.filter((tile) => tile.context === ctx);
+    void preloadOrganizationLogos(first, ACTIVE_LOGO_WAIT_MS).finally(() => setRailLogosReady(true));
+    void preloadOrganizationLogos(tiles.filter((tile) => tile.context !== ctx));
   });
   const railPending = () => railGroupsPending() || !railLogosReady();
   createEffect(() => {

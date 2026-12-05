@@ -10,7 +10,7 @@ import type { Project } from "../../../../ui/src/lib/model";
 import { borrarPref, escribirPref, leerPref } from "../../../../session/src/prefs";
 import { listen } from "../../../../host/src/serviceEvents.ts";
 import type { Failure } from "../../../../ui/src/Failure";
-import { REMOTE_CLONES, type RemoteClone } from "../screens/AddWorkdir";
+import { REMOTE_CLONES, type RemoteClone } from "../screens/add-workdir-model";
 
 export type CloneProgress = { phase: string; percent: number | null };
 type CloneEvent = { operation?: string; phase?: string; percent?: number | null; done?: boolean; project?: Project; error?: unknown };
