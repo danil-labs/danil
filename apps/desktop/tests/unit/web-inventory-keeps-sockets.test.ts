@@ -4,7 +4,7 @@ import { Fleet, type Link } from "../../../../packages/features/machines/src/mod
 import type { Machine } from "../../../../packages/platform-client/src/machines.ts";
 import { type ContextRow, windowContext } from "../../../../packages/session/src/window-context.ts";
 
-type Reply = { kind: "ok"; value: Machine[] } | { kind: "error"; status: number; code?: string } | { kind: "unavailable"; status: number } | { kind: "unauthorized" } | { kind: "license" };
+type Reply = { kind: "ok"; value: Machine[] } | { kind: "error"; status: number | null; code?: string } | { kind: "unavailable"; status: number } | { kind: "unauthorized" } | { kind: "license" };
 const machine = (id: string, org: string) => ({ machine_id: id, organization_id: org, name: id, state: "running", connection: "connected" }) as unknown as Machine;
 
 /** Dos organizaciones con una máquina cada una, la flota de la ventana y cuántos sockets abre y cierra. */
@@ -37,7 +37,7 @@ test("a context whose machine list fails transiently keeps its machines and thei
   const { replies, poll, sockets } = setup();
   assert.deepEqual(await poll(), ["p/m_p", "x/m_x"]);
   assert.deepEqual(sockets(), { opened: 2, closed: 0 });
-  for (const failure of [{ kind: "error", status: 503 }, { kind: "error", status: 429 }, { kind: "unavailable", status: 0 }] as Reply[]) {
+  for (const failure of [{ kind: "error", status: 503 }, { kind: "error", status: 429 }, { kind: "error", status: 408 }, { kind: "error", status: null }] as Reply[]) {
     replies.x = failure;
     assert.deepEqual(await poll(), ["p/m_p", "x/m_x"], `${JSON.stringify(failure)} keeps x's last answer`);
   }
@@ -54,6 +54,12 @@ test("a context's machines leave when it answers without them, refuses for good 
   await poll();
   replies.x = { kind: "license" };
   assert.deepEqual(await poll(), ["p/m_p"], "a definitive refusal drops them");
+  for (const failure of [{ kind: "error", status: 403 }, { kind: "unavailable", status: 404 }] as Reply[]) {
+    replies.x = { kind: "ok", value: [machine("m_x", "org_x")] };
+    await poll(true);
+    replies.x = failure;
+    assert.deepEqual(await poll(), ["p/m_p"], `${JSON.stringify(failure)} is not a failure that passes on its own`);
+  }
   replies.x = { kind: "ok", value: [machine("m_x", "org_x")] };
   await poll(true);
   replies.x = { kind: "unauthorized" };

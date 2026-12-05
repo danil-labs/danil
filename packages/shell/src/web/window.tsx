@@ -20,7 +20,7 @@ import { createWebTransport } from "../../../session/src/transport";
 import { noticeStaleChunk } from "../../../session/src/update-state";
 import { UpdateNotice } from "../../../session/src/UpdateNotice";
 import { browser, takeSettingsParam } from "../../../session/src/window-browser";
-import { type ContextRow, definitiveMachinesRefusal, windowContext } from "../../../session/src/window-context";
+import { type ContextRow, definitiveMachinesRefusal, transientMachinesFailure, windowContext } from "../../../session/src/window-context";
 import { activeWorkspaceContext } from "../../../session/src/workspace-context";
 import type { AccountProfileSource } from "../../../ui/src/lib/account-profile";
 import { t } from "../../../ui/src/lib/i18n";
@@ -253,7 +253,7 @@ export function mountWindow(base: Base, mounted: Mounted) {
     const { answer, rows } = inventory;
     if (stopped) return false;
     if (answer.kind !== "ok") {
-      const transient = answer.kind === "error" && (answer.status === null || answer.status === 408 || answer.status === 429 || answer.status >= 500);
+      const transient = transientMachinesFailure(answer);
       if (transient && settled()) { bump(n => n + 1); return false; }
       setServiceError(true);
       setSettled(true);

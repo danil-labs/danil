@@ -17,6 +17,10 @@ export type ContextRow = { machine: Machine; group: GroupAccount };
 export const definitiveMachinesRefusal = (answer: Answer) =>
   answer.kind === "license" || (answer.kind === "error" && answer.status === 403 && isDefinitiveWorkspace403(answer.code));
 
+/** Un fallo que pasa solo (red, `408`, `429`, `5xx`): la lista anterior sigue valiendo. */
+export const transientMachinesFailure = (answer: Answer) =>
+  answer.kind === "error" && (answer.status === null || answer.status === 408 || answer.status === 429 || answer.status >= 500);
+
 /** Espera a que la ventana esté en reposo (o `timeout`), para lo que no tiene que salir en el segundo 0. */
 const idle = (timeout: number) => new Promise<void>((done) => {
   const request = (globalThis as { requestIdleCallback?: (cb: () => void, options?: { timeout: number }) => number }).requestIdleCallback;
@@ -115,7 +119,7 @@ export function windowContext<Client extends MachinesList>(options: { factory: (
     },
     /**
      * Las máquinas de cada organización con su propio contexto; una que falla no borra las demás, y un fallo
-     * que no es un rechazo definitivo ni un `401` (red, `408`, `429`, `5xx`) conserva las suyas de la última respuesta. Un contexto
+     * que pasa solo (`transientMachinesFailure`) conserva las suyas de la última respuesta. Un contexto
      * con un rechazo definitivo (licencia o 403 de workspace) no se vuelve a pedir en cada vuelta: reusa esa
      * respuesta hasta `force` (la persona reintenta), `clearSuppressed` o que el contexto salga del conjunto.
      */
@@ -151,10 +155,10 @@ export function windowContext<Client extends MachinesList>(options: { factory: (
           const groupRows = answer.value.filter((row) => row.organization_id === group.org).map((machine) => ({ machine, group }));
           answered.set(group.context, groupRows);
           onGroupReady?.(group, groupRows);
-        } else if (answer.kind === "unauthorized" || definitiveMachinesRefusal(answer)) answered.delete(group.context);
+        } else if (!transientMachinesFailure(answer)) answered.delete(group.context);
         return { group, answer };
       }));
-      // Las máquinas de un contexto solo se van si contestó sin ellas, si lo rechazó para siempre o si salió del conjunto.
+      // Las máquinas de un contexto solo se van si contestó sin ellas, si falló por algo que no pasa solo o si salió del conjunto.
       const ok = answers.filter((a) => a.answer.kind === "ok" || answered.has(a.group.context));
       if (!ok.length && answers.length) return { answer: answers[0].answer, rows: [] };
       const rows = ok.flatMap(({ group }) => answered.get(group.context) ?? []);
