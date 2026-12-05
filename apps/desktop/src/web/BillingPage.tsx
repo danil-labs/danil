@@ -1,3 +1,5 @@
+import "../../../../packages/ui/src/locales/onboardingPhrases";
+import "../../../../packages/ui/src/locales/settingsPhrases";
 import { isOrganizationSelectionRequired } from "@terminus/computers";
 import { createEffect, createResource, createSignal, onCleanup, Show, untrack } from "solid-js";
 import { render } from "solid-js/web";

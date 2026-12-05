@@ -8,7 +8,6 @@ export type MessagingModule = "inbox" | "inventory" | "campaigns" | "agents" | "
 const DEFAULT_INBOX_URL = "https://messaging.danil.ai";
 const ALLOWED_INBOX_ORIGINS = new Set([
   "https://messaging.danil.ai",
-  "https://messaging-staging.danil.ai",
 ]);
 
 function resolveInboxUrl(): string {

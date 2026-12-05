@@ -1,3 +1,4 @@
+import "../../ui/src/locales/settingsPhrases";
 import { createEffect, createResource, createSignal, For, onCleanup, onMount, Show, untrack } from "solid-js";
 import { t } from "../../ui/src/lib/i18n";
 import { Button } from "../../ui/src/Button";

@@ -13,7 +13,6 @@
 export const DEFAULT_MESSAGING_URL = "https://messaging.danil.ai";
 export const MESSAGING_ORIGINS: ReadonlySet<string> = new Set([
   "https://messaging.danil.ai",
-  "https://messaging-staging.danil.ai",
 ]);
 export const DEFAULT_EDGE_ORIGIN = "https://edge.danil.ai";
 /** Sin `danil:ready`, `ui/initialize` ni `load` en este tiempo, la pantalla ofrece reintentar. */

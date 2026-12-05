@@ -1,3 +1,4 @@
+import "../../../ui/src/locales/danilPhrases";
 import UserRound from "lucide-solid/icons/user-round";
 import { createSignal, lazy, Show, Suspense, untrack } from "solid-js";
 import { t } from "../../../ui/src/lib/i18n";

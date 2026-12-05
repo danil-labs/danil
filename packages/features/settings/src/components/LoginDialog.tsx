@@ -1,3 +1,4 @@
+import "../../../../ui/src/locales/onboardingPhrases";
 import Check from "lucide-solid/icons/check";
 import ChevronRight from "lucide-solid/icons/chevron-right";
 import Copy from "lucide-solid/icons/copy";

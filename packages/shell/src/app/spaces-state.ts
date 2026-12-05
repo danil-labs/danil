@@ -4,7 +4,7 @@ import { type Project } from "../../../ui/src/lib/model.ts";
 import { readShellCache, shellCacheWriter } from "../../../session/src/shellCache";
 import { createWorkspaces } from "../../../features/settings/src/queries/workspaces-store";
 import { type SessionRow } from "../../../features/projects/src/screens/Sessions";
-import { type SearchFilter } from "../shell/GlobalSearch";
+import type { SearchFilter } from "../shell/GlobalSearch";
 import type { Frase } from "../../../ui/src/lib/prose";
 
 export type SpacesStateDeps = {

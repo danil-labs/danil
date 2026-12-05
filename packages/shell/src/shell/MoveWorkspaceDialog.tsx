@@ -1,6 +1,7 @@
 import { createSignal, For, onMount, Show } from "solid-js";
 import { t } from "../../../ui/src/lib/i18n";
 import { capabilities } from "../../../host/src/platform";
+import { callShellViewEngine } from "../../../session/src/shell-view-queries.ts";
 import { Button } from "../../../ui/src/Button";
 import { Dialog, DialogContent, DialogTitle } from "../../../ui/src/Dialog";
 import { accountOfEngine, moveDestinations, moveWorkspace, type MoveAccount, type MoveDestination, type MoveGroup, type Send } from "./account-move";
@@ -12,7 +13,6 @@ async function openHarness() {
     window.open(HARNESS, "_blank", "noopener,noreferrer");
     return;
   }
-  const { callShellViewEngine } = await import("../../../session/src/shell-view-queries.ts");
   await callShellViewEngine("open_external", { target: HARNESS }).catch(() => {});
 }
 

@@ -2,6 +2,9 @@
  * Configuración › Conectores: catálogo unificado (canales de mensajería,
  * APIs HTTP personalizadas y servicios OAuth/personales) en una sola cuadrícula.
  */
+import "../../../../ui/src/locales/danilPhrases";
+import "../../../../ui/src/locales/onboardingPhrases";
+import "../../../../ui/src/locales/settingsPhrases";
 import { createEffect, createMemo, createSignal, For, on, onMount, Show } from "solid-js";
 import { Badge } from "../../../../ui/src/Badge";
 import { Button } from "../../../../ui/src/Button";

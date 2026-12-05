@@ -1,3 +1,4 @@
+import "../../../../ui/src/locales/settingsPhrases";
 import { For, Show } from "solid-js";
 import { openExternal } from "../queries/engine-open";
 import { Button } from "../../../../ui/src/Button";

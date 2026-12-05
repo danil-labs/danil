@@ -85,12 +85,13 @@ sends).
 | `task-history-calls` | `tests/perf/task-history-calls.mjs` | History and status calls during mutations and deltas. The ceiling only goes down. |
 | `delta-cost` | `tests/perf/delta-cost.mjs` | DOM updates and mutations for a 400-delta answer arriving eight per frame. The ceiling only goes down; CPU is informative. |
 | `bundle-size` | `tests/perf/bundle-size.mjs` | Gzip KiB of the script, preloads and CSS that `dist/index.html` loads before painting. Lazy chunks don't count. The ceiling only goes down. |
+| `web-bundle-size` | `tests/perf/web-bundle-size.mjs` | Gzip KiB the browser downloads before signing in (`web.html` → `web/main` → `window-session`) and for the window (`app/main`), read from the Vite manifest of `dist-web/`, including the active language's phrase chunks each closure awaits. Fails when an `import()` is voided by a static import of the same chunk (`.vite/mixed-imports.json`). The ceiling only goes down. |
 | `cold-start-sidebar` | `tests/perf/cold-start-sidebar.mjs` | Engine replies the sidebar waits for before painting its tasks on a warm start (cached shell); cold start and milliseconds are informative. The ceiling only goes down. |
 | `drop` | `scripts/guards/drop.mjs` | Coordinate conversion per platform for file drops. |
 | `animations` | `scripts/guards/animations.mjs` | Restricts continuous infinite animations and their per-file quota. |
 | `csp` | `scripts/guards/csp.mjs` | The content policy is the same in the window, the lab and the Markdown filters. |
 | `terminal-themes` | `scripts/guards/terminal-themes.mjs` | Terminal theme tokens, identifiers and contrast, without touching the chrome. |
-| `locales` | `scripts/guards/locales.mjs` | Used keys exist, unused keys are reported, placeholders match across catalogs. Engine keys come from `phrase-keys.json`; the window's Rust keys from `Frase::new("…")` in `src-tauri/src`. |
+| `locales` | `scripts/guards/locales.mjs` | Used keys exist, unused keys are reported, placeholders match across catalogs. Engine keys come from `phrase-keys.json`; the window's Rust keys from `Frase::new("…")` in `src-tauri/src`. Reads `src/` and `packages/`. A key from a lazy phrase module (`settingsPhrases`, `onboardingPhrases`…) must reach that module from every chunk entry that brings the file asking for it. |
 | `literals` | `scripts/guards/literals.mjs` | Interface text outside the catalog in files already migrated. |
 | `copy` | `scripts/guards/copy.mjs` | Help text in `src/locales/es` does not grow: keys ending in `description`, `hint`, `why`, `lede`, `intro`, `help`, `note`, `subtitle` or `tagline`, with a dot or an underscore. The baseline only goes down; `--list` audits them. The rule is in [copy.md](./copy.md). |
 | `comments` | `scripts/guards/comments.mjs` | Limits long blocks, Markdown, argument and history in comments. The baseline only goes down. |

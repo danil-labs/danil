@@ -20,20 +20,19 @@ import { type AttentionStore } from "../../../features/projects/src/screens/work
 import { ConexionesMenu } from "../../../features/settings/src/connections";
 import { type Workspace } from "../../../features/settings/src/queries/workspaces-store";
 import { capabilities } from "../../../host/src/platform";
-import { resolveActiveWorkspaceName, sealFirstFreeWorkspace } from "../shell";
+import { sealFirstFreeWorkspace } from "../shell/first-free-workspace";
+import { resolveActiveWorkspaceName } from "../shell/session-groups";
 import AppTools from "../shell/AppTools";
-import GlobalSearch from "../shell/GlobalSearch";
-import { type SearchFilter } from "../shell/GlobalSearch.tsx";
+import type { SearchFilter } from "../shell/GlobalSearch.tsx";
 import ColumnaLateral from "../shell/SideColumn";
 import Sidebar from "../shell/Sidebar";
 import SidebarUsageBar from "../shell/SidebarUsageBar";
 import type { createUsage } from "../shell/usage";
 import WorkspaceColumn from "../shell/WorkspaceColumn";
-import ViewerDrawer from "../shell/ViewerDrawer";
 import ControlesDeVentana from "../shell/WindowControls";
 import { flattenTasks } from "../shell/sidebarTasks";
 import { createFreeRouterConsent } from "./chatSlots";
-import { MachinesLicense, Onboarding } from "./lazy-screens";
+import { GlobalSearch, MachinesLicense, Onboarding, onceTrue, ViewerDrawer } from "./lazy-screens";
 import { WebPlanGates } from "./web-plan-gates";
 import { Show, Suspense, createEffect, type Accessor, type JSX, type Setter } from "solid-js";
 import type { CreateWorkspaceProjectInput, WorkspaceProject } from "../../../platform-client/src/workspace-projects";
@@ -114,6 +113,9 @@ export type ColumnasDePrincipalDeps = {
 
 export function createColumnasDePrincipal(deps: ColumnasDePrincipalDeps) {
   const { activeView, Conversacion, abrirLlevarCarpeta, abrirProyecto, abrirSesion, abrirTraer, agent, agents, alta, arrastrando, arrastrarTarea, attention, borrarProyecto, buscando, catalogReady, clonEnCurso, consumo, deleteTask, editingWorkspaceProject, enCache, enLaMaquinaDelGrupo, etaparSesion, fijarSesion, hablandoCon, hablarConEncargado, loadingWorkspace, modelosParaAgentes, moverSesion, nuevaSesion, onArchiveWorkspaceProject, onCloseEditWorkspaceProject, onConfigureWorkspaceProject, onCreateWorkspaceProject, onNewTaskInWorkspaceProject, onSelectWorkspaceProject, onUpdateWorkspaceProject, openAgentProfile, permissions, project, projectList, proyectoAbierto, proyectosDelRiel, renombrarProyecto, renombrarSesion, selectedWorkspaceProject, sesiones, sesionesDelRiel, sessionId, sessionsRetrying, setAlta, setAnadiendoCarpeta, setBuscando, setInicioDeCarpeta, setInput, setSettings, settings, shellCacheWorkspace, sidebar, taskDrag, viewerDrawer, vivas, workspaceActivo, workspaceActual, workspaceProjects, workspaceProjectsLoading } = deps;
+  // La búsqueda y el visor se piden la primera vez que hacen falta y luego siguen montados como antes.
+  const buscoAlgunaVez = onceTrue(() => buscando() !== null);
+  const visorAlgunaVez = onceTrue(() => viewerDrawer.items().length > 0);
   const sidebarViewWorkspace = () => {
     const active = workspaceActivo();
     if (active) return active;
@@ -149,16 +151,19 @@ export function createColumnasDePrincipal(deps: ColumnasDePrincipalDeps) {
 
         {/* Las dos columnas son hermanas de ancho propio y usan
             `ColumnaLateral`, que documenta sus límites. */}
-        <GlobalSearch
-          open={buscando()}
-          onClose={() => setBuscando(null)}
-          tasks={buscando() === null ? [] : flattenTasks(sesionesDelRiel(), true)}
-          folders={proyectosDelRiel()}
-          projects={projectList()}
-          onOpenTask={(p, id) => { void abrirSesion(p, id); }}
-          onOpenFolder={abrirProyecto}
-          onNewTask={(id) => nuevaSesion(id)}
-        />
+        {/* Perezoso: se pide la primera vez que se abre la búsqueda. */}
+        <Show when={buscoAlgunaVez()}>
+          <GlobalSearch
+            open={buscando()}
+            onClose={() => setBuscando(null)}
+            tasks={buscando() === null ? [] : flattenTasks(sesionesDelRiel(), true)}
+            folders={proyectosDelRiel()}
+            projects={projectList()}
+            onOpenTask={(p, id) => { void abrirSesion(p, id); }}
+            onOpenFolder={abrirProyecto}
+            onNewTask={(id) => nuevaSesion(id)}
+          />
+        </Show>
         {/* El velo del marco cubre la columna y el hueco alrededor de la caja: un solo tono también en la esquina. */}
         <div class="tab-veil window-frame relative flex min-h-0 flex-1 overflow-visible py-2 pr-2">
           <WorkspaceColumn
@@ -351,7 +356,9 @@ export function createColumnasDePrincipal(deps: ColumnasDePrincipalDeps) {
             <Conversacion />
           </div>
 
-          <ViewerDrawer drawer={viewerDrawer} visible={settings() === null && !alta()} />
+          <Show when={visorAlgunaVez()}>
+            <ViewerDrawer drawer={viewerDrawer} visible={settings() === null && !alta()} />
+          </Show>
           {/* Web: los planes de Free (F3) o retomar un alta pagada (F7), encima de la app y sin tapar el riel. */}
           <WebPlanGates workspaceActivo={workspaceActivo} />
 

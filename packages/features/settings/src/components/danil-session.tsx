@@ -20,24 +20,16 @@ import {
   signInWithWorkspace,
   signOut,
 } from "../queries/danil-account";
-import { LICENSE_REQUIRED } from "../screens/TerminusLicense";
+import { LICENSE_REQUIRED } from "../queries/license-access";
+import { said } from "./danil-said";
+
+export { said };
 
 export type DanilView =
   | { t: "loading" }
   | { t: "unavailable" }
   | { t: "failed" }
   | { t: "ready"; status: DanilConnectStatus };
-
-/** La frase de un código del motor: los de `Failure` (`danil.error.*`) o los del estado (`danil.status.*`). */
-export function said(code: string | null | undefined): string {
-  if (!code) return t("danil.account.failed");
-  const known = (key: string, text: string) => (text === key ? null : text);
-  return (
-    known(`danil.error.${code}`, t(`danil.error.${code}`)) ??
-    known(`danil.status.${code}`, t(`danil.status.${code}`)) ??
-    t("danil.account.failed")
-  );
-}
 
 /** `oneClick: false` no pide los correos conocidos: para quien solo muestra el estado. */
 export function createDanilSession({ oneClick = ONE_CLICK_SIGN_IN } = {}) {

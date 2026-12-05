@@ -51,7 +51,8 @@ test("composer skips engine RPCs in no_machines and recovers automatically when 
       await store.refreshSurfaces(true);
       await store.refreshProviders();
       await store.readModels("claude");
-      store.refreshCommands("claude");
+      // The person touches the composer while there are no machines: the `/` menu is wanted, and waits for one.
+      store.wantCommands();
       await tick();
 
       assert.deepEqual(calls, [], "no engine RPCs should fire while machineAvailability is no_machines");

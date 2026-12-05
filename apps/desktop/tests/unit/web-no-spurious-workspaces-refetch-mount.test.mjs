@@ -67,7 +67,7 @@ async function withDom(fn) {
     },
     load(id) {
       if (id === "\0e5-main-stub") {
-        return "export const disposeWindow = () => {}; export const whenMounted = Promise.resolve();";
+        return "export const disposeWindow = () => {}; export const whenMounted = Promise.resolve(); export const machineNamesChanged = () => {}; export const refetchMachines = async () => {};";
       }
       return null;
     },

@@ -13,7 +13,7 @@ import {
 } from "../../../../ui/src/lib/account-profile";
 import { profileFromStatus } from "../queries/account-engine";
 import { failureCode, type DanilConnectStatus } from "../queries/danil-account";
-import { said } from "./danil-session";
+import { said } from "./danil-said";
 import { Input } from "../../../../ui/src/Input";
 
 /** La cara de la persona: su foto o sus iniciales. */

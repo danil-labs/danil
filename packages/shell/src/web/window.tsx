@@ -1,4 +1,5 @@
 import { createSignal, lazy, Suspense } from "solid-js";
+import { render } from "solid-js/web";
 import { createAutoWaker, createContextRelayPool, createRemoteGuestManager, deriveMachineAvailability, isRemoteGuestMachine, type MachineAvailability, machinesListed, mergeByMachineId, resolveWebWake } from "../../../features/machines/src";
 import { Fleet, memberKey, relayLink, type StorageLike, unwrap } from "../../../features/machines/src/model/fleet/index.ts";
 import type { MachineStatus } from "../../../features/machines/src/model/SyncNote";
@@ -17,12 +18,13 @@ import { openWorkspaceUrl } from "../../../session/src/open-workspace-url";
 import { leerPref } from "../../../session/src/prefs";
 import { createWebTransport } from "../../../session/src/transport";
 import { noticeStaleChunk } from "../../../session/src/update-state";
+import { UpdateNotice } from "../../../session/src/UpdateNotice";
 import { browser, takeSettingsParam } from "../../../session/src/window-browser";
 import { type ContextRow, definitiveMachinesRefusal, windowContext } from "../../../session/src/window-context";
 import { activeWorkspaceContext } from "../../../session/src/workspace-context";
 import type { AccountProfileSource } from "../../../ui/src/lib/account-profile";
 import { t } from "../../../ui/src/lib/i18n";
-import { sessionRailState } from "../shell";
+import { sessionRailState } from "../shell/session-groups";
 import { chunkBootSucceeded, chunkReloadPending, isChunkLoadError } from "./chunk-reload";
 import { inventorySignature } from "./inventory-signature";
 import { createUnauthorizedGuard, onAwakeSignals, slicesChanged, throttleNotice, UNAUTHORIZED_BLOCKED } from "./machine-signals";
@@ -52,17 +54,18 @@ export function mountWindow(base: Base, mounted: Mounted) {
   let lastOnChangeRefreshAt = -Infinity;
   const unavailable = () => ({ what: t("web.machines.unavailable"), detail: "machines_unavailable" });
   const notifyMachines = () => window.dispatchEvent(new CustomEvent("harness:machines"));
+  let app: typeof import("../app/main") | undefined; // Su store de máquinas viaja con ella: antes no hay a quién avisar.
   // P1-3: una ráfaga de cambios de encendido es un aviso y una relectura de «Ejecutar en», no una por cambio.
   const machinesChanged = throttleNotice(() => {
     notifyMachines();
-    void import("../../../features/machines/src/queries/store").then(({ machineNamesChanged, refetchMachines }) => { if (!stopped) { machineNamesChanged(); void refetchMachines(); } });
+    if (!stopped && app) { app.machineNamesChanged(); void app.refetchMachines(); }
   });
   // P0-1: un 401 de ticket o del relay relee el inventario una vez cada 30 s por contexto; tras 3 seguidos, la sesión se bloquea.
   const unauthorized = createUnauthorizedGuard();
   const ticketUnauthorized = (context: string | undefined) => { const { refresh: now, blocked } = unauthorized.hit(context); if (now) void refresh(); return blocked; };
   const pool = createContextRelayPool();
   const remoteGuests = createRemoteGuestManager({ onChange: () => { if (!stopped) { fleet.setMachines(remoteGuests.syncHosts()); bump(n => n + 1); notifyMachines(); } } });
-  const scope = windowContext({ factory: base.contextMachines, sessions: base.sessions, groups: () => base.active.groups(), fallback: () => base.active.current()?.context ?? null, active: () => active.activeContext(), fleet: () => fleet, revision, onContextsSettled: contexts => { const valid = new Set(contexts); for (const id of [...rowsByContext.keys()]) if (!valid.has(id)) rowsByContext.delete(id); autoWaker.pruneContexts(contexts); active.pruneContexts(contexts); bump(n => n + 1); }, onContextState: (context, expired) => sessionRailState()?.sessions.noteContext(context, expired),
+  const scope = windowContext({ factory: base.contextMachines, sessions: base.sessions, deferInactiveMs: 2_500, groups: () => base.active.groups(), fallback: () => base.active.current()?.context ?? null, active: () => active.activeContext(), fleet: () => fleet, revision, onContextsSettled: contexts => { const valid = new Set(contexts); for (const id of [...rowsByContext.keys()]) if (!valid.has(id)) rowsByContext.delete(id); autoWaker.pruneContexts(contexts); active.pruneContexts(contexts); bump(n => n + 1); }, onContextState: (context, expired) => sessionRailState()?.sessions.noteContext(context, expired),
     // Un workspace nuevo (o abrir otro) en la organización invalida su 403 de workspace guardado.
     suppressionKey: (ctx) => {
       const workspaces = (base.rail?.workspaces(ctx) ?? []).map((w) => w.id).sort().join(",");
@@ -352,11 +355,10 @@ export function mountWindow(base: Base, mounted: Mounted) {
   let disposeApp: (() => void) | undefined;
   let disposeNotice: (() => void) | undefined;
   let noticeLayer: HTMLElement | undefined;
-  void import("../../../ui/src/phrases").then(() => import("../app/main")).then(app => {
-    disposeApp = app.disposeWindow;
-    void app.whenMounted.then(() => {
-      if (!stopped) base.onAppMounted?.();
-    });
+  // Las frases de la lengua activa ya están dentro (`window-session` las esperó antes de pintar): la app se pide directa.
+  void import("../app/main").then(loaded => {
+    disposeApp = (app = loaded).disposeWindow;
+    void loaded.whenMounted.then(() => { if (!stopped) base.onAppMounted?.(); });
     // The app is up: a chunk that fails from now on brings the update notice back, not a reload.
     chunkBootSucceeded(noticeStaleChunk);
     if (stopped) disposeApp();
@@ -381,7 +383,7 @@ export function mountWindow(base: Base, mounted: Mounted) {
   };
   window.addEventListener("focus", onFocus);
   window.addEventListener(MACHINE_ACTION, onMachineAction);
-  void Promise.all([import("solid-js/web"), import("../../../features/machines/src/model/SyncNote"), import("../../../session/src/UpdateNotice"), import("../../../session/src/ReauthNote"), import("../../../ui/src/phrases")]).then(([{ render }, { MachineStates, MachinesUnavailableNote }, { UpdateNotice }, { ReauthNote, WorkspaceNote }]) => {
+  void Promise.all([import("../../../features/machines/src/model/SyncNote"), import("../../../session/src/ReauthNote")]).then(([{ MachineStates, MachinesUnavailableNote }, { ReauthNote, WorkspaceNote }]) => {
     if (stopped) return;
     const layer = document.createElement("div");
     noticeLayer = layer;
