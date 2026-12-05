@@ -41,12 +41,14 @@ const MANIFIESTOS = import.meta.glob("../../../../apps/desktop/src/locales/*/man
   import: "default",
 }) as Record<string, Manifiesto>;
 
-// Las del arranque, por lengua. `web.json` lo lleva la entrada web (`ui/src/phrases.ts`);
-// `danil.json`, `work.json`, `settings.json` y todos los `settings.<sección>.json`, `onboarding.json`, `setup.json`,
-// `cli.json`, `chat.notice.json`, `chat.session_model.json` y `chat.handover.confirm.json`, los módulos
-// que los enseñan (`danilPhrases.ts`, `workPhrases.ts`, `settingsPhrases.ts`, `onboardingPhrases.ts`,
-// `handlerPhrases.ts`, `failurePhrases.ts`, `handoverPhrases.ts`): esos son síncronos y traen todas las lenguas.
-const ARRANQUE = import.meta.glob(["../../../../apps/desktop/src/locales/*/*.json", "!../../../../apps/desktop/src/locales/*/manifiesto.json", "!../../../../apps/desktop/src/locales/*/web.json", "!../../../../apps/desktop/src/locales/*/danil.json", "!../../../../apps/desktop/src/locales/*/work.json", "!../../../../apps/desktop/src/locales/*/settings.json", "!../../../../apps/desktop/src/locales/*/settings.*.json", "!../../../../apps/desktop/src/locales/*/onboarding.json", "!../../../../apps/desktop/src/locales/*/setup.json", "!../../../../apps/desktop/src/locales/*/onboarding.ai.*.json", "!../../../../apps/desktop/src/locales/*/workspaces.consent.free_models.json", "!../../../../apps/desktop/src/locales/*/cli.json", "!../../../../apps/desktop/src/locales/*/chat.notice.json", "!../../../../apps/desktop/src/locales/*/chat.failure.json", "!../../../../apps/desktop/src/locales/*/chat.session_model.json", "!../../../../apps/desktop/src/locales/*/chat.handover.confirm.json"], {
+// Las del arranque, por lengua: todo lo que la ventana pinta al montar, también `web.json`, `settings*.json`,
+// `onboarding*.json`, `setup.json` y `workspaces.consent.free_models.json` (la entrada web, los ajustes y el
+// alta), así que de cada una baja solo la lengua activa. Fuera quedan los de los módulos de frases que solo
+// piden trozos perezosos —`danil.json`, `work.json`, `settings.handler.json`, `cli.json`, `chat.notice.json`,
+// `chat.failure.json`, `chat.session_model.json` y `chat.handover.confirm.json` (`danilPhrases.ts`,
+// `workPhrases.ts`, `handlerPhrases.ts`, `failurePhrases.ts`, `handoverPhrases.ts`)—: esos son síncronos y
+// traen todas las lenguas. La misma lista, por nombre de archivo, está en `localeChunk` (`vite.config.ts`).
+const ARRANQUE = import.meta.glob(["../../../../apps/desktop/src/locales/*/*.json", "!../../../../apps/desktop/src/locales/*/manifiesto.json", "!../../../../apps/desktop/src/locales/*/danil.json", "!../../../../apps/desktop/src/locales/*/work.json", "!../../../../apps/desktop/src/locales/*/settings.handler.json", "!../../../../apps/desktop/src/locales/*/cli.json", "!../../../../apps/desktop/src/locales/*/chat.notice.json", "!../../../../apps/desktop/src/locales/*/chat.failure.json", "!../../../../apps/desktop/src/locales/*/chat.session_model.json", "!../../../../apps/desktop/src/locales/*/chat.handover.confirm.json"], {
   import: "default",
 }) as FuenteDeFrases;
 

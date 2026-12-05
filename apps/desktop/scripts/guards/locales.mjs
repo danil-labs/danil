@@ -318,9 +318,9 @@ function noComprueba() {
 // ── 5 · Claves de un catálogo perezoso que su módulo no carga ───────────────
 /**
  * Las frases entran por lengua y por trozo (`ui/src/locales/catalogs.ts`): el
- * arranque trae las suyas y cada módulo de frases perezoso (`settingsPhrases.ts`,
- * `onboardingPhrases.ts`, `phrases.ts`…) las de sus archivos, con un `await` que
- * espera la lengua activa. **Una clave de esos archivos pedida por un módulo que
+ * arranque trae las suyas (también `web`, ajustes y alta) y cada módulo de frases
+ * perezoso (`handlerPhrases.ts`, `danilPhrases.ts`…) las de sus archivos, síncrono y
+ * con todas las lenguas. **Una clave de esos archivos pedida por un módulo que
  * no alcanza su módulo de frases por imports estáticos pinta la clave misma** —
  * o, peor, la frase solo si otra pantalla lo cargó antes—, sin error en ningún
  * sitio. Los grupos salen de los propios globs, no de una lista escrita aquí.

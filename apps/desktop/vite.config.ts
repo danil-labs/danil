@@ -56,9 +56,9 @@ function localeChunk(id: string): string | undefined {
   const match = /\/apps\/desktop\/src\/locales\/([^/]+)\/([^/]+)\.json$/.exec(normalizePath(id));
   if (!match || match[2] === "manifiesto") return undefined;
   const [, code, file] = match;
-  // Los de los módulos de frases (`settingsPhrases.ts`…) viajan con su módulo, todas las lenguas juntas.
-  const lazy = file === "web" || file === "danil" || file === "work" || file === "settings" || file.startsWith("settings.")
-    || file.startsWith("onboarding.ai.") || file === "workspaces.consent.free_models" || file === "onboarding" || file === "setup"
+  // Los de los módulos de frases perezosos (`handlerPhrases.ts`…) viajan con su módulo, todas las lenguas
+  // juntas. `web`, `settings*`, `onboarding*` y `setup` se pintan al montar: van en el de su lengua.
+  const lazy = file === "danil" || file === "work" || file === "settings.handler"
     || file === "cli" || file.startsWith("chat.notice") || file === "chat.failure" || file === "chat.session_model" || file === "chat.handover.confirm";
   return lazy ? undefined : `locale-${code}`;
 }
