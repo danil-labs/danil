@@ -216,6 +216,9 @@ export function startWindow(options: WebSessionDeployment, root: HTMLElement) {
         // sesión no sale nada más (una cookie muerta no paga el catálogo). El catálogo no bloquea el montaje.
         const statusP = sessions.handle('danil_session_status') as Promise<WebSessionStatus>;
         const capsP = readCapabilities(plain).then((read) => { lastCapsAt = Date.now(); return read; }).catch(() => caps());
+        // La app se evalúa mientras la red contesta; evaluarla no monta nada (`mountApp` lo hace `mountWindow`).
+        // Su fallo de trozo lo atiende `mountWindow`, que la vuelve a pedir.
+        void import('../app/main').catch(() => {});
         const meP = statusP.then(status => {
           if (status.state !== 'connected' || !status.sessions.length || gone()) return null;
           bootRail = rail.refresh();

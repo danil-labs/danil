@@ -77,7 +77,7 @@ con cada archivo y cada export clasificado.
 
 **Entradas.** Hay un solo front, `packages/shell` + `packages/features/*`, y se compila desde
 `apps/desktop`:
-- La ventana Tauri carga `packages/shell/src/app/main.tsx` (`apps/desktop/index.html:81`).
+- La ventana Tauri carga `packages/shell/src/app/desk-entry.tsx` (`apps/desktop/index.html:81`), que llama a `mountApp` de `packages/shell/src/app/main.tsx`. Evaluar `main.tsx` no monta: la web lo pide en paralelo con la comprobación de sesión y `mountWindow` llama a `mountApp`.
 - La web carga `apps/desktop/src/web/bootstrap.ts` (`apps/desktop/web.html:467`), que arranca
   `packages/shell/src/web/window-session.tsx` desde `apps/desktop/src/web/main.tsx`, y se construye con
   `pnpm -C apps/desktop web:build`.
