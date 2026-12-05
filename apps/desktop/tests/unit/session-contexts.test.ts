@@ -210,6 +210,33 @@ test("returning focus and visibility together shares one status read", async () 
   assert.equal(reads, 2);
 });
 
+test("returning to the window rereads once per cooldown, boot included, and lets go of its listeners", async () => {
+  const { onWindowReturn } = await import("../../../../packages/shell/src/shell/session-return.ts");
+  const { createRoot } = await import("solid-js");
+  const saved = { window: globalThis.window, document: globalThis.document };
+  const win = new EventTarget();
+  const doc = Object.assign(new EventTarget(), { visibilityState: "hidden" as DocumentVisibilityState });
+  Object.assign(globalThis, { window: win, document: doc });
+  try {
+    let reads = 0;
+    const dispose = createRoot((dispose) => { onWindowReturn(() => { reads++; }, { now: true, cooldownMs: 60_000 }); return dispose; });
+    assert.equal(reads, 1, "the boot read goes out even with the tab hidden");
+    doc.visibilityState = "visible";
+    win.dispatchEvent(new Event("focus"));
+    doc.dispatchEvent(new Event("visibilitychange"));
+    assert.equal(reads, 1, "focus and visibility right after boot wait for the cooldown");
+    dispose();
+    let later = 0;
+    createRoot(() => onWindowReturn(() => { later++; }));
+    win.dispatchEvent(new Event("focus"));
+    doc.dispatchEvent(new Event("visibilitychange"));
+    assert.equal(later, 1, "both notices of one return are one read");
+    assert.equal(reads, 1, "a disposed owner no longer listens");
+  } finally {
+    Object.assign(globalThis, saved);
+  }
+});
+
 test("all retries when an empty machine listing gains rows, without rereading for added-only changes", async () => {
   const { sessionSyncKey } = await import("../../../../packages/shell/src/shell/session-seeding.ts");
   const group = { context_id: "a", person: "person", workspaces: "all" as const, available: [] as { id: string }[], added: new Set<string>() };

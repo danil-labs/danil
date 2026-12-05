@@ -1,4 +1,4 @@
-import { createEffect, createSignal, onCleanup, type Accessor, type Setter } from "solid-js";
+import { createEffect, createSignal, onCleanup, untrack, type Accessor, type Setter } from "solid-js";
 import { t } from "../../../../ui/src/lib/i18n";
 import { formatCreditsCount } from "../../../../ui/src/lib/tasks/danil-services.ts";
 import { capabilities } from "../../../../host/src/platform";
@@ -185,7 +185,9 @@ export function createDanilCreditsBalance(options?: { enabled?: () => boolean })
     if (!active || !enabled()) return;
     const key = scopeKeyOf(active);
     if (key === null) return;
-    void fetchSlot(active, storeFor(active), key);
+    // Solo la fuente, el permiso y el contexto la disparan: `fetchSlot` lee el estado del slot y, sin `untrack`, cada
+    // cambio de ese estado (el `refreshing` de su propia lectura, un borrado) volvía a correr el efecto y pedía otra.
+    untrack(() => void fetchSlot(active, storeFor(active), key));
   });
 
   const activeSlot = () => {

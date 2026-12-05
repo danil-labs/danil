@@ -1,4 +1,5 @@
 import { edgeFetch } from "./client.ts";
+import { EdgeError } from "./edge.ts";
 import type { Balance, OrganizationBilling } from "./generated/billing.ts";
 
 /**
@@ -176,7 +177,32 @@ export function clearPlanAccessCache() {
   creditsBalance.clear();
 }
 
+/** La lectura de saldo por contexto que comparte la ventana (`scopedCreditsRead` en la web); `null` sin ella. */
+type BalanceSource = (context: string) => Promise<{ status: number; body?: unknown }>;
+let balanceSource: BalanceSource | null = null;
+
+/**
+ * La web registra su lectura compartida del saldo (la del compositor, los menús y el tooltip): el aviso del plan pide
+ * por ella y no abre otra `GET /v1/credits/balance` del mismo contexto. Sin registro (Desk) sigue `edgeFetch`.
+ */
+export function shareCreditsBalance(source: BalanceSource | null) {
+  balanceSource = source;
+}
+
+/** Un rechazo HTTP del transporte de la ventana (`EdgeError`) vuelve como la respuesta que daría `edgeFetch`. */
+const sharedBalanceSend = (source: BalanceSource): Send =>
+  (async (method, path, body, key, context) => {
+    if (!context) return edgeFetch(method, path, body, key, context);
+    try {
+      return await source(context);
+    } catch (error) {
+      if (error instanceof EdgeError) return { status: error.status, body: error.code ? { code: error.code } : null };
+      throw error;
+    }
+  }) as Send;
+
 /** El saldo comprado e incluido de la misma organización que `access`; `null` si no responde o es de otra. */
 export async function readCreditsSplit(access: PlanAccess, context: string | null, options?: ReadOptions): Promise<CreditsSplit | null> {
-  return parseCreditsSplit(await creditsBalance.read(context, options), access.organization_id);
+  const send = options?.send ?? (balanceSource ? sharedBalanceSend(balanceSource) : undefined);
+  return parseCreditsSplit(await creditsBalance.read(context, { ...options, ...(send ? { send } : {}) }), access.organization_id);
 }

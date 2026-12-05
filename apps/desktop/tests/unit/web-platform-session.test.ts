@@ -234,3 +234,38 @@ test("a scoped credits read without a valid balance is not held for 30 s", async
   assert.equal(await api.creditsBalance("org_A", signal, "a"), 1);
   assert.equal(reads, 2, "a valid balance still shares the 30 s read");
 });
+
+test("a scoped credits read never keeps a non-2xx answer", async () => {
+  let calls = 0;
+  let status = 503;
+  const reader = scopedCreditsRead({ call: async () => { calls++; return Response.json({ organization_id: "org_A" }, { status, headers: { "X-Danil-Session-Applied": "a" } }); } } as never, () => 0);
+  assert.equal((await reader.read("a")).status, 503);
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  status = 200;
+  assert.equal((await reader.read("a")).status, 200, "the failure was not held");
+  await reader.read("a");
+  assert.equal(calls, 2, "the good answer is shared");
+});
+
+test("the plan notice reads the balance through the window's shared credits read: one GET per context", async () => {
+  const { readCreditsSplit, shareCreditsBalance, clearPlanAccessCache } = await import("../../../../packages/platform-client/src/organization-access.ts");
+  let balanceReads = 0;
+  const api = platformSession({ origin: "https://edge.test", timeoutMs: 1000 }, async (input) => {
+    const url = String(input);
+    if (url.endsWith("/v1/credits/balance")) {
+      balanceReads++;
+      return Response.json({ organization_id: "org_A", available: { currency: "MXN", amount_micro: "5000000" }, purchased: { currency: "MXN", amount_micro: "3000000" }, included: { currency: "MXN", amount_micro: "2000000" } }, { headers: { "X-Danil-Session-Applied": "a", "X-Danil-Session-Applied-Org": "org_A" } });
+    }
+    return new Response(null, { status: 404 });
+  }, () => "org_A");
+  try {
+    clearPlanAccessCache();
+    assert.equal(await api.creditsBalance("org_A", new AbortController().signal, "a"), 5);
+    const split = await readCreditsSplit({ organization_id: "org_A", plan_key: "team", state: "active", edition: null, payer: true }, "a");
+    assert.deepEqual(split, { organization_id: "org_A", purchased: 3, included: 2 });
+    assert.equal(balanceReads, 1);
+  } finally {
+    shareCreditsBalance(null);
+    clearPlanAccessCache();
+  }
+});

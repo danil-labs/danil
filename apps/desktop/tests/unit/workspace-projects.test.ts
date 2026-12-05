@@ -1232,8 +1232,14 @@ test("workspaceProjectsStore ignores equivalent dependency recomputations withou
         await new Promise((r) => setTimeout(r, 15));
         assert.equal(readCount, 1);
 
-        // An actual scalar change triggers 1 read.
+        // Once the workspace was read, more session groups or a new account id (the source resolves it) read nothing.
         setGroups(["g1", "g3", "g4"]);
+        setWsState({ ws: "ws_memo_1", account: "78", rev: 3 });
+        await new Promise((r) => setTimeout(r, 15));
+        assert.equal(readCount, 1, "boot dependencies settling after the first read do not read again");
+
+        // Another workspace is another read.
+        setWsState({ ws: "ws_memo_2", account: "78", rev: 4 });
         await new Promise((r) => setTimeout(r, 15));
         assert.equal(readCount, 2);
       } finally {

@@ -25,6 +25,7 @@ type Context = { context_id: string; org: string; org_name: string | null; plan:
 type Family = { family: string; sub: string; email: string | null; contexts: Context[] };
 export type WebSessionStatus = { state: "connected" | "disconnected"; sessions: Family[]; default_context?: string | null };
 
+const PERSON_PATH = "/v1/identity/me";
 const COMMANDS = new Set(["danil_session_status", "danil_edge_fetch", "danil_sign_out"]);
 const OPAQUE = /^[A-Za-z0-9_-]{1,128}$/;
 const PATH = /^\/v1\/[A-Za-z0-9_\-./]+(\?[A-Za-z0-9_\-.=&%]*)?$/;
@@ -81,7 +82,15 @@ export function webSessionCommands(transport: EdgeTransport, options: { expired:
     return read;
   }, options.now ? { now: options.now } : undefined);
   /** Clave: la petición misma (ruta y contexto); solo se guarda una respuesta 200. */
-  const reads = sharedReads((key) => edgeRequest(JSON.parse(key) as Args), { ...(options.now ? { now: options.now } : {}), keep: (reply) => reply.status === 200 });
+  const catalogReads = sharedReads((key) => edgeRequest(JSON.parse(key) as Args), { ...(options.now ? { now: options.now } : {}), keep: (reply) => reply.status === 200 });
+  /**
+   * `me` de cada contexto no caduca con el reloj: las lecturas tardías del arranque (bienvenida, cuenta, riel) llegan
+   * pasados los 3 s y cada una era otra ida a identity. Se conserva la buena hasta que algo la cambie: una escritura de
+   * identity o workspaces, un cambio real del conjunto, un 401 o cerrar sesión (`invalidate`).
+   */
+  const personReads = sharedReads((key) => edgeRequest(JSON.parse(key) as Args), { ...(options.now ? { now: options.now } : {}), freshMs: Number.POSITIVE_INFINITY, keep: (reply) => reply.status === 200 });
+  const reads = { invalidate: () => { catalogReads.invalidate(); personReads.invalidate(); } };
+  const readShared = (key: string, path: unknown) => (path === PERSON_PATH ? personReads : catalogReads).read(key);
   const invalidate = () => { sessionSigEpoch += 1; lastSessionSig = null; sessionSet.invalidate(); reads.invalidate(); };
 
   async function status(): Promise<WebSessionStatus> {
@@ -156,7 +165,7 @@ export function webSessionCommands(transport: EdgeTransport, options: { expired:
     answers: (command: string) => COMMANDS.has(command),
     handle(command: string, args: Args = {}): Promise<unknown> {
       if (command === "danil_session_status") return status();
-      if (command === "danil_edge_fetch") return shared(args) && (args.context === undefined || known.has(String(args.context))) ? reads.read(JSON.stringify({ method: "GET", path: args.path, ...(args.context === undefined ? {} : { context: args.context }) })) : edgeRequest(args);
+      if (command === "danil_edge_fetch") return shared(args) && (args.context === undefined || known.has(String(args.context))) ? readShared(JSON.stringify({ method: "GET", path: args.path, ...(args.context === undefined ? {} : { context: args.context }) }), args.path) : edgeRequest(args);
       if (command === "danil_sign_out") return signOut(args);
       return Promise.reject(refused("command"));
     },
