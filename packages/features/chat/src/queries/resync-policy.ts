@@ -1,5 +1,4 @@
-/** Mínimo entre dos reconciliaciones (y relecturas de agentes) al volver a la pestaña. */
-export const RETURN_COOLDOWN_MS = 30_000;
+export { createCooldown, RETURN_COOLDOWN_MS } from "../../../../ui/src/lib/cooldown.ts";
 
 type MachineLike = { local?: boolean; on?: boolean; features?: readonly string[] };
 
@@ -17,13 +16,22 @@ export function eventDrivenTurns(machines: readonly MachineLike[]): boolean {
 export const tabVisible = (doc: Pick<Document, "visibilityState"> | undefined = typeof document === "undefined" ? undefined : document): boolean =>
   doc === undefined || doc.visibilityState === "visible";
 
-/** Deja pasar una llamada y calla las siguientes hasta que pasa `ms` (`focus` y `visibilitychange` llegan juntos). */
-export function createCooldown(ms: number, now: () => number = Date.now) {
-  let last = Number.NEGATIVE_INFINITY;
-  return (): boolean => {
-    const at = now();
-    if (at - last < ms) return false;
-    last = at;
-    return true;
+/**
+ * Una llamada en vuelo y, como mucho, una más al terminar si llegaron otras mientras tanto: una ráfaga de avisos
+ * relee una vez y la última petición nunca se pierde. Un fallo no corta la cadena.
+ */
+export function coalesce(run: () => Promise<unknown> | unknown): () => Promise<void> {
+  let current: Promise<void> | null = null;
+  let trailing: Promise<void> | null = null;
+  const start = (): Promise<void> => {
+    const running: Promise<void> = (async () => { try { await run(); } catch { /* lo cuenta quien corre */ } })()
+      .finally(() => { if (current === running) current = null; });
+    current = running;
+    return running;
+  };
+  return () => {
+    if (!current) return start();
+    trailing ??= current.then(() => { trailing = null; return current ?? start(); });
+    return trailing;
   };
 }

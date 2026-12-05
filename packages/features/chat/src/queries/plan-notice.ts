@@ -7,7 +7,7 @@ import { capabilities } from "../../../../host/src/platform";
 import { downloadsFor } from "../../../../host/src/downloads";
 import { openNativeExternal } from "../../../../host/src/native-workspace-add-link";
 import { reactivateHref, WEB_APP_ORIGIN } from "../../../../platform-client/src/billing-route";
-import { readCreditsSplit, readPlanAccess } from "../../../../platform-client/src/organization-access";
+import { peekPlanAccess, readCreditsSplit, readPlanAccess } from "../../../../platform-client/src/organization-access";
 import { activeWorkspaceContext } from "../../../../session/src/workspace-context";
 import { creditsLine, planNotice, type PlanNotice } from "../model/plan-notice";
 
@@ -16,14 +16,37 @@ export type PlanNoticeRead = { notice: PlanNotice; org: string; credits: ReturnT
 /** El contexto (`X-Danil-Session`) del workspace activo; `null` en Desk, que usa su propia sesión. */
 export const noticeContext = () => activeWorkspaceContext();
 
+/** El transporte y el reloj de la lectura compartida; solo las pruebas los cambian. */
+export type PlanNoticeReadOptions = Omit<NonNullable<Parameters<typeof readPlanAccess>[2]>, "signal">;
+
 /** El aviso del contexto activo, o `null` si no aplica o treasury no responde (no se avisa a ciegas). */
-export async function readPlanNotice(context: string | null, signal?: AbortSignal): Promise<PlanNoticeRead | null> {
-  const access = await readPlanAccess(context, null, { signal });
+export async function readPlanNotice(context: string | null, signal?: AbortSignal, options: PlanNoticeReadOptions = {}): Promise<PlanNoticeRead | null> {
+  const access = await readPlanAccess(context, null, { ...options, signal });
   const notice = planNotice(access);
   if (!access || !notice) return null;
-  const credits = notice.kind === "pro_expired" ? creditsLine(await readCreditsSplit(access, context, { signal })) : null;
+  const credits = notice.kind === "pro_expired" ? creditsLine(await readCreditsSplit(access, context, { ...options, signal })) : null;
   return { notice, org: access.organization_id, credits };
 }
+
+/**
+ * El aviso ya decidido con el plan guardado y vigente, sin pedir nada: así un remontaje pinta al momento. `undefined`
+ * si hay que leer: no hay plan guardado, o vencido Pro, que además necesita el saldo.
+ */
+export function peekPlanNotice(context: string | null, now: () => number = Date.now): PlanNoticeRead | null | undefined {
+  const access = peekPlanAccess(context, null, now);
+  if (!access) return undefined;
+  const notice = planNotice(access);
+  if (!notice) return null;
+  return notice.kind === "pro_expired" ? undefined : { notice, org: access.organization_id, credits: null };
+}
+
+/** Cómo lee el aviso: la lectura compartida de treasury y lo ya guardado. Las pruebas de montaje inyectan la suya. */
+export type PlanNoticeReader = {
+  read: (context: string | null, signal: AbortSignal) => Promise<PlanNoticeRead | null>;
+  peek: (context: string | null) => PlanNoticeRead | null | undefined;
+};
+
+export const planNoticeReader: PlanNoticeReader = { read: (context, signal) => readPlanNotice(context, signal), peek: (context) => peekPlanNotice(context) };
 
 /** Abre `/billing` de esa organización; en Desk, en el navegador (la compra es web). */
 export function reactivate(org: string, plan?: "pro") {

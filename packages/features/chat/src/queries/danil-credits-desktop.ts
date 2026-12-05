@@ -11,6 +11,7 @@ import { getWorkspaces } from "../../../../platform-client/src/workspaces.ts";
 import { callEngine } from "../../../../engine-client/src/client.ts";
 import { availableDanilCredits, type DanilCreditsSource } from "../model/danil-credits.ts";
 import { readCreditsBalance } from "../../../../platform-client/src/treasury.ts";
+import { activeWorkspaceKey, createWorkspaceSwitch } from "../../../../ui/src/lib/workspace-switch.ts";
 
 // Presupuesto de reintentos para las dos lecturas de una misma tarjeta.
 const RETRY_BUDGET_MS = 5_000;
@@ -30,6 +31,8 @@ export type DesktopCreditsDeps = {
     idempotencyKey?: string,
     context?: string,
   ) => Promise<EdgeReply<T>>;
+  /** La clave del workspace activo; solo las pruebas la cambian. */
+  workspaceKey?: () => string | null;
 };
 
 function contextsByOrg(status: DeskSessionStatus | null): Map<string, string> {
@@ -100,11 +103,16 @@ export function createDesktopCredits(deps: DesktopCreditsDeps = {}): DanilCredit
     },
 
     subscribe(changed) {
-      const events = ["harness:workspace", ORGANIZATION_CHANGED];
-      for (const event of events) window.addEventListener(event, changed);
+      // El saldo es del workspace activo: un rebote de `harness:workspace` con la misma clave (alta, nombre,
+      // máquina que enciende) no vacía la cifra ni fuerza otra lectura.
+      const moved = createWorkspaceSwitch(deps.workspaceKey ?? activeWorkspaceKey);
+      const onWorkspace = () => { if (moved()) changed(); };
+      window.addEventListener("harness:workspace", onWorkspace);
+      window.addEventListener(ORGANIZATION_CHANGED, changed);
       const connection = listenDanilConnectionChange(changed).catch(() => undefined);
       return () => {
-        for (const event of events) window.removeEventListener(event, changed);
+        window.removeEventListener("harness:workspace", onWorkspace);
+        window.removeEventListener(ORGANIZATION_CHANGED, changed);
         void connection.then((stop) => stop?.());
       };
     },
