@@ -1,6 +1,7 @@
 /**
- * El alta y la preparación de la máquina (`onboarding.json`, `setup.json`). Sus frases viajan en el trozo de
- * la lengua activa (`locale-<código>`, `catalogs.ts`): de cada lengua baja solo la que se pinta. Quien pide una
- * de sus claves importa este módulo, que deja los catálogos dentro antes de evaluarse.
+ * El alta y la preparación de la máquina (`onboarding.json`, `setup.json`). Sus frases viajan por lengua en
+ * `locale-app-<código>` (`APP` en `catalogs.ts`) y entran con `loadAppPhrases`, que espera quien monta la app o
+ * una entrada que las pinta (`scripts/guards/locales.mjs` lo comprueba). Este módulo solo deja los catálogos
+ * dentro antes de que su importador se evalúe.
  */
 import "./catalogs";
