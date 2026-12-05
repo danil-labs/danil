@@ -13,6 +13,7 @@ import {
   webEdgeWorkspaceAssets,
 } from "../../../../packages/session/src/workspace-assets.ts";
 import {
+  inventoryChanged,
   inventorySignature,
   type InventorySignatureRow,
 } from "../../../../packages/shell/src/web/inventory-signature.ts";
@@ -38,6 +39,16 @@ function row(
     },
   };
 }
+
+describe("inventoryChanged", () => {
+  test("the first list of a load is noted without notice; later changes and recoveries after a clear do notice", () => {
+    const sig = inventorySignature([row("ctx_a", "m1")]);
+    assert.equal(inventoryChanged(undefined, sig), false, "boot: listeners already read on mount");
+    assert.equal(inventoryChanged(sig, sig), false);
+    assert.equal(inventoryChanged(sig, inventorySignature([row("ctx_a", "m1", { state: "stopped" })])), true);
+    assert.equal(inventoryChanged(null, sig), true, "after a failure cleared it, the list that returns notices");
+  });
+});
 
 describe("inventorySignature", () => {
   test("is order-insensitive across rows and contexts, ignores volatile fields, and distinguishes empty list from null", () => {

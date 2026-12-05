@@ -349,7 +349,8 @@ test("E5 mounted window: 3 unchanged refresh() cycles trigger 0 forget(), 0 read
     const machinesAfterC1 = events.machines;
     const resyncAfterC1 = events.resync;
     assert.ok(machinesAfterC1 >= 1, "first inventory emits harness:machines");
-    assert.equal(resyncAfterC1, 1, "first inventory emits harness:service-resync once");
+    // La primera lista de la carga solo se anota: atención, material, cuenta y almacenamiento ya leyeron al montar.
+    assert.equal(resyncAfterC1, 0, "first inventory does not emit harness:service-resync");
     assert.equal(events.workspaceName, 0, "cycle 1 does not emit harness:workspace-name");
     assert.equal(app.forgetCalls.length, 0);
     assert.deepEqual(counts.workspacesByCtx, { ctx_a: 1, ctx_b: 1, ctx_c: 0 });
