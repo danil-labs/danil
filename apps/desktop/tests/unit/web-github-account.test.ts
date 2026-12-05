@@ -68,7 +68,7 @@ test("github_account_* va a credentials con la sesión y no a una máquina", asy
       ? { status: 200, body: { url: "https://github.com/login/oauth/authorize?state=s", expires_at: null } }
       : s.method === "DELETE"
         ? { status: 200, body: { ok: true } }
-        : { status: 200, body: { connected: true, status: "active", login: "nosoypoot", avatar: null, version: 2, install_url: "https://github.com/apps/terminus-app/installations/new" } },
+        : { status: 200, body: { connected: true, status: "active", login: "nosoypoot", avatar: null, version: 2, install_url: "https://github.com/apps/danil-app/installations/new" } },
   );
   const status = (await transport.handle("github_account_status", { scope: "fqgx1w8m" })) as { connected: boolean; login: string };
   assert.equal(status.connected, true);

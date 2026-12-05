@@ -48,6 +48,9 @@ export function createConexionDeGithub(props: Parameters<typeof GithubAccount>[0
       connected: connected(),
       reauthorize: reauthorize(),
       session: session(),
+      license: license(),
+      unavailable: unavailable(),
+      waiting: !!waiting(),
       connect: mode() === "account" && !connected() && !waiting() && !license() && !unavailable() && busy() === null ? () => void connect() : undefined,
     }),
   );

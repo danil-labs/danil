@@ -26,7 +26,7 @@ const connected = {
   login: "nosoypoot",
   avatar: "https://avatars.example/42",
   version: 3,
-  install_url: "https://github.com/apps/terminus-app/installations/new",
+  install_url: "https://github.com/apps/danil-app/installations/new",
 };
 
 test("el estado de GitHub sale de credentials con el JWT, en forma plana", async () => {
@@ -76,7 +76,7 @@ test("instalaciones y desconectar van a sus rutas", async () => {
         { key: "nosoypoot", installation_id: 8, account: {}, repository_selection: "selected" },
         { nope: true },
       ],
-      install_url: "https://github.com/apps/terminus-app/installations/new",
+      install_url: "https://github.com/apps/danil-app/installations/new",
     }, seen),
   );
   assert.equal(seen[0]?.url, "https://edge.example/v1/credentials/github/installations");
@@ -86,7 +86,7 @@ test("instalaciones y desconectar van a sus rutas", async () => {
       ["danil-labs", 7, "danil-labs", "all", "https://github.com/organizations/danil-labs/settings/installations/7"],
       ["nosoypoot", 8, "nosoypoot", "selected", null],
     ]);
-    assert.equal(list.value.install_url, "https://github.com/apps/terminus-app/installations/new");
+    assert.equal(list.value.install_url, "https://github.com/apps/danil-app/installations/new");
   }
   const empty = await githubInstallations(source(200, { installations: [], install_url: null }));
   assert.deepEqual(empty, { kind: "ok", value: { installations: [], install_url: null } });
