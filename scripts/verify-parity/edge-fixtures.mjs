@@ -258,8 +258,23 @@ export async function handleEdgeRoute(route) {
       return route.fulfill({
         status: 200,
         headers: respHeaders,
-        body: JSON.stringify(mockData.credits)
+        // El saldo es de la organización del contexto: el de otra se descarta y se volvería a pedir.
+        body: JSON.stringify({ ...mockData.credits, organization_id: CONTEXT_ORG[sessionHeader] ?? mockData.credits.organization_id })
       });
+    }
+
+    // El plan de la organización del contexto (treasury `GET /v1/billing/organization`).
+    if (pathname === "/v1/billing/organization") {
+      const org = CONTEXT_ORG[session] ?? "org_danil";
+      const plan = mockData.organizations.find(o => o.id === org)?.plan ?? "free";
+      return route.fulfill({ status: 200, headers: jsonHeaders, body: JSON.stringify({ organization_id: org, plan_key: plan, state: plan === "free" ? "none" : "active", edition: null, payer: { is_you: true } }) });
+    }
+    // Proyectos de un workspace de la cuenta y el árbol `.agents/`: vacíos, pero 200 (un 404 se reintenta y contaría de más).
+    if (/^\/v1\/workspaces\/[^/]+\/projects$/.test(pathname)) {
+      return route.fulfill({ status: 200, headers: jsonHeaders, body: JSON.stringify({ projects: [], task_projects: {} }) });
+    }
+    if (/^\/v1\/workspaces\/[^/]+\/agents\/files$/.test(pathname)) {
+      return route.fulfill({ status: 200, headers: jsonHeaders, body: JSON.stringify({ commit: null, files: [] }) });
     }
 
     if (pathname === "/v1/capabilities") {
