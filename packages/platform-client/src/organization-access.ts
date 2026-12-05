@@ -78,7 +78,8 @@ const wait = (ms: number, signal?: AbortSignal) => new Promise<void>((resolve) =
 /**
  * Una lectura por contexto (`X-Danil-Session`; en la web la capa de sesión exige su eco y el de su organización):
  * las llamadas simultáneas del mismo contexto comparten la petición, y una respuesta buena se reutiliza 30 s.
- * Un fallo nunca se guarda. Un fallo pasajero se reintenta con espera acotada; la petición se suelta cuando todos
+ * Sin contexto (`null`, Desk con su sesión) no se guarda nada: esa sesión cambia de organización sin cambiar de
+ * clave, y la clave vacía cruzaría el plan de una organización con otra (P2-2). Un fallo nunca se guarda. Un fallo pasajero se reintenta con espera acotada; la petición se suelta cuando todos
  * los que esperan cancelaron (se desmontó o cambió de workspace).
  */
 function shared<T>(path: string, parse: (body: unknown) => T | null) {
@@ -102,7 +103,7 @@ function shared<T>(path: string, parse: (body: unknown) => T | null) {
     for (let retry = 0; ; retry++) {
       const outcome = await attempt(options.send, context);
       if (outcome.kind === "ok") {
-        good.set(context ?? "", { value: outcome.value, until: options.now() + TTL_MS });
+        if (context !== null) good.set(context, { value: outcome.value, until: options.now() + TTL_MS });
         return outcome.value;
       }
       if (outcome.kind === "absent" || retry >= RETRIES || stop.aborted) return null;
@@ -115,7 +116,7 @@ function shared<T>(path: string, parse: (body: unknown) => T | null) {
   const read = (context: string | null, options: ReadOptions = {}): Promise<T | null> => {
     const now = options.now ?? Date.now;
     const key = context ?? "";
-    const hit = good.get(key);
+    const hit = context === null ? undefined : good.get(context);
     if (hit && hit.until > now()) return Promise.resolve(hit.value);
     let entry = pending.get(key);
     if (!entry) {
@@ -137,9 +138,9 @@ function shared<T>(path: string, parse: (body: unknown) => T | null) {
   };
   return {
     read,
-    /** Lo guardado y vigente de ese contexto, sin pedir nada; `undefined` si no hay. */
+    /** Lo guardado y vigente de ese contexto, sin pedir nada; `undefined` si no hay (y siempre sin contexto). */
     peek: (context: string | null, now: () => number = Date.now): T | undefined => {
-      const hit = good.get(context ?? "");
+      const hit = context === null ? undefined : good.get(context);
       return hit && hit.until > now() ? hit.value : undefined;
     },
     clear: () => { good.clear(); for (const entry of pending.values()) entry.stop.abort(); pending.clear(); },
