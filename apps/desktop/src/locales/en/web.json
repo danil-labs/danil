@@ -299,5 +299,7 @@
   "web.oauth_return.failed_title": "Could not complete connection",
   "web.oauth_return.failed_body": "Check the requested permissions and try again from Danil.",
   "web.oauth_return.close": "Close tab",
-  "web.oauth_return.back": "Back to Danil"
+  "web.oauth_return.back": "Back to Danil",
+  "web.tools.paste_over_relay": "The block has values in env or headers and would pass through the Danil server in readable form. Add the server from the app on that machine.",
+  "web.tools.paste_invalid": "The block is not valid JSON."
 }

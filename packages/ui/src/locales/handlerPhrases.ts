@@ -1,8 +1,4 @@
-import { sumarFrases } from "../lib/i18n.ts";
-import "./catalogs";
+/** La política de encargados (`settings.handler.json`): solo la pide su panel. */
+import { sumarFuente, type FuenteDeFrases } from "./catalogs";
 
-const HANDLERS = import.meta.glob("../../../../apps/desktop/src/locales/*/settings.handler.json", { eager: true, import: "default" }) as Record<string, Record<string, string>>;
-for (const [path, phrases] of Object.entries(HANDLERS)) {
-  const code = /\/([^/]+)\/settings\.handler\.json$/.exec(path)?.[1];
-  if (code) sumarFrases(code, phrases);
-}
+await sumarFuente(import.meta.glob(["../../../../apps/desktop/src/locales/*/settings.handler.json"], { import: "default" }) as FuenteDeFrases);

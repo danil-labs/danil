@@ -1,15 +1,17 @@
 import Check from "lucide-solid/icons/check";
 import Copy from "lucide-solid/icons/copy";
 import FolderOpen from "lucide-solid/icons/folder-open";
-import { Show } from "solid-js";
+import { Show, Suspense, lazy } from "solid-js";
 import { t } from "../../../../ui/src/lib/i18n";
 import { openExternal } from "../queries";
 import { Button } from "../../../../ui/src/Button";
 import { Input } from "../../../../ui/src/Input";
 import { Panel } from "../../../../ui/src/Panel";
 import WorkdirIcon from "../../../../ui/src/WorkdirIcon";
-import BaseBranchPicker from "./BaseBranchPicker";
 import type { VistaDeProyecto, VistaDeProyectoProps } from "./project-view-state";
+
+// Perezoso en todos sus usos: uno estático lo devolvía a la carga inicial.
+const BaseBranchPicker = lazy(() => import("./BaseBranchPicker"));
 
 const FILA = "grid grid-cols-[minmax(6rem,10.5rem)_minmax(0,1fr)] items-start gap-3 px-3 py-2";
 const ETIQUETA = "py-1.5 text-xs text-neutral-500";
@@ -92,7 +94,7 @@ export function createPanelDeCarpeta(props: VistaDeProyectoProps, vista: VistaDe
                 <div class={FILA}>
                   <dt class={ETIQUETA}>{t("worktrees.base.default")}</dt>
                   <dd class="m-0 min-w-0">
-                    <BaseBranchPicker project={props.proyecto.id} directory={carpeta()} preference inlineLabel />
+                    <Suspense fallback={null}><BaseBranchPicker project={props.proyecto.id} directory={carpeta()} preference inlineLabel /></Suspense>
                   </dd>
                 </div>
                 <div class={FILA}>

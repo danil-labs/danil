@@ -751,6 +751,7 @@ const steps = [
   ["Live questions and permissions mount", process.execPath, [join(root, "scripts/guards/mount-permissions.mjs")], root],
   ["Prose, diagrams and updates mount", process.execPath, [join(root, "scripts/guards/mount-content.mjs")], root],
   ["Bundles the browser entry", process.execPath, [join(root, "node_modules/vite/bin/vite.js"), "build", "--mode", "web"], root],
+  ["Initial load of the web stays under its ceiling and no import() is voided by a static one", process.execPath, [join(root, "tests/perf/web-bundle-size.mjs")], root],
   ["General appearance mounts with its own panel and no focus or selection rings", process.execPath, ["--test", "--test-force-exit", join(root, "tests/unit/settings-general-appearance-mount.test.mjs")], root],
   ["A personal AI agent mounts as its own settings entry", process.execPath, ["--test", "--test-force-exit", join(root, "tests/unit/settings-personal-ai-agent-mount.test.mjs")], root],
   // Espera más de un minuto sin CPU: antes del build retenía a Vite; aquí corre junto a los demás.

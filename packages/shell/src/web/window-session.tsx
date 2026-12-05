@@ -35,7 +35,8 @@ import { webRailCatalog } from '../../../session/src/web-rail-catalog';
 import { mutatesSessionReads, type WebSessionStatus, webSessionCommands } from '../../../session/src/web-session-contexts';
 import { windowActiveContext } from '../../../session/src/window-active-context';
 import { organizationMachine, windowBilling } from '../../../session/src/window-billing';
-import { invalidateWorkspaceLogo, sessionRailState } from '../shell';
+import { invalidateWorkspaceLogo } from '../shell/logo-src';
+import { sessionRailState } from '../shell/session-groups';
 
 declare const __DANIL_WEB_RELAY_ORIGINS__: string[];
 const FIRST_RETRY_MS = 1000;
@@ -265,6 +266,8 @@ export function startWindow(options: WebSessionDeployment, root: HTMLElement) {
         return listed?.kind === 'ok' ? organizationMachine(id, listed.value) : null;
       }, active.billingFor(plain, profile.id), () => active.current()?.org ?? null);
       const current = async () => { const group = active.current(); return group ? { context: group.context, org: group.org, name: group.name, plan: group.plan, role: group.role, personal: group.personal } : null; };
+      // Las frases de ajustes y del alta que la app pinta al montar bajan ya, en paralelo con su trozo.
+      void Promise.all([import('../../../ui/src/locales/settingsPhrases'), import('../../../ui/src/locales/onboardingPhrases')]).catch(() => {});
       windowApp = mountWindow({ sessions, rail, contextMachines: machines, permits, relayOrigin: __DANIL_WEB_RELAY_ORIGINS__[0], origin: options.origin, transport, assets: webEdgeWorkspaceAssets(plain, () => active.current()?.context ?? null, {
         accountOf: (ctx, ws) => rail.accountOf(ctx, ws),
         catalogWorkspaces: (ctx) => rail.workspaces(ctx),

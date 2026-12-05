@@ -1,3 +1,4 @@
+import "../../../../ui/src/locales/onboardingPhrases";
 import { createEffect, createSignal, For, on, onCleanup, onMount, Show } from "solid-js";
 import { t } from "../../../../ui/src/lib/i18n";
 import { cn } from "../../../../ui/src/lib/utils";

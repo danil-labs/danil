@@ -1,15 +1,17 @@
 /* @refresh reload */
-// Antes que nada: sin los catálogos dentro, `t()` devuelve la clave.
+// Antes que nada: sin los catálogos dentro, `t()` devuelve la clave. Cada módulo espera con `await`
+// las frases de la lengua activa, así que nada de abajo se evalúa sin ellas.
 import "../../../ui/src/locales/catalogs";
+// Lo que la ventana pinta al montar también pide claves de ajustes (`settings.*`: herramientas,
+// permisos, aviso de versión) y del alta (`onboarding.*`: añadir workspace, bienvenida del plan).
+// `scripts/guards/locales.mjs` comprueba que toda clave perezosa llegue con su módulo.
+import "../../../ui/src/locales/settingsPhrases";
+import "../../../ui/src/locales/onboardingPhrases";
 import { render } from "solid-js/web";
 import App from "./App";
 import { enchufarProyectos } from "./projectsPorts";
 import { enchufarAlta } from "./onboardingPorts";
-import { Setup } from "../../../features/onboarding/src";
-import { checkEnvironment, installTool, prepareRuntime, restartApp, servicePoll, setupRequired } from "../../../features/settings/src/queries/engine-environment";
-import { listWorkspaces } from "../../../features/settings/src/queries/engine-workspaces";
-import { Lanzador, sealFirstFreeWorkspace, SessionGate } from "../shell";
-import ControlesDeVentana from "../shell/WindowControls";
+import { markConnected } from "../../../session/src/engineConnection.ts";
 import { callShellViewEngine } from "../../../session/src/shell-view-queries.ts";
 import { seguirElTema } from "../../../ui/src/lib/theme";
 import { aplicarEscala, atajoDeEscala, restablecerEscala } from "../../../ui/src/lib/window-zoom.ts";
@@ -23,6 +25,14 @@ import { mountAfterLanguagePacks } from "../../../ui/src/locales/startup";
 import { capabilities, setCapabilities } from "../../../host/src/platform";
 import { askGuestChannels } from "../../../features/machines/src/queries/guestChannels";
 import "../../../ui/src/lib/sharedClock";
+// La ventana web avisa de cambios de encendido al store de máquinas de la app ya montada (`web/window.tsx`).
+export { machineNamesChanged, refetchMachines } from "../../../features/machines/src/queries/store";
+/**
+ * Lanzador, preparación y puerta de sesión solo existen en el escritorio; en el navegador dejan pasar
+ * sin más. Se piden ya, en paralelo con el resto del arranque, y solo donde hacen algo.
+ */
+const deskShell = capabilities().nativeWindow || capabilities().localSetup ? import("./desk-shell") : null;
+
 // Antes de montar nada: las pantallas de projects leen machines, code y chat por aquí.
 enchufarProyectos();
 enchufarAlta();
@@ -107,7 +117,8 @@ export function disposeWindow() {
   disposeApp?.();
 }
 
-const montar = () => {
+const montar = async () => {
+  const Desk = deskShell ? (await deskShell).default : null;
   if (stopped) {
     markMounted();
     return;
@@ -116,34 +127,15 @@ const montar = () => {
   // En la web el marco ya es hijo de `#root`. `render` de Solid, si hay un hijo,
   // inserta al final y lo deja: la ventana se vería dos veces.
   root.replaceChildren();
-  disposeApp = render(
-    () => (
-      // El lanzador va antes que todo: sin motor conectado no hay a quién preguntar.
-      // La preparación va por fuera de la app: si falta git no hay nada útil detrás.
-      <Lanzador>
-        <Setup
-          checkEnvironment={checkEnvironment}
-          installTool={installTool}
-          prepareRuntime={prepareRuntime}
-          restartApp={restartApp}
-          servicePoll={servicePoll}
-          setupRequired={setupRequired}
-          listWorkspaces={listWorkspaces}
-          sealFirstFreeWorkspace={sealFirstFreeWorkspace}
-          ControlesDeVentana={ControlesDeVentana}
-        >
-          <SessionGate><App /></SessionGate>
-        </Setup>
-      </Lanzador>
-    ),
-    root,
-  );
+  disposeApp = render(() => (Desk ? <Desk><App /></Desk> : <App />), root);
+  // Sin lanzador (navegador) el motor ya está conectado: lo que el lanzador marcaba en su `onMount`.
+  if (!Desk) markConnected();
   markMounted();
 };
 
 const lenguasDeDisco = cargarPaquetes().then(refreshLanguage);
-if (laQueTocaYaEstaDentro()) montar();
-else void mountAfterLanguagePacks(lenguasDeDisco, montar);
+if (laQueTocaYaEstaDentro()) void montar();
+else void mountAfterLanguagePacks(lenguasDeDisco, () => void montar());
 
 // Las otras computadoras de la cuenta de Danil, en un trozo aparte: sin sesión no instala nada.
 // La web trae su propio transporte (`web/main.tsx`).

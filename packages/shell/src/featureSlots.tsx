@@ -1,12 +1,13 @@
-import { lazy, type JSX } from "solid-js";
+import { lazy, Suspense, type JSX } from "solid-js";
 import type { Visores } from "../../features/code/src/screens/FileViewer";
-import MaterialPicker from "../../features/settings/src/components/MaterialPicker";
 
 const PdfDocument = lazy(() => import("../../features/viewers/src/screens/Pdf"));
 const ZoomableImage = lazy(() => import("../../features/viewers/src/screens/ImageViewer"));
 const DelimitedTable = lazy(() => import("../../features/viewers/src/screens/CsvTable"));
 const Reproductor = lazy(() => import("../../features/viewers/src/screens/Media"));
 const Sitio = lazy(() => import("../../features/sites/src/screens/Site"));
+// El selector de fuente solo se abre al añadir material a un proyecto.
+const MaterialPicker = lazy(() => import("../../features/settings/src/components/MaterialPicker"));
 
 /** Los visores que el árbol de código ya no importa: los monta el shell. */
 export const visoresDeCodigo: Visores = {
@@ -22,5 +23,9 @@ export function materialDeProyecto(props: {
   onCancelar: () => void;
   onListo: (source: string) => Promise<void> | void;
 }): JSX.Element {
-  return <MaterialPicker onCancelar={props.onCancelar} onListo={props.onListo} />;
+  return (
+    <Suspense fallback={null}>
+      <MaterialPicker onCancelar={props.onCancelar} onListo={props.onListo} />
+    </Suspense>
+  );
 }

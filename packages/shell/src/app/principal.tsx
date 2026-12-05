@@ -7,7 +7,6 @@ import { type CarryCheck } from "../../../features/machines/src/queries/carry.ts
 import { machineName, machines, runOn } from "../../../features/machines/src/queries/store";
 import { type createWorkspaceSession as T_createWorkspaceSession } from "../../../features/projects/src";
 import { type DeleteTarget } from "../../../features/projects/src/queries/deleteTask.ts";
-import AnadirCarpeta from "../../../features/projects/src/screens/AddWorkdir";
 import { type ClonEnCurso } from "../../../features/projects/src/screens/AddWorkdir.tsx";
 import { type SessionRow } from "../../../features/projects/src/screens/Sessions.tsx";
 import { type AttentionStore } from "../../../features/projects/src/screens/workspace-session.ts";
@@ -21,7 +20,7 @@ import AvisoDeDisco from "../shell/StorageNotice";
 import AvisoDeMaterial from "../shell/MaterialNotice";
 import TaskNotifier from "../shell/TaskNotifier";
 import AvisoDeVersion from "../shell/VersionNotice";
-import { CarrySheet, DeleteTaskDialog, HandoverDialog, Integraciones, Settings, WelcomeTour } from "./lazy-screens";
+import { AnadirCarpeta, CarrySheet, DeleteTaskDialog, HandoverDialog, Integraciones, onceTrue, Settings, WelcomeTour } from "./lazy-screens";
 import { Show, Suspense, batch, type Accessor, type JSX, type Setter } from "solid-js";
 
 
@@ -89,6 +88,7 @@ export type PrincipalDeps = {
 
 export function createPrincipal(deps: PrincipalDeps) {
   const { ColumnasDePrincipal, abrirSesion, activityNotice, agentesEnUso, agents, anadiendoCarpeta, archivos, attention, aviso, canOpenMessaging, carryModule, cerrarAjustes, claveAbierta, confirmarTraspaso, connectionError, deleteTarget, deletedTaskMembers, despuesDeTraer, dirtyTaskFiles, draftProjectError, errorVisible, filaDe, hojaDeLlevar, imagenDeVentana, inicioDeCarpeta, mandar, modelosParaAgentes, nuevaSesion, openAgentProfile, openMessagingChannels, openMessagingConnectors, project, projectCatalog, projectReadError, proyectoAbierto, recargarMaterial, retryStartupRead, sessionId, setActivityNotice, setAnadiendoCarpeta, setAviso, setClonEnCurso, setDeleteTarget, setDeletingEditors, setDraftProjectError, setError, setHojaDeLlevar, setInicioDeCarpeta, setProjectReadError, setReadRevision, setStartupReadError, setTraspasoPendiente, settings, startupReadError, traer, traspasoPendiente, veloDeVentana, workspaceActivo } = deps;
+  const anadioAlgunaVez = onceTrue(anadiendoCarpeta);
   const Principal = () => (
     // UNA superficie continua, no tres tarjetas flotando: las columnas
     // pegan con el chat y se separan con hairline y divisor arrastrable
@@ -210,21 +210,24 @@ export function createPrincipal(deps: PrincipalDeps) {
       <ColumnasDePrincipal />
 
 
-      <AnadirCarpeta machines={machines} runOn={runOn} machineName={machineName}
-        abierto={anadiendoCarpeta()}
-        workspace={workspaceActivo()}
-        inicio={inicioDeCarpeta()}
-        onClon={setClonEnCurso}
-        onCerrar={() => batch(() => {
-          setAnadiendoCarpeta(false);
-          setInicioDeCarpeta(null);
-        })}
-        onHecho={async (p, activate) => {
-          await projectCatalog.changed();
-          // Se sigue en «Nueva tarea» dentro de ella; su página queda a un clic en su nombre.
-          if (activate) nuevaSesion(p.id);
-        }}
-      />
+      {/* Perezoso: se pide la primera vez que se abre «Añadir carpeta» y luego sigue montado (el clon en curso es suyo). */}
+      <Show when={anadioAlgunaVez()}>
+        <AnadirCarpeta machines={machines} runOn={runOn} machineName={machineName}
+          abierto={anadiendoCarpeta()}
+          workspace={workspaceActivo()}
+          inicio={inicioDeCarpeta()}
+          onClon={setClonEnCurso}
+          onCerrar={() => batch(() => {
+            setAnadiendoCarpeta(false);
+            setInicioDeCarpeta(null);
+          })}
+          onHecho={async (p, activate) => {
+            await projectCatalog.changed();
+            // Se sigue en «Nueva tarea» dentro de ella; su página queda a un clic en su nombre.
+            if (activate) nuevaSesion(p.id);
+          }}
+        />
+      </Show>
 
       <Show when={hojaDeLlevar()} keyed>
         {(hoja) => (

@@ -17,10 +17,9 @@ import { activeWorkspaceContext, displayWorkspaceContext } from "../../../sessio
 import { materialDeProyecto, visoresDeCodigo } from "../featureSlots";
 import PluginFrame from "../shell/PluginFrame";
 import { resolveActivePlatformContext } from "../shell/session-groups";
-import { UsagePanel } from "../shell/UsageTool";
 import type { createUsage } from "../shell/usage";
 import { createFreeRouterConsent } from "./chatSlots";
-import { TaskFilesCard, VistaDeProyecto } from "./lazy-screens";
+import { TaskFilesCard, UsagePanel, VistaDeProyecto } from "./lazy-screens";
 
 
 export type CeldasDeContenidoDeps = {

@@ -1,3 +1,4 @@
+import "../../../../ui/src/locales/onboardingPhrases";
 import CircleCheck from "lucide-solid/icons/circle-check";
 import Circle from "lucide-solid/icons/circle";
 import Sparkles from "lucide-solid/icons/sparkles";
