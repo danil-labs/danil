@@ -235,9 +235,9 @@ const steps = [
     root,
   ],
   [
-    "The chat background is not erased by an older engine and does not cross workspaces",
+    "The chat background is not erased by an older engine, does not cross workspaces and is painted once per change",
     process.execPath,
-    ["--test", "--experimental-strip-types", join(root, "tests/unit/chat-background-engine.test.ts")],
+    ["--conditions=browser", "--test", "--experimental-strip-types", join(root, "tests/unit/chat-background-engine.test.ts")],
     root,
   ],
   [

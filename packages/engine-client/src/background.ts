@@ -38,8 +38,19 @@ export type ChatBackgroundView = {
 
 const unit = (v: unknown): number | null => (typeof v === "number" && Number.isFinite(v) ? Math.min(1, Math.max(0, v)) : null);
 
-/** Una imagen solo si es un `data:image/…`: nada que vaya a la red. */
-const image = (v: unknown): string | null => (typeof v === "string" && /^data:image\/[\w.+-]+;base64,/i.test(v) ? v : null);
+/**
+ * La cabecera de una imagen en línea, acotada: el subtipo no pasa de 100
+ * caracteres, así que la prueba mira a lo sumo ~120 aunque la imagen pese
+ * 700 KB (un `[\w.+-]+` sin tope recorría todo el base64 de una cabecera rota).
+ */
+const DATA_IMAGE_HEAD = /^data:image\/[\w.+-]{1,100};base64,/i;
+
+/** Una imagen solo si es un `data:image/…;base64,`: nada que vaya a la red. Solo mira la cabecera, nunca el base64. */
+export function isDataImageUrl(v: unknown): v is string {
+  return typeof v === "string" && DATA_IMAGE_HEAD.test(v);
+}
+
+const image = (v: unknown): string | null => (isDataImageUrl(v) ? v : null);
 
 export function chatBackgroundView(answer: unknown): ChatBackgroundView {
   const raw = answer && typeof answer === "object" ? (answer as Partial<Record<keyof ChatBackground, unknown>>) : {};

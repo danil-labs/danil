@@ -192,3 +192,33 @@ test("cambiar de workspace reinicia velos nulos de pestañas y paneles y cancela
   assert.equal(s.imagenDelWorkspace(), null);
   assert.equal(calls.filter((c) => c.command === "chat_background").length, 0);
 });
+
+test("la misma imagen que vuelve no pasa por null ni se vuelve a pintar; otra imagen o ninguna, una sola vez", async () => {
+  const { createEffect, createRoot, on } = await import("solid-js");
+  const s = await store();
+  const { cargarFondoDelWorkspace } = await engine();
+  const grande = `data:image/webp;base64,${"QUJD".repeat(175_000)}`;
+  const vistas: (string | null)[] = [];
+  replies = { chat_background: () => ({ preset: null, data_url: grande, veil: null }) };
+  await cargarFondoDelWorkspace("w1");
+  const dispose = createRoot((dispose) => {
+    createEffect(on(s.imagenDelWorkspace, (v) => void vistas.push(v), { defer: true }));
+    return dispose;
+  });
+  try {
+    // La misma imagen, ahora como otra cadena (otra respuesta del motor) y desde otro workspace.
+    replies = { chat_background: () => ({ preset: null, data_url: `${grande} `.trimEnd(), veil: null }) };
+    await cargarFondoDelWorkspace("w1");
+    await cargarFondoDelWorkspace("w2");
+    assert.deepEqual(vistas, [], "la señal no cambia: `--window-image` no se vuelve a escribir");
+
+    const otra = "data:image/png;base64,AAAA";
+    replies = { chat_background: () => ({ preset: null, data_url: otra, veil: null }) };
+    await cargarFondoDelWorkspace("w3");
+    replies = { chat_background: () => ({ preset: null, data_url: null, veil: null }) };
+    await cargarFondoDelWorkspace("w4");
+    assert.deepEqual(vistas, [otra, null], "cada cambio real se escribe una vez, sin un null intermedio");
+  } finally {
+    dispose();
+  }
+});
