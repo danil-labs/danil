@@ -198,33 +198,38 @@ export function startWindow(options: WebSessionDeployment, root: HTMLElement) {
       closed: () => stopped || signedOut(), cancel: () => clearTimeout(timer), logout: async () => { await signOutPlatform().catch(() => {}); await api.logout(); }, signedOut: () => { forgetMachineNames(); writeLastLoginOrg(null); expired(); },
       unavailable: () => { if (!gone()) { setPreparing(false); setError('web.platform.unavailable'); gate(); } },
     });
-    /** La persona según `me` con el contexto de su organización personal (nunca el de por omisión). */
-    async function person(status: WebSessionStatus): Promise<PlatformProfile> {
+    /** La persona según el conjunto de sesiones: monta sin esperar `me`, que solo trae nombre y correo. */
+    function person(status: WebSessionStatus): PlatformProfile {
       const first = active.current();
       const family = status.sessions.find(f => f.sub === first?.sub) ?? status.sessions[0];
+      return { id: family.sub, name: family.email ?? '', email: family.email, workspace: null, organizations: active.groups(status).filter(g => g.sub === family.sub).map(g => ({ id: g.org, name: g.name, type: g.personal ? 'personal' : null })), active_organization_id: first?.org ?? null };
+    }
+    /** Nombre y correo según `me` con el contexto de su organización personal (nunca el de por omisión). */
+    async function named(profile: PlatformProfile): Promise<Pick<PlatformProfile, 'name' | 'email'> | null> {
+      const first = active.current();
       const reply = first ? await sessions.handle('danil_edge_fetch', { method: 'GET', path: '/v1/identity/me', context: first.context }).catch(() => null) as { status: number; body?: { name?: unknown; email?: unknown } } | null : null;
       const body = reply?.status === 200 ? reply.body : null;
-      return { id: family.sub, name: typeof body?.name === 'string' ? body.name : family.email ?? '', email: typeof body?.email === 'string' ? body.email : family.email, workspace: null, organizations: active.groups(status).filter(g => g.sub === family.sub).map(g => ({ id: g.org, name: g.name, type: g.personal ? 'personal' : null })), active_organization_id: first?.org ?? null };
+      return body ? { name: typeof body.name === 'string' ? body.name : profile.name, email: typeof body.email === 'string' ? body.email : profile.email } : null;
     }
     async function load() {
       if (gone() || mounted) return;
       lastPoll = Date.now();
       setError('');
       try {
-        // Arranque progresivo (7b.1/7b.2): estado y capacidades salen a la vez; con la sesión confirmada, `me` del contexto
-        // y el catálogo del riel salen en cuanto llega el estado, sin esperar a las capacidades. Antes de confirmar la
-        // sesión no sale nada más (una cookie muerta no paga el catálogo). El catálogo no bloquea el montaje.
+        // Arranque progresivo (7b.1/7b.2): estado y capacidades salen a la vez; con la sesión confirmada, el catálogo del
+        // riel sale en cuanto llega el estado. Antes de confirmarla no sale nada más (una cookie muerta no paga el
+        // catálogo). Ni el catálogo ni `me` bloquean el montaje: `me` llena nombre y correo después (`mount`).
         const statusP = sessions.handle('danil_session_status') as Promise<WebSessionStatus>;
         const capsP = readCapabilities(plain).then((read) => { lastCapsAt = Date.now(); return read; }).catch(() => caps());
         // La app se evalúa mientras la red contesta; evaluarla no monta nada (`mountApp` lo hace `mountWindow`).
         // Su fallo de trozo lo atiende `mountWindow`, que la vuelve a pedir.
         void import('../app/main').catch(() => {});
-        const meP = statusP.then(status => {
+        const profileP = statusP.then(status => {
           if (status.state !== 'connected' || !status.sessions.length || gone()) return null;
           bootRail = rail.refresh();
           return person(status);
         });
-        const [status, capabilities, profile] = await Promise.all([statusP, capsP, meP]);
+        const [status, capabilities, profile] = await Promise.all([statusP, capsP, profileP]);
         if (gone() || status.state !== 'connected') return;
         setCaps(capabilities);
         if (!status.sessions.length || !profile) throw new PlatformSessionError(503, null);
@@ -254,6 +259,7 @@ export function startWindow(options: WebSessionDeployment, root: HTMLElement) {
         const storedOrg = readLastLoginOrg();
         if (storedOrg && !active.groups().some((g) => !g.personal && g.org === storedOrg)) writeLastLoginOrg(null);
       }
+      const [account, setAccount] = createSignal({ user_id: profile.id, name: profile.name, email: typeof profile.email === 'string' ? profile.email : null, extra: false });
       cache = workspaceCache(localStorage, profile.id, 'contexts');
       setShellCacheScope({ mine: () => false, prefer: null });
       const picker = webWorkspacePicker(plain, {
@@ -318,9 +324,11 @@ export function startWindow(options: WebSessionDeployment, root: HTMLElement) {
         reauth: { needed: () => !!expiredGroup(), failed: reauthFailed, signIn: () => { const g = expiredGroup(); setReauthFailed(false); if (g) void picker.admit({ session: g.family, sub: '', email: g.email ?? '', org: g.org, organization: g.org_name ?? '', context: null, admission_required: true, catalog_state: 'listed' }, { resume: false }).catch(() => setReauthFailed(true)); } },
         billing, groupAccount: { send: api.groupAccount.send, current, legacy: () => false, contexts: () => active.groups().map(g => g.context) },
       }, { storage: cache.storage, webAccounts: {
-        current: { user_id: profile.id, name: profile.name, email: typeof profile.email === 'string' ? profile.email : null, extra: false },
+        // Getter sobre una señal: quien lea `capabilities().webAccounts.current` ve el nombre de `me` al llegar.
+        get current() { return account(); },
         others: () => [], open: () => {}, remove: async () => {}, signOut: () => void exit.leave(),
       } });
+      void named(profile).then(read => { if (read && !gone()) setAccount(a => ({ ...a, name: read.name, email: typeof read.email === 'string' ? read.email : a.email })); });
       void refresh();
     }
     const expiredGroup = () => sessionRailState()?.groups()?.find(g => g.empty_reason === 'session_expired') ?? null;
