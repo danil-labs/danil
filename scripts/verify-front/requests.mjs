@@ -15,7 +15,7 @@ import http from "node:http";
 import { createReadStream, existsSync, readFileSync, statSync } from "node:fs";
 import { execSync } from "node:child_process";
 import { createRequire } from "node:module";
-import { extname, join, normalize } from "node:path";
+import { extname, isAbsolute, join, relative, resolve } from "node:path";
 
 const SKIPPED = 3;
 const LATENCY_MS = Number(process.env.REQUESTS_LATENCY_MS ?? 800);
@@ -56,9 +56,10 @@ const served = join(DIST, webBase);
 
 const MIME = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".json": "application/json", ".svg": "image/svg+xml", ".png": "image/png", ".woff2": "font/woff2", ".woff": "font/woff", ".wasm": "application/wasm" };
 const server = http.createServer((req, res) => {
-  const path = decodeURIComponent(req.url.split("?")[0]);
-  let p = normalize(join(DIST, path));
-  if (!p.startsWith(DIST) || !existsSync(p) || statSync(p).isDirectory()) p = join(served, "index.html");
+  // Solo archivos dentro de DIST: una ruta que sale de ahí (`..`, absoluta) recibe el index.
+  let p = resolve(DIST, `.${decodeURIComponent(req.url.split("?")[0])}`);
+  const rel = relative(DIST, p);
+  if (rel.startsWith("..") || isAbsolute(rel) || !existsSync(p) || statSync(p).isDirectory()) p = join(served, "index.html");
   res.writeHead(200, { "content-type": MIME[extname(p)] ?? "application/octet-stream" });
   createReadStream(p).pipe(res);
 });
