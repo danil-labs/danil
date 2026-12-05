@@ -1,5 +1,6 @@
 import { createEffect, createMemo, on, type Accessor } from "solid-js";
 import { VELO_DE_FONDO } from "../../../ui/src/lib/chat-background";
+import { afterIdle } from "../../../ui/src/lib/idle";
 import { fondoDeChat, imagenDelWorkspace, veloDeFondo } from "../../../ui/src/lib/chat-background-store";
 import { createChatBackground } from "../../../features/chat/src";
 import type { machineOf as T_machineOf } from "../../../features/machines/src/queries/store";
@@ -28,11 +29,19 @@ export function createWindowBackground(deps: WindowBackgroundDeps) {
     { equals: (a, b) => a[0] === b[0] && a[1] === b[1] },
   );
 
+  /* La primera lectura espera a que la ventana repose: el trozo, el RPC y una
+     imagen de cientos de KB no compiten con el arranque. Las siguientes van
+     enseguida, y una lectura que espera cede ante el workspace que llegó después. */
+  let turno = 0;
   createEffect(
-    on(
-      backgroundScope,
-      ([workspace]) => void import("../../../session/src/chat-background-engine").then((m) => m.cargarFondoDelWorkspace(workspace)),
-    ),
+    on(backgroundScope, ([workspace]) => {
+      const este = ++turno;
+      const listo = este === 1 ? afterIdle() : Promise.resolve();
+      void listo.then(() => {
+        if (este !== turno) return;
+        return import("../../../session/src/chat-background-engine").then((m) => m.cargarFondoDelWorkspace(workspace));
+      });
+    }),
   );
 
   /* El fondo de Estilo cubre la ventana entera, detrás de las columnas de
