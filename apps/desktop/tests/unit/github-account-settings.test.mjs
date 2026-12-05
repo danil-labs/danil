@@ -23,7 +23,7 @@ const BASE = {
   set_active_workspace: null,
   list_workspaces: { workspaces: [W], active: "w" },
   workspaces_startup: { workspaces: [W], active: "w" },
-  check_environment: { githubCli: null },
+  check_environment: () => ({ githubCli: null }),
   list_known_mcp: [],
   list_mcp_providers: [],
   list_integrations: { workspace: "w", plugins: [] },
@@ -51,15 +51,17 @@ const github = (connected = null, source = undefined) => ({
   login_help: frase("providers.github.login_help.browser"),
   unverified: null,
 });
-const INSTALL_URL = "https://github.com/apps/danil/installations/new?state=s";
+const INSTALL_URL = "https://github.com/apps/danil-app/installations/new?state=s";
 /** `GET /v1/credentials/github` tal cual lo devuelve el motor: plano. */
-const account = (install_url = INSTALL_URL, status = "active") => ({ connected: true, status, login: "nosoypoot", avatar: null, version: 2, install_url });
+const account = (install_url = INSTALL_URL, status = "active") => ({ connected: true, status, login: "nosoypoot", avatar: "https://avatars.githubusercontent.com/u/42", avatar_data_url: LOGO, version: 2, install_url });
 const none = (install_url = INSTALL_URL) => ({ connected: false, status: null, login: null, avatar: null, version: null, install_url });
+/** Un PNG de 1×1 ya como `data:`: lo único que la política de la ventana deja pintar. */
+const LOGO = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=";
 const INSTALLS = {
   installations: [
-    { key: "danil-labs", installation_id: 7, account: { login: "danil-labs", type: "Organization" }, repository_selection: "all", html_url: "https://github.com/organizations/danil-labs/settings/installations/7" },
+    { key: "danil-labs", installation_id: 7, account: { login: "danil-labs", type: "Organization", avatar: "https://avatars.githubusercontent.com/u/7", avatar_data_url: LOGO }, repository_selection: "all", html_url: "https://github.com/organizations/danil-labs/settings/installations/7" },
     { key: "nosoypoot", installation_id: 8, account: { login: "nosoypoot", type: "User" }, repository_selection: "selected", html_url: "https://github.com/settings/installations/8" },
-    { key: "raelay", installation_id: 9, account: { login: "raelay", type: "Organization" }, repository_selection: "selected" },
+    { key: "raelay", installation_id: 9, account: { login: "raelay", type: "Organization", avatar: "https://avatars.githubusercontent.com/u/9" }, repository_selection: "selected" },
   ],
   install_url: INSTALL_URL,
 };
@@ -131,15 +133,20 @@ test("with a Danil session the card reflects where the App is installed, with no
   assert.equal(tokenField(w), null, "the local form is not shown");
   assert.deepEqual(e.calls.find((c) => c.command === "github_account_status")?.args, { scope: "w" });
 
-  assert.equal(text(w).includes("Organizaciones"), false, "no rótulo: las organizaciones son filas con sangría");
-  assert.ok(row(w, "danil-labs")?.textContent.includes("Todos"));
-  assert.ok(row(w, "nosoypoot")?.textContent.includes("Algunos repos"));
-  assert.ok(row(w, "raelay")?.textContent.includes("Algunos repos"));
+  assert.ok(text(w).includes("Organizaciones"), "the list has its heading, with the add button next to it");
+  assert.ok(row(w, "danil-labs")?.textContent.includes("Todos los repositorios"));
+  assert.ok(row(w, "nosoypoot")?.textContent.includes("Algunos repositorios"));
+  assert.ok(row(w, "raelay")?.textContent.includes("Algunos repositorios"));
+  assert.equal(row(w, "danil-labs").querySelector("img[data-git-avatar]")?.getAttribute("src"), LOGO, "credentials' data: logo is painted");
+  assert.equal(card(w).querySelector('[data-github-login="nosoypoot"] img[data-git-avatar]')?.getAttribute("src"), LOGO, "the user's GitHub photo is painted");
+  assert.equal(row(w, "raelay").querySelector("img"), null, "a remote logo stays as the initial (the window policy blocks remote images)");
+  assert.equal(text(w).includes("Herramientas para agentes"), false, "gh installs by itself; no agent tools dropdown");
+  assert.equal(text(w).includes("Vale en todas tus máquinas"), false);
   assert.equal(card(w).querySelector("[data-github-installation-pending]"), null, "no «Pendiente» row");
 
   buttonIn(row(w, "nosoypoot"), "Cambiar nosoypoot en GitHub").click();
   buttonIn(row(w, "raelay"), "Cambiar raelay en GitHub").click();
-  buttonIn(card(w), "Añadir organización").click();
+  buttonIn(card(w), "Agregar organización").click();
   await sleep(100);
   assert.deepEqual(opened(e), ["https://github.com/settings/installations/8", INSTALLS.install_url, INSTALLS.install_url], "html_url, else install_url");
 
@@ -180,8 +187,8 @@ test("connecting with no installation opens the install page once, by itself", a
   e.state.installs = { installations: [], install_url: INSTALL_URL };
   const app = await openSources("github-account-first-install", e);
   const { w } = app;
-  assert.ok(text(w).includes("Cuenta"));
-  buttonIn(section(w), "Conectar").click();
+  assert.ok(text(w).includes("Conecta tu cuenta de GitHub"));
+  buttonIn(card(w), "Conectar GitHub").click();
   await sleep(300);
   e.state.status = account();
   await sleep(3500);
@@ -238,7 +245,7 @@ test("without a license the card says tasks do not use GitHub and links the plan
   const app = await openSources("github-account-license", e);
   const { w } = app;
   assert.ok(text(w).includes("Sin licencia"), text(w).slice(0, 600));
-  assert.ok(text(w).includes("Las tareas no usan GitHub"));
+  assert.ok(text(w).includes("Tus tareas no usan GitHub"));
   buttonIn(card(w), "Ver planes").click();
   await sleep(100);
   assert.deepEqual(opened(e), ["https://danil.ai/planes"]);
@@ -284,11 +291,12 @@ test("when the engine already opened the browser the card does not open it again
   e.table.github_account_authorize = () => ({ url: "https://github.com/login/oauth/authorize?state=s", expires_at: null, opened: true });
   const app = await openSources("github-account-opened", e);
   const { w } = app;
-  buttonIn(section(w), "Conectar").click();
+  buttonIn(card(w), "Conectar GitHub").click();
   await sleep(300);
   assert.ok(!e.calls.some((c) => c.command === "open_external"), "only one tab");
-  const link = [...card(w).querySelectorAll("a")].find((a) => a.textContent === "Abrir GitHub");
-  assert.equal(link?.getAttribute("href"), "https://github.com/login/oauth/authorize?state=s");
+  buttonIn(card(w), "Abrir GitHub").click();
+  await sleep(100);
+  assert.deepEqual(opened(e), ["https://github.com/login/oauth/authorize?state=s"], "the waiting row keeps a button to open GitHub again");
   assert.deepEqual(app.failures, []);
 });
 
@@ -296,10 +304,24 @@ test("a connection GitHub stopped accepting asks to reconnect", async () => {
   const e = engine({ status: account(null, "reauthorize") });
   const app = await openSources("github-account-reauthorize", e);
   const { w } = app;
-  assert.ok(text(w).includes("GitHub canceló el permiso"));
-  buttonIn(card(w), "Conectar").click();
+  assert.ok(text(w).includes("GitHub pide permiso otra vez"));
+  assert.ok(card(w).querySelector('[data-github-login="nosoypoot"]'), "the account stays visible while it asks to reconnect");
+  buttonIn(card(w), "Reconectar").click();
   await sleep(300);
   assert.ok(e.calls.some((c) => c.command === "github_account_authorize"));
+  assert.deepEqual(app.failures, []);
+});
+
+test("adding an organization stays available while GitHub asks to reconnect", async () => {
+  const e = engine({ status: account(INSTALL_URL, "reauthorize") });
+  const app = await openSources("github-account-reauthorize-add", e);
+  const { w } = app;
+  assert.ok(text(w).includes("GitHub pide permiso otra vez"));
+  const add = buttonIn(card(w), "Agregar organización");
+  assert.ok(add, "installing the App on another organization does not need the token");
+  add.click();
+  await sleep(100);
+  assert.ok(opened(e).includes(INSTALL_URL));
   assert.deepEqual(app.failures, []);
 });
 
@@ -309,5 +331,25 @@ test("the providers list puts GitHub first, then Bitbucket", async () => {
   const { w } = app;
   const titles = [...w.document.querySelectorAll("section h3, section h2")].map((h) => h.textContent.trim()).filter((s) => ["GitHub", "Bitbucket"].includes(s));
   assert.deepEqual(titles, ["GitHub", "Bitbucket"], text(w).slice(0, 400));
+  assert.deepEqual(app.failures, []);
+});
+
+test("Bitbucket explains the token in a fold with a button, and prefixes the workspace field", async () => {
+  const bitbucket = { ...host("bitbucket", "Bitbucket"), token_url: "https://support.atlassian.com/bitbucket-cloud/docs/workspace-access-tokens/",
+    fields: [{ id: "espacio", label: "Espacio de trabajo", help: "", required: true }] };
+  const e = engine({ signedIn: false, hosts: [github(), bitbucket] });
+  const app = await openSources("bitbucket-token-howto", e);
+  const { w } = app;
+  const bb = [...w.document.querySelectorAll("section")].find((s) => s.querySelector("h3")?.textContent.includes("Bitbucket"));
+  assert.ok(bb, text(w).slice(0, 400));
+  assert.equal(bb.querySelector("a"), null, "no loose link that reads as text");
+  const prefix = [...bb.querySelectorAll("span, label, div")].find((el) => el.childElementCount === 0 && el.textContent.trim() === "bitbucket.org/");
+  assert.ok(prefix, "the workspace field says what goes before it");
+  assert.equal(buttonIn(bb, "Abrir Bitbucket"), undefined, "folded at first");
+  buttonIn(bb, "Cómo crear el token").click();
+  await sleep(50);
+  buttonIn(bb, "Abrir Bitbucket").click();
+  await sleep(100);
+  assert.deepEqual(opened(e), [bitbucket.token_url]);
   assert.deepEqual(app.failures, []);
 });

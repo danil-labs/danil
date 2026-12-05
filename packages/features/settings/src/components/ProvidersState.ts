@@ -59,8 +59,16 @@ export function createProveedores(workspace?: () => string | null | undefined) {
     try {
       const report = await checkEnvironment<{ githubCli?: NonNullable<ReturnType<typeof cli>> }>();
       setCli(report.githubCli ?? null);
+      // Los agentes usan gh con la conexión del workspace: si falta o no es compatible, se instala
+      // una sola vez sin preguntar. Solo un fallo se enseña, con su «Reintentar».
+      const gh = report.githubCli;
+      if (gh && !gh.managed_supported && gh.installable && !autoInstallTried && !disposed) {
+        autoInstallTried = true;
+        void installCli();
+      }
     } finally { setLoadingCli(false); }
   }
+  let autoInstallTried = false;
   onMount(() => { void refreshCli().catch((e) => { if (!isNoMachines()) setCliFailure(asFailure(e)); }); });
   let lastAvailability = machineAvailability().kind;
   createEffect(on(() => machineAvailability().kind, (kind) => {
