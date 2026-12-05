@@ -355,13 +355,14 @@ export function mountWindow(base: Base, mounted: Mounted) {
   let disposeApp: (() => void) | undefined;
   let disposeNotice: (() => void) | undefined;
   let noticeLayer: HTMLElement | undefined;
-  // Las frases de la lengua activa ya están dentro (`window-session` las esperó antes de pintar): la app se pide directa.
+  // `window-session` ya pidió este trozo al empezar la sesión: aquí se reutiliza evaluado y se monta, con host e IPC puestos.
   void import("../app/main").then(loaded => {
     disposeApp = (app = loaded).disposeWindow;
     void loaded.whenMounted.then(() => { if (!stopped) base.onAppMounted?.(); });
     // The app is up: a chunk that fails from now on brings the update notice back, not a reload.
     chunkBootSucceeded(noticeStaleChunk);
     if (stopped) disposeApp();
+    else void loaded.mountApp();
   }).catch(error => {
     if (chunkReloadPending()) return;
     if (!isChunkLoadError(error)) return base.onUnavailable();
