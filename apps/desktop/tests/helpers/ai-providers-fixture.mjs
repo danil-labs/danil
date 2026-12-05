@@ -115,7 +115,7 @@ export function motor() {
 export async function compilar() {
   const dir = await mkdtemp(join(tmpdir(), "danil-ai-providers-"));
   const entry = fileURLToPath(new URL("./ai-providers-accounts.tsx", import.meta.url));
-  await build({ configFile: false, root: fileURLToPath(new URL("../../", import.meta.url)), plugins: [solid()], logLevel: "silent", define: { __TERMINUS_VERSION__: JSON.stringify("test") }, build: { outDir: dir, emptyOutDir: true, lib: { entry, formats: ["es"], fileName: () => "fixture.mjs" }, rollupOptions: { output: { inlineDynamicImports: true } } } });
+  await build({ configFile: false, root: fileURLToPath(new URL("../../", import.meta.url)), plugins: [solid()], logLevel: "silent", define: { __TERMINUS_VERSION__: JSON.stringify("test") }, build: { outDir: dir, emptyOutDir: true, target: "esnext", lib: { entry, formats: ["es"], fileName: () => "fixture.mjs" }, rollupOptions: { output: { inlineDynamicImports: true } } } });
   return { url: pathToFileURL(join(dir, "fixture.mjs")).href, limpiar: () => rm(dir, { recursive: true, force: true }) };
 }
 

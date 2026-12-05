@@ -224,6 +224,39 @@ const [lengua, setLengua] = createSignal(
 export { lengua };
 
 /**
+ * Quién trae las frases de una lengua antes de pintarla (`locales/catalogs.ts`, que solo existe con
+ * Vite). Devuelve `null` si ya están dentro: entonces la lengua cambia en el mismo turno. Bajo
+ * `node --test` no hay cargador y todo es síncrono, como siempre.
+ */
+let cargador: ((codigo: string) => Promise<void> | null) | null = null;
+export function definirCargadorDeLengua(cargar: (codigo: string) => Promise<void> | null) {
+  cargador = cargar;
+}
+
+/** El último cambio pedido: uno que llega tarde no pisa al que se pidió después. */
+let turno = 0;
+
+/**
+ * Pinta `resuelto` cuando sus frases estén dentro. `t()` no se repinta sola al llegar un catálogo
+ * (solo al cambiar `lengua()`), así que la lengua cambia después de cargar, nunca antes.
+ * Si el trozo no llega, la ventana se queda en la lengua que ya pintaba.
+ */
+function fijarLengua(resuelto: string): Promise<void> | void {
+  const mio = ++turno;
+  const fijar = () => {
+    if (mio !== turno) return;
+    setLengua(resuelto);
+    almacen()?.setItem(ULTIMA, resuelto);
+    aplicarLengua();
+  };
+  const pendiente = cargador?.(resuelto);
+  if (!pendiente) return fijar();
+  return pendiente.then(fijar, (error) => {
+    if (mio === turno) console.warn(`[lenguas] no llegaron las frases de «${resuelto}»`, error);
+  });
+}
+
+/**
  * El manifiesto de lo que se está pintando. De aquí sale el locale de formato,
  * que es lo único que un paquete no puede aportar escribiendo frases.
  */
@@ -236,16 +269,13 @@ export function manifiesto(): Manifiesto {
  * `Intl.NumberFormat` a nivel de módulo se congela al importarse y sigue
  * escribiendo en español bajo una interfaz en maya. Ver `lib/format.ts`.
  */
-export function elegirLengua(pref: string) {
+export function elegirLengua(pref: string): Promise<void> | void {
   requestedLanguage = pref;
   // Se recuerda para dársela al workspace que se está creando, no como
   // preferencia que gobierne después. Ver `semillaDelAlta`.
   if (pref === "sistema") almacen()?.removeItem(CLAVE);
   else almacen()?.setItem(CLAVE, pref);
-  const resuelto = resolver(pref);
-  setLengua(resuelto);
-  almacen()?.setItem(ULTIMA, resuelto);
-  aplicarLengua();
+  return fijarLengua(resolver(pref));
 }
 
 /**
@@ -253,21 +283,15 @@ export function elegirLengua(pref: string) {
  * lengua cambie al cambiar de workspace es la función
  * (`workspaces::Workspace::lengua`).
  */
-export function aplicarLenguaDeWorkspace(codigo: string | null | undefined) {
+export function aplicarLenguaDeWorkspace(codigo: string | null | undefined): Promise<void> | void {
   requestedLanguage = codigo ?? "sistema";
   // Sin lengua declarada se sigue al sistema, no a la semilla del alta.
-  const resuelto = resolver(codigo ?? "sistema");
-  setLengua(resuelto);
-  almacen()?.setItem(ULTIMA, resuelto);
-  aplicarLengua();
+  return fijarLengua(resolver(codigo ?? "sistema"));
 }
 
 /** Un catálogo tardío vuelve a resolver la preferencia vigente, sin imponer la semilla del alta. */
-export function refreshLanguage() {
-  const resolved = resolver(requestedLanguage);
-  setLengua(resolved);
-  almacen()?.setItem(ULTIMA, resolved);
-  aplicarLengua();
+export function refreshLanguage(): Promise<void> | void {
+  return fijarLengua(resolver(requestedLanguage));
 }
 
 /** Deja el documento en la lengua resuelta antes del primer pintado. */

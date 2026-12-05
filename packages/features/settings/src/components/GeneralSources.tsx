@@ -1,3 +1,4 @@
+import "../../../../ui/src/locales/settingsPhrases";
 import Trash2 from "lucide-solid/icons/trash-2";
 import { For, Match, Show, Switch } from "solid-js";
 import { df } from "../../../../ui/src/lib/format";

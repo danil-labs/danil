@@ -60,6 +60,8 @@ test("startBilling removes any pre-existing [data-marco-de-carga] skeleton befor
     build: {
       outDir: dir,
       emptyOutDir: true,
+      // Los catálogos esperan su lengua con `await` de nivel superior (`ui/src/locales/catalogs.ts`).
+      target: "esnext",
       lib: { entry: billingEntry, formats: ["es"], fileName: () => "billing.mjs" },
       rollupOptions: { output: { inlineDynamicImports: true } },
     },

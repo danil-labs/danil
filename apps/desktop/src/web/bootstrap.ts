@@ -1,4 +1,4 @@
-import "../../../../packages/ui/src/styles/global.css";
+// Sin la hoja de la app: el marco de `web.html` trae su estilo en línea y la hoja llega con `web/main` sin bloquearlo.
 import { isChunkLoadError, watchChunkErrors } from "../../../../packages/shell/src/web/chunk-reload";
 import { pageUnavailable } from "../../../../packages/shell/src/web/page-unavailable";
 

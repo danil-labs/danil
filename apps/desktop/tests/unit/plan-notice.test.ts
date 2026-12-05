@@ -134,6 +134,45 @@ test("cancelar (desmontar o cambiar de workspace) corta los reintentos", async (
   assert.equal(down.calls.length, 1);
 });
 
+test("shared(): un lector que cancela no corta la lectura de los demás, aunque compartan señal o no traigan", async () => {
+  clearPlanAccessCache();
+  const down = fakeEdge([{ status: 503 }, { status: 200, body: org("org_1") }]);
+  let wake: (() => void) | null = null;
+  const sleep = (_ms: number, signal?: AbortSignal) => new Promise<void>((resolve) => { wake = resolve; signal?.addEventListener("abort", () => resolve(), { once: true }); });
+  const left = new AbortController();
+  const right = new AbortController();
+  const a = readPlanAccess("ctx_s", null, { send: down.send, sleep, signal: left.signal });
+  const b = readPlanAccess("ctx_s", null, { send: down.send, sleep, signal: left.signal });
+  const c = readPlanAccess("ctx_s", null, { send: down.send, sleep, signal: right.signal });
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  left.abort();
+  (wake as (() => void) | null)?.();
+  const [ra, rb, rc] = await Promise.all([a, b, c]);
+  assert.equal(rc?.organization_id, "org_1", "quien sigue esperando recibe el plan");
+  assert.equal(ra?.organization_id, "org_1");
+  assert.equal(rb?.organization_id, "org_1");
+  assert.equal(down.calls.length, 2, "una sola lectura con su reintento, no cortada");
+});
+
+test("shared(): si todos cancelan, el siguiente arranca una lectura nueva en vez de heredar la abandonada", async () => {
+  clearPlanAccessCache();
+  const edge = fakeEdge([{ status: 503 }, { status: 200, body: org("org_1") }]);
+  const pending: Array<() => void> = [];
+  const sleep = (_ms: number, signal?: AbortSignal) => new Promise<void>((resolve) => { pending.push(resolve); signal?.addEventListener("abort", () => resolve(), { once: true }); });
+  const stop = new AbortController();
+  const first = readPlanAccess("ctx_r", null, { send: edge.send, sleep, signal: stop.signal });
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  stop.abort();
+  assert.equal(await first, null, "la abandonada termina sin valor");
+  const second = await readPlanAccess("ctx_r", null, { send: edge.send, sleep: noSleep });
+  assert.equal(second?.organization_id, "org_1", "la nueva lectura llega con el plan");
+  assert.equal(edge.calls.length, 2);
+  const gone = new AbortController();
+  gone.abort();
+  assert.equal(await readPlanAccess("ctx_z", null, { send: edge.send, signal: gone.signal }), null, "una señal ya cancelada no pide nada");
+  assert.equal(edge.calls.length, 2);
+});
+
 test("una respuesta de otra organización se descarta: nunca se pinta el plan de otra", async () => {
   clearPlanAccessCache();
   const { send } = fakeEdge([{ status: 200, body: org("org_other") }]);

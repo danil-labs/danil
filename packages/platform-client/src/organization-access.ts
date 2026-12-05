@@ -78,12 +78,13 @@ const wait = (ms: number, signal?: AbortSignal) => new Promise<void>((resolve) =
 /**
  * Una lectura por contexto (`X-Danil-Session`; en la web la capa de sesión exige su eco y el de su organización):
  * las llamadas simultáneas del mismo contexto comparten la petición, y una respuesta buena se reutiliza 30 s.
- * Un fallo nunca se guarda. Un fallo pasajero se reintenta con espera acotada; la petición se suelta cuando todos
+ * Sin contexto (`null`, Desk con su sesión) no se guarda nada: esa sesión cambia de organización sin cambiar de
+ * clave, y la clave vacía cruzaría el plan de una organización con otra (P2-2). Un fallo nunca se guarda. Un fallo pasajero se reintenta con espera acotada; la petición se suelta cuando todos
  * los que esperan cancelaron (se desmontó o cambió de workspace).
  */
 function shared<T>(path: string, parse: (body: unknown) => T | null) {
   const good = new Map<string, { value: T; until: number }>();
-  const pending = new Map<string, { promise: Promise<T | null>; waiters: Set<AbortSignal | null>; stop: AbortController }>();
+  const pending = new Map<string, { promise: Promise<T | null>; waiters: Set<object>; stop: AbortController }>();
 
   async function attempt(send: Send, context: string | null): Promise<Outcome<T>> {
     try {
@@ -102,7 +103,7 @@ function shared<T>(path: string, parse: (body: unknown) => T | null) {
     for (let retry = 0; ; retry++) {
       const outcome = await attempt(options.send, context);
       if (outcome.kind === "ok") {
-        good.set(context ?? "", { value: outcome.value, until: options.now() + TTL_MS });
+        if (context !== null) good.set(context, { value: outcome.value, until: options.now() + TTL_MS });
         return outcome.value;
       }
       if (outcome.kind === "absent" || retry >= RETRIES || stop.aborted) return null;
@@ -115,31 +116,36 @@ function shared<T>(path: string, parse: (body: unknown) => T | null) {
   const read = (context: string | null, options: ReadOptions = {}): Promise<T | null> => {
     const now = options.now ?? Date.now;
     const key = context ?? "";
-    const hit = good.get(key);
+    const hit = context === null ? undefined : good.get(context);
     if (hit && hit.until > now()) return Promise.resolve(hit.value);
+    const signal = options.signal ?? null;
+    if (signal?.aborted) return Promise.resolve(null);
     let entry = pending.get(key);
     if (!entry) {
       const stop = new AbortController();
       const promise = load(context, { send: options.send ?? edgeFetch, now, sleep: options.sleep ?? wait }, stop.signal);
-      const created = { promise, waiters: new Set<AbortSignal | null>(), stop };
+      const created = { promise, waiters: new Set<object>(), stop };
       entry = created;
       pending.set(key, created);
       void promise.finally(() => { if (pending.get(key) === created) pending.delete(key); });
     }
-    const signal = options.signal ?? null;
     const current = entry;
-    current.waiters.add(signal);
+    // Una ficha por suscripción: dos lectores con la misma señal (o sin señal) no se cuentan como uno.
+    const ticket = {};
+    current.waiters.add(ticket);
     signal?.addEventListener("abort", () => {
-      current.waiters.delete(signal);
-      if (current.waiters.size === 0) current.stop.abort();
+      if (!current.waiters.delete(ticket) || current.waiters.size > 0) return;
+      current.stop.abort();
+      // Abandonada: el siguiente lector arranca una lectura nueva en vez de heredar esta.
+      if (pending.get(key) === current) pending.delete(key);
     }, { once: true });
     return current.promise;
   };
   return {
     read,
-    /** Lo guardado y vigente de ese contexto, sin pedir nada; `undefined` si no hay. */
+    /** Lo guardado y vigente de ese contexto, sin pedir nada; `undefined` si no hay (y siempre sin contexto). */
     peek: (context: string | null, now: () => number = Date.now): T | undefined => {
-      const hit = good.get(context ?? "");
+      const hit = context === null ? undefined : good.get(context);
       return hit && hit.until > now() ? hit.value : undefined;
     },
     clear: () => { good.clear(); for (const entry of pending.values()) entry.stop.abort(); pending.clear(); },

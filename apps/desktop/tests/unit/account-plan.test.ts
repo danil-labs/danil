@@ -85,11 +85,11 @@ test("resolveAccountPlan resolves from rail groups, enriches from organizations,
 
   assert.deepEqual(
     resolveAccountPlan({ workspace: "ws-a", context: "ctx-a", groups: rail, organizations: orgs }),
-    { org: "org-a", orgName: "Alpha", plan: "business", role: "owner" },
+    { org: "org-a", orgName: "Alpha", plan: "business", role: "owner", personal: null },
   );
   assert.deepEqual(
     resolveAccountPlan({ workspace: "ws-b", context: "ctx-b", groups: rail, organizations: orgs }),
-    { org: "org-b", orgName: "Beta", plan: "free", role: "member" },
+    { org: "org-b", orgName: "Beta", plan: "free", role: "member", personal: null },
   );
   assert.deepEqual(
     resolveAccountPlan({
@@ -97,7 +97,7 @@ test("resolveAccountPlan resolves from rail groups, enriches from organizations,
       groups: [],
       webGroup: { context: "ctx-w", org: "org-w", name: "Web Org", plan: "pro", role: "admin" },
     }),
-    { org: "org-w", orgName: "Web Org", plan: "pro", role: "admin" },
+    { org: "org-w", orgName: "Web Org", plan: "pro", role: "admin", personal: null },
   );
   assert.deepEqual(
     resolveAccountPlan({
@@ -106,8 +106,22 @@ test("resolveAccountPlan resolves from rail groups, enriches from organizations,
       organizations: orgs,
       activeOrganizationId: "org-a",
     }),
-    { org: "org-a", orgName: "Alpha", plan: "business", role: "owner" },
+    { org: "org-a", orgName: "Alpha", plan: "business", role: "owner", personal: null },
   );
+});
+
+test("personal comes only from the explicit mark, never from a Free or Pro plan", () => {
+  const free = group({ context_id: "ctx-f", org: "org-f", org_name: "F", plan: "free", role: "owner", added: new Set(["ws-f"]) });
+  assert.equal(resolveAccountPlan({ workspace: "ws-f", context: "ctx-f", groups: [free] })?.personal, null, "a Free plan alone is not personal");
+  assert.equal(resolveAccountPlan({ workspace: "ws-f", context: "ctx-f", groups: [{ ...free, plan: "pro" }] })?.personal, null, "nor is Pro");
+  assert.equal(resolveAccountPlan({ workspace: "ws-f", context: "ctx-f", groups: [{ ...free, personal: true }] })?.personal, true);
+  assert.equal(resolveAccountPlan({ workspace: "ws-f", context: "ctx-f", groups: [{ ...free, org_type: "personal" }] })?.personal, true);
+  assert.equal(resolveAccountPlan({ workspace: "ws-f", context: "ctx-f", groups: [{ ...free, org_type: "organization" }] })?.personal, false, "a Free team is not personal");
+  assert.equal(
+    resolveAccountPlan({ workspace: null, groups: null, organizations: [{ id: "org-p", plan: "pro", role: "owner", type: "personal" }], activeOrganizationId: "org-p" })?.personal,
+    true,
+  );
+  assert.equal(resolveAccountPlan({ workspace: null, webGroup: { org: "org-w", plan: "free", personal: false } })?.personal, false);
 });
 
 test("deskBillingUrl and planLabelKey produce expected Desk URL and translation keys", () => {

@@ -64,5 +64,10 @@
     "httpResponsePayloadBytes": 1400,
     "wsSentPayloadBytes": 8103,
     "wsReceivedPayloadBytes": 5555
+  },
+  "hidden": {
+    "rpc": {
+      "list_projects": 2
+    }
   }
 }

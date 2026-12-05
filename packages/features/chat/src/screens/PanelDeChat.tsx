@@ -144,7 +144,8 @@ export function createPanelDeChat<Usage, Delegated>(deps: PanelDeChatDeps<Usage>
   const [threadSearchTargets, setThreadSearchTargets] = createSignal(new Map<string, ThreadSearchTarget>());
   const [searchSurfaces, setSearchSurfaces] = createSignal(new Map<string, SearchSurface>());
   const [delegatedPanels, setDelegatedPanels] = createSignal(new Map<string, () => Delegated>());
-  const consumo = createUsage({ agents, agent, model, busy, reload: cuentasTocadas, workspace: workspaceActivo });
+  // La franja pinta su foto guardada y lee las cuentas pasado el arranque (7b.5).
+  const consumo = createUsage({ agents, agent, model, busy, reload: cuentasTocadas, workspace: workspaceActivo, bootDeferMs: 2_000 });
 
   const muestra = (id: string, mode: TaskSideMode) => {
     const panel = archivosDeTarea.panel(id);

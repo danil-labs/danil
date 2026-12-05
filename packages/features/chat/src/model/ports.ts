@@ -58,11 +58,17 @@ export type ProjectsPort = {
 
 /** `features/workspace`: `createWorkspaceStore`. */
 type MaterialToken = Readonly<{ generation: number; material: number }>;
-type WorkspaceTransition = MaterialToken & Readonly<{ previous: string | null; workspace: string | null }>;
+type WorkspaceStartup = { context?: string | null; active: string | null; workspaces: { id: string; context_root: string | null; default_permission_mode: string | null }[]; migrations?: readonly unknown[] };
+type AppliedStartup = { context?: string | null; active: string | null; workspaces: readonly { id: string }[]; migrations?: readonly unknown[] };
+type WorkspaceTransition = MaterialToken & Readonly<{ previous: string | null; workspace: string | null; applied: AppliedStartup }>;
 export type WorkspaceContextPort = {
   activate: (token: WorkspaceTransition) => boolean;
   beginMaterial: () => MaterialToken;
-  beginTransition: (startup: { active: string | null; workspaces: { id: string; context_root: string | null; default_permission_mode: string | null }[] }) => WorkspaceTransition;
+  beginTransition: (startup: WorkspaceStartup) => WorkspaceTransition;
+  /** `switch` (another workspace), `refresh` (same one, new list or migration) or `none`. */
+  classify: (startup: WorkspaceStartup) => "switch" | "refresh" | "none";
+  /** A token for `activate` for the same workspace: it invalidates nothing. */
+  reapply: (startup: WorkspaceStartup) => WorkspaceTransition;
   confirmContext: (token: MaterialToken, candidate: string | null, listed: { id: string; root: boolean; missing: boolean }[]) => void;
   currentMaterial: (token: MaterialToken) => boolean;
   generation: () => number;
@@ -163,5 +169,5 @@ export type ListaBastaPort = (lista: Startup) => boolean;
 export type ReconciliarPort = (previa: Startup | null, arranque: Startup) => "aplicar" | "nada";
 
 /** `packages/shell`: el consumo por cuenta y el riel. */
-export type CreateUsagePort<Usage> = (props: { agents: () => Agent[]; agent: () => string; model?: () => string | null; busy: () => boolean; reload: () => number; workspace: () => string | null }) => Usage;
+export type CreateUsagePort<Usage> = (props: { agents: () => Agent[]; agent: () => string; model?: () => string | null; busy: () => boolean; reload: () => number; workspace: () => string | null; bootDeferMs?: number }) => Usage;
 export type CreateSidebarPort = () => { colapsado: () => boolean; alternar: () => boolean | void };

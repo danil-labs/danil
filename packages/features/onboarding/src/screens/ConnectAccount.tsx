@@ -3,6 +3,8 @@
  * camino sin cuenta (plan de cuentas F1.2). Usa el mismo inicio de sesión de
  * Configuración.
  */
+import "../../../../ui/src/locales/danilPhrases";
+import "../../../../ui/src/locales/onboardingPhrases";
 import Cloud from "lucide-solid/icons/cloud";
 import { createEffect, createSignal, type JSX, on, Show } from "solid-js";
 import { t } from "../../../../ui/src/lib/i18n";

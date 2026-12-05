@@ -58,6 +58,24 @@ function normalizeChannelKind(raw: unknown): MessagingChannelKind | null {
   return lowered as MessagingChannelKind;
 }
 
+/**
+ * La lectura falló (HTTP fuera de 2xx que no es «capacidad ausente», o sin red): no es una lista vacía.
+ * `status` es `null` cuando no hubo respuesta.
+ */
+export class MessagingConnectorsReadError extends Error {
+  readonly status: number | null;
+  readonly path: string;
+  constructor(path: string, status: number | null, cause?: unknown) {
+    super(status === null ? `${path}: network error` : `${path}: HTTP ${status}`, cause === undefined ? undefined : { cause });
+    this.name = "MessagingConnectorsReadError";
+    this.path = path;
+    this.status = status;
+  }
+}
+
+/** 404 y 501: la capacidad no existe en este borde o motor; eso sí es «no hay nada» (Regla 10). */
+const ABSENT_STATUS = new Set([404, 501]);
+
 async function fetchProxyList(
   path: string,
   options: MessagingConnectorsReadOptions,
@@ -68,8 +86,9 @@ async function fetchProxyList(
     if (!options.context) return [];
     if (!deps.deskFetch && !hasTauriHost()) return [];
   }
+  let reply;
   try {
-    const reply = await executePluginProxyHttp(
+    reply = await executePluginProxyHttp(
       {
         method: "GET",
         path,
@@ -79,22 +98,27 @@ async function fetchProxyList(
       },
       deps,
     );
-    if (!reply.ok || !reply.body) return [];
-    if (Array.isArray(reply.body)) return reply.body;
-    if (typeof reply.body === "object") {
-      const obj = reply.body as { data?: unknown; items?: unknown };
-      if (Array.isArray(obj.data)) return obj.data;
-      if (Array.isArray(obj.items)) return obj.items;
-    }
-    return [];
-  } catch {
-    return [];
+  } catch (error) {
+    if (options.signal?.aborted) throw error;
+    throw new MessagingConnectorsReadError(path, null, error);
   }
+  if (!reply.ok) {
+    if (ABSENT_STATUS.has(reply.status)) return [];
+    throw new MessagingConnectorsReadError(path, reply.status);
+  }
+  if (!reply.body) return [];
+  if (Array.isArray(reply.body)) return reply.body;
+  if (typeof reply.body === "object") {
+    const obj = reply.body as { data?: unknown; items?: unknown };
+    if (Array.isArray(obj.data)) return obj.data;
+    if (Array.isArray(obj.items)) return obj.items;
+  }
+  return [];
 }
 
 /**
  * Lista los canales de mensajería activos en el workspace/organización actual.
- * Ante 404/501/sin red degrada silenciosamente a `[]` (Regla 10).
+ * Ante 404/501 (capacidad ausente) devuelve `[]`; cualquier otro fallo lanza `MessagingConnectorsReadError`.
  */
 export async function listMessagingChannels(
   options: MessagingConnectorsReadOptions = {},
@@ -119,7 +143,7 @@ export async function listMessagingChannels(
 
 /**
  * Lista los conectores HTTP personalizados (`custom-http`) disponibles en la organización.
- * Ante 404/501/sin red degrada silenciosamente a `[]` (Regla 10).
+ * Ante 404/501 (capacidad ausente) devuelve `[]`; cualquier otro fallo lanza `MessagingConnectorsReadError`.
  */
 export async function listCustomHttpConnectors(
   options: MessagingConnectorsReadOptions = {},

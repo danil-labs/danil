@@ -1,3 +1,4 @@
+import "../../../../ui/src/locales/settingsPhrases";
 import { listen } from "../../../../host/src/serviceEvents.ts";
 import { createEffect, createSignal, For, on, onCleanup, onMount, Show } from "solid-js";
 import { isNoMachines, machineAvailability } from "../../../../host/src/platform";

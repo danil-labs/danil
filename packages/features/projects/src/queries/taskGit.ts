@@ -1,6 +1,8 @@
 import { resolveTaskGit as resolveSharedTaskGit } from "../../../../ui/src/lib/tasks/index.ts";
 import { Channel, callEngine } from "../../../../engine-client/src/client.ts";
 import { type Accessor, createSignal } from "solid-js";
+import { createCooldown, RETURN_COOLDOWN_MS } from "../../../../ui/src/lib/cooldown.ts";
+import { createWorkspaceSwitch } from "../../../../ui/src/lib/workspace-switch.ts";
 
 import { type TaskGitStatus, mergeRemoteGit, readTaskGit, retainGitObservation, sameGit as mismoGit, UNKNOWN_TASK_GIT } from "../../../../ui/src/lib/tasks/index.ts";
 export type { CheckState, KnState, ReviewState } from "../../../../ui/src/lib/tasks/index.ts";
@@ -26,19 +28,29 @@ type Entry = {
   interests: Map<symbol, string[]>;
 };
 const projects = new Map<string, Entry>();
+/**
+ * Arranque progresivo (7b.5): las insignias de git no se leen en los primeros `BOOT_GIT_QUIET_MS` desde que se
+ * cargó la ventana; lo que se pida antes sale una vez, al terminar ese tiempo, con la prioridad de lo que entonces
+ * se vea. El resto de las lecturas (temporizadores, foco, cambio de workspace) no cambia.
+ */
+const BOOT_GIT_QUIET_MS = 2_000;
+const gitQuietUntil = Date.now() + BOOT_GIT_QUIET_MS;
 // Cerrar una ventana desmonta la tira y el riel antes de montar los nuevos: el
 // observador muere entre medias y el que nace hereda lo visto, no un registro vacío.
 const parked = new Map<string, { rows: Record<string, GitStatus>; forget: () => void }>();
 function park(project: string, rows: Record<string, GitStatus>) {
   parked.get(project)?.forget();
   const target = window;
+  const moved = createWorkspaceSwitch();
   const forget = () => {
     clearTimeout(timer);
-    target.removeEventListener("harness:workspace", forget);
+    target.removeEventListener("harness:workspace", onWorkspace);
     if (parked.get(project)?.rows === rows) parked.delete(project);
   };
+  // Un rebote del mismo workspace no es otro cliente: lo visto sigue valiendo.
+  const onWorkspace = () => { if (moved()) forget(); };
   const timer = setTimeout(forget, 3_000);
-  target.addEventListener("harness:workspace", forget);
+  target.addEventListener("harness:workspace", onWorkspace);
   parked.set(project, { rows, forget });
 }
 function unpark(project: string) {
@@ -86,6 +98,7 @@ export function watchSessionGit(project: string, routing?: { workspace: string; 
     let localFailed = false;
     let lastLocal = 0;
     let lastRemote = 0, remoteEvery = 3_000;
+    let quietTimer: ReturnType<typeof setTimeout> | undefined;
     const queueKey = Symbol();
     const priority = () => [...new Set([...interests.values()].flat())];
     const current = (started: number) => !disposed && started === generation;
@@ -121,6 +134,11 @@ export function watchSessionGit(project: string, routing?: { workspace: string; 
     };
     const refresh = async () => {
       if (scheduled) return;
+      const quiet = gitQuietUntil - Date.now();
+      if (quiet > 0) {
+        quietTimer ??= setTimeout(() => { quietTimer = undefined; void refresh(); }, quiet);
+        return;
+      }
       scheduled = true;
       await Promise.resolve();
       scheduled = false;
@@ -156,8 +174,17 @@ export function watchSessionGit(project: string, routing?: { workspace: string; 
       void refresh();
     }, 15_000);
     const remoteTimer = setInterval(() => void remote(), 3_000);
-    const focus = () => { lastRemote = 0; remoteEvery = 3_000; void refresh(); };
+    // `focus` y `visibilitychange` llegan juntos al volver: una sola relectura cada `RETURN_COOLDOWN_MS`.
+    const canReturn = createCooldown(RETURN_COOLDOWN_MS);
+    const focus = () => { if (!canReturn()) return; lastRemote = 0; remoteEvery = 3_000; void refresh(); };
+    const moved = createWorkspaceSwitch();
     const workspace = () => {
+      // Un rebote del mismo workspace (alta, nombre, máquina que enciende) no vacía las insignias ni relee cada
+      // carpeta; solo reintenta si la última lectura local no salió.
+      if (!moved()) {
+        if (localFailed || !localReady) void refresh();
+        return;
+      }
       generation++;
       remoteQueue.delete(queueKey);
       localBusy = false;
@@ -177,6 +204,7 @@ export function watchSessionGit(project: string, routing?: { workspace: string; 
     entry = { rows, error, refresh: () => { remoteEvery = 3_000; void refresh(); }, interests, dispose: () => {
       disposed = true;
       remoteQueue.delete(queueKey);
+      clearTimeout(quietTimer);
       clearInterval(timer);
       clearInterval(remoteTimer);
       window.removeEventListener("focus", focus);

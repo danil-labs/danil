@@ -4,13 +4,14 @@ export { billingHref } from "../../../../platform-client/src/billing-route.ts";
 export type AccountPlanGroup = Pick<
   GrupoDelRiel,
   "context_id" | "org" | "org_name" | "plan" | "role" | "email" | "family" | "added" | "available"
->;
+> & { personal?: boolean; org_type?: string | null };
 
 export type AccountOrganization = {
   id: string;
   name?: string | null;
   plan?: string | null;
   role?: string | null;
+  type?: string | null;
 };
 
 export type AccountPlanTarget = {
@@ -18,7 +19,19 @@ export type AccountPlanTarget = {
   orgName: string | null;
   plan: string | null;
   role: string | null;
+  /** Solo de la marca explícita (`personal` o `type`), nunca del plan; `null` si no viene. */
+  personal: boolean | null;
 };
+
+/** `personal` explícito manda; si no, `type === "personal"`; sin ninguno, no se sabe. Free o Pro no lo deciden. */
+export function personalOf(...marks: ({ personal?: boolean | null; type?: string | null } | null | undefined)[]): boolean | null {
+  for (const mark of marks) if (typeof mark?.personal === "boolean") return mark.personal;
+  for (const mark of marks) {
+    const type = typeof mark?.type === "string" ? mark.type.trim().toLowerCase() : "";
+    if (type) return type === "personal";
+  }
+  return null;
+}
 
 const ADMIN_ROLES = new Set(["owner", "admin"]);
 
@@ -76,6 +89,7 @@ export function resolveAccountPlan(input: {
     name?: string | null;
     plan?: string | null;
     role?: string | null;
+    personal?: boolean;
   } | null;
   organizations?: readonly AccountOrganization[] | null;
   activeOrganizationId?: string | null;
@@ -93,6 +107,7 @@ export function resolveAccountPlan(input: {
       orgName: group.org_name ?? orgInfo?.name ?? null,
       plan: group.plan ?? orgInfo?.plan ?? null,
       role: group.role ?? orgInfo?.role ?? null,
+      personal: personalOf({ personal: group.personal, type: group.org_type }, orgInfo),
     };
   }
 
@@ -103,6 +118,7 @@ export function resolveAccountPlan(input: {
       orgName: input.webGroup.name ?? orgInfo?.name ?? null,
       plan: input.webGroup.plan ?? orgInfo?.plan ?? null,
       role: input.webGroup.role ?? orgInfo?.role ?? null,
+      personal: personalOf(input.webGroup, orgInfo),
     };
   }
 
@@ -114,6 +130,7 @@ export function resolveAccountPlan(input: {
         orgName: orgInfo.name ?? null,
         plan: orgInfo.plan ?? null,
         role: orgInfo.role ?? null,
+        personal: personalOf(orgInfo),
       };
     }
   }

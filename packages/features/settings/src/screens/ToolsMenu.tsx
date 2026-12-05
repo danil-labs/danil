@@ -1,7 +1,6 @@
 import Link from "lucide-solid/icons/link";
 import Plug from "lucide-solid/icons/plug";
-import { createEffect, createMemo, createSignal, For, type JSX, on, onCleanup, onMount, Show } from "solid-js";
-import type { CredentialProvider, ProviderAnswer } from "../../../../platform-client/src/credential-providers.ts";
+import { type Accessor, createEffect, createMemo, createSignal, For, type JSX, on, Show } from "solid-js";
 import { Button } from "../../../../ui/src/Button";
 import { FailureNote } from "../../../../ui/src/Failure";
 import { toolMarkId } from "../../../../ui/src/index";
@@ -21,17 +20,50 @@ import {
   summarizeMenuChip,
   type CatalogMessagingChannelId,
 } from "../model/messaging-connectors";
-import { cloudflareToken, readProviders } from "../queries/cloudflare";
-import { openConnectorIfValid } from "../queries/connector-intent";
-import { listKnownMcp, listMcpServers } from "../queries/engine-mcp";
-import { openExternal } from "../queries/engine-open";
+import { cloudflareToken } from "../queries/cloudflare";
 import {
-  peekMessagingConnectorsSnapshot,
-  readMessagingConnectorsSnapshot,
-  type MessagingConnectorsSnapshot,
-} from "../queries/messaging-connectors";
+  type ConnectionsPart,
+  type ConnectionsScope,
+  type ConnectionsStore,
+  connectionsStore,
+  emptyMessagingSnapshot,
+  NO_SCOPE,
+  sameScope,
+  unknownAfterError,
+} from "../queries/connections-store";
+import { openConnectorIfValid } from "../queries/connector-intent";
+import { openExternal } from "../queries/engine-open";
 import { mcpLoginUrl, mcpPendingSignIn, mcpSignIn, mcpSignInFailure, mcpSignInState } from "./McpSignInNotice";
-import { type Conocido, type Puesto, sinSecretos } from "./ToolsModel";
+
+const PARTS_ALL: readonly ConnectionsPart[] = ["known", "servers", "providers", "messaging"];
+const PARTS_NO_MESSAGING: readonly ConnectionsPart[] = ["known", "servers", "providers"];
+
+/**
+ * Lo único que pide red en este menú, montado **dentro** del panel: con el
+ * popover cerrado Kobalte no monta su portal y esto no existe, así que cerrado
+ * no sale ni una llamada. Abierto, pide una vez lo que falte o haya vencido
+ * (el store comparte lo que ya va en camino) y vuelve a pedir solo si cambia el
+ * alcance o alguien invalida (p. ej. `danil:channels-changed`).
+ *
+ * Al cambiar de alcance suelta la lectura anterior; al cerrarse no: lo que ya
+ * salió termina y queda en caché para la próxima apertura.
+ */
+function CargaDeConexiones(p: { store: ConnectionsStore; scope: Accessor<ConnectionsScope>; parts: Accessor<readonly ConnectionsPart[]> }) {
+  const key = createMemo(() => p.store.keyOf(p.scope()));
+  let controller: AbortController | null = null;
+  let leida: string | null | undefined;
+  createEffect(
+    on([key, p.parts, p.store.invalidations], ([k]) => {
+      if (k !== leida) {
+        controller?.abort();
+        controller = new AbortController();
+        leida = k;
+      }
+      void p.store.ensure(p.scope(), p.parts(), controller?.signal);
+    }),
+  );
+  return null;
+}
 
 // -------------------------------------------------------------- vistazo
 
@@ -39,6 +71,9 @@ import { type Conocido, type Puesto, sinSecretos } from "./ToolsModel";
  * Qué herramientas y conexiones tiene este workspace, de un vistazo desde el riel
  * lateral, al lado de `WorkspaceMenu`: servidores MCP, conectores OAuth, canales de
  * mensajería (WhatsApp, Instagram, Web) y APIs HTTP en una sola lista unificada.
+ *
+ * Cerrado no pide nada: el disparador solo lee la caché del store
+ * (`connections-store.ts`) y los inicios de sesión MCP pendientes.
  */
 export function ConexionesMenu(props: {
   /** Abre Configuración en el panel de Conectores. */
@@ -52,66 +87,25 @@ export function ConexionesMenu(props: {
   /** El tamaño del disparador donde lo monten. */
   triggerClass?: string;
 }) {
-  const [conocidos, setConocidos] = createSignal<Conocido[]>([]);
-  const [puestos, setPuestos] = createSignal<Puesto[]>([]);
-  const [providers, setProviders] = createSignal<ProviderAnswer<CredentialProvider[]> | null>(null);
-  const [messagingSnapshot, setMessagingSnapshot] = createSignal<MessagingConnectorsSnapshot>({
-    channels: [],
-    httpConnectors: [],
-  });
+  const store = connectionsStore();
   const [abierto, setAbierto] = createSignal(false);
 
-  let loadSeq = 0;
-
-  async function cargar() {
-    const seq = ++loadSeq;
-    const ctx = props.platformContext?.();
-    const needsMessaging = Boolean(props.onOpenChannels || props.onOpenConnectors);
-    if (needsMessaging) {
-      setMessagingSnapshot(
-        peekMessagingConnectorsSnapshot({
-          context: ctx?.contextId ?? null,
-          workspaceId: ctx?.workspaceId ?? null,
-        }),
-      );
-    }
-    const [knownRes, serversRes, providersRes, messagingRes] = await Promise.allSettled([
-      listKnownMcp<Conocido[]>(),
-      listMcpServers<Puesto[]>(),
-      readProviders(),
-      needsMessaging
-        ? readMessagingConnectorsSnapshot({
-            context: ctx?.contextId ?? null,
-            workspaceId: ctx?.workspaceId ?? null,
-          })
-        : Promise.resolve(null),
-    ]);
-    if (seq !== loadSeq) return;
-    if (knownRes.status === "fulfilled") setConocidos(knownRes.value);
-    if (serversRes.status === "fulfilled") setPuestos(sinSecretos(serversRes.value));
-    if (providersRes.status === "fulfilled") setProviders(providersRes.value);
-    if (messagingRes.status === "fulfilled" && messagingRes.value) {
-      setMessagingSnapshot(messagingRes.value);
-    }
-  }
-
-  onMount(() => {
-    void cargar();
-    const onChannelsChanged = () => void cargar();
-    window.addEventListener("danil:channels-changed", onChannelsChanged);
-    onCleanup(() => window.removeEventListener("danil:channels-changed", onChannelsChanged));
-  });
-
-  createEffect(
-    on(
-      () => {
-        const ctx = props.platformContext?.();
-        return `${ctx?.contextId ?? ""}|${ctx?.workspaceId ?? ""}|${Boolean(props.onOpenChannels || props.onOpenConnectors)}`;
-      },
-      () => void cargar(),
-      { defer: true },
-    ),
+  const scope = createMemo<ConnectionsScope>(
+    () => {
+      const ctx = props.platformContext?.();
+      return { contextId: ctx?.contextId ?? null, workspaceId: ctx?.workspaceId ?? null };
+    },
+    NO_SCOPE,
+    { equals: sameScope },
   );
+  const needsMessaging = createMemo(() => Boolean(props.onOpenChannels || props.onOpenConnectors));
+  const parts = createMemo(() => (needsMessaging() ? PARTS_ALL : PARTS_NO_MESSAGING));
+
+  const conocidos = () => store.peek(scope(), "known").value ?? [];
+  const puestos = () => store.peek(scope(), "servers").value ?? [];
+  const providers = () => store.peek(scope(), "providers").value ?? null;
+  const messagingSnapshot = () =>
+    (needsMessaging() ? store.peek(scope(), "messaging").value : null) ?? emptyMessagingSnapshot();
 
   const conectados = () => conocidos().filter((c) => c.conectado);
   const declaradas = () => new Set(conocidos().map((c) => c.clave));
@@ -125,6 +119,7 @@ export function ConexionesMenu(props: {
     const tok = cloudflareToken();
     return connectedMenuConnectors(providers(), tok ? { label: tok.label, created_at: tok.created_at } : null);
   };
+  const messagingUnknown = () => needsMessaging() && unknownAfterError(store.peek(scope(), "messaging"));
   const channelsByType = createMemo(() => groupChannelsByType(messagingSnapshot().channels));
   const necesitaReconectar = () => oauthConectores().some((item) => item.state === "needs_reconnect");
   const total = () =>
@@ -148,6 +143,8 @@ export function ConexionesMenu(props: {
     label: string;
     items: readonly { name: string }[];
     emptyAction: string;
+    /** La lectura falló sin valor previo: no se invita a conectar lo que quizá ya está. */
+    unknown?: boolean;
     onClick: () => void;
   }) => {
     const summary = () => summarizeMenuChip(p.items);
@@ -158,6 +155,7 @@ export function ConexionesMenu(props: {
         <Pressable
           role="menuitem"
           {...dataAttrs()}
+          data-state={p.unknown ? "unknown" : undefined}
           class={cn(ITEM_DE_MENU, "flex min-h-8 items-center gap-2 py-1")}
           title={title()}
           onClick={() => {
@@ -169,7 +167,11 @@ export function ConexionesMenu(props: {
           <span class="min-w-0 flex-1 truncate">{p.label}</span>
           <Show
             when={summary().label}
-            fallback={<span class="shrink-0 text-caption text-neutral-500">{p.emptyAction}</span>}
+            fallback={
+              <Show when={!p.unknown}>
+                <span class="shrink-0 text-caption text-neutral-500">{p.emptyAction}</span>
+              </Show>
+            }
           >
             {(chip) => (
               <>
@@ -239,10 +241,7 @@ export function ConexionesMenu(props: {
   return (
     <Popover
       open={abierto()}
-      onOpenChange={(v) => {
-        setAbierto(v);
-        if (v) void cargar();
-      }}
+      onOpenChange={setAbierto}
       placement="right-end"
       gutter={4}
     >
@@ -271,6 +270,7 @@ export function ConexionesMenu(props: {
         class="grid w-[280px] grid-cols-[minmax(0,1fr)] gap-0.5 p-1"
         onOpenAutoFocus={(e: Event) => e.preventDefault()}
       >
+        <CargaDeConexiones store={store} scope={scope} parts={parts} />
         <Show
           when={total() > 0}
           fallback={
@@ -333,6 +333,7 @@ export function ConexionesMenu(props: {
                     label={channelLabel(ch)}
                     items={channelsByType()[ch]}
                     emptyAction={t("settings.connectors.connect")}
+                    unknown={messagingUnknown()}
                     onClick={() => props.onOpenChannels?.()}
                   />
                 )}
@@ -346,6 +347,7 @@ export function ConexionesMenu(props: {
                 label={t("settings.connectors.http_apis.name")}
                 items={messagingSnapshot().httpConnectors}
                 emptyAction={t("settings.connectors.configure")}
+                unknown={messagingUnknown()}
                 onClick={() => props.onOpenConnectors?.()}
               />
             </Show>

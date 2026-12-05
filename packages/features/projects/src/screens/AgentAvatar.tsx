@@ -3,6 +3,7 @@ import { ASTRO_SHAPES, agentIcon, agentMosaicCells, agentMosaicId, astroBody, en
 import { AstroShape } from "../../../../ui/src/AstroShape";
 import type { HandlerStatus } from "../../../../ui/src/lib/model";
 import { cn } from "../../../../ui/src/lib/utils";
+import { afterIdle } from "../../../../ui/src/lib/idle";
 
 /** La clase que lleva los dos tonos del astro. Literal para que se encuentre
  * desde `global.css` con `grep`: compuesta con plantilla, no la ve nadie. */
@@ -47,7 +48,8 @@ const [fallo, setFallo] = createSignal(false);
 function pedirCaras() {
   if (tabla || pedido) return;
   pedido = true;
-  void import("../../../../ui/src/agentFacesData.ts").then(
+  // Tras el primer pintado y en reposo (7b.6): las caras del riel no compiten con el arranque.
+  void afterIdle().then(() => import("../../../../ui/src/agentFacesData.ts")).then(
     (m) => {
       tabla = m.AGENT_FACE_SHAPES;
       setCaras(tabla);

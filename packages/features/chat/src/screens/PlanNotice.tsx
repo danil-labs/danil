@@ -1,10 +1,10 @@
 import TriangleAlert from "lucide-solid/icons/triangle-alert";
-import { createResource, createUniqueId, onCleanup, Show } from "solid-js";
+import { createEffect, createMemo, createResource, createUniqueId, on, onCleanup, Show, untrack } from "solid-js";
 import { t } from "../../../../ui/src/lib/i18n";
 import { formatCreditsCount } from "../../../../ui/src/lib/tasks/danil-services.ts";
 import { cn } from "../../../../ui/src/lib/utils";
 import { Button } from "../../../../ui/src/Button";
-import { desktopDownload, noticeContext, personalSwitch, readPlanNotice, reactivate } from "../queries/plan-notice";
+import { desktopDownload, noticeContext, personalSwitch, planNoticeReader, type PlanNoticeReader, reactivate } from "../queries/plan-notice";
 
 const credits = (amount: number) => t("chat.credits.amount", { count: formatCreditsCount(amount) });
 
@@ -13,25 +13,39 @@ const credits = (amount: number) => t("chat.credits.amount", { count: formatCred
  * ofrece la salida: no bloquea el envío ni toca lo que el composer hace. Sin workspace, o si treasury no
  * responde, no sale.
  */
-export function PlanNotice(props: { workspace?: string | null }) {
+export function PlanNotice(props: { workspace?: string | null; reader?: PlanNoticeReader }) {
   const titleId = createUniqueId();
+  const reader = untrack(() => props.reader) ?? planNoticeReader;
+  // La clave es texto: `props.workspace` sale de los grupos del riel, que se emiten de nuevo con cada cambio
+  // ajeno. Un objeto nuevo en cada emisión relanzaba la lectura y abortaba la que iba en vuelo.
+  const key = createMemo(() => (props.workspace ? `${props.workspace}|${noticeContext() ?? ""}` : null));
   // Una lectura por workspace y contexto; la anterior se suelta al cambiar o al desmontar.
   let inflight: AbortController | undefined;
-  onCleanup(() => inflight?.abort());
-  const [read] = createResource(
-    () => (props.workspace ? { workspace: props.workspace, context: noticeContext() } : false),
-    (source) => {
-      inflight?.abort();
-      inflight = new AbortController();
-      return readPlanNotice(source.context, inflight.signal);
-    },
-  );
+  const release = () => { inflight?.abort(); inflight = undefined; };
+  onCleanup(release);
+  createEffect(on(key, (current) => { if (!current) release(); }, { defer: true }));
+  const [read] = createResource(key, () => {
+    const context = untrack(noticeContext);
+    // Con el plan guardado y vigente se pinta sin esperar ni parpadear.
+    const known = reader.peek(context);
+    if (known !== undefined) {
+      release();
+      return known;
+    }
+    // La nueva se suma antes de soltar la anterior: si comparten contexto, la petición compartida sigue viva.
+    const previous = inflight;
+    const controller = new AbortController();
+    inflight = controller;
+    const reading = reader.read(context, controller.signal).finally(() => { if (inflight === controller) inflight = undefined; });
+    previous?.abort();
+    return reading;
+  });
   const [personal] = createResource(
     () => (read()?.notice.kind === "team_member" ? read()!.org : null),
     () => personalSwitch(),
   );
   return (
-    <Show when={read()}>
+    <Show when={key() ? read() : null}>
       {(value) => {
         const notice = () => value().notice;
         const pro = () => notice().kind === "pro_expired";

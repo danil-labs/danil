@@ -19,7 +19,8 @@ import {
   writeBootUsageSnapshot,
 } from "../../../session/src/rail-boot-hints";
 import { displayWorkspaceContext } from "../../../session/src/workspace-context";
-import { hasDanilCreditsCapability, UsagePanel, useDanilCreditsStatus } from "./UsageTool";
+import { UsagePanel } from "../app/lazy-screens";
+import { hasDanilCreditsCapability, useDanilCreditsStatus } from "./UsageTool";
 import { type ActiveCard, type Usage, usageKey } from "./usage";
 
 export { ringToneClass };

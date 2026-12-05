@@ -1,3 +1,4 @@
+import "../../../ui/src/locales/settingsPhrases";
 import ChevronRight from "lucide-solid/icons/chevron-right";
 import Plus from "lucide-solid/icons/plus";
 import { createMemo, createSignal, Show } from "solid-js";

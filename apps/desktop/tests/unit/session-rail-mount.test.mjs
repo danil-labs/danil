@@ -234,3 +234,28 @@ test("opening an already-added paid organization workspace in Desk materializes 
   assert.equal(creations[0].id, "ws_preadded");
   assert.deepEqual(creations[0].account, { org: "paid-org", account_id: "201" });
 });
+
+test("starting with a session reads the added list once per context, not once from /me and again from its key", async () => {
+  const reads = [];
+  await boot("listo", "session-preferences-once", {
+    ...RESPONSES,
+    machine_list: [{ id: "local", local: true, active: true, on: true, hosts: false, features: ["account_workspace_v1"] }],
+    list_workspaces: () => ({ active: "w", workspaces: [{ id: "w", name: "Local" }] }),
+    danil_session_status: {
+      state: "connected",
+      sessions: [{ family: "paid-family", email: "dev@example.com", contexts: [context("paid-ctx", "paid-org", { plan: "teams" })] }],
+    },
+    danil_edge_fetch: ({ method, path, context: ctx }) => {
+      if (path === "/v1/identity/me") return { status: 200, body: me("person-1") };
+      if (path === "/v1/workspaces") return { status: 200, body: { items: [{ id: "301", org: "paid-org", name: "Shared", engine_workspace_id: "ws_shared", runs_on: ["personal", "cloud"] }] } };
+      if (method === "GET" && path === "/v1/workspaces/preferences") {
+        reads.push(ctx ?? null);
+        return { status: 200, body: { version: 1, added: ["ws_shared"] } };
+      }
+      return { status: 404, body: {} };
+    },
+  });
+  assert.ok(await until(() => reads.length >= 1), "the added list is read");
+  await sleep(1_500);
+  assert.equal(reads.length, 1, `GET /v1/workspaces/preferences at startup: ${reads.length}`);
+});

@@ -1,5 +1,5 @@
 import type { SessionRailGroup } from "./session-groups.ts";
-import { isPaidPlanKey } from "../../../host/src/platform.ts";
+import { classifyPlanState } from "../../../host/src/platform.ts";
 import { type PickerDestination, pickerDestination } from "../../../session/src/workspace-picker.ts";
 import type { WebRailCatalogSnapshot } from "../../../session/src/web-rail-catalog.ts";
 
@@ -31,10 +31,7 @@ export function sessionStartTarget(list: readonly { id: string }[], open: string
   return first?.id ?? list.find((w) => !ids.has(w.id) && !hidden.has(w.id))?.id ?? null;
 }
 
-const isConfirmedFreePlan = (plan: string | null | undefined): boolean => {
-  const key = (plan ?? "").trim().toLowerCase();
-  return key === "free" && !isPaidPlanKey(key);
-};
+const isConfirmedFreePlan = (plan: string | null | undefined): boolean => classifyPlanState(plan) === "free";
 
 /**
  * La web de una cuenta solo Free sin workspaces: exige catálogo 200 completo y todas las familias leídas.
@@ -112,5 +109,5 @@ export function sessionDestination(group: DestinationGroup): PickerDestination |
 
 /** Regla 11: todas las organizaciones conocidas son Free (sin el plan no se asume Free). */
 export function freeOnlyGroups(groups: readonly Pick<SessionRailGroup, "plan">[] | null | undefined): boolean {
-  return !!groups?.length && groups.every((g) => !!g.plan && !isPaidPlanKey(g.plan));
+  return !!groups?.length && groups.every((g) => isConfirmedFreePlan(g.plan));
 }

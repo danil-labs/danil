@@ -24,7 +24,8 @@ type ChipItem = {
 
 function UnifiedSummaryCard(props: {
   connectorId: string;
-  connected: boolean;
+  /** `null`: la lectura falló y no se sabe si hay algo conectado. */
+  connected: boolean | null;
   iconBoxClass: string;
   icon: JSX.Element;
   badgeText: string | null;
@@ -41,7 +42,7 @@ function UnifiedSummaryCard(props: {
     <li
       class={CARD_CLASS}
       data-connector={props.connectorId}
-      data-state={props.connected ? "connected" : "not_connected"}
+      data-state={props.connected === null ? "unknown" : props.connected ? "connected" : "not_connected"}
     >
       <div class="flex items-start justify-between gap-3">
         <span
@@ -111,6 +112,8 @@ export function channelDisplayName(type: CatalogMessagingChannelId): string {
 export function MessagingChannelCard(props: {
   channelType: CatalogMessagingChannelId;
   channels: readonly ConnectedMessagingChannel[];
+  /** La lectura falló sin valor previo: se ofrece administrar, nunca «Conectar». */
+  unknown?: boolean;
   onOpen: () => void;
 }) {
   const count = () => props.channels.length;
@@ -130,7 +133,7 @@ export function MessagingChannelCard(props: {
   return (
     <UnifiedSummaryCard
       connectorId={props.channelType}
-      connected={count() > 0}
+      connected={props.unknown ? null : count() > 0}
       iconBoxClass={channelBadgeClass(props.channelType)}
       icon={<MessagingChannelIcon type={props.channelType} size={24} />}
       badgeText={badgeText()}
@@ -143,7 +146,7 @@ export function MessagingChannelCard(props: {
         kind: "channel",
       }))}
       footerMeta={footerMeta()}
-      actionLabel={count() > 0 ? t("settings.connectors.manage") : t("settings.connectors.connect")}
+      actionLabel={props.unknown || count() > 0 ? t("settings.connectors.manage") : t("settings.connectors.connect")}
       onOpen={props.onOpen}
     />
   );
@@ -151,6 +154,7 @@ export function MessagingChannelCard(props: {
 
 export function HttpApisCard(props: {
   connectors: readonly ConnectedHttpConnector[];
+  unknown?: boolean;
   onOpen: () => void;
 }) {
   const count = () => props.connectors.length;
@@ -167,7 +171,7 @@ export function HttpApisCard(props: {
   return (
     <UnifiedSummaryCard
       connectorId="http_apis"
-      connected={count() > 0}
+      connected={props.unknown ? null : count() > 0}
       iconBoxClass="border-border bg-surface-muted text-neutral-950"
       icon={<Link size={22} aria-hidden="true" />}
       badgeText={badgeText()}
@@ -183,7 +187,7 @@ export function HttpApisCard(props: {
         kind: "http",
       }))}
       footerMeta={footerMeta()}
-      actionLabel={count() > 0 ? t("settings.connectors.manage") : t("settings.connectors.configure")}
+      actionLabel={props.unknown || count() > 0 ? t("settings.connectors.manage") : t("settings.connectors.configure")}
       onOpen={props.onOpen}
     />
   );

@@ -1,3 +1,4 @@
+import "../../../../ui/src/locales/onboardingPhrases";
 import CircleCheck from "lucide-solid/icons/circle-check";
 import TriangleAlert from "lucide-solid/icons/triangle-alert";
 import { Match, Switch } from "solid-js";

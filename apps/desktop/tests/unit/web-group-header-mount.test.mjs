@@ -14,7 +14,7 @@ test("the web header offers organization choice before the separator and only si
   const dir = await mkdtemp(join(tmpdir(), "danil-web-header-"));
   t.after(() => rm(dir, { recursive: true, force: true }));
   const entry = fileURLToPath(new URL("../helpers/web-group-header.tsx", import.meta.url));
-  await build({ configFile: false, root: fileURLToPath(new URL("../../", import.meta.url)), plugins: [solid()], logLevel: "silent", define: { __TERMINUS_VERSION__: JSON.stringify("test") }, build: { outDir: dir, emptyOutDir: true, lib: { entry, formats: ["es"], fileName: () => "fixture.mjs" }, rollupOptions: { output: { inlineDynamicImports: true } } } });
+  await build({ configFile: false, root: fileURLToPath(new URL("../../", import.meta.url)), plugins: [solid()], logLevel: "silent", define: { __TERMINUS_VERSION__: JSON.stringify("test") }, build: { outDir: dir, emptyOutDir: true, target: "esnext", lib: { entry, formats: ["es"], fileName: () => "fixture.mjs" }, rollupOptions: { output: { inlineDynamicImports: true } } } });
   const app = await boot("listo", "web-header-host", RESPONSES);
   const root = app.w.document.createElement("div");
   app.w.document.body.append(root);

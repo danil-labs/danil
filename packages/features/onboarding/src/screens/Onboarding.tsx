@@ -1,3 +1,4 @@
+import "../../../../ui/src/locales/onboardingPhrases";
 import { createSignal, lazy, onMount, Show, Suspense } from "solid-js";
 import { t } from "../../../../ui/src/lib/i18n";
 import { Button } from "../../../../ui/src/Button";

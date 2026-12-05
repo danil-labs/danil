@@ -7,7 +7,7 @@ import { t } from "../../../ui/src/lib/i18n";
 import type { Project } from "../../../ui/src/lib/model";
 import { cn } from "../../../ui/src/lib/utils";
 import { MarcaAgente } from "../../../ui/src/icons";
-import { type ClonEnCurso, faseDeClon } from "../../../features/projects/src/screens/AddWorkdir";
+import { type ClonEnCurso, faseDeClon } from "../../../features/projects/src/screens/add-workdir-model";
 import { AgentAvatar } from "../../../features/projects/src/screens/AgentAvatar";
 import type { ModelChoices } from "../../../features/projects/src/screens/NewAgent";
 import type { CreateFreeRouterConsent } from "../../../ui/src/lib/freeRouterConsent.ts";

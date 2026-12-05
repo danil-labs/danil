@@ -1,3 +1,4 @@
+import "../../../../ui/src/locales/onboardingPhrases";
 import TriangleAlert from "lucide-solid/icons/triangle-alert";
 import { For, Show } from "solid-js";
 import { t } from "../../../../ui/src/lib/i18n";

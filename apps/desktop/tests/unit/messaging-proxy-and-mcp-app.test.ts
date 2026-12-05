@@ -36,6 +36,7 @@ import {
 import {
   listCustomHttpConnectors,
   listMessagingChannels,
+  MessagingConnectorsReadError,
 } from "../../../../packages/platform-client/src/messaging-connectors.ts";
 
 // El token CSRF se cachea por origen en RAM: cada caso arranca sin él.
@@ -597,7 +598,8 @@ test("parseConnectSessionPayload interpreta structuredContent y JSON en content[
 
 test("isSafeConnectUrl solo permite orígenes HTTPS de messaging y rechaza javascript/externos", () => {
   assert.equal(isSafeConnectUrl("https://messaging.danil.ai/channels/connect/cs_1"), true);
-  assert.equal(isSafeConnectUrl("https://messaging-staging.danil.ai/channels/connect/cs_1"), true);
+  // `messaging-staging` se retiró: ya no es un origen de messaging.
+  assert.equal(isSafeConnectUrl("https://messaging-staging.danil.ai/channels/connect/cs_1"), false);
   assert.equal(isSafeConnectUrl("javascript:alert(1)"), false);
   assert.equal(isSafeConnectUrl("https://evil.example/channels/connect/cs_1"), false);
   assert.equal(isSafeConnectUrl(null), false);
@@ -928,12 +930,17 @@ test("isHostedConnectUrl y extractHostedConnectSessionId validan formatos hosped
   assert.equal(extractHostedConnectSessionId("https://messaging.danil.ai/channels/connect/cs_path_1"), "cs_path_1");
 
   assert.equal(
-    isHostedConnectUrl("https://messaging-staging.danil.ai/?mode=connect&channel_type=instagram&session_id=cs_q1"),
+    isHostedConnectUrl("https://messaging.danil.ai/?mode=connect&channel_type=instagram&session_id=cs_q1"),
     true,
   );
   assert.equal(
-    extractHostedConnectSessionId("https://messaging-staging.danil.ai/?mode=connect&channel_type=instagram&session_id=cs_q1"),
+    extractHostedConnectSessionId("https://messaging.danil.ai/?mode=connect&channel_type=instagram&session_id=cs_q1"),
     "cs_q1",
+  );
+  assert.equal(
+    isHostedConnectUrl("https://messaging-staging.danil.ai/?mode=connect&channel_type=instagram&session_id=cs_q1"),
+    false,
+    "messaging-staging se retiró",
   );
 
   assert.equal(isHostedConnectUrl("https://messaging.danil.ai/c"), false);
@@ -1259,4 +1266,44 @@ test("listMessagingChannels y listCustomHttpConnectors leen listas activas y deg
     ),
     [],
   );
+});
+
+test("F14: on the web the explicit context wins over the window's active group in X-Danil-Session", async () => {
+  const realFetch = globalThis.fetch;
+  const seen: Array<string | null> = [];
+  setEdgeContext("https://edge.danil.ai", () => "ctx_global");
+  globalThis.fetch = (async (_input: RequestInfo | URL, init?: RequestInit) => {
+    seen.push(new Headers(init?.headers).get("X-Danil-Session"));
+    return new Response(JSON.stringify({ data: [] }), { status: 200, headers: { "content-type": "application/json" } });
+  }) as typeof fetch;
+  try {
+    await listMessagingChannels({ context: "ctx_menu", workspaceId: "42" });
+    await listCustomHttpConnectors({ context: "ctx_menu", workspaceId: "42" });
+    await listMessagingChannels({ workspaceId: "42" });
+    assert.deepEqual(seen, ["ctx_menu", "ctx_menu", "ctx_global"], "without an explicit context the active group still applies");
+  } finally {
+    globalThis.fetch = realFetch;
+    setEdgeContext(null);
+  }
+});
+
+test("a failed read is an error, not an empty list: 403, 500 and no network reject; 404 and 501 stay empty", async () => {
+  const reply = (status: number) => ({ origin: "https://edge.test", fetcher: (async () => new Response(JSON.stringify({ code: "x" }), { status, headers: { "content-type": "application/json" } })) as typeof fetch });
+  for (const status of [401, 403, 429, 500, 503]) {
+    await assert.rejects(listMessagingChannels({ context: "ctx_1" }, reply(status)), (error: unknown) => error instanceof MessagingConnectorsReadError && error.status === status, `channels ${status}`);
+    await assert.rejects(listCustomHttpConnectors({ context: "ctx_1" }, reply(status)), (error: unknown) => error instanceof MessagingConnectorsReadError && error.status === status, `custom ${status}`);
+  }
+  for (const status of [404, 501]) {
+    assert.deepEqual(await listMessagingChannels({ context: "ctx_1" }, reply(status)), [], `channels ${status}`);
+    assert.deepEqual(await listCustomHttpConnectors({ context: "ctx_1" }, reply(status)), [], `custom ${status}`);
+  }
+  const offline = { origin: "https://edge.test", fetcher: (async () => { throw new TypeError("Failed to fetch"); }) as typeof fetch };
+  await assert.rejects(listMessagingChannels({ context: "ctx_1" }, offline), (error: unknown) => error instanceof MessagingConnectorsReadError && error.status === null);
+  const desk = { origin: null, deskFetch: (async () => { throw { detail: "no_session" }; }) as never };
+  await assert.rejects(listMessagingChannels({ context: "ctx_1" }, desk), (error: unknown) => error instanceof MessagingConnectorsReadError && error.status === 401);
+
+  const controller = new AbortController();
+  controller.abort();
+  const aborting = { origin: "https://edge.test", fetcher: (async (_i: RequestInfo | URL, init?: RequestInit) => { init?.signal?.throwIfAborted(); return new Response("[]"); }) as typeof fetch };
+  await assert.rejects(listMessagingChannels({ context: "ctx_1", signal: controller.signal }, aborting), (error: unknown) => !(error instanceof MessagingConnectorsReadError), "an abort is not reported as a failed read");
 });

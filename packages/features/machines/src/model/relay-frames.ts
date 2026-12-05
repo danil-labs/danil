@@ -28,6 +28,10 @@ export type RelayConfig = {
   probe?: () => Promise<Blocked | null>;
   /** Generador [0, 1) para jitter determinista en pruebas; por defecto `Math.random`. */
   random?: () => number;
+  /** Tiempo mínimo abierto (ms) antes de reiniciar el backoff de reconexión; por defecto `STABLE_SESSION_MS`. */
+  stableSessionMs?: number;
+  /** Si la superficie está oculta (p. ej. pestaña en segundo plano): sube la espera al techo del backoff. */
+  isHidden?: () => boolean;
 } & (
   | { getToken: () => string | Promise<string>; getAdmission?: never }
   | { getAdmission: () => Promise<RelayAdmission>; getToken?: never }
@@ -92,7 +96,10 @@ export const MACHINE_SESSION_PROTOCOL = "danil.machine-session.v1";
 
 export const OPEN = 1;
 
-export const BACKOFF = [500, 1000, 2000, 5000, 10000];
+export const BACKOFF = [500, 1000, 2000, 5000, 10000, 20000, 30000, 60000];
+
+/** Tiempo mínimo con el socket abierto antes de reiniciar el backoff (evita reseteos por flapping). */
+export const STABLE_SESSION_MS = 10_000;
 
 export const TRANSIENT_TICKET_CONFLICT_CODES = ["operation_in_progress", "ticket_already_issued"] as const;
 
@@ -251,6 +258,8 @@ export function classifyTicketAdmissionFailure(reply: TicketAdmissionReply, now:
       return retry("machines_unavailable");
     case "error": {
       const { status, code } = reply;
+      // El borde dio un ticket para un relay que no es el nuestro: pedir otro trae la misma URL (P1-8).
+      if (code === "invalid_admission_url") return { kind: "blocked", code: "machine_unreachable", detail: code };
       if (status === 409) {
         if (code === "machine_stopped") return { kind: "blocked", code: "machine_stopped" };
         if (code === "machine_unreachable") return { kind: "blocked", code: "machine_unreachable" };

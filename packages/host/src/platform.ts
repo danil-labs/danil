@@ -162,12 +162,19 @@ export function setCapabilities(next: Capabilities) {
 export const machineAvailability = () => caps().machineAvailability?.() ?? DESKTOP_READY;
 export const isNoMachines = () => machineAvailability().kind === "no_machines";
 export const activePlan = (): string | null => caps().activePlan?.() ?? null;
-/** De pago es todo plan que no sea Free: un plan nuevo del servidor cuenta sin recompilar (regla 10). */
-export const isPaidPlanKey = (plan: string | null | undefined): boolean => {
+/**
+ * Lo que se sabe del plan: `unknown` (no llegó o vino vacío), `free` o `paid`. De pago es todo plan que no sea Free:
+ * un plan nuevo del servidor cuenta sin recompilar (regla 10). La UI nunca rotula `unknown` como Free.
+ */
+export type PlanState = "unknown" | "free" | "paid";
+export const classifyPlanState = (plan: string | null | undefined): PlanState => {
   const key = (plan ?? "").trim().toLowerCase();
-  return !!key && key !== "free";
+  return !key ? "unknown" : key === "free" ? "free" : "paid";
 };
-export const isPaidPlan = (): boolean => isPaidPlanKey(activePlan());
+/** Las compuertas son fail-closed: solo `paid` abre; `unknown` se trata como no pagado sin decir que es Free. */
+export const isPaidPlanKey = (plan: string | null | undefined): boolean => classifyPlanState(plan) === "paid";
+export const activePlanState = (): PlanState => classifyPlanState(activePlan());
+export const isPaidPlan = (): boolean => activePlanState() === "paid";
 
 export const machineScreen = (machine: string) => screenAccess()?.(machine) ?? null;
 

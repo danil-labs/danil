@@ -17,6 +17,13 @@ export type ContextRow = { machine: Machine; group: GroupAccount };
 export const definitiveMachinesRefusal = (answer: Answer) =>
   answer.kind === "license" || (answer.kind === "error" && answer.status === 403 && isDefinitiveWorkspace403(answer.code));
 
+/** Espera a que la ventana esté en reposo (o `timeout`), para lo que no tiene que salir en el segundo 0. */
+const idle = (timeout: number) => new Promise<void>((done) => {
+  const request = (globalThis as { requestIdleCallback?: (cb: () => void, options?: { timeout: number }) => number }).requestIdleCallback;
+  if (request) request(() => done(), { timeout });
+  else setTimeout(done, 0);
+});
+
 /**
  * Todas las organizaciones del conjunto a la vez (plan web varias sesiones § 2.1): cada una con su
  * cliente de máquinas, su `X-Danil-Session` y su eco. La organización de la ventana es la del
@@ -24,7 +31,15 @@ export const definitiveMachinesRefusal = (answer: Answer) =>
  */
 export function windowContext<Client extends MachinesList>(options: { factory: (context: string) => Client; sessions: Pick<WebSessionCommands, "handle">; groups: () => readonly GroupAccount[]; fallback: () => string | null; active: () => string | null; fleet: () => ContextPruning; revision: () => unknown; onContextsSettled?: (contexts: readonly string[]) => void; onContextState?: (context: string, expired: boolean) => void;
   /** Lo que, al cambiar, invalida el rechazo guardado de un contexto (sus workspaces y el abierto): un workspace nuevo vuelve a pedir. */
-  suppressionKey?: (context: string) => string }) {
+  suppressionKey?: (context: string) => string;
+  /**
+   * Arranque progresivo (7b.4): durante este tiempo desde que se creó la ventana, las organizaciones que no son la
+   * activa esperan (y luego a que la ventana repose) antes de pedir `GET /v1/machines`. Así sus máquinas, tickets y
+   * relés no compiten con los de la activa en el segundo 0 ni devuelven `409 machine_unreachable` al refrescar.
+   * Sin él (pruebas, `force`), todas salen a la vez.
+   */
+  deferInactiveMs?: number }) {
+  const createdAt = Date.now();
   const clients = new Map<string, Client>();
   /** El último rechazo definitivo de cada contexto: las vueltas periódicas no lo vuelven a pedir. */
   const suppressed = new Map<string, { answer: Answer; key: string }>();
@@ -111,10 +126,18 @@ export function windowContext<Client extends MachinesList>(options: { factory: (
       if (inventoryOptions?.force) suppressed.clear();
       options.fleet().pruneContexts(ids);
       options.onContextsSettled?.(ids);
+      const activeContext = options.active() ?? options.fallback();
+      const deferUntil = createdAt + (options.deferInactiveMs ?? 0);
+      const deferInactive = !inventoryOptions?.force && Date.now() < deferUntil && settled.some((g) => g.context === activeContext);
       const answers = await Promise.all(settled.map(async (group) => {
         // Sin avisar `onContextState`: un `false` borraría la marca de sesión vencida que otra vía puso en el grupo.
         const held = heldRefusal(group.context);
         if (held) return { group, answer: held };
+        // La organización activa primero; las demás, tras el arranque y en reposo.
+        if (deferInactive && group.context !== activeContext) {
+          await new Promise((resolve) => setTimeout(resolve, Math.max(0, deferUntil - Date.now())));
+          await idle(1_000);
+        }
         const answer = await client(group.context).list(undefined, { fresh: true }).catch(() => ({ kind: "unavailable", status: 0 }) as Answer);
         if (definitiveMachinesRefusal(answer)) suppressed.set(group.context, { answer, key: keyOf(group.context) });
         else suppressed.delete(group.context);

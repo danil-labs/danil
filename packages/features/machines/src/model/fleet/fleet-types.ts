@@ -68,7 +68,7 @@ export type Link = {
   /** Detenida sin reintentar sola (`license_required`) hasta `retry()`; una sesión de antes no lo tiene. */
   blocked?(): Blocked | null;
   onBlocked?(listener: (blocked: Blocked | null) => void): () => void;
-  retry?(admission?: RelayAdmission): boolean | void;
+  retry?(admission?: RelayAdmission, options?: { preserveBackoff?: boolean }): boolean | void;
   /** La sesión terminó definitivamente (revocada, reemplazada o cerrada): el pool la suelta. */
   onClose?(listener: () => void): () => void;
   /** Cada cambio de la cola de acciones aplazadas de la máquina; una sesión de antes no lo tiene. */
@@ -86,7 +86,7 @@ export function relayLink(relay: Required<Link>, state: Link["state"]): Link {
     onEngine: (listener) => relay.onEngine(listener),
     blocked: () => relay.blocked(),
     onBlocked: (listener) => relay.onBlocked(listener),
-    retry: (admission) => relay.retry(admission),
+    retry: (admission, options) => relay.retry(admission, options),
     onClose: (listener) => relay.onClose(listener),
     onDeferred: (listener) => relay.onDeferred(listener),
     deferred: () => relay.deferred(),

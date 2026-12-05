@@ -11,14 +11,14 @@ import { createColumnasDePrincipal } from "./principal-columns";
 import { createPrincipal } from "./principal";
 import { createWindowBackground } from "./window-background";
 import { createSpacesState } from "./spaces-state";
-import { AgentProfile, CarryOriginLabel, CarryProgress, MachinePicker, TaskLocation } from "./lazy-screens";
+import { AgentProfile, BaseBranchPicker, CarryOriginLabel, CarryProgress, MachinePicker, PantallaDeBloqueo, TaskLocation } from "./lazy-screens";
 import { noteMcpSignIn } from "../../../features/settings/src/screens/McpSignInNotice";
 import { modoInicial, modoRecordado, recordarModo } from "../../../features/chat/src/model/modes";
 import { createComposerStore } from "../../../features/composer/src";
 import { createCloneFolder, createDeskStrip, createNewTask, createRailSessions, createWorkspaceProjectsStore, createWorkspaceSession, ensureWorkspaceProjectOnMachine, resolveOnlineWorkspaceProjectsMachine } from "../../../features/projects/src";
 import type { WorkspaceProject } from "../../../platform-client/src/workspace-projects";
 import { createThreadsStore } from "../../../features/chat/src/index.ts";
-import { createWorkspaceStore } from "../../../features/workspace/src";
+import { createWorkspaceStore, reconciliar } from "../../../features/workspace/src";
 import { createContextSource } from "../../../features/workspaces/src";
 import { avisarDeLosArboles } from "../../../features/code/src/queries/refresh";
 import TaskFilesRow from "../../../features/code/src/screens/TaskFilesRow";
@@ -26,7 +26,6 @@ import AgentPageTasks from "../../../features/projects/src/screens/AgentPageTask
 import { createFreeRouterConsent, folderIcon, importCarry, renderAvatar, renderPdf } from "./chatSlots";
 import { bringHereLabel, canBringHere, carryOrigin, machineName, machineOf, machines, machineWakes, refetchMachines, rememberedRunOn, remoteChildScope, runOn, runsWorkspace, senderTaskId, setRunOn } from "../../../features/machines/src/queries/store";
 import { createdTasks } from "../../../features/projects/src/model/agentPageFilters";
-import BaseBranchPicker from "../../../features/projects/src/screens/BaseBranchPicker";
 import { watchHandlerStatus, watchHandlerStatuses } from "../../../features/projects/src/queries/handlerPresence";
 import { EmptyContext, ProjectPicker } from "../../../features/projects/src/screens/Projects";
 import { DEFAULT_PROFILE, displayName, notifyProfiles, watchProfiles } from "../../../features/projects/src/queries/profiles";
@@ -35,14 +34,13 @@ import { threadTitle } from "../../../features/projects/src/screens/Sessions";
 import { createTaskWork, ResumeTask } from "../../../features/projects/src/screens/TaskHistory";
 import { esChatDeAgente } from "../../../features/projects/src/model/taskTree";
 import { DEFAULT_PERMISSION_MODE_EVENT } from "../../../features/settings/src/screens/DefaultPermissions";
-import { listaBasta, reconciliar } from "../../../features/settings/src/model/early-startup";
+import { listaBasta } from "../../../features/settings/src/model/early-startup";
 import { createAttention } from "../shell/attention";
 import { createConversationHandoff } from "../../../features/conversation-handoff/src";
 import { createDraftsStore } from "../../../features/drafts/src";
 import { asleep, withLastAnswer } from "../../../features/machines/src/queries/lastAnswer";
 import { unconfirmedOpen } from "../../../features/machines/src/model/unconfirmedOpen";
 import { createBatchDelivery, createServiceStream } from "../../../features/service-stream/src";
-import PantallaDeBloqueo from "../shell/LockScreen";
 import { createSidebar } from "../shell/Sidebar";
 import { createUsage, type Usage } from "../shell/usage";
 import { type DelegatedPanelModel } from "../../../features/projects/src/screens/DelegatedTasks";
@@ -169,8 +167,9 @@ export default function App() {
   };
   const { openWorkspaceProject, newTaskInWorkspaceProject, createAndOpenWorkspaceProject, saveEditedWorkspaceProject, archiveWorkspaceProject } = createWorkspaceProjectsActions({ workspaceProjects, activeView, sesiones, projectList, taskSources, drafts, abrirSesion, restoreDraftConfiguration, setFolder, soltarCola, syncProjectMachine });
 
+  // Una sola instancia por ventana: la columna y `Principal` comparten la misma lectura del plan.
   const canales = createBusinessChannels(workspaceActivo);
-  const { ColumnasDePrincipal } = createColumnasDePrincipal({ Conversacion, abrirLlevarCarpeta, abrirProyecto, abrirSesion, abrirTraer, activeView, alta, arrastrando, arrastrarTarea, attention, borrarProyecto, buscando, catalogReady, clonEnCurso, deleteTask, editingWorkspaceProject, enCache, enLaMaquinaDelGrupo, etaparSesion, fijarSesion, hablandoCon, hablarConEncargado, modelosParaAgentes, moverSesion, nuevaSesion, onArchiveWorkspaceProject: (id) => { if (editingProjectId() === id) setEditingProjectId(null); return archiveWorkspaceProject(id); }, onCloseEditWorkspaceProject: () => setEditingProjectId(null), onConfigureWorkspaceProject: (id) => setEditingProjectId(id), onCreateWorkspaceProject: createAndOpenWorkspaceProject, onNewTaskInWorkspaceProject: newTaskInWorkspaceProject, onSelectWorkspaceProject: openWorkspaceProject, onUpdateWorkspaceProject: saveEditedWorkspaceProject, openAgentProfile, permissions, project, projectList, proyectoAbierto, proyectosDelRiel, renombrarProyecto, renombrarSesion, selectedWorkspaceProject: () => activeWorkspaceProject()?.id ?? null, sesiones, sesionesDelRiel, sessionId, sessionsRetrying, setAlta, setAnadiendoCarpeta, setBuscando, setInput, setSettings, settings, shellCacheWorkspace: shellCache?.workspace ?? null, sidebar, taskDrag, viewerDrawer, vivas, workspaceActivo, agent, agents, consumo, loadingWorkspace, setInicioDeCarpeta, workspaceActual, workspaceProjects: workspaceProjects.projects, workspaceProjectsLoading: workspaceProjects.loading });
+  const { ColumnasDePrincipal } = createColumnasDePrincipal({ Conversacion, abrirLlevarCarpeta, abrirProyecto, abrirSesion, abrirTraer, activeView, alta, arrastrando, arrastrarTarea, attention, borrarProyecto, buscando, canales, catalogReady, clonEnCurso, deleteTask, editingWorkspaceProject, enCache, enLaMaquinaDelGrupo, etaparSesion, fijarSesion, hablandoCon, hablarConEncargado, modelosParaAgentes, moverSesion, nuevaSesion, onArchiveWorkspaceProject: (id) => { if (editingProjectId() === id) setEditingProjectId(null); return archiveWorkspaceProject(id); }, onCloseEditWorkspaceProject: () => setEditingProjectId(null), onConfigureWorkspaceProject: (id) => setEditingProjectId(id), onCreateWorkspaceProject: createAndOpenWorkspaceProject, onNewTaskInWorkspaceProject: newTaskInWorkspaceProject, onSelectWorkspaceProject: openWorkspaceProject, onUpdateWorkspaceProject: saveEditedWorkspaceProject, openAgentProfile, permissions, project, projectList, proyectoAbierto, proyectosDelRiel, renombrarProyecto, renombrarSesion, selectedWorkspaceProject: () => activeWorkspaceProject()?.id ?? null, sesiones, sesionesDelRiel, sessionId, sessionsRetrying, setAlta, setAnadiendoCarpeta, setBuscando, setInput, setSettings, settings, shellCacheWorkspace: shellCache?.workspace ?? null, sidebar, taskDrag, viewerDrawer, vivas, workspaceActivo, agent, agents, consumo, loadingWorkspace, setInicioDeCarpeta, workspaceActual, workspaceProjects: workspaceProjects.projects, workspaceProjectsLoading: workspaceProjects.loading });
 
   const { Principal } = createPrincipal({ ColumnasDePrincipal, abrirSesion, activityNotice, agentesEnUso, agents, anadiendoCarpeta, archivos, attention, aviso, canOpenMessaging: canales, carryModule, cerrarAjustes, claveAbierta, confirmarTraspaso, connectionError, deleteTarget, deletedTaskMembers, despuesDeTraer, dirtyTaskFiles, draftProjectError, errorVisible, filaDe, hojaDeLlevar, imagenDeVentana, inicioDeCarpeta, mandar, modelosParaAgentes, nuevaSesion, openAgentProfile, openMessagingChannels: () => activeView.openPlugin(channelsPlugin()), openMessagingConnectors: () => activeView.openPlugin(connectorsPlugin()), project, projectCatalog, projectReadError, proyectoAbierto, recargarMaterial, retryStartupRead, sessionId, setActivityNotice, setAnadiendoCarpeta, setAviso, setClonEnCurso, setDeleteTarget, setDeletingEditors, setDraftProjectError, setError, setHojaDeLlevar, setInicioDeCarpeta, setProjectReadError, setReadRevision, setStartupReadError, setTraspasoPendiente, settings, startupReadError, traer, traspasoPendiente, veloDeVentana, workspaceActivo });
 
