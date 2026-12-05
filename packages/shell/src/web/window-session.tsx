@@ -333,8 +333,10 @@ export function startWindow(options: WebSessionDeployment, root: HTMLElement) {
     }
     const expiredGroup = () => sessionRailState()?.groups()?.find(g => g.empty_reason === 'session_expired') ?? null;
     function stopServices() { unsubscribePicker?.(); unsubscribePicker = undefined; clearTimeout(timer); waitingForVisible = false; document.removeEventListener('visibilitychange', onVisibility); lifetime.abort(); }
-    const close = () => { stopped = true; stopServices(); setEdgeContext(null); windowApp?.close(); disposeGate?.(); dispose(); };
-    window.addEventListener('pagehide', close, { once: true });
+    const close = () => { window.removeEventListener('pagehide', onPageHide); stopped = true; stopServices(); setEdgeContext(null); windowApp?.close(); disposeGate?.(); dispose(); };
+    // Al bfcache (`persisted`) la página vuelve tal cual: `window.tsx` solo suelta y reabre sus sockets.
+    const onPageHide = (event: PageTransitionEvent) => { if (!event.persisted) close(); };
+    window.addEventListener('pagehide', onPageHide);
     gate();
     void load();
     return close;
