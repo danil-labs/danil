@@ -149,3 +149,21 @@ test("Fleet: with the link down a read without a stored slice waits for the reop
   assert.deepEqual([slice.status, slice.value], ["ok", { projects: [2] }]);
   fleet.close();
 });
+
+test("a handshake that never opens is closed after 10 s and the session keeps its backoff", async () => {
+  const relay = session();
+  relay.start();
+  await flush();
+  const stalled = FakeWS.all[0];
+  await tick(9_900);
+  assert.deepEqual(stalled.closeCalls, [], "not before the connect deadline");
+  await tick(200);
+  assert.equal(stalled.closeCalls.length, 1, "closed at the connect deadline");
+  await tick(1_000);
+  assert.equal(FakeWS.all.length, 2, "another handshake after the backoff, not a stuck CONNECTING");
+  FakeWS.all[1].open();
+  await tick(20_000, 1_000);
+  assert.deepEqual(FakeWS.all[1].closeCalls, [], "an opened socket has no connect deadline");
+  assert.equal(FakeWS.live().length, 1);
+  relay.close();
+});

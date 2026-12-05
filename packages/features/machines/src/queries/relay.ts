@@ -10,7 +10,7 @@ import type { MachineState } from "../../../../platform-client/src/machine.ts";
 import { relayArgs } from "../model/mcp-block.ts";
 import { ADMISSION_RENEW_BEFORE, ADMISSION_RENEW_WAIT, admissionStep, BACKOFF, type Blocked, CALL_TIMEOUT, type Cached, type CallResult, type DeferredAction, type DeferredFrame, defaultFactory, type EngineInfo, type EventsPage, MACHINE_SESSION_PROTOCOL, OPEN, type Pending, RENEW_BEFORE, RENEW_RETRY, REPLACED, REVOKED, type RelayAdmission, type RelayConfig, type RelayFailure, reconnectDelayMs, type SocketFactory, type SocketLike, STABLE_SESSION_MS, SUBPROTOCOL, sessionUrl, TICKET_CONTEXT_REVOKED, timeOf, tokenExpiry } from "../model/relay-frames.ts";
 import { EventCursor } from "./relay-events.ts";
-import { Liveness } from "./relay-liveness.ts";
+import { connectDeadline, Liveness } from "./relay-liveness.ts";
 
 export type { AdmissionFailure, Blocked, Cached, CallResult, DeferredAction, DeferredFrame, EngineInfo, EventsPage, RelayAdmission, RelayConfig, RelayFailure, SocketFactory, SocketLike, TicketAdmissionReply } from "../model/relay-frames.ts";
 export { CALL_TIMEOUT, cachedAt, classifyTicketAdmissionFailure, parseRetryAfterMs, reconnectDelayMs, requestId, STABLE_SESSION_MS, SUBPROTOCOL, sessionUrl, TOKEN_EXPIRED, tokenExpiry, TRANSIENT_CONFLICT_MAX_RETRIES, WAKE_TIMEOUT } from "../model/relay-frames.ts";
@@ -296,8 +296,10 @@ export class RelaySession {
       this.next = socket;
     } else this.socket = socket;
     let opened = false;
+    const stopDeadline = connectDeadline(socket);
     socket.onopen = () => {
       if (this.socket !== socket && this.next !== socket) return;
+      stopDeadline();
       if (this.config.getAdmission && socket.protocol !== protocol) return this.close();
       opened = true;
       if (this.next === socket) {
@@ -347,6 +349,7 @@ export class RelaySession {
     };
     socket.onerror = () => {};
     socket.onclose = (event) => {
+      stopDeadline();
       // Revocación, licencia o reemplazo: terminales también en el socket de relevo (machine-session.v1, «Vida del socket»).
       const terminal = event.code === REVOKED || event.code === REPLACED || (this.config.getAdmission !== undefined && event.code === TICKET_CONTEXT_REVOKED);
       if (this.next === socket) {

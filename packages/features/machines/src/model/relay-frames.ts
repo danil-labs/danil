@@ -113,6 +113,9 @@ export const PING_EVERY = 10_000;
 
 export const MISSED_PINGS = 2;
 
+/** Un handshake que no abre en este plazo se cierra: retiene los demás al mismo host (RFC 6455 § 4.1). */
+export const CONNECT_DEADLINE = 10_000;
+
 /** Una lectura o una acción con la máquina encendida. */
 export const CALL_TIMEOUT = 180_000;
 

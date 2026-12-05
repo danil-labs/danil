@@ -1,8 +1,8 @@
 /**
  * Si el socket de una sesión de relay sigue vivo. Un ping cada `PING_EVERY`; sin ningún frame en
- * `MISSED_PINGS` vueltas, el socket está muerto.
+ * `MISSED_PINGS` vueltas, el socket está muerto. Abrir también tiene plazo (`connectDeadline`).
  */
-import { MISSED_PINGS, PING_EVERY } from "../model/relay-frames.ts";
+import { CONNECT_DEADLINE, MISSED_PINGS, PING_EVERY, type SocketLike } from "../model/relay-frames.ts";
 
 export class Liveness {
   private missed = 0;
@@ -48,3 +48,18 @@ export class Liveness {
   }
 }
 
+/**
+ * Un handshake que no abre en `CONNECT_DEADLINE` se cierra y se trata como un cierre sin abrir
+ * (`1006`): la sesión sigue su backoff. Un handshake colgado retiene los demás al mismo host
+ * (RFC 6455 § 4.1). Devuelve cómo cancelar el plazo (al abrir o al cerrar).
+ */
+export function connectDeadline(socket: SocketLike): () => void {
+  const timer = setTimeout(() => {
+    if (socket.readyState === 1) return;
+    const onclose = socket.onclose;
+    socket.close();
+    // El navegador avisa el cierre después; la sesión no lo espera (un segundo aviso del mismo socket se ignora).
+    onclose?.({ code: 1006, reason: "connect_timeout" });
+  }, CONNECT_DEADLINE);
+  return () => clearTimeout(timer);
+}
