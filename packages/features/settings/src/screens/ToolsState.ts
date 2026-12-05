@@ -1,5 +1,6 @@
 import { createSignal, onCleanup, onMount } from "solid-js";
 import { listen } from "../../../../host/src/serviceEvents.ts";
+import { connectionsStore } from "../queries/connections-store";
 import { checkMcp, connectKnownMcp, disconnectKnownMcp, listKnownMcp, listMcpProviders, listMcpServers, mcpLogin, mcpLogout } from "../queries/engine-mcp";
 import { asFailure, type Failure } from "../../../../ui/src/Failure";
 import { prosa, type Frase } from "../../../../ui/src/lib/prose";
@@ -110,6 +111,10 @@ export function createHerramientas(props: Parameters<typeof Herramientas>[0]) {
       setAgentes(a);
     } catch (e) {
       setFallo(asFailure(e));
+    } finally {
+      // Lo que el menú de Conexiones guardó puede ser de antes de conectar o
+      // quitar un servidor aquí: que lo vuelva a leer al abrirse, sin esperar al TTL.
+      connectionsStore().invalidate(["known", "servers"]);
     }
   }
   onMount(() => {

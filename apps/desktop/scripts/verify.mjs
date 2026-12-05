@@ -765,6 +765,7 @@ const steps = [
   ["Danil accounts sign in through the browser, add up and sign out", process.execPath, ["--test", "--test-force-exit", join(root, "tests/unit/danil-account-panel.test.mjs")], root],
   ["Organization rail stacks, tooltips and contextual account menus mount", process.execPath, ["--test", "--test-force-exit", join(root, "tests/unit/organization-tooltip-mount.test.mjs")], root],
   ["Workspace logo image fades in when loaded without writing localStorage", process.execPath, ["--test", "--test-force-exit", join(root, "tests/unit/workspace-logo-fade-in.test.mjs")], root],
+  ["Connections menu reads nothing while closed and shares one TTL store with Settings › Connectors (CM-1..CM-6)", process.execPath, ["--test", "--test-force-exit", join(root, "tests/unit/connections-menu-lazy-mount.test.mjs")], root],
   ["Organization rail preferences, contextual grouping and overflow model", process.execPath, ["--test", "--experimental-strip-types", join(root, "tests/unit/organization-rail.test.ts")], root],
   ["Agent packages: detection, one idempotency key per install attempt, capped seed retries and on-demand descriptions", process.execPath, ["--test", "--experimental-strip-types", join(root, "tests/unit/agent-packages.test.ts")], root],
   ["Web WS gates: hidden tab does not poll, remote light_state_v1, coalesced focus, active-folder dock refresh, PluginFrame dedupe", process.execPath, ["--conditions=browser", "--test", "--experimental-strip-types", join(root, "tests/unit/web-ws-polling-gates.test.ts")], root],
