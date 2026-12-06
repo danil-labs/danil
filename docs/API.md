@@ -210,6 +210,15 @@ usa el `transport` de la web (cookie y CSRF), `getToken` (Bearer) o `fetch` inye
 | `GET /v1/operations/{id}` | sondeo de `start` (solo ids `[A-Za-z0-9_-]`) | `src/machines.ts`: 167, 219-223 | |
 | `POST /v1/machines/{id}/tickets` `{"wake":true}` | `wake`: solo por una acción de la persona; reintenta `503 machine_starting` con la misma `Idempotency-Key` | `src/machines.ts`: 240-250 | sin `wake`, una VM apagada contesta `409 machine_stopped` |
 | `POST /v1/machines/{id}/tickets` | `admission`: ticket de un solo uso; la URL tiene que ser `wss://<origen permitido>/v1/machines/{id}/session` | `src/machines.ts`: 253-271, 89-107 | |
+
+En la web, cada reclamación de ticket (`admission` y `wake`) pasa por `createTicketClaims()`
+(`packages/features/machines/src/queries/ticket-claims.ts`): una sola en vuelo por máquina física, entre los
+contextos de la sesión y entre la admisión y `wake`. Una fila de `/v1/machines` con
+`connection: "disconnected"` ya dice el `409` que daría un ticket sin `wake` (`machine_stopped` si está
+`stopped`, si no `machine_unreachable`): la admisión de una sesión nueva lo toma de ahí sin pedirlo. Tras el ticket
+de `wake`, la admisión del mismo contexto no pide otro; tras una admisión buena, `wake` contesta `admitted`.
+Solo el contexto de la organización activa reclama tickets, enciende o abre sockets; las inactivas no
+salen a la red y cambiar de organización cierra los enlaces de la anterior (`pool.sync()`).
 | `POST /v1/machines/{id}/tunnels` | `openTunnel`: registra túnel de puerto (`port_tunnel_v1`) con `{ tunnel_id, port, workspace?, task? }` y devuelve `{ tunnel_id, preview_url?, expires_at }` | `src/machines.ts`: 271-272 | 200/201; 404/501 = `unavailable` |
 | `DELETE /v1/machines/{id}/tunnels/{tid}` | `closeTunnel`: cierra el túnel en relay | `src/machines.ts`: 275-278 | 200/202/204; 404 = cuenta como cerrado |
 | `POST /v1/machines/{id}/tunnels/{tid}/ticket` | `tunnelTicket`: ticket de un solo uso (`/__danil_auth?ticket=…`) para navegar la vista previa, con `{ next? }` opcional | `src/machines.ts`: 284-289 | 200/201 (`https:` absoluta); 401/403/404 |
