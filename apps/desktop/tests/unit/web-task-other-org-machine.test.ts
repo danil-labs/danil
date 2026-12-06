@@ -30,7 +30,8 @@ function web() {
   const status = { state: "connected", sessions: [{ family: "s", sub: "u", email: null, contexts: ORGS.map(([context_id, org]) => ({ context_id, org, org_name: org, plan: "pro" })) }] };
   const groups = () => status.sessions.flatMap((f) => f.contexts.map((c) => ({ context: c.context_id, org: c.org, name: c.org_name, plan: c.plan })));
   const listed: string[] = [];
-  const replies: Record<string, Machine[]> = { p: [machine("m_p", "org_p")], x: [machine("m_x", "org_x")], y: [machine("m_y", "org_y")] };
+  // `m_s`: la misma máquina física registrada en p y en x (SEC-3 (a)).
+  const replies: Record<string, Machine[]> = { p: [machine("m_p", "org_p"), machine("m_s", "org_p")], x: [machine("m_x", "org_x"), machine("m_s", "org_x")], y: [machine("m_y", "org_y")] };
   const sent: { machine: string; context: string | undefined; command: string }[] = [];
   let viewing = "p";
   // Como `window.tsx`: la activa, o la máquina que fija una tarea abierta con el contexto de su organización.
@@ -178,5 +179,44 @@ test("opening or pinning a task of another organization never selects that organ
     assert.equal(router.activeContext?.() ?? null, null, "the router's active context is not moved by a task");
   } finally {
     globalThis.fetch = realFetch;
+  }
+});
+
+test("SEC-3 (a): the same machine id in two organizations is two members, two tickets and two links; a task of x never rides p's link", async () => {
+  const { fleet, router, refresh, tickets, sent } = web();
+  await refresh();
+  await router.handle("send_message", { project: "", session: "s1", prompt: "p" }, taskOptions("p", "m_s", "w_p"));
+  await router.handle("send_message", { project: "", session: "s1", prompt: "x" }, taskOptions("x", "m_s", "w_x"));
+  assert.equal(fleet.has("m_s", "p"), true);
+  assert.equal(fleet.has("m_s", "x"), true, "two members");
+  assert.deepEqual(tickets.filter((t) => t.endsWith("/m_s")).sort(), ["p/m_s", "x/m_s"], "one ticket per organization");
+  assert.deepEqual(sent.filter((s) => s.machine === "m_s" && s.command === "send_message").map((s) => s.context), ["p", "x"], "each send goes through its own organization's link");
+});
+
+test("SEC-3 (c): a task of x naming a machine of p fails closed: nothing pinned, no ticket with x", async () => {
+  const { fleet, router, refresh, tickets, sent } = web();
+  await refresh();
+  const outcome = await router.handle("send_message", { project: "", session: "s1", prompt: "x" }, taskOptions("x", "m_p", "w_x")).then(() => null, (e: unknown) => codeOf(e));
+  assert.notEqual(outcome, null, "the send fails");
+  assert.equal(fleet.pinned("m_p", "x"), false);
+  assert.equal(fleet.has("m_p", "x"), false);
+  assert.deepEqual(tickets.filter((t) => t === "x/m_p"), []);
+  assert.equal(sent.filter((s) => s.context === "x").length, 0);
+});
+
+test("SEC-3 (a): a machine_unreachable refusal of one organization never decides another's ticket; machine_stopped (physical) still does", async () => {
+  const claims = createTicketClaims();
+  const asked: string[] = [];
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => { release = resolve; });
+  const refusal = (code: string) => async () => { await gate; asked.push(`p:${code}`); return { kind: "error", status: 409, code } as never; };
+  for (const code of ["machine_unreachable", "machine_stopped"]) {
+    asked.length = 0;
+    const first = claims.admission(`m_${code}`, "p", refusal(code));
+    const second = claims.admission(`m_${code}`, "x", async () => { asked.push("x"); return { kind: "ok", value: {} } as never; });
+    release();
+    await Promise.all([first, second]);
+    if (code === "machine_unreachable") assert.deepEqual(asked, [`p:${code}`, "x"], "x asks for its own ticket");
+    else assert.deepEqual(asked, [`p:${code}`], "a stopped machine is stopped for every organization");
   }
 });

@@ -10,8 +10,8 @@
  *   no salen a la red.
  * - Cada contexto pide su propio ticket (el relay limita la sesión a la organización y al workspace del ticket),
  *   pero de uno en uno: el siguiente espera a que el anterior conteste.
- * - Lo que contestó la reclamación de adelante vale para las que esperaban detrás: un 409 de máquina apagada o
- *   desconectada no se vuelve a pedir; tras el ticket de `wake`, la admisión del mismo contexto no pide otro (la
+ * - Lo que contestó la reclamación de adelante vale para las que esperaban detrás: un 409 de máquina apagada (de
+ *   cualquier contexto) o desconectada (del mismo contexto) no se vuelve a pedir; tras el ticket de `wake`, la admisión del mismo contexto no pide otro (la
  *   flota abre con el de `wake`); tras una admisión buena, `wake` del mismo contexto no la enciende otra vez.
  */
 import type { Machine } from "../../../../platform-client/src/machines.ts";
@@ -69,7 +69,9 @@ export function createTicketClaims(allowed: (context?: string, machine?: string)
         const ahead = after(machine, queued);
         // `wake` ya trajo el ticket de este contexto: la flota abre con él; esta sesión espera sin pedir otro.
         if (ahead.some((s) => s.wake && s.context === context && s.reply.kind === "ok")) return Promise.resolve<Reply>({ kind: "unavailable", status: 0 });
-        const verdict = ahead.find((s) => refused(s.reply));
+        // `machine_stopped` es de la máquina física; `machine_unreachable` es «sin motor para esa organización»: solo vale
+        // para el mismo contexto (SEC-3: nada de una organización decide por otra).
+        const verdict = ahead.find((s) => refused(s.reply) && (s.context === context || (s.reply.kind === "error" && s.reply.code === "machine_stopped")));
         return verdict ? Promise.resolve(verdict.reply) : claim(machine, context, false, request);
       });
     },
