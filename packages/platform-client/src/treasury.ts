@@ -6,6 +6,7 @@ import type {
 } from "./generated/billing.ts";
 import type { GroupReply } from "./treasury-config.ts";
 import { withIdempotencyKey } from "./idempotency.ts";
+import { fetchReply, type QueryClient, queryKeys, STALE_MS } from "./queries.ts";
 
 /**
  * Las respuestas del dominio salen del OpenAPI de billing-v2 vendorizado (`contract/billing-v2/`, R2 y R7). Los
@@ -116,26 +117,23 @@ export function availableDanilCredits(value: unknown, organizationId: string): n
 }
 
 /**
- * El compositor, los menús, el tooltip y el aviso del plan comparten la lectura 30 s por contexto, sin sondeo; ningún
- * saldo sin eco alimenta un grupo. Solo se guarda una respuesta 2xx: un 4xx/5xx o un fallo se vuelve a pedir.
+ * El saldo por contexto en la caché de la app (`queryKeys.balance`, `STALE_MS.balance`): el compositor, los menús, el
+ * tooltip y el aviso del plan comparten una lectura, sin sondeo; ningún saldo sin eco alimenta un grupo. Solo se
+ * guarda una respuesta 2xx: un 4xx/5xx o un fallo se vuelve a pedir. `clear` invalida todos los saldos (una compra,
+ * un canje o cerrar sesión).
  */
-export function scopedCreditsRead(transport: ReturnType<typeof edgeTransport>, now: () => number = Date.now, orgOf?: (context: string) => string | null) {
-  const reads = new Map<string, { promise: Promise<GroupReply>; until: number }>();
+export function creditsBalanceReads(transport: ReturnType<typeof edgeTransport>, queries: QueryClient, orgOf?: (context: string) => string | null) {
   return {
-    clear: () => reads.clear(),
-    read(context: string): Promise<GroupReply> {
-      const existing = reads.get(context);
-      if (existing && existing.until > now()) return existing.promise;
-      const pending = (async () => {
+    clear: () => void queries.invalidateQueries({ queryKey: ["credits", "balance"], refetchType: "none" }),
+    read: (context: string): Promise<GroupReply> => fetchReply(queries, {
+      queryKey: queryKeys.balance(context),
+      staleTime: STALE_MS.balance,
+      queryFn: async () => {
         const response = await transport.call("credits/balance", { headers: { "X-Danil-Session": context } });
         if (response.ok && (response.headers.get("X-Danil-Session-Applied") !== context || (orgOf && (!orgOf(context) || response.headers.get("X-Danil-Session-Applied-Org") !== orgOf(context))))) throw { detail: "session_echo_mismatch" };
-        return { status: response.status, body: await response.json() };
-      })();
-      reads.set(context, { promise: pending, until: now() + 30_000 });
-      const forget = () => { if (reads.get(context)?.promise === pending) reads.delete(context); };
-      void pending.then((reply) => { if (reply.status < 200 || reply.status >= 300) forget(); }, forget);
-      return pending;
-    },
+        return { status: response.status, body: await response.json() } as GroupReply;
+      },
+    }),
   };
 }
 

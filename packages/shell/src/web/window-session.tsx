@@ -66,7 +66,7 @@ export function startWindow(options: WebSessionDeployment, root: HTMLElement) {
     const lifetime = new AbortController();
     const request: typeof fetch = (input, init = {}) => lifetime.signal.aborted ? Promise.reject(new DOMException('The page was closed', 'AbortError')) : platformFetch(input, { ...init, signal: init.signal ? AbortSignal.any([init.signal, lifetime.signal]) : lifetime.signal });
     // El eco de la organización se comprueba con el conjunto de la cookie (M2 del dictamen de seguridad).
-    const api = platformSession(options, request, context => sessions.scopeOf(context)?.org ?? null);
+    const api = platformSession(options, request, context => sessions.scopeOf(context)?.org ?? null, queryClient);
     const raw = platformTransport(options, request);
     const [caps, setCaps] = createSignal<CapabilitiesSnapshot | null>(null);
     const [error, setError] = createSignal('');
