@@ -16,6 +16,7 @@ import { parseWorkspaceAddLink } from "../../../session/src/workspace-add-link";
 import { webEdgeWorkspaceAssets } from '../../../session/src/workspace-assets';
 import { webWorkspacePicker } from '../../../session/src/workspace-picker';
 import { webEdgeWorkspaceProjects } from '../../../session/src/workspace-projects';
+import { webWorkspaceDirectory } from '../../../session/src/workspace-directory';
 import { Button } from '../../../ui/src/Button';
 import { aplicarLengua, t } from '../../../ui/src/lib/i18n';
 import { seguirElTema } from '../../../ui/src/lib/theme';
@@ -297,12 +298,16 @@ export function startWindow(options: WebSessionDeployment, root: HTMLElement) {
       const current = async () => { const group = active.current(); return group ? { context: group.context, org: group.org, name: group.name, plan: group.plan, role: group.role, personal: group.personal } : null; };
       // Las frases de ajustes y del alta que la app pinta al montar bajan ya, en paralelo con su trozo.
       void Promise.all([import('../../../ui/src/locales/settingsPhrases'), import('../../../ui/src/locales/onboardingPhrases')]).catch(() => {});
+      // El directorio de workspaces de la persona: una lectura con el contexto activo para los logos y los proyectos.
+      const directory = webWorkspaceDirectory(plain, queryClient, { personOf: context => sessions.scopeOf(context)?.sub ?? null, activeContext: () => active.current()?.context ?? null });
       windowApp = mountWindow({ sessions, rail, contextMachines: machines, permits, relayOrigin: __DANIL_WEB_RELAY_ORIGINS__[0], origin: options.origin, transport, assets: webEdgeWorkspaceAssets(plain, () => active.current()?.context ?? null, {
+        directory,
         accountOf: (ctx, ws) => rail.accountOf(ctx, ws),
         catalogWorkspaces: (ctx) => rail.workspaces(ctx),
         waitCatalog: () => (rail.settled() ? Promise.resolve() : rail.refresh()),
         onMutated: ({ context, workspace }) => invalidateWorkspaceLogo({ context, workspace }),
       }), projects: webEdgeWorkspaceProjects(plain, () => active.current()?.context ?? null, {
+        directory, queries: queryClient,
         accountOf: (ctx, ws) => rail.accountOf(ctx, ws),
         waitCatalog: () => (rail.settled() ? Promise.resolve() : rail.refresh()),
       }), credentials: webCredentialSource(options.origin, transport),
