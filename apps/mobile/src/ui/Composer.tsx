@@ -1066,7 +1066,7 @@ export function Composer({
                       selected={(modeOption?.id ?? null) === m.id}
                       onPress={() => {
                         setMode(m.id);
-                        if (running) onModeChange?.(m.id);
+                        onModeChange?.(m.id);
                       }}
                     />
                   ))}

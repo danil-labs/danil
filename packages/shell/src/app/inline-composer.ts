@@ -1,15 +1,14 @@
 import { batch, createEffect, createSignal, type Accessor } from "solid-js";
-import { trimDraft } from "../../../ui/src/lib/recipients";
-import { type OpcionDeModelo } from "../../../ui/src/lib/models.ts";
-import { type TextEdit } from "../../../ui/src/lib/taskMentions.ts";
-import { type Trigger } from "../../../ui/src/lib/mentions.ts";
-import { type MentionTarget } from "../../../ui/src/lib/taskMentions.ts";
-import { type SessionRow } from "../../../ui/src/lib/session-row.ts";
-import { type ConversationScope } from "../../../ui/src/lib/handoff.ts";
-import { type Msg } from "../../../features/chat/src/screens/Chat";
-import { type RespuestaEnviada } from "../../../features/chat/src/components/Questions.tsx";
-import { type createDeskStrip } from "../../../features/projects/src";
-import { type createSend, type createThreadStream, type createHandover } from "../../../features/chat/src";
+import { trimDraft } from "../../../ui/src/lib/recipients.ts";
+import type { OpcionDeModelo } from "../../../ui/src/lib/models.ts";
+import type { TextEdit, MentionTarget } from "../../../ui/src/lib/taskMentions.ts";
+import type { Trigger } from "../../../ui/src/lib/mentions.ts";
+import type { SessionRow } from "../../../ui/src/lib/session-row.ts";
+import type { ConversationScope } from "../../../ui/src/lib/handoff.ts";
+import type { Msg } from "../../../features/chat/src/screens/Chat";
+import type { RespuestaEnviada } from "../../../features/chat/src/components/Questions.tsx";
+import type { createDeskStrip } from "../../../features/projects/src";
+import type { createSend, createThreadStream, createHandover } from "../../../features/chat/src";
 
 export type InlineComposerDeps = {
   agent: Accessor<string>;
@@ -133,7 +132,10 @@ export function createInlineComposer(
           provider: inlineAgent(),
           model: inlineModel() || null,
           effort: inlineEffort() || null,
-          permission_mode: inlineModo() || null,
+          // Solo si la persona cambió el modo en el panel dividido; si no, null
+          // conserva el modo efectivo propio de la subtarea en el motor en vez de
+          // arrastrar el modo del panel principal.
+          permission_mode: overrideMode(),
           attachments,
         },
         undefined,
@@ -156,7 +158,7 @@ export function createInlineComposer(
         provider: inlineAgent(),
         model: inlineModel() || null,
         effort: inlineEffort() || null,
-        permission_mode: inlineModo() || null,
+        permission_mode: overrideMode(),
         attachments: [],
       },
       undefined,
