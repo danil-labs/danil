@@ -5,6 +5,9 @@
 import { EdgeError } from "../../../platform-client/src/edge.ts";
 import type { AddedRecord, AddedStore, AddedTransport, PendingOp, PreferencesReply } from "./workspace-added-sync.ts";
 import { edgePath } from "../../../platform-client/src/client.ts";
+import { currentEdgeSession } from "../../../platform-client/src/client.ts";
+import { fetchReply, invalidateAfterWrite, type QueryClient, type QueryKey, queryKeys, STALE_MS } from "../../../platform-client/src/queries.ts";
+import { queryClient } from "../app/query-client.ts";
 
 const PREFERENCES = "workspaces/preferences";
 const ENGINE_ID = /^[A-Za-z0-9_-]{1,128}$/;
@@ -31,6 +34,40 @@ export function edgeAddedTransport(send: EdgeSend): AddedTransport {
     seed: (added) => reply("PUT", PREFERENCES, { added: [...added], if_version: 0 }),
   };
 }
+
+/**
+ * Las preferencias por la caché de la app (`queryKeys.preferences`): la lectura buena vale `STALE_MS.preferences` y
+ * cualquier escritura (agregar, quitar, sembrar; también un 409) la invalida. `key` es `null` sin persona aún.
+ */
+export function queriedAddedTransport(transport: AddedTransport, queries: QueryClient, key: () => QueryKey | null): AddedTransport {
+  const write = (run: () => Promise<PreferencesReply>) => run().finally(() => invalidateAfterWrite(queries, PREFERENCES));
+  return {
+    get: () => {
+      const queryKey = key();
+      return queryKey ? fetchReply(queries, { queryKey, staleTime: STALE_MS.preferences, queryFn: transport.get }) : transport.get();
+    },
+    put: (id) => write(() => transport.put(id)),
+    remove: (id) => write(() => transport.remove(id)),
+    seed: (added) => write(() => transport.seed(added)),
+  };
+}
+
+/** Los agregados de un contexto de la sesión (`send` con su `X-Danil-Session`), por la caché de la app. */
+export function sessionAddedTransport(send: EdgeSend, person: () => string | null, organization: string): AddedTransport {
+  return queriedAddedTransport(edgeAddedTransport(send), queryClient, () => {
+    const sub = person();
+    return sub ? queryKeys.preferences(sub, organization) : null;
+  });
+}
+
+/**
+ * En la web solo se leen los agregados de la organización que se está viendo (el contexto de la ventana,
+ * `setEdgeContext`); los demás contextos esperan a abrirse. Desk (`web: false`) lee como siempre.
+ */
+export const deferredSessionContext = (web: boolean) => (context: string) => {
+  const viewing = web ? currentEdgeSession() : null;
+  return viewing !== null && viewing !== context;
+};
 
 /** `platformTransport` de `web/platform-session.ts`: la cookie de la página y CSRF en cada escritura. */
 export type WebSend = {
@@ -87,8 +124,9 @@ export function prefsAddedStore(read: () => unknown, write: (all: Record<string,
     read(key) {
       const raw = all()[key] as unknown;
       if (!raw || typeof raw !== "object") return null;
-      const record = raw as { local?: unknown; pending?: unknown };
-      return { local: idsOf(record.local), pending: pendingOf(record.pending) };
+      const record = raw as { local?: unknown; pending?: unknown; seen?: unknown };
+      const seen = idsOf(record.seen);
+      return { local: idsOf(record.local), pending: pendingOf(record.pending), ...(seen ? { seen } : {}) };
     },
     write(key, record) {
       write({ ...all(), [key]: record });
