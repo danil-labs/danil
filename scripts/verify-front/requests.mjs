@@ -3,9 +3,11 @@
 // real pide cada ruta del borde **una sola vez por carga de página, sin importar el contexto**.
 // Sirve la build web de apps/desktop (`dist-web`, con la base con que se compiló) con el borde simulado de
 // scripts/verify-parity/edge-fixtures.mjs: una persona con tres organizaciones (tres contextos `X-Danil-Session`),
-// la activa es Danil (su último workspace, como quien vuelve) y hay máquinas en más de una. Abre la página con sesión,
+// la activa es Danil (la última activa, `default_context` del conjunto) y hay máquinas en las tres. Abre la página con sesión,
 // espera a que quede quieta, simula una vuelta a la pestaña (oculta → visible y `focus`) y sigue mirando hasta
 // `REQUESTS_WATCH_MS` (20 s por omisión) para que se vean las lecturas tardías y las del regreso.
+// Falla si alguna petición (o relé) lleva el contexto, la organización, un workspace o una máquina de otra organización
+// (ADR danil-workspace 2026-12-06: una organización activa = un contexto; las demás no se cargan).
 // Cuenta los GET por ruta normalizada (cada id es `{id}`, sin query): la misma ruta en dos organizaciones son dos
 // lecturas y fallan, porque de las organizaciones que no se están viendo no se lee nada al arrancar.
 // Imprime `ruta=N` de cada ruta y sale 1 si alguna pasa de 1 y no está en `ALLOWED` (con su razón). Sin Playwright
@@ -29,7 +31,27 @@ const DIST = join(ROOT, "apps/desktop/dist-web");
 let chromium;
 try { ({ chromium } = createRequire(join(PARITY, "package.json"))("playwright")); }
 catch { console.log("falta Playwright: npm ci en scripts/verify-parity"); process.exit(SKIPPED); }
-const { attachFixtures, handleEdgeRoute } = await import(join(PARITY, "edge-fixtures.mjs"));
+const { ACTIVE, CONTEXT_ORG, attachFixtures, handleEdgeRoute, mockData } = await import(join(PARITY, "edge-fixtures.mjs"));
+
+/**
+ * ADR danil-workspace 2026-12-06 (una organización activa = un contexto): ninguna petición lleva el contexto, el id
+ * de organización, ni el id de un workspace o máquina de una organización que no es la activa.
+ */
+const FOREIGN = new Set([
+  ...Object.entries(CONTEXT_ORG).filter(([, org]) => org !== ACTIVE.org).flatMap(([context, org]) => [context, org]),
+  ...mockData.workspaces.filter((w) => w.org !== ACTIVE.org).flatMap((w) => [w.id, `ws_${w.id}`]),
+  ...mockData.machines.filter((m) => m.organization_id !== ACTIVE.org).map((m) => m.machine_id),
+]);
+/** Lo de otra organización que lleva una petición: encabezado de contexto, tramos de la ruta, query o cuerpo. */
+function foreignIn(url, context, body) {
+  const found = [];
+  if (context && FOREIGN.has(context)) found.push(`X-Danil-Session ${context}`);
+  for (const part of url.pathname.split("/")) if (FOREIGN.has(part)) found.push(`ruta ${part}`);
+  for (const [, value] of url.searchParams) for (const part of value.split(/[/,]/)) if (FOREIGN.has(part)) found.push(`query ${part}`);
+  for (const token of (body ?? "").match(/[A-Za-z0-9_]+/g) ?? []) if (!/^\d+$/.test(token) && FOREIGN.has(token)) found.push(`cuerpo ${token}`);
+  return found;
+}
+const leaks = [];
 
 const WATCH_MS = Number(process.env.REQUESTS_WATCH_MS ?? 20_000);
 
@@ -123,6 +145,8 @@ await page.route((url) => url.pathname.startsWith("/v1/") && url.origin !== loca
   const url = new URL(req.url());
   if (req.method() !== "OPTIONS") {
     const context = req.headers()["x-danil-session"] ?? "-";
+    const leak = foreignIn(url, req.headers()["x-danil-session"], req.postData());
+    if (leak.length) leaks.push(`${req.method()} ${url.pathname}${url.search}: ${leak.join(", ")}`);
     seen.push(`+${Date.now() - t0}ms ${req.method()} ${url.pathname}${url.search} [${context}]`);
     if (req.method() === "GET") {
       const key = normalize(url.pathname);
@@ -157,9 +181,11 @@ function delayed(route) {
   return (LATENCY_MS > 0 ? new Promise((ok) => setTimeout(ok, LATENCY_MS)) : Promise.resolve()).then(() => handleEdgeRoute(probe)).catch(() => {});
 }
 
-// La persona vuelve: su último workspace es Danil (`last-workspace.ts`, `account` es su `sub`), no la personal.
-await page.addInitScript(() => {
-  localStorage.setItem("danil.web.last-workspace", JSON.stringify({ workspace: "ws_1", org: "org_danil", account: "user_ana_perez" }));
+// Los relés que se abren (uno por máquina, en su URL va su id) tampoco pueden ser de otra organización.
+page.on("websocket", (ws) => {
+  const url = new URL(ws.url());
+  const leak = foreignIn(url, null, null);
+  if (leak.length) leaks.push(`WS ${url.pathname}: ${leak.join(", ")}`);
 });
 await page.goto(local + webBase);
 const loaded = Date.now();
@@ -190,6 +216,10 @@ if (process.env.REQUESTS_VERBOSE) {
 const sorted = [...counts].sort(([a], [b]) => (a < b ? -1 : 1));
 console.log(sorted.map(([k, n]) => `${k}=${n}`).join("\n"));
 if (excused) console.log(`(${excused} relectura(s) tras una escritura que las invalida, sin contar: REQUESTS_VERBOSE=1 las lista)`);
+if (leaks.length) {
+  console.log(`FALLA: peticiones con una organización que no es la activa (${ACTIVE.org}):\n  ${[...new Set(leaks)].join("\n  ")}`);
+  process.exit(1);
+}
 const over = sorted.filter(([k, n]) => n > 1 && !(k in ALLOWED));
 if (over.length) {
   console.log(`FALLA: más de una lectura por carga: ${over.map(([k, n]) => `${k}×${n} (${[...detail.get(k)].map(([c, m]) => `${c}×${m}`).join(", ")})`).join("; ")}`);

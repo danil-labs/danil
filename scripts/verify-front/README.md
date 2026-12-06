@@ -33,7 +33,10 @@ Una carga de la web pide cada ruta del borde **una vez por carga de página, sin
 (danil-workspace `docs/plans/2026-12-05-front-estado-y-arranque.md`). Sirve el `apps/desktop/dist-web` que haya
 (con la base con que se compiló: `/` o `/terminus/`; sin build, compila con base `/`) con el borde simulado de
 `scripts/verify-parity/edge-fixtures.mjs`: una persona con **tres organizaciones** (personal, Danil y Acme, tres
-contextos `X-Danil-Session`), la activa es Danil (su último workspace guardado) y hay máquinas en las tres.
+contextos `X-Danil-Session`), la activa es Danil (la última activa, `default_context` del conjunto) y hay máquinas
+en las tres. Por la ADR de danil-workspace `2026-12-06-una-organizacion-activa-un-contexto`, la carga son las
+lecturas de **una** organización más `/v1/identity/me` (sin contexto): falla si alguna petición o relé lleva el
+contexto, el id de organización o el id de un workspace o máquina de otra organización.
 Cada workspace tiene el paquete Business en su repo `.agents/` (árbol, manifiesto y un `agent.json` por agente).
 Responde cada petición con 800 ms de latencia (`REQUESTS_LATENCY_MS`, como `me` en producción), atiende el relé de
 cada máquina con el motor simulado de `attachFixtures` (sin él el motor nunca dice qué workspace está abierto y el

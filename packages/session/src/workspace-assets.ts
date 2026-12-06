@@ -24,6 +24,11 @@ export const WORKSPACE_ASSETS_CATALOG_TTL_MS = 5 * 60_000;
 export type WebEdgeWorkspaceAssetsOptions = {
   /** El directorio compartido de la ventana (una lectura por persona); sin él, uno propio por contexto. */
   directory?: WorkspaceDirectory;
+  /**
+   * El contexto de la organización activa: el logo de un workspace de otra organización no se pide (ADR 2026-12-06,
+   * ninguna petición con el contexto de una organización no activa); su cuadro queda con sus iniciales.
+   */
+  viewing?: () => string | null;
   accountOf?: (context: string, workspace: string) => string | null;
   catalogWorkspaces?: (context: string) => readonly { id: string; account: string | null }[] | null;
   waitCatalog?: () => Promise<unknown>;
@@ -270,6 +275,7 @@ export function webEdgeWorkspaceAssets(
       if (kind !== "logo") return undefined;
       const ctx = context ?? resolveContext();
       if (!ctx || !workspace) return undefined;
+      if (options?.viewing && options.viewing() !== ctx) return undefined;
       const immediateAcc = options?.accountOf?.(ctx, workspace) ?? null;
       const immediateHit = freshMutation(ctx, workspace, immediateAcc);
       if (immediateHit) return immediateHit.logoUrl ? fetchLogoImage(ctx, immediateHit.logoUrl) : null;

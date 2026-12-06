@@ -692,7 +692,7 @@ describe("the window transport reads me through the shared session read", () => 
     const profile = await webAccountProfile(scoped).read();
     assert.deepEqual([profile.name, profile.email], ["Ana", "a@example.test"]);
     await web.handle("danil_edge_fetch", { method: "GET", path: "/v1/identity/me", context: "ctx_b" });
-    assert.deepEqual(me, ["ctx_a"], "one read for the person, other contexts and late readers included");
+    assert.deepEqual(me, [""], "one read for the person, without context; other contexts and late readers included");
     web.invalidate();
     meStatus = 404;
     await assert.rejects(scoped.call("identity/me"), (error: unknown) => error instanceof EdgeError && error.status === 404);

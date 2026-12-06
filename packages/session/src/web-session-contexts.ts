@@ -24,7 +24,8 @@ import { uploadWorkspaceOf } from "../../platform-client/src/uploads.ts";
 type Args = Record<string, unknown>;
 type Context = { context_id: string; org: string; org_name: string | null; plan: string | null; role?: string | null; personal?: boolean; status?: string | null };
 type Family = { family: string; sub: string; email: string | null; contexts: Context[] };
-export type WebSessionStatus = { state: "connected" | "disconnected"; sessions: Family[]; default_context?: string | null };
+/** `active_context`: la última organización activa guardada en identity (`default_context` del conjunto), si está en él. */
+export type WebSessionStatus = { state: "connected" | "disconnected"; sessions: Family[]; default_context?: string | null; active_context?: string | null };
 
 const PERSON_PATH = "/v1/identity/me";
 const SESSIONS_KEY = ["identity", "sessions", "set"] as const;
@@ -56,9 +57,13 @@ function parseStatus(body: unknown): WebSessionStatus {
     });
     return [{ family, sub, email: text(f.email), contexts }];
   });
-  // La web no depende del contexto por omisión del servidor: su preferencia es la personal del primer correo.
+  // La organización activa es la última que quedó activa, guardada en el servidor: el contexto por omisión del
+  // conjunto (identity `web_sessions.default_context`, que fija `POST /v1/identity/organizations/select`). Sin él (o
+  // si ya no está en el conjunto), la personal del primer correo.
+  const server = text(raw.default_context);
+  const listed = server && sessions.some((f) => f.contexts.some((c) => c.context_id === server)) ? server : null;
   const first = sessions[0]?.contexts;
-  return { state: "connected", sessions, default_context: (first?.find((c) => c.personal) ?? first?.[0])?.context_id ?? null };
+  return { state: "connected", sessions, active_context: listed, default_context: listed ?? (first?.find((c) => c.personal) ?? first?.[0])?.context_id ?? null };
 }
 
 export function sessionSetSignature(status: WebSessionStatus): string {
@@ -108,13 +113,16 @@ export function webSessionCommands(transport: EdgeTransport, options: { expired:
    * primero (su eco se comprueba en `edgeRequest`). Se conserva `STALE_MS.person` o hasta que algo la cambie: una
    * escritura de identity, un cambio real del conjunto, un 401 o cerrar sesión (`invalidate`).
    */
-  const readPerson = (context: string) => fetchReply(queries, {
-    queryKey: queryKeys.me(known.get(context)!.sub),
+  const readPerson = (context: unknown) => fetchReply(queries, {
+    // Sin contexto, la persona del primer correo del conjunto (la que contesta el borde sin `X-Danil-Session`).
+    queryKey: queryKeys.me((typeof context === "string" ? known.get(context)?.sub : undefined) ?? last?.sessions[0]?.sub ?? "-"),
     staleTime: STALE_MS.person,
-    queryFn: () => edgeRequest({ method: "GET", path: PERSON_PATH, context }),
+    // Sin `X-Danil-Session`: la persona no es de una organización (ADR 2026-12-06), y así ninguna lectura de `me`
+    // lleva el contexto de una organización que no es la activa.
+    queryFn: () => edgeRequest({ method: "GET", path: PERSON_PATH }),
   });
   const reads = { invalidate: () => { catalogReads.invalidate(); void queries.invalidateQueries({ queryKey: ["identity", "me"], refetchType: "none" }); } };
-  const readShared = (key: string, path: unknown, context: unknown) => (path === PERSON_PATH && typeof context === "string" ? readPerson(context) : catalogReads.read(key));
+  const readShared = (key: string, path: unknown, context: unknown) => (path === PERSON_PATH ? readPerson(context) : catalogReads.read(key));
   const invalidate = () => { sessionSigEpoch += 1; lastSessionSig = null; sessionSet.invalidate(); reads.invalidate(); };
 
   async function status(): Promise<WebSessionStatus> {
@@ -146,7 +154,7 @@ export function webSessionCommands(transport: EdgeTransport, options: { expired:
     const path = text(args.path);
     const context = text(args.context);
     if (!METHODS.has(method) || !path || !PATH.test(path) || path.includes("..")) throw refused("invalid_request");
-    if (!context && !SESSION_ROUTES.has(path.split("?")[0])) throw refused("session_selection_required");
+    if (!context && !SESSION_ROUTES.has(path.split("?")[0]) && !(method === "GET" && path === PERSON_PATH)) throw refused("session_selection_required");
     const scope = context ? known.get(context) : undefined;
     if (context && !scope) throw refused("session_not_in_set");
     const headers = new Headers({ ...(context ? { "X-Danil-Session": context } : {}) });

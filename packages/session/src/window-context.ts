@@ -24,8 +24,8 @@ export const transientMachinesFailure = (answer: Answer) =>
 /**
  * Todas las organizaciones del conjunto a la vez (plan web varias sesiones § 2.1): cada una con su
  * cliente de máquinas, su `X-Danil-Session` y su eco. La organización de la ventana es la del
- * workspace abierto (`active`), nunca un contexto por omisión del servidor. Solo se piden las máquinas
- * de esa organización: las de otra se piden al abrirla (o cuando la persona reintenta, `force`).
+ * workspace abierto (`active`). Solo se piden las máquinas de esa organización: las de otra se piden al
+ * abrirla.
  */
 export function windowContext<Client extends MachinesList>(options: { factory: (context: string) => Client; sessions: Pick<WebSessionCommands, "handle">; groups: () => readonly GroupAccount[]; fallback: () => string | null; active: () => string | null; fleet: () => ContextPruning; revision: () => unknown; onContextsSettled?: (contexts: readonly string[]) => void; onContextState?: (context: string, expired: boolean) => void;
   /** Lo que, al cambiar, invalida el rechazo guardado de un contexto (sus workspaces y el abierto): un workspace nuevo vuelve a pedir. */
@@ -109,7 +109,7 @@ export function windowContext<Client extends MachinesList>(options: { factory: (
     /**
      * Las máquinas de la organización que se está viendo, con su propio contexto; las de otra que ya se leyeron en
      * esta carga se conservan sin pedirlas otra vez (se releen al volver a verla) y las que nunca se vieron no se
-     * piden. `force` (la persona reintenta) pide todas. Una que falla no borra las demás, y un fallo que pasa solo
+     * piden, tampoco con `force` (ADR 2026-12-06: ninguna petición con el contexto de otra organización). Una que falla no borra las demás, y un fallo que pasa solo
      * (`transientMachinesFailure`) conserva las suyas de la última respuesta. Un contexto con un rechazo definitivo
      * (licencia o 403 de workspace) no se vuelve a pedir en cada vuelta: reusa esa respuesta hasta `force`,
      * `clearSuppressed` o que el contexto salga del conjunto.
@@ -127,7 +127,8 @@ export function windowContext<Client extends MachinesList>(options: { factory: (
       options.fleet().pruneContexts(ids);
       options.onContextsSettled?.(ids);
       const activeContext = options.active() ?? options.fallback();
-      const viewed = inventoryOptions?.force || !settled.some((g) => g.context === activeContext) ? settled : settled.filter((g) => g.context === activeContext);
+      // ADR 2026-12-06: solo la organización activa; sin una a la vista (sin contexto en el conjunto), todas.
+      const viewed = settled.some((g) => g.context === activeContext) ? settled.filter((g) => g.context === activeContext) : settled;
       const answers = await Promise.all(viewed.map(async (group) => {
         // Sin avisar `onContextState`: un `false` borraría la marca de sesión vencida que otra vía puso en el grupo.
         const held = heldRefusal(group.context);

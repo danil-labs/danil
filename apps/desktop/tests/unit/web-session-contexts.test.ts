@@ -54,7 +54,7 @@ test("each call carries its own X-Danil-Session and is accepted only with the ma
   const other = await web.handle("danil_edge_fetch", { method: "GET", path: "/v1/workspaces", context: "ctx_x" });
   assert.deepEqual(personal, { status: 200, body: { id: "user_a" } });
   assert.equal((other as { status: number }).status, 200);
-  assert.deepEqual(sent.slice(1).map((s) => [s.path, s.headers.get("X-Danil-Session")]), [["identity/me", "ctx_personal"], ["workspaces", "ctx_x"]]);
+  assert.deepEqual(sent.slice(1).map((s) => [s.path, s.headers.get("X-Danil-Session")]), [["identity/me", null], ["workspaces", "ctx_x"]], "me is the person's: no context");
 });
 
 test("a reply with another echo is discarded; a context that left the set never reaches the edge", async () => {
@@ -237,7 +237,8 @@ test("windowActiveContext prefers the remembered (org, account) before activeWor
   const { setActiveWorkspaceContext } = await import("../../src/lib/workspace-context.ts");
   const { readLastWorkspace, writeLastWorkspace, WEB_LAST_WORKSPACE_KEY } = await import("../../../../packages/session/src/last-workspace.ts");
   const { clearWebCaches } = await import("../../../../packages/session/src/session-storage.ts");
-  const { transport } = fakeEdge(() => json(sessions));
+  // Sin organización activa guardada en el servidor (`default_context`): manda la recordada en este navegador.
+  const { transport } = fakeEdge(() => json({ ...sessions, default_context: undefined }));
   const web = webSessionCommands(transport, { expired: () => {} });
   await web.handle("danil_session_status");
 
@@ -387,4 +388,16 @@ test("me is the person's: three contexts of the same email read it once, and an 
   await web.handle("danil_edge_fetch", { method: "POST", path: "/v1/identity/me/welcome", context: "ctx_x" });
   await web.handle("danil_edge_fetch", { method: "GET", path: "/v1/identity/me", context: "ctx_x" });
   assert.equal(sent.filter((s) => s.path === "identity/me").length, 2);
+});
+
+test("the active organization is the last active one stored in identity (default_context), over the one remembered here; a link wins", async () => {
+  const { windowActiveContext } = await import("../../src/web/window-active-context.ts");
+  const { setActiveWorkspaceContext } = await import("../../src/lib/workspace-context.ts");
+  const { transport } = fakeEdge(() => json({ ...sessions, default_context: "ctx_x" }));
+  const web = webSessionCommands(transport, { expired: () => {} });
+  await web.handle("danil_session_status");
+  setActiveWorkspaceContext(null);
+  const remembered = () => ({ workspace: "wp", org: "org_personal", account: "user_a" });
+  assert.equal(windowActiveContext(web, { preferred: remembered }).current()?.context, "ctx_x");
+  assert.equal(windowActiveContext(web, { preferred: remembered, linked: () => true }).current()?.context, "ctx_personal");
 });

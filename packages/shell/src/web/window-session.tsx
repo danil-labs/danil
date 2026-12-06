@@ -53,10 +53,11 @@ const FIRST_MOUNT_ATTEMPTS = 8;
 const FIRST_MOUNT_TRANSIENT = [403, 404, 503];
 
 /**
- * La ventana web con varias sesiones a la vez (plan web varias sesiones, W1–W4 y W6): el conjunto de
- * la cookie da una sesión por (correo, organización) y cada workspace del riel abre con la suya. Abrir
- * un workspace es un cambio en el cliente: no hay `organizations/select` ni `workspaces/select`, y la
- * página no recarga. Un error de un contexto se queda en su grupo; solo la cookie muerta cierra todo.
+ * La ventana web (ADR danil-workspace 2026-12-06, una organización activa = un contexto): el conjunto de la
+ * cookie da una sesión por (correo, organización), pero solo se cargan los datos de la activa (la última activa,
+ * `default_context` del conjunto); de las demás no sale ninguna petición. Abrir un workspace de otra organización
+ * la vuelve la activa (en el cliente y, con `organizations/select`, en el servidor) sin recargar. Un error de un
+ * contexto se queda en su grupo; solo la cookie muerta cierra todo.
  */
 export function startWindow(options: WebSessionDeployment, root: HTMLElement) {
   return createRoot(dispose => {
@@ -106,6 +107,7 @@ export function startWindow(options: WebSessionDeployment, root: HTMLElement) {
     const sessions = webSessionCommands(raw, { expired: () => expired(), queries: queryClient });
     const active = windowActiveContext(sessions, {
       preferred: () => requestedWorkspaceFromSearch(window.location.search) ?? readLastWorkspace(),
+      linked: () => requestedWorkspaceFromSearch(window.location.search) !== null,
     });
     // Las fuentes que llaman directo a `platformFetch` llevan el mismo contexto que `active.scoped`.
     setEdgeContext(options.origin, () => active.current()?.context ?? null);
@@ -291,6 +293,15 @@ export function startWindow(options: WebSessionDeployment, root: HTMLElement) {
     function mount(profile: PlatformProfile) {
       if (gone()) return;
       mounted = true;
+      // Abrir un workspace de otra organización la deja como la activa en el servidor (identity
+      // `organizations/select` fija `default_context`): la siguiente carga abre esa y solo esa (ADR 2026-12-06).
+      runWithOwner(owner, () => createEffect(on(() => active.current()?.context ?? null, (context, previous) => {
+        const org = active.current()?.org;
+        if (!context || !org || !previous || context === previous || context === sessions.last()?.active_context) return;
+        void raw.mutation('identity/organizations/select', { method: 'POST', headers: { 'Content-Type': 'application/json', 'Idempotency-Key': crypto.randomUUID() }, body: JSON.stringify({ organization_id: org }) })
+          .then(() => queryClient.invalidateQueries({ queryKey: ['identity', 'sessions', 'set'], exact: true, refetchType: 'none' }))
+          .catch(() => {});
+      }, { defer: true })));
       setPreparing(false);
       setIdentified(true);
       const activeOrg = active.current();
@@ -338,7 +349,7 @@ export function startWindow(options: WebSessionDeployment, root: HTMLElement) {
       // El directorio de workspaces de la persona: una lectura con el contexto activo para los logos y los proyectos.
       const directory = webWorkspaceDirectory(plain, queryClient, { personOf: context => sessions.scopeOf(context)?.sub ?? null, activeContext: () => active.current()?.context ?? null });
       windowApp = mountWindow({ sessions, rail, contextMachines: machines, permits, relayOrigin: __DANIL_WEB_RELAY_ORIGINS__[0], origin: options.origin, transport, assets: webEdgeWorkspaceAssets(plain, () => active.current()?.context ?? null, {
-        directory,
+        directory, viewing: () => active.current()?.context ?? null,
         accountOf: (ctx, ws) => rail.accountOf(ctx, ws),
         catalogWorkspaces: (ctx) => rail.workspaces(ctx),
         waitCatalog: () => (rail.settled() ? Promise.resolve() : rail.refresh()),

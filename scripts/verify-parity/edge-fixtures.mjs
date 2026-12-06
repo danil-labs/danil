@@ -129,7 +129,12 @@ export const mockData = {
  * Los contextos de `/v1/identity/sessions` y su organización (el eco de cada respuesta con contexto). Una persona con
  * tres organizaciones (personal, Danil y Acme) tiene tres contextos en la cookie, como en producción.
  */
-const CONTEXT_ORG = { ctx_personal: "org_personal", ctx_danil: "org_danil", ctx_acme: "org_acme" };
+export const CONTEXT_ORG = { ctx_personal: "org_personal", ctx_danil: "org_danil", ctx_acme: "org_acme" };
+/**
+ * La organización activa: la última que quedó activa, guardada en identity (`web_sessions.default_context`, que fija
+ * `POST /v1/identity/organizations/select`) y servida como `default_context` del conjunto.
+ */
+export const ACTIVE = { context: "ctx_danil", org: "org_danil" };
 
 /**
  * Rutas que el borde atiende sin organización. Con `IDENTITY_SESSION_CONTEXTS=required` no hay
@@ -226,7 +231,7 @@ export async function handleEdgeRoute(route) {
           { context_id: "ctx_danil", org: "org_danil", org_name: "Danil", plan: "enterprise", role: "owner" },
           { context_id: "ctx_acme", org: "org_acme", org_name: "Acme", plan: "team", role: "member" },
         ] }],
-        default_context: "ctx_personal",
+        default_context: ACTIVE.context,
       }) });
     }
     // Borde real (~/work/terminus-workspace/repos/edge/src/web-session.ts 259-343): devuelve el cuerpo de identity

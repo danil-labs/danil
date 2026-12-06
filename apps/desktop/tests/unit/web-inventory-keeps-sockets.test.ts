@@ -37,9 +37,10 @@ function setup() {
 
 test("a context whose machine list fails transiently keeps its machines and their sockets", async () => {
   const { replies, poll, sockets, view } = setup();
-  assert.deepEqual(await poll(true), ["p/m_p", "x/m_x"]);
-  assert.deepEqual(sockets(), { opened: 2, closed: 0 });
+  assert.deepEqual(await poll(), ["p/m_p"]);
   view("x");
+  assert.deepEqual(await poll(), ["p/m_p", "x/m_x"], "opening x reads it; p keeps what it read");
+  assert.deepEqual(sockets(), { opened: 2, closed: 0 });
   for (const failure of [{ kind: "error", status: 503 }, { kind: "error", status: 429 }, { kind: "error", status: 408 }, { kind: "error", status: null }] as Reply[]) {
     replies.x = failure;
     assert.deepEqual(await poll(), ["p/m_p", "x/m_x"], `${JSON.stringify(failure)} keeps x's last answer`);
@@ -49,8 +50,9 @@ test("a context whose machine list fails transiently keeps its machines and thei
 
 test("a context's machines leave when it answers without them, refuses for good or leaves the set", async () => {
   const { replies, poll, sockets, fleet, view } = setup();
-  await poll(true);
+  await poll();
   view("x");
+  await poll();
   replies.x = { kind: "ok", value: [] };
   assert.deepEqual(await poll(), ["p/m_p"], "answered without them");
   assert.deepEqual(sockets(), { opened: 2, closed: 1 });
@@ -76,8 +78,10 @@ test("a context's machines leave when it answers without them, refuses for good 
 });
 
 test("a failed session-status read returns no inventory, and the window (as `update` does) keeps the whole fleet", async () => {
-  const { poll, sockets, setStatus, fleet } = setup();
-  await poll(true);
+  const { poll, sockets, setStatus, fleet, view } = setup();
+  await poll();
+  view("x");
+  await poll();
   setStatus(null);
   assert.equal(await poll(), null);
   assert.equal(fleet.machines().length, 2);
