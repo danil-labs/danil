@@ -2,7 +2,7 @@
  * Reproduction (production bug, «Algo falló: unknown_machine: mch_…»): a person with three
  * organizations; the active one (`default_context` of the session set) is `p`. A task lives on the
  * staff VM `m_x` of organization `x`, where the person is also a member. The web lists only the active
- * organization's machines (ADR 2026-12-06), so the fleet has no member for (`m_x`, `x`) and the send
+ * organization's machines (ADR «una organización activa, un contexto»), so the fleet has no member for (`m_x`, `x`) and the send
  * of a concrete task fails with `unknown_machine` before anything reaches the machine.
  *
  * The rule (design «la máquina de una tarea se resuelve por la tarea»): loading only the active organization must

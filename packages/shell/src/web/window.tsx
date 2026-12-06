@@ -83,7 +83,7 @@ export function mountWindow(base: Base, mounted: Mounted) {
             if (!base.permits("machines.session")) throw unavailable();
             const reply = await claims.admission(info.id, info.context, () => scope.client(info.context).admission(info.id, { allowOffline: true }));
             // La máquina fijada por una tarea de otra organización: 401/403 es membresía perdida; se desfija y cierra al momento.
-            if (membershipLost(reply) && info.context && info.context !== confirmedActiveContext() && taskMachines.revoke({ machine: info.id, context: info.context })) throw classifyTicketAdmissionFailure(reply);
+            if (membershipLost(reply) && info.context && info.context !== confirmedActiveContext() && taskMachines.revoke({ machine: info.id, context: info.context })) throw classifyTicketAdmissionFailure(reply as Exclude<typeof reply, { kind: "ok" }>);
             if (reply.kind === "unauthorized" && ticketUnauthorized(info.context)) throw UNAUTHORIZED_BLOCKED;
             if (reply.kind !== "ok") {
               const failure = classifyTicketAdmissionFailure(reply);
