@@ -2,8 +2,12 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://contracts.danil.ai/billing-v2/events/entitlement.changed.v1.schema.json",
   "title": "ai.danil.billing.entitlement.changed.v1 — data",
-  "$comment": "Estado comercial vigente completo de la organización. aggregate_key = entitlement:<org>. retention_generation es INDEPENDIENTE de aggregate_seq: aggregate_seq ordena cualquier cambio; la generación solo sube cuando un pago o una compra invalidan un borrado pendiente, y nunca baja. state=terminated es una AUTORIZACIÓN de borrado para esa generación, no un borrado: el efecto irreversible exige el protocolo de confirmación (README § Destrucción), hoy con gate CERRADO. Para una organización reservada, reservation_id y checkout_id son obligatorios por protocolo y salen del vínculo local de treasury; activación no se deriva de metadata. No hay callback al productor. Rev. 12 añade source, features y max_workspaces, OPCIONALES (registry/events.v1.json optional_fields_since): un consumidor rev. 11 los ignora. reason=downgraded_to_free es la vuelta a Free: state=none, plan_key=free, subscription_id=null, resource_spec.count=0 y data_retention_until obligatorio (el disco se conserva hasta esa fecha); es el único caso de state=none con plazo.",
+  "$comment": "Estado comercial vigente completo de la organización. aggregate_key = entitlement:<org>. retention_generation es INDEPENDIENTE de aggregate_seq: aggregate_seq ordena cualquier cambio; la generación solo sube cuando un pago o una compra invalidan un borrado pendiente, y nunca baja. state=terminated es una AUTORIZACIÓN de borrado para esa generación, no un borrado: el efecto irreversible exige el protocolo de confirmación (README § Destrucción), hoy con gate CERRADO. Para una organización reservada, reservation_id y checkout_id son obligatorios por protocolo y salen del vínculo local de treasury; activación no se deriva de metadata. No hay callback al productor. Rev. 12 añade source, features y max_workspaces, OPCIONALES (registry/events.v1.json optional_fields_since): un consumidor rev. 11 los ignora. reason=downgraded_to_free es la vuelta a Free: state=none, plan_key=free, subscription_id=null, resource_spec.count=0 y data_retention_until obligatorio (el disco se conserva hasta esa fecha); desde rev. 14, grant_ended también permite state=none con plazo.",
   "type": "object",
+  "dependentRequired": {
+    "grant_source": ["grant_ends_at"],
+    "grant_ends_at": ["grant_source"]
+  },
   "required": [
     "organization_id",
     "subscription_id",
@@ -45,7 +49,10 @@
         "canceled",
         "resumed",
         "terminated",
-        "downgraded_to_free"
+        "downgraded_to_free",
+        "grant_started",
+        "grant_ended",
+        "grant_superseded"
       ]
     },
     "suspension_reason": {
@@ -161,6 +168,15 @@
         }
       ],
       "$comment": "Rev. 13. Llave técnica del perfil de paquetes de la edición (no el nombre comercial); null sin edición. Solo sale hacia consumidores que declaran revision: 13 (a los demás no les llega el campo); mismo aggregate_seq para todos. machine-provisioning acepta una edición desconocida con 2xx y aplica el resto (edition_pending). Con plan_key=free siempre null. resource_spec lleva los totales: lo incluido en el nivel más los complementos."
+    },
+    "grant_source": {
+      "type": "string",
+      "enum": ["campaign", "operator"],
+      "$comment": "Rev. 14. Origen de la concesión temporal de recursos, separado del origen del plan. Presente si y solo si grant_ends_at está presente."
+    },
+    "grant_ends_at": {
+      "$ref": "../common.v1.schema.json#/$defs/timestamp",
+      "$comment": "Rev. 14. Fin obligatorio de la concesión temporal; jobs emite grant_ended. Solo informativo para consumidores."
     }
   }
 }

@@ -6,7 +6,7 @@
   },
   "entry_point_factors": {
     "messaging": {
-      "num": "3",
+      "num": "40",
       "den": "1"
     },
     "danil_ai_app": {
@@ -53,7 +53,7 @@
     {
       "id": "danil/avanzado",
       "label": "Avanzado",
-      "provider_model": "deepseek/deepseek-v4-pro",
+      "provider_model": "anthropic/claude-opus-5.5",
       "default": false,
       "factor": {
         "num": "2",

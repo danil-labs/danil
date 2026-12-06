@@ -1,0 +1,59 @@
+{
+  "$comment": "Parámetros nombrados del ciclo de inferencia, resolución operativa de reservas y perfil /v1/messages (decisiones cerradas de Alejandro 2026-12-02 Q1–Q4 para reglas del sistema y separación de caché; hardening de fuentes inline y cabeceras Anthropic fijado en revisión de seguridad / diseño W2-T7; rigen sin excepciones transitorias).",
+  "provider_timeout_seconds": 90,
+  "provider_timeout_rationale": "danil-labs/terminus-workspace#547 § 2: NON_STREAM_BUDGET_MS = 90_000 para reemplazar el corte defectuoso de 60 s que motivó el incidente #246, bajo los ~100 s de Cloudflare y 120 s de edge.",
+  "reconciling_in_flight_window_seconds": 300,
+  "reconciling_in_flight_window_rationale": "2 × timeout de proveedor (90 s, danil-labs/terminus-workspace#547 § 2) + margen operativo (120 s), medido desde updated_at del despacho de inferencia en estado claimed o dispatched; sin evidencia de despacho o sin timestamp falla cerrado.",
+  "in_flight_dispatch_states": [
+    "claimed",
+    "dispatched"
+  ],
+  "retry_suppression_window_seconds": 600,
+  "retry_suppression_key_formula": "HMAC(ephemeral_key, org || sub || sha256(cuerpo canónico))",
+  "retry_suppression_rationale": "Regla definitiva (Alejandro, 2026-12-02, Q3): ventana anti-tormenta para 425 inference_retry_suppressed cuando llega el mismo cuerpo normalizado con una Idempotency-Key distinta mientras existe un intento idéntico en curso o incierto de la misma persona (sub) en la misma organización (org), sin persistir el cuerpo ni PII (SEC-INF-9/10/11).",
+  "no_usage_http_statuses": [
+    400,
+    401,
+    402,
+    403,
+    404,
+    413,
+    422
+  ],
+  "no_usage_provider_alert_statuses": [
+    401,
+    402,
+    403
+  ],
+  "no_usage_provider_alert_code": "provider_auth_failed",
+  "no_usage_rationale": "Regla definitiva (Alejandro, 2026-12-02, Q3): lista cerrada 4xx elegible para liberación no_usage únicamente con prueba negativa acotada (SEC-INF-2) y liberación atómica (SEC-INF-3). Los estados 401, 402 y 403 emiten además alerta de proveedor (provider_auth_failed).",
+  "anthropic_messages": {
+    "anthropic_version": "2023-06-01",
+    "anthropic_beta_allowlist": [
+      "interleaved-thinking-2025-05-14",
+      "prompt-caching-2024-07-31",
+      "extended-cache-ttl-2025-04-11",
+      "fine-grained-tool-streaming-2025-05-14",
+      "claude-code-20250219",
+      "effort-2025-11-24"
+    ],
+    "max_cache_breakpoints": 4,
+    "cache_salt_credential_name": "inference.cache-salt",
+    "cache_salt_min_length": 32,
+    "cache_salt_mode_without_credential": "strip_all_cache_control",
+    "cache_salt_hmac_formula": "HMAC-SHA256(salt, org \\0 sub)",
+    "cache_salt_prefix_format": "[danil-cache-scope:<hmac24>]",
+    "allowed_tool_types": [
+      "custom"
+    ],
+    "allowed_inline_source_types": [
+      "base64",
+      "text",
+      "content"
+    ],
+    "rejected_source_types": [
+      "url"
+    ],
+    "rationale": "Decisiones cerradas de Alejandro (2026-12-02, Q3–Q4): separación obligatoria de prompt caching por organización y persona (SEC-INF-13: HMAC-SHA256(salt, org \\0 sub) truncado a 24 hex minúsculos en [danil-cache-scope:<hmac24>] dentro de system[0], sin cache_control en tools y breakpoints <= 4 detrás de la sal; sin credencial inference.cache-salt en CREDENTIALS_DIRECTORY se retira todo cache_control del payload al proveedor) y bloqueo de server tools (solo custom tools; server tools como web_search_* rechazadas). Revisión de seguridad / diseño W2-T7: fuentes solo inline (base64/text/content; source.type=url rechazado incluso anidado, SEC-INF-14), anthropic-version 2023-06-01 y allowlist cerrada de anthropic-beta (SEC-INF-15)."
+  }
+}
