@@ -31,7 +31,7 @@ export function phoneManifest(base) {
     start_url: phone,
     scope: "/",
     display: "standalone",
-    orientation: "portrait",
+    orientation: "natural",
     // `surface` de los temas de `packages/ui`: el de la barra de arriba de la app.
     theme_color: "#ffffff",
     background_color: "#ffffff",

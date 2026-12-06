@@ -12,8 +12,12 @@ export const MOBILE_WEB_DIR = "m";
 
 type Browser = { matchMedia(query: string): { matches: boolean }; localStorage: { getItem(key: string): string | null } };
 
-/** Pantalla chica y táctil: no basta el `User-Agent`, que un iPad o un navegador de escritorio pueden fingir. */
-export const PHONE_QUERY = "(pointer: coarse) and (max-width: 820px)";
+/**
+ * Pantalla chica y táctil: el lado corto de un teléfono (≤ 430 px) queda bajo 600 px aunque gire,
+ * el de una tablet (≥ 744 px) no. No basta el `User-Agent`, que un iPad o un navegador de escritorio pueden fingir.
+ * La misma regla está copiada en `apps/desktop/web.html` y `apps/mobile/public/index.html` (scripts sin módulos).
+ */
+export const PHONE_QUERY = "(pointer: coarse) and (max-width: 599px), (pointer: coarse) and (max-height: 599px)";
 
 export function chosenWebLayout(browser: Browser): WebLayout {
   let saved: string | null = null;
