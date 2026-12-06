@@ -268,11 +268,13 @@ export function createSend(deps: SendDeps) {
         setProvider: (provider) =>
           callEngine("set_session_provider", { project: proyecto, session: abierta ?? "", provider }, opcionesDeLaTarea(abierta, workspaceActivo())),
         send: () => {
-          const target = opciones?.headers?.["x-terminus-machine"];
+          const target = opciones?.headers?.["x-terminus-machine"] ?? dormida ?? naceDormida ?? undefined;
           const machine = target ? machines().find((row) => row.id === target) : undefined;
-          if (dormida || naceDormida || !machine || machine.local || !machine.on || machine.connection !== "unknown") return mandarTurno();
+          const wakingTarget = dormida || naceDormida || (machine && !machine.local && !machine.on);
+          const connectingTarget = !wakingTarget && machine && !machine.local && machine.on && machine.connection === "unknown";
+          if (!target || (!wakingTarget && !connectingTarget)) return mandarTurno();
           const waitingId = abierta ?? provisional ?? claveBorrador;
-          const wait = { machine: machine.id, phase: "connecting" } as const;
+          const wait = { machine: target, phase: wakingTarget ? "waking" : "connecting" } as const;
           threads.markMachineWait(waitingId, wait);
           return mandarTurno().finally(() => {
             if (machineWaits()[waitingId] === wait) threads.markMachineWait(waitingId, null);

@@ -1,4 +1,4 @@
-import { TEXT } from "@terminus/design";
+import { TEXT, machineFailureView } from "@terminus/design";
 import { agentFolder, dockStatusText } from "@terminus/tasks";
 import { router, Stack, useLocalSearchParams } from "expo-router";
 import { useMemo, useRef, useState } from "react";
@@ -99,8 +99,8 @@ export default function AgentScreen() {
       openTask(host.id, local, folder, id, true);
       return true;
     } catch (error) {
-      if (error instanceof HostError && error.code === "machine_asleep") setNote(w("web.machines.off_action", { name: host.label }));
-      else if (error instanceof HostError && error.code === "machine_outdated") setNote(w("web.machines.outdated_action", { name: host.label }));
+      const machineView = machineFailureView(error, lang, { machineName: host.label, wakes: host.canAct() === "wakes", power: host.power() });
+      if (machineView) setNote(machineView.message);
       else {
         const clave = failureKey(error);
         if (clave && hasKey(clave)) setNote(t(clave));

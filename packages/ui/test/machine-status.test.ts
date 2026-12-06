@@ -1,0 +1,98 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { classifyMachineFailure, extractMachineErrorCode, machineFailureView } from "../src/lib/machine-status.ts";
+
+const RAW_CODES = [
+  "unknown_machine",
+  "inactive_organization",
+  "machine_stopped",
+  "machine_starting",
+  "machine_suspended",
+  "machine_unreachable",
+  "machine_off",
+  "machine_lost",
+  "machine_timeout",
+  "insufficient_capacity",
+  "entitlement_revoked",
+  "suspended",
+  "storage_busy",
+  "not_remotely_startable",
+  "start_failed",
+  "start_timeout",
+  "version_mismatch",
+  "license_required",
+  "queue_full",
+];
+
+test("machineFailureView traduce todos los códigos de máquina a frases humanas en es/en sin filtrar códigos crudos", () => {
+  for (const code of RAW_CODES) {
+    for (const lang of ["es", "en"] as const) {
+      const view = machineFailureView({ code }, lang, { machineName: "Nube", wakes: true });
+      assert.ok(view, `se esperaba vista humana para ${code} (${lang})`);
+      assert.ok(view.message.length > 0);
+      for (const raw of RAW_CODES) {
+        if (!raw.includes("_")) continue;
+        assert.ok(!view.message.includes(raw), `código crudo "${raw}" filtrado en "${view.message}"`);
+      }
+    }
+  }
+});
+
+test("clasifica estados calmos como neutrales y fallos reales con su acción correspondiente", () => {
+  const stopped = classifyMachineFailure({ code: "machine_stopped" }, { machineName: "Nube", wakes: true });
+  assert.equal(stopped?.kind, "stopped");
+  assert.equal(stopped?.tone, "neutral");
+  assert.equal(stopped?.action, "wake");
+
+  const waking = classifyMachineFailure({ code: "machine_starting" }, { machineName: "Nube", wakes: true });
+  assert.equal(waking?.kind, "waking");
+  assert.equal(waking?.tone, "neutral");
+
+  const cap = classifyMachineFailure({ code: "insufficient_capacity" }, { machineName: "Nube", wakes: true });
+  assert.equal(cap?.kind, "no_capacity");
+  assert.equal(cap?.tone, "warning");
+  assert.equal(cap?.action, "retry");
+
+  const plan = classifyMachineFailure({ code: "entitlement_revoked" }, { machineName: "Nube", wakes: true });
+  assert.equal(plan?.kind, "plan_blocked");
+  assert.equal(plan?.tone, "warning");
+  assert.equal(plan?.action, "billing");
+
+  const timeout = classifyMachineFailure({ code: "start_timeout" }, { machineName: "Nube", wakes: true });
+  assert.equal(timeout?.kind, "start_timeout");
+  assert.equal(timeout?.tone, "error");
+  assert.equal(timeout?.action, "retry");
+
+  const org = classifyMachineFailure(new Error("unknown_machine (mch_01m7czt5s608p430kay61bhm6q)"), { machineName: "Nube" });
+  assert.equal(org?.kind, "org_mismatch");
+  assert.equal(org?.action, "switch_org");
+
+  const orgSame = classifyMachineFailure({ code: "unknown_machine" }, { machineName: "Nube", otherOrg: false });
+  assert.equal(orgSame?.kind, "org_mismatch");
+  assert.equal(orgSame?.action, "retry");
+
+  const inactive = classifyMachineFailure({ code: "inactive_organization" }, { machineName: "Nube" });
+  assert.equal(inactive?.kind, "org_mismatch");
+  assert.equal(inactive?.action, "switch_org");
+
+  const offInactive = classifyMachineFailure({ code: "machine_off", detail: "inactive_organization" }, { machineName: "Nube", wakes: true });
+  assert.equal(offInactive?.kind, "org_mismatch");
+  assert.equal(offInactive?.action, "switch_org");
+
+  const offPoolInactive = classifyMachineFailure({ code: "machine_off" }, { machineName: "Nube", wakes: true, inactiveOrg: true });
+  assert.equal(offPoolInactive?.kind, "org_mismatch");
+  assert.equal(offPoolInactive?.action, "switch_org");
+
+  const lost = classifyMachineFailure({ code: "machine_lost" }, { machineName: "Nube", wakes: true });
+  assert.equal(lost?.kind, "unreachable");
+  assert.equal(lost?.action, "reconnect");
+
+  const unreachable = classifyMachineFailure({ code: "machine_unreachable" }, { machineName: "Nube", wakes: true });
+  assert.equal(unreachable?.kind, "unreachable");
+  assert.equal(unreachable?.action, "reconnect");
+});
+
+test("ignora errores que no son de máquina", () => {
+  assert.equal(extractMachineErrorCode(new Error("El prompt no puede estar vacío")), null);
+  assert.equal(machineFailureView(new Error("El prompt no puede estar vacío"), "es"), null);
+});

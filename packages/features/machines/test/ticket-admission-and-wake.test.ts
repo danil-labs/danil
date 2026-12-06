@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createAutoWaker, resolveWebWake } from "../src/model/auto-wake.ts";
-import { FleetError } from "../src/model/fleet/errors.ts";
+import { FleetError, fromRelay } from "../src/model/fleet/errors.ts";
 import { Fleet } from "../src/model/fleet/fleet.ts";
 import { relayLink } from "../src/model/fleet/fleet-types.ts";
 import {
@@ -379,4 +379,16 @@ test("Fleet.reconnectUnreachable preserves machine_stopped when onState('stopped
   } finally {
     fleet.close();
   }
+});
+
+test("fromRelay preserves machine_starting, capacity, plan, storage, timeout and queue errors", () => {
+  assert.equal(fromRelay({ code: "machine_starting" }, "m1").code, "machine_off");
+  assert.equal(fromRelay({ code: "machine_starting" }, "m1").detail, "machine_starting");
+  assert.equal(fromRelay({ code: "insufficient_capacity" }, "m1").code, "no_capacity");
+  assert.equal(fromRelay({ code: "entitlement_revoked" }, "m1").code, "plan_blocked");
+  assert.equal(fromRelay({ code: "suspended" }, "m1").code, "plan_blocked");
+  assert.equal(fromRelay({ code: "machine_suspended" }, "m1").code, "plan_blocked");
+  assert.equal(fromRelay({ code: "storage_busy" }, "m1").code, "storage_busy");
+  assert.equal(fromRelay({ code: "start_timeout" }, "m1").code, "start_timeout");
+  assert.equal(fromRelay({ code: "queue_full" }, "m1").code, "queue_full");
 });

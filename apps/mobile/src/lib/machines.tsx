@@ -243,7 +243,8 @@ function LiveMachinesProvider({ children, active }: { children: ReactNode; activ
     let gone = false;
     // M reconexiones simultáneas comparten una sola lectura de `plane.computers()`; se reinicia con la sesión o el plano.
     const listing = singleflight(() => plane.computers());
-    void sliceStorage().then((storage) => {
+    const storageScope = account.session?.user.id ?? null;
+    void sliceStorage(storageScope).then((storage) => {
       if (gone) return;
       made = accountFleet({
         ...plane.relay,
@@ -257,6 +258,7 @@ function LiveMachinesProvider({ children, active }: { children: ReactNode; activ
           return answer.kind !== "license" && answer.kind !== "no_account" && answer.kind !== "unauthorized";
         },
         storage,
+        storageScope,
       });
       machinesFleetRef.current = made;
       setMachinesFleet(made);

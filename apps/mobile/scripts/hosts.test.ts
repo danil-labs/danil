@@ -247,3 +247,46 @@ test("set_keep_awake desde una sesión que no es la de la máquina: command_not_
   assert.equal(vm.available?.("keep_awake"), "yes");
   machines.close();
 });
+
+test("con sesión espejo abierta y VM apagada, send_message entra directo a la cola durable del relay sin llamar wake aparte", async () => {
+  const woken: string[] = [];
+  FakeSocket.replies.set("cmp_vm", ({ command }) => {
+    if (command === "send_message") {
+      setTimeout(() => socketOf("cmp_vm").push({ type: "state", state: "online" }), 5);
+      return { value: "turn_durable_1" };
+    }
+    return undefined;
+  });
+  const { machines, byId } = await start([VM], {
+    wake: async (id) => {
+      woken.push(id);
+      return true;
+    },
+  });
+  socketOf("cmp_vm").open("stopped");
+  const res = await byId("cmp_vm").call("send_message", "w1", { project: "p1", session: null, prompt: "hola" });
+  assert.equal(res.value, "turn_durable_1");
+  assert.deepEqual(woken, [], "el relay encola y despierta la VM cuando el socket espejo ya está abierto");
+  machines.close();
+});
+
+test("errores de capacidad, plan y almacenamiento se conservan con código tipado para Copy humano", async () => {
+  for (const [wire, expected] of [
+    ["insufficient_capacity", "no_capacity"],
+    ["entitlement_revoked", "plan_blocked"],
+    ["suspended", "plan_blocked"],
+    ["storage_busy", "storage_busy"],
+    ["start_timeout", "start_timeout"],
+    ["queue_full", "queue_full"],
+  ] as const) {
+    FakeSocket.replies.set("cmp_vm", () => ({ error: { code: wire } }));
+    const { machines, byId } = await start([VM]);
+    socketOf("cmp_vm").open("stopped");
+    await assert.rejects(
+      byId("cmp_vm").call("send_message", "w1", { project: "p1", session: "s1", prompt: "hola" }),
+      (e: HostError) => e.code === expected,
+      `${wire} debe mapear a ${expected}`,
+    );
+    machines.close();
+  }
+});
