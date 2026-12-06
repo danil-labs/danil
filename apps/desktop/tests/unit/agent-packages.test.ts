@@ -22,7 +22,8 @@ import {
   versionOf,
   winnersIn,
 } from "../../../../packages/features/settings/src/model/agent-packages.ts";
-import { installAgentPackage, loadAgentIcons, loadAgentPackages, type PackagesScope } from "../../../../packages/features/settings/src/queries/agent-packages.ts";
+import { installAgentPackage, loadAgentCatalog, loadAgentPackages, type CatalogSnapshot, type PackagesScope } from "../../../../packages/features/settings/src/queries/agent-packages.ts";
+import { parseSnapshot, storageCatalogCache, type CatalogCache } from "../../../../packages/features/settings/src/queries/agent-packages-cache.ts";
 import {
   readWorkspaceAgentsFile,
   seedWorkspaceAgents,
@@ -182,7 +183,7 @@ test("loadAgentPackages: forbidden keeps the edge code and does not read agent.m
   assert.deepEqual(ok.calls.map((c) => c.path), ["/v1/workspaces/ws_1/agents/files", "/v1/workspaces/ws_1/agents/file?path=.agents%2Fpaquetes.json"]);
 });
 
-test("loadAgentIcons: each agent.json gives its icon, after the list; a passing failure is retried, a missing file is not", async () => {
+test("loadAgentCatalog: the manifest and each agent.json are read together; a passing failure is retried without holding the list, a missing file is not", async () => {
   const config = (agent: string) => `GET /v1/workspaces/ws_1/agents/file?path=${encodeURIComponent(`.agents/agents/${agent}/agent.json`)}`;
   const json = (icon: string) => ({ status: 200, body: { content: b64(JSON.stringify({ extensions: { danil: { version: 1, icon } } })) } });
   const { send: base, calls } = fakeSend({
@@ -199,14 +200,78 @@ test("loadAgentIcons: each agent.json gives its icon, after the list; a passing 
     }
     return base(context, method, path, body, key);
   };
-  const view = await loadAgentPackages(scopeOf(send));
-  assert.equal(view.kind, "ready");
-  assert.equal(calls.filter((c) => c.path.includes("agent.json")).length, 0, "the list does not wait for any agent.json");
-  if (view.kind !== "ready") return;
-  assert.deepEqual(await loadAgentIcons(scopeOf(send), view), { ventas: "bubble", rh: "heart", diseno: null, mio: null });
+  const early: (string | null)[][] = [];
+  const read = await loadAgentCatalog(scopeOf(send), null, (view) => early.push(view.agents.map((a) => a.icon ?? null)));
+  assert.equal(read.view.kind, "ready");
+  if (read.view.kind !== "ready") return;
+  const icons = Object.fromEntries(read.view.agents.map((a) => [a.name, a.icon]));
+  assert.deepEqual(icons, { ventas: "bubble", rh: "heart", diseno: null, mio: null });
+  assert.equal(early.length, 1, "the list is published once before the retried agent.json answers");
   assert.equal(ventasReads, 2, "a passing failure is retried");
   assert.equal(calls.filter((c) => c.path.includes("diseno")).length, 1, "a missing agent.json is read once");
   assert.equal(calls.filter((c) => c.path.includes("mio")).length, 0, "an agent without agent.json is not read");
+  assert.deepEqual(Object.keys(read.snapshot?.icons ?? {}).sort(), ["diseno", "rh", "ventas"], "the snapshot keeps every agent.json that answered");
+});
+
+test("loadAgentCatalog: with the last good read, the same commit asks nothing else and a new one only the files whose oid changed", async () => {
+  const files = [".agents/paquetes.json", ...agentPaths(["ventas", "rh"]), ".agents/agents/ventas/agent.json", ".agents/agents/rh/agent.json"];
+  const known: CatalogSnapshot = {
+    commit: "c1",
+    files: files.map((path) => ({ path, oid: path })),
+    manifest: { oid: ".agents/paquetes.json", text: MANIFEST },
+    icons: { ventas: { oid: ".agents/agents/ventas/agent.json", icon: "bubble" }, rh: { oid: ".agents/agents/rh/agent.json", icon: "heart" } },
+  };
+  const same = fakeSend({ [FILES]: tree(files) });
+  const unchanged = await loadAgentCatalog(scopeOf(same.send), known);
+  assert.equal(unchanged.unchanged, true);
+  assert.deepEqual(same.calls.map((c) => c.path), ["/v1/workspaces/ws_1/agents/files"], "one request");
+  assert.deepEqual(unchanged.view.kind === "ready" && unchanged.view.agents.map((a) => [a.name, a.icon]), [["ventas", "bubble"], ["rh", "heart"]]);
+  const changed = fakeSend({
+    [FILES]: { status: 200, body: { commit: "c2", files: files.map((path) => ({ path, oid: path.endsWith("rh/agent.json") ? "new" : path })) } },
+    [`GET /v1/workspaces/ws_1/agents/file?path=${encodeURIComponent(".agents/agents/rh/agent.json")}`]: { status: 200, body: { content: b64(JSON.stringify({ extensions: { danil: { icon: "cloud" } } })) } },
+  });
+  const next = await loadAgentCatalog(scopeOf(changed.send), known);
+  assert.deepEqual(changed.calls.map((c) => c.path), ["/v1/workspaces/ws_1/agents/files", `/v1/workspaces/ws_1/agents/file?path=${encodeURIComponent(".agents/agents/rh/agent.json")}`], "only the agent.json whose oid changed");
+  assert.equal(next.view.kind === "ready" && next.view.agents.find((a) => a.name === "rh")?.icon, "cloud");
+  assert.equal(next.snapshot?.commit, "c2");
+});
+
+/** Un almacenamiento en memoria con la forma de `localStorage`. */
+function memoryCache(): CatalogCache & { raw: Map<string, string> } {
+  const raw = new Map<string, string>();
+  const inner = storageCatalogCache({ getItem: (k) => raw.get(k) ?? null, setItem: (k, v) => void raw.set(k, v) });
+  return { ...inner, raw };
+}
+
+test("controller: the last good read paints at once and the refresh waits for idle, one request when the commit did not change", async () => {
+  const files = [".agents/paquetes.json", ...agentPaths(["ventas"]), ".agents/agents/ventas/agent.json"];
+  const routes = {
+    [FILES]: tree(files),
+    [MANIFEST_FILE]: { status: 200, body: { content: b64(MANIFEST) } },
+    [`GET /v1/workspaces/ws_1/agents/file?path=${encodeURIComponent(".agents/agents/ventas/agent.json")}`]: { status: 200, body: { content: b64(JSON.stringify({ extensions: { danil: { icon: "bubble" } } })) } },
+  };
+  const cache = memoryCache();
+  const first = fakeSend(routes);
+  const cold = agentPackagesController({ schedule: manualClock().schedule, cache });
+  cold.setScope(scopeOf(first.send));
+  await settle();
+  assert.equal(first.calls.length, 3, "a first visit reads the tree, the manifest and the agent.json");
+  cold.dispose();
+  assert.equal(cache.raw.size, 1, "the good read is kept");
+  assert.ok(parseSnapshot([...cache.raw.values()][0]), "in a shape that reads back");
+
+  const again = fakeSend(routes);
+  const idle = manualClock();
+  const warm = agentPackagesController({ schedule: manualClock().schedule, cache, idle: (run) => idle.schedule(run, 0) });
+  warm.setScope(scopeOf(again.send));
+  const view = warm.get().view;
+  assert.equal(view?.kind, "ready", "painted from the last good read, before any request");
+  assert.equal(view?.kind === "ready" && view.agents[0]?.icon, "bubble", "with its declared face");
+  assert.equal(again.calls.length, 0, "nothing is asked before idle");
+  await idle.tick();
+  assert.deepEqual(again.calls.map((c) => c.path), ["/v1/workspaces/ws_1/agents/files"], "the refresh is one request");
+  assert.equal(warm.get().view, view, "the same commit does not republish the view");
+  warm.dispose();
 });
 
 test("installAgentPackage: sends the attempt key; already_populated re-reads the tree before saying manifest_broken", async () => {
