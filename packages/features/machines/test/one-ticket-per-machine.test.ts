@@ -8,6 +8,7 @@ import { memberKey } from "../src/model/fleet/member-key.ts";
 import { classifyTicketAdmissionFailure, type SocketLike } from "../src/model/relay-frames.ts";
 import { createContextRelayPool } from "../src/queries/context-relay-pool.ts";
 import { RelaySession } from "../src/queries/relay.ts";
+import { createTicketClaims, knownTicketRefusal } from "../src/queries/ticket-claims.ts";
 
 /**
  * Una carga de Danil Web con tres organizaciones (tres contextos de sesión), contra un relay simulado con las
@@ -81,9 +82,9 @@ function fakeRelay(recs: Rec[]) {
 }
 
 /** El socket del relay: abre si el ticket es de una máquina con motor y dice `online`; contesta los `ping`. */
-function socketFactory(sockets: string[]) {
+type Wire = { url: string; drop(): void };
+function socketFactory(sockets: Wire[]) {
   return (url: string, protocols?: string[]) => {
-    sockets.push(url);
     const socket = {
       readyState: 0, protocol: protocols?.[0] ?? "", onopen: null as null | ((e: unknown) => void), onmessage: null as null | ((e: { data: string }) => void), onclose: null as null | ((e: { code: number }) => void), onerror: null,
       send(data: string) {
@@ -92,6 +93,7 @@ function socketFactory(sockets: string[]) {
       },
       close() { if (socket.readyState >= 2) return; socket.readyState = 3; setTimeout(() => socket.onclose?.({ code: 1000 }), 1); },
     };
+    sockets.push({ url, drop: () => { socket.readyState = 3; socket.onclose?.({ code: 1006 }); } });
     setTimeout(() => {
       if (socket.readyState !== 0) return;
       socket.readyState = 1;
@@ -106,18 +108,18 @@ type Group = { context: string; org: string };
 
 /** La ventana web (`window.tsx`): un cliente por contexto, una flota, la reserva de enlaces por máquina y el autoencendido. */
 function webWindow(relay: ReturnType<typeof fakeRelay>, groups: Group[]) {
-  const sockets: string[] = [];
+  const sockets: Wire[] = [];
   const factory = socketFactory(sockets);
   const clients = new Map(groups.map((g) => [g.context, machinesClient({ endpoint: "https://edge.danil.ai/v1", fetch: relay.fetchFor(g.org) as never, relayOrigins: [RELAY], random: () => 0.5 })]));
   const client = (context?: string) => clients.get(context!)!;
   let listed = new Map<string, Machine>();
-  const pool = createContextRelayPool();
+  const pool = createContextRelayPool(), claims = createTicketClaims();
   const fleet: Fleet = new Fleet({ self: null,
     connect: (info) => {
       const create = () => {
         const session: RelaySession = new RelaySession({ endpoint: RELAY, computerId: info.id, random: () => 0.5,
           getAdmission: async () => {
-            const reply = await client(info.context).admission(info.id);
+            const reply = await claims.admission(info.id, info.context, () => client(info.context).admission(info.id), session.state() === "unknown" && fleet.power(info.id, info.context) !== "on" ? listed.get(memberKey(info.id, info.context)) : undefined);
             if (reply.kind !== "ok") {
               const failure = classifyTicketAdmissionFailure(reply);
               if (failure.kind === "blocked" && failure.code !== "machine_stopped") autoWaker.markUnstartable(info.id, info.context);
@@ -130,7 +132,7 @@ function webWindow(relay: ReturnType<typeof fakeRelay>, groups: Group[]) {
       };
       return info.context ? pool.link(info.id, create) : create();
     },
-    wake: async (id, context) => resolveWebWake({ permitted: true, wake: () => client(context).wake(id), onRefresh: () => {}, onUnstartable: () => autoWaker.markUnstartable(id, context) }),
+    wake: async (id, context) => resolveWebWake({ permitted: true, wake: () => claims.wake(id, context, () => client(context).wake(id)), onRefresh: () => {}, onUnstartable: () => autoWaker.markUnstartable(id, context) }),
   });
   const autoWaker = createAutoWaker({ fleet: () => fleet });
   const rows: { machine: Machine; group: Group }[] = [];
@@ -155,20 +157,21 @@ const tick = async (ms: number, step = 10) => { for (let t = 0; t < ms; t += ste
 const GROUPS: Group[] = [{ context: "ctx_a", org: "org_a" }, { context: "ctx_b", org: "org_b" }, { context: "ctx_c", org: "org_c" }];
 
 /** Una carga: la organización activa primero; las demás a los 2,5 s (`deferInactiveMs`). Devuelve lo que vio el relay. */
-async function pageLoad(recs: Rec[]) {
+async function pageLoad(recs: Rec[], then?: (win: ReturnType<typeof webWindow>) => Promise<void>) {
   const relay = fakeRelay(recs);
   const win = webWindow(relay, GROUPS);
   void win.inventory(GROUPS[0], true);
   await tick(2_500);
   for (const group of GROUPS.slice(1)) void win.inventory(group, false);
   await tick(20_000, 20);
+  await then?.(win);
   const count = (id: string) => {
     const posts = relay.posts.filter((p) => p.machine === id);
     return { claims: new Set(posts.map((p) => `${p.org}:${p.key}`)).size, posts: posts.length, conflicts: posts.filter((p) => p.status === 409).length, maxInFlight: relay.maxInFlight.get(id) ?? 0 };
   };
-  const power = (id: string, context: string) => win.fleet.power(id, context);
+  const powers = new Map(recs.flatMap((r) => r.orgs.map((org) => { const context = GROUPS.find((g) => g.org === org)!.context; return [`${r.id}@${context}`, win.fleet.power(r.id, context)] as const; })));
+  const power = (id: string, context: string) => powers.get(`${id}@${context}`);
   const report = { relay, count, power, conflicts: relay.posts.filter((p) => p.status === 409) };
-  if (process.env.DEBUG_TICKETS) console.log(relay.posts.map((p) => `${p.machine} ${p.org} wake=${p.wake} ${p.status} ${p.code ?? ""}`).join("\n"), [...relay.maxInFlight]);
   win.close();
   await tick(100);
   return report;
@@ -205,4 +208,91 @@ test("una carga con la Mac conectada a las tres organizaciones: cada contexto la
   assert.equal(mac.maxInFlight, 1, "una sola reclamación en vuelo por máquina física");
   assert.equal(mac.claims, 3, "una por organización: el relay limita la sesión a la organización del ticket");
   for (const group of GROUPS) assert.equal(load.power("mac", group.context), "on");
+});
+
+test("la sesión que se cae después de encender reabre con una admisión, aunque la lista de la carga aún la diga apagada", async () => {
+  const load = await pageLoad(fleetOf({ engine: false }), async (win) => {
+    const before = win.sockets.filter((w) => w.url.includes("/vm_a/")).length;
+    win.sockets.filter((w) => w.url.includes("/vm_a/")).at(-1)!.drop();
+    await tick(20_000, 20);
+    assert.equal(win.sockets.filter((w) => w.url.includes("/vm_a/")).length, before + 1, "un socket nuevo");
+  });
+  assert.deepEqual(load.conflicts, []);
+  const posts = load.relay.posts.filter((p) => p.machine === "vm_a");
+  assert.deepEqual(posts.filter((p) => !p.wake).map((p) => p.status), [201], "el relay ya la sabe encendida: la reapertura pide un ticket normal");
+  assert.equal(load.power("vm_a", "ctx_a"), "on");
+});
+
+/** Una respuesta del borde que contesta cuando la prueba quiere. */
+function pending() {
+  let answer!: (reply: Parameters<typeof Promise.resolve>[0]) => void;
+  let calls = 0;
+  const request = () => { calls += 1; return new Promise<never>((resolve) => { answer = resolve as never; }); };
+  return { request, answer: (reply: unknown) => answer(reply as never), calls: () => calls };
+}
+const ok = { kind: "ok", value: { url: `${RELAY}/v1/machines/m/session`, ticket: "tkt" } } as const;
+
+test("createTicketClaims: una reclamación en vuelo por máquina; las de otra máquina no esperan", async () => {
+  const claims = createTicketClaims();
+  const a = pending(), b = pending(), other = pending();
+  const first = claims.admission("m", "ctx_a", a.request as never);
+  const second = claims.admission("m", "ctx_b", b.request as never);
+  void claims.admission("n", "ctx_a", other.request as never);
+  await flush();
+  assert.deepEqual([a.calls(), b.calls(), other.calls()], [1, 0, 1]);
+  a.answer(ok);
+  assert.equal((await first).kind, "ok");
+  await flush();
+  assert.equal(b.calls(), 1, "la siguiente sale cuando contestó la anterior");
+  b.answer(ok);
+  assert.equal((await second).kind, "ok");
+});
+
+test("createTicketClaims: un 409 de máquina apagada o desconectada vale para las que esperaban; uno de después vuelve a preguntar", async () => {
+  const claims = createTicketClaims();
+  const a = pending(), b = pending(), c = pending();
+  const first = claims.admission("m", "ctx_a", a.request as never);
+  const waiting = claims.admission("m", "ctx_b", b.request as never);
+  await flush();
+  a.answer({ kind: "error", status: 409, code: "machine_unreachable" });
+  await first;
+  assert.deepEqual(await waiting, { kind: "error", status: 409, code: "machine_unreachable" });
+  assert.equal(b.calls(), 0, "no se pide otro ticket que ya se sabe 409");
+  const later = claims.admission("m", "ctx_b", c.request as never);
+  await flush();
+  assert.equal(c.calls(), 1);
+  c.answer(ok);
+  assert.equal((await later).kind, "ok");
+});
+
+test("createTicketClaims: tras el ticket de `wake`, la admisión del mismo contexto no pide otro; tras una admisión buena, `wake` no enciende", async () => {
+  const claims = createTicketClaims();
+  const woke = pending(), plain = pending();
+  const waking = claims.wake("m", "ctx_a", woke.request as never);
+  const admitting = claims.admission("m", "ctx_a", plain.request as never);
+  await flush();
+  woke.answer(ok);
+  assert.equal((await waking).kind, "ok");
+  assert.equal((await admitting).kind, "unavailable", "la sesión espera el ticket de `wake` que le pasa la flota");
+  assert.equal(plain.calls(), 0);
+
+  const admitted = pending(), again = pending();
+  const first = claims.admission("m", "ctx_b", admitted.request as never);
+  const wake = claims.wake("m", "ctx_b", again.request as never);
+  await flush();
+  admitted.answer(ok);
+  await first;
+  assert.deepEqual(await wake, { kind: "admitted" });
+  assert.equal(again.calls(), 0);
+  assert.equal(await resolveWebWake({ permitted: true, wake: async () => ({ kind: "admitted" }), onRefresh: () => {}, onUnstartable: () => {} }), true, "la flota espera `online` sin otro ticket");
+});
+
+test("knownTicketRefusal: solo una fila desconectada contesta sin pedir, con el código del relay", () => {
+  const row = (state: string, connection?: string) => ({ machine_id: "m", state, ...(connection ? { connection } : {}) }) as never;
+  assert.deepEqual(knownTicketRefusal(row("stopped", "disconnected")), { kind: "error", status: 409, code: "machine_stopped" });
+  assert.deepEqual(knownTicketRefusal(row("running", "disconnected")), { kind: "error", status: 409, code: "machine_unreachable" });
+  assert.deepEqual(knownTicketRefusal(row("starting", "disconnected")), { kind: "error", status: 409, code: "machine_unreachable" });
+  assert.equal(knownTicketRefusal(row("running", "connected")), null);
+  assert.equal(knownTicketRefusal(row("stopped")), null, "sin `connection` no se sabe: se pide");
+  assert.equal(knownTicketRefusal(undefined), null);
 });

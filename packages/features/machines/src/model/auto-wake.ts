@@ -1,7 +1,8 @@
 import { FleetError, memberKey, type Fleet, type MachineInfo, type WakeResult } from "./fleet/index.ts";
 import { classifyTicketAdmissionFailure, type RelayAdmission, type TicketAdmissionReply } from "./relay-frames.ts";
 
-export type WakeAdmissionReply = { kind: "ok"; value: RelayAdmission } | TicketAdmissionReply;
+/** `admitted`: no hizo falta encender, una admisión del mismo contexto ya abre la sesión (`ticket-claims.ts`). */
+export type WakeAdmissionReply = { kind: "ok"; value: RelayAdmission } | { kind: "admitted" } | TicketAdmissionReply;
 
 /** Resuelve un `wake` en web preservando la distinción entre `not_remotely_startable`, bloqueo y transitorio. */
 export async function resolveWebWake(options: {
@@ -14,6 +15,7 @@ export async function resolveWebWake(options: {
 }): Promise<WakeResult> {
   if (!options.permitted) return "not_startable";
   const answer = await options.wake();
+  if (answer.kind === "admitted") return true;
   if (answer.kind === "unauthorized") (options.onUnauthorized ?? options.onRefresh)();
   if (answer.kind === "ok") {
     options.onRefresh();
