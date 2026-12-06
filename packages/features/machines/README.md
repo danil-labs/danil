@@ -6,7 +6,7 @@ Controla el listado compartido de VMs, encendido/apagado remoto, conexión por r
 
 ## Qué expone
 Exporta desde `src/index.ts`:
-- Atención y relay: `contextAttentionStale`, `createContextRelayPool`, `createTicketClaims`, `knownTicketRefusal`.
+- Atención y relay: `contextAttentionStale`, `createContextRelayPool`, `createTicketClaims`.
 - Disponibilidad y listado: `danilAvailable`, `danilAvailableContext`, `danilMachines`, `isDanilWorkspace`, `machinesListed`, `readDanil`, `readDanilContext`.
 - Tipos y fusión de filas: `MachineOrganization`, `MergedMachineRow`, `SessionMachineRow`, `mergeByMachineId`.
 
