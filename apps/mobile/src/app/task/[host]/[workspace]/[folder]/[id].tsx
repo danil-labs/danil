@@ -101,10 +101,13 @@ export default function TaskScreen() {
   const params = useLocalSearchParams<{ host: string; workspace: string; folder: string; id: string }>();
   const { workspace, id } = params;
   const folder = params.folder === "_" ? "" : params.folder;
-  const { ready: machinesReady, contextReady, fleet, attention, hosts, hostOf, subscribe, titleOf, registry } = useMachines();
+  const { ready: machinesReady, contextReady, fleet, attention, hosts, hostOf, holdTask, resolving, subscribe, titleOf, registry } = useMachines();
   const { getToken, plane } = useAccount();
   const accountBackground = registry?.find((w) => w.id === workspace)?.background_url ?? null;
   const host = hostOf(params.host);
+  // La tarea abierta fija su máquina; si es de otra organización de la persona, la resuelve por la tarea (no por la activa).
+  const hasHost = Boolean(host);
+  useEffect(() => holdTask(params.host, workspace), [holdTask, params.host, workspace, hasHost]);
   // Con el disco lleno, el turno dice por qué no avanza en lugar del indicador.
   const storage = useStorageAlerts();
   const storageAlert = host ? storage[host.id] : undefined;
@@ -914,7 +917,7 @@ export default function TaskScreen() {
     }
   };
   const cached = cachedNote ? <Text style={[styles.banner, { color: theme.textMuted, backgroundColor: theme.muted }]}>{cachedNote}</Text> : undefined;
-  const reachability = taskScreenReachability({ machinesReady, contextReady, fleet, hasHost: Boolean(host), hasView: Boolean(view) });
+  const reachability = taskScreenReachability({ machinesReady, contextReady, fleet, hasHost: Boolean(host) || resolving.has(params.host), hasView: Boolean(view) });
   const liveWorkRunning = running && [...thread.lines, ...liveLines].some((line) => line.kind === "work" && line.live);
   const showOptimisticUser = shouldShowOptimisticUser(optimisticSend, turns);
   const effectiveRunning = running || Boolean(optimisticSend?.acked);

@@ -4,7 +4,9 @@
  * `default_context` del conjunto, que la web cambia con `identity/organizations/select`). Una tarea en
  * la VM de staff de otra organización de la persona queda sin máquina en la flota.
  *
- * Fallan a propósito hasta que la tarea abierta resuelva su máquina por su propia organización.
+ * Diseño «la máquina de una tarea se resuelve por la tarea»: la pantalla de la tarea fija su máquina (`Host.hold`)
+ * y, si no está en la flota, la resuelve bajo demanda (`resolveTaskMachine`: catálogo → contexto de su organización →
+ * una lectura de `/v1/machines`) y la fija (`AccountFleet.pin`). Nunca se llama `identity/organizations/select`.
  *
  *   node --test apps/mobile/scripts/task-machine-other-org.test.ts
  */
@@ -15,6 +17,8 @@ import { taskScreenReachability } from "../src/lib/authGuard.ts";
 import { contextFor, sessionSetOf } from "../src/lib/edge-sessions.ts";
 import { sendToTask } from "../src/lib/engine.ts";
 import { accountFleet } from "../src/lib/hosts.ts";
+import { resolveTaskMachine } from "../src/lib/task-machine.ts";
+import { edgeControlPlane } from "../src/lib/edge.ts";
 
 class FakeSocket implements SocketLike {
   static all: FakeSocket[] = [];
@@ -30,6 +34,9 @@ class FakeSocket implements SocketLike {
     this.url = url;
     this.protocols = protocols;
     FakeSocket.all.push(this);
+  }
+  get protocol() {
+    return this.protocols[0];
   }
   open(state: string) {
     this.readyState = 1;
@@ -62,7 +69,7 @@ const LISTED: Record<string, Computer[]> = { ctx_a: [STAFF], ctx_b: [OTHER], ctx
 const taskError = (detail: string) => `Algo falló: ${detail}`;
 const DRAFT = { prompt: "hola", provider: "claude", model: null, effort: null, permissionMode: null, attachments: [] } as never;
 
-test("BUG: con la organización B activa, la tarea en la VM de staff de A no tiene máquina (missing_host)", async (t) => {
+test("con la organización B activa, la tarea en la VM de staff de A no queda sin máquina (missing_host): se resuelve por la tarea", async (t) => {
   FakeSocket.all = [];
   const context = contextFor(SESSIONS, "org_b");
   assert.equal(context, "ctx_b", "el teléfono lleva el contexto de la organización activa");
@@ -71,15 +78,25 @@ test("BUG: con la organización B activa, la tarea en la VM de staff de A no tie
     (url, protocols) => new FakeSocket(url, protocols),
   );
   t.after(() => machines.close());
-  const hosts = machines.set(LISTED[context!]);
+  const hosts = machines.set(LISTED[context!], context!);
   await sleep(5);
   // `/m/task/mch_staff/<workspace>/<folder>/<id>`: la pantalla busca la máquina por id (`hostOf`).
-  const host = hosts.find((h) => h.id === STAFF.computer_id);
+  let host = hosts.find((h) => h.id === STAFF.computer_id);
+  assert.equal(host, undefined, "el arranque lee solo la organización activa");
+  // Fallo: se resuelve por la tarea (workspace → organización → su contexto → una lectura) y se fija.
+  const reads: string[] = [];
+  const found = await resolveTaskMachine({
+    sessions: async () => SESSIONS,
+    owners: async () => new Map([["w_a", "org_a"]]),
+    machinesIn: async (ctx) => { reads.push(ctx); return { kind: "ok", value: LISTED[ctx] }; },
+  }, STAFF.computer_id, "w_a");
+  assert.deepEqual(reads, ["ctx_a"], "una sola lectura de máquinas, con el contexto de la organización de la tarea");
+  if (found) host = machines.pin(found.computer, found.context, found.org);
   const reach = taskScreenReachability({ machinesReady: true, contextReady: true, fleet: "ok", hasHost: Boolean(host), hasView: false });
   assert.notEqual(reach, "missing_host", "una tarea de otra organización de la persona se abre: su máquina se resuelve por su organización");
 });
 
-test("BUG: la pantalla conserva la máquina de A y la lista se relee con el contexto de B: «Algo falló: unknown_machine: mch_staff»", async (t) => {
+test("la pantalla conserva la máquina de A y la lista se relee con el contexto de B: «Algo falló: unknown_machine: mch_staff»", async (t) => {
   FakeSocket.all = [];
   const machines = accountFleet(
     {
@@ -91,15 +108,98 @@ test("BUG: la pantalla conserva la máquina de A y la lista se relee con el cont
   );
   t.after(() => machines.close());
   // Al abrir la tarea el contexto era A (su organización): la VM de staff es de la flota y la pantalla tiene su `Host`.
-  const [staff] = machines.set(LISTED.ctx_a);
+  const [staff] = machines.set(LISTED.ctx_a, "ctx_a");
   await sleep(5);
+  // La pantalla abierta fija su máquina (`holdTask` → `Host.hold`).
+  const release = staff.hold?.();
+  t.after(() => release?.());
   // La web cambió de organización (`default_context` = B) y el teléfono relee su lista con ese contexto
   // (volver al frente, `reloadComputers`): la VM de staff sale de la flota, pero el `Host` sigue en la
   // pantalla (o en `taskQueue`) hasta el próximo render.
-  machines.set(LISTED[contextFor(SESSIONS, null)!]);
+  const after = machines.set(LISTED[contextFor(SESSIONS, null)!], contextFor(SESSIONS, null)!);
+  assert.ok(after.some((h) => h.id === STAFF.computer_id), "la relectura de B conserva la máquina fijada de A");
   const error = await sendToTask(staff, "w_a", "", "s1", DRAFT).then(() => null, (e: unknown) => e);
   // Lo que pinta `fail` en `src/app/task/[host]/[workspace]/[folder]/[id].tsx`.
   const shown = error ? taskError(error instanceof Error ? error.message : String(error)) : null;
   assert.equal(shown?.includes("unknown_machine") ?? false, false, `la persona nunca ve un código crudo; hoy ve: ${shown}`);
   assert.equal(error, null, "el mensaje de una tarea abierta llega a su máquina aunque la lista activa sea de otra organización");
+});
+
+/** Una flota con B en la lista y la VM de staff de A fijada por la pantalla de la tarea (`pin`). */
+async function pinnedStaff(t: { after(fn: () => void): void }, admit?: (id: string, context?: string) => Promise<never>) {
+  FakeSocket.all = [];
+  const revoked: string[] = [];
+  let accountUnauthorized = 0;
+  const machines = accountFleet(
+    {
+      endpoint: "wss://connect.example",
+      admit: admit ?? (async (id) => ({ url: `wss://connect.example/v1/machines/${id}/session`, ticket: "t", protocol: "danil.machine-session.v1" })),
+      onRevoked: (machine) => revoked.push(machine),
+      onUnauthorized: () => accountUnauthorized++,
+    },
+    (url, protocols) => new FakeSocket(url, protocols),
+  );
+  t.after(() => machines.close());
+  machines.set(LISTED.ctx_b, "ctx_b");
+  const host = machines.pin({ ...STAFF, state: "online" }, "ctx_a", "org_a");
+  await sleep(5);
+  return { machines, host, revoked, unauthorized: () => accountUnauthorized };
+}
+
+test("falla cerrado: un 403 del ticket de la máquina fijada de otra organización la suelta al momento y cierra su enlace", async (t) => {
+  const forbidden = async () => { throw Object.assign(new Error("forbidden"), { code: "forbidden", kind: "blocked", status: 403 }); };
+  const { machines, revoked, unauthorized } = await pinnedStaff(t, forbidden as never);
+  await sleep(20);
+  assert.deepEqual(revoked, ["mch_staff"], "la fijación se suelta");
+  const after = machines.set(LISTED.ctx_b, "ctx_b");
+  assert.equal(after.some((h) => h.id === STAFF.computer_id), false, "y la máquina sale de la flota");
+  assert.equal(unauthorized(), 0, "el 403 de esa membresía no cierra la sesión de la persona");
+});
+
+test("falla cerrado: su contexto sale del conjunto de sesiones; la relectura de la activa no la quita", async (t) => {
+  const { machines, revoked } = await pinnedStaff(t);
+  assert.ok(machines.set(LISTED.ctx_b, "ctx_b").some((h) => h.id === STAFF.computer_id), "releer B no quita la fijada de A");
+  machines.prune(["ctx_a", "ctx_b", "ctx_c"]);
+  assert.deepEqual(revoked, [], "su contexto sigue en el conjunto");
+  machines.prune(["ctx_b", "ctx_c"]);
+  assert.deepEqual(revoked, ["mch_staff"]);
+  assert.equal(machines.set(LISTED.ctx_b, "ctx_b").some((h) => h.id === STAFF.computer_id), false);
+});
+
+test("falla cerrado: 401/403 de la lectura de su contexto, o la lista sin ella, no resuelve nada", async () => {
+  const base = { sessions: async () => SESSIONS, owners: async () => new Map([["w_a", "org_a"]]) };
+  for (const answer of [{ kind: "unauthorized" }, { kind: "error", status: 403 }, { kind: "ok", value: [] }]) {
+    assert.equal(await resolveTaskMachine({ ...base, machinesIn: async () => answer as never }, STAFF.computer_id, "w_a"), null);
+  }
+  const left = sessionSetOf({ default_context: "ctx_b", items: [{ contexts: [{ context_id: "ctx_b", org: "org_b" }] }] });
+  assert.equal(await resolveTaskMachine({ ...base, sessions: async () => left, machinesIn: async () => { throw new Error("no debe leer"); } }, STAFF.computer_id, "w_a"), null, "sin membresía no se lee nada");
+});
+
+test("abrir una tarea de otra organización por el borde: una lectura de máquinas con su contexto y nunca organizations/select", async () => {
+  const calls: { method: string; path: string; context: string | null }[] = [];
+  const request: typeof fetch = async (input, init) => {
+    const req = new Request(input, init);
+    const path = new URL(req.url).pathname;
+    calls.push({ method: req.method, path, context: req.headers.get("x-danil-session") });
+    if (path === "/v1/identity/sessions") return Response.json({ default_context: "ctx_b", items: [{ contexts: [{ context_id: "ctx_a", org: "org_a" }, { context_id: "ctx_b", org: "org_b" }] }] });
+    if (path === "/v1/identity/sessions/catalog") return Response.json({ items: [{ contexts: [{ context_id: "ctx_a", org: "org_a", workspaces: [{ engine_workspace_id: "w_a" }] }] }] });
+    if (path === "/v1/machines") {
+      const ctx = req.headers.get("x-danil-session") ?? "";
+      const org = ctx === "ctx_a" ? "org_a" : "org_b";
+      return Response.json({ items: [{ machine_id: "mch_staff", organization_id: "org_a", name: "staff", state: "running", connection: "connected" }] }, { headers: { "X-Danil-Session-Applied": ctx, "X-Danil-Session-Applied-Org": org } });
+    }
+    return Response.json({ code: "not_found" }, { status: 404 });
+  };
+  let expired = 0;
+  const plane = edgeControlPlane({ origin: "https://edge.example", timeoutMs: 1000 }, { fetch: request, context: () => "ctx_b", organization: () => "org_b", onUnauthorized: () => expired++ });
+  await plane.sessions();
+  const found = await plane.taskMachine("mch_staff", "w_a");
+  assert.equal(found?.context, "ctx_a");
+  assert.equal(found?.computer.computer_id, "mch_staff");
+  const machineReads = calls.filter((c) => c.path === "/v1/machines");
+  assert.equal(machineReads.length, 1, "una sola lectura de máquinas");
+  assert.equal(machineReads[0].context, "ctx_a", "con el contexto de la organización de la tarea");
+  assert.equal(calls.filter((c) => c.path.includes("organizations/select")).length, 0, "nunca POST /v1/identity/organizations/select");
+  assert.equal(calls.filter((c) => c.method !== "GET").length, 0, "abrir no escribe nada (ni default_context)");
+  assert.equal(expired, 0);
 });

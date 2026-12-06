@@ -12,6 +12,7 @@ import { type Notice, attentionOf, noticer, recentTurns } from "./engine";
 import { cooldown, singleflight } from "./focusGate";
 import { latestFailureSentence } from "./failureNotice";
 import { type AccountFleet, type Host, type Pairing, accountFleet, bridgeHost } from "./hosts";
+import type { TaskMachine } from "./task-machine";
 import { t } from "./i18n";
 import { retryingRead } from "./reload";
 
@@ -31,6 +32,14 @@ type Machines = {
   /** Las máquinas de la persona y, si está emparejado, el Terminus de la red. */
   hosts: Host[];
   hostOf: (id: string) => Host | undefined;
+  /**
+   * La pantalla de una tarea fija su máquina mientras está abierta (devuelve con qué soltarla). Si la máquina no está
+   * en la flota (es de otra organización de la persona), la resuelve bajo demanda con una lectura de su contexto
+   * (`task-machine.ts`); si no es suya, sigue sin máquina. Nunca cambia la organización activa.
+   */
+  holdTask: (id: string, workspace: string) => () => void;
+  /** Las máquinas de tareas que se están resolviendo bajo demanda: la tarea dice «cargando», no «no está». */
+  resolving: ReadonlySet<string>;
   /** Los workspaces de la cuenta (`GET /v1/workspaces`), con sus máquinas apagadas o no; `null` si el plano de control no los dice. */
   /** El catálogo del borde, con el rol de la persona en cada workspace. */
   registry: EdgeWorkspace[] | null;
@@ -101,7 +110,7 @@ const demoHost: Host = {
 
 export function MachinesProvider({ children, active = true }: { children: ReactNode; active?: boolean }) {
   const account = useAccount();
-  if (ALPHA_DEMO) return <Context.Provider value={{ ready: true, contextReady: true, fleet: "ok", hosts: [demoHost], hostOf: id => id === demoHost.id ? demoHost : undefined, registry: null, access: null, preferred: () => demoHost, rememberMachine: () => {}, pairing: null, pair: async () => { throw demoDenied(); }, reloadComputers: async () => {}, retryLicense: () => {}, attention: {}, activity: [], reasonOf: () => undefined, titleOf: () => undefined, rememberTitles: () => {}, subscribe: () => () => {}, tick: 0 }}>{children}</Context.Provider>;
+  if (ALPHA_DEMO) return <Context.Provider value={{ ready: true, contextReady: true, fleet: "ok", hosts: [demoHost], hostOf: id => id === demoHost.id ? demoHost : undefined, holdTask: () => () => {}, resolving: new Set(), registry: null, access: null, preferred: () => demoHost, rememberMachine: () => {}, pairing: null, pair: async () => { throw demoDenied(); }, reloadComputers: async () => {}, retryLicense: () => {}, attention: {}, activity: [], reasonOf: () => undefined, titleOf: () => undefined, rememberTitles: () => {}, subscribe: () => () => {}, tick: 0 }}>{children}</Context.Provider>;
   return <LiveMachinesProvider key={account.session?.user.id ?? "signed-out"} active={active}>{children}</LiveMachinesProvider>;
 }
 
@@ -116,6 +125,8 @@ function LiveMachinesProvider({ children, active }: { children: ReactNode; activ
   const [pairingLoaded, setPairingLoaded] = useState(false);
   const [hosts, setHosts] = useState<Host[]>([]);
   const [tick, setTick] = useState(0);
+  /** Cambia cuando una tarea fija o suelta la máquina de otra organización: la lista de máquinas se rehace. */
+  const [pinned, setPinned] = useState(0);
   const [attention, setAttention] = useState<Record<string, WorkspaceAttention[]>>({});
   const [activity, setActivity] = useState<{ notice: Notice; at: number }[]>([]);
   const [reasons, setReasons] = useState<Record<string, string>>({});
@@ -266,7 +277,9 @@ function LiveMachinesProvider({ children, active }: { children: ReactNode; activ
         },
         // Fijar, archivar o cerrar una sesión no son intenciones del relay: la VM se enciende por aquí.
         wake: plane.wake,
-        beforeReconnect: (computer) => async () => {
+        beforeReconnect: (computer, context) => async () => {
+          // La máquina de una tarea de otra organización no está en esta lista: la decide su ticket (403 la suelta).
+          if (context && context !== (plane.scope ?? undefined)) return true;
           const answer = await listing();
           if (answer.kind === "license" || answer.kind === "no_account") {
             void clearAllSliceStorage();
@@ -279,19 +292,23 @@ function LiveMachinesProvider({ children, active }: { children: ReactNode; activ
         },
         storage,
         storageScope,
+        // La máquina de una tarea de otra organización se soltó (401/403 o su contexto salió): la lista se rehace.
+        onRevoked: () => setPinned((n) => n + 1),
       });
       machinesFleetRef.current = made;
       setMachinesFleet(made);
     });
     // Al irse al fondo se guarda lo último de cada máquina.
     const sub = AppState.addEventListener("change", (state) => state !== "active" && made?.flush());
-    return () => { gone = true; machinesFleetRef.current = null; sub.remove(); made?.close(); };
+    // Un contexto que salió del conjunto de sesiones suelta al momento la máquina que una tarea fijaba con él.
+    const stopSessions = plane.onSessionContexts?.((contexts) => made?.prune(contexts));
+    return () => { gone = true; machinesFleetRef.current = null; sub.remove(); stopSessions?.(); made?.close(); };
   }, [signedIn, plane, account.unauthorized, storageScope]);
 
   // Las computadoras de la cuenta en la flota (altas y bajas en vivo) y el bridge si está emparejado.
   useEffect(() => {
     // En el orden de la web: las administradas primero; la primera encabeza un workspace compartido.
-    const next: Host[] = active && machinesFleet ? machinesFleet.set(computers) : [];
+    const next: Host[] = active && machinesFleet ? machinesFleet.set(computers, plane.scope ?? undefined) : [];
     // Sin la sesión de Danil no se sincroniza: el bridge también la pide, salvo el lab sin cuenta.
     if (active && pairing && (signedIn || BRIDGE_WITHOUT_ACCOUNT)) next.push(bridgeHost(pairing, t("machines.network")));
     setHosts(next);
@@ -332,7 +349,7 @@ function LiveMachinesProvider({ children, active }: { children: ReactNode; activ
       // Las computadoras las cierra la flota cuando dejan la cuenta; el bridge, aquí.
       for (const host of next) if (host.kind === "bridge") host.close();
     };
-  }, [active, machinesFleet, computers, pairing, signedIn, rememberReason]);
+  }, [active, machinesFleet, computers, pairing, signedIn, rememberReason, plane, pinned]);
 
   // Lo que ya estaba detenido al abrir: la campana también dice por qué. Una lectura por tarea.
   useEffect(() => {
@@ -384,6 +401,45 @@ function LiveMachinesProvider({ children, active }: { children: ReactNode; activ
   const titleOf = useCallback((key: string) => titles.current.get(key), []);
   const reasonOf = useCallback((key: string) => reasons[key], [reasons]);
   const hostOf = useCallback((id: string) => hosts.find((h) => h.id === id), [hosts]);
+  const hostsRef = useRef(hosts);
+  hostsRef.current = hosts;
+  const resolving = useRef(new Map<string, Promise<TaskMachine | null>>());
+  const [resolvingIds, setResolvingIds] = useState<ReadonlySet<string>>(new Set());
+  const holdTask = useCallback(
+    (id: string, workspace: string) => {
+      const listed = hostsRef.current.find((h) => h.id === id);
+      if (listed?.hold) return listed.hold();
+      const fleetNow = machinesFleet;
+      if (listed || !fleetNow || !plane.taskMachine || !workspace) return () => {};
+      let held: { machine: string; context: string } | null = null;
+      let gone = false;
+      const key = `${id}\0${workspace}`;
+      // Una sola lectura por máquina y workspace aunque la pantalla se monte dos veces; cada quien fija la suya.
+      let run = resolving.current.get(key);
+      if (!run) {
+        run = plane.taskMachine(id, workspace).catch(() => null);
+        resolving.current.set(key, run);
+        setResolvingIds((old) => new Set([...old, id]));
+        void run.finally(() => {
+          resolving.current.delete(key);
+          setResolvingIds((old) => new Set([...old].filter((other) => other !== id)));
+        });
+      }
+      void run.then((found) => {
+        if (!found || gone) return;
+        fleetNow.pin(found.computer, found.context, found.org);
+        held = { machine: id, context: found.context };
+        setPinned((n) => n + 1);
+      });
+      return () => {
+        gone = true;
+        if (!held) return;
+        fleetNow.unpin(held.machine, held.context);
+        setPinned((n) => n + 1);
+      };
+    },
+    [machinesFleet, plane],
+  );
 
   const retryLicense = useCallback(() => {
     machinesFleet?.retry();
@@ -400,6 +456,8 @@ function LiveMachinesProvider({ children, active }: { children: ReactNode; activ
       fleet: fleetState,
       hosts,
       hostOf,
+      holdTask,
+      resolving: resolvingIds,
       registry,
       access,
       preferred,
@@ -416,7 +474,7 @@ function LiveMachinesProvider({ children, active }: { children: ReactNode; activ
       subscribe,
       tick,
     }),
-    [account.ready, pairingLoaded, signedIn, fleet, machinesFleet, computers, fleetState, retryLicense, hosts, hostOf, registry, access, preferred, rememberMachine, pairing, pair, reloadComputers, attention, activity, reasonOf, titleOf, rememberTitles, subscribe, tick],
+    [account.ready, pairingLoaded, signedIn, fleet, machinesFleet, computers, fleetState, retryLicense, hosts, hostOf, holdTask, resolvingIds, registry, access, preferred, rememberMachine, pairing, pair, reloadComputers, attention, activity, reasonOf, titleOf, rememberTitles, subscribe, tick],
   );
   return <Context.Provider value={value}>{children}</Context.Provider>;
 }

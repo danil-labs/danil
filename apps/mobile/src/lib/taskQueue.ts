@@ -47,6 +47,12 @@ let error: string | null = null;
 const listeners = new Set<(state: QueueState) => void>();
 
 const hosts = new Map<string, Host>();
+/** La máquina de cada acción pendiente queda fijada (`Host.hold`) hasta que se hace: una relectura con otro contexto no la quita. */
+const holds = new Map<string, () => void>();
+function release(key: string) {
+  holds.get(key)?.();
+  holds.delete(key);
+}
 
 function state(): QueueState {
   return { pending: entries.length, error };
@@ -104,6 +110,8 @@ export function enqueue(host: Host, task: Pick<Task, "workspace" | "folder" | "i
   const key = `${host.id}:${task.workspace}:${task.folder}:${task.id}:${action}`;
   if (entries.some((e) => e.id === task.id)) return;
   hosts.set(host.id, host);
+  const hold = host.hold?.();
+  if (hold) holds.set(key, hold);
   entries.push({
     key,
     host: host.id,
@@ -162,6 +170,7 @@ async function kick() {
         continue;
       }
       entries = entries.filter((e) => e.key !== entry.key);
+      release(entry.key);
       notify();
       await save();
     }

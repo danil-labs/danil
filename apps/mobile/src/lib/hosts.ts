@@ -46,6 +46,13 @@ export type Host = {
   readonly managed: boolean;
   /** Los workspaces vinculados a la cuenta en esta máquina; `null` es que no se filtra (el bridge, un plano de control anterior). */
   readonly linked: ReadonlySet<string> | null;
+  /** El contexto (`X-Danil-Session`) con que habla la flota a esta máquina: el de la lista, o el de la tarea que la fijó. */
+  readonly context?: string;
+  /**
+   * Fija la máquina mientras algo la use (la pantalla de una tarea, la cola de envíos): una relectura de la lista
+   * con otro contexto no la quita. Devuelve con qué soltarla. Sin flota (el bridge), nada.
+   */
+  hold?(): () => void;
   /** Lo que su motor anuncia (`status.service_features`); sin el dato, nada. */
   features?(): readonly string[];
   /**
@@ -114,10 +121,10 @@ export const WAKES_FIRST: ReadonlySet<string> = new Set([
  * Pide al plano de control que encienda la computadora: `true` encendida, `false` no se pudo,
  * `not_startable` la nube no la enciende (`409 not_remotely_startable` del borde).
  */
-export type Waker = (computer: string) => Promise<WakeResult>;
+export type Waker = (computer: string, context?: string) => Promise<WakeResult>;
 
 /** El ticket de un solo uso del canal de datos (`POST /v1/machines/{id}/tickets`). */
-export type Admitter = (computer: string) => Promise<Admission>;
+export type Admitter = (computer: string, context?: string) => Promise<Admission>;
 
 /** Con qué abre la flota cada sesión de relay. */
 export type RelayAuth = { endpoint: string } & (
@@ -132,9 +139,14 @@ export type RelayAuth = { endpoint: string } & (
 
 export type AccountFleetConfig = RelayAuth & {
   onUnauthorized?: () => void;
-  /** Antes de reconectar la sesión de `computer`: `false` la deja parada. */
-  beforeReconnect?: (computer: string) => () => Promise<boolean>;
+  /** Antes de reconectar la sesión de `computer` (con el contexto con que habla): `false` la deja parada. */
+  beforeReconnect?: (computer: string, context?: string) => () => Promise<boolean>;
   wake?: Waker;
+  /**
+   * La máquina de una tarea de otra organización se soltó al momento (falla cerrado): 401/403 de su ticket o de su
+   * relay, o su contexto salió del conjunto de sesiones. Las pantallas se rehacen.
+   */
+  onRevoked?: (machine: string) => void;
   /** Donde se guarda la última rebanada de cada máquina (`SliceBook`). */
   storage?: StorageLike | null;
   /** Identificador de cuenta/sesión que acota `storage` para no cruzar lecturas entre personas. */
@@ -143,8 +155,23 @@ export type AccountFleetConfig = RelayAuth & {
 
 /** Lo que la flota sabe de las máquinas de la cuenta, como `Host` para las pantallas. */
 export type AccountFleet = {
-  /** Las máquinas como las dice ahora `/v1/computers`: las nuevas se conectan y las que ya no están se cierran, sin tocar las demás. */
-  set(computers: readonly Computer[]): Host[];
+  /**
+   * Las máquinas como las dice ahora `/v1/computers` con `context` (el de la lista): las nuevas se conectan y las que
+   * ya no están se cierran, sin tocar las demás. Las fijadas por una tarea de otro contexto se conservan y van al final.
+   */
+  set(computers: readonly Computer[], context?: string): Host[];
+  /**
+   * La máquina de una tarea de otra organización, resuelta bajo demanda con una lectura de su contexto: queda fijada
+   * (una vez por cada llamada; `Host.hold` suma más) y se habla con ella con ese contexto.
+   */
+  pin(computer: Computer, context: string, org: string | null): Host;
+  /** Suelta un `pin`. */
+  unpin(machine: string, context: string): void;
+  /**
+   * Los contextos del conjunto de sesiones recién leído: la máquina fijada de un contexto que ya no está se suelta y
+   * se cierra al momento (la persona dejó esa organización).
+   */
+  prune(contexts: Iterable<string>): void;
   /** Observa estados actualizados de `/v1/machines` sin recrear ni desuscribir hosts existentes. */
   observe(computers: readonly Computer[]): void;
   /** Lo que se guardó de cada máquina, al cerrar o al irse la app al fondo. */
@@ -191,17 +218,42 @@ function sliceError(slice: Slice, label: string): HostError {
  */
 export function accountFleet(config: AccountFleetConfig, factory?: SocketFactory): AccountFleet {
   let rows = new Map<string, Computer>();
+  /** El contexto con que la flota habla a cada máquina: el de la lista, o el de la tarea que la fijó (`pin`). */
+  const where = new Map<string, string | undefined>();
+  let listedContext: string | undefined;
   const hosts = new Map<string, Host>();
   const changes = new Map<string, Set<() => void>>();
   const feeds = new Map<string, Set<(events: EngineEvent[], gap: boolean) => void>>();
+  /** Fijada por una tarea con un contexto que no es el de la lista: un 401/403 es de esa membresía, no de la cuenta. */
+  const foreign = (machine: string, context?: string): context is string => !!context && context !== listedContext && fleet.pinned(machine, context);
+  /** Suelta la máquina de otra organización y cierra su enlace al momento (falla cerrado). */
+  const revoke = (machine: string, context: string) => {
+    fleet.closeMember(machine, context);
+    if (where.get(machine) === context) {
+      where.delete(machine);
+      rows.delete(machine);
+      hosts.delete(machine);
+    }
+    config.onRevoked?.(machine);
+  };
+  const membershipLost = (error: unknown) => {
+    const status = (error as { status?: unknown } | null)?.status;
+    return status === 401 || status === 403;
+  };
   const fleet = new Fleet({
     self: null,
     panelIds: false,
     connect: (info) => {
-      const common = { endpoint: config.endpoint, computerId: info.id, onUnauthorized: config.onUnauthorized, beforeReconnect: config.beforeReconnect?.(info.id) };
+      const onUnauthorized = () => (foreign(info.id, info.context) ? setTimeout(() => revoke(info.id, info.context!), 0) : config.onUnauthorized?.());
+      const common = { endpoint: config.endpoint, computerId: info.id, onUnauthorized, beforeReconnect: config.beforeReconnect?.(info.id, info.context) };
       const admit = config.admit;
+      const admission = (id: string) => admit!(id, info.context).catch((error: unknown) => {
+        // Fuera del turno de la sesión: soltarla aquí cerraría el relay que está pidiendo el ticket.
+        if (foreign(info.id, info.context) && membershipLost(error)) setTimeout(() => revoke(info.id, info.context!), 0);
+        throw error;
+      });
       const relay = admit
-        ? new RelaySession({ ...common, getAdmission: () => admit(info.id) }, factory)
+        ? new RelaySession({ ...common, getAdmission: () => admission(info.id) }, factory)
         : new RelaySession({ ...common, getToken: config.getToken }, factory);
       // Hasta que el relay diga su estado, vale el de la fila de la lista de máquinas.
       const state = (): MachineState => (relay.state() === "unknown" ? ((rows.get(info.id)?.state as MachineState | undefined) ?? "unknown") : relay.state());
@@ -212,7 +264,7 @@ export function accountFleet(config: AccountFleetConfig, factory?: SocketFactory
       // Si el canal espejo offline ya está abierto, la intención viaja directo a la cola durable del relay;
       // si no está abierto (p. ej. relay anterior), despierta por el plano de control antes de llamar.
       return { ...link, call: async (...args: Parameters<typeof link.call>) => {
-        if (classOf(args[1]) === "intent" && !relay.connected()) await fleet.wake(info.id);
+        if (classOf(args[1]) === "intent" && !relay.connected()) await fleet.wake(info.id, info.context);
         return link.call(...args);
       } };
     },
@@ -230,7 +282,7 @@ export function accountFleet(config: AccountFleetConfig, factory?: SocketFactory
   const lastPower = new Map<string, Power>();
   const changed = (machine: string) => {
     // Al volver a encenderse puede traer otro motor: lo que se supo de sus comandos se vuelve a saber al llamar.
-    const now = fleet.power(machine);
+    const now = fleet.power(machine, where.get(machine));
     const before = lastPower.get(machine);
     lastPower.set(machine, now);
     if (now === "on" && before !== undefined && before !== "on") support.forget(machine);
@@ -246,13 +298,14 @@ export function accountFleet(config: AccountFleetConfig, factory?: SocketFactory
 
   function hostOf(computer: Computer): Host {
     const id = computer.computer_id;
-    const label = () => fleet.name(id);
-    const power = (): Power => fleet.power(id);
+    const context = where.get(id);
+    const label = () => fleet.name(id, context);
+    const power = (): Power => fleet.power(id, context);
     const canAct = (): ReturnType<Host["canAct"]> => {
       const now = power();
       if (now === "on") return "now";
       if (now === "outdated") return "outdated";
-      return fleet.info(id)?.wakes || now === "starting" ? "wakes" : "asleep";
+      return fleet.info(id, context)?.wakes || now === "starting" ? "wakes" : "asleep";
     };
     const host: Host = {
       id,
@@ -261,12 +314,19 @@ export function accountFleet(config: AccountFleetConfig, factory?: SocketFactory
       },
       kind: "computer",
       get managed() {
-        return fleet.info(id)?.wakes ?? false;
+        return fleet.info(id, context)?.wakes ?? false;
       },
       get linked() {
-        return fleet.info(id)?.linked ?? null;
+        return fleet.info(id, context)?.linked ?? null;
       },
-      features: () => fleet.info(id)?.features ?? [],
+      ...(context ? { context } : {}),
+      hold: () => {
+        const target = { machine: id, ...(context ? { context } : {}) };
+        fleet.pin(target);
+        let released = false;
+        return () => { if (!released) { released = true; fleet.unpin(target); } };
+      },
+      features: () => fleet.info(id, context)?.features ?? [],
       supports: (command) => support.supports(id, command),
       available: (feature) => support.feature(id, feature),
       power,
@@ -275,7 +335,7 @@ export function accountFleet(config: AccountFleetConfig, factory?: SocketFactory
       onEvents: (listener) => listen(feeds, id, listener),
       async call<T>(command: AppCommand, workspace: string | null, args: object = {}) {
         allowed(command);
-        const envelope = { machine: id, workspace, command, args: args as Record<string, unknown> };
+        const envelope = { machine: id, ...(context ? { context } : {}), workspace, command, args: args as Record<string, unknown> };
         if (isRead(command)) {
           // Una lectura es una rebanada: apagada con copia no se pregunta, y sin respuesta se queda la anterior.
           const slice = await fleet.read(envelope).catch((error: unknown) => {
@@ -305,7 +365,7 @@ export function accountFleet(config: AccountFleetConfig, factory?: SocketFactory
         if (power() === "on") return;
         if (canAct() === "outdated") throw new HostError("machine_outdated", label());
         try {
-          await fleet.wake(id);
+          await fleet.wake(id, context);
         } catch (error) {
           throw hostError(error, label());
         }
@@ -319,28 +379,60 @@ export function accountFleet(config: AccountFleetConfig, factory?: SocketFactory
   const observe = (computers: readonly Computer[]) => {
     for (const c of computers) {
       if (rows.has(c.computer_id)) rows.set(c.computer_id, c);
-      fleet.observe(c.computer_id, (c.state as MachineState | undefined) ?? "unknown");
+      fleet.observe(c.computer_id, (c.state as MachineState | undefined) ?? "unknown", where.get(c.computer_id));
     }
   };
+  const infoOf = (c: Computer, context: string | undefined) => ({ id: c.computer_id, name: c.name?.trim() || c.computer_id, wakes: wakes(c), outdated: c.state === "outdated", linked: linkedWorkspaces(c), features: serviceFeatures(c), ...(context ? { context } : {}) });
+  /** Un `Host` por máquina y contexto: si la máquina cambió de contexto, el anterior ya no sirve. */
+  const hostFor = (c: Computer) => {
+    const known = hosts.get(c.computer_id);
+    if (known && known.context === where.get(c.computer_id)) return known;
+    const made = hostOf(c);
+    hosts.set(c.computer_id, made);
+    return made;
+  };
+  /**
+   * Las que no trae la lista de `context` pero una tarea abierta o un envío pendiente fija con otro contexto: se
+   * conservan. Las de este mismo contexto que su lista ya no trae se van (su contexto contestó sin ellas).
+   */
+  const stillPinned = (context: string | undefined, listed: readonly Computer[]) => [...rows.values()].filter((c) => {
+    const at = where.get(c.computer_id);
+    return !listed.some((o) => o.computer_id === c.computer_id) && at !== context && fleet.pinned(c.computer_id, at) && fleet.has(c.computer_id, at);
+  });
 
   return {
-    set(computers) {
+    set(computers, context) {
       const ordered = orderComputers(computers);
-      rows = new Map(ordered.map((c) => [c.computer_id, c]));
+      listedContext = context;
+      const kept = stillPinned(context, ordered);
+      rows = new Map([...kept, ...ordered].map((c) => [c.computer_id, c]));
+      for (const c of ordered) where.set(c.computer_id, context);
       fleet.setMachines(
-        ordered.map((c) => ({ id: c.computer_id, name: c.name?.trim() || c.computer_id, wakes: wakes(c), outdated: c.state === "outdated", linked: linkedWorkspaces(c), features: serviceFeatures(c) })),
+        [...ordered.map((c) => infoOf(c, context)), ...kept.map((c) => infoOf(c, where.get(c.computer_id)))],
+        { answered: [context ?? ""] },
       );
       observe(ordered);
-      for (const id of [...hosts.keys()]) if (!rows.has(id)) hosts.delete(id);
-      return ordered.map((c) => {
-        const known = hosts.get(c.computer_id) ?? hostOf(c);
-        hosts.set(c.computer_id, known);
-        return known;
-      });
+      for (const id of [...hosts.keys()]) if (!rows.has(id)) { hosts.delete(id); where.delete(id); }
+      return [...ordered, ...kept].map(hostFor);
+    },
+    pin(computer, context, org) {
+      const id = computer.computer_id;
+      if (!rows.has(id) || where.get(id) !== context) {
+        where.set(id, context);
+        rows.set(id, computer);
+      }
+      fleet.pin({ machine: id, context, org }, infoOf(computer, context));
+      fleet.observe(id, (computer.state as MachineState | undefined) ?? "unknown", context);
+      return hostFor(computer);
+    },
+    unpin: (machine, context) => fleet.unpin({ machine, context }),
+    prune(contexts) {
+      const valid = new Set(contexts);
+      for (const target of fleet.pinnedTargets()) if (target.context && !valid.has(target.context) && foreign(target.machine, target.context)) revoke(target.machine, target.context);
     },
     observe,
     flush: () => fleet.flush(),
-    license: () => fleet.license(),
+    license: () => fleet.license(listedContext),
     retry: () => fleet.retry(),
     close: () => fleet.close(),
   };
