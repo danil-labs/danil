@@ -1,0 +1,56 @@
+# The requests gate on every pull request into dev: Danil Web loads against the
+# simulated edge with a person in three organizations and must read each edge
+# route once, only for the active organization plus /v1/identity/me
+# (danil-workspace ADR 2026-12-06, one active organization = one session context).
+# See scripts/verify-front/README.md.
+#
+# Safe for forks: `pull_request` (never `pull_request_target`), read-only token,
+# every action pinned to a commit SHA.
+
+name: requests-gate
+
+on:
+  pull_request:
+    branches: [dev]
+
+concurrency:
+  group: requests-gate-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  requests:
+    name: requests gate (web, 3 organizations)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5.0.0
+        with:
+          persist-credentials: false
+
+      - uses: pnpm/action-setup@a7487c7e89a18df4991f7f222e4898a00d66ddda # v4.1.0
+        with:
+          version: 10.15.0
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+
+      - name: Build Danil Web
+        run: pnpm -C apps/desktop web:build
+        env:
+          DANIL_WEB_API_ORIGIN: https://edge.danil.ai
+          TERMINUS_WEB_BASE: /
+
+      - name: Playwright Chromium
+        working-directory: scripts/verify-parity
+        run: npm ci && npx playwright install --with-deps chromium
+
+      # Exit 3 (Playwright missing) also fails here: CI always has it.
+      - name: One read per route, only the active organization
+        run: node scripts/verify-front/requests.mjs
