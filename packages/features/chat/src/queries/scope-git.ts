@@ -10,11 +10,6 @@ export type RepoRemoto = {
 
 export type Area = { key: string; name: string };
 
-export const getRepoBranches = (
-  cloneUrl: string,
-): Promise<{ default: string; branches: string[] }> =>
-  callEngine<{ default: string; branches: string[] }>("repo_branches", { cloneUrl });
-
 export const getGitHostAreas = (id: string): Promise<(Area[])> =>
   callEngine<(Area[])>("git_host_areas", { id });
 

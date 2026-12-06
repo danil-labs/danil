@@ -26,7 +26,6 @@
   "settings.skills.sources_empty": "None of your sources carry skills.",
   "settings.skills.sources_empty_help": "Skills arrive in skill repositories and in the folders you attach as a source.",
   "settings.skills.sources_title": "Skills",
-  "settings.skills.tab_mcp": "MCP",
   "settings.skills.title": "Repositories",
   "settings.skills.turn_off_n": "Turn off {count}",
   "settings.skills.turn_on_n": "Turn on {count}",
