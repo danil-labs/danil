@@ -1,0 +1,26 @@
+// temporal: captura de la carga con el borde simulado (no se commitea)
+import http from "node:http";
+import { createReadStream, existsSync, readdirSync } from "node:fs";
+import { createRequire } from "node:module";
+import { extname, join, relative, sep } from "node:path";
+const ROOT = join(import.meta.dirname, "..", "..");
+const PARITY = join(ROOT, "scripts/verify-parity");
+const DIST = join(ROOT, "apps/desktop/dist-web");
+const { chromium } = createRequire(join(PARITY, "package.json"))("playwright");
+const { handleEdgeRoute } = await import(join(PARITY, "edge-fixtures.mjs"));
+const files = new Map();
+const listar = (dir) => { for (const e of readdirSync(dir, { withFileTypes: true })) { const f = join(dir, e.name); if (e.isDirectory()) listar(f); else files.set(`/${relative(DIST, f).split(sep).join("/")}`, f); } };
+listar(DIST);
+const MIME = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml", ".woff2": "font/woff2" };
+const server = http.createServer((req, res) => { const p = files.get(decodeURIComponent(req.url.split("?")[0])) ?? join(DIST, "index.html"); res.writeHead(200, { "content-type": MIME[extname(p)] ?? "application/octet-stream" }); createReadStream(p).pipe(res); });
+await new Promise((ok) => server.listen(0, "127.0.0.1", ok));
+const local = `http://127.0.0.1:${server.address().port}`;
+const browser = await chromium.launch();
+const page = await (await browser.newContext({ viewport: { width: 1280, height: 800 }, locale: "es-MX", colorScheme: "dark" })).newPage();
+await page.route((url) => url.pathname.startsWith("/v1/") && url.origin !== local, (route) => handleEdgeRoute(route).catch(() => {}));
+await page.routeWebSocket(/.*/, (ws) => ws.close());
+await page.addInitScript(() => localStorage.setItem("danil.web.last-workspace", JSON.stringify({ workspace: "ws_1", org: "org_danil", account: "user_ana_perez" })));
+await page.goto(local + "/");
+await page.waitForTimeout(Number(process.env.SHOT_WAIT ?? 8000));
+await page.screenshot({ path: process.argv[2] ?? "/tmp/opr-shot.png" });
+await browser.close(); server.close();

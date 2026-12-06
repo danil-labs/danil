@@ -20,7 +20,9 @@ function setup() {
   };
   const fleet = new Fleet({ self: null, storage: null, connect: link });
   let sessionStatus: unknown = status;
-  const scope = windowContext({ sessions: { handle: async () => sessionStatus }, groups, fallback: () => "p", active: () => "p",
+  // La organización que se está viendo: solo la suya se pide en cada vuelta (`force` pide todas).
+  let viewing = "p";
+  const scope = windowContext({ sessions: { handle: async () => sessionStatus }, groups, fallback: () => viewing, active: () => viewing,
     factory: (context) => ({ list: async () => replies[context] }) as never, fleet: () => fleet, revision: () => {} });
   /** Lo que hace `update` de `window.tsx` con cada vuelta: la flota toma las filas del inventario. */
   const poll = async (force = false) => {
@@ -30,12 +32,14 @@ function setup() {
     if (inventory.answer.kind === "ok") fleet.setMachines(rows.map(({ machine: m, group }) => ({ id: m.machine_id, name: m.machine_id, wakes: false, context: group.context })));
     return rows.map((r) => `${r.group.context}/${r.machine.machine_id}`);
   };
-  return { replies, poll, fleet, sockets: () => ({ opened, closed }), setStatus: (next: unknown) => { sessionStatus = next; } };
+  return { replies, poll, fleet, sockets: () => ({ opened, closed }), setStatus: (next: unknown) => { sessionStatus = next; }, view: (context: string) => { viewing = context; } };
 }
 
 test("a context whose machine list fails transiently keeps its machines and their sockets", async () => {
-  const { replies, poll, sockets } = setup();
-  assert.deepEqual(await poll(), ["p/m_p", "x/m_x"]);
+  const { replies, poll, sockets, view } = setup();
+  assert.deepEqual(await poll(), ["p/m_p"]);
+  view("x");
+  assert.deepEqual(await poll(), ["p/m_p", "x/m_x"], "opening x reads it; p keeps what it read");
   assert.deepEqual(sockets(), { opened: 2, closed: 0 });
   for (const failure of [{ kind: "error", status: 503 }, { kind: "error", status: 429 }, { kind: "error", status: 408 }, { kind: "error", status: null }] as Reply[]) {
     replies.x = failure;
@@ -45,7 +49,9 @@ test("a context whose machine list fails transiently keeps its machines and thei
 });
 
 test("a context's machines leave when it answers without them, refuses for good or leaves the set", async () => {
-  const { replies, poll, sockets, fleet } = setup();
+  const { replies, poll, sockets, fleet, view } = setup();
+  await poll();
+  view("x");
   await poll();
   replies.x = { kind: "ok", value: [] };
   assert.deepEqual(await poll(), ["p/m_p"], "answered without them");
@@ -72,10 +78,28 @@ test("a context's machines leave when it answers without them, refuses for good 
 });
 
 test("a failed session-status read returns no inventory, and the window (as `update` does) keeps the whole fleet", async () => {
-  const { poll, sockets, setStatus, fleet } = setup();
+  const { poll, sockets, setStatus, fleet, view } = setup();
+  await poll();
+  view("x");
   await poll();
   setStatus(null);
   assert.equal(await poll(), null);
   assert.equal(fleet.machines().length, 2);
   assert.deepEqual(sockets(), { opened: 2, closed: 0 });
+});
+
+test("only the organization being viewed is read; the others keep what was read and are read when opened", async () => {
+  const lists: string[] = [];
+  const status = { state: "connected", sessions: [{ family: "s", sub: "u", email: null, contexts: [{ context_id: "p", org: "org_p", org_name: "P", plan: "pro" }, { context_id: "x", org: "org_x", org_name: "X", plan: "pro" }, { context_id: "y", org: "org_y", org_name: "Y", plan: "team" }] }] };
+  const groups = () => status.sessions.flatMap((f) => f.contexts.map((c) => ({ context: c.context_id, org: c.org, name: c.org_name, plan: c.plan })));
+  let viewing = "x";
+  const fleet = new Fleet({ self: null, storage: null, connect: () => ({ state: () => "online", call: async () => ({ value: null, cached: null }), onState: () => () => {}, onEvents: () => () => {}, subscribe() {}, start() {}, close() {} }) });
+  const scope = windowContext({ sessions: { handle: async () => status }, groups, fallback: () => viewing, active: () => viewing, fleet: () => fleet, revision: () => {},
+    factory: (context) => ({ list: async () => { lists.push(context); return { kind: "ok", value: [machine(`m_${context}`, `org_${context}`)] }; } }) as never });
+  const rows = async () => (await scope.inventory())?.rows.map((r) => `${r.group.context}/${r.machine.machine_id}`);
+  assert.deepEqual(await rows(), ["x/m_x"]);
+  assert.deepEqual(lists, ["x"]);
+  viewing = "y";
+  assert.deepEqual(await rows(), ["x/m_x", "y/m_y"]);
+  assert.deepEqual(lists, ["x", "y"]);
 });

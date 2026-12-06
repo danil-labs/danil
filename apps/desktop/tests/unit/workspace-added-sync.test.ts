@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { type AddedRecord, type AddedScope, createAddedSync, outcomeOf, type PreferencesReply, parsePreferences, seedOf } from '../../../../packages/shell/src/shell/workspace-added-sync.ts';
+import { createDanilQueryClient, queryKeys } from '../../../../packages/platform-client/src/queries.ts';
+import { queriedAddedTransport } from '../../../../packages/shell/src/shell/workspace-added-transport.ts';
+import { type AddedRecord, type AddedScope, type AddedTransport, createAddedSync, outcomeOf, type PreferencesReply, parsePreferences, seedOf } from '../../../../packages/shell/src/shell/workspace-added-sync.ts';
 
 const ID = /^[A-Za-z0-9_-]{1,128}$/;
 
@@ -52,12 +54,13 @@ function service(options: { down?: number | 'network' } = {}) {
 
 type World = { scope: AddedScope | null; available: { id: string }[] | null; shown: Set<string>; hidden: Set<string> };
 
-function device(svc: ReturnType<typeof service>, world: World) {
+function device(svc: ReturnType<typeof service>, world: World, extra: { transport?: AddedTransport; deferred?: () => boolean } = {}) {
   const records = new Map<string, AddedRecord>();
   const retries: (() => void)[] = [];
   const seeded: string[][] = [];
   const sync = createAddedSync({
-    transport: svc.transport,
+    transport: extra.transport ?? svc.transport,
+    ...(extra.deferred ? { deferred: extra.deferred } : {}),
     store: { read: (k) => structuredClone(records.get(k) ?? null), write: (k, r) => void records.set(k, structuredClone(r)) },
     scope: () => world.scope,
     available: () => world.available,
@@ -174,7 +177,7 @@ for (const down of [404, 501, 403, 'network'] as const) {
     d.retries.shift()?.();
     await d.sync.sync();
     assert.deepEqual(svc.rows.get('org_A')?.added, ['labs']);
-    assert.deepEqual(d.records.get('user_1:org_A'), { local: null, pending: [] });
+    assert.deepEqual(d.records.get('user_1:org_A'), { local: null, pending: [], seen: ['labs'] });
     assert.deepEqual(d.seeded, [['labs']]);
   });
 }
@@ -394,11 +397,12 @@ for (const reply of [{ status: 403, body: { code: 'workspace_selection_required'
   });
 }
 
-test('a sync that arrives during another reuses its GET: one read, the new source still applies', async () => {
+test('the read goes through the app cache: overlapping and later syncs reuse one GET until a write', async () => {
   const svc = service();
   svc.rows.set('org_A', { version: 2, added: ['acme'] });
   const w = world({ available: null });
-  const { sync } = device(svc, w);
+  const queries = createDanilQueryClient();
+  const { sync } = device(svc, w, { transport: queriedAddedTransport(svc.transport, queries, () => queryKeys.preferences('user_1', 'org_A')) });
   const first = sync.sync();
   // Llega la fuente mientras la primera vuelta lee: otra vuelta, sin otro GET.
   w.available = [{ id: 'acme' }, { id: 'ops' }];
@@ -406,9 +410,38 @@ test('a sync that arrives during another reuses its GET: one read, the new sourc
   await Promise.all([first, second]);
   assert.deepEqual(svc.calls, ['GET']);
   assert.deepEqual(list(sync.added()), ['acme']);
-  // Una sync posterior, ya fuera de esa vuelta, vuelve a preguntar.
   await sync.sync();
-  assert.deepEqual(svc.calls, ['GET', 'GET']);
+  assert.deepEqual(svc.calls, ['GET']);
+  // Una escritura invalida la lectura: la siguiente vuelta pregunta.
+  sync.add('ops');
+  await sync.sync();
+  assert.equal(svc.calls.filter((c) => c === 'GET').length, 2);
+});
+
+test('an organization that is not being viewed is not read: it paints what the account said here, or all but the hidden', async () => {
+  const svc = service();
+  svc.rows.set('org_A', { version: 2, added: ['acme'] });
+  let away = true;
+  const d = device(svc, world(), { deferred: () => away });
+  await d.sync.sync();
+  assert.deepEqual(svc.calls, []);
+  assert.equal(d.sync.settled(), true);
+  assert.deepEqual(list(d.sync.added()), ['acme', 'labs'], 'without anything seen here: all but the hidden');
+  away = false;
+  await d.sync.sync();
+  assert.deepEqual(svc.calls, ['GET']);
+  assert.deepEqual(list(d.sync.added()), ['acme']);
+  assert.deepEqual(d.records.get('user_1:org_A')?.seen, ['acme']);
+  // De vuelta sin verse: lo último que dijo la cuenta en este equipo, sin leer; un cambio de la persona sí se sube.
+  away = true;
+  const again = device(svc, world(), { deferred: () => away });
+  for (const [k, r] of d.records) again.records.set(k, r);
+  await again.sync.sync();
+  assert.deepEqual(list(again.sync.added()), ['acme']);
+  assert.deepEqual(svc.calls, ['GET']);
+  again.sync.add('labs');
+  await again.sync.sync();
+  assert.ok(svc.calls.includes('PUT labs'), svc.calls.join(' '));
 });
 
 test('a write between overlapping rounds forces the extra round to read again', async () => {

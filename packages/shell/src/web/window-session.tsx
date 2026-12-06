@@ -1,4 +1,4 @@
-import { createRoot, createSignal, Show } from 'solid-js';
+import { createEffect, createRoot, createSignal, getOwner, on, runWithOwner, Show } from 'solid-js';
 import { render } from 'solid-js/web';
 import { webCredentialSource } from '../../../platform-client/src/credentials';
 import { clearCsrfCache } from '../../../platform-client/src/csrf-cache';
@@ -16,6 +16,7 @@ import { parseWorkspaceAddLink } from "../../../session/src/workspace-add-link";
 import { webEdgeWorkspaceAssets } from '../../../session/src/workspace-assets';
 import { webWorkspacePicker } from '../../../session/src/workspace-picker';
 import { webEdgeWorkspaceProjects } from '../../../session/src/workspace-projects';
+import { webWorkspaceDirectory } from '../../../session/src/workspace-directory';
 import { Button } from '../../../ui/src/Button';
 import { aplicarLengua, t } from '../../../ui/src/lib/i18n';
 import { seguirElTema } from '../../../ui/src/lib/theme';
@@ -37,6 +38,8 @@ import { windowActiveContext } from '../../../session/src/window-active-context'
 import { organizationMachine, windowBilling } from '../../../session/src/window-billing';
 import { invalidateWorkspaceLogo } from '../shell/logo-src';
 import { sessionRailState } from '../shell/session-groups';
+import { queryClient } from '../app/query-client';
+import { invalidateAfterWrite, QueryObserver } from '../../../platform-client/src/queries';
 
 declare const __DANIL_WEB_RELAY_ORIGINS__: string[];
 const FIRST_RETRY_MS = 1000;
@@ -50,20 +53,22 @@ const FIRST_MOUNT_ATTEMPTS = 8;
 const FIRST_MOUNT_TRANSIENT = [403, 404, 503];
 
 /**
- * La ventana web con varias sesiones a la vez (plan web varias sesiones, W1–W4 y W6): el conjunto de
- * la cookie da una sesión por (correo, organización) y cada workspace del riel abre con la suya. Abrir
- * un workspace es un cambio en el cliente: no hay `organizations/select` ni `workspaces/select`, y la
- * página no recarga. Un error de un contexto se queda en su grupo; solo la cookie muerta cierra todo.
+ * La ventana web (ADR danil-workspace 2026-12-06, una organización activa = un contexto): el conjunto de la
+ * cookie da una sesión por (correo, organización), pero solo se cargan los datos de la activa (la última activa,
+ * `default_context` del conjunto); de las demás no sale ninguna petición. Abrir un workspace de otra organización
+ * la vuelve la activa (en el cliente y, con `organizations/select`, en el servidor) sin recargar. Un error de un
+ * contexto se queda en su grupo; solo la cookie muerta cierra todo.
  */
 export function startWindow(options: WebSessionDeployment, root: HTMLElement) {
   return createRoot(dispose => {
+    const owner = getOwner();
     aplicarLengua();
     seguirElTema();
     restablecerEscala();
     const lifetime = new AbortController();
     const request: typeof fetch = (input, init = {}) => lifetime.signal.aborted ? Promise.reject(new DOMException('The page was closed', 'AbortError')) : platformFetch(input, { ...init, signal: init.signal ? AbortSignal.any([init.signal, lifetime.signal]) : lifetime.signal });
     // El eco de la organización se comprueba con el conjunto de la cookie (M2 del dictamen de seguridad).
-    const api = platformSession(options, request, context => sessions.scopeOf(context)?.org ?? null);
+    const api = platformSession(options, request, context => sessions.scopeOf(context)?.org ?? null, queryClient);
     const raw = platformTransport(options, request);
     const [caps, setCaps] = createSignal<CapabilitiesSnapshot | null>(null);
     const [error, setError] = createSignal('');
@@ -85,7 +90,6 @@ export function startWindow(options: WebSessionDeployment, root: HTMLElement) {
     /** Con la pestaña oculta no se sondea: la vuelta pendiente sale al volver a verla. */
     let waitingForVisible = false;
     let lastPoll = 0;
-    let lastCapsAt = 0;
     /** El catálogo del riel pedido en `load`: la primera vuelta tras montar lo reutiliza en vez de pedirlo otra vez. */
     let bootRail: Promise<void> | null = null;
     const home = new URL(import.meta.env.BASE_URL, window.location.origin).href;
@@ -100,15 +104,16 @@ export function startWindow(options: WebSessionDeployment, root: HTMLElement) {
     }
     const permits = (name: string) => supports(caps(), name);
     const gone = () => stopped || signedOut() || exit.leaving();
-    const sessions = webSessionCommands(raw, { expired: () => expired() });
+    const sessions = webSessionCommands(raw, { expired: () => expired(), queries: queryClient });
     const active = windowActiveContext(sessions, {
       preferred: () => requestedWorkspaceFromSearch(window.location.search) ?? readLastWorkspace(),
+      linked: () => requestedWorkspaceFromSearch(window.location.search) !== null,
     });
     // Las fuentes que llaman directo a `platformFetch` llevan el mismo contexto que `active.scoped`.
     setEdgeContext(options.origin, () => active.current()?.context ?? null);
     const rail = webRailCatalog(sessions);
     /** La lista de máquinas de cada contexto, compartida por la facturación, la ventana y sus pantallas. */
-    const machines = contextMachinesQuery(context => contextMachines(`${options.origin}/v1`, raw, __DANIL_WEB_RELAY_ORIGINS__, context));
+    const machines = contextMachinesQuery(context => contextMachines(`${options.origin}/v1`, raw, __DANIL_WEB_RELAY_ORIGINS__, context), queryClient);
     /** Un 401 sin contexto propio es la cookie muerta; uno con `X-Danil-Session` es de ese contexto. */
     const guarded = (send: typeof raw.call): typeof raw.call => async (path, init) => {
       try { return await send(path, init); }
@@ -117,12 +122,15 @@ export function startWindow(options: WebSessionDeployment, root: HTMLElement) {
         throw cause;
       }
     };
-    /** Una escritura de identity o workspaces cambia el conjunto, el catálogo o la persona: las lecturas compartidas se olvidan. */
-    const invalidating = (send: typeof raw.mutation): typeof raw.mutation => (path, init) => {
-      if (!mutatesSessionReads(path)) return send(path, init);
-      return send(path, init).finally(sessions.invalidate);
-    };
+    /** Una escritura invalida lo leído de su dominio; una de identity o workspaces, también el conjunto y el catálogo. */
+    const invalidating = (send: typeof raw.mutation): typeof raw.mutation => (path, init) => send(path, init).finally(() => {
+      invalidateAfterWrite(queryClient, path);
+      if (mutatesSessionReads(path)) sessions.invalidate();
+    });
     const plain = { call: guarded(raw.call), mutation: guarded(invalidating(raw.mutation)) };
+    /** Las capacidades del borde en la caché de la app: el arranque y el sondeo las leen por la misma llave. */
+    const capsQuery = { queryKey: ['capabilities'] as const, queryFn: () => readCapabilities(plain), staleTime: CAPS_REFRESH_MS };
+    const readCaps = () => queryClient.fetchQuery(capsQuery);
     const transport = active.scoped(plain);
     function gate() {
       unsubscribePicker?.();
@@ -183,16 +191,50 @@ export function startWindow(options: WebSessionDeployment, root: HTMLElement) {
       lastPoll = Date.now();
       let ready = false;
       try {
-        // Las capacidades ya leídas no se piden en cada vuelta: solo sin ninguna o cada `CAPS_REFRESH_MS`.
-        if (caps() === null || Date.now() - lastCapsAt >= CAPS_REFRESH_MS) {
-          setCaps(await readCapabilities(plain));
-          lastCapsAt = Date.now();
-        }
+        // Las capacidades salen de la caché de la app (`CAPS_REFRESH_MS`); el sondeo las relee.
+        if (caps() === null) setCaps(await readCaps());
         const railRead = bootRail ?? rail.refresh();
         bootRail = null;
         if (!gone()) [ready] = await Promise.all([windowApp?.refresh() ?? false, railRead]);
       } catch (cause) { wait = retryWait(cause, wait); }
-      finally { later(ready ? POLL_MS : wait); }
+      finally {
+        // Asentada la ventana, el sondeo es de las consultas (`startPolling`); hasta entonces, reintentos con espera.
+        if (ready) startPolling();
+        else later(wait);
+      }
+    }
+    /**
+     * El sondeo de la ventana (cada `POLL_MS`): el conjunto de sesiones, el catálogo del riel, las máquinas de la
+     * organización que se está viendo y, cada `CAPS_REFRESH_MS`, las capacidades. Cada uno es un `refetchInterval` sobre
+     * su consulta, con la misma llave y lectura que usa la ventana, y se pausa con la pestaña oculta
+     * (`refetchIntervalInBackground: false`). Una respuesta igual a la anterior (misma referencia por el reparto
+     * estructural de la caché) no dispara nada; solo un cambio relee lo que depende de él.
+     */
+    let stopPolling: (() => void) | null = null;
+    function startPolling() {
+      if (stopPolling || gone()) return;
+      const stops: (() => void)[] = [];
+      const observe = <T,>(options: { queryKey: readonly unknown[]; queryFn: () => Promise<T>; staleTime: number }, every: number, changed: (data: T) => void) => {
+        const observer = new QueryObserver(queryClient, { ...options, refetchInterval: every, refetchIntervalInBackground: false, refetchOnMount: false });
+        let seen = observer.getCurrentResult().data;
+        stops.push(observer.subscribe((result) => {
+          if (result.data === undefined || result.data === seen) return;
+          seen = result.data;
+          changed(result.data);
+        }));
+        return observer;
+      };
+      observe(sessions.pollable.sessions, POLL_MS, () => { void sessions.handle('danil_session_status').then(() => windowApp?.refresh()).catch(() => {}); });
+      observe(sessions.pollable.catalog, POLL_MS, () => { void rail.refresh(); });
+      observe(capsQuery, CAPS_REFRESH_MS, setCaps);
+      const viewed = () => active.current()?.context ?? null;
+      const first = viewed();
+      if (first) {
+        const listing = observe(machines(first).pollable, POLL_MS, () => { void windowApp?.refresh(); });
+        // Abrir otra organización mueve el sondeo de máquinas a la suya.
+        runWithOwner(owner, () => createEffect(on(viewed, (context) => { if (context) listing.setOptions({ ...machines(context).pollable, refetchInterval: POLL_MS, refetchIntervalInBackground: false, refetchOnMount: false }); }, { defer: true })));
+      }
+      stopPolling = () => { for (const stop of stops.splice(0)) stop(); };
     }
     const exit = sessionExit({
       closed: () => stopped || signedOut(), cancel: () => clearTimeout(timer), logout: async () => { await signOutPlatform().catch(() => {}); await api.logout(); }, signedOut: () => { forgetMachineNames(); writeLastLoginOrg(null); expired(); },
@@ -220,7 +262,7 @@ export function startWindow(options: WebSessionDeployment, root: HTMLElement) {
         // riel sale en cuanto llega el estado. Antes de confirmarla no sale nada más (una cookie muerta no paga el
         // catálogo). Ni el catálogo ni `me` bloquean el montaje: `me` llena nombre y correo después (`mount`).
         const statusP = sessions.handle('danil_session_status') as Promise<WebSessionStatus>;
-        const capsP = readCapabilities(plain).then((read) => { lastCapsAt = Date.now(); return read; }).catch(() => caps());
+        const capsP = readCaps().catch(() => caps());
         // La app se evalúa mientras la red contesta; evaluarla no monta nada (`mountApp` lo hace `mountWindow`).
         // Su fallo de trozo lo atiende `mountWindow`, que la vuelve a pedir.
         void import('../app/main').catch(() => {});
@@ -251,6 +293,15 @@ export function startWindow(options: WebSessionDeployment, root: HTMLElement) {
     function mount(profile: PlatformProfile) {
       if (gone()) return;
       mounted = true;
+      // Abrir un workspace de otra organización la deja como la activa en el servidor (identity
+      // `organizations/select` fija `default_context`): la siguiente carga abre esa y solo esa (ADR 2026-12-06).
+      runWithOwner(owner, () => createEffect(on(() => active.current()?.context ?? null, (context, previous) => {
+        const org = active.current()?.org;
+        if (!context || !org || !previous || context === previous || context === sessions.last()?.active_context) return;
+        void raw.mutation('identity/organizations/select', { method: 'POST', headers: { 'Content-Type': 'application/json', 'Idempotency-Key': crypto.randomUUID() }, body: JSON.stringify({ organization_id: org }) })
+          .then(() => queryClient.invalidateQueries({ queryKey: ['identity', 'sessions', 'set'], exact: true, refetchType: 'none' }))
+          .catch(() => {});
+      }, { defer: true })));
       setPreparing(false);
       setIdentified(true);
       const activeOrg = active.current();
@@ -295,12 +346,16 @@ export function startWindow(options: WebSessionDeployment, root: HTMLElement) {
       const current = async () => { const group = active.current(); return group ? { context: group.context, org: group.org, name: group.name, plan: group.plan, role: group.role, personal: group.personal } : null; };
       // Las frases de ajustes y del alta que la app pinta al montar bajan ya, en paralelo con su trozo.
       void Promise.all([import('../../../ui/src/locales/settingsPhrases'), import('../../../ui/src/locales/onboardingPhrases')]).catch(() => {});
+      // El directorio de workspaces de la persona: una lectura con el contexto activo para los logos y los proyectos.
+      const directory = webWorkspaceDirectory(plain, queryClient, { personOf: context => sessions.scopeOf(context)?.sub ?? null, activeContext: () => active.current()?.context ?? null });
       windowApp = mountWindow({ sessions, rail, contextMachines: machines, permits, relayOrigin: __DANIL_WEB_RELAY_ORIGINS__[0], origin: options.origin, transport, assets: webEdgeWorkspaceAssets(plain, () => active.current()?.context ?? null, {
+        directory, viewing: () => active.current()?.context ?? null,
         accountOf: (ctx, ws) => rail.accountOf(ctx, ws),
         catalogWorkspaces: (ctx) => rail.workspaces(ctx),
         waitCatalog: () => (rail.settled() ? Promise.resolve() : rail.refresh()),
         onMutated: ({ context, workspace }) => invalidateWorkspaceLogo({ context, workspace }),
       }), projects: webEdgeWorkspaceProjects(plain, () => active.current()?.context ?? null, {
+        directory, queries: queryClient,
         accountOf: (ctx, ws) => rail.accountOf(ctx, ws),
         waitCatalog: () => (rail.settled() ? Promise.resolve() : rail.refresh()),
       }), credentials: webCredentialSource(options.origin, transport),
@@ -332,7 +387,7 @@ export function startWindow(options: WebSessionDeployment, root: HTMLElement) {
       void refresh();
     }
     const expiredGroup = () => sessionRailState()?.groups()?.find(g => g.empty_reason === 'session_expired') ?? null;
-    function stopServices() { unsubscribePicker?.(); unsubscribePicker = undefined; clearTimeout(timer); waitingForVisible = false; document.removeEventListener('visibilitychange', onVisibility); lifetime.abort(); }
+    function stopServices() { stopPolling?.(); stopPolling = null; unsubscribePicker?.(); unsubscribePicker = undefined; clearTimeout(timer); waitingForVisible = false; document.removeEventListener('visibilitychange', onVisibility); lifetime.abort(); }
     const close = () => { window.removeEventListener('pagehide', onPageHide); stopped = true; stopServices(); setEdgeContext(null); windowApp?.close(); disposeGate?.(); dispose(); };
     // Al bfcache (`persisted`) la página vuelve tal cual: `window.tsx` solo suelta y reabre sus sockets.
     const onPageHide = (event: PageTransitionEvent) => { if (!event.persisted) close(); };

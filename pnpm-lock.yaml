@@ -484,6 +484,9 @@ importers:
 
   packages/platform-client:
     dependencies:
+      '@tanstack/solid-query':
+        specifier: ^5.108.5
+        version: 5.108.5(solid-js@1.9.17)
       zod:
         specifier: ^4.6.5
         version: 4.6.5
@@ -497,6 +500,9 @@ importers:
 
   packages/session:
     dependencies:
+      '@tanstack/solid-query':
+        specifier: ^5.108.5
+        version: 5.108.5(solid-js@1.9.17)
       '@tauri-apps/api':
         specifier: ^2.12.4
         version: 2.12.4
@@ -516,6 +522,9 @@ importers:
 
   packages/shell:
     dependencies:
+      '@tanstack/solid-query':
+        specifier: ^5.108.5
+        version: 5.108.5(solid-js@1.9.17)
       '@tauri-apps/api':
         specifier: ^2.12.4
         version: 2.12.4
@@ -1980,6 +1989,14 @@ packages:
     resolution: {integrity: sha512-yYU8cogLeSh/ms2jh8Fj7jaba/EWa7Ja6GoUqYZaraEuCI5YS6ms6ObZgjjedm+jm6XZjdNRWBpPP6Z86oOxcw==}
     peerDependencies:
       vite: ^5.2.0 || ^6 || ^7 || ^8
+
+  '@tanstack/query-core@5.108.5':
+    resolution: {integrity: sha512-jdRxvdXnM+BnmwRtKUjeSeML/Tqi/Nwe4tzMe9OtnQAZNGDe3fi2W2OeC3Tj1v77o5BtOEJQgjMKXVz+OOxKFQ==}
+
+  '@tanstack/solid-query@5.108.5':
+    resolution: {integrity: sha512-JQjE8RJf8HNNLipxMLjjaD2JZstqGz5dj8Bv7nFsdidhOz7xz+ZfvCw0dU/g/HpZvHSZldQiuBGkzivEnH4ylQ==}
+    peerDependencies:
+      solid-js: ^1.6.0
 
   '@tanstack/solid-virtual@3.13.51':
     resolution: {integrity: sha512-4CjOBFOj60XQ3FLGIgFQOzh0c5CwhkZYh/Yfk5N2zEJ1tGPtahj/DxVxSal0b83fTUg0jSKXOEbINhuJJY7Ofw==}
@@ -5675,6 +5692,13 @@ snapshots:
       '@tailwindcss/oxide': 4.3.3
       tailwindcss: 4.3.3
       vite: 6.4.4(@types/node@26.4.0)(jiti@2.7.0)(lightningcss@1.32.0)
+
+  '@tanstack/query-core@5.108.5': {}
+
+  '@tanstack/solid-query@5.108.5(solid-js@1.9.17)':
+    dependencies:
+      '@tanstack/query-core': 5.108.5
+      solid-js: 1.9.17
 
   '@tanstack/solid-virtual@3.13.51(solid-js@1.9.17)':
     dependencies:

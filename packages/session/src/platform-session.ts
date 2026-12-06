@@ -1,6 +1,7 @@
 import { edgeIdentity, edgeTransport } from "../../platform-client/src/edge.ts";
 import { z } from "zod";
-import { availableDanilCredits, scopedCreditsRead } from "../../platform-client/src/treasury.ts";
+import { availableDanilCredits, creditsBalanceReads } from "../../platform-client/src/treasury.ts";
+import { createDanilQueryClient, type QueryClient } from "../../platform-client/src/queries.ts";
 import { shareCreditsBalance } from "../../platform-client/src/organization-access.ts";
 import { webGroupAccount } from "./group-account.ts";
 import { webRedeemPromo } from "./group-promo.ts";
@@ -15,11 +16,11 @@ export { EdgeError as PlatformSessionError } from "../../platform-client/src/edg
 export type { PlatformWorkspace } from "./platform-workspaces.ts";
 export const platformTransport = edgeTransport;
 
-export function platformSession(options: { origin: string; timeoutMs: number }, request: typeof fetch = platformFetch, orgOf?: (context: string) => string | null) {
+export function platformSession(options: { origin: string; timeoutMs: number }, request: typeof fetch = platformFetch, orgOf?: (context: string) => string | null, queries: QueryClient = createDanilQueryClient()) {
   const transport = platformTransport(options, request);
   const { call } = transport;
   const identity = edgeIdentity(transport, options.origin);
-  const credits = scopedCreditsRead(transport, Date.now, orgOf);
+  const credits = creditsBalanceReads(transport, queries, orgOf);
   // El aviso del plan (`readCreditsSplit`) lee el saldo por esta misma lectura: una por contexto en la ventana.
   shareCreditsBalance((context) => credits.read(context));
   return {
