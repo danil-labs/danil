@@ -3,17 +3,23 @@
  * Solid de la ventana (`agent-packages-store.ts`) y la pantalla de React del teléfono. Un 404 o
  * 501 de lectura se reintenta solo con espera creciente (regla 10); la siembra, hasta
  * `SEED_ATTEMPTS` veces con la misma `Idempotency-Key`, y después pide un reintento manual.
+ *
+ * Con una lectura buena guardada (`agent-packages-cache.ts`) la vista sale de ella al instante y la
+ * relectura espera a que la ventana repose (`idle`): una sola petición (`agents/files`) si el `commit`
+ * no cambió, y solo los archivos cuyo `oid` cambió si sí.
  */
 import { installedAgents, type PackageRow } from "../model/agent-packages.ts";
 import {
   installAgentPackage,
+  loadAgentCatalog,
   loadAgentDescriptions,
-  loadAgentIcons,
-  loadAgentPackages,
+  snapshotView,
+  type CatalogSnapshot,
   type InstallOutcome,
   type PackagesScope,
   type PackagesView,
 } from "./agent-packages.ts";
+import { storageCatalogCache, type CatalogCache } from "./agent-packages-cache.ts";
 
 export const FIRST_RETRY_MS = 5_000;
 export const MAX_RETRY_MS = 60_000;
@@ -54,6 +60,10 @@ export type ControllerDeps = {
   schedule?: (run: () => void, ms: number) => Timer;
   /** La pestaña no se ve: no se sondea. Por omisión, `document.visibilityState`. */
   hidden?: () => boolean;
+  /** La última lectura buena por (contexto, workspace). Por omisión, `localStorage` si lo hay. */
+  cache?: CatalogCache;
+  /** Cuándo releer lo que ya se pintó de `cache`: por omisión, en reposo tras el primer pintado. */
+  idle?: (run: () => void) => Timer;
 };
 
 const EMPTY: AgentPackagesSnapshot = { view: null, role: null, installing: false, notice: null, noticeCode: null, descriptions: {} };
@@ -61,6 +71,18 @@ const scopeKey = (scope: PackagesScope | null) => (scope ? `${scope.context}\u00
 const defaultSchedule = (run: () => void, ms: number): Timer => {
   const id = setTimeout(run, ms);
   return { cancel: () => clearTimeout(id) };
+};
+/** Sin `requestIdleCallback` (WKWebView, jsdom), lo que tarda en pintarse un primer cuadro y un poco más. */
+const IDLE_TIMEOUT_MS = 2_000;
+const NO_IDLE_FALLBACK_MS = 300;
+const defaultIdle = (run: () => void): Timer => {
+  type Idle = { requestIdleCallback?: (cb: () => void, o: { timeout: number }) => number; cancelIdleCallback?: (id: number) => void };
+  const g = globalThis as Idle;
+  if (g.requestIdleCallback) {
+    const id = g.requestIdleCallback(run, { timeout: IDLE_TIMEOUT_MS });
+    return { cancel: () => g.cancelIdleCallback?.(id) };
+  }
+  return defaultSchedule(run, NO_IDLE_FALLBACK_MS);
 };
 /** Aleatoria y no predecible: `randomUUID` o, sin él, 16 bytes de `getRandomValues`. */
 const defaultKey = () => {
@@ -73,6 +95,10 @@ export function agentPackagesController(deps: ControllerDeps = {}) {
   const schedule = deps.schedule ?? defaultSchedule;
   const newKey = deps.newKey ?? defaultKey;
   const hidden = deps.hidden ?? (() => typeof document !== "undefined" && document.visibilityState === "hidden");
+  const cache = deps.cache ?? storageCatalogCache();
+  const idle = deps.idle ?? defaultIdle;
+  /** La última lectura buena del `scope` actual (de `cache` o de esta sesión). */
+  let known: CatalogSnapshot | null = null;
   let scope: PackagesScope | null = null;
   let snapshot = EMPTY;
   let generation = 0;
@@ -95,10 +121,6 @@ export function agentPackagesController(deps: ControllerDeps = {}) {
   };
 
   let loading = false;
-  /** Los íconos ya leídos se quedan en la lista nueva mientras se releen: la cara no parpadea al respaldo. */
-  let icons: Record<string, string | null> = {};
-  const withIcons = (view: PackagesView): PackagesView =>
-    view.kind === "ready" ? { ...view, agents: view.agents.map((agent) => ({ ...agent, icon: icons[agent.name] ?? null })) } : view;
   async function load(current: number) {
     const selected = scope;
     if (!selected) return;
@@ -107,15 +129,20 @@ export function agentPackagesController(deps: ControllerDeps = {}) {
     loading = true;
     parked = false;
     try {
-      const next = await loadAgentPackages(selected).catch((): PackagesView => ({ kind: "not_yet" }));
+      // El manifiesto y los `agent.json` van en paralelo: la lista sale con sus caras declaradas, sin pasar
+      // antes por el respaldo de planetas. Solo un `agent.json` que se reintenta la publica antes (`early`).
+      const read = await loadAgentCatalog(selected, known, (early) => {
+        if (current === generation) set({ view: early });
+      }).catch(() => ({ view: { kind: "not_yet" } as PackagesView, snapshot: null, unchanged: false }));
       if (current !== generation) return;
+      const next = read.view;
       if (next.kind === "ready") {
-        // Espera los `agent.json` antes de publicar la lista: así las caras declaradas salen
-        // desde el primer pintado sin pasar antes por el respaldo de planetas.
-        const read = await loadAgentIcons(selected, next).catch(() => null);
-        if (current !== generation) return;
-        if (read) icons = read;
-        set({ view: withIcons(next) });
+        if (read.snapshot && !read.unchanged) {
+          known = read.snapshot;
+          cache.write(scopeKey(selected) as string, read.snapshot);
+        }
+        // El mismo `commit` que ya se pintó: la vista no cambia y nadie recalcula.
+        if (!read.unchanged || snapshot.view?.kind !== "ready") set({ view: next });
         loadDelay = FIRST_RETRY_MS;
         loadTries = 0;
         return;
@@ -192,10 +219,20 @@ export function agentPackagesController(deps: ControllerDeps = {}) {
       loadDelay = FIRST_RETRY_MS;
       loadTries = 0;
       parked = false;
-      icons = {};
-      snapshot = { ...EMPTY, role: next ? next.role : null };
+      known = next ? cache.read(scopeKey(next) as string) : null;
+      snapshot = { ...EMPTY, role: next ? next.role : null, view: known ? snapshotView(known) : null };
       set({});
-      if (next) void load(generation);
+      if (!next) return;
+      if (!known) {
+        void load(generation);
+        return;
+      }
+      // Ya pintado de la última lectura buena: la relectura no compite con el arranque.
+      const current = generation;
+      loadTimer = idle(() => {
+        loadTimer = null;
+        if (current === generation && !loading) void load(current);
+      });
     },
     /** Vuelve a leer el árbol (otra pantalla cambió el workspace); no durante una instalación. */
     reload() {

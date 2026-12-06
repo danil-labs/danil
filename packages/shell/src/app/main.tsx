@@ -17,6 +17,7 @@ import { aplicarVeloDePestanas } from "../../../ui/src/lib/chat-background-store
 import { aplicarLengua, refreshLanguage, lenguasDisponibles, semillaDelAlta } from "../../../ui/src/lib/i18n";
 import { cargarPaquetes } from "../../../session/src/packs";
 import { mountAfterLanguagePacks } from "../../../ui/src/locales/startup";
+import { afterIdle } from "../../../ui/src/lib/idle";
 import { capabilities, setCapabilities } from "../../../host/src/platform";
 import { askGuestChannels } from "../../../features/machines/src/queries/guestChannels";
 import "../../../ui/src/lib/sharedClock";
@@ -140,12 +141,14 @@ export function mountApp(): Promise<void> {
 
   /**
    * Las lenguas instaladas en el app data no viajan en el binario, y leerlas es un `invoke`
-   * asíncrono. Se espera solo si la lengua que toca no está registrada; si no, se monta ya y los
-   * paquetes entran por detrás. `refreshLanguage` vuelve a resolver con el paquete ya dentro.
+   * asíncrono (en la web, por el relay). Se espera solo si la lengua que toca no está registrada; si
+   * no, se monta ya y los paquetes se piden con la ventana montada y en reposo: no compiten con el
+   * arranque. `refreshLanguage` vuelve a resolver con el paquete ya dentro.
    */
-  const lenguasDeDisco = cargarPaquetes().then(refreshLanguage);
-  if (laQueTocaYaEstaDentro()) void montar();
-  else void mountAfterLanguagePacks(lenguasDeDisco, () => void montar());
+  if (laQueTocaYaEstaDentro()) {
+    void montar();
+    void whenMounted.then(() => afterIdle()).then(() => (stopped ? undefined : cargarPaquetes().then(refreshLanguage)));
+  } else void mountAfterLanguagePacks(cargarPaquetes().then(refreshLanguage), () => void montar());
 
   // Las otras computadoras de la cuenta de Danil, en un trozo aparte: sin sesión no instala nada.
   // La web trae su propio transporte (`web/main.tsx`).

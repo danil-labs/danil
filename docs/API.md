@@ -109,6 +109,12 @@ framework `packages/features/settings/src/agent-packages.ts`):
   si el paquete se detecta (incluida una respuesta perdida de nuestra siembra) queda instalado, y solo si no,
   `manifest_broken` («faltan sus archivos, pide a soporte que lo repare»);
 - las descripciones de `agent.md` se leen al abrir «Ver detalle», no al abrir la pestaña.
+- el manifiesto y el `agent.json` de cada agente (su ícono) se leen en paralelo tras `agents/files`
+  (`loadAgentCatalog`); un `agent.json` que falla de paso se reintenta sin retener la lista;
+- la última lectura buena se guarda por (contexto, workspace) en `localStorage`
+  (`queries/agent-packages-cache.ts`, clave `danil.agents.catalog.v1:<contexto>:<workspace>`): al volver, la vista
+  sale de ella sin esperar al borde y la relectura va en reposo (`requestIdleCallback`); con el mismo `commit` es
+  una sola petición (`agents/files`) y con otro solo se piden los archivos cuyo `oid` cambió.
 
 **Niveles de agentes y alcance por contexto** (Alejandro, 2026-11-30; `terminus-workspace`
 `docs/decisions/2026-11-30-agent-levels-precedence.md`): `repo`, `project` y `workspace` son el mismo tipo de agente.
