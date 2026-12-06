@@ -15,7 +15,7 @@
  */
 import { QueryClient, type QueryKey } from "@tanstack/solid-query";
 
-export { QueryClient } from "@tanstack/solid-query";
+export { QueryClient, type QueryKey } from "@tanstack/solid-query";
 
 /** Cuánto vale una lectura buena de cada recurso antes de volver a la red. */
 export const STALE_MS = {
