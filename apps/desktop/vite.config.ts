@@ -8,6 +8,9 @@ import tailwindcss from "@tailwindcss/vite";
 import { webConnectSources, webRelayOrigins, webSessionDeployment } from "../../packages/session/src/session-config";
 import { WEB_BUILD_META } from "../../packages/session/src/build-id";
 import { webBuildId } from "./scripts/web-build-id.mjs";
+import { BILLING_LOGIN_KEY } from "../../packages/platform-client/src/billing-route";
+import { MOBILE_WEB_DIR, PHONE_QUERY, WEB_LAYOUT_KEY } from "../../packages/ui/src/lib/webLayout";
+import { PREVIEW_AUTH_RETURN_KEY } from "./src/web/preview-auth";
 
 const fonts = resolve(fileURLToPath(
   new URL("./node_modules/@excalidraw/excalidraw/dist/prod/fonts/", import.meta.url),
@@ -90,6 +93,65 @@ function localePreload(bundle: Record<string, { type: string; name?: string; fil
     + `a.rel="modulepreload";a.crossOrigin="";a.href=l[i];document.head.appendChild(a);}}catch(e){}})();</script>`;
 }
 
+type OutChunk = { type: "chunk"; fileName: string; imports: string[]; viteMetadata?: { importedCss: Set<string> } };
+type OutBundle = Record<string, { type: string; fileName: string } | OutChunk>;
+
+/** El trozo y todo lo que importa estático (los `.js`), y las hojas que trae esa clausura. */
+function staticClosure(bundle: OutBundle, from: readonly string[]): { js: string[]; css: string[] } {
+  const js: string[] = [];
+  const css = new Set<string>();
+  const stack = [...from];
+  while (stack.length) {
+    const file = stack.shift() as string;
+    const chunk = bundle[file];
+    if (js.includes(file) || chunk?.type !== "chunk") continue;
+    js.push(file);
+    const out = chunk as OutChunk;
+    for (const sheet of out.viteMetadata?.importedCss ?? []) css.add(sheet);
+    stack.push(...out.imports);
+  }
+  return { js, css: [...css] };
+}
+
+const preloadTag = (base: string, file: string) => file.endsWith(".css")
+  ? `<link rel="preload" as="style" crossorigin href="${base}${file}">`
+  : `<link rel="modulepreload" crossorigin href="${base}${file}">`;
+
+/**
+ * La cadena del arranque, toda pedida desde el `<head>` (sin esto el navegador la descubre por saltos:
+ * `bootstrap` → `web/main` → `window-session` → `app/main`):
+ *
+ * - `web/main` y lo que importa estático, para toda ruta: `<link rel="modulepreload">` de verdad.
+ * - `window-session` y `app/main` (que la sesión importa en paralelo con su comprobación), con sus imports
+ *   estáticos y sus hojas, solo en la ruta de escritorio: un script en línea repite las salidas de
+ *   `src/web/main.tsx` (teléfono, facturación, vista previa y retorno de OAuth) y, si no aplica ninguna,
+ *   agrega los mismos `<link>`. Si se equivoca, solo cuesta bytes o una vuelta de red, nunca otra ruta.
+ *
+ * Las hojas van como `preload as=style` (con `crossorigin`, igual que el `<link>` que agrega Vite al
+ * importarlas): llegan antes sin aplicarse, y el marco del primer pintado no cambia.
+ */
+function bootPreload(bundle: OutBundle, base: string, files: { webMain: string; session: string; app: string }, phone: boolean): string {
+  const always = staticClosure(bundle, [files.webMain]);
+  const desk = staticClosure(bundle, [files.session, files.app]);
+  const entry = Object.values(bundle).find(c => c.type === "chunk" && (c as { isEntry?: boolean }).isEntry)?.fileName;
+  const now = [...always.js, ...always.css].filter(file => file !== entry);
+  const later = [...desk.js, ...desk.css].filter(file => !now.includes(file) && file !== entry).map(file => `${base}${file}`);
+  const route = [
+    `var b=${JSON.stringify(base)},p=location.pathname,c=p.replace(/\\/+$/,""),q=new URLSearchParams(location.search),s=sessionStorage;`,
+    // `billingEntry`, `previewAuthEntry` e `isOAuthReturnPath`.
+    `if(p===b+"billing"||p===b+"billing/"||/\\/(preview-auth|oauth\\/return)$/.test(c))return;`,
+    `if(s.getItem(${JSON.stringify(PREVIEW_AUTH_RETURN_KEY)})||(p===b&&(s.getItem(${JSON.stringify(BILLING_LOGIN_KEY)})||/^bchk_/.test(q.get("checkout")||"")||/^(plan|business|fiscal)$/.test(q.get("settings")||""))))return;`,
+    // `phoneRoute` (solo si la build trae el teléfono).
+    phone
+      ? `if(p.indexOf(b+${JSON.stringify(`${MOBILE_WEB_DIR}/`)})===0)return;var l=localStorage.getItem(${JSON.stringify(WEB_LAYOUT_KEY)});if(l==="mobile"||(l!=="desktop"&&matchMedia(${JSON.stringify(PHONE_QUERY)}).matches))return;`
+      : "",
+  ].join("");
+  const script = `<script data-boot-preload>(function(){try{${route}var f=${JSON.stringify(later)};`
+    + `for(var i=0;i<f.length;i++){var a=document.createElement("link"),css=/\\.css$/.test(f[i]);`
+    + `a.rel=css?"preload":"modulepreload";if(css)a.setAttribute("as","style");a.crossOrigin="";a.href=f[i];document.head.appendChild(a);}}catch(e){}})();</script>`;
+  return [...now.map(file => preloadTag(base, file)), script].join("\n");
+}
+
 // The same hash the engine announces (`engine-client` `contract()`): a computer with another one needs an update.
 const CONTRACT = JSON.stringify(
   createHash("sha256").update(readFileSync(fileURLToPath(new URL("./src-tauri/crates/engine-protocol/commands.json", import.meta.url)))).digest("hex"),
@@ -150,14 +212,17 @@ function webBuild(serve: boolean): UserConfig {
       }
       const html = bundle["web.html"];
       if (html?.type === "asset" && typeof html.source === "string") {
-        const entry = normalizePath(fileURLToPath(new URL("../../packages/shell/src/app/main.tsx", import.meta.url)));
-        const app = Object.values(bundle).find(chunk => chunk.type === "chunk" && Object.hasOwn(chunk.modules, entry));
-        if (!app || app.type !== "chunk") this.error("No se encontró la entrada de la ventana para precargarla");
-        // La ruta de escritorio activa la descarga de la entrada y de todo lo que importa estático:
-        // sin sus imports, el navegador los descubre al evaluar `app/main`, en otra vuelta de red.
-        // El teléfono, la facturación y el retorno de OAuth no la activan.
-        const preload = [app.fileName, ...app.imports];
-        const links = preload.map(file => `<link data-app-preload crossorigin href="${base}${file}">`).join("\n");
+        const chunkOf = (path: string, what: string) => {
+          const id = normalizePath(fileURLToPath(new URL(path, import.meta.url)));
+          const found = Object.values(bundle).find(chunk => chunk.type === "chunk" && Object.hasOwn(chunk.modules, id));
+          if (!found) this.error(`No se encontró el trozo de ${what} para precargarlo`);
+          return found.fileName;
+        };
+        const links = bootPreload(bundle as OutBundle, base, {
+          webMain: chunkOf("./src/web/main.tsx", "web/main"),
+          session: chunkOf("../../packages/shell/src/web/window-session.tsx", "window-session"),
+          app: chunkOf("../../packages/shell/src/app/main.tsx", "la entrada de la ventana"),
+        }, env.DANIL_WEB_PHONE === "1");
         const locale = localePreload(bundle, base);
         if (!locale) this.error("No se encontraron los trozos locale-es y locale-app-es para precargar la lengua");
         html.source = html.source.replace("</head>", `${locale}\n${links}\n</head>`);
