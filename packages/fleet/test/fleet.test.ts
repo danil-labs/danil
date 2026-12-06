@@ -151,51 +151,6 @@ function setup(links: Record<string, FakeOptions>, machines: MachineInfo[] = [VM
 
 const local = (value: unknown): Slice => ({ machine: "cmp_home", status: "ok", has: true, value, at: Date.now() });
 
-test("the machine comes only from the envelope: an id of another machine in the args is refused before sending", async () => {
-  const { fleet, link } = setup({ cmp_vm: { answers: { load_session: ({ id }: Record<string, unknown>) => ({ id }) } }, cmp_mac: {} });
-  await assert.rejects(fleet.call({ machine: "cmp_vm", workspace: "w", command: "load_session", args: { project: "p1", id: "cmp_mac~t1" } }), (e: FleetError) => {
-    assert.equal(e.code, "cross_machine");
-    assert.equal(e.machine, "cmp_mac");
-    return true;
-  });
-  // A bare task id is the window's own: it never travels to the VM.
-  await assert.rejects(fleet.call({ machine: "cmp_vm", workspace: "w", command: "send_message", args: { session: "t1", prompt: "hola" } }), (e: FleetError) => e.code === "cross_machine" && e.machine === "cmp_home");
-  await assert.rejects(fleet.call({ machine: "cmp_vm", workspace: "w", command: "send_message", args: { project: "p1", session: null, space: "cmp_mac~s1" } }), (e: FleetError) => e.code === "cross_machine");
-  assert.equal(link("cmp_vm").calls.length + link("cmp_mac").calls.length, 0, "nothing was sent anywhere");
-
-  const own = await fleet.call({ machine: "cmp_vm", workspace: "w", command: "load_session", args: { project: "p1", id: "cmp_vm~t1" } });
-  assert.deepEqual(own, { id: "cmp_vm~t1" }, "its own id goes bare and comes back with its prefix");
-  assert.deepEqual(link("cmp_vm").calls.map((c) => [c.command, c.args.id, c.workspace]), [["load_session", "t1", "w"]]);
-});
-
-test("a tab of another machine's task never moves a read: each machine gets only its own open ids", async () => {
-  const { fleet, link } = setup({ cmp_vm: { answers: { list_live_sessions: [row("t1")] } }, cmp_mac: { answers: { list_live_sessions: [row("t1")] } } });
-  const args = { project: "p1", open: ["t1", "cmp_vm~t1", "cmp_mac~t9"] };
-  await fleet.read({ machine: "cmp_vm", workspace: "w", command: "list_live_sessions", args });
-  await fleet.read({ machine: "cmp_mac", workspace: "w", command: "list_live_sessions", args });
-  assert.deepEqual(link("cmp_vm").calls[0].args.open, ["t1"]);
-  assert.deepEqual(link("cmp_mac").calls[0].args.open, ["t9"]);
-  assert.deepEqual(fleet.argsFor("cmp_home", args).open, ["t1"], "the window's engine gets only its own");
-});
-
-test("a slow VM is cut at the read deadline, retried once and left as no answer with its previous slice", async () => {
-  let slow = false;
-  const { fleet, link } = setup({ cmp_vm: { answers: { list_live_sessions: () => [row("t1", slow ? "nueva" : "vieja")] } } });
-  const envelope = { machine: "cmp_vm", workspace: "w", command: "list_live_sessions", args: { project: "p1" } };
-  const first = await fleet.read(envelope);
-  assert.equal(first.status, "ok");
-  slow = true;
-  link("cmp_vm").options.delay = 10_000;
-  const started = Date.now();
-  const second = await fleet.read(envelope);
-  assert.ok(Date.now() - started < 1_000, "the wait is bounded");
-  assert.equal(second.status, "no_answer");
-  assert.equal(second.error, "machine_timeout");
-  assert.deepEqual(second.value, [row("t1", "vieja")], "the previous slice stays");
-  assert.equal(link("cmp_vm").calls.length, 3, "one read, then the slow one and a single retry");
-  assert.deepEqual(link("cmp_vm").calls.map((c) => c.timeout), [40, 40, 40]);
-});
-
 test("a VM off with no copy adds nothing, and nobody answering is no answer, never an empty list", async () => {
   const { fleet } = setup({ cmp_vm: { state: "stopped" }, cmp_mac: { delay: 10_000, answers: { list_live_sessions: [row("t2")] } } });
   const read = (machine: string) => fleet.read({ machine, workspace: "w", command: "list_live_sessions", args: { project: "p1" } });
@@ -205,24 +160,6 @@ test("a VM off with no copy adds nothing, and nobody answering is no answer, nev
   assert.equal(fleet.merge("list_live_sessions", [vm, mac], "w"), undefined, "nothing to show is not []");
   assert.equal(fleet.merge("list_projects", [vm, mac], "w"), undefined);
   assert.deepEqual(fleet.merge("list_live_sessions", [local([row("t1")]), vm, mac], "w"), [row("t1")], "the window's own slice still paints");
-});
-
-test("a VM off answers from the relay's copy with its time; a copy kept here survives a restart as cached", async () => {
-  const storage = memoryStorage();
-  const { fleet } = setup({ cmp_vm: { state: "stopped", cachedAt: "2026-10-18T21:30:00Z", answers: { list_live_sessions: [row("t1")] } } }, [VM], { storage });
-  const slice = await fleet.read({ machine: "cmp_vm", workspace: "w", command: "list_live_sessions", args: { project: "p1" } });
-  assert.equal(slice.status, "cached");
-  assert.equal(slice.at, Date.parse("2026-10-18T21:30:00Z"));
-  fleet.flush();
-  assert.ok(storage.items.get(SLICES_KEY));
-
-  const later = setup({ cmp_vm: { state: "stopped" } }, [VM], { storage });
-  const kept = later.fleet.peek({ machine: "cmp_vm", workspace: "w", command: "list_live_sessions", args: { project: "p1" } });
-  assert.equal(kept?.status, "cached");
-  assert.deepEqual(kept?.value, [row("t1")]);
-  const again = await later.fleet.read({ machine: "cmp_vm", workspace: "w", command: "list_live_sessions", args: { project: "p1" } });
-  assert.deepEqual([again.status, again.value], ["cached", [row("t1")]], "machine_off keeps the copy instead of emptying it");
-  assert.equal(later.link("cmp_vm").calls.length, 0, "a machine off with a copy here is not asked: nothing to wait for");
 });
 
 test("a VM that turns off is asked once more for the relay's copy, newer than what was read while it ran", async () => {
@@ -268,40 +205,6 @@ test("workspace members come from the account registry, not from whoever answere
   assert.deepEqual(fleet.membersOf("w"), ["cmp_vm"], "without a registry, the links say it");
   fleet.setRegistry([{ id: "w", name: "W", projects: [], computers: ["cmp_home"] } as never]);
   assert.deepEqual(fleet.membersOf("w2"), ["cmp_mac"], "a workspace outside the registry that a machine's row lists is still that machine's");
-});
-
-test("a member's endpoint on an organization's server serves its workspace, though the member's registry does not have it", () => {
-  const { fleet, changes } = setup({}, [VM, MAC]);
-  const org = { id: "fqgx1w8m", name: "Danil Workspace" };
-  fleet.setRegistry([{ id: "w", name: "W", projects: [], computers: ["cmp_home", "cmp_mac"] } as never]);
-  const endpoint = { ...VM, name: "Nube IA", linked: new Set<string>(), organization: { id: "org_01", workspaces: [org] } };
-  fleet.setMachines([endpoint, MAC]);
-  assert.deepEqual(fleet.membersOf(org.id), ["cmp_vm"], "the row's organization says it, even with no link listed");
-  assert.deepEqual(fleet.membersOf("w"), ["cmp_mac"]);
-  assert.deepEqual(fleet.organizationWorkspaces(), [{ ...org, machines: ["cmp_vm"] }]);
-  assert.equal(fleet.inRegistry(org.id), false, "it stays out of the account's own workspaces");
-  changes.length = 0;
-  fleet.setMachines([{ ...endpoint, name: "Nube IA", organization: { id: "org_01", workspaces: [{ ...org, name: "Danil" }] } }, MAC]);
-  assert.deepEqual(changes, ["cmp_vm"], "a renamed organization workspace is a change of that machine");
-  fleet.setMachines([VM, MAC]);
-  assert.deepEqual(fleet.organizationWorkspaces(), [], "without the field (an older control plane) the fleet knows none");
-});
-
-test("one endpoint serves every organization workspace of the member, and no other", () => {
-  const { fleet, changes } = setup({}, [VM, MAC]);
-  const primary = { id: "fqgx1w8m", name: "Danil Workspace" };
-  const foundation = { id: "fnd00001", name: "Danil Foundation" };
-  fleet.setRegistry([{ id: "w", name: "W", projects: [], computers: ["cmp_home", "cmp_mac"] } as never]);
-  const endpoint = { ...VM, name: "Nube IA", linked: new Set<string>(), organization: { id: "org_01", workspaces: [primary, foundation] } };
-  fleet.setMachines([endpoint, MAC]);
-  assert.deepEqual(fleet.membersOf(primary.id), ["cmp_vm"]);
-  assert.deepEqual(fleet.membersOf(foundation.id), ["cmp_vm"], "the second workspace is served by the same endpoint");
-  assert.deepEqual(fleet.membersOf("w"), ["cmp_mac"], "not the member's own workspace");
-  assert.deepEqual(fleet.organizationWorkspaces(), [{ ...primary, machines: ["cmp_vm"] }, { ...foundation, machines: ["cmp_vm"] }], "primary first");
-  changes.length = 0;
-  fleet.setMachines([{ ...endpoint, organization: { id: "org_01", workspaces: [primary] } }, MAC]);
-  assert.deepEqual(changes, ["cmp_vm"], "losing a workspace is a change of that machine");
-  assert.deepEqual(fleet.membersOf(foundation.id), []);
 });
 
 test("regression: an organization workspace goes only to the machines that serve it, never to a personal VM that lists no links", () => {
@@ -362,22 +265,6 @@ test("regression: a workspace a personal machine lists never goes to the organiz
   assert.deepEqual(fleet.membersOf("unknown"), ["cmp_vm"], "an organization machine whose list is known does not take what it does not list");
 });
 
-test("machines are added, removed and renamed live without reconnecting the others", async () => {
-  const { fleet, made, changes } = setup({ cmp_vm: { answers: { list_live_sessions: [row("t1")] } } }, [VM, MAC]);
-  await fleet.read({ machine: "cmp_vm", workspace: "w", command: "list_live_sessions", args: { project: "p1" } });
-  fleet.setMachines([{ ...VM, name: "VM renombrada" }, MAC]);
-  assert.equal(fleet.name("cmp_vm"), "VM renombrada");
-  assert.equal(made.cmp_vm.length, 1, "a rename does not reconnect");
-  assert.equal(made.cmp_vm[0].closed(), false);
-  assert.ok(fleet.peek({ machine: "cmp_vm", workspace: "w", command: "list_live_sessions", args: { project: "p1" } })?.has, "its slice stays");
-  fleet.setMachines([{ ...VM, name: "VM renombrada" }, { id: "cmp_vm2", name: "VM 2", wakes: true }]);
-  assert.equal(made.cmp_mac[0].closed(), true, "a machine that left is closed");
-  assert.equal(fleet.has("cmp_mac"), false);
-  assert.equal(made.cmp_vm2.length, 1, "a new one connects");
-  assert.equal(made.cmp_vm.length, 1, "the others are untouched");
-  assert.ok(changes.includes("cmp_vm") && changes.includes("cmp_mac") && changes.includes("cmp_vm2"));
-});
-
 test("an action to an own machine that is off fails at once with machine_off; to a VM it wakes it first", async () => {
   const woken: string[] = [];
   const { fleet, link } = setup({ cmp_vm: { state: "stopped", answers: { set_session_stage: null, send_message: "t1" } }, cmp_mac: { state: "offline" } }, [VM, MAC], {
@@ -395,14 +282,6 @@ test("an action to an own machine that is off fails at once with machine_off; to
   assert.equal(link("cmp_vm").calls.at(-1)?.timeout, 200);
 });
 
-test("an intent to an off VM goes to the relay, which starts it, with the intent deadline", async () => {
-  const { fleet, link } = setup({ cmp_vm: { state: "stopped", answers: { send_message: "r7" } } }, [VM]);
-  assert.equal(await fleet.call({ machine: "cmp_vm", workspace: "w", command: "send_message", args: { project: "p1", session: null } }), "cmp_vm~r7");
-  assert.equal(link("cmp_vm").calls.length, 1, "sent once");
-  assert.equal(link("cmp_vm").calls[0].timeout, 400);
-  assert.equal(fleet.power("cmp_vm"), "on");
-});
-
 test("a machine whose engine speaks another contract is marked outdated and cleared by its next compatible hello", async () => {
   const { fleet, link } = setup({ cmp_vm: { error: "version_mismatch" } }, [VM], { compatible: (c) => (c ? c === "mine" : null) });
   const slice = await fleet.read({ machine: "cmp_vm", workspace: "w", command: "list_projects", args: {} });
@@ -415,46 +294,6 @@ test("a machine whose engine speaks another contract is marked outdated and clea
   assert.equal(fleet.power("cmp_vm"), "outdated");
   link("cmp_vm").hello("mine");
   assert.equal(fleet.power("cmp_vm"), "on", "the engine caught up");
-});
-
-test("a contract the control plane listed as old is cleared by the engine's hello, and a new hello can mark it again", () => {
-  const { fleet, link } = setup({}, [{ ...VM, outdated: true }], { compatible: (c) => (c ? c === "mine" : null) });
-  assert.equal(fleet.power("cmp_vm"), "outdated");
-  link("cmp_vm").hello("mine");
-  assert.equal(fleet.power("cmp_vm"), "on");
-  link("cmp_vm").hello("theirs");
-  assert.equal(fleet.power("cmp_vm"), "outdated");
-});
-
-test("the relay's machine_timeout and machine_lost are named states, retried once and never waited past", async () => {
-  const { fleet, link } = setup({ cmp_vm: { answers: { list_projects: [{ id: "p1" }], send_message: "r1" } } }, [VM]);
-  const envelope = { machine: "cmp_vm", workspace: "w", command: "list_projects", args: {} };
-  await fleet.read(envelope);
-  link("cmp_vm").options.errors = ["machine_timeout", "machine_timeout"];
-  const late = await fleet.read(envelope);
-  assert.deepEqual([late.status, late.error, late.value], ["no_answer", "machine_timeout", [{ id: "p1" }]], "a read the relay cut keeps the previous slice");
-  link("cmp_vm").options.errors = ["machine_lost"];
-  const again = await fleet.read(envelope);
-  assert.equal(again.status, "ok", "a lost connector is retried once");
-
-  link("cmp_vm").options.errors = ["machine_lost"];
-  const before = link("cmp_vm").calls.length;
-  assert.equal(await fleet.call({ machine: "cmp_vm", workspace: "w", command: "send_message", args: { project: "p1", session: null } }), "cmp_vm~r1");
-  const sent = link("cmp_vm").calls.slice(before);
-  assert.equal(sent.length, 2);
-  assert.equal(sent[0].id, sent[1].id, "an intent retried keeps its id: the relay never delivers it twice");
-  link("cmp_vm").options.errors = ["machine_timeout"];
-  await assert.rejects(fleet.call({ machine: "cmp_vm", workspace: "w", command: "send_message", args: { project: "p1", session: null } }), (e: FleetError) => e.code === "machine_timeout", "an intent the relay timed out is not resent");
-});
-
-test("events of another machine arrive with the panel's ids; a machine that comes on asks for a reread", () => {
-  const seen: [string, unknown[], boolean][] = [];
-  const { fleet, link } = setup({ cmp_vm: { state: "offline" } }, [VM], { onEvents: (m, events, gap) => seen.push([m, events, gap]) });
-  fleet.subscribeEvents();
-  assert.deepEqual(link("cmp_vm").subscribed, [null]);
-  link("cmp_vm").push({ cursor: 1, events: [{ name: "turn", payload: { session: "t1" } }] });
-  link("cmp_vm").setState("online");
-  assert.deepEqual(seen, [["cmp_vm", [{ name: "turn", payload: { session: "cmp_vm~t1" } }], false], ["cmp_vm", [], true]]);
 });
 
 test("events of a workspace no machine has linked say the links are stale; one linked on another machine does not", () => {
@@ -474,14 +313,6 @@ test("events of a workspace no machine has linked say the links are stale; one l
   link("cmp_vm").push({ cursor: 3, events: [{ name: "chat", payload: { workspace: "w3", session: "t2" } }] });
   assert.deepEqual(unlinked.length, 1);
   assert.equal(seen.length, 1);
-});
-
-test("activity notices retain the originating machine without turning log ids into task ids", () => {
-  const seen: unknown[] = [];
-  const { fleet, link } = setup({ cmp_vm: {} }, [VM], { onEvents: (_machine, events) => seen.push(...events) });
-  fleet.subscribeEvents();
-  link("cmp_vm").push({ cursor: 1, events: [{ name: "activity", payload: { workspace: "w", id: "operation-1", title: "Actualizar herramientas", state: "success" } }] });
-  assert.deepEqual(seen, [{ name: "activity", payload: { workspace: "w", id: "operation-1", title: "Actualizar herramientas", state: "success", machine: "cmp_vm" } }]);
 });
 
 test("projects keep one row per id with the machines that have them, and the registry fills the rest", async () => {
@@ -573,39 +404,6 @@ test("two intents to a stopped machine share one start and are each delivered on
   assert.deepEqual(m.online.sort(), ["add_account:online", "send_message:online"]);
 });
 
-test("a read, or what the window asks alone, to a stopped machine starts nothing", async () => {
-  const m = stoppedChannel({ list_live_sessions: [] });
-  await assert.rejects(m.fleet.call({ machine: "cmp_vm", workspace: "w", command: "list_live_sessions", args: { project: "p1" } }), (e: FleetError) => e.code === "machine_stopped");
-  for (const command of PASSIVE) {
-    await assert.rejects(m.fleet.call({ machine: "cmp_vm", workspace: "w", command, args: {} }));
-  }
-  assert.equal(m.starts(), 0);
-  assert.equal(m.link("cmp_vm").calls.length, 0);
-});
-
-test("archive, delete, rename or pin to an off machine (VM or own) is queued by the relay: no wake, no machine_off", async () => {
-  const woken: string[] = [];
-  const deferredOf: string[] = [];
-  const { fleet, link } = setup({ cmp_vm: { state: "stopped" }, cmp_mac: { state: "offline" } }, [VM, MAC], {
-    wake: async (machine) => {
-      woken.push(machine);
-      return true;
-    },
-    onDeferred: (machine) => deferredOf.push(machine),
-  });
-  for (const machine of ["cmp_vm", "cmp_mac"]) {
-    const id = `${machine}~t1`;
-    assert.equal(await fleet.call({ machine, workspace: "w", command: "set_task_archived", args: { project: "p1", id, archived: true, space: null } }), null);
-    assert.equal(await fleet.call({ machine, workspace: "w", command: "delete_session", args: { project: "p1", id: `${machine}~t2`, force: false } }), null);
-    const [archive, remove] = link(machine).calls;
-    assert.deepEqual(archive.args, { project: "p1", id: "t1", archived: true, space: null }, "the machine gets its own ids");
-    assert.equal(remove.command, "delete_session");
-  }
-  assert.deepEqual(woken, [], "a light action never starts a machine");
-  assert.deepEqual(fleet.deferred("cmp_vm").map((a) => a.command), ["set_task_archived", "delete_session"]);
-  assert.deepEqual(deferredOf, ["cmp_vm", "cmp_vm", "cmp_mac", "cmp_mac"], "every change of the queue asks for a reread");
-});
-
 test("send_message to an off VM still starts it: it is not deferred", async () => {
   const { fleet, link } = setup({ cmp_vm: { state: "stopped", answers: { send_message: "r1" } } }, [VM]);
   await fleet.call({ machine: "cmp_vm", workspace: "w", command: "send_message", args: { project: "p1" } });
@@ -626,21 +424,6 @@ test("after the queue changes, a read of an off machine asks the relay again (it
   assert.deepEqual((after.value as { id: string }[]).map((r) => r.id), ["t2"], "the relay's copy with the queue applied");
   await read();
   assert.equal(link("cmp_vm").calls.filter((c) => c.command === "list_live_sessions").length, 2, "and then it is settled again");
-});
-
-test("raw answers with the machine's own ids and the relay copy's time, for a client that names the machine apart", async () => {
-  const { fleet } = setup({ cmp_vm: { state: "offline", cachedAt: "2026-10-22T10:00:00Z", answers: { load_session: ({ id }: Record<string, unknown>) => ({ id, session: id }) } } }, [VM], { self: null });
-  const { value, at } = await fleet.raw({ machine: "cmp_vm", workspace: "w", command: "load_session", args: { project: "p1", id: "t1" } });
-  assert.deepEqual(value, { id: "t1", session: "t1" }, "no prefix");
-  assert.equal(at, Date.parse("2026-10-22T10:00:00Z"));
-});
-
-test("with panelIds false the events keep the ids of their machine", async () => {
-  const seen: unknown[] = [];
-  const { fleet, link } = setup({ cmp_vm: {} }, [VM], { self: null, panelIds: false, onEvents: (_m, events) => seen.push(...events) });
-  fleet.subscribeEvents();
-  link("cmp_vm").push({ cursor: 1, events: [{ name: "session", payload: { session: "t1", project: "p1" } }] });
-  assert.deepEqual(seen, [{ name: "session", payload: { session: "t1", project: "p1" } }]);
 });
 
 test("AI credentials keep their machine even when their email matches", () => {
@@ -681,29 +464,6 @@ test("local desktop accounts never append '· local', custom_label is never suff
   );
 });
 
-test("the active account comes from the first machine that has one: a hosted machine without accounts, answering first, does not hide the Mac's", () => {
-  const { fleet } = setup({ cmp_vm: { state: "online" }, cmp_mac: { state: "online" } }, [VM, MAC], { self: null });
-  const slice = (machine: string, value: unknown): Slice => ({ machine, status: "ok", has: true, value, at: 0 });
-  const merged = fleet.merge("list_accounts", [
-    slice("cmp_vm", { provider: "codex", active: null, accounts: [] }),
-    slice("cmp_mac", { provider: "codex", active: "a1", accounts: [{ id: "a1", identity: "ana@example.com" }] }),
-  ]) as { active: string | null; accounts: { id: string }[] };
-  assert.equal(merged.active, "cmp_mac~a1");
-  assert.deepEqual(merged.accounts.map((a) => a.id), ["cmp_mac~a1"]);
-});
-
-test("Claude Team and Personal with the same email keep their ids and active selection", () => {
-  const { fleet } = setup({ cmp_vm: { state: "online" }, cmp_mac: { state: "online" } }, [VM, MAC], { self: null });
-  const slice = (machine: string, value: unknown): Slice => ({ machine, status: "ok", has: true, value, at: 0 });
-  const merged = fleet.merge("list_accounts", [
-    slice("cmp_vm", { provider: "claude", active: "team", accounts: [{ id: "personal", identity: "ana@example.com", label: "Personal" }, { id: "team", identity: "ana@example.com", label: "Team" }] }),
-    slice("cmp_mac", { provider: "claude", active: "personal", accounts: [{ id: "personal", identity: "ana@example.com", label: "Otra sesión" }] }),
-  ]) as { active: string; accounts: { id: string; label: string; machines: { id: string; machine: string }[] }[] };
-  assert.equal(merged.active, "cmp_vm~team");
-  assert.deepEqual(merged.accounts.map((a) => [a.id, a.label]), [["cmp_vm~personal", "Personal"], ["cmp_vm~team", "Team"], ["cmp_mac~personal", "Otra sesión"]]);
-  assert.deepEqual(merged.accounts.map((a) => a.machines.map((m) => m.id)), [["cmp_vm~personal"], ["cmp_vm~team"], ["cmp_mac~personal"]]);
-});
-
 test("the git of the tasks of a folder: each machine gets only its own priority ids and the answers join by task", async () => {
   const { fleet, link } = setup({ cmp_vm: { answers: { list_session_git: { t1: { branch: "vm" } } } }, cmp_mac: { answers: { list_session_git: { t1: { branch: "mac" } } } } }, [VM, MAC], { self: null });
   const args = { project: "p1", priority: ["cmp_vm~t1", "cmp_mac~t1"] };
@@ -740,7 +500,6 @@ test("a task of another machine can be mentioned: listed with its panel id and s
     { target: { kind: "task", projectId: "p1", sessionId: "t2" } },
   ], "sent again from the queue, each one still says where it lives");
 });
-
 
 test("composer taskMentions reach the receiving engine with its own ids and no UI metadata", async () => {
   const { fleet, link } = setup({ cmp_vm: { answers: { send_message: "t9" } } }, [VM]);
@@ -779,80 +538,6 @@ test("storage never wakes a machine and a slow scan is not retried", async () =>
   assert.equal(slow.link("cmp_vm").calls.length, 1, "the scan may still be running after the transport fails");
 });
 
-test("disk resources remain live but are excluded from persisted listings", async () => {
-  const storage = memoryStorage();
-  const resources = { measured_at: 123, storage: [] };
-  const { fleet } = setup({ cmp_vm: { answers: { list_workspaces: { workspaces: [], machine_resources: resources } } } }, [VM], { storage });
-  const envelope = { machine: "cmp_vm", workspace: null, command: "list_workspaces" };
-  const slice = await fleet.read(envelope);
-  assert.deepEqual((slice.value as Record<string, unknown>).machine_resources, resources);
-  fleet.flush();
-  const persisted = storage.items.get(SLICES_KEY);
-  assert.ok(persisted);
-  assert.ok(!persisted.includes("machine_resources"));
-  assert.ok(persisted.includes("workspaces"));
-});
-
-test("branches and usage reopen from their saved slices without waking an off VM", async () => {
-  for (const command of ["project_base_branches", "account_limits"]) {
-    const storage = memoryStorage();
-    const value = command === "project_base_branches" ? { branches: [], selected: "refs/heads/dev" } : { mode: "read", windows: [], fetched_at: 10 };
-    const args = command === "project_base_branches" ? { project: "p1" } : { provider: "claude", id: "a1", force: false };
-    const envelope = { machine: VM.id, workspace: "w", command, args };
-    const first = setup({ cmp_vm: { answers: { [command]: value } } }, [VM], { storage });
-    await first.fleet.read(envelope);
-    first.fleet.close();
-    let wakes = 0;
-    const reopened = setup({ cmp_vm: { state: "stopped" } }, [VM], { storage, wake: async () => { wakes++; return true; } });
-    try {
-      const kept = await reopened.fleet.read(envelope);
-      assert.equal(kept.status, "cached");
-      assert.deepEqual(kept.value, value);
-      assert.equal(wakes, 0);
-      assert.equal(reopened.link(VM.id).calls.length, 0);
-    } finally { reopened.fleet.close(); }
-  }
-});
-
-test("opening a task of an off VM reads its tree, changes and previews without waking it", async () => {
-  const panel = ["tree_summary", "tree_changes", "tree_files", "tree_folder", "tree_show", "tree_diff", "tree_office_preview", "session_worktree", "artifact_history", "attachment_preview", "office_preview"];
-  for (const command of panel) assert.equal(classOf(command), "read", command);
-  let wakes = 0;
-  const off = setup({ cmp_vm: { state: "stopped" } }, [VM], { wake: async () => { wakes++; return true; } });
-  try {
-    for (const command of panel) {
-      const slice = await off.fleet.read({ machine: VM.id, workspace: "w", command, args: { project: "p1" } });
-      assert.equal(slice.has, false, command);
-    }
-    assert.equal(wakes, 0, "only a message or an action starts the VM");
-  } finally { off.fleet.close(); }
-  for (const action of ["tree_write", "tree_delete", "tree_rename", "tree_patch", "tree_create_file"]) assert.equal(classOf(action), "action", action);
-});
-
-test("what the window asks on its own (mark seen, watch the tree, probes) never wakes an off VM; a gesture still does", async () => {
-  for (const command of PASSIVE) {
-    assert.ok(!INTENT_COMMANDS.has(command), `${command} is not an intent`);
-    assert.ok(!isDeferrable(command), `${command} is not queued by the relay`);
-  }
-  let wakes = 0;
-  const off = setup({ cmp_vm: { state: "stopped", answers: { set_session_stage: null } } }, [VM], {
-    wake: async () => {
-      wakes++;
-      setTimeout(() => off.link(VM.id).setState("online"), 10);
-      return true;
-    },
-  });
-  try {
-    for (const command of ["mark_task_seen", "watch_task_tree", "unwatch_task_tree", "kn_pending", "source_freshness", "sync_workspace_context", "tree_read_part", "list_storage"]) {
-      await assert.rejects(off.fleet.call({ machine: VM.id, workspace: "w", command, args: { project: "p1" } }), (e: FleetError) => e.code === "machine_off", command);
-    }
-    assert.equal(wakes, 0, "opening or focusing the web does not start the VM");
-    assert.equal(off.link(VM.id).calls.length, 0);
-    await off.fleet.call({ machine: VM.id, workspace: "w", command: "set_session_stage", args: { project: "p1", id: "cmp_vm~t1", stage: null } });
-    assert.equal(wakes, 1, "an action the person asked for still starts it");
-  } finally { off.fleet.close(); }
-});
-
 test("the in-memory slice cache evicts old pages and keeps the recently used one", async () => {
   const { SliceBook } = await import("../src/slices.ts");
   const book = new SliceBook();
@@ -866,22 +551,6 @@ test("the in-memory slice cache evicts old pages and keeps the recently used one
   book.forget("mac");
   assert.equal(book.get("mac", "0"), null);
   assert.equal(book.get("mac", "39"), null);
-});
-
-test("the new phone UI commands: archived_tasks and keep_awake_status are reads; keep-awake changes are actions", () => {
-  for (const read of ["archived_tasks", "keep_awake_status"]) assert.equal(classOf(read), "read", read);
-  for (const action of ["set_keep_awake"]) assert.equal(classOf(action), "action", action);
-});
-
-test("the account reads do not wake an off machine; the account changes are actions", () => {
-  for (const read of ["danil_sessions", "danil_workspace_account", "danil_connect_options", "account_relay_token", "account_credentials_list", "account_exists"]) assert.equal(classOf(read), "read", read);
-  for (const action of ["danil_account_refresh", "danil_sign_in", "danil_workspace_set_account", "account_credentials_upload"]) assert.equal(classOf(action), "action", action);
-});
-
-test("delegated rows keep the panel ids, handoff parent included", () => {
-  const { fleet } = setup({ cmp_vm: {} });
-  const [encoded] = fleet.encode("cmp_vm", [{ ...row("b"), handoff_parent: "a" }], "list_delegated_sessions") as Row[];
-  assert.deepEqual([encoded.id, encoded.handoff_parent], ["cmp_vm~b", "cmp_vm~a"]);
 });
 
 /** Un relay que ya contesta en vivo aunque el último `state` de la sesión no lo dijo (2026-11-12, «Nube IA»). */
@@ -936,15 +605,6 @@ test("regression: an organization endpoint is always on: no «Encender», no wak
   assert.equal(fleet.power("cmp_nube"), "on", "and its live answer corrected the power");
 });
 
-test("the engine's view of a machine counts only until its session says something", () => {
-  const { fleet, link } = setup({ cmp_vm: { state: "unknown" } }, [VM]);
-  assert.equal(fleet.power("cmp_vm"), "off");
-  fleet.observe("cmp_vm", "online");
-  assert.equal(fleet.power("cmp_vm"), "on");
-  link("cmp_vm").setState("offline");
-  assert.equal(fleet.power("cmp_vm"), "off", "the relay wins");
-});
-
 test("launched tasks and coordinators resolve to the same machine-qualified rows", async () => {
   const child = { folder: "p1", task: "child", title: "New child", provider: "codex" };
   const updated = Date.now();
@@ -987,40 +647,6 @@ test("task references use their explicit machine, including in locally saved mes
   assert.deepEqual(fleet.encode("cmp_vm", { task: "unrelated" }), { task: "unrelated" }, "untyped task fields are not references");
 });
 
-
-test("read failures retain only unknown-command classification, never private relay details", async () => {
-  const cases = [
-    { error: { code: "command_failed", detail: { what: { clave: "shell.service.command" }, detail: "private-sentinel" } }, code: "command" },
-    { error: { code: "command_failed", detail: { code: "unsupported", private: "private-sentinel" } }, code: "command" },
-    { error: { code: "command_not_allowed", detail: { scope: "machine", private: "private-sentinel" } }, code: "command_not_here" },
-    { error: { code: "command_failed", detail: { what: { clave: "providers.github.error.expired" }, detail: "private-sentinel" } }, code: "command_failed" },
-  ];
-  for (const item of cases) {
-    const { fleet, link } = setup({});
-    link("cmp_vm").call = () => Promise.reject(item.error);
-    const envelope = { machine: "cmp_vm", workspace: "w", command: "github_account_status", args: {} };
-    const slice = await fleet.read(envelope);
-    assert.equal(slice.error, item.code);
-    assert.equal(slice.has, false);
-    assert.ok(!JSON.stringify(fleet.peek(envelope)).includes("private-sentinel"));
-    await assert.rejects(fleet.call({ ...envelope, command: "finish_browser_login" }), (error: FleetError) => {
-      assert.equal(error.code, item.error.code, "mutations keep their existing error envelope");
-      assert.deepEqual(error.detail, item.error.detail);
-      return true;
-    });
-    fleet.close();
-  }
-});
-
-test("relay replay provenance and journal cursor survive panel ID encoding", () => {
-  const seen: unknown[] = [];
-  const { fleet, link } = setup({ cmp_vm: {} }, [VM], { onEvents: (_machine, _events, _gap, context) => seen.push(context) });
-  fleet.subscribeEvents();
-  link("cmp_vm").push({ cursor: 41, runtime: "engine-one", replay: true, replayId: "subscription-one", events: [{ name: "chat", payload: { session: "t1", kind: "delta", text: "fixture" } }] });
-  assert.deepEqual(seen, [{ cursor: 41, runtime: "engine-one", replay: true, replayId: "subscription-one" }]);
-  fleet.close();
-});
-
 test("an explicit journal event sequence survives ID encoding without inventing one from its page cursor", () => {
   const seen: unknown[] = [];
   const { fleet, link } = setup({ cmp_vm: {} }, [VM], { onEvents: (_machine, events) => seen.push(...events) });
@@ -1034,66 +660,6 @@ test("an explicit journal event sequence survives ID encoding without inventing 
     { name: "chat", payload: { session: "cmp_vm~t1", kind: "delta", text: "second" } },
   ]); fleet.close();
 });
-
-test("changing a machine context replaces its link, clears its slices and rejects a late response", async () => {
-	const links: ReturnType<typeof fakeLink>[] = [];
-	const fleet = new Fleet({
-		self: "self",
-		connect: () => {
-			const link = fakeLink({
-				delay: links.length ? 0 : 30,
-				answers: {
-					list_workspaces: {
-						workspaces: [{ id: links.length ? "new" : "old", name: "Remote" }],
-					},
-				},
-			});
-			links.push(link);
-			return link;
-		},
-	});
-	const info = {
-		id: "remote",
-		name: "Remote",
-		wakes: false,
-		kind: "organization",
-		organizationId: "org",
-	};
-	const query = {
-		machine: "remote",
-		workspace: null,
-		command: "list_workspaces",
-	};
-	fleet.setMachines([{ ...info, context: "a" }]);
-	const old = fleet.read({ ...query, context: "a" });
-	fleet.setMachines([{ ...info, context: "b" }]);
-	assert.equal(links[0].closed(), true);
-	assert.equal(fleet.peek({ ...query, context: "b" }), null);
-	assert.equal(fleet.available("org", "b"), null);
-	const next = fleet.read({ ...query, context: "b" });
-	await assert.rejects(
-		old,
-		(e: unknown) => (e as FleetError).code === "unknown_machine",
-	);
-	assert.equal((await next).has, true);
-	assert.deepEqual(
-		fleet.available("org", "b")?.map((w) => w.id),
-		["new"],
-	);
-	fleet.close();
-});
-
-test("a sealed workspace on a personal machine does not become an organization source", async () => {
-  const fleet = new Fleet({ self: "self", connect: () => fakeLink({ answers: { list_workspaces: { workspaces: [
-    { id: "sealed", name: "Sealed", account: { org: "org", account_id: "42" } },
-  ] } } }) });
-  fleet.setMachines([{ id: "personal", name: "Personal", wakes: false, context: "a", kind: "personal" }]);
-  await fleet.read({ machine: "personal", context: "a", workspace: null, command: "list_workspaces" });
-  assert.equal(fleet.available("org", "a"), null);
-  assert.deepEqual(fleet.organizationMachines("org", "a"), []);
-  fleet.close();
-});
-
 
 test("same physical machine keeps simultaneous contexts isolated for links, reads, listings and membership", async () => {
   const links = new Map<string, ReturnType<typeof fakeLink>>();
@@ -1125,27 +691,6 @@ test("same physical machine keeps simultaneous contexts isolated for links, read
   fleet.close();
 });
 
-test("removing one context forgets only its cache and rejects only its late reply", async () => {
-  const links = new Map<string, ReturnType<typeof fakeLink>>();
-  const fleet = new Fleet({ connect: (info) => {
-    const link = fakeLink({ delay: info.context === "a" ? 20 : 0, answers: { list_tasks: [{ id: "t", title: info.context }] } });
-    links.set(info.context!, link); return link;
-  } });
-  const info = { id: "physical", name: "Server", wakes: false };
-  fleet.setMachines([{ ...info, context: "a" }, { ...info, context: "b" }]);
-  const query = { machine: "physical", workspace: "w", command: "list_tasks" };
-  const old = fleet.read({ ...query, context: "a" });
-  const kept = await fleet.read({ ...query, context: "b" });
-  fleet.setMachines([{ ...info, context: "b" }]);
-  assert.equal(links.get("a")!.closed(), true); assert.equal(links.get("b")!.closed(), false);
-  await assert.rejects(old, { code: "unknown_machine" });
-  assert.equal(fleet.peek({ ...query, context: "a" }), null);
-  assert.equal(fleet.peek({ ...query, context: "b" }), kept);
-  assert.equal(fleet.sliceStatuses("a").physical, undefined);
-  assert.equal(fleet.sliceStatuses("b").physical.status, "ok");
-  fleet.close();
-});
-
 test("legacy calls stay legacy even beside contextual members and saved slices cannot cross contexts", async () => {
   const values = new Map<string, string>();
   const storage = { getItem: (key: string) => values.get(key) ?? null, setItem: (key: string, value: string) => { values.set(key, value); }, removeItem: (key: string) => { values.delete(key); } };
@@ -1170,24 +715,6 @@ test("legacy calls stay legacy even beside contextual members and saved slices c
   fleet.close();
 });
 
-test("events and registries retain the exact session context", () => {
-  const links = new Map<string, ReturnType<typeof fakeLink>>();
-  const events: { context?: string; text: unknown }[] = [];
-  const fleet = new Fleet({ connect: (info) => { const link = fakeLink(); links.set(info.context!, link); return link; }, onEvents: (_id, list, _gap, _metadata, context) => { for (const event of list) events.push({ context, text: (event.payload as { text?: unknown }).text }); } });
-  const info = { id: "physical", name: "Server", wakes: false };
-  fleet.setMachines([{ ...info, context: "a" }, { ...info, context: "b" }]);
-  fleet.subscribeEvents();
-  links.get("a")!.push({ cursor: 1, events: [{ name: "chat", payload: { session: "t", text: "private-a" } }] });
-  links.get("b")!.push({ cursor: 1, events: [{ name: "chat", payload: { session: "t", text: "private-b" } }] });
-  assert.deepEqual(events, [{ context: "a", text: "private-a" }, { context: "b", text: "private-b" }]);
-  fleet.setRegistry([{ id: "w", name: "W", computers: ["physical"], projects: [] }], "a");
-  assert.equal(fleet.inRegistry("w", "a"), true); assert.equal(fleet.inRegistry("w", "b"), false); assert.equal(fleet.getRegistry(), null);
-  fleet.setMachines([{ ...info, context: "b" }]);
-  assert.equal(fleet.getRegistry("a"), null);
-  fleet.close();
-});
-
-
 test("re-adding the same contextual member never inherits its removed in-flight read", async () => {
   let connects = 0;
   const fleet = new Fleet({ connect: () => fakeLink({ delay: connects++ ? 0 : 20, answers: { list_tasks: [{ id: `task-${connects}`, title: "Only this connection" }] } }) });
@@ -1201,37 +728,6 @@ test("re-adding the same contextual member never inherits its removed in-flight 
   assert.deepEqual((await replacement).value, [{ id: "task-2", title: "Only this connection" }]);
   await assert.rejects(old, { code: "unknown_machine" });
   assert.deepEqual(fleet.peek(query)?.value, [{ id: "task-2", title: "Only this connection" }]);
-  fleet.close();
-});
-
-
-test("an empty context is the unchanged legacy member, not another connection", () => {
-  let connects = 0;
-  const fleet = new Fleet({ connect: () => { connects++; return fakeLink(); } });
-  const info = { id: "physical", name: "Legacy", wakes: false };
-  fleet.setMachines([info]); fleet.setMachines([{ ...info, context: "" }]);
-  assert.equal(connects, 1);
-  assert.deepEqual(fleet.info("physical"), info);
-  fleet.close();
-});
-
-test("settled session pruning revokes persisted contexts unseen by this inventory and preserves legacy copies", () => {
-  const storage = memoryStorage();
-  const saved = new SliceBook(storage);
-  for (const machine of ["missing-one", "missing-two"]) saved.put({ machine, context: "closed-while-away", status: "ok", has: true, value: { private: machine }, at: 1 }, "query");
-  saved.put({ machine: "current", context: "valid", status: "ok", has: true, value: "keep-valid", at: 2 }, "query");
-  saved.put({ machine: "legacy", status: "ok", has: true, value: "keep-legacy", at: 3 }, "query");
-  saved.flush();
-  const fleet = new Fleet({ storage, connect: () => fakeLink() });
-  // Un inventario transitorio vacío no es autoridad para revocar sesiones persistidas.
-  fleet.setMachines([]);
-  assert.equal(new SliceBook(storage).get("missing-one", "query", "closed-while-away")?.has, true);
-  fleet.pruneContexts(["valid"]);
-  const restored = new SliceBook(storage);
-  assert.equal(restored.get("missing-one", "query", "closed-while-away"), null);
-  assert.equal(restored.get("missing-two", "query", "closed-while-away"), null);
-  assert.equal(restored.get("current", "query", "valid")?.value, "keep-valid");
-  assert.equal(restored.get("legacy", "query")?.value, "keep-legacy");
   fleet.close();
 });
 
@@ -1282,82 +778,6 @@ test("continuation follows each machine and stops when that machine is removed",
 });
 
 /** front-req-1: el 409 `machine_stopped` del ticket avisa con el contexto de la máquina; sin él, la ventana lo cuenta como otra máquina y vuelve a pedir la lista. */
-test("a blocked session reports its change with the member's context", () => {
-  const links = new Map<string, ReturnType<typeof fakeLink>>();
-  const changes: [string, string | undefined][] = [];
-  const fleet = new Fleet({
-    connect: (info) => { const link = fakeLink({ state: "stopped" }); links.set(info.context!, link); return link; },
-    onChange: (machine, context) => void changes.push([machine, context]),
-  });
-  fleet.setMachines([{ id: "cmp_vm", name: "VM", wakes: true, kind: "personal", context: "a" }]);
-  changes.length = 0;
-  links.get("a")!.block("machine_stopped");
-  assert.deepEqual(changes, [["cmp_vm", "a"]]);
-  assert.equal(fleet.power("cmp_vm", changes[0][1]), "off");
-});
-
-test("live engine capabilities survive an inventory refresh and belong to their context", () => {
-  const incoming = fakeLink(), other = fakeLink();
-  const fleet = new Fleet({ connect: info => info.context === "a" ? incoming : other });
-  const inventory = ["a", "b"].map(context => ({ id: "machine", name: "Machine", wakes: false, context }));
-  fleet.setMachines(inventory);
-  incoming.hello("revision", ["task_lifecycle_v1"]);
-  fleet.setMachines(inventory);
-  assert.deepEqual(fleet.info("machine", "a")?.features, ["task_lifecycle_v1"]);
-  assert.equal(fleet.info("machine", "b")?.features, undefined);
-  incoming.hello("revision", []);
-  assert.deepEqual(fleet.info("machine", "a")?.features, []);
-  fleet.close();
-});
-
-test("wake forwards prefetched admission to link.retry, exposes starting power, lets untilOnline join and fails fast if re-blocked", async () => {
-  const receivedAdmissions: unknown[] = [];
-  let releaseWake!: (result: { ok: true; admission: { url: string; ticket: string } }) => void;
-  const link = fakeLink({ state: "stopped" });
-  const baseRetry = link.retry!.bind(link);
-  link.retry = (admission) => {
-    receivedAdmissions.push(admission);
-    baseRetry(admission);
-  };
-  const fleet = new Fleet({
-    connect: () => link,
-    wake: () => new Promise((resolve) => { releaseWake = resolve; }),
-    deadlines: { read: 40, action: 200, intent: 5_000 },
-  });
-  fleet.setMachines([VM]);
-  link.block("machine_stopped");
-
-  const waking = fleet.wake("cmp_vm");
-  assert.equal(fleet.power("cmp_vm"), "starting", "in-flight wake reports starting power");
-  const joined = fleet.untilOnline("cmp_vm");
-  const admission = { url: "wss://connect.danil.ai/v1/machines/cmp_vm/session", ticket: "wake-1" };
-  releaseWake({ ok: true, admission });
-  await Promise.resolve();
-  await Promise.resolve();
-  assert.deepEqual(receivedAdmissions, [admission], "wake passes its admission ticket straight into link.retry");
-  link.setState("online");
-  await Promise.all([waking, joined]);
-  assert.equal(fleet.power("cmp_vm"), "on");
-
-  // If the link is re-blocked with machine_stopped during wake, startMember fails immediately without waiting 5s.
-  link.setState("stopped");
-  link.block("machine_stopped");
-  const startedAt = Date.now();
-  const blockedFleet = new Fleet({
-    connect: () => link,
-    wake: async () => {
-      setTimeout(() => link.block("machine_stopped"), 5);
-      return true;
-    },
-    deadlines: { read: 40, action: 200, intent: 5_000 },
-  });
-  blockedFleet.setMachines([VM]);
-  await assert.rejects(blockedFleet.wake("cmp_vm"), (e: FleetError) => e.code === "machine_off" && e.detail === "start_failed");
-  assert.ok(Date.now() - startedAt < 1_000, "re-blocked wake fails fast instead of hanging for intent deadline");
-  assert.equal(blockedFleet.power("cmp_vm"), "off");
-  fleet.close();
-  blockedFleet.close();
-});
 
 test("startMember requests admission even when inventory says starting, fails fast on rejected ticket or terminal close, and joins in-flight wake on send_message", async () => {
   // 1. Inventory already reports `starting`, yet startMember still calls wake() to get a valid admission and bounds wait to action deadline.

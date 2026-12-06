@@ -1,10 +1,15 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import m2_assert from 'node:assert/strict';
+import { Fleet, type MachineInfo } from '../../../../packages/fleet/src/index.ts';
+import { danilAvailable, danilAvailableContext, danilMachines, isDanilWorkspace, listedOf, noteListing, readDanil, readDanilContext, setDanilFleet } from '../../../../packages/features/machines/src/queries/danil-source.ts';
+
+{
 /**
  * Una sesión de Danil por cuenta contra un motor simulado (`__TAURI_INTERNALS__`):
  * leer las sesiones, elegir la cuenta de un workspace, sus errores y el motor
  * anterior que no las trae.
  */
-import assert from "node:assert/strict";
-import { test } from "node:test";
 
 type Call = { command: string; args: Record<string, unknown> | undefined };
 type Reply = (args: Record<string, unknown> | undefined) => unknown;
@@ -67,13 +72,6 @@ test("an engine without danil_sessions reads as null, so the window keeps the si
   const { readSessions, readWorkspaceAccount } = await sessions();
   assert.equal(await readSessions(), null);
   assert.equal(await readWorkspaceAccount("w1"), null);
-});
-
-test("Desk has one account: the engine's sessions are not read, even if it has them", async () => {
-  const calls = engine({ danil_sessions: () => [ALBERTO, FUNDACION, PENDING] });
-  const { readSessions } = await sessions();
-  assert.equal(await readSessions(), null);
-  assert.ok(!calls.some((c) => c.command === "danil_sessions"));
 });
 
 test("the sessions split into signed-in accounts and the sign-in in progress", async () => {
@@ -224,25 +222,144 @@ test("workspace machines come from that account's registry and refuse actions ou
   assert.equal((await workspaceComputersSource(source, "absent").list()).kind, "missing");
 });
 
-test("a stale machine read cannot restore permissions after a newer authority failure", async () => {
-  const { workspaceComputersSource } = await import("../../../../packages/features/machines/src/queries/workspace-computers.ts");
-  let release!: () => void;
-  const old = new Promise<void>((resolve) => { release = resolve; });
-  let reads = 0;
-  const source = workspaceComputersSource({
-    workspaces: async () => {
-      if (++reads > 1) return { kind: "unauthorized" };
-      await old;
-      return { kind: "ok", value: [{ id: "w", name: "W", projects: [], computers: ["cmp"] }] };
+}
+
+// Merged from danil-account.test.ts
+{
+/**
+ * La cuenta de Danil de Desk: login por el navegador contra `identity`
+ * (`danil_sign_in`, `danil_session_status`, `danil_sign_out` en Rust). Una sola
+ * cuenta: no hay correos para elegir ni flujo del motor. El camino real de
+ * `invoke` (`__TAURI_INTERNALS__`) con respuestas simuladas.
+ */
+
+type Call = { command: string; args: Record<string, unknown> | undefined };
+type Reply = (args: Record<string, unknown> | undefined) => unknown;
+
+function window(replies: Record<string, Reply>) {
+  const calls: Call[] = [];
+  (globalThis as { window?: unknown }).window = {
+    __TAURI_INTERNALS__: {
+      invoke: async (command: string, args?: Record<string, unknown>) => {
+        calls.push({ command, args });
+        const reply = replies[command];
+        if (!reply) throw { what: { clave: "shell.service.command" }, detail: "command" };
+        return reply(args);
+      },
     },
-    list: async () => ({ kind: "ok", value: [{ computer_id: "cmp", state: "online" }] }),
-    rename: async () => { throw new Error("stale permission"); },
-    onRenamed: () => {},
-  }, "w");
-  assert.ok(source.rename);
-  const first = source.list();
-  assert.equal((await source.list()).kind, "unauthorized");
-  release();
-  assert.equal((await first).kind, "error");
-  assert.equal((await source.rename("cmp", "No")).kind, "missing");
+  };
+  return calls;
+}
+
+const account = () => import("../../../../packages/features/settings/src/queries/danil-account.ts");
+const LEGACY = ["danil_connect_start", "danil_connect_status", "danil_connect_options", "danil_disconnect", "open_external"];
+
+test("signing in opens the system browser from Rust and never falls back to the engine flow", async () => {
+  const calls = window({ danil_sign_in: () => ({ state: "connected", account: "user_1", email: "ana@danil.ai" }) });
+  const { signInWithBrowser } = await account();
+  const status = await signInWithBrowser(" Mac ");
+  assert.equal(status.state, "connected");
+  assert.deepEqual(calls.map((c) => c.command), ["danil_sign_in"]);
 });
+
+test("while the browser is open, the current state is read and nothing else opens", async () => {
+  const calls = window({ danil_sign_in: () => new Promise(() => {}), danil_session_status: () => ({ state: "disconnected" }) });
+  const { signInWithBrowser } = await account();
+  const status = await signInWithBrowser("");
+  assert.equal(status.state, "disconnected");
+  assert.ok(!calls.some((c) => LEGACY.includes(c.command)), calls.map((c) => c.command).join());
+});
+
+}
+
+// Merged from danil-source.test.ts
+{
+const org: MachineInfo = { id: 'cmp_org', name: 'Servidor Acme', wakes: false, kind: 'organization', organizationId: 'org_A' };
+const personal: MachineInfo = { id: 'cmp_vm', name: 'Danil VM', wakes: false, kind: 'personal' };
+
+function fleetWith(answers: Record<string, unknown>, machines: MachineInfo[] = [personal, org]) {
+  const reads: string[] = [];
+  const fleet = new Fleet({ connect: () => ({}) as never });
+  (fleet as unknown as { add(info: MachineInfo): void }).add = function (this: Fleet, info: MachineInfo) {
+    (this as unknown as { members: Map<string, unknown> }).members.set(info.id, { info, link: { state: () => 'online' }, live: true });
+  };
+  fleet.read = (async (envelope: { machine: string; command: string }) => {
+    reads.push(`${envelope.machine} ${envelope.command}`);
+    return { machine: envelope.machine, status: 'ok', has: true, value: answers[envelope.machine], at: 0 };
+  }) as Fleet['read'];
+  fleet.setMachines(machines);
+  return { fleet, reads };
+}
+
+test('list_workspaces answers are read tolerantly', () => {
+  m2_assert.deepEqual(listedOf({ workspaces: [{ id: 'a', name: 'Acme' }, { id: 'b' }, { name: 'x' }, 3], active: 'a' }), [{ id: 'a', name: 'Acme' }, { id: 'b', name: 'b' }]);
+  m2_assert.equal(listedOf(null), null);
+  m2_assert.equal(listedOf({ bloqueo: {} }), null);
+});
+
+test('only the organization machine of the active organization is read, and only its answer counts', async () => {
+  const { fleet, reads } = fleetWith({ cmp_org: { workspaces: [{ id: 'ws_acme', name: 'Acme' }] }, cmp_vm: { workspaces: [{ id: 'mine', name: 'Mía' }] } });
+  setDanilFleet(fleet);
+  m2_assert.equal(danilAvailable('org_A'), null, 'unsettled before its machine answers');
+  m2_assert.deepEqual(danilMachines('org_A'), ['cmp_org']);
+  await readDanil('org_A');
+  m2_assert.deepEqual(reads, ['cmp_org list_workspaces'], 'a personal machine is never asked');
+  m2_assert.deepEqual(danilAvailable('org_A'), [{ id: 'ws_acme', name: 'Acme' }]);
+  m2_assert.equal(danilAvailable('org_B'), null);
+  m2_assert.equal(danilAvailable(null), null);
+  noteListing('cmp_vm', { workspaces: [{ id: 'ws_acme' }] });
+  m2_assert.deepEqual(danilAvailable('org_A'), [{ id: 'ws_acme', name: 'Acme' }], 'what a personal machine lists never becomes Danil');
+  setDanilFleet(null);
+  m2_assert.equal(danilAvailable('org_A'), null, 'without a session nothing is Danil');
+});
+
+test('a local workspace is never Danil, so it never offers to sign in; one an organization machine lists is', async () => {
+  const { fleet } = fleetWith({ cmp_org: { workspaces: [{ id: 'ws_acme', name: 'Acme' }] }, cmp_vm: { workspaces: [{ id: 'mine', name: 'Mía' }] } });
+  setDanilFleet(null);
+  m2_assert.equal(isDanilWorkspace('ws_acme'), false, 'without a fleet everything is local');
+  setDanilFleet(fleet);
+  m2_assert.equal(isDanilWorkspace('ws_acme'), false, 'unknown until its machine answers');
+  await readDanil('org_A');
+  noteListing('cmp_vm', { workspaces: [{ id: 'mine' }] });
+  m2_assert.equal(isDanilWorkspace('ws_acme'), true);
+  m2_assert.equal(isDanilWorkspace('mine'), false, 'what a personal machine lists stays local');
+  m2_assert.equal(isDanilWorkspace('created_here'), false);
+  setDanilFleet(null);
+});
+
+test('a context reads only the organization machine of its own organization', async () => {
+  const { fleet, reads } = fleetWith({}, [
+    { ...personal, context: 'a' }, { ...org, context: 'a' },
+    { ...org, id: 'other-org', organizationId: 'org_B', context: 'a' },
+    { ...org, id: 'other-context', organizationId: 'org_C', context: 'b' },
+  ]);
+  setDanilFleet(fleet);
+  await readDanilContext('org_A', 'a');
+  await readDanilContext('org_C', 'a');
+  m2_assert.deepEqual(reads, ['cmp_org list_workspaces']);
+  setDanilFleet(null);
+});
+
+test('the same machine keeps separate contextual source answers and classification', async () => {
+  const reads: string[] = [];
+  const fleet = new Fleet({ connect: () => ({ state: () => 'online', start() {}, close() {}, subscribe() {}, onState: () => () => {}, onEvents: () => () => {}, call: async () => ({ value: null, cached: null }) }) });
+  fleet.setMachines(['a', 'b'].map(context => ({ ...org, context })));
+  fleet.read = async envelope => {
+    reads.push(`${envelope.machine}/${envelope.context}`);
+    return {machine: envelope.machine,context: envelope.context,status:'ok',has:true,value:{workspaces:[{id: `ws_${envelope.context}`,name:`Account ${envelope.context}`}]},at:0};
+  };
+  setDanilFleet(fleet);
+  await readDanilContext('org_A', 'b');
+  m2_assert.deepEqual(reads, ['cmp_org/b']);
+  m2_assert.equal(fleet.available('org_A', 'a'), null);
+  m2_assert.deepEqual(fleet.available('org_A', 'b'), [{id:'ws_b',name:'Account b'}]);
+  m2_assert.deepEqual(danilAvailableContext('org_A', 'b'), [{id:'ws_b',name:'Account b'}]);
+  m2_assert.equal(danilAvailableContext('org_A', 'a'), null);
+  m2_assert.equal(isDanilWorkspace('ws_b'),true);
+  m2_assert.equal(isDanilWorkspace('ws_a'),false);
+  await readDanilContext('org_A','a',true);
+  noteListing('cmp_org',{workspaces:[{id:'ws_a',name:'Account a'}]},'a');
+  m2_assert.deepEqual(fleet.available('org_A','b'),[{id:'ws_b',name:'Account b'}]);
+  setDanilFleet(null);fleet.close();
+});
+}

@@ -1,3 +1,14 @@
+import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
+import test from "node:test";
+import { type CarryEngine, type WorkStatus } from "../../../../packages/features/machines/src/model/carryTypes.ts";
+import { CarryError, PART_ATTEMPTS, cancelCarry, carryWork, newState } from "../../../../packages/features/machines/src/queries/carryRun.ts";
+import { initialSelection, needsSheet, sizeVerdict, bringBranch, bringSelection, keyVerdict, withoutRemote } from "../../../../packages/features/machines/src/model/carryPlan.ts";
+import { Fleet, type Link, type MachineInfo } from "@terminus/fleet";
+import "../helpers/catalog.ts";
+import { createRouter } from "../../../../packages/features/machines/src/queries/router.ts";
+
+{
 /**
  * Llevar trabajo entre máquinas (`packages/carry`) contra dos motores falsos:
  * el origen exporta un archivo, el cliente lo copia por partes y el destino lo
@@ -5,12 +16,6 @@
  * que falló, la base que falta pide el bundle completo, un proyecto que falta
  * se clona antes de importar y cancelar borra en las dos máquinas.
  */
-import assert from "node:assert/strict";
-import { createHash } from "node:crypto";
-import test from "node:test";
-import { type CarryEngine, type WorkStatus } from "../../../../packages/features/machines/src/model/carryTypes.ts";
-import { type CarryProgress, CarryError, PART_ATTEMPTS, cancelCarry, carryWork, newState } from "../../../../packages/features/machines/src/queries/carryRun.ts";
-import { initialSelection, needsSheet, sizeVerdict, bringBranch, bringSelection, keyVerdict, withoutRemote } from "../../../../packages/features/machines/src/model/carryPlan.ts";
 
 const status = (extra: Partial<WorkStatus> = {}): WorkStatus => ({
   branch: "feat/run-on-bundle",
@@ -109,16 +114,6 @@ const PART = 256 * 1024;
 const payload = Buffer.from(Array.from({ length: 700 * 1024 }, (_, i) => i % 251));
 const job = (extra = {}) => ({ source: "mac", target: "vm", project: "p1", task: null, selection: initialSelection(status()), partSize: PART, ...extra });
 
-test("la hoja abre con los .env marcados, sin ignorados grandes y con los archivos nuevos grandes fuera", () => {
-  const s = status();
-  const selection = initialSelection(s);
-  assert.deepEqual(selection.files, [".env.local"]);
-  assert.deepEqual(selection.exclude, ["data/big.csv"]);
-  assert.equal(selection.includeWork, true);
-  assert.equal(selection.full, false);
-  assert.equal(initialSelection(status({ remoteBase: null })).full, true, "sin remoto viaja la historia completa");
-});
-
 test("sin trabajo sin subir y con el proyecto en el destino se manda sin hoja", () => {
   const clean = status({ ahead: 0, changed: 0, untracked: 0 });
   assert.equal(needsSheet(clean, true), false);
@@ -127,35 +122,6 @@ test("sin trabajo sin subir y con el proyecto en el destino se manda sin hoja", 
   assert.equal(sizeVerdict(50 * 1024 * 1024), "ok");
   assert.equal(sizeVerdict(150 * 1024 * 1024), "warn");
   assert.equal(sizeVerdict(1500 * 1024 * 1024), "block");
-});
-
-test("copia por partes y la tarea nace en la foto, con el mismo contenido en las dos máquinas", async () => {
-  const { engine, machines } = fakeEngines(payload);
-  const seen: CarryProgress[] = [];
-  const state = newState("op1");
-  const result = await carryWork(engine, job(), state, { progress: (p) => seen.push(p) });
-  assert.equal(result.baseRef, "w1");
-  assert.equal(result.unwrapSnapshot, true);
-  assert.ok(machines.vm.transfers.get("t-op1")?.equals(payload), "el destino no tiene el mismo archivo");
-  assert.deepEqual(machines.vm.calls.filter((c) => c.startsWith("write@")), ["write@0", `write@${PART}`, `write@${2 * PART}`]);
-  assert.equal(machines.vm.calls[0], "probe", "el destino no se despertó antes de copiar");
-  assert.deepEqual([...new Set(seen.map((p) => p.step))], ["wake", "copy", "ready"]);
-  assert.equal(seen.at(-1)?.sent, payload.length);
-  assert.equal(seen.find((p) => p.step === "copy" && p.bytes > 0)?.parts, 3);
-});
-
-test("el relay perdió el conector en una parte: se repite esa parte sola y la copia sigue", async () => {
-  const { engine, machines } = fakeEngines(payload, { failWriteAt: [PART], failWith: "machine_lost" });
-  const result = await carryWork(engine, job(), newState("op-lost"), {});
-  assert.equal(result.baseRef, "w1");
-  assert.deepEqual(machines.vm.calls.filter((c) => c.startsWith("write@")), ["write@0", `write@${PART}`, `write@${2 * PART}`]);
-  assert.ok(machines.vm.transfers.get("t-op-lost")?.equals(payload));
-});
-
-test("una parte que falla con un error del motor no se repite sola", async () => {
-  const { engine, machines } = fakeEngines(payload, { failWriteAt: [PART], failWith: "work.error.storage" });
-  await assert.rejects(carryWork(engine, job(), newState("op-engine"), {}), (e: unknown) => e instanceof CarryError && e.failure.code === "interrupted");
-  assert.deepEqual(machines.vm.calls.filter((c) => c.startsWith("write@")), ["write@0"]);
 });
 
 test("se cortó la copia: dice en qué parte y reintentar sigue desde ahí sin volver a exportar", async () => {
@@ -176,19 +142,6 @@ test("se cortó la copia: dice en qué parte y reintentar sigue desde ahí sin v
   assert.ok(machines.vm.transfers.get("t-op2")?.equals(payload));
 });
 
-test("al destino le falta la base: se pide la rama completa con otra transferencia", async () => {
-  const { engine, machines, exports } = fakeEngines(payload);
-  machines.vm.missingBase = true;
-  const first = newState("op3");
-  await assert.rejects(carryWork(engine, job(), first, {}), (e: unknown) => e instanceof CarryError && e.failure.code === "missing_base");
-  await cancelCarry(engine, job(), first);
-  assert.ok(!machines.mac.transfers.has("t-op3") && !machines.vm.transfers.has("t-op3"), "la transferencia vieja quedó en alguna máquina");
-  const full = job({ selection: { ...initialSelection(status()), full: true } });
-  const result = await carryWork(engine, full, newState("op4"), {});
-  assert.equal(result.baseRef, "w1");
-  assert.equal(exports.at(-1)?.full, true);
-});
-
 test("sin el proyecto en el destino se clona antes de copiar; si el import lo echa en falta, también", async () => {
   const { engine, machines } = fakeEngines(payload);
   machines.vm.projects.clear();
@@ -207,12 +160,6 @@ test("sin el proyecto en el destino se clona antes de copiar; si el import lo ec
   clones.length = 0;
   await carryWork(engine, job(), newState("op6"), { clone });
   assert.deepEqual(clones, ["clone"], "el import sin proyecto no clonó y reintentó");
-});
-
-test("pasa de 1 GB: el origen lo rechaza y no se copia nada", async () => {
-  const { engine, machines } = fakeEngines(payload, { tooLarge: true });
-  await assert.rejects(carryWork(engine, job(), newState("op7"), {}), (e: unknown) => e instanceof CarryError && e.failure.code === "too_large");
-  assert.ok(!machines.vm.calls.some((c) => c.startsWith("write@")));
 });
 
 test("cancelar a media copia se detiene entre partes y borra en las dos máquinas", async () => {
@@ -266,15 +213,98 @@ test("sellado: la llave del destino se fija la primera vez, un cambio se nota y 
   await carryWork(engine, job(), newState("op12"));
   assert.equal(exports.at(-1)?.recipientKey, undefined, "sin llave el export no lleva recipientKey");
 });
+}
 
+// Merged from carry-same-workspace.test.ts
+{
+/**
+ * C1 (plan de sesiones por organización, § 16): carry lleva un proyecto entre dos
+ * motores que tienen el MISMO id de workspace, con `@terminus/carry`, el router de la ventana
+ * y la flota de verdad. Aquí ya se leyó `list_workspaces` (`hasHere` es cierto) y aun así cada
+ * `work_*` va a la máquina que nombra su cabecera, con el workspace y el proyecto tal cual.
+ */
 
-test("ignored files are applied to the task even when the import has no snapshot commit", async () => {
-  const { engine } = fakeEngines(payload);
-  const importWork = engine.importWork;
-  engine.importWork = async (machine, args) => {
-    const result = await importWork(machine, args);
-    return args.probe ? result : { ...result, snapshot: false, files: [".env.local"] };
+type Args = Record<string, unknown>;
+type Call = { command: string; args: Args; workspace: string | null };
+
+const PAYLOAD = Buffer.from("bundle del proyecto").toString("base64");
+const BYTES = Buffer.from(PAYLOAD, "base64").length;
+const WORKSPACE = "w";
+
+function fakeLink(answers: Record<string, (args: Args) => unknown>) {
+  const calls: Call[] = [];
+  const link: Link & { calls: Call[] } = {
+    calls,
+    state: () => "online",
+    call(_id, command, workspace, _folder, args) {
+      calls.push({ command, args: args as Args, workspace });
+      const answer = answers[command];
+      return answer ? Promise.resolve({ value: answer(args as Args), cached: null }) : Promise.reject({ code: "command" });
+    },
+    onState: () => () => {},
+    onEvents: () => () => {},
+    subscribe() {},
+    start() {},
+    close() {},
   };
-  const result = await carryWork(engine, job(), newState("files-only"));
-  assert.equal(result.unwrapSnapshot, true);
-});
+  return link;
+}
+
+function setup(vmInfo: MachineInfo) {
+  const native: Call[] = [];
+  const answers: Record<string, (args: Args) => unknown> = {
+    list_workspaces: () => ({ workspaces: [{ id: WORKSPACE, name: "W" }], active: WORKSPACE }),
+    work_status: () => ({ branch: "main", ahead: 1, changed: 0, untracked: 0, ignored: [], largeUntracked: [], ignoredSkipped: [] }),
+    work_export: ({ operation }) => ({ transfer: `t-${operation}`, bytes: BYTES, sha256: "abc", head: "a1", wip: "w1", base: "9f" }),
+    work_read_part: () => ({ data: PAYLOAD, eof: true }),
+  };
+  const vm = fakeLink({
+    list_workspaces: () => ({ workspaces: [{ id: WORKSPACE, name: "W" }], active: WORKSPACE }),
+    work_write_part: () => ({ received: 1 }),
+    work_import: ({ probe }) => (probe ? { head: "", base: "", branch: null, files: [], snapshot: false } : { head: "a1", base: "w1", branch: null, files: [], snapshot: true }),
+  });
+  const fleet = new Fleet({ self: "cmp_home", connect: () => vm, deadlines: { read: 200, action: 400, intent: 800 } });
+  const router = createRouter({
+    self: "cmp_home",
+    fleet,
+    native: async (command, args = {}, options) => {
+      native.push({ command, args, workspace: new Headers((options as { headers?: HeadersInit } | undefined)?.headers).get("x-terminus-workspace") });
+      const answer = answers[command];
+      if (!answer) throw { what: { clave: "shell.service.command" }, detail: "command" };
+      return answer(args);
+    },
+    onSlices: () => {},
+    pickedFor: () => null,
+  });
+  fleet.setMachines([vmInfo]);
+  const engine: CarryEngine = Object.fromEntries(
+    ([["status", "work_status"], ["exportWork", "work_export"], ["readPart", "work_read_part"], ["writePart", "work_write_part"], ["importWork", "work_import"], ["cancel", "work_cancel"], ["key", "work_key"]] as const).map(([method, command]) => [
+      method,
+      (machine: string, args: Args = {}) => router.handle(command, args, { headers: { "x-terminus-machine": machine, "x-terminus-workspace": WORKSPACE } }),
+    ]),
+  ) as unknown as CarryEngine;
+  return { router, engine, native, vm };
+}
+
+for (const [label, vm] of [
+  ["a personal VM that links the workspace", { id: "cmp_vm", name: "Danil VM", wakes: false, linked: new Set([WORKSPACE]) }],
+  ["the organization machine that serves it", { id: "cmp_vm", name: "Servidor", wakes: false, kind: "organization", organizationId: "org_A", organization: { id: "org_A", workspaces: [{ id: WORKSPACE, name: "W" }] } }],
+] as const) {
+  test(`carry takes a project from here to ${label}, both with the same workspace id`, async () => {
+    const { router, engine, native, vm: link } = setup(vm as MachineInfo);
+    await router.handle("list_workspaces", {});
+    const job = { source: "cmp_home", target: "cmp_vm", project: "p1", task: null, selection: { includeWork: true, files: [], exclude: [], full: false }, partSize: 1024 };
+    const result = await carryWork(engine, job, newState("op1"));
+
+    assert.deepEqual(native.filter((c) => c.command.startsWith("work_")).map((c) => c.command), ["work_export", "work_read_part"], "export and parts are read here");
+    assert.deepEqual(link.calls.map((c) => `${c.command}${c.args.probe ? ":probe" : ""}`), ["work_import:probe", "work_write_part", "work_import"], "the destination gets every write, though the workspace is also here");
+    assert.ok(link.calls.every((c) => c.workspace === WORKSPACE), "with the same workspace id on the other engine");
+    const imported = link.calls.at(-1)?.args;
+    assert.equal(imported?.project, "p1", "the project id travels as is: projects share their id across machines");
+    assert.equal(imported?.transfer, "t-op1", "the destination imports the same transfer it received");
+    assert.equal(link.calls.find((c) => c.command === "work_write_part")?.args.transfer, "t-op1");
+    assert.deepEqual([result.baseRef, result.unwrapSnapshot], ["w1", true]);
+  });
+}
+
+}

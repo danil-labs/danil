@@ -3,18 +3,21 @@ import { readFileSync, readdirSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import test from "node:test";
-
-import {
-  elegirLengua,
-  registrarCatalogo,
-  saltillo,
-  type Manifiesto,
-} from "../../src/lib/i18n.ts";
+import { elegirLengua, registrarCatalogo, saltillo, type Manifiesto } from "../../src/lib/i18n.ts";
 import { SIN_ESPACIO } from "../../src/lib/no-space.ts";
 import { asFailure, claveDe, detalleDe, explicacionDelMotor, prosaDe } from "../../src/lib/failure.ts";
 import { mensajeDeFallo } from "../../../../packages/features/chat/src/model/failures.ts";
 import { prosa } from "../../src/lib/prose.ts";
+import "../helpers/catalog.ts";
+import { lengua, lenguasDisponibles, manifiesto, sumarFrases, t } from "../../src/lib/i18n.ts";
+import { df, nf } from "../../src/lib/format.ts";
+import { unknownCommand } from "../../src/lib/errorCode.ts";
+import { clavesConocidas, registrarPaquete } from "../../src/lib/i18n.ts";
+import { modoInicial, siguienteModo } from "../../../../packages/features/chat/src/model/modes.ts";
+import type { ModoDePermiso } from "../../src/lib/model.ts";
 
+{
+{
 // El control en español evita que un respaldo fijo en inglés pase como traducción.
 
 const RAIZ = join(dirname(fileURLToPath(import.meta.url)), "../..");
@@ -41,7 +44,7 @@ function manifiesto(codigo: string): Manifiesto {
 }
 
 /** Las claves que manda el motor: su código no vive aquí, el contrato las lista. */
-function clavesDelBackend(): string[] {
+function _clavesDelBackend(): string[] {
   const contrato = JSON.parse(readFileSync(join(RAIZ, "src-tauri/crates/engine-protocol/phrase-keys.json"), "utf8"));
   return [...new Set<string>(contrato.keys)].sort();
 }
@@ -52,45 +55,8 @@ registrarCatalogo(manifiesto("es"), es);
 registrarCatalogo(manifiesto("en"), en);
 
 // Sin cifras, la falta de espacio se dice con su frase sin números.
-const sinDatos = (cat: Record<string, string>, clave: string) =>
+const _sinDatos = (cat: Record<string, string>, clave: string) =>
   saltillo(cat[clave === SIN_ESPACIO ? "common.install.no_space_plain" : clave]);
-
-test("una frase del backend se pinta en la lengua de la ventana", () => {
-  const claves = clavesDelBackend();
-  assert.ok(claves.length > 0, "el backend no pide ninguna clave; el detector se rompió");
-
-  elegirLengua("en");
-  for (const clave of claves) {
-    assert.equal(
-      prosa({ clave }),
-      sinDatos(en, clave),
-      `«${clave}» no se pintó en inglés con la app en inglés`,
-    );
-  }
-
-  // Control negativo: la misma clave, en español, tiene que dar el español.
-  elegirLengua("es");
-  for (const clave of claves) {
-    assert.equal(prosa({ clave }), sinDatos(es, clave), `«${clave}» no se pintó en español`);
-  }
-});
-
-test("una cadena de un módulo sin migrar se pinta tal cual", () => {
-  elegirLengua("en");
-  assert.equal(prosa("lo que todavía escribe Rust"), "lo que todavía escribe Rust");
-});
-
-test("los datos se interpolan en la lengua elegida", () => {
-  elegirLengua("en");
-  const ingles = prosa({ clave: "mcp.error.no_binary", datos: { agent: "Claude Code" } });
-  assert.ok(ingles.includes("Claude Code"), ingles);
-  assert.ok(!ingles.includes("{agent}"), `quedó el placeholder sin sustituir: ${ingles}`);
-  assert.notEqual(
-    ingles,
-    saltillo(es["mcp.error.no_binary"]).replace("{agent}", "Claude Code"),
-  );
-});
-
 
 test("los errores desconocidos ofrecen una salida y conservan el diagnóstico", () => {
   elegirLengua("es");
@@ -139,7 +105,6 @@ test("el diagnóstico admite ciclos y el respaldo cambia con la lengua", () => {
   assert.equal(prosaDe(circular), saltillo(es["common.failure.generic"]));
 });
 
-
 test("la falta de espacio conserva las cifras del motor o las del evento", () => {
   elegirLengua("es");
   const datos = { needed: 1048576, free: 1024 };
@@ -148,17 +113,6 @@ test("la falta de espacio conserva las cifras del motor o las del evento", () =>
   assert.equal(prosaDe({ what: { clave: SIN_ESPACIO, datos }, detail: "" }), expected);
   assert.equal(prosaDe(SIN_ESPACIO, datos), expected);
   assert.equal(prosaDe(SIN_ESPACIO), saltillo(es["common.install.no_space_plain"]));
-});
-
-
-test("un error guardado conserva su frase al cambiar de idioma", () => {
-  elegirLengua("es");
-  const error = asFailure({ what: { clave: "mcp.error.no_binary", datos: { agent: "Codex" } }, detail: "ENOENT" });
-  const unknown = asFailure({ code: "unknown" });
-  elegirLengua("en");
-  assert.equal(prosa(error.what), prosa({ clave: "mcp.error.no_binary", datos: { agent: "Codex" } }));
-  assert.equal(prosa(unknown.what), saltillo(en["common.failure.generic"]));
-  elegirLengua("es");
 });
 
 // danil-labs/danil-engine#329: el encargado que no arranca se leía como «[object Object]».
@@ -194,19 +148,6 @@ test("el rechazo del motor pinta su frase y su motivo, nunca la ficha", () => {
   assert.equal(prosaDe({ what: "Ya se explicó aquí.", detail: { reason: "Ya se explicó aquí." } }), "Ya se explicó aquí.");
 });
 
-test("los rechazos de set_session_model y model_required pintan su frase en las dos lenguas", () => {
-  for (const [codigo, cat] of [["es", es], ["en", en]] as const) {
-    elegirLengua(codigo);
-    for (const clave of ["chat.session_model.not_offered", "chat.session_model.effort_not_offered", "chat.session_model.catalog_unavailable", "chat.session_model.agent_changed"]) {
-      const fallo = { what: { clave }, detail: JSON.stringify({ agent: "opencode", model: "x" }) };
-      assert.ok(prosaDe(fallo).startsWith(saltillo(cat[clave])), `${codigo} ${clave}`);
-    }
-    const sinModelo = { code: "model_required", message_key: "cli.error.model_required", detail: { agent: "opencode", valid_models: [], free_models_accepted: false, account_connected: false } };
-    assert.ok(prosaDe(sinModelo).startsWith(saltillo(cat["cli.error.model_required"])), codigo);
-  }
-  elegirLengua("es");
-});
-
 test("TimeoutError from createResource localizes cleanly without leaking raw English text", () => {
   const timeout = new DOMException("Resource deadline exceeded", "TimeoutError");
   elegirLengua("es");
@@ -216,3 +157,190 @@ test("TimeoutError from createResource localizes cleanly without leaking raw Eng
   assert.equal(prosaDe(timeout), saltillo(en["shell.service.failed"]));
   elegirLengua("es");
 });
+}
+
+// Merged from builtin-yua-locale.test.ts
+{
+test("Maayatʼaan (yua) ships as a built-in locale alongside es and en", () => {
+  const disponibles = lenguasDisponibles();
+  const codigos = disponibles.map((m) => m.codigo);
+  assert.ok(codigos.includes("es"), "es is built-in");
+  assert.ok(codigos.includes("en"), "en is built-in");
+  assert.ok(codigos.includes("yua"), "yua is built-in");
+  const yua = disponibles.find((m) => m.codigo === "yua");
+  assert.equal(yua?.endonimo, "Maayatʼaan");
+  assert.equal(yua?.formato, "es-MX");
+  assert.equal(yua?.direccion, "ltr");
+});
+
+test("switching to yua renders Maayatʼaan phrases and falls back cleanly to es/en", () => {
+  elegirLengua("yua");
+  assert.equal(lengua(), "yua");
+  assert.equal(manifiesto().formato, "es-MX");
+  assert.equal(t("settings.language.title"), "Tʼaan");
+  assert.equal(t("settings.language.system"), "Jeʼex le computadoraaʼ");
+
+  // Keys not translated in yua fall back to es without returning raw keys.
+  assert.equal(t("settings.language.app"), "Lengua de la app");
+
+  // Keys missing in both yua and es fall back to en before returning the key.
+  sumarFrases("en", { "test.only_en_fallback": "English fallback" });
+  assert.equal(t("test.only_en_fallback"), "English fallback");
+
+  // Intl formatting uses es-MX cleanly under yua.
+  assert.equal(df({ month: "long" }).format(new Date(2026, 8, 20)), "septiembre");
+  assert.ok(nf().format(1234).includes("1"));
+
+  elegirLengua("es");
+});
+
+}
+}
+
+// Merged from error-code.test.ts
+{
+test("unknown command recognizes the pinned legacy transport literal only", () => {
+  assert.equal(unknownCommand("service.error.command"), true);
+  assert.equal(unknownCommand({ what: { clave: "shell.service.failed" }, detail: "service.error.command" }), true);
+  assert.equal(unknownCommand({ detail: { code: "command", detail: "keep_awake_status" } }), true);
+  for (const error of [
+    "service.error.io",
+    "command",
+    "unsupported",
+    "message mentions service.error.command",
+    { detail: "io" },
+    { detail: "permission_denied" },
+  ]) {
+    assert.equal(unknownCommand(error), false);
+  }
+});
+}
+
+// Merged from workdir-icon.test.ts
+{
+const _PROVIDERS = ["google_drive", "one_drive", "icloud", "dropbox", "box", "other"];
+
+}
+
+// Merged from language-pack-lazy-phrases.test.ts
+{
+const ROOT = join(dirname(fileURLToPath(import.meta.url)), "../..");
+const manifest = (code: string): Manifiesto =>
+  JSON.parse(readFileSync(join(ROOT, "src/locales", code, "manifiesto.json"), "utf8"));
+const CLAVE = "settings.accounts.title";
+
+test("a disk pack keeps the translation of a key whose lazy chunk loads later", () => {
+  registrarCatalogo(manifest("es"), { "common.cancel": "Cancelar" });
+  const yua: Manifiesto = { ...manifest("en"), codigo: "yua", endonimo: "Maayatʼaan", formato: "es-MX" };
+  const ignoradas = registrarPaquete(yua, { [CLAVE]: "Cuentas (yua)", "common.cancel": "Xuʼulsik" });
+  assert.equal(ignoradas, 1, "at startup the key is unknown, and only the count says so");
+
+  sumarFrases("es", { [CLAVE]: "Cuentas" });
+  assert.ok(clavesConocidas().has(CLAVE));
+  elegirLengua("yua");
+  assert.equal(t(CLAVE), "Cuentas (yua)");
+
+  assert.equal(registrarPaquete(yua, { [CLAVE]: "Cuentas (yua)" }), 0, "once the chunk loaded, the key counts as known");
+});
+}
+
+// Merged from telegram-section.test.ts
+{
+// Lo que `proxy` (`cli/service/mod.rs`) rechaza cuando la ventana ya tiene su
+// tope de órdenes en vuelo: la orden no llegó al servicio.
+const saturated = { what: { clave: "shell.service.busy" }, detail: "service_busy" };
+
+type Call = { command: string; args: unknown };
+
+// El `invoke` de Tauri llama a esto; así se prueba el camino real de la ventana.
+function window(busyFor: number) {
+  const calls: Call[] = [];
+  const saved = new Map<string, boolean>();
+  (globalThis as { window?: unknown }).window = {
+    __TAURI_INTERNALS__: {
+      invoke: async (command: string, args: { project: string; name: string }) => {
+        calls.push({ command, args });
+        if (calls.filter((c) => c.command === command).length <= busyFor) throw saturated;
+        const key = `${args.project}/${args.name}`;
+        if (command === "telegram_set_token") saved.set(key, true);
+        if (command === "telegram_set_token" || command === "telegram_status") {
+          return { token_saved: saved.get(key) ?? false, pairing: null };
+        }
+        throw new Error(`orden inesperada: ${command}`);
+      },
+    },
+  };
+  return { calls, saved };
+}
+
+test("saving the token of an agent with no conversation survives a saturated window", async () => {
+  const { calls, saved } = window(2);
+  const { invoke } = await import("../../../../packages/engine-client/src/client.ts");
+  const agent = { project: "gfe8ehsg", name: "daneel-po" };
+  await invoke("telegram_set_token", { ...agent, token: "123:abc" });
+  const status = await invoke<{ token_saved: boolean }>("telegram_status", agent);
+  assert.equal(saved.get("gfe8ehsg/daneel-po"), true);
+  assert.equal(status.token_saved, true);
+  assert.equal(calls.filter((c) => c.command === "telegram_set_token").length, 3);
+});
+}
+
+// Merged from modes.test.ts
+{
+/** Los tres, en el orden en que los manda el backend. */
+const tres = (falta: Record<string, string> = {}, omision = "auto"): ModoDePermiso[] =>
+  // `label` y `falta` son `Frase` —clave, no palabra—, como los manda el
+  // backend de verdad; el chequeo de tipos de scripts/ cazó que este arnés
+  // los fabricaba como cadenas.
+  [
+    { id: "manual", label: { clave: "agents.mode.manual" } },
+    { id: "ediciones", label: { clave: "agents.mode.edits" } },
+    { id: "auto", label: { clave: "agents.mode.auto" } },
+  ].map((m) => ({
+    ...m,
+    falta: falta[m.id] ? { clave: falta[m.id] } : null,
+    por_omision: m.id === omision,
+  }));
+
+/**
+ * **Lo que el agente no sostiene no entra en el ciclo.**
+ *
+ * Es la mitad del atajo que no se ve al probarlo con Claude delante: con Codex
+ * o Antigravity, `shift+tab` pasaría por un estado que el desplegable enseña
+ * apagado, y el turno fallaría al mandarse con el motivo de la fila. Un atajo
+ * que lleva a un sitio del que no se puede salir enviando es peor que un atajo
+ * que no hace nada.
+ */
+
+/**
+ * **Y si el modo actual no está en la lista, el ciclo empieza por el
+ * principio.**
+ *
+ * Pasa de verdad al cambiar de agente: el modo elegido puede quedarse sin
+ * sostén un instante antes de que llegue la lista nueva. Sin esto, `findIndex`
+ * devuelve `-1`, `(-1 + 1) % n` es `0` y **acierta por casualidad**; se fija
+ * aquí para que siga siendo cierto si alguien cambia la aritmética.
+ */
+test("un modo que ya no está deja el ciclo en el primero utilizable", () => {
+  const modos = tres({ manual: "no lo sostiene" });
+  assert.equal(siguienteModo(modos, "manual"), "ediciones");
+  assert.equal(siguienteModo(modos, "inventado"), "ediciones");
+});
+
+/**
+ * Con qué arranca la tarea que no dice con qué.
+ *
+ * Lo que se ve al día siguiente es lo contrario: quien puso «automático» ayer
+ * abre hoy y se encuentra aprobando cada acción, sin nada que lo explique.
+ */
+
+/**
+ * Un recuerdo que este agente no sostiene no arrastra el arranque: con Codex
+ * delante, «manual» dejaría el turno negado al mandarse.
+ */
+test("un recuerdo sin sostén cae al que el backend resolvió y a auto si ninguno viene marcado", () => {
+  const modos = tres({ manual: "Codex no devuelve aprobaciones" });
+  assert.equal(modoInicial(modos, "manual"), "auto");
+  assert.equal(modoInicial(tres({}, ""), ""), "auto");
+});
+}

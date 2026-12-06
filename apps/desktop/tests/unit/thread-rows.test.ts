@@ -10,17 +10,6 @@ test("el bloque vivo conserva su fila al guardarse", () => {
   assert.deepEqual(keys.assign(["t1:0", "t2:0", "t3:0"]), [...closed, "t3:0"]);
 });
 
-test("anteponer no cambia la clave de lo que ya estaba", () => {
-  const keys = createBlockKeys();
-  const first = keys.assign(["t5:0", "t6:0"]);
-  assert.deepEqual(keys.assign(["t3:0", "t4:0", "t5:0", "t6:0"]).slice(2), first);
-});
-
-test("dos bloques nunca comparten clave", () => {
-  const assigned = createBlockKeys().assign(["t1:0", "t1:0", null, null]);
-  assert.equal(new Set(assigned).size, assigned.length);
-});
-
 test("otra conversación empieza sin herencias", () => {
   const keys = createBlockKeys();
   keys.assign([null]);

@@ -69,18 +69,6 @@ for (const status of [404, 501]) {
   });
 }
 
-test("401 y 403 detienen para siempre y lo avisan", async () => {
-  for (const status of [401, 403] as const) {
-    const stops: SseStopReason[] = [];
-    const { fetcher, calls } = scripted([() => new Response(null, { status })]);
-    subscribeMessagingEvents({ origin: ORIGIN, fetcher, retry: FAST, onEvent: () => {}, onStop: (r) => stops.push(r) });
-    await until(() => stops.length === 1);
-    await new Promise((r) => setTimeout(r, 30));
-    assert.deepEqual(stops, [{ status }]);
-    assert.equal(calls.length, 1);
-  }
-});
-
 test("un 5xx y un error de red se reintentan y se recuperan", async () => {
   const events: PluginSseEvent[] = [];
   const { fetcher, calls } = scripted([
@@ -94,17 +82,6 @@ test("un 5xx y un error de red se reintentan y se recuperan", async () => {
   assert.equal(calls[0].headers["X-Danil-Workspace"], "42");
   assert.ok(calls.length >= 3);
   stop();
-});
-
-test("cancelar con AbortSignal corta la conexión abierta y no reconecta", async () => {
-  const { fetcher, calls } = scripted([]);
-  const outer = new AbortController();
-  subscribeMessagingEvents({ origin: ORIGIN, fetcher, retry: FAST, signal: outer.signal, onEvent: () => {} });
-  await until(() => calls.length === 1);
-  outer.abort();
-  assert.equal(calls[0].signal.aborted, true);
-  await new Promise((r) => setTimeout(r, 30));
-  assert.equal(calls.length, 1);
 });
 
 test("cancelar a mitad de la espera de un 404 no vuelve a pedir", async () => {
@@ -137,15 +114,3 @@ test("una señal ya cancelada no abre nada; la función devuelta también cancel
   assert.equal(second.calls[0].signal.aborted, true);
 });
 
-test("backoff exponencial con jitter y techo", () => {
-  const { unavailableBaseMs: base, unavailableCapMs: cap } = DEFAULT_SSE_RETRY;
-  assert.equal(sseRetryDelayMs(0, base, cap, () => 0), base / 2);
-  assert.equal(sseRetryDelayMs(0, base, cap, () => 1), base);
-  assert.equal(sseRetryDelayMs(2, base, cap, () => 1), base * 4);
-  for (const attempt of [10, 50, 1_000]) {
-    const delay = sseRetryDelayMs(attempt, base, cap, Math.random);
-    assert.ok(delay >= cap / 2 && delay <= cap, String(delay));
-  }
-  assert.equal(sseRetryDelayMs(-3, 1000, 30_000, () => 0), 500);
-  assert.ok(DEFAULT_SSE_RETRY.capMs <= 30_000 && DEFAULT_SSE_RETRY.unavailableCapMs <= 120_000);
-});

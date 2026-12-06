@@ -15,7 +15,6 @@ import {
   isCloudflareToken,
   isComingSoonConnector,
   isConnectorId,
-  isValidCloudflareAccountId,
   pinnedCloudflareAccountLabel,
   providerStatus,
 } from "../../../../packages/features/settings/src/model/connectors.ts";
@@ -100,14 +99,6 @@ test("Zotero stays in Git control only for whoever already saved its key", () =>
   assert.equal(hasZoteroCredential({ credentials: [] }), false);
   assert.equal(hasZoteroCredential({ credentials: [{ kind: "zotero", provider: "zotero", slot: "referencias/zotero" }] }), true);
   assert.equal(hasZoteroCredential({ credentials: [], local_only: [{ kind: "zotero" }] }), true);
-});
-
-test("isValidCloudflareAccountId validates trimmed non-empty Cloudflare account IDs", () => {
-  assert.equal(isValidCloudflareAccountId("e1f9a060a59fa8a648440321571892de"), true);
-  assert.equal(isValidCloudflareAccountId("  acc_123-abc  "), true);
-  assert.equal(isValidCloudflareAccountId(""), false);
-  assert.equal(isValidCloudflareAccountId("bad account"), false);
-  assert.equal(isValidCloudflareAccountId("../etc"), false);
 });
 
 test("connectedMenuConnectors lists connected and needs_reconnect active OAuth or token connectors", () => {

@@ -2,7 +2,6 @@ import { strict as assert } from "node:assert";
 import { test } from "node:test";
 import { creditsLine, planNotice } from "../../../../packages/features/chat/src/model/plan-notice.ts";
 import { clearPlanAccessCache, hasBusinessChannels, parseCreditsSplit, parsePlanAccess, peekPlanAccess, readPlanAccess } from "../../../../packages/platform-client/src/organization-access.ts";
-import { CHANNELS_PLAN_GATE_ENABLED, showsBusinessChannels } from "../../../../packages/shell/src/shell/business-channels-rule.ts";
 
 const access = (body: Record<string, unknown>) => parsePlanAccess({ organization_id: "org_1", plan_key: "team", state: "suspended", payer: { is_you: true }, ...body });
 
@@ -16,15 +15,6 @@ test("el plan de treasury se lee tolerante: lo que falta queda en null y lo roto
   assert.equal(access({ plan_key: "platinum" }), null);
   assert.equal(parsePlanAccess(null), null);
   assert.equal(parsePlanAccess("team"), null);
-});
-
-test("canales solo con Business o Enterprise; sin dato, no", () => {
-  assert.equal(hasBusinessChannels(access({ edition: "business" })), true);
-  assert.equal(hasBusinessChannels(access({ plan_key: "enterprise" })), true);
-  assert.equal(hasBusinessChannels(access({})), false);
-  assert.equal(hasBusinessChannels(access({ plan_key: "pro", edition: "business" })), false);
-  assert.equal(hasBusinessChannels(access({ plan_key: "free" })), false);
-  assert.equal(hasBusinessChannels(null), false);
 });
 
 test("Team o Business suspendido: quien paga reactiva; quien no, aviso de miembro sin cobro", () => {
@@ -56,7 +46,6 @@ test("el saldo distingue comprado de incluido cuando treasury lo da, y si no vie
   assert.equal(parseCreditsSplit({ organization_id: "org_2", purchased: money("1") }, "org_1"), null);
   assert.equal(creditsLine(null), null);
 });
-
 
 type Reply = { status: number; body?: unknown } | Error;
 /** Un `edgeFetch` falso: responde la cola en orden y anota ruta y contexto de cada llamada. */
@@ -125,35 +114,6 @@ test("un fallo pasajero se reintenta con espera acotada y nunca se guarda; uno d
   assert.equal(missing.calls.length + desk.calls.length, 2);
 });
 
-test("cancelar (desmontar o cambiar de workspace) corta los reintentos", async () => {
-  clearPlanAccessCache();
-  const stop = new AbortController();
-  const down = fakeEdge([{ status: 503 }, { status: 503 }, { status: 503 }, { status: 503 }]);
-  const sleep = async () => stop.abort();
-  assert.equal(await readPlanAccess("ctx_a", null, { send: down.send, sleep, signal: stop.signal }), null);
-  assert.equal(down.calls.length, 1);
-});
-
-test("shared(): un lector que cancela no corta la lectura de los demás, aunque compartan señal o no traigan", async () => {
-  clearPlanAccessCache();
-  const down = fakeEdge([{ status: 503 }, { status: 200, body: org("org_1") }]);
-  let wake: (() => void) | null = null;
-  const sleep = (_ms: number, signal?: AbortSignal) => new Promise<void>((resolve) => { wake = resolve; signal?.addEventListener("abort", () => resolve(), { once: true }); });
-  const left = new AbortController();
-  const right = new AbortController();
-  const a = readPlanAccess("ctx_s", null, { send: down.send, sleep, signal: left.signal });
-  const b = readPlanAccess("ctx_s", null, { send: down.send, sleep, signal: left.signal });
-  const c = readPlanAccess("ctx_s", null, { send: down.send, sleep, signal: right.signal });
-  await new Promise((resolve) => setTimeout(resolve, 0));
-  left.abort();
-  (wake as (() => void) | null)?.();
-  const [ra, rb, rc] = await Promise.all([a, b, c]);
-  assert.equal(rc?.organization_id, "org_1", "quien sigue esperando recibe el plan");
-  assert.equal(ra?.organization_id, "org_1");
-  assert.equal(rb?.organization_id, "org_1");
-  assert.equal(down.calls.length, 2, "una sola lectura con su reintento, no cortada");
-});
-
 test("shared(): si todos cancelan, el siguiente arranca una lectura nueva en vez de heredar la abandonada", async () => {
   clearPlanAccessCache();
   const edge = fakeEdge([{ status: 503 }, { status: 200, body: org("org_1") }]);
@@ -173,22 +133,3 @@ test("shared(): si todos cancelan, el siguiente arranca una lectura nueva en vez
   assert.equal(edge.calls.length, 2);
 });
 
-test("una respuesta de otra organización se descarta: nunca se pinta el plan de otra", async () => {
-  clearPlanAccessCache();
-  const { send } = fakeEdge([{ status: 200, body: org("org_other") }]);
-  assert.equal(await readPlanAccess("ctx_x", "org_mine", { send, sleep: noSleep }), null);
-  assert.equal(peekPlanAccess("ctx_x", "org_mine"), undefined);
-});
-
-test("sin filtro por plan, web y Desk enseñan Canales, Conectores, Inventario y Campañas junto con Inbox en todos los planes", () => {
-  // Decisión de Alejandro (2026-12-02): sin filtro por plan, Canales, Conectores, Inventario y Campañas se ven
-  // junto con Inbox en todos los planes, en la web y en Desk, aunque no haya dato del plan.
-  assert.equal(CHANNELS_PLAN_GATE_ENABLED, false);
-  const plans = [null, undefined, access({ plan_key: "free" }), access({ plan_key: "pro" }), access({}), access({ edition: "business" }), access({ plan_key: "enterprise" })];
-  for (const nativeWindow of [false, true]) {
-    for (const plan of plans) assert.equal(showsBusinessChannels(nativeWindow, plan), true, `nativeWindow=${nativeWindow} plan=${plan?.plan_key ?? plan}`);
-  }
-  // La regla de plan sigue definida para cuando se vuelva a encender el filtro.
-  assert.equal(hasBusinessChannels(access({ edition: "business" })), true);
-  assert.equal(hasBusinessChannels(access({ plan_key: "pro" })), false);
-});

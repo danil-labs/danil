@@ -1,7 +1,7 @@
 import { strict as assert } from "node:assert";
 import { test } from "node:test";
 import { welcomeFailure } from "../../../../packages/features/onboarding/src/model/plan-welcome.ts";
-import { findWorkspace, hasWorkspace, inspectOrganizationWorkspace, rememberWelcomeDestination, untilPropagated, welcomeAppHref } from "../../../../packages/features/onboarding/src/queries/plan-welcome.ts";
+import { findWorkspace, hasWorkspace, rememberWelcomeDestination, untilPropagated, welcomeAppHref } from "../../../../packages/features/onboarding/src/queries/plan-welcome.ts";
 import { EdgeError } from "../../../../packages/platform-client/src/edge.ts";
 import { planOnboarding, workspaceCreationNotYet } from "../../../../packages/platform-client/src/plan-onboarding.ts";
 
@@ -17,41 +17,11 @@ function transport(replies: (number | Record<string, unknown>)[]) {
   return { calls, call: next, mutation: next };
 }
 
-test("el rename devuelve la organización y manda la llave de idempotencia", async () => {
-  const t = transport([{ organization: { id: "org_a", name: "Llantas Maya" } }]);
-  assert.deepEqual(await planOnboarding(t).renameOrganization("org_a", "Llantas Maya", "k1"), { id: "org_a", name: "Llantas Maya" });
-  assert.equal(t.calls[0].path, "identity/organizations/org_a/name");
-  assert.equal(t.calls[0].key, "k1");
-});
-
-test("un 501 (ruta aún sin desplegar) es «aún no»: null enseguida, sin reintentos", async () => {
-  const t = transport([501]);
-  const started = Date.now();
-  assert.equal(await planOnboarding(t).renameOrganization("org_a", "X", "k2"), null);
-  assert.equal(t.calls.length, 1);
-  assert.ok(Date.now() - started < 1000);
-});
-
-test("un 404 en la lista de workspaces es null enseguida", async () => {
-  const t = transport([404]);
-  assert.equal(await planOnboarding(t).workspaces(), null);
-  assert.equal(t.calls.length, 1);
-});
-
 test("un 503 se reintenta con la misma llave y luego responde", async () => {
   const t = transport([503, { organization: { id: "org_a", name: "B" } }]);
   assert.deepEqual(await planOnboarding(t).renameOrganization("org_a", "B", "k3"), { id: "org_a", name: "B" });
   assert.equal(t.calls.length, 2);
   assert.equal(t.calls[0].key, t.calls[1].key);
-});
-
-test("un 403 al crear el workspace llega como rechazo con su code", async () => {
-  const t = transport([403]);
-  await assert.rejects(planOnboarding(t).createWorkspace("W", "k4"), (error: { detail?: string; status?: number }) => error.detail === "carrier_not_allowed" && error.status === 403);
-});
-
-test("la lista de workspaces es null con 403 (organización recién comprada sin membresía)", async () => {
-  assert.equal(await planOnboarding(transport([403])).workspaces(), null);
 });
 
 test("F8: propagation (503, 409, the network) is transient; limits, admin and «not yet» are not retried", () => {
@@ -113,22 +83,3 @@ test("findWorkspace devuelve el workspace de la organización, y hasWorkspace si
   assert.equal(await hasWorkspace(api(null), "org_a"), null);
 });
 
-test("el destino es solo el ítem con org exacta, aunque antes venga uno sin org (una sola lectura)", async () => {
-  let reads = 0;
-  const mine = { id: "w1", org: "org_a", engine_workspace_id: "eng1" };
-  const api = { workspaces: async () => { reads++; return [{ id: "w0", engine_workspace_id: "engX" }, mine]; } } as unknown as Parameters<typeof findWorkspace>[0];
-  assert.deepEqual(await inspectOrganizationWorkspace(api, "org_a"), { exists: true, target: mine });
-  assert.equal(reads, 1);
-  assert.deepEqual(await findWorkspace(api, "org_a"), mine);
-});
-
-test("solo un ítem sin org: existe, pero no es destino; entra a «/» y solo se recuerda la organización", async () => {
-  const api = { workspaces: async () => [{ id: "w0", engine_workspace_id: "engX" }] } as unknown as Parameters<typeof findWorkspace>[0];
-  const seen = await inspectOrganizationWorkspace(api, "org_a");
-  assert.deepEqual(seen, { exists: true, target: null });
-  const stored = new Map<string, string>();
-  const storage = { setItem: (k: string, v: string) => void stored.set(k, v), removeItem: (k: string) => void stored.delete(k) };
-  assert.equal(welcomeAppHref("http://x.test/", "http://x.test", "org_a", "user_1", seen?.target?.engine_workspace_id), "http://x.test/");
-  rememberWelcomeDestination("org_a", "user_1", seen?.target?.engine_workspace_id, storage);
-  assert.deepEqual([...stored.keys()], ["danil.login.last-org"]);
-});

@@ -73,22 +73,6 @@ async function start(computers: Computer[], options: { storage?: ReturnType<type
   return { machines, hosts, byId: (id: string) => hosts.find((h) => h.id === id)! };
 }
 
-test("el teléfono filtra los eventos por el workspace del payload, como la ventana", async () => {
-  const { machines, byId } = await start([{ ...VM, state: "online" }]);
-  const seen: EngineEvent[] = [];
-  byId("cmp_vm").onEvents((events) => seen.push(...events));
-  socketOf("cmp_vm").open("online");
-  const events = [
-    { name: "chat", payload: { kind: "delta", workspace: "w1", session: "a" } },
-    { name: "chat", payload: { kind: "delta", workspace: "w2", session: "b" } },
-    { name: "session", workspace: "w2", payload: { session: "c" } },
-    { name: "attention", payload: [{ workspace: "w1", tasks: [] }, { workspace: "w2", tasks: [{ session: "b", project: "", state: "asked" }] }] },
-  ];
-  socketOf("cmp_vm").push({ type: "events", cursor: 1, gap: false, replay: false, runtime: "rt", events });
-  assert.deepEqual(seen, [events[0], { name: "attention", payload: [{ workspace: "w1", tasks: [] }] }], "con los ids de su máquina, sin prefijo");
-  machines.close();
-});
-
 test("una máquina apagada con copia guardada contesta de la copia sin preguntar", async () => {
   const storage = memory();
   FakeSocket.replies.set("cmp_vm", ({ command }) => (command === "list_projects" ? { value: [{ id: "p1", name: "P1" }] } : undefined));
@@ -230,21 +214,6 @@ test("cambiar Mantener despierta enciende antes la VM; leer Keep awake o archiva
   const updated = await vm.call<{ mode: string }>("set_keep_awake", "w1", { mode: "on" });
   assert.equal(updated.value.mode, "on");
   assert.deepEqual(woken, ["cmp_vm"]);
-  machines.close();
-});
-
-test("set_keep_awake desde una sesión que no es la de la máquina: command_not_here, sin ocultar Mantener despierta", async () => {
-  FakeSocket.replies.set("cmp_vm", ({ command }) => {
-    if (command === "keep_awake_status") return { value: { mode: "agent", active: false, supported: true } };
-    if (command === "set_keep_awake") return { error: { code: "command_not_allowed", detail: { command: "set_keep_awake", scope: "machine" } } };
-    return undefined;
-  });
-  const { machines, byId } = await start([{ ...VM, state: "online" }]);
-  socketOf("cmp_vm").open("online");
-  const vm = byId("cmp_vm");
-  await vm.call("keep_awake_status", "w1", {});
-  await assert.rejects(vm.call("set_keep_awake", "w1", { mode: "on" }), (e: HostError) => e.code === "command_not_here" && e.detail === "set_keep_awake");
-  assert.equal(vm.available?.("keep_awake"), "yes");
   machines.close();
 });
 

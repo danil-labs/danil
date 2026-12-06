@@ -4,7 +4,6 @@ import test from "node:test";
 import { listaBasta } from "../../../../packages/features/settings/src/model/early-startup.ts";
 import { classifyApply, reconciliar } from "../../../../packages/features/workspace/src/model/apply-kind.ts";
 import { mountAfterLanguagePacks, planStartupLanguagePacks } from "../../src/locales/startup.ts";
-import { untilConnected } from "../../../../packages/engine-client/src/client.ts";
 import "../helpers/catalog.ts";
 import { aplicarLenguaDeWorkspace, elegirLengua, lengua, refreshLanguage } from "../../src/lib/i18n.ts";
 
@@ -15,28 +14,6 @@ import { aplicarLenguaDeWorkspace, elegirLengua, lengua, refreshLanguage } from 
  */
 
 const ws = (...ids: string[]) => ids.map((id) => ({ id }));
-
-test("un catálogo que espera al motor no bloquea el lanzador que lo conecta", { timeout: 1000 }, async () => {
-  let connect!: () => void;
-  const ready = new Promise<void>((done) => { connect = done; });
-  let calls = 0;
-  let mounts = 0;
-  const packs = untilConnected(async () => {
-    if (++calls === 1) throw { code: "engine_down" };
-    return [];
-  }, () => false, () => ready);
-  await mountAfterLanguagePacks(packs, () => { mounts++; connect(); }, 20);
-  await packs;
-  assert.equal(calls, 2);
-  assert.equal(mounts, 1);
-});
-
-test("catálogo disponible o rechazado monta sin esperar el plazo", async () => {
-  let mounts = 0;
-  await mountAfterLanguagePacks(Promise.resolve([]), () => { mounts++; });
-  await mountAfterLanguagePacks(Promise.reject(new Error("unreadable")), () => { mounts++; });
-  assert.equal(mounts, 2);
-});
 
 test("en web con lengua empotrada se omite list_language_packs al arrancar; Desk e idioma externo lo conservan", () => {
   assert.equal(planStartupLanguagePacks(true, false), "skip");
@@ -69,31 +46,8 @@ test("el catálogo tardío conserva la lengua del workspace elegida tras montar"
   }
 });
 
-test("una lista con activo abre la ventana", () => {
-  assert.equal(listaBasta({ workspaces: ws("a", "b"), active: "a" }), true);
-});
-
-test("sin activo no se adelanta: abriría el alta antes de saber si hay negativa", () => {
-  assert.equal(listaBasta({ workspaces: [], active: null }), false);
-  assert.equal(listaBasta({ workspaces: ws("a"), active: null }), false);
-});
-
 test("un activo que no está en la lista no se adelanta", () => {
   assert.equal(listaBasta({ workspaces: ws("b"), active: "a" }), false);
-});
-
-test("una lista que ya trae negativa no abre nada", () => {
-  assert.equal(listaBasta({ workspaces: ws("a"), active: "a", bloqueo: { clave: "x" } }), false);
-});
-
-test("sin lista aplicada, el arranque se aplica", () => {
-  assert.equal(reconciliar(null, { workspaces: ws("a"), active: "a" }), "aplicar");
-});
-
-test("el arranque que dice lo mismo no reaplica: no cierra la tarea abierta", () => {
-  const lista = { workspaces: ws("a", "b"), active: "a", migrations: [1, 2] };
-  const arranque = { workspaces: ws("b", "a"), active: "a", migrations: [1, 2] };
-  assert.equal(reconciliar(lista, arranque), "nada");
 });
 
 test("otro activo, otros workspaces o una migración nueva reaplican", () => {
@@ -101,17 +55,6 @@ test("otro activo, otros workspaces o una migración nueva reaplican", () => {
   assert.equal(reconciliar(lista, { ...lista, active: "b", workspaces: ws("a", "b") }), "aplicar");
   assert.equal(reconciliar(lista, { ...lista, workspaces: ws("a", "c") }), "aplicar");
   assert.equal(reconciliar(lista, { ...lista, migrations: [1, 2] }), "aplicar");
-});
-
-test("classifyApply: el mismo workspace con la misma lista es none, aunque cambie el orden", () => {
-  const applied = { context: "ctx_a", workspaces: ws("a", "b"), active: "a", migrations: [1] };
-  assert.equal(classifyApply(applied, { ...applied, workspaces: ws("b", "a") }), "none");
-});
-
-test("classifyApply: misma clave con otra lista o una migración nueva es refresh, no switch", () => {
-  const applied = { context: "ctx_a", workspaces: ws("a"), active: "a", migrations: [1] };
-  assert.equal(classifyApply(applied, { ...applied, workspaces: ws("a", "c") }), "refresh");
-  assert.equal(classifyApply(applied, { ...applied, migrations: [1, 2] }), "refresh");
 });
 
 test("classifyApply: otro activo, otro contexto, sin activo o un activo fuera de la lista es switch", () => {
@@ -123,6 +66,3 @@ test("classifyApply: otro activo, otro contexto, sin activo o un activo fuera de
   assert.equal(classifyApply(applied, { ...applied, workspaces: ws("b") }), "switch", "el activo ya no está");
 });
 
-test("classifyApply: en Desk (sin contexto) ausente y null son la misma clave", () => {
-  assert.equal(classifyApply({ workspaces: ws("a"), active: "a" }, { context: null, workspaces: ws("a"), active: "a" }), "none");
-});

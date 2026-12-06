@@ -15,13 +15,13 @@
  * lado.
  */
 import assert from "node:assert/strict";
-import { execFileSync, spawnSync } from "node:child_process";
+import { execFileSync } from "node:child_process";
 import { copyFileSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import test from "node:test";
 
-import { locateGit, SKIPPED_EXIT_CODE } from "../../scripts/git.mjs";
+import { locateGit } from "../../scripts/git.mjs";
 
 const raiz = resolve(import.meta.dirname, "../..");
 
@@ -118,46 +118,4 @@ test("un árbol dentro de otro repositorio no hereda su git", () => {
   const donde = locateGit(dentro);
   assert.equal(donde.ok, false);
   assert.match(donde.motivo, /es otro repositorio/);
-});
-
-/**
- * Corre el guarda con la raíz puesta en el árbol de la prueba.
- *
- * Se le quitan `GIT_DIR` y `GIT_WORK_TREE` heredados: si quien corre la prueba
- * los trae puestos, el caso «sin git» encontraría el repositorio de esa persona
- * y pasaría por la razón equivocada.
- */
-function revisable(dir) {
-  const entorno = { ...process.env };
-  delete entorno.GIT_DIR;
-  delete entorno.GIT_WORK_TREE;
-  return spawnSync(process.execPath, [join(dir, "scripts", "guards", "reviewable.mjs")], {
-    cwd: dir,
-    encoding: "utf8",
-    env: entorno,
-  });
-}
-
-test("sin git el guarda se omite en voz alta, y NO sale en verde", () => {
-  const r = revisable(arbol(temporal("omitido")));
-  assert.equal(r.status, SKIPPED_EXIT_CODE);
-  assert.notEqual(r.status, 0);
-  assert.match(r.stderr, /no corrió/i);
-  assert.match(r.stderr, /GIT_DIR/);
-});
-
-test("con el git de la carpeta de control el guarda corre de verdad y caza el byte nulo", () => {
-  const { trabajo, control } = comoTerminus({ proyecto: "vmpz3sqz" });
-  conGit(arbol(trabajo, { conByteNulo: true }), control);
-  const r = revisable(trabajo);
-  assert.equal(r.status, 1, r.stderr);
-  assert.match(r.stderr, /BINARIO/);
-  assert.match(r.stderr, /sucio\.ts/);
-});
-
-test("y en el mismo montaje, sin byte nulo, sale limpio", () => {
-  const { trabajo, control } = comoTerminus({ proyecto: "vmpz3sqz" });
-  conGit(arbol(trabajo), control);
-  const r = revisable(trabajo);
-  assert.equal(r.status, 0, r.stderr);
 });

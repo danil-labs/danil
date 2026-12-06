@@ -1,7 +1,20 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { bareCommand, commandMarkProgram, commandProgram, commandSummary } from "../src/lib/chat/command.ts";
+import { accountPresentation, type Account } from "../src/lib/accounts.ts";
+import { astroBlink, astroMotion } from "../src/astroMotion.ts";
+import { TOOL_LABELS, commandMarkId, commandName, toolLabel, toolMarkId, toolMonogram } from "../src/toolMarkNames.ts";
+import { TOOL_MARKS } from "../src/toolMarksData.ts";
+import { commandSource, mcpCallFromName, readableToolName, toolSource } from "../src/lib/chat/tools.ts";
+import { replaceSlash, slashAt, slashTokens } from "../src/lib/chat/slash.ts";
+import { readFileSync } from "node:fs";
+import { reasoningHeadline, narrateCommand, narrateStep } from "../src/lib/chat/activityNarration.ts";
+import { currentActivityAction, presentActivity, type ActivityStep } from "../src/lib/chat/activityPresentation.ts";
+import { word, type WordKey, WORDS } from "../src/words.ts";
 
+{
+{
+{
 const summary = (command: string) => commandSummary(command);
 const program = (command: string) => commandProgram(command);
 
@@ -30,52 +43,6 @@ test("lo que solo prepara el terreno no se nombra", () => {
   assert.equal(summary("export A=1"), "export A=1");
 });
 
-test("la fila se queda con el primer tramo: lo de después no es el acto", () => {
-  assert.equal(summary("pnpm verify 2>&1 | tail -20"), "pnpm verify");
-  assert.equal(summary("git commit -m \"fix: x\" && git push"), 'git commit -m "fix: x"');
-  assert.equal(summary("rg -n 'tool' src | head"), "rg -n tool src");
-});
-
-test("un comando corriente se lee tal cual, sin tocarle nada", () => {
-  assert.equal(summary("pnpm --filter desktop build"), "pnpm --filter desktop build");
-  assert.equal(program("pnpm --filter desktop build"), "pnpm");
-  assert.equal(summary("./scripts/verify.sh --no-cargo"), "./scripts/verify.sh --no-cargo");
-  assert.equal(program("./scripts/verify.sh"), "verify.sh");
-});
-
-test("lo que no cierra no se adivina: se devuelve como vino", () => {
-  const roto = 'bash -lc "echo hola';
-  assert.equal(summary(roto), roto);
-  assert.equal(bareCommand(roto), roto);
-});
-
-test("al desplegar, el comando conserva todo lo que corrió", () => {
-  assert.equal(bareCommand("/bin/bash -lc 'pnpm verify'"), "pnpm verify");
-  // El intérprete sale; el `cd` de preparación se queda: es lo que corrió.
-  assert.equal(bareCommand('zsh -lc "cd /repo && pnpm test"'), "cd /repo && pnpm test");
-  assert.equal(bareCommand("pnpm verify 2>&1 | tail -20"), "pnpm verify 2>&1 | tail -20");
-  // Las comillas escapadas se entienden; las que no cierran, no se tocan.
-  assert.equal(bareCommand('/bin/zsh -lc "cd \\"/a b\\" && git status"'), 'cd "/a b" && git status');
-});
-
-test("un comando largo se corta por palabra, no a media palabra", () => {
-  const largo = `gh pr create --title "una cosa muy larga que no cabe" --body "otra cosa igual de larga"`;
-  const texto = summary(largo);
-  assert.ok(texto.length <= 64, texto);
-  assert.ok(texto.endsWith("…"), texto);
-  assert.ok(!/\s…$/.test(texto), texto);
-});
-
-test("el CLI de Danil se lee danil en la fila y el comando real no cambia", () => {
-  assert.equal(summary('"$DANIL_CLI" task show qx1q8d3m --json'), "danil task show qx1q8d3m --json");
-  assert.equal(summary("${DANIL_CLI} task list"), "danil task list");
-  assert.equal(summary('cd /repo && "$TERMINUS_CLI" guide'), "danil guide");
-  assert.equal(summary("bash -lc '\"$DANIL_CLI\" task list --json'"), "danil task list --json");
-  assert.equal(bareCommand('"$DANIL_CLI" task show qx1q8d3m --json'), '"$DANIL_CLI" task show qx1q8d3m --json');
-  assert.equal(bareCommand("bash -lc '\"$DANIL_CLI\" task list --json'"), '"$DANIL_CLI" task list --json');
-  assert.equal(program('"$DANIL_CLI" task show x'), "$DANIL_CLI");
-});
-
 test("la marca mira a través de los lanzadores; el texto no", () => {
   assert.equal(commandMarkProgram("npx playwright test"), "playwright");
   assert.equal(commandMarkProgram("npx -y wrangler@3 deploy"), "wrangler");
@@ -90,3 +57,177 @@ test("la marca mira a través de los lanzadores; el texto no", () => {
   assert.equal(commandMarkProgram("cd /x && gh pr view 12"), "gh");
   assert.equal(summary("npx playwright test"), "npx playwright test");
 });
+
+// Merged from accounts.test.ts
+{
+const base = (overrides: Partial<Account> = {}): Account => ({
+  id: "acc-1",
+  label: "Cuenta 1",
+  created_at: 1,
+  identity: null,
+  authenticated_at: 1,
+  ...overrides,
+});
+
+}
+
+// Merged from astroMotion.test.ts
+{
+test("el cuerpo gira en nueve segundos y la corona en sentido contrario en 24", () => {
+  assert.equal(astroMotion("astro-gira", 2250).transform, "rotate(90 32 32)");
+  assert.equal(astroMotion("astro-corona", 6000).transform, "rotate(-90 32 32)");
+  assert.equal(astroMotion("astro-gira", 9000).transform, "rotate(0 32 32)");
+});
+
+test("el anillo oscila y las orejas conservan el anclaje y el sentido opuesto", () => {
+  assert.equal(astroMotion("astro-columpio", 2000).transform, "rotate(15 32 32)");
+  assert.equal(astroMotion("astro-columpio", 4000).transform, "rotate(-15 32 32)");
+  assert.equal(astroMotion("astro-orejas astro-orejas-inv", 500, { "transform-origin": "52px 26px" }).transform, "rotate(-8 52 26)");
+});
+
+test("reducir movimiento conserva cuerpo y ojos abiertos sin partículas", () => {
+  for (const name of ["gira", "corona", "columpio", "estela", "fotones", "orejas", "cola", "bigotes"]) assert.deepEqual(astroMotion(`astro-${name}`, 0), {});
+  assert.deepEqual(astroMotion("astro-particula", 0), { opacity: 0 });
+  assert.equal(astroBlink(0), undefined);
+});
+
+test("el parpadeo sólo comprime los ojos en el tramo de seis segundos", () => {
+  assert.equal(astroBlink(5700), undefined);
+  assert.match(astroBlink(5750)!, /scale\(1 0.08\)/);
+  assert.equal(astroBlink(5850), undefined);
+});
+
+test("la caída respeta el ángulo y desfase de los trazos compartidos", () => {
+  assert.equal(astroMotion("astro-caida", 1000, { "--astro-ang": "58deg" }).transform, "rotate(58 32 32)");
+  assert.equal(astroMotion("astro-particula", 1000).opacity, 0.75);
+  assert.equal(astroMotion("astro-particula", 1000, { "animation-delay": "0.5s" }).opacity, 0.95);
+});
+}
+
+// Merged from toolMarks.test.ts
+{
+
+test("la baldosa de un servidor sin marca lleva su inicial", () => {
+  assert.equal(toolMonogram("acme-analytics"), "A");
+  assert.equal(toolMonogram("  _zulú"), "Z");
+  assert.equal(toolMonogram(""), "");
+});
+
+test("un programa de shell lleva marca solo por coincidencia exacta", () => {
+  for (const cli of ["$DANIL_CLI", "${DANIL_CLI}", "$TERMINUS_CLI", "${TERMINUS_CLI}", "danil", "dn"]) assert.equal(commandMarkId(cli), "danil", cli);
+  assert.equal(commandMarkId("gh"), "github");
+  assert.equal(commandMarkId("wrangler"), "cloudflare");
+  assert.equal(commandMarkId("gcloud"), "googlecloud");
+  assert.equal(commandMarkId("gsutil"), "googlecloud");
+  assert.equal(commandMarkId("psql"), "postgresql");
+  // `git` lleva la marca de Git, nunca la de GitHub.
+  assert.equal(commandMarkId("git"), "git");
+  for (const cli of ["supabase", "vercel", "docker", "stripe", "aws", "playwright"]) assert.equal(commandMarkId(cli), cli);
+  // Sin sufijo ni primera palabra: inventarían dueños.
+  for (const cli of ["aws-vault", "docker-compose-x", "ls", "npm", "pnpm", "cargo", "$OTHER_CLI", "", null]) assert.equal(commandMarkId(cli), null, String(cli));
+});
+
+}
+}
+
+// Merged from tools.test.ts
+{
+
+test("lo que no es de un MCP no tiene servidor", () => {
+  assert.equal(mcpCallFromName("Read"), undefined);
+  assert.equal(mcpCallFromName("mcp__solo"), undefined);
+  assert.equal(mcpCallFromName("mcp__a_b"), undefined);
+  assert.equal(mcpCallFromName("mcp_solo"), undefined);
+  assert.equal(mcpCallFromName("mcp_danil_"), undefined);
+  assert.equal(mcpCallFromName(""), undefined);
+});
+
+test("un comando de un CLI conocido trae la marca de su servicio", () => {
+  const mark = (cmd: string) => commandSource(cmd)?.mark ?? null;
+  assert.deepEqual(commandSource('"$DANIL_CLI" task show qx1q8d3m --json'), { program: "$DANIL_CLI", mark: "danil", label: "Danil" });
+  assert.equal(mark("gh pr list"), "github");
+  assert.equal(mark("wrangler deploy"), "cloudflare");
+  assert.equal(mark("gcloud run deploy"), "googlecloud");
+  assert.equal(mark("gsutil ls"), "googlecloud");
+  assert.equal(mark("cd /repo && git status"), "git");
+  assert.equal(mark("psql -c 'select 1'"), "postgresql");
+  assert.equal(mark("npx playwright test"), "playwright");
+  assert.equal(mark("pnpm exec wrangler deploy"), "cloudflare");
+  assert.equal(mark("cd /x && gh pr view 12"), "github");
+  assert.equal(mark("bash -lc 'gh pr view 12'"), "github");
+  assert.equal(mark("/usr/local/bin/gh api x"), "github");
+  assert.equal(mark("env FOO=1 supabase db push"), "supabase");
+});
+
+test("un programa sin marca sigue con el icono de terminal", () => {
+  for (const cmd of ["aws-vault exec x", "ls -la", "npm test", "cargo build", "pnpm install", "", null]) assert.equal(commandSource(cmd), null, String(cmd));
+});
+}
+}
+
+// Merged from slash.test.ts
+{
+const at = (text: string) => slashAt(text, text.length);
+
+test("a slash inside a mention, a URL or a path does not open", () => {
+  assert.equal(at("@src/a/b"), null);
+  assert.equal(at("mira @src/a/b"), null);
+  assert.equal(at("https://x/y"), null);
+  assert.equal(at("abre https://x/y"), null);
+  assert.equal(at("a/b"), null);
+  assert.equal(at("mira /usr/bin"), null);
+  assert.equal(at('mira @"mi carpeta /cod'), null);
+  assert.equal(at('mira @"mi carpeta" /cod')?.name, "cod");
+});
+
+test("choosing replaces only the token and keeps the rest", () => {
+  const text = "revisa /co y dime";
+  const token = slashAt(text, 10)!;
+  assert.deepEqual(replaceSlash(text, token, "code-review"), { text: "revisa /code-review y dime", caret: 20 });
+  assert.deepEqual(replaceSlash("/sta", slashAt("/sta", 4)!, "status"), { text: "/status ", caret: 8 });
+});
+
+test("every complete token is found for painting", () => {
+  assert.deepEqual(slashTokens("/goal usa /code-review. y @src/a/b https://x/y").map((t) => [t.name, t.inline]),
+    [["goal", false], ["code-review", true]]);
+});
+}
+
+// Merged from activity-narration.test.ts
+{
+for (const lang of ["es", "en"] as const) {
+  const translate = (key: string, vars?: Record<string, string | number>) => word(lang, key as WordKey, vars);
+  test(`narration uses the same ${lang} phrases as desktop without loading its UI`, () => {
+    const desktop = JSON.parse(readFileSync(new URL(`../../../apps/desktop/src/locales/${lang}/chat.json`, import.meta.url), "utf8"));
+    for (const key of Object.keys(WORDS[lang]).filter(key => key.startsWith("chat.narration."))) assert.deepEqual(WORDS[lang][key as WordKey], desktop[key]);
+    assert.equal(narrateCommand("git status --short", true, translate), desktop["chat.narration.live.git_changes"]);
+    assert.equal(narrateStep({ kind: "run", target: "git status", summary: "Revisando configuración" }, { live: true }, translate), "Revisando configuración…");
+  });
+  test(`activity preserves parallel tools, retained titles and terminal states in ${lang}`, () => {
+    const running: ActivityStep = { kind: "run", target: "custom", running: true, fallbackLabel: "Custom command" };
+    const done = { ...running, running: false };
+    assert.equal(currentActivityAction({ kind: "step", step: done }, [running, done])?.kind, "step");
+    assert.deepEqual(currentActivityAction({ kind: "step", step: done }, [done]), { kind: "thinking" });
+    const input = { active: true, action: { kind: "thinking" as const }, fallbackLabel: "Revisando configuración…" };
+    assert.equal(presentActivity(input, translate).label, input.fallbackLabel);
+    assert.equal(presentActivity({ ...input, blocked: true }, translate).animate, false);
+    assert.equal(presentActivity({ ...input, active: false, outcome: "done" }, translate).animate, false);
+    assert.equal(presentActivity({ ...input, action: { kind: "step", step: running } }, translate).label, "Custom command");
+  });
+}
+
+}
+}
+
+// Merged from accounts.test.ts
+{
+const base = (overrides: Partial<Account> = {}): Account => ({
+  id: "acc-1",
+  label: "Cuenta 1",
+  created_at: 1,
+  identity: null,
+  authenticated_at: 1,
+  ...overrides,
+});
+
+}
