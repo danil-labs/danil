@@ -4,14 +4,21 @@ import type { Link } from "../model/fleet/index.ts";
 
 type Clock = { now(): number; set(callback: () => void, ms: number): unknown; clear(timer: unknown): void };
 const clock: Clock = { now: Date.now, set: setTimeout, clear: (timer) => clearTimeout(timer as ReturnType<typeof setTimeout>) };
-type Entry = { machine: string; relay: Link | null; busy: number; used: number; open(admission?: RelayAdmission): Link; suspend(target?: Link): void };
+type Entry = { machine: string; context?: string; wanted: boolean; relay: Link | null; busy: number; used: number; open(admission?: RelayAdmission): Link; suspend(target?: Link): void };
 
-/** El límite es por máquina física; los enlaces y sus listeners siguen perteneciendo a cada contexto. */
-export function createContextRelayPool(time: Clock = clock, limit = 4) {
+/**
+ * El límite es por máquina física; los enlaces y sus listeners siguen perteneciendo a cada contexto.
+ * `allowed`: si el contexto puede tener socket ahora (la web: solo la organización activa, ADR 2026-12-06). Uno que no
+ * puede no abre, no pide ticket y sus llamadas fallan con `machine_off`; `sync()` cierra los que dejaron de poder
+ * y abre los que ya se pidieron y ahora pueden.
+ */
+export function createContextRelayPool(time: Clock = clock, limit = 4, allowed: (context?: string) => boolean = () => true) {
   const entries = new Set<Entry>();
   const waiting = new Set<() => void>();
   const signal = () => { for (const wake of [...waiting]) wake(); };
+  const active = (machine: string) => [...entries].filter((other) => other.machine === machine && other.relay).length;
   const capacity = (entry: Entry) => {
+    if (!allowed(entry.context)) return false;
     const active = [...entries].filter((other) => other.machine === entry.machine && other.relay);
     if (active.length < limit) return true;
     const victim = active.filter((other) => other !== entry && !other.busy).sort((a, b) => a.used - b.used)[0];
@@ -20,7 +27,14 @@ export function createContextRelayPool(time: Clock = clock, limit = 4) {
     return true;
   };
   return {
-    link(machine: string, create: () => Link, hooks: { onSuspend?(): void; onResume?(attention: unknown): void | Promise<void> } = {}): Link {
+    sync() {
+      for (const entry of [...entries]) {
+        if (!allowed(entry.context)) { if (entry.relay) entry.suspend(); }
+        else if (entry.wanted && !entry.relay && active(entry.machine) < limit) entry.open();
+      }
+      signal();
+    },
+    link(machine: string, create: () => Link, hooks: { onSuspend?(): void; onResume?(attention: unknown): void | Promise<void> } = {}, context?: string): Link {
       let closed = false;
       let after: number | null | undefined;
       let state: MachineState = "unknown";
@@ -41,7 +55,7 @@ export function createContextRelayPool(time: Clock = clock, limit = 4) {
         for (const listener of events) listener(value);
       };
       const entry: Entry = {
-        machine, relay: null, busy: 0, used: time.now(),
+        machine, context, wanted: false, relay: null, busy: 0, used: time.now(),
         suspend(target?: Link) {
           if (target && entry.relay !== target) return;
           for (const stop of stops) stop();
@@ -135,6 +149,7 @@ export function createContextRelayPool(time: Clock = clock, limit = 4) {
       };
       const acquire = (timeout: number) => {
         if (closed) return Promise.reject({ code: "unknown_machine", detail: machine });
+        if (!allowed(context)) return Promise.reject({ code: "machine_off", detail: machine });
         if (timeout <= 0) return Promise.reject({ code: "machine_timeout", detail: machine });
         if (entry.relay || capacity(entry)) {
           try { return Promise.resolve(openBusy()); }
@@ -188,9 +203,9 @@ export function createContextRelayPool(time: Clock = clock, limit = 4) {
         blocked: () => entry.relay?.blocked?.() ?? null,
         deferred: () => entry.relay?.deferred?.() ?? { actions: [], done: [] },
         subscribe(value) { after = value; if (recoveringRelay !== entry.relay) entry.relay?.subscribe(value); },
-        start() { if (!closed && !entry.relay && [...entries].filter((other) => other.machine === machine && other.relay).length < limit) entry.open(); },
+        start() { entry.wanted = true; if (!closed && !entry.relay && allowed(context) && active(machine) < limit) entry.open(); },
         retry(admission, options) {
-          if (closed) return false;
+          if (closed || !allowed(context)) return false;
           if (entry.relay) return entry.relay.retry?.(admission, options) ?? true;
           if (!capacity(entry)) return false;
           entry.open(admission);

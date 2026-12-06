@@ -117,7 +117,7 @@ function webWindow(relay: ReturnType<typeof fakeRelay>, groups: Group[]) {
   const client = (context?: string) => clients.get(context!)!;
   let listed = new Map<string, Machine>();
   let activeContext = groups[0].context;
-  const pool = createContextRelayPool(undefined, undefined, (context) => context === activeContext), claims = createTicketClaims();
+  const onlyActive = (context?: string) => !!context && context === activeContext, pool = createContextRelayPool(undefined, undefined, onlyActive), claims = createTicketClaims(onlyActive);
   const fleet: Fleet = new Fleet({ self: null,
     connect: (info) => {
       const create = () => {
@@ -322,4 +322,35 @@ test("knownTicketRefusal: solo una fila desconectada contesta sin pedir, con el 
   assert.equal(knownTicketRefusal(row("running", "connected")), null);
   assert.equal(knownTicketRefusal(row("stopped")), null, "sin `connection` no se sabe: se pide");
   assert.equal(knownTicketRefusal(undefined), null);
+});
+
+test("createTicketClaims: un contexto inactivo no pide ticket ni enciende", async () => {
+  const claims = createTicketClaims((context) => context === "ctx_a");
+  const request = pending();
+  assert.deepEqual(await claims.wake("m", "ctx_b", request.request as never), { kind: "error", status: null, code: "inactive_organization" });
+  assert.equal((await claims.admission("m", "ctx_b", request.request as never)).kind, "unavailable");
+  assert.equal(request.calls(), 0);
+  assert.equal(await resolveWebWake({ permitted: true, wake: () => claims.wake("m", "ctx_b", request.request as never), onRefresh: () => {}, onUnstartable: () => assert.fail("no es «no se puede encender»") }), false);
+});
+
+test("createContextRelayPool: un contexto que no puede no abre ni llama; `sync` cierra el anterior y abre el pedido", async () => {
+  let current = "ctx_a";
+  const pool = createContextRelayPool(undefined, undefined, (context) => context === current);
+  const made: string[] = [];
+  const closed: string[] = [];
+  const fake = (name: string) => () => {
+    made.push(name);
+    return { state: () => "online", call: async () => ({ value: name, cached: null }), onState: () => () => {}, onEvents: () => () => {}, subscribe() {}, start() {}, close() { closed.push(name); } } as never;
+  };
+  const a = pool.link("m", fake("a"), {}, "ctx_a");
+  const b = pool.link("m", fake("b"), {}, "ctx_b");
+  a.start(); b.start();
+  assert.deepEqual(made, ["a"], "solo el activo abre");
+  await assert.rejects(b.call("x", "list_workspaces", null, null, {}, 1_000), { code: "machine_off" });
+  assert.equal(b.retry?.({ url: "wss://x", ticket: "t" }), false);
+  current = "ctx_b";
+  pool.sync();
+  assert.deepEqual(closed, ["a"]);
+  assert.deepEqual(made, ["a", "b"]);
+  a.close(); b.close();
 });

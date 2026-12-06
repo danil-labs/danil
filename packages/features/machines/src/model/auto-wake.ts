@@ -52,6 +52,8 @@ export type AutoWakeOptions = {
   activeTarget?: () => { context: string | null; workspace: string | null };
   onAwake?: (machine: MachineInfo) => void;
   onSettled?: () => void;
+  /** Un autoencendido del contexto activo: la ventana cierra los enlaces de las otras organizaciones y abre los suyos. */
+  onActive?: (context: string) => void;
   setTimer?: (run: () => void, ms: number) => Timer;
   clearTimer?: (handle: Timer) => void;
 };
@@ -96,6 +98,7 @@ export function createAutoWaker(options: AutoWakeOptions) {
   ) => {
     if (closed || !context) return;
     if (opts?.auto) {
+      options.onActive?.(context);
       if (activeScope !== context) {
         cancelAllTimers();
         activeScope = context;
