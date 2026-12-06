@@ -63,7 +63,7 @@ export function validateDistWeb(distDir) {
     throw fail("_headers is missing root rule /*");
   }
   const connect = headersRaw.match(/connect-src([^;\n]*)/)?.[1].trim().split(/\s+/) ?? [];
-  if (!connect.includes(TASK_UPLOADS_ORIGIN)) {
+  if (!connect.some((source) => source === TASK_UPLOADS_ORIGIN)) {
     throw fail(`_headers connect-src does not allow ${TASK_UPLOADS_ORIGIN}: large attachments cannot upload their parts`);
   }
 
