@@ -14,6 +14,11 @@
 // sale 3 (SKIPPED de `pnpm verify`): `npm ci` en scripts/verify-parity.
 // Sin build la compila con base `/`; REQUESTS_BUILD=1 recompila siempre:
 //   DANIL_WEB_API_ORIGIN=https://edge.danil.ai TERMINUS_WEB_BASE=/ pnpm -C apps/desktop web:build
+// Después del arranque (que no cambia), abre una tarea de una organización no activa (Acme) como lo hace el
+// compositor: un comando a su máquina con las cabeceras de la tarea (`x-danil-context`, `x-terminus-machine`,
+// `x-terminus-workspace`). Debe hacer exactamente una lectura de `/v1/machines` con el contexto de Acme y un ticket
+// de su máquina, nada con la organización personal, y nunca `POST /v1/identity/organizations/select` (diseño
+// danil-workspace «la máquina de una tarea se resuelve por la tarea»).
 // REQUESTS_VERBOSE=1 lista todas las peticiones al borde y el detalle por contexto. REQUESTS_LATENCY_MS (800 por
 // omisión, como `/v1/identity/me` en producción) retrasa cada respuesta del borde: con un borde instantáneo las
 // lecturas que se solapan en producción no se solapan y una fuga por ventana de tiempo no se ve.
@@ -52,6 +57,13 @@ function foreignIn(url, context, body) {
   return found;
 }
 const leaks = [];
+
+/** La tarea de otra organización que se abre tras el arranque: Acme, su VM y su workspace. */
+const TASK = { context: "ctx_acme", org: "org_acme", machine: "mach_acme_vm", workspace: "ws_5" };
+/** `boot` hasta que el arranque termina; después, lo que pide abrir la tarea de `TASK`. */
+let phase = "boot";
+const taskRequests = [];
+const taskSockets = [];
 
 const WATCH_MS = Number(process.env.REQUESTS_WATCH_MS ?? 20_000);
 
@@ -143,6 +155,14 @@ await attachFixtures(page);
 await page.route((url) => url.pathname.startsWith("/v1/") && url.origin !== local, (route) => {
   const req = route.request();
   const url = new URL(req.url());
+  if (req.method() !== "OPTIONS" && phase === "task") {
+    taskRequests.push({ method: req.method(), path: url.pathname, context: req.headers()["x-danil-session"] ?? "-" });
+    seen.push(`+${Date.now() - t0}ms [tarea] ${req.method()} ${url.pathname}${url.search} [${req.headers()["x-danil-session"] ?? "-"}]`);
+    // Abrir la tarea de Acme no puede tocar la organización personal.
+    const leak = foreignIn(url, req.headers()["x-danil-session"], req.postData()).filter((found) => !found.includes(TASK.context) && !found.includes(TASK.org) && !found.includes(TASK.machine) && !found.endsWith(" 5") && !found.endsWith(TASK.workspace));
+    if (leak.length) leaks.push(`[tarea] ${req.method()} ${url.pathname}: ${leak.join(", ")}`);
+    return delayed(route);
+  }
   if (req.method() !== "OPTIONS") {
     const context = req.headers()["x-danil-session"] ?? "-";
     const leak = foreignIn(url, req.headers()["x-danil-session"], req.postData());
@@ -186,6 +206,7 @@ function delayed(route) {
 // Los relés que se abren (uno por máquina, en su URL va su id) tampoco pueden ser de otra organización.
 page.on("websocket", (ws) => {
   const url = new URL(ws.url());
+  if (phase === "task") { taskSockets.push(url.pathname); return; }
   const leak = foreignIn(url, null, null);
   if (leak.length) leaks.push(`WS ${url.pathname}: ${leak.join(", ")}`);
 });
@@ -208,6 +229,14 @@ await page.evaluate(async () => {
 });
 seen.push(`+${Date.now() - t0}ms (vuelta a la pestaña)`);
 await page.waitForTimeout(Math.max(0, WATCH_MS - (Date.now() - loaded)) + LATENCY_MS * 2);
+// Lo que abre la tarea de otra organización se cuenta aparte: el arranque ya quedó medido.
+phase = "task";
+const taskOutcome = await page.evaluate(async (task) => {
+  const options = { headers: { "x-danil-context": task.context, "x-terminus-machine": task.machine, "x-terminus-workspace": task.workspace } };
+  try { await window.__TAURI_INTERNALS__.invoke("load_session", { project: "", session: "t1" }, options); return "ok"; }
+  catch (error) { return `error ${JSON.stringify(error)}`; }
+}, TASK);
+await page.waitForTimeout(LATENCY_MS * 3);
 await browser.close();
 server.close();
 
@@ -220,6 +249,19 @@ console.log(sorted.map(([k, n]) => `${k}=${n}`).join("\n"));
 if (excused) console.log(`(${excused} relectura(s) tras una escritura que las invalida, sin contar: REQUESTS_VERBOSE=1 las lista)`);
 if (leaks.length) {
   console.log(`FALLA: peticiones con una organización que no es la activa (${ACTIVE.org}):\n  ${[...new Set(leaks)].join("\n  ")}`);
+  process.exit(1);
+}
+const machineReads = taskRequests.filter((r) => r.method === "GET" && r.path === "/v1/machines");
+const tickets = taskRequests.filter((r) => r.method === "POST" && r.path === `/v1/machines/${TASK.machine}/tickets`);
+const selects = taskRequests.filter((r) => r.path.endsWith("/identity/organizations/select"));
+console.log(`tarea de ${TASK.org}: ${taskOutcome}; /v1/machines=${machineReads.map((r) => r.context).join(",") || 0} tickets=${tickets.map((r) => r.context).join(",") || 0} relés=${taskSockets.length}`);
+const taskFailures = [];
+if (machineReads.length !== 1 || machineReads[0].context !== TASK.context) taskFailures.push(`se esperaba 1 lectura de /v1/machines con ${TASK.context}: ${JSON.stringify(machineReads)}`);
+if (tickets.length !== 1 || tickets[0].context !== TASK.context) taskFailures.push(`se esperaba 1 ticket de ${TASK.machine} con ${TASK.context}: ${JSON.stringify(tickets)}`);
+if (selects.length) taskFailures.push(`abrir la tarea cambió la organización activa (${selects.length}× organizations/select)`);
+if (!taskOutcome.startsWith("ok") && /unknown_machine/.test(taskOutcome)) taskFailures.push(`la tarea falló con unknown_machine: ${taskOutcome}`);
+if (taskFailures.length) {
+  console.log(`FALLA: abrir una tarea de una organización no activa:\n  ${taskFailures.join("\n  ")}`);
   process.exit(1);
 }
 const over = sorted.filter(([k, n]) => n > 1 && !(k in ALLOWED));
