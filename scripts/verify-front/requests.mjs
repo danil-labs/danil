@@ -1,11 +1,15 @@
 #!/usr/bin/env node
-// Gate de peticiones (plan front-move 3.2): una carga real pide cada lectura del borde una sola vez por contexto.
+// Gate de peticiones (plan front-move 3.2 y danil-workspace docs/plans/2026-12-05-front-estado-y-arranque.md): una carga
+// real pide cada ruta del borde **una sola vez por carga de página, sin importar el contexto**.
 // Sirve la build web de apps/desktop (`dist-web`, con la base con que se compiló) con el borde simulado de
-// scripts/verify-parity/edge-fixtures.mjs, abre la página como persona con sesión, espera a que quede quieta
-// (networkidle + 3 s) y cuenta los GET por (ruta, `X-Danil-Session`): la misma ruta en dos organizaciones son
-// dos lecturas legítimas; la misma ruta dos veces en un contexto es una fuga.
-// Imprime `machines=N … projects=N agents_files=N` (N es el máximo entre contextos y rutas del recurso) y sale 1
-// si alguno pasa de 1. Sin Playwright sale 3 (SKIPPED de `pnpm verify`): `npm ci` en scripts/verify-parity.
+// scripts/verify-parity/edge-fixtures.mjs: una persona con tres organizaciones (tres contextos `X-Danil-Session`),
+// la activa es Danil (su último workspace, como quien vuelve) y hay máquinas en más de una. Abre la página con sesión,
+// espera a que quede quieta, simula una vuelta a la pestaña (oculta → visible y `focus`) y sigue mirando hasta
+// `REQUESTS_WATCH_MS` (20 s por omisión) para que se vean las lecturas tardías y las del regreso.
+// Cuenta los GET por ruta normalizada (cada id es `{id}`, sin query): la misma ruta en dos organizaciones son dos
+// lecturas y fallan, porque de las organizaciones que no se están viendo no se lee nada al arrancar.
+// Imprime `ruta=N` de cada ruta y sale 1 si alguna pasa de 1 y no está en `ALLOWED` (con su razón). Sin Playwright
+// sale 3 (SKIPPED de `pnpm verify`): `npm ci` en scripts/verify-parity.
 // Sin build la compila con base `/`; REQUESTS_BUILD=1 recompila siempre:
 //   DANIL_WEB_API_ORIGIN=https://edge.danil.ai TERMINUS_WEB_BASE=/ pnpm -C apps/desktop web:build
 // REQUESTS_VERBOSE=1 lista todas las peticiones al borde y el detalle por contexto. REQUESTS_LATENCY_MS (800 por
@@ -27,23 +31,18 @@ try { ({ chromium } = createRequire(join(PARITY, "package.json"))("playwright"))
 catch { console.log("falta Playwright: npm ci en scripts/verify-parity"); process.exit(SKIPPED); }
 const { handleEdgeRoute } = await import(join(PARITY, "edge-fixtures.mjs"));
 
+const WATCH_MS = Number(process.env.REQUESTS_WATCH_MS ?? 20_000);
+
 /**
- * Cada recurso y las rutas del borde que lo sirven (sin query: una página siguiente es otra petición).
- * Las rutas con id de workspace (`projects`, `agents/files`) se cuentan por ruta completa: dos workspaces
- * son dos lecturas.
+ * Las rutas que pueden pedirse más de una vez en una carga, con su razón. Vacío: al arrancar, nada se lee dos veces.
+ * Una entrada nueva necesita una razón que aguante revisión (p. ej. un sondeo cuyo periodo cae dentro de la ventana).
+ * @type {Record<string, string>}
  */
-const RESOURCES = {
-  machines: (p) => p === "/v1/machines",
-  sessions: (p) => p === "/v1/identity/sessions",
-  catalog: (p) => p === "/v1/identity/sessions/catalog",
-  me: (p) => p === "/v1/identity/me",
-  credits_balance: (p) => p === "/v1/credits/balance",
-  preferences: (p) => p === "/v1/workspaces/preferences",
-  billing_organization: (p) => p === "/v1/billing/organization",
-  capabilities: (p) => p === "/v1/capabilities",
-  projects: (p) => /^\/v1\/workspaces\/[^/]+\/projects$/.test(p),
-  agents_files: (p) => /^\/v1\/workspaces\/[^/]+\/agents\/files$/.test(p),
-};
+const ALLOWED = {};
+
+/** Un tramo que es un id (numérico, `ws_…`, `mach_…`, `org_…`, `ctx_…`, uuid) se cuenta como `{id}`. */
+const ID = /^(?:\d+|(?:ws|mach|org|ctx|tkt|fam|user|acc|p|t)_[A-Za-z0-9_-]+|[0-9a-f]{8}-[0-9a-f-]{27,})$/i;
+const normalize = (pathname) => pathname.split("/").map((part) => (ID.test(part) ? "{id}" : part)).join("/");
 
 // La base sale del index compilado (`/` en web:build de despliegue, `/terminus/` por omisión).
 const indexOf = () => [join(DIST, "index.html"), ...["terminus"].map((b) => join(DIST, b, "index.html"))].find(existsSync);
@@ -83,8 +82,9 @@ catch (error) {
 }
 const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, locale: "es-MX", colorScheme: "dark" });
 const page = await ctx.newPage();
-/** recurso → «ruta [contexto]» → peticiones. */
-const counts = Object.fromEntries(Object.keys(RESOURCES).map((k) => [k, new Map()]));
+/** ruta normalizada → peticiones, y su detalle «ruta real [contexto]» → peticiones. */
+const counts = new Map();
+const detail = new Map();
 const seen = [];
 const t0 = Date.now();
 // REQUESTS_STACK=<texto>: cada `fetch` cuya URL lo contiene escribe su pila en la consola (con REQUESTS_CONSOLE=STACK).
@@ -105,30 +105,52 @@ await page.route((url) => url.pathname.startsWith("/v1/") && url.origin !== loca
   if (req.method() !== "OPTIONS") {
     const context = req.headers()["x-danil-session"] ?? "-";
     seen.push(`+${Date.now() - t0}ms ${req.method()} ${url.pathname}${url.search} [${context}]`);
-    for (const [name, match] of Object.entries(RESOURCES)) {
-      if (req.method() !== "GET" || !match(url.pathname)) continue;
-      const key = `${url.pathname} [${context}]`;
-      counts[name].set(key, (counts[name].get(key) ?? 0) + 1);
+    if (req.method() === "GET") {
+      const key = normalize(url.pathname);
+      counts.set(key, (counts.get(key) ?? 0) + 1);
+      const by = detail.get(key) ?? new Map();
+      by.set(`${url.pathname} [${context}]`, (by.get(`${url.pathname} [${context}]`) ?? 0) + 1);
+      detail.set(key, by);
     }
   }
   return (LATENCY_MS > 0 ? new Promise((ok) => setTimeout(ok, LATENCY_MS)) : Promise.resolve()).then(() => handleEdgeRoute(route)).catch(() => {});
 });
 // El relé (`wss://connect…`) no se abre: la carga no toca servicios reales.
 await page.routeWebSocket(/.*/, (ws) => ws.close());
+// La persona vuelve: su último workspace es Danil (`last-workspace.ts`, `account` es su `sub`), no la personal.
+await page.addInitScript(() => {
+  localStorage.setItem("danil.web.last-workspace", JSON.stringify({ workspace: "ws_1", org: "org_danil", account: "user_ana_perez" }));
+});
 await page.goto(local + webBase);
+const loaded = Date.now();
 await page.waitForLoadState("networkidle").catch(() => {});
-await page.waitForTimeout(3000 + LATENCY_MS * 2);
+// Una vuelta a la pestaña dentro de la carga: oculta, visible y foco, como al cambiar de pestaña y regresar.
+await page.waitForTimeout(Math.max(0, WATCH_MS / 2 - (Date.now() - loaded)));
+await page.evaluate(async () => {
+  const set = (state) => {
+    Object.defineProperty(document, "visibilityState", { configurable: true, get: () => state });
+    Object.defineProperty(document, "hidden", { configurable: true, get: () => state === "hidden" });
+    document.dispatchEvent(new Event("visibilitychange"));
+  };
+  set("hidden");
+  window.dispatchEvent(new Event("blur"));
+  await new Promise((ok) => setTimeout(ok, 1500));
+  set("visible");
+  window.dispatchEvent(new Event("focus"));
+});
+seen.push(`+${Date.now() - t0}ms (vuelta a la pestaña)`);
+await page.waitForTimeout(Math.max(0, WATCH_MS - (Date.now() - loaded)) + LATENCY_MS * 2);
 await browser.close();
 server.close();
 
 if (process.env.REQUESTS_VERBOSE) {
   console.log(seen.join("\n"));
-  for (const [k, by] of Object.entries(counts)) console.log(`${k}: ${[...by].map(([c, n]) => `${c}=${n}`).join(" ") || "ninguna"}`);
+  for (const [k, by] of detail) console.log(`${k}: ${[...by].map(([c, n]) => `${c}=${n}`).join(" ")}`);
 }
-const most = Object.fromEntries(Object.entries(counts).map(([k, by]) => [k, Math.max(0, ...by.values())]));
-console.log(Object.entries(most).map(([k, n]) => `${k}=${n}`).join(" "));
-const over = Object.entries(most).filter(([, n]) => n > 1);
+const sorted = [...counts].sort(([a], [b]) => (a < b ? -1 : 1));
+console.log(sorted.map(([k, n]) => `${k}=${n}`).join("\n"));
+const over = sorted.filter(([k, n]) => n > 1 && !(k in ALLOWED));
 if (over.length) {
-  console.log(`FALLA: se pide más de una vez por contexto ${over.map(([k]) => `${k} (${[...counts[k]].filter(([, n]) => n > 1).map(([c, n]) => `${c}×${n}`).join(", ")})`).join("; ")}`);
+  console.log(`FALLA: más de una lectura por carga: ${over.map(([k, n]) => `${k}×${n} (${[...detail.get(k)].map(([c, m]) => `${c}×${m}`).join(", ")})`).join("; ")}`);
   process.exit(1);
 }

@@ -22,6 +22,13 @@ export const mockData = {
         role: "owner",
         type: "personal",
         plan: "free"
+      },
+      {
+        id: "org_acme",
+        name: "Acme",
+        role: "member",
+        type: "organization",
+        plan: "team"
       }
     ]
   },
@@ -39,13 +46,22 @@ export const mockData = {
       role: "owner",
       type: "personal",
       plan: "free"
+    },
+    {
+      id: "org_acme",
+      name: "Acme",
+      role: "member",
+      type: "organization",
+      plan: "team"
     }
   ],
   workspaces: [
     { id: "1", org: "org_danil", name: "Alpha", role: "owner" },
     { id: "2", org: "org_danil", name: "Beta", role: "owner" },
     { id: "3", org: "org_personal", name: "Personal 1", role: "owner" },
-    { id: "4", org: "org_personal", name: "Personal 2", role: "owner" }
+    { id: "4", org: "org_personal", name: "Personal 2", role: "owner" },
+    { id: "5", org: "org_acme", name: "Acme Ventas", role: "member" },
+    { id: "6", org: "org_acme", name: "Acme Soporte", role: "member" }
   ],
   machines: [
     {
@@ -64,6 +80,26 @@ export const mockData = {
       state: "stopped",
       connection: "disconnected",
       organization_id: "org_danil",
+      person_id: null,
+      kind: "organization",
+      provider: "danil"
+    },
+    {
+      machine_id: "mach_ana_mac",
+      name: "Mac de Ana",
+      state: "running",
+      connection: "connected",
+      organization_id: "org_personal",
+      person_id: "user_ana_perez",
+      kind: "personal",
+      provider: "connected"
+    },
+    {
+      machine_id: "mach_acme_vm",
+      name: "Acme VM",
+      state: "running",
+      connection: "connected",
+      organization_id: "org_acme",
       person_id: null,
       kind: "organization",
       provider: "danil"
@@ -89,8 +125,11 @@ export const mockData = {
   }
 };
 
-/** Los contextos de `/v1/identity/sessions` y su organización (el eco de cada respuesta con contexto). */
-const CONTEXT_ORG = { ctx_personal: "org_personal", ctx_danil: "org_danil" };
+/**
+ * Los contextos de `/v1/identity/sessions` y su organización (el eco de cada respuesta con contexto). Una persona con
+ * tres organizaciones (personal, Danil y Acme) tiene tres contextos en la cookie, como en producción.
+ */
+const CONTEXT_ORG = { ctx_personal: "org_personal", ctx_danil: "org_danil", ctx_acme: "org_acme" };
 
 /**
  * Rutas que el borde atiende sin organización. Con `IDENTITY_SESSION_CONTEXTS=required` no hay
@@ -181,6 +220,7 @@ export async function handleEdgeRoute(route) {
         items: [{ session_id: "fam_ana", sub: "user_ana_perez", email: "ana@danil.ai", contexts: [
           { context_id: "ctx_personal", org: "org_personal", org_name: "Personal", plan: "free", role: "owner", personal: true },
           { context_id: "ctx_danil", org: "org_danil", org_name: "Danil", plan: "enterprise", role: "owner" },
+          { context_id: "ctx_acme", org: "org_acme", org_name: "Acme", plan: "team", role: "member" },
         ] }],
         default_context: "ctx_personal",
       }) });
@@ -195,6 +235,7 @@ export async function handleEdgeRoute(route) {
         items: [{ session_id: "fam_ana", sub: "user_ana_perez", email: "ana@danil.ai", contexts: [
           { context_id: "ctx_personal", org: "org_personal", org_name: "Personal", catalog_state: "listed", workspaces: of("org_personal") },
           { context_id: "ctx_danil", org: "org_danil", org_name: "Danil", catalog_state: "listed", workspaces: of("org_danil") },
+          { context_id: "ctx_acme", org: "org_acme", org_name: "Acme", catalog_state: "listed", workspaces: of("org_acme") },
         ] }],
       }) });
     }
@@ -226,14 +267,20 @@ export async function handleEdgeRoute(route) {
       });
     }
 
+    // workspaces `listWorkspaces` (src/service.ts 114-160 y 584): con contexto, el directorio de la persona (todas sus
+    // membresías) con `engine_workspace_id` solo en las filas de la organización del contexto; sin contexto (ctx=none)
+    // la lista va vacía con `empty_reason: "no_organization"`.
     if (pathname === "/v1/workspaces") {
+      const org = CONTEXT_ORG[session];
+      const items = org ? mockData.workspaces.map(w => (w.org === org ? { ...w, engine_workspace_id: `ws_${w.id}` } : w)) : [];
       return route.fulfill({
         status: 200,
         headers: jsonHeaders,
         body: JSON.stringify({
-          items: mockData.workspaces,
-          workspaces: mockData.workspaces,
-          next_cursor: null
+          items,
+          workspaces: items,
+          next_cursor: null,
+          ...(org ? {} : { empty_reason: "no_organization" })
         })
       });
     }
@@ -242,8 +289,9 @@ export async function handleEdgeRoute(route) {
       return route.fulfill({
         status: 200,
         headers: jsonHeaders,
+        // Las máquinas de la organización del contexto: cada organización tiene las suyas.
         body: JSON.stringify({
-          items: mockData.machines,
+          items: mockData.machines.filter(m => !CONTEXT_ORG[session] || m.organization_id === CONTEXT_ORG[session]),
           next_cursor: null
         })
       });
@@ -286,7 +334,8 @@ export async function handleEdgeRoute(route) {
     }
 
     if (pathname === "/v1/workspaces/preferences") {
-      const added = mockData.workspaces.map(w => `ws_${w.id}`);
+      // Preferencias por (persona, organización): lo agregado de la organización del contexto.
+      const added = mockData.workspaces.filter(w => w.org === CONTEXT_ORG[session]).map(w => `ws_${w.id}`);
       return route.fulfill({
         status: 200,
         headers: jsonHeaders,

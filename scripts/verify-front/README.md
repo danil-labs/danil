@@ -27,32 +27,31 @@ ignoran en R1–R5, R8 y R10 (no en R6 ni R9).
 - **R14:** sin `__TAURI__` ni `navigator.userAgent` fuera de `packages/host` y `apps/*`: la plataforma la dice `host.kind`.
 - **R2** cubre también `packages/shell` y `packages/session`.
 
-## Peticiones por recurso (`requests.mjs`)
+## Peticiones por carga (`requests.mjs`)
 
-Plan front-move 3.2: una carga de la web pide cada lectura del borde una vez por contexto. Sirve el
-`apps/desktop/dist-web` que haya (con la base con que se compiló: `/` o `/terminus/`; sin build, compila con
-base `/`) con el borde simulado de `scripts/verify-parity/edge-fixtures.mjs`, intercepta el origen del borde
-que trae la build, responde cada petición con 800 ms de latencia (`REQUESTS_LATENCY_MS`, como `me` en
-producción: con un borde instantáneo las lecturas que en producción se solapan no se solapan), cierra los
-WebSocket del relé (la carga no toca servicios reales), espera `networkidle` + 3 s y cuenta los GET por
-(ruta, `X-Danil-Session`) de `machines`, `identity/sessions`, `identity/sessions/catalog`, `identity/me`,
-`credits/balance`, `workspaces/preferences`, `billing/organization`, `capabilities`,
-`workspaces/{id}/projects` y `workspaces/{id}/agents/files`.
+Una carga de la web pide cada ruta del borde **una vez por carga de página, sin importar el contexto**
+(danil-workspace `docs/plans/2026-12-05-front-estado-y-arranque.md`). Sirve el `apps/desktop/dist-web` que haya
+(con la base con que se compiló: `/` o `/terminus/`; sin build, compila con base `/`) con el borde simulado de
+`scripts/verify-parity/edge-fixtures.mjs`: una persona con **tres organizaciones** (personal, Danil y Acme, tres
+contextos `X-Danil-Session`), la activa es Danil (su último workspace guardado) y hay máquinas en las tres.
+Responde cada petición con 800 ms de latencia (`REQUESTS_LATENCY_MS`, como `me` en producción), cierra los
+WebSocket del relé, espera `networkidle`, simula una vuelta a la pestaña (oculta → visible y `focus`) a la mitad
+de la ventana y sigue mirando hasta `REQUESTS_WATCH_MS` (20 s). Cuenta **todos** los GET a `/v1/…` por ruta
+normalizada (cada id es `{id}`, sin query): la misma ruta en dos organizaciones son dos lecturas y fallan, porque
+de las organizaciones que no se están viendo no se lee nada al arrancar (se leen al abrirlas).
 
 ```bash
 cd scripts/verify-parity && npm ci && npx playwright install chromium   # una vez
-node scripts/verify-front/requests.mjs        # machines=1 sessions=1 … projects=1 agents_files=1
+node scripts/verify-front/requests.mjs        # /v1/identity/me=1 … /v1/workspaces/preferences=1
 REQUESTS_BUILD=1 node scripts/verify-front/requests.mjs   # recompila antes
 REQUESTS_VERBOSE=1 node scripts/verify-front/requests.mjs # cada petición con su contexto y tiempo
 REQUESTS_STACK=credits/balance REQUESTS_CONSOLE=STACK REQUESTS_VERBOSE=1 node scripts/verify-front/requests.mjs # quién la pide
 ```
 
-Sale 1 si alguna ruta se pide más de una vez en un mismo contexto (la misma ruta en dos organizaciones son
-dos lecturas legítimas); el número impreso es el máximo entre contextos y rutas del recurso. Sin Playwright
-o sin su Chromium sale 3, que `pnpm verify` cuenta como SKIPPED; en CI (`verify.yml`) se instalan ambos y el
-paso corre en la cadena después de «Bundles the browser entry». El borde simulado repite
-`X-Danil-Session-Applied[-Org]` como el real: sin ese eco la web descarta cada respuesta con contexto y
-reintenta, y la cuenta no sería la de producción.
+Sale 1 si alguna ruta pasa de 1 y no está en `ALLOWED` (vacío: cada entrada lleva su razón escrita). Sin
+Playwright o sin su Chromium sale 3, que `pnpm verify` cuenta como SKIPPED; en CI se instalan ambos. El borde
+simulado repite `X-Danil-Session-Applied[-Org]` como el real: sin ese eco la web descarta cada respuesta con
+contexto y reintenta, y la cuenta no sería la de producción.
 
 Las lecturas se comparten con `sharedRead` (`packages/platform-client/src/shared-read.ts`): la misma
 lectura en curso, o la de hace menos de 3 s, para todos; un fallo no se guarda y una escritura la olvida.
