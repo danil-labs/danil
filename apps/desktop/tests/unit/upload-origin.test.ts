@@ -46,5 +46,6 @@ test("la ventana de Desk deja salir el bucket en sus tres sitios", () => {
 });
 
 test("la comprobación del Worker repite el mismo origen", () => {
-  assert.match(read("../../alpha-entry/check-dist.mjs"), new RegExp(`const TASK_UPLOADS_ORIGIN = "${TASK_UPLOADS_ORIGIN.replace(/\./g, "\\.")}"`));
+  const line = read("../../alpha-entry/check-dist.mjs").split("\n").find((l) => l.startsWith("const TASK_UPLOADS_ORIGIN = "));
+  assert.equal(JSON.parse(line?.slice("const TASK_UPLOADS_ORIGIN = ".length).replace(/;$/, "") ?? "null"), TASK_UPLOADS_ORIGIN);
 });
