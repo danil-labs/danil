@@ -149,7 +149,9 @@ await page.route((url) => url.pathname.startsWith("/v1/") && url.origin !== loca
     if (leak.length) leaks.push(`${req.method()} ${url.pathname}${url.search}: ${leak.join(", ")}`);
     seen.push(`+${Date.now() - t0}ms ${req.method()} ${url.pathname}${url.search} [${context}]`);
     if (req.method() === "GET") {
-      const key = normalize(url.pathname);
+      // `agents/file?path=` es un recurso por archivo: cada archivo cuenta aparte; el mismo archivo dos veces falla.
+      const file = url.pathname.endsWith("/agents/file") ? url.searchParams.get("path") : null;
+      const key = normalize(url.pathname) + (file ? `?path=${file}` : "");
       const at = `${key} [${context}]`;
       const previous = lastRead.get(at);
       lastRead.set(at, Date.now());

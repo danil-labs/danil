@@ -115,7 +115,8 @@ export function windowContext<Client extends MachinesList>(options: { factory: (
      * `clearSuppressed` o que el contexto salga del conjunto.
      */
     async inventory(onGroupReady?: (group: GroupAccount, rows: ContextRow[]) => void, inventoryOptions?: { force?: boolean }): Promise<{ answer: Answer; rows: ContextRow[] } | null> {
-      const status = await options.sessions.handle("danil_session_status").catch(() => null) as WebSessionStatus | null;
+      // Un inventario forzado relee el conjunto: un contexto nuevo o vencido entra en esta misma vuelta.
+      const status = await options.sessions.handle("danil_session_status", inventoryOptions?.force ? { fresh: true } : undefined).catch(() => null) as WebSessionStatus | null;
       if (!status || status.state !== "connected") return null;
       const settled = groups();
       const ids = settled.map((g) => g.context);

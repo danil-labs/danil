@@ -95,7 +95,8 @@ export function webSessionCommands(transport: EdgeTransport, options: { expired:
   /** El conjunto (`GET /v1/identity/sessions`) en la caché de la app: vale `STALE_MS.sessions` o hasta una escritura. */
   const setQuery = { queryKey: SESSIONS_KEY, queryFn: readSet, staleTime: STALE_MS.sessions };
   const sessionSet = {
-    read: () => queries.fetchQuery(setQuery),
+    /** `fresh`: quien sabe que el conjunto pudo cambiar (un `refresh(true)`) pide otra lectura; comparte la que va en curso. */
+    read: (fresh = false) => queries.fetchQuery(fresh ? { ...setQuery, staleTime: 0 } : setQuery),
     /** Lo leído deja de valer y una lectura en curso (de antes del cambio) se cancela: quien la esperaba relee. */
     invalidate: () => {
       void queries.cancelQueries({ queryKey: SESSIONS_KEY, exact: true }, { revert: false });
@@ -125,10 +126,10 @@ export function webSessionCommands(transport: EdgeTransport, options: { expired:
   const readShared = (key: string, path: unknown, context: unknown) => (path === PERSON_PATH ? readPerson(context) : catalogReads.read(key));
   const invalidate = () => { sessionSigEpoch += 1; lastSessionSig = null; sessionSet.invalidate(); reads.invalidate(); };
 
-  async function status(): Promise<WebSessionStatus> {
+  async function status(fresh = false): Promise<WebSessionStatus> {
     try {
-      last = await sessionSet.read().catch((error: unknown) => {
-        if (isCancelledError(error)) return sessionSet.read();
+      last = await sessionSet.read(fresh).catch((error: unknown) => {
+        if (isCancelledError(error)) return sessionSet.read(fresh);
         throw error;
       });
     } catch (error) {
@@ -199,7 +200,7 @@ export function webSessionCommands(transport: EdgeTransport, options: { expired:
   return {
     answers: (command: string) => COMMANDS.has(command),
     handle(command: string, args: Args = {}): Promise<unknown> {
-      if (command === "danil_session_status") return status();
+      if (command === "danil_session_status") return status(args.fresh === true);
       if (command === "danil_edge_fetch") return shared(args) && (args.context === undefined || known.has(String(args.context))) ? readShared(JSON.stringify({ method: "GET", path: args.path, ...(args.context === undefined ? {} : { context: args.context }) }), args.path, args.context) : edgeRequest(args);
       if (command === "danil_sign_out") return signOut(args);
       return Promise.reject(refused("command"));

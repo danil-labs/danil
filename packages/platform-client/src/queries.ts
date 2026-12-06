@@ -61,10 +61,11 @@ export const queryKeys = {
 };
 
 /**
- * `fresh`: quien sabe que el estado cambió no usa nada más viejo que esto. No es 0: una lectura que el sondeo acaba de
- * traer (o la que va en curso) ya es la nueva, y pedirla otra vez sería la misma lectura dos veces.
+ * `fresh`: quien sabe que el estado cambió (un `refresh()`, un encendido) pide otra lectura; solo comparte la que ya va
+ * en curso, que TanStack Query entrega a todos. Una ventana mayor que 0 escondería un cambio real que llega justo
+ * después del sondeo.
  */
-export const FRESH_MS = 2_000;
+export const FRESH_MS = 0;
 
 /** Una respuesta que no es 2xx: sale de la consulta como error para no guardarse y vuelve a quien llamó tal cual. */
 export class Miss<R> {

@@ -376,7 +376,8 @@ test("E5 mounted window: 3 unchanged refresh() cycles trigger 0 forget(), 0 read
     const sessionsBeforeC2 = counts.sessions;
     assert.equal(await app.win.refresh(), true);
     await TICK(30);
-    assert.equal(counts.sessions, sessionsBeforeC2 + 1, "cycle 2 re-reads identity/sessions");
+    // Las sesiones las relee el intervalo de su consulta (`POLL_MS`), no cada `refresh()`: una lectura por carga.
+    assert.equal(counts.sessions, sessionsBeforeC2, "cycle 2 does not re-read identity/sessions inside its poll interval");
     await app.sessions.handle("danil_edge_fetch", { method: "GET", path: "/v1/identity/me", context: "ctx_a" });
     await app.sessions.handle("danil_edge_fetch", { method: "GET", path: "/v1/identity/sessions/catalog" });
     assert.equal(counts.me, meBeforeC2, "cycle 2 causes 0 reads.invalidate() for me");
@@ -394,7 +395,7 @@ test("E5 mounted window: 3 unchanged refresh() cycles trigger 0 forget(), 0 read
     const sessionsBeforeC3 = counts.sessions;
     assert.equal(await app.win.refresh(), true);
     await TICK(30);
-    assert.equal(counts.sessions, sessionsBeforeC3 + 1, "cycle 3 re-reads identity/sessions");
+    assert.equal(counts.sessions, sessionsBeforeC3, "cycle 3 does not re-read identity/sessions inside its poll interval");
     await app.sessions.handle("danil_edge_fetch", { method: "GET", path: "/v1/identity/me", context: "ctx_a" });
     await app.sessions.handle("danil_edge_fetch", { method: "GET", path: "/v1/identity/sessions/catalog" });
     assert.equal(counts.me, meBeforeC3, "cycle 3 causes 0 reads.invalidate() for me");
@@ -446,7 +447,7 @@ test("E5 mounted window: 3 unchanged refresh() cycles trigger 0 forget(), 0 read
     const meBeforeC6 = counts.me;
     clock = 10_100;
     extraContext = true;
-    await app.win.refresh();
+    await app.win.refresh(true);
     await app.sessions.handle("danil_edge_fetch", { method: "GET", path: "/v1/identity/me", context: "ctx_a" });
     assert.equal(counts.me, meBeforeC6 + 1, "session set change invalidates reads");
 
