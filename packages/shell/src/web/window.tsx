@@ -1,6 +1,6 @@
 import { createSignal, lazy, Suspense } from "solid-js";
 import { render } from "solid-js/web";
-import { createAutoWaker, createContextRelayPool, createRemoteGuestManager, createTaskMachineResolver, createTicketClaims, deriveMachineAvailability, isRemoteGuestMachine, type MachineAvailability, machinesListed, mergeByMachineId, resolveWebWake } from "../../../features/machines/src";
+import { createAutoWaker, createContextRelayPool, createRemoteGuestManager, createTaskMachineResolver, membershipLost, createTicketClaims, deriveMachineAvailability, isRemoteGuestMachine, type MachineAvailability, machinesListed, mergeByMachineId, resolveWebWake } from "../../../features/machines/src";
 import { Fleet, memberKey, relayLink, type StorageLike, unwrap } from "../../../features/machines/src/model/fleet/index.ts";
 import type { MachineStatus } from "../../../features/machines/src/model/SyncNote";
 import type { MachinesQuery } from "../../../features/machines/src/queries/machines-query.ts";
@@ -82,6 +82,8 @@ export function mountWindow(base: Base, mounted: Mounted) {
           getAdmission: async () => {
             if (!base.permits("machines.session")) throw unavailable();
             const reply = await claims.admission(info.id, info.context, () => scope.client(info.context).admission(info.id, { allowOffline: true }));
+            // La máquina fijada por una tarea de otra organización: 401/403 es membresía perdida; se desfija y cierra al momento.
+            if (membershipLost(reply) && info.context && info.context !== confirmedActiveContext() && taskMachines.revoke({ machine: info.id, context: info.context })) throw classifyTicketAdmissionFailure(reply);
             if (reply.kind === "unauthorized" && ticketUnauthorized(info.context)) throw UNAUTHORIZED_BLOCKED;
             if (reply.kind !== "ok") {
               const failure = classifyTicketAdmissionFailure(reply);

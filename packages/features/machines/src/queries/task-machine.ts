@@ -15,6 +15,14 @@ import { memberKey } from "../model/fleet/member-key.ts";
 
 export type TaskMachineTarget = { machine: string; context: string };
 
+/**
+ * Un rechazo definitivo de membresía con el contexto de la tarea: 401 o 403. La persona ya no está en esa
+ * organización (o el contexto dejó de valer): la fijación se suelta al momento y su enlace se cierra (falla cerrado).
+ */
+export function membershipLost(answer: { kind: string; status?: number | null } | null | undefined): boolean {
+  return answer?.kind === "unauthorized" || (answer?.kind === "error" && answer.status === 403);
+}
+
 export type TaskMachineOptions = {
   fleet: () => Fleet;
   /** La organización de un contexto del conjunto de sesiones ya leído; `null` si no es de la persona. */
@@ -30,14 +38,28 @@ export type TaskMachineOptions = {
 export function createTaskMachineResolver(options: TaskMachineOptions) {
   const held = new Map<string, PinTarget>();
   const running = new Map<string, Promise<boolean>>();
+  /** Suelta la fijación y cierra el enlace al momento: membresía perdida (401/403) o la máquina ya no está (404). */
+  function revoke(target: TaskMachineTarget) {
+    held.delete(memberKey(target.machine, target.context));
+    options.fleet().closeMember(target.machine, target.context);
+  }
+  /** La flota olvidó la fijación por su cuenta (su contexto salió del conjunto, `closeMember`): se olvida aquí también. */
+  function prune() {
+    const fleet = options.fleet();
+    for (const [key, pin] of [...held]) if (!fleet.pinned(pin.machine, pin.context)) held.delete(key);
+  }
   async function read(target: TaskMachineTarget, org: string): Promise<boolean> {
     const answer = await options.list(target.context).catch(() => null);
+    if (membershipLost(answer)) {
+      revoke(target);
+      return false;
+    }
     if (answer?.kind !== "ok") return false;
     const row = answer.value.find((m) => m.machine_id === target.machine && (m.organization_id ?? org) === org);
     const fleet = options.fleet();
     if (!row) {
       // Su propio contexto contestó sin ella: no es una máquina de esta tarea (404).
-      fleet.closeMember(target.machine, target.context);
+      revoke(target);
       return false;
     }
     options.onRow?.(row, target.context);
@@ -51,6 +73,7 @@ export function createTaskMachineResolver(options: TaskMachineOptions) {
   return {
     /** `true` si la máquina ya es de la flota o quedó fijada; una sola lectura por fallo. */
     resolve(target: TaskMachineTarget): Promise<boolean> {
+      prune();
       if (options.fleet().has(target.machine, target.context)) return Promise.resolve(true);
       const org = options.orgOf(target.context);
       if (!org) return Promise.resolve(false);
@@ -69,7 +92,19 @@ export function createTaskMachineResolver(options: TaskMachineOptions) {
         options.fleet().unpin(pin);
       }
     },
+    /**
+     * Un rechazo definitivo de membresía (401/403) de la máquina fijada en un contexto no activo (su ticket, su
+     * lectura): se desfija y se cierra su enlace al momento. `true` si era una fijación de una tarea.
+     */
+    revoke(target: TaskMachineTarget): boolean {
+      if (!held.has(memberKey(target.machine, target.context))) return false;
+      revoke(target);
+      return true;
+    },
     /** Las rutas fijadas por tareas abiertas, para conservar su fila cuando el inventario se relee. */
-    held: (): PinTarget[] => [...held.values()],
+    held: (): PinTarget[] => {
+      prune();
+      return [...held.values()];
+    },
   };
 }

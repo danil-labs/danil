@@ -17,7 +17,7 @@ import "../helpers/catalog.ts";
 import { Fleet, type Link } from "../../../../packages/features/machines/src/model/fleet/index.ts";
 import { createContextRelayPool } from "../../../../packages/features/machines/src/queries/context-relay-pool.ts";
 import { createRouter } from "../../../../packages/features/machines/src/queries/router.ts";
-import { createTaskMachineResolver } from "../../../../packages/features/machines/src/queries/task-machine.ts";
+import { createTaskMachineResolver, membershipLost } from "../../../../packages/features/machines/src/queries/task-machine.ts";
 import { createTicketClaims } from "../../../../packages/features/machines/src/queries/ticket-claims.ts";
 import type { Machine } from "../../../../packages/platform-client/src/machines.ts";
 import { type ContextRow, windowContext } from "../../../../packages/session/src/window-context.ts";
@@ -38,8 +38,14 @@ function web() {
   const pool = createContextRelayPool(undefined, undefined, onlyActive);
   const claims = createTicketClaims(onlyActive);
   const tickets: string[] = [];
-  const fleet: Fleet = new Fleet({ self: null, storage: null, onPin: () => pool.sync(), connect: (info) => pool.link(info.id, (): Link => (void claims.admission(info.id, info.context, async () => { tickets.push(`${info.context}/${info.id}`); return { kind: "ok", value: {} } as never; }), {
-    state: () => "online", start() {}, close() {}, subscribe() {}, onState: () => () => {}, onEvents: () => () => {},
+  const ticketReply: { value: unknown } = { value: { kind: "ok", value: {} } };
+  const listReply: Record<string, unknown> = {};
+  const linksClosed: string[] = [];
+  // Como `getAdmission` de `window.tsx`: un 401/403 del ticket de una máquina fijada de otra organización la desfija.
+  const admit = (info: { id: string; context?: string }) => void claims.admission(info.id, info.context, async () => { tickets.push(`${info.context}/${info.id}`); return ticketReply.value as never; })
+    .then((reply) => { if (membershipLost(reply) && info.context && info.context !== viewing) taskMachines.revoke({ machine: info.id, context: info.context }); });
+  const fleet: Fleet = new Fleet({ self: null, storage: null, onPin: () => pool.sync(), connect: (info) => pool.link(info.id, (): Link => (admit(info), {
+    state: () => "online", start() {}, close() { linksClosed.push(`${info.context}/${info.id}`); }, subscribe() {}, onState: () => () => {}, onEvents: () => () => {},
     async call(_id, command) {
       sent.push({ machine: info.id, context: info.context, command });
       return { value: command === "send_message" ? "turn-1" : [], cached: null };
@@ -55,9 +61,11 @@ function web() {
   };
   const rowInfo = (m: Machine, context: string) => ({ id: m.machine_id, name: m.machine_id, wakes: true, kind: "organization", organizationId: m.organization_id ?? null, context });
   const taskMachines = createTaskMachineResolver({ fleet: () => fleet, orgOf: (context) => scope.info(context)?.org ?? null,
-    list: async (context) => { listed.push(context); return { kind: "ok", value: replies[context] } as never; }, infoOf: rowInfo });
+    list: async (context) => { listed.push(context); return (listReply[context] ?? { kind: "ok", value: replies[context] }) as never; }, infoOf: rowInfo });
   const router = createRouter({ self: null, native: null, fleet, contextInfo: (context) => scope.routing(context), deliver: () => {}, resolveMachine: (target) => taskMachines.resolve(target) });
-  return { fleet, router, refresh, listed, sent, tickets, taskMachines, pool, view: (context: string) => { viewing = context; taskMachines.release((pin) => pin.context === context); pool.sync(); } };
+  /** Lo que dice el conjunto de sesiones; un contexto que sale de él (la persona dejó la organización). */
+  const leave = (context: string) => { status.sessions[0].contexts = status.sessions[0].contexts.filter((c) => c.context_id !== context); fleet.pruneContexts(groups().map((g) => g.context)); };
+  return { fleet, router, refresh, listed, sent, tickets, taskMachines, pool, ticketReply, listReply, linksClosed, leave, view: (context: string) => { viewing = context; taskMachines.release((pin) => pin.context === context); pool.sync(); } };
 }
 
 const taskOptions = (context: string, machine: string, workspace: string) => ({ headers: { "x-danil-context": context, "x-terminus-machine": machine, "x-terminus-workspace": workspace } });
@@ -109,4 +117,66 @@ test("the pinned machine gets exactly one read and one ticket, survives a reread
   assert.equal(fleet.pinned("m_x", "x"), false);
   const after = await router.handle("send_message", { project: "", session: "s1", prompt: "tres" }, taskOptions("x", "m_x", "w_x")).then(() => null, (e: unknown) => (e as { detail?: unknown }).detail ?? e);
   assert.notEqual(after, null, "with the task closed, the non-active org gets no link");
+});
+
+const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+test("fail-closed: a definitive 403 on the pinned machine's ticket unpins it at once and closes its link", async () => {
+  const { fleet, router, refresh, ticketReply, linksClosed } = web();
+  await refresh();
+  ticketReply.value = { kind: "error", status: 403, code: "forbidden" };
+  await router.handle("send_message", { project: "", session: "s1", prompt: "uno" }, taskOptions("x", "m_x", "w_x")).catch(() => {});
+  await flush();
+  assert.equal(fleet.pinned("m_x", "x"), false, "403 of membership unpins");
+  assert.equal(fleet.has("m_x", "x"), false, "and the member is gone");
+  assert.ok(linksClosed.includes("x/m_x"), "its link is closed");
+});
+
+test("fail-closed: a 401 or 403 when resolving the task's machine pins nothing", async () => {
+  for (const reply of [{ kind: "unauthorized" }, { kind: "error", status: 403 }]) {
+    const { fleet, router, refresh, listReply, sent } = web();
+    await refresh();
+    listReply.x = reply;
+    const outcome = await router.handle("send_message", { project: "", session: "s1", prompt: "uno" }, taskOptions("x", "m_x", "w_x")).then(() => null, (e: unknown) => codeOf(e));
+    assert.notEqual(outcome, null, "the send fails");
+    assert.equal(fleet.pinned("m_x", "x"), false);
+    assert.equal(sent.length, 0, "nothing reaches the machine");
+  }
+});
+
+test("fail-closed: the context leaving the session set or logout (release all) unpins and closes the link; a reopen resolves again", async () => {
+  const { fleet, router, refresh, leave, linksClosed, taskMachines } = web();
+  await refresh();
+  await router.handle("send_message", { project: "", session: "s1", prompt: "uno" }, taskOptions("y", "m_y", "w_y"));
+  assert.equal(fleet.pinned("m_y", "y"), true);
+  leave("y");
+  assert.equal(fleet.pinned("m_y", "y"), false, "the context left the session set");
+  assert.equal(fleet.has("m_y", "y"), false);
+  assert.ok(linksClosed.includes("y/m_y"));
+  assert.deepEqual(taskMachines.held(), [], "the resolver forgets it too");
+  await router.handle("send_message", { project: "", session: "s1", prompt: "dos" }, taskOptions("x", "m_x", "w_x"));
+  assert.equal(fleet.pinned("m_x", "x"), true);
+  // Logout: `window.tsx` `close()` releases every pin.
+  taskMachines.release();
+  assert.equal(fleet.pinned("m_x", "x"), false);
+  await refresh();
+  assert.equal(fleet.has("m_x", "x"), false, "the next list of the active org drops it");
+  assert.ok(linksClosed.includes("x/m_x"));
+});
+
+test("opening or pinning a task of another organization never selects that organization (no POST identity/organizations/select, default_context unchanged)", async () => {
+  const requests: string[] = [];
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => { requests.push(`${init?.method ?? "GET"} ${String(input instanceof Request ? input.url : input)}`); return new Response("{}", { status: 200 }); }) as typeof fetch;
+  try {
+    const { router, refresh, fleet } = web();
+    await refresh();
+    await router.handle("send_message", { project: "", session: "s1", prompt: "uno" }, taskOptions("x", "m_x", "w_x"));
+    await router.handle("list_sessions", { project: "" }, taskOptions("y", "m_y", "w_y")).catch(() => {});
+    assert.equal(fleet.pinned("m_x", "x"), true);
+    assert.equal(requests.filter((r) => r.includes("organizations/select")).length, 0, "no POST /v1/identity/organizations/select");
+    assert.equal(router.activeContext?.() ?? null, null, "the router's active context is not moved by a task");
+  } finally {
+    globalThis.fetch = realFetch;
+  }
 });
