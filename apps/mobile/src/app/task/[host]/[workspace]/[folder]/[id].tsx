@@ -604,7 +604,7 @@ export default function TaskScreen() {
     for (const requestId of decidingNow.current) if (!permissions.some((p) => p.request_id === requestId)) settle(requestId);
   }, [permissions]);
 
-  /** Elegir modo con el turno en marcha: el motor lo aplica al turno vivo (`switchLiveMode`). */
+  /** Elegir modo en una tarea abierta: el motor lo persiste y lo aplica al turno vivo (`switchLiveMode`). */
   const chosenMode = useRef<string | null>(null);
   /**
    * La elección del chip queda en la tarea (`session_model_v1`), como en la
@@ -617,12 +617,15 @@ export default function TaskScreen() {
     if (pendingHandover || picked.provider !== view?.session.provider) return;
     void setSessionModel(host, workspace, folder, id, picked.model, picked.effort).catch(fail);
   };
-  const changeMode = (mode: string) => {
-    if (!host) return;
+  const changeMode = (mode: string): Promise<boolean> => {
+    if (!host) return Promise.resolve(false);
     chosenMode.current = mode;
-    void switchLiveMode(host, workspace, folder, id, mode, () => chosenMode.current === mode)
-      .then(() => refresh())
-      .catch(fail);
+    return switchLiveMode(host, workspace, folder, id, mode, () => chosenMode.current === mode)
+      .then(() => refresh().then(() => true, () => true))
+      .catch((error) => {
+        fail(error);
+        return refresh().then(() => false, () => false);
+      });
   };
   const questions = view?.questions ?? [];
   useEffect(() => { if (!questions.length) setQuestionsCollapsed(false); }, [questions.length]);
@@ -702,8 +705,8 @@ export default function TaskScreen() {
   const scope = useMemo(() => (host ? { host, hostId: params.host, workspace, folder, session: id } : null), [host, params.host, workspace, folder, id]);
   // Una respuesta rápida se manda como un mensaje, con el proveedor y el modelo con que sigue la tarea.
   // Estable entre lecturas (lee la vista y `submit` del último render), para que el memo de `MessageBody` se sostenga.
-  // El modo con que sigue la tarea. Con `null` el motor correría el suyo por omisión, no el que guardó la tarea.
-  const savedMode = view?.session.permission_mode ?? null;
+  // El modo efectivo con que sigue la tarea según el motor (un motor anterior solo manda `permission_mode`).
+  const savedMode = view?.session.effective_permission_mode ?? view?.session.permission_mode ?? null;
   const workspaceMode = workspaces.find((w) => w.id === workspace)?.defaultPermissionMode ?? null;
   const latest = useRef({ view, submit, respond, pendingHandover });
   latest.current = { view, submit, respond, pendingHandover };
@@ -719,7 +722,7 @@ export default function TaskScreen() {
       provider: chip?.provider ?? defaults.provider,
       model: chip ? chip.model : defaults.model,
       effort: chip?.effort ?? null,
-      permissionMode: chip?.permissionMode ?? now.session.permission_mode ?? null,
+      permissionMode: chip?.permissionMode ?? now.session.effective_permission_mode ?? now.session.permission_mode ?? null,
       attachments: [],
     });
   }, []);
@@ -736,7 +739,7 @@ export default function TaskScreen() {
       provider: handoverProvider ?? defaults.provider,
       model: handoverProvider ? null : defaults.model,
       effort: null,
-      permissionMode: now.session.permission_mode ?? null,
+      permissionMode: now.session.effective_permission_mode ?? now.session.permission_mode ?? null,
       attachments: [],
     });
   }, []);
@@ -882,7 +885,7 @@ export default function TaskScreen() {
         provider: defaults.provider,
         model: defaults.model,
         agent: view.session.agent ?? null,
-        permissionMode: view.session.permission_mode ?? workspaceMode ?? null,
+        permissionMode: view.session.effective_permission_mode ?? view.session.permission_mode ?? workspaceMode ?? null,
         attachments: [context.path],
         sources: context.sources,
         excludedSources: context.excluded_sources,
