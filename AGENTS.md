@@ -77,7 +77,7 @@ con cada archivo y cada export clasificado.
 
 **Entradas.** Hay un solo front, `packages/shell` + `packages/features/*`, y se compila desde
 `apps/desktop`:
-- La ventana Tauri carga `packages/shell/src/app/main.tsx` (`apps/desktop/index.html:81`).
+- La ventana Tauri carga `packages/shell/src/app/desk-entry.tsx` (`apps/desktop/index.html:81`), que llama a `mountApp` de `packages/shell/src/app/main.tsx`. Evaluar `main.tsx` no monta: la web lo pide en paralelo con la comprobación de sesión y `mountWindow` llama a `mountApp`.
 - La web carga `apps/desktop/src/web/bootstrap.ts` (`apps/desktop/web.html:467`), que arranca
   `packages/shell/src/web/window-session.tsx` desde `apps/desktop/src/web/main.tsx`, y se construye con
   `pnpm -C apps/desktop web:build`.
@@ -142,7 +142,7 @@ Los gates del plan front-move son los que deciden si algo se integra:
 |---|---|---|
 | `move-gate` | `~/work/move/move-gate.sh <worktree> <dominio\|all>` (devbox, fuera del repo) | Compila (`tsc` + vite web). No quedan rutas `/v1/<dominio>` fuera del cliente. El diff no cambia JSX ni clases. El CSS es idéntico a la línea base. |
 | Paridad de 9 pantallas | Recetas en `scripts/verify-parity/screens/*.mjs`: `inicio`, `entrada`, `nueva-tarea`, `tarea`, `configuracion-{cuenta,maquinas,cuentas-ia,control-codigo,proyectos}`. Se corren con `~/work/f/gates/parity.sh <worktree>`. El corredor `run.f2.mjs` está en el checkout principal, no en git. | Captura la build web de la rama y la de su base con el borde simulado (`scripts/verify-parity/edge-fixtures.mjs`), en es-MX, tema oscuro y 1280×800. Tolera hasta un 2 % de píxeles distintos por pantalla. |
-| `requests.mjs` | `node scripts/verify-front/requests.mjs` (Playwright: `npm ci` en `scripts/verify-parity`) | En una carga web con sesión, `machines`, `sessions`, `catalog` y `me` se piden **una vez** cada uno (por contexto). Sale 1 si alguno pasa de 1. Al fusionar en dev dio `machines=2` (front-req-1). |
+| `requests.mjs` | `node scripts/verify-front/requests.mjs` (Playwright: `npm ci` y `npx playwright install chromium` en `scripts/verify-parity`); corre en `pnpm verify` tras «Bundles the browser entry» (SKIPPED sin Playwright) y en CI | En una carga web con sesión y 800 ms por respuesta, `machines`, `sessions`, `catalog`, `me`, `credits/balance`, `workspaces/preferences`, `billing/organization`, `capabilities`, `projects` y `agents/files` se piden **una vez** por (ruta, `X-Danil-Session`). Sale 1 si alguno pasa de 1. |
 | `f2-metrics` / `f2-gate` | `~/work/f/gates/f2-metrics.py <worktree> [--json]`; `~/work/f/gates/f2-gate.sh <worktree> <r12\|r3\|app\|r6\|raw> [unidad]` | Mide `raw` (botones, inputs y spinners crudos fuera de `ui`), `r12`, `r3` (imports entre features), `app` (líneas de `App.tsx`), `r6` (más de 400 líneas), `qjsx` (`.tsx` en `queries/`), `dup` (ventanas de 10 líneas repetidas) y `anyb` (`any` y `_bridge`). El gate pide que compile, que el CSS sea idéntico, que la métrica de la tarea baje y que ningún otro total suba; en `app` y `r6`, además, que ≥85 % de lo añadido sea código movido tal cual. |
 
 Medición de `f2-metrics` sobre `dev` 4c22f04b: R3 entre features 56, R6 55, `App.tsx` 3.105 líneas,

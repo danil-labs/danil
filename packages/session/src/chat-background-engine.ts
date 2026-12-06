@@ -102,12 +102,15 @@ export async function cargarFondoDelWorkspace(workspace: string | null): Promise
     store.setImagenDelWorkspace(null);
     return;
   }
-  store.setImagenDelWorkspace(null);
   const vista = chatBackgroundView(respuesta);
   const r = (respuesta ?? {}) as { data_url?: unknown; veil?: unknown };
   // La copia local solo vale para el workspace donde se importó y mientras su motor la tenga.
   if (!r.data_url) store.olvidarFondoPropio();
   const nada = !r.data_url && !vista.preset && r.veil == null;
+  // Una sola escritura, sin pasar por `null`: la misma imagen que ya se pinta
+  // (otra lectura del mismo workspace, o uno con el mismo fondo) no cambia la
+  // señal, y `--window-image` no vuelve a cargar cientos de KB de `data:`.
+  store.setImagenDelWorkspace(vista.image);
   if (nada) {
     store.elegirFondoDeChat("neutro");
     store.elegirVeloDeFondo(VELO_DE_FONDO);
@@ -115,7 +118,6 @@ export async function cargarFondoDelWorkspace(workspace: string | null): Promise
     store.elegirVeloDePaneles(VELO_DE_PANELES);
     return;
   }
-  store.setImagenDelWorkspace(vista.image);
   store.elegirFondoDeChat(vista.image ? "propia" : fondoDe(vista.preset));
   store.elegirVeloDeFondo(vista.veil.chat ?? VELO_DE_FONDO);
   store.elegirVeloDePestanas(vista.veil.tabs ?? VELO_DE_PESTANAS);

@@ -48,3 +48,15 @@ test("danilCredits recharge opens the billing of the active organization", async
   await f.source.recharge!();
   assert.deepEqual(f.navigated, ["/billing?org=org_A", "/billing"]);
 });
+
+test("danilCredits keeps the balance when the boot confirms a workspace of the same context, and clears on another context", () => {
+  const f = fixture();
+  let cleared = 0;
+  const stop = f.source.subscribe!(() => { cleared += 1; });
+  confirmWorkspaceSelection("w1", "ctx-a");
+  confirmWorkspaceSelection("w2", "ctx-a");
+  assert.equal(cleared, 0, "same context, same balance: no clear and no forced read");
+  confirmWorkspaceSelection("w3", "ctx-b");
+  assert.equal(cleared, 1);
+  stop();
+});

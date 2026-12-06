@@ -7,8 +7,10 @@ import { billingV2 } from "../../platform-client/src/treasury";
 import type { PlatformProfile, PlatformWorkspace, platformTransport } from "./platform-session";
 
 import { billingHref } from "../../platform-client/src/billing-route";
+import { loadAppPhrases } from "../../ui/src/locales/catalogs";
 
-const Plan = lazy(() => import("./BillingPlan"));
+// El plan pinta frases de ajustes (`locale-app-<código>`): llegan junto a su trozo, aunque la app no haya montado.
+const Plan = lazy(() => Promise.all([import("./BillingPlan"), loadAppPhrases()]).then(([plan]) => plan));
 const Return = lazy(() => import("./CheckoutReturn"));
 
 const pending = () => new URLSearchParams(window.location.search).has("checkout") || !!sessionStorage.getItem(BILLING_RETURN_KEY);

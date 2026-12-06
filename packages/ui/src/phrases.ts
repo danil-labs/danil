@@ -1,11 +1,6 @@
-/** The phrases only the browser entry shows, kept out of the desktop bundle. */
-import { sumarFrases } from "./lib/i18n.ts";
+/**
+ * The phrases the browser entry shows (`web.json`). They travel in the active language's chunk
+ * (`locale-<código>`, `locales/catalogs.ts`), so only the painted language downloads; importing this
+ * module leaves the catalogs loaded before the importer evaluates.
+ */
 import "./locales/catalogs";
-
-// Síncrono y con todas las lenguas, a propósito: un `await` de nivel superior aquí volvía asíncrono cada trozo que
-// lo importa y, con ciclos entre módulos, dejaba alguno sin terminar de evaluarse. Solo `catalogs.ts` espera.
-const FRASES = import.meta.glob(["../../../apps/desktop/src/locales/*/web.json"], { eager: true, import: "default" }) as Record<string, Record<string, string>>;
-for (const [path, phrases] of Object.entries(FRASES)) {
-  const code = /\/locales\/([^/]+)\/[^/]+\.json$/.exec(path)?.[1];
-  if (code) sumarFrases(code, phrases);
-}

@@ -17,6 +17,10 @@ export type ContextRow = { machine: Machine; group: GroupAccount };
 export const definitiveMachinesRefusal = (answer: Answer) =>
   answer.kind === "license" || (answer.kind === "error" && answer.status === 403 && isDefinitiveWorkspace403(answer.code));
 
+/** Un fallo que pasa solo (red, `408`, `429`, `5xx`): la lista anterior sigue valiendo. */
+export const transientMachinesFailure = (answer: Answer) =>
+  answer.kind === "error" && (answer.status === null || answer.status === 408 || answer.status === 429 || answer.status >= 500);
+
 /** Espera a que la ventana esté en reposo (o `timeout`), para lo que no tiene que salir en el segundo 0. */
 const idle = (timeout: number) => new Promise<void>((done) => {
   const request = (globalThis as { requestIdleCallback?: (cb: () => void, options?: { timeout: number }) => number }).requestIdleCallback;
@@ -41,8 +45,13 @@ export function windowContext<Client extends MachinesList>(options: { factory: (
   deferInactiveMs?: number }) {
   const createdAt = Date.now();
   const clients = new Map<string, Client>();
+  // Contextos con inventario ya leído en esta carga: el primero se une a la lectura compartida (en curso o de hace
+  // menos de 3 s, que en el arranque solo puede ser de esta carga); los siguientes releen, porque el estado cambió.
+  const inventoried = new Set<string>();
   /** El último rechazo definitivo de cada contexto: las vueltas periódicas no lo vuelven a pedir. */
   const suppressed = new Map<string, { answer: Answer; key: string }>();
+  /** Lo último que contestó cada contexto: un fallo pasajero lo conserva y no cierra los sockets de sus máquinas. */
+  const answered = new Map<string, ContextRow[]>();
   const keyOf = (context: string) => options.suppressionKey?.(context) ?? "";
   /** El rechazo guardado de `context`, si su clave no cambió; con otra clave se olvida. */
   function heldRefusal(context: string): Answer | null {
@@ -112,7 +121,8 @@ export function windowContext<Client extends MachinesList>(options: { factory: (
       } };
     },
     /**
-     * Las máquinas de cada organización con su propio contexto; una que falla no borra las demás. Un contexto
+     * Las máquinas de cada organización con su propio contexto; una que falla no borra las demás, y un fallo
+     * que pasa solo (`transientMachinesFailure`) conserva las suyas de la última respuesta. Un contexto
      * con un rechazo definitivo (licencia o 403 de workspace) no se vuelve a pedir en cada vuelta: reusa esa
      * respuesta hasta `force` (la persona reintenta), `clearSuppressed` o que el contexto salga del conjunto.
      */
@@ -122,7 +132,9 @@ export function windowContext<Client extends MachinesList>(options: { factory: (
       const settled = groups();
       const ids = settled.map((g) => g.context);
       for (const id of [...clients.keys()]) if (!ids.includes(id)) clients.delete(id);
+      for (const id of [...inventoried]) if (!ids.includes(id)) inventoried.delete(id);
       for (const id of [...suppressed.keys()]) if (!ids.includes(id)) suppressed.delete(id);
+      for (const id of [...answered.keys()]) if (!ids.includes(id)) answered.delete(id);
       if (inventoryOptions?.force) suppressed.clear();
       options.fleet().pruneContexts(ids);
       options.onContextsSettled?.(ids);
@@ -138,20 +150,24 @@ export function windowContext<Client extends MachinesList>(options: { factory: (
           await new Promise((resolve) => setTimeout(resolve, Math.max(0, deferUntil - Date.now())));
           await idle(1_000);
         }
-        const answer = await client(group.context).list(undefined, { fresh: true }).catch(() => ({ kind: "unavailable", status: 0 }) as Answer);
+        const fresh = !!inventoryOptions?.force || inventoried.has(group.context);
+        inventoried.add(group.context);
+        const answer = await client(group.context).list(undefined, { fresh }).catch(() => ({ kind: "unavailable", status: 0 }) as Answer);
         if (definitiveMachinesRefusal(answer)) suppressed.set(group.context, { answer, key: keyOf(group.context) });
         else suppressed.delete(group.context);
         // Un 401 de un contexto marca solo su grupo; uno que vuelve a contestar se desmarca.
         if (answer.kind === "ok" || answer.kind === "unauthorized") options.onContextState?.(group.context, answer.kind === "unauthorized");
         if (answer.kind === "ok") {
           const groupRows = answer.value.filter((row) => row.organization_id === group.org).map((machine) => ({ machine, group }));
+          answered.set(group.context, groupRows);
           onGroupReady?.(group, groupRows);
-        }
+        } else if (!transientMachinesFailure(answer)) answered.delete(group.context);
         return { group, answer };
       }));
-      const ok = answers.filter((a) => a.answer.kind === "ok");
+      // Las máquinas de un contexto solo se van si contestó sin ellas, si falló por algo que no pasa solo o si salió del conjunto.
+      const ok = answers.filter((a) => a.answer.kind === "ok" || answered.has(a.group.context));
       if (!ok.length && answers.length) return { answer: answers[0].answer, rows: [] };
-      const rows = ok.flatMap(({ group, answer }) => (answer.kind === "ok" ? answer.value : []).filter((row) => row.organization_id === group.org).map((machine) => ({ machine, group })));
+      const rows = ok.flatMap(({ group }) => answered.get(group.context) ?? []);
       return { answer: { kind: "ok", value: rows.map((r) => r.machine) } as Answer, rows };
     },
   };

@@ -73,15 +73,18 @@ type Catalogo = { manifiesto: Manifiesto; frases: Record<string, string | Plural
  */
 export const saltillo = (s: string) => s.replace(/[\u0027\u2018\u2019\u02BB\u00B4\u0060]/g, "\u02BC");
 
-function normalizar(frases: Record<string, string | Plural>): Record<string, string | Plural> {
-  const salida: Record<string, string | Plural> = {};
+/** Normaliza `frases` dentro de `destino`, sin copiar lo que `destino` ya tenía. */
+function normalizar(
+  frases: Record<string, string | Plural>,
+  destino: Record<string, string | Plural> = {},
+): Record<string, string | Plural> {
   for (const [clave, valor] of Object.entries(frases)) {
-    salida[clave] =
+    destino[clave] =
       typeof valor === "string"
         ? saltillo(valor)
         : Object.fromEntries(Object.entries(valor).map(([k, v]) => [k, saltillo(v as string)]));
   }
-  return salida;
+  return destino;
 }
 
 /** El catálogo fuente: el único siempre completo, y el respaldo de toda clave. */
@@ -151,11 +154,16 @@ export function registrarPaquete(manifiesto: Manifiesto, frases: Record<string, 
   return Object.keys(frases).filter((clave) => !conocidas.has(clave)).length;
 }
 
-/** Frases que trae solo una entrada, sumadas a una lengua ya registrada. */
-export function sumarFrases(codigo: string, frases: Record<string, string | Plural>) {
+/**
+ * Frases que trae solo una entrada, sumadas a una lengua ya registrada. Se suman **en el sitio**:
+ * copiar el catálogo entero en cada llamada era el trabajo más caro del arranque. El objeto de
+ * frases es de este módulo (`registrarCatalogo` lo crea), así que nadie más lo ve cambiar. Varias
+ * partes van en una sola llamada: una revisión, no una por archivo.
+ */
+export function sumarFrases(codigo: string, ...partes: Record<string, string | Plural>[]) {
   const actual = catalogos.get(codigo);
-  if (!actual) return;
-  catalogos.set(codigo, { ...actual, frases: { ...actual.frases, ...normalizar(frases) } });
+  if (!actual || !partes.length) return;
+  for (const frases of partes) normalizar(frases, actual.frases);
   setRevision((n) => n + 1);
 }
 

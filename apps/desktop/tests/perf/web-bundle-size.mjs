@@ -77,12 +77,24 @@ for (const [what, key] of [["web/main", webMainKey], ["window-session", sessionK
   }
 }
 
-const bootLocale = (key) => LANGS.some((lang) => new RegExp(`^locale-${lang}(-|$)`).test(manifest[key]?.name ?? ""));
+// La lengua del arranque se pide desde el `<head>` (`localePreload` en vite.config.ts): sin eso el
+// navegador descubre su trozo al evaluar `catalogs.ts`, una vuelta de red tarde.
+for (const name of LANGS.flatMap((lang) => [`locale-${lang}`, `locale-app-${lang}`])) {
+  const key = Object.keys(manifest).find((k) => manifest[k].name === name);
+  if (!key || !html.includes(manifest[key].file)) {
+    console.error(`index.html no precarga el trozo de frases ${name}.`);
+    process.exit(1);
+  }
+}
+
+// La puerta de sesión espera `locale-<lengua>`; la app, además, `locale-app-<lengua>` (`loadAppPhrases`).
+const bootLocale = (key) => LANGS.some((lang) => manifest[key]?.name === `locale-${lang}`);
+const appLocale = (key) => bootLocale(key) || LANGS.some((lang) => manifest[key]?.name === `locale-app-${lang}`);
 /**
- * Static closure of a chunk: itself, its static imports, and every CSS they carry. With `locales`,
- * also the active language's phrase chunks its modules await on evaluation.
+ * Static closure of a chunk: itself, its static imports, and every CSS they carry. With `locales` (a
+ * filter), also the active language's phrase chunks it awaits: the gate's, or the gate's and the app's.
  */
-function closure(keys, locales = false) {
+function closure(keys, locales = null) {
   const files = new Set();
   const seen = new Set();
   const stack = [...keys];
@@ -95,7 +107,7 @@ function closure(keys, locales = false) {
     files.add(chunk.file);
     for (const css of chunk.css ?? []) files.add(css);
     stack.push(...(chunk.imports ?? []));
-    if (locales) stack.push(...(chunk.dynamicImports ?? []).filter(bootLocale));
+    if (locales) stack.push(...(chunk.dynamicImports ?? []).filter(locales));
   }
   return { files, keys: seen };
 }
@@ -119,8 +131,8 @@ function weigh(files) {
   return { count: files.size, raw, gzip };
 }
 
-const preLogin = closure([entryKey, webMainKey, sessionKey], true);
-const app = closure([appKey], true);
+const preLogin = closure([entryKey, webMainKey, sessionKey], bootLocale);
+const app = closure([appKey], appLocale);
 const initial = new Set([...preLogin.files, ...app.files]);
 const kib = (n) => Math.ceil(n / 1024);
 const report = (label, w) => console.log(`${label.padEnd(12)} ${String(w.count).padStart(3)} archivos · ${String(kib(w.raw)).padStart(5)} KiB sin comprimir · ${String(kib(w.gzip)).padStart(4)} KiB gzip`);
@@ -132,9 +144,9 @@ for (const [label, key] of [["main", appKey], ["window-session", sessionKey]]) {
   console.log(`  ${label.padEnd(16)} ${manifest[key].file} · ${kib(s.raw)} KiB · gzip ${kib(s.gzip)} KiB`);
 }
 for (const file of [...initial].sort()) {
-  if (/\/(phrases|locale-[^/]+)-[^/-]+\.js$/.test(file) || /\/phrases-[^/]+\.js$/.test(file)) {
+  if (/\/(phrases|locale-[^/]+)-[^/-]+\.js$/.test(file) || /\/phrases-[^/]+\.js$/.test(file) || /\/locale-app-/.test(file)) {
     const s = size(file);
-    const label = /\/(phrases|locale-[a-z]+(?:-[a-z]+)?)-/.exec(file)?.[1] ?? "phrases";
+    const label = /\/(phrases|locale-app-[a-z]+|locale-[a-z]+)-/.exec(file)?.[1] ?? "phrases";
     console.log(`  ${label.padEnd(16)} ${file} · ${kib(s.raw)} KiB · gzip ${kib(s.gzip)} KiB`);
   }
 }

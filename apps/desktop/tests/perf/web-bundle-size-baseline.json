@@ -1,5 +1,5 @@
 {
-  "preLoginGzipKiB": 260,
-  "appGzipKiB": 818,
-  "initialGzipKiB": 818
+  "preLoginGzipKiB": 255,
+  "appGzipKiB": 792,
+  "initialGzipKiB": 792
 }

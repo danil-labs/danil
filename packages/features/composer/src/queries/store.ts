@@ -1,6 +1,6 @@
 import { batch, createEffect, createMemo, createSignal, on, onCleanup, onMount, untrack } from "solid-js";
 import { isNoMachines, machineAvailability } from "../../../../host/src/platform.ts";
-import type { Agent, AgentModels, ModoDePermiso } from "../../../../ui/src/lib/model.ts";
+import type { Agent, AgentModels, ModoDePermiso, PermissionModeLimit } from "../../../../ui/src/lib/model.ts";
 import { type CatalogosDeModelos, effortAlCambiarDeModelo, type OpcionDeModelo } from "../../../../ui/src/lib/models.ts";
 import type { CliCommand, Skill, SlashMenu } from "../../../../ui/src/lib/skills.ts";
 import { esDe, modeloPredeterminadoDe, paraElMenu, type Superficie, superficieDe } from "../../../../ui/src/lib/surfaces.ts";
@@ -51,6 +51,8 @@ export function createComposerStore(deps: {
   const [model, setModel] = createSignal("");
   const [effort, setEffort] = createSignal("");
   const [modo, setModo] = createSignal("");
+  /** Con una tarea abierta: quién deja su modo por debajo del elegido, según el motor. */
+  const [modoLimite, setModoLimite] = createSignal<PermissionModeLimit | null>(null);
   const [modos, setModos] = createSignal<ModoDePermiso[]>([]);
   const [skills, setSkills] = createSignal<Skill[]>([]);
   const [cliCommands, setCliCommands] = createSignal<CliCommand[]>([]);
@@ -223,6 +225,7 @@ export function createComposerStore(deps: {
     if (disposed) return;
     const mode = workspaceMode() ?? DEFAULT_PERMISSION_MODE;
     if (sessionId() || borrador().configuration?.mode) return;
+    setModoLimite(null);
     const list = modos();
     setModo(list.some((m) => !m.falta) ? modoInicial(list, mode) : mode);
   }
@@ -242,8 +245,8 @@ export function createComposerStore(deps: {
     if (disposed) return;
     batch(() => {
       if (draft.configuration) {
+        // El modo no: con la tarea abierta vive en su motor (`taskMode`), no en el borrador.
         setModel(draft.configuration.model); setEffort(draft.configuration.effort);
-        if (draft.configuration.mode) setModo(draft.configuration.mode);
       }
       if (draft.provider && (!current || current.provider === draft.provider.from)) setAgent(draft.provider.to);
     });
@@ -369,7 +372,10 @@ export function createComposerStore(deps: {
           batch(() => {
             setModos(lista);
             const puede = lista.filter((m) => !m.falta);
-            if (!puede.some((m) => m.id === modo())) {
+            // Con una tarea abierta manda el modo que dice el motor: el que la
+            // lista no ofrece (p. ej. `lectura` por el techo de su encargado)
+            // se enseña tal cual, no se cambia por el del workspace.
+            if (!puede.some((m) => m.id === modo()) && !(sessionId() && modo())) {
               setModo(modoInicial(lista, workspaceMode() ?? DEFAULT_PERMISSION_MODE));
             }
           });
@@ -438,7 +444,19 @@ export function createComposerStore(deps: {
     refreshSurfaces: cargarSuperficies, refreshCommands: refreshCommandsIfWanted, wantCommands, readModels: cargarModelos,
     snapshot: (): ComposerConfiguration => ({ agent: agent(), surface: superficie(), model: model(), effort: effort() }),
     effortForTurn: () => effort() || models()?.models.find(option => option.id === model())?.default_effort || null,
-    restoreDraft, restoreSessionDraft, useProfile, resumeTask, runtimeFact, selectModel,
+    restoreDraft, restoreSessionDraft, useProfile, resumeTask, runtimeFact, selectModel, modoLimite,
+    /**
+     * El modo de la tarea abierta tal como lo aplica su motor (`load_session`):
+     * `effective_permission_mode` y su límite. Es la única fuente de la caja
+     * con una tarea abierta; un motor anterior solo manda `permission_mode`.
+     */
+    taskMode: (state: { permission_mode?: string | null; effective_permission_mode?: string | null; permission_mode_limit?: PermissionModeLimit | null }) => {
+      if (disposed) return;
+      batch(() => {
+        setModo(state.effective_permission_mode ?? state.permission_mode ?? "");
+        setModoLimite(state.permission_mode_limit ?? null);
+      });
+    },
     chooseEffort: (id: string) => { if (!disposed) setEffort(id); },
     chooseMode: (id: string) => { if (!disposed) { recordarModo(id); setModo(id); } },
     unavailable: () => { if (!disposed) setSuperficies([]); },

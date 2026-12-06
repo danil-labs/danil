@@ -20,15 +20,16 @@ import { createWebTransport } from "../../../session/src/transport";
 import { noticeStaleChunk } from "../../../session/src/update-state";
 import { UpdateNotice } from "../../../session/src/UpdateNotice";
 import { browser, takeSettingsParam } from "../../../session/src/window-browser";
-import { type ContextRow, definitiveMachinesRefusal, windowContext } from "../../../session/src/window-context";
+import { type ContextRow, definitiveMachinesRefusal, transientMachinesFailure, windowContext } from "../../../session/src/window-context";
 import { activeWorkspaceContext } from "../../../session/src/workspace-context";
 import type { AccountProfileSource } from "../../../ui/src/lib/account-profile";
 import { t } from "../../../ui/src/lib/i18n";
 import { sessionRailState } from "../shell/session-groups";
 import { chunkBootSucceeded, chunkReloadPending, isChunkLoadError } from "./chunk-reload";
-import { inventorySignature } from "./inventory-signature";
+import { inventoryChanged, inventorySignature } from "./inventory-signature";
 import { createUnauthorizedGuard, onAwakeSignals, slicesChanged, throttleNotice, UNAUTHORIZED_BLOCKED } from "./machine-signals";
 import { pageUnavailable } from "./page-unavailable";
+import { watchRelayReturn } from "./relay-return";
 import { webMachineCall } from "./workspace-runtime";
 
 declare const __TERMINUS_VERSION__: string;
@@ -47,7 +48,7 @@ export function mountWindow(base: Base, mounted: Mounted) {
   const [permitted, setPermitted] = createSignal(true);
   const [revision, bump] = createSignal(0);
   let listed = new Map<string, Machine>();
-  let lastInventorySig: string | null = null;
+  let lastInventorySig: string | null | undefined; // `undefined`: aún sin lista en esta carga (ver `inventoryChanged`).
   const rowsByContext = new Map<string, ContextRow[]>();
   const powers = new Map<string, string>();
   const ON_CHANGE_REFRESH_COOLDOWN_MS = 10_000;
@@ -248,11 +249,11 @@ export function mountWindow(base: Base, mounted: Mounted) {
         wakeActiveOnce(activeContext);
       }
     }, { force });
-    if (!inventory) { setServiceError(true); setSettled(true); lastInventorySig = null; rowsByContext.clear(); fleet.setMachines(remoteGuests.syncHosts([])); bump(n => n + 1); return false; }
+    if (!inventory) { if (!settled()) { setServiceError(true); setSettled(true); } bump(n => n + 1); return false; } // Sin estado de sesión, la flota que había sigue: cerrar sus sockets no arregla nada.
     const { answer, rows } = inventory;
     if (stopped) return false;
     if (answer.kind !== "ok") {
-      const transient = answer.kind === "error" && (answer.status === null || answer.status === 408 || answer.status === 429 || answer.status >= 500);
+      const transient = transientMachinesFailure(answer);
       if (transient && settled()) { bump(n => n + 1); return false; }
       setServiceError(true);
       setSettled(true);
@@ -270,7 +271,7 @@ export function mountWindow(base: Base, mounted: Mounted) {
     }
     applyInventoryRows(rows, true);
     const sig = inventorySignature(rows);
-    if (lastInventorySig !== sig) { lastInventorySig = sig; for (const name of ["harness:service-resync", "harness:machines"]) window.dispatchEvent(new CustomEvent(name)); }
+    if (lastInventorySig !== sig) { const notify = inventoryChanged(lastInventorySig, sig); lastInventorySig = sig; if (notify) for (const name of ["harness:service-resync", "harness:machines"]) window.dispatchEvent(new CustomEvent(name)); }
     wakeActiveOnce(confirmedActiveContext());
     return true;
   }
@@ -355,13 +356,14 @@ export function mountWindow(base: Base, mounted: Mounted) {
   let disposeApp: (() => void) | undefined;
   let disposeNotice: (() => void) | undefined;
   let noticeLayer: HTMLElement | undefined;
-  // Las frases de la lengua activa ya están dentro (`window-session` las esperó antes de pintar): la app se pide directa.
+  // `window-session` ya pidió este trozo al empezar la sesión: aquí se reutiliza evaluado y se monta, con host e IPC puestos.
   void import("../app/main").then(loaded => {
     disposeApp = (app = loaded).disposeWindow;
     void loaded.whenMounted.then(() => { if (!stopped) base.onAppMounted?.(); });
     // The app is up: a chunk that fails from now on brings the update notice back, not a reload.
     chunkBootSucceeded(noticeStaleChunk);
     if (stopped) disposeApp();
+    else void loaded.mountApp();
   }).catch(error => {
     if (chunkReloadPending()) return;
     if (!isChunkLoadError(error)) return base.onUnavailable();
@@ -370,7 +372,6 @@ export function mountWindow(base: Base, mounted: Mounted) {
     const root = document.getElementById("root");
     if (!stopped && root) pageUnavailable(root);
   });
-  window.addEventListener("pagehide", () => fleet.close(), { once: true });
   const onMachineAction = () => {
     const ctx = confirmedActiveContext();
     if (ctx) autoWaker.wake(ctx, active.activeWorkspace());
@@ -381,7 +382,7 @@ export function mountWindow(base: Base, mounted: Mounted) {
     const ctx = confirmedActiveContext();
     if (ctx) autoWaker.wake(ctx, active.activeWorkspace(), { auto: true });
   };
-  window.addEventListener("focus", onFocus);
+  const stopReturn = watchRelayReturn(fleet, { onFocus, onRestore: () => void refresh() });
   window.addEventListener(MACHINE_ACTION, onMachineAction);
   void Promise.all([import("../../../features/machines/src/model/SyncNote"), import("../../../session/src/ReauthNote")]).then(([{ MachineStates, MachinesUnavailableNote }, { ReauthNote, WorkspaceNote }]) => {
     if (stopped) return;
@@ -395,5 +396,5 @@ export function mountWindow(base: Base, mounted: Mounted) {
       </>
     ), layer);
   });
-  return { refresh, close: () => { stopped = true; machinesChanged.stop(); autoWaker.close(); window.removeEventListener("focus", onFocus); window.removeEventListener(MACHINE_ACTION, onMachineAction); stopListing(); remoteGuests.close(); url.close(); active.close(); disposeApp?.(); disposeNotice?.(); noticeLayer?.remove(); } };
+  return { refresh, close: () => { stopped = true; machinesChanged.stop(); autoWaker.close(); stopReturn(); window.removeEventListener(MACHINE_ACTION, onMachineAction); stopListing(); remoteGuests.close(); url.close(); active.close(); disposeApp?.(); disposeNotice?.(); noticeLayer?.remove(); } };
 }

@@ -170,6 +170,13 @@ export type AgentModels = {
 
 // El backend entrega todos los modos en orden, incluidos los no disponibles.
 // Filtrarlos antes de armar el menú puede desalinearlo del ciclo del atajo.
+/**
+ * Quién deja el modo de una tarea por debajo del elegido
+ * (`handlers::policy::mode_report` del motor): la tarea que la lanzó, el techo
+ * `read-only` de su encargado o su CLI.
+ */
+export type PermissionModeLimit = { source: "launcher" | "handler_read_only" | "agent_cli" | string; mode: string };
+
 export type ModoDePermiso = {
   // Identificadores guardados en la tarea: manual, ediciones y auto.
   id: string;

@@ -318,9 +318,9 @@ function noComprueba() {
 // ── 5 · Claves de un catálogo perezoso que su módulo no carga ───────────────
 /**
  * Las frases entran por lengua y por trozo (`ui/src/locales/catalogs.ts`): el
- * arranque trae las suyas y cada módulo de frases perezoso (`settingsPhrases.ts`,
- * `onboardingPhrases.ts`, `phrases.ts`…) las de sus archivos, con un `await` que
- * espera la lengua activa. **Una clave de esos archivos pedida por un módulo que
+ * arranque trae las suyas (también `web`, ajustes y alta) y cada módulo de frases
+ * perezoso (`handlerPhrases.ts`, `danilPhrases.ts`…) las de sus archivos, síncrono y
+ * con todas las lenguas. **Una clave de esos archivos pedida por un módulo que
  * no alcanza su módulo de frases por imports estáticos pinta la clave misma** —
  * o, peor, la frase solo si otra pantalla lo cargó antes—, sin error en ningún
  * sitio. Los grupos salen de los propios globs, no de una lista escrita aquí.
@@ -382,10 +382,15 @@ function alcanza(archivo) {
  * también el módulo de frases de esa clave.
  */
 const ENTRADAS = new Set([join(PAQUETES, "shell/src/app/main.tsx"), join(FUENTE, "web/main.tsx")]);
+/** entrada → archivos que la piden con `import()` */
+const importadoresDe = new Map();
 for (const archivo of CODIGO) {
   for (const m of sinComentarios(readFileSync(archivo, "utf8")).matchAll(/\bimport\(\s*["']([^"']+)["']\s*\)/g)) {
     const destino = resolverImport(archivo, m[1]);
-    if (destino) ENTRADAS.add(destino);
+    if (!destino) continue;
+    ENTRADAS.add(destino);
+    if (!importadoresDe.has(destino)) importadoresDe.set(destino, new Set());
+    importadoresDe.get(destino).add(archivo);
   }
 }
 /** archivo → entradas cuya clausura lo trae */
@@ -408,6 +413,51 @@ for (const [clave, sitios] of usos) {
     const absoluto = join(RAIZ, archivo);
     const faltan = (entradasDe.get(absoluto) ?? [absoluto]).filter((entrada) => !alcanza(entrada).has(modulo));
     if (faltan.length) sinCargar.push({ clave, archivo, linea, modulo: relative(RAIZ, modulo), catalogo: basename(definida.archivo), entrada: relative(RAIZ, faltan[0]) });
+  }
+}
+
+// ── 5b · Claves de la app pedidas antes de que entren ────────────────────────
+/**
+ * Las frases de la app (`APP` en `catalogs.ts`: ajustes y alta) no las espera `catalogs.ts`: entran con
+ * `loadAppPhrases()`, que espera quien monta la app (`app/main.tsx`) o una entrada que las pinta. Una
+ * entrada está cubierta si ella misma llama a `loadAppPhrases()`, o si todo `import()` que la
+ * pide sale de un archivo que lo llama o de la clausura de una entrada cubierta: esos trozos cargan con
+ * la app ya montada. Lo que no ve: si la llamada se espera de verdad antes de pintar, ni un `t()` de
+ * nivel de módulo en la clausura de quien espera.
+ */
+const CATALOGOS = join(PAQUETES, "ui/src/locales/catalogs.ts");
+const globsApp = /const APP = import\.meta\.glob\(\[([^\]]*)\]/.exec(readFileSync(CATALOGOS, "utf8"))?.[1];
+const deLaApp = new Set();
+if (!globsApp) problemas.push(`${relative(RAIZ, CATALOGOS)} ya no declara \`const APP = import.meta.glob([…])\``);
+else {
+  const globs = [...globsApp.matchAll(/"([^"]*locales\/\*\/[^"]+\.json)"/g)].map((m) => m[1]);
+  const si = globs.filter((g) => !g.startsWith("!")).map(comoRegex);
+  const no = globs.filter((g) => g.startsWith("!")).map((g) => comoRegex(g.slice(1)));
+  for (const nombre of readdirSync(join(LENGUAS, BASE))) if (si.some((r) => r.test(nombre)) && !no.some((r) => r.test(nombre))) deLaApp.add(nombre);
+}
+// La definición (`function loadAppPhrases(`) no cuenta: solo una llamada.
+const llamaAlCargador = (archivo) => /(?<!function\s+)\bloadAppPhrases\(\)/.test(sinComentarios(readFileSync(archivo, "utf8")));
+const cubiertas = new Set([...ENTRADAS].filter(llamaAlCargador));
+for (let cambio = true; cambio;) {
+  cambio = false;
+  for (const entrada of ENTRADAS) {
+    const desde = importadoresDe.get(entrada);
+    if (cubiertas.has(entrada) || !desde?.size) continue;
+    if ([...desde].every((archivo) => llamaAlCargador(archivo) || (entradasDe.get(archivo) ?? []).some((e) => cubiertas.has(e)))) {
+      cubiertas.add(entrada);
+      cambio = true;
+    }
+  }
+}
+for (const [clave, sitios] of usos) {
+  const definida = base.frases.get(clave);
+  if (!definida || !deLaApp.has(basename(definida.archivo))) continue;
+  for (const { archivo, linea } of sitios) {
+    if (!/\.tsx?$/.test(archivo)) continue;
+    const absoluto = join(RAIZ, archivo);
+    // Un archivo que ninguna entrada alcanza por rutas relativas no se puede juzgar aquí.
+    const faltan = (entradasDe.get(absoluto) ?? []).filter((entrada) => !cubiertas.has(entrada));
+    if (faltan.length) sinCargar.push({ clave, archivo, linea, modulo: "loadAppPhrases()", catalogo: basename(definida.archivo), entrada: relative(RAIZ, faltan[0]) });
   }
 }
 

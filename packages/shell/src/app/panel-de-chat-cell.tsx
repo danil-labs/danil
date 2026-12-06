@@ -297,6 +297,7 @@ export function createPanelDeChatCell(deps: PanelDeChatCellDeps) {
         onEffort={inline ? inline.onEffort : chooseEffort}
         modo={inline ? inline.modo() : modo()}
         modos={modos()}
+        modoLimite={inline ? null : composer.modoLimite()}
         onModo={inline ? inline.onModo : elegirModo}
         skills={skills()}
         commands={comandosConAlMargen({ commands: cliCommands(), skills: [], side_question: sideCommand() }, t("chat.side.menu"))}

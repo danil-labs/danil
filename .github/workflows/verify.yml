@@ -45,6 +45,10 @@ jobs:
 
       - run: pnpm install --frozen-lockfile
 
+      # El gate de peticiones (`scripts/verify-front/requests.mjs`) carga la web en Chromium: sin él sale SKIPPED y CI falla.
+      - name: Playwright for the requests gate
+        run: npm ci --prefix scripts/verify-parity && npx --prefix scripts/verify-parity playwright install --with-deps chromium
+
       - run: pnpm verify --no-cargo
 
   rust:

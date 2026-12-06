@@ -17,7 +17,7 @@ import { createAccountWorkspaces } from "./session-account-workspaces.ts";
 import { type ContextGroup, createSessionContexts } from "./session-contexts.ts";
 import { handAdoptionReport, handedReport } from "./session-gate.ts";
 import type { EmptyReason } from "./session-empty.ts";
-import { coalesceSessionReturn as createSessionReturn } from "./session-return.ts";
+import { coalesceSessionReturn as createSessionReturn, onWindowReturn } from "./session-return.ts";
 import { sessionSeedInputs, sessionSyncKey } from "./session-seeding.ts";
 import { createAddedSync } from "./workspace-added-sync.ts";
 import { ADDED_KEY, edgeAddedTransport, prefsAddedStore } from "./workspace-added-transport.ts";
@@ -273,12 +273,7 @@ function wire(hidden: () => ReadonlySet<string>, onSeeded: (ids: readonly string
   createEffect(on(syncKey, () => {
     for (const g of rows() ?? []) if (g.available && g.person) void records.get(g.context_id)?.sync.sync();
   }));
-  if (catalog) {
-    const returned = createSessionReturn(async () => { await sessions.refresh(); await catalog.refresh(); });
-    returned();
-    window.addEventListener("focus", returned);
-    document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") returned(); });
-  }
+  if (catalog) onWindowReturn(createSessionReturn(async () => { await sessions.refresh(); await catalog.refresh(); }), { now: true });
   if (capabilities().nativeWindow) {
     if (!capabilities().accountAssets || !capabilities().accountProjects) {
       setCapabilities({
@@ -309,13 +304,8 @@ function wire(hidden: () => ReadonlySet<string>, onSeeded: (ids: readonly string
         if (report?.adopted.length) handAdoptionReport(report);
       }).catch(() => {});
     });
-    const refreshed = createSessionReturn(refreshAccounts);
-    window.addEventListener("harness:machines", refreshed);
-    const returned = createSessionReturn(async () => { await sessions.refresh(); refreshed(); await refreshCatalog(); });
-    window.addEventListener("focus", returned);
-    document.addEventListener("visibilitychange", () => {
-      if (document.visibilityState === "visible") returned();
-    });
+    const refreshed = createSessionReturn(refreshAccounts); window.addEventListener("harness:machines", refreshed);
+    onWindowReturn(createSessionReturn(async () => { await sessions.refresh(); refreshed(); await refreshCatalog(); }));
   }
   async function ensureLocal(context: string, id: string, options?: { strict?: boolean; entry?: DeskCatalogEntry }): Promise<"present" | "created" | "skipped"> {
     if (!capabilities().nativeWindow) return "skipped";

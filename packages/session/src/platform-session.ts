@@ -1,6 +1,7 @@
 import { edgeIdentity, edgeTransport } from "../../platform-client/src/edge.ts";
 import { z } from "zod";
 import { availableDanilCredits, scopedCreditsRead } from "../../platform-client/src/treasury.ts";
+import { shareCreditsBalance } from "../../platform-client/src/organization-access.ts";
 import { webGroupAccount } from "./group-account.ts";
 import { webRedeemPromo } from "./group-promo.ts";
 import { listWorkspaces, workspaceId } from "./platform-workspaces.ts";
@@ -19,6 +20,8 @@ export function platformSession(options: { origin: string; timeoutMs: number }, 
   const { call } = transport;
   const identity = edgeIdentity(transport, options.origin);
   const credits = scopedCreditsRead(transport, Date.now, orgOf);
+  // El aviso del plan (`readCreditsSplit`) lee el saldo por esta misma lectura: una por contexto en la ventana.
+  shareCreditsBalance((context) => credits.read(context));
   return {
     loginUrl: identity.loginUrl,
     groupAccount: webGroupAccount(transport, credits, orgOf),

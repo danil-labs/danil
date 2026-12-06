@@ -3,7 +3,7 @@ import { onConfirmedWorkspaceSelection } from "../../../session/src/workspace-co
 
 /**
  * La fuente de Danil Credits de la ventana web: el saldo de la organización activa, su invalidación al cambiar de
- * workspace, organización o sesión, y «Agregar créditos» hacia la facturación de esa organización.
+ * contexto (organización) o de sesión, y «Agregar créditos» hacia la facturación de esa organización.
  */
 export function webDanilCreditsSource(deps: {
   current: () => { org: string; context: string } | null;
@@ -18,7 +18,14 @@ export function webDanilCreditsSource(deps: {
     scope: () => deps.current()?.context ?? null,
     clearCache: deps.clearCache,
     subscribe: (clear) => {
-      const stopSelection = onConfirmedWorkspaceSelection(() => clear());
+      // El saldo es del contexto, no del workspace: confirmar otro workspace del mismo contexto (el arranque lo hace
+      // más de una vez) no cambia el saldo; solo un cambio de contexto lo borra.
+      let context = deps.current()?.context ?? null;
+      const stopSelection = onConfirmedWorkspaceSelection((selection) => {
+        const previous = context;
+        context = selection.context;
+        if (previous !== null && previous !== selection.context) clear();
+      });
       const stopSession = deps.onSessionChange(clear);
       return () => { stopSelection(); stopSession(); };
     },

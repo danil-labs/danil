@@ -93,6 +93,32 @@ test("legacy session without permission mode clears the previous mode", () => {
   f.store.runtimeFact({ kind: "mode", value: "" }); assert.equal(f.store.modo(), ""); f.dispose();
 });
 
+test("an open task shows its engine mode, not the workspace default or a draft", async () => {
+  const f = fixture({ install: true }); f.setWorkspaceMode("auto"); await tick();
+  assert.equal(f.store.modo(), "auto");
+  f.setSession("t1");
+  // A draft saved for that task with another mode must not win over the engine.
+  f.store.restoreSessionDraft({ configuration: { agent: "claude", surface: "claude", model: "first", effort: "high", mode: "auto" } });
+  f.store.taskMode({ permission_mode: "auto", effective_permission_mode: "manual", permission_mode_limit: { source: "launcher", mode: "manual" } });
+  await tick();
+  assert.equal(f.store.modo(), "manual", "the selector shows what the engine applies");
+  assert.deepEqual(f.store.modoLimite(), { source: "launcher", mode: "manual" });
+  // A workspace default change does not move an open task.
+  f.setWorkspaceMode("ediciones"); await tick();
+  assert.equal(f.store.modo(), "manual");
+  // An older engine only sends permission_mode.
+  f.store.taskMode({ permission_mode: "ediciones" }); assert.equal(f.store.modo(), "ediciones"); assert.equal(f.store.modoLimite(), null);
+  f.dispose();
+});
+
+test("an open task keeps an engine mode the CLI list does not offer", async () => {
+  const f = fixture({ install: true }); f.setSession("t1"); await tick();
+  f.store.taskMode({ permission_mode: "auto", effective_permission_mode: "lectura", permission_mode_limit: { source: "handler_read_only", mode: "lectura" } });
+  await tick();
+  assert.equal(f.store.modo(), "lectura");
+  f.dispose();
+});
+
 test("model selection uses surface and retains valid effort; profiles update only supplied preferences", () => {
   const f = fixture(); f.store.chooseEffort("high");
   f.store.selectModel({ key: "claude:chosen", superficie: "claude", agent: "claude", usable: true, proveedor: { id: "claude", label: "Claude", logo: "claude" }, model: model("chosen") });

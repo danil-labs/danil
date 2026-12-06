@@ -25,3 +25,13 @@ export function inventorySignature(rows: readonly InventorySignatureRow[]): stri
     .sort((a, b) => (a < b ? -1 : a > b ? 1 : 0))
     .join("\n");
 }
+
+/**
+ * Si una firma nueva avisa (`harness:service-resync` + `harness:machines`). `previous` es `undefined` hasta la
+ * primera lista de la carga: esa se anota sin avisar, porque quien escucha ya leyó al montar y repetirlo era
+ * una segunda lectura de atención, material, cuenta y almacenamiento en cada arranque. Tras un fallo la firma
+ * vuelve a `null` y la lista que regresa sí avisa (el servicio se repuso).
+ */
+export function inventoryChanged(previous: string | null | undefined, next: string): boolean {
+  return previous !== undefined && previous !== next;
+}

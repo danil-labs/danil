@@ -119,18 +119,23 @@ test("con ticket: conserva ?contracts= y cambia de ticket antes de session_expir
   assert.equal(FakeSocket.all[1].url, "wss://connect.danil.ai/v1/machines/cmp_a/session?contracts=abc123");
 });
 
-test("una llamada pendiente se reenvía con el mismo id al reconectar, y `cached` llega aparte", async () => {
+test("lo que salió por un socket caído falla con machine_lost; lo que espera sale al reabrir con su id, y `cached` llega aparte", async () => {
   const relay = session();
   await tick();
   const first = FakeSocket.all[0];
-  const pending = relay.call("id-1", "list_projects", "w", null, {});
+  const inflight = relay.call("id-0", "list_projects", "w", null, {});
   first.open();
-  assert.equal(first.sent.at(-1)?.id, "id-1");
+  assert.equal(first.sent.at(-1)?.id, "id-0");
   first.close(1006);
+  // No se reenvía a ciegas: quien llama decide si reintenta (R10).
+  await assert.rejects(inflight, (e: { code: string; detail?: string }) => e.code === "machine_lost" && e.detail === "link_down");
+  assert.equal(relay.reconnecting(), true);
+  const pending = relay.call("id-1", "list_projects", "w", null, {});
   await new Promise((r) => setTimeout(r, 600));
   const second = FakeSocket.all[1];
   second.open();
-  assert.equal(second.sent.filter((m) => m.type === "call").at(-1)?.id, "id-1");
+  assert.equal(relay.reconnecting(), false);
+  assert.deepEqual(second.sent.filter((m) => m.type === "call").map((m) => m.id), ["id-1"]);
   second.receive({ type: "result", id: "id-1", value: [1], cached: { updated_at: "2026-10-19T10:00:00Z" } });
   const result = await pending;
   assert.deepEqual(result.value, [1]);

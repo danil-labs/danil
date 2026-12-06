@@ -6,7 +6,7 @@ Qué pide el front de Danil al borde `/v1` y al motor (RPC1), tal como está **h
 [03-structure.md](https://github.com/danil-labs/terminus-workspace/blob/main/docs/plans/2026-11-20-front-rebuild/03-structure.md).
 
 El front es uno: `packages/shell` + `packages/features/*`, compilado desde `apps/desktop`.
-- Desk (ventana Tauri): `apps/desktop/index.html:81` carga `packages/shell/src/app/main.tsx`.
+- Desk (ventana Tauri): `apps/desktop/index.html:81` carga `packages/shell/src/app/desk-entry.tsx`, que llama a `mountApp` de `packages/shell/src/app/main.tsx`.
 - Web: `apps/desktop/web.html:467` carga `apps/desktop/src/web/bootstrap.ts` (`pnpm -C apps/desktop web:build`).
 
 No existen `apps/workspace`, `apps/auth` ni `apps/desk`, aunque `pnpm-workspace.yaml` y el script

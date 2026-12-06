@@ -3,13 +3,14 @@ import LoaderCircle from "lucide-solid/icons/loader-circle";
 import LogIn from "lucide-solid/icons/log-in";
 import { Pressable } from "../../../ui/src/Pressable";
 import type { WorkspaceAddLink } from "../../../session/src/workspace-add-link";
-import { createEffect, createMemo, createResource, createSignal, For, onCleanup, Show } from "solid-js";
+import { createEffect, createMemo, createResource, createSignal, For, Show } from "solid-js";
 import { t } from "../../../ui/src/lib/i18n";
 import { cn } from "../../../ui/src/lib/utils";
 import { Input } from "../../../ui/src/Input";
 import { classifyPlanState } from "../../../host/src/platform";
 import { workspaceCreationNotYet } from "../../../platform-client/src/plan-onboarding.ts";
 import { openCreateWorkspace, RAIL_MENU_ITEM } from "./rail-menu";
+import { onWindowReturn } from "./session-return";
 import { type PickerOrg, type PickerRow, pickerDestination, type WorkspacePicker } from "../../../session/src/workspace-picker";
 
 const rowClass = cn(RAIL_MENU_ITEM, "flex items-center gap-2.5 rounded-lg border border-border bg-surface px-2.5 py-2 disabled:cursor-default");
@@ -32,10 +33,8 @@ export function WebWorkspacePicker(props: { picker: WorkspacePicker; fromHarness
   const [admittingOrg, setAdmittingOrg] = createSignal<string>();
   const [busy, setBusy] = createSignal(false);
   const [error, setError] = createSignal("");
-  const refresh = () => { if (!document.hidden) void refetch(); };
-  window.addEventListener("focus", refresh);
-  document.addEventListener("visibilitychange", refresh);
-  onCleanup(() => { window.removeEventListener("focus", refresh); document.removeEventListener("visibilitychange", refresh); });
+  // Volver a la ventana o a la pestaña relee el catálogo una vez (no una por aviso) y como mucho cada 30 s.
+  onWindowReturn(() => void refetch());
   const nameOf = (org: PickerOrg) => org.organization || org.email || t("shell.workspaces.label");
   const subtitleOf = (org: PickerOrg) => {
     const repeated = (data.latest?.organizations.filter(other => nameOf(other) === nameOf(org)).length ?? 0) > 1;

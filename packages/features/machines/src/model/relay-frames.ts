@@ -1,3 +1,4 @@
+import type { MachineState } from "../../../../platform-client/src/machine.ts";
 import { type RecoveryBoundary } from "./event-recovery.ts";
 
 export type RelayAdmission = { url: string; ticket: string; protocol?: string; session_expires_at?: string | null };
@@ -107,9 +108,16 @@ export const TRANSIENT_CONFLICT_MAX_RETRIES = 5;
 
 export const MAX_RETRY_AFTER_MS = 120_000;
 
-export const PING_EVERY = 20_000;
+/** Un ping cada 10 s; sin ningún frame en `MISSED_PINGS` vueltas, el socket está muerto (20–30 s, no 60–80 s). */
+export const PING_EVERY = 10_000;
 
-export const MISSED_PINGS = 3;
+export const MISSED_PINGS = 2;
+
+/** Al volver a la ventana, el socket abierto debe contestar un ping en este plazo. */
+export const PROBE_DEADLINE = 5_000;
+
+/** Un handshake que no abre en este plazo se cierra: retiene los demás al mismo host (RFC 6455 § 4.1). */
+export const CONNECT_DEADLINE = 10_000;
 
 /** Una lectura o una acción con la máquina encendida. */
 export const CALL_TIMEOUT = 180_000;
@@ -182,6 +190,8 @@ export function requestId(): string {
 export type Pending = {
   history: boolean;
   message: string;
+  /** El socket por el que salió; `null` si aún espera a que abra uno. */
+  on: SocketLike | null;
   resolve: (result: CallResult) => void;
   reject: (error: RelayFailure) => void;
   timer: ReturnType<typeof setTimeout>;
@@ -234,6 +244,27 @@ export function reconnectDelayMs(attempt: number, retryAfterMs?: number | null, 
     return Math.max(base, floor + Math.round(r * spread));
   }
   return base;
+}
+
+/** Qué hace la sesión sin ticket: detenerse (con el estado que deja) o reintentar; `bounded`, la racha de reintentos acotados. */
+export type AdmissionStep = { blocked: Blocked | null; state?: MachineState; retryAfterMs?: number; bounded: number };
+
+export function admissionStep(error: unknown, bounded: number): AdmissionStep {
+  const err = error as { kind?: unknown; code?: unknown; retryAfterMs?: unknown; maxRetries?: unknown } | null;
+  const code = err?.code;
+  if (err?.kind !== "retry") {
+    // VM apagada: no se reintenta en bucle. Queda detenida hasta que una acción la encienda y llame a `retry()`.
+    if (code === "machine_stopped") return { blocked: "machine_stopped", state: "stopped", bounded: 0 };
+    // Sin licencia, o la máquina desconectada: tampoco se pide otro ticket en bucle (cada 10 s). La flota
+    // reabre la sesión con «Reintentar» o cuando `/v1/machines` vuelve a ver la máquina `online`.
+    if (code === "license_required") return { blocked: "license_required", bounded: 0 };
+    if (code === "machine_unreachable" || code === "not_remotely_startable" || err?.kind === "blocked") return { blocked: "machine_unreachable", state: "offline", bounded: 0 };
+  }
+  const retryAfterMs = typeof err?.retryAfterMs === "number" && Number.isFinite(err.retryAfterMs) && err.retryAfterMs > 0 ? err.retryAfterMs : undefined;
+  const maxRetries = typeof err?.maxRetries === "number" && Number.isFinite(err.maxRetries) && err.maxRetries >= 0 ? err.maxRetries : undefined;
+  if (maxRetries === undefined) return { blocked: null, retryAfterMs, bounded: 0 };
+  if (bounded + 1 > maxRetries) return { blocked: "machine_unreachable", state: "offline", bounded: 0 };
+  return { blocked: null, retryAfterMs, bounded: bounded + 1 };
 }
 
 /** Clasifica fallos de `POST /v1/machines/:id/tickets` en bloqueo o reintento acotado. */

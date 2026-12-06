@@ -77,14 +77,15 @@ async function load(t, { missing = null, how = "gone", marker = null } = {}) {
 }
 
 test("a chunk the edge does not serve yet reloads once, then shows the error, and a boot that gets through clears the marker", async (t) => {
-  const phrases = chunk("phrases");
-  const first = await load(t, { missing: phrases });
+  // El trozo de la app (`app/main`): el arranque lo pide junto con la sesión y lo necesita para montar.
+  const appChunk = appMain;
+  const first = await load(t, { missing: appChunk });
   assert.equal(first.reloads(), 1, `one reload: ${first.app.failures.join(" | ")}`);
   assert.equal(first.alert(), null, "no error flashes while the page reloads");
   const marker = first.marker();
   assert.match(marker ?? "", /^\d+ \S*web-[\w-]+\.js$/, "the reload is recorded in sessionStorage, with its deploy");
 
-  const second = await load(t, { missing: phrases, marker });
+  const second = await load(t, { missing: appChunk, marker });
   assert.equal(second.reloads(), 0, "the same failure right after the reload does not reload again");
   assert.match(second.alert()?.textContent ?? "", /No pudimos cargar la página/, "the page says it, instead of the loading frame forever");
   assert.ok(second.alert()?.querySelector("button"), "and offers «Reintentar»");
