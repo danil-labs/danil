@@ -33,6 +33,7 @@ import {
   projectTargetFolder,
   workspaceProjectCreatePayload,
   workspaceProjectPath,
+  workspaceProjectTaskPath,
   workspaceProjectUpdatePayload,
   workspaceProjectsPath,
   workspaceProjectsStorageKey,
@@ -131,6 +132,8 @@ test("filterFoldersByQuery performs instant accent- and case-insensitive multi-t
 test("workspace-projects platform client handles routes, tolerant parsing, single-folder fallback, and standalone filtering", () => {
   assert.equal(workspaceProjectsPath("77"), "/v1/workspaces/77/projects");
   assert.equal(workspaceProjectPath("77", "prj_9"), "/v1/workspaces/77/projects/prj_9");
+  assert.equal(workspaceProjectTaskPath("77", "vm_1~sess_42"), "/v1/workspaces/77/projects/tasks/sess_42");
+  assert.equal(workspaceProjectTaskPath("77", "bad ref"), null);
   assert.equal(workspaceProjectsPath("local-ws"), null);
 
   const parsed = parseWorkspaceProjects({
@@ -287,6 +290,62 @@ test("webEdgeWorkspaceProjects and deskEdgeWorkspaceProjects archive projects vi
   assert.equal(await deskSource.archive?.("ws_2", "prj_5"), true);
   assert.equal(await deskSource.archive?.("ws_2", "prj_unimpl"), false);
   assert.ok(deskCalls.some((c) => c.method === "DELETE" && c.path === "/v1/workspaces/88/projects/prj_5"));
+});
+
+test("webEdgeWorkspaceProjects sends Idempotency-Key on POST, PATCH, DELETE, and PUT mutations and pure model avoids Tauri/engine-client", async () => {
+  const modelSource = readFileSync(
+    new URL("../../../../packages/platform-client/src/workspace-projects-model.ts", import.meta.url),
+    "utf8",
+  );
+  const specifiers = [...modelSource.matchAll(/\bfrom\s*["']([^"']+)["']/g)].map((m) => m[1]);
+  assert.ok(specifiers.length > 0);
+  for (const spec of specifiers) {
+    assert.equal(/(?:^|\/)client(?:\.ts)?$|engine-client|@tauri-apps/.test(spec), false, `pure model must not import ${spec}`);
+  }
+
+  const mutations: Array<{ method: string; path: string; idempotencyKey: string | null }> = [];
+  const webSource = webEdgeWorkspaceProjects(
+    {
+      call: async () => Response.json({ items: [{ id: "77", engine_workspace_id: "ws_idem" }], next_cursor: null }),
+      mutation: async (path, init) => {
+        const headers = new Headers(init?.headers);
+        mutations.push({
+          method: init?.method ?? "POST",
+          path,
+          idempotencyKey: headers.get("Idempotency-Key"),
+        });
+        if (init?.method === "POST") {
+          return Response.json({ project: { id: "prj_idem1234", name: "Idem", version: 1, folders: [] } }, { status: 201 });
+        }
+        if (init?.method === "PATCH") {
+          return Response.json({ project: { id: "prj_idem1234", name: "Idem v2", version: 2, folders: [] } }, { status: 200 });
+        }
+        return new Response(null, { status: 204 });
+      },
+    },
+    () => "ctx_idem",
+  );
+
+  const created = await webSource.create("ws_idem", { id: "prj_idem1234", name: "Idem", folderIds: [] });
+  assert.equal(created?.id, "prj_idem1234");
+  const updated = await webSource.update?.("ws_idem", "prj_idem1234", { ifVersion: 1, name: "Idem v2" });
+  assert.equal(updated?.version, 2);
+  assert.equal(await webSource.assignTask("ws_idem", "vm_1~sess_7", "prj_idem1234"), true);
+  assert.equal(await webSource.archive?.("ws_idem", "prj_idem1234"), true);
+
+  assert.deepEqual(
+    mutations.map((m) => [m.method, m.path]),
+    [
+      ["POST", "workspaces/77/projects"],
+      ["PATCH", "workspaces/77/projects/prj_idem1234"],
+      ["PUT", "workspaces/77/projects/tasks/sess_7"],
+      ["DELETE", "workspaces/77/projects/prj_idem1234"],
+    ],
+  );
+  for (const m of mutations) {
+    assert.ok(m.idempotencyKey && m.idempotencyKey.length >= 8, `${m.method} must send Idempotency-Key`);
+  }
+  assert.equal(new Set(mutations.map((m) => m.idempotencyKey)).size, 4, "each mutation gets a fresh Idempotency-Key");
 });
 
 test("archiveWorkspaceProject removes the project and resets activeView cleanly when currently open", async () => {
