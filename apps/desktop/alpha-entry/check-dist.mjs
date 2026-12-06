@@ -2,6 +2,9 @@ import { existsSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
+/** `packages/platform-client/src/upload-origin.ts`: Workers Builds runs this file alone, without TypeScript. */
+const TASK_UPLOADS_ORIGIN = "https://danil-task-uploads-beta-692771913305.s3.us-east-1.amazonaws.com";
+
 const REBUILD_HINT =
   "Rebuild with: DANIL_WEB_API_ORIGIN=https://edge.danil.ai TERMINUS_WEB_BASE=/ DANIL_WEB_PHONE=1 pnpm -C apps/desktop web:build && pnpm -C apps/desktop web:phone";
 
@@ -43,6 +46,11 @@ export function validateDistWeb(distDir) {
     throw fail("index.html is missing a root /assets/*.js script entry");
   }
 
+  // `UpdateNotice` compares this id with the deployed page: without it the notice never offers a deploy.
+  if (!/<meta\s+name="danil-build"\s+content="[0-9a-f]{20}"/.test(indexHtml)) {
+    throw fail('index.html is missing <meta name="danil-build"> with the build id');
+  }
+
   const headersPath = join(distDir, "_headers");
   if (!existsSync(headersPath)) throw fail(`missing ${headersPath}`);
 
@@ -53,6 +61,10 @@ export function validateDistWeb(distDir) {
   }
   if (!headerLines.some((line) => line.trim() === "/*")) {
     throw fail("_headers is missing root rule /*");
+  }
+  const connect = headersRaw.match(/connect-src([^;\n]*)/)?.[1].trim().split(/\s+/) ?? [];
+  if (!connect.includes(TASK_UPLOADS_ORIGIN)) {
+    throw fail(`_headers connect-src does not allow ${TASK_UPLOADS_ORIGIN}: large attachments cannot upload their parts`);
   }
 
   const phoneIndexPath = join(distDir, "m", "index.html");

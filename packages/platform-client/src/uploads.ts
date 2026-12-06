@@ -9,6 +9,7 @@
  * transporte (la web en `web-session-contexts.ts`, Desk en Rust) a partir de
  * `uploadWorkspaceOf`, para que no haya un encabezado que contradiga la ruta.
  */
+import { TASK_UPLOADS_ORIGIN } from "./upload-origin.ts";
 import { edgeFetch, edgeUntil, nextDelay, type EdgeMethod, type EdgeReply } from "./client.ts";
 import { sessionWorkspaceCatalog, type Workspace } from "./workspaces.ts";
 
@@ -203,14 +204,31 @@ export async function accountWorkspaceOf(context: string | null | undefined, eng
   return unique.length === 1 ? unique[0] : null;
 }
 
-/** Por qué no entró una parte en S3. `expired`: la URL venció (403) y hay que pedir otra. */
+/**
+ * Por qué no entró una parte en S3. `expired`: la URL venció (403) y hay que pedir otra.
+ * `detail` es lo que ve la persona: `part_put_<status>`, o `upload_origin_not_allowed`
+ * si la URL no es del bucket que deja salir la política de contenido (no se reintenta).
+ */
 export class PartPutFailure extends Error {
   readonly status: number;
   readonly expired: boolean;
-  constructor(status: number) {
-    super(`part_put_${status}`);
+  readonly detail: string;
+  readonly permanent: boolean;
+  constructor(status: number, detail = `part_put_${status}`) {
+    super(detail);
     this.status = status;
     this.expired = status === 403;
+    this.detail = detail;
+    this.permanent = detail === "upload_origin_not_allowed";
+  }
+}
+
+/** Si la ventana puede hacer el `PUT` a `url`: solo al bucket de `upload-origin.ts`, que es el que abre la CSP. */
+export function uploadUrlAllowed(url: string): boolean {
+  try {
+    return new URL(url).origin === TASK_UPLOADS_ORIGIN;
+  } catch {
+    return false;
   }
 }
 
@@ -222,6 +240,8 @@ export class PartPutFailure extends Error {
 export function putUploadPart(url: string, blob: Blob, onProgress: (loaded: number) => void, signal?: AbortSignal): Promise<string> {
   return new Promise((resolve, reject) => {
     if (signal?.aborted) return reject(signal.reason);
+    // Otro origen lo cortaría la CSP sin decir por qué (status 0, cinco reintentos en rojo).
+    if (!uploadUrlAllowed(url)) return reject(new PartPutFailure(0, "upload_origin_not_allowed"));
     const xhr = new XMLHttpRequest();
     const stop = () => xhr.abort();
     const done = () => signal?.removeEventListener("abort", stop);

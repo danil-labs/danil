@@ -4,24 +4,16 @@ import { Button } from "../../ui/src/Button";
 import { Toast, ToastPortal } from "../../ui/src/Toast";
 import { newBuild, noticeMounted, setNewBuild } from "./update-state";
 import { platformFetch } from "../../platform-client/src/client.ts";
+import { buildIdOfHtml, buildIdOfPage, offersBuild } from "./build-id";
 
-/** How often an open tab asks whether a deploy changed the page. */
+/** How often an open tab asks whether a deploy changed the page (`build-id.ts`: the id fixed at build time, not the tags). */
 const CHECK_EVERY = 10 * 60_000;
-
-/** The build a page belongs to: its entry and stylesheet, named by content hash. Later tags are chunks loaded on demand. */
-function buildOf(page: Document) {
-  const entry = page.querySelector('script[type="module"][src]')?.getAttribute("src");
-  const styles = page.querySelector('link[rel="stylesheet"]')?.getAttribute("href");
-  return entry ? `${entry} ${styles ?? ""}` : null;
-}
 
 /** The deployed build, or null when the answer is not this page: a redirect to sign in serves another app's HTML. */
 async function deployedBuild(base: string) {
   const response = await platformFetch(base, { cache: "no-store" });
   if (!response.ok || response.redirected) return null;
-  const page = new DOMParser().parseFromString(await response.text(), "text/html");
-  const build = buildOf(page);
-  return build?.startsWith(`${base}assets/`) ? build : null;
+  return buildIdOfHtml(await response.text());
 }
 
 /**
@@ -30,11 +22,11 @@ async function deployedBuild(base: string) {
  * build, and it returns for a newer deploy or a chunk that is gone.
  */
 export function UpdateNotice() {
-  const own = buildOf(document);
+  const own = buildIdOfPage(document);
   let dismissed: string | null = null;
   const check = async () => {
     const build = await deployedBuild(import.meta.env.BASE_URL).catch(() => null);
-    if (build && build !== own && build !== dismissed) setNewBuild(build);
+    if (offersBuild(own, build, dismissed)) setNewBuild(build);
   };
   const later = () => {
     dismissed = newBuild();
