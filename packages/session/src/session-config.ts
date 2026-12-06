@@ -1,4 +1,5 @@
 import { DEFAULT_RELAY_ORIGINS } from "../../platform-client/src/machines.ts";
+import { TASK_UPLOADS_ORIGIN } from "../../platform-client/src/upload-origin.ts";
 
 export type WebSessionDeployment = { origin: string; timeoutMs: number };
 
@@ -44,7 +45,10 @@ export function webRelayOrigins(raw: string | undefined): string[] {
   return [...new Set(origins)];
 }
 
-/** `connect-src` after `'self'`: the edge and the exact relays, nothing else. */
+/**
+ * `connect-src` after `'self'`: the edge, the exact relays and the exact upload bucket
+ * (each part of a large attachment is a `PUT` to a presigned S3 URL), nothing else.
+ */
 export function webConnectSources(edgeOrigin: string, relayOrigins: readonly string[]): string {
-  return [...new Set([edgeOrigin, ...relayOrigins])].join(" ");
+  return [...new Set([edgeOrigin, ...relayOrigins, TASK_UPLOADS_ORIGIN])].join(" ");
 }

@@ -68,8 +68,8 @@ test('an empty or malformed host list answers nothing on any host', async () => 
 });
 
 function writeValidRootDist(dir, overrides = {}) {
-  const html = overrides.html ?? '<!doctype html><html><head><link rel="icon" href="/favicon.svg"><link rel="stylesheet" href="/assets/web-1.css"><script type="module" src="/assets/web-1.js"></script></head><body></body></html>';
-  const headers = overrides.headers ?? '/*\n  X-Content-Type-Options: nosniff\n';
+  const html = overrides.html ?? '<!doctype html><html><head><meta name="danil-build" content="0123456789abcdef0123" /><link rel="icon" href="/favicon.svg"><link rel="stylesheet" href="/assets/web-1.css"><script type="module" src="/assets/web-1.js"></script></head><body></body></html>';
+  const headers = overrides.headers ?? "/*\n  Content-Security-Policy: default-src 'self'; connect-src 'self' https://edge.danil.ai https://danil-task-uploads-beta-692771913305.s3.us-east-1.amazonaws.com\n  X-Content-Type-Options: nosniff\n";
   mkdirSync(join(dir, 'assets'), { recursive: true });
   writeFileSync(join(dir, 'index.html'), html);
   writeFileSync(join(dir, 'favicon.svg'), '<svg/>');
@@ -115,6 +115,8 @@ test('validateDistWeb rejects missing referenced assets, wrong _headers rule, an
     { name: 'missing js asset on disk', overrides: { omitJs: true }, pattern: /missing referenced asset \/assets\/web-1\.js/ },
     { name: 'headers targeting /terminus/*', overrides: { headers: '/terminus/*\n  X-Content-Type-Options: nosniff\n' }, pattern: /_headers targets \/terminus\/\*/ },
     { name: 'missing /m/index.html', overrides: { omitPhone: true }, pattern: /missing mobile bundle/ },
+    { name: 'no build id for UpdateNotice', overrides: { html: '<!doctype html><html><head><script type="module" src="/assets/web-1.js"></script></head></html>' }, pattern: /danil-build/ },
+    { name: 'connect-src without the upload bucket', overrides: { headers: "/*\n  Content-Security-Policy: connect-src 'self' https://edge.danil.ai\n" }, pattern: /cannot upload their parts/ },
   ]) {
     const dir = mkdtempSync(join(tmpdir(), 'danil-dist-check-'));
     try {
