@@ -6,8 +6,8 @@
  * - **pre-login**: la entrada (`web.html` → `bootstrap`), `web/main` y
  *   `window-session`, con sus imports estáticos y su CSS. Es lo que baja quien
  *   todavía no entró.
- * - **app**: `app/main` con sus imports estáticos y su CSS, lo que se precarga
- *   con `data-app-preload` y se monta tras la sesión.
+ * - **app**: `app/main` con sus imports estáticos y su CSS, lo que `window-session`
+ *   importa en paralelo con la comprobación de sesión y se monta tras ella.
  * - **inicial**: la unión de las dos.
  *
  *   node tests/perf/web-bundle-size.mjs                 guarda: compara con web-bundle-size-baseline.json
@@ -18,6 +18,10 @@
  * Las frases entran por lengua (`ui/src/locales/catalogs.ts`): cada módulo de frases de una
  * clausura espera con `await` el trozo `locale-<lengua>…` que importa, así que esos trozos
  * cuentan en la carga de su clausura (los de la lengua activa, más `es` si la activa es parcial).
+ *
+ * Falla si un trozo o una hoja de la cadena del arranque (`web/main`, `window-session`, `app/main`
+ * y sus imports estáticos) no se pide desde `index.html` (`bootPreload` en vite.config.ts): el
+ * navegador lo descubriría una vuelta de red después.
  *
  * Además falla si un `import()` quedó anulado: un trozo que pide perezoso algo
  * que ya trae su propia clausura estática. Vite lo avisa como «dynamic import
@@ -58,7 +62,6 @@ if (!out) {
 }
 const manifest = JSON.parse(readFileSync(join(out, ".vite", "manifest.json"), "utf8"));
 const html = readFileSync(join(out, "index.html"), "utf8");
-const byFile = new Map(Object.entries(manifest).map(([key, chunk]) => [chunk.file, key]));
 
 const entryKey = Object.keys(manifest).find((key) => manifest[key].isEntry);
 if (!entryKey) {
@@ -68,9 +71,8 @@ if (!entryKey) {
 const named = (keys, name) => (keys ?? []).find((key) => manifest[key]?.name === name);
 const webMainKey = named(manifest[entryKey].dynamicImports, "main");
 const sessionKey = webMainKey && named(manifest[webMainKey].dynamicImports, "window-session");
-const appFile = /<link\b[^>]*\bdata-app-preload\b[^>]*\bhref="[^"]*?(assets\/[^"?]+\.js)"/.exec(html)?.[1];
-const appKey = appFile && byFile.get(appFile);
-for (const [what, key] of [["web/main", webMainKey], ["window-session", sessionKey], ["app/main (data-app-preload)", appKey]]) {
+const appKey = sessionKey && (manifest[sessionKey].dynamicImports ?? []).find((key) => manifest[key]?.name === "main");
+for (const [what, key] of [["web/main", webMainKey], ["window-session", sessionKey], ["app/main", appKey]]) {
   if (!key) {
     console.error(`No se encontró el trozo de ${what} en el manifiesto.`);
     process.exit(1);
@@ -86,6 +88,32 @@ for (const name of LANGS.flatMap((lang) => [`locale-${lang}`, `locale-app-${lang
     process.exit(1);
   }
 }
+
+// Lo que `index.html` pide antes de evaluar nada: los `<link rel="modulepreload">` / `preload as=style`
+// y la lista del script `data-boot-preload` (la ruta de escritorio).
+const preloaded = new Set([
+  ...[...html.matchAll(/<link\b[^>]*\brel="(?:modulepreload|preload)"[^>]*\bhref="[^"]*?(assets\/[^"?]+)"/g)].map((m) => m[1]),
+  ...[...(/<script data-boot-preload>[^<]*?var f=(\[[^\]]*\])/.exec(html)?.[1] ?? "[]").matchAll(/assets\/[^"]+/g)].map((m) => m[0]),
+]);
+const bootPath = new Set();
+for (const key of [webMainKey, sessionKey, appKey]) {
+  const stack = [key];
+  const seen = new Set();
+  while (stack.length) {
+    const k = stack.pop();
+    if (seen.has(k) || !manifest[k]) continue;
+    seen.add(k);
+    if (k !== entryKey) bootPath.add(manifest[k].file);
+    for (const css of manifest[k].css ?? []) bootPath.add(css);
+    stack.push(...(manifest[k].imports ?? []));
+  }
+}
+const late = [...bootPath].filter((file) => !preloaded.has(file));
+if (late.length) {
+  console.error(`index.html no precarga ${late.length} archivo(s) de la cadena del arranque (bootPreload en vite.config.ts):\n  ${late.join("\n  ")}`);
+  process.exit(1);
+}
+console.log(`cadena del arranque: ${bootPath.size} archivos, todos precargados desde index.html`);
 
 // La puerta de sesión espera `locale-<lengua>`; la app, además, `locale-app-<lengua>` (`loadAppPhrases`).
 const bootLocale = (key) => LANGS.some((lang) => manifest[key]?.name === `locale-${lang}`);

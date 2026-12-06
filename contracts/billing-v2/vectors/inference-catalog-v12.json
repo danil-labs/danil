@@ -1,0 +1,136 @@
+{
+  "$comment": "Rev. 12: forma de datos del catálogo para la reserva de inferencia. Proveedor y precios SINTÉTICOS (no son precios de proveedores): los valores reales los publica treasury. usd_per_mtok = USD por millón de tokens como texto decimal exacto (regla de cost_usd). Reserva = ceil((input_bytes × p_in + bound × p_out) × fx × (1 + buffer) × factor) en micro-MXN, con bound = min(max_output_tokens, requested_max_output_tokens). n y D son el racional exacto antes de redondear.",
+  "rate_card_example": "examples/api/rate-card.market-usd.synthetic.json",
+  "now": "2026-11-18T12:00:00Z",
+  "cases": [
+    {
+      "name": "modelo_completo",
+      "request": {
+        "provider": "synthetic",
+        "model": "syn-complete",
+        "entry_point": "danil_ai_app",
+        "input_bytes": 4000
+      },
+      "expect": {
+        "action": "reserve",
+        "output_tokens_bound": 8192,
+        "numerator": "147314720000000000000",
+        "denominator": "200000000000000",
+        "max_estimated": {
+          "currency": "MXN",
+          "amount_micro": "736574"
+        },
+        "cost_currency": "USD",
+        "rate_card_version": 8,
+        "fx_version": "synthetic-fx-2026-11-18"
+      }
+    },
+    {
+      "name": "limite_pedido_menor",
+      "request": {
+        "provider": "synthetic",
+        "model": "syn-complete",
+        "entry_point": "danil_ai_app",
+        "input_bytes": 4000,
+        "requested_max_output_tokens": 1000
+      },
+      "expect": {
+        "action": "reserve",
+        "output_tokens_bound": 1000,
+        "numerator": "30642500000000000000",
+        "denominator": "200000000000000",
+        "max_estimated": {
+          "currency": "MXN",
+          "amount_micro": "153213"
+        },
+        "cost_currency": "USD",
+        "rate_card_version": 8,
+        "fx_version": "synthetic-fx-2026-11-18"
+      }
+    },
+    {
+      "name": "limite_pedido_mayor_se_acota",
+      "request": {
+        "provider": "synthetic",
+        "model": "syn-complete",
+        "entry_point": "danil_ai_app",
+        "input_bytes": 4000,
+        "requested_max_output_tokens": 100000
+      },
+      "expect": {
+        "action": "reserve",
+        "output_tokens_bound": 8192,
+        "numerator": "147314720000000000000",
+        "denominator": "200000000000000",
+        "max_estimated": {
+          "currency": "MXN",
+          "amount_micro": "736574"
+        },
+        "cost_currency": "USD",
+        "rate_card_version": 8,
+        "fx_version": "synthetic-fx-2026-11-18"
+      }
+    },
+    {
+      "name": "fraccion_minima_redondea_arriba",
+      "request": {
+        "provider": "synthetic",
+        "model": "syn-fine",
+        "entry_point": "danil_ai_app",
+        "input_bytes": 1
+      },
+      "expect": {
+        "action": "reserve",
+        "output_tokens_bound": 1,
+        "numerator": "28840",
+        "denominator": "200000000000000",
+        "max_estimated": {
+          "currency": "MXN",
+          "amount_micro": "1"
+        },
+        "cost_currency": "USD",
+        "rate_card_version": 8,
+        "fx_version": "synthetic-fx-2026-11-18"
+      }
+    },
+    {
+      "name": "sin_tope",
+      "request": {
+        "provider": "synthetic",
+        "model": "syn-uncapped",
+        "entry_point": "danil_ai_app",
+        "input_bytes": 4000
+      },
+      "expect": {
+        "action": "deny",
+        "code": "inference_catalog_unavailable"
+      }
+    },
+    {
+      "name": "sin_precio_usd",
+      "request": {
+        "provider": "synthetic",
+        "model": "syn-unpriced",
+        "entry_point": "danil_ai_app",
+        "input_bytes": 4000
+      },
+      "expect": {
+        "action": "deny",
+        "code": "inference_catalog_unavailable"
+      }
+    },
+    {
+      "name": "modelo_ausente",
+      "request": {
+        "provider": "synthetic",
+        "model": "syn-missing",
+        "entry_point": "danil_ai_app",
+        "input_bytes": 4000
+      },
+      "expect": {
+        "action": "deny",
+        "code": "inference_catalog_unavailable"
+      }
+    }
+  ]
+}

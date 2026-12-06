@@ -33,7 +33,16 @@
         "source": 12,
         "features": 12,
         "max_workspaces": 12,
-        "edition": 13
+        "edition": 13,
+        "grant_source": 14,
+        "grant_ends_at": 14
+      },
+      "delivery_conditions": {
+        "grant_only": {
+          "min_consumer_revision": 14,
+          "reasons": ["grant_started", "grant_ended", "grant_superseded"],
+          "rule": "Un cambio exclusivo de concesión queda not_applicable para consumidores de revisión menor que 14; no se entrega ni se traduce el motivo. Su aggregate_seq puede saltar. Si el evento también cambia el plan, se entrega con el motivo normal del cambio de plan."
+        }
       },
       "emission_conditions": {
         "downgraded_to_free": {

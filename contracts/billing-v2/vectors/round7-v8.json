@@ -1,0 +1,29 @@
+{
+  "member": {"typ": "JWT", "sub": "user_A", "ctx": "org", "org": "org_A", "scopes": ["credits.read"]},
+  "foreign_rows": [
+    null,
+    {"checkout_id": "bchk_01SYNTHETICCHK0001", "intent": "upgrade", "owner_person_id": "user_creator", "organization_id": "org_B", "kind": "plan", "state": "pending", "url": null, "expires_at": null},
+    {"checkout_id": "bchk_01SYNTHETICCHK0001", "owner_person_id": "user_creator", "organization_id": "org_B", "kind": "plan", "state": "pending", "url": null, "expires_at": null},
+    {"checkout_id": "bchk_01SYNTHETICCHK0001", "intent": "unknown", "owner_person_id": "user_creator", "organization_id": "org_B", "kind": "plan", "state": "pending", "url": null, "expires_at": null},
+    {"checkout_id": "bchk_01SYNTHETICCHK0001", "intent": "new_organization", "owner_person_id": "user_OTHER", "organization_id": "org_B", "kind": "plan", "state": "pending", "url": null, "expires_at": null}
+  ],
+  "requests": [
+    {"name": "Organización sintética", "intent": "new_organization", "owner_person_id": "user_owner", "checkout_id": "bchk_01SYNTHETICCHK0001"},
+    {"name": "Organización sintética", "intent": "new_organization", "owner_person_id": "user_owner", "checkout_id": "bchk_01SYNTHETICCHK0002"},
+    {"name": "Organización sintética", "intent": "new_organization", "owner_person_id": "user_owner", "checkout_id": "bchk_01SYNTHETICCHK0003"},
+    {"name": "Organización sintética", "intent": "new_organization", "owner_person_id": "user_owner", "checkout_id": "bchk_01SYNTHETICCHK0004"}
+  ],
+  "now": "2026-11-18T00:00:00Z",
+  "reserved_until": "2026-11-20T00:00:00Z",
+  "closed": [
+    {"name": "alta requiere reserva", "value": {"checkout_id": "bchk_01SYNTHETICCHK0001", "organization_id": "org_01SYNTHETICORGA", "kind": "plan", "outcome": "expired", "intent": "new_organization", "reservation_id": "borgres_01SYNTHETICRES0001"}, "valid": true},
+    {"name": "alta sin reserva inválida", "value": {"checkout_id": "bchk_01SYNTHETICCHK0001", "organization_id": "org_01SYNTHETICORGA", "kind": "plan", "outcome": "expired", "intent": "new_organization"}, "valid": false},
+    {"name": "alta reserva null inválida", "value": {"checkout_id": "bchk_01SYNTHETICCHK0001", "organization_id": "org_01SYNTHETICORGA", "kind": "plan", "outcome": "expired", "intent": "new_organization", "reservation_id": null}, "valid": false},
+    {"name": "upgrade sin reserva", "value": {"checkout_id": "bchk_01SYNTHETICCHK0001", "organization_id": "org_01SYNTHETICORGA", "kind": "plan", "outcome": "expired", "intent": "upgrade"}, "valid": true},
+    {"name": "upgrade con reserva inválido", "value": {"checkout_id": "bchk_01SYNTHETICCHK0001", "organization_id": "org_01SYNTHETICORGA", "kind": "plan", "outcome": "expired", "intent": "upgrade", "reservation_id": "borgres_01SYNTHETICRES0001"}, "valid": false},
+    {"name": "plan sin intent inválido", "value": {"checkout_id": "bchk_01SYNTHETICCHK0001", "organization_id": "org_01SYNTHETICORGA", "kind": "plan", "outcome": "expired"}, "valid": false},
+    {"name": "créditos legados sin reserva", "value": {"checkout_id": "bchk_01SYNTHETICCHK0001", "organization_id": "org_01SYNTHETICORGA", "kind": "credits", "outcome": "expired"}, "valid": true},
+    {"name": "créditos con reserva inválidos", "value": {"checkout_id": "bchk_01SYNTHETICCHK0001", "organization_id": "org_01SYNTHETICORGA", "kind": "credits", "outcome": "expired", "reservation_id": "borgres_01SYNTHETICRES0001"}, "valid": false},
+    {"name": "alta de créditos no existe", "value": {"checkout_id": "bchk_01SYNTHETICCHK0001", "organization_id": "org_01SYNTHETICORGA", "kind": "credits", "outcome": "expired", "intent": "new_organization", "reservation_id": "borgres_01SYNTHETICRES0001"}, "valid": false}
+  ]
+}

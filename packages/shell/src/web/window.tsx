@@ -1,6 +1,6 @@
 import { createSignal, lazy, Suspense } from "solid-js";
 import { render } from "solid-js/web";
-import { createAutoWaker, createContextRelayPool, createRemoteGuestManager, deriveMachineAvailability, isRemoteGuestMachine, type MachineAvailability, machinesListed, mergeByMachineId, resolveWebWake } from "../../../features/machines/src";
+import { createAutoWaker, createContextRelayPool, createRemoteGuestManager, createTicketClaims, deriveMachineAvailability, isRemoteGuestMachine, type MachineAvailability, machinesListed, mergeByMachineId, resolveWebWake } from "../../../features/machines/src";
 import { Fleet, memberKey, relayLink, type StorageLike, unwrap } from "../../../features/machines/src/model/fleet/index.ts";
 import type { MachineStatus } from "../../../features/machines/src/model/SyncNote";
 import type { MachinesQuery } from "../../../features/machines/src/queries/machines-query.ts";
@@ -64,7 +64,7 @@ export function mountWindow(base: Base, mounted: Mounted) {
   // P0-1: un 401 de ticket o del relay relee el inventario una vez cada 30 s por contexto; tras 3 seguidos, la sesión se bloquea.
   const unauthorized = createUnauthorizedGuard();
   const ticketUnauthorized = (context: string | undefined) => { const { refresh: now, blocked } = unauthorized.hit(context); if (now) void refresh(); return blocked; };
-  const pool = createContextRelayPool();
+  const onlyActive = (context?: string) => !!context && context === confirmedActiveContext(), pool = createContextRelayPool(undefined, undefined, onlyActive), claims = createTicketClaims(onlyActive); // Solo la activa abre enlaces y pide tickets (ADR 2026-12-06), uno en vuelo por máquina.
   const remoteGuests = createRemoteGuestManager({ onChange: () => { if (!stopped) { fleet.setMachines(remoteGuests.syncHosts()); bump(n => n + 1); notifyMachines(); } } });
   const scope = windowContext({ factory: base.contextMachines, sessions: base.sessions, deferInactiveMs: 2_500, groups: () => base.active.groups(), fallback: () => base.active.current()?.context ?? null, active: () => active.activeContext(), fleet: () => fleet, revision, onContextsSettled: contexts => { const valid = new Set(contexts); for (const id of [...rowsByContext.keys()]) if (!valid.has(id)) rowsByContext.delete(id); autoWaker.pruneContexts(contexts); active.pruneContexts(contexts); bump(n => n + 1); }, onContextState: (context, expired) => sessionRailState()?.sessions.noteContext(context, expired),
     // Un workspace nuevo (o abrir otro) en la organización invalida su 403 de workspace guardado.
@@ -80,7 +80,7 @@ export function mountWindow(base: Base, mounted: Mounted) {
         const relay = new RelaySession({ endpoint: base.relayOrigin, computerId: info.id,
           getAdmission: async () => {
             if (!base.permits("machines.session")) throw unavailable();
-            const reply = await scope.client(info.context).admission(info.id);
+            const reply = await claims.admission(info.id, info.context, () => scope.client(info.context).admission(info.id), relay.state() === "unknown" && fleet.power(info.id, info.context) !== "on" ? listed.get(memberKey(info.id, info.context)) : undefined);
             if (reply.kind === "unauthorized" && ticketUnauthorized(info.context)) throw UNAUTHORIZED_BLOCKED;
             if (reply.kind !== "ok") {
               const failure = classifyTicketAdmissionFailure(reply);
@@ -97,14 +97,14 @@ export function mountWindow(base: Base, mounted: Mounted) {
         const link = relayLink(relay, () => relay.state() === "unknown" ? machineToComputer(listed.get(memberKey(info.id, info.context))!).state : relay.state());
         return { ...link, call: webMachineCall(link, fleet, info.id, info.context) };
       };
-      const hostLink = info.context ? pool.link(info.id, create, { onSuspend: () => active.attentionSuspended(info.id, info.context), onResume: (value) => active.attentionResumed(info.id, info.context, value) }) : create();
+      const hostLink = info.context ? pool.link(info.id, create, { onSuspend: () => active.attentionSuspended(info.id, info.context), onResume: (value) => active.attentionResumed(info.id, info.context, value) }, info.context) : create();
       return remoteGuests.attachHost(info, hostLink);
     },
     wake: async (id, context) => {
       if (isRemoteGuestMachine(id)) return remoteGuests.wake(id, context);
       return resolveWebWake({
         permitted: base.permits("machines.start"),
-        wake: () => scope.client(context).wake(id),
+        wake: () => claims.wake(id, context, () => scope.client(context).wake(id)),
         onRefresh: () => void refresh(),
         onUnauthorized: () => void ticketUnauthorized(context),
         onUnstartable: () => autoWaker.markUnstartable(id, context),
@@ -140,7 +140,7 @@ export function mountWindow(base: Base, mounted: Mounted) {
     fleet: () => fleet,
     activeTarget: () => ({ context: confirmedActiveContext(), workspace: active.activeWorkspace() }),
     onAwake: onAwakeSignals,
-    onSettled: () => bump(n => n + 1),
+    onSettled: () => bump(n => n + 1), onActive: () => pool.sync(),
   });
   const stopListing = fleet.onListing(() => bump(n => n + 1));
   const contextCatalog = (context: string) => {

@@ -1,0 +1,278 @@
+{
+  "type": "object",
+  "required": [
+    "realm",
+    "version",
+    "status",
+    "effective_from",
+    "currency",
+    "models",
+    "entry_points",
+    "fx_usd_mxn",
+    "fx_buffer",
+    "fx_source",
+    "fx_observed_at",
+    "fx_version",
+    "fx_valid_until"
+  ],
+  "properties": {
+    "realm": {
+      "type": "string",
+      "minLength": 1
+    },
+    "version": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "status": {
+      "type": "string",
+      "enum": [
+        "draft",
+        "published",
+        "retired"
+      ]
+    },
+    "effective_from": {
+      "$ref": "common.v1.schema.json#/$defs/timestamp"
+    },
+    "currency": {
+      "const": "MXN"
+    },
+    "models": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "provider",
+          "model",
+          "price_per_mtok_micro"
+        ],
+        "properties": {
+          "provider": {
+            "type": "string",
+            "minLength": 1
+          },
+          "model": {
+            "type": "string",
+            "minLength": 1
+          },
+          "price_per_mtok_micro": {
+            "type": "object",
+            "required": [
+              "input",
+              "output",
+              "cache_read",
+              "cache_write"
+            ],
+            "properties": {
+              "input": {
+                "$ref": "common.v1.schema.json#/$defs/amount_micro"
+              },
+              "output": {
+                "$ref": "common.v1.schema.json#/$defs/amount_micro"
+              },
+              "cache_read": {
+                "$ref": "common.v1.schema.json#/$defs/amount_micro"
+              },
+              "cache_write": {
+                "$ref": "common.v1.schema.json#/$defs/amount_micro"
+              }
+            },
+            "additionalProperties": false
+          },
+          "usd_per_mtok": {
+            "type": "object",
+            "required": [
+              "input",
+              "output"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "input": {
+                "$ref": "common.v1.schema.json#/$defs/usd_decimal"
+              },
+              "output": {
+                "$ref": "common.v1.schema.json#/$defs/usd_decimal"
+              }
+            },
+            "$comment": "Rev. 12, opcional. Precio de mercado del proveedor en USD por MILLÓN de tokens (entrada y salida), texto decimal exacto. Forma de datos: los valores reales los publica treasury. Sin este objeto el modelo no se puede reservar."
+          },
+          "max_output_tokens": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 10000000000,
+            "$comment": "Rev. 12, opcional. Tope de tokens de salida que el proceso de inferencia pide al proveedor y usa para reservar. Sin tope el modelo no se puede reservar."
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    "entry_points": {
+      "type": "object",
+      "required": [],
+      "properties": {
+        "messaging": {
+          "type": "object",
+          "required": [
+            "factor",
+            "cost_basis"
+          ],
+          "properties": {
+            "factor": {
+              "type": "object",
+              "required": [
+                "num",
+                "den"
+              ],
+              "properties": {
+                "num": {
+                  "type": "string",
+                  "pattern": "^([1-9][0-9]{0,5}|1000000)$"
+                },
+                "den": {
+                  "type": "string",
+                  "pattern": "^([1-9][0-9]{0,5}|1000000)$"
+                }
+              },
+              "additionalProperties": false
+            },
+            "cost_basis": {
+              "type": "string",
+              "enum": [
+                "rate_card",
+                "provider_reported"
+              ]
+            }
+          },
+          "additionalProperties": false
+        },
+        "danil_ai_app": {
+          "type": "object",
+          "required": [
+            "factor",
+            "cost_basis"
+          ],
+          "properties": {
+            "factor": {
+              "type": "object",
+              "required": [
+                "num",
+                "den"
+              ],
+              "properties": {
+                "num": {
+                  "type": "string",
+                  "pattern": "^([1-9][0-9]{0,5}|1000000)$"
+                },
+                "den": {
+                  "type": "string",
+                  "pattern": "^([1-9][0-9]{0,5}|1000000)$"
+                }
+              },
+              "additionalProperties": false
+            },
+            "cost_basis": {
+              "type": "string",
+              "enum": [
+                "rate_card",
+                "provider_reported"
+              ]
+            }
+          },
+          "additionalProperties": false
+        },
+        "danil_ai_api": {
+          "type": "object",
+          "required": [
+            "factor",
+            "cost_basis"
+          ],
+          "properties": {
+            "factor": {
+              "type": "object",
+              "required": [
+                "num",
+                "den"
+              ],
+              "properties": {
+                "num": {
+                  "type": "string",
+                  "pattern": "^([1-9][0-9]{0,5}|1000000)$"
+                },
+                "den": {
+                  "type": "string",
+                  "pattern": "^([1-9][0-9]{0,5}|1000000)$"
+                }
+              },
+              "additionalProperties": false
+            },
+            "cost_basis": {
+              "type": "string",
+              "enum": [
+                "rate_card",
+                "provider_reported"
+              ]
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    "fx_usd_mxn": {
+      "type": "object",
+      "required": [
+        "num",
+        "den"
+      ],
+      "properties": {
+        "num": {
+          "type": "string",
+          "pattern": "^([1-9][0-9]{0,5}|1000000)$"
+        },
+        "den": {
+          "type": "string",
+          "pattern": "^([1-9][0-9]{0,5}|1000000)$"
+        }
+      },
+      "additionalProperties": false
+    },
+    "fx_buffer": {
+      "type": "object",
+      "required": [
+        "num",
+        "den"
+      ],
+      "properties": {
+        "num": {
+          "type": "string",
+          "pattern": "^(0|[1-9][0-9]{0,5}|1000000)$"
+        },
+        "den": {
+          "type": "string",
+          "pattern": "^([1-9][0-9]{0,5}|1000000)$"
+        }
+      },
+      "additionalProperties": false
+    },
+    "fx_source": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128
+    },
+    "fx_observed_at": {
+      "$ref": "common.v1.schema.json#/$defs/timestamp"
+    },
+    "fx_version": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128
+    },
+    "fx_valid_until": {
+      "$ref": "common.v1.schema.json#/$defs/timestamp"
+    }
+  },
+  "additionalProperties": false,
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Tarifa con conversión USD a MXN; ejemplo sintético no comercial. Rev. 12: precio de mercado USD y tope de salida por modelo (opcionales)"
+}

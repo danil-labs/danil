@@ -2,7 +2,9 @@ import {
   readWorkspaceAgentsFile,
   seedWorkspaceAgents,
   workspaceAgentsFiles,
+  type WorkspaceAgentsFile,
   type WorkspaceAgentsSend,
+  type WorkspaceAgentsTree,
 } from "../../../../platform-client/src/workspace-agents.ts";
 import {
   AGENT_PACKAGES,
@@ -33,8 +35,8 @@ export type PackagesScope = {
 
 export type PackagesView =
   /**
-   * `agents`: todos los agentes del repo `.agents/` del workspace, propios o de un paquete. Su `icon` se
-   * lee con `loadAgentIcons` antes de publicar la vista en el controlador (`agent-packages-controller.ts`).
+   * `agents`: todos los agentes del repo `.agents/` del workspace, propios o de un paquete. Su `icon` sale
+   * de su `agent.json` (`loadAgentCatalog`).
    * `files`: el árbol leído.
    */
   | { kind: "ready"; rows: PackageRow[]; agents: RepoAgent[]; files: readonly string[] }
@@ -54,50 +56,134 @@ export function accountAgentPackage(view: PackagesView | null | undefined, name:
   return view?.kind === "ready" ? view.agents.find((agent) => agent.name === name)?.package ?? null : null;
 }
 
-/** El árbol `.agents/` del workspace y, si está, su manifiesto; un manifiesto que no se pudo leer es `not_yet`. */
-export async function loadAgentPackages(scope: PackagesScope, catalog: readonly AgentPackage[] = AGENT_PACKAGES): Promise<PackagesView> {
-  const tree = await workspaceAgentsFiles(scope.send, scope.context, scope.workspace);
-  if (tree.kind === "not_yet" || tree.kind === "missing") return { kind: "not_yet" };
-  if (tree.kind === "forbidden") return { kind: "forbidden", code: tree.code };
-  if (tree.kind === "error") return { kind: "error", code: tree.code };
-  const paths = tree.value.files.map((f) => f.path);
-  let manifestText: string | null = null;
-  if (paths.includes(PACKAGES_MANIFEST_PATH)) {
-    const read = await readWorkspaceAgentsFile(scope.send, scope.context, scope.workspace, PACKAGES_MANIFEST_PATH);
-    // Listado pero ilegible ahora: no es «sin manifiesto», se vuelve a leer.
-    if (read.kind === "forbidden") return { kind: "forbidden", code: read.code };
-    if (read.kind !== "ok") return { kind: "not_yet" };
-    manifestText = read.value;
-  }
+/** Las filas del catálogo y los agentes de un árbol ya leído, con el texto de su manifiesto (`null`: no hay). */
+export function packagesView(paths: readonly string[], manifestText: string | null, catalog: readonly AgentPackage[] = AGENT_PACKAGES): ReadyView {
   const manifest = readPackagesManifest(manifestText);
   const rows = catalog.map((pkg) => ({ pkg, state: detectPackage(pkg, paths, manifest), paths }));
   return { kind: "ready", rows, agents: repoAgents(paths, rows, manifest), files: paths };
 }
 
+type ReadyView = Extract<PackagesView, { kind: "ready" }>;
+type Problem = Exclude<PackagesView, ReadyView>;
+
+/** El árbol `.agents/` del workspace y, si está, su manifiesto; un manifiesto que no se pudo leer es `not_yet`. */
+export async function loadAgentPackages(scope: PackagesScope, catalog: readonly AgentPackage[] = AGENT_PACKAGES): Promise<PackagesView> {
+  const tree = await readTree(scope);
+  if (!("commit" in tree)) return tree;
+  const manifest = await readManifest(scope, tree.files, null);
+  return typeof manifest === "object" && manifest !== null ? manifest : packagesView(tree.files.map((f) => f.path), manifest, catalog);
+}
+
+async function readTree(scope: PackagesScope): Promise<WorkspaceAgentsTree | Problem> {
+  const tree = await workspaceAgentsFiles(scope.send, scope.context, scope.workspace);
+  if (tree.kind === "not_yet" || tree.kind === "missing") return { kind: "not_yet" };
+  if (tree.kind === "forbidden") return { kind: "forbidden", code: tree.code };
+  if (tree.kind === "error") return { kind: "error", code: tree.code };
+  return tree.value;
+}
+
+/** El texto del manifiesto (`null` si no está listado), el ya leído si su `oid` no cambió, o el problema. */
+async function readManifest(scope: PackagesScope, files: readonly WorkspaceAgentsFile[], known: CatalogSnapshot["manifest"]): Promise<string | null | Problem> {
+  const listed = files.find((f) => f.path === PACKAGES_MANIFEST_PATH);
+  if (!listed) return null;
+  if (known && known.oid === listed.oid) return known.text;
+  const read = await readWorkspaceAgentsFile(scope.send, scope.context, scope.workspace, PACKAGES_MANIFEST_PATH);
+  // Listado pero ilegible ahora: no es «sin manifiesto», se vuelve a leer.
+  if (read.kind === "forbidden") return { kind: "forbidden", code: read.code };
+  if (read.kind !== "ok") return { kind: "not_yet" };
+  return read.value;
+}
+
 /**
- * El ícono de cada agente de una lista ya leída, de su `agent.json` (`extensions.danil.icon`): sin
- * máquina, es lo único que dice qué cara lleva. Solo se lee el de quien lo tiene; uno que no se lee tras
- * los reintentos queda sin ícono (el respaldo).
+ * Lo que queda de una lectura buena, por (contexto, workspace): el `commit` y el árbol, el manifiesto y el
+ * ícono del `agent.json` de cada agente con el `oid` del que salió. Con él la ventana pinta al volver sin
+ * pedir nada (`agent-packages-cache.ts`) y, al releer, solo pide los archivos cuyo `oid` cambió.
  */
-export async function loadAgentIcons(scope: PackagesScope, view: Extract<PackagesView, { kind: "ready" }>): Promise<Record<string, string | null>> {
-  const out: Record<string, string | null> = {};
-  await Promise.all(view.agents.map(async (agent) => {
-    out[agent.name] = view.files.includes(agentConfigPath(agent.name)) ? agentConfigIcon(await readConfig(scope, agentConfigPath(agent.name))) : null;
-  }));
-  return out;
+export type CatalogSnapshot = {
+  commit: string | null;
+  files: WorkspaceAgentsFile[];
+  manifest: { oid: string; text: string } | null;
+  /** Solo los `agent.json` que se leyeron (o que no existen): uno que no contestó se vuelve a pedir. */
+  icons: Record<string, { oid: string; icon: string | null }>;
+};
+
+/** La vista que dejó una lectura buena, con sus íconos. */
+export function snapshotView(snapshot: CatalogSnapshot, catalog: readonly AgentPackage[] = AGENT_PACKAGES): ReadyView {
+  return withIcons(packagesView(snapshot.files.map((f) => f.path), snapshot.manifest?.text ?? null, catalog), (name) => snapshot.icons[name]?.icon ?? null);
+}
+
+const withIcons = (view: ReadyView, icon: (name: string) => string | null): ReadyView =>
+  ({ ...view, agents: view.agents.map((agent) => ({ ...agent, icon: icon(agent.name) })) });
+
+/** El `agent.json` de cada agente listado que lo tiene, con su `oid`. */
+const agentConfigs = (view: ReadyView, files: readonly WorkspaceAgentsFile[]) =>
+  view.agents.flatMap((agent) => {
+    const file = files.find((f) => f.path === agentConfigPath(agent.name));
+    return file ? [{ name: agent.name, oid: file.oid }] : [];
+  });
+
+/**
+ * El catálogo de la cuenta en una sola pasada: el árbol y, en paralelo, el manifiesto y el `agent.json` de
+ * cada agente (su `extensions.danil.icon`: sin máquina, es lo único que dice qué cara lleva). Con `known`
+ * (la última lectura buena), el mismo `commit` no pide nada más y uno nuevo solo pide los archivos cuyo `oid`
+ * cambió. Un `agent.json` que falla de paso se reintenta (`CONFIG_RETRY_WAITS`) sin retener la lista:
+ * `early` la recibe con el ícono que ya se sabía y la llamada termina con el leído.
+ */
+export async function loadAgentCatalog(
+  scope: PackagesScope,
+  known: CatalogSnapshot | null,
+  early?: (view: ReadyView) => void,
+): Promise<{ view: PackagesView; snapshot: CatalogSnapshot | null; unchanged: boolean }> {
+  const tree = await readTree(scope);
+  if (!("commit" in tree)) return { view: tree, snapshot: null, unchanged: false };
+  const paths = tree.files.map((f) => f.path);
+  // Las caras no dependen del manifiesto: la lista de agentes sale de los `agent.md` del árbol.
+  const listed = packagesView(paths, null);
+  const configs = agentConfigs(listed, tree.files);
+  const same = known !== null && tree.commit !== null && tree.commit === known.commit
+    && configs.every((c) => known.icons[c.name]?.oid === c.oid);
+  if (same) return { view: snapshotView(known), snapshot: known, unchanged: true };
+  const icons: CatalogSnapshot["icons"] = {};
+  const pending: Promise<void>[] = [];
+  const first = configs.map(async ({ name, oid }) => {
+    const cached = known?.icons[name];
+    if (cached?.oid === oid) { icons[name] = cached; return; }
+    const path = agentConfigPath(name);
+    const once = await readConfigOnce(scope, path);
+    if (once !== "retry") { icons[name] = { oid, icon: agentConfigIcon(once) }; return; }
+    pending.push(readConfig(scope, path).then((text) => { if (text !== null) icons[name] = { oid, icon: agentConfigIcon(text) }; }));
+  });
+  const [manifest] = await Promise.all([readManifest(scope, tree.files, known?.manifest ?? null), ...first]);
+  if (typeof manifest === "object" && manifest !== null) return { view: manifest, snapshot: null, unchanged: false };
+  const base = packagesView(paths, manifest);
+  const manifestFile = tree.files.find((f) => f.path === PACKAGES_MANIFEST_PATH);
+  const snapshot = (): CatalogSnapshot => ({ commit: tree.commit, files: tree.files, manifest: manifestFile && manifest !== null ? { oid: manifestFile.oid, text: manifest } : null, icons: { ...icons } });
+  if (pending.length) {
+    // Mientras se reintenta, la cara que ya se sabía de ese agente (o el respaldo).
+    early?.(withIcons(base, (name) => icons[name]?.icon ?? known?.icons[name]?.icon ?? null));
+    await Promise.all(pending);
+  }
+  return { view: withIcons(base, (name) => icons[name]?.icon ?? null), snapshot: snapshot(), unchanged: false };
 }
 
 /** Esperas entre intentos al leer un `agent.json`: un fallo pasajero del borde no deja la cara en el respaldo. */
 const CONFIG_RETRY_WAITS = [500, 2000];
 
-/** El texto de un `agent.json`, o `null`. Reintenta lo pasajero; lo que no existe o no se deja leer no se repite. */
-async function readConfig(scope: PackagesScope, path: string, waits: readonly number[] = CONFIG_RETRY_WAITS): Promise<string | null> {
-  for (let attempt = 0; ; attempt++) {
-    const read = await readWorkspaceAgentsFile(scope.send, scope.context, scope.workspace, path).catch(() => null);
-    if (read?.kind === "ok") return read.value;
-    if (read?.kind === "missing" || read?.kind === "forbidden" || attempt >= waits.length) return null;
-    await new Promise((resolve) => setTimeout(resolve, waits[attempt]));
+/** Un intento: el texto, `null` si no existe o no se deja leer, o `retry` si falló de paso. */
+async function readConfigOnce(scope: PackagesScope, path: string): Promise<string | null | "retry"> {
+  const read = await readWorkspaceAgentsFile(scope.send, scope.context, scope.workspace, path).catch(() => null);
+  if (read?.kind === "ok") return read.value;
+  return read?.kind === "missing" || read?.kind === "forbidden" ? null : "retry";
+}
+
+/** El texto de un `agent.json` tras los reintentos de `CONFIG_RETRY_WAITS`, o `null`. */
+async function readConfig(scope: PackagesScope, path: string): Promise<string | null> {
+  for (const wait of CONFIG_RETRY_WAITS) {
+    await new Promise((resolve) => setTimeout(resolve, wait));
+    const once = await readConfigOnce(scope, path);
+    if (once !== "retry") return once;
   }
+  return null;
 }
 
 /** Las descripciones de los `agent.md` pedidos (solo al abrir el detalle). Una que no se lee queda `null`. */

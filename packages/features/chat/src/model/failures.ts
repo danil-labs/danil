@@ -8,7 +8,7 @@
 import { asFailure, prosaDe } from "../../../../ui/src/lib/failure.ts";
 import { prosa } from "../../../../ui/src/lib/prose.ts";
 import { df } from "../../../../ui/src/lib/format.ts";
-import { clavesConocidas, t } from "../../../../ui/src/lib/i18n.ts";
+import { esClave, t } from "../../../../ui/src/lib/i18n.ts";
 
 /**
  * Por qué el proveedor no contestó, tal como lo guardó Rust
@@ -63,7 +63,7 @@ export function mensajeDeFallo(error: unknown, datos?: Record<string, string | n
 /** El aviso de encargado en la lengua de la ventana; el motor lo guarda en la suya. */
 export function avisoDeEncargado(msg: ConFallo): string | null {
   // Los que traduce la ventana son las claves de `chat.notice.json`, un trozo perezoso: sin su frase vale la prosa del motor.
-  if (!msg.meta || !clavesConocidas().has(`chat.notice.${msg.meta}`)) return null;
+  if (!msg.meta || !esClave(`chat.notice.${msg.meta}`)) return null;
   const notice = t(`chat.notice.${msg.meta}`);
   const tool = msg.meta === "handler_requires_tool_missing" ? /`([^`]+)`/.exec(msg.text)?.[1] : null;
   return tool ? `${notice} (${tool})` : notice;
@@ -75,7 +75,7 @@ export function prosaDelFallo(msg: ConFallo) {
   const aviso = avisoDeEncargado(msg);
   if (aviso) return aviso;
   const f = msg.fallo;
-  if (!f || !clavesConocidas().has(`chat.failure.${f.clase}`)) return prosaDe(msg.text);
+  if (!f || !esClave(`chat.failure.${f.clase}`)) return prosaDe(msg.text);
   const partes = [t(`chat.failure.${f.clase}`)];
   // Cuándo sigue sola gana a cuándo vuelve: puede volver antes otra cuenta.
   if (f.resumes_at) partes.push(t("chat.failure.resumes_at", { time: horaDeVuelta(f.resumes_at) }));
