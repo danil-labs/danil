@@ -375,3 +375,16 @@ test("webRailCatalog preserves unadmitted organizations and distinguishes 404/50
   assert.equal(freeWithoutWorkspaces([freeGroup], { status: catalog.status(), organizations: catalog.organizations() }), true);
 });
 
+
+test("me is the person's: three contexts of the same email read it once, and an identity write rereads it", async () => {
+  const { transport, sent } = fakeEdge((s) => (s.path === "identity/sessions" ? json(sessions) : json({ id: "user_a" }, { headers: echo(s, orgOf[s.headers.get("X-Danil-Session") ?? ""]) })));
+  const web = webSessionCommands(transport, { expired: () => {} });
+  await web.handle("danil_session_status");
+  const replies = await Promise.all(["ctx_personal", "ctx_x", "ctx_personal"].map((context) => web.handle("danil_edge_fetch", { method: "GET", path: "/v1/identity/me", context })));
+  assert.deepEqual(replies, [0, 1, 2].map(() => ({ status: 200, body: { id: "user_a" } })));
+  await web.handle("danil_edge_fetch", { method: "GET", path: "/v1/identity/me", context: "ctx_x" });
+  assert.equal(sent.filter((s) => s.path === "identity/me").length, 1);
+  await web.handle("danil_edge_fetch", { method: "POST", path: "/v1/identity/me/welcome", context: "ctx_x" });
+  await web.handle("danil_edge_fetch", { method: "GET", path: "/v1/identity/me", context: "ctx_x" });
+  assert.equal(sent.filter((s) => s.path === "identity/me").length, 2);
+});

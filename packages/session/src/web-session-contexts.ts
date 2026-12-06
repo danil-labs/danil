@@ -10,13 +10,15 @@
  *   las rutas de la sesión misma.
  * - Un 401 de un contexto se queda en ese contexto (W4). Solo la lectura del conjunto sin
  *   cookie viva cierra la página.
- * - Una lectura por recurso y carga (plan front-move 3.2): el conjunto, el catálogo y `me` de cada
- *   contexto son lecturas compartidas (`sharedRead`); la ventana, el riel y el shell reciben la misma.
- *   Solo una escritura de identity o workspaces (`mutatesSessionReads`) o de la sesión misma las
- *   olvida, una vez al terminar; el transporte de la ventana usa la misma regla.
+ * - Una lectura por recurso y carga: el conjunto y el catálogo son lecturas compartidas (`sharedRead`) que olvida
+ *   una escritura de identity o workspaces (`mutatesSessionReads`) o de la sesión misma. `me` es de la persona, no
+ *   del contexto: una consulta por `sub` en la caché de la app (`queryKeys.me`), pedida con el contexto de quien
+ *   llega primero; las tres organizaciones de la misma persona leen una vez. Toda escritura invalida su dominio
+ *   (`invalidateAfterWrite`); el transporte de la ventana usa la misma regla.
  */
 import { EdgeError, type EdgeTransport } from "../../platform-client/src/edge.ts";
 import { SESSION_ROUTES, SHARED_SESSION_READS } from "../../platform-client/src/identity.ts";
+import { createDanilQueryClient, fetchReply, invalidateAfterWrite, type QueryClient, queryKeys, STALE_MS } from "../../platform-client/src/queries.ts";
 import { sharedRead, sharedReads } from "../../platform-client/src/shared-read.ts";
 import { uploadWorkspaceOf } from "../../platform-client/src/uploads.ts";
 
@@ -64,7 +66,8 @@ export function sessionSetSignature(status: WebSessionStatus): string {
   return JSON.stringify([status.state, entries]);
 }
 
-export function webSessionCommands(transport: EdgeTransport, options: { expired: () => void; changed?: (status: WebSessionStatus) => void; now?: () => number }) {
+export function webSessionCommands(transport: EdgeTransport, options: { expired: () => void; changed?: (status: WebSessionStatus) => void; now?: () => number; queries?: QueryClient }) {
+  const queries = options.queries ?? createDanilQueryClient();
   let last: WebSessionStatus | null = null;
   let lastSessionSig: string | null = null;
   let sessionSigEpoch = 0;
@@ -84,13 +87,17 @@ export function webSessionCommands(transport: EdgeTransport, options: { expired:
   /** Clave: la petición misma (ruta y contexto); solo se guarda una respuesta 200. */
   const catalogReads = sharedReads((key) => edgeRequest(JSON.parse(key) as Args), { ...(options.now ? { now: options.now } : {}), keep: (reply) => reply.status === 200 });
   /**
-   * `me` de cada contexto no caduca con el reloj: las lecturas tardías del arranque (bienvenida, cuenta, riel) llegan
-   * pasados los 3 s y cada una era otra ida a identity. Se conserva la buena hasta que algo la cambie: una escritura de
-   * identity o workspaces, un cambio real del conjunto, un 401 o cerrar sesión (`invalidate`).
+   * `me` de la persona del contexto (`sub`): una lectura para todos sus contextos, con el contexto de quien la pide
+   * primero (su eco se comprueba en `edgeRequest`). Se conserva `STALE_MS.person` o hasta que algo la cambie: una
+   * escritura de identity, un cambio real del conjunto, un 401 o cerrar sesión (`invalidate`).
    */
-  const personReads = sharedReads((key) => edgeRequest(JSON.parse(key) as Args), { ...(options.now ? { now: options.now } : {}), freshMs: Number.POSITIVE_INFINITY, keep: (reply) => reply.status === 200 });
-  const reads = { invalidate: () => { catalogReads.invalidate(); personReads.invalidate(); } };
-  const readShared = (key: string, path: unknown) => (path === PERSON_PATH ? personReads : catalogReads).read(key);
+  const readPerson = (context: string) => fetchReply(queries, {
+    queryKey: queryKeys.me(known.get(context)!.sub),
+    staleTime: STALE_MS.person,
+    queryFn: () => edgeRequest({ method: "GET", path: PERSON_PATH, context }),
+  });
+  const reads = { invalidate: () => { catalogReads.invalidate(); void queries.invalidateQueries({ queryKey: ["identity", "me"], refetchType: "none" }); } };
+  const readShared = (key: string, path: unknown, context: unknown) => (path === PERSON_PATH && typeof context === "string" ? readPerson(context) : catalogReads.read(key));
   const invalidate = () => { sessionSigEpoch += 1; lastSessionSig = null; sessionSet.invalidate(); reads.invalidate(); };
 
   async function status(): Promise<WebSessionStatus> {
@@ -133,7 +140,7 @@ export function webSessionCommands(transport: EdgeTransport, options: { expired:
     }
     let response: Response;
     try {
-      response = method === "GET" ? await transport.call(path.slice(4), { headers }) : await transport.mutation(path.slice(4), { method, headers, body: JSON.stringify(args.body ?? {}) }).finally(() => { if (mutatesSessionReads(path)) invalidate(); });
+      response = method === "GET" ? await transport.call(path.slice(4), { headers }) : await transport.mutation(path.slice(4), { method, headers, body: JSON.stringify(args.body ?? {}) }).finally(() => { invalidateAfterWrite(queries, path); if (mutatesSessionReads(path)) invalidate(); });
     } catch (error) {
       if (!(error instanceof EdgeError)) throw refused("unavailable");
       if (error.status === 401) throw refused(error.code ?? "session_expired", { status: 401, ...(context ? { context } : {}) });
@@ -165,7 +172,7 @@ export function webSessionCommands(transport: EdgeTransport, options: { expired:
     answers: (command: string) => COMMANDS.has(command),
     handle(command: string, args: Args = {}): Promise<unknown> {
       if (command === "danil_session_status") return status();
-      if (command === "danil_edge_fetch") return shared(args) && (args.context === undefined || known.has(String(args.context))) ? readShared(JSON.stringify({ method: "GET", path: args.path, ...(args.context === undefined ? {} : { context: args.context }) }), args.path) : edgeRequest(args);
+      if (command === "danil_edge_fetch") return shared(args) && (args.context === undefined || known.has(String(args.context))) ? readShared(JSON.stringify({ method: "GET", path: args.path, ...(args.context === undefined ? {} : { context: args.context }) }), args.path, args.context) : edgeRequest(args);
       if (command === "danil_sign_out") return signOut(args);
       return Promise.reject(refused("command"));
     },
@@ -175,6 +182,8 @@ export function webSessionCommands(transport: EdgeTransport, options: { expired:
     last: () => last,
     /** Olvida las lecturas compartidas: el transporte la llama en cada escritura de identity o workspaces. */
     invalidate,
+    /** La caché de la app: la ventana la comparte con quien lee por esta sesión. */
+    queries,
   };
 }
 

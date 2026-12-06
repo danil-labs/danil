@@ -37,6 +37,8 @@ import { windowActiveContext } from '../../../session/src/window-active-context'
 import { organizationMachine, windowBilling } from '../../../session/src/window-billing';
 import { invalidateWorkspaceLogo } from '../shell/logo-src';
 import { sessionRailState } from '../shell/session-groups';
+import { queryClient } from '../app/query-client';
+import { invalidateAfterWrite } from '../../../platform-client/src/queries';
 
 declare const __DANIL_WEB_RELAY_ORIGINS__: string[];
 const FIRST_RETRY_MS = 1000;
@@ -100,7 +102,7 @@ export function startWindow(options: WebSessionDeployment, root: HTMLElement) {
     }
     const permits = (name: string) => supports(caps(), name);
     const gone = () => stopped || signedOut() || exit.leaving();
-    const sessions = webSessionCommands(raw, { expired: () => expired() });
+    const sessions = webSessionCommands(raw, { expired: () => expired(), queries: queryClient });
     const active = windowActiveContext(sessions, {
       preferred: () => requestedWorkspaceFromSearch(window.location.search) ?? readLastWorkspace(),
     });
@@ -117,11 +119,11 @@ export function startWindow(options: WebSessionDeployment, root: HTMLElement) {
         throw cause;
       }
     };
-    /** Una escritura de identity o workspaces cambia el conjunto, el catálogo o la persona: las lecturas compartidas se olvidan. */
-    const invalidating = (send: typeof raw.mutation): typeof raw.mutation => (path, init) => {
-      if (!mutatesSessionReads(path)) return send(path, init);
-      return send(path, init).finally(sessions.invalidate);
-    };
+    /** Una escritura invalida lo leído de su dominio; una de identity o workspaces, también el conjunto y el catálogo. */
+    const invalidating = (send: typeof raw.mutation): typeof raw.mutation => (path, init) => send(path, init).finally(() => {
+      invalidateAfterWrite(queryClient, path);
+      if (mutatesSessionReads(path)) sessions.invalidate();
+    });
     const plain = { call: guarded(raw.call), mutation: guarded(invalidating(raw.mutation)) };
     const transport = active.scoped(plain);
     function gate() {
