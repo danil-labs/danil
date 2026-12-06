@@ -1,0 +1,87 @@
+{
+  "$comment": "Rev. 12. Un uso honesto nunca pasa lo reservado: la tarifa está fijada, la entrada se acota por bytes y la salida por max_output_tokens. Un reporte que pasa el monto reservado o sus cotas NO se liquida ni se vuelve deuda: la reserva queda held con la alerta usage_exceeds_reservation y la resuelve un operador. Sin tolerancia. Montos en micro-MXN, sintéticos. setup se aplica antes de cada caso; balances_after son los saldos tras el settle.",
+  "setup": [
+    { "op": "purchase", "key": "purchase:pi_X", "lot": "X", "payment_intent": "pi_X", "amount_micro": "1000", "expires_at": null, "created_at": "2026-10-01T00:00:00Z" },
+    { "op": "reserve", "key": "reserve:x1", "reservation_id": "bres_x1", "producer": "inference", "report_id": "report_x1", "amount_micro": "100", "rate_card_version": 8, "cost_currency": "USD", "fx_version": "synthetic-fx-2026-11-18", "bounds": { "input_bytes": 4000, "output_tokens_bound": 8192 } }
+  ],
+  "settle": { "op": "reservation_settle", "key": "usage:inference:report_x1", "reservation_id": "bres_x1", "producer": "inference", "report_id": "report_x1" },
+  "report_base": { "rate_card_version": 8, "fx_version": "synthetic-fx-2026-11-18", "cost_usd": "0.0001" },
+  "cases": [
+    {
+      "name": "dentro_de_la_reserva",
+      "charge_micro": "100",
+      "tokens": { "input": 3000, "output": 8192, "cache_read": 500, "cache_write": 500 },
+      "expect": { "held": false, "reservation_state": "settled", "balances_after": { "purchased": "900", "inference_hold": "0", "unsettled_usage": "0" } }
+    },
+    {
+      "name": "debajo_de_la_reserva_libera_el_sobrante",
+      "charge_micro": "40",
+      "tokens": { "input": 10, "output": 5, "cache_read": 0, "cache_write": 0 },
+      "expect": { "held": false, "reservation_state": "settled", "balances_after": { "purchased": "960", "inference_hold": "0", "unsettled_usage": "0" } }
+    },
+    {
+      "name": "costo_excedido",
+      "charge_micro": "101",
+      "tokens": { "input": 3000, "output": 100, "cache_read": 0, "cache_write": 0 },
+      "expect": { "held": true, "reasons": ["cost"], "reservation_state": "held", "balances_after": { "purchased": "900", "inference_hold": "100", "unsettled_usage": "0" } }
+    },
+    {
+      "name": "tokens_de_entrada_excedidos",
+      "charge_micro": "50",
+      "tokens": { "input": 3000, "output": 100, "cache_read": 1000, "cache_write": 1 },
+      "expect": { "held": true, "reasons": ["input_tokens"], "reservation_state": "held", "balances_after": { "purchased": "900", "inference_hold": "100", "unsettled_usage": "0" } }
+    },
+    {
+      "name": "tokens_de_salida_excedidos",
+      "charge_micro": "50",
+      "tokens": { "input": 10, "output": 8193, "cache_read": 0, "cache_write": 0 },
+      "expect": { "held": true, "reasons": ["output_tokens"], "reservation_state": "held", "balances_after": { "purchased": "900", "inference_hold": "100", "unsettled_usage": "0" } }
+    },
+    {
+      "name": "todo_excedido",
+      "charge_micro": "5000",
+      "tokens": { "input": 4001, "output": 9000, "cache_read": 0, "cache_write": 0 },
+      "expect": { "held": true, "reasons": ["cost", "input_tokens", "output_tokens"], "reservation_state": "held", "balances_after": { "purchased": "900", "inference_hold": "100", "unsettled_usage": "0" } }
+    },
+    {
+      "name": "sin_conteo_de_tokens",
+      "charge_micro": "50",
+      "tokens": null,
+      "expect": { "held": true, "reasons": ["tokens_missing"], "reservation_state": "held", "balances_after": { "purchased": "900", "inference_hold": "100", "unsettled_usage": "0" } }
+    }
+  ],
+  "resolutions": [
+    {
+      "name": "operador_libera_sin_cargo",
+      "from_case": "costo_excedido",
+      "step": { "op": "reservation_resolve", "key": "usage_resolution:inference:report_x1", "reservation_id": "bres_x1", "producer": "inference", "report_id": "report_x1", "resolution": "release", "actor": { "type": "operator", "id": "user_01SYNTHETICOPERATOR" }, "reason": "reporte inflado del proveedor" },
+      "expect": { "reservation_state": "released", "balances_after": { "purchased": "1000", "inference_hold": "0", "unsettled_usage": "0" } }
+    },
+    {
+      "name": "operador_cobra_el_reporte_retenido_por_tokens",
+      "from_case": "tokens_de_salida_excedidos",
+      "step": { "op": "reservation_resolve", "key": "usage_resolution:inference:report_x1", "reservation_id": "bres_x1", "producer": "inference", "report_id": "report_x1", "resolution": "settle", "charge_micro": "50", "actor": { "type": "operator", "id": "user_01SYNTHETICOPERATOR" }, "reason": "conteo del proveedor corregido" },
+      "expect": { "reservation_state": "settled", "balances_after": { "purchased": "950", "inference_hold": "0", "unsettled_usage": "0" } }
+    },
+    {
+      "name": "operador_cobra_mas_que_lo_reservado_con_auditoria",
+      "from_case": "costo_excedido",
+      "step": { "op": "reservation_resolve", "key": "usage_resolution:inference:report_x1", "reservation_id": "bres_x1", "producer": "inference", "report_id": "report_x1", "resolution": "settle", "charge_micro": "101", "actor": { "type": "operator", "id": "user_01SYNTHETICOPERATOR" }, "reason": "precio del proveedor confirmado" },
+      "expect": { "reservation_state": "settled", "balances_after": { "purchased": "899", "inference_hold": "0", "unsettled_usage": "0" } }
+    },
+    {
+      "name": "operador_cobra_el_reporte_y_el_resto_es_deuda_firmada",
+      "from_case": "todo_excedido",
+      "step": { "op": "reservation_resolve", "key": "usage_resolution:inference:report_x1", "reservation_id": "bres_x1", "producer": "inference", "report_id": "report_x1", "resolution": "settle", "charge_micro": "5000", "actor": { "type": "operator", "id": "user_01SYNTHETICOPERATOR" }, "reason": "uso real confirmado con el proveedor" },
+      "expect": { "reservation_state": "settled", "balances_after": { "purchased": "0", "inference_hold": "0", "unsettled_usage": "4000" } }
+    }
+  ],
+  "rejected_resolutions": [
+    {
+      "name": "operador_cobra_mas_que_el_reporte",
+      "from_case": "costo_excedido",
+      "step": { "op": "reservation_resolve", "key": "usage_resolution:inference:report_x1", "reservation_id": "bres_x1", "producer": "inference", "report_id": "report_x1", "resolution": "settle", "charge_micro": "102", "actor": { "type": "operator", "id": "user_01SYNTHETICOPERATOR" }, "reason": "monto libre" },
+      "error": "resolution_exceeds_report"
+    }
+  ]
+}

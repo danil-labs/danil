@@ -1,0 +1,6 @@
+{
+  "max_open_per_person": 3,
+  "authority": "identity",
+  "open": "state=reserved y reserved_until posterior al reloj del servidor",
+  "atomicity": "Idempotencia primero; luego lock/CAS por owner_person_id para contar y reservar en una sola transacción"
+}
