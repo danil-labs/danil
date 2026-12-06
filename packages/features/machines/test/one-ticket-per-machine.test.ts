@@ -82,7 +82,7 @@ function fakeRelay(recs: Rec[]) {
 }
 
 /** El socket del relay: abre si el ticket es de una máquina con motor y dice `online`; contesta los `ping`. */
-type Wire = { url: string; drop(): void };
+type Wire = { url: string; drop(): void; live(): boolean };
 function socketFactory(sockets: Wire[]) {
   return (url: string, protocols?: string[]) => {
     const socket = {
@@ -93,7 +93,7 @@ function socketFactory(sockets: Wire[]) {
       },
       close() { if (socket.readyState >= 2) return; socket.readyState = 3; setTimeout(() => socket.onclose?.({ code: 1000 }), 1); },
     };
-    sockets.push({ url, drop: () => { socket.readyState = 3; socket.onclose?.({ code: 1006 }); } });
+    sockets.push({ url, drop: () => { socket.readyState = 3; socket.onclose?.({ code: 1006 }); }, live: () => socket.readyState < 2 });
     setTimeout(() => {
       if (socket.readyState !== 0) return;
       socket.readyState = 1;
@@ -106,14 +106,18 @@ function socketFactory(sockets: Wire[]) {
 
 type Group = { context: string; org: string };
 
-/** La ventana web (`window.tsx`): un cliente por contexto, una flota, la reserva de enlaces por máquina y el autoencendido. */
+/**
+ * La ventana web (`window.tsx`): un cliente por contexto, una flota, la reserva de enlaces por máquina y el autoencendido.
+ * Una organización activa = un contexto (ADR 2026-12-06): solo el activo abre enlaces, pide tickets o enciende.
+ */
 function webWindow(relay: ReturnType<typeof fakeRelay>, groups: Group[]) {
   const sockets: Wire[] = [];
   const factory = socketFactory(sockets);
   const clients = new Map(groups.map((g) => [g.context, machinesClient({ endpoint: "https://edge.danil.ai/v1", fetch: relay.fetchFor(g.org) as never, relayOrigins: [RELAY], random: () => 0.5 })]));
   const client = (context?: string) => clients.get(context!)!;
   let listed = new Map<string, Machine>();
-  const pool = createContextRelayPool(), claims = createTicketClaims();
+  let activeContext = groups[0].context;
+  const pool = createContextRelayPool(undefined, undefined, (context) => context === activeContext), claims = createTicketClaims();
   const fleet: Fleet = new Fleet({ self: null,
     connect: (info) => {
       const create = () => {
@@ -130,11 +134,11 @@ function webWindow(relay: ReturnType<typeof fakeRelay>, groups: Group[]) {
         }, factory);
         return relayLink(session as never, () => session.state() === "unknown" ? machineToComputer(listed.get(memberKey(info.id, info.context))!).state : session.state());
       };
-      return info.context ? pool.link(info.id, create) : create();
+      return info.context ? pool.link(info.id, create, {}, info.context) : create();
     },
     wake: async (id, context) => resolveWebWake({ permitted: true, wake: () => claims.wake(id, context, () => client(context).wake(id)), onRefresh: () => {}, onUnstartable: () => autoWaker.markUnstartable(id, context) }),
   });
-  const autoWaker = createAutoWaker({ fleet: () => fleet });
+  const autoWaker = createAutoWaker({ fleet: () => fleet, onActive: () => pool.sync() });
   const rows: { machine: Machine; group: Group }[] = [];
   /** Lo que hace `update()` con cada organización que contesta: registrar sus máquinas y, si es la activa, encenderlas. */
   async function inventory(group: Group, active: boolean) {
@@ -148,7 +152,9 @@ function webWindow(relay: ReturnType<typeof fakeRelay>, groups: Group[]) {
     fleet.subscribeEvents();
     if (active) autoWaker.wake(group.context, null, { auto: true });
   }
-  return { fleet, inventory, sockets, close: () => { autoWaker.close(); fleet.close(); } };
+  /** Cambiar de organización (`set_active_workspace` en otra): la ventana la enciende como la activa. */
+  const activate = (context: string) => { activeContext = context; autoWaker.wake(context, null, { auto: true }); };
+  return { fleet, inventory, activate, sockets, close: () => { autoWaker.close(); fleet.close(); } };
 }
 
 const flush = async () => { for (let i = 0; i < 20; i++) await Promise.resolve(); };
@@ -188,26 +194,47 @@ const fleetOf = (mac: { engine: boolean }): Rec[] => [
   { id: "mac", name: "Mac", orgs: ["org_a", "org_b", "org_c"], owner: PERSON, state: "running", engine: mac.engine },
 ];
 
-test("una carga con tres organizaciones y la Mac apagada: cero 409, una reclamación por VM y ninguna a una máquina desconectada", async () => {
+const machinesOf = (load: Awaited<ReturnType<typeof pageLoad>>, org: string) => [...new Set(load.relay.posts.filter((p) => p.org === org).map((p) => p.machine))];
+
+test("una carga con tres organizaciones y la Mac apagada: solo la activa reclama, cero 409", async () => {
   const load = await pageLoad(fleetOf({ engine: false }));
   assert.deepEqual(load.conflicts, [], "ningún POST …/tickets contesta 409 en el flujo normal");
   // La apagada de la activa: un solo `wake` (sus 503 reintentan con la misma llave), sin la admisión que daría 409.
   assert.deepEqual(load.count("vm_a"), { claims: 1, posts: load.count("vm_a").posts, conflicts: 0, maxInFlight: 1 });
   assert.ok(load.relay.posts.filter((p) => p.machine === "vm_a").every((p) => p.wake), "la VM apagada solo recibe `wake`");
   assert.equal(load.power("vm_a", "ctx_a"), "on", "la VM de la activa se enciende con el ticket de `wake`");
-  assert.deepEqual(load.count("vm_b"), { claims: 1, posts: 1, conflicts: 0, maxInFlight: 1 }, "la encendida: una admisión");
-  assert.equal(load.power("vm_b", "ctx_b"), "on");
-  assert.deepEqual(load.count("vm_c"), { claims: 0, posts: 0, conflicts: 0, maxInFlight: 0 }, "apagada en una inactiva: nada que pedir hasta que alguien la encienda");
   assert.deepEqual(load.count("mac"), { claims: 0, posts: 0, conflicts: 0, maxInFlight: 0 }, "desconectada según `/v1/machines`: ningún ticket que ya se sabe 409");
+  assert.deepEqual(machinesOf(load, "org_b"), [], "una organización inactiva no recibe tickets ni `wake`");
+  assert.deepEqual(machinesOf(load, "org_c"), []);
+  assert.deepEqual(load.count("vm_b"), { claims: 0, posts: 0, conflicts: 0, maxInFlight: 0 });
+  assert.deepEqual(load.count("vm_c"), { claims: 0, posts: 0, conflicts: 0, maxInFlight: 0 });
 });
 
-test("una carga con la Mac conectada a las tres organizaciones: cada contexto la reclama una vez, nunca dos a la vez", async () => {
+test("una carga con la Mac conectada a las tres organizaciones: un ticket, por el contexto activo", async () => {
   const load = await pageLoad(fleetOf({ engine: true }));
   assert.deepEqual(load.conflicts, []);
-  const mac = load.count("mac");
-  assert.equal(mac.maxInFlight, 1, "una sola reclamación en vuelo por máquina física");
-  assert.equal(mac.claims, 3, "una por organización: el relay limita la sesión a la organización del ticket");
-  for (const group of GROUPS) assert.equal(load.power("mac", group.context), "on");
+  assert.deepEqual(load.count("mac"), { claims: 1, posts: 1, conflicts: 0, maxInFlight: 1 });
+  assert.deepEqual(load.relay.posts.filter((p) => p.machine === "mac").map((p) => p.org), ["org_a"]);
+  assert.equal(load.power("mac", "ctx_a"), "on");
+  assert.deepEqual(machinesOf(load, "org_b"), []);
+  assert.deepEqual(machinesOf(load, "org_c"), []);
+});
+
+test("cambiar de organización cierra los enlaces de la anterior y abre los de la nueva, sin 409", async () => {
+  let before = 0;
+  const load = await pageLoad(fleetOf({ engine: true }), async (win) => {
+    before = win.sockets.length;
+    win.activate("ctx_b");
+    await tick(10_000, 20);
+    assert.equal(win.sockets.slice(0, before).filter((w) => w.live()).length, 0, "los sockets de la organización anterior se cierran");
+    const opened = win.sockets.slice(before);
+    assert.deepEqual(opened.map((w) => w.url.split("/").at(-2)).sort(), ["mac", "vm_b"], "la nueva abre los suyos");
+    assert.ok(opened.every((w) => w.live()));
+  });
+  assert.deepEqual(load.conflicts, []);
+  assert.deepEqual(load.relay.posts.filter((p) => p.org === "org_b").map((p) => `${p.machine} ${p.status}`).sort(), ["mac 201", "vm_b 201"]);
+  assert.deepEqual(machinesOf(load, "org_c"), []);
+  assert.equal(load.power("vm_b", "ctx_b"), "on");
 });
 
 test("la sesión que se cae después de encender reabre con una admisión, aunque la lista de la carga aún la diga apagada", async () => {
