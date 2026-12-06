@@ -73,19 +73,6 @@ type Catalogo = { manifiesto: Manifiesto; frases: Record<string, string | Plural
  */
 export const saltillo = (s: string) => s.replace(/[\u0027\u2018\u2019\u02BB\u00B4\u0060]/g, "\u02BC");
 
-/** Normaliza `frases` dentro de `destino`, sin copiar lo que `destino` ya tenía. */
-function normalizar(
-  frases: Record<string, string | Plural>,
-  destino: Record<string, string | Plural> = {},
-): Record<string, string | Plural> {
-  for (const [clave, valor] of Object.entries(frases)) {
-    destino[clave] =
-      typeof valor === "string"
-        ? saltillo(valor)
-        : Object.fromEntries(Object.entries(valor).map(([k, v]) => [k, saltillo(v as string)]));
-  }
-  return destino;
-}
 
 /** El catálogo fuente: el único siempre completo, y el respaldo de toda clave. */
 const BASE = "es";
@@ -140,7 +127,8 @@ const [revision, setRevision] = createSignal(0);
  * Markdown (SYSTEM.md § De dónde sale cada frase).
  */
 export function registrarCatalogo(manifiesto: Manifiesto, frases: Record<string, string | Plural>) {
-  catalogos.set(manifiesto.codigo, { manifiesto, frases: normalizar(frases) });
+  // Una copia: `sumarFrases` la amplía en el sitio y el objeto de quien llama no cambia.
+  catalogos.set(manifiesto.codigo, { manifiesto, frases: { ...frases } });
   setRevision((n) => n + 1);
 }
 
@@ -158,22 +146,29 @@ export function registrarPaquete(manifiesto: Manifiesto, frases: Record<string, 
  * Frases que trae solo una entrada, sumadas a una lengua ya registrada. Se suman **en el sitio**:
  * copiar el catálogo entero en cada llamada era el trabajo más caro del arranque. El objeto de
  * frases es de este módulo (`registrarCatalogo` lo crea), así que nadie más lo ve cambiar. Varias
- * partes van en una sola llamada: una revisión, no una por archivo.
+ * partes van en una sola llamada: una revisión, no una por archivo. El saltillo se normaliza al
+ * leer (`t`), no aquí: recorrer cada frase de la lengua con su expresión regular pesaba en el arranque.
  */
 export function sumarFrases(codigo: string, ...partes: Record<string, string | Plural>[]) {
   const actual = catalogos.get(codigo);
   if (!actual || !partes.length) return;
-  for (const frases of partes) normalizar(frases, actual.frases);
+  Object.assign(actual.frases, ...partes);
   setRevision((n) => n + 1);
 }
 
 /**
  * Las claves de `es` y solo las de `es`. Un paquete escrito contra una versión
  * anterior trae claves que ya no existen; metidas en el motor no las pinta ni
- * las cuenta nada.
+ * las cuenta nada. Para preguntar por una sola, `esClave` (no copia las claves).
  */
 export function clavesConocidas(): Set<string> {
   return new Set(Object.keys(catalogos.get(BASE)?.frases ?? {}));
+}
+
+/** Si `es` tiene la clave `clave`: lo mismo que `clavesConocidas().has(clave)`, sin recorrer el catálogo. */
+export function esClave(clave: string): boolean {
+  const frases = catalogos.get(BASE)?.frases;
+  return frases !== undefined && Object.hasOwn(frases, clave);
 }
 
 export function lenguasDisponibles(): Manifiesto[] {
@@ -326,7 +321,7 @@ export function t(clave: string, datos?: Record<string, string | number>): strin
   }
   const texto =
     typeof cruda === "string" ? cruda : elegirForma(cruda, datos, manifiesto());
-  return interpolar(texto, datos);
+  return interpolar(saltillo(texto), datos);
 }
 
 /**
