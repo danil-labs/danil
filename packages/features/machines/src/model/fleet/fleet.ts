@@ -21,11 +21,13 @@ import { FleetError, fromRelay } from "./errors.ts";
 import { alwaysOn, type Envelope, type FleetConfig, type Listed, linkedOnly, type MachineInfo, type Member, normalized, OFF, organizationWorkspaces, OUTDATED, type Power, RETRY_ACTION, RETRY_READ, type Row, sameInfo, serves } from "./fleet-types.ts";
 import { argsFor } from "./ids.ts";
 import { memberKey, sameContext } from "./member-key.ts";
+import { PinBook, type PinTarget } from "./pins.ts";
 import { encode, encodeEvent, type MergeContext, merge } from "./merge.ts";
 import { type Slice, SliceBook } from "./slices.ts";
 import { listedWorkspaces } from "./workspace-listing.ts";
 
 export type { Envelope, FleetConfig, FleetEvent, Link, Listed, MachineInfo, Power, WakeResult } from "./fleet-types.ts";
+export type { PinTarget } from "./pins.ts";
 export { relayLink } from "./fleet-types.ts";
 
 export class Fleet {
@@ -42,6 +44,7 @@ export class Fleet {
   private readonly contextOwners = new Map<string, string>();
   private listening = false;
   private closed = false;
+  private readonly pins = new PinBook();
   private readonly config: FleetConfig;
 
   constructor(config: FleetConfig) {
@@ -85,11 +88,14 @@ export class Fleet {
    * se conectan, las que ya no están se cierran y olvidan, y a las demás se les
    * cambia nombre, contrato o vínculos sin reconectar.
    */
-  setMachines(list: readonly MachineInfo[]) {
+  setMachines(list: readonly MachineInfo[], options: { answered?: Iterable<string> } = {}) {
     if (this.closed) return;
     const next = new Map(list.filter((m) => m.id !== this.self).map((m) => [memberKey(m.id, m.context), normalized(m)]));
+    // Una máquina fijada por una tarea abierta solo la quita la lista de su propio contexto que contestó sin ella.
+    const answered = new Set([...(options.answered ?? [])].map((context) => context ?? ""));
+    const keeps = (member: Member) => this.pins.has(member.info.id, member.info.context) && !answered.has(member.info.context ?? "");
     for (const [id, member] of [...this.members])
-      if (!next.has(id) || next.get(id)?.context !== member.info.context) {
+      if ((!next.has(id) || next.get(id)?.context !== member.info.context) && !keeps(member)) {
         this.drop(member);
         this.members.delete(id);
         this.forgetInflight(member.info.id, member.info.context);
@@ -112,6 +118,39 @@ export class Fleet {
       if (!same) this.config.onChange?.(info.id, info.context);
     }
     this.purgeAbsentScopes();
+  }
+
+  /**
+   * Fija la máquina de una tarea abierta con el contexto de su organización (`unpin` al cerrarla). Con `info`
+   * (la fila que contestó la lista de ese contexto) la agrega si aún no es de la flota. Mientras esté fijada,
+   * `setMachines` no la quita salvo que la lista de su propio contexto conteste sin ella.
+   */
+  pin(target: PinTarget, info?: MachineInfo) {
+    if (this.closed) return;
+    this.pins.pin(target);
+    if (info && info.id === target.machine && !this.members.has(memberKey(target.machine, target.context))) {
+      this.add(normalized({ ...info, ...(target.context ? { context: target.context } : {}) }));
+    }
+    this.config.onPin?.(target.machine, target.context);
+  }
+
+  /** Suelta una fijación. La máquina sigue en la flota hasta la próxima lista que no la traiga. */
+  unpin(target: PinTarget) {
+    if (this.pins.unpin(target)) this.config.onPin?.(target.machine, target.context);
+  }
+
+  /** Si una tarea abierta fija `machine` en `context`. */
+  pinned(machine: string, context?: string): boolean {
+    return this.pins.has(machine, context);
+  }
+
+  /** Si una tarea abierta fija alguna máquina de `context`: su enlace y su ticket se permiten aunque no sea la activa. */
+  pinnedContext(context?: string): boolean {
+    return this.pins.hasContext(context);
+  }
+
+  pinnedTargets(): PinTarget[] {
+    return this.pins.list();
   }
 
   /** Una máquina renombrada en la cuenta: sus etiquetas leen el nombre nuevo. `true` si cambió. */
@@ -330,8 +369,10 @@ export class Fleet {
     this.book.pruneContexts(valid);
   }
 
+  /** Quita la máquina (y su fijación): salió de su contexto, el contexto salió del conjunto o su lectura contestó 404. */
   closeMember(machine: string, context?: string) {
     const key = memberKey(machine, context);
+    this.pins.forget(machine, context);
     const member = this.members.get(key);
     if (!member) return;
     this.drop(member);
