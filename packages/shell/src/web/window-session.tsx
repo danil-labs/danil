@@ -111,7 +111,7 @@ export function startWindow(options: WebSessionDeployment, root: HTMLElement) {
     setEdgeContext(options.origin, () => active.current()?.context ?? null);
     const rail = webRailCatalog(sessions);
     /** La lista de máquinas de cada contexto, compartida por la facturación, la ventana y sus pantallas. */
-    const machines = contextMachinesQuery(context => contextMachines(`${options.origin}/v1`, raw, __DANIL_WEB_RELAY_ORIGINS__, context));
+    const machines = contextMachinesQuery(context => contextMachines(`${options.origin}/v1`, raw, __DANIL_WEB_RELAY_ORIGINS__, context), queryClient);
     /** Un 401 sin contexto propio es la cookie muerta; uno con `X-Danil-Session` es de ese contexto. */
     const guarded = (send: typeof raw.call): typeof raw.call => async (path, init) => {
       try { return await send(path, init); }

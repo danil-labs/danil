@@ -50,6 +50,8 @@ REQUESTS_VERBOSE=1 node scripts/verify-front/requests.mjs # cada petición con s
 REQUESTS_STACK=credits/balance REQUESTS_CONSOLE=STACK REQUESTS_VERBOSE=1 node scripts/verify-front/requests.mjs # quién la pide
 ```
 
+Una relectura que sigue a una escritura que la invalida no cuenta (`AFTER_WRITE`, con su razón): hoy solo
+`/v1/machines` tras encender una máquina apagada (`POST …/tickets` con `wake: true`, 2xx) en ese mismo contexto.
 Sale 1 si alguna ruta pasa de 1 y no está en `ALLOWED` (vacío: cada entrada lleva su razón escrita). Sin
 Playwright o sin su Chromium sale 3, que `pnpm verify` cuenta como SKIPPED; en CI se instalan ambos. El borde
 simulado repite `X-Danil-Session-Applied[-Org]` como el real: sin ese eco la web descarta cada respuesta con

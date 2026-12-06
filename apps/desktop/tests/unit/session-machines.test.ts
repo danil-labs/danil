@@ -830,7 +830,7 @@ test("Desk cold start with linked account restores selection and emits wake POST
   }
 });
 
-test("windowContext.inventory delivers active org rows via onGroupReady without waiting for slow inactive orgs", async () => {
+test("windowContext.inventory on Retry (every context) delivers active org rows via onGroupReady without waiting for slow inactive orgs", async () => {
   let resolveSlow!: (v: unknown) => void;
   const groups = [
     { context: "ctx-active", org: "org-active", name: "Active Org", plan: "enterprise", email: "a@danil.ai" },
@@ -853,7 +853,7 @@ test("windowContext.inventory delivers active org rows via onGroupReady without 
   const ready: string[] = [];
   const pending = scope.inventory((group, rows) => {
     ready.push(`${group.context}:${rows.map((r) => r.machine.machine_id).join(",")}`);
-  });
+  }, { force: true });
   await new Promise((resolve) => setTimeout(resolve, 10));
   assert.deepEqual(ready, ["ctx-active:vm-active"], "active org resolves and triggers callback while slow org is still pending");
   resolveSlow({ kind: "ok", value: [{ machine_id: "vm-slow", organization_id: "org-slow", name: "Slow VM", state: "stopped", wakeable: true }] });

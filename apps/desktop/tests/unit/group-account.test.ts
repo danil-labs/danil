@@ -143,7 +143,7 @@ test("web machine inventory and tickets use cookie context, require echo before 
   assert.equal(reads, before);
 });
 
-test("the web window lists the machines of every context of the set, each with its own client", async () => {
+test("the web window lists the machines of the organization being viewed, and of every context on Retry, each with its own client", async () => {
   const { windowContext } = await import("../../src/web/window-context.ts");
   const status = { state: "connected", sessions: [{ family: "s", sub: "u", email: null, contexts: [{ context_id: "p", org: "org_p", org_name: "P", plan: "pro" }, { context_id: "x", org: "org_x", org_name: "X", plan: "pro" }] }] };
   const asked: string[] = [];
@@ -153,10 +153,13 @@ test("the web window lists the machines of every context of the set, each with i
   const source = windowContext({ sessions: { handle: async () => status }, groups, fallback: () => groups()[0]?.context ?? null, active: () => active,
     factory: (context) => ({ list: async () => { asked.push(context); return { kind: "ok", value: [{ machine_id: `m_${context}`, organization_id: `org_${context}`, state: "online" }, { machine_id: "alien", organization_id: "other", state: "online" }] }; } }) as never,
     fleet: () => ({ pruneContexts: (ids: Iterable<string>) => pruned.push([...ids]) }) as never, revision: () => {} });
-  const result = await source.inventory();
-  assert.deepEqual(asked.sort(), ["p", "x"]);
+  const viewed = await source.inventory();
+  assert.deepEqual(asked, ["p"], "only the organization being viewed (the window's fallback before a workspace opens)");
+  assert.deepEqual(viewed?.rows.map(r => [r.machine.machine_id, r.group.context]), [["m_p", "p"]]);
+  const result = await source.inventory(undefined, { force: true });
+  assert.deepEqual(asked.sort(), ["p", "p", "x"]);
   assert.deepEqual(result?.rows.map(r => [r.machine.machine_id, r.group.context]), [["m_p", "p"], ["m_x", "x"]]);
-  assert.deepEqual(pruned, [["p", "x"]]);
+  assert.deepEqual(pruned, [["p", "x"], ["p", "x"]]);
   assert.equal(source.info("x")?.org, "org_x");
   assert.equal(source.current(), null);
   active = "x";

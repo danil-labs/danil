@@ -21,8 +21,9 @@ function scope(replies: Record<string, () => Reply>, hooks: { onContextState?: (
     factory: (context: string) => ({ list: async () => { calls.push(context); return replies[context]() as never; } }),
     sessions: { handle: async () => ({ state: "connected", sessions: [] }) } as never,
     groups: () => groups as never,
+    // Sin organización a la vista se pide cada contexto: estas pruebas miran la supresión de cada uno.
     fallback: () => null,
-    active: () => "ctx_A",
+    active: () => null,
     fleet: () => ({ pruneContexts: () => {} }),
     revision: () => 0,
     ...hooks,

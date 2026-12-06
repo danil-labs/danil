@@ -40,6 +40,20 @@ const WATCH_MS = Number(process.env.REQUESTS_WATCH_MS ?? 20_000);
  */
 const ALLOWED = {};
 
+/**
+ * Una relectura después de una escritura que cambia ese recurso no es una fuga: es la invalidación de la escritura.
+ * Solo cuenta si la escritura (2xx) llegó entre la lectura anterior de esa ruta en ese contexto y esta.
+ * - `/v1/machines`: encender una máquina apagada (`POST /v1/machines/{id}/tickets` con `wake: true`) cambia su
+ *   estado; la ventana relee la lista de esa organización (`resolveWebWake` → `onRefresh`).
+ */
+const AFTER_WRITE = {
+  "/v1/machines": (method, pathname, body) => method === "POST" && /^\/v1\/machines\/[^/]+\/tickets$/.test(pathname) && body?.wake === true,
+};
+/** contexto → ruta → instante de la última escritura que la invalida; ruta [contexto] → instante de la última lectura. */
+const writes = new Map();
+const lastRead = new Map();
+let excused = 0;
+
 /** Un tramo que es un id (numérico, `ws_…`, `mach_…`, `org_…`, `ctx_…`, uuid) se cuenta como `{id}`. */
 const ID = /^(?:\d+|(?:ws|mach|org|ctx|tkt|fam|user|acc|p|t)_[A-Za-z0-9_-]+|[0-9a-f]{8}-[0-9a-f-]{27,})$/i;
 const normalize = (pathname) => pathname.split("/").map((part) => (ID.test(part) ? "{id}" : part)).join("/");
@@ -112,14 +126,36 @@ await page.route((url) => url.pathname.startsWith("/v1/") && url.origin !== loca
     seen.push(`+${Date.now() - t0}ms ${req.method()} ${url.pathname}${url.search} [${context}]`);
     if (req.method() === "GET") {
       const key = normalize(url.pathname);
+      const at = `${key} [${context}]`;
+      const previous = lastRead.get(at);
+      lastRead.set(at, Date.now());
+      if (previous !== undefined && (writes.get(at) ?? -1) > previous) {
+        excused++;
+        seen.push(`  (relectura tras escritura: ${at})`);
+        return delayed(route);
+      }
       counts.set(key, (counts.get(key) ?? 0) + 1);
       const by = detail.get(key) ?? new Map();
       by.set(`${url.pathname} [${context}]`, (by.get(`${url.pathname} [${context}]`) ?? 0) + 1);
       detail.set(key, by);
     }
   }
-  return (LATENCY_MS > 0 ? new Promise((ok) => setTimeout(ok, LATENCY_MS)) : Promise.resolve()).then(() => handleEdgeRoute(route)).catch(() => {});
+  return delayed(route);
 });
+/** Responde con la latencia del borde; una escritura 2xx que invalida una ruta queda anotada por contexto. */
+function delayed(route) {
+  const req = route.request();
+  const probe = { request: () => req, fulfill: (reply) => {
+    const url = new URL(req.url());
+    let body = null;
+    try { body = req.postDataJSON(); } catch {}
+    if (reply.status >= 200 && reply.status < 300) for (const [key, invalidates] of Object.entries(AFTER_WRITE)) {
+      if (invalidates(req.method(), url.pathname, body)) writes.set(`${key} [${req.headers()["x-danil-session"] ?? "-"}]`, Date.now());
+    }
+    return route.fulfill(reply);
+  } };
+  return (LATENCY_MS > 0 ? new Promise((ok) => setTimeout(ok, LATENCY_MS)) : Promise.resolve()).then(() => handleEdgeRoute(probe)).catch(() => {});
+}
 
 // La persona vuelve: su último workspace es Danil (`last-workspace.ts`, `account` es su `sub`), no la personal.
 await page.addInitScript(() => {
@@ -153,6 +189,7 @@ if (process.env.REQUESTS_VERBOSE) {
 }
 const sorted = [...counts].sort(([a], [b]) => (a < b ? -1 : 1));
 console.log(sorted.map(([k, n]) => `${k}=${n}`).join("\n"));
+if (excused) console.log(`(${excused} relectura(s) tras una escritura que las invalida, sin contar: REQUESTS_VERBOSE=1 las lista)`);
 const over = sorted.filter(([k, n]) => n > 1 && !(k in ALLOWED));
 if (over.length) {
   console.log(`FALLA: más de una lectura por carga: ${over.map(([k, n]) => `${k}×${n} (${[...detail.get(k)].map(([c, m]) => `${c}×${m}`).join(", ")})`).join("; ")}`);
