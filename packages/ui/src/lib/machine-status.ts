@@ -45,6 +45,7 @@ export type MachineFailureContext = {
   machineName?: string;
   wakes?: boolean;
   power?: string;
+  lang?: "es" | "en";
   /** `true` si la máquina pertenece a otra organización de la persona; `false` si no. */
   otherOrg?: boolean;
   /** `true` si el fallo viene del pool por pertenecer a una organización inactiva. */
@@ -86,7 +87,8 @@ export function extractMachineErrorCode(error: unknown): { code: string; detail:
 export function classifyMachineFailure(error: unknown, ctx: MachineFailureContext = {}): MachineFailureView | null {
   const extracted = extractMachineErrorCode(error);
   if (!extracted) return null;
-  const name = ctx.machineName?.trim() || "tu máquina";
+  const fallbackName = ctx.lang === "en" ? "your machine" : "tu máquina";
+  const name = ctx.machineName?.trim() || fallbackName;
   const canWake =
     typeof ctx.wakes === "boolean"
       ? ctx.wakes
@@ -137,7 +139,7 @@ export function classifyMachineFailure(error: unknown, ctx: MachineFailureContex
     return { kind: "outdated", tone: "warning", messageKey: "web.machines.outdated_action", params: { name }, action: "update" };
   }
   if (code === "machine_starting" || detail === "machine_starting" || code === "operation_in_progress" || ctx.power === "starting") {
-    return { kind: "waking", tone: "neutral", messageKey: "shell.machines.waking", params: { name } };
+    return { kind: "waking", tone: "neutral", messageKey: "web.machines.starting", params: { name } };
   }
   if (code === "not_remotely_startable" || detail === "not_remotely_startable" || code === "machine_asleep") {
     return { kind: "unreachable", tone: "neutral", messageKey: "web.machines.off_action", params: { name }, action: "reconnect" };

@@ -128,6 +128,7 @@ export const en: Record<WordKey, Word> = {
   "web.machines.create_on": "Created on",
   "web.machines.off_action": "{name} is disconnected. Check that Danil is open and has internet access.",
   "web.machines.outdated_action": "{name} needs an update before you can use it from here.",
+  "web.machines.starting": "Starting {name}…",
   "web.machines.stopped_wakes": "{name} is stopped. Send a message and it will wake automatically.",
   "web.machines.queued_progress": "Message saved. Starting {name}…",
   "web.machines.no_capacity": "No capacity is available right now to start {name}. Try again in a few seconds.",

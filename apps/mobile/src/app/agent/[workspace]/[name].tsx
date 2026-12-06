@@ -1,4 +1,4 @@
-import { TEXT, machineFailureView } from "@terminus/design";
+import { TEXT, type MachineFailureTone, machineFailureView } from "@terminus/design";
 import { agentFolder, dockStatusText } from "@terminus/tasks";
 import { router, Stack, useLocalSearchParams } from "expo-router";
 import { useMemo, useRef, useState } from "react";
@@ -43,7 +43,7 @@ export default function AgentScreen() {
   const displayName = agent ? agentDisplayName(agent) : name;
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [infoOpen, setInfoOpen] = useState(false);
-  const [note, setNote] = useState<string | null>(null);
+  const [note, setNote] = useState<{ text: string; tone: MachineFailureTone } | null>(null);
   const marks = useMemo(
     () => marksOf(attention, current?.members, snapshot?.live ?? new Set()),
     [attention, current?.members, snapshot?.live],
@@ -100,11 +100,11 @@ export default function AgentScreen() {
       return true;
     } catch (error) {
       const machineView = machineFailureView(error, lang, { machineName: host.label, wakes: host.canAct() === "wakes", power: host.power() });
-      if (machineView) setNote(machineView.message);
+      if (machineView) setNote({ text: machineView.message, tone: machineView.tone });
       else {
         const clave = failureKey(error);
-        if (clave && hasKey(clave)) setNote(t(clave));
-        else setNote(t("task.error", { detail: error instanceof Error ? error.message : String(error) }));
+        if (clave && hasKey(clave)) setNote({ text: t(clave), tone: "error" });
+        else setNote({ text: t("task.error", { detail: error instanceof Error ? error.message : String(error) }), tone: "error" });
       }
       return false;
     }
@@ -199,7 +199,7 @@ export default function AgentScreen() {
         />
       )}
 
-      {note ? <Text style={[styles.note, { color: theme.error }]}>{note}</Text> : null}
+      {note ? <Text style={[styles.note, { color: note.tone === "error" ? theme.error : theme.textMuted }]}>{note.text}</Text> : null}
 
       <Composer
         testID="agent-composer"

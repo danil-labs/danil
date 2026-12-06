@@ -47,6 +47,10 @@ test("clasifica estados calmos como neutrales y fallos reales con su acción cor
   const waking = classifyMachineFailure({ code: "machine_starting" }, { machineName: "Nube", wakes: true });
   assert.equal(waking?.kind, "waking");
   assert.equal(waking?.tone, "neutral");
+  assert.equal(waking?.messageKey, "web.machines.starting");
+
+  const wakingEn = classifyMachineFailure({ code: "machine_starting" }, { lang: "en" });
+  assert.equal(wakingEn?.params?.name, "your machine");
 
   const cap = classifyMachineFailure({ code: "insufficient_capacity" }, { machineName: "Nube", wakes: true });
   assert.equal(cap?.kind, "no_capacity");

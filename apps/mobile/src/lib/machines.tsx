@@ -236,18 +236,19 @@ function LiveMachinesProvider({ children, active }: { children: ReactNode; activ
 
   // Una sola flota por sesión de Danil (`@terminus/fleet`), como el escritorio y la web: una sesión de relay por computadora.
   const machinesFleetRef = useRef<AccountFleet | null>(null);
-  const lastStorageScopeRef = useRef<string | null>(null);
+  const visitedScopesRef = useRef(new Set<string>());
   const [machinesFleet, setMachinesFleet] = useState<AccountFleet | null>(null);
   const activeOrgId = account.organizations?.state.kind === "ready" ? account.organizations.state.active : null;
   const storageScope = account.session?.user.id
     ? (activeOrgId ? `${activeOrgId}:${account.session.user.id}` : account.session.user.id)
     : null;
+  const clearAllVisitedScopes = useCallback(() => {
+    for (const s of visitedScopesRef.current) void clearSliceStorage(s);
+    visitedScopesRef.current.clear();
+  }, []);
   useEffect(() => {
     if (!signedIn) {
-      if (lastStorageScopeRef.current) {
-        void clearSliceStorage(lastStorageScopeRef.current);
-        lastStorageScopeRef.current = null;
-      }
+      clearAllVisitedScopes();
       machinesFleetRef.current = null;
       return setMachinesFleet(null);
     }
@@ -255,13 +256,13 @@ function LiveMachinesProvider({ children, active }: { children: ReactNode; activ
     let gone = false;
     // M reconexiones simultáneas comparten una sola lectura de `plane.computers()`; se reinicia con la sesión o el plano.
     const listing = singleflight(() => plane.computers());
-    lastStorageScopeRef.current = storageScope;
+    if (storageScope) visitedScopesRef.current.add(storageScope);
     void sliceStorage(storageScope).then((storage) => {
       if (gone) return;
       made = accountFleet({
         ...plane.relay,
         onUnauthorized: () => {
-          if (storageScope) void clearSliceStorage(storageScope);
+          clearAllVisitedScopes();
           void account.unauthorized();
         },
         // Fijar, archivar o cerrar una sesión no son intenciones del relay: la VM se enciende por aquí.
@@ -269,7 +270,7 @@ function LiveMachinesProvider({ children, active }: { children: ReactNode; activ
         beforeReconnect: (computer) => async () => {
           const answer = await listing();
           if (answer.kind === "license" || answer.kind === "no_account") {
-            if (storageScope) void clearSliceStorage(storageScope);
+            clearAllVisitedScopes();
             setFleet(answer.kind);
           }
           if (answer.kind === "ok" && !answer.value.some((c) => c.computer_id === computer)) return false;
@@ -284,7 +285,7 @@ function LiveMachinesProvider({ children, active }: { children: ReactNode; activ
     // Al irse al fondo se guarda lo último de cada máquina.
     const sub = AppState.addEventListener("change", (state) => state !== "active" && made?.flush());
     return () => { gone = true; machinesFleetRef.current = null; sub.remove(); made?.close(); };
-  }, [signedIn, plane, account.unauthorized, storageScope]);
+  }, [signedIn, plane, account.unauthorized, storageScope, clearAllVisitedScopes]);
 
   // Las computadoras de la cuenta en la flota (altas y bajas en vivo) y el bridge si está emparejado.
   useEffect(() => {

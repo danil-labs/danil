@@ -138,6 +138,7 @@ const es = {
   "web.machines.create_on": "Se crea en",
   "web.machines.off_action": "{name} está sin conexión. Verifica que Danil esté abierto y tenga acceso a internet.",
   "web.machines.outdated_action": "{name} necesita actualizarse antes de usarla desde aquí.",
+  "web.machines.starting": "Encendiendo {name}…",
   "web.machines.stopped_wakes": "{name} está apagada. Escribe un mensaje y se enciende sola.",
   "web.machines.queued_progress": "Mensaje guardado. Encendiendo {name}…",
   "web.machines.no_capacity": "Ahora mismo no hay capacidad libre para encender {name}. Inténtalo en unos segundos.",
