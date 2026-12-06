@@ -75,6 +75,34 @@ export function effectiveMode(modes: readonly PermissionModeOption[], chosen: st
 }
 
 /**
+ * Aplica una elección de modo en el selector móvil: muestra el valor optimista
+ * mientras persiste en el motor (`onModeChange`) y, al cerrarse la petición
+ * (tanto si el motor aceptó, acotó con `effective_permission_mode` o rechazó),
+ * suelta el override local para que mande el valor recargado desde el motor.
+ * En tareas nuevas (sin `onModeChange`), conserva la elección local.
+ */
+export function commitModeSelection(
+  next: string,
+  setLocal: (updater: (current: string | null) => string | null) => void,
+  onModeChange?: (mode: string) => void | Promise<unknown>,
+): Promise<void> {
+  setLocal(() => next);
+  if (!onModeChange) return Promise.resolve();
+  let pending: void | Promise<unknown>;
+  try {
+    pending = onModeChange(next);
+  } catch {
+    setLocal((current) => (current === next ? null : current));
+    return Promise.resolve();
+  }
+  return Promise.resolve(pending)
+    .then(() => undefined, () => undefined)
+    .finally(() => {
+      setLocal((current) => (current === next ? null : current));
+    });
+}
+
+/**
  * Qué proveedor usa el cuadro cuando aún no se eligió uno explícito:
  * 1. El que ya tiene la tarea o eligió la persona (`explicit`).
  * 2. El proveedor de la primera superficie utilizable (`list_surfaces`, que
