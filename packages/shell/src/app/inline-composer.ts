@@ -23,7 +23,6 @@ export type InlineComposerDeps = {
   loadThread: (project: string, id: string) => Promise<void>;
   marcarQuieta: ReturnType<typeof createThreadStream>["marcarQuieta"];
   model: Accessor<string>;
-  modo: Accessor<string>;
   reponerGates: (session: string) => Promise<void>;
   vivas: Accessor<string[]>;
   workspaceContext: { generation: () => number };
@@ -40,7 +39,7 @@ export function createInlineComposer(
 ) {
   const {
     agent, configDeLaSesion, conversationScope, drafts, effort, enviar,
-    filaDe, handoff, hilos, loadThread, marcarQuieta, model, modo, reponerGates,
+    filaDe, handoff, hilos, loadThread, marcarQuieta, model, reponerGates,
     vivas, workspaceContext,
   } = deps;
 
@@ -65,13 +64,15 @@ export function createInlineComposer(
 
   const sessionConfig = () => {
     const id = target.session();
-    return id ? configDeLaSesion(id) : { provider: agent(), model: model() || null, effort: effort() || null };
+    return id ? configDeLaSesion(id) : { provider: agent(), model: model() || null, effort: effort() || null, permissionMode: null };
   };
 
   const inlineAgent = () => overrideProvider() ?? filaDe(target.session())?.provider ?? sessionConfig().provider ?? agent();
   const inlineModel = () => overrideModel() ?? sessionConfig().model ?? model();
   const inlineEffort = () => overrideEffort() ?? sessionConfig().effort ?? effort();
-  const inlineModo = () => overrideMode() ?? modo();
+  // Refleja el modo efectivo propio de la sesión del panel dividido (nunca el del
+  // panel principal), salvo override explícito en este mismo panel.
+  const inlineModo = () => overrideMode() ?? sessionConfig().permissionMode ?? "";
 
   const borrador = () => drafts.draftFor(target.session());
   const input = () => borrador().input;

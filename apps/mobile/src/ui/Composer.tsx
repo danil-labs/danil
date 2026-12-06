@@ -40,7 +40,7 @@ import { useAccountMaybe } from "../lib/account";
 import { useMachinesMaybe } from "../lib/machines";
 import type { EdgeWorkspace } from "../lib/edge";
 import { aceptaGrandes, base64OfBlob, type BrowserFile, LargeUploadError, routeOf, uploadLargeAttachment } from "../lib/largeAttachments";
-import { creditsSurfaceOf, effectiveMode, enterAction, hasSomethingToSend, resolveProvider, resolveSurfaceModel } from "../lib/composer";
+import { commitModeSelection, creditsSurfaceOf, effectiveMode, enterAction, hasSomethingToSend, resolveProvider, resolveSurfaceModel } from "../lib/composer";
 import { promote, type Queued, queueMemory } from "../lib/steer";
 import { lang, phrase, t, w } from "../lib/i18n";
 import { modelLabel, surfacePresentation, selectedModelMark } from "../lib/model-presentation";
@@ -221,8 +221,8 @@ export function Composer({
   onSubmit: (submission: Submission) => Promise<boolean>;
   onInject?: (text: string, attachments: string[]) => Promise<boolean>;
   onStop?: () => void;
-  /** Elegir modo con el turno en marcha: el turno vivo arrancó con el de entonces y no lo relee. */
-  onModeChange?: (mode: string) => void;
+  /** Elegir modo en una tarea abierta: persiste en el motor y actualiza el turno vivo si corre. */
+  onModeChange?: (mode: string) => void | Promise<unknown>;
   /** La cola de esta tarea en memoria (`queueMemory`): salir de la pantalla y volver la encuentra igual. */
   queueKey?: string | null;
   /** El agente de la tarea ya negó «Mandar ahora» en esta máquina: no se ofrece otra vez. */
@@ -307,6 +307,8 @@ export function Composer({
   // Lo que llega de afuera (otra tarea, otra máquina, los valores por omisión) manda hasta que la persona elige.
   useEffect(() => setProvider(initialProvider), [initialProvider]);
   useEffect(() => setModel(initialModel), [initialModel]);
+  // Si el motor publica o recarga el modo efectivo de la tarea, suelta cualquier elección local desfasada.
+  useEffect(() => setMode(null), [savedPermissionMode]);
 
   const usable = usableProviders(providers);
   const current = resolveProvider(provider, providers, surfaces);
@@ -1065,8 +1067,7 @@ export function Composer({
                       disabled={Boolean(m.falta)}
                       selected={(modeOption?.id ?? null) === m.id}
                       onPress={() => {
-                        setMode(m.id);
-                        onModeChange?.(m.id);
+                        void commitModeSelection(m.id, setMode, onModeChange);
                       }}
                     />
                   ))}

@@ -617,12 +617,15 @@ export default function TaskScreen() {
     if (pendingHandover || picked.provider !== view?.session.provider) return;
     void setSessionModel(host, workspace, folder, id, picked.model, picked.effort).catch(fail);
   };
-  const changeMode = (mode: string) => {
-    if (!host) return;
+  const changeMode = (mode: string): Promise<boolean> => {
+    if (!host) return Promise.resolve(false);
     chosenMode.current = mode;
-    void switchLiveMode(host, workspace, folder, id, mode, () => chosenMode.current === mode)
-      .then(() => refresh())
-      .catch(fail);
+    return switchLiveMode(host, workspace, folder, id, mode, () => chosenMode.current === mode)
+      .then(() => refresh().then(() => true, () => true))
+      .catch((error) => {
+        fail(error);
+        return refresh().then(() => false, () => false);
+      });
   };
   const questions = view?.questions ?? [];
   useEffect(() => { if (!questions.length) setQuestionsCollapsed(false); }, [questions.length]);

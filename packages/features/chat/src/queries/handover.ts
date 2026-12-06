@@ -169,6 +169,7 @@ export function createHandover(deps: HandoverDeps) {
       provider: shellCli(cliDeLaSesion(id), agent()),
       model: estado?.model ?? fila?.model ?? null,
       effort: estado?.effort ?? null,
+      permissionMode: estado?.permissionMode ?? null,
     };
   };
 

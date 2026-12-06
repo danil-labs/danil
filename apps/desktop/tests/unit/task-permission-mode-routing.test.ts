@@ -85,7 +85,7 @@ test("inline subtask composer preserves subtask mode unless explicitly overridde
           const composer = createInlineComposer(
             {
               agent: () => "claude",
-              configDeLaSesion: () => ({ provider: "claude", model: null, effort: null }),
+              configDeLaSesion: () => ({ provider: "claude", model: null, effort: null, permissionMode: "auto" }),
               conversationScope: (id, projectId) => ({ project: projectId ?? "p1", session: id }),
               drafts: drafts as never,
               effort: () => "",
@@ -99,20 +99,20 @@ test("inline subtask composer preserves subtask mode unless explicitly overridde
               loadThread: async () => {},
               marcarQuieta: () => {},
               model: () => "",
-              // Main pane is in manual mode; subtask should NOT inherit it.
-              modo: () => "manual",
               reponerGates: async () => {},
               vivas: () => [],
               workspaceContext: { generation: () => 1 },
             },
             { session: () => "sub1", project: () => "p1", msgs: () => [] },
           );
+          assert.equal(composer.modo(), "auto", "inline chip reflects subtask's own effective mode, not main pane's");
           await composer.mandar([]);
           await composer.mandarTexto("quick reply");
           assert.equal(sentPayloads[0]?.permission_mode, null, "mandar sends null without explicit override");
           assert.equal(sentPayloads[1]?.permission_mode, null, "mandarTexto sends null without explicit override");
 
           composer.onModo("ediciones");
+          assert.equal(composer.modo(), "ediciones", "inline chip updates to explicit override");
           await composer.mandarTexto("with override");
           assert.equal(sentPayloads[2]?.permission_mode, "ediciones", "explicit inline override is forwarded");
           dispose();
