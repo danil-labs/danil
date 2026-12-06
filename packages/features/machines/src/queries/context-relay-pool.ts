@@ -8,17 +8,18 @@ type Entry = { machine: string; context?: string; wanted: boolean; relay: Link |
 
 /**
  * El límite es por máquina física; los enlaces y sus listeners siguen perteneciendo a cada contexto.
- * `allowed`: si el contexto puede tener socket ahora (la web: solo la organización activa, ADR 2026-12-06). Uno que no
+ * `allowed`: si el contexto puede tener socket ahora para esa máquina (la web: la organización activa, o la máquina que fija
+ * una tarea abierta con el contexto de su organización; ADR 2026-12-06). Uno que no
  * puede no abre, no pide ticket y sus llamadas fallan con `machine_off`; `sync()` cierra los que dejaron de poder
  * y abre los que ya se pidieron y ahora pueden.
  */
-export function createContextRelayPool(time: Clock = clock, limit = 4, allowed: (context?: string) => boolean = () => true) {
+export function createContextRelayPool(time: Clock = clock, limit = 4, allowed: (context?: string, machine?: string) => boolean = () => true) {
   const entries = new Set<Entry>();
   const waiting = new Set<() => void>();
   const signal = () => { for (const wake of [...waiting]) wake(); };
   const active = (machine: string) => [...entries].filter((other) => other.machine === machine && other.relay).length;
   const capacity = (entry: Entry) => {
-    if (!allowed(entry.context)) return false;
+    if (!allowed(entry.context, entry.machine)) return false;
     const active = [...entries].filter((other) => other.machine === entry.machine && other.relay);
     if (active.length < limit) return true;
     const victim = active.filter((other) => other !== entry && !other.busy).sort((a, b) => a.used - b.used)[0];
@@ -29,7 +30,7 @@ export function createContextRelayPool(time: Clock = clock, limit = 4, allowed: 
   return {
     sync() {
       for (const entry of [...entries]) {
-        if (!allowed(entry.context)) { if (entry.relay) entry.suspend(); }
+        if (!allowed(entry.context, entry.machine)) { if (entry.relay) entry.suspend(); }
         else if (entry.wanted && !entry.relay && active(entry.machine) < limit) entry.open();
       }
       signal();
@@ -149,7 +150,7 @@ export function createContextRelayPool(time: Clock = clock, limit = 4, allowed: 
       };
       const acquire = (timeout: number) => {
         if (closed) return Promise.reject({ code: "unknown_machine", detail: machine });
-        if (!allowed(context)) return Promise.reject({ code: "machine_off", detail: machine });
+        if (!allowed(context, machine)) return Promise.reject({ code: "machine_off", detail: machine });
         if (timeout <= 0) return Promise.reject({ code: "machine_timeout", detail: machine });
         if (entry.relay || capacity(entry)) {
           try { return Promise.resolve(openBusy()); }
@@ -204,9 +205,9 @@ export function createContextRelayPool(time: Clock = clock, limit = 4, allowed: 
         blocked: () => entry.relay?.blocked?.() ?? null,
         deferred: () => entry.relay?.deferred?.() ?? { actions: [], done: [] },
         subscribe(value) { after = value; if (recoveringRelay !== entry.relay) entry.relay?.subscribe(value); },
-        start() { entry.wanted = true; if (!closed && !entry.relay && allowed(context) && active(machine) < limit) entry.open(); },
+        start() { entry.wanted = true; if (!closed && !entry.relay && allowed(context, machine) && active(machine) < limit) entry.open(); },
         retry(admission, options) {
-          if (closed || !allowed(context)) return false;
+          if (closed || !allowed(context, machine)) return false;
           if (entry.relay) return entry.relay.retry?.(admission, options) ?? true;
           if (!capacity(entry)) return false;
           entry.open(admission);
