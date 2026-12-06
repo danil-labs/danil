@@ -3,9 +3,14 @@ import { store } from "./store";
 
 const KEY_PREFIX = "terminus.fleet.slices";
 
+export function clearSliceStorage(scope?: string | null): Promise<void> {
+  const storageKey = scope ? `${KEY_PREFIX}:${scope}` : KEY_PREFIX;
+  return store.remove(storageKey).catch(() => {});
+}
+
 /**
- * Donde la flota guarda la última rebanada de cada máquina, acotada por persona/sesión
- * para que nunca cruce lecturas entre cuentas distintas.
+ * Donde la flota guarda la última rebanada de cada máquina, acotada por `(org, persona)`
+ * para que nunca cruce lecturas entre organizaciones o cuentas distintas, y se limpia en logout/401/403.
  */
 export async function sliceStorage(scope?: string | null): Promise<StorageLike> {
   const storageKey = scope ? `${KEY_PREFIX}:${scope}` : KEY_PREFIX;
