@@ -119,6 +119,8 @@ const steps = [
   ["Project rows have one scoped owner and share cancellable reads", process.execPath, ["--conditions=browser", "--test", "--experimental-strip-types", join(root, "tests/unit/projects-resource.test.ts")], root],
   ["Returning to the web page kicks the relay sockets once per cooldown (visible, online, focus) and never while hidden; the bfcache pauses and restores them", process.execPath, ["--test", "--experimental-strip-types", join(root, "tests/unit/web-relay-return.test.ts")], root],
   ["The web hands a ticket only to exact relay origins", process.execPath, ["--test", "--experimental-strip-types", join(root, "tests/unit/web-relay-origins.test.ts")], root],
+  ["Large attachment parts leave only to the upload bucket the CSP allows", process.execPath, ["--test", "--experimental-strip-types", join(root, "tests/unit/upload-origin.test.ts")], root],
+  ["The new-version notice compares the build id, not the tags the app adds", process.execPath, ["--test", "--experimental-strip-types", join(root, "tests/unit/web-build-id.test.ts")], root],
   ["Web and Desk read the published mvp-v1 examples the same way", process.execPath, ["--test", "--experimental-strip-types", join(root, "tests/integration/mvp-contracts.test.mjs")], root],
   ["Session caches are revoked and erased on logout", process.execPath, ["--test", "--experimental-strip-types", join(root, "tests/unit/web-session-storage.test.ts")], root],
   ["A new account resolves its organization once and redeems with one retry", process.execPath, ["--test", "--experimental-strip-types", join(root, "tests/unit/web-organization-context.test.ts")], root],

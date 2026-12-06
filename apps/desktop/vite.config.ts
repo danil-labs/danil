@@ -6,6 +6,8 @@ import { defineConfig, mergeConfig, normalizePath, type Plugin, type UserConfig 
 import solid from "vite-plugin-solid";
 import tailwindcss from "@tailwindcss/vite";
 import { webConnectSources, webRelayOrigins, webSessionDeployment } from "../../packages/session/src/session-config";
+import { WEB_BUILD_META } from "../../packages/session/src/build-id";
+import { webBuildId } from "./scripts/web-build-id.mjs";
 
 const fonts = resolve(fileURLToPath(
   new URL("./node_modules/@excalidraw/excalidraw/dist/prod/fonts/", import.meta.url),
@@ -159,6 +161,12 @@ function webBuild(serve: boolean): UserConfig {
         const locale = localePreload(bundle, base);
         if (!locale) this.error("No se encontraron los trozos locale-es y locale-app-es para precargar la lengua");
         html.source = html.source.replace("</head>", `${locale}\n${links}\n</head>`);
+        // El id del build (`UpdateNotice`): de todo lo que sale, la página incluida. Va después
+        // del hash para no entrar en él; los `.map` y `.vite/` no se sirven y no cuentan.
+        const served = Object.values(bundle).filter(f => !f.fileName.startsWith(".vite/") && !f.fileName.endsWith(".map"));
+        const build = webBuildId(served.map(f => ({ fileName: f.fileName, content: f.type === "chunk" ? f.code : f.source })));
+        html.source = html.source.replace(/<meta charset="UTF-8" \/>/, m => `${m}\n    <meta name="${WEB_BUILD_META}" content="${build}" />`);
+        if (!html.source.includes(`name="${WEB_BUILD_META}"`)) this.error("web.html sin <meta charset=\"UTF-8\" />: no hay dónde poner el id del build");
         html.fileName = "index.html";
       }
       if (!policy) this.error("web.html sin Content-Security-Policy");

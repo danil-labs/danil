@@ -3,16 +3,24 @@
  * and «Para después» keeps the tab. A chunk the deploy removed reloads only when
  * no app is on screen yet (`web-chunk-reload-mount.test.mjs`); with the app mounted
  * it brings the notice back. Mounts `dist-web/`.
+ *
+ * The build is the id `index.html` carries (`<meta name="danil-build">`), never the
+ * page's tags: the app adds stylesheets to `<head>` while it runs and the served page
+ * has none, so comparing tags offered a «new version» on every return to the tab.
  */
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import test from "node:test";
-import { boot, sleep } from "../helpers/jsdom-app.mjs";
+import { boot, distWeb, sleep } from "../helpers/jsdom-app.mjs";
 import { waitFor } from "../helpers/wait-for.mjs";
 import { appMounted, oneWorkspaceEdge } from "../helpers/web-app-edge.mjs";
 
 const base = `/${(process.env.TERMINUS_WEB_BASE ?? "terminus").replace(/^\/+|\/+$/g, "")}/`.replace("//", "/");
 const pageUrl = new URL(base, "http://localhost").href;
-const pageWith = (entry) => `<!doctype html><html><head><script type="module" src="${base}assets/${entry}.js"></script></head></html>`;
+const pageWith = (build) => `<!doctype html><html><head><meta name="danil-build" content="${build}" /><script type="module" src="${base}assets/web-new.js"></script></head></html>`;
+/** What the edge serves for this build: the built `index.html`, without the stylesheets the app adds. */
+const served = readFileSync(join(distWeb, "index.html"), "utf8");
 
 async function open(t) {
   const own = globalThis.fetch;
@@ -43,15 +51,22 @@ async function open(t) {
 
 test("a new build is offered, a gone chunk asks, and «Para después» keeps the tab", async (t) => {
   const { app, w, page, notice, check } = await open(t);
-  page.html = w.document.documentElement.outerHTML;
+  // The running page has stylesheets the served HTML does not (the app adds them as it loads).
+  const sheet = w.document.createElement("link");
+  sheet.rel = "stylesheet";
+  sheet.href = `${base}assets/chat-added.css`;
+  w.document.head.append(sheet);
+  assert.ok(!/rel="stylesheet"/.test(served), "the served page brings no stylesheet");
+  page.html = served;
   await check();
-  assert.equal(notice(), null, "the same build says nothing");
+  await check();
+  assert.equal(notice(), null, "the same build says nothing, however many times the tab comes back");
 
-  page.html = pageWith("bootstrap-new").replace(`${base}assets/`, "/elsewhere/");
+  page.html = served.replace(/<meta name="danil-build"[^>]*>/, "");
   await check();
   assert.equal(notice(), null, "another app's page, like the sign-in, is not an update");
 
-  page.html = pageWith("bootstrap-new");
+  page.html = pageWith("aaaaaaaaaaaaaaaaaaaa");
   await check();
   assert.match(notice()?.textContent ?? "", /Nueva versión de esta página/);
 
@@ -78,7 +93,7 @@ test("a new build is offered, a gone chunk asks, and «Para después» keeps the
   w.document.querySelector("[data-web-update-later]").click();
   await sleep(50);
 
-  page.html = pageWith("bootstrap-newer");
+  page.html = pageWith("bbbbbbbbbbbbbbbbbbbb");
   await check();
   assert.ok(notice(), "a newer deploy asks again");
 
