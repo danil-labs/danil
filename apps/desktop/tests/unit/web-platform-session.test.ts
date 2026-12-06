@@ -303,7 +303,7 @@ test("a connection resync wakes the reader without claiming lost live output", a
 
 // Merged from web-phone-route.test.ts
 {
-const phone = (saved: string | null = null, small = true) => ({ matchMedia: () => ({ matches: small }), localStorage: { getItem: () => saved } });
+const phone = (saved: string | null = null, small = true) => ({ matchMedia: () => ({ matches: small }), sessionStorage: { getItem: () => saved } });
 
 test("la raíz del teléfono misma, una pantalla grande o quien eligió escritorio se quedan", () => {
   assert.equal(phoneRoute({ pathname: "/m/", search: "" }, "/", phone()), null, "sin el teléfono publicado: no hay bucle");

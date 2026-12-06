@@ -566,9 +566,9 @@
           var path = location.pathname.replace(/\/+$/, "");
           skip = /\/(connect|auth|sign-in|admin|billing|preview-auth)$/.test(path) || /\/m(\/|$)/.test(location.pathname);
           if (!skip && new URLSearchParams(location.search).get("demo") === "1") skip = true;
-          var layout = localStorage.getItem("terminus.web.layout");
+          var layout = sessionStorage.getItem("terminus.web.layout");
           if (layout === "mobile") skip = true;
-          else if (layout !== "desktop" && matchMedia("(pointer: coarse) and (max-width: 599px), (pointer: coarse) and (max-height: 599px)").matches) skip = true;
+          else if (layout !== "desktop" && matchMedia("(pointer: coarse) and (max-width: 599px), (pointer: coarse) and (orientation: landscape) and (max-height: 500px)").matches) skip = true;
         } catch (e) {}
         if (skip) return;
         var tpl = document.getElementById("marco-de-carga");
