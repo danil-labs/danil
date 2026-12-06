@@ -222,7 +222,9 @@ with the same edge and relay inputs: identity, organizations and `/v1/machines`
 with one-use tickets, never Supabase, the `computers` control plane or
 messaging. With `DANIL_WEB_PHONE=1` the SPA sends a phone that opens the web
 (also on its way back from identity, whose exact return URL is the root) to
-`<base>m/`. For beta, build with
+`<base>m/`. A phone is a touch screen under 600 px wide, or at most 500 px tall in
+landscape (`PHONE_QUERY`); a tablet that opens `<base>m/`, as the installed PWA does, goes back
+to the root. «Open the desktop version» on the phone lasts one visit (`sessionStorage`). For beta, build with
 `TERMINUS_WEB_BASE=/ DANIL_WEB_API_ORIGIN=https://edge.danil.ai DANIL_WEB_PHONE=1 corepack pnpm -C apps/desktop web:build`
 followed by the same variables and `corepack pnpm -C apps/desktop web:phone`.
 `alpha-entry/wrangler.beta.toml` serves those assets on `beta.danil.ai` without a
