@@ -1,0 +1,395 @@
+{
+  "decision": "Alejandro 2026-11-18: B-11 C ahora; A futura, sin cálculo automático",
+  "scenarios": [
+    {
+      "name": "factura compensada sin asignación conserva créditos y deuda",
+      "steps": [
+        {
+          "op": "grant_included",
+          "key": "included",
+          "lot": "I",
+          "payment_intent": "pi_Plan",
+          "amount_micro": "200",
+          "expires_at": "2027-01-01T00:00:00Z"
+        },
+        {
+          "op": "record_plan_payment",
+          "key": "plan_payment:pi_Plan",
+          "lot": "I",
+          "payment_intent": "pi_Plan",
+          "amount_micro": "1000"
+        },
+        {
+          "op": "refund",
+          "key": "refund:re_Plan",
+          "refund": "re_Plan",
+          "payment_intent": "pi_Plan",
+          "amount_micro": "500",
+          "remaining": {
+            "I": "200"
+          },
+          "balances": {
+            "refund_obligation": "0"
+          },
+          "refund_state": {
+            "compensated_micro": "500",
+            "credits_effect": "pending_allocation",
+            "alert": true
+          }
+        }
+      ]
+    },
+    {
+      "name": "asignación tras consumo quita solo crédito y obliga solo lo consumido",
+      "steps": [
+        {
+          "op": "grant_included",
+          "key": "included",
+          "lot": "I",
+          "payment_intent": "pi_Plan",
+          "amount_micro": "200",
+          "expires_at": "2027-01-01T00:00:00Z"
+        },
+        {
+          "op": "record_plan_payment",
+          "key": "plan_payment:pi_Plan",
+          "lot": "I",
+          "payment_intent": "pi_Plan",
+          "amount_micro": "1000"
+        },
+        {
+          "op": "debit",
+          "key": "used",
+          "amount_micro": "100"
+        },
+        {
+          "op": "refund",
+          "key": "refund:re_Plan",
+          "refund": "re_Plan",
+          "payment_intent": "pi_Plan",
+          "amount_micro": "500"
+        },
+        {
+          "op": "refund_allocate",
+          "key": "refund_allocation:re_Plan",
+          "refund": "re_Plan",
+          "actor": {
+            "type": "operator",
+            "id": "user_Alejandro"
+          },
+          "reason": "Decisión auditada del componente",
+          "allocation": {
+            "credits_micro": "150",
+            "non_credit_micro": "350",
+            "source": "operator",
+            "policy_version": "operator-v1"
+          },
+          "remaining": {
+            "I": "0"
+          },
+          "balances": {
+            "refund_obligation": "50"
+          },
+          "refund_state": {
+            "credits_effect": "applied",
+            "alert": false
+          }
+        },
+        {
+          "op": "refund_allocate",
+          "key": "refund_allocation:re_Plan",
+          "refund": "re_Plan",
+          "actor": {
+            "type": "operator",
+            "id": "user_Alejandro"
+          },
+          "reason": "Decisión auditada del componente",
+          "allocation": {
+            "credits_micro": "150",
+            "non_credit_micro": "350",
+            "source": "operator",
+            "policy_version": "operator-v1"
+          },
+          "duplicate": true
+        },
+        {
+          "op": "refund_allocate",
+          "key": "refund_allocation:re_Plan",
+          "refund": "re_Plan",
+          "actor": {
+            "type": "operator",
+            "id": "user_Alejandro"
+          },
+          "reason": "Decisión auditada del componente",
+          "allocation": {
+            "credits_micro": "150",
+            "non_credit_micro": "350",
+            "source": "operator",
+            "policy_version": "operator-v1"
+          },
+          "duplicate": true
+        }
+      ]
+    },
+    {
+      "name": "dos asignaciones concurrentes serializadas comparten tope de componente",
+      "steps": [
+        {
+          "op": "grant_included",
+          "key": "included",
+          "lot": "I",
+          "payment_intent": "pi_Plan",
+          "amount_micro": "200",
+          "expires_at": "2027-01-01T00:00:00Z"
+        },
+        {
+          "op": "record_plan_payment",
+          "key": "plan_payment:pi_Plan",
+          "lot": "I",
+          "payment_intent": "pi_Plan",
+          "amount_micro": "1000"
+        },
+        {
+          "op": "refund",
+          "key": "refund:re_Plan",
+          "refund": "re_Plan",
+          "payment_intent": "pi_Plan",
+          "amount_micro": "400"
+        },
+        {
+          "op": "refund",
+          "key": "refund:re_Second",
+          "refund": "re_Second",
+          "payment_intent": "pi_Plan",
+          "amount_micro": "400"
+        },
+        {
+          "op": "refund_allocate",
+          "key": "refund_allocation:re_Plan",
+          "refund": "re_Plan",
+          "actor": {
+            "type": "operator",
+            "id": "user_Alejandro"
+          },
+          "reason": "Decisión auditada del componente",
+          "allocation": {
+            "credits_micro": "150",
+            "non_credit_micro": "250",
+            "source": "operator",
+            "policy_version": "operator-v1"
+          }
+        },
+        {
+          "op": "refund_allocate",
+          "key": "refund_allocation:re_Second",
+          "refund": "re_Second",
+          "actor": {
+            "type": "operator",
+            "id": "user_Alejandro"
+          },
+          "reason": "Decisión auditada del componente",
+          "allocation": {
+            "credits_micro": "150",
+            "non_credit_micro": "250",
+            "source": "operator",
+            "policy_version": "operator-v1"
+          },
+          "error": "allocation_exceeds_component"
+        }
+      ]
+    },
+    {
+      "name": "purchase conserva reversión y deuda actuales",
+      "steps": [
+        {
+          "op": "purchase",
+          "key": "purchase:pi_P",
+          "lot": "P",
+          "payment_intent": "pi_P",
+          "amount_micro": "200"
+        },
+        {
+          "op": "debit",
+          "key": "used",
+          "amount_micro": "100"
+        },
+        {
+          "op": "refund",
+          "key": "refund:re_P",
+          "refund": "re_P",
+          "payment_intent": "pi_P",
+          "amount_micro": "150",
+          "remaining": {
+            "P": "0"
+          },
+          "balances": {
+            "refund_obligation": "50"
+          }
+        }
+      ]
+    },
+    {
+      "name": "créditos vencidos no son consumo ni crean deuda",
+      "steps": [
+        {
+          "op": "grant_included",
+          "key": "included",
+          "lot": "I",
+          "payment_intent": "pi_Plan",
+          "amount_micro": "200",
+          "expires_at": "2027-01-01T00:00:00Z"
+        },
+        {
+          "op": "record_plan_payment",
+          "key": "plan_payment:pi_Plan",
+          "lot": "I",
+          "payment_intent": "pi_Plan",
+          "amount_micro": "1000"
+        },
+        {
+          "op": "expire",
+          "key": "expired",
+          "lot": "I",
+          "at": "2027-01-02T00:00:00Z"
+        },
+        {
+          "op": "refund",
+          "key": "refund:re_Plan",
+          "refund": "re_Plan",
+          "payment_intent": "pi_Plan",
+          "amount_micro": "500"
+        },
+        {
+          "op": "refund_allocate",
+          "key": "refund_allocation:re_Plan",
+          "refund": "re_Plan",
+          "actor": {
+            "type": "operator",
+            "id": "user_Alejandro"
+          },
+          "reason": "Decisión auditada del componente",
+          "allocation": {
+            "credits_micro": "150",
+            "non_credit_micro": "350",
+            "source": "operator",
+            "policy_version": "operator-v1"
+          },
+          "balances": {
+            "refund_obligation": "0"
+          }
+        }
+      ]
+    },
+    {
+      "name": "asignación retira reservas antes de deuda y release no resucita",
+      "steps": [
+        {
+          "op": "grant_included",
+          "key": "included",
+          "lot": "I",
+          "payment_intent": "pi_Plan",
+          "amount_micro": "200",
+          "expires_at": "2027-01-01T00:00:00Z"
+        },
+        {
+          "op": "record_plan_payment",
+          "key": "plan_payment:pi_Plan",
+          "lot": "I",
+          "payment_intent": "pi_Plan",
+          "amount_micro": "1000"
+        },
+        {
+          "op": "reserve",
+          "key": "reserve",
+          "reservation_id": "R",
+          "producer": "inference",
+          "report_id": "report_0001",
+          "amount_micro": "150",
+          "rate_card_version": 7,
+          "cost_currency": "MXN"
+        },
+        {
+          "op": "refund",
+          "key": "refund:re_Plan",
+          "refund": "re_Plan",
+          "payment_intent": "pi_Plan",
+          "amount_micro": "500"
+        },
+        {
+          "op": "refund_allocate",
+          "key": "refund_allocation:re_Plan",
+          "refund": "re_Plan",
+          "actor": {
+            "type": "operator",
+            "id": "user_Alejandro"
+          },
+          "reason": "Decisión auditada del componente",
+          "allocation": {
+            "credits_micro": "150",
+            "non_credit_micro": "350",
+            "source": "operator",
+            "policy_version": "operator-v1"
+          },
+          "remaining": {
+            "I": "0"
+          },
+          "balances": {
+            "refund_obligation": "0",
+            "inference_hold": "50"
+          }
+        },
+        {
+          "op": "reservation_release",
+          "key": "release",
+          "reservation_id": "R",
+          "producer": "inference",
+          "report_id": "report_0001",
+          "no_usage": true,
+          "remaining": {
+            "I": "50"
+          }
+        }
+      ]
+    }
+  ],
+  "allocation": {
+    "op": "refund_allocate",
+    "key": "refund_allocation:re_Plan",
+    "refund": "re_Plan",
+    "actor": {
+      "type": "operator",
+      "id": "user_Alejandro"
+    },
+    "reason": "Decisión auditada del componente",
+    "allocation": {
+      "credits_micro": "150",
+      "non_credit_micro": "350",
+      "source": "operator",
+      "policy_version": "operator-v1"
+    }
+  },
+  "base": [
+    {
+      "op": "grant_included",
+      "key": "included",
+      "lot": "I",
+      "payment_intent": "pi_Plan",
+      "amount_micro": "200",
+      "expires_at": "2027-01-01T00:00:00Z"
+    },
+    {
+      "op": "record_plan_payment",
+      "key": "plan_payment:pi_Plan",
+      "lot": "I",
+      "payment_intent": "pi_Plan",
+      "amount_micro": "1000"
+    }
+  ],
+  "refund": {
+    "op": "refund",
+    "key": "refund:re_Plan",
+    "refund": "re_Plan",
+    "payment_intent": "pi_Plan",
+    "amount_micro": "500"
+  }
+}

@@ -69,6 +69,27 @@
       "req": true,
       "one_use_jti": true,
       "note": "Rev. 12. E1 para GET /internal/v1/entitlements/{organization_id} y GET /internal/v1/entitlements (services.yaml). sub en la lista cerrada; svc:billing no se lee a sí mismo. req liga método, target literal con su query y el SHA-256 del cuerpo vacío."
+    },
+    "ai_provider_person": {
+      "typ": "JWT",
+      "alg": "ES256",
+      "aud": "ai-provider",
+      "iss": "edge-gateway",
+      "max_lifetime_s": 60,
+      "req": true,
+      "one_use_jti": true,
+      "note": "JWT interno del borde para /v1/credits/inference/* hacia AI_PROVIDER con audiencia dedicada ai-provider (O-01), aislado de aud=billing y restringido a scopes credits.*."
+    },
+    "ai_provider_service": {
+      "typ": "danil-service+jwt",
+      "alg": "ES256",
+      "aud": "billing",
+      "iss": "edge-gateway",
+      "subject": "svc:danil-ai",
+      "max_lifetime_s": 60,
+      "req": true,
+      "one_use_jti": true,
+      "note": "E1 emitido por AiProviderServiceTokens (sub=svc:danil-ai, aud=billing) hacia las rutas internas cerradas /internal/v1/* de Treasury declaradas en services.yaml."
     }
   },
   "production_keys": []

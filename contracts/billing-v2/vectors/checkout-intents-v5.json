@@ -7,10 +7,11 @@
     {"body": {"plan_key": "pro", "catalog_version": 3, "intent": "new_organization", "organization_name": "😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀"}, "normalized": {"plan_key": "pro", "catalog_version": 3, "intent": "new_organization", "organization_name": "😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀"}},
     {"body": {"plan_key": "pro", "catalog_version": 3, "intent": "new_organization", "organization_name": "éééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé"}, "normalized": {"plan_key": "pro", "catalog_version": 3, "intent": "new_organization", "organization_name": "éééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé"}},
     {"body": {"plan_key": "pro", "catalog_version": 3, "intent": "new_organization", "organization_name": "  XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX  "}, "normalized": {"plan_key": "pro", "catalog_version": 3, "intent": "new_organization", "organization_name": "XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX"}},
+    {"body": {"plan_key": "pro", "catalog_version": 3, "intent": "new_organization"}, "normalized": {"plan_key": "pro", "catalog_version": 3, "intent": "new_organization", "organization_name": "Nueva organización"}},
     {"body": {"plan_key": "team", "catalog_version": 3, "intent": "upgrade"}, "normalized": {"plan_key": "team", "catalog_version": 3, "intent": "upgrade"}}
   ],
   "invalid": [
-    {"plan_key": "pro", "catalog_version": 3, "intent": "new_organization"},
+    {"plan_key": "pro", "catalog_version": 3, "intent": "new_organization", "organization_name": null},
     {"plan_key": "pro", "catalog_version": 3, "intent": "new_organization", "organization_name": ""},
     {"plan_key": "pro", "catalog_version": 3, "intent": "new_organization", "organization_name": "   "},
     {"plan_key": "pro", "catalog_version": 3, "intent": "new_organization", "organization_name": "XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX"},
