@@ -31,7 +31,12 @@ type Machines = {
   fleet: Fleet;
   /** Las máquinas de la persona y, si está emparejado, el Terminus de la red. */
   hosts: Host[];
-  hostOf: (id: string) => Host | undefined;
+  /**
+   * La máquina `id`. Con `workspace` (la ruta de una tarea), la de la organización de esa tarea: la de la lista si el
+   * workspace es de la organización activa, la fijada con el contexto de su organización si se resolvió bajo demanda,
+   * y ninguna mientras no se sepa (nunca el enlace de otra organización, SEC-3).
+   */
+  hostOf: (id: string, workspace?: string) => Host | undefined;
   /**
    * La pantalla de una tarea fija su máquina mientras está abierta (devuelve con qué soltarla). Si la máquina no está
    * en la flota (es de otra organización de la persona), la resuelve bajo demanda con una lectura de su contexto
@@ -110,7 +115,7 @@ const demoHost: Host = {
 
 export function MachinesProvider({ children, active = true }: { children: ReactNode; active?: boolean }) {
   const account = useAccount();
-  if (ALPHA_DEMO) return <Context.Provider value={{ ready: true, contextReady: true, fleet: "ok", hosts: [demoHost], hostOf: id => id === demoHost.id ? demoHost : undefined, holdTask: () => () => {}, resolving: new Set(), registry: null, access: null, preferred: () => demoHost, rememberMachine: () => {}, pairing: null, pair: async () => { throw demoDenied(); }, reloadComputers: async () => {}, retryLicense: () => {}, attention: {}, activity: [], reasonOf: () => undefined, titleOf: () => undefined, rememberTitles: () => {}, subscribe: () => () => {}, tick: 0 }}>{children}</Context.Provider>;
+  if (ALPHA_DEMO) return <Context.Provider value={{ ready: true, contextReady: true, fleet: "ok", hosts: [demoHost], hostOf: (id) => id === demoHost.id ? demoHost : undefined, holdTask: () => () => {}, resolving: new Set(), registry: null, access: null, preferred: () => demoHost, rememberMachine: () => {}, pairing: null, pair: async () => { throw demoDenied(); }, reloadComputers: async () => {}, retryLicense: () => {}, attention: {}, activity: [], reasonOf: () => undefined, titleOf: () => undefined, rememberTitles: () => {}, subscribe: () => () => {}, tick: 0 }}>{children}</Context.Provider>;
   return <LiveMachinesProvider key={account.session?.user.id ?? "signed-out"} active={active}>{children}</LiveMachinesProvider>;
 }
 
@@ -400,20 +405,41 @@ function LiveMachinesProvider({ children, active }: { children: ReactNode; activ
   }, []);
   const titleOf = useCallback((key: string) => titles.current.get(key), []);
   const reasonOf = useCallback((key: string) => reasons[key], [reasons]);
-  const hostOf = useCallback((id: string) => hosts.find((h) => h.id === id), [hosts]);
+  /** El contexto con que se resolvió la máquina de la tarea (`id`, `workspace`) de otra organización. */
+  const [taskContexts, setTaskContexts] = useState<ReadonlyMap<string, string>>(new Map());
+  const taskKey = (id: string, workspace: string) => `${id}\0${workspace}`;
+  /** El workspace es de la organización activa: está en el directorio `/v1/workspaces` ya leído (o no hay directorio). */
+  // Por el borde, mientras el directorio no llega no se sabe: ni la de la lista ni una lectura (se espera al directorio).
+  const ofActive = useCallback((workspace: string): boolean | null => (registry ? registry.some((row) => row.id === workspace) : plane.taskMachine ? null : true), [registry, plane]);
+  const listedContext = plane.scope ?? undefined;
+  const hostOf = useCallback(
+    (id: string, workspace?: string) => {
+      if (!workspace) return hosts.find((h) => h.id === id && (h.context ?? undefined) === listedContext) ?? hosts.find((h) => h.id === id);
+      const resolved = taskContexts.get(taskKey(id, workspace));
+      if (resolved) return hosts.find((h) => h.id === id && h.context === resolved);
+      if (ofActive(workspace) === true) return hosts.find((h) => h.id === id && (h.context ?? undefined) === listedContext);
+      return undefined;
+    },
+    [hosts, taskContexts, ofActive, listedContext],
+  );
   const hostsRef = useRef(hosts);
   hostsRef.current = hosts;
   const resolving = useRef(new Map<string, Promise<TaskMachine | null>>());
   const [resolvingIds, setResolvingIds] = useState<ReadonlySet<string>>(new Set());
   const holdTask = useCallback(
     (id: string, workspace: string) => {
-      const listed = hostsRef.current.find((h) => h.id === id);
-      if (listed?.hold) return listed.hold();
+      // La tarea es de la organización activa: su máquina de la lista se fija mientras está abierta.
+      const active = workspace ? ofActive(workspace) : true;
+      if (active === null) return () => {};
+      if (active) {
+        const listed = hostsRef.current.find((h) => h.id === id && (h.context ?? undefined) === listedContext);
+        return listed?.hold?.() ?? (() => {});
+      }
       const fleetNow = machinesFleet;
-      if (listed || !fleetNow || !plane.taskMachine || !workspace) return () => {};
+      if (!fleetNow || !plane.taskMachine) return () => {};
       let held: { machine: string; context: string } | null = null;
       let gone = false;
-      const key = `${id}\0${workspace}`;
+      const key = taskKey(id, workspace);
       // Una sola lectura por máquina y workspace aunque la pantalla se monte dos veces; cada quien fija la suya.
       let run = resolving.current.get(key);
       if (!run) {
@@ -429,16 +455,22 @@ function LiveMachinesProvider({ children, active }: { children: ReactNode; activ
         if (!found || gone) return;
         fleetNow.pin(found.computer, found.context, found.org);
         held = { machine: id, context: found.context };
+        setTaskContexts((old) => new Map([...old, [key, found.context]]));
         setPinned((n) => n + 1);
       });
       return () => {
         gone = true;
         if (!held) return;
         fleetNow.unpin(held.machine, held.context);
+        setTaskContexts((old) => {
+          const next = new Map(old);
+          next.delete(key);
+          return next;
+        });
         setPinned((n) => n + 1);
       };
     },
-    [machinesFleet, plane],
+    [machinesFleet, plane, ofActive, listedContext],
   );
 
   const retryLicense = useCallback(() => {

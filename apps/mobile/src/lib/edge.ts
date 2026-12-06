@@ -30,7 +30,7 @@ import {
 } from "../../../../packages/platform-client/src/machines.ts";
 import type { WorkspaceAgentsSend } from "../../../../packages/platform-client/src/workspace-agents.ts";
 import { type EdgeSessionSet, sessionSetOf } from "./edge-sessions.ts";
-import { resolveTaskMachine, type TaskMachine, workspaceOwners } from "./task-machine.ts";
+import { type CatalogOwner, resolveTaskMachine, type TaskMachine, workspaceOwners } from "./task-machine.ts";
 import { uploadWorkspaceOf, type UploadSend } from "../../../../packages/platform-client/src/uploads.ts";
 import {
   type CreateWorkspaceProjectInput,
@@ -114,10 +114,9 @@ export function edgeControlPlane(deployment: EdgeDeployment, options: EdgeOption
     }
     return client;
   };
-  let lastSet: EdgeSessionSet | null = null;
   /** Quien quiere saber los contextos de cada conjunto recién leído (la flota suelta las fijaciones que ya no están). */
   const sessionListeners = new Set<(contexts: string[]) => void>();
-  let owners: Promise<Map<string, string> | null> | null = null;
+  let owners: Promise<Map<string, CatalogOwner> | null> | null = null;
   const relayOrigin = (options.relayOrigins ?? DEFAULT_RELAY_ORIGINS)[0];
 
   const organizations: OrganizationSource = {
@@ -142,7 +141,6 @@ export function edgeControlPlane(deployment: EdgeDeployment, options: EdgeOption
     async sessions(): Promise<EdgeSessionSet | null> {
       try {
         const set = sessionSetOf(await (await transport.call("identity/sessions")).json());
-        lastSet = set;
         for (const listener of [...sessionListeners]) listener(set.contexts.map((context) => context.id));
         return set;
       } catch {
@@ -185,27 +183,36 @@ export function edgeControlPlane(deployment: EdgeDeployment, options: EdgeOption
       closeTunnel: (id: string, tunnelId: string) => machines.closeTunnel(id, tunnelId),
       tunnelTicket: (id: string, tunnelId: string) => machines.tunnelTicket(id, tunnelId),
     },
-    /**
-     * La máquina de una tarea de otra organización de la persona (`task-machine.ts`): el catálogo de la persona (una
-     * vez por carga), el conjunto ya leído y una lectura de `/v1/machines` con el contexto de esa organización. Nunca
-     * cambia `default_context`.
-     */
     /** Avisa los contextos de cada conjunto de sesiones leído (no pide nada por sí mismo). */
     onSessionContexts(listener: (contexts: string[]) => void): () => void {
       sessionListeners.add(listener);
       return () => sessionListeners.delete(listener);
     },
+    /**
+     * La máquina de una tarea de otra organización de la persona (`task-machine.ts`): el catálogo de la persona (una
+     * vez por carga) con el contexto de esa organización (alta perezosa si falta) y una lectura de `/v1/machines` con
+     * él. Nunca cambia `default_context`.
+     */
     async taskMachine(machine: string, workspace: string): Promise<TaskMachine | null> {
-      owners ??= transport.call("identity/sessions/catalog").then(async (response) => workspaceOwners(await response.json())).catch(() => {
-        owners = null;
-        return null;
-      });
+      const read = () => transport.call("identity/sessions/catalog").then(async (response) => workspaceOwners(await response.json()));
       return resolveTaskMachine({
-        sessions: async () => lastSet ?? (await this.sessions()),
-        owners: () => owners ?? Promise.resolve(null),
+        owners: (fresh) => {
+          if (fresh || !owners) owners = read().catch(() => { owners = null; return null; });
+          return owners;
+        },
+        // Solo esa organización, sin tocar las demás ni `default_context`; un rechazo (SSO, MFA, suspendida) falla cerrado.
+        admit: async (org, session) => {
+          await raw.mutation("identity/contexts", {
+            method: "POST",
+            headers: { "Content-Type": "application/json", "Idempotency-Key": crypto.randomUUID() },
+            body: JSON.stringify({ organization: org, ...(session ? { session_id: session } : {}) }),
+          });
+          return true;
+        },
         machinesIn: async (context, org) => {
           orgOfContext.set(context, org);
           const answer = await machinesIn(context).list();
+          // Solo las máquinas de esa organización: una fila de otra nunca se fija con este contexto.
           if (answer.kind === "ok") return { kind: "ok", value: answer.value.filter((m) => (m.organization_id ?? org) === org).map((m) => machineToComputer(m)) };
           if (answer.kind === "unavailable") return { kind: "error", status: answer.status };
           return answer;

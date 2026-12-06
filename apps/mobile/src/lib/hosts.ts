@@ -21,7 +21,7 @@ import {
 import {
   type Admission,
 } from "../../../../packages/platform-client/src/machines-config.ts";
-import { Fleet, relayLink, type FleetEvent, type Slice, type StorageLike, type WakeResult, classOf, isFleetError, isRead } from "@terminus/fleet";
+import { Fleet, memberKey, relayLink, type FleetEvent, type Slice, type StorageLike, type WakeResult, classOf, isFleetError, isRead } from "@terminus/fleet";
 import { type AppCommand, type AppFeature, COMMAND_NOT_HERE, COMMAND_UNSUPPORTED, CommandSupport, type EngineError, type EngineEvent, type Support, isAppCommand, isScopeRefusal } from "@terminus/protocol";
 
 export class HostError extends Error {
@@ -217,9 +217,11 @@ function sliceError(slice: Slice, label: string): HostError {
  * copia no se pregunta. Abrir no enciende nada; solo una acción.
  */
 export function accountFleet(config: AccountFleetConfig, factory?: SocketFactory): AccountFleet {
-  let rows = new Map<string, Computer>();
-  /** El contexto con que la flota habla a cada máquina: el de la lista, o el de la tarea que la fijó (`pin`). */
-  const where = new Map<string, string | undefined>();
+  /**
+   * Todo va por (máquina, contexto) —el contexto es la organización—: la misma máquina en dos organizaciones son dos
+   * miembros, dos tickets y dos enlaces, y un `Host` nunca habla con el enlace de otra organización (SEC-3).
+   */
+  let rows = new Map<string, { computer: Computer; context?: string }>();
   let listedContext: string | undefined;
   const hosts = new Map<string, Host>();
   const changes = new Map<string, Set<() => void>>();
@@ -229,11 +231,8 @@ export function accountFleet(config: AccountFleetConfig, factory?: SocketFactory
   /** Suelta la máquina de otra organización y cierra su enlace al momento (falla cerrado). */
   const revoke = (machine: string, context: string) => {
     fleet.closeMember(machine, context);
-    if (where.get(machine) === context) {
-      where.delete(machine);
-      rows.delete(machine);
-      hosts.delete(machine);
-    }
+    rows.delete(memberKey(machine, context));
+    hosts.delete(memberKey(machine, context));
     config.onRevoked?.(machine);
   };
   const membershipLost = (error: unknown) => {
@@ -256,10 +255,10 @@ export function accountFleet(config: AccountFleetConfig, factory?: SocketFactory
         ? new RelaySession({ ...common, getAdmission: () => admission(info.id) }, factory)
         : new RelaySession({ ...common, getToken: config.getToken }, factory);
       // Hasta que el relay diga su estado, vale el de la fila de la lista de máquinas.
-      const state = (): MachineState => (relay.state() === "unknown" ? ((rows.get(info.id)?.state as MachineState | undefined) ?? "unknown") : relay.state());
+      const state = (): MachineState => (relay.state() === "unknown" ? ((rows.get(memberKey(info.id, info.context))?.computer.state as MachineState | undefined) ?? "unknown") : relay.state());
       const link = relayLink(relay, state);
       // Un cambio de enlace (socket abierto o cerrado) también repinta.
-      relay.onLink(() => changed(info.id));
+      relay.onLink(() => changed(info.id, info.context));
       if (!admit) return link;
       // Si el canal espejo offline ya está abierto, la intención viaja directo a la cola durable del relay;
       // si no está abierto (p. ej. relay anterior), despierta por el plano de control antes de llamar.
@@ -271,24 +270,29 @@ export function accountFleet(config: AccountFleetConfig, factory?: SocketFactory
     wake: config.wake,
     // El borde solo persiste lecturas cuando el almacenamiento está acotado por cuenta (`storageScope`).
     storage: config.admit && !config.storageScope ? null : (config.storage ?? null),
-    onChange: (machine) => changed(machine),
+    onChange: (machine, context) => changed(machine, context),
     // La cola de aplazadas cambió (aquí o en otro dispositivo): la lista se relee.
-    onDeferred: (machine) => changed(machine),
-    onEvents: (machine, events: FleetEvent[], gap) => {
-      for (const listener of feeds.get(machine) ?? []) listener(events as EngineEvent[], gap);
+    onDeferred: (machine, _frame, context) => changed(machine, context),
+    // Los eventos de un enlace van solo a los `Host` de su organización.
+    onEvents: (machine, events: FleetEvent[], gap, _page, context) => {
+      for (const listener of feeds.get(memberKey(machine, context)) ?? []) listener(events as EngineEvent[], gap);
     },
   });
   fleet.subscribeEvents();
   const lastPower = new Map<string, Power>();
-  const changed = (machine: string) => {
+  const changed = (machine: string, context?: string) => {
+    const key = memberKey(machine, context);
     // Al volver a encenderse puede traer otro motor: lo que se supo de sus comandos se vuelve a saber al llamar.
-    const now = fleet.power(machine, where.get(machine));
-    const before = lastPower.get(machine);
-    lastPower.set(machine, now);
+    const now = fleet.power(machine, context);
+    const before = lastPower.get(key);
+    lastPower.set(key, now);
     if (now === "on" && before !== undefined && before !== "on") support.forget(machine);
-    for (const listener of changes.get(machine) ?? []) listener();
+    for (const listener of changes.get(key) ?? []) listener();
   };
-  const support = new CommandSupport(changed);
+  // Lo que sabe del motor es de la máquina física: avisa a los `Host` de todas sus organizaciones.
+  const support = new CommandSupport((machine: string) => {
+    for (const { computer, context } of rows.values()) if (computer.computer_id === machine) changed(machine, context);
+  });
   const listen = <T,>(book: Map<string, Set<T>>, machine: string, listener: T) => {
     const set = book.get(machine) ?? new Set<T>();
     set.add(listener);
@@ -296,9 +300,9 @@ export function accountFleet(config: AccountFleetConfig, factory?: SocketFactory
     return () => void set.delete(listener);
   };
 
-  function hostOf(computer: Computer): Host {
+  function hostOf(computer: Computer, context: string | undefined): Host {
     const id = computer.computer_id;
-    const context = where.get(id);
+    const key = memberKey(id, context);
     const label = () => fleet.name(id, context);
     const power = (): Power => fleet.power(id, context);
     const canAct = (): ReturnType<Host["canAct"]> => {
@@ -331,8 +335,8 @@ export function accountFleet(config: AccountFleetConfig, factory?: SocketFactory
       available: (feature) => support.feature(id, feature),
       power,
       canAct,
-      onChange: (listener) => listen(changes, id, listener),
-      onEvents: (listener) => listen(feeds, id, listener),
+      onChange: (listener) => listen(changes, key, listener),
+      onEvents: (listener) => listen(feeds, key, listener),
       async call<T>(command: AppCommand, workspace: string | null, args: object = {}) {
         allowed(command);
         const envelope = { machine: id, ...(context ? { context } : {}), workspace, command, args: args as Record<string, unknown> };
@@ -376,61 +380,56 @@ export function accountFleet(config: AccountFleetConfig, factory?: SocketFactory
     return host;
   }
 
-  const observe = (computers: readonly Computer[]) => {
+  /** Estados de `/v1/machines` de la lista de `listedContext`, sin recrear ni desuscribir hosts existentes. */
+  const observe = (computers: readonly Computer[], context: string | undefined = listedContext) => {
     for (const c of computers) {
-      if (rows.has(c.computer_id)) rows.set(c.computer_id, c);
-      fleet.observe(c.computer_id, (c.state as MachineState | undefined) ?? "unknown", where.get(c.computer_id));
+      const key = memberKey(c.computer_id, context);
+      const row = rows.get(key);
+      if (row) rows.set(key, { ...row, computer: c });
+      fleet.observe(c.computer_id, (c.state as MachineState | undefined) ?? "unknown", context);
     }
   };
   const infoOf = (c: Computer, context: string | undefined) => ({ id: c.computer_id, name: c.name?.trim() || c.computer_id, wakes: wakes(c), outdated: c.state === "outdated", linked: linkedWorkspaces(c), features: serviceFeatures(c), ...(context ? { context } : {}) });
-  /** Un `Host` por máquina y contexto: si la máquina cambió de contexto, el anterior ya no sirve. */
-  const hostFor = (c: Computer) => {
-    const known = hosts.get(c.computer_id);
-    if (known && known.context === where.get(c.computer_id)) return known;
-    const made = hostOf(c);
-    hosts.set(c.computer_id, made);
+  /** Un `Host` por máquina y contexto. */
+  const hostFor = (c: Computer, context: string | undefined) => {
+    const key = memberKey(c.computer_id, context);
+    const known = hosts.get(key);
+    if (known) return known;
+    const made = hostOf(c, context);
+    hosts.set(key, made);
     return made;
   };
   /**
-   * Las que no trae la lista de `context` pero una tarea abierta o un envío pendiente fija con otro contexto: se
-   * conservan. Las de este mismo contexto que su lista ya no trae se van (su contexto contestó sin ellas).
+   * Las de otro contexto que una tarea abierta o un envío pendiente fija: la lista de `context` no las quita. Las de
+   * este mismo contexto que su lista ya no trae se van (su contexto contestó sin ellas).
    */
-  const stillPinned = (context: string | undefined, listed: readonly Computer[]) => [...rows.values()].filter((c) => {
-    const at = where.get(c.computer_id);
-    return !listed.some((o) => o.computer_id === c.computer_id) && at !== context && fleet.pinned(c.computer_id, at) && fleet.has(c.computer_id, at);
-  });
+  const stillPinned = (context: string | undefined) => [...rows.values()].filter((row) => (row.context ?? "") !== (context ?? "") && fleet.pinned(row.computer.computer_id, row.context) && fleet.has(row.computer.computer_id, row.context));
 
   return {
     set(computers, context) {
       const ordered = orderComputers(computers);
       listedContext = context;
-      const kept = stillPinned(context, ordered);
-      rows = new Map([...kept, ...ordered].map((c) => [c.computer_id, c]));
-      for (const c of ordered) where.set(c.computer_id, context);
-      fleet.setMachines(
-        [...ordered.map((c) => infoOf(c, context)), ...kept.map((c) => infoOf(c, where.get(c.computer_id)))],
-        { answered: [context ?? ""] },
-      );
-      observe(ordered);
-      for (const id of [...hosts.keys()]) if (!rows.has(id)) { hosts.delete(id); where.delete(id); }
-      return [...ordered, ...kept].map(hostFor);
+      const kept = stillPinned(context);
+      const listed = ordered.map((computer) => ({ computer, ...(context ? { context } : {}) }));
+      rows = new Map([...kept, ...listed].map((row) => [memberKey(row.computer.computer_id, row.context), row]));
+      fleet.setMachines([...rows.values()].map((row) => infoOf(row.computer, row.context)), { answered: [context ?? ""] });
+      observe(ordered, context);
+      for (const key of [...hosts.keys()]) if (!rows.has(key)) hosts.delete(key);
+      return [...listed, ...kept].map((row) => hostFor(row.computer, row.context));
     },
     pin(computer, context, org) {
-      const id = computer.computer_id;
-      if (!rows.has(id) || where.get(id) !== context) {
-        where.set(id, context);
-        rows.set(id, computer);
-      }
-      fleet.pin({ machine: id, context, org }, infoOf(computer, context));
-      fleet.observe(id, (computer.state as MachineState | undefined) ?? "unknown", context);
-      return hostFor(computer);
+      const key = memberKey(computer.computer_id, context);
+      rows.set(key, { computer, context });
+      fleet.pin({ machine: computer.computer_id, context, org }, infoOf(computer, context));
+      fleet.observe(computer.computer_id, (computer.state as MachineState | undefined) ?? "unknown", context);
+      return hostFor(computer, context);
     },
     unpin: (machine, context) => fleet.unpin({ machine, context }),
     prune(contexts) {
       const valid = new Set(contexts);
       for (const target of fleet.pinnedTargets()) if (target.context && !valid.has(target.context) && foreign(target.machine, target.context)) revoke(target.machine, target.context);
     },
-    observe,
+    observe: (computers) => observe(computers),
     flush: () => fleet.flush(),
     license: () => fleet.license(listedContext),
     retry: () => fleet.retry(),

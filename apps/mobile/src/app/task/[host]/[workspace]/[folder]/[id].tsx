@@ -104,10 +104,10 @@ export default function TaskScreen() {
   const { ready: machinesReady, contextReady, fleet, attention, hosts, hostOf, holdTask, resolving, subscribe, titleOf, registry } = useMachines();
   const { getToken, plane } = useAccount();
   const accountBackground = registry?.find((w) => w.id === workspace)?.background_url ?? null;
-  const host = hostOf(params.host);
+  // La máquina de la organización de esta tarea, nunca el enlace de otra (SEC-3).
+  const host = hostOf(params.host, workspace);
   // La tarea abierta fija su máquina; si es de otra organización de la persona, la resuelve por la tarea (no por la activa).
-  const hasHost = Boolean(host);
-  useEffect(() => holdTask(params.host, workspace), [holdTask, params.host, workspace, hasHost]);
+  useEffect(() => holdTask(params.host, workspace), [holdTask, params.host, workspace]);
   // Con el disco lleno, el turno dice por qué no avanza en lugar del indicador.
   const storage = useStorageAlerts();
   const storageAlert = host ? storage[host.id] : undefined;

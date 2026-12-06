@@ -33,7 +33,7 @@ export default function Profile() {
   const { hostOf } = useMachines();
   const { current } = useWorkspaces();
   const choice = useThemeChoice();
-  const first = current ? [...current.members.keys()].map(hostOf).find((host): host is Host => !!host) ?? null : null;
+  const first = current ? [...current.members.keys()].map((id) => hostOf(id)).find((host): host is Host => !!host) ?? null : null;
   const workspace = first && current ? current.members.get(first.id) ?? null : null;
   const reachable = first?.power() === "on";
   const [awake, setAwake] = useState<KeepAwakeStatus | null>(null);

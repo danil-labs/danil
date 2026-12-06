@@ -86,8 +86,7 @@ test("con la organización B activa, la tarea en la VM de staff de A no queda si
   // Fallo: se resuelve por la tarea (workspace → organización → su contexto → una lectura) y se fija.
   const reads: string[] = [];
   const found = await resolveTaskMachine({
-    sessions: async () => SESSIONS,
-    owners: async () => new Map([["w_a", "org_a"]]),
+    owners: async () => new Map([["w_a", { org: "org_a", context: "ctx_a", session: "s" }]]),
     machinesIn: async (ctx) => { reads.push(ctx); return { kind: "ok", value: LISTED[ctx] }; },
   }, STAFF.computer_id, "w_a");
   assert.deepEqual(reads, ["ctx_a"], "una sola lectura de máquinas, con el contexto de la organización de la tarea");
@@ -167,22 +166,32 @@ test("falla cerrado: su contexto sale del conjunto de sesiones; la relectura de 
 });
 
 test("falla cerrado: 401/403 de la lectura de su contexto, o la lista sin ella, no resuelve nada", async () => {
-  const base = { sessions: async () => SESSIONS, owners: async () => new Map([["w_a", "org_a"]]) };
+  const base = { owners: async () => new Map([["w_a", { org: "org_a", context: "ctx_a", session: "s" }]]) };
   for (const answer of [{ kind: "unauthorized" }, { kind: "error", status: 403 }, { kind: "ok", value: [] }]) {
     assert.equal(await resolveTaskMachine({ ...base, machinesIn: async () => answer as never }, STAFF.computer_id, "w_a"), null);
   }
-  const left = sessionSetOf({ default_context: "ctx_b", items: [{ contexts: [{ context_id: "ctx_b", org: "org_b" }] }] });
-  assert.equal(await resolveTaskMachine({ ...base, sessions: async () => left, machinesIn: async () => { throw new Error("no debe leer"); } }, STAFF.computer_id, "w_a"), null, "sin membresía no se lee nada");
+  const noRead = async () => { throw new Error("no debe leer"); };
+  assert.equal(await resolveTaskMachine({ owners: async () => new Map(), machinesIn: noRead }, STAFF.computer_id, "w_a"), null, "sin la organización en el catálogo no se lee nada");
+  // Sin contexto: se admite solo esa organización; identity la rechaza (SSO, MFA, suspendida) → nada.
+  const admitted: string[] = [];
+  const pending = { owners: async () => new Map([["w_a", { org: "org_a", context: null, session: "s" }]]), machinesIn: noRead };
+  assert.equal(await resolveTaskMachine({ ...pending, admit: async (org) => { admitted.push(org); throw Object.assign(new Error("organization_auth_required"), { status: 409 }); } }, STAFF.computer_id, "w_a"), null);
+  assert.deepEqual(admitted, ["org_a"]);
 });
 
-test("abrir una tarea de otra organización por el borde: una lectura de máquinas con su contexto y nunca organizations/select", async () => {
+test("abrir una tarea de otra organización por el borde: alta perezosa de su contexto, una lectura de máquinas con él y nunca organizations/select", async () => {
   const calls: { method: string; path: string; context: string | null }[] = [];
   const request: typeof fetch = async (input, init) => {
     const req = new Request(input, init);
     const path = new URL(req.url).pathname;
     calls.push({ method: req.method, path, context: req.headers.get("x-danil-session") });
     if (path === "/v1/identity/sessions") return Response.json({ default_context: "ctx_b", items: [{ contexts: [{ context_id: "ctx_a", org: "org_a" }, { context_id: "ctx_b", org: "org_b" }] }] });
-    if (path === "/v1/identity/sessions/catalog") return Response.json({ items: [{ contexts: [{ context_id: "ctx_a", org: "org_a", workspaces: [{ engine_workspace_id: "w_a" }] }] }] });
+    if (path === "/v1/identity/sessions/catalog") {
+      const admittedA = calls.some((c) => c.path === "/v1/identity/contexts");
+      return Response.json({ items: [{ session_id: "s1", contexts: [{ context_id: admittedA ? "ctx_a" : null, admission_required: !admittedA, org: "org_a", workspaces: [{ engine_workspace_id: "w_a" }] }, { context_id: "ctx_b", org: "org_b", workspaces: [] }] }] });
+    }
+    if (path === "/v1/identity/csrf") return Response.json({ csrf_token: "c" });
+    if (path === "/v1/identity/contexts" && req.method === "POST") return Response.json({ context_id: "ctx_a" }, { status: 201 });
     if (path === "/v1/machines") {
       const ctx = req.headers.get("x-danil-session") ?? "";
       const org = ctx === "ctx_a" ? "org_a" : "org_b";
@@ -200,6 +209,44 @@ test("abrir una tarea de otra organización por el borde: una lectura de máquin
   assert.equal(machineReads.length, 1, "una sola lectura de máquinas");
   assert.equal(machineReads[0].context, "ctx_a", "con el contexto de la organización de la tarea");
   assert.equal(calls.filter((c) => c.path.includes("organizations/select")).length, 0, "nunca POST /v1/identity/organizations/select");
-  assert.equal(calls.filter((c) => c.method !== "GET").length, 0, "abrir no escribe nada (ni default_context)");
+  assert.deepEqual(calls.filter((c) => c.method !== "GET").map((c) => c.path), ["/v1/identity/contexts"], "solo el alta perezosa del contexto de esa organización; nada cambia default_context");
   assert.equal(expired, 0);
+});
+
+test("SEC-3 (a): la misma máquina en dos organizaciones son dos miembros, dos tickets y dos enlaces; la tarea de A nunca usa el de B", async (t) => {
+  FakeSocket.all = [];
+  const tickets: string[] = [];
+  const machines = accountFleet(
+    { endpoint: "wss://connect.example", admit: async (id, context) => { tickets.push(`${context}/${id}`); return { url: `wss://connect.example/v1/machines/${id}/session?ctx=${context}`, ticket: `t-${context}`, protocol: "danil.machine-session.v1" }; } },
+    (url, protocols) => new FakeSocket(url, protocols),
+  );
+  t.after(() => machines.close());
+  const SHARED = { ...STAFF, computer_id: "mch_shared", state: "online" } as Computer;
+  const [inB] = machines.set([SHARED], "ctx_b");
+  const inA = machines.pin(SHARED, "ctx_a", "org_a");
+  await sleep(5);
+  assert.notEqual(inA, inB, "dos Host");
+  assert.equal(inA.context, "ctx_a");
+  assert.equal(inB.context, "ctx_b");
+  assert.deepEqual(tickets.sort(), ["ctx_a/mch_shared", "ctx_b/mch_shared"], "un ticket por organización");
+  const sockets = FakeSocket.all.filter((s) => s.url.includes("mch_shared"));
+  assert.equal(sockets.length, 2, "dos enlaces");
+  for (const socket of sockets) socket.open("online");
+  await sleep(5);
+  await sendToTask(inA, "w_a", "", "s1", DRAFT);
+  const sentOn = sockets.filter((s) => s.sent.some((m) => m.type === "call" && m.command === "send_message"));
+  assert.deepEqual(sentOn.map((s) => s.protocols[1]), ["ticket.t-ctx_a"], "el envío de la tarea de A sale solo por el enlace con ticket de A");
+  // Releer B no toca el miembro de A, y soltar A no toca el de B.
+  machines.set([SHARED], "ctx_b");
+  machines.unpin("mch_shared", "ctx_a");
+  assert.ok(machines.set([SHARED], "ctx_b").some((h) => h.id === "mch_shared" && h.context === "ctx_b"));
+});
+
+test("SEC-3 (c): pedir la máquina de una tarea que no es de la organización de esa tarea falla cerrado (sin fijar ni ticket)", async () => {
+  // El workspace es de B; la máquina (de A) no está en la lista de B: nada se fija y no hay ticket.
+  const found = await resolveTaskMachine({
+    owners: async () => new Map([["w_b", { org: "org_b", context: "ctx_b", session: "s" }]]),
+    machinesIn: async (ctx) => ({ kind: "ok", value: LISTED[ctx] }),
+  }, STAFF.computer_id, "w_b");
+  assert.equal(found, null);
 });

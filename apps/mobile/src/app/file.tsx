@@ -39,7 +39,7 @@ export default function FileScreen() {
   const insets = useSafeAreaInsets();
   const params = useLocalSearchParams<{ host: string; workspace: string; folder: string; id: string; path: string; tree?: string; from?: string }>();
   const { hostOf } = useMachines();
-  const host = hostOf(params.host);
+  const host = hostOf(params.host, params.workspace);
   const where = useWhere(host, params);
   const path = where?.path ?? params.path ?? "";
   const tree = where?.tree ?? null;
