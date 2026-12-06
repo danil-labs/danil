@@ -1,4 +1,4 @@
-import { createRoot, createSignal, Show } from 'solid-js';
+import { createEffect, createRoot, createSignal, getOwner, on, runWithOwner, Show } from 'solid-js';
 import { render } from 'solid-js/web';
 import { webCredentialSource } from '../../../platform-client/src/credentials';
 import { clearCsrfCache } from '../../../platform-client/src/csrf-cache';
@@ -39,7 +39,7 @@ import { organizationMachine, windowBilling } from '../../../session/src/window-
 import { invalidateWorkspaceLogo } from '../shell/logo-src';
 import { sessionRailState } from '../shell/session-groups';
 import { queryClient } from '../app/query-client';
-import { invalidateAfterWrite } from '../../../platform-client/src/queries';
+import { invalidateAfterWrite, QueryObserver } from '../../../platform-client/src/queries';
 
 declare const __DANIL_WEB_RELAY_ORIGINS__: string[];
 const FIRST_RETRY_MS = 1000;
@@ -60,6 +60,7 @@ const FIRST_MOUNT_TRANSIENT = [403, 404, 503];
  */
 export function startWindow(options: WebSessionDeployment, root: HTMLElement) {
   return createRoot(dispose => {
+    const owner = getOwner();
     aplicarLengua();
     seguirElTema();
     restablecerEscala();
@@ -88,7 +89,6 @@ export function startWindow(options: WebSessionDeployment, root: HTMLElement) {
     /** Con la pestaña oculta no se sondea: la vuelta pendiente sale al volver a verla. */
     let waitingForVisible = false;
     let lastPoll = 0;
-    let lastCapsAt = 0;
     /** El catálogo del riel pedido en `load`: la primera vuelta tras montar lo reutiliza en vez de pedirlo otra vez. */
     let bootRail: Promise<void> | null = null;
     const home = new URL(import.meta.env.BASE_URL, window.location.origin).href;
@@ -126,6 +126,9 @@ export function startWindow(options: WebSessionDeployment, root: HTMLElement) {
       if (mutatesSessionReads(path)) sessions.invalidate();
     });
     const plain = { call: guarded(raw.call), mutation: guarded(invalidating(raw.mutation)) };
+    /** Las capacidades del borde en la caché de la app: el arranque y el sondeo las leen por la misma llave. */
+    const capsQuery = { queryKey: ['capabilities'] as const, queryFn: () => readCapabilities(plain), staleTime: CAPS_REFRESH_MS };
+    const readCaps = () => queryClient.fetchQuery(capsQuery);
     const transport = active.scoped(plain);
     function gate() {
       unsubscribePicker?.();
@@ -186,16 +189,50 @@ export function startWindow(options: WebSessionDeployment, root: HTMLElement) {
       lastPoll = Date.now();
       let ready = false;
       try {
-        // Las capacidades ya leídas no se piden en cada vuelta: solo sin ninguna o cada `CAPS_REFRESH_MS`.
-        if (caps() === null || Date.now() - lastCapsAt >= CAPS_REFRESH_MS) {
-          setCaps(await readCapabilities(plain));
-          lastCapsAt = Date.now();
-        }
+        // Las capacidades salen de la caché de la app (`CAPS_REFRESH_MS`); el sondeo las relee.
+        if (caps() === null) setCaps(await readCaps());
         const railRead = bootRail ?? rail.refresh();
         bootRail = null;
         if (!gone()) [ready] = await Promise.all([windowApp?.refresh() ?? false, railRead]);
       } catch (cause) { wait = retryWait(cause, wait); }
-      finally { later(ready ? POLL_MS : wait); }
+      finally {
+        // Asentada la ventana, el sondeo es de las consultas (`startPolling`); hasta entonces, reintentos con espera.
+        if (ready) startPolling();
+        else later(wait);
+      }
+    }
+    /**
+     * El sondeo de la ventana (cada `POLL_MS`): el conjunto de sesiones, el catálogo del riel, las máquinas de la
+     * organización que se está viendo y, cada `CAPS_REFRESH_MS`, las capacidades. Cada uno es un `refetchInterval` sobre
+     * su consulta, con la misma llave y lectura que usa la ventana, y se pausa con la pestaña oculta
+     * (`refetchIntervalInBackground: false`). Una respuesta igual a la anterior (misma referencia por el reparto
+     * estructural de la caché) no dispara nada; solo un cambio relee lo que depende de él.
+     */
+    let stopPolling: (() => void) | null = null;
+    function startPolling() {
+      if (stopPolling || gone()) return;
+      const stops: (() => void)[] = [];
+      const observe = <T,>(options: { queryKey: readonly unknown[]; queryFn: () => Promise<T>; staleTime: number }, every: number, changed: (data: T) => void) => {
+        const observer = new QueryObserver(queryClient, { ...options, refetchInterval: every, refetchIntervalInBackground: false, refetchOnMount: false });
+        let seen = observer.getCurrentResult().data;
+        stops.push(observer.subscribe((result) => {
+          if (result.data === undefined || result.data === seen) return;
+          seen = result.data;
+          changed(result.data);
+        }));
+        return observer;
+      };
+      observe(sessions.pollable.sessions, POLL_MS, () => { void sessions.handle('danil_session_status').then(() => windowApp?.refresh()).catch(() => {}); });
+      observe(sessions.pollable.catalog, POLL_MS, () => { void rail.refresh(); });
+      observe(capsQuery, CAPS_REFRESH_MS, setCaps);
+      const viewed = () => active.current()?.context ?? null;
+      const first = viewed();
+      if (first) {
+        const listing = observe(machines(first).pollable, POLL_MS, () => { void windowApp?.refresh(); });
+        // Abrir otra organización mueve el sondeo de máquinas a la suya.
+        runWithOwner(owner, () => createEffect(on(viewed, (context) => { if (context) listing.setOptions({ ...machines(context).pollable, refetchInterval: POLL_MS, refetchIntervalInBackground: false, refetchOnMount: false }); }, { defer: true })));
+      }
+      stopPolling = () => { for (const stop of stops.splice(0)) stop(); };
     }
     const exit = sessionExit({
       closed: () => stopped || signedOut(), cancel: () => clearTimeout(timer), logout: async () => { await signOutPlatform().catch(() => {}); await api.logout(); }, signedOut: () => { forgetMachineNames(); writeLastLoginOrg(null); expired(); },
@@ -223,7 +260,7 @@ export function startWindow(options: WebSessionDeployment, root: HTMLElement) {
         // riel sale en cuanto llega el estado. Antes de confirmarla no sale nada más (una cookie muerta no paga el
         // catálogo). Ni el catálogo ni `me` bloquean el montaje: `me` llena nombre y correo después (`mount`).
         const statusP = sessions.handle('danil_session_status') as Promise<WebSessionStatus>;
-        const capsP = readCapabilities(plain).then((read) => { lastCapsAt = Date.now(); return read; }).catch(() => caps());
+        const capsP = readCaps().catch(() => caps());
         // La app se evalúa mientras la red contesta; evaluarla no monta nada (`mountApp` lo hace `mountWindow`).
         // Su fallo de trozo lo atiende `mountWindow`, que la vuelve a pedir.
         void import('../app/main').catch(() => {});
@@ -339,7 +376,7 @@ export function startWindow(options: WebSessionDeployment, root: HTMLElement) {
       void refresh();
     }
     const expiredGroup = () => sessionRailState()?.groups()?.find(g => g.empty_reason === 'session_expired') ?? null;
-    function stopServices() { unsubscribePicker?.(); unsubscribePicker = undefined; clearTimeout(timer); waitingForVisible = false; document.removeEventListener('visibilitychange', onVisibility); lifetime.abort(); }
+    function stopServices() { stopPolling?.(); stopPolling = null; unsubscribePicker?.(); unsubscribePicker = undefined; clearTimeout(timer); waitingForVisible = false; document.removeEventListener('visibilitychange', onVisibility); lifetime.abort(); }
     const close = () => { window.removeEventListener('pagehide', onPageHide); stopped = true; stopServices(); setEdgeContext(null); windowApp?.close(); disposeGate?.(); dispose(); };
     // Al bfcache (`persisted`) la página vuelve tal cual: `window.tsx` solo suelta y reabre sus sockets.
     const onPageHide = (event: PageTransitionEvent) => { if (!event.persisted) close(); };

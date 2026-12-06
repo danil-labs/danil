@@ -10,12 +10,14 @@
  */
 import type { Machine, machinesClient } from "../../../../platform-client/src/machines.ts";
 import type { MachinesAnswer } from "../../../../platform-client/src/machines-config.ts";
-import { createDanilQueryClient, fetchKept, type QueryClient, queryKeys, STALE_MS } from "../../../../platform-client/src/queries.ts";
+import { createDanilQueryClient, fetchKept, keptQueryFn, type QueryClient, queryKeys, STALE_MS } from "../../../../platform-client/src/queries.ts";
 
 type Client = ReturnType<typeof machinesClient>;
 export type MachinesQuery = Omit<Client, "list"> & {
   list(signal?: AbortSignal, options?: { fresh?: boolean }): Promise<MachinesAnswer<Machine[]>>;
   invalidate(): void;
+  /** La misma llave y lectura para quien la observa (el sondeo de la ventana, `refetchInterval`). */
+  pollable: { queryKey: readonly unknown[]; queryFn: () => Promise<MachinesAnswer<Machine[]>>; staleTime: number };
 };
 
 /** El aborto de quien llama corta solo su espera; la lectura sigue para los demás. */
@@ -44,6 +46,7 @@ export function machinesQuery(client: Client, options: { queries?: QueryClient; 
     start: (id) => powering(() => client.start(id)),
     wake: (id) => powering(() => client.wake(id)),
     invalidate,
+    pollable: { queryKey, queryFn: keptQueryFn(() => client.list(), (answer) => answer.kind === "ok"), staleTime: STALE_MS.machines },
   };
 }
 

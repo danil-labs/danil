@@ -109,8 +109,10 @@ describe("webSessionCommands conditional reads.invalidate()", () => {
     assert.equal(sessionSetSignature(s1), sessionSetSignature(s2));
   });
 
-  test("preserves reads cache on unchanged session re-reads, invalidates on (context_id, org, state) change or explicit invalidate", async () => {
-    let clock = 0;
+  test("preserves reads cache on unchanged session re-reads, invalidates on (context_id, org, state) change or explicit invalidate", async (t) => {
+    // La caché de la app usa `Date.now`: el reloj de la prueba es el de node.
+    t.mock.timers.enable({ apis: ["Date"], now: 0 });
+    const at = (ms: number) => t.mock.timers.setTime(ms);
     let sessionsFetches = 0;
     let meFetches = 0;
     let catalogFetches = 0;
@@ -157,38 +159,35 @@ describe("webSessionCommands conditional reads.invalidate()", () => {
 
     const web = webSessionCommands(transport, {
       expired: () => assert.fail("session must not expire"),
-      now: () => clock,
     });
 
     await web.handle("danil_session_status");
     assert.equal(sessionsFetches, 1);
 
-    clock = 2_000;
+    at(2_000);
     await web.handle("danil_edge_fetch", { method: "GET", path: "/v1/identity/me", context: "ctx_a" });
     await web.handle("danil_edge_fetch", { method: "GET", path: "/v1/identity/sessions/catalog" });
     assert.equal(meFetches, 1);
     assert.equal(catalogFetches, 1);
 
-    // Re-read session set after 3000ms fresh window with contexts in reversed order.
-    clock = 3_500;
+    // Within the 30 s window the set is not read again.
+    at(20_000);
+    await web.handle("danil_session_status");
+    assert.equal(sessionsFetches, 1);
+
+    // Re-read session set after the 30 s window with contexts in reversed order.
+    at(33_000);
     sessionContexts = [...sessionContexts].reverse();
     await web.handle("danil_session_status");
     assert.equal(sessionsFetches, 2);
 
-    // Cached reads must survive because session signature is unchanged.
+    // `me` survives because the session signature is unchanged; the catalog expired with the set's window.
     await web.handle("danil_edge_fetch", { method: "GET", path: "/v1/identity/me", context: "ctx_a" });
     await web.handle("danil_edge_fetch", { method: "GET", path: "/v1/identity/sessions/catalog" });
     assert.equal(meFetches, 1, "me cache stays warm when session set is unchanged");
-    assert.equal(catalogFetches, 1, "catalog cache stays warm when session set is unchanged");
-
-    // Past the 3 s window the catalog is read again; a good `me` stays until something invalidates it.
-    clock = 5_100;
-    await web.handle("danil_edge_fetch", { method: "GET", path: "/v1/identity/me", context: "ctx_a" });
-    await web.handle("danil_edge_fetch", { method: "GET", path: "/v1/identity/sessions/catalog" });
-    assert.equal(meFetches, 1, "me has no clock: late boot reads reuse it");
     assert.equal(catalogFetches, 2);
 
-    clock = 6_600;
+    at(64_000);
     sessionContexts = [
       ...sessionContexts,
       { context_id: "ctx_c", org: "org_c", org_name: "C", plan: "pro", status: "active" },
@@ -196,7 +195,7 @@ describe("webSessionCommands conditional reads.invalidate()", () => {
     await web.handle("danil_session_status");
     assert.equal(sessionsFetches, 3);
 
-    // Session signature changed: reads must be invalidated even within 3s.
+    // Session signature changed: reads must be invalidated even within their window.
     await web.handle("danil_edge_fetch", { method: "GET", path: "/v1/identity/me", context: "ctx_a" });
     await web.handle("danil_edge_fetch", { method: "GET", path: "/v1/identity/sessions/catalog" });
     assert.equal(meFetches, 2, "session set change invalidates cached me");
@@ -255,7 +254,7 @@ describe("webSessionCommands conditional reads.invalidate()", () => {
         return new Response(null, { status: 204, headers: { "X-Danil-Session-Applied": ctx, "X-Danil-Session-Applied-Org": "org_a" } });
       },
     };
-    const web = webSessionCommands(transport, { expired: () => assert.fail("session must not expire"), now: () => 0 });
+    const web = webSessionCommands(transport, { expired: () => assert.fail("session must not expire") });
     await web.handle("danil_session_status");
     await web.handle("danil_edge_fetch", { method: "GET", path: "/v1/identity/me", context: "ctx_a" });
     assert.equal(meFetches, 1);
@@ -270,8 +269,9 @@ describe("webSessionCommands conditional reads.invalidate()", () => {
     assert.equal(meFetches, 2, "an identity write forgets the cached me");
   });
 
-  test("stale in-flight session read started before invalidate() does not overwrite lastSessionSig (P2-5)", async () => {
-    let clock = 0;
+  test("stale in-flight session read started before invalidate() does not overwrite lastSessionSig (P2-5)", async (t) => {
+    t.mock.timers.enable({ apis: ["Date"], now: 0 });
+    const at = (ms: number) => t.mock.timers.setTime(ms);
     let meFetches = 0;
     let releaseStaleRead!: (res: Response) => void;
     let holdNextSessionRead = false;
@@ -312,11 +312,10 @@ describe("webSessionCommands conditional reads.invalidate()", () => {
 
     const web = webSessionCommands(transport, {
       expired: () => assert.fail("session must not expire"),
-      now: () => clock,
     });
 
     await web.handle("danil_session_status");
-    clock = 4_000;
+    at(31_000);
     holdNextSessionRead = true;
     const inFlightStale = web.handle("danil_session_status");
 
@@ -324,7 +323,7 @@ describe("webSessionCommands conditional reads.invalidate()", () => {
     currentContexts = [currentContexts[0]];
     web.invalidate();
     await web.handle("danil_session_status");
-    clock = 6_000;
+    at(33_000);
     await web.handle("danil_edge_fetch", { method: "GET", path: "/v1/identity/me", context: "ctx_a" });
     assert.equal(meFetches, 1);
 
@@ -348,8 +347,10 @@ describe("webSessionCommands conditional reads.invalidate()", () => {
     );
     await inFlightStale;
 
-    // Next unchanged read (sig_A) at t=7500 (me still within 3s window) must keep me cached.
-    clock = 7_500;
+    // The stale read was cancelled: whoever awaited it got the current set.
+    assert.deepEqual((await inFlightStale as WebSessionStatus).sessions[0].contexts.map((c) => c.context_id), ["ctx_a"]);
+    // Next unchanged read (sig_A) past the set's window must keep me cached.
+    at(70_000);
     await web.handle("danil_session_status");
     await web.handle("danil_edge_fetch", { method: "GET", path: "/v1/identity/me", context: "ctx_a" });
     assert.equal(meFetches, 1, "stale in-flight read must not overwrite lastSessionSig after invalidate()");
@@ -357,10 +358,13 @@ describe("webSessionCommands conditional reads.invalidate()", () => {
 });
 
 describe("webEdgeWorkspaceAssets TTL, accountOf, and scoped forget", () => {
-  test("enforces 5 min catalog TTL with injected clock, singleflight, error retry, accountOf writes, and scoped forget", async () => {
+  test("enforces 5 min catalog TTL with injected clock, singleflight, error retry, accountOf writes, and scoped forget", async (t) => {
     assert.equal(WORKSPACE_ASSETS_CATALOG_TTL_MS, 5 * 60_000);
-
+    // El directorio vive en la caché de la app (`Date.now`); los logos recién escritos, en el reloj inyectado: los dos avanzan juntos.
+    t.mock.timers.enable({ apis: ["Date"], now: 0 });
     let clock = 0;
+    const setClock = (ms: number) => { clock = ms; t.mock.timers.setTime(Math.max(ms, p2Clock)); };
+    let p2Clock = 0;
     let workspacesCalls: Record<string, number> = { ctx_a: 0, ctx_b: 0 };
     let logoVersion = 1;
     let failNextList = false;
@@ -496,16 +500,16 @@ describe("webEdgeWorkspaceAssets TTL, accountOf, and scoped forget", () => {
     // Within 5 min TTL (t=100_000 and t=299_999), ctx_b catalog stays cached.
     assets.forget("ctx_b");
     workspacesCalls.ctx_b = 0;
-    clock = 0;
+    setClock(0);
     assert.ok((await assets.read("ws_b", "logo", "ctx_b"))?.startsWith("data:image/png;base64,"));
-    clock = 100_000;
+    setClock(100_000);
     assert.ok((await assets.read("ws_b", "logo", "ctx_b"))?.startsWith("data:image/png;base64,"));
-    clock = 299_999;
+    setClock(299_999);
     assert.ok((await assets.read("ws_b", "logo", "ctx_b"))?.startsWith("data:image/png;base64,"));
     assert.equal(workspacesCalls.ctx_b, 1);
 
     // At exactly 300_000ms (5 min), catalog TTL expires and re-fetches once.
-    clock = 300_000;
+    setClock(300_000);
     assert.ok((await assets.read("ws_b", "logo", "ctx_b"))?.startsWith("data:image/png;base64,"));
     assert.equal(workspacesCalls.ctx_b, 2);
 
@@ -522,10 +526,10 @@ describe("webEdgeWorkspaceAssets TTL, accountOf, and scoped forget", () => {
     // Mutated entry from put() also expires after 5 min TTL and refreshes from GET /v1/workspaces.
     assert.equal(await assets.put("ws_a", "logo", blob, "ctx_a"), true);
     assert.equal(workspacesCalls.ctx_a, 2);
-    clock += 299_999;
+    setClock(clock + 299_999);
     assert.ok((await assets.read("ws_a", "logo", "ctx_a"))?.startsWith("data:image/png;base64,"));
     assert.equal(workspacesCalls.ctx_a, 2, "mutated entry stays warm within 5 min TTL");
-    clock += 1;
+    setClock(clock + 1);
     assert.ok((await assets.read("ws_a", "logo", "ctx_a"))?.startsWith("data:image/png;base64,"));
     assert.equal(workspacesCalls.ctx_a, 3, "mutated entry expires at 5 min TTL and refreshes");
 
@@ -563,7 +567,7 @@ describe("webEdgeWorkspaceAssets TTL, accountOf, and scoped forget", () => {
         return new Response(null, { status: 404 });
       },
     };
-    let p2Clock = 0;
+    p2Clock = clock;
     const p2Assets = webEdgeWorkspaceAssets(transportP2, () => "ctx_a", {
       now: () => p2Clock,
       accountOf: (ctx, ws) => (ctx === "ctx_a" && ws === "ws_a" ? "101" : null),
@@ -572,6 +576,7 @@ describe("webEdgeWorkspaceAssets TTL, accountOf, and scoped forget", () => {
     // Force listContext via reading ws_other while local mutated (v=2) for ws_a is still within TTL.
     assert.equal(await p2Assets.read("ws_other", "logo", "ctx_a"), null);
     p2Clock += 300_000;
+    setClock(p2Clock);
     assert.ok((await p2Assets.read("ws_a", "logo", "ctx_a"))?.startsWith("data:image/png;base64,"));
     // Even if another read checks right after listContext settled at v=10 without advancing mutated expiry:
     const p2Immediate = webEdgeWorkspaceAssets(transportP2, () => "ctx_a", {
@@ -653,7 +658,8 @@ describe("deskEdgeWorkspaceAssets eviction on non-200/empty_reason and 5 min TTL
 });
 
 describe("the window transport reads me through the shared session read", () => {
-  test("the account profile, the rail and the boot share one GET /v1/identity/me per context; a refusal stays an EdgeError", async () => {
+  test("the account profile, the rail and the boot share one GET /v1/identity/me per person across contexts; a refusal stays an EdgeError", async (t) => {
+    t.mock.timers.enable({ apis: ["Date"], now: 0 });
     const { windowActiveContext } = await import("../../../../packages/session/src/window-active-context.ts");
     const { webAccountProfile } = await import("../../../../packages/session/src/account.ts");
     const me: string[] = [];
@@ -677,17 +683,16 @@ describe("the window transport reads me through the shared session read", () => 
       },
       async mutation() { return new Response(null, { status: 204 }); },
     };
-    let clock = 0;
-    const web = webSessionCommands(transport, { expired: () => assert.fail("session must not expire"), now: () => clock });
+    const web = webSessionCommands(transport, { expired: () => assert.fail("session must not expire") });
     await web.handle("danil_session_status");
     const active = windowActiveContext(web);
     const scoped = active.scoped(transport);
     await web.handle("danil_edge_fetch", { method: "GET", path: "/v1/identity/me", context: "ctx_a" });
-    clock = 60_000;
+    t.mock.timers.setTime(60_000);
     const profile = await webAccountProfile(scoped).read();
     assert.deepEqual([profile.name, profile.email], ["Ana", "a@example.test"]);
     await web.handle("danil_edge_fetch", { method: "GET", path: "/v1/identity/me", context: "ctx_b" });
-    assert.deepEqual(me, ["ctx_a", "ctx_b"], "one read per context, late readers included");
+    assert.deepEqual(me, ["ctx_a"], "one read for the person, other contexts and late readers included");
     web.invalidate();
     meStatus = 404;
     await assert.rejects(scoped.call("identity/me"), (error: unknown) => error instanceof EdgeError && error.status === 404);

@@ -15,10 +15,12 @@
  */
 import { QueryClient, type QueryKey } from "@tanstack/solid-query";
 
-export { QueryClient, type QueryKey } from "@tanstack/solid-query";
+export { isCancelledError, QueryClient, type QueryKey, QueryObserver } from "@tanstack/solid-query";
 
 /** Cuánto vale una lectura buena de cada recurso antes de volver a la red. */
 export const STALE_MS = {
+  /** El conjunto de sesiones y el catálogo del riel: lo que relee el sondeo de la ventana cada 30 s. */
+  sessions: 30_000,
   person: 5 * 60_000,
   directory: 5 * 60_000,
   preferences: 5 * 60_000,
@@ -58,8 +60,14 @@ export const queryKeys = {
   balance: (context: string) => ["credits", "balance", context] as const,
 };
 
+/**
+ * `fresh`: quien sabe que el estado cambió no usa nada más viejo que esto. No es 0: una lectura que el sondeo acaba de
+ * traer (o la que va en curso) ya es la nueva, y pedirla otra vez sería la misma lectura dos veces.
+ */
+export const FRESH_MS = 2_000;
+
 /** Una respuesta que no es 2xx: sale de la consulta como error para no guardarse y vuelve a quien llamó tal cual. */
-class Miss<R> {
+export class Miss<R> {
   readonly reply: R;
   constructor(reply: R) { this.reply = reply; }
 }
@@ -75,7 +83,7 @@ export async function fetchReply<R extends { status: number }>(
   try {
     return await client.fetchQuery({
       queryKey: options.queryKey,
-      staleTime: options.fresh ? 0 : options.staleTime,
+      staleTime: options.fresh ? Math.min(FRESH_MS, options.staleTime) : options.staleTime,
       queryFn: async () => {
         const reply = await options.queryFn();
         if (reply.status < 200 || reply.status >= 300) throw new Miss(reply);
@@ -92,6 +100,13 @@ export async function fetchReply<R extends { status: number }>(
  * Como `fetchReply`, para lectores cuyo valor bueno lo decide `keep` (p. ej. `{ kind: "ok" }`): lo demás se devuelve
  * sin guardarse.
  */
+/** El `queryFn` de `fetchKept` (lo que `keep` rechaza sale como `Miss`), para quien observa la misma llave. */
+export const keptQueryFn = <T>(queryFn: () => Promise<T>, keep: (value: T) => boolean) => async () => {
+  const value = await queryFn();
+  if (!keep(value)) throw new Miss(value);
+  return value;
+};
+
 export async function fetchKept<T>(
   client: QueryClient,
   options: { queryKey: QueryKey; queryFn: () => Promise<T>; staleTime: number; keep: (value: T) => boolean; fresh?: boolean },
@@ -99,12 +114,8 @@ export async function fetchKept<T>(
   try {
     return await client.fetchQuery({
       queryKey: options.queryKey,
-      staleTime: options.fresh ? 0 : options.staleTime,
-      queryFn: async () => {
-        const value = await options.queryFn();
-        if (!options.keep(value)) throw new Miss(value);
-        return value;
-      },
+      staleTime: options.fresh ? Math.min(FRESH_MS, options.staleTime) : options.staleTime,
+      queryFn: keptQueryFn(options.queryFn, options.keep),
     });
   } catch (error) {
     if (error instanceof Miss) return error.reply as T;

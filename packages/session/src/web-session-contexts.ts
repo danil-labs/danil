@@ -10,16 +10,15 @@
  *   las rutas de la sesión misma.
  * - Un 401 de un contexto se queda en ese contexto (W4). Solo la lectura del conjunto sin
  *   cookie viva cierra la página.
- * - Una lectura por recurso y carga: el conjunto y el catálogo son lecturas compartidas (`sharedRead`) que olvida
- *   una escritura de identity o workspaces (`mutatesSessionReads`) o de la sesión misma. `me` es de la persona, no
+ * - Una lectura por recurso y carga: el conjunto y el catálogo viven en la caché de la app (`STALE_MS.sessions`) y
+ *   los olvida una escritura de identity o workspaces (`mutatesSessionReads`) o de la sesión misma. `me` es de la persona, no
  *   del contexto: una consulta por `sub` en la caché de la app (`queryKeys.me`), pedida con el contexto de quien
  *   llega primero; las tres organizaciones de la misma persona leen una vez. Toda escritura invalida su dominio
  *   (`invalidateAfterWrite`); el transporte de la ventana usa la misma regla.
  */
 import { EdgeError, type EdgeTransport } from "../../platform-client/src/edge.ts";
 import { SESSION_ROUTES, SHARED_SESSION_READS } from "../../platform-client/src/identity.ts";
-import { createDanilQueryClient, fetchReply, invalidateAfterWrite, type QueryClient, queryKeys, STALE_MS } from "../../platform-client/src/queries.ts";
-import { sharedRead, sharedReads } from "../../platform-client/src/shared-read.ts";
+import { createDanilQueryClient, fetchKept, fetchReply, invalidateAfterWrite, isCancelledError, keptQueryFn, type QueryClient, queryKeys, STALE_MS } from "../../platform-client/src/queries.ts";
 import { uploadWorkspaceOf } from "../../platform-client/src/uploads.ts";
 
 type Args = Record<string, unknown>;
@@ -28,6 +27,10 @@ type Family = { family: string; sub: string; email: string | null; contexts: Con
 export type WebSessionStatus = { state: "connected" | "disconnected"; sessions: Family[]; default_context?: string | null };
 
 const PERSON_PATH = "/v1/identity/me";
+const SESSIONS_KEY = ["identity", "sessions", "set"] as const;
+const CATALOG_KEY = ["identity", "sessions", "shared"] as const;
+/** La llave de `catalogReads` del catálogo del riel (`GET /v1/identity/sessions/catalog`, sin contexto). */
+const RAIL_CATALOG = JSON.stringify({ method: "GET", path: "/v1/identity/sessions/catalog" });
 const COMMANDS = new Set(["danil_session_status", "danil_edge_fetch", "danil_sign_out"]);
 const OPAQUE = /^[A-Za-z0-9_-]{1,128}$/;
 const PATH = /^\/v1\/[A-Za-z0-9_\-./]+(\?[A-Za-z0-9_\-.=&%]*)?$/;
@@ -66,7 +69,7 @@ export function sessionSetSignature(status: WebSessionStatus): string {
   return JSON.stringify([status.state, entries]);
 }
 
-export function webSessionCommands(transport: EdgeTransport, options: { expired: () => void; changed?: (status: WebSessionStatus) => void; now?: () => number; queries?: QueryClient }) {
+export function webSessionCommands(transport: EdgeTransport, options: { expired: () => void; changed?: (status: WebSessionStatus) => void; queries?: QueryClient }) {
   const queries = options.queries ?? createDanilQueryClient();
   let last: WebSessionStatus | null = null;
   let lastSessionSig: string | null = null;
@@ -74,7 +77,7 @@ export function webSessionCommands(transport: EdgeTransport, options: { expired:
   const known = new Map<string, { org: string; sub: string; family: string }>();
 
   // Un conjunto con las mismas sesiones conserva las lecturas cacheadas; un cambio real sí las invalida.
-  const sessionSet = sharedRead(async () => {
+  const readSet = async () => {
     const epoch = sessionSigEpoch;
     const read = parseStatus(await (await transport.call("identity/sessions")).json());
     if (epoch === sessionSigEpoch) {
@@ -83,9 +86,23 @@ export function webSessionCommands(transport: EdgeTransport, options: { expired:
       lastSessionSig = sig;
     }
     return read;
-  }, options.now ? { now: options.now } : undefined);
-  /** Clave: la petición misma (ruta y contexto); solo se guarda una respuesta 200. */
-  const catalogReads = sharedReads((key) => edgeRequest(JSON.parse(key) as Args), { ...(options.now ? { now: options.now } : {}), keep: (reply) => reply.status === 200 });
+  };
+  /** El conjunto (`GET /v1/identity/sessions`) en la caché de la app: vale `STALE_MS.sessions` o hasta una escritura. */
+  const setQuery = { queryKey: SESSIONS_KEY, queryFn: readSet, staleTime: STALE_MS.sessions };
+  const sessionSet = {
+    read: () => queries.fetchQuery(setQuery),
+    /** Lo leído deja de valer y una lectura en curso (de antes del cambio) se cancela: quien la esperaba relee. */
+    invalidate: () => {
+      void queries.cancelQueries({ queryKey: SESSIONS_KEY, exact: true }, { revert: false });
+      void queries.invalidateQueries({ queryKey: SESSIONS_KEY, exact: true, refetchType: "none" });
+    },
+  };
+  /** El catálogo y lo demás compartido sin contexto, por la petición misma (ruta y contexto); solo se guarda un 2xx. */
+  const catalogQuery = (key: string) => ({ queryKey: [...CATALOG_KEY, key], staleTime: STALE_MS.sessions, queryFn: keptQueryFn(() => edgeRequest(JSON.parse(key) as Args), (reply) => reply.status >= 200 && reply.status < 300) });
+  const catalogReads = {
+    read: (key: string) => fetchKept(queries, { ...catalogQuery(key), queryFn: () => edgeRequest(JSON.parse(key) as Args), keep: (reply) => reply.status >= 200 && reply.status < 300 }),
+    invalidate: () => void queries.invalidateQueries({ queryKey: CATALOG_KEY, refetchType: "none" }),
+  };
   /**
    * `me` de la persona del contexto (`sub`): una lectura para todos sus contextos, con el contexto de quien la pide
    * primero (su eco se comprueba en `edgeRequest`). Se conserva `STALE_MS.person` o hasta que algo la cambie: una
@@ -102,7 +119,10 @@ export function webSessionCommands(transport: EdgeTransport, options: { expired:
 
   async function status(): Promise<WebSessionStatus> {
     try {
-      last = await sessionSet.read();
+      last = await sessionSet.read().catch((error: unknown) => {
+        if (isCancelledError(error)) return sessionSet.read();
+        throw error;
+      });
     } catch (error) {
       if (error instanceof EdgeError && error.status === 401) {
         sessionSigEpoch += 1;
@@ -184,6 +204,8 @@ export function webSessionCommands(transport: EdgeTransport, options: { expired:
     invalidate,
     /** La caché de la app: la ventana la comparte con quien lee por esta sesión. */
     queries,
+    /** Lo que la ventana sondea (`refetchInterval`): el conjunto y el catálogo del riel, con su misma llave y lectura. */
+    pollable: { sessions: setQuery, catalog: catalogQuery(RAIL_CATALOG) },
   };
 }
 
