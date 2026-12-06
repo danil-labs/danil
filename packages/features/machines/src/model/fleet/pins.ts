@@ -44,12 +44,6 @@ export class PinBook {
     return this.entries.has(memberKey(machine, context));
   }
 
-  /** Si algo fija una máquina de `context` (el pool y los tickets lo dejan abrir aunque no sea la activa). */
-  hasContext(context?: string): boolean {
-    for (const entry of this.entries.values()) if ((entry.context ?? "") === (context ?? "")) return true;
-    return false;
-  }
-
   /** La fijación se olvida entera: la máquina dejó de existir (404) o su contexto salió del conjunto. */
   forget(machine: string, context?: string) {
     this.entries.delete(memberKey(machine, context));

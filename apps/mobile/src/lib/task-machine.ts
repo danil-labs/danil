@@ -49,7 +49,7 @@ export type TaskMachine = { computer: Computer; context: string; org: string };
 export type TaskMachineSources = {
   /** El catálogo leído (una vez por carga); `fresh` lo relee tras admitir una organización. */
   owners: (fresh?: boolean) => Promise<Map<string, CatalogOwner> | null>;
-  /** `POST /v1/identity/contexts` de esa organización; `false` si identity no la admite (SSO, MFA, suspendida). */
+  /** `POST /v1/identity/contexts` de esa organización; rechaza (o `false`) si identity no la admite (SSO, MFA, suspendida). */
   admit?: (org: string, session: string | null) => Promise<boolean>;
   /** `GET /v1/machines` con `context` (`X-Danil-Session`), con eco de `org`. */
   machinesIn: (context: string, org: string) => Promise<Answer<Computer[]>>;
@@ -58,6 +58,8 @@ export type TaskMachineSources = {
 /** La máquina de la tarea con el contexto de su organización, o `null` (falla cerrado). */
 export async function resolveTaskMachine(sources: TaskMachineSources, machine: string, workspace: string): Promise<TaskMachine | null> {
   let owner = (await sources.owners().catch(() => null))?.get(workspace) ?? null;
+  // Un workspace o una membresía de después de leer el catálogo: una sola relectura antes de fallar cerrado.
+  owner ??= (await sources.owners(true).catch(() => null))?.get(workspace) ?? null;
   if (!owner) return null;
   if (!owner.context) {
     if (!sources.admit || !(await sources.admit(owner.org, owner.session).catch(() => false))) return null;

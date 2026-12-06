@@ -106,6 +106,7 @@ export default function TaskScreen() {
   const accountBackground = registry?.find((w) => w.id === workspace)?.background_url ?? null;
   // La máquina de la organización de esta tarea, nunca el enlace de otra (SEC-3).
   const host = hostOf(params.host, workspace);
+  const hostContext = host?.context;
   // La tarea abierta fija su máquina; si es de otra organización de la persona, la resuelve por la tarea (no por la activa).
   useEffect(() => holdTask(params.host, workspace), [holdTask, params.host, workspace]);
   // Con el disco lleno, el turno dice por qué no avanza en lugar del indicador.
@@ -247,6 +248,8 @@ export default function TaskScreen() {
         machineName: host?.label,
         wakes: host?.canAct() === "wakes",
         power: host?.power(),
+        // `otherOrg`: el workspace de la tarea no está en el directorio de la organización activa.
+        ...(registry ? { otherOrg: !registry.some((row) => row.id === workspace) } : {}),
       });
       if (machineView) {
         return setNote({
@@ -260,7 +263,7 @@ export default function TaskScreen() {
       if (clave && hasKey(clave)) return setNote({ text: t(clave), tone: "error" });
       setNote({ text: t("task.error", { detail: error instanceof Error ? error.message : String(error) }), tone: "error" });
     },
-    [host],
+    [host, registry, workspace],
   );
 
   // La tarea abierta ahora: una lectura de la anterior que llega tarde no la pisa.
@@ -400,8 +403,9 @@ export default function TaskScreen() {
 
   useEffect(
     () =>
-      subscribe((from, events, gap) => {
-        if (from !== params.host) return;
+      subscribe((from, events, gap, context) => {
+        // La misma máquina en otra organización es otro enlace: solo cuenta el de esta tarea (SEC-3).
+        if (from !== params.host || (context ?? undefined) !== (hostContext ?? undefined)) return;
         if (gap) return void refresh().catch(fail);
         for (const event of events) {
           if (event.name !== "chat" && event.name !== "question" && event.name !== "session") continue;

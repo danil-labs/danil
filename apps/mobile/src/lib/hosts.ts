@@ -157,9 +157,12 @@ export type AccountFleetConfig = RelayAuth & {
 export type AccountFleet = {
   /**
    * Las máquinas como las dice ahora `/v1/computers` con `context` (el de la lista): las nuevas se conectan y las que
-   * ya no están se cierran, sin tocar las demás. Las fijadas por una tarea de otro contexto se conservan y van al final.
+   * ya no están se cierran, sin tocar las demás. Devuelve solo las de `context`: las fijadas por una tarea de otro
+   * contexto se conservan en la flota pero nunca entran en la lista de la organización activa (SEC-3).
    */
   set(computers: readonly Computer[], context?: string): Host[];
+  /** El `Host` de la máquina que una tarea de otro contexto fijó (`pin`), mientras siga fijada; si no, nada. */
+  pinnedHost(machine: string, context: string): Host | undefined;
   /**
    * La máquina de una tarea de otra organización, resuelta bajo demanda con una lectura de su contexto: queda fijada
    * (una vez por cada llamada; `Host.hold` suma más) y se habla con ella con ese contexto.
@@ -415,7 +418,7 @@ export function accountFleet(config: AccountFleetConfig, factory?: SocketFactory
       fleet.setMachines([...rows.values()].map((row) => infoOf(row.computer, row.context)), { answered: [context ?? ""] });
       observe(ordered, context);
       for (const key of [...hosts.keys()]) if (!rows.has(key)) hosts.delete(key);
-      return [...listed, ...kept].map((row) => hostFor(row.computer, row.context));
+      return listed.map((row) => hostFor(row.computer, row.context));
     },
     pin(computer, context, org) {
       const key = memberKey(computer.computer_id, context);
@@ -425,6 +428,10 @@ export function accountFleet(config: AccountFleetConfig, factory?: SocketFactory
       return hostFor(computer, context);
     },
     unpin: (machine, context) => fleet.unpin({ machine, context }),
+    pinnedHost(machine, context) {
+      if (context === listedContext || !fleet.pinned(machine, context) || !fleet.has(machine, context)) return undefined;
+      return hosts.get(memberKey(machine, context));
+    },
     prune(contexts) {
       const valid = new Set(contexts);
       for (const target of fleet.pinnedTargets()) if (target.context && !valid.has(target.context) && foreign(target.machine, target.context)) revoke(target.machine, target.context);

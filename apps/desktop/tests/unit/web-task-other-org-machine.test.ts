@@ -31,7 +31,7 @@ function web() {
   const groups = () => status.sessions.flatMap((f) => f.contexts.map((c) => ({ context: c.context_id, org: c.org, name: c.org_name, plan: c.plan })));
   const listed: string[] = [];
   // `m_s`: la misma máquina física registrada en p y en x (SEC-3 (a)).
-  const replies: Record<string, Machine[]> = { p: [machine("m_p", "org_p"), machine("m_s", "org_p")], x: [machine("m_x", "org_x"), machine("m_s", "org_x")], y: [machine("m_y", "org_y")] };
+  const replies: Record<string, Machine[]> = { p: [machine("m_p", "org_p"), machine("m_s", "org_p")], x: [machine("m_x", "org_x"), machine("m_s", "org_x"), { ...machine("m_n", "org_x"), organization_id: null } as Machine], y: [machine("m_y", "org_y")] };
   const sent: { machine: string; context: string | undefined; command: string }[] = [];
   let viewing = "p";
   // Como `window.tsx`: la activa, o la máquina que fija una tarea abierta con el contexto de su organización.
@@ -202,6 +202,10 @@ test("SEC-3 (c): a task of x naming a machine of p fails closed: nothing pinned,
   assert.equal(fleet.has("m_p", "x"), false);
   assert.deepEqual(tickets.filter((t) => t === "x/m_p"), []);
   assert.equal(sent.filter((s) => s.context === "x").length, 0);
+  // Una fila sin organización en la lista de x (personal) tampoco se fija ni pide ticket con el contexto de x.
+  await router.handle("send_message", { project: "", session: "s1", prompt: "x" }, taskOptions("x", "m_n", "w_x")).catch(() => {});
+  assert.equal(fleet.pinned("m_n", "x"), false);
+  assert.deepEqual(tickets.filter((t) => t === "x/m_n"), []);
 });
 
 test("SEC-3 (a): a machine_unreachable refusal of one organization never decides another's ticket; machine_stopped (physical) still does", async () => {

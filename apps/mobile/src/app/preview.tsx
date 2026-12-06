@@ -42,7 +42,7 @@ export default function Preview() {
   const { snapshot, current, reload } = useWorkspaces();
 
   const task = snapshot?.tasks.find((x) => x.host === hostId && x.id === id);
-  const host = hostOf(hostId);
+  const host = hostOf(hostId, task?.workspace);
   const book = useTaskGit(hostOf, task ? [task] : [], revision);
   if (!task || !host) return <View style={{ height: 120 }} />;
 

@@ -20,9 +20,11 @@ import { machineFailureView } from "@terminus/design";
 export type TaskAction = "archive" | "finish" | "delete";
 
 export type QueueEntry = {
-  /** `host:workspace:folder:task:action`, para no encolar dos veces lo mismo. */
+  /** `host:context:workspace:folder:task:action`, para no encolar dos veces lo mismo. */
   key: string;
   host: string;
+  /** El contexto (organización) de la máquina: la misma máquina en otra organización es otro enlace (SEC-3). */
+  context?: string;
   workspace: string;
   folder: string;
   id: string;
@@ -47,7 +49,9 @@ let hydrated = false;
 let error: string | null = null;
 const listeners = new Set<(state: QueueState) => void>();
 
+/** Por máquina y contexto: una acción nunca sale por el enlace de otra organización. */
 const hosts = new Map<string, Host>();
+const hostKey = (host: string, context?: string) => `${host}\0${context ?? ""}`;
 /** La máquina de cada acción pendiente queda fijada (`Host.hold`) hasta que se hace: una relectura con otro contexto no la quita. */
 const holds = new Map<string, () => void>();
 function release(key: string) {
@@ -108,14 +112,15 @@ export function pendingFor(id: string): TaskAction | null {
  * cuando le toca el turno, porque la máquina puede estar despertando.
  */
 export function enqueue(host: Host, task: Pick<Task, "workspace" | "folder" | "id"> & { title?: string }, action: TaskAction) {
-  const key = `${host.id}:${task.workspace}:${task.folder}:${task.id}:${action}`;
+  const key = `${host.id}:${host.context ?? ""}:${task.workspace}:${task.folder}:${task.id}:${action}`;
   if (entries.some((e) => e.id === task.id)) return;
-  hosts.set(host.id, host);
+  hosts.set(hostKey(host.id, host.context), host);
   const hold = host.hold?.();
   if (hold) holds.set(key, hold);
   entries.push({
     key,
     host: host.id,
+    ...(host.context ? { context: host.context } : {}),
     workspace: task.workspace,
     folder: task.folder,
     id: task.id,
@@ -138,7 +143,8 @@ function message(failure: unknown) {
 }
 
 async function run(entry: QueueEntry): Promise<"done" | "retry"> {
-  const host = hosts.get(entry.host);
+  // Sin el `Host` de su máquina y su contexto (p. ej. tras reabrir la app), la acción no sale por otro enlace.
+  const host = hosts.get(hostKey(entry.host, entry.context));
   if (!host) return "done";
   try {
     if (entry.action === "archive") {

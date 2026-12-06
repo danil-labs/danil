@@ -16,6 +16,14 @@ import { memberKey } from "../model/fleet/member-key.ts";
 export type TaskMachineTarget = { machine: string; context: string };
 
 /**
+ * Una fila de `/v1/machines` es de la organización `org` solo si lo dice: una sin `organization_id` (personal) o de
+ * otra nunca se fija ni pide ticket con el contexto de una tarea (SEC-3 (c)). Web y Móvil usan este mismo predicado.
+ */
+export function ofOrganization(row: { organization_id?: string | null }, org: string): boolean {
+  return !!org && row.organization_id === org;
+}
+
+/**
  * Un rechazo definitivo de membresía con el contexto de la tarea: 401 o 403. La persona ya no está en esa
  * organización (o el contexto dejó de valer): la fijación se suelta al momento y su enlace se cierra (falla cerrado).
  */
@@ -55,7 +63,7 @@ export function createTaskMachineResolver(options: TaskMachineOptions) {
       return false;
     }
     if (answer?.kind !== "ok") return false;
-    const row = answer.value.find((m) => m.machine_id === target.machine && (m.organization_id ?? org) === org);
+    const row = answer.value.find((m) => m.machine_id === target.machine && ofOrganization(m, org));
     const fleet = options.fleet();
     if (!row) {
       // Su propio contexto contestó sin ella: no es una máquina de esta tarea (404).

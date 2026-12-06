@@ -144,11 +144,6 @@ export class Fleet {
     return this.pins.has(machine, context);
   }
 
-  /** Si una tarea abierta fija alguna máquina de `context`: su enlace y su ticket se permiten aunque no sea la activa. */
-  pinnedContext(context?: string): boolean {
-    return this.pins.hasContext(context);
-  }
-
   pinnedTargets(): PinTarget[] {
     return this.pins.list();
   }

@@ -16,7 +16,8 @@ import type { TaskMachine } from "./task-machine";
 import { t } from "./i18n";
 import { retryingRead } from "./reload";
 
-type Listener = (host: string, events: EngineEvent[], gap: boolean) => void;
+/** `context`: el de la máquina que habló; una pantalla compara máquina y contexto, nunca solo el id (SEC-3). */
+type Listener = (host: string, events: EngineEvent[], gap: boolean, context?: string) => void;
 
 /**
  * Lo que dijo `/v1/computers`, o que el relay detuvo las sesiones por la licencia
@@ -345,7 +346,7 @@ function LiveMachinesProvider({ children, active }: { children: ReactNode; activ
               });
             }
           }
-          for (const listener of listeners.current) listener(host.id, events, gap);
+          for (const listener of listeners.current) listener(host.id, events, gap, host.context);
         }),
       ];
     });
@@ -405,23 +406,42 @@ function LiveMachinesProvider({ children, active }: { children: ReactNode; activ
   }, []);
   const titleOf = useCallback((key: string) => titles.current.get(key), []);
   const reasonOf = useCallback((key: string) => reasons[key], [reasons]);
-  /** El contexto con que se resolvió la máquina de la tarea (`id`, `workspace`) de otra organización. */
-  const [taskContexts, setTaskContexts] = useState<ReadonlyMap<string, string>>(new Map());
+  /** La máquina de la tarea (`id`, `workspace`) de otra organización, con el contexto con que se resolvió y se fijó. */
+  const [taskHosts, setTaskHosts] = useState<ReadonlyMap<string, { machine: string; context: string }>>(new Map());
   const taskKey = (id: string, workspace: string) => `${id}\0${workspace}`;
   /** El workspace es de la organización activa: está en el directorio `/v1/workspaces` ya leído (o no hay directorio). */
   // Por el borde, mientras el directorio no llega no se sabe: ni la de la lista ni una lectura (se espera al directorio).
   const ofActive = useCallback((workspace: string): boolean | null => (registry ? registry.some((row) => row.id === workspace) : plane.taskMachine ? null : true), [registry, plane]);
-  const listedContext = plane.scope ?? undefined;
+  // `hosts` solo trae las de la organización activa (y el bridge); las de otra organización se piden por la tarea.
   const hostOf = useCallback(
     (id: string, workspace?: string) => {
-      if (!workspace) return hosts.find((h) => h.id === id && (h.context ?? undefined) === listedContext) ?? hosts.find((h) => h.id === id);
-      const resolved = taskContexts.get(taskKey(id, workspace));
-      if (resolved) return hosts.find((h) => h.id === id && h.context === resolved);
-      if (ofActive(workspace) === true) return hosts.find((h) => h.id === id && (h.context ?? undefined) === listedContext);
-      return undefined;
+      const listed = () => hosts.find((h) => h.id === id);
+      if (!workspace) return listed();
+      const resolved = taskHosts.get(taskKey(id, workspace));
+      if (resolved) return machinesFleet?.pinnedHost(resolved.machine, resolved.context);
+      return ofActive(workspace) === true ? listed() : undefined;
     },
-    [hosts, taskContexts, ofActive, listedContext],
+    // `pinned` cambia cuando una fijación se suelta (401/403, su contexto salió): la tarea deja de ver ese `Host`.
+    [hosts, taskHosts, ofActive, machinesFleet, pinned],
   );
+  // Los eventos de las máquinas fijadas por tareas de otra organización llegan a quien escucha con su contexto,
+  // sin pasar por la atención ni los avisos de la organización activa.
+  useEffect(() => {
+    if (!machinesFleet) return;
+    const offs = [...taskHosts.values()].flatMap(({ machine, context }) => {
+      const host = machinesFleet.pinnedHost(machine, context);
+      if (!host) return [];
+      return [
+        host.onChange(() => setTick((n) => n + 1)),
+        host.onEvents((events, gap) => {
+          for (const listener of listeners.current) listener(host.id, events, gap, host.context);
+        }),
+      ];
+    });
+    return () => {
+      for (const off of offs) off();
+    };
+  }, [machinesFleet, taskHosts, pinned]);
   const hostsRef = useRef(hosts);
   hostsRef.current = hosts;
   const resolving = useRef(new Map<string, Promise<TaskMachine | null>>());
@@ -432,7 +452,7 @@ function LiveMachinesProvider({ children, active }: { children: ReactNode; activ
       const active = workspace ? ofActive(workspace) : true;
       if (active === null) return () => {};
       if (active) {
-        const listed = hostsRef.current.find((h) => h.id === id && (h.context ?? undefined) === listedContext);
+        const listed = hostsRef.current.find((h) => h.id === id);
         return listed?.hold?.() ?? (() => {});
       }
       const fleetNow = machinesFleet;
@@ -455,14 +475,14 @@ function LiveMachinesProvider({ children, active }: { children: ReactNode; activ
         if (!found || gone) return;
         fleetNow.pin(found.computer, found.context, found.org);
         held = { machine: id, context: found.context };
-        setTaskContexts((old) => new Map([...old, [key, found.context]]));
+        setTaskHosts((old) => new Map([...old, [key, { machine: id, context: found.context }]]));
         setPinned((n) => n + 1);
       });
       return () => {
         gone = true;
         if (!held) return;
         fleetNow.unpin(held.machine, held.context);
-        setTaskContexts((old) => {
+        setTaskHosts((old) => {
           const next = new Map(old);
           next.delete(key);
           return next;
@@ -470,7 +490,7 @@ function LiveMachinesProvider({ children, active }: { children: ReactNode; activ
         setPinned((n) => n + 1);
       };
     },
-    [machinesFleet, plane, ofActive, listedContext],
+    [machinesFleet, plane, ofActive],
   );
 
   const retryLicense = useCallback(() => {

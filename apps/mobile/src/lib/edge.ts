@@ -31,6 +31,7 @@ import {
 import type { WorkspaceAgentsSend } from "../../../../packages/platform-client/src/workspace-agents.ts";
 import { type EdgeSessionSet, sessionSetOf } from "./edge-sessions.ts";
 import { type CatalogOwner, resolveTaskMachine, type TaskMachine, workspaceOwners } from "./task-machine.ts";
+import { ofOrganization } from "../../../../packages/features/machines/src/queries/task-machine.ts";
 import { uploadWorkspaceOf, type UploadSend } from "../../../../packages/platform-client/src/uploads.ts";
 import {
   type CreateWorkspaceProjectInput,
@@ -213,7 +214,7 @@ export function edgeControlPlane(deployment: EdgeDeployment, options: EdgeOption
           orgOfContext.set(context, org);
           const answer = await machinesIn(context).list();
           // Solo las máquinas de esa organización: una fila de otra nunca se fija con este contexto.
-          if (answer.kind === "ok") return { kind: "ok", value: answer.value.filter((m) => (m.organization_id ?? org) === org).map((m) => machineToComputer(m)) };
+          if (answer.kind === "ok") return { kind: "ok", value: answer.value.filter((m) => ofOrganization(m, org)).map((m) => machineToComputer(m)) };
           if (answer.kind === "unavailable") return { kind: "error", status: answer.status };
           return answer;
         },

@@ -116,7 +116,8 @@ test("la pantalla conserva la máquina de A y la lista se relee con el contexto 
   // (volver al frente, `reloadComputers`): la VM de staff sale de la flota, pero el `Host` sigue en la
   // pantalla (o en `taskQueue`) hasta el próximo render.
   const after = machines.set(LISTED[contextFor(SESSIONS, null)!], contextFor(SESSIONS, null)!);
-  assert.ok(after.some((h) => h.id === STAFF.computer_id), "la relectura de B conserva la máquina fijada de A");
+  assert.equal(after.some((h) => h.id === STAFF.computer_id), false, "la lista de B nunca trae la máquina de A (SEC-3)");
+  assert.equal(machines.pinnedHost(STAFF.computer_id, "ctx_a"), staff, "la relectura de B conserva la máquina fijada de A, con su contexto");
   const error = await sendToTask(staff, "w_a", "", "s1", DRAFT).then(() => null, (e: unknown) => e);
   // Lo que pinta `fail` en `src/app/task/[host]/[workspace]/[folder]/[id].tsx`.
   const shown = error ? taskError(error instanceof Error ? error.message : String(error)) : null;
@@ -150,19 +151,19 @@ test("falla cerrado: un 403 del ticket de la máquina fijada de otra organizaci�
   const { machines, revoked, unauthorized } = await pinnedStaff(t, forbidden as never);
   await sleep(20);
   assert.deepEqual(revoked, ["mch_staff"], "la fijación se suelta");
-  const after = machines.set(LISTED.ctx_b, "ctx_b");
-  assert.equal(after.some((h) => h.id === STAFF.computer_id), false, "y la máquina sale de la flota");
+  assert.equal(machines.pinnedHost(STAFF.computer_id, "ctx_a"), undefined, "y la máquina sale de la flota");
   assert.equal(unauthorized(), 0, "el 403 de esa membresía no cierra la sesión de la persona");
 });
 
 test("falla cerrado: su contexto sale del conjunto de sesiones; la relectura de la activa no la quita", async (t) => {
   const { machines, revoked } = await pinnedStaff(t);
-  assert.ok(machines.set(LISTED.ctx_b, "ctx_b").some((h) => h.id === STAFF.computer_id), "releer B no quita la fijada de A");
+  machines.set(LISTED.ctx_b, "ctx_b");
+  assert.ok(machines.pinnedHost(STAFF.computer_id, "ctx_a"), "releer B no quita la fijada de A");
   machines.prune(["ctx_a", "ctx_b", "ctx_c"]);
   assert.deepEqual(revoked, [], "su contexto sigue en el conjunto");
   machines.prune(["ctx_b", "ctx_c"]);
   assert.deepEqual(revoked, ["mch_staff"]);
-  assert.equal(machines.set(LISTED.ctx_b, "ctx_b").some((h) => h.id === STAFF.computer_id), false);
+  assert.equal(machines.pinnedHost(STAFF.computer_id, "ctx_a"), undefined);
 });
 
 test("falla cerrado: 401/403 de la lectura de su contexto, o la lista sin ella, no resuelve nada", async () => {
@@ -236,10 +237,22 @@ test("SEC-3 (a): la misma máquina en dos organizaciones son dos miembros, dos t
   await sendToTask(inA, "w_a", "", "s1", DRAFT);
   const sentOn = sockets.filter((s) => s.sent.some((m) => m.type === "call" && m.command === "send_message"));
   assert.deepEqual(sentOn.map((s) => s.protocols[1]), ["ticket.t-ctx_a"], "el envío de la tarea de A sale solo por el enlace con ticket de A");
+  // Los eventos del enlace de A llegan solo a quien escucha el Host de A.
+  const heard: string[] = [];
+  const offA = inA.onEvents(() => heard.push("A"));
+  const offB = inB.onEvents(() => heard.push("B"));
+  const socketA = sockets.find((s) => s.protocols[1] === "ticket.t-ctx_a")!;
+  socketA.onmessage?.({ data: JSON.stringify({ type: "events", runtime: "rt", cursor: 1, replay: false, events: [{ name: "chat", payload: { session: "s1", kind: "delta" } }] }) });
+  await sleep(5);
+  offA();
+  offB();
+  assert.ok(heard.includes("A"), "A oye su evento");
+  assert.equal(heard.includes("B"), false, "B nunca oye los eventos del enlace de A");
   // Releer B no toca el miembro de A, y soltar A no toca el de B.
   machines.set([SHARED], "ctx_b");
   machines.unpin("mch_shared", "ctx_a");
-  assert.ok(machines.set([SHARED], "ctx_b").some((h) => h.id === "mch_shared" && h.context === "ctx_b"));
+  const listed = machines.set([SHARED], "ctx_b");
+  assert.deepEqual(listed.map((h) => h.context), ["ctx_b"], "la lista de B solo trae el Host de B");
 });
 
 test("SEC-3 (c): pedir la máquina de una tarea que no es de la organización de esa tarea falla cerrado (sin fijar ni ticket)", async () => {

@@ -45,13 +45,12 @@ test("pins are counted; the last unpin lets the next list drop it", () => {
   const target = { machine: "m_x", context: "x", org: "org_x" };
   fleet.pin(target, row("m_x", "x"));
   fleet.pin(target);
-  assert.equal(fleet.pinnedContext("x"), true);
+  assert.equal(fleet.pinned("m_x", "x"), true);
   fleet.unpin(target);
   fleet.setMachines([]);
   assert.equal(fleet.has("m_x", "x"), true, "still pinned once");
   fleet.unpin(target);
   assert.equal(fleet.pinned("m_x", "x"), false);
-  assert.equal(fleet.pinnedContext("x"), false);
   fleet.setMachines([]);
   assert.equal(fleet.has("m_x", "x"), false);
 });
