@@ -31,15 +31,22 @@ async function sharedPerson(handle: WebSessionCommands["handle"], group: { conte
  */
 export function windowActiveContext(
   sessions: Pick<WebSessionCommands, "last"> & Partial<Pick<WebSessionCommands, "handle">>,
-  options?: { preferred?: () => { org: string; account: string } | null },
+  options?: { preferred?: () => { org: string; account: string } | null; linked?: () => boolean },
 ) {
   const groups = (status: WebSessionStatus | null = sessions.last()): (GroupAccount & { personal: boolean; sub: string; email: string | null })[] =>
     status?.sessions.flatMap((f) => f.contexts.map((c) => ({ context: c.context_id, org: c.org, name: c.org_name ?? c.org, plan: c.plan, role: c.role ?? undefined, personal: c.personal === true, sub: f.sub, email: f.email }))) ?? [];
   type Group = ReturnType<typeof groups>[number];
-  const initial = (all: readonly Group[]): Group | null => {
+  /**
+   * La organización activa al arrancar (ADR 2026-12-06): la última activa guardada en el servidor (`default_context`
+   * del conjunto); sin ella, la del último workspace recordado en este navegador (o la URL), y si no la personal.
+   * Un enlace con `?org=…&workspace=…` manda sobre el servidor.
+   */
+  const initial = (all: readonly Group[], status: WebSessionStatus | null = sessions.last()): Group | null => {
     const wanted = options?.preferred?.();
     const matched = wanted ? all.find((g) => g.org === wanted.org && g.sub === wanted.account) : undefined;
-    return matched ?? all.find((g) => g.personal) ?? all[0] ?? null;
+    const linked = options?.linked?.() ? matched : undefined;
+    const server = status?.active_context ? all.find((g) => g.context === status.active_context) : undefined;
+    return linked ?? server ?? matched ?? all.find((g) => g.personal) ?? all[0] ?? null;
   };
   const current = (): Group | null => {
     const all = groups();

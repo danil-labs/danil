@@ -154,7 +154,6 @@ function shared<T>(path: string, parse: (body: unknown) => T | null) {
 }
 
 const planAccess = shared("/v1/billing/organization", parsePlanAccess);
-const creditsBalance = shared("/v1/credits/balance", (body) => (body && typeof body === "object" ? body : null));
 
 /**
  * El plan visible del contexto (`context`, el `X-Danil-Session` del workspace activo; `null` en Desk, que usa su
@@ -174,10 +173,9 @@ export function peekPlanAccess(context: string | null, org?: string | null, now:
 /** Olvida todo lo leído y suelta lo pendiente: al cambiar de sesión o de cuenta. */
 export function clearPlanAccessCache() {
   planAccess.clear();
-  creditsBalance.clear();
 }
 
-/** La lectura de saldo por contexto que comparte la ventana (`scopedCreditsRead` en la web); `null` sin ella. */
+/** La lectura de saldo por contexto que comparte la ventana (`creditsBalanceReads` en la web); `null` sin ella. */
 type BalanceSource = (context: string) => Promise<{ status: number; body?: unknown }>;
 let balanceSource: BalanceSource | null = null;
 
@@ -201,8 +199,17 @@ const sharedBalanceSend = (source: BalanceSource): Send =>
     }
   }) as Send;
 
-/** El saldo comprado e incluido de la misma organización que `access`; `null` si no responde o es de otra. */
+/**
+ * El saldo comprado e incluido de la misma organización que `access`; `null` si no responde o es de otra. En la web
+ * se lee por la lectura de la ventana (la caché de la app, `creditsBalanceReads`); en Desk, una llamada con su sesión.
+ */
 export async function readCreditsSplit(access: PlanAccess, context: string | null, options?: ReadOptions): Promise<CreditsSplit | null> {
-  const send = options?.send ?? (balanceSource ? sharedBalanceSend(balanceSource) : undefined);
-  return parseCreditsSplit(await creditsBalance.read(context, { ...options, ...(send ? { send } : {}) }), access.organization_id);
+  const send = options?.send ?? (balanceSource ? sharedBalanceSend(balanceSource) : edgeFetch);
+  if (options?.signal?.aborted) return null;
+  try {
+    const reply = await send<unknown>("GET", "/v1/credits/balance", undefined, undefined, context ?? undefined);
+    return reply.status === 200 ? parseCreditsSplit(reply.body, access.organization_id) : null;
+  } catch {
+    return null;
+  }
 }

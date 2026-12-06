@@ -14,12 +14,21 @@ import { workspaceAssetPath, workspacesPagePath } from "../../platform-client/sr
 import type { WorkspaceAssetsSource } from "../../platform-client/src/workspace-assets.ts";
 import { imagenInerte } from "../../ui/src/lib/chat/links.ts";
 import { blobToDataUrl } from "../../ui/src/lib/shrink-image.ts";
+import { createDanilQueryClient } from "../../platform-client/src/queries.ts";
+import { type WorkspaceDirectory, webWorkspaceDirectory } from "./workspace-directory.ts";
 
 const ALLOWED_LOGO_TYPES = new Set(["image/png", "image/jpeg", "image/webp"]);
 const MAX_LOGO_BYTES = 1_048_576;
 export const WORKSPACE_ASSETS_CATALOG_TTL_MS = 5 * 60_000;
 
 export type WebEdgeWorkspaceAssetsOptions = {
+  /** El directorio compartido de la ventana (una lectura por persona); sin él, uno propio por contexto. */
+  directory?: WorkspaceDirectory;
+  /**
+   * El contexto de la organización activa: el logo de un workspace de otra organización no se pide (ADR 2026-12-06,
+   * ninguna petición con el contexto de una organización no activa); su cuadro queda con sus iniciales.
+   */
+  viewing?: () => string | null;
   accountOf?: (context: string, workspace: string) => string | null;
   catalogWorkspaces?: (context: string) => readonly { id: string; account: string | null }[] | null;
   waitCatalog?: () => Promise<unknown>;
@@ -107,12 +116,6 @@ type CatalogCacheOptions = {
 function createCatalogCache(opts: CatalogCacheOptions) {
   const entries = new Map<string, CachedCatalog>();
 
-  function getFresh(context: string): Promise<Map<string, CatalogEntry> | null> | null {
-    const existing = entries.get(context);
-    if (!existing || existing.resolvedAt === null || opts.now() - existing.resolvedAt >= opts.ttlMs) return null;
-    return existing.promise;
-  }
-
   function list(context: string): Promise<Map<string, CatalogEntry> | null> {
     const existing = entries.get(context);
     if (existing && (existing.resolvedAt === null || opts.now() - existing.resolvedAt < opts.ttlMs)) {
@@ -139,21 +142,12 @@ function createCatalogCache(opts: CatalogCacheOptions) {
     return entry.promise;
   }
 
-  function patch(context: string, apply: (map: Map<string, CatalogEntry>) => void): void {
-    const cached = entries.get(context);
-    if (!cached || cached.resolvedAt === null) return;
-    void cached.promise.then((map) => {
-      if (!map || entries.get(context) !== cached) return;
-      apply(map);
-    });
-  }
-
   function forget(context?: string): void {
     if (context) entries.delete(context);
     else entries.clear();
   }
 
-  return { list, getFresh, patch, forget };
+  return { list, forget };
 }
 
 export function webEdgeWorkspaceAssets(
@@ -165,31 +159,36 @@ export function webEdgeWorkspaceAssets(
   const images = new Map<string, Promise<string | null>>();
   const now = options?.now ?? Date.now;
   const catalogTtlMs = options?.catalogTtlMs ?? WORKSPACE_ASSETS_CATALOG_TTL_MS;
-  const catalogCache = createCatalogCache({
-    now,
-    ttlMs: catalogTtlMs,
-    fetchPage: async (context, cursor) => {
-      const res = await transport.call(relativeV1Path(workspacesPagePath(cursor)), {
-        headers: { "X-Danil-Session": context },
-      });
-      return (await res.json().catch(() => null)) as { items?: unknown; next_cursor?: unknown } | null;
-    },
-    onResolved: (context, merged) => {
-      const overrides = mutated.get(context);
-      if (!overrides) return;
-      const t = now();
-      for (const [k, item] of overrides) {
-        if (t - item.at >= catalogTtlMs) {
-          overrides.delete(k);
-        } else {
-          const existing = merged.get(k);
-          if (!existing || item.entry.logoVersion >= existing.logoVersion) merged.set(k, item.entry);
-          else overrides.delete(k);
-        }
+  const directory = options?.directory ?? webWorkspaceDirectory(transport, createDanilQueryClient(), { personOf: () => null, activeContext: () => null });
+  /** El directorio de la persona de `context` con los logos recién escritos (que el directorio aún no trae) encima. */
+  function withMutations(context: string, items: unknown[]): Map<string, CatalogEntry> {
+    const merged = parseCatalogRows(items);
+    const overrides = mutated.get(context);
+    if (!overrides) return merged;
+    const t = now();
+    for (const [k, item] of overrides) {
+      if (t - item.at >= catalogTtlMs) {
+        overrides.delete(k);
+      } else {
+        const existing = merged.get(k);
+        if (!existing || item.entry.logoVersion >= existing.logoVersion) merged.set(k, item.entry);
+        else overrides.delete(k);
       }
-      if (overrides.size === 0) mutated.delete(context);
+    }
+    if (overrides.size === 0) mutated.delete(context);
+    return merged;
+  }
+  const catalogCache = {
+    list: async (context: string) => {
+      const items = await directory.read(context);
+      return items ? withMutations(context, items) : null;
     },
-  });
+    getFresh: (context: string) => {
+      const items = directory.peek(context);
+      return items ? Promise.resolve(withMutations(context, items)) : null;
+    },
+    forget: (context?: string) => directory.forget(context),
+  };
 
   function freshMutation(ctx: string, ...keys: (string | null | undefined)[]): CatalogEntry | undefined {
     const overrides = mutated.get(ctx);
@@ -227,10 +226,6 @@ export function webEdgeWorkspaceAssets(
     if (updated.logoUrl && (updated.logoUrl === entry.logoUrl || !/[?&]v=[1-9][0-9]*/.test(updated.logoUrl))) {
       images.delete(versionedCacheKey(ctx, updated.logoUrl));
     }
-    catalogCache.patch(ctx, (map) => {
-      map.set(updated.accountId, updated);
-      map.set(workspace, updated);
-    });
     options?.onMutated?.({ context: ctx, workspace });
     return true;
   }
@@ -280,6 +275,7 @@ export function webEdgeWorkspaceAssets(
       if (kind !== "logo") return undefined;
       const ctx = context ?? resolveContext();
       if (!ctx || !workspace) return undefined;
+      if (options?.viewing && options.viewing() !== ctx) return undefined;
       const immediateAcc = options?.accountOf?.(ctx, workspace) ?? null;
       const immediateHit = freshMutation(ctx, workspace, immediateAcc);
       if (immediateHit) return immediateHit.logoUrl ? fetchLogoImage(ctx, immediateHit.logoUrl) : null;

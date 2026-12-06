@@ -4,6 +4,7 @@
   "private": true,
   "type": "module",
   "dependencies": {
+    "@tanstack/solid-query": "^5.108.5",
     "zod": "^4.6.5"
   },
   "devDependencies": {

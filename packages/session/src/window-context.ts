@@ -21,32 +21,18 @@ export const definitiveMachinesRefusal = (answer: Answer) =>
 export const transientMachinesFailure = (answer: Answer) =>
   answer.kind === "error" && (answer.status === null || answer.status === 408 || answer.status === 429 || answer.status >= 500);
 
-/** Espera a que la ventana esté en reposo (o `timeout`), para lo que no tiene que salir en el segundo 0. */
-const idle = (timeout: number) => new Promise<void>((done) => {
-  const request = (globalThis as { requestIdleCallback?: (cb: () => void, options?: { timeout: number }) => number }).requestIdleCallback;
-  if (request) request(() => done(), { timeout });
-  else setTimeout(done, 0);
-});
-
 /**
  * Todas las organizaciones del conjunto a la vez (plan web varias sesiones § 2.1): cada una con su
  * cliente de máquinas, su `X-Danil-Session` y su eco. La organización de la ventana es la del
- * workspace abierto (`active`), nunca un contexto por omisión del servidor.
+ * workspace abierto (`active`). Solo se piden las máquinas de esa organización: las de otra se piden al
+ * abrirla.
  */
 export function windowContext<Client extends MachinesList>(options: { factory: (context: string) => Client; sessions: Pick<WebSessionCommands, "handle">; groups: () => readonly GroupAccount[]; fallback: () => string | null; active: () => string | null; fleet: () => ContextPruning; revision: () => unknown; onContextsSettled?: (contexts: readonly string[]) => void; onContextState?: (context: string, expired: boolean) => void;
   /** Lo que, al cambiar, invalida el rechazo guardado de un contexto (sus workspaces y el abierto): un workspace nuevo vuelve a pedir. */
-  suppressionKey?: (context: string) => string;
-  /**
-   * Arranque progresivo (7b.4): durante este tiempo desde que se creó la ventana, las organizaciones que no son la
-   * activa esperan (y luego a que la ventana repose) antes de pedir `GET /v1/machines`. Así sus máquinas, tickets y
-   * relés no compiten con los de la activa en el segundo 0 ni devuelven `409 machine_unreachable` al refrescar.
-   * Sin él (pruebas, `force`), todas salen a la vez.
-   */
-  deferInactiveMs?: number }) {
-  const createdAt = Date.now();
+  suppressionKey?: (context: string) => string }) {
   const clients = new Map<string, Client>();
-  // Contextos con inventario ya leído en esta carga: el primero se une a la lectura compartida (en curso o de hace
-  // menos de 3 s, que en el arranque solo puede ser de esta carga); los siguientes releen, porque el estado cambió.
+  // Contextos con inventario ya leído en esta carga: el primero se une a la lectura de la caché (en curso o vigente);
+  // los siguientes releen, porque el estado cambió.
   const inventoried = new Set<string>();
   /** El último rechazo definitivo de cada contexto: las vueltas periódicas no lo vuelven a pedir. */
   const suppressed = new Map<string, { answer: Answer; key: string }>();
@@ -121,13 +107,16 @@ export function windowContext<Client extends MachinesList>(options: { factory: (
       } };
     },
     /**
-     * Las máquinas de cada organización con su propio contexto; una que falla no borra las demás, y un fallo
-     * que pasa solo (`transientMachinesFailure`) conserva las suyas de la última respuesta. Un contexto
-     * con un rechazo definitivo (licencia o 403 de workspace) no se vuelve a pedir en cada vuelta: reusa esa
-     * respuesta hasta `force` (la persona reintenta), `clearSuppressed` o que el contexto salga del conjunto.
+     * Las máquinas de la organización que se está viendo, con su propio contexto; las de otra que ya se leyeron en
+     * esta carga se conservan sin pedirlas otra vez (se releen al volver a verla) y las que nunca se vieron no se
+     * piden, tampoco con `force` (ADR 2026-12-06: ninguna petición con el contexto de otra organización). Una que falla no borra las demás, y un fallo que pasa solo
+     * (`transientMachinesFailure`) conserva las suyas de la última respuesta. Un contexto con un rechazo definitivo
+     * (licencia o 403 de workspace) no se vuelve a pedir en cada vuelta: reusa esa respuesta hasta `force`,
+     * `clearSuppressed` o que el contexto salga del conjunto.
      */
     async inventory(onGroupReady?: (group: GroupAccount, rows: ContextRow[]) => void, inventoryOptions?: { force?: boolean }): Promise<{ answer: Answer; rows: ContextRow[] } | null> {
-      const status = await options.sessions.handle("danil_session_status").catch(() => null) as WebSessionStatus | null;
+      // Un inventario forzado relee el conjunto: un contexto nuevo o vencido entra en esta misma vuelta.
+      const status = await options.sessions.handle("danil_session_status", inventoryOptions?.force ? { fresh: true } : undefined).catch(() => null) as WebSessionStatus | null;
       if (!status || status.state !== "connected") return null;
       const settled = groups();
       const ids = settled.map((g) => g.context);
@@ -139,17 +128,12 @@ export function windowContext<Client extends MachinesList>(options: { factory: (
       options.fleet().pruneContexts(ids);
       options.onContextsSettled?.(ids);
       const activeContext = options.active() ?? options.fallback();
-      const deferUntil = createdAt + (options.deferInactiveMs ?? 0);
-      const deferInactive = !inventoryOptions?.force && Date.now() < deferUntil && settled.some((g) => g.context === activeContext);
-      const answers = await Promise.all(settled.map(async (group) => {
+      // ADR 2026-12-06: solo la organización activa; sin una a la vista (sin contexto en el conjunto), todas.
+      const viewed = settled.some((g) => g.context === activeContext) ? settled.filter((g) => g.context === activeContext) : settled;
+      const answers = await Promise.all(viewed.map(async (group) => {
         // Sin avisar `onContextState`: un `false` borraría la marca de sesión vencida que otra vía puso en el grupo.
         const held = heldRefusal(group.context);
         if (held) return { group, answer: held };
-        // La organización activa primero; las demás, tras el arranque y en reposo.
-        if (deferInactive && group.context !== activeContext) {
-          await new Promise((resolve) => setTimeout(resolve, Math.max(0, deferUntil - Date.now())));
-          await idle(1_000);
-        }
         const fresh = !!inventoryOptions?.force || inventoried.has(group.context);
         inventoried.add(group.context);
         const answer = await client(group.context).list(undefined, { fresh }).catch(() => ({ kind: "unavailable", status: 0 }) as Answer);
@@ -166,8 +150,9 @@ export function windowContext<Client extends MachinesList>(options: { factory: (
       }));
       // Las máquinas de un contexto solo se van si contestó sin ellas, si falló por algo que no pasa solo o si salió del conjunto.
       const ok = answers.filter((a) => a.answer.kind === "ok" || answered.has(a.group.context));
-      if (!ok.length && answers.length) return { answer: answers[0].answer, rows: [] };
-      const rows = ok.flatMap(({ group }) => answered.get(group.context) ?? []);
+      const kept = settled.filter((g) => answered.has(g.context) && !answers.some((a) => a.group.context === g.context));
+      if (!ok.length && !kept.length && answers.length) return { answer: answers[0].answer, rows: [] };
+      const rows = settled.filter((g) => ok.some((a) => a.group.context === g.context) || kept.includes(g)).flatMap((group) => answered.get(group.context) ?? []);
       return { answer: { kind: "ok", value: rows.map((r) => r.machine) } as Answer, rows };
     },
   };

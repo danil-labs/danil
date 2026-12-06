@@ -2,7 +2,7 @@ import { type GroupAccount, type GroupSend, readGroupBalance } from "../../../se
 
 /**
  * El tooltip nunca reutiliza un saldo de otro contexto u organización. La lectura de red es la compartida de la
- * ventana (`send` → `scopedCreditsRead` en la web); aquí solo se recuerda un saldo bueno: un `null` (fallo, sin eco
+ * ventana (`send` → `creditsBalanceReads` en la web); aquí solo se recuerda un saldo bueno: un `null` (fallo, sin eco
  * u otra organización) se suelta al llegar, y el siguiente que lo pida vuelve a leer.
  */
 export function organizationCredits() {

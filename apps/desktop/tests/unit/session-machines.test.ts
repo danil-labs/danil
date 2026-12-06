@@ -830,17 +830,15 @@ test("Desk cold start with linked account restores selection and emits wake POST
   }
 });
 
-test("windowContext.inventory delivers active org rows via onGroupReady without waiting for slow inactive orgs", async () => {
-  let resolveSlow!: (v: unknown) => void;
+test("windowContext.inventory reads the active organization only, also on Retry: an inactive org is never asked", async () => {
+  const asked: string[] = [];
   const groups = [
     { context: "ctx-active", org: "org-active", name: "Active Org", plan: "enterprise", email: "a@danil.ai" },
-    { context: "ctx-slow", org: "org-slow", name: "Slow Org", plan: "enterprise", email: "a@danil.ai" },
+    { context: "ctx-other", org: "org-other", name: "Other Org", plan: "enterprise", email: "a@danil.ai" },
   ];
   const scope = windowContext({
     factory: (context) => ({
-      list: () => context === "ctx-active"
-        ? Promise.resolve({ kind: "ok", value: [{ machine_id: "vm-active", organization_id: "org-active", name: "Active VM", state: "stopped", wakeable: true }] })
-        : new Promise((resolve) => { resolveSlow = resolve; }),
+      list: () => { asked.push(context); return Promise.resolve({ kind: "ok", value: [{ machine_id: `vm-${context}`, organization_id: context === "ctx-active" ? "org-active" : "org-other", name: "VM", state: "stopped", wakeable: true }] }); },
     }) as never,
     sessions: { handle: async () => ({ state: "connected" }) } as never,
     groups: () => groups as never,
@@ -849,16 +847,12 @@ test("windowContext.inventory delivers active org rows via onGroupReady without 
     fleet: () => ({ pruneContexts() {} }) as never,
     revision: () => 0,
   });
-
   const ready: string[] = [];
-  const pending = scope.inventory((group, rows) => {
-    ready.push(`${group.context}:${rows.map((r) => r.machine.machine_id).join(",")}`);
-  });
-  await new Promise((resolve) => setTimeout(resolve, 10));
-  assert.deepEqual(ready, ["ctx-active:vm-active"], "active org resolves and triggers callback while slow org is still pending");
-  resolveSlow({ kind: "ok", value: [{ machine_id: "vm-slow", organization_id: "org-slow", name: "Slow VM", state: "stopped", wakeable: true }] });
-  const result = await pending;
-  assert.equal(result?.rows.length, 2);
+  const result = await scope.inventory((group, rows) => { ready.push(`${group.context}:${rows.map((r) => r.machine.machine_id).join(",")}`); });
+  await scope.inventory(undefined, { force: true });
+  assert.deepEqual(ready, ["ctx-active:vm-ctx-active"]);
+  assert.deepEqual(asked, ["ctx-active", "ctx-active"]);
+  assert.equal(result?.rows.length, 1);
 });
 
 test("accounts.materialize resolves local machine and account_workspace_v1 on demand before refresh runs", async () => {

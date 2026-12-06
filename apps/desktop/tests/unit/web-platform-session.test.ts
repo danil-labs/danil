@@ -1,4 +1,5 @@
-import { scopedCreditsRead } from "../../../../packages/platform-client/src/treasury.ts";
+import { creditsBalanceReads } from "../../../../packages/platform-client/src/treasury.ts";
+import { createDanilQueryClient } from "../../../../packages/platform-client/src/queries.ts";
 import { activeGroupCredits } from "../../src/web/active-group-credits.ts";
 import assert from "node:assert/strict";
 import test from "node:test";
@@ -205,11 +206,12 @@ for (const status of [404, 501]) test(`legacy sessions HTTP ${status} preserves 
   assert.equal(reads, 1);
 });
 
-test("scoped reads expire without polling and explicit invalidation refreshes a balance", async () => {
-  let now = 0; let calls = 0;
-  const reader = scopedCreditsRead({ call: async () => { calls++; return Response.json({ organization_id: "org_A" }, { headers: { "X-Danil-Session-Applied": "a" } }); } } as never, () => now);
+test("scoped reads expire without polling and explicit invalidation refreshes a balance", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: 0 });
+  let calls = 0;
+  const reader = creditsBalanceReads({ call: async () => { calls++; return Response.json({ organization_id: "org_A" }, { headers: { "X-Danil-Session-Applied": "a" } }); } } as never, createDanilQueryClient());
   await reader.read("a"); await reader.read("a"); assert.equal(calls, 1);
-  now = 30_000; assert.equal(calls, 1);
+  t.mock.timers.setTime(30_000); assert.equal(calls, 1);
   await reader.read("a"); assert.equal(calls, 2);
   reader.clear(); await reader.read("a"); assert.equal(calls, 3);
 });
@@ -238,7 +240,7 @@ test("a scoped credits read without a valid balance is not held for 30 s", async
 test("a scoped credits read never keeps a non-2xx answer", async () => {
   let calls = 0;
   let status = 503;
-  const reader = scopedCreditsRead({ call: async () => { calls++; return Response.json({ organization_id: "org_A" }, { status, headers: { "X-Danil-Session-Applied": "a" } }); } } as never, () => 0);
+  const reader = creditsBalanceReads({ call: async () => { calls++; return Response.json({ organization_id: "org_A" }, { status, headers: { "X-Danil-Session-Applied": "a" } }); } } as never, createDanilQueryClient());
   assert.equal((await reader.read("a")).status, 503);
   await new Promise((resolve) => setTimeout(resolve, 0));
   status = 200;
