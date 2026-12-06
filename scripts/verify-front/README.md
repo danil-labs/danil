@@ -34,8 +34,10 @@ Una carga de la web pide cada ruta del borde **una vez por carga de página, sin
 (con la base con que se compiló: `/` o `/terminus/`; sin build, compila con base `/`) con el borde simulado de
 `scripts/verify-parity/edge-fixtures.mjs`: una persona con **tres organizaciones** (personal, Danil y Acme, tres
 contextos `X-Danil-Session`), la activa es Danil (su último workspace guardado) y hay máquinas en las tres.
-Responde cada petición con 800 ms de latencia (`REQUESTS_LATENCY_MS`, como `me` en producción), cierra los
-WebSocket del relé, espera `networkidle`, simula una vuelta a la pestaña (oculta → visible y `focus`) a la mitad
+Cada workspace tiene el paquete Business en su repo `.agents/` (árbol, manifiesto y un `agent.json` por agente).
+Responde cada petición con 800 ms de latencia (`REQUESTS_LATENCY_MS`, como `me` en producción), atiende el relé de
+cada máquina con el motor simulado de `attachFixtures` (sin él el motor nunca dice qué workspace está abierto y el
+dock de agentes no se pide) y cierra cualquier otro WebSocket; espera `networkidle`, simula una vuelta a la pestaña (oculta → visible y `focus`) a la mitad
 de la ventana y sigue mirando hasta `REQUESTS_WATCH_MS` (20 s). Cuenta **todos** los GET a `/v1/…` por ruta
 normalizada (cada id es `{id}`, sin query): la misma ruta en dos organizaciones son dos lecturas y fallan, porque
 de las organizaciones que no se están viendo no se lee nada al arrancar (se leen al abrirlas).

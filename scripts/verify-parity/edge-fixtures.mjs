@@ -156,6 +156,10 @@ export function allowsWithoutSession(method, pathname) {
   return false;
 }
 
+/** El paquete Business sembrado en el repo `.agents/` de cada workspace (danil-agents `paquete.json`). */
+const AGENTS_MANIFEST = ".agents/paquetes.json";
+const BUSINESS_AGENTS = ["ventas", "direccion", "diseno", "finanzas", "rh"];
+
 function organizationRequired(origin, pathname) {
   return {
     status: 403,
@@ -321,8 +325,21 @@ export async function handleEdgeRoute(route) {
     if (/^\/v1\/workspaces\/[^/]+\/projects$/.test(pathname)) {
       return route.fulfill({ status: 200, headers: jsonHeaders, body: JSON.stringify({ projects: [], task_projects: {} }) });
     }
+    // El repo `.agents/` con el paquete Business instalado (como lo siembra workspaces): el manifiesto y, por agente, su
+    // `agent.md` y su `agent.json` con el ícono. La ventana lee el árbol, el manifiesto y el `agent.json` de cada uno.
     if (/^\/v1\/workspaces\/[^/]+\/agents\/files$/.test(pathname)) {
-      return route.fulfill({ status: 200, headers: jsonHeaders, body: JSON.stringify({ commit: null, files: [] }) });
+      const files = [AGENTS_MANIFEST, ...BUSINESS_AGENTS.flatMap(a => [`.agents/agents/${a}/agent.md`, `.agents/agents/${a}/agent.json`])]
+        .map((path, i) => ({ path, oid: `oid${i}`, mode: "100644" }));
+      return route.fulfill({ status: 200, headers: jsonHeaders, body: JSON.stringify({ commit: "c0ffee", files }) });
+    }
+    if (/^\/v1\/workspaces\/[^/]+\/agents\/file$/.test(pathname)) {
+      const path = url.searchParams.get("path") ?? "";
+      const agent = /^\.agents\/agents\/([^/]+)\/agent\.(md|json)$/.exec(path);
+      const text = path === AGENTS_MANIFEST ? JSON.stringify({ paquetes: { business: { version: "0.5.2", agentes: BUSINESS_AGENTS } } })
+        : agent?.[2] === "json" ? JSON.stringify({ name: agent[1], extensions: { danil: { icon: "briefcase" } } })
+        : agent ? `---\nname: ${agent[1]}\ndescription: Agente ${agent[1]}\n---\n` : null;
+      if (text === null || (agent && !BUSINESS_AGENTS.includes(agent[1]))) return route.fulfill({ status: 404, headers: { ...jsonHeaders, "content-type": "application/problem+json" }, body: JSON.stringify({ status: 404, code: "file_not_found" }) });
+      return route.fulfill({ status: 200, headers: jsonHeaders, body: JSON.stringify({ path, ref: "c0ffee", oid: "oid", encoding: "base64", content: Buffer.from(text, "utf8").toString("base64"), mode: "100644" }) });
     }
 
     if (pathname === "/v1/capabilities") {

@@ -29,7 +29,7 @@ const DIST = join(ROOT, "apps/desktop/dist-web");
 let chromium;
 try { ({ chromium } = createRequire(join(PARITY, "package.json"))("playwright")); }
 catch { console.log("falta Playwright: npm ci en scripts/verify-parity"); process.exit(SKIPPED); }
-const { handleEdgeRoute } = await import(join(PARITY, "edge-fixtures.mjs"));
+const { attachFixtures, handleEdgeRoute } = await import(join(PARITY, "edge-fixtures.mjs"));
 
 const WATCH_MS = Number(process.env.REQUESTS_WATCH_MS ?? 20_000);
 
@@ -98,6 +98,11 @@ if (process.env.REQUESTS_STACK) await page.addInitScript((needle) => {
 }, process.env.REQUESTS_STACK);
 // REQUESTS_CONSOLE=<texto>: intercala las líneas de consola que lo contienen (para rastrear quién pide).
 if (process.env.REQUESTS_CONSOLE) page.on("console", (m) => { if (m.text().includes(process.env.REQUESTS_CONSOLE)) seen.push(`+${Date.now() - t0}ms console ${m.text()}`); });
+// Ningún WebSocket sale a servicios reales; el del relé de cada máquina (`…/v1/machines/…`) lo atiende el motor simulado
+// de `attachFixtures` (registrado después, gana), como en producción: con el relé cerrado el motor nunca dice qué
+// workspace está abierto y lo que depende de él (el dock de agentes) no se pide.
+await page.routeWebSocket(/.*/, (ws) => ws.close());
+await attachFixtures(page);
 // El borde es el origen con que se compiló la build: todo `/v1/…` que no sea el servidor local.
 await page.route((url) => url.pathname.startsWith("/v1/") && url.origin !== local, (route) => {
   const req = route.request();
@@ -115,8 +120,7 @@ await page.route((url) => url.pathname.startsWith("/v1/") && url.origin !== loca
   }
   return (LATENCY_MS > 0 ? new Promise((ok) => setTimeout(ok, LATENCY_MS)) : Promise.resolve()).then(() => handleEdgeRoute(route)).catch(() => {});
 });
-// El relé (`wss://connect…`) no se abre: la carga no toca servicios reales.
-await page.routeWebSocket(/.*/, (ws) => ws.close());
+
 // La persona vuelve: su último workspace es Danil (`last-workspace.ts`, `account` es su `sub`), no la personal.
 await page.addInitScript(() => {
   localStorage.setItem("danil.web.last-workspace", JSON.stringify({ workspace: "ws_1", org: "org_danil", account: "user_ana_perez" }));
