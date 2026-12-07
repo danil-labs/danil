@@ -32,7 +32,8 @@ import { type createPanelDeChatParts as T_createPanelDeChatParts } from "./panel
 import { type createPanelDeChatState as T_createPanelDeChatState } from "./panel-de-chat-state.ts";
 import { type createCloneFolder, type createCloneFolder as T_createCloneFolder, type createDeskStrip as T_createDeskStrip, type createSessionMutations, type createWorkspaceSession } from "../../../features/projects/src";
 import { type default as AgentPageTasksScreen } from "../../../features/projects/src/screens/AgentPageTasks";
-import { type carryOrigin } from "../../../features/machines/src/queries/store";
+import { type carryOrigin, machineName } from "../../../features/machines/src/queries/store";
+import { OfflineCopyBanner, OutboxList } from "../../../features/chat/src/components/OfflineCopy.tsx";
 import { type default as CarryProgressScreen, type CarryOriginLabel as CarryOriginLabelScreen } from "../../../features/machines/src/screens/CarryProgress";
 import { type ConversationScope } from "../../../ui/src/lib/handoff.ts";
 import { type Draft } from "../../../ui/src/lib/draft.ts";
@@ -74,6 +75,7 @@ export function createPanelDeChatCell(deps: PanelDeChatCellDeps) {
       return !proyectoDeLaCelda()?.id;
     };
     const folderLocked = () => Boolean(encargadoDeLaCelda()) && !isWorkspaceAgent();
+    const copia = () => (pp.sesion ? threads.offlineCopies()[pp.sesion] : undefined);
     const chatElement = (
     <FileBytesSource.Provider value={chatFileBytes(() => pp.proyecto, () => pp.sesion)}>
     <Chat
@@ -109,7 +111,9 @@ export function createPanelDeChatCell(deps: PanelDeChatCellDeps) {
         delegatedTask={reference => <DelegatedLaunch reference={reference.machine
           ? { ...reference, task: senderTaskId(reference.machine, reference.task) } : reference} rows={delegatedRows()}
           list={delegatedList} loading={delegation.loading} error={delegationData()?.error} />}
+        outbox={pp.sesion ? <OutboxList entries={threads.outboxOf(pp.sesion)} onCancel={threads.outboxCancel} onRetry={threads.outboxRetry} /> : undefined}
         coordinator={pp.inline ? undefined : <>
+          <OfflineCopyBanner view={copia()} name={copia() && copia()!.machine !== "local" ? machineName(copia()!.machine) : ""} />
           <Show when={coordinatingTask()}>
             <div class="shrink-0 px-4 py-1">
               <Button variant="ghost" size="sm" class="max-w-full min-w-0 shrink text-xs" data-task-coordinator
@@ -264,7 +268,7 @@ export function createPanelDeChatCell(deps: PanelDeChatCellDeps) {
         onAbrirArtefacto={abrirPorRel}
         onOpenTask={(folder, task, machine) => void abrirSesion(folder, machine ? senderTaskId(machine, task) : task)}
         tareaPorId={tareaDelRiel}
-        onForkDesde={!pp.inline && sessionId() ? forkDesde : null}
+        onForkDesde={!pp.inline && sessionId() && !copia()?.offline ? forkDesde : null}
         forkAgents={(rosterDelProyecto() ?? []).map((e) => e.name)}
         forkAgent={sessionId() ? (filaDe(sessionId()!)?.agent ?? null) : null}
         onError={setError}

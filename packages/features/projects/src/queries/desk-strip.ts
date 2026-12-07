@@ -203,6 +203,7 @@ export function createDeskStrip(deps: DeskStripDeps) {
   const threads = createThreadsStore({
     scope: { workspace: workspaceActivo, generation: workspaceContext.generation, paged: () => serviceStream.paged() },
     activeSession: sessionId, project, invoke: callEngine, route: deLaTarea, liveThreads: () => liveThreads,
+    machineOn: (machine) => machines().find((row) => row.id === machine)?.on,
   });
   onCleanup(threads.dispose);
   const hilos = threads.rows, hiloAbierto = threads.current, msgs = threads.messages, cargandoHilo = threads.loading;

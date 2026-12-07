@@ -72,6 +72,8 @@ export type ChatProps = {
   agentTasks?: JSX.Element;
   delegatedTask?: (reference: SenderTask) => JSX.Element;
   coordinator?: JSX.Element;
+  /** Lo que espera a que vuelva la máquina de la tarea, encima de la caja. */
+  outbox?: JSX.Element;
   /** The task's files panel is open beside the chat: the composer loses its right margin. */
   besideFiles?: boolean;
   /** La máquina de la tarea si no es la de la ventana: los archivos del chat se leen allí. */
