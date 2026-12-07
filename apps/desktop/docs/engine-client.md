@@ -586,7 +586,7 @@ cliente deja de abrir una conexión TCP por petición:
   marco `resync` se entregan como `gap`, la misma relectura que el sondeo.
 - `service_poll` espera en Rust hasta 20 s a lo empujado y devuelve `push: true`
   con los lotes en `batches`; el front los reparte en orden a los mismos oyentes
-  (`src/lib/serviceEvents.ts`) y vuelve a llamar enseguida.
+  (`packages/host/src/serviceEvents.ts`) y vuelve a llamar enseguida.
 - `service_filter` fija las tareas cuyo flujo token a token interesa (pestañas,
   la abierta, las vivas y `liveThreads`); de las demás solo llegan inicio y fin.
   Un `catchup` reemplaza lo vivo de la tarea que pasa a verse.
