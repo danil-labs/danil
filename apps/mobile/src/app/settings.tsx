@@ -94,7 +94,7 @@ export default function Settings() {
               <>
                 <View style={{ height: 20 }} />
                 <Group>
-                  <ListRow testID="desktop-layout" title={t("web.desktop_layout")} chevron onPress={() => { localStorage.setItem(WEB_LAYOUT_KEY, "desktop"); window.location.assign(desktopBase()); }} />
+                  <ListRow testID="desktop-layout" title={t("web.desktop_layout")} chevron onPress={() => { sessionStorage.setItem(WEB_LAYOUT_KEY, "desktop"); window.location.assign(desktopBase()); }} />
                 </Group>
               </>
             ) : null}

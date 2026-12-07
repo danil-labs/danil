@@ -11,6 +11,8 @@ import { capabilityList } from "@terminus/computers";
 import { readCapabilities, supports } from "../../src/web/service-capabilities.ts";
 import { createWebEventQueue } from "../../../../packages/features/machines/src/model/web-event-queue.ts";
 import { phoneRoute } from "../../src/web/phone.ts";
+import { PHONE_QUERY, WEB_LAYOUT_KEY } from "../../../../packages/ui/src/index.ts";
+import { readFileSync } from "node:fs";
 
 {
 {
@@ -303,7 +305,7 @@ test("a connection resync wakes the reader without claiming lost live output", a
 
 // Merged from web-phone-route.test.ts
 {
-const phone = (saved: string | null = null, small = true) => ({ matchMedia: () => ({ matches: small }), localStorage: { getItem: () => saved } });
+const phone = (saved: string | null = null, small = true) => ({ matchMedia: () => ({ matches: small }), sessionStorage: { getItem: () => saved } });
 
 test("la raíz del teléfono misma, una pantalla grande o quien eligió escritorio se quedan", () => {
   assert.equal(phoneRoute({ pathname: "/m/", search: "" }, "/", phone()), null, "sin el teléfono publicado: no hay bucle");
@@ -312,3 +314,38 @@ test("la raíz del teléfono misma, una pantalla grande o quien eligió escritor
   assert.equal(phoneRoute({ pathname: "/", search: "" }, "/", phone("mobile", false)), "/m/");
 });
 }
+
+// La regla del teléfono vive copiada en dos scripts sin módulos: aquí se cuida que no se separen.
+const desktopPage = readFileSync(new URL("../../web.html", import.meta.url), "utf8");
+const phonePage = readFileSync(new URL("../../../mobile/public/index.html", import.meta.url), "utf8");
+
+test("la web y la del teléfono usan la misma regla y la misma elección de una visita", () => {
+  for (const page of [desktopPage, phonePage]) {
+    assert.ok(page.includes(`matchMedia("${PHONE_QUERY}")`), "la regla copiada es PHONE_QUERY");
+    assert.ok(page.includes(`sessionStorage.getItem("${WEB_LAYOUT_KEY}")`), "la elección dura una visita");
+  }
+});
+
+/** Corre el script de `<base>m/` en un navegador falso y dice adónde lo mandó. */
+function leavePhone(pathname: string, small: boolean, session: Record<string, string> = {}): string | null {
+  const open = phonePage.indexOf("<script>");
+  const close = open < 0 ? -1 : phonePage.indexOf("</script>", open);
+  const script = open < 0 || close < 0 ? "" : phonePage.slice(open + "<script>".length, close);
+  let went: string | null = null;
+  const sessionStorage = { getItem: (k: string) => session[k] ?? null, setItem: (k: string, v: string) => { session[k] = v; } };
+  new Function("location", "matchMedia", "sessionStorage", script)(
+    { pathname, replace: (to: string) => { went = to; } },
+    () => ({ matches: small }),
+    sessionStorage,
+  );
+  return went;
+}
+
+test("una tablet que abre la PWA del teléfono va a la versión normal, una vez por visita", () => {
+  assert.equal(leavePhone("/m/", false), "/");
+  assert.equal(leavePhone("/terminus/m/task/1", false), "/terminus/");
+  assert.equal(leavePhone("/m/", true), null, "un teléfono se queda");
+  assert.equal(leavePhone("/m/", true, { [WEB_LAYOUT_KEY]: "desktop" }), "/", "pidió escritorio en esta visita");
+  assert.equal(leavePhone("/m/", false, { [WEB_LAYOUT_KEY]: "mobile" }), null);
+  assert.equal(leavePhone("/m/", false, { "terminus.web.left-phone": "1" }), null, "sin bucle si la raíz lo devuelve");
+});
