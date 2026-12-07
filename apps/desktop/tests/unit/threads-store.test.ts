@@ -494,9 +494,13 @@ test("1B-1 loading 15 hidden threads keeps at most N painted and releases pagers
   assert.equal(f.calls.length, reads, "a released thread has no pager to refresh"); f.dispose();
 });
 
-test("1B-2 a re-accessed thread is promoted and the next oldest is released", () => {
+test("1B-2 a cache hit promotes the thread without a new read and the next oldest is released", () => {
   const f = fixture(undefined, { cacheCapacity: 2 });
-  loadHidden(f, "t1"); loadHidden(f, "t2"); loadHidden(f, "t1"); loadHidden(f, "t3");
+  loadHidden(f, "t1"); loadHidden(f, "t2");
+  const reads = f.calls.length;
+  f.store.touch("t1");
+  loadHidden(f, "t3");
+  assert.equal(f.calls.length, reads, "promotion reads nothing");
   assert.deepEqual(Object.keys(f.store.rows()).sort(), ["t1", "t3"]); f.dispose();
 });
 
@@ -539,8 +543,9 @@ test("1B-4 reopening a released thread reads its whole history again under the c
   assert.deepEqual(Object.keys(f.store.rows()).sort(), ["t1", "t3"]); f.dispose();
 });
 
-test("1B-5 late streaming facts cannot resurrect a partial copy of a released thread", async () => {
-  const f = fixture(async <T>() => session(turnsOf("t1", 2)) as T, { cacheCapacity: 1 });
+test("1B-5 late streaming facts and a new background turn cannot resurrect a partial copy of a released thread", async () => {
+  let saved = turnsOf("t1", 2);
+  const f = fixture(async <T>() => session(saved) as T, { cacheCapacity: 1 });
   loadHidden(f, "t1", 2); loadHidden(f, "t2");
   assert.equal("t1" in f.store.rows(), false);
   f.store.event(event("segment_saved", "", { session: "t1", id: "t1-1" }), metadata);
@@ -549,28 +554,43 @@ test("1B-5 late streaming facts cannot resurrect a partial copy of a released th
   f.store.event(event("notice", "late notice", { session: "t1" }), metadata);
   f.store.flush();
   assert.equal("t1" in f.store.rows(), false);
+  f.live.add("A/t1");
+  f.store.event(event("delta", "new turn", { session: "t1", starts_message: true, message_id: "fresh" }), metadata);
+  f.store.appendLive("t1", [msg("notice", "system")]);
+  f.store.question("t1", { turno: "t1-q", questionRequestId: "q", preguntas: [] });
+  f.store.replay("t1"); f.store.finishSteps("t1"); f.store.flush();
+  assert.equal("t1" in f.store.rows(), false, "a new background turn does not paint a thread without its base");
+  saved = [...turnsOf("t1", 2), { id: "t1-new", role: "agent", text: "new turn" }];
   f.setActive("t1");
   f.store.acceptSession("t1", await f.store.read("p", "t1"), false, f.generation());
-  assert.deepEqual(f.store.messages().map(row => row.turno), ["t1-0", "t1-1"]);
+  assert.deepEqual(f.store.messages().map(row => row.turno), ["t1-0", "t1-1", "t1-new"]);
   assert.equal(f.store.messages().some(row => row.text.includes("late")), false);
-  f.setActive("s"); f.live.add("A/t9"); loadHidden(f, "t9"); loadHidden(f, "t3"); f.live.delete("A/t9"); f.store.pruneHidden();
-  assert.equal("t9" in f.store.rows(), false);
-  f.live.add("A/t9");
-  f.store.event(event("delta", "new turn", { session: "t9", starts_message: true, message_id: "fresh" }), metadata); f.store.flush();
-  assert.equal(f.store.rows().t9?.vivo.at(-1)?.text, "new turn", "a released thread that runs again streams"); f.dispose();
+  f.store.event(event("delta", " more", { session: "t1", message_id: "fresh-2", starts_message: true }), metadata); f.store.flush();
+  assert.equal(f.store.rows().t1.vivo.at(-1)?.text, " more", "once read again it streams");
+  f.setActive("s");
+  f.store.event(event("delta", " again", { session: "t1", message_id: "fresh-3", starts_message: true }), metadata); f.store.flush();
+  assert.equal(f.store.rows().t1.vivo.at(-1)?.text, " again", "a complete hidden thread keeps streaming"); f.dispose();
 });
 
-test("1B-6 changing workspace keeps only live threads, closes the rest and bounds saved workspaces", () => {
+test("1B-6 changing workspace keeps live and unsettled threads, keeps their pagers usable and blocks released ids everywhere", async () => {
   const f = fixture();
   for (const id of ["t1", "t2", "t3"]) loadHidden(f, id);
   f.live.add("A/t2");
+  f.store.appendOptimistic("o1", [msg("own", "user")]);
   f.move("B");
   assert.deepEqual(f.store.rows(), {});
   for (const id of ["t1", "t2", "t3"]) assert.equal(id in f.store.olderAvailable(), id === "t2");
+  f.store.event(event("notice", "late", { session: "t1", workspace: "A" }), metadata);
+  f.store.event(event("notice", "kept", { session: "t2", workspace: "A" }), metadata);
   f.move("A");
-  assert.deepEqual(Object.keys(f.store.rows()), ["t2"]);
+  assert.deepEqual(Object.keys(f.store.rows()).sort(), ["o1", "t2"], "a released id is not resurrected from another workspace");
+  assert.equal(f.store.rows().o1.optimistic?.length, 1, "the unsettled send survives the round trip");
+  assert.ok(f.store.rows().t2.vivo.some(row => row.text === "kept"));
+  const reads = f.calls.length; await f.store.latest("t2");
+  assert.equal(f.calls.length, reads + 1, "the kept pager still reads after close()");
   f.store.event(event("notice", "late", { session: "t1" }), metadata);
-  assert.deepEqual(Object.keys(f.store.rows()), ["t2"], "a released id stays released after the round trip");
+  assert.equal("t1" in f.store.rows(), false, "a released id stays released after the round trip");
+  f.store.rejectOptimistic("o1", f.store.rows().o1.optimistic!.map(entry => entry.row));
   f.move("B"); f.live.delete("A/t2"); f.move("C"); f.move("A");
   assert.deepEqual(f.store.rows(), {}, "the saved copy of a finished turn was dropped"); f.dispose();
 });

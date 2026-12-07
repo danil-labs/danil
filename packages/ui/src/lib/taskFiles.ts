@@ -225,6 +225,10 @@ export function createTaskFiles() {
     activeSubtasks: () => Object.values(panels)
       .filter((p) => p.dock === "subtask" && p.subtask !== null)
       .map((p) => p.subtask!.session),
+    /** Every subtask a panel still holds, docked or not: its inline thread may be mounted while the dock slides closed. */
+    subtaskSessions: () => Object.values(panels)
+      .filter((p) => p.subtask !== null)
+      .map((p) => p.subtask!.session),
     setExpanded: (task: string, expanded: boolean) => edit(task, (p) => {
       p.expanded = expanded && ((p.dock === "files" && p.tabs.length > 0) || (p.dock === "artifact" && p.artifact !== null));
     }),
