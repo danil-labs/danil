@@ -1,6 +1,6 @@
 
 import { lista } from "../../../../ui/src/lib/format";
-import { afterIdle } from "../../../../ui/src/lib/idle";
+import { afterIdle, yieldToBrowser } from "../../../../ui/src/lib/idle";
 import { t } from "../../../../ui/src/lib/i18n";
 import { type Source } from "../../../../ui/src/lib/model";
 import { type Frase } from "../../../../ui/src/lib/prose.ts";
@@ -373,6 +373,11 @@ export function createAttachments(deps: AttachmentsDeps) {
         if (generation !== workspaceContext.generation()) return;
       }
       workspaceLoading.finish(generation);
+      // Terminar la carga pinta la barra lateral entera; reabrir la última tarea
+      // monta la conversación y el compositor. En la misma tarea suman la tarea
+      // larga del arranque: se cede el hilo entre las dos y el riel sale antes.
+      await yieldToBrowser();
+      if (generation !== workspaceContext.generation()) return;
       restaurarUltima(a.active);
       if (!isNoMachines()) await reconcileActiveTurns();
     } finally {

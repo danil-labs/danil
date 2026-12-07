@@ -17,7 +17,7 @@ import { aplicarVeloDePestanas } from "../../../ui/src/lib/chat-background-store
 import { aplicarLengua, refreshLanguage, lenguasDisponibles, semillaDelAlta } from "../../../ui/src/lib/i18n";
 import { cargarPaquetes } from "../../../session/src/packs";
 import { mountAfterLanguagePacks, planStartupLanguagePacks } from "../../../ui/src/locales/startup";
-import { afterIdle } from "../../../ui/src/lib/idle";
+import { afterIdle, yieldToBrowser } from "../../../ui/src/lib/idle";
 import { capabilities, setCapabilities } from "../../../host/src/platform";
 import { askGuestChannels } from "../../../features/machines/src/queries/guestChannels";
 import "../../../ui/src/lib/sharedClock";
@@ -47,12 +47,6 @@ export function disposeWindow() {
   markMounted();
   disposeApp?.();
 }
-
-/** Cede el hilo entre evaluar el trozo y pintar: la tarea larga se parte y el navegador pinta lo que tenga. */
-const cederAlNavegador = (): Promise<void> => {
-  const scheduler = (globalThis as { scheduler?: { yield?: () => Promise<void> } }).scheduler;
-  return scheduler?.yield ? scheduler.yield() : new Promise((resolve) => setTimeout(resolve, 0));
-};
 
 /** Monta la ventana una sola vez por carga; con la ventana ya cerrada solo resuelve `whenMounted`. */
 export function mountApp(): Promise<void> {
@@ -124,7 +118,8 @@ export function mountApp(): Promise<void> {
     // Las frases de ajustes y del alta (`locale-app-<código>`): la app las pinta al montar.
     await loadAppPhrases();
     const Desk = deskShell ? (await deskShell).default : null;
-    await cederAlNavegador();
+    // Cede el hilo entre evaluar el trozo y pintar: la tarea larga se parte y el navegador pinta lo que tenga.
+    await yieldToBrowser();
     if (stopped) {
       markMounted();
       return;
