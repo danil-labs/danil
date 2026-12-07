@@ -1,5 +1,13 @@
 import { callEngine } from "../../../../engine-client/src/client.ts";
+import {
+  githubAuthorizeOf,
+  githubInstallationsOf,
+  githubStatusOf,
+  type GithubStatus,
+} from "../../../../platform-client/src/github.ts";
 import type { Frase } from "../../../../ui/src/lib/prose";
+
+export { githubAuthorizeOf, githubInstallationsOf, githubStatusOf, type GithubStatus };
 
 type Wait = { code: string; url: string };
 type Campo = { id: string; label: Frase; help: Frase; required: boolean };
@@ -70,6 +78,18 @@ export const getWorkspaceScope = () =>
 
 export const listGitHosts = (scope: string) =>
   callEngine<proveedor[]>("list_git_hosts", { scope });
+
+export const getGithubAccountStatus = (scope: string) =>
+  callEngine<unknown>("github_account_status", { scope });
+
+export const authorizeGithubAccount = (scope: string) =>
+  callEngine<unknown>("github_account_authorize", { scope });
+
+export const getGithubAccountInstallations = (scope: string) =>
+  callEngine<unknown>("github_account_installations", { scope });
+
+export const disconnectGithubAccount = (scope: string) =>
+  callEngine("github_account_disconnect", { scope });
 
 export const listKnownMcp = () =>
   callEngine<conocido[]>("list_known_mcp");
