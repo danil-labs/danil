@@ -247,8 +247,10 @@ export function createComposerStore(deps: {
   function installEffects() {
     if (installed || disposed) return;
     installed = true;
-    lastMachineKey = untrack(() => machineKey(composerMachine()));
-    lastScopeKey = untrack(scopeKey);
+    // App.tsx initializes composerMachine after installEffects(); seed initial scope in the first effect to avoid TDZ.
+    createEffect(() => {
+      if (!disposed && lastScopeKey === undefined) syncScope();
+    });
     createEffect(on([composerMachine, workspaceActivo], () => {
       if (disposed) return;
       const changed = syncScope();
