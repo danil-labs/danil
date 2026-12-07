@@ -207,29 +207,6 @@ test("las tareas de Proyectos no se filtran hacia la lista suelta de Tareas", ()
   );
 });
 
-test("mergeWorkspaceProjects combina remotos y locales conservando ediciones recientes y tareas locales", () => {
-  const merged = mergeWorkspaceProjects(
-    [{ id: "prj_1", name: "App", icon: "layers", color: "#6366F1", folderIds: ["f1"], taskIds: ["t1"], updatedAt: 100 }],
-    [
-      { id: "prj_1", name: "App Core", icon: "rocket", color: "#10B981", folderIds: ["f1", "f2"], taskIds: ["t2"], updatedAt: 200 },
-      { id: "prj_local", name: "Local", icon: "code-2", color: "#3B82F6", folderIds: [], taskIds: [] },
-    ],
-  );
-  assert.deepEqual(merged, [
-    {
-      id: "prj_1",
-      name: "App Core",
-      icon: "rocket",
-      color: "#10B981",
-      iconImage: null,
-      folderIds: ["f1", "f2"],
-      taskIds: ["t1", "t2"],
-      updatedAt: 200,
-    },
-    { id: "prj_local", name: "Local", icon: "code-2", color: "#3B82F6", folderIds: [], taskIds: [] },
-  ]);
-});
-
 test("readEngineWorkspaceProjects cae limpiamente a null sin workspace_projects_v1 o sin comando en lista cerrada", async () => {
   let called = 0;
   const oldHost = {

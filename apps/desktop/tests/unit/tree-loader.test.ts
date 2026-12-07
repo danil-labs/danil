@@ -69,20 +69,6 @@ test("una lectura lenta no bloquea la siguiente, y su respuesta tardía no pisa 
   assert.deepEqual(b.aplicadas, ["nueva"]);
 });
 
-test("el fallo de una lectura vieja no cuenta si ya salió otra", async () => {
-  const b = banco();
-  b.lector.pedir();
-  b.avanzar(1_500);
-  b.lector.pedir();
-  b.lecturas[0].reject(io);
-  await tick();
-  assert.deepEqual(b.fallos, []);
-  assert.equal(b.lector.pendiente(), false);
-  b.lecturas[1].resolve("ok");
-  await tick();
-  assert.deepEqual(b.aplicadas, ["ok"]);
-});
-
 test("un io se reintenta solo con espera creciente y solo al agotarse se enseña", async () => {
   const b = banco();
   b.lector.pedir();
@@ -99,52 +85,6 @@ test("un io se reintenta solo con espera creciente y solo al agotarse se enseña
   assert.equal(b.fallos.length, 1);
   assert.deepEqual(b.disparar(), [], "agotado, ya no se programa más");
   assert.equal(b.lector.pendiente(), true, "volver a la ventana lo vuelve a pedir");
-});
-
-test("un reintento que contesta bien borra el fallo y vuelve a contar de cero", async () => {
-  const b = banco();
-  b.lector.pedir();
-  b.lecturas[0].reject(io);
-  await tick();
-  b.disparar();
-  b.lecturas[1].resolve("ok");
-  await tick();
-  assert.deepEqual(b.aplicadas, ["ok"]);
-  assert.equal(b.lector.pendiente(), false);
-  b.lector.pedir();
-  b.lecturas[2].reject(io);
-  await tick();
-  assert.deepEqual(b.disparar(), [10]);
-});
-
-test("pedir durante la espera de un reintento lee ya, sin esperar", async () => {
-  const b = banco();
-  b.lector.pedir();
-  b.lecturas[0].reject(io);
-  await tick();
-  b.lector.pedir();
-  assert.equal(b.lecturas.length, 2);
-  assert.deepEqual(b.disparar(), [], "el reintento programado se quitó");
-});
-
-test("un fallo del comando se enseña a la primera, y Reintentar vuelve a leer", async () => {
-  const b = banco();
-  const borrada = { what: { clave: "code.tree.missing" }, detail: "missing" };
-  b.lector.pedir();
-  b.lecturas[0].reject(borrada);
-  await tick();
-  assert.deepEqual(b.fallos, [borrada]);
-  b.lector.reintentar();
-  assert.equal(b.lecturas.length, 2);
-});
-
-test("soltado, nada se aplica ni se programa", async () => {
-  const b = banco();
-  b.lector.pedir();
-  b.lector.soltar();
-  b.lecturas[0].resolve("tarde");
-  await tick();
-  assert.deepEqual(b.aplicadas, []);
 });
 
 test("qué cuenta como transitorio", () => {

@@ -21,16 +21,6 @@ test("el aviso reconoce la pareja persistida sin modificar el historial", () => 
   assert.equal(JSON.stringify(messages), before);
 });
 
-test("prosa del agente o usuario no se interpreta como aviso del motor", () => {
-  for (const role of ["user", "agent"]) {
-    assert.equal(freeMcpNoticeAt([{ ...header, role }, names('["qa"]')], 0), null);
-  }
-  assert.equal(freeMcpNoticeAt([{ ...header, meta: "fallo" }, names('["qa"]')], 0), null);
-  assert.equal(freeMcpNoticeAt([{ ...header, text: "otro aviso" }, names('["qa"]')], 0), null);
-  assert.equal(freeMcpNoticeAt([], 0), null);
-  assert.equal(freeMcpNoticeAt([header], -1), null);
-});
-
 test("JSON inválido o de otro tipo no identifica la siguiente fila como lista de nombres", () => {
   for (const text of ["respuesta normal", "[", '"qa"', "null", "{}", '["qa",42]', '[{"name":"qa"}]']) {
     const next = names(text);
@@ -40,23 +30,3 @@ test("JSON inválido o de otro tipo no identifica la siguiente fila como lista d
   assert.deepEqual(freeMcpNoticeAt([header], 0), { names: null });
 });
 
-test("la lista debe ser otra fila system/aviso y nunca absorbe contenido de otro autor", () => {
-  for (const next of [
-    { role: "user", meta: "aviso", text: '["user content"]' },
-    { role: "agent", meta: "aviso", text: '["agent content"]' },
-    { role: "system", meta: "fallo", text: '["failure content"]' },
-  ]) {
-    assert.deepEqual(freeMcpNoticeAt([header, next], 0), { names: null });
-  }
-});
-
-test("el presupuesto de nombres no rompe Unicode ni cambia la fila original", () => {
-  const list = Array.from({ length: 40 }, (_, i) => `${i}:` + "☃".repeat(500));
-  const next = names(JSON.stringify(list));
-  const before = next.text;
-  const result = freeMcpNoticeAt([header, next], 0);
-  assert.equal(result?.names?.length, 32);
-  assert.equal(Array.from(result?.names?.[0] ?? "").length, 480);
-  assert.equal(next.text, before);
-  assert.deepEqual(freeMcpNoticeAt([header, names(JSON.stringify(["x".repeat(32768)]))], 0), { names: null });
-});

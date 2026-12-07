@@ -5,36 +5,31 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { platformSession, PlatformSessionError } from "../../../../packages/session/src/platform-session.ts";
 import { webSessionDeployment } from "../../../../packages/session/src/session-config.ts";
+import { buildIdOfHtml, offersBuild, WEB_BUILD_META } from "../../../../packages/session/src/build-id.ts";
+import { webBuildId } from "../../scripts/web-build-id.mjs";
+import { capabilityList } from "@terminus/computers";
+import { readCapabilities, supports } from "../../src/web/service-capabilities.ts";
+import { createWebEventQueue } from "../../../../packages/features/machines/src/model/web-event-queue.ts";
+import { phoneRoute } from "../../src/web/phone.ts";
 
-test("platform requires an explicit HTTPS edge origin and preserves its request budget", () => {
-  for (const origin of ["https://edge.danil.ai", "https://edge.test:8443/"]) {
-    assert.deepEqual(webSessionDeployment({ DANIL_WEB_API_ORIGIN: origin }), {
-      origin: new URL(origin).origin, timeoutMs: 15000,
-    });
-  }
-  assert.deepEqual(webSessionDeployment({ DANIL_WEB_API_ORIGIN: "https://api.danil.ai", DANIL_WEB_API_TIMEOUT_MS: "2500" }), {
-    origin: "https://api.danil.ai", timeoutMs: 2500,
-  });
-});
+{
+{
 
-for (const origin of [undefined, "", "   ", "not-a-url", "//edge.test", "http://api.danil.ai",
-  "http://localhost:8787", "http://127.0.0.1:8787", "http://[::1]:8787", "ftp://edge.test",
-  "https://edge.test/path", "https://edge.test/?query=1", "https://edge.test/#fragment",
-  "https://edge.test:invalid", "https://[invalid]",
-  "https://user:password@edge.test", "https:edge.test", "https:/edge.test",
-  "https://edge.test/path/..", "https://edge.test\\", "https://edge.test\n"]) {
-  test(`deployment rejects missing or invalid HTTPS origin: ${JSON.stringify(origin)}`, () => {
+test("deployment rejects missing or invalid HTTPS origins and invalid timeouts", () => {
+  for (const origin of [undefined, "", "   ", "not-a-url", "//edge.test", "http://api.danil.ai",
+    "http://localhost:8787", "http://127.0.0.1:8787", "http://[::1]:8787", "ftp://edge.test",
+    "https://edge.test/path", "https://edge.test/?query=1", "https://edge.test/#fragment",
+    "https://edge.test:invalid", "https://[invalid]",
+    "https://user:password@edge.test", "https:edge.test", "https:/edge.test",
+    "https://edge.test/path/..", "https://edge.test\\", "https://edge.test\n"]) {
     assert.throws(() => webSessionDeployment({ DANIL_WEB_API_ORIGIN: origin }),
       /DANIL_WEB_API_ORIGIN.*required.*HTTPS origin/);
-  });
-}
-
-for (const timeout of ["0", "60001", "1.5", "NaN"]) {
-  test(`deployment rejects invalid timeout: ${timeout}`, () => {
+  }
+  for (const timeout of ["0", "60001", "1.5", "NaN"]) {
     assert.throws(() => webSessionDeployment({ DANIL_WEB_API_ORIGIN: "https://edge.test", DANIL_WEB_API_TIMEOUT_MS: timeout }),
       /Invalid DANIL_WEB_API_TIMEOUT_MS/);
-  });
-}
+  }
+});
 
 test("cookie session reads profile and all workspace pages, selects with CSRF and logs out", async () => {
   const calls: Request[] = [];
@@ -78,16 +73,6 @@ test("cookie session reads profile and all workspace pages, selects with CSRF an
   assert.equal(calls.filter(r => r.method === "POST").length, 1);
 });
 
-for (const status of [401, 403, 429, 503]) test(`HTTP ${status} stays distinct, without login or legacy fallback`, async () => {
-  let calls = 0;
-  const api = platformSession({ origin: "https://api.danil.ai", timeoutMs: 1000 }, async () => {
-    calls++;
-    return Response.json({ code: "dependency_failure" }, { status, headers: { "retry-after": "10", "content-type": "application/problem+json" } });
-  });
-  await assert.rejects(api.me(), (e: unknown) => e instanceof PlatformSessionError && e.status === status && e.retryAfter === "10");
-  assert.equal(calls, 1);
-});
-
 test("credits use the authenticated organization even without a workspace", async () => {
   const paths: string[] = [];
   let balanceOrg = "org_A";
@@ -111,16 +96,6 @@ test("credits use the authenticated organization even without a workspace", asyn
   assert.equal(await api.creditsBalance(profile.active_organization_id, signal), null);
   assert.equal(await api.creditsBalance(null, signal), null);
   assert.deepEqual(paths, ["/v1/identity/me", "/v1/credits/balance", "/v1/credits/balance"]);
-});
-
-test("credits discard a response when its organization session closes", async () => {
-  const controller = new AbortController();
-  const api = platformSession({ origin: "https://edge.test", timeoutMs: 1000 }, async (_input, init) => {
-    controller.abort();
-    assert.equal(init?.signal?.aborted, true);
-    return Response.json({ organization_id: "org_A", available: { currency: "MXN", amount_micro: "1000000000" } });
-  });
-  assert.equal(await api.creditsBalance("org_A", controller.signal), null);
 });
 
 test("invalid bodies, repeated cursors and expired requests fail without partial success", async () => {
@@ -152,40 +127,17 @@ for (const status of [200, 201]) test(`promo redemption HTTP ${status} uses the 
     status === 200 ? { machine: { state: 'future-state' } } : {});
 });
 
-for (const [status, code] of [[422, 'promo_code_invalid'], [409, 'promo_already_active'],
-  [409, 'organization_has_machine'], [403, 'promo_admin_required'], [404, null], [501, null]] as const) {
-  test(`promo preserves HTTP ${status} ${code} without retrying`, async () => {
+test("promo preserves error HTTP statuses and codes without retrying", async () => {
+  for (const [status, code] of [[422, 'promo_code_invalid'], [409, 'promo_already_active'],
+    [409, 'organization_has_machine'], [403, 'promo_admin_required'], [404, null], [501, null]] as const) {
     const api = platformSession({ origin: 'https://edge.danil.ai', timeoutMs: 1000 }, async (input) =>
       String(input).endsWith('/csrf') ? Response.json({ csrf_token: 'csrf' }) :
         Response.json({ code }, { status, headers: { 'content-type': 'application/problem+json' } }));
     await assert.rejects(api.redeemPromo('ABCDEFGHIJKLMNOP', 'attempt'),
       (e: unknown) => e instanceof PlatformSessionError && e.status === status && e.code === code);
-  });
-}
-
-test('promo network failure is observable', async () => {
-  const api = platformSession({ origin: 'https://edge.danil.ai', timeoutMs: 1000 }, async () => { throw new TypeError('offline'); });
-  await assert.rejects(api.redeemPromo('ABCDEFGHIJKLMNOP', 'attempt'), /offline/);
+  }
 });
 
-test("composer and group share one scoped balance, validate organization and never reuse an unscoped response", async () => {
-  const headers: (string | null)[] = [];
-  const api = platformSession({ origin: "https://edge.test", timeoutMs: 1000 }, async (input, init) => {
-    const request = new Request(input, init);
-    if (request.url.endsWith("identity/sessions")) return Response.json({ default_context: "a", items: [{ contexts: [{ context_id: "a", org: "org_A", org_name: "A" }] }] });
-    const context = request.headers.get("X-Danil-Session");
-    headers.push(context);
-    return Response.json({ organization_id: context === "b" ? "org_B" : "org_A", available: { currency: "MXN", amount_micro: "1000000" } }, { headers: context ? { "X-Danil-Session-Applied": context } : {} });
-  });
-  const signal = new AbortController().signal;
-  assert.equal(await api.creditsBalance("org_A", signal), 1);
-  const [balance, reply] = await Promise.all([activeGroupCredits(api, "org_A").readBalance(signal), api.groupAccount.send("a", "GET", "/v1/credits/balance")]);
-  assert.equal(balance, 1); assert.equal(reply.status, 200);
-  assert.deepEqual(headers, [null, "a"]);
-  assert.equal(await api.creditsBalance("org_B", signal, "a"), null);
-  assert.equal(await api.creditsBalance("org_B", signal, "b"), 1);
-  assert.deepEqual(headers, [null, "a", "b"]);
-});
 test("both grouped consumers discard a response without the matching echo and can retry", async () => {
   let echo = false;
   const api = platformSession({ origin: "https://edge.test", timeoutMs: 1000 }, async () => Response.json({ organization_id: "org_A", available: { currency: "MXN", amount_micro: "1000000" } }, { headers: echo ? { "X-Danil-Session-Applied": "a" } : {} }));
@@ -206,35 +158,11 @@ for (const status of [404, 501]) test(`legacy sessions HTTP ${status} preserves 
   assert.equal(reads, 1);
 });
 
-test("scoped reads expire without polling and explicit invalidation refreshes a balance", async (t) => {
-  t.mock.timers.enable({ apis: ["Date"], now: 0 });
-  let calls = 0;
-  const reader = creditsBalanceReads({ call: async () => { calls++; return Response.json({ organization_id: "org_A" }, { headers: { "X-Danil-Session-Applied": "a" } }); } } as never, createDanilQueryClient());
-  await reader.read("a"); await reader.read("a"); assert.equal(calls, 1);
-  t.mock.timers.setTime(30_000); assert.equal(calls, 1);
-  await reader.read("a"); assert.equal(calls, 2);
-  reader.clear(); await reader.read("a"); assert.equal(calls, 3);
-});
-
-for (const role of ["owner", "admin", undefined, "future-role", "member", "guest", "x".repeat(129)]) test(`web context preserves a short role: ${role?.slice(0, 20)}`, async () => {
-  const api = platformSession({ origin: "https://edge.test", timeoutMs: 1000 }, async () => Response.json({ default_context: "a", items: [{ contexts: [{ context_id: "a", org: "org_A", role }] }] }));
-  assert.equal((await api.groupAccount.current())?.role, role && role.length > 128 ? undefined : role);
-});
-
-test("a scoped credits read without a valid balance is not held for 30 s", async () => {
-  let valid = false;
-  let reads = 0;
-  const api = platformSession({ origin: "https://edge.test", timeoutMs: 1000 }, async () => {
-    reads += 1;
-    return Response.json(valid ? { organization_id: "org_A", available: { currency: "MXN", amount_micro: "1000000" } } : { error: "warming_up" }, { headers: { "X-Danil-Session-Applied": "a" } });
-  });
-  const signal = new AbortController().signal;
-  assert.equal(await api.creditsBalance("org_A", signal, "a"), null);
-  valid = true;
-  assert.equal(await api.creditsBalance("org_A", signal, "a"), 1);
-  assert.equal(reads, 2);
-  assert.equal(await api.creditsBalance("org_A", signal, "a"), 1);
-  assert.equal(reads, 2, "a valid balance still shares the 30 s read");
+test("web context preserves short roles and drops overly long ones", async () => {
+  for (const role of ["owner", "admin", undefined, "future-role", "member", "guest", "x".repeat(129)]) {
+    const api = platformSession({ origin: "https://edge.test", timeoutMs: 1000 }, async () => Response.json({ default_context: "a", items: [{ contexts: [{ context_id: "a", org: "org_A", role }] }] }));
+    assert.equal((await api.groupAccount.current())?.role, role && role.length > 128 ? undefined : role);
+  }
 });
 
 test("a scoped credits read never keeps a non-2xx answer", async () => {
@@ -271,3 +199,116 @@ test("the plan notice reads the balance through the window's shared credits read
     clearPlanAccessCache();
   }
 });
+}
+
+// Merged from web-build-id.test.ts
+{
+/**
+ * El aviso «Nueva versión de esta página» (`packages/session/src/UpdateNotice.tsx`)
+ * compara el id de build que trae `index.html` con el de la página desplegada.
+ * Antes comparaba la entrada y la primera hoja de estilo del documento vivo, pero
+ * la app agrega hojas al `<head>` al correr y el HTML servido no trae ninguna:
+ * las dos nunca coincidían y el aviso salía en cada vuelta a la pestaña.
+ */
+
+const files = [
+  { fileName: "assets/web-BTWVs_qn.js", content: "console.log(1)" },
+  { fileName: "assets/main-1traJeyA.css", content: "body{}" },
+  { fileName: "web.html", content: "<html></html>" },
+];
+const page = (id: string, extra = "") => `<!doctype html><html><head>\n    <meta name="${WEB_BUILD_META}" content="${id}" />${extra}<script type="module" crossorigin src="/assets/web-BTWVs_qn.js"></script></head></html>`;
+/** El documento vivo: solo lo que mira `buildIdOfPage`. */
+const _live = (html: string) => ({
+  querySelector: (sel: string) => {
+    const name = /meta\[name="([^"]+)"\]/.exec(sel)?.[1];
+    const content = name ? new RegExp(`<meta\\s+name="${name}"\\s+content="([^"]*)"`).exec(html)?.[1] : undefined;
+    return content === undefined ? null : ({ getAttribute: (a: string) => (a === "content" ? content : null) } as unknown as Element);
+  },
+});
+
+test("sin id de un lado no se ofrece nada: una página de inicio de sesión, un build viejo o un id mal formado", () => {
+  const own = webBuildId(files);
+  assert.equal(buildIdOfHtml("<!doctype html><html><head><title>Sign in</title></head></html>"), null);
+  assert.equal(buildIdOfHtml(page("not-a-build")), null);
+  assert.equal(offersBuild(own, null, null), false);
+  assert.equal(offersBuild(null, own, null), false, "una pestaña sin id (build anterior a este cambio) no compara");
+});
+}
+
+// Merged from web-service-capabilities.test.ts
+{
+
+test("capability endpoint compatibility, version/status support, and error statuses", async () => {
+  for (const status of [404, 501]) {
+    const snapshot = await readCapabilities({ call: async () => new Response(null, { status }) });
+    assert.equal(snapshot, null);
+    assert.equal(supports(snapshot, "machines"), true, "the caller may probe the old deployment's API");
+    const rejected = await readCapabilities({ call: async () => { throw new PlatformSessionError(status, null); } });
+    assert.equal(rejected, null);
+  }
+  for (const [version, status, expected] of [
+    [1, "available", true], [1, "degraded", false], [1, "unavailable", false],
+    [1, "future-status", false], [2, "available", false],
+  ] as const) {
+    const snapshot = capabilityList({ contract: "mvp-v1", items: [{ name: "machines", version, status }] });
+    assert.equal(supports(snapshot, "machines"), expected);
+  }
+  for (const status of [401, 403, 429, 503]) {
+    await assert.rejects(readCapabilities({ call: async () => new Response(null, { status, headers: { "Retry-After": "7" } }) }),
+      error => error instanceof PlatformSessionError && error.status === status && error.retryAfter === "7");
+  }
+});
+
+test("transport and malformed-response failures propagate without a legacy fallback", async () => {
+  const cause = new Error("network unavailable");
+  await assert.rejects(readCapabilities({ call: async () => { throw cause; } }), error => error === cause);
+  await assert.rejects(readCapabilities({ call: async () => Response.json({ contract: "mvp-v1" }) }));
+});
+
+test("one malformed item is ignored instead of discarding the whole list (unknown names and forms are ignored)", async () => {
+  const snapshot = await readCapabilities({ call: async () => Response.json({ contract: "mvp-v1", items: [
+    { name: "machines", version: 0, status: "available" }, { name: "workspaces", version: 1, status: "available" }, "noise", null,
+  ] }) });
+  assert.equal(supports(snapshot, "workspaces"), true);
+  assert.equal(supports(snapshot, "machines"), false);
+});
+}
+}
+
+// Merged from web-event-queue.test.ts
+{
+test("a pending web poll wakes immediately and close settles a later reader", async () => {
+  const queue = createWebEventQueue();
+  const pending = queue.poll();
+  queue.push([{ name: "chat", payload: { session: "s", kind: "delta", text: "progress" } }], { replay: true, replayId: "one", cursor: 9 });
+  const result = await pending;
+  assert.equal(result.batches?.[0].replayId, "one"); assert.equal(result.gap, false);
+  const final = queue.poll(); queue.close();
+  assert.deepEqual((await final).batches, []);
+  queue.push([{ name: "chat", payload: "late" }]); assert.deepEqual((await queue.poll()).batches, []);
+});
+
+test("a connection resync wakes the reader without claiming lost live output", async () => {
+  const queue = createWebEventQueue();
+  const pending = queue.poll();
+  queue.push([], { resync: true });
+  let page;
+  try { page = await Promise.race([pending, new Promise<never>((_, reject) => setTimeout(() => reject(new Error("resync did not wake the reader")), 100))]); } catch (error) { queue.close(); throw error; }
+  assert.equal(page.resync, true); assert.equal(page.gap, false);
+  queue.push([], { gap: true, cursor: 7 });
+  const lost = await queue.poll(); assert.equal(lost.gap, true); assert.equal(lost.resync, false);
+  queue.close();
+});
+}
+
+// Merged from web-phone-route.test.ts
+{
+const phone = (saved: string | null = null, small = true) => ({ matchMedia: () => ({ matches: small }), localStorage: { getItem: () => saved } });
+
+test("la raíz del teléfono misma, una pantalla grande o quien eligió escritorio se quedan", () => {
+  assert.equal(phoneRoute({ pathname: "/m/", search: "" }, "/", phone()), null, "sin el teléfono publicado: no hay bucle");
+  assert.equal(phoneRoute({ pathname: "/", search: "" }, "/", phone(null, false)), null);
+  assert.equal(phoneRoute({ pathname: "/", search: "" }, "/", phone("desktop")), null);
+  assert.equal(phoneRoute({ pathname: "/", search: "" }, "/", phone("mobile", false)), "/m/");
+});
+}

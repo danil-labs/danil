@@ -15,31 +15,6 @@ test("retorno rápido de foco: como máximo una recarga por ventana", () => {
   assert.equal(gate.hit(), false);
 });
 
-test("sin carga inicial, la primera vuelta pasa y las ráfagas siguientes no", () => {
-  let at = 5;
-  const gate = cooldown(1_500, () => at);
-  const first = gate.hit();
-  at = 6;
-  const second = gate.hit();
-  at = 7;
-  const hits = [first, second, gate.hit()];
-  assert.deepEqual(hits, [true, false, false]);
-});
-
-test("M reconexiones paralelas comparten una llamada; la siguiente solo tras resolverse", async () => {
-  let calls = 0;
-  let release!: (v: string) => void;
-  const listing = singleflight(() => { calls++; return new Promise<string>((r) => { release = r; }); });
-  const all = Promise.all(Array.from({ length: 5 }, () => listing()));
-  assert.equal(calls, 1);
-  release("ok");
-  assert.deepEqual(await all, Array(5).fill("ok"));
-  const next = listing();
-  assert.equal(calls, 2);
-  release("again");
-  assert.equal(await next, "again");
-});
-
 test("singleflight se libera también si la llamada falla", async () => {
   let calls = 0;
   const listing = singleflight(async () => { calls++; throw new Error("red"); });

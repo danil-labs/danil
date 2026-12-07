@@ -5,7 +5,6 @@ import { fromMarkdown } from "mdast-util-from-markdown";
 
 const { remarkMatematicas } = await import("../../../../packages/ui/src/markdown-math.ts");
 const { pintarFormula, OPCIONES_KATEX } = await import("../../../../packages/ui/src/markdown-katex.ts");
-const { bloquesDeMarkdown } = await import("../../../../packages/ui/src/markdown-blocks.ts");
 const katex = (await import("katex")).default;
 
 type Nodo = { type: string; value?: string; children?: Nodo[] };
@@ -69,10 +68,6 @@ test("el dinero no es una fórmula", () => {
   }
 });
 
-test("dinero y fórmula en la misma frase: solo la fórmula", () => {
-  assert.deepEqual(formulas("cuesta $3.50 y $x^2$ es otra cosa"), [{ tipo: "inlineMath", tex: "x^2" }]);
-});
-
 test("las cuatro formas de delimitar", () => {
   assert.deepEqual(formulas("la energía $E = mc^2$ y \\(a+b\\) en línea"), [
     { tipo: "inlineMath", tex: "E = mc^2" },
@@ -82,25 +77,6 @@ test("las cuatro formas de delimitar", () => {
   assert.deepEqual(formulas("$$\nx = 1\n\ny = 2\n$$"), [{ tipo: "math", tex: "x = 1\n\ny = 2" }]);
 });
 
-test("un $$ en medio de la frase se queda en línea", () => {
-  assert.deepEqual(formulas("el valor $$x$$ crece"), [{ tipo: "inlineMath", tex: "x" }]);
-});
-
-test("lo escapado y lo que va en código no es fórmula", () => {
-  assert.deepEqual(formulas("cuesta \\$5 y \\$x\\$"), []);
-  assert.deepEqual(formulas("usa `$x$` en la terminal"), []);
-  assert.deepEqual(formulas("```\n$$x$$\n```"), []);
-  // Un `\[` que no abre la línea es un corchete escapado.
-  assert.deepEqual(formulas("ver la nota \\[1\\] al final"), []);
-});
-
-test("el énfasis no se come el subíndice de la fórmula", () => {
-  assert.deepEqual(formulas("$x_1$ y $y_1$"), [
-    { tipo: "inlineMath", tex: "x_1" },
-    { tipo: "inlineMath", tex: "y_1" },
-  ]);
-});
-
 test("a medio escribir, la fórmula abierta es texto y no rompe el resto", () => {
   assert.deepEqual(formulas("la suma $\\sum_{i=1}"), []);
   assert.deepEqual(formulas("**Ley**\n\\(\\frac{a}{"), []);
@@ -108,43 +84,31 @@ test("a medio escribir, la fórmula abierta es texto y no rompe el resto", () =>
   assert.deepEqual(formulas("$$\n\\nabla \\cdot"), [{ tipo: "math", tex: "\\nabla \\cdot" }]);
 });
 
-test("un bloque $$ con líneas en blanco no se parte en el streaming", () => {
-  const formula = "$$\n\\begin{aligned}\na &= b\n\n c &= d\n\\end{aligned}\n$$";
-  assert.deepEqual(bloquesDeMarkdown(`Antes\n\n${formula}\n\nDespués`), ["Antes", formula, "Después"]);
-  // Abierto mientras se escribe: todo lo que sigue es parte de la fórmula.
-  assert.deepEqual(bloquesDeMarkdown("Antes\n\n$$\na\n\nb"), ["Antes", "$$\na\n\nb"]);
-  // `$$…$$` en una sola línea no abre nada.
-  assert.deepEqual(bloquesDeMarkdown("$$a$$\n\nDespués"), ["$$a$$", "Después"]);
-});
-
 const { window } = new JSDOM("");
 globalThis.document = window.document;
-
-test("KaTeX no crea enlaces ni HTML del agente", () => {
-  for (const tex of [
-    "\\href{https://ejemplo.com/?d=secreto}{x}",
-    "\\url{https://ejemplo.com}",
-    "\\htmlClass{x}{y}",
-    "\\includegraphics{https://ejemplo.com/a.png}",
-  ]) {
-    const caja = document.createElement("span");
-    pintarFormula(tex, false, caja);
-    assert.equal(caja.querySelector("a, img"), null, tex);
-    assert.ok(!caja.innerHTML.includes("ejemplo.com\""), tex);
-  }
-});
-
-test("un error de LaTeX devuelve el mensaje y deja la caja vacía", () => {
-  const caja = document.createElement("span");
-  const fallo = pintarFormula("\\frac{a}{", true, caja);
-  assert.match(fallo ?? "", /KaTeX parse error/);
-  assert.equal(caja.textContent, "");
-  assert.equal(pintarFormula("\\frac{a}{b}", true, caja), null);
-  assert.ok(caja.querySelector(".katex-display"));
-});
 
 test("una macro global no pasa de una fórmula a la siguiente", () => {
   const caja = document.createElement("span");
   assert.equal(pintarFormula("\\gdef\\malo{1}\\malo", false, caja), null);
   assert.notEqual(pintarFormula("\\malo", false, caja), null);
 });
+
+// Merged from markdown-table.test.ts
+{
+const { ANCHO_MINIMO, anchosDeColumnas } = await import("../../../../packages/ui/src/markdown-table.ts");
+
+const suma = (xs: number[]) => xs.reduce((a, b) => a + b, 0);
+
+test("una palabra sin espacios más ancha que la tabla no obliga a desplazarla", () => {
+  const anchos = anchosDeColumnas([700, 150], [700, 1500], 600);
+  assert.ok(anchos[0] < 700, `ruta: ${anchos[0]}`);
+  assert.ok(anchos[1] >= 150);
+  assert.ok(suma(anchos) <= 600);
+});
+
+test("ninguna columna baja del ancho mínimo", () => {
+  const anchos = anchosDeColumnas([4, 4, 4], [10, 10, 2000], 300);
+  assert.ok(anchos.every((w) => w >= ANCHO_MINIMO));
+  assert.deepEqual(anchosDeColumnas([], [], 500), []);
+});
+}

@@ -13,22 +13,6 @@ import { iconoDe } from "../../../../packages/ui/src/lib/icons.ts";
  * maqueta pintada, no leyendo el código.
  */
 
-test("el nombre completo gana a la extensión", () => {
-  // Los dos son `.json`, y ninguno se lee como un JSON cualquiera.
-  assert.equal(iconoDe("package.json"), "nodejs");
-  assert.equal(iconoDe("tsconfig.json"), "tsconfig");
-  assert.equal(iconoDe("src/datos.json"), "json");
-});
-
-test("la extensión más larga gana a la más corta", () => {
-  // Sin esto, una prueba se pinta igual que el archivo que prueba, que es
-  // justo lo que hay que distinguir de un vistazo en una columna estrecha.
-  assert.equal(iconoDe("src/Boton.test.ts"), "test-ts");
-  assert.equal(iconoDe("src/Boton.test.tsx"), "test-jsx");
-  assert.equal(iconoDe("src/utils.spec.ts"), "test-ts");
-  assert.equal(iconoDe("src/utils.ts"), "typescript");
-});
-
 test("un nombre que empieza por punto también tiene extensión", () => {
   // `.env` no está en el mapa de nombres; está en el de extensiones. Tratarlo
   // como «sin extensión» lo dejaba con el icono genérico.

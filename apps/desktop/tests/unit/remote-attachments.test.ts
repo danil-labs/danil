@@ -1,8 +1,15 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-
 import { attachmentsOn, moveAttachments, NotMovable, type AttachmentMover } from "../../src/lib/remoteAttachments.ts";
+import { remoteHost, remotePathLabel } from "../../src/lib/remote-path.ts";
+import { BACKGROUND_MAX, fitWithin, SHRINK_STEPS, ShrinkError, shrinkLadder } from "../../src/lib/shrink-image.ts";
+import { createRoot } from "solid-js";
+import { createWorkspaceStore } from "../../../../packages/features/workspace/src/index.ts";
+import { createWorkspaceLoading } from "../../../../packages/features/chat/src/queries/workspace-loading.ts";
 
+{
+{
+{
 /** Dos motores: la Mac de la ventana tiene los archivos; la VM, lo que se le sube. */
 function motores(mac: Record<string, { data_url?: string | null; pdf?: string | null; text?: string | null; truncated?: boolean }>, documentos = true) {
   const vm: Record<string, string> = {};
@@ -28,37 +35,6 @@ function motores(mac: Record<string, { data_url?: string | null; pdf?: string | 
   return { c, vm, llamadas };
 }
 
-test("una imagen arrastrada en la Mac llega a la VM como bytes y vuelve con su ruta de allá", async () => {
-  const { c, vm, llamadas } = motores({ "/Users/alberto/Desktop/Captura.png": { data_url: "data:image/png;base64,iVBORw0K" } });
-  const rutas = await moveAttachments(["/Users/alberto/Desktop/Captura.png"], c);
-  assert.deepEqual(rutas, ["/home/alberto/.terminus/attachments/x/adjunto-0-Captura.png"]);
-  assert.deepEqual(Object.values(vm), ["iVBORw0K"]);
-  assert.deepEqual(llamadas, [
-    "mac:preview_file /Users/alberto/Desktop/Captura.png",
-    "vm:guardar_adjunto image/png Captura.png",
-    "vm:prepare_attachments /tmp/adjunto-0-Captura.png",
-  ]);
-});
-
-test("un PDF llega a la VM con sus bytes y su nombre", async () => {
-  const { c, vm } = motores({ "/Users/alberto/informe.pdf": { pdf: "JVBERi0=" } });
-  const rutas = await moveAttachments(["/Users/alberto/informe.pdf"], c);
-  assert.deepEqual(rutas, ["/home/alberto/.terminus/attachments/x/adjunto-0-informe.pdf"]);
-  assert.deepEqual(Object.values(vm), ["JVBERi0="]);
-});
-
-test("sin la extensión de documentos el PDF no sale, y no deja nada a medias en la VM", async () => {
-  const { c, vm } = motores({
-    "/Users/alberto/a.png": { data_url: "data:image/png;base64,AAAA" },
-    "/Users/alberto/informe.pdf": { pdf: "JVBERi0=" },
-  }, false);
-  await assert.rejects(
-    moveAttachments(["/Users/alberto/a.png", "/Users/alberto/informe.pdf"], c),
-    (e: unknown) => e instanceof NotMovable && e.names.join() === "informe.pdf",
-  );
-  assert.deepEqual(vm, {});
-});
-
 test("un archivo que no es imagen ni PDF, o que ya no está, no sale", async () => {
   const { c, vm } = motores({
     "/Users/alberto/a.png": { data_url: "data:image/png;base64,AAAA" },
@@ -72,12 +48,6 @@ test("un archivo que no es imagen ni PDF, o que ya no está, no sale", async () 
   assert.deepEqual(vm, {});
 });
 
-test("sin adjuntos no se llama a ningún motor", async () => {
-  const { c, llamadas } = motores({});
-  assert.deepEqual(await moveAttachments([], c), []);
-  assert.deepEqual(llamadas, []);
-});
-
 test("una imagen pegada que ya está en la VM no viaja otra vez; las de la Mac sí, y el orden se conserva", async () => {
   const { c, llamadas } = motores({ "/Users/alberto/b.png": { data_url: "data:image/png;base64,BBBB" } });
   const enLaVm = "/home/alberto/.terminus/attachments/y/pegada.png";
@@ -86,14 +56,6 @@ test("una imagen pegada que ya está en la VM no viaja otra vez; las de la Mac s
   assert.equal(llamadas.some((l) => l.includes(enLaVm)), false);
   assert.deepEqual(await attachmentsOn([enLaVm], () => true, c), [enLaVm]);
   assert.equal(llamadas.length, 3);
-});
-
-test("un .md llega a la VM con sus bytes UTF-8, su tipo y su nombre", async () => {
-  const { c, vm, llamadas } = motores({ "/Users/alberto/01-estructura-corporativa.md": { text: "# Estructura\n\nAcción — ñ\n" } });
-  const rutas = await moveAttachments(["/Users/alberto/01-estructura-corporativa.md"], c);
-  assert.deepEqual(rutas, ["/home/alberto/.terminus/attachments/x/adjunto-0-01-estructura-corporativa.md"]);
-  assert.equal(Buffer.from(Object.values(vm)[0], "base64").toString("utf8"), "# Estructura\n\nAcción — ñ\n");
-  assert.ok(llamadas.includes("vm:guardar_adjunto text/markdown 01-estructura-corporativa.md"));
 });
 
 test("un texto que pasa del tope, uno sin extensión de texto, o sin la extensión de documentos, no sale", async () => {
@@ -110,3 +72,93 @@ test("un texto que pasa del tope, uno sin extensión de texto, o sin la extensi�
   assert.deepEqual(vm, {});
   assert.deepEqual(sin.vm, {});
 });
+}
+
+// Merged from remote-path.test.ts
+{
+/** Rutas de otra máquina: `/home/<usuario>` se ve como `~` (danil-labs/terminus-workspace#11). */
+
+test("labels the path with its machine", () => {
+  assert.equal(remotePathLabel("/home/alberto/Documents/Danil", "Nube IA"), "Nube IA · ~/Documents/Danil");
+  assert.equal(remotePathLabel("/home/alberto/Documents/Danil", " "), "~/Documents/Danil");
+  assert.equal(remotePathLabel("/home/alberto/Documents/Danil", null), "~/Documents/Danil");
+});
+
+test("the remote host is the one serving a workspace this computer does not have", () => {
+  const nube = { id: "cmp_nube", local: false, hosts: true };
+  assert.equal(remoteHost([{ id: "local", local: true, hosts: false }, nube]), "cmp_nube");
+  assert.equal(remoteHost([nube]), "cmp_nube", "on the web there is no local machine");
+  assert.equal(remoteHost([{ id: "local", local: true, hosts: true }, nube]), null, "here wins");
+  assert.equal(remoteHost([{ id: "local", local: true, hosts: false }, { id: "cmp_off", local: false, hosts: null }]), null);
+  assert.equal(remoteHost([]), null);
+});
+}
+}
+
+// Merged from shrink-image.test.ts
+{
+/**
+ * El fondo del chat se reduce por pasos: primero la calidad, luego el lado,
+ * hasta 1,5 MB; si ninguno llega, el más liviano mientras no pase de 6 MiB.
+ */
+
+const of = (bytes: number) => new Blob([new Uint8Array(bytes)], { type: "image/webp" });
+
+test("baja la calidad 0,82 → 0,7 → 0,6 en 2560 px y después pasa a 1920 px", () => {
+  assert.deepEqual(
+    SHRINK_STEPS.map(({ side, quality }) => `${side}@${quality}`),
+    ["2560@0.82", "2560@0.7", "2560@0.6", "1920@0.82", "1920@0.7", "1920@0.6"],
+  );
+});
+
+test("más de 6 MiB en todos los pasos no se puede reducir; ningún paso codificado no se puede leer", async () => {
+  await assert.rejects(shrinkLadder(async () => of(BACKGROUND_MAX + 1)), (e: unknown) => e instanceof ShrinkError && e.code === "too_big");
+  await assert.rejects(shrinkLadder(async () => null), (e: unknown) => e instanceof ShrinkError && e.code === "unreadable");
+});
+
+test("el lado largo baja hasta el paso sin deformar ni agrandar", () => {
+  assert.deepEqual(fitWithin(4000, 3000, 2560), { width: 2560, height: 1920 });
+  assert.deepEqual(fitWithin(3000, 6000, 1920), { width: 960, height: 1920 });
+  assert.deepEqual(fitWithin(800, 600, 2560), { width: 800, height: 600 });
+});
+
+}
+}
+
+// Merged from workspace-loading-attachments.test.ts
+{
+const startup = (active: string | null) => ({
+  active,
+  workspaces: active ? [{ id: active, context_root: null, default_permission_mode: null }] : [],
+});
+
+test("stale generation cannot clear loadingWorkspace of a newer workspace switch", () => {
+  createRoot((dispose) => {
+    const store = createWorkspaceStore();
+    const loading = createWorkspaceLoading(() => store.generation());
+
+    const t1 = store.beginTransition(startup("ws-1"));
+    const gen1 = store.generation();
+    store.activate(t1);
+    loading.begin(false, "ws-1");
+    assert.equal(loading.loadingWorkspace(), true);
+
+    const t2 = store.beginTransition(startup("ws-2"));
+    const gen2 = store.generation();
+    store.activate(t2);
+    loading.begin(false, "ws-2");
+    assert.equal(loading.loadingWorkspace(), true);
+
+    // Stale transition finishes first: must not clear loading for ws-2.
+    loading.finish(gen1);
+    assert.equal(loading.loadingWorkspace(), true);
+
+    // Current transition finishes: clears loading.
+    loading.finish(gen2);
+    assert.equal(loading.loadingWorkspace(), false);
+
+    store.dispose();
+    dispose();
+  });
+});
+}

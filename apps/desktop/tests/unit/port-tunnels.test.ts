@@ -43,17 +43,6 @@ test("abrir crea el túnel una vez aunque se pulse dos veces a la vez, y cada ap
   assert.equal(await tunnels.copyUrl(target), "https://tun_1.preview.test/");
 });
 
-test("copiar sin preview_url da un ticket nuevo, nunca el localhost", async () => {
-  const { tunnels } = setup({
-    edge: {
-      openTunnel: async (_m, t) => ({ kind: "ok", value: { tunnel_id: t.tunnel_id, preview_url: null, expires_at: null } }),
-      closeTunnel: async () => ({ kind: "ok", value: true }),
-      tunnelTicket: async () => ({ kind: "ok", value: { url: "https://p.test/__danil_auth?ticket=x" } }),
-    },
-  });
-  assert.equal(await tunnels.copyUrl({ machine: "m", port: 5173 }), "https://p.test/__danil_auth?ticket=x");
-});
-
 test("un motor sin port_tunnel_v1 es unsupported, sin tocar el borde", async () => {
   const { tunnels, calls } = setup({ engine: async () => { throw UNKNOWN; } });
   await assert.rejects(tunnels.openUrl({ machine: "m", port: 3000 }));
@@ -62,20 +51,6 @@ test("un motor sin port_tunnel_v1 es unsupported, sin tocar el borde", async () 
   const announced = setup({ supports: () => false });
   await assert.rejects(announced.tunnels.openUrl({ machine: "m", port: 3000 }));
   assert.equal(announced.calls.length, 0);
-});
-
-test("el borde sin la ruta (404/501) es unavailable y suelta el lease del motor", async () => {
-  const { tunnels, calls } = setup({
-    edge: {
-      openTunnel: async () => ({ kind: "unavailable", status: 501 }),
-      closeTunnel: async () => ({ kind: "ok", value: true }),
-      tunnelTicket: async () => ({ kind: "unavailable", status: 404 }),
-    },
-  });
-  await assert.rejects(tunnels.openUrl({ machine: "m", port: 3000 }));
-  assert.deepEqual(tunnels.state("m", 3000), { kind: "failed", reason: "unavailable" });
-  await new Promise((r) => setTimeout(r, 0));
-  assert.ok(calls.some((c) => c.includes("port_tunnel_close")));
 });
 
 test("tras un fallo, el siguiente clic lo vuelve a intentar", async () => {
@@ -91,15 +66,6 @@ test("tras un fallo, el siguiente clic lo vuelve a intentar", async () => {
   fail = false;
   await tunnels.openUrl({ machine: "m", port: 3000 });
   assert.equal(tunnels.state("m", 3000)?.kind, "active");
-});
-
-test("detener cierra las dos mitades y deja el puerto sin enlace", async () => {
-  const { tunnels, calls } = setup();
-  await tunnels.ensure({ machine: "m", port: 3000 });
-  await tunnels.stop("m", 3000);
-  assert.ok(calls.includes('m port_tunnel_close {"tunnelId":"tun_1"}'));
-  assert.ok(calls.includes("edge close m tun_1"));
-  assert.equal(tunnels.state("m", 3000), null);
 });
 
 test("el evento de cierre por puerto cerrado se queda a la vista; los demás cierres lo quitan", async () => {

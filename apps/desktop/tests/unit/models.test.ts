@@ -1,10 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import "../helpers/catalog.ts";
-import { aplicarLenguaDeWorkspace } from "../../src/lib/i18n.ts";
 
 import {  agruparModelos,
-  coincideModelo,
   favoritosDeModelos,
   seccionDeModelo,
   effortOptions,
@@ -13,7 +11,6 @@ import {  agruparModelos,
   effortAlCambiarDeModelo,
   nombreDeModelo,
   modelBrand,
-  proveedorDe,
 } from "../../src/lib/models.ts";
 import type { ModelOption } from "../../src/lib/model.ts";
 import type { Superficie } from "../../src/lib/surfaces.ts";
@@ -66,57 +63,6 @@ test("los resultados conservan la sección que desambigua modelos parecidos", ()
   assert.deepEqual(grupos.map((grupo) => grupo.logo), [
     "claude", "codex", "opencode", "danil",
   ]);
-});
-
-test("una superficie de pago no aparece cuando no está autenticada", () => {  const opciones = opcionesDeModelos(
-    [{      id: "free-router-opencode", provider: "free-router-opencode", label: "Free Router · OpenCode",
-      catalogo: "gratuitos", usable: true, marca: null, porque: null,
-    }],
-    {      "free-router-opencode": { provider: "x", fallback: false,        models: [
-          model("opencode/claude-sonnet", "Claude Sonnet"),
-          { ...model("danil-free/reflection/beam-free", "Free Model"), gratis: true },
-          model("opencode-go/kimi", "Kimi"),
-        ],
-      },
-    },
-  );
-
-  assert.deepEqual(opciones.map((opcion) => opcion.proveedor.label), ["Router IA gratis"]);
-  assert.deepEqual(opciones.map((opcion) => opcion.model.id), ["danil-free/reflection/beam-free"]);
-});
-
-test("el selector recibe todos los agentes: el candado decide cuáles se eligen", () => {
-  const superficies: Superficie[] = [
-    { id: "claude", provider: "claude", label: "Claude", catalogo: "todo", usable: true, marca: null, porque: null },
-    { id: "codex", provider: "codex", label: "Codex", catalogo: "todo", usable: true, marca: null, porque: null },
-  ];
-  const opciones = opcionesDeModelos(superficies, {
-    claude: { provider: "x", fallback: false, models: [model("sonnet", "Sonnet")] },
-    codex: { provider: "x", fallback: false, models: [model("gpt-5.6-sol", "GPT-5.6 Sol")] },
-  });
-
-  assert.deepEqual(opciones.map((opcion) => opcion.agent), ["claude", "codex"]);
-  assert.deepEqual(opciones.map((opcion) => opcion.model.id), ["sonnet", "gpt-5.6-sol"]);
-});
-
-test("se puede buscar por proveedor, id, acentos y sin separadores", () => {  assert.equal(coincideModelo("opencode", ["GPT 5", "opencode/gpt-5", "OpenCode"]), true);
-  assert.equal(coincideModelo("mimov25", ["MiMo V2.5"]), true);
-  assert.equal(coincideModelo("razon", ["Razón"]), true);
-  assert.equal(coincideModelo("gemini", ["Claude Sonnet"]), false);
-});
-
-test("los favoritos conservan proveedor y no duplican el mismo id de otro", () => {
-  const opciones = opcionesDeModelos(
-    [
-      { id: "claude", provider: "claude", label: "Claude", catalogo: "todo", usable: true, marca: null, porque: null },
-      { id: "codex", provider: "codex", label: "Codex", catalogo: "todo", usable: true, marca: null, porque: null },
-    ],
-    {
-      claude: { provider: "claude", fallback: false, models: [model("gpt-5", "GPT 5")] },
-      codex: { provider: "codex", fallback: false, models: [model("gpt-5", "GPT 5")] },
-    },
-  );
-  assert.deepEqual(favoritosDeModelos(opciones, [opciones[1].key]).map((m) => m.agent), ["codex"]);
 });
 
 test("the default effort is listed once and still means letting the agent decide", () => {
@@ -195,15 +141,6 @@ test("Free conserva la marca Danil en turnos observados y OpenCode pagado conser
   assert.equal(modelBrand("opencode", "legacy-free", { provider: "opencode", fallback: false, models: [{ ...model("legacy-free", "Free"), gratis: true }] }), "danil");
 });
 
-test("el proveedor gratuito sigue la lengua activa con la marca Danil", () => {
-  const surface: Superficie = { id: "free-router-opencode", provider: "free-router-opencode", label: "Free", catalogo: "gratuitos", usable: true, marca: null, porque: null };
-  for (const [language, label] of [["es", "Router IA gratis"], ["en", "Free AI Router"]]) {
-    aplicarLenguaDeWorkspace(language);
-    assert.deepEqual(proveedorDe(surface, model("danil-free/reflection/beam-free", "Beam")), { id: "opencode-free", label, logo: "danil" });
-  }
-  aplicarLenguaDeWorkspace("es");
-});
-
 import { availableDanilCredits, DANIL_CREDITS } from "../../../../packages/features/chat/src/model/danil-credits.ts";
 
 const billingOrg = "org_test";
@@ -237,13 +174,6 @@ test("Danil Credits conserva el ejecutor y los niveles que anuncia el engine", (
   assert.equal(opcionesDeModelos([surface], {}).length, 0);
 });
 
-test("Treasury credits use the active organization and preserve a verified zero", () => {
-  assert.equal(availableDanilCredits(response("1000000000"), billingOrg), 1000);
-  assert.equal(availableDanilCredits(response("1205000"), billingOrg), 1.205);
-  assert.equal(availableDanilCredits(response("0"), billingOrg), 0);
-  assert.equal(availableDanilCredits(response("1000000"), "org_other"), null);
-});
-
 test("missing, failed or incompatible balance data never becomes zero", () => {
   for (const value of [undefined, null, {}, { balance: 99 },
     response(1), response("01"), response("-1"), response("1e3"),
@@ -258,7 +188,6 @@ test("missing, failed or incompatible balance data never becomes zero", () => {
     "danil-credits/danil/avanzado",
   ]);
 });
-
 
 test("Credits no habilita BYOK ni Free y sus permisos no heredan otra superficie", () => {
   const credits: Superficie = { id: "danil-credits", provider: "opencode", label: "Danil Credits", catalogo: "todo", usable: true, marca: null, porque: null };

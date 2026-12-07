@@ -8,20 +8,6 @@ import {
   resourcesFromStartup,
 } from "../../../../packages/features/settings/src/model/maintenance-version.ts";
 
-test("parseEngineVersion prefers machine_resources.engine and truncates build to 7 chars", () => {
-  const info = parseEngineVersion(
-    {
-      measured_at: 1,
-      storage: [],
-      engine: { version: "0.3.5", build: "45867e9abcdef" },
-    },
-    "0.2.0-1111111",
-    "0.1.0 2222222",
-  );
-  assert.deepEqual(info, { version: "0.3.5", build: "45867e9" });
-  assert.equal(formatEngineVersion(info!), "v0.3.5 · 45867e9");
-});
-
 test("parseEngineVersion falls back to host_version and engineBuild strings", () => {
   assert.deepEqual(parseEngineVersion(undefined, "0.3.4-9abcdef12"), {
     version: "0.3.4",

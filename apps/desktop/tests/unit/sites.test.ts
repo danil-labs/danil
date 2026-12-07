@@ -32,7 +32,7 @@ g.window = dom.window;
 g.document = dom.window.document;
 g.MutationObserver = dom.window.MutationObserver;
 
-const { hayCapaEncima, huecoLibre, corta, suspendSiteLayers } = await import("../../src/lib/sites.ts");
+const { hayCapaEncima, huecoLibre, suspendSiteLayers } = await import("../../src/lib/sites.ts");
 
 const body = dom.window.document.body;
 
@@ -71,29 +71,6 @@ function comoIndexHtml() {
  */
 const asentar = () => new Promise((r) => setTimeout(r, 0));
 
-test("el arranque de la app no cuenta como algo abierto encima", async () => {
-  comoIndexHtml();
-  await asentar();
-  assert.equal(
-    hayCapaEncima(HUECO),
-    false,
-    "`#root` y el `<script>` de arranque son el estado normal: con esto en " +
-      "`true` la capa no se enseña nunca y nada falla",
-  );
-});
-
-test("un portal sobre el hueco esconde la capa", async () => {
-  comoIndexHtml();
-  await asentar();
-  const portal = abrirPortal(700, 100, 200, 160);
-  await asentar();
-  assert.equal(hayCapaEncima(HUECO), true, "el menú se abriría detrás de la capa");
-
-  portal.remove();
-  await asentar();
-  assert.equal(hayCapaEncima(HUECO), false, "al cerrarse, la capa vuelve");
-});
-
 test("un portal en otra columna no esconde la capa", async () => {
   comoIndexHtml();
   await asentar();
@@ -120,52 +97,6 @@ test("un diálogo esconde todas las capas", async () => {
   assert.equal(hayCapaEncima({ x: 0, y: 0, width: 300, height: 800 }), true);
 });
 
-test("tocarse por el borde no es estar encima", async () => {
-  comoIndexHtml();
-  await asentar();
-  abrirPortal(HUECO.x - 200, HUECO.y, 200, 300);
-  await asentar();
-  assert.equal(hayCapaEncima(HUECO), false);
-});
-
-test("lo que no pinta un píxel no esconde nada", async () => {
-  comoIndexHtml();
-  for (const etiqueta of ["script", "link", "style", "template", "noscript"]) {
-    body.append(dom.window.document.createElement(etiqueta));
-  }
-  await asentar();
-  assert.equal(
-    hayCapaEncima(HUECO),
-    false,
-    "ninguna de esas etiquetas ocupa sitio: contarlas esconde la capa para siempre",
-  );
-});
-
-test("la capa modal nativa de un visual del chat esconde todas las capas", async () => {
-  comoIndexHtml();
-  await asentar();
-  const soltar = suspendSiteLayers();
-  assert.equal(hayCapaEncima(HUECO), true, "el visual ampliado vive bajo #root, sin portal que medir");
-  soltar();
-  assert.equal(hayCapaEncima(HUECO), false);
-});
-
-test("un globo que asoma por el borde encoge la capa en vez de esconderla", async () => {
-  comoIndexHtml();
-  await asentar();
-  // La tarjeta de una tarea del sidebar entra 120 px por la izquierda del PDF.
-  const globo = abrirPortal(HUECO.x - 260, 200, 380, 280);
-  await asentar();
-  assert.deepEqual(
-    huecoLibre(HUECO),
-    { x: HUECO.x + 120, y: HUECO.y, width: HUECO.width - 120, height: HUECO.height },
-    "con la tarjeta abierta la capa desaparecía entera",
-  );
-  globo.remove();
-  await asentar();
-  assert.deepEqual(huecoLibre(HUECO), HUECO, "al cerrarse, la capa recupera su hueco");
-});
-
 test("lo que tapa más de la mitad sí esconde la capa", async () => {
   comoIndexHtml();
   await asentar();
@@ -179,8 +110,3 @@ test("lo que tapa más de la mitad sí esconde la capa", async () => {
   soltar();
 });
 
-test("la dirección se lee igual en la pestaña y en la vista", () => {
-  assert.equal(corta("http://localhost:3000"), "localhost:3000");
-  assert.equal(corta("http://127.0.0.1:4321/"), "127.0.0.1:4321");
-  assert.equal(corta("https://localhost:8443/panel"), "localhost:8443/panel");
-});

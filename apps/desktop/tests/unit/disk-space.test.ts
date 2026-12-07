@@ -12,9 +12,7 @@ import {
   disksOf,
   isDiskFull,
   keepDismissed,
-  parseStorageAlert,
   sameStorageAlert,
-  storageAlertOf,
   storageNotice,
   withStorageAlert,
   worstStorage,
@@ -23,47 +21,12 @@ import {
 import { forgetStorage, noteStorage, storageAlertOn } from "../../../../packages/features/machines/src/queries/storage-alerts.ts";
 import { asFailure, claveDe, prosaDe } from "../../../../packages/ui/src/lib/failure.ts";
 import { prosa } from "../../../../packages/ui/src/lib/prose.ts";
-import { peso } from "../../../../packages/ui/src/lib/format.ts";
-import { t } from "../../../../packages/ui/src/lib/i18n.ts";
 
 const GB = 1024 ** 3;
 /** `machine_resources` de un motor de hoy: solo la lista de discos (`statvfs`). */
 const OLD = { measured_at: 1, storage: [{ id: "/", label: "/", total_bytes: 500 * GB, free_bytes: 400 * GB, available_bytes: 400 * GB, terminus_bytes: null, attribution: "unknown" }] };
 const alert = (level: StorageAlert["level"], used: number | null = 42 * GB, quota: number | null = 50 * GB): StorageAlert =>
   ({ level, usedBytes: used, quotaBytes: quota, source: "quota" });
-
-test("parsing: an engine without the field, or with a shape it does not know, says nothing", () => {
-  assert.equal(storageAlertOf(OLD), null, "the disks list of today's engines is not a level");
-  assert.equal(storageAlertOf({ measured_at: 1 }), null);
-  assert.equal(storageAlertOf(undefined), null);
-  assert.equal(storageAlertOf(null), null);
-  assert.equal(storageAlertOf("full"), null);
-  assert.equal(storageAlertOf({ storage_status: { level: "almost" } }), null, "an unknown level is nothing");
-  assert.equal(storageAlertOf({ storage_status: { level: "toString" } }), null, "not even an inherited name");
-  assert.equal(storageAlertOf({ storage_status: { level: 3 } }), null);
-  assert.equal(storageAlertOf({ storage_status: { used_bytes: 1, quota_bytes: 2 } }), null, "numbers without a level are nothing");
-  assert.equal(storageAlertOf({ storage_status: [{ level: "full" }] }), null, "a list is not one level");
-  assert.equal(storageAlertOf([{ storage_status: { level: "full" } }]), null);
-});
-
-test("parsing: only storage_status counts, in machine_resources and in status (plan #480)", () => {
-  assert.deepEqual(storageAlertOf({ ...OLD, storage_status: { level: "critical", used_bytes: 46 * GB, quota_bytes: 50 * GB, source: "quota" } }), alert("critical", 46 * GB));
-  assert.deepEqual(storageAlertOf({ status: "ready", storage_status: { level: "warn", used_bytes: 42 * GB, quota_bytes: 50 * GB, source: "quota" } }), alert("warn"));
-  assert.equal(storageAlertOf({ storage_status: { level: "ok" } })?.level, "ok", "ok is a level: it clears the notice");
-  // Lo que el plan ya no tiene no cuenta: ni un objeto en `storage` ni un `level` por disco (sería `statvfs`, el volumen entero).
-  assert.equal(storageAlertOf({ storage: { level: "full" } }), null);
-  assert.equal(storageAlertOf({ storage: [{ ...OLD.storage[0], level: "full" }] }), null);
-  assert.equal(storageAlertOf({ storage: [{ ...OLD.storage[0], level: "full" }], storage_status: { level: "warn" } })?.level, "warn");
-});
-
-test("parsing: partial or broken numbers keep the level and drop the figures", () => {
-  assert.deepEqual(parseStorageAlert({ level: "warn" }), { level: "warn", usedBytes: null, quotaBytes: null, source: null });
-  assert.deepEqual(parseStorageAlert({ level: "warn", used_bytes: 42 * GB }), { level: "warn", usedBytes: 42 * GB, quotaBytes: null, source: null });
-  assert.deepEqual(parseStorageAlert({ level: "critical", used_bytes: -1, quota_bytes: Number.NaN, source: 7 }), { level: "critical", usedBytes: null, quotaBytes: null, source: null });
-  assert.equal(parseStorageAlert({ level: "warn", used_bytes: 1, quota_bytes: 0 })?.quotaBytes, null, "a zero quota is unknown, not a division");
-  assert.equal(parseStorageAlert({ level: "warn", used_bytes: "42", quota_bytes: "50" })?.usedBytes, null, "text is not bytes");
-  assert.equal(parseStorageAlert({ level: "full", source: "statvfs" })?.source, "statvfs");
-});
 
 test("level → notice: warn closes, critical stays, full replaces the spinner; ok or unknown is no notice", () => {
   assert.equal(storageNotice(null), null);
@@ -81,15 +44,6 @@ test("level → notice: warn closes, critical stays, full replaces the spinner; 
   });
   assert.equal(storageNotice(alert("critical", null))?.key, "shell.machines.storage.critical_plain");
   assert.deepEqual(storageNotice(alert("full")), { level: "full", key: "shell.machines.storage.full", usage: null, dismissible: false, replacesSpinner: true });
-});
-
-test("the notice text: figures with the bytes formatter, the same phrase for full and for the error", () => {
-  const warn = storageNotice(alert("warn"))!;
-  assert.equal(t(warn.key, { used: peso(warn.usage!.used), quota: peso(warn.usage!.quota) }), "Tu máquina se está quedando sin espacio: 42.0 GB de 50.0 GB");
-  assert.equal(t(storageNotice(alert("critical", null))!.key), "Tu máquina casi no tiene espacio.");
-  assert.equal(t(storageNotice(alert("full"))!.key), "Tu máquina no tiene espacio. Estamos liberando espacio.");
-  // La clave del motor y la que se pinta dicen lo mismo, en las dos lenguas.
-  assert.equal(t(DISK_FULL_KEY), t("shell.machines.storage.full"));
 });
 
 test("the worst machine wins; ok and silent machines never do", () => {

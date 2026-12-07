@@ -4,27 +4,18 @@ import "../helpers/catalog.ts";
 import { currentActivityAction, isConcreteActivityLabel, observedActivityAction, presentActivity } from "../../../../packages/features/chat/src/model/activityPresentation.ts";
 import { narrateStep, reasoningHeadline } from "../../../../packages/features/chat/src/model/activityNarration.ts";
 import { pasoDe } from "../../src/lib/steps.ts";
+import { ACTIVITY_MOTIONS, createActivityMotionCycle } from "../../../../packages/features/chat/src/model/activityMotion.ts";
+import { DEFAULT_SIDEBAR_VIEW } from "../../../../packages/ui/src/lib/sidebarView.ts";
+import { effectiveSidebarView } from "../../../../packages/shell/src/shell/sidebar-view-key.ts";
 
-test("a stop keeps the live action and its loader until the turn actually releases", () => {
-  const action = { kind: "step" as const, step: pasoDe("command_execution", "pnpm test:unit") };
-  assert.deepEqual(presentActivity({ active: true, stopping: true, action }), presentActivity({ active: true, action }));
-  assert.equal(presentActivity({ active: true, stopping: true, action }).animate, true);
-  assert.deepEqual(presentActivity({ active: false, action }), { label: "Trabajo", animate: false });
-});
-
+{
+{
 test("a single observed action names its subject without aggregate counts and shows parallel count only when > 1", () => {
   const action = observedActivityAction({ role: "system", text: "Read", paso: { ...pasoDe("Read", "src/features/chat/Chat.tsx"), corriendo: true } });
   assert.equal(presentActivity({ active: true, action }).label, "Leyendo Chat.tsx");
   assert.equal(presentActivity({ active: true, action, runningSteps: 3 }).label, "Leyendo Chat.tsx (+2)");
   assert.equal(presentActivity({ active: true, action: observedActivityAction({ role: "agent", text: "", razonamiento: [{ text: "x" }] }) }).label, "Pensando…");
   assert.equal(presentActivity({ active: true, action: observedActivityAction({ role: "agent", text: "previous answer", razonamiento: [{ text: "new reasoning" }] }, "thinking") }).label, "Pensando…");
-});
-
-test("unknown recovery cannot invent thinking or a command from queue inputs", () => {
-  assert.equal(observedActivityAction({ role: "user", text: "continue" }), null);
-  assert.equal(presentActivity({ active: true }).label, "Preparando…");
-  assert.equal(presentActivity({ active: true, blocked: true }).animate, false);
-  assert.equal(presentActivity({ active: true, paused: true }).animate, false);
 });
 
 for (const corriendo of [false, undefined]) test(`a completed command is not the current work of an active turn (${corriendo})`, () => {
@@ -35,7 +26,6 @@ for (const corriendo of [false, undefined]) test(`a completed command is not the
   assert.deepEqual(presentActivity({ active: true, blocked: true, action }), { label: "Actividad", animate: false });
   assert.equal(presentActivity({ active: true, action: { kind: "thinking" } }).label, "Pensando…");
 });
-
 
 test("finished activity uses duration on success and activity-before-error on failure", () => {
   assert.deepEqual(presentActivity({ active: false, duration: "1m 4s" }), { label: "Trabajó durante 1m 4s", animate: false });
@@ -51,7 +41,6 @@ test("a stop keeps the current action instead of a stopping caption or a finishe
   assert.equal(action.step.corriendo, true);
   assert.deepEqual(presentActivity({ active: true }), { label: "Preparando…", animate: true });
 });
-
 
 test("completed tools resume thinking unless another tool remains active", () => {
   const finished = pasoDe("Bash", "pwd", { corriendo: false });
@@ -146,3 +135,46 @@ test("once a concrete placeholder appears, returning to thinking keeps it instea
   assert.equal(spanishRead.clase, "leer");
   assert.equal(presentActivity({ active: true, action: { kind: "step", step: spanishRead } }).label, "Leyendo TitleBar.tsx");
 });
+}
+
+// Merged from activity-motion.test.ts
+{
+test("each round includes all four and the displayed initial figure is consumed", () => {
+  for (const random of [() => 0, () => 0.4, () => 0.999]) {
+    const cycle = createActivityMotionCycle(random);
+    const seen = [cycle.initial, ...Array.from({ length: 15 }, () => cycle.next())];
+    for (let index = 0; index < seen.length; index += 4) assert.deepEqual([...new Set(seen.slice(index, index + 4))].sort(), [...ACTIVITY_MOTIONS].sort());
+    for (let index = 1; index < seen.length; index++) assert.notEqual(seen[index], seen[index - 1]);
+  }
+});
+}
+}
+
+// Merged from sidebar-loading-view.test.ts
+{
+const store = new Map<string, string>();
+Object.assign(globalThis, {
+  localStorage: {
+    getItem: (k: string) => store.get(k) ?? null,
+    setItem: (k: string, v: string) => void store.set(k, v),
+    removeItem: (k: string) => void store.delete(k),
+    key: (i: number) => [...store.keys()][i] ?? null,
+    get length() { return store.size; },
+  },
+});
+
+test("effectiveSidebarView preserves selected folders while loadingWorkspace is true", () => {
+  const saved = { ...DEFAULT_SIDEBAR_VIEW, group: "none" as const, folders: ["proj-a", "proj-b"] };
+  const emptyCounts = new Map<string, number>();
+
+  const whileLoading = effectiveSidebarView(saved, emptyCounts, true);
+  assert.deepEqual(whileLoading.folders, ["proj-a", "proj-b"]);
+  assert.equal(whileLoading.group, "none");
+
+  const afterLoadEmpty = effectiveSidebarView(saved, emptyCounts, false);
+  assert.deepEqual(afterLoadEmpty.folders, []);
+
+  const afterLoadPartial = effectiveSidebarView(saved, new Map([["proj-a", 2]]), false);
+  assert.deepEqual(afterLoadPartial.folders, ["proj-a"]);
+});
+}

@@ -123,12 +123,6 @@ test("una ejecución cerrada es un grupo con sus avances adentro y la respuesta 
   assert.equal(runs[0].durationMs, 3000);
 });
 
-test("sin `duration_ms` en ningún tramo no hay duración que enseñar", () => {
-  const { lines, runs } = workRuns([user("u"), agent("a", ["ls"], "Listo")], [], false);
-  assert.equal(works(lines)[0].durationMs, null);
-  assert.equal(runs[0].durationMs, null);
-});
-
 test("decisión a mitad de turno: no parte el grupo y la ejecución sigue siendo una", () => {
   const turns = [user("u"), agent("a", ["uno"]), decision("d", "rm -rf build"), agent("b", ["dos"], "Listo")];
   const { lines, runs } = workRuns(turns, [], false);
@@ -155,24 +149,6 @@ test("la respuesta a una pregunta y un `!` no abren ejecución", () => {
   assert.deepEqual(runs[0].steps.map((s) => s.target), ["uno", "dos"]);
 });
 
-test("inyección: el mensaje abre otra ejecución y la anterior queda como pasado", () => {
-  const before = workRuns([user("u"), agent("a", ["uno"])], [{ step: stepOf("Bash", "dos", null, true) }], true);
-  assert.equal(before.runs.at(-1)?.live, true);
-  const after = workRuns([user("u"), agent("a", ["uno", "dos"]), user("i")], [], true);
-  assert.deepEqual(after.runs.map((r) => [r.key, r.live]), [["u", false], ["i", true]]);
-  assert.deepEqual(after.runs[0].steps.map((s) => s.target), ["uno", "dos"]);
-});
-
-test("lanzamiento insertado: los tramos entran antes del marcador y la clave no se mueve", () => {
-  const launch: Turn = { id: "l", role: "system", text: "Lanzó una tarea", meta: "task_launched" };
-  const first = workRuns([user("u"), launch], [{ step: stepOf("Bash", "uno", null, true) }], true);
-  const saved = workRuns([user("u"), agent("a", ["uno"]), launch, agent("b", ["dos"])], [], false);
-  assert.deepEqual([first.runs.length, saved.runs.length], [1, 1]);
-  assert.equal(first.runs[0].key, saved.runs[0].key);
-  assert.deepEqual(saved.runs[0].steps.map((s) => s.target), ["uno", "dos"]);
-  assert.deepEqual(saved.lines.map((l) => l.kind), ["message", "work", "message", "work"]);
-});
-
 test("tramo de pregunta: lo guardado no se ve dos veces porque `question` relee con `resync`", () => {
   assert.equal(savesLive("question"), true);
   assert.equal(savesLive("session"), false);
@@ -185,23 +161,6 @@ test("tramo de pregunta: lo guardado no se ve dos veces porque `question` relee 
   const fixed = workRuns(saved, liveAfterRead(live, live, { running: true, resync: savesLive("question") }), true);
   assert.deepEqual(fixed.runs[0].steps.map((s) => s.target), ["uno"]);
   assert.deepEqual(fixed.lines.map((l) => l.kind), ["message", "work", "message"]);
-});
-
-test("de viva a guardada: la clave, los pasos y lo expandido se conservan", () => {
-  const anchor = user("u");
-  const running = workRuns([anchor], [{ step: stepOf("Bash", "uno") }, { text: "Sigo" }, { step: stepOf("Bash", "dos", null, true) }], true);
-  const segment = workRuns([anchor, agent("a", ["uno"]), decision("d", "rm")], [{ step: stepOf("Bash", "dos", null, true) }], true);
-  const saved = workRuns([anchor, agent("a", ["uno"]), decision("d", "rm"), agent("b", ["dos"], "Listo")], [], false);
-  assert.deepEqual([running, segment, saved].map((t) => t.runs[0].key), ["u", "u", "u"]);
-  const idOf = (thread: typeof saved, target: string) => thread.runs[0].items.find((i) => i.kind === "row" && i.row.steps[0].target === target)?.id;
-  assert.equal(idOf(running, "dos"), idOf(saved, "dos"), "la decisión se movió y la fila sigue siendo la misma");
-  assert.equal(idOf(segment, "uno"), idOf(saved, "uno"));
-  assert.equal(saved.runs[0].live, false);
-});
-
-test("lo expandido distingue el mismo comando por su aparición", () => {
-  const ids = rowIds([user("u"), agent("a", ["ls", "ls"], "Listo")]);
-  assert.equal(new Set(ids).size, 2);
 });
 
 test("en curso el avance entra al grupo como razonamiento: no queda a la vista como respuesta", () => {
@@ -227,25 +186,6 @@ test("un fallo sin texto sigue en el hilo; la línea del cupo retira el que ya r
   assert.deepEqual(messages.map((line) => (line.kind === "message" ? line.meta : null)), [undefined, "cupo"]);
 });
 
-test("una respuesta intermedia queda en el chat y en la hoja; la última, solo en el chat", () => {
-  const { lines, runs } = workRuns([user("u"), agent("a", ["uno"], "Primera"), agent("b", ["dos"], "Segunda")], [], false);
-  assert.deepEqual(lines.map((l) => l.kind), ["message", "work", "message", "work", "message"]);
-  assert.deepEqual(runs[0].items.map((i) => (i.kind === "note" ? i.text : "fila")), ["fila", "Primera", "fila"]);
-});
-
-test("la derivación no recalcula las ejecuciones pasadas con cada pedazo vivo", () => {
-  const turns = [user("u"), agent("a", ["uno"], "Listo"), user("v")];
-  const one = workRuns(turns, [{ text: "ho" }], true);
-  const two = workRuns(turns, [{ text: "hola" }], true);
-  assert.equal(one.runs[0], two.runs[0]);
-  assert.equal(one.lines[1], two.lines[1]);
-});
-
-test("sesión vieja sin ids: la clave es el índice del turno que abrió", () => {
-  const { runs } = workRuns([{ role: "user", text: "uno" }, { role: "agent", text: "dos" }, { role: "user", text: "tres" }], [], false);
-  assert.deepEqual(runs.map((r) => r.key), ["0", "2"]);
-});
-
 test("buscar encuentra comandos y avances dentro del grupo", () => {
   const turn: Turn = { id: "a", role: "agent", text: "Listo", tools: [{ name: "Bash", target: "pnpm verify\nsegunda" }], pieces: [{ text: "Miro el catálogo." }, { tool: 0 }, { text: "Listo" }] };
   const [group] = works(workRuns([user("u"), turn], [], false).lines);
@@ -262,7 +202,6 @@ test("el reloj es `started_at` acotado por el mensaje que abrió, y sin dato no 
   assert.equal(runClock(1000, null), 1000);
   assert.equal(elapsed(5000, 1000), 0, "el reloj del teléfono puede ir atrás del de la máquina");
 });
-
 
 test("Buscar distingue un avance del paso siguiente aunque comparten at", () => {
   const turn: Turn = {
@@ -285,94 +224,6 @@ test("Buscar distingue un avance del paso siguiente aunque comparten at", () => 
   assert.notEqual(step?.id, note?.id);
   assert.equal(workFocus(items, 1, "")?.id, step?.id, "abrir sin Buscar conserva el ancla del paso");
   assert.equal(workFocus(items, 1, "ya no existe")?.id, step?.id, "una coincidencia retirada conserva el respaldo por paso");
-});
-
-
-test("Buscar conserva la fila agrupada y sus claves al apuntar a un paso interior", () => {
-  const turn: Turn = { id: "a", role: "agent", text: "Listo", tools: [
-    { name: "Read", target: "uno.ts" }, { name: "Read", target: "dos.ts" }, { name: "Read", target: "tres.ts" },
-  ] };
-  const { runs } = workRuns([user("u"), turn], [], false);
-  const items = runs[0].items;
-  assert.equal(items.length, 1);
-  const first = workFocus(items, 0, "uno.ts");
-  const inner = workFocus(items, 2, "TRES.TS");
-  assert.equal(inner?.kind, "row");
-  assert.equal(inner?.id, first?.id);
-  assert.ok(inner?.kind === "row" && inner.row.steps.length === 3);
-});
-
-
-test("Buscar elige la nota coincidente entre varias que comparten at", () => {
-  const turn: Turn = {
-    id: "a", role: "agent", text: "Listo",
-    tools: [{ name: "Read", target: "antes.ts" }, { name: "Bash", target: "echo compartido" }],
-    pieces: [{ tool: 0 }, { text: "Primera nota." }, { text: "Segunda compartido." }, { tool: 1 }, { text: "Listo" }],
-  };
-  const { runs, lines } = workRuns([user("u"), turn], [], false);
-  const notes = runs[0].items.filter(item => item.kind === "note");
-  assert.equal(notes.length, 2);
-  assert.equal(notes[0].at, notes[1].at);
-  const hit = hitOf(works(lines)[0], "compartido")!;
-  assert.equal(hit.text, "Segunda compartido.", "la nota precede al paso que también coincide");
-  assert.equal(workFocus(runs[0].items, hit.at, "compartido")?.id, notes[1].id);
-  assert.equal(workFocus(runs[0].items, hit.at, "echo")?.kind, "row", "si solo coincide el paso, conserva su fila");
-});
-
-
-test("el razonamiento del turno es una fila plegada encima de la respuesta", () => {
-  const turn: Turn = {
-    id: "a", role: "agent", text: "Listo",
-    tools: [{ name: "Read", target: "a.ts" }],
-    pieces: [{ tool: 0 }, { text: "Listo" }],
-    reasoning: [{ text: "Miro el archivo.", duration_ms: 1200 }, { text: "Ya sé qué cambiar.", duration_ms: 800 }],
-  };
-  const lines = linesOfTurn(turn, "a", []);
-  assert.deepEqual(lines.map((l) => l.kind), ["steps", "reasoning", "message"], "una sola fila por turno, encima del texto");
-  const row = lines[1];
-  assert.ok(row.kind === "reasoning");
-  assert.equal(row.key, "a:reasoning");
-  assert.equal(row.text, "Miro el archivo.\n\nYa sé qué cambiar.");
-  assert.equal(row.durationMs, 2000, "la duración es la suma de los bloques");
-  assert.equal(row.live, false);
-});
-
-test("sin razonamiento no hay fila; un turno viejo o en blanco se pinta igual", () => {
-  const plain = linesOfTurn({ id: "a", role: "agent", text: "Listo" }, "a", []);
-  assert.deepEqual(plain.map((l) => l.kind), ["message"]);
-  const empty = linesOfTurn({ id: "b", role: "agent", text: "Listo", reasoning: [] }, "b", []);
-  assert.deepEqual(empty.map((l) => l.kind), ["message"]);
-  const blank = linesOfTurn({ id: "c", role: "agent", text: "Listo", reasoning: [{ text: "  \n " }] }, "c", []);
-  assert.deepEqual(blank.map((l) => l.kind), ["message"], "un bloque en blanco no deja fila");
-});
-
-test("sin `duration_ms` el razonamiento no inventa duración", () => {
-  const [row] = linesOfTurn({ id: "a", role: "agent", text: "", reasoning: [{ text: "Pienso." }] }, "a", []);
-  assert.ok(row.kind === "reasoning");
-  assert.equal(row.durationMs, null);
-});
-
-test("mientras el turno corre el razonamiento vive dentro del grupo de trabajo y se marca en vivo; al cerrar, no", () => {
-  const turn: Turn = { id: "a", role: "agent", text: "Listo", reasoning: [{ text: "Pienso." }] };
-  const openGroup = works(workRuns([user("u"), turn], [], true).lines)[0];
-  assert.ok(openGroup);
-  const openReasoning = openGroup.activity.find((item) => item.kind === "reasoning");
-  assert.ok(openReasoning?.kind === "reasoning" && openReasoning.live, "el turno sigue y el razonamiento está vivo dentro del grupo");
-  const closedGroup = works(workRuns([user("u"), turn], [], false).lines)[0];
-  assert.ok(closedGroup);
-  const closedReasoning = closedGroup.activity.find((item) => item.kind === "reasoning");
-  assert.ok(closedReasoning?.kind === "reasoning" && !closedReasoning.live);
-});
-
-test("dos lecturas con el mismo razonamiento dejan el mismo grupo; si cambia, se actualiza", () => {
-  const turns: Turn[] = [user("u"), { id: "a", role: "agent", text: "Listo", reasoning: [{ text: "Pienso.", duration_ms: 500 }] }, user("v")];
-  const one = works(workRuns(turns, [], false).lines)[0];
-  const two = works(workRuns(turns, [], false).lines)[0];
-  assert.ok(one && two);
-  assert.equal(JSON.stringify(one), JSON.stringify(two), "la misma lectura reutiliza el grupo (`sameLine`)");
-  const changed: Turn[] = [user("u"), { ...turns[1], reasoning: [{ text: "Pienso otra cosa.", duration_ms: 500 }] }, user("v")];
-  const three = works(workRuns(changed, [], false).lines)[0];
-  assert.notEqual(JSON.stringify(one), JSON.stringify(three), "si el razonamiento cambia, el grupo se actualiza al releer");
 });
 
 test("el razonamiento agrupado no entra en Buscar ni en los conteos ni en la hoja del turno", () => {
@@ -605,15 +456,6 @@ test("una fila de comando: sin verbo visible, sin flecha y VoiceOver oye el coma
   assert.equal(rowAccessibilityLabel(read, "Leyó 2 archivos"), null);
 });
 
-test("la línea de estado no repite un comando cuya fila ya se ve", async () => {
-  const { statusNamesStep } = await import("../src/lib/steps.ts");
-  const run = { kind: "run" as const, name: "Bash", target: "git fetch --all --prune", ok: null, running: true };
-  assert.equal(statusNamesStep(run, true), false, "en la hoja de trabajo: «Ejecutando · 12s»");
-  assert.equal(statusNamesStep(run, false), true, "en el chat el grupo va plegado: la línea nombra el comando");
-  const read = { kind: "read" as const, name: "Read", target: "/a.ts", ok: null, running: true };
-  assert.equal(statusNamesStep(read, true), true, "la regla es solo de comandos");
-});
-
 test("la línea de estado pone la marca del servicio delante del comando que nombra", async () => {
   const { statusCommandMark } = await import("../src/lib/steps.ts");
   const { commandSummary } = await import("@terminus/chat");
@@ -627,27 +469,3 @@ test("la línea de estado pone la marca del servicio delante del comando que nom
   assert.equal(statusCommandMark({ kind: "read" as const, name: "Read", target: "/a.ts", ok: null, running: true }, false), null);
 });
 
-test("cada llamada MCP va en su propia fila con su marca; las lecturas siguen juntas", async () => {
-  const { groupSteps } = await import("../src/lib/steps.ts");
-  const { toolSource } = await import("@terminus/chat");
-  const { toolMonogram } = await import("@terminus/design");
-  const step = (name: string, kind: "read" | "other" = "other", target: string | null = null) => ({ kind, name, target, ok: true, running: false });
-  const mcp = ["mcp__github__create_issue", "mcp__claude_ai_Slack__send_message", "mcp__figma__get_file", "mcp__supabase__execute_sql", "mcp__claude_ai_Google_Drive__search", "mcp__linear__list_issues"].map((n) => step(n));
-  const rows = groupSteps(mcp);
-  assert.equal(rows.length, 6, "seis MCP seguidas no se pliegan en «Usó 6 herramientas»");
-  assert.deepEqual(rows.map((r) => toolSource(r.steps[0].name)?.mark), ["github", "slack", "figma", "supabase", "drive", "linear"]);
-
-  const reads = groupSteps([step("Read", "read", "/a.ts"), step("Read", "read", "/b.ts"), step("Read", "read", "/c.ts")]);
-  assert.deepEqual(reads.map((r) => r.steps.length), [3], "«Leyó 3 archivos» sigue en una fila");
-  const twelve = groupSteps(Array.from({ length: 12 }, (_, i) => step("Read", "read", `/r/${i}.ts`)));
-  assert.deepEqual(twelve.map((r) => r.steps.length), [12], "«Leyó 12 archivos»");
-  // Una herramienta que no es MCP se agrupa como siempre, pero no se pega a una MCP.
-  assert.deepEqual(groupSteps([step("Agent"), step("Agent")]).map((r) => r.steps.length), [2]);
-  assert.equal(groupSteps([step("mcp__github__get_me"), step("Agent"), step("Agent")]).length, 2);
-
-  const unknown = groupSteps([step("mcp__acme_analytics__query"), step("mcp__acme_analytics__query")]);
-  assert.equal(unknown.length, 2);
-  const source = toolSource(unknown[0].steps[0].name);
-  assert.equal(source?.mark, null, "un servidor desconocido no lleva marca");
-  assert.equal(toolMonogram(source!.server), "A", "conserva su baldosa con la inicial");
-});

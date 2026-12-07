@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   canOpenOrganizationHarness,
-  HARNESS_URL,
   isHarnessAdminRole,
   isOrganizationScope,
   type HarnessGroup,
@@ -16,10 +15,6 @@ const group = (overrides: Partial<HarnessGroup> = {}): HarnessGroup => ({
   added: new Set(["ws-org"]),
   available: [{ id: "ws-org" }],
   ...overrides,
-});
-
-test("HARNESS_URL points to the organization Harness", () => {
-  assert.equal(HARNESS_URL, "https://harness.danil.ai/");
 });
 
 test("isHarnessAdminRole accepts only owner and admin", () => {

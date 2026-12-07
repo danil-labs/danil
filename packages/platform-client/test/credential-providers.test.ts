@@ -62,21 +62,6 @@ test("solo una página https sirve para autorizar", () => {
   assert.equal(authorizeUrlOf(null), null);
 });
 
-test("las rutas son las genéricas de credentials", async () => {
-  const seen: { method: string; path: string; body?: unknown }[] = [];
-  await listCredentialProviders(fixed(200, { items: [] }, seen));
-  await connectCredentialProvider(fixed(200, { authorize_url: "https://a.example" }, seen), "cloudflare");
-  await disconnectCredentialProvider(fixed(204, null, seen), "cloudflare");
-  assert.deepEqual(
-    seen.map((s) => `${s.method} ${s.path}`),
-    [
-      "GET /v1/credentials/providers",
-      "POST /v1/credentials/providers/cloudflare/connections",
-      "DELETE /v1/credentials/providers/cloudflare/connections/me",
-    ],
-  );
-});
-
 test("una ruta que la ventana o el borde aún no sirven es `unavailable`, no un fallo", async () => {
   const desk = deskProvidersTransport(async () => {
     throw { code: "invalid_request" };

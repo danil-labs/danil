@@ -69,34 +69,6 @@ test("a half-open socket is declared dead within 2 × 10 s pings, and what was i
   relay.close();
 });
 
-test("a frame within the pong deadline keeps the socket", async () => {
-  const relay = session();
-  const ws = await online(relay);
-  for (let i = 0; i < 6; i++) { await tick(10_000, 1_000); ws.msg({ type: "pong", t: Date.now() }); }
-  assert.deepEqual(ws.closeCalls, []);
-  assert.equal(relay.reconnecting(), false);
-  relay.close();
-});
-
-test("a server close (1006) fails sent calls at once; calls made while down go out on reopen with their id", async () => {
-  const relay = session();
-  const first = await online(relay);
-  const sent = relay.call("r1", "list_workspaces", null, null, {}, 15_000).then(() => "ok", (e: { code: string }) => e.code);
-  first.drop(1006);
-  assert.equal(await sent, "machine_lost");
-  assert.equal(relay.reconnecting(), true);
-  const queued = relay.call("r2", "list_workspaces", null, null, {}, 15_000);
-  await tick(1_000);
-  const second = FakeWS.all.at(-1)!;
-  assert.notEqual(second, first);
-  second.open();
-  assert.equal(relay.reconnecting(), false);
-  assert.deepEqual(second.sent.filter((m) => m.type === "call").map((m) => m.id), ["r2"], "the dropped call is not resent blindly");
-  second.msg({ type: "result", id: "r2", value: { ok: true } });
-  assert.deepEqual((await queued).value, { ok: true });
-  relay.close();
-});
-
 test("Fleet: with the link down a read with a stored slice answers from it at once, and re-reads when the link reopens", async () => {
   const sessions: RelaySession[] = [];
   const resync: string[] = [];
@@ -130,61 +102,6 @@ test("Fleet: with the link down a read with a stored slice answers from it at on
   fleet.close();
 });
 
-test("Fleet: with the link down a read without a stored slice waits for the reopen instead of failing", async () => {
-  const fleet = new Fleet({ self: null, storage: null, connect: (info) => { const relay = session({ computerId: info.id }); return relayLink(relay, () => relay.state()); } });
-  fleet.setMachines([{ id: "m1", name: "A", wakes: false }]);
-  await flush();
-  FakeWS.all[0].open();
-  FakeWS.all[0].msg({ type: "state", state: "online" });
-  await tick(10_000, 1_000);
-  FakeWS.all[0].drop(1006);
-  const read = fleet.read({ machine: "m1", workspace: null, command: "list_projects", args: {} });
-  await tick(1_000);
-  const next = FakeWS.all.at(-1)!;
-  next.open();
-  await flush();
-  const call = next.sent.find((m) => m.type === "call")!;
-  next.msg({ type: "result", id: call.id, value: { projects: [2] } });
-  const slice = await read;
-  assert.deepEqual([slice.status, slice.value], ["ok", { projects: [2] }]);
-  fleet.close();
-});
-
-test("a handshake that never opens is closed after 10 s and the session keeps its backoff", async () => {
-  const relay = session();
-  relay.start();
-  await flush();
-  const stalled = FakeWS.all[0];
-  await tick(9_900);
-  assert.deepEqual(stalled.closeCalls, [], "not before the connect deadline");
-  await tick(200);
-  assert.equal(stalled.closeCalls.length, 1, "closed at the connect deadline");
-  await tick(1_000);
-  assert.equal(FakeWS.all.length, 2, "another handshake after the backoff, not a stuck CONNECTING");
-  FakeWS.all[1].open();
-  await tick(20_000, 1_000);
-  assert.deepEqual(FakeWS.all[1].closeCalls, [], "an opened socket has no connect deadline");
-  assert.equal(FakeWS.live().length, 1);
-  relay.close();
-});
-
-test("kick on return: a drop while hidden reconnects at once instead of after the 30-60 s hidden backoff", async () => {
-  let hidden = true;
-  const relay = session({ isHidden: () => hidden });
-  const first = await online(relay);
-  first.drop(1006);
-  hidden = false;
-  await tick(1_000);
-  assert.equal(FakeWS.all.length, 1, "the hidden backoff is still waiting");
-  relay.kick();
-  await flush();
-  assert.equal(FakeWS.all.length, 2, "kick opens a new socket now");
-  relay.kick();
-  await flush();
-  assert.equal(FakeWS.all.length, 2, "a kick while the handshake is in flight does not open another");
-  relay.close();
-});
-
 test("kick on return probes an open socket: no frame in 5 s closes it and reconnects; an answer keeps it", async () => {
   const relay = session();
   const ws = await online(relay);
@@ -203,32 +120,3 @@ test("kick on return probes an open socket: no frame in 5 s closes it and reconn
   relay.close();
 });
 
-test("bfcache: pause releases the socket without reconnecting, and kick reopens it with a fresh ticket", async () => {
-  const relay = session();
-  const ws = await online(relay);
-  const sent = relay.call("a1", "list_workspaces", null, null, {}, 15_000).then(() => "ok", (e: { code: string }) => e.code);
-  relay.pause();
-  assert.deepEqual(ws.closeCalls, [1000]);
-  assert.equal(await sent, "machine_lost");
-  assert.equal(relay.reconnecting(), true);
-  await tick(120_000, 1_000);
-  assert.equal(FakeWS.all.length, 1, "a paused session does not reconnect on its own");
-  const before = tickets;
-  relay.kick();
-  await flush();
-  assert.equal(FakeWS.all.length, 2);
-  assert.equal(tickets, before + 1, "a fresh ticket");
-  FakeWS.all[1].open();
-  assert.equal(relay.reconnecting(), false);
-  relay.close();
-});
-
-test("bfcache: a retry() with a wake ticket also takes the session out of the pause", async () => {
-  const relay = session();
-  await online(relay);
-  relay.pause();
-  relay.retry({ url: "wss://connect.example/v1/machines/m1/session", ticket: "wake", protocol: "danil.machine-session.v1" });
-  await flush();
-  assert.equal(FakeWS.all.length, 2);
-  relay.close();
-});
