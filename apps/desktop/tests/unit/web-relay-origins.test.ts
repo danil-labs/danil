@@ -16,8 +16,8 @@ test("RELAY_ORIGIN acepta uno o varios orígenes exactos y rechaza comodines, ru
   }
 });
 
-test("la CSP solo abre el borde y los relays exactos", () => {
+test("la CSP solo abre el borde, los relays exactos y el bucket exacto de las subidas", () => {
   const sources = webConnectSources("https://edge.danil.ai", webRelayOrigins(undefined));
-  assert.equal(sources, "https://edge.danil.ai wss://machines-session.danil.ai wss://connect.danil.ai");
+  assert.equal(sources, "https://edge.danil.ai wss://machines-session.danil.ai wss://connect.danil.ai https://danil-task-uploads-beta-692771913305.s3.us-east-1.amazonaws.com");
   assert.ok(!sources.includes("*"));
 });

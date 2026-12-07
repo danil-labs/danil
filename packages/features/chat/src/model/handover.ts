@@ -19,6 +19,8 @@ export type HandoverState = {
   model?: string | null;
   /** El nivel de razonamiento con el que corre la sesión. */
   effort?: string | null;
+  /** El modo efectivo (o guardado) de permisos de la sesión, según el motor. */
+  permissionMode?: string | null;
 };
 
 export type HandoverGate = {

@@ -1,0 +1,56 @@
+{
+  "$comment": "Rev. 12. Orden del feed entre organizaciones: aggregate_seq (por organización) y la posición global del outbox van en órdenes OPUESTOS. org_01FEEDB llega a aggregate_seq 3 en la posición 5; org_01FEEDA tiene aggregate_seq 1 en la posición 10. Paginado con limit=1, ordenar por posición entrega B y luego A; ordenar por aggregate_seq entrega A primero, el cursor salta a 10 y B no llega nunca. jws representa el evento firmado de cada fila.",
+  "log": [
+    { "feed_seq": 1, "organization_id": "org_01FEEDB", "aggregate_seq": 1, "jws": "jws:B:1", "committed": true },
+    { "feed_seq": 3, "organization_id": "org_01FEEDB", "aggregate_seq": 2, "jws": "jws:B:2", "committed": true },
+    { "feed_seq": 5, "organization_id": "org_01FEEDB", "aggregate_seq": 3, "jws": "jws:B:3", "committed": true },
+    { "feed_seq": 2, "organization_id": "org_01FEEDX", "aggregate_seq": 7, "jws": "jws:X:7", "committed": true },
+    { "feed_seq": 4, "organization_id": "org_01FEEDX", "aggregate_seq": 8, "jws": "jws:X:8", "committed": true },
+    { "feed_seq": 6, "organization_id": "org_01FEEDY", "aggregate_seq": 9, "jws": "jws:Y:9", "committed": true },
+    { "feed_seq": 7, "organization_id": "org_01FEEDY", "aggregate_seq": 10, "jws": "jws:Y:10", "committed": true },
+    { "feed_seq": 8, "organization_id": "org_01FEEDZ", "aggregate_seq": 4, "jws": "jws:Z:4", "committed": true },
+    { "feed_seq": 9, "organization_id": "org_01FEEDZ", "aggregate_seq": 5, "jws": "jws:Z:5", "committed": true },
+    { "feed_seq": 10, "organization_id": "org_01FEEDA", "aggregate_seq": 1, "jws": "jws:A:1", "committed": true }
+  ],
+  "walks": [
+    {
+      "name": "desde_cero_limit_1",
+      "after": "0",
+      "limit": 1,
+      "pages": [
+        { "items": [["4", "org_01FEEDX", 8]], "next_cursor": "4", "has_more": true },
+        { "items": [["5", "org_01FEEDB", 3]], "next_cursor": "5", "has_more": true },
+        { "items": [["7", "org_01FEEDY", 10]], "next_cursor": "7", "has_more": true },
+        { "items": [["9", "org_01FEEDZ", 5]], "next_cursor": "9", "has_more": true },
+        { "items": [["10", "org_01FEEDA", 1]], "next_cursor": "10", "has_more": false }
+      ]
+    },
+    {
+      "name": "cursor_viejo_limit_1",
+      "after": "3",
+      "limit": 1,
+      "pages": [
+        { "items": [["4", "org_01FEEDX", 8]], "next_cursor": "4", "has_more": true },
+        { "items": [["5", "org_01FEEDB", 3]], "next_cursor": "5", "has_more": true },
+        { "items": [["7", "org_01FEEDY", 10]], "next_cursor": "7", "has_more": true },
+        { "items": [["9", "org_01FEEDZ", 5]], "next_cursor": "9", "has_more": true },
+        { "items": [["10", "org_01FEEDA", 1]], "next_cursor": "10", "has_more": false }
+      ]
+    },
+    {
+      "name": "dos_organizaciones_limit_2",
+      "after": "8",
+      "limit": 2,
+      "pages": [
+        { "items": [["9", "org_01FEEDZ", 5], ["10", "org_01FEEDA", 1]], "next_cursor": "10", "has_more": false }
+      ]
+    }
+  ],
+  "final_state": {
+    "org_01FEEDA": 1,
+    "org_01FEEDB": 3,
+    "org_01FEEDX": 8,
+    "org_01FEEDY": 10,
+    "org_01FEEDZ": 5
+  }
+}

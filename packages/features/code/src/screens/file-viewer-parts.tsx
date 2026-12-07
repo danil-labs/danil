@@ -1,7 +1,6 @@
-import { For, Show, Suspense, createMemo, type JSX } from "solid-js";
+import { For, Show, Suspense, createMemo, lazy, type JSX } from "solid-js";
 import { Button } from "../../../../ui/src/Button";
 import { Markdown } from "../../../../ui/src/Markdown";
-import Documento from "../../../../ui/src/Document";
 import { formaDe } from "../../../../ui/src/lib/sandbox";
 import { cn } from "../../../../ui/src/lib/utils";
 import { t } from "../../../../ui/src/lib/i18n";
@@ -10,6 +9,9 @@ import { sangriaDe } from "../model/indent";
 import { IconoDeArchivo } from "../../../../ui/src/FileIcon";
 import { delimiterFor } from "../../../../ui/src/lib/csv";
 import { type Visores, recordarReparto, reparto, esHtml } from "./file-viewer-model";
+
+// Perezoso como en `FilePreview` y el panel de artefactos: el visor de HTML no entra con el de archivos.
+const Documento = lazy(() => import("../../../../ui/src/Document"));
 
 /** El tirador entre el código y la vista previa. Con el puntero capturado, el PDF o el marco de al lado no se lo quedan. */
 function Divisor(props: { fila: () => HTMLDivElement | undefined }) {
@@ -125,7 +127,9 @@ function Previa(props: { texto: string; ruta: string; aSangre: boolean; visores:
               !props.aSangre && formaDe(props.texto) !== "web" && "px-4 py-3",
             )}
           >
-            <Documento html={props.texto} nombre={props.ruta} onFilas={() => {}} aSangre={props.aSangre} />
+            <Suspense fallback={null}>
+              <Documento html={props.texto} nombre={props.ruta} onFilas={() => {}} aSangre={props.aSangre} />
+            </Suspense>
           </div>
         </Show>
       }

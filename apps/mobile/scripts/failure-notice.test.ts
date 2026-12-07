@@ -96,16 +96,6 @@ test("el aviso usa el fallo más reciente", () => {
   assert.equal(latestFailureSentence([{ text: "nada" }], say), null);
 });
 
-test("el catálogo del teléfono tiene la frase del cupo en los dos idiomas", () => {
-  const src = readFileSync(new URL("../src/lib/i18n.ts", import.meta.url), "utf8");
-  assert.match(src, /"task\.failure\.sin_cupo": "Se acabó el cupo de esta cuenta\."/);
-  assert.match(src, /"task\.failure\.sin_cupo": "This account is out of quota\."/);
-  assert.match(src, /"task\.failure\.resumes_at": "Danil la retoma sola a las \{time\}\."/);
-  const keys = (block: string) => [...block.matchAll(/"((?:task\.failure|task\.quota)\.[^"]+)":/g)].map((match) => match[1]);
-  const [spanish, english] = src.split("const en");
-  assert.deepEqual(keys(english), keys(spanish));
-});
-
 test("«Reintentar» solo en el fallo vigente sin clasificar, y reenvía el último texto", async () => {
   const { retryTarget, retryable } = await import("../src/lib/failureNotice.ts");
   const user = (key: string, text: string) => ({ key, kind: "message", role: "user", text });

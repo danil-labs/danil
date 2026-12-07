@@ -12,9 +12,23 @@ const resolved = new Map<string, string | null>();
 
 const resolvedKey = (context: string, workspace: string) => JSON.stringify([context, workspace]);
 
-onLogoInvalidate(() => {
-  images.clear();
-  listings.clear();
+onLogoInvalidate((target) => {
+  if (!target || (!target.context && !target.workspace)) {
+    images.clear();
+    listings.clear();
+    return;
+  }
+  if (target.context) listings.delete(target.context);
+  for (const key of [...images.keys()]) {
+    try {
+      const [kContext, kWorkspace] = JSON.parse(key) as [unknown, unknown];
+      const matchesContext = !target.context || kContext === target.context;
+      const matchesWorkspace = !target.workspace || kWorkspace === target.workspace;
+      if (matchesContext && matchesWorkspace) images.delete(key);
+    } catch {
+      images.delete(key);
+    }
+  }
 });
 
 function machinePrefix(path: string, machines?: readonly string[]): string | null {

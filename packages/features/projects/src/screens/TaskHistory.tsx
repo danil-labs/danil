@@ -1,10 +1,12 @@
 import { getTaskHistory, recreateTaskWork } from "../queries";
 import { listen } from "../../../../host/src/serviceEvents.ts";
-import { Show, createMemo, createResource, createSignal, onCleanup, onMount } from "solid-js";
+import { Show, Suspense, createMemo, createResource, createSignal, lazy, onCleanup, onMount } from "solid-js";
 import { t } from "../../../../ui/src/lib/i18n";
 import { Button } from "../../../../ui/src/Button";
 import { FailureNote, asFailure, type Failure } from "../../../../ui/src/Failure";
-import BaseBranchPicker from "./BaseBranchPicker";
+
+// Perezoso como en la ventana (`lazy-screens.tsx`): el selector de rama base solo se baja al retomar una tarea.
+const BaseBranchPicker = lazy(() => import("./BaseBranchPicker"));
 
 export function createTaskWork(
   scope: () => { project: string; id: string } | undefined,
@@ -54,7 +56,7 @@ export function ResumeTask(props: { project: string; id: string; onChanged: () =
   }
   return <div class="grid w-full gap-2 p-3 text-sm">
     <p class="m-0 text-neutral-500">{t("history.resume_description")}</p>
-    <BaseBranchPicker project={props.project} preference disabled={busy()} />
+    <Suspense fallback={null}><BaseBranchPicker project={props.project} preference disabled={busy()} /></Suspense>
     <Button variant="outline" disabled={busy()} onClick={() => void resume()}>{t("history.resume")}</Button>
     <Show when={failure()}>{(f) => <FailureNote f={f()} />}</Show>
   </div>;

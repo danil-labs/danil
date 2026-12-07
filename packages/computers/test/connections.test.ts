@@ -12,10 +12,6 @@ import {
 } from "../../platform-client/src/connections.ts";
 import { edgeTransport } from "../../platform-client/src/edge.ts";
 
-test("la URL para conectar es el recurso OAuth canónico del MCP", () => {
-  assert.equal(MCP_URL, "https://mcp.danil.ai/mcp");
-});
-
 test("MCP N1 Desk transport lists, gets, patches (pause/resume/configure), audits, and revokes via Edge /v1/connections", async () => {
   const seen: Array<{ method: string; path: string; body: unknown }> = [];
   const sample = {

@@ -1,3 +1,4 @@
+import "../../../../ui/src/locales/settingsPhrases";
 import { Show } from "solid-js";
 import type { SesionesDeAjustes } from "../model/sessions-port";
 import DanilAccount from "./DanilAccount";

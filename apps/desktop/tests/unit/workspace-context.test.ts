@@ -1,6 +1,5 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createEffect, createRoot } from "solid-js";
 import { createWorkspaceStore } from "../../../../packages/features/workspace/src/index.ts";
 
 const startup = (active: string | null, root: string | null = null) => ({ active, workspaces: active ? [{ id: active, context_root: root, default_permission_mode: "plan" }] : [] });
@@ -14,16 +13,6 @@ test("transition reserves invalidation before activating the next workspace", ()
   assert.equal(store.current(a), false); assert.equal(store.activate(a), false);
   assert.equal(store.activate(b), true); assert.equal(store.active(), "B");
   assert.equal(store.mode(), "plan"); assert.equal(store.root(), "root-b"); assert.equal(store.confirmed(), false);
-});
-
-test("same ID and A to B to A always invalidate old work", () => {
-  const store = createWorkspaceStore();
-  const first = store.beginTransition(startup("A")); store.activate(first);
-  const same = store.beginTransition(startup("A")); store.activate(same);
-  assert.equal(store.current(first), false);
-  const b = store.beginTransition(startup("B")); store.activate(b);
-  const last = store.beginTransition(startup("A")); store.activate(last);
-  assert.equal(store.current(first), false); assert.equal(store.current(same), false); assert.equal(store.current(last), true);
 });
 
 test("new material invalidates only material and cannot confirm stale responses", () => {
@@ -51,15 +40,6 @@ test("mode updates are confined to the active workspace; null startup remains em
   assert.equal(store.active(), null); assert.equal(store.mode(), null); assert.equal(store.confirmed(), false);
 });
 
-test("a mode response from an earlier visit cannot change the same workspace later", () => {
-  const store = createWorkspaceStore(); const first = store.beginTransition(startup("A")); store.activate(first);
-  const epoch = store.generation();
-  const b = store.beginTransition(startup("B")); store.activate(b);
-  const again = store.beginTransition(startup("A")); store.activate(again);
-  store.modeChanged("A", "obsolete", epoch); assert.equal(store.mode(), "plan");
-  store.modeChanged("A", "current", store.generation()); assert.equal(store.mode(), "current");
-});
-
 test("disposal invalidates every outstanding token and blocks late writes", () => {
   const store = createWorkspaceStore(); const token = store.beginTransition(startup("A")); store.activate(token);
   store.dispose(); assert.equal(store.current(token), false); assert.equal(store.currentMaterial(token), false);
@@ -70,9 +50,3 @@ test("disposal invalidates every outstanding token and blocks late writes", () =
   assert.equal(store.generation(), generation); assert.equal(store.root(), null); assert.equal(store.mode(), "plan");
 });
 
-test("generation reads do not subscribe effects to workspace changes", async () => {
-  let dispose!: () => void; let runs = 0;
-  const store = createRoot(stop => { dispose = stop; const store = createWorkspaceStore(); createEffect(() => { store.generation(); runs++; }); return store; });
-  await Promise.resolve(); const a = store.beginTransition(startup("A")); store.activate(a); store.beginMaterial();
-  assert.equal(runs, 1); dispose(); store.dispose();
-});

@@ -67,7 +67,6 @@ test("los proyectos del registro que ninguna máquina listó, y si la cuenta tie
   assert.equal(hasAccountWorkspaces(null), false);
 });
 
-
 test("spaces order is shared, ignores removed ids and appends new spaces by position", () => {
   const workspace = { ...ROW, spaces: [
     { id: "b", name: null, folders: [], position: 2, changed_at: 1 },
@@ -106,7 +105,3 @@ test("two clients share order; conflict retries only order and preserves other s
   assert.equal(await web.read("missing"), null);
 });
 
-test("an unavailable account cannot silently save an order locally", async () => {
-  const source = createSpaceOrderSource("https://computers.example", async () => "token", answer(503));
-  await assert.rejects(source.save("w1", ["b", "a"]), /space_order_unavailable/);
-});

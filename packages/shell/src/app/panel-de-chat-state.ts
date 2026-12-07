@@ -25,6 +25,7 @@ import { type Preview } from "../../../ui/src/lib/preview.ts";
 import { type SessionRow } from "../../../ui/src/lib/session-row.ts";
 import { launcherOf, taskDescendants } from "../../../ui/src/lib/tasks/index.ts";
 import { createEffect, createMemo, createResource, createSignal, onCleanup, type Accessor, type Setter } from "solid-js";
+import { agentsReadKey, sharedRead } from "../../../engine-client/src/shared-read.ts";
 
 
 /** Lo que el bloque usaba del cuerpo de App. */
@@ -321,7 +322,7 @@ export function createPanelDeChatState(deps: PanelDeChatStateDeps) {
       async (clave) => {
         const [id, name, machine] = clave.split("\u0000");
         try {
-          const listado = await callShellEngine<HandlerList>("list_agents", { project: id }, enLaMaquinaDelAgente(machine || null));
+          const listado = await sharedRead(agentsReadKey(id, machine || null), () => callShellEngine<HandlerList>("list_agents", { project: id }, enLaMaquinaDelAgente(machine || null)));
           return listado.agents.find((e) => e.name === name) ?? null;
         } catch {
           return null;

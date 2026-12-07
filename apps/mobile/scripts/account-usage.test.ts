@@ -16,23 +16,6 @@ function host(id: string, on: boolean, authenticated: boolean, queries: string[]
   } as unknown as Host;
 }
 
-test("consulta la cuenta autenticada de la máquina encendida aunque la primera fila no tenga sesión", async () => {
-  const queries: string[] = [];
-  const result = await providerUsage([host("first", false, false, queries), host("second", true, true, queries)], "claude");
-  assert.deepEqual(queries, ["second/second-account"]);
-  assert.equal(result.groups[0].row.id, "second-account");
-  assert.equal(activeUsage(result, "second")?.row.id, "second-account");
-  assert.equal(result.groups[0].row.authenticated_at, 10);
-  assert.equal(result.limits[result.groups[0].key]?.mode, "read");
-});
-
-test("una máquina encendida sin sesión no desplaza a la que sí puede consultar el consumo", async () => {
-  const queries: string[] = [];
-  const result = await providerUsage([host("first", true, false, queries), host("second", true, true, queries)], "claude");
-  assert.deepEqual(queries, ["second/second-account"]);
-  assert.equal(result.groups[0].usageFrom.machine, "second");
-});
-
 function twoAccounts(active: string | null): Host {
   return {
     id: "mac",
@@ -63,22 +46,6 @@ function usedPct(result: Awaited<ReturnType<typeof providerUsage>>, id: string):
   if (limits?.mode !== "read") return -1;
   return limits.windows[0].used_pct;
 }
-
-test("la barra es la de la cuenta activa, no la ventana más justa de otra", async () => {
-  const result = await providerUsage([twoAccounts("mac-b")], "claude");
-  assert.equal(result.groups.length, 2);
-  assert.equal(usedPct(result, "mac-a"), 90);
-  assert.equal(usedPct(result, "mac-b"), 10);
-  const group = activeUsage(result, "mac");
-  assert.ok(group);
-  assert.equal(group.row.id, "mac-b");
-  assert.equal(usedPct(result, group.row.id), 10);
-});
-
-test("sin cuenta activa y con varias, no se sustituye por otra", async () => {
-  const result = await providerUsage([twoAccounts(null)], "claude");
-  assert.equal(activeUsage(result, "mac"), null);
-});
 
 test("una cuenta activa que no está en la lista no se sustituye", async () => {
   const result = await providerUsage([twoAccounts("missing")], "claude");

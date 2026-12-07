@@ -16,6 +16,7 @@ import { resolveActivePlatformContext } from "./session-groups";
 import type { TareasDelRiel } from "./sidebar-groups";
 import type { SidebarProps } from "./sidebar-rows";
 import { createWorkspaceAgentsCatalog } from "./workspace-agents-catalog";
+import { agentsReadKey, sharedRead } from "../../../engine-client/src/shared-read.ts";
 
 /** Cada cuánto se vuelven a pedir los agentes con la ventana a la vista. */
 const RELECTURA_DE_AGENTES_MS = 10_000;
@@ -68,7 +69,7 @@ export function createDockDelRiel(props: SidebarProps, tareas: TareasDelRiel) {
     const roster = watchRoster(
       machine ? `${project}@${machine}` : project,
       async () => {
-        const { agents } = await callShellEngine<HandlerList>("list_agents", { project }, machine ? { headers: { "x-terminus-machine": machine } } : undefined);
+        const { agents } = await sharedRead(agentsReadKey(project, machine || null), () => callShellEngine<HandlerList>("list_agents", { project }, machine ? { headers: { "x-terminus-machine": machine } } : undefined));
         return project ? agents : agents.filter((agent) => agent.own_scope?.kind === "workspace");
       },
       refreshKey,

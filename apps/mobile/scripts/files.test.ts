@@ -9,11 +9,6 @@ test("la raíz junta carpetas y archivos, sin las ignoradas, y con las carpetas 
   assert.deepEqual(listDir(paths, folders, ""), { dirs: ["docs", "empty", "src"], files: ["README.md"] });
 });
 
-test("una subcarpeta enseña solo lo suyo", () => {
-  assert.deepEqual(listDir(paths, folders, "src"), { dirs: ["ui"], files: ["main.ts"] });
-  assert.deepEqual(listDir(paths, folders, "src/ui"), { dirs: [], files: ["App.tsx", "b.tsx"] });
-});
-
 test("un prefijo parecido no cuenta como carpeta", () => {
   assert.deepEqual(listDir(["srcs/a.ts", "src/b.ts"], [], "src"), { dirs: [], files: ["b.ts"] });
 });

@@ -1,4 +1,4 @@
-import { createEffect, createSignal, on, type Accessor, type Setter } from "solid-js";
+import { createEffect, createMemo, createSignal, on, type Accessor, type Setter } from "solid-js";
 import { callEngine } from "../../../../engine-client/src/client.ts";
 import { prosaDe } from "../../../../ui/src/Failure.tsx";
 import { t } from "../../../../ui/src/lib/i18n.ts";
@@ -8,7 +8,7 @@ import type { WorkspaceStore } from "../screens/workspace-session.ts";
 import type { SessionRow } from "../screens/Sessions.tsx";
 import type { Etapa } from "../screens/TaskStage.tsx";
 import { createSessionMutationOpen } from "./session-mutations-open.ts";
-import type { DeleteTarget } from "./deleteTask.ts";
+import { type DeleteTarget, lifecycleSupport } from "./deleteTask.ts";
 
 export type SessionMutationsDeps = {
   abrirBorradorDeAgente: (enProyecto: string, name: string) => void;
@@ -79,7 +79,8 @@ export function createSessionMutations(deps: SessionMutationsDeps) {
       machineName: machine ? machineName(machine) : t("shell.machines.this_computer"),
       folderName: folder => folderNames.get(folder) || folder || t("shell.sidebar.view.no_folder"),
       project, id, workspace: workspaceActivo(), members,
-      supported: target?.features?.includes("task_lifecycle_v1") === true,
+      // Unknown features (an empty list in the web) do not block: the dialog asks the engine for the preview.
+      support: lifecycleSupport(target?.features),
       options: opcionesDeLaTarea(id, workspaceActivo()),
       panelId: task => machine ? senderTaskId(machine, task) : task,
     });
@@ -258,16 +259,18 @@ export function createSessionMutations(deps: SessionMutationsDeps) {
 
   const materialTarget = () => `${workspaceActivo()}:${workspaceContext.generation()}:${sessionId()}:${claveAbierta()}:${JSON.stringify(taskMaterialOptions())}`;
   let taskSourcesRequest = 0;
-  createEffect(on(() => ({
-    target: materialTarget(),
-    retry: readRevision(),
-    workspace: workspaceActivo(),
-    options: taskMaterialOptions(),
-    ready: !sessionId() || !!taskMaterialOptions(),
-    single: (!capabilities().remoteCreate && capabilities().nativeWindow) || machines().length === 1,
-    confirmed: contextConfirmed(),
-    catalog: sources(),
-  }), ({ workspace, options, ready, single, confirmed, catalog }) => {
+  const materialSingle = () => (!capabilities().remoteCreate && capabilities().nativeWindow) || machines().length === 1;
+  // Clave de texto: `machines()` se emite con cada latido de la flota, y un objeto nuevo como fuente vaciaba y
+  // releía las fuentes de la tarea aunque nada de lo que cuenta hubiera cambiado. El catálogo cuenta por identidad.
+  const materialKey = createMemo(() => JSON.stringify([
+    materialTarget(), readRevision(), workspaceActivo(), !sessionId() || !!taskMaterialOptions(), materialSingle(), contextConfirmed(),
+  ]));
+  createEffect(on([materialKey, sources], ([, catalog]) => {
+    const workspace = workspaceActivo();
+    const options = taskMaterialOptions();
+    const ready = !sessionId() || !!options;
+    const single = materialSingle();
+    const confirmed = contextConfirmed();
     const request = ++taskSourcesRequest;
     setTaskSources(null);
     setTaskSourcesError(null);

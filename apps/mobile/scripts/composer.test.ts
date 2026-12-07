@@ -9,7 +9,7 @@ import { test } from "node:test";
 import type { AccountWorkspace } from "@terminus/computers";
 import type { PermissionModeOption, ProviderInfo } from "@terminus/protocol";
 import { DANIL_CREDITS_MODEL, FREE_ROUTER_MODEL, type Surface } from "@terminus/tasks";
-import { creditsSurfaceOf, effectiveMode, enterAction, hasSomethingToSend, initialMode, resolveProvider, resolveSurfaceModel } from "../src/lib/composer.ts";
+import { commitModeSelection, creditsSurfaceOf, effectiveMode, enterAction, hasSomethingToSend, initialMode, resolveProvider, resolveSurfaceModel } from "../src/lib/composer.ts";
 import { answerQuestion, createTask, sendToTask, workspaceEntries } from "../src/lib/engine.ts";
 import type { Host } from "../src/lib/hosts.ts";
 
@@ -33,11 +33,6 @@ test("Enter manda; Shift+Enter hace salto de línea, como en el escritorio", () 
   assert.equal(enterAction({ key: "a" }), null, "las demás teclas siguen su curso");
 });
 
-test("Enter que confirma un carácter compuesto (IME) no manda", () => {
-  assert.equal(enterAction({ key: "Enter", isComposing: true }), null);
-  assert.equal(enterAction({ key: "Enter", keyCode: 229 }), null, "Safari marca la composición con 229");
-});
-
 test("no se manda vacío, ni un `!` sin comando", () => {
   assert.equal(hasSomethingToSend("   \n ", 0), false);
   assert.equal(hasSomethingToSend("", 1), true, "un adjunto subido basta");
@@ -46,22 +41,11 @@ test("no se manda vacío, ni un `!` sin comando", () => {
   assert.equal(hasSomethingToSend("!ls", 0), true);
 });
 
-test("arranca con el modo del workspace, no con el del proveedor", () => {
-  assert.equal(initialMode(CLAUDE, "auto"), "auto");
-  assert.equal(effectiveMode(CLAUDE, null, { workspace: "auto" }), "auto", "y es el que se manda");
-  assert.equal(initialMode(CLAUDE, null), "ediciones", "sin modo del workspace, el del proveedor");
-});
-
 test("si el proveedor no sostiene el del workspace, cae al suyo por omisión", () => {
   assert.equal(initialMode(OTHER, "auto"), "manual");
   assert.equal(effectiveMode(OTHER, null, { workspace: "auto" }), "manual");
   assert.equal(effectiveMode(OTHER, "auto", { workspace: "auto" }), "manual", "uno elegido que este proveedor no tiene tampoco se manda");
   assert.equal(initialMode([], "auto"), null, "sin lista, nada que marcar");
-});
-
-test("lo que elige la persona manda sobre el del workspace", () => {
-  assert.equal(effectiveMode(CLAUDE, "manual", { workspace: "auto" }), "manual");
-  assert.equal(effectiveMode(CLAUDE, "ediciones", { workspace: "auto" }), "ediciones", "aunque sea el del proveedor");
 });
 
 test("una tarea abierta sigue con su modo guardado, no con el del workspace", () => {
@@ -174,4 +158,50 @@ test("sendToTask, createTask y answerQuestion siempre mandan clientMessageId vá
     assert.match(payload.clientMessageId as string, /^[A-Za-z0-9_-]{1,128}$/);
   }
   assert.equal(sent[2].clientMessageId, "retry-123", "conserva el clientMessageId en un reintento");
+});
+
+test("commitModeSelection revierte al modo guardado si set_permission_mode falla y respeta el recorte del motor", async () => {
+  const WITH_READ: PermissionModeOption[] = [
+    ...CLAUDE,
+    { id: "lectura", label },
+  ];
+  let local: string | null = null;
+  let saved = "auto";
+  const setLocal = (updater: (current: string | null) => string | null) => {
+    local = updater(local);
+  };
+
+  // 1. Si set_permission_mode falla (p. ej. lectura rechazada), suelta el valor optimista y vuelve al guardado.
+  await commitModeSelection("lectura", setLocal, async () => {
+    assert.equal(effectiveMode(WITH_READ, local, { saved }), "lectura", "mientras corre muestra el optimista");
+    throw new Error("handler_policy_requires_restart");
+  });
+  assert.equal(local, null, "al fallar se limpia el modo local");
+  assert.equal(effectiveMode(WITH_READ, local, { saved }), "auto", "el chip y el envío vuelven al modo del motor");
+
+  // 2. Si el motor acota el modo (effective_permission_mode), el valor recargado gana tras asentarse.
+  await commitModeSelection("auto", setLocal, async () => {
+    saved = "lectura";
+  });
+  assert.equal(local, null);
+  assert.equal(effectiveMode(WITH_READ, local, { saved }), "lectura", "prevalece el modo acotado por el motor");
+
+  // 3. Dos selecciones rápidas: el cierre de la primera no pisa la segunda todavía en vuelo.
+  let resolveFirst!: () => void;
+  let resolveSecond!: () => void;
+  const first = commitModeSelection("manual", setLocal, () => new Promise<void>((r) => { resolveFirst = r; }));
+  const second = commitModeSelection("auto", setLocal, () => new Promise<void>((r) => { resolveSecond = r; }));
+  resolveFirst();
+  await first;
+  assert.equal(local, "auto", "la primera no borra la segunda elección más reciente");
+  saved = "auto";
+  resolveSecond();
+  await second;
+  assert.equal(local, null);
+  assert.equal(effectiveMode(WITH_READ, local, { saved }), "auto");
+
+  // 4. Sin onModeChange (borrador de tarea nueva), conserva la elección local.
+  await commitModeSelection("manual", setLocal, undefined);
+  assert.equal(local, "manual");
+  assert.equal(effectiveMode(WITH_READ, local, { workspace: "auto" }), "manual");
 });

@@ -1,4 +1,4 @@
-import { clavesConocidas, t } from "./i18n.ts";
+import { esClave, t } from "./i18n.ts";
 import { prosa, type Prosa } from "./prose.ts";
 import { STORAGE_NOTICE_KEYS, isDiskFull } from "./disk-space.ts";
 
@@ -11,11 +11,11 @@ const readable = (e: unknown): e is string =>
 const whatOf = (e: unknown): unknown => {
   // Sin espacio se dice igual venga como venga (`{ code }`, envuelto por el proxy o el relay).
   if (isDiskFull(e)) return { clave: STORAGE_NOTICE_KEYS.full };
-  if (typeof e === "string" && clavesConocidas().has(`cli.error.${e}`)) return { clave: `cli.error.${e}` };
+  if (typeof e === "string" && esClave(`cli.error.${e}`)) return { clave: `cli.error.${e}` };
   if (!record(e)) return e;
   if ("what" in e) return e.what;
-  if (typeof e.message_key === "string" && clavesConocidas().has(e.message_key)) return { clave: e.message_key };
-  if (e.name === "TimeoutError" && clavesConocidas().has("shell.service.failed")) return { clave: "shell.service.failed" };
+  if (typeof e.message_key === "string" && esClave(e.message_key)) return { clave: e.message_key };
+  if (e.name === "TimeoutError" && esClave("shell.service.failed")) return { clave: "shell.service.failed" };
   return e;
 };
 
@@ -109,5 +109,5 @@ export function detalleDe(e: unknown): string {
 export function claveDe(e: unknown): string | null {
   const what = whatOf(e);
   const clave = record(what) ? what.clave : what;
-  return typeof clave === "string" && clavesConocidas().has(clave) ? clave : null;
+  return typeof clave === "string" && esClave(clave) ? clave : null;
 }

@@ -1,4 +1,4 @@
-import { RADIUS, TEXT, storageNotice } from "@terminus/design";
+import { RADIUS, TEXT, type MachineFailureTone, machineFailureView, storageNotice } from "@terminus/design";
 import * as Crypto from "expo-crypto";
 import { AgentAvatar } from "../../../../../ui/AgentAvatar";
 import { SendButton } from "../../../../../ui/SendButton";
@@ -122,7 +122,7 @@ export default function TaskScreen() {
   const [view, setView] = useState<TaskView | null>(null);
   const [questionsCollapsed, setQuestionsCollapsed] = useState(false);
   const [live, setLive] = useState<readonly LivePiece[]>([]);
-  const [note, setNote] = useState<string | null>(null);
+  const [note, setNote] = useState<{ text: string; tone: MachineFailureTone; action?: "wake" | "retry" } | null>(null);
   const [waking, setWaking] = useState(false);
   // Lo que se acaba de enviar: se pinta al instante (0ms) en línea o mientras la VM enciende,
   // y desaparece en cuanto el historial real trae el turno o si el envío falla.
@@ -240,15 +240,22 @@ export default function TaskScreen() {
 
   const fail = useCallback(
     (error: unknown) => {
-      const name = host?.label ?? "";
-      if (error instanceof HostError && error.code === "machine_asleep") return setNote(w("web.machines.off_action", { name }));
-      if (error instanceof HostError && error.code === "machine_outdated") return setNote(w("web.machines.outdated_action", { name }));
-      if (error instanceof HostError && error.code === "machine_off") return setNote(w("shell.machines.task_off", { name }));
-      if (error instanceof HostError && (error.code === "start_failed" || error.code === "start_timeout")) return setNote(t("machines.start_failed", { name }));
+      const machineView = machineFailureView(error, lang, {
+        machineName: host?.label,
+        wakes: host?.canAct() === "wakes",
+        power: host?.power(),
+      });
+      if (machineView) {
+        return setNote({
+          text: machineView.message,
+          tone: machineView.tone,
+          ...(machineView.action === "wake" || machineView.action === "retry" ? { action: machineView.action } : {}),
+        });
+      }
       // Un fallo con frase del catálogo (el traspaso sin ventana) se dice igual que cualquier otro.
       const clave = failureKey(error);
-      if (clave && hasKey(clave)) return setNote(t(clave));
-      setNote(t("task.error", { detail: error instanceof Error ? error.message : String(error) }));
+      if (clave && hasKey(clave)) return setNote({ text: t(clave), tone: "error" });
+      setNote({ text: t("task.error", { detail: error instanceof Error ? error.message : String(error) }), tone: "error" });
     },
     [host],
   );
@@ -272,6 +279,7 @@ export default function TaskScreen() {
     if (keyNow.current !== asked) return;
     window.accept(next.session.turns, next.session.history, { reading: !follow.current.following });
     setView(next);
+    setNote((cur) => (cur && cur.tone === "neutral" ? null : cur));
     setOptimisticSend((cur) => settleOptimisticSend(cur, window.loaded?.turns ?? next.session.turns));
     putLive(liveAfterRead(liveNow.current, before, { running: next.running, resync, saved: next.session.turns }));
   };
@@ -549,7 +557,7 @@ export default function TaskScreen() {
       if (refusal === "later") return false;
       if (refusal === "unsupported" || refusal === "unconfirmed") {
         const provider = view?.session.provider;
-        if (provider && steerMemory.refuse(params.host, provider)) setNote(w(steerNotice(refusal)));
+        if (provider && steerMemory.refuse(params.host, provider)) setNote({ text: w(steerNotice(refusal)), tone: "neutral" });
         setSteerRefusals((n) => n + 1);
         return false;
       }
@@ -604,7 +612,7 @@ export default function TaskScreen() {
     for (const requestId of decidingNow.current) if (!permissions.some((p) => p.request_id === requestId)) settle(requestId);
   }, [permissions]);
 
-  /** Elegir modo con el turno en marcha: el motor lo aplica al turno vivo (`switchLiveMode`). */
+  /** Elegir modo en una tarea abierta: el motor lo persiste y lo aplica al turno vivo (`switchLiveMode`). */
   const chosenMode = useRef<string | null>(null);
   /**
    * La elección del chip queda en la tarea (`session_model_v1`), como en la
@@ -617,12 +625,15 @@ export default function TaskScreen() {
     if (pendingHandover || picked.provider !== view?.session.provider) return;
     void setSessionModel(host, workspace, folder, id, picked.model, picked.effort).catch(fail);
   };
-  const changeMode = (mode: string) => {
-    if (!host) return;
+  const changeMode = (mode: string): Promise<boolean> => {
+    if (!host) return Promise.resolve(false);
     chosenMode.current = mode;
-    void switchLiveMode(host, workspace, folder, id, mode, () => chosenMode.current === mode)
-      .then(() => refresh())
-      .catch(fail);
+    return switchLiveMode(host, workspace, folder, id, mode, () => chosenMode.current === mode)
+      .then(() => refresh().then(() => true, () => true))
+      .catch((error) => {
+        fail(error);
+        return refresh().then(() => false, () => false);
+      });
   };
   const questions = view?.questions ?? [];
   useEffect(() => { if (!questions.length) setQuestionsCollapsed(false); }, [questions.length]);
@@ -702,8 +713,8 @@ export default function TaskScreen() {
   const scope = useMemo(() => (host ? { host, hostId: params.host, workspace, folder, session: id } : null), [host, params.host, workspace, folder, id]);
   // Una respuesta rápida se manda como un mensaje, con el proveedor y el modelo con que sigue la tarea.
   // Estable entre lecturas (lee la vista y `submit` del último render), para que el memo de `MessageBody` se sostenga.
-  // El modo con que sigue la tarea. Con `null` el motor correría el suyo por omisión, no el que guardó la tarea.
-  const savedMode = view?.session.permission_mode ?? null;
+  // El modo efectivo con que sigue la tarea según el motor (un motor anterior solo manda `permission_mode`).
+  const savedMode = view?.session.effective_permission_mode ?? view?.session.permission_mode ?? null;
   const workspaceMode = workspaces.find((w) => w.id === workspace)?.defaultPermissionMode ?? null;
   const latest = useRef({ view, submit, respond, pendingHandover });
   latest.current = { view, submit, respond, pendingHandover };
@@ -719,7 +730,7 @@ export default function TaskScreen() {
       provider: chip?.provider ?? defaults.provider,
       model: chip ? chip.model : defaults.model,
       effort: chip?.effort ?? null,
-      permissionMode: chip?.permissionMode ?? now.session.permission_mode ?? null,
+      permissionMode: chip?.permissionMode ?? now.session.effective_permission_mode ?? now.session.permission_mode ?? null,
       attachments: [],
     });
   }, []);
@@ -736,7 +747,7 @@ export default function TaskScreen() {
       provider: handoverProvider ?? defaults.provider,
       model: handoverProvider ? null : defaults.model,
       effort: null,
-      permissionMode: now.session.permission_mode ?? null,
+      permissionMode: now.session.effective_permission_mode ?? now.session.permission_mode ?? null,
       attachments: [],
     });
   }, []);
@@ -807,10 +818,10 @@ export default function TaskScreen() {
   // `critical`, y `full` sin turno vivo, en el flujo de la tarea como las otras notas de la máquina: no tapa nada.
   const storageLine = storageNote(storageAlert, lang, running || Boolean(optimisticSend));
   const asleepNote = asleep && host ? (host.canAct() === "outdated" ? w("web.machines.outdated_action", { name: host.label }) : w("web.machines.off_action", { name: host.label })) : null;
-  const wakingNote: string | null = null;
+  const wakingNote = (waking || host?.power() === "starting") && host ? w("shell.machines.waking", { name: host.label }) : null;
   const owner = useRef({}).current;
   useEffect(() => {
-    publishWork(key, owner, { runs: thread.runs, since, permissions, deciding, asleep: asleepNote, waking: wakingNote, note, questions: questions.length, decide });
+    publishWork(key, owner, { runs: thread.runs, since, permissions, deciding, asleep: asleepNote, waking: wakingNote, note: note?.text ?? null, questions: questions.length, decide });
   }, [key, owner, thread.runs, since, permissions, deciding, asleepNote, wakingNote, note, questions.length, decide]);
   useEffect(() => () => releaseWork(key, owner), [key, owner]);
 
@@ -882,7 +893,7 @@ export default function TaskScreen() {
         provider: defaults.provider,
         model: defaults.model,
         agent: view.session.agent ?? null,
-        permissionMode: view.session.permission_mode ?? workspaceMode ?? null,
+        permissionMode: view.session.effective_permission_mode ?? view.session.permission_mode ?? workspaceMode ?? null,
         attachments: [context.path],
         sources: context.sources,
         excludedSources: context.excluded_sources,
@@ -1110,7 +1121,28 @@ export default function TaskScreen() {
         </Pressable>
       ) : null}
       <View style={{ display: questions.length && !questionsCollapsed ? "none" : "flex" }}>
-      {note ? <Text style={{ color: theme.error, fontSize: TEXT.ui, paddingHorizontal: 16, paddingBottom: 6 }}>{note}</Text> : null}
+      {note ? (
+        <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 10, paddingHorizontal: 16, paddingBottom: 6 }}>
+          <Text style={{ flex: 1, color: note.tone === "error" ? theme.error : theme.textMuted, fontSize: TEXT.ui }}>{note.text}</Text>
+          {note.action === "wake" && host && !waking ? (
+            <Pressable
+              accessibilityRole="button"
+              onPress={() => void act(() => host.wake())}
+              style={{ paddingHorizontal: 10, paddingVertical: 4, borderRadius: RADIUS.sm, backgroundColor: theme.surface, borderWidth: 1, borderColor: theme.border }}
+            >
+              <Text style={{ color: theme.text, fontSize: TEXT.ui, fontWeight: "500" }}>{w("web.machines.wake_action", { name: host.label })}</Text>
+            </Pressable>
+          ) : note.action === "retry" && !waking ? (
+            <Pressable
+              accessibilityRole="button"
+              onPress={() => { setNote(null); void refresh(true).catch(fail); }}
+              style={{ paddingHorizontal: 10, paddingVertical: 4, borderRadius: RADIUS.sm, backgroundColor: theme.surface, borderWidth: 1, borderColor: theme.border }}
+            >
+              <Text style={{ color: theme.text, fontSize: TEXT.ui, fontWeight: "500" }}>{w("web.computers.retry")}</Text>
+            </Pressable>
+          ) : null}
+        </View>
+      ) : null}
       <Composer
         key={transferKey}
         host={host}
@@ -1118,7 +1150,7 @@ export default function TaskScreen() {
         folder={folder}
         session={id}
         providers={snapshot?.providers[params.host] ?? []}
-        provider={view?.session.provider ?? null}
+        provider={view?.session.provider ?? taskRow?.provider ?? null}
         model={view ? taskDefaults(view).model : null}
         permissionMode={workspaceMode}
         savedPermissionMode={savedMode}
@@ -1131,7 +1163,7 @@ export default function TaskScreen() {
           setPendingHandover(provider && from ? { to: provider, from, task: transferKey } : null);
         }}
         running={effectiveRunning}
-        disabled={asleep || waking || !view}
+        disabled={asleep || waking || (!view && host?.canAct() !== "wakes")}
         placeholder={w("chat.composer.placeholder.next")}
         onSubmit={submit}
         onInject={inject}

@@ -1,0 +1,6 @@
+{
+  "packages/features/code/src/screens/TaskFiles.tsx::ChangesList::R1": 1,
+  "packages/features/projects/src/screens/BaseBranchPicker.tsx::BaseBranchPicker::R3": 1,
+  "packages/session/src/BillingPlan.tsx::BillingPlan::R1": 1,
+  "packages/ui/src/lib/handlerRoster.ts::watchRoster::R1": 1
+}

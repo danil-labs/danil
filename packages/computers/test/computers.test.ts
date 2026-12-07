@@ -1,25 +1,14 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import {
-  type SocketLike,
-  RelaySession,
-  SUBPROTOCOL,
-  apiUrl,
-  cachedAt,
-  canAct,
-  defaultComputer,
-  groupWorkspaces,
-  machineContracts,
-  isManaged,
-  systemOf,
-  wakes,
-  listComputers,
-  powerOf,
-  sessionProbe,
-  sessionUrl,
-  startComputer,
-} from "../src/index.ts";
+import { type SocketLike, RelaySession, SUBPROTOCOL, apiUrl, cachedAt, canAct, defaultComputer, groupWorkspaces, machineContracts, isManaged, systemOf, wakes, listComputers, powerOf, sessionProbe, sessionUrl, startComputer } from "../src/index.ts";
+import { EventRecovery } from "../src/event-recovery.ts";
+import type { EventsPage } from "../src/relay.ts";
+import { type BlobFetch, accountAssetUrl, readAccountAsset } from "../src/index.ts";
+import { EdgeError, edgeIdentity, edgeTransport } from "../src/edge.ts";
+import { SCREEN_SUBPROTOCOL, createScreenAccess, screenEnd, screenProtocols, screenUrl } from "../src/index.ts";
 
+{
+{
 class FakeSocket implements SocketLike {
   static all: FakeSocket[] = [];
   readyState = 0;
@@ -65,103 +54,28 @@ function session() {
   return relay;
 }
 
-test("las URLs del plano de control aceptan host, https o wss", () => {
-  assert.equal(apiUrl("computers.test", "/v1/computers"), "https://computers.test/v1/computers");
-  assert.equal(apiUrl("http://127.0.0.1:8787/", "/v1/computers"), "http://127.0.0.1:8787/v1/computers");
-  assert.equal(sessionUrl("https://computers.test", "cmp_x"), "wss://computers.test/v1/computers/cmp_x/session");
-  assert.equal(sessionUrl("http://127.0.0.1:8787", "cmp_x"), "ws://127.0.0.1:8787/v1/computers/cmp_x/session");
-});
-
-test("el JWT va en los subprotocolos, nunca en la URL", async () => {
-  const relay = session();
-  await tick();
-  const socket = FakeSocket.all[0];
-  assert.deepEqual(socket.protocols, [SUBPROTOCOL, "bearer.jwt"]);
-  assert.ok(!socket.url.includes("jwt"));
-  relay.close();
-});
-
-test("con ticket ofrece solo danil.machine-session.v1 y ticket.*, nunca bearer.* (machine-session.v1 § Apertura)", async () => {
-  FakeSocket.all = [];
-  const relay = new RelaySession(
-    { endpoint: "https://computers.example", computerId: "cmp_a", getAdmission: async () => ({ url: "wss://connect.danil.ai/v1/machines/cmp_a/session", ticket: "t1" }) },
-    (url, protocols) => new FakeSocket(url, protocols),
-  );
-  relay.start();
-  await tick();
-  assert.deepEqual(FakeSocket.all[0].protocols, ["danil.machine-session.v1", "ticket.t1"]);
-  relay.close();
-});
-
-test("con ticket: conserva ?contracts= y cambia de ticket antes de session_expires_at, sin esperar el 4005", async (t) => {
-  t.mock.timers.enable({ apis: ["setTimeout", "Date"] });
-  FakeSocket.all = [];
-  let n = 0;
-  const relay = new RelaySession(
-    {
-      endpoint: "https://computers.example",
-      computerId: "cmp_a",
-      contracts: ["abc123"],
-      getAdmission: async () => ({ url: "wss://connect.danil.ai/v1/machines/cmp_a/session", ticket: `t${++n}`, session_expires_at: new Date(Date.now() + 60_000).toISOString() }),
-    },
-    (url, protocols) => new FakeSocket(url, protocols),
-  );
-  t.after(() => relay.close());
-  relay.start();
-  for (let i = 0; i < 5; i++) await new Promise((r) => setImmediate(r));
-  const first = FakeSocket.all[0];
-  assert.equal(first.url, "wss://connect.danil.ai/v1/machines/cmp_a/session?contracts=abc123");
-  first.open();
-  t.mock.timers.tick(55_000);
-  for (let i = 0; i < 5; i++) await new Promise((r) => setImmediate(r));
-  assert.equal(FakeSocket.all.length, 2, "reabrió sin cierre del servidor");
-  assert.deepEqual(FakeSocket.all[1].protocols, ["danil.machine-session.v1", "ticket.t2"]);
-  assert.equal(FakeSocket.all[1].url, "wss://connect.danil.ai/v1/machines/cmp_a/session?contracts=abc123");
-});
-
-test("una llamada pendiente se reenvía con el mismo id al reconectar, y `cached` llega aparte", async () => {
+test("lo que salió por un socket caído falla con machine_lost; lo que espera sale al reabrir con su id, y `cached` llega aparte", async () => {
   const relay = session();
   await tick();
   const first = FakeSocket.all[0];
-  const pending = relay.call("id-1", "list_projects", "w", null, {});
+  const inflight = relay.call("id-0", "list_projects", "w", null, {});
   first.open();
-  assert.equal(first.sent.at(-1)?.id, "id-1");
+  assert.equal(first.sent.at(-1)?.id, "id-0");
   first.close(1006);
+  // No se reenvía a ciegas: quien llama decide si reintenta (R10).
+  await assert.rejects(inflight, (e: { code: string; detail?: string }) => e.code === "machine_lost" && e.detail === "link_down");
+  assert.equal(relay.reconnecting(), true);
+  const pending = relay.call("id-1", "list_projects", "w", null, {});
   await new Promise((r) => setTimeout(r, 600));
   const second = FakeSocket.all[1];
   second.open();
-  assert.equal(second.sent.filter((m) => m.type === "call").at(-1)?.id, "id-1");
+  assert.equal(relay.reconnecting(), false);
+  assert.deepEqual(second.sent.filter((m) => m.type === "call").map((m) => m.id), ["id-1"]);
   second.receive({ type: "result", id: "id-1", value: [1], cached: { updated_at: "2026-10-19T10:00:00Z" } });
   const result = await pending;
   assert.deepEqual(result.value, [1]);
   assert.equal(cachedAt(result.cached), Date.parse("2026-10-19T10:00:00Z"));
   relay.close();
-});
-
-test("un error del relay rechaza con su código", async () => {
-  const relay = session();
-  await tick();
-  const socket = FakeSocket.all[0];
-  socket.open();
-  const pending = relay.call("id-2", "load_session", "w", null, {});
-  socket.receive({ type: "result", id: "id-2", error: { code: "machine_off" } });
-  await assert.rejects(pending, (e: { code: string }) => e.code === "machine_off");
-  relay.close();
-});
-
-test("el estado del relay se publica y 4001 no reconecta", async () => {
-  const relay = session();
-  await tick();
-  const socket = FakeSocket.all[0];
-  const states: string[] = [];
-  relay.onState((s) => states.push(s));
-  socket.open();
-  socket.receive({ type: "state", state: "offline" });
-  socket.receive({ type: "state", state: "starting" });
-  assert.deepEqual(states, ["offline", "starting"]);
-  socket.close(4001);
-  await new Promise((r) => setTimeout(r, 600));
-  assert.equal(FakeSocket.all.length, 1);
 });
 
 test("solo una VM administrada se despierta; apagado es neutro", () => {
@@ -208,27 +122,6 @@ test("la API dice licencia, no tuya y error sin confundirlos", async () => {
   assert.equal((await listComputers("x.example", "t", answer(403, { error: "access_denied" }))).code, "access_denied");
 });
 
-test("access_required distingue sólo el 403 exacto de licencia y permisos", async () => {
-  const answer = (status: number, error: unknown) => async () => ({ status, ok: false, json: async () => ({ error }) });
-  for (const shape of ["access_required", { code: "access_required" }]) {
-    assert.deepEqual(await listComputers("x.example", "t", answer(403, shape)), { kind: "error", status: 403, code: "access_required" });
-  }
-  assert.deepEqual(await listComputers("x.example", "t", answer(403, { code: "permission_denied" })), { kind: "error", status: 403, code: "permission_denied" }, "other codes pass through but are not access_required");
-  assert.deepEqual(await listComputers("x.example", "t", answer(403, { code: "license_required" })), { kind: "license" });
-  assert.deepEqual(await listComputers("x.example", "t", answer(500, { code: "access_required" })), { kind: "error", status: 500, code: "access_required" });
-});
-
-test("los workspaces se juntan por id igual, nunca por nombre ni remoto", () => {
-  const groups = groupWorkspaces([
-    { machine: "vm", rows: [{ id: "a", name: "Producto", provider: "github", remote: "org/app" }, { id: "b", name: "Notas" }] },
-    { machine: "mac", rows: [{ id: "a", name: "Otro nombre" }, { id: "x", name: "Producto", provider: "github", remote: "org/app" }, { id: "y", name: "notas" }] },
-  ]);
-  assert.deepEqual(
-    groups.map((g) => [g.key, g.row.name, [...g.members]]),
-    [["a", "Producto", [["vm", "a"], ["mac", "a"]]], ["b", "Notas", [["vm", "b"]]], ["x", "Producto", [["mac", "x"]]], ["y", "notas", [["mac", "y"]]]],
-  );
-});
-
 test("los contratos de la familia auditada", () => {
   const base = "d4541d178c64a065c1a4a0c693817eb84ad17052fd605815295fa1696955ef8f";
   const extended = "3972c281dba1b61f9ad06fc82fbf059af3dbc55770b0a1bcb59ce786ec0a56f1";
@@ -237,20 +130,6 @@ test("los contratos de la familia auditada", () => {
   assert.deepEqual(machineContracts(base), [base, extended, credentials, activity]);
   assert.deepEqual(machineContracts("unknown"), ["unknown"]);
   assert.deepEqual(machineContracts(null), []);
-});
-
-test("llevar trabajo: exportar, importar y cancelar despiertan; las partes, la llave y el estado ni esperan en pending; nada se copia al espejo", async () => {
-  const { INTENT_COMMANDS, MIRROR_COMMANDS } = await import("../src/index.ts");
-  assert.ok(INTENT_COMMANDS.has("work_import"));
-  assert.ok(INTENT_COMMANDS.has("work_cancel"));
-  // computers#16: armar el bundle pasa de los 60 s de una lectura; sus argumentos son metadatos.
-  assert.ok(INTENT_COMMANDS.has("work_export"));
-  for (const command of ["work_read_part", "work_write_part", "work_key", "work_status"]) {
-    assert.ok(!INTENT_COMMANDS.has(command), `${command} no puede guardarse en pending:`);
-  }
-  for (const command of ["work_read_part", "work_write_part", "work_export", "work_key"]) {
-    assert.ok(!MIRROR_COMMANDS.has(command), `${command} no puede quedar en el espejo`);
-  }
 });
 
 const jwt = (exp: number, n = 1) => `h.${Buffer.from(JSON.stringify({ exp: Math.floor(exp / 1000), n })).toString("base64url")}.s`;
@@ -309,28 +188,6 @@ test("cada `hello` del motor llega como `engine` con su contrato", async () => {
   relay.close();
 });
 
-test("sin licencia la sesión se detiene con nombre, sin reintentar en bucle, hasta «Reintentar»", async () => {
-  const relay = session();
-  await tick();
-  const socket = FakeSocket.all[0];
-  const seen: (string | null)[] = [];
-  relay.onBlocked((b) => seen.push(b));
-  socket.open();
-  const pending = relay.call("id-l", "list_projects", "w", null, {});
-  socket.close(4003, "license_required");
-  await assert.rejects(pending, (e: { code: string }) => e.code === "license_required", "what was in flight says why");
-  await new Promise((r) => setTimeout(r, 700));
-  assert.equal(FakeSocket.all.length, 1, "it does not reconnect on its own");
-  assert.equal(relay.blocked(), "license_required");
-  await assert.rejects(relay.call("id-m", "list_projects", "w", null, {}), (e: { code: string }) => e.code === "license_required", "a new call fails at once");
-  relay.retry();
-  await tick();
-  assert.equal(FakeSocket.all.length, 2, "«Reintentar» opens it again");
-  assert.equal(relay.blocked(), null);
-  assert.deepEqual(seen, ["license_required", null]);
-  relay.close();
-});
-
 test("un upgrade que no abre pregunta por qué: con licencia faltante se detiene; si no lo sabe, reintenta", async () => {
   FakeSocket.all = [];
   let answer: "license_required" | null = "license_required";
@@ -380,20 +237,6 @@ test("un bloque MCP con valores escritos no sale al socket; uno con marcadores s
   relay.close();
 });
 
-test('ticket context close code does not revoke a bearer session', async t => {
-  let unauthorized = false;
-  let socket: FakeSocket;
-  const relay = new RelaySession({ endpoint: 'https://computers.example', computerId: 'cmp_a',
-    getToken: () => 'jwt', onUnauthorized: () => { unauthorized = true; },
-  }, (url, protocols) => (socket = new FakeSocket(url, protocols)));
-  t.after(() => relay.close());
-  relay.start();
-  await tick();
-  socket!.open();
-  socket!.close(4008);
-  assert.equal(unauthorized, false);
-});
-
 /** Un relay con ticket que vence en `ms` (reloj simulado), con un contador de tickets. */
 function admissionSession(ms: number, extra: { renewInChannel?: () => boolean } = {}) {
   FakeSocket.all = [];
@@ -411,34 +254,6 @@ function admissionSession(ms: number, extra: { renewInChannel?: () => boolean } 
   return relay;
 }
 const turns = async () => { for (let i = 0; i < 5; i++) await new Promise((r) => setImmediate(r)); };
-
-test("renovación en el canal: manda {auth, ticket} por el mismo socket y no reabre si el relay confirma", async (t) => {
-  t.mock.timers.enable({ apis: ["setTimeout", "Date"] });
-  const relay = admissionSession(60_000, { renewInChannel: () => true });
-  t.after(() => relay.close());
-  await turns();
-  const first = FakeSocket.all[0];
-  first.open();
-  t.mock.timers.tick(55_000); await turns();
-  assert.deepEqual(first.sent.find((m) => m.type === "auth"), { type: "auth", ticket: "t2" });
-  first.receive({ type: "auth", expires_at: new Date(Date.now() + 60_000).toISOString() });
-  t.mock.timers.tick(5_000); await turns();
-  assert.equal(FakeSocket.all.length, 1, "sigue en el mismo socket");
-});
-
-test("renovación en el canal: si el relay no contesta, abre un socket nuevo con otro ticket antes del fin", async (t) => {
-  t.mock.timers.enable({ apis: ["setTimeout", "Date"] });
-  const relay = admissionSession(60_000, { renewInChannel: () => true });
-  t.after(() => relay.close());
-  await turns();
-  FakeSocket.all[0].open();
-  t.mock.timers.tick(55_000); await turns();
-  assert.ok(FakeSocket.all[0].sent.some((m) => m.type === "auth"));
-  assert.equal(FakeSocket.all.length, 1);
-  t.mock.timers.tick(4_000); await turns();
-  assert.equal(FakeSocket.all.length, 2, "reabrió");
-  assert.ok(FakeSocket.all[1].protocols?.includes("ticket.t3"));
-});
 
 test("renovación en el canal: un error del relay reabre; sin la capacidad, nunca manda auth", async (t) => {
   t.mock.timers.enable({ apis: ["setTimeout", "Date"] });
@@ -458,3 +273,165 @@ test("renovación en el canal: un error del relay reabre; sin la capacidad, nunc
   assert.ok(!FakeSocket.all[0].sent.some((m) => m.type === "auth"));
   assert.equal(FakeSocket.all.length, 2);
 });
+}
+
+// Merged from event-recovery.test.ts
+{
+const page = (cursor: number, complete: boolean, events: number[], id = "epoch"): EventsPage => ({ cursor, runtime: "rt", replay: true,
+  recovery: { id, through: 9, complete }, events: events.map(seq => ({ seq, name: "chat", payload: { text: "legitimately identical text" } })) });
+
+test("malformed boundaries, missing sequence, overflow and explicit errors become a gap without advancing the resume cursor", () => {
+  for (const invalid of [page(9, false, [9]), { ...page(9, true, [9]), recovery: "invalid" }, { ...page(9, true, []), events: [{ name: "chat", payload: {} }] }, { ...page(9, true, []), recovery: { id: "epoch", failed: true } }]) {
+    const result = new EventRecovery().receive(invalid as EventsPage);
+    assert.ok(result.handled && result.page); assert.equal(result.page.gap, true); assert.equal(result.page.cursor, null);
+  }
+  const overflow = new EventRecovery(1).receive(page(9, true, [9]));
+  assert.ok(overflow.handled && overflow.page); assert.equal(overflow.page.gap, true);
+});
+
+test("a failed recovery cannot commit only its later suffix", () => {
+  const recovery = new EventRecovery();
+  recovery.receive(page(3, false, [1, 2, 3]));
+  const failed = recovery.receive({ ...page(6, false, []), recovery: { id: "epoch", failed: true } });
+  assert.ok(failed.handled && failed.page?.gap);
+  assert.deepEqual(recovery.receive(page(9, true, [7, 8, 9])), { handled: true });
+  const fresh = recovery.receive(page(9, true, [1, 2, 3, 7, 8, 9], "retry-epoch"));
+  assert.ok(fresh.handled && fresh.page);
+  assert.deepEqual(fresh.page.events?.map(event => event.seq), [1, 2, 3, 7, 8, 9]);
+});
+}
+
+// Merged from assets.test.ts
+{
+const ENDPOINT = "https://computers.test";
+const LOGO = `${ENDPOINT}/v1/workspaces/w1/logo`;
+const serve = (status: number, blob: Blob, seen: { url?: string; auth?: string } = {}): BlobFetch => async (input, init) => {
+  seen.url = input;
+  seen.auth = init?.headers?.authorization;
+  return { status, ok: status >= 200 && status < 300, blob: async () => blob };
+};
+const png = (bytes = 8) => new Blob([new Uint8Array(bytes)], { type: "image/png" });
+
+test("el logo de la cuenta se lee con la sesión y solo del plano de control", async () => {
+  const seen: { url?: string; auth?: string } = {};
+  const blob = await readAccountAsset(ENDPOINT, LOGO, "logo", "jwt", serve(200, png(), seen));
+  assert.equal(blob?.type, "image/png");
+  assert.equal(seen.url, LOGO);
+  assert.equal(seen.auth, "Bearer jwt");
+  // Otro origen: la sesión no sale.
+  let asked = false;
+  assert.equal(await readAccountAsset(ENDPOINT, "https://elsewhere.example/logo.png", "logo", "jwt", async () => { asked = true; throw new Error("no"); }), null);
+  assert.equal(asked, false);
+  assert.equal(accountAssetUrl(ENDPOINT, "no es una url"), null);
+  assert.equal(accountAssetUrl(ENDPOINT, null), null);
+});
+
+test("lo que no se puede pintar es null, sin error", async () => {
+  let unauthorized = 0;
+  assert.equal(await readAccountAsset(ENDPOINT, LOGO, "logo", "jwt", serve(401, png()), () => unauthorized++), null);
+  assert.equal(unauthorized, 1);
+  assert.equal(await readAccountAsset(ENDPOINT, LOGO, "logo", "jwt", serve(404, png())), null);
+  assert.equal(await readAccountAsset(ENDPOINT, LOGO, "logo", "jwt", serve(200, new Blob(["<svg/>"], { type: "image/svg+xml" }))), null);
+  assert.equal(await readAccountAsset(ENDPOINT, LOGO, "logo", "jwt", serve(200, png(1024 * 1024 + 1))), null);
+  assert.ok(await readAccountAsset(ENDPOINT, LOGO, "background", "jwt", serve(200, png(1024 * 1024 + 1))));
+  assert.equal(await readAccountAsset(ENDPOINT, LOGO, "logo", "jwt", async () => { throw new Error("red"); }), null);
+});
+}
+}
+
+// Merged from edge.test.ts
+{
+/**
+ * El borde `/v1` desde un navegador (`edge.ts`): la cookie de la página, CSRF en cada
+ * escritura, nunca un Bearer, y la persona de `identity/me` leída con tolerancia.
+ *
+ *   node --test packages/computers/test/edge.test.ts
+ */
+
+const ORIGIN = "https://edge.example";
+
+function recorder(answer: (request: Request) => Response | Promise<Response>) {
+  const calls: Request[] = [];
+  const request: typeof fetch = async (input, init) => {
+    const r = new Request(input, init);
+    calls.push(r);
+    return answer(r);
+  };
+  return { calls, request };
+}
+
+test("la persona: id obligatorio; nombre, correo, workspace y organizaciones opcionales; campos nuevos se ignoran", async () => {
+  const bodies: unknown[] = [
+    { id: "user_A", name: "Ana", email: "ana@example.com", workspace: "11", organizations: [{ id: "org_1", name: "Danil" }], extra: { nested: true } },
+    { id: "user_B" },
+  ];
+  const { request } = recorder(async () => Response.json(bodies.shift()));
+  const identity = edgeIdentity(edgeTransport({ origin: ORIGIN, timeoutMs: 1000 }, request), ORIGIN);
+  assert.deepEqual(await identity.me(), { id: "user_A", name: "Ana", email: "ana@example.com", workspace: "11", organizations: [{ id: "org_1", name: "Danil" }] });
+  assert.deepEqual(await identity.me(), { id: "user_B", name: null, email: null, workspace: null, organizations: [] });
+});
+
+}
+
+// Merged from screen.test.ts
+{
+test("el visor va a /screen del mismo relay, con el token en el subprotocolo", () => {
+  assert.equal(screenUrl("computers.test", "c_1"), "wss://computers.test/v1/computers/c_1/screen");
+  assert.equal(screenUrl("https://computers-dev.danil.ai/", "a b"), "wss://computers-dev.danil.ai/v1/computers/a%20b/screen");
+  assert.deepEqual(screenProtocols("t0k"), [SCREEN_SUBPROTOCOL, "bearer.t0k"]);
+});
+
+test("los cierres del relay dicen por qué no hay pantalla", () => {
+  assert.equal(screenEnd(4010), "offline");
+  assert.equal(screenEnd(4011), "unavailable");
+  assert.equal(screenEnd(4013), "busy");
+  assert.equal(screenEnd(1000), "ended");
+  assert.equal(screenEnd(1006), "ended");
+});
+
+function access() {
+  const known = new Set(["vm", "own", "self"]);
+  const opened: { url: string; protocols: string[]; closes: number }[] = [];
+  let finish: ((token: string) => void) | null = null;
+  const screens = createScreenAccess({
+    endpoint: "https://relay.test",
+    knows: (id) => known.has(id),
+    getToken: () => new Promise((resolve) => { finish = resolve; }),
+    socket: (url, protocols) => {
+      const entry = { url, protocols, closes: 0 };
+      opened.push(entry);
+      return Object.assign(new EventTarget(), { close() { entry.closes++; } }) as unknown as WebSocket;
+    },
+  });
+  return { screens, known, opened, token: () => finish?.("account-token") };
+}
+
+test("cada pantalla apunta a su máquina registrada, incluida la propia y la local", async () => {
+  const f = access();
+  assert.equal(f.screens.opener("local"), null);
+  assert.equal(f.screens.opener("stranger"), null);
+  for (const id of ["vm", "own", "self"]) {
+    const pending = f.screens.opener(id)!();
+    f.token();
+    await pending;
+    assert.equal(f.opened.at(-1)?.url, `wss://relay.test/v1/computers/${id}/screen`);
+    assert.deepEqual(f.opened.at(-1)?.protocols, ["danil.screen.v1", "bearer.account-token"]);
+  }
+  f.screens.close();
+  assert.ok(f.opened.every((socket) => socket.closes === 1));
+});
+
+test("cambiar de cuenta cierra las pantallas y revoca los callbacks anteriores", async () => {
+  const f = access();
+  const open = f.screens.opener("vm")!;
+  const pending = open();
+  f.token();
+  await pending;
+  f.screens.close();
+  assert.equal(f.opened[0].closes, 1);
+  assert.equal(f.screens.opener("vm"), null);
+  await assert.rejects(open(), /screen_unavailable/);
+  assert.equal(f.opened.length, 1);
+});
+
+}

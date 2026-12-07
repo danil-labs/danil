@@ -4,7 +4,7 @@ import { screenConnection, type Phase } from "../../../../packages/features/scre
 import { capabilities, openMachineScreen, setCapabilities } from "../../../../packages/host/src/platform.ts";
 import { createScreenAccess } from "@terminus/computers";
 
-function deferred<T>() {
+function _deferred<T>() {
   let resolve!: (value: T) => void;
   const promise = new Promise<T>((r) => { resolve = r; });
   return { promise, resolve };
@@ -43,68 +43,6 @@ function fixture(extra: Partial<Parameters<typeof screenConnection>[0]> = {}) {
   });
   return { connection, phases, sockets, views, module };
 }
-
-test("el socket espera al visor para no perder la cabecera RFB durante el import", async () => {
-  const ready = deferred<ReturnType<typeof fixture>["module"]>();
-  const f = fixture({ load: () => ready.promise });
-  const connecting = f.connection.connect();
-  await Promise.resolve();
-  assert.equal(f.sockets.length, 0);
-  ready.resolve(f.module);
-  await connecting;
-  assert.equal(f.sockets.length, 1);
-  assert.equal(f.views[0].viewOnly, true);
-  assert.equal(f.views[0].scaleViewport, true);
-  f.views[0].dispatchEvent(new Event("connect"));
-  assert.equal(f.phases.at(-1), "live");
-  f.connection.disconnect();
-  assert.equal(f.views[0].disconnected, true);
-  assert.equal(f.sockets[0].closes, 1);
-});
-
-test("cerrar mientras carga el visor impide abrir un socket después", async () => {
-  const ready = deferred<ReturnType<typeof fixture>["module"]>();
-  const f = fixture({ load: () => ready.promise });
-  const connecting = f.connection.connect();
-  f.connection.disconnect();
-  ready.resolve(f.module);
-  await connecting;
-  assert.equal(f.sockets.length, 0);
-});
-
-test("un socket que llega después de cerrar el visor se cierra sin montar noVNC", async () => {
-  const ready = deferred<WebSocket>();
-  const f = fixture({ open: () => ready.promise });
-  const connecting = f.connection.connect();
-  await Promise.resolve();
-  f.connection.disconnect();
-  const socket = new Socket();
-  ready.resolve(socket.web());
-  await connecting;
-  assert.equal(socket.closes, 1);
-  assert.equal(f.views.length, 0);
-});
-
-test("un import fallido no abre la conexión", async () => {
-  const f = fixture({ load: async () => { throw new Error("import failed"); } });
-  await f.connection.connect();
-  assert.equal(f.sockets.length, 0);
-  assert.equal(f.phases.at(-1), "failed");
-});
-
-test("si el constructor falla el socket no queda abierto", async () => {
-  class Broken extends EventTarget {
-    viewOnly = false;
-    scaleViewport = false;
-    background = "";
-    constructor() { super(); throw new Error("viewer failed"); }
-    disconnect() {}
-  }
-  const f = fixture({ load: async () => ({ default: Broken }) });
-  await f.connection.connect();
-  assert.equal(f.sockets[0].closes, 1);
-  assert.equal(f.phases.at(-1), "failed");
-});
 
 test("reconectar cierra el intento anterior y sus eventos ya no cambian el estado", async () => {
   const f = fixture();

@@ -1,5 +1,4 @@
-import { For, Show, Suspense, type JSX } from "solid-js";
-import Documento from "../../../../ui/src/Document";
+import { For, Show, Suspense, lazy, type JSX } from "solid-js";
 import Versiones from "../components/Versions";
 import { type Forma } from "../model/sandbox";
 import type { Preview } from "../../../../ui/src/lib/preview";
@@ -10,6 +9,9 @@ import { Skeleton } from "../../../../ui/src/Skeleton";
 import { Markdown } from "../../../../ui/src/Markdown";
 import { t } from "../../../../ui/src/lib/i18n";
 import { peso, nf } from "../../../../ui/src/lib/format";
+
+// El visor de HTML es perezoso en todos sus usos (`FilePreview`, el visor de archivos): uno estático lo devolvía a la carga inicial.
+const Documento = lazy(() => import("../../../../ui/src/Document"));
 import { delimiterFor } from "../../../../ui/src/lib/csv";
 import { createPreviewState } from "./PreviewState";
 import { createPreviewActions } from "./PreviewActions";
@@ -222,11 +224,13 @@ export default function PreviewPane(props: {
             <Show when={fallo()}>{(f) => <FailureNote f={f()} />}</Show>
 
             <Show when={esHtml() ? gen() : null} keyed>
-              <Documento
-                html={mostrado()!}
-                nombre={p().rel}
-                onFilas={setFilas}
-              />
+              <Suspense fallback={null}>
+                <Documento
+                  html={mostrado()!}
+                  nombre={p().rel}
+                  onFilas={setFilas}
+                />
+              </Suspense>
             </Show>
 
             <Suspense fallback={null}>

@@ -1,6 +1,6 @@
 import { batch, createEffect, createMemo, createSignal, on, onCleanup, onMount, untrack } from "solid-js";
 import { isNoMachines, machineAvailability } from "../../../../host/src/platform.ts";
-import type { Agent, AgentModels, ModoDePermiso } from "../../../../ui/src/lib/model.ts";
+import type { Agent, AgentModels, ModoDePermiso, PermissionModeLimit } from "../../../../ui/src/lib/model.ts";
 import { type CatalogosDeModelos, effortAlCambiarDeModelo, type OpcionDeModelo } from "../../../../ui/src/lib/models.ts";
 import type { CliCommand, Skill, SlashMenu } from "../../../../ui/src/lib/skills.ts";
 import { esDe, modeloPredeterminadoDe, paraElMenu, type Superficie, superficieDe } from "../../../../ui/src/lib/surfaces.ts";
@@ -12,6 +12,11 @@ type DraftSelection = { configuration?: ComposerConfiguration; provider?: { from
 type Scope = { workspace: () => string | null; machine: () => string | null; machineOn: () => boolean | undefined; connected: () => boolean; session: () => string | null };
 
 const DEFAULT_PERMISSION_MODE = "auto";
+/**
+ * `list_permission_modes` en vuelo por (proveedor, máquina, workspace), compartido entre composers: al arrancar
+ * varios lo pedían a la vez con la misma clave (×3).
+ */
+const modesInFlight = new Map<string, Promise<ModoDePermiso[]>>();
 
 /** Owns the composer selection and the catalogs that make it executable. Task sending owns persistence. */
 export function createComposerStore(deps: {
@@ -46,6 +51,8 @@ export function createComposerStore(deps: {
   const [model, setModel] = createSignal("");
   const [effort, setEffort] = createSignal("");
   const [modo, setModo] = createSignal("");
+  /** Con una tarea abierta: quién deja su modo por debajo del elegido, según el motor. */
+  const [modoLimite, setModoLimite] = createSignal<PermissionModeLimit | null>(null);
   const [modos, setModos] = createSignal<ModoDePermiso[]>([]);
   const [skills, setSkills] = createSignal<Skill[]>([]);
   const [cliCommands, setCliCommands] = createSignal<CliCommand[]>([]);
@@ -97,8 +104,23 @@ export function createComposerStore(deps: {
     creditsTimer = setTimeout(fire, delay);
   }
   const catalogosEnVuelo = new Map<string, Promise<void>>();
+  /**
+   * El menú de `/` (`list_slash_menu`) se pide cuando alguien lo va a usar: la primera vez que la persona toca o
+   * escribe en un composer, o cuando se abre una tarea (sus mensajes pintan los chips de `/comando`) —`wantCommands`—.
+   * Desde entonces se relee como antes al cambiar de agente, máquina o workspace. Antes de eso, los avisos que lo
+   * refrescaban (uso, fuentes) no salen a la red.
+   */
+  let commandsWanted = false;
+  let commandsKey: string | null = null;
+  const commandsKeyOf = (a: string) => `${a}\0${composerMachine() ?? ""}\0${workspaceActivo() ?? ""}`;
+  const refreshCommandsIfWanted = (a: string) => { if (commandsWanted) cargarComandos(a); };
+  function wantCommands() {
+    commandsWanted = true;
+    if (commandsKey !== commandsKeyOf(agent())) cargarComandos(agent());
+  }
   const cargarComandos = (a: string) => {
     if (disposed) return;
+    commandsKey = commandsKeyOf(a);
     if (isNoMachines()) {
       setCliCommands([]);
       setSkills([]);
@@ -114,7 +136,7 @@ export function createComposerStore(deps: {
     };
     void rpc<SlashMenu>("list_slash_menu", { provider: a }, options())
       .then(poner)
-      .catch(() => poner({ commands: [], skills: [] }));
+      .catch(() => { commandsKey = null; poner({ commands: [], skills: [] }); });
   };
   function cargarModelos(a: string, forzar = false) {
     if (disposed || isNoMachines()) return Promise.resolve();
@@ -139,6 +161,8 @@ export function createComposerStore(deps: {
         if (a !== agent()) return;
         const actual = superficies()?.find((s) => s.id === superficie());
         const disponibles = catalogo.models.filter((m) => esDe(actual, m));
+        // Un catálogo de respaldo (la máquina no contestó el suyo) no quita el modelo que la persona eligió (A5).
+        if (catalogo.fallback && model()) return;
         if (
           disponibles.length > 0 &&
           !disponibles.some((m) => m.id === model())
@@ -192,13 +216,16 @@ export function createComposerStore(deps: {
       await Promise.all([...agentes].map((a) => cargarModelos(a, !inicial)));
     } catch {
       if (disposed || revision !== composerRevision) return;
-      setSuperficies([]);
+      // Un fallo pasajero (la máquina rebotando) no borra el menú: se quedan las
+      // superficies que ya había. Vacío solo si nunca llegó ninguna (A5).
+      setSuperficies((antes) => antes ?? []);
     }
   }
   function startWithWorkspaceMode() {
     if (disposed) return;
     const mode = workspaceMode() ?? DEFAULT_PERMISSION_MODE;
     if (sessionId() || borrador().configuration?.mode) return;
+    setModoLimite(null);
     const list = modos();
     setModo(list.some((m) => !m.falta) ? modoInicial(list, mode) : mode);
   }
@@ -218,8 +245,8 @@ export function createComposerStore(deps: {
     if (disposed) return;
     batch(() => {
       if (draft.configuration) {
+        // El modo no: con la tarea abierta vive en su motor (`taskMode`), no en el borrador.
         setModel(draft.configuration.model); setEffort(draft.configuration.effort);
-        if (draft.configuration.mode) setModo(draft.configuration.mode);
       }
       if (draft.provider && (!current || current.provider === draft.provider.from)) setAgent(draft.provider.to);
     });
@@ -306,33 +333,57 @@ export function createComposerStore(deps: {
     if (prev === "no_machines" && (kind === "ready" || kind === "offline") && connected() && workspaceActivo()) {
       void cargarSuperficies(false);
       void refreshProviders();
-      cargarComandos(agent());
+      refreshCommandsIfWanted(agent());
     }
   }, { defer: true }));
 
   createEffect(on(agent, (a) => void cargarModelos(a)));
-  createEffect(
-    on([agent, composerMachine, workspaceActivo], ([a]) => {
+  // Los modos se piden una vez por (proveedor, máquina, workspace) y solo con el workspace confirmado: los cambios
+  // del arranque en el mismo turno se juntan en una lectura, y otra en vuelo con la misma clave se comparte.
+  let modesKey: string | null = null;
+  let modesScheduled = false;
+  const modesKeyOf = () => `${agent()}\0${composerMachine() ?? ""}\0${workspaceActivo() ?? ""}`;
+  function cargarModos() {
+    if (modesScheduled) return;
+    modesScheduled = true;
+    queueMicrotask(() => {
+      modesScheduled = false;
       if (disposed) return;
-      const revision = composerRevision;
+      const a = agent();
       if (!a || isNoMachines()) {
+        modesKey = null;
         setModos([]);
         return;
       }
-      void rpc<ModoDePermiso[]>("list_permission_modes", { provider: a }, options())
+      if (!workspaceActivo()) return;
+      const key = modesKeyOf();
+      if (key === modesKey) return;
+      modesKey = key;
+      let read = modesInFlight.get(key);
+      if (!read) {
+        read = rpc<ModoDePermiso[]>("list_permission_modes", { provider: a }, options());
+        const shared = read;
+        modesInFlight.set(key, shared);
+        void shared.then(() => modesInFlight.delete(key), () => modesInFlight.delete(key));
+      }
+      read
         .then((lista) => {
-          if (a !== agent() || disposed || revision !== composerRevision) return;
+          if (disposed || key !== modesKeyOf()) return;
           batch(() => {
             setModos(lista);
             const puede = lista.filter((m) => !m.falta);
-            if (!puede.some((m) => m.id === modo())) {
+            // Con una tarea abierta manda el modo que dice el motor: el que la
+            // lista no ofrece (p. ej. `lectura` por el techo de su encargado)
+            // se enseña tal cual, no se cambia por el del workspace.
+            if (!puede.some((m) => m.id === modo()) && !(sessionId() && modo())) {
               setModo(modoInicial(lista, workspaceMode() ?? DEFAULT_PERMISSION_MODE));
             }
           });
         })
-        .catch(() => { if (!disposed && revision === composerRevision) setModos([]); });
-    }),
-  );
+        .catch(() => { if (disposed || key !== modesKeyOf()) return; modesKey = null; setModos([]); });
+    });
+  }
+  createEffect(on([agent, composerMachine, workspaceActivo], () => cargarModos()));
 
   createEffect(on(workspaceMode, startWithWorkspaceMode, { defer: true }));
 
@@ -376,17 +427,36 @@ export function createComposerStore(deps: {
     };
     window.addEventListener("harness:consentimiento", refrescar);
     onCleanup(() => window.removeEventListener("harness:consentimiento", refrescar));
+    if (typeof document === "undefined") return;
+    // La persona va a escribir: tocar o teclear en un composer (`data-composer`) trae el menú de `/`.
+    const intent = (event: Event) => { if (!commandsWanted && (event.target as Element | null)?.closest?.("[data-composer]")) wantCommands(); };
+    for (const type of ["pointerdown", "keydown", "input"]) document.addEventListener(type, intent, true);
+    onCleanup(() => { for (const type of ["pointerdown", "keydown", "input"]) document.removeEventListener(type, intent, true); });
   });
-  createEffect(on([agent, composerMachine, workspaceActivo], ([a]) => cargarComandos(a)));
+  createEffect(on([agent, composerMachine, workspaceActivo], ([a]) => refreshCommandsIfWanted(a)));
+  // Una tarea abierta pinta su conversación, y los chips de `/comando` de sus mensajes salen de este menú.
+  createEffect(on(sessionId, (session) => { if (session && !commandsWanted) wantCommands(); }));
 
   }
   return {
     agents, agent, superficies, superficie, catalogos, models, modelosParaAgentes, model, effort, modo, modos, skills, cliCommands, sideCommand,
     menu: menuDeSuperficies, options, installEffects, refreshProviders, startNewDraft: startWithWorkspaceMode,
-    refreshSurfaces: cargarSuperficies, refreshCommands: cargarComandos, readModels: cargarModelos,
+    refreshSurfaces: cargarSuperficies, refreshCommands: refreshCommandsIfWanted, wantCommands, readModels: cargarModelos,
     snapshot: (): ComposerConfiguration => ({ agent: agent(), surface: superficie(), model: model(), effort: effort() }),
     effortForTurn: () => effort() || models()?.models.find(option => option.id === model())?.default_effort || null,
-    restoreDraft, restoreSessionDraft, useProfile, resumeTask, runtimeFact, selectModel,
+    restoreDraft, restoreSessionDraft, useProfile, resumeTask, runtimeFact, selectModel, modoLimite,
+    /**
+     * El modo de la tarea abierta tal como lo aplica su motor (`load_session`):
+     * `effective_permission_mode` y su límite. Es la única fuente de la caja
+     * con una tarea abierta; un motor anterior solo manda `permission_mode`.
+     */
+    taskMode: (state: { permission_mode?: string | null; effective_permission_mode?: string | null; permission_mode_limit?: PermissionModeLimit | null }) => {
+      if (disposed) return;
+      batch(() => {
+        setModo(state.effective_permission_mode ?? state.permission_mode ?? "");
+        setModoLimite(state.permission_mode_limit ?? null);
+      });
+    },
     chooseEffort: (id: string) => { if (!disposed) setEffort(id); },
     chooseMode: (id: string) => { if (!disposed) { recordarModo(id); setModo(id); } },
     unavailable: () => { if (!disposed) setSuperficies([]); },

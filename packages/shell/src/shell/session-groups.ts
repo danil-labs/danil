@@ -1,5 +1,4 @@
-import { sessionWorkspaceCatalog, workspaceCatalog } from "../../../platform-client/src/workspaces.ts";
-import type { Workspace } from "../../../platform-client/src/workspaces.ts";
+import { sessionWorkspaceCatalog, type Workspace, workspaceCatalog } from "../../../platform-client/src/workspaces.ts";
 import type { WorkspaceAddLink } from "../../../session/src/workspace-add-link.ts";
 import { createEffect, createMemo, createRoot, createSignal, on } from "solid-js";
 import { invoke } from "../../../engine-client/src/client.ts";
@@ -17,10 +16,10 @@ import { createAccountWorkspaces } from "./session-account-workspaces.ts";
 import { type ContextGroup, createSessionContexts } from "./session-contexts.ts";
 import { handAdoptionReport, handedReport } from "./session-gate.ts";
 import type { EmptyReason } from "./session-empty.ts";
-import { coalesceSessionReturn as createSessionReturn } from "./session-return.ts";
+import { coalesceSessionReturn as createSessionReturn, onWindowReturn } from "./session-return.ts";
 import { sessionSeedInputs, sessionSyncKey } from "./session-seeding.ts";
 import { createAddedSync } from "./workspace-added-sync.ts";
-import { ADDED_KEY, edgeAddedTransport, prefsAddedStore } from "./workspace-added-transport.ts";
+import { ADDED_KEY, deferredSessionContext, prefsAddedStore, sessionAddedTransport } from "./workspace-added-transport.ts";
 import { activeWorkspaceContext, clearWorkspacePersonalPolicy, setWorkspacePersonalPolicy } from "../../../session/src/workspace-context.ts";
 import { pickActiveWorkspaceName } from "../../../session/src/rail-boot-hints.ts";
 import { sendIdentityMe } from "../../../platform-client/src/identity.ts";
@@ -209,8 +208,8 @@ function wire(hidden: () => ReadonlySet<string>, onSeeded: (ids: readonly string
     const record = existing ?? { person: null as string | null, orgType: null as string | null, orgRole: null as string | null, asking: false, checked: false, sync: null as unknown as ReturnType<typeof createAddedSync> };
     if (!existing) record.sync = createAddedSync({
       seed: g.workspaces === "later" ? "explicit" : "rail",
-      transport: edgeAddedTransport((method, path, body) => sessions.send(g.context_id, method, path, body)),
-      store,
+      transport: sessionAddedTransport((method, path, body) => sessions.send(g.context_id, method, path, body), () => record.person, g.org),
+      store, deferred: () => deferredSessionContext(!!catalog)(g.context_id),
       scope: () => record.person && active(g.context_id) && !sessions.emptyReason(g.context_id) ? { person: record.person, organization: g.org } : null,
       available: () => sessions.emptyReason(g.context_id) ? [] : active(g.context_id) ? availableFor(g.context_id) : null,
       shown: () => sessionSeedInputs(active(g.context_id), availableFor(g.context_id), new Set([...leerPref<string[]>("workspaces.order", []), ...shown()]), hidden()).shown,
@@ -228,8 +227,8 @@ function wire(hidden: () => ReadonlySet<string>, onSeeded: (ids: readonly string
         const match = orgs.find((item) => item && typeof item === "object" && (item as { id?: unknown }).id === g.org) as { type?: unknown; role?: unknown } | undefined;
         if (typeof match?.type === "string" && match.type) record.orgType = match.type;
         if (typeof match?.role === "string" && match.role) record.orgRole = match.role;
+        // La lectura de agregados la lanza `syncKey` cuando ya hay persona y catálogo: sin catálogo no sirve y repetiría el GET.
         changed();
-        void record.sync.sync();
       }
     }).catch(() => {}).finally(() => {
       record.asking = false;
@@ -270,27 +269,19 @@ function wire(hidden: () => ReadonlySet<string>, onSeeded: (ids: readonly string
     for (const g of groups() ?? []) ensure(g);
   });
   const syncKey = createMemo(() => sessionSyncKey(rows() ?? []));
+  // Abrir un workspace de otra organización la vuelve la que se está viendo: sus agregados se leen entonces.
+  if (catalog) createEffect(on(activeWorkspaceContext, (context) => { if (context) { changed(); void records.get(context)?.sync.sync(); } }, { defer: true }));
   createEffect(on(syncKey, () => {
     for (const g of rows() ?? []) if (g.available && g.person) void records.get(g.context_id)?.sync.sync();
   }));
-  if (catalog) {
-    const returned = createSessionReturn(async () => { await sessions.refresh(); await catalog.refresh(); });
-    returned();
-    window.addEventListener("focus", returned);
-    document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") returned(); });
-  }
+  if (catalog) onWindowReturn(createSessionReturn(async () => { await sessions.refresh(); await catalog.refresh(); }), { now: true });
   if (capabilities().nativeWindow) {
     if (!capabilities().accountAssets || !capabilities().accountProjects) {
       setCapabilities({
         ...capabilities(),
         accountAssets: capabilities().accountAssets ?? deskEdgeWorkspaceAssets(sessions.send),
-        accountProjects:
-          capabilities().accountProjects ??
-          deskEdgeWorkspaceProjects(
-            sessions.send,
-            () => sessions.defaultContext() ?? groups()?.[0]?.context_id ?? null,
-            () => (groups() ?? []).map((g) => g.context_id),
-          ),
+        accountProjects: capabilities().accountProjects
+          ?? deskEdgeWorkspaceProjects(sessions.send, () => sessions.defaultContext() ?? groups()?.[0]?.context_id ?? null, () => (groups() ?? []).map((g) => g.context_id)),
       });
     }
     // Las peticiones de la CLI (`account.request`); al arrancar se drenan las que llegaron antes.
@@ -309,13 +300,8 @@ function wire(hidden: () => ReadonlySet<string>, onSeeded: (ids: readonly string
         if (report?.adopted.length) handAdoptionReport(report);
       }).catch(() => {});
     });
-    const refreshed = createSessionReturn(refreshAccounts);
-    window.addEventListener("harness:machines", refreshed);
-    const returned = createSessionReturn(async () => { await sessions.refresh(); refreshed(); await refreshCatalog(); });
-    window.addEventListener("focus", returned);
-    document.addEventListener("visibilitychange", () => {
-      if (document.visibilityState === "visible") returned();
-    });
+    const refreshed = createSessionReturn(refreshAccounts); window.addEventListener("harness:machines", refreshed);
+    onWindowReturn(createSessionReturn(async () => { await sessions.refresh(); refreshed(); await refreshCatalog(); }));
   }
   async function ensureLocal(context: string, id: string, options?: { strict?: boolean; entry?: DeskCatalogEntry }): Promise<"present" | "created" | "skipped"> {
     if (!capabilities().nativeWindow) return "skipped";

@@ -1,15 +1,16 @@
 import type { edgeTransport } from "./edge.ts";
-import { z } from "zod";
+import * as s from "./schema.ts";
 import { edgeFetch, edgeUntil, type Patience } from "./client.ts";
 import type {
   Balance, Catalog, Checkout, CheckoutStatusActive, CheckoutStatusNotActive, OrganizationBilling, PortalSession, Purchase, TransactionPage,
 } from "./generated/billing.ts";
 import type { GroupReply } from "./treasury-config.ts";
 import { withIdempotencyKey } from "./idempotency.ts";
+import { fetchReply, type QueryClient, queryKeys, STALE_MS } from "./queries.ts";
 
 /**
  * Las respuestas del dominio salen del OpenAPI de billing-v2 vendorizado (`contract/billing-v2/`, R2 y R7). Los
- * esquemas zod de abajo siguen validando en tiempo de ejecución lo que el front lee; `Fits` comprueba al compilar
+ * esquemas tipados de abajo siguen validando en tiempo de ejecución lo que el front lee; `Fits` comprueba al compilar
  * que cada campo que leen está en el contrato con un tipo compatible. `price_pending` del plan y `edition` de la
  * organización no están en el contrato (hallazgo para danil-contracts): se leen opcionales, como antes. Lo que la
  * página de planes solo muestra (`seats_included`, `included_credits`, `resource_spec.ram_mib`) se lee con `catch`: un
@@ -29,21 +30,21 @@ type Fits<R, C> = [R] extends [readonly (infer RI)[]] ? ([NonNullable<C>] extend
     : false)
   : [Extract<R, C> | Extract<C, R>] extends [never] ? false : true;
 /** El esquema tal cual; no compila si lo que valida no cabe en la respuesta `C` del contrato. */
-const fits = <C>() => <S extends z.ZodType>(schema: S & (Fits<z.infer<S>, C> extends true ? unknown : { "no cabe en el contrato": C })) => schema;
+const fits = <C>() => <S extends s.Schema<unknown>>(schema: S & (Fits<s.Infer<S>, C> extends true ? unknown : { "no cabe en el contrato": C })) => schema;
 type Transport = { call(path: string, init?: RequestInit): Promise<Response>; mutation(path: string, init?: RequestInit): Promise<Response> };
-const money = z.object({ currency: z.literal("MXN"), amount_micro: z.string().regex(/^-?(0|[1-9]\d{0,18})$/) });
-const checkout = fits<Checkout>()(z.object({ checkout_id: z.string(), state: z.enum(["creating", "open", "completed", "expired", "canceled"]), url: z.string().url().nullable() }));
-const checkoutStatusBase = { checkout_id: z.string(), url: z.string().url().nullable(), expires_at: z.string().nullable() };
-const checkoutStatus = z.union([
-  fits<CheckoutStatusActive>()(z.object({ ...checkoutStatusBase, kind: z.literal("plan"), state: z.literal("active"), terminal: z.literal(true), organization_id: z.string().regex(/^org_[A-Za-z0-9]{1,64}$/) })),
-  fits<CheckoutStatusNotActive>()(z.object({ ...checkoutStatusBase, kind: z.enum(["plan", "credits"]), state: z.enum(["pending", "paid", "canceled", "expired", "error"]), terminal: z.boolean(), organization_id: z.never().optional() })),
-]);
-const organization = fits<OrganizationBilling>()(z.object({ organization_id: z.string(), plan_key: z.string(), edition: z.string().nullish(), state: z.string(), payer: z.object({ is_you: z.boolean() }) }));
-const catalog = fits<Catalog>()(z.object({ catalog_version: z.number().int(), plans: z.array(z.object({ plan_key: z.string(), sellable: z.boolean(), price: money.nullable(), price_pending: z.boolean().optional(), seats_included: z.number().int().nonnegative().optional().catch(undefined), included_credits: money.nullish().catch(null), resource_spec: z.object({ ram_mib: z.number().nonnegative().optional().catch(undefined) }).optional().catch(undefined), display_variants: z.array(z.object({ variant: z.string(), plan_key: z.string(), edition: z.string(), display_name: z.string() })).optional() })), credit_packs: z.array(z.object({ pack_id: z.string(), sellable: z.boolean(), credits: money })) }));
-const balance = fits<Balance>()(z.object({ organization_id: z.string(), available: money, included: money, gift: money, purchased: money }));
-const page = fits<TransactionPage>()(z.object({ items: z.array(z.record(z.string(), z.unknown())), next_cursor: z.string().nullable() }));
-const purchase = fits<Purchase>()(z.object({ purchase_id: z.string(), state: z.enum(["creating", "open", "paid", "failed", "expired"]), url: z.string().url().nullable() }));
-const portal = fits<PortalSession>()(z.object({ url: z.string().url() }));
+const money = s.object({ currency: s.literal("MXN"), amount_micro: s.string({ regex: /^-?(0|[1-9]\d{0,18})$/ }) });
+const checkout = fits<Checkout>()(s.object({ checkout_id: s.string(), state: s.enumOf(["creating", "open", "completed", "expired", "canceled"]), url: s.nullable(s.string({ url: true })) }));
+const checkoutStatusBase = { checkout_id: s.string(), url: s.nullable(s.string({ url: true })), expires_at: s.nullable(s.string()) };
+const checkoutStatus = s.union(
+  fits<CheckoutStatusActive>()(s.object({ ...checkoutStatusBase, kind: s.literal("plan"), state: s.literal("active"), terminal: s.literal(true), organization_id: s.string({ regex: /^org_[A-Za-z0-9]{1,64}$/ }) })),
+  fits<CheckoutStatusNotActive>()(s.object({ ...checkoutStatusBase, kind: s.enumOf(["plan", "credits"]), state: s.enumOf(["pending", "paid", "canceled", "expired", "error"]), terminal: s.boolean(), organization_id: s.optional(s.never()) })),
+);
+const organization = fits<OrganizationBilling>()(s.object({ organization_id: s.string(), plan_key: s.string(), edition: s.nullish(s.string()), state: s.string(), payer: s.object({ is_you: s.boolean() }) }));
+const catalog = fits<Catalog>()(s.object({ catalog_version: s.number({ int: true }), plans: s.array(s.object({ plan_key: s.string(), sellable: s.boolean(), price: s.nullable(money), price_pending: s.optional(s.boolean()), seats_included: s.catchFallback(s.optional(s.number({ int: true, nonnegative: true })), undefined), included_credits: s.catchFallback(s.nullish(money), null), resource_spec: s.catchFallback(s.optional(s.object({ ram_mib: s.catchFallback(s.optional(s.number({ nonnegative: true })), undefined) })), undefined), display_variants: s.optional(s.array(s.object({ variant: s.string(), plan_key: s.string(), edition: s.string(), display_name: s.string() }))) })), credit_packs: s.array(s.object({ pack_id: s.string(), sellable: s.boolean(), credits: money })) }));
+const balance = fits<Balance>()(s.object({ organization_id: s.string(), available: money, included: money, gift: money, purchased: money }));
+const page = fits<TransactionPage>()(s.object({ items: s.array(s.record(s.unknown())), next_cursor: s.nullable(s.string()) }));
+const purchase = fits<Purchase>()(s.object({ purchase_id: s.string(), state: s.enumOf(["creating", "open", "paid", "failed", "expired"]), url: s.nullable(s.string({ url: true })) }));
+const portal = fits<PortalSession>()(s.object({ url: s.string({ url: true }) }));
 
 export class PromotionCodeFormatError extends Error {
   constructor() { super("promotion_code_invalid"); }
@@ -57,8 +58,8 @@ function promotionCode(code: string | undefined) {
 }
 
 export function billingV2(transport: Transport, organizationId: string | null) {
-  const read = async <T>(path: string, schema: z.ZodType<T>, signal?: AbortSignal) => schema.parse(await (await transport.call(path, { signal: signal ?? AbortSignal.timeout(15000) })).json());
-  const write = async <T>(path: string, body: unknown, key: string, schema: z.ZodType<T>) => schema.parse(await (await transport.mutation(path, {
+  const read = async <T>(path: string, schema: s.Schema<T>, signal?: AbortSignal) => schema.parse(await (await transport.call(path, { signal: signal ?? AbortSignal.timeout(15000) })).json());
+  const write = async <T>(path: string, body: unknown, key: string, schema: s.Schema<T>) => schema.parse(await (await transport.mutation(path, {
     signal: AbortSignal.timeout(15000), headers: withIdempotencyKey({ "Content-Type": "application/json" }, key), body: body === undefined ? undefined : JSON.stringify(body),
   })).json());
   const pagePath = (path: string, cursor?: string) => cursor ? `${path}?${new URLSearchParams({ cursor })}` : path;
@@ -115,23 +116,24 @@ export function availableDanilCredits(value: unknown, organizationId: string): n
   return Number(amount_micro) / 1_000_000;
 }
 
-/** El compositor y los menús comparten la lectura 30 s, sin sondeo; ningún saldo sin eco alimenta un grupo. */
-export function scopedCreditsRead(transport: ReturnType<typeof edgeTransport>, now: () => number = Date.now, orgOf?: (context: string) => string | null) {
-  const reads = new Map<string, { promise: Promise<GroupReply>; until: number }>();
+/**
+ * El saldo por contexto en la caché de la app (`queryKeys.balance`, `STALE_MS.balance`): el compositor, los menús, el
+ * tooltip y el aviso del plan comparten una lectura, sin sondeo; ningún saldo sin eco alimenta un grupo. Solo se
+ * guarda una respuesta 2xx: un 4xx/5xx o un fallo se vuelve a pedir. `clear` invalida todos los saldos (una compra,
+ * un canje o cerrar sesión).
+ */
+export function creditsBalanceReads(transport: ReturnType<typeof edgeTransport>, queries: QueryClient, orgOf?: (context: string) => string | null) {
   return {
-    clear: () => reads.clear(),
-    read(context: string): Promise<GroupReply> {
-      const existing = reads.get(context);
-      if (existing && existing.until > now()) return existing.promise;
-      const pending = (async () => {
+    clear: () => void queries.invalidateQueries({ queryKey: ["credits", "balance"], refetchType: "none" }),
+    read: (context: string): Promise<GroupReply> => fetchReply(queries, {
+      queryKey: queryKeys.balance(context),
+      staleTime: STALE_MS.balance,
+      queryFn: async () => {
         const response = await transport.call("credits/balance", { headers: { "X-Danil-Session": context } });
         if (response.ok && (response.headers.get("X-Danil-Session-Applied") !== context || (orgOf && (!orgOf(context) || response.headers.get("X-Danil-Session-Applied-Org") !== orgOf(context))))) throw { detail: "session_echo_mismatch" };
-        return { status: response.status, body: await response.json() };
-      })();
-      reads.set(context, { promise: pending, until: now() + 30_000 });
-      void pending.catch(() => { if (reads.get(context)?.promise === pending) reads.delete(context); });
-      return pending;
-    },
+        return { status: response.status, body: await response.json() } as GroupReply;
+      },
+    }),
   };
 }
 

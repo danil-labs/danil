@@ -13,7 +13,7 @@
 import type { Computer } from "./api.ts";
 
 /** Lo que manda el relay más lo que pone la fila de `/v1/computers`. */
-export type MachineState = "unknown" | "starting" | "online" | "offline" | "stopped" | "provisioning" | "version_mismatch" | "outdated";
+export type MachineState = "unknown" | "starting" | "online" | "offline" | "stopped" | "suspended" | "provisioning" | "version_mismatch" | "outdated";
 
 /** Lo único que se le muestra a la persona; `outdated` es que su motor no habla el contrato de este cliente. */
 export type Power = "on" | "off" | "starting" | "outdated";
@@ -127,16 +127,19 @@ export const DEFERRED_COMMANDS: ReadonlySet<string> = new Set([
   "delete_session",
   "rename_session",
   "set_session_pinned",
+  "move_task_to_space",
 ]);
 
 export const isDeferrable = (command: string) => DEFERRED_COMMANDS.has(command);
 
-/** Lecturas que el relay guarda y contesta desde su copia (`MIRROR_COMMANDS` de `src/mirror.ts` del servicio `computers`). */
+/** Lecturas que el relay guarda y contesta desde su copia (`MIRROR_COMMANDS` de `src/mirror.ts` del servicio `relay`). */
 export const MIRROR_COMMANDS: ReadonlySet<string> = new Set([
   "workspaces_startup",
   "list_workspaces",
   "get_profile",
   "list_projects",
+  "list_spaces",
+  "list_workspace_projects",
   "list_live_sessions",
   "list_archived",
   "archived_tasks",
@@ -153,6 +156,20 @@ export const MIRROR_COMMANDS: ReadonlySet<string> = new Set([
   "list_live_turns",
   "list_workspace_attention",
   "list_agents",
+  "chat_background",
+  "state_manifest",
+  "state_resource",
+  "state_machines",
+  "state_copy",
+  "get_turn",
+  "tree_files",
+  "tree_folder",
+  "tree_show",
+  "tree_summary",
+  "preview_tree_files",
+  "preview_tree_folder",
+  "preview_tree_show",
+  "artifact_history",
 ]);
 
 /** Qué hacer con una acción según la máquina, antes de mandarla. */

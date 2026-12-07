@@ -49,6 +49,8 @@ export type SessionRow = {
   /** Hija de una delegación entre máquinas: su coordinador vive allá (`packages/ui/src/lib/tasks/index.ts` `remote.ts`). */
   remote_parent?: unknown;
   remote_launcher?: string | null;
+  /** Hija remota cuyo coordinador no está en la lista: sale suelta y con su marca. */
+  remote_orphan?: boolean;
   has_delegates?: boolean;
   launcher_name?: string | null;
   archived?: boolean | null;

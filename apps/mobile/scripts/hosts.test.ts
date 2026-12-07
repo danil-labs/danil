@@ -73,22 +73,6 @@ async function start(computers: Computer[], options: { storage?: ReturnType<type
   return { machines, hosts, byId: (id: string) => hosts.find((h) => h.id === id)! };
 }
 
-test("el teléfono filtra los eventos por el workspace del payload, como la ventana", async () => {
-  const { machines, byId } = await start([{ ...VM, state: "online" }]);
-  const seen: EngineEvent[] = [];
-  byId("cmp_vm").onEvents((events) => seen.push(...events));
-  socketOf("cmp_vm").open("online");
-  const events = [
-    { name: "chat", payload: { kind: "delta", workspace: "w1", session: "a" } },
-    { name: "chat", payload: { kind: "delta", workspace: "w2", session: "b" } },
-    { name: "session", workspace: "w2", payload: { session: "c" } },
-    { name: "attention", payload: [{ workspace: "w1", tasks: [] }, { workspace: "w2", tasks: [{ session: "b", project: "", state: "asked" }] }] },
-  ];
-  socketOf("cmp_vm").push({ type: "events", cursor: 1, gap: false, replay: false, runtime: "rt", events });
-  assert.deepEqual(seen, [events[0], { name: "attention", payload: [{ workspace: "w1", tasks: [] }] }], "con los ids de su máquina, sin prefijo");
-  machines.close();
-});
-
 test("una máquina apagada con copia guardada contesta de la copia sin preguntar", async () => {
   const storage = memory();
   FakeSocket.replies.set("cmp_vm", ({ command }) => (command === "list_projects" ? { value: [{ id: "p1", name: "P1" }] } : undefined));
@@ -233,17 +217,45 @@ test("cambiar Mantener despierta enciende antes la VM; leer Keep awake o archiva
   machines.close();
 });
 
-test("set_keep_awake desde una sesión que no es la de la máquina: command_not_here, sin ocultar Mantener despierta", async () => {
+test("con sesión espejo abierta y VM apagada, send_message entra directo a la cola durable del relay sin llamar wake aparte", async () => {
+  const woken: string[] = [];
   FakeSocket.replies.set("cmp_vm", ({ command }) => {
-    if (command === "keep_awake_status") return { value: { mode: "agent", active: false, supported: true } };
-    if (command === "set_keep_awake") return { error: { code: "command_not_allowed", detail: { command: "set_keep_awake", scope: "machine" } } };
+    if (command === "send_message") {
+      setTimeout(() => socketOf("cmp_vm").push({ type: "state", state: "online" }), 5);
+      return { value: "turn_durable_1" };
+    }
     return undefined;
   });
-  const { machines, byId } = await start([{ ...VM, state: "online" }]);
-  socketOf("cmp_vm").open("online");
-  const vm = byId("cmp_vm");
-  await vm.call("keep_awake_status", "w1", {});
-  await assert.rejects(vm.call("set_keep_awake", "w1", { mode: "on" }), (e: HostError) => e.code === "command_not_here" && e.detail === "set_keep_awake");
-  assert.equal(vm.available?.("keep_awake"), "yes");
+  const { machines, byId } = await start([VM], {
+    wake: async (id) => {
+      woken.push(id);
+      return true;
+    },
+  });
+  socketOf("cmp_vm").open("stopped");
+  const res = await byId("cmp_vm").call("send_message", "w1", { project: "p1", session: null, prompt: "hola" });
+  assert.equal(res.value, "turn_durable_1");
+  assert.deepEqual(woken, [], "el relay encola y despierta la VM cuando el socket espejo ya está abierto");
   machines.close();
+});
+
+test("errores de capacidad, plan y almacenamiento se conservan con código tipado para Copy humano", async () => {
+  for (const [wire, expected] of [
+    ["insufficient_capacity", "no_capacity"],
+    ["entitlement_revoked", "plan_blocked"],
+    ["suspended", "plan_blocked"],
+    ["storage_busy", "storage_busy"],
+    ["start_timeout", "start_timeout"],
+    ["queue_full", "queue_full"],
+  ] as const) {
+    FakeSocket.replies.set("cmp_vm", () => ({ error: { code: wire } }));
+    const { machines, byId } = await start([VM]);
+    socketOf("cmp_vm").open("stopped");
+    await assert.rejects(
+      byId("cmp_vm").call("send_message", "w1", { project: "p1", session: "s1", prompt: "hola" }),
+      (e: HostError) => e.code === expected,
+      `${wire} debe mapear a ${expected}`,
+    );
+    machines.close();
+  }
 });

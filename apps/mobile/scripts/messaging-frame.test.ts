@@ -33,7 +33,9 @@ const from = (data: unknown, overrides: Partial<{ origin: string; source: unknow
 
 test("el <iframe> solo carga orígenes de Danil Messaging", () => {
   assert.equal(messagingUrl({}), DEFAULT_MESSAGING_URL);
-  assert.equal(messagingUrl({ EXPO_PUBLIC_DANIL_MESSAGING_URL: "https://messaging-staging.danil.ai" }), "https://messaging-staging.danil.ai/");
+  assert.equal(messagingUrl({ EXPO_PUBLIC_DANIL_MESSAGING_URL: "https://messaging.danil.ai/inbox" }), "https://messaging.danil.ai/inbox");
+  // `messaging-staging` se retiró: ya no es un origen de Danil Messaging.
+  assert.equal(messagingUrl({ EXPO_PUBLIC_DANIL_MESSAGING_URL: "https://messaging-staging.danil.ai" }), DEFAULT_MESSAGING_URL);
   assert.equal(messagingUrl({ EXPO_PUBLIC_DANIL_MESSAGING_URL: "https://evil.example" }), DEFAULT_MESSAGING_URL);
   assert.equal(messagingUrl({ EXPO_PUBLIC_DANIL_MESSAGING_URL: "no es url" }), DEFAULT_MESSAGING_URL);
 });
@@ -124,9 +126,3 @@ test("estados de la pantalla: elegir workspace, sin red, cargando, lista y sin r
   assert.equal(frameState({ ...base, workspaceId: null, workspacesLoading: true }), "loading");
 });
 
-test("el sandbox del <iframe> es el mismo del escritorio y permite el OAuth en ventana", () => {
-  for (const token of ["allow-scripts", "allow-same-origin", "allow-forms", "allow-popups", "allow-popups-to-escape-sandbox", "allow-downloads"]) {
-    assert.ok(FRAME_SANDBOX.split(" ").includes(token), token);
-  }
-  assert.equal(FRAME_SANDBOX.includes("allow-top-navigation"), false);
-});

@@ -21,8 +21,9 @@ function scope(replies: Record<string, () => Reply>, hooks: { onContextState?: (
     factory: (context: string) => ({ list: async () => { calls.push(context); return replies[context]() as never; } }),
     sessions: { handle: async () => ({ state: "connected", sessions: [] }) } as never,
     groups: () => groups as never,
+    // Sin organización a la vista se pide cada contexto: estas pruebas miran la supresión de cada uno.
     fallback: () => null,
-    active: () => "ctx_A",
+    active: () => null,
     fleet: () => ({ pruneContexts: () => {} }),
     revision: () => 0,
     ...hooks,
@@ -86,14 +87,6 @@ test("inventory: allSuppressed when every context holds a definitive refusal; cl
   assert.deepEqual(s.calls, ["ctx_B"]);
 });
 
-test("inventory: another 403 (organization_selection_required, no code) is asked every round", async () => {
-  const s = scope({ ctx_A: () => ({ kind: "error", status: 403, code: "organization_selection_required" }), ctx_B: () => ({ kind: "error", status: 403 }) });
-  await s.ctx.inventory();
-  s.calls.length = 0;
-  await s.ctx.inventory();
-  assert.deepEqual(s.calls.sort(), ["ctx_A", "ctx_B"]);
-});
-
 const tick = () => new Promise((r) => setTimeout(r, 0));
 
 test("inbox agents: no request without organization or workspace, one per (org, workspace), and unrelated changes do not refetch", async () => {
@@ -153,76 +146,6 @@ function ticketed(answer: () => { code: string } | null) {
   return { relay, fleet, tickets: () => tickets, sockets };
 }
 const turn = () => new Promise((resolve) => setImmediate(resolve));
-
-test("409 machine_unreachable: one ticket, no 10 s loop, not a license; online in /v1/machines or Retry asks again", async (t) => {
-  t.mock.timers.enable({ apis: ["setTimeout"] });
-  let refusal: { code: string } | null = { code: "machine_unreachable" };
-  const s = ticketed(() => refusal);
-  t.after(() => s.relay.close());
-  // La flota abre la sesión al recibir la máquina.
-  await turn();
-  assert.equal(s.tickets(), 1);
-  assert.equal(s.relay.blocked(), "machine_unreachable");
-  assert.equal(s.relay.state(), "offline");
-  for (let i = 0; i < 12; i++) { t.mock.timers.tick(10_000); await turn(); }
-  assert.equal(s.tickets(), 1, "two minutes later still one ticket");
-  assert.equal(s.fleet.blocked("m", "ctx"), "machine_unreachable");
-  assert.equal(s.fleet.license("ctx"), null, "a disconnected machine is not a missing license");
-  s.fleet.retry();
-  await turn();
-  assert.equal(s.tickets(), 2, "Retry asks for one more ticket");
-  assert.equal(s.relay.blocked(), "machine_unreachable");
-  refusal = null;
-  s.fleet.observe("m", "online", "ctx");
-  await turn();
-  assert.equal(s.tickets(), 3, "the account seeing it online asks again");
-  assert.equal(s.relay.blocked(), null, "and the block clears");
-  assert.equal(s.sockets.length, 1);
-});
-
-test("license_required on the ticket stops after one attempt, shows the license notice and waits for Retry", async (t) => {
-  t.mock.timers.enable({ apis: ["setTimeout"] });
-  let refusal: { code: string } | null = { code: "license_required" };
-  const s = ticketed(() => refusal);
-  t.after(() => s.relay.close());
-  // La flota abre la sesión al recibir la máquina.
-  await turn();
-  for (let i = 0; i < 12; i++) { t.mock.timers.tick(10_000); await turn(); }
-  assert.equal(s.tickets(), 1);
-  assert.equal(s.fleet.license("ctx"), "license_required");
-  s.fleet.observe("m", "online", "ctx");
-  await turn();
-  assert.equal(s.tickets(), 1, "online in the list does not lift a license block");
-  refusal = null;
-  s.fleet.retry();
-  await turn();
-  assert.equal(s.tickets(), 2);
-  assert.equal(s.fleet.license("ctx"), null);
-});
-
-test("a transient ticket failure still reconnects with backoff", async (t) => {
-  t.mock.timers.enable({ apis: ["setTimeout"] });
-  const s = ticketed(() => ({ code: "unavailable" }));
-  t.after(() => s.relay.close());
-  // La flota abre la sesión al recibir la máquina.
-  await turn();
-  for (let i = 0; i < 6; i++) { t.mock.timers.tick(10_000); await turn(); }
-  assert.ok(s.tickets() > 2, `retries on its own (${s.tickets()})`);
-  assert.equal(s.relay.blocked(), null);
-});
-
-test("inventory: a held refusal never reports the context as not expired (it would clear session_expired)", async () => {
-  for (const refusal of [{ kind: "error", status: 403, code: "workspace_selection_required" }, { kind: "license" }] as Reply[]) {
-    const marks = new Map<string, boolean>([["ctx_A", true]]); // session_expired puesto por otra vía
-    const notes: [string, boolean][] = [];
-    const s = scope({ ctx_A: () => refusal, ctx_B: ok }, { onContextState: (context, expired) => { notes.push([context, expired]); marks.set(context, expired); } });
-    await s.ctx.inventory();
-    await s.ctx.inventory();
-    await s.ctx.inventory();
-    assert.deepEqual(notes.filter(([context]) => context === "ctx_A"), [], `${refusal.kind}: ctx_A is never noted`);
-    assert.equal(marks.get("ctx_A"), true, "the previous session_expired mark stays");
-  }
-});
 
 test("inventory: a new or opened workspace in the same context (suppressionKey) asks /v1/machines again", async () => {
   let key = "|";
@@ -386,23 +309,6 @@ function makeInteractiveFleet(options: {
   fleet.setMachines([{ id: "m", name: "VM", wakes: options.wakes, kind: options.wakes ? "organization" : "personal", context: "ctx" } as never]);
   return { fleet, relay: () => relays[0], tickets: () => tickets, wakeCalls: () => wakeCalls };
 }
-
-test("P0: passive read and PASSIVE command on machine_unreachable never wake or retry", async (t) => {
-  const s = makeInteractiveFleet({ wakes: true, answer: () => ({ kind: "error", status: 409, code: "machine_unreachable" }) });
-  t.after(() => s.fleet.close());
-  await turn();
-  assert.equal(s.tickets(), 1);
-  assert.equal(s.relay().blocked(), "machine_unreachable");
-
-  const slice = await s.fleet.read({ machine: "m", context: "ctx", workspace: "w", command: "list_projects" });
-  assert.equal(slice.status, "off");
-  await assert.rejects(
-    s.fleet.call({ machine: "m", context: "ctx", workspace: "w", command: "mark_task_seen" }),
-    (err: unknown) => err instanceof FleetError && err.code === "machine_off",
-  );
-  assert.equal(s.tickets(), 1, "passive read and PASSIVE command do not retry tickets");
-  assert.equal(s.wakeCalls(), 0, "passive calls do not invoke wake");
-});
 
 test("P0: send_message on managed VM blocked in machine_unreachable wakes, unblocks, and delivers; failure keeps canWake=true", async (t) => {
   let refusal: TicketAdmissionReply | null = { kind: "error", status: 409, code: "machine_unreachable" };

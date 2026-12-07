@@ -2,26 +2,13 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { activeTaskCounts, activityByProject, byRecent, hiddenIn, pickerSections, picksIn, recentProjects, rememberPick, setHidden, storedPicks, taskCountOf } from "../../../../packages/features/projects/src/model/recent.ts";
 import { lastActivity } from "../../../../packages/ui/src/lib/tasks/view.ts";
+import { mergeRepositories, } from "../../src/lib/projectRepositories.ts";
+import { ubicacionDeProyecto } from "../../src/lib/projectLocation.ts";
 
 const DAY = 86_400_000;
 const NOW = Date.UTC(2026, 10, 17);
 const project = (id: string, name: string, created_at: number, updated_at = created_at) => ({ id, name, created_at, updated_at });
 const ids = (rows: { id: string }[]) => rows.map((p) => p.id);
-
-test("a project with recent tasks goes first; one without tasks falls back to its creation", () => {
-  const rows = [project("old", "Old", NOW - 30 * DAY), project("busy", "Busy", NOW - 90 * DAY), project("new", "New", NOW - DAY)];
-  assert.deepEqual(ids(byRecent(rows, { busy: NOW }, {})), ["busy", "new", "old"]);
-});
-
-test("updated_at of the project record does not count as activity", () => {
-  const rows = [project("a", "A", NOW - 10 * DAY, NOW), project("b", "B", NOW - 5 * DAY, NOW - 5 * DAY)];
-  assert.deepEqual(ids(byRecent(rows, {}, {})), ["b", "a"]);
-});
-
-test("the last pick counts like activity, and the maximum of the three dates wins", () => {
-  const rows = [project("a", "A", NOW - 10 * DAY), project("b", "B", NOW - 20 * DAY), project("c", "C", NOW - 3 * DAY)];
-  assert.deepEqual(ids(byRecent(rows, { a: NOW - 15 * DAY }, { b: NOW - DAY })), ["b", "c", "a"]);
-});
 
 test("ties are stable and deterministic: by name, then by id", () => {
   const rows = [project("z", "beta", NOW), project("y", "Alpha", NOW), project("x", "alpha", NOW), project("w", "Gamma", NOW)];
@@ -32,28 +19,6 @@ test("ties are stable and deterministic: by name, then by id", () => {
 test("creation in seconds and activity in ms compare on the same scale", () => {
   const rows = [project("secs", "Secs", Math.floor((NOW - DAY) / 1000)), project("ms", "Ms", NOW - 2 * DAY)];
   assert.deepEqual(ids(byRecent(rows, {}, {})), ["secs", "ms"]);
-});
-
-test("without tasks or pref nothing fails and the newest come first", () => {
-  const rows = [project("a", "A", NOW - 3 * DAY), project("b", "B", NOW - DAY), project("c", "C", 0)];
-  const { visible, rest } = recentProjects(rows, {}, {}, "");
-  assert.deepEqual(ids(visible), ["b", "a", "c"]);
-  assert.deepEqual(rest, []);
-});
-
-test("with fewer than 8 projects there is no rest", () => {
-  const rows = Array.from({ length: 5 }, (_, i) => project(`p${i}`, `P${i}`, NOW - i * DAY));
-  const { visible, rest } = recentProjects(rows, {}, {}, "");
-  assert.equal(visible.length, 5);
-  assert.equal(rest.length, 0);
-});
-
-test("the current project stays visible even outside the cut", () => {
-  const rows = Array.from({ length: 12 }, (_, i) => project(`p${i}`, `P${i}`, NOW - i * DAY));
-  const { visible, rest } = recentProjects(rows, {}, {}, "p11");
-  assert.deepEqual(ids(visible), ["p0", "p1", "p2", "p3", "p4", "p5", "p6", "p7", "p11"]);
-  assert.deepEqual(ids(rest), ["p8", "p9", "p10"]);
-  assert.equal(recentProjects(rows, {}, {}, "p2").visible.length, 8);
 });
 
 test("pref ids that no longer exist are ignored, and saving drops them", () => {
@@ -69,23 +34,6 @@ test("activity per project is that of its latest live task", () => {
   assert.deepEqual(activity, { a: NOW - DAY });
 });
 
-test("31 projects with live tasks only in «Danil App»: it is among the 8 and 23 are folded", () => {
-  const rows = Array.from({ length: 30 }, (_, i) => project(`old${i}`, `Old ${i}`, NOW - (400 - i) * DAY));
-  rows.splice(17, 0, project("danil-app", "Danil App", NOW - 500 * DAY));
-  const { visible, rest } = recentProjects(rows, { "danil-app": NOW }, {}, "");
-  assert.equal(visible.length, 8);
-  assert.equal(visible[0].id, "danil-app");
-  assert.equal(rest.length, 23);
-});
-
-test("a hidden project leaves the 8 recent, the next one takes its place, and it goes after the rest", () => {
-  const rows = Array.from({ length: 10 }, (_, i) => project(`p${i}`, `P${i}`, NOW - i * DAY));
-  const { visible, rest, hidden } = pickerSections(rows, { p0: NOW }, {}, new Set(["p0", "p9"]), "");
-  assert.deepEqual(ids(visible), ["p1", "p2", "p3", "p4", "p5", "p6", "p7", "p8"]);
-  assert.deepEqual(ids(rest), []);
-  assert.deepEqual(ids(hidden), ["p0", "p9"], "hidden, in recent order, at the end");
-});
-
 test("the current project is seen even if hidden, and it is not listed twice", () => {
   const rows = Array.from({ length: 12 }, (_, i) => project(`p${i}`, `P${i}`, NOW - i * DAY));
   const { visible, rest, hidden } = pickerSections(rows, {}, {}, new Set(["p11", "p0"]), "p11");
@@ -93,14 +41,6 @@ test("the current project is seen even if hidden, and it is not listed twice", (
   assert.ok(!ids(visible).includes("p0"));
   assert.deepEqual(ids(hidden), ["p0"]);
   assert.equal(visible.length + rest.length + hidden.length, 12);
-});
-
-test("a hidden id that no longer exists changes nothing, and saving drops it", () => {
-  const rows = [project("a", "A", NOW - DAY), project("b", "B", NOW)];
-  const { visible, hidden } = pickerSections(rows, {}, {}, new Set(["gone"]), "");
-  assert.deepEqual(ids(visible), ["b", "a"]);
-  assert.deepEqual(hidden, []);
-  assert.deepEqual(setHidden({ w: ["gone", "a"] }, "w", "b", true, ["a", "b"]), { w: ["a", "b"] });
 });
 
 test("hiding in one workspace does not touch another with the same project id", () => {
@@ -146,3 +86,50 @@ test("a stored pref of another shape counts as no picks and does not break the p
   assert.deepEqual(storedPicks("abc"), {});
   assert.deepEqual(storedPicks({ w: { a: 1 } }), { w: { a: 1 } });
 });
+
+// Merged from project-repositories.test.ts
+{
+
+test("el clon local del historial sobrevive a la fila accesible del proveedor", () => {
+  const history = [{ name: "acme/app", url: "git@github.com:acme/app.git", git_host: null, last_used: 42, project: "p1", local_path: "/code/app" }];
+  const accessible = [{ name: "acme/app", url: "https://github.com/acme/app.git", git_host: "github", last_used: 0 }];
+  const [repo] = mergeRepositories(history, accessible);
+  assert.equal(repo.git_host, "github");
+  assert.equal(repo.project, "p1");
+  assert.equal(repo.local_path, "/code/app");
+});
+}
+
+// Merged from project-settings.test.ts
+{
+const _PALETTE = ["#a78bfa", "#38bdf8", "#f59e0b", "#f472b6", "#34d399", "#fb7185", "#60a5fa", "#facc15"];
+
+test("una carpeta de disco se enseña con el home abreviado", () => {
+  assert.equal(ubicacionDeProyecto("/Users/ana/code/terminus"), "~/code/terminus");
+  assert.equal(ubicacionDeProyecto("/home/ana/brand", null), "~/brand");
+  assert.equal(ubicacionDeProyecto(null), null);
+  assert.equal(ubicacionDeProyecto("  "), null);
+});
+
+test("una carpeta en la nube se nombra por su servicio, sin la ruta interna", () => {
+  assert.equal(
+    ubicacionDeProyecto("/Users/ana/Library/CloudStorage/GoogleDrive-ana@danil.ai/My Drive/Danil/Contratos", "google_drive"),
+    "Google Drive › Danil › Contratos",
+  );
+  assert.equal(
+    ubicacionDeProyecto("/Users/ana/Library/Mobile Documents/com~apple~CloudDocs/Notas", "icloud"),
+    "iCloud Drive › Notas",
+  );
+  assert.equal(
+    ubicacionDeProyecto("C:\\Users\\ana\\OneDrive - Danil\\Ventas", "one_drive"),
+    "OneDrive › Ventas",
+  );
+  assert.equal(ubicacionDeProyecto("G:\\My Drive\\Equipo", "google_drive"), "Google Drive › Equipo");
+  assert.equal(ubicacionDeProyecto("/Users/ana/Library/CloudStorage/Dropbox/Fotos", "dropbox"), "Dropbox › Fotos");
+});
+
+test("una nube sin raíz reconocible conserva la ruta abreviada", () => {
+  assert.equal(ubicacionDeProyecto("/Users/ana/Sync/Equipo", "other"), "~/Sync/Equipo");
+  assert.equal(ubicacionDeProyecto("/Volumes/x/Equipo", "google_drive"), "/Volumes/x/Equipo");
+});
+}

@@ -1,30 +1,93 @@
 import assert from "node:assert/strict";
-import { readdirSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { JSDOM } from "jsdom";
 
 const base = `/${(process.env.TERMINUS_WEB_BASE ?? "/terminus/").replace(/^\/+|\/+$/g, "")}/`.replace("//", "/");
 const output = new URL(`../../dist-web${base}`, import.meta.url);
+const html = readFileSync(new URL("index.html", output), "utf8");
+const manifest = JSON.parse(readFileSync(new URL(".vite/manifest.json", output), "utf8"));
 
-test("the published page leaves the real window preload inert until desktop routing", () => {
-  const html = readFileSync(new URL("index.html", output), "utf8");
-  const page = new JSDOM(html, { url: new URL(base, "https://beta.danil.ai").href });
+const entryKey = Object.keys(manifest).find(key => manifest[key].isEntry);
+const named = (keys, name) => (keys ?? []).find(key => manifest[key]?.name === name);
+const webMain = named(manifest[entryKey].dynamicImports, "main");
+const session = named(manifest[webMain].dynamicImports, "window-session");
+const app = (manifest[session].dynamicImports ?? []).find(key => manifest[key].name === "main");
+assert.ok(webMain && session && app, "web/main, window-session and app/main are in the manifest");
+
+/** Static closure: the chunk files and their CSS. */
+function closure(...keys) {
+  const files = new Set();
+  const stack = [...keys];
+  while (stack.length) {
+    const chunk = manifest[stack.pop()];
+    if (!chunk || files.has(`${base}${chunk.file}`)) continue;
+    files.add(`${base}${chunk.file}`);
+    for (const css of chunk.css ?? []) files.add(`${base}${css}`);
+    stack.push(...(chunk.imports ?? []));
+  }
+  files.delete(`${base}${manifest[entryKey].file}`);
+  return files;
+}
+
+/** Loads the page at `path` running its inline scripts (the module entry does not run under JSDOM). */
+function open(path, { layout = null, coarse = false, session: sessionItems = {} } = {}) {
+  return new JSDOM(html, {
+    url: new URL(path, "https://app.danil.ai").href,
+    runScripts: "dangerously",
+    beforeParse(window) {
+      window.matchMedia = (query) => ({ matches: coarse && query.includes("coarse") });
+      if (layout) window.localStorage.setItem("terminus.web.layout", layout);
+      for (const [key, value] of Object.entries(sessionItems)) window.sessionStorage.setItem(key, value);
+    },
+  });
+}
+const preloaded = (page) => new Set([...page.window.document.querySelectorAll('link[rel="modulepreload"], link[rel="preload"][as="style"]')].map(link => link.getAttribute("href")));
+const appFile = `${base}${manifest[app].file}`;
+
+test("web/main and its static imports are real modulepreloads in the published HTML", () => {
+  const page = new JSDOM(html);
   try {
-    const assets = new URL("assets/", output);
-    const entries = readdirSync(assets).filter(name => /^main-.*\.js$/.test(name));
-    const app = entries.filter(name => readFileSync(new URL(name, assets), "utf8").includes('"window_background"'));
-    assert.equal(app.length, 1, "the window entry is distinguished from the web bootstrap by its background IPC");
-    const expected = `${base}assets/${app[0]}`;
-    assert.ok(![...page.window.document.querySelectorAll('link[rel="modulepreload"]')].some(link => link.getAttribute("href") === expected), "the initial HTML cannot start the app download before routing");
-    const links = [...page.window.document.querySelectorAll("link[data-app-preload]")];
-    assert.equal(links.length, 1, "the desktop route receives exactly one app preload candidate");
-    assert.equal(links[0].getAttribute("href"), expected);
-    assert.equal(links[0].hasAttribute("rel"), false, "phone routing must run before the browser fetches the desktop app");
-    const path = new URL(expected.slice(base.length), output);
-    assert.ok(readFileSync(fileURLToPath(path)).byteLength > 0, "the preloaded asset exists in this build");
-    assert.ok(![...page.window.document.scripts].some(script => script.getAttribute("src") === expected), "the app is fetched as a modulepreload, never an early module script");
+    const real = preloaded(page);
+    for (const file of closure(webMain)) assert.ok(real.has(file), `${file} is preloaded before any script runs`);
+    assert.ok(!real.has(appFile), "the window app is not an unconditional preload: the phone and billing do not download it");
+    assert.ok(![...page.window.document.scripts].some(script => script.getAttribute("src") === appFile), "the app is a modulepreload, never an early module script");
   } finally {
     page.window.close();
+  }
+});
+
+test("the desktop route preloads the whole boot chain from the head", () => {
+  const page = open(base);
+  try {
+    const links = preloaded(page);
+    for (const file of [...closure(webMain), ...closure(session), ...closure(app)]) {
+      assert.ok(links.has(file), `${file} is on the boot path and preloaded from index.html`);
+      assert.ok(existsSync(fileURLToPath(new URL(file.slice(base.length), output))), `${file} exists in this build`);
+    }
+    for (const link of page.window.document.querySelectorAll('link[rel="modulepreload"], link[rel="preload"]')) {
+      assert.equal(link.getAttribute("crossorigin"), "", "same CORS mode as Vite's own preload, so the cache entry is reused");
+    }
+  } finally {
+    page.window.close();
+  }
+});
+
+test("routes that never open the window do not download it", () => {
+  const cases = [
+    [`${base}billing`, {}],
+    [`${base}oauth/return?state=x`, {}],
+    [`${base}preview-auth?machine=m&tunnel=tun_abcd`, {}],
+    [`${base}?settings=plan`, {}],
+  ];
+  if (html.includes("terminus.web.layout")) cases.push([base, { layout: "mobile" }], [base, { coarse: true }], [`${base}m/x`, {}]);
+  for (const [path, options] of cases) {
+    const page = open(path, options);
+    try {
+      assert.ok(!preloaded(page).has(appFile), `${path} ${JSON.stringify(options)} skips the window preload`);
+    } finally {
+      page.window.close();
+    }
   }
 });

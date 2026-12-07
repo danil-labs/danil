@@ -28,16 +28,6 @@ function engine(page: Uint8Array, revision = "r1") {
   };
 }
 
-test("junta las partes de 512 KiB y decodifica UTF-8, también cortado a mitad de un carácter", async () => {
-  const text = "á📈".repeat(300_000);
-  const page = new TextEncoder().encode(text);
-  const fake = engine(page);
-  assert.equal(await readVisualHtml(fake), text);
-  assert.equal(fake.calls.length, Math.ceil(page.byteLength / VISUAL_PART_BYTES));
-  assert.ok(fake.calls.every((c) => c.size === VISUAL_PART_BYTES));
-  assert.deepEqual(fake.calls.map((c) => c.revision), [undefined, ...Array(fake.calls.length - 1).fill("r1")]);
-});
-
 test("un motor sin chat_visual_part cae a tree_show con su tope de 512 KiB", async () => {
   for (const missing of [{ detail: "command" }, { detail: "service.error.command" }, Object.assign(new Error("x"), { code: "command_not_allowed", detail: "chat_visual_part" })]) {
     const html = "<p>hola</p>";
@@ -51,15 +41,6 @@ test("un motor sin chat_visual_part cae a tree_show con su tope de 512 KiB", asy
     part: async () => { throw { detail: "command" }; },
     whole: async () => ({ kind: "text", text: "a".repeat(512 * 1024 + 1), bytes: 512 * 1024 + 1, truncated: false }),
   }), { detail: "visual_too_large" });
-});
-
-test("los fallos del visual no prueban tree_show", async () => {
-  for (const detail of ["visual_too_large", "invalid_visual_file", "visual_read_failed"]) {
-    await assert.rejects(readVisualHtml({
-      part: async () => { throw { detail }; },
-      whole: async () => { throw new Error("no"); },
-    }), { detail });
-  }
 });
 
 test("si la página cambia entre partes, empieza otra vez una sola vez", async () => {

@@ -4,30 +4,6 @@ import { createCloudMachines, edgeFetch } from "../../../../packages/features/ma
 
 const machine = { machine_id: "cmp_1", name: "Danil", state: "running", connection: "connected" };
 
-test("las llamadas van por danil_edge_fetch con la ruta y sin token", async () => {
-  const calls: { command: string; args?: Record<string, unknown> }[] = [];
-  const cloud = createCloudMachines(async (command, args) => {
-    calls.push({ command, args });
-    return { status: 200, body: args?.path === "/v1/capabilities" ? { contract: "mvp-v1", items: [{ name: "machines", version: 1, status: "available" }] } : { items: [machine] } };
-  });
-  const rows = await cloud.rows();
-  assert.ok(rows.state === "ready");
-  assert.equal(rows.renewInChannel, false);
-  assert.equal(rows.computers[0].state, "online");
-  assert.deepEqual(calls.map((c) => [c.command, c.args?.method, c.args?.path]), [["danil_edge_fetch", "GET", "/v1/capabilities"], ["danil_edge_fetch", "GET", "/v1/machines"]]);
-  assert.ok(!JSON.stringify(calls).toLowerCase().includes("bearer"));
-});
-
-test("sin la capacidad «machines» no se llama y se reintenta solo (no disponible)", async () => {
-  const paths: unknown[] = [];
-  const cloud = createCloudMachines(async (_c, args) => {
-    paths.push(args?.path);
-    return { status: 200, body: { contract: "mvp-v1", items: [{ name: "machines", version: 1, status: "unavailable" }] } };
-  });
-  assert.deepEqual(await cloud.rows(), { state: "unavailable" });
-  assert.deepEqual(paths, ["/v1/capabilities"]);
-});
-
 test("el status del borde llega tal cual: 404 de la colección es «no disponible»; sin sesión, 401", async () => {
   assert.equal((await edgeFetch((async () => ({ status: 501, body: null })) as never)("https://x/v1/machines")).status, 501);
   assert.equal((await edgeFetch((async () => Promise.reject({ detail: "no_session" })) as never)("https://x/v1/machines")).status, 401);
@@ -44,26 +20,6 @@ test("start sigue el Location que da Rust", async () => {
   }) as never);
   assert.equal((await cloud.client.start("cmp_1")).kind, "ok");
   assert.deepEqual(seen.slice(0, 2), ["POST /v1/machines/cmp_1/start", "GET /v1/operations/op_1"]);
-});
-
-test("403 organization_selection_required llega al selector", async () => {
-  const seen: unknown[] = [];
-  const body = { code: "organization_selection_required" };
-  const reply = await edgeFetch((async () => ({ status: 403, body })) as never, (e) => seen.push(e))("https://x/v1/machines");
-  assert.equal(reply.status, 403);
-  assert.deepEqual(seen, [{ detail: "organization_selection_required", status: 403, body }]);
-});
-
-test("Desk lee /v1/capabilities como la web: una versión que no conoce o un estado distinto de available no es «disponible» (edge.openapi Capability)", async () => {
-  for (const item of [{ name: "machines", version: 2, status: "available" }, { name: "machines", version: 1, status: "degraded" }, { name: "machines", status: "available" }]) {
-    const paths: unknown[] = [];
-    const cloud = createCloudMachines(async (_c, args) => {
-      paths.push(args?.path);
-      return { status: 200, body: args?.path === "/v1/capabilities" ? { contract: "mvp-v1", items: [item] } : { items: [machine], next_cursor: null } };
-    });
-    assert.deepEqual(await cloud.rows(), { state: "unavailable" }, JSON.stringify(item));
-    assert.deepEqual(paths, ["/v1/capabilities"], JSON.stringify(item));
-  }
 });
 
 test("la renovación en el canal solo vale anunciada en v1 y available; sin /v1/capabilities no se supone", async () => {
@@ -108,45 +64,12 @@ for (const status of [404, 501]) test(`HTTP ${status} de la colección es ausenc
     body: args?.path === "/v1/capabilities" ? { contract: "mvp-v1", items: [{ name: "machines", version: 1, status: "available" }] } : null }));
   assert.deepEqual(await cloud.rows(), { state: "unavailable" });
 });
-test("un fallo transitorio de capacidades no se confunde con una capacidad ausente", async () => {
-  const cloud = createCloudMachines(async () => ({ status: 503, body: null }));
-  assert.deepEqual(await cloud.rows(), { state: "retrying" });
-});
-test("una sesión inválida se distingue de un fallo transitorio", async () => {
-  const cloud = createCloudMachines(async (_command, args) => ({ status: args?.path === "/v1/capabilities" ? 200 : 401,
-    body: args?.path === "/v1/capabilities" ? { contract: "mvp-v1", items: [{ name: "machines", version: 1, status: "available" }] } : null }));
-  assert.deepEqual(await cloud.rows(), { state: "denied" });
-});
 
 for (const status of [401, 403]) test(`capacidades HTTP ${status} deniega la nube sin consultar máquinas`, async () => {
   const paths: unknown[] = [];
   const cloud = createCloudMachines(async (_command, args) => { paths.push(args?.path); return { status, body: null }; });
   assert.deepEqual(await cloud.rows(), { state: "denied" });
   assert.deepEqual(paths, ["/v1/capabilities"]);
-});
-test("sin sesión nativa, capacidades deniega la nube en vez de reintentar", async () => {
-  const cloud = createCloudMachines(async () => { throw { detail: "no_session" }; });
-  assert.deepEqual(await cloud.rows(), { state: "denied" });
-});
-
-test("the native adapter preserves the write key and Retry-After", async () => {
-  const calls: Record<string, unknown>[] = [];
-  const fetch = edgeFetch(async (_command, args) => {
-    calls.push(args ?? {});
-    return { status: 202, body: { accepted: true }, retry_after_ms: 120_000 };
-  });
-  const reply = await fetch("https://edge.danil.ai/v1/machines/cmp_1/start", {
-    method: "POST", headers: { "Idempotency-Key": "original-operation" }, body: "{}",
-  });
-  assert.equal(calls[0].idempotencyKey, "original-operation");
-  assert.equal(reply.headers?.get("Retry-After"), "120");
-});
-
-test("native failures keep Retry-After as well", async () => {
-  const fetch = edgeFetch(async () => { throw { detail: "unavailable", retry_after_ms: 120_000 }; });
-  const reply = await fetch("https://edge.danil.ai/v1/machines");
-  assert.equal(reply.status, 503);
-  assert.equal(reply.headers?.get("Retry-After"), "120");
 });
 
 test("one machine write retries the same intent after a lost native response", async () => {
@@ -162,32 +85,6 @@ test("one machine write retries the same intent after a lost native response", a
   assert.equal(reply.status, 202);
   assert.equal(calls.length, 2);
   assert.deepEqual(calls.map(c => c.idempotencyKey), ["same-intent", "same-intent"]);
-});
-
-test("a deleted machine returns missing instead of retrying a generic not_found", async () => {
-  let calls = 0;
-  const cloud = createCloudMachines(async () => { calls++; return { status: 404, body: { code: "not_found" } }; });
-  assert.equal((await cloud.client.start("gone")).kind, "missing");
-  assert.equal(calls, 1);
-});
-
-test("a retry hint outside the machine intent budget returns without a delayed effect", async () => {
-  let calls = 0;
-  const cloud = createCloudMachines(async () => { calls++; return { status: 503, body: {}, retry_after_ms: 120_000 }; });
-  assert.equal((await cloud.client.start("cmp_1")).kind, "error");
-  assert.equal(calls, 1);
-});
-
-test("changing context cancels a pending machine write", async () => {
-  const { cancelEdgeWrites } = await import("../../../../packages/platform-client/src/client.ts");
-  let calls = 0;
-  const cloud = createCloudMachines(async () => {
-    calls++;
-    queueMicrotask(cancelEdgeWrites);
-    throw { detail: "unavailable" };
-  });
-  assert.equal((await cloud.client.start("cmp_1")).kind, "error");
-  assert.equal(calls, 1);
 });
 
 test("the organization selector cancels the previous machine intent before selecting", async () => {

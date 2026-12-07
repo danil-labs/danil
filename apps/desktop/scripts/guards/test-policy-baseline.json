@@ -1,5 +1,5 @@
 {
   "source_reads": {
-    "tests/unit/retry-delivery-resume.test.mjs": 1
+    "tests/unit/workspace-projects.test.ts": 1
   }
 }

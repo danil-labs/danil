@@ -1,3 +1,6 @@
+import "../../../../packages/ui/src/locales/onboardingPhrases";
+import "../../../../packages/ui/src/locales/settingsPhrases";
+import { loadAppPhrases } from "../../../../packages/ui/src/locales/catalogs";
 import { isOrganizationSelectionRequired } from "@terminus/computers";
 import { createEffect, createResource, createSignal, onCleanup, Show, untrack } from "solid-js";
 import { render } from "solid-js/web";
@@ -8,6 +11,7 @@ import { planOnboarding } from "../../../../packages/platform-client/src/plan-on
 import { billingV2 } from "../../../../packages/platform-client/src/treasury";
 import { BillingLoading, BillingNotice } from "../../../../packages/session/src/BillingPageView";
 import CreateWorkspacePlan from "../../../../packages/session/src/CreateWorkspacePlan";
+import { readLastLoginOrg, readLastWorkspace, WEB_LAST_WORKSPACE_KEY } from "../../../../packages/session/src/last-workspace";
 import { organizationNamingPending, settleOrganizationNaming } from "../../../../packages/session/src/organization-naming";
 import { organizationSession } from "../../../../packages/session/src/organization-session";
 import { PlatformSessionError, platformSession, platformTransport } from "../../../../packages/session/src/platform-session";
@@ -34,12 +38,15 @@ function transient(error: unknown) {
 }
 
 export function startBilling(options: WebSessionDeployment, root: HTMLElement) {
-  // El marco de carga de la app (`web.html`) no es de esta página: se quita antes de montar.
-  root.replaceChildren();
-  aplicarLengua();
   seguirElTema();
-  const dispose = render(() => <BillingPage options={options} />, root);
-  window.addEventListener("pagehide", event => { if (!event.persisted) dispose(); });
+  // Pinta frases de ajustes y del alta (`locale-app-<código>`): monta cuando están dentro.
+  void loadAppPhrases().then(() => {
+    // El marco de carga de la app (`web.html`) no es de esta página: se quita antes de montar.
+    root.replaceChildren();
+    aplicarLengua();
+    const dispose = render(() => <BillingPage options={options} />, root);
+    window.addEventListener("pagehide", event => { if (!event.persisted) dispose(); });
+  });
 }
 
 function BillingPage(props: { options: WebSessionDeployment }) {
@@ -58,7 +65,7 @@ function BillingPage(props: { options: WebSessionDeployment }) {
   const returnError = signInError(location.search);
   const [expired, setExpired] = createSignal(false);
   const [authOrg, setAuthOrg] = createSignal<string>();
-  const [attemptedPersonal, setAttemptedPersonal] = createSignal<string>();
+  const [attemptedDefault, setAttemptedDefault] = createSignal<string>();
   const returning = !!checkoutReturn(location.href).id || !!sessionStorage.getItem(BILLING_RETURN_KEY);
   const fromDesk = query.get("return") === "desk";
   // `?create=1`: «Crear workspace» del «+» del riel (web, `/m` y Desk) lleva aquí a elegir Pro o Team.
@@ -144,11 +151,17 @@ function BillingPage(props: { options: WebSessionDeployment }) {
   const personApi = billingV2(transport, null);
   const welcomeApi = planOnboarding(transport);
   const identifiedProfile = () => profile.error ? null : profile();
-  const isPersonal = (org: { id: string; plan?: string }) => {
-    const type = identifiedProfile()?.organizations.find(item => item.id === org.id)?.type;
-    return type ? type === "personal" : org.plan === "free" || org.plan === "pro";
-  };
+  // P2-3: personal solo por el tipo explícito (lista o perfil). El plan no lo dice: una Pro puede ser personal o no.
+  const isPersonal = (org: { id: string; type?: string }) =>
+    org.type === "personal" || identifiedProfile()?.organizations.find(item => item.id === org.id)?.type === "personal";
   const personal = () => ready()?.items.find(isPersonal);
+  // P0-2: sin `?org=`, la organización con la que se trabajaba (último workspace abierto, luego último login) va
+  // antes que la personal; abrir `/billing` desde una Team no debe pasar la sesión a la personal Free.
+  const remembered = [readLastWorkspace(undefined, WEB_LAST_WORKSPACE_KEY)?.org, readLastLoginOrg()];
+  const preferred = () => {
+    const items = ready()?.items ?? [];
+    return remembered.map(id => items.find(org => org.id === id)).find(Boolean) ?? personal();
+  };
   // Regla 10: `name_state` es opcional; mientras identity no lo publique, solo el checkout de esta computadora lo sabe.
   const provisionalName = (id: string) => identifiedProfile()?.organizations.find(item => item.id === id)?.name_state === "provisional";
   createEffect(() => { if (ready()) setOrgError(false); });
@@ -171,12 +184,19 @@ function BillingPage(props: { options: WebSessionDeployment }) {
   }
   createEffect(() => {
     const current = ready();
-    const id = personal()?.id;
-    // Al volver de Stripe o al retomar un alta, la organización es la pagada: elegir la personal le quitaría la sesión.
-    if (returning || resuming || !current || current.busy || current.active || requested() || !id || attemptedPersonal() === id) return;
-    setAttemptedPersonal(id);
+    const id = preferred()?.id;
+    // Al volver de Stripe o al retomar un alta, la organización es la pagada: elegir otra le quitaría la sesión.
+    if (returning || resuming || !current || current.busy || current.active || requested() || !id || attemptedDefault() === id) return;
+    setAttemptedDefault(id);
     void selection.choose(id);
   });
+  // Mientras se elige la organización (pedida o recordada) aún no hay plan que enseñar: se espera, no se supone.
+  const choosing = () => {
+    const current = ready();
+    if (!current || current.active || returning || resuming) return false;
+    const id = requested() ?? preferred()?.id;
+    return !!id && (requested() ? attemptedRequested() : attemptedDefault()) !== id;
+  };
   async function select(id: string) {
     if (ready()?.active !== id) await selection.choose(id);
     if (ready()?.active !== id) throw new Error("billing_selection_pending");
@@ -209,7 +229,7 @@ function BillingPage(props: { options: WebSessionDeployment }) {
                       onLeave={() => { settleOrganizationNaming(info().checkoutId); sessionStorage.removeItem(BILLING_RETURN_KEY); }} />;
                   }} />
               </section>}>
-              <Show when={current().error && !current().busy}><BillingNotice urgent message={t("web.billing_v2.error")} onRetry={() => { setAttemptedPersonal(undefined); setAttemptedRequested(undefined); void selection.load(); }} /></Show>
+              <Show when={current().error && !current().busy}><BillingNotice urgent message={t("web.billing_v2.error")} onRetry={() => { setAttemptedDefault(undefined); setAttemptedRequested(undefined); void selection.load(); }} /></Show>
               <Show when={current().busy && !creating && !resumeTarget()}><BillingLoading /></Show>
               <Show when={resumeTarget()}>
                 <section class="mx-auto grid w-full max-w-xl gap-4 sm:my-10">
@@ -227,8 +247,10 @@ function BillingPage(props: { options: WebSessionDeployment }) {
                   <CreateWorkspacePlan api={billingV2(transport, id)} context={`${identifiedProfile()?.id ?? "unselected"}:${id}`} personalPlan={personal()?.plan} selectPersonal={() => select(id)} initialPromotion={initialPromotion} initialChoice={plan === "team" || plan === "business" ? "team" : plan === "pro" ? "pro" : undefined} />
                 }</Show>
               </Show>
-              <Show when={!current().busy && !current().error && !creating && !resumeTarget() && (!current().active || active())}><Show when={active()} keyed fallback={
-                <BillingPlan api={personApi} personal fallbackPlan="free" role={() => ""} context={identifiedProfile()?.id ?? "unselected"} initialPlan={initialPlan} initialVariant={initialVariant} initialPromotion={initialPromotion} />
+              <Show when={!current().busy && !current().error && !creating && !resumeTarget() && choosing()}><BillingLoading /></Show>
+              {/* P0-2: sin organización activa no hay plan confirmado; se lee el de la sesión y, si no llega, no se supone Free. */}
+              <Show when={!current().busy && !current().error && !creating && !resumeTarget() && !choosing() && (!current().active || active())}><Show when={active()} keyed fallback={
+                <BillingPlan api={personApi} personal role={() => ""} context={identifiedProfile()?.id ?? "unselected"} initialPlan={initialPlan} initialVariant={initialVariant} initialPromotion={initialPromotion} />
               }>{org =>
                 <BillingPlan api={billingV2(transport, org.id)} personal={isPersonal(org)} fallbackPlan={org.plan} role={() => org.role ?? ""} context={`${identifiedProfile()?.id ?? "unselected"}:${org.id}`} initialPlan={initialPlan} initialVariant={initialVariant} initialPromotion={initialPromotion} />
               }</Show></Show>

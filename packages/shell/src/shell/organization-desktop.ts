@@ -9,6 +9,7 @@ import { createOrganizationSelection, type OrganizationSelection } from "../../.
 import { cancelEdgeWrites, edgeFetch, ORGANIZATION_CHANGED } from "../../../platform-client/src/client";
 import { edgeOrganizationSource } from "./organization-edge";
 import { legacyOrganizationGate } from "./organization-session-gate";
+import { refetchMachines } from "../../../features/machines/src/queries/store";
 
 export function desktopOrganizations(): OrganizationSelection {
   const selection = createOrganizationSelection(
@@ -17,8 +18,8 @@ export function desktopOrganizations(): OrganizationSelection {
     {
       onSelected: (organization, workspace) => {
         window.dispatchEvent(new CustomEvent(ORGANIZATION_CHANGED, { detail: { organization: organization.id, workspace } }));
-        // Solo tras un cambio: fuera de la carga inicial.
-        void import("../../../features/machines/src/queries/store").then((m) => m.refetchMachines());
+        // Solo tras un cambio. El store ya viaja con la ventana (`app/main`): pedirlo perezoso no lo saca de ahí.
+        void refetchMachines();
       },
     },
   );

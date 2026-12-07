@@ -74,6 +74,7 @@ export function createChatComposer(props: ChatProps, deps: ChatComposerDeps) {
             <SelectorDeModo
               modo={props.modo}
               modos={props.modos}
+              limite={props.modoLimite ?? null}
               disabled={!listo()}
               pulso={pulsoDeModo()}
               onChange={cambiarModo}

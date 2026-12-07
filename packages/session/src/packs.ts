@@ -32,7 +32,7 @@ import { registrarPaquete, type Manifiesto, type Plural } from "../../ui/src/lib
 // Importarlo desde aquí es también lo que **ordena la carga**: los empotrados
 // entran al evaluarse ese módulo, así que ninguna lengua de disco puede llegar
 // al motor antes que el respaldo.
-import { EMPOTRADAS } from "../../ui/src/locales/catalogs.ts";
+import { asegurarRespaldo, EMPOTRADAS } from "../../ui/src/locales/catalogs.ts";
 
 /** Lo que devuelve `list_language_packs`. Espeja `locales::Paquete`. */
 export type Paquete = {
@@ -96,6 +96,8 @@ export async function cargarPaquetes(): Promise<LenguaInstalada[]> {
   } catch {
     return [];
   }
+  // Las claves que conoce la app son las de `es`: con otra lengua activa, su trozo todavía no está dentro.
+  if (paquetes.length) await asegurarRespaldo().catch(() => {});
   return paquetes.map((p) => aplicar(p));
 }
 

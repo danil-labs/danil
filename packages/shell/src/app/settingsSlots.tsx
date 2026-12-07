@@ -1,9 +1,14 @@
+import "../../../ui/src/locales/danilPhrases";
+import "../../../ui/src/locales/onboardingPhrases";
 import type { ComponentProps } from "solid-js";
 import Settings from "../../../features/settings/src/screens/Settings";
 import type { MaquinasDeAjustes } from "../../../features/settings/src/model/machines-port";
 import type { PiezasDeAjustes } from "../../../features/settings/src/model/features-port";
 import type { SesionesDeAjustes } from "../../../features/settings/src/model/sessions-port";
-import { accountReturn, MoveWorkspaceDialog, noteWebAccountMode, sessionRailState, usesGroupAccounts } from "../shell";
+import { accountReturn } from "../shell/account-return-state";
+import MoveWorkspaceDialog from "../shell/MoveWorkspaceDialog";
+import { sessionRailState } from "../shell/session-groups";
+import { noteWebAccountMode, usesGroupAccounts } from "../shell/session-menu-mode";
 import { organizationLogo } from "../shell/organization-logo";
 import { resolveActivePlatformContext } from "../shell/session-groups";
 import { MarcaDeWorkspace } from "../shell/WorkspaceMarks";

@@ -1,15 +1,14 @@
 import { batch, createEffect, createSignal, type Accessor } from "solid-js";
-import { trimDraft } from "../../../ui/src/lib/recipients";
-import { type OpcionDeModelo } from "../../../ui/src/lib/models.ts";
-import { type TextEdit } from "../../../ui/src/lib/taskMentions.ts";
-import { type Trigger } from "../../../ui/src/lib/mentions.ts";
-import { type MentionTarget } from "../../../ui/src/lib/taskMentions.ts";
-import { type SessionRow } from "../../../ui/src/lib/session-row.ts";
-import { type ConversationScope } from "../../../ui/src/lib/handoff.ts";
-import { type Msg } from "../../../features/chat/src/screens/Chat";
-import { type RespuestaEnviada } from "../../../features/chat/src/components/Questions.tsx";
-import { type createDeskStrip } from "../../../features/projects/src";
-import { type createSend, type createThreadStream, type createHandover } from "../../../features/chat/src";
+import { trimDraft } from "../../../ui/src/lib/recipients.ts";
+import type { OpcionDeModelo } from "../../../ui/src/lib/models.ts";
+import type { TextEdit, MentionTarget } from "../../../ui/src/lib/taskMentions.ts";
+import type { Trigger } from "../../../ui/src/lib/mentions.ts";
+import type { SessionRow } from "../../../ui/src/lib/session-row.ts";
+import type { ConversationScope } from "../../../ui/src/lib/handoff.ts";
+import type { Msg } from "../../../features/chat/src/screens/Chat";
+import type { RespuestaEnviada } from "../../../features/chat/src/components/Questions.tsx";
+import type { createDeskStrip } from "../../../features/projects/src";
+import type { createSend, createThreadStream, createHandover } from "../../../features/chat/src";
 
 export type InlineComposerDeps = {
   agent: Accessor<string>;
@@ -24,7 +23,6 @@ export type InlineComposerDeps = {
   loadThread: (project: string, id: string) => Promise<void>;
   marcarQuieta: ReturnType<typeof createThreadStream>["marcarQuieta"];
   model: Accessor<string>;
-  modo: Accessor<string>;
   reponerGates: (session: string) => Promise<void>;
   vivas: Accessor<string[]>;
   workspaceContext: { generation: () => number };
@@ -41,7 +39,7 @@ export function createInlineComposer(
 ) {
   const {
     agent, configDeLaSesion, conversationScope, drafts, effort, enviar,
-    filaDe, handoff, hilos, loadThread, marcarQuieta, model, modo, reponerGates,
+    filaDe, handoff, hilos, loadThread, marcarQuieta, model, reponerGates,
     vivas, workspaceContext,
   } = deps;
 
@@ -66,13 +64,15 @@ export function createInlineComposer(
 
   const sessionConfig = () => {
     const id = target.session();
-    return id ? configDeLaSesion(id) : { provider: agent(), model: model() || null, effort: effort() || null };
+    return id ? configDeLaSesion(id) : { provider: agent(), model: model() || null, effort: effort() || null, permissionMode: null };
   };
 
   const inlineAgent = () => overrideProvider() ?? filaDe(target.session())?.provider ?? sessionConfig().provider ?? agent();
   const inlineModel = () => overrideModel() ?? sessionConfig().model ?? model();
   const inlineEffort = () => overrideEffort() ?? sessionConfig().effort ?? effort();
-  const inlineModo = () => overrideMode() ?? modo();
+  // Refleja el modo efectivo propio de la sesión del panel dividido (nunca el del
+  // panel principal), salvo override explícito en este mismo panel.
+  const inlineModo = () => overrideMode() ?? sessionConfig().permissionMode ?? "";
 
   const borrador = () => drafts.draftFor(target.session());
   const input = () => borrador().input;
@@ -133,7 +133,10 @@ export function createInlineComposer(
           provider: inlineAgent(),
           model: inlineModel() || null,
           effort: inlineEffort() || null,
-          permission_mode: inlineModo() || null,
+          // Solo si la persona cambió el modo en el panel dividido; si no, null
+          // conserva el modo efectivo propio de la subtarea en el motor en vez de
+          // arrastrar el modo del panel principal.
+          permission_mode: overrideMode(),
           attachments,
         },
         undefined,
@@ -156,7 +159,7 @@ export function createInlineComposer(
         provider: inlineAgent(),
         model: inlineModel() || null,
         effort: inlineEffort() || null,
-        permission_mode: inlineModo() || null,
+        permission_mode: overrideMode(),
         attachments: [],
       },
       undefined,

@@ -8,8 +8,10 @@
  * Monta `dist/`.
  */
 import assert from "node:assert/strict";
+import { readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 import test from "node:test";
-import { boot, sleep } from "../helpers/jsdom-app.mjs";
+import { boot, dist, sleep } from "../helpers/jsdom-app.mjs";
 
 const FILE = "sidebar-acciones-v2.html";
 const ANSWER = `Aquí está otra vez:\n\n::terminus-visual{file="${FILE}" title="Sidebar"}\n\nArriba puedes cambiar entre las dos variantes.`;
@@ -100,8 +102,21 @@ for (const legacy of [false, true]) {
       assert.equal(call.headers["x-terminus-workspace"], "w");
       assert.equal(call.args.session, "vm~t1");
     }
+    assert.deepEqual(app.failures, [], "cargar ChatVisual en diferido no debe emitir errores de SolidJS");
   });
 }
+
+test("ChatVisual se separa en chunk diferido sin fuente woff2 embebida en el bundle principal", () => {
+  const assetsDir = join(dist, "assets");
+  const files = readdirSync(assetsDir);
+  const visualChunk = files.find((name) => /^ChatVisual-.*\.js$/.test(name));
+  assert.ok(visualChunk, "ChatVisual debe emitirse en su propio chunk diferido");
+  const indexHtml = readFileSync(join(dist, "index.html"), "utf8");
+  const entry = /<script\b[^>]*\bsrc="\/assets\/([^"?]+\.js)"/.exec(indexHtml)?.[1];
+  assert.ok(entry, "debe existir el script principal en dist/index.html");
+  const entryJs = readFileSync(join(assetsDir, entry), "utf8");
+  assert.equal(entryJs.includes("data:font/woff2;base64,"), false, "el bundle principal no debe embeber la fuente woff2 de ChatVisual");
+});
 
 test("la respuesta que el motor no pudo guardar sigue en el chat, con su aviso", async () => {
   const visual = "<!doctype html><meta name=\"harness-artefacto\" content=\"web\"><p>simulación</p>";

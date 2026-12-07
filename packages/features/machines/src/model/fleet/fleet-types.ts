@@ -1,4 +1,4 @@
-import { type Blocked, type CallResult, type DeferredFrame, type EngineInfo, type EventsPage, type MachineState, type RelayAdmission, type SystemId } from "../../../../../computers/src/index.ts";
+import { type Blocked, type CallResult, type DeferredFrame, type EngineInfo, type EventsPage, linkedAttention, linkedListing, type MachineState, type RelayAdmission, type SystemId } from "../../../../../computers/src/index.ts";
 import { type Deadlines } from "./deadlines.ts";
 import { type StorageLike } from "./slices.ts";
 import { type ListedWorkspace } from "./workspace-listing.ts";
@@ -68,17 +68,34 @@ export type Link = {
   /** Detenida sin reintentar sola (`license_required`) hasta `retry()`; una sesión de antes no lo tiene. */
   blocked?(): Blocked | null;
   onBlocked?(listener: (blocked: Blocked | null) => void): () => void;
-  retry?(admission?: RelayAdmission): boolean | void;
+  retry?(admission?: RelayAdmission, options?: { preserveBackoff?: boolean }): boolean | void;
   /** La sesión terminó definitivamente (revocada, reemplazada o cerrada): el pool la suelta. */
   onClose?(listener: () => void): () => void;
   /** Cada cambio de la cola de acciones aplazadas de la máquina; una sesión de antes no lo tiene. */
   onDeferred?(listener: (frame: DeferredFrame) => void): () => void;
   deferred?(): DeferredFrame;
+  /** Cada vez que el socket abre (`true`) o se cae (`false`). */
+  onLink?(listener: (open: boolean) => void): () => void;
+  /** Si el canal WebSocket con el relay está abierto ahora mismo (incluye sesión espejo offline). */
+  connected?(): boolean;
+  /** Se cayó el socket y espera otro: una lectura con copia no lo espera. */
+  reconnecting?(): boolean;
+  /** Al volver a la ventana: reconecta ya, o prueba el socket abierto. */
+  kick?(): void;
+  /** La página entra al bfcache: suelta el socket; `kick()` lo reabre. */
+  pause?(): void;
 };
 
+type LivenessKeys = "onLink" | "connected" | "reconnecting" | "kick" | "pause";
+
 /** Una sesión de relay como enlace de la flota, con su estado leído aparte: hasta que el relay lo diga vale el de la fila. */
-export function relayLink(relay: Required<Link>, state: Link["state"]): Link {
+export function relayLink(relay: Required<Omit<Link, LivenessKeys>> & Pick<Link, LivenessKeys>, state: Link["state"]): Link {
   return {
+    onLink: (listener) => relay.onLink?.(listener) ?? (() => {}),
+    connected: () => relay.connected?.() ?? false,
+    reconnecting: () => relay.reconnecting?.() ?? false,
+    kick: () => relay.kick?.(),
+    pause: () => relay.pause?.(),
     state,
     call: (id, command, workspace, folder, args, timeout) => relay.call(id, command, workspace, folder, args, timeout),
     onState: (listener) => relay.onState(listener),
@@ -86,7 +103,7 @@ export function relayLink(relay: Required<Link>, state: Link["state"]): Link {
     onEngine: (listener) => relay.onEngine(listener),
     blocked: () => relay.blocked(),
     onBlocked: (listener) => relay.onBlocked(listener),
-    retry: (admission) => relay.retry(admission),
+    retry: (admission, options) => relay.retry(admission, options),
     onClose: (listener) => relay.onClose(listener),
     onDeferred: (listener) => relay.onDeferred(listener),
     deferred: () => relay.deferred(),
@@ -128,7 +145,7 @@ export type FleetConfig = {
   panelIds?: boolean;
 };
 
-export const OFF: readonly MachineState[] = ["offline", "stopped", "provisioning"];
+export const OFF: readonly MachineState[] = ["offline", "stopped", "suspended", "provisioning"];
 
 export const OUTDATED: readonly MachineState[] = ["version_mismatch", "outdated"];
 
@@ -150,10 +167,42 @@ export const RETRY_READ = new Set(["machine_lost", "machine_timeout", "io"]);
  * que entonces no decía `online`; lo más nuevo manda hasta el próximo `state`.
  * `hint`: lo que dijo otra fuente (la vista del motor) antes del primer `state`.
  */
-export type Member = { info: MachineInfo; link: Link; stops: (() => void)[]; was: MachineState; outdated: boolean; engine: boolean | null; engineFeatures?: readonly string[]; fresh: Set<string> | null; live: boolean; hint: MachineState | null };
+/** `missed`: contestó lecturas de su rebanada con el socket caído; al reabrir se releen. */
+export type Member = { info: MachineInfo; link: Link; stops: (() => void)[]; was: MachineState; outdated: boolean; engine: boolean | null; engineFeatures?: readonly string[]; fresh: Set<string> | null; live: boolean; hint: MachineState | null; missed?: boolean };
 
 export function sameLinks(a: ReadonlySet<string> | null, b: ReadonlySet<string> | null): boolean {
   if (a === b) return true;
   if (!a || !b || a.size !== b.size) return false;
   return [...a].every((id) => b.has(id));
+}
+
+/** Si la fila de una máquina cambió algo que se enseña (nombre, encendido, vínculos, organización…). */
+export function sameInfo(before: MachineInfo, info: MachineInfo): boolean {
+  return before.name === info.name && before.wakes === info.wakes && before.os === info.os && !!before.outdated === !!info.outdated && sameLinks(before.linked ?? null, info.linked ?? null)
+    && !!before.child === !!info.child && (before.host ?? null) === (info.host ?? null)
+    && (before.features ?? []).join() === (info.features ?? []).join()
+    && JSON.stringify(before.organization ?? null) === JSON.stringify(info.organization ?? null)
+    && (before.kind ?? null) === (info.kind ?? null) && (before.organizationId ?? null) === (info.organizationId ?? null);
+}
+
+/** Los workspaces de organización que atienden `machines` según sus filas, con su nombre y quién los atiende. */
+export function organizationWorkspaces(machines: readonly MachineInfo[]): { id: string; name: string; machines: string[] }[] {
+  const found = new Map<string, { id: string; name: string; machines: string[] }>();
+  for (const m of machines) {
+    for (const w of m.organization?.workspaces ?? []) {
+      const seen = found.get(w.id) ?? { id: w.id, name: w.name, machines: [] };
+      seen.machines.push(m.id);
+      found.set(w.id, seen);
+    }
+  }
+  return [...found.values()];
+}
+
+/** Solo lo de los workspaces vinculados de `info` (su fila), en las lecturas que los listan. */
+export function linkedOnly(info: MachineInfo, command: string, value: unknown): unknown {
+  const linked = info.linked ?? null;
+  if (!linked) return value;
+  if (command === "list_workspaces" || command === "workspaces_startup") return linkedListing(value, linked);
+  if (command === "list_workspace_attention") return linkedAttention(value, linked);
+  return value;
 }

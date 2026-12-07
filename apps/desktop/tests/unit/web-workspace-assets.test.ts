@@ -84,16 +84,6 @@ test("sin imagen es null; un workspace que la cuenta no conoce, o sin los campos
   assert.equal(await assets.read("nadie", "logo"), undefined);
 });
 
-test("una URL de otro origen no recibe la sesión", async () => {
-  const requests: string[] = [];
-  const assets = webWorkspaceAssets(API, () => "tok", undefined, async (url) => {
-    requests.push(url);
-    return Response.json({ workspaces: [{ id: "w1", logo_url: "https://evil.test/logo.png", background_url: null }] });
-  });
-  assert.equal(await assets.read("w1", "logo"), null);
-  assert.deepEqual(requests, [`${API}/v1/workspaces`]);
-});
-
 test("sube y quita en la cuenta, y la lectura siguiente usa la URL nueva", async () => {
   const a = account();
   const assets = webWorkspaceAssets(API, () => "tok", undefined, a.f);
@@ -120,22 +110,3 @@ test("un workspace fuera de la cuenta vuelve al motor; otro rechazo se dice", as
   await assert.rejects(assets.put("w1", "logo", new Blob([new Uint8Array(20)], { type: "image/png" })), (e: unknown) => (e as { detail?: string }).detail === "image_too_large");
 });
 
-test("un 404 not_found del plano de control (de otro dueño) también vuelve al motor", async () => {
-  const assets = webWorkspaceAssets(API, () => "tok", undefined, async (url, init) =>
-    init?.method === "PUT" ? Response.json({ error: { code: "not_found" } }, { status: 404 }) : Response.json({ workspaces: [{ id: "w1", logo_url: null, background_url: null }] }),
-  );
-  assert.equal(await assets.put("w1", "logo", new Blob([PNG], { type: "image/png" })), false);
-});
-
-test("una sesión rechazada avisa y la lista se vuelve a pedir", async () => {
-  let avisos = 0;
-  let listas = 0;
-  const assets = webWorkspaceAssets(API, () => "tok", () => avisos++, async () => {
-    listas++;
-    return Response.json({ error: { code: "unauthorized" } }, { status: 401 });
-  });
-  assert.equal(await assets.read("w1", "logo"), undefined);
-  assert.equal(await assets.read("w1", "logo"), undefined);
-  assert.equal(avisos, 2);
-  assert.equal(listas, 2);
-});

@@ -1,4 +1,4 @@
-import { Match, Show, Switch } from "solid-js";
+import { lazy, Match, Show, Suspense, Switch } from "solid-js";
 import { capabilities } from "../../../../host/src/platform";
 import { Button } from "../../../../ui/src/Button";
 import { Input } from "../../../../ui/src/Input";
@@ -8,10 +8,13 @@ import type { AccountProfileSource } from "../../../../ui/src/lib/account-profil
 import type { SesionesDeAjustes } from "../model/sessions-port";
 import { engineAccountProfile } from "../queries/account-engine";
 import type { DanilConnectStatus } from "../queries/danil-account";
-import { requestAccessInBrowser, TerminusLicense } from "../screens/TerminusLicense";
+import { requestAccessInBrowser } from "../queries/license-access";
 import { AccountIdentityBlock, createAccountIdentity } from "./AccountIdentity";
 import AccountPlan from "./AccountPlan";
 import { createDanilSession, DanilSignInChoices } from "./danil-session";
+
+// El muro de licencia es perezoso también en la flota (`lazy-screens.tsx`): solo se baja si la cuenta lo pide.
+const TerminusLicense = lazy(() => import("../screens/TerminusLicense").then((m) => ({ default: m.TerminusLicense })));
 
 /** Configuración → Cuenta de Danil (respaldo cuando no hay sesiones por grupo). */
 export default function DanilAccount(props: {
@@ -122,13 +125,15 @@ function SingleAccount(props: {
         </Switch>
         <Show when={session.license()}>
           <SettingsBlock>
-            <TerminusLicense
-              onRequest={requestAccessInBrowser}
-              onRetry={() => {
-                void session.retry();
-              }}
-              busy={busy()}
-            />
+            <Suspense fallback={null}>
+              <TerminusLicense
+                onRequest={requestAccessInBrowser}
+                onRetry={() => {
+                  void session.retry();
+                }}
+                busy={busy()}
+              />
+            </Suspense>
           </SettingsBlock>
         </Show>
         <Show when={session.message()}>

@@ -1,3 +1,4 @@
+import "../../../../ui/src/locales/onboardingPhrases";
 import { onMount, Show } from "solid-js";
 import { t } from "../../../../ui/src/lib/i18n";
 import { Button } from "../../../../ui/src/Button";

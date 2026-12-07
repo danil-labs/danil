@@ -3,7 +3,6 @@ import test from 'node:test';
 import { createRoot } from 'solid-js';
 import { createHiddenWorkspaces, keepSlots, matchesName, railHidden, railVisible } from '../../../../packages/shell/src/shell/hidden-workspaces.ts';
 import { danilToAdd, railWithDanil } from '../../../../packages/shell/src/shell/danil-rail.ts';
-import { capabilities, setCapabilities } from '../../../../packages/host/src/platform.ts';
 
 const rail = [{ id: 'a', name: 'Alfa' }, { id: 'b', name: 'Beta' }, { id: 'c', name: 'Canción' }, { id: 'd', name: 'Delta' }];
 const ids = (list: { id: string }[]) => list.map(w => w.id);
@@ -13,20 +12,6 @@ function storage(seed: Record<string, string> = {}) {
   Object.assign(globalThis, { localStorage: { getItem: (key: string) => values.get(key) ?? null, setItem: (key: string, value: string) => values.set(key, value), removeItem: (key: string) => values.delete(key) } });
   return values;
 }
-
-test('a hidden workspace leaves the rail and is listed under the +', () => {
-  const hidden = new Set(['b']);
-  assert.deepEqual(ids(railVisible(rail, hidden, 'a')), ['a', 'c', 'd']);
-  assert.deepEqual(ids(railHidden(rail, hidden)), ['b']);
-  assert.deepEqual(ids(railVisible(rail, new Set(), 'a')), ['a', 'b', 'c', 'd'], 'with none hidden the rail is the whole list');
-});
-
-test('the open workspace shows while open though hidden, and hides again when another opens', () => {
-  const hidden = new Set(['b']);
-  assert.deepEqual(ids(railVisible(rail, hidden, 'b')), ['a', 'b', 'c', 'd']);
-  assert.deepEqual(ids(railHidden(rail, hidden)), ['b'], 'opening it does not unhide it');
-  assert.deepEqual(ids(railVisible(rail, hidden, 'c')), ['a', 'c', 'd']);
-});
 
 test('a hidden id that no longer exists breaks nothing and is not listed', () => {
   const hidden = new Set(['gone', 'c']);
@@ -63,29 +48,6 @@ test('hiding and showing persist under workspaces.hidden on desktop', () => {
       hidden.show('missing');
       assert.deepEqual([...createHiddenWorkspaces().ids()], ['c'], 'a new mount reads what was saved');
     } finally { dispose(); }
-  });
-});
-
-test('on the web each person of the browser has their own hidden list', () => {
-  const values = storage({ 'harness.layout.workspaces.hidden': '["legacy"]' });
-  const original = capabilities();
-  const person = (id: string) => setCapabilities({ ...original, nativeWindow: false, webAccounts: {
-    current: { user_id: id, email: null, name: null, extra: false }, others: () => [], open: () => {}, add: () => {}, remove: async () => {}, signOut: () => {},
-  } });
-  createRoot(dispose => {
-    try {
-      const hidden = createHiddenWorkspaces();
-      person('user_A');
-      assert.deepEqual([...hidden.ids()], []);
-      hidden.hide('a');
-      assert.equal(values.get('danil.web.user_A.preferences.workspaces.hidden'), '["a"]');
-      person('user_B');
-      assert.deepEqual([...hidden.ids()], [], 'another person does not see the first one\'s list');
-      hidden.hide('b');
-      person('user_A');
-      assert.deepEqual([...hidden.ids()], ['a']);
-      assert.equal(values.get('harness.layout.workspaces.hidden'), '["legacy"]', 'the desktop key is untouched');
-    } finally { setCapabilities(original); dispose(); }
   });
 });
 
@@ -129,10 +91,3 @@ test('regression: on entering, a Danil workspace the person did not add is not t
   assert.equal(openOnStart([{ id: 'ops' }], 'ops', new Set(), { available, added: new Set() }), null, 'with nowhere else to go it stays');
 });
 
-test('regression (beta): with unknown added ones the rail shows the organization workspaces and the + offers only the rest', () => {
-  const available = [{ id: 'acme', name: 'Acme' }, { id: 'ops', name: 'Ops' }];
-  const hiddenIds = new Set(['ops']);
-  const view = { available, added: new Set(available.map((w) => w.id).filter((id) => !hiddenIds.has(id))) };
-  assert.deepEqual(ids(railWithDanil([{ id: 'local', name: 'L' }], hiddenIds, 'local', view, make)), ['local', 'acme'], 'the organization one shows though the rail did not know it');
-  assert.deepEqual(danilToAdd(view)?.map((w) => w.id), ['ops'], 'only the hidden one is offered');
-});

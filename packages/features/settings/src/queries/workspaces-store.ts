@@ -41,7 +41,7 @@ export function anunciarRenombrado() {
  */
 let enVuelo: Promise<Startup> | null = null;
 
-function pedirEspacios(): Promise<Startup> {
+export function pedirEspacios(): Promise<Startup> {
   enVuelo ??= callEngine<Startup>("list_workspaces").finally(() => {
     enVuelo = null;
   });
@@ -94,12 +94,10 @@ export function createWorkspaces() {
     // Los montajes existen a la vez —la columna, el riel y el panel abierto—,
     // así que cambiar en uno tiene que verse en el otro sin recargar nada.
     const alMudar = () => void cargar();
-    window.addEventListener("harness:workspace", alMudar);
-    window.addEventListener("harness:workspace-name", alMudar);
-    onCleanup(() => {
-      window.removeEventListener("harness:workspace", alMudar);
-      window.removeEventListener("harness:workspace-name", alMudar);
-    });
+    // `harness:workspace-relisted`: la máquina volvió y el workspace activo se lista otra vez; se relee sin cerrar nada.
+    const events = ["harness:workspace", "harness:workspace-name", "harness:workspace-relisted"];
+    for (const name of events) window.addEventListener(name, alMudar);
+    onCleanup(() => { for (const name of events) window.removeEventListener(name, alMudar); });
   });
 
   async function cambiarA(id: string | null, context?: string) {

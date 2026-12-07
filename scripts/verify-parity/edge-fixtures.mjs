@@ -22,6 +22,13 @@ export const mockData = {
         role: "owner",
         type: "personal",
         plan: "free"
+      },
+      {
+        id: "org_acme",
+        name: "Acme",
+        role: "member",
+        type: "organization",
+        plan: "team"
       }
     ]
   },
@@ -39,13 +46,22 @@ export const mockData = {
       role: "owner",
       type: "personal",
       plan: "free"
+    },
+    {
+      id: "org_acme",
+      name: "Acme",
+      role: "member",
+      type: "organization",
+      plan: "team"
     }
   ],
   workspaces: [
     { id: "1", org: "org_danil", name: "Alpha", role: "owner" },
     { id: "2", org: "org_danil", name: "Beta", role: "owner" },
     { id: "3", org: "org_personal", name: "Personal 1", role: "owner" },
-    { id: "4", org: "org_personal", name: "Personal 2", role: "owner" }
+    { id: "4", org: "org_personal", name: "Personal 2", role: "owner" },
+    { id: "5", org: "org_acme", name: "Acme Ventas", role: "member" },
+    { id: "6", org: "org_acme", name: "Acme Soporte", role: "member" }
   ],
   machines: [
     {
@@ -64,6 +80,26 @@ export const mockData = {
       state: "stopped",
       connection: "disconnected",
       organization_id: "org_danil",
+      person_id: null,
+      kind: "organization",
+      provider: "danil"
+    },
+    {
+      machine_id: "mach_ana_mac",
+      name: "Mac de Ana",
+      state: "running",
+      connection: "connected",
+      organization_id: "org_personal",
+      person_id: "user_ana_perez",
+      kind: "personal",
+      provider: "connected"
+    },
+    {
+      machine_id: "mach_acme_vm",
+      name: "Acme VM",
+      state: "running",
+      connection: "connected",
+      organization_id: "org_acme",
       person_id: null,
       kind: "organization",
       provider: "danil"
@@ -89,8 +125,16 @@ export const mockData = {
   }
 };
 
-/** Los contextos de `/v1/identity/sessions` y su organización (el eco de cada respuesta con contexto). */
-const CONTEXT_ORG = { ctx_personal: "org_personal", ctx_danil: "org_danil" };
+/**
+ * Los contextos de `/v1/identity/sessions` y su organización (el eco de cada respuesta con contexto). Una persona con
+ * tres organizaciones (personal, Danil y Acme) tiene tres contextos en la cookie, como en producción.
+ */
+export const CONTEXT_ORG = { ctx_personal: "org_personal", ctx_danil: "org_danil", ctx_acme: "org_acme" };
+/**
+ * La organización activa: la última que quedó activa, guardada en identity (`web_sessions.default_context`, que fija
+ * `POST /v1/identity/organizations/select`) y servida como `default_context` del conjunto.
+ */
+export const ACTIVE = { context: "ctx_danil", org: "org_danil" };
 
 /**
  * Rutas que el borde atiende sin organización. Con `IDENTITY_SESSION_CONTEXTS=required` no hay
@@ -116,6 +160,10 @@ export function allowsWithoutSession(method, pathname) {
   if ((method === "GET" || method === "POST") && (pathname === "/v1/credentials/github/callback" || pathname === "/v1/credentials/github/done")) return true;
   return false;
 }
+
+/** El paquete Business sembrado en el repo `.agents/` de cada workspace (danil-agents `paquete.json`). */
+const AGENTS_MANIFEST = ".agents/paquetes.json";
+const BUSINESS_AGENTS = ["ventas", "direccion", "diseno", "finanzas", "rh"];
 
 function organizationRequired(origin, pathname) {
   return {
@@ -181,8 +229,9 @@ export async function handleEdgeRoute(route) {
         items: [{ session_id: "fam_ana", sub: "user_ana_perez", email: "ana@danil.ai", contexts: [
           { context_id: "ctx_personal", org: "org_personal", org_name: "Personal", plan: "free", role: "owner", personal: true },
           { context_id: "ctx_danil", org: "org_danil", org_name: "Danil", plan: "enterprise", role: "owner" },
+          { context_id: "ctx_acme", org: "org_acme", org_name: "Acme", plan: "team", role: "member" },
         ] }],
-        default_context: "ctx_personal",
+        default_context: ACTIVE.context,
       }) });
     }
     // Borde real (~/work/terminus-workspace/repos/edge/src/web-session.ts 259-343): devuelve el cuerpo de identity
@@ -195,6 +244,7 @@ export async function handleEdgeRoute(route) {
         items: [{ session_id: "fam_ana", sub: "user_ana_perez", email: "ana@danil.ai", contexts: [
           { context_id: "ctx_personal", org: "org_personal", org_name: "Personal", catalog_state: "listed", workspaces: of("org_personal") },
           { context_id: "ctx_danil", org: "org_danil", org_name: "Danil", catalog_state: "listed", workspaces: of("org_danil") },
+          { context_id: "ctx_acme", org: "org_acme", org_name: "Acme", catalog_state: "listed", workspaces: of("org_acme") },
         ] }],
       }) });
     }
@@ -226,14 +276,20 @@ export async function handleEdgeRoute(route) {
       });
     }
 
+    // workspaces `listWorkspaces` (src/service.ts 114-160 y 584): con contexto, el directorio de la persona (todas sus
+    // membresías) con `engine_workspace_id` solo en las filas de la organización del contexto; sin contexto (ctx=none)
+    // la lista va vacía con `empty_reason: "no_organization"`.
     if (pathname === "/v1/workspaces") {
+      const org = CONTEXT_ORG[session];
+      const items = org ? mockData.workspaces.map(w => (w.org === org ? { ...w, engine_workspace_id: `ws_${w.id}` } : w)) : [];
       return route.fulfill({
         status: 200,
         headers: jsonHeaders,
         body: JSON.stringify({
-          items: mockData.workspaces,
-          workspaces: mockData.workspaces,
-          next_cursor: null
+          items,
+          workspaces: items,
+          next_cursor: null,
+          ...(org ? {} : { empty_reason: "no_organization" })
         })
       });
     }
@@ -242,8 +298,9 @@ export async function handleEdgeRoute(route) {
       return route.fulfill({
         status: 200,
         headers: jsonHeaders,
+        // Las máquinas de la organización del contexto: cada organización tiene las suyas.
         body: JSON.stringify({
-          items: mockData.machines,
+          items: mockData.machines.filter(m => !CONTEXT_ORG[session] || m.organization_id === CONTEXT_ORG[session]),
           next_cursor: null
         })
       });
@@ -258,8 +315,36 @@ export async function handleEdgeRoute(route) {
       return route.fulfill({
         status: 200,
         headers: respHeaders,
-        body: JSON.stringify(mockData.credits)
+        // El saldo es de la organización del contexto: el de otra se descarta y se volvería a pedir.
+        body: JSON.stringify({ ...mockData.credits, organization_id: CONTEXT_ORG[sessionHeader] ?? mockData.credits.organization_id })
       });
+    }
+
+    // El plan de la organización del contexto (treasury `GET /v1/billing/organization`).
+    if (pathname === "/v1/billing/organization") {
+      const org = CONTEXT_ORG[session] ?? "org_danil";
+      const plan = mockData.organizations.find(o => o.id === org)?.plan ?? "free";
+      return route.fulfill({ status: 200, headers: jsonHeaders, body: JSON.stringify({ organization_id: org, plan_key: plan, state: plan === "free" ? "none" : "active", edition: null, payer: { is_you: true } }) });
+    }
+    // Proyectos de un workspace de la cuenta y el árbol `.agents/`: vacíos, pero 200 (un 404 se reintenta y contaría de más).
+    if (/^\/v1\/workspaces\/[^/]+\/projects$/.test(pathname)) {
+      return route.fulfill({ status: 200, headers: jsonHeaders, body: JSON.stringify({ projects: [], task_projects: {} }) });
+    }
+    // El repo `.agents/` con el paquete Business instalado (como lo siembra workspaces): el manifiesto y, por agente, su
+    // `agent.md` y su `agent.json` con el ícono. La ventana lee el árbol, el manifiesto y el `agent.json` de cada uno.
+    if (/^\/v1\/workspaces\/[^/]+\/agents\/files$/.test(pathname)) {
+      const files = [AGENTS_MANIFEST, ...BUSINESS_AGENTS.flatMap(a => [`.agents/agents/${a}/agent.md`, `.agents/agents/${a}/agent.json`])]
+        .map((path, i) => ({ path, oid: `oid${i}`, mode: "100644" }));
+      return route.fulfill({ status: 200, headers: jsonHeaders, body: JSON.stringify({ commit: "c0ffee", files }) });
+    }
+    if (/^\/v1\/workspaces\/[^/]+\/agents\/file$/.test(pathname)) {
+      const path = url.searchParams.get("path") ?? "";
+      const agent = /^\.agents\/agents\/([^/]+)\/agent\.(md|json)$/.exec(path);
+      const text = path === AGENTS_MANIFEST ? JSON.stringify({ paquetes: { business: { version: "0.5.2", agentes: BUSINESS_AGENTS } } })
+        : agent?.[2] === "json" ? JSON.stringify({ name: agent[1], extensions: { danil: { icon: "briefcase" } } })
+        : agent ? `---\nname: ${agent[1]}\ndescription: Agente ${agent[1]}\n---\n` : null;
+      if (text === null || (agent && !BUSINESS_AGENTS.includes(agent[1]))) return route.fulfill({ status: 404, headers: { ...jsonHeaders, "content-type": "application/problem+json" }, body: JSON.stringify({ status: 404, code: "file_not_found" }) });
+      return route.fulfill({ status: 200, headers: jsonHeaders, body: JSON.stringify({ path, ref: "c0ffee", oid: "oid", encoding: "base64", content: Buffer.from(text, "utf8").toString("base64"), mode: "100644" }) });
     }
 
     if (pathname === "/v1/capabilities") {
@@ -271,7 +356,8 @@ export async function handleEdgeRoute(route) {
     }
 
     if (pathname === "/v1/workspaces/preferences") {
-      const added = mockData.workspaces.map(w => `ws_${w.id}`);
+      // Preferencias por (persona, organización): lo agregado de la organización del contexto.
+      const added = mockData.workspaces.filter(w => w.org === CONTEXT_ORG[session]).map(w => `ws_${w.id}`);
       return route.fulfill({
         status: 200,
         headers: jsonHeaders,

@@ -8,6 +8,7 @@ import { prosaDe } from "../../../../ui/src/Failure";
 import { canHandOverTask, handoverMatches, shellCli, type HandoverPending } from "../model/handover";
 import { type HandoverState } from "../model/handover.ts";
 import { MODO_AUTOMATICO } from "../model/modes";
+import { saveTaskMode } from "./task-mode.ts";
 import { type Session } from "../model/transcript";
 import { PROVIDER_HANDOFF_FEATURE, SESSION_MODEL_FEATURE } from "../../../../engine-client/src/index.ts";
 import { batch, type Accessor, type Setter } from "solid-js";
@@ -168,6 +169,7 @@ export function createHandover(deps: HandoverDeps) {
       provider: shellCli(cliDeLaSesion(id), agent()),
       model: estado?.model ?? fila?.model ?? null,
       effort: estado?.effort ?? null,
+      permissionMode: estado?.permissionMode ?? null,
     };
   };
 
@@ -252,20 +254,25 @@ export function createHandover(deps: HandoverDeps) {
    */
   function elegirModo(id: string) {
     composer.chooseMode(id);
-    saveDraftConfiguration(id);
     const sesion = sessionId();
-    if (!sesion || !busy()) return;
-    // El turno vivo arrancó con el modo de entonces y no lo relee: sin
-    // pedírselo al proceso, la caja diría una cosa y el agente haría otra.
-    void callEngine("set_permission_mode", {
+    if (!sesion) {
+      // Sin tarea todavía: es lo que se manda con el primer mensaje.
+      saveDraftConfiguration(id);
+      return;
+    }
+    // Con tarea, el modo vive en su motor, en la máquina que la corre
+    // (`saveTaskMode`). Un turno vivo se cambia en caliente; sin pedírselo al
+    // proceso, la caja diría una cosa y el agente haría otra.
+    void saveTaskMode({
+      call: callEngine,
       project: project(),
       session: sesion,
       mode: id,
-    }, deLaTarea(sesion))
-      .then(() => {
-        if (id === MODO_AUTOMATICO) return aprobarPendientes(sesion);
-      })
-      .catch(avisar(sesion));
+      destino: deLaTarea(sesion),
+      saved: () => { if (busy() && id === MODO_AUTOMATICO) void aprobarPendientes(sesion); },
+      failed: avisar(sesion),
+      applied: (state) => { if (sessionId() === sesion) composer.taskMode(state); },
+    });
   }
 
   /**

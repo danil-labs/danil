@@ -10,30 +10,37 @@
  *   las rutas de la sesión misma.
  * - Un 401 de un contexto se queda en ese contexto (W4). Solo la lectura del conjunto sin
  *   cookie viva cierra la página.
- * - Una lectura por recurso y carga (plan front-move 3.2): el conjunto, el catálogo y `me` de cada
- *   contexto son lecturas compartidas (`sharedRead`); la ventana, el riel y el shell reciben la misma.
- *   Cualquier escritura de la sesión (o `invalidate()`, que llama el transporte en cada escritura de
- *   identity o workspaces) las olvida.
+ * - Una lectura por recurso y carga: el conjunto y el catálogo viven en la caché de la app (`STALE_MS.sessions`) y
+ *   los olvida una escritura de identity o workspaces (`mutatesSessionReads`) o de la sesión misma. `me` es de la persona, no
+ *   del contexto: una consulta por `sub` en la caché de la app (`queryKeys.me`), pedida con el contexto de quien
+ *   llega primero; las tres organizaciones de la misma persona leen una vez. Toda escritura invalida su dominio
+ *   (`invalidateAfterWrite`); el transporte de la ventana usa la misma regla.
  */
 import { EdgeError, type EdgeTransport } from "../../platform-client/src/edge.ts";
 import { SESSION_ROUTES, SHARED_SESSION_READS } from "../../platform-client/src/identity.ts";
-import { sharedRead, sharedReads } from "../../platform-client/src/shared-read.ts";
+import { createDanilQueryClient, fetchKept, fetchReply, invalidateAfterWrite, isCancelledError, keptQueryFn, type QueryClient, queryKeys, STALE_MS } from "../../platform-client/src/queries.ts";
 import { uploadWorkspaceOf } from "../../platform-client/src/uploads.ts";
 
 type Args = Record<string, unknown>;
 type Context = { context_id: string; org: string; org_name: string | null; plan: string | null; role?: string | null; personal?: boolean; status?: string | null };
 type Family = { family: string; sub: string; email: string | null; contexts: Context[] };
-export type WebSessionStatus = { state: "connected" | "disconnected"; sessions: Family[]; default_context?: string | null };
+/** `active_context`: la última organización activa guardada en identity (`default_context` del conjunto), si está en él. */
+export type WebSessionStatus = { state: "connected" | "disconnected"; sessions: Family[]; default_context?: string | null; active_context?: string | null };
 
+const PERSON_PATH = "/v1/identity/me";
+const SESSIONS_KEY = ["identity", "sessions", "set"] as const;
+const CATALOG_KEY = ["identity", "sessions", "shared"] as const;
+/** La llave de `catalogReads` del catálogo del riel (`GET /v1/identity/sessions/catalog`, sin contexto). */
+const RAIL_CATALOG = JSON.stringify({ method: "GET", path: "/v1/identity/sessions/catalog" });
 const COMMANDS = new Set(["danil_session_status", "danil_edge_fetch", "danil_sign_out"]);
 const OPAQUE = /^[A-Za-z0-9_-]{1,128}$/;
 const PATH = /^\/v1\/[A-Za-z0-9_\-./]+(\?[A-Za-z0-9_\-.=&%]*)?$/;
-const METHODS = new Set(["GET", "POST", "PUT", "DELETE"]);
-/** Las rutas de la sesión misma: no son de una organización y no llevan contexto. */
-
+const METHODS = new Set(["GET", "POST", "PUT", "PATCH", "DELETE"]);
 const text = (value: unknown) => (typeof value === "string" && value ? value : null);
 const shared = (args: Args) => String(args.method ?? "GET").toUpperCase() === "GET" && typeof args.path === "string" && SHARED_SESSION_READS.has(args.path);
 const refused = (detail: string, extra: Args = {}) => ({ detail, ...extra });
+/** Una escritura que puede cambiar el conjunto, el catálogo o `me`: las rutas de identity y workspaces (con o sin `/v1`). */
+export const mutatesSessionReads = (path: string) => /^\/?(?:v1\/)?(identity|workspaces)(\/|\?|$)/.test(path);
 
 function parseStatus(body: unknown): WebSessionStatus {
   const raw = (body && typeof body === "object" ? body : {}) as { items?: unknown; default_context?: unknown };
@@ -50,26 +57,86 @@ function parseStatus(body: unknown): WebSessionStatus {
     });
     return [{ family, sub, email: text(f.email), contexts }];
   });
-  // La web no depende del contexto por omisión del servidor: su preferencia es la personal del primer correo.
+  // La organización activa es la última que quedó activa, guardada en el servidor: el contexto por omisión del
+  // conjunto (identity `web_sessions.default_context`, que fija `POST /v1/identity/organizations/select`). Sin él (o
+  // si ya no está en el conjunto), la personal del primer correo.
+  const server = text(raw.default_context);
+  const listed = server && sessions.some((f) => f.contexts.some((c) => c.context_id === server)) ? server : null;
   const first = sessions[0]?.contexts;
-  return { state: "connected", sessions, default_context: (first?.find((c) => c.personal) ?? first?.[0])?.context_id ?? null };
+  return { state: "connected", sessions, active_context: listed, default_context: listed ?? (first?.find((c) => c.personal) ?? first?.[0])?.context_id ?? null };
 }
 
-export function webSessionCommands(transport: EdgeTransport, options: { expired: () => void; changed?: (status: WebSessionStatus) => void }) {
+export function sessionSetSignature(status: WebSessionStatus): string {
+  const entries = status.sessions
+    // `plan` y `role` incluidos: un upgrade o cambio de rol invalida las lecturas al momento (P2-4).
+    .flatMap((f) => f.contexts.map((c) => JSON.stringify([c.context_id, c.org, c.status ?? "", c.plan ?? "", c.role ?? ""])))
+    .sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
+  return JSON.stringify([status.state, entries]);
+}
+
+export function webSessionCommands(transport: EdgeTransport, options: { expired: () => void; changed?: (status: WebSessionStatus) => void; queries?: QueryClient }) {
+  const queries = options.queries ?? createDanilQueryClient();
   let last: WebSessionStatus | null = null;
+  let lastSessionSig: string | null = null;
+  let sessionSigEpoch = 0;
   const known = new Map<string, { org: string; sub: string; family: string }>();
 
-  // Un conjunto leído de nuevo puede traer otros contextos: lo guardado de cada contexto se olvida.
-  const sessionSet = sharedRead(async () => { const read = parseStatus(await (await transport.call("identity/sessions")).json()); reads.invalidate(); return read; });
-  /** Clave: la petición misma (ruta y contexto); solo se guarda una respuesta 200. */
-  const reads = sharedReads((key) => edgeRequest(JSON.parse(key) as Args), { keep: (reply) => reply.status === 200 });
-  const invalidate = () => { sessionSet.invalidate(); reads.invalidate(); };
+  // Un conjunto con las mismas sesiones conserva las lecturas cacheadas; un cambio real sí las invalida.
+  const readSet = async () => {
+    const epoch = sessionSigEpoch;
+    const read = parseStatus(await (await transport.call("identity/sessions")).json());
+    if (epoch === sessionSigEpoch) {
+      const sig = sessionSetSignature(read);
+      if (lastSessionSig !== null && sig !== lastSessionSig) reads.invalidate();
+      lastSessionSig = sig;
+    }
+    return read;
+  };
+  /** El conjunto (`GET /v1/identity/sessions`) en la caché de la app: vale `STALE_MS.sessions` o hasta una escritura. */
+  const setQuery = { queryKey: SESSIONS_KEY, queryFn: readSet, staleTime: STALE_MS.sessions };
+  const sessionSet = {
+    /** `fresh`: quien sabe que el conjunto pudo cambiar (un `refresh(true)`) pide otra lectura; comparte la que va en curso. */
+    read: (fresh = false) => queries.fetchQuery(fresh ? { ...setQuery, staleTime: 0 } : setQuery),
+    /** Lo leído deja de valer y una lectura en curso (de antes del cambio) se cancela: quien la esperaba relee. */
+    invalidate: () => {
+      void queries.cancelQueries({ queryKey: SESSIONS_KEY, exact: true }, { revert: false });
+      void queries.invalidateQueries({ queryKey: SESSIONS_KEY, exact: true, refetchType: "none" });
+    },
+  };
+  /** El catálogo y lo demás compartido sin contexto, por la petición misma (ruta y contexto); solo se guarda un 2xx. */
+  const catalogQuery = (key: string) => ({ queryKey: [...CATALOG_KEY, key], staleTime: STALE_MS.sessions, queryFn: keptQueryFn(() => edgeRequest(JSON.parse(key) as Args), (reply) => reply.status >= 200 && reply.status < 300) });
+  const catalogReads = {
+    read: (key: string) => fetchKept(queries, { ...catalogQuery(key), queryFn: () => edgeRequest(JSON.parse(key) as Args), keep: (reply) => reply.status >= 200 && reply.status < 300 }),
+    invalidate: () => void queries.invalidateQueries({ queryKey: CATALOG_KEY, refetchType: "none" }),
+  };
+  /**
+   * `me` de la persona del contexto (`sub`): una lectura para todos sus contextos, con el contexto de quien la pide
+   * primero (su eco se comprueba en `edgeRequest`). Se conserva `STALE_MS.person` o hasta que algo la cambie: una
+   * escritura de identity, un cambio real del conjunto, un 401 o cerrar sesión (`invalidate`).
+   */
+  const readPerson = (context: unknown) => fetchReply(queries, {
+    // Sin contexto, la persona del primer correo del conjunto (la que contesta el borde sin `X-Danil-Session`).
+    queryKey: queryKeys.me((typeof context === "string" ? known.get(context)?.sub : undefined) ?? last?.sessions[0]?.sub ?? "-"),
+    staleTime: STALE_MS.person,
+    // Sin `X-Danil-Session`: la persona no es de una organización (ADR 2026-12-06), y así ninguna lectura de `me`
+    // lleva el contexto de una organización que no es la activa.
+    queryFn: () => edgeRequest({ method: "GET", path: PERSON_PATH }),
+  });
+  const reads = { invalidate: () => { catalogReads.invalidate(); void queries.invalidateQueries({ queryKey: ["identity", "me"], refetchType: "none" }); } };
+  const readShared = (key: string, path: unknown, context: unknown) => (path === PERSON_PATH ? readPerson(context) : catalogReads.read(key));
+  const invalidate = () => { sessionSigEpoch += 1; lastSessionSig = null; sessionSet.invalidate(); reads.invalidate(); };
 
-  async function status(): Promise<WebSessionStatus> {
+  async function status(fresh = false): Promise<WebSessionStatus> {
     try {
-      last = await sessionSet.read();
+      last = await sessionSet.read(fresh).catch((error: unknown) => {
+        if (isCancelledError(error)) return sessionSet.read(fresh);
+        throw error;
+      });
     } catch (error) {
       if (error instanceof EdgeError && error.status === 401) {
+        sessionSigEpoch += 1;
+        lastSessionSig = null;
+        reads.invalidate();
         last = { state: "disconnected", sessions: [] };
         known.clear();
         options.expired();
@@ -88,7 +155,7 @@ export function webSessionCommands(transport: EdgeTransport, options: { expired:
     const path = text(args.path);
     const context = text(args.context);
     if (!METHODS.has(method) || !path || !PATH.test(path) || path.includes("..")) throw refused("invalid_request");
-    if (!context && !SESSION_ROUTES.has(path.split("?")[0])) throw refused("session_selection_required");
+    if (!context && !SESSION_ROUTES.has(path.split("?")[0]) && !(method === "GET" && path === PERSON_PATH)) throw refused("session_selection_required");
     const scope = context ? known.get(context) : undefined;
     if (context && !scope) throw refused("session_not_in_set");
     const headers = new Headers({ ...(context ? { "X-Danil-Session": context } : {}) });
@@ -97,13 +164,12 @@ export function webSessionCommands(transport: EdgeTransport, options: { expired:
     if (uploadWorkspace) headers.set("X-Danil-Workspace", uploadWorkspace);
     const key = text(args.idempotencyKey);
     if (method !== "GET") {
-      invalidate();
       headers.set("Content-Type", "application/json");
       headers.set("Idempotency-Key", key && /^[\x21-\x7e]{1,128}$/.test(key) ? key : crypto.randomUUID());
     }
     let response: Response;
     try {
-      response = method === "GET" ? await transport.call(path.slice(4), { headers }) : await transport.mutation(path.slice(4), { method, headers, body: JSON.stringify(args.body ?? {}) }).finally(invalidate);
+      response = method === "GET" ? await transport.call(path.slice(4), { headers }) : await transport.mutation(path.slice(4), { method, headers, body: JSON.stringify(args.body ?? {}) }).finally(() => { invalidateAfterWrite(queries, path); if (mutatesSessionReads(path)) invalidate(); });
     } catch (error) {
       if (!(error instanceof EdgeError)) throw refused("unavailable");
       if (error.status === 401) throw refused(error.code ?? "session_expired", { status: 401, ...(context ? { context } : {}) });
@@ -134,8 +200,8 @@ export function webSessionCommands(transport: EdgeTransport, options: { expired:
   return {
     answers: (command: string) => COMMANDS.has(command),
     handle(command: string, args: Args = {}): Promise<unknown> {
-      if (command === "danil_session_status") return status();
-      if (command === "danil_edge_fetch") return shared(args) && (args.context === undefined || known.has(String(args.context))) ? reads.read(JSON.stringify({ method: "GET", path: args.path, ...(args.context === undefined ? {} : { context: args.context }) })) : edgeRequest(args);
+      if (command === "danil_session_status") return status(args.fresh === true);
+      if (command === "danil_edge_fetch") return shared(args) && (args.context === undefined || known.has(String(args.context))) ? readShared(JSON.stringify({ method: "GET", path: args.path, ...(args.context === undefined ? {} : { context: args.context }) }), args.path, args.context) : edgeRequest(args);
       if (command === "danil_sign_out") return signOut(args);
       return Promise.reject(refused("command"));
     },
@@ -145,6 +211,10 @@ export function webSessionCommands(transport: EdgeTransport, options: { expired:
     last: () => last,
     /** Olvida las lecturas compartidas: el transporte la llama en cada escritura de identity o workspaces. */
     invalidate,
+    /** La caché de la app: la ventana la comparte con quien lee por esta sesión. */
+    queries,
+    /** Lo que la ventana sondea (`refetchInterval`): el conjunto y el catálogo del riel, con su misma llave y lectura. */
+    pollable: { sessions: setQuery, catalog: catalogQuery(RAIL_CATALOG) },
   };
 }
 

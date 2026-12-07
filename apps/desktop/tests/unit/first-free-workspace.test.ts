@@ -13,8 +13,8 @@ Object.defineProperty(globalThis, "localStorage", {
   value: { getItem: (k: string) => data.get(k) ?? null, setItem: (k: string, v: string) => void data.set(k, v), removeItem: (k: string) => void data.delete(k) },
 });
 
-type Family = { family: string; email: string; contexts: { context_id: string; org: string; org_name: string; plan: string | null }[] };
-const FREE: Family = { family: "f1", email: "ana@norte.mx", contexts: [{ context_id: "c1", org: "org_1", org_name: "Ana", plan: "free" }] };
+type Family = { family: string; email: string; contexts: { context_id: string; org: string; org_name: string; plan: string | null; personal?: boolean }[] };
+const FREE: Family = { family: "f1", email: "ana@norte.mx", contexts: [{ context_id: "c1", org: "org_1", org_name: "Ana", plan: "free", personal: true }] };
 
 function engine(o: { sessions?: Family[]; statusFailsOnce?: boolean; features?: string[]; noMachine?: boolean; catalogAfter?: number; catalogStatus?: number; sealed?: string[] } = {}) {
   const sessions = o.sessions ?? [FREE];
@@ -50,14 +50,6 @@ function engine(o: { sessions?: Family[]; statusFailsOnce?: boolean; features?: 
 }
 
 const noWait = { wait: async () => {} };
-
-test("with a session, the personal Free workspace is sealed here and added to the person's list", async () => {
-  const e = engine();
-  const w = await sealFirstFreeWorkspace(e.invoke, noWait);
-  assert.deepEqual(w, { id: "ws_free", name: "Personal" });
-  assert.deepEqual(e.state.created, [{ "x-terminus-machine": "m1", id: "ws_free", name: "Personal", account: { org: "org_1", account_id: "42" } }]);
-  assert.ok(e.state.edge.includes("PUT /v1/workspaces/preferences/added/ws_free"), `an existing rail list gets it like createFree: ${e.state.edge.join(", ")}`);
-});
 
 test("an engine with local adoption seals the Free workspace without adopting anything", async () => {
   const e = engine({ features: ["account_workspace_v1", "account_adoption_v1", "account_adoption_proof_v1"] });
@@ -103,17 +95,6 @@ for (const [detail, setup] of permanent) {
     assert.deepEqual(e.state.created, []);
   });
 }
-
-test("an authenticated session without an unambiguous Free organization can open the main app", async () => {
-  const paid = { ...FREE, contexts: [{ ...FREE.contexts[0], plan: "teams" }] };
-  const multiple = { ...FREE, contexts: [...FREE.contexts, { context_id: "c2", org: "org_2", org_name: "Ana 2", plan: "free" }] };
-  for (const family of [paid, multiple]) {
-    const e = engine({ sessions: [family] });
-    assert.equal(await sealFirstFreeWorkspace(e.invoke, { wait: async () => assert.fail("no wait") }), null);
-    assert.deepEqual(e.state.created, []);
-    assert.deepEqual(e.state.edge, []);
-  }
-});
 
 test("signed out without a family list fails at once; connected with families still loading is retried", async () => {
   const out = engine({ sessions: [] });

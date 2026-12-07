@@ -8,7 +8,7 @@ Agrupa preferencias generales (idioma, comportamiento de cierre, notificaciones)
 Exporta desde `src/index.ts`:
 - Identidad de cuenta: `AccountAvatar`, `createAccountIdentity`, `engineAccountProfile`, `profileFromStatus`, `AccountProfile`, `AccountProfileSource`, `PROFILE_CHANGED`.
 - Sesión Danil: `createDanilAccounts`, `DanilAccounts`, `createDanilSession`, `said`.
-- Paquetes de agentes (Configuración › Agentes, #1330): la pestaña `components/AgentPackages.tsx`, el modelo `model/agent-packages.ts`, las consultas `queries/agent-packages.ts` y el controlador `queries/agent-packages-controller.ts` (con `queries/agent-packages-store.ts` en la ventana). `src/agent-packages.ts` es la entrada sin framework que usa `/m` (`apps/mobile/src/app/agent-packages/[workspace].tsx`). Comportamiento en [docs/API.md](../../../docs/API.md) (workspaces).
+- Paquetes de agentes (Configuración › Agentes, #1330): la pestaña `components/AgentPackages.tsx`, el modelo `model/agent-packages.ts`, las consultas `queries/agent-packages.ts`, el controlador `queries/agent-packages-controller.ts` y la última lectura buena por (contexto, workspace) en `queries/agent-packages-cache.ts` (con `queries/agent-packages-store.ts` en la ventana). `src/agent-packages.ts` es la entrada sin framework que usa `/m` (`apps/mobile/src/app/agent-packages/[workspace].tsx`). Comportamiento en [docs/API.md](../../../docs/API.md) (workspaces).
 
 ## Qué consume
 - `@danil/engine-client`, `@danil/platform-client`, `@danil/ui`.

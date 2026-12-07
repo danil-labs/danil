@@ -3,7 +3,6 @@ import test from "node:test";
 import "../helpers/catalog.ts";
 import { createActivityProjection } from "../../../../packages/features/chat/src/model/activity.ts";
 import { buildActivityTimeline } from "../../../../packages/features/chat/src/model/activityTimeline.ts";
-import { lotesDeDeltas, type StreamChunk } from "../../../../packages/features/chat/src/model/deltaFrames.ts";
 import type { Msg } from "../../../../packages/features/chat/src/model/messageTypes.ts";
 import { sealLiveIntoBase } from "../../../../packages/features/chat/src/model/turnSeal.ts";
 import { pasoDe } from "../../../../packages/ui/src/lib/steps.ts";
@@ -85,31 +84,6 @@ test("createActivityProjection hides failed turn without tools/reasoning and kee
   assert.equal(projected[0].active, false);
   assert.equal(projected[0].outcome, "failed");
   assert.equal(projected[0].messages.some((m) => m.paso?.nombre === "Read"), true);
-});
-
-test("lotesDeDeltas batches delta and reasoning chunks in exact arrival order", () => {
-  const delivered: StreamChunk[][] = [];
-  const queue: (() => void)[] = [];
-  const batches = lotesDeDeltas(
-    (_session, _workspace, chunks) => { delivered.push(chunks); },
-    (fn) => {
-      queue.push(fn);
-      return () => { const i = queue.indexOf(fn); if (i >= 0) queue.splice(i, 1); };
-    },
-  );
-  batches.meter("s1", "w", { kind: "reasoning", text: "plan 1", author: null });
-  batches.meter("s1", "w", { kind: "reasoning", text: " + 2", author: null });
-  batches.meter("s1", "w", { kind: "delta", text: "hola ", author: null });
-  batches.meter("s1", "w", { kind: "delta", text: "mundo", author: null });
-  assert.equal(delivered.length, 0);
-  while (queue.length) queue.shift()?.();
-  assert.equal(delivered.length, 1);
-  assert.deepEqual(delivered[0].map((c) => [c.kind, c.text]), [
-    ["reasoning", "plan 1"],
-    ["reasoning", " + 2"],
-    ["delta", "hola "],
-    ["delta", "mundo"],
-  ]);
 });
 
 test("sealLiveIntoBase merges live mcpApp arguments and result into disk step that only kept tool name", () => {

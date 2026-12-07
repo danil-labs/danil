@@ -188,6 +188,11 @@ export function createAttachmentsMount(deps: AttachmentsMountDeps) {
     };
     window.addEventListener("harness:workspace", alMudar);
     onCleanup(() => window.removeEventListener("harness:workspace", alMudar));
+    // La máquina volvió y el workspace activo se lista otra vez: misma lectura,
+    // pero `aplicar` la clasifica (`classifyApply`) y, si es el mismo workspace,
+    // solo relee sin cerrar la tarea ni vaciar el borrador (A2/A3).
+    window.addEventListener("harness:workspace-relisted", alMudar);
+    onCleanup(() => window.removeEventListener("harness:workspace-relisted", alMudar));
 
     let lastAvailability = machineAvailability().kind;
     createEffect(on(() => machineAvailability().kind, (kind) => {
@@ -198,6 +203,7 @@ export function createAttachmentsMount(deps: AttachmentsMountDeps) {
         setStartupReadError(null);
         return;
       }
+      // Igual que `harness:workspace-relisted`: `aplicar` decide si es mudanza o relectura.
       if (prev === "no_machines" && (kind === "ready" || kind === "offline")) alMudar();
     }, { defer: true }));
 

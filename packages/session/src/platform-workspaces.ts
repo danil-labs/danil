@@ -1,10 +1,10 @@
-import { z } from "zod";
+import * as s from "../../platform-client/src/schema.ts";
 import type { EdgeTransport } from "../../platform-client/src/edge.ts";
 
-export const workspaceId = z.string().regex(/^[1-9]\d*$/);
-const workspace = z.object({ id: workspaceId, org: z.string(), name: z.string(), role: z.string(), engine_workspace_id: z.string().min(1).nullish() });
-const page = z.object({ items: z.array(workspace), next_cursor: z.string().min(1).nullable() });
-export type PlatformWorkspace = z.infer<typeof workspace>;
+export const workspaceId = s.string({ regex: /^[1-9]\d*$/ });
+const workspace = s.object({ id: workspaceId, org: s.string(), name: s.string(), role: s.string(), engine_workspace_id: s.nullish(s.string({ minLength: 1 })) });
+const page = s.object({ items: s.array(workspace), next_cursor: s.nullable(s.string({ minLength: 1 })) });
+export type PlatformWorkspace = s.Infer<typeof workspace>;
 
 export async function listWorkspaces(call: EdgeTransport["call"]): Promise<PlatformWorkspace[]> {
   const items: PlatformWorkspace[] = [];

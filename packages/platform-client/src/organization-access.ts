@@ -1,4 +1,5 @@
 import { edgeFetch } from "./client.ts";
+import { EdgeError } from "./edge.ts";
 import type { Balance, OrganizationBilling } from "./generated/billing.ts";
 
 /**
@@ -78,12 +79,13 @@ const wait = (ms: number, signal?: AbortSignal) => new Promise<void>((resolve) =
 /**
  * Una lectura por contexto (`X-Danil-Session`; en la web la capa de sesión exige su eco y el de su organización):
  * las llamadas simultáneas del mismo contexto comparten la petición, y una respuesta buena se reutiliza 30 s.
- * Un fallo nunca se guarda. Un fallo pasajero se reintenta con espera acotada; la petición se suelta cuando todos
+ * Sin contexto (`null`, Desk con su sesión) no se guarda nada: esa sesión cambia de organización sin cambiar de
+ * clave, y la clave vacía cruzaría el plan de una organización con otra (P2-2). Un fallo nunca se guarda. Un fallo pasajero se reintenta con espera acotada; la petición se suelta cuando todos
  * los que esperan cancelaron (se desmontó o cambió de workspace).
  */
 function shared<T>(path: string, parse: (body: unknown) => T | null) {
   const good = new Map<string, { value: T; until: number }>();
-  const pending = new Map<string, { promise: Promise<T | null>; waiters: Set<AbortSignal | null>; stop: AbortController }>();
+  const pending = new Map<string, { promise: Promise<T | null>; waiters: Set<object>; stop: AbortController }>();
 
   async function attempt(send: Send, context: string | null): Promise<Outcome<T>> {
     try {
@@ -102,7 +104,7 @@ function shared<T>(path: string, parse: (body: unknown) => T | null) {
     for (let retry = 0; ; retry++) {
       const outcome = await attempt(options.send, context);
       if (outcome.kind === "ok") {
-        good.set(context ?? "", { value: outcome.value, until: options.now() + TTL_MS });
+        if (context !== null) good.set(context, { value: outcome.value, until: options.now() + TTL_MS });
         return outcome.value;
       }
       if (outcome.kind === "absent" || retry >= RETRIES || stop.aborted) return null;
@@ -115,31 +117,36 @@ function shared<T>(path: string, parse: (body: unknown) => T | null) {
   const read = (context: string | null, options: ReadOptions = {}): Promise<T | null> => {
     const now = options.now ?? Date.now;
     const key = context ?? "";
-    const hit = good.get(key);
+    const hit = context === null ? undefined : good.get(context);
     if (hit && hit.until > now()) return Promise.resolve(hit.value);
+    const signal = options.signal ?? null;
+    if (signal?.aborted) return Promise.resolve(null);
     let entry = pending.get(key);
     if (!entry) {
       const stop = new AbortController();
       const promise = load(context, { send: options.send ?? edgeFetch, now, sleep: options.sleep ?? wait }, stop.signal);
-      const created = { promise, waiters: new Set<AbortSignal | null>(), stop };
+      const created = { promise, waiters: new Set<object>(), stop };
       entry = created;
       pending.set(key, created);
       void promise.finally(() => { if (pending.get(key) === created) pending.delete(key); });
     }
-    const signal = options.signal ?? null;
     const current = entry;
-    current.waiters.add(signal);
+    // Una ficha por suscripción: dos lectores con la misma señal (o sin señal) no se cuentan como uno.
+    const ticket = {};
+    current.waiters.add(ticket);
     signal?.addEventListener("abort", () => {
-      current.waiters.delete(signal);
-      if (current.waiters.size === 0) current.stop.abort();
+      if (!current.waiters.delete(ticket) || current.waiters.size > 0) return;
+      current.stop.abort();
+      // Abandonada: el siguiente lector arranca una lectura nueva en vez de heredar esta.
+      if (pending.get(key) === current) pending.delete(key);
     }, { once: true });
     return current.promise;
   };
   return {
     read,
-    /** Lo guardado y vigente de ese contexto, sin pedir nada; `undefined` si no hay. */
+    /** Lo guardado y vigente de ese contexto, sin pedir nada; `undefined` si no hay (y siempre sin contexto). */
     peek: (context: string | null, now: () => number = Date.now): T | undefined => {
-      const hit = good.get(context ?? "");
+      const hit = context === null ? undefined : good.get(context);
       return hit && hit.until > now() ? hit.value : undefined;
     },
     clear: () => { good.clear(); for (const entry of pending.values()) entry.stop.abort(); pending.clear(); },
@@ -147,7 +154,6 @@ function shared<T>(path: string, parse: (body: unknown) => T | null) {
 }
 
 const planAccess = shared("/v1/billing/organization", parsePlanAccess);
-const creditsBalance = shared("/v1/credits/balance", (body) => (body && typeof body === "object" ? body : null));
 
 /**
  * El plan visible del contexto (`context`, el `X-Danil-Session` del workspace activo; `null` en Desk, que usa su
@@ -167,10 +173,43 @@ export function peekPlanAccess(context: string | null, org?: string | null, now:
 /** Olvida todo lo leído y suelta lo pendiente: al cambiar de sesión o de cuenta. */
 export function clearPlanAccessCache() {
   planAccess.clear();
-  creditsBalance.clear();
 }
 
-/** El saldo comprado e incluido de la misma organización que `access`; `null` si no responde o es de otra. */
+/** La lectura de saldo por contexto que comparte la ventana (`creditsBalanceReads` en la web); `null` sin ella. */
+type BalanceSource = (context: string) => Promise<{ status: number; body?: unknown }>;
+let balanceSource: BalanceSource | null = null;
+
+/**
+ * La web registra su lectura compartida del saldo (la del compositor, los menús y el tooltip): el aviso del plan pide
+ * por ella y no abre otra `GET /v1/credits/balance` del mismo contexto. Sin registro (Desk) sigue `edgeFetch`.
+ */
+export function shareCreditsBalance(source: BalanceSource | null) {
+  balanceSource = source;
+}
+
+/** Un rechazo HTTP del transporte de la ventana (`EdgeError`) vuelve como la respuesta que daría `edgeFetch`. */
+const sharedBalanceSend = (source: BalanceSource): Send =>
+  (async (method, path, body, key, context) => {
+    if (!context) return edgeFetch(method, path, body, key, context);
+    try {
+      return await source(context);
+    } catch (error) {
+      if (error instanceof EdgeError) return { status: error.status, body: error.code ? { code: error.code } : null };
+      throw error;
+    }
+  }) as Send;
+
+/**
+ * El saldo comprado e incluido de la misma organización que `access`; `null` si no responde o es de otra. En la web
+ * se lee por la lectura de la ventana (la caché de la app, `creditsBalanceReads`); en Desk, una llamada con su sesión.
+ */
 export async function readCreditsSplit(access: PlanAccess, context: string | null, options?: ReadOptions): Promise<CreditsSplit | null> {
-  return parseCreditsSplit(await creditsBalance.read(context, options), access.organization_id);
+  const send = options?.send ?? (balanceSource ? sharedBalanceSend(balanceSource) : edgeFetch);
+  if (options?.signal?.aborted) return null;
+  try {
+    const reply = await send<unknown>("GET", "/v1/credits/balance", undefined, undefined, context ?? undefined);
+    return reply.status === 200 ? parseCreditsSplit(reply.body, access.organization_id) : null;
+  } catch {
+    return null;
+  }
 }

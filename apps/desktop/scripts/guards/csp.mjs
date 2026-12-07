@@ -66,18 +66,21 @@ const PERMITIDO = {
   // caja de Tauri). Sin ellas cada `invoke` falla y cae a `postMessage`.
   // Y el plano de control de Danil Machines: con la cuenta abierta la ventana lista las
   // computadoras de la persona y abre su sesión del relay (`features/machines/account.tsx`).
-  "connect-src": ["'self'", "ipc:", "http://ipc.localhost", "wss://*.danil.ai"],
+  // Y el bucket exacto de los adjuntos grandes: un archivo que la ventana tiene como
+  // `File` sube cada parte con un `PUT` a una URL prefirmada de `workspaces`
+  // (`putUploadPart`, `packages/platform-client/src/upload-origin.ts`). Es un solo
+  // origen de escritura firmada por URL: sin firma S3 no acepta nada.
+  "connect-src": ["'self'", "ipc:", "http://ipc.localhost", "wss://*.danil.ai", "https://danil-task-uploads-beta-692771913305.s3.us-east-1.amazonaws.com"],
   // El tercer candado del contenedor: a dónde puede navegar un marco hijo. Sin
   // esto el HTML del agente hace `location.href = "http://…/?" + contenido`.
   // `terminus-page` es la vista previa de un `.html` de la tarea (`page_preview.rs`):
   // sirve solo archivos de su carpeta: navegar ahí no saca nada.
-  // `messaging.danil.ai` / `messaging-staging.danil.ai`: conector visual en pestaña (#398, #400).
+  // `messaging.danil.ai`: conector visual en pestaña (#398, #400).
   "frame-src": [
     "'self'",
     "terminus-page:",
     "http://terminus-page.localhost",
     "https://messaging.danil.ai",
-    "https://messaging-staging.danil.ai",
     "https://*.preview.danil.ai",
   ],
   "object-src": ["'none'"],

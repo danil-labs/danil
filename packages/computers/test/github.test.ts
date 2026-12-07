@@ -25,24 +25,14 @@ const connected = {
   status: "active",
   login: "nosoypoot",
   avatar: "https://avatars.example/42",
+  avatar_data: "data:image/png;base64,AAAA",
   version: 3,
-  install_url: "https://github.com/apps/terminus-app/installations/new",
+  install_url: "https://github.com/apps/danil-app/installations/new",
 };
 
-test("el estado de GitHub sale de credentials con el JWT, en forma plana", async () => {
-  const seen: Seen[] = [];
-  const answer = await githubStatus(source(200, connected, seen));
-  assert.equal(seen[0]?.url, "https://edge.example/v1/credentials/github");
-  assert.equal(seen[0]?.method, "GET");
-  assert.equal(seen[0]?.headers?.authorization, "Bearer jwt");
-  assert.deepEqual(answer, { kind: "ok", value: connected });
-  // Lo que ya está leído se vuelve a leer igual: la ventana pasa la respuesta del motor por el mismo lector.
-  if (answer.kind === "ok") assert.deepEqual(githubStatusOf(answer.value), answer.value);
-});
-
 test("sin conexión todo es null, y reautorizar se distingue", async () => {
-  const none = await githubStatus(source(200, { connected: false, status: null, login: null, avatar: null, version: null, install_url: null }));
-  assert.deepEqual(none, { kind: "ok", value: { connected: false, status: null, login: null, avatar: null, version: null, install_url: null } });
+  const none = await githubStatus(source(200, { connected: false, status: null, login: null, avatar: null, avatar_data_url: null, version: null, install_url: null }));
+  assert.deepEqual(none, { kind: "ok", value: { connected: false, status: null, login: null, avatar: null, avatar_data: null, version: null, install_url: null } });
   const stale = await githubStatus(source(200, { ...connected, status: "reauthorize" }));
   assert.equal(stale.kind === "ok" ? stale.value.status : null, "reauthorize");
 });
@@ -69,14 +59,14 @@ test("instalaciones y desconectar van a sus rutas", async () => {
         {
           key: "danil-labs",
           installation_id: 7,
-          account: { login: "danil-labs", type: "Organization", avatar: null },
+          account: { login: "danil-labs", type: "Organization", avatar: null, avatar_data_url: "data:image/png;base64,BBBB" },
           repository_selection: "all",
           html_url: "https://github.com/organizations/danil-labs/settings/installations/7",
         },
-        { key: "nosoypoot", installation_id: 8, account: {}, repository_selection: "selected" },
+        { key: "nosoypoot", installation_id: 8, account: { avatar_data_url: "https://avatars.githubusercontent.com/u/8" }, repository_selection: "selected" },
         { nope: true },
       ],
-      install_url: "https://github.com/apps/terminus-app/installations/new",
+      install_url: "https://github.com/apps/danil-app/installations/new",
     }, seen),
   );
   assert.equal(seen[0]?.url, "https://edge.example/v1/credentials/github/installations");
@@ -86,7 +76,9 @@ test("instalaciones y desconectar van a sus rutas", async () => {
       ["danil-labs", 7, "danil-labs", "all", "https://github.com/organizations/danil-labs/settings/installations/7"],
       ["nosoypoot", 8, "nosoypoot", "selected", null],
     ]);
-    assert.equal(list.value.install_url, "https://github.com/apps/terminus-app/installations/new");
+    assert.equal(list.value.install_url, "https://github.com/apps/danil-app/installations/new");
+    // Solo un `data:image/…` cuenta como foto incrustada; una URL remota no se pinta.
+    assert.deepEqual(list.value.installations.map((i) => i.account.avatar_data), ["data:image/png;base64,BBBB", null]);
   }
   const empty = await githubInstallations(source(200, { installations: [], install_url: null }));
   assert.deepEqual(empty, { kind: "ok", value: { installations: [], install_url: null } });

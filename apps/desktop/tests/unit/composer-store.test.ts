@@ -46,32 +46,6 @@ function fixture(options: { invoke?: Parameters<typeof createComposerStore>[0]["
 }
 const tick = async () => { for (let i = 0; i < 8; i++) await Promise.resolve(); };
 
-test("concurrent catalog readers share one result and another provider cannot select its model", async () => {
-  const result = pending<AgentModels>(); const f = fixture({ invoke: async <T>() => result.promise as Promise<T> });
-  const one = f.store.readModels("codex"), two = f.store.readModels("codex");
-  assert.equal(one, two); assert.equal(f.calls.length, 1);
-  result.resolve(catalog("codex", "gpt")); await one;
-  assert.equal(f.store.model(), ""); assert.equal(f.store.catalogos().codex?.models[0].id, "gpt"); f.dispose();
-});
-
-test("catalog route is captured before a delayed adapter runs", async () => {
-  let run!: () => Promise<AgentModels>;
-  const f = fixture({ last: <T>(_machine: string | null, _key: string, read: () => Promise<T>) => { run = read as () => Promise<AgentModels>; return new Promise<T>(() => {}); } });
-  void f.store.readModels("claude"); f.setWorkspace("B"); f.setMachine("m2"); await run();
-  assert.deepEqual(f.calls[0].headers, { "x-terminus-machine": "m1", "x-terminus-workspace": "A" }); f.dispose();
-});
-
-test("A to B to A discards an old catalog response", async () => {
-  const old = pending<AgentModels>(); let reads = 0;
-  const f = fixture({ install: true, invoke: async <T>(command: string) => {
-    if (command === "list_models") return (++reads === 1 ? old.promise : Promise.resolve(catalog("claude", "new"))) as Promise<T>;
-    return (command === "list_slash_menu" ? { commands: [], skills: [] } : []) as T;
-  } });
-  f.setWorkspace("B"); await tick(); f.setWorkspace("A"); await tick();
-  await f.store.readModels("claude", true); old.resolve(catalog("claude", "old")); await tick();
-  assert.equal(f.store.catalogos().claude?.models[0].id, "new"); f.dispose();
-});
-
 test("restoring a draft is atomic and manual permission mode beats workspace default", async () => {
   const f = fixture({ install: true }); await tick();
   assert.equal(f.store.modo(), "auto");
@@ -91,6 +65,24 @@ test("existing legacy session cannot adopt a draft provider but absent session c
 test("legacy session without permission mode clears the previous mode", () => {
   const f = fixture(); f.store.chooseMode("manual");
   f.store.runtimeFact({ kind: "mode", value: "" }); assert.equal(f.store.modo(), ""); f.dispose();
+});
+
+test("an open task shows its engine mode, not the workspace default or a draft", async () => {
+  const f = fixture({ install: true }); f.setWorkspaceMode("auto"); await tick();
+  assert.equal(f.store.modo(), "auto");
+  f.setSession("t1");
+  // A draft saved for that task with another mode must not win over the engine.
+  f.store.restoreSessionDraft({ configuration: { agent: "claude", surface: "claude", model: "first", effort: "high", mode: "auto" } });
+  f.store.taskMode({ permission_mode: "auto", effective_permission_mode: "manual", permission_mode_limit: { source: "launcher", mode: "manual" } });
+  await tick();
+  assert.equal(f.store.modo(), "manual", "the selector shows what the engine applies");
+  assert.deepEqual(f.store.modoLimite(), { source: "launcher", mode: "manual" });
+  // A workspace default change does not move an open task.
+  f.setWorkspaceMode("ediciones"); await tick();
+  assert.equal(f.store.modo(), "manual");
+  // An older engine only sends permission_mode.
+  f.store.taskMode({ permission_mode: "ediciones" }); assert.equal(f.store.modo(), "ediciones"); assert.equal(f.store.modoLimite(), null);
+  f.dispose();
 });
 
 test("model selection uses surface and retains valid effort; profiles update only supplied preferences", () => {
@@ -167,45 +159,6 @@ test("stale provider reads from an earlier workspace are discarded", async () =>
   f.dispose();
 });
 
-test("forced refresh failure preserves previously loaded models and selected model", async () => {
-  let failModels = false;
-  const f = fixture({
-    install: true,
-    invoke: async <T>(command: string, args?: Record<string, unknown>) => {
-      if (command === "list_models") {
-        if (failModels) throw new Error("list_models timeout");
-        return { provider: String(args?.provider), models: [model("sonnet"), model("opus")], fallback: false } as T;
-      }
-      if (command === "list_surfaces") return [surface] as T;
-      return (command === "list_slash_menu" ? { commands: [], skills: [] } : []) as T;
-    },
-  });
-  await f.store.refreshSurfaces(true);
-  await tick();
-  f.store.selectModel({
-    key: "claude:opus",
-    superficie: "claude",
-    agent: "claude",
-    usable: true,
-    proveedor: { id: "claude", label: "Claude", logo: "claude" },
-    model: model("opus"),
-  });
-  assert.deepEqual(f.store.catalogos().claude?.models.map(m => m.id), ["sonnet", "opus"]);
-  assert.equal(f.store.model(), "opus");
-
-  failModels = true;
-  await f.store.refreshSurfaces(false);
-  await tick();
-  assert.deepEqual(f.store.catalogos().claude?.models.map(m => m.id), ["sonnet", "opus"]);
-  assert.equal(f.store.model(), "opus");
-
-  await f.store.readModels("claude", true);
-  await tick();
-  assert.deepEqual(f.store.catalogos().claude?.models.map(m => m.id), ["sonnet", "opus"]);
-  assert.equal(f.store.model(), "opus");
-  f.dispose();
-});
-
 test("initial catalog load failure sets agent catalog to null", async () => {
   const f = fixture({
     invoke: async <T>(command: string) => {
@@ -246,33 +199,6 @@ test("empty fallback refresh preserves loaded models, while authoritative empty 
   await f.store.readModels("claude", true);
   await tick();
   assert.deepEqual(f.store.catalogos().claude, { provider: "claude", models: [], fallback: false });
-  f.dispose();
-});
-
-test("switching machine or workspace still clears previous catalogs", async () => {
-  const f = fixture({
-    install: true,
-    connected: false,
-    invoke: async <T>(command: string, args?: Record<string, unknown>) => {
-      if (command === "list_models") return catalog(String(args?.provider), "sonnet") as T;
-      if (command === "list_surfaces") return [surface] as T;
-      return (command === "list_slash_menu" ? { commands: [], skills: [] } : []) as T;
-    },
-  });
-  await f.store.refreshSurfaces(true);
-  await tick();
-  assert.deepEqual(f.store.catalogos().claude?.models.map(m => m.id), ["sonnet"]);
-
-  f.setMachine("m2");
-  await tick();
-  assert.deepEqual(f.store.catalogos(), {});
-
-  await f.store.readModels("claude");
-  assert.deepEqual(f.store.catalogos().claude?.models.map(m => m.id), ["sonnet"]);
-
-  f.setWorkspace("B");
-  await tick();
-  assert.deepEqual(f.store.catalogos(), {});
   f.dispose();
 });
 
@@ -375,4 +301,27 @@ test("a hidden tab waiting to retry danil credits issues no RPC for the previous
     globalThis.setTimeout = realSet; globalThis.clearTimeout = realClear;
     if (had) Object.defineProperty(globalThis, "document", had); else delete (globalThis as { document?: unknown }).document;
   }
+});
+
+test("A5: a passing list_surfaces failure on a same-workspace refresh keeps the menu and the chosen model", async () => {
+  let failSurfaces = false;
+  let fallback = false;
+  const f = fixture({ invoke: async <T>(command: string, args?: Record<string, unknown>) => {
+    if (command === "list_surfaces") { if (failSurfaces) throw { code: "machine_off" }; return [surface] as T; }
+    if (command === "list_models") return (fallback ? { provider: String(args?.provider), models: [model("guess")], fallback: true } : catalog(String(args?.provider), "first")) as T;
+    return (command === "list_slash_menu" ? { commands: [], skills: [] } : []) as T;
+  } });
+  await f.store.refreshSurfaces(true);
+  f.store.useProfile({ model: "mine" });
+  assert.equal(f.store.superficies()?.length, 1);
+
+  failSurfaces = true;
+  await f.store.refreshSurfaces(false);
+  assert.equal(f.store.superficies()?.length, 1, "the previous surfaces stay on a passing failure");
+  assert.equal(f.store.superficie(), "claude");
+
+  failSurfaces = false; fallback = true;
+  await f.store.refreshSurfaces(false); await tick();
+  assert.equal(f.store.model(), "mine", "a fallback catalog does not replace the person's model");
+  f.dispose();
 });

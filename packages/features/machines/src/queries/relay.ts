@@ -7,28 +7,26 @@
  * navegador sirve tal cual).
  */
 import type { MachineState } from "../../../../platform-client/src/machine.ts";
-import { EventRecovery } from "../model/event-recovery.ts";
 import { relayArgs } from "../model/mcp-block.ts";
-import { ADMISSION_RENEW_BEFORE, ADMISSION_RENEW_WAIT, type Blocked, CALL_TIMEOUT, type Cached, type CallResult, type DeferredAction, type DeferredFrame, defaultFactory, type EngineInfo, type EventsPage, MACHINE_SESSION_PROTOCOL, MISSED_PINGS, OPEN, type Pending, PING_EVERY, RENEW_BEFORE, RENEW_RETRY, REPLACED, REVOKED, type RelayAdmission, type RelayConfig, type RelayFailure, reconnectDelayMs, requestId, type SocketFactory, type SocketLike, SUBPROTOCOL, sessionUrl, TICKET_CONTEXT_REVOKED, timeOf, tokenExpiry } from "../model/relay-frames.ts";
+import { ADMISSION_RENEW_BEFORE, ADMISSION_RENEW_WAIT, admissionStep, BACKOFF, type Blocked, CALL_TIMEOUT, type Cached, type CallResult, type DeferredAction, type DeferredFrame, defaultFactory, type EngineInfo, type EventsPage, MACHINE_SESSION_PROTOCOL, OPEN, type OutboundFrame, type OutboundIntent, type Pending, RENEW_BEFORE, RENEW_RETRY, REPLACED, REVOKED, type RelayAdmission, type RelayConfig, type RelayFailure, reconnectDelayMs, type SocketFactory, type SocketLike, STABLE_SESSION_MS, SUBPROTOCOL, sessionUrl, TICKET_CONTEXT_REVOKED, timeOf, tokenExpiry } from "../model/relay-frames.ts";
+import { EventCursor } from "./relay-events.ts";
+import { connectDeadline, Liveness } from "./relay-liveness.ts";
 
-export type { AdmissionFailure, Blocked, Cached, CallResult, DeferredAction, DeferredFrame, EngineInfo, EventsPage, RelayAdmission, RelayConfig, RelayFailure, SocketFactory, SocketLike, TicketAdmissionReply } from "../model/relay-frames.ts";
-export { CALL_TIMEOUT, cachedAt, classifyTicketAdmissionFailure, parseRetryAfterMs, reconnectDelayMs, requestId, SUBPROTOCOL, sessionUrl, TOKEN_EXPIRED, tokenExpiry, TRANSIENT_CONFLICT_MAX_RETRIES, WAKE_TIMEOUT } from "../model/relay-frames.ts";
+export type { AdmissionFailure, Blocked, Cached, CallResult, DeferredAction, DeferredFrame, EngineInfo, EventsPage, OutboundFrame, OutboundIntent, RelayAdmission, RelayConfig, RelayFailure, SocketFactory, SocketLike, TicketAdmissionReply } from "../model/relay-frames.ts";
+export { CALL_TIMEOUT, cachedAt, classifyTicketAdmissionFailure, parseRetryAfterMs, reconnectDelayMs, requestId, STABLE_SESSION_MS, SUBPROTOCOL, sessionUrl, TOKEN_EXPIRED, tokenExpiry, TRANSIENT_CONFLICT_MAX_RETRIES, WAKE_TIMEOUT } from "../model/relay-frames.ts";
 
 export class RelaySession {
   private socket: SocketLike | null = null;
   private pending = new Map<string, Pending>();
-  private subscribed = false;
-  private after: number | null = null;
-  private replaying = false;
-  private replayId: string | undefined;
-  private deliveredCheckpoint: { runtime: string; cursor: number } | null = null;
-  private readonly eventRecovery = new EventRecovery();
-  private afterRuntime: string | null = null;
+  private readonly cursor = new EventCursor();
   private attempt = 0;
   private boundedRetries = 0;
-  private missed = 0;
-  private pinger: ReturnType<typeof setInterval> | undefined;
+  private readonly live = new Liveness(() => this.send({ type: "ping", t: Date.now() }), () => this.dead());
+  /** Se cayó el socket y la sesión espera otro (`reconnecting`); `paused`, la página está en el bfcache. */
+  private dropped = false;
+  private paused = false;
   private retryTimer: ReturnType<typeof setTimeout> | undefined;
+  private stableTimer: ReturnType<typeof setTimeout> | undefined;
   private closed = false;
   private connectEpoch = 0;
   private prefetchedAdmission: RelayAdmission | null = null;
@@ -46,6 +44,8 @@ export class RelaySession {
   private linkListeners = new Set<(open: boolean) => void>();
   private deferredListeners = new Set<(frame: DeferredFrame) => void>();
   private queue: DeferredFrame = { actions: [], done: [] };
+  private outboundListeners = new Set<(frame: OutboundFrame) => void>();
+  private outboundQueue: OutboundFrame = { items: [], done: [] };
 
   private readonly config: RelayConfig;
   private readonly factory: SocketFactory;
@@ -65,6 +65,33 @@ export class RelaySession {
 
   connected(): boolean {
     return this.socket?.readyState === OPEN;
+  }
+
+  /** Se cayó el socket y la sesión espera otro: una lectura con copia no lo espera. */
+  reconnecting(): boolean {
+    return this.dropped && !this.closed && !this.stopped && !this.connected();
+  }
+
+  /**
+   * Al volver a la ventana (visible, en línea, foco o bfcache): en la espera del backoff (o en pausa) reconecta
+   * ya, con el backoff a cero; con el socket abierto, lo prueba con un ping que contesta en `PROBE_DEADLINE`.
+   */
+  kick() {
+    if (this.closed || this.stopped) return;
+    if (this.connected()) return this.live.check();
+    // Abriendo un socket o pidiendo un ticket: ya va, otro lo cancelaría.
+    if (!this.paused && this.retryTimer === undefined) return;
+    this.paused = false;
+    this.cancelRetry();
+    this.attempt = 0;
+    void this.connect();
+  }
+
+  /** La página entra al bfcache: suelta los sockets sin cerrar la sesión; `kick()` la reabre. */
+  pause() {
+    if (this.closed || this.paused) return;
+    this.paused = true;
+    this.lost(this.halt());
   }
 
   onState(listener: (state: MachineState) => void): () => void {
@@ -88,23 +115,30 @@ export class RelaySession {
   }
 
   /** «Reintentar»: vuelve a abrir una sesión detenida o aprovecha un ticket recién emitido por `wake`. */
-  retry(admission?: RelayAdmission): boolean {
+  retry(admission?: RelayAdmission, options?: { preserveBackoff?: boolean }): boolean {
     if (this.closed) return false;
     if (admission) {
       // Si el canal ya está abierto, descartamos el ticket prefijado para no consumirlo vencido en otro reconnect.
       if (this.connected()) return true;
       this.prefetchedAdmission = admission;
-      clearTimeout(this.retryTimer);
+      this.cancelRetry();
+      this.clearStableTimer();
       this.setBlocked(null);
       this.attempt = 0;
       this.boundedRetries = 0;
+      // Un ticket de `wake` (o «Reintentar», abajo) también saca la sesión de la pausa del bfcache.
+      this.paused = false;
       void this.connect();
       return true;
     }
     if (!this.stopped) return false;
     this.setBlocked(null);
-    this.attempt = 0;
-    this.boundedRetries = 0;
+    if (!options?.preserveBackoff) {
+      this.attempt = 0;
+      this.boundedRetries = 0;
+    }
+    this.clearStableTimer();
+    this.paused = false;
     void this.connect();
     return true;
   }
@@ -135,6 +169,16 @@ export class RelaySession {
     return () => void this.deferredListeners.delete(listener);
   }
 
+  /** Intenciones durables (mensajes en cola) en el relay para esta máquina. */
+  outbound(): OutboundFrame {
+    return this.outboundQueue;
+  }
+
+  onOutbound(listener: (frame: OutboundFrame) => void): () => void {
+    this.outboundListeners.add(listener);
+    return () => void this.outboundListeners.delete(listener);
+  }
+
   onLink(listener: (open: boolean) => void): () => void {
     this.linkListeners.add(listener);
     return () => void this.linkListeners.delete(listener);
@@ -142,7 +186,8 @@ export class RelaySession {
 
   /**
    * Resuelve con `value` (y `cached` si el relay contestó desde su copia) o
-   * rechaza con `error`. Se reenvía con el mismo id tras una reconexión.
+   * rechaza con `error`. Sin socket abierto sale al abrir el próximo; si el socket
+   * por el que salió se cae, falla con `machine_lost` (`lost`).
    */
   call(id: string, command: string, workspace: string | null, folder: string | null, args: unknown, timeoutMs = CALL_TIMEOUT): Promise<CallResult> {
     const checked = relayArgs(command, args);
@@ -160,39 +205,26 @@ export class RelaySession {
         this.pending.delete(id);
         reject({ code: "io", detail: "timeout" });
       }, timeoutMs);
-      this.pending.set(id, { message, resolve, reject, timer, history });
-      if (this.connected()) this.socket?.send(message);
+      const on = this.connected() ? this.socket : null;
+      this.pending.set(id, { message, resolve, reject, timer, history, on });
+      on?.send(message);
     });
   }
 
   subscribe(after: number | null) {
-    this.subscribed = true;
-    if (this.after !== after) this.afterRuntime = null;
-    this.after = after;
-    if (this.connected()) this.resubscribe();
+    this.cursor.subscribe(after);
+    if (this.connected()) this.send(this.cursor.frame());
   }
 
-  private resubscribe() {
-    this.eventRecovery.reset();
-    this.deliveredCheckpoint = null;
-    this.replaying = true;
-    this.replayId = requestId();
-    this.send({ type: "subscribe", after: this.after, recovery: 1, ...(this.afterRuntime ? { runtime: this.afterRuntime } : {}) });
+  private clearStableTimer() {
+    clearTimeout(this.stableTimer);
+    this.stableTimer = undefined;
   }
 
   close() {
     if (this.closed) return;
     this.closed = true;
-    this.connectEpoch += 1;
-    this.prefetchedAdmission = null;
-    clearTimeout(this.retryTimer);
-    clearTimeout(this.renew);
-    clearTimeout(this.waiting?.timer);
-    this.waiting = null;
-    clearInterval(this.pinger);
-    this.socket?.close(1000);
-    this.next?.close(1000);
-    this.next = null;
+    this.halt();
     for (const [id, call] of this.pending) {
       clearTimeout(call.timer);
       call.reject({ code: "app_unavailable" });
@@ -201,12 +233,50 @@ export class RelaySession {
     for (const listener of [...this.closeListeners]) listener();
   }
 
+  /** Detiene timers y sockets (cerrar o pausar); devuelve el socket que estaba vivo. */
+  private halt(): SocketLike | null {
+    this.connectEpoch += 1;
+    this.prefetchedAdmission = null;
+    this.cancelRetry();
+    this.clearStableTimer();
+    clearTimeout(this.renew);
+    clearTimeout(this.waiting?.timer);
+    this.waiting = null;
+    this.live.stop();
+    const socket = this.socket;
+    this.socket = null;
+    socket?.close(1000);
+    this.next?.close(1000);
+    this.next = null;
+    return socket;
+  }
+
+  private cancelRetry() {
+    clearTimeout(this.retryTimer);
+    this.retryTimer = undefined;
+  }
+
+  /**
+   * Se cayó `socket`: la sesión queda reconectando. Lo que ya salió por él falla con `machine_lost` y quien llama
+   * decide si reintenta (la flota: una vez, con el mismo id si es una acción; R10); lo que no salió espera al próximo.
+   */
+  private lost(socket: SocketLike | null) {
+    this.dropped = true;
+    if (socket) for (const [id, call] of this.pending) {
+      if (call.on !== socket) continue;
+      clearTimeout(call.timer);
+      this.pending.delete(id);
+      call.reject({ code: "machine_lost", detail: "link_down" });
+    }
+    for (const listener of this.linkListeners) listener(false);
+  }
+
   private send(message: object) {
     this.socket?.send(JSON.stringify(message));
   }
 
   private async connect() {
-    if (this.closed || this.stopped) return;
+    if (this.closed || this.stopped || this.paused) return;
     const epoch = ++this.connectEpoch;
     const prefetched = this.prefetchedAdmission;
     this.prefetchedAdmission = null;
@@ -236,43 +306,10 @@ export class RelaySession {
       } else throw new Error("relay_admission_required");
     } catch (error) {
       if (this.closed || epoch !== this.connectEpoch) return;
-      const err = error as { kind?: unknown; code?: unknown; retryAfterMs?: unknown; maxRetries?: unknown } | null;
-      const code = err?.code;
-      if (err?.kind !== "retry") {
-        // VM apagada: no se reintenta en bucle. Queda detenida hasta que una acción la encienda y llame a `retry()`.
-        if (code === "machine_stopped") {
-          this.boundedRetries = 0;
-          this.machine = "stopped";
-          for (const listener of this.stateListeners) listener(this.machine);
-          return this.setBlocked("machine_stopped");
-        }
-        // Sin licencia, o la máquina desconectada: tampoco se pide otro ticket en bucle (cada 10 s). La flota
-        // reabre la sesión con «Reintentar» o cuando `/v1/machines` vuelve a ver la máquina `online`.
-        if (code === "license_required") {
-          this.boundedRetries = 0;
-          return this.setBlocked("license_required");
-        }
-        if (code === "machine_unreachable" || code === "not_remotely_startable" || err?.kind === "blocked") {
-          this.boundedRetries = 0;
-          this.machine = "offline";
-          for (const listener of this.stateListeners) listener(this.machine);
-          return this.setBlocked("machine_unreachable");
-        }
-      }
-      const retryAfterMs = typeof err?.retryAfterMs === "number" && Number.isFinite(err.retryAfterMs) && err.retryAfterMs > 0 ? err.retryAfterMs : undefined;
-      const maxRetries = typeof err?.maxRetries === "number" && Number.isFinite(err.maxRetries) && err.maxRetries >= 0 ? err.maxRetries : undefined;
-      if (maxRetries !== undefined) {
-        this.boundedRetries += 1;
-        if (this.boundedRetries > maxRetries) {
-          this.boundedRetries = 0;
-          this.machine = "offline";
-          for (const listener of this.stateListeners) listener(this.machine);
-          return this.setBlocked("machine_unreachable");
-        }
-      } else {
-        this.boundedRetries = 0;
-      }
-      return this.reconnectLater(retryAfterMs);
+      const step = admissionStep(error, this.boundedRetries);
+      this.boundedRetries = step.bounded;
+      if (step.state) this.setMachine(step.state);
+      return step.blocked ? this.setBlocked(step.blocked) : this.reconnectLater(step.retryAfterMs);
     }
     if (this.closed || epoch !== this.connectEpoch) return;
     // Un WebSocket de navegador no puede poner Authorization; el relay rechaza el token en la query.
@@ -287,6 +324,7 @@ export class RelaySession {
     if (prefetched && this.socket !== null && this.socket.readyState !== OPEN) {
       const stale = this.socket;
       this.socket = null;
+      this.clearStableTimer();
       stale.close(1000);
     }
     // Relevo (machine-session.v1, «sin renovación»): el socket vivo sigue recibiendo hasta que el nuevo abre.
@@ -296,22 +334,36 @@ export class RelaySession {
       this.next = socket;
     } else this.socket = socket;
     let opened = false;
+    const stopDeadline = connectDeadline(socket);
     socket.onopen = () => {
       if (this.socket !== socket && this.next !== socket) return;
+      stopDeadline();
       if (this.config.getAdmission && socket.protocol !== protocol) return this.close();
       opened = true;
       if (this.next === socket) {
         const previous = this.socket;
         this.next = null;
         this.socket = socket;
-        clearInterval(this.pinger);
+        this.clearStableTimer();
+        this.live.stop();
         clearTimeout(this.waiting?.timer);
         this.waiting = null;
         previous?.close(1000);
       }
-      this.attempt = 0;
-      this.boundedRetries = 0;
-      this.missed = 0;
+      this.clearStableTimer();
+      const stableMs = this.config.stableSessionMs ?? STABLE_SESSION_MS;
+      if (stableMs <= 0) {
+        this.attempt = 0;
+        this.boundedRetries = 0;
+      } else {
+        this.stableTimer = setTimeout(() => {
+          this.stableTimer = undefined;
+          if (this.closed || this.socket !== socket) return;
+          this.attempt = 0;
+          this.boundedRetries = 0;
+        }, stableMs);
+      }
+      this.dropped = false;
       this.token = token;
       if (!this.config.getAdmission) this.scheduleRenew(tokenExpiry(token));
       else if (sessionExpires !== null) {
@@ -322,10 +374,12 @@ export class RelaySession {
         const margin = Math.min(ADMISSION_RENEW_BEFORE, Math.max(100, remaining / 10));
         this.renew = setTimeout(() => void this.renewAdmission(socket, end), Math.max(1, remaining - margin));
       }
-      clearInterval(this.pinger);
-      this.pinger = setInterval(() => this.ping(), PING_EVERY);
-      if (this.subscribed) this.resubscribe();
-      for (const call of this.pending.values()) socket.send(call.message);
+      this.live.start();
+      if (this.cursor.subscribed) this.send(this.cursor.frame());
+      for (const call of this.pending.values()) {
+        socket.send(call.message);
+        call.on = socket;
+      }
       for (const listener of this.linkListeners) listener(true);
     };
     socket.onmessage = (event) => {
@@ -333,6 +387,7 @@ export class RelaySession {
     };
     socket.onerror = () => {};
     socket.onclose = (event) => {
+      stopDeadline();
       // Revocación, licencia o reemplazo: terminales también en el socket de relevo (machine-session.v1, «Vida del socket»).
       const terminal = event.code === REVOKED || event.code === REPLACED || (this.config.getAdmission !== undefined && event.code === TICKET_CONTEXT_REVOKED);
       if (this.next === socket) {
@@ -340,19 +395,21 @@ export class RelaySession {
         if (terminal) {
           const previous = this.socket;
           this.socket = null;
-          clearInterval(this.pinger);
+          this.clearStableTimer();
+          this.live.stop();
           clearTimeout(this.renew);
           clearTimeout(this.waiting?.timer);
           this.waiting = null;
           if (previous) {
             previous.close(1000);
-            for (const listener of this.linkListeners) listener(false);
+            this.lost(null);
           }
           if (event.code === REVOKED && event.reason === "license_required") return this.setBlocked("license_required");
           if (event.code === REVOKED || (this.config.getAdmission && event.code === TICKET_CONTEXT_REVOKED)) this.config.onUnauthorized?.();
           return this.close();
         }
         // El relevo falló antes de abrir por causa no terminal: la sesión viva sigue y se reintenta con otro ticket.
+        this.clearStableTimer();
         if (this.socket) return this.reconnectLater();
       } else if (this.socket !== socket) return;
       if (terminal && this.next) {
@@ -362,16 +419,18 @@ export class RelaySession {
       if (this.next && this.socket === socket) {
         // El viejo cerró durante el relevo por otra causa: el nuevo toma la sesión al abrir.
         this.socket = null;
-        clearInterval(this.pinger);
-        for (const listener of this.linkListeners) listener(false);
-        return;
+        this.clearStableTimer();
+        this.live.stop();
+        return this.lost(socket);
       }
       this.socket = null;
-      clearInterval(this.pinger);
+      this.clearStableTimer();
+      this.live.stop();
       clearTimeout(this.renew);
       clearTimeout(this.waiting?.timer);
       this.waiting = null;
-      for (const listener of this.linkListeners) listener(false);
+      // Lo que estaba en vuelo dice por qué si la sesión termina aquí (licencia, revocación, reemplazo).
+      this.lost(event.code === REPLACED || event.code === REVOKED && (event.reason === "license_required" || !!this.config.getAdmission) || (!!this.config.getAdmission && event.code === TICKET_CONTEXT_REVOKED) ? null : socket);
       // Sin licencia no se reintenta en bucle: la sesión espera a `retry()`.
       if (event.code === REVOKED && event.reason === "license_required") return this.setBlocked("license_required");
       if (this.config.getAdmission && (event.code === TICKET_CONTEXT_REVOKED || event.code === REVOKED)) {
@@ -430,7 +489,8 @@ export class RelaySession {
     if (this.stopped === blocked) return;
     this.stopped = blocked;
     if (blocked) {
-      clearTimeout(this.retryTimer);
+      this.cancelRetry();
+      this.clearStableTimer();
       for (const [id, call] of this.pending) {
         clearTimeout(call.timer);
         call.reject({ code: blocked });
@@ -483,28 +543,34 @@ export class RelaySession {
   }
 
   private reconnectLater(retryAfterMs?: number) {
-    if (this.closed) return;
-    const wait = reconnectDelayMs(this.attempt, retryAfterMs, this.config.random);
+    if (this.closed || this.paused) return;
+    const effectiveAttempt = this.config.isHidden?.() ? Math.max(this.attempt, BACKOFF.length - 1) : this.attempt;
+    const wait = reconnectDelayMs(effectiveAttempt, retryAfterMs, this.config.random);
     this.attempt += 1;
     clearTimeout(this.retryTimer);
-    this.retryTimer = setTimeout(() => void this.connect(), wait);
+    this.retryTimer = setTimeout(() => {
+      this.retryTimer = undefined;
+      void this.connect();
+    }, wait);
   }
 
-  private ping() {
-    if (this.missed >= MISSED_PINGS) {
-      const socket = this.socket;
-      this.socket = null;
-      clearInterval(this.pinger);
-      socket?.close(4000, "ping");
-      for (const listener of this.linkListeners) listener(false);
-      return this.reconnectLater();
-    }
-    this.missed += 1;
-    this.send({ type: "ping", t: Date.now() });
+  /** El socket vivo dejó de contestar (pings, o la prueba al volver): se cierra y se reconecta. */
+  private dead() {
+    const socket = this.socket;
+    this.socket = null;
+    this.clearStableTimer();
+    socket?.close(4000, "ping");
+    this.lost(socket);
+    this.reconnectLater();
+  }
+
+  private setMachine(state: MachineState) {
+    this.machine = state;
+    for (const listener of this.stateListeners) listener(state);
   }
 
   private receive(data: unknown) {
-    this.missed = 0;
+    this.live.heard();
     let message: Record<string, unknown>;
     try {
       message = JSON.parse(String(data));
@@ -531,51 +597,24 @@ export class RelaySession {
         return;
       }
       case "events": {
-        const restored = this.eventRecovery.receive(message as unknown as EventsPage);
-        let page = message as unknown as EventsPage;
-        if (restored.handled) {
-          if (!restored.page) return;
-          page = restored.page;
-        }
-        const cursor = typeof page.cursor === "number" && Number.isSafeInteger(page.cursor) && page.cursor >= 0 ? page.cursor : null;
-        const runtime = typeof page.runtime === "string" && page.runtime.length ? page.runtime : null;
-        const previous = this.deliveredCheckpoint;
-        const failed = message.error !== undefined && message.error !== null;
-        const restarted = runtime !== null && previous !== null && runtime !== previous.runtime;
-        // A subscription's first checkpoint is admissible even when it equals its resume cursor.
-        if (!failed && !page.gap && runtime && cursor !== null && previous?.runtime === runtime && cursor <= previous.cursor) return;
-        if (!failed && runtime && cursor !== null && (!previous || restarted || cursor > previous.cursor)) {
-          this.deliveredCheckpoint = { runtime, cursor };
-          this.after = cursor;
-          this.afterRuntime = runtime;
-        } else if (!failed && !previous && cursor !== null) this.after = cursor;
-        if (failed) {
-          for (const listener of this.eventListeners) listener(page);
-          return;
-        }
-        if (restored.handled) {
-          this.replaying = false;
-          for (const listener of this.eventListeners) listener({ ...page, replay: true, replayId: JSON.stringify([this.replayId, page.recovery?.id]) });
-          return;
-        }
-        if (runtime && previous?.runtime === runtime && page.events) page.events = page.events.filter(event => !Number.isSafeInteger(event.seq) || event.seq! > previous.cursor);
-        if (restarted || page.gap) { this.replaying = true; this.replayId = requestId(); }
-        if (!this.replaying && page.replay === true) this.replayId = requestId();
-        const replay = this.replaying || page.replay === true;
-        this.replaying = page.replay === true;
-        for (const listener of this.eventListeners) listener({ ...page, replay, replayId: replay ? this.replayId : undefined });
+        const page = this.cursor.receive(message);
+        if (page) for (const listener of this.eventListeners) listener(page);
         return;
       }
-      case "state": {
-        this.machine = String(message.state) as MachineState;
-        for (const listener of this.stateListeners) listener(this.machine);
-        return;
-      }
+      case "state":
+        return this.setMachine(String(message.state) as MachineState);
       case "deferred": {
         const actions = Array.isArray(message.actions) ? (message.actions as DeferredAction[]) : [];
         const done = Array.isArray(message.done) ? (message.done as DeferredFrame["done"]) : [];
         this.queue = { actions, done };
         for (const listener of this.deferredListeners) listener(this.queue);
+        return;
+      }
+      case "outbound": {
+        const items = Array.isArray(message.items) ? (message.items as OutboundIntent[]) : [];
+        const done = Array.isArray(message.done) ? (message.done as OutboundFrame["done"]) : [];
+        this.outboundQueue = { items, done };
+        for (const listener of this.outboundListeners) listener(this.outboundQueue);
         return;
       }
       case "engine": {

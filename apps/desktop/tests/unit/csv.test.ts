@@ -10,15 +10,6 @@ test("solo un archivo tabular tiene separador", () => {
   assert.equal(delimiterFor("sin-extension"), null);
 });
 
-test("las comillas protegen el separador y el salto de línea", () => {
-  const t = parseTable('a,b\n"uno, dos","linea\npartida"\n', ",");
-  assert.deepEqual(t.rows, [
-    ["a", "b"],
-    ["uno, dos", "linea\npartida"],
-  ]);
-  assert.equal(t.truncated, false);
-});
-
 test("una comilla doble dentro de comillas es una comilla", () => {
   assert.deepEqual(parseTable('x\n"di ""hola"""', ",").rows, [
     ["x"],

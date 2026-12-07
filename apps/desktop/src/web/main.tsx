@@ -25,6 +25,5 @@ else if (preview) {
   void import("./OAuthReturnPage").then(m => { m.startOAuthReturn(__DANIL_WEB_API__, root); chunkBootSucceeded(); }).catch(unavailable(root));
 } else if (phone) window.location.replace(phone);
 else {
-  document.querySelector("link[data-app-preload]")?.setAttribute("rel", "modulepreload");
   void import("../../../../packages/shell/src/web/window-session").then(m => m.startWindow(__DANIL_WEB_API__, root)).catch(unavailable(root));
 }

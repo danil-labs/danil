@@ -1,10 +1,6 @@
 /** The Danil account phrases, loaded with the lazy chunks that show them. */
-import { sumarFrases } from "../lib/i18n.ts";
-import "./catalogs";
+import { sumarPorLengua } from "./catalogs";
 
-const DANIL = import.meta.glob("../../../../apps/desktop/src/locales/*/danil.json", { eager: true, import: "default" }) as Record<string, Record<string, string>>;
-
-for (const [path, phrases] of Object.entries(DANIL)) {
-  const code = /\/([^/]+)\/danil\.json$/.exec(path)?.[1];
-  if (code) sumarFrases(code, phrases);
-}
+// Síncrono y con todas las lenguas, a propósito: un `await` de nivel superior aquí volvía asíncrono cada trozo que
+// lo importa y, con ciclos entre módulos, dejaba alguno sin terminar de evaluarse. Solo `catalogs.ts` espera.
+sumarPorLengua(import.meta.glob(["../../../../apps/desktop/src/locales/*/danil.json"], { eager: true, import: "default" }));

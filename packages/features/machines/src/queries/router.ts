@@ -19,6 +19,7 @@ import { isDeferrable, systemOf } from "../../../../platform-client/src/machine.
 import { callWorkspace } from "../model/links.ts";
 import { AttentionBook, classOf, type Envelope, FleetError, type MachineInfo, registryRow, type Slice, unwrap, wrap } from "../model/fleet/index.ts";
 import { clavesConocidas, t } from "../../../../ui/src/lib/i18n.ts";
+import { classifyMachineFailure } from "../../../../ui/src/lib/machine-status.ts";
 import { STORAGE_NOTICE_KEYS, isDiskFull } from "../../../../ui/src/lib/disk-space.ts";
 import { setMachineRoute as engineSetMachineRoute } from "../../../../engine-client/src/client.ts";
 
@@ -320,13 +321,29 @@ function createRouterCore(config: RouterConfig) {
       case "machine_off":
         // Una VM que no se pudo encender no es lo mismo que una máquina propia apagada.
         if (error.canWake && error.detail === "start_failed") return { what: t("web.machines.start_failed", { name }), detail: "start_failed" };
-        // Mientras despierta en segundo plano, nunca exponer texto «Encendiendo…»: `detail: machine_starting` se suprime internamente.
-        if (error.machine && fleet.power(error.machine) === "starting") return { what: t("web.machines.timeout", { name }), detail: "machine_starting" };
+        // Mientras despierta: estado neutro y humano, nunca «no contestó a tiempo».
+        if (error.detail === "machine_starting" || (error.machine && fleet.power(error.machine) === "starting")) {
+          return { what: t("web.machines.starting", { name }), detail: "machine_starting" };
+        }
         // Una VM que Danil enciende no es «Danil cerrado»: despierta con un mensaje o una acción.
         if (error.canWake !== false && error.machine && fleet.machines().some((m) => m.id === error.machine && m.wakes)) return { what: t("web.machines.off_wakes", { name }), detail: "machine_off" };
         return { what: t("web.machines.off_action", { name }), detail: "machine_off" };
-      case "version_mismatch":
-        return { what: t("web.machines.outdated_action", { name }), detail: "version_mismatch" };
+      case "no_capacity":
+      case "insufficient_capacity":
+      case "plan_blocked":
+      case "entitlement_revoked":
+      case "suspended":
+      case "machine_suspended":
+      case "storage_busy":
+      case "start_timeout":
+      case "queue_full":
+      case "payload_too_large":
+      case "runs_on_denied":
+      case "version_mismatch": {
+        const view = classifyMachineFailure(error, { machineName: name, wakes: error.canWake });
+        if (view) return { what: t(view.messageKey, view.params ?? { name }), detail: error.code };
+        return { what: t("web.machines.lost", { name }), detail: error.code };
+      }
       case "machine_timeout":
         return { what: t("web.machines.timeout", { name }), detail: "machine_timeout" };
       case "machine_lost":
@@ -349,9 +366,9 @@ function createRouterCore(config: RouterConfig) {
       case "revoked":
         return { what: t("web.revoked"), detail: "revoked" };
       case "mcp_values_over_relay":
-        return { what: t("settings.tools.paste_over_relay"), detail: error.code };
+        return { what: t("web.tools.paste_over_relay"), detail: error.code };
       case "mcp_block_invalid":
-        return { what: t("settings.tools.paste_invalid"), detail: error.code };
+        return { what: t("web.tools.paste_invalid"), detail: error.code };
       case "workspace_not_linked":
         return { what: t("web.workspace_not_linked"), detail: "workspace_not_linked" };
       case "operation_failed": {

@@ -1,18 +1,22 @@
 import { FleetError, memberKey, type Fleet, type MachineInfo, type WakeResult } from "./fleet/index.ts";
 import { classifyTicketAdmissionFailure, type RelayAdmission, type TicketAdmissionReply } from "./relay-frames.ts";
 
-export type WakeAdmissionReply = { kind: "ok"; value: RelayAdmission } | TicketAdmissionReply;
+/** `admitted`: no hizo falta encender, una admisión del mismo contexto ya abre la sesión (`ticket-claims.ts`). */
+export type WakeAdmissionReply = { kind: "ok"; value: RelayAdmission } | { kind: "admitted" } | TicketAdmissionReply;
 
 /** Resuelve un `wake` en web preservando la distinción entre `not_remotely_startable`, bloqueo y transitorio. */
 export async function resolveWebWake(options: {
   permitted: boolean;
   wake: () => Promise<WakeAdmissionReply>;
   onRefresh: () => void;
+  /** Un `401`: quien lo pasa decide cuándo releer (enfriamiento por contexto, P0-1); sin él, `onRefresh`. */
+  onUnauthorized?: () => void;
   onUnstartable: () => void;
 }): Promise<WakeResult> {
   if (!options.permitted) return "not_startable";
   const answer = await options.wake();
-  if (answer.kind === "unauthorized") options.onRefresh();
+  if (answer.kind === "admitted") return true;
+  if (answer.kind === "unauthorized") (options.onUnauthorized ?? options.onRefresh)();
   if (answer.kind === "ok") {
     options.onRefresh();
     return { ok: true, admission: answer.value };
@@ -48,6 +52,8 @@ export type AutoWakeOptions = {
   activeTarget?: () => { context: string | null; workspace: string | null };
   onAwake?: (machine: MachineInfo) => void;
   onSettled?: () => void;
+  /** Un autoencendido del contexto activo: la ventana cierra los enlaces de las otras organizaciones y abre los suyos. */
+  onActive?: (context: string) => void;
   setTimer?: (run: () => void, ms: number) => Timer;
   clearTimer?: (handle: Timer) => void;
 };
@@ -92,6 +98,7 @@ export function createAutoWaker(options: AutoWakeOptions) {
   ) => {
     if (closed || !context) return;
     if (opts?.auto) {
+      options.onActive?.(context);
       if (activeScope !== context) {
         cancelAllTimers();
         activeScope = context;

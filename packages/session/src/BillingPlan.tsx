@@ -1,3 +1,4 @@
+import "../../ui/src/locales/settingsPhrases";
 import { createEffect, createResource, createSignal, For, onCleanup, onMount, Show, untrack } from "solid-js";
 import { t } from "../../ui/src/lib/i18n";
 import { Button } from "../../ui/src/Button";
@@ -306,7 +307,7 @@ export default function BillingPlan(props: { api: Api; role: () => string; conte
                 <div class="grid gap-6 lg:grid-cols-[minmax(0,360px)_minmax(0,1fr)] lg:items-start">
                   <PlanTier id={chosen().shown} label={chosen().label} price={chosen().price} facts={chosen().facts} featured={featured(chosen().id)} />
                   <BillingCard title={chosen().label ?? t(`web.billing_v2.plan_${chosen().id}`)}>
-                    <p class="m-0 text-body text-neutral-700">{displayMoney(chosen().price)} MXN / {t("web.billing_v2.month")}</p>
+                    <p class="m-0 text-body text-neutral-700">{displayMoney(chosen().price)} MXN / {t("web.billing_v2.month_plus_tax")}</p>
                     <Show when={chosen().types.length > 0}>
                       <PlanTypePicker plan={chosen().id} types={chosen().types} value={chosen().type} disabled={busy()} onPick={setVariant} />
                     </Show>

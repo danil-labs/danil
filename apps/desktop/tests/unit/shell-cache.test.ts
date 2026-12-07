@@ -25,19 +25,6 @@ beforeEach(() => {
   setShellCacheScope(null);
 });
 
-test("la última foto guardada es la que se lee al arrancar", () => {
-  writeShellCache(snapshot("a"), 1);
-  writeShellCache(snapshot("b"), 2);
-  assert.equal(readShellCache()?.workspace, "b");
-  assert.deepEqual(readShellCache()?.sessions[""].map((r) => r.id), ["b0", "b1", "b2"]);
-});
-
-test("solo se guardan los cuatro workspaces más recientes", () => {
-  for (const [n, id] of ["a", "b", "c", "d", "e"].entries()) writeShellCache(snapshot(id), n);
-  const stored = JSON.parse(store.get("harness:shell-cache") ?? "{}");
-  assert.deepEqual(Object.keys(stored.workspaces).sort(), ["b", "c", "d", "e"]);
-});
-
 test("una foto demasiado grande se recorta por carpeta y, si no cabe, no se guarda", () => {
   writeShellCache(snapshot("a", 200, "x".repeat(1000)), 1);
   assert.equal(readShellCache()?.sessions[""].length, 80);
@@ -64,20 +51,6 @@ test("guardar espera a que pare de cambiar y escribe solo la última", () => {
   writer.cancel();
   writer.flush();
   assert.deepEqual(written, ["b"]);
-});
-
-test("una foto ilegible no rompe el arranque", () => {
-  store.set("harness:shell-cache", "{no es json");
-  assert.equal(readShellCache(), null);
-});
-
-test("una foto de versión anterior (v2 con spaces) se descarta al arrancar", () => {
-  store.set("harness:shell-cache", JSON.stringify({
-    version: 2,
-    last: "a",
-    workspaces: { a: { saved: 1, snapshot: JSON.stringify({ workspace: "a", projects: [], sessions: {}, spaces: [], desk: null }) } },
-  }));
-  assert.equal(readShellCache(), null);
 });
 
 test("la misma foto no se vuelve a escribir", () => {

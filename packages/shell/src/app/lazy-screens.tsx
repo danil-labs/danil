@@ -1,7 +1,7 @@
 // Pantallas en lazy del shell: movidas tal cual del nivel de módulo de App.tsx (tarea 2.5).
-import { lazy } from "solid-js";
+import { type Component, createMemo, lazy } from "solid-js";
 import { capabilities } from "../../../host/src/platform";
-import { retryableLazy } from "../../../ui/src/LazyPart";
+import { LazyPart, retryableLazy } from "../../../ui/src/LazyPart";
 
 export const VisorDeArchivo = lazy(() => import("../../../features/code/src/screens/FileViewer"));
 export const DeleteTaskDialog = lazy(() => import("../../../features/projects/src/screens/DeleteTaskDialog"));
@@ -41,3 +41,36 @@ export const WelcomeTour = lazy(() => import("../../../features/onboarding/src/s
 export const FreePlansDialog = lazy(() => import("../../../features/onboarding/src/screens/FreePlansDialog"));
 // Un alta pagada que quedó a medias, al volver a `/` (F7).
 export const PlanWelcomeResume = lazy(() => import("../../../features/onboarding/src/screens/PlanWelcomeResume"));
+
+// Paneles que se abren a pedido. Con `retryableLazy`: un trozo de otro despliegue que no llega se
+// vuelve a pedir al remontar, y el aviso de versión (`noticeStaleChunk`) lo cuenta. Cada uno lleva su
+// `LazyPart` (espera propia y reintento en su sitio): quien lo pinta no cambia.
+function onDemand<P extends object>(load: () => Promise<{ default: Component<P> }>): Component<P> {
+  const Part = retryableLazy(load);
+  return (props: P) => (
+    <LazyPart>
+      <Part {...props} />
+    </LazyPart>
+  );
+}
+
+/**
+ * Verdadero desde la primera vez que `when` lo fue. Un panel que se monta cerrado (y guarda su
+ * estado al cerrarse) se pide al abrirlo por primera vez y luego sigue montado como antes.
+ */
+export function onceTrue(when: () => boolean): () => boolean {
+  let seen = false;
+  const latched = createMemo(() => (seen ||= when()));
+  return latched;
+}
+
+// El panel de artefactos trae los iconos de archivo (`material-icon-theme`): ~100–150 KB fuera del arranque.
+export const ArtifactDrawer = onDemand(() => import("../shell/ArtifactDrawer"));
+export const ViewerDrawer = onDemand(() => import("../shell/ViewerDrawer"));
+export const GlobalSearch = onDemand(() => import("../shell/GlobalSearch"));
+export const AnadirCarpeta = onDemand(() => import("../../../features/projects/src/screens/add-workdir-view"));
+export const SearchPanel = onDemand(() => import("../../../features/chat/src/components/SearchPanel"));
+export const UsagePanel = onDemand(() => import("../shell/UsagePanel"));
+export const SubtaskSidePanel = onDemand(() => import("./SubtaskSidePanel"));
+export const PantallaDeBloqueo = onDemand(() => import("../shell/LockScreen"));
+export const BaseBranchPicker = onDemand(() => import("../../../features/projects/src/screens/BaseBranchPicker"));

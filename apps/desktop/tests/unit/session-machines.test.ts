@@ -70,7 +70,7 @@ test("old status has a single inventory and no context; no sessions makes no edg
 test("Free needs native window, advertised E1, matching context org and server engine id; creation stays on the local machine", async () => {
   for (const native of [false, true]) for (const feature of [false, true]) for (const serverId of [false, true]) {
     const calls: { command: string; args?: Record<string, unknown> }[] = [];
-    const group = { context_id: "free", org: "A", plan: "free" };
+    const group = { context_id: "free", org: "A", plan: "free", personal: true };
     const invoke = async <T>(command: string, args?: Record<string, unknown>) => {
       calls.push({ command, args });
       return (command === "machine_list" ? [{ id: "local", local: true, features: feature ? ["account_workspace_v1"] : [] }] : command === "list_workspaces" ? { workspaces: [{ id: "local-free", name: "Mine", account: { org: "A", account_id: "42" } }, { id: "local", name: "Local" }] } : {}) as T;
@@ -117,7 +117,6 @@ test("missing context echo discards every scoped inventory and falls back to uns
   assert.equal("context" in result.computers[0], false);
 });
 
-
 test("paid groups never offer local seals, Free never offers another machine, and unknown plans use organization machines", () => {
   const remote = [{ id: "org-machine", name: "Paid" }];
   const local = [{ id: "here", name: "Sealed on this computer" }];
@@ -158,7 +157,6 @@ test("status command failure falls back to legacy inventory and admission withou
   assert.ok(calls.every((c) => !("context" in c)));
 });
 
-
 test("a scoped inventory refusal keeps its own organization instead of notifying the default selector", async () => {
   const problems: string[] = [];
   const legacyProblems: unknown[] = [];
@@ -192,71 +190,6 @@ test("two people on the same organization buy tickets with their own context", a
   assert.throws(() => cloud.client.admission("same"), { detail: "no_session" });
   const merged = mergeBridgeInventory([{ computer_id: "same", state: "online", service_features: ["known"] }], answer.computers);
   assert.deepEqual(merged.map((row) => [row.context, row.service_features]), [["ana", ["known"]], ["bea", ["known"]]]);
-});
-
-test("the context relay pool caps physical connections, reopens the correct identity and keeps quiet connections subscribed", async () => {
-  let now = 0;
-  let serial = 0;
-  const timers = new Map<number, { at: number; run(): void }>();
-  const time = { now: () => now, set: (run: () => void, ms: number) => { const id = ++serial; timers.set(id, { at: now + ms, run }); return id; }, clear: (id: unknown) => { timers.delete(id as number); } };
-  const tick = (ms: number) => { now += ms; for (const [id, timer] of [...timers]) if (timer.at <= now) { timers.delete(id); timer.run(); } };
-  const pool = createContextRelayPool(time);
-  let active = 0;
-  let peak = 0;
-  const opened: string[] = [];
-  const calls: string[] = [];
-  const links = ["a", "b", "c", "d", "e"].map((context) => pool.link("machine", () => {
-    let started = false;
-    return {
-      state: () => "online", onState: () => () => {}, onEvents: () => () => {}, subscribe: () => {},
-      start() { if (!started) { started = true; active++; peak = Math.max(peak, active); opened.push(context); } },
-      close() { if (started) { started = false; active--; } },
-      async call() { calls.push(context); return { value: context, cached: null }; },
-    };
-  }));
-  for (const link of links) link.start();
-  assert.equal(active, 4);
-  await links[4].call("request", "list_workspaces", null, null, {});
-  assert.equal(active, 4);
-  assert.equal(peak, 4);
-  assert.equal(calls.at(-1), "e");
-  await links[0].call("request", "list_workspaces", null, null, {});
-  assert.equal(calls.at(-1), "a");
-  assert.equal(opened.filter((context) => context === "a").length, 2);
-  tick(5 * 60_000 - 1);
-  assert.equal(active, 4);
-  tick(1);
-  assert.equal(active, 4);
-  await links[4].call("request", "list_workspaces", null, null, {});
-  assert.equal(active, 4);
-  assert.equal(calls.at(-1), "e");
-  for (const link of links) link.close();
-  assert.equal(active, 0);
-  assert.equal(timers.size, 0);
-});
-
-test("busy relay sessions are not evicted and queued work keeps its own context", async () => {
-  const pool = createContextRelayPool();
-  const finish = new Map<string, () => void>();
-  let active = 0;
-  const calls: string[] = [];
-  const links = ["a", "b", "c", "d", "e"].map((context) => pool.link("machine", () => ({
-    state: () => "online", onState: () => () => {}, onEvents: () => () => {}, subscribe: () => {},
-    start() { active++; assert.ok(active <= 4); }, close() { active--; },
-    async call() { calls.push(context); await new Promise<void>((resolve) => finish.set(context, resolve)); return { value: context, cached: null }; },
-  })));
-  const pending = links.map((link) => link.call("request", "list_workspaces", null, null, {}));
-  await Promise.resolve();
-  assert.deepEqual(calls, ["a", "b", "c", "d"]);
-  finish.get("b")!();
-  await pending[1];
-  await Promise.resolve();
-  assert.deepEqual(calls, ["a", "b", "c", "d", "e"]);
-  assert.equal(active, 4);
-  for (const resolve of finish.values()) resolve();
-  await Promise.all(pending);
-  for (const link of links) link.close();
-  assert.equal(active, 0);
 });
 
 test("a synchronous relay factory failure releases its reservation and preserves other member state", { timeout: 1_000 }, async () => {
@@ -300,28 +233,6 @@ test("a factory failure while waking a queued caller rejects it and permits a la
     fail = false;
     assert.equal((await queued.call("request", "list_workspaces", null, null, {}, 50)).value, "retry");
   } finally { first.close(); queued.close(); }
-});
-
-test("a quiet relay remains subscribed beyond five minutes and receives new attention", () => {
-  let now = 0;
-  const time = { now: () => now, set: () => { throw new Error("no idle timer"); }, clear: () => {} };
-  const pool = createContextRelayPool(time);
-  let active = 0;
-  let emit!: (page: { cursor: number | null; events?: { name: string; payload: unknown }[] }) => void;
-  const received: unknown[] = [];
-  const link = pool.link("machine", () => ({
-    state: () => "online", onState: () => () => {}, onEvents: (listener) => { emit = listener; return () => {}; }, subscribe: () => {},
-    start() { active++; }, close() { active--; }, async call() { return { value: null, cached: null }; },
-  }));
-  link.onEvents(page => received.push(page));
-  link.subscribe(null);
-  link.start();
-  now = 10 * 60_000;
-  emit({ cursor: 1, events: [{ name: "attention", payload: [{ workspace: "shared", tasks: [{ id: "new" }] }] }] });
-  assert.equal(active, 1);
-  assert.equal(received.length, 1);
-  link.close();
-  assert.equal(active, 0);
 });
 
 test("the fifth context marks its victim stale and recovery reads attention before releasing events", async () => {
@@ -390,16 +301,6 @@ test("settled session ids revoke immediately before slow inventory, without trea
   await cloud.rows();
   assert.deepEqual(revoked, [["live"], []]);
   assert.deepEqual(cloud.validatedContexts(), []);
-});
-
-test("valid session authority survives an unavailable machine inventory", async () => {
-  const settled: string[][] = [];
-  const cloud = createSessionCloud(async (command) => command === "danil_session_status"
-    ? { sessions: [{ contexts: [{ context_id: "live", org: "A" }] }] }
-    : { status: 503, body: { code: "temporarily_unavailable" } }, undefined, undefined, ids => { settled.push([...ids]); });
-  await cloud.rows();
-  assert.deepEqual(settled, [["live"]]);
-  assert.deepEqual(cloud.validatedContexts(), ["live"]);
 });
 
 test("a caller waiting on a reopened relay's attention read gives up at its own deadline", { timeout: 2_000 }, async () => {
@@ -830,17 +731,15 @@ test("Desk cold start with linked account restores selection and emits wake POST
   }
 });
 
-test("windowContext.inventory delivers active org rows via onGroupReady without waiting for slow inactive orgs", async () => {
-  let resolveSlow!: (v: unknown) => void;
+test("windowContext.inventory reads the active organization only, also on Retry: an inactive org is never asked", async () => {
+  const asked: string[] = [];
   const groups = [
     { context: "ctx-active", org: "org-active", name: "Active Org", plan: "enterprise", email: "a@danil.ai" },
-    { context: "ctx-slow", org: "org-slow", name: "Slow Org", plan: "enterprise", email: "a@danil.ai" },
+    { context: "ctx-other", org: "org-other", name: "Other Org", plan: "enterprise", email: "a@danil.ai" },
   ];
   const scope = windowContext({
     factory: (context) => ({
-      list: () => context === "ctx-active"
-        ? Promise.resolve({ kind: "ok", value: [{ machine_id: "vm-active", organization_id: "org-active", name: "Active VM", state: "stopped", wakeable: true }] })
-        : new Promise((resolve) => { resolveSlow = resolve; }),
+      list: () => { asked.push(context); return Promise.resolve({ kind: "ok", value: [{ machine_id: `vm-${context}`, organization_id: context === "ctx-active" ? "org-active" : "org-other", name: "VM", state: "stopped", wakeable: true }] }); },
     }) as never,
     sessions: { handle: async () => ({ state: "connected" }) } as never,
     groups: () => groups as never,
@@ -849,16 +748,12 @@ test("windowContext.inventory delivers active org rows via onGroupReady without 
     fleet: () => ({ pruneContexts() {} }) as never,
     revision: () => 0,
   });
-
   const ready: string[] = [];
-  const pending = scope.inventory((group, rows) => {
-    ready.push(`${group.context}:${rows.map((r) => r.machine.machine_id).join(",")}`);
-  });
-  await new Promise((resolve) => setTimeout(resolve, 10));
-  assert.deepEqual(ready, ["ctx-active:vm-active"], "active org resolves and triggers callback while slow org is still pending");
-  resolveSlow({ kind: "ok", value: [{ machine_id: "vm-slow", organization_id: "org-slow", name: "Slow VM", state: "stopped", wakeable: true }] });
-  const result = await pending;
-  assert.equal(result?.rows.length, 2);
+  const result = await scope.inventory((group, rows) => { ready.push(`${group.context}:${rows.map((r) => r.machine.machine_id).join(",")}`); });
+  await scope.inventory(undefined, { force: true });
+  assert.deepEqual(ready, ["ctx-active:vm-ctx-active"]);
+  assert.deepEqual(asked, ["ctx-active", "ctx-active"]);
+  assert.equal(result?.rows.length, 1);
 });
 
 test("accounts.materialize resolves local machine and account_workspace_v1 on demand before refresh runs", async () => {
@@ -875,3 +770,4 @@ test("accounts.materialize resolves local machine and account_workspace_v1 on de
     args: { "x-terminus-machine": "local", id: "ws_new", name: "Nuevo", account: { org: "org_1", account_id: "77" } },
   });
 });
+

@@ -1,3 +1,5 @@
+import "../../../../ui/src/locales/danilPhrases";
+import "../../../../ui/src/locales/settingsPhrases";
 import { routerAvailable } from "../../../../ui/src/lib/tasks/index.ts";
 import { createSignal, lazy, onCleanup, Show } from "solid-js";
 import { t } from "../../../../ui/src/lib/i18n";

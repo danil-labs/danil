@@ -1,7 +1,7 @@
 import { createSignal } from "solid-js";
 import { findLocalMachine, type MachineListEntry } from "../../../host/src/machine.ts";
 import { escribirPref, leerPref } from "../../../session/src/prefs.ts";
-import { adoptionTarget, adoptionTargetOf, adoptLocals, prefsAdoptionMemory, type AdoptionClaimed, type AdoptionFailure } from "./account-adoption.ts";
+import { adoptionTarget, adoptionTargetOf, isPersonalGroup, adoptLocals, prefsAdoptionMemory, type AdoptionClaimed, type AdoptionFailure } from "./account-adoption.ts";
 import { applyMoves, movesFor, prefsPendingUnions, retryUnions } from "./account-transfers.ts";
 import { engineOwnsAdoption } from "./engine-adoption.ts";
 import { engineFeatures } from "./engine-features.ts";
@@ -22,7 +22,7 @@ export type AdoptionReport = {
   unavailable: boolean;
   cause: string | null;
 };
-type Group = { context_id: string; org: string; org_name?: string | null; plan: string | null; email?: string | null };
+type Group = { context_id: string; org: string; org_name?: string | null; plan: string | null; email?: string | null; personal?: boolean; org_type?: string | null };
 type Invoke = <T>(command: string, args?: Record<string, unknown>) => Promise<T>;
 type Send = (context: string, method: string, path: string, body?: unknown, key?: string) => Promise<{ status: number; body?: unknown; empty_reason?: unknown }>;
 
@@ -167,7 +167,7 @@ export function createAccountWorkspaces(rpc: Invoke, native: boolean, changed: (
         // La unión del Free router va aparte del traslado: si falló, el repaso la vuelve a pedir.
         if (transfer || adoption) await retryUnions(rpc, header(), pending, personOf);
         const next = new Map<string, FreeWorkspace>();
-        if (extension) for (const group of groups.filter((g) => g.plan === "free")) {
+        if (extension) for (const group of groups.filter(isPersonalGroup)) {
           let cursor: string | null = null;
           const seen = new Set<string>();
           do {

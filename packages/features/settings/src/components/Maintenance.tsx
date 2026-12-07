@@ -1,3 +1,4 @@
+import "../../../../ui/src/locales/settingsPhrases";
 import { getVersion } from "../../../../host/src/native.ts";
 import { check, type Update } from "@tauri-apps/plugin-updater";
 import RefreshCw from "lucide-solid/icons/refresh-cw";

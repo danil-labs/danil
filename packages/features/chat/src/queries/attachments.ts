@@ -1,19 +1,21 @@
 
 import { lista } from "../../../../ui/src/lib/format";
-import { aplicarLenguaDeWorkspace, t } from "../../../../ui/src/lib/i18n";
+import { afterIdle } from "../../../../ui/src/lib/idle";
+import { t } from "../../../../ui/src/lib/i18n";
 import { type Source } from "../../../../ui/src/lib/model";
 import { type Frase } from "../../../../ui/src/lib/prose.ts";
 import { NotMovable, attachmentsOn } from "./remoteAttachments";
 import { shellCacheMatches } from "../../../../session/src/shellCache";
 import { type ShellSnapshot } from "../../../../session/src/shellCache.ts";
+import { displayWorkspaceContext } from "../../../../session/src/workspace-context.ts";
 import { resolveRestorableLastTask } from "../../../../session/src/lastTask.ts";
-import { aplicarTemaDeTerminal } from "../model/terminal-themes";
-import { displayWorkspaceSnapshot, callEngine, requestedWorkspaceSnapshot } from "../../../../engine-client/src/client.ts";
+import { displayWorkspaceSnapshot, callEngine, requestedWorkspaceSnapshot, workspaceSnapshotContext } from "../../../../engine-client/src/client.ts";
 import { capabilities, isNoMachines } from "../../../../host/src/platform";
 import { prosaDe } from "../../../../ui/src/Failure";
 import { batch, createSignal, type Accessor, type Setter } from "solid-js";
 import { createWorkspaceLoading } from "./workspace-loading.ts";
 import { createLargeAttachments } from "./largeAttachments.ts";
+import { createSameWorkspace } from "./same-workspace.ts";
 import type { ComposerPort, ContextSourcePort, DraftsPort, MachinesPort, ProjectsPort, ScopedReadErrorSetter, SessionRow, Startup, WorkspaceContextPort, createThreadsStore } from "./types.ts";
 import type { ActiveViewStore } from "../../../../ui/src/lib/activeView.ts";
 import type { sessionRefresh } from "../../../../session/src/sessionRefresh.ts";
@@ -230,23 +232,33 @@ export function createAttachments(deps: AttachmentsDeps) {
   const workspaceLoading = createWorkspaceLoading(() => workspaceContext.generation());
   const loadingWorkspace = workspaceLoading.loadingWorkspace;
   const [catalogReady, setCatalogReady] = createSignal(false);
+  const mismo = createSameWorkspace({ composer, grupos, recargarMaterial, refetchMachines, refreshSessions, workspaceContext, reconcileActiveTurns: () => reconcileActiveTurns() });
   async function aplicar(a: Startup) {
     if (!requestedWorkspaceSnapshot(a)) return;
-    guardarCache.flush();
     const activo = a.workspaces.find((w: { id: string }) => w.id === a.active);
+    // El mismo workspace (`classifyApply`: refresh/none) se relee sin mudar (`same-workspace.ts`).
+    const startup = { ...a, context: workspaceSnapshotContext(a) };
+    // Desk: la organización que llega al workspace abierto lo relee; la última tarea se guardó bajo ella.
+    const llegaContexto = Boolean(capabilities().nativeWindow && startup.context && !displayWorkspaceContext());
+    const kind = workspaceContext.classify(startup, { contextArrives: capabilities().nativeWindow });
+    if (kind !== "switch") {
+      const generation = workspaceContext.generation();
+      const relectura = mismo.reaplicar(a, startup, kind);
+      return llegaContexto ? relectura.then(() => { if (generation === workspaceContext.generation()) restaurarUltima(a.active); }) : relectura;
+    }
+    guardarCache.flush();
     // El alta se ofrece una vez. Con una sesión válida puede terminar sin
     // seleccionar un workspace, y el siguiente repaso deja abierto el riel.
     if (a.active === null && capabilities().localSetup && !altaMostrada) {
       altaMostrada = true;
       setAlta(true);
     }
-    const transition = workspaceContext.beginTransition(a);
+    const transition = workspaceContext.beginTransition(startup);
   // La lengua es del workspace, y cambia al cambiar de cliente: eso es lo que
   // se pidió, no un efecto secundario. `null` hereda la de la máquina.
-    aplicarLenguaDeWorkspace(activo?.lengua ?? null);
   // El tema de terminal sigue al workspace por lo mismo: es cómo se distingue
   // en qué cliente se está sin leer el nombre.
-    aplicarTemaDeTerminal(activo?.terminal_theme ?? null);
+    mismo.mudanza(activo);
     threads.saveWorkspace(transition.previous);
     const generation = workspaceContext.generation();
     let desdeCache = false;
@@ -312,26 +324,31 @@ export function createAttachments(deps: AttachmentsDeps) {
         // Con las carpetas de la caché, sus tareas se leen a la vez que la lista de carpetas.
         const primeras = desdeCache ? refreshSessions(grupos()) : null;
         try {
-          // A la vez, no una detrás de otra: no dependen entre sí, y
-          // encadenadas sumaban sus latencias en el arranque. `list_sources`
-          // esperaba a que volviera `list_projects` para preguntar algo que
-          // no usa su respuesta.
+          // Las carpetas primero; las fuentes (el material para adjuntar) no las pinta el arranque: salen en
+          // reposo (7b.5) y no retienen ni la lista de carpetas ni la lectura de tareas.
           // Las fuentes que no llegan (su máquina apagada, sin copia) dejan las de antes y no tumban las carpetas.
-          const [, fuentes] = await Promise.all([
-            projectCatalog.refresh().then((rows) => {
-              if (generation === workspaceContext.generation()) setCatalogReady(true);
-              return rows;
-            }),
-            callEngine<Source[]>("list_sources").catch(() => null),
-          ]);
-          if (generation !== workspaceContext.generation()) return;
-
-          if (workspaceContext.currentMaterial(transition)) {
+          void afterIdle().then(() => {
+            if (generation !== workspaceContext.generation()) return null;
+            return callEngine<Source[]>("list_sources").catch(() => null);
+          }).then((fuentes) => {
+            if (generation !== workspaceContext.generation() || !workspaceContext.currentMaterial(transition)) return;
             if (fuentes) {
               setSources(fuentes);
               confirmContext(transition, activo?.context_root ?? null, fuentes);
             } else if (!isNoMachines()) setMaterialError(t("projects.context.unavailable"));
-          }
+          }).catch((e) => {
+            // La raíz de contexto que no aparece entre las fuentes: lo mismo que cuando las fuentes salían con las carpetas.
+            if (generation !== workspaceContext.generation() || !workspaceContext.currentMaterial(transition)) return;
+            if (!asleep(e) && !isNoMachines()) {
+              setSources([]);
+              setMaterialError(prosaDe(e));
+            }
+          });
+          await projectCatalog.refresh().then((rows) => {
+            if (generation === workspaceContext.generation()) setCatalogReady(true);
+            return rows;
+          });
+          if (generation !== workspaceContext.generation()) return;
         } catch (e) {
           if (generation !== workspaceContext.generation() || !workspaceContext.currentMaterial(transition)) return;
           // Una máquina dormida no es un fallo, pero el arranque sigue: sin salir
@@ -356,24 +373,21 @@ export function createAttachments(deps: AttachmentsDeps) {
         if (generation !== workspaceContext.generation()) return;
       }
       workspaceLoading.finish(generation);
-      // Reopen the last active task of this workspace when it still exists;
-      // missing or archived tasks clear the stale entry and stay on the draft.
-      if (!isNoMachines() && "" in sesiones()) {
-        const currentView = activeView.view();
-        const untouchedDraft =
-          currentView.kind === "draft"
-          && !activeView.provisionalId()
-          && !activeView.talkingTo()
-          && sessionId() === null;
-        if (untouchedDraft) {
-          const restorable = resolveRestorableLastTask(a.active, sesiones());
-          if (restorable) void abrirSesion(restorable.project, restorable.id);
-        }
-      }
+      restaurarUltima(a.active);
       if (!isNoMachines()) await reconcileActiveTurns();
     } finally {
       workspaceLoading.finish(generation);
     }
+  }
+  // Reopen the last active task of this workspace when it still exists;
+  // missing or archived tasks clear the stale entry and stay on the draft.
+  function restaurarUltima(active: string | null) {
+    if (isNoMachines() || !("" in sesiones())) return;
+    const currentView = activeView.view();
+    const untouchedDraft = currentView.kind === "draft" && !activeView.provisionalId() && !activeView.talkingTo() && sessionId() === null;
+    if (!untouchedDraft) return;
+    const restorable = resolveRestorableLastTask(active, sesiones());
+    if (restorable) void abrirSesion(restorable.project, restorable.id);
   }
   return { aplicar, attachmentsFor, catalogReady, grandesEn, loadingWorkspace, pegarImagen, recargarMaterial, refreshFolder, retryStartupRead, subirGrande };
 }

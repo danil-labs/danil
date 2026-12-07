@@ -1,16 +1,19 @@
+import CircleAlert from "lucide-solid/icons/circle-alert";
 import type { MaquinasDeAjustes } from "../model/machines-port";
 import { For, Match, Show, Suspense, Switch, createSignal, onCleanup, onMount, type JSX } from "solid-js";
-import { capabilities, isNoMachines } from "../../../../host/src/platform.ts";
+import { isNoMachines } from "../../../../host/src/platform.ts";
 import { FailureNote } from "../../../../ui/src/Failure";
 import { Skeleton } from "../../../../ui/src/Skeleton";
 import { MarcaGitHost } from "../../../../ui/src/icons";
 import { t } from "../../../../ui/src/lib/i18n";
+import { prosa } from "../../../../ui/src/lib/prose";
 import { Badge } from "../../../../ui/src/Badge";
 import { Button } from "../../../../ui/src/Button";
-import { Toggle } from "../../../../ui/src/Toggle";
 import { SettingsBlock, SettingsPanel, SettingsRow, SettingsSection } from "../../../../ui/src/SettingsLayout";
 import { ExternalLink } from "../../../../ui/src/ExternalLink";
 import { createProveedores } from "./ProvidersState";
+import { GitCallout } from "./GithubAccountParts";
+import { GithubStateBadge } from "./GithubStateBadge";
 import { createAccionesDeProveedores } from "./ProvidersActions";
 import { createFilaDeProveedor } from "./ProvidersRow";
 import { createConexionDeProveedor } from "./ProvidersConnected";
@@ -53,7 +56,7 @@ export default function Providers(props: ProvidersProps) {
 
 function WorkspaceProviders(props: ProvidersProps) {
   const proveedores = createProveedores(() => props.workspace);
-  const { cargando, fallo, githubAccount, conectarEnNavegador, hostUsable, hostGithub, savingHost, changeHostGithub, hostFailure, scopeId, setGithubAccount, githubLocal, cancelarNavegador, montajes, actualizarAcceso, cliFailure, cli, loadingCli, installingCli, installCli } = proveedores;
+  const { cargando, fallo, githubAccount, conectarEnNavegador, scopeId, setGithubAccount, githubLocal, cancelarNavegador, montajes, actualizarAcceso, cliFailure, installingCli, installCli } = proveedores;
   const accionesDeProveedores = createAccionesDeProveedores(props, proveedores);
   const { visibles } = accionesDeProveedores;
   onMount(() => void reloadCredentials(false));
@@ -69,6 +72,7 @@ function WorkspaceProviders(props: ProvidersProps) {
               const { Formulario, Areas } = createFormularioDeProveedor(p, proveedores, accionesDeProveedores, fila);
               return (
                 <SettingsSection
+                  description={p.id === "github" ? t("providers.github.section_desc") : undefined}
                   title={
                     <span class="inline-flex items-center gap-2">
                       <MarcaGitHost id={p.id} size={16} />
@@ -81,15 +85,9 @@ function WorkspaceProviders(props: ProvidersProps) {
                         <Badge>{t("settings.providers.state.off")}</Badge>
                       }
                     >
-                      {/* GitHub (Control de código): sin insignias. Sin conexión, solo «Conectar». */}
-                      <Match when={p.id === "github" && githubAccount().mode === "account"}>
-                        <Show when={!githubAccount().connected ? githubAccount().connect : null}>
-                          {(connect) => (
-                            <Button variant="secondary" size="sm" type="button" onClick={() => connect()()}>
-                              {t("providers.github.connect")}
-                            </Button>
-                          )}
-                        </Show>
+                      {/* GitHub con la cuenta: la cabecera dice el estado; la acción va en el cuerpo. */}
+                      <Match when={p.id === "github" && (githubAccount().mode === "account" || githubAccount().license)}>
+                        <GithubStateBadge state={githubAccount()} />
                       </Match>
                       <Match when={p.id === "github" && githubAccount().mode === "local"}>
                         <Show when={!p.connected && p.browser_login && !esperaAqui()}>
@@ -115,20 +113,6 @@ function WorkspaceProviders(props: ProvidersProps) {
                     </Switch>
                   }
                 >
-                  <Show when={p.id === "github" && capabilities().nativeWindow && (hostUsable() || hostGithub())}>
-                    <SettingsRow
-                      label={t("providers.github.host_mode.title")}
-                      description={hostGithub() && !hostUsable() ? t("providers.github.host_mode.ignored") : undefined}
-                    >
-                      <Toggle
-                        checked={hostGithub()}
-                        label={t("providers.github.host_mode.title")}
-                        disabled={savingHost()}
-                        onChange={(on) => void changeHostGithub(on)}
-                      />
-                    </SettingsRow>
-                    <Show when={hostFailure()}>{(f) => <FailureNote f={f()} />}</Show>
-                  </Show>
                   <Show when={p.id === "github" ? scopeId() : null}>
                     {(id) => (
                       <Suspense fallback={null}>
@@ -234,34 +218,22 @@ function WorkspaceProviders(props: ProvidersProps) {
                   </Show>
 
                   <Areas />
-                  <Show when={p.id === "github" && !isNoMachines()}>
-                    <SettingsBlock>
-                      <details>
-                        <summary class="cursor-pointer rounded-sm text-sm text-neutral-500 outline-none focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary">
-                          {t("providers.github.agent_tools")}
-                          <Show when={cliFailure() || (cli()?.available && !cli()?.managed_supported)}>
-                            {" "}
-                            <Badge tone="warning">{t("providers.github.cli.attention")}</Badge>
-                          </Show>
-                        </summary>
-                        <SettingsRow label={t("providers.github.cli.title")}>
-                          <Show when={cli()} fallback={
-                            <Show when={loadingCli()} fallback={
-                              <Show when={!cliFailure()}><span class="text-xs text-neutral-500">{t("providers.github.cli.unavailable")}</span></Show>
-                            }><Skeleton filas={1} class="h-6" /></Show>
-                          }>{(info) => <>
-                            <span class="text-xs text-neutral-500">{info().version ?? t("providers.github.cli.absent")}</span>
-                            <Show when={!info().managed_supported && info().installable}>
-                              <Button variant="secondary" size="compact" disabled={installingCli()} onClick={() => void installCli()}>
-                                {installingCli() ? t("providers.github.cli.installing") : t("providers.github.cli.install")}
-                              </Button>
-                            </Show>
-                            <Show when={info().managed_supported}><Badge>{t("providers.github.cli.ready")}</Badge></Show>
-                          </>}</Show>
-                        </SettingsRow>
-                      </details>
-                      <Show when={cliFailure()}>{(f) => <FailureNote f={f()} />}</Show>
-                    </SettingsBlock>
+                  {/* GitHub CLI se instala solo (motor y esta vista); aquí solo aparece si no se pudo. */}
+                  <Show when={p.id === "github" && !isNoMachines() ? cliFailure() : null}>
+                    {(f) => (
+                      <GitCallout
+                        tone="error"
+                        role="alert"
+                        icon={<CircleAlert size={18} aria-hidden />}
+                        title={t("providers.github.cli.failed_title")}
+                        description={<><span class="block">{prosa(f().what)}</span><span class="block">{t("providers.github.cli.failed_desc")}</span></>}
+                        action={
+                          <Button variant="secondary" size="sm" disabled={installingCli()} onClick={() => void installCli()}>
+                            {installingCli() ? t("providers.github.cli.installing") : t("providers.github.cli.retry")}
+                          </Button>
+                        }
+                      />
+                    )}
                   </Show>
                 </SettingsSection>
               );

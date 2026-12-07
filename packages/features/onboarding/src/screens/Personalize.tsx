@@ -1,3 +1,4 @@
+import "../../../../ui/src/locales/onboardingPhrases";
 import { createSignal, onMount, Show } from "solid-js";
 import { t } from "../../../../ui/src/lib/i18n";
 import { renombrarWorkspace } from "../queries";

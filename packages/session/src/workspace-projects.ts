@@ -1,4 +1,7 @@
 import type { EdgeTransport } from "../../platform-client/src/edge.ts";
+import { newIdempotencyKey } from "../../platform-client/src/idempotency.ts";
+import { createDanilQueryClient, fetchKept, invalidateAfterWrite, type QueryClient, queryKeys, STALE_MS } from "../../platform-client/src/queries.ts";
+import { type WorkspaceDirectory, webWorkspaceDirectory } from "./workspace-directory.ts";
 import { workspacesPagePath } from "../../platform-client/src/workspaces.ts";
 import {
   normalizeTaskRef,
@@ -7,7 +10,7 @@ import {
   workspaceProjectCreatePayload,
   workspaceProjectUpdatePayload,
   type WorkspaceProjectsSource,
-} from "../../platform-client/src/workspace-projects.ts";
+} from "../../platform-client/src/workspace-projects-model.ts";
 
 type RawWorkspaceRow = {
   id?: unknown;
@@ -27,11 +30,12 @@ function parseCatalogRows(items: unknown): Map<string, string> {
   return map;
 }
 
-function relativeV1Path(path: string): string {
-  return path.startsWith("/v1/") ? path.slice(4) : path.replace(/^\/+/, "");
-}
 
 export type WebEdgeWorkspaceProjectsOptions = {
+  /** El directorio compartido de la ventana (una lectura por persona); sin él, uno propio por contexto. */
+  directory?: WorkspaceDirectory;
+  /** La caché de la app: la lista de proyectos de un workspace vale `STALE_MS.projects` o hasta una escritura. */
+  queries?: QueryClient;
   accountOf?: (context: string, workspace: string) => string | null;
   waitCatalog?: () => Promise<unknown>;
 };
@@ -41,35 +45,14 @@ export function webEdgeWorkspaceProjects(
   resolveContext: () => string | null,
   options?: WebEdgeWorkspaceProjectsOptions,
 ): WorkspaceProjectsSource {
-  const catalogs = new Map<string, Promise<Map<string, string> | null>>();
-
-  function listContext(context: string): Promise<Map<string, string> | null> {
-    let pending = catalogs.get(context);
-    if (!pending) {
-      pending = (async () => {
-        const merged = new Map<string, string>();
-        const seen = new Set<string>();
-        let cursor: string | null = null;
-        do {
-          const response = await transport.call(relativeV1Path(workspacesPagePath(cursor)), {
-            headers: { "X-Danil-Session": context },
-          });
-          const body = (await response.json().catch(() => null)) as { items?: unknown; next_cursor?: unknown } | null;
-          if (!Array.isArray(body?.items)) return null;
-          for (const [k, v] of parseCatalogRows(body.items)) merged.set(k, v);
-          cursor = typeof body.next_cursor === "string" && body.next_cursor ? body.next_cursor : null;
-          if (cursor && seen.has(cursor)) break;
-          if (cursor) seen.add(cursor);
-        } while (cursor);
-        return merged;
-      })().catch(() => {
-        catalogs.delete(context);
-        return null;
-      });
-      catalogs.set(context, pending);
-    }
-    return pending;
-  }
+  const queries = options?.queries ?? createDanilQueryClient();
+  const directory = options?.directory ?? webWorkspaceDirectory(transport, queries, { personOf: () => null, activeContext: () => null });
+  /** Una escritura de proyectos deja de valer la lista leída (la siguiente lectura va a la red). */
+  const mutation: EdgeTransport["mutation"] = (path, init) => transport.mutation(path, init).finally(() => invalidateAfterWrite(queries, path));
+  const listContext = async (context: string) => {
+    const items = await directory.read(context);
+    return items ? parseCatalogRows(items) : null;
+  };
 
   async function resolveAccountId(workspace: string, context?: string): Promise<{ ctx: string; accountId: string } | null> {
     const ctx = context ?? resolveContext();
@@ -91,25 +74,32 @@ export function webEdgeWorkspaceProjects(
     async read(workspace, context) {
       const target = await resolveAccountId(workspace, context);
       if (!target) return null;
-      try {
-        const response = await transport.call(`workspaces/${target.accountId}/projects`, {
-          headers: { "X-Danil-Session": target.ctx },
-        });
-        const body = await response.json().catch(() => null);
-        return parseWorkspaceProjectsSnapshot(body);
-      } catch {
-        return null;
-      }
+      return fetchKept(queries, {
+        queryKey: queryKeys.projects(target.ctx, target.accountId),
+        staleTime: STALE_MS.projects,
+        keep: (snapshot) => snapshot !== null,
+        queryFn: async () => {
+          try {
+            const response = await transport.call(`workspaces/${target.accountId}/projects`, {
+              headers: { "X-Danil-Session": target.ctx },
+            });
+            return parseWorkspaceProjectsSnapshot(await response.json().catch(() => null));
+          } catch {
+            return null;
+          }
+        },
+      });
     },
     async create(workspace, input, context) {
       const target = await resolveAccountId(workspace, context);
       if (!target) return null;
       try {
-        const response = await transport.mutation(`workspaces/${target.accountId}/projects`, {
+        const response = await mutation(`workspaces/${target.accountId}/projects`, {
           method: "POST",
           headers: {
             "X-Danil-Session": target.ctx,
             "Content-Type": "application/json",
+            "Idempotency-Key": newIdempotencyKey(),
           },
           body: JSON.stringify(workspaceProjectCreatePayload(input)),
         });
@@ -123,13 +113,14 @@ export function webEdgeWorkspaceProjects(
       const target = await resolveAccountId(workspace, context);
       if (!target || !projectId.trim()) return null;
       try {
-        const response = await transport.mutation(
+        const response = await mutation(
           `workspaces/${target.accountId}/projects/${encodeURIComponent(projectId.trim())}`,
           {
             method: "PATCH",
             headers: {
               "X-Danil-Session": target.ctx,
               "Content-Type": "application/json",
+              "Idempotency-Key": newIdempotencyKey(),
             },
             body: JSON.stringify(workspaceProjectUpdatePayload(patch)),
           },
@@ -144,11 +135,14 @@ export function webEdgeWorkspaceProjects(
       const target = await resolveAccountId(workspace, context);
       if (!target || !projectId.trim()) return false;
       try {
-        await transport.mutation(
+        await mutation(
           `workspaces/${target.accountId}/projects/${encodeURIComponent(projectId.trim())}`,
           {
             method: "DELETE",
-            headers: { "X-Danil-Session": target.ctx },
+            headers: {
+              "X-Danil-Session": target.ctx,
+              "Idempotency-Key": newIdempotencyKey(),
+            },
           },
         );
         return true;
@@ -161,11 +155,12 @@ export function webEdgeWorkspaceProjects(
       const ref = normalizeTaskRef(taskRef);
       if (!target || !ref) return false;
       try {
-        await transport.mutation(`workspaces/${target.accountId}/projects/tasks/${encodeURIComponent(ref)}`, {
+        await mutation(`workspaces/${target.accountId}/projects/tasks/${encodeURIComponent(ref)}`, {
           method: "PUT",
           headers: {
             "X-Danil-Session": target.ctx,
             "Content-Type": "application/json",
+            "Idempotency-Key": newIdempotencyKey(),
           },
           body: JSON.stringify({ project_id: projectId }),
         });
@@ -175,8 +170,7 @@ export function webEdgeWorkspaceProjects(
       }
     },
     forget(context) {
-      if (context) catalogs.delete(context);
-      else catalogs.clear();
+      directory.forget(context ?? undefined);
     },
   };
 }

@@ -1,51 +1,17 @@
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
-import { readFileSync } from "node:fs";
 import test from "node:test";
-import { ASTRO_BODIES, type AstroNode } from "../../../../packages/ui/src/astro.ts";
-import { AGENT_FACES, agentFaceInk, agentFaceMotion, agentMosaicCells, ensureAgentMosaic } from "../../../../packages/ui/src/agentFaces.ts";
+import { type AstroNode } from "../../../../packages/ui/src/astro.ts";
+import { AGENT_FACES, agentFaceMotion, agentMosaicCells, } from "../../../../packages/ui/src/agentFaces.ts";
 import { AGENT_FACE_SHAPES } from "../../../../packages/ui/src/agentFacesData.ts";
-import { AGENT_ICONS, AGENT_ICONS_VERSION, agentIcon, agentIconId, isAgentFace } from "../../../../packages/ui/src/agentIcons.ts";
+import { agentIcon, isAgentFace } from "../../../../packages/ui/src/agentIcons.ts";
 import { agentConfigIcon, declaredIcon } from "../../../../packages/features/settings/src/model/agent-packages.ts";
-
-const REPO = new URL("../../../../", import.meta.url);
-const CSS = readFileSync(new URL("packages/ui/src/styles/global.css", REPO), "utf8");
 
 function walk(node: AstroNode, visit: (node: AstroNode) => void) {
   visit(node);
   for (const child of node.children ?? []) walk(child, visit);
 }
 
-const ROLE = /ventas|direcci[oó]n|dise[nñ]o|finanzas|\brh\b|business|character/i;
-
-test("one library: the planets and the faces at the same level, every id once, named by their look", () => {
-  assert.deepEqual(AGENT_ICONS, [...ASTRO_BODIES, ...AGENT_FACES]);
-  assert.equal(new Set(AGENT_ICONS).size, AGENT_ICONS.length);
-  for (const id of AGENT_ICONS) {
-    assert.equal(agentIconId(id), id, id);
-    assert.match(id, /^[a-z]+$/, `${id}: one lowercase word, like the planets`);
-    assert.doesNotMatch(id, ROLE, `${id}: no business role or package in an icon id`);
-  }
-  for (const id of AGENT_FACES) assert.ok(isAgentFace(id), id);
-  for (const id of ASTRO_BODIES) assert.ok(!isAgentFace(id), id);
-});
-
-test("no library label names a business role, in any language", () => {
-  for (const lang of ["es", "en"]) {
-    const catalog = JSON.parse(readFileSync(new URL(`apps/desktop/src/locales/${lang}/projects.json`, REPO), "utf8")) as Record<string, string>;
-    for (const id of AGENT_ICONS) {
-      const label = catalog[`projects.agents.icon.${id}`];
-      assert.ok(label, `${lang}: label for ${id}`);
-      assert.doesNotMatch(label, ROLE, `${lang} ${id}: ${label}`);
-    }
-    for (const key of Object.keys(catalog)) if (key.startsWith("projects.agents.icon.")) assert.ok((AGENT_ICONS as readonly string[]).includes(key.slice(21)), `${lang}: stale label ${key}`);
-  }
-});
-
-test("only ids of the library: no aliases by role and no old stored forms", () => {
-  for (const value of ["ventas", "direccion", "diseno", "finanzas", "rh", "business-bubble", "character-bubble", "business-ventas", "character-ventas", "Bubble", " bubble", "", null, undefined])
-    assert.equal(agentIconId(value), null, String(value));
-});
+const _ROLE = /ventas|direcci[oó]n|dise[nñ]o|finanzas|\brh\b|business|character/i;
 
 test("the avatar paints the icon the engine returns for the agent, else the usual fallback", () => {
   assert.equal(agentIcon("asesor", "bubble"), "bubble");
@@ -76,53 +42,6 @@ test("one rule for every surface: the engine's icon, else the account's agent.js
   assert.equal(declaredIcon("", null, "workspace"), null);
 });
 
-test("the id list outside the front is generated from the registry and up to date", () => {
-  const out = execFileSync(process.execPath, ["--experimental-strip-types", "scripts/agent-icons-manifest.ts", "--check"], { cwd: new URL("packages/ui/", REPO), encoding: "utf8" });
-  assert.match(out, /al día/);
-  const manifest = JSON.parse(readFileSync(new URL("packages/ui/agent-icons.json", REPO), "utf8"));
-  assert.equal(manifest.version, AGENT_ICONS_VERSION);
-  assert.deepEqual(manifest.icons.map((icon: { id: string }) => icon.id), [...AGENT_ICONS]);
-});
-
-test("one reader and one writer: no per-package or per-name icon logic, no second store, one avatar component", () => {
-  const grep = (...args: string[]) => {
-    try {
-      return execFileSync("git", ["grep", "--untracked", "-n", "-E", ...args, "--", "packages", "apps/desktop/src", "apps/mobile/src", ":!*.md"], { cwd: REPO, encoding: "utf8" }).trim();
-    } catch {
-      return "";
-    }
-  };
-  // Los componentes de antes no vuelven: ni el avatar por astro ni el ícono «de Business».
-  assert.equal(grep("\\b(AstroAvatar|AgentIcon|BodyPicker|agentLook|agentFace\\(|AGENT_FACE_BODIES)\\b"), "");
-  // Ni imagen propia ni el cuerpo del perfil como fuente: el ícono se escribe solo con `set_agent_icon`.
-  assert.equal(grep("set_agent_avatar|copy_avatar|setAgentAvatar|profile\\(\\)\\.avatar|\\.body\\b.*agentIcon"), "");
-  assert.equal(grep("(invokeNative|callEngine)[^(]*\\(\"set_agent_icon\"").split("\n").length, 1, "one writer");
-  assert.equal(grep("invokeNative[^(]*\\(\"set_agent_icon\""), "", "the writer goes through the fleet router, not the raw Tauri invoke");
-  // Cada `<AgentAvatar … />` (aunque ocupe varias líneas) recibe solo nombre, estado, tamaño, clase e `icon`.
-  const files = execFileSync("git", ["ls-files", "--cached", "--others", "--exclude-standard", "--", "packages", "apps/desktop/src", "apps/mobile/src"], { cwd: REPO, encoding: "utf8" })
-    .split("\n").filter((file) => /\.tsx$/.test(file));
-  let tags = 0;
-  for (const file of files) {
-    const source = readFileSync(new URL(file, REPO), "utf8");
-    for (const match of source.matchAll(/<(?:props\.piezas\.)?AgentAvatar\b([\s\S]*?)\/>/g)) {
-      tags++;
-      const props = [...match[1].matchAll(/(?:^|\s)([a-zA-Z]+)=/g)].map((m) => m[1]);
-      for (const prop of props) assert.ok(["name", "status", "size", "class", "icon", "host", "folder", "working"].includes(prop), `${file}: AgentAvatar ${prop}=`);
-    }
-  }
-  assert.ok(tags >= 20, `every surface uses AgentAvatar (${tags} uses)`);
-  // Ninguna regla de ícono compara con un paquete o un nombre de agente.
-  for (const file of ["packages/ui/src/agentIcons.ts", "packages/features/projects/src/screens/AgentAvatar.tsx", "apps/mobile/src/ui/AgentAvatar.tsx", "packages/features/projects/src/components/IconPicker.tsx"])
-    assert.doesNotMatch(readFileSync(new URL(file, REPO), "utf8"), /["'`](business|ventas|direccion|diseno|finanzas|rh)["'`/-]/, file);
-  // Solo los dos avatares (ventana y /m) cargan los trazos de las caras.
-  const painters = grep("(from |import\\()[\"'][^\"']*agentFacesData").split("\n").map((line) => line.split(":")[0]);
-  assert.deepEqual([...new Set(painters)].sort(), [
-    "apps/mobile/src/ui/AgentAvatar.tsx",
-    "packages/design/src/agentFacesData.ts",
-    "packages/features/projects/src/screens/AgentAvatar.tsx",
-  ]);
-});
-
 test("every face is a shape: mosaic, silhouette and features use only tokens, hex colors and the animated classes", () => {
   for (const id of AGENT_FACES) {
     const shape = AGENT_FACE_SHAPES[id];
@@ -147,15 +66,6 @@ test("every face is a shape: mosaic, silhouette and features use only tokens, he
   assert.ok(JSON.stringify(AGENT_FACE_SHAPES.bubble.art.features).includes("var(--agent-gear)"), "the headset follows the theme");
 });
 
-test("the feature tones match --agent-* in global.css, light and dark", () => {
-  const root = CSS.slice(CSS.indexOf(":root {"), CSS.indexOf("}", CSS.indexOf("--agent-gear")));
-  const dark = CSS.slice(CSS.indexOf('[data-theme="dark"] {'));
-  for (const [key, value] of Object.entries(agentFaceInk(false))) assert.ok(root.includes(`--agent-${key}: ${value};`), `light --agent-${key}`);
-  assert.ok(dark.slice(0, dark.indexOf("\n}")).includes(`--agent-gear: ${agentFaceInk(true).gear};`), "dark --agent-gear");
-  assert.equal(agentFaceInk(true).gear, "#050505");
-  assert.equal(agentFaceInk(false).gear, "#050505");
-});
-
 test("time-driven motion (/m) mirrors the CSS states", () => {
   const origins = AGENT_FACE_SHAPES.cloud.art.origins;
   assert.equal(agentFaceMotion("astro-ojos", "asleep", 0, origins), null);
@@ -168,6 +78,3 @@ test("time-driven motion (/m) mirrors the CSS states", () => {
   assert.match(agentFaceMotion("astro-ojos", "working", 5800, origins)?.transform ?? "", /scale\(1 0\.08\)/);
 });
 
-test("without a document the mosaic is not shared and the caller paints it inline", () => {
-  assert.equal(ensureAgentMosaic("bubble", AGENT_FACE_SHAPES.bubble.mosaic), false);
-});

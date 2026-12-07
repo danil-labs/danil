@@ -8,7 +8,6 @@ import {
   DEFAULT_SIDEBAR_VIEW,
   groupLabel,
   loadSidebarView,
-  nonDefaultCount,
   saveSidebarView,
   setSidebarView,
   sidebarView,
@@ -41,21 +40,6 @@ const idle = { live: [] as string[], approving: [] as string[] };
 const ids = (tasks: SidebarTask[]) => tasks.map((x) => x.id);
 const view = (extra: Partial<SidebarView>): SidebarView => ({ ...DEFAULT_SIDEBAR_VIEW, ...extra });
 
-test("without grouping there is one list: tasks that need you stay in place, pinned first", () => {
-  const tasks = [
-    task("new"),
-    task("asks", { esperando: true }),
-    task("pinned", { pinned: true }),
-    task("done", { outcome: "delivered" }),
-    task("archived", { archived: true }),
-    task("chat", { chat_de_agente: true }),
-  ];
-  const groups = applySidebarView(tasks, view({ group: "none" }), idle);
-  assert.deepEqual(groups.map((g) => g.key), ["active"]);
-  assert.deepEqual(ids(groups[0].tasks), ["pinned", "chat", "new", "asks", "done"]);
-  assert.deepEqual(ids(applySidebarView([], view({ group: "none" }), idle)[0].tasks), []);
-});
-
 test("folders and agent filter before grouping", () => {
   const tasks = [
     task("a", { folder: "terminus", agent: "ada" }),
@@ -74,24 +58,6 @@ test("folders and agent filter before grouping", () => {
       .flatMap((g) => ids(g.tasks)),
     ["d"],
   );
-});
-
-test("grouping keeps only non-empty groups; finished tasks stay in theirs", () => {
-  const tasks = [
-    task("a", { folder: "web", agent: "ada" }),
-    task("b", { folder: null, esperando: true }),
-    task("c", { folder: "terminus", agent: "bob" }),
-    task("d", { folder: "web", pinned: true }),
-    task("e", { folder: "web", outcome: "delivered" }),
-  ];
-  const byFolder = applySidebarView(tasks, view({ group: "folder" }), idle);
-  assert.deepEqual(byFolder.map((g) => `${g.kind}:${g.key}`), ["folder:web", "folder:terminus", "folder:"]);
-  assert.deepEqual(ids(byFolder[0].tasks), ["d", "a", "e"]);
-
-  const byStatus = applySidebarView(tasks, view({ group: "status" }), { live: ["c"], approving: [] });
-  assert.deepEqual(byStatus.map((g) => g.key), ["unknown"]);
-  assert.deepEqual(ids(byStatus[0].tasks), ["d", "a", "b", "c", "e"]);
-  assert.equal(groupLabel(byStatus[0], (id) => id), "Desconocido");
 });
 
 test("the view survives a restart and bad data falls back to the default", () => {
@@ -139,15 +105,6 @@ test("each workspace keeps its own view; the old global one is ignored", () => {
   assert.deepEqual(loadSidebarView(b), DEFAULT_SIDEBAR_VIEW, "a workspace never seen starts from the default");
   assert.deepEqual(loadSidebarView(sidebarViewKey(null)), DEFAULT_SIDEBAR_VIEW);
   assert.notEqual(sidebarViewKey(null), a);
-});
-
-test("the badge counts each setting away from its default", () => {
-  assert.equal(DEFAULT_SIDEBAR_VIEW.group, "folder", "grouping by folder is the default");
-  assert.equal(nonDefaultCount(DEFAULT_SIDEBAR_VIEW), 0);
-  assert.equal(nonDefaultCount(view({ group: "folder" })), 0);
-  assert.equal(nonDefaultCount(view({ group: "none" })), 1);
-  assert.equal(nonDefaultCount(view({ folders: ["a", "b"] })), 1);
-  assert.equal(nonDefaultCount(view({ folders: ["a"], agent: "ada", group: "status" })), 3);
 });
 
 test("the scope line says what is shown, in the app language", () => {

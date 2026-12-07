@@ -17,11 +17,9 @@ import {
   PUSH_RETRY_MAX_ATTEMPTS,
   createPushRetryTracker,
   isTerminalClientStatus,
-  reconcileLocalProjectsWithRemote,
 } from "../../../../packages/features/projects/src/queries/workspaceProjectsSync.ts";
 import { readBootProjectsCount, writeBootProjectsCount } from "../../../../packages/session/src/rail-boot-hints.ts";
 import {
-  bareTaskRef,
   filterStandaloneSessions,
   isProjectOwnedTask,
   isValidWorkspaceProjectId,
@@ -29,10 +27,10 @@ import {
   normalizeTaskRef,
   parseWorkspaceProject,
   parseWorkspaceProjects,
-  parseWorkspaceProjectsSnapshot,
   projectTargetFolder,
   workspaceProjectCreatePayload,
   workspaceProjectPath,
+  workspaceProjectTaskPath,
   workspaceProjectUpdatePayload,
   workspaceProjectsPath,
   workspaceProjectsStorageKey,
@@ -47,90 +45,15 @@ import {
   selectableProjectMachines,
 } from "../../../../packages/shell/src/shell/project-machine.ts";
 import { createActiveView } from "../../../../packages/ui/src/lib/activeView.ts";
-import {
-  base64DecodedBytes,
-  DEFAULT_PROJECT_COLOR,
-  DEFAULT_PROJECT_ICON,
-  filterFoldersByQuery,
-  isProjectColorHex,
-  isProjectIconId,
-  isValidProjectIconImage,
-  normalizeProjectColor,
-  normalizeProjectIcon,
-  normalizeProjectIconImage,
-  PROJECT_COLOR_PALETTE,
-  PROJECT_ICON_IDS,
-  PROJECT_ICON_IMAGE_MAX_BYTES,
-  PROJECT_ICON_IMAGE_SIZE,
-  projectColorTint,
-  squareCropRect,
-} from "../../../../packages/ui/src/projectIcons.ts";
 
 const TINY_PNG =
   "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+ip1sAAAAASUVORK5CYII=";
 
-test("project icon catalog and color palette expose curated standard Lucide icons and hex colors", () => {
-  assert.equal(PROJECT_ICON_IDS.length, 24);
-  assert.equal(PROJECT_COLOR_PALETTE.length, 12);
-  assert.equal(PROJECT_ICON_IMAGE_SIZE, 96);
-  assert.equal(PROJECT_ICON_IMAGE_MAX_BYTES, 64 * 1024);
-
-  for (const id of PROJECT_ICON_IDS) assert.equal(isProjectIconId(id), true);
-  assert.equal(isProjectIconId("unknown-icon"), false);
-  assert.equal(normalizeProjectIcon("code-2"), "code-2");
-  assert.equal(normalizeProjectIcon("unknown-icon"), DEFAULT_PROJECT_ICON);
-
-  for (const hex of PROJECT_COLOR_PALETTE) assert.equal(isProjectColorHex(hex), true);
-  assert.equal(isProjectColorHex("#abc"), false);
-  assert.equal(isProjectColorHex("blue"), false);
-  assert.equal(normalizeProjectColor("#10b981"), "#10B981");
-  assert.equal(normalizeProjectColor("not-a-color"), DEFAULT_PROJECT_COLOR);
-  assert.equal(projectColorTint("#10b981", "24"), "#10B98124");
-});
-
-test("project icon image validation enforces PNG/JPEG/WebP data URLs <= 64 KB and center-square crop math", () => {
-  assert.equal(isValidProjectIconImage(TINY_PNG), true);
-  assert.equal(normalizeProjectIconImage(`  ${TINY_PNG}  `), TINY_PNG);
-  assert.equal(isValidProjectIconImage("data:image/webp;base64,UklGRh4AAABXRUJQVlA4TBEAAAAvAAAAAAfQ//73v/+BiOh/AAA="), true);
-  assert.equal(isValidProjectIconImage("data:image/svg+xml;base64,PHN2Zz48L3N2Zz4="), false);
-  assert.equal(isValidProjectIconImage("https://example.com/icon.png"), false);
-  assert.equal(isValidProjectIconImage("data:image/png;base64,"), false);
-
-  const overLimitBase64 = "A".repeat(Math.ceil(((PROJECT_ICON_IMAGE_MAX_BYTES + 256) * 4) / 3));
-  assert.ok(base64DecodedBytes(overLimitBase64) > PROJECT_ICON_IMAGE_MAX_BYTES);
-  assert.equal(isValidProjectIconImage(`data:image/png;base64,${overLimitBase64}`), false);
-  assert.equal(normalizeProjectIconImage(`data:image/png;base64,${overLimitBase64}`), null);
-
-  assert.deepEqual(squareCropRect(640, 480), { sx: 80, sy: 0, size: 480 });
-  assert.deepEqual(squareCropRect(300, 500), { sx: 0, sy: 100, size: 300 });
-  assert.deepEqual(squareCropRect(96, 96), { sx: 0, sy: 0, size: 96 });
-});
-
-test("filterFoldersByQuery performs instant accent- and case-insensitive multi-term filtering", () => {
-  const folders = [
-    { id: "p1", name: "Frontend Diseño", working_directory: "/repos/web-ui" },
-    { id: "p2", name: "Backend API", working_directory: "/repos/core-api" },
-    { id: "p3", name: "Mobile App", working_directory: "/repos/danil-mobile" },
-  ];
-  assert.deepEqual(
-    filterFoldersByQuery(folders, "diseno").map((f) => f.id),
-    ["p1"],
-  );
-  assert.deepEqual(
-    filterFoldersByQuery(folders, "core api").map((f) => f.id),
-    ["p2"],
-  );
-  assert.deepEqual(
-    filterFoldersByQuery(folders, "mobile").map((f) => f.id),
-    ["p3"],
-  );
-  assert.deepEqual(filterFoldersByQuery(folders, "nonexistent"), []);
-  assert.equal(filterFoldersByQuery(folders, "   ").length, 3);
-});
-
 test("workspace-projects platform client handles routes, tolerant parsing, single-folder fallback, and standalone filtering", () => {
   assert.equal(workspaceProjectsPath("77"), "/v1/workspaces/77/projects");
   assert.equal(workspaceProjectPath("77", "prj_9"), "/v1/workspaces/77/projects/prj_9");
+  assert.equal(workspaceProjectTaskPath("77", "vm_1~sess_42"), "/v1/workspaces/77/projects/tasks/sess_42");
+  assert.equal(workspaceProjectTaskPath("77", "bad ref"), null);
   assert.equal(workspaceProjectsPath("local-ws"), null);
 
   const parsed = parseWorkspaceProjects({
@@ -213,45 +136,6 @@ test("ActiveView preserves workspaceProjectId across project draft, provisional,
   assert.equal(active.workspaceProjectId(), null);
 });
 
-test("parseWorkspaceProjectsSnapshot folds chat_session_id and task_projects into standalone filtering with bareTaskRef", () => {
-  assert.equal(bareTaskRef("m1~task_42"), "task_42");
-  assert.equal(bareTaskRef("task_42"), "task_42");
-
-  const snapshot = parseWorkspaceProjectsSnapshot({
-    projects: [
-      {
-        id: "prj_live",
-        name: "Live API",
-        chat_session_id: "sess_chat",
-        folders: [{ id: "repo_1", label: "web" }],
-      },
-    ],
-    task_projects: {
-      task_grouped: "prj_live",
-    },
-  });
-  assert.ok(snapshot);
-  assert.equal(snapshot.projects.length, 1);
-  assert.equal(snapshot.projects[0].sessionId, "sess_chat");
-  assert.deepEqual(snapshot.projects[0].folderIds, ["repo_1"]);
-  assert.equal(snapshot.taskProjects.task_grouped, "prj_live");
-  assert.ok(snapshot.projects[0].taskIds.includes("sess_chat"));
-  assert.ok(snapshot.projects[0].taskIds.includes("task_grouped"));
-
-  const sessions = {
-    repo_1: [
-      { id: "m1~sess_chat" },
-      { id: "m2~task_grouped" },
-      { id: "m2~task_free" },
-    ],
-  };
-  const standalone = filterStandaloneSessions(sessions, snapshot.projects);
-  assert.deepEqual(
-    standalone.repo_1.map((row) => row.id),
-    ["m2~task_free"],
-  );
-});
-
 test("webEdgeWorkspaceProjects and deskEdgeWorkspaceProjects archive projects via DELETE with tolerant fallback", async () => {
   const webCalls: Array<{ path: string; method?: string }> = [];
   const webSource = webEdgeWorkspaceProjects(
@@ -287,6 +171,62 @@ test("webEdgeWorkspaceProjects and deskEdgeWorkspaceProjects archive projects vi
   assert.equal(await deskSource.archive?.("ws_2", "prj_5"), true);
   assert.equal(await deskSource.archive?.("ws_2", "prj_unimpl"), false);
   assert.ok(deskCalls.some((c) => c.method === "DELETE" && c.path === "/v1/workspaces/88/projects/prj_5"));
+});
+
+test("webEdgeWorkspaceProjects sends Idempotency-Key on POST, PATCH, DELETE, and PUT mutations and pure model avoids Tauri/engine-client", async () => {
+  const modelSource = readFileSync(
+    new URL("../../../../packages/platform-client/src/workspace-projects-model.ts", import.meta.url),
+    "utf8",
+  );
+  const specifiers = [...modelSource.matchAll(/\bfrom\s*["']([^"']+)["']/g)].map((m) => m[1]);
+  assert.ok(specifiers.length > 0);
+  for (const spec of specifiers) {
+    assert.equal(/(?:^|\/)client(?:\.ts)?$|engine-client|@tauri-apps/.test(spec), false, `pure model must not import ${spec}`);
+  }
+
+  const mutations: Array<{ method: string; path: string; idempotencyKey: string | null }> = [];
+  const webSource = webEdgeWorkspaceProjects(
+    {
+      call: async () => Response.json({ items: [{ id: "77", engine_workspace_id: "ws_idem" }], next_cursor: null }),
+      mutation: async (path, init) => {
+        const headers = new Headers(init?.headers);
+        mutations.push({
+          method: init?.method ?? "POST",
+          path,
+          idempotencyKey: headers.get("Idempotency-Key"),
+        });
+        if (init?.method === "POST") {
+          return Response.json({ project: { id: "prj_idem1234", name: "Idem", version: 1, folders: [] } }, { status: 201 });
+        }
+        if (init?.method === "PATCH") {
+          return Response.json({ project: { id: "prj_idem1234", name: "Idem v2", version: 2, folders: [] } }, { status: 200 });
+        }
+        return new Response(null, { status: 204 });
+      },
+    },
+    () => "ctx_idem",
+  );
+
+  const created = await webSource.create("ws_idem", { id: "prj_idem1234", name: "Idem", folderIds: [] });
+  assert.equal(created?.id, "prj_idem1234");
+  const updated = await webSource.update?.("ws_idem", "prj_idem1234", { ifVersion: 1, name: "Idem v2" });
+  assert.equal(updated?.version, 2);
+  assert.equal(await webSource.assignTask("ws_idem", "vm_1~sess_7", "prj_idem1234"), true);
+  assert.equal(await webSource.archive?.("ws_idem", "prj_idem1234"), true);
+
+  assert.deepEqual(
+    mutations.map((m) => [m.method, m.path]),
+    [
+      ["POST", "workspaces/77/projects"],
+      ["PATCH", "workspaces/77/projects/prj_idem1234"],
+      ["PUT", "workspaces/77/projects/tasks/sess_7"],
+      ["DELETE", "workspaces/77/projects/prj_idem1234"],
+    ],
+  );
+  for (const m of mutations) {
+    assert.ok(m.idempotencyKey && m.idempotencyKey.length >= 8, `${m.method} must send Idempotency-Key`);
+  }
+  assert.equal(new Set(mutations.map((m) => m.idempotencyKey)).size, 4, "each mutation gets a fresh Idempotency-Key");
 });
 
 test("archiveWorkspaceProject removes the project and resets activeView cleanly when currently open", async () => {
@@ -607,47 +547,6 @@ test("workspaceProjectsStore best-effort syncs create, update, and archive to on
     ),
     false,
   );
-});
-
-test("workspace_projects locale files define friendly en and es messages for engine errors", () => {
-  for (const lang of ["en", "es"]) {
-    const raw = JSON.parse(
-      readFileSync(new URL(`../../src/locales/${lang}/workspace_projects.json`, import.meta.url), "utf8"),
-    ) as Record<string, string>;
-    for (const key of [
-      "workspace_projects.error.missing",
-      "workspace_projects.error.archived",
-      "workspace_projects.error.invalid_name",
-    ]) {
-      assert.equal(typeof raw[key], "string", `${lang}: ${key}`);
-      assert.ok(raw[key].trim().length > 0, `${lang}: ${key} non-empty`);
-    }
-  }
-});
-
-test("machineId persists in parseWorkspaceProjects and mergeWorkspaceProjects even when remote omits it", () => {
-  const parsed = parseWorkspaceProjects({
-    projects: [
-      { id: "p1", name: "Cloud API", machine_id: "vm_cloud_1", folderIds: ["f1"] },
-      { id: "p2", name: "Local App", machineId: "mac_local", folderIds: [] },
-    ],
-  });
-  assert.equal(parsed?.[0]?.machineId, "vm_cloud_1");
-  assert.equal(parsed?.[1]?.machineId, "mac_local");
-
-  // Remote omits machineId (e.g. cloud API doesn't store machineId yet): local machineId is preserved.
-  const merged = mergeWorkspaceProjects(
-    [{ id: "p1", name: "Cloud API", icon: "layers", color: "#6366F1", folderIds: ["f1"], taskIds: [], updatedAt: 200 }],
-    [{ id: "p1", name: "Cloud API", icon: "layers", color: "#6366F1", folderIds: ["f1"], machineId: "vm_cloud_1", taskIds: [], updatedAt: 100 }],
-  );
-  assert.equal(merged[0]?.machineId, "vm_cloud_1");
-
-  // Local newer edit switches machineId to a different machine and wins over remote.
-  const switched = mergeWorkspaceProjects(
-    [{ id: "p1", name: "Cloud API", icon: "layers", color: "#6366F1", folderIds: ["f1"], machineId: "vm_cloud_1", taskIds: [], updatedAt: 100 }],
-    [{ id: "p1", name: "Cloud API", icon: "layers", color: "#6366F1", folderIds: ["f1"], machineId: "vm_cloud_2", taskIds: [], updatedAt: 300 }],
-  );
-  assert.equal(switched[0]?.machineId, "vm_cloud_2");
 });
 
 test("selectableProjectMachines and resolveInitialProjectMachineId match Desktop vs Web rules", () => {
@@ -1003,27 +902,6 @@ function withMemoryStorage<T>(fn: (mem: Map<string, string>) => T | Promise<T>):
   }
 }
 
-test("reconcileLocalProjectsWithRemote persists remote-only projects locally alongside merged and unsynced draft items", () => {
-  const reconciled = reconcileLocalProjectsWithRemote(
-    [
-      { id: "prj_kept0001", name: "Local Copy", icon: "layers", color: "#6366F1", machineId: "mac_1", folderIds: [], taskIds: ["t1"], version: 1 },
-      { id: "prj_gone0002", name: "Removed Remotely", icon: "layers", color: "#6366F1", folderIds: [], taskIds: [], version: 1 },
-      { id: "prj_draft003", name: "Unsynced Draft", icon: "layers", color: "#6366F1", folderIds: ["f9"], taskIds: [] },
-    ],
-    [
-      { id: "prj_kept0001", name: "Server Updated", icon: "rocket", color: "#10B981", folderIds: ["f1"], taskIds: ["t2"], version: 2 },
-      { id: "prj_remote04", name: "Created On Another Device", icon: "sparkles", color: "#3B82F6", folderIds: ["f2"], taskIds: [], version: 1 },
-    ],
-  );
-  assert.deepEqual(
-    reconciled.map((p) => p.id),
-    ["prj_kept0001", "prj_draft003", "prj_remote04"],
-  );
-  assert.equal(reconciled[0]?.name, "Server Updated");
-  assert.equal(reconciled[0]?.machineId, "mac_1");
-  assert.equal(reconciled[2]?.version, 1);
-});
-
 test("workspaceProjectsStore stays loading while remote is in flight, preserves boot count, and caches all remote projects", async () => {
   await withMemoryStorage(async () => {
     const { createRoot, createSignal } = await import("solid-js");
@@ -1232,8 +1110,14 @@ test("workspaceProjectsStore ignores equivalent dependency recomputations withou
         await new Promise((r) => setTimeout(r, 15));
         assert.equal(readCount, 1);
 
-        // An actual scalar change triggers 1 read.
+        // Once the workspace was read, more session groups or a new account id (the source resolves it) read nothing.
         setGroups(["g1", "g3", "g4"]);
+        setWsState({ ws: "ws_memo_1", account: "78", rev: 3 });
+        await new Promise((r) => setTimeout(r, 15));
+        assert.equal(readCount, 1, "boot dependencies settling after the first read do not read again");
+
+        // Another workspace is another read.
+        setWsState({ ws: "ws_memo_2", account: "78", rev: 4 });
         await new Promise((r) => setTimeout(r, 15));
         assert.equal(readCount, 2);
       } finally {

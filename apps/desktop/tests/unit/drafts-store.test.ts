@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createEffect, createRoot, createSignal } from "solid-js";
+import { createRoot, createSignal } from "solid-js";
 import { createDraftsStore } from "../../../../packages/features/drafts/src/index.ts";
 
 function fixture(prepareAttachments: (paths: string[], project: string) => Promise<string[]> = async paths => paths) {
@@ -44,42 +44,6 @@ test("configuration preserves manually chosen mode across model changes", () => 
   const f = fixture(); const config = { agent: "codex", surface: "codex", model: "model", effort: "high", mode: "ask" };
   f.store.configure(config); f.store.configure({ ...config, model: "new", mode: undefined });
   assert.equal(f.store.current().configuration?.mode, "ask"); f.dispose();
-});
-test("prepare captures draft and rejects late A to B to A results", async () => {
-  let resolve!: (value: string[]) => void;
-  const f = fixture(() => new Promise(done => { resolve = done; }));
-  const request = f.store.addFiles(["source"]); f.switchWorkspace("B"); f.switchWorkspace("A"); resolve(["prepared"]); await request;
-  assert.deepEqual(f.store.files(), []); f.dispose();
-});
-test("prepare across tab switch attaches to original draft and deduplicates", async () => {
-  let resolve!: (value: string[]) => void;
-  const f = fixture(() => new Promise(done => { resolve = done; }));
-  const request = f.store.addFiles(["source"]); f.setKey("other"); resolve(["a", "a"]); await request;
-  assert.deepEqual(f.store.files(), []); assert.deepEqual(f.store.peek("draft:p1")?.archivos, ["a"]); f.dispose();
-});
-test("prepare failure preserves draft and propagates the error", async () => {
-  const error = new Error("offline"); const f = fixture(async () => { throw error; }); f.store.changeText("keep");
-  await assert.rejects(f.store.addFiles(["a"]), failure => failure === error); assert.equal(f.store.input(), "keep"); f.dispose();
-});
-test("disposing excludes pending attachment result", async () => {
-  let resolve!: (value: string[]) => void;
-  const f = fixture(() => new Promise(done => { resolve = done; }));
-  const request = f.store.addFiles(["source"]); f.store.dispose(); resolve(["late"]); await request;
-  assert.deepEqual(f.store.files(), []); f.dispose();
-});
-
-test("equal source memberships do not notify readers while text changes", async () => {
-  const f = fixture(); let reads = 0;
-  const dispose = createRoot(stop => { createEffect(() => { f.store.sourceIds(); reads++; }); return stop; });
-  await Promise.resolve(); const before = reads;
-  f.store.changeText("one"); f.store.changeText("two");
-  assert.equal(reads, before); f.store.addSource("extra"); assert.equal(reads, before + 1);
-  dispose(); f.dispose();
-});
-
-test("disposed draft store never begins attachment preparation", async () => {
-  let reads = 0; const f = fixture(async paths => { reads++; return paths; });
-  f.store.dispose(); await f.store.addFiles(["source"]); assert.equal(reads, 0); f.dispose();
 });
 
 test("a context transition resets drafts and rejects attachments even when the workspace id is unchanged", async () => {

@@ -11,6 +11,10 @@
  *   llega cuando aparezcan workspaces.
  * - Se siembra solo con `version: 0`, la fuente asentada y una lista no vacía.
  * - Mientras no hay nada que decir (`added()` es `null`), el riel conserva lo que mostraba.
+ * - Una organización que no se está viendo (`deferred`) no se lee al arrancar: el riel pinta lo último que dijo la
+ *   cuenta en este equipo (`seen`) o, sin eso, todos los de la organización menos los ocultos (lo que la siembra
+ *   subiría). Se lee al abrirla o cuando la persona cambia algo en ella.
+ * - La lectura no se repite: quien da el transporte lo hace por la caché de la app (una escritura la invalida).
  */
 
 import { isDefinitiveWorkspace403 } from "../../../platform-client/src/machines-config.ts";
@@ -25,8 +29,11 @@ export type AddedTransport = {
 };
 export type AddedScope = { person: string; organization: string };
 export type PendingOp = { op: "add" | "remove"; id: string };
-/** Lo guardado por (persona, organización): la lista local mientras falta la de la cuenta, y lo que falta subir. */
-export type AddedRecord = { local: string[] | null; pending: PendingOp[] };
+/**
+ * Lo guardado por (persona, organización): la lista local mientras falta la de la cuenta, lo que falta subir y lo
+ * último que dijo la cuenta (`seen`, para pintar sin leer una organización que no se está viendo).
+ */
+export type AddedRecord = { local: string[] | null; pending: PendingOp[]; seen?: string[] | null };
 export type AddedStore = { read(key: string): AddedRecord | null; write(key: string, record: AddedRecord): void };
 
 const ENGINE_ID = /^[A-Za-z0-9_-]{1,128}$/;
@@ -100,6 +107,8 @@ export function createAddedSync(deps: {
   hidden: () => ReadonlySet<string>;
   /** La siembra respondió 204: los ids de Danil se pueden quitar de los ocultos locales. */
   onSeeded?: (ids: readonly string[]) => void;
+  /** `true` mientras la organización no se está viendo: no se lee (ver arriba). */
+  deferred?: () => boolean;
   onChange: () => void;
   schedule?: (run: () => void, ms: number) => void;
 }) {
@@ -108,10 +117,17 @@ export function createAddedSync(deps: {
   let running: Promise<void> | null = null;
   let again = false;
   let retrying = false;
+  const deferred = () => deps.deferred?.() ?? false;
   /** Fallos seguidos del alcance actual: cada reintento espera el doble, hasta el techo. */
   let retryAttempt = 0;
   let failedRound = false;
   let lastKey: string | null = null;
+  /** Lo que dijo la cuenta queda como `seen` del alcance (lo que se pinta sin leer mientras no se está viendo). */
+  const setServer = (key: string, added: Set<string>) => {
+    server = { key, added };
+    const current = record(key);
+    deps.store.write(key, { ...current, seen: [...added] });
+  };
   const markSettled = (key: string) => {
     if (settledKey === key) return;
     settledKey = key;
@@ -180,7 +196,7 @@ export function createAddedSync(deps: {
     const available = deps.available();
     if (!available || server?.key !== key) return;
     const served = new Set(available.map((w) => w.id));
-    for (const id of [...server.added]) if (!served.has(id) && outcomeOf(await deps.transport.remove(id)) === "ok") server.added.delete(id);
+    for (const id of [...server.added]) if (!served.has(id) && outcomeOf(await (deps.transport.remove(id))) === "ok") server.added.delete(id);
   }
 
   async function once(): Promise<void> {
@@ -225,11 +241,11 @@ export function createAddedSync(deps: {
         return;
       }
       if (read.version === 0) {
-        const sent = await deps.transport.seed(seed).catch((): PreferencesReply => ({ status: 0 }));
+        const sent = await (deps.transport.seed(seed)).catch((): PreferencesReply => ({ status: 0 }));
         const outcome = outcomeOf(sent);
         if (outcome === "ok") {
           deps.store.write(key, { local: null, pending: [] });
-          server = { key, added: new Set(seed) };
+          setServer(key, new Set(seed));
           settledKey = key;
           deps.onSeeded?.(seed);
           deps.onChange();
@@ -247,14 +263,14 @@ export function createAddedSync(deps: {
     // La lectura es de antes de subir lo pendiente: se le aplica lo que estaba pendiente al leer.
     const uploaded = record(key).pending;
     if (!(await flush(key))) {
-      server = { key, added: apply(apply(read.added, uploaded), record(key).pending) };
+      setServer(key, apply(apply(read.added, uploaded), record(key).pending));
       settledKey = key;
       deps.onChange();
       return retry();
     }
     const current = record(key);
     if (current.local) deps.store.write(key, { ...current, local: null });
-    server = { key, added: apply(apply(read.added, uploaded), record(key).pending) };
+    setServer(key, apply(apply(read.added, uploaded), record(key).pending));
     settledKey = key;
     if (seeding) deps.onSeeded?.(seeding);
     deps.onChange();
@@ -262,6 +278,9 @@ export function createAddedSync(deps: {
 
   /** Lee y sube; una llamada durante otra pide una vuelta más, y la promesa cubre todas. */
   function sync(): Promise<void> {
+    // Una organización que no se está viendo no se lee; lo pendiente de la persona sí se sube.
+    const scope = deps.scope();
+    if (!running && deferred() && !(scope && record(keyOf(scope)).pending.length)) return Promise.resolve();
     if (running) {
       again = true;
       return running;
@@ -300,12 +319,19 @@ export function createAddedSync(deps: {
       if (!scope) return null;
       const key = keyOf(scope);
       if (server?.key === key) return server.added;
-      const local = localOf(record(key));
-      return local ? new Set(local) : null;
+      const current = record(key);
+      const local = localOf(current);
+      if (local) return new Set(local);
+      if (!deferred()) return null;
+      if (current.seen) return apply(current.seen, current.pending);
+      const available = deps.available();
+      if (!available) return null;
+      return apply(deps.seed === "explicit" ? [] : shownAll(available, deps.hidden()), current.pending);
     },
     /** `true` cuando la primera comprobación del alcance actual ya terminó (con lista, sin sembrar o fallida). */
     settled: (): boolean => {
       const scope = deps.scope();
+      if (scope && deferred() && deps.available() !== null) return true;
       return !!scope && settledKey === keyOf(scope);
     },
     sync,

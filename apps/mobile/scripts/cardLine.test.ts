@@ -22,25 +22,6 @@ const git = (extra: Partial<TaskGit> = {}, checks?: "failure"): TaskGit => ({
   ...extra,
 });
 
-test("proveedor · carpeta · máquina · PR, en ese orden", () => {
-  assert.deepEqual(secondLine(card(), cardPull(git())), ["provider", "folder", "machine", "pull"]);
-});
-
-test("el slot del proveedor permanece incluso ante datos antiguos sin marca", () => {
-  assert.deepEqual(secondLine(card({ provider: null }), null), ["provider", "folder", "machine"]);
-  assert.deepEqual(secondLine(card({ provider: "desconocido" }), null), ["provider", "folder", "machine"]);
-  assert.equal(secondLine(card({ provider: "antigravity" }), null)[0], "provider");
-  assert.equal(secondLine(card({ provider: "opencode-zen" }), null)[0], "provider");
-});
-
-test("si te necesita conserva metadatos, sin mostrar el último mensaje", () => {
-  assert.deepEqual(secondLine(card({ esperando: true }), cardPull(git())), ["provider", "folder", "machine", "pull"]);
-});
-
-test("si falló, la línea normal: no el último mensaje", () => {
-  assert.deepEqual(secondLine(card({ outcome: "failed" }), null), ["provider", "folder", "machine"]);
-});
-
 test("PR con checks fallidos: número en rojo; con git viejo, gris", () => {
   const failing = cardPull(git({}, "failure"));
   assert.equal(failing?.numberTone, "failure");

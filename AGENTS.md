@@ -77,7 +77,7 @@ con cada archivo y cada export clasificado.
 
 **Entradas.** Hay un solo front, `packages/shell` + `packages/features/*`, y se compila desde
 `apps/desktop`:
-- La ventana Tauri carga `packages/shell/src/app/main.tsx` (`apps/desktop/index.html:81`).
+- La ventana Tauri carga `packages/shell/src/app/desk-entry.tsx` (`apps/desktop/index.html:81`), que llama a `mountApp` de `packages/shell/src/app/main.tsx`. Evaluar `main.tsx` no monta: la web lo pide en paralelo con la comprobación de sesión y `mountWindow` llama a `mountApp`.
 - La web carga `apps/desktop/src/web/bootstrap.ts` (`apps/desktop/web.html:467`), que arranca
   `packages/shell/src/web/window-session.tsx` desde `apps/desktop/src/web/main.tsx`, y se construye con
   `pnpm -C apps/desktop web:build`.
@@ -117,7 +117,6 @@ a otra feature rompen R3 (fase 2.4 en curso).
 | `sites` | Los sitios web dentro del workspace. | `apps/desktop (3)`, `ui (2)`, `engine-client` | `site_*` (8) |
 | `composer` | El estado de la caja del compositor: modos, modelos, superficies y slash. | `apps/desktop (4)`, `packages/ui/src/lib/tasks` | `list_models`, `list_permission_modes`, `list_providers`, `list_slash_menu`, `list_surfaces` |
 | `task-queues` | Las colas de turnos de una tarea. | `ui`, `apps/desktop` | `get_turn`, `queue_resume`, `stop_turn`, `stop_turn_if` |
-| `threads` | Los hilos y la proyección de actividad del turno. | `apps/desktop (7)`, `features/chat (6)`, `session` | `load_history`, `load_session` |
 | `screen` | La pantalla remota (noVNC). | `@terminus/computers (2)`, `apps/desktop`, `ui` | ninguno |
 | `drafts` · `service-stream` · `tabs` · `conversation-handoff` | Borradores por tarea · lotes de eventos de servicio · arrastre de pestañas y cierre sin guardar · traspaso de conversación. | `apps/desktop`; `tabs` y `conversation-handoff` también `ui` | ninguno |
 
@@ -142,7 +141,7 @@ Los gates del plan front-move son los que deciden si algo se integra:
 |---|---|---|
 | `move-gate` | `~/work/move/move-gate.sh <worktree> <dominio\|all>` (devbox, fuera del repo) | Compila (`tsc` + vite web). No quedan rutas `/v1/<dominio>` fuera del cliente. El diff no cambia JSX ni clases. El CSS es idéntico a la línea base. |
 | Paridad de 9 pantallas | Recetas en `scripts/verify-parity/screens/*.mjs`: `inicio`, `entrada`, `nueva-tarea`, `tarea`, `configuracion-{cuenta,maquinas,cuentas-ia,control-codigo,proyectos}`. Se corren con `~/work/f/gates/parity.sh <worktree>`. El corredor `run.f2.mjs` está en el checkout principal, no en git. | Captura la build web de la rama y la de su base con el borde simulado (`scripts/verify-parity/edge-fixtures.mjs`), en es-MX, tema oscuro y 1280×800. Tolera hasta un 2 % de píxeles distintos por pantalla. |
-| `requests.mjs` | `node scripts/verify-front/requests.mjs` (Playwright: `npm ci` en `scripts/verify-parity`) | En una carga web con sesión, `machines`, `sessions`, `catalog` y `me` se piden **una vez** cada uno (por contexto). Sale 1 si alguno pasa de 1. Al fusionar en dev dio `machines=2` (front-req-1). |
+| `requests.mjs` | `node scripts/verify-front/requests.mjs` (Playwright: `npm ci` y `npx playwright install chromium` en `scripts/verify-parity`); corre en `pnpm verify` tras «Bundles the browser entry» (SKIPPED sin Playwright) y en CI de cada PR a `dev` (`.github/workflows/requests-gate.yml`) | Una carga web con sesión, 800 ms por respuesta y una persona con 3 organizaciones (la activa es la `default_context` del conjunto) pide cada ruta del borde **una vez**, sin importar el contexto, y solo las de la organización activa más `/v1/identity/me` sin contexto (ADR danil-workspace 2026-12-06). Sale 1 si alguna ruta pasa de 1 o si una petición lleva el contexto, la organización, un workspace o una máquina de otra organización. |
 | `f2-metrics` / `f2-gate` | `~/work/f/gates/f2-metrics.py <worktree> [--json]`; `~/work/f/gates/f2-gate.sh <worktree> <r12\|r3\|app\|r6\|raw> [unidad]` | Mide `raw` (botones, inputs y spinners crudos fuera de `ui`), `r12`, `r3` (imports entre features), `app` (líneas de `App.tsx`), `r6` (más de 400 líneas), `qjsx` (`.tsx` en `queries/`), `dup` (ventanas de 10 líneas repetidas) y `anyb` (`any` y `_bridge`). El gate pide que compile, que el CSS sea idéntico, que la métrica de la tarea baje y que ningún otro total suba; en `app` y `r6`, además, que ≥85 % de lo añadido sea código movido tal cual. |
 
 Medición de `f2-metrics` sobre `dev` 4c22f04b: R3 entre features 56, R6 55, `App.tsx` 3.105 líneas,
@@ -155,16 +154,15 @@ crudos 65, R12 0, qjsx 0, dup 56, anyb 2.
   [docs/API.md](docs/API.md#rutas-v1-escritas-fuera-de-platform-client-deuda-restante-de-r11--34).
 - No hay `createPlatformClient` ni `usePlatform()`: las features importan las funciones de dominio
   de `platform-client` desde sus `queries/`. Un cliente único por app es **propuesta** (R2 y R11).
-- La web se divide en **tres ambientes independientes en Cloudflare** (cada uno con su Worker y dominio propios; no comparten dominio):
+- La web se divide en **dos ambientes independientes en Cloudflare** (cada uno con su Worker y dominio propios; no existe ambiente `beta` ni `staging`):
 
   | Ambiente | Dominio | Worker | Config | Rama / Origen | Uso y regla |
   |---|---|---|---|---|---|
-  | **Producción final** | `app.danil.ai` | `danil-web-app` | `apps/desktop/alpha-entry/wrangler.app.toml` | `main` (Workers Builds automático) | Producción final. Nunca tocar con deploys automáticos o de prueba |
-  | **Integración (`dev`)** | `alfa.danil.ai` | `danil-web-alfa` | `apps/desktop/alpha-entry/wrangler.alfa.toml` | `dev` (Workers Builds automático) | Seguimiento continuo de `dev`. Nunca tocar con deploys automáticos de prueba fuera de `dev` |
-  | **Beta / Pruebas automáticas** | `beta.danil.ai` | `danil-web-beta` | `apps/desktop/alpha-entry/wrangler.beta.toml` | `deploy/beta` (Workers Builds) o deploys automáticos/de prueba | **Único destino permitido** para cualquier deploy automático o de prueba hecho por agentes o desarrolladores |
+  | **Producción** | `app.danil.ai` | `danil-web-app` | `apps/desktop/alpha-entry/wrangler.app.toml` | `main` (Workers Builds automático) | Producción final. Solo recibe cambios promovidos desde `dev` con verificación en verde |
+  | **Integración (`dev`)** | `alfa.danil.ai` | `danil-web-alfa` | `apps/desktop/alpha-entry/wrangler.alfa.toml` | `dev` (Workers Builds automático) | Seguimiento continuo de `dev` |
 
-  **Regla obligatoria de despliegue automático/de prueba:** todo deploy automático o de prueba debe ir exclusivamente a **`beta.danil.ai`** (`danil-web-beta` / `apps/desktop/alpha-entry/wrangler.beta.toml`) y **nunca tocar `alfa.danil.ai` ni `app.danil.ai`**. La configuración de Workers Builds vive en Cloudflare; sus versiones salen sin mensaje en `wrangler deployments list`, las manuales llevan uno.
-- `~/work/move/deploy-beta.sh` ya no existe en las VMs de agentes. Para compilar como web/producción desde `apps/desktop` (`export DANIL_WEB_API_ORIGIN=https://edge.danil.ai TERMINUS_WEB_BASE=/ DANIL_WEB_PHONE=1; pnpm web:build && pnpm web:phone`; sin `TERMINUS_WEB_BASE=/` los assets quedan en `/terminus/` y sin `web:phone` sale sin `/m`) y desplegar manualmente un ambiente específico desde `apps/desktop/alpha-entry`, usa `wrangler deploy --config <wrangler.{beta|alfa|app}.toml> --message "…"` respetando el aislamiento anterior: un agente nunca despliega en `app.danil.ai` ni `alfa.danil.ai` fuera del flujo automático de su rama (`main` / `dev`). Antes, anota la versión vigente (`wrangler deployments status`) para saber qué reemplazas.
+  La configuración de Workers Builds vive en Cloudflare; sus versiones salen sin mensaje en `wrangler deployments list`, las manuales llevan uno.
+- Para compilar como web/producción desde `apps/desktop` (`export DANIL_WEB_API_ORIGIN=https://edge.danil.ai TERMINUS_WEB_BASE=/ DANIL_WEB_PHONE=1; pnpm web:build && pnpm web:phone`; sin `TERMINUS_WEB_BASE=/` los assets quedan en `/terminus/` y sin `web:phone` sale sin `/m`) y desplegar manualmente un ambiente específico desde `apps/desktop/alpha-entry`, usa `wrangler deploy --config <wrangler.{alfa|app}.toml> --message "…"` únicamente con autorización explícita fuera del flujo automático de su rama (`main` / `dev`). Antes, anota la versión vigente (`wrangler deployments status`) para saber qué reemplazas.
 
 ## Product names
 
@@ -242,10 +240,7 @@ the pnpm workspace: it installs with npm from its own folder.
 
 - Desplegar Danil web es independiente de publicar desktop. Una petición de
   «desplegar» o «merge and deploy» se refiere a web; no autoriza publicar desktop.
-- Todo deploy automático o de prueba de la web debe dirigirse **únicamente a `beta.danil.ai`**
-  (`danil-web-beta`, `apps/desktop/alpha-entry/wrangler.beta.toml`) y **nunca tocar
-  `alfa.danil.ai`** (integración `dev`, Worker `danil-web-alfa`) **ni `app.danil.ai`**
-  (producción final `main`, Worker `danil-web-app`).
+- Los únicos ambientes web vigentes son **`alfa.danil.ai`** (integración `dev`, Worker `danil-web-alfa`) y **`app.danil.ai`** (producción `main`, Worker `danil-web-app`). No existen `beta.danil.ai`, `deploy/beta` ni `staging`.
 - Toda publicación de desktop, tanto pre-release como release, requiere
   confirmación explícita del desarrollador para esa publicación antes de
   disparar builds de distribución o flujos de publicación. Preparar cambios,

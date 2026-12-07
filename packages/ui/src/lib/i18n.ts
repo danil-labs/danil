@@ -73,16 +73,6 @@ type Catalogo = { manifiesto: Manifiesto; frases: Record<string, string | Plural
  */
 export const saltillo = (s: string) => s.replace(/[\u0027\u2018\u2019\u02BB\u00B4\u0060]/g, "\u02BC");
 
-function normalizar(frases: Record<string, string | Plural>): Record<string, string | Plural> {
-  const salida: Record<string, string | Plural> = {};
-  for (const [clave, valor] of Object.entries(frases)) {
-    salida[clave] =
-      typeof valor === "string"
-        ? saltillo(valor)
-        : Object.fromEntries(Object.entries(valor).map(([k, v]) => [k, saltillo(v as string)]));
-  }
-  return salida;
-}
 
 /** El catálogo fuente: el único siempre completo, y el respaldo de toda clave. */
 const BASE = "es";
@@ -137,7 +127,8 @@ const [revision, setRevision] = createSignal(0);
  * Markdown (SYSTEM.md § De dónde sale cada frase).
  */
 export function registrarCatalogo(manifiesto: Manifiesto, frases: Record<string, string | Plural>) {
-  catalogos.set(manifiesto.codigo, { manifiesto, frases: normalizar(frases) });
+  // Una copia: `sumarFrases` la amplía en el sitio y el objeto de quien llama no cambia.
+  catalogos.set(manifiesto.codigo, { manifiesto, frases: { ...frases } });
   setRevision((n) => n + 1);
 }
 
@@ -151,21 +142,33 @@ export function registrarPaquete(manifiesto: Manifiesto, frases: Record<string, 
   return Object.keys(frases).filter((clave) => !conocidas.has(clave)).length;
 }
 
-/** Frases que trae solo una entrada, sumadas a una lengua ya registrada. */
-export function sumarFrases(codigo: string, frases: Record<string, string | Plural>) {
+/**
+ * Frases que trae solo una entrada, sumadas a una lengua ya registrada. Se suman **en el sitio**:
+ * copiar el catálogo entero en cada llamada era el trabajo más caro del arranque. El objeto de
+ * frases es de este módulo (`registrarCatalogo` lo crea), así que nadie más lo ve cambiar. Varias
+ * partes van en una sola llamada: una revisión, no una por archivo. El saltillo se normaliza al
+ * leer (`t`), no aquí: recorrer cada frase de la lengua con su expresión regular pesaba en el arranque.
+ */
+export function sumarFrases(codigo: string, ...partes: Record<string, string | Plural>[]) {
   const actual = catalogos.get(codigo);
-  if (!actual) return;
-  catalogos.set(codigo, { ...actual, frases: { ...actual.frases, ...normalizar(frases) } });
+  if (!actual || !partes.length) return;
+  Object.assign(actual.frases, ...partes);
   setRevision((n) => n + 1);
 }
 
 /**
  * Las claves de `es` y solo las de `es`. Un paquete escrito contra una versión
  * anterior trae claves que ya no existen; metidas en el motor no las pinta ni
- * las cuenta nada.
+ * las cuenta nada. Para preguntar por una sola, `esClave` (no copia las claves).
  */
 export function clavesConocidas(): Set<string> {
   return new Set(Object.keys(catalogos.get(BASE)?.frases ?? {}));
+}
+
+/** Si `es` tiene la clave `clave`: lo mismo que `clavesConocidas().has(clave)`, sin recorrer el catálogo. */
+export function esClave(clave: string): boolean {
+  const frases = catalogos.get(BASE)?.frases;
+  return frases !== undefined && Object.hasOwn(frases, clave);
 }
 
 export function lenguasDisponibles(): Manifiesto[] {
@@ -224,6 +227,39 @@ const [lengua, setLengua] = createSignal(
 export { lengua };
 
 /**
+ * Quién trae las frases de una lengua antes de pintarla (`locales/catalogs.ts`, que solo existe con
+ * Vite). Devuelve `null` si ya están dentro: entonces la lengua cambia en el mismo turno. Bajo
+ * `node --test` no hay cargador y todo es síncrono, como siempre.
+ */
+let cargador: ((codigo: string) => Promise<void> | null) | null = null;
+export function definirCargadorDeLengua(cargar: (codigo: string) => Promise<void> | null) {
+  cargador = cargar;
+}
+
+/** El último cambio pedido: uno que llega tarde no pisa al que se pidió después. */
+let turno = 0;
+
+/**
+ * Pinta `resuelto` cuando sus frases estén dentro. `t()` no se repinta sola al llegar un catálogo
+ * (solo al cambiar `lengua()`), así que la lengua cambia después de cargar, nunca antes.
+ * Si el trozo no llega, la ventana se queda en la lengua que ya pintaba.
+ */
+function fijarLengua(resuelto: string): Promise<void> | void {
+  const mio = ++turno;
+  const fijar = () => {
+    if (mio !== turno) return;
+    setLengua(resuelto);
+    almacen()?.setItem(ULTIMA, resuelto);
+    aplicarLengua();
+  };
+  const pendiente = cargador?.(resuelto);
+  if (!pendiente) return fijar();
+  return pendiente.then(fijar, (error) => {
+    if (mio === turno) console.warn(`[lenguas] no llegaron las frases de «${resuelto}»`, error);
+  });
+}
+
+/**
  * El manifiesto de lo que se está pintando. De aquí sale el locale de formato,
  * que es lo único que un paquete no puede aportar escribiendo frases.
  */
@@ -236,16 +272,13 @@ export function manifiesto(): Manifiesto {
  * `Intl.NumberFormat` a nivel de módulo se congela al importarse y sigue
  * escribiendo en español bajo una interfaz en maya. Ver `lib/format.ts`.
  */
-export function elegirLengua(pref: string) {
+export function elegirLengua(pref: string): Promise<void> | void {
   requestedLanguage = pref;
   // Se recuerda para dársela al workspace que se está creando, no como
   // preferencia que gobierne después. Ver `semillaDelAlta`.
   if (pref === "sistema") almacen()?.removeItem(CLAVE);
   else almacen()?.setItem(CLAVE, pref);
-  const resuelto = resolver(pref);
-  setLengua(resuelto);
-  almacen()?.setItem(ULTIMA, resuelto);
-  aplicarLengua();
+  return fijarLengua(resolver(pref));
 }
 
 /**
@@ -253,21 +286,15 @@ export function elegirLengua(pref: string) {
  * lengua cambie al cambiar de workspace es la función
  * (`workspaces::Workspace::lengua`).
  */
-export function aplicarLenguaDeWorkspace(codigo: string | null | undefined) {
+export function aplicarLenguaDeWorkspace(codigo: string | null | undefined): Promise<void> | void {
   requestedLanguage = codigo ?? "sistema";
   // Sin lengua declarada se sigue al sistema, no a la semilla del alta.
-  const resuelto = resolver(codigo ?? "sistema");
-  setLengua(resuelto);
-  almacen()?.setItem(ULTIMA, resuelto);
-  aplicarLengua();
+  return fijarLengua(resolver(codigo ?? "sistema"));
 }
 
 /** Un catálogo tardío vuelve a resolver la preferencia vigente, sin imponer la semilla del alta. */
-export function refreshLanguage() {
-  const resolved = resolver(requestedLanguage);
-  setLengua(resolved);
-  almacen()?.setItem(ULTIMA, resolved);
-  aplicarLengua();
+export function refreshLanguage(): Promise<void> | void {
+  return fijarLengua(resolver(requestedLanguage));
 }
 
 /** Deja el documento en la lengua resuelta antes del primer pintado. */
@@ -294,7 +321,7 @@ export function t(clave: string, datos?: Record<string, string | number>): strin
   }
   const texto =
     typeof cruda === "string" ? cruda : elegirForma(cruda, datos, manifiesto());
-  return interpolar(texto, datos);
+  return interpolar(saltillo(texto), datos);
 }
 
 /**

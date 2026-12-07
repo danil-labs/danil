@@ -32,7 +32,6 @@ export type MessagingCardTarget = {
 const DEFAULT_MESSAGING_ORIGIN = "https://messaging.danil.ai";
 export const ALLOWED_MESSAGING_ORIGINS = new Set([
   "https://messaging.danil.ai",
-  "https://messaging-staging.danil.ai",
 ]);
 
 function messagingUiOrigin(): string {

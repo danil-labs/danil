@@ -1,0 +1,369 @@
+{
+  "$comment": "Vectores canónicos del plan de inferencia P0 (decisiones cerradas por Alejandro 2026-12-02, Q1–Q3, danil-labs/terminus-workspace#547 § 2; rigen sin excepciones transitorias). Fijan: (1) tope de productor producer_cap_exceeded pasa la reserva a held con held_charge_micro (y se incluye en alert.reasons cuando además excede la reserva); (2) dispatch y caps no entran en la huella económica (reintentos con otro caps.org_hour_micro o dispatch.updated_at son duplicate); (3) settle exige siempre state=held; (4) SEC-INF-5: sin allow_uncertain_release=true (ruta heredada), release sobre uncertain devuelve reservation_not_held; (5) C8: release sobre uncertain sin evidencia de despacho (dispatch=null/undefined) falla cerrado con reservation_reconciling; (6) release sobre uncertain con allow_uncertain_release=true exige dispatch presente, generation_id=null, fuera de RECONCILING_IN_FLIGHT_WINDOW_SECONDS (300 s) en claimed/dispatched y report_id=null; (7) SEC-INF-9/10/11: la clave 425 HMAC(ephemeral_key, org || sub || sha256(cuerpo canónico)) aísla personas dentro de la misma organización.",
+  "policy": {
+    "provider_timeout_seconds": 90,
+    "reconciling_in_flight_window_seconds": 300,
+    "in_flight_dispatch_states": ["claimed", "dispatched"],
+    "retry_suppression_window_seconds": 600,
+    "retry_suppression_key_formula": "HMAC(ephemeral_key, org || sub || sha256(cuerpo canónico))"
+  },
+  "setup": [
+    {
+      "op": "purchase",
+      "key": "purchase:pi_P0",
+      "lot": "P0",
+      "payment_intent": "pi_P0",
+      "amount_micro": "1000",
+      "expires_at": null,
+      "created_at": "2026-11-27T00:00:00Z"
+    },
+    {
+      "op": "reserve",
+      "key": "reserve:p0_1",
+      "reservation_id": "bres_p0_1",
+      "producer": "danil-ai",
+      "report_id": "report_p0_1",
+      "amount_micro": "100",
+      "rate_card_version": 12,
+      "cost_currency": "USD",
+      "fx_version": "synthetic-fx-2026-11-27",
+      "bounds": { "input_bytes": 4000, "output_tokens_bound": 8192 }
+    }
+  ],
+  "actor": { "type": "operator", "id": "user_01SYNTHETICOPERATOR" },
+  "producer_cap_held": {
+    "settle_step": {
+      "op": "reservation_settle",
+      "key": "usage:danil-ai:report_p0_1",
+      "reservation_id": "bres_p0_1",
+      "producer": "danil-ai",
+      "report_id": "report_p0_1",
+      "charge_micro": "80",
+      "report": {
+        "rate_card_version": 12,
+        "fx_version": "synthetic-fx-2026-11-27",
+        "cost_usd": "0.0001",
+        "tokens": { "input": 100, "output": 50, "cache_read": 0, "cache_write": 0 }
+      },
+      "caps": {
+        "max_charge_micro_per_report": "50",
+        "max_charge_micro_per_org_hour": "500",
+        "org_hour_micro": "0"
+      },
+      "dispatch": {
+        "state": "held",
+        "updated_at": "2026-11-27T23:00:05Z",
+        "generation_id": "gen_01synthcap0001",
+        "report_id": "report_p0_1"
+      }
+    },
+    "replay_with_changed_operational_context": {
+      "op": "reservation_settle",
+      "key": "usage:danil-ai:report_p0_1",
+      "reservation_id": "bres_p0_1",
+      "producer": "danil-ai",
+      "report_id": "report_p0_1",
+      "charge_micro": "80",
+      "report": {
+        "rate_card_version": 12,
+        "fx_version": "synthetic-fx-2026-11-27",
+        "cost_usd": "0.0001",
+        "tokens": { "input": 100, "output": 50, "cache_read": 0, "cache_write": 0 }
+      },
+      "caps": {
+        "max_charge_micro_per_report": "50",
+        "max_charge_micro_per_org_hour": "500",
+        "org_hour_micro": "450"
+      },
+      "dispatch": {
+        "state": "held",
+        "updated_at": "2026-11-27T23:02:30Z",
+        "generation_id": "gen_01synthcap0001",
+        "report_id": "report_p0_1"
+      }
+    },
+    "expect_after_cap": {
+      "reservation_state": "held",
+      "held_charge_micro": "80",
+      "alert_code": "producer_cap_exceeded",
+      "balances_after": { "purchased": "900", "inference_hold": "100", "unsettled_usage": "0" }
+    },
+    "resolve_settle": {
+      "op": "reservation_resolve",
+      "key": "usage_resolution:danil-ai:report_p0_1",
+      "reservation_id": "bres_p0_1",
+      "producer": "danil-ai",
+      "report_id": "report_p0_1",
+      "resolution": "settle",
+      "charge_micro": "80",
+      "actor": { "type": "operator", "id": "user_01SYNTHETICOPERATOR" },
+      "reason": "reporte retenido por tope de productor confirmado",
+      "now": "2026-11-27T23:06:00Z"
+    },
+    "expect_after_settle": {
+      "reservation_state": "settled",
+      "dispatch_before_state": "held",
+      "dispatch_after_state": "settled",
+      "balances_after": { "purchased": "920", "inference_hold": "0", "unsettled_usage": "0" }
+    },
+    "resolve_release": {
+      "op": "reservation_resolve",
+      "key": "usage_resolution:danil-ai:report_p0_1",
+      "reservation_id": "bres_p0_1",
+      "producer": "danil-ai",
+      "report_id": "report_p0_1",
+      "resolution": "release",
+      "actor": { "type": "operator", "id": "user_01SYNTHETICOPERATOR" },
+      "reason": "reporte retenido por tope de productor anulado",
+      "now": "2026-11-27T23:06:00Z"
+    },
+    "expect_after_release": {
+      "reservation_state": "released",
+      "dispatch_before_state": "held",
+      "dispatch_after_state": "released",
+      "balances_after": { "purchased": "1000", "inference_hold": "0", "unsettled_usage": "0" }
+    }
+  },
+  "excess_and_cap_held": {
+    "settle_step": {
+      "op": "reservation_settle",
+      "key": "usage:danil-ai:report_p0_1",
+      "reservation_id": "bres_p0_1",
+      "producer": "danil-ai",
+      "report_id": "report_p0_1",
+      "charge_micro": "150",
+      "report": {
+        "rate_card_version": 12,
+        "fx_version": "synthetic-fx-2026-11-27",
+        "cost_usd": "0.0002",
+        "tokens": { "input": 100, "output": 50, "cache_read": 0, "cache_write": 0 }
+      },
+      "caps": {
+        "max_charge_micro_per_report": "50",
+        "max_charge_micro_per_org_hour": "500",
+        "org_hour_micro": "0"
+      },
+      "dispatch": {
+        "state": "held",
+        "updated_at": "2026-11-27T23:00:05Z",
+        "generation_id": "gen_01synthboth001",
+        "report_id": "report_p0_1"
+      }
+    },
+    "expect": {
+      "reservation_state": "held",
+      "held_charge_micro": "150",
+      "alert_code": "usage_exceeds_reservation",
+      "reasons": ["cost", "producer_cap_exceeded"]
+    }
+  },
+  "uncertain_cases": [
+    {
+      "name": "ruta_heredada_sin_allow_uncertain_release_sobre_uncertain_rechazada",
+      "dispatch": {
+        "state": "uncertain",
+        "updated_at": "2026-11-27T22:00:00Z",
+        "generation_id": null,
+        "report_id": null
+      },
+      "resolve": {
+        "resolution": "release",
+        "now": "2026-11-27T23:00:00Z"
+      },
+      "expect": { "error": "reservation_not_held" }
+    },
+    {
+      "name": "settle_sobre_uncertain_rechazado",
+      "dispatch": {
+        "state": "uncertain",
+        "updated_at": "2026-11-27T22:00:00Z",
+        "generation_id": null,
+        "report_id": null
+      },
+      "resolve": {
+        "resolution": "settle",
+        "charge_micro": "50",
+        "allow_uncertain_release": true,
+        "now": "2026-11-27T23:00:00Z"
+      },
+      "expect": { "error": "reservation_not_held" }
+    },
+    {
+      "name": "release_uncertain_sin_dispatch_fail_closed",
+      "dispatch": null,
+      "resolve": {
+        "resolution": "release",
+        "allow_uncertain_release": true,
+        "now": "2026-11-27T23:00:00Z"
+      },
+      "expect": { "error": "reservation_reconciling" }
+    },
+    {
+      "name": "release_uncertain_con_generation_id_rechazado",
+      "dispatch": {
+        "state": "uncertain",
+        "updated_at": "2026-11-27T22:00:00Z",
+        "generation_id": "gen_01synthknown01",
+        "report_id": null
+      },
+      "resolve": {
+        "resolution": "release",
+        "allow_uncertain_release": true,
+        "now": "2026-11-27T23:00:00Z"
+      },
+      "expect": { "error": "reservation_generation_known" }
+    },
+    {
+      "name": "release_uncertain_dispatched_a_299s_reconciling",
+      "dispatch": {
+        "state": "dispatched",
+        "updated_at": "2026-11-27T23:00:00Z",
+        "generation_id": null,
+        "report_id": null
+      },
+      "resolve": {
+        "resolution": "release",
+        "allow_uncertain_release": true,
+        "now": "2026-11-27T23:04:59Z"
+      },
+      "expect": { "error": "reservation_reconciling" }
+    },
+    {
+      "name": "release_uncertain_claimed_a_299s_reconciling",
+      "dispatch": {
+        "state": "claimed",
+        "updated_at": "2026-11-27T23:00:00Z",
+        "generation_id": null,
+        "report_id": null
+      },
+      "resolve": {
+        "resolution": "release",
+        "allow_uncertain_release": true,
+        "now": "2026-11-27T23:04:59Z"
+      },
+      "expect": { "error": "reservation_reconciling" }
+    },
+    {
+      "name": "release_uncertain_dispatched_sin_now_fail_closed",
+      "dispatch": {
+        "state": "dispatched",
+        "updated_at": "2026-11-27T23:00:00Z",
+        "generation_id": null,
+        "report_id": null
+      },
+      "resolve": {
+        "resolution": "release",
+        "allow_uncertain_release": true
+      },
+      "expect": { "error": "reservation_reconciling" }
+    },
+    {
+      "name": "release_uncertain_con_reporte_valido_rechazado",
+      "dispatch": {
+        "state": "uncertain",
+        "updated_at": "2026-11-27T22:00:00Z",
+        "generation_id": null,
+        "report_id": "rep_01synthvalid01"
+      },
+      "resolve": {
+        "resolution": "release",
+        "allow_uncertain_release": true,
+        "now": "2026-11-27T23:00:00Z"
+      },
+      "expect": { "error": "reservation_not_held" }
+    },
+    {
+      "name": "release_uncertain_dispatched_a_301s_libera_y_cierra_despacho",
+      "dispatch": {
+        "state": "dispatched",
+        "updated_at": "2026-11-27T23:00:00Z",
+        "generation_id": null,
+        "report_id": null
+      },
+      "resolve": {
+        "resolution": "release",
+        "allow_uncertain_release": true,
+        "now": "2026-11-27T23:05:01Z"
+      },
+      "expect": {
+        "reservation_state": "released",
+        "dispatch_before_state": "dispatched",
+        "dispatch_after_state": "released",
+        "balances_after": { "purchased": "1000", "inference_hold": "0", "unsettled_usage": "0" }
+      }
+    },
+    {
+      "name": "release_uncertain_not_dispatched_libera_y_cierra_despacho",
+      "dispatch": {
+        "state": "not_dispatched",
+        "updated_at": "2026-11-27T23:00:00Z",
+        "generation_id": null,
+        "report_id": null
+      },
+      "resolve": {
+        "resolution": "release",
+        "allow_uncertain_release": true,
+        "now": "2026-11-27T23:00:30Z"
+      },
+      "expect": {
+        "reservation_state": "released",
+        "dispatch_before_state": "not_dispatched",
+        "dispatch_after_state": "released",
+        "balances_after": { "purchased": "1000", "inference_hold": "0", "unsettled_usage": "0" }
+      }
+    },
+    {
+      "name": "release_uncertain_sin_generation_sin_reporte_fuera_de_vuelo_libera",
+      "dispatch": {
+        "state": "uncertain",
+        "updated_at": "2026-11-27T22:00:00Z",
+        "generation_id": null,
+        "report_id": null
+      },
+      "resolve": {
+        "resolution": "release",
+        "allow_uncertain_release": true,
+        "now": "2026-11-27T23:00:00Z"
+      },
+      "expect": {
+        "reservation_state": "released",
+        "dispatch_before_state": "uncertain",
+        "dispatch_after_state": "released",
+        "balances_after": { "purchased": "1000", "inference_hold": "0", "unsettled_usage": "0" }
+      }
+    }
+  ],
+  "reserved_cases": [
+    {
+      "name": "settle_sobre_reserved_rechazado",
+      "resolve": { "resolution": "settle", "charge_micro": "50", "allow_uncertain_release": true, "now": "2026-11-27T23:00:00Z" },
+      "expect": { "error": "reservation_not_held" }
+    },
+    {
+      "name": "release_sobre_reserved_rechazado",
+      "resolve": { "resolution": "release", "allow_uncertain_release": true, "now": "2026-11-27T23:00:00Z" },
+      "expect": { "error": "reservation_not_held" }
+    }
+  ],
+  "retry_suppression": {
+    "ephemeral_key": "synth-ephemeral-key-test-only-01",
+    "organization_id": "org_01SYNTHORG01",
+    "other_organization_id": "org_01SYNTHORG02",
+    "person_a": "user_01SYNTHPERSONA",
+    "person_b": "user_01SYNTHPERSONB",
+    "body": {
+      "model": "danil/equilibrado",
+      "messages": [{ "role": "user", "content": "hola mundo" }],
+      "stream": false
+    },
+    "other_body": {
+      "model": "danil/equilibrado",
+      "messages": [{ "role": "user", "content": "otro prompt" }],
+      "stream": false
+    },
+    "active_attempt": {
+      "idempotency_key": "idem_retry_supp_00001",
+      "started_at": "2026-11-27T23:00:00Z"
+    }
+  }
+}

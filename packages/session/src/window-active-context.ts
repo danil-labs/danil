@@ -5,22 +5,48 @@ import { activeWorkspaceContext } from "./workspace-context.ts";
 import type { WebSessionCommands, WebSessionStatus } from "./web-session-contexts.ts";
 
 /**
+ * `GET /v1/identity/me` de `group` por la lectura compartida de `webSessionCommands`, como la `Response` que espera
+ * quien llamaba al transporte: el eco ya se comprobó allí; un rechazo vuelve como el `EdgeError` del transporte.
+ */
+async function sharedPerson(handle: WebSessionCommands["handle"], group: { context: string; org: string }): Promise<Response> {
+  let reply: { status: number; body?: unknown };
+  try {
+    reply = await handle("danil_edge_fetch", { method: "GET", path: "/v1/identity/me", context: group.context }) as { status: number; body?: unknown };
+  } catch (cause) {
+    const refusal = (cause ?? {}) as { detail?: unknown; status?: unknown };
+    throw new EdgeError(typeof refusal.status === "number" ? refusal.status : 503, null, typeof refusal.detail === "string" ? refusal.detail : "unavailable");
+  }
+  if (reply.status < 200 || reply.status >= 300) {
+    const code = (reply.body as { code?: unknown } | null | undefined)?.code;
+    throw new EdgeError(reply.status, null, typeof code === "string" ? code : null);
+  }
+  return new Response(JSON.stringify(reply.body ?? null), { status: reply.status, headers: { "content-type": "application/json", "X-Danil-Session-Applied": group.context, "X-Danil-Session-Applied-Org": group.org } });
+}
+
+/**
  * La organización de la ventana es la del workspace abierto (`activeWorkspaceContext`), no un
  * estado del servidor. Antes de abrir uno, la del último workspace recordado (o URL) si sigue en
  * el conjunto, y si no la personal del primer correo. Así `me`, créditos, billing y credenciales
  * llevan siempre su `X-Danil-Session` (plan web varias sesiones W3).
  */
 export function windowActiveContext(
-  sessions: Pick<WebSessionCommands, "last">,
-  options?: { preferred?: () => { org: string; account: string } | null },
+  sessions: Pick<WebSessionCommands, "last"> & Partial<Pick<WebSessionCommands, "handle">>,
+  options?: { preferred?: () => { org: string; account: string } | null; linked?: () => boolean },
 ) {
   const groups = (status: WebSessionStatus | null = sessions.last()): (GroupAccount & { personal: boolean; sub: string; email: string | null })[] =>
     status?.sessions.flatMap((f) => f.contexts.map((c) => ({ context: c.context_id, org: c.org, name: c.org_name ?? c.org, plan: c.plan, role: c.role ?? undefined, personal: c.personal === true, sub: f.sub, email: f.email }))) ?? [];
   type Group = ReturnType<typeof groups>[number];
-  const initial = (all: readonly Group[]): Group | null => {
+  /**
+   * La organización activa al arrancar (ADR 2026-12-06): la última activa guardada en el servidor (`default_context`
+   * del conjunto); sin ella, la del último workspace recordado en este navegador (o la URL), y si no la personal.
+   * Un enlace con `?org=…&workspace=…` manda sobre el servidor.
+   */
+  const initial = (all: readonly Group[], status: WebSessionStatus | null = sessions.last()): Group | null => {
     const wanted = options?.preferred?.();
     const matched = wanted ? all.find((g) => g.org === wanted.org && g.sub === wanted.account) : undefined;
-    return matched ?? all.find((g) => g.personal) ?? all[0] ?? null;
+    const linked = options?.linked?.() ? matched : undefined;
+    const server = status?.active_context ? all.find((g) => g.context === status.active_context) : undefined;
+    return linked ?? server ?? matched ?? all.find((g) => g.personal) ?? all[0] ?? null;
   };
   const current = (): Group | null => {
     const all = groups();
@@ -39,6 +65,8 @@ export function windowActiveContext(
       // Ninguna llamada de la ventana cae en el contexto por omisión: sin grupo, no sale.
       if (!group) throw new EdgeError(428, null, own ? "session_not_in_set" : "session_selection_required"); // nunca 401: no es la cookie muerta
       headers.set("X-Danil-Session", group.context);
+      // `me` del contexto sale de la lectura compartida de la sesión (una por contexto hasta que algo la cambie).
+      if (method === "call" && path === "identity/me" && sessions.handle && (init?.method ?? "GET").toUpperCase() === "GET") return sharedPerson(sessions.handle, group);
       const response = await transport[method](path, { ...init, headers });
       if (response.ok && (response.headers.get("X-Danil-Session-Applied") !== group.context || response.headers.get("X-Danil-Session-Applied-Org") !== group.org)) {
         await response.body?.cancel();
@@ -53,8 +81,9 @@ export function windowActiveContext(
   /** Lo que aún pide un selector de organización (billing al volver del pago) sin escribir nada global. */
   const organizations = (refresh: () => Promise<unknown>): OrganizationSelection => {
     // La vuelta del pago «elige» la organización pagada solo en este cliente: relee el conjunto, donde aparece si es nueva.
+    // Un plan que no vino se omite (como `parseOrganization`): nunca `""`, que se confundía con Free.
     let chosen: string | null = null;
-    const state = () => ({ kind: "ready" as const, items: groups().map((g) => ({ id: g.org, name: g.name, plan: g.plan ?? "", role: g.role ?? "", ...(g.personal ? { type: "personal" } : {}) })), active: chosen ?? current()?.org ?? null });
+    const state = () => ({ kind: "ready" as const, items: groups().map((g) => ({ id: g.org, name: g.name, ...(g.plan ? { plan: g.plan } : {}), role: g.role ?? "", ...(g.personal ? { type: "personal" } : {}) })), active: chosen ?? current()?.org ?? null });
     const choose = async (id: string) => { await refresh(); if (groups().some((g) => g.org === id)) chosen = id; };
     return { state, load: async () => {}, choose, subscribe: () => () => {}, needed: () => false, report: () => false, dismiss: () => {}, stop: () => {} } as unknown as OrganizationSelection;
   };

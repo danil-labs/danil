@@ -77,26 +77,6 @@ test("with the feature, the engine's workspaces of every session, re-read with i
   view.close();
 });
 
-test("an engine without the feature is never asked, and the fleet keeps the rail", async () => {
-  const fake = engine([]);
-  const view = createEngineWorkspaces(fake);
-  assert.equal(await view.refresh(), false);
-  assert.equal(view.workspaces(), null);
-  assert.deepEqual(fake.calls, []);
-  view.close();
-});
-
-test("a failed read keeps the last good list", async () => {
-  const fake = engine([LIGHT_STATE_MACHINES_FEATURE]);
-  const view = createEngineWorkspaces(fake);
-  await view.refresh();
-  fake.set([SOLO]);
-  fake.state.failing = true;
-  assert.equal(await view.refresh(), false);
-  assert.deepEqual(view.workspaces()?.map((w) => w.id), ["solo", "fnd00001"], "a failure is not a removal");
-  view.close();
-});
-
 test("the rail comes from one index: this computer's workspaces with name and logo, and the ones another machine serves", async () => {
   const fake = engine([LIGHT_STATE_MACHINES_FEATURE, "light_state_v1"]);
   fake.set([

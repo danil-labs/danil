@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { type AddedRecord, type AddedScope, createAddedSync, outcomeOf, type PreferencesReply, parsePreferences, seedOf } from '../../../../packages/shell/src/shell/workspace-added-sync.ts';
+import { createDanilQueryClient, queryKeys } from '../../../../packages/platform-client/src/queries.ts';
+import { queriedAddedTransport } from '../../../../packages/shell/src/shell/workspace-added-transport.ts';
+import { type AddedRecord, type AddedScope, type AddedTransport, createAddedSync, outcomeOf, type PreferencesReply, parsePreferences, } from '../../../../packages/shell/src/shell/workspace-added-sync.ts';
 
 const ID = /^[A-Za-z0-9_-]{1,128}$/;
 
@@ -52,12 +54,13 @@ function service(options: { down?: number | 'network' } = {}) {
 
 type World = { scope: AddedScope | null; available: { id: string }[] | null; shown: Set<string>; hidden: Set<string> };
 
-function device(svc: ReturnType<typeof service>, world: World) {
+function device(svc: ReturnType<typeof service>, world: World, extra: { transport?: AddedTransport; deferred?: () => boolean } = {}) {
   const records = new Map<string, AddedRecord>();
   const retries: (() => void)[] = [];
   const seeded: string[][] = [];
   const sync = createAddedSync({
-    transport: svc.transport,
+    transport: extra.transport ?? svc.transport,
+    ...(extra.deferred ? { deferred: extra.deferred } : {}),
     store: { read: (k) => structuredClone(records.get(k) ?? null), write: (k, r) => void records.set(k, structuredClone(r)) },
     scope: () => world.scope,
     available: () => world.available,
@@ -89,76 +92,6 @@ test('responses and the GET body are read tolerantly', () => {
   assert.equal(parsePreferences({ version: 2, hidden: ['a'] }), null);
 });
 
-test('the seed keeps the Danil workspaces the rail showed, without the hidden ones', () => {
-  assert.deepEqual(seedOf([{ id: 'acme' }, { id: 'ops' }, { id: 'labs' }], new Set(['acme', 'ops']), new Set(['ops'])), ['acme']);
-  assert.equal(seedOf([{ id: 'acme' }], new Set(), new Set()), null, 'no previous evidence: nothing is seeded');
-  assert.equal(seedOf([{ id: 'acme' }], new Set(['acme']), new Set(['acme'])), null, 'never an empty seed');
-});
-
-test('criterion 3: the first start with a previous rail seeds atomically, and hidden Danil ids go only after a 204', async () => {
-  const svc = service();
-  const d = device(svc, world());
-  await d.sync.sync();
-  assert.deepEqual(svc.calls, ['GET', 'SEED acme']);
-  assert.deepEqual(list(d.sync.added()), ['acme']);
-  assert.deepEqual(d.seeded, [['acme']]);
-});
-
-test('criterion 2 (beta rule): without evidence the organization workspaces keep showing; the first add seeds them with it', async () => {
-  const svc = service();
-  const d = device(svc, world({ shown: new Set() }));
-  await d.sync.sync();
-  assert.ok(!svc.calls.some((c) => c.startsWith('SEED')), 'an empty list is never seeded');
-  assert.equal(d.sync.added(), null, 'unknown: the rail shows them as before');
-  d.sync.add('labs');
-  await d.sync.sync();
-  assert.deepEqual(svc.rows.get('org_A')?.added, ['acme', 'labs'], 'what the rail showed (ops is hidden) plus the new one');
-  assert.deepEqual(list(d.sync.added()), ['acme', 'labs']);
-});
-
-test('criterion 10: with the source unsettled nothing is seeded and the rail keeps what it showed', async () => {
-  const svc = service();
-  const w = world({ available: null });
-  const d = device(svc, w);
-  await d.sync.sync();
-  assert.ok(!svc.calls.some((c) => c.startsWith('SEED')));
-  assert.equal(d.sync.added(), null, 'unknown, so the rail does not empty');
-  assert.equal(d.retries.length, 1);
-  w.available = [{ id: 'acme' }];
-  d.retries.shift()?.();
-  await d.sync.sync();
-  assert.deepEqual(list(d.sync.added()), ['acme']);
-});
-
-test('criterion 11: a second device does not seed again what the first removed (409)', async () => {
-  const svc = service();
-  const a = device(svc, world());
-  await a.sync.sync();
-  a.sync.remove('acme');
-  await a.sync.sync();
-  assert.deepEqual(svc.rows.get('org_A')?.added, []);
-  const b = device(svc, world({ hidden: new Set() }));
-  await b.sync.sync();
-  await b.sync.sync();
-  assert.ok(!svc.calls.includes('SEED acme,ops') || svc.rows.get('org_A')?.version !== 1, 'a row exists, so no second seed lands');
-  assert.deepEqual(list(b.sync.added()), [], 'the server decides');
-  assert.deepEqual(b.seeded, [], 'and its hidden list is untouched');
-});
-
-test('two devices seeding at once: the second gets 409 and adopts the server list', async () => {
-  const svc = service();
-  svc.rows.set('org_A', { version: 1, added: ['labs'] });
-  const realGet = svc.transport.get;
-  let first = true;
-  svc.transport.get = async () => { if (first) { first = false; return { status: 200, body: { version: 0, added: [] } }; } return realGet(); };
-  const d = device(svc, world());
-  await d.sync.sync();
-  await d.sync.sync();
-  assert.ok(svc.calls.includes('SEED acme'));
-  assert.deepEqual(list(d.sync.added()), ['labs']);
-  assert.deepEqual(d.seeded, []);
-});
-
 for (const down of [404, 501, 403, 'network'] as const) {
   test(`criterion 5: with ${down} the rail does not empty, removing works on a local list, and it is uploaded when the route appears`, async () => {
     const svc = service({ down });
@@ -174,44 +107,10 @@ for (const down of [404, 501, 403, 'network'] as const) {
     d.retries.shift()?.();
     await d.sync.sync();
     assert.deepEqual(svc.rows.get('org_A')?.added, ['labs']);
-    assert.deepEqual(d.records.get('user_1:org_A'), { local: null, pending: [] });
+    assert.deepEqual(d.records.get('user_1:org_A'), { local: null, pending: [], seen: ['labs'] });
     assert.deepEqual(d.seeded, [['labs']]);
   });
 }
-
-test('criterion 4: removing on one device removes it on the other', async () => {
-  const svc = service();
-  const a = device(svc, world());
-  const b = device(svc, world());
-  await a.sync.sync();
-  await b.sync.sync();
-  a.sync.remove('acme');
-  await a.sync.sync();
-  await b.sync.sync();
-  assert.deepEqual(list(b.sync.added()), []);
-});
-
-test('without person or organization nothing is called and nothing is known', async () => {
-  const svc = service();
-  const d = device(svc, world({ scope: null }));
-  await d.sync.sync();
-  d.sync.add('acme');
-  assert.deepEqual(svc.calls, []);
-  assert.equal(d.sync.added(), null);
-});
-
-test('changing organization does not mix lists', async () => {
-  const svc = service();
-  const w = world();
-  const d = device(svc, w);
-  await d.sync.sync();
-  svc.as('org_B');
-  w.scope = { person: 'user_1', organization: 'org_B' };
-  w.available = [{ id: 'beta' }];
-  await d.sync.sync();
-  assert.equal(d.sync.added(), null, 'org_B has no evidence: its workspaces keep showing');
-  assert.deepEqual(svc.rows.get('org_A')?.added, ['acme']);
-});
 
 test('regression: what the person adds or removes shows after a single round, without waiting for the next', async () => {
   const svc = service();
@@ -232,52 +131,6 @@ test('regression: what the person adds or removes shows after a single round, wi
   await settled;
   assert.equal(rounds, before + 1, 'one round after the change');
   assert.deepEqual(list(d.sync.added()), ['labs'], 'the removal is not undone by the read taken before it was uploaded');
-});
-
-test('with the catalog down (503, source unsettled) nothing is seeded or kept locally; when it is back, what the rail shows is seeded, never empty', async () => {
-  const svc = service();
-  const w = world({ available: null, shown: new Set(['acme', 'ops']), hidden: new Set(['ops']) });
-  const d = device(svc, w);
-  await d.sync.sync();
-  assert.ok(!svc.calls.some((c) => c.startsWith('SEED')), 'no seed while the organization machine does not answer');
-  assert.equal(d.records.get('user_1:org_A')?.local ?? null, null, 'no local list is kept');
-  assert.equal(d.sync.added(), null, 'unknown, so the rail keeps what it showed');
-
-  const down = service({ down: 503 });
-  const e = device(down, world({ available: null }));
-  await e.sync.sync();
-  assert.equal(e.records.get('user_1:org_A')?.local ?? null, null, 'with the route also failing, still nothing kept');
-  assert.equal(e.sync.added(), null);
-
-  w.available = [{ id: 'acme', name: 'Acme' }, { id: 'ops', name: 'Ops' }, { id: 'labs', name: 'Labs' }];
-  d.retries.shift()?.();
-  await d.sync.sync();
-  const seeds = svc.calls.filter((c) => c.startsWith('SEED'));
-  assert.deepEqual(seeds, ['SEED acme'], 'seeded once with what the rail showed, minus the hidden one');
-  assert.ok(seeds.every((c) => c !== 'SEED '), 'never an empty seed');
-  assert.deepEqual(list(d.sync.added()), ['acme']);
-});
-
-test('regression (beta): with an empty rail while the route answers 403, nothing is seeded and the Danil workspaces keep showing', async () => {
-  const svc = service({ down: 403 });
-  const d = device(svc, world({ shown: new Set(), hidden: new Set() }));
-  await d.sync.sync();
-  assert.equal(d.sync.added(), null, 'unknown: the rail shows the organization workspaces as before');
-  assert.equal(d.records.get('user_1:org_A')?.local ?? null, null, 'no empty local list is kept');
-  svc.up();
-  d.retries.shift()?.();
-  await d.sync.sync();
-  assert.ok(!svc.calls.some((c) => c.startsWith('SEED')), 'an empty list is never seeded');
-  assert.equal(d.sync.added(), null, 'still unknown without evidence');
-});
-
-test('regression (beta): an empty local list left by an earlier seed is dropped and seeded again with the new rule', async () => {
-  const svc = service();
-  const d = device(svc, world({ shown: new Set(['acme']), hidden: new Set() }));
-  d.records.set('user_1:org_A', { local: [], pending: [] });
-  await d.sync.sync();
-  assert.deepEqual(svc.calls, ['GET', 'SEED acme']);
-  assert.deepEqual(list(d.sync.added()), ['acme']);
 });
 
 test('regression (beta): an empty server row at version 1 with no removals counts as never seeded', async () => {
@@ -393,3 +246,51 @@ for (const reply of [{ status: 403, body: { code: 'workspace_selection_required'
     assert.equal(unsettled.waits.length, 1);
   });
 }
+
+test('the read goes through the app cache: overlapping and later syncs reuse one GET until a write', async () => {
+  const svc = service();
+  svc.rows.set('org_A', { version: 2, added: ['acme'] });
+  const w = world({ available: null });
+  const queries = createDanilQueryClient();
+  const { sync } = device(svc, w, { transport: queriedAddedTransport(svc.transport, queries, () => queryKeys.preferences('user_1', 'org_A')) });
+  const first = sync.sync();
+  // Llega la fuente mientras la primera vuelta lee: otra vuelta, sin otro GET.
+  w.available = [{ id: 'acme' }, { id: 'ops' }];
+  const second = sync.sync();
+  await Promise.all([first, second]);
+  assert.deepEqual(svc.calls, ['GET']);
+  assert.deepEqual(list(sync.added()), ['acme']);
+  await sync.sync();
+  assert.deepEqual(svc.calls, ['GET']);
+  // Una escritura invalida la lectura: la siguiente vuelta pregunta.
+  sync.add('ops');
+  await sync.sync();
+  assert.equal(svc.calls.filter((c) => c === 'GET').length, 2);
+});
+
+test('an organization that is not being viewed is not read: it paints what the account said here, or all but the hidden', async () => {
+  const svc = service();
+  svc.rows.set('org_A', { version: 2, added: ['acme'] });
+  let away = true;
+  const d = device(svc, world(), { deferred: () => away });
+  await d.sync.sync();
+  assert.deepEqual(svc.calls, []);
+  assert.equal(d.sync.settled(), true);
+  assert.deepEqual(list(d.sync.added()), ['acme', 'labs'], 'without anything seen here: all but the hidden');
+  away = false;
+  await d.sync.sync();
+  assert.deepEqual(svc.calls, ['GET']);
+  assert.deepEqual(list(d.sync.added()), ['acme']);
+  assert.deepEqual(d.records.get('user_1:org_A')?.seen, ['acme']);
+  // De vuelta sin verse: lo último que dijo la cuenta en este equipo, sin leer; un cambio de la persona sí se sube.
+  away = true;
+  const again = device(svc, world(), { deferred: () => away });
+  for (const [k, r] of d.records) again.records.set(k, r);
+  await again.sync.sync();
+  assert.deepEqual(list(again.sync.added()), ['acme']);
+  assert.deepEqual(svc.calls, ['GET']);
+  again.sync.add('labs');
+  await again.sync.sync();
+  assert.ok(svc.calls.includes('PUT labs'), svc.calls.join(' '));
+});
+

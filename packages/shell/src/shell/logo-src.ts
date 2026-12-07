@@ -12,24 +12,55 @@ import { machineOf } from "../../../features/machines/src/queries/store";
  * el cuadro seguiría con la imagen anterior.
  */
 export type LogoRead = { ok: true; url: string | null } | { ok: false };
+export type LogoInvalidationTarget = {
+  context?: string | null;
+  workspace?: string | null;
+  /** Solo `true` cuando un cambio de contexto/cuenta requiere olvidar la caché de `accountAssets` de ese `context`. */
+  forgetAccount?: boolean;
+};
 
 const urls = new Map<string, Promise<LogoRead>>();
 /** Último logo confirmado por clave: sobrevive a la revalidación para no flashear el monograma. */
 const resolved = new Map<string, string | null>();
-const invalidators = new Set<() => void>();
+const invalidators = new Set<(target?: LogoInvalidationTarget) => void>();
 const [generacion, setGeneracion] = createSignal(0);
 
-/** Registra una limpieza que debe ocurrir antes de que los efectos relean en `harness:workspace-name`. */
-export function onLogoInvalidate(fn: () => void): void {
+/** Registra una limpieza que debe ocurrir antes de que los efectos relean al invalidar logos. */
+export function onLogoInvalidate(fn: (target?: LogoInvalidationTarget) => void): void {
   invalidators.add(fn);
 }
 
-if (typeof window !== "undefined") {
-  window.addEventListener("harness:workspace-name", () => {
+function parseInvalidationDetail(raw: unknown): LogoInvalidationTarget | undefined {
+  if (!raw || typeof raw !== "object") return undefined;
+  const detail = raw as { context?: unknown; workspace?: unknown; forgetAccount?: unknown };
+  const context = typeof detail.context === "string" && detail.context ? detail.context : null;
+  const workspace = typeof detail.workspace === "string" && detail.workspace ? detail.workspace : null;
+  const forgetAccount = detail.forgetAccount === true;
+  if (!context && !workspace && !forgetAccount) return undefined;
+  return { context, workspace, forgetAccount };
+}
+
+/** Invalida el logo afectado sin vaciar globalmente `accountAssets` en ticks rutinarios. */
+export function invalidateWorkspaceLogo(target?: LogoInvalidationTarget): void {
+  if (target?.workspace) {
+    urls.delete(`cuenta:${target.workspace}`);
+    for (const key of [...urls.keys()]) {
+      if (!key.startsWith("cuenta:")) urls.delete(key);
+    }
+  } else {
     urls.clear();
-    for (const invalidate of invalidators) invalidate();
-    capabilities().accountAssets?.forget();
-    setGeneracion((n) => n + 1);
+  }
+  for (const invalidate of invalidators) invalidate(target);
+  if (target?.forgetAccount === true && target.context) {
+    capabilities().accountAssets?.forget(target.context);
+  }
+  setGeneracion((n) => n + 1);
+}
+
+if (typeof window !== "undefined") {
+  window.addEventListener("harness:workspace-name", (event) => {
+    const detail = event instanceof CustomEvent ? parseInvalidationDetail(event.detail) : undefined;
+    invalidateWorkspaceLogo(detail);
   });
 }
 

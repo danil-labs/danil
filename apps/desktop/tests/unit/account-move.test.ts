@@ -46,29 +46,6 @@ test("destinations leave the source out and only an owner or admin with its cont
   assert.equal(calls[0].context, source.context_id, "se lee con el contexto de origen");
 });
 
-test("an admin of the destination completes both steps with the two contexts", async () => {
-  const { send, calls } = fake((call) => call.path.includes("/transfers") && call.method === "POST"
-    ? call.path.endsWith("/accept")
-      ? { status: 200, body: { state: "accepted", workspace: { id: "43" } } }
-      : { status: 201, body: { state: "pending", transfer_id: "8e32f46e-1111-2222-3333-444444444444" } }
-    : { status: 404 });
-  const result = await moveWorkspace(send, { id: "42", version: 5 }, source, { org: "org_team", name: "Equipo", context: "ctx-team", immediate: true }, "key-1");
-  assert.deepEqual(result, { state: "moved", warning: null });
-  assert.deepEqual(calls.map((call) => [call.context, call.method, call.path]), [
-    ["ctx-src", "POST", "/v1/workspaces/42/transfers"],
-    ["ctx-team", "POST", "/v1/workspaces/transfers/8e32f46e-1111-2222-3333-444444444444/accept"],
-  ]);
-  assert.deepEqual(calls[0].body, { to_org: "org_team", if_version: 5 });
-  assert.deepEqual(calls[1].body, {});
-});
-
-test("without being admin of the destination the request stays pending for Harness", async () => {
-  const { send, calls } = fake(() => ({ status: 201, body: { state: "pending", transfer_id: "8e32f46e-1111-2222-3333-444444444444" } }));
-  const result = await moveWorkspace(send, { id: "42", version: 5 }, source, { org: "org_other", name: "Otra", context: "ctx-other", immediate: false }, "key-1");
-  assert.deepEqual(result, { state: "pending", warning: null });
-  assert.equal(calls.length, 1, "no se acepta sin ser admin");
-});
-
 test("an acceptance that fails leaves the request pending with its cause, and a refused request throws", async () => {
   const accept = fake((call) => call.path.endsWith("/accept")
     ? { status: 403, body: { code: "admin_required" } }

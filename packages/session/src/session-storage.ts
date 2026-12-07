@@ -8,7 +8,18 @@ function clearPrefix(store: BrowserCacheStorage, prefix: string) {
   } catch { /* Storage may be disabled by the browser. */ }
 }
 
-export const clearWebCaches = (store: BrowserCacheStorage) => clearPrefix(store, 'danil.web.');
+const clearListeners = new Set<() => void>();
+
+/** Registers an in-memory cache clearer invoked alongside `clearWebCaches`. */
+export function onWebCachesCleared(listener: () => void) {
+  clearListeners.add(listener);
+  return () => { clearListeners.delete(listener); };
+}
+
+export const clearWebCaches = (store: BrowserCacheStorage) => {
+  clearPrefix(store, 'danil.web.');
+  for (const listener of clearListeners) listener();
+};
 
 export function sessionStorageScope(store: BrowserCacheStorage, person: string, workspace: string) {
   const personPrefix = `danil.web.${person}.`;
