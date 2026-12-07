@@ -36,8 +36,11 @@ def main():
     spec = importlib.util.spec_from_file_location("smoke", Path(__file__).with_name("work-tools-smoke.py"))
     smoke = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(smoke)
-    with tempfile.TemporaryDirectory(prefix="terminus-package-smoke-") as temporary:
-        lab = Path(temporary)
+    # Keep the smoke lab inside the real user HOME on macOS (avoid /var/folders,
+    # which ExternalRootPolicy blocks) and keep clone/project dirs inside `home`.
+    temp_dir = str(Path.home()) if platform.system() == "Darwin" else None
+    with tempfile.TemporaryDirectory(prefix="tps-", dir=temp_dir) as temporary:
+        lab = Path(temporary).resolve()
         home, data = lab / "home", lab / "data"
         home.mkdir()
         bare = smoke.bare_path(lab)
@@ -45,7 +48,7 @@ def main():
         env.update(HOME=str(home), USERPROFILE=str(home), TMP=str(lab), TEMP=str(lab), TMPDIR=str(lab), PATH=bare,
                    SHELL="/bin/sh",
                    XDG_CONFIG_HOME=str(home / "config"), XDG_DATA_HOME=str(home / "share"),
-                   HARNESS_IGNORE_SYSTEM_GIT="1", HARNESS_IGNORE_SYSTEM_AGENTS="1", SELDON_PROJECTS_DIR=str(lab / "projects"))
+                   HARNESS_IGNORE_SYSTEM_GIT="1", HARNESS_IGNORE_SYSTEM_AGENTS="1", SELDON_PROJECTS_DIR=str(home / "projects"))
         log = (lab / "engine.log").open("wb")
         process = subprocess.Popen([str(engine), "--data-dir", str(data), "--resource-dir", str(resources),
                                     "--identity", "ai.danil.seldon.dev"], env=env, stdout=log, stderr=log)
@@ -110,9 +113,10 @@ def main():
                 raise RuntimeError("Core preparation must not activate Chrome")
             if args.clone:
                 operation = str(uuid.uuid4())
-                (lab / "clones").mkdir()
+                clones_dir = home / "clones"
+                clones_dir.mkdir()
                 invoke("start_project_clone", {"url": "https://github.com/octocat/Hello-World.git", "name": "Public clone",
-                       "directory": str(lab / "clones"), "operation": operation, "workspace": workspace}, workspace)
+                       "directory": str(clones_dir), "operation": operation, "workspace": workspace}, workspace)
                 deadline = time.monotonic() + 120
                 cloned = None
                 while time.monotonic() < deadline:
