@@ -264,6 +264,40 @@ test("createTicketClaims: una reclamación en vuelo por máquina; las de otra m�
   assert.equal((await second).kind, "ok");
 });
 
+test("createTicketClaims: un 409 de máquina apagada vale para las que esperaban; uno de después vuelve a preguntar", async () => {
+  const claims = createTicketClaims();
+  const a = pending(), b = pending(), c = pending();
+  const first = claims.admission("m", "ctx_a", a.request as never);
+  const waiting = claims.admission("m", "ctx_b", b.request as never);
+  await flush();
+  a.answer({ kind: "error", status: 409, code: "machine_stopped" });
+  await first;
+  assert.deepEqual(await waiting, { kind: "error", status: 409, code: "machine_stopped" });
+  assert.equal(b.calls(), 0, "apagada es de la máquina física: no se pide otro ticket que ya se sabe 409");
+  const later = claims.admission("m", "ctx_b", c.request as never);
+  await flush();
+  assert.equal(c.calls(), 1);
+  c.answer(ok);
+  assert.equal((await later).kind, "ok");
+});
+
+test("createTicketClaims: un 409 machine_unreachable solo vale para el mismo contexto (SEC-3: una organización no decide por otra)", async () => {
+  const claims = createTicketClaims();
+  const a = pending(), same = pending(), other = pending();
+  const first = claims.admission("m", "ctx_a", a.request as never);
+  const sameWaiting = claims.admission("m", "ctx_a", same.request as never);
+  const otherWaiting = claims.admission("m", "ctx_b", other.request as never);
+  await flush();
+  a.answer({ kind: "error", status: 409, code: "machine_unreachable" });
+  await first;
+  assert.deepEqual(await sameWaiting, { kind: "error", status: 409, code: "machine_unreachable" });
+  assert.equal(same.calls(), 0, "el mismo contexto ya sabe que su motor no está");
+  await flush();
+  assert.equal(other.calls(), 1, "otra organización pide su propio ticket");
+  other.answer(ok);
+  assert.equal((await otherWaiting).kind, "ok");
+});
+
 test("createTicketClaims: tras el ticket de `wake`, la admisión del mismo contexto no pide otro; tras una admisión buena, `wake` no enciende", async () => {
   const claims = createTicketClaims();
   const woke = pending(), plain = pending();

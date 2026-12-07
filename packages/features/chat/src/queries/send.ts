@@ -5,6 +5,7 @@ import { esProvisional, tituloProvisional } from "../../../../ui/src/lib/taskDra
 import { callEngine } from "../../../../engine-client/src/client.ts";
 import { capabilities } from "../../../../host/src/platform";
 import { prosaDe } from "../../../../ui/src/Failure";
+import { classifyMachineFailure } from "../../../../ui/src/lib/machine-status.ts";
 import { type Encolado } from "../components/MessageQueue";
 import { type Respuesta, type RespuestaEnviada } from "../components/Questions";
 import { handoverInForce } from "../model/handover";
@@ -360,7 +361,8 @@ export function createSend(deps: SendDeps) {
       });
       void leerTarea(proyecto, id)
         .then((s) => loadResult(id, s, false, generation))
-        .catch((error) => { if (generation === workspaceContext.generation()) setError(prosaDe(error)); });
+        // Apagada o encendiendo es un estado neutro que ya pinta la máquina, nunca un aviso rojo (`machineFailureView`).
+        .catch((error) => { if (generation === workspaceContext.generation() && classifyMachineFailure(error)?.tone !== "neutral") setError(prosaDe(error)); });
       void signatureReady.then((signature) => {
         if (generation !== workspaceContext.generation()) return;
         firmas[id] = signature?.agent ?? null;

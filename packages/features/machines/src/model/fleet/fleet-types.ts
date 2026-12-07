@@ -141,6 +141,8 @@ export type FleetConfig = {
    * después de listar las computadoras, y la lista se relee para verlos.
    */
   onUnlinked?(machine: string, workspaces: string[], context?: string): void;
+  /** Cambió si una tarea abierta fija `machine` en `context` (`Fleet.pin`/`unpin`): el pool y los tickets lo reconsideran. */
+  onPin?(machine: string, context?: string): void;
   /** `false`: los eventos llegan con los ids de su máquina (el teléfono nombra cada tarea con su máquina aparte). */
   panelIds?: boolean;
 };

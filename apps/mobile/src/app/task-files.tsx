@@ -45,7 +45,7 @@ export default function TaskFilesScreen() {
   const insets = useSafeAreaInsets();
   const params = useLocalSearchParams<{ host: string; workspace: string; folder: string; id: string; tree?: string; dir?: string }>();
   const { hostOf } = useMachines();
-  const host = hostOf(params.host);
+  const host = hostOf(params.host, params.workspace);
   const on = host?.power() === "on";
   const [tree, setTree] = useState<string | null>(params.tree || null);
   const dir = params.dir ?? "";

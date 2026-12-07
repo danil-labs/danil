@@ -30,6 +30,8 @@ import {
 } from "../../../../packages/platform-client/src/machines.ts";
 import type { WorkspaceAgentsSend } from "../../../../packages/platform-client/src/workspace-agents.ts";
 import { type EdgeSessionSet, sessionSetOf } from "./edge-sessions.ts";
+import { type CatalogOwner, resolveTaskMachine, type TaskMachine, workspaceOwners } from "./task-machine.ts";
+import { ofOrganization } from "../../../../packages/features/machines/src/queries/task-machine.ts";
 import { uploadWorkspaceOf, type UploadSend } from "../../../../packages/platform-client/src/uploads.ts";
 import {
   type CreateWorkspaceProjectInput,
@@ -96,6 +98,28 @@ export function edgeControlPlane(deployment: EdgeDeployment, options: EdgeOption
   };
   const scoped = scopedTransport(transport, () => options.context?.() ?? null, () => options.organization?.() ?? null);
   const machines = machinesClient({ endpoint: `${deployment.origin}/v1`, transport: scoped, relayOrigins: options.relayOrigins ?? DEFAULT_RELAY_ORIGINS });
+  /**
+   * Las máquinas de una tarea de otra organización: un cliente con el contexto fijo de esa organización (y su eco), nunca
+   * el de la cookie. Sin contexto, o el mismo de las demás llamadas, es el de siempre.
+   */
+  const orgOfContext = new Map<string, string>();
+  const clients = new Map<string, ReturnType<typeof machinesClient>>();
+  const machinesIn = (context?: string) => {
+    // Con contexto explícito, siempre un cliente con ese contexto fijo: un cambio de organización a media llamada no
+    // manda el ticket de una máquina fijada con el contexto de otra.
+    if (!context) return machines;
+    let client = clients.get(context);
+    if (!client) {
+      // Sin el aviso de 401 de la cuenta: un 401/403 con el contexto de otra organización es de esa membresía (la flota
+      // suelta esa máquina), no cierra la sesión de la persona.
+      client = machinesClient({ endpoint: `${deployment.origin}/v1`, transport: scopedTransport(raw, () => context, () => orgOfContext.get(context) ?? null), relayOrigins: options.relayOrigins ?? DEFAULT_RELAY_ORIGINS });
+      clients.set(context, client);
+    }
+    return client;
+  };
+  /** Quien quiere saber los contextos de cada conjunto recién leído (la flota suelta las fijaciones que ya no están). */
+  const sessionListeners = new Set<(contexts: string[]) => void>();
+  let owners: Promise<Map<string, CatalogOwner> | null> | null = null;
   const relayOrigin = (options.relayOrigins ?? DEFAULT_RELAY_ORIGINS)[0];
 
   const organizations: OrganizationSource = {
@@ -119,7 +143,9 @@ export function edgeControlPlane(deployment: EdgeDeployment, options: EdgeOption
     /** El conjunto de la cookie, sin contexto: de aquí sale la organización de las demás llamadas. */
     async sessions(): Promise<EdgeSessionSet | null> {
       try {
-        return sessionSetOf(await (await transport.call("identity/sessions")).json());
+        const set = sessionSetOf(await (await transport.call("identity/sessions")).json());
+        for (const listener of [...sessionListeners]) listener(set.contexts.map((context) => context.id));
+        return set;
       } catch {
         return null;
       }
@@ -160,12 +186,48 @@ export function edgeControlPlane(deployment: EdgeDeployment, options: EdgeOption
       closeTunnel: (id: string, tunnelId: string) => machines.closeTunnel(id, tunnelId),
       tunnelTicket: (id: string, tunnelId: string) => machines.tunnelTicket(id, tunnelId),
     },
-    async wakeWithAdmission(id: string): Promise<boolean | "not_startable" | { ok: true; admission: MachineAdmission }> {
-      const answer = await machines.wake(id);
+    /** Avisa los contextos de cada conjunto de sesiones leído (no pide nada por sí mismo). */
+    onSessionContexts(listener: (contexts: string[]) => void): () => void {
+      sessionListeners.add(listener);
+      return () => sessionListeners.delete(listener);
+    },
+    /**
+     * La máquina de una tarea de otra organización de la persona (`task-machine.ts`): el catálogo de la persona (una
+     * vez por carga) con el contexto de esa organización (alta perezosa si falta) y una lectura de `/v1/machines` con
+     * él. Nunca cambia `default_context`.
+     */
+    async taskMachine(machine: string, workspace: string): Promise<TaskMachine | null> {
+      const read = () => transport.call("identity/sessions/catalog").then(async (response) => workspaceOwners(await response.json()));
+      return resolveTaskMachine({
+        owners: (fresh) => {
+          if (fresh || !owners) owners = read().catch(() => { owners = null; return null; });
+          return owners;
+        },
+        // Solo esa organización, sin tocar las demás ni `default_context`; un rechazo (SSO, MFA, suspendida) falla cerrado.
+        admit: async (org, session) => {
+          await raw.mutation("identity/contexts", {
+            method: "POST",
+            headers: { "Content-Type": "application/json", "Idempotency-Key": crypto.randomUUID() },
+            body: JSON.stringify({ organization: org, ...(session ? { session_id: session } : {}) }),
+          });
+          return true;
+        },
+        machinesIn: async (context, org) => {
+          orgOfContext.set(context, org);
+          const answer = await machinesIn(context).list();
+          // Solo las máquinas de esa organización: una fila de otra nunca se fija con este contexto.
+          if (answer.kind === "ok") return { kind: "ok", value: answer.value.filter((m) => ofOrganization(m, org)).map((m) => machineToComputer(m)) };
+          if (answer.kind === "unavailable") return { kind: "error", status: answer.status };
+          return answer;
+        },
+      }, machine, workspace);
+    },
+    async wakeWithAdmission(id: string, context?: string): Promise<boolean | "not_startable" | { ok: true; admission: MachineAdmission }> {
+      const answer = await machinesIn(context).wake(id);
       return answer.kind === "ok" ? { ok: true, admission: answer.value } : wokeOf(answer);
     },
-    async admit(id: string): Promise<MachineAdmission> {
-      const answer = await machines.admission(id, { allowOffline: true });
+    async admit(id: string, context?: string): Promise<MachineAdmission> {
+      const answer = await machinesIn(context).admission(id, { allowOffline: true });
       if (answer.kind === "ok") return answer.value;
       const failure = classifyTicketAdmissionFailure(answer);
       const error = new Error(failure.code) as Error & {
@@ -180,6 +242,8 @@ export function edgeControlPlane(deployment: EdgeDeployment, options: EdgeOption
       error.kind = failure.kind;
       if (failure.kind === "blocked" && failure.detail !== undefined) error.detail = failure.detail;
       if (answer.kind === "error" || answer.kind === "unavailable") error.status = answer.status;
+      // Un 401 del ticket con el contexto de otra organización es membresía perdida: la flota la suelta (falla cerrado).
+      if (answer.kind === "unauthorized") error.status = 401;
       if (failure.kind === "retry" && failure.retryAfterMs !== undefined) error.retryAfterMs = failure.retryAfterMs;
       if (failure.kind === "retry" && failure.maxRetries !== undefined) error.maxRetries = failure.maxRetries;
       throw error;

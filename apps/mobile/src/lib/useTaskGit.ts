@@ -13,7 +13,7 @@ const EVERY_MS = 30_000;
  * Leer nunca enciende: a una máquina que no está encendida no se le pregunta y
  * lo suyo queda viejo (`stale`).
  */
-export function useTaskGit(hostOf: (id: string) => Host | undefined, visible: readonly { host: string; workspace: string; folder: string; id: string }[], revision = 0): GitBook {
+export function useTaskGit(hostOf: (id: string, workspace?: string) => Host | undefined, visible: readonly { host: string; workspace: string; folder: string; id: string }[], revision = 0): GitBook {
   const [book, setBook] = useState<GitBook>({});
   const asks = useMemo(() => gitAsks(visible), [visible]);
   const key = gitAsksKey(asks);
@@ -21,7 +21,7 @@ export function useTaskGit(hostOf: (id: string) => Host | undefined, visible: re
   // visible y `hostOf` cambian de objeto, no de contenido (`key` lo resume).
   const latest = useRef({ asks, hostOf });
   latest.current = { asks, hostOf };
-  const powerKey = asks.map((ask) => hostOf(ask.host)?.power()).join("|");
+  const powerKey = asks.map((ask) => hostOf(ask.host, ask.workspace)?.power()).join("|");
   useEffect(() => {
     let live = true;
     let reading = false;
@@ -31,7 +31,7 @@ export function useTaskGit(hostOf: (id: string) => Host | undefined, visible: re
       const { asks, hostOf } = latest.current;
       try {
         await Promise.all(asks.map(async (ask) => {
-          const host = hostOf(ask.host);
+          const host = hostOf(ask.host, ask.workspace);
           const scope = { host: ask.host, workspace: ask.workspace, folder: ask.project };
           if (!host || host.power() !== "on") {
             if (live) setBook((b) => staleGit(b, scope, ask.priority));
