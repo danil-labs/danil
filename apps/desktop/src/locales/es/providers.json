@@ -73,9 +73,7 @@
   "providers.github.more_actions": "Más acciones de GitHub",
   "providers.github.check_connection": "Comprobar conexión",
   "providers.github.disconnect": "Desconectar",
-  "providers.github.host_mode.title": "Usar el GitHub de esta computadora",
   "providers.github.host_mode.save_failed": "No se pudo guardar el ajuste de GitHub de este workspace.",
-  "providers.github.host_mode.ignored": "Esta computadora no tiene un gh con sesión en GitHub: se usa la conexión del workspace. Apágalo.",
   "providers.github.change": "pull request",
   "providers.github.change_short": "PR",
   "providers.github.checks": "Comprobaciones",
@@ -134,8 +132,5 @@
   "providers.github.account.license_desc": "Necesitas Danil activo en tu cuenta. Pídelo a quien administra tu organización.",
   "providers.github.account.unavailable_desc": "Tu conexión sigue guardada. Vuelve a intentarlo en un momento.",
   "providers.github.cli.failed_title": "No se pudo instalar gh",
-  "providers.github.cli.failed_desc": "Tus agentes lo usan para abrir pull requests. Revisa tu internet y vuelve a intentarlo.",
-  "providers.github.host_mode.section": "En esta computadora",
-  "providers.github.host_mode.off": "Tus tareas en esta computadora usan tu sesión de gh en lugar de tu cuenta de Danil.",
-  "providers.github.host_mode.on": "Activo: en esta computadora tus tareas usan tu sesión de gh. En las demás, tu cuenta de Danil."
+  "providers.github.cli.failed_desc": "Tus agentes lo usan para abrir pull requests. Revisa tu internet y vuelve a intentarlo."
 }

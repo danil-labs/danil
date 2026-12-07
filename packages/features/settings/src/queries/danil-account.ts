@@ -8,6 +8,7 @@ import { cancelEdgeWrites } from "../../../../platform-client/src/client.ts";
 import { signOutPlatform } from "./free-router-session.ts";
 import { callEngine } from "../../../../engine-client/src/client.ts";
 import { forgetMachineNames } from "../../../../session/src/known-machine-names.ts";
+import { clearGithubAccountCache } from "../model/github-account-cache.ts";
 
 type DanilConnectState = "disconnected" | "pending" | "connected" | "error";
 
@@ -101,5 +102,6 @@ export async function signOut(): Promise<DanilConnectStatus> {
   await signOutPlatform().catch(() => {});
   cancelEdgeWrites();
   forgetMachineNames();
+  clearGithubAccountCache();
   return callEngine<DanilConnectStatus>("danil_sign_out");
 }
