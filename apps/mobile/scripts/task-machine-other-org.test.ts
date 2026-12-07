@@ -15,8 +15,7 @@ import { test } from "node:test";
 import type { Computer, SocketLike } from "@terminus/computers";
 import { taskScreenReachability } from "../src/lib/authGuard.ts";
 import { contextFor, sessionSetOf } from "../src/lib/edge-sessions.ts";
-import { sendToTask } from "../src/lib/engine.ts";
-import { accountFleet } from "../src/lib/hosts.ts";
+import { accountFleet, type Host } from "../src/lib/hosts.ts";
 import { resolveTaskMachine } from "../src/lib/task-machine.ts";
 import { taskHostOf } from "../src/lib/task-host.ts";
 import { edgeControlPlane } from "../src/lib/edge.ts";
@@ -68,7 +67,9 @@ const SESSIONS = sessionSetOf({
 const LISTED: Record<string, Computer[]> = { ctx_a: [STAFF], ctx_b: [OTHER], ctx_c: [] };
 /** `task.error` de `src/lib/i18n.ts` (es), lo que pinta `fail` en la pantalla de la tarea; i18n importa Expo y no carga en Node. */
 const taskError = (detail: string) => `Algo falló: ${detail}`;
-const DRAFT = { prompt: "hola", provider: "claude", model: null, effort: null, permissionMode: null, attachments: [] } as never;
+/** Lo que manda `sendToTask` (`src/lib/engine.ts`, que importa `@terminus/chat`): el mismo `send_message` por el `Host`. */
+const sendToTask = (host: Host, workspace: string, folder: string, session: string) =>
+  host.call("send_message", workspace, { provider: "claude", project: folder, session, prompt: "hola", model: null, effort: null, permissionMode: null, attachments: [] });
 
 test("con la organización B activa, la tarea en la VM de staff de A no queda sin máquina (missing_host): se resuelve por la tarea", async (t) => {
   FakeSocket.all = [];
@@ -119,7 +120,7 @@ test("la pantalla conserva la máquina de A y la lista se relee con el contexto 
   const after = machines.set(LISTED[contextFor(SESSIONS, null)!], contextFor(SESSIONS, null)!);
   assert.equal(after.some((h) => h.id === STAFF.computer_id), false, "la lista de B nunca trae la máquina de A (SEC-3)");
   assert.equal(machines.pinnedHost(STAFF.computer_id, "ctx_a"), staff, "la relectura de B conserva la máquina fijada de A, con su contexto");
-  const error = await sendToTask(staff, "w_a", "", "s1", DRAFT).then(() => null, (e: unknown) => e);
+  const error = await sendToTask(staff, "w_a", "", "s1").then(() => null, (e: unknown) => e);
   // Lo que pinta `fail` en `src/app/task/[host]/[workspace]/[folder]/[id].tsx`.
   const shown = error ? taskError(error instanceof Error ? error.message : String(error)) : null;
   assert.equal(shown?.includes("unknown_machine") ?? false, false, `la persona nunca ve un código crudo; hoy ve: ${shown}`);
@@ -235,7 +236,7 @@ test("SEC-3 (a): la misma máquina en dos organizaciones son dos miembros, dos t
   assert.equal(sockets.length, 2, "dos enlaces");
   for (const socket of sockets) socket.open("online");
   await sleep(5);
-  await sendToTask(inA, "w_a", "", "s1", DRAFT);
+  await sendToTask(inA, "w_a", "", "s1");
   const sentOn = sockets.filter((s) => s.sent.some((m) => m.type === "call" && m.command === "send_message"));
   assert.deepEqual(sentOn.map((s) => s.protocols[1]), ["ticket.t-ctx_a"], "el envío de la tarea de A sale solo por el enlace con ticket de A");
   // Los eventos del enlace de A llegan solo a quien escucha el Host de A.
