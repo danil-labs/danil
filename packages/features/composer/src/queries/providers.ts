@@ -1,0 +1,58 @@
+import { isNoMachines } from "../../../../host/src/platform.ts";
+import type { Agent } from "../../../../ui/src/lib/model.ts";
+
+type Rpc = <T>(command: string, args?: Record<string, unknown>, options?: { headers: Record<string, string> }) => Promise<T>;
+
+/** Loads the installed providers list, deduplicating in-flight reads per revision and falling back to workspace routing. */
+export function createProvidersLoader(deps: {
+  rpc: Rpc;
+  isDisposed: () => boolean;
+  revision: () => number;
+  syncScope: () => boolean;
+  workspace: () => string | null;
+  options: () => { headers: Record<string, string> };
+  setAgents: (rows: Agent[]) => void;
+}) {
+  let inFlight: { revision: number; promise: Promise<void> } | null = null;
+
+  function clear() {
+    inFlight = null;
+  }
+
+  function refresh(): Promise<void> {
+    if (deps.isDisposed()) return Promise.resolve();
+    deps.syncScope();
+    if (isNoMachines()) {
+      deps.setAgents([]);
+      return Promise.resolve();
+    }
+    const revision = deps.revision();
+    if (inFlight && inFlight.revision === revision) return inFlight.promise;
+    const workspace = deps.workspace();
+    const routed = deps.options();
+    const entry = { revision, promise: Promise.resolve() };
+    const promise = (async () => {
+      try {
+        try {
+          const rows = await deps.rpc<Agent[]>("list_providers", {}, routed);
+          if (!deps.isDisposed() && revision === deps.revision()) deps.setAgents(rows);
+          return;
+        } catch {
+          if (deps.isDisposed() || revision !== deps.revision() || !routed.headers["x-terminus-machine"]) return;
+        }
+        try {
+          const headers: Record<string, string> = workspace ? { "x-terminus-workspace": workspace } : {};
+          const rows = await deps.rpc<Agent[]>("list_providers", {}, { headers });
+          if (!deps.isDisposed() && revision === deps.revision()) deps.setAgents(rows);
+        } catch { /* A transient provider probe keeps the last known installation list. */ }
+      } finally {
+        if (inFlight === entry) inFlight = null;
+      }
+    })();
+    entry.promise = promise;
+    inFlight = entry;
+    return promise;
+  }
+
+  return { clear, refresh };
+}
