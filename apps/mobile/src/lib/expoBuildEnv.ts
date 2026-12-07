@@ -6,6 +6,9 @@
  */
 import { buildFlag, readBuildEnv } from "../../../../packages/session/src/buildEnv.ts";
 
+/** La base de la web cuando la compilación no fija otra (las rutas conservadas de `legacyCompat.ts`). */
+export { DEFAULT_WEB_BASE } from "../../../../packages/ui/src/lib/legacyCompat.ts";
+
 const EXPO_ENV = {
   EXPO_PUBLIC_DANIL_ALPHA: process.env.EXPO_PUBLIC_DANIL_ALPHA,
   EXPO_PUBLIC_TERMINUS_ALPHA: process.env.EXPO_PUBLIC_TERMINUS_ALPHA,

@@ -1,6 +1,5 @@
 import { RADIUS } from "@terminus/design";
-import { destinoAbrible, imagenInerte, imagenLocal, internalTaskLink, localFilePath, loopbackPort, MAX_CHAT_VISUALS, parseVisualDirective } from "@terminus/chat";
-import { startsVisualDirective } from "../../../../../packages/ui/src/lib/chat/visual.ts";
+import { destinoAbrible, imagenInerte, imagenLocal, internalTaskLink, localFilePath, loopbackPort, MAX_CHAT_VISUALS, parseVisualDirective, startsVisualDirective } from "@terminus/chat";
 import * as Clipboard from "expo-clipboard";
 import { type Token, type Tokens, marked } from "marked";
 import { type ReactNode, memo, useMemo, useState } from "react";

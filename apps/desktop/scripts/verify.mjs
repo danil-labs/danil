@@ -90,6 +90,7 @@ const steps = [
   ["Package tests: packages/ui/test", process.execPath, ["--test", "--experimental-strip-types", join(root, "../../packages/ui/test/command.test.ts"), join(root, "../../packages/ui/test/legacy-compat.test.ts"), join(root, "../../packages/ui/test/machine-status.test.ts"), join(root, "../../packages/ui/test/tasks/view.test.ts")], root],
   ["Chat visual directives split the message with the Danil and the old name", process.execPath, ["--test", "--experimental-strip-types", join(root, "tests/unit/visual-directive.test.ts")], root],
   ["Build variables read the Danil name and fall back to the old one", process.execPath, ["--test", "--experimental-strip-types", join(root, "tests/unit/build-env.test.ts")], root],
+  ["The published phone build fixes alpha and its base over the builder environment", process.execPath, ["--test", "--experimental-strip-types", join(root, "tests/unit/web-mobile-env.test.ts")], root],
   ["The old product name only decreases outside legacyCompat", process.execPath, [join(root, "scripts/guards/no-terminus-literal.mjs")], root],
   ["The old-name ratchet counts, excludes and only lets the count go down", process.execPath, ["--test", join(root, "tests/unit/no-terminus-literal.test.mjs")], root],
   ["No legacy billing route in clients", process.execPath, [join(root, "scripts/guards/no-legacy-billing.mjs")], root],

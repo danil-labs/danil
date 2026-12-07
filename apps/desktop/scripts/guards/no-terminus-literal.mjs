@@ -11,17 +11,19 @@
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join, relative, resolve } from "node:path";
-import { ROOT, isMain } from "../git.mjs";
+import { ROOT, SKIPPED_EXIT_CODE, isMain, locateGit } from "../git.mjs";
 
 const REPO = resolve(ROOT, "..", "..");
 const BASELINE = join(import.meta.dirname, "no-terminus-literal-baseline.json");
-const SELF = relative(REPO, import.meta.filename);
+/** Una ruta relativa al repositorio con `/`, como las devuelve `git ls-files` también en Windows. */
+export const repoPath = (from, to, rel = relative) => rel(from, to).replaceAll("\\", "/");
+const SELF = repoPath(REPO, import.meta.filename);
 
 /** Lo que no cuenta, con su razón. */
 export const EXCLUDED = new Map([
   ["packages/ui/src/lib/legacyCompat.ts", "el único lugar donde el nombre anterior vive a propósito"],
   [SELF, "este guarda"],
-  [relative(REPO, BASELINE), "su baseline"],
+  [repoPath(REPO, BASELINE), "su baseline"],
   ["apps/desktop/tests/unit/no-terminus-literal.test.mjs", "su prueba"],
   ["pnpm-lock.yaml", "lo genera pnpm"],
   ["apps/mobile/package-lock.json", "lo genera npm"],
@@ -33,9 +35,19 @@ const LITERAL = /terminus/gi;
 /** Cuántas veces aparece el literal en un texto. */
 export const countLiteral = (text) => text.match(LITERAL)?.length ?? 0;
 
+/** Sin metadata de git el guarda no corre: `main` sale con `SKIPPED_EXIT_CODE`, como `reviewable.mjs`. */
+class GitMissing extends Error {}
+
 /** Los archivos del árbol: versionados y nuevos sin ignorar (así cuenta lo que todavía no tiene commit). */
 function trackedFiles() {
-  const out = execFileSync("git", ["ls-files", "-z", "--cached", "--others", "--exclude-standard"], { cwd: REPO, maxBuffer: 64 * 1024 * 1024 });
+  const git = locateGit();
+  if (!git.ok) throw new GitMissing(git.motivo);
+  const out = execFileSync("git", ["ls-files", "-z", "--cached", "--others", "--exclude-standard"], {
+    cwd: REPO,
+    maxBuffer: 64 * 1024 * 1024,
+    // `git.entorno` trae `GIT_OPTIONAL_LOCKS=0`: contar no toma el candado del índice de otra tarea.
+    env: { ...process.env, ...git.entorno },
+  });
   return [...new Set(out.toString("utf8").split("\0").filter(Boolean))].sort();
 }
 
@@ -72,7 +84,14 @@ function writeBaseline(counts) {
 }
 
 function main(args) {
-  const counts = countTree();
+  let counts;
+  try {
+    counts = countTree();
+  } catch (error) {
+    if (!(error instanceof GitMissing)) throw error;
+    console.error(`No hay metadata de git alcanzable desde este árbol.\n${error.message}\nEste guarda NO corrió: no es un verde.`);
+    return SKIPPED_EXIT_CODE;
+  }
   if (args.includes("--list")) {
     for (const [path, n] of Object.entries(counts).sort((a, b) => b[1] - a[1])) console.log(`${String(n).padStart(5)}  ${path}`);
     console.log(`total ${total(counts)} en ${Object.keys(counts).length} archivos`);
@@ -80,6 +99,9 @@ function main(args) {
   }
   const base = readBaseline();
   if (args.includes("--update")) {
+    // Lo que entra al baseline subiendo se dice siempre, aunque el total baje: un movimiento entre archivos queda a la vista.
+    const up = base ? regressions(counts, base.files) : [];
+    for (const r of up) console.log(`  ${r.before === 0 ? "nuevo " : "subió "} ${r.path}: ${r.before} → ${r.now}`);
     if (base && total(counts) > base.total) {
       console.error(`no-terminus-literal: el total subió (${total(counts)} > ${base.total}); el trinquete solo baja.`);
       return 1;
@@ -89,7 +111,7 @@ function main(args) {
     return 0;
   }
   if (!base) {
-    console.error(`Falta ${relative(REPO, BASELINE)}. Créalo con: node scripts/guards/no-terminus-literal.mjs --update`);
+    console.error(`Falta ${repoPath(REPO, BASELINE)}. Créalo con: node scripts/guards/no-terminus-literal.mjs --update`);
     return 1;
   }
   const up = regressions(counts, base.files);

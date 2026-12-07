@@ -1,5 +1,4 @@
-import { DEFAULT_WEB_BASE } from "../../../../packages/ui/src/lib/legacyCompat.ts";
-import { BUILD_ALPHA, BUILD_WEB_BASE } from "./expoBuildEnv";
+import { BUILD_ALPHA, BUILD_WEB_BASE, DEFAULT_WEB_BASE } from "./expoBuildEnv";
 const query = typeof window === 'undefined' ? new URLSearchParams() : new URLSearchParams(window.location.search);
 const nested = new URLSearchParams((query.get('to') ?? '').split('?')[1] ?? '');
 export const ALPHA_DEMO = BUILD_ALPHA && (query.get('demo') === '1' || nested.get('demo') === '1');

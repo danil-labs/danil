@@ -1,5 +1,5 @@
 {
-  "total": 2088,
+  "total": 2083,
   "files": {
     ".github/ISSUE_TEMPLATE/bug_report.yml": 2,
     ".github/ISSUE_TEMPLATE/feature_request.yml": 1,
@@ -27,7 +27,7 @@
     "apps/desktop/docs/download-urls.md": 19,
     "apps/desktop/docs/engine-client.md": 33,
     "apps/desktop/docs/github.md": 2,
-    "apps/desktop/docs/guards.md": 5,
+    "apps/desktop/docs/guards.md": 7,
     "apps/desktop/docs/master-fd-qa.md": 1,
     "apps/desktop/docs/qa-handler-contract-v2-windows.md": 3,
     "apps/desktop/docs/ssh-bootstrap-governance.md": 1,
@@ -61,7 +61,6 @@
     "apps/desktop/scripts/verify-queue/windows/repos.json": 1,
     "apps/desktop/scripts/verify-remote.mjs": 7,
     "apps/desktop/scripts/verify.mjs": 5,
-    "apps/desktop/scripts/web-mobile.mjs": 7,
     "apps/desktop/scripts/web-phone-pwa.mjs": 4,
     "apps/desktop/scripts/work-tools-candidate-verify.py": 1,
     "apps/desktop/scripts/work-tools-candidate.mjs": 2,

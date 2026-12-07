@@ -1,7 +1,8 @@
 // El trinquete del nombre anterior (`scripts/guards/no-terminus-literal.mjs`): cuenta, excluye y solo deja bajar.
 import assert from "node:assert/strict";
 import test from "node:test";
-import { EXCLUDED, countLiteral, countTree, regressions } from "../../scripts/guards/no-terminus-literal.mjs";
+import { win32 } from "node:path";
+import { EXCLUDED, countLiteral, countTree, regressions, repoPath } from "../../scripts/guards/no-terminus-literal.mjs";
 
 const OLD = ["t", "erminus"].join("");
 
@@ -29,4 +30,11 @@ test("el árbol real no pasa de su baseline", async () => {
   const { readFileSync } = await import("node:fs");
   const baseline = JSON.parse(readFileSync(new URL("../../scripts/guards/no-terminus-literal-baseline.json", import.meta.url), "utf8"));
   assert.deepEqual(regressions(countTree(), baseline.files), []);
+});
+
+test("las exclusiones usan `/` como `git ls-files`, también con rutas de Windows", () => {
+  assert.equal(repoPath("C:\\repo", "C:\\repo\\apps\\desktop\\scripts\\guards\\x.mjs", win32.relative), "apps/desktop/scripts/guards/x.mjs");
+  for (const path of EXCLUDED.keys()) assert.ok(!path.includes("\\"), path);
+  assert.ok(EXCLUDED.has("apps/desktop/scripts/guards/no-terminus-literal.mjs"));
+  assert.ok(EXCLUDED.has("apps/desktop/scripts/guards/no-terminus-literal-baseline.json"));
 });
