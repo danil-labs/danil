@@ -1,7 +1,7 @@
 import CircleAlert from "lucide-solid/icons/circle-alert";
 import type { MaquinasDeAjustes } from "../model/machines-port";
 import { For, Match, Show, Suspense, Switch, createSignal, onCleanup, onMount, type JSX } from "solid-js";
-import { isNoMachines } from "../../../../host/src/platform.ts";
+import { capabilities, isNoMachines } from "../../../../host/src/platform.ts";
 import { FailureNote } from "../../../../ui/src/Failure";
 import { Skeleton } from "../../../../ui/src/Skeleton";
 import { MarcaGitHost } from "../../../../ui/src/icons";
@@ -9,6 +9,7 @@ import { t } from "../../../../ui/src/lib/i18n";
 import { prosa } from "../../../../ui/src/lib/prose";
 import { Badge } from "../../../../ui/src/Badge";
 import { Button } from "../../../../ui/src/Button";
+import { Toggle } from "../../../../ui/src/Toggle";
 import { SettingsBlock, SettingsPanel, SettingsRow, SettingsSection } from "../../../../ui/src/SettingsLayout";
 import { ExternalLink } from "../../../../ui/src/ExternalLink";
 import { createProveedores } from "./ProvidersState";
@@ -56,7 +57,7 @@ export default function Providers(props: ProvidersProps) {
 
 function WorkspaceProviders(props: ProvidersProps) {
   const proveedores = createProveedores(() => props.workspace);
-  const { cargando, fallo, githubAccount, conectarEnNavegador, scopeId, setGithubAccount, githubLocal, cancelarNavegador, montajes, actualizarAcceso, cliFailure, installingCli, installCli } = proveedores;
+  const { cargando, fallo, githubAccount, conectarEnNavegador, hostUsable, hostGithub, savingHost, changeHostGithub, hostFailure, scopeId, setGithubAccount, githubLocal, cancelarNavegador, montajes, actualizarAcceso, cliFailure, installingCli, installCli } = proveedores;
   const accionesDeProveedores = createAccionesDeProveedores(props, proveedores);
   const { visibles } = accionesDeProveedores;
   onMount(() => void reloadCredentials(false));
@@ -234,6 +235,28 @@ function WorkspaceProviders(props: ProvidersProps) {
                         }
                       />
                     )}
+                  </Show>
+                  {/* «Usar el GitHub de esta computadora» va al final: es de esta máquina, no de la cuenta. */}
+                  <Show when={p.id === "github" && capabilities().nativeWindow && (hostUsable() || hostGithub()) && !githubAccount().waiting}>
+                    <div class="mt-3 border-t border-border pt-3" data-github-host-mode="">
+                      <div class="text-caption font-semibold tracking-wide text-neutral-500 uppercase">{t("providers.github.host_mode.section")}</div>
+                      <SettingsRow
+                        label={t("providers.github.host_mode.title")}
+                        description={
+                          hostGithub() && !hostUsable()
+                            ? t("providers.github.host_mode.ignored")
+                            : hostGithub() ? t("providers.github.host_mode.on") : t("providers.github.host_mode.off")
+                        }
+                      >
+                        <Toggle
+                          checked={hostGithub()}
+                          label={t("providers.github.host_mode.title")}
+                          disabled={savingHost()}
+                          onChange={(on) => void changeHostGithub(on)}
+                        />
+                      </SettingsRow>
+                      <Show when={hostFailure()}>{(f) => <FailureNote f={f()} />}</Show>
+                    </div>
                   </Show>
                 </SettingsSection>
               );

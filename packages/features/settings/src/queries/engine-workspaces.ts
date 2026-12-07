@@ -36,6 +36,10 @@ export function setProjectDirectory<res = unknown>(args?: InvokeArgs, options?: 
   return callEngine<res>("set_project_directory", args, options);
 }
 
+export function setWorkspaceHostGithub<res = unknown>(args?: InvokeArgs, options?: InvokeOptions): Promise<res> {
+  return callEngine<res>("set_workspace_host_github", args, options);
+}
+
 export function setWorkspacePermissionMode<res = unknown>(args?: InvokeArgs, options?: InvokeOptions): Promise<res> {
   return callEngine<res>("set_workspace_permission_mode", args, options);
 }

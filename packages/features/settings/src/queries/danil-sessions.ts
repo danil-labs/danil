@@ -7,7 +7,6 @@
  */
 import { callEngine } from "../../../../engine-client/src/client.ts";
 import { forgetMachineNames } from "../../../../session/src/known-machine-names.ts";
-import { clearGithubAccountCache } from "../model/github-account-cache.ts";
 import { type DanilConnectStatus, failureCode } from "./danil-account.ts";
 
 export type DanilSessionInfo = {
@@ -178,7 +177,6 @@ export const setDefaultAccount = (account: string) => callEngine<DanilSessionInf
 export const signOutAccount = (account: string) => {
   // Los nombres son de las flotas de todas las cuentas: se borran todos y la siguiente lectura los repone.
   forgetMachineNames();
-  clearGithubAccountCache();
   return callEngine<DanilConnectStatus>("danil_disconnect", { account });
 };
 

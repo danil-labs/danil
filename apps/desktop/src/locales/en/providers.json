@@ -73,7 +73,9 @@
   "providers.github.more_actions": "More GitHub actions",
   "providers.github.check_connection": "Check connection",
   "providers.github.disconnect": "Disconnect",
+  "providers.github.host_mode.title": "Use this computer's GitHub",
   "providers.github.host_mode.save_failed": "Could not save this workspace's GitHub setting.",
+  "providers.github.host_mode.ignored": "This computer has no gh signed in to GitHub: the workspace's connection is used instead. Turn it off.",
   "providers.github.change": "pull request",
   "providers.github.change_short": "PR",
   "providers.github.checks": "Checks",
@@ -132,5 +134,8 @@
   "providers.github.account.license_desc": "You need Danil active on your account. Ask whoever manages your organization.",
   "providers.github.account.unavailable_desc": "Your connection is still saved. Try again in a moment.",
   "providers.github.cli.failed_title": "Couldn't install gh",
-  "providers.github.cli.failed_desc": "Your agents use it to open pull requests. Check your internet and try again."
+  "providers.github.cli.failed_desc": "Your agents use it to open pull requests. Check your internet and try again.",
+  "providers.github.host_mode.section": "On this computer",
+  "providers.github.host_mode.off": "Your tasks on this computer use your gh session instead of your Danil account.",
+  "providers.github.host_mode.on": "On: on this computer your tasks use your gh session. On the others, your Danil account."
 }
