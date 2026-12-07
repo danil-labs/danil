@@ -1,3 +1,10 @@
+import {
+  ENGINE_STALE_MS,
+  type QueryClient,
+  engineQueryKeys,
+  fetchEngineQuery,
+  getEngineQueryClient,
+} from "../../../../engine-client/src/queries.ts";
 import { isNoMachines } from "../../../../host/src/platform.ts";
 import type { CliCommand, Skill, SlashMenu } from "../../../../ui/src/lib/skills.ts";
 
@@ -20,12 +27,14 @@ export function createSlashCommandsLoader(deps: {
   setCliCommands: (commands: CliCommand[]) => void;
   setSkills: (skills: Skill[]) => void;
   setSideCommand: (command: string | null) => void;
+  queries?: QueryClient;
 }) {
+  const queries = deps.queries ?? getEngineQueryClient();
   let wanted = false;
   let loadedKey: string | null = null;
   const keyOf = (a: string) => `${a}\0${deps.machine() ?? ""}\0${deps.workspace() ?? ""}`;
 
-  const load = (a: string) => {
+  const load = (a: string, fresh = false) => {
     if (deps.isDisposed()) return;
     loadedKey = keyOf(a);
     if (isNoMachines()) {
@@ -35,18 +44,26 @@ export function createSlashCommandsLoader(deps: {
       return;
     }
     const revision = deps.revision();
+    const machine = deps.machine();
+    const workspace = deps.workspace();
+    const routed = deps.options();
     const put = (menu: SlashMenu) => {
       if (a !== deps.agent() || deps.isDisposed() || revision !== deps.revision()) return;
       deps.setCliCommands(menu.commands);
       deps.setSkills(menu.skills);
       deps.setSideCommand(menu.side_question ?? null);
     };
-    void deps.rpc<SlashMenu>("list_slash_menu", { provider: a }, deps.options())
+    void fetchEngineQuery(queries, {
+      queryKey: engineQueryKeys.slashMenu(machine, workspace, a),
+      queryFn: () => deps.rpc<SlashMenu>("list_slash_menu", { provider: a }, routed),
+      staleTime: ENGINE_STALE_MS.slashMenu,
+      fresh,
+    })
       .then(put)
       .catch(() => { loadedKey = null; put({ commands: [], skills: [] }); });
   };
 
-  const refreshIfWanted = (a: string) => { if (wanted) load(a); };
+  const refreshIfWanted = (a: string, fresh = false) => { if (wanted) load(a, fresh); };
   const want = () => {
     wanted = true;
     if (loadedKey !== keyOf(deps.agent())) load(deps.agent());

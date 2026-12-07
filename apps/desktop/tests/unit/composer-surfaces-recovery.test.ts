@@ -28,7 +28,7 @@ function pending<T>() {
   return { promise, resolve, reject };
 }
 
-const tick = async () => { for (let i = 0; i < 8; i++) await Promise.resolve(); };
+const tick = async () => { for (let i = 0; i < 20; i++) await Promise.resolve(); };
 
 function fixture(options: {
   invoke?: Parameters<typeof createComposerStore>[0]["invoke"];

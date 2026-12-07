@@ -5,11 +5,12 @@
  * al enviar a otra máquina: no entra en la carga inicial.
  */
 import { createRoot, createSignal } from "solid-js";
-import { type CarryEngine, type Exported, type Imported, type Part, type WorkStatus } from "../model/carryTypes.ts";
+import type { CarryEngine, Exported, Imported, Part, WorkStatus } from "../model/carryTypes.ts";
 import { type CarryFailure, type CarryJob, type CarryResult, type CarryState, CarryError, cancelCarry, carryWork, newState } from "./carryRun.ts";
 import { PART_RELAY, type Selection, keyVerdict, needsSheet, withoutRemote } from "../model/carryPlan.ts";
 import "../../../../ui/src/locales/workPhrases";
 import { callEngine } from "../../../../engine-client/src/client";
+import { ENGINE_STALE_MS, engineQueryKeys, fetchEngineQuery, getEngineQueryClient } from "../../../../engine-client/src/queries.ts";
 import type { Project } from "../../../../ui/src/lib/model";
 import { escribirPref, leerPref } from "../../../../session/src/prefs";
 import { t } from "../../../../ui/src/lib/i18n";
@@ -64,9 +65,14 @@ async function keyFor(target: string): Promise<{ recipientKey: string | null; ke
  * que no la incluya puede ser que esa copia aún no llegó, y entonces se le
  * pregunta a ella antes de clonar otra vez.
  */
-async function targetHasProject(target: string, project: Project): Promise<boolean> {
+async function targetHasProject(target: string, workspace: string, project: Project, force = false): Promise<boolean> {
   if (project.machines?.includes(target)) return true;
-  const theirs = await callEngine<Project[]>("list_projects", {}, on(target));
+  const theirs = await fetchEngineQuery(getEngineQueryClient(), {
+    queryKey: engineQueryKeys.projects(target, workspace),
+    queryFn: () => callEngine<Project[]>("list_projects", {}, on(target)),
+    staleTime: ENGINE_STALE_MS.projects,
+    fresh: force,
+  });
   const same = theirs.find((p) => p.id === project.id);
   return !!same && !!(same.working_directory ?? same.work_tree);
 }
@@ -80,7 +86,7 @@ export async function checkCarry(input: { workspace: string; project: Project; s
   if (input.source === input.target) return null;
   const [status, hasProject] = await Promise.all([
     engine.status(input.source, { project: input.project.id, task: null }).catch(() => null),
-    targetHasProject(input.target, input.project).catch(() => null),
+    targetHasProject(input.target, input.workspace, input.project, force).catch(() => null),
   ]);
   if (!status || (!force && !needsSheet(status, hasProject ?? true))) return null;
   return { ...input, status, hasProject, task: null, ...(await keyFor(input.target)) };
@@ -94,7 +100,7 @@ export async function checkBring(input: { workspace: string; project: Project; s
   await engine.importWork(input.source, { transfer: "", project: "", sha256: "", bytes: 0, probe: true });
   const [status, hasProject] = await Promise.all([
     engine.status(input.source, { project: input.project.id, task: input.task.id }),
-    targetHasProject(input.target, input.project).catch(() => null),
+    targetHasProject(input.target, input.workspace, input.project).catch(() => null),
   ]);
   // Traer pasa por el relay como llevar: se sella para el motor de esta máquina.
   return { ...input, status, hasProject, ...(await keyFor(input.target)) };

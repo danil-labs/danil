@@ -16,7 +16,24 @@ export { createDanilQueryClient, type QueryClient, type QueryKey };
 export const ENGINE_QUERY_ROOT = "engine" as const;
 export const DEFAULT_ENGINE_MACHINE = "local" as const;
 
-export type EngineDomain = "agents" | "projects" | "liveTurns";
+export type EngineDomain =
+  | "agents"
+  | "projects"
+  | "liveTurns"
+  | "providers"
+  | "surfaces"
+  | "models"
+  | "permissionModes"
+  | "slashMenu";
+
+/** Dominios RPC1 propios del composer (proveedores, superficies, modelos, modos y menú `/`). */
+export const COMPOSER_ENGINE_DOMAINS = [
+  "providers",
+  "surfaces",
+  "models",
+  "permissionModes",
+  "slashMenu",
+] as const satisfies readonly EngineDomain[];
 
 /** Tiempo conservador de vigencia por dominio antes de repetir una lectura RPC1. */
 export const ENGINE_STALE_MS = {
@@ -26,6 +43,16 @@ export const ENGINE_STALE_MS = {
   projects: 30_000,
   /** `list_live_turns` por máquina: ventana breve para deduplicar ráfagas entre bandeja, cierre y resync. */
   liveTurns: 1_500,
+  /** `list_providers` por máquina y workspace: catálogo de CLIs instalados. */
+  providers: 60_000,
+  /** `list_surfaces` por máquina y workspace: superficies usables del composer. */
+  surfaces: 60_000,
+  /** `list_models` por máquina, workspace y proveedor. */
+  models: 60_000,
+  /** `list_permission_modes` por máquina, workspace y proveedor. */
+  permissionModes: 60_000,
+  /** `list_slash_menu` por máquina, workspace y proveedor. */
+  slashMenu: 60_000,
 } as const satisfies Record<EngineDomain, number>;
 
 const machineScope = (machineId?: string | null): string =>
@@ -48,6 +75,21 @@ export const engineQueryKeys = {
   /** `list_live_turns` acotado por máquina. */
   liveTurns: (machineId?: string | null) =>
     [ENGINE_QUERY_ROOT, machineScope(machineId), "liveTurns"] as const,
+  /** `list_providers` acotado por máquina y workspace. */
+  providers: (machineId?: string | null, workspaceId?: string | null) =>
+    [ENGINE_QUERY_ROOT, machineScope(machineId), "providers", workspaceId ?? ""] as const,
+  /** `list_surfaces` acotado por máquina y workspace. */
+  surfaces: (machineId?: string | null, workspaceId?: string | null) =>
+    [ENGINE_QUERY_ROOT, machineScope(machineId), "surfaces", workspaceId ?? ""] as const,
+  /** `list_models` acotado por máquina, workspace y proveedor. */
+  models: (machineId: string | null | undefined, workspaceId: string | null | undefined, provider: string) =>
+    [ENGINE_QUERY_ROOT, machineScope(machineId), "models", workspaceId ?? "", provider] as const,
+  /** `list_permission_modes` acotado por máquina, workspace y proveedor. */
+  permissionModes: (machineId: string | null | undefined, workspaceId: string | null | undefined, provider: string) =>
+    [ENGINE_QUERY_ROOT, machineScope(machineId), "permissionModes", workspaceId ?? "", provider] as const,
+  /** `list_slash_menu` acotado por máquina, workspace y proveedor. */
+  slashMenu: (machineId: string | null | undefined, workspaceId: string | null | undefined, provider: string) =>
+    [ENGINE_QUERY_ROOT, machineScope(machineId), "slashMenu", workspaceId ?? "", provider] as const,
 };
 
 function cloneIsolated<T>(value: T): T {
@@ -65,17 +107,18 @@ export interface FetchEngineQueryOptions<T> {
  * Lee `queryKey` por la caché compartida: deduplica llamadas en vuelo, reutiliza el valor
  * dentro de `staleTime` salvo `fresh: true`, nunca guarda errores y devuelve copia aislada.
  */
-export async function fetchEngineQuery<T>(
+export function fetchEngineQuery<T>(
   client: QueryClient,
   options: FetchEngineQueryOptions<T>,
 ): Promise<T> {
-  const value = await client.fetchQuery({
-    queryKey: options.queryKey,
-    staleTime: options.fresh ? Math.min(FRESH_MS, options.staleTime) : options.staleTime,
-    retry: false,
-    queryFn: options.queryFn,
-  });
-  return cloneIsolated(value);
+  return client
+    .fetchQuery({
+      queryKey: options.queryKey,
+      staleTime: options.fresh ? Math.min(FRESH_MS, options.staleTime) : options.staleTime,
+      retry: false,
+      queryFn: options.queryFn,
+    })
+    .then(cloneIsolated);
 }
 
 export interface InvalidateEngineScope {
@@ -83,7 +126,11 @@ export interface InvalidateEngineScope {
   machineId?: string | null;
   workspaceId?: string | null;
   projectId?: string;
+  provider?: string;
 }
+
+const WORKSPACE_SCOPED_DOMAINS = new Set<EngineDomain>(["projects", "providers", "surfaces"]);
+const PROVIDER_SCOPED_DOMAINS = new Set<EngineDomain>(["models", "permissionModes", "slashMenu"]);
 
 /** Invalida un dominio RPC1 (en una máquina/alcance o en todas las máquinas) sin forzar refetch automático. */
 export function invalidateEngineDomain(
@@ -94,6 +141,8 @@ export function invalidateEngineDomain(
   const hasMachine = scope !== undefined && "machineId" in scope;
   const hasWorkspace = scope !== undefined && "workspaceId" in scope;
   const hasProject = scope !== undefined && scope.projectId !== undefined;
+  const hasProvider = scope !== undefined && scope.provider !== undefined;
+  const isProviderDomain = PROVIDER_SCOPED_DOMAINS.has(domain);
 
   if (hasMachine) {
     if (domain === "agents" && scope.projectId !== undefined && hasWorkspace) {
@@ -103,21 +152,29 @@ export function invalidateEngineDomain(
       });
       return;
     }
-    if (domain === "projects" && hasWorkspace) {
+    if (WORKSPACE_SCOPED_DOMAINS.has(domain) && hasWorkspace) {
       void client.invalidateQueries({
-        queryKey: engineQueryKeys.projects(scope.machineId, scope.workspaceId ?? null),
+        queryKey: [ENGINE_QUERY_ROOT, machineScope(scope.machineId), domain, scope.workspaceId ?? ""],
         refetchType: "none",
       });
       return;
     }
-    if (domain === "agents" && (hasProject || hasWorkspace)) {
+    if (isProviderDomain && scope.provider !== undefined && hasWorkspace) {
+      void client.invalidateQueries({
+        queryKey: [ENGINE_QUERY_ROOT, machineScope(scope.machineId), domain, scope.workspaceId ?? "", scope.provider],
+        refetchType: "none",
+      });
+      return;
+    }
+    if ((domain === "agents" && (hasProject || hasWorkspace)) || (isProviderDomain && (hasProvider || hasWorkspace))) {
       const m = machineScope(scope.machineId);
       void client.invalidateQueries({
         predicate: (query) => {
           const key = query.queryKey;
-          if (key[0] !== ENGINE_QUERY_ROOT || key[1] !== m || key[2] !== "agents") return false;
+          if (key[0] !== ENGINE_QUERY_ROOT || key[1] !== m || key[2] !== domain) return false;
           if (hasWorkspace && key[3] !== (scope.workspaceId ?? "")) return false;
-          if (hasProject && key[4] !== scope.projectId) return false;
+          if (domain === "agents" && hasProject && key[4] !== scope.projectId) return false;
+          if (isProviderDomain && hasProvider && key[4] !== scope.provider) return false;
           return true;
         },
         refetchType: "none",
@@ -135,8 +192,9 @@ export function invalidateEngineDomain(
     predicate: (query) => {
       const key = query.queryKey;
       if (key[0] !== ENGINE_QUERY_ROOT || key[2] !== domain) return false;
-      if (hasWorkspace && key[3] !== (scope?.workspaceId ?? "")) return false;
+      if (hasWorkspace && domain !== "liveTurns" && key[3] !== (scope?.workspaceId ?? "")) return false;
       if (domain === "agents" && hasProject && key[4] !== scope?.projectId) return false;
+      if (isProviderDomain && hasProvider && key[4] !== scope?.provider) return false;
       return true;
     },
     refetchType: "none",

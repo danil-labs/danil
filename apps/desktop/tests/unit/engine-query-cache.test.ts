@@ -1,6 +1,10 @@
 import assert from "node:assert/strict";
+import { existsSync } from "node:fs";
+import { registerHooks } from "node:module";
 import test from "node:test";
-import { createRoot } from "solid-js";
+import { fileURLToPath } from "node:url";
+import { createRoot, createSignal } from "solid-js";
+import { setMachineRoute } from "../../../../packages/engine-client/src/client.ts";
 import {
   clearEngineQueries,
   createDanilQueryClient,
@@ -11,11 +15,14 @@ import {
   setEngineQueryClient,
 } from "../../../../packages/engine-client/src/queries.ts";
 import { agentsReadKey, sharedRead } from "../../../../packages/engine-client/src/shared-read.ts";
+import { modoInicial } from "../../../../packages/features/chat/src/model/modes.ts";
+import { createComposerStore } from "../../../../packages/features/composer/src/index.ts";
 import {
   createProjectsStore as projectsStore,
   type ProjectsScope,
 } from "../../../../packages/features/projects/src/queries/store.ts";
-import type { Project } from "../../src/lib/model.ts";
+import type { Agent, AgentModels, ModoDePermiso, Project } from "../../src/lib/model.ts";
+import type { Superficie } from "../../src/lib/surfaces.ts";
 
 const row = (id: string): Project => ({
   id,
@@ -129,7 +136,7 @@ test("agents cache shares reads between fetchEngineQuery and sharedRead and clea
   }
 });
 
-test("query-client window listeners invalidate agents, projects and liveTurns on reconnect/profile/machine events", async () => {
+test("query-client window listeners invalidate engine and composer domains without over-invalidating on service-resync", async () => {
   const target = new EventTarget();
   const hadWindow = Object.prototype.hasOwnProperty.call(globalThis, "window");
   const prevWindow = (globalThis as { window?: unknown }).window;
@@ -137,57 +144,220 @@ test("query-client window listeners invalidate agents, projects and liveTurns on
   try {
     const mod = await import("../../../../packages/shell/src/app/query-client.ts?window_events_test=1");
     const client = mod.queryClient;
-    let agentReads = 0;
-    let projectReads = 0;
-    let turnReads = 0;
+    const reads = { agents: 0, projects: 0, liveTurns: 0, providers: 0, surfaces: 0, models: 0, permissionModes: 0, slashMenu: 0 };
     const seedAll = async () => {
-      await fetchEngineQuery(client, {
-        queryKey: engineQueryKeys.agents("mach_w", "prj_w"),
-        queryFn: async () => ({ v: ++agentReads }),
-        staleTime: ENGINE_STALE_MS.agents,
-      });
-      await fetchEngineQuery(client, {
-        queryKey: engineQueryKeys.projects("mach_w", "ws_w"),
-        queryFn: async () => [{ id: `p-${++projectReads}` }],
-        staleTime: ENGINE_STALE_MS.projects,
-      });
-      await fetchEngineQuery(client, {
-        queryKey: engineQueryKeys.liveTurns("mach_w"),
-        queryFn: async () => [{ id: `t-${++turnReads}` }],
-        staleTime: ENGINE_STALE_MS.liveTurns,
-      });
+      await fetchEngineQuery(client, { queryKey: engineQueryKeys.agents("mach_w", "prj_w"), queryFn: async () => ++reads.agents, staleTime: ENGINE_STALE_MS.agents });
+      await fetchEngineQuery(client, { queryKey: engineQueryKeys.projects("mach_w", "ws_w"), queryFn: async () => ++reads.projects, staleTime: ENGINE_STALE_MS.projects });
+      await fetchEngineQuery(client, { queryKey: engineQueryKeys.liveTurns("mach_w"), queryFn: async () => ++reads.liveTurns, staleTime: ENGINE_STALE_MS.liveTurns });
+      await fetchEngineQuery(client, { queryKey: engineQueryKeys.providers("mach_w", "ws_w"), queryFn: async () => ++reads.providers, staleTime: ENGINE_STALE_MS.providers });
+      await fetchEngineQuery(client, { queryKey: engineQueryKeys.surfaces("mach_w", "ws_w"), queryFn: async () => ++reads.surfaces, staleTime: ENGINE_STALE_MS.surfaces });
+      await fetchEngineQuery(client, { queryKey: engineQueryKeys.models("mach_w", "ws_w", "claude"), queryFn: async () => ++reads.models, staleTime: ENGINE_STALE_MS.models });
+      await fetchEngineQuery(client, { queryKey: engineQueryKeys.permissionModes("mach_w", "ws_w", "claude"), queryFn: async () => ++reads.permissionModes, staleTime: ENGINE_STALE_MS.permissionModes });
+      await fetchEngineQuery(client, { queryKey: engineQueryKeys.slashMenu("mach_w", "ws_w", "claude"), queryFn: async () => ++reads.slashMenu, staleTime: ENGINE_STALE_MS.slashMenu });
     };
 
     await seedAll();
-    assert.deepEqual([agentReads, projectReads, turnReads], [1, 1, 1]);
+    assert.deepEqual(reads, { agents: 1, projects: 1, liveTurns: 1, providers: 1, surfaces: 1, models: 1, permissionModes: 1, slashMenu: 1 });
+
+    // `harness:service-resync` (p. ej. slice `attention`) no invalida las cachés RPC1.
+    target.dispatchEvent(new Event("harness:service-resync"));
+    await seedAll();
+    assert.deepEqual(reads, { agents: 1, projects: 1, liveTurns: 1, providers: 1, surfaces: 1, models: 1, permissionModes: 1, slashMenu: 1 });
 
     // `harness:profiles` invalida solo `agents`.
     target.dispatchEvent(new Event("harness:profiles"));
     await seedAll();
-    assert.deepEqual([agentReads, projectReads, turnReads], [2, 1, 1]);
+    assert.deepEqual(reads, { agents: 2, projects: 1, liveTurns: 1, providers: 1, surfaces: 1, models: 1, permissionModes: 1, slashMenu: 1 });
 
-    // `harness:workspace-relisted` invalida `agents` y `projects`, manteniendo `liveTurns`.
+    // `harness:consentimiento` invalida solo `providers`, `surfaces` y `models`.
+    target.dispatchEvent(new Event("harness:consentimiento"));
+    await seedAll();
+    assert.deepEqual(reads, { agents: 2, projects: 1, liveTurns: 1, providers: 2, surfaces: 2, models: 2, permissionModes: 1, slashMenu: 1 });
+
+    // `harness:sources` invalida solo `slashMenu`.
+    target.dispatchEvent(new Event("harness:sources"));
+    await seedAll();
+    assert.deepEqual(reads, { agents: 2, projects: 1, liveTurns: 1, providers: 2, surfaces: 2, models: 2, permissionModes: 1, slashMenu: 2 });
+
+    // `harness:workspace-relisted` invalida `agents`, `projects` y los 5 dominios del composer, manteniendo `liveTurns`.
     target.dispatchEvent(new Event("harness:workspace-relisted"));
     await seedAll();
-    assert.deepEqual([agentReads, projectReads, turnReads], [3, 2, 1]);
+    assert.deepEqual(reads, { agents: 3, projects: 2, liveTurns: 1, providers: 3, surfaces: 3, models: 3, permissionModes: 2, slashMenu: 3 });
 
-    // `harness:service-gap` invalida los 3 dominios tras un hueco del stream.
+    // `harness:service-gap` invalida todos los dominios tras un hueco del stream.
     target.dispatchEvent(new Event("harness:service-gap"));
     await seedAll();
-    assert.deepEqual([agentReads, projectReads, turnReads], [4, 3, 2]);
+    assert.deepEqual(reads, { agents: 4, projects: 3, liveTurns: 2, providers: 4, surfaces: 4, models: 4, permissionModes: 3, slashMenu: 4 });
 
-    // `harness:machines` invalida los 3 dominios al cambiar/conectar máquinas.
+    // `harness:machines` invalida todos los dominios al cambiar/conectar máquinas.
     target.dispatchEvent(new Event("harness:machines"));
     await seedAll();
-    assert.deepEqual([agentReads, projectReads, turnReads], [5, 4, 3]);
+    assert.deepEqual(reads, { agents: 5, projects: 4, liveTurns: 3, providers: 5, surfaces: 5, models: 5, permissionModes: 4, slashMenu: 5 });
 
-    // `harness:machine-slices` invalida selectivamente `projects` y `liveTurns` sin invalidar `agents`.
+    // `harness:machine-slices` invalida selectivamente `projects` y `liveTurns` sin tocar `agents` ni composer.
     target.dispatchEvent(new CustomEvent("harness:machine-slices", { detail: { changes: ["projects", "sessions"] } }));
     await seedAll();
-    assert.deepEqual([agentReads, projectReads, turnReads], [5, 5, 4]);
+    assert.deepEqual(reads, { agents: 5, projects: 5, liveTurns: 4, providers: 5, surfaces: 5, models: 5, permissionModes: 4, slashMenu: 5 });
   } finally {
     setEngineQueryClient(null);
     if (hadWindow) (globalThis as { window?: unknown }).window = prevWindow;
     else delete (globalThis as { window?: unknown }).window;
+  }
+});
+
+test("composer stores share TanStack Query cache across providers, surfaces, models, permissionModes and slashMenu", async () => {
+  const hadWindow = Object.prototype.hasOwnProperty.call(globalThis, "window");
+  const prevWindow = (globalThis as { window?: unknown }).window;
+  (globalThis as { window?: unknown }).window = new EventTarget();
+  const queries = createDanilQueryClient();
+  const counts: Record<string, number> = {};
+  const surface: Superficie = { id: "claude", provider: "claude", label: "Claude", catalogo: "todo", usable: true, marca: null, porque: null };
+  const agentRow: Agent = { id: "claude", label: "Claude", available: true, path: null, version: null, driver: true, limits: true };
+  const modelCatalog: AgentModels = { provider: "claude", models: [{ id: "sonnet", label: "Sonnet", efforts: ["low", "high"], default_effort: "low", gratis: false, note: null }], fallback: false };
+  const modes: ModoDePermiso[] = [{ id: "auto", label: { clave: "agents.mode.auto" }, falta: null, por_omision: true }];
+  const invoke = async <T>(command: string): Promise<T> => {
+    counts[command] = (counts[command] ?? 0) + 1;
+    if (command === "list_surfaces") return [surface] as T;
+    if (command === "list_providers") return [agentRow] as T;
+    if (command === "list_models") return modelCatalog as T;
+    if (command === "list_permission_modes") return modes as T;
+    if (command === "list_slash_menu") return { commands: [{ name: "help", description: "Help" }], skills: [] } as T;
+    return [] as T;
+  };
+  const tick = async () => { for (let i = 0; i < 20; i++) await Promise.resolve(); };
+  const make = () =>
+    createRoot((dispose) => {
+      const [workspace] = createSignal<string | null>("ws_comp");
+      const [machine] = createSignal<string | null>("m_comp");
+      const [machineOn] = createSignal<boolean | undefined>(true);
+      const [connected] = createSignal(true);
+      const [session] = createSignal<string | null>(null);
+      const [workspaceMode] = createSignal<string | null>(null);
+      const store = createComposerStore({
+        invoke,
+        withLastAnswer: async (_m, _k, read) => read(),
+        scope: { workspace, machine, machineOn, connected, session },
+        workspaceMode,
+        draftConfiguration: () => undefined,
+        modoInicial,
+        recordarModo: () => {},
+        queries,
+      });
+      store.installEffects();
+      return { store, dispose: () => { store.dispose(); dispose(); } };
+    });
+
+  const a = make();
+  const b = make();
+  try {
+    await a.store.refreshSurfaces(true);
+    a.store.wantCommands();
+    await tick();
+
+    await b.store.refreshSurfaces(true);
+    b.store.wantCommands();
+    await tick();
+
+    assert.equal(counts.list_surfaces, 1);
+    assert.equal(counts.list_providers, 1);
+    assert.equal(counts.list_models, 1);
+    assert.equal(counts.list_permission_modes, 1);
+    assert.equal(counts.list_slash_menu, 1);
+    assert.equal(b.store.cliCommands().length, 1);
+
+    // Refresco explícito (`refreshSurfaces(false)`, `refreshProviders()`, `refreshCommands`) omite la caché.
+    await b.store.refreshSurfaces(false);
+    await b.store.refreshProviders();
+    b.store.refreshCommands("claude");
+    await tick();
+    assert.equal(counts.list_surfaces, 2);
+    assert.equal(counts.list_providers, 2);
+    assert.equal(counts.list_models, 2);
+    assert.equal(counts.list_slash_menu, 2);
+  } finally {
+    a.dispose();
+    b.dispose();
+    if (hadWindow) (globalThis as { window?: unknown }).window = prevWindow;
+    else delete (globalThis as { window?: unknown }).window;
+  }
+});
+
+test("carry checkCarry shares cached list_projects with createProjectsStore and bypasses cache when force is true", async () => {
+  const hook = registerHooks({
+    resolve(specifier, context, nextResolve) {
+      try {
+        return nextResolve(specifier, context);
+      } catch (err) {
+        if (specifier.startsWith(".") && context.parentURL) {
+          const candidate = new URL(`${specifier}.ts`, context.parentURL);
+          if (existsSync(fileURLToPath(candidate))) return { url: candidate.href, shortCircuit: true };
+        }
+        throw err;
+      }
+    },
+    load(url, context, nextLoad) {
+      if (url.endsWith("/packages/ui/src/locales/workPhrases.ts")) {
+        return { format: "module", source: "export {};", shortCircuit: true };
+      }
+      return nextLoad(url, context);
+    },
+  });
+  const queries = createDanilQueryClient();
+  setEngineQueryClient(queries);
+  let listProjectsCalls = 0;
+  let version = 1;
+  const project: Project = { ...row("prj_carry"), working_directory: "/repo/prj_carry" };
+  setMachineRoute(async (command) => {
+    if (command === "list_projects") {
+      listProjectsCalls++;
+      return [{ ...project, working_directory: `/repo/prj_carry_v${version}` }];
+    }
+    if (command === "work_status") {
+      return {
+        branch: "main", head: "abcdef1", upstream: "origin/main", remoteBase: "abcdef1",
+        remoteUrl: "https://example.com/repo.git", ahead: 1, changed: 0, untracked: 0,
+        largeUntracked: [], ignored: [], ignoredSkipped: [], lfs: false, submodules: false, takenAt: 1,
+      };
+    }
+    if (command === "work_key") return { publicKey: "pk_test" };
+    return null;
+  });
+  try {
+    const { checkCarry } = await import("../../../../packages/features/machines/src/queries/carry.ts");
+    const store = createRoot((dispose) => {
+      const inner = projectsStore({
+        scope: () => ({ workspace: "ws_carry", machine: null }),
+        queries,
+        invoke: async <T>(command: string) => {
+          if (command === "list_projects") {
+            listProjectsCalls++;
+            return [{ ...project, working_directory: `/repo/prj_carry_v${version}` }] as T;
+          }
+          return null as T;
+        },
+      });
+      return { ...inner, dispose: () => { inner.dispose(); dispose(); } };
+    });
+
+    // `createProjectsStore.readForMachine` calienta `["engine", "mach_dst", "projects", "ws_carry"]`.
+    await store.readForMachine("mach_dst");
+    assert.equal(listProjectsCalls, 1);
+
+    // `checkCarry(..., false)` reutiliza la caché compartida sin repetir `list_projects`.
+    const cachedCheck = await checkCarry({ workspace: "ws_carry", project: row("prj_carry"), source: "mach_src", target: "mach_dst" }, false);
+    assert.equal(listProjectsCalls, 1);
+    assert.equal(cachedCheck?.hasProject, true);
+
+    // `checkCarry(..., true)` (`force = true`) fuerza lectura fresca de `list_projects`.
+    version = 2;
+    const forcedCheck = await checkCarry({ workspace: "ws_carry", project: row("prj_carry"), source: "mach_src", target: "mach_dst" }, true);
+    assert.equal(listProjectsCalls, 2);
+    assert.equal(forcedCheck?.hasProject, true);
+
+    store.dispose();
+  } finally {
+    setMachineRoute(null);
+    setEngineQueryClient(null);
+    hook.deregister();
   }
 });
