@@ -21,10 +21,11 @@ const DIST = process.env.MOUNT_DIST ?? join(ROOT, "apps/desktop/dist-web");
 /**
  * Los topes salen de medir (README, «Montaje»): antes de partir el montaje, 261 ms y 2.377 nodos; después, 166 ms y
  * 1.731 nodos (VM de agentes, mediana de 5). Los nodos no dependen de la máquina: volver a montar todas las filas
- * del riel los pasa. El de tiempo queda por debajo de la base (261 ms) con holgura para un runner más lento;
- * se recalibra con la primera medida de CI (`MOUNT_VERBOSE` la imprime).
+ * del riel los pasa. El de tiempo sale del runner de CI (ubuntu-latest, 2026-12-07: 262–276 ms con esta rama) con
+ * ~15 % de holgura; en la VM de agentes la misma build da 166 ms. El tope de nodos es el que detecta volver a montar
+ * la barra entera; el de tiempo, que el montaje vuelva a crecer de golpe.
  */
-const BUDGET_MS = Number(process.env.MOUNT_LONG_TASK_MS ?? 240);
+const BUDGET_MS = Number(process.env.MOUNT_LONG_TASK_MS ?? 320);
 const MAX_NODES = Number(process.env.MOUNT_MAX_NODES ?? 2000);
 const RUNS = Number(process.env.MOUNT_RUNS ?? 3);
 const CPU = Number(process.env.MOUNT_CPU_THROTTLE ?? 4);

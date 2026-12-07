@@ -70,7 +70,7 @@ del plan (`shareCreditsBalance`).
 
 ## Montaje con una tarea abierta (`mount-budget.mjs`)
 
-Abrir Danil Web con una tarea abierta no bloquea el hilo principal más de `MOUNT_LONG_TASK_MS` (240 ms) ni deja más
+Abrir Danil Web con una tarea abierta no bloquea el hilo principal más de `MOUNT_LONG_TASK_MS` (320 ms, calibrado en el runner de CI) ni deja más
 de `MOUNT_MAX_NODES` (2.000) nodos en el DOM. Sirve `apps/desktop/dist-web` (como `requests.mjs`: sin build compila
 con base `/`; `MOUNT_BUILD=1` recompila siempre) con el borde simulado de `scripts/verify-parity/edge-fixtures.mjs`
 cargado como quien usa la app a diario (`attachFixtures(page, { tasks: 20, turns: 60 })`: 21 tareas en la barra y
