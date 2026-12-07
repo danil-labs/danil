@@ -36,9 +36,9 @@ def main():
     spec = importlib.util.spec_from_file_location("smoke", Path(__file__).with_name("work-tools-smoke.py"))
     smoke = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(smoke)
-    # Keep the smoke lab inside the real user HOME on macOS (avoid /var/folders,
-    # which ExternalRootPolicy blocks) and keep clone/project dirs inside `home`.
-    temp_dir = str(Path.home()) if platform.system() == "Darwin" else None
+    # On macOS, use /tmp (/private/tmp) instead of /var/folders (blocked by /private/var)
+    # or /Users/<runner> (rejected by homes_parents outside standalone --data-dir/home).
+    temp_dir = "/tmp" if platform.system() == "Darwin" else None
     with tempfile.TemporaryDirectory(prefix="tps-", dir=temp_dir) as temporary:
         lab = Path(temporary).resolve()
         home, data = lab / "home", lab / "data"
