@@ -79,7 +79,21 @@ export function createChatTurnState(props: ChatProps, deps: ChatTurnStateDeps) {
       if (elHilo === el) { elHilo = undefined; setSearchThread(undefined); }
     });
   };
-  createEffect(on([inputsDelHilo, hilo.alFondo], () => medirMensajeVisto()));
+  /**
+   * El efecto corre en el tic en que Solid escribe el hilo: medir ahí obliga a
+   * un layout síncrono. Al fondo no hace falta medir; lo demás espera al cuadro.
+   */
+  let railFrame: number | undefined;
+  const measureRailNextFrame = () => {
+    if (hilo.alFondo() || typeof requestAnimationFrame === "undefined") return medirMensajeVisto();
+    if (railFrame !== undefined) return;
+    railFrame = requestAnimationFrame(() => {
+      railFrame = undefined;
+      medirMensajeVisto();
+    });
+  };
+  onCleanup(() => railFrame !== undefined && cancelAnimationFrame(railFrame));
+  createEffect(on([inputsDelHilo, hilo.alFondo], measureRailNextFrame));
   /** Monta el tramo del mensaje si no estaba y lo deja arriba, suelto del fondo. */
   const saltarAlMensaje = (bloque: number) => {
     const tramo = chunkAt(bloque, origen());
@@ -239,8 +253,9 @@ export function createChatTurnState(props: ChatProps, deps: ChatTurnStateDeps) {
       const medido = el.offsetHeight;
       if (medido > 0) setAltoDeLaCaja(medido);
     };
-    alto(el);
-    if (typeof ResizeObserver === "undefined") return;
+    // Con observador no se lee aquí: su primera entrega llega tras el layout
+    // y antes del pintado, sin forzar uno en el tic del montaje.
+    if (typeof ResizeObserver === "undefined") return alto(el);
     const ojo = new ResizeObserver(() => alto(el));
     ojo.observe(el);
     onCleanup(() => {

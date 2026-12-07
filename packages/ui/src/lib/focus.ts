@@ -1,3 +1,5 @@
+import { afterPaint } from "./idle.ts";
+
 /**
  * Un `focus()` automático no le gana a quien está escribiendo. Lo que llega de
  * una tarea no es una acción de la persona: mover el foco ahí le borra el sitio
@@ -37,6 +39,20 @@ export function escribiendoEnOtroSitio(destino?: Element | null): boolean {
 export function enfocarSiNadieEscribe(el?: HTMLElement | null) {
   if (!el || escribiendoEnOtroSitio(el)) return;
   el.focus();
+}
+
+/**
+ * `focus()` después del próximo pintado (`afterPaint`): enfocar en el tic en que el campo entra en el DOM fuerza
+ * estilo y layout de todo lo recién escrito. Entre medias la persona puede haber abierto un menú o movido el foco
+ * con el teclado: si el foco ya no está donde estaba al pedirlo (ni en `body`), se respeta. Devuelve cómo cancelarlo.
+ */
+export function focusAfterPaint(target: () => HTMLElement | null | undefined): () => void {
+  const before = document.activeElement;
+  return afterPaint(() => {
+    const now = document.activeElement;
+    if (now !== before && now !== document.body && now !== target()) return;
+    enfocarSiNadieEscribe(target());
+  });
 }
 
 /**
