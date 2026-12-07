@@ -67,3 +67,68 @@ Máquinas: `features/machines/src/queries/machines-query.ts`. Sesión, catálogo
 hasta que una escritura de identity o workspaces, un cambio del conjunto, un 401 o cerrar sesión lo olvida.
 El saldo en la web: `scopedCreditsRead` (`packages/platform-client/src/treasury.ts`), que también usa el aviso
 del plan (`shareCreditsBalance`).
+
+## Typing lag con streaming (`typing-lag.mjs`)
+
+Teclear en el composer de Danil Web mientras un turno escribe no puede notarse (danil-workspace
+`docs/plans/2026-12-07-rendimiento-desk-y-web-3-olas.md`, entregable 3D). **Fase informativa:** el workflow
+`.github/workflows/typing-lag-gate.yml` corre en cada PR a `dev` con `continue-on-error` y
+`TYPING_LAG_REPORT_ONLY=1`; publica la tabla en el resumen del job y no bloquea. Se promueve a bloqueante cuando
+haya baseline de CI.
+
+Sirve `apps/desktop/dist-web` en loopback (como `requests.mjs`: sin build compila con base `/`; `TYPING_LAG_BUILD=1`
+recompila siempre) con el borde simulado de `scripts/verify-parity/edge-fixtures.mjs` y un relé RPC1 local
+(`typing-lag-engine.mjs`, `page.routeWebSocket`) que habla el protocolo real: `subscribe`/`call` → `result` y frames
+`events` con eventos `chat`, que la web lleva por `@danil/engine-client` → `deltaFrames.ts` →
+`threads-store-core.ts` hasta el DOM. **Cero red externa:** todo lo que no es el servidor local ni el borde
+simulado se aborta (sale en `blocked_external_origins`) y cualquier otro WebSocket se cierra.
+
+Escenario:
+
+1. Tarea con **120 mensajes previos** (texto, GFM con tablas y tareas, bloques de código y KaTeX).
+2. **Referencia:** 1 s quieto y una tanda de 100 teclas sin streaming → `p95_idle`.
+3. **Carga:** `started` en el hilo abierto y en **2 hilos vivos en fondo** (`liveThreads`); stream a **60 deltas/s**
+   en el abierto y 30 deltas/s en cada uno de fondo (un frame `events` por delta, ritmo por reloj transcurrido).
+   Cuando el primer delta se pinta, empiezan `tool`/`tool_done` cada 250 ms (cada paso abre un tramo y pliega lo
+   anterior en la actividad del turno). El hilo se lleva al pie para que siga al stream.
+4. **Tecleo:** 20 teclas de calentamiento y **3 tandas de 100 teclas** a 25 ms por CDP `Input.dispatchKeyEvent`
+   sobre el textarea real del composer (`textarea[enterkeyhint="send"]`).
+
+Cada tecla mide *input-to-next-paint*: `keydown.timeStamp` → `requestAnimationFrame` → `MessageChannel`. Las long
+tasks salen de `PerformanceObserver('longtask')`. Antes de cada tanda el composer se vacía y al final su valor debe
+ser **exactamente** lo tecleado (LCS: teclas perdidas, de más o desordenadas). Las métricas son la mediana de las 3
+tandas; long tasks y caracteres suman las tres. El cálculo es puro en `typing-lag-stats.mjs`
+(`node --test scripts/verify-front/typing-lag-stats.test.mjs`).
+
+| Métrica | Umbral por omisión | Variable |
+|---|---:|---|
+| `p50` | 20 ms | `TYPING_LAG_MAX_P50_MS` |
+| `p95` | 45 ms | `TYPING_LAG_MAX_P95_MS` |
+| `delta_p95` (`p95 - p95_idle`) | 25 ms | `TYPING_LAG_MAX_DELTA_P95_MS` |
+| `p99` | 80 ms | `TYPING_LAG_MAX_P99_MS` |
+| `long_tasks_over_120ms` | 0 | `TYPING_LAG_MAX_LONG_TASKS` |
+| `dropped_chars` | 0 | `TYPING_LAG_MAX_DROPPED_CHARS` |
+
+```bash
+cd scripts/verify-parity && npm ci && npx playwright install chromium   # una vez (ver nota de Node abajo)
+node scripts/verify-front/typing-lag.mjs                       # resumen + línea `TYPING_LAG_JSON {…}`
+TYPING_LAG_REPORT_ONLY=1 node scripts/verify-front/typing-lag.mjs   # informa y sale 0 aunque falle
+TYPING_LAG_JSON=1 node scripts/verify-front/typing-lag.mjs     # solo el JSON, en una línea
+TYPING_LAG_VERBOSE=1 node scripts/verify-front/typing-lag.mjs  # cada llamada RPC1 y las pilas de errores de la página
+TYPING_LAG_SCREENSHOT=/tmp/hilo.png node scripts/verify-front/typing-lag.mjs   # el hilo al final de la última tanda
+```
+
+Escenario configurable: `TYPING_LAG_HISTORY` (120), `TYPING_LAG_DELTAS_PER_S` (60), `TYPING_LAG_BG_DELTAS_PER_S` (30),
+`TYPING_LAG_TOOL_EVERY_MS` (250), `TYPING_LAG_KEY_MS` (25), `TYPING_LAG_WARMUP_KEYS` (20), `TYPING_LAG_BATCH_KEYS`
+(100), `TYPING_LAG_BATCHES` (3), `TYPING_LAG_IDLE_MS` (1000). `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH` mide con otro
+Chromium (p. ej. Google Chrome); los números no son comparables con los del headless shell de Playwright, que es
+el de CI. Los números se validan (finitos, enteros donde toca y con mínimo: `TYPING_LAG_HISTORY` >= 2, tandas, teclas
+y ritmos >= 1) y las banderas (`TYPING_LAG_REPORT_ONLY`, `TYPING_LAG_BUILD`, `TYPING_LAG_JSON`, `TYPING_LAG_VERBOSE`)
+solo aceptan `1`/`true` o `0`/`false`/vacío: otro valor sale 1 antes de abrir nada.
+
+Salida: 0 si todo pasa; 1 si se incumple un umbral, hubo errores de la página (`page_errors`, también en el resumen
+del job), el entorno está mal escrito o el arnés se rompió (incluido que el relé no cargue el hilo en 30 s); 3 sin
+Playwright o sin su Chromium (SKIPPED de `pnpm verify`). `TYPING_LAG_REPORT_ONLY=1` sale 0 ante umbrales o errores de
+la página, nunca ante un arnés roto: en CI ese 1 queda como advertencia visible gracias a `continue-on-error`.
+
+Nota: `playwright install` 1.49 se queda colgado al descomprimir con Node 26; con Node 22 (el de CI) termina.
