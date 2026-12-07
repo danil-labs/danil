@@ -30,6 +30,8 @@ export type DeskStripDeps = {
   naciendo: Accessor<{ project: string; row: SessionRow }[]>;
   olvidarTarea: (session: string) => void;
   pegadasEn: Map<string, string>;
+  /** Threads shown outside the open tab (split cells, delegated subtasks, pending permissions): the threads store never releases them. */
+  protectedSessions?: () => Iterable<string>;
   project: Accessor<string>;
   projectList: Accessor<Project[]>;
   refreshSessions: (proyectos: string[]) => Promise<void>;
@@ -204,6 +206,7 @@ export function createDeskStrip(deps: DeskStripDeps) {
     scope: { workspace: workspaceActivo, generation: workspaceContext.generation, paged: () => serviceStream.paged() },
     activeSession: sessionId, project, invoke: callEngine, route: deLaTarea, liveThreads: () => liveThreads,
     machineOn: (machine) => machines().find((row) => row.id === machine)?.on,
+    protectedSessions: () => deps.protectedSessions?.() ?? [],
   });
   onCleanup(threads.dispose);
   const hilos = threads.rows, hiloAbierto = threads.current, msgs = threads.messages, cargandoHilo = threads.loading;

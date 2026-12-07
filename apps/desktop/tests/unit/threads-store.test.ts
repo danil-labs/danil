@@ -11,7 +11,7 @@ import commentaryFixture from "../fixtures/assistant-durable-commentary.json" wi
 
 const metadata = { author: null };
 const event = (kind: ChatEvent["kind"], text: string, extra: Partial<ChatEvent> = {}): ChatEvent => ({ kind, text, session: "s", meta: null, ...extra });
-function fixture(read?: Parameters<typeof createThreadsStore>[0]["invoke"]) {
+function fixture(read?: Parameters<typeof createThreadsStore>[0]["invoke"], extra: Partial<Parameters<typeof createThreadsStore>[0]> = {}) {
   return createRoot(dispose => {
     const [workspace, setWorkspace] = createSignal<string | null>("A");
     const [activeSession, setActive] = createSignal<string | null>("s");
@@ -19,7 +19,7 @@ function fixture(read?: Parameters<typeof createThreadsStore>[0]["invoke"]) {
     const live = new Set<string>(); const calls: unknown[] = [];
     const store = createThreadsStore({ scope: { workspace, generation: () => generation, paged: () => false }, activeSession, project: () => "p",
       invoke: async <T>(command: string, args?: Record<string, unknown>, options?: { headers?: Record<string, string> }) => { calls.push({ command, args, options }); return read ? read<T>(command, args, options) : session() as T; },
-      route: () => ({ headers: { "x-terminus-machine": "m1" } }), liveThreads: () => live });
+      route: () => ({ headers: { "x-terminus-machine": "m1" } }), liveThreads: () => live, ...extra });
     return { store, live, calls, setActive, generation: () => generation,
       move: (id: string) => { store.saveWorkspace(workspace()); generation++; setWorkspace(id); store.activateWorkspace(id); },
       dispose: () => { store.dispose(); dispose(); } };
@@ -473,3 +473,124 @@ test("cold load with a trailing persisted segment defers only the trailing segme
   } finally { f.dispose(); }
 });
 
+
+// Ola 1B: hidden threads beyond the cache capacity release their painted state.
+const lruPage = (start: number, total: number) => ({ version: 1, start, end: start + 1, total, limit: 1, has_more: start > 0 });
+const turnsOf = (id: string, count = 1): Session["turns"] => Array.from({ length: count }, (_, n) => ({ id: `${id}-${n}`, role: "user", text: `${id} ${n}` }));
+const loadHidden = (f: ReturnType<typeof fixture>, id: string, count = 1) =>
+  f.store.acceptSession(id, session(turnsOf(id, count), { history: lruPage(5, 6) }), false, f.generation());
+
+test("1B-1 loading 15 hidden threads keeps at most N painted and releases pagers and sibling maps", async () => {
+  const f = fixture(undefined, { cacheCapacity: 4 });
+  for (let n = 1; n <= 15; n++) assert.equal(loadHidden(f, `t${n}`), true);
+  assert.deepEqual(Object.keys(f.store.rows()).sort(), ["t12", "t13", "t14", "t15"]);
+  for (const id of ["t1", "t11"]) {
+    assert.equal(id in f.store.olderAvailable(), false); assert.equal(id in f.store.recentAvailable(), false);
+    assert.equal(id in f.store.olderStatus(), false); assert.equal(id in f.store.recentTail(), false);
+    assert.equal(await f.store.older("p", id), null, "the released pager is gone");
+  }
+  assert.equal(f.store.olderAvailable().t15, true);
+  const reads = f.calls.length; await f.store.latest("t1");
+  assert.equal(f.calls.length, reads, "a released thread has no pager to refresh"); f.dispose();
+});
+
+test("1B-2 a cache hit promotes the thread without a new read and the next oldest is released", () => {
+  const f = fixture(undefined, { cacheCapacity: 2 });
+  loadHidden(f, "t1"); loadHidden(f, "t2");
+  const reads = f.calls.length;
+  f.store.touch("t1");
+  loadHidden(f, "t3");
+  assert.equal(f.calls.length, reads, "promotion reads nothing");
+  assert.deepEqual(Object.keys(f.store.rows()).sort(), ["t1", "t3"]); f.dispose();
+});
+
+test("1B-3 protected threads are never released and drain once unprotected", () => {
+  const shown = new Set(["shown"]);
+  const f = fixture(undefined, { cacheCapacity: 1, protectedSessions: () => shown });
+  loadHidden(f, "s");
+  f.store.appendLive("", [msg("draft", "user")]);
+  loadHidden(f, "shown");
+  f.live.add("A/live"); loadHidden(f, "live");
+  f.store.appendOptimistic("unsettled", [msg("own", "user")]);
+  f.store.startLoading("loading"); loadHidden(f, "loading");
+  f.store.reading("far", true); loadHidden(f, "far");
+  f.store.question("asked", { turno: "q-turn", questionRequestId: "q1", preguntas: [{ id: "q1", question: "?", options: [], multiple: false, free_text: false }] });
+  f.store.acceptSession("tail", session(turnsOf("tail-old"), { history: lruPage(0, 10) }), false, f.generation());
+  f.store.reading("tail", true);
+  f.store.acceptSession("tail", session(turnsOf("tail-new"), { history: lruPage(20, 21) }), false, f.generation());
+  f.store.reading("tail", false);
+  assert.ok(f.store.recentTail().tail?.length);
+  for (let n = 1; n <= 6; n++) loadHidden(f, `h${n}`);
+  const kept = ["", "s", "shown", "live", "unsettled", "loading", "far", "asked", "tail"];
+  assert.deepEqual(Object.keys(f.store.rows()).sort(), [...kept, "h6"].sort());
+  shown.clear(); f.live.delete("A/live"); f.store.finishLoading("loading"); f.store.reading("far", false);
+  assert.deepEqual(f.store.pruneHidden().sort(), ["far", "live", "loading", "shown"]);
+  assert.deepEqual(Object.keys(f.store.rows()).sort(), ["", "asked", "h6", "s", "tail", "unsettled"]); f.dispose();
+});
+
+test("1B-4 reopening a released thread reads its whole history again under the current generation", async () => {
+  const f = fixture(async <T>() => session(turnsOf("t1", 3)) as T, { cacheCapacity: 1 });
+  loadHidden(f, "t1", 3); loadHidden(f, "t2"); loadHidden(f, "t3");
+  assert.equal(f.store.rows().t1, undefined);
+  f.setActive("t1");
+  assert.equal(!f.store.rows().t1, true, "abrirSesion sees no thread and shows the skeleton");
+  f.store.startLoading("t1");
+  const read = await f.store.read("p", "t1");
+  assert.equal(f.store.acceptSession("t1", read, false, f.generation() - 1), false, "a stale generation is ignored");
+  assert.equal(f.store.rows().t1, undefined);
+  assert.equal(f.store.acceptSession("t1", read, false, f.generation()), true); f.store.finishLoading("t1");
+  assert.deepEqual(f.store.messages().map(row => row.turno), ["t1-0", "t1-1", "t1-2"]);
+  assert.deepEqual(Object.keys(f.store.rows()).sort(), ["t1", "t3"]); f.dispose();
+});
+
+test("1B-5 late streaming facts and a new background turn cannot resurrect a partial copy of a released thread", async () => {
+  let saved = turnsOf("t1", 2);
+  const f = fixture(async <T>() => session(saved) as T, { cacheCapacity: 1 });
+  loadHidden(f, "t1", 2); loadHidden(f, "t2");
+  assert.equal("t1" in f.store.rows(), false);
+  f.store.event(event("segment_saved", "", { session: "t1", id: "t1-1" }), metadata);
+  f.store.event(event("delta", "late", { session: "t1", starts_message: true, message_id: "late" }), metadata);
+  f.store.event(event("tool", "Read", { session: "t1" }), metadata);
+  f.store.event(event("notice", "late notice", { session: "t1" }), metadata);
+  f.store.flush();
+  assert.equal("t1" in f.store.rows(), false);
+  f.live.add("A/t1");
+  f.store.event(event("delta", "new turn", { session: "t1", starts_message: true, message_id: "fresh" }), metadata);
+  f.store.appendLive("t1", [msg("notice", "system")]);
+  f.store.question("t1", { turno: "t1-q", questionRequestId: "q", preguntas: [] });
+  f.store.replay("t1"); f.store.finishSteps("t1"); f.store.flush();
+  assert.equal("t1" in f.store.rows(), false, "a new background turn does not paint a thread without its base");
+  saved = [...turnsOf("t1", 2), { id: "t1-new", role: "agent", text: "new turn" }];
+  f.setActive("t1");
+  f.store.acceptSession("t1", await f.store.read("p", "t1"), false, f.generation());
+  assert.deepEqual(f.store.messages().map(row => row.turno), ["t1-0", "t1-1", "t1-new"]);
+  assert.equal(f.store.messages().some(row => row.text.includes("late")), false);
+  f.store.event(event("delta", " more", { session: "t1", message_id: "fresh-2", starts_message: true }), metadata); f.store.flush();
+  assert.equal(f.store.rows().t1.vivo.at(-1)?.text, " more", "once read again it streams");
+  f.setActive("s");
+  f.store.event(event("delta", " again", { session: "t1", message_id: "fresh-3", starts_message: true }), metadata); f.store.flush();
+  assert.equal(f.store.rows().t1.vivo.at(-1)?.text, " again", "a complete hidden thread keeps streaming"); f.dispose();
+});
+
+test("1B-6 changing workspace keeps live and unsettled threads, keeps their pagers usable and blocks released ids everywhere", async () => {
+  const f = fixture();
+  for (const id of ["t1", "t2", "t3"]) loadHidden(f, id);
+  f.live.add("A/t2");
+  f.store.appendOptimistic("o1", [msg("own", "user")]);
+  f.move("B");
+  assert.deepEqual(f.store.rows(), {});
+  for (const id of ["t1", "t2", "t3"]) assert.equal(id in f.store.olderAvailable(), id === "t2");
+  f.store.event(event("notice", "late", { session: "t1", workspace: "A" }), metadata);
+  f.store.event(event("notice", "kept", { session: "t2", workspace: "A" }), metadata);
+  f.move("A");
+  assert.deepEqual(Object.keys(f.store.rows()).sort(), ["o1", "t2"], "a released id is not resurrected from another workspace");
+  assert.equal(f.store.rows().o1.optimistic?.length, 1, "the unsettled send survives the round trip");
+  assert.ok(f.store.rows().t2.vivo.some(row => row.text === "kept"));
+  const reads = f.calls.length; await f.store.latest("t2");
+  assert.equal(f.calls.length, reads + 1, "the kept pager still reads after close()");
+  f.store.event(event("notice", "late", { session: "t1" }), metadata);
+  assert.equal("t1" in f.store.rows(), false, "a released id stays released after the round trip");
+  f.store.rejectOptimistic("o1", f.store.rows().o1.optimistic!.map(entry => entry.row));
+  f.move("B"); f.live.delete("A/t2"); f.move("C"); f.move("A");
+  assert.deepEqual(f.store.rows(), {}, "the saved copy of a finished turn was dropped"); f.dispose();
+});

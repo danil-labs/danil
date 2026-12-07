@@ -45,3 +45,23 @@ tipos de esta feature al núcleo puro compartido de `packages/ui/src/lib/chat`.
 `src/queries/resync-policy.ts` reúne las reglas del respaldo de `resync.ts`: cuándo los turnos vivos
 se reconcilian por eventos (`light_state_v1` en todas las máquinas conectadas), el sondeo solo con la
 pestaña visible y el cooldown de 30 s de `focus` / `visibilitychange`.
+
+Hilos en memoria (Ola 1B): `src/model/threadLru.ts` es el LRU puro (`touch`, `sync`, `forget`,
+`planEviction`, `MAX_CACHED_HIDDEN = 8`) y `src/queries/thread-cache.ts` lo aplica a `threads-store-core.ts`.
+Solo se sueltan los hilos ocultos sin protección más allá del tope: su fila en `rows()`, su `HistoryPager`
+(cerrado), su proyecto de historia, `assistantHistory` y las marcas de antiguos, recientes y cola suelta vacía.
+Nunca se tocan las filas del riel, las pestañas ni los borradores. Están protegidos (y no gastan cupo) la tarea
+abierta, el borrador `""`, `protectedSessions` (vivas, toda subtarea que un panel lateral conserva
+—`archivosDeTarea.subtaskSessions()`— y permisos pendientes, que inyecta `App.tsx` por `desk-strip.ts`), los
+turnos vivos, los envíos optimistas sin asentar, las preguntas en vivo, la carga en vuelo, la lectura lejos del
+final y una cola suelta no vacía. `handovers()` (`traspasos`) no protege: es metadato del motor (si se puede
+traspasar, con qué proveedor y modelo), no un proceso pendiente; un traspaso en curso detiene un turno vivo, que
+ya está protegido por `liveThreads`.
+La recencia sube al aceptar una lectura y al abrir una tarea (`threads.touch` en `abrirSesion`, también en un
+acierto de caché). La poda corre en transiciones explícitas (`acceptSession`, `finishActivity`,
+`saveWorkspace`), nunca en un `createEffect`. Al cambiar de workspace, el saliente y los guardados conservan solo
+sus hilos vivos o con envíos sin asentar; sus pagers se cierran (solo cancela lecturas en vuelo, siguen
+sirviendo) y los demás se sueltan. Un hilo soltado no vuelve a pintarse por escrituras de fondo (eventos,
+`appendLive`, `question`, `replay`, `finishSteps`), ni en el workspace abierto ni en otro, aunque arranque un
+turno nuevo: hasta que una lectura completa lo acepta, solo lo pinta la pestaña abierta, y `abrirSesion` lo lee
+entero (historial previo más el turno nuevo).
