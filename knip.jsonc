@@ -25,10 +25,7 @@
 
     // .tsx sin montar (con su modelo): borrarlos cambia JSX y el CSS generado, y move-gate lo
     // prohíbe. Se van cuando se retire esa pantalla con su propia revisión de paridad.
-    "packages/features/settings/src/components/Harness*.{ts,tsx}": ["files"],
-    "packages/features/settings/src/queries/engine-harness.ts": ["files"],
     "apps/desktop/src/web/workspace-assets.ts": ["types"],
-    "packages/shell/src/shell/OrganizationPositionMenu.tsx": ["files"],
     // BARRA_DE_TERMINAL, TerminalName, TerminalCursor y TerminusMark: lo mismo (JSX y CSS).
     "packages/ui/src/Terminal.tsx": ["exports"],
     "packages/ui/src/toolMarks.tsx": ["exports"],
@@ -49,8 +46,6 @@
     "packages/features/machines/src/queries/workspace-computers.ts": ["exports"],
     "packages/features/settings/src/components/AccountCredentials.tsx": ["exports"],
     "packages/features/settings/src/queries/credentials-store.ts": ["exports"],
-    "packages/features/settings/src/model/environment-store.ts": ["files"],
-    "packages/ui/src/Table.tsx": ["files"],
     "packages/ui/src/lib/bundled.ts": ["exports", "types"],
     "packages/platform-client/src/api.ts": ["exports"],
     // isManaged es el alias de wakes con nombre del dominio; lo prueba packages/computers/test/computers.test.ts.

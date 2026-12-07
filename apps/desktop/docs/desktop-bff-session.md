@@ -18,9 +18,9 @@ HTTP genérico. Esta limpieza no implementa una sesión nueva, perfiles ni
 sincronización local↔nube. La migración de ese canje y de sus concesiones
 heredadas requiere la parte de sesión nativa; no se restaura el BFF.
 
-Los lectores del prototipo de uso, organización y directorio se retiran.
-`packages/features/settings/src/components/HarnessInsights.tsx` muestra un estado no disponible
-sin red. No se reemplazan por otra URL ni por datos fabricados.
+Los lectores del prototipo de uso, organización y directorio se retiran junto
+con la vista local de métricas de Harness. No se reemplazan por otra URL ni por
+datos fabricados.
 
 La web mantiene su sesión por cookie en `packages/session/src/platform-session.ts` y las
 rutas existentes de identity y workspaces del borde. El adaptador compute

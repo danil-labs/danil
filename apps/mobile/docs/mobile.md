@@ -397,10 +397,8 @@ node apps/mobile/bridge/bridge.mjs                                      # imprim
 Las piezas de interfaz viven en `apps/mobile/src/ui/list.tsx` (cabecera, título
 grande, grupos, filas de 48 o más, segmentado, chips),
 `apps/mobile/src/ui/Popover.tsx` (menú anclado),
-`apps/mobile/src/ui/NewProjectSheet.tsx` (hoja Nuevo proyecto),
-`apps/mobile/src/ui/NewTaskSheet.tsx` (hoja `+` de Tareas) y
-`apps/mobile/src/ui/SwipeRow.tsx` (deslizar: Fijar · Archivar; pulsación larga:
-menú anclado).
+`apps/mobile/src/ui/NewProjectSheet.tsx` (hoja Nuevo proyecto) y
+`apps/mobile/src/ui/NewTaskSheet.tsx` (hoja `+` de Tareas).
 
 - Navegación atrás con «‹ Pantalla» y la historia del navegador; toque con gris
   y anillo de foco solo con teclado.

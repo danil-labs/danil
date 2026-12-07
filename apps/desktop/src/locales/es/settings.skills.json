@@ -26,7 +26,6 @@
   "settings.skills.sources_empty": "Ninguna de tus fuentes trae skills.",
   "settings.skills.sources_empty_help": "Las skills llegan en los repositorios de skills y en las carpetas que adjuntas como fuente.",
   "settings.skills.sources_title": "Skills",
-  "settings.skills.tab_mcp": "MCP",
   "settings.skills.title": "Repositorios",
   "settings.skills.turn_off_n": "Apagar {count}",
   "settings.skills.turn_on_n": "Encender {count}",
