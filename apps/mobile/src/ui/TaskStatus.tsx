@@ -1,4 +1,4 @@
-import { agentMarkId, type IconShape, LUCIDE, SIGNAL_DOT_SIZE, STATUS_ICONS, STATUS_LABELS, type StatusLabel, type TaskState, topState } from "@terminus/design";
+import { agentMarkId, type IconShape, LUCIDE, SIGNAL_DOT_SIZE, STATUS_ICONS, STATUS_LABELS, type StatusLabel, type TaskState, topState } from "@danil/design";
 import { Platform, View } from "react-native";
 import Svg, { Circle, Line, Path } from "react-native-svg";
 import { AgentAvatar } from "./AgentAvatar";

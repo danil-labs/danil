@@ -191,6 +191,10 @@ export function createContextSource(deps: Deps) {
     if (activeView.view().kind === "task" && id === sessionId() && proyecto === project()) {
       return;
     }
+    // Recencia del LRU de hilos: la que se deja es la oculta más reciente, y la que se abre
+    // sube aunque ya esté en memoria (un acierto de caché no pasa por `loadResult`).
+    threads.touch(sessionId());
+    threads.touch(id);
     batch(() => {
       activeView.openTask(proyecto, id, workspaceActivo());
       soltarCola();

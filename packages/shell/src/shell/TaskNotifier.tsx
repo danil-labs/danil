@@ -1,4 +1,5 @@
 import { For, createEffect, createSignal, on, onCleanup, onMount } from "solid-js";
+import { capabilities } from "../../../host/src/platform";
 import { listen } from "../../../host/src/serviceEvents.ts";
 import { callShellViewEngine } from "../../../session/src/shell-view-queries.ts";
 import { leerPref } from "../../../session/src/prefs";
@@ -16,12 +17,6 @@ import { NOTIFY_PREF, type NotifyChoice } from "../../../features/settings/src/m
 const NEEDS_YOU: AttentionState[] = ["approving", "asked", "failed"];
 
 type Notice = { key: string; workspace: string; session: string; project: string; state: AttentionState; title: string };
-
-/**
- * En la web cada máquina contesta a su ritmo: lo que llega justo tras recargar
- * ya esperaba, aunque aparezca después de la primera lista.
- */
-const SETTLE_MS = import.meta.env.MODE === "web" ? 20_000 : 0;
 
 /**
  * Una tarea que termina puede estar delante en otra ventana —la web, el
@@ -52,7 +47,6 @@ export default function TaskNotifier(props: {
   const ws = createWorkspaces();
   const [notices, setNotices] = createSignal<Notice[]>([]);
   let before: Map<string, AttentionState> | null = null;
-  const settledAt = Date.now() + SETTLE_MS;
   /** Los avisos del sistema recientes, para abrir su tarea al pulsarlos. */
   const sent = new Map<string, Notice>();
   const failed = new Set<string>();
@@ -82,6 +76,7 @@ export default function TaskNotifier(props: {
     : t("shell.notify.finished_hint");
 
   async function announce(notice: Notice) {
+    if (!capabilities().nativeWindow) return;
     const choice = leerPref<NotifyChoice>(NOTIFY_PREF, "all");
     if (choice === "off" || (choice === "needs_you" && !NEEDS_YOU.includes(notice.state))) return;
     if (notice.state === "unseen" && Date.now() < quietUntil) return;
@@ -117,7 +112,7 @@ export default function TaskNotifier(props: {
         const now = new Map<string, AttentionState>();
         for (const w of list) for (const task of w.tasks) now.set(`${w.workspace}/${task.session}`, task.state);
         // La primera lista es lo que ya esperaba al abrir: eso no es nuevo.
-        if (before && Date.now() >= settledAt) {
+        if (before) {
           for (const w of list) {
             for (const task of w.tasks) {
               const key = `${w.workspace}/${task.session}`;

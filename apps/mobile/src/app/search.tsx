@@ -1,7 +1,7 @@
 import { folderByKey } from "../lib/folderIcon";
-import { TEXT } from "@terminus/design";
+import { TEXT } from "@danil/design";
 import { contactDisplayName, contactSubIdentifier } from "../../../../packages/attention/src/inbox.ts";
-import { taskTitle } from "@terminus/tasks";
+import { taskTitle } from "@danil/tasks";
 import { router } from "expo-router";
 import { useEffect, useMemo, useState } from "react";
 import { Keyboard, Platform, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";

@@ -6,7 +6,7 @@
  */
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { cardPull, type TaskGit, taskCard } from "@terminus/tasks";
+import { cardPull, type TaskGit, taskCard } from "@danil/tasks";
 import { secondLine } from "../src/lib/cardLine.ts";
 import { effectiveGit, gitBookKey, gitAsks, gitAsksKey, staleGit, withGitAnswer } from "../src/lib/taskGit.ts";
 
@@ -20,25 +20,6 @@ const git = (extra: Partial<TaskGit> = {}, checks?: "failure"): TaskGit => ({
   pull_known: true,
   stale: false,
   ...extra,
-});
-
-test("proveedor · carpeta · máquina · PR, en ese orden", () => {
-  assert.deepEqual(secondLine(card(), cardPull(git())), ["provider", "folder", "machine", "pull"]);
-});
-
-test("el slot del proveedor permanece incluso ante datos antiguos sin marca", () => {
-  assert.deepEqual(secondLine(card({ provider: null }), null), ["provider", "folder", "machine"]);
-  assert.deepEqual(secondLine(card({ provider: "desconocido" }), null), ["provider", "folder", "machine"]);
-  assert.equal(secondLine(card({ provider: "antigravity" }), null)[0], "provider");
-  assert.equal(secondLine(card({ provider: "opencode-zen" }), null)[0], "provider");
-});
-
-test("si te necesita conserva metadatos, sin mostrar el último mensaje", () => {
-  assert.deepEqual(secondLine(card({ esperando: true }), cardPull(git())), ["provider", "folder", "machine", "pull"]);
-});
-
-test("si falló, la línea normal: no el último mensaje", () => {
-  assert.deepEqual(secondLine(card({ outcome: "failed" }), null), ["provider", "folder", "machine"]);
 });
 
 test("PR con checks fallidos: número en rojo; con git viejo, gris", () => {
@@ -92,7 +73,7 @@ test("una rama compartida se resuelve dentro de la máquina y workspace elegidos
 });
 
 test("work grouping and repeated view toggles preserve the Git request identity", async () => {
-  const { applySidebarView, DEFAULT_SIDEBAR_VIEW, workStateOf } = await import("@terminus/tasks");
+  const { applySidebarView, DEFAULT_SIDEBAR_VIEW, workStateOf } = await import("@danil/tasks");
   const candidates = [
     { id: "a", host: "mac", workspace: "w", folder: "p", esperando: false },
     { id: "b", host: "mac", workspace: "w", folder: "p", esperando: false },

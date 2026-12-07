@@ -1,4 +1,4 @@
-import type { SessionRow } from "@terminus/protocol";
+import type { SessionRow } from "@danil/protocol";
 import { useEffect, useState } from "react";
 import { ScrollView, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";

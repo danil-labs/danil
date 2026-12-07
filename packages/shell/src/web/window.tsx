@@ -1,6 +1,6 @@
 import { createSignal, lazy, Suspense } from "solid-js";
 import { render } from "solid-js/web";
-import { createAutoWaker, createContextRelayPool, createRemoteGuestManager, createTicketClaims, deriveMachineAvailability, isRemoteGuestMachine, type MachineAvailability, machinesListed, mergeByMachineId, resolveWebWake } from "../../../features/machines/src";
+import { createAutoWaker, createContextRelayPool, createRemoteGuestManager, createTaskMachineResolver, membershipLost, createTicketClaims, deriveMachineAvailability, isRemoteGuestMachine, type MachineAvailability, machinesListed, mergeByMachineId, resolveWebWake } from "../../../features/machines/src";
 import { Fleet, memberKey, relayLink, type StorageLike, unwrap } from "../../../features/machines/src/model/fleet/index.ts";
 import type { MachineStatus } from "../../../features/machines/src/model/SyncNote";
 import type { MachinesQuery } from "../../../features/machines/src/queries/machines-query.ts";
@@ -64,7 +64,8 @@ export function mountWindow(base: Base, mounted: Mounted) {
   // P0-1: un 401 de ticket o del relay relee el inventario una vez cada 30 s por contexto; tras 3 seguidos, la sesión se bloquea.
   const unauthorized = createUnauthorizedGuard();
   const ticketUnauthorized = (context: string | undefined) => { const { refresh: now, blocked } = unauthorized.hit(context); if (now) void refresh(); return blocked; };
-  const onlyActive = (context?: string) => !!context && context === confirmedActiveContext(), pool = createContextRelayPool(undefined, undefined, onlyActive), claims = createTicketClaims(onlyActive); // Solo la activa abre enlaces y pide tickets (ADR 2026-12-06), uno en vuelo por máquina.
+  // Abren enlaces y piden tickets la activa (ADR 2026-12-06) y la máquina fijada por una tarea abierta, con su contexto; uno en vuelo por máquina.
+  const onlyActive = (context?: string, machine?: string) => !!context && (context === confirmedActiveContext() || (!!machine && fleet.pinned(machine, context))), pool = createContextRelayPool(undefined, undefined, onlyActive), claims = createTicketClaims(onlyActive);
   const remoteGuests = createRemoteGuestManager({ onChange: () => { if (!stopped) { fleet.setMachines(remoteGuests.syncHosts()); bump(n => n + 1); notifyMachines(); } } });
   const scope = windowContext({ factory: base.contextMachines, sessions: base.sessions, groups: () => base.active.groups(), fallback: () => base.active.current()?.context ?? null, active: () => active.activeContext(), fleet: () => fleet, revision, onContextsSettled: contexts => { const valid = new Set(contexts); for (const id of [...rowsByContext.keys()]) if (!valid.has(id)) rowsByContext.delete(id); autoWaker.pruneContexts(contexts); active.pruneContexts(contexts); bump(n => n + 1); }, onContextState: (context, expired) => sessionRailState()?.sessions.noteContext(context, expired),
     // Un workspace nuevo (o abrir otro) en la organización invalida su 403 de workspace guardado.
@@ -81,6 +82,8 @@ export function mountWindow(base: Base, mounted: Mounted) {
           getAdmission: async () => {
             if (!base.permits("machines.session")) throw unavailable();
             const reply = await claims.admission(info.id, info.context, () => scope.client(info.context).admission(info.id, { allowOffline: true }));
+            // La máquina fijada por una tarea de otra organización: 401/403 es membresía perdida; se desfija y cierra al momento.
+            if (membershipLost(reply) && info.context && info.context !== confirmedActiveContext() && taskMachines.revoke({ machine: info.id, context: info.context })) throw classifyTicketAdmissionFailure(reply as Exclude<typeof reply, { kind: "ok" }>);
             if (reply.kind === "unauthorized" && ticketUnauthorized(info.context)) throw UNAUTHORIZED_BLOCKED;
             if (reply.kind !== "ok") {
               const failure = classifyTicketAdmissionFailure(reply);
@@ -91,7 +94,8 @@ export function mountWindow(base: Base, mounted: Mounted) {
             return reply.value;
           },
           renewInChannel: () => base.permits("machines.session.renew"),
-          onUnauthorized: () => void ticketUnauthorized(info.context),
+          // Un cierre por revocación de la máquina fijada de otra organización la suelta al momento; la de la activa relee.
+          onUnauthorized: () => { if (info.context && info.context !== confirmedActiveContext() && taskMachines.revoke({ machine: info.id, context: info.context })) return; void ticketUnauthorized(info.context); },
           isHidden: () => typeof document !== "undefined" && document.visibilityState === "hidden", // P1-1: oculta, el ticket espera el techo del backoff.
         });
         const link = relayLink(relay, () => relay.state() === "unknown" ? machineToComputer(listed.get(memberKey(info.id, info.context))!).state : relay.state());
@@ -134,13 +138,13 @@ export function mountWindow(base: Base, mounted: Mounted) {
       // A connection transition requests fresh reads; only a journal page can report missing output.
       if (!context || scope.info(context)) active.events(_id, events, metadata ? { ...metadata, gap } : { resync: gap }, context);
     },
-    onSlice: () => bump(n => n + 1),
+    onSlice: () => bump(n => n + 1), onPin: () => pool.sync(),
   });
   const autoWaker = createAutoWaker({
     fleet: () => fleet,
     activeTarget: () => ({ context: confirmedActiveContext(), workspace: active.activeWorkspace() }),
     onAwake: onAwakeSignals,
-    onSettled: () => bump(n => n + 1), onActive: () => pool.sync(),
+    onSettled: () => bump(n => n + 1), onActive: (context) => { taskMachines.release((pin) => pin.context === context); pool.sync(); }, // Otra organización: suelta las tareas de la anterior.
   });
   const stopListing = fleet.onListing(() => bump(n => n + 1));
   const contextCatalog = (context: string) => {
@@ -168,7 +172,7 @@ export function mountWindow(base: Base, mounted: Mounted) {
     }
     return resolved ? out : null;
   };
-  const active = createRouter({ contextInfo: scope.routing, self: null, fleet, native: null, deliver, onSlices: slicesChanged,
+  const active = createRouter({ contextInfo: scope.routing, self: null, fleet, native: null, deliver, onSlices: slicesChanged, resolveMachine: (target) => taskMachines.resolve(target),
     catalogWorkspaces: allCatalog,
     contextCatalogWorkspaces: contextCatalog,
     pickedFor: workspace => {
@@ -203,19 +207,19 @@ export function mountWindow(base: Base, mounted: Mounted) {
     const candidate = active.activeContext() ?? scope.current()?.context ?? base.active.current()?.context ?? null;
     return candidate && scope.info(candidate) ? candidate : null;
   };
-  const applyInventoryRows = (rows: ContextRow[], settle: boolean) => {
-    listed = new Map(rows.map(({ machine, group }) => [memberKey(machine.machine_id, group.context), machine]));
+  const rowInfo = (machine: Machine, group: ContextRow["group"], rows: readonly ContextRow[]) => ({ id: machine.machine_id, name: scope.machineName(machine, group, rows),
+    wakes: machineToComputer(machine).wakeable === true && base.permits("machines.start"), kind: scope.fleetKind(machine, group), hosted: scope.hosted(machine), context: group.context, organizationId: machine.organization_id ?? null });
+  // La máquina de una tarea abierta que no es de la flota: una lectura de su contexto, solo en ese fallo, y se fija; `pinnedRows` guarda su fila.
+  const pinnedRows = new Map<string, Machine>(), taskMachines = createTaskMachineResolver({ fleet: () => fleet, orgOf: (context) => scope.info(context)?.org ?? null, list: (context) => scope.client(context).list(),
+    infoOf: (machine, context) => rowInfo(machine, scope.info(context)!, [...rowsByContext.values()].flat()), onRow: (machine, context) => { pinnedRows.set(memberKey(machine.machine_id, context), machine); listed.set(memberKey(machine.machine_id, context), machine); },
+    usable: (target) => onlyActive(target.context, target.machine) });
+  const applyInventoryRows = (rows: ContextRow[], settle: boolean, answered?: readonly string[]) => {
+    const held = new Set(taskMachines.held().map((pin) => memberKey(pin.machine, pin.context)));
+    for (const key of [...pinnedRows.keys()]) if (!held.has(key)) pinnedRows.delete(key);
+    listed = new Map([...pinnedRows, ...rows.map(({ machine, group }) => [memberKey(machine.machine_id, group.context), machine] as const)]);
     setServiceError(false);
     if (settle) setSettled(true);
-    fleet.setMachines(remoteGuests.syncHosts(rows.map(({ machine, group }) => ({
-      id: machine.machine_id,
-      name: scope.machineName(machine, group, rows),
-      wakes: machineToComputer(machine).wakeable === true && base.permits("machines.start"),
-      kind: scope.fleetKind(machine, group),
-      hosted: scope.hosted(machine),
-      context: group.context,
-      organizationId: machine.organization_id ?? null,
-    }))));
+    fleet.setMachines(remoteGuests.syncHosts(rows.map(({ machine, group }) => rowInfo(machine, group, rows))), { answered });
     for (const { machine, group } of rows) fleet.observe(machine.machine_id, machineToComputer(machine).state, group.context);
     bump(n => n + 1);
     machinesListed(fleet);
@@ -228,7 +232,7 @@ export function mountWindow(base: Base, mounted: Mounted) {
    */
   async function update(force = false) {
     if (stopped) return false;
-    if (!base.permits("machines")) { setPermitted(false); setServiceError(false); setSettled(true); lastInventorySig = null; rowsByContext.clear(); fleet.setMachines(remoteGuests.syncHosts([])); return false; }
+    if (!base.permits("machines")) { setPermitted(false); setServiceError(false); setSettled(true); lastInventorySig = null; rowsByContext.clear(); taskMachines.release(); fleet.setMachines(remoteGuests.syncHosts([])); return false; }
     setPermitted(true);
     const woken = new Set<string>();
     const wakeActiveOnce = (context: string | null) => {
@@ -245,7 +249,7 @@ export function mountWindow(base: Base, mounted: Mounted) {
       // El contexto activo se registra y enciende al instante sin esperar organizaciones inactivas lentas.
       const activeContext = confirmedActiveContext();
       if (activeContext && group.context === activeContext) {
-        applyInventoryRows([...rowsByContext.values()].flat(), groupRows.length > 0);
+        applyInventoryRows([...rowsByContext.values()].flat(), groupRows.length > 0, [group.context]);
         wakeActiveOnce(activeContext);
       }
     }, { force });
@@ -269,7 +273,7 @@ export function mountWindow(base: Base, mounted: Mounted) {
       list.push(row);
       rowsByContext.set(row.group.context, list);
     }
-    applyInventoryRows(rows, true);
+    applyInventoryRows(rows, true, inventory.answered);
     const sig = inventorySignature(rows);
     if (lastInventorySig !== sig) { const notify = inventoryChanged(lastInventorySig, sig); lastInventorySig = sig; if (notify) for (const name of ["harness:service-resync", "harness:machines"]) window.dispatchEvent(new CustomEvent(name)); }
     wakeActiveOnce(confirmedActiveContext());
@@ -396,5 +400,5 @@ export function mountWindow(base: Base, mounted: Mounted) {
       </>
     ), layer);
   });
-  return { refresh, close: () => { stopped = true; machinesChanged.stop(); autoWaker.close(); stopReturn(); window.removeEventListener(MACHINE_ACTION, onMachineAction); stopListing(); remoteGuests.close(); url.close(); active.close(); disposeApp?.(); disposeNotice?.(); noticeLayer?.remove(); } };
+  return { refresh, close: () => { stopped = true; taskMachines.release(); machinesChanged.stop(); autoWaker.close(); stopReturn(); window.removeEventListener(MACHINE_ACTION, onMachineAction); stopListing(); remoteGuests.close(); url.close(); active.close(); disposeApp?.(); disposeNotice?.(); noticeLayer?.remove(); } };
 }

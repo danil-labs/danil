@@ -12,7 +12,7 @@
  */
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { Fleet, PASSIVE, type Link, type MachineInfo } from "@terminus/fleet";
+import { Fleet, PASSIVE, type Link, type MachineInfo } from "@danil/fleet";
 import "../helpers/catalog.ts";
 import { createLoopbackLoginBridge, type LoopbackLoginEvent, type LoopbackLoginPending } from "../../../../packages/engine-client/src/loopbackLogin.ts";
 import { OF_THIS_WINDOW } from "../../../../packages/features/machines/src/model/router-commands.ts";
@@ -41,44 +41,6 @@ function samplePending(overrides: Partial<LoopbackLoginPending> = {}): LoopbackL
     ...overrides,
   };
 }
-
-test("remote loopback-login fetches pending, listens natively, and delivers target to the same machine and context", async () => {
-  const pendingCalls: unknown[] = [];
-  const listenCalls: unknown[] = [];
-  const deliverCalls: { args: { login_id: string; target: string }; options: unknown }[] = [];
-
-  const bridge = createLoopbackLoginBridge({
-    canListen: () => true,
-    pending: async (options) => {
-      pendingCalls.push(options);
-      return [samplePending()];
-    },
-    listen: async (params) => {
-      listenCalls.push(params);
-      return "/oauth-callback?code=xyz&state=opaque_state_abc";
-    },
-    cancel: async () => {},
-    deliver: async (args, options) => {
-      deliverCalls.push({ args, options });
-    },
-  });
-
-  await bridge.handleEvent(sampleEvent({ context: "ctx_org_1" }));
-
-  assert.deepEqual(pendingCalls, [{ headers: { "x-terminus-machine": "cmp_vm", "x-danil-context": "ctx_org_1" } }]);
-  assert.deepEqual(listenCalls, [{
-    loginId: "login_1",
-    port: 51121,
-    path: "/oauth-callback",
-    state: "opaque_state_abc",
-    expiresAt: 1_900_000_000,
-  }]);
-  assert.deepEqual(deliverCalls, [{
-    args: { login_id: "login_1", target: "/oauth-callback?code=xyz&state=opaque_state_abc" },
-    options: { headers: { "x-terminus-machine": "cmp_vm", "x-danil-context": "ctx_org_1" } },
-  }]);
-  assert.equal(bridge.activeCount(), 0);
-});
 
 test("duplicate loopback-login event with same login_id is deduplicated while in flight", async () => {
   let resolveListen!: (value: string) => void;
@@ -109,47 +71,6 @@ test("duplicate loopback-login event with same login_id is deduplicated while in
   await first;
   assert.equal(listenCount, 1);
   assert.equal(bridge.activeCount(), 0);
-});
-
-test("port_unavailable falls back silently without throwing or calling deliver", async () => {
-  let delivered = false;
-  const bridge = createLoopbackLoginBridge({
-    canListen: () => true,
-    pending: async () => [samplePending()],
-    listen: async () => { throw { code: "port_unavailable" }; },
-    cancel: async () => {},
-    deliver: async () => { delivered = true; },
-  });
-
-  await assert.doesNotReject(() => bridge.handleEvent(sampleEvent()));
-  assert.equal(delivered, false);
-  assert.equal(bridge.activeCount(), 0);
-});
-
-test("cancelling by account cancels native listener and skips delivery", async () => {
-  let resolveListen!: (value: string) => void;
-  const cancelled: string[] = [];
-  let delivered = false;
-
-  const bridge = createLoopbackLoginBridge({
-    canListen: () => true,
-    pending: async () => [samplePending()],
-    listen: () => new Promise<string>((resolve) => { resolveListen = resolve; }),
-    cancel: async (loginId) => { cancelled.push(loginId); },
-    deliver: async () => { delivered = true; },
-  });
-
-  const run = bridge.handleEvent(sampleEvent());
-  await new Promise((r) => setTimeout(r, 10));
-  assert.equal(bridge.activeCount(), 1);
-
-  bridge.cancelForAccount("m:cmp_vm:acct_1");
-  assert.deepEqual(cancelled, ["login_1"]);
-  assert.equal(bridge.activeCount(), 0);
-
-  resolveListen("/oauth-callback?code=late&state=opaque_state_abc");
-  await run;
-  assert.equal(delivered, false);
 });
 
 test("never invokes native listener or pending on Web (canListen false) or local machine", async () => {

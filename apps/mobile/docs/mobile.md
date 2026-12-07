@@ -22,7 +22,7 @@ El composer (`apps/mobile/src/ui/Composer.tsx`) usa superficie elevada (`theme.r
 
 `apps/mobile/src/lib/workspaceSelection.ts` y `apps/mobile/src/lib/workspaces.tsx` preservan el último workspace seleccionado separado de los respaldos transitorios (`groups[0]`), leyéndolo de forma síncrona para que no se reinicie al primero al recargar. `apps/mobile/src/lib/authGuard.ts` y `AuthGate` en `apps/mobile/src/app/_layout.tsx` redirigen a `/signin` desde cualquier ruta protegida (como `/task/mch_…`) si se pierde la sesión, y la pantalla de tarea muestra una vista de recuperación con acceso al inicio y a workspaces si su máquina ya no existe en la sesión actual.
 
-`apps/mobile/src/lib/activityStream.ts` y `apps/mobile/src/lib/steps.ts` conservan `id`, `segment_id` y `message_id` del stream vivo, incorporan los eventos `reasoning` y respetan el ancla `before_piece` del historial (con respaldo explícito cuando falta, sin inventar orden). Las herramientas y el razonamiento del mismo turno se agrupan en orden cronológico en un solo desplegable con altura acotada y scroll interno (`apps/mobile/src/ui/chat/Work.tsx`). La presentación y narración viven en `apps/mobile/src/lib/activityLabels.ts` sobre `@terminus/chat`; las filas de pasos (`WorkRow.tsx`), razonamiento con Markdown (`ReasoningRow.tsx`), estado vivo (`TurnStatus.tsx`) y hoja completa (`WorkSheet.tsx`) están separadas por responsabilidad. `apps/mobile/src/ui/chat/ActivityIndicator.tsx` comparte directamente las 4 animaciones LDRS v1.1.9 (`quantum`, `trio`, `leapfrog`, `jellyTriangle`), el ciclo `createActivityMotionCycle`, los verbos de `@terminus/chat` y el shimmer CSS de escritorio (`packages/ui/src/styles/activity/activity-indicator.css`).
+`apps/mobile/src/lib/activityStream.ts` y `apps/mobile/src/lib/steps.ts` conservan `id`, `segment_id` y `message_id` del stream vivo, incorporan los eventos `reasoning` y respetan el ancla `before_piece` del historial (con respaldo explícito cuando falta, sin inventar orden). Las herramientas y el razonamiento del mismo turno se agrupan en orden cronológico en un solo desplegable con altura acotada y scroll interno (`apps/mobile/src/ui/chat/Work.tsx`). La presentación y narración viven en `apps/mobile/src/lib/activityLabels.ts` sobre `@danil/chat`; las filas de pasos (`WorkRow.tsx`), razonamiento con Markdown (`ReasoningRow.tsx`), estado vivo (`TurnStatus.tsx`) y hoja completa (`WorkSheet.tsx`) están separadas por responsabilidad. `apps/mobile/src/ui/chat/ActivityIndicator.tsx` comparte directamente las 4 animaciones LDRS v1.1.9 (`quantum`, `trio`, `leapfrog`, `jellyTriangle`), el ciclo `createActivityMotionCycle`, los verbos de `@danil/chat` y el shimmer CSS de escritorio (`packages/ui/src/styles/activity/activity-indicator.css`).
 
 Evidencia de código: `danil-labs/danil` `dev` (actualizada en el mismo PR). El despliegue se acredita por separado en el PR de promoción y en Cloudflare Workers Builds.
 
@@ -35,7 +35,7 @@ Evidencia de código: `danil-labs/danil` `dev` (actualizada en el mismo PR). El 
   `apps/mobile/src/lib/edge-account.tsx`, `apps/mobile/src/app/signin.tsx`), igual que la web de
   escritorio: la cookie de sesión de identity (WorkOS) del mismo origen,
   organizaciones y `/v1/machines` con ticket de un solo uso.
-- **Las reglas de la web valen igual** (`@terminus/computers`): abrir la app
+- **Las reglas de la web valen igual** (`@danil/computers`): abrir la app
   nunca enciende una máquina; cada máquina se ve solo encendida, apagada o
   encendiéndose, nunca como error; escribir, crear una tarea, aprobar o
   contestar despiertan una VM administrada por el relay; una máquina propia
@@ -57,11 +57,11 @@ Evidencia de código: `danil-labs/danil` `dev` (actualizada en el mismo PR). El 
   la lista la hace cumplir el cliente (`apps/mobile/src/lib/hosts.ts`, `command_not_allowed`);
   el bridge de desarrollo contesta 403 con la misma lista. Ver «Lista cerrada» abajo.
 - **La lista de tareas es la del sidebar del escritorio (#151)**, adaptada al
-  teléfono y derivada del mismo código (`@terminus/tasks`): lista plana de todas
+  teléfono y derivada del mismo código (`@danil/tasks`): lista plana de todas
   las carpetas y todas las máquinas, un solo filtro, tarjeta de dos líneas y
   dock de agentes (ver «Patrones del teléfono»). Las palabras salen de las
   mismas claves que los catálogos del escritorio (`WORDS` en
-  `@terminus/design`, vigiladas por el guard `shared-design`).
+  `@danil/design`, vigiladas por el guard `shared-design`).
 - **Inicio como única raíz, sin barra de pestañas:** cabecera minimalista con el
   botón del drawer lateral izquierdo (`apps/mobile/src/ui/MobileDrawer.tsx`) y el
   dial de herramientas derecho (`apps/mobile/src/ui/HeaderToolsDial.tsx`), etapa
@@ -76,7 +76,7 @@ Evidencia de código: `danil-labs/danil` `dev` (actualizada en el mismo PR). El 
   relay ya rechaza el resto (`workspace_not_linked`) y el teléfono filtra otra
   vez la lista, la atención y los eventos, por el workspace del sobre y por el
   de `payload.workspace` (`linkedWorkspaces`, `onlyLinked`, `linkedEvents` en
-  `@terminus/computers`; prueba en `npm test`). `attention` llega como la lista
+  `@danil/computers`; prueba en `npm test`). `attention` llega como la lista
   entera de la máquina, que reemplaza, o como una entrada suelta, que cambia solo
   su workspace (`mergeAttention`). Una fila sin el campo es de un plano de control
   anterior y no se filtra.
@@ -93,8 +93,8 @@ Evidencia de código: `danil-labs/danil` `dev` (actualizada en el mismo PR). El 
   sin red), lo de antes.
 - **El fondo de los chats es del workspace** (`chat_background`): la imagen
   propia se pinta detrás de la conversación con el velo del workspace
-  (`chatBackgroundView` en `@terminus/protocol`). Los patrones del escritorio
-  (`dusk`) salen de CSS con tokens que `@terminus/design` no repite, así que en
+  (`chatBackgroundView` en `@danil/protocol`). Los patrones del escritorio
+  (`dusk`) salen de CSS con tokens que `@danil/design` no repite, así que en
   el teléfono un patrón es el fondo liso del tema.
 - **El teléfono no ve la pantalla de la máquina.** Habla los comandos de la
   ventana a través del relay (o del bridge en desarrollo).
@@ -188,10 +188,10 @@ workspaces, que va a la raíz que fijó la compilación,
 | Tarjeta de dos líneas: estado + título + chincheta; debajo, lo que pide o carpeta, agente, máquina y PR | Igual, sacado de `taskCard`; sin PR ni worktree (el teléfono no lee git); la máquina solo con más de una | Misma información en el mismo orden; lo que el teléfono no puede saber no se inventa |
 | Danil Bots (dock compacto arriba de Proyectos) | Sección «Danil Bots» en el drawer: fila compacta de avatares al plegar y lista con búsqueda al desplegar; «+» abre la hoja con todos (`/agents`) | Mantiene la jerarquía Inbox → Danil Bots → Proyectos → Tareas sin robar alto al chat |
 | Proyectos (filas compactas + diálogo Nuevo proyecto + vista de Proyecto) | Sección «Proyectos» bajo Danil Bots con filas compactas, hoja `NewProjectSheet.tsx` (`+`) y vista `project/[workspace]/[id].tsx` | Reemplaza por completo los Espacios con tolerancia a `404`/`501`/`command_unsupported` |
-| Tarjeta flotante al pasar el mouse (`TaskHoverCard`): título, último mensaje, Carpeta, Agente, Proveedor; Abrir, Fijar, Archivar | **Mantener pulsada** la tarjeta abre una hoja (`preview`, `Sheet`) con lo mismo, de `taskPreview` (`@terminus/tasks`), más Máquina si hay más de una; Abrir, Fijar/Desfijar y Archivar con los comandos de la ventana, y «Cambiarle el nombre» (`rename_session`, como el menú de la fila) | El teléfono no tiene hover; mantener pulsado es su gesto de vista previa |
+| Tarjeta flotante al pasar el mouse (`TaskHoverCard`): título, último mensaje, Carpeta, Agente, Proveedor; Abrir, Fijar, Archivar | **Mantener pulsada** la tarjeta abre una hoja (`preview`, `Sheet`) con lo mismo, de `taskPreview` (`@danil/tasks`), más Máquina si hay más de una; Abrir, Fijar/Desfijar y Archivar con los comandos de la ventana, y «Cambiarle el nombre» (`rename_session`, como el menú de la fila) | El teléfono no tiene hover; mantener pulsado es su gesto de vista previa |
 | Cuadro de escribir (`Chat.tsx`): adjuntar y permisos a la izquierda; modelo y razonamiento, y enviar/detener a la derecha; `/`, `@`, `!`; cola con «Mandar ahora» | El mismo cuadro y la misma fila (`apps/mobile/src/ui/Composer.tsx`), con el texto que crece hasta seis líneas; los selectores son hojas desde abajo; `/` y `@` abren la lista sobre el cuadro; `!` lo vuelve terminal («Ejecutar»). En una tarea nueva, encima del cuadro: «Ejecutar en» (más de una máquina), Carpeta, Rama base (con git) y Agente | Popovers y menús no se tocan con el dedo; una fila compacta y hojas sí |
-| Ajustes → Proveedores de IA en la web (#154): una tarjeta por proveedor y correo, consumo una vez, chapas de máquina, «Iniciar sesión en otra máquina» | La misma pantalla (`accounts`), desde la hoja de workspaces (sección Máquinas); el inicio sin pantalla de la máquina (enlace y código) va en una hoja; cerrar sesión pide confirmar | Es la misma regla (`groupAccounts` en `@terminus/computers`); el teléfono abre el enlace en el navegador y ahí mismo se copia el código |
-| Pestaña Memoria de la vista de proyecto: alcance Proyecto, Workspace o encargado; escribir a mano, editar, borrar; historial por entrada y copias `.conflicto-*` marcadas | Pantalla `memory/[workspace]` desde la hoja de workspaces (sección Memoria, un renglón por workspace de la cuenta): alcance Workspace o cada proyecto del registro; editar y escribir en una tarjeta en la misma pantalla; el historial se despliega bajo la entrada y tocar una versión muestra su texto. Habla **directo con el Worker** (`/v1/workspaces/:id/memory/*`, cliente de `@terminus/computers`, lógica en `apps/mobile/src/lib/memory.ts`), nunca con el relay: funciona con todas las máquinas apagadas y no enciende ninguna. Avisa la copia de un conflicto al guardar, un borrado que no pisó (409) y una memoria ocupada (503) sin perder lo escrito | La memoria vive en el repo de la cuenta (D8): el teléfono no tiene motor que la guarde; los encargados no están en el registro, así que su memoria todavía no se ofrece |
+| Ajustes → Proveedores de IA en la web (#154): una tarjeta por proveedor y correo, consumo una vez, chapas de máquina, «Iniciar sesión en otra máquina» | La misma pantalla (`accounts`), desde la hoja de workspaces (sección Máquinas); el inicio sin pantalla de la máquina (enlace y código) va en una hoja; cerrar sesión pide confirmar | Es la misma regla (`groupAccounts` en `@danil/computers`); el teléfono abre el enlace en el navegador y ahí mismo se copia el código |
+| Pestaña Memoria de la vista de proyecto: alcance Proyecto, Workspace o encargado; escribir a mano, editar, borrar; historial por entrada y copias `.conflicto-*` marcadas | Pantalla `memory/[workspace]` desde la hoja de workspaces (sección Memoria, un renglón por workspace de la cuenta): alcance Workspace o cada proyecto del registro; editar y escribir en una tarjeta en la misma pantalla; el historial se despliega bajo la entrada y tocar una versión muestra su texto. Habla **directo con el Worker** (`/v1/workspaces/:id/memory/*`, cliente de `@danil/computers`, lógica en `apps/mobile/src/lib/memory.ts`), nunca con el relay: funciona con todas las máquinas apagadas y no enciende ninguna. Avisa la copia de un conflicto al guardar, un borrado que no pisó (409) y una memoria ocupada (503) sin perder lo escrito | La memoria vive en el repo de la cuenta (D8): el teléfono no tiene motor que la guarde; los encargados no están en el registro, así que su memoria todavía no se ofrece |
 | Íconos de Lucide | Los mismos trazos (`apps/mobile/src/ui/lucide.ts`, `apps/mobile/src/ui/Icon.tsx`) con react-native-svg; las marcas de proveedor de `packages/ui/src/icons.tsx` en `apps/mobile/src/ui/BrandMark.tsx` | Mismos íconos vectoriales que el escritorio |
 
 ## Cómo está armado
@@ -206,7 +206,7 @@ workspaces, que va a la raíz que fijó la compilación,
 - `apps/mobile/src/lib/account.tsx` y `apps/mobile/src/lib/edge-account.tsx`: la
   sesión de la cuenta de Danil a través del borde `/v1`.
 - `apps/mobile/src/lib/machines.tsx`: `/v1/machines` y una sola flota para
-  todas (`accountFleet`, `@terminus/fleet`, una sesión de relay por máquina, lo
+  todas (`accountFleet`, `@danil/fleet`, una sesión de relay por máquina, lo
   último de cada una guardado en `sliceStorage.ts`), más el bridge si está
   emparejado (`bridgeHost`); la atención de cada una y la actividad de la campana.
 - `apps/mobile/src/lib/hosts.ts` y `engine.ts` (sin React Native): una máquina, la lista
@@ -335,7 +335,7 @@ Las dos son intenciones del relay: encienden la VM apagada.
 
 **Llevar trabajo.** En la tarea nueva, la hoja de Carpeta lista también las
 carpetas de git de otras máquinas del workspace. Elegir una para crear la tarea
-en otra máquina lleva su trabajo sin subir con `@terminus/carry`
+en otra máquina lleva su trabajo sin subir con `@danil/carry`
 (`apps/mobile/src/lib/carry.ts`): siempre sellado con la llave del destino
 (`work_key`, fijada la primera vez en el almacenamiento local), partes de
 512 KiB y los `.env` sugeridos; si la llave cambió no lleva nada. El teléfono
@@ -397,17 +397,15 @@ node apps/mobile/bridge/bridge.mjs                                      # imprim
 Las piezas de interfaz viven en `apps/mobile/src/ui/list.tsx` (cabecera, título
 grande, grupos, filas de 48 o más, segmentado, chips),
 `apps/mobile/src/ui/Popover.tsx` (menú anclado),
-`apps/mobile/src/ui/NewProjectSheet.tsx` (hoja Nuevo proyecto),
-`apps/mobile/src/ui/NewTaskSheet.tsx` (hoja `+` de Tareas) y
-`apps/mobile/src/ui/SwipeRow.tsx` (deslizar: Fijar · Archivar; pulsación larga:
-menú anclado).
+`apps/mobile/src/ui/NewProjectSheet.tsx` (hoja Nuevo proyecto) y
+`apps/mobile/src/ui/NewTaskSheet.tsx` (hoja `+` de Tareas).
 
 - Navegación atrás con «‹ Pantalla» y la historia del navegador; toque con gris
   y anillo de foco solo con teclado.
 - El tema se elige en el perfil (Claro, Oscuro, El del sistema) y se recuerda
   (`apps/mobile/src/lib/appearance.ts`); `useTheme()` lo respeta. En claro la lista va sobre
   `surface-muted`; menús y popovers usan `surface-raised` y `border-strong`
-  (`raised`, `borderStrong` en `@terminus/design`).
+  (`raised`, `borderStrong` en `@danil/design`).
 - Las subtareas no salen en Inicio: viven en el chat (Herramientas) y en Buscar.
 - Lo que necesita comandos nuevos se enseña solo si están en `APP_COMMANDS` y
   la máquina no dijo que no los conoce (`ready()` en `apps/mobile/src/lib/pending.ts`, sobre
@@ -421,7 +419,7 @@ menú anclado).
   (`session_usage`) no está en la lista cerrada.
 - La ficha del workspace (cabecera de Inicio y filas de Workspaces) pinta su
   logo de la cuenta (`logo_url` de `GET /v1/workspaces`), leído con la sesión y
-  con las reglas de `readAccountAsset` de `@terminus/computers`, las mismas de
+  con las reglas de `readAccountAsset` de `@danil/computers`, las mismas de
   la web de escritorio (`apps/mobile/src/lib/workspaceLogo.ts`,
   `apps/mobile/src/ui/WorkspaceAvatar.tsx`). Sin logo, mientras carga o si
   falla, la inicial. En el falso, `--broken-logo` lo hace fallar y `--no-logo`
@@ -441,7 +439,7 @@ menú anclado).
    `version_mismatch`/`outdated`. Un motor con otro contrato sigue en servicio y
    falla solo la orden que no conoce; un cambio de contrato nunca deja sin uso
    máquinas enteras (decisión del 2026-10-29). `machineCompatibility` sigue en
-   `@terminus/computers` sin usarse en los clientes.
+   `@danil/computers` sin usarse en los clientes.
 3. **Lista de permiso por cliente en el relay.** El relay solo bloquea funciones
    de escritorio; la lista cerrada del teléfono la hace cumplir el cliente. Si
    se quiere que el servidor también la imponga, el relay necesita saber que la

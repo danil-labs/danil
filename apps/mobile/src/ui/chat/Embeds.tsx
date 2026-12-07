@@ -1,6 +1,6 @@
-import { TEXT } from "@terminus/design";
-import { envolver } from "@terminus/chat";
-import type { FilePreview } from "@terminus/protocol";
+import { TEXT } from "@danil/design";
+import { envolver } from "@danil/chat";
+import type { FilePreview } from "@danil/protocol";
 import { useEffect, useMemo, useState } from "react";
 import { ActivityIndicator, Image, Modal, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { previewFile, readVisual } from "../../lib/engine";

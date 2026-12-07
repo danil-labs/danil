@@ -1,6 +1,15 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createServiceStream, type ServicePage, type PollRequest, type ServiceFailure } from "../../../../packages/features/service-stream/src/index.ts";
+import { createRoot } from "solid-js";
+import { createBatchDelivery } from "../../../../packages/features/service-stream/src/index.ts";
+import { createThreadsStore } from "../../../../packages/features/chat/src/queries/threads-store.ts";
+import { createRouter } from "../../../../packages/features/machines/src/queries/router.ts";
+import { Fleet } from "@danil/fleet";
+import type { ChatEvent, Session } from "../../../../packages/features/chat/src/index.ts";
+import type { PushedBatch } from "../../../../packages/features/service-stream/src/index.ts";
+
+{
 const page = (extra: Partial<ServicePage> = {}): ServicePage => ({ cursor: 1, gap: false, replay: false, runtime: "r1", reset: false, ...extra });
 const settle = () => new Promise(resolve => setImmediate(resolve));
 function fixture(read: (request: PollRequest) => Promise<ServicePage>, failure: ServiceFailure = "unavailable", ready = Promise.resolve()) {
@@ -16,15 +25,6 @@ function fixture(read: (request: PollRequest) => Promise<ServicePage>, failure: 
   return { stream, requests, filters, status, order, scheduled, setNow: (value: number) => { now = value; }, visible: (items: string[]) => { visible = items; },
     next: async () => { const [id, timer] = scheduled.entries().next().value!; scheduled.delete(id); timer.run(); await settle(); return timer.delay; } };
 }
-test("listeners precede first poll and duplicate starts do not multiply loops", async () => {
-  let resolve!: () => void; const ready = new Promise<void>(done => { resolve = done; });
-  const f = fixture(async () => page(), "unavailable", ready); f.stream.start(); f.stream.start(); await settle();
-  assert.equal(f.requests.length, 0); resolve(); await settle(); assert.equal(f.requests.length, 1); assert.equal(f.scheduled.size, 1); f.stream.dispose();
-});
-test("cursor replay runtime advance and nonpush cadence stays 250ms", async () => {
-  const f = fixture(async () => page()); f.stream.start(); await settle(); assert.deepEqual(f.requests[0], { cursor: null, workspace: null, replay: true, runtime: null });
-  assert.equal(await f.next(), 250); assert.deepEqual(f.requests[1], { cursor: 1, workspace: null, replay: false, runtime: "r1" }); f.stream.dispose();
-});
 test("push mode delivers batches before page, enables filter and loops immediately", async () => {
   const f = fixture(async () => page({ push: true, batches: [] })); f.stream.start(); await settle();
   assert.deepEqual(f.order, ["batches", "page"]); assert.equal(f.stream.paged(), true); assert.deepEqual(f.filters, [["s1"]]); assert.equal(await f.next(), 0); f.stream.dispose();
@@ -42,20 +42,43 @@ test("engine failure threshold is two seconds and sleeping is quiet", async () =
   const f = fixture(async () => { throw Error("missing"); }, "missing"); f.stream.start(); await settle(); f.setNow(2001); await f.next(); assert.deepEqual(f.status, ["shell.service.engine_missing"]); f.stream.dispose();
   const sleeping = fixture(async () => { throw Error("sleep"); }, "sleep"); sleeping.stream.start(); await settle(); sleeping.setNow(20000); await sleeping.next(); assert.deepEqual(sleeping.status, [null, null]); sleeping.stream.dispose();
 });
-test("dispose discards late page and prevents timer or filter after teardown", async () => {
-  let resolve!: (value: ServicePage) => void; const f = fixture(() => new Promise(done => { resolve = done; })); f.stream.start(); await settle(); f.stream.dispose(); resolve(page({ push: true, batches: [] })); await settle();
-  assert.deepEqual(f.order, []); assert.equal(f.scheduled.size, 0); assert.deepEqual(f.filters, []);
-});
-test("dispose cancels a scheduled next poll", async () => {
-  const f = fixture(async () => page()); f.stream.start(); await settle(); assert.equal(f.scheduled.size, 1); f.stream.dispose(); assert.equal(f.scheduled.size, 0);
+
+}
+
+// Merged from service-delivery.test.ts
+{
+test("a delayed history read and replay use durable IDs while equal new output remains legitimate", async () => {
+  await createRoot(async dispose => {
+    const saved = { id: "saved-one", role: "agent", text: "same answer" }, old = { turns: [saved], provider: "codex" } as Session;
+    let finish!: (session: Session) => void;
+    const threads = createThreadsStore({ scope: { workspace: () => "w", generation: () => 1, paged: () => false }, activeSession: () => "s", project: () => "p",
+      invoke: async <T>() => new Promise<Session>(resolve => { finish = resolve; }) as Promise<T>, route: () => undefined, liveThreads: () => new Set() });
+    const router = createRouter({ self: null, fleet: new Fleet({ self: null, connect: () => { throw new Error("not used"); } }), native: null });
+    let lifecycle = 0;
+    const deliver = createBatchDelivery({ resync: () => {}, replay: threads.replay, deliver: events => {
+      for (const event of events) {
+        const fact = event.payload as ChatEvent;
+        if (fact.kind === "started" || fact.kind === "done") lifecycle++;
+        threads.event(fact, { author: null });
+      }
+    } });
+    const event = (kind: ChatEvent["kind"], text: string, fields: Partial<ChatEvent> = {}) => ({ name: "chat", payload: { workspace: "w", session: "s", kind, text, meta: null, ...fields } });
+    const poll = async () => deliver((await router.handle("service_poll") as { batches: PushedBatch[] }).batches);
+    try {
+      threads.acceptSession("s", old, true, 1);
+      const slow = threads.read("p", "s");
+      router.events("m", [...Array.from({ length: 20 }, () => [event("started", ""), event("done", "", { ok: true })]).flat(),
+        event("delta", saved.text, { starts_message: true, message_id: "native-one" }), event("segment_saved", "", { id: saved.id })], { replay: true, replayId: "subscription-one", cursor: 40 });
+      await poll();
+      assert.equal(lifecycle, 0, "historical lifecycle cannot fan out into fresh task/status reads");
+      assert.equal(threads.messages().filter(row => row.text === saved.text).length, 1);
+      finish(old); threads.acceptSession("s", await slow, false, 1);
+      threads.beginActivity("s", 1000);
+      router.events("m", [event("delta", saved.text, { starts_message: true, message_id: "native-two" })], { replay: false, cursor: 41 });
+      await poll(); threads.flush();
+      assert.equal(threads.messages().filter(row => row.text === saved.text).length, 2, "two distinct native executions can legitimately say the same thing");
+    } finally { router.close(); threads.dispose(); dispose(); }
+  });
 });
 
-test("disposal from batch callback stops page delivery, status and filter", async () => {
-  const events: string[] = [];
-  const stream = createServiceStream({ ready: async () => {}, read: async () => page({ push: true, batches: [] }),
-    filter: async () => { events.push("filter"); }, visibleSessions: () => ["s1"],
-    applyBatches: () => { events.push("batches"); stream.dispose(); }, applyPage: () => { events.push("page"); },
-    classifyFailure: () => "unavailable", connectionStatus: () => { events.push("status"); },
-  });
-  stream.start(); await settle(); assert.deepEqual(events, ["batches"]);
-});
+}

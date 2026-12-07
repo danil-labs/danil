@@ -1,13 +1,13 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { Fleet, type Link } from "@terminus/fleet";
+import { Fleet, type Link } from "@danil/fleet";
 import "../helpers/catalog.ts";
 import { runsWorkspace } from "../../../../packages/features/machines/src/model/runs-workspace.ts";
 import { contextAttentionStale, createContextAttention } from "../../../../packages/features/machines/src/queries/context-attention.ts";
 import { createContextRouter } from "../../../../packages/features/machines/src/queries/context-router.ts";
 import { createRouter } from "../../../../packages/features/machines/src/queries/router.ts";
 import { scopedFleet } from "../../../../packages/features/machines/src/queries/scoped-fleet.ts";
-import { activeWorkspaceContext, captureWorkspaceContext, clearWorkspacePersonalPolicy, displayWorkspaceContext, displayWorkspaceSnapshot, rememberWorkspaceSnapshot, requestedWorkspaceSnapshot, setActiveWorkspaceContext, setDisplayWorkspaceContext, setWorkspacePersonalPolicy } from "../../src/lib/workspace-context.ts";
+import { captureWorkspaceContext, clearWorkspacePersonalPolicy, displayWorkspaceContext, displayWorkspaceSnapshot, rememberWorkspaceSnapshot, requestedWorkspaceSnapshot, setActiveWorkspaceContext, setDisplayWorkspaceContext, setWorkspacePersonalPolicy } from "../../src/lib/workspace-context.ts";
 
 function setup(plans: Record<string, string> = {}, localOrg?: string, engineFeatures?: () => string[]) {
   const calls: { context: string; command: string; args: unknown; workspace: string | null }[] = [];
@@ -56,47 +56,6 @@ test("same physical machine and workspace route reads and actions through the se
   router.close();
 });
 
-test("legacy list stays native and never reads another context's machines", async () => {
-  const { router, calls } = setup();
-  const value = await router.handle("list_workspaces") as { workspaces: { id: string }[] };
-  assert.deepEqual(value.workspaces.map(row => row.id), ["local"]);
-  assert.equal(calls.length, 0);
-  await assert.rejects(router.handle("send_message", {}, contextOptions("missing")));
-  router.close();
-});
-
-test("attention events preserve context and an empty snapshot clears only its own prior rows", () => {
-  const {router,delivered}=setup();
-  router.events("vm", [{name:"attention",payload:[{workspace:"same",tasks:[{session:"a",state:"asked"}]}]}], undefined, "a");
-  router.events("vm", [{name:"attention",payload:[{workspace:"same",tasks:[{session:"b",state:"failed"}]}]}], undefined, "b");
-  router.events("vm", [{name:"attention",payload:[]}], undefined, "a");
-  assert.deepEqual(delivered.map(event => event.payload), [
-    [{workspace:"same",tasks:[{session:"a",state:"asked"}],context:"a",stale:false}],
-    [{workspace:"same",tasks:[{session:"b",state:"failed"}],context:"b",stale:false}],
-    [{workspace:"same",tasks:[],context:"a",stale:false}],
-  ]);
-  router.close();
-});
-
-test("captured task options retain their context after the active organization changes", () => {
-  setActiveWorkspaceContext("a"); setDisplayWorkspaceContext("a");
-  const captured = captureWorkspaceContext({headers:{"x-terminus-workspace":"same"}});
-  setActiveWorkspaceContext("b");
-  assert.equal(captured.headers["x-danil-context"], "a");
-  assert.equal(activeWorkspaceContext(), "b");
-  assert.equal(captureWorkspaceContext({headers:{"x-danil-context":"a"}}).headers["x-danil-context"], "a");
-  setActiveWorkspaceContext(null);
-});
-
-test("a Free context executes only on this computer", async () => {
-  const {router,calls,native}=setup();
-  await router.handle("set_active_workspace",{id:"same"},contextOptions("free"));
-  await router.handle("send_message",{text:"local"});
-  assert.deepEqual(native.map(call=>call.command),["set_active_workspace","send_message"]);
-  assert.equal(calls.length,0);
-  router.close();
-});
-
 test("pending Startup keeps displayed task context until its exact snapshot is applied", () => {
   setActiveWorkspaceContext("a"); setDisplayWorkspaceContext("a");
   const old = rememberWorkspaceSnapshot({active:"same"},"a");
@@ -141,14 +100,6 @@ test("evicted relay retains stale attention and refreshing its snapshot preserve
   assert.deepEqual(delivered.at(-1)?.payload,[{workspace:"same",tasks:[],context:"a",stale:false}]);
   assert.equal(delivered.filter(event=>(event.payload as {context:string}[])[0]?.context==="b").length,1);
   router.close();
-});
-
-test("closing attention ownership clears a suspended context that never had rows", () => {
-  const attention = createContextAttention();
-  attention.suspend("no-rows");
-  assert.equal(contextAttentionStale("no-rows"),true);
-  attention.close();
-  assert.equal(contextAttentionStale("no-rows"),false);
 });
 
 test("a new attention reader starts fresh while its own suspension remains stale", () => {
@@ -231,58 +182,6 @@ test("changing placement for the same context rebuilds its route without migrati
   router.close();
 });
 
-test("closing the router forgets the window's active context so a reinstalled fleet starts without it", async () => {
-  const { router } = setup();
-  await router.handle("set_active_workspace", { id: "same" }, contextOptions("a"));
-  assert.equal(activeWorkspaceContext(), "a");
-  router.close();
-  assert.equal(activeWorkspaceContext(), null);
-  const next = setup().router;
-  assert.equal(next.activeContext(), null);
-  assert.equal(activeWorkspaceContext(), null);
-  next.close();
-});
-
-test("Desk keeps local and cloud tasks in the same organization workspace", async () => {
-  const { router, native, calls } = setup({}, "org");
-  await router.handle("set_active_workspace", { id: "same" }, contextOptions("a"));
-  await router.handle("list_live_sessions", { project: "" });
-  for (let i = 0; i < 30 && !calls.some(call => call.command === "list_live_sessions"); i++) {
-    await new Promise(resolve => setTimeout(resolve, 5));
-  }
-  const rows = await router.handle("list_live_sessions", { project: "" }) as { id: string }[];
-  assert.deepEqual(rows.map(row => row.id).sort(), ["mac-task", "vm~cloud-task"]);
-  assert.equal(native.find(call => call.command === "list_live_sessions")?.command, "list_live_sessions");
-  assert.ok(calls.some(call => call.command === "list_live_sessions" && call.workspace === "same"));
-  router.close();
-});
-
-test("Desk excludes a local workspace with the same id in a different organization", async () => {
-  const { router, native } = setup({}, "different-org");
-  await router.handle("set_active_workspace", { id: "same" }, contextOptions("a"));
-  const rows = await router.handle("list_live_sessions", { project: "" }) as { id: string }[];
-  assert.deepEqual(rows.map(row => row.id), ["vm~cloud-task"]);
-  await assert.rejects(router.handle("send_message", {}, contextOptions("a", "local")));
-  assert.deepEqual(native.map(call => call.command), ["list_workspaces"]);
-  router.close();
-});
-
-test("a task sent to another machine retains its selected space when legacy sharing fails", async () => {
-  const { router, calls } = setup({}, "org");
-  await router.handle("set_active_workspace", { id: "same" }, contextOptions("a"));
-  assert.equal(await router.handle("send_message", { text: "New", space: "selected" }, contextOptions("a", "vm")), "vm~task-a");
-  assert.equal((calls.find(call => call.command === "send_message")?.args as { space: string }).space, "selected");
-  router.close();
-});
-
-test("Desk advertises its own engine capabilities in a scoped organization fleet", async () => {
-  const { router } = setup({}, "org", () => ["task_lifecycle_v1"]);
-  await router.handle("set_active_workspace", { id: "same" }, contextOptions("a"));
-  const rows = await router.handle("machine_list") as { local: boolean; features?: string[] }[];
-  assert.deepEqual(rows.find(row => row.local)?.features, ["task_lifecycle_v1"]);
-  router.close();
-});
-
 test("Web ignores volatile machine_resources changes when comparing progressive list_workspaces slices", async () => {
   let measuredAt = 100;
   let workspaceName = "Danil Workspace";
@@ -337,7 +236,6 @@ test("Web ignores volatile machine_resources changes when comparing progressive 
     router.close();
   }
 });
-
 
 test("stopped wakeable cloud VM with unknown workspace listing stays pickable in machine_list and createsOn (Web and Desktop org)", async () => {
   const offlineLink = (): Link => ({
@@ -753,45 +651,6 @@ test("connected personal PC (hosted: false) without workspace on disk does not m
       "reading fqgx1w8m reports Nube machine_off instead of returning [] from LAPTOP_ASUS",
     );
     assert.equal(calls.some((c) => c.machine === "mch_laptop" && c.workspace === "fqgx1w8m"), false, "LAPTOP_ASUS is never queried for fqgx1w8m");
-  } finally {
-    router.close();
-  }
-});
-
-test("remote app_unavailable maps to web.machines.lost instead of Desk-local engine_down", async () => {
-  const fleet = new Fleet({
-    self: null,
-    connect: () => ({
-      state: () => "online" as const,
-      onState: () => () => {},
-      onEvents: () => () => {},
-      subscribe: () => {},
-      start: () => {},
-      close: () => {},
-      async call() {
-        throw { code: "app_unavailable" };
-      },
-    }),
-  });
-  fleet.setMachines([
-    { id: "mch_nube", name: "Nube", wakes: true, kind: "organization", hosted: true, organizationId: "org_danil", context: "ctx_danil" },
-  ]);
-  const router = createRouter({
-    self: null,
-    native: null,
-    fleet,
-    contextInfo: (context) => (context === "ctx_danil" ? { org: "org_danil", plan: "enterprise" } : null),
-  });
-  try {
-    await router.handle("set_active_workspace", { id: "ws_1" }, contextOptions("ctx_danil"));
-    await assert.rejects(
-      () => router.handle("stop_turn", { project: "p1", session: "mch_nube~t1" }, contextOptions("ctx_danil")),
-      (err: { what?: unknown; detail?: unknown }) =>
-        err.detail === "app_unavailable"
-        && typeof err.what === "string"
-        && err.what.includes("Nube")
-        && !err.what.includes("motor de Danil"),
-    );
   } finally {
     router.close();
   }

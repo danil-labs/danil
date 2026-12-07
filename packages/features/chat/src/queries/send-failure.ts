@@ -5,6 +5,7 @@ import { type Agent } from "../../../../ui/src/lib/model.ts";
 import type { ActiveViewStore } from "../../../../ui/src/lib/activeView.ts";
 import { type Encolado } from "../components/MessageQueue";
 import { mensajeDeFallo } from "../model/failures";
+import { queueUnsent, type SendAttempt } from "./send-outbox.ts";
 import { comandoEscrito } from "../model/slashOutput";
 import { type Msg } from "../screens/Chat";
 import type { createThreadStream } from "./thread-stream.ts";
@@ -44,6 +45,9 @@ export function handleSendFailure(
   state: {
     error: unknown;
     carryStopped: symbol;
+    outboxAhead?: symbol;
+    /** Lo que llegó a mandarse: sin esto no hay nada que guardar en la salida. */
+    intento?: SendAttempt | null;
     abierta: string | null;
     provisional: string | null;
     dormida: string | null;
@@ -62,7 +66,7 @@ export function handleSendFailure(
   },
 ): boolean {
   const { activeView, agents, conversationScope, handoff, marcarQuieta, retirarNaciendo, sessionId, setArrancando, taskQueues, threads, workspaceContext } = deps;
-  const { error: e, carryStopped, abierta, provisional, dormida, naceDormida, enviado, generation, proyecto, clave, turnoPropio, entrando, m, clientMessageId, respuestas, deLaCola, destination } = state;
+  const { error: e, carryStopped, outboxAhead, intento, abierta, provisional, dormida, naceDormida, enviado, generation, proyecto, clave, turnoPropio, entrando, m, clientMessageId, respuestas, deLaCola, destination } = state;
 
   if (abierta && dormida) threads.markMachineWait(abierta, null);
   if (provisional && naceDormida) threads.markMachineWait(provisional, null);
@@ -100,6 +104,8 @@ export function handleSendFailure(
     });
     throw e;
   }
+  // La máquina de la tarea no contesta: el mensaje espera en la salida, con su clave, y sale al volver.
+  if (queueUnsent({ threads, marcarQuieta }, { error: e, outboxAhead, intento, abierta, respuestas, enviado, clientMessageId, proyecto, clave, text: m.text, turnoPropio, entrando })) return true;
   // Lo escrito para una tarea que otro turno ocupa espera en su cola, con la misma identidad.
   if (!respuestas && !deLaCola && claveDe(e) === "history.error.busy" && abierta === sessionId()) {
     batch(() => {

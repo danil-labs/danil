@@ -1,12 +1,12 @@
 import { useTheme } from "./theme";
-import { AGENT_MARKS, agentMarkId, toolMarkId, toolMonogram } from "@terminus/design";
-import { TOOL_MARKS } from "@terminus/design/toolMarksData";
+import { AGENT_MARKS, agentMarkId, toolMarkId, toolMonogram } from "@danil/design";
+import { TOOL_MARKS } from "@danil/design/toolMarksData";
 import { useId } from "react";
 import Svg, { Defs, FeGaussianBlur, Filter, G, Mask, Path, Rect, Text as SvgText } from "react-native-svg";
 
 /**
  * La marca de un proveedor por su id, como `MarcaAgente` del escritorio: los
- * trazos, los colores y qué marca le toca a cada uno salen de `@terminus/design`
+ * trazos, los colores y qué marca le toca a cada uno salen de `@danil/design`
  * (`AGENT_MARKS`, `agentMarkId`). Un relleno sin color de marca lleva `color`
  * (el del texto). Un proveedor desconocido no pinta nada.
  */

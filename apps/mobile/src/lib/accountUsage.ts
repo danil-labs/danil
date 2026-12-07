@@ -1,5 +1,5 @@
-import { type AccountGroup, groupAccounts } from "@terminus/computers";
-import type { AccountLimits, AiAccount } from "@terminus/protocol";
+import { type AccountGroup, groupAccounts } from "@danil/computers";
+import type { AccountLimits, AiAccount } from "@danil/protocol";
 import { accountWorkspace, accountsOf, limitsSnapshotOf } from "./engine.ts";
 import type { Host } from "./hosts.ts";
 

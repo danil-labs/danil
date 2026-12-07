@@ -102,17 +102,6 @@ export default function SelectorDeModelo(props: SelectorDeModeloProps) {
           />
         </div>
 
-        {/* El motivo del candado, visible aunque la lista siga a la vista: los
-            otros agentes no se esconden, se leen con su porqué. */}
-        <Show when={props.lockedReason}>
-          {(motivo) => (
-            <p class="m-0 flex items-start gap-1.5 border-b border-border px-3 py-2 text-xs text-neutral-500" role="note" data-agent-locked>
-              <Lock size={12} class="mt-0.5 shrink-0" aria-hidden="true" />
-              <span>{motivo()}</span>
-            </p>
-          )}
-        </Show>
-
         <div class="grid min-h-0 flex-1 grid-cols-[2.75rem_minmax(0,1fr)]">
           <nav class="scroll-visible flex min-h-0 flex-col gap-1 overflow-y-auto border-r border-border p-1" aria-label={t("chat.model.providers")}>
             <Pressable
@@ -186,7 +175,7 @@ export default function SelectorDeModelo(props: SelectorDeModeloProps) {
                         )}
                         title={
                           bloqueado(opcion)
-                            ? props.lockedReason ?? t("chat.model.locked")
+                            ? undefined
                             : opcion.model.note ? prosa(opcion.model.note) : undefined
                         }
                         onMouseEnter={() => disponible(opcion) && setActivo(opcion.key)}

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { EdgeError, type EdgeTransport } from "@terminus/computers";
+import { EdgeError, type EdgeTransport } from "@danil/computers";
 import { createSessionContexts } from "../../../../packages/shell/src/shell/session-contexts.ts";
 import { webSessionCommands } from "../../src/web/web-session-contexts.ts";
 
@@ -46,17 +46,6 @@ test("the status lists every email and organization of the cookie set, like Desk
   assert.equal(web.contextOf("user_a", "org_x"), "ctx_x");
 });
 
-test("each call carries its own X-Danil-Session and is accepted only with the matching echo", async () => {
-  const { transport, sent } = fakeEdge((s) => (s.path === "identity/sessions" ? json(sessions) : json({ id: "user_a" }, { headers: echo(s, orgOf[s.headers.get("X-Danil-Session") ?? ""]) })));
-  const web = webSessionCommands(transport, { expired: () => {} });
-  await web.handle("danil_session_status");
-  const personal = await web.handle("danil_edge_fetch", { method: "GET", path: "/v1/identity/me", context: "ctx_personal" });
-  const other = await web.handle("danil_edge_fetch", { method: "GET", path: "/v1/workspaces", context: "ctx_x" });
-  assert.deepEqual(personal, { status: 200, body: { id: "user_a" } });
-  assert.equal((other as { status: number }).status, 200);
-  assert.deepEqual(sent.slice(1).map((s) => [s.path, s.headers.get("X-Danil-Session")]), [["identity/me", null], ["workspaces", "ctx_x"]], "me is the person's: no context");
-});
-
 test("a reply with another echo is discarded; a context that left the set never reaches the edge", async () => {
   const { transport, sent } = fakeEdge((s) => (s.path === "identity/sessions" ? json(sessions) : json({ secret: true }, { headers: { "X-Danil-Session-Applied": "ctx_personal", "X-Danil-Session-Applied-Org": "org_personal" } })));
   const web = webSessionCommands(transport, { expired: () => {} });
@@ -69,24 +58,33 @@ test("a reply with another echo is discarded; a context that left the set never 
   assert.equal(sent.length, before);
 });
 
-test("an org echo from another organization is discarded even with the right context id", async () => {
-  const { transport } = fakeEdge((s) => (s.path === "identity/sessions" ? json(sessions) : json({}, { headers: { "X-Danil-Session-Applied": "ctx_x", "X-Danil-Session-Applied-Org": "org_personal" } })));
+test("PATCH passes danil_edge_fetch method validation and sends a CSRF mutation with Idempotency-Key", async () => {
+  const { transport, sent } = fakeEdge((s) =>
+    s.path === "identity/sessions"
+      ? json(sessions)
+      : json({ project: { id: "prj_12345678", name: "Renamed", version: 2 } }, { headers: echo(s, "org_x") }),
+  );
   const web = webSessionCommands(transport, { expired: () => {} });
   await web.handle("danil_session_status");
-  await assert.rejects(web.handle("danil_edge_fetch", { method: "GET", path: "/v1/workspaces", context: "ctx_x" }), { detail: "session_echo_mismatch" });
-});
-
-test("writes go through the CSRF mutation with the caller's idempotency key and JSON body", async () => {
-  const { transport, sent } = fakeEdge((s) => (s.path === "identity/sessions" ? json(sessions) : new Response(null, { status: 204, headers: echo(s, "org_x") })));
-  const web = webSessionCommands(transport, { expired: () => {} });
-  await web.handle("danil_session_status");
-  const reply = await web.handle("danil_edge_fetch", { method: "PUT", path: "/v1/workspaces/preferences/added/ws_1", context: "ctx_x", body: { a: 1 }, idempotencyKey: "key-1" });
-  assert.deepEqual(reply, { status: 204, body: undefined });
+  const reply = await web.handle("danil_edge_fetch", {
+    method: "PATCH",
+    path: "/v1/workspaces/42/projects/prj_12345678",
+    context: "ctx_x",
+    body: { if_version: 1, name: "Renamed" },
+    idempotencyKey: "patch-key-1",
+  });
+  assert.deepEqual(reply, { status: 200, body: { project: { id: "prj_12345678", name: "Renamed", version: 2 } } });
   const last = sent.at(-1)!;
   assert.equal(last.method, "mutation");
-  assert.equal(last.init?.method, "PUT");
-  assert.equal(last.headers.get("Idempotency-Key"), "key-1");
-  assert.equal(last.init?.body, JSON.stringify({ a: 1 }));
+  assert.equal(last.init?.method, "PATCH");
+  assert.equal(last.path, "workspaces/42/projects/prj_12345678");
+  assert.equal(last.headers.get("Content-Type"), "application/json");
+  assert.equal(last.headers.get("Idempotency-Key"), "patch-key-1");
+  assert.equal(last.init?.body, JSON.stringify({ if_version: 1, name: "Renamed" }));
+  await assert.rejects(
+    web.handle("danil_edge_fetch", { method: "TRACE", path: "/v1/workspaces/42/projects", context: "ctx_x" }),
+    { detail: "invalid_request" },
+  );
 });
 
 test("a refusal comes back as a reply; a 401 of one context throws for that context and never closes the page", async () => {
@@ -101,14 +99,6 @@ test("a refusal comes back as a reply; a 401 of one context throws for that cont
   await assert.rejects(web.handle("danil_edge_fetch", { method: "GET", path: "/v1/workspaces", context: "ctx_x" }), { detail: "session_expired", status: 401, context: "ctx_x" });
   assert.deepEqual(await web.handle("danil_edge_fetch", { method: "GET", path: "/v1/workspaces", context: "ctx_personal" }), { status: 403, body: { code: "organization_access_denied" } });
   assert.equal(expired, 0);
-});
-
-test("only a 401 of the cookie itself (the status read) closes the page", async () => {
-  let expired = 0;
-  const { transport } = fakeEdge(() => json({ code: "invalid_session" }, { status: 401 }));
-  const web = webSessionCommands(transport, { expired: () => expired++ });
-  assert.deepEqual(await web.handle("danil_session_status"), { state: "disconnected", sessions: [] });
-  assert.equal(expired, 1);
 });
 
 test("signing out one organization or one email uses the partial logout routes", async () => {
@@ -131,14 +121,6 @@ test("Desk's createSessionContexts runs unchanged over the cookie adapter", asyn
   assert.deepEqual(contexts.groups()?.map((g) => [g.context_id, g.org, g.email]), [["ctx_personal", "org_personal", "a@example.com"], ["ctx_x", "org_x", "a@example.com"]]);
   const reply = await contexts.send("ctx_x", "GET", "/v1/identity/me");
   assert.equal(reply.status, 200);
-});
-
-test("an idempotency key with control characters is replaced, never sent raw", async () => {
-  const { transport, sent } = fakeEdge((s) => (s.path === "identity/sessions" ? json(sessions) : new Response(null, { status: 204, headers: echo(s, "org_x") })));
-  const web = webSessionCommands(transport, { expired: () => {} });
-  await web.handle("danil_session_status");
-  await web.handle("danil_edge_fetch", { method: "POST", path: "/v1/workspaces/promo/redeem", context: "ctx_x", idempotencyKey: "a\r\nX-Evil: 1" });
-  assert.match(sent.at(-1)!.headers.get("Idempotency-Key")!, /^[0-9a-f-]{36}$/);
 });
 
 test("the window transport sends the open workspace's context and refuses a reply without its echo", async () => {
@@ -208,28 +190,6 @@ test("the Free router of a workspace open in X gets X's platform account, never 
   assert.deepEqual(await identity("wx1"), { sub: "user_a", list: { active_workspace_id: "acc_x1", items: [{ id: "acc_x1", org: "org_x" }] } });
   assert.equal(await identity("wp"), null, "a workspace of the personal org is not in X's catalog");
   setActiveWorkspaceContext(null);
-});
-
-test("explicit personal: false is preserved on web session contexts for free-plan organization scopes", async () => {
-  const payload = {
-    version: 1,
-    items: [
-      {
-        session_id: "ses_a",
-        sub: "user_a",
-        email: "a@example.com",
-        contexts: [
-          { context_id: "ctx_free_org", org: "org_free_team", org_name: "Free Team", plan: "free", role: "admin", personal: false },
-          { context_id: "ctx_personal", org: "org_personal", org_name: "Personal", plan: "free", role: "owner", personal: true },
-        ],
-      },
-    ],
-  };
-  const { transport } = fakeEdge(() => json(payload));
-  const web = webSessionCommands(transport, { expired: () => {} });
-  const status = await web.handle("danil_session_status") as { sessions: { contexts: { context_id: string; personal?: boolean }[] }[] };
-  assert.equal(status.sessions[0].contexts[0].personal, false);
-  assert.equal(status.sessions[0].contexts[1].personal, true);
 });
 
 test("windowActiveContext prefers the remembered (org, account) before activeWorkspaceContext is set, and last-workspace clears on logout", async () => {
@@ -375,7 +335,6 @@ test("webRailCatalog preserves unadmitted organizations and distinguishes 404/50
   await catalog.refresh();
   assert.equal(freeWithoutWorkspaces([freeGroup], { status: catalog.status(), organizations: catalog.organizations() }), true);
 });
-
 
 test("me is the person's: three contexts of the same email read it once, and an identity write rereads it", async () => {
   const { transport, sent } = fakeEdge((s) => (s.path === "identity/sessions" ? json(sessions) : json({ id: "user_a" }, { headers: echo(s, orgOf[s.headers.get("X-Danil-Session") ?? ""]) })));

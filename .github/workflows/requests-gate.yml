@@ -2,6 +2,8 @@
 # simulated edge with a person in three organizations and must read each edge
 # route once, only for the active organization plus /v1/identity/me
 # (danil-workspace ADR 2026-12-06, one active organization = one session context).
+# The same job then measures mounting with a task open (scripts/verify-front/mount-budget.mjs): the longest
+# task with the CPU 4x slower and the DOM size, against fixed budgets.
 # See scripts/verify-front/README.md.
 #
 # Safe for forks: `pull_request` (never `pull_request_target`), read-only token,
@@ -54,3 +56,9 @@ jobs:
       # Exit 3 (Playwright missing) also fails here: CI always has it.
       - name: One read per route, only the active organization
         run: node scripts/verify-front/requests.mjs
+
+      # Exit 3 (Playwright missing) also fails here. CPU 4× slower by CDP; median of 3 loads.
+      - name: Mounting with a task open stays under its long-task and DOM budget
+        run: node scripts/verify-front/mount-budget.mjs
+        env:
+          MOUNT_VERBOSE: "1"

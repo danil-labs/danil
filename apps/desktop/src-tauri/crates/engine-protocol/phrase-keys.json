@@ -225,8 +225,6 @@
     "mcp.error.workspace_open",
     "mcp.known.atlassian.after",
     "mcp.known.atlassian.requires",
-    "mcp.known.excalidraw.after",
-    "mcp.known.excalidraw.requires",
     "mcp.known.figma.after",
     "mcp.known.figma.requires",
     "mcp.known.figma.via",

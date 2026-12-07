@@ -5,7 +5,7 @@
  * the person's session. Images are shown as `data:` URIs: the page's CSP
  * loads no remote images.
  */
-import { accountAssetUrl, readAccountAsset } from "@terminus/computers";
+import { accountAssetUrl, readAccountAsset } from "@danil/computers";
 import { blobToDataUrl } from "../../../../packages/ui/src/lib/account-profile.ts";
 import { apiUrl } from "./computers.ts";
 import { type Fetch, refused, sessionCall } from "./control-plane.ts";

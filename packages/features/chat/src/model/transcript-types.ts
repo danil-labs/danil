@@ -194,7 +194,7 @@ export type Session = {
   observed_model?: string | null;
   /** Solo de `load_history`: qué tramo de la transcripción entera son estos `turns`. */
   history?: HistoryPage | null;
-  /** Su máquina está apagada: esto es lo último que se leyó de ella (su rebanada, `@terminus/fleet`). */
+  /** Su máquina está apagada: esto es lo último que se leyó de ella (su rebanada, `@danil/fleet`). */
   offline?: { machine: string } | null;
   /** Con `provider_handoff_v1`: si la tarea puede cambiar de CLI. Ausente es que no. */
   can_hand_over?: boolean;

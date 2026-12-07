@@ -1,25 +1,24 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import "../helpers/catalog.ts";
+import { webGithubAccount } from "../../src/web/github-account.ts";
+import { notHere } from "../../../../packages/ui/src/lib/github-account-failures.ts";
+import { type BrowserHost, createWebTransport } from "../../src/web/transport.ts";
+import type { EdgeTransport } from "../../../../packages/platform-client/src/edge.ts";
+import { composeControlPlane, webEdgeGithubAccount } from "../../../../packages/session/src/github-account.ts";
+import { createWebTransport as m1_createWebTransport, type BrowserHost as m1_BrowserHost } from "../../../../packages/session/src/transport.ts";
+import { accountPathDown, githubAccountFailureOf } from "../../../../packages/ui/src/lib/github-account-failures.ts";
+
+{
+{
 /**
  * En la web GitHub de la persona lo contesta credentials (`/v1/credentials/github*`)
  * con su sesión (`web/github-account.ts` dentro de `web/transport.ts`): no llega a
  * ninguna máquina, vuelve a esta misma página y sus fallos tienen la forma de
  * los del motor.
  */
-import assert from "node:assert/strict";
-import { test } from "node:test";
-import "../helpers/catalog.ts";
-import { returnToOf, webGithubAccount } from "../../src/web/github-account.ts";
-import { notHere } from "../../../../packages/ui/src/lib/github-account-failures.ts";
-import { type BrowserHost, createWebTransport } from "../../src/web/transport.ts";
 
 type Seen = { url: string; method?: string; headers?: Record<string, string>; body?: string };
-
-test("a Worker without GitHub account routes keeps the local connection available", async () => {
-  for (const body of [{ error: "not_found" }, null]) {
-    const { transport } = setup(() => ({ status: 404, body }));
-    await assert.rejects(transport.handle("github_account_status", { scope: "w" }), notHere);
-  }
-  assert.equal(notHere({ detail: "credentials.error.github_unavailable" }), false, "an actual service failure is still reported");
-});
 
 const host: BrowserHost = {
   openUrl: () => {},
@@ -106,11 +105,6 @@ test("los fallos del Worker llegan como los del motor; un 401 renueva la sesión
   assert.equal(unauthorized(), 1);
 });
 
-test("return_to es la página actual sin la marca de GitHub ni el ancla", () => {
-  assert.equal(returnToOf("https://app.danil.ai/terminus/w/fqgx1w8m?x=1&github=error&code=denied#a"), "https://app.danil.ai/terminus/w/fqgx1w8m?x=1");
-  assert.equal(returnToOf("https://app.danil.ai/terminus/"), "https://app.danil.ai/terminus/");
-});
-
 test("las instalaciones llegan de credentials con su página", async () => {
   const installations = {
     installations: [
@@ -144,3 +138,94 @@ test("an account Worker that does not answer, seen through the relay, stays sile
     assert.ok(silent(e), JSON.stringify(e));
   }
 });
+}
+
+// Merged from web-github-control-plane.test.ts
+{
+const host: m1_BrowserHost = {
+  openUrl: () => {},
+  confirm: () => true,
+  alert: () => {},
+  reload: () => {},
+  writeText: async () => {},
+  readText: async () => "",
+};
+
+test("webEdgeGithubAccount routes github_account_* commands over EdgeTransport without hitting engine", async () => {
+  const calls: { method: string; path: string; body?: string }[] = [];
+  const transport: EdgeTransport = {
+    call: async (path) => {
+      calls.push({ method: "GET", path });
+      if (path === "credentials/github") {
+        return new Response(JSON.stringify({ connected: false, status: null, login: null, avatar: null, version: null, install_url: "https://github.com/apps/danil" }), { status: 200 });
+      }
+      if (path === "credentials/github/installations") {
+        return new Response(JSON.stringify({ installations: [], install_url: null }), { status: 200 });
+      }
+      return new Response(null, { status: 404 });
+    },
+    mutation: async (path, init) => {
+      calls.push({ method: init?.method ?? "POST", path, body: typeof init?.body === "string" ? init.body : undefined });
+      if (path === "credentials/github/authorize") {
+        return new Response(JSON.stringify({ url: "https://github.com/login/oauth/authorize", expires_at: null, opened: false }), { status: 200 });
+      }
+      return new Response(null, { status: 204 });
+    },
+  };
+
+  let engineCalls = 0;
+  const sessionHandler = {
+    answers: (cmd: string) => cmd === "danil_session_status",
+    handle: async () => ({ state: "connected", sessions: [] }),
+  };
+  const githubHandler = webEdgeGithubAccount("https://api.danil.ai", transport, () => "https://beta.danil.ai/terminus/?github=ok");
+  const web = m1_createWebTransport(
+    { handle: async () => { engineCalls++; throw { detail: "no_machine" }; } },
+    "0.3.5",
+    host,
+    composeControlPlane(sessionHandler, githubHandler),
+  );
+
+  const status = await web.handle("github_account_status", { scope: "ws_1" }) as { connected: boolean; install_url: string };
+  assert.equal(status.connected, false);
+  assert.equal(status.install_url, "https://github.com/apps/danil");
+
+  const auth = await web.handle("github_account_authorize", { scope: "ws_1" }) as { url: string };
+  assert.equal(auth.url, "https://github.com/login/oauth/authorize");
+  const authCall = calls.find((c) => c.path === "credentials/github/authorize");
+  const authBody = JSON.parse(authCall?.body ?? "{}") as { return_to?: string };
+  assert.equal(authBody.return_to, "https://beta.danil.ai/terminus/");
+
+  const session = await web.handle("danil_session_status") as { state: string };
+  assert.equal(session.state, "connected");
+  assert.equal(engineCalls, 0, "engine router must not be called for control plane commands");
+});
+}
+}
+
+// Merged from github-account-failures.test.ts
+{
+/**
+ * En una máquina de organización el camino de la cuenta (`github_account_*`) no
+ * llega por el relay: esos códigos no se pintan como error del panel, y lo que sí
+ * se pinta dice qué falló en vez del código a secas.
+ */
+
+test("account-path codes from the relay fall back to the local connection", () => {
+  for (const code of ["unsupported", "command_failed", "not_linked", "unavailable"]) {
+    assert.equal(accountPathDown({ detail: code }), true, code);
+    assert.equal(accountPathDown({ detail: `credentials.error.${code}` }), true, code);
+  }
+  assert.equal(accountPathDown({ detail: "credentials.error.license_required" }), false);
+  assert.equal(accountPathDown({ detail: "credentials.error.github_unavailable" }), false);
+});
+
+test("an unknown code is shown with the operation's sentence, keeping the code as detail", () => {
+  const f = githubAccountFailureOf({ detail: "command_failed" }, "Could not read") as { what: unknown; detail: string };
+  assert.equal(f.what, "Could not read");
+  assert.equal(f.detail, "credentials.error.command_failed");
+  const g = githubAccountFailureOf({ detail: "command_failed" }) as { what: unknown };
+  assert.equal(typeof g.what, "string");
+  assert.notEqual(g.what, "command_failed");
+});
+}

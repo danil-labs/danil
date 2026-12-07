@@ -16,8 +16,8 @@ import { activarBarrasAlDesplazar } from "../../../host/src/scrollbars";
 import { aplicarVeloDePestanas } from "../../../ui/src/lib/chat-background-store";
 import { aplicarLengua, refreshLanguage, lenguasDisponibles, semillaDelAlta } from "../../../ui/src/lib/i18n";
 import { cargarPaquetes } from "../../../session/src/packs";
-import { mountAfterLanguagePacks } from "../../../ui/src/locales/startup";
-import { afterIdle } from "../../../ui/src/lib/idle";
+import { mountAfterLanguagePacks, planStartupLanguagePacks } from "../../../ui/src/locales/startup";
+import { afterIdle, yieldToBrowser } from "../../../ui/src/lib/idle";
 import { capabilities, setCapabilities } from "../../../host/src/platform";
 import { askGuestChannels } from "../../../features/machines/src/queries/guestChannels";
 import "../../../ui/src/lib/sharedClock";
@@ -47,12 +47,6 @@ export function disposeWindow() {
   markMounted();
   disposeApp?.();
 }
-
-/** Cede el hilo entre evaluar el trozo y pintar: la tarea larga se parte y el navegador pinta lo que tenga. */
-const cederAlNavegador = (): Promise<void> => {
-  const scheduler = (globalThis as { scheduler?: { yield?: () => Promise<void> } }).scheduler;
-  return scheduler?.yield ? scheduler.yield() : new Promise((resolve) => setTimeout(resolve, 0));
-};
 
 /** Monta la ventana una sola vez por carga; con la ventana ya cerrada solo resuelve `whenMounted`. */
 export function mountApp(): Promise<void> {
@@ -124,7 +118,8 @@ export function mountApp(): Promise<void> {
     // Las frases de ajustes y del alta (`locale-app-<código>`): la app las pinta al montar.
     await loadAppPhrases();
     const Desk = deskShell ? (await deskShell).default : null;
-    await cederAlNavegador();
+    // Cede el hilo entre evaluar el trozo y pintar: la tarea larga se parte y el navegador pinta lo que tenga.
+    await yieldToBrowser();
     if (stopped) {
       markMounted();
       return;
@@ -142,13 +137,19 @@ export function mountApp(): Promise<void> {
   /**
    * Las lenguas instaladas en el app data no viajan en el binario, y leerlas es un `invoke`
    * asíncrono (en la web, por el relay). Se espera solo si la lengua que toca no está registrada; si
-   * no, se monta ya y los paquetes se piden con la ventana montada y en reposo: no compiten con el
-   * arranque. `refreshLanguage` vuelve a resolver con el paquete ya dentro.
+   * ya está dentro, se monta de inmediato y los paquetes se piden en reposo únicamente en Desk
+   * (`nativeWindow`), evitando el RPC `list_language_packs` en cada arranque web (Ajustes sigue
+   * leyéndolos bajo demanda). `refreshLanguage` vuelve a resolver con el paquete ya dentro.
    */
-  if (laQueTocaYaEstaDentro()) {
+  const packsPlan = planStartupLanguagePacks(laQueTocaYaEstaDentro(), capabilities().nativeWindow);
+  if (packsPlan === "wait") {
+    void mountAfterLanguagePacks(cargarPaquetes().then(refreshLanguage), () => void montar());
+  } else {
     void montar();
-    void whenMounted.then(() => afterIdle()).then(() => (stopped ? undefined : cargarPaquetes().then(refreshLanguage)));
-  } else void mountAfterLanguagePacks(cargarPaquetes().then(refreshLanguage), () => void montar());
+    if (packsPlan === "idle") {
+      void whenMounted.then(() => afterIdle()).then(() => (stopped ? undefined : cargarPaquetes().then(refreshLanguage)));
+    }
+  }
 
   // Las otras computadoras de la cuenta de Danil, en un trozo aparte: sin sesión no instala nada.
   // La web trae su propio transporte (`web/main.tsx`).

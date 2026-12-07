@@ -5,6 +5,7 @@ import { esProvisional, tituloProvisional } from "../../../../ui/src/lib/taskDra
 import { callEngine } from "../../../../engine-client/src/client.ts";
 import { capabilities } from "../../../../host/src/platform";
 import { prosaDe } from "../../../../ui/src/Failure";
+import { classifyMachineFailure } from "../../../../ui/src/lib/machine-status.ts";
 import { type Encolado } from "../components/MessageQueue";
 import { type Respuesta, type RespuestaEnviada } from "../components/Questions";
 import { handoverInForce } from "../model/handover";
@@ -29,6 +30,8 @@ import { sendMessageWithWorkspaceProject, type EnsureWorkspaceProjectFn } from "
 
 /** Lo que corta un envío cuya copia se detuvo: el fallo y su arreglo quedan en el encabezado. */
 const CARRY_STOPPED = Symbol("carry-stopped");
+/** La máquina no se alcanza, o lo escrito antes sigue en la salida: este mensaje espera ahí, sin adelantarlo. */
+const OUTBOX_AHEAD = Symbol("outbox-ahead");
 
 /** Lo que el bloque usaba del cuerpo de App. */
 export type SendDeps = {
@@ -120,7 +123,9 @@ export function createSend(deps: SendDeps) {
     // una tarea nueva lo recibe al volver de Rust, más abajo.
     const generation = workspaceContext.generation();
     const abierta = destination?.session ?? sessionId();
-    if (abierta && !esProvisional(abierta) && capabilities().taskWritable?.(abierta) === false) return false;
+    // Una tarea de una máquina que no contesta ni se enciende sola: lo escrito espera en la salida.
+    const retenida = !!abierta && !esProvisional(abierta) && capabilities().taskWritable?.(abierta) === false;
+    if (retenida && (respuestas || destination || llevar || m.attachments.length > 0 || !deLaTarea(abierta))) return false;
     // La identidad del envío: un reintento la repite y el motor no lo manda dos veces.
     const clientMessageId = deLaCola ?? crypto.randomUUID();
     const creationOptions = abierta ? undefined : draftOptions();
@@ -211,6 +216,8 @@ export function createSend(deps: SendDeps) {
       if (!abierta) provisional = pintarNaciendo(proyecto, tituloProvisional(m.text), m, agenteDelBorrador);
     });
     let enviado = false;
+    // Lo que se iba a mandar, tal cual: si la máquina no contesta, sale después con esto mismo.
+    let intento: { args: Record<string, unknown>; machine: string } | null = null;
     try {
       const llevado = llevar ? await llevar(claveBorrador) : null;
       if (llevar && !llevado) throw CARRY_STOPPED;
@@ -269,6 +276,8 @@ export function createSend(deps: SendDeps) {
           callEngine("set_session_provider", { project: proyecto, session: abierta ?? "", provider }, opcionesDeLaTarea(abierta, workspaceActivo())),
         send: () => {
           const target = opciones?.headers?.["x-terminus-machine"] ?? dormida ?? naceDormida ?? undefined;
+          intento = { args: sendArgs, machine: target ?? "local" };
+          if (retenida || (abierta && threads.outboxHas(abierta))) return Promise.reject(OUTBOX_AHEAD);
           const machine = target ? machines().find((row) => row.id === target) : undefined;
           const wakingTarget = dormida || naceDormida || (machine && !machine.local && !machine.on);
           const connectingTarget = !wakingTarget && machine && !machine.local && machine.on && machine.connection === "unknown";
@@ -352,7 +361,8 @@ export function createSend(deps: SendDeps) {
       });
       void leerTarea(proyecto, id)
         .then((s) => loadResult(id, s, false, generation))
-        .catch((error) => { if (generation === workspaceContext.generation()) setError(prosaDe(error)); });
+        // Apagada o encendiendo es un estado neutro que ya pinta la máquina, nunca un aviso rojo (`machineFailureView`).
+        .catch((error) => { if (generation === workspaceContext.generation() && classifyMachineFailure(error)?.tone !== "neutral") setError(prosaDe(error)); });
       void signatureReady.then((signature) => {
         if (generation !== workspaceContext.generation()) return;
         firmas[id] = signature?.agent ?? null;
@@ -365,7 +375,7 @@ export function createSend(deps: SendDeps) {
     } catch (e) {
       return handleSendFailure(
         { activeView, agents, conversationScope, handoff, marcarQuieta, retirarNaciendo, sessionId, setArrancando, taskQueues, threads, workspaceContext },
-        { error: e, carryStopped: CARRY_STOPPED, abierta, provisional, dormida, naceDormida, enviado, generation, proyecto, clave, turnoPropio, entrando, m, clientMessageId, respuestas: Boolean(respuestas), deLaCola, destination },
+        { error: e, carryStopped: CARRY_STOPPED, outboxAhead: OUTBOX_AHEAD, intento, abierta, provisional, dormida, naceDormida, enviado, generation, proyecto, clave, turnoPropio, entrando, m, clientMessageId, respuestas: Boolean(respuestas), deLaCola, destination },
       );
     } finally {
       if (!enviado && abierta && pendingStarts.get(abierta) === start) pendingStarts.delete(abierta);

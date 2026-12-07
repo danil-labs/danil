@@ -3,6 +3,7 @@ export { FleetError, type FleetErrorCode, fromRelay, isFleetError, NAMED_ERRORS,
 export { type Envelope, Fleet, type FleetConfig, type FleetEvent, type Link, type Listed, type MachineInfo, type Power, relayLink, type WakeResult } from "./fleet.ts";
 export { argsFor, OWN_KEYS, SEP, SPREAD_KEYS, unwrap, wrap } from "./ids.ts";
 export { memberKey } from "./member-key.ts";
+export { PinBook, type PinTarget } from "./pins.ts";
 export { AttentionBook, encode, encodeEvent, type MergeContext, merge, registryRow } from "./merge.ts";
 export { SAVE_EVERY, SLICES_KEY, type Slice, SliceBook, type SliceStatus, type StorageLike } from "./slices.ts";
 export { listedWorkspaces } from "./workspace-listing.ts";

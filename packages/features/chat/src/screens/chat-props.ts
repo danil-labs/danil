@@ -72,6 +72,8 @@ export type ChatProps = {
   agentTasks?: JSX.Element;
   delegatedTask?: (reference: SenderTask) => JSX.Element;
   coordinator?: JSX.Element;
+  /** Lo que espera a que vuelva la máquina de la tarea, encima de la caja. */
+  outbox?: JSX.Element;
   /** The task's files panel is open beside the chat: the composer loses its right margin. */
   besideFiles?: boolean;
   /** La máquina de la tarea si no es la de la ventana: los archivos del chat se leen allí. */
@@ -201,10 +203,8 @@ export type ChatProps = {
   nativeSubagent?: boolean;
   /** Desde el primer envío, la tarea conserva agente, proveedor y modelo. */
   modelLocked: boolean;
-  /** La tarea no ofrece cambiar de agente: el selector lo dice y enseña los demás con candado. */
+  /** La tarea no ofrece cambiar de agente: los demás se ven con candado. */
   agentLocked: boolean;
-  /** Por qué no puede, en la lengua de la ventana: el candado lo dice, no esconde la lista. */
-  agentLockedReason?: string | null;
   onModel: (opcion: OpcionDeModelo) => void;
   effort: string;
   onEffort: (id: string) => void;

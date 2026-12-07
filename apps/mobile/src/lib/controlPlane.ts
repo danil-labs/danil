@@ -3,7 +3,7 @@
  * sabe si habla con el plano de control de Danil Machines (portador de la cuenta, iOS y
  * Android) o con el borde `/v1` (cookie, el teléfono en la web). Sin React Native.
  */
-import type { AccountWorkspace, Answer, Computer } from "@terminus/computers";
+import type { AccountWorkspace, Answer, Computer } from "@danil/computers";
 import type { WorkspaceAgentsSend } from "../../../../packages/platform-client/src/workspace-agents.ts";
 import type { EdgeControlPlane, EdgeWorkspace } from "./edge.ts";
 import type {
@@ -46,6 +46,13 @@ export type ControlPlane = {
   /** El repo `.agents/` de cada workspace por el borde (paquetes de agentes); solo el borde lo tiene. */
   workspaceAgents?: WorkspaceAgentsSend;
   wake: Waker;
+  /**
+   * La máquina de una tarea de otra organización de la persona, resuelta bajo demanda (`task-machine.ts`); `null` si
+   * no es suya (falla cerrado). Solo el borde la tiene.
+   */
+  taskMachine?: (machine: string, workspace: string) => Promise<import("./task-machine.ts").TaskMachine | null>;
+  /** Los contextos de cada conjunto de sesiones leído: una fijación de un contexto que salió se suelta al momento. */
+  onSessionContexts?: (listener: (contexts: string[]) => void) => () => void;
   /** Con qué abre la flota cada sesión de relay: portador o ticket. */
   relay: RelayAuth;
   /**
@@ -80,8 +87,10 @@ export function edgeMachinesPlane(edge: EdgeControlPlane, scope: string | null =
     workspaceLogo: (logoUrl) => edge.workspaceLogo(logoUrl),
     uploadSend: edge.uploadSend,
     workspaceAgents: edge.agents,
-    wake: (computer) => edge.wakeWithAdmission(computer),
-    relay: { endpoint: edge.relayOrigin, admit: (computer) => edge.admit(computer) },
+    wake: (computer, context) => edge.wakeWithAdmission(computer, context),
+    relay: { endpoint: edge.relayOrigin, admit: (computer, context) => edge.admit(computer, context) },
+    taskMachine: (machine, workspace) => edge.taskMachine(machine, workspace),
+    onSessionContexts: (listener) => edge.onSessionContexts(listener),
     bearerServices: false,
     limitToRegistry: true,
     scope,

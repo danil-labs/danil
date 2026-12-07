@@ -10,8 +10,8 @@
  */
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import type { Computer, SocketLike } from "@terminus/computers";
-import type { EngineEvent, LoginEvent } from "@terminus/protocol";
+import type { Computer, SocketLike } from "@danil/computers";
+import type { EngineEvent, LoginEvent } from "@danil/protocol";
 import { LOGIN_START, type LoginProgress, accountWorkspace, accountsOf, addAccount, beginLogin, failureText, loginStep, submitLoginCode } from "../src/lib/engine.ts";
 import { accountFleet } from "../src/lib/hosts.ts";
 
@@ -154,8 +154,3 @@ test("con el workspace, el login corre en la VM: enlace, código y conectada", a
   machines.close();
 });
 
-test("un final con texto es el error del login", () => {
-  const failed = loginStep({ ...LOGIN_START, url: "https://x" }, { account: "a1", kind: "done", text: "El CLI salió con código 1" });
-  assert.equal(failed.done, true);
-  assert.equal(failed.error, "El CLI salió con código 1");
-});

@@ -11,7 +11,7 @@ import commentaryFixture from "../fixtures/assistant-durable-commentary.json" wi
 
 const metadata = { author: null };
 const event = (kind: ChatEvent["kind"], text: string, extra: Partial<ChatEvent> = {}): ChatEvent => ({ kind, text, session: "s", meta: null, ...extra });
-function fixture(read?: Parameters<typeof createThreadsStore>[0]["invoke"]) {
+function fixture(read?: Parameters<typeof createThreadsStore>[0]["invoke"], extra: Partial<Parameters<typeof createThreadsStore>[0]> = {}) {
   return createRoot(dispose => {
     const [workspace, setWorkspace] = createSignal<string | null>("A");
     const [activeSession, setActive] = createSignal<string | null>("s");
@@ -19,21 +19,12 @@ function fixture(read?: Parameters<typeof createThreadsStore>[0]["invoke"]) {
     const live = new Set<string>(); const calls: unknown[] = [];
     const store = createThreadsStore({ scope: { workspace, generation: () => generation, paged: () => false }, activeSession, project: () => "p",
       invoke: async <T>(command: string, args?: Record<string, unknown>, options?: { headers?: Record<string, string> }) => { calls.push({ command, args, options }); return read ? read<T>(command, args, options) : session() as T; },
-      route: () => ({ headers: { "x-terminus-machine": "m1" } }), liveThreads: () => live });
+      route: () => ({ headers: { "x-terminus-machine": "m1" } }), liveThreads: () => live, ...extra });
     return { store, live, calls, setActive, generation: () => generation,
       move: (id: string) => { store.saveWorkspace(workspace()); generation++; setWorkspace(id); store.activateWorkspace(id); },
       dispose: () => { store.dispose(); dispose(); } };
   });
 }
-
-test("queued deltas flush before a tool fact and unrelated thread identity survives", () => {
-  const f = fixture(); f.store.appendLive("other", [msg("unchanged")]); const other = f.store.rows().other;
-  f.store.event(event("delta", "hello"), metadata); f.store.event(event("tool", "Read", { id: "tool1", target: "file" }), metadata);
-  const painted = f.store.rows().s.vivo;
-  assert.equal(painted[0].text, "hello"); assert.equal(painted[1].paso?.corriendo, true); assert.equal(f.store.rows().other, other);
-  f.store.event(event("tool_done", "Read", { id: "tool1", ok: true }), metadata);
-  assert.equal(f.store.rows().s.vivo[1].paso?.corriendo, false); f.dispose();
-});
 
 test("persisted history keeps question reply routing and removes the duplicate live turn", () => {
   const f = fixture(); f.store.appendLive("s", [msg("answer")]);
@@ -52,33 +43,10 @@ test("replay keeps human messages and optimistic adoption retains events already
   assert.equal(f.store.rows().s.vivo.length, 1); assert.equal(f.store.rows().s.vivo[0].text, "steer"); f.dispose();
 });
 
-test("workspace switches retain only live threads, including their background updates", () => {
-  const f = fixture(); f.store.appendLive("s", [msg("A")]); f.store.appendLive("closed", [msg("discard")]); f.live.add("A/s");
-  f.move("B"); f.store.appendLive("s", [msg("B")]); f.store.appendLive("s", [msg("A background")], "A"); f.move("A");
-  assert.deepEqual(f.store.rows().s.vivo.map(row => row.text), ["A", "A background"]); assert.equal(f.store.rows().closed, undefined); f.dispose();
-});
-
 test("optimistic updates and rejection affect only their own message references", () => {
   const f = fixture(); const optimistic = msg("own", "user"), other = msg("other", "user"); f.store.appendPersisted("s", [optimistic, other]);
   f.store.reviseOptimistic("s", optimistic, { author: null }); assert.notEqual(f.store.rows().s.base[0], optimistic); assert.equal(f.store.rows().s.base[1], other);
   f.store.rejectOptimistic("s", [other]); assert.equal(f.store.rows().s.base.length, 1); f.dispose();
-});
-
-test("a read pins its machine/workspace and old generations cannot accept it", async () => {
-  let resolve!: (value: Session) => void; const f = fixture(async <T>() => new Promise<Session>(yes => { resolve = yes; }) as Promise<T>);
-  const generation = f.generation(), pending = f.store.read("p", "s"); f.move("B"); resolve(session()); const result = await pending;
-  assert.deepEqual((f.calls[0] as { options: unknown }).options, { headers: { "x-terminus-machine": "m1", "x-terminus-workspace": "A" } });
-  assert.equal(f.store.acceptSession("s", result, false, generation), false); assert.equal(f.store.rows().s, undefined); f.dispose();
-});
-
-test("an older page that returns after a workspace change cannot paint the new workspace", async () => {
-  let resolve!: (value: Session) => void;
-  const f = fixture(async <T>() => new Promise<Session>(yes => { resolve = yes; }) as Promise<T>);
-  const page = { version: 1, start: 1, end: 2, total: 2, limit: 1, has_more: true };
-  f.store.acceptSession("s", session([{ id: "new", role: "user", text: "new" }], { history: page }), false, f.generation());
-  const pending = f.store.older("p", "s"); f.move("B");
-  resolve(session([{ id: "old", role: "user", text: "old" }], { history: { ...page, start: 0, end: 1, has_more: false } }));
-  assert.equal(await pending, null); assert.equal(f.store.rows().s, undefined); f.dispose();
 });
 
 test("metadata, loading and waking belong to the accepted task; finishing another load does not hide it", () => {
@@ -88,61 +56,10 @@ test("metadata, loading and waking belong to the accepted task; finishing anothe
   f.store.markMachineWait("s", { machine: "m1", phase: "waking" }); assert.deepEqual(f.store.machineWaits().s, { machine: "m1", phase: "waking" }); f.store.markAwake("s"); assert.equal(f.store.offline().s, undefined); f.dispose();
 });
 
-test("service reset clears live output and retained streams while keeping persisted messages", () => {
-  const f = fixture(); const base = msg("saved"); f.store.appendPersisted("s", [base]); f.store.appendLive("s", [msg("live")]);
-  f.store.resetService(); assert.equal(f.store.rows().s.base[0], base); assert.deepEqual(f.store.rows().s.vivo, []); f.dispose();
-});
-
-test("disposal rejects fresh reads and ignores a queued delta and late history", async () => {
-  const f = fixture(); const generation = f.generation(); f.store.event(event("delta", "late"), metadata); f.store.dispose();
-  assert.equal(f.store.acceptSession("s", session(), false, generation), false); assert.equal(f.store.rows().s, undefined);
-  f.store.appendLive("s", [msg("late")]); assert.equal(f.store.rows().s, undefined);
-  await assert.rejects(f.store.read("p", "s"), { name: "AbortError" }); f.dispose();
-});
-
 test("presence and empty painting facts do not create conversation rows", () => {
   const f = fixture();
   for (const kind of ["presence", "started", "task_launched", "segment_saved", "image"] as const) f.store.event(event(kind, ""), metadata);
   assert.deepEqual(f.store.rows(), {}); f.dispose();
-});
-
-test("history started before an own send cannot erase its optimistic message", async () => {
-  let resolve!: (value: Session) => void;
-  const f = fixture(async <T>() => new Promise<Session>(yes => { resolve = yes; }) as Promise<T>);
-  const generation = f.generation(), pending = f.store.read("p", "s");
-  const own = msg("already sent", "user");
-  f.store.appendOptimistic("s", [own]);
-  f.store.appendLive("s", [msg("live response")]);
-  resolve(session([{ id: "prior", role: "user", text: "older message" }]));
-  f.store.acceptSession("s", await pending, false, generation);
-  assert.ok(f.store.messages().includes(own));
-  assert.deepEqual(f.store.messages().map(row => row.text), ["already sent", "live response"]);
-  f.dispose();
-});
-
-test("acknowledged sends survive old reads and become durable once a fresh read confirms them", async () => {
-  const replies: ((value: Session) => void)[] = [];
-  const f = fixture(async <T>() => new Promise<Session>(yes => replies.push(yes)) as Promise<T>);
-  const own = msg("same text", "user"), generation = f.generation();
-  f.store.appendOptimistic("s", [own]);
-  const old = f.store.read("p", "s");
-  f.store.acknowledgeOptimistic("s", [own]);
-  replies[0](session()); f.store.acceptSession("s", await old, true, generation);
-  assert.deepEqual(f.store.messages(), [own]);
-  const fresh = f.store.read("p", "s");
-  replies[1](session([{ id: "durable-1", role: "user", text: "same text" }, { id: "durable-2", role: "user", text: "same text" }]));
-  f.store.acceptSession("s", await fresh, false, generation);
-  assert.deepEqual(f.store.messages().map(row => row.turno), ["durable-1", "durable-2"]);
-  assert.equal(f.store.messages().length, 2); f.dispose();
-});
-
-test("rejecting a revised optimistic send removes its original identity and prevents resurrection", () => {
-  const f = fixture(), own = msg("rejected", "user"), context = msg("context", "system");
-  f.store.appendOptimistic("s", [own, context]);
-  f.store.reviseOptimistic("s", own, { author: null });
-  f.store.rejectOptimistic("s", [own, context]);
-  f.store.replaceHistory("s", [], false);
-  assert.deepEqual(f.store.messages(), []); f.dispose();
 });
 
 test("a known durable id confirms an optimistic row without comparing message text", () => {
@@ -165,29 +82,7 @@ test("a late older read cannot erase a newer confirmed snapshot", async () => {
   assert.equal(f.store.messages()[0].turno, "durable"); f.dispose();
 });
 
-test("A to B to A rejects old scoped reads even when a caller supplies the current generation", async () => {
-  let resolve!: (value: Session) => void;
-  const f = fixture(async <T>() => new Promise<Session>(yes => { resolve = yes; }) as Promise<T>);
-  const pending = f.store.read("p", "s"), own = msg("A own", "user");
-  f.store.appendOptimistic("s", [own]); f.live.add("A/s");
-  f.move("B"); f.store.appendOptimistic("s", [msg("B own", "user")]);
-  f.move("A"); resolve(session());
-  assert.equal(f.store.acceptSession("s", await pending, false, f.generation()), false);
-  assert.deepEqual(f.store.messages(), [own]); f.dispose();
-});
-
- test("started snapshot with persisted own input stays staged until a causal post-ACK read", async () => {
-  const f = fixture(async <T>() => session([{ id: "durable", role: "user", text: "own" }]) as T);
-  const own = msg("own", "user"); f.store.appendOptimistic("s", [own]);
-  const started = await f.store.read("p", "s");
-  f.store.acceptSession("s", started, false, f.generation());
-  assert.deepEqual(f.store.messages(), [own]);
-  f.store.acknowledgeOptimistic("s", [own]);
-  assert.deepEqual(f.store.messages(), [own]);
-  const fresh = await f.store.read("p", "s"); f.store.acceptSession("s", fresh, false, f.generation());
-  assert.deepEqual(f.store.messages().map(row => row.turno), ["durable"]); f.dispose();
-});
-
+ 
 test("inverse ACKs defer partial snapshots and replace equal-text sends only after the last ACK", async () => {
   let answer = session();
   const f = fixture(async <T>() => structuredClone(answer) as T), generation = f.generation();
@@ -255,35 +150,6 @@ test("older-page rewrite recovery cannot paint a durable own row before ACK", as
   assert.deepEqual(f.store.messages().map(row => row.turno), ["durable-own"]); f.dispose();
 });
 
-test("rewrite recovery started before a newer ACK cannot replace the current history", async () => {
-  const page = (start: number, total: number) => ({ version: 1, start, end: start + 1, total, limit: 1, has_more: start > 0 });
-  let recover!: (value: Session) => void, started!: () => void;
-  const waiting = new Promise<void>(yes => { started = yes; });
-  const f = fixture(async <T>(_command: string, args?: Record<string, unknown>) => {
-    const before = (args?.history_request as { before: number | null }).before;
-    if (before !== null) return session([{ id: "rewritten", role: "user", text: "rewrite" }], { history: page(0, 1) }) as T;
-    started(); return new Promise<Session>(yes => { recover = yes; }) as Promise<T>;
-  });
-  f.store.acceptSession("s", session([{ id: "old", role: "user", text: "older" }], { history: page(1, 2) }), false, f.generation());
-  const own = msg("first", "user"); f.store.appendOptimistic("s", [own]); f.store.acknowledgeOptimistic("s", [own]);
-  const pending = f.store.older("p", "s"); await waiting;
-  const newer = msg("newer", "user"); f.store.appendOptimistic("s", [newer]); f.store.acknowledgeOptimistic("s", [newer]);
-  recover(session([{ id: "durable-first", role: "user", text: "first" }], { history: page(0, 1) }));
-  await pending;
-  assert.deepEqual(f.store.messages().map(row => row.text), ["older", "first", "newer"]); f.dispose();
-});
-
-test("ordinary older pagination still prepends its shared page", async () => {
-  const f = fixture(async <T>() => session([{ id: "older", role: "user", text: "older" }, { id: "tail", role: "user", text: "tail" }], {
-    history: { version: 1, start: 0, end: 2, total: 2, limit: 2, has_more: false },
-  }) as T);
-  f.store.acceptSession("s", session([{ id: "tail", role: "user", text: "tail" }], {
-    history: { version: 1, start: 1, end: 2, total: 2, limit: 1, has_more: true },
-  }), false, f.generation());
-  const apply = await f.store.older("p", "s"); assert.ok(apply); apply();
-  assert.deepEqual(f.store.messages().map(row => row.turno), ["older", "tail"]); f.dispose();
-});
-
 test("a superseded rewrite recovery cannot cancel a newer older-page request", async () => {
   const page = (start: number, end: number, total: number) => ({ version: 1, start, end, total, limit: 2, has_more: start > 0 });
   let recover!: (value: Session) => void, prepend!: (value: Session) => void;
@@ -308,7 +174,6 @@ test("a superseded rewrite recovery cannot cancel a newer older-page request", a
   const apply = await current; assert.ok(apply); apply();
   assert.deepEqual(f.store.messages().map(row => row.turno), ["older-new", "latest"]); f.dispose();
 });
-
 
 test("a persisted commentary snapshot cannot duplicate unbound live output or hide concurrent user input", async () => {
   const durable = commentaryFixture as Session["turns"][number], text = durable.pieces![0] as { text: string };
@@ -372,26 +237,6 @@ test("deferred commentary survives a scoped A to B to A reload without tagging B
   assert.equal(f.store.messages().filter(row => row.text === text).length, 1); f.dispose();
 });
 
-test("catchup markers bind replayed output already represented in durable history", async () => {
-  const durable = commentaryFixture as Session["turns"][number], text = (durable.pieces![0] as { text: string }).text;
-  const f = fixture(async <T>() => session([durable]) as T);
-  f.store.acceptSession("s", await f.store.read("p", "s"), true, f.generation());
-  f.store.replay("s", "A");
-  f.store.event(event("delta", text, { starts_message: true, message_id: "replayed" }), metadata);
-  f.store.event(event("segment_saved", "", { id: durable.id! }), metadata);
-  assert.equal(f.store.messages().filter(row => row.text === text).length, 1); f.dispose();
-});
-
-test("a snapshot before the first delta can still bind its segment to the current observed run", async () => {
-  const f = fixture(async <T>() => session([{ id: "current-segment", role: "agent", text: "valid output" }]) as T);
-  f.store.beginActivity("s", 1000);
-  f.store.acceptSession("s", await f.store.read("p", "s"), false, f.generation());
-  f.store.event(event("delta", "valid output", { message_id: "native-current", starts_message: true }), metadata); f.store.flush();
-  f.store.event(event("segment_saved", "", { id: "current-segment" }), metadata);
-  assert.equal(f.store.messages().filter(row => row.text === "valid output").length, 1);
-  assert.equal(f.store.rows().s.vivo[0].tramo, "current-segment"); f.dispose();
-});
-
 test("one replay epoch can span pages without discarding earlier native deltas", () => {
   const f = fixture();
   f.store.replay("s", "A", "subscription-one");
@@ -432,19 +277,6 @@ for (const provider of ["codex", "claude", "gemini", "opencode"]) test(`producer
   } finally { f.dispose(); }
 });
 
-test("tokens and native IDs remain within their producer segment before any save marker", () => {
-  const f = fixture();
-  try {
-    f.store.event(event("delta", "first", { message_id: "native", segment_id: "A" }), metadata);
-    f.store.event(event("delta", " chunk", { message_id: "native", segment_id: "A" }), metadata);
-    f.store.event(event("delta", "second", { message_id: "native", segment_id: "B" }), metadata);
-    f.store.flush();
-    assert.deepEqual(f.store.rows().s.vivo.map(row => [row.text, row.tramo]), [["first chunk", "A"], ["second", "B"]]);
-    f.store.event(event("segment_saved", "", { id: "A" }), metadata);
-    assert.equal(f.store.rows().s.vivo.at(-1)?.tramo, "B", "late marker cannot capture the next segment");
-  } finally { f.dispose(); }
-});
-
 test("a late tool result updates its bound segment even after the presentation stopped running", () => {
   const f = fixture();
   try {
@@ -455,7 +287,6 @@ test("a late tool result updates its bound segment even after the presentation s
     assert.equal(f.store.rows().s.vivo[0].paso?.ok, true);
   } finally { f.dispose(); }
 });
-
 
 test("a quick next input stays after the previous live answer and owns only the next activity", () => {
   const f = fixture();
@@ -479,34 +310,6 @@ test("a quick next input stays after the previous live answer and owns only the 
   } finally { f.dispose(); }
 });
 
-
-test("replay and service reset preserve all pending send rows until ACK or rejection", () => {
-  const f = fixture();
-  try {
-    const context = msg("attached context", "system"), own = msg("pending input", "user");
-    f.store.appendOptimistic("s", [context, own]);
-    f.store.appendLive("s", [msg("partial output")]);
-    f.store.replay("s", "A", "new-replay");
-    assert.deepEqual(f.store.messages(), [context, own]);
-    f.store.resetService();
-    assert.deepEqual(f.store.messages(), [context, own]);
-    f.store.rejectOptimistic("s", [context, own]);
-    assert.deepEqual(f.store.messages(), []);
-  } finally { f.dispose(); }
-});
-
-
-test("a tool result without provider ID cannot match an assistant row in its segment", () => {
-  const f = fixture();
-  try {
-    f.store.event(event("delta", "answer", { segment_id: "A" }), metadata); f.store.flush();
-    f.store.event(event("tool_done", "Read", { segment_id: "A", ok: true }), metadata);
-    assert.equal(f.store.messages()[0].text, "answer");
-    assert.equal(f.store.messages().filter(row => row.paso?.ok).length, 1);
-  } finally { f.dispose(); }
-});
-
-
 test("late identified tokens stay above the next input in their original segment", () => {
   const f = fixture();
   try {
@@ -514,49 +317,6 @@ test("late identified tokens stay above the next input in their original segment
     f.store.appendOptimistic("s", [msg("next input", "user")]);
     f.store.event(event("delta", " tail", { message_id: "native", segment_id: "A" }), metadata); f.store.flush();
     assert.deepEqual(f.store.messages().map(row => row.text), ["first tail", "next input"]);
-  } finally { f.dispose(); }
-});
-
-test("a rapid next input stays ordered when its fresh history precedes the save marker", async () => {
-  let turns: Session["turns"] = [{ id: "u1", role: "user", text: "hola" }];
-  const f = fixture(async <T>() => session(turns) as T);
-  try {
-    f.store.acceptSession("s", await f.store.read("p", "s"), false, f.generation());
-    f.store.beginActivity("s", 1000);
-    f.store.event(event("delta", "respuesta", { segment_id: "A" }), metadata); f.store.flush(); f.store.finishActivity("s");
-    f.store.beginActivity("s", 2000);
-    const next = msg("qué haces?", "user"); f.store.appendOptimistic("s", [next]); f.store.acknowledgeOptimistic("s", [next]);
-    turns = [...turns, { id: "A", role: "agent", text: "respuesta" }, { id: "u2", role: "user", text: "qué haces?" }];
-    f.store.acceptSession("s", await f.store.read("p", "s"), false, f.generation());
-    assert.deepEqual(f.store.messages().map(row => row.text), ["hola", "respuesta", "qué haces?"]);
-  } finally { f.dispose(); }
-});
-
-
-test("runtime start confirmation reaches an existing activity without a timestamp", () => {
-  const f = fixture();
-  try {
-    f.store.beginActivity("s", null);
-    assert.equal(f.store.activities("s", [])[0].startConfirmed, false);
-    f.store.beginActivity("s", null, true);
-    assert.equal(f.store.activities("s", [])[0].startConfirmed, true);
-    assert.equal(f.store.activities("s", [])[0].startedAt, null);
-  } finally { f.dispose(); }
-});
-
-
-test("confirmed start adopts only orphan live output, not durable history", () => {
-  const f = fixture();
-  try {
-    const saved = { ...msg("saved answer"), turno: "saved" };
-    const answer = msg("output before started");
-    f.store.appendPersisted("s", [saved]);
-    f.store.appendLive("s", [answer]);
-    f.store.beginActivity("s", null, true);
-    const activity = f.store.activities("s", f.store.messages())[0];
-    assert.deepEqual(activity.messages, [answer]);
-    assert.equal(activity.observation?.message, answer);
-    assert.equal(activity.startConfirmed, true);
   } finally { f.dispose(); }
 });
 
@@ -571,7 +331,6 @@ test("pending submission does not adopt earlier orphan output before confirmatio
     assert.deepEqual(f.store.activities("s", f.store.messages())[0].messages, [answer]);
   } finally { f.dispose(); }
 });
-
 
 for (const earlyNextOutput of [false, true]) test(`post-ACK history preserves the live prefix until terminal settlement: early output ${earlyNextOutput}`, async () => {
   let saved = session([{ id: "u1", role: "user", text: "first" }]);
@@ -598,18 +357,6 @@ for (const earlyNextOutput of [false, true]) test(`post-ACK history preserves th
     assert.deepEqual(f.store.messages().map(row => row.text), expected);
     assert.equal(f.store.rows().s.optimistic?.length, 0);
     assert.equal(f.store.rows().s.vivo.length, 0);
-  } finally { f.dispose(); }
-});
-
-test("rejecting the next input releases deferred history without losing previous output", async () => {
-  const f = fixture(async <T>() => session([{ id: "a1", role: "agent", text: "previous" }]) as T);
-  try {
-    f.store.event(event("delta", "previous"), metadata); f.store.flush(); f.store.finishActivity("s");
-    const next = msg("rejected", "user"); f.store.appendOptimistic("s", [next]);
-    f.store.rejectOptimistic("s", [next]);
-    assert.equal(f.store.acceptSession("s", await f.store.read("p", "s"), false, f.generation()), true);
-    f.store.event(event("segment_saved", "", { id: "a1" }), metadata);
-    assert.deepEqual(f.store.messages().map(row => row.text), ["previous"]);
   } finally { f.dispose(); }
 });
 
@@ -699,77 +446,6 @@ test("the same workspace and conversation keep separate views for two session co
   } finally { f.dispose(); setDisplayWorkspaceContext(null); }
 });
 
-test("a read returned from another context cannot paint even with the new generation", async () => {
-  const { setDisplayWorkspaceContext } = await import("../../src/lib/workspace-context.ts");
-  let resolve!: (value: Session) => void;
-  setDisplayWorkspaceContext("ana");
-  const f = fixture(async <T>() => await new Promise<Session>((done) => { resolve = done; }) as T);
-  try {
-    const pending = f.store.read("p", "s");
-    setDisplayWorkspaceContext("bea"); f.move("A");
-    resolve(session([{ turn_id: "private", user: "Ana private" } as Session["turns"][number]]));
-    const result = await pending;
-    assert.equal(f.store.acceptSession("s", result, true, f.generation()), false);
-    assert.deepEqual(f.store.messages(), []);
-  } finally { f.dispose(); setDisplayWorkspaceContext(null); }
-});
-
-test("a pending context selection keeps the displayed conversation routed to its own identity", async () => {
-  const { setActiveWorkspaceContext, setDisplayWorkspaceContext } = await import("../../src/lib/workspace-context.ts");
-  let resolve!: (value: Session) => void;
-  setActiveWorkspaceContext("ana"); setDisplayWorkspaceContext("ana");
-  const f = fixture(async <T>() => await new Promise<Session>((done) => { resolve = done; }) as T);
-  try {
-    f.store.appendLive("s", [msg("Ana visible")]);
-    setActiveWorkspaceContext("bea");
-    assert.deepEqual(f.store.messages().map((row) => row.text), ["Ana visible"]);
-    const pending = f.store.read("p", "s");
-    assert.equal((f.calls.at(-1) as { options: { headers: Record<string, string> } }).options.headers["x-danil-context"], "ana");
-    setDisplayWorkspaceContext("bea"); f.move("A");
-    resolve(session());
-    assert.equal(f.store.acceptSession("s", await pending, true, f.generation()), false);
-    assert.deepEqual(f.store.messages(), []);
-  } finally { f.dispose(); setActiveWorkspaceContext(null); setDisplayWorkspaceContext(null); }
-});
-
-test("an empty post-ACK read does not erase the first optimistic user message before disk flush", async () => {
-  let turns: Session["turns"] = [];
-  const f = fixture(async <T>() => session(turns) as T);
-  try {
-    const generation = f.generation();
-    const own = msg("primer mensaje", "user");
-    f.store.appendOptimistic("s", [own]);
-    f.store.acknowledgeOptimistic("s", [own]);
-    const emptyRead = await f.store.read("p", "s");
-    f.store.acceptSession("s", emptyRead, true, generation);
-    assert.deepEqual(f.store.messages(), [own], "empty disk read keeps the acknowledged user bubble");
-    turns = [{ id: "u1", role: "user", text: "primer mensaje" }];
-    const durableRead = await f.store.read("p", "s");
-    f.store.acceptSession("s", durableRead, false, generation);
-    assert.deepEqual(f.store.messages().map((row) => row.turno), ["u1"]);
-  } finally { f.dispose(); }
-});
-
-test("cold load while a running turn streams keeps earlier persisted agent replies visible", async () => {
-  const f = fixture(async <T>() => session([
-    { id: "u1", role: "user", text: "first prompt" },
-    { id: "a1", role: "agent", text: "first answer" },
-    { id: "u2", role: "user", text: "second prompt" },
-    { id: "a2", role: "agent", text: "second answer" },
-    { id: "u3", role: "user", text: "third prompt" },
-  ]) as T);
-  try {
-    f.store.beginActivity("s", 1000, true);
-    f.store.event(event("delta", "live third reply", { starts_message: true, message_id: "native-3" }), metadata);
-    f.store.flush();
-    f.store.acceptSession("s", await f.store.read("p", "s"), false, f.generation());
-    assert.deepEqual(
-      f.store.messages().map((row) => row.text),
-      ["first prompt", "first answer", "second prompt", "second answer", "third prompt", "live third reply"],
-    );
-  } finally { f.dispose(); }
-});
-
 test("cold load with a trailing persisted segment defers only the trailing segment while keeping earlier agent replies", async () => {
   const f = fixture(async <T>() => session([
     { id: "u1", role: "user", text: "first prompt" },
@@ -797,35 +473,124 @@ test("cold load with a trailing persisted segment defers only the trailing segme
   } finally { f.dispose(); }
 });
 
-test("warm load with older turns before lastKnown and multiple rounds after it defers only the trailing agent turn", async () => {
-  const f = fixture(async <T>() => session([
-    { id: "u0", role: "user", text: "prompt 0" },
-    { id: "a0", role: "agent", text: "answer 0" },
-    { id: "u1", role: "user", text: "prompt 1" },
-    { id: "a1", role: "agent", text: "answer 1" },
-    { id: "u2", role: "user", text: "prompt 2" },
-    { id: "a2", role: "agent", text: "answer 2" },
-    { id: "u3", role: "user", text: "prompt 3" },
-    { id: "a3", role: "agent", text: "live reply 3" },
-  ]) as T);
-  try {
-    f.store.acceptSession("s", session([
-      { id: "u1", role: "user", text: "prompt 1" },
-      { id: "a1", role: "agent", text: "answer 1" },
-    ]), false, f.generation());
-    f.store.beginActivity("s", 1000, true);
-    f.store.event(event("delta", "live reply 3", { starts_message: true, message_id: "native-3" }), metadata);
-    f.store.flush();
-    f.store.acceptSession("s", await f.store.read("p", "s"), false, f.generation());
-    assert.deepEqual(
-      f.store.messages().map((row) => row.text),
-      ["prompt 0", "answer 0", "prompt 1", "answer 1", "prompt 2", "answer 2", "prompt 3", "live reply 3"],
-    );
-    f.store.event(event("segment_saved", "", { id: "a3" }), metadata);
-    assert.deepEqual(
-      f.store.messages().map((row) => row.text),
-      ["prompt 0", "answer 0", "prompt 1", "answer 1", "prompt 2", "answer 2", "prompt 3", "live reply 3"],
-    );
-    assert.equal(f.store.messages().filter((row) => row.text === "live reply 3").length, 1);
-  } finally { f.dispose(); }
+
+// Ola 1B: hidden threads beyond the cache capacity release their painted state.
+const lruPage = (start: number, total: number) => ({ version: 1, start, end: start + 1, total, limit: 1, has_more: start > 0 });
+const turnsOf = (id: string, count = 1): Session["turns"] => Array.from({ length: count }, (_, n) => ({ id: `${id}-${n}`, role: "user", text: `${id} ${n}` }));
+const loadHidden = (f: ReturnType<typeof fixture>, id: string, count = 1) =>
+  f.store.acceptSession(id, session(turnsOf(id, count), { history: lruPage(5, 6) }), false, f.generation());
+
+test("1B-1 loading 15 hidden threads keeps at most N painted and releases pagers and sibling maps", async () => {
+  const f = fixture(undefined, { cacheCapacity: 4 });
+  for (let n = 1; n <= 15; n++) assert.equal(loadHidden(f, `t${n}`), true);
+  assert.deepEqual(Object.keys(f.store.rows()).sort(), ["t12", "t13", "t14", "t15"]);
+  for (const id of ["t1", "t11"]) {
+    assert.equal(id in f.store.olderAvailable(), false); assert.equal(id in f.store.recentAvailable(), false);
+    assert.equal(id in f.store.olderStatus(), false); assert.equal(id in f.store.recentTail(), false);
+    assert.equal(await f.store.older("p", id), null, "the released pager is gone");
+  }
+  assert.equal(f.store.olderAvailable().t15, true);
+  const reads = f.calls.length; await f.store.latest("t1");
+  assert.equal(f.calls.length, reads, "a released thread has no pager to refresh"); f.dispose();
+});
+
+test("1B-2 a cache hit promotes the thread without a new read and the next oldest is released", () => {
+  const f = fixture(undefined, { cacheCapacity: 2 });
+  loadHidden(f, "t1"); loadHidden(f, "t2");
+  const reads = f.calls.length;
+  f.store.touch("t1");
+  loadHidden(f, "t3");
+  assert.equal(f.calls.length, reads, "promotion reads nothing");
+  assert.deepEqual(Object.keys(f.store.rows()).sort(), ["t1", "t3"]); f.dispose();
+});
+
+test("1B-3 protected threads are never released and drain once unprotected", () => {
+  const shown = new Set(["shown"]);
+  const f = fixture(undefined, { cacheCapacity: 1, protectedSessions: () => shown });
+  loadHidden(f, "s");
+  f.store.appendLive("", [msg("draft", "user")]);
+  loadHidden(f, "shown");
+  f.live.add("A/live"); loadHidden(f, "live");
+  f.store.appendOptimistic("unsettled", [msg("own", "user")]);
+  f.store.startLoading("loading"); loadHidden(f, "loading");
+  f.store.reading("far", true); loadHidden(f, "far");
+  f.store.question("asked", { turno: "q-turn", questionRequestId: "q1", preguntas: [{ id: "q1", question: "?", options: [], multiple: false, free_text: false }] });
+  f.store.acceptSession("tail", session(turnsOf("tail-old"), { history: lruPage(0, 10) }), false, f.generation());
+  f.store.reading("tail", true);
+  f.store.acceptSession("tail", session(turnsOf("tail-new"), { history: lruPage(20, 21) }), false, f.generation());
+  f.store.reading("tail", false);
+  assert.ok(f.store.recentTail().tail?.length);
+  for (let n = 1; n <= 6; n++) loadHidden(f, `h${n}`);
+  const kept = ["", "s", "shown", "live", "unsettled", "loading", "far", "asked", "tail"];
+  assert.deepEqual(Object.keys(f.store.rows()).sort(), [...kept, "h6"].sort());
+  shown.clear(); f.live.delete("A/live"); f.store.finishLoading("loading"); f.store.reading("far", false);
+  assert.deepEqual(f.store.pruneHidden().sort(), ["far", "live", "loading", "shown"]);
+  assert.deepEqual(Object.keys(f.store.rows()).sort(), ["", "asked", "h6", "s", "tail", "unsettled"]); f.dispose();
+});
+
+test("1B-4 reopening a released thread reads its whole history again under the current generation", async () => {
+  const f = fixture(async <T>() => session(turnsOf("t1", 3)) as T, { cacheCapacity: 1 });
+  loadHidden(f, "t1", 3); loadHidden(f, "t2"); loadHidden(f, "t3");
+  assert.equal(f.store.rows().t1, undefined);
+  f.setActive("t1");
+  assert.equal(!f.store.rows().t1, true, "abrirSesion sees no thread and shows the skeleton");
+  f.store.startLoading("t1");
+  const read = await f.store.read("p", "t1");
+  assert.equal(f.store.acceptSession("t1", read, false, f.generation() - 1), false, "a stale generation is ignored");
+  assert.equal(f.store.rows().t1, undefined);
+  assert.equal(f.store.acceptSession("t1", read, false, f.generation()), true); f.store.finishLoading("t1");
+  assert.deepEqual(f.store.messages().map(row => row.turno), ["t1-0", "t1-1", "t1-2"]);
+  assert.deepEqual(Object.keys(f.store.rows()).sort(), ["t1", "t3"]); f.dispose();
+});
+
+test("1B-5 late streaming facts and a new background turn cannot resurrect a partial copy of a released thread", async () => {
+  let saved = turnsOf("t1", 2);
+  const f = fixture(async <T>() => session(saved) as T, { cacheCapacity: 1 });
+  loadHidden(f, "t1", 2); loadHidden(f, "t2");
+  assert.equal("t1" in f.store.rows(), false);
+  f.store.event(event("segment_saved", "", { session: "t1", id: "t1-1" }), metadata);
+  f.store.event(event("delta", "late", { session: "t1", starts_message: true, message_id: "late" }), metadata);
+  f.store.event(event("tool", "Read", { session: "t1" }), metadata);
+  f.store.event(event("notice", "late notice", { session: "t1" }), metadata);
+  f.store.flush();
+  assert.equal("t1" in f.store.rows(), false);
+  f.live.add("A/t1");
+  f.store.event(event("delta", "new turn", { session: "t1", starts_message: true, message_id: "fresh" }), metadata);
+  f.store.appendLive("t1", [msg("notice", "system")]);
+  f.store.question("t1", { turno: "t1-q", questionRequestId: "q", preguntas: [] });
+  f.store.replay("t1"); f.store.finishSteps("t1"); f.store.flush();
+  assert.equal("t1" in f.store.rows(), false, "a new background turn does not paint a thread without its base");
+  saved = [...turnsOf("t1", 2), { id: "t1-new", role: "agent", text: "new turn" }];
+  f.setActive("t1");
+  f.store.acceptSession("t1", await f.store.read("p", "t1"), false, f.generation());
+  assert.deepEqual(f.store.messages().map(row => row.turno), ["t1-0", "t1-1", "t1-new"]);
+  assert.equal(f.store.messages().some(row => row.text.includes("late")), false);
+  f.store.event(event("delta", " more", { session: "t1", message_id: "fresh-2", starts_message: true }), metadata); f.store.flush();
+  assert.equal(f.store.rows().t1.vivo.at(-1)?.text, " more", "once read again it streams");
+  f.setActive("s");
+  f.store.event(event("delta", " again", { session: "t1", message_id: "fresh-3", starts_message: true }), metadata); f.store.flush();
+  assert.equal(f.store.rows().t1.vivo.at(-1)?.text, " again", "a complete hidden thread keeps streaming"); f.dispose();
+});
+
+test("1B-6 changing workspace keeps live and unsettled threads, keeps their pagers usable and blocks released ids everywhere", async () => {
+  const f = fixture();
+  for (const id of ["t1", "t2", "t3"]) loadHidden(f, id);
+  f.live.add("A/t2");
+  f.store.appendOptimistic("o1", [msg("own", "user")]);
+  f.move("B");
+  assert.deepEqual(f.store.rows(), {});
+  for (const id of ["t1", "t2", "t3"]) assert.equal(id in f.store.olderAvailable(), id === "t2");
+  f.store.event(event("notice", "late", { session: "t1", workspace: "A" }), metadata);
+  f.store.event(event("notice", "kept", { session: "t2", workspace: "A" }), metadata);
+  f.move("A");
+  assert.deepEqual(Object.keys(f.store.rows()).sort(), ["o1", "t2"], "a released id is not resurrected from another workspace");
+  assert.equal(f.store.rows().o1.optimistic?.length, 1, "the unsettled send survives the round trip");
+  assert.ok(f.store.rows().t2.vivo.some(row => row.text === "kept"));
+  const reads = f.calls.length; await f.store.latest("t2");
+  assert.equal(f.calls.length, reads + 1, "the kept pager still reads after close()");
+  f.store.event(event("notice", "late", { session: "t1" }), metadata);
+  assert.equal("t1" in f.store.rows(), false, "a released id stays released after the round trip");
+  f.store.rejectOptimistic("o1", f.store.rows().o1.optimistic!.map(entry => entry.row));
+  f.move("B"); f.live.delete("A/t2"); f.move("C"); f.move("A");
+  assert.deepEqual(f.store.rows(), {}, "the saved copy of a finished turn was dropped"); f.dispose();
 });

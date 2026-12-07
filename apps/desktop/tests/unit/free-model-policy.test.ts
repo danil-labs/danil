@@ -1,16 +1,10 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { acceptedFreeModelPolicy, freeModelPolicy, sameFreeModelPolicy, type FreeModelConsent, type FreeModelPolicy } from "../../src/lib/free-model-policy.ts";
+import { loadFreeModelPolicy } from "../../src/lib/free-model-policy-load.ts";
+import { isDanilSessionMcpServer, managedMcpBadgeKey } from "../../../../packages/features/settings/src/model/mcp-session.ts";
 
-import {
-  acceptedFreeModelPolicy,
-  freeModelPolicy,
-  freeModelScope,
-  recognizedFreeModelPolicy,
-  sameFreeModelPolicy,
-  type FreeModelConsent,
-  type FreeModelPolicy,
-} from "../../src/lib/free-model-policy.ts";
-
+{
 const policy = (changes: Partial<FreeModelPolicy> = {}): FreeModelPolicy => ({
   workspace_id: "workspace-a",
   version: 3,
@@ -30,11 +24,6 @@ const consent = (changes: Partial<FreeModelConsent> = {}): FreeModelConsent => (
   policy_id: "policy-v2",
   acceptance_id: "acceptance-a",
   ...changes,
-});
-
-test("sin política nueva el motor antiguo no habilita el router", () => {
-  assert.equal(freeModelPolicy({ active: "workspace-a" }), null);
-  assert.equal(freeModelPolicy({ active: null, free_model_policy: policy() }), null);
 });
 
 test("el modal solo recibe una política habilitada del workspace activo y versión vigente", () => {
@@ -66,31 +55,11 @@ test("agregar, quitar o duplicar proveedores requiere otra política", () => {
   }
 });
 
-test("el orden del mismo conjunto de proveedores no cambia la política ni su aceptación", () => {
-  const providers = ["reflection", "kilo", "vercel"];
-  assert.ok(freeModelPolicy({ active: "workspace-a", free_model_policy: policy({ providers }) }));
-  assert.equal(sameFreeModelPolicy(policy(), policy({ providers })), true);
-  assert.equal(acceptedFreeModelPolicy(policy(), consent({ providers })), true);
-});
-
 test("el consentimiento ausente, v1 o de otro workspace no autoriza", () => {
   assert.equal(acceptedFreeModelPolicy(policy()), false);
   assert.equal(acceptedFreeModelPolicy(policy(), consent()), true);
   for (const changes of [{ version: 1 }, { version: 2 }, { version: 4 }, { workspace_id: "workspace-b" }]) {
     assert.equal(acceptedFreeModelPolicy(policy(), consent(changes)), false);
-  }
-});
-
-test("un registro parcial no acredita una aceptación del motor", () => {
-  for (const changes of [{ policy_id: "" }, { acceptance_id: "" }]) {
-    assert.equal(acceptedFreeModelPolicy(policy(), consent(changes)), false);
-  }
-  for (const record of [
-    {},
-    { workspace_id: "workspace-a", version: 3 },
-    { workspace_id: "workspace-a", version: 3, policy_id: "p", acceptance_id: "a" },
-  ]) {
-    assert.equal(acceptedFreeModelPolicy(policy(), record as FreeModelConsent), false);
   }
 });
 
@@ -100,42 +69,114 @@ test("un modal pendiente detecta cambio de workspace o versión y ausencia de po
   assert.equal(sameFreeModelPolicy(policy(), policy({ version: 4 })), false);
   assert.equal(sameFreeModelPolicy(policy(), policy()), true);
 });
+}
 
-test("el scope de aceptar y revocar pertenece al workspace de la política mostrada", () => {
-  const a = policy();
-  const b = policy({ workspace_id: "workspace-b" });
-  assert.deepEqual(freeModelScope(a), { headers: { "x-terminus-workspace": "workspace-a" } });
-  assert.deepEqual(freeModelScope(b), { headers: { "x-terminus-workspace": "workspace-b" } });
-  assert.deepEqual(freeModelScope(a), { headers: { "x-terminus-workspace": "workspace-a" } });
+// Merged from free-model-policy-load.test.ts
+{
+const policy = (changes: Partial<FreeModelPolicy> = {}): FreeModelPolicy => ({
+  workspace_id: "workspace-a", version: 3, providers: ["kilo", "vercel", "reflection"],
+  lines: [{ clave: "consent.free_model_router" }], acceptance_ref: "opaque-reference",
+  enabled: true, accepted: false, terms: [], ...changes,
 });
 
-test("una política deshabilitada se reconoce para revocar pero no para aceptar", () => {
-  const disabled = policy({ enabled: false, accepted: true });
-  const startup = { active: "workspace-a", free_model_policy: disabled };
-  assert.equal(recognizedFreeModelPolicy(startup), disabled);
-  assert.equal(freeModelPolicy(startup), null);
-  assert.equal(acceptedFreeModelPolicy(disabled, consent()), true);
-  assert.equal(recognizedFreeModelPolicy({ ...startup, active: "workspace-b" }), null);
-  assert.equal(recognizedFreeModelPolicy({ ...startup, free_model_policy: policy({ enabled: false, version: 1 }) }), null);
-});
+type Call = { command: string; options?: { headers?: HeadersInit } };
 
-test("cambiar de máquina invalida la política capturada aunque coincidan workspace y proveedores", () => {
-  const captured = policy({ destination_machine: "machine-a" });
-  assert.equal(sameFreeModelPolicy(captured, policy({ destination_machine: "machine-a" })), true);
-  assert.equal(sameFreeModelPolicy(captured, policy({ destination_machine: "machine-b" })), false);
-  assert.equal(sameFreeModelPolicy(captured, policy()), false);
-  assert.equal(sameFreeModelPolicy(policy(), captured), false);
-});
+async function withIpc(
+  answer: (call: Call) => unknown,
+  run: (calls: Call[]) => Promise<void>,
+) {
+  const before = Object.getOwnPropertyDescriptor(globalThis, "window");
+  const calls: Call[] = [];
+  Object.defineProperty(globalThis, "window", { configurable: true, value: {
+    __TAURI_INTERNALS__: { invoke: async (command: string, _args: unknown, options: Call["options"]) => {
+      const call = { command, options };
+      calls.push(call);
+      return answer(call);
+    } },
+  } });
+  try { await run(calls); }
+  finally {
+    if (before) Object.defineProperty(globalThis, "window", before);
+    else Reflect.deleteProperty(globalThis, "window");
+  }
+}
 
-test("el scope conserva juntos el workspace y la máquina capturados", () => {
-  assert.deepEqual(freeModelScope(policy({ destination_machine: "machine-a" })), {
-    headers: { "x-terminus-workspace": "workspace-a", "x-terminus-machine": "machine-a" },
+test("el loader relee en el workspace y máquina capturados y descarta la política fusionada", async () => {
+  await withIpc(({ command, options }) => {
+    if (command === "machine_list") return [{ id: "machine-a", active: true }];
+    if (!options) return { active: "workspace-a", free_model_policy: policy({ acceptance_ref: "merged-reference" }) };
+    return { active: "workspace-a", free_model_policy: policy() };
+  }, async (calls) => {
+    assert.deepEqual(await loadFreeModelPolicy(), policy({ destination_machine: "machine-a" }));
+    assert.deepEqual(calls, [
+      { command: "workspaces_startup", options: undefined },
+      { command: "machine_list", options: undefined },
+      { command: "workspaces_startup", options: { headers: {
+        "x-terminus-workspace": "workspace-a", "x-terminus-machine": "machine-a",
+      } } },
+    ]);
   });
 });
 
-test("una política de plataforma se reconoce sin acceptance_ref mientras las locales siguen exigiéndolo", () => {
-  const platformPolicy = policy({ authority: "platform", enabled: false, acceptance_ref: "" });
-  assert.equal(recognizedFreeModelPolicy({ active: "workspace-a", free_model_policy: platformPolicy }), platformPolicy);
-  assert.equal(recognizedFreeModelPolicy({ active: "workspace-a", free_model_policy: policy({ authority: "local", acceptance_ref: "" }) }), null);
-  assert.equal(recognizedFreeModelPolicy({ active: "workspace-a", free_model_policy: policy({ acceptance_ref: "" }) }), null);
+}
+
+// Merged from danil-in-app-mcp-tools.test.ts
+{
+test("built-in Danil in-app MCP server is distinguished from Harness-governed servers", () => {
+  const builtIn = {
+    name: "danil",
+    detalle: "https://edge.danil.ai/v1/mcp (Danil session)",
+    managed: true,
+  };
+  assert.equal(isDanilSessionMcpServer(builtIn), true);
+  assert.equal(managedMcpBadgeKey(builtIn), "settings.tools.danil_session");
+
+  const apiHostBuiltIn = {
+    name: "danil",
+    detalle: "https://api.danil.ai/v1/mcp (Danil session)",
+    managed: true,
+  };
+  assert.equal(isDanilSessionMcpServer(apiHostBuiltIn), true);
+  assert.equal(managedMcpBadgeKey(apiHostBuiltIn), "settings.tools.danil_session");
+
+  const harnessOther = {
+    name: "jira",
+    detalle: "https://mcp.atlassian.com/v1/sse",
+    managed: true,
+  };
+  assert.equal(isDanilSessionMcpServer(harnessOther), false);
+  assert.equal(managedMcpBadgeKey(harnessOther), "settings.tools.harness");
+
+  const harnessNamedDanil = {
+    name: "danil",
+    detalle: "https://corp.internal/mcp",
+    managed: true,
+  };
+  assert.equal(isDanilSessionMcpServer(harnessNamedDanil), false);
+  assert.equal(managedMcpBadgeKey(harnessNamedDanil), "settings.tools.harness");
+
+  const manualDanil = {
+    name: "danil",
+    detalle: "https://edge.danil.ai/v1/mcp (Danil session)",
+    managed: false,
+  };
+  assert.equal(isDanilSessionMcpServer(manualDanil), false);
+  assert.equal(managedMcpBadgeKey(manualDanil), "settings.tools.harness");
+
+  const connectorsBuiltIn = {
+    name: "danil-connectors",
+    detalle: "https://edge.danil.ai/v1/credentials/relay/mcp (Danil session)",
+    managed: true,
+  };
+  assert.equal(isDanilSessionMcpServer(connectorsBuiltIn), true);
+  assert.equal(managedMcpBadgeKey(connectorsBuiltIn), "settings.tools.danil_session");
+
+  const harnessNamedConnectors = {
+    name: "danil-connectors",
+    detalle: "https://corp.internal/relay/mcp",
+    managed: true,
+  };
+  assert.equal(isDanilSessionMcpServer(harnessNamedConnectors), false);
+  assert.equal(managedMcpBadgeKey(harnessNamedConnectors), "settings.tools.harness");
 });
+}

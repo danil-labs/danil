@@ -11,6 +11,24 @@
       las safe areas (notch, barra de inicio) las respeta react-native-safe-area-context.
     -->
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <script>
+      /* La PWA instalada abre siempre `<base>m/`, también en una tablet. Si esta pantalla no es de
+         teléfono (la regla de `packages/ui/src/lib/webLayout.ts`) y en esta visita no se eligió
+         el teléfono, va a la versión normal: la raíz que hay antes de `/m/`. La marca de sesión
+         evita un bucle si la raíz servida es de otra versión y devuelve aquí. */
+      (function () {
+        try {
+          var saved = sessionStorage.getItem("terminus.web.layout");
+          var phone = matchMedia("(pointer: coarse) and (max-width: 599px), (pointer: coarse) and (orientation: landscape) and (max-height: 500px)").matches;
+          if (saved === "mobile" || (saved !== "desktop" && phone)) return;
+          if (sessionStorage.getItem("terminus.web.left-phone")) return;
+          var at = location.pathname.search(/\/m(\/|$)/);
+          if (at < 0) return;
+          sessionStorage.setItem("terminus.web.left-phone", "1");
+          location.replace(location.pathname.slice(0, at) + "/");
+        } catch (e) {}
+      })();
+    </script>
     <title>%WEB_TITLE%</title>
     <link rel="manifest" href="manifest.webmanifest" />
     <link rel="apple-touch-icon" sizes="180x180" href="icons/apple-touch-icon.png" />

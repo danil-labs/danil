@@ -23,7 +23,7 @@ Exporta desde `src/client.ts` y los módulos de dominio en `src/`:
   - `multipartUpload.ts` (movido de `features/chat` en #1337): `uploadMultipart` (4 partes a la vez, reintentos, URL nueva si vence, reanudación por `resumeKey`), `partRange`, `fetchToMachine` (la máquina baja la URL por `attachment_fetch_*`), `FetchFailure` y los puertos `UploadPorts`, `FetchPorts`.
   - `partsDownload.ts` (#1337): `uploadFromEngine` y `enginePut` (el motor sube cada parte con `artifact_upload_part` o `tree_upload_part`), `DOWNLOAD_URL_FEATURE` (`download_url_v1`).
   - `client.ts` añade `currentEdgeSession()` (el contexto del grupo activo en la web; `null` en Desk).
-- Módulos incorporados en F4.4 (retirando las dependencias hacia `@terminus/computers` y `apps/desktop/src/**`):
+- Módulos incorporados en F4.4 (retirando las dependencias hacia `@danil/computers` y `apps/desktop/src/**`):
   - `edge.ts`: transporte HTTP web por cookie HttpOnly y CSRF (`edgeTransport`, `edgeIdentity`, `EdgeTransport`, `EdgeDeployment`, `EdgeError`, `EdgePerson`, `personOf`).
   - `organizations.ts`: selector tolerante de organización sobre `/v1/identity/organizations` y `select` (`createOrganizationSelection`, `announcesOrganizations`, `isOrganizationSelectionRequired`, tipos `Organization`, `OrganizationSource`, `OrganizationState`, `OrganizationSelection`). `choose` agrega a la lista la organización que devuelve `select` (una Team recién pagada aparece al instante), `rename` actualiza un nombre ya guardado sin releer, y `capabilities` se pide solo hasta confirmar `identity.organizations` (`stop` vuelve a comprobarla).
   - `github.ts`: GitHub de la persona en `/v1/credentials/github*` (`platform/credentials-v1`, sin workspace): `githubStatus`, `githubAuthorize`, `githubInstallations`, `disconnectGithub` y sus lectores.
@@ -65,4 +65,4 @@ Exporta desde `src/client.ts` y los módulos de dominio en `src/`:
 ## Estado del plan
 - Fase 2.3 (R12 = 0): cerrado; las features solo importan `platform-client` desde `queries/`.
 - Fase 4.2 (R2 y R7): cerrado; machines, identidad, workspaces, treasury y credenciales salen del OpenAPI vendorizado.
-- Fase 4.4: cerrado; 0 imports desde `packages/**` hacia `apps/desktop/src/**`, `@terminus/computers` y `@terminus/fleet`.
+- Fase 4.4: cerrado; 0 imports desde `packages/**` hacia `apps/desktop/src/**`, `@danil/computers` y `@danil/fleet`.

@@ -1,4 +1,4 @@
-import { type WordKey, WORDS, word } from "@terminus/design";
+import { type WordKey, WORDS, word } from "@danil/design";
 import { getLocales } from "expo-localization";
 
 const es = {
@@ -60,10 +60,6 @@ const es = {
   "attention.conn_untracked": "Configurado",
 
   "customize.title": "Personalizar",
-  "customize.description": "Elige qué aparece en este workspace. Agregar una vista no conecta servicios ni autoriza lecturas.",
-  "customize.add": "Agregar",
-  "customize.remove": "Quitar",
-  "customize.unavailable": "No disponible",
   "customize.broadcasts": "Difusiones",
   "customize.prototype": "Prototipo · datos de ejemplo",
   "customize.new_unavailable": "Nueva difusión · no disponible",
@@ -279,7 +275,6 @@ const es = {
   "new.no_provider": "Esta máquina no tiene ningún proveedor listo (Codex, Claude…): configúralo desde Danil.",
   "new.no_workspace": "Elige una máquina con este workspace.",
   "new.no_folder": "Crea o elige una carpeta en este workspace para empezar una tarea.",
-  "dock.long_press": "Mantén pulsado para ver sus tareas",
   "new.title": "Nueva tarea",
   "new.folder": "Carpeta",
   "new.carrying": "Llevando tu trabajo de {from} a {to}…",
@@ -555,12 +550,12 @@ const es = {
   "agent_packages.retry": "Reintentar",
   "agent_packages.notice.retry_exhausted": "La instalación sigue sin estar disponible. Vuelve a intentarlo en un momento.",
   "agent_packages.catalog.business.title": "Danil Business",
-  "agent_packages.catalog.business.description": "Cinco agentes para ventas, operaciones, marketing, finanzas y RRHH, con herramientas para producir documentos y contenido.",
+  "agent_packages.catalog.business.description": "Cinco agentes para ventas, operaciones, marketing y diseño, finanzas y recursos humanos, con herramientas para producir documentos y contenido.",
   "agent_packages.catalog.business.agents.ventas": "Ventas",
   "agent_packages.catalog.business.agents.direccion": "Operaciones",
-  "agent_packages.catalog.business.agents.diseno": "Marketing",
+  "agent_packages.catalog.business.agents.diseno": "Marketing y diseño",
   "agent_packages.catalog.business.agents.finanzas": "Finanzas",
-  "agent_packages.catalog.business.agents.rh": "RRHH",
+  "agent_packages.catalog.business.agents.rh": "Recursos humanos",
   "memory.title": "Memoria",
   "memory.open": "Memoria de {name}",
   "memory.subtitle": "Se lee de tu cuenta de Danil, aunque tus máquinas estén apagadas",
@@ -637,12 +632,6 @@ const es = {
   "task.tools.find_placeholder": "Buscar en esta conversación",
   "task.tools.subtasks": "Subtareas: {count}",
   "task.tools.title": "Herramientas",
-  "task.tools.usage": "Uso de la cuenta: resta {left} %",
-  "task.tools.usage_account": "Uso de {account}: resta {left} %",
-  "task.tools.usage_open": "Uso de la cuenta",
-  "task.usage.active": "En uso",
-  "task.usage.use": "Usar esta",
-  "task.usage.switch_failed": "No se pudo cambiar de cuenta.",
   "task.failure.interrupted": "Interrumpido",
   "task.failure.back_at": "Vuelve a las {time}.",
   "task.failure.resumes_at": "Danil la retoma sola a las {time}.",
@@ -821,10 +810,6 @@ const en: Record<Key, string> = {
   "attention.conn_untracked": "Configured",
 
   "customize.title": "Customize",
-  "customize.description": "Choose what appears in this workspace. Adding a view does not connect services or authorize reads.",
-  "customize.add": "Add",
-  "customize.remove": "Remove",
-  "customize.unavailable": "Unavailable",
   "customize.broadcasts": "Broadcasts",
   "customize.prototype": "Prototype · sample data",
   "customize.new_unavailable": "New broadcast · unavailable",
@@ -1039,7 +1024,6 @@ const en: Record<Key, string> = {
   "new.no_provider": "This machine has no provider ready (Codex, Claude…): set one up from Danil.",
   "new.no_workspace": "Pick a machine that has this workspace.",
   "new.no_folder": "Create or pick a folder in this workspace to start a task.",
-  "dock.long_press": "Long press to see their tasks",
   "new.title": "New task",
   "new.folder": "Folder",
   "new.carrying": "Carrying your work from {from} to {to}…",
@@ -1315,12 +1299,12 @@ const en: Record<Key, string> = {
   "agent_packages.retry": "Try again",
   "agent_packages.notice.retry_exhausted": "Installing still isn't available. Try again in a moment.",
   "agent_packages.catalog.business.title": "Danil Business",
-  "agent_packages.catalog.business.description": "Five agents for sales, operations, marketing, finance and HR, with tools to produce documents and content.",
+  "agent_packages.catalog.business.description": "Five agents for sales, operations, marketing and design, finance and human resources, with tools to produce documents and content.",
   "agent_packages.catalog.business.agents.ventas": "Sales",
   "agent_packages.catalog.business.agents.direccion": "Operations",
-  "agent_packages.catalog.business.agents.diseno": "Marketing",
+  "agent_packages.catalog.business.agents.diseno": "Marketing and design",
   "agent_packages.catalog.business.agents.finanzas": "Finance",
-  "agent_packages.catalog.business.agents.rh": "HR",
+  "agent_packages.catalog.business.agents.rh": "Human resources",
   "memory.title": "Memory",
   "memory.open": "{name} memory",
   "memory.subtitle": "Read from your Danil account, even with your machines off",
@@ -1397,12 +1381,6 @@ const en: Record<Key, string> = {
   "task.tools.find_placeholder": "Search this conversation",
   "task.tools.subtasks": "Subtasks: {count}",
   "task.tools.title": "Tools",
-  "task.tools.usage": "Account usage: {left}% left",
-  "task.tools.usage_account": "Usage of {account}: {left}% left",
-  "task.tools.usage_open": "Account usage",
-  "task.usage.active": "In use",
-  "task.usage.use": "Use this one",
-  "task.usage.switch_failed": "Could not switch accounts.",
   "task.failure.interrupted": "Interrupted",
   "task.failure.back_at": "It comes back at {time}.",
   "task.failure.resumes_at": "Danil resumes it on its own at {time}.",
@@ -1520,7 +1498,7 @@ const en: Record<Key, string> = {
   "workspace_projects.error.missing": "That project does not exist on this machine yet.",
 };
 
-/** The language the app speaks, also for the words that come from `@terminus/design`. */
+/** The language the app speaks, also for the words that come from `@danil/design`. */
 export const lang: "es" | "en" = getLocales()[0]?.languageCode === "es" ? "es" : "en";
 
 const catalog: Record<Key, string> = lang === "es" ? es : en;
@@ -1541,7 +1519,7 @@ export function phrase(value: string | { clave: string; datos?: Record<string, s
   return value.clave in WORDS[lang] ? word(lang, value.clave as WordKey, value.datos ?? {}) : value.clave;
 }
 
-/** Las palabras que comparte con el escritorio (`WORDS` de `@terminus/design`), con su misma clave. */
+/** Las palabras que comparte con el escritorio (`WORDS` de `@danil/design`), con su misma clave. */
 export function w(key: WordKey, vars: Record<string, string | number> = {}): string {
   return word(lang, key, vars);
 }

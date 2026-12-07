@@ -16,10 +16,11 @@ Exporta desde `src/` componentes y utilidades visuales:
 - Íconos de agente: una sola librería (`agentIcons.ts`: `AGENT_ICONS`, `AGENT_ICONS_VERSION`, `agentIconId`, `agentIcon`) con los astros (`astro.ts`, `astro-shapes-*.ts`) y las caras (`agentFaces.ts`: `bubble`, `cloud`, `blossom`, `block`, `heart`; trazos perezosos en `agentFacesData.ts` y `agent-face-<id>.ts`, generados por `apps/desktop/scripts/agent-faces.py`), al mismo nivel y nombrados por su aspecto. El agente declara su ícono en `agent.json` → `extensions.danil.icon`; el motor lo devuelve como `icon` y el front lo pinta o pinta el respaldo. Fuera del front, la lista de ids se lee de `agent-icons.json`, generado con `pnpm -C packages/ui agent-icons:manifest` (no se edita a mano). Las pinta un solo componente, `AgentAvatar` (`packages/features/projects/src/screens/AgentAvatar.tsx`; `/m` aplica la misma regla en `apps/mobile/src/ui/AgentAvatar.tsx`).
 
 - Disco de la máquina: `lib/disk-space.ts` (sin imports; parsea `storage_status`, decide el aviso por nivel, reconoce `disk_full` y trae la comparación y los cerrados que comparten la ventana y el teléfono; lo reexporta `src/index.ts`). `lib/failure.ts` dice la frase de `full` para cualquier fallo `disk_full` ([docs/API.md](../../docs/API.md) § «Disco de la máquina»).
+- Tiempo del hilo principal: `lib/idle.ts` (`afterIdle`, `afterDelayAndIdle`, `yieldToBrowser` para partir una tarea larga y `afterPaint` para leer layout —o enfocar— sin forzarlo) y `lib/row-window.ts` (`createRowWindow`: cuántas filas de una lista larga se montan; las demás reservan su alto y se montan al acercarse a lo visible; la usa el riel de tareas).
 
 ## Qué consume
 - SolidJS, Kobalte (`@kobalte/core`), Lucide (`lucide-solid`), Tailwind CSS.
-- Prohibido importar paquetes de dominio `@danil/*` o `@terminus/*` (R4).
+- Prohibido importar paquetes de dominio `@danil/*` (R4).
 
 ## Qué contratos toca
 - Rutas `/v1` del borde: ninguna.

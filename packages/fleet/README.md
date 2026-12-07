@@ -1,4 +1,4 @@
-# @terminus/fleet
+# @danil/fleet
 
 ## Qué hace
 Gestión unificada de múltiples máquinas detrás de un mismo panel.

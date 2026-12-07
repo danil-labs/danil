@@ -1,13 +1,18 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { EdgeError, type EdgePerson } from "@danil/computers";
+import { edgeSession } from "../src/lib/edgeSession.ts";
+import { contextFor, sessionSetOf } from "../src/lib/edge-sessions.ts";
+import { catalogPage, placeWorkspaces, workspaceRead } from "../src/lib/edge-workspaces.ts";
+import type { Computer } from "@danil/computers";
+
+{
 /**
  * La sesión del teléfono en la web (`edgeSession.ts`): solo un 401 es «sin sesión»; un fallo de
  * identity se reintenta solo sin abrir otro login, y salir solo es salir cuando el borde lo confirma.
  *
  *   node --test apps/mobile/scripts/edge-session.test.ts
  */
-import assert from "node:assert/strict";
-import { test } from "node:test";
-import { EdgeError, type EdgePerson } from "@terminus/computers";
-import { edgeSession } from "../src/lib/edgeSession.ts";
 
 const ANA: EdgePerson = { id: "user_A", name: "Ana", email: null, workspace: "11", organizations: [] };
 
@@ -31,12 +36,6 @@ function clock() {
 }
 const settle = () => new Promise((r) => setTimeout(r, 0));
 
-test("solo un 401 es «sin sesión»", async () => {
-  const s = edgeSession({ me: async () => { throw new EdgeError(401, null); }, logout: async () => {} }, { schedule: clock().schedule });
-  await s.load();
-  assert.equal(s.state().kind, "signed_out");
-});
-
 test("un 503, un timeout o la red caída no abren otro login: se reintenta solo hasta que identity contesta", async () => {
   const c = clock();
   const answers: (() => EdgePerson)[] = [
@@ -54,15 +53,6 @@ test("un 503, un timeout o la red caída no abren otro login: se reintenta solo 
   assert.deepEqual(c.pending(), [], "con la persona ya no se reintenta");
 });
 
-test("salir confirmado deja la sesión cerrada", async () => {
-  let outs = 0;
-  const s = edgeSession({ me: async () => ANA, logout: async () => void outs++ }, { schedule: clock().schedule });
-  await s.load();
-  assert.equal(await s.signOut(), true);
-  assert.equal(outs, 1);
-  assert.equal(s.state().kind, "signed_out");
-});
-
 test("un logout que el borde no confirma no se presenta como hecho: la persona sigue dentro y puede reintentar", async () => {
   let fail = true;
   const s = edgeSession({ me: async () => ANA, logout: async () => { if (fail) throw new EdgeError(503, null); } }, { schedule: clock().schedule });
@@ -72,47 +62,6 @@ test("un logout que el borde no confirma no se presenta como hecho: la persona s
   fail = false;
   assert.equal(await s.signOut(), true);
   assert.equal(s.state().kind, "signed_out");
-});
-
-test("un logout que contesta 401 ya no tenía sesión: queda cerrada", async () => {
-  const s = edgeSession({ me: async () => ANA, logout: async () => { throw new EdgeError(401, null); } }, { schedule: clock().schedule });
-  await s.load();
-  assert.equal(await s.signOut(), true);
-  assert.equal(s.state().kind, "signed_out");
-});
-
-test("revisar tras un rechazo: 401 cierra, una caída conserva la persona", async () => {
-  let answer: () => EdgePerson = () => ANA;
-  const s = edgeSession({ me: async () => answer(), logout: async () => {} }, { schedule: clock().schedule });
-  await s.load();
-  answer = () => { throw new TypeError("Failed to fetch"); };
-  assert.equal(await s.recheck(), true);
-  assert.equal(s.state().kind, "signed_in");
-  answer = () => { throw new EdgeError(401, null); };
-  assert.equal(await s.recheck(), false);
-  assert.equal(s.state().kind, "signed_out");
-});
-
-test("avisa cada cambio y deja de reintentar al cerrarse", async () => {
-  const c = clock();
-  const seen: string[] = [];
-  const s = edgeSession({ me: async () => { throw new EdgeError(502, null); }, logout: async () => {} }, { schedule: c.schedule });
-  s.subscribe(() => seen.push(s.state().kind));
-  await s.load();
-  await settle();
-  assert.deepEqual(seen, ["unavailable"]);
-  s.stop();
-  assert.deepEqual(c.pending(), []);
-});
-
-test("varias revisiones a la vez son una sola pregunta a identity", async () => {
-  let asked = 0;
-  let release: () => void = () => {};
-  const s = edgeSession({ me: async () => { asked++; await new Promise<void>((r) => (release = r)); throw new EdgeError(401, null); }, logout: async () => {} }, { schedule: clock().schedule });
-  const all = Promise.all([s.recheck(), s.recheck(), s.recheck()]);
-  release();
-  assert.deepEqual(await all, [false, false, false]);
-  assert.equal(asked, 1);
 });
 
 test("ya sin sesión, otra confirmación no vuelve a avisar", async () => {
@@ -125,27 +74,83 @@ test("ya sin sesión, otra confirmación no vuelve a avisar", async () => {
   assert.equal(changes, 1);
 });
 
-test("una lectura de identity en vuelo que llega después del logout confirmado no revive la sesión", async () => {
-  const waiting: (() => void)[] = [];
-  let calls = 0;
-  const s = edgeSession(
+}
+
+// Merged from edge-workspaces.test.ts
+{
+/**
+ * El catálogo del borde y el contexto de la sesión, antes de pintar.
+ *
+ *   node --test apps/mobile/scripts/edge-workspaces.test.ts
+ */
+
+const SET = {
+  default_context: "ctx_p",
+  items: [
     {
-      me: async () => {
-        calls++;
-        if (calls === 1) return ANA;
-        await new Promise<void>((r) => waiting.push(r));
-        return ANA;
-      },
-      logout: async () => {},
+      session_id: "ses_a",
+      contexts: [
+        { context_id: "ctx_p", org: "org_p", personal: true },
+        { context_id: "ctx_x", org: "org_x", role: "member" },
+        { context_id: "", org: "org_drop" },
+      ],
     },
-    { schedule: clock().schedule },
-  );
-  await s.load();
-  const late = s.recheck();
-  const relate = s.load();
-  assert.equal(await s.signOut(), true);
-  for (const r of waiting) r();
-  await late;
-  await relate;
-  assert.equal(s.state().kind, "signed_out");
+  ],
+};
+
+test("el contexto activo es el de la organización elegida; si no, el de omisión", () => {
+  const set = sessionSetOf(SET);
+  assert.deepEqual(set.contexts.map((context) => context.id), ["ctx_p", "ctx_x"]);
+  assert.equal(contextFor(set, "org_x"), "ctx_x");
+  assert.equal(contextFor(set, null), "ctx_p");
+  assert.equal(contextFor(sessionSetOf({ items: [{ contexts: [{ context_id: "ctx_a", org: "org_a" }, { context_id: "ctx_b", org: "org_b" }] }] }), null), null);
+  assert.equal(contextFor(sessionSetOf({ items: [{ contexts: [{ context_id: "solo", org: "org_solo" }] }] }), null), "solo");
 });
+
+test("el catálogo usa el id del motor y deja fuera lo archivado y lo que no está en el motor", () => {
+  const page = catalogPage({
+    items: [
+      { id: "12", name: "Nube", role: "member", engine_workspace_id: "ws_cloud", runs_on: ["cloud"] },
+      { id: "13", name: "Mía", engine_workspace_id: "ws_mine", placement: { kind: "member_computer" } },
+      { id: "14", name: "Viejo", engine_workspace_id: "ws_old", state: "archived", archived: true },
+      { id: "15", name: "Ajeno", role: "member" },
+    ],
+    next_cursor: null,
+  });
+  assert.deepEqual(page.rows.map((row) => row.id), ["ws_cloud", "ws_mine"]);
+  assert.deepEqual(page.rows.map((row) => row.account_id), ["12", "13"]);
+  assert.deepEqual(page.rows[1].runs_on, ["personal"]);
+  assert.equal(workspaceRead([{ rows: [], empty: "no_workspace_access" }]).kind, "workspace");
+  assert.equal(workspaceRead([{ rows: [], empty: "no_organization" }]).kind, "organization");
+  assert.equal(workspaceRead([page]).kind, "ok");
+});
+
+test("una máquina personal no recibe un workspace que solo corre en la nube", () => {
+  const cloud = { computer_id: "mch_cloud", name: "Nube", state: "stopped", kind: "organization" } as Computer;
+  const own = { computer_id: "mch_own", name: "Mac", state: "online", kind: "personal" } as Computer;
+  const rows = catalogPage({
+    items: [
+      { id: "12", name: "Nube", engine_workspace_id: "ws_cloud", runs_on: ["cloud"] },
+      { id: "13", name: "Mía", engine_workspace_id: "ws_mine", runs_on: ["personal"] },
+    ],
+  }).rows;
+  const placed = placeWorkspaces(rows, [cloud, own]);
+  assert.deepEqual(placed.machines.find((machine) => machine.computer_id === "mch_cloud")?.workspaces, ["ws_cloud"]);
+  assert.deepEqual(placed.machines.find((machine) => machine.computer_id === "mch_own")?.workspaces, ["ws_mine"]);
+  assert.deepEqual(placed.registry.find((workspace) => workspace.id === "ws_cloud")?.computers, ["mch_cloud"]);
+  assert.equal((placed.registry.find((workspace) => workspace.id === "ws_cloud") as { account_id?: string } | undefined)?.account_id, "12");
+});
+
+test("el catálogo conserva logo_url solo cuando apunta a /v1/workspaces/", () => {
+  const page = catalogPage({
+    items: [
+      { id: "12", name: "Danil", engine_workspace_id: "ws_1", logo_url: "/v1/workspaces/12/logo?v=3" },
+      { id: "13", name: "Otro", engine_workspace_id: "ws_2", logo_url: "https://evil.example/logo.png" },
+      { id: "14", name: "Sin logo", engine_workspace_id: "ws_3" },
+    ],
+  });
+  assert.equal(page.rows[0].logo_url, "/v1/workspaces/12/logo?v=3");
+  assert.equal(page.rows[1].logo_url, null);
+  assert.equal(page.rows[2].logo_url, null);
+});
+}

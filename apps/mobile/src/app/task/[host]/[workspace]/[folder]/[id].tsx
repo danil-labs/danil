@@ -1,13 +1,13 @@
-import { RADIUS, TEXT, type MachineFailureTone, machineFailureView, storageNotice } from "@terminus/design";
+import { RADIUS, TEXT, type MachineFailureTone, machineFailureView, storageNotice } from "@danil/design";
 import * as Crypto from "expo-crypto";
 import { AgentAvatar } from "../../../../../ui/AgentAvatar";
 import { SendButton } from "../../../../../ui/SendButton";
 import { Stack, router, useFocusEffect, useLocalSearchParams } from "expo-router";
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { AppState, FlatList, Image, type NativeScrollEvent, type NativeSyntheticEvent, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
-import { type HistoryRead, HistoryPager, type LoadedHistory, type OlderState, hasOlder, hasRecentGap } from "@terminus/chat";
-import { type ChatEvent, DEFAULT_CHAT_VEIL, type Question, type Turn, savesSessionModel } from "@terminus/protocol";
-import { delegatedOf } from "@terminus/tasks";
+import { type HistoryRead, HistoryPager, type LoadedHistory, type OlderState, hasOlder, hasRecentGap } from "@danil/chat";
+import { type ChatEvent, DEFAULT_CHAT_VEIL, type Question, type Turn, savesSessionModel } from "@danil/protocol";
+import { delegatedOf } from "@danil/tasks";
 import {
   type ChatBackdropView,
   type PendingQuestion,
@@ -39,7 +39,7 @@ import { failureGesture, failureKey, failureSentence, isInterruption, retryTarge
 import { QueueMemory, steerMemory, steerNotice, steerRefusal } from "../../../../../lib/steer";
 import { handoverGate, livePending, sendWithHandover, type PendingHandover } from "../../../../../lib/handover";
 import { publishWork, releaseWork } from "../../../../../lib/workSheet";
-import { hasKey, lang, phrase, t, w } from "../../../../../lib/i18n";
+import { hasKey, lang, t, w } from "../../../../../lib/i18n";
 import { storageNote, storageText } from "../../../../../lib/storage";
 import { type ScrollAnchor, anchorOf, restoreAnchor, scrollToEnd } from "../../../../../lib/scrollAnchor";
 import { type Follow, MARGIN, OPENED, fromTop, jumped, scrolled, showJump, unseen } from "../../../../../lib/follow";
@@ -101,10 +101,14 @@ export default function TaskScreen() {
   const params = useLocalSearchParams<{ host: string; workspace: string; folder: string; id: string }>();
   const { workspace, id } = params;
   const folder = params.folder === "_" ? "" : params.folder;
-  const { ready: machinesReady, contextReady, fleet, attention, hosts, hostOf, subscribe, titleOf, registry } = useMachines();
+  const { ready: machinesReady, contextReady, fleet, attention, hosts, hostOf, holdTask, resolving, subscribe, titleOf, registry } = useMachines();
   const { getToken, plane } = useAccount();
   const accountBackground = registry?.find((w) => w.id === workspace)?.background_url ?? null;
-  const host = hostOf(params.host);
+  // La máquina de la organización de esta tarea, nunca el enlace de otra (SEC-3).
+  const host = hostOf(params.host, workspace);
+  const hostContext = host?.context;
+  // La tarea abierta fija su máquina; si es de otra organización de la persona, la resuelve por la tarea (no por la activa).
+  useEffect(() => holdTask(params.host, workspace), [holdTask, params.host, workspace]);
   // Con el disco lleno, el turno dice por qué no avanza en lugar del indicador.
   const storage = useStorageAlerts();
   const storageAlert = host ? storage[host.id] : undefined;
@@ -244,6 +248,8 @@ export default function TaskScreen() {
         machineName: host?.label,
         wakes: host?.canAct() === "wakes",
         power: host?.power(),
+        // `otherOrg`: el workspace de la tarea no está en el directorio de la organización activa.
+        ...(registry ? { otherOrg: !registry.some((row) => row.id === workspace) } : {}),
       });
       if (machineView) {
         return setNote({
@@ -257,7 +263,7 @@ export default function TaskScreen() {
       if (clave && hasKey(clave)) return setNote({ text: t(clave), tone: "error" });
       setNote({ text: t("task.error", { detail: error instanceof Error ? error.message : String(error) }), tone: "error" });
     },
-    [host],
+    [host, registry, workspace],
   );
 
   // La tarea abierta ahora: una lectura de la anterior que llega tarde no la pisa.
@@ -397,8 +403,9 @@ export default function TaskScreen() {
 
   useEffect(
     () =>
-      subscribe((from, events, gap) => {
-        if (from !== params.host) return;
+      subscribe((from, events, gap, context) => {
+        // La misma máquina en otra organización es otro enlace: solo cuenta el de esta tarea (SEC-3).
+        if (from !== params.host || (context ?? undefined) !== (hostContext ?? undefined)) return;
         if (gap) return void refresh().catch(fail);
         for (const event of events) {
           if (event.name !== "chat" && event.name !== "question" && event.name !== "session") continue;
@@ -597,15 +604,6 @@ export default function TaskScreen() {
   });
   const machineReady = host?.power() === "on" && host.canAct() === "now";
   const canHandoff = handover.allowed && machineReady;
-  const handoverReason = !host || !view
-    ? t("composer.loading")
-    : !handover.allowed && handover.reason
-      ? hasKey(handover.reason) ? t(handover.reason) : phrase({ clave: handover.reason })
-      : machineReady
-        ? null
-        : host.canAct() === "outdated"
-          ? w("web.machines.outdated_action", { name: host.label })
-          : w("web.machines.off_action", { name: host.label });
   const permissions = useMemo(() => view?.permissions ?? [], [view?.permissions]);
   // Otro cliente pudo decidir: `pending_requests` manda, sin decisión optimista.
   useEffect(() => {
@@ -914,7 +912,7 @@ export default function TaskScreen() {
     }
   };
   const cached = cachedNote ? <Text style={[styles.banner, { color: theme.textMuted, backgroundColor: theme.muted }]}>{cachedNote}</Text> : undefined;
-  const reachability = taskScreenReachability({ machinesReady, contextReady, fleet, hasHost: Boolean(host), hasView: Boolean(view) });
+  const reachability = taskScreenReachability({ machinesReady, contextReady, fleet, hasHost: Boolean(host) || resolving.has(params.host), hasView: Boolean(view) });
   const liveWorkRunning = running && [...thread.lines, ...liveLines].some((line) => line.kind === "work" && line.live);
   const showOptimisticUser = shouldShowOptimisticUser(optimisticSend, turns);
   const effectiveRunning = running || Boolean(optimisticSend?.acked);
@@ -1155,7 +1153,6 @@ export default function TaskScreen() {
         permissionMode={workspaceMode}
         savedPermissionMode={savedMode}
         providerLocked={!canHandoff}
-        providerLockedReason={handoverReason}
         canHandoff={canHandoff}
         pendingProvider={pendingHandover?.to ?? null}
         onPendingProvider={(provider) => {

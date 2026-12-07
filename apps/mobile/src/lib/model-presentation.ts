@@ -1,4 +1,4 @@
-import { canonicalAgentId, danilCreditsTierLabel, danilServiceOf, isDanilCreditsModel, isDanilCreditsSurface, isFreeRouterAgent, isRetiredAgent, modelName, OPENCODE } from "@terminus/tasks";
+import { canonicalAgentId, danilCreditsTierLabel, danilServiceOf, isDanilCreditsModel, isDanilCreditsSurface, isFreeRouterAgent, isRetiredAgent, modelName, OPENCODE } from "@danil/tasks";
 
 type ModelCatalog = Parameters<typeof modelName>[1];
 

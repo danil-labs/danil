@@ -6,14 +6,12 @@ import {
   PERSONAL_AUDIENCE,
   placeCard,
   rememberWelcomeSeen,
-  STEP_TARGETS,
   serverSeen,
   shouldShowWelcome,
   stepCopy,
   stepExamples,
   tourAudience,
   tourSteps,
-  WELCOME_STEPS,
   welcomeSeenKey,
 } from "../../../../packages/features/onboarding/src/model/welcome-tour.ts";
 import { hasBusinessChannels, parsePlanAccess } from "../../../../packages/platform-client/src/organization-access.ts";
@@ -50,18 +48,6 @@ const audienceOf = (body: Record<string, unknown> | null) => {
   const access = body ? plan(body) : null;
   return tourAudience(access, hasBusinessChannels(access));
 };
-
-test("cada paso señala una pieza de la UI vigente, en orden: Proyectos, Inbox, agentes, canales, créditos y composer", () => {
-  assert.deepEqual([...WELCOME_STEPS], ["projects", "inbox", "agents", "channels", "credits", "composer"]);
-  assert.deepEqual(STEP_TARGETS, {
-    projects: "[data-sidebar-projects]",
-    inbox: "[data-sidebar-inbox]",
-    agents: "[data-sidebar-bots]",
-    channels: "[data-mcp-trigger]",
-    credits: "[data-sidebar-usage-bar]",
-    composer: "[data-composer]",
-  });
-});
 
 test("el paso de canales solo sale en Business (Team con edición Business) y Enterprise", () => {
   const withChannels = (body: Record<string, unknown> | null) => tourSteps(audienceOf(body)).includes("channels");

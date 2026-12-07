@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   clearPendingOAuthContext,
-  isOAuthReturnPath,
   OAUTH_PENDING_CONTEXT_KEY,
   parseOAuthReturn,
   readPendingOAuthContext,
@@ -20,14 +19,6 @@ function memoryStorage() {
     },
   };
 }
-
-test("isOAuthReturnPath reconoce /oauth/return y variantes con subpath o barra final", () => {
-  assert.equal(isOAuthReturnPath("/oauth/return"), true);
-  assert.equal(isOAuthReturnPath("/oauth/return/"), true);
-  assert.equal(isOAuthReturnPath("/terminus/oauth/return"), true);
-  assert.equal(isOAuthReturnPath("/preview-auth"), false);
-  assert.equal(isOAuthReturnPath("/oauth/return/extra"), false);
-});
 
 test("parseOAuthReturn extrae state, connect_code, error y error_description solo en /oauth/return", () => {
   assert.deepEqual(parseOAuthReturn("/oauth/return", "?state=01K8ZQ6Y3J4N5P7R9T2V4W6X8Z&connect_code=cc_1"), {

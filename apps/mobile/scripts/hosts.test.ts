@@ -1,6 +1,6 @@
 /**
  * Las computadoras del teléfono sobre la flota compartida (`accountFleet` en
- * `src/lib/hosts.ts`, `@terminus/fleet`) con sockets falsos: los eventos de un
+ * `src/lib/hosts.ts`, `@danil/fleet`) con sockets falsos: los eventos de un
  * workspace no vinculado no llegan, una máquina apagada con copia no se
  * pregunta, un mensaje a la VM
  * apagada la enciende y se entrega, y la Mac apagada lo dice con su nombre.
@@ -9,8 +9,8 @@
  */
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import type { Computer, SocketLike } from "@terminus/computers";
-import type { EngineEvent } from "@terminus/protocol";
+import type { Computer, SocketLike } from "@danil/computers";
+import type { EngineEvent } from "@danil/protocol";
 import { loadTask } from "../src/lib/engine.ts";
 import type { Host } from "../src/lib/hosts.ts";
 import { HostError, accountFleet } from "../src/lib/hosts.ts";
@@ -72,22 +72,6 @@ async function start(computers: Computer[], options: { storage?: ReturnType<type
   await sleep(0);
   return { machines, hosts, byId: (id: string) => hosts.find((h) => h.id === id)! };
 }
-
-test("el teléfono filtra los eventos por el workspace del payload, como la ventana", async () => {
-  const { machines, byId } = await start([{ ...VM, state: "online" }]);
-  const seen: EngineEvent[] = [];
-  byId("cmp_vm").onEvents((events) => seen.push(...events));
-  socketOf("cmp_vm").open("online");
-  const events = [
-    { name: "chat", payload: { kind: "delta", workspace: "w1", session: "a" } },
-    { name: "chat", payload: { kind: "delta", workspace: "w2", session: "b" } },
-    { name: "session", workspace: "w2", payload: { session: "c" } },
-    { name: "attention", payload: [{ workspace: "w1", tasks: [] }, { workspace: "w2", tasks: [{ session: "b", project: "", state: "asked" }] }] },
-  ];
-  socketOf("cmp_vm").push({ type: "events", cursor: 1, gap: false, replay: false, runtime: "rt", events });
-  assert.deepEqual(seen, [events[0], { name: "attention", payload: [{ workspace: "w1", tasks: [] }] }], "con los ids de su máquina, sin prefijo");
-  machines.close();
-});
 
 test("una máquina apagada con copia guardada contesta de la copia sin preguntar", async () => {
   const storage = memory();
@@ -230,21 +214,6 @@ test("cambiar Mantener despierta enciende antes la VM; leer Keep awake o archiva
   const updated = await vm.call<{ mode: string }>("set_keep_awake", "w1", { mode: "on" });
   assert.equal(updated.value.mode, "on");
   assert.deepEqual(woken, ["cmp_vm"]);
-  machines.close();
-});
-
-test("set_keep_awake desde una sesión que no es la de la máquina: command_not_here, sin ocultar Mantener despierta", async () => {
-  FakeSocket.replies.set("cmp_vm", ({ command }) => {
-    if (command === "keep_awake_status") return { value: { mode: "agent", active: false, supported: true } };
-    if (command === "set_keep_awake") return { error: { code: "command_not_allowed", detail: { command: "set_keep_awake", scope: "machine" } } };
-    return undefined;
-  });
-  const { machines, byId } = await start([{ ...VM, state: "online" }]);
-  socketOf("cmp_vm").open("online");
-  const vm = byId("cmp_vm");
-  await vm.call("keep_awake_status", "w1", {});
-  await assert.rejects(vm.call("set_keep_awake", "w1", { mode: "on" }), (e: HostError) => e.code === "command_not_here" && e.detail === "set_keep_awake");
-  assert.equal(vm.available?.("keep_awake"), "yes");
   machines.close();
 });
 

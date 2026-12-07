@@ -1,4 +1,4 @@
-import { RADIUS, TEXT } from "@terminus/design";
+import { RADIUS, TEXT } from "@danil/design";
 import { SendButton, WEB_TAP_GUARD } from "./SendButton";
 import {
   ATTACHMENT_DOCUMENTS_FEATURE,
@@ -10,9 +10,9 @@ import {
   type ProviderInfo,
   type ProviderModels,
   type SlashMenu,
-} from "@terminus/protocol";
-import { replaceSlash, slashAt } from "@terminus/chat";
-import { canonicalAgentId, creditsBalanceState, DANIL_CREDITS_MODEL, danilServiceOf, FREE_ROUTER_MODEL, isDanilCreditsModel, isFreeRouterAgent, menuSurfaces, modelName, modelPresentation, previewLabel, type CreditsBalanceState, type RouterOfferState, type Surface, surfaceHas, surfaceOf } from "@terminus/tasks";
+} from "@danil/protocol";
+import { replaceSlash, slashAt } from "@danil/chat";
+import { canonicalAgentId, creditsBalanceState, DANIL_CREDITS_MODEL, danilServiceOf, FREE_ROUTER_MODEL, isDanilCreditsModel, isFreeRouterAgent, menuSurfaces, modelName, modelPresentation, previewLabel, type CreditsBalanceState, type RouterOfferState, type Surface, surfaceHas, surfaceOf } from "@danil/tasks";
 import * as DocumentPicker from "expo-document-picker";
 import { File } from "expo-file-system";
 import * as ImagePicker from "expo-image-picker";
@@ -170,7 +170,6 @@ export function Composer({
   permissionMode = null,
   savedPermissionMode = null,
   providerLocked = false,
-  providerLockedReason = null,
   canHandoff = false,
   pendingProvider = null,
   onPendingProvider,
@@ -204,10 +203,8 @@ export function Composer({
   permissionMode?: string | null;
   /** El modo que guarda la tarea abierta: manda sobre el del workspace, como al reanudar en la ventana. */
   savedPermissionMode?: string | null;
-  /** El proveedor no se puede cambiar ahora; `providerLockedReason` dice por qué. */
+  /** El proveedor no se puede cambiar ahora. */
   providerLocked?: boolean;
-  /** El motivo ya escrito: `hand_over_blocked`, el turno vivo o la máquina. */
-  providerLockedReason?: string | null;
   /** La tarea abierta puede cambiar de CLI (`provider_handoff_v1`), con confirmación. */
   canHandoff?: boolean;
   /** El CLI que se aplicará al enviar, si la persona ya lo confirmó. */
@@ -963,7 +960,6 @@ export function Composer({
           return (
             <>
               <SheetSection>{w("chat.model.providers")}</SheetSection>
-              {locked ? <Text style={[styles.hint, { color: theme.textMuted, paddingHorizontal: 18 }]}>{providerLockedReason ?? w("chat.model.locked")}</Text> : null}
               {usable.map((p) => {
                 // Lo utilizable y lo de la tarea; los gratuitos sin activar también, para llevar a activarlos. El Router va en Danil.
                 const own = surfaces.filter((s) => s.provider === p.id && !isRouterSurface(s) && (menu.includes(s) || s.catalogo === "gratuitos"));

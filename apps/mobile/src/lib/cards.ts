@@ -1,10 +1,10 @@
 /**
- * Lo que la tarjeta compartida (`taskCard` de `@terminus/tasks`) necesita de
+ * Lo que la tarjeta compartida (`taskCard` de `@danil/tasks`) necesita de
  * una tarea del teléfono. Entre máquinas el id puede repetirse: la tarjeta
  * trabaja con `host/id`.
  */
-import type { AttentionState, WorkspaceAttention } from "@terminus/protocol";
-import { type CardTask, delegatedAttention, type TaskCard, taskCard, withFamilyActivity } from "@terminus/tasks";
+import type { AttentionState, WorkspaceAttention } from "@danil/protocol";
+import { type CardTask, delegatedAttention, type TaskCard, taskCard, withFamilyActivity } from "@danil/tasks";
 import { type Task, taskKey } from "./engine";
 
 export type Marks = {

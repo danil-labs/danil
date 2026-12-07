@@ -98,10 +98,6 @@ function FigmaMark(props: { size?: number }) {
   return <MarcaServicio id="figma" size={props.size} />;
 }
 
-function ExcalidrawMark(props: { size?: number }) {
-  return <MarcaServicio id="excalidraw" size={props.size} />;
-}
-
 function AtlassianMark(props: { size?: number }) {
   return <MarcaServicio id="atlassian" size={props.size} />;
 }
@@ -220,7 +216,6 @@ const MARCAS_PROVEEDOR: Record<string, (props: { size?: number }) => JSX.Element
   bitbucket: BitbucketMark,
   figma: FigmaMark,
   atlassian: AtlassianMark,
-  excalidraw: ExcalidrawMark,
   notion: NotionMark,
 };
 

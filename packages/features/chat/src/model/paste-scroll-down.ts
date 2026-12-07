@@ -30,8 +30,12 @@ export function crearBajada({ ponSigue, ponEscapado, ponNuevos, sigue, destino, 
      * A dónde íbamos cuando esto empezó. El fondo se mueve mientras bajamos —
      * el agente sigue escribiendo—: la condición de «ya llegué» mira el menor
      * de los dos, y el tramo nuevo lo recoge la ventana de `duracion`.
+     *
+     * Se lee en el primer cuadro y no aquí: `bajar` se pide en el mismo tic en
+     * que Solid acaba de escribir el hilo, y medir el fondo entonces obliga al
+     * navegador a un layout síncrono (39 ms medidos en app.danil.ai al montar).
      */
-    let objetivo = destino();
+    let objetivo: number | undefined;
     const finDeLaDuracion = Date.now() + (o.duracion ?? 0);
 
     const siguiente = async (): Promise<boolean> => {
@@ -56,6 +60,7 @@ export function crearBajada({ ponSigue, ponEscapado, ponNuevos, sigue, destino, 
         // barra debajo de un rango vivo lo extiende solo.
         if (haySeleccion()) return siguiente();
 
+        objetivo ??= destino();
         if (desde < Math.min(objetivo, destino())) {
           if (animacion?.comportamiento === comportamiento) {
             if (comportamiento === "instantanea") {
@@ -108,23 +113,14 @@ export function crearBajada({ ponSigue, ponEscapado, ponNuevos, sigue, destino, 
     };
 
     /**
-     * «Instantánea» es sin esperar un cuadro. El resto del método vive dentro
-     * de un `requestAnimationFrame` —correcto para el muelle, que necesita el
-     * reloj— y lo contrario de lo que pide un salto: entre que el hilo entra
-     * en el DOM y corre ese cuadro, el navegador pinta una vez con la
-     * conversación arriba, y se ve moverse el scroll.
-     *
-     * Colocar aquí llega a tiempo: quien pide el salto ya está dentro del
-     * cuadro, el efecto de `Chat.tsx` corre con el DOM puesto, y el
-     * `ResizeObserver` corre después del layout y antes del pintado. Mover la
-     * barra no cambia el layout: el primer pintado ya sale colocado.
-     *
-     * La bajada sigue arrancando igual y recoge en la ventana de duración lo
-     * que el hilo crezca después — el markdown reflowea, los diffs se miden.
-     * Esto solo se adelanta al primer cuadro.
+     * «Instantánea» no coloca aquí, aunque el primer pintado deba salir ya
+     * abajo: leer el fondo en este tic es un layout forzado justo después de
+     * que el hilo entra en el DOM. Llega antes del pintado por otra puerta:
+     * `sigue()` ya es verdad, y el `ResizeObserver` del contenido —que corre
+     * después del layout y antes del pintado— pega al fondo con las medidas
+     * ya hechas. El primer cuadro de abajo termina el salto si el contenido
+     * no cambió de tamaño, y la ventana de `duracion` recoge lo que crezca.
      */
-    if (comportamiento === "instantanea" && sigue()) ponScrollTop(destino());
-
     if (!o.esperar) animacion = undefined;
     // Ya hay una bajada igual corriendo: sumarse a ella en vez de reiniciar el
     // muelle desde velocidad cero.

@@ -39,11 +39,11 @@ import type {
   Workspace,
   WorkspaceAttention,
   LiveTurn,
-} from "@terminus/protocol";
-import { type HistoryRead, readDetailText, readVisualHtml, type VisualPart, type VisualWhole, VISUAL_FILE, VISUAL_TREE } from "@terminus/chat";
-import { readChatFile, readTreeFile, sessionModelArgs, type TreePart } from "@terminus/protocol";
+} from "@danil/protocol";
+import { type HistoryRead, readDetailText, readVisualHtml, type VisualPart, type VisualWhole, VISUAL_FILE, VISUAL_TREE } from "@danil/chat";
+import { readChatFile, readTreeFile, sessionModelArgs, type TreePart } from "@danil/protocol";
 import { agentEntryKey, agentOrigin, agentProject, agentShadowedBy, declaredIcon, resolveAgentsInContext, winnersIn, type AgentOrigin, type LeveledAgent, type RepoAgent } from "../../../../packages/features/settings/src/agent-packages.ts";
-import { type AccountWorkspace, groupWorkspaces, linkedAttention, onlyLinked, registryProjects, withRegistry } from "@terminus/computers";
+import { type AccountWorkspace, groupWorkspaces, linkedAttention, onlyLinked, registryProjects, withRegistry } from "@danil/computers";
 import {
   ATTACHMENT_MIMES,
   COMMAND_UNSUPPORTED,
@@ -55,9 +55,9 @@ import {
   isImageMime,
   isSingleAttention,
   isUnknownCommand,
-} from "@terminus/protocol";
-import type { TaskActivity } from "@terminus/design";
-import { canonicalAgentId, chipModel, FREE_ROUTER_OPENCODE, type FlatRow, isFreeRouterAgent, flattenTasks, launcherOf, REMOTE_CHILD_FEATURE, type RemoteScope, remoteLauncherOf, type Surface } from "@terminus/tasks";
+} from "@danil/protocol";
+import type { TaskActivity } from "@danil/design";
+import { canonicalAgentId, chipModel, FREE_ROUTER_OPENCODE, type FlatRow, isFreeRouterAgent, flattenTasks, launcherOf, type RemoteScope, remoteLauncherOf, type Surface } from "@danil/tasks";
 import { AUTO_MODE } from "./composer.ts";
 import { type Host, HostError } from "./hosts.ts";
 
@@ -67,6 +67,8 @@ export type Task = SessionRow & {
   host: string;
   /** Hija remota: la `taskKey` de su coordinador en otra máquina (`mergeSnapshots`). */
   remote_launcher?: string | null;
+  /** Hija remota cuyo coordinador no está a la vista: sale en la lista principal con su marca. */
+  remote_orphan?: boolean;
   /** La atención de la familia, si la entrada la carga (`withFamilyActivity`). */
   delegated_activity?: TaskActivity;
   workspace: string;
@@ -418,15 +420,15 @@ export function mergeSnapshots(parts: HostSnapshot[], tagMachines: (host: string
     for (const id of part.live) live.add(`${part.host}/${id}`);
     if (part.cachedAt !== null) cached = Math.max(cached ?? 0, part.cachedAt);
   }
-  // Una hija remota (otra máquina la mandó crear) va con su coordinador si está a la vista, como en el riel.
-  const remote: RemoteScope = {
-    announces: (machine) => !!parts.find((p) => p.host === machine)?.features?.includes(REMOTE_CHILD_FEATURE),
-    idOf: (machine, task) => taskKey({ host: machine, id: task }),
-  };
-  const keys = new Set(tasks.map(taskKey));
+  // Una hija remota (otra máquina la mandó crear) va con su coordinador si está a la vista, como en el riel;
+  // si no, sale suelta y marcada (`withRemoteLaunchers`). Decide la fila, no lo que anuncia su máquina.
+  const remote: RemoteScope = { idOf: (machine, task) => taskKey({ host: machine, id: task }) };
+  const keys = new Set([...tasks, ...delegated].map(taskKey));
   for (const task of tasks.splice(0)) {
-    const launcher = remoteLauncherOf({ ...task, machine: task.host }, remote);
-    (launcher && !task.pinned && keys.has(launcher) ? delegated : tasks).push(launcher ? { ...task, remote_launcher: launcher } : task);
+    const launcher = remoteLauncherOf(task, remote);
+    const found = launcher !== null && launcher !== taskKey(task) && keys.has(launcher);
+    const row = found ? { ...task, remote_launcher: launcher } : launcher ? { ...task, remote_orphan: true } : task;
+    (found && !task.pinned ? delegated : tasks).push(row);
   }
   tasks.sort((a, b) => b.created_at - a.created_at);
   const providers = Object.fromEntries(parts.map((p) => [p.host, p.providers]));
@@ -595,7 +597,7 @@ export type Draft = {
 
 /**
  * El proveedor y el modelo con que sigue una tarea, en el orden de la ventana
- * (`chipModel` en `@terminus/tasks`): el elegido, el observado y, en una
+ * (`chipModel` en `@danil/tasks`): el elegido, el observado y, en una
  * subtarea, el de su último turno.
  */
 export function taskDefaults(view: TaskView): { provider: string; model: string | null } {

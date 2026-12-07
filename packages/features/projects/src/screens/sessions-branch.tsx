@@ -5,6 +5,7 @@ import { iconoDeAgente } from "../model/ports";
 import { createPref } from "../../../../session/src/prefs";
 import { cn } from "../../../../ui/src/lib/utils";
 import { KeyedList } from "../../../../ui/src/KeyedList";
+import { createRowWindow } from "../../../../ui/src/lib/row-window.ts";
 import { AgentAvatar } from "./AgentAvatar";
 import { displayName } from "../queries/profiles";
 import EstadoDeTarea from "./TaskStatus";
@@ -16,6 +17,9 @@ import { Pressable } from "../../../../ui/src/Pressable";
 import type { SessionRow, SessionsProps } from "./sessions-model";
 import type { SessionsState } from "./sessions-state";
 import type { createFila } from "./sessions-row";
+
+/** Si la rama es la tarea `id` o la lleva dentro, a cualquier nivel. */
+const containsTask = (rama: RamaDeTareas<SessionRow>, id: string): boolean => rama.tarea.id === id || rama.hijas.some((hija) => containsTask(hija, id));
 
 /**
  * Qué tareas padre están desplegadas, por id. Una rama nace plegada: las
@@ -153,7 +157,16 @@ export function createAuthorGroups(props: SessionsProps, state: SessionsState, R
       const primera = lista.findIndex((branch) => !fijada(branch.tarea));
       return primera > 0 ? taskIdentity(lista[primera].tarea) : null;
     });
-    return <Show when={props.groupByAuthor !== false} fallback={<ul class={cn("m-0 flex min-w-0 list-none flex-col p-0 [&>li]:min-w-0", tarjetaDelRiel() ? "gap-0.5" : "gap-2")}><KeyedList each={ordenadas()} by={branch => taskIdentity(branch.tarea)}>{branch => <Rama rama={branch()} trasLasFijadas={trasLasFijadas() === taskIdentity(branch().tarea)} />}</KeyedList></ul>}>
+    // En el riel, las filas que no se ven todavía no se montan (`createRowWindow`); la abierta, siempre.
+    const rowWindow = createRowWindow({
+      total: () => ordenadas().length,
+      keep: () => (props.current ? ordenadas().findIndex((branch) => containsTask(branch, props.current!)) : -1),
+      // La tarjeta mide 52 px fijos; la fila compacta, una línea con su relleno. El hueco es el de la lista.
+      pitch: () => (tarjetaDelRiel() ? 54 : 38),
+      gap: () => (tarjetaDelRiel() ? 2 : 8),
+    });
+    const mountedBranches = createMemo(() => (props.sidebar ? ordenadas().slice(0, rowWindow.shown()) : ordenadas()));
+    return <Show when={props.groupByAuthor !== false} fallback={<ul class={cn("m-0 flex min-w-0 list-none flex-col p-0 [&>li]:min-w-0", tarjetaDelRiel() ? "gap-0.5" : "gap-2")}><KeyedList each={mountedBranches()} by={branch => taskIdentity(branch.tarea)}>{branch => <Rama rama={branch()} trasLasFijadas={trasLasFijadas() === taskIdentity(branch().tarea)} />}</KeyedList><Show when={props.sidebar && !rowWindow.complete()}><li aria-hidden="true" data-row-window-spacer="" style={{ height: `${rowWindow.reserved()}px` }} ref={rowWindow.spacer} /></Show></ul>}>
       <For each={keys()}>{key => <section data-task-author={key} aria-label={authorLabel(key)} class="flex min-w-0 flex-col gap-1">
       <div class="group/task-author flex items-center gap-1.5 px-2 pt-1 text-xs font-medium text-neutral-500">
         <Show

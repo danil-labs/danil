@@ -20,6 +20,7 @@ import AvisoDeDisco from "../shell/StorageNotice";
 import AvisoDeMaterial from "../shell/MaterialNotice";
 import TaskNotifier from "../shell/TaskNotifier";
 import AvisoDeVersion from "../shell/VersionNotice";
+import { capabilities } from "../../../host/src/platform";
 import { AnadirCarpeta, CarrySheet, DeleteTaskDialog, HandoverDialog, Integraciones, onceTrue, Settings, WelcomeTour } from "./lazy-screens";
 import { Show, Suspense, batch, createSignal, type Accessor, type JSX, type Setter } from "solid-js";
 import { afterIdle } from "../../../ui/src/lib/idle";
@@ -132,13 +133,15 @@ export function createPrincipal(deps: PrincipalDeps) {
           <p class="m-0 text-xs text-neutral-500">{t(`activity.state.${notice().state}`)} · {notice().machine ? machineName(notice().machine!) : t("activity.this_machine")}</p>
           </div>
         </Toast>}</Show>
-        <TaskNotifier
-          attention={attention.list()}
-          workspace={workspaceActivo()}
-          inView={(id) => !proyectoAbierto() && id === sessionId()}
-          title={(id) => filaDe(id)?.title}
-          open={(project, id) => void abrirSesion(project, id)}
-        />
+        <Show when={capabilities().nativeWindow}>
+          <TaskNotifier
+            attention={attention.list()}
+            workspace={workspaceActivo()}
+            inView={(id) => !proyectoAbierto() && id === sessionId()}
+            title={(id) => filaDe(id)?.title}
+            open={(project, id) => void abrirSesion(project, id)}
+          />
+        </Show>
         {/* Una lectura que falló va a la pila y no al riel: encima de «Nueva
             tarea» se quedaba fija tras un gesto fallido. La conexión no tiene
             cruz: se quita sola al volver el motor. Mientras una VM administrada

@@ -1,22 +1,14 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import type { CallResult, EngineInfo, EventsPage, MachineState } from "@terminus/computers";
-import { Fleet, type Link, type MachineInfo } from "@terminus/fleet";
+import type { CallResult, EngineInfo, EventsPage, MachineState } from "@danil/computers";
+import { Fleet, type Link, type MachineInfo } from "@danil/fleet";
 import "../helpers/catalog.ts";
-import {
-  formatWslMachineName,
-  GUEST_MACHINES_FEATURE,
-  isAnyGuestMachine,
-  isLocalGuestMachine,
-  isRemoteGuestMachine,
-  normalizeWslChildren,
-  parseRemoteGuestMachineId,
-  remoteGuestMachineId,
-  type WslChild,
-} from "../../../../packages/features/machines/src/model/wsl.ts";
+import { formatWslMachineName, GUEST_MACHINES_FEATURE, isAnyGuestMachine, isLocalGuestMachine, isRemoteGuestMachine, normalizeWslChildren, parseRemoteGuestMachineId, remoteGuestMachineId, type WslChild } from "../../../../packages/features/machines/src/model/wsl.ts";
 import { createRemoteGuestManager } from "../../../../packages/features/machines/src/queries/remoteGuestLink.ts";
 import { createRouter } from "../../../../packages/features/machines/src/queries/router.ts";
+import { wslUserProblem } from "../../../../packages/features/machines/src/model/wsl.ts";
 
+{
 type FakeHost = {
   link: Link;
   calls: { command: string; workspace: string | null; args: unknown }[];
@@ -454,3 +446,15 @@ test("Remote guest manager backs off cleanly when danil-engine does not support 
   manager.close();
   fleet.close();
 });
+}
+
+// Merged from wsl-linux-user.test.ts
+{
+
+test("wslUserProblem follows the Ubuntu rules", () => {
+  assert.equal(wslUserProblem(""), "empty");
+  assert.equal(wslUserProblem("root"), "reserved");
+  assert.equal(wslUserProblem("Mau"), "format");
+  assert.equal(wslUserProblem("tu-nombre"), null);
+});
+}

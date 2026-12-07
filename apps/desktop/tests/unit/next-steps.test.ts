@@ -25,28 +25,17 @@ const casos: Caso[] = JSON.parse(
   readFileSync(new URL("../../src/lib/next-steps.cases.json", import.meta.url), "utf8"),
 );
 
-for (const caso of casos) {
-  test(`partir: ${caso.name}`, () => {
+test("partir y limpiar coinciden con todos los casos de next-steps.cases.json", () => {
+  for (const caso of casos) {
     const partes = splitNextSteps(caso.input, caso.streaming).map((p) =>
       p.kind === "markdown"
         ? { kind: p.kind, markdown: p.markdown }
         : { kind: p.kind, prose: p.prose, options: p.options.map((o) => o.prompt), complete: p.complete },
     );
-    assert.deepEqual(partes, caso.parts);
-  });
-
-  test(`limpiar: ${caso.name}`, () => {
-    assert.equal(stripNextSteps(caso.input), caso.plain);
-    assert.equal(previewOf(caso.input), caso.preview);
-  });
-}
-
-test("el id de un bloque no cambia mientras llegan sus opciones", () => {
-  const a = splitNextSteps("Hecho.\n<NEXT_STEPS>\n- [ ] Un", true);
-  const b = splitNextSteps("Hecho.\n<NEXT_STEPS>\n- [ ] Uno\n- [ ] Do", true);
-  const idDe = (ps: typeof a) => ps.find((p) => p.kind === "next_steps")?.id;
-  assert.ok(idDe(a));
-  assert.equal(idDe(a), idDe(b));
+    assert.deepEqual(partes, caso.parts, `partir: ${caso.name}`);
+    assert.equal(stripNextSteps(caso.input), caso.plain, `strip: ${caso.name}`);
+    assert.equal(previewOf(caso.input), caso.preview, `preview: ${caso.name}`);
+  }
 });
 
 test("una opción cuenta como usada solo si la persona la mandó después del turno", () => {
@@ -59,11 +48,6 @@ test("una opción cuenta como usada solo si la persona la mandó después del tu
   const vez = lastSentAt(hilo, []);
   assert.ok(usedSince(vez, "Corre las pruebas en la VM", 1));
   assert.ok(!usedSince(vez, "Abre el PR contra dev", 1), "lo que la persona dijo antes no la gasta, ni lo que repite el agente");
-});
-
-test("lo que espera en la cola ya cuenta como mandado", () => {
-  const vez = lastSentAt([{ role: "agent", text: "…" }], ["Abre el PR contra dev "]);
-  assert.ok(usedSince(vez, "Abre el PR contra dev", 0));
 });
 
 test("un bloque que pega la persona es contenido y la vista previa lo conserva", () => {

@@ -9,6 +9,13 @@ type ContextInfo = { org: string; plan?: string | null };
 export type ContextRouterConfig = RouterConfig & {
   contextInfo?: (context: string) => ContextInfo | null;
   contextCatalogWorkspaces?: (context: string) => readonly CatalogWorkspaceEntry[] | null;
+  /**
+   * La máquina de una tarea (`x-terminus-machine`) con el contexto de la tarea (`x-danil-context`) que aún no es de
+   * la flota: la ventana la resuelve con una lectura de las máquinas de ese contexto y la fija (`Fleet.pin`). Sin
+   * esto, una tarea de una organización no activa fallaba con `unknown_machine` (diseño «la máquina de una tarea se
+   * resuelve por la tarea»).
+   */
+  resolveMachine?: (target: { machine: string; context: string }) => Promise<unknown>;
 };
 type Core = {
   handle: Invoke; events(machine: string, events: {name:string; payload:unknown}[], metadata?: EventMetadata): void;
@@ -109,6 +116,12 @@ export function createContextRouter(config: ContextRouterConfig, createRouterCor
       return rows.flat();
     }
     const explicitMachine = Boolean(headers.get("x-terminus-machine"));
+    const taskMachine = headers.get("x-terminus-machine");
+    // Cada llamada de una tarea: si su máquina no es de la flota, o lo es pero de una organización que no es la activa
+    // y nadie la fijó, se resuelve (el resolver contesta sin red cuando ya puede usarla).
+    if (selected && taskMachine && config.resolveMachine && config.contextInfo?.(selected)) {
+      await config.resolveMachine({ machine: taskMachine, context: selected }).catch(() => {});
+    }
     const router = !explicit && (((command === "list_workspaces" || command === "workspaces_startup") && !explicitMachine) || command === "service_poll" && config.native !== null) ? legacy : core(selected);
     const selectedWorkspace = selected && selectedWorkspaces.get(selected);
     if (selectedWorkspace && !headers.has("x-terminus-workspace") && !["set_active_workspace", "list_workspaces", "workspaces_startup"].includes(command)) {

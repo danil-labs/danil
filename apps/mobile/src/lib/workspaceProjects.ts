@@ -1,76 +1,56 @@
 /**
  * Workspace Projects (`Proyectos`) for the mobile web app:
- * - Edge contract: `GET/POST /v1/workspaces/:id/projects`,
- *   `PATCH/DELETE /v1/workspaces/:id/projects/:projectId`
- * - Engine capability: `workspace_projects_v1` (tolerant fallback on `404`/`501`/`command_unsupported`)
- * - Stores icon, color, and small 96x96 image data URL (`iconImage` / `icon_image`) without requiring bots
- * - Pure helpers to keep Project tasks inside their Project view and out of standalone `Tareas`,
- *   single-folder workdir fallback (`projectTargetFolder`), and Tasks view sanitization.
+ * - Pure model, parsers, serializers, and merge logic come from
+ *   `packages/platform-client/src/workspace-projects-model.ts` (zero Tauri/engine-client imports).
+ * - Mobile-specific helpers: relative edge paths, local storage key, host/folder scoping,
+ *   engine `workspace_projects_v1` materialization/sync, and Tasks view sanitization.
  *
  * No React Native imports: tested directly in Node.
  */
+import { isAppCommand } from "@danil/protocol";
+import { DEFAULT_SIDEBAR_VIEW, type SidebarView, sanitizeSidebarView } from "@danil/tasks";
 import {
-  DEFAULT_PROJECT_COLOR,
-  DEFAULT_PROJECT_ICON,
-  normalizeProjectColor,
-  normalizeProjectIcon,
-  normalizeProjectIconImage,
-  type ProjectIconId,
-} from "@terminus/design";
-import { isAppCommand } from "@terminus/protocol";
-import { DEFAULT_SIDEBAR_VIEW, type SidebarView, sanitizeSidebarView } from "@terminus/tasks";
+  WORKSPACE_PROJECTS_FEATURE,
+  WORKSPACE_PROJECT_ID_RE,
+  WORKSPACE_TASK_REF_RE,
+  bareTaskRef,
+  isValidWorkspaceProjectId,
+  mergeWorkspaceProjects,
+  normalizeTaskRef,
+  parseWorkspaceProject,
+  parseWorkspaceProjects,
+  parseWorkspaceProjectsSnapshot,
+  projectTargetFolder,
+  workspaceProjectCreatePayload,
+  workspaceProjectPath as v1WorkspaceProjectPath,
+  workspaceProjectTaskPath as v1WorkspaceProjectTaskPath,
+  workspaceProjectUpdatePayload,
+  workspaceProjectsPath as v1WorkspaceProjectsPath,
+  type CreateWorkspaceProjectInput,
+  type UpdateWorkspaceProjectInput,
+  type WorkspaceProject,
+  type WorkspaceProjectsSnapshot,
+} from "../../../../packages/platform-client/src/workspace-projects-model.ts";
 import type { Host } from "./hosts.ts";
 
-export const WORKSPACE_PROJECTS_FEATURE = "workspace_projects_v1";
-
-export type WorkspaceProject = {
-  id: string;
-  name: string;
-  description?: string | null;
-  icon: ProjectIconId;
-  color: string;
-  iconImage?: string | null;
-  folderIds: string[];
-  /** Chosen target machine id (cloud VM or local/paired computer). */
-  machineId?: string | null;
-  /** Legacy optional bots list preserved for tolerant parsing of older payloads. */
-  botNames?: string[];
-  sessionId?: string | null;
-  sessionFolder?: string | null;
-  sessionHost?: string | null;
-  taskIds: string[];
-  /** Monotonic server version from `/v1/workspaces/:id/projects` (`undefined` = local-only unsynced). */
-  version?: number;
-  createdAt?: number;
-  updatedAt?: number;
-};
-
-export type CreateWorkspaceProjectInput = {
-  /** Optional client-generated `prj_...` id (sent only when matching `/^prj_[A-Za-z0-9_-]{8,64}$/`). */
-  id?: string;
-  name: string;
-  description?: string | null;
-  icon?: ProjectIconId;
-  color?: string | null;
-  iconImage?: string | null;
-  folderIds: string[];
-  machineId?: string | null;
-  botNames?: string[];
-};
-
-export type UpdateWorkspaceProjectInput = {
-  /** Optimistic-concurrency version required by `PATCH /v1/workspaces/:id/projects/:projectId`. */
-  ifVersion?: number;
-  name?: string;
-  description?: string | null;
-  icon?: ProjectIconId;
-  color?: string | null;
-  iconImage?: string | null;
-  folderIds?: string[];
-  machineId?: string | null;
-  sessionId?: string | null;
-  sessionFolder?: string | null;
-  sessionHost?: string | null;
+export {
+  WORKSPACE_PROJECTS_FEATURE,
+  WORKSPACE_PROJECT_ID_RE,
+  WORKSPACE_TASK_REF_RE,
+  bareTaskRef,
+  isValidWorkspaceProjectId,
+  mergeWorkspaceProjects,
+  normalizeTaskRef,
+  parseWorkspaceProject,
+  parseWorkspaceProjects,
+  parseWorkspaceProjectsSnapshot,
+  projectTargetFolder,
+  workspaceProjectCreatePayload,
+  workspaceProjectUpdatePayload,
+  type CreateWorkspaceProjectInput,
+  type UpdateWorkspaceProjectInput,
+  type WorkspaceProject,
+  type WorkspaceProjectsSnapshot,
 };
 
 export type ProjectScopedTask = {
@@ -80,281 +60,26 @@ export type ProjectScopedTask = {
   workspace_project_id?: string | null;
 };
 
-const ACCOUNT_ID = /^[1-9][0-9]{0,18}$/;
-
-/** Strict project id pattern enforced by `workspaces` (`z.strictObject`). */
-export const WORKSPACE_PROJECT_ID_RE = /^prj_[A-Za-z0-9_-]{8,64}$/;
-
-/** Strict bare task/session ref pattern enforced by `workspaces`. */
-export const WORKSPACE_TASK_REF_RE = /^[A-Za-z0-9_-]{1,128}$/;
-
-export function isValidWorkspaceProjectId(id: string | null | undefined): id is string {
-  return typeof id === "string" && WORKSPACE_PROJECT_ID_RE.test(id.trim());
-}
-
-/** Strips fleet `machine~` or mobile `host/` prefixes to obtain the bare task/session ref. */
-export function bareTaskRef(id: string): string {
-  const tilde = id.indexOf("~");
-  const afterTilde = tilde >= 0 ? id.slice(tilde + 1) : id;
-  const slash = afterTilde.lastIndexOf("/");
-  return slash >= 0 ? afterTilde.slice(slash + 1) : afterTilde;
-}
-
-/** Normalizes a task/session ref to a bare id matching `/^[A-Za-z0-9_-]{1,128}$/`, or `null`. */
-export function normalizeTaskRef(id: string | null | undefined): string | null {
-  if (typeof id !== "string") return null;
-  const bare = bareTaskRef(id.trim());
-  return WORKSPACE_TASK_REF_RE.test(bare) ? bare : null;
-}
-
-/**
- * Serializes a CreateWorkspaceProjectInput for `POST /v1/workspaces/:id/projects`.
- * Matches `workspaces`'s strict schema (`z.strictObject`): ONLY emits accepted keys.
- */
-export function workspaceProjectCreatePayload(input: CreateWorkspaceProjectInput): Record<string, unknown> {
-  const folderIds = [...new Set(input.folderIds.map((id) => id.trim()).filter(Boolean))];
-  const iconImage = normalizeProjectIconImage(input.iconImage);
-  return {
-    ...(isValidWorkspaceProjectId(input.id) ? { id: input.id.trim() } : {}),
-    name: input.name.trim(),
-    icon: normalizeProjectIcon(input.icon),
-    color: normalizeProjectColor(input.color),
-    ...(iconImage ? { icon_image: iconImage } : {}),
-    folders: folderIds.map((id) => ({ id })),
-  };
-}
-
-/**
- * Serializes an UpdateWorkspaceProjectInput for `PATCH /v1/workspaces/:id/projects/:projectId`.
- * Matches `workspaces`'s strict schema (`z.strictObject`): requires `if_version` and ONLY emits accepted keys.
- */
-export function workspaceProjectUpdatePayload(patch: UpdateWorkspaceProjectInput): Record<string, unknown> {
-  const body: Record<string, unknown> = {};
-  if (
-    typeof patch.ifVersion === "number" &&
-    Number.isInteger(patch.ifVersion) &&
-    patch.ifVersion >= 0
-  ) {
-    body.if_version = patch.ifVersion;
-  }
-  if (patch.name?.trim()) body.name = patch.name.trim();
-  if (patch.icon !== undefined) body.icon = normalizeProjectIcon(patch.icon);
-  if (patch.color !== undefined) body.color = normalizeProjectColor(patch.color);
-  if (patch.iconImage !== undefined) body.icon_image = normalizeProjectIconImage(patch.iconImage);
-  if (patch.folderIds !== undefined) {
-    const folderIds = [...new Set(patch.folderIds.map((id) => id.trim()).filter(Boolean))];
-    body.folders = folderIds.map((id) => ({ id }));
-  }
-  if (patch.sessionId !== undefined) {
-    if (patch.sessionId === null) {
-      body.chat_session_id = null;
-    } else {
-      const ref = normalizeTaskRef(patch.sessionId);
-      if (ref) body.chat_session_id = ref;
-    }
-  }
-  return body;
-}
+const stripV1 = (path: string | null): string | null => (path?.startsWith("/v1/") ? path.slice(4) : path);
 
 /** Relative `/v1` edge path for a workspace's projects collection by account workspace id. */
 export function workspaceProjectsPath(accountWorkspaceId: string): string | null {
-  return ACCOUNT_ID.test(accountWorkspaceId) ? `workspaces/${accountWorkspaceId}/projects` : null;
+  return stripV1(v1WorkspaceProjectsPath(accountWorkspaceId));
 }
 
 /** Relative `/v1` edge path for a single Workspace Project (`PATCH /v1/workspaces/:id/projects/:projectId`). */
 export function workspaceProjectPath(accountWorkspaceId: string, projectId: string): string | null {
-  const base = workspaceProjectsPath(accountWorkspaceId);
-  return base && projectId.trim() ? `${base}/${encodeURIComponent(projectId.trim())}` : null;
+  return stripV1(v1WorkspaceProjectPath(accountWorkspaceId, projectId));
+}
+
+/** Relative `/v1` edge path for binding a task to a Workspace Project (`PUT /v1/workspaces/:id/projects/tasks/:taskRef`). */
+export function workspaceProjectTaskPath(accountWorkspaceId: string, taskRef: string): string | null {
+  return stripV1(v1WorkspaceProjectTaskPath(accountWorkspaceId, taskRef));
 }
 
 /** Storage key for local workspace project fallback when edge/engine does not expose the route yet. */
 export function projectsStorageKey(workspaceId: string): string {
   return `terminus.projects.${workspaceId}`.replace(/[^\w.-]/g, "_");
-}
-
-function readStringList(...candidates: unknown[]): string[] {
-  for (const candidate of candidates) {
-    if (!Array.isArray(candidate)) continue;
-    const out: string[] = [];
-    const seen = new Set<string>();
-    for (const item of candidate) {
-      const value =
-        typeof item === "string"
-          ? item.trim()
-          : item && typeof item === "object" && typeof (item as { id?: unknown }).id === "string"
-            ? (item as { id: string }).id.trim()
-            : item && typeof item === "object" && typeof (item as { name?: unknown }).name === "string"
-              ? (item as { name: string }).name.trim()
-              : "";
-      if (value && !seen.has(value)) {
-        seen.add(value);
-        out.push(value);
-      }
-    }
-    return out;
-  }
-  return [];
-}
-
-function readTimestamp(...candidates: unknown[]): number | undefined {
-  for (const value of candidates) {
-    if (typeof value === "number" && Number.isFinite(value)) return value;
-    if (typeof value === "string" && value.trim()) {
-      const parsed = Date.parse(value);
-      if (Number.isFinite(parsed)) return parsed;
-    }
-  }
-  return undefined;
-}
-
-function readOptionalString(...candidates: unknown[]): string | null {
-  for (const value of candidates) {
-    if (typeof value === "string" && value.trim()) return value.trim();
-  }
-  return null;
-}
-
-/** Tolerant parser for a single Workspace Project row (camelCase or snake_case, optional fields). */
-export function parseWorkspaceProject(value: unknown): WorkspaceProject | null {
-  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
-  const wrapped = (value as { project?: unknown }).project;
-  const raw =
-    wrapped && typeof wrapped === "object" && !Array.isArray(wrapped)
-      ? (wrapped as Record<string, unknown>)
-      : (value as Record<string, unknown>);
-  const id = typeof raw.id === "string" ? raw.id.trim() : "";
-  const name = typeof raw.name === "string" ? raw.name.trim() : "";
-  if (!id || !name) return null;
-  const description = readOptionalString(raw.description);
-  const icon = normalizeProjectIcon(raw.icon);
-  const color = normalizeProjectColor(raw.color);
-  const iconImage = normalizeProjectIconImage(raw.iconImage ?? raw.icon_image);
-  const machineId = readOptionalString(raw.machineId, raw.machine_id);
-  const sessionId = readOptionalString(
-    raw.sessionId,
-    raw.session_id,
-    raw.chatSessionId,
-    raw.chat_session_id,
-  );
-  const sessionFolder =
-    typeof raw.sessionFolder === "string"
-      ? raw.sessionFolder
-      : typeof raw.session_folder === "string"
-        ? raw.session_folder
-        : null;
-  const sessionHost = readOptionalString(raw.sessionHost, raw.session_host);
-  const version =
-    typeof raw.version === "number" && Number.isInteger(raw.version) && raw.version >= 0
-      ? raw.version
-      : undefined;
-  const createdAt = readTimestamp(raw.createdAt, raw.created_at);
-  const updatedAt = readTimestamp(raw.updatedAt, raw.updated_at);
-  const taskIds = readStringList(raw.taskIds, raw.task_ids, raw.tasks);
-  if (sessionId && !taskIds.includes(sessionId)) taskIds.unshift(sessionId);
-  const botNames = readStringList(raw.botNames, raw.bot_names, raw.bots, raw.agents);
-  return {
-    id,
-    name,
-    ...(description ? { description } : {}),
-    icon,
-    color,
-    ...(iconImage ? { iconImage } : {}),
-    folderIds: readStringList(raw.folderIds, raw.folder_ids, raw.folders),
-    ...(machineId ? { machineId } : {}),
-    ...(botNames.length ? { botNames } : {}),
-    ...(sessionId ? { sessionId } : {}),
-    ...(sessionFolder !== null ? { sessionFolder } : {}),
-    ...(sessionHost ? { sessionHost } : {}),
-    taskIds,
-    ...(version !== undefined ? { version } : {}),
-    ...(createdAt !== undefined ? { createdAt } : {}),
-    ...(updatedAt !== undefined ? { updatedAt } : {}),
-  };
-}
-
-/** Tolerant parser for `GET /v1/workspaces/:id/projects` (`{ projects: [...] }` or `[...]`). */
-export function parseWorkspaceProjects(value: unknown): WorkspaceProject[] | null {
-  const list = Array.isArray(value)
-    ? value
-    : value && typeof value === "object" && Array.isArray((value as { projects?: unknown }).projects)
-      ? ((value as { projects: unknown[] }).projects)
-      : value && typeof value === "object" && Array.isArray((value as { items?: unknown }).items)
-        ? ((value as { items: unknown[] }).items)
-        : null;
-  if (!list) return null;
-  const out: WorkspaceProject[] = [];
-  const seen = new Set<string>();
-  for (const entry of list) {
-    const parsed = parseWorkspaceProject(entry);
-    if (!parsed || seen.has(parsed.id)) continue;
-    seen.add(parsed.id);
-    out.push(parsed);
-  }
-  return out;
-}
-
-/**
- * Merges remote/engine projects with locally cached or edited projects without resurrecting
- * remotely archived records:
- * - When `remote` is null/undefined, returns `local`.
- * - When `remote` is an array, drops previously synced local items (`version != null`) missing
- *   from `remote`, while keeping unsynced local-only items (`version == null`) and local `machineId`.
- */
-export function mergeWorkspaceProjects(
-  remote: readonly WorkspaceProject[] | null | undefined,
-  local: readonly WorkspaceProject[] | null | undefined,
-): WorkspaceProject[] {
-  if (remote == null) return [...(local ?? [])];
-  const byId = new Map<string, WorkspaceProject>();
-  for (const item of remote) byId.set(item.id, item);
-  for (const item of local ?? []) {
-    const existing = byId.get(item.id);
-    if (!existing) {
-      if (item.version === undefined) {
-        byId.set(item.id, item);
-      }
-    } else {
-      const remoteAhead =
-        existing.version !== undefined &&
-        item.version !== undefined &&
-        existing.version > item.version;
-      const localNewer = !remoteAhead && (item.updatedAt ?? 0) > (existing.updatedAt ?? 0);
-      const mergedMachineId = localNewer
-        ? (item.machineId !== undefined ? item.machineId : existing.machineId)
-        : (existing.machineId ?? item.machineId);
-      const mergedVersion =
-        existing.version !== undefined && item.version !== undefined
-          ? Math.max(existing.version, item.version)
-          : (existing.version ?? item.version);
-      byId.set(item.id, {
-        ...existing,
-        ...(localNewer
-          ? {
-              name: item.name,
-              icon: item.icon,
-              color: item.color,
-              iconImage: item.iconImage ?? null,
-              folderIds: item.folderIds,
-              updatedAt: item.updatedAt,
-            }
-          : {
-              icon: existing.icon || item.icon || DEFAULT_PROJECT_ICON,
-              color: existing.color || item.color || DEFAULT_PROJECT_COLOR,
-              iconImage: existing.iconImage ?? item.iconImage ?? null,
-              folderIds: [...new Set([...existing.folderIds, ...item.folderIds])],
-            }),
-        ...(mergedMachineId !== undefined ? { machineId: mergedMachineId } : {}),
-        ...(mergedVersion !== undefined ? { version: mergedVersion } : {}),
-        ...(existing.sessionId || item.sessionId ? { sessionId: existing.sessionId ?? item.sessionId } : {}),
-        ...(existing.sessionFolder !== undefined || item.sessionFolder !== undefined
-          ? { sessionFolder: existing.sessionFolder ?? item.sessionFolder }
-          : {}),
-        ...(existing.sessionHost || item.sessionHost ? { sessionHost: existing.sessionHost ?? item.sessionHost } : {}),
-        taskIds: [...new Set([...existing.taskIds, ...item.taskIds])],
-      });
-    }
-  }
-  return [...byId.values()];
 }
 
 /** Preserves local-only metadata (`machineId`, `sessionFolder`, `sessionHost`) on a server record. */
@@ -405,15 +130,6 @@ export function reconcileLocalProjectsWithRemote(
     }
   }
   return next;
-}
-
-/**
- * Single-folder workdir fallback:
- * - When a Project has exactly 1 attached folder, target that folder directly.
- * - Otherwise (0 or >1 folders), target workspace root (`""`).
- */
-export function projectTargetFolder(project: Pick<WorkspaceProject, "folderIds">): string {
-  return project.folderIds.length === 1 ? project.folderIds[0] : "";
 }
 
 /**
@@ -475,12 +191,19 @@ function explicitProjectIdOf(task: ProjectScopedTask): string | null {
 }
 
 function matchesTaskRef(project: WorkspaceProject, task: ProjectScopedTask): boolean {
-  if (project.sessionId && (project.sessionId === task.id || (task.host && project.sessionId === `${task.host}/${task.id}`))) {
+  const bare = bareTaskRef(task.id);
+  if (
+    project.sessionId &&
+    (project.sessionId === task.id ||
+      bareTaskRef(project.sessionId) === bare ||
+      (task.host && project.sessionId === `${task.host}/${task.id}`))
+  ) {
     return true;
   }
   if (!project.taskIds.length) return false;
   if (project.taskIds.includes(task.id)) return true;
   if (task.host && project.taskIds.includes(`${task.host}/${task.id}`)) return true;
+  if (project.taskIds.some((id) => bareTaskRef(id) === bare)) return true;
   return false;
 }
 

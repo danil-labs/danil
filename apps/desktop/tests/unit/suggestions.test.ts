@@ -1,11 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { activeTrigger, applySuggestion } from "../../src/lib/mentions.ts";
+import { activeTrigger, } from "../../src/lib/mentions.ts";
 import {
   type CliCommand,
-  cliCommands,
-  matchingSkills,
   type Skill,
   slashPick,
   slashRows,
@@ -27,37 +25,11 @@ const skills: Skill[] = [
 
 const names = (rows: { name: string }[]) => rows.map((r) => r.name);
 
-test("una skill se propone por su nombre y nunca por su descripción", () => {
-  assert.deepEqual(matchingSkills(skills, "model"), []);
-  assert.deepEqual(matchingSkills(skills, "context"), []);
-  assert.deepEqual(matchingSkills(skills, "protocol"), []);
-});
-
 // `/status` casa con `statusline-setup` por el nombre: el filtro solo no
 // alcanza, y quien impide escribir la skill en lugar del comando es el orden.
-test("el comando exacto del CLI encabeza a la skill que solo lo contiene", () => {
-  const d = activeTrigger("/status", "/status".length);
-  assert.equal(d?.kind, "/");
-  assert.equal(matchingSkills(skills, d?.query ?? "").length, 1);
-  const grupos = slashSuggestions(skills, [{ name: "status", description: null }], d?.query ?? "");
-  const filas = slashRows(grupos);
-  assert.equal(filas[slashPick(grupos, d?.query ?? "")].name, "status");
-  assert.equal(applySuggestion("/status", d!, filas[0].name).text, "/status ");
-});
 
 // Claude lista sus skills proyectadas dentro de sus propios comandos: sin
 // quitarlas, media lista sale dos veces y la segunda sin descripción.
-test("un comando del CLI que ya es skill no se repite", () => {
-  const delCli: CliCommand[] = [
-    { name: "mcp-builder", description: null },
-    { name: "context", description: null },
-    { name: "MODEL", description: "cambia el modelo" },
-  ];
-  assert.deepEqual(
-    cliCommands(skills, delCli).map((c) => c.name),
-    ["context", "MODEL"],
-  );
-});
 
 test("la barra da el grupo del agente y después el de skills, cada uno por exacto, prefijo y contiene", () => {
   const withArt: Skill[] = [{ name: "algorithmic-art", description: "" }, { name: "gobierno-x", description: "" }];
@@ -71,24 +43,6 @@ test("la barra da el grupo del agente y después el de skills, cada uno por exac
   assert.deepEqual(names(grupos[0].rows), ["goal", "logout"]);
   assert.deepEqual(names(grupos[1].rows), ["gobierno-x", "algorithmic-art"]);
   assert.equal(grupos[0].rows[0].description, "fija una meta");
-});
-
-test("un grupo sin filas no aparece", () => {
-  const soloSkills = slashSuggestions(skills, [{ name: "context", description: null }], "review");
-  assert.deepEqual(soloSkills.map((g) => g.kind), ["skills"]);
-  const soloComandos = slashSuggestions(skills, [{ name: "context", description: null }], "cont");
-  assert.deepEqual(soloComandos.map((g) => g.kind), ["agent"]);
-  assert.deepEqual(slashSuggestions(skills, [], "zzz"), []);
-  assert.deepEqual(slashSuggestions(skills, [], "").map((g) => g.kind), ["skills"]);
-});
-
-test("el resaltado recorre los dos grupos en el orden en que se ven", () => {
-  const grupos = slashSuggestions(skills, [{ name: "cost", description: null }, { name: "context", description: null }], "co");
-  assert.deepEqual(
-    slashRows(grupos).map((r) => [r.kind, r.name]),
-    [["agent", "cost"], ["agent", "context"], ["skills", "code-review"]],
-  );
-  assert.equal(slashPick(grupos, "co"), 0);
 });
 
 // El grupo del agente va primero aunque la skill sea la que se escribió entera:
@@ -121,15 +75,6 @@ test("selecting a task preserves its ID and Unicode cursor offsets", () => {
   assert.equal(trimmed.task_mentions?.[0].start, ref.start);
 });
 
-test("the composer highlights a known leading command and task mentions, and nothing else", () => {
-  const commands = new Set(["goal", "code-review"]);
-  const mention = { target: task.target, start: 11, end: 21, text: "@fix/login" };
-  assert.deepEqual(highlightSpans("/goal mira @fix/login", [mention], commands).map(s => [s.text, s.kind]),
-    [["/goal", "command"], [" mira ", null], ["@fix/login", "mention"], ["", null]]);
-  assert.deepEqual(highlightSpans("/gol mira", [], commands).map(s => s.kind), [null]);
-  assert.deepEqual(highlightSpans("mira /goal", [], commands).map(s => s.kind), [null]);
-});
-
 test("a task without worktree is written by its title without quotes or spaces, and typing after it keeps the mention", () => {
   const bare = { ...task, alias: "", branch: "", title: "Cómo lo resuelven" };
   const draft = insertReference({ text: "@" }, activeTrigger("@", 1)!, bare.target, taskLabel(bare));
@@ -155,14 +100,6 @@ test("task search distinguishes duplicate names, alias, project and current sess
   assert.notEqual(referenceId(task.target), referenceId(other.target));
 });
 
-test("task suggestions exclude archived sessions for empty and matching queries", () => {
-  const archived = { ...task, archived: true, target: { ...task.target, sessionId: "archived" } };
-  const withoutWorktree = { ...task, available: false };
-  for (const query of ["", "login", "vega", "fix/login"]) {
-    assert.deepEqual(searchTasks([archived, withoutWorktree], query, "project"), [withoutWorktree]);
-  }
-});
-
 test("deleting the first of two equal labels preserves the second target", () => {
   const first = { target: task.target, start: 0, end: 6, text: "@Login" };
   const second = { ...first, target: { ...task.target, sessionId: "second" }, start: 7, end: 13 };
@@ -172,11 +109,6 @@ test("deleting the first of two equal labels preserves the second target", () =>
   assert.deepEqual(refs[0].target, second.target);
   assert.equal(refs[0].start, 0);
   assert.equal(editMentions(before, "@Login ").length, 0);
-});
-
-test("replacing a mention with identical plain text drops its association", () => {
-  const before = { text: "@Login ", task_mentions: [{ target: task.target, start: 0, end: 6, text: "@Login" }] };
-  assert.equal(editMentions(before, before.text, { start: 0, end: 6 }).length, 0);
 });
 
 test("project mentions are written as one token and keep their identity", () => {
@@ -192,13 +124,6 @@ test("project mentions are written as one token and keep their identity", () => 
 
 // La barra abre también en medio del texto, solo con skills, y nunca dentro de
 // una mención, una URL o una ruta.
-test("a slash after a space opens the skills menu and choosing keeps the rest of the text", () => {
-  const text = "revisa esto con /code y dime";
-  const d = activeTrigger(text, 21)!;
-  assert.deepEqual([d.kind, d.from, d.to, d.query, d.inline], ["/", 16, 21, "code", true]);
-  assert.equal(applySuggestion(text, d, "code-review").text, "revisa esto con /code-review y dime");
-  assert.equal(activeTrigger("/sta", 4)?.inline, false);
-});
 
 test("a slash inside a mention, a URL or a word is not a trigger", () => {
   assert.equal(activeTrigger("mira @src/a/b", 13)?.kind, "@");

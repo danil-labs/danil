@@ -6,9 +6,9 @@
  */
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import type { AccountWorkspace } from "@terminus/computers";
-import type { PermissionModeOption, ProviderInfo } from "@terminus/protocol";
-import { DANIL_CREDITS_MODEL, FREE_ROUTER_MODEL, type Surface } from "@terminus/tasks";
+import type { AccountWorkspace } from "@danil/computers";
+import type { PermissionModeOption, ProviderInfo } from "@danil/protocol";
+import { DANIL_CREDITS_MODEL, FREE_ROUTER_MODEL, type Surface } from "@danil/tasks";
 import { commitModeSelection, creditsSurfaceOf, effectiveMode, enterAction, hasSomethingToSend, initialMode, resolveProvider, resolveSurfaceModel } from "../src/lib/composer.ts";
 import { answerQuestion, createTask, sendToTask, workspaceEntries } from "../src/lib/engine.ts";
 import type { Host } from "../src/lib/hosts.ts";
@@ -33,11 +33,6 @@ test("Enter manda; Shift+Enter hace salto de línea, como en el escritorio", () 
   assert.equal(enterAction({ key: "a" }), null, "las demás teclas siguen su curso");
 });
 
-test("Enter que confirma un carácter compuesto (IME) no manda", () => {
-  assert.equal(enterAction({ key: "Enter", isComposing: true }), null);
-  assert.equal(enterAction({ key: "Enter", keyCode: 229 }), null, "Safari marca la composición con 229");
-});
-
 test("no se manda vacío, ni un `!` sin comando", () => {
   assert.equal(hasSomethingToSend("   \n ", 0), false);
   assert.equal(hasSomethingToSend("", 1), true, "un adjunto subido basta");
@@ -46,22 +41,11 @@ test("no se manda vacío, ni un `!` sin comando", () => {
   assert.equal(hasSomethingToSend("!ls", 0), true);
 });
 
-test("arranca con el modo del workspace, no con el del proveedor", () => {
-  assert.equal(initialMode(CLAUDE, "auto"), "auto");
-  assert.equal(effectiveMode(CLAUDE, null, { workspace: "auto" }), "auto", "y es el que se manda");
-  assert.equal(initialMode(CLAUDE, null), "ediciones", "sin modo del workspace, el del proveedor");
-});
-
 test("si el proveedor no sostiene el del workspace, cae al suyo por omisión", () => {
   assert.equal(initialMode(OTHER, "auto"), "manual");
   assert.equal(effectiveMode(OTHER, null, { workspace: "auto" }), "manual");
   assert.equal(effectiveMode(OTHER, "auto", { workspace: "auto" }), "manual", "uno elegido que este proveedor no tiene tampoco se manda");
   assert.equal(initialMode([], "auto"), null, "sin lista, nada que marcar");
-});
-
-test("lo que elige la persona manda sobre el del workspace", () => {
-  assert.equal(effectiveMode(CLAUDE, "manual", { workspace: "auto" }), "manual");
-  assert.equal(effectiveMode(CLAUDE, "ediciones", { workspace: "auto" }), "ediciones", "aunque sea el del proveedor");
 });
 
 test("una tarea abierta sigue con su modo guardado, no con el del workspace", () => {

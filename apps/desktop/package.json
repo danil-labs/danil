@@ -27,10 +27,9 @@
     "lint:boundaries": "node scripts/guards/front-modularization.mjs"
   },
   "dependencies": {
-    "@excalidraw/excalidraw": "0.18.1",
     "@tauri-apps/api": "^2.12.4",
-    "@terminus/computers": "workspace:*",
-    "@terminus/fleet": "workspace:*",
+    "@danil/computers": "workspace:*",
+    "@danil/fleet": "workspace:*",
     "katex": "^0.18.10",
     "lucide-solid": "^1.31.0",
     "mdast-util-from-markdown": "2.0.3",

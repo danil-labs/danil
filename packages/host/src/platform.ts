@@ -15,7 +15,7 @@ import type { WorkspaceProjectsSource } from "../../platform-client/src/workspac
 export type { WebRailCatalogCapability } from "../../session/src/group-account";
 export type { WebRailCatalogOrg, WebRailCatalogSnapshot, WebRailCatalogStatus } from "../../session/src/web-rail-catalog";
 
-/** Una cuenta agrupada (web y escritorio): las máquinas donde tiene sesión (`@terminus/fleet`, `merge.ts`). */
+/** Una cuenta agrupada (web y escritorio): las máquinas donde tiene sesión (`@danil/fleet`, `merge.ts`). */
 export type AccountMachinesProps = {
   account: Account;
   provider: string;

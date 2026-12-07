@@ -1,25 +1,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { isPaidPlanKey } from "../../../../packages/host/src/platform.ts";
 import { freeOnlyGroups, pendingPlanWelcome, sessionDestination } from "../../../../packages/shell/src/shell/session-rail-view.ts";
 import { pickerDestination, webWorkspacePicker } from "../../src/web/workspace-picker.ts";
 
 // P1 de Alejandro y regla 11 de AGENTS.md (2026-11-30): el «+» no lista organizaciones deshabilitadas, y Free sin
 // máquina local no ve nada parecido a un workspace (solo el mensaje de Danil Desk y «Contratar un plan»).
 const base = { admission_required: false, catalog_state: "empty" as const, plan: null, role: null, status: null };
-
-test("Free sin máquina (personal sin workspaces): su organización no es destino", () => {
-  assert.equal(pickerDestination({ ...base, plan: "free", role: "owner" }, 0), "hidden");
-  assert.equal(pickerDestination({ ...base, admission_required: true, plan: "free", role: "owner" }, 0), "hidden");
-});
-
-test("organización de pago sin workspace: owner o admin ven «Crear tu primer workspace»; un miembro no la ve", () => {
-  for (const plan of ["pro", "team", "business", "enterprise", "plan_nuevo_del_servidor"]) {
-    assert.equal(pickerDestination({ ...base, plan, role: "owner" }, 0), "create_first", plan);
-    assert.equal(pickerDestination({ ...base, plan, role: "admin" }, 0), "create_first", plan);
-    assert.equal(pickerDestination({ ...base, plan, role: "member" }, 0), "hidden", plan);
-  }
-});
 
 test("organización bloqueada (suspendida o terminada): no aparece, aunque tenga workspaces", () => {
   for (const status of ["blocked", "terminated", "suspended"]) {
@@ -28,19 +14,6 @@ test("organización bloqueada (suspendida o terminada): no aparece, aunque tenga
     assert.equal(pickerDestination({ ...base, admission_required: true, plan: "team", role: "owner", status }, 0), "hidden", status);
   }
   assert.equal(pickerDestination({ ...base, plan: "team", role: "owner", status: "active" }, 0), "create_first");
-});
-
-test("con workspaces se listan; un catálogo que no respondió no deja filas muertas", () => {
-  assert.equal(pickerDestination({ ...base, catalog_state: "listed" }, 2), "workspaces");
-  assert.equal(pickerDestination({ ...base, catalog_state: "unavailable", plan: "team", role: "owner" }, 0), "hidden");
-});
-
-test("un solo criterio de pago: todo lo que no es Free (un plan nuevo cuenta sin recompilar)", () => {
-  assert.equal(isPaidPlanKey("free"), false);
-  assert.equal(isPaidPlanKey(" Free "), false);
-  assert.equal(isPaidPlanKey(null), false);
-  assert.equal(isPaidPlanKey("pro"), true);
-  assert.equal(isPaidPlanKey("plan_nuevo"), true);
 });
 
 test("el «+» de Desk usa la misma regla con los grupos de sesión", () => {

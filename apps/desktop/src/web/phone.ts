@@ -1,8 +1,8 @@
 /**
  * La web y su versión del teléfono (`<base>m/`, la app de Expo compilada para web) comparten
  * origen y borde. Un teléfono que abre la web va a la del teléfono, como antes de W1: también al
- * volver de identity, cuya vuelta exacta es la raíz. Cada una enlaza a la otra y lo que la persona
- * elige se recuerda (`chosenWebLayout`). Sin APIs del DOM: el navegador se inyecta.
+ * volver de identity, cuya vuelta exacta es la raíz. Una tablet se queda en la normal; pedir la de
+ * escritorio desde el teléfono vale para esa visita (`chosenWebLayout`). Sin APIs del DOM: el navegador se inyecta.
  */
 import { MOBILE_WEB_DIR, chosenWebLayout } from "../../../../packages/ui/src/index.ts";
 

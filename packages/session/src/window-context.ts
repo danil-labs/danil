@@ -112,9 +112,9 @@ export function windowContext<Client extends MachinesList>(options: { factory: (
      * piden, tampoco con `force` (ADR 2026-12-06: ninguna petición con el contexto de otra organización). Una que falla no borra las demás, y un fallo que pasa solo
      * (`transientMachinesFailure`) conserva las suyas de la última respuesta. Un contexto con un rechazo definitivo
      * (licencia o 403 de workspace) no se vuelve a pedir en cada vuelta: reusa esa respuesta hasta `force`,
-     * `clearSuppressed` o que el contexto salga del conjunto.
+     * `clearSuppressed` o que el contexto salga del conjunto. `answered`: los contextos que contestaron en esta vuelta.
      */
-    async inventory(onGroupReady?: (group: GroupAccount, rows: ContextRow[]) => void, inventoryOptions?: { force?: boolean }): Promise<{ answer: Answer; rows: ContextRow[] } | null> {
+    async inventory(onGroupReady?: (group: GroupAccount, rows: ContextRow[]) => void, inventoryOptions?: { force?: boolean }): Promise<{ answer: Answer; rows: ContextRow[]; answered?: string[] } | null> {
       // Un inventario forzado relee el conjunto: un contexto nuevo o vencido entra en esta misma vuelta.
       const status = await options.sessions.handle("danil_session_status", inventoryOptions?.force ? { fresh: true } : undefined).catch(() => null) as WebSessionStatus | null;
       if (!status || status.state !== "connected") return null;
@@ -153,7 +153,9 @@ export function windowContext<Client extends MachinesList>(options: { factory: (
       const kept = settled.filter((g) => answered.has(g.context) && !answers.some((a) => a.group.context === g.context));
       if (!ok.length && !kept.length && answers.length) return { answer: answers[0].answer, rows: [] };
       const rows = settled.filter((g) => ok.some((a) => a.group.context === g.context) || kept.includes(g)).flatMap((group) => answered.get(group.context) ?? []);
-      return { answer: { kind: "ok", value: rows.map((r) => r.machine) } as Answer, rows };
+      // Los contextos cuya lista contestó en esta vuelta: solo su propia lista quita una máquina fijada por una tarea (`Fleet.pin`).
+      const replied = answers.filter((a) => a.answer.kind === "ok").map((a) => a.group.context);
+      return { answer: { kind: "ok", value: rows.map((r) => r.machine) } as Answer, rows, answered: replied };
     },
   };
 }

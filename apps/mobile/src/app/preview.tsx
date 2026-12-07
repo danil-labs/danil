@@ -1,6 +1,6 @@
 import { AgentAvatar } from "../ui/AgentAvatar";
-import { TEXT } from "@terminus/design";
-import { canFinishTask, cardPull, previewLabel, taskPreview } from "@terminus/tasks";
+import { TEXT } from "@danil/design";
+import { canFinishTask, cardPull, previewLabel, taskPreview } from "@danil/tasks";
 import { router, useLocalSearchParams } from "expo-router";
 import { useState, type ReactNode } from "react";
 import { Platform, Pressable, StyleSheet, Text, View } from "react-native";
@@ -42,7 +42,7 @@ export default function Preview() {
   const { snapshot, current, reload } = useWorkspaces();
 
   const task = snapshot?.tasks.find((x) => x.host === hostId && x.id === id);
-  const host = hostOf(hostId);
+  const host = hostOf(hostId, task?.workspace);
   const book = useTaskGit(hostOf, task ? [task] : [], revision);
   if (!task || !host) return <View style={{ height: 120 }} />;
 

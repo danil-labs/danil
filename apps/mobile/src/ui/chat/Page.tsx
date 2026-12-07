@@ -1,4 +1,4 @@
-import { SANDBOX_ARTEFACTO } from "@terminus/chat";
+import { SANDBOX_ARTEFACTO } from "@danil/chat";
 
 /** Una página HTML de la máquina en `iframe`: `srcdoc` y `allow-scripts` sin `allow-same-origin`. */
 export function SandboxedPage({ html }: { html: string }) {

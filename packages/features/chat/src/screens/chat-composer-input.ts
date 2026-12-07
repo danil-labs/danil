@@ -1,4 +1,4 @@
-import { atenderElCampo, enfocarSiNadieEscribe } from "../../../../ui/src/lib/focus";
+import { atenderElCampo, focusAfterPaint } from "../../../../ui/src/lib/focus";
 import { t } from "../../../../ui/src/lib/i18n";
 import { applySuggestion } from "../../../../ui/src/lib/mentions";
 import { groupRecipients, recipientId, recipientLabel, type RecipientCandidate } from "../../../../ui/src/lib/recipients";
@@ -263,10 +263,16 @@ export function createChatComposerInput(props: ChatProps, deps: ChatComposerInpu
   // pantalla al pie— y ahí se vuelve a montar: el foco se pierde justo
   // después de mandar el primer mensaje. Ese es el momento en que se
   // escribe lo siguiente, y volver a hacer clic para encolar sobra.
+  //
+  // El foco espera al pintado: `vacia` cambia en el tic en que el hilo entra
+  // en el DOM, y `focus()` ahí fuerza estilo y layout de todo lo recién
+  // escrito (52 ms con la CPU 4× más lenta al reabrir una tarea). Se enfoca
+  // el campo que haya entonces, el de la caja ya movida, salvo que la
+  // persona haya movido el foco a otra cosa entre medias.
   createEffect(
     on(vacia, (v) => {
       if (v) return;
-      enfocarSiNadieEscribe(deps.campo);
+      onCleanup(focusAfterPaint(() => deps.campo));
       deps.reclamaElFoco = true;
       setTimeout(() => {
         deps.reclamaElFoco = false;

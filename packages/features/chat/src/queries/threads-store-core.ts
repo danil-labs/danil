@@ -10,6 +10,8 @@ import { createAssistantHistory, idsDeTurnos } from "../model/assistant-history.
 import { createOptimisticHistory, hasUnsettledPrefix, type OptimisticHistoryState } from "../model/optimistic-history.ts";
 import { type TranscriptMetadata, transcriptEvent } from "../model/transcript-events.ts";
 import { sealLiveIntoBase } from "../model/turnSeal.ts";
+import { MAX_CACHED_HIDDEN } from "../model/threadLru.ts";
+import { createThreadCache } from "./thread-cache.ts";
 
 export type MachineWait = { machine: string; phase: "waking" | "connecting" };
 
@@ -23,6 +25,10 @@ export function createThreadsCore(deps: {
   invoke: Invoke;
   route: (id: string) => Options | undefined;
   liveThreads: () => ReadonlySet<string>;
+  /** Threads shown outside the open tab (split cells, delegated subtasks, pending permissions): never released. */
+  protectedSessions?: () => Iterable<string>;
+  /** Hidden threads kept painted; `MAX_CACHED_HIDDEN` by default. */
+  cacheCapacity?: number;
 }) {
   const { invoke: rpc } = deps;
   let disposed = false;
@@ -170,6 +176,10 @@ export function createThreadsCore(deps: {
     setEstadoAntiguos(all => (all[id] ?? "idle") === pager.older ? all : { ...all, [id]: pager.older });
   };
   const [colaSuelta, setColaSuelta] = createSignal<Readonly<Record<string, Msg[]>>>({});
+  const cache = createThreadCache({ capacity: deps.cacheCapacity ?? MAX_CACHED_HIDDEN, workspace: deps.scope.workspace, active: deps.activeSession,
+    protectedSessions: deps.protectedSessions, live: deps.liveThreads, loading: cargandoHilo, reading: leyendoLejos, threads: hilos, setThreads: setHilos, saved: workspaceThreads,
+    tail: colaSuelta, setTail: setColaSuelta, pagers: historias, projects: proyectosDeHistoria, dropAssistant: assistantHistory.drop, flush: () => deltasPorCuadro.vaciar(),
+    dropFlags: id => batch(() => { anotar(setConAntiguos, id, null); anotar(setConRecientes, id, null); anotar(setEstadoAntiguos, id, null); }) });
   const historiaDe = (id: string) => {
     const hay = historias.get(id);
     if (hay) return hay;
@@ -245,6 +255,7 @@ export function createThreadsCore(deps: {
     setOrigenes((o) =>
       id in o && o[id]?.file === origen?.file && o[id]?.from_cli === origen?.from_cli ? o : { ...o, [id]: origen },
     );
+    cache.loaded(id); cache.prune();
     return true;
   }
   const soltarHilo = (session: string) => {
@@ -260,7 +271,7 @@ export function createThreadsCore(deps: {
     });
   };
   function appendLive(session: string, messages: Msg[], workspace = deps.scope.workspace()) {
-    if (disposed || messages.length === 0) return;
+    if (disposed || messages.length === 0 || cache.blocks(session, workspace)) return;
     anexar(session, before => [...before, ...messages], workspace);
   }
   /** A row the engine confirmed; when it is released is described on `Optimistic` in optimistic-history.ts. */
@@ -272,7 +283,7 @@ export function createThreadsCore(deps: {
     if (!disposed) asentar(session, before => [...before.filter(row => !message.turno || row.turno !== message.turno), message]);
   }
   function question(session: string, fields: Pick<Msg, "turno" | "preguntas" | "questionRequestId" | "agent">, workspace = deps.scope.workspace()) {
-    if (disposed) return;
+    if (disposed || cache.blocks(session, workspace)) return;
     anexar(session, before => {
       const last = before.at(-1);
       return last?.role === "agent" && !last.turno
@@ -283,16 +294,17 @@ export function createThreadsCore(deps: {
   function replay(session: string, workspace = deps.scope.workspace(), replayId?: string) {
     const threads = workspace && workspace !== deps.scope.workspace() ? workspaceThreads.get(workspace) : untrack(hilos);
     const pending = new Set(threads?.[session]?.optimistic?.map(entry => entry.row));
-    if (!disposed) anexar(session, before => assistantHistory.replay(session, before, workspace, replayId, pending), workspace);
+    if (!disposed && !cache.blocks(session, workspace)) anexar(session, before => assistantHistory.replay(session, before, workspace, replayId, pending), workspace);
   }
   function finishSteps(session: string) {
-    if (!disposed) anexar(session, before => before.some(row => row.paso?.corriendo)
+    if (!disposed && !cache.blocks(session, deps.scope.workspace())) anexar(session, before => before.some(row => row.paso?.corriendo)
       ? before.map(row => row.paso?.corriendo ? { ...row, paso: { ...row.paso, corriendo: false } } : row) : before);
   }
   function event(payload: ChatEvent, metadata: TranscriptMetadata) {
     if (disposed || !["delta", "reasoning", "image", "tool", "tool_done", "notice", "task_launched", "segment_saved", "command_output", "command_running"].includes(payload.kind)) return;
     if (payload.kind === "task_launched" && (!payload.task || !payload.id)) return;
     const workspace = payload.workspace ?? deps.scope.workspace();
+    if (cache.blocks(payload.session, workspace)) return;
     const targetThreads = workspace && workspace !== deps.scope.workspace() ? workspaceThreads.get(workspace) : untrack(hilos);
     if (payload.kind === "segment_saved" && hasUnsettledPrefix(targetThreads?.[payload.session])) return;
     if (payload.kind === "segment_saved" && (!payload.id || ((!payload.workspace || payload.workspace === deps.scope.workspace()) && !assistantHistory.segment(payload.session, payload.id, untrack(hilos)[payload.session]?.base ?? [])))) return;
@@ -312,12 +324,11 @@ export function createThreadsCore(deps: {
   function saveWorkspace(previous: string | null) {
     assistantHistory.detach();
     deltasPorCuadro.vaciar();
-    for (const pager of historias.values()) pager.close();
-    if (previous) workspaceThreads.set(previous, Object.fromEntries(Object.entries(untrack(hilos)).filter(([id]) => deps.liveThreads().has(`${previous}/${id}`))));
+    cache.leave(previous);
   }
   function activateWorkspace(workspace: string | null) { if (!disposed) setHilos(workspace ? workspaceThreads.get(workspace) ?? {} : {}); }
   function resetService() {
-    deltasPorCuadro.vaciar(); workspaceThreads.clear();
+    deltasPorCuadro.vaciar(); workspaceThreads.clear(); cache.reset();
     assistantHistory.clear(); activity.clear(); activityChanged();
     setHilos(before => Object.fromEntries(Object.entries(before).map(([id, thread]) => [id, { ...thread, vivo: thread.optimistic?.flatMap(entry => entry.persisted ? [] : [entry.row]) ?? [] }])));
   }
@@ -350,7 +361,14 @@ export function createThreadsCore(deps: {
       if (startConfirmed && thread) activity.observe(workspace, id, [], thread.vivo);
       activityChanged();
     },
-    finishActivity: (id: string, workspace = deps.scope.workspace(), outcome: Exclude<TurnOutcome, "running"> = "done") => { if (!disposed && activity.finish(workspace, id, outcome)) { if (workspace === deps.scope.workspace()) assistantHistory.finish(id); activityChanged(); } },
+    finishActivity: (id: string, workspace = deps.scope.workspace(), outcome: Exclude<TurnOutcome, "running"> = "done") => {
+      if (!disposed && activity.finish(workspace, id, outcome)) { if (workspace === deps.scope.workspace()) assistantHistory.finish(id); activityChanged(); }
+      if (!disposed) cache.prune();
+    },
+    /** Releases the hidden, unprotected threads beyond the cache capacity; returns their ids. */
+    pruneHidden: () => (disposed ? [] : cache.prune()),
+    /** The open tab shows `id` from memory (a cache hit): it becomes the newest hidden thread later. */
+    touch: (id: string | null) => { if (!disposed) cache.touch(id); },
     rows: hilos, current: hiloAbierto, messages: msgs, loading: cargandoHilo, origins: origenes, offline: apagadas, machineWaits, handovers: traspasos,
     olderAvailable: conAntiguos, recentAvailable: conRecientes, olderStatus: estadoAntiguos, recentTail: colaSuelta,
     appendLive, appendPersisted, appendOptimistic, acknowledgeOptimistic, commitUniqueTurn, replaceTurn, reviseOptimistic, rejectOptimistic, question, replay, finishSteps, event,
@@ -363,6 +381,6 @@ export function createThreadsCore(deps: {
     finishLoading: (id: string) => { if (!disposed) setCargandoHilo(before => before === id ? null : before); },
     reading: (id: string, active: boolean) => { if (active) leyendoLejos.add(id); else leyendoLejos.delete(id); },
     drop: soltarHilo,
-    dispose: () => { disposed = true; assistantHistory.clear(); activity.clear(); deltasPorCuadro.vaciar(); for (const pager of historias.values()) pager.close(); },
+    dispose: () => { disposed = true; cache.clear(); assistantHistory.clear(); activity.clear(); deltasPorCuadro.vaciar(); for (const pager of historias.values()) pager.close(); },
   };
 }

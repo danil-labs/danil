@@ -1,4 +1,4 @@
-# @terminus/computers
+# @danil/computers
 
 ## Qué hace
 Paquete legado de control-plane de máquinas y sesiones de relay vía WebSocket (`computers.danil.ai`).
@@ -12,7 +12,7 @@ Exporta desde `src/index.ts`:
 - Nota: `src/machines.ts` fue eliminado en la tarea 3.2 al unificarse la consulta en `platform-client`.
 
 ## Qué consume
-- `@terminus/fleet` y `@terminus/protocol`.
+- `@danil/fleet` y `@danil/protocol`.
 - Conexiones WebSocket al servicio relay.
 
 ## Qué contratos toca

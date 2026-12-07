@@ -19,7 +19,7 @@ export type TaskCandidate = {
   available: boolean;
   archived: boolean;
   updatedAt: number;
-  /** La máquina de la fila si no es la de la ventana (`@terminus/fleet`). */
+  /** La máquina de la fila si no es la de la ventana (`@danil/fleet`). */
   machine?: string;
 };
 export type MentionDraft = { text: string; task_mentions?: TaskMention[] };

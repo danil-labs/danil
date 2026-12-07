@@ -1,6 +1,6 @@
 /**
  * Fuente del selector sobre el borde, para Desk (`edgeFetch` → `danil_edge_fetch`). El backoff y la
- * `Idempotency-Key` los lleva `@terminus/computers` (`organizations.ts`); aquí solo se espera un `busy`.
+ * `Idempotency-Key` los lleva `@danil/computers` (`organizations.ts`); aquí solo se espera un `busy`.
  * Un status que no es 2xx se vuelve `{status, code}`; uno desconocido se trata por su status.
  */
 import type { OrganizationSource } from "../../../platform-client/src/organizations.ts";

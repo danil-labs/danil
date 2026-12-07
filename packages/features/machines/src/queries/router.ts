@@ -1,5 +1,5 @@
 /**
- * Las máquinas de la cuenta detrás de la ventana (`@terminus/fleet`). En el
+ * Las máquinas de la cuenta detrás de la ventana (`@danil/fleet`). En el
  * escritorio, local primero: lo de esta computadora va siempre nativo y pinta
  * aunque no haya red; las otras solo suman su rebanada. En la web (`self` y
  * `native` en `null`) todo es de otras máquinas: lo guardado de cada una pinta
@@ -18,8 +18,8 @@
 import { isDeferrable, systemOf } from "../../../../platform-client/src/machine.ts";
 import { callWorkspace } from "../model/links.ts";
 import { AttentionBook, classOf, type Envelope, FleetError, type MachineInfo, registryRow, type Slice, unwrap, wrap } from "../model/fleet/index.ts";
-import { clavesConocidas, t } from "../../../../ui/src/lib/i18n.ts";
-import { classifyMachineFailure } from "../../../../ui/src/lib/machine-status.ts";
+import { clavesConocidas, manifiesto, t } from "../../../../ui/src/lib/i18n.ts";
+import { classifyMachineFailure, machineFailureView } from "../../../../ui/src/lib/machine-status.ts";
 import { STORAGE_NOTICE_KEYS, isDiskFull } from "../../../../ui/src/lib/disk-space.ts";
 import { setMachineRoute as engineSetMachineRoute } from "../../../../engine-client/src/client.ts";
 
@@ -315,9 +315,14 @@ function createRouterCore(config: RouterConfig) {
       // es un bug. Se registra y la persona ve el fallo genérico, sin explicarle
       // algo que no hizo.
       case "cross_machine":
-      case "unknown_machine":
         console.error(`[máquinas] bug: ${error.code}`, error.machine, error.detail);
         return { what: { clave: "shell.service.failed" }, detail: error.code };
+      // La máquina de la tarea no se pudo resolver por su organización (membresía perdida, ya no está): frase humana
+      // con acción, nunca el código ni el aviso genérico (`machineFailureView`).
+      case "unknown_machine": {
+        const view = machineFailureView(error, manifiesto().codigo.startsWith("en") ? "en" : "es", { machineName: name, otherOrg: false });
+        return { what: view?.message ?? { clave: "shell.service.failed" }, detail: error.code };
+      }
       case "machine_off":
         // Una VM que no se pudo encender no es lo mismo que una máquina propia apagada.
         if (error.canWake && error.detail === "start_failed") return { what: t("web.machines.start_failed", { name }), detail: "start_failed" };

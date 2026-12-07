@@ -19,9 +19,14 @@ Exporta desde `src/index.ts`:
   - Nunca «Descargar copia» ni días de conservación: los respaldos los define Infra.
   - **Pendiente:** «Pro vencido que ya volvió a Free» (`plan_key: "free"`, `state: "none"`) no se distingue de un Free normal en `GET /v1/billing/organization`; hace falta que treasury publique el plan anterior para avisarlo.
 
+- Copia reciente y salida (como Orca): el motor de la máquina sigue siendo la fuente de verdad; nada se guarda en la nube.
+  - `model/offline-copy.ts` y `queries/offline-copies.ts`: lo último que se leyó en vivo de cada tarea, en IndexedDB (memoria si no hay), con clave persona + contexto + workspace + máquina + tarea; 12 tareas por workspace y contexto, 80 turnos y 1 MB por tarea, 5 MB en total, y sale la menos usada. Solo la conversación y con qué corre: sin material ni rutas.
+  - `queries/threads-offline.ts` envuelve el núcleo de hilos (`threads-store.ts`): pinta la copia mientras llega la lectura, y si la máquina no contesta (`machine_off`, `machine_timeout`, `machine_lost`, `app_unavailable`…) la enseña de solo lectura con «Tu {máquina} está desconectada. Esto es lo último que se vio.» (`components/OfflineCopy.tsx`, montado por la celda del chat). Al volver la máquina (`machineOn`, el evento `online` o cada 15 s) la lectura en vivo la reemplaza.
+  - `model/outbox.ts` y `queries/outbox.ts`: un envío a una tarea cuya máquina no contesta no falla; queda «Pendiente de enviar» con «Cancelar» (`send-outbox.ts`, `send-failure.ts`), guardado por persona (`chat.outbox`). Sale en orden y una vez: la clave es el `clientMessageId` de `send_message` con los mismos argumentos (modo y modelo del momento de escribir), cada paso se guarda antes de la llamada (`queued` → `sending` → fuera), y lo incierto (`unconfirmed`, o `sending` tras cerrar la ventana) relee la tarea antes de repetirse. Solo texto: con adjuntos el envío falla como antes.
+
 ## Qué consume
 - `@danil/engine-client`, `@danil/platform-client`, `@danil/ui`.
-- `packages/ui/src/lib/chat`, `packages/engine-client` (history), `packages/ui` (`src/lib/tasks/index.ts`), `@terminus/protocol`.
+- `packages/ui/src/lib/chat`, `packages/engine-client` (history), `packages/ui` (`src/lib/tasks/index.ts`), `@danil/protocol`.
 - `apps/desktop`.
 
 ## Qué contratos toca
@@ -40,3 +45,23 @@ tipos de esta feature al núcleo puro compartido de `packages/ui/src/lib/chat`.
 `src/queries/resync-policy.ts` reúne las reglas del respaldo de `resync.ts`: cuándo los turnos vivos
 se reconcilian por eventos (`light_state_v1` en todas las máquinas conectadas), el sondeo solo con la
 pestaña visible y el cooldown de 30 s de `focus` / `visibilitychange`.
+
+Hilos en memoria (Ola 1B): `src/model/threadLru.ts` es el LRU puro (`touch`, `sync`, `forget`,
+`planEviction`, `MAX_CACHED_HIDDEN = 8`) y `src/queries/thread-cache.ts` lo aplica a `threads-store-core.ts`.
+Solo se sueltan los hilos ocultos sin protección más allá del tope: su fila en `rows()`, su `HistoryPager`
+(cerrado), su proyecto de historia, `assistantHistory` y las marcas de antiguos, recientes y cola suelta vacía.
+Nunca se tocan las filas del riel, las pestañas ni los borradores. Están protegidos (y no gastan cupo) la tarea
+abierta, el borrador `""`, `protectedSessions` (vivas, toda subtarea que un panel lateral conserva
+—`archivosDeTarea.subtaskSessions()`— y permisos pendientes, que inyecta `App.tsx` por `desk-strip.ts`), los
+turnos vivos, los envíos optimistas sin asentar, las preguntas en vivo, la carga en vuelo, la lectura lejos del
+final y una cola suelta no vacía. `handovers()` (`traspasos`) no protege: es metadato del motor (si se puede
+traspasar, con qué proveedor y modelo), no un proceso pendiente; un traspaso en curso detiene un turno vivo, que
+ya está protegido por `liveThreads`.
+La recencia sube al aceptar una lectura y al abrir una tarea (`threads.touch` en `abrirSesion`, también en un
+acierto de caché). La poda corre en transiciones explícitas (`acceptSession`, `finishActivity`,
+`saveWorkspace`), nunca en un `createEffect`. Al cambiar de workspace, el saliente y los guardados conservan solo
+sus hilos vivos o con envíos sin asentar; sus pagers se cierran (solo cancela lecturas en vuelo, siguen
+sirviendo) y los demás se sueltan. Un hilo soltado no vuelve a pintarse por escrituras de fondo (eventos,
+`appendLive`, `question`, `replay`, `finishSteps`), ni en el workspace abierto ni en otro, aunque arranque un
+turno nuevo: hasta que una lectura completa lo acepta, solo lo pinta la pestaña abierta, y `abrirSesion` lo lee
+entero (historial previo más el turno nuevo).

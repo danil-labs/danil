@@ -1,5 +1,5 @@
-import { TEXT, type MachineFailureTone, machineFailureView } from "@terminus/design";
-import { delegatedOf } from "@terminus/tasks";
+import { TEXT, type MachineFailureTone, machineFailureView } from "@danil/design";
+import { delegatedOf } from "@danil/tasks";
 import * as Crypto from "expo-crypto";
 import { router, Stack, useLocalSearchParams } from "expo-router";
 import { useMemo, useState } from "react";

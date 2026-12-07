@@ -7,7 +7,7 @@
  * lugar: una tarea nueva arriba no cambia las de abajo. Sin React: se prueba en
  * Node.
  */
-import type { TaskCard } from "@terminus/tasks";
+import type { TaskCard } from "@danil/tasks";
 
 type Row = Record<string, unknown>;
 

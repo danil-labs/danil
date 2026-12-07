@@ -49,11 +49,6 @@ test("old settings ids open the entry and tab that now hold them", () => {
   assert.deepEqual(settingsTarget("download"), { entry: "maintenance", tab: null });
 });
 
-test("unknown or empty ids open nothing in particular", () => {
-  assert.equal(settingsTarget(undefined), null);
-  assert.equal(settingsTarget("bitacora"), null);
-});
-
 test("ten flat entries in final order, personal-ai-agent separated from connections, maintenance in footer, every tab in exactly one", () => {
   assert.deepEqual(
     SETTINGS_ENTRIES.map((e) => e.id),

@@ -1,6 +1,6 @@
 /**
  * Paridad de narración y presentación móvil (`src/lib/activityLabels.ts`) frente
- * al núcleo compartido (`@terminus/chat`), en español e inglés, sin React Native.
+ * al núcleo compartido (`@danil/chat`), en español e inglés, sin React Native.
  *
  *   node --test apps/mobile/scripts/activity-labels.test.ts
  */

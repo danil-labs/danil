@@ -1,6 +1,6 @@
 /**
  * With the Danil account signed in, this window adds the tasks of the other
- * computers of the person to its own (`router.ts`, `@terminus/fleet`): its own
+ * computers of the person to its own (`router.ts`, `@danil/fleet`): its own
  * engine keeps the native IPC and paints first, and each other computer is one
  * relay session that only adds its slice. With one session per account, it is
  * the account of the open workspace: its client token, its computers and its
@@ -44,7 +44,7 @@ import { createSessionCloud } from "../queries/session-cloud";
 import { machineNamesChanged, refetchMachines, setCloudInventory } from "../queries/store";
 import { normalizeWslChildren, type WslChild } from "../model/wsl";
 import { RELIST, TOKEN_MARGIN, LOCAL, LOCAL_KEY, windowSystem, type ClientToken, type Installed } from "./account-helpers";
-import { refresh, slicesChanged, pickedFor } from "../queries/account-events";
+import { refresh, relistRestoredContext, slicesChanged, pickedFor } from "../queries/account-events";
 import {
   fetchAccountRelayToken,
   listNativeMachines,
@@ -377,7 +377,10 @@ export function startAccountMachines<DanilSessionInfo, WorkspaceAccount>(
       key,
       fleet,
       router,
-      wakeActive: autoWake.wakeActive,
+      wakeActive: () => {
+        autoWake.wakeActive();
+        relistRestoredContext(router.activeContext());
+      },
       pruneContexts: autoWake.pruneContexts,
       restore: () => {
         autoWake.close();
@@ -397,6 +400,7 @@ export function startAccountMachines<DanilSessionInfo, WorkspaceAccount>(
         if (installed?.router === router) {
           autoWake.wakeActive();
           refresh();
+          relistRestoredContext(router.activeContext());
         }
       });
   }

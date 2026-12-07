@@ -1,6 +1,6 @@
-import { envolver, parseTable, delimiterFor } from "@terminus/chat";
-import { TEXT } from "@terminus/design";
-import type { FilePreview, TreeContent } from "@terminus/protocol";
+import { envolver, parseTable, delimiterFor } from "@danil/chat";
+import { TEXT } from "@danil/design";
+import type { FilePreview, TreeContent } from "@danil/protocol";
 import { useLocalSearchParams } from "expo-router";
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { ActivityIndicator, Image, Platform, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
@@ -20,7 +20,7 @@ import { useAccountMaybe } from "../lib/account";
 import { useMachinesMaybe } from "../lib/machines";
 import type { EdgeWorkspace } from "../lib/edge";
 import { uploadLargeTreeFile } from "../lib/largeAttachments";
-import { TreeFileError } from "@terminus/protocol";
+import { TreeFileError } from "@danil/protocol";
 import { Icon, type IconName } from "../ui/Icon";
 import { NavBar, Tap, pageColor } from "../ui/list";
 import { SlideIn } from "../ui/SlideIn";
@@ -39,7 +39,7 @@ export default function FileScreen() {
   const insets = useSafeAreaInsets();
   const params = useLocalSearchParams<{ host: string; workspace: string; folder: string; id: string; path: string; tree?: string; from?: string }>();
   const { hostOf } = useMachines();
-  const host = hostOf(params.host);
+  const host = hostOf(params.host, params.workspace);
   const where = useWhere(host, params);
   const path = where?.path ?? params.path ?? "";
   const tree = where?.tree ?? null;

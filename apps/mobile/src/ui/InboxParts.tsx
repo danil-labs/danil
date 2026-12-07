@@ -1,4 +1,4 @@
-import { CHANNEL_COLORS as BRAND_CHANNELS, RADIUS, TEXT } from "@terminus/design";
+import { CHANNEL_COLORS as BRAND_CHANNELS, RADIUS, TEXT } from "@danil/design";
 import { StyleSheet, Text, View } from "react-native";
 import { type Conversation, type ConversationLabel, contactDisplayName, normalizeProvider } from "../../../../packages/attention/src/inbox.ts";
 import { w } from "../lib/i18n";

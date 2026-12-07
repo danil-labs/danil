@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Text, View } from "react-native";
 import { WEB_BASE } from "../../lib/alpha-mode";
+import { BUILD_WEB_BASE } from "../../lib/expoBuildEnv";
 import { t } from "../../lib/i18n";
 import { useTheme } from "../theme";
 
@@ -8,7 +9,7 @@ import { useTheme } from "../theme";
  * El worker de pdf.js, servido junto a la app (`scripts/pdf-worker.mjs` lo copia
  * a `public/`): Metro no empaqueta workers, y la política solo deja `'self'`.
  */
-const WORKER = process.env.EXPO_PUBLIC_TERMINUS_WEB_BASE ? `${WEB_BASE}m/pdf.worker.min.mjs` : "/pdf.worker.min.mjs";
+const WORKER = BUILD_WEB_BASE ? `${WEB_BASE}m/pdf.worker.min.mjs` : "/pdf.worker.min.mjs";
 
 /** Más que esto no se nota en un teléfono y cada página es un lienzo en memoria. */
 const MAX_DENSITY = 2;

@@ -142,13 +142,10 @@ export function createChatComposer(props: ChatProps, deps: ChatComposerDeps) {
                 missingModelLabel={props.nativeSubagent ? t("chat.model.unreported") : undefined}
                 disabled={props.modelLocked}
                 disabledReason={
-                  props.agentLocked && props.agentLockedReason
-                    ? props.agentLockedReason
-                    : props.nativeSubagent ? t("chat.model.native") : props.modelLocked ? t("chat.model.locked") : undefined
+                  props.nativeSubagent ? t("chat.model.native") : props.modelLocked ? t("chat.model.locked") : undefined
                 }
                 onChange={props.onModel}
                 lockedAgent={props.agentLocked ? props.agent : undefined}
-                lockedReason={props.agentLocked ? props.agentLockedReason ?? t("chat.handover.unsupported") : null}
                 efforts={efforts()}
                 defaultEffort={elegido()?.default_effort ?? null}
                 effort={props.effort}
@@ -194,6 +191,7 @@ export function createChatComposer(props: ChatProps, deps: ChatComposerDeps) {
       {/* Pegada a la caja y encima: lo que va a salir después está donde se
           escribió, no en una columna aparte. */}
       <ColaDeMensajes {...props.cola} handoffItemId={props.handoff?.queueItemId} blocked={Boolean(props.cola.blocked || props.busy || props.stopping || props.handoff)} canInterrupt={props.cola.canInterrupt ?? Boolean(props.busy || props.stopping)} compact={presentation().compactQueue} onOpenTask={props.onOpenTask} />
+      {props.outbox}
 
       {/* Las dos interrupciones viven en el mismo sitio, pero no pesan igual.
           La pregunta es una decisión de producto; el permiso ejecuta algo y

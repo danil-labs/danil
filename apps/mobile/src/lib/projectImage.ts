@@ -3,7 +3,7 @@ import {
   PROJECT_ICON_IMAGE_SIZE,
   isValidProjectIconImage,
   squareCropRect,
-} from "@terminus/design";
+} from "@danil/design";
 
 const ALLOWED_MIME = new Set(["image/png", "image/jpeg", "image/webp"]);
 

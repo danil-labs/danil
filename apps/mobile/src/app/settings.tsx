@@ -1,4 +1,4 @@
-import { MOBILE_WEB_DIR, WEB_LAYOUT_KEY } from "@terminus/design";
+import { MOBILE_WEB_DIR, WEB_LAYOUT_KEY } from "@danil/design";
 import { router, useLocalSearchParams } from "expo-router";
 import { useState } from "react";
 import { Platform, ScrollView, View } from "react-native";
@@ -7,6 +7,7 @@ import { useAccount } from "../lib/account";
 import { BRIDGE_ENABLED } from "../lib/bridge";
 import type { Host } from "../lib/hosts";
 import { t, w } from "../lib/i18n";
+import { BUILD_WEB_BASE } from "../lib/expoBuildEnv";
 import { useMachines } from "../lib/machines";
 import { Dot } from "../ui/components";
 import { Icon } from "../ui/Icon";
@@ -15,11 +16,11 @@ import { useTheme } from "../ui/theme";
 
 /**
  * La raíz de la web de escritorio: la que fijó la compilación
- * (`EXPO_PUBLIC_TERMINUS_WEB_BASE`, `web-mobile.mjs`); sin ella, lo que hay
+ * (`EXPO_PUBLIC_DANIL_WEB_BASE` o el nombre anterior, `web-mobile.mjs`); sin ella, lo que hay
  * antes de `/m` en la ruta, con o sin barra final.
  */
 function desktopBase(): string {
-  const built = process.env.EXPO_PUBLIC_TERMINUS_WEB_BASE?.trim();
+  const built = BUILD_WEB_BASE?.trim();
   if (built) return built.endsWith("/") ? built : `${built}/`;
   const path = window.location.pathname;
   const at = path.search(new RegExp(`/${MOBILE_WEB_DIR}(/|$)`));
@@ -94,7 +95,7 @@ export default function Settings() {
               <>
                 <View style={{ height: 20 }} />
                 <Group>
-                  <ListRow testID="desktop-layout" title={t("web.desktop_layout")} chevron onPress={() => { localStorage.setItem(WEB_LAYOUT_KEY, "desktop"); window.location.assign(desktopBase()); }} />
+                  <ListRow testID="desktop-layout" title={t("web.desktop_layout")} chevron onPress={() => { sessionStorage.setItem(WEB_LAYOUT_KEY, "desktop"); window.location.assign(desktopBase()); }} />
                 </Group>
               </>
             ) : null}

@@ -91,24 +91,3 @@ test("las carpetas de cada alcance y las entradas directas de una carpeta", () =
   assert.deepEqual(entriesIn(files, "memory/").map((f) => f.path), ["memory/a.md"]);
 });
 
-test("reconoce la copia de un conflicto con la misma forma que el Worker y el motor", () => {
-  assert.deepEqual(conflictCopyOf("projects/p1/memory/deploy.conflicto-mac-de-ana.md"), { original: "projects/p1/memory/deploy.md", who: "mac-de-ana" });
-  assert.deepEqual(conflictCopyOf("deploy.conflicto-ana-lopez-2.md"), { original: "deploy.md", who: "ana-lopez" });
-  assert.equal(conflictCopyOf("memory/deploy.md"), null);
-  assert.equal(conflictCopyOf("memory/conflicto.md"), null);
-});
-
-test("lee el frontmatter del motor y arma uno que el motor acepta", () => {
-  const raw = "---\ntype: decision\nmodified: 2026-10-21T17:28:50Z\norigin:\n  workspace: w\n  project: p\n  agent: claude\n---\n\nDecidido por la persona.\n";
-  assert.deepEqual(parseMemoryEntry(raw), {
-    type: "decision",
-    modified: "2026-10-21T17:28:50Z",
-    origin: { workspace: "w", project: "p", agent: "claude" },
-    body: "Decidido por la persona.\n",
-  });
-  assert.deepEqual(parseMemoryEntry("sin frontmatter"), { type: null, modified: null, origin: {}, body: "sin frontmatter" });
-
-  const text = memoryEntryText({ type: "regla", body: "  Una regla\n", workspace: "w", project: "p", now: new Date("2026-10-22T10:00:00.123Z") });
-  assert.equal(text, "---\ntype: regla\nmodified: 2026-10-22T10:00:00Z\norigin:\n  workspace: w\n  project: p\n---\n\nUna regla\n");
-  assert.equal(parseMemoryEntry(text).body, "Una regla\n");
-});

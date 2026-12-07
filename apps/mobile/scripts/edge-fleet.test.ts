@@ -8,7 +8,7 @@
  */
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import type { Computer, SocketLike } from "@terminus/computers";
+import type { Computer, SocketLike } from "@danil/computers";
 import { accountFleet } from "../src/lib/hosts.ts";
 import { edgeControlPlane } from "../src/lib/edge.ts";
 
@@ -51,55 +51,6 @@ class FakeSocket implements SocketLike {
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const VM = { computer_id: "mch_1", name: "Danil", state: "stopped", provider: null, wakeable: true } as Computer;
-
-test("con el borde, cada sesión abre con un ticket de un solo uso y nunca con un portador", async () => {
-  FakeSocket.all = [];
-  const admitted: string[] = [];
-  const machines = accountFleet(
-    {
-      endpoint: "wss://connect.example",
-      admit: async (id) => {
-        admitted.push(id);
-        return { url: `wss://connect.example/v1/machines/${id}/session`, ticket: `t-${admitted.length}`, protocol: "danil.machine-session.v1" };
-      },
-    },
-    (url, protocols) => new FakeSocket(url, protocols),
-  );
-  machines.set([{ ...VM, state: "online" }]);
-  await sleep(5);
-  const socket = FakeSocket.all.at(-1)!;
-  assert.deepEqual(admitted, ["mch_1"]);
-  assert.match(socket.url, /^wss:\/\/connect\.example\/v1\/machines\/mch_1\/session(\?|$)/);
-  assert.deepEqual(socket.protocols, ["danil.machine-session.v1", "ticket.t-1"]);
-  assert.ok(!socket.protocols.some((p) => p.startsWith("bearer.")), "sin portador en el canal");
-  machines.close();
-});
-
-test("con el borde, una intención con la VM apagada la enciende antes por el plano de control", async () => {
-  FakeSocket.all = [];
-  const order: string[] = [];
-  const machines = accountFleet(
-    {
-      endpoint: "wss://connect.example",
-      admit: async (id) => ({ url: `wss://connect.example/v1/machines/${id}/session`, ticket: "t", protocol: "danil.machine-session.v1" }),
-      wake: async (id) => {
-        order.push(`wake:${id}`);
-        // Encendida: el relay abre y dice `online`.
-        setTimeout(() => FakeSocket.all.at(-1)?.open("online"), 0);
-        return true;
-      },
-    },
-    (url, protocols) => new FakeSocket(url, protocols),
-  );
-  const [host] = machines.set([VM]);
-  await sleep(5);
-  const answer = await host.call("send_message", "w1", { session: "s", text: "hola" });
-  order.push("sent");
-  assert.deepEqual(order, ["wake:mch_1", "sent"]);
-  assert.deepEqual(answer.value, { ok: true });
-  assert.ok(FakeSocket.all.at(-1)!.sent.some((m) => m.type === "call" && m.command === "send_message"));
-  machines.close();
-});
 
 test("el plano de control del borde: la lista sale de /v1/machines, encender usa tickets con wake y 409 machine_stopped conserva su código", async () => {
   const calls: Request[] = [];

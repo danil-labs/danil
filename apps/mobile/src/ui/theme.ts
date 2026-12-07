@@ -1,4 +1,4 @@
-import { THEMES, type ThemeTokens } from "@terminus/design";
+import { THEMES, type ThemeTokens } from "@danil/design";
 import { useColorScheme } from "react-native";
 import { useThemeChoice } from "../lib/appearance";
 

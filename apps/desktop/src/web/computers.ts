@@ -1,1 +1,1 @@
-export { apiUrl } from "@terminus/computers";
+export { apiUrl } from "@danil/computers";

@@ -39,6 +39,7 @@ const QUIET = new Set([
   "request_close",
   "close_confirmed",
   "window_to_background",
+  "tray_notify",
   "tray_update",
   "quit_completely",
   "service_filter",
@@ -90,7 +91,6 @@ export function createWebTransport(engine: Engine, version: string, host: Browse
     async handle(command, args = {}, options) {
       if (command.startsWith("plugin:")) return plugin(command, args);
       if (command === "launcher_state") return { phase: "ready" };
-      if (command === "tray_notify") return "focused";
       if (command === "restart_app") return host.reload();
       if (QUIET.has(command)) return null;
       if (command === "site_open_external" || command === "open_external") {

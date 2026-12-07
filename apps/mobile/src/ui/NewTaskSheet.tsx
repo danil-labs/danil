@@ -1,4 +1,4 @@
-import { TEXT } from "@terminus/design";
+import { TEXT } from "@danil/design";
 import { StyleSheet, Text, View } from "react-native";
 import type { Folder } from "../lib/engine";
 import { t } from "../lib/i18n";

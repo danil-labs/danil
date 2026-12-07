@@ -293,7 +293,7 @@ export function createHandover(deps: HandoverDeps) {
     const provisional = idProvisional();
     const ahora = Date.now();
     // Dónde va a nacer, como las filas que luego traiga esa máquina
-    // (`@terminus/fleet` `tag`): sin ella, en la web el riel la ponía en un grupo
+    // (`@danil/fleet` `tag`): sin ella, en la web el riel la ponía en un grupo
     // «Esta máquina» aparte hasta que llegaba su fila del disco. La de la
     // ventana no lleva máquina, igual que sus filas.
     const destino = draftMachine() ?? capabilities().remoteCreate?.(workspaceActivo())?.machine ?? null;

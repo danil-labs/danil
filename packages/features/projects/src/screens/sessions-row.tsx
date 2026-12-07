@@ -1,5 +1,6 @@
 import Pin from "lucide-solid/icons/pin";
 import TriangleAlert from "lucide-solid/icons/triangle-alert";
+import Unlink from "lucide-solid/icons/unlink";
 import { createMemo, Show } from "solid-js";
 import { arrastrar, fueArrastre, tareaEnVuelo } from "../../../../ui/src/lib/drag";
 import { enfocarYSeleccionar } from "../../../../ui/src/lib/focus";
@@ -78,6 +79,8 @@ export function createFila(props: SessionsProps, state: SessionsState, FilaDelRi
           )}>
             <Show when={fijada(f.s) && !tarjetaDelRiel()}>{marcaDeFijada()}</Show>
             <Show when={handoffRoto()}><span role="img" aria-label={t("projects.sessions.handoff_issue")} title={t("projects.sessions.handoff_issue")} class="shrink-0 text-warning-strong"><TriangleAlert size={12} /></span></Show>
+            {/* Hija remota sin coordinador a la vista (`withRemoteLaunchers`): sale suelta y dice por qué. */}
+            <Show when={f.s.remote_orphan}><span role="img" data-remote-orphan aria-label={t("projects.sessions.remote_orphan")} title={t("projects.sessions.remote_orphan")} class="shrink-0 text-neutral-500"><Unlink size={12} /></span></Show>
             <Show when={contextual(f.s) && !tarjetaDelRiel()}><span class="shrink-0 text-caption font-normal text-neutral-500">{t("projects.sessions.context")}</span></Show>
             <span class="min-w-0 overflow-hidden text-ellipsis whitespace-nowrap"><WithMentions>{f.s.subagent ? readableSessionTitle(title()) : title()}</WithMentions></span>
           </div>

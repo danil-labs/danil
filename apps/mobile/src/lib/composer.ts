@@ -1,4 +1,4 @@
-import type { PermissionModeOption, ProviderInfo } from "@terminus/protocol";
+import type { PermissionModeOption, ProviderInfo } from "@danil/protocol";
 import {
   canonicalAgentId,
   DANIL_CREDITS_CLAUDE_SURFACE,
@@ -10,7 +10,7 @@ import {
   type Surface,
   surfaceHas,
   type SurfaceModel,
-} from "@terminus/tasks";
+} from "@danil/tasks";
 
 /**
  * Qué hace una tecla en el cuadro de la web del teléfono, con la regla del

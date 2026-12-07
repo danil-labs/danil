@@ -54,7 +54,7 @@ export type Envelope = { context?: string; machine: string; workspace: string | 
 
 export type WakeResult = boolean | "not_startable" | { ok: true; admission: RelayAdmission };
 
-/** Lo que la flota usa de una sesión de relay (`RelaySession` de `@terminus/computers`). */
+/** Lo que la flota usa de una sesión de relay (`RelaySession` de `@danil/computers`). */
 export type Link = {
   state(): MachineState;
   call(id: string, command: string, workspace: string | null, folder: string | null, args: unknown, timeoutMs?: number): Promise<CallResult>;
@@ -141,6 +141,8 @@ export type FleetConfig = {
    * después de listar las computadoras, y la lista se relee para verlos.
    */
   onUnlinked?(machine: string, workspaces: string[], context?: string): void;
+  /** Cambió si una tarea abierta fija `machine` en `context` (`Fleet.pin`/`unpin`): el pool y los tickets lo reconsideran. */
+  onPin?(machine: string, context?: string): void;
   /** `false`: los eventos llegan con los ids de su máquina (el teléfono nombra cada tarea con su máquina aparte). */
   panelIds?: boolean;
 };

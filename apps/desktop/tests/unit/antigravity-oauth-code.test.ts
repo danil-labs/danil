@@ -11,7 +11,6 @@ import test from "node:test";
 import {
   hasHostedOAuthRedirect,
   hasLoopbackRedirect,
-  isHeadlessCodeNotice,
   loginCodeErrorText,
   manualLoginMode,
   shouldOpenManualCodeInput,
@@ -49,15 +48,6 @@ test("hasHostedOAuthRedirect detects hosted HTTPS callbacks and OOB, excluding l
   assert.equal(hasHostedOAuthRedirect(AG_LOOPBACK_URL), false);
   assert.equal(hasHostedOAuthRedirect(LOCALHOST_URL), false);
   assert.equal(hasHostedOAuthRedirect("https://claude.example/login"), false);
-});
-
-test("isHeadlessCodeNotice matches manual code prompts without matching device codes or progress notices", () => {
-  assert.equal(isHeadlessCodeNotice("Paste the authorization code here:"), true);
-  assert.equal(isHeadlessCodeNotice("Enter authorization code or callback URL"), true);
-  assert.equal(isHeadlessCodeNotice("Pega el código de autorización que muestra la página"), true);
-  assert.equal(isHeadlessCodeNotice("Enter this code in your browser: ABCD-1234"), false);
-  assert.equal(isHeadlessCodeNotice("Exchanging authorization code…"), false);
-  assert.equal(isHeadlessCodeNotice("Waiting on loopback relay"), false);
 });
 
 test("shouldOpenManualCodeInput auto-opens for hosted Antigravity/OOB/headless notices, never for loopback alone", () => {

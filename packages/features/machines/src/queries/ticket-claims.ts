@@ -6,11 +6,12 @@
  *   tiene motor conectado para la organización (`MachineSession.ticket()`), lo mismo que `/v1/machines` ya dice con
  *   `connection: "disconnected"`. Con esa fila, la admisión contesta ese 409 sin pedirlo: la VM apagada la enciende
  *   `wake`, la desconectada se reabre cuando la lista la vuelve a ver `online` (`Fleet.observe`).
- * - Solo pide el contexto que `allowed` deja (la organización activa); los demás no salen a la red.
+ * - Solo pide el contexto que `allowed` deja (la organización activa, o la máquina fijada por una tarea abierta); los demás
+ *   no salen a la red.
  * - Cada contexto pide su propio ticket (el relay limita la sesión a la organización y al workspace del ticket),
  *   pero de uno en uno: el siguiente espera a que el anterior conteste.
- * - Lo que contestó la reclamación de adelante vale para las que esperaban detrás: un 409 de máquina apagada o
- *   desconectada no se vuelve a pedir; tras el ticket de `wake`, la admisión del mismo contexto no pide otro (la
+ * - Lo que contestó la reclamación de adelante vale para las que esperaban detrás: un 409 de máquina apagada (de
+ *   cualquier contexto) o desconectada (del mismo contexto) no se vuelve a pedir; tras el ticket de `wake`, la admisión del mismo contexto no pide otro (la
  *   flota abre con el de `wake`); tras una admisión buena, `wake` del mismo contexto no la enciende otra vez.
  */
 import type { Machine } from "../../../../platform-client/src/machines.ts";
@@ -29,8 +30,11 @@ export function knownTicketRefusal(machine: Machine | undefined): Reply | null {
 
 const refused = (reply: Reply) => reply.kind === "error" && reply.status === 409 && (reply.code === "machine_stopped" || reply.code === "machine_unreachable");
 
-/** `allowed`: si el contexto puede pedir tickets ahora (la web: solo la organización activa, ADR 2026-12-06). */
-export function createTicketClaims(allowed: (context?: string) => boolean = () => true) {
+/**
+ * `allowed`: si el contexto puede pedir tickets ahora para esa máquina (la web: la organización activa, o la máquina que
+ * fija una tarea abierta con el contexto de su organización; ADR 2026-12-06).
+ */
+export function createTicketClaims(allowed: (context?: string, machine?: string) => boolean = () => true) {
   const tails = new Map<string, Promise<void>>();
   /** Lo que contestaron las reclamaciones de cada máquina mientras otras esperaban; se olvida al vaciarse la fila. */
   const settled = new Map<string, Settled[]>();
@@ -58,21 +62,23 @@ export function createTicketClaims(allowed: (context?: string) => boolean = () =
   return {
     /** El ticket de la sesión de `machine` en `context`. `known`: su fila de `/v1/machines`, si la sesión aún no supo nada más nuevo. */
     admission(machine: string, context: string | undefined, request: () => Promise<Reply>, known?: Machine): Promise<Reply> {
-      if (!allowed(context)) return Promise.resolve<Reply>({ kind: "unavailable", status: 0 });
+      if (!allowed(context, machine)) return Promise.resolve<Reply>({ kind: "unavailable", status: 0 });
       const refusal = knownTicketRefusal(known);
       if (refusal) return Promise.resolve(refusal);
       return exclusive(machine, (queued) => {
         const ahead = after(machine, queued);
         // `wake` ya trajo el ticket de este contexto: la flota abre con él; esta sesión espera sin pedir otro.
         if (ahead.some((s) => s.wake && s.context === context && s.reply.kind === "ok")) return Promise.resolve<Reply>({ kind: "unavailable", status: 0 });
-        const verdict = ahead.find((s) => refused(s.reply));
+        // `machine_stopped` es de la máquina física; `machine_unreachable` es «sin motor para esa organización»: solo vale
+        // para el mismo contexto (SEC-3: nada de una organización decide por otra).
+        const verdict = ahead.find((s) => refused(s.reply) && (s.context === context || (s.reply.kind === "error" && s.reply.code === "machine_stopped")));
         return verdict ? Promise.resolve(verdict.reply) : claim(machine, context, false, request);
       });
     },
     /** Enciende `machine` desde `context` (`{"wake":true}`, sus `503` reintentan dentro con la misma llave). */
     wake(machine: string, context: string | undefined, request: () => Promise<Reply>): Promise<Reply | Admitted> {
       // Una organización inactiva no se enciende desde aquí: no es «no se puede encender», es «no ahora».
-      if (!allowed(context)) return Promise.resolve<Reply>({ kind: "error", status: null, code: "inactive_organization" });
+      if (!allowed(context, machine)) return Promise.resolve<Reply>({ kind: "error", status: null, code: "inactive_organization" });
       return exclusive<Reply | Admitted>(machine, (queued) => {
         if (after(machine, queued).some((s) => !s.wake && s.context === context && s.reply.kind === "ok")) return Promise.resolve<Admitted>({ kind: "admitted" });
         return claim(machine, context, true, request);

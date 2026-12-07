@@ -1,9 +1,22 @@
 /**
- * La directiva de una visualización del chat, `::terminus-visual{file="x.html"
- * title="…"}`, sola en su línea. Cada cliente decide dónde está en su markdown
- * (fuera de código); aquí está qué línea cuenta y qué archivo se puede pedir.
+ * La directiva de una visualización del chat, `::danil-visual{file="x.html"
+ * title="…"}`, sola en su línea; el nombre anterior se sigue leyendo hasta el
+ * retiro (`legacyCompat.ts`) y los agentes lo siguen escribiendo hasta Ola B/C.
+ * Cada cliente decide dónde está en su markdown (fuera de código); aquí está
+ * qué línea cuenta y qué archivo se puede pedir.
  */
-export const VISUAL_DIRECTIVE = /^::terminus-visual\{file=("(?:[^"\\\x00-\x1f]|\\(?:["\\/bfnrt]|u[0-9a-fA-F]{4}))*")(?: title=("(?:[^"\\\x00-\x1f]|\\(?:["\\/bfnrt]|u[0-9a-fA-F]{4}))*"))?\}$/;
+import { VISUAL_DIRECTIVE_NAMES, VISUAL_DIRECTIVE_PREFIXES } from "../legacyCompat.ts";
+
+/** Si la línea empieza como una directiva (nueva o anterior); `parseVisualDirective` decide si lo es. */
+export const startsVisualDirective = (line: string): boolean => VISUAL_DIRECTIVE_PREFIXES.some((prefix) => line.startsWith(prefix));
+/** Las líneas que empiezan como directiva, en un texto de varias líneas (`gm`). */
+export const visualDirectiveLines = (): RegExp => new RegExp(`^::${VISUAL_DIRECTIVE_NAMES}[^\\r\\n]*`, "gm");
+/** Si el texto contiene alguna directiva (nueva o anterior) en cualquier parte. */
+export const mentionsVisualDirective = (text: string): boolean => VISUAL_DIRECTIVE_PREFIXES.some((prefix) => text.includes(prefix));
+
+/** Los atributos de la directiva: `file` obligatorio y `title` opcional, como cadenas JSON. */
+const VISUAL_ATTRIBUTES = /\{file=("(?:[^"\\\x00-\x1f]|\\(?:["\\/bfnrt]|u[0-9a-fA-F]{4}))*")(?: title=("(?:[^"\\\x00-\x1f]|\\(?:["\\/bfnrt]|u[0-9a-fA-F]{4}))*"))?\}$/.source;
+export const VISUAL_DIRECTIVE = new RegExp(`^::${VISUAL_DIRECTIVE_NAMES}${VISUAL_ATTRIBUTES}`);
 export const MAX_CHAT_VISUALS = 8;
 /** Lo que el motor guarda en el árbol `terminus-chat-visuals` de la tarea. */
 export const VISUAL_TREE = "terminus-chat-visuals";

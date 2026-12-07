@@ -117,7 +117,6 @@ a otra feature rompen R3 (fase 2.4 en curso).
 | `sites` | Los sitios web dentro del workspace. | `apps/desktop (3)`, `ui (2)`, `engine-client` | `site_*` (8) |
 | `composer` | El estado de la caja del compositor: modos, modelos, superficies y slash. | `apps/desktop (4)`, `packages/ui/src/lib/tasks` | `list_models`, `list_permission_modes`, `list_providers`, `list_slash_menu`, `list_surfaces` |
 | `task-queues` | Las colas de turnos de una tarea. | `ui`, `apps/desktop` | `get_turn`, `queue_resume`, `stop_turn`, `stop_turn_if` |
-| `threads` | Los hilos y la proyección de actividad del turno. | `apps/desktop (7)`, `features/chat (6)`, `session` | `load_history`, `load_session` |
 | `screen` | La pantalla remota (noVNC). | `@terminus/computers (2)`, `apps/desktop`, `ui` | ninguno |
 | `drafts` · `service-stream` · `tabs` · `conversation-handoff` | Borradores por tarea · lotes de eventos de servicio · arrastre de pestañas y cierre sin guardar · traspaso de conversación. | `apps/desktop`; `tabs` y `conversation-handoff` también `ui` | ninguno |
 
@@ -143,6 +142,7 @@ Los gates del plan front-move son los que deciden si algo se integra:
 | `move-gate` | `~/work/move/move-gate.sh <worktree> <dominio\|all>` (devbox, fuera del repo) | Compila (`tsc` + vite web). No quedan rutas `/v1/<dominio>` fuera del cliente. El diff no cambia JSX ni clases. El CSS es idéntico a la línea base. |
 | Paridad de 9 pantallas | Recetas en `scripts/verify-parity/screens/*.mjs`: `inicio`, `entrada`, `nueva-tarea`, `tarea`, `configuracion-{cuenta,maquinas,cuentas-ia,control-codigo,proyectos}`. Se corren con `~/work/f/gates/parity.sh <worktree>`. El corredor `run.f2.mjs` está en el checkout principal, no en git. | Captura la build web de la rama y la de su base con el borde simulado (`scripts/verify-parity/edge-fixtures.mjs`), en es-MX, tema oscuro y 1280×800. Tolera hasta un 2 % de píxeles distintos por pantalla. |
 | `requests.mjs` | `node scripts/verify-front/requests.mjs` (Playwright: `npm ci` y `npx playwright install chromium` en `scripts/verify-parity`); corre en `pnpm verify` tras «Bundles the browser entry» (SKIPPED sin Playwright) y en CI de cada PR a `dev` (`.github/workflows/requests-gate.yml`) | Una carga web con sesión, 800 ms por respuesta y una persona con 3 organizaciones (la activa es la `default_context` del conjunto) pide cada ruta del borde **una vez**, sin importar el contexto, y solo las de la organización activa más `/v1/identity/me` sin contexto (ADR danil-workspace 2026-12-06). Sale 1 si alguna ruta pasa de 1 o si una petición lleva el contexto, la organización, un workspace o una máquina de otra organización. |
+| `mount-budget.mjs` | `node scripts/verify-front/mount-budget.mjs` (Playwright, como `requests.mjs`); corre en `pnpm verify` con los pasos medidos y en CI de cada PR a `dev` (`requests-gate.yml`) | Abrir la web con una tarea abierta (21 tareas en la barra, 122 mensajes) y la CPU 4× más lenta: la tarea larga más larga no pasa de 320 ms (calibrado en el runner de CI, donde da 262–276 ms) ni el DOM de 2.000 nodos (mediana de 3). En la VM de agentes: 261 ms / 2.377 nodos antes de partir el montaje, 166 ms / 1.731 después. |
 | `f2-metrics` / `f2-gate` | `~/work/f/gates/f2-metrics.py <worktree> [--json]`; `~/work/f/gates/f2-gate.sh <worktree> <r12\|r3\|app\|r6\|raw> [unidad]` | Mide `raw` (botones, inputs y spinners crudos fuera de `ui`), `r12`, `r3` (imports entre features), `app` (líneas de `App.tsx`), `r6` (más de 400 líneas), `qjsx` (`.tsx` en `queries/`), `dup` (ventanas de 10 líneas repetidas) y `anyb` (`any` y `_bridge`). El gate pide que compile, que el CSS sea idéntico, que la métrica de la tarea baje y que ningún otro total suba; en `app` y `r6`, además, que ≥85 % de lo añadido sea código movido tal cual. |
 
 Medición de `f2-metrics` sobre `dev` 4c22f04b: R3 entre features 56, R6 55, `App.tsx` 3.105 líneas,
@@ -188,6 +188,8 @@ contract: `ai.danil.terminus` and `ai.danil.terminus.mobile`, `terminus://task`,
 `::terminus-visual`, the `terminal_theme` id `terminus`, and RPC names such as
 `radiant_*`. Renaming any of them needs an architect-reviewed
 installed-update transition, not a find and replace.
+
+> Exception (2026-12-07): the migration away from these identifiers runs under the danil-workspace decision [2026-12-07 excepción de migración del identificador desktop](https://github.com/danil-labs/danil-workspace/blob/main/docs/decisions/2026-12-07-excepcion-migracion-identificador-desktop.md): clients read the old name only through `packages/ui/src/lib/legacyCompat.ts` until its retirement window closes (90 days after the Ola B cutover), and `apps/desktop/scripts/guards/no-terminus-literal.mjs` keeps the literal from growing.
 
 The engine binary is `danil-engine`. These keep `seldon` on purpose, because they are saved
 data, signing trust, the engine updater or the VM layout. Renaming any of them needs an

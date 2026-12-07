@@ -17,7 +17,7 @@ Exporta desde `src/index.ts`:
 
 ## Qué consume
 - `@danil/platform-client`, `@danil/engine-client`, `@danil/ui`.
-- `@terminus/computers`, `@terminus/fleet`, `@terminus/carry`, `@danil/ui` (`src/lib/tasks/index.ts`).
+- `@danil/computers`, `@danil/fleet`, `@danil/carry`, `@danil/ui` (`src/lib/tasks/index.ts`).
 - `apps/desktop`.
 
 ## Qué contratos toca
@@ -28,5 +28,5 @@ Exporta desde `src/index.ts`:
 - Fase 2.1: `MachineIcon` sube a `packages/ui`.
 - Fase 2.2: `known-names.ts` pasa a `packages/session`.
 - Fase 2.4: eliminar 52 imports cruzados hacia `settings` y otras features; desacoplar componentes hacia slots de `shell`.
-- Fase 3.2: eliminar cliente duplicado `@terminus/computers` en favor de `platform-client/src/machines.ts`.
+- Fase 3.2: eliminar cliente duplicado `@danil/computers` en favor de `platform-client/src/machines.ts`.
 - Fuente y detalle: [INVENTORY.md](./INVENTORY.md).

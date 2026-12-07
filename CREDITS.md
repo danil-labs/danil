@@ -46,17 +46,6 @@ Bricolage Grotesque replaces Cabinet Grotesk, the previous display font, whose
 Fontshare terms are not an open license and were not verified to allow
 redistribution in a public repository.
 
-### Excalidraw fonts
-
-The Excalidraw canvas (`packages/features/chat/src/screens/ExcalidrawMcpCanvas.tsx`) uses the
-fonts shipped in the `@excalidraw/excalidraw` 0.18.0 npm package (Assistant,
-Cascadia Code, Comic Shanns, Excalifont, Liberation Sans, Lilita One, Nunito,
-Virgil, Xiaolai). **They are not in this repository**: `pnpm install` downloads
-them and `vite.config.ts` copies them into the build so the canvas works
-offline. Neither the npm package nor the Excalidraw repository ships their
-license texts; upstream, these families are published under the SIL Open Font
-License 1.1, except Comic Shanns (MIT). This has not been verified file by file.
-
 ## Dependencies compiled into the app
 
 Generated, never written by hand: [third-party/npm.md](apps/desktop/third-party/npm.md)
@@ -71,7 +60,6 @@ Notable pieces:
   view.
 - [`@modelcontextprotocol/ext-apps`](https://github.com/modelcontextprotocol/ext-apps)
   and `@modelcontextprotocol/client` (MIT) — the MCP Apps host in the chat.
-- `@excalidraw/excalidraw`, React and ReactDOM (MIT) — the Excalidraw canvas.
 - [Tauri](https://tauri.app) (Apache-2.0 or MIT) — the desktop shell.
 
 ## The engine and the programs it runs
