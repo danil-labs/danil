@@ -148,11 +148,6 @@ Cada import entre features, con lo que entra en su lugar. `shell` no está: App.
 - `packages/features/drafts/src/queries/store.ts:7` → chat (`HandoverPending`). El tipo se muda a conversation-handoff; a drafts le entra por props desde shell.
 - `packages/features/task-queues/src/queries/store.ts:2` → chat (`guardable`, `Encolado`). La cola es del compositor; task-queues recibe las reglas por props desde shell, o el store se funde en chat.
 - `packages/features/service-stream/src/model/delivery.ts:1` → chat (`ChatEvent`). El evento es del hilo. service-stream lo toma del cliente del motor o por shell, no importando chat.
-- `packages/features/threads/src/model/activity.ts:2` → chat (`Msg`). El store de threads es el hilo partido: se funde en chat. No sube a ui (es dominio).
-- `packages/features/threads/src/model/activityAnchor.ts:1` → chat (`Msg`). Igual: se funde en chat.
-- `packages/features/threads/src/model/assistant-history.ts:1` → chat (`hasRecentGap`, `transcripcion`, `Msg`, `Session`, `Turn`). Igual.
-- `packages/features/threads/src/model/optimistic-history.ts:1` → chat (`HistoryPager`, `Msg`, `Session`). El pager deja el paquete viejo y queda en el modelo de chat; threads se funde.
-- `packages/features/threads/src/model/transcript-events.ts:1` → chat (`anexarImagen`, `anexarRazonamiento`, `mcpCallFromName`, `tramoGuardado`, `ChatEvent`, `Msg`). Igual.
-- `packages/features/threads/src/queries/store-core.ts:2` → chat (`anexarDeltas`, `ChatEvent`, `HandoverState`, `HistoryPager`, `hasOlder`, `hasRecentGap`, `lotesDeDeltas`, `Msg`, `mensajesDelHilo`, `OlderState`, `Session`, `TranscriptOrigin`, `transcripcion`, `vivoTrasLeer`). Igual. `HandoverState` se muda a conversation-handoff y, si threads sigue separado, entra por props desde shell.
+- El paquete `threads` ya se fundió en `features/chat` (p2-4j) y se eliminó su carpeta vacía.
 
 `packages/host/src/platform.ts:66` no es una feature, pero importa `DanilCreditsSource` de este paquete. El tipo pasa a host para invertir la dependencia. No hay fetch a `/v1/computers`, ni appv2, ni mensajería, ni `legacy-desktop-auth` en esta carpeta.

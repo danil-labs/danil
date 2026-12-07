@@ -4,8 +4,7 @@
   "private": true,
   "type": "module",
   "dependencies": {
-    "@tauri-apps/api": "^2.12.4",
-    "solid-js": "^1.9.17"
+    "@tauri-apps/api": "^2.12.4"
   },
   "devDependencies": {
     "@types/node": "^26.4.0",
