@@ -2,23 +2,56 @@
   "version": 1,
   "name": "seldon-runtime",
   "engine_version": "0.3.1",
-  "commit": "bc473ea8fb62e69a701d065a196a87f303f09d15",
-  "release": "seldon-runtime-v0.3.1-bc473ea8",
-  "manifest": "https://github.com/danil-labs/danil/releases/download/seldon-runtime-v0.3.1-bc473ea8/seldon-runtime.json",
-  "terms": "https://github.com/danil-labs/danil/releases/download/seldon-runtime-v0.3.1-bc473ea8/TERMS.md",
-  "contract": "46798e8630db16622e62b79747cde5b02073681ca602d92adc6fdae559d802e5",
+  "commit": "eb829d8014bfb1f35af4c7d3a3a69b993a34c06e",
+  "release": "seldon-runtime-v0.3.1-eb829d80",
+  "manifest": "https://github.com/danil-labs/danil/releases/download/seldon-runtime-v0.3.1-eb829d80/seldon-runtime.json",
+  "terms": "https://github.com/danil-labs/danil/releases/download/seldon-runtime-v0.3.1-eb829d80/TERMS.md",
+  "contract": "c709fce517516b3530a0979b80682e7a906bb5238111b08213671a220b1d1de9",
   "platforms": {
     "x86_64-pc-windows-msvc": {
-      "url": "https://github.com/danil-labs/danil/releases/download/seldon-runtime-v0.3.1-bc473ea8/seldon-runtime-x86_64-pc-windows-msvc.exe",
-      "sha256": "8c3bb7f045ef3e20a251c54abd734472a86f0118cbebc34200500504f1fbea85"
+      "url": "https://github.com/danil-labs/danil/releases/download/seldon-runtime-v0.3.1-eb829d80/seldon-runtime-x86_64-pc-windows-msvc.exe",
+      "sha256": "172682f043f478db3e877c560f1f3dfdeba16d606e73be6a68baca1c2bbb1146",
+      "size": 45423104,
+      "cli": {
+        "url": "https://github.com/danil-labs/danil/releases/download/seldon-runtime-v0.3.1-eb829d80/danil-x86_64-pc-windows-msvc.exe",
+        "sha256": "6bec961d2dc1b0e9d9666cde1dd7d8ba483c67d0aab06434f2c8327a7c79fc2b",
+        "size": 2156032
+      },
+      "kn": {
+        "url": "https://github.com/danil-labs/danil/releases/download/seldon-runtime-v0.3.1-eb829d80/kn-x86_64-pc-windows-msvc.exe",
+        "sha256": "f228af28c5c6f97adb2401ddfc7ac2ede6cc2cd88578c00e93d3c8536bbee1d1",
+        "size": 1503744
+      }
     },
     "aarch64-apple-darwin": {
-      "url": "https://github.com/danil-labs/danil/releases/download/seldon-runtime-v0.3.1-bc473ea8/seldon-runtime-aarch64-apple-darwin",
-      "sha256": "b70371e324fd60c08cd267de661d75429f92b99e07acd4414eb570dbead461be"
+      "url": "https://github.com/danil-labs/danil/releases/download/seldon-runtime-v0.3.1-eb829d80/seldon-runtime-aarch64-apple-darwin",
+      "sha256": "ac64b41df0836b0180229cf692cc30979dcd5928dbd58ea54f223210bd943980",
+      "size": 29610272,
+      "cli": {
+        "url": "https://github.com/danil-labs/danil/releases/download/seldon-runtime-v0.3.1-eb829d80/danil-aarch64-apple-darwin",
+        "sha256": "8db424714e5b2baf81201f35e2f66591e8887d386cb48b6d2469856545fe7e72",
+        "size": 1700608
+      },
+      "kn": {
+        "url": "https://github.com/danil-labs/danil/releases/download/seldon-runtime-v0.3.1-eb829d80/kn-aarch64-apple-darwin",
+        "sha256": "b42dbdc7a438c602b11309abba04cdb3ca745fca1d9f047bb110d1efeeac0182",
+        "size": 1255472
+      }
     },
     "x86_64-unknown-linux-gnu": {
-      "url": "https://github.com/danil-labs/danil/releases/download/seldon-runtime-v0.3.1-bc473ea8/seldon-runtime-x86_64-unknown-linux-gnu",
-      "sha256": "a1fa01d291a3cef378986863501199707f527b306cfbf3cf45deb2dbb8b7c6b4"
+      "url": "https://github.com/danil-labs/danil/releases/download/seldon-runtime-v0.3.1-eb829d80/seldon-runtime-x86_64-unknown-linux-gnu",
+      "sha256": "ffd48d9626a70a51e40e994cd7d7e7b2f14043c098652fc8507257448c66309f",
+      "size": 38936536,
+      "cli": {
+        "url": "https://github.com/danil-labs/danil/releases/download/seldon-runtime-v0.3.1-eb829d80/danil-x86_64-unknown-linux-gnu",
+        "sha256": "18663cacb284162817601b2fb894e7a1ebffcdd2859a87faa9ddecc6bd7d7f3d",
+        "size": 1974944
+      },
+      "kn": {
+        "url": "https://github.com/danil-labs/danil/releases/download/seldon-runtime-v0.3.1-eb829d80/kn-x86_64-unknown-linux-gnu",
+        "sha256": "1f01a416d7f67e8c7b8f54ce1f1b113bacbdb7b83d7cfdced980a9ede9e44430",
+        "size": 1345888
+      }
     }
   }
 }
