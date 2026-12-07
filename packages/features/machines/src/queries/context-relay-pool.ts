@@ -197,6 +197,7 @@ export function createContextRelayPool(time: Clock = clock, limit = 4, allowed: 
         onClose: (listener) => { closes.add(listener); return () => { closes.delete(listener); }; },
         onLink: (listener) => subscribeHook(links, listener),
         // Una entrada suspendida no tiene socket que reconectar: abre en la próxima llamada.
+        connected: () => entry.relay?.connected?.() ?? false,
         reconnecting: () => entry.relay?.reconnecting?.() ?? false,
         kick: () => entry.relay?.kick?.(),
         pause: () => entry.relay?.pause?.(),

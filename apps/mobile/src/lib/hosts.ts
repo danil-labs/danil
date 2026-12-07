@@ -137,6 +137,8 @@ export type AccountFleetConfig = RelayAuth & {
   wake?: Waker;
   /** Donde se guarda la última rebanada de cada máquina (`SliceBook`). */
   storage?: StorageLike | null;
+  /** Identificador de cuenta/sesión que acota `storage` para no cruzar lecturas entre personas. */
+  storageScope?: string | null;
 };
 
 /** Lo que la flota sabe de las máquinas de la cuenta, como `Host` para las pantallas. */
@@ -161,9 +163,16 @@ function hostError(error: unknown, label: string): HostError {
     const failure = (error ?? {}) as { code?: string; detail?: unknown; what?: unknown };
     return new HostError(failure.code ?? "io", failure.detail ?? failure.what);
   }
-  if (error.code === "machine_off") return new HostError(error.canWake ? "start_failed" : "machine_asleep", label);
+  if (error.code === "machine_off") {
+    if (error.detail === "machine_starting") return new HostError("machine_starting", label);
+    if (error.detail === "start_failed") return new HostError("start_failed", label);
+    return new HostError(error.canWake ? "machine_off" : "machine_asleep", label);
+  }
   if (error.code === "version_mismatch") return new HostError("machine_outdated", label);
-  if (error.code === "machine_timeout" && error.detail === "start") return new HostError("start_timeout", label);
+  if (error.code === "start_timeout" || (error.code === "machine_timeout" && error.detail === "start")) return new HostError("start_timeout", label);
+  if (error.code === "no_capacity" || error.code === "plan_blocked" || error.code === "storage_busy" || error.code === "queue_full") {
+    return new HostError(error.code, label);
+  }
   return new HostError(error.code, error.detail ?? label);
 }
 
@@ -200,15 +209,16 @@ export function accountFleet(config: AccountFleetConfig, factory?: SocketFactory
       // Un cambio de enlace (socket abierto o cerrado) también repinta.
       relay.onLink(() => changed(info.id));
       if (!admit) return link;
-      // Con ticket, la intención espera a que el plano de control encienda la VM, como la web.
+      // Si el canal espejo offline ya está abierto, la intención viaja directo a la cola durable del relay;
+      // si no está abierto (p. ej. relay anterior), despierta por el plano de control antes de llamar.
       return { ...link, call: async (...args: Parameters<typeof link.call>) => {
-        if (classOf(args[1]) === "intent") await fleet.wake(info.id);
+        if (classOf(args[1]) === "intent" && !relay.connected()) await fleet.wake(info.id);
         return link.call(...args);
       } };
     },
     wake: config.wake,
-    // El borde no persiste lecturas privadas entre sesiones de personas.
-    storage: config.admit ? null : (config.storage ?? null),
+    // El borde solo persiste lecturas cuando el almacenamiento está acotado por cuenta (`storageScope`).
+    storage: config.admit && !config.storageScope ? null : (config.storage ?? null),
     onChange: (machine) => changed(machine),
     // La cola de aplazadas cambió (aquí o en otro dispositivo): la lista se relee.
     onDeferred: (machine) => changed(machine),

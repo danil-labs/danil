@@ -80,7 +80,7 @@ export function mountWindow(base: Base, mounted: Mounted) {
         const relay = new RelaySession({ endpoint: base.relayOrigin, computerId: info.id,
           getAdmission: async () => {
             if (!base.permits("machines.session")) throw unavailable();
-            const reply = await claims.admission(info.id, info.context, () => scope.client(info.context).admission(info.id), relay.state() === "unknown" && fleet.power(info.id, info.context) !== "on" ? listed.get(memberKey(info.id, info.context)) : undefined);
+            const reply = await claims.admission(info.id, info.context, () => scope.client(info.context).admission(info.id, { allowOffline: true }));
             if (reply.kind === "unauthorized" && ticketUnauthorized(info.context)) throw UNAUTHORIZED_BLOCKED;
             if (reply.kind !== "ok") {
               const failure = classifyTicketAdmissionFailure(reply);
