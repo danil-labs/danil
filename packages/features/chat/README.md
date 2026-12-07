@@ -45,3 +45,14 @@ tipos de esta feature al núcleo puro compartido de `packages/ui/src/lib/chat`.
 `src/queries/resync-policy.ts` reúne las reglas del respaldo de `resync.ts`: cuándo los turnos vivos
 se reconcilian por eventos (`light_state_v1` en todas las máquinas conectadas), el sondeo solo con la
 pestaña visible y el cooldown de 30 s de `focus` / `visibilitychange`.
+
+Hilos en memoria (Ola 1B): `src/model/threadLru.ts` es el LRU puro (`touch`, `sync`, `forget`,
+`planEviction`, `MAX_CACHED_HIDDEN = 8`) y `src/queries/thread-cache.ts` lo aplica a `threads-store-core.ts`.
+Solo se sueltan los hilos ocultos sin protección más allá del tope: su fila en `rows()`, su `HistoryPager`
+(cerrado), su proyecto de historia, `assistantHistory` y las marcas de antiguos, recientes y cola suelta vacía.
+Nunca se tocan las filas del riel, las pestañas ni los borradores. Están protegidos (y no gastan cupo) la tarea
+abierta, el borrador `""`, `protectedSessions` (vivas, subtareas en paneles y permisos pendientes, que inyecta
+`App.tsx` por `desk-strip.ts`), los turnos vivos, los envíos optimistas sin asentar, las preguntas en vivo,
+la carga en vuelo, la lectura lejos del final y una cola suelta no vacía. La poda corre en transiciones
+explícitas (`acceptSession`, `finishActivity`, `saveWorkspace`), nunca en un `createEffect`. Un evento tardío
+de un hilo soltado no crea una copia parcial: `abrirSesion` lo vuelve a leer completo.
