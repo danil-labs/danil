@@ -76,6 +76,8 @@ export type Link = {
   deferred?(): DeferredFrame;
   /** Cada vez que el socket abre (`true`) o se cae (`false`). */
   onLink?(listener: (open: boolean) => void): () => void;
+  /** Si el canal WebSocket con el relay está abierto ahora mismo (incluye sesión espejo offline). */
+  connected?(): boolean;
   /** Se cayó el socket y espera otro: una lectura con copia no lo espera. */
   reconnecting?(): boolean;
   /** Al volver a la ventana: reconecta ya, o prueba el socket abierto. */
@@ -84,12 +86,13 @@ export type Link = {
   pause?(): void;
 };
 
-type LivenessKeys = "onLink" | "reconnecting" | "kick" | "pause";
+type LivenessKeys = "onLink" | "connected" | "reconnecting" | "kick" | "pause";
 
 /** Una sesión de relay como enlace de la flota, con su estado leído aparte: hasta que el relay lo diga vale el de la fila. */
 export function relayLink(relay: Required<Omit<Link, LivenessKeys>> & Pick<Link, LivenessKeys>, state: Link["state"]): Link {
   return {
     onLink: (listener) => relay.onLink?.(listener) ?? (() => {}),
+    connected: () => relay.connected?.() ?? false,
     reconnecting: () => relay.reconnecting?.() ?? false,
     kick: () => relay.kick?.(),
     pause: () => relay.pause?.(),
@@ -142,7 +145,7 @@ export type FleetConfig = {
   panelIds?: boolean;
 };
 
-export const OFF: readonly MachineState[] = ["offline", "stopped", "provisioning"];
+export const OFF: readonly MachineState[] = ["offline", "stopped", "suspended", "provisioning"];
 
 export const OUTDATED: readonly MachineState[] = ["version_mismatch", "outdated"];
 
