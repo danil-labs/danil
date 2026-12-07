@@ -122,7 +122,13 @@ Escenario configurable: `TYPING_LAG_HISTORY` (120), `TYPING_LAG_DELTAS_PER_S` (6
 `TYPING_LAG_TOOL_EVERY_MS` (250), `TYPING_LAG_KEY_MS` (25), `TYPING_LAG_WARMUP_KEYS` (20), `TYPING_LAG_BATCH_KEYS`
 (100), `TYPING_LAG_BATCHES` (3), `TYPING_LAG_IDLE_MS` (1000). `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH` mide con otro
 Chromium (p. ej. Google Chrome); los números no son comparables con los del headless shell de Playwright, que es
-el de CI. Sale 0 si todo pasa, 1 si se incumple un umbral o el escenario no corre, 3 sin Playwright o sin su
-Chromium (SKIPPED de `pnpm verify`); con `TYPING_LAG_REPORT_ONLY=1`, 0 salvo el 3.
+el de CI. Los números se validan (finitos, enteros donde toca y con mínimo: `TYPING_LAG_HISTORY` >= 2, tandas, teclas
+y ritmos >= 1) y las banderas (`TYPING_LAG_REPORT_ONLY`, `TYPING_LAG_BUILD`, `TYPING_LAG_JSON`, `TYPING_LAG_VERBOSE`)
+solo aceptan `1`/`true` o `0`/`false`/vacío: otro valor sale 1 antes de abrir nada.
+
+Salida: 0 si todo pasa; 1 si se incumple un umbral, hubo errores de la página (`page_errors`, también en el resumen
+del job), el entorno está mal escrito o el arnés se rompió (incluido que el relé no cargue el hilo en 30 s); 3 sin
+Playwright o sin su Chromium (SKIPPED de `pnpm verify`). `TYPING_LAG_REPORT_ONLY=1` sale 0 ante umbrales o errores de
+la página, nunca ante un arnés roto: en CI ese 1 queda como advertencia visible gracias a `continue-on-error`.
 
 Nota: `playwright install` 1.49 se queda colgado al descomprimir con Node 26; con Node 22 (el de CI) termina.

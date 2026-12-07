@@ -10,32 +10,31 @@
 //      sobre el textarea real).
 // Cada tecla: `keydown.timeStamp` → `requestAnimationFrame` → `MessageChannel` (el cuadro ya se pintó). Las long tasks
 // salen de `PerformanceObserver('longtask')`. Tras cada tanda el valor del composer debe ser exactamente lo tecleado.
-// Sale 0 si todo pasa, 1 si se incumple un umbral, 3 sin Playwright (SKIPPED de `pnpm verify`).
-// TYPING_LAG_REPORT_ONLY=1 imprime todo y sale 0 aunque falle (fase informativa). Ver scripts/verify-front/README.md.
+// Sale 0 si todo pasa; 1 si se incumple un umbral, hubo errores de la página, el entorno está mal escrito o el arnés
+// se rompió; 3 sin Playwright (SKIPPED de `pnpm verify`). TYPING_LAG_REPORT_ONLY=1 (fase informativa) imprime todo y
+// sale 0 ante umbrales o errores de la página, pero no ante un arnés roto. Ver scripts/verify-front/README.md.
 import http from "node:http";
 import { appendFileSync, createReadStream, existsSync, readdirSync, readFileSync } from "node:fs";
 import { execSync } from "node:child_process";
 import { createRequire } from "node:module";
 import { extname, join, relative, sep } from "node:path";
-import { aggregate, evaluate, summarizeBatch, thresholdsFrom } from "./typing-lag-stats.mjs";
+import { aggregate, configFrom, evaluate, flag, lastQuestion, summarizeBatch, thresholdsFrom } from "./typing-lag-stats.mjs";
 import { createEngine, STREAM_MARK, TASK_TITLE } from "./typing-lag-engine.mjs";
 
 const SKIPPED = 3;
 const env = process.env;
-const num = (name, fallback) => (env[name] === undefined || env[name] === "" ? fallback : Number(env[name]));
-const CONFIG = {
-  history: num("TYPING_LAG_HISTORY", 120),
-  deltas_per_s: num("TYPING_LAG_DELTAS_PER_S", 60),
-  background_deltas_per_s: num("TYPING_LAG_BG_DELTAS_PER_S", 30),
-  tool_every_ms: num("TYPING_LAG_TOOL_EVERY_MS", 250),
-  key_interval_ms: num("TYPING_LAG_KEY_MS", 25),
-  warmup_keys: num("TYPING_LAG_WARMUP_KEYS", 20),
-  batch_keys: num("TYPING_LAG_BATCH_KEYS", 100),
-  batches: num("TYPING_LAG_BATCHES", 3),
-  idle_ms: num("TYPING_LAG_IDLE_MS", 1000),
-};
-const REPORT_ONLY = Boolean(env.TYPING_LAG_REPORT_ONLY);
-const thresholds = thresholdsFrom(env);
+/** Plazo para que el relé cargue el hilo activo: sin él, un arranque roto colgaría el job hasta su `timeout-minutes`. */
+const READY_TIMEOUT_MS = 30_000;
+// Entorno mal escrito (una bandera que no es 1/true/0/false, un número fuera de rango): error de uso, sale 1 antes de abrir nada.
+let CONFIG, thresholds, REPORT_ONLY, BUILD, JSON_ONLY, VERBOSE;
+try {
+  CONFIG = configFrom(env);
+  thresholds = thresholdsFrom(env);
+  [REPORT_ONLY, BUILD, JSON_ONLY, VERBOSE] = ["TYPING_LAG_REPORT_ONLY", "TYPING_LAG_BUILD", "TYPING_LAG_JSON", "TYPING_LAG_VERBOSE"].map((name) => flag(env, name));
+} catch (error) {
+  console.log(`FALLA: ${error.message}`);
+  process.exit(1);
+}
 
 const ROOT = join(import.meta.dirname, "..", "..");
 const PARITY = join(ROOT, "scripts/verify-parity");
@@ -49,7 +48,7 @@ mockData.person.welcome_seen_at = "2026-11-21T00:00:00Z";
 
 // La base sale del index compilado (`/` en web:build de despliegue, `/terminus/` por omisión), como requests.mjs.
 const indexOf = () => [join(DIST, "index.html"), join(DIST, "terminus", "index.html")].find(existsSync);
-if (env.TYPING_LAG_BUILD || !indexOf()) {
+if (BUILD || !indexOf()) {
   execSync("pnpm -C apps/desktop web:build", { cwd: ROOT, stdio: "inherit", env: { ...env, DANIL_WEB_API_ORIGIN: "https://edge.danil.ai", TERMINUS_WEB_BASE: "/" } });
 }
 const webBase = /(?:src|href)="(\/(?:[^"/]+\/)*)assets\//.exec(readFileSync(indexOf(), "utf8"))?.[1] ?? "/";
@@ -81,14 +80,14 @@ catch (error) {
   process.exit(SKIPPED);
 }
 
-const engine = createEngine({ deltasPerSecond: CONFIG.deltas_per_s, backgroundDeltasPerSecond: CONFIG.background_deltas_per_s, toolEveryMs: CONFIG.tool_every_ms, historyCount: CONFIG.history, log: env.TYPING_LAG_VERBOSE ? (line) => console.log(`[relé] ${line}`) : null });
+const engine = createEngine({ deltasPerSecond: CONFIG.deltas_per_s, backgroundDeltasPerSecond: CONFIG.background_deltas_per_s, toolEveryMs: CONFIG.tool_every_ms, historyCount: CONFIG.history, log: VERBOSE ? (line) => console.log(`[relé] ${line}`) : null });
 const external = new Set();
 const errors = [];
 let exitCode = 0;
 try {
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, locale: "es-MX", colorScheme: "dark" });
   const page = await ctx.newPage();
-  page.on("pageerror", (error) => errors.push(String((env.TYPING_LAG_VERBOSE ? error?.stack : error?.message) ?? error)));
+  page.on("pageerror", (error) => errors.push(String((VERBOSE ? error?.stack : error?.message) ?? error)));
   // Cero red externa: lo que no es el servidor local ni el borde simulado se aborta y se informa.
   await page.route(() => true, (route) => {
     const url = new URL(route.request().url());
@@ -104,8 +103,8 @@ try {
   await page.goto(local + webBase);
   await page.getByRole("button", { name: "Alpha, ana@danil.ai", exact: true }).click({ timeout: 30_000 });
   await page.getByText(TASK_TITLE, { exact: true }).first().click({ timeout: 30_000 });
-  await engine.ready;
-  await page.getByText(`Pregunta ${CONFIG.history - 2}:`, { exact: false }).first().waitFor({ timeout: 30_000 });
+  await engine.ready(READY_TIMEOUT_MS);
+  await page.getByText(`Pregunta ${lastQuestion(CONFIG.history)}:`, { exact: false }).first().waitFor({ timeout: 30_000 });
   // El placeholder (y con él el nombre accesible) cambia con el turno en marcha: «Pregunta algo…» → «…siguiente».
   // El campo del composer es el textarea con `enterkeyhint="send"` (chat-composer-field.tsx).
   await page.getByRole("textbox", { name: /^Pregunta algo/ }).waitFor({ timeout: 15_000 });
@@ -165,11 +164,11 @@ try {
   // Sondeo con `evaluate`: `waitForFunction` evalúa texto y la CSP de la web (`script-src 'self'`) lo bloquea.
   try {
     for (const until = Date.now() + 60_000; !(await page.evaluate((mark) => document.body.textContent.includes(mark), STREAM_MARK));) {
-      if (Date.now() > until) throw new Error(`el stream no se pintó en 60 s (${JSON.stringify(engine.counts)})`);
+      if (Date.now() > until) throw new Error(`el stream no se pintó en 60 s (${JSON.stringify(engine.state())})`);
       await sleep(100);
     }
   } catch (error) {
-    if (env.TYPING_LAG_VERBOSE) console.log(`texto al final: ${(await page.evaluate(() => document.body.innerText)).slice(-1500)}`);
+    if (VERBOSE) console.log(`texto al final: ${(await page.evaluate(() => document.body.innerText).catch(() => "(página cerrada)")).slice(-1500)}`);
     throw error;
   }
   engine.startTools();
@@ -190,10 +189,11 @@ try {
   const verdict = evaluate(metrics, thresholds);
   const failed = verdict.filter((v) => !v.ok);
   const strip = ({ expected, actual, ...rest }) => (rest.dropped_chars ? { ...rest, expected, actual } : rest);
+  // Un error de la página durante la medición invalida los números aunque pasen los umbrales.
   const report = {
     gate: "typing-lag",
     version: 1,
-    ok: failed.length === 0,
+    ok: failed.length === 0 && errors.length === 0,
     report_only: REPORT_ONLY,
     metrics,
     thresholds,
@@ -204,31 +204,37 @@ try {
     stream: streamed,
     blocked_external_origins: [...external].sort(),
     page_errors: errors.length,
+    page_error_messages: errors.slice(0, 10),
   };
 
   // TYPING_LAG_JSON=1: solo el JSON (una línea), para otra herramienta; sin ella, el resumen y `TYPING_LAG_JSON {…}`.
-  const human = env.TYPING_LAG_JSON ? () => {} : console.log;
+  const human = JSON_ONLY ? () => {} : console.log;
   human("typing lag (Danil Web, composer, ms)");
   human(`  referencia sin stream: p50=${idle.p50} p95=${idle.p95} p99=${idle.p99}`);
   runs.forEach((b, i) => human(`  tanda ${i + 1} con stream: p50=${b.p50} p95=${b.p95} p99=${b.p99} max=${b.max} long_tasks=${b.long_tasks} (>120ms: ${b.long_tasks_over_120ms}, la más larga ${b.longest_task_ms}) perdidos=${b.dropped_chars}`));
   human(`  stream: ${streamed.deltas} deltas en el hilo abierto, ${streamed.background} en fondo, ${streamed.tools} tools, ${streamed.frames} frames`);
   for (const v of verdict) human(`  ${v.ok ? "ok   " : "FALLA"} ${v.key}=${v.value} (máx ${v.limit})`);
   if (external.size) human(`  orígenes externos abortados: ${[...external].join(", ")}`);
-  console.log(env.TYPING_LAG_JSON ? JSON.stringify(report) : `TYPING_LAG_JSON ${JSON.stringify(report)}`);
+  if (errors.length) human(`  FALLA errores de la página (${errors.length}):\n    ${errors.slice(0, 10).join("\n    ")}`);
+  console.log(JSON_ONLY ? JSON.stringify(report) : `TYPING_LAG_JSON ${JSON.stringify(report)}`);
   if (env.GITHUB_STEP_SUMMARY) appendFileSync(env.GITHUB_STEP_SUMMARY, summaryMarkdown(report));
-  if (failed.length) {
-    human(`${REPORT_ONLY ? "INFORME" : "FALLA"}: ${failed.map((f) => `${f.key}=${f.value} > ${f.limit}`).join("; ")}`);
+  if (!report.ok) {
+    const reasons = [...failed.map((f) => `${f.key}=${f.value} > ${f.limit}`), ...(errors.length ? [`${errors.length} error(es) de la página`] : [])];
+    human(`${REPORT_ONLY ? "INFORME" : "FALLA"}: ${reasons.join("; ")}`);
     exitCode = REPORT_ONLY ? 0 : 1;
   }
 } catch (error) {
+  // El arnés o el escenario se rompió: no hay medición que informar, así que sale 1 también con TYPING_LAG_REPORT_ONLY
+  // (que solo perdona umbrales). En CI el paso lleva `continue-on-error` y queda como advertencia visible.
   console.log(`FALLA: el escenario no corrió: ${String(error?.stack ?? error)}`);
   if (errors.length) console.log(`errores de la página:\n  ${errors.slice(0, 10).join("\n  ")}`);
   if (env.GITHUB_STEP_SUMMARY) appendFileSync(env.GITHUB_STEP_SUMMARY, `### Typing lag: el escenario no corrió\n\n\`${String(error?.message ?? error).split("\n")[0]}\`\n`);
-  exitCode = REPORT_ONLY ? 0 : 1;
+  exitCode = 1;
 } finally {
-  engine.stop();
-  await browser.close();
-  server.close();
+  // Cada recurso se libera por su cuenta: que uno falle no deja a los otros abiertos.
+  try { engine.stop({ notify: false }); } catch {}
+  await browser.close().catch(() => {});
+  try { server.close(); } catch {}
 }
 process.exit(exitCode);
 
@@ -242,6 +248,8 @@ function summaryMarkdown(report) {
     "| Métrica | Medido | Máximo | Estado |",
     "|---|---:|---:|---|",
     ...rows,
+    `| errores de la página | ${report.page_errors} | 0 | ${report.page_errors ? "**falla**" : "ok"} |`,
     "",
+    ...(report.page_errors ? ["```", ...report.page_error_messages, "```", ""] : []),
   ].join("\n");
 }

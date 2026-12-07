@@ -42,9 +42,14 @@ const chat = (session, kind, text, extra = {}) => ({ name: "chat", payload: { wo
 
 /**
  * El relé de cada máquina. `streaming()` arranca los turnos y el stream; `stop()` los cierra con `done`.
- * `ready` se cumple cuando el hilo activo se cargó por `load_session` en algún relé suscrito (el que pinta).
+ * `ready(ms)` se cumple cuando el hilo activo se cargó por `load_session` en algún relé (el que pinta), o rechaza
+ * pasado `ms` con lo que el motor vio: un arranque que no llega no cuelga el job hasta su `timeout-minutes`.
  */
 export function createEngine({ deltasPerSecond = 60, backgroundDeltasPerSecond = 30, toolEveryMs = 250, historyCount = 120, log = null } = {}) {
+  // Un ritmo de 0 dejaría `tick` en un bucle sin fin (`elapsed / 0`): se rechaza al crear el motor.
+  for (const [name, value, min] of [["deltasPerSecond", deltasPerSecond, 1], ["backgroundDeltasPerSecond", backgroundDeltasPerSecond, 0], ["toolEveryMs", toolEveryMs, 1], ["historyCount", historyCount, 2]]) {
+    if (!Number.isFinite(value) || value < min) throw new Error(`createEngine: ${name}=${value} debe ser >= ${min}`);
+  }
   const turns = history(historyCount);
   const sockets = new Set();
   let chatSocket = null;
@@ -54,13 +59,27 @@ export function createEngine({ deltasPerSecond = 60, backgroundDeltasPerSecond =
   let toolsFrom = null;
   let tools = 0;
   let resolveReady;
-  const ready = new Promise((ok) => { resolveReady = ok; });
-  const counts = { deltas: 0, background: 0, tools: 0, frames: 0 };
+  const loaded = new Promise((ok) => { resolveReady = ok; });
+  const counts = { deltas: 0, background: 0, tools: 0, frames: 0, send_failures: 0 };
+  let calls = 0;
+  /** Lo que el motor vio, para los mensajes de error. */
+  const state = () => ({ sockets: sockets.size, chat_socket: chatSocket !== null, calls, running, ...counts });
+  const ready = (ms) => {
+    let timer;
+    const late = new Promise((_, fail) => { timer = setTimeout(() => fail(new Error(`el relé no cargó el hilo activo en ${ms} ms (${JSON.stringify(state())})`)), ms); });
+    return Promise.race([loaded, late]).finally(() => clearTimeout(timer));
+  };
+  /** Un frame al relé que cargó el hilo abierto (la otra máquina de la organización también abre el suyo); un socket ya cerrado no rompe el stream. */
   const emit = (events) => {
     if (!chatSocket) return;
-    counts.frames++;
-    // Solo al relé que cargó el hilo abierto: la otra máquina de la organización también abre el suyo.
-    chatSocket.send(JSON.stringify({ type: "events", runtime: "rt-typing-lag", cursor: ++cursor, replay: false, events }));
+    try {
+      chatSocket.send(JSON.stringify({ type: "events", runtime: "rt-typing-lag", cursor: ++cursor, replay: false, events }));
+      counts.frames++;
+    } catch (error) {
+      counts.send_failures++;
+      log?.(`no se pudo mandar al relé: ${String(error?.message ?? error)}`);
+      chatSocket = null;
+    }
   };
   const session = (id, title) => ({ id, title, last_message: "", provider: "codex", model: "gpt-5.6", refs: [], created_at: 1000, updated_at: 1000, turns: id === ACTIVE_TASK ? historyCount : 2, parent: null, esperando: false });
   const answers = {
@@ -90,21 +109,30 @@ export function createEngine({ deltasPerSecond = 60, backgroundDeltasPerSecond =
     task_history: () => ({ history: { archived: false, events: [], recovery: null }, branch: null, path: "/lab", available: true, owned: false, restorable: false, recreatable: false, incomplete: false }),
   };
 
+  /** Responder por un socket que se cerró en medio no es un fallo del escenario: se anota y sigue. */
+  const send = (ws, frame) => {
+    try { ws.send(JSON.stringify(frame)); } catch (error) { counts.send_failures++; log?.(`no se pudo responder al relé: ${String(error?.message ?? error)}`); }
+  };
+
   /** Atiende un WebSocket de Playwright (`page.routeWebSocket`). */
   function attach(ws) {
     sockets.add(ws);
-    ws.send(JSON.stringify({ type: "state", state: "online" }));
-    ws.send(JSON.stringify({ type: "engine", contract: "1", host_version: "1.0.0" }));
+    send(ws, { type: "state", state: "online" });
+    send(ws, { type: "engine", contract: "1", host_version: "1.0.0" });
     ws.onMessage((raw) => {
       let msg;
       try { msg = JSON.parse(raw); } catch { return; }
-      if (msg.type === "ping") ws.send(JSON.stringify({ type: "pong", t: msg.t }));
-      else if (msg.type === "auth") ws.send(JSON.stringify({ type: "auth", expires_at: new Date(Date.now() + 600_000).toISOString() }));
-      else if (msg.type === "subscribe") log?.(`subscribe ${JSON.stringify(msg).slice(0, 160)}`), ws.send(JSON.stringify({ type: "events", runtime: "rt-typing-lag", cursor: ++cursor, replay: false, events: [] }));
+      if (msg.type === "ping") send(ws, { type: "pong", t: msg.t });
+      else if (msg.type === "auth") send(ws, { type: "auth", expires_at: new Date(Date.now() + 600_000).toISOString() });
+      else if (msg.type === "subscribe") {
+        log?.(`subscribe ${JSON.stringify(msg).slice(0, 160)}`);
+        send(ws, { type: "events", runtime: "rt-typing-lag", cursor: ++cursor, replay: false, events: [] });
+      }
       else if (msg.type === "call") {
+        calls++;
         log?.(`call ${msg.command} ${JSON.stringify(msg.args ?? {}).slice(0, 120)}${answers[msg.command] ? "" : " (sin respuesta propia: [])"}`);
         const answer = answers[msg.command];
-        ws.send(JSON.stringify({ type: "result", id: msg.id, value: answer ? answer(msg.args) : [] }));
+        send(ws, { type: "result", id: msg.id, value: answer ? answer(msg.args) : [] });
         if (msg.command === "load_session" && (msg.args?.id ?? ACTIVE_TASK) === ACTIVE_TASK) {
           if (chatSocket !== ws) log?.(`el hilo activo se pinta por el relé ${[...sockets].indexOf(ws)} de ${sockets.size}`);
           chatSocket = ws;
@@ -160,12 +188,13 @@ export function createEngine({ deltasPerSecond = 60, backgroundDeltasPerSecond =
     if (running && toolsFrom === null) toolsFrom = performance.now();
   }
 
-  function stop() {
+  /** Para el stream; con `notify` (por omisión) cierra los turnos con `done`, sin él solo libera el reloj (limpieza). */
+  function stop({ notify = true } = {}) {
     if (!running) return;
     running = false;
     clearTimeout(timer);
-    emit([ACTIVE_TASK, ...BACKGROUND_TASKS].map((id) => chat(id, "done", "", { ok: true })));
+    if (notify) emit([ACTIVE_TASK, ...BACKGROUND_TASKS].map((id) => chat(id, "done", "", { ok: true })));
   }
 
-  return { attach, streaming, startTools, stop, ready, counts };
+  return { attach, streaming, startTools, stop, ready, counts, state };
 }

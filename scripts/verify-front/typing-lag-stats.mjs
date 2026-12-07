@@ -33,6 +33,49 @@ export function thresholdsFrom(env = process.env) {
   return out;
 }
 
+/**
+ * Una bandera del entorno: `1`/`true` es sí; ausente, vacía, `0` o `false` es no. Cualquier otro valor es un error:
+ * `TYPING_LAG_REPORT_ONLY=no` no puede leerse como «sí» por accidente.
+ */
+export function flag(env, name) {
+  const raw = env[name];
+  if (raw === undefined) return false;
+  const value = raw.trim().toLowerCase();
+  if (value === "1" || value === "true") return true;
+  if (value === "" || value === "0" || value === "false") return false;
+  throw new Error(`${name}=${raw} no es una bandera (1/true o 0/false)`);
+}
+
+/** El escenario por variable de entorno: valor por omisión y mínimo (todos enteros salvo los ritmos). */
+export const CONFIG_ENV = Object.freeze({
+  history: { name: "TYPING_LAG_HISTORY", fallback: 120, min: 2, integer: true },
+  deltas_per_s: { name: "TYPING_LAG_DELTAS_PER_S", fallback: 60, min: 1, integer: false },
+  background_deltas_per_s: { name: "TYPING_LAG_BG_DELTAS_PER_S", fallback: 30, min: 0, integer: false },
+  tool_every_ms: { name: "TYPING_LAG_TOOL_EVERY_MS", fallback: 250, min: 1, integer: false },
+  key_interval_ms: { name: "TYPING_LAG_KEY_MS", fallback: 25, min: 1, integer: false },
+  warmup_keys: { name: "TYPING_LAG_WARMUP_KEYS", fallback: 20, min: 0, integer: true },
+  batch_keys: { name: "TYPING_LAG_BATCH_KEYS", fallback: 100, min: 1, integer: true },
+  batches: { name: "TYPING_LAG_BATCHES", fallback: 3, min: 1, integer: true },
+  idle_ms: { name: "TYPING_LAG_IDLE_MS", fallback: 1000, min: 0, integer: false },
+});
+
+/** El escenario con lo que traiga el entorno; un valor no finito, fuera de rango o no entero donde toca, es un error. */
+export function configFrom(env = process.env) {
+  const out = {};
+  for (const [key, { name, fallback, min, integer }] of Object.entries(CONFIG_ENV)) {
+    const raw = env[name];
+    const value = raw === undefined || raw.trim() === "" ? fallback : Number(raw);
+    if (!Number.isFinite(value) || value < min || (integer && !Number.isInteger(value))) {
+      throw new Error(`${name}=${raw} no es ${integer ? "un entero" : "un número"} >= ${min}`);
+    }
+    out[key] = value;
+  }
+  return out;
+}
+
+/** La última pregunta del historial (las pares son preguntas): con `history` par es `history - 2`, con impar `history - 1`. */
+export const lastQuestion = (history) => (history % 2 === 0 ? history - 2 : history - 1);
+
 /** Percentil por rango más cercano (sin interpolar): el valor de la muestra que deja `p`% por debajo o igual. */
 export function percentile(samples, p) {
   if (!samples.length) return NaN;
@@ -82,7 +125,7 @@ export function summarizeBatch({ latencies, longTasks, expected, actual }) {
     p50: round(percentile(latencies, 50)),
     p95: round(percentile(latencies, 95)),
     p99: round(percentile(latencies, 99)),
-    max: round(Math.max(...latencies)),
+    max: round(latencies.length ? Math.max(...latencies) : NaN),
     long_tasks: longTasks.length,
     long_tasks_over_120ms: longTasks.filter((ms) => ms > 120).length,
     longest_task_ms: round(longTasks.length ? Math.max(...longTasks) : 0),
@@ -93,11 +136,16 @@ export function summarizeBatch({ latencies, longTasks, expected, actual }) {
 }
 
 /**
- * La mediana de las tandas bajo carga contra la tanda de referencia sin streaming. Los conteos (long tasks, caracteres)
- * suman todas las tandas: una sola tecla perdida o una sola long task en cualquier tanda ya cuenta.
+ * La mediana de las tandas bajo carga contra la tanda de referencia sin streaming. Las long tasks suman las tandas
+ * con stream; los caracteres perdidos suman también la referencia: una sola tecla perdida en cualquier tanda cuenta.
+ * Sin p95 medible (tanda vacía) `delta_p95` es `null` y `evaluate` lo da por fallido.
  */
 export function aggregate(idle, batches) {
-  const med = (key) => round(median(batches.map((b) => b[key])));
+  // Una tanda sin la métrica (sin latencias) deja la mediana en `null`: no se calcula con las demás a escondidas.
+  const med = (key) => {
+    const values = batches.map((b) => b[key]);
+    return values.length && values.every(Number.isFinite) ? round(median(values)) : null;
+  };
   const sum = (key) => batches.reduce((n, b) => n + b[key], 0);
   const p95 = med("p95");
   return {
@@ -105,9 +153,9 @@ export function aggregate(idle, batches) {
     p95,
     p99: med("p99"),
     p95_idle: idle.p95,
-    delta_p95: round(p95 - idle.p95),
+    delta_p95: Number.isFinite(p95) && Number.isFinite(idle.p95) ? round(p95 - idle.p95) : null,
     long_tasks_over_120ms: sum("long_tasks_over_120ms"),
-    dropped_chars: sum("dropped_chars"),
+    dropped_chars: sum("dropped_chars") + idle.dropped_chars,
   };
 }
 
