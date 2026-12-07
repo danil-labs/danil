@@ -106,6 +106,10 @@ on:
         description: "Construir y comprobar sin publicar nada"
         type: boolean
         default: false
+      reuse_run_id:
+        description: "ID de una corrida previa de publish.yml cuyos artefactos firmados (dist-<SO>) se publican sin recompilar (solo 1 SO por corrida)"
+        type: string
+        default: ""
 
 # Dos corridas a la vez se pisarían creando o subiendo al mismo tag. No se
 # cancela la que esté en curso: a mitad de un build cancelar deja el tag a medias.
@@ -115,6 +119,7 @@ concurrency:
 
 permissions:
   contents: read
+  actions: read
 
 env:
   # El runner de macOS (7 GB) se queda sin heap de Node al construir el front con
@@ -274,6 +279,7 @@ jobs:
           PLATFORMS_INPUT: ${{ inputs.platforms || 'all' }}
           REBUILD: ${{ inputs.rebuild }}
           DRY_RUN: ${{ inputs.dry_run }}
+          REUSE_RUN_ID: ${{ inputs.reuse_run_id }}
         run: |
           set -euo pipefail
 
@@ -296,6 +302,41 @@ jobs:
           fi
 
           REQUESTED=$(node scripts/release-manifest.mjs platforms --platforms "$PLATFORMS_INPUT")
+          TARGET_SHA=$(git rev-parse HEAD)
+
+          if [ -n "${REUSE_RUN_ID:-}" ]; then
+            case "$REUSE_RUN_ID" in
+              *[!0-9]*) echo "::error::reuse_run_id debe ser numérico"; exit 1 ;;
+            esac
+            case "$REQUESTED" in
+              *,*) echo "::error::reuse_run_id exige una sola plataforma por corrida (macos, windows o linux)"; exit 1 ;;
+            esac
+            run_file="$RUNNER_TEMP/reuse-run.json"
+            jobs_file="$RUNNER_TEMP/reuse-jobs.json"
+            gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${REUSE_RUN_ID}" > "$run_file"
+            gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${REUSE_RUN_ID}/jobs?per_page=100" > "$jobs_file"
+            TARGET_SHA=$(REQUESTED="$REQUESTED" RUN_FILE="$run_file" JOBS_FILE="$jobs_file" python3 - <<'PY'
+          import json, os, re, sys
+          run = json.load(open(os.environ["RUN_FILE"]))
+          wf_path = run.get("path", "")
+          head_sha = run.get("head_sha", "")
+          assert wf_path == ".github/workflows/publish.yml", f"corrida no es de publish.yml: {wf_path}"
+          assert re.fullmatch(r"[0-9a-f]{40}", head_sha), f"head_sha inválido: {head_sha}"
+          jobs = {j["name"]: j.get("conclusion") for j in json.load(open(os.environ["JOBS_FILE"])).get("jobs", [])}
+          job_by_plat = {
+              "windows": "build (windows-latest, windows)",
+              "macos": "build (macos-latest, macos)",
+              "linux": "build (ubuntu-22.04, linux)",
+          }
+          plat = os.environ["REQUESTED"]
+          job_name = job_by_plat[plat]
+          assert jobs.get(job_name) == "success", f"job {job_name} no terminó en success: {jobs.get(job_name)}"
+          print(f"Reutilizando artefacto firmado de {job_name} en {head_sha}", file=sys.stderr)
+          print(head_sha)
+          PY
+            )
+            rm -f "$run_file" "$jobs_file"
+          fi
 
           # La nota es lo que lee una persona en la página de la release y en el
           # aviso de la app. Se revisa en el mismo PR que sube la versión. Hay una por
@@ -311,7 +352,7 @@ jobs:
           DELIMITER="NOTE_END_$(openssl rand -hex 8)"
           {
             echo "version=$V"
-            echo "sha=$(git rev-parse HEAD)"
+            echo "sha=$TARGET_SHA"
             echo "note_es<<$DELIMITER"
             printf '%s\n' "$NOTE_ES"
             echo "$DELIMITER"
@@ -386,7 +427,7 @@ jobs:
   # ─────────────────────────────────────────────────────────────────────────────
   build:
     needs: check
-    if: needs.check.outputs.should_build == 'true'
+    if: needs.check.outputs.should_build == 'true' && inputs.reuse_run_id == ''
     strategy:
       fail-fast: false
       matrix:
@@ -1118,7 +1159,7 @@ jobs:
   # ─────────────────────────────────────────────────────────────────────────────
   test-macos:
     needs: [check, build]
-    if: ${{ always() && needs.check.result == 'success' && needs.build.result == 'success' && contains(format(',{0},', needs.check.outputs.platforms), ',macos,') }}
+    if: ${{ always() && needs.check.result == 'success' && (needs.build.result == 'success' || (inputs.reuse_run_id != '' && needs.build.result == 'skipped')) && contains(format(',{0},', needs.check.outputs.platforms), ',macos,') }}
     strategy:
       matrix:
         so: [macos-latest]
@@ -1132,9 +1173,17 @@ jobs:
         with:
           node-version: 22
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        if: ${{ inputs.reuse_run_id == '' }}
         with:
           name: dist-macos
           path: release-assets
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        if: ${{ inputs.reuse_run_id != '' }}
+        with:
+          name: dist-macos
+          path: release-assets
+          run-id: ${{ inputs.reuse_run_id }}
+          github-token: ${{ github.token }}
       - name: Ejecutar el bundle en macOS Apple Silicon
         env:
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
@@ -1163,7 +1212,7 @@ jobs:
   # depender de que FUSE funcione dentro del runner.
   test-linux:
     needs: [check, build]
-    if: ${{ always() && needs.check.result == 'success' && needs.build.result == 'success' && contains(format(',{0},', needs.check.outputs.platforms), ',linux,') }}
+    if: ${{ always() && needs.check.result == 'success' && (needs.build.result == 'success' || (inputs.reuse_run_id != '' && needs.build.result == 'skipped')) && contains(format(',{0},', needs.check.outputs.platforms), ',linux,') }}
     runs-on: ubuntu-22.04
     steps:
       - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5.0.0
@@ -1176,9 +1225,17 @@ jobs:
       - name: Instalar las dependencias de ejecución del AppImage
         run: sudo apt-get update && sudo apt-get install -y libfuse2 xvfb libwebkit2gtk-4.1-0 libayatana-appindicator3-1
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        if: ${{ inputs.reuse_run_id == '' }}
         with:
           name: dist-linux
           path: release-assets
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        if: ${{ inputs.reuse_run_id != '' }}
+        with:
+          name: dist-linux
+          path: release-assets
+          run-id: ${{ inputs.reuse_run_id }}
+          github-token: ${{ github.token }}
       - name: Verificar la firma del AppImage y arrancarlo
         env:
           V: ${{ needs.check.outputs.version }}
@@ -1213,12 +1270,13 @@ jobs:
       ${{ !failure() && !cancelled()
           && needs.check.result == 'success'
           && needs.check.outputs.should_build == 'true'
-          && needs.build.result == 'success'
+          && (needs.build.result == 'success' || (inputs.reuse_run_id != '' && needs.build.result == 'skipped'))
           && (needs.test-macos.result == 'success' || needs.test-macos.result == 'skipped')
           && (needs.test-linux.result == 'success' || needs.test-linux.result == 'skipped') }}
     runs-on: ubuntu-latest
     permissions:
       contents: write
+      actions: read
     steps:
       - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5.0.0
         with:
@@ -1229,10 +1287,18 @@ jobs:
         with:
           node-version: 22
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        if: ${{ inputs.reuse_run_id == '' }}
         with:
           path: release-assets
           pattern: dist-*
           merge-multiple: true
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        if: ${{ inputs.reuse_run_id != '' }}
+        with:
+          name: dist-${{ needs.check.outputs.platforms }}
+          path: release-assets
+          run-id: ${{ inputs.reuse_run_id }}
+          github-token: ${{ github.token }}
 
       # Verifica que cada `.sig` habla del nombre exacto del archivo que se
       # publica y genera `latest-<target>.json` para cada plataforma construida
