@@ -89,6 +89,35 @@ test("writes go through the CSRF mutation with the caller's idempotency key and 
   assert.equal(last.init?.body, JSON.stringify({ a: 1 }));
 });
 
+test("PATCH passes danil_edge_fetch method validation and sends a CSRF mutation with Idempotency-Key", async () => {
+  const { transport, sent } = fakeEdge((s) =>
+    s.path === "identity/sessions"
+      ? json(sessions)
+      : json({ project: { id: "prj_12345678", name: "Renamed", version: 2 } }, { headers: echo(s, "org_x") }),
+  );
+  const web = webSessionCommands(transport, { expired: () => {} });
+  await web.handle("danil_session_status");
+  const reply = await web.handle("danil_edge_fetch", {
+    method: "PATCH",
+    path: "/v1/workspaces/42/projects/prj_12345678",
+    context: "ctx_x",
+    body: { if_version: 1, name: "Renamed" },
+    idempotencyKey: "patch-key-1",
+  });
+  assert.deepEqual(reply, { status: 200, body: { project: { id: "prj_12345678", name: "Renamed", version: 2 } } });
+  const last = sent.at(-1)!;
+  assert.equal(last.method, "mutation");
+  assert.equal(last.init?.method, "PATCH");
+  assert.equal(last.path, "workspaces/42/projects/prj_12345678");
+  assert.equal(last.headers.get("Content-Type"), "application/json");
+  assert.equal(last.headers.get("Idempotency-Key"), "patch-key-1");
+  assert.equal(last.init?.body, JSON.stringify({ if_version: 1, name: "Renamed" }));
+  await assert.rejects(
+    web.handle("danil_edge_fetch", { method: "TRACE", path: "/v1/workspaces/42/projects", context: "ctx_x" }),
+    { detail: "invalid_request" },
+  );
+});
+
 test("a refusal comes back as a reply; a 401 of one context throws for that context and never closes the page", async () => {
   let expired = 0;
   const { transport } = fakeEdge((s) => {

@@ -38,6 +38,7 @@ import {
   reconcileLocalProjectsWithRemote,
   resolveInitialProjectHostId,
   workspaceProjectCreatePayload,
+  workspaceProjectTaskPath,
   workspaceProjectUpdatePayload,
   sanitizeTasksView,
   sendInWorkspaceProjectOnHost,
@@ -49,6 +50,8 @@ import {
 test("workspaceProjectsPath y workspaceProjectPath solo aceptan ids numéricos de cuenta", () => {
   assert.equal(workspaceProjectsPath("42"), "workspaces/42/projects");
   assert.equal(workspaceProjectPath("42", "prj_1"), "workspaces/42/projects/prj_1");
+  assert.equal(workspaceProjectTaskPath("42", "vm_1/sess_88"), "workspaces/42/projects/tasks/sess_88");
+  assert.equal(workspaceProjectTaskPath("42", "bad ref"), null);
   assert.equal(workspaceProjectsPath("ws_abc"), null);
   assert.equal(workspaceProjectsPath("0"), null);
   assert.equal(workspaceProjectPath("42", "   "), null);
@@ -604,5 +607,68 @@ test("mobile edge.ts envía payloads estrictos (folders, if_version, bareTaskRef
   assert.deepEqual(
     reconcileLocalProjectsWithRemote([syncedKept, syncedGone, unsyncedLocal], [syncedKept]).map((p) => p.id),
     ["prj_kept0001", "prj_local003"],
+  );
+});
+
+test("mobile edgeControlPlane.workspaceProjects preserva task_projects y comparte el módulo puro de platform-client", async () => {
+  const shared = await import("../../../packages/platform-client/src/workspace-projects-model.ts");
+  assert.equal(workspaceProjectCreatePayload, shared.workspaceProjectCreatePayload);
+  assert.equal(workspaceProjectUpdatePayload, shared.workspaceProjectUpdatePayload);
+  assert.equal(parseWorkspaceProjects, shared.parseWorkspaceProjects);
+  assert.equal(mergeWorkspaceProjects, shared.mergeWorkspaceProjects);
+
+  const { edgeControlPlane } = await import("../src/lib/edge.ts");
+  const edge = edgeControlPlane(
+    { origin: "https://edge.danil.ai", timeoutMs: 5000 },
+    {
+      context: () => "ctx_mob",
+      organization: () => "org_1",
+      fetch: async () =>
+        new Response(
+          JSON.stringify({
+            projects: [
+              {
+                id: "prj_sync9999",
+                name: "Shared Sync",
+                version: 3,
+                chat_session_id: "sess_main",
+                folders: [{ id: "repo_a" }],
+              },
+            ],
+            task_projects: {
+              task_bound_1: "prj_sync9999",
+              task_bound_2: "prj_sync9999",
+            },
+          }),
+          {
+            status: 200,
+            headers: {
+              "Content-Type": "application/json",
+              "X-Danil-Session-Applied": "ctx_mob",
+              "X-Danil-Session-Applied-Org": "org_1",
+            },
+          },
+        ),
+    },
+  );
+
+  const projects = await edge.workspaceProjects("42");
+  assert.ok(projects && projects.length === 1);
+  assert.equal(projects[0].sessionId, "sess_main");
+  assert.deepEqual(projects[0].taskIds, ["sess_main", "task_bound_1", "task_bound_2"]);
+
+  const tasks = [
+    { id: "task_bound_1", host: "vm_1" },
+    { id: "task_bound_2", host: "vm_1" },
+    { id: "task_free", host: "vm_1" },
+  ];
+  assert.deepEqual(
+    standaloneTasks(tasks, projects).map((t) => t.id),
+    ["task_free"],
+    "tasks bound via task_projects stay inside the Project and out of standalone Tareas",
+  );
+  assert.deepEqual(
+    projectTasksOf(projects[0], tasks).map((t) => t.id),
+    ["task_bound_1", "task_bound_2"],
   );
 });

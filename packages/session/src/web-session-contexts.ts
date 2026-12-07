@@ -35,7 +35,7 @@ const RAIL_CATALOG = JSON.stringify({ method: "GET", path: "/v1/identity/session
 const COMMANDS = new Set(["danil_session_status", "danil_edge_fetch", "danil_sign_out"]);
 const OPAQUE = /^[A-Za-z0-9_-]{1,128}$/;
 const PATH = /^\/v1\/[A-Za-z0-9_\-./]+(\?[A-Za-z0-9_\-.=&%]*)?$/;
-const METHODS = new Set(["GET", "POST", "PUT", "DELETE"]);
+const METHODS = new Set(["GET", "POST", "PUT", "PATCH", "DELETE"]);
 const text = (value: unknown) => (typeof value === "string" && value ? value : null);
 const shared = (args: Args) => String(args.method ?? "GET").toUpperCase() === "GET" && typeof args.path === "string" && SHARED_SESSION_READS.has(args.path);
 const refused = (detail: string, extra: Args = {}) => ({ detail, ...extra });
