@@ -1,7 +1,8 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { deleteTask, finishTask, archiveTask, type Task } from "./engine";
 import { HostError, type Host } from "./hosts";
-import { t } from "./i18n";
+import { lang, t } from "./i18n";
+import { machineFailureView } from "@terminus/design";
 
 /**
  * Cola de acciones de tarea: archivar, finalizar y borrar.
@@ -130,6 +131,9 @@ export function enqueue(host: Host, task: Pick<Task, "workspace" | "folder" | "i
 function message(failure: unknown) {
   if (failure instanceof HostError && failure.code === "task_status_unavailable") return t("task.header.status_unavailable");
   if (failure instanceof HostError && failure.code === "machine_asleep") return t("task.actions.online");
+  // Un fallo de máquina nunca pinta su código: frase humana del estado (`machineFailureView`).
+  const view = machineFailureView(failure, lang, { otherOrg: false });
+  if (view) return view.message;
   return t("task.error", { detail: failure instanceof Error ? failure.message : String(failure) });
 }
 
