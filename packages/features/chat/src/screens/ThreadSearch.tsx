@@ -1,5 +1,4 @@
 import Search from "lucide-solid/icons/search";
-import { fromMarkdown } from "mdast-util-from-markdown";
 import { createEffect, createMemo, createSignal, For, on, onCleanup, onMount, Show, type Accessor, type JSX } from "solid-js";
 import { Portal } from "solid-js/web";
 import { t } from "../../../../ui/src/lib/i18n";
@@ -40,6 +39,25 @@ export type SearchSurface = {
 type PaintedMatch = { left: number; top: number; width: number; height: number; active: boolean };
 
 type TextNode = { type: string; value?: string; children?: TextNode[] };
+type ParseMarkdown = (text: string) => TextNode;
+
+let loadedMarkdownParser: ParseMarkdown | null = null;
+let loadingMarkdownParser: Promise<ParseMarkdown> | null = null;
+
+function loadMarkdownParser(): Promise<ParseMarkdown> {
+  if (loadedMarkdownParser) return Promise.resolve(loadedMarkdownParser);
+  loadingMarkdownParser ??= import("mdast-util-from-markdown")
+    .then((mod) => {
+      loadedMarkdownParser = mod.fromMarkdown as ParseMarkdown;
+      return loadedMarkdownParser;
+    })
+    .catch((err) => {
+      loadingMarkdownParser = null;
+      throw err;
+    });
+  return loadingMarkdownParser;
+}
+
 function plainText(node: TextNode): string {
   if (["html", "image", "definition"].includes(node.type)) return "";
   if (node.value !== undefined) return node.value;
@@ -107,22 +125,36 @@ export function ThreadSearch(props: {
   let frame = 0;
   // La fila del resultado puede estar sin montar: se centra en cuanto aparezca.
   let pendingScroll = false;
+  const [parseMarkdown, setParseMarkdown] = createSignal<ParseMarkdown | null>(loadedMarkdownParser);
+  createEffect(on(() => props.open, (isOpen) => {
+    if (!isOpen || parseMarkdown()) return;
+    let cancelled = false;
+    void loadMarkdownParser()
+      .then((fn) => {
+        if (!cancelled) setParseMarkdown(() => fn);
+      })
+      .catch(() => {});
+    onCleanup(() => {
+      cancelled = true;
+    });
+  }));
   const cache = new Map<string, string>();
-  const plainOf = (message: SearchMessage) => {
-    if (!message.markdown) return message.text;
+  const plainOf = (message: SearchMessage, parse: ParseMarkdown | null) => {
+    if (!message.markdown || !parse) return message.text;
     let parsed = cache.get(message.text);
     if (parsed === undefined) {
-      parsed = plainText(fromMarkdown(message.text));
+      parsed = plainText(parse(message.text));
       cache.set(message.text, parsed);
     }
     return parsed;
   };
   const cards = createMemo(() => {
     if (!props.open || !query()) return [];
+    const parse = parseMarkdown();
     const used = new Set<string>();
     const sources = props.messages.map(message => {
-      if (message.markdown) used.add(message.text);
-      return { block: message.block, text: plainOf(message), role: message.role, speaker: message.speaker, at: message.at };
+      if (message.markdown && parse) used.add(message.text);
+      return { block: message.block, text: plainOf(message, parse), role: message.role, speaker: message.speaker, at: message.at };
     });
     for (const key of cache.keys()) if (!used.has(key)) cache.delete(key);
     return searchMatchCards(sources, query());
