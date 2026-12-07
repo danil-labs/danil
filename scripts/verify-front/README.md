@@ -68,6 +68,32 @@ hasta que una escritura de identity o workspaces, un cambio del conjunto, un 401
 El saldo en la web: `scopedCreditsRead` (`packages/platform-client/src/treasury.ts`), que también usa el aviso
 del plan (`shareCreditsBalance`).
 
+## Montaje con una tarea abierta (`mount-budget.mjs`)
+
+Abrir Danil Web con una tarea abierta no bloquea el hilo principal más de `MOUNT_LONG_TASK_MS` (240 ms) ni deja más
+de `MOUNT_MAX_NODES` (2.000) nodos en el DOM. Sirve `apps/desktop/dist-web` (como `requests.mjs`: sin build compila
+con base `/`; `MOUNT_BUILD=1` recompila siempre) con el borde simulado de `scripts/verify-parity/edge-fixtures.mjs`
+cargado como quien usa la app a diario (`attachFixtures(page, { tasks: 20, turns: 60 })`: 21 tareas en la barra y
+122 mensajes con listas y código en `t1`). Abre la tarea —queda guardada como la última—, recarga con la CPU 4× más
+lenta (CDP `Emulation.setCPUThrottlingRate`) y mide con la Long Tasks API la tarea larga más larga de la recarga y
+los nodos cuando la conversación ya está pintada. Repite `MOUNT_RUNS` (3) veces y compara la mediana. Corre en
+`pnpm verify` con los pasos medidos (sin nada al lado) y en CI de cada PR a `dev` (`requests-gate.yml`).
+
+| Build | Tarea larga (CPU 4×) | Nodos |
+|---|---|---|
+| `dev` 60db8e41, antes de partir el montaje | 261 ms | 2.377 |
+| `perf/web-light-mount` | 166 ms | 1.731 |
+
+Mediana de 5 corridas en la VM de agentes. Lo que se partió: `bajar()` y el foco del compositor ya no fuerzan layout
+en el tic del montaje; la barra lateral monta las filas cerca de lo visible (`packages/ui/src/lib/row-window.ts`,
+el resto reserva su alto); y reabrir la última tarea cede el hilo después de pintar la barra.
+
+```bash
+node scripts/verify-front/mount-budget.mjs                       # montaje (CPU 4×…): tarea larga … ms, … nodos
+MOUNT_VERBOSE=1 node scripts/verify-front/mount-budget.mjs       # cada corrida y sus tareas largas
+MOUNT_TRACE=/tmp/montaje.json MOUNT_RUNS=1 node scripts/verify-front/mount-budget.mjs  # traza para DevTools (infla los tiempos)
+```
+
 ## Typing lag con streaming (`typing-lag.mjs`)
 
 Teclear en el composer de Danil Web mientras un turno escribe no puede notarse (danil-workspace

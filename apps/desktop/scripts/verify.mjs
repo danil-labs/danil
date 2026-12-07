@@ -565,6 +565,8 @@ const steps = [
   ["Initial load of the web stays under its ceiling and no import() is voided by a static one", process.execPath, [join(root, "tests/perf/web-bundle-size.mjs")], root],
   // Lee `dist-web` del paso anterior con su base y su borde; sin Playwright (`npm ci` en scripts/verify-parity) sale SKIPPED.
   ["A web boot reads each edge route once, only for the active organization", process.execPath, [join(root, "../../scripts/verify-front/requests.mjs")], root],
+  // Mide la tarea larga del montaje con la CPU 4× más lenta: corre con los pasos medidos, sin nada al lado.
+  ["Opening the web with a task open stays under its long-task and DOM budget", process.execPath, [join(root, "../../scripts/verify-front/mount-budget.mjs")], root],
   // Espera más de un minuto sin CPU: antes del build retenía a Vite; aquí corre junto a los demás.
   ["La cola remota corre uno a la vez, limpia entre corridas y devuelve el exit real", process.execPath, ["--test", join(root, "tests/unit/verify-queue.test.mjs")], root],
   ["The phone version installs as an app and always loads the latest", process.execPath, ["--test", join(root, "tests/unit/web-phone-pwa.test.mjs")], root],
@@ -811,7 +813,7 @@ async function runInOrder(list, weight) {
 }
 
 const isCargoLane = (step) => rustSteps.includes(step) && step !== engineStep;
-const isPerf = ([, , args]) => args.some((arg) => typeof arg === "string" && arg.includes("tests/perf/"));
+const isPerf = ([, , args]) => args.some((arg) => typeof arg === "string" && (arg.includes("tests/perf/") || arg.endsWith("verify-front/mount-budget.mjs")));
 const firstBuild = steps.findIndex(isVite);
 const scope = QUICK ? quickScope({ root, base: BASE, steps, rustSteps, cliStep, engineStep, isVite, requiresDist: REQUIRES_DIST, skipRust: SKIP_RUST }) : {};
 // Sin plan, `--quick` no corre la cadena completa en esta máquina: compite con el motor por la CPU.

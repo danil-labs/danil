@@ -474,8 +474,42 @@ export function engine(page) {
   return controls;
 }
 
-export async function attachFixtures(page) {
+/**
+ * Una carga como la de quien usa la app a diario (gate de montaje, `scripts/verify-front/mount-budget.mjs`): `tasks`
+ * tareas en la barra lateral y `turns` pares de mensajes en `t1`, con párrafos, listas y código. Sin opciones el motor
+ * contesta lo mismo de siempre y las recetas de paridad no cambian.
+ */
+function dailyLoad({ tasks = 0, turns = 0 } = {}) {
+  const extraTasks = Array.from({ length: tasks }, (_, i) => ({
+    id: `t${i + 2}`, title: `Tarea ${i + 2}: revisar el módulo ${i + 2}`, last_message: `Avance de la tarea ${i + 2}`,
+    provider: i % 2 ? "claude" : "codex", model: "gpt-5.6", refs: [], created_at: 900 - i, updated_at: 900 - i,
+    turns: 3, parent: null, esperando: false,
+  }));
+  const reply = (n) => [
+    `Revisé el paso ${n}. Lo que encontré:`,
+    "",
+    `- El archivo \`src/modulo-${n}.ts\` lee la configuración dos veces.`,
+    "- La prueba cubre el caso feliz y no el error de red.",
+    "- Hay un comentario viejo que ya no describe el código.",
+    "",
+    "```ts",
+    `export function paso${n}(entrada: string): string {`,
+    "  return entrada.trim().toLowerCase();",
+    "}",
+    "```",
+    "",
+    `Con esto el paso ${n} queda listo para revisión. **Siguiente:** el paso ${n + 1}.`,
+  ].join("\n");
+  const longThread = Array.from({ length: turns }, (_, i) => [
+    { role: "user", id: `cu${i}`, at: 1 + i * 2, text: `Sigue con el paso ${i + 1} y dime qué cambiaste.` },
+    { role: "assistant", id: `ca${i}`, at: 2 + i * 2, text: reply(i + 1) },
+  ]).flat();
+  return { extraTasks, longThread };
+}
+
+export async function attachFixtures(page, options = {}) {
   await page.route("https://edge.danil.ai/**", handleEdgeRoute);
+  const { extraTasks, longThread } = dailyLoad(options);
 
   let cursor = 0;
   // Lo que la persona mandó en esta página (`send_message`, receta tarea-enviar): `load_session` lo relee como el
@@ -522,7 +556,7 @@ export async function attachFixtures(page) {
         } else if (msg.command === "list_projects") {
           value = [{ id: "p1", name: "Proyecto 1", working_directory: "/lab/p1", kind: "git", portfolio: null, sources: [] }];
         } else if (msg.command === "list_live_sessions") {
-          value = [{ id: "t1", title: "Tarea de prueba", last_message: "Primera tarea", provider: "codex", model: "gpt-5.6", refs: [], created_at: 1000, updated_at: 1000, turns: 1, parent: null, esperando: false }];
+          value = [{ id: "t1", title: "Tarea de prueba", last_message: "Primera tarea", provider: "codex", model: "gpt-5.6", refs: [], created_at: 1000, updated_at: 1000, turns: 1, parent: null, esperando: false }, ...extraTasks];
         } else if (msg.command === "load_session") {
           value = {
             id: "t1",
@@ -532,6 +566,7 @@ export async function attachFixtures(page) {
             effort: null,
             permission_mode: null,
             turns: [
+              ...longThread,
               { role: "user", id: "u1", at: 1, text: "Primera tarea" },
               { role: "assistant", id: "a1", at: 2, text: "Respuesta del agente" },
               ...sent
