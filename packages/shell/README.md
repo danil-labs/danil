@@ -36,7 +36,7 @@ Exporta desde `src/shell/index.ts`:
 ## Qué consume
 - Compone los componentes y pantallas de las features (`@danil/features/*`).
 - `@danil/platform-client`, `@danil/engine-client`, `@danil/ui`, `@danil/session`, `@danil/host`.
-- Paquetes legados en proceso de retiro (`@terminus/*`).
+- Paquetes legados en proceso de retiro (`@danil/{attention,carry,chat,computers,design,fleet,protocol,tasks}`).
 
 ## Qué contratos toca
 - Rutas `/v1` del borde: rutas de identidad y workspaces vía `platform-client`.

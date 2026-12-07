@@ -1,4 +1,4 @@
-import { RADIUS, TEXT } from "@terminus/design";
+import { RADIUS, TEXT } from "@danil/design";
 import { useState } from "react";
 import { Platform, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import type { Permission } from "../lib/engine";

@@ -1,4 +1,4 @@
-import { TEXT } from "@terminus/design";
+import { TEXT } from "@danil/design";
 import { Stack, useLocalSearchParams } from "expo-router";
 import { useEffect } from "react";
 import { ScrollView, StyleSheet, Text, View } from "react-native";

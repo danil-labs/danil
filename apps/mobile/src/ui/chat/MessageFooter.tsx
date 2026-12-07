@@ -1,5 +1,5 @@
-import { TEXT } from "@terminus/design";
-import { stripNextSteps } from "@terminus/chat";
+import { TEXT } from "@danil/design";
+import { stripNextSteps } from "@danil/chat";
 import * as Clipboard from "expo-clipboard";
 import { memo, useEffect, useMemo, useRef, useState } from "react";
 import { Platform, Pressable, StyleSheet, Text, View } from "react-native";

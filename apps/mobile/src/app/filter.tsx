@@ -1,5 +1,5 @@
-import { TEXT } from "@terminus/design";
-import { DEFAULT_SIDEBAR_VIEW, GROUPINGS, SORTS, type SidebarView, groupingLabel, sortLabel } from "@terminus/tasks";
+import { TEXT } from "@danil/design";
+import { DEFAULT_SIDEBAR_VIEW, GROUPINGS, SORTS, type SidebarView, groupingLabel, sortLabel } from "@danil/tasks";
 import type { ReactNode } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { lang, w } from "../lib/i18n";

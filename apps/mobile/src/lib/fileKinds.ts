@@ -1,5 +1,5 @@
-import { delimiterFor } from "@terminus/chat";
-import { mediaKindOf } from "@terminus/protocol";
+import { delimiterFor } from "@danil/chat";
+import { mediaKindOf } from "@danil/protocol";
 
 /**
  * Cómo se ve un archivo en el visor del teléfono, por su nombre. El motor dice

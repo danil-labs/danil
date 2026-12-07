@@ -4,7 +4,7 @@
  * que anuncia (`service_features`, `can_hand_over`, `hand_over_blocked`) y se
  * ordena el envío para que el consentimiento vaya antes del mensaje.
  */
-import { canHandOver, PROVIDER_HANDOFF_FEATURE, type OpenedSession } from "@terminus/protocol";
+import { canHandOver, PROVIDER_HANDOFF_FEATURE, type OpenedSession } from "@danil/protocol";
 
 /** `allowed` y, si no, la clave del catálogo que explica el rechazo. */
 export type HandoverGate = { allowed: boolean; reason: string | null };

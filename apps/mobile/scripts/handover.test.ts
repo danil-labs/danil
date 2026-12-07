@@ -6,7 +6,7 @@
  */
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { PROVIDER_HANDOFF_FEATURE } from "@terminus/protocol";
+import { PROVIDER_HANDOFF_FEATURE } from "@danil/protocol";
 import { failureKey } from "../src/lib/failureNotice.ts";
 import { handoverGate, livePending, sendWithHandover } from "../src/lib/handover.ts";
 

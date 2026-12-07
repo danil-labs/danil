@@ -1,4 +1,4 @@
-import { TEXT } from "@terminus/design";
+import { TEXT } from "@danil/design";
 import * as Haptics from "expo-haptics";
 import { type RefObject, useEffect, useRef, useState } from "react";
 import type { HostInstance } from "react-native";

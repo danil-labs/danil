@@ -1,5 +1,5 @@
-import { RADIUS, TEXT, agentMarkId, markedState } from "@terminus/design";
-import { type CardPull, type TaskCard as Card, type PullTone, cardPull, canFinishTask, type TaskGit, taskTitle } from "@terminus/tasks";
+import { RADIUS, TEXT, agentMarkId, markedState } from "@danil/design";
+import { type CardPull, type TaskCard as Card, type PullTone, cardPull, canFinishTask, type TaskGit, taskTitle } from "@danil/tasks";
 import * as Haptics from "expo-haptics";
 import { memo } from "react";
 import { Platform, Pressable, StyleSheet, Text, View } from "react-native";

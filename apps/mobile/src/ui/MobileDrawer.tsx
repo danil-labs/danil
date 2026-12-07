@@ -1,4 +1,4 @@
-import { TEXT } from "@terminus/design";
+import { TEXT } from "@danil/design";
 import {
   applySidebarView,
   dockStatusText,
@@ -6,7 +6,7 @@ import {
   groupLabel,
   orderDockAgents,
   providerMark,
-} from "@terminus/tasks";
+} from "@danil/tasks";
 import { router } from "expo-router";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {

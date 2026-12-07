@@ -1,6 +1,6 @@
 import { AgentAvatar } from "../ui/AgentAvatar";
-import { TEXT } from "@terminus/design";
-import { canFinishTask, cardPull, previewLabel, taskPreview } from "@terminus/tasks";
+import { TEXT } from "@danil/design";
+import { canFinishTask, cardPull, previewLabel, taskPreview } from "@danil/tasks";
 import { router, useLocalSearchParams } from "expo-router";
 import { useState, type ReactNode } from "react";
 import { Platform, Pressable, StyleSheet, Text, View } from "react-native";

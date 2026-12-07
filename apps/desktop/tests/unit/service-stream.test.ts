@@ -5,7 +5,7 @@ import { createRoot } from "solid-js";
 import { createBatchDelivery } from "../../../../packages/features/service-stream/src/index.ts";
 import { createThreadsStore } from "../../../../packages/features/chat/src/queries/threads-store.ts";
 import { createRouter } from "../../../../packages/features/machines/src/queries/router.ts";
-import { Fleet } from "@terminus/fleet";
+import { Fleet } from "@danil/fleet";
 import type { ChatEvent, Session } from "../../../../packages/features/chat/src/index.ts";
 import type { PushedBatch } from "../../../../packages/features/service-stream/src/index.ts";
 

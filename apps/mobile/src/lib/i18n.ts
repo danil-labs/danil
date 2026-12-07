@@ -1,4 +1,4 @@
-import { type WordKey, WORDS, word } from "@terminus/design";
+import { type WordKey, WORDS, word } from "@danil/design";
 import { getLocales } from "expo-localization";
 
 const es = {
@@ -1498,7 +1498,7 @@ const en: Record<Key, string> = {
   "workspace_projects.error.missing": "That project does not exist on this machine yet.",
 };
 
-/** The language the app speaks, also for the words that come from `@terminus/design`. */
+/** The language the app speaks, also for the words that come from `@danil/design`. */
 export const lang: "es" | "en" = getLocales()[0]?.languageCode === "es" ? "es" : "en";
 
 const catalog: Record<Key, string> = lang === "es" ? es : en;
@@ -1519,7 +1519,7 @@ export function phrase(value: string | { clave: string; datos?: Record<string, s
   return value.clave in WORDS[lang] ? word(lang, value.clave as WordKey, value.datos ?? {}) : value.clave;
 }
 
-/** Las palabras que comparte con el escritorio (`WORDS` de `@terminus/design`), con su misma clave. */
+/** Las palabras que comparte con el escritorio (`WORDS` de `@danil/design`), con su misma clave. */
 export function w(key: WordKey, vars: Record<string, string | number> = {}): string {
   return word(lang, key, vars);
 }

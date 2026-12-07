@@ -54,7 +54,7 @@ export type Envelope = { context?: string; machine: string; workspace: string | 
 
 export type WakeResult = boolean | "not_startable" | { ok: true; admission: RelayAdmission };
 
-/** Lo que la flota usa de una sesión de relay (`RelaySession` de `@terminus/computers`). */
+/** Lo que la flota usa de una sesión de relay (`RelaySession` de `@danil/computers`). */
 export type Link = {
   state(): MachineState;
   call(id: string, command: string, workspace: string | null, folder: string | null, args: unknown, timeoutMs?: number): Promise<CallResult>;

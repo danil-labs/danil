@@ -3,7 +3,7 @@
  * cualquier otro fallo es «identity no contesta», se reintenta solo y nunca abre otro login.
  * Salir solo cuenta cuando el borde lo confirma (o contesta 401). Sin React: se prueba en Node.
  */
-import { EdgeError, type EdgePerson } from "@terminus/computers";
+import { EdgeError, type EdgePerson } from "@danil/computers";
 
 export type EdgeSessionState =
   | { kind: "loading" }

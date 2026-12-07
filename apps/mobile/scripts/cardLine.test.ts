@@ -6,7 +6,7 @@
  */
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { cardPull, type TaskGit, taskCard } from "@terminus/tasks";
+import { cardPull, type TaskGit, taskCard } from "@danil/tasks";
 import { secondLine } from "../src/lib/cardLine.ts";
 import { effectiveGit, gitBookKey, gitAsks, gitAsksKey, staleGit, withGitAnswer } from "../src/lib/taskGit.ts";
 
@@ -73,7 +73,7 @@ test("una rama compartida se resuelve dentro de la máquina y workspace elegidos
 });
 
 test("work grouping and repeated view toggles preserve the Git request identity", async () => {
-  const { applySidebarView, DEFAULT_SIDEBAR_VIEW, workStateOf } = await import("@terminus/tasks");
+  const { applySidebarView, DEFAULT_SIDEBAR_VIEW, workStateOf } = await import("@danil/tasks");
   const candidates = [
     { id: "a", host: "mac", workspace: "w", folder: "p", esperando: false },
     { id: "b", host: "mac", workspace: "w", folder: "p", esperando: false },

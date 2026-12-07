@@ -1,4 +1,4 @@
-import { canonicalAgentId, isFreeRouterAgent, routerOfferState, type RouterOfferState } from "@terminus/tasks";
+import { canonicalAgentId, isFreeRouterAgent, routerOfferState, type RouterOfferState } from "@danil/tasks";
 import type { FreeModels } from "./engine.ts";
 
 /** La fila del Router en el selector; `null` es que todavía no se preguntó a la máquina. */

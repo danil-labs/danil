@@ -6,7 +6,7 @@
  */
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import type { Turn } from "@terminus/protocol";
+import type { Turn } from "@danil/protocol";
 import { coalesced } from "../src/lib/engine.ts";
 import { type LivePiece, type WorkLine, applyLive, bareCommand, elapsed, hitOf, lineMatches, linesOfLive, linesOfTurn, liveAfterRead, runClock, runningStep, savesLive, stepOf, workFocus, workRuns } from "../src/lib/steps.ts";
 
@@ -458,7 +458,7 @@ test("una fila de comando: sin verbo visible, sin flecha y VoiceOver oye el coma
 
 test("la línea de estado pone la marca del servicio delante del comando que nombra", async () => {
   const { statusCommandMark } = await import("../src/lib/steps.ts");
-  const { commandSummary } = await import("@terminus/chat");
+  const { commandSummary } = await import("@danil/chat");
   const step = (target: string) => ({ kind: "run" as const, name: "Bash", target, ok: null, running: true });
   assert.equal(statusCommandMark(step("git fetch --all --prune"), false)?.mark, "git", "pie del chat: «Ejecutando [Git] git fetch …»");
   const cli = step('"$DANIL_CLI" task show --task x --json');

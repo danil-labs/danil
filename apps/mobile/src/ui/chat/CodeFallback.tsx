@@ -1,4 +1,4 @@
-import { RADIUS } from "@terminus/design";
+import { RADIUS } from "@danil/design";
 import { Platform, StyleSheet, Text } from "react-native";
 import { useTheme } from "../theme";
 

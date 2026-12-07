@@ -12,7 +12,7 @@ Exporta desde `src/index.ts`:
 
 ## Qué consume
 - `@danil/engine-client` y `@danil/ui`.
-- `packages/ui/src/lib/chat` (`inlineVisual` y `sandbox`; antes `@terminus/chat`, 3.6d).
+- `packages/ui/src/lib/chat` (`inlineVisual` y `sandbox`; antes `@danil/chat`, 3.6d).
 - `apps/desktop` (utilidades).
 
 ## Qué contratos toca

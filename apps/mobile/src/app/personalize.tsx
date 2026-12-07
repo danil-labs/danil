@@ -1,7 +1,7 @@
-import { DEFAULT_SIDEBAR_VIEW, GROUPINGS, SORTS, groupingLabel, sortLabel } from "@terminus/tasks";
+import { DEFAULT_SIDEBAR_VIEW, GROUPINGS, SORTS, groupingLabel, sortLabel } from "@danil/tasks";
 import { Linking, ScrollView, Switch, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { MOBILE_WEB_DIR } from "@terminus/design";
+import { MOBILE_WEB_DIR } from "@danil/design";
 import { ALPHA_DEMO, ALPHA_ORDINARY, WEB_BASE } from "../lib/alpha-mode";
 import { useCustomization } from "../lib/customization";
 import { useHomeLabel } from "../lib/homeLabel";

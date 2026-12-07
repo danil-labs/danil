@@ -1,6 +1,6 @@
-import { TEXT } from "@terminus/design";
-import { imagenInerte, splitNextSteps } from "@terminus/chat";
-import type { TurnTool } from "@terminus/protocol";
+import { TEXT } from "@danil/design";
+import { imagenInerte, splitNextSteps } from "@danil/chat";
+import type { TurnTool } from "@danil/protocol";
 import { memo, useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { type Theme, useTheme } from "../theme";

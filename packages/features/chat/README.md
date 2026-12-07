@@ -26,7 +26,7 @@ Exporta desde `src/index.ts`:
 
 ## Qué consume
 - `@danil/engine-client`, `@danil/platform-client`, `@danil/ui`.
-- `packages/ui/src/lib/chat`, `packages/engine-client` (history), `packages/ui` (`src/lib/tasks/index.ts`), `@terminus/protocol`.
+- `packages/ui/src/lib/chat`, `packages/engine-client` (history), `packages/ui` (`src/lib/tasks/index.ts`), `@danil/protocol`.
 - `apps/desktop`.
 
 ## Qué contratos toca

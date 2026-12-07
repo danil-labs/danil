@@ -1,5 +1,5 @@
-import { TEXT } from "@terminus/design";
-import type { ActivityEvent } from "@terminus/protocol";
+import { TEXT } from "@danil/design";
+import type { ActivityEvent } from "@danil/protocol";
 import { router } from "expo-router";
 import { useEffect, useState } from "react";
 import { Pressable, Text, View } from "react-native";

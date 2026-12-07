@@ -1,4 +1,4 @@
-import { type StorageLevel, keepDismissed, storageNotice, worstStorage } from "@terminus/design";
+import { type StorageLevel, keepDismissed, storageNotice, worstStorage } from "@danil/design";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { AppState, Pressable, Text, View } from "react-native";
 import { useMachines } from "../lib/machines";

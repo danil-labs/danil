@@ -149,7 +149,7 @@ export const APP_ACTIONS = [
   "create_project",
   "start_project_clone",
   "cancel_project_clone",
-  // Llevar trabajo (`@terminus/carry`): exportar en el origen, copiar por partes, importar y cancelar.
+  // Llevar trabajo (`@danil/carry`): exportar en el origen, copiar por partes, importar y cancelar.
   "work_export",
   "work_read_part",
   "work_write_part",

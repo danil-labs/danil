@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { AppState } from "react-native";
-import { readTaskGit, type TaskGitStatus } from "@terminus/tasks";
+import { readTaskGit, type TaskGitStatus } from "@danil/tasks";
 import type { Host } from "./hosts";
 import { type GitBook, gitAsks, gitAsksKey, staleGit, withGitAnswer } from "./taskGit";
 

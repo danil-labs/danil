@@ -6,7 +6,7 @@
  */
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import type { Turn } from "@terminus/protocol";
+import type { Turn } from "@danil/protocol";
 import {
   canContinueFork,
   formatReplyModel,

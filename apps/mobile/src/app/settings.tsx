@@ -1,4 +1,4 @@
-import { MOBILE_WEB_DIR, WEB_LAYOUT_KEY } from "@terminus/design";
+import { MOBILE_WEB_DIR, WEB_LAYOUT_KEY } from "@danil/design";
 import { router, useLocalSearchParams } from "expo-router";
 import { useState } from "react";
 import { Platform, ScrollView, View } from "react-native";

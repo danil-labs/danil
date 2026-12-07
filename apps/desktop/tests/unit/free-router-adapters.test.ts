@@ -1,7 +1,7 @@
 /** Los adaptadores del Free router: las órdenes del motor por su nombre y el borde de Desk y de la web. */
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { EdgeError, type EdgeTransport } from "@terminus/computers";
+import { EdgeError, type EdgeTransport } from "@danil/computers";
 
 type Call = { command: string; args: unknown; options: unknown };
 function tauri(reply: (c: Call) => unknown) {

@@ -19,7 +19,7 @@ Exporta desde `src/` componentes y utilidades visuales:
 
 ## Qué consume
 - SolidJS, Kobalte (`@kobalte/core`), Lucide (`lucide-solid`), Tailwind CSS.
-- Prohibido importar paquetes de dominio `@danil/*` o `@terminus/*` (R4).
+- Prohibido importar paquetes de dominio `@danil/*` (R4).
 
 ## Qué contratos toca
 - Rutas `/v1` del borde: ninguna.

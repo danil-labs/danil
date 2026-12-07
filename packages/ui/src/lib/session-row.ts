@@ -117,7 +117,7 @@ export type SessionRow = {
   space?: string | null;
   /** Workspace Project que agrupa esta tarea (`workspace_projects_v1`). */
   workspace_project_id?: string | null;
-  /** La máquina que la corre si no es la de la ventana (`@terminus/fleet`); apagada, `machine_on` es `false`. */
+  /** La máquina que la corre si no es la de la ventana (`@danil/fleet`); apagada, `machine_on` es `false`. */
   machine?: string;
   machine_on?: boolean;
   /**
@@ -126,7 +126,7 @@ export type SessionRow = {
    * entonces la fila lo enseña con una marca discreta, sin error.
    */
   deferred?: boolean;
-  /** Con la cuenta de Danil, el estado de la rebanada de su máquina (`@terminus/fleet`) y cuándo se leyó. */
+  /** Con la cuenta de Danil, el estado de la rebanada de su máquina (`@danil/fleet`) y cuándo se leyó. */
   machine_status?: "ok" | "cached" | "no_answer" | "off" | "outdated" | "license_required";
   machine_at?: number | null;
 };

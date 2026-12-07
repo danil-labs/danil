@@ -3,7 +3,7 @@
  * porque son ~80 KB: el avatar los pide al pintar la primera cara
  * (`packages/features/projects/src/screens/AgentAvatar.tsx`) y el arranque de
  * la ventana no los carga. `/m` los importa directo
- * (`@terminus/design/agentFacesData`).
+ * (`@danil/design/agentFacesData`).
  */
 import type { AgentFaceId, AgentFaceShape } from "./agentFaces.ts";
 import { AGENT_FACE_BLOCK } from "./agent-face-block.ts";

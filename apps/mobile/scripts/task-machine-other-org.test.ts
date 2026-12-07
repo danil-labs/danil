@@ -12,7 +12,7 @@
  */
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import type { Computer, SocketLike } from "@terminus/computers";
+import type { Computer, SocketLike } from "@danil/computers";
 import { taskScreenReachability } from "../src/lib/authGuard.ts";
 import { contextFor, sessionSetOf } from "../src/lib/edge-sessions.ts";
 import { accountFleet, type Host } from "../src/lib/hosts.ts";
@@ -67,7 +67,7 @@ const SESSIONS = sessionSetOf({
 const LISTED: Record<string, Computer[]> = { ctx_a: [STAFF], ctx_b: [OTHER], ctx_c: [] };
 /** `task.error` de `src/lib/i18n.ts` (es), lo que pinta `fail` en la pantalla de la tarea; i18n importa Expo y no carga en Node. */
 const taskError = (detail: string) => `Algo falló: ${detail}`;
-/** Lo que manda `sendToTask` (`src/lib/engine.ts`, que importa `@terminus/chat`): el mismo `send_message` por el `Host`. */
+/** Lo que manda `sendToTask` (`src/lib/engine.ts`, que importa `@danil/chat`): el mismo `send_message` por el `Host`. */
 const sendToTask = (host: Host, workspace: string, folder: string, session: string) =>
   host.call("send_message", workspace, { provider: "claude", project: folder, session, prompt: "hola", model: null, effort: null, permissionMode: null, attachments: [] });
 

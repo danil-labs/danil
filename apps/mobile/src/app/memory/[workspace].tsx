@@ -1,4 +1,4 @@
-import { RADIUS, TEXT } from "@terminus/design";
+import { RADIUS, TEXT } from "@danil/design";
 import { Stack, useLocalSearchParams } from "expo-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Alert, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
@@ -11,7 +11,7 @@ import {
   parseMemoryEntry,
   readMemoryFile,
   writeMemoryFile,
-} from "@terminus/computers";
+} from "@danil/computers";
 import { useAccount } from "../../lib/account";
 import { lang, t } from "../../lib/i18n";
 import { useMachines } from "../../lib/machines";

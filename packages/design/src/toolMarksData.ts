@@ -1,2 +1,2 @@
-// Solo para apps/mobile (`@terminus/design/toolMarksData`); ver index.ts.
+// Solo para apps/mobile (`@danil/design/toolMarksData`); ver index.ts.
 export { TOOL_MARKS } from "../../ui/src/toolMarksData.ts";

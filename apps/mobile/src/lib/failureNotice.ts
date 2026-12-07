@@ -3,7 +3,7 @@
  * (`apps/desktop/src/features/chat/failures.ts`). Sin el catálogo: quien llama
  * pasa `say`, para poder probarlo sin la app.
  */
-import { STORAGE_NOTICE_KEYS, isDiskFull } from "@terminus/design";
+import { STORAGE_NOTICE_KEYS, isDiskFull } from "@danil/design";
 
 export type TurnFailure = {
   /** `failures::Clase`, en snake_case. `"desconocido"` se conserva como texto. */

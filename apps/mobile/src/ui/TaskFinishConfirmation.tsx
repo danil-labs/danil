@@ -1,4 +1,4 @@
-import { TEXT } from "@terminus/design";
+import { TEXT } from "@danil/design";
 import { useRef } from "react";
 import { Pressable, Text, View } from "react-native";
 import { enqueue } from "../lib/taskQueue";

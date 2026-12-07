@@ -1,5 +1,5 @@
-import { TEXT } from "@terminus/design";
-import type { HistoryRef } from "@terminus/protocol";
+import { TEXT } from "@danil/design";
+import type { HistoryRef } from "@danil/protocol";
 import { useContext, useEffect, useState } from "react";
 import { Pressable, Text, View } from "react-native";
 import { loadDetail } from "../../lib/engine";

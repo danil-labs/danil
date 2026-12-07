@@ -3,10 +3,10 @@
  * y `features/chat/transcript.ts`): sus avances, las herramientas que usó (qué leyó,
  * qué ejecutó) y la respuesta. Sin React Native: se prueba en Node.
  */
-import { bareCommand, classify, fileName, isQuestionFile, type StepKind, commandSource, type CommandSource } from "@terminus/chat";
+import { bareCommand, classify, fileName, isQuestionFile, type StepKind, commandSource, type CommandSource } from "@danil/chat";
 import { stepOf, groupSteps, linesOfLive, overlaySavedActivity, type LivePiece, type Step, type StepRow } from "./activityStream.ts";
 export { stepOf, groupSteps, applyLive, liveAfterRead, linesOfLive, type LivePiece, type Step, type StepRow } from "./activityStream.ts";
-import type { HistoryRef, Turn, TurnTool } from "@terminus/protocol";
+import type { HistoryRef, Turn, TurnTool } from "@danil/protocol";
 import { quotaResolves, type QuotaChange, type TurnFailure } from "./failureNotice.ts";
 
 export type { StepKind };

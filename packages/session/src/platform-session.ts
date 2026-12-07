@@ -11,7 +11,7 @@ import { platformFetch } from "../../platform-client/src/client.ts";
 const profile = s.object({ id: s.string({ startsWith: "user_" }), name: s.string(), email: s.optional(s.unknown()), workspace: s.nullable(workspaceId), organizations: s.array(s.object({ id: s.string(), name: s.string(), type: s.nullish(s.string()), name_state: s.optional(s.unknown()) })), active_organization_id: s.nullish(s.string({ minLength: 1 })) });
 export type PlatformProfile = s.Infer<typeof profile>;
 
-/** The edge's cookie transport and its error are shared with the phone on the web (`@terminus/computers`). */
+/** The edge's cookie transport and its error are shared with the phone on the web (`@danil/computers`). */
 export { EdgeError as PlatformSessionError } from "../../platform-client/src/edge.ts";
 export type { PlatformWorkspace } from "./platform-workspaces.ts";
 export const platformTransport = edgeTransport;

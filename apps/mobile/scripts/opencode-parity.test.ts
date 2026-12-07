@@ -7,7 +7,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { APP_COMMANDS } from "@terminus/protocol";
+import { APP_COMMANDS } from "@danil/protocol";
 import { subscribeFreeCatalog, changeFreeModels, FREE_BEAM_MODEL, consentText, consented, freeModelsOf, setProviderConsent, setSessionModel, surfacesOf, type TaskView, taskDefaults } from "../src/lib/engine.ts";
 import { failureKey } from "../src/lib/failureNotice.ts";
 import type { Host } from "../src/lib/hosts.ts";

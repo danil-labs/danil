@@ -1,7 +1,7 @@
 import { TaskOrbit } from "./TaskOrbit";
 import { useTheme } from "./theme";
-import { agentFaceInk, agentFaceMotion, agentIcon, agentMosaicCells, agentMosaicId, astroBlink, astroMotion, ASTRO_SHAPES, astroColors, ensureAgentMosaic, isAgentFace, type AgentFaceArt, type AgentFaceId, type AstroBody, type AstroNode } from "@terminus/design";
-import { AGENT_FACE_SHAPES } from "@terminus/design/agentFacesData";
+import { agentFaceInk, agentFaceMotion, agentIcon, agentMosaicCells, agentMosaicId, astroBlink, astroMotion, ASTRO_SHAPES, astroColors, ensureAgentMosaic, isAgentFace, type AgentFaceArt, type AgentFaceId, type AstroBody, type AstroNode } from "@danil/design";
+import { AGENT_FACE_SHAPES } from "@danil/design/agentFacesData";
 import { Platform, View } from "react-native";
 import Svg, { Circle, ClipPath, Defs, Ellipse, FeGaussianBlur, Filter, G, Path, Rect, Use } from "react-native-svg";
 import { useActivityTime } from "./activityClock";

@@ -1,4 +1,4 @@
-import { dockStatusText, orderDockAgents } from "@terminus/tasks";
+import { dockStatusText, orderDockAgents } from "@danil/tasks";
 import { router } from "expo-router";
 import { useState } from "react";
 import { ScrollView, StyleSheet, Text, View } from "react-native";

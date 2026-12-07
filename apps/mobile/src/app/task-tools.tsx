@@ -1,5 +1,5 @@
 import { folderByKey } from "../lib/folderIcon";
-import { delegatedOf } from "@terminus/tasks";
+import { delegatedOf } from "@danil/tasks";
 import { useLocalSearchParams } from "expo-router";
 import { useMemo } from "react";
 import { ScrollView, View } from "react-native";

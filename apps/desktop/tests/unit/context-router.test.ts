@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { Fleet, type Link } from "@terminus/fleet";
+import { Fleet, type Link } from "@danil/fleet";
 import "../helpers/catalog.ts";
 import { runsWorkspace } from "../../../../packages/features/machines/src/model/runs-workspace.ts";
 import { contextAttentionStale, createContextAttention } from "../../../../packages/features/machines/src/queries/context-attention.ts";

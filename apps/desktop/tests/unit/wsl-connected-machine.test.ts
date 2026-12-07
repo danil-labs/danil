@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import type { CallResult, EngineInfo, EventsPage, MachineState } from "@terminus/computers";
-import { Fleet, type Link, type MachineInfo } from "@terminus/fleet";
+import type { CallResult, EngineInfo, EventsPage, MachineState } from "@danil/computers";
+import { Fleet, type Link, type MachineInfo } from "@danil/fleet";
 import "../helpers/catalog.ts";
 import { formatWslMachineName, GUEST_MACHINES_FEATURE, isAnyGuestMachine, isLocalGuestMachine, isRemoteGuestMachine, normalizeWslChildren, parseRemoteGuestMachineId, remoteGuestMachineId, type WslChild } from "../../../../packages/features/machines/src/model/wsl.ts";
 import { createRemoteGuestManager } from "../../../../packages/features/machines/src/queries/remoteGuestLink.ts";

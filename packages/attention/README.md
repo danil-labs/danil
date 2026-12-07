@@ -1,4 +1,4 @@
-# @terminus/attention
+# @danil/attention
 
 ## Qué hace
 Cliente del BFF alfa para la bandeja y los canales de Appv2.

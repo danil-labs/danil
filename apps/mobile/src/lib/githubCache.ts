@@ -3,7 +3,7 @@ import {
   type GithubStatus,
   githubInstallationsOf,
   githubStatusOf,
-} from "@terminus/computers";
+} from "@danil/computers";
 
 type MobileGithubCacheEntry = {
   status: GithubStatus;

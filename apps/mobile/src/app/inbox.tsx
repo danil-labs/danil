@@ -10,7 +10,7 @@ import {
   type InboxFilter,
   matchesFilter,
 } from "../../../../packages/attention/src/inbox.ts";
-import { MOBILE_WEB_DIR, RADIUS, TEXT } from "@terminus/design";
+import { MOBILE_WEB_DIR, RADIUS, TEXT } from "@danil/design";
 import { ALPHA_DEMO, WEB_BASE } from "../lib/alpha-mode";
 import { useCustomization } from "../lib/customization";
 import { useHomeLabel } from "../lib/homeLabel";

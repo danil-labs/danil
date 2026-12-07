@@ -1,4 +1,4 @@
-// Solo para apps/mobile, que está fuera del pnpm workspace y enlaza `@terminus/carry`
+// Solo para apps/mobile, que está fuera del pnpm workspace y enlaza `@danil/carry`
 // con `file:`. Llevar trabajo vive en packages/features/machines (tarea 3.6c); se borra
 // cuando el teléfono importe esos archivos directamente.
 export type { CarryEngine, ExportArgs, Exported, ImportArgs, Imported, Part, SizedPath, WorkStatus } from "../../features/machines/src/model/carryTypes.ts";

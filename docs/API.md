@@ -13,7 +13,7 @@ No existen `apps/workspace`, `apps/auth` ni `apps/desk`, aunque `pnpm-workspace.
 `front:build` del `package.json` raíz los nombran.
 
 **Cierre de F4.4:** `packages/**` tiene **0 imports** hacia `apps/desktop/src/**`,
-`@terminus/computers` y `@terminus/fleet` (salvo los `import.meta.glob` de archivos JSON de locales
+`@danil/computers` y `@danil/fleet` (salvo los `import.meta.glob` de archivos JSON de locales
 en `packages/ui/src`). Los clientes de borde y utilidades que vivían ahí se consolidaron en
 `packages/platform-client`, `packages/session`, `packages/host`, `packages/ui` y
 `packages/features/machines`. `packages/computers` y `packages/fleet` quedan solo como shims de
@@ -301,8 +301,8 @@ Las cuatro escrituras (`PUT`, los dos `DELETE` y `POST …/restore`) mandan la c
 
 ### Rutas `/v1` escritas fuera de `platform-client` (deuda restante de R11 / 3.4)
 
-Con F4.4 cerrada, `packages/**` ya no importa de `apps/desktop/src/**`, `@terminus/computers` ni
-`@terminus/fleet`. Las rutas `/v1` literales que aún quedan fuera de `packages/platform-client` se
+Con F4.4 cerrada, `packages/**` ya no importa de `apps/desktop/src/**`, `@danil/computers` ni
+`@danil/fleet`. Las rutas `/v1` literales que aún quedan fuera de `packages/platform-client` se
 reducen a:
 
 | Rutas | Archivos |
@@ -439,7 +439,7 @@ simuladas con la forma del plan.
 - Se parsea una vez, sin imports, en `packages/ui/src/lib/disk-space.ts` (`parseStorageAlert`, `storageAlertOf`,
   `storageNotice`, `worstStorage`, `isDiskFull`, `disksOf`). Ahí está también lo que comparten la ventana y el
   teléfono: la comparación (`sameStorageAlert`, `withStorageAlert`) y qué avisos cerrados siguen valiendo
-  (`keepDismissed`). El teléfono lo recibe por `@terminus/design`.
+  (`keepDismissed`). El teléfono lo recibe por `@danil/design`.
 
 Cómo se lee, sin encender nada:
 

@@ -4,7 +4,7 @@ import test from "node:test";
 import { type CarryEngine, type WorkStatus } from "../../../../packages/features/machines/src/model/carryTypes.ts";
 import { CarryError, PART_ATTEMPTS, cancelCarry, carryWork, newState } from "../../../../packages/features/machines/src/queries/carryRun.ts";
 import { initialSelection, needsSheet, sizeVerdict, bringBranch, bringSelection, keyVerdict, withoutRemote } from "../../../../packages/features/machines/src/model/carryPlan.ts";
-import { Fleet, type Link, type MachineInfo } from "@terminus/fleet";
+import { Fleet, type Link, type MachineInfo } from "@danil/fleet";
 import "../helpers/catalog.ts";
 import { createRouter } from "../../../../packages/features/machines/src/queries/router.ts";
 
@@ -219,7 +219,7 @@ test("sellado: la llave del destino se fija la primera vez, un cambio se nota y 
 {
 /**
  * C1 (plan de sesiones por organización, § 16): carry lleva un proyecto entre dos
- * motores que tienen el MISMO id de workspace, con `@terminus/carry`, el router de la ventana
+ * motores que tienen el MISMO id de workspace, con `@danil/carry`, el router de la ventana
  * y la flota de verdad. Aquí ya se leyó `list_workspaces` (`hasHere` es cierto) y aun así cada
  * `work_*` va a la máquina que nombra su cabecera, con el workspace y el proyecto tal cual.
  */

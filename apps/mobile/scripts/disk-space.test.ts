@@ -7,7 +7,7 @@
  */
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { DISK_FULL_KEY, STORAGE_NOTICE_KEYS, storageNotice, word } from "@terminus/design";
+import { DISK_FULL_KEY, STORAGE_NOTICE_KEYS, storageNotice, word } from "@danil/design";
 import type { Host } from "../src/lib/hosts.ts";
 import { failureKey } from "../src/lib/failureNotice.ts";
 import { byteSize, noteStorage, readStorageLevels, storageAlerts, storageNote, storageText, watchStorage } from "../src/lib/storage.ts";

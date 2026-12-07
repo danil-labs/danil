@@ -1,7 +1,7 @@
 /**
  * Las funciones de la UI nueva que dependen de comandos que no todas las
  * máquinas conocen: Mantener despierta y las archivadas (`APP_FEATURES` en
- * `@terminus/protocol`). Una función se enseña si el teléfono puede mandar sus
+ * `@danil/protocol`). Una función se enseña si el teléfono puede mandar sus
  * comandos (`APP_COMMANDS`) y la máquina no dijo que no los conoce
  * (`host.available`, `unknown` hasta la primera respuesta). Nada aquí pasa por
  * alto la lista: `Host.call` sigue rechazando lo que no está en ella.
@@ -12,7 +12,7 @@ import {
   isAppCommand,
   type KeepAwakeMode,
   type KeepAwakeStatus,
-} from "@terminus/protocol";
+} from "@danil/protocol";
 import type { Host } from "./hosts.ts";
 
 export type { KeepAwakeMode, KeepAwakeStatus };

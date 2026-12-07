@@ -3,7 +3,7 @@ import {
   normalizeProjectIcon,
   normalizeProjectIconImage,
   projectColorTint,
-} from "@terminus/design";
+} from "@danil/design";
 import { Image, StyleSheet, View } from "react-native";
 import { Icon } from "./Icon";
 

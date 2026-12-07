@@ -8,7 +8,7 @@
  *
  * El guarda `apps/desktop/scripts/guards/no-terminus-literal.mjs` cuenta el literal fuera de este archivo y
  * solo deja que baje. Lo que ya está en la lista de identificadores conservados de `AGENTS.md`
- * (`ai.danil.terminus`, `@terminus/*`, encabezados `x-terminus-*`…) no se mueve aquí: lo cambia su propia transición.
+ * (`ai.danil.terminus`, `@danil/{attention,carry,chat,computers,design,fleet,protocol,tasks}`, encabezados `x-terminus-*`…) no se mueve aquí: lo cambia su propia transición.
  *
  * Decisión: danil-workspace `docs/decisions/2026-12-07-excepcion-migracion-identificador-desktop.md`.
  * Sin dependencias: Node, Expo, Vite y el escritorio lo importan igual.

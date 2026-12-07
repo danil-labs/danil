@@ -1,6 +1,6 @@
-import { RADIUS, TEXT } from "@terminus/design";
+import { RADIUS, TEXT } from "@danil/design";
 import { useLocalSearchParams } from "expo-router";
-import type { Activity, ActivityLog, ActivityRow } from "@terminus/protocol";
+import type { Activity, ActivityLog, ActivityRow } from "@danil/protocol";
 import { useEffect, useRef, useState } from "react";
 import { Pressable, RefreshControl, ScrollView, Text, View } from "react-native";
 import { failureText } from "../lib/engine";

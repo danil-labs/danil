@@ -20,7 +20,7 @@ import {
   classifyTicketAdmissionFailure,
   edgeIdentity,
   edgeTransport,
-} from "@terminus/computers";
+} from "@danil/computers";
 import type { Admission as MachineAdmission } from "../../../../packages/platform-client/src/machines-config.ts";
 import {
   DEFAULT_RELAY_ORIGINS,

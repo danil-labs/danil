@@ -8,7 +8,7 @@
  */
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import type { Computer, SocketLike } from "@terminus/computers";
+import type { Computer, SocketLike } from "@danil/computers";
 import { accountFleet } from "../src/lib/hosts.ts";
 import { edgeControlPlane } from "../src/lib/edge.ts";
 

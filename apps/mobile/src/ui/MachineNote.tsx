@@ -1,4 +1,4 @@
-import { accessMailto, RADIUS, TEXT } from "@terminus/design";
+import { accessMailto, RADIUS, TEXT } from "@danil/design";
 import { Linking, Platform, Pressable, StyleSheet, Text, View } from "react-native";
 import { useAccount } from "../lib/account";
 import { EMAIL_MARK, type EmptyFleet, aroundEmail, emptyFleet } from "../lib/emptyFleet";

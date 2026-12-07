@@ -20,7 +20,7 @@ Con una instalación en una ruta personalizada, pasa `--data` con la carpeta
 de datos que muestra el instalador. Este helper no selecciona perfiles de
 `engine.json`.
 Cambiar la marca visible no mueve datos ni instala otra app.
-Los paquetes internos `@terminus/*` también conservan sus nombres.
+Los paquetes internos legados usan el scope `@danil/` (`@danil/{attention,carry,chat,computers,design,fleet,protocol,tasks}`).
 
 Se conservan los enlaces `terminus://task`, el historial `::terminus-visual`,
 RPC, headers y selectores, storage móvil, esquema `terminus-mobile` y rutas
