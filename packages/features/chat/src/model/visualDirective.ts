@@ -1,4 +1,4 @@
-import { MAX_CHAT_VISUALS, parseVisualDirective } from "../../../../ui/src/lib/chat/visual.ts";
+import { MAX_CHAT_VISUALS, mentionsVisualDirective, parseVisualDirective, visualDirectiveLines } from "../../../../ui/src/lib/chat/visual.ts";
 export { MAX_CHAT_VISUALS } from "../../../../ui/src/lib/chat/visual.ts";
 
 export type ChatVisual = { kind: "visual"; file: string; title: string; id: string };
@@ -119,12 +119,12 @@ function insideInlineCode(text: string, paraStart: number, paraEnd: number, offs
 }
 
 export function splitChatVisuals(text: string, _streaming: boolean): VisualPart[] {
-  if (!text.includes("::terminus-visual")) return [{ kind: "markdown", markdown: text }];
+  if (!mentionsVisualDirective(text)) return [{ kind: "markdown", markdown: text }];
   const parts: VisualPart[] = [];
   let cursor = 0;
   let count = 0;
   const paragraphs = topLevelParagraphs(text);
-  for (const line of text.matchAll(/^::terminus-visual[^\r\n]*/gm)) {
+  for (const line of text.matchAll(visualDirectiveLines())) {
     const start = line.index;
     const end = start + line[0].length;
     if (count === MAX_CHAT_VISUALS) continue;

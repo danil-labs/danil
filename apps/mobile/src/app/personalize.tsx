@@ -6,6 +6,7 @@ import { ALPHA_DEMO, ALPHA_ORDINARY, WEB_BASE } from "../lib/alpha-mode";
 import { useCustomization } from "../lib/customization";
 import { useHomeLabel } from "../lib/homeLabel";
 import { lang, t, w } from "../lib/i18n";
+import { BUILD_ALPHA } from "../lib/expoBuildEnv";
 import { standaloneTasks } from "../lib/workspaceProjects";
 import { useWorkspaces } from "../lib/workspaces";
 import { Icon, type IconName } from "../ui/Icon";
@@ -33,7 +34,7 @@ export default function Personalize() {
   const back = useHomeLabel();
   const model = useCustomization();
   const { snapshot, projects, view, setView } = useWorkspaces();
-  const sections = process.env.EXPO_PUBLIC_TERMINUS_ALPHA === "1" && !ALPHA_ORDINARY && model.ready;
+  const sections = BUILD_ALPHA && !ALPHA_ORDINARY && model.ready;
   const tasks = standaloneTasks(snapshot?.tasks ?? [], projects);
   const machines = new Set(tasks.map((task) => task.host)).size > 1;
 

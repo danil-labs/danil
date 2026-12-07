@@ -15,11 +15,13 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { PHONE_DIR, phoneHeaders, phoneManifest, phoneWorker } from "./web-phone-pwa.mjs";
 import { webRelayOrigins, webSessionDeployment } from "../../../packages/session/src/session-config.ts";
+import { webBuildBase } from "../../../packages/session/src/buildEnv.ts";
 
 const env = process.env;
 const mobile = fileURLToPath(new URL("../../mobile/", import.meta.url));
 const root = fileURLToPath(new URL("../dist-web/", import.meta.url));
-const base = `/${(env.TERMINUS_WEB_BASE ?? "/terminus/").replace(/^\/+|\/+$/g, "")}/`.replace("//", "/");
+// `DANIL_WEB_BASE`, o el nombre anterior mientras dure `legacyCompat.ts`: la misma base que `vite.config.ts`.
+const base = webBuildBase(env);
 const out = join(root, base, PHONE_DIR);
 
 if (!existsSync(join(mobile, "node_modules", "expo"))) {

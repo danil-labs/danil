@@ -7,6 +7,7 @@ import solid from "vite-plugin-solid";
 import tailwindcss from "@tailwindcss/vite";
 import { webConnectSources, webRelayOrigins, webSessionDeployment } from "../../packages/session/src/session-config";
 import { WEB_BUILD_META } from "../../packages/session/src/build-id";
+import { buildFlag, webBuildBase } from "../../packages/session/src/buildEnv";
 import { webBuildId } from "./scripts/web-build-id.mjs";
 import { BILLING_LOGIN_KEY } from "../../packages/platform-client/src/billing-route";
 import { MOBILE_WEB_DIR, PHONE_QUERY, WEB_LAYOUT_KEY } from "../../packages/ui/src/lib/webLayout";
@@ -163,7 +164,8 @@ const CONTRACT = JSON.stringify(
 function webBuild(serve: boolean): UserConfig {
   const env = process.env;
   const session = webSessionDeployment(env);
-  const base = `/${(env.TERMINUS_WEB_BASE ?? "/terminus/").replace(/^\/+|\/+$/g, "")}/`.replace("//", "/");
+  // `DANIL_WEB_BASE`, o el nombre anterior mientras dure `legacyCompat.ts` (`buildEnv.ts`).
+  const base = webBuildBase(env);
   const relayOrigins = webRelayOrigins(env.RELAY_ORIGIN);
   const connect = webConnectSources(session.origin, relayOrigins);
   const version = JSON.parse(readFileSync(new URL("./package.json", import.meta.url), "utf8")).version as string;
@@ -262,9 +264,9 @@ function webBuild(serve: boolean): UserConfig {
       __DANIL_WEB_API__: JSON.stringify(session),
       __DANIL_WEB_RELAY_ORIGINS__: JSON.stringify(relayOrigins),
       __DANIL_WEB_PHONE__: JSON.stringify(env.DANIL_WEB_PHONE === "1"),
-      "import.meta.env.TERMINUS_ALPHA": JSON.stringify(env.TERMINUS_WEB_ALPHA === "1"),
-      "import.meta.env.TERMINUS_BROADCAST_WRITES": JSON.stringify(env.TERMINUS_WEB_BROADCAST_WRITES === "1"),
-      "import.meta.env.TERMINUS_BROADCAST_DELIVERY": JSON.stringify(env.TERMINUS_WEB_BROADCAST_DELIVERY === "1"),
+      "import.meta.env.TERMINUS_ALPHA": JSON.stringify(buildFlag(env, "DANIL_WEB_ALPHA")),
+      "import.meta.env.TERMINUS_BROADCAST_WRITES": JSON.stringify(buildFlag(env, "DANIL_WEB_BROADCAST_WRITES")),
+      "import.meta.env.TERMINUS_BROADCAST_DELIVERY": JSON.stringify(buildFlag(env, "DANIL_WEB_BROADCAST_DELIVERY")),
     },
     plugins: [page],
     // Los iconos de la pestaña solo los usa la web; la ventana de escritorio no los copia.

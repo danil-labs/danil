@@ -16,6 +16,8 @@
  * `java\tscript:` no se parece a `javascript:` para un `grep` y sí para él.
  */
 
+import { TASK_LINK_SCHEMES } from "../legacyCompat.ts";
+
 /** Un destino más largo que esto no es un enlace, es una carga útil. */
 const TOPE_DESTINO = 2000;
 
@@ -39,16 +41,22 @@ export function connectorLink(value: unknown): ConnectorLink | null {
   return /^[a-z][a-z0-9_-]{1,39}$/.test(provider) ? { provider } : null;
 }
 
-/** Enlaces del chat a tareas del mismo workspace; el espacio sale de la tarea. */
+/**
+ * Enlaces del chat a tareas del mismo workspace; el espacio sale de la tarea. Se leen `danil://task?…` y el
+ * esquema anterior (`legacyCompat.ts`); se sigue emitiendo el anterior hasta Ola B/C. `danil://task` no choca
+ * con los otros enlaces `danil://` (`connect`, `preview`): cada uno exige su propio host.
+ */
 export function internalTaskLink(value: unknown): InternalTaskLink | null {
-  if (typeof value !== "string" || value.length > TOPE_DESTINO || !value.startsWith("terminus://task?")) return null;
+  if (typeof value !== "string" || value.length > TOPE_DESTINO) return null;
+  const scheme = TASK_LINK_SCHEMES.find((s) => value.startsWith(`${s}://task?`));
+  if (!scheme) return null;
   let url: URL;
   try {
     url = new URL(value);
   } catch {
     return null;
   }
-  if (url.protocol !== "terminus:" || url.hostname !== "task" || url.pathname || url.hash ||
+  if (url.protocol !== `${scheme}:` || url.hostname !== "task" || url.pathname || url.hash ||
     url.username || url.password || url.port) return null;
   // Se cuentan las claves: `searchParams.size` no existe en WebKit 16.
   if ([...url.searchParams.keys()].length !== 3) return null;

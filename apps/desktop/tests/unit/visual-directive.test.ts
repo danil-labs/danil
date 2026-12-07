@@ -35,3 +35,11 @@ test("el límite de visuales incluye la última directiva durante el streaming",
   assert.equal(overLimit.filter((part) => part.kind === "visual").length, MAX_CHAT_VISUALS);
   assert.ok(overLimit.some((part) => part.kind === "markdown" && part.markdown.includes(directives[MAX_CHAT_VISUALS])));
 });
+
+test("::danil-visual parte el mensaje igual que la directiva anterior, y las dos conviven", async () => {
+  const { LEGACY_VISUAL_DIRECTIVE, VISUAL_DIRECTIVE_PREFIX } = await import("../../../../packages/ui/src/lib/legacyCompat.ts");
+  const text = `Mira:\n\n${VISUAL_DIRECTIVE_PREFIX}{file="a.html" title="Uno"}\n\nY:\n\n${LEGACY_VISUAL_DIRECTIVE}{file="b.html"}\n\nFin.`;
+  const visuals = splitChatVisuals(text, false).filter((part) => part.kind === "visual");
+  assert.deepEqual(visuals.map((part) => part.kind === "visual" && [part.file, part.title]), [["a.html", "Uno"], ["b.html", ""]]);
+  assert.deepEqual(splitChatVisuals(`\`${VISUAL_DIRECTIVE_PREFIX}{file="a.html"}\``, false), [{ kind: "markdown", markdown: `\`${VISUAL_DIRECTIVE_PREFIX}{file="a.html"}\`` }]);
+});
