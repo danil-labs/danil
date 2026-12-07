@@ -7,6 +7,8 @@
  *   está en la lista. Es una mudanza: lo de antes es de otro cliente y se limpia.
  * - `refresh`: el mismo workspace, pero cambiaron los workspaces listados o corrió una
  *   migración. Se releen material, tareas y máquinas sin cerrar nada de lo abierto.
+ *   En Desk (`contextArrives`) también cuando el contexto llega al workspace ya abierto
+ *   (`null` → organización): es la misma carpeta leída ahora por su organización.
  * - `none`: lo mismo que ya está aplicado.
  */
 export type ApplyShape = {
@@ -17,14 +19,17 @@ export type ApplyShape = {
   migrations?: readonly unknown[];
 };
 export type ApplyKind = "switch" | "refresh" | "none";
+export type ApplyOptions = { contextArrives?: boolean };
 
 const applyKey = (shape: ApplyShape) => `${shape.context ?? ""}|${shape.active ?? ""}`;
 const listedIds = (shape: ApplyShape) => shape.workspaces.map((w) => w.id).sort().join("\n");
 
-export function classifyApply(applied: ApplyShape | null, next: ApplyShape): ApplyKind {
+export function classifyApply(applied: ApplyShape | null, next: ApplyShape, options: ApplyOptions = {}): ApplyKind {
   if (!applied || next.active === null) return "switch";
-  if (applyKey(applied) !== applyKey(next)) return "switch";
+  const arrives = options.contextArrives === true && !applied.context && !!next.context && applied.active === next.active;
+  if (!arrives && applyKey(applied) !== applyKey(next)) return "switch";
   if (!next.workspaces.some((w) => w.id === next.active)) return "switch";
+  if (arrives) return "refresh";
   if (listedIds(applied) !== listedIds(next)) return "refresh";
   if ((applied.migrations?.length ?? 0) !== (next.migrations?.length ?? 0)) return "refresh";
   return "none";

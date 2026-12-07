@@ -167,6 +167,7 @@ const steps = [
   ["An agent page paginates tasks without separating subtasks from their parent", process.execPath, ["--test", "--experimental-strip-types", join(root, "tests/unit/agent-page-tasks.test.ts")], root],
   ["The agents dock sorts by state and fits in one row", process.execPath, ["--test", "--experimental-strip-types", join(root, "tests/unit/agent-dock.test.ts")], root],
   ["The sidebar filters by folder and agent and splits into sections or groups", process.execPath, ["--conditions=browser", "--test", "--experimental-strip-types", join(root, "tests/unit/sidebar-view.test.ts")], root],
+  ["Desk cold start with the machines router installed after the startup selection reads the open workspace by its organization without a switch", process.execPath, ["--test", "--experimental-strip-types", join(root, "tests/unit/workspace-startup-org-context.test.ts")], root],
   ["The left rail layout orders, toggles, collapses and adopts plugin sections without losing user preferences", process.execPath, ["--conditions=browser", "--test", "--experimental-strip-types", join(root, "tests/unit/rail-layout.test.ts")], root],
   ["The viewer keeps navigation and rejects retired channels", process.execPath, ["--test", "--experimental-strip-types", join(root, "tests/unit/artifact-viewer.test.ts")], root],
   ["The window lets no material out", process.execPath, [join(root, "scripts/guards/csp.mjs")], root],
