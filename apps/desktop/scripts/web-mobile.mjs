@@ -15,11 +15,14 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { PHONE_DIR, phoneHeaders, phoneManifest, phoneWorker } from "./web-phone-pwa.mjs";
 import { webRelayOrigins, webSessionDeployment } from "../../../packages/session/src/session-config.ts";
+import { webBuildBase } from "../../../packages/session/src/buildEnv.ts";
+import { phoneExpoEnv } from "./web-mobile-env.mjs";
 
 const env = process.env;
 const mobile = fileURLToPath(new URL("../../mobile/", import.meta.url));
 const root = fileURLToPath(new URL("../dist-web/", import.meta.url));
-const base = `/${(env.TERMINUS_WEB_BASE ?? "/terminus/").replace(/^\/+|\/+$/g, "")}/`.replace("//", "/");
+// `DANIL_WEB_BASE`, o el nombre anterior mientras dure `legacyCompat.ts`: la misma base que `vite.config.ts`.
+const base = webBuildBase(env);
 const out = join(root, base, PHONE_DIR);
 
 if (!existsSync(join(mobile, "node_modules", "expo"))) {
@@ -34,20 +37,7 @@ if (!existsSync(join(root, base, "index.html"))) {
 // Las mismas entradas que la web: sin borde válido no se publica nada.
 const edge = webSessionDeployment(env);
 const relays = webRelayOrigins(env.RELAY_ORIGIN);
-const expoEnv = {
-  ...env,
-  TERMINUS_MOBILE_WEB_BASE: `${base}${PHONE_DIR}`,
-  // La raíz de la web de escritorio, para «Ver la versión de escritorio» sin adivinarla de la ruta.
-  EXPO_PUBLIC_TERMINUS_WEB_BASE: base,
-  EXPO_PUBLIC_TERMINUS_PHONE_BASE: `${base}${PHONE_DIR}/`,
-  // Sin las secciones de alfa: la mensajería no se monta (regla 7).
-  EXPO_PUBLIC_TERMINUS_ALPHA: "0",
-  EXPO_PUBLIC_DANIL_EDGE_ORIGIN: edge.origin,
-  EXPO_PUBLIC_DANIL_EDGE_TIMEOUT_MS: String(edge.timeoutMs),
-  EXPO_PUBLIC_DANIL_RELAY_ORIGINS: relays.join(","),
-  EXPO_PUBLIC_TERMINUS_PUSH_TEST: "0",
-};
-for (const key of Object.keys(expoEnv)) if (/^EXPO_PUBLIC_(SUPABASE_|COMPUTERS_|TERMINUS_WEB_WORKOS|TERMINUS_WEB_LOGIN)/.test(key)) delete expoEnv[key];
+const expoEnv = phoneExpoEnv(env, { base, phoneDir: PHONE_DIR, edge, relays });
 // El worker de pdf.js va en `public/` (lo copia el `postinstall`); por si el `npm ci` fue anterior.
 const worker = spawnSync(process.execPath, ["scripts/pdf-worker.mjs"], { cwd: mobile, stdio: "inherit" });
 if (worker.status !== 0) process.exit(worker.status ?? 1);

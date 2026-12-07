@@ -58,6 +58,7 @@ import { SidebarCard } from "./SidebarCard";
 import { TaskCard } from "./TaskCard";
 import { SCRIM, useTheme } from "./theme";
 import { WorkspaceAvatar } from "./WorkspaceAvatar";
+import { BUILD_ALPHA } from "../lib/expoBuildEnv";
 
 const initials = (text: string | null | undefined) =>
   (text ?? "")
@@ -231,7 +232,7 @@ export function MobileDrawer({
   };
 
   const alphaInboxEnabled =
-    process.env.EXPO_PUBLIC_TERMINUS_ALPHA === "1" && !ALPHA_ORDINARY && customization.enabled("inbox");
+    BUILD_ALPHA && !ALPHA_ORDINARY && customization.enabled("inbox");
   const unread = alphaInboxEnabled ? inbox.rows.reduce((sum, row) => sum + row.unread_count, 0) : 0;
 
   const openInbox = () => {
