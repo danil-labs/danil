@@ -7,7 +7,7 @@ import { platformSession, PlatformSessionError } from "../../../../packages/sess
 import { webSessionDeployment } from "../../../../packages/session/src/session-config.ts";
 import { buildIdOfHtml, offersBuild, WEB_BUILD_META } from "../../../../packages/session/src/build-id.ts";
 import { webBuildId } from "../../scripts/web-build-id.mjs";
-import { capabilityList } from "@terminus/computers";
+import { capabilityList } from "@danil/computers";
 import { readCapabilities, supports } from "../../src/web/service-capabilities.ts";
 import { createWebEventQueue } from "../../../../packages/features/machines/src/model/web-event-queue.ts";
 import { phoneRoute } from "../../src/web/phone.ts";

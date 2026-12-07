@@ -1,5 +1,5 @@
-import { RADIUS, TEXT, disksOf } from "@terminus/design";
-import type { MachineResources, WorkspaceStorage } from "@terminus/protocol";
+import { RADIUS, TEXT, disksOf } from "@danil/design";
+import type { MachineResources, WorkspaceStorage } from "@danil/protocol";
 import { useEffect, useRef, useState } from "react";
 import { Pressable, Text, View } from "react-native";
 import type { Host } from "../lib/hosts";

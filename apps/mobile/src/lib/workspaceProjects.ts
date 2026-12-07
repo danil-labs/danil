@@ -7,8 +7,8 @@
  *
  * No React Native imports: tested directly in Node.
  */
-import { isAppCommand } from "@terminus/protocol";
-import { DEFAULT_SIDEBAR_VIEW, type SidebarView, sanitizeSidebarView } from "@terminus/tasks";
+import { isAppCommand } from "@danil/protocol";
+import { DEFAULT_SIDEBAR_VIEW, type SidebarView, sanitizeSidebarView } from "@danil/tasks";
 import {
   WORKSPACE_PROJECTS_FEATURE,
   WORKSPACE_PROJECT_ID_RE,

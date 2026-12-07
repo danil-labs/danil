@@ -1,5 +1,5 @@
 {
-  "name": "@terminus/attention",
+  "name": "@danil/attention",
   "private": true,
   "type": "module",
   "exports": { ".": "./src/inbox.ts" }

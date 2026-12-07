@@ -1,6 +1,6 @@
 /**
  * La web sobre la flota compartida (`features/machines/router.ts` sin motor
- * propio, `@terminus/fleet`) con sesiones de relay falsas: abre con todo
+ * propio, `@danil/fleet`) con sesiones de relay falsas: abre con todo
  * apagado desde lo guardado, una máquina de otro contrato no tumba la lista,
  * actuar en la VM apagada la enciende, leer en ella nunca la enciende, en la Mac
  * apagada lo dice con su nombre
@@ -8,8 +8,8 @@
  */
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { INTENT_COMMANDS, type MachineState, startedOf } from "@terminus/computers";
-import { Fleet, type Link, type MachineInfo } from "@terminus/fleet";
+import { INTENT_COMMANDS, type MachineState, startedOf } from "@danil/computers";
+import { Fleet, type Link, type MachineInfo } from "@danil/fleet";
 import "../helpers/catalog.ts";
 import { createRouter } from "../../../../packages/features/machines/src/queries/router.ts";
 

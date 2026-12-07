@@ -1,4 +1,4 @@
-import { TEXT } from "@terminus/design";
+import { TEXT } from "@danil/design";
 import { StyleSheet, Text, View } from "react-native";
 import { cardOf, type Marks } from "../lib/cards";
 import { taskKey, type Folder, type Task } from "../lib/engine";

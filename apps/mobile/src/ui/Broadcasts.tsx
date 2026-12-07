@@ -1,4 +1,4 @@
-import { RADIUS, TEXT } from "@terminus/design";
+import { RADIUS, TEXT } from "@danil/design";
 import { Text, View } from 'react-native';
 import { t } from '../lib/i18n';
 import { useTheme } from './theme';

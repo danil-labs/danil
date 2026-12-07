@@ -1,4 +1,4 @@
-import { RADIUS, TEXT } from "@terminus/design";
+import { RADIUS, TEXT } from "@danil/design";
 import { Redirect, router, usePathname } from "expo-router";
 import { ScrollView, StyleSheet, Switch, Text, TextInput, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";

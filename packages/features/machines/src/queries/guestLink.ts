@@ -1,6 +1,6 @@
 /**
  * Una máquina local (hoy, Linux en esta PC) como enlace de la flota: la misma
- * forma que una sesión de relay (`Link` de `@terminus/fleet`), pero cada orden
+ * forma que una sesión de relay (`Link` de `@danil/fleet`), pero cada orden
  * va directo al motor del huésped por la ventana (`guest_call`), sin pasar por
  * la nube. Los eventos se leen por páginas (`guest_events`), como los del relay.
  *

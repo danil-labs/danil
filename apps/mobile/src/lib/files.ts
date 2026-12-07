@@ -1,4 +1,4 @@
-import type { TreeFolder } from "@terminus/protocol";
+import type { TreeFolder } from "@danil/protocol";
 
 /** Lo que hay dentro de una carpeta de un árbol: sus subcarpetas y sus archivos, ordenados por nombre. */
 export type DirListing = { dirs: string[]; files: string[] };

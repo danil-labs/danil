@@ -12,7 +12,7 @@ Exporta desde `src/index.ts`:
 
 ## Qué consume
 - `@danil/engine-client`, `@danil/platform-client`, `@danil/ui`.
-- `@terminus/computers`, `@danil/ui` (`src/lib/tasks/index.ts`), `@terminus/protocol`, `apps/desktop`.
+- `@danil/computers`, `@danil/ui` (`src/lib/tasks/index.ts`), `@danil/protocol`, `apps/desktop`.
 
 ## Qué contratos toca
 - Rutas `/v1` del borde: `/v1/credentials/*`, `/v1/identity/*` y los paquetes de agentes `/v1/workspaces/{id}/agents/{files,file,seed}` (`platform-client/src/workspace-agents.ts`), vía `platform-client`.

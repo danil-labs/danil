@@ -1,6 +1,6 @@
 import { type ComponentRef, type ReactNode, type ReactPortal, useEffect, useRef, useState } from "react";
 import { ActivityIndicator, Image, Modal, Platform, Pressable, StyleSheet, Text, View } from "react-native";
-import { TEXT } from "@terminus/design";
+import { TEXT } from "@danil/design";
 import { bytesOfDataUrl, imageFileName } from "../lib/files";
 import { CAN_SAVE, saveFile } from "./files/share";
 import { useSafeAreaInsets } from "react-native-safe-area-context";

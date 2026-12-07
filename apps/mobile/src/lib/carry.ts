@@ -1,6 +1,6 @@
 /**
  * Llevar el trabajo de una carpeta a la máquina donde nace la tarea nueva, por
- * el relay (`@terminus/carry`). El teléfono hace de puente entre los dos motores,
+ * el relay (`@danil/carry`). El teléfono hace de puente entre los dos motores,
  * siempre sellado para el destino y solo al crear una tarea: nunca trae nada.
  * Sin React Native: lo recorre `computers:smoke` en Node.
  */
@@ -18,7 +18,7 @@ import {
   keyVerdict,
   newState,
   withoutRemote,
-} from "@terminus/carry";
+} from "@danil/carry";
 import { cloneRepo, type Folder } from "./engine";
 import { HostError, type Host } from "./hosts";
 

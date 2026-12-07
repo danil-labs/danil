@@ -1,5 +1,5 @@
-import { TEXT, type MachineFailureTone, machineFailureView } from "@terminus/design";
-import { agentFolder, dockStatusText } from "@terminus/tasks";
+import { TEXT, type MachineFailureTone, machineFailureView } from "@danil/design";
+import { agentFolder, dockStatusText } from "@danil/tasks";
 import { router, Stack, useLocalSearchParams } from "expo-router";
 import { useMemo, useRef, useState } from "react";
 import { FlatList, type FlatListProps, StyleSheet, Text, View } from "react-native";

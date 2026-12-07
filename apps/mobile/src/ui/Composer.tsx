@@ -1,4 +1,4 @@
-import { RADIUS, TEXT } from "@terminus/design";
+import { RADIUS, TEXT } from "@danil/design";
 import { SendButton, WEB_TAP_GUARD } from "./SendButton";
 import {
   ATTACHMENT_DOCUMENTS_FEATURE,
@@ -10,9 +10,9 @@ import {
   type ProviderInfo,
   type ProviderModels,
   type SlashMenu,
-} from "@terminus/protocol";
-import { replaceSlash, slashAt } from "@terminus/chat";
-import { canonicalAgentId, creditsBalanceState, DANIL_CREDITS_MODEL, danilServiceOf, FREE_ROUTER_MODEL, isDanilCreditsModel, isFreeRouterAgent, menuSurfaces, modelName, modelPresentation, previewLabel, type CreditsBalanceState, type RouterOfferState, type Surface, surfaceHas, surfaceOf } from "@terminus/tasks";
+} from "@danil/protocol";
+import { replaceSlash, slashAt } from "@danil/chat";
+import { canonicalAgentId, creditsBalanceState, DANIL_CREDITS_MODEL, danilServiceOf, FREE_ROUTER_MODEL, isDanilCreditsModel, isFreeRouterAgent, menuSurfaces, modelName, modelPresentation, previewLabel, type CreditsBalanceState, type RouterOfferState, type Surface, surfaceHas, surfaceOf } from "@danil/tasks";
 import * as DocumentPicker from "expo-document-picker";
 import { File } from "expo-file-system";
 import * as ImagePicker from "expo-image-picker";

@@ -1,7 +1,7 @@
 /**
  * La memoria de un workspace en la cuenta de Danil, para la pantalla del
  * teléfono (`src/app/memory/[workspace].tsx`). Va directo al Worker
- * (`/v1/workspaces/:id/memory/*`, cliente de `@terminus/computers`): nada pasa
+ * (`/v1/workspaces/:id/memory/*`, cliente de `@danil/computers`): nada pasa
  * por el relay ni por las máquinas, así que funciona con todas apagadas.
  *
  * Sin React Native: así se prueba en Node (`scripts/memory.test.ts`).
@@ -16,7 +16,7 @@ import {
   memoryFiles,
   parseMemoryEntry,
   readMemoryFile,
-} from "@terminus/computers";
+} from "@danil/computers";
 
 /** Un alcance de la pantalla: la memoria del workspace o la de uno de sus proyectos. */
 export type MemoryScopeTab = { key: string; kind: "workspace" | "project"; project: string; name: string; dir: string };

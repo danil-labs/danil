@@ -2,7 +2,7 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import { deleteTask, finishTask, archiveTask, type Task } from "./engine";
 import { HostError, type Host } from "./hosts";
 import { lang, t } from "./i18n";
-import { machineFailureView } from "@terminus/design";
+import { machineFailureView } from "@danil/design";
 
 /**
  * Cola de acciones de tarea: archivar, finalizar y borrar.

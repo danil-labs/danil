@@ -1,4 +1,4 @@
-import type { StorageLike } from "@terminus/fleet";
+import type { StorageLike } from "@danil/fleet";
 import { store } from "./store";
 import {
   SLICE_KEY_PREFIX,

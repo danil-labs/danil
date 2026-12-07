@@ -79,7 +79,7 @@ workspace, y el abanico con `danil_connect_status`. `danil_workspace_link`,
 `danil_workspace_unlink` y `danil_workspace_link_status` siguen sin interfaz
 (`SIN_INTERFAZ` en `scripts/guards/commands.mjs`). La web, el teléfono y
 las otras computadoras vistas desde aquí solo muestran los workspaces de
-`workspaces` en cada fila de `GET /v1/computers` (`@terminus/computers`,
+`workspaces` en cada fila de `GET /v1/computers` (`@danil/computers`,
 `linkedWorkspaces`); sin el campo (un plano de control anterior) no se filtra.
 El relay ya rechaza el resto con `workspace_not_linked`. La web vuelve a listar
 las computadoras cada diez minutos y al volver a la pestaña, así que un
@@ -105,7 +105,7 @@ tope del motor, 700 KB.
 
 Cada llamada por el relay va con el workspace que nombran sus argumentos
 (`workspace`, o un `scope` de texto distinto de `pending`; `callWorkspace` en
-`@terminus/computers`): el relay rechaza con `workspace_mismatch` una llamada
+`@danil/computers`): el relay rechaza con `workspace_mismatch` una llamada
 cuyos argumentos nombran otro workspace que el suyo.
 
 ## Contract
@@ -129,7 +129,7 @@ La extensión
 byte en `src-tauri/crates/engine-protocol/extensions/` y se registra en
 `EXTENSIONS`; queda fuera de la huella de compatibilidad (`status.contract`).
 El motor la anuncia en `status.service_features`; el cliente la reconoce con
-`PROVIDER_HANDOFF_FEATURE` (`@terminus/protocol`).
+`PROVIDER_HANDOFF_FEATURE` (`@danil/protocol`).
 
 - `set_session_provider {project, session, provider}` es una función de ventana
   con autoridad `admin`. `provider` es el CLI de la tarea (`Session.agent`), no
@@ -174,7 +174,7 @@ Guardar en la tarea el modelo que la persona eligió en el chip
 (danil-engine#371). `crates/engine-manifest/extensions/session_model_v1.json` se
 copia byte a byte en `src-tauri/crates/engine-protocol/extensions/` y se
 registra en `EXTENSIONS`, fuera de la huella. El cliente reconoce el rasgo con
-`SESSION_MODEL_FEATURE` (`@terminus/protocol`) en la fila de la máquina de la
+`SESSION_MODEL_FEATURE` (`@danil/protocol`) en la fila de la máquina de la
 tarea.
 
 - `set_session_model {project, id, model, effort}` es una función de ventana

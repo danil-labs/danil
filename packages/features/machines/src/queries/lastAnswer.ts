@@ -1,7 +1,7 @@
 /**
  * Lo último que contestó cada máquina a las lecturas del composer que el relay
  * no guarda en su copia (`list_surfaces`, `list_models`; `MIRROR_COMMANDS` de
- * `@terminus/computers`). Con la máquina dormida, la caja escribe con eso: no
+ * `@danil/computers`). Con la máquina dormida, la caja escribe con eso: no
  * contestar no es no tener agentes, y enviar es lo que la enciende.
  */
 import { errorCode } from "../../../../ui/src/lib/errorCode.ts";

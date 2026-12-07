@@ -1,4 +1,4 @@
-import { RADIUS, TEXT } from "@terminus/design";
+import { RADIUS, TEXT } from "@danil/design";
 import { router } from "expo-router";
 import { Children, type ReactNode } from "react";
 import { Platform, Pressable, type PressableProps, type StyleProp, StyleSheet, Text, View, type ViewStyle } from "react-native";

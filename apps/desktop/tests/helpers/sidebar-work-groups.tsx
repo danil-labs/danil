@@ -1,7 +1,7 @@
 import "../../src/locales/catalogs";
 import { createSignal } from "solid-js";
 import { render } from "solid-js/web";
-import { encode, type MergeContext } from "@terminus/fleet";
+import { encode, type MergeContext } from "@danil/fleet";
 import { UNKNOWN_TASK_GIT, type SidebarGrouping, type TaskGitStatus } from "../../../../packages/ui/src/lib/tasks/index.ts";
 import Sidebar from "../../../../packages/shell/src/shell/Sidebar";
 import type { SessionRow } from "../../../../packages/features/projects/src/screens/Sessions";

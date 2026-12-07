@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { Fleet, type Link, type MachineInfo, type MachineState } from "@terminus/fleet";
+import { Fleet, type Link, type MachineInfo, type MachineState } from "@danil/fleet";
 import "../helpers/catalog.ts";
 import { createRouter } from "../../../../packages/features/machines/src/queries/router.ts";
 

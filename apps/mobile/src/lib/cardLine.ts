@@ -1,5 +1,5 @@
 /** Chips de la línea 2: metadatos de la tarea, sin vista previa del mensaje. */
-import type { CardPull, TaskCard } from "@terminus/tasks";
+import type { CardPull, TaskCard } from "@danil/tasks";
 
 export type LineChip = "provider" | "folder" | "machine" | "pull";
 

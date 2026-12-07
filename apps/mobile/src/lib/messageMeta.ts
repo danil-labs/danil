@@ -3,8 +3,8 @@
  * se prueba en Node). Mantiene paridad con `MessageDecorations.tsx` y
  * `nombreDeModelo` del cliente web.
  */
-import type { Turn } from "@terminus/protocol";
-import { danilServiceOf } from "@terminus/tasks";
+import type { Turn } from "@danil/protocol";
+import { danilServiceOf } from "@danil/tasks";
 import { modelLabel, selectedModelMark } from "./model-presentation.ts";
 
 export type ProviderMetaLabels = {

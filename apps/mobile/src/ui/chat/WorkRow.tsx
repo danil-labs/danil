@@ -1,4 +1,4 @@
-import { TEXT } from "@terminus/design";
+import { TEXT } from "@danil/design";
 import { type ReactNode, memo } from "react";
 import { Platform, Pressable, StyleSheet, Text, View } from "react-native";
 import { rowLabelFor, sameStepRow } from "../../lib/activityLabels";

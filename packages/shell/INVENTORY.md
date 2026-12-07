@@ -6,20 +6,20 @@ Clases: `ui` reutilizable visual, `lib` función o hook reutilizable, `propio` d
 
 | Archivo | Exports | Clase | Destino | Motivo |
 |---|---|---|---|---|
-| src/app/App.tsx | sleepSession, default | propio | se queda | Compositor de la ventana (7775 líneas). main.tsx lo monta dentro de Lanzador, Setup y SessionGate. En 2.5 se queda el árbol de slots; cada bloque sale a su feature (sección Bloques). Llama engine-client (sleep_session, set_active_workspace, run de turnos) y @terminus/tasks y @terminus/protocol. |
+| src/app/App.tsx | sleepSession, default | propio | se queda | Compositor de la ventana (7775 líneas). main.tsx lo monta dentro de Lanzador, Setup y SessionGate. En 2.5 se queda el árbol de slots; cada bloque sale a su feature (sección Bloques). Llama engine-client (sleep_session, set_active_workspace, run de turnos) y @danil/tasks y @danil/protocol. |
 | src/app/main.tsx | disposeWindow | propio | se queda | Arranque: apps/desktop/index.html y vite.config.ts apuntan aquí; apps/desktop/src/web/window.tsx:187 lo importa. invoke window_background; host capabilities; monta Setup (settings) y askGuestChannels (machines). El selector de organización viejo entra por organization-desktop, que se borra. |
 | src/shell/AccountHeader.tsx | AccountHeader | otra-feature | packages/features/workspaces/src/components/AccountHeader.tsx | Cabecera de cuenta del riel. Lo usa WorkspaceColumn. Importa cerrarConEscape de settings: pasa a prop (R3). |
 | src/shell/AccountReturnFeedback.tsx | AccountReturnFeedback | otra-feature | packages/features/account/src/components/AccountReturnFeedback.tsx | Toast de volver a la cuenta. Lo monta el riel. Sin invoke; lee capabilities. |
 | src/shell/AddWorkspaceMenu.tsx | menuArrows, default | otra-feature | packages/features/workspaces/src/components/AddWorkspaceMenu.tsx | Menú «+» del riel (agregar workspace). Lo usa el riel. Sin invoke directo; el alta la hacen las queries. |
 | src/shell/AdoptionFeedback.tsx | AdoptionFeedback | otra-feature | packages/features/workspaces/src/components/AdoptionFeedback.tsx | Toast de lo que se ligó. Lo monta el riel tras la adopción. Tipos de account-adoption y session-account-workspaces, que también van a workspaces. |
-| src/shell/AgentDock.tsx | DockAgent, dockStatusText, DockGroups, default | otra-feature | packages/features/chat/src/components/AgentDock.tsx | Dock de agentes de la tarea. Lo usa Sidebar. Importa AgentAvatar y displayName de projects: al mudarse a chat, esos dos entran por props (R3). El layout que reexporta de dockLayout se borra con @terminus/tasks. Pinta el nivel del agente (`Badge`), la marca de su paquete y, en la ayuda, los niveles que tapa (`describeAlsoIn`). |
+| src/shell/AgentDock.tsx | DockAgent, dockStatusText, DockGroups, default | otra-feature | packages/features/chat/src/components/AgentDock.tsx | Dock de agentes de la tarea. Lo usa Sidebar. Importa AgentAvatar y displayName de projects: al mudarse a chat, esos dos entran por props (R3). El layout que reexporta de dockLayout se borra con @danil/tasks. Pinta el nivel del agente (`Badge`), la marca de su paquete y, en la ayuda, los niveles que tapa (`describeAlsoIn`). |
 | src/shell/AppTools.tsx | default | otra-feature | packages/features/machines/src/components/AppTools.tsx | Menú de herramientas del pie del riel (puertos y almacenamiento). App.tsx:164 lo monta como slot del riel. |
 | src/shell/CloseGuard.tsx | default | propio | se queda | Cierre, bandeja y segundo plano mientras hay turnos. invoke list_live_turns, tray_update, window_to_background, quit_completely. Lo monta App.tsx. |
 | src/shell/DanilAddMenu.tsx | DanilMenu, DanilAddEntry, DanilSwitchRows, DanilStep | otra-feature | packages/features/workspaces/src/components/DanilAddMenu.tsx | Pasos para agregar un workspace Danil al riel. Lo usa AddWorkspaceMenu. Importa attention (projects): el estado entra por props. |
 | src/shell/DanilFooterEntry.tsx | default | otra-feature | packages/features/account/src/components/DanilFooterEntry.tsx | Botón de preferencias del equipo en el pie. Sin red. Lo usa el riel de cuentas. Es cuenta, no marco. |
 | src/shell/DeleteSpace.tsx | default | otra-feature | packages/features/workspaces/src/screens/DeleteSpace.tsx | Borrar un escritorio del workspace. App.tsx lo monta en lazy. invoke delete_space y space_delete_preview; machineOf de machines entra por prop. |
 | src/shell/EmptySessionSignOut.tsx | EmptySessionSignOut | otra-feature | packages/features/account/src/components/EmptySessionSignOut.tsx | Salir cuando la sesión no tiene workspaces. Lo usa el aviso vacío del riel. Sin red. |
-| src/shell/FolderGroupHeader.tsx | default | otra-feature | packages/features/projects/src/components/FolderGroupHeader.tsx | Cabecera de carpeta en el historial. Lo usa Sidebar. Importa FolderChip, Sessions y TaskStatus de projects, y rolledOutcome de @terminus/design (paquete viejo, 1.9). |
+| src/shell/FolderGroupHeader.tsx | default | otra-feature | packages/features/projects/src/components/FolderGroupHeader.tsx | Cabecera de carpeta en el historial. Lo usa Sidebar. Importa FolderChip, Sessions y TaskStatus de projects, y rolledOutcome de @danil/design (paquete viejo, 1.9). |
 | src/shell/FolderNotice.tsx | default | otra-feature | packages/features/projects/src/components/FolderNotice.tsx | Aviso de conocimiento de la carpeta. App.tsx lo monta (AvisoDeCarpeta). invoke kn_pending y kn_update; machineOf de machines entra por prop. |
 | src/shell/GlobalSearch.tsx | SearchFilter, default | otra-feature | packages/features/projects/src/screens/GlobalSearch.tsx | Buscador de tareas y carpetas. App.tsx:7564 lo monta. invoke archived_tasks. matchesTaskQuery y SessionRow vienen de projects. |
 | src/shell/GroupAccountMenu.tsx | groupBalanceLabel, GroupAccountMenu | otra-feature | packages/features/account/src/components/GroupAccountMenu.tsx | Filas de cuenta de un grupo (saldo). Lo usa el menú de organización. Sin red. |
@@ -31,12 +31,12 @@ Clases: `ui` reutilizable visual, `lib` función o hook reutilizable, `propio` d
 | src/shell/LegacyDanilFooterEntry.tsx | default | viejo | se borra | Pie de cuenta anterior a los grupos. Solo lo carga LegacyProfileMenu. Arma createDanilAccounts de settings, el sistema de cuentas viejo del riel. lo importan packages/shell/src/shell/LegacyProfileMenu.tsx:16 |
 | src/shell/LegacyProfileMenu.tsx | default | viejo | se borra | Menú de perfil anterior. ProfileMenu.tsx:15 lo monta solo si usesGroupAccounts() es falso. invoke site_open_external. Lo sustituye ProfileMenu; el fallback se borra en la fase 3 (R14). |
 | src/shell/LockScreen.tsx | default | propio | se queda | Sustituye la app si el workspace no se puede abrir (PantallaDeBloqueo). Lo monta App.tsx al final. Sin red. |
-| src/shell/MachineCard.tsx | TaskLookup, When, Power, taskTitle, MachineCard, MemoryTab | otra-feature | packages/features/machines/src/components/MachineCard.tsx | Tarjeta de recursos de una máquina. La abre Storage.tsx:37. Tipos @terminus/protocol y Machine de features/machines. No llama invoke: pinta lo que le pasan. |
+| src/shell/MachineCard.tsx | TaskLookup, When, Power, taskTitle, MachineCard, MemoryTab | otra-feature | packages/features/machines/src/components/MachineCard.tsx | Tarjeta de recursos de una máquina. La abre Storage.tsx:37. Tipos @danil/protocol y Machine de features/machines. No llama invoke: pinta lo que le pasan. |
 | src/shell/MaterialNotice.tsx | default | otra-feature | packages/features/workspaces/src/screens/MaterialNotice.tsx | Frescura del material del workspace. App.tsx lo monta. invoke list_sources, source_freshness, update_source. |
 | src/shell/MoveWorkspaceDialog.tsx | default | otra-feature | packages/features/workspaces/src/screens/MoveWorkspaceDialog.tsx | Mover un workspace de cuenta. index.ts lo exporta y settings/WorkspaceAccount.tsx:11 lo importa: settings lo recibe por slot, no importa workspaces. |
 | src/shell/NewAccountTile.tsx | NewAccountTile | otra-feature | packages/features/account/src/components/NewAccountTile.tsx | Baldosa de agregar cuenta en el riel. Lo usan SessionAddMenu y tests de account-return. Sin red. |
 | src/shell/OrganizationAccountMenu.tsx | OrganizationAccountMenu | otra-feature | packages/features/account/src/components/OrganizationAccountMenu.tsx | Menú de la cuenta dentro del grupo. Lo usa el riel. Sin red. |
-| src/shell/OrganizationMenu.tsx | useOrganizations, OrganizationWatch, OrganizationSection, default | otra-feature | packages/features/workspaces/src/components/OrganizationMenu.tsx | Menú de organizaciones del riel. Tipos OrganizationSelection de @terminus/computers (1.9); la UI se queda en workspaces. lo importan packages/shell/src/shell/LegacyProfileMenu.tsx:17, packages/shell/src/shell/WebOrganizationStep.tsx:3 |
+| src/shell/OrganizationMenu.tsx | useOrganizations, OrganizationWatch, OrganizationSection, default | otra-feature | packages/features/workspaces/src/components/OrganizationMenu.tsx | Menú de organizaciones del riel. Tipos OrganizationSelection de @danil/computers (1.9); la UI se queda en workspaces. lo importan packages/shell/src/shell/LegacyProfileMenu.tsx:17, packages/shell/src/shell/WebOrganizationStep.tsx:3 |
 | src/shell/OrganizationPositionMenu.tsx | OrganizationPositionMenu | otra-feature | packages/features/workspaces/src/components/OrganizationPositionMenu.tsx | Orden de las organizaciones en el riel. Lo usa OrganizationRailGroup. Sin red. |
 | src/shell/OrganizationRailGroup.tsx | OrganizationRailActions, OrganizationRailGroup | otra-feature | packages/features/workspaces/src/components/OrganizationRailGroup.tsx | Un grupo del riel. Importa contextAttentionStale de machines y cerrarConEscape de settings: ambos entran por props. lo importan packages/shell/src/shell/OrganizationSessionRows.tsx:3 |
 | src/shell/OrganizationRailLayout.tsx | OrganizationRailLayout | otra-feature | packages/features/workspaces/src/components/OrganizationRailLayout.tsx | Disposición del riel (apilado o fila). Lo usa WorkspaceColumn. Sin red. |
@@ -52,15 +52,15 @@ Clases: `ui` reutilizable visual, `lib` función o hook reutilizable, `propio` d
 | src/shell/SessionGate.tsx | SessionGate | propio | se queda | Provider de sesión: main.tsx envuelve App. invoke list_workspaces y adoption_candidates. Importa CabeceraDelAlta (onboarding) y said (settings): esos dos pasan a slots. lo importan packages/shell/src/shell/index.ts:6 |
 | src/shell/SessionWorkspaceRows.tsx | SessionWorkspaceRows | otra-feature | packages/features/workspaces/src/components/SessionWorkspaceRows.tsx | Filas de workspaces de la sesión. Lo usa el riel. Misma estructura en web y Desk. |
 | src/shell/SideColumn.tsx | Lado, default | propio | se queda | Columna arrastrable del historial (ancho recordado en prefs). App.tsx la monta alrededor de Sidebar. Layout del shell. lo importan packages/shell/src/app/App.tsx:173 |
-| src/shell/Sidebar.tsx | createSidebar, default | otra-feature | packages/features/projects/src/components/Sidebar.tsx | Historial de tareas (818 líneas). App.tsx:7632 lo monta. Importa Sessions, profiles, taskGit y handlerPresence de projects, el store de machines y groupCardOptions de @terminus/tasks. Al vivir en projects, machines entra por props. |
+| src/shell/Sidebar.tsx | createSidebar, default | otra-feature | packages/features/projects/src/components/Sidebar.tsx | Historial de tareas (818 líneas). App.tsx:7632 lo monta. Importa Sessions, profiles, taskGit y handlerPresence de projects, el store de machines y groupCardOptions de @danil/tasks. Al vivir en projects, machines entra por props. |
 | src/shell/SidebarFilter.tsx | SidebarFilterFolder, SidebarFilterAgent, SidebarFilterProps, SidebarFilterSections, CustomizeMenu | otra-feature | packages/features/projects/src/components/SidebarFilter.tsx | Filtro del historial (carpeta y agente). Lo usan Sidebar y TitleBarSection. Importa AgentAvatar y FolderSquare de projects: pasan a ser internos. |
 | src/shell/SpaceBar.tsx | default, NewSpaceForm | otra-feature | packages/features/workspaces/src/components/SpaceBar.tsx | Barra de escritorios del workspace. Lo usa el riel. Crear y renombrar se delegan. |
 | src/shell/SpaceMenu.tsx | default | otra-feature | packages/features/workspaces/src/components/SpaceMenu.tsx | Menú de escritorios en la franja. App.tsx:7545 lo monta dentro de TitleBarSection. |
-| src/shell/Storage.tsx | default | otra-feature | packages/features/machines/src/screens/Storage.tsx | Disco, caché y actualización del motor (1239 líneas). invoke list_storage, reclaim_storage, empty_build_cache, collect_orphans, engine_update, stop_task_processes. Lo carga AppTools. Tipos @terminus/protocol y el store de machines. lo importan packages/shell/src/shell/AppTools.tsx:9 |
-| src/shell/TaskNotifier.tsx | NotifyChoice, NOTIFY_PREF, quietFinished, default | propio | se queda | Aviso de bandeja de la ventana. invoke tray_notify. App.tsx lo monta. settings/NotifyBehavior.tsx:4 importa NOTIFY_PREF: esa constante pasa a settings y el shell recibe la elección por prop. Tipos de projects y @terminus/protocol. |
+| src/shell/Storage.tsx | default | otra-feature | packages/features/machines/src/screens/Storage.tsx | Disco, caché y actualización del motor (1239 líneas). invoke list_storage, reclaim_storage, empty_build_cache, collect_orphans, engine_update, stop_task_processes. Lo carga AppTools. Tipos @danil/protocol y el store de machines. lo importan packages/shell/src/shell/AppTools.tsx:9 |
+| src/shell/TaskNotifier.tsx | NotifyChoice, NOTIFY_PREF, quietFinished, default | propio | se queda | Aviso de bandeja de la ventana. invoke tray_notify. App.tsx lo monta. settings/NotifyBehavior.tsx:4 importa NOTIFY_PREF: esa constante pasa a settings y el shell recibe la elección por prop. Tipos de projects y @danil/protocol. |
 | src/shell/TitleBar.tsx | default | propio | se queda | Marco de la ventana (arrastre, doble clic). Solo lo usa el shell. host/window, sin red. |
 | src/shell/TitleBarSection.tsx | TitleBarSection | propio | se queda | Franja de título: hueco para el menú de espacios, la tira y la búsqueda. Lo reexporta index.ts y lo monta App.tsx. Sin cliente. |
-| src/shell/UsageTool.tsx | default, UsagePanel | otra-feature | packages/features/settings/src/components/UsageTool.tsx | Medidor del panel de la tarea. App.tsx y code/TaskSide.tsx:7 (UsagePanel) lo importan. Carga AccountCard (settings) y DanilCredits (chat) y immediateWindow de @terminus/computers. Chat entra por slot; el tipo de computers muere en 1.9. |
+| src/shell/UsageTool.tsx | default, UsagePanel | otra-feature | packages/features/settings/src/components/UsageTool.tsx | Medidor del panel de la tarea. App.tsx y code/TaskSide.tsx:7 (UsagePanel) lo importan. Carga AccountCard (settings) y DanilCredits (chat) y immediateWindow de @danil/computers. Chat entra por slot; el tipo de computers muere en 1.9. |
 | src/shell/VersionNotice.tsx | default | propio | se queda | Aviso de actualización en la pila de App.tsx, no en Configuración. invoke update_pending, update_install. lo importan packages/shell/src/app/App.tsx:178 |
 | src/shell/WebOrganizationStep.tsx | WebOrganizationStep | otra-feature | packages/features/workspaces/src/screens/WebOrganizationStep.tsx | Paso de organización en la web. Lo usa el picker web. Lee capabilities. |
 | src/shell/WebWorkspacePicker.tsx | WebWorkspacePicker | otra-feature | packages/features/workspaces/src/screens/WebWorkspacePicker.tsx | Elegir workspace en la web (refetch y admit del picker que le pasan). Lo usa el riel web. |
@@ -79,9 +79,9 @@ Clases: `ui` reutilizable visual, `lib` función o hook reutilizable, `propio` d
 | src/shell/add-session-account.ts | addSessionAccount | lib | packages/session/src/add-session-account.ts | Añade una cuenta: invoke danil_sign_in mode add. Lo usa el menú de sesión del riel. |
 | src/shell/add-workspace-menu-state.ts | createAddWorkspaceMenuState | otra-feature | packages/features/workspaces/src/model/add-workspace-menu-state.ts | Estado abierto del menú «+». Lo usa AddWorkspaceMenu. Puro. |
 | src/shell/attention.ts | ATTENTION_STATES, AttentionState, TaskAttention, WorkspaceAttention, topState, createAttention | otra-feature | packages/features/projects/src/queries/attention.ts | Atención de tareas del workspace. App.tsx:147 crea el store; el riel importa el tipo. invoke list_workspace_attention y mark_task_seen; machineOf de machines. El riel, ya en workspaces, lo recibe por props. lo importan packages/shell/src/app/App.tsx:147, packages/shell/src/shell/OrganizationSessionRows.tsx:2, packages/shell/src/shell/WorkspaceColumn.tsx:14 (+10 archivos) |
-| src/shell/context-attention.ts | mergeContextAttention, contextAttentionOf | otra-feature | packages/features/projects/src/model/context-attention.ts | Parte la atención por contexto con mergeAttention de @terminus/protocol. Solo lo usa attention.ts. Viaja con esa query; el merge del paquete protocol lo resuelve 1.9. |
+| src/shell/context-attention.ts | mergeContextAttention, contextAttentionOf | otra-feature | packages/features/projects/src/model/context-attention.ts | Parte la atención por contexto con mergeAttention de @danil/protocol. Solo lo usa attention.ts. Viaja con esa query; el merge del paquete protocol lo resuelve 1.9. |
 | src/shell/danil-rail.ts | DanilView, railWithDanil, danilToAdd, danilMenuOf, openOnStart, columnDanil, tileLabel | otra-feature | packages/features/workspaces/src/model/danil-rail.ts | Qué workspaces Danil se ven y cuál abre al empezar. Lo usan el riel y hidden-workspaces. Puro. |
-| src/shell/dockLayout.ts | DockAgent, DOCK_DEFAULT_CAPACITY, agentFolder, dockCapacity, dockSources, orderDockAgents, planDock | viejo | se borra | Solo reexporta el reparto del dock de @terminus/tasks (líneas 1-10). Lo importan AgentDock.tsx y Sidebar.tsx. Mismo paquete viejo que sidebarTasks; se borra. |
+| src/shell/dockLayout.ts | DockAgent, DOCK_DEFAULT_CAPACITY, agentFolder, dockCapacity, dockSources, orderDockAgents, planDock | viejo | se borra | Solo reexporta el reparto del dock de @danil/tasks (líneas 1-10). Lo importan AgentDock.tsx y Sidebar.tsx. Mismo paquete viejo que sidebarTasks; se borra. |
 | src/shell/inbox-agents-feed.ts | InboxAgentsContext, watchInboxAgents | propio | se queda | Los agentes del Inbox en el dock (`GET /v1/agents/definitions`): una lectura por (organización, workspace) y otra solo con `danil:inbox-agents-changed`; sin organización o sin workspace, lista vacía sin pedir. Lo usa `sidebar-dock.ts`. |
 | src/shell/sidebar-dock.ts | createDockDelRiel | propio | se queda | Los agentes del riel «Tus agentes» y su filtro. Lee `list_agents {project}` de cada carpeta y, del repo `.agents/` de la cuenta (`GET /v1/workspaces/:ws/agents/files`), los que la máquina aún no sincronizó, con el estado compartido de Configuración (`createAgentPackages`); los resuelve con `resolveAgentsInContext` en el contexto de la carpeta activa (con proyecto, los suyos más los del workspace; sin proyecto, solo los del workspace; repo > proyecto > workspace dentro de ese contexto). Importa el modelo por `features/settings/src/agent-packages.ts`. |
 | src/shell/dock-refresh.ts | createRosterRefreshKey, nextRound | propio | se queda | Clave de relectura de `list_agents` por carpeta del dock: el reloj de 10 s solo cuenta en la carpeta activa y con la pestaña visible. Lo usa `sidebar-dock.ts`. |
@@ -96,17 +96,17 @@ Clases: `ui` reutilizable visual, `lib` función o hook reutilizable, `propio` d
 | src/shell/index.ts | accountReturn, sealFirstFreeWorkspace, noteFirstLoginSignedIn, Lanzador, MoveWorkspaceDialog, SessionGate, sessionRailState, noteWebAccountMode, usesGroupAccounts, TitleBarSection | propio | se queda | Barril público. Lo importan src/web/window-session.tsx y src/web/window.tsx (el arranque web, desde #1372), settings (DeskPlan, SessionAccounts, WorkspaceAccount, DanilAccountsEntry) y onboarding (onboarding-store, ConnectAccount). Al mudarse los módulos, el barril se queda con Lanzador, SessionGate y TitleBarSection. |
 | src/shell/liveTurns.ts | LiveTurn, ShownTurn, scope, stopTurns, setTurnTitles, titled, AfterWait, waitingThen, setWaitingThen, waitRows, setWaitRows | propio | se queda | Turnos vivos para cerrar, reiniciar y actualizar. Lo usan CloseGuard, VersionNotice y restartWait. engine-client y además invoke crudo de @tauri-apps/api/core (R1: ese invoke pasa a engine-client). |
 | src/shell/logo-src.ts | generacionDeLogo, urlDeLogo | otra-feature | packages/features/workspaces/src/queries/logo-src.ts | URL del logo del workspace. invoke preview_file; machineOf de machines entra por prop. Lo usan los cuadros. |
-| src/shell/machineUsage.ts | USAGE_FEATURE, UPDATE_FEATURE, Level, hasUsage, level, worst, MemorySplit, split, active, leftovers, heaviest, topProcesses, remember, history, forgetSamples, EngineVersion, engineVersion, updateState | otra-feature | packages/features/machines/src/model/machineUsage.ts | Niveles de CPU, memoria y procesos. Lo usan MachineCard y Storage. Tipos @terminus/protocol (EngineUpdate, MachineResources); sin invoke. |
+| src/shell/machineUsage.ts | USAGE_FEATURE, UPDATE_FEATURE, Level, hasUsage, level, worst, MemorySplit, split, active, leftovers, heaviest, topProcesses, remember, history, forgetSamples, EngineVersion, engineVersion, updateState | otra-feature | packages/features/machines/src/model/machineUsage.ts | Niveles de CPU, memoria y procesos. Lo usan MachineCard y Storage. Tipos @danil/protocol (EngineUpdate, MachineResources); sin invoke. |
 | src/shell/menu-focus.ts | menuArrows, showKeepingFocus | lib | packages/ui/src/lib/menu-focus.ts | Flechas del menú, sin dominio. Lo usan AccountHeader y AddWorkspaceMenu. Sube a ui/lib (R9). |
 | src/shell/organization-credits-watch.ts | watchOrganizationCredits | otra-feature | packages/features/account/src/queries/organization-credits-watch.ts | Observa el saldo y lo publica al tooltip. Lo usan OrganizationWorkspaceTooltip y OrganizationRailGroup. |
 | src/shell/organization-credits.ts | organizationCredits | otra-feature | packages/features/account/src/queries/organization-credits.ts | Saldo del plan en el tooltip del riel. Lo usan organization-credits-watch y el tooltip. Lee el saldo con readGroupBalance de apps/desktop/src/lib/group-account.ts, sin invoke propio. Es el resumen de plan de account. |
-| src/shell/organization-desktop.ts | desktopOrganizations | viejo | se borra | Adaptador de @terminus/computers createOrganizationSelection. main.tsx:33 lo instala en capabilities.organizations. El borde ya está en platform-client (edgeFetch). Lo sustituye esa llamada, sin el paquete computers (1.9). lo importan packages/shell/src/app/main.tsx:33 |
-| src/shell/organization-edge.ts | EdgeFetch, edgeOrganizationSource | viejo | se borra | Implementa OrganizationSource de @terminus/computers encima de platform-client fetchEdgeOrganizations y selectEdgeOrganization. Lo usa organization-desktop. Se borra con el adaptador; queda el cliente. |
+| src/shell/organization-desktop.ts | desktopOrganizations | viejo | se borra | Adaptador de @danil/computers createOrganizationSelection. main.tsx:33 lo instala en capabilities.organizations. El borde ya está en platform-client (edgeFetch). Lo sustituye esa llamada, sin el paquete computers (1.9). lo importan packages/shell/src/app/main.tsx:33 |
+| src/shell/organization-edge.ts | EdgeFetch, edgeOrganizationSource | viejo | se borra | Implementa OrganizationSource de @danil/computers encima de platform-client fetchEdgeOrganizations y selectEdgeOrganization. Lo usa organization-desktop. Se borra con el adaptador; queda el cliente. |
 | src/shell/organization-logo.ts | organizationLogo | otra-feature | packages/features/workspaces/src/queries/organization-logo.ts | Logo de la organización. invoke preview_file y capabilities. Lo usa el tile. |
-| src/shell/organization-menu-state.ts | organizationMenuReady | viejo | se borra | Cinco líneas: organizationMenuReady solo entiende OrganizationState de @terminus/computers. Nadie lo necesita cuando ese tipo se va. Lo importa el menú viejo del riel. |
+| src/shell/organization-menu-state.ts | organizationMenuReady | viejo | se borra | Cinco líneas: organizationMenuReady solo entiende OrganizationState de @danil/computers. Nadie lo necesita cuando ese tipo se va. Lo importa el menú viejo del riel. |
 | src/shell/organization-rail-model.ts | OrgPreference, OrgTile, RailOrganization, parseOrgPreference, orderedOrganizations, changeOrgPreference, stackedOrganizations | otra-feature | packages/features/workspaces/src/model/organization-rail-model.ts | Orden y apilado de organizaciones. Lo usan el layout y las preferencias. Puro. |
 | src/shell/organization-rail-preferences.ts | organizationRailPreferences | otra-feature | packages/features/workspaces/src/model/organization-rail-preferences.ts | Preferencia de orden del riel. Lo usa el modelo. Lee capabilities, sin invoke. |
-| src/shell/organization-session-gate.ts | legacyOrganizationGate | viejo | se borra | legacyOrganizationGate: el selector anterior cuando no hay grupos. Tipo de @terminus/computers y invoke danil_session_status. Lo llama organization-desktop.ts:27. El camino vigente es el riel de grupos. lo importan packages/shell/src/shell/organization-desktop.ts:11 |
+| src/shell/organization-session-gate.ts | legacyOrganizationGate | viejo | se borra | legacyOrganizationGate: el selector anterior cuando no hay grupos. Tipo de @danil/computers y invoke danil_session_status. Lo llama organization-desktop.ts:27. El camino vigente es el riel de grupos. lo importan packages/shell/src/shell/organization-desktop.ts:11 |
 | src/shell/organization-stack.css | — | otra-feature | packages/features/workspaces/src/components/organization-stack.css | Estilos del stack. Lo importa OrganizationStack.tsx. Viaja con él. |
 | src/shell/organization-start-target.ts | organizationStartTarget, requestedStartTarget | otra-feature | packages/features/workspaces/src/model/organization-start-target.ts | Workspace que debe abrir al entrar. Lo usan el riel y la web. Puro. |
 | src/shell/personal-open.ts | PersonalOutcome, personalOrgOf, openPersonal, PersonalOpener, createPersonalOpener | otra-feature | packages/features/account/src/queries/personal-open.ts | Abre la organización personal: platform-client selectOrganizationWithContext y sendIdentityMe (POST /v1/identity/organizations/select). Lo usa el alta y el riel. |
@@ -127,11 +127,11 @@ Clases: `ui` reutilizable visual, `lib` función o hook reutilizable, `propio` d
 | src/shell/session-seeding.ts | sessionSeedInputs, SessionSyncInput, sessionSyncKey | otra-feature | packages/features/workspaces/src/model/session-seeding.ts | Qué workspaces sembrar como agregados. Lo usa el sync. Puro. |
 | src/shell/session-source.ts | PersonSession, SessionSource, ENGINE_SESSION_FEATURE, deskSessionSource, registerEngineSessionSource, personSessionSource | lib | packages/session/src/session-source.ts | Quién soy en Desk: invoke danil_session_status y danil_sign_in. Lo arma SessionGate. Es session, no el riel. lo importan packages/shell/src/shell/SessionGate.tsx:18, packages/shell/src/shell/engine-adoption.ts:7 |
 | src/shell/session-workspace-source.ts | sessionWorkspaceSource | otra-feature | packages/features/workspaces/src/model/session-workspace-source.ts | El plan elige si la fuente es esta computadora o la de la organización. Lo usa el riel. Puro. |
-| src/shell/sidebarTasks.ts | flattenTasks, folderCounts | viejo | se borra | Solo reexporta flattenTasks y folderCounts de @terminus/tasks (línea 2). Lo importan Sidebar.tsx:47 y App.tsx:175. El paquete lo decide 1.9; este archivo no aporta nada. |
+| src/shell/sidebarTasks.ts | flattenTasks, folderCounts | viejo | se borra | Solo reexporta flattenTasks y folderCounts de @danil/tasks (línea 2). Lo importan Sidebar.tsx:47 y App.tsx:175. El paquete lo decide 1.9; este archivo no aporta nada. |
 | src/shell/usage.ts | AgentOpt, AccountsByAgent, ActiveCard, usageKey, createUsage, Usage | otra-feature | packages/features/settings/src/queries/usage.ts | Consumo de cuentas de IA: invoke list_accounts, account_status, account_limits. App.tsx:177 crea el store; code/TaskSide.tsx:8 importa el tipo Usage. La feature settings es la dueña; code lo recibe por props (R3). lo importan packages/shell/src/app/App.tsx:177, packages/shell/src/shell/UsageTool.tsx:14, packages/features/code/src/screens/TaskSide.tsx:8 |
 | src/shell/workspace-added-sync.ts | PreferencesReply, AddedTransport, AddedScope, PendingOp, AddedRecord, AddedStore, outcomeOf, parsePreferences, enqueue, seedOf, createAddedSync | otra-feature | packages/features/workspaces/src/queries/workspace-added-sync.ts | Agregados del riel por persona y organización. GET/PUT/DELETE /v1/workspaces/preferences. Lo usa el cableado del riel. |
-| src/shell/workspace-added-transport.ts | EdgeSend, edgeAddedTransport, WebSend, webAddedTransport, ADDED_KEY, prefsAddedStore | otra-feature | packages/features/workspaces/src/queries/workspace-added-transport.ts | Transporte Desk y web de esos agregados. platform-client edgePath; EdgeError de @terminus/computers (1.9). Lo usa workspace-added-sync. |
-| src/shell/workspace-added-wiring.ts | setRailShown, setAddedSyncWeb, DanilRail, danilRail | otra-feature | packages/features/workspaces/src/queries/workspace-added-wiring.ts | Conecta el riel Danil con el sync. platform-client, tipos de @terminus/computers y @terminus/fleet, y danilAvailable de machines (entra por prop). Lo usa el riel. |
+| src/shell/workspace-added-transport.ts | EdgeSend, edgeAddedTransport, WebSend, webAddedTransport, ADDED_KEY, prefsAddedStore | otra-feature | packages/features/workspaces/src/queries/workspace-added-transport.ts | Transporte Desk y web de esos agregados. platform-client edgePath; EdgeError de @danil/computers (1.9). Lo usa workspace-added-sync. |
+| src/shell/workspace-added-wiring.ts | setRailShown, setAddedSyncWeb, DanilRail, danilRail | otra-feature | packages/features/workspaces/src/queries/workspace-added-wiring.ts | Conecta el riel Danil con el sync. platform-client, tipos de @danil/computers y @danil/fleet, y danilAvailable de machines (entra por prop). Lo usa el riel. |
 | src/shell/workspace-source-wait.ts | createWorkspaceSourceWait | otra-feature | packages/features/workspaces/src/model/workspace-source-wait.ts | Espera a que la fuente del workspace conteste. Lo usa el cambio de workspace. Puro. |
 
 ## Bloques de App.tsx
@@ -168,7 +168,7 @@ Lo que el shell conserva de `App` después de 2.5 cabe en el marco: alta o bloqu
 
 ## Imports cruzados
 
-Cada import de `packages/shell` hacia otra feature o hacia un paquete viejo (`@terminus/*`). R3: una feature no importa a otra; solo el shell compone. Donde el archivo se muda a una feature, el import de la otra no viaja con él: entra por props o por un slot que el shell pasa. Donde el archivo se queda (App, main, providers), el shell sigue montando la pantalla, pero solo desde el `index.ts` público.
+Cada import de `packages/shell` hacia otra feature o hacia un paquete viejo (`@danil/{attention,carry,chat,computers,design,fleet,protocol,tasks}`). R3: una feature no importa a otra; solo el shell compone. Donde el archivo se muda a una feature, el import de la otra no viaja con él: entra por props o por un slot que el shell pasa. Donde el archivo se queda (App, main, providers), el shell sigue montando la pantalla, pero solo desde el `index.ts` público.
 
 ### `src/app/App.tsx`
 
@@ -213,7 +213,7 @@ Cada import de `packages/shell` hacia otra feature o hacia un paquete viejo (`@t
 - `src/app/App.tsx:91` → chat. En su lugar: el shell sigue componiendo `chat`; el import profundo sube al index público y el estado de ese bloque sale de App.tsx.
 - `src/app/App.tsx:92` → screen. En su lugar: el shell sigue componiendo `screen`; el import profundo sube al index público y el estado de ese bloque sale de App.tsx.
 - `src/app/App.tsx:95` → settings. En su lugar: el shell sigue componiendo `settings`; el import profundo sube al index público y el estado de ese bloque sale de App.tsx.
-- `src/app/App.tsx:103` → @terminus/tasks. En su lugar: paquete viejo @terminus/tasks (tarea 1.9): no se copia el adaptador; el tipo sale del cliente generado o el archivo se borra si solo reexporta.
+- `src/app/App.tsx:103` → @danil/tasks. En su lugar: paquete viejo @danil/tasks (tarea 1.9): no se copia el adaptador; el tipo sale del cliente generado o el archivo se borra si solo reexporta.
 - `src/app/App.tsx:104` → machines. En su lugar: el shell sigue componiendo `machines`; el import profundo sube al index público y el estado de ese bloque sale de App.tsx.
 - `src/app/App.tsx:105` → machines. En su lugar: el shell sigue componiendo `machines`; el import profundo sube al index público y el estado de ese bloque sale de App.tsx.
 - `src/app/App.tsx:106` → projects. En su lugar: el shell sigue componiendo `projects`; el import profundo sube al index público y el estado de ese bloque sale de App.tsx.
@@ -241,8 +241,8 @@ Cada import de `packages/shell` hacia otra feature o hacia un paquete viejo (`@t
 - `src/app/App.tsx:143` → settings. En su lugar: el shell sigue componiendo `settings`; el import profundo sube al index público y el estado de ese bloque sale de App.tsx.
 - `src/app/App.tsx:145` → settings. En su lugar: el shell sigue componiendo `settings`; el import profundo sube al index público y el estado de ese bloque sale de App.tsx.
 - `src/app/App.tsx:146` → settings. En su lugar: el shell sigue componiendo `settings`; el import profundo sube al index público y el estado de ese bloque sale de App.tsx.
-- `src/app/App.tsx:152` → @terminus/protocol. En su lugar: paquete viejo @terminus/protocol (tarea 1.9): no se copia el adaptador; el tipo sale del cliente generado o el archivo se borra si solo reexporta.
-- `src/app/App.tsx:153` → @terminus/protocol. En su lugar: paquete viejo @terminus/protocol (tarea 1.9): no se copia el adaptador; el tipo sale del cliente generado o el archivo se borra si solo reexporta.
+- `src/app/App.tsx:152` → @danil/protocol. En su lugar: paquete viejo @danil/protocol (tarea 1.9): no se copia el adaptador; el tipo sale del cliente generado o el archivo se borra si solo reexporta.
+- `src/app/App.tsx:153` → @danil/protocol. En su lugar: paquete viejo @danil/protocol (tarea 1.9): no se copia el adaptador; el tipo sale del cliente generado o el archivo se borra si solo reexporta.
 - `src/app/App.tsx:154` → chat. En su lugar: el shell sigue componiendo `chat`; el import profundo sube al index público y el estado de ese bloque sale de App.tsx.
 - `src/app/App.tsx:155` → chat. En su lugar: el shell sigue componiendo `chat`; el import profundo sube al index público y el estado de ese bloque sale de App.tsx.
 - `src/app/App.tsx:156` → code. En su lugar: el shell sigue componiendo `code`; el import profundo sube al index público y el estado de ese bloque sale de App.tsx.
@@ -282,7 +282,7 @@ Cada import de `packages/shell` hacia otra feature o hacia un paquete viejo (`@t
 
 ### `src/shell/FolderGroupHeader.tsx`
 
-- `src/shell/FolderGroupHeader.tsx:11` → @terminus/design. En su lugar: paquete viejo @terminus/design (tarea 1.9): no se copia el adaptador; el tipo sale del cliente generado o el archivo se borra si solo reexporta.
+- `src/shell/FolderGroupHeader.tsx:11` → @danil/design. En su lugar: paquete viejo @danil/design (tarea 1.9): no se copia el adaptador; el tipo sale del cliente generado o el archivo se borra si solo reexporta.
 - `src/shell/FolderGroupHeader.tsx:16` → projects. En su lugar: pasa a ser import interno de `projects`.
 - `src/shell/FolderGroupHeader.tsx:17` → projects. En su lugar: pasa a ser import interno de `projects`.
 - `src/shell/FolderGroupHeader.tsx:18` → projects. En su lugar: pasa a ser import interno de `projects`.
@@ -302,12 +302,12 @@ Cada import de `packages/shell` hacia otra feature o hacia un paquete viejo (`@t
 
 ### `src/shell/MachineCard.tsx`
 
-- `src/shell/MachineCard.tsx:1` → @terminus/protocol. En su lugar: paquete viejo @terminus/protocol (tarea 1.9): no se copia el adaptador; el tipo sale del cliente generado o el archivo se borra si solo reexporta.
+- `src/shell/MachineCard.tsx:1` → @danil/protocol. En su lugar: paquete viejo @danil/protocol (tarea 1.9): no se copia el adaptador; el tipo sale del cliente generado o el archivo se borra si solo reexporta.
 - `src/shell/MachineCard.tsx:8` → machines. En su lugar: pasa a ser import interno de `machines`.
 
 ### `src/shell/OrganizationMenu.tsx`
 
-- `src/shell/OrganizationMenu.tsx:1` → @terminus/computers. En su lugar: paquete viejo @terminus/computers (tarea 1.9): no se copia el adaptador; el tipo sale del cliente generado o el archivo se borra si solo reexporta.
+- `src/shell/OrganizationMenu.tsx:1` → @danil/computers. En su lugar: paquete viejo @danil/computers (tarea 1.9): no se copia el adaptador; el tipo sale del cliente generado o el archivo se borra si solo reexporta.
 
 ### `src/shell/OrganizationRailGroup.tsx`
 
@@ -321,7 +321,7 @@ Cada import de `packages/shell` hacia otra feature o hacia un paquete viejo (`@t
 
 ### `src/shell/Sidebar.tsx`
 
-- `src/shell/Sidebar.tsx:1` → @terminus/tasks. En su lugar: paquete viejo @terminus/tasks (tarea 1.9): no se copia el adaptador; el tipo sale del cliente generado o el archivo se borra si solo reexporta.
+- `src/shell/Sidebar.tsx:1` → @danil/tasks. En su lugar: paquete viejo @danil/tasks (tarea 1.9): no se copia el adaptador; el tipo sale del cliente generado o el archivo se borra si solo reexporta.
 - `src/shell/Sidebar.tsx:27` → projects. En su lugar: pasa a ser import interno de `projects`.
 - `src/shell/Sidebar.tsx:28` → projects. En su lugar: pasa a ser import interno de `projects`.
 - `src/shell/Sidebar.tsx:29` → projects. En su lugar: pasa a ser import interno de `projects`.
@@ -340,18 +340,18 @@ Cada import de `packages/shell` hacia otra feature o hacia un paquete viejo (`@t
 
 ### `src/shell/Storage.tsx`
 
-- `src/shell/Storage.tsx:1` → @terminus/protocol. En su lugar: paquete viejo @terminus/protocol (tarea 1.9): no se copia el adaptador; el tipo sale del cliente generado o el archivo se borra si solo reexporta.
+- `src/shell/Storage.tsx:1` → @danil/protocol. En su lugar: paquete viejo @danil/protocol (tarea 1.9): no se copia el adaptador; el tipo sale del cliente generado o el archivo se borra si solo reexporta.
 - `src/shell/Storage.tsx:36` → machines. En su lugar: pasa a ser import interno de `machines`.
 
 ### `src/shell/TaskNotifier.tsx`
 
 - `src/shell/TaskNotifier.tsx:8` → settings. En su lugar: el shell sigue componiendo `settings`; el import profundo sube al index público y el estado de ese bloque sale de App.tsx.
 - `src/shell/TaskNotifier.tsx:12` → projects. En su lugar: el shell sigue componiendo `projects`; el import profundo sube al index público y el estado de ese bloque sale de App.tsx.
-- `src/shell/TaskNotifier.tsx:13` → @terminus/protocol. En su lugar: paquete viejo @terminus/protocol (tarea 1.9): no se copia el adaptador; el tipo sale del cliente generado o el archivo se borra si solo reexporta.
+- `src/shell/TaskNotifier.tsx:13` → @danil/protocol. En su lugar: paquete viejo @danil/protocol (tarea 1.9): no se copia el adaptador; el tipo sale del cliente generado o el archivo se borra si solo reexporta.
 
 ### `src/shell/UsageTool.tsx`
 
-- `src/shell/UsageTool.tsx:4` → @terminus/computers. En su lugar: paquete viejo @terminus/computers (tarea 1.9): no se copia el adaptador; el tipo sale del cliente generado o el archivo se borra si solo reexporta.
+- `src/shell/UsageTool.tsx:4` → @danil/computers. En su lugar: paquete viejo @danil/computers (tarea 1.9): no se copia el adaptador; el tipo sale del cliente generado o el archivo se borra si solo reexporta.
 - `src/shell/UsageTool.tsx:16` → settings. En su lugar: pasa a ser import interno de `settings`.
 - `src/shell/UsageTool.tsx:17` → chat. En su lugar: al mudarse a `settings` no puede importar `chat` (R3): entra por props o por un slot que arma el shell.
 
@@ -367,11 +367,11 @@ Cada import de `packages/shell` hacia otra feature o hacia un paquete viejo (`@t
 
 ### `src/shell/context-attention.ts`
 
-- `src/shell/context-attention.ts:1` → @terminus/protocol. En su lugar: paquete viejo @terminus/protocol (tarea 1.9): no se copia el adaptador; el tipo sale del cliente generado o el archivo se borra si solo reexporta.
+- `src/shell/context-attention.ts:1` → @danil/protocol. En su lugar: paquete viejo @danil/protocol (tarea 1.9): no se copia el adaptador; el tipo sale del cliente generado o el archivo se borra si solo reexporta.
 
 ### `src/shell/dockLayout.ts`
 
-- `src/shell/dockLayout.ts:10` → @terminus/tasks. En su lugar: paquete viejo @terminus/tasks (tarea 1.9): no se copia el adaptador; el tipo sale del cliente generado o el archivo se borra si solo reexporta.
+- `src/shell/dockLayout.ts:10` → @danil/tasks. En su lugar: paquete viejo @danil/tasks (tarea 1.9): no se copia el adaptador; el tipo sale del cliente generado o el archivo se borra si solo reexporta.
 
 ### `src/shell/logo-src.ts`
 
@@ -379,24 +379,24 @@ Cada import de `packages/shell` hacia otra feature o hacia un paquete viejo (`@t
 
 ### `src/shell/machineUsage.ts`
 
-- `src/shell/machineUsage.ts:1` → @terminus/protocol. En su lugar: paquete viejo @terminus/protocol (tarea 1.9): no se copia el adaptador; el tipo sale del cliente generado o el archivo se borra si solo reexporta.
+- `src/shell/machineUsage.ts:1` → @danil/protocol. En su lugar: paquete viejo @danil/protocol (tarea 1.9): no se copia el adaptador; el tipo sale del cliente generado o el archivo se borra si solo reexporta.
 
 ### `src/shell/organization-desktop.ts`
 
-- `src/shell/organization-desktop.ts:8` → @terminus/computers. En su lugar: paquete viejo @terminus/computers (tarea 1.9): no se copia el adaptador; el tipo sale del cliente generado o el archivo se borra si solo reexporta.
+- `src/shell/organization-desktop.ts:8` → @danil/computers. En su lugar: paquete viejo @danil/computers (tarea 1.9): no se copia el adaptador; el tipo sale del cliente generado o el archivo se borra si solo reexporta.
 - `src/shell/organization-desktop.ts:21` → machines. En su lugar: el archivo se borra; no hace falta reemplazar el import.
 
 ### `src/shell/organization-edge.ts`
 
-- `src/shell/organization-edge.ts:6` → @terminus/computers. En su lugar: paquete viejo @terminus/computers (tarea 1.9): no se copia el adaptador; el tipo sale del cliente generado o el archivo se borra si solo reexporta.
+- `src/shell/organization-edge.ts:6` → @danil/computers. En su lugar: paquete viejo @danil/computers (tarea 1.9): no se copia el adaptador; el tipo sale del cliente generado o el archivo se borra si solo reexporta.
 
 ### `src/shell/organization-menu-state.ts`
 
-- `src/shell/organization-menu-state.ts:1` → @terminus/computers. En su lugar: paquete viejo @terminus/computers (tarea 1.9): no se copia el adaptador; el tipo sale del cliente generado o el archivo se borra si solo reexporta.
+- `src/shell/organization-menu-state.ts:1` → @danil/computers. En su lugar: paquete viejo @danil/computers (tarea 1.9): no se copia el adaptador; el tipo sale del cliente generado o el archivo se borra si solo reexporta.
 
 ### `src/shell/organization-session-gate.ts`
 
-- `src/shell/organization-session-gate.ts:1` → @terminus/computers. En su lugar: paquete viejo @terminus/computers (tarea 1.9): no se copia el adaptador; el tipo sale del cliente generado o el archivo se borra si solo reexporta.
+- `src/shell/organization-session-gate.ts:1` → @danil/computers. En su lugar: paquete viejo @danil/computers (tarea 1.9): no se copia el adaptador; el tipo sale del cliente generado o el archivo se borra si solo reexporta.
 
 ### `src/shell/session-groups.ts`
 
@@ -404,7 +404,7 @@ Cada import de `packages/shell` hacia otra feature o hacia un paquete viejo (`@t
 
 ### `src/shell/sidebarTasks.ts`
 
-- `src/shell/sidebarTasks.ts:2` → @terminus/tasks. En su lugar: paquete viejo @terminus/tasks (tarea 1.9): no se copia el adaptador; el tipo sale del cliente generado o el archivo se borra si solo reexporta.
+- `src/shell/sidebarTasks.ts:2` → @danil/tasks. En su lugar: paquete viejo @danil/tasks (tarea 1.9): no se copia el adaptador; el tipo sale del cliente generado o el archivo se borra si solo reexporta.
 
 ### `src/shell/usage.ts`
 
@@ -413,12 +413,12 @@ Cada import de `packages/shell` hacia otra feature o hacia un paquete viejo (`@t
 
 ### `src/shell/workspace-added-transport.ts`
 
-- `src/shell/workspace-added-transport.ts:5` → @terminus/computers. En su lugar: paquete viejo @terminus/computers (tarea 1.9): no se copia el adaptador; el tipo sale del cliente generado o el archivo se borra si solo reexporta.
+- `src/shell/workspace-added-transport.ts:5` → @danil/computers. En su lugar: paquete viejo @danil/computers (tarea 1.9): no se copia el adaptador; el tipo sale del cliente generado o el archivo se borra si solo reexporta.
 
 ### `src/shell/workspace-added-wiring.ts`
 
-- `src/shell/workspace-added-wiring.ts:9` → @terminus/computers. En su lugar: paquete viejo @terminus/computers (tarea 1.9): no se copia el adaptador; el tipo sale del cliente generado o el archivo se borra si solo reexporta.
-- `src/shell/workspace-added-wiring.ts:10` → @terminus/fleet. En su lugar: paquete viejo @terminus/fleet (tarea 1.9): no se copia el adaptador; el tipo sale del cliente generado o el archivo se borra si solo reexporta.
+- `src/shell/workspace-added-wiring.ts:9` → @danil/computers. En su lugar: paquete viejo @danil/computers (tarea 1.9): no se copia el adaptador; el tipo sale del cliente generado o el archivo se borra si solo reexporta.
+- `src/shell/workspace-added-wiring.ts:10` → @danil/fleet. En su lugar: paquete viejo @danil/fleet (tarea 1.9): no se copia el adaptador; el tipo sale del cliente generado o el archivo se borra si solo reexporta.
 - `src/shell/workspace-added-wiring.ts:17` → machines. En su lugar: al mudarse a `workspaces` no puede importar `machines` (R3): entra por props o por un slot que arma el shell.
 
 ### Al revés: otros paquetes importan el shell

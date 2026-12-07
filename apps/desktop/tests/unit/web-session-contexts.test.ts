@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { EdgeError, type EdgeTransport } from "@terminus/computers";
+import { EdgeError, type EdgeTransport } from "@danil/computers";
 import { createSessionContexts } from "../../../../packages/shell/src/shell/session-contexts.ts";
 import { webSessionCommands } from "../../src/web/web-session-contexts.ts";
 

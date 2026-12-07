@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { Fleet } from "@terminus/fleet";
+import { Fleet } from "@danil/fleet";
 import "../helpers/catalog.ts";
 import { createRouter } from "../../../../packages/features/machines/src/queries/router.ts";
 import { deriveMachineAvailability, isNoMachineError } from "../../../../packages/features/machines/src/model/availability.ts";

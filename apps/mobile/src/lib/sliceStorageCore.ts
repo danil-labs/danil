@@ -1,4 +1,4 @@
-import type { StorageLike } from "@terminus/fleet";
+import type { StorageLike } from "@danil/fleet";
 
 export const SLICE_KEY_PREFIX = "terminus.fleet.slices";
 const SCOPES_INDEX_KEY = `${SLICE_KEY_PREFIX}.__scopes`;

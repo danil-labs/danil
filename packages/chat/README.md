@@ -1,4 +1,4 @@
-# @terminus/chat (solo reexporta)
+# @danil/chat (solo reexporta)
 
 Los lectores de mensajes se fundieron en otros paquetes (tarea 3.6d del plan front-move):
 
@@ -8,7 +8,7 @@ Los lectores de mensajes se fundieron en otros paquetes (tarea 3.6d del plan fro
   `types.ts`, en el mismo paquete). Su prueba está en `packages/engine-client/test/`.
 
 Lo que queda aquí existe solo porque `apps/mobile` está fuera del pnpm workspace y enlaza
-`@terminus/chat` con `file:../../packages/chat`: `src/index.ts` reexporta esos archivos.
+`@danil/chat` con `file:../../packages/chat`: `src/index.ts` reexporta esos archivos.
 
 El paquete no es miembro del pnpm workspace (`!packages/chat` en `pnpm-workspace.yaml`).
 Se borra cuando el teléfono importe esos archivos directamente.

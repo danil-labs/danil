@@ -15,7 +15,7 @@ Exporta desde `src/index.ts`:
 
 ## Qué consume
 - `@danil/engine-client` y `@danil/ui`.
-- `@terminus/protocol` y `apps/desktop`.
+- `@danil/protocol` y `apps/desktop`.
 
 ## Qué contratos toca
 - Rutas `/v1` del borde: ninguna.

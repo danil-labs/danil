@@ -1,5 +1,5 @@
-import { classify, isMcpTool, joinSteps, joinableStep, type StepKind } from "@terminus/chat";
-import type { ChatEvent, Turn } from "@terminus/protocol";
+import { classify, isMcpTool, joinSteps, joinableStep, type StepKind } from "@danil/chat";
+import type { ChatEvent, Turn } from "@danil/protocol";
 
 /** Una herramienta, o una decisión de permiso: negar no es fallar, por eso `allowed` va aparte de `ok`. */
 export type Step = {

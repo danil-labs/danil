@@ -1,6 +1,6 @@
 /**
  * Llevar el trabajo de una carpeta a la máquina donde nace la tarea: la parte
- * de la ventana de `@terminus/carry`. Los motores nunca hablan entre sí; la
+ * de la ventana de `@danil/carry`. Los motores nunca hablan entre sí; la
  * ventana hace de puente con la cabecera `x-terminus-machine`. Se carga solo
  * al enviar a otra máquina: no entra en la carga inicial.
  */
@@ -42,7 +42,7 @@ export function trustKey(machine: string, key: string) {
 }
 
 /**
- * Todo va por el relay de la cuenta (`@terminus/fleet`), también desde el
+ * Todo va por el relay de la cuenta (`@danil/fleet`), también desde el
  * escritorio: siempre se sella para el motor de destino, `.env` incluidos.
  */
 async function keyFor(target: string): Promise<{ recipientKey: string | null; keyChanged: boolean }> {

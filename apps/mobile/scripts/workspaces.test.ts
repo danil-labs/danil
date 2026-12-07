@@ -8,8 +8,8 @@
  */
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import type { AccountWorkspace } from "@terminus/computers";
-import { delegatedOf } from "@terminus/tasks";
+import type { AccountWorkspace } from "@danil/computers";
+import { delegatedOf } from "@danil/tasks";
 import {
   type Folder,
   foldersForNewTask,

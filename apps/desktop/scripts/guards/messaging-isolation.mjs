@@ -16,7 +16,7 @@ const pluginProxyAllowlist = new Set([
   pluginProxyRustPath,
 ]);
 const pluginProxyRustForbidden = /danil-bff|agents_bff_fetch|\/v1\/bff(?:\b|\/)|\/v1\/knowledge(?:\b|\/)|\/api\/|attention|Keychain|access_token/;
-const forbidden = /(?:\/v1\/(?:bff|messaging|agents|inventory|knowledge)(?:\b|\/))|(?:["'`]messaging\/)|\/api\/(?:inbox|messaging|marketing|contacts|channels|agents|http_tools|account_variables|credits)(?:\b|\/)|danil-bff|agents_bff_fetch|["'`][^"'`]*attention\/(?:src\/)?|packages\/attention|@terminus\/attention|(?:web|features)\/attention|capabilities\(\)\.inbox|openInbox|openBroadcasts/;
+const forbidden = /(?:\/v1\/(?:bff|messaging|agents|inventory|knowledge)(?:\b|\/))|(?:["'`]messaging\/)|\/api\/(?:inbox|messaging|marketing|contacts|channels|agents|http_tools|account_variables|credits)(?:\b|\/)|danil-bff|agents_bff_fetch|["'`][^"'`]*attention\/(?:src\/)?|packages\/attention|@danil\/attention|(?:web|features)\/attention|capabilities\(\)\.inbox|openInbox|openBroadcasts/;
 const violations = [];
 const retained = [];
 for (const [dir, base, prefix] of [

@@ -1,4 +1,4 @@
-import { TEXT } from "@terminus/design";
+import { TEXT } from "@danil/design";
 import { Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 import { t } from "../lib/i18n";
 import { Icon } from "./Icon";

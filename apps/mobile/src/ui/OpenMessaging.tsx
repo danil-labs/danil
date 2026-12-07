@@ -1,4 +1,4 @@
-import { TEXT } from "@terminus/design";
+import { TEXT } from "@danil/design";
 import { Text, View } from "react-native";
 import { t } from "../lib/i18n";
 import { openMessaging } from "../lib/openMessaging";

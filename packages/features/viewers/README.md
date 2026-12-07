@@ -11,7 +11,7 @@ Exporta desde `src/index.ts`:
 
 ## Qué consume
 - `@danil/ui`, `pdfjs-dist`.
-- `packages/ui/src/lib/chat/table.ts`, `@terminus/protocol` (en proceso de retiro), `apps/desktop`.
+- `packages/ui/src/lib/chat/table.ts`, `@danil/protocol` (en proceso de retiro), `apps/desktop`.
 
 ## Qué contratos toca
 - Rutas `/v1` del borde: ninguna.

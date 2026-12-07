@@ -3,8 +3,8 @@ import { useAccount } from "./account";
 import { useAccountAgents } from "./accountAgents";
 import type { EdgeWorkspace } from "./edge-workspaces";
 import { t } from "./i18n";
-import type { ProviderInfo, Workspace } from "@terminus/protocol";
-import { DEFAULT_SIDEBAR_VIEW, type SidebarView } from "@terminus/tasks";
+import type { ProviderInfo, Workspace } from "@danil/protocol";
+import { DEFAULT_SIDEBAR_VIEW, type SidebarView } from "@danil/tasks";
 import { store } from "./store";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
@@ -25,7 +25,7 @@ import {
 import { HostError, type Host } from "./hosts";
 import { useMachines } from "./machines";
 import { keepSame } from "./reconcile";
-import { normalizeProjectColor, normalizeProjectIcon, normalizeProjectIconImage } from "@terminus/design";
+import { normalizeProjectColor, normalizeProjectIcon, normalizeProjectIconImage } from "@danil/design";
 import {
   type CreateWorkspaceProjectInput,
   type UpdateWorkspaceProjectInput,
@@ -73,7 +73,7 @@ type Workspaces = {
   loading: boolean;
   selectionReady: boolean;
   select: (id: string) => void;
-  /** El filtro de la lista de Tareas (`@terminus/tasks`): solo Agrupar y Ordenar, por workspace. */
+  /** El filtro de la lista de Tareas (`@danil/tasks`): solo Agrupar y Ordenar, por workspace. */
   view: SidebarView;
   setView: (view: SidebarView) => void;
   /** Proyectos del workspace (`/v1/workspaces/:id/projects`, `workspace_projects_v1` o respaldo local). */

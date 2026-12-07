@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { EdgeError, type EdgePerson } from "@terminus/computers";
+import { EdgeError, type EdgePerson } from "@danil/computers";
 import { edgeSession } from "../src/lib/edgeSession.ts";
 import { contextFor, sessionSetOf } from "../src/lib/edge-sessions.ts";
 import { catalogPage, placeWorkspaces, workspaceRead } from "../src/lib/edge-workspaces.ts";
-import type { Computer } from "@terminus/computers";
+import type { Computer } from "@danil/computers";
 
 {
 /**

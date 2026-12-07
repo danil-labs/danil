@@ -16,7 +16,7 @@
  * Falla cerrado: sin la organización en el catálogo, sin contexto, con 401/403/404 o sin la máquina, `null`. Nunca
  * cambia `default_context` (nada de `identity/organizations/select`). Sin React Native: se prueba en Node.
  */
-import type { Answer, Computer } from "@terminus/computers";
+import type { Answer, Computer } from "@danil/computers";
 
 const record = (value: unknown): Record<string, unknown> | null =>
   value && typeof value === "object" ? (value as Record<string, unknown>) : null;

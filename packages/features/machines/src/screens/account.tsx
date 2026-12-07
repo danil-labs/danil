@@ -1,6 +1,6 @@
 /**
  * With the Danil account signed in, this window adds the tasks of the other
- * computers of the person to its own (`router.ts`, `@terminus/fleet`): its own
+ * computers of the person to its own (`router.ts`, `@danil/fleet`): its own
  * engine keeps the native IPC and paints first, and each other computer is one
  * relay session that only adds its slice. With one session per account, it is
  * the account of the open workspace: its client token, its computers and its

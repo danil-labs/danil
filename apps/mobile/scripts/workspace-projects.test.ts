@@ -21,7 +21,7 @@ import {
   normalizeProjectColor,
   normalizeProjectIcon,
   squareCropRect,
-} from "@terminus/design";
+} from "@danil/design";
 import {
   WORKSPACE_PROJECTS_FEATURE,
   bareTaskRef,
@@ -232,7 +232,7 @@ test("readEngineWorkspaceProjects cae limpiamente a null sin workspace_projects_
 });
 
 test("sanitizeTasksView conserva solo Agrupar y Ordenar y elimina filtros heredados de carpeta o agente", async () => {
-  const { GROUPINGS, applySidebarView, groupLabel, groupingLabel } = await import("@terminus/tasks");
+  const { GROUPINGS, applySidebarView, groupLabel, groupingLabel } = await import("@danil/tasks");
   assert.deepEqual([...GROUPINGS], ["none", "folder", "status", "agent", "provider", "machine"]);
   assert.equal(groupingLabel("es", "agent"), "Por Danil Bot");
   assert.equal(groupingLabel("es", "provider"), "Por proveedor IA");

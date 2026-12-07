@@ -1,7 +1,7 @@
 import "../../../../packages/ui/src/locales/onboardingPhrases";
 import "../../../../packages/ui/src/locales/settingsPhrases";
 import { loadAppPhrases } from "../../../../packages/ui/src/locales/catalogs";
-import { isOrganizationSelectionRequired } from "@terminus/computers";
+import { isOrganizationSelectionRequired } from "@danil/computers";
 import { createEffect, createResource, createSignal, onCleanup, Show, untrack } from "solid-js";
 import { render } from "solid-js/web";
 import PlanWelcome from "../../../../packages/features/onboarding/src/screens/PlanWelcome";

@@ -1,7 +1,7 @@
 /**
  * El selector de organización de Desk: `edgeFetch` de `lib/edge.ts` (Bearer en Rust,
  * lista cerrada de rutas, status del borde tal cual). El backoff, con el selector oculto,
- * y la `Idempotency-Key` los lleva `@terminus/computers` (`organizations.ts`).
+ * y la `Idempotency-Key` los lleva `@danil/computers` (`organizations.ts`).
  * Al iniciar o cerrar sesión (`danil-connect`) se vuelve a leer.
  */
 

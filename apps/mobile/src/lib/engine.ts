@@ -39,11 +39,11 @@ import type {
   Workspace,
   WorkspaceAttention,
   LiveTurn,
-} from "@terminus/protocol";
-import { type HistoryRead, readDetailText, readVisualHtml, type VisualPart, type VisualWhole, VISUAL_FILE, VISUAL_TREE } from "@terminus/chat";
-import { readChatFile, readTreeFile, sessionModelArgs, type TreePart } from "@terminus/protocol";
+} from "@danil/protocol";
+import { type HistoryRead, readDetailText, readVisualHtml, type VisualPart, type VisualWhole, VISUAL_FILE, VISUAL_TREE } from "@danil/chat";
+import { readChatFile, readTreeFile, sessionModelArgs, type TreePart } from "@danil/protocol";
 import { agentEntryKey, agentOrigin, agentProject, agentShadowedBy, declaredIcon, resolveAgentsInContext, winnersIn, type AgentOrigin, type LeveledAgent, type RepoAgent } from "../../../../packages/features/settings/src/agent-packages.ts";
-import { type AccountWorkspace, groupWorkspaces, linkedAttention, onlyLinked, registryProjects, withRegistry } from "@terminus/computers";
+import { type AccountWorkspace, groupWorkspaces, linkedAttention, onlyLinked, registryProjects, withRegistry } from "@danil/computers";
 import {
   ATTACHMENT_MIMES,
   COMMAND_UNSUPPORTED,
@@ -55,9 +55,9 @@ import {
   isImageMime,
   isSingleAttention,
   isUnknownCommand,
-} from "@terminus/protocol";
-import type { TaskActivity } from "@terminus/design";
-import { canonicalAgentId, chipModel, FREE_ROUTER_OPENCODE, type FlatRow, isFreeRouterAgent, flattenTasks, launcherOf, type RemoteScope, remoteLauncherOf, type Surface } from "@terminus/tasks";
+} from "@danil/protocol";
+import type { TaskActivity } from "@danil/design";
+import { canonicalAgentId, chipModel, FREE_ROUTER_OPENCODE, type FlatRow, isFreeRouterAgent, flattenTasks, launcherOf, type RemoteScope, remoteLauncherOf, type Surface } from "@danil/tasks";
 import { AUTO_MODE } from "./composer.ts";
 import { type Host, HostError } from "./hosts.ts";
 
@@ -597,7 +597,7 @@ export type Draft = {
 
 /**
  * El proveedor y el modelo con que sigue una tarea, en el orden de la ventana
- * (`chipModel` en `@terminus/tasks`): el elegido, el observado y, en una
+ * (`chipModel` en `@danil/tasks`): el elegido, el observado y, en una
  * subtarea, el de su último turno.
  */
 export function taskDefaults(view: TaskView): { provider: string; model: string | null } {

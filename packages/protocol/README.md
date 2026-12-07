@@ -1,8 +1,8 @@
-# @terminus/protocol (solo reexporta)
+# @danil/protocol (solo reexporta)
 
 Los comandos y tipos del motor se fundieron en `packages/engine-client` (tarea 3.6c del plan
 front-move). Lo que queda aquí existe solo porque `apps/mobile` está fuera del pnpm
-workspace y enlaza `@terminus/protocol` con `file:../../packages/protocol`:
+workspace y enlaza `@danil/protocol` con `file:../../packages/protocol`:
 
 - `src/index.ts` reexporta `packages/engine-client/src/index.ts`.
 

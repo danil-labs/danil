@@ -3,7 +3,7 @@
  * (`storage_status`, plan «disco lleno» E2.4) y el fallo `disk_full` (E2.1).
  *
  * Sin imports a propósito: lo cargan la ventana, la web, `node --test` y el
- * teléfono (`@terminus/design`). Todo es opcional y tolerante: un motor anterior
+ * teléfono (`@danil/design`). Todo es opcional y tolerante: un motor anterior
  * no manda el campo, un nivel desconocido no se pinta y faltar una cifra solo
  * quita las cifras del aviso. Desk no se recompila por un cambio del servidor.
  */

@@ -1,4 +1,4 @@
-// Solo para apps/mobile, que está fuera del pnpm workspace y enlaza `@terminus/chat`
+// Solo para apps/mobile, que está fuera del pnpm workspace y enlaza `@danil/chat`
 // con `file:`. El código vive en packages/ui/src/lib/chat y packages/engine-client/src
 // (tarea 3.6d); se borra cuando el teléfono importe esos archivos directamente.
 export * from "../../engine-client/src/history.ts";

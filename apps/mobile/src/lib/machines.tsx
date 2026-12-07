@@ -1,7 +1,7 @@
 import { ALPHA_DEMO, demoDenied } from "./alpha-mode";
-import type { Answer, Computer } from "@terminus/computers";
+import type { Answer, Computer } from "@danil/computers";
 import { placeWorkspaces, type EdgeWorkspace } from "./edge-workspaces";
-import { type EngineEvent, type WorkspaceAttention, mergeAttention } from "@terminus/protocol";
+import { type EngineEvent, type WorkspaceAttention, mergeAttention } from "@danil/protocol";
 import { store } from "./store";
 import { clearAllSliceStorage, sliceStorage } from "./sliceStorage";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
@@ -256,7 +256,7 @@ function LiveMachinesProvider({ children, active }: { children: ReactNode; activ
     };
   }, [signedIn, reader, reloadComputers]);
 
-  // Una sola flota por sesión de Danil (`@terminus/fleet`), como el escritorio y la web: una sesión de relay por computadora.
+  // Una sola flota por sesión de Danil (`@danil/fleet`), como el escritorio y la web: una sesión de relay por computadora.
   const machinesFleetRef = useRef<AccountFleet | null>(null);
   const [machinesFleet, setMachinesFleet] = useState<AccountFleet | null>(null);
   const activeOrgId = account.organizations?.state.kind === "ready" ? account.organizations.state.active : null;

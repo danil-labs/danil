@@ -1,13 +1,13 @@
-import { RADIUS, TEXT, type MachineFailureTone, machineFailureView, storageNotice } from "@terminus/design";
+import { RADIUS, TEXT, type MachineFailureTone, machineFailureView, storageNotice } from "@danil/design";
 import * as Crypto from "expo-crypto";
 import { AgentAvatar } from "../../../../../ui/AgentAvatar";
 import { SendButton } from "../../../../../ui/SendButton";
 import { Stack, router, useFocusEffect, useLocalSearchParams } from "expo-router";
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { AppState, FlatList, Image, type NativeScrollEvent, type NativeSyntheticEvent, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
-import { type HistoryRead, HistoryPager, type LoadedHistory, type OlderState, hasOlder, hasRecentGap } from "@terminus/chat";
-import { type ChatEvent, DEFAULT_CHAT_VEIL, type Question, type Turn, savesSessionModel } from "@terminus/protocol";
-import { delegatedOf } from "@terminus/tasks";
+import { type HistoryRead, HistoryPager, type LoadedHistory, type OlderState, hasOlder, hasRecentGap } from "@danil/chat";
+import { type ChatEvent, DEFAULT_CHAT_VEIL, type Question, type Turn, savesSessionModel } from "@danil/protocol";
+import { delegatedOf } from "@danil/tasks";
 import {
   type ChatBackdropView,
   type PendingQuestion,

@@ -1,6 +1,6 @@
 /**
  * Las computadoras del teléfono sobre la flota compartida (`accountFleet` en
- * `src/lib/hosts.ts`, `@terminus/fleet`) con sockets falsos: los eventos de un
+ * `src/lib/hosts.ts`, `@danil/fleet`) con sockets falsos: los eventos de un
  * workspace no vinculado no llegan, una máquina apagada con copia no se
  * pregunta, un mensaje a la VM
  * apagada la enciende y se entrega, y la Mac apagada lo dice con su nombre.
@@ -9,8 +9,8 @@
  */
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import type { Computer, SocketLike } from "@terminus/computers";
-import type { EngineEvent } from "@terminus/protocol";
+import type { Computer, SocketLike } from "@danil/computers";
+import type { EngineEvent } from "@danil/protocol";
 import { loadTask } from "../src/lib/engine.ts";
 import type { Host } from "../src/lib/hosts.ts";
 import { HostError, accountFleet } from "../src/lib/hosts.ts";

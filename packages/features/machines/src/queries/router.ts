@@ -1,5 +1,5 @@
 /**
- * Las máquinas de la cuenta detrás de la ventana (`@terminus/fleet`). En el
+ * Las máquinas de la cuenta detrás de la ventana (`@danil/fleet`). En el
  * escritorio, local primero: lo de esta computadora va siempre nativo y pinta
  * aunque no haya red; las otras solo suman su rebanada. En la web (`self` y
  * `native` en `null`) todo es de otras máquinas: lo guardado de cada una pinta

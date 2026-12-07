@@ -1,6 +1,6 @@
 /**
- * Adaptador puro de presentación de actividad para móvil sobre `@terminus/chat`
- * y `@terminus/design`. Sin React Native ni `expo-localization`: se prueba en Node
+ * Adaptador puro de presentación de actividad para móvil sobre `@danil/chat`
+ * y `@danil/design`. Sin React Native ni `expo-localization`: se prueba en Node
  * y garantiza la misma narración y prioridad de rótulos que la web de escritorio.
  */
 import {
@@ -21,8 +21,8 @@ import {
   stepCounts,
   toolSource,
   withEllipsis,
-} from "@terminus/chat";
-import { WORDS, type WordKey, word } from "@terminus/design";
+} from "@danil/chat";
+import { WORDS, type WordKey, word } from "@danil/design";
 import type { ActivityObservation, Step, StepRow } from "./steps.ts";
 
 export type ActivityLocale = "es" | "en";

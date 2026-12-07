@@ -1,5 +1,5 @@
-import { TEXT } from "@terminus/design";
-import type { TaskTree, TreeFiles } from "@terminus/protocol";
+import { TEXT } from "@danil/design";
+import type { TaskTree, TreeFiles } from "@danil/protocol";
 import { router, useLocalSearchParams } from "expo-router";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { ActivityIndicator, ScrollView, StyleSheet, Text, View } from "react-native";

@@ -1,4 +1,4 @@
-import { TEXT, type MachineFailureTone, machineFailureView } from "@terminus/design";
+import { TEXT, type MachineFailureTone, machineFailureView } from "@danil/design";
 import * as Crypto from "expo-crypto";
 import { useLocalSearchParams } from "expo-router";
 import { useEffect, useState } from "react";

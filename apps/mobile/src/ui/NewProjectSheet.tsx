@@ -11,7 +11,7 @@ import {
   normalizeProjectIconImage,
   projectColorTint,
   type ProjectIconId,
-} from "@terminus/design";
+} from "@danil/design";
 import { useEffect, useMemo, useState } from "react";
 import { Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 import { failureText, type Folder } from "../lib/engine";

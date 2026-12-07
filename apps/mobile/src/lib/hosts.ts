@@ -1,6 +1,6 @@
 /**
  * Una máquina a la que el teléfono le habla: una computadora de la cuenta (por
- * la flota compartida, `@terminus/fleet`, con una sesión de relay cada una) o
+ * la flota compartida, `@danil/fleet`, con una sesión de relay cada una) o
  * un Terminus de la red local (por el bridge de desarrollo). Las dos hablan el
  * mismo idioma, los comandos de `APP_COMMANDS`, y las dos se niegan a mandar
  * otro. Sin React Native: se prueba en Node.
@@ -17,12 +17,12 @@ import {
   serviceFeatures,
   orderComputers,
   wakes,
-} from "@terminus/computers";
+} from "@danil/computers";
 import {
   type Admission,
 } from "../../../../packages/platform-client/src/machines-config.ts";
-import { Fleet, memberKey, relayLink, type FleetEvent, type Slice, type StorageLike, type WakeResult, classOf, isFleetError, isRead } from "@terminus/fleet";
-import { type AppCommand, type AppFeature, COMMAND_NOT_HERE, COMMAND_UNSUPPORTED, CommandSupport, type EngineError, type EngineEvent, type Support, isAppCommand, isScopeRefusal } from "@terminus/protocol";
+import { Fleet, memberKey, relayLink, type FleetEvent, type Slice, type StorageLike, type WakeResult, classOf, isFleetError, isRead } from "@danil/fleet";
+import { type AppCommand, type AppFeature, COMMAND_NOT_HERE, COMMAND_UNSUPPORTED, CommandSupport, type EngineError, type EngineEvent, type Support, isAppCommand, isScopeRefusal } from "@danil/protocol";
 
 export class HostError extends Error {
   code: string;
@@ -214,7 +214,7 @@ function sliceError(slice: Slice, label: string): HostError {
 }
 
 /**
- * Las computadoras de la cuenta sobre una sola flota (`@terminus/fleet`), con
+ * Las computadoras de la cuenta sobre una sola flota (`@danil/fleet`), con
  * las reglas del escritorio y la web: la máquina sale del sobre, toda espera
  * tiene tope, una que no contesta conserva su última rebanada y una apagada con
  * copia no se pregunta. Abrir no enciende nada; solo una acción.

@@ -1,5 +1,5 @@
-import { TEXT } from "@terminus/design";
-import { isPinned } from "@terminus/tasks";
+import { TEXT } from "@danil/design";
+import { isPinned } from "@danil/tasks";
 import { useEffect, useRef, useState } from "react";
 import { Pressable, Text, TextInput, View } from "react-native";
 import { deleteTask, renameTask, setPinned, type Task } from "../lib/engine";

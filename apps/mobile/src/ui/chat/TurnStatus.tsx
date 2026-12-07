@@ -1,4 +1,4 @@
-import { STATUS_LABELS, TEXT } from "@terminus/design";
+import { STATUS_LABELS, TEXT } from "@danil/design";
 import { useEffect, useState } from "react";
 import { Platform, StyleSheet, Text, View } from "react-native";
 import { formatDurationFor, presentMobileActivity, runningLabelFor } from "../../lib/activityLabels";

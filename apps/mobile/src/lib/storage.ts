@@ -1,5 +1,5 @@
-import { type StorageAlert, type StorageNotice, type WordKey, storageNotice, withStorageAlert, word } from "@terminus/design";
-import type { MachineResources, Startup, WorkspaceStorage } from "@terminus/protocol";
+import { type StorageAlert, type StorageNotice, type WordKey, storageNotice, withStorageAlert, word } from "@danil/design";
+import type { MachineResources, Startup, WorkspaceStorage } from "@danil/protocol";
 import type { Host } from "./hosts.ts";
 
 /** Una lectura de disco nunca elige otra máquina ni despierta ésta. */

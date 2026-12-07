@@ -3,7 +3,7 @@
  * web y Desk: la sesión es la cookie HttpOnly del borde y ningún token llega a JS. El estado lo
  * lleva `edgeSession.ts`: solo un 401 es «sin sesión», y salir solo cuenta si el borde lo confirma.
  */
-import { type EdgeDeployment, type OrganizationState, createOrganizationSelection } from "@terminus/computers";
+import { type EdgeDeployment, type OrganizationState, createOrganizationSelection } from "@danil/computers";
 import { useCallback, useEffect, useMemo, useRef, useState, type Context, type ReactNode } from "react";
 import type { Account, AccountSession } from "./account";
 import { edgeMachinesPlane } from "./controlPlane";

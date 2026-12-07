@@ -1,5 +1,5 @@
-import { TEXT } from "@terminus/design";
-import type { AttentionState } from "@terminus/protocol";
+import { TEXT } from "@danil/design";
+import type { AttentionState } from "@danil/protocol";
 import { router } from "expo-router";
 import { Linking, Platform, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";

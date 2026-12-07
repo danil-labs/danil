@@ -1,12 +1,12 @@
-import "@terminus/chat/activity-indicator.css";
+import "@danil/chat/activity-indicator.css";
 import {
   ACTIVITY_MOTIONS,
   THINKING_VERBS,
   createActivityMotionCycle,
   reasoningHeadline as sharedReasoningHeadline,
   type ActivityMotion,
-} from "@terminus/chat";
-import { TEXT } from "@terminus/design";
+} from "@danil/chat";
+import { TEXT } from "@danil/design";
 import { type CSSProperties, useEffect, useId, useMemo, useState } from "react";
 import { type StyleProp, StyleSheet, type TextStyle } from "react-native";
 import { t } from "../../lib/i18n";
@@ -177,7 +177,7 @@ export function ActivityDots({
 
 /**
  * Web `ActivityCaption` using desktop's exact CSS gradient shimmer (`activity-caption-running`)
- * and shared localized thinking verbs (`THINKING_VERBS` from `@terminus/chat`).
+ * and shared localized thinking verbs (`THINKING_VERBS` from `@danil/chat`).
  */
 export function ActivityCaption({
   active,

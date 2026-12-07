@@ -5,7 +5,7 @@
  * el relay (`Host.call`) y el borde lo registra y da el ticket (`ControlPlane.tunnels`).
  * Una instancia por máquina, para que dos mensajes del mismo puerto compartan el túnel.
  */
-import { COMMAND_UNSUPPORTED } from "@terminus/protocol";
+import { COMMAND_UNSUPPORTED } from "@danil/protocol";
 import { createPortTunnels, type PortTunnels } from "../../../../packages/features/machines/src/model/port-tunnels.ts";
 import type { ControlPlane } from "./controlPlane.ts";
 import { HostError, type Host } from "./hosts.ts";

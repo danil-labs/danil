@@ -1,5 +1,5 @@
-import { TEXT } from "@terminus/design";
-import type { Project, ProjectCloneEvent } from "@terminus/protocol";
+import { TEXT } from "@danil/design";
+import type { Project, ProjectCloneEvent } from "@danil/protocol";
 import * as Crypto from "expo-crypto";
 import { useEffect, useRef, useState } from "react";
 import { Pressable, StyleSheet, Text, TextInput, View } from "react-native";

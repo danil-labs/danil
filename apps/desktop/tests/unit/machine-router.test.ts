@@ -1,13 +1,13 @@
 /**
  * El escritorio con la cuenta de Danil, local primero (`features/machines/router.ts`)
- * con la flota de verdad (`@terminus/fleet`), sesiones de relay falsas y un IPC
+ * con la flota de verdad (`@danil/fleet`), sesiones de relay falsas y un IPC
  * nativo simulado: lo de aquí nunca espera a otra máquina, la máquina sale solo
  * del sobre y nadie contestando nunca es una lista vacía.
  */
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { isDeferrable } from "@terminus/computers";
-import { Fleet, type Link, type MachineInfo, classOf } from "@terminus/fleet";
+import { isDeferrable } from "@danil/computers";
+import { Fleet, type Link, type MachineInfo, classOf } from "@danil/fleet";
 import "../helpers/catalog.ts";
 import { withoutAbout } from "../../src/lib/taskMentions.ts";
 import { createRouter, unconfirmedOpen } from "../../../../packages/features/machines/src/queries/router.ts";

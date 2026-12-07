@@ -18,9 +18,9 @@ import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { groupAccounts, groupWorkspaces, listComputers, listWorkspaces, orderComputers, startComputer, windowLabel } from "@terminus/computers";
-import { readTaskGit, canFinishTask, type TaskGitStatus } from "@terminus/tasks";
-import type { AiAccount, ArchivedTasks, EngineEvent, KeepAwakeStatus, LoginEvent } from "@terminus/protocol";
+import { groupAccounts, groupWorkspaces, listComputers, listWorkspaces, orderComputers, startComputer, windowLabel } from "@danil/computers";
+import { readTaskGit, canFinishTask, type TaskGitStatus } from "@danil/tasks";
+import type { AiAccount, ArchivedTasks, EngineEvent, KeepAwakeStatus, LoginEvent } from "@danil/protocol";
 import {
   type Notice,
   accountsOf,

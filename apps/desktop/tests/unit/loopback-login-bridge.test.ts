@@ -12,7 +12,7 @@
  */
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { Fleet, PASSIVE, type Link, type MachineInfo } from "@terminus/fleet";
+import { Fleet, PASSIVE, type Link, type MachineInfo } from "@danil/fleet";
 import "../helpers/catalog.ts";
 import { createLoopbackLoginBridge, type LoopbackLoginEvent, type LoopbackLoginPending } from "../../../../packages/engine-client/src/loopbackLogin.ts";
 import { OF_THIS_WINDOW } from "../../../../packages/features/machines/src/model/router-commands.ts";

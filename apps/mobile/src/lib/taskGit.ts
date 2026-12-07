@@ -8,7 +8,7 @@
  * pudo releer (la máquina no contesta, o está apagada) se conserva con
  * `stale`: la tarjeta lo enseña en gris, sin afirmar ni el rojo del CI.
  */
-import { resolveTaskGit, retainGitObservation, UNKNOWN_TASK_GIT, type TaskGitStatus, type TaskGitSession } from "@terminus/tasks";
+import { resolveTaskGit, retainGitObservation, UNKNOWN_TASK_GIT, type TaskGitStatus, type TaskGitSession } from "@danil/tasks";
 
 export type GitAsk = { host: string; workspace: string; project: string; priority: string[] };
 

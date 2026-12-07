@@ -1,9 +1,9 @@
-# @terminus/carry (solo reexporta)
+# @danil/carry (solo reexporta)
 
 Llevar trabajo entre máquinas se fundió en `packages/features/machines` (tarea 3.6c del plan
 front-move): `src/model/carryTypes.ts`, `src/model/carryPlan.ts` y `src/queries/carryRun.ts`.
 Lo que queda aquí existe solo porque `apps/mobile` está fuera del pnpm workspace y enlaza
-`@terminus/carry` con `file:../../packages/carry`:
+`@danil/carry` con `file:../../packages/carry`:
 
 - `src/index.ts` reexporta esos tres archivos.
 

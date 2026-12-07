@@ -1,4 +1,4 @@
-import { readAccountAsset } from "@terminus/computers";
+import { readAccountAsset } from "@danil/computers";
 import { useEffect, useState } from "react";
 import { useAccount } from "./account";
 import { COMPUTERS } from "./computersEndpoint";
