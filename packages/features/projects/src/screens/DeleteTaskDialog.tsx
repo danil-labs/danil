@@ -13,7 +13,7 @@ import {
   type Integration,
   integrationChecks,
   memberKey as key,
-  previewTaskLifecycle,
+  previewDeletion,
   applyTaskLifecycle,
 } from "../queries";
 
@@ -32,6 +32,8 @@ export default function DeleteTaskDialog(props: {
   const [busy, setBusy] = createSignal(false);
   const [error, setError] = createSignal("");
   const [invalid, setInvalid] = createSignal(false);
+  // The known features lack task_lifecycle_v1, or the engine said it does not know the command.
+  const [unsupported, setUnsupported] = createSignal(props.target.support === "no");
   // The dialog only opens when the family has losses, the inspection failed or the engine refused.
   const [shown, setShown] = createSignal(false);
   const members = () => preview()?.members ?? [];
@@ -60,10 +62,10 @@ export default function DeleteTaskDialog(props: {
     setReviewed(new Set<string>());
     setInvalid(false);
     setError(message);
-    if (!props.target.supported) { setError(t("projects.sessions.delete_unsupported")); setShown(true); return; }
     setBusy(true);
     try {
-      const seen = await previewTaskLifecycle(args(), props.target.options);
+      const seen = await previewDeletion(props.target, args());
+      if (seen === "unsupported") { setUnsupported(true); setError(t("projects.sessions.delete_unsupported")); setShown(true); return; }
       setIntegration(await integrationChecks(seen.members, props.target.options));
       setPreview(seen);
     } catch (failure) { setError([message, failureText(failure)].filter(Boolean).join("\n")); setShown(true); }
@@ -131,7 +133,7 @@ export default function DeleteTaskDialog(props: {
       <Show when={error()}><p role="alert" class="m-0 whitespace-pre-wrap break-all text-ui text-error-strong">{error()}</p></Show>
       <div class="flex flex-wrap justify-end gap-2">
         <Button variant="outline" size="sm" disabled={busy()} onClick={props.onClose}>{t("projects.sessions.keep")}</Button>
-        <Button variant="secondary" size="sm" disabled={busy() || !props.target.supported} onClick={() => void inspect()}>{t("projects.sessions.delete_inspect_again")}</Button>
+        <Button variant="secondary" size="sm" disabled={busy() || unsupported()} onClick={() => void inspect()}>{t("projects.sessions.delete_inspect_again")}</Button>
         <Button variant="danger" size="sm" disabled={!ready()} onClick={() => void apply()}>{t("projects.sessions.delete")}</Button>
       </div>
     </DialogContent>

@@ -10,7 +10,7 @@ import { chipModel, defaultSurfaceModel, menuSurfaces, type Surface, surfaceHas,
 import { WORK_STATUS_LABELS } from "../../src/index.ts";
 import { canFinishTask, resolveTaskGit, UNKNOWN_TASK_GIT, WORK_STATES, workStateOf, type TaskGit, type WorkState } from "../../src/lib/tasks/index.ts";
 import { cardPull } from "../../src/lib/tasks/index.ts";
-import { buildTaskTree, REMOTE_CHILD_FEATURE, remoteLauncherOf, taskDescendants, withRemoteLaunchers, type RemoteScope } from "../../src/lib/tasks/index.ts";
+import { buildTaskTree, remoteLauncherOf, taskDescendants, withRemoteLaunchers, type RemoteScope } from "../../src/lib/tasks/index.ts";
 import { taskCard } from "../../src/lib/tasks/index.ts";
 import { readTaskGit, retainGitObservation, type TaskGitStatus } from "../../src/lib/tasks/index.ts";
 
@@ -545,36 +545,42 @@ test("una subtarea hereda el Git de su dueña conservando la carpeta compartida"
 // Merged from remote.test.ts
 {
 // El panel del escritorio: la Mac es la ventana (ids sueltos); la VM lleva prefijo.
-const panel = (features: Record<string, string[]>): RemoteScope => ({
-  announces: (machine) => (features[machine ?? "mac"] ?? []).includes(REMOTE_CHILD_FEATURE),
-  idOf: (machine, task) => (machine === "mac" ? task : `${machine}~${task}`),
-});
-const on = panel({ mac: [REMOTE_CHILD_FEATURE], vm: [REMOTE_CHILD_FEATURE] });
-const off = panel({ mac: [REMOTE_CHILD_FEATURE], vm: [] });
+const panel: RemoteScope = { idOf: (machine, task) => (machine === "mac" ? task : `${machine}~${task}`) };
 
 const coordinador = { id: "coord", created_at: 3 };
 const hija = { id: "vm~hija", created_at: 2, machine: "vm", remote_parent: { machine: "mac", workspace: "w", task: "coord", request_id: "r1" } };
 const nieta = { id: "vm~nieta", created_at: 1, machine: "vm", launched_by: "vm~hija", launcher_available: true };
+// Una hija cuyo coordinador vivía en una VM que ya no está en la cuenta.
+const huerfana = { id: "zsxns1za", created_at: 4, remote_parent: { machine: "cmp_jru6tc3t2gypu24dq4xikpac4x", workspace: "w", task: "sxj0jkv9", request_id: "r2" } };
 
 test("la hija remota se identifica por máquina y tarea del coordinador", () => {
-  assert.equal(remoteLauncherOf(hija, on), "coord");
-  assert.equal(remoteLauncherOf({ ...hija, machine: null, remote_parent: { machine: "vm", task: "t" } }, on), "vm~t");
-  assert.equal(remoteLauncherOf({ ...hija, remote_parent: { machine: "", task: "t" } }, on), null, "sin máquina no se entiende");
-  assert.equal(remoteLauncherOf({ ...hija, remote_parent: "coord" }, on), null);
+  assert.equal(remoteLauncherOf(hija, panel), "coord");
+  assert.equal(remoteLauncherOf({ ...hija, remote_parent: { machine: "vm", task: "t" } }, panel), "vm~t");
+  assert.equal(remoteLauncherOf({ ...hija, remote_parent: { machine: "", task: "t" } }, panel), null, "sin máquina no se entiende");
+  assert.equal(remoteLauncherOf({ ...hija, remote_parent: "coord" }, panel), null);
 });
 
-test("el riel no la enseña aunque el coordinador esté en otra carpeta; sale al buscar o fijada", () => {
-  const byProject = { a: [coordinador], b: withRemoteLaunchers([hija], on) };
-  assert.deepEqual(flattenTasks(byProject).map((t) => t.row.id), ["coord"]);
-  assert.deepEqual(flattenTasks(byProject, true).map((t) => t.row.id), ["coord", "vm~hija"]);
-  const fijada = { a: [coordinador], b: withRemoteLaunchers([{ ...hija, pinned: true }], on) };
+test("un motor viejo (sin `remote_parent`) sale igual: la misma referencia", () => {
+  const rows = [coordinador, { id: "vm~x", created_at: 1, machine: "vm" }];
+  const out = withRemoteLaunchers(rows, panel);
+  assert.deepEqual(out, rows);
+  assert.ok(out.every((row, i) => row === rows[i]));
+});
+
+test("con su coordinador en la lista cuelga de él: no sale suelta, sí al buscar o fijada", () => {
+  const byProject = { a: [coordinador], b: [hija] };
+  const conocidas = new Set(Object.values(byProject).flat().map((r) => r.id));
+  const porCarpeta = { a: withRemoteLaunchers(byProject.a, panel, conocidas), b: withRemoteLaunchers(byProject.b, panel, conocidas) };
+  assert.equal(porCarpeta.b[0].remote_launcher, "coord", "el coordinador de otra carpeta cuenta");
+  assert.equal(porCarpeta.b[0].remote_orphan, undefined);
+  assert.deepEqual(flattenTasks(porCarpeta).map((t) => t.row.id), ["coord"]);
+  assert.deepEqual(flattenTasks(porCarpeta, true).map((t) => t.row.id), ["coord", "vm~hija"]);
+  const fijada = { a: [coordinador], b: withRemoteLaunchers([{ ...hija, pinned: true }], panel, conocidas) };
   assert.deepEqual(flattenTasks(fijada).map((t) => t.row.id), ["coord", "vm~hija"]);
-  const sinCoordinador = { b: withRemoteLaunchers([hija], on) };
-  assert.deepEqual(flattenTasks(sinCoordinador).map((t) => t.row.id), [], "sin coordinador a la vista tampoco sube");
 });
 
 test("en la vista de subtareas cuelga del coordinador, con sus propias delegadas debajo", () => {
-  const rows = withRemoteLaunchers([coordinador, hija, nieta], on);
+  const rows = withRemoteLaunchers([coordinador, hija, nieta], panel);
   const tree = buildTaskTree(rows);
   assert.deepEqual(tree.map((b) => b.tarea.id), ["coord"]);
   assert.deepEqual(tree[0].hijas.map((b) => b.tarea.id), ["vm~hija"]);
@@ -583,11 +589,32 @@ test("en la vista de subtareas cuelga del coordinador, con sus propias delegadas
   assert.deepEqual(delegatedOf(rows, "coord").map((r) => r.id), ["vm~hija"]);
 });
 
+test("una hija remota huérfana sale en la lista principal y lleva la marca", () => {
+  const rows = withRemoteLaunchers([coordinador, huerfana], panel);
+  const fila = rows.find((r) => r.id === huerfana.id)!;
+  assert.equal(fila.remote_orphan, true);
+  assert.equal(fila.remote_launcher, undefined, "no cuelga de nadie");
+  assert.deepEqual(flattenTasks({ p: rows }).map((t) => t.row.id), ["zsxns1za", "coord"]);
+  assert.deepEqual(buildTaskTree(rows).map((b) => [b.tarea.id, b.hijas.length]), [["coord", 0], ["zsxns1za", 0]]);
+  assert.deepEqual(delegatedOf(rows, "cmp_jru6tc3t2gypu24dq4xikpac4x~sxj0jkv9"), []);
+  // Sin coordinador a la vista tampoco se esconde, aunque su máquina sea de la cuenta.
+  assert.deepEqual(flattenTasks({ b: withRemoteLaunchers([hija], panel) }).map((t) => t.row.id), ["vm~hija"]);
+});
+
+test("cuando el coordinador aparece, la huérfana vuelve a colgar de él", () => {
+  const [antes] = withRemoteLaunchers([hija], panel);
+  assert.equal(antes.remote_orphan, true);
+  const despues = withRemoteLaunchers([coordinador, antes], panel);
+  assert.equal(despues[1].remote_launcher, "coord");
+  assert.equal("remote_orphan" in despues[1], false);
+  assert.deepEqual(flattenTasks({ p: despues }).map((t) => t.row.id), ["coord"]);
+});
+
 test("la web (sin ventana) y el teléfono (`host/id`) resuelven igual con su propio id", () => {
-  const web: RemoteScope = { announces: () => true, idOf: (m, t) => `${m}~${t}` };
+  const web: RemoteScope = { idOf: (m, t) => `${m}~${t}` };
   const rows = withRemoteLaunchers([{ ...coordinador, id: "mac~coord", machine: "mac" }, hija], web);
   assert.deepEqual(flattenTasks({ p: rows }).map((t) => t.row.id), ["mac~coord"]);
-  const phone: RemoteScope = { announces: () => true, idOf: (m, t) => `${m}/${t}` };
+  const phone: RemoteScope = { idOf: (m, t) => `${m}/${t}` };
   assert.equal(remoteLauncherOf(hija, phone), "mac/coord");
 });
 }

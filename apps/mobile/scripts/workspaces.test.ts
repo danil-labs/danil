@@ -57,17 +57,20 @@ test("la lista del teléfono esconde las delegadas bajo su lanzador, como el esc
   assert.deepEqual(delegatedOf(merged.delegated, "lanzador").map((t) => t.id), ["delegada"]);
 });
 
-test("una hija remota cuelga de su coordinador en otra máquina solo si su máquina anuncia `remote_child_v1`", () => {
+test("una hija remota cuelga de su coordinador en otra máquina, sepa o no el teléfono qué anuncia", () => {
   const row = (id: string, created_at: number, extra: object = {}) => ({ id, title: id, provider: "codex", model: null, created_at, updated_at: 0, esperando: false, agent: null, ...extra });
   const mac = tasksOf({ p1: [row("coord", 3)] }, "cmp_mac", "w1");
-  const vm = tasksOf({ p1: [row("hija", 2, { remote_parent: { machine: "cmp_mac", workspace: "w1", task: "coord", request_id: "r" } })] }, "cmp_vm", "w1");
-  const part = (host: string, p: typeof mac, features: string[]) => ({ host, folders: [], ...p, agents: [], live: [], providers: [], cachedAt: null, features });
-  const on = mergeSnapshots([part("cmp_mac", mac, []), part("cmp_vm", vm, ["remote_child_v1"])], () => null);
-  assert.deepEqual(on.tasks.map((t) => t.id), ["coord"]);
-  assert.deepEqual(on.delegated.map((t) => [t.id, t.remote_launcher]), [["hija", "cmp_mac/coord"]]);
-  const off = mergeSnapshots([part("cmp_mac", mac, []), part("cmp_vm", vm, [])], () => null);
-  assert.deepEqual(off.tasks.map((t) => t.id), ["coord", "hija"], "sin la función, suelta como siempre");
-  assert.deepEqual(off.delegated, []);
+  const vm = tasksOf({ p1: [row("hija", 2, { remote_parent: { machine: "cmp_mac", workspace: "w1", task: "coord", request_id: "r" } }), row("huerfana", 1, { remote_parent: { machine: "cmp_gone", workspace: "w1", task: "x", request_id: "r2" } })] }, "cmp_vm", "w1");
+  const part = (host: string, p: typeof mac, features?: string[]) => ({ host, folders: [], ...p, agents: [], live: [], providers: [], cachedAt: null, ...(features ? { features } : {}) });
+  const view = (features?: string[]) => {
+    const merged = mergeSnapshots([part("cmp_mac", mac, features), part("cmp_vm", vm, features)], () => null);
+    return { tasks: merged.tasks.map((t) => [t.id, t.remote_orphan === true]), delegated: merged.delegated.map((t) => [t.id, t.remote_launcher]) };
+  };
+  const full = view(["remote_child_v1"]);
+  assert.deepEqual(full.tasks, [["coord", false], ["huerfana", true]], "la huérfana sale suelta y marcada");
+  assert.deepEqual(full.delegated, [["hija", "cmp_mac/coord"]]);
+  assert.deepEqual(view([]), full, "con la lista vacía, igual");
+  assert.deepEqual(view(undefined), full, "sin lista, igual");
 });
 
 test("foldersForNewTask prioriza las carpetas de la máquina activa e incluye git remotas sin duplicados", () => {
