@@ -3,6 +3,14 @@ import { createResource } from "../model/resource.ts";
 import { conservar } from "../../../../session/src/sessionRefresh.ts";
 import type { Project } from "../../../../ui/src/lib/model.ts";
 import { callEngine } from "../../../../engine-client/src/client.ts";
+import {
+  ENGINE_STALE_MS,
+  engineQueryKeys,
+  fetchEngineQuery,
+  getEngineQueryClient,
+  invalidateEngineDomain,
+  type QueryClient,
+} from "../../../../engine-client/src/queries.ts";
 
 export { callEngine as invoke };
 
@@ -19,18 +27,29 @@ const route = (scope: ProjectsScope) => ({ headers: {
 } });
 
 /** Project rows have one writer; selection and task workflow remain with their own owners. */
-export function createProjectsStore(deps: { scope: () => ProjectsScope; invoke: Invoke; timeoutMs?: number }) {
+export function createProjectsStore(deps: { scope: () => ProjectsScope; invoke: Invoke; timeoutMs?: number; queries?: QueryClient }) {
   const rpc = deps.invoke;
+  const queries = deps.queries ?? getEngineQueryClient();
   let disposed = false;
   let generation = 0;
+  let forceFresh = false;
   const [readyScope, setReadyScope] = createSignal<ReadyScope | null>(null);
   const currentScope = () => untrack(deps.scope);
+  const readProjects = (scope: ProjectsScope, fresh: boolean) =>
+    fetchEngineQuery(queries, {
+      queryKey: engineQueryKeys.projects(scope.machine, scope.workspace),
+      queryFn: () => rpc<Project[]>("list_projects", {}, route(scope)),
+      staleTime: ENGINE_STALE_MS.projects,
+      fresh,
+    });
   const resource = createResource<string, Project[]>({
     read: (key, signal) => {
       signal.throwIfAborted();
       const scope = currentScope();
       if (scopeKey(scope) !== key) return Promise.reject(new DOMException("Project scope changed", "AbortError"));
-      return rpc<Project[]>("list_projects", {}, route(scope));
+      const fresh = forceFresh;
+      forceFresh = false;
+      return readProjects(scope, fresh);
     },
     timeoutMs: deps.timeoutMs ?? PROJECTS_READ_TIMEOUT,
     reconcile: (previous, incoming) => conservar(previous, incoming, row => row.id),
@@ -54,7 +73,12 @@ export function createProjectsStore(deps: { scope: () => ProjectsScope; invoke: 
     }, () => { /* The resource and caller retain the read error; it never confirms this scope. */ });
     return reading;
   };
-  const invalidate = () => { resource.invalidate(); for (const reader of routed.values()) reader.invalidate(); };
+  const invalidate = () => {
+    forceFresh = true;
+    invalidateEngineDomain(queries, "projects", { workspaceId: currentScope().workspace });
+    resource.invalidate();
+    for (const reader of routed.values()) reader.invalidate();
+  };
   const changed = () => { invalidate(); return refresh(); };
   async function mutate(write: (scope: ProjectsScope) => Promise<unknown>, reread = true) {
     if (disposed) throw new DOMException("Projects store disposed", "AbortError");
@@ -95,7 +119,7 @@ export function createProjectsStore(deps: { scope: () => ProjectsScope; invoke: 
         reader = createResource<string, Project[]>({ read: (_key, signal) => {
           signal.throwIfAborted();
           if (currentScope().workspace !== scope.workspace) return Promise.reject(new DOMException("Project scope changed", "AbortError"));
-          return rpc<Project[]>("list_projects", {}, route(scope));
+          return readProjects(scope, false);
         }, timeoutMs: deps.timeoutMs ?? PROJECTS_READ_TIMEOUT, reconcile: (previous, incoming) => conservar(previous, incoming, row => row.id) });
         routed.set(key, reader);
       }
@@ -106,6 +130,13 @@ export function createProjectsStore(deps: { scope: () => ProjectsScope; invoke: 
     detach: (id: string, source: string) => mutate(scope => rpc("detach_source", { project: id, source }, route(scope))),
     workTree: (id: string, dir: string | null) => mutate(scope => rpc("set_project_work_tree", { id, dir }, route(scope))),
     remove: (id: string) => mutate(scope => rpc("delete_project", { id }, route(scope)), false),
-    dispose() { disposed = true; setReadyScope(null); resource.dispose(); for (const reader of routed.values()) reader.dispose(); routed.clear(); },
+    dispose() {
+      disposed = true;
+      setReadyScope(null);
+      invalidateEngineDomain(queries, "projects");
+      resource.dispose();
+      for (const reader of routed.values()) reader.dispose();
+      routed.clear();
+    },
   };
 }

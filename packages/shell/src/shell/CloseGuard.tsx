@@ -1,5 +1,12 @@
 import { invokeNative } from "../../../host/src/native.ts";
 import { For, Show, createSignal, onCleanup, onMount } from "solid-js";
+import {
+  ENGINE_STALE_MS,
+  engineQueryKeys,
+  fetchEngineQuery,
+  invalidateEngineDomain,
+} from "../../../engine-client/src/queries.ts";
+import { queryClient } from "../app/query-client.ts";
 import { listen } from "../../../host/src/serviceEvents.ts";
 import { capabilities } from "../../../host/src/platform";
 import { t } from "../../../ui/src/lib/i18n";
@@ -37,11 +44,19 @@ export default function CloseGuard(props: { title: (session: string) => string |
     };
   }
 
+  const readLiveTurns = (fresh = false) =>
+    fetchEngineQuery(queryClient, {
+      queryKey: engineQueryKeys.liveTurns(null),
+      queryFn: () => invokeNative<LiveTurn[]>("list_live_turns"),
+      staleTime: ENGINE_STALE_MS.liveTurns,
+      fresh,
+    });
+
   async function tick() {
     if (refreshing || disposed) return;
     refreshing = true;
     try {
-      const turns = await titled(await invokeNative<LiveTurn[]>("list_live_turns"));
+      const turns = await titled(await readLiveTurns());
       if (!disposed) await invokeNative("tray_update", payload(turns));
     } catch {
       if (!disposed) await invokeNative("tray_update", payload(null)).catch(() => {});
@@ -71,7 +86,7 @@ export default function CloseGuard(props: { title: (session: string) => string |
     setFailure(null);
     setRows([]);
     try {
-      const turns = await invokeNative<LiveTurn[]>("list_live_turns");
+      const turns = await readLiveTurns(true);
       if (turns.length === 0) {
         await invokeNative("quit_completely");
         exiting = true;
@@ -93,9 +108,10 @@ export default function CloseGuard(props: { title: (session: string) => string |
     setStopping(true);
     setFailure(null);
     try {
-      const turns = await invokeNative<LiveTurn[]>("list_live_turns");
+      const turns = await readLiveTurns(true);
       quietFinished();
       const results = await stopTurns(turns, invokeNative);
+      invalidateEngineDomain(queryClient, "liveTurns", { machineId: null });
       const rejected = results.find((result) => result.status === "rejected");
       if (rejected?.status === "rejected") throw rejected.reason;
       if (quit) {

@@ -26,3 +26,17 @@ export type {
   LoopbackLoginOrigin,
   LoopbackLoginPending,
 } from "./loopbackLogin.ts";
+export {
+  DEFAULT_ENGINE_MACHINE,
+  ENGINE_QUERY_ROOT,
+  ENGINE_STALE_MS,
+  type EngineDomain,
+  type FetchEngineQueryOptions,
+  type InvalidateEngineScope,
+  clearEngineQueries,
+  engineQueryKeys,
+  fetchEngineQuery,
+  getEngineQueryClient,
+  invalidateEngineDomain,
+  setEngineQueryClient,
+} from "./queries.ts";
