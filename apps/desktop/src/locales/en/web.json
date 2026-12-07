@@ -109,6 +109,8 @@
   "web.machines.storage_busy": "{name}’s disk is finishing preparation. Try again in a few seconds.",
   "web.machines.org_mismatch": "This task belongs to another organization. Switch organizations to open it.",
   "web.machines.queue_full": "Too many messages are waiting for {name} to start. Wait for it to finish starting.",
+  "web.machines.payload_too_large": "This message is too large to send while {name} is starting.",
+  "web.machines.runs_on_denied": "This workspace is not allowed to run on {name}.",
   "web.machines.lost_calm": "Connection to {name} was interrupted. Try again in a moment.",
   "web.machines.wake_action": "Start {name}",
   "web.machines.starting": "Starting {name}…",

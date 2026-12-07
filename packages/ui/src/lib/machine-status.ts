@@ -53,7 +53,7 @@ export type MachineFailureContext = {
 };
 
 const KNOWN_ERROR_PATTERN =
-  /\b(unknown_machine|inactive_organization|machine_stopped|machine_starting|machine_suspended|machine_unreachable|machine_off|machine_asleep|machine_outdated|machine_lost|machine_timeout|insufficient_capacity|entitlement_revoked|plan_blocked|no_capacity|suspended|storage_busy|membership_unavailable|not_remotely_startable|start_failed|start_timeout|version_mismatch|license_required|operation_in_progress|queue_full|machine_not_found|machine_start_unavailable)\b/;
+  /\b(unknown_machine|inactive_organization|machine_stopped|machine_starting|machine_suspended|machine_unreachable|machine_off|machine_asleep|machine_outdated|machine_lost|machine_timeout|insufficient_capacity|entitlement_revoked|plan_blocked|no_capacity|suspended|storage_busy|membership_unavailable|not_remotely_startable|start_failed|start_timeout|version_mismatch|license_required|operation_in_progress|queue_full|payload_too_large|runs_on_denied|machine_not_found|machine_start_unavailable)\b/;
 
 /** Extrae un código conocido de error de máquina desde FleetError, HostError, objeto plano o Error.message. */
 export function extractMachineErrorCode(error: unknown): { code: string; detail: string | null } | null {
@@ -128,6 +128,12 @@ export function classifyMachineFailure(error: unknown, ctx: MachineFailureContex
   }
   if (code === "queue_full") {
     return { kind: "queue_full", tone: "warning", messageKey: "web.machines.queue_full", params: { name } };
+  }
+  if (code === "payload_too_large") {
+    return { kind: "queue_full", tone: "warning", messageKey: "web.machines.payload_too_large", params: { name } };
+  }
+  if (code === "runs_on_denied") {
+    return { kind: "org_mismatch", tone: "warning", messageKey: "web.machines.runs_on_denied", params: { name }, action: "switch_org" };
   }
   if (code === "start_timeout" || (code === "machine_timeout" && detail === "start")) {
     return { kind: "start_timeout", tone: "error", messageKey: "web.machines.start_timeout", params: { name }, action: "retry" };

@@ -19,6 +19,7 @@ import { isDeferrable, systemOf } from "../../../../platform-client/src/machine.
 import { callWorkspace } from "../model/links.ts";
 import { AttentionBook, classOf, type Envelope, FleetError, type MachineInfo, registryRow, type Slice, unwrap, wrap } from "../model/fleet/index.ts";
 import { clavesConocidas, t } from "../../../../ui/src/lib/i18n.ts";
+import { classifyMachineFailure } from "../../../../ui/src/lib/machine-status.ts";
 import { STORAGE_NOTICE_KEYS, isDiskFull } from "../../../../ui/src/lib/disk-space.ts";
 import { setMachineRoute as engineSetMachineRoute } from "../../../../engine-client/src/client.ts";
 
@@ -329,20 +330,20 @@ function createRouterCore(config: RouterConfig) {
         return { what: t("web.machines.off_action", { name }), detail: "machine_off" };
       case "no_capacity":
       case "insufficient_capacity":
-        return { what: t("web.machines.no_capacity", { name }), detail: "no_capacity" };
       case "plan_blocked":
       case "entitlement_revoked":
       case "suspended":
       case "machine_suspended":
-        return { what: t("web.machines.plan_blocked", { name }), detail: "plan_blocked" };
       case "storage_busy":
-        return { what: t("web.machines.storage_busy", { name }), detail: "storage_busy" };
       case "start_timeout":
-        return { what: t("web.machines.start_timeout", { name }), detail: "start_timeout" };
       case "queue_full":
-        return { what: t("web.machines.queue_full", { name }), detail: "queue_full" };
-      case "version_mismatch":
-        return { what: t("web.machines.outdated_action", { name }), detail: "version_mismatch" };
+      case "payload_too_large":
+      case "runs_on_denied":
+      case "version_mismatch": {
+        const view = classifyMachineFailure(error, { machineName: name, wakes: error.canWake });
+        if (view) return { what: t(view.messageKey, view.params ?? { name }), detail: error.code };
+        return { what: t("web.machines.lost", { name }), detail: error.code };
+      }
       case "machine_timeout":
         return { what: t("web.machines.timeout", { name }), detail: "machine_timeout" };
       case "machine_lost":

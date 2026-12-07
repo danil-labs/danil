@@ -22,6 +22,8 @@ const RAW_CODES = [
   "version_mismatch",
   "license_required",
   "queue_full",
+  "payload_too_large",
+  "runs_on_denied",
 ];
 
 test("machineFailureView traduce todos los códigos de máquina a frases humanas en es/en sin filtrar códigos crudos", () => {
