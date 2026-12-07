@@ -227,6 +227,7 @@ const steps = [
     ["--conditions=browser", "--test", "--experimental-strip-types", join(root, "tests/unit/paste.test.ts")],
     root,
   ],
+  ["Jumping to the end on mount reads no layout in the mounting tick", process.execPath, ["--conditions=browser", "--test", "--experimental-strip-types", join(root, "tests/unit/paste-no-forced-layout.test.ts")], root],
   [
     "Quick replies read the same in the window and in what leaves the chat",
     process.execPath,

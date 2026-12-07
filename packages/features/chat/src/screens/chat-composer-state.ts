@@ -1,4 +1,4 @@
-import { enfocar } from "../../../../ui/src/lib/focus";
+import { focusAfterPaint } from "../../../../ui/src/lib/focus";
 import { t } from "../../../../ui/src/lib/i18n";
 import { activeTrigger } from "../../../../ui/src/lib/mentions";
 import { opcionesDeModelos } from "../../../../ui/src/lib/models";
@@ -155,7 +155,8 @@ export function createChatComposerState(props: ChatProps, deps: ChatComposerStat
     ajustarAlto();
     if (!deps.reclamaElFoco) return;
     deps.reclamaElFoco = false;
-    enfocar(el);
+    // Tras el pintado, como el efecto de `vacia`: enfocar al montar fuerza layout.
+    onCleanup(focusAfterPaint(() => el));
   };
 
   const commandNames = createMemo(
