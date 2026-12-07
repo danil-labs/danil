@@ -287,3 +287,71 @@ test("an account refresh after list_surfaces resolves is not blocked by a slow l
   await Promise.all([first, second]);
   f.dispose();
 });
+
+test("installEffects defers reading composerMachine until effects flush (App.tsx TDZ)", async () => {
+  const f = createRoot((dispose) => {
+    const [workspace] = createSignal<string | null>("A");
+    const [machine, setMachine] = createSignal<string | null>("m1");
+    const [machineOn] = createSignal<boolean | undefined>(true);
+    const [connected] = createSignal(true);
+    const [session] = createSignal<string | null>(null);
+    const [workspaceMode] = createSignal<string | null>(null);
+    let initialized = false;
+    const calls: { command: string; headers?: Record<string, string> }[] = [];
+    const store = createComposerStore({
+      invoke: async <T>(command: string, args?: Record<string, unknown>, routed?: { headers: Record<string, string> }) => {
+        calls.push({ command, headers: routed?.headers });
+        if (command === "list_surfaces") {
+          const id = routed?.headers?.["x-terminus-machine"] === "m2" ? "codex" : "claude";
+          return [makeSurface(id)] as T;
+        }
+        if (command === "list_models") return catalog(String(args?.provider), "first") as T;
+        if (command === "list_providers") return [makeProvider("codex")] as T;
+        if (command === "list_permission_modes") return permissionModes as T;
+        return (command === "list_slash_menu" ? { commands: [], skills: [] } : []) as T;
+      },
+      withLastAnswer: async (_machine, _key, read) => read(),
+      scope: {
+        workspace,
+        machine: () => {
+          if (!initialized) {
+            throw new ReferenceError("can't access lexical declaration 'composerMachine' before initialization");
+          }
+          return machine();
+        },
+        machineOn,
+        connected,
+        session,
+      },
+      workspaceMode,
+      draftConfiguration: () => undefined,
+      modoInicial,
+      recordarModo: () => {},
+    });
+    store.installEffects();
+    initialized = true;
+    return {
+      store,
+      calls,
+      setMachine,
+      dispose: () => {
+        store.dispose();
+        dispose();
+      },
+    };
+  });
+
+  await tick();
+  const surfaceCallsBefore = f.calls.filter((c) => c.command === "list_surfaces").length;
+  assert.equal(surfaceCallsBefore, 0, "deferred scope seeding must not eagerly trigger a scope switch RPC");
+
+  f.setMachine("m2");
+  await tick();
+  const m2SurfaceCalls = f.calls.filter(
+    (c) => c.command === "list_surfaces" && c.headers?.["x-terminus-machine"] === "m2",
+  );
+  assert.equal(m2SurfaceCalls.length, 1);
+  assert.deepEqual(f.store.superficies()?.map((s) => s.id), ["codex"]);
+
+  f.dispose();
+});
