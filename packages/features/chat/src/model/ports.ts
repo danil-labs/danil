@@ -68,8 +68,8 @@ export type WorkspaceContextPort = {
   activate: (token: WorkspaceTransition) => boolean;
   beginMaterial: () => MaterialToken;
   beginTransition: (startup: WorkspaceStartup) => WorkspaceTransition;
-  /** `switch` (another workspace), `refresh` (same one, new list or migration) or `none`. */
-  classify: (startup: WorkspaceStartup) => "switch" | "refresh" | "none";
+  /** `switch` (another workspace), `refresh` (same one, new list, migration or, on Desk, its context arriving) or `none`. */
+  classify: (startup: WorkspaceStartup, options?: { contextArrives?: boolean }) => "switch" | "refresh" | "none";
   /** A token for `activate` for the same workspace: it invalidates nothing. */
   reapply: (startup: WorkspaceStartup) => WorkspaceTransition;
   confirmContext: (token: MaterialToken, candidate: string | null, listed: { id: string; root: boolean; missing: boolean }[]) => void;
