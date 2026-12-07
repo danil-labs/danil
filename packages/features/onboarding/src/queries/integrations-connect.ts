@@ -17,7 +17,6 @@ import {
   getInstallSize,
   getZoteroBibLinks,
   getZoteroStatus,
-  installGh,
   installGoogleDrive,
   installGoogleDriveDesktop,
   installZotero,
@@ -44,10 +43,11 @@ import {
   falloDeInstalacion,
 } from "../model/tool-cards";
 import type { EstadoDeIntegraciones } from "./integrations-state";
+import { createGithubConnector, readGithubAccount } from "./integrations-github";
 
 /** Cargar, escuchar al motor, conectar y cancelar: lo que comparte los intentos y vigías de cada tarjeta. */
 export function createConexiones(props: IntegracionesProps, estado: EstadoDeIntegraciones) {
-  const { integraciones, setProveedores, setConocidos, setAgentesMcp, estados, setEstados, setErrores, borradores, setBorradores, setMotivos, setFalloDeCarga, drive, setDrive, escritorio, setEscritorio, setZotero, setBibs, oficial, scope, agenteDeSesion, proveedor, conocido, descargaDeDrive, viva, unidad, guardado, abrirFormulario, usarUnidad, segunZotero } = estado;
+  const { integraciones, setProveedores, setGithub, setConocidos, setAgentesMcp, estados, setEstados, setErrores, borradores, setBorradores, setMotivos, setFalloDeCarga, drive, setDrive, escritorio, setEscritorio, setZotero, setBibs, oficial, scope, agenteDeSesion, proveedor, conocido, descargaDeDrive, viva, unidad, guardado, abrirFormulario, usarUnidad, segunZotero } = estado;
   let intentoDeZotero = 0;
   let finDeZotero: ((a: InstalacionDeDrive) => void) | null = null;
   let vigiaDeZotero: ReturnType<typeof setTimeout> | undefined;
@@ -59,11 +59,15 @@ export function createConexiones(props: IntegracionesProps, estado: EstadoDeInte
   let esperandoMcp: string | null = null;
   let incluidas = false;
   let cerrada = false;
+  const githubConexion = createGithubConnector(estado, { cerrada: () => cerrada, cargar, explicar });
 
   async function cargar() {
     try {
-      const [p, c, a, d, o, z, b] = await Promise.all([
-        listGitHosts(await scope),
+      const sc = await scope;
+      const conGithub = integraciones().some((i) => i.via === "github");
+      const [p, g, c, a, d, o, z, b] = await Promise.all([
+        listGitHosts(sc),
+        conGithub ? readGithubAccount(sc) : Promise.resolve(null),
         listKnownMcp(),
         listMcpProviders(),
         getGoogleDriveStatus().catch(() => null),
@@ -85,6 +89,7 @@ export function createConexiones(props: IntegracionesProps, estado: EstadoDeInte
       setZotero(z);
       setBibs(b);
       setProveedores(p);
+      setGithub(g);
       setConocidos(c);
       setAgentesMcp(a);
       setFalloDeCarga(null);
@@ -165,9 +170,10 @@ export function createConexiones(props: IntegracionesProps, estado: EstadoDeInte
     cerrada = true;
     clearTimeout(vigiaDeSesion);
     clearTimeout(vigiaDeZotero);
+    githubConexion.cancelar();
     for (const l of [fin, alDrive, alInstalar, alInstalarZotero]) void l.then((f) => f());
     for (const i of integraciones()) {
-      if ((i.via === "proveedor" || i.via === "drive") && estados[i.id]?.k === "conectando") void cancelar(i);
+      if ((i.via === "github" || i.via === "proveedor" || i.via === "drive") && estados[i.id]?.k === "conectando") void cancelar(i);
     }
   });
 
@@ -301,6 +307,7 @@ export function createConexiones(props: IntegracionesProps, estado: EstadoDeInte
     setMotivos(i.id, null);
     if (i.id === "zotero") return conectarZotero(i);
     if (i.via === "drive") return conectarDrive(i);
+    if (i.via === "github") return githubConexion.conectar(i);
     if (i.via === "proveedor") {
       const p = proveedor(i.id);
       if (!p) return void setErrores(i.id, t("onboarding.tools.unavailable"));
@@ -320,8 +327,6 @@ export function createConexiones(props: IntegracionesProps, estado: EstadoDeInte
         if (fresco.setup_url) openExternal(fresco.setup_url).catch(() => {});
         // Pasa directo a «Conectada» con lo que devolvió el login, sin mostrar «Conectar» mientras recarga.
         setProveedores((ps) => ps.map((x) => (x.id === fresco.id ? fresco : x)));
-        // Los agentes usan gh con esta conexión; en Ajustes se instala a mano, aquí se deja listo.
-        if (i.id === "github") installGh().catch(() => {});
       } catch (e) {
         if (estados[i.id]?.k !== "conectando") return;
         setErrores(i.id, explicar(e));
@@ -373,6 +378,8 @@ export function createConexiones(props: IntegracionesProps, estado: EstadoDeInte
     } else if (i.via === "drive") {
       if (e === "descargando") void cancelInstall("google-drive").catch(() => {});
       if (e === "conectando") void cancelGoogleDriveLogin().catch(() => {});
+    } else if (i.via === "github") {
+      githubConexion.cancelar();
     } else if (i.via === "proveedor" && e === "conectando" && !conToken) {
       void cancelBrowserLogin(i.id, await scope).catch(() => {});
     } else if (i.via !== "proveedor" && esperandoMcp === i.id) {

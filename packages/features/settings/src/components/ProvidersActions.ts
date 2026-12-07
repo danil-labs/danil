@@ -70,6 +70,7 @@ export function createAccionesDeProveedores(props: ProvidersProps, proveedores: 
   onMount(() => {
     const refresh = () => {
       for (const p of lista() ?? []) {
+        if (p.id === "github") continue;
         if (montajes()[p.id]) void actualizarAcceso(p.id);
         else if (p.connected && p.select_area && !ocupado()[p.id]) {
           setRepos({});
@@ -91,6 +92,7 @@ export function createAccionesDeProveedores(props: ProvidersProps, proveedores: 
     on(lista, (l) => {
       if (!l) return;
       for (const p of l) {
+        if (p.id === "github") continue;
         if (p.connected && !comprobado()[p.id] && !ocupado()[p.id]) {
           setComprobado((c) => ({ ...c, [p.id]: true }));
           void comprobar(p.id);

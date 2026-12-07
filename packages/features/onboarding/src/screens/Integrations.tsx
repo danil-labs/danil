@@ -11,8 +11,10 @@ import { CancelButton, RemoveButton } from "../../../../ui/src/IconAction";
 import { Spinner } from "../../../../ui/src/Spinner";
 import { ErrorDeTarjeta } from "./ConnectAI";
 import { explicar } from "../queries/connect-store";
+import { githubAccountFailureOf } from "../../../../ui/src/lib/github-account-failures.ts";
 import {
   disconnectGitHost,
+  disconnectGithubAccount,
   disconnectGoogleDrive,
   disconnectKnownMcp,
   getZoteroBibLinks,
@@ -32,7 +34,7 @@ import { MarcaIntegracion, VerMas } from "../components/ToolCardParts";
 export function Integraciones(props: IntegracionesProps) {
   const estado = createEstadoDeIntegraciones(props);
   const conexiones = createConexiones(props, estado);
-  const { integraciones, estados, setEstados, errores, setErrores, verMas, setVerMas, falloDeCarga, escritorio, setEscritorio, zotero, bibs, setBibs, sincronizandoBibs, setSincronizandoBibs, oficial, scope, guardado, contarConectadas, formularioAbierto, detalle } = estado;
+  const { integraciones, estados, setEstados, errores, setErrores, verMas, setVerMas, falloDeCarga, escritorio, setEscritorio, setGithub, zotero, bibs, setBibs, sincronizandoBibs, setSincronizandoBibs, oficial, scope, guardado, contarConectadas, formularioAbierto, detalle } = estado;
   const { cargar, conectar, cancelar } = conexiones;
   const { Formulario } = createFormulario(estado, conexiones);
   async function desconectar(i: Integracion) {
@@ -51,10 +53,13 @@ export function Integraciones(props: IntegracionesProps) {
     setEstados(i.id, { k: "saliendo" });
     try {
       if (i.via === "drive") await disconnectGoogleDrive();
-      else if (i.via === "proveedor") await disconnectGitHost(i.id, await scope);
+      else if (i.via === "github") {
+        await disconnectGithubAccount(await scope);
+        setGithub(null);
+      } else if (i.via === "proveedor") await disconnectGitHost(i.id, await scope);
       else await disconnectKnownMcp(i.id);
     } catch (e) {
-      setErrores(i.id, explicar(e));
+      setErrores(i.id, explicar(i.via === "github" ? githubAccountFailureOf(e) : e));
     }
     setEstados(i.id, { k: "libre" });
     await cargar();

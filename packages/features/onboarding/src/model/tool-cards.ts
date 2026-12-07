@@ -1,4 +1,4 @@
-import { t } from "../../../../ui/src/lib/i18n";
+import { t } from "../../../../ui/src/lib/i18n.ts";
 
 export const nombreDeArchivo = (ruta: string) => ruta.split(/[\\/]/).pop() || ruta;
 export const falloDeInstalacion = (clave: string | null | undefined, porOmision = "onboarding.tools.drive_app.install_failed") => {
@@ -8,12 +8,12 @@ export const falloDeInstalacion = (clave: string | null | undefined, porOmision 
 export const SIN_USAR_DRIVE = "onboarding.drive-desktop-unused";
 export const CADA_CUANTO_SESION = 2500;
 
-/** Cómo se conecta cada integración: servicios de código, un servicio MCP conocido o Drive con su CLI. */
+/** Cómo se conecta cada integración: cuenta GitHub de Danil, servicios de código, un servicio MCP conocido o Drive con su CLI. */
 export type Integracion = {
   id: string;
   nombre: string;
   comun: boolean;
-  via: "proveedor" | "mcp" | "incluido" | "drive" | "referencias";
+  via: "github" | "proveedor" | "mcp" | "incluido" | "drive" | "referencias";
 };
 export type EstadoDeIntegracion =
   | { k: "libre" }
@@ -30,7 +30,7 @@ export type EstadoDeIntegracion =
 export type Borrador = { data: Record<string, string>; token: string };
 
 export const INTEGRACIONES = (): Integracion[] => [
-  { id: "github", nombre: "GitHub", comun: true, via: "proveedor" },
+  { id: "github", nombre: "GitHub", comun: true, via: "github" },
   { id: "drive", nombre: t("onboarding.tools.drive"), comun: true, via: "drive" },
   { id: "figma", nombre: "Figma", comun: true, via: "mcp" },
   { id: "atlassian", nombre: t("onboarding.tools.atlassian"), comun: true, via: "mcp" },
