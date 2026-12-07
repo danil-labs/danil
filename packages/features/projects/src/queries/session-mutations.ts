@@ -8,7 +8,7 @@ import type { WorkspaceStore } from "../screens/workspace-session.ts";
 import type { SessionRow } from "../screens/Sessions.tsx";
 import type { Etapa } from "../screens/TaskStage.tsx";
 import { createSessionMutationOpen } from "./session-mutations-open.ts";
-import type { DeleteTarget } from "./deleteTask.ts";
+import { type DeleteTarget, lifecycleSupport } from "./deleteTask.ts";
 
 export type SessionMutationsDeps = {
   abrirBorradorDeAgente: (enProyecto: string, name: string) => void;
@@ -79,7 +79,8 @@ export function createSessionMutations(deps: SessionMutationsDeps) {
       machineName: machine ? machineName(machine) : t("shell.machines.this_computer"),
       folderName: folder => folderNames.get(folder) || folder || t("shell.sidebar.view.no_folder"),
       project, id, workspace: workspaceActivo(), members,
-      supported: target?.features?.includes("task_lifecycle_v1") === true,
+      // Unknown features (an empty list in the web) do not block: the dialog asks the engine for the preview.
+      support: lifecycleSupport(target?.features),
       options: opcionesDeLaTarea(id, workspaceActivo()),
       panelId: task => machine ? senderTaskId(machine, task) : task,
     });

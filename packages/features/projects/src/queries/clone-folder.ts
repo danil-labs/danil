@@ -81,10 +81,12 @@ export function createCloneFolder(deps: CloneFolderDeps) {
     const listas = sesiones();
     const nuevas = naciendo();
     const proyectos = new Set([...Object.keys(listas), ...nuevas.map((n) => n.project)]);
-    // Una hija remota cuelga de su coordinador como una delegada más (`remote_parent`).
+    // Una hija remota cuelga de su coordinador como una delegada más (`remote_parent`),
+    // si está en alguna carpeta; si no, sale suelta con su marca.
     const remotas = remoteChildScope();
+    const conocidas = new Set([...Object.values(listas).flat(), ...nuevas.map((n) => n.row)].map((row) => row.id));
     return Object.fromEntries([...proyectos].map((project) => {
-      const rows = withRemoteLaunchers(listas[project] ?? [], remotas);
+      const rows = withRemoteLaunchers(listas[project] ?? [], remotas, conocidas);
       // Delante: `list_live_sessions` ordena por cuándo nacieron, y estas acaban de
       // nacer. La misma fila dos veces mientras el refresco llega se evita
       // mirando lo que ya trajo el disco.

@@ -17,6 +17,7 @@
   "projects.threads.inbox": "Bandeja anterior",
   "projects.sessions.launched_by_agent": "Agente",
   "projects.sessions.handoff_issue": "El origen de este handoff es inconsistente; la tarea sigue disponible aquí.",
+  "projects.sessions.remote_orphan": "Su coordinador ya no se encuentra; la tarea sigue disponible aquí.",
   "projects.sessions.launched_by_you": "Mis tareas",
   "projects.sessions.launcher_unknown": "Autor desconocido",
   "projects.sessions.pin_named": "Fijar «{title}»",
