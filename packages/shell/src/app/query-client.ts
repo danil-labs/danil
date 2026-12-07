@@ -1,4 +1,10 @@
-import { clearEngineQueries, invalidateEngineDomain, setEngineQueryClient } from "../../../engine-client/src/queries.ts";
+import {
+  COMPOSER_ENGINE_DOMAINS,
+  type EngineDomain,
+  clearEngineQueries,
+  invalidateEngineDomain,
+  setEngineQueryClient,
+} from "../../../engine-client/src/queries.ts";
 import { createDanilQueryClient } from "../../../platform-client/src/queries.ts";
 
 export { clearEngineQueries };
@@ -11,15 +17,17 @@ export const queryClient = createDanilQueryClient();
 setEngineQueryClient(queryClient);
 
 if (typeof window !== "undefined") {
-  const invalidateDomains = (...domains: Array<"agents" | "projects" | "liveTurns">) => {
+  const invalidateDomains = (...domains: readonly EngineDomain[]) => {
     for (const domain of domains) invalidateEngineDomain(queryClient, domain);
   };
   window.addEventListener("harness:encargados", () => invalidateDomains("agents"));
   window.addEventListener("harness:profiles", () => invalidateDomains("agents"));
-  window.addEventListener("harness:workspace", () => invalidateDomains("agents", "projects"));
-  window.addEventListener("harness:workspace-relisted", () => invalidateDomains("agents", "projects"));
-  window.addEventListener("harness:service-gap", () => invalidateDomains("agents", "projects", "liveTurns"));
-  window.addEventListener("harness:machines", () => invalidateDomains("agents", "projects", "liveTurns"));
+  window.addEventListener("harness:consentimiento", () => invalidateDomains("providers", "surfaces", "models"));
+  window.addEventListener("harness:sources", () => invalidateDomains("slashMenu"));
+  window.addEventListener("harness:workspace", () => invalidateDomains("agents", "projects", ...COMPOSER_ENGINE_DOMAINS));
+  window.addEventListener("harness:workspace-relisted", () => invalidateDomains("agents", "projects", ...COMPOSER_ENGINE_DOMAINS));
+  window.addEventListener("harness:service-gap", () => invalidateDomains("agents", "projects", "liveTurns", ...COMPOSER_ENGINE_DOMAINS));
+  window.addEventListener("harness:machines", () => invalidateDomains("agents", "projects", "liveTurns", ...COMPOSER_ENGINE_DOMAINS));
   window.addEventListener("harness:machine-slices", (event: Event) => {
     const changes = (event as CustomEvent<{ changes?: string[] } | null>).detail?.changes ?? [];
     if (changes.includes("projects")) invalidateEngineDomain(queryClient, "projects");

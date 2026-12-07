@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
+  COMPOSER_ENGINE_DOMAINS,
   clearEngineQueries,
   createDanilQueryClient,
   DEFAULT_ENGINE_MACHINE,
@@ -278,4 +279,89 @@ test("sharedRead with agentsReadKey delegates to the shared engine QueryClient c
   } finally {
     setEngineQueryClient(null);
   }
+});
+
+test("composer engine domains isolate keys by machine, workspace and provider with 60s staleTime", async () => {
+  for (const domain of COMPOSER_ENGINE_DOMAINS) {
+    assert.equal(ENGINE_STALE_MS[domain], 60_000);
+  }
+  assert.deepEqual(engineQueryKeys.providers(null, "ws_1"), ["engine", DEFAULT_ENGINE_MACHINE, "providers", "ws_1"]);
+  assert.deepEqual(engineQueryKeys.surfaces("m1", null), ["engine", "m1", "surfaces", ""]);
+  assert.deepEqual(engineQueryKeys.models("m1", "ws_1", "claude"), ["engine", "m1", "models", "ws_1", "claude"]);
+  assert.deepEqual(engineQueryKeys.permissionModes("m1", "ws_1", "codex"), ["engine", "m1", "permissionModes", "ws_1", "codex"]);
+  assert.deepEqual(engineQueryKeys.slashMenu(undefined, "ws_2", "claude"), ["engine", DEFAULT_ENGINE_MACHINE, "slashMenu", "ws_2", "claude"]);
+
+  const client = createDanilQueryClient();
+  const seen: string[] = [];
+  const read = (label: string, queryKey: ReturnType<typeof engineQueryKeys.models>) =>
+    fetchEngineQuery(client, {
+      queryKey,
+      staleTime: ENGINE_STALE_MS.models,
+      queryFn: async () => {
+        seen.push(label);
+        return label;
+      },
+    });
+
+  assert.equal(await read("m1:w1:claude", engineQueryKeys.models("m1", "w1", "claude")), "m1:w1:claude");
+  assert.equal(await read("m1:w1:codex", engineQueryKeys.models("m1", "w1", "codex")), "m1:w1:codex");
+  assert.equal(await read("m1:w2:claude", engineQueryKeys.models("m1", "w2", "claude")), "m1:w2:claude");
+  assert.equal(await read("m2:w1:claude", engineQueryKeys.models("m2", "w1", "claude")), "m2:w1:claude");
+  // Relecturas calientes no vuelven a ejecutar queryFn.
+  assert.equal(await read("again", engineQueryKeys.models("m1", "w1", "claude")), "m1:w1:claude");
+  assert.deepEqual(seen, ["m1:w1:claude", "m1:w1:codex", "m1:w2:claude", "m2:w1:claude"]);
+});
+
+test("invalidateEngineDomain scopes provider and workspace invalidations precisely for composer domains", async () => {
+  const client = createDanilQueryClient();
+  const counts = {
+    m1w1Claude: 0,
+    m1w1Codex: 0,
+    m1w2Claude: 0,
+    m2w1Claude: 0,
+    m1w1SlashClaude: 0,
+    m1w1PermClaude: 0,
+    m1w1Surfaces: 0,
+    m1w2Surfaces: 0,
+  };
+  const readAll = async () => ({
+    m1w1Claude: await fetchEngineQuery(client, { queryKey: engineQueryKeys.models("m1", "w1", "claude"), staleTime: ENGINE_STALE_MS.models, queryFn: async () => ++counts.m1w1Claude }),
+    m1w1Codex: await fetchEngineQuery(client, { queryKey: engineQueryKeys.models("m1", "w1", "codex"), staleTime: ENGINE_STALE_MS.models, queryFn: async () => ++counts.m1w1Codex }),
+    m1w2Claude: await fetchEngineQuery(client, { queryKey: engineQueryKeys.models("m1", "w2", "claude"), staleTime: ENGINE_STALE_MS.models, queryFn: async () => ++counts.m1w2Claude }),
+    m2w1Claude: await fetchEngineQuery(client, { queryKey: engineQueryKeys.models("m2", "w1", "claude"), staleTime: ENGINE_STALE_MS.models, queryFn: async () => ++counts.m2w1Claude }),
+    m1w1SlashClaude: await fetchEngineQuery(client, { queryKey: engineQueryKeys.slashMenu("m1", "w1", "claude"), staleTime: ENGINE_STALE_MS.slashMenu, queryFn: async () => ++counts.m1w1SlashClaude }),
+    m1w1PermClaude: await fetchEngineQuery(client, { queryKey: engineQueryKeys.permissionModes("m1", "w1", "claude"), staleTime: ENGINE_STALE_MS.permissionModes, queryFn: async () => ++counts.m1w1PermClaude }),
+    m1w1Surfaces: await fetchEngineQuery(client, { queryKey: engineQueryKeys.surfaces("m1", "w1"), staleTime: ENGINE_STALE_MS.surfaces, queryFn: async () => ++counts.m1w1Surfaces }),
+    m1w2Surfaces: await fetchEngineQuery(client, { queryKey: engineQueryKeys.surfaces("m1", "w2"), staleTime: ENGINE_STALE_MS.surfaces, queryFn: async () => ++counts.m1w2Surfaces }),
+  });
+
+  await readAll();
+  assert.deepEqual(counts, { m1w1Claude: 1, m1w1Codex: 1, m1w2Claude: 1, m2w1Claude: 1, m1w1SlashClaude: 1, m1w1PermClaude: 1, m1w1Surfaces: 1, m1w2Surfaces: 1 });
+
+  // Invalidación exacta por (machineId, workspaceId, provider).
+  invalidateEngineDomain(client, "models", { machineId: "m1", workspaceId: "w1", provider: "claude" });
+  await readAll();
+  assert.deepEqual(counts, { m1w1Claude: 2, m1w1Codex: 1, m1w2Claude: 1, m2w1Claude: 1, m1w1SlashClaude: 1, m1w1PermClaude: 1, m1w1Surfaces: 1, m1w2Surfaces: 1 });
+
+  // Invalidación por (machineId, provider) sin workspace: alcanza w1 y w2 en m1, no m2 ni codex.
+  invalidateEngineDomain(client, "models", { machineId: "m1", provider: "claude" });
+  await readAll();
+  assert.deepEqual(counts, { m1w1Claude: 3, m1w1Codex: 1, m1w2Claude: 2, m2w1Claude: 1, m1w1SlashClaude: 1, m1w1PermClaude: 1, m1w1Surfaces: 1, m1w2Surfaces: 1 });
+
+  // Invalidación por provider en todas las máquinas (sin machineId ni workspaceId).
+  invalidateEngineDomain(client, "models", { provider: "claude" });
+  await readAll();
+  assert.deepEqual(counts, { m1w1Claude: 4, m1w1Codex: 1, m1w2Claude: 3, m2w1Claude: 2, m1w1SlashClaude: 1, m1w1PermClaude: 1, m1w1Surfaces: 1, m1w2Surfaces: 1 });
+
+  // Invalidación por (machineId, workspaceId) sin provider: alcanza claude y codex de (m1, w1).
+  invalidateEngineDomain(client, "models", { machineId: "m1", workspaceId: "w1" });
+  await readAll();
+  assert.deepEqual(counts, { m1w1Claude: 5, m1w1Codex: 2, m1w2Claude: 3, m2w1Claude: 2, m1w1SlashClaude: 1, m1w1PermClaude: 1, m1w1Surfaces: 1, m1w2Surfaces: 1 });
+
+  // Invalidación de surfaces por (machineId, workspaceId) y slashMenu/permissionModes por provider.
+  invalidateEngineDomain(client, "surfaces", { machineId: "m1", workspaceId: "w1" });
+  invalidateEngineDomain(client, "slashMenu", { provider: "claude" });
+  invalidateEngineDomain(client, "permissionModes", { machineId: "m1", workspaceId: "w1", provider: "claude" });
+  await readAll();
+  assert.deepEqual(counts, { m1w1Claude: 5, m1w1Codex: 2, m1w2Claude: 3, m2w1Claude: 2, m1w1SlashClaude: 2, m1w1PermClaude: 2, m1w1Surfaces: 2, m1w2Surfaces: 1 });
 });

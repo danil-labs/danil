@@ -44,7 +44,7 @@ function fixture(options: { invoke?: Parameters<typeof createComposerStore>[0]["
     return { store, calls, setWorkspace, setMachine, setMachineOn, setConnected, setSession, setWorkspaceMode, setConfiguration, dispose: () => { store.dispose(); dispose(); } };
   });
 }
-const tick = async () => { for (let i = 0; i < 8; i++) await Promise.resolve(); };
+const tick = async () => { for (let i = 0; i < 20; i++) await Promise.resolve(); };
 
 test("restoring a draft is atomic and manual permission mode beats workspace default", async () => {
   const f = fixture({ install: true }); await tick();

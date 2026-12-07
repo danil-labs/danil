@@ -27,6 +27,7 @@ export type {
   LoopbackLoginPending,
 } from "./loopbackLogin.ts";
 export {
+  COMPOSER_ENGINE_DOMAINS,
   DEFAULT_ENGINE_MACHINE,
   ENGINE_QUERY_ROOT,
   ENGINE_STALE_MS,

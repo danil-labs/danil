@@ -1,14 +1,15 @@
 import { batch } from "solid-js";
+import {
+  ENGINE_STALE_MS,
+  type QueryClient,
+  engineQueryKeys,
+  fetchEngineQuery,
+  getEngineQueryClient,
+} from "../../../../engine-client/src/queries.ts";
 import { isNoMachines } from "../../../../host/src/platform.ts";
 import type { ModoDePermiso } from "../../../../ui/src/lib/model.ts";
 
 type Rpc = <T>(command: string, args?: Record<string, unknown>, options?: { headers: Record<string, string> }) => Promise<T>;
-
-/**
- * `list_permission_modes` en vuelo por (proveedor, máquina, workspace), compartido entre composers: al arrancar
- * varios lo pedían a la vez con la misma clave (×3).
- */
-const modesInFlight = new Map<string, Promise<ModoDePermiso[]>>();
 
 export function createPermissionModesLoader(deps: {
   rpc: Rpc;
@@ -24,7 +25,9 @@ export function createPermissionModesLoader(deps: {
   modoInicial: (modos: ModoDePermiso[], recordado: string) => string;
   setModos: (list: ModoDePermiso[]) => void;
   setModo: (id: string) => void;
+  queries?: QueryClient;
 }) {
+  const queries = deps.queries ?? getEngineQueryClient();
   let modesKey: string | null = null;
   let modesScheduled = false;
   const modesKeyOf = () => `${deps.agent()}\0${deps.machine() ?? ""}\0${deps.workspace() ?? ""}`;
@@ -41,18 +44,18 @@ export function createPermissionModesLoader(deps: {
         deps.setModos([]);
         return;
       }
-      if (!deps.workspace()) return;
+      const workspace = deps.workspace();
+      if (!workspace) return;
+      const machine = deps.machine();
       const key = modesKeyOf();
       if (key === modesKey) return;
       modesKey = key;
-      let read = modesInFlight.get(key);
-      if (!read) {
-        read = deps.rpc<ModoDePermiso[]>("list_permission_modes", { provider: a }, deps.options());
-        const shared = read;
-        modesInFlight.set(key, shared);
-        void shared.then(() => modesInFlight.delete(key), () => modesInFlight.delete(key));
-      }
-      read
+      const routed = deps.options();
+      void fetchEngineQuery(queries, {
+        queryKey: engineQueryKeys.permissionModes(machine, workspace, a),
+        queryFn: () => deps.rpc<ModoDePermiso[]>("list_permission_modes", { provider: a }, routed),
+        staleTime: ENGINE_STALE_MS.permissionModes,
+      })
         .then((lista) => {
           if (deps.isDisposed() || key !== modesKeyOf()) return;
           batch(() => {
