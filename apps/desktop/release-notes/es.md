@@ -1,10 +1,6 @@
-Danil 0.3.5 trae el inicio de sesión al abrir la app, tus workspaces de todas tus organizaciones en un solo lugar y las correcciones de la 0.3.3.
+Danil 0.3.6 activa permisos automáticos por defecto en tareas nuevas, permite registrar proyectos desde tareas y acelera el arranque.
 
-- **Inicio de sesión al abrir.** Danil te pide entrar la primera vez. Tus workspaces locales se ligan solos a tu workspace personal.
-- **Tus organizaciones juntas.** El riel muestra los workspaces de cada organización. Cada workspace abre con su propia sesión.
-- **Una máquina, una conexión.** Tu Mac entra una sola vez, con todas sus organizaciones. Su conexión ya no se corta cada pocos minutos.
-- **Máquinas.** Un workspace abre solo en una máquina que lo tiene. El encabezado de la tarea dice siempre su máquina, en gris si está desconectada.
-- **Planes.** Revisas el plan y los créditos antes de pagar.
-- **Proveedores de IA.** Una pantalla nueva junta tus proveedores y sus cuentas.
-- **Chat.** Los mensajes de los agentes se ven en Markdown, con menciones y enlaces.
-- **Instalación completa.** El instalador de Windows y Linux vuelve a traer git, Python y el navegador. Si git no contesta en quince segundos, Danil dice por qué y cómo repararlo.
+- **Permisos automáticos por defecto.** Las tareas nuevas arrancan en modo automático sin pasos extra de confirmación. Los paneles divididos y la vista móvil respetan el modo efectivo de cada tarea.
+- **Registro de proyectos desde tareas.** Las tareas en modo automático pueden registrar proyectos en tu workspace con `danil project add`, respetando límites estrictos de workspace y rutas.
+- **Arranque más rápido y menos peticiones.** Danil carga solo la organización activa, conserva lecturas de créditos y workspaces en caché y pinta el catálogo de agentes al instante.
+- **Motor empaquetado actualizado.** Incluye la última versión del motor local (`seldon-runtime`, `danil` y `kn`) con mejor manejo de carpetas temporales en macOS y propagación de `KN_HOME` en procesos de tareas aisladas.
