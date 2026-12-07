@@ -7,7 +7,6 @@ import {
   handoverInForce,
   handoverMatches,
   handoverProviderLabel,
-  MACHINE_UNANNOUNCED,
   shellCli,
   type HandoverGate,
   type HandoverState,
@@ -29,10 +28,10 @@ const tarea = (over: Partial<HandoverGate> = {}): HandoverGate => ({
   ...over,
 });
 
-test("el motivo de motor viejo sale del anuncio y nunca de can === false", () => {
+test("sin anuncio o con can === false el gesto no está disponible", () => {
   assert.equal(
     handOverReason(tarea({ announced: false, state: estado({ can: false }) })),
-    MACHINE_UNANNOUNCED,
+    "chat.handover.unsupported",
   );
   assert.equal(
     handOverReason(tarea({ announced: true, state: estado({ can: false }) })),

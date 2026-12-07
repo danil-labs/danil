@@ -24,9 +24,8 @@ type SelectorDeModeloProps = {
   disabled?: boolean;
   disabledReason?: string;
   onChange: (model: OpcionDeModelo) => void;
-  /** El agente de la tarea: los demás se ven, pero el candado dice por qué no se eligen. */
+  /** El agente de la tarea: los demás se ven deshabilitados. */
   lockedAgent?: string;
-  lockedReason?: string | null;
   /** La píldora de la caja del chat; sin ella, el disparador fantasma. */
   pildora?: boolean;
   /** El agente que responde, para pintar su marca en el disparador. */
