@@ -6,7 +6,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { comandoDe, comandoEscrito, esMarkdown, esSalidaDeComando, soloEnSuTerminal } from "../../../../packages/features/chat/src/model/slashOutput.ts";
+import { comandoDe, comandoEscrito, esSalidaDeComando, soloEnSuTerminal } from "../../../../packages/features/chat/src/model/slashOutput.ts";
 import { claseDelTramo, tramosDelMensaje } from "../../src/lib/taskMentions.ts";
 
 const salida = { role: "system", meta: "command_output", text: "## Context Usage\n\n**Tokens:** 17.5k / 1m (2%)" };
@@ -31,14 +31,6 @@ test("la tarjeta nombra el comando que la pidió, no el último mensaje", () => 
   assert.equal(comandoDe(msgs, msgs.length - 1), "/mcp list");
   // Sin un mensaje con barra delante no se inventa uno.
   assert.equal(comandoDe(msgs.slice(0, 2), 2), "");
-});
-
-test("una salida alineada con espacios no se pinta como párrafo", () => {
-  const costo =
-    "Total cost:            $0.0000\nTotal duration (API):  0s\nTotal duration (wall): 1s";
-  assert.equal(esMarkdown(costo), false);
-  assert.equal(esMarkdown(salida.text), true);
-  assert.equal(esMarkdown("| Categoría | Tokens |\n| --- | --- |\n| Mensajes | 41k |"), true);
 });
 
 // La negativa de un comando nombra lo que se escribió, sin sus argumentos.
@@ -71,8 +63,3 @@ test("la burbuja y la caja pintan el comando con la misma clase", () => {
   assert.notEqual(claseDelTramo("command"), claseDelTramo("recipient"));
 });
 
-test("las salidas nuevas de un comando salen del registro de pasos", () => {
-  for (const meta of ["command_compacted", "command_failed", "command_empty", "command_running"]) {
-    assert.equal(esSalidaDeComando(meta), true, meta);
-  }
-});

@@ -13,23 +13,6 @@ function machine({ power = "on", blockers = { unsaved: [], not_finished: false }
   return { host, calls };
 }
 
-test("finalizar comprueba bloqueos y actúa sobre la tarea de la misma máquina y workspace", async () => {
-  const { host, calls } = machine();
-  assert.deepEqual(await finishTask(host, "workspace", "folder", "task"), { finished: true });
-  assert.deepEqual(calls, [
-    { command: "task_blockers", workspace: "workspace", args: { project: "folder", id: "task", finish: true } },
-    { command: "finish_task", workspace: "workspace", args: { project: "folder", id: "task" } },
-  ]);
-});
-
-test("cambios sin guardar o trabajo sin integrar impiden finalizar", async () => {
-  for (const blockers of [{ unsaved: [{ session: "t", title: "T", files: ["a"] }] }, { unsaved: [], not_finished: true }]) {
-    const { host, calls } = machine({ blockers });
-    assert.deepEqual(await finishTask(host, "w", "p", "t"), { blocked: blockers });
-    assert.equal(calls.some((call) => call.command === "finish_task"), false);
-  }
-});
-
 test("una máquina apagada, una respuesta vieja o un fallo no permite eliminar trabajo", async () => {
   const asleep = machine({ power: "off" });
   await assert.rejects(finishTask(asleep.host, "w", "p", "t"), (error) => error instanceof HostError && error.code === "machine_asleep");

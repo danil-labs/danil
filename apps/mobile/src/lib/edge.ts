@@ -35,11 +35,11 @@ import {
   type CreateWorkspaceProjectInput,
   type UpdateWorkspaceProjectInput,
   type WorkspaceProject,
-  normalizeTaskRef,
   parseWorkspaceProject,
-  parseWorkspaceProjects,
+  parseWorkspaceProjectsSnapshot,
   workspaceProjectCreatePayload,
   workspaceProjectPath,
+  workspaceProjectTaskPath,
   workspaceProjectUpdatePayload,
   workspaceProjectsPath,
 } from "./workspaceProjects.ts";
@@ -165,7 +165,7 @@ export function edgeControlPlane(deployment: EdgeDeployment, options: EdgeOption
       return answer.kind === "ok" ? { ok: true, admission: answer.value } : wokeOf(answer);
     },
     async admit(id: string): Promise<MachineAdmission> {
-      const answer = await machines.admission(id);
+      const answer = await machines.admission(id, { allowOffline: true });
       if (answer.kind === "ok") return answer.value;
       const failure = classifyTicketAdmissionFailure(answer);
       const error = new Error(failure.code) as Error & {
@@ -190,7 +190,7 @@ export function edgeControlPlane(deployment: EdgeDeployment, options: EdgeOption
       if (!path) return null;
       try {
         const response = await scoped.call(path);
-        return parseWorkspaceProjects(await response.json());
+        return parseWorkspaceProjectsSnapshot(await response.json())?.projects ?? null;
       } catch {
         return null;
       }
@@ -239,12 +239,11 @@ export function edgeControlPlane(deployment: EdgeDeployment, options: EdgeOption
       taskRef: string,
       projectId: string | null,
     ): Promise<boolean> {
-      const base = workspaceProjectsPath(accountWorkspaceId);
-      const ref = normalizeTaskRef(taskRef);
-      if (!base || !ref) return false;
+      const path = workspaceProjectTaskPath(accountWorkspaceId, taskRef);
+      if (!path) return false;
       try {
         const key = globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random()}`;
-        await scoped.mutation(`${base}/tasks/${encodeURIComponent(ref)}`, {
+        await scoped.mutation(path, {
           method: "PUT",
           headers: { "Content-Type": "application/json", "Idempotency-Key": key },
           body: JSON.stringify({ project_id: projectId }),

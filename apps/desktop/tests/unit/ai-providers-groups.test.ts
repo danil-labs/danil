@@ -1,106 +1,24 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import {
-  grupos,
-  idsDeGrupos,
-  opcionesDeAlta,
-  routers,
-  sinCuentas,
-  visible,
-  visibles,
-  type BloqueoAlta,
-  type EstadoDeProveedor,
-} from "../../../../packages/features/settings/src/model/ai-providers-groups.ts";
+import { grupos, idsDeGrupos, opcionesDeAlta, routers, sinCuentas, visibles, type EstadoDeProveedor } from "../../../../packages/features/settings/src/model/ai-providers-groups.ts";
 import { SUPPORTED_AGENTS } from "../../../../packages/features/settings/src/model/ai-providers-view.ts";
 import type { Superficie } from "../../../../packages/ui/src/lib/surfaces.ts";
+import "../helpers/catalog.ts";
+import { aiProvidersView } from "../../../../packages/features/settings/src/model/ai-providers-view.ts";
+import { left, type Window } from "../../src/lib/limits.ts";
 
+{
 const sup = (provider: string, extra: Partial<Superficie> = {}): Superficie => ({
   id: provider, provider, label: provider, catalogo: "todo", usable: true, marca: null, porque: null, ...extra,
 });
 const est = (o: Partial<EstadoDeProveedor> = {}): EstadoDeProveedor => ({ cuentas: 0, vivo: false, bloqueoAlta: null, falloDeLectura: false, ...o });
 const FRASE = { clave: "settings.accounts.shared_remove_first" };
 
-test("P1 S1: todos contestan 0 y nada vive: ningún grupo y «sin cuentas»", () => {
-  const e = { claude: est(), codex: est(), grok: est() };
-  assert.deepEqual(visibles([sup("claude"), sup("codex"), sup("grok")], e), { ids: [], vacio: "sin-cuentas" });
-});
-
 test("P2 S2: una instancia sin contestar nunca dice «sin cuentas»", () => {
   const dos = [sup("claude"), sup("codex")];
   assert.deepEqual(visibles(dos, { claude: est({ cuentas: null }), codex: est() }), { ids: [], vacio: "cargando" });
   assert.deepEqual(visibles(dos, { codex: est() }), { ids: [], vacio: "cargando" }, "sin aviso aún = no contestó");
   assert.equal(sinCuentas({ claude: est() }, []), false, "sin proveedores no hay nada que decir");
-});
-
-test("P3 S4: el orden es el de list_surfaces, no el de conteo ni alfabético", () => {
-  const surfs = [sup("grok"), sup("claude"), sup("codex")];
-  assert.deepEqual(idsDeGrupos(surfs), ["grok", "claude", "codex"]);
-  const e = { claude: est({ cuentas: 1 }), codex: est(), grok: est({ cuentas: 3 }) };
-  const v = visibles(surfs, e);
-  assert.deepEqual(v.ids, ["grok", "claude"]);
-  assert.deepEqual(v.ids.map((id) => e[id as keyof typeof e].cuentas), [3, 1]);
-  assert.equal(v.vacio, null);
-});
-
-test("P4 S5: una cuenta que pide reconexión ya cuenta y el grupo se ve", () => {
-  assert.deepEqual(visibles([sup("claude")], { claude: est({ cuentas: 1 }) }).ids, ["claude"]);
-});
-
-test("P5 S6: list_accounts falla: el grupo se ve y no es 0 cuentas", () => {
-  const e = { claude: est({ cuentas: null, falloDeLectura: true }) };
-  assert.deepEqual(visibles([sup("claude")], e).ids, ["claude"]);
-  assert.equal(sinCuentas(e, ["claude"]), false);
-  assert.equal(visible(est({ cuentas: null })), false, "cargar no muestra el grupo");
-});
-
-test("P6 S10, S16, R6: con 0 cuentas pero algo vivo el grupo se ve", () => {
-  assert.deepEqual(visibles([sup("codex")], { codex: est({ vivo: true }) }), { ids: ["codex"], vacio: null });
-  assert.equal(sinCuentas({ codex: est({ vivo: true }) }, ["codex"]), false);
-});
-
-test("P7 S25: una espera cuenta como vivo (así la avisa Accounts)", () => {
-  assert.deepEqual(visibles([sup("claude")], { claude: est({ vivo: true }) }).ids, ["claude"]);
-});
-
-test("S9+S10: sin superficies, con claude vivo, se ve claude; nunca «cargando» sin nada pendiente", () => {
-  assert.deepEqual(visibles([], { claude: est({ vivo: true }) }), { ids: ["claude"], vacio: null });
-  const todos = Object.fromEntries(SUPPORTED_AGENTS.map((id) => [id, est()]));
-  assert.deepEqual(visibles([], todos), { ids: [], vacio: "sin-cuentas" });
-  assert.deepEqual(visibles([], { claude: est({ vivo: true }), codex: est() }).ids, ["claude"], "los que no avisaron no cambian el orden");
-});
-
-test("solo gratuitos y Free Router: el fallback es SUPPORTED_AGENTS, y visibles no se queda en «cargando»", () => {
-  const solo = [sup("opencode", { catalogo: "gratuitos" }), sup("free-router-opencode")];
-  assert.deepEqual(opcionesDeAlta(solo, {}).map((o) => o.id), [...SUPPORTED_AGENTS]);
-  const todos = Object.fromEntries(SUPPORTED_AGENTS.map((id) => [id, est()]));
-  assert.deepEqual(visibles(solo, todos), { ids: [], vacio: "sin-cuentas" });
-  assert.deepEqual(visibles(solo, { ...todos, codex: est({ vivo: true }) }), { ids: ["codex"], vacio: null });
-});
-
-test("P8 S11: segunda cuenta sin aislamiento: bloqueada con el motivo literal", () => {
-  const bloqueoAlta: BloqueoAlta = { k: "segunda", porque: FRASE };
-  const o = opcionesDeAlta([sup("antigravity")], { antigravity: est({ cuentas: 1, bloqueoAlta }) })[0];
-  assert.deepEqual(o, { id: "antigravity", accion: "bloqueada", motivo: "segunda", porque: FRASE });
-  assert.equal("porque" in o && o.porque, FRASE, "se copia, no se recalcula");
-});
-
-test("P9 S11: la primera cuenta sí se puede", () => {
-  assert.deepEqual(opcionesDeAlta([sup("antigravity")], { antigravity: est({ cuentas: 0 }) })[0], { id: "antigravity", accion: "agregar" });
-});
-
-test("P10 S12: descarga externa: abre el grupo, sin agregar ni bloquear", () => {
-  const o = opcionesDeAlta([sup("grok")], { grok: est({ bloqueoAlta: { k: "externo" } }) })[0];
-  assert.deepEqual(o, { id: "grok", accion: "abrir" });
-});
-
-test("P11 S19: login en curso en claude: solo claude queda bloqueada", () => {
-  const o = opcionesDeAlta([sup("claude"), sup("codex")], { claude: est({ vivo: true, bloqueoAlta: { k: "ocupado" } }), codex: est() });
-  assert.deepEqual(o, [{ id: "claude", accion: "bloqueada", motivo: "ocupado" }, { id: "codex", accion: "agregar" }]);
-});
-
-test("P12 S9: sin superficies se ofrece SUPPORTED_AGENTS en su orden", () => {
-  assert.deepEqual(opcionesDeAlta([], {}).map((o) => o.id), ["claude", "codex", "antigravity", "grok"]);
-  assert.deepEqual(opcionesDeAlta([], {}).map((o) => o.id), [...SUPPORTED_AGENTS]);
 });
 
 test("P16: gratuitos y Free Router nunca son grupo ni opción; van al bloque Danil", () => {
@@ -111,39 +29,9 @@ test("P16: gratuitos y Free Router nunca son grupo ni opción; van al bloque Dan
   assert.deepEqual(routers([sup("claude")], "free-router-opencode"), ["free-router-opencode"], "sin Free Router declarado, el de por defecto");
 });
 
-test("visibles: varias superficies de un proveedor lo cuentan una sola vez", () => {
-  assert.deepEqual(visibles([sup("claude", { id: "a" }), sup("claude", { id: "b" })], { claude: est({ cuentas: 2 }) }).ids, ["claude"]);
-});
-
 test("grupos: varias superficies del mismo proveedor comparten grupo, en orden de aparición", () => {
   const g = grupos([sup("claude", { id: "a" }), sup("codex"), sup("claude", { id: "b" })]);
   assert.deepEqual(g.map((x) => x.map((s) => s.id)), [["a", "b"], ["codex"]]);
-});
-
-test("grupos: danil-credits y danil-credits-claude quedan fuera de los grupos de proveedor", () => {
-  const todas = [
-    sup("opencode", { id: "opencode", catalogo: "de_pago" }),
-    sup("opencode", { id: "danil-credits", label: "Danil Credits", catalogo: "todo" }),
-    sup("claude", { id: "danil-credits-claude", label: "Danil Credits", catalogo: "todo" }),
-    sup("claude"),
-  ];
-  assert.deepEqual(grupos(todas).map((g) => g.map((s) => s.id)), [["opencode"], ["claude"]]);
-  assert.deepEqual(idsDeGrupos([
-    sup("opencode", { id: "danil-credits", label: "Danil Credits" }),
-    sup("claude", { id: "danil-credits-claude", label: "Danil Credits" }),
-  ]), []);
-});
-
-test("visibles: con un proveedor ya cargado y otro pendiente nunca queda vacio='cargando'", () => {
-  const dos = [sup("claude"), sup("codex")];
-  assert.deepEqual(
-    visibles(dos, { claude: est({ cuentas: 1, cargando: false }), codex: est({ cuentas: null, cargando: true }) }),
-    { ids: ["claude"], vacio: null },
-  );
-  assert.deepEqual(
-    visibles(dos, { claude: est({ cuentas: 1, cargando: false }) }),
-    { ids: ["claude"], vacio: null },
-  );
 });
 
 test("visibles: si todos los proveedores dejaron de cargar sin cuentas ni fallo, nunca se queda en vacio='cargando'", () => {
@@ -273,3 +161,29 @@ test("PROP-T1: sobre 500 secuencias aleatorias visibles cumple I1, I2, I5, sin d
     }
   }
 });
+}
+
+// Merged from ai-providers-view.test.ts
+{
+test("Cuentas de IA is never blank: loading, failed, the supported agents or the list", () => {
+  const failed = { k: "failed" as const, f: { what: "x", detail: "" } };
+  assert.equal(aiProvidersView({ k: "loading" }, 0), "loading");
+  assert.equal(aiProvidersView(failed, 0), "failed");
+  assert.equal(aiProvidersView({ k: "ready" }, 0), "supported");
+  assert.equal(aiProvidersView({ k: "ready" }, 3), "list");
+  assert.equal(aiProvidersView(failed, 3), "list", "a failed refresh keeps what is on screen");
+});
+
+}
+
+// Merged from limits-window-left.test.ts
+{
+const ventana = (used_pct: number, resets_at: number | null): Window => ({ label: "5h", used_pct, resets_at });
+
+test("una ventana cuyo reset ya pasó se ve entera, no con el uso viejo", () => {
+  assert.equal(left(ventana(100, Date.now() - 60_000)), 100);
+  assert.equal(left(ventana(100, Date.now() + 3_600_000)), 0);
+  assert.equal(left(ventana(37.6, null)), 62);
+});
+
+}

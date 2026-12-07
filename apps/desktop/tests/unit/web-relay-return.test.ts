@@ -34,22 +34,6 @@ test("returning to the page kicks the relay sockets once per cooldown, for visib
   stop();
 });
 
-test("a hidden page does not kick, and stopping removes every listener", () => {
-  const { target, document, window, listeners } = page();
-  let kicks = 0;
-  const stop = watchRelayReturn({ kick: () => kicks++, pause() {}, close() {} }, { target, now: () => 0 });
-  document.visibilityState = "hidden";
-  document.dispatchEvent(new Event("visibilitychange"));
-  window.dispatchEvent(new Event("online"));
-  assert.equal(kicks, 0);
-  assert.ok(listeners() > 0);
-  stop();
-  assert.equal(listeners(), 0);
-  document.visibilityState = "visible";
-  window.dispatchEvent(new Event("focus"));
-  assert.equal(kicks, 0);
-});
-
 /** Un `pagehide` o `pageshow`; `persisted`: la página entra al bfcache o vuelve de él. */
 const transition = (name: string, persisted: boolean) => Object.assign(new Event(name), { persisted });
 

@@ -24,7 +24,6 @@
   "settings.connections.cancel": "Cancelar",
   "settings.connections.revoke_title": "¿Revocar {name}?",
   "settings.connections.revoke_body": "Deja de tener acceso por MCP a tu organización y workspaces en ese momento. El trabajo que ya se hizo se queda en Danil.",
-  "settings.connections.mcp_hint": "Herramientas que tus agentes usan en sus tareas.",
   "settings.connections.edit_access": "Configurar acceso",
   "settings.connections.access_hint": "Elige la organización y los workspaces que este agente personal puede usar por MCP. Por omisión tiene acceso a todos los workspaces de la organización.",
   "settings.connections.save_access": "Guardar cambios",

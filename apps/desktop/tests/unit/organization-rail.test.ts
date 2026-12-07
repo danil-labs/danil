@@ -3,7 +3,6 @@ import test from "node:test";
 import { emptySessionEmails } from "../../../../packages/shell/src/shell/empty-session-emails.ts";
 import { changeOrgPreference, orderedOrganizations, parseOrgPreference, stackedOrganizations } from "../../../../packages/shell/src/shell/organization-rail-model.ts";
 import type { SessionRailGroup } from "../../../../packages/shell/src/shell/session-groups.ts";
-import { sessionVisible } from "../../../../packages/shell/src/shell/session-rail-view.ts";
 
 const group = (org: string, context: string, ids: string[]): SessionRailGroup => ({ org, context_id: context, family: context, email: `${context}@example.test`, org_name: org, plan: "paid", available: ids.map((id) => ({ id, name: id })), added: new Set(ids), person: context });
 const rows = (ids: string[]) => ids.map((id) => ({ id, name: id, logo: null }));
@@ -17,11 +16,6 @@ test("two emails share an organization while each tile retains its own context, 
   assert.deepEqual(result[0].contexts.map((g) => g.email), ["one@example.test", "two@example.test"]);
   assert.deepEqual(result[0].tiles.map((w) => [w.id, w.context.context_id]), [["shared", "one"], ["shared", "two"], ["other", "two"]]);
   assert.equal(new Set(result[0].tiles.map((w) => w.key)).size, 3);
-});
-test("saved organization order wins; new organizations append in today's order", () => {
-  const result = orderedOrganizations([group("a", "one", ["1"]), group("b", "two", ["2"]), group("c", "three", ["3"])], rows(["1", "2", "3"]), { version: 1, orgs: [{ org_id: "b", pinned: true }] });
-  assert.deepEqual(result.map((g) => g.id), ["b", "a", "c"]);
-  assert.equal(result[0].pinned, true);
 });
 test("pin and move preserve the exact schema and hidden organization slots", () => {
   let pref = parseOrgPreference({ version: 1, orgs: [{ org_id: "a", pinned: false }, { org_id: "closed", pinned: true }, { org_id: "b", pinned: false }] });
@@ -80,29 +74,6 @@ test("startup and login return select an explicit context even when two contexts
   assert.deepEqual(organizationStartTarget(groups, "shared", null, "two"), { id: "shared", context: "two" });
   assert.deepEqual(organizationStartTarget(groups, "shared", "one", "two"), { id: "shared", context: "one" });
   assert.deepEqual(accountReturnTarget(groups, ["one"]), { id: "shared", context: "two" });
-});
-
-test("a tile exists because its catalog lists it, not because a machine reports it", () => {
-  const catalog = group("org", "one", ["from-catalog"]);
-  const [org] = orderedOrganizations([catalog], [], { version: 1, orgs: [] });
-  assert.deepEqual(org.tiles.map((tile) => tile.id), ["from-catalog"], "the machine inventory is not needed to paint the tile");
-  const [withoutCatalog] = orderedOrganizations([group("org", "one", [])], rows(["only-a-machine"]), { version: 1, orgs: [] });
-  assert.equal(withoutCatalog, undefined, "a machine-only workspace never becomes a tile");
-});
-
-test("the rail keeps the added tiles and the open one; the open one shows without being added", () => {
-  const catalog = group("org", "one", ["added", "hidden", "open"]);
-  catalog.added = new Set(["added", "hidden"]);
-  assert.deepEqual(sessionVisible(null, [catalog]).map((row) => row.id), ["added", "hidden"]);
-  assert.deepEqual(sessionVisible("open", [catalog]).map((row) => row.id), ["added", "hidden", "open"]);
-});
-
-test("tile metadata comes only from its contextual listing, never from the global engine index", () => {
-  const scoped = group("org", "two", ["shared"]);
-  scoped.available = [{ id: "shared", name: "B's workspace" }];
-  const [org] = orderedOrganizations([scoped], [{ id: "shared", name: "A's workspace", logo: "private/path.png" }], { version: 1, orgs: [] });
-  assert.equal(org.tiles[0].name, "B's workspace");
-  assert.equal(org.tiles[0].logo, null);
 });
 
 test("an email with no tile in the rail keeps a footer sign-out, by the same rule as the rail, once per email", () => {

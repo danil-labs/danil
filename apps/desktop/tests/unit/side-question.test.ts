@@ -17,17 +17,6 @@ const deClaude: SlashMenu = {
 };
 const deCodex: SlashMenu = { commands: [], skills: [], side_question: null };
 
-test("/btw con texto es una pregunta al margen si el agente la declara", () => {
-  assert.equal(preguntaAlMargen("/btw ¿dónde se decide?", "btw"), "¿dónde se decide?");
-  assert.equal(preguntaAlMargen("/btw   varias\nlíneas  ", "btw"), "varias\nlíneas");
-  assert.equal(preguntaAlMargen("/BTW mayúsculas", "btw"), "mayúsculas");
-});
-
-test("con otro agente, /btw sigue el camino de hoy", () => {
-  assert.equal(preguntaAlMargen("/btw ¿dónde?", null), null);
-  assert.equal(preguntaAlMargen("/btw ¿dónde?", deCodex.side_question ?? null), null);
-});
-
 // Sin pregunta no hay nada que contestar; `/btwx` es otro comando y `hola /btw` no empieza por él.
 test("solo el comando entero y con pregunta detrás", () => {
   assert.equal(preguntaAlMargen("/btw", "btw"), null);

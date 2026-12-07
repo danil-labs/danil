@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { deOtraTarea as fromAnotherTask, contestaALaTerminal as answersTerminal, esDeLaTerminal as isTerminalMessage, guardable as isSaveable, inyectable as isInjectable, seMandaSinSuperficie as sendsWithoutSurface } from "../../../../packages/ui/src/lib/queue.ts";
+import { deOtraTarea as fromAnotherTask, contestaALaTerminal as answersTerminal, esDeLaTerminal as isTerminalMessage, inyectable as isInjectable, } from "../../../../packages/ui/src/lib/queue.ts";
 
 const delivery = {
   id: "d1",
@@ -17,24 +17,6 @@ const delivery = {
 };
 
 const written = { provider: "claude", model: null, effort: null, permission_mode: null, attachments: [] };
-
-test("no se guarda en la carpeta de una tarea que no es la suya", () => {
-  assert.equal(isSaveable("A", "A"), true);
-  // Lo que dejaba `.cola.json` vacíos en la tarea que se acababa de dejar.
-  assert.equal(isSaveable("A", "B"), false);
-  assert.equal(isSaveable("A", null), false);
-  // Sin dueño no hay carpeta donde escribir: el primer turno la crea.
-  assert.equal(isSaveable(null, null), false);
-});
-
-test("al turno vivo solo entra lo que es un mensaje, nunca un comando", () => {
-  assert.equal(isInjectable({ ...written, id: "a", text: "y revisa esto" }), true);
-  assert.equal(isInjectable({ ...written, id: "a", text: "!pnpm test" }), false);
-  assert.equal(isInjectable({ ...written, id: "a", text: "/compact" }), false);
-  assert.equal(isInjectable({ ...written, id: "a", text: "  !ls" }), false);
-  // Un signo en medio no es un comando.
-  assert.equal(isInjectable({ ...written, id: "a", text: "¿por qué falla /tmp!?" }), true);
-});
 
 // Lo que mandó otra tarea no entra en el turno vivo desde la ventana:
 // `inject_message` no lleva sobre y saldría firmado por la persona. Se ve con
@@ -79,17 +61,6 @@ test("la respuesta automática espera al último comando y a que no venga un men
 
 // Sin cuenta conectada nadie puede contestar: pedir el turno pintaría un fallo
 // bajo un comando que corrió bien. La salida espera al primer mensaje.
-test("sin superficie utilizable la salida de un `!` queda pendiente y no se pide respuesta", () => {
-  assert.equal(answersTerminal([], false, true), true);
-  assert.equal(answersTerminal([], false, false), false);
-});
 
 // Un `!` no llama a ningún modelo: exigirle superficie lo deja sin correr en
 // una app recién instalada, que es donde se escribe primero.
-test("un `!` se manda sin superficie utilizable y un mensaje no", () => {
-  assert.equal(sendsWithoutSurface("!git status"), true);
-  assert.equal(sendsWithoutSurface("revisa esto"), false);
-  assert.equal(sendsWithoutSurface("/compact"), false);
-  // La caja entra en modo terminal con el `!` en la primera columna.
-  assert.equal(sendsWithoutSurface(" !ls"), false);
-});

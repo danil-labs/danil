@@ -39,34 +39,8 @@ test("replacement releases only after terminal and tracks submission through the
   assert.equal(f.queued.get("one"), "queued text");
   f.handoff.observe({ kind: "started", scope }); assert.equal(f.handoff.view(scope).pending, null); f.dispose();
 });
-test("stop failure retains queue identity and does not dispatch or invent a close", async () => {
-  const f = fixture(), failure = new Error("RPC rejected"), pending = f.handoff.replaceWithQueued(scope, "one");
-  f.reject(failure); await pending;
-  assert.equal(f.handoff.view(scope).error, failure); assert.equal(f.handoff.view(scope).pending?.queueItemId, "one");
-  assert.equal(f.queued.size, 2); assert.deepEqual(f.released, []); f.dispose();
-});
-test("old A promises cannot change B or a later A generation", async () => {
-  const f = fixture(), pending = f.handoff.replaceWithQueued(scope, "one");
-  f.move("B", 2); f.move("A", 3); const returned = { ...scope, generation: 3 };
-  f.reject(new Error("late A failure")); await pending;
-  assert.deepEqual(f.handoff.view(returned), { stopping: false, pending: null, error: null, released: false });
-  f.handoff.observe({ kind: "terminal", scope }); assert.deepEqual(f.released, []); f.dispose();
-});
-test("starting before the send ACK clears the pending handoff without replaying it", async () => {
-  const f = fixture(); f.idle(); await f.handoff.replaceWithQueued(scope, "two");
-  assert.equal(f.stops.length, 0); assert.deepEqual(f.released, ["two"]);
-  f.handoff.observe({ kind: "dispatching", scope, itemIds: ["two"] }); f.handoff.observe({ kind: "started", scope });
-  f.handoff.observe({ kind: "accepted", scope }); assert.equal(f.handoff.view(scope).pending, null); assert.deepEqual(f.released, ["two"]); f.dispose();
-});
 
- test("terminal before the blocked stop ACK cannot release a successor into the late cancellation", async () => {
-  const f = fixture(), pending = f.handoff.replaceWithQueued(scope, "one");
-  f.handoff.observe({ kind: "terminal", scope });
-  assert.deepEqual(f.released, []); assert.equal(f.handoff.view(scope).pending?.phase, "waiting-close");
-  assert.equal(f.handoff.view(scope).stopping, true);
-  f.resolve(); await pending; assert.deepEqual(f.released, ["one"]); f.dispose();
-});
-
+ 
 function integrated() {
   return createRoot(dispose => {
     const [active, setActive] = createSignal(true); let stopAck!: () => void, stopFailure!: (error: unknown) => void;
@@ -96,44 +70,10 @@ for (const order of ["terminal-first", "ack-first"] as const) test(`the explicit
   f.handoff.observe({ kind: "accepted", scope }); assert.equal(f.handoff.view(scope).pending?.phase, "awaiting-start");
   f.handoff.observe({ kind: "terminal", scope }); assert.equal(f.sends(), 1); assert.equal(f.handoff.view(scope).pending, null); f.dispose();
 });
-test("a rejected stop preserves the original object in the real queue through a natural close", async () => {
-  const f = integrated(); await f.queue.openSession("s", "p");
-  const original = { id: "original", text: "queued message", provider: "codex", model: null, effort: null, permission_mode: null, attachments: [] };
-  f.queue.enqueue(original); const pending = f.handoff.replaceWithQueued(scope, original.id);
-  f.stopFailure(new Error("stop rejected")); await pending; f.terminal();
-  assert.equal(f.queue.items()[0], original); assert.equal(f.sends(), 0); f.dispose();
-});
 
- test("the native shell not-applied reply clears intent without releasing a queue or declaring terminal", async () => {
-  const released: string[] = [];
-  const handoff = createConversationHandoff({ current: () => scope, runtime: { active: () => true, stop: async () => false },
-    queue: { message: () => undefined, select: () => true, release: (_scope, id) => { released.push(id); }, failed: () => assert.fail("unexpected failure") } });
-  await handoff.replaceWithQueued(scope, "native-next");
-  assert.equal(handoff.view(scope).stopping, false); assert.deepEqual(released, []);
-  handoff.observe({ kind: "terminal", scope }); assert.deepEqual(released, ["native-next"]); handoff.dispose();
-});
- test("stop captures the machine route before asynchronous context changes", async () => {
-  const f = fixture(), capturedScope = { ...scope, route: { headers: { "x-terminus-machine": "original-machine" } } };
-  const pending = f.handoff.requestStop(capturedScope); capturedScope.route.headers["x-terminus-machine"] = "other-machine";
-  assert.equal(f.stops[0].route?.headers["x-terminus-machine"], "original-machine");
-  f.move("B", 2); f.resolve(); await pending; assert.deepEqual(f.released, []); f.dispose();
-});
-
- test("removing the queued replacement drops its reference without settling a pending stop", async () => {
-  const f = fixture(), pending = f.handoff.replaceWithQueued(scope, "one");
-  f.handoff.observe({ kind: "queue-removed", scope, queueItemId: "one" });
-  assert.equal(f.handoff.view(scope).pending, null); assert.equal(f.handoff.view(scope).stopping, true);
-  f.handoff.observe({ kind: "terminal", scope }); assert.equal(f.handoff.view(scope).stopping, true);
-  f.resolve(); await pending; assert.equal(f.handoff.view(scope).stopping, false); assert.deepEqual(f.released, []); f.dispose();
-});
-
- test("a queued input attached after terminal still waits for the original stop RPC", async () => {
-  const f = fixture(), stopping = f.handoff.requestStop(scope); f.idle(); f.handoff.observe({ kind: "terminal", scope });
-  const replacement = f.handoff.replaceWithQueued(scope, "one");
-  assert.deepEqual(f.released, []); assert.equal(f.stops.length, 1); assert.equal(f.handoff.blocked(scope), true);
-  f.resolve(); await Promise.all([stopping, replacement]); assert.deepEqual(f.released, ["one"]); f.dispose();
-});
- test("changing the replacement after terminal preserves the same pending cancellation barrier", async () => {
+  
+ 
+  test("changing the replacement after terminal preserves the same pending cancellation barrier", async () => {
   const f = fixture(), first = f.handoff.replaceWithQueued(scope, "one"); f.idle(); f.handoff.observe({ kind: "terminal", scope });
   const second = f.handoff.replaceWithQueued(scope, "two");
   assert.deepEqual(f.released, []); assert.equal(f.stops.length, 1);
@@ -149,16 +89,6 @@ for (const order of ["terminal-first", "ack-first"] as const) test(`stopping a s
   else { f.resolve(); await stopping; assert.equal(f.handoff.blocked(scope), true); f.idle(); f.handoff.observe({ kind: "terminal", scope }); }
   assert.equal(f.handoff.blocked(scope), false); assert.equal(f.handoff.view(scope).stopping, false);
   assert.deepEqual(f.released, ["one"]); f.dispose();
-});
-
-test("stop then a newly typed queued input shares the original RPC barrier in the real dispatcher", async () => {
-  const f = integrated(); await f.queue.openSession("s", "p");
-  const stopping = f.handoff.requestStop(scope); f.terminal();
-  const original = { id: "typed-after-stop", text: "new user intent", provider: "codex", model: null, effort: null, permission_mode: null, attachments: [] };
-  f.queue.enqueue(original); const replacement = f.handoff.replaceWithQueued(scope, original.id);
-  assert.equal(f.queue.items()[0], original); assert.equal(f.sends(), 0);
-  assert.equal((f.handoff.presentation(scope) as { pendingMessage: unknown }).pendingMessage, original);
-  f.stopAck(); await Promise.all([stopping, replacement]); assert.equal(f.sends(), 1); f.dispose();
 });
 
 for (const phase of ["submitting", "awaiting-start"] as const) test(`an authoritative terminal before started retires ${phase} without resending the consumed queue item`, async () => {

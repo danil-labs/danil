@@ -5,7 +5,7 @@ import { responses } from "./push-fixture.mjs";
 const scenario = process.argv[2] ?? "stale";
 let generation = 0;
 // Families without losses are applied as soon as the preview returns.
-let reject = !["clean", "working", "concurrent", "enginenone"].includes(scenario);
+let reject = !["clean", "working", "concurrent", "enginenone", "unknownfeatures", "absentfeatures"].includes(scenario);
 const blockersAsked = [];
 const previews = [];
 const applications = [];
@@ -16,7 +16,7 @@ const member = (id, project) => ({ workspace: "w", project, id, title: `Task ${i
 const clean = (id, project) => ({ workspace: "w", project, id, title: `Task ${id}`, working: false, files: [], inspection: { status: "complete" } });
 // unmerged / unchecked: a clean family whose child branch is not integrated, or whose integration cannot be read;
 // extra: the engine family has one more member than the subtask the rail announced.
-const family = () => ["clean", "concurrent", "unmerged", "unchecked"].includes(scenario) ? [clean("t1", "p1"), clean("child", "p2")]
+const family = () => ["clean", "concurrent", "unmerged", "unchecked", "unknownfeatures", "absentfeatures"].includes(scenario) ? [clean("t1", "p1"), clean("child", "p2")]
   // engine*: a newer engine reports `integration` per member, so the finish check is not asked.
   : scenario.startsWith("engine") ? [{ ...clean("t1", "p1"), integration: "none" }, { ...clean("child", "p2"), integration: { enginenone: "merged", engineunmerged: "unmerged", engineunchecked: "unchecked", engineunknown: "rebased" }[scenario] }]
   : scenario === "extra" ? [clean("t1", "p1"), clean("child", "p2"), clean("handoff", "p3")]
@@ -33,8 +33,12 @@ const app = await boot("listo", "delete-task-consent", responses({
     if (scenario === "unchecked" && args.id === "child") throw { code: "operation_failed", message: "GitHub did not answer" };
     return { unsaved: [], not_finished: scenario === "unmerged" && args.id === "child" };
   },
-  machine_list: [{ id: "local", local: true, active: true, on: true, hosts: true, features: scenario === "unsupported" ? [] : ["task_lifecycle_v1"] }],
-  task_lifecycle_preview: args => (previews.push(args.id), scenario === "concurrent" ? sleep(500) : Promise.resolve()).then(() => ({ members: family(), consent: ["inspection", "cleanfailed"].includes(scenario) ? null : `snapshot-${++generation}` })),
+  // unsupported: a known feature list without task_lifecycle_v1; unknownfeatures / absentfeatures: an empty or missing
+  // list (the web) asks the engine; enginerefuses: the engine does not know the command.
+  machine_list: [{ id: "local", local: true, active: true, on: true, hosts: true, ...(scenario === "absentfeatures" ? {} : { features: scenario === "unsupported" ? ["remote_child_v1"] : ["unknownfeatures", "enginerefuses"].includes(scenario) ? [] : ["task_lifecycle_v1"] }) }],
+  task_lifecycle_preview: args => (previews.push(args.id), scenario === "concurrent" ? sleep(500) : Promise.resolve()).then(() => {
+    if (scenario === "enginerefuses") throw { code: "command", detail: "task_lifecycle_preview" };
+  }).then(() => ({ members: family(), consent: ["inspection", "cleanfailed"].includes(scenario) ? null : `snapshot-${++generation}` })),
   task_lifecycle_apply: async args => {
     applications.push(args);
     if (scenario === "concurrent") await sleep(1500);
@@ -77,19 +81,22 @@ try {
     console.log("PASS: a second deletion does not take over the hidden one");
     process.exit(0);
   }
-  if (!["clean", "working", "enginenone"].includes(scenario)) assert.ok(dialog());
-  if (scenario === "unsupported") {
+  if (!["clean", "working", "enginenone", "unknownfeatures", "absentfeatures"].includes(scenario)) assert.ok(dialog());
+  if (scenario === "unsupported" || scenario === "enginerefuses") {
     assert.match(dialog().textContent, /no admite el borrado/);
-    assert.equal(app.commands.includes("task_lifecycle_preview"), false);
+    assert.deepEqual(previews, scenario === "unsupported" ? [] : ["t1"], "only an unknown feature list asks the engine");
+    assert.deepEqual(applications, []);
     assert.equal([...dialog().querySelectorAll('button')].find(el => el.textContent.trim() === "Borrar la tarea").disabled, true);
-    console.log("PASS: unsupported engine blocks deletion without legacy fallback");
+    assert.equal([...dialog().querySelectorAll('button')].find(el => el.textContent.trim() === "Revisar de nuevo").disabled, true, "inspect again stays off");
+    console.log(`PASS: ${scenario}: deletion is refused without legacy fallback`);
     process.exit(0);
   }
   const remove = () => [...dialog().querySelectorAll('button')].find(el => el.textContent.trim() === "Borrar la tarea");
   const reviewAll = () => dialog().querySelector('[data-delete-review-all]');
   const boxes = () => [...dialog().querySelectorAll('input[type="checkbox"]:not([data-delete-review-all])')];
-  if (scenario === "clean" || scenario === "working" || scenario === "enginenone") {
+  if (["clean", "working", "enginenone", "unknownfeatures", "absentfeatures"].includes(scenario)) {
     if (scenario === "enginenone") assert.deepEqual(blockersAsked, [], "the preview's integration replaces the finish check");
+    if (scenario.endsWith("features")) assert.deepEqual(previews, ["t1"], "unknown features ask the engine instead of refusing");
     assert.equal(dialog(), null, "a family without losses opens no second window");
     assert.deepEqual(applications.map(args => [args.consent, args.discard]), [["snapshot-1", false]]);
     assert.deepEqual(app.failures, []);

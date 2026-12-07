@@ -34,24 +34,6 @@ const REGISTRY: AccountWorkspace[] = [
 ];
 const HOSTS = [{ id: "cmp_vm" }, { id: "cmp_mac" }];
 
-test("con la VM dormida y la Mac sin workspaces, la lista trae los de la cuenta", () => {
-  // La VM no contestó (`null`); la Mac contestó sin ninguno.
-  const perHost = { cmp_vm: null, cmp_mac: [] };
-  assert.deepEqual(workspaceEntries(HOSTS, perHost, null), [], "sin registro, la lista vacía de hoy");
-  const list = workspaceEntries(HOSTS, perHost, REGISTRY);
-  assert.deepEqual(
-    list.map((w) => [w.id, w.name, w.hosts]),
-    [["w1", "Producto", ["cmp_vm"]]],
-  );
-});
-
-test("la fila de una máquina que contesta manda, y la que contestó sin el workspace no es miembro", () => {
-  const list = workspaceEntries(HOSTS, { cmp_vm: null, cmp_mac: [{ id: "w1", name: "Producto en la Mac" }] }, REGISTRY);
-  assert.deepEqual(list.map((w) => [w.name, w.hosts]), [["Producto en la Mac", ["cmp_vm", "cmp_mac"]]]);
-  const awake = workspaceEntries(HOSTS, { cmp_vm: [], cmp_mac: [] }, REGISTRY);
-  assert.deepEqual(awake.map((w) => w.hosts), [[]], "la VM despierta dice que ya no lo tiene");
-});
-
 test("las carpetas del registro se ven en la máquina donde nacieron, o en la primera del workspace", () => {
   const empty = { folders: [] as Folder[], tasks: [] };
   const filled = withAccountFolders(empty, REGISTRY, "w1", ["cmp_vm"]);
@@ -75,17 +57,20 @@ test("la lista del teléfono esconde las delegadas bajo su lanzador, como el esc
   assert.deepEqual(delegatedOf(merged.delegated, "lanzador").map((t) => t.id), ["delegada"]);
 });
 
-test("una hija remota cuelga de su coordinador en otra máquina solo si su máquina anuncia `remote_child_v1`", () => {
+test("una hija remota cuelga de su coordinador en otra máquina, sepa o no el teléfono qué anuncia", () => {
   const row = (id: string, created_at: number, extra: object = {}) => ({ id, title: id, provider: "codex", model: null, created_at, updated_at: 0, esperando: false, agent: null, ...extra });
   const mac = tasksOf({ p1: [row("coord", 3)] }, "cmp_mac", "w1");
-  const vm = tasksOf({ p1: [row("hija", 2, { remote_parent: { machine: "cmp_mac", workspace: "w1", task: "coord", request_id: "r" } })] }, "cmp_vm", "w1");
-  const part = (host: string, p: typeof mac, features: string[]) => ({ host, folders: [], ...p, agents: [], live: [], providers: [], cachedAt: null, features });
-  const on = mergeSnapshots([part("cmp_mac", mac, []), part("cmp_vm", vm, ["remote_child_v1"])], () => null);
-  assert.deepEqual(on.tasks.map((t) => t.id), ["coord"]);
-  assert.deepEqual(on.delegated.map((t) => [t.id, t.remote_launcher]), [["hija", "cmp_mac/coord"]]);
-  const off = mergeSnapshots([part("cmp_mac", mac, []), part("cmp_vm", vm, [])], () => null);
-  assert.deepEqual(off.tasks.map((t) => t.id), ["coord", "hija"], "sin la función, suelta como siempre");
-  assert.deepEqual(off.delegated, []);
+  const vm = tasksOf({ p1: [row("hija", 2, { remote_parent: { machine: "cmp_mac", workspace: "w1", task: "coord", request_id: "r" } }), row("huerfana", 1, { remote_parent: { machine: "cmp_gone", workspace: "w1", task: "x", request_id: "r2" } })] }, "cmp_vm", "w1");
+  const part = (host: string, p: typeof mac, features?: string[]) => ({ host, folders: [], ...p, agents: [], live: [], providers: [], cachedAt: null, ...(features ? { features } : {}) });
+  const view = (features?: string[]) => {
+    const merged = mergeSnapshots([part("cmp_mac", mac, features), part("cmp_vm", vm, features)], () => null);
+    return { tasks: merged.tasks.map((t) => [t.id, t.remote_orphan === true]), delegated: merged.delegated.map((t) => [t.id, t.remote_launcher]) };
+  };
+  const full = view(["remote_child_v1"]);
+  assert.deepEqual(full.tasks, [["coord", false], ["huerfana", true]], "la huérfana sale suelta y marcada");
+  assert.deepEqual(full.delegated, [["hija", "cmp_mac/coord"]]);
+  assert.deepEqual(view([]), full, "con la lista vacía, igual");
+  assert.deepEqual(view(undefined), full, "sin lista, igual");
 });
 
 test("foldersForNewTask prioriza las carpetas de la máquina activa e incluye git remotas sin duplicados", () => {
@@ -119,15 +104,6 @@ test("wakeableStoppedHosts elige solo VMs administradas apagadas o arrancando qu
   ];
   assert.deepEqual(wakeableStoppedHosts(hosts).map((h) => h.id), ["mch_nube", "mch_starting"]);
   assert.deepEqual(wakeableStoppedHosts(hosts, new Set(["mch_nube", "mch_starting"])).map((h) => h.id), []);
-});
-
-test("si la máquina solo devuelve el id del workspace como nombre, prevalece el nombre del catálogo", () => {
-  const list = workspaceEntries(
-    HOSTS,
-    { cmp_vm: [{ id: "w1", name: "w1" }], cmp_mac: null },
-    REGISTRY,
-  );
-  assert.deepEqual(list.map((w) => [w.id, w.name]), [["w1", "Producto"]]);
 });
 
 test("workspaceProjects conserva todas las carpetas únicas del workspace priorizando la máquina activa", () => {

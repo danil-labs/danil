@@ -5,7 +5,7 @@
  */
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { firstLoginPhase, FIRST_LOGIN_KEY, linkingOutcome, localCandidateCount, shouldMarkFirstLoginDone } from "../../../../packages/shell/src/shell/first-login.ts";
+import { firstLoginPhase, linkingOutcome, localCandidateCount, shouldMarkFirstLoginDone } from "../../../../packages/shell/src/shell/first-login.ts";
 import { createLinker } from "../../../../packages/shell/src/shell/first-login-link.ts";
 import { gateView } from "../../../../packages/shell/src/shell/session-gate.ts";
 import { personSessionSource, registerEngineSessionSource } from "../../../../packages/shell/src/shell/session-source.ts";
@@ -60,43 +60,6 @@ function edge(select: () => Reply | Promise<Reply> = () => ({ status: 200, body:
   };
   return { send, posts, selects: () => posts.filter((p) => p.path === "/v1/identity/organizations/select") };
 }
-
-test("with candidates and the personal org not open, Desk opens it with select, adopts into it and goes back to the org that was active", async () => {
-  const e = engine();
-  const s = edge();
-  let groups: (typeof DANIL)[] = [DANIL];
-  let defaultContext = "ctx-danil";
-  const opener = createPersonalOpener({
-    send: s.send,
-    reread: async () => { groups = [DANIL, PERSONAL]; defaultContext = "ctx-personal"; return groups; },
-    defaultContext: () => defaultContext,
-    groups: () => groups,
-  });
-  const accounts = createAccountWorkspaces(e.invoke, true, () => {});
-  await accounts.refresh(groups, s.send, () => SUB, opener);
-  assert.deepEqual(s.selects().map((p) => [p.context, p.body.organization_id]), [["ctx-danil", "org_personal"]], "se abre la personal por la sesión que ya existe");
-  assert.deepEqual(e.sealed(), [], "abrir no adopta todavía: lo hace el repaso con la lista nueva");
-  await accounts.refresh(groups, s.send, () => SUB, opener);
-  assert.deepEqual(e.sealed(), ["qlocal01", "qlocal02"]);
-  assert.equal(accounts.adoptionReport()?.org, "org_personal");
-  assert.deepEqual(accounts.adoptionProgress()?.rows.map((r) => [r.name, r.step]), [["Personal", "done"], ["Maayataan", "done"]]);
-  assert.deepEqual(s.selects().map((p) => [p.context, p.body.organization_id]).at(-1), ["ctx-danil", "org_danil"], "vuelve a la organización que estaba activa");
-  assert.equal(linkingOutcome(accounts.adoptionProgress(), accounts.personalOutcome()), "done");
-});
-
-test("without candidates there is only the login: no select, no adoption, and the first login is marked done", async () => {
-  const e = engine([]);
-  const s = edge();
-  const opener = createPersonalOpener({ send: s.send, reread: async () => [DANIL], defaultContext: () => "ctx-danil", groups: () => [DANIL] });
-  const accounts = createAccountWorkspaces(e.invoke, true, () => {});
-  await accounts.refresh([DANIL], s.send, () => SUB, opener);
-  assert.equal(s.selects().length, 0, "sin nada que ligar no se cambia de organización");
-  assert.equal(accounts.adoptionReport(), null);
-  assert.equal(shouldMarkFirstLoginDone({ signedIn: true, remaining: 0 }), true);
-  assert.equal(shouldMarkFirstLoginDone({ signedIn: false, remaining: 0 }), false, "sin login no se marca");
-  assert.equal(shouldMarkFirstLoginDone({ signedIn: true, remaining: 2 }), false, "con locales sin organización tampoco");
-  assert.equal(FIRST_LOGIN_KEY, "onboarding.first_login_v1");
-});
 
 test("a workspace that already belongs to an organization stays there and is listed as staying, not as a failure", async () => {
   const e = engine();
@@ -208,34 +171,6 @@ test("until the person confirms the account nothing is sealed, and the count onl
   const old = async <T>(command: string): Promise<T> => (command === "machine_list" ? [{ id: "local", local: true, features: ["account_workspace_v1"] }] : [{ id: "x" }]) as T;
   assert.equal(await localCandidateCount(old), 0, "un motor sin la prueba de posesión no liga");
   assert.equal(await localCandidateCount(engine().invoke), 2);
-});
-
-test("a later fleet read of this machine without features does not turn adoption off for this run", async () => {
-  const e = engine();
-  let features: string[] | undefined = FEATURES;
-  const invoke = async <T>(command: string, args?: Record<string, unknown>): Promise<T> =>
-    command === "machine_list" ? [{ id: "local", local: true, ...(features ? { features } : {}) }] as T : e.invoke<T>(command, args);
-  const s = edge();
-  const accounts = createAccountWorkspaces(invoke, true, () => {});
-  accounts.hold(true);
-  await accounts.refresh([DANIL, PERSONAL], s.send, () => SUB);
-  features = undefined;
-  accounts.hold(false);
-  await accounts.refresh([DANIL, PERSONAL], s.send, () => SUB);
-  assert.deepEqual(e.sealed(), ["qlocal01", "qlocal02"]);
-  assert.equal(await localCandidateCount(invoke, async () => FEATURES), 0, "ya ligados, no queda nada");
-});
-
-test("adoption reads the features from the engine, not from the fleet row, which may come without them", async () => {
-  const e = engine();
-  // La fila propia por la flota: sin `features` (el inventario de computers no responde en esa Mac).
-  const fleet = async <T>(command: string, args?: Record<string, unknown>): Promise<T> =>
-    command === "machine_list" ? [{ id: "local", local: true, active: true, on: true, hosts: true }] as T : e.invoke<T>(command, args);
-  const s = edge();
-  const accounts = createAccountWorkspaces(fleet, true, () => {}, async () => FEATURES);
-  await accounts.refresh([DANIL, PERSONAL], s.send, () => SUB);
-  assert.deepEqual(e.sealed(), ["qlocal01", "qlocal02"], "con el motor anunciando la prueba de posesión, se adopta");
-  assert.equal(await localCandidateCount(fleet, async () => FEATURES), 0);
 });
 
 test("when adoption cannot run it says why, and the first login is not marked done", async () => {

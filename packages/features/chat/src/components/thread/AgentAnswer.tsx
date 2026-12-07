@@ -1,9 +1,10 @@
-import { createMemo, createSignal, Index, Show, type JSX } from "solid-js";
+import { createMemo, createSignal, Index, lazy, Show, Suspense, type JSX } from "solid-js";
 import { imagenInerte } from "../../../../../ui/src/lib/chat/links";
+import { t } from "../../../../../ui/src/lib/i18n";
 import { splitNextSteps, type NextStepsPart } from "../../../../../ui/src/lib/chat/nextSteps";
 import { CarruselDeImagenes } from "../../../../../ui/src/EnlargeableImage";
 import { Markdown } from "../../../../../ui/src/Markdown";
-import ChatVisual from "../ChatVisual";
+import { Spinner } from "../../../../../ui/src/Spinner";
 import NextSteps from "../NextSteps";
 import { splitChatVisuals, type ChatVisual as Visual } from "../../model/visualDirective";
 import {
@@ -12,6 +13,8 @@ import {
 } from "../../model/messagingConnectLinks";
 import type { MessagingChannelType } from "../../model/messagingMcpApp";
 import type { VisualBudget } from "../../model/visualBudget";
+
+const ChatVisual = lazy(() => import("../ChatVisual"));
 
 
 export type RespuestaRapida = {
@@ -66,6 +69,10 @@ export function TextoConSiguientes(props: {
   return (
     <Index each={partes()}>
       {(parte) => {
+        const visual = () => {
+          const p = parte();
+          return p.kind === "visual" ? p : null;
+        };
         const bloque = () => {
           const p = parte();
           return p.kind === "next_steps" ? p : null;
@@ -81,7 +88,7 @@ export function TextoConSiguientes(props: {
         };
         return (
           <Show
-            when={parte().kind === "visual" && props.readVisual}
+            when={visual() && props.readVisual}
             fallback={
               <Show
                 when={connectUrl()}
@@ -107,7 +114,36 @@ export function TextoConSiguientes(props: {
               </Show>
             }
           >
-            <ChatVisual visual={parte() as Visual} owner={props.owner} budget={props.visualBudget} read={(file) => props.readVisual!(file)} open={props.openVisual} />
+            <Suspense
+              fallback={
+                <div
+                  class="my-4 flex w-full items-center gap-3 rounded-lg border border-border bg-surface-raised px-3 py-2.5 text-left"
+                  data-chat-visual-loading=""
+                  aria-busy="true"
+                >
+                  <span class="min-w-0 flex-1">
+                    <span class="block truncate text-sm font-semibold text-neutral-950">
+                      {visual()?.title || t("chat.visual.title")}
+                    </span>
+                  </span>
+                  <span class="grid size-8 shrink-0 place-items-center text-neutral-500">
+                    <Spinner size={16} label={t("chat.visual.loading")} />
+                  </span>
+                </div>
+              }
+            >
+              <Show when={visual()}>
+                {(v) => (
+                  <ChatVisual
+                    visual={v()}
+                    owner={props.owner}
+                    budget={props.visualBudget}
+                    read={(file) => props.readVisual!(file)}
+                    open={props.openVisual}
+                  />
+                )}
+              </Show>
+            </Suspense>
           </Show>
         );
       }}

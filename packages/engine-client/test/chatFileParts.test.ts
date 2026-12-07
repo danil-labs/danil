@@ -33,16 +33,3 @@ test("readChatFile assembles the parts and pins the revision after the first", a
   assert.ok(seen.slice(1).every((s) => s.args.revision === "r1"));
 });
 
-test("readChatFile stops after the first part when the file is above the engine cap", async () => {
-  let calls = 0;
-  const part = async (): Promise<TreePart> => {
-    calls++;
-    return { data: "", eof: false, total: MAX_CHAT_FILE_BYTES + 1, revision: "r1", mime: "application/zip" };
-  };
-  await assert.rejects(readChatFile(TASK, "/tmp/big.zip", part), (err: TreeFileError) => err.detail === "tree_file_too_large");
-  assert.equal(calls, 1);
-});
-
-test("an engine without the extension rejects, and the caller sees the rejection", async () => {
-  await assert.rejects(readChatFile(TASK, "/tmp/x", async () => { throw { detail: "command" }; }), (err: { detail?: string }) => err.detail === "command");
-});

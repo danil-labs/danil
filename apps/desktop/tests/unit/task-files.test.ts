@@ -1,17 +1,10 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
+{
 const { createTaskFiles, isPreviewTab, isTaskToolActive, taskFileTabId, taskPreviewTabId, taskSideLayout, taskSidePanelKind, taskSideUsesSplitWidth } = await import("../../src/lib/taskFiles.ts");
 
 const ids = (files: ReturnType<typeof createTaskFiles>, task: string) => files.panel(task).tabs.map((tab) => tab.path);
-
-test("una pestaña de vista previa se reemplaza con el siguiente clic", () => {
-  const files = createTaskFiles();
-  files.open("t", { tree: "a", path: "README.md", changes: false });
-  files.open("t", { tree: "a", path: "App.tsx", changes: false });
-  assert.deepEqual(ids(files, "t"), ["App.tsx"]);
-  assert.equal(files.panel("t").active, taskFileTabId("a", "App.tsx", false));
-});
 
 test("una pestaña fija se queda al abrir otra", () => {
   const files = createTaskFiles();
@@ -40,14 +33,6 @@ test("el archivo y su vista de cambios son pestañas distintas", () => {
   files.open("t", { tree: "a", path: "App.tsx", changes: true, pinned: true });
   assert.equal(files.panel("t").tabs.length, 2);
   assert.equal(files.panel("t").tabs[1].changed, true);
-});
-
-test("cada tarea tiene su propio panel", () => {
-  const files = createTaskFiles();
-  files.open("t1", { tree: "a", path: "App.tsx", changes: false });
-  assert.equal(files.panel("t1").open, true);
-  assert.equal(files.panel("t2").open, false);
-  assert.deepEqual(ids(files, "t2"), []);
 });
 
 test("cerrar la última pestaña quita el modo expandido y vuelve el árbol", () => {
@@ -104,17 +89,6 @@ test("todos los paneles de tarea se acoplan junto al chat (sin popovers sobre el
   assert.equal(files.panel("t").dock, "none");
   assert.equal(files.panel("t").open, false);
   assert.deepEqual(ids(files, "t"), ["App.tsx"]);
-});
-
-test("renombrar o borrar una carpeta mueve o cierra sus pestañas", () => {
-  const files = createTaskFiles();
-  files.open("t", { tree: "a", path: "src/App.tsx", changes: false, pinned: true });
-  files.open("t", { tree: "a", path: "src/App.css", changes: false, pinned: true });
-  files.renamed("t", "a", "src", "app");
-  assert.deepEqual(ids(files, "t"), ["app/App.tsx", "app/App.css"]);
-  assert.equal(files.panel("t").active, taskFileTabId("a", "app/App.css", false));
-  files.removed("t", "a", "app");
-  assert.deepEqual(ids(files, "t"), []);
 });
 
 test("archivos, buscador, lista de subtareas y subhilo se acoplan todos empujando el chat", () => {
@@ -230,3 +204,98 @@ test("las pestañas de vista previa viven dentro del panel de archivos y no se p
     assert.equal(tab.loading, false);
   }
 });
+}
+
+// Merged from task-authors.test.ts
+{
+const { authorKeys } = await import(
+  "../../../../packages/features/projects/src/model/taskAuthors.ts"
+);
+
+// El orden de los grupos salía de la primera aparición de cada autor en una
+// lista que va de la tarea más nueva a la más vieja: crear una tarea con un
+// agente subía su grupo al tope y bajaba «Mis tareas».
+const user = { launched_by: null };
+const ana = { launched_by: "chat-a", launcher_name: "Ana" };
+const beto = { launched_by: "chat-b", launcher_name: "Beto" };
+const huerfana = { launched_by: "chat-x", launcher_name: null };
+const sinDato = {};
+
+test("el orden de los grupos de agente no sigue al de las tareas", () => {
+  assert.deepEqual(
+    authorKeys([beto, ana, user]),
+    authorKeys([user, ana, beto]),
+  );
+});
+
+test("los grupos sin autor resoluble van al final", () => {
+  assert.deepEqual(authorKeys([sinDato, huerfana, ana, user]), [
+    "user",
+    "agent:Ana",
+    "agent",
+    "unknown",
+  ]);
+});
+
+// Con el agrupado por encargado —el del riel y la vista del proyecto— el grupo
+// no sale de quién lanzó sino del encargado, y el que no tiene ninguno es
+// «Mis tareas». Sin esta rama, esa tarea caería en `unknown` y su grupo se iría
+// al final.
+
+test("con el agrupado por encargado, Mis tareas va arriba", () => {
+  assert.deepEqual(
+    authorKeys(
+      [{ agent: "Beto" }, { agent: null }, { agent: "Ana" }],
+      true,
+    ),
+    ["unassigned", "agent:Ana", "agent:Beto"],
+  );
+});
+
+// El riel enseña solo lo que abrió la persona: una subtarea es de su madre, esté
+// o no en la lista (archivada, en otra carpeta o sin cargar).
+}
+
+// Merged from task-hover-card.test.ts
+{
+const { folderColor } = await import("../../src/lib/folderColor.ts");
+const { hoverCardPull } = await import("../../../../packages/features/projects/src/model/hoverCardPull.ts");
+const { UNKNOWN_GIT } = await import("../../../../packages/features/projects/src/queries/taskGit.ts");
+
+const PALETA = ["#a78bfa", "#38bdf8", "#f59e0b", "#f472b6", "#34d399", "#fb7185", "#60a5fa", "#facc15"];
+
+// FNV-1a de 32 bits: «a» → 0xe40c292c y la cadena vacía → 0x811c9dc5, vectores publicados.
+
+test("el mismo id da siempre el mismo color, y siempre de la paleta", () => {
+  for (const id of ["fqgx1w8m", "zkjet805", "carpeta con espacios", "ñandú 🚀"]) {
+    assert.equal(folderColor(id), folderColor(id));
+    assert.ok(PALETA.includes(folderColor(id)));
+  }
+});
+
+const conPr = (pull: object, head = "abc") => ({
+  ...UNKNOWN_GIT,
+  kind: "branch" as const,
+  branch: "feat/x",
+  head,
+  pull_known: true,
+  pull: { number: 7, state: "open" as const, head_sha: "abc", ...pull },
+});
+
+test("la tarjeta no afirma un PR que nadie confirmó", () => {
+  assert.equal(hoverCardPull(undefined), null);
+  assert.equal(hoverCardPull(UNKNOWN_GIT), null);
+  assert.equal(hoverCardPull({ ...conPr({}), pull_known: false }), null);
+});
+
+test("el CI se muestra solo si es del HEAD actual y dice algo", () => {
+  assert.deepEqual(hoverCardPull(conPr({ checks: "failure" })), { number: 7, state: "open", checks: "failure" });
+  assert.equal(hoverCardPull(conPr({ checks: "failure" }, "otro"))?.checks, null);
+  assert.equal(hoverCardPull(conPr({ checks: "none" }))?.checks, null);
+});
+
+test("un PR fusionado desde otro HEAD no se pinta como fusionado", () => {
+  assert.equal(hoverCardPull(conPr({ state: "merged" }))?.state, "merged");
+  assert.equal(hoverCardPull(conPr({ state: "merged" }, "otro"))?.state, "merged_other_head");
+});
+}

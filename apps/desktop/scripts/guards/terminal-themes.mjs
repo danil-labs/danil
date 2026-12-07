@@ -15,9 +15,10 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "../..");
-const CSS = join(ROOT, "src/styles/terminal.css");
-const GLOBAL = join(ROOT, "src/styles/global.css");
-const CATALOGO = join(ROOT, "src/lib/terminal-themes.ts");
+const REPO = join(ROOT, "../..");
+const CSS = join(REPO, "packages/ui/src/styles/terminal.css");
+const GLOBAL = join(REPO, "packages/ui/src/styles/global.css");
+const CATALOGO = join(REPO, "packages/features/chat/src/model/terminal-themes.ts");
 
 const PROPIOS = ["--color-terminal", "--color-diff-"];
 const POR_OMISION = "terminus";

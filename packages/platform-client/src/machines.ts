@@ -68,6 +68,7 @@ export function machineToComputer(m: Machine): Computer & { state: MachineState 
     raw === "running" ? (connected ? "online" : "offline")
     : raw === "reserved" ? "provisioning"
     : raw === "starting" ? "starting"
+    : raw === "suspended" ? "suspended"
     : raw === "stopped" || raw === "stopping" ? "stopped"
     : "unknown";
   const kind = normalizeMachineKind(m.kind);
@@ -274,8 +275,9 @@ export function machinesClient(config: MachinesConfig) {
       }
     },
 
-    /** Un ticket de un solo uso para el canal de datos. Si la URL no pasa la validación, el ticket no sale de aquí. */
-    admission: (id: string): Promise<MachinesAnswer<Admission>> => issueAdmission(id),
+    /** Un ticket de un solo uso para el canal de datos. Con `allowOffline`, admite sesión espejo/cola con la VM apagada. */
+    admission: (id: string, opts?: { allowOffline?: boolean }): Promise<MachinesAnswer<Admission>> =>
+      issueAdmission(id, opts?.allowOffline ? { body: '{"allow_offline":true}' } : {}),
 
     /**
      * El túnel de un puerto de la máquina hacia el borde (`port_tunnel_v1`): el motor ya aprobó el lease

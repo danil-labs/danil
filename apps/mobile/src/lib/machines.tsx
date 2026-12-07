@@ -3,7 +3,7 @@ import type { Answer, Computer } from "@terminus/computers";
 import { placeWorkspaces, type EdgeWorkspace } from "./edge-workspaces";
 import { type EngineEvent, type WorkspaceAttention, mergeAttention } from "@terminus/protocol";
 import { store } from "./store";
-import { sliceStorage } from "./sliceStorage";
+import { clearAllSliceStorage, sliceStorage } from "./sliceStorage";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { AppState } from "react-native";
 import { useAccount } from "./account";
@@ -212,8 +212,12 @@ function LiveMachinesProvider({ children, active }: { children: ReactNode; activ
           setFleet("ok");
           applyComputers(answer.value);
         }
-        if (answer.kind === "license" || answer.kind === "no_account") setFleet(answer.kind);
-        else if (answer.kind === "error") setFleet("error");
+        if (answer.kind === "license" || answer.kind === "no_account") {
+          void clearAllSliceStorage();
+          setFleet(answer.kind);
+        } else if (answer.kind === "unauthorized") {
+          void clearAllSliceStorage();
+        } else if (answer.kind === "error") setFleet("error");
       },
       { retry: (read) => read?.answer.kind === "error" && read.access === null, first: RETRY_FIRST_MS, max: RETRY_MAX_MS },
     );
@@ -237,26 +241,44 @@ function LiveMachinesProvider({ children, active }: { children: ReactNode; activ
   // Una sola flota por sesión de Danil (`@terminus/fleet`), como el escritorio y la web: una sesión de relay por computadora.
   const machinesFleetRef = useRef<AccountFleet | null>(null);
   const [machinesFleet, setMachinesFleet] = useState<AccountFleet | null>(null);
+  const activeOrgId = account.organizations?.state.kind === "ready" ? account.organizations.state.active : null;
+  // Exige frontera explícita `(org, persona)`: sin organización lista nunca persiste rebanadas en disco.
+  const storageScope = activeOrgId && account.session?.user.id
+    ? `${activeOrgId}:${account.session.user.id}`
+    : null;
   useEffect(() => {
-    if (!signedIn) { machinesFleetRef.current = null; return setMachinesFleet(null); }
+    if (!signedIn) {
+      void clearAllSliceStorage();
+      machinesFleetRef.current = null;
+      return setMachinesFleet(null);
+    }
     let made: AccountFleet | null = null;
     let gone = false;
     // M reconexiones simultáneas comparten una sola lectura de `plane.computers()`; se reinicia con la sesión o el plano.
     const listing = singleflight(() => plane.computers());
-    void sliceStorage().then((storage) => {
+    void sliceStorage(storageScope).then((storage) => {
       if (gone) return;
       made = accountFleet({
         ...plane.relay,
-        onUnauthorized: () => void account.unauthorized(),
+        onUnauthorized: () => {
+          void clearAllSliceStorage();
+          void account.unauthorized();
+        },
         // Fijar, archivar o cerrar una sesión no son intenciones del relay: la VM se enciende por aquí.
         wake: plane.wake,
         beforeReconnect: (computer) => async () => {
           const answer = await listing();
-          if (answer.kind === "license" || answer.kind === "no_account") setFleet(answer.kind);
+          if (answer.kind === "license" || answer.kind === "no_account") {
+            void clearAllSliceStorage();
+            setFleet(answer.kind);
+          } else if (answer.kind === "unauthorized") {
+            void clearAllSliceStorage();
+          }
           if (answer.kind === "ok" && !answer.value.some((c) => c.computer_id === computer)) return false;
           return answer.kind !== "license" && answer.kind !== "no_account" && answer.kind !== "unauthorized";
         },
         storage,
+        storageScope,
       });
       machinesFleetRef.current = made;
       setMachinesFleet(made);
@@ -264,7 +286,7 @@ function LiveMachinesProvider({ children, active }: { children: ReactNode; activ
     // Al irse al fondo se guarda lo último de cada máquina.
     const sub = AppState.addEventListener("change", (state) => state !== "active" && made?.flush());
     return () => { gone = true; machinesFleetRef.current = null; sub.remove(); made?.close(); };
-  }, [signedIn, plane, account.unauthorized]);
+  }, [signedIn, plane, account.unauthorized, storageScope]);
 
   // Las computadoras de la cuenta en la flota (altas y bajas en vivo) y el bridge si está emparejado.
   useEffect(() => {

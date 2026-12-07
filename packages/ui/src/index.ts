@@ -37,3 +37,14 @@ export {
 } from "./projectIcons.ts";
 export { ACCESS_CONTACT, accessMailto } from "./lib/contact.ts";
 export { type StorageAlert, type StorageLevel, type StorageNotice, DISK_FULL, DISK_FULL_KEY, STORAGE_LEVELS, STORAGE_NOTICE_KEYS, disksOf, isDiskFull, keepDismissed, parseStorageAlert, sameStorageAlert, storageAlertOf, storageNotice, withStorageAlert, worstStorage } from "./lib/disk-space.ts";
+export {
+  type FormattedMachineFailure,
+  type MachineFailureAction,
+  type MachineFailureContext,
+  type MachineFailureTone,
+  type MachineFailureView,
+  type MachineLifecycleKind,
+  classifyMachineFailure,
+  extractMachineErrorCode,
+  machineFailureView,
+} from "./lib/machine-status.ts";

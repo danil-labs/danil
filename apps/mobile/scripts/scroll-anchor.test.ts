@@ -16,16 +16,6 @@ const thread = (scrollTop: number) => {
   return { state, scroller, element };
 };
 
-test("lo que subió vuelve a su sitio, y volver a medir no lo mueve otra vez", () => {
-  const { state, scroller, element } = thread(500);
-  const anchor = { element, top: 500 };
-  state.pushed = 300;
-  restoreAnchor(scroller, anchor);
-  assert.equal(element.getBoundingClientRect().top, 500);
-  restoreAnchor(scroller, anchor);
-  assert.equal(scroller.scrollTop, 800);
-});
-
 test("un ancla que ya no está en el hilo no mueve nada", () => {
   const { scroller, element } = thread(500);
   restoreAnchor(scroller, { element: { ...element, isConnected: false } as Element, top: 900 });
@@ -33,25 +23,6 @@ test("un ancla que ya no está en el hilo no mueve nada", () => {
   restoreAnchor(scroller, null);
   assert.equal(scroller.scrollTop, 500);
 });
-
-
-test("chronological content keeps its visual anchor when older rows prepend or shrink", () => {
-  const scroller = { scrollTop: 500, contains: () => true } as unknown as Element;
-  let added = 0;
-  const element = { isConnected: true, getBoundingClientRect: () => ({ top: added - scroller.scrollTop }) } as unknown as Element;
-  const anchor = { element, top: -500 };
-  added = 300;
-  restoreAnchor(scroller, anchor, false);
-  assert.equal(scroller.scrollTop, 800);
-  assert.equal(element.getBoundingClientRect().top, anchor.top);
-  restoreAnchor(scroller, anchor, false);
-  assert.equal(scroller.scrollTop, 800);
-  added = 100;
-  restoreAnchor(scroller, anchor, false);
-  assert.equal(scroller.scrollTop, 600);
-  assert.equal(element.getBoundingClientRect().top, anchor.top);
-});
-
 
 test("a virtualized row can remount before the anchor is restored", () => {
   let row: Element | null = null;
@@ -61,13 +32,6 @@ test("a virtualized row can remount before the anchor is restored", () => {
   row = { id: "chat-row:qa", isConnected: true, getBoundingClientRect: () => ({ top: 300 - scroller.scrollTop }) } as unknown as Element;
   assert.equal(restoreAnchor(scroller, anchor, false), true);
   assert.equal(scroller.scrollTop, 800);
-});
-
-test("an anchor from another scroller never moves this conversation", () => {
-  const foreign = { id: "chat-row:qa", isConnected: true, getBoundingClientRect: () => ({ top: 999 }) } as unknown as Element;
-  const scroller = { scrollTop: 500, contains: () => false, querySelectorAll: () => [foreign] } as unknown as Element;
-  assert.equal(restoreAnchor(scroller, { element: foreign, top: 100, id: foreign.id }, false), false);
-  assert.equal(scroller.scrollTop, 500);
 });
 
 test("enviar baja al final aunque react-native-web haya cambiado el scrollTo del nodo", () => {

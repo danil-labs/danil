@@ -57,7 +57,7 @@ import {
   isUnknownCommand,
 } from "@terminus/protocol";
 import type { TaskActivity } from "@terminus/design";
-import { canonicalAgentId, chipModel, FREE_ROUTER_OPENCODE, type FlatRow, isFreeRouterAgent, flattenTasks, launcherOf, REMOTE_CHILD_FEATURE, type RemoteScope, remoteLauncherOf, type Surface } from "@terminus/tasks";
+import { canonicalAgentId, chipModel, FREE_ROUTER_OPENCODE, type FlatRow, isFreeRouterAgent, flattenTasks, launcherOf, type RemoteScope, remoteLauncherOf, type Surface } from "@terminus/tasks";
 import { AUTO_MODE } from "./composer.ts";
 import { type Host, HostError } from "./hosts.ts";
 
@@ -67,6 +67,8 @@ export type Task = SessionRow & {
   host: string;
   /** Hija remota: la `taskKey` de su coordinador en otra máquina (`mergeSnapshots`). */
   remote_launcher?: string | null;
+  /** Hija remota cuyo coordinador no está a la vista: sale en la lista principal con su marca. */
+  remote_orphan?: boolean;
   /** La atención de la familia, si la entrada la carga (`withFamilyActivity`). */
   delegated_activity?: TaskActivity;
   workspace: string;
@@ -418,15 +420,15 @@ export function mergeSnapshots(parts: HostSnapshot[], tagMachines: (host: string
     for (const id of part.live) live.add(`${part.host}/${id}`);
     if (part.cachedAt !== null) cached = Math.max(cached ?? 0, part.cachedAt);
   }
-  // Una hija remota (otra máquina la mandó crear) va con su coordinador si está a la vista, como en el riel.
-  const remote: RemoteScope = {
-    announces: (machine) => !!parts.find((p) => p.host === machine)?.features?.includes(REMOTE_CHILD_FEATURE),
-    idOf: (machine, task) => taskKey({ host: machine, id: task }),
-  };
-  const keys = new Set(tasks.map(taskKey));
+  // Una hija remota (otra máquina la mandó crear) va con su coordinador si está a la vista, como en el riel;
+  // si no, sale suelta y marcada (`withRemoteLaunchers`). Decide la fila, no lo que anuncia su máquina.
+  const remote: RemoteScope = { idOf: (machine, task) => taskKey({ host: machine, id: task }) };
+  const keys = new Set([...tasks, ...delegated].map(taskKey));
   for (const task of tasks.splice(0)) {
-    const launcher = remoteLauncherOf({ ...task, machine: task.host }, remote);
-    (launcher && !task.pinned && keys.has(launcher) ? delegated : tasks).push(launcher ? { ...task, remote_launcher: launcher } : task);
+    const launcher = remoteLauncherOf(task, remote);
+    const found = launcher !== null && launcher !== taskKey(task) && keys.has(launcher);
+    const row = found ? { ...task, remote_launcher: launcher } : launcher ? { ...task, remote_orphan: true } : task;
+    (found && !task.pinned ? delegated : tasks).push(row);
   }
   tasks.sort((a, b) => b.created_at - a.created_at);
   const providers = Object.fromEntries(parts.map((p) => [p.host, p.providers]));

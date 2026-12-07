@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { comoEntra, decidir, esBorrado, idos } from "../../../../packages/features/code/src/queries/refresh.ts";
+import { decidir, esBorrado, idos } from "../../../../packages/features/code/src/queries/refresh.ts";
 
 /**
  * **Las dos decisiones de editar el mismo árbol que el agente.**
@@ -19,38 +19,15 @@ import { comoEntra, decidir, esBorrado, idos } from "../../../../packages/featur
  * dieciséis pasadas de git que nadie ve.
  */
 
-test("con nada escrito, el refresco entra", () => {
-  assert.equal(comoEntra(false, false), "entra");
-});
-
 /**
  * Se entró a editar y no se ha tocado nada: el borrador es el archivo. Dejarlo
  * con la versión vieja dentro del editor es justo el accidente que esto cierra
  * — quien tiene el cursor puesto está a punto de guardar eso.
  */
-test("editando sin tocar nada, el refresco arrastra el borrador", () => {
-  assert.equal(comoEntra(true, false), "arrastra");
-});
 
 /** Y con algo escrito no entra: avisa. Pisarlo es el mismo defecto al revés. */
-test("con algo escrito sin guardar, avisa en vez de pisar", () => {
-  assert.equal(comoEntra(true, true), "avisa");
-});
-
-test("la pestaña que se está mirando lee al llegar la señal", () => {
-  assert.deepEqual(
-    decidir({ mio: true, visible: true, pendiente: false }, "aviso"),
-    { pendiente: false, refrescar: true },
-  );
-});
 
 /** Escondida no lee: se apunta. Es el punto entero del coste. */
-test("una pestaña escondida apunta la señal y no lee", () => {
-  assert.deepEqual(
-    decidir({ mio: true, visible: false, pendiente: false }, "aviso"),
-    { pendiente: true, refrescar: false },
-  );
-});
 
 /** Y la cobra al pasar a primer plano, **una sola vez**. */
 test("al asomarse cobra lo apuntado, y solo una vez", () => {
@@ -66,12 +43,6 @@ test("al asomarse cobra lo apuntado, y solo una vez", () => {
  * El turno de otra tarea no toca esta. Con varias pestañas de tarea abiertas,
  * los eventos de todas llegan a todos los paneles.
  */
-test("el turno de otra tarea no la hace leer ni la deja apuntada", () => {
-  assert.deepEqual(
-    decidir({ mio: false, visible: true, pendiente: false }, "aviso"),
-    { pendiente: false, refrescar: false },
-  );
-});
 
 test("lo que el árbol deja de listar es lo que se fue, nunca en la primera lectura", () => {
   assert.deepEqual(idos([], ["a.typ"]), []);

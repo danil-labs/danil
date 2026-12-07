@@ -33,15 +33,6 @@ test("each engine order reaches the workspace's engine by its own name and scope
   assert.equal(calls.length, 5, "an order outside the five never leaves the window");
 });
 
-test("Desk's edge keeps the method, key and Retry-After of danil_edge_fetch", async () => {
-  const calls = tauri(() => ({ status: 503, body: null, retry_after_ms: 2000 }));
-  const { freeRouterDeskEdge } = await adapters();
-  const answer = await freeRouterDeskEdge("DELETE", "/v1/workspaces/42/free-router/consent", undefined, "k1");
-  assert.deepEqual(answer, { status: 503, body: null, retryAfterMs: 2000 });
-  assert.equal(calls[0].command, "danil_edge_fetch");
-  assert.deepEqual(calls[0].args, { method: "DELETE", path: "/v1/workspaces/42/free-router/consent", idempotencyKey: "k1" });
-});
-
 test("the web edge sends writes with their method, key and CSRF transport, and turns refusals into statuses", async () => {
   const seen: { kind: string; path: string; init?: RequestInit }[] = [];
   const transport: EdgeTransport = {

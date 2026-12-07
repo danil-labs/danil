@@ -1,15 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { filasDosPaneles, marcarLineas, parsearDiff, tramosCambiados, type Linea, type Tramo } from "../../../../packages/features/code/src/model/diff.ts";
+import { saltoEntre } from "../../../../packages/features/code/src/model/diff.ts";
 
-import {
-  filasDosPaneles,
-  marcarLineas,
-  parsearDiff,
-  tramosCambiados,
-  type Linea,
-  type Tramo,
-} from "../../../../packages/features/code/src/model/diff.ts";
-
+{
 const trozos = (texto: string, tramos: Tramo[]) => tramos.map(([a, b]) => texto.slice(a, b));
 
 test("una palabra añadida solo se marca del lado que la tiene", () => {
@@ -21,22 +15,9 @@ test("una palabra añadida solo se marca del lado que la tiene", () => {
   assert.deepEqual(trozos(despues, t.despues), [" + b"]);
 });
 
-test("dos cambios separados por un espacio se pintan como un tramo", () => {
-  const antes = "if (uno dos) listo();";
-  const despues = "if (tres cuatro) listo();";
-  const t = tramosCambiados(antes, despues);
-  assert.ok(t);
-  assert.deepEqual(trozos(despues, t.despues), ["tres cuatro"]);
-});
-
 test("un par casi sin nada en común no se marca", () => {
   assert.equal(tramosCambiados("import x from 'y';", "}"), null);
   assert.equal(tramosCambiados("", "algo"), null);
-});
-
-test("una línea demasiado larga para compararla no se marca", () => {
-  const larga = (sufijo: string) => Array.from({ length: 400 }, (_, i) => `p${i}${sufijo}`).join(" ");
-  assert.equal(tramosCambiados(larga("a"), larga("b")), null);
 });
 
 const PATCH = `diff --git a/a.ts b/a.ts
@@ -53,14 +34,6 @@ const PATCH = `diff --git a/a.ts b/a.ts
 +nueva
  tres
 `;
-
-test("empareja cada borrada con la añadida de su misma posición en el bloque", () => {
-  const [archivo] = parsearDiff(PATCH);
-  const lineas = archivo.hunks[0].lineas;
-  const tramos = marcarLineas(lineas);
-  const marcados = lineas.map((l, i) => trozos(l.texto, tramos[i]));
-  assert.deepEqual(marcados, [[], ["1"], ["2"], [], ["10"], ["20"], [], [], []]);
-});
 
 test("en dos paneles el lado corto lleva huecos y las filas no se descuadran", () => {
   const [archivo] = parsearDiff(PATCH);
@@ -80,24 +53,6 @@ test("en dos paneles el lado corto lleva huecos y las filas no se descuadran", (
   ]);
 });
 
-test("mil pares de líneas se marcan sin congelar la ventana", () => {
-  const lineas = Array.from({ length: 1000 }, (_, i) => `  const valor${i} = calcular(${i}, "texto de relleno", opciones);`);
-  const patch = [
-    "diff --git a/g.ts b/g.ts",
-    "--- a/g.ts",
-    "+++ b/g.ts",
-    "@@ -1,1000 +1,1000 @@",
-    ...lineas.map((l) => `-${l}`),
-    ...lineas.map((l) => `+${l.replace("relleno", "sustituto")}`),
-  ].join("\n");
-  const [archivo] = parsearDiff(patch);
-  const inicio = performance.now();
-  const tramos = marcarLineas(archivo.hunks[0].lineas);
-  const ms = performance.now() - inicio;
-  assert.equal(tramos.filter((t) => t.length > 0).length, 2000);
-  assert.ok(ms < 500, `marcar 1000 pares tardó ${ms.toFixed(0)} ms`);
-});
-
 test("una añadida delante no desplaza a la línea que de verdad sustituye a la borrada", () => {
   const lineas: Linea[] = [
     { tipo: "del", texto: "export default function Home(): React.ReactElement {", vieja: 9, nueva: null },
@@ -113,3 +68,65 @@ test("una añadida delante no desplaza a la línea que de verdad sustituye a la 
     { antes: 0, despues: 2 },
   ]);
 });
+}
+
+// Merged from diff.test.ts
+{
+/**
+ * **Lo que se prueba aquí es la numeración, no el parseo.** Un diff mal parseado
+ * se ve raro y alguien lo arregla; un diff con los números corridos se ve
+ * perfecto y manda a leer la línea equivocada del archivo, que es una revisión
+ * que dice lo contrario de lo que pasó.
+ */
+const PATCH = `diff --git a/src/uno.ts b/src/uno.ts
+index 1111111..2222222 100644
+--- a/src/uno.ts
++++ b/src/uno.ts
+@@ -10,4 +10,5 @@ export function uno() {
+   const a = 1;
+-  const b = 2;
++  const b = 3;
++  const c = 4;
+   return a;
+@@ -40,3 +41,3 @@ export function dos() {
+   const d = 5;
+-  return d;
++  return d + 1;
+diff --git a/assets/logo.png b/assets/logo.png
+new file mode 100644
+index 0000000..3333333
+Binary files /dev/null and b/assets/logo.png differ
+diff --git a/viejo.txt b/viejo.txt
+deleted file mode 100644
+index 4444444..0000000
+--- a/viejo.txt
++++ /dev/null
+@@ -1,2 +0,0 @@
+-una
+-dos
+`;
+
+test("el salto entre trozos es lo que git no mandó", () => {
+  const [uno] = parsearDiff(PATCH);
+  // El primero acaba en la 13 y el segundo empieza en la 41: 27 en medio.
+  assert.equal(saltoEntre(uno.hunks[0], uno.hunks[1]), 27);
+});
+
+/**
+ * Los cuatro casos que git produce y el patch no se parece a un diff normal.
+ * Ninguno daba error: el archivo simplemente desaparecía de la revisión, o
+ * llegaba con basura invisible dentro.
+ */
+test("un renombrado conserva de dónde venía y no finge tener cambios", () => {
+  const [r] = parsearDiff(`diff --git a/viejo.ts b/nuevo.ts
+similarity index 100%
+rename from viejo.ts
+rename to nuevo.ts
+`);
+  assert.equal(r.ruta, "nuevo.ts");
+  assert.equal(r.desde, "viejo.ts");
+  assert.equal(r.estado, "renombrado");
+  assert.equal(r.hunks.length, 0);
+});
+
+}

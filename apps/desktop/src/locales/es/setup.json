@@ -5,8 +5,6 @@
   "setup.tips.eyebrow": "Mientras se prepara Danil",
   "setup.tips.agents.title": "Tus agentes, tus cuentas",
   "setup.tips.agents.body": "Danil es un Entorno de Desarrollo Agéntico. Usa tus propias cuentas de IA para orquestar agentes como mejor te convenga.",
-  "setup.tips.context.title": "Contexto que potencia su trabajo",
-  "setup.tips.context.body": "Las fuentes de contexto gobernadas ayudan a tus agentes a encontrar lo que necesitan y a enfocar su trabajo.",
   "setup.tips.workspaces.title": "Un espacio para cada contexto",
   "setup.tips.workspaces.body": "Crea los espacios de trabajo que necesites. Cada uno conserva su propia configuración y cuentas.",
   "setup.tips.memory.title": "Aprendizajes que se comparten",

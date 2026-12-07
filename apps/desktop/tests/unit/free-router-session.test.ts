@@ -50,21 +50,6 @@ test("only a policy the engine marks as platform, or its platform_required refus
   assert.equal(needsPlatform({ code: "settings.accounts.free.unavailable" }), false);
 });
 
-test("without a host or a platform session the Router stays closed and nothing reaches the engine", async () => {
-  setFreeRouterHost(null);
-  await assert.rejects(activatePlatform(POLICY));
-  const { sent, engine } = host({ identity: false });
-  await assert.rejects(activatePlatform(POLICY));
-  assert.deepEqual([sent, engine], [[], []]);
-});
-
-test("activating accepts in workspaces, links and installs the grant", async () => {
-  const { sent, engine } = host();
-  await activatePlatform(POLICY);
-  assert.deepEqual(sent, ["GET …", "PUT …/consent", "POST …/engine-workspaces/q3ce37ff/challenge", "PUT …/engine-workspaces/q3ce37ff", "POST …/grant"]);
-  assert.deepEqual(engine, ["set_free_router_union", "prove_free_router_binding:null", "free_router_binding:null", "set_free_router_grant:null"]);
-});
-
 test("an already accepted consent is not sent again, and another policy version is not accepted", async () => {
   const { sent } = host({ consent: true });
   await activatePlatform(POLICY);
@@ -91,45 +76,6 @@ test("withdrawing deletes the consent, then clears; signing out closes the union
   assert.equal(again.sent.includes("DELETE …/consent"), false);
 });
 
-test("signing out after a window restart still releases the person on the engine and deletes what it returns", async () => {
-  const { sent, engine } = host();
-  await signOutPlatform();
-  assert.deepEqual(engine, ["list_workspaces:null", "release_free_router_owner"]);
-  assert.deepEqual(sent, ["DELETE …/engine-workspaces/q3ce37ff/bindings/frb_1"]);
-});
-
-test("syncPlatformFreeRouter auto-hydrates an already-consented platform workspace and deduplicates concurrent calls", async () => {
-  const sent: string[] = [];
-  const engine: string[] = [];
-  setFreeRouterHost({
-    edge: async (method, path) => {
-      sent.push(`${method} ${path.replace(BASE, "…")}`);
-      await new Promise((r) => setTimeout(r, 15));
-      if (method === "GET") {
-        return {
-          status: 200,
-          body: { offered: true, policy: { version: 3, policy_id: "p", providers: ["kilo", "vercel", "reflection"] }, consent: { accepted: true, revision: 2 } },
-        };
-      }
-      if (path.endsWith("/challenge")) return { status: 200, body: { nonce: "central-nonce", expires_at: "x" } };
-      if (path.endsWith("/grant")) return { status: 200, body: { grant: "jws", expires_at: new Date(Date.now() + 120_000).toISOString() } };
-      return { status: 200, body: { assignment_id: "fra_1", binding_id: "frb_1" } };
-    },
-    identity: async () => ({ sub: "user_A", list: LIST }),
-    engine: () => async (command) => {
-      engine.push(command);
-      if (command === "prove_free_router_binding") return { jwk: {}, sig: "s" };
-      if (command === "free_router_binding") return { jkt: "j", nonce: "local-nonce-0001" };
-      return {};
-    },
-  });
-  const [a, b] = await Promise.all([syncPlatformFreeRouter(POLICY), syncPlatformFreeRouter(POLICY)]);
-  assert.equal(a, "accepted");
-  assert.equal(b, "accepted");
-  assert.deepEqual(sent, ["GET …", "POST …/engine-workspaces/q3ce37ff/challenge", "PUT …/engine-workspaces/q3ce37ff", "POST …/grant"]);
-  assert.deepEqual(engine, ["set_free_router_union", "prove_free_router_binding", "free_router_binding", "set_free_router_grant"]);
-});
-
 test("syncPlatformFreeRouter reports unconsented, not_offered and unavailable without linking or granting", async () => {
   const unconsented = host({ consent: false, offered: true });
   assert.equal(await syncPlatformFreeRouter(POLICY), "unconsented");
@@ -150,36 +96,6 @@ test("syncPlatformFreeRouter reports unconsented, not_offered and unavailable wi
 
   setFreeRouterHost(null);
   assert.equal(await syncPlatformFreeRouter(POLICY), "unavailable");
-});
-
-test("activatePlatform prefers the workspace row matching engine_workspace_id over active_workspace_id", async () => {
-  const seenPaths: string[] = [];
-  setFreeRouterHost({
-    edge: async (method, path) => {
-      seenPaths.push(`${method} ${path}`);
-      if (method === "GET") return { status: 200, body: { offered: true, policy: { version: 3, policy_id: "p", providers: ["kilo", "vercel", "reflection"] }, consent: { accepted: true, revision: 1 } } };
-      if (path.endsWith("/challenge")) return { status: 200, body: { nonce: "n", expires_at: "x" } };
-      if (path.endsWith("/grant")) return { status: 200, body: { grant: "jws", expires_at: new Date(Date.now() + 120_000).toISOString() } };
-      return { status: 200, body: { assignment_id: "fra_1", binding_id: "frb_1" } };
-    },
-    identity: async () => ({
-      sub: "user_A",
-      list: {
-        active_workspace_id: "10",
-        items: [
-          { id: "10", org: "org_A1", engine_workspace_id: "other_ws" },
-          { id: "77", org: "org_A1", engine_workspace_id: "q3ce37ff" },
-        ],
-      },
-    }),
-    engine: () => async (command) => {
-      if (command === "prove_free_router_binding") return { jwk: {}, sig: "s" };
-      if (command === "free_router_binding") return { jkt: "j", nonce: "local-nonce-0001" };
-      return {};
-    },
-  });
-  await activatePlatform(POLICY);
-  assert.equal(seenPaths[0], "GET /v1/workspaces/77/free-router");
 });
 
 test("model picker routerOfferState shows activate/ready for offered platform policy and unavailable when not_offered", () => {

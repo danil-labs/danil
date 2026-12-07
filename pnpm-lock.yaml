@@ -114,9 +114,6 @@ importers:
       '@tauri-apps/api':
         specifier: ^2.12.4
         version: 2.12.4
-      solid-js:
-        specifier: ^1.9.17
-        version: 1.9.17
     devDependencies:
       '@types/node':
         specifier: ^26.4.0
@@ -127,9 +124,6 @@ importers:
 
   packages/features/artifacts:
     dependencies:
-      '@tauri-apps/api':
-        specifier: ^2.12.4
-        version: 2.12.4
       '@tauri-apps/plugin-dialog':
         specifier: ^2.8.4
         version: 2.8.4
@@ -155,12 +149,6 @@ importers:
       '@modelcontextprotocol/ext-apps':
         specifier: ^2.0.3
         version: 2.0.3(@modelcontextprotocol/client@2.3.1)(@modelcontextprotocol/core@2.3.1)(react-dom@19.0.0(react@19.0.0))(react@19.0.0)(zod@4.6.5)
-      '@tanstack/solid-virtual':
-        specifier: 3.13.51
-        version: 3.13.51(solid-js@1.9.17)
-      '@tauri-apps/api':
-        specifier: ^2.12.4
-        version: 2.12.4
       '@tauri-apps/plugin-dialog':
         specifier: ^2.8.4
         version: 2.8.4
@@ -225,9 +213,6 @@ importers:
       '@lezer/highlight':
         specifier: ^1.2.3
         version: 1.2.3
-      '@tauri-apps/api':
-        specifier: ^2.12.4
-        version: 2.12.4
       lucide-solid:
         specifier: ^1.31.0
         version: 1.31.0(solid-js@1.9.17)
@@ -283,9 +268,6 @@ importers:
 
   packages/features/machines:
     dependencies:
-      '@tauri-apps/api':
-        specifier: ^2.12.4
-        version: 2.12.4
       lucide-solid:
         specifier: ^1.31.0
         version: 1.31.0(solid-js@1.9.17)
@@ -318,9 +300,6 @@ importers:
 
   packages/features/projects:
     dependencies:
-      '@tauri-apps/api':
-        specifier: ^2.12.4
-        version: 2.12.4
       '@tauri-apps/plugin-dialog':
         specifier: ^2.8.4
         version: 2.8.4
@@ -365,9 +344,6 @@ importers:
 
   packages/features/settings:
     dependencies:
-      '@tauri-apps/api':
-        specifier: ^2.12.4
-        version: 2.12.4
       '@tauri-apps/plugin-dialog':
         specifier: ^2.8.4
         version: 2.8.4
@@ -406,15 +382,6 @@ importers:
       solid-js:
         specifier: ^1.9.17
         version: 1.9.17
-    devDependencies:
-      '@types/node':
-        specifier: ^26.4.0
-        version: 26.4.0
-      typescript:
-        specifier: ^5.7.2
-        version: 5.9.3
-
-  packages/features/threads:
     devDependencies:
       '@types/node':
         specifier: ^26.4.0
@@ -500,9 +467,6 @@ importers:
 
   packages/session:
     dependencies:
-      '@tanstack/solid-query':
-        specifier: ^5.108.5
-        version: 5.108.5(solid-js@1.9.17)
       '@tauri-apps/api':
         specifier: ^2.12.4
         version: 2.12.4
@@ -522,12 +486,6 @@ importers:
 
   packages/shell:
     dependencies:
-      '@tanstack/solid-query':
-        specifier: ^5.108.5
-        version: 5.108.5(solid-js@1.9.17)
-      '@tauri-apps/api':
-        specifier: ^2.12.4
-        version: 2.12.4
       '@tauri-apps/plugin-dialog':
         specifier: ^2.8.4
         version: 2.8.4
@@ -553,9 +511,6 @@ importers:
       '@kobalte/core':
         specifier: ^0.13.13
         version: 0.13.13(solid-js@1.9.17)
-      '@tauri-apps/api':
-        specifier: ^2.12.4
-        version: 2.12.4
       class-variance-authority:
         specifier: ^0.7.1
         version: 0.7.1
@@ -1997,14 +1952,6 @@ packages:
     resolution: {integrity: sha512-JQjE8RJf8HNNLipxMLjjaD2JZstqGz5dj8Bv7nFsdidhOz7xz+ZfvCw0dU/g/HpZvHSZldQiuBGkzivEnH4ylQ==}
     peerDependencies:
       solid-js: ^1.6.0
-
-  '@tanstack/solid-virtual@3.13.51':
-    resolution: {integrity: sha512-4CjOBFOj60XQ3FLGIgFQOzh0c5CwhkZYh/Yfk5N2zEJ1tGPtahj/DxVxSal0b83fTUg0jSKXOEbINhuJJY7Ofw==}
-    peerDependencies:
-      solid-js: ^1.3.0
-
-  '@tanstack/virtual-core@3.19.9':
-    resolution: {integrity: sha512-Syiaf3w69dFyYv4o2mqJ1/2VtBJTNq5Hu5cVXfnzOuJKFpUojukQR13ZW+5NvdMJM7GFHeNPmveMNhoIubiFyA==}
 
   '@tauri-apps/api@2.12.4':
     resolution: {integrity: sha512-pVmfis+4zT8H0Qhp3xPZx9Ju7kpzvA6rr/PSJPyuwfvucTQ8sVt61NYU9KMkK703UFlYadFmjKA4HhybOtN0gg==}
@@ -5699,13 +5646,6 @@ snapshots:
     dependencies:
       '@tanstack/query-core': 5.108.5
       solid-js: 1.9.17
-
-  '@tanstack/solid-virtual@3.13.51(solid-js@1.9.17)':
-    dependencies:
-      '@tanstack/virtual-core': 3.19.9
-      solid-js: 1.9.17
-
-  '@tanstack/virtual-core@3.19.9': {}
 
   '@tauri-apps/api@2.12.4': {}
 

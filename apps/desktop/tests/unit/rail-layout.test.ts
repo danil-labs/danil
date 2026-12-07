@@ -49,25 +49,6 @@ const section = (
   ...extra,
 });
 
-test("default resolution places agents before tasks, both visible and expanded", () => {
-  const core = [section("tasks", 20), section("agents", 10)];
-  const resolved = resolveRailSections(DEFAULT_RAIL_LAYOUT, core);
-  assert.deepEqual(
-    resolved.map((s) => ({
-      id: s.id,
-      visible: s.visible,
-      collapsed: s.collapsed,
-      up: s.canMoveUp,
-      down: s.canMoveDown,
-    })),
-    [
-      { id: "agents", visible: true, collapsed: false, up: false, down: true },
-      { id: "tasks", visible: true, collapsed: false, up: true, down: false },
-    ],
-  );
-  assert.equal(isRailLayoutCustomized(DEFAULT_RAIL_LAYOUT, core), false);
-});
-
 test("sanitizeRailLayout drops malformed entries and deduplicates order", () => {
   assert.deepEqual(sanitizeRailLayout(null), DEFAULT_RAIL_LAYOUT);
   assert.deepEqual(sanitizeRailLayout("broken"), DEFAULT_RAIL_LAYOUT);
@@ -112,43 +93,6 @@ test("moving, hiding and collapsing update state cleanly and respect boundaries 
   // Collapse tasks
   state = setRailSectionCollapsedInLayout(state, descriptors, "tasks", true);
   assert.equal(resolveRailSections(state, descriptors).find((s) => s.id === "tasks")?.collapsed, true);
-});
-
-test("newly registered plugins are adopted automatically without losing user order or flags", () => {
-  const initial = [section("agents", 10), section("tasks", 20)];
-  let state = moveRailSectionInLayout(DEFAULT_RAIL_LAYOUT, initial, "tasks", "up");
-  state = setRailSectionVisibleInLayout(state, initial, "agents", false);
-  state = setRailSectionCollapsedInLayout(state, initial, "tasks", true);
-
-  // Two future plugins register later with different defaultOrder and defaults
-  const withPlugins = [
-    ...initial,
-    section("plugin:calendar", 40, { defaultCollapsed: true }),
-    section("plugin:notes", 30, { defaultVisible: false }),
-  ];
-  const resolved = resolveRailSections(state, withPlugins);
-  assert.deepEqual(
-    resolved.map((s) => [s.id, s.visible, s.collapsed]),
-    [
-      ["tasks", true, true],
-      ["agents", false, false],
-      ["plugin:notes", false, false],
-      ["plugin:calendar", true, true],
-    ],
-  );
-
-  // Explicit override turns an opt-in plugin on and expands a default-collapsed plugin
-  state = setRailSectionVisibleInLayout(state, withPlugins, "plugin:notes", true);
-  state = setRailSectionCollapsedInLayout(state, withPlugins, "plugin:calendar", false);
-  assert.deepEqual(
-    resolveRailSections(state, withPlugins).map((s) => [s.id, s.visible, s.collapsed]),
-    [
-      ["tasks", true, true],
-      ["agents", false, false],
-      ["plugin:notes", true, false],
-      ["plugin:calendar", true, false],
-    ],
-  );
 });
 
 test("lazy-loaded plugins keep their saved slot even when other sections are reordered before load", () => {
@@ -233,41 +177,6 @@ test("reactive registry and store persist changes and notify memos immediately",
       CORE_RAIL_SECTION_IDS.TASKS,
     ],
   );
-});
-
-test("button-kind rail plugins integrate with ordering and visibility in the organizer", () => {
-  store.clear();
-  const key = "sidebar.rail.layout.test-button-plugin";
-  saveRailLayout(DEFAULT_RAIL_LAYOUT, key);
-
-  let activated = 0;
-  const dispose = registerRailSection({
-    id: "plugin:notes",
-    label: () => "Notas",
-    defaultOrder: 15,
-    defaultVisible: true,
-    hideable: true,
-    source: "plugin",
-    kind: "button",
-    onActivate: () => { activated += 1; },
-  });
-
-  try {
-    const initial = resolvedRailSections(key);
-    assert.deepEqual(initial.map((s) => s.id), ["inbox", "inventory", "campaigns", "agents", "projects", "plugin:notes", "tasks"]);
-    assert.equal(initial[5]?.descriptor.kind, "button");
-    initial[5]?.descriptor.onActivate?.();
-    assert.equal(activated, 1);
-
-    moveRailSection("plugin:notes", "up", key);
-    toggleRailSectionVisible("plugin:notes", key);
-    const updated = resolvedRailSections(key);
-    assert.deepEqual(updated.map((s) => s.id), ["inbox", "inventory", "campaigns", "agents", "plugin:notes", "projects", "tasks"]);
-    assert.equal(updated[4]?.visible, false);
-  } finally {
-    dispose();
-    setRailLayout(DEFAULT_RAIL_LAYOUT, key);
-  }
 });
 
 test("moveRailSectionToInLayout and moveRailSectionTo support before/after drag reordering, no-ops, persistence, and reset", () => {

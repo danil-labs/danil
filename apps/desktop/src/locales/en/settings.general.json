@@ -20,28 +20,6 @@
   "settings.general.section.notifications": "Notifications",
   "settings.general.section.profile": "Profile",
   "settings.general.section.projects": "Projects",
-  "settings.general.source.behind": {
-    "one": "{count} commit to fetch",
-    "other": "{count} commits to fetch"
-  },
-  "settings.general.source.behind_unknown": "there is something new",
-  "settings.general.source.check_failed": "could not check",
-  "settings.general.source.delete": "Delete {name}",
-  "settings.general.source.delete_title": "Deletes the material from this computer. It refuses if any project reads it.",
-  "settings.general.source.fetch": "Fetch what is new",
-  "settings.general.source.fetch_title": "Fetches what is new on its branch. It refuses if a task is reading it.",
-  "settings.general.source.fetching": "Fetching what is new",
-  "settings.general.source.missing": "not there",
-  "settings.general.source.remote_failed": "could not look at the remote",
-  "settings.general.source.root": "main",
-  "settings.general.source.shallow": "not enough history to count the difference",
-  "settings.general.source.unused": "unused",
-  "settings.general.source.updated_on": "updated on {when}",
-  "settings.general.source.uptodate": "up to date",
-  "settings.general.source.used": {
-    "one": "used in {count} task",
-    "other": "used in {count} tasks"
-  },
   "settings.general.close.title": "When closing the window",
   "settings.general.close.hint": "Danil keeps running in the background. Use the Danil icon to reopen the window or quit.",
   "settings.general.notify.title": "Task notifications",

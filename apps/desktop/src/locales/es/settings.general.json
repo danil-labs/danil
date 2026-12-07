@@ -20,28 +20,6 @@
   "settings.general.section.notifications": "Notificaciones",
   "settings.general.section.profile": "Perfil",
   "settings.general.section.projects": "Proyectos",
-  "settings.general.source.behind": {
-    "one": "{count} commit por traer",
-    "other": "{count} commits por traer"
-  },
-  "settings.general.source.behind_unknown": "hay novedad",
-  "settings.general.source.check_failed": "no se pudo comprobar",
-  "settings.general.source.delete": "Borrar {name}",
-  "settings.general.source.delete_title": "Borra el material de esta computadora. Se niega si algún proyecto lo lee.",
-  "settings.general.source.fetch": "Traer lo nuevo",
-  "settings.general.source.fetch_title": "Trae lo nuevo de su rama. Se niega si hay una tarea leyéndolo.",
-  "settings.general.source.fetching": "Trayendo lo nuevo",
-  "settings.general.source.missing": "no está",
-  "settings.general.source.remote_failed": "no se pudo mirar el remoto",
-  "settings.general.source.root": "principal",
-  "settings.general.source.shallow": "sin historia suficiente para contar la diferencia",
-  "settings.general.source.unused": "sin usar",
-  "settings.general.source.updated_on": "actualizado el {when}",
-  "settings.general.source.uptodate": "al día",
-  "settings.general.source.used": {
-    "one": "usado en {count} tarea",
-    "other": "usado en {count} tareas"
-  },
   "settings.general.close.title": "Al cerrar la ventana",
   "settings.general.close.hint": "Danil sigue en segundo plano. Puedes volver a abrir la ventana o salir desde el icono de Danil.",
   "settings.general.notify.title": "Avisos de las tareas",

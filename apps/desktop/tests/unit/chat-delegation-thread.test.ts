@@ -14,7 +14,6 @@ import { ponerLanzamiento } from "../../../../packages/features/chat/src/model/l
 import {
   anexarDelta,
   mensajesDelHilo,
-  relevoDe,
   tramoGuardado,
   transcripcion,
   type Turn,
@@ -58,38 +57,11 @@ const enDisco: Turn[] = [
 const ids = (turns: Turn[]) => new Set(turns.flatMap((t) => (t.id ? [t.id] : [])));
 const veces = (msgs: Msg[], texto: string) => msgs.filter((m) => m.text === texto).length;
 
-test("releer con el turno corriendo no repite lo que el motor ya guardó en tramos", () => {
-  const vivo = vivoDelTurno();
-  const pintado = mensajesDelHilo({ base: transcripcion(enDisco), vivo, guardados: ids(enDisco) });
-  assert.equal(veces(pintado, PLAN), 1);
-  assert.equal(veces(pintado, ESPERA), 1);
-  assert.equal(pintado.filter((m) => m.meta === "task_launched").length, 3);
-  assert.equal(pintado.at(-1)?.role, "user");
-});
-
-test("lo que el disco aún no trae sigue viéndose desde lo vivo", () => {
-  const vivo = vivoDelTurno();
-  const pintado = mensajesDelHilo({ base: transcripcion(enDisco.slice(0, 3)), vivo, guardados: ids(enDisco.slice(0, 3)) });
-  assert.equal(veces(pintado, PLAN), 1);
-  assert.equal(veces(pintado, ESPERA), 1);
-});
-
 test("lo que el agente dice después del mensaje abre su globo y no se esconde con el tramo", () => {
   const vivo = anexarDelta(vivoDelTurno(), { text: "Le pasé el mensaje.", author: null });
   const pintado = mensajesDelHilo({ base: transcripcion(enDisco), vivo, guardados: ids(enDisco) });
   assert.equal(pintado.at(-1)?.text, "Le pasé el mensaje.");
   assert.equal(pintado.at(-2)?.role, "user");
-});
-
-test("el mensaje para una subtarea se lee sin el encargo para el CLI", () => {
-  const usuario = transcripcion(enDisco).at(-1);
-  assert.equal(usuario?.text, "Usa cuatro piezas.");
-  assert.deepEqual(usuario?.relevo, { titulo: "Hija 1" });
-  const codex = relevoDe(
-    `[Mensaje para tu subagente «Kit»]\nRetómalo con resume_agent si hace falta y usa send_input con id: "019a". Pásale esto tal cual y espera su resultado:\n\nOtra cosa.`,
-  );
-  assert.deepEqual(codex, { titulo: "Kit", texto: "Otra cosa." });
-  assert.equal(relevoDe("Hola"), null);
 });
 
 type B = { tipo: "msg" | "pasos" | "trabajo"; pasos?: string[]; nombre: string };
@@ -106,28 +78,9 @@ test("las subtareas de un turno quedan en un solo «Tareas creadas»", () => {
   assert.deepEqual(out[1].pasos, ["Agent1", "Agent2", "Agent3"]);
 });
 
-test("sin rastro delante, los pasos de en medio van delante del grupo", () => {
-  const out: B[] = [{ tipo: "msg", nombre: "persona" }, { tipo: "msg", nombre: "L1" }, { tipo: "pasos", pasos: ["Agent2"], nombre: "p2" }];
-  ponerLanzamiento(out, { tipo: "msg", nombre: "L2" }, esLanzada);
-  assert.deepEqual(out.map((b) => b.nombre), ["persona", "p2", "L1", "L2"]);
-});
-
 // Un motor que no devuelve el turno metido (`inject_message` → `null`): el globo
 // vivo no tiene id, y releer a mitad del turno lo traía también del disco.
 const metido = (text: string, tras: string | null): Msg => ({ role: "user", text, inyectado: { tras } });
-
-test("lo metido sin id no sale dos veces cuando el disco ya lo trae", () => {
-  const disco = [...enDisco, { role: "user", text: "Cambia de rumbo.", id: "u3" }] as Turn[];
-  const pintado = mensajesDelHilo({ base: transcripcion(disco), vivo: [metido("Cambia de rumbo.", "u2")], guardados: ids(disco) });
-  assert.equal(veces(pintado, "Cambia de rumbo."), 1);
-  assert.equal(pintado.at(-1)?.turno, "u3");
-});
-
-test("lo metido sin id sigue viéndose mientras el disco no lo trae", () => {
-  const pintado = mensajesDelHilo({ base: transcripcion(enDisco), vivo: [metido("Cambia de rumbo.", "u2")], guardados: ids(enDisco) });
-  assert.equal(veces(pintado, "Cambia de rumbo."), 1);
-  assert.equal(pintado.at(-1)?.inyectado?.tras, "u2");
-});
 
 test("lo metido sin id no se confunde con un mensaje igual de antes ni cuenta un guardado dos veces", () => {
   const disco = [

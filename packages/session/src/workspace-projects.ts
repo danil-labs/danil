@@ -1,4 +1,5 @@
 import type { EdgeTransport } from "../../platform-client/src/edge.ts";
+import { newIdempotencyKey } from "../../platform-client/src/idempotency.ts";
 import { createDanilQueryClient, fetchKept, invalidateAfterWrite, type QueryClient, queryKeys, STALE_MS } from "../../platform-client/src/queries.ts";
 import { type WorkspaceDirectory, webWorkspaceDirectory } from "./workspace-directory.ts";
 import { workspacesPagePath } from "../../platform-client/src/workspaces.ts";
@@ -9,7 +10,7 @@ import {
   workspaceProjectCreatePayload,
   workspaceProjectUpdatePayload,
   type WorkspaceProjectsSource,
-} from "../../platform-client/src/workspace-projects.ts";
+} from "../../platform-client/src/workspace-projects-model.ts";
 
 type RawWorkspaceRow = {
   id?: unknown;
@@ -98,6 +99,7 @@ export function webEdgeWorkspaceProjects(
           headers: {
             "X-Danil-Session": target.ctx,
             "Content-Type": "application/json",
+            "Idempotency-Key": newIdempotencyKey(),
           },
           body: JSON.stringify(workspaceProjectCreatePayload(input)),
         });
@@ -118,6 +120,7 @@ export function webEdgeWorkspaceProjects(
             headers: {
               "X-Danil-Session": target.ctx,
               "Content-Type": "application/json",
+              "Idempotency-Key": newIdempotencyKey(),
             },
             body: JSON.stringify(workspaceProjectUpdatePayload(patch)),
           },
@@ -136,7 +139,10 @@ export function webEdgeWorkspaceProjects(
           `workspaces/${target.accountId}/projects/${encodeURIComponent(projectId.trim())}`,
           {
             method: "DELETE",
-            headers: { "X-Danil-Session": target.ctx },
+            headers: {
+              "X-Danil-Session": target.ctx,
+              "Idempotency-Key": newIdempotencyKey(),
+            },
           },
         );
         return true;
@@ -154,6 +160,7 @@ export function webEdgeWorkspaceProjects(
           headers: {
             "X-Danil-Session": target.ctx,
             "Content-Type": "application/json",
+            "Idempotency-Key": newIdempotencyKey(),
           },
           body: JSON.stringify({ project_id: projectId }),
         });

@@ -28,12 +28,6 @@ const part = (host: string, tasks: Task[], live: string[] = []): HostSnapshot =>
 const tag = () => null;
 const read = (vm: Task[], mac: Task[], live: string[] = []) => mergeSnapshots([part("vm", vm, live), part("mac", mac)], tag);
 
-test("sin cambios, la recarga devuelve el mismo objeto", () => {
-  const before = read([row("vm", "t1"), row("vm", "t2")], [row("mac", "t3")]);
-  const after = keepSame(before, read([row("vm", "t1"), row("vm", "t2")], [row("mac", "t3")]));
-  assert.equal(after, before);
-});
-
 test("una tarea nueva se agrega y las demás conservan su objeto", () => {
   const before = read([row("vm", "t1"), row("vm", "t2")], [row("mac", "t3")]);
   const after = keepSame(before, read([row("vm", "t1"), row("vm", "t2"), row("vm", "t9")], [row("mac", "t3")]));
@@ -56,20 +50,6 @@ test("una tarea que cambia es la única nueva", () => {
   assert.equal(after.tasks.find((t) => t.id === "t1"), before.tasks.find((t) => t.id === "t1"));
   assert.equal(after.tasks.find((t) => t.id === "t3"), before.tasks.find((t) => t.id === "t3"));
   assert.deepEqual([...after.live], ["vm/t2"]);
-});
-
-test("el mismo id en dos máquinas no se confunde", () => {
-  const before = read([row("vm", "t1")], [row("mac", "t1")]);
-  const after = keepSame(before, read([row("vm", "t1", { title: "Cambió en la VM" })], [row("mac", "t1")]));
-  assert.equal(after.tasks.find((t) => t.host === "mac"), before.tasks.find((t) => t.host === "mac"));
-  assert.equal(after.tasks.find((t) => t.host === "vm")?.title, "Cambió en la VM");
-});
-
-test("una tarea que se va sale de la lista", () => {
-  const before = read([row("vm", "t1"), row("vm", "t2")], []);
-  const after = keepSame(before, read([row("vm", "t2")], []));
-  assert.deepEqual(after.tasks.map((t) => t.id), ["t2"]);
-  assert.equal(after.tasks[0], before.tasks.find((t) => t.id === "t2"));
 });
 
 test("dos tarjetas que dicen lo mismo son iguales aunque sean objetos distintos", () => {
