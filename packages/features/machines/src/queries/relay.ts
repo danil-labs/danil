@@ -8,11 +8,11 @@
  */
 import type { MachineState } from "../../../../platform-client/src/machine.ts";
 import { relayArgs } from "../model/mcp-block.ts";
-import { ADMISSION_RENEW_BEFORE, ADMISSION_RENEW_WAIT, admissionStep, BACKOFF, type Blocked, CALL_TIMEOUT, type Cached, type CallResult, type DeferredAction, type DeferredFrame, defaultFactory, type EngineInfo, type EventsPage, MACHINE_SESSION_PROTOCOL, OPEN, type Pending, RENEW_BEFORE, RENEW_RETRY, REPLACED, REVOKED, type RelayAdmission, type RelayConfig, type RelayFailure, reconnectDelayMs, type SocketFactory, type SocketLike, STABLE_SESSION_MS, SUBPROTOCOL, sessionUrl, TICKET_CONTEXT_REVOKED, timeOf, tokenExpiry } from "../model/relay-frames.ts";
+import { ADMISSION_RENEW_BEFORE, ADMISSION_RENEW_WAIT, admissionStep, BACKOFF, type Blocked, CALL_TIMEOUT, type Cached, type CallResult, type DeferredAction, type DeferredFrame, defaultFactory, type EngineInfo, type EventsPage, MACHINE_SESSION_PROTOCOL, OPEN, type OutboundFrame, type OutboundIntent, type Pending, RENEW_BEFORE, RENEW_RETRY, REPLACED, REVOKED, type RelayAdmission, type RelayConfig, type RelayFailure, reconnectDelayMs, type SocketFactory, type SocketLike, STABLE_SESSION_MS, SUBPROTOCOL, sessionUrl, TICKET_CONTEXT_REVOKED, timeOf, tokenExpiry } from "../model/relay-frames.ts";
 import { EventCursor } from "./relay-events.ts";
 import { connectDeadline, Liveness } from "./relay-liveness.ts";
 
-export type { AdmissionFailure, Blocked, Cached, CallResult, DeferredAction, DeferredFrame, EngineInfo, EventsPage, RelayAdmission, RelayConfig, RelayFailure, SocketFactory, SocketLike, TicketAdmissionReply } from "../model/relay-frames.ts";
+export type { AdmissionFailure, Blocked, Cached, CallResult, DeferredAction, DeferredFrame, EngineInfo, EventsPage, OutboundFrame, OutboundIntent, RelayAdmission, RelayConfig, RelayFailure, SocketFactory, SocketLike, TicketAdmissionReply } from "../model/relay-frames.ts";
 export { CALL_TIMEOUT, cachedAt, classifyTicketAdmissionFailure, parseRetryAfterMs, reconnectDelayMs, requestId, STABLE_SESSION_MS, SUBPROTOCOL, sessionUrl, TOKEN_EXPIRED, tokenExpiry, TRANSIENT_CONFLICT_MAX_RETRIES, WAKE_TIMEOUT } from "../model/relay-frames.ts";
 
 export class RelaySession {
@@ -44,6 +44,8 @@ export class RelaySession {
   private linkListeners = new Set<(open: boolean) => void>();
   private deferredListeners = new Set<(frame: DeferredFrame) => void>();
   private queue: DeferredFrame = { actions: [], done: [] };
+  private outboundListeners = new Set<(frame: OutboundFrame) => void>();
+  private outboundQueue: OutboundFrame = { items: [], done: [] };
 
   private readonly config: RelayConfig;
   private readonly factory: SocketFactory;
@@ -165,6 +167,16 @@ export class RelaySession {
   onDeferred(listener: (frame: DeferredFrame) => void): () => void {
     this.deferredListeners.add(listener);
     return () => void this.deferredListeners.delete(listener);
+  }
+
+  /** Intenciones durables (mensajes en cola) en el relay para esta máquina. */
+  outbound(): OutboundFrame {
+    return this.outboundQueue;
+  }
+
+  onOutbound(listener: (frame: OutboundFrame) => void): () => void {
+    this.outboundListeners.add(listener);
+    return () => void this.outboundListeners.delete(listener);
   }
 
   onLink(listener: (open: boolean) => void): () => void {
@@ -596,6 +608,13 @@ export class RelaySession {
         const done = Array.isArray(message.done) ? (message.done as DeferredFrame["done"]) : [];
         this.queue = { actions, done };
         for (const listener of this.deferredListeners) listener(this.queue);
+        return;
+      }
+      case "outbound": {
+        const items = Array.isArray(message.items) ? (message.items as OutboundIntent[]) : [];
+        const done = Array.isArray(message.done) ? (message.done as OutboundFrame["done"]) : [];
+        this.outboundQueue = { items, done };
+        for (const listener of this.outboundListeners) listener(this.outboundQueue);
         return;
       }
       case "engine": {

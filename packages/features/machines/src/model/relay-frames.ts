@@ -66,6 +66,21 @@ export type DeferredAction = { id: string; command: string; workspace: string | 
  */
 export type DeferredFrame = { actions: DeferredAction[]; done: { id: string; outcome: string }[] };
 
+/** Una intención durable encolada en el relay (`{"type":"outbound"}`). */
+export type OutboundIntent = {
+  id: string;
+  client_message_id: string;
+  command: string;
+  workspace: string | null;
+  status: "queued" | "dispatched";
+  queued_at: string;
+};
+
+export type OutboundFrame = {
+  items: OutboundIntent[];
+  done: { id: string; client_message_id: string; outcome: "delivered" | "failed"; error?: RelayFailure }[];
+};
+
 export type EventsPage = {
   cursor: number | null;
   gap?: boolean;

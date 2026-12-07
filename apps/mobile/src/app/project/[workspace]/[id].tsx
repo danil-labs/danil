@@ -1,4 +1,4 @@
-import { TEXT } from "@terminus/design";
+import { TEXT, type MachineFailureTone, machineFailureView } from "@terminus/design";
 import { delegatedOf } from "@terminus/tasks";
 import * as Crypto from "expo-crypto";
 import { router, Stack, useLocalSearchParams } from "expo-router";
@@ -59,7 +59,7 @@ export default function ProjectScreen() {
   const [subtasksOpen, setSubtasksOpen] = useState(false);
   const [hostId, setHostId] = useState<string | null>(null);
   const [picker, setPicker] = useState<"machine" | null>(null);
-  const [note, setNote] = useState<string | null>(null);
+  const [note, setNote] = useState<{ text: string; tone: MachineFailureTone } | null>(null);
   const [waking, setWaking] = useState(false);
   void tick;
 
@@ -159,16 +159,13 @@ export default function ProjectScreen() {
       openTask(host.id, workspace, folderId, createdId, false);
       return true;
     } catch (error) {
-      if (error instanceof HostError && error.code === "machine_asleep") {
-        setNote(w("web.machines.off_action", { name: host.label }));
-      } else if (error instanceof HostError && error.code === "machine_outdated") {
-        setNote(w("web.machines.outdated_action", { name: host.label }));
-      } else if (error instanceof HostError && (error.code === "start_failed" || error.code === "start_timeout")) {
-        setNote(t("machines.start_failed", { name: host.label }));
+      const machineView = machineFailureView(error, lang, { machineName: host.label, wakes: host.canAct() === "wakes", power: host.power() });
+      if (machineView) {
+        setNote({ text: machineView.message, tone: machineView.tone });
       } else {
         const clave = failureKey(error);
-        if (clave && hasKey(clave)) setNote(t(clave));
-        else setNote(t("task.error", { detail: error instanceof Error ? error.message : String(error) }));
+        if (clave && hasKey(clave)) setNote({ text: t(clave), tone: "error" });
+        else setNote({ text: t("task.error", { detail: error instanceof Error ? error.message : String(error) }), tone: "error" });
       }
       return false;
     } finally {
@@ -345,7 +342,7 @@ export default function ProjectScreen() {
           {notice || note ? (
             <View style={styles.notes}>
               {notice ? <Text style={{ color: theme.textMuted, fontSize: TEXT.ui }}>{notice}</Text> : null}
-              {note ? <Text style={{ color: theme.error, fontSize: TEXT.ui }}>{note}</Text> : null}
+              {note ? <Text style={{ color: note.tone === "error" ? theme.error : theme.textMuted, fontSize: TEXT.ui }}>{note.text}</Text> : null}
             </View>
           ) : null}
 

@@ -399,3 +399,14 @@ test("túnel: un ticket que no es https absoluto no sale del cliente", async () 
     assert.equal(answer.kind, "error", url);
   }
 });
+
+test("admission con allowOffline envía {\"allow_offline\":true} y suspended mapea a estado suspended/off", async () => {
+  const { fetch, calls } = edge({ "POST /machines/cmp_1/tickets": [ticket("wss://connect.danil.ai/v1/machines/cmp_1/session")] });
+  const answer = await client(fetch).admission("cmp_1", { allowOffline: true });
+  assert.equal(answer.kind, "ok");
+  assert.equal(calls[0].body, '{"allow_offline":true}');
+
+  const suspended = machineToComputer({ ...machine, state: "suspended", connection: "disconnected" });
+  assert.equal(suspended.state, "suspended");
+  assert.equal(powerOf(suspended.state), "off");
+});

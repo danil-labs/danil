@@ -165,7 +165,7 @@ export function edgeControlPlane(deployment: EdgeDeployment, options: EdgeOption
       return answer.kind === "ok" ? { ok: true, admission: answer.value } : wokeOf(answer);
     },
     async admit(id: string): Promise<MachineAdmission> {
-      const answer = await machines.admission(id);
+      const answer = await machines.admission(id, { allowOffline: true });
       if (answer.kind === "ok") return answer.value;
       const failure = classifyTicketAdmissionFailure(answer);
       const error = new Error(failure.code) as Error & {

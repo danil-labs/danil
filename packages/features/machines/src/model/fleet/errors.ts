@@ -51,8 +51,16 @@ export function fromRelay(error: unknown, machine: string): FleetError {
   const code = typeof e.code === "string" ? e.code : "io";
   // `RelaySession` vence con `io/timeout`: es el mismo plazo que el relay dice `machine_timeout`.
   if (code === "io" && e.detail === "timeout") return new FleetError("machine_timeout", machine);
-  // La sesión se detuvo con la VM apagada (409 del ticket): es una máquina apagada, que una acción enciende.
+  // La sesión se detuvo con la VM apagada (409 del ticket o miss en espejo): es una máquina apagada, que una acción enciende.
   if (code === "machine_stopped") return new FleetError("machine_off", machine, null, true);
+  if (code === "machine_starting") return new FleetError("machine_off", machine, "machine_starting", true);
+  if (code === "machine_suspended" || code === "entitlement_revoked" || code === "suspended") {
+    return new FleetError("plan_blocked", machine, code, false);
+  }
+  if (code === "insufficient_capacity") return new FleetError("no_capacity", machine, e.detail ?? code, true);
+  if (code === "storage_busy") return new FleetError("storage_busy", machine, e.detail ?? code, true);
+  if (code === "start_timeout") return new FleetError("start_timeout", machine, "start", true);
+  if (code === "queue_full") return new FleetError("queue_full", machine, e.detail ?? code, true);
   // Desconectada: encenderla desde aquí no la alcanza.
   if (code === "machine_unreachable") return new FleetError("machine_off", machine, "machine_unreachable", false);
   if (code === "service_version") return new FleetError("version_mismatch", machine, e.detail);
