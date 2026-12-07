@@ -7,6 +7,7 @@ import { type Frase } from "../../../../ui/src/lib/prose.ts";
 import { NotMovable, attachmentsOn } from "./remoteAttachments";
 import { shellCacheMatches } from "../../../../session/src/shellCache";
 import { type ShellSnapshot } from "../../../../session/src/shellCache.ts";
+import { displayWorkspaceContext } from "../../../../session/src/workspace-context.ts";
 import { resolveRestorableLastTask } from "../../../../session/src/lastTask.ts";
 import { displayWorkspaceSnapshot, callEngine, requestedWorkspaceSnapshot, workspaceSnapshotContext } from "../../../../engine-client/src/client.ts";
 import { capabilities, isNoMachines } from "../../../../host/src/platform";
@@ -237,8 +238,14 @@ export function createAttachments(deps: AttachmentsDeps) {
     const activo = a.workspaces.find((w: { id: string }) => w.id === a.active);
     // El mismo workspace (`classifyApply`: refresh/none) se relee sin mudar (`same-workspace.ts`).
     const startup = { ...a, context: workspaceSnapshotContext(a) };
-    const kind = workspaceContext.classify(startup);
-    if (kind !== "switch") return mismo.reaplicar(a, startup, kind);
+    // Desk: la organización que llega al workspace abierto lo relee; la última tarea se guardó bajo ella.
+    const llegaContexto = Boolean(capabilities().nativeWindow && startup.context && !displayWorkspaceContext());
+    const kind = workspaceContext.classify(startup, { contextArrives: capabilities().nativeWindow });
+    if (kind !== "switch") {
+      const generation = workspaceContext.generation();
+      const relectura = mismo.reaplicar(a, startup, kind);
+      return llegaContexto ? relectura.then(() => { if (generation === workspaceContext.generation()) restaurarUltima(a.active); }) : relectura;
+    }
     guardarCache.flush();
     // El alta se ofrece una vez. Con una sesión válida puede terminar sin
     // seleccionar un workspace, y el siguiente repaso deja abierto el riel.
@@ -366,24 +373,21 @@ export function createAttachments(deps: AttachmentsDeps) {
         if (generation !== workspaceContext.generation()) return;
       }
       workspaceLoading.finish(generation);
-      // Reopen the last active task of this workspace when it still exists;
-      // missing or archived tasks clear the stale entry and stay on the draft.
-      if (!isNoMachines() && "" in sesiones()) {
-        const currentView = activeView.view();
-        const untouchedDraft =
-          currentView.kind === "draft"
-          && !activeView.provisionalId()
-          && !activeView.talkingTo()
-          && sessionId() === null;
-        if (untouchedDraft) {
-          const restorable = resolveRestorableLastTask(a.active, sesiones());
-          if (restorable) void abrirSesion(restorable.project, restorable.id);
-        }
-      }
+      restaurarUltima(a.active);
       if (!isNoMachines()) await reconcileActiveTurns();
     } finally {
       workspaceLoading.finish(generation);
     }
+  }
+  // Reopen the last active task of this workspace when it still exists;
+  // missing or archived tasks clear the stale entry and stay on the draft.
+  function restaurarUltima(active: string | null) {
+    if (isNoMachines() || !("" in sesiones())) return;
+    const currentView = activeView.view();
+    const untouchedDraft = currentView.kind === "draft" && !activeView.provisionalId() && !activeView.talkingTo() && sessionId() === null;
+    if (!untouchedDraft) return;
+    const restorable = resolveRestorableLastTask(active, sesiones());
+    if (restorable) void abrirSesion(restorable.project, restorable.id);
   }
   return { aplicar, attachmentsFor, catalogReady, grandesEn, loadingWorkspace, pegarImagen, recargarMaterial, refreshFolder, retryStartupRead, subirGrande };
 }
