@@ -328,7 +328,9 @@ test("la web y la del teléfono usan la misma regla y la misma elección de una 
 
 /** Corre el script de `<base>m/` en un navegador falso y dice adónde lo mandó. */
 function leavePhone(pathname: string, small: boolean, session: Record<string, string> = {}): string | null {
-  const script = /<script>([\s\S]*?)<\/script>/.exec(phonePage)?.[1] ?? "";
+  const open = phonePage.indexOf("<script>");
+  const close = open < 0 ? -1 : phonePage.indexOf("</script>", open);
+  const script = open < 0 || close < 0 ? "" : phonePage.slice(open + "<script>".length, close);
   let went: string | null = null;
   const sessionStorage = { getItem: (k: string) => session[k] ?? null, setItem: (k: string, v: string) => { session[k] = v; } };
   new Function("location", "matchMedia", "sessionStorage", script)(
