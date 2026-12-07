@@ -76,3 +76,14 @@ test("classifyApply: en Desk el contexto que llega al mismo workspace es refresh
   assert.equal(classifyApply(arrived, { ...arrived, context: "ctx_b" }, { contextArrives: true }), "switch", "de una organización a otra");
   assert.equal(classifyApply(arrived, applied, { contextArrives: true }), "switch", "perder el contexto es mudanza");
 });
+
+test("classifyApply: en Desk el contexto que llega al mismo workspace es refresh; en la web sigue siendo otra organización", () => {
+  const applied = { context: null, workspaces: ws("a", "b"), active: "a" };
+  const arrived = { context: "ctx_a", workspaces: ws("a", "b"), active: "a" };
+  assert.equal(classifyApply(applied, arrived, { contextArrives: true }), "refresh", "null → organización, el mismo workspace");
+  assert.equal(classifyApply(applied, arrived), "switch", "la web: otra organización");
+  assert.equal(classifyApply(applied, { ...arrived, active: "b" }, { contextArrives: true }), "switch", "con otro workspace es mudanza");
+  assert.equal(classifyApply(applied, { ...arrived, workspaces: ws("b") }, { contextArrives: true }), "switch", "el activo ya no está");
+  assert.equal(classifyApply(arrived, { ...arrived, context: "ctx_b" }, { contextArrives: true }), "switch", "de una organización a otra");
+  assert.equal(classifyApply(arrived, applied, { contextArrives: true }), "switch", "perder el contexto es mudanza");
+});

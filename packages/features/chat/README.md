@@ -19,6 +19,11 @@ Exporta desde `src/index.ts`:
   - Nunca «Descargar copia» ni días de conservación: los respaldos los define Infra.
   - **Pendiente:** «Pro vencido que ya volvió a Free» (`plan_key: "free"`, `state: "none"`) no se distingue de un Free normal en `GET /v1/billing/organization`; hace falta que treasury publique el plan anterior para avisarlo.
 
+- Copia reciente y salida (como Orca): el motor de la máquina sigue siendo la fuente de verdad; nada se guarda en la nube.
+  - `model/offline-copy.ts` y `queries/offline-copies.ts`: lo último que se leyó en vivo de cada tarea, en IndexedDB (memoria si no hay), con clave persona + contexto + workspace + máquina + tarea; 12 tareas por workspace y contexto, 80 turnos y 1 MB por tarea, 5 MB en total, y sale la menos usada. Solo la conversación y con qué corre: sin material ni rutas.
+  - `queries/threads-offline.ts` envuelve el núcleo de hilos (`threads-store.ts`): pinta la copia mientras llega la lectura, y si la máquina no contesta (`machine_off`, `machine_timeout`, `machine_lost`, `app_unavailable`…) la enseña de solo lectura con «Tu {máquina} está desconectada. Esto es lo último que se vio.» (`components/OfflineCopy.tsx`, montado por la celda del chat). Al volver la máquina (`machineOn`, el evento `online` o cada 15 s) la lectura en vivo la reemplaza.
+  - `model/outbox.ts` y `queries/outbox.ts`: un envío a una tarea cuya máquina no contesta no falla; queda «Pendiente de enviar» con «Cancelar» (`send-outbox.ts`, `send-failure.ts`), guardado por persona (`chat.outbox`). Sale en orden y una vez: la clave es el `clientMessageId` de `send_message` con los mismos argumentos (modo y modelo del momento de escribir), cada paso se guarda antes de la llamada (`queued` → `sending` → fuera), y lo incierto (`unconfirmed`, o `sending` tras cerrar la ventana) relee la tarea antes de repetirse. Solo texto: con adjuntos el envío falla como antes.
+
 ## Qué consume
 - `@danil/engine-client`, `@danil/platform-client`, `@danil/ui`.
 - `packages/ui/src/lib/chat`, `packages/engine-client` (history), `packages/ui` (`src/lib/tasks/index.ts`), `@terminus/protocol`.
