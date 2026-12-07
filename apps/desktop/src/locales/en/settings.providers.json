@@ -16,7 +16,6 @@
   "settings.providers.choose_area": "Access for this workspace",
   "settings.providers.connect": "Connect",
   "settings.providers.connecting": "Checking…",
-  "settings.providers.create_token": "Create one in {name} and paste it here.",
   "settings.providers.disconnect": "disconnect",
   "settings.providers.disconnect_title": "Deletes the token from your keychain. It does not revoke it in {name}: that is done there.",
   "settings.providers.hide": "hide",
@@ -41,7 +40,7 @@
   "settings.providers.configure_access": "Manage permissions on GitHub",
   "settings.providers.refresh_access": "Refresh access",
   "settings.providers.choose_access": "Change",
-  "settings.providers.inherited_access": "Access: every repository your GitHub allows, including ones created later. Change it on GitHub.",
-  "settings.providers.repositories": "Repositories",
-  "settings.providers.change_on_github": "Change on GitHub"
+  "settings.providers.token_quick": "You create it in {name} in a minute.",
+  "settings.providers.token_howto": "How to create the token",
+  "settings.providers.open_site": "Open {name}"
 }

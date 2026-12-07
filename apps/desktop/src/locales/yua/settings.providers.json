@@ -13,7 +13,6 @@
   "settings.providers.check": "ilej",
   "settings.providers.connect": "Nupʼej",
   "settings.providers.connecting": "Táan u yilaʼal…",
-  "settings.providers.create_token": "Beetej jumpʼéel tiʼ {name}",
   "settings.providers.disconnect": "jatsej",
   "settings.providers.disconnect_title": "Ku lukʼsik le token tiʼ a kúuchil lláaveʼob. Maʼ tu xuʼulsik tiʼ {name}: leloʼ teʼeloʼ ku beetaʼal.",
   "settings.providers.hide": "taʼakej",

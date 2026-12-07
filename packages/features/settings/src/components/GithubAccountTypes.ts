@@ -4,17 +4,19 @@
  * la web, con el Worker (`web/github-account.ts`).
  */
 
-/** `account`: esta tarjeta reemplaza la local. `local`: se ve la de esta máquina (sin sesión, motor viejo, o la local sigue mandando). */
-export type GithubAccountMode = "unknown" | "account" | "local";
+/** `unknown`: aún comprobando; `account`: listo para pintarse en modo cuenta. */
+export type GithubAccountMode = "unknown" | "account";
 
 /** `session`: esta máquina tiene sesión de Danil para el workspace (`null` mientras se pregunta). */
-/** `connect`: el «Conectar» de la cabecera de la sección (Control de código), cuando se puede conectar. */
 export type GithubAccountState = {
   mode: GithubAccountMode;
   connected: boolean;
   reauthorize: boolean;
   session: boolean | null;
-  connect?: () => void;
+  /** Para la insignia de la cabecera: sin licencia, GitHub sin responder o esperando al navegador. */
+  license?: boolean;
+  unavailable?: boolean;
+  waiting?: boolean;
 };
 
 /** Cada cuánto se pregunta tras abrir GitHub, y hasta cuándo. */

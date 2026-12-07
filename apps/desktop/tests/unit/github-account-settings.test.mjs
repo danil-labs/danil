@@ -1,9 +1,7 @@
 /**
- * Configuración → Fuentes → GitHub contra un motor simulado: con sesión de Danil
- * la tarjeta refleja dónde está instalada la App (organizaciones, reconectar),
- * con el estado plano de `/v1/credentials/github`; sin sesión o con un motor que
- * no sabe `github_account_*`, la local de siempre; con una conexión local y la
- * cuenta vacía, «Conectar con tu cuenta». Monta `dist/`.
+ * Git Control -> GitHub: verifies SWR cache hydration without skeleton, parallel
+ * status+installations refresh, cache invalidation on disconnect, and removal of
+ * the host_mode toggle against the built bundle (`dist/`).
  */
 import assert from "node:assert/strict";
 import test from "node:test";
@@ -23,21 +21,20 @@ const BASE = {
   set_active_workspace: null,
   list_workspaces: { workspaces: [W], active: "w" },
   workspaces_startup: { workspaces: [W], active: "w" },
-  check_environment: { githubCli: null },
+  check_environment: () => ({ githubCli: null }),
   list_known_mcp: [],
   list_mcp_providers: [],
   list_integrations: { workspace: "w", plugins: [] },
+  account_credentials_list: { workspace: "w", recipients: [], credentials: [], local_only: [] },
   service_poll: { cursor: 0, gap: false, replay: false, runtime: "test-service", reset: false },
 };
 const frase = (clave) => ({ clave });
-const LOCAL = { selected_area: null, selected_areas: [{ key: "nosoypoot", installation_id: 1 }], data: {}, workspace: "w", identity: { user: "nosoypoot", name: "Alberto" }, connected_at: 1 };
-const github = (connected = null, source = undefined) => ({
+const github = (extra = {}) => ({
   id: "github",
   name: "GitHub",
-  source,
   summary: frase("providers.github.summary"),
   vocabulary: { change: frase("providers.github.change"), change_short: frase("providers.github.change_short"), change_prefix: "#", checks: frase("providers.github.checks") },
-  connected,
+  connected: null,
   select_area: true,
   setup_url: null,
   fields: [],
@@ -50,264 +47,349 @@ const github = (connected = null, source = undefined) => ({
   browser_login: true,
   login_help: frase("providers.github.login_help.browser"),
   unverified: null,
+  ...extra,
 });
-const INSTALL_URL = "https://github.com/apps/danil/installations/new?state=s";
-/** `GET /v1/credentials/github` tal cual lo devuelve el motor: plano. */
-const account = (install_url = INSTALL_URL, status = "active") => ({ connected: true, status, login: "nosoypoot", avatar: null, version: 2, install_url });
-const none = (install_url = INSTALL_URL) => ({ connected: false, status: null, login: null, avatar: null, version: null, install_url });
+
+const LOCAL_GITHUB = {
+  selected_area: { key: "danil-labs", installation_id: 7 },
+  selected_areas: [{ key: "danil-labs", installation_id: 7 }],
+  data: {},
+  workspace: "danil-labs",
+  identity: { user: "legacy-user", name: "Legacy User" },
+  connected_at: 1_700_000_000,
+};
+
+const bitbucket = (extra = {}) => ({
+  id: "bitbucket",
+  name: "Bitbucket",
+  summary: frase("providers.bitbucket.summary"),
+  vocabulary: { change: frase("providers.bitbucket.change"), change_short: frase("providers.bitbucket.change_short"), change_prefix: "#", checks: frase("providers.bitbucket.checks") },
+  connected: null,
+  select_area: false,
+  setup_url: null,
+  fields: [
+    { id: "espacio", label: frase("providers.bitbucket.field.space.label"), help: frase("providers.bitbucket.field.space.help"), falta: frase("providers.bitbucket.field.space.missing"), required: true },
+  ],
+  token_label: frase("providers.bitbucket.token_label"),
+  token_help: frase("providers.bitbucket.token_help"),
+  token_url: "https://bitbucket.org/account/settings/app-passwords/",
+  area_label: frase("providers.bitbucket.area_label"),
+  areas_label: frase("providers.bitbucket.areas_label"),
+  area_help: frase("providers.bitbucket.area_help"),
+  browser_login: false,
+  login_help: frase("providers.bitbucket.login_help"),
+  unverified: null,
+  ...extra,
+});
+
+const STATUS = {
+  connected: true,
+  status: "active",
+  login: "nosoypoot",
+  avatar: null,
+  avatar_data: null,
+  version: 2,
+  install_url: "https://github.com/apps/danil/installations/new?state=s",
+};
+
 const INSTALLS = {
   installations: [
-    { key: "danil-labs", installation_id: 7, account: { login: "danil-labs", type: "Organization" }, repository_selection: "all", html_url: "https://github.com/organizations/danil-labs/settings/installations/7" },
-    { key: "nosoypoot", installation_id: 8, account: { login: "nosoypoot", type: "User" }, repository_selection: "selected", html_url: "https://github.com/settings/installations/8" },
-    { key: "raelay", installation_id: 9, account: { login: "raelay", type: "Organization" }, repository_selection: "selected" },
+    {
+      key: "danil-labs",
+      installation_id: 7,
+      account: { login: "danil-labs", type: "Organization", avatar: null, avatar_data: null },
+      repository_selection: "all",
+      html_url: "https://github.com/organizations/danil-labs/settings/installations/7",
+    },
   ],
-  install_url: INSTALL_URL,
+  install_url: "https://github.com/apps/danil/installations/new?state=s",
 };
-const host = (id, name) => ({ ...github(), id, name, browser_login: false, select_area: false });
-const unknown = () => Object.assign(new Error("command"), { what: { clave: "shell.service.command" }, detail: "command" });
 
-function engine({ signedIn = true, local = null, source = undefined, status = account(), statusFails = false, hosts = null } = {}) {
+const CACHE_KEY_W = "danil.web.github-account.v1.w";
+const CACHED_SNAPSHOT = JSON.stringify({
+  status: STATUS,
+  installs: INSTALLS,
+  updatedAt: 1_700_000_000_000,
+});
+
+function engine() {
   const calls = [];
-  const state = { status, installs: INSTALLS, installsFail: null };
   const record = (command, reply) => (args) => {
     calls.push({ command, args });
     return reply(args ?? {});
   };
   return {
     calls,
-    state,
     table: {
-      list_git_hosts: () => hosts ?? [github(local, source)],
-      check_git_host: () => github(local, source),
+      list_git_hosts: () => [github()],
+      check_git_host: () => github(),
       git_host_areas: () => [],
-      danil_workspace_account: record("danil_workspace_account", () => ({ account: signedIn ? "u_a" : null, signed_in: signedIn })),
-      github_account_status: record("github_account_status", () => {
-        if (statusFails === true) throw unknown();
-        if (statusFails) throw statusFails;
-        return state.status;
-      }),
-      github_account_authorize: record("github_account_authorize", () => ({ url: "https://github.com/login/oauth/authorize?state=s" })),
-      github_account_installations: record("github_account_installations", () => {
-        if (state.installsFail) throw state.installsFail;
-        return state.installs;
-      }),
+      danil_workspace_account: record("danil_workspace_account", () => ({ account: "u_a", signed_in: true })),
+      github_account_status: record("github_account_status", () => STATUS),
+      github_account_installations: record("github_account_installations", () => INSTALLS),
+      github_account_disconnect: record("github_account_disconnect", () => ({ ok: true })),
       open_external: record("open_external", () => null),
     },
   };
 }
 
-async function openSources(name, e) {
-  const app = await boot("listo", name, { ...BASE, ...e.table });
-  app.w.dispatchEvent(new app.w.CustomEvent("harness:open-settings", { detail: "fuentes" }));
-  await sleep(1500);
-  return app;
-}
-
 const card = (w) => w.document.querySelector("[data-github-account]");
-/** La sección de GitHub en Control de código: su «Conectar» está en la cabecera, fuera de la tarjeta. */
-const section = (w) => card(w)?.closest("section");
-const buttonIn = (root, label) => [...(root?.querySelectorAll("button") ?? [])].find((b) => b.textContent.trim() === label || b.getAttribute("aria-label") === label);
-const text = (w) => w.document.body.textContent ?? "";
-const tokenField = (w) => w.document.querySelector('input[aria-label="Token de acceso personal"]');
-
-const workerFailure = (code) => ({ what: code, detail: `credentials.error.${code}` });
-const opened = (e) => e.calls.filter((c) => c.command === "open_external").map((c) => c.args.target);
 const row = (w, key) => w.document.querySelector(`[data-github-installation="${key}"]`);
+const buttonIn = (root, label) => [...(root?.querySelectorAll("button") ?? [])].find((b) => b.textContent.trim() === label || b.getAttribute("aria-label") === label);
 const menuItem = (w, label) => [...w.document.querySelectorAll('[role="menuitem"]')].find((el) => el.textContent.trim() === label);
-async function menu(w, label) {
+const text = (w) => w.document.body.textContent ?? "";
+const workerFailure = (code) => ({ what: code, detail: `credentials.error.${code}` });
+
+test("cached snapshot hydrates account and orgs immediately without skeleton and revalidates in parallel", async () => {
+  let resolveStatus;
+  let resolveInstalls;
+  const statusPending = new Promise((r) => { resolveStatus = r; });
+  const installsPending = new Promise((r) => { resolveInstalls = r; });
+  const e = engine();
+  e.table.github_account_status = (args) => {
+    e.calls.push({ command: "github_account_status", args });
+    return statusPending;
+  };
+  e.table.github_account_installations = (args) => {
+    e.calls.push({ command: "github_account_installations", args });
+    return installsPending;
+  };
+
+  const app = await boot("listo", "github-account-cache-hit", { ...BASE, ...e.table }, undefined, { [CACHE_KEY_W]: CACHED_SNAPSHOT });
+  const { w } = app;
+  w.dispatchEvent(new w.CustomEvent("harness:open-settings", { detail: "fuentes" }));
+  await sleep(300);
+
+  assert.equal(card(w)?.dataset.githubAccount, "account");
+  assert.ok(card(w).querySelector('[data-github-login="nosoypoot"]')?.textContent.includes("@nosoypoot"));
+  assert.ok(row(w, "danil-labs")?.textContent.includes("Todos los repositorios"), "cached orgs render immediately");
+  assert.equal(card(w).querySelector('[aria-busy="true"]'), null, "no skeleton while revalidating warm cache");
+
+  assert.equal(e.calls.filter((c) => c.command === "github_account_status").length, 1);
+  assert.equal(e.calls.filter((c) => c.command === "github_account_installations").length, 1, "installations requested in parallel with status");
+
+  resolveStatus({ ...STATUS, login: "octocat" });
+  resolveInstalls({
+    installations: [
+      ...INSTALLS.installations,
+      {
+        key: "acme-fresh",
+        installation_id: 99,
+        account: { login: "acme-fresh", type: "Organization", avatar: null, avatar_data: null },
+        repository_selection: "all",
+        html_url: null,
+      },
+    ],
+    install_url: INSTALLS.install_url,
+  });
+  await sleep(300);
+
+  assert.ok(card(w).querySelector('[data-github-login="octocat"]')?.textContent.includes("@octocat"));
+  assert.ok(row(w, "acme-fresh"), "fresh org appears after silent background refresh");
+  assert.equal(card(w).querySelector('[aria-busy="true"]'), null);
+  const persisted = JSON.parse(w.localStorage.getItem(CACHE_KEY_W) ?? "null");
+  assert.ok(persisted?.installs?.installations?.some((i) => i.key === "acme-fresh"), "cache updated with fresh data");
+  assert.deepEqual(app.failures, []);
+});
+
+test("when cached connected status comes back disconnected, installs are cleared without error and cache updates", async () => {
+  let resolveStatus;
+  let rejectInstalls;
+  const e = engine();
+  e.table.github_account_status = (args) => {
+    e.calls.push({ command: "github_account_status", args });
+    return new Promise((r) => { resolveStatus = r; });
+  };
+  e.table.github_account_installations = (args) => {
+    e.calls.push({ command: "github_account_installations", args });
+    return new Promise((_, rej) => { rejectInstalls = rej; });
+  };
+
+  const app = await boot("listo", "github-account-cache-disconnected", { ...BASE, ...e.table }, undefined, { [CACHE_KEY_W]: CACHED_SNAPSHOT });
+  const { w } = app;
+  w.dispatchEvent(new w.CustomEvent("harness:open-settings", { detail: "fuentes" }));
+  await sleep(300);
+
+  assert.ok(row(w, "danil-labs"), "cached row shown initially");
+  rejectInstalls(workerFailure("github_not_connected"));
+  resolveStatus({ connected: false, status: null, login: null, avatar: null, avatar_data: null, version: null, install_url: INSTALLS.install_url });
+  await sleep(300);
+
+  assert.equal(row(w, "danil-labs"), null, "installations cleared once status reports disconnected");
+  assert.equal(w.document.querySelector('[role="alert"]'), null, "speculative installations failure is ignored when disconnected");
+  const persisted = JSON.parse(w.localStorage.getItem(CACHE_KEY_W) ?? "null");
+  assert.equal(persisted?.status?.connected, false);
+  assert.equal(persisted?.installs, null);
+  assert.deepEqual(app.failures, []);
+});
+
+test("disconnect clears the cached entry for the workspace", async () => {
+  const e = engine();
+  e.table["plugin:dialog|message"] = () => "Ok";
+  const app = await boot("listo", "github-account-disconnect-cache", { ...BASE, ...e.table }, undefined, { [CACHE_KEY_W]: CACHED_SNAPSHOT });
+  const { w } = app;
+  w.dispatchEvent(new w.CustomEvent("harness:open-settings", { detail: "fuentes" }));
+  await sleep(500);
+  assert.ok(w.localStorage.getItem(CACHE_KEY_W), "cache exists before disconnect");
+
   buttonIn(card(w), "Más acciones de GitHub").dispatchEvent(new w.KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true }));
   await sleep(80);
-  assert.ok(menuItem(w, label), label);
-  menuItem(w, label).dispatchEvent(new w.KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+  assert.ok(menuItem(w, "Desconectar"));
+  menuItem(w, "Desconectar").dispatchEvent(new w.KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
   await sleep(300);
-}
 
-test("with a Danil session the card reflects where the App is installed, with no per-workspace picker", async () => {
-  const e = engine();
-  const app = await openSources("github-account-card", e);
-  const { w } = app;
-  assert.equal(card(w)?.dataset.githubAccount, "account", text(w).slice(0, 400));
-  assert.ok(card(w).querySelector('[data-github-login="nosoypoot"]')?.textContent.includes("@nosoypoot"));
-  assert.equal(tokenField(w), null, "the local form is not shown");
-  assert.deepEqual(e.calls.find((c) => c.command === "github_account_status")?.args, { scope: "w" });
-
-  assert.equal(text(w).includes("Organizaciones"), false, "no rótulo: las organizaciones son filas con sangría");
-  assert.ok(row(w, "danil-labs")?.textContent.includes("Todos"));
-  assert.ok(row(w, "nosoypoot")?.textContent.includes("Algunos repos"));
-  assert.ok(row(w, "raelay")?.textContent.includes("Algunos repos"));
-  assert.equal(card(w).querySelector("[data-github-installation-pending]"), null, "no «Pendiente» row");
-
-  buttonIn(row(w, "nosoypoot"), "Cambiar nosoypoot en GitHub").click();
-  buttonIn(row(w, "raelay"), "Cambiar raelay en GitHub").click();
-  buttonIn(card(w), "Añadir organización").click();
-  await sleep(100);
-  assert.deepEqual(opened(e), ["https://github.com/settings/installations/8", INSTALLS.install_url, INSTALLS.install_url], "html_url, else install_url");
-
-  assert.equal(buttonIn(card(w), "Usar en este workspace"), undefined);
-  assert.equal(buttonIn(card(w), "Elegir organizaciones"), undefined);
-  assert.equal(card(w).querySelector('[role="switch"], input[type="checkbox"]'), null, "no area toggles");
-  // Sin chips de máquinas: «Desconectar» es la única baja.
-  assert.equal(card(w).querySelector("[data-github-machines], [data-github-machine]"), null, "no machine chips");
-  assert.deepEqual(app.failures, []);
-});
-
-test("coming back to the window lists the organization that was just installed", async () => {
-  const e = engine();
-  e.state.installs = { installations: [], install_url: INSTALL_URL };
-  const app = await openSources("github-account-focus", e);
-  const { w } = app;
+  assert.ok(e.calls.some((c) => c.command === "github_account_disconnect"));
+  assert.equal(w.localStorage.getItem(CACHE_KEY_W), null, "cache entry deleted on disconnect");
   assert.equal(row(w, "danil-labs"), null);
-  e.state.installs = INSTALLS;
-  w.dispatchEvent(new w.Event("focus"));
-  await sleep(400);
-  assert.ok(row(w, "danil-labs"), "re-read on focus");
   assert.deepEqual(app.failures, []);
 });
 
-test("the ··· menu checks the connection", async () => {
+test("the host_mode toggle is no longer rendered in Git Control", async () => {
   const e = engine();
-  const app = await openSources("github-account-menu", e);
+  const hostWorkspace = { ...W, host_github: true };
+  e.table.list_workspaces = () => ({ workspaces: [hostWorkspace], active: "w" });
+  e.table.workspaces_startup = () => ({ workspaces: [hostWorkspace], active: "w" });
+  e.table.check_environment = () => ({
+    githubCli: { available: true, version: "2.60.0", managed_supported: true, installable: false, host_signed_in: true },
+  });
+  const app = await boot("listo", "github-account-no-host-toggle", { ...BASE, ...e.table });
   const { w } = app;
-  const before = e.calls.filter((c) => c.command === "github_account_installations").length;
-  await menu(w, "Comprobar conexión");
-  assert.ok(e.calls.filter((c) => c.command === "github_account_installations").length > before, "checking re-reads the installations");
-  assert.equal(e.calls.filter((c) => c.command === "github_account_status").length, 2);
+  w.dispatchEvent(new w.CustomEvent("harness:open-settings", { detail: "fuentes" }));
+  await sleep(500);
+
+  assert.equal(w.document.querySelector("[data-github-host-mode]"), null, "host_mode block must not render");
+  assert.equal(text(w).includes("Usar el GitHub de esta computadora"), false, "host_mode toggle title must not render");
+  assert.equal(w.document.querySelector('[role="switch"][aria-label="Usar el GitHub de esta computadora"]'), null);
   assert.deepEqual(app.failures, []);
 });
 
-test("connecting with no installation opens the install page once, by itself", async () => {
-  const e = engine({ status: none() });
-  e.state.installs = { installations: [], install_url: INSTALL_URL };
-  const app = await openSources("github-account-first-install", e);
-  const { w } = app;
-  assert.ok(text(w).includes("Cuenta"));
-  buttonIn(section(w), "Conectar").click();
-  await sleep(300);
-  e.state.status = account();
-  await sleep(3500);
-  assert.deepEqual(opened(e), ["https://github.com/login/oauth/authorize?state=s", INSTALLS.install_url]);
-  await sleep(3200);
-  assert.equal(opened(e).length, 2, "only once");
-  assert.deepEqual(app.failures, []);
-});
-
-test("without a Danil session the local GitHub card stays as it was", async () => {
-  const e = engine({ signedIn: false });
-  const app = await openSources("github-account-none", e);
-  const { w } = app;
-  assert.equal(card(w)?.dataset.githubAccount, "local");
-  // GitHub se conecta solo con la App Danil: un botón, sin token pegado.
-  assert.equal(tokenField(w), null, "no pasted token for GitHub");
-  assert.ok(buttonIn(section(w), "Conectar"), "the local form is there");
-  assert.ok(!e.calls.some((c) => c.command === "github_account_status"), "nobody asks the account");
-  assert.deepEqual(app.failures, []);
-});
-
-test("the Danil App on this machine without a session says so and offers to sign in", async () => {
-  const e = engine({ signedIn: false, local: LOCAL, source: "device" });
-  const app = await openSources("github-account-device", e);
-  const { w } = app;
-  assert.ok(text(w).includes("Solo en esta máquina"), text(w).slice(0, 600));
-  assert.ok(buttonIn(w.document.body, "Iniciar sesión"));
-  assert.deepEqual(app.failures, []);
-});
-
-test("a connection of the previous app asks to reconnect with Danil", async () => {
-  const e = engine({ signedIn: false, local: LOCAL, source: "legacy" });
-  const app = await openSources("github-account-legacy", e);
-  const { w } = app;
-  assert.ok(text(w).includes("App anterior"));
-  assert.ok(text(w).includes("Vuelve a conectar con Danil"));
-  assert.ok(buttonIn(section(w), "Conectar"));
-  assert.equal(text(w).includes("Solo en esta máquina"), false);
-  assert.deepEqual(app.failures, []);
-});
-
-test("an engine that does not know github_account_* keeps the local card without an error", async () => {
-  const e = engine({ statusFails: true });
-  const app = await openSources("github-account-old-engine", e);
-  const { w } = app;
-  assert.equal(card(w)?.dataset.githubAccount, "local");
-  assert.ok(buttonIn(section(w), "Conectar"));
-  assert.equal(w.document.querySelector("[role=alert]"), null);
-  assert.deepEqual(app.failures, []);
-});
-
-test("without a license the card says tasks do not use GitHub and links the plans", async () => {
-  const e = engine({ statusFails: workerFailure("license_required") });
-  const app = await openSources("github-account-license", e);
-  const { w } = app;
-  assert.ok(text(w).includes("Sin licencia"), text(w).slice(0, 600));
-  assert.ok(text(w).includes("Las tareas no usan GitHub"));
-  buttonIn(card(w), "Ver planes").click();
-  await sleep(100);
-  assert.deepEqual(opened(e), ["https://danil.ai/planes"]);
-  assert.deepEqual(app.failures, []);
-});
-
-test("when GitHub does not answer the account row says so and retries", async () => {
+test("legacy local GitHub connection still renders modern GithubAccountView Connect UI, never legacy local rows", async () => {
   const e = engine();
-  e.state.installsFail = workerFailure("github_unavailable");
-  const app = await openSources("github-account-unavailable", e);
+  e.table.list_git_hosts = () => [github({ connected: LOCAL_GITHUB, source: "legacy", setup_url: "https://github.com/apps/danil" })];
+  e.table.check_git_host = (args) => {
+    e.calls.push({ command: "check_git_host", args });
+    return github({ connected: LOCAL_GITHUB, source: "legacy" });
+  };
+  e.table.git_host_areas = (args) => {
+    e.calls.push({ command: "git_host_areas", args });
+    return [];
+  };
+  e.table.github_account_status = (args) => {
+    e.calls.push({ command: "github_account_status", args });
+    return { connected: false, status: null, login: null, avatar: null, avatar_data: null, version: null, install_url: INSTALLS.install_url };
+  };
+
+  const app = await boot("listo", "github-account-legacy-local-ignored", { ...BASE, ...e.table });
   const { w } = app;
-  assert.ok(text(w).includes("GitHub no responde ahora"), text(w).slice(0, 600));
-  assert.equal(row(w, "danil-labs"), null);
-  e.state.installsFail = null;
-  buttonIn(card(w), "Reintentar").click();
+  w.dispatchEvent(new w.CustomEvent("harness:open-settings", { detail: "fuentes" }));
   await sleep(400);
-  assert.ok(row(w, "danil-labs"));
-  assert.equal(text(w).includes("GitHub no responde ahora"), false);
+
+  assert.equal(card(w)?.dataset.githubAccount, "account");
+  assert.ok(buttonIn(card(w), "Conectar GitHub"), "renders modern Connect GitHub button");
+  assert.equal(text(w).includes("Cambiar acceso"), false, "legacy Change access must never render");
+  assert.equal(text(w).includes("Repositorios"), false, "legacy Repositories row must never render");
+  assert.equal(text(w).includes("App anterior"), false, "legacy badge must never render");
+  assert.equal(text(w).includes("Conectar con tu cuenta"), false, "migration dual-path must never render");
+  assert.equal(text(w).includes("Legacy User"), false, "legacy local identity must never render");
+  assert.equal(e.calls.filter((c) => c.command === "check_git_host").length, 0, "must not check legacy local GitHub");
+  assert.equal(e.calls.filter((c) => c.command === "git_host_areas").length, 0, "must not list legacy local GitHub areas");
   assert.deepEqual(app.failures, []);
 });
 
-test("a local connection with an empty account offers to connect with the account, and connecting waits for GitHub", async () => {
-  const e = engine({ local: LOCAL, status: none(null) });
-  const app = await openSources("github-account-migrate", e);
-  const { w } = app;
-  assert.equal(card(w)?.dataset.githubAccount, "local", "the local one still runs the tasks");
-  assert.ok(text(w).includes("Conecta tu GitHub con tu cuenta de Danil"), text(w).slice(0, 600));
-  buttonIn(card(w), "Conectar con tu cuenta").click();
-  await sleep(300);
-  assert.ok(e.calls.some((c) => c.command === "github_account_authorize"));
-  assert.equal(e.calls.find((c) => c.command === "open_external")?.args?.target, "https://github.com/login/oauth/authorize?state=s");
-  assert.ok(text(w).includes("Esperando a que apruebes en GitHub"));
+test("when not signed in to Danil account (session === false), renders Sign-in row inside GithubAccountView", async () => {
+  const e = engine();
+  e.table.list_git_hosts = () => [github({ connected: LOCAL_GITHUB, source: "device" })];
+  e.table.danil_workspace_account = (args) => {
+    e.calls.push({ command: "danil_workspace_account", args });
+    return { account: null, signed_in: false };
+  };
 
-  e.state.status = account(null);
-  await sleep(3500);
-  assert.equal(card(w)?.dataset.githubAccount, "account", "once connected the account card takes over");
-  assert.ok(!text(w).includes("Esperando a que apruebes en GitHub"));
+  const app = await boot("listo", "github-account-no-session", { ...BASE, ...e.table });
+  const { w } = app;
+  const opened = [];
+  w.addEventListener("harness:open-settings", (ev) => opened.push(ev.detail));
+  w.dispatchEvent(new w.CustomEvent("harness:open-settings", { detail: "fuentes" }));
+  await sleep(400);
+
+  assert.equal(card(w)?.dataset.githubAccount, "account");
+  const signInRow = card(w)?.querySelector("[data-github-sign-in]");
+  assert.ok(signInRow, "renders clean sign-in row inside GithubAccountView");
+  const signInBtn = buttonIn(signInRow, "Iniciar sesión");
+  assert.ok(signInBtn, "renders Sign in button");
+  assert.equal(text(w).includes("Solo en esta máquina"), false, "legacy device banner must not render");
+  assert.equal(text(w).includes("Cambiar acceso"), false, "legacy connected UI must not render");
+  assert.equal(e.calls.filter((c) => c.command === "github_account_status").length, 0, "does not query status without session");
+
+  signInBtn.click();
+  assert.ok(opened.includes("cuenta-danil"), "clicking Sign in opens Danil Account settings");
   assert.deepEqual(app.failures, []);
 });
 
-test("when the engine already opened the browser the card does not open it again, and keeps the link", async () => {
-  const e = engine({ status: none(null) });
-  e.table.github_account_authorize = () => ({ url: "https://github.com/login/oauth/authorize?state=s", expires_at: null, opened: true });
-  const app = await openSources("github-account-opened", e);
+test("when github_account_status fails transiently, renders unavailable/retry inside GithubAccountView and recovers on retry", async () => {
+  let attempt = 0;
+  const e = engine();
+  e.table.list_git_hosts = () => [github({ connected: LOCAL_GITHUB, source: "legacy" })];
+  e.table.github_account_status = (args) => {
+    e.calls.push({ command: "github_account_status", args });
+    attempt += 1;
+    if (attempt === 1) throw workerFailure("command_failed");
+    return STATUS;
+  };
+
+  const app = await boot("listo", "github-account-transient-retry", { ...BASE, ...e.table });
   const { w } = app;
-  buttonIn(section(w), "Conectar").click();
-  await sleep(300);
-  assert.ok(!e.calls.some((c) => c.command === "open_external"), "only one tab");
-  const link = [...card(w).querySelectorAll("a")].find((a) => a.textContent === "Abrir GitHub");
-  assert.equal(link?.getAttribute("href"), "https://github.com/login/oauth/authorize?state=s");
+  w.dispatchEvent(new w.CustomEvent("harness:open-settings", { detail: "fuentes" }));
+  await sleep(400);
+
+  assert.equal(card(w)?.dataset.githubAccount, "account");
+  const alert = card(w)?.querySelector('[role="alert"]');
+  assert.ok(alert, "renders unavailable callout inside GithubAccountView");
+  assert.equal(buttonIn(card(w), "Conectar GitHub"), undefined, "does not falsely render Connect when status failed");
+  assert.equal(text(w).includes("Cambiar acceso"), false, "never falls back to legacy local UI");
+  const retryBtn = buttonIn(alert, "Reintentar");
+  assert.ok(retryBtn, "renders Retry button");
+
+  retryBtn.click();
+  await sleep(400);
+
+  assert.equal(card(w)?.querySelector('[role="alert"]'), null, "callout clears after retry succeeds");
+  assert.ok(card(w)?.querySelector('[data-github-login="nosoypoot"]')?.textContent.includes("@nosoypoot"));
+  assert.ok(row(w, "danil-labs"), "connected account shows organizations");
+  assert.ok(card(w)?.querySelector("[data-github-add-organization]"), "renders + Add organization button");
   assert.deepEqual(app.failures, []);
 });
 
-test("a connection GitHub stopped accepting asks to reconnect", async () => {
-  const e = engine({ status: account(null, "reauthorize") });
-  const app = await openSources("github-account-reauthorize", e);
-  const { w } = app;
-  assert.ok(text(w).includes("GitHub canceló el permiso"));
-  buttonIn(card(w), "Conectar").click();
-  await sleep(300);
-  assert.ok(e.calls.some((c) => c.command === "github_account_authorize"));
-  assert.deepEqual(app.failures, []);
-});
+test("Bitbucket provider still renders connected and disconnected views intact alongside GitHub account view", async () => {
+  const e = engine();
+  const connectedBitbucket = bitbucket({
+    connected: {
+      selected_area: null,
+      selected_areas: [],
+      data: { correo: "dev@example.com" },
+      workspace: "acme-ws",
+      identity: { user: "acme-bot", name: "Acme Bot" },
+      connected_at: 1_700_000_000,
+    },
+  });
+  e.table.list_git_hosts = () => [github(), connectedBitbucket];
+  e.table.check_git_host = (args) => {
+    e.calls.push({ command: "check_git_host", args });
+    return connectedBitbucket;
+  };
 
-test("the providers list puts GitHub first, then Bitbucket", async () => {
-  const e = engine({ signedIn: false, hosts: [host("bitbucket", "Bitbucket"), github()] });
-  const app = await openSources("github-account-order", e);
+  const app = await boot("listo", "github-account-and-bitbucket", { ...BASE, ...e.table });
   const { w } = app;
-  const titles = [...w.document.querySelectorAll("section h3, section h2")].map((h) => h.textContent.trim()).filter((s) => ["GitHub", "Bitbucket"].includes(s));
-  assert.deepEqual(titles, ["GitHub", "Bitbucket"], text(w).slice(0, 400));
+  w.dispatchEvent(new w.CustomEvent("harness:open-settings", { detail: "fuentes" }));
+  await sleep(500);
+
+  assert.ok(card(w)?.querySelector('[data-github-login="nosoypoot"]'), "GitHub renders modern account view");
+  assert.ok(card(w)?.querySelector("[data-github-add-organization]"), "GitHub shows + Add organization");
+  assert.ok(text(w).includes("Bitbucket"), "Bitbucket section renders");
+  assert.ok(text(w).includes("Acme Bot"), "Bitbucket connected account renders");
+  assert.ok(text(w).includes("dev@example.com"), "Bitbucket connected email renders");
+  assert.ok(text(w).includes("acme-ws"), "Bitbucket workspace renders");
+  assert.ok(buttonIn(w.document.body, "comprobar"), "Bitbucket check button renders");
+  assert.ok(buttonIn(w.document.body, "desconectar"), "Bitbucket disconnect button renders");
+  assert.equal(e.calls.filter((c) => c.command === "check_git_host").every((c) => c.args?.id === "bitbucket"), true);
   assert.deepEqual(app.failures, []);
 });

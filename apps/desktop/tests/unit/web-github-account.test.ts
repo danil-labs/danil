@@ -67,7 +67,7 @@ test("github_account_* va a credentials con la sesión y no a una máquina", asy
       ? { status: 200, body: { url: "https://github.com/login/oauth/authorize?state=s", expires_at: null } }
       : s.method === "DELETE"
         ? { status: 200, body: { ok: true } }
-        : { status: 200, body: { connected: true, status: "active", login: "nosoypoot", avatar: null, version: 2, install_url: "https://github.com/apps/terminus-app/installations/new" } },
+        : { status: 200, body: { connected: true, status: "active", login: "nosoypoot", avatar: null, version: 2, install_url: "https://github.com/apps/danil-app/installations/new" } },
   );
   const status = (await transport.handle("github_account_status", { scope: "fqgx1w8m" })) as { connected: boolean; login: string };
   assert.equal(status.connected, true);
@@ -108,14 +108,14 @@ test("los fallos del Worker llegan como los del motor; un 401 renueva la sesión
 test("las instalaciones llegan de credentials con su página", async () => {
   const installations = {
     installations: [
-      { key: "danil-labs", installation_id: 7, account: { login: "danil-labs", type: "Organization", avatar: null }, repository_selection: "all", html_url: "https://github.com/organizations/danil-labs/settings/installations/7" },
+      { key: "danil-labs", installation_id: 7, account: { login: "danil-labs", type: "Organization", avatar: null, avatar_data_url: "data:image/png;base64,AAAA" }, repository_selection: "all", html_url: "https://github.com/organizations/danil-labs/settings/installations/7" },
       { key: "nosoypoot", installation_id: 8, account: { login: "nosoypoot", type: "User" }, repository_selection: "selected" },
     ],
     install_url: "https://github.com/apps/danil/installations/new?state=s",
   };
   const { transport, seen, engine } = setup(() => ({ status: 200, body: installations }));
   const listed = (await transport.handle("github_account_installations", { scope: "w" })) as {
-    installations: { html_url: string | null; repository_selection: string | null }[];
+    installations: { html_url: string | null; repository_selection: string | null; account: { avatar_data?: string | null; avatar_data_url?: string | null } }[];
     install_url: string | null;
   };
   assert.equal(seen[0]?.url, "https://edge.example/v1/credentials/github/installations");
@@ -124,6 +124,9 @@ test("las instalaciones llegan de credentials con su página", async () => {
     [null, "selected"],
   ]);
   assert.equal(listed.install_url, "https://github.com/apps/danil/installations/new?state=s");
+  // La web pasa la foto incrustada tal cual: la lee el mismo lector que la ventana.
+  const logo = listed.installations[0]?.account;
+  assert.equal(logo?.avatar_data ?? logo?.avatar_data_url, "data:image/png;base64,AAAA");
   assert.deepEqual(engine, []);
 });
 

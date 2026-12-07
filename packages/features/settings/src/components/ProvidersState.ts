@@ -2,11 +2,10 @@ import { createEffect, createSignal, on, onCleanup, onMount } from "solid-js";
 import { checkEnvironment } from "../queries/engine-environment";
 import { cancelBrowserLogin, checkGitHost, connectGitHost, disconnectGitHost, finishBrowserLogin, gitHostAreas, gitHostAvailableAreas, installGh, selectGitHostArea, startBrowserLogin } from "../queries/engine-git";
 import { openExternal } from "../queries/engine-open";
-import { listWorkspaces, setWorkspaceHostGithub } from "../queries/engine-workspaces";
+import { listWorkspaces } from "../queries/engine-workspaces";
 import { capabilities, isNoMachines, machineAvailability } from "../../../../host/src/platform.ts";
-import { asFailure, detalleDe, type Failure } from "../../../../ui/src/Failure";
-import type { Startup, Workspace } from "../queries/workspaces-store";
-import { t } from "../../../../ui/src/lib/i18n";
+import { asFailure, type Failure } from "../../../../ui/src/Failure";
+import type { Startup } from "../queries/workspaces-store";
 import type { GithubAccountState } from "./GithubAccount";
 import { type Provider, type Estado, type Borrador, type Wait, type Area, type ProyectoRemoto, SIN_BORRADOR } from "./ProvidersModel";
 
@@ -26,8 +25,6 @@ export function createProveedores(workspace?: () => string | null | undefined) {
     });
   }
   const [githubAccount, setGithubAccount] = createSignal<GithubAccountState>({ mode: "unknown", connected: false, reauthorize: false, session: null });
-  /** La tarjeta local se ve sin sesión de Danil, con un motor sin GitHub de la cuenta o mientras la local manda. */
-  const githubLocal = (id: string) => !isNoMachines() && (id !== "github" || githubAccount().mode === "local");
   let disposed = false;
   onCleanup(() => {
     disposed = true;
@@ -35,7 +32,7 @@ export function createProveedores(workspace?: () => string | null | undefined) {
       if (state === "esperando" || state === "instalando") void cancelarNavegador(id);
     }
   });
-  const [cli, setCli] = createSignal<{ available: boolean; version: string | null; managed_supported: boolean; installable: boolean; host_signed_in?: boolean } | null>(null);
+  const [cli, setCli] = createSignal<{ available: boolean; version: string | null; managed_supported: boolean; installable: boolean } | null>(null);
   const [loadingCli, setLoadingCli] = createSignal(!isNoMachines());
   const [installingCli, setInstallingCli] = createSignal(false);
   const [cliFailure, setCliFailure] = createSignal<Failure | null>(null);
@@ -59,8 +56,16 @@ export function createProveedores(workspace?: () => string | null | undefined) {
     try {
       const report = await checkEnvironment<{ githubCli?: NonNullable<ReturnType<typeof cli>> }>();
       setCli(report.githubCli ?? null);
+      // Los agentes usan gh con la conexión del workspace: si falta o no es compatible, se instala
+      // una sola vez sin preguntar. Solo un fallo se enseña, con su «Reintentar».
+      const gh = report.githubCli;
+      if (gh && !gh.managed_supported && gh.installable && !autoInstallTried && !disposed) {
+        autoInstallTried = true;
+        void installCli();
+      }
     } finally { setLoadingCli(false); }
   }
+  let autoInstallTried = false;
   onMount(() => { void refreshCli().catch((e) => { if (!isNoMachines()) setCliFailure(asFailure(e)); }); });
   let lastAvailability = machineAvailability().kind;
   createEffect(on(() => machineAvailability().kind, (kind) => {
@@ -77,36 +82,6 @@ export function createProveedores(workspace?: () => string | null | undefined) {
       void refreshCli().catch((e) => { if (!isNoMachines()) setCliFailure(asFailure(e)); });
     }
   }, { defer: true }));
-  // «Usar el GitHub de esta computadora»: es de esta máquina y no viaja con la cuenta.
-  const [hostGithub, setHostGithub] = createSignal(false);
-  const [savingHost, setSavingHost] = createSignal(false);
-  const [hostFailure, setHostFailure] = createSignal<Failure | null>(null);
-  onMount(() => {
-    if (!startup) return;
-    void startup
-      .then((s) => setHostGithub(!!s.workspaces.find((w) => w.id === s.active)?.host_github))
-      .catch(() => {});
-  });
-  // Sólo tiene sentido con un gh con sesión en esta máquina; un motor que no
-  // lo publica todavía cae en «hay gh». Encendido se enseña igual, para apagarlo.
-  const hostUsable = () => { const c = cli(); return !!c && (c.host_signed_in ?? c.available); };
-  async function changeHostGithub(enabled: boolean) {
-    const id = await scope;
-    if (id === "pending") return;
-    const before = hostGithub();
-    setHostGithub(enabled);
-    setSavingHost(true);
-    setHostFailure(null);
-    try {
-      const w = await setWorkspaceHostGithub<Workspace>({ id, enabled });
-      setHostGithub(!!w.host_github);
-    } catch (e) {
-      setHostGithub(before);
-      setHostFailure({ what: t("providers.github.host_mode.save_failed"), detail: detalleDe(e) });
-    } finally {
-      setSavingHost(false);
-    }
-  }
   const [lista, setLista] = createSignal<Provider[] | null>(null);
   const [cargando, setCargando] = createSignal(true);
   const [fallo, setFallo] = createSignal<Failure | null>(null);
@@ -332,8 +307,8 @@ export function createProveedores(workspace?: () => string | null | undefined) {
     setCargando, setLista, scope, setFallo, lista, montajes, actualizarAcceso, ocupado, setRepos, verAreas,
     comprobado, setComprobado, comprobar, abierta, setAbierta, repos, setOcupado, setFallas, setTrayendo,
     setTraidos, cargando, fallo, fallas, borradorDe, areas, choosing, esperas, githubAccount,
-    conectarEnNavegador, hostUsable, hostGithub, savingHost, changeHostGithub, hostFailure, scopeId,
-    setGithubAccount, githubLocal, desconectar, setChoosing, configurarAcceso, cancelarNavegador, conectar,
+    conectarEnNavegador, scopeId,
+    setGithubAccount, desconectar, setChoosing, configurarAcceso, cancelarNavegador, conectar,
     setBorradores, seleccionar, trayendo, traidos, cliFailure, cli, loadingCli, installingCli, installCli,
   };
 }
