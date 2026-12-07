@@ -195,9 +195,11 @@ export default function General(props: { maquinas: MaquinasDeAjustes }) {
         <SalidaDelAgente />
       </SettingsSection>
 
-      <SettingsSection title={t("settings.general.section.notifications")}>
-        <NotifyBehavior />
-      </SettingsSection>
+      <Show when={capabilities().nativeWindow}>
+        <SettingsSection title={t("settings.general.section.notifications")}>
+          <NotifyBehavior />
+        </SettingsSection>
+      </Show>
     </SettingsPanel>
   );
 }

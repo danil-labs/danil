@@ -592,6 +592,7 @@ const steps = [
   ["A reply with a visual does not vanish from chat even if the turn is not saved or the visual cannot be read", process.execPath, ["--test", "--test-force-exit", join(root, "tests/unit/chat-turn-unsaved.test.mjs")], root],
   ["Web boot with a bundled locale skips list_language_packs while Desk and external locales keep it", process.execPath, ["--test", "--test-force-exit", join(root, "tests/unit/web-boot-language-packs.test.mjs")], root],
   ["Definitive 403s are not polled: machines inventory holds them until Retry, inbox agents need a workspace", process.execPath, ["--conditions=browser", "--test", "--experimental-strip-types", join(root, "tests/unit/web-403-polling-guards.test.ts")], root],
+  ["Web suppresses task notification toasts and General settings while keeping rail attention", process.execPath, ["--test", "--test-force-exit", join(root, "tests/unit/web-task-notifications.test.mjs")], root],
   ["Web workspace membership, selection and rail preferences", process.execPath, ["--test", "--experimental-strip-types", join(root, "tests/unit/web-workspace-picker.test.ts")], root],
   ["The platform session always uses cookies, CSRF and a configured edge", process.execPath, ["--test", "--experimental-strip-types", join(root, "tests/unit/web-platform-session.test.ts")], root],
   ["Danil Credits on the web: balance source, subscribe clears and recharge opens billing", process.execPath, ["--conditions=browser", "--test", "--experimental-strip-types", join(root, "tests/unit/web-danil-credits-source.test.ts")], root],
