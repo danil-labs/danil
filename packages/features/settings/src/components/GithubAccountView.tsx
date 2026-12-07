@@ -17,10 +17,12 @@ import { PLANS_URL, type GithubAccountState } from "./GithubAccountTypes";
 
 export default function GithubAccount(props: {
   scope: string;
+  /** Hay una conexión local de GitHub en este workspace: con la cuenta vacía, se ofrece conectar con la cuenta. */
+  local: boolean;
   onState: (state: GithubAccountState) => void;
 }) {
   const conexion = createConexionDeGithub(props);
-  const { mode, waiting, openUrl, finishWaiting, session, connected, disconnected, busy, connect, check, license, unavailable, unavailableDesc, account, adoptNotice, reauthorize, installs, scopeOf, changeUrl, installUrl, failure } = conexion;
+  const { mode, waiting, openUrl, finishWaiting, available, connected, busy, connect, check, license, unavailable, account, adoptNotice, reauthorize, installs, scopeOf, changeUrl, installUrl, failure } = conexion;
   const { AccountMenu } = createPartesDeGithub(conexion);
   const blocked = () => license() || unavailable();
   const orgs = () => installs()?.installations ?? [];
@@ -63,25 +65,8 @@ export default function GithubAccount(props: {
         )}
       </Show>
 
-      {/* Sin sesión en Danil: iniciar sesión para conectar GitHub en la cuenta. */}
-      <Show when={mode() === "account" && session() === false && !waiting()}>
-        <SettingsRow
-          data-github-sign-in=""
-          label={<span class="font-semibold">{t("providers.github.account.sign_in_title")}</span>}
-          description={t("providers.github.account.sign_in_desc")}
-        >
-          <Button
-            size="sm"
-            type="button"
-            onClick={() => window.dispatchEvent(new CustomEvent("harness:open-settings", { detail: "cuenta-danil" }))}
-          >
-            {t("providers.github.account.sign_in_action")}
-          </Button>
-        </SettingsRow>
-      </Show>
-
       {/* Sin conectar: un solo botón principal, y una línea que dice qué pasa al pulsarlo. */}
-      <Show when={mode() === "account" && session() !== false && disconnected() && !waiting() && !blocked()}>
+      <Show when={mode() === "account" && !connected() && !waiting() && !blocked() && !props.local}>
         <SettingsRow label={<span class="font-semibold">{t("providers.github.account.connect_title")}</span>} description={t("providers.github.account.connect_desc")}>
           <Button size="sm" disabled={busy() !== null} onClick={() => void connect()}>
             <MarcaGitHost id="github" size={14} />
@@ -90,7 +75,16 @@ export default function GithubAccount(props: {
         </SettingsRow>
       </Show>
 
-      <Show when={license() && mode() === "account"}>
+      {/* Hay conexión local y la cuenta aún no tiene: conectar con la cuenta es autorizar una vez. */}
+      <Show when={available() && !connected() && props.local && !waiting()}>
+        <SettingsRow label={t("providers.github.account.migrate")}>
+          <Button size="sm" disabled={busy() !== null} onClick={() => void connect()}>
+            {t("providers.github.account.migrate_action")}
+          </Button>
+        </SettingsRow>
+      </Show>
+
+      <Show when={license() && (mode() === "account" || !props.local)}>
         <GitCallout
           icon={<Lock size={18} aria-hidden />}
           title={t("providers.github.account.license")}
@@ -105,7 +99,7 @@ export default function GithubAccount(props: {
           role="alert"
           icon={<CloudOff size={18} aria-hidden />}
           title={t("providers.github.account.unavailable")}
-          description={unavailableDesc() ?? t("providers.github.account.unavailable_desc")}
+          description={t("providers.github.account.unavailable_desc")}
           action={<Button variant="secondary" size="sm" disabled={busy() !== null} onClick={() => void check()}>{t("providers.github.account.retry")}</Button>}
         />
       </Show>

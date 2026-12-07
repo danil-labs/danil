@@ -56,7 +56,7 @@ export default function Providers(props: ProvidersProps) {
 
 function WorkspaceProviders(props: ProvidersProps) {
   const proveedores = createProveedores(() => props.workspace);
-  const { cargando, fallo, githubAccount, scopeId, setGithubAccount, cancelarNavegador, montajes, actualizarAcceso, cliFailure, installingCli, installCli } = proveedores;
+  const { cargando, fallo, githubAccount, conectarEnNavegador, scopeId, setGithubAccount, githubLocal, cancelarNavegador, montajes, actualizarAcceso, cliFailure, installingCli, installCli } = proveedores;
   const accionesDeProveedores = createAccionesDeProveedores(props, proveedores);
   const { visibles } = accionesDeProveedores;
   onMount(() => void reloadCredentials(false));
@@ -89,6 +89,13 @@ function WorkspaceProviders(props: ProvidersProps) {
                       <Match when={p.id === "github" && (githubAccount().mode === "account" || githubAccount().license)}>
                         <GithubStateBadge state={githubAccount()} />
                       </Match>
+                      <Match when={p.id === "github" && githubAccount().mode === "local"}>
+                        <Show when={!p.connected && p.browser_login && !esperaAqui()}>
+                          <Button variant="secondary" size="sm" type="button" disabled={estado() !== null} onClick={() => void conectarEnNavegador(p)}>
+                            {t("providers.github.connect")}
+                          </Button>
+                        </Show>
+                      </Match>
                       <Match when={p.id === "github"}>{null}</Match>
                       <Match when={estado() === "comprobando"}>
                         <Badge>{t("settings.providers.state.checking")}</Badge>
@@ -109,57 +116,46 @@ function WorkspaceProviders(props: ProvidersProps) {
                   <Show when={p.id === "github" ? scopeId() : null}>
                     {(id) => (
                       <Suspense fallback={null}>
-                        <GithubAccount scope={id()} onState={setGithubAccount} />
+                        <GithubAccount scope={id()} local={!!p.connected} onState={setGithubAccount} />
                       </Suspense>
                     )}
                   </Show>
-                  <Show when={p.id !== "github" && !isNoMachines()}>
-                    <Switch>
-                      <Conectado />
+                  <Show when={githubLocal(p.id) && p.id === "github" && p.source === "legacy" && p.browser_login && !esperaAqui()}>
+                    <SettingsRow label={
+                      <span class="inline-flex items-center gap-2 text-warning-strong">
+                        <Badge tone="warning">{t("providers.github.legacy.badge")}</Badge>
+                        {t("providers.github.legacy.title")}
+                      </span>
+                    }>
+                      <Button size="sm" type="button" disabled={estado() !== null} onClick={() => void conectarEnNavegador(p)}>
+                        {t("providers.github.connect")}
+                      </Button>
+                    </SettingsRow>
+                  </Show>
+                  {/* La App Danil sin sesión: al iniciar sesión la conexión sube a la cuenta. */}
+                  <Show when={githubLocal(p.id) && p.id === "github" && p.source === "device" && p.connected && githubAccount().session === false}>
+                    <SettingsRow label={<span class="text-warning-strong">{t("providers.github.device.only_here")}</span>}>
+                      <Button variant="secondary" size="sm" type="button"
+                        onClick={() => window.dispatchEvent(new CustomEvent("harness:open-settings", { detail: "cuenta-danil" }))}>
+                        {t("providers.github.device.sign_in")}
+                      </Button>
+                    </SettingsRow>
+                  </Show>
+                  <Show when={githubLocal(p.id)}>
+                  <Switch>
+                    <Conectado />
 
-                      <Match when={esperaAqui()}>
-                        {(e) => (
-                          <>
-                            <SettingsRow
-                              label={t("settings.providers.waiting", { name: p.name })}
-                              description={
-                                <ExternalLink url={e().url}>
-                                  {t("settings.providers.open", { name: p.name })}
-                                </ExternalLink>
-                              }
-                            >
-                              <Button
-                                variant="outline"
-                                size="compact"
-                                onClick={() => cancelarNavegador(p.id)}
-                              >
-                                {t("settings.providers.cancel")}
-                              </Button>
-                            </SettingsRow>
-                            <SettingsBlock>
-                              <p class="m-0 select-all rounded-sm bg-surface-muted p-2 text-center font-mono text-xl tracking-[0.12em]">{e().code}</p>
-                            </SettingsBlock>
-                          </>
-                        )}
-                      </Match>
-
-                      {/* Sin código que teclear: aquí la persona no copia nada,
-                          elige repositorios en una página que ya está abierta. Lo
-                          que la pantalla aporta es que la espera se ve y se puede
-                          cortar. */}
-                      <Match when={montajes()[p.id]}>
-                        {(url) => (
+                    <Match when={esperaAqui()}>
+                      {(e) => (
+                        <>
                           <SettingsRow
-                            label={t("settings.providers.setup_waiting", { name: p.name })}
+                            label={t("settings.providers.waiting", { name: p.name })}
                             description={
-                              <ExternalLink url={url()}>
+                              <ExternalLink url={e().url}>
                                 {t("settings.providers.open", { name: p.name })}
                               </ExternalLink>
                             }
                           >
-                            <Button size="compact" disabled={estado() !== null} onClick={() => void actualizarAcceso(p.id)}>
-                              {t("settings.providers.refresh_access")}
-                            </Button>
                             <Button
                               variant="outline"
                               size="compact"
@@ -168,28 +164,60 @@ function WorkspaceProviders(props: ProvidersProps) {
                               {t("settings.providers.cancel")}
                             </Button>
                           </SettingsRow>
-                        )}
-                      </Match>
-
-                      <Formulario />
-                    </Switch>
-
-                    <Show when={falla()}>
-                      {(f) => (
-                        <SettingsBlock>
-                          <FailureNote f={f()} />
-                        </SettingsBlock>
+                          <SettingsBlock>
+                            <p class="m-0 select-all rounded-sm bg-surface-muted p-2 text-center font-mono text-xl tracking-[0.12em]">{e().code}</p>
+                          </SettingsBlock>
+                        </>
                       )}
-                    </Show>
+                    </Match>
 
-                    <Show when={estado() === "listando" && mostrarAreas()}>
-                      <SettingsBlock>
-                        <Skeleton filas={2} class="h-6" />
-                      </SettingsBlock>
-                    </Show>
+                    {/* Sin código que teclear: aquí la persona no copia nada,
+                        elige repositorios en una página que ya está abierta. Lo
+                        que la pantalla aporta es que la espera se ve y se puede
+                        cortar. */}
+                    <Match when={montajes()[p.id]}>
+                      {(url) => (
+                        <SettingsRow
+                          label={t("settings.providers.setup_waiting", { name: p.name })}
+                          description={
+                            <ExternalLink url={url()}>
+                              {t("settings.providers.open", { name: p.name })}
+                            </ExternalLink>
+                          }
+                        >
+                          <Button size="compact" disabled={estado() !== null} onClick={() => void actualizarAcceso(p.id)}>
+                            {t("settings.providers.refresh_access")}
+                          </Button>
+                          <Button
+                            variant="outline"
+                            size="compact"
+                            onClick={() => cancelarNavegador(p.id)}
+                          >
+                            {t("settings.providers.cancel")}
+                          </Button>
+                        </SettingsRow>
+                      )}
+                    </Match>
 
-                    <Areas />
+                    <Formulario />
+                  </Switch>
                   </Show>
+
+                  <Show when={falla()}>
+                    {(f) => (
+                      <SettingsBlock>
+                        <FailureNote f={f()} />
+                      </SettingsBlock>
+                    )}
+                  </Show>
+
+                  <Show when={estado() === "listando" && mostrarAreas()}>
+                    <SettingsBlock>
+                      <Skeleton filas={2} class="h-6" />
+                    </SettingsBlock>
+                  </Show>
+
+                  <Areas />
                   {/* GitHub CLI se instala solo (motor y esta vista); aquí solo aparece si no se pudo. */}
                   <Show when={p.id === "github" && !isNoMachines() ? cliFailure() : null}>
                     {(f) => (

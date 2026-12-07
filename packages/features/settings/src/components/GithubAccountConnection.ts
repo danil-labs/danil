@@ -6,7 +6,7 @@ import { danilWorkspaceAccount, githubAccountAuthorize, githubAccountDisconnect,
 import { openExternal } from "../queries/engine-open";
 import { capabilities } from "../../../../host/src/platform";
 import { type Failure } from "../../../../ui/src/Failure";
-import { githubAccountCode, githubAccountFailureOf, notHere, silent } from "../../../../ui/src/lib/github-account-failures.ts";
+import { accountPathDown, githubAccountCode, githubAccountFailureOf, notHere, silent } from "../../../../ui/src/lib/github-account-failures.ts";
 import { deleteGithubAccountCache, readGithubAccountCache, writeGithubAccountCache } from "../model/github-account-cache.ts";
 import { type GithubAccountMode, type WorkspaceAccountOf, POLL_FOR_MS, POLL_MS } from "./GithubAccountTypes";
 import type GithubAccount from "./GithubAccountView";
@@ -16,16 +16,13 @@ type FetchResult<T> = { ok: true; value: T } | { ok: false; error: unknown };
 export function createConexionDeGithub(props: Parameters<typeof GithubAccount>[0]) {
   const cached = readGithubAccountCache(props.scope);
   const [status, setStatus] = createSignal<GithubStatus | null>(cached?.status ?? null);
-  /** `false` mientras se pregunta por primera vez (sin caché); `true` en cuanto responde. */
-  const [ready, setReady] = createSignal<boolean>(cached !== null);
+  /** `null` mientras se pregunta; `false` si aquí no hay GitHub de la cuenta. */
+  const [available, setAvailable] = createSignal<boolean | null>(cached ? true : null);
   const [session, setSession] = createSignal<boolean | null>(cached ? true : null);
   const [busy, setBusy] = createSignal<string | null>(null);
   const [failure, setFailure] = createSignal<Failure | null>(null);
   /** El código del último fallo: algunos se dicen en la fila de la cuenta y no abajo. */
   const [code, setCode] = createSignal<string | null>(null);
-  /** Fallo transitorio o indisponibilidad al leer el estado: se muestra con Reintentar, sin caer a UI local. */
-  const [statusUnavailable, setStatusUnavailable] = createSignal(false);
-  const [unavailableDesc, setUnavailableDesc] = createSignal<string | null>(null);
   const [waiting, setWaiting] = createSignal<string | null>(null);
   const [installs, setInstalls] = createSignal<GithubInstallations | null>(cached?.installs ?? null);
   const [installUrl, setInstallUrl] = createSignal<string | null>(
@@ -44,11 +41,15 @@ export function createConexionDeGithub(props: Parameters<typeof GithubAccount>[0
     return s?.connected ? s : null;
   };
   const connected = () => !!status()?.connected;
-  const disconnected = () => status()?.connected === false;
-  const reauthorize = () => account()?.status === "reauthorize" || (connected() && code() === "github_reauthorize");
+  const reauthorize = () => account()?.status === "reauthorize" || code() === "github_reauthorize";
   const license = () => code() === "license_required";
-  const unavailable = () => code() === "github_unavailable" || statusUnavailable();
-  const mode = (): GithubAccountMode => (ready() ? "account" : "unknown");
+  const unavailable = () => code() === "github_unavailable";
+  // Con la cuenta vacía y una conexión local, la local sigue siendo la que usan las tareas.
+  const mode = (): GithubAccountMode => {
+    const a = available();
+    if (a === null) return "unknown";
+    return a && (connected() || !props.local) ? "account" : "local";
+  };
   createEffect(() =>
     props.onState({
       mode: mode(),
@@ -58,6 +59,7 @@ export function createConexionDeGithub(props: Parameters<typeof GithubAccount>[0
       license: license(),
       unavailable: unavailable(),
       waiting: !!waiting(),
+      connect: mode() === "account" && !connected() && !waiting() && !license() && !unavailable() && busy() === null ? () => void connect() : undefined,
     }),
   );
   const fail = (e: unknown, what?: unknown) => {
@@ -69,15 +71,12 @@ export function createConexionDeGithub(props: Parameters<typeof GithubAccount>[0
   const clearFailure = () => {
     setFailure(null);
     setCode(null);
-    setStatusUnavailable(false);
-    setUnavailableDesc(null);
   };
 
   function applyStatus(next: GithubStatus) {
-    clearFailure();
     setStatus(next);
     if (next.install_url) setInstallUrl(next.install_url);
-    setReady(true);
+    setAvailable(true);
   }
 
   function applyInstallations(listed: GithubInstallations) {
@@ -101,10 +100,9 @@ export function createConexionDeGithub(props: Parameters<typeof GithubAccount>[0
       setSession(!!of?.signed_in);
       if (!of?.signed_in) {
         deleteGithubAccountCache(props.scope);
-        clearFailure();
         setStatus(null);
         setInstalls(null);
-        setReady(true);
+        setAvailable(false);
         return null;
       }
     } else {
@@ -122,24 +120,14 @@ export function createConexionDeGithub(props: Parameters<typeof GithubAccount>[0
       return next;
     } catch (e) {
       if (disposed || (seq !== undefined && seq !== refreshSeq)) return null;
-      if (notHere(e)) deleteGithubAccountCache(props.scope);
-      setReady(true);
-      const c = githubAccountCode(e);
-      if (c === "license_required" || (c === "github_reauthorize" && connected())) {
-        setStatusUnavailable(false);
-        setUnavailableDesc(null);
-        fail(e, t("providers.github.account.error.status"));
-      } else {
-        setCode(c);
-        setStatusUnavailable(true);
-        setFailure(null);
-        if (c === "github_unavailable" || silent(e)) {
-          setUnavailableDesc(null);
-        } else {
-          const resolved = githubAccountFailureOf(e, t("providers.github.account.error.status")) as { what?: unknown } | null;
-          setUnavailableDesc(typeof resolved?.what === "string" ? resolved.what : t("providers.github.account.error.status"));
-        }
+      // Sin GitHub de la cuenta aquí (o sin su camino por el relay) manda la conexión de esta máquina; un fallo al releer no la cambia.
+      if (notHere(e)) {
+        deleteGithubAccountCache(props.scope);
+        setAvailable(false);
+      } else if (available() !== true) {
+        setAvailable(false);
       }
+      if (!silent(e) && !(available() === false && accountPathDown(e))) fail(e, t("providers.github.account.error.status"));
       return null;
     }
   }
@@ -158,7 +146,7 @@ export function createConexionDeGithub(props: Parameters<typeof GithubAccount>[0
   async function refresh() {
     const seq = ++refreshSeq;
     refreshing = true;
-    setFailure(null);
+    clearFailure();
     try {
       if (status()?.connected) {
         const [next, installsResult] = await Promise.all([read(seq), fetchInstallations()]);
@@ -280,8 +268,8 @@ export function createConexionDeGithub(props: Parameters<typeof GithubAccount>[0
     i.repository_selection === "all" ? t("providers.github.account.scope_all") : t("providers.github.account.scope_some");
   const changeUrl = (i: GithubInstallation) => i.html_url ?? installUrl();
   return {
-    reauthorize, license, unavailable, unavailableDesc, session, busy, check, disconnect, connect, openUrl,
-    mode, waiting, finishWaiting, connected, disconnected, account, adoptNotice, installs, scopeOf,
+    reauthorize, license, unavailable, busy, check, disconnect, connect, openUrl,
+    mode, waiting, finishWaiting, available, connected, account, adoptNotice, installs, scopeOf,
     changeUrl, installUrl, failure,
   };
 }

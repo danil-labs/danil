@@ -25,6 +25,8 @@ export function createProveedores(workspace?: () => string | null | undefined) {
     });
   }
   const [githubAccount, setGithubAccount] = createSignal<GithubAccountState>({ mode: "unknown", connected: false, reauthorize: false, session: null });
+  /** La tarjeta local se ve sin sesión de Danil, con un motor sin GitHub de la cuenta o mientras la local manda. */
+  const githubLocal = (id: string) => !isNoMachines() && (id !== "github" || githubAccount().mode === "local");
   let disposed = false;
   onCleanup(() => {
     disposed = true;
@@ -308,7 +310,7 @@ export function createProveedores(workspace?: () => string | null | undefined) {
     comprobado, setComprobado, comprobar, abierta, setAbierta, repos, setOcupado, setFallas, setTrayendo,
     setTraidos, cargando, fallo, fallas, borradorDe, areas, choosing, esperas, githubAccount,
     conectarEnNavegador, scopeId,
-    setGithubAccount, desconectar, setChoosing, configurarAcceso, cancelarNavegador, conectar,
+    setGithubAccount, githubLocal, desconectar, setChoosing, configurarAcceso, cancelarNavegador, conectar,
     setBorradores, seleccionar, trayendo, traidos, cliFailure, cli, loadingCli, installingCli, installCli,
   };
 }
