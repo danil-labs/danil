@@ -27,7 +27,6 @@
     "lint:boundaries": "node scripts/guards/front-modularization.mjs"
   },
   "dependencies": {
-    "@excalidraw/excalidraw": "0.18.1",
     "@tauri-apps/api": "^2.12.4",
     "@danil/computers": "workspace:*",
     "@danil/fleet": "workspace:*",

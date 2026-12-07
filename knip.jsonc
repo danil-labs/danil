@@ -128,8 +128,6 @@
         "tests/**/*.{ts,tsx,mjs}"
       ],
       "ignoreDependencies": [
-        // vite.config.ts copia sus fuentes desde node_modules/@excalidraw/excalidraw (ruta, no import).
-        "@excalidraw/excalidraw",
         // Lo pide @tailwindcss/vite, el plugin de vite.config.ts (peer); el CSS que lo importa vive en packages/ui.
         "tailwindcss",
         // scripts/icons.mjs lee node_modules/material-icon-theme/dist/material-icons.json (ruta).

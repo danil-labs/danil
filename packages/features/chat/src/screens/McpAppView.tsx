@@ -11,18 +11,12 @@ import {
   type AppView,
 } from "../queries";
 import { asFailure, type Failure, FailureNote } from "../../../../ui/src/Failure";
-import ExcalidrawMcpCanvas from "./ExcalidrawMcpCanvas";
 import MessagingConnectCard from "./MessagingConnectCard";
 import MessagingMcpCard from "./MessagingMcpCard";
 import { isMessagingConnectCall, parseMessagingCardTarget } from "../model/messagingMcpApp";
 import { PROXY } from "../model/mcpAppProxy";
 import type { McpAppCall } from "../model/transcript";
 import { Pressable } from "../../../../ui/src/Pressable";
-
-/** Excalidraw guarda su dibujo en el checkpoint del servidor: su vista sigue viva. */
-function esExcalidraw(v: AppView, tool: string) {
-  return v.resource_uri === "ui://excalidraw/mcp-app.html" && tool === "create_view";
-}
 
 export default function McpAppView(props: {
   call: McpAppCall;
@@ -74,8 +68,7 @@ export default function McpAppView(props: {
     disposed = true;
     void bridge?.close();
     const v = view();
-    if (v && !esExcalidraw(v, props.call.tool))
-      void closeMcpApp(v.connection_id);
+    if (v) void closeMcpApp(v.connection_id);
   });
 
   async function open() {
@@ -158,10 +151,7 @@ export default function McpAppView(props: {
           </Show>
         </Show>
         <Show when={failure()}>{(f) => <FailureNote f={f()} />}</Show>
-        <Show when={view() && esExcalidraw(view()!, props.call.tool)}>
-          <ExcalidrawMcpCanvas call={props.call} connectionId={view()!.connection_id} />
-        </Show>
-        <Show when={view() && !esExcalidraw(view()!, props.call.tool)}>
+        <Show when={view()}>
           <iframe
             ref={frame}
             title={t("chat.mcp_app.title", { name: view()?.title || props.call.tool })}

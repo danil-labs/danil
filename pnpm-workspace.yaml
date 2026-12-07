@@ -15,9 +15,8 @@ allowBuilds:
   esbuild: true
 
 # Suben transitivas por avisos de seguridad; cada una sobra cuando el paquete
-# que la trae publica la versión corregida. Nada usa sass: lo pedía Excalidraw.
+# que la trae publica la versión corregida.
 overrides:
-  "sass": "-"
   "dompurify@<3.4.17": "^3.4.17"
   "katex@<0.18.2": "^0.18.2"
   "lodash-es@<4.18.0": "^4.18.1"

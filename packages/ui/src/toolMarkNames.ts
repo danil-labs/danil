@@ -13,7 +13,7 @@
  */
 
 export type ToolMarkId =
-  | "github" | "git" | "bitbucket" | "atlassian" | "notion" | "figma" | "excalidraw" | "mcp" | "drive" | "zotero" | "libreoffice" | "cua" | "danil" | "supabase" | "slack" | "linear" | "sentry" | "vercel" | "docker" | "postgresql" | "playwright" | "stripe" | "cloudflare" | "googlecloud" | "aws" | "workos";
+  | "github" | "git" | "bitbucket" | "atlassian" | "notion" | "figma" | "mcp" | "drive" | "zotero" | "libreoffice" | "cua" | "danil" | "supabase" | "slack" | "linear" | "sentry" | "vercel" | "docker" | "postgresql" | "playwright" | "stripe" | "cloudflare" | "googlecloud" | "aws" | "workos";
 
 export type ToolMarkPath = { d: string; fill: string | null };
 
@@ -38,7 +38,6 @@ export const TOOL_LABELS: Record<ToolMarkId, string> = {
   atlassian: "Atlassian",
   notion: "Notion",
   figma: "Figma",
-  excalidraw: "Excalidraw",
   mcp: "MCP",
   drive: "Google Drive",
   zotero: "Zotero",
@@ -73,7 +72,6 @@ const ALIASES: Record<ToolMarkId, readonly string[]> = {
   atlassian: ["atlassian", "jira", "confluence", "jira-cloud", "atlassian-jira"],
   notion: ["notion"],
   figma: ["figma"],
-  excalidraw: ["excalidraw"],
   mcp: ["mcp"],
   drive: ["drive", "gdrive", "google-drive", "googledrive"],
   zotero: ["zotero"],

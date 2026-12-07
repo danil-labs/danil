@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
-import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
-import { join, relative, resolve, sep } from "node:path";
+import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { defineConfig, mergeConfig, normalizePath, type Plugin, type UserConfig } from "vite";
 import solid from "vite-plugin-solid";
@@ -12,45 +12,6 @@ import { webBuildId } from "./scripts/web-build-id.mjs";
 import { BILLING_LOGIN_KEY } from "../../packages/platform-client/src/billing-route";
 import { MOBILE_WEB_DIR, PHONE_QUERY, WEB_LAYOUT_KEY } from "../../packages/ui/src/lib/webLayout";
 import { PREVIEW_AUTH_RETURN_KEY } from "./src/web/preview-auth";
-
-const fonts = resolve(fileURLToPath(
-  new URL("./node_modules/@excalidraw/excalidraw/dist/prod/fonts/", import.meta.url),
-));
-
-function fontFiles(dir: string): string[] {
-  return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
-    const path = join(dir, entry.name);
-    return entry.isDirectory() ? fontFiles(path) : [path];
-  });
-}
-
-function excalidrawFonts(): Plugin {
-  return {
-    name: "excalidraw-fonts",
-    configureServer(server) {
-      server.middlewares.use("/excalidraw/fonts", (req, res, next) => {
-        const name = decodeURIComponent(new URL(req.url ?? "/", "http://localhost").pathname).slice(1);
-        const path = resolve(fonts, name);
-        if (!path.startsWith(fonts + sep) || !path.endsWith(".woff2")) return next();
-        try {
-          res.setHeader("content-type", "font/woff2");
-          res.end(readFileSync(path));
-        } catch {
-          next();
-        }
-      });
-    },
-    generateBundle() {
-      for (const path of fontFiles(fonts)) {
-        this.emitFile({
-          type: "asset",
-          fileName: `excalidraw/fonts/${relative(fonts, path).split(sep).join("/")}`,
-          source: readFileSync(path),
-        });
-      }
-    },
-  };
-}
 
 /**
  * Las frases del arranque viajan por lengua (`ui/src/locales/catalogs.ts`): cada `import()` de un
@@ -288,7 +249,7 @@ function webBuild(serve: boolean): UserConfig {
 const desktop: UserConfig = {
   // Tailwind v4 es CSS-first: no hay `tailwind.config.js`, los tokens viven en
   // el `@theme` de `src/styles/global.css` y este plugin es todo el cableado.
-  plugins: [solid(), tailwindcss(), excalidrawFonts()],
+  plugins: [solid(), tailwindcss()],
   define: {
     __TERMINUS_CONTRACT__: CONTRACT,
   },

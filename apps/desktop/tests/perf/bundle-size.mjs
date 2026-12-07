@@ -6,7 +6,7 @@
  *   node tests/perf/bundle-size.mjs              guarda: compara con bundle-size-baseline.json
  *   node tests/perf/bundle-size.mjs --update    baja el techo a lo que pesa hoy
  *
- * Los chunks perezosos (mermaid, pdf.js, excalidraw) no cuentan. El techo va en
+ * Los chunks perezosos (mermaid, pdf.js) no cuentan. El techo va en
  * KiB enteros y solo baja: lo nuevo que pese entra por un `import()`. El mismo
  * commit pesa ~1 KiB distinto en macOS y en el CI de Linux, así que la guarda
  * solo falla si se pasa del techo por más de `MARGIN_KIB`.
