@@ -1398,7 +1398,7 @@ jobs:
           set -euo pipefail
           [ "$(gh release view "v$V" --repo "$GITHUB_REPOSITORY" --json isPrerelease -q .isPrerelease)" = "true" ] \
             || { echo "::error::v$V no quedó como prerelease"; exit 1; }
-          [ "$(gh release view "v$V" --repo "$GITHUB_REPOSITORY" --json isLatest -q .isLatest)" = "false" ] \
+          [ "$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name 2>/dev/null || true)" != "v$V" ] \
             || { echo "::error::v$V quedó marcada como Latest"; exit 1; }
 
           BASE="https://github.com/$GITHUB_REPOSITORY/releases/download/v$V"
