@@ -39,7 +39,7 @@ import { windowActiveContext } from '../../../session/src/window-active-context'
 import { organizationMachine, windowBilling } from '../../../session/src/window-billing';
 import { invalidateWorkspaceLogo } from '../shell/logo-src';
 import { sessionRailState } from '../shell/session-groups';
-import { queryClient } from '../app/query-client';
+import { clearEngineQueries, queryClient } from '../app/query-client';
 import { invalidateAfterWrite, QueryObserver } from '../../../platform-client/src/queries';
 
 declare const __DANIL_WEB_RELAY_ORIGINS__: string[];
@@ -157,7 +157,7 @@ export function startWindow(options: WebSessionDeployment, root: HTMLElement) {
     function expired() {
       if (stopped || signedOut()) return;
       stopServices();
-      clearCsrfCache(options.origin); clearGithubAccountCache();
+      clearCsrfCache(options.origin); clearGithubAccountCache(); clearEngineQueries(queryClient);
       if (cache) cache.clear(); else clearWebCaches(localStorage);
       setSignedOut(true);
       setPreparing(false);
@@ -298,7 +298,7 @@ export function startWindow(options: WebSessionDeployment, root: HTMLElement) {
       runWithOwner(owner, () => createEffect(on(() => active.current()?.context ?? null, (context, previous) => {
         const org = active.current()?.org;
         if (!context || !org || !previous || context === previous || context === sessions.last()?.active_context) return;
-        void raw.mutation('identity/organizations/select', { method: 'POST', headers: { 'Content-Type': 'application/json', 'Idempotency-Key': crypto.randomUUID() }, body: JSON.stringify({ organization_id: org }) })
+        clearEngineQueries(queryClient); void raw.mutation('identity/organizations/select', { method: 'POST', headers: { 'Content-Type': 'application/json', 'Idempotency-Key': crypto.randomUUID() }, body: JSON.stringify({ organization_id: org }) })
           .then(() => queryClient.invalidateQueries({ queryKey: ['identity', 'sessions', 'set'], exact: true, refetchType: 'none' }))
           .catch(() => {});
       }, { defer: true })));

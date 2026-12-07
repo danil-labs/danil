@@ -1,5 +1,12 @@
 import { invokeNative } from "../../../host/src/native.ts";
 import { Show, createSignal, onCleanup, onMount } from "solid-js";
+import {
+  ENGINE_STALE_MS,
+  engineQueryKeys,
+  fetchEngineQuery,
+  invalidateEngineDomain,
+} from "../../../engine-client/src/queries.ts";
+import { queryClient } from "../app/query-client.ts";
 import { Button } from "../../../ui/src/Button";
 import { Toast } from "../../../ui/src/Toast";
 import { t } from "../../../ui/src/lib/i18n";
@@ -33,7 +40,11 @@ async function check() {
   if (checking || !waitingThen()) return;
   checking = true;
   try {
-    const turns = await invokeNative<LiveTurn[]>("list_live_turns");
+    const turns = await fetchEngineQuery(queryClient, {
+      queryKey: engineQueryKeys.liveTurns(null),
+      queryFn: () => invokeNative<LiveTurn[]>("list_live_turns"),
+      staleTime: ENGINE_STALE_MS.liveTurns,
+    });
     const then = waitingThen();
     if (!then) return;
     if (turns.length === 0) {
@@ -75,8 +86,13 @@ export function Aplicar(props: { onLater: () => void }) {
   const [confirmando, setConfirmando] = createSignal<ShownTurn[] | null>(null);
   const [deteniendo, setDeteniendo] = createSignal(false);
   const [fallo, setFallo] = createSignal(false);
-  async function mirar() {
-    const turnos = (await callShellViewEngine("list_live_turns").catch(() => [])) as LiveTurn[];
+  async function mirar(fresh = false) {
+    const turnos = await fetchEngineQuery(queryClient, {
+      queryKey: engineQueryKeys.liveTurns(null),
+      queryFn: () => callShellViewEngine<LiveTurn[]>("list_live_turns"),
+      staleTime: ENGINE_STALE_MS.liveTurns,
+      fresh,
+    }).catch(() => [] as LiveTurn[]);
     setVivas(turnos);
     return turnos;
   }
@@ -87,20 +103,21 @@ export function Aplicar(props: { onLater: () => void }) {
   });
   async function reiniciar() {
     // Una tarea pudo arrancar desde la última mirada: entonces se ofrece esperar.
-    if ((await mirar()).length === 0) void callShellViewEngine("restart_app");
+    if ((await mirar(true)).length === 0) void callShellViewEngine("restart_app");
   }
   async function esperar() {
     waitThen("restart", await titled(vivas()));
   }
   async function confirmar() {
     setFallo(false);
-    setConfirmando(await titled(await mirar()));
+    setConfirmando(await titled(await mirar(true)));
   }
   async function detenerYReiniciar() {
     setDeteniendo(true);
     setFallo(false);
     quietFinished();
-    const resultados = await stopTurns(await mirar());
+    const resultados = await stopTurns(await mirar(true));
+    invalidateEngineDomain(queryClient, "liveTurns", { machineId: null });
     setDeteniendo(false);
     if (resultados.some((r) => r.status === "rejected")) {
       setFallo(true);

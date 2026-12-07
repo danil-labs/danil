@@ -1,6 +1,12 @@
 import { callEngine } from "../../../../engine-client/src/client.ts";
+import {
+  ENGINE_STALE_MS,
+  engineQueryKeys,
+  fetchEngineQuery,
+  getEngineQueryClient,
+  invalidateEngineDomain,
+} from "../../../../engine-client/src/queries.ts";
 import type { HandlerList } from "../../../../ui/src/lib/model";
-import { agentsReadKey, sharedRead } from "../../../../engine-client/src/shared-read.ts";
 
 export const listSourceBranches = (payload: {
   source: string;
@@ -26,14 +32,20 @@ export const setProjectSetupCommand = (payload: {
   callEngine("set_project_setup_command", payload);
 
 export const listAgents = (project: string): Promise<(HandlerList)> =>
-  sharedRead(agentsReadKey(project), () => callEngine<(HandlerList)>("list_agents", { project }));
+  fetchEngineQuery(getEngineQueryClient(), {
+    queryKey: engineQueryKeys.agents(null, project),
+    queryFn: () => callEngine<(HandlerList)>("list_agents", { project }),
+    staleTime: ENGINE_STALE_MS.agents,
+  });
 
-export const setAgentHidden = (payload: {
+export const setAgentHidden = async (payload: {
   project: string;
   name: string;
   hidden: boolean;
-}): Promise<void> =>
-  callEngine("set_agent_hidden", payload);
+}): Promise<void> => {
+  await callEngine("set_agent_hidden", payload);
+  invalidateEngineDomain(getEngineQueryClient(), "agents", { projectId: payload.project });
+};
 
 export const openExternal = (target: string): Promise<void> =>
   callEngine("open_external", { target });

@@ -10,7 +10,12 @@ import { alHilo } from "../../../../ui/src/lib/side-question";
 import { type PlaceCandidate, type TaskCandidate, type TextEdit } from "../../../../ui/src/lib/taskMentions";
 import { type AlMargen } from "../components/SideQuestion";
 import type { SessionRow, WatchProfilesPort } from "./types.ts";
-import { agentsReadKey, sharedRead } from "../../../../engine-client/src/shared-read.ts";
+import {
+  ENGINE_STALE_MS,
+  engineQueryKeys,
+  fetchEngineQuery,
+  getEngineQueryClient,
+} from "../../../../engine-client/src/queries.ts";
 
 export type ThreadMentionsDeps = {
   deLaTarea: (id: string | null | undefined) => { headers: { "x-terminus-machine": string } } | undefined;
@@ -88,7 +93,11 @@ export function createThreadMentions(deps: ThreadMentionsDeps) {
   const [rosterDelProyecto] = createResource(project, async (id) => {
     if (!id) return [] as HandlerDefinition[];
     try {
-      const listado = (await sharedRead(agentsReadKey(id), () => callEngine<HandlerList>("list_agents", { project: id }))).agents;
+      const listado = (await fetchEngineQuery(getEngineQueryClient(), {
+        queryKey: engineQueryKeys.agents(null, id),
+        queryFn: () => callEngine<HandlerList>("list_agents", { project: id }),
+        staleTime: ENGINE_STALE_MS.agents,
+      })).agents;
       rememberRoster(id, listado);
       return listado;
     } catch {

@@ -1,11 +1,25 @@
+import { ENGINE_STALE_MS, engineQueryKeys, fetchEngineQuery, getEngineQueryClient } from "./queries.ts";
+
 /**
- * Una lectura del motor en vuelo, compartida por quien la pide con la misma clave mientras no vuelve.
- * Arranque progresivo (7b.6): el riel, el panel del chat, las menciones y la página del proyecto pedían
- * `list_agents` del mismo proyecto y máquina a la vez. Cada quien recibe su copia: nadie pisa la de otro.
+ * Adaptador compatible para los callers que aún pasan por `sharedRead(agentsReadKey(...))`:
+ * delega las claves de `list_agents` en `fetchEngineQuery` sobre el `QueryClient` compartido
+ * para evitar cachés duplicadas mientras se migran los últimos callers.
  */
 const inFlight = new Map<string, Promise<unknown>>();
+const AGENTS_PREFIX = "list_agents\u0000";
 
 export function sharedRead<T>(key: string, read: () => Promise<T>): Promise<T> {
+  if (key.startsWith(AGENTS_PREFIX)) {
+    const rest = key.slice(AGENTS_PREFIX.length);
+    const sep = rest.indexOf("\u0000");
+    const project = sep === -1 ? rest : rest.slice(0, sep);
+    const machine = sep === -1 ? "" : rest.slice(sep + 1);
+    return fetchEngineQuery(getEngineQueryClient(), {
+      queryKey: engineQueryKeys.agents(machine || null, project),
+      queryFn: read,
+      staleTime: ENGINE_STALE_MS.agents,
+    });
+  }
   let shared = inFlight.get(key) as Promise<T> | undefined;
   if (!shared) {
     const started = read();
@@ -17,4 +31,4 @@ export function sharedRead<T>(key: string, read: () => Promise<T>): Promise<T> {
 }
 
 /** La clave de `list_agents`: proyecto y máquina (sin máquina, la de la ventana). */
-export const agentsReadKey = (project: string, machine?: string | null) => `list_agents\u0000${project}\u0000${machine ?? ""}`;
+export const agentsReadKey = (project: string, machine?: string | null) => `${AGENTS_PREFIX}${project}\u0000${machine ?? ""}`;
