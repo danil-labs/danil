@@ -28,6 +28,7 @@ import '../../../ui/src/phrases';
 import { contextMachinesQuery } from '../../../features/machines/src/queries/machines-query';
 import { freeRouterEngine, freeRouterWebEdge } from '../../../features/settings/src/queries/free-router-adapters';
 import { setFreeRouterHost, signOutPlatform } from '../../../features/settings/src/queries/free-router-session';
+import { clearGithubAccountCache } from '../../../features/settings/src/model/github-account-cache';
 import { billingHref, reactivateHref } from '../../../platform-client/src/billing-route';
 import { platformFetch, setEdgeContext } from '../../../platform-client/src/client';
 import { freeModelScope } from '../../../session/src/free-model-policy';
@@ -156,9 +157,8 @@ export function startWindow(options: WebSessionDeployment, root: HTMLElement) {
     function expired() {
       if (stopped || signedOut()) return;
       stopServices();
-      clearCsrfCache(options.origin);
-      if (cache) cache.clear();
-      else clearWebCaches(localStorage);
+      clearCsrfCache(options.origin); clearGithubAccountCache();
+      if (cache) cache.clear(); else clearWebCaches(localStorage);
       setSignedOut(true);
       setPreparing(false);
       setError('');
