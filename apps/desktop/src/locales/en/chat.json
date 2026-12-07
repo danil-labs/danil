@@ -73,6 +73,7 @@
   "chat.image.position": "{n} of {total}",
   "chat.attachments.open_failed": "Could not open the file. It may no longer be on this machine.",
   "chat.attachments.remove": "Remove «{name}» from this message",
+  "chat.attachments.remove_pending": "Remove this file from the message",
   "chat.attachments.paste_unsupported_format": "I don't know how to save a «{mime}» file.",
   "chat.attachments.paste_unreadable": "Could not read the file.",
   "chat.attachments.paste_empty": "The file is empty.",

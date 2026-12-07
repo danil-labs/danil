@@ -73,6 +73,7 @@
   "chat.image.position": "{n} de {total}",
   "chat.attachments.open_failed": "No se pudo abrir el archivo. Puede que ya no esté en la máquina.",
   "chat.attachments.remove": "Quitar «{name}» de este mensaje",
+  "chat.attachments.remove_pending": "Quitar este archivo del mensaje",
   "chat.attachments.paste_unsupported_format": "No sé guardar un archivo «{mime}».",
   "chat.attachments.paste_unreadable": "No se pudo leer el archivo.",
   "chat.attachments.paste_empty": "El archivo está vacío.",
