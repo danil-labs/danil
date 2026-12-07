@@ -35,7 +35,6 @@ export const INTEGRACIONES = (): Integracion[] => [
   { id: "figma", nombre: "Figma", comun: true, via: "mcp" },
   { id: "atlassian", nombre: t("onboarding.tools.atlassian"), comun: true, via: "mcp" },
   { id: "bitbucket", nombre: "Bitbucket", comun: false, via: "proveedor" },
-  { id: "excalidraw", nombre: "Excalidraw", comun: false, via: "incluido" },
   { id: "notion", nombre: "Notion", comun: false, via: "mcp" },
   { id: "zotero", nombre: "Zotero", comun: false, via: "referencias" },
 ];

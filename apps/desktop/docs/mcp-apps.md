@@ -19,17 +19,6 @@ La vista común usa `AppBridge` y dos iframes: proxy y contenido, ambos aislados
 la navegación principal. Las llamadas de la vista pasan por `call_mcp_app_tool`;
 solo se admiten herramientas cuya `_meta.ui.visibility` incluya `app`.
 
-## Visores propios
-
-| Recurso | Representación |
-|---|---|
-| `ui://excalidraw/mcp-app.html`, `create_view` | Lienzo local de Excalidraw y checkpoints del servidor |
-| Otros recursos | HTML del servidor dentro del proxy MCP |
-
-Excalidraw se identifica por recurso y herramienta, aunque el servidor tenga otro
-alias. Lee y guarda con `read_checkpoint` y `save_checkpoint`; el dibujo queda en
-ese servidor. El componente React y sus fuentes viajan en el bundle.
-
 ## Límites
 
 El contenido HTML común usa `sandbox="allow-scripts"` y CSP sin red:
@@ -37,12 +26,10 @@ El contenido HTML común usa `sandbox="allow-scripts"` y CSP sin red:
 objetos, workers o marcos adicionales. Un CDN no puede cargar código en esa vista.
 Las herramientas y lecturas de recursos pasan por el puente del host.
 
-Los visores propios no usan el HTML remoto de esos recursos. Excalidraw sí conserva
-su conexión para checkpoints.
 Las imágenes externas continúan bloqueadas.
 
 Plegar el registro de trabajo no desmonta la vista. Desmontar la conversación
-cierra el puente y las conexiones administradas según el visor. No se promete
+cierra el puente y la conexión de la vista. No se promete
 que la sesión del agente autentique todos los servidores remotos de una MCP App.
 
 ## Implementación y validación
@@ -50,7 +37,6 @@ que la sesión del agente autentique todos los servidores remotos de una MCP App
 - El motor (`seldon-runtime`): recursos, conexiones y herramientas permitidas.
 - `packages/features/chat/src/screens/McpAppView.tsx`: descubrimiento y representación.
 - `packages/features/chat/src/model/mcpAppProxy.ts`: sandbox y CSP.
-- `packages/features/chat/src/screens/ExcalidrawMcpCanvas.tsx`: checkpoints.
 - `scripts/guards/mount-frontend.mjs`: montaje con IPC simulado.
 
 El montaje simulado no certifica el alojamiento ni la interacción en Tauri real.

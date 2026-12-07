@@ -11,8 +11,6 @@
   "mcp.known.atlassian.after": "Danil abre tu navegador para que autorices Atlassian una sola vez; sirve para todos tus agentes. Verán y podrán hacer exactamente lo que tu cuenta ya permite, ni más ni menos.",
   "mcp.known.notion.requires": "Ser miembro del espacio de Notion; las personas invitadas no pueden conectarlo.",
   "mcp.known.notion.after": "Danil abre tu navegador para que autorices Notion y elijas el espacio una sola vez; sirve para todos tus agentes. Verán lo mismo que tú ves en ese espacio.",
-  "mcp.known.excalidraw.requires": "Tus dibujos se guardan en el servidor de Excalidraw, sin cuenta: quien tenga el identificador de un dibujo puede abrirlo. Necesita conexión a internet.",
-  "mcp.known.excalidraw.after": "Listo al conectar, sin iniciar sesión. Cuando el agente dibuje, el diagrama se abre en el chat y puedes editarlo ahí.",
   "mcp.login.opened_browser": "Se abrió tu navegador para autorizar {service}. Vuelve aquí cuando termines.",
   "mcp.error.catalog_prepare": "No pude preparar la lista de servidores.",
   "mcp.error.catalog_save": "No pude guardar la lista de servidores.",
