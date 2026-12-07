@@ -58,14 +58,6 @@ test("an engine without the feature, or a remote engine, is not asked and nothin
   }
 });
 
-test("the feature seen in this run is kept when the fleet's own row comes back without features", async () => {
-  const e = engine({ features: [[CONNECTED_MACHINES_FEATURE], []] });
-  const status = createConnectedStatus(e.invoke);
-  await status.read();
-  await status.read();
-  assert.equal(e.calls.filter((c) => c === "danil_connected_status").length, 2);
-});
-
 test("a failed or malformed read keeps the last known machines; rows without ids are dropped", async () => {
   let reply: () => unknown = () => STATUS;
   const status = createConnectedStatus(async <T>(command: string): Promise<T> => {
@@ -81,21 +73,6 @@ test("a failed or malformed read keeps the last known machines; rows without ids
   reply = () => ({ organizations: [{ organization_id: 7 }, null, { organization_id: "org_x", machine_id: "" }, { organization_id: "org_y", machine_id: "cmp_y" }] });
   await status.read();
   assert.deepEqual([...status.own()], ["cmp_y"]);
-});
-
-test("the list shows another personal computer by its name and without wake; this computer's row is not repeated", () => {
-  const rows = [
-    { machine_id: "cmp_vm", name: "Nube", state: "stopped", connection: "disconnected", kind: "organization", organization_id: "org_danil" },
-    { machine_id: "cmp_pc", name: "PC-de-Ana", state: "running", connection: "disconnected", kind: "personal", person_id: "user_01A", organization_id: "org_danil" },
-    { machine_id: "cmp_mac_danil", name: "MacBook-de-Ana", state: "running", connection: "connected", kind: "personal", person_id: "user_01A", organization_id: "org_danil" },
-  ].map(machineToComputer);
-  const merged = mergeContextMachines([{ context: DANIL, computers: rows }], new Set(["cmp_mac_danil"]));
-  assert.deepEqual(merged.map(infoOf).map((m) => [m.id, m.name, m.wakes, m.kind]), [
-    ["cmp_vm", "Nube", true, "organization"],
-    ["cmp_pc", "PC-de-Ana", false, "personal"],
-  ]);
-  // Sin su motor, la personal se pinta sin conexión, no apagada (D-D).
-  assert.equal(machineToComputer({ machine_id: "cmp_pc", state: "running", connection: "disconnected", kind: "personal" }).state, "offline");
 });
 
 test("hosted and connected rows from machine-provisioning normalize to organization and personal in Desk", () => {

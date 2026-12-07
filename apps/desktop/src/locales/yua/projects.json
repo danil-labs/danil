@@ -18,17 +18,8 @@
   "projects.status.approving": "Táan u paʼatik ka éejentik jumpʼéel baʼal",
   "projects.status.asked": "Tu kʼáataj teech baʼal",
   "projects.status.working": "Táan u meyaj",
-  "projects.tabs.close": "Kʼalej le wáaloʼ",
   "projects.tabs.close_named": "Kʼalej «{title}»",
-  "projects.tabs.label": "Meyajoʼob jeʼekʼabil",
-  "projects.view.add": "Tsʼáaʼ",
-  "projects.view.bring_new": "Taasej túumben baʼalil xook",
-  "projects.view.from_workspace": "Tiʼ le kúuchil meyajoʼ",
   "projects.view.new_task": "Túumben meyaj",
-  "projects.view.remove_source": "Lukʼsej tiʼ le noj meyajaʼ",
-  "projects.view.remove_source_named": "Lukʼsej «{name}» tiʼ le noj meyajaʼ",
-  "projects.view.source_folder": "kúuchil juʼunoʼob",
-  "projects.view.source_git": "repositorio",
   "projects.view.tasks_empty": "Minaʼan mix jumpʼéel tak bejlaʼeʼ.",
   "projects.view.tasks_title": "Meyajoʼob"
 }

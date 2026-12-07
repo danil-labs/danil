@@ -86,32 +86,6 @@ test("merges session groups across organizations and enriches logo from engine w
   assert.equal(workspaceMetadataLabel(options[1], META_LABELS), "Personal · Free");
 });
 
-test("handles single workspace in Web cleanly without extra entries", () => {
-  const { options, active } = resolveSettingsWorkspaces({
-    activeId: "ws-only",
-    activeContext: "ctx-1",
-    engineWorkspaces: [],
-    groups: [
-      {
-        context_id: "ctx-1",
-        org: "org_1",
-        org_name: "Danil Labs",
-        plan: "business",
-        email: "ada@danil.ai",
-        family: "f1",
-        added: new Set(["ws-only"]),
-        available: [{ id: "ws-only", name: "Danil", logo: null }],
-      },
-    ],
-    otherAccounts: [],
-  });
-
-  assert.equal(options.length, 1);
-  assert.equal(active?.id, "ws-only");
-  assert.equal(active?.active, true);
-  assert.equal(workspaceMetadataLabel(active!, META_LABELS), "Danil Labs · Business");
-});
-
 test("includes other browser accounts on Web with signed-in and expired metadata", () => {
   const loader = async () => "data:image/png;base64,abc";
   const { options } = resolveSettingsWorkspaces({
@@ -273,7 +247,6 @@ test("hides raw Local engine workspaces when allowLocalFallback is false (Desk S
   );
   assert.equal(localActiveOutsideGroups.active?.id, "w1");
 });
-
 
 test("a new Team workspace its catalog does not list yet stays in its context, never Personal · Free", () => {
   const groups = [

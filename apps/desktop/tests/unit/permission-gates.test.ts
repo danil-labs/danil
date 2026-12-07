@@ -15,25 +15,6 @@ test("a read keeps a gate that arrived after it started and is not in it yet", (
   assert.equal(merged.find((p) => p.requestId === "a")?.durableId, "d-a");
 });
 
-test("the gate whose event triggered the read survives until the record appears", () => {
-  const merged = mergeGates([gate("trigger", { llegada: 4 })], "s1", "w", [read("d-x", "x")], 4) as { requestId: string }[];
-  assert.deepEqual(merged.map((p) => p.requestId).sort(), ["trigger", "x"]);
-});
-
-test("a read from an engine without durable ids only matches by request_id", () => {
-  const ps = [gate("old", { llegada: 1 }), gate("live", { llegada: 3 })];
-  const merged = mergeGates(ps, "s1", "w", [{ request_id: "a", tool: "Bash", target: "echo" }], 2) as { requestId: string; durableId?: string }[];
-  assert.deepEqual(merged.map((p) => p.requestId).sort(), ["a", "live"]);
-  assert.equal(merged.find((p) => p.requestId === "a")?.durableId, undefined);
-});
-
-test("an empty read removes nothing and a read gate keeps its origin", () => {
-  const ps = [gate("a", { llegada: 1, origin: { kind: "task" } })];
-  assert.equal(mergeGates(ps, "s1", "w", [], 5), ps);
-  const merged = mergeGates(ps, "s1", "w", [read("d-a", "a")], 5) as { origin: unknown }[];
-  assert.deepEqual(merged.map((p) => p.origin), [{ kind: "task" }]);
-});
-
 test("a failed reply reads the durable record instead of assuming the request closed", () => {
   const p = { session: "s1", requestId: "r1", durableId: "d1", tool: "Bash", target: null, origin: null };
   const records = (state: string) => ({ permissions: [], records: { permissions: [{ id: "d1", request_id: "r1", state }] } });

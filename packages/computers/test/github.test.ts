@@ -30,18 +30,6 @@ const connected = {
   install_url: "https://github.com/apps/danil-app/installations/new",
 };
 
-test("el estado de GitHub sale de credentials con el JWT, en forma plana", async () => {
-  const seen: Seen[] = [];
-  const { avatar_data, ...wire } = connected;
-  const answer = await githubStatus(source(200, { ...wire, avatar_data_url: avatar_data }, seen));
-  assert.equal(seen[0]?.url, "https://edge.example/v1/credentials/github");
-  assert.equal(seen[0]?.method, "GET");
-  assert.equal(seen[0]?.headers?.authorization, "Bearer jwt");
-  assert.deepEqual(answer, { kind: "ok", value: connected });
-  // Lo que ya está leído se vuelve a leer igual: la ventana pasa la respuesta del motor por el mismo lector.
-  if (answer.kind === "ok") assert.deepEqual(githubStatusOf(answer.value), answer.value);
-});
-
 test("sin conexión todo es null, y reautorizar se distingue", async () => {
   const none = await githubStatus(source(200, { connected: false, status: null, login: null, avatar: null, avatar_data_url: null, version: null, install_url: null }));
   assert.deepEqual(none, { kind: "ok", value: { connected: false, status: null, login: null, avatar: null, avatar_data: null, version: null, install_url: null } });

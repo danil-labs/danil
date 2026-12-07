@@ -38,31 +38,40 @@
  * `SIN_INTERFAZ` con el motivo escrito al lado. Que cueste una línea es el punto.
  */
 import { existsSync, readdirSync, readFileSync } from "node:fs";
-import { relative } from "node:path";
+import { join, relative } from "node:path";
 // `.pathname` en Windows da `/C:/…` y revienta.
 import { fileURLToPath } from "node:url";
 import { walkFiles } from "../git.mjs";
 import { COMANDOS_PENDIENTES } from "../engine-pending.mjs";
 
+const REPO = fileURLToPath(new URL("../../../..", import.meta.url));
 const LIB = fileURLToPath(new URL("../../src-tauri/src/extracted/mod.rs", import.meta.url));
 const CONTRACT = fileURLToPath(new URL("../../src-tauri/crates/engine-protocol/commands.json", import.meta.url));
 // Extensiones del motor fuera de la huella (`engine-protocol` `EXTENSIONS`): las despacha
 // la ventana igual que el contrato.
 const EXTENSIONS = fileURLToPath(new URL("../../src-tauri/crates/engine-protocol/extensions", import.meta.url));
 const WEB = fileURLToPath(new URL("../../src", import.meta.url));
+const PACKAGES = join(REPO, "packages");
+const FEATURES = join(PACKAGES, "features");
 /**
  * **Todos los árboles de interfaz, no uno.**
  *
- * Hoy hay uno solo. La lista existe porque un árbol nuevo al lado —otra
- * superficie, un puerto en curso— se lleva los `invoke` fuera de la vista de
- * este guarda, que seguiría dando verde sobre lo que queda. Mismo motivo que en
- * `bridge.mjs`.
- *
- * Aquí el riesgo de quedarse ciego es menor que allá, porque el conteo de
- * `invoke` sin explicar ya falla por su cuenta: un comando registrado que nadie
- * invoca se reporta igual.
+ * Incluye `apps/desktop/src` y los `src/` de `packages/` (incluidas las features),
+ * dejando fuera `test/` y `node_modules/`.
  */
-const ARBOLES = [WEB].filter((d) => existsSync(d));
+const ARBOLES = [
+  WEB,
+  ...(existsSync(PACKAGES)
+    ? readdirSync(PACKAGES, { withFileTypes: true })
+        .filter((entry) => entry.isDirectory() && entry.name !== "features")
+        .map((entry) => join(PACKAGES, entry.name, "src"))
+    : []),
+  ...(existsSync(FEATURES)
+    ? readdirSync(FEATURES, { withFileTypes: true })
+        .filter((entry) => entry.isDirectory())
+        .map((entry) => join(FEATURES, entry.name, "src"))
+    : []),
+].filter((d) => existsSync(d));
 
 /**
  * Comandos registrados que todavía no invoca nadie, con el porqué. Vacío es lo
@@ -173,22 +182,25 @@ const SIN_INTERFAZ = {
   set_workspace_logo_png: "la edición del logo del workspace vive en Danil Harness; queda en el contrato del motor",
   // La pestaña Memoria de Configuración › Conectores se retiró; la memoria nativa es automática.
   set_memory_provider: "la pestaña Memoria de Configuración › Conectores se retiró; queda en el contrato del motor",
+  // El interruptor «Usar el GitHub de esta computadora» se retiró de Control git; queda en el contrato del motor.
+  set_workspace_host_github: "el interruptor de GitHub local se retiró de Control git; queda en el contrato del motor",
   // `docs/agents.md` § Estado observable: el comando de agregación existe
   // para que el riel deje de sondear; el riel mismo no está construido.
 };
 
 /**
- * `invoke<Tipo>("nombre"` y `invoke("nombre"`.
- *
- * El genérico no puede llevar paréntesis (`[^()]`) y por eso no se escapa: con
- * `[\s\S]*?` el motor sigue buscando el `>` que le falta línea abajo y termina
- * emparejando un `invoke` con el nombre de otro que está veinte líneas más
- * lejos. Anidado sí —`<Record<string, X>>`— porque expande hasta el `>` que le
- * cuadre.
+ * `invoke<Tipo>("nombre"` y sus envoltorios directos en `packages/` (`callEngine`,
+ * `callShellEngine`, `callShellViewEngine`, `invokeNative`, `deskInvoke`, `rpc`).
  */
-const INVOCA = /\binvoke\s*(?:<[^()]*?>)?\s*\(\s*"([^"]+)"/g;
+const INVOCA =
+  /\b(?:invoke|callEngine|callShellEngine|callShellViewEngine|invokeNative|deskInvoke|rpc)\s*(?:<(?:[^<>()]|\([^()]*\)|<[^<>]*>)*?>)?\s*\(\s*"([^"]+)"/g;
 /** Toda aparición de `invoke`, para cazar las que la de arriba no explica. */
 const INVOCA_TODO = /\binvoke\s*[<(]/g;
+/** Puentes finos que solo reenvían el nombre recibido; sus llamadores se escanean arriba. */
+const ENVOLTORIOS_INVOKE = new Set([
+  "packages/session/src/shell-queries.ts",
+  "packages/session/src/shell-view-queries.ts",
+]);
 
 function linea(texto, index) {
   return texto.slice(0, index).split("\n").length;
@@ -233,11 +245,13 @@ for (const file of existsSync(EXTENSIONS) ? readdirSync(EXTENSIONS).filter((f) =
 
 const invocados = new Map();
 const dinamicos = [];
-for (const { dir, f } of ARBOLES.flatMap((dir) =>
-  [...walkFiles(dir, [".ts", ".tsx"])].map((f) => ({ dir, f })),
+for (const { f } of ARBOLES.flatMap((dir) =>
+  [...walkFiles(dir, [".ts", ".tsx"])]
+    .filter((f) => !/\.(?:test|spec)\.tsx?$/.test(f) && !f.endsWith(".d.ts"))
+    .map((f) => ({ dir, f })),
 )) {
   const texto = readFileSync(f, "utf8");
-  const rel = relative(dir, f);
+  const rel = relative(REPO, f).replaceAll("\\", "/");
   // Se lee el archivo entero y no línea a línea: el genérico de `invoke<T>` se
   // parte en varias líneas cuando el tipo de vuelta es un objeto escrito ahí.
   const explicados = new Set();
@@ -248,14 +262,18 @@ for (const { dir, f } of ARBOLES.flatMap((dir) =>
   }
   // Lo que quede sin explicar es un `invoke` con el nombre en una variable: no
   // se puede seguir, así que se reporta en vez de darlo por comprobado.
-  for (const m of texto.matchAll(INVOCA_TODO)) {
-    if (!explicados.has(m.index)) dinamicos.push(`${rel}:${linea(texto, m.index)}`);
+  if (!ENVOLTORIOS_INVOKE.has(rel)) {
+    for (const m of texto.matchAll(INVOCA_TODO)) {
+      if (!explicados.has(m.index)) dinamicos.push(`${rel}:${linea(texto, m.index)}`);
+    }
   }
 }
 
 // ------------------------------------------------------------------ el fallo
 
-const fantasmas = [...invocados].filter(([n]) => !registrados.has(n) && !(n in COMANDOS_PENDIENTES));
+const fantasmas = [...invocados].filter(
+  ([n]) => !n.startsWith("plugin:") && !registrados.has(n) && !(n in COMANDOS_PENDIENTES),
+);
 const llegados = Object.keys(COMANDOS_PENDIENTES).filter((n) => registrados.has(n));
 const muertos = [...registrados.keys()]
   .filter((n) => !invocados.has(n) && !(n in SIN_INTERFAZ))

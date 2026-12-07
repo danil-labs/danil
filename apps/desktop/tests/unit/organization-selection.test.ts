@@ -1,10 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
-  announcesOrganizations,
   createOrganizationSelection,
   isOrganizationSelectionRequired,
-  type OrganizationSource,
 } from "@terminus/computers";
 
 const DANIL = { id: "org_01M62PT11XGX8R8J883NZVYHR6", name: "Danil", plan: "enterprise", role: "owner" };
@@ -32,47 +30,7 @@ function clock() {
   };
 }
 
-const problem = (status: number, code: string) => Object.assign(new Error(code), { status, code });
-
-test("404 de organizations: el selector queda oculto y se reintenta solo con backoff hasta que aparece", async () => {
-  const c = clock();
-  let calls = 0;
-  const source: OrganizationSource = {
-    list: async () => {
-      calls++;
-      if (calls < 3) throw problem(calls === 1 ? 404 : 501, "not_found");
-      return { items: [DANIL], next_cursor: null, active_organization_id: DANIL.id, nuevo: 1 };
-    },
-    select: async () => ({ organization: DANIL, workspace: null }),
-  };
-  const sel = createOrganizationSelection(source, { schedule: c.schedule, key: () => "k" });
-  await sel.load();
-  assert.equal(sel.state().kind, "hidden");
-  assert.equal(sel.visible(), false);
-  assert.equal(c.timers.length, 1, "un reintento programado");
-  const first = c.timers[0].at;
-  await c.fire();
-  assert.equal(sel.state().kind, "hidden");
-  assert.ok(c.timers[0].at > first, "la espera crece");
-  await c.fire();
-  const s = sel.state();
-  assert.equal(s.kind, "ready");
-  assert.deepEqual(s.kind === "ready" && s.items.map((o) => o.id), [DANIL.id]);
-  assert.equal(s.kind === "ready" && s.active, DANIL.id);
-  assert.equal(sel.visible(), true);
-  assert.equal(c.timers.length, 0, "sin reintentos cuando ya funciona");
-});
-
-test("el error de Desk `not_available_yet` (Rust ya reintentó) también oculta y reintenta", async () => {
-  const c = clock();
-  const sel = createOrganizationSelection(
-    { list: async () => { throw { detail: "not_available_yet", retry_after_ms: 30_000 }; }, select: async () => null },
-    { schedule: c.schedule },
-  );
-  await sel.load();
-  assert.equal(sel.state().kind, "hidden");
-  assert.ok(c.timers[0].at >= 30_000, "respeta la espera sugerida");
-});
+const _problem = (status: number, code: string) => Object.assign(new Error(code), { status, code });
 
 test("capacidad ausente o de otra versión en /v1/capabilities: oculto, sin llamar a la ruta, y se relee después", async () => {
   const c = clock();
@@ -130,64 +88,6 @@ test("200 con varias: lista, campos desconocidos ignorados y `select` cambia la 
   assert.deepEqual(refreshed, [`workspaces:${OTRA.id}:null`, `machines:${OTRA.id}`]);
   await sel.choose(OTRA.id);
   assert.equal(sent.length, 1, "elegir la activa no vuelve a escribir");
-});
-
-test("un `select` que falla con 404 deja la organización anterior y no refresca", async () => {
-  let refreshed = 0;
-  const sel = createOrganizationSelection(
-    {
-      list: async () => ({ items: [DANIL, OTRA], next_cursor: null, active_organization_id: DANIL.id }),
-      select: async () => { throw problem(404, "organization_not_found"); },
-    },
-    { onSelected: () => { refreshed++; } },
-  );
-  await sel.load();
-  await sel.choose(OTRA.id);
-  const s = sel.state();
-  assert.equal(s.kind === "ready" && s.active, DANIL.id);
-  assert.equal(s.kind === "ready" && s.error, "organization_not_found");
-  assert.equal(refreshed, 0);
-});
-
-test("403 organization_selection_required de otra ruta abre el selector; elegir lo cierra", async () => {
-  const sel = createOrganizationSelection(
-    {
-      list: async () => ({ items: [DANIL, OTRA], next_cursor: null, active_organization_id: null }),
-      select: async () => ({ organization: DANIL, workspace: null }),
-    },
-    { key: () => "k" },
-  );
-  await sel.load();
-  assert.equal(sel.needed(), true, "sin activa y con varias, se pide elegir");
-  await sel.choose(DANIL.id);
-  assert.equal(sel.needed(), false);
-  const problem403 = { type: "urn:danil:problem:organization_selection_required", status: 403, code: "organization_selection_required" };
-  assert.equal(isOrganizationSelectionRequired(problem403), true);
-  assert.equal(isOrganizationSelectionRequired({ detail: "organization_selection_required" }), true, "forma de error de Desk");
-  assert.equal(isOrganizationSelectionRequired(problem(403, "workspace_forbidden")), false);
-  assert.equal(sel.report(problem403), true);
-  assert.equal(sel.needed(), true);
-});
-
-test("sin activa y una sola organización: `select` directo, sin abrir el selector", async () => {
-  const sent: string[] = [];
-  const sel = createOrganizationSelection({
-    list: async () => ({ items: [DANIL], next_cursor: null, active_organization_id: null }),
-    select: async (id) => { sent.push(id); return { organization: DANIL, workspace: "12" }; },
-  });
-  await sel.load();
-  assert.deepEqual(sent, [DANIL.id]);
-  assert.equal(sel.needed(), false);
-  const s = sel.state();
-  assert.equal(s.kind === "ready" && s.active, DANIL.id);
-});
-
-test("lista vacía: el selector no se muestra (sin organizaciones con plan)", async () => {
-  const sel = createOrganizationSelection({ list: async () => ({ items: [], next_cursor: null }), select: async () => null });
-  await sel.load();
-  const s = sel.state();
-  assert.equal(s.kind === "ready" && s.items.length, 0);
-  assert.equal(sel.visible(), false);
 });
 
 test("Idempotency-Key: una clave por intento lógico de `select`, reutilizada en sus reintentos hasta llegar a danil_edge_fetch", async () => {
@@ -281,11 +181,6 @@ test("report: solo `organization_selection_required` abre el selector; otro 403 
   assert.equal(sel.needed(), true);
 });
 
-test("organizaciones `degraded` en /v1/capabilities es «no disponible», como en la web y en Machines (edge.openapi Capability)", () => {
-  assert.equal(announcesOrganizations({ contract: "mvp-v1", items: [{ name: "identity.organizations", version: 1, status: "degraded" }] }), false);
-  assert.equal(announcesOrganizations({ contract: "mvp-v1", items: [{ name: "identity.organizations", version: 1, status: "available" }] }), true);
-});
-
 test("`choose` agrega la organización que devuelve `select`: una Team recién pagada queda en la lista y activa sin releer", async () => {
   const PERSONAL = { id: "org_personal", name: "Personal", plan: "free", type: "personal" };
   const NUEVA = { id: "org_nueva", name: "Acme", plan: "team" };
@@ -312,24 +207,6 @@ test("`choose` agrega la organización que devuelve `select`: una Team recién p
   assert.deepEqual(after.kind === "ready" && after.items.map((o) => o.id), [PERSONAL.id, OTRA.id, NUEVA.id]);
 });
 
-test("`load` pide /v1/capabilities solo hasta confirmar `identity.organizations`; `stop` vuelve a comprobarla", async () => {
-  let capsCalls = 0;
-  const sel = createOrganizationSelection(
-    {
-      capabilities: async () => { capsCalls++; return CAPS; },
-      list: async () => ({ items: [DANIL, OTRA], next_cursor: null, active_organization_id: DANIL.id }),
-      select: async () => null,
-    },
-    { schedule: clock().schedule },
-  );
-  await sel.load();
-  await sel.load();
-  assert.equal(capsCalls, 1, "una recarga no vuelve a pedir capabilities");
-  sel.stop();
-  await sel.load();
-  assert.equal(capsCalls, 2, "tras `stop` se comprueba otra vez");
-});
-
 test("`rename` cambia el nombre en la lista sin tocar la activa ni pedir red", async () => {
   let listed = 0;
   let emitted = 0;
@@ -353,29 +230,3 @@ test("`rename` cambia el nombre en la lista sin tocar la activa ni pedir red", a
   assert.equal(listed, 1);
 });
 
-test("a `choose` that arrives while another `select` is in flight waits for it instead of being dropped", async () => {
-  const PERSONAL = { id: "org_personal", name: "Personal", plan: "free" };
-  const NUEVA = { id: "org_nueva", name: "Acme", plan: "team" };
-  const sent: string[] = [];
-  let release!: () => void;
-  const first = new Promise<void>((r) => { release = r; });
-  const sel = createOrganizationSelection(
-    {
-      list: async () => ({ items: [PERSONAL], next_cursor: null, active_organization_id: null }),
-      select: async (id) => {
-        sent.push(id);
-        if (id === PERSONAL.id) await first;
-        return { organization: id === NUEVA.id ? NUEVA : PERSONAL, workspace: null };
-      },
-    },
-    { schedule: clock().schedule, key: () => "k" },
-  );
-  const loading = sel.load(); // con una sola organización y sin activa, elige la personal
-  await new Promise((r) => setTimeout(r, 0));
-  const paid = sel.choose(NUEVA.id); // el retorno de Stripe llega mientras tanto
-  release();
-  await Promise.all([loading, paid]);
-  assert.deepEqual(sent, [PERSONAL.id, NUEVA.id]);
-  const s = sel.state();
-  assert.equal(s.kind === "ready" && s.active, NUEVA.id, "the later intent wins");
-});

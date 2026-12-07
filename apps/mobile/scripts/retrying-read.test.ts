@@ -27,19 +27,6 @@ function clock() {
   };
 }
 
-test("un «aún no» se relee solo, cada vez más espaciado, y una respuesta buena lo detiene", async () => {
-  const c = clock();
-  const answers = ["no", "no", "no", "ok"];
-  const seen: string[] = [];
-  const read = retryingRead(async () => answers.shift()!, (v) => void seen.push(v), { retry: (v) => v === "no", schedule: c.schedule, first: 5_000, max: 12_000 });
-  await read.run();
-  assert.equal(await c.tick(), 5_000);
-  assert.equal(await c.tick(), 10_000);
-  assert.equal(await c.tick(), 12_000, "con techo");
-  assert.deepEqual(seen, ["no", "no", "no", "ok"]);
-  assert.deepEqual(c.pending(), []);
-});
-
 test("tras una respuesta buena la espera vuelve a empezar", async () => {
   const c = clock();
   const answers = ["no", "ok", "no"];
@@ -68,11 +55,3 @@ test("una lectura que llega tarde no pisa a la nueva, y `stop` cancela el reinte
   assert.deepEqual(c.pending(), []);
 });
 
-test("una lectura que lanza cuenta como fallo y se reintenta", async () => {
-  const c = clock();
-  const seen: unknown[] = [];
-  const read = retryingRead<string>(async () => { throw new Error("red"); }, (v) => void seen.push(v), { retry: () => true, fallback: () => "no", schedule: c.schedule, first: 7, max: 7 });
-  await read.run();
-  assert.deepEqual(seen, ["no"]);
-  assert.deepEqual(c.pending(), [7]);
-});

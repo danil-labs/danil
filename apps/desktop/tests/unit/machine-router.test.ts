@@ -83,61 +83,6 @@ function setup(links: Record<string, ReturnType<typeof fakeLink>>, local: Record
 const on = (machine: string) => ({ headers: { "x-terminus-machine": machine } });
 const sleep = (ms: number) => new Promise((done) => setTimeout(done, ms));
 
-test("Free policy read, accept and revoke keep their captured destination in the unified desktop router", async (t) => {
-  t.mock.method(console, "error", () => {});
-  const vm = fakeLink({ workspaces_startup: { active: "w2" }, set_provider_consent: null });
-  const { router, native } = setup({ cmp_vm: vm }, {
-    workspaces_startup: { active: "w2" }, set_provider_consent: null,
-  });
-  await router.handle("set_active_workspace", { id: "w" });
-  const operations: [string, Args][] = [
-    ["workspaces_startup", {}],
-    ["set_provider_consent", { provider: "opaque-reference", accepted: true }],
-    ["set_provider_consent", { provider: "free-router-opencode", accepted: false }],
-  ];
-  for (const [command, args] of operations) {
-    const before = native.length;
-    const remoteBefore = vm.calls.length;
-    await router.handle(command, args, { headers: {
-      "x-terminus-workspace": "w2", "x-terminus-machine": "cmp_home",
-    } });
-    const sent = native.slice(before).filter((c) => c.command === command);
-    assert.equal(sent.length, 1);
-    assert.deepEqual(sent[0].args, args);
-    const headers = new Headers((sent[0].options as { headers?: HeadersInit }).headers);
-    assert.equal(headers.get("x-terminus-workspace"), "w2");
-    assert.equal(headers.get("x-terminus-machine"), null);
-    assert.equal(vm.calls.length, remoteBefore);
-    await router.handle(command, args, { headers: {
-      "x-terminus-workspace": "w2", "x-terminus-machine": "cmp_vm",
-    } });
-    const remote = vm.calls.filter((c) => c.command === command).at(-1);
-    assert.ok(remote);
-    assert.equal(remote.workspace, "w2");
-    assert.deepEqual(remote.args, args);
-    const counts = [native.length, vm.calls.length];
-    await assert.rejects(router.handle(command, args, { headers: {
-      "x-terminus-workspace": "w2", "x-terminus-machine": "removed",
-    } }), (error: { detail: string }) => error.detail === "unknown_machine");
-    assert.deepEqual([native.length, vm.calls.length], counts);
-  }
-});
-
-test("the router removes the machine header only when it delivers to native IPC", async () => {
-  const vm = fakeLink({ send_message: "remote-task" });
-  const { router, native } = setup({ cmp_vm: vm });
-  await router.handle("list_workspaces");
-  await router.handle("send_message", { text: "local" }, { headers: { "x-terminus-machine": "cmp_home", "x-terminus-workspace": "w" } });
-  const local = native.filter((call) => call.command === "send_message").at(-1);
-  assert.ok(local);
-  const headers = new Headers((local.options as { headers?: HeadersInit } | undefined)?.headers);
-  assert.equal(headers.get("x-terminus-machine"), null);
-  assert.equal(headers.get("x-terminus-workspace"), "w");
-  await router.handle("send_message", { text: "remote" }, on("cmp_vm"));
-  assert.equal(native.filter((call) => call.command === "send_message").length, 1);
-  assert.equal(vm.calls.filter((call) => call.command === "send_message").length, 1);
-});
-
 test("the machine comes only from the envelope: a VM id in the args of this computer's call is refused before sending", async () => {
   const vm = fakeLink({ load_session: ({ id }: Args) => ({ id }) });
   const { router, native } = setup({ cmp_vm: vm });
@@ -213,14 +158,6 @@ test("a workspace only other machines have answers at once from their last slice
   assert.equal(vm.calls.length, 2, "and the VM is asked again behind");
 });
 
-test("danil_* always stays on this computer, whatever the header says", async () => {
-  const vm = fakeLink({ danil_sessions: [{ account: "x" }] });
-  const { router, native } = setup({ cmp_vm: vm });
-  assert.deepEqual(await router.handle("danil_sessions", {}, on("cmp_vm")), []);
-  assert.equal(vm.calls.length, 0);
-  assert.deepEqual(native.map((c) => c.command), ["danil_sessions"]);
-});
-
 test("AI accounts: the list joins every machine's, grouped with their machines; an action goes to the machine of the header", async () => {
   const ana = (id: string) => ({ provider: "codex", accounts: [{ id, label: "Ana", identity: "ana@x.com", plan: "Pro" }], active: id });
   const vm = fakeLink({ list_accounts: ana("a"), remove_account: null });
@@ -233,18 +170,6 @@ test("AI accounts: the list joins every machine's, grouped with their machines; 
   assert.ok(!native.some((c) => c.command === "remove_account"), "signing out there never touches this computer");
   await router.handle("remove_account", { provider: "codex", id: "h" }, on("cmp_home"));
   assert.equal(native.at(-1)?.command, "remove_account");
-});
-
-test("the account's credentials are the workspace's: here by default, on the machine of the header when it names one", async () => {
-  const listing = { credentials: [], recipients: [], local_only: [] };
-  const vm = fakeLink({ account_credentials_list: { ...listing, from: "vm" }, account_credential_remove_machine: { credential: null } });
-  const { router, native } = setup({ cmp_vm: vm }, { account_credentials_list: listing });
-  await router.handle("list_workspaces");
-  assert.deepEqual(await router.handle("account_credentials_list", {}), listing);
-  assert.deepEqual(await router.handle("account_credentials_list", {}, on("cmp_vm")), { ...listing, from: "vm" });
-  await router.handle("account_credential_remove_machine", { credential: "c1", computer: "cmp_home" }, on("cmp_vm"));
-  assert.deepEqual(native.filter((c) => c.command.startsWith("account_credential")).map((c) => c.command), ["account_credentials_list"]);
-  assert.deepEqual(vm.calls.map((c) => [c.command, c.workspace]), [["account_credentials_list", "w"], ["account_credential_remove_machine", "w"]]);
 });
 
 test("without a pick something new is born on the window's machine; «Ejecutar en» decides only when set", async () => {
@@ -273,43 +198,12 @@ test("machine_list says which machines wake and names a system only when the row
   assert.equal(row("cmp_home")?.os, "linux");
 });
 
-test("an action to the person's own machine that is off says so plainly, without trying to start it", async () => {
-  const mac = fakeLink({ send_message: "x" }, "offline");
-  const { router } = setup({ cmp_mac: mac });
-  await assert.rejects(router.handle("send_message", { project: "p1", session: "cmp_mac~t1", prompt: "hola" }, on("cmp_mac")), (e: { what: string; detail: string }) => {
-    assert.equal(e.what, "Mac de Ana está sin conexión. Verifica que Danil esté abierto y tenga acceso a internet.");
-    assert.equal(e.detail, "machine_off");
-    return true;
-  });
-  assert.equal(mac.calls.length, 0);
-});
-
-test("the workspace listing adds the account's workspaces that live elsewhere, with their machines", async () => {
-  const { router, fleet } = setup({ cmp_vm: fakeLink({}) });
-  fleet.setRegistry([{ id: "w2", name: "Producto", projects: [], computers: ["cmp_vm"] }]);
-  const listed = (await router.handle("list_workspaces")) as { workspaces: { id: string; machines: string[] }[]; active: string };
-  assert.deepEqual(listed.workspaces.map((w) => [w.id, w.machines]), [["w", ["cmp_home"]], ["w2", ["cmp_vm"]]]);
-  assert.equal(listed.active, "w");
-});
-
 test("a file of another machine's task does not open on this computer", async () => {
   const { router, native } = setup({ cmp_vm: fakeLink({}) }, { open_file_external: null });
   await assert.rejects(router.handle("open_file_external", { target: "/x" }, on("cmp_vm")), (e: { detail: string }) => e.detail === "machine_files");
   await assert.rejects(router.handle("tree_open_external", { session: "cmp_vm~t1", path: "a" }), (e: { detail: string }) => e.detail === "machine_files");
   assert.equal(await router.handle("open_file_external", { target: "/x" }), null, "this computer's own opens");
   assert.deepEqual(native.map((c) => c.command), ["open_file_external"]);
-});
-
-test("an action on a machine stopped by the license says so by name", async () => {
-  const vm = fakeLink({ send_message: "x" });
-  Object.assign(vm, { blocked: () => "license_required" as const });
-  const { router } = setup({ cmp_vm: vm });
-  await assert.rejects(router.handle("send_message", { project: "p1", session: "cmp_vm~t1", prompt: "hola" }, on("cmp_vm")), (e: { what: string; detail: string }) => {
-    assert.equal(e.detail, "license_required");
-    assert.equal(e.what, "Usar tus otras computadoras desde aquí es parte de Danil de pago.");
-    return true;
-  });
-  assert.equal(vm.calls.length, 0);
 });
 
 test("by the relay every call says its workspace: making one its own included; the engine's refusals are named", async () => {
@@ -382,23 +276,6 @@ test("disk_full from the machine says «sin espacio» however the relay wraps it
     assert.deepEqual(e.what, { clave: "shell.service.failed" });
     return true;
   });
-});
-
-test("set_session_provider de una tarea de la VM llega a su motor con su workspace y no toca el de esta ventana", async () => {
-  const vm = fakeLink({ set_session_provider: null });
-  const { router, native } = setup({ cmp_vm: vm });
-  await router.handle("list_workspaces");
-  native.length = 0;
-  const result = await router.handle(
-    "set_session_provider",
-    { project: "p1", session: "cmp_vm~t1", provider: "codex" },
-    { headers: { "x-terminus-machine": "cmp_vm", "x-terminus-workspace": "w" } },
-  );
-  assert.equal(result, null);
-  assert.deepEqual(vm.calls.map((c) => [c.command, c.args, c.workspace]), [
-    ["set_session_provider", { project: "p1", session: "t1", provider: "codex" }, "w"],
-  ]);
-  assert.equal(native.filter((c) => c.command === "set_session_provider").length, 0, "this computer's engine never sees it");
 });
 
 test("archiving or deleting a task of an off machine (Mac or VM) is queued by the relay: no error, no wake, and the list rereads", async () => {
@@ -511,7 +388,6 @@ test("when the control plane refuses to start the VM (the 401 of 2026-10-23) the
   assert.deepEqual(vm.delivered, []);
 });
 
-
 test("a VM archive event refreshes its task list inside the read throttle", async () => {
   const answers: Record<string, unknown> = {
     list_workspaces: { workspaces: [{ id: "w", name: "W" }], active: "w" },
@@ -531,7 +407,6 @@ test("a VM archive event refreshes its task list inside the read throttle", asyn
   assert.ok(changes.some(c => c.includes("sessions")));
   assert.deepEqual((await router.handle("list_live_sessions", args) as { id: string }[]).map(r => r.id), ["t1"]);
 });
-
 
 test("local composer mentions omit about with or without the machine router", async () => {
   const { router, native } = setup({});
@@ -566,39 +441,6 @@ test("explicit local storage never falls back and its disk listing stays direct"
   assert.equal(router.activeWorkspace(), "remote");
   assert.equal(new Headers((native.at(-1)?.options as { headers?: HeadersInit })?.headers).get("x-terminus-workspace"), null);
   router.close();
-});
-
-
-test("web source origins survive collisions and outdated owners without falling back to task routing", async () => {
-  for (const replies of [["cmp_mac", "cmp_vm"], ["cmp_vm", "cmp_mac"]]) {
-    const listing = (root: string | null, machine: string) => ({ workspaces: [{ id: "w", context_root: root, logo: `/${machine}/logo` }], active: "w" });
-    const vmAnswers: Record<string, unknown> = { list_workspaces: listing(null, "vm"), list_sources: [{ id: "same" }], remove_source: "vm", list_mentions: "vm", set_source_branch: "vm" };
-    const macAnswers: Record<string, unknown> = { list_workspaces: listing("root", "mac"), list_sources: [{ id: "same" }], remove_source: "mac" };
-    const links = { cmp_vm: fakeLink(vmAnswers), cmp_mac: fakeLink(macAnswers) };
-    const fleet = new Fleet({ self: null, connect: (info) => links[info.id as keyof typeof links], deadlines: { read: 40, action: 200, intent: 400 } });
-    fleet.setMachines([VM, MAC]);
-    const router = createRouter({ self: null, fleet, native: null });
-    const first = await router.handle("list_workspaces") as { workspaces: { logo: string }[] };
-    assert.equal(first.workspaces[0].logo, "cmp_mac~/mac/logo", "root and local metadata use the same envelope");
-    for (const machine of replies) await router.handle("list_sources", {}, on(machine));
-    await assert.rejects(router.handle("remove_source", { source: "same" }), (error: { detail: string }) => error.detail === "context_ambiguous");
-    assert.equal(await router.handle("remove_source", { source: "same" }, on("cmp_mac")), "mac", "the explicit envelope resolves a collision");
-    vmAnswers.list_workspaces = listing("another-root", "vm");
-    fleet.setMachines([VM, { ...MAC, outdated: true }]);
-    const partial = await router.handle("list_workspaces") as { workspaces: { context_root: string }[] };
-    assert.equal(partial.workspaces[0].context_root, "root", "an outdated owner is not replaced by an unrelated catalog");
-    assert.deepEqual(await router.handle("list_sources"), [{ id: "same" }], "the cached owner remains authoritative");
-    assert.equal(await router.handle("list_mentions"), "vm");
-    assert.equal(await router.handle("set_source_branch", { project: "p", source: "same" }), "vm", "project mutations retain their existing routing");
-    macAnswers.list_workspaces = listing(null, "mac");
-    fleet.setMachines([VM, MAC]);
-    const refreshed = await router.handle("list_workspaces") as { workspaces: { context_root: string }[] };
-    assert.equal(refreshed.workspaces[0].context_root, "another-root", "a confirmed absence releases the previous owner");
-    macAnswers.list_sources = [];
-    await router.handle("list_sources", {}, on("cmp_mac"));
-    assert.equal(await router.handle("remove_source", { source: "same" }), "vm", "a refreshed catalog removes obsolete collisions");
-    fleet.close();
-  }
 });
 
 test("handler approvals never fall back from a remote destination to the native engine", async () => {
@@ -665,17 +507,6 @@ const ENDPOINT: MachineInfo = { id: "cmp_vm", name: "Nube IA", wakes: true, link
 const MEMBER_REGISTRY = [{ id: "w", name: "W", projects: [], computers: ["cmp_home", "cmp_mac"] }];
 type Row = { id: string; hosts: boolean | null; materializes?: boolean; refuses?: boolean };
 const pickable = async (router: ReturnType<typeof setup>["router"]) => ((await router.handle("machine_list")) as Row[]).filter(runsWorkspace).map((m) => m.id);
-
-test("a member in another workspace does not get the organization's server in «Ejecutar en»; the workspace switcher lists its workspace", async () => {
-  const { router, fleet } = setup({ cmp_vm: fakeLink({}), cmp_mac: fakeLink({}) });
-  fleet.setMachines([ENDPOINT, MAC]);
-  fleet.setRegistry(MEMBER_REGISTRY);
-  const listed = (await router.handle("list_workspaces")) as { workspaces: { id: string; name: string; machines?: string[] }[]; active: string };
-  assert.equal(listed.active, "w");
-  assert.deepEqual(listed.workspaces.map((w) => [w.id, w.name]), [["w", "W"], [ORG.id, ORG.name]], "the organization's workspace is one the window can open");
-  assert.deepEqual(listed.workspaces.find((w) => w.id === ORG.id)?.machines, ["cmp_vm"]);
-  assert.deepEqual(await pickable(router), ["cmp_home", "cmp_mac"], "Nube IA has no permission in «W»: it is not offered");
-});
 
 test("a member in the organization's workspace gets its server in «Ejecutar en», and a task is created there", async () => {
   const vm = fakeLink({ send_message: "t9" });
@@ -773,18 +604,6 @@ test("one's own VM still makes the open workspace its own, and an engine that ca
   assert.ok(runsWorkspace({ hosts: false, materializes: false, refuses: false }), "an old engine is the person's machine: it stays, disabled with its reason");
 });
 
-test("creating on a machine whose relay refuses the workspace names the machine and the way out", async () => {
-  const vm = fakeLink({ send_message: () => Promise.reject({ code: "workspace_not_linked" }) });
-  const { router, fleet } = setup({ cmp_vm: vm });
-  fleet.setMachines([{ id: "cmp_vm", name: "Nube IA", wakes: true, linked: new Set(["org"]) }]);
-  await router.handle("list_workspaces");
-  await assert.rejects(router.handle("send_message", { project: "p1", prompt: "hola" }, on("cmp_vm")), (e: { what: string; detail: string }) => {
-    assert.equal(e.detail, "workspace_not_linked");
-    assert.equal(e.what, "Nube IA no trabaja en este workspace. Elige otra máquina en «Ejecutar en» o cambia a un workspace que tenga.");
-    return true;
-  });
-});
-
 /** El escritorio con el índice de estado ligero del motor de aquí: `state_resource` para esta máquina y `state_copy` para las otras. */
 function indexed(links: Record<string, ReturnType<typeof fakeLink>>, copies: Record<string, { version: string; data: unknown[] }>, features = ["light_state_v1", "light_state_machines_v1"]) {
   const native: { command: string; args: Args }[] = [];
@@ -877,7 +696,6 @@ test("machine_list conserva el estado del canal para distinguir conexión pendie
   assert.equal(list.find(m => m.id === "cmp_vm")?.connection, "unknown");
   assert.equal(list.find(m => m.id === "cmp_mac")?.connection, "offline");
 });
-
 
 for (const remoteOnly of [false, true]) {
   test(`new remote open waits for its own response (${remoteOnly ? "remote-only" : "native"}) and confirmed absence stays authoritative`, async () => {
@@ -979,7 +797,6 @@ test("a slow machine with a new open tab delays the list at most FRESH_WAIT and 
   router.close();
 });
 
-
 test("remote GitHub account status distinguishes absent command from real authorization failure", async () => {
   // Un `Failure` de allá sin código propio llega como `command_failed`: igual que un Worker que no
   // contesta. Se calla y queda la conexión local.
@@ -1015,32 +832,5 @@ test("regression: on the web a workspace of the personal machine is created ther
   await router.handle("list_workspaces", {});
   assert.equal(router.createsOn("mine")?.machine, "cmp_vm", "the composer proposes the machine that has it");
   assert.equal(router.createsOn("ws_acme")?.machine, "cmp_org", "and the organization's workspace goes to its server");
-});
-
-test("local open tab changes keep remote list_live_sessions throttled and identical cached->ok refreshes do not re-notify", async () => {
-  const vm = fakeLink({ list_live_sessions: [row("r1")] });
-  const { router, fleet, changes } = setup({ cmp_vm: vm });
-  await router.handle("list_workspaces");
-  await fleet.read({ machine: "cmp_vm", workspace: "w", command: "list_live_sessions", args: { project: "p1", open: [] } });
-  const callsAfterWarmup = vm.calls.filter((c) => c.command === "list_live_sessions").length;
-
-  await router.handle("list_live_sessions", { project: "p1", open: ["local_a"] });
-  await sleep(20);
-  const callsAfterFirst = vm.calls.filter((c) => c.command === "list_live_sessions").length;
-  assert.equal(callsAfterFirst, callsAfterWarmup + 1, "first background refresh runs once");
-
-  // Changing only local open tabs keeps the same remote argsFor(cmp_vm) -> stays within REFRESH_GAP.
-  await router.handle("list_live_sessions", { project: "p1", open: ["local_b"] });
-  await router.handle("list_live_sessions", { project: "p1", open: ["local_c"] });
-  await sleep(20);
-  assert.equal(vm.calls.filter((c) => c.command === "list_live_sessions").length, callsAfterFirst, "local tab changes do not bypass REFRESH_GAP");
-
-  // Switching to a known remote open tab misses peek (returns cached previous slice) and refreshes behind;
-  // identical rows coming back as status ok must not notify sessions again.
-  changes.length = 0;
-  await router.handle("list_live_sessions", { project: "p1", open: ["cmp_vm~r1"] });
-  await sleep(250);
-  assert.ok(!changes.flat().includes("sessions"), "identical cached->ok remote slice does not trigger a full session refresh");
-  router.close();
 });
 

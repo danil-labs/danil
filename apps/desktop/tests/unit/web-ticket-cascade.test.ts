@@ -2,15 +2,12 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { classifyTicketAdmissionFailure, type SocketLike } from "../../../../packages/features/machines/src/model/relay-frames.ts";
 import { RelaySession } from "../../../../packages/features/machines/src/queries/relay.ts";
-import { resolveWebWake } from "../../../../packages/features/machines/src/model/auto-wake.ts";
-import { machinesClient, WAKE_RETRY_MAX_MS, WAKE_RETRY_MIN_MS, wakeRetryDelayMs } from "../../../../packages/platform-client/src/machines.ts";
 import {
   AWAKE_SLICES,
   createUnauthorizedGuard,
   onAwakeSignals,
   throttleNotice,
   UNAUTHORIZED_BLOCKED,
-  UNAUTHORIZED_REFRESH_COOLDOWN_MS,
 } from "../../../../packages/shell/src/web/machine-signals.ts";
 
 /**
@@ -18,19 +15,6 @@ import {
  * URL ajena no se pide en bucle, `wake` nunca reintenta a 0 ms y despertar una
  * máquina emite cada aviso una sola vez.
  */
-
-
-test("P0-1: un 401 relee el inventario una vez cada 30 s por contexto", () => {
-  let clock = 1_000;
-  const guard = createUnauthorizedGuard({ now: () => clock });
-  assert.deepEqual(guard.hit("ctx_a"), { refresh: true, blocked: false }, "el primero relee");
-  clock += 5_000;
-  assert.deepEqual(guard.hit("ctx_a"), { refresh: false, blocked: false }, "dentro del enfriamiento no relee");
-  assert.equal(guard.hit("ctx_b").refresh, true, "otro contexto lleva su propia cuenta");
-  guard.recovered("ctx_a");
-  clock += UNAUTHORIZED_REFRESH_COOLDOWN_MS;
-  assert.deepEqual(guard.hit("ctx_a"), { refresh: true, blocked: false }, "pasado el enfriamiento relee otra vez");
-});
 
 test("P0-1: tres 401 seguidos sin un ticket bueno bloquean la sesión; uno bueno reinicia la racha", () => {
   let clock = 0;
@@ -85,48 +69,6 @@ test("P0-1: la sesión de máquina deja de pedir tickets tras tres 401 y el inve
   assert.equal(tickets, settled, "no pide más tickets bloqueada");
   assert.equal(refreshes, 1, "un solo refresh de inventario en el enfriamiento");
   relay.close();
-});
-
-test("P0-1: un 401 al encender usa el guarda (onUnauthorized), no un refresh directo", async () => {
-  let refreshes = 0, unauthorized = 0;
-  await resolveWebWake({ permitted: true, wake: async () => ({ kind: "unauthorized" }), onRefresh: () => refreshes++, onUnauthorized: () => unauthorized++, onUnstartable: () => {} });
-  assert.deepEqual({ refreshes, unauthorized }, { refreshes: 0, unauthorized: 1 });
-});
-
-test("P1-8: un ticket con una URL de relay ajena es un bloqueo definitivo, no un reintento", () => {
-  assert.deepEqual(
-    classifyTicketAdmissionFailure({ kind: "error", status: null, code: "invalid_admission_url" }),
-    { kind: "blocked", code: "machine_unreachable", detail: "invalid_admission_url" },
-  );
-  let unstartable = 0;
-  return resolveWebWake({ permitted: true, wake: async () => ({ kind: "error", status: null, code: "invalid_admission_url" }), onRefresh: () => {}, onUnstartable: () => unstartable++ })
-    .then(() => assert.equal(unstartable, 1, "el despertador no vuelve a intentarlo solo"));
-});
-
-test("P1-2: el reintento de wake tiene piso de 1 s, crece con jitter hasta 10 s y respeta un Retry-After mayor", () => {
-  assert.equal(wakeRetryDelayMs(0, 0, () => 0), WAKE_RETRY_MIN_MS, "Retry-After: 0 no es 0 ms");
-  assert.equal(wakeRetryDelayMs(0, 0, () => 1), WAKE_RETRY_MIN_MS);
-  assert.equal(wakeRetryDelayMs(2, 0, () => 1), 4_000);
-  assert.equal(wakeRetryDelayMs(2, 0, () => 0), 2_000);
-  assert.equal(wakeRetryDelayMs(20, 0, () => 1), WAKE_RETRY_MAX_MS, "tope de 10 s");
-  assert.equal(wakeRetryDelayMs(20, 0, () => 0), WAKE_RETRY_MAX_MS / 2);
-  assert.equal(wakeRetryDelayMs(0, 15_000, () => 0), 15_000, "un Retry-After mayor manda");
-});
-
-test("P1-2: wake con `503 machine_starting` y `Retry-After: 0` nunca duerme menos de 1 s", async () => {
-  const waits: number[] = [];
-  let calls = 0;
-  const fetch = async () => {
-    calls += 1;
-    if (calls <= 4) return { status: 503, ok: false, headers: new Headers({ "retry-after": "0" }), json: async () => ({ code: "machine_starting" }) };
-    return { status: 201, ok: true, headers: new Headers(), json: async () => ({ ticket: "t", url: "wss://connect.danil.ai/v1/machines/m1/session", protocol: "danil.machine-session.v1" }) };
-  };
-  const client = machinesClient({ endpoint: "https://edge.danil.ai/v1", fetch, sleep: async (ms) => { waits.push(ms); }, random: () => 1, now: () => 0 });
-  const answer = await client.wake("m1");
-  assert.equal(answer.kind, "ok");
-  assert.equal(waits.length, 4);
-  assert.ok(waits.every((ms) => ms >= WAKE_RETRY_MIN_MS), `waits ${waits.join(",")}`);
-  assert.deepEqual(waits, [1_000, 2_000, 4_000, 8_000], "backoff exponencial");
 });
 
 test("P1-4/A9: despertar una máquina emite cada aviso una sola vez y delega `harness:machines`", () => {

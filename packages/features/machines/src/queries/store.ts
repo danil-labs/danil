@@ -1,5 +1,6 @@
 import { SEP } from "../model/fleet/index.ts";
-import { REMOTE_CHILD_FEATURE, type RemoteScope } from "../../../../ui/src/lib/tasks/index.ts";
+import type { RemoteScope } from "../../../../ui/src/lib/tasks/index.ts";
+import { remoteScopeOf } from "../model/remote-scope.ts";
 import { createRoot, createSignal } from "solid-js";
 import { callEngine } from "../../../../engine-client/src/client";
 import { t } from "../../../../ui/src/lib/i18n";
@@ -87,18 +88,11 @@ export function runOnOptions(workspace: string | null, project?: ProjectPlace) {
   return id ? { headers: { "x-terminus-machine": id } } : undefined;
 }
 
-/**
- * Cómo lee la ventana las hijas remotas (`packages/ui/src/lib/tasks/index.ts`): solo si la máquina
- * de la fila anuncia `remote_child_v1`; la de la ventana es la de las filas sin
- * `machine`. El coordinador va con el id de panel: suelto si es de esta máquina.
- */
+/** Cómo lee la ventana las hijas remotas (`model/remote-scope.ts`), con su lista de máquinas. */
 export function remoteChildScope(): RemoteScope {
   // `machines()` se lee solo ante una fila con `remote_parent`: sin hijas remotas,
   // el riel no se suscribe a la lista de máquinas ni se recalcula cuando cambia.
-  return {
-    announces: (machine) => !!machines().find((m) => (machine ? m.id === machine : m.local))?.features?.includes(REMOTE_CHILD_FEATURE),
-    idOf: (machine, task) => (machine === (machines().find((m) => m.local)?.id ?? null) ? task : `${machine}${SEP}${task}`),
-  };
+  return remoteScopeOf(machines);
 }
 
 /**

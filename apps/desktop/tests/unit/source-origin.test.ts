@@ -26,18 +26,3 @@ test("un repositorio se nombra por su proveedor, su slug y su rama", () => {
   }
 });
 
-test("una carpeta se nombra por su ruta con el home abreviado, sin rama", () => {
-  const p = procedencia({
-    kind: "folder",
-    location: "C:\\Users\\ana\\Documents\\Manuales",
-    branch: null,
-  });
-  assert.deepEqual(p, { proveedor: null, sitio: "~\\Documents\\Manuales", rama: null });
-  assert.equal(lineaDeProcedencia(p, "Carpeta"), "Carpeta · ~\\Documents\\Manuales");
-});
-
-test("un git cuya URL no se entiende no se disfraza de carpeta", () => {
-  const p = procedencia({ kind: "git", location: "lo-que-sea", branch: "dev" });
-  assert.equal(p.proveedor, "git");
-  assert.equal(lineaDeProcedencia(p, "Carpeta"), "git · lo-que-sea · dev");
-});

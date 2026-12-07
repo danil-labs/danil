@@ -1,4 +1,5 @@
 import { leerPref } from "../../../../session/src/prefs";
+import { displayWorkspaceContext } from "../../../../session/src/workspace-context.ts";
 import { type SliceChange } from "./router";
 import { refetchMachines } from "./store";
 
@@ -8,6 +9,14 @@ export function refresh() {
     window.dispatchEvent(new CustomEvent(name));
   }
   void refetchMachines();
+}
+
+/**
+ * The router restored the organization the window had confirmed before it existed: the open
+ * workspace is listed again through it, so the window shows and reads that organization.
+ */
+export function relistRestoredContext(active: string | null) {
+  if (active && active !== displayWorkspaceContext()) window.dispatchEvent(new CustomEvent("harness:workspace-relisted"));
 }
 
 /** Another machine's slice changed: the window rereads just that. */

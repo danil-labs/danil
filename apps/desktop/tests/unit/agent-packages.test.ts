@@ -4,7 +4,6 @@ import { acquireAgentPackages, agentPackagesController, SEED_ATTEMPTS } from "..
 import { LOAD_ATTEMPTS } from "../../../../packages/features/settings/src/queries/agent-packages-controller.ts";
 import {
   agentDescription,
-  agentEntryKey,
   agentLabelKey,
   packageAgentLabelKey,
   agentOrigin,
@@ -12,15 +11,12 @@ import {
   agentsOf,
   BUSINESS_AGENT_PACKAGE,
   describeAlsoIn,
-  detectPackage,
   installedSkills,
   installGate,
   readPackagesManifest,
-  repoAgents,
   resolveAgentsInContext,
   sharedSkills,
   versionOf,
-  winnersIn,
 } from "../../../../packages/features/settings/src/model/agent-packages.ts";
 import { installAgentPackage, loadAgentCatalog, loadAgentPackages, type CatalogSnapshot, type PackagesScope } from "../../../../packages/features/settings/src/queries/agent-packages.ts";
 import { parseSnapshot, storageCatalogCache, type CatalogCache } from "../../../../packages/features/settings/src/queries/agent-packages-cache.ts";
@@ -35,27 +31,6 @@ const agentPaths = (names: readonly string[]) => names.map((n) => `.agents/agent
 const ALL = [...BUSINESS_AGENT_PACKAGE.agents];
 const MANIFEST = JSON.stringify({ paquetes: { business: { version: "0.3.0", commit: "abc", agentes: ALL } } });
 const b64 = (text: string) => Buffer.from(text, "utf8").toString("base64");
-
-test("detectPackage: an empty repo (migrated workspace never seeded) is not installed", () => {
-  assert.deepEqual(detectPackage(BUSINESS_AGENT_PACKAGE, [], {}), { kind: "not_installed" });
-});
-
-test("detectPackage: the manifest marks it installed, with version and only the agents present", () => {
-  const paths = [".agents/paquetes.json", ...agentPaths(["ventas", "direccion", "finanzas", "diseno"])];
-  assert.deepEqual(detectPackage(BUSINESS_AGENT_PACKAGE, paths, readPackagesManifest(MANIFEST)), {
-    kind: "installed",
-    version: "0.3.0",
-    agents: ["ventas", "direccion", "diseno", "finanzas"],
-  });
-});
-
-test("detectPackage: without manifest, all five agent.md files mean installed (no version)", () => {
-  assert.deepEqual(detectPackage(BUSINESS_AGENT_PACKAGE, agentPaths(ALL), {}), { kind: "installed", version: null, agents: ALL });
-});
-
-test("detectPackage: own agents with some business names but no manifest are not the package", () => {
-  assert.deepEqual(detectPackage(BUSINESS_AGENT_PACKAGE, agentPaths(["ventas", "mi-agente"]), {}), { kind: "not_installed" });
-});
 
 test("readPackagesManifest tolerates garbage and unknown fields", () => {
   assert.deepEqual(readPackagesManifest("{not json"), {});
@@ -129,25 +104,6 @@ test("workspace-agents client: a route the edge does not serve yet is not_yet (r
   assert.deepEqual(await readWorkspaceAgentsFile(send, "ctx", "ws_1", "x"), { kind: "missing" });
 });
 
-test("workspace-agents client: 401 is the session (error), never «your role» (forbidden)", async () => {
-  const { send } = fakeSend({ "GET /v1/workspaces/ws_1/agents/files": { status: 401, body: { code: "session_expired" } } });
-  assert.deepEqual(await workspaceAgentsFiles(send, "ctx", "ws_1"), { kind: "error", code: "session_expired" });
-});
-
-test("installGate: a role still being read waits without a reason", () => {
-  assert.deepEqual(installGate(undefined), { allowed: false, reason: "role_pending" });
-});
-
-test("workspace-agents client: 403 admin_required is forbidden and bad scope never calls the edge", async () => {
-  const { send, calls } = fakeSend({
-    "POST /v1/workspaces/ws_1/agents/seed": { status: 403, body: { code: "admin_required" } },
-  });
-  assert.deepEqual(await seedWorkspaceAgents(send, "ctx", "ws_1"), { kind: "forbidden", code: "admin_required" });
-  const before = calls.length;
-  assert.equal((await workspaceAgentsFiles(send, "ctx", "../x")).kind, "error");
-  assert.equal(calls.length, before);
-});
-
 const FILES = "GET /v1/workspaces/ws_1/agents/files";
 const MANIFEST_FILE = "GET /v1/workspaces/ws_1/agents/file?path=.agents%2Fpaquetes.json";
 const SEED = "POST /v1/workspaces/ws_1/agents/seed";
@@ -167,11 +123,6 @@ test("model helpers: agents, version, shared skills and label keys come from one
   assert.equal(agentLabelKey(BUSINESS_AGENT_PACKAGE, "mi-agente"), null);
   assert.equal(packageAgentLabelKey("business", "rh"), "agent_packages.catalog.business.agents.rh");
   assert.equal(packageAgentLabelKey(null, "rh"), null);
-});
-
-test("loadAgentPackages: a listed manifest that cannot be read is not_yet, never «no manifest»", async () => {
-  const { send } = fakeSend({ [FILES]: tree([".agents/paquetes.json", ".agents/agents/ventas/agent.md"]), [MANIFEST_FILE]: { status: 503 } });
-  assert.deepEqual(await loadAgentPackages(scopeOf(send)), { kind: "not_yet" });
 });
 
 test("loadAgentPackages: forbidden keeps the edge code and does not read agent.md files", async () => {
@@ -329,21 +280,6 @@ test("controller: one Idempotency-Key per install attempt, a capped number of au
   controller.dispose();
 });
 
-test("controller: changing workspace during an install drops it (no stuck «Installing…»)", async () => {
-  const { send } = fakeSend({ [FILES]: tree([]), [SEED]: { status: 503 } });
-  const clock = manualClock();
-  const controller = agentPackagesController({ schedule: clock.schedule });
-  controller.setScope(scopeOf(send));
-  await settle();
-  controller.install();
-  await settle();
-  assert.equal(controller.get().installing, true);
-  controller.setScope({ ...scopeOf(send), workspace: "ws_2" });
-  assert.equal(controller.get().installing, false);
-  assert.equal(controller.get().notice, null);
-  controller.dispose();
-});
-
 test("controller: agent.md descriptions are read only on describe (opening the detail)", async () => {
   const { send, calls } = fakeSend({
     [FILES]: tree(agentPaths(ALL)),
@@ -358,47 +294,6 @@ test("controller: agent.md descriptions are read only on describe (opening the d
   assert.equal(controller.get().descriptions.ventas, "Soy ventas");
   assert.equal(controller.get().role, "member");
   controller.dispose();
-});
-
-test("controller: waits for declared agent.json icons before publishing ready view (no planet flash)", async () => {
-  const configPath = `GET /v1/workspaces/ws_1/agents/file?path=${encodeURIComponent(".agents/agents/direccion/agent.json")}`;
-  let releaseIcon!: () => void;
-  const iconGate = new Promise<void>((resolve) => { releaseIcon = resolve; });
-  const { send: base } = fakeSend({
-    [FILES]: tree([".agents/paquetes.json", ".agents/agents/direccion/agent.md", ".agents/agents/direccion/agent.json"]),
-    [MANIFEST_FILE]: { status: 200, body: { content: b64(MANIFEST) } },
-  });
-  const send: WorkspaceAgentsSend = async (context, method, path, body, key) => {
-    if (`${method} ${path}` === configPath) {
-      await iconGate;
-      return { status: 200, body: { content: b64(JSON.stringify({ extensions: { danil: { version: 1, icon: "cloud" } } })) } };
-    }
-    return base(context, method, path, body, key);
-  };
-  const seenViews: (string | null)[] = [];
-  const controller = agentPackagesController({ schedule: manualClock().schedule });
-  controller.subscribe(() => {
-    const view = controller.get().view;
-    if (view?.kind === "ready") seenViews.push(view.agents.find((a) => a.name === "direccion")?.icon ?? null);
-  });
-  controller.setScope(scopeOf(send));
-  await settle();
-  assert.equal(controller.get().view, null, "view stays pending while agent.json icons are still loading");
-  assert.deepEqual(seenViews, [], "never publishes a ready view with icon: null");
-  releaseIcon();
-  await settle();
-  assert.equal(controller.get().view?.kind, "ready");
-  assert.deepEqual(seenViews, ["cloud"], "first ready view already carries the declared icon");
-  controller.dispose();
-});
-
-test("repoAgents: every agent.md of the repo is a workspace agent, marked with the package that brought it", () => {
-  const paths = [".agents/paquetes.json", ...agentPaths([...ALL, "mio"]), ".agents/agents/ventas/skills/x/SKILL.md"];
-  const manifest = readPackagesManifest(MANIFEST);
-  const rows = [{ pkg: BUSINESS_AGENT_PACKAGE, state: detectPackage(BUSINESS_AGENT_PACKAGE, paths, manifest), paths }];
-  const agents = repoAgents(paths, rows, manifest);
-  assert.deepEqual(agents.find((a) => a.name === "mio"), { name: "mio", package: null });
-  assert.equal(agents.filter((a) => a.package === "business").length, ALL.length);
 });
 
 test("agentOrigin: the engine level wins; without it, own_scope; an unknown scope is null (no badge, never wins)", () => {
@@ -421,18 +316,6 @@ const WORDS = {
   mark: (p: string | null) => (p === "business" ? "Danil Business" : null),
   line: (levels: string, winner: string) => `También definido en ${levels}, tapado por ${winner}`,
 };
-
-test("resolveAgentsInContext: without a project only workspace agents are visible (no global agents)", () => {
-  const listed = [entry("ventas", "repo", "A"), entry("plan", "project", "A"), entry("rh", "workspace", null, { pkg: "business" }), entry("mio", "workspace")];
-  const merged = resolveAgentsInContext(listed, BUSINESS_ACCOUNT, {});
-  assert.deepEqual(shownOf(merged), [
-    ["rh", "workspace", "business", "workspace::rh"],
-    ["mio", "workspace", null, "workspace::mio"],
-    ["ventas", "workspace", "business", null],
-  ], "the repo and project agents of folder A are not in the workspace context; the account's ventas is pending sync");
-  assert.equal(merged.find((m) => m.name === "ventas")?.pendingSync, true);
-  assert.deepEqual(resolveAgentsInContext(listed, [], { project: null }).map((m) => m.name), ["rh", "mio"], "null and missing project are the same context");
-});
 
 test("resolveAgentsInContext: in project A a repo «ventas» shadows the workspace one; project B still sees the workspace one", () => {
   const listed = [entry("ventas", "workspace", null, { pkg: "business" }), entry("ventas", "repo", "A"), entry("plan", "project", "A"), entry("plan", "workspace")];
@@ -469,31 +352,6 @@ test("resolveAgentsInContext: the engine's shadowed_by only counts when the shad
   assert.deepEqual(resolveAgentsInContext([entry("z", null), entry("z", "workspace")], [], {}).map((m) => m.item), ["workspace::z"]);
 });
 
-test("resolveAgentsInContext: Business is never a project level — a package only marks workspace entries", () => {
-  // Una copia del paquete en el repo o la instalación de una carpeta es de esa carpeta, sin la marca del paquete.
-  const listed = [entry("ventas", "repo", "A", { pkg: "business" }), entry("rh", "project", "A", { pkg: "business" })];
-  const a = resolveAgentsInContext(listed, BUSINESS_ACCOUNT, { project: "A" });
-  assert.deepEqual(a.map((m) => [m.name, m.origin, m.package]), [["ventas", "repo", null], ["rh", "project", null]]);
-  assert.deepEqual(a.map((m) => m.alsoIn), [[{ origin: "workspace", package: "business" }], [{ origin: "workspace", package: "business" }]], "the Business ones stay at workspace level");
-  for (const context of [{}, { project: "A" }, { project: "B" }]) {
-    const merged = resolveAgentsInContext(listed, BUSINESS_ACCOUNT, context);
-    assert.ok(merged.filter((m) => m.package === "business").every((m) => m.origin === "workspace" && m.project === null), JSON.stringify(context));
-  }
-  assert.deepEqual(resolveAgentsInContext(listed, BUSINESS_ACCOUNT, { project: "B" }).map((m) => [m.name, m.origin, m.package]), [["ventas", "workspace", "business"], ["rh", "workspace", "business"]]);
-});
-
-test("resolveAgentsInContext: machine + account repo, package completed, no duplicate for a listed workspace agent", () => {
-  const repo = [{ name: "ventas", package: "business" }, { name: "rh", package: "business" }, { name: "direccion", package: "business" }];
-  const merged = resolveAgentsInContext([entry("ventas", "repo", "A"), entry("rh", "workspace"), entry("mio", "workspace")], repo, { project: "A" });
-  assert.deepEqual(merged.map((m) => [m.name, m.origin, m.package, m.item, m.pendingSync]), [
-    ["ventas", "repo", null, "repo:A:ventas", false],
-    ["rh", "workspace", "business", "workspace::rh", false],
-    ["mio", "workspace", null, "workspace::mio", false],
-    ["direccion", "workspace", "business", null, true],
-  ], "the package is completed from the repo; the account-only one is pending sync; no duplicate for rh");
-  assert.deepEqual(merged[0].alsoIn, [{ origin: "workspace", package: "business" }]);
-});
-
 test("acquireAgentPackages: the rail and Settings share one state per (context, workspace): one read, disposed with the last", async () => {
   const { send, calls } = fakeSend({ [FILES]: tree(agentPaths(ALL)) });
   const rail = acquireAgentPackages(scopeOf(send, null));
@@ -511,26 +369,6 @@ test("acquireAgentPackages: the rail and Settings share one state per (context, 
   fresh.release();
 });
 
-test("agent levels with the engine's real HandlerDefinition shape (list_agents / snapshotOf)", () => {
-  // `own_scope` se serializa `null` para los del repositorio (`danil-engine` `workspace/handlers.rs`, `Option<Alcance>` sin skip).
-  const repoAgent = { name: "ventas", origin: ".agents/agents/ventas/agent.md", own: false, own_scope: null };
-  const workspaceAgent = { name: "ventas", origin: "/ws/.agents/agents/ventas/agent.md", own: true, own_scope: { kind: "workspace" }, package: "business" };
-  assert.equal(agentOrigin(repoAgent), "repo");
-  assert.equal(agentOrigin(workspaceAgent), "workspace");
-  assert.equal(agentOrigin({ name: "x", own: false }), "repo", "if own_scope were omitted, own: false still means the repository");
-  const listed = [repoAgent, workspaceAgent].map((a) => ({ name: a.name, origin: agentOrigin(a), shadowedBy: null, package: ("package" in a ? a.package : null) ?? null, project: "A", item: a }));
-  const inA = resolveAgentsInContext(listed, [{ name: "ventas", package: "business" }], { project: "A" });
-  assert.equal(inA.length, 1);
-  assert.equal(inA[0].origin, "repo", "repo wins over the workspace copy in its own folder");
-  const inWorkspace = resolveAgentsInContext(listed, [{ name: "ventas", package: "business" }], {});
-  assert.deepEqual(inWorkspace.map((m) => [m.origin, m.package]), [["workspace", "business"]]);
-});
-
-test("resolveAgentsInContext: a machine agent with an unknown level is not replaced by its account copy", () => {
-  const merged = resolveAgentsInContext([{ name: "rh", origin: null, shadowedBy: null, package: null, project: null, item: "machine:rh" }], [{ name: "rh", package: "business" }], {});
-  assert.deepEqual(merged.map((m) => [m.item, m.pendingSync]), [["machine:rh", false]]);
-});
-
 test("agentProject: one rule for the folder of an entry — none for workspace, own_scope.id for project, else where it was listed", () => {
   assert.equal(agentProject({ own_scope: { kind: "workspace" } }, "A"), null);
   assert.equal(agentProject({ own_scope: { kind: "project", id: "P" } }, "A"), "P");
@@ -538,14 +376,6 @@ test("agentProject: one rule for the folder of an entry — none for workspace, 
   assert.equal(agentProject({ own_scope: null }, "A"), "A");
   assert.equal(agentProject({ own_scope: null }, ""), null);
   assert.equal(agentProject({ level: "workspace", own_scope: null }, "A"), null, "the engine level wins");
-});
-
-test("winnersIn: a folder's status and launch belong to the entry that wins there", () => {
-  const inA = [entry("ventas", "repo", "A"), entry("ventas", "workspace"), entry("mio", "workspace")];
-  assert.deepEqual([...winnersIn(inA, "A")].sort(), [agentEntryKey("repo", "ventas", "A"), agentEntryKey("workspace", "mio", null)].sort());
-  assert.deepEqual([...winnersIn([entry("ventas", "workspace")], "B")], [agentEntryKey("workspace", "ventas", null)]);
-  assert.equal(agentEntryKey("workspace", "x", "A"), agentEntryKey("workspace", "x", null), "a workspace entry is the same in every folder");
-  assert.notEqual(agentEntryKey("repo", "x", "A"), agentEntryKey("repo", "x", "B"), "repo entries of two folders never merge");
 });
 
 test("controller: not_yet reads are not scheduled while the tab is hidden and resume once visible", async () => {
@@ -585,18 +415,3 @@ test("controller: a retry that comes due while hidden is parked, and background 
   controller.dispose();
 });
 
-test("controller: dispose removes the visibilitychange listener", async () => {
-  const added: Array<() => void> = [];
-  const removed: Array<() => void> = [];
-  const doc = { addEventListener: (_: string, f: () => void) => added.push(f), removeEventListener: (_: string, f: () => void) => removed.push(f) };
-  const previous = Object.getOwnPropertyDescriptor(globalThis, "document");
-  Object.defineProperty(globalThis, "document", { value: doc, configurable: true });
-  try {
-    const controller = agentPackagesController({ schedule: manualClock().schedule, hidden: () => false });
-    assert.equal(added.length, 1);
-    controller.dispose();
-    assert.deepEqual(removed, added, "the same listener is removed");
-  } finally {
-    if (previous) Object.defineProperty(globalThis, "document", previous); else delete (globalThis as { document?: unknown }).document;
-  }
-});

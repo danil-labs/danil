@@ -1,7 +1,12 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { distinguish, webWorkspacePicker } from "../../src/web/workspace-picker.ts";
+import { webMachineCall } from "../../../../packages/shell/src/web/workspace-runtime.ts";
+import { removeRailWorkspace } from "../../../../packages/shell/src/shell/remove-rail-workspace.ts";
+import { confirmWorkspaceSelection } from "../../../../packages/session/src/workspace-context.ts";
+import { activeWorkspaceKey, createWorkspaceSwitch } from "../../../../packages/ui/src/lib/workspace-switch.ts";
 
+{
 const workspace = (account_id: string, name: string) => ({ account_id, name, engine_workspace_id: "engine" + account_id });
 const ctx = (context_id: string, org_name: string, workspaces: ReturnType<typeof workspace>[] | null) => ({ context_id, org: "org_" + context_id, org_name, workspaces });
 function fixture() {
@@ -118,20 +123,67 @@ test("an organization without a context is listed once and admitted on its own",
   );
   assert.equal(picker.resume(), false);
 });
+}
 
-test("an organization that needs SSO or MFA sends the login with that organization", async () => {
-  const store = new Map<string, string>();
-  let signedIn = "";
-  const org = { session: "s1", sub: "user_A", email: "", org: "org_B", organization: "Azul", context: null, admission_required: true, catalog_state: "listed" as const };
-  const picker = webWorkspacePicker({
-    async call() { throw new Error("no reads"); },
-    async mutation() { const error = Object.assign(new Error("denied"), { code: "organization_auth_required" }); throw error; },
-  }, { store: { getItem: k => store.get(k) ?? null, setItem: (k, v) => void store.set(k, v), removeItem: k => void store.delete(k) } as Storage,
-    signIn: organization => { signedIn = organization; } });
-  let notifications = 0;
-  picker.subscribe(() => notifications++);
-  assert.equal(await picker.admit(org), "redirected");
-  assert.equal(notifications, 0);
-  assert.equal(signedIn, "org_B");
-  assert.equal(picker.resume(), true, "la marca sobrevive para reabrir el selector al volver");
+// Merged from web-workspace-runtime.test.ts
+{
+
+test("continuation to a wakeable cloud VM wakes and delivers while an offline personal machine still refuses", async () => {
+  const deliveries: string[] = [];
+  const wakes: string[] = [];
+  const fleet = {
+    canContinue: () => false,
+    info: (machine: string) => ({ wakes: machine === "cloud_vm" }),
+    power: () => "starting",
+    wake: async (machine: string) => wakes.push(machine),
+  };
+  const send = (machine: string) => webMachineCall({ call: async () => deliveries.push(machine) } as never, fleet as never, machine)(
+    "qa", "send_message", "engine-workspace", null, { session: "task" }, 1000);
+  await assert.rejects(send("personal_mac"), { code: "machine_off" });
+  await send("cloud_vm");
+  assert.deepEqual(wakes, ["cloud_vm"]);
+  assert.deepEqual(deliveries, ["cloud_vm"]);
 });
+}
+
+// Merged from remove-rail-workspace.test.ts
+{
+test("removal forgets view preferences and revokes only the selected workspace, keeping the context for a hidden sibling", async () => {
+  const added = new Set(["visible", "hidden"]);
+  const views = new Set(added);
+  const revoked: string[] = [];
+  const closed: string[] = [];
+  const work = new Map([["visible", { tasks: ["task"], files: ["report.txt"], worktrees: ["branch"] }]]);
+  const remove = (workspace: string) => removeRailWorkspace({
+    workspace, context: "context-a", added,
+    revoke: async (context, id) => { assert.equal(context, "context-a"); revoked.push(id); return "revoked"; },
+    removeAdded: async (id) => { added.delete(id); },
+    forgetView: async () => { views.delete(workspace); },
+    closeContext: async (context) => { closed.push(context); },
+  });
+  await remove("visible");
+  assert.deepEqual([...added], ["hidden"]);
+  assert.deepEqual([...views], ["hidden"]);
+  assert.deepEqual(revoked, ["visible"]);
+  assert.deepEqual(closed, []);
+  assert.deepEqual(work.get("visible"), { tasks: ["task"], files: ["report.txt"], worktrees: ["branch"] });
+  await remove("hidden");
+  assert.deepEqual([...added], []);
+  assert.deepEqual(revoked, ["visible", "hidden"]);
+  assert.deepEqual(closed, ["context-a"]);
+});
+
+}
+
+// Merged from workspace-switch.test.ts
+{
+
+test("without a confirmed selection every event counts as a move (as before)", () => {
+  confirmWorkspaceSelection(null, null);
+  assert.equal(activeWorkspaceKey(), null);
+  const moved = createWorkspaceSwitch();
+  assert.equal(moved(), true);
+  assert.equal(moved(), true);
+});
+
+}

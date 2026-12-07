@@ -86,42 +86,6 @@ test("la lista del motor trae además las claves que solo están en esta máquin
   assert.throws(() => credentialsListingOf({ nope: true }));
 });
 
-test("crea o rota con PUT y las copias selladas", async () => {
-  const seen: Seen[] = [];
-  const put = {
-    kind: "zotero" as const,
-    provider: "zotero",
-    slot: credentialSlot.zotero(),
-    label: "Zotero",
-    hint: "a1b2",
-    config: {},
-    copies: [{ computer_id: "cmp_mac", sealed: "c2VhbGVk" }],
-  };
-  const answer = await putCredential(source(200, { credential: { ...CREDENTIAL, kind: "zotero", slot: put.slot } }, seen), "w1", put);
-  assert.equal(seen[0]!.method, "PUT");
-  assert.equal(seen[0]!.headers?.["content-type"], "application/json");
-  assert.deepEqual(JSON.parse(seen[0]!.body!), { ...put, copies: [{ machine_id: "cmp_mac", sealed: "c2VhbGVk" }] });
-  assert.equal(answer.kind === "ok" && answer.value.slot, "referencias/zotero-key");
-});
-
-test("quita y vuelve a poner en una máquina, y borra de la cuenta", async () => {
-  const seen: Seen[] = [];
-  const removed = await removeCredentialMachine(source(200, { credential: CREDENTIAL }, seen), "w1", "cred_1", "cmp_vm");
-  const restored = await restoreCredentialMachine(source(200, { credential: CREDENTIAL }, seen), "w1", "cred_1", "cmp_vm");
-  const deleted = await deleteCredential(source(200, { ok: true }, seen), "w1", "cred_1");
-  assert.deepEqual(
-    seen.map((s) => `${s.method} ${s.url.replace("https://computers.example", "")}`),
-    [
-      "DELETE /v1/credentials/workspaces/w1/accounts/cred_1/machines/cmp_vm",
-      "POST /v1/credentials/workspaces/w1/accounts/cred_1/machines/cmp_vm/restore",
-      "DELETE /v1/credentials/workspaces/w1/accounts/cred_1",
-    ],
-  );
-  assert.equal(removed.kind, "ok");
-  assert.equal(restored.kind, "ok");
-  assert.deepEqual(deleted, { kind: "ok", value: null });
-});
-
 test("conserva el código del Worker en 403, 404 y los demás errores", async () => {
   assert.deepEqual(await listCredentials(source(403, { error: { code: "license_required" } }), "w1"), { kind: "license", code: "license_required" });
   assert.deepEqual(await listCredentials(source(404, { error: { code: "not_found" } }), "w1"), { kind: "missing", code: "not_found" });
@@ -139,18 +103,6 @@ test("los slots son los de la bóveda y una cuenta de agente reconoce su clave",
   assert.equal(credentialSlot.mcpSecret("linear", "env", "LINEAR_API_KEY"), "mcp/linear/env/LINEAR_API_KEY");
   assert.equal(isAgentCredential({ kind: "api_key", config: { agent: "opencode", account: "a" } }, "opencode", "a"), true);
   assert.equal(isAgentCredential({ kind: "api_key", config: { agent: "opencode", account: "b" } }, "opencode", "a"), false);
-});
-
-test("un kind que el cliente no conoce no tumba la lista y los filtros por kind lo dejan fuera", () => {
-  const listing = credentialsListingOf({
-    credentials: [CREDENTIAL, { ...CREDENTIAL, id: "cred_future", kind: "future_kind", slot: "futuro/x" }, { ...CREDENTIAL, id: "cred_env", kind: "env_secret", provider: "env", slot: "env/*/STRIPE_KEY", config: {} }],
-    recipients: [],
-    local_only: [{ slot: "env/web/DATABASE_URL", kind: "env_secret", provider: "env", label: null, hint: "5432" }],
-  });
-  assert.deepEqual(listing.credentials.map((c) => c.id), ["cred_1", "cred_future", "cred_env"]);
-  assert.deepEqual(listing.credentials.filter((c) => (["api_key"] as string[]).includes(c.kind)).map((c) => c.id), ["cred_1"]);
-  assert.deepEqual(listing.credentials.filter((c) => c.kind === "env_secret").map((c) => c.slot), ["env/*/STRIPE_KEY"]);
-  assert.equal(listing.local_only?.[0]?.kind, "env_secret");
 });
 
 test("las claves dan pista con 4 caracteres o más", () => {

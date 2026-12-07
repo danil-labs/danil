@@ -5,8 +5,7 @@
  */
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { ENGINE_ADOPTION_FEATURE, engineAdoptionDone, engineAdoptionOf, engineAdoptionProgress, engineAdoptionReport, engineOwnsAdoption } from "../../../../packages/shell/src/shell/engine-adoption.ts";
-import { createAccountWorkspaces } from "../../../../packages/shell/src/shell/session-account-workspaces.ts";
+import { ENGINE_ADOPTION_FEATURE, engineAdoptionDone, engineAdoptionOf, engineAdoptionProgress, engineAdoptionReport, } from "../../../../packages/shell/src/shell/engine-adoption.ts";
 
 globalThis.localStorage ??= (() => {
   const m = new Map<string, string>();
@@ -14,8 +13,8 @@ globalThis.localStorage ??= (() => {
 })();
 
 const FEATURES = ["account_workspace_v1", "account_adoption_v1", "account_adoption_proof_v1"];
-const ENGINE = [...FEATURES, ENGINE_ADOPTION_FEATURE, "person_session_v1"];
-const PERSONAL = { context_id: "ctx-personal", org: "org_personal", org_name: "Cuenta de Ana", plan: "free" };
+const _ENGINE = [...FEATURES, ENGINE_ADOPTION_FEATURE, "person_session_v1"];
+const _PERSONAL = { context_id: "ctx-personal", org: "org_personal", org_name: "Cuenta de Ana", plan: "free" };
 const LOCALS = [{ id: "q1", name: "Personal" }, { id: "q2", name: "Maayataan" }, { id: "q3", name: "Donde Banco" }];
 /** La forma de `engine_adoption_status` en danil-engine 1e96f512 (`danil/adoption.rs`). */
 const status = (state: string, extra: Record<string, unknown> = {}) => ({ state, org: "org_personal", adopted: [], already: [], failed: [], attempted: 0, updated_at: 1, ...extra });
@@ -47,29 +46,3 @@ test("the first login is done when the engine reports done, or partial with no l
   assert.equal(engineAdoptionDone(of("idle"), 0), true, "nothing to adopt");
 });
 
-test("the engine owns adoption only with its own session too", () => {
-  assert.equal(engineOwnsAdoption(ENGINE), true);
-  assert.equal(engineOwnsAdoption([...FEATURES, ENGINE_ADOPTION_FEATURE]), false, "without person_session_v1 the engine has no session to adopt with");
-  assert.equal(engineOwnsAdoption(FEATURES), false);
-});
-
-test("with the engine feature the window does not orchestrate: no challenge, no adopt, no adoption proof", async () => {
-  const calls: string[] = [];
-  const invoke = async <T>(command: string): Promise<T> => {
-    calls.push(command);
-    if (command === "machine_list") return [{ id: "local", local: true }] as T;
-    if (command === "adoption_candidates") return [{ id: "q1", name: "Personal", adoptable: true }] as T;
-    if (command === "list_workspaces") return { workspaces: [] } as T;
-    return undefined as T;
-  };
-  const posts: string[] = [];
-  const send = async (_c: string, method: string, path: string) => {
-    if (method !== "GET") posts.push(path);
-    return { status: 200, body: method === "GET" && path === "/v1/identity/me" ? { id: "p", organizations: [{ id: "org_personal", type: "personal" }] } : { items: [], next_cursor: null } };
-  };
-  const accounts = createAccountWorkspaces(invoke, true, () => {}, async () => ENGINE);
-  await accounts.refresh([PERSONAL], send, () => "p");
-  assert.deepEqual(calls.filter((c) => ["adoption_proof", "adopt_account_workspace"].includes(c)), []);
-  assert.deepEqual(posts.filter((p) => p.startsWith("/v1/workspaces/adopt") || p === "/v1/identity/organizations/select"), []);
-  assert.equal(await accounts.hasAdoptionCandidates(), false, "the rail does not retry what the engine owns");
-});

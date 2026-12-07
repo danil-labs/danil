@@ -117,7 +117,6 @@ a otra feature rompen R3 (fase 2.4 en curso).
 | `sites` | Los sitios web dentro del workspace. | `apps/desktop (3)`, `ui (2)`, `engine-client` | `site_*` (8) |
 | `composer` | El estado de la caja del compositor: modos, modelos, superficies y slash. | `apps/desktop (4)`, `packages/ui/src/lib/tasks` | `list_models`, `list_permission_modes`, `list_providers`, `list_slash_menu`, `list_surfaces` |
 | `task-queues` | Las colas de turnos de una tarea. | `ui`, `apps/desktop` | `get_turn`, `queue_resume`, `stop_turn`, `stop_turn_if` |
-| `threads` | Los hilos y la proyección de actividad del turno. | `apps/desktop (7)`, `features/chat (6)`, `session` | `load_history`, `load_session` |
 | `screen` | La pantalla remota (noVNC). | `@terminus/computers (2)`, `apps/desktop`, `ui` | ninguno |
 | `drafts` · `service-stream` · `tabs` · `conversation-handoff` | Borradores por tarea · lotes de eventos de servicio · arrastre de pestañas y cierre sin guardar · traspaso de conversación. | `apps/desktop`; `tabs` y `conversation-handoff` también `ui` | ninguno |
 

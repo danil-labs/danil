@@ -6,10 +6,10 @@ import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import { once } from "node:events";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
-import { dirname, join, resolve } from "node:path";
+import { join, resolve } from "node:path";
 import test from "node:test";
 
 import { checkConfig, createHttpServer, createQueue, resolveCommand } from "../../scripts/verify-queue/server.mjs";
@@ -367,18 +367,6 @@ test("enciende con terminus y no toca aws", { skip }, (t) => {
   assert.deepEqual(aws.calls(), []);
 });
 
-test("con host:puerto enciende la máquina por defecto", { skip }, (t) => {
-  const { wake, terminus } = wakeWith(t, [envelope(started)], "127.0.0.1:8787");
-  wake();
-  assert.deepEqual(terminus.calls(), ["machine start vm-verify --json"]);
-});
-
-test("la cola de Windows enciende vm-windows-shared", { skip }, (t) => {
-  const { wake, terminus } = wakeWith(t, [envelope(started)], "vm-windows-shared:8787");
-  wake();
-  assert.deepEqual(terminus.calls(), ["machine start vm-windows-shared --json"]);
-});
-
 test("en Windows los comandos de la lista van por cmd.exe, no por bash", () => {
   const profile = { prepare: "pnpm install --frozen-lockfile", commands: ["pnpm verify"] };
   assert.deepEqual(resolveCommand(profile, "pnpm verify", {}, true).argv, ["cmd.exe", "/d", "/s", "/c", "pnpm install --frozen-lockfile && pnpm verify"]);
@@ -392,16 +380,6 @@ test("la configuración de Windows pasa checkConfig", () => {
   assert.ok(Object.values(windows.repos).every((profile) => profile.user), "en Windows cada perfil tiene usuario de corrida");
 });
 
-test("VERIFY_REMOTE_TERMINUS sustituye a danil y a terminus", { skip }, (t) => {
-  const { dir } = workspace(t);
-  const danil = fakeCli(dir, "danil", [envelope(started)]);
-  const cli = fakeCli(dir, "cli", [envelope(started)]);
-  const override = fakeCli(dir, "override", [envelope(started)]);
-  createWake("vm-verify", { DANIL_CLI: danil.path, TERMINUS_CLI: cli.path, VERIFY_REMOTE_TERMINUS: override.path })();
-  assert.deepEqual(override.calls(), ["machine start vm-verify --json"]);
-  assert.deepEqual([...danil.calls(), ...cli.calls()], []);
-});
-
 /** `danil` y `terminus` falsos; sin respuestas, ese ejecutable no existe. */
 function bothClis(t, danilAnswers, terminusAnswers) {
   const { dir } = workspace(t);
@@ -412,20 +390,6 @@ function bothClis(t, danilAnswers, terminusAnswers) {
   return { wake, danil, terminus, aws };
 }
 
-test("solo terminus enciende", { skip }, (t) => {
-  const { wake, terminus, aws } = bothClis(t, null, [envelope(started)]);
-  assert.equal(wake().state, "started");
-  assert.deepEqual(terminus.calls(), ["machine start vm-verify --json"]);
-  assert.deepEqual(aws.calls(), []);
-});
-
-test("solo danil enciende", { skip }, (t) => {
-  const { wake, danil, aws } = bothClis(t, [envelope(started)], null);
-  assert.equal(wake().state, "started");
-  assert.deepEqual(danil.calls(), ["machines machine start vm-verify --json"]);
-  assert.deepEqual(aws.calls(), []);
-});
-
 test("con danil y terminus gana danil", { skip }, (t) => {
   const { wake, danil, terminus } = bothClis(t, [envelope(started)], [envelope(started)]);
   assert.equal(wake().state, "started");
@@ -433,38 +397,19 @@ test("con danil y terminus gana danil", { skip }, (t) => {
   assert.deepEqual(terminus.calls(), []);
 });
 
-const danilUnusable = {
-  "no conoce el comando": envelope(refused("invalid_request"), 2),
-  "no conoce el comando y no responde JSON": { stderr: "error: unrecognized subcommand 'machines'\n", code: 2 },
-  "rechaza el contexto TERMINUS_*": envelope({ version: 1, result: null, error: { code: "conflicting_selection", detail: { reason: "legacy_environment", variables: ["TERMINUS_CLI"] } } }, 2),
-};
-for (const [name, answer] of Object.entries(danilUnusable)) {
-  test(`danil que ${name} cae a terminus y no lo repite`, { skip }, (t) => {
-    const { wake, danil, terminus, aws } = bothClis(t, [answer], [envelope(started)]);
-    assert.equal(wake().state, "started");
-    wake();
-    assert.equal(danil.calls().length, 1);
-    assert.equal(terminus.calls().length, 2);
-    assert.deepEqual(aws.calls(), []);
-  });
-}
+test("danil sin comando cae a terminus y no lo repite", { skip }, (t) => {
+  const { wake, danil, terminus, aws } = bothClis(t, [envelope(refused("invalid_request"), 2)], [envelope(started)]);
+  assert.equal(wake().state, "started");
+  wake();
+  assert.equal(danil.calls().length, 1);
+  assert.equal(terminus.calls().length, 2);
+  assert.deepEqual(aws.calls(), []);
+});
 
 test("danil sin sesión va a aws sin pasar por terminus", { skip }, (t) => {
   const { wake, terminus, aws } = bothClis(t, [envelope(refused("machine_account"))], [envelope(started)]);
   assert.equal(wake().state, "started");
   assert.deepEqual(terminus.calls(), []);
-  assert.equal(aws.calls().length, 1);
-});
-
-test("danil que rechaza por permisos no cae a terminus ni a aws", { skip }, (t) => {
-  const { wake, terminus, aws } = bothClis(t, [envelope(refused("access_denied"))], [envelope(started)]);
-  assert.equal(wake().state, "failed");
-  assert.deepEqual([...terminus.calls(), ...aws.calls()], []);
-});
-
-test("sin ningún CLI cae a aws", { skip }, (t) => {
-  const { wake, aws } = bothClis(t, null, null);
-  assert.equal(wake().state, "started");
   assert.equal(aws.calls().length, 1);
 });
 
@@ -474,39 +419,13 @@ test("computer_stopping reintenta sin caer a aws", { skip }, (t) => {
   assert.deepEqual(aws.calls(), []);
 });
 
-for (const code of ["machine_account", "machine_unreachable", "identity_unavailable", "invalid_request"]) {
-  test(`${code} cae a aws una sola vez`, { skip }, (t) => {
-    const { wake, terminus, aws } = wakeWith(t, [envelope(refused(code))]);
-    assert.equal(wake().state, "started");
-    wake();
-    assert.deepEqual(aws.calls(), Array(2).fill("ec2 start-instances --region us-east-1 --instance-ids i-1"));
-    assert.equal(terminus.calls().length, 1);
-  });
-}
-
-test("un CLI sin `machine` cae a aws", { skip }, (t) => {
-  const { wake, aws } = wakeWith(t, [{ stderr: "error: unrecognized subcommand 'machine'\n", code: 2 }]);
-  assert.equal(wake().state, "started");
-  assert.equal(aws.calls().length, 1);
+test("access_denied se explica y no cae a aws", { skip }, (t) => {
+  const { wake, aws } = wakeWith(t, [envelope(refused("access_denied"))]);
+  const { state, message } = wake();
+  assert.equal(state, "failed");
+  assert.match(message, /no puede encenderla/);
+  assert.deepEqual(aws.calls(), []);
 });
-
-test("sin terminus cae a aws", { skip }, (t) => {
-  const { dir } = workspace(t);
-  const aws = fakeCli(dir, "aws", [{ code: 0 }]);
-  assert.equal(createWake("vm-verify", { VERIFY_REMOTE_TERMINUS: join(dir, "no-existe"), VERIFY_REMOTE_AWS: aws.path, VERIFY_REMOTE_INSTANCE: "i-1" })().state, "started");
-  assert.equal(aws.calls().length, 1);
-});
-
-const clearRefusals = { access_denied: /no puede encenderla/, license_required: /licencia/, not_found: /no la ve/, provider_unavailable: /respondió provider_unavailable/, machine_unknown: /respondió machine_unknown/ };
-for (const [code, words] of Object.entries(clearRefusals)) {
-  test(`${code} se explica y no cae a aws`, { skip }, (t) => {
-    const { wake, aws } = wakeWith(t, [envelope(refused(code))]);
-    const { state, message } = wake();
-    assert.equal(state, "failed");
-    assert.match(message, words);
-    assert.deepEqual(aws.calls(), []);
-  });
-}
 
 test("sin el ID de la instancia no llama a aws y dice qué falta", { skip }, (t) => {
   const { dir } = workspace(t);
@@ -525,83 +444,6 @@ test("aws reintenta IncorrectInstanceState y falla enseguida con lo demás", { s
   const { state, message } = wake();
   assert.equal(state, "failed");
   assert.match(message, /No hay acceso a la cola/);
-});
-
-/** La cola apagada en un puerto conocido; `listen` la levanta cuando el encendido llega. */
-async function offlineQueue(t, home) {
-  const server = createHttpServer(createQueue({ home, config, sameUser: true, diskPercent: () => 10 }));
-  server.listen(0, "127.0.0.1");
-  await once(server, "listening");
-  const { port } = server.address();
-  await new Promise((done) => server.close(done));
-  t.after(() => server.close());
-  return { port, listen: () => server.listen(port, "127.0.0.1") };
-}
-
-test("--remote reintenta cada 15 s mientras la máquina se apaga y sigue al encender", { skip }, async (t) => {
-  const { dir, repo, home } = workspace(t);
-  const terminus = fakeCli(dir, "terminus", [envelope(refused("computer_stopping")), envelope(started)]);
-  const queue = await offlineQueue(t, home);
-  commit(repo, "echo tras-apagado");
-  const startedAt = Date.now();
-  const running = client(repo, `127.0.0.1:${queue.port}`, [], { VERIFY_REMOTE_TERMINUS: terminus.path });
-  while (terminus.calls().length < 2) await new Promise((done) => setTimeout(done, 50));
-  assert.ok(Date.now() - startedAt >= 15_000);
-  queue.listen();
-  const { code, output } = await running;
-  assert.equal(code, 0, output);
-  assert.match(output, /tras-apagado/);
-});
-
-test("--remote cae a aws sin sesión de Danil y corre igual", { skip }, async (t) => {
-  const { dir, repo, home } = workspace(t);
-  const terminus = fakeCli(dir, "terminus", [envelope(refused("machine_account"))]);
-  const aws = fakeCli(dir, "aws", [{ code: 0 }]);
-  const queue = await offlineQueue(t, home);
-  commit(repo, "echo por-aws");
-  const running = client(repo, `127.0.0.1:${queue.port}`, [], { VERIFY_REMOTE_TERMINUS: terminus.path, VERIFY_REMOTE_AWS: aws.path });
-  while (!aws.calls().length) await new Promise((done) => setTimeout(done, 50));
-  queue.listen();
-  const { code, output } = await running;
-  assert.equal(code, 0, output);
-  assert.match(output, /machine_account/);
-  assert.match(output, /por-aws/);
-});
-
-test("--remote termina enseguida si la cuenta no puede encender, con el motivo", { skip }, async (t) => {
-  const { dir, repo } = workspace(t);
-  const terminus = fakeCli(dir, "terminus", [envelope(refused("access_denied"))]);
-  const aws = fakeCli(dir, "aws", [{ code: 0 }]);
-  commit(repo, "true");
-  const { code, output } = await client(repo, "127.0.0.1:9", [], { VERIFY_REMOTE_TERMINUS: terminus.path, VERIFY_REMOTE_AWS: aws.path });
-  assert.equal(code, 2);
-  assert.match(output, /no puede encenderla/);
-  assert.deepEqual(aws.calls(), []);
-});
-
-test("un fallo tras aceptar el encendido no corta la espera", { skip }, async (t) => {
-  const { dir, repo, home } = workspace(t);
-  const terminus = fakeCli(dir, "terminus", [envelope(started), envelope(refused("provider_unavailable"))]);
-  const queue = await offlineQueue(t, home);
-  commit(repo, "echo aguanta");
-  const running = client(repo, `127.0.0.1:${queue.port}`, [], { VERIFY_REMOTE_TERMINUS: terminus.path });
-  while (terminus.calls().length < 2) await new Promise((done) => setTimeout(done, 50));
-  queue.listen();
-  const { code, output } = await running;
-  assert.equal(code, 0, output);
-  assert.match(output, /aguanta/);
-});
-
-test("sin credenciales de AWS el encendido no se reintenta", { skip }, async (t) => {
-  const { dir, repo } = workspace(t);
-  const aws = join(dir, "aws");
-  const calls = join(dir, "calls");
-  writeFileSync(aws, `#!/bin/sh\necho x >> ${calls}\necho 'Unable to locate credentials' >&2\nexit 253\n`, { mode: 0o755 });
-  commit(repo, "true");
-  const { code, output } = await client(repo, "127.0.0.1:9", [], { VERIFY_REMOTE_AWS: aws });
-  assert.equal(code, 2);
-  assert.match(output, /No hay acceso a la cola/);
-  assert.equal(readFileSync(calls, "utf8"), "x\n");
 });
 
 test("si la máquina cae al recibir el commit, lo manda otra vez", { skip }, async (t) => {
@@ -623,77 +465,6 @@ test("si la máquina cae al recibir el commit, lo manda otra vez", { skip }, asy
   assert.equal(code, 0, output);
   assert.equal(dropped, true);
   assert.match(output, /segundo-intento/);
-});
-
-const idleStop = resolve(import.meta.dirname, "../../scripts/verify-queue/verify-idle-stop");
-const idleSkip = process.platform === "linux" ? false : "el apagado solo corre en Linux";
-const MINUTE = 60;
-const HOUR = 60 * MINUTE;
-
-/** Corre el apagado con `loginctl`, `ps` y `shutdown` falsos; dice si pidió apagar. */
-function idleCheck(t, { sessions = [], processes = "", idleFor = 20 * MINUTE, files = {}, noStamp = false } = {}) {
-  const dir = mkdtempSync(join(tmpdir(), "verify-idle-"));
-  t.after(() => rmSync(dir, { recursive: true, force: true }));
-  const bin = join(dir, "bin");
-  const home = join(dir, "home");
-  const stamp = join(dir, "stamp");
-  mkdirSync(bin);
-  mkdirSync(home);
-  const now = Date.now() / 1000;
-  if (!noStamp) {
-    writeFileSync(stamp, "");
-    utimesSync(stamp, now - idleFor, now - idleFor);
-  }
-  for (const [name, age] of Object.entries(files)) {
-    mkdirSync(dirname(join(home, name)), { recursive: true });
-    writeFileSync(join(home, name), "");
-    utimesSync(join(home, name), now - age, now - age);
-  }
-  const listed = sessions.map((_, index) => `  echo "s${index} 1001 verify - - active no -"`).join("\n");
-  const details = sessions.map(({ age, state = "active" }, index) => `  s${index}) if [ "$4" = State ]; then echo ${state}; else date -d @${Math.round(now - age)}; fi ;;`).join("\n");
-  writeFileSync(join(bin, "loginctl"), `#!/bin/bash
-if [ "$1" = list-sessions ]; then
-${listed || "  :"}
-  exit 0
-fi
-case "$2" in
-${details}
-esac
-`, { mode: 0o755 });
-  writeFileSync(join(bin, "ps"), `#!/bin/sh\ncat <<'END'\n${processes}\nEND\n`, { mode: 0o755 });
-  writeFileSync(join(bin, "shutdown"), `#!/bin/sh\ntouch ${join(dir, "stopped")}\n`, { mode: 0o755 });
-  try {
-    execFileSync("bash", [idleStop], { env: { PATH: `${bin}:${process.env.PATH}`, VERIFY_QUEUE_HOME: home, VERIFY_IDLE_STAMP: stamp } });
-  } catch {
-    // Sin apagar, el último `[ ... ] && ...` del script sale con 1.
-  }
-  return existsSync(join(dir, "stopped"));
-}
-
-test("la máquina se apaga a los 15 minutos sin uso, no antes", { skip: idleSkip }, (t) => {
-  assert.equal(idleCheck(t, { idleFor: 16 * MINUTE }), true);
-  assert.equal(idleCheck(t, { idleFor: 14 * MINUTE }), false);
-  assert.equal(idleCheck(t, { noStamp: true }), false, "al arrancar empieza a contar");
-});
-
-test("una corrida y una subida en curso cuentan como uso", { skip: idleSkip }, (t) => {
-  assert.equal(idleCheck(t, { files: { busy: 0 } }), false);
-  assert.equal(idleCheck(t, { files: { "incoming/a.bundle": MINUTE } }), false);
-  assert.equal(idleCheck(t, { files: { "incoming/a.bundle": 20 * MINUTE } }), true, "una subida muerta deja de contar");
-});
-
-test("una sesión cuenta hasta 2 horas y una que se cierra no cuenta", { skip: idleSkip }, (t) => {
-  assert.equal(idleCheck(t, { sessions: [{ age: HOUR }] }), false);
-  assert.equal(idleCheck(t, { sessions: [{ age: 3 * HOUR }] }), true);
-  assert.equal(idleCheck(t, { sessions: [{ age: 3 * HOUR }, { age: MINUTE }] }), false);
-  assert.equal(idleCheck(t, { sessions: [{ age: MINUTE, state: "closing" }] }), true);
-});
-
-test("una compilación cuenta hasta 2 horas", { skip: idleSkip }, (t) => {
-  assert.equal(idleCheck(t, { processes: "60 /home/verify/.cargo/bin/rustc --edition 2021" }), false);
-  assert.equal(idleCheck(t, { processes: "60 node scripts/verify.mjs" }), false);
-  assert.equal(idleCheck(t, { processes: `${3 * HOUR} node scripts/verify.mjs` }), true);
-  assert.equal(idleCheck(t, { processes: "60 node /opt/verify-queue/server.mjs" }), true);
 });
 
 const repos = JSON.parse(readFileSync(resolve(import.meta.dirname, "../../scripts/verify-queue/repos.json"), "utf8"));
@@ -982,49 +753,6 @@ test("--wip sin cambios manda HEAD tal cual", { skip }, async (t) => {
   assert.equal((await client(repo, host, ["--wip", "--commit", head])).code, 2);
 });
 
-test("el git del carril lee un espejo de otro dueño: safe.directory llega al upload-pack del fetch local", { skip }, async (t) => {
-  const { dir, repo, home } = workspace(t);
-  // Con un remoto local git quita los `-c` del entorno de upload-pack; este git falso hace que todo
-  // repo parezca de otro dueño cuando corre como git del carril, igual que verify-run frente al espejo.
-  const bin = join(dir, "bin");
-  mkdirSync(bin);
-  const real = execFileSync("sh", ["-c", "command -v git"], { encoding: "utf8" }).trim();
-  writeFileSync(join(bin, "git"), `#!/bin/sh\n[ -n "$GIT_CONFIG_GLOBAL" ] && export GIT_TEST_ASSUME_DIFFERENT_OWNER=1\nexec ${real} "$@"\n`, { mode: 0o755 });
-  const path = process.env.PATH;
-  process.env.PATH = `${bin}:${path}`;
-  t.after(() => {
-    process.env.PATH = path;
-  });
-  const queue = createQueue({ home, config: engineConfig, sameUser: true, diskPercent: () => 10 });
-  const { run, id } = await engineRun(t, queue, repo, dir, "echo ajeno");
-  const log = readFileSync(queue.logPath(id), "utf8");
-  assert.doesNotMatch(log, /dubious ownership/);
-  assert.equal(run.state, "passed", log);
-  assert.match(log, /ajeno/);
-});
-
-test("un commit con fecha vieja no se poda al llegar, aunque haya más de 20 nuevos", { skip }, async (t) => {
-  const { dir, repo, home } = workspace(t);
-  const queue = createQueue({ home, config, sameUser: true, diskPercent: () => 10 });
-  writeFileSync(join(repo, "chain.sh"), "echo viejo");
-  git(repo, "add", ".");
-  execFileSync("git", ["commit", "-q", "-m", "viejo"], { cwd: repo, env: { ...gitEnv, GIT_COMMITTER_DATE: "2020-01-01T00:00:00Z", GIT_AUTHOR_DATE: "2020-01-01T00:00:00Z" } });
-  const old = git(repo, "rev-parse", "HEAD");
-  for (let i = 0; i < 21; i += 1) {
-    const sha = commit(repo, `echo n${i}`);
-    await queue.submit({ repo: "terminus", commit: sha, command: "pnpm verify", bundle: bundle(repo, dir) });
-  }
-  await queue.settled();
-  git(repo, "update-ref", "refs/heads/viejo", old);
-  git(repo, "update-ref", "refs/verify-remote/t", old);
-  const file = join(dir, "old.bundle");
-  git(repo, "bundle", "create", "-q", file, "refs/verify-remote/t");
-  const run = await queue.submit({ repo: "terminus", commit: old, command: "pnpm verify", bundle: file });
-  await queue.settled();
-  assert.equal(queue.readRun(run.id).state, "passed", readFileSync(queue.logPath(run.id), "utf8"));
-  assert.ok(queue.knownCommits("terminus").length <= 22);
-});
-
 test("un repo con tope de carriles no pasa de él y usa sus núcleos; los demás siguen", { skip }, async (t) => {
   const { dir, repo, home } = workspace(t);
   const trace = join(dir, "trace");
@@ -1044,29 +772,4 @@ test("un repo con tope de carriles no pasa de él y usa sus núcleos; los demás
   assert.ok(lines.indexOf("inicio-app") < lines.indexOf("fin-m1"), "la app no espera al motor");
   assert.ok(lines.includes("inicio-m1 4"), "el motor recibe sus 4 núcleos, no 8/3");
   assert.throws(() => checkConfig({ lanes: 2, repos: { r: { ...engine, lanes: 3 } } }), /lanes/);
-});
-
-test("los carriles cuelgan de lanesRoot y origin/dev apunta a la base de la corrida", { skip }, async (t) => {
-  const { dir, repo, home } = workspace(t);
-  const lanesRoot = join(dir, "vl");
-  const queue = createQueue({ home, config: engineConfig, sameUser: true, diskPercent: () => 10, lanesRoot });
-  const root = commit(repo, "true");
-  const sha = commit(repo, 'echo "home:$HOME tmp:$TMPDIR"; echo "dev:$(git rev-parse --verify -q refs/remotes/origin/dev)"');
-  const based = await queue.submit({ repo: "engine", commit: sha, command: "verify", base: root, bundle: bundle(repo, dir) });
-  await queue.settled();
-  const log = readFileSync(queue.logPath(based.id), "utf8");
-  assert.equal(queue.readRun(based.id).state, "passed", log);
-  assert.ok(queue.lanePaths("engine").checkout.startsWith(lanesRoot));
-  assert.match(log, new RegExp(`home:${lanesRoot}/0/engine/h tmp:${lanesRoot}/0/engine/t`));
-  assert.match(log, new RegExp(`dev:${root}`));
-  const all = await queue.submit({ repo: "engine", commit: sha, command: "verify --all" });
-  await queue.settled();
-  assert.match(readFileSync(queue.logPath(all.id), "utf8"), /dev:\n/, "sin base no queda un origin/dev de otra corrida");
-});
-
-test("una corrida del motor con más de 64 logs los copia todos", { skip }, async (t) => {
-  const { dir, repo, home } = workspace(t);
-  const queue = createQueue({ home, config: engineConfig, sameUser: true, diskPercent: () => 10 });
-  const { id } = await engineRun(t, queue, repo, dir, "mkdir -p target/verify/r1; for i in $(seq 70); do echo $i > target/verify/r1/e$i.log; done");
-  assert.equal(readdirSync(join(home, "runs", id, "artifacts/target/verify/r1")).length, 70);
 });

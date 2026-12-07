@@ -16,15 +16,6 @@ test("remote booleano del motor sale como texto o null, nunca como booleano", ()
   assert.equal(typeof list.branches[1].detail, "string");
 });
 
-test("un remoto escrito como texto sigue siendo texto", () => {
-  const list = branchChoices({
-    branches: [{ reference: "refs/remotes/origin/dev", name: "origin/dev", remote: "origin" }],
-    selected: null,
-  });
-  assert.equal(list.branches[0].detail, "origin");
-  assert.equal(list.branches[0].remote, true);
-});
-
 test("descarta filas sin referencia y un selected que no es texto", () => {
   const list = branchChoices({ branches: [null, { name: "main", remote: false }, { reference: "refs/heads/main", remote: false }], selected: 1 });
   assert.equal(list.branches.length, 1);

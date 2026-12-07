@@ -1,5 +1,5 @@
 import { createSignal, untrack } from "solid-js";
-import { type ApplyKind, type ApplyShape, classifyApply } from "../model/apply-kind.ts";
+import { type ApplyKind, type ApplyOptions, type ApplyShape, classifyApply } from "../model/apply-kind.ts";
 
 /** Engine workspace IDs, never the tenancy accounts returned by HTTP /v1/workspaces. */
 type StartupContext = {
@@ -56,7 +56,7 @@ export function createWorkspaceStore() {
     return true;
   }
   /** What applying `next` means against the last applied startup (`model/apply-kind.ts`). */
-  const classify = (next: StartupContext): ApplyKind => classifyApply(disposed ? null : applied, shapeOf(next));
+  const classify = (next: StartupContext, options?: ApplyOptions): ApplyKind => classifyApply(disposed ? null : applied, shapeOf(next), options);
   function beginMaterial(): MaterialToken {
     if (disposed) return { generation, material };
     material++;

@@ -23,5 +23,4 @@ Maayatʼaan (`yua`) viaja embebido en `src/locales/yua/` junto con `es` y `en`,
 listo por defecto en Desk y Web sin instalación aparte.
 
 Los plugins binarios (descarga, hash, instalación y activación) los gestiona el
-motor de Terminus; la ventana solo los muestra en Configuración → Conexiones
-(`packages/features/settings/src/components/ConnectionsOperation.tsx`).
+motor de Terminus; la ventana ya no monta el panel anterior de Conexiones.

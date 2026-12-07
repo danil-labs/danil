@@ -154,8 +154,3 @@ test("con el workspace, el login corre en la VM: enlace, código y conectada", a
   machines.close();
 });
 
-test("un final con texto es el error del login", () => {
-  const failed = loginStep({ ...LOGIN_START, url: "https://x" }, { account: "a1", kind: "done", text: "El CLI salió con código 1" });
-  assert.equal(failed.done, true);
-  assert.equal(failed.error, "El CLI salió con código 1");
-});

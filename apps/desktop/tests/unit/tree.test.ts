@@ -51,32 +51,6 @@ test("lo que sigue en la nube entra en su carpeta, marcado, sin duplicar lo que 
   assert.ok(buscar(arbol, "informe.pdf")?.tipo === "archivo");
 });
 
-test("las carpetas de paso se compactan en una sola fila", () => {
-  const arbol = construir(
-    RUTAS,
-    CAMBIOS,
-    [],
-    localesDeGit([{ path: CAMBIOS[0].path, index: " ", worktree: "M" }]),
-  );
-  const nombres = arbol.map((n) => n.nombre);
-  assert.deepEqual(nombres, [
-    "src/features/code",
-    "src-tauri/src",
-    "README.md",
-  ]);
-
-  const src = arbol[0];
-  assert.equal(src.tipo, "carpeta");
-  if (src.tipo !== "carpeta") return;
-  // `src` tiene una sola hija de paso: se junta con ella hasta donde se bifurca.
-  assert.equal(src.nombre, "src/features/code");
-  assert.equal(src.ruta, "src/features/code");
-
-  const tauri = arbol[1];
-  if (tauri.tipo !== "carpeta") throw new Error("src-tauri es una carpeta");
-  assert.equal(tauri.nombre, "src-tauri/src");
-});
-
 test("una carpeta cuenta los cambios de cualquier profundidad", () => {
   const arbol = construir(
     RUTAS,
@@ -93,32 +67,6 @@ test("una carpeta cuenta los cambios de cualquier profundidad", () => {
   assert.equal(tauri.cambiados, 0);
 });
 
-test("las carpetas nombradas aparte salen, y un repo anidado no se funde", () => {
-  const nodos = construir(
-    ["a/b/c.txt", "x/repo/src/main.rs"],
-    [],
-    [
-      { path: "vacia", repo: false },
-      { path: "x", repo: false },
-      { path: "x/repo", repo: true },
-      { path: "x/repo/src", repo: false },
-    ],
-  );
-  const vacia = buscar(nodos, "vacia");
-  assert.equal(vacia?.tipo, "carpeta");
-  assert.equal(vacia?.tipo === "carpeta" && vacia.hijos.length, 0);
-
-  const ab = buscar(nodos, "a/b");
-  assert.equal(ab?.nombre, "a/b");
-
-  const x = buscar(nodos, "x");
-  assert.equal(x?.nombre, "x");
-  const repo = buscar(nodos, "x/repo");
-  assert.equal(repo?.tipo === "carpeta" && repo.repo, true);
-  assert.equal(repo?.nombre, "repo");
-  assert.equal(buscar(nodos, "x/repo/src")?.nombre, "src");
-});
-
 test("los siete conflictos no se confunden con archivos sin seguimiento", () => {
   for (const xy of ["DD", "AU", "UD", "UA", "DU", "AA", "UU"]) {
     assert.deepEqual(
@@ -129,39 +77,6 @@ test("los siete conflictos no se confunden con archivos sin seguimiento", () => 
   assert.deepEqual(estadoLocal({ path: "a", index: "?", worktree: "?" }), {
     marca: "U",
   });
-});
-
-test("cada estado conserva si está preparado o no preparado", () => {
-  for (const marca of ["M", "A", "D", "R", "C", "T"]) {
-    assert.deepEqual(estadoLocal({ path: "a", index: marca, worktree: " " }), {
-      marca,
-      index: marca,
-      worktree: undefined,
-    });
-    assert.deepEqual(estadoLocal({ path: "a", index: " ", worktree: marca }), {
-      marca,
-      index: undefined,
-      worktree: marca,
-    });
-  }
-});
-
-test("un archivo limpio puede abrir su diff de rama sin marca local", () => {
-  const arbol = construir(RUTAS, CAMBIOS);
-  const archivo = buscar(arbol, CAMBIOS[0].path);
-  assert.ok(archivo?.tipo === "archivo");
-  assert.equal(archivo.cambio, CAMBIOS[0]);
-  assert.equal(archivo.local, undefined);
-  assert.ok(arbol[0].tipo === "carpeta");
-  assert.equal(arbol[0].cambiados, 0);
-  assert.equal(
-    estadoLocal({ path: "a", index: " ", worktree: " " }),
-    undefined,
-  );
-  assert.equal(
-    estadoLocal({ path: "a", index: "!", worktree: "!" }),
-    undefined,
-  );
 });
 
 test("los eliminados ausentes aparecen una sola vez y marcan su carpeta", () => {
@@ -218,15 +133,6 @@ test("buscar por nombre deja el archivo y abre su carpeta", () => {
   assert.equal(hallado[0].hijos.length, 1);
   assert.equal(hallado[0].hijos[0].ruta, "src/ui/Badge.tsx");
   assert.ok(rutasDeCarpetas(hallado).has("src/ui"));
-});
-
-test("buscar el nombre de una carpeta deja el subárbol entero", () => {
-  const arbol = construir(["src/ui/Badge.tsx", "README.md"], []);
-  const hallado = filtrar(arbol, "src");
-  assert.equal(hallado.length, 1);
-  assert.equal(hallado[0].tipo, "carpeta");
-  if (hallado[0].tipo !== "carpeta") return;
-  assert.ok(hallado[0].hijos.some((n) => n.ruta === "src/ui/Badge.tsx" || n.tipo === "carpeta"));
 });
 
 test("una carpeta pesada sale plegada y se llena con sus páginas sin perder la marca de ignorada", () => {

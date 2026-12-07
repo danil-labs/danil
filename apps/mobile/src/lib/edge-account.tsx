@@ -10,6 +10,7 @@ import { edgeMachinesPlane } from "./controlPlane";
 import { edgeControlPlane, relayOriginsOf } from "./edge";
 import { contextFor } from "./edge-sessions";
 import { type EdgeSession, type EdgeSessionState, edgeSession } from "./edgeSession";
+import { clearMobileGithubCache } from "./githubCache";
 
 /** Marca de «salió a propósito»: la entrada no vuelve a abrir WorkOS sola (`signin.tsx`). */
 export const SIGNED_OUT = "terminus.web.signed-out";
@@ -59,6 +60,7 @@ export function EdgeAccountProvider({ children, context: Provided, deployment }:
   const retry = useCallback(() => void session?.load(), [session]);
   const signOut = useCallback(async () => {
     if (!session || !(await session.signOut())) throw new Error("sign_out_unconfirmed");
+    clearMobileGithubCache();
     window.sessionStorage.setItem(SIGNED_OUT, "1");
   }, [session]);
 

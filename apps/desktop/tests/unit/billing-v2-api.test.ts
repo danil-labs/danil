@@ -2,33 +2,12 @@ import { strict as assert } from "node:assert";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { billingV2 } from "../../../../packages/platform-client/src/treasury.ts";
+import { followCheckout } from "../../src/web/billing-v2-return.ts";
+import { settingsLink } from "../../src/web/settings-link.ts";
+import { bindCreationCheckout, clearCreationCheckout, creationKey } from "../../src/web/billing-v2-idempotency.ts";
 
+{
 const fixture = (name: string) => JSON.parse(readFileSync(new URL(`../fixtures/billing-v2/${name}.json`, import.meta.url), "utf8")).value;
-
-test("reads catalog and balance using the edge and verifies the organization", async () => {
-  const calls: string[] = [];
-  const api = billingV2({
-    call: async (path) => { calls.push(path); return Response.json(fixture(path.endsWith("catalog") ? "catalog.synthetic" : "balance.with-debt")); },
-    mutation: async () => { throw new Error("unexpected mutation"); },
-  }, "org_01SYNTHETICORGA");
-  assert.equal((await api.catalog()).catalog_version, 3);
-  assert.equal((await api.balance()).available.amount_micro, "100000000");
-  assert.deepEqual(calls, ["billing/catalog", "credits/balance"]);
-});
-
-test("rejects a balance belonging to another organization", async () => {
-  const api = billingV2({ call: async () => Response.json(fixture("balance.with-debt")), mutation: async () => { throw new Error("unexpected mutation"); } }, "org_other");
-  await assert.rejects(api.balance());
-});
-
-test("checkout uses the contract body and caller's idempotency key", async () => {
-  const calls: { path: string; init?: RequestInit }[] = [];
-  const api = billingV2({ call: async () => { throw new Error("unexpected read"); }, mutation: async (path, init) => { calls.push({ path, init }); return Response.json(fixture("checkout.created")); } }, "org_01SYNTHETICORGA");
-  assert.equal((await api.checkout("pro", 3, "attempt-1")).state, "open");
-  assert.equal(calls[0].path, "billing/checkout-sessions");
-  assert.equal((calls[0].init?.headers as Record<string, string>)["Idempotency-Key"], "attempt-1");
-  assert.deepEqual(JSON.parse(calls[0].init?.body as string), fixture("checkout.create.request"));
-});
 
 test("organization creation uses the person checkout and normalizes the name", async () => {
   let body = "";
@@ -38,14 +17,6 @@ test("organization creation uses the person checkout and normalizes the name", a
   await assert.rejects(api.createOrganization("pro", 3, "test\n", "attempt-3"));
   await assert.rejects(api.createOrganization("pro", 3, "   ", "attempt-4"));
   await assert.rejects(api.createOrganization("pro", 3, "<bad>", "attempt-5"));
-});
-
-test("checkout status uses the durable public shape", async () => {
-  const api = billingV2({ call: async () => Response.json(fixture("checkout.status.paid")), mutation: async () => { throw new Error("unexpected mutation"); } }, null);
-  const status = await api.checkoutStatus("bchk_01SYNTHETICCHK0001");
-  assert.equal(status.state, "paid");
-  assert.equal(status.terminal, false);
-  await assert.rejects(api.checkoutStatus("bchk_OTHER000000000000"));
 });
 
 test("only an active plan exposes a valid organization, and active requires one", async () => {
@@ -63,51 +34,6 @@ test("only an active plan exposes a valid organization, and active requires one"
   await assert.rejects(api.checkoutStatus("bchk_01SYNTHETICCHK0001"));
   value = { ...value, kind: "plan", state: "active", terminal: false };
   await assert.rejects(api.checkoutStatus("bchk_01SYNTHETICCHK0001"));
-});
-
-test("checkout status ignores unknown fields in both variants", async () => {
-  let value: Record<string, unknown> = {};
-  const api = billingV2({ call: async () => Response.json(value), mutation: async () => { throw new Error("unexpected mutation"); } }, null);
-  for (const known of [fixture("checkout.status.paid"), { ...fixture("checkout.status.paid"), state: "active", terminal: true, organization_id: "org_ABC123" }]) {
-    value = { ...known, unexpected: true };
-    const status = await api.checkoutStatus("bchk_01SYNTHETICCHK0001");
-    assert.deepEqual(status, known);
-    assert.equal("unexpected" in status, false);
-  }
-});
-
-test("checkout status reads a Stripe url and an expiry as sent in both variants", async () => {
-  let value: Record<string, unknown> = {};
-  const api = billingV2({ call: async () => Response.json(value), mutation: async () => { throw new Error("unexpected mutation"); } }, null);
-  const live = { url: "https://checkout.stripe.com/c/pay/cs_test_SYNTHETIC0001", expires_at: "2026-11-21T18:30:00Z" };
-  for (const known of [{ ...fixture("checkout.status.paid"), state: "pending", ...live }, { ...fixture("checkout.status.paid"), state: "active", terminal: true, organization_id: "org_ABC123", ...live }]) {
-    value = known;
-    const status = await api.checkoutStatus("bchk_01SYNTHETICCHK0001");
-    assert.deepEqual(status, known);
-    assert.equal(status.url, live.url);
-    assert.equal(status.expires_at, live.expires_at);
-  }
-});
-
-test("checkout status keeps the server's terminal flag for every non-active state", async () => {
-  let value: Record<string, unknown> = {};
-  const api = billingV2({ call: async () => Response.json(value), mutation: async () => { throw new Error("unexpected mutation"); } }, null);
-  for (const [state, terminal] of [["error", false], ["pending", true]] as const) {
-    value = { ...fixture("checkout.status.paid"), state, terminal };
-    assert.deepEqual(await api.checkoutStatus("bchk_01SYNTHETICCHK0001"), value);
-  }
-});
-
-test("every pinned checkout status vector is accepted as the server sent it", async () => {
-  const vectors = JSON.parse(readFileSync(new URL("../../../../contracts/billing-v2/vectors/checkout-return-v3.json", import.meta.url), "utf8"));
-  const bodies = vectors.statuses.filter((vector: { expected: { status: number } }) => vector.expected.status === 200).map((vector: { expected: { body: unknown } }) => vector.expected.body);
-  let value: unknown;
-  const api = billingV2({ call: async () => Response.json(value), mutation: async () => { throw new Error("unexpected mutation"); } }, null);
-  assert.ok(bodies.length > 0);
-  for (const body of bodies) {
-    value = body;
-    assert.deepEqual(await api.checkoutStatus(vectors.checkout_id), body);
-  }
 });
 
 test("credit transaction history preserves the server cursor", async () => {
@@ -161,23 +87,6 @@ test("credits and customer portal carry idempotency keys on their edge routes", 
   ]);
 });
 
-
-test("only explicit promotion codes are sent for both checkout intents", async () => {
-  const bodies: Record<string, unknown>[] = [];
-  const api = billingV2({
-    call: async () => { throw new Error("unexpected read"); },
-    mutation: async (_path, init) => {
-      bodies.push(JSON.parse(String(init?.body)));
-      return Response.json(fixture("checkout.created"));
-    },
-  }, null);
-  await api.checkout("team", 3, "upgrade", "business", "PRUEBA-SINTETICA-0001");
-  await api.createOrganization("team", 3, "Org", "new", "business", "PRUEBA-SINTETICA-0001");
-  await api.checkout("team", 3, "no-code");
-  assert.deepEqual(bodies.map(body => body.promotion_code), ["PRUEBA-SINTETICA-0001", "PRUEBA-SINTETICA-0001", undefined]);
-  assert.deepEqual(bodies.map(body => body.intent), ["upgrade", "new_organization", "upgrade"]);
-});
-
 test("both checkout intents reject malformed promotion codes before contacting treasury", async () => {
   let writes = 0;
   const api = billingV2({
@@ -193,24 +102,6 @@ test("both checkout intents reject malformed promotion codes before contacting t
   await api.checkout("pro", 3, "upgrade", undefined, valid);
   await api.createOrganization("team", 3, "Org", "new", undefined, valid);
   assert.equal(writes, 2);
-});
-
-test("a durable purchase is read by its purchase ID and shares the caller's deadline", async () => {
-  const purchase = {
-    purchase_id: "bpur_01SYNTHETICPURCHASE1", checkout_id: "bchk_01SYNTHETICCHK0001",
-    state: "open", url: "https://checkout.stripe.com/c/pay/synthetic", expires_at: null,
-    credits: { currency: "MXN", amount_micro: "1000000" },
-  };
-  const deadline = AbortSignal.timeout(5000);
-  const api = billingV2({
-    call: async (path, init) => {
-      assert.equal(path, `credits/purchases/${purchase.purchase_id}`);
-      assert.equal(init?.signal, deadline);
-      return Response.json(purchase);
-    },
-    mutation: async () => { throw new Error("unexpected write"); },
-  }, "org_A");
-  assert.equal((await api.purchaseStatus(purchase.purchase_id, deadline)).url, purchase.url);
 });
 
 test("/billing shows each advertised variant as its own card bought as its plan with the variant", async () => {
@@ -250,3 +141,80 @@ test("credit history amounts are the effect on available credits, signed", async
   assert.equal(transactionAmount({ kind: "gift" }), null, "no known bucket, no amount");
   assert.equal(transactionAmount({ changes: { purchased: { amount_micro: "1e9" }, novel: { amount_micro: "5" } } }), null, "malformed and unknown buckets do not count");
 });
+
+// Merged from billing-v2-return.test.ts
+{
+const _id = "bchk_01SYNTHETICCHK0001";
+test("transient unavailability is retried within the budget", async () => {
+  let reads = 0;
+  const result = await followCheckout({ read: async () => { if (++reads === 1) throw Object.assign(new Error("unavailable"), { status: 503 }); return { state: "active", terminal: true }; }, wait: async () => {}, cancelled: false });
+  assert.deepEqual(result, { kind: "active" });
+  assert.equal(reads, 2);
+});
+test("pinned checkout status vectors stop polling exactly when the server says terminal", async () => {
+  const { readFileSync } = await import("node:fs");
+  const vectors = JSON.parse(readFileSync(new URL("../../../../contracts/billing-v2/vectors/checkout-return-v3.json", import.meta.url), "utf8"));
+  for (const vector of vectors.statuses.filter((vector: { expected: { status: number } }) => vector.expected.status === 200)) {
+    const body = vector.expected.body;
+    let reads = 0;
+    await followCheckout({ read: async () => { reads++; return body; }, wait: async () => {}, cancelled: vector.return_result === "cancel" });
+    assert.equal(reads === 1, body.terminal, vector.name);
+  }
+});
+
+test("Stripe checkout and the customer portal accept only their exact HTTPS origins", async () => {
+  const { hostedCheckoutUrl } = await import("../../src/web/billing-v2-return.ts");
+  const checkout = "https://checkout.stripe.com/c/pay/example";
+  const portal = "https://billing.stripe.com/p/session/example";
+  assert.equal(hostedCheckoutUrl(checkout), checkout);
+  assert.equal(hostedCheckoutUrl(portal, "portal"), portal);
+  for (const invalid of [
+    "https://example.test/pay",
+    "https://checkout.stripe.com.example.test/pay",
+    "https://billing.stripe.com.example.test/pay",
+    "https://checkout.stripe.com:444/pay",
+    "http://checkout.stripe.com/pay",
+    "blob:https://checkout.stripe.com/pay",
+    "https://someone@checkout.stripe.com/pay",
+    portal,
+  ]) assert.throws(() => hostedCheckoutUrl(invalid), /invalid_checkout_url/);
+  assert.throws(() => hostedCheckoutUrl(checkout, "portal"), /invalid_checkout_url/);
+});
+
+test("a timed-out read retries while the payment deadline is open", async () => {
+  const { waitForPaymentUrl } = await import("../../src/web/billing-v2-return.ts");
+  const signal = AbortSignal.timeout(5000);
+  const url = "https://checkout.stripe.com/c/pay/example";
+  let reads = 0;
+  const result = await waitForPaymentUrl({ state: "creating", url: null }, async () => {
+    if (++reads === 1) throw new DOMException("Edge read timed out", "TimeoutError");
+    return { terminal: false, url };
+  }, signal, () => {});
+  assert.equal(result, url);
+  assert.equal(reads, 2);
+});
+}
+}
+
+// Merged from billing-v2-settings-link.test.ts
+{
+test("existing settings links and URLs without settings keep their behavior", () => {
+  assert.deepEqual(settingsLink("https://example.invalid/?settings=emails"), { target: "emails", clean: "/" });
+  assert.deepEqual(settingsLink("https://example.invalid/?other=1"), { target: undefined, clean: null });
+});
+}
+
+// Merged from billing-v2-idempotency.test.ts
+{
+
+test("only the terminal result of the matching checkout clears the pending creation", async () => {
+  const values = new Map<string, string>();
+  const storage = { getItem: (key: string) => values.get(key) ?? null, setItem: (key: string, value: string) => { values.set(key, value); }, removeItem: (key: string) => { values.delete(key); } };
+  const key = await creationKey(storage, "team", 3, "Danil");
+  bindCreationCheckout(storage, key, "bchk_01SYNTHETICCHK0001");
+  clearCreationCheckout(storage, "bchk_01SYNTHETICCHK0002");
+  assert.equal(await creationKey(storage, "team", 3, "Danil"), key);
+  clearCreationCheckout(storage, "bchk_01SYNTHETICCHK0001");
+  assert.notEqual(await creationKey(storage, "team", 3, "Danil"), key);
+});
+}

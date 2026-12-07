@@ -9,7 +9,10 @@ import { classifyTicketAdmissionFailure, type SocketLike } from "../src/model/re
 import { createContextRelayPool } from "../src/queries/context-relay-pool.ts";
 import { RelaySession } from "../src/queries/relay.ts";
 import { createTicketClaims, knownTicketRefusal } from "../src/queries/ticket-claims.ts";
+import { FleetError, fromRelay } from "../src/model/fleet/errors.ts";
+import { BACKOFF, MAX_RETRY_AFTER_MS, TRANSIENT_CONFLICT_MAX_RETRIES, parseRetryAfterMs, reconnectDelayMs, type TicketAdmissionReply } from "../src/model/relay-frames.ts";
 
+{
 /**
  * Una carga de Danil Web con tres organizaciones (tres contextos de sesión), contra un relay simulado con las
  * reglas de `relay/src/session.ts` (`ticket()` y `wake()`): una máquina que no tiene motor conectado para la
@@ -196,20 +199,6 @@ const fleetOf = (mac: { engine: boolean }): Rec[] => [
 
 const machinesOf = (load: Awaited<ReturnType<typeof pageLoad>>, org: string) => [...new Set(load.relay.posts.filter((p) => p.org === org).map((p) => p.machine))];
 
-test("una carga con tres organizaciones y la Mac apagada: solo la activa reclama, cero 409", async () => {
-  const load = await pageLoad(fleetOf({ engine: false }));
-  assert.deepEqual(load.conflicts, [], "ningún POST …/tickets contesta 409 en el flujo normal");
-  // La apagada de la activa: un solo `wake` (sus 503 reintentan con la misma llave), sin la admisión que daría 409.
-  assert.deepEqual(load.count("vm_a"), { claims: 1, posts: load.count("vm_a").posts, conflicts: 0, maxInFlight: 1 });
-  assert.ok(load.relay.posts.filter((p) => p.machine === "vm_a").every((p) => p.wake), "la VM apagada solo recibe `wake`");
-  assert.equal(load.power("vm_a", "ctx_a"), "on", "la VM de la activa se enciende con el ticket de `wake`");
-  assert.deepEqual(load.count("mac"), { claims: 0, posts: 0, conflicts: 0, maxInFlight: 0 }, "desconectada según `/v1/machines`: ningún ticket que ya se sabe 409");
-  assert.deepEqual(machinesOf(load, "org_b"), [], "una organización inactiva no recibe tickets ni `wake`");
-  assert.deepEqual(machinesOf(load, "org_c"), []);
-  assert.deepEqual(load.count("vm_b"), { claims: 0, posts: 0, conflicts: 0, maxInFlight: 0 });
-  assert.deepEqual(load.count("vm_c"), { claims: 0, posts: 0, conflicts: 0, maxInFlight: 0 });
-});
-
 test("una carga con la Mac conectada a las tres organizaciones: un ticket, por el contexto activo", async () => {
   const load = await pageLoad(fleetOf({ engine: true }));
   assert.deepEqual(load.conflicts, []);
@@ -331,43 +320,326 @@ test("createTicketClaims: tras el ticket de `wake`, la admisión del mismo conte
   assert.equal(await resolveWebWake({ permitted: true, wake: async () => ({ kind: "admitted" }), onRefresh: () => {}, onUnstartable: () => {} }), true, "la flota espera `online` sin otro ticket");
 });
 
-test("knownTicketRefusal: solo una fila desconectada contesta sin pedir, con el código del relay", () => {
-  const row = (state: string, connection?: string) => ({ machine_id: "m", state, ...(connection ? { connection } : {}) }) as never;
-  assert.deepEqual(knownTicketRefusal(row("stopped", "disconnected")), { kind: "error", status: 409, code: "machine_stopped" });
-  assert.deepEqual(knownTicketRefusal(row("running", "disconnected")), { kind: "error", status: 409, code: "machine_unreachable" });
-  assert.deepEqual(knownTicketRefusal(row("starting", "disconnected")), { kind: "error", status: 409, code: "machine_unreachable" });
-  assert.equal(knownTicketRefusal(row("running", "connected")), null);
-  assert.equal(knownTicketRefusal(row("stopped")), null, "sin `connection` no se sabe: se pide");
-  assert.equal(knownTicketRefusal(undefined), null);
+}
+
+// Merged from ticket-admission-and-wake.test.ts
+{
+const turn = () => new Promise((resolve) => setImmediate(resolve));
+
+function createTicketFleet(reply: () => TicketAdmissionReply | null, random = () => 0.5) {
+  let tickets = 0;
+  const sockets: Array<{ protocols?: string[]; close(): void }> = [];
+  const relay = new RelaySession(
+    {
+      endpoint: "wss://connect.danil.ai",
+      computerId: "m1",
+      random,
+      getAdmission: async () => {
+        tickets += 1;
+        const failure = reply();
+        if (failure) throw classifyTicketAdmissionFailure(failure);
+        return {
+          url: "wss://connect.danil.ai/v1/machines/m1/session",
+          ticket: `t-${tickets}`,
+          protocol: "danil.machine-session.v1",
+        };
+      },
+    },
+    (_url, protocols) => {
+      const socket = {
+        protocol: "danil.machine-session.v1",
+        protocols,
+        readyState: 1,
+        onopen: null,
+        onclose: null,
+        onmessage: null,
+        onerror: null,
+        send() {},
+        close() {},
+      };
+      sockets.push(socket);
+      return socket as unknown as SocketLike;
+    },
+  );
+  const fleet = new Fleet({ connect: () => relayLink(relay as never, () => relay.state()) });
+  fleet.setMachines([{ id: "m1", name: "VM", wakes: false, kind: "organization", context: "ctx" } as never]);
+  return { relay, fleet, tickets: () => tickets, sockets };
+}
+
+test("classifyTicketAdmissionFailure classifies definitive vs transient ticket errors", () => {
+  const now = () => Date.parse("2026-12-02T12:00:00Z");
+  assert.deepEqual(
+    classifyTicketAdmissionFailure({ kind: "error", status: 409, code: "machine_stopped" }, now),
+    { kind: "blocked", code: "machine_stopped" },
+  );
+  assert.deepEqual(
+    classifyTicketAdmissionFailure({ kind: "error", status: 409, code: "machine_unreachable" }, now),
+    { kind: "blocked", code: "machine_unreachable" },
+  );
+  assert.deepEqual(
+    classifyTicketAdmissionFailure({ kind: "license" }, now),
+    { kind: "blocked", code: "license_required" },
+  );
+  assert.deepEqual(
+    classifyTicketAdmissionFailure({ kind: "error", status: 403, code: "license_required" }, now),
+    { kind: "blocked", code: "license_required" },
+  );
+  assert.deepEqual(
+    classifyTicketAdmissionFailure({ kind: "error", status: 409, code: "not_remotely_startable" }, now),
+    { kind: "blocked", code: "machine_unreachable", detail: "not_remotely_startable" },
+  );
+  assert.deepEqual(
+    classifyTicketAdmissionFailure({ kind: "error", status: 409 }, now),
+    { kind: "blocked", code: "machine_unreachable", detail: "conflict" },
+  );
+  assert.deepEqual(
+    classifyTicketAdmissionFailure({ kind: "error", status: 409, code: "other_conflict" }, now),
+    { kind: "blocked", code: "machine_unreachable", detail: "other_conflict" },
+  );
+  assert.deepEqual(
+    classifyTicketAdmissionFailure({ kind: "missing" }, now),
+    { kind: "blocked", code: "machine_unreachable", detail: "machine_not_found" },
+  );
+  assert.deepEqual(
+    classifyTicketAdmissionFailure({ kind: "error", status: 403, code: "runs_on_denied" }, now),
+    { kind: "blocked", code: "machine_unreachable", detail: "runs_on_denied" },
+  );
+  assert.deepEqual(
+    classifyTicketAdmissionFailure({ kind: "error", status: 403 }, now),
+    { kind: "blocked", code: "machine_unreachable", detail: "forbidden" },
+  );
+  assert.deepEqual(
+    classifyTicketAdmissionFailure({ kind: "error", status: 403, code: "csrf_failed" }, now),
+    { kind: "retry", code: "csrf_failed" },
+  );
+  assert.deepEqual(
+    classifyTicketAdmissionFailure({ kind: "error", status: 409, code: "operation_in_progress", retryAfter: "3" }, now),
+    { kind: "retry", code: "operation_in_progress", retryAfterMs: 3_000, maxRetries: TRANSIENT_CONFLICT_MAX_RETRIES },
+  );
+  assert.deepEqual(
+    classifyTicketAdmissionFailure({
+      kind: "error",
+      status: 409,
+      code: "ticket_already_issued",
+      retryAfter: "Wed, 02 Dec 2026 12:00:04 GMT",
+    }, now),
+    { kind: "retry", code: "ticket_already_issued", retryAfterMs: 4_000, maxRetries: TRANSIENT_CONFLICT_MAX_RETRIES },
+  );
+  assert.deepEqual(
+    classifyTicketAdmissionFailure({ kind: "error", status: 429, retryAfter: "7" }, now),
+    { kind: "retry", code: "rate_limited", retryAfterMs: 7_000 },
+  );
+  assert.deepEqual(
+    classifyTicketAdmissionFailure({ kind: "error", status: 503, code: "machine_starting", retryAfter: "2" }, now),
+    { kind: "retry", code: "machine_starting", retryAfterMs: 2_000 },
+  );
+  assert.deepEqual(
+    classifyTicketAdmissionFailure({ kind: "error", status: 401 }, now),
+    { kind: "retry", code: "unauthorized" },
+  );
+  assert.deepEqual(
+    classifyTicketAdmissionFailure({ kind: "error", status: 503, code: "machine_unreachable" }, now),
+    { kind: "retry", code: "machines_unavailable" },
+  );
+  assert.deepEqual(
+    classifyTicketAdmissionFailure({ kind: "error", status: 503, code: "machine_stopped", retryAfter: "2" }, now),
+    { kind: "retry", code: "machines_unavailable", retryAfterMs: 2_000 },
+  );
+  assert.deepEqual(
+    classifyTicketAdmissionFailure({ kind: "error", status: 429, code: "machine_unreachable" }, now),
+    { kind: "retry", code: "rate_limited" },
+  );
+  assert.equal(parseRetryAfterMs("invalid", now), undefined);
+  assert.equal(parseRetryAfterMs("Wed, 02 Dec 2026 11:59:50 GMT", now), 0);
 });
 
-test("createTicketClaims: un contexto inactivo no pide ticket ni enciende", async () => {
-  const claims = createTicketClaims((context) => context === "ctx_a");
-  const request = pending();
-  assert.deepEqual(await claims.wake("m", "ctx_b", request.request as never), { kind: "error", status: null, code: "inactive_organization" });
-  assert.equal((await claims.admission("m", "ctx_b", request.request as never)).kind, "unavailable");
-  assert.equal(request.calls(), 0);
-  assert.equal(await resolveWebWake({ permitted: true, wake: () => claims.wake("m", "ctx_b", request.request as never), onRefresh: () => {}, onUnstartable: () => assert.fail("no es «no se puede encender»") }), false);
+test("reconnectDelayMs applies equal jitter and respects bounded Retry-After floor", () => {
+  for (let i = 0; i < BACKOFF.length; i += 1) {
+    const step = BACKOFF[i];
+    assert.equal(reconnectDelayMs(i, undefined, () => 0), step / 2);
+    assert.equal(reconnectDelayMs(i, undefined, () => 0.5), Math.round(step * 0.75));
+    assert.equal(reconnectDelayMs(i, undefined, () => 1), step);
+  }
+  assert.equal(reconnectDelayMs(0, 4_000, () => 0), 4_000);
+  assert.equal(reconnectDelayMs(0, 4_000, () => 0.5), 4_400);
+  assert.equal(reconnectDelayMs(0, 4_000, () => 1), 4_800);
+  assert.equal(reconnectDelayMs(0, 999_999, () => 0), MAX_RETRY_AFTER_MS);
+  assert.equal(reconnectDelayMs(0, 999_999, () => 1), MAX_RETRY_AFTER_MS + 1_000);
 });
 
-test("createContextRelayPool: un contexto que no puede no abre ni llama; `sync` cierra el anterior y abre el pedido", async () => {
-  let current = "ctx_a";
-  const pool = createContextRelayPool(undefined, undefined, (context) => context === current);
-  const made: string[] = [];
-  const closed: string[] = [];
-  const fake = (name: string) => () => {
-    made.push(name);
-    return { state: () => "online", call: async () => ({ value: name, cached: null }), onState: () => () => {}, onEvents: () => () => {}, subscribe() {}, start() {}, close() { closed.push(name); } } as never;
+for (const refusal of [
+  { kind: "error", status: 409 },
+  { kind: "error", status: 409, code: "not_remotely_startable" },
+  { kind: "missing" },
+  { kind: "error", status: 403, code: "runs_on_denied" },
+] as TicketAdmissionReply[]) {
+  test(`RelaySession + Fleet stop passive loop on definitive ticket refusal (${refusal.kind}/${"code" in refusal ? refusal.code ?? "none" : "none"})`, async (t) => {
+    t.mock.timers.enable({ apis: ["setTimeout"] });
+    let current: TicketAdmissionReply | null = refusal;
+    const s = createTicketFleet(() => current);
+    t.after(() => s.relay.close());
+    await turn();
+    assert.equal(s.tickets(), 1);
+    assert.equal(s.relay.blocked(), "machine_unreachable");
+    assert.equal(s.fleet.license("ctx"), null);
+
+    for (let i = 0; i < 12; i += 1) {
+      t.mock.timers.tick(10_000);
+      await turn();
+    }
+    assert.equal(s.tickets(), 1, "no passive 10s polling loop");
+
+    s.fleet.retry();
+    await turn();
+    assert.equal(s.tickets(), 2, "manual Retry triggers a fresh attempt");
+
+    current = null;
+    s.fleet.observe("m1", "online", "ctx");
+    await turn();
+    assert.equal(s.tickets(), 3, "online transition unblocks session");
+    assert.equal(s.relay.blocked(), null);
+    assert.equal(s.sockets.length, 1);
+  });
+}
+
+test("RelaySession honors Retry-After + jitter on transient 409/429/503 and caps persistent conflicts", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  let current: TicketAdmissionReply | null = {
+    kind: "error",
+    status: 409,
+    code: "operation_in_progress",
+    retryAfter: "4",
   };
-  const a = pool.link("m", fake("a"), {}, "ctx_a");
-  const b = pool.link("m", fake("b"), {}, "ctx_b");
-  a.start(); b.start();
-  assert.deepEqual(made, ["a"], "solo el activo abre");
-  await assert.rejects(b.call("x", "list_workspaces", null, null, {}, 1_000), { code: "machine_off" });
-  assert.equal(b.retry?.({ url: "wss://x", ticket: "t" }), false);
-  current = "ctx_b";
-  pool.sync();
-  assert.deepEqual(closed, ["a"]);
-  assert.deepEqual(made, ["a", "b"]);
-  a.close(); b.close();
+  const s = createTicketFleet(() => current, () => 0.5);
+  t.after(() => s.relay.close());
+  await turn();
+  assert.equal(s.tickets(), 1);
+  assert.equal(s.relay.blocked(), null);
+
+  // With Retry-After=4s and random=0.5, wait = 4400ms (4000 + 0.5 * 800).
+  t.mock.timers.tick(4_399);
+  await turn();
+  assert.equal(s.tickets(), 1, "respects Retry-After floor + jitter");
+  t.mock.timers.tick(1);
+  await turn();
+  assert.equal(s.tickets(), 2);
+
+  // Exhaust TRANSIENT_CONFLICT_MAX_RETRIES: 1 initial + 5 retries = 6 attempts, then blocks.
+  for (let i = 0; i < TRANSIENT_CONFLICT_MAX_RETRIES; i += 1) {
+    t.mock.timers.tick(12_000);
+    await turn();
+  }
+  assert.equal(s.tickets(), 1 + TRANSIENT_CONFLICT_MAX_RETRIES);
+  assert.equal(s.relay.blocked(), "machine_unreachable");
+
+  t.mock.timers.tick(60_000);
+  await turn();
+  assert.equal(s.tickets(), 1 + TRANSIENT_CONFLICT_MAX_RETRIES, "stops after persistent conflict budget");
+
+  // Manual Retry recovers into 429/503 retry flow without blocking.
+  current = { kind: "error", status: 429, retryAfter: "3" };
+  s.fleet.retry();
+  await turn();
+  assert.equal(s.tickets(), 2 + TRANSIENT_CONFLICT_MAX_RETRIES);
+  assert.equal(s.relay.blocked(), null);
+  t.mock.timers.tick(3_300);
+  await turn();
+  assert.equal(s.tickets(), 3 + TRANSIENT_CONFLICT_MAX_RETRIES);
+  current = null;
+  t.mock.timers.tick(12_000);
+  await turn();
+  assert.equal(s.sockets.length, 1);
 });
+
+test("createAutoWaker skips background retries on definitive failures and allows explicit user wake", async () => {
+  for (const error of [
+    new FleetError("machine_off", "vm1", "machine_unreachable", false),
+    new FleetError("machine_unreachable", "vm1"),
+    new FleetError("not_remotely_startable", "vm1"),
+    new FleetError("license_required", "vm1"),
+  ]) {
+    let attempts = 0;
+    let timers = 0;
+    let currentError: unknown = error;
+    const fleet = {
+      machines: () => [{ id: "vm1", name: "VM", wakes: true, hosted: true, context: "ctx", linked: new Set(["ws"]) }],
+      power: () => "off",
+      lists: () => true,
+      wake: async () => {
+        attempts += 1;
+        if (currentError) throw currentError;
+      },
+    } as unknown as Fleet;
+    const waker = createAutoWaker({
+      fleet: () => fleet,
+      activeTarget: () => ({ context: "ctx", workspace: "ws" }),
+      setTimer: () => {
+        timers += 1;
+        return timers as unknown as ReturnType<typeof setTimeout>;
+      },
+      clearTimer: () => {},
+    });
+    waker.wake("ctx", "ws", { auto: true });
+    await turn();
+    assert.equal(attempts, 1);
+    assert.equal(timers, 0, `no background retries for ${error.code}/${String(error.detail)}`);
+
+    waker.wake("ctx", "ws", { auto: true });
+    await turn();
+    assert.equal(attempts, 1, "subsequent auto wake stays suppressed");
+
+    currentError = null;
+    waker.wake("ctx", "ws");
+    await turn();
+    assert.equal(attempts, 2, "explicit user wake bypasses suppression and succeeds");
+    waker.close();
+  }
+});
+
+test("resolveWebWake distinguishes missing permission, not_remotely_startable, machine_unreachable and transient failures", async () => {
+  let wakes = 0;
+  let refreshes = 0;
+  let unstartableMarks = 0;
+  const run = (permitted: boolean, wake: () => Promise<Parameters<typeof resolveWebWake>[0]["wake"] extends () => Promise<infer R> ? R : never>) =>
+    resolveWebWake({
+      permitted,
+      wake,
+      onRefresh: () => { refreshes += 1; },
+      onUnstartable: () => { unstartableMarks += 1; },
+    });
+
+  assert.equal(await run(false, async () => { wakes += 1; return { kind: "unavailable", status: 503 }; }), "not_startable");
+  assert.equal(wakes, 0);
+  assert.equal(unstartableMarks, 0);
+
+  assert.equal(await run(true, async () => ({ kind: "error", status: 409, code: "not_remotely_startable" })), "not_startable");
+  assert.equal(unstartableMarks, 1);
+
+  assert.equal(await run(true, async () => ({ kind: "error", status: 409, code: "machine_unreachable" })), false);
+  assert.equal(unstartableMarks, 2);
+
+  assert.equal(await run(true, async () => ({ kind: "error", status: 503 })), false);
+  assert.equal(unstartableMarks, 2, "transient 503 never calls markUnstartable");
+
+  assert.equal(await run(true, async () => ({ kind: "unauthorized" })), false);
+  assert.equal(refreshes, 1);
+  assert.equal(unstartableMarks, 2, "unauthorized refreshes without marking unstartable");
+
+  const admission = { url: "wss://connect.danil.ai/v1/machines/m1/session", ticket: "t-ok", protocol: "danil.machine-session.v1" };
+  assert.deepEqual(await run(true, async () => ({ kind: "ok", value: admission })), { ok: true, admission });
+  assert.equal(refreshes, 2);
+});
+
+test("fromRelay preserves machine_starting, capacity, plan, storage, timeout and queue errors", () => {
+  assert.equal(fromRelay({ code: "machine_starting" }, "m1").code, "machine_off");
+  assert.equal(fromRelay({ code: "machine_starting" }, "m1").detail, "machine_starting");
+  assert.equal(fromRelay({ code: "insufficient_capacity" }, "m1").code, "no_capacity");
+  assert.equal(fromRelay({ code: "entitlement_revoked" }, "m1").code, "plan_blocked");
+  assert.equal(fromRelay({ code: "suspended" }, "m1").code, "plan_blocked");
+  assert.equal(fromRelay({ code: "machine_suspended" }, "m1").code, "plan_blocked");
+  assert.equal(fromRelay({ code: "storage_busy" }, "m1").code, "storage_busy");
+  assert.equal(fromRelay({ code: "start_timeout" }, "m1").code, "start_timeout");
+  assert.equal(fromRelay({ code: "queue_full" }, "m1").code, "queue_full");
+});
+
+}

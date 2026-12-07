@@ -1,13 +1,13 @@
 import type { WorkspaceAddLink } from "./workspace-add-link.ts";
-import { z } from "zod";
+import * as s from "../../platform-client/src/schema.ts";
 import { isPaidPlanKey } from "../../host/src/platform.ts";
 import { planOnboarding } from "../../platform-client/src/plan-onboarding.ts";
 import type { EdgeTransport } from "../../platform-client/src/edge.ts";
 import { workspaceId } from "./platform-workspaces.ts";
 
-const id = z.string().min(1);
-const workspace = z.object({ account_id: workspaceId, engine_workspace_id: id.nullish(), name: id });
-const catalogState = z.enum(["listed", "empty", "unavailable"]);
+const id = s.string({ minLength: 1 });
+const workspace = s.object({ account_id: workspaceId, engine_workspace_id: s.nullish(id), name: id });
+const catalogState = s.enumOf(["listed", "empty", "unavailable"]);
 /**
  * Una organización tal como la devuelve el catálogo de identity (plan modelo Slack § 20).
  * `context_id: null` + `admission_required: true` es una membresía activa que todavía no tiene
@@ -15,23 +15,23 @@ const catalogState = z.enum(["listed", "empty", "unavailable"]);
  * lista disponible (`listed`), un vacío confirmado (`empty`) y una comprobación fallida
  * (`unavailable`); en los dos últimos casos `workspaces` es null y no se inventa una lista.
  */
-const context = z.object({
-  context_id: id.nullish(),
+const context = s.object({
+  context_id: s.nullish(id),
   org: id,
-  org_name: z.string().nullish(),
-  workspaces: workspace.array().nullable(),
-  admission_required: z.boolean().optional(),
-  catalog_state: catalogState.optional(),
+  org_name: s.nullish(s.string()),
+  workspaces: s.nullable(s.array(workspace)),
+  admission_required: s.optional(s.boolean()),
+  catalog_state: s.optional(catalogState),
   // Aditivos (regla 10): si identity los agrega al catálogo se usan; si no, salen de `identity/sessions`.
-  plan: z.string().nullish().catch(undefined),
-  role: z.string().nullish().catch(undefined),
-  personal: z.boolean().optional().catch(undefined),
-  status: z.string().nullish().catch(undefined),
+  plan: s.catchFallback(s.nullish(s.string()), undefined),
+  role: s.catchFallback(s.nullish(s.string()), undefined),
+  personal: s.catchFallback(s.optional(s.boolean()), undefined),
+  status: s.catchFallback(s.nullish(s.string()), undefined),
 });
-const family = z.object({ session_id: id, sub: id, email: z.string().nullish(), contexts: context.array() });
-const directory = z.object({ version: z.literal(1), items: family.array() });
+const family = s.object({ session_id: id, sub: id, email: s.nullish(s.string()), contexts: s.array(context) });
+const directory = s.object({ version: s.literal(1), items: s.array(family) });
 const resumeKey = "danil.web.resume-add-workspace";
-export type PickerRow = z.infer<typeof workspace> & { context: string; session: string; sub: string; org: string; organization: string; email: string };
+export type PickerRow = s.Infer<typeof workspace> & { context: string; session: string; sub: string; org: string; organization: string; email: string };
 /** Una organización del catálogo; sin contexto, `admission_required` pide admitirla antes. */
 export type PickerOrg = {
   session: string;

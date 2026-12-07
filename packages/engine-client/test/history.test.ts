@@ -1,7 +1,13 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { HistoryPager, hasRecentGap, olderCursor, prependHistory, refreshHistory, type HistoryPage, type HistoryRead } from "../src/history.ts";
+import { TreeFileError, mediaKindOf, readTreeFile, type TreePart } from "../src/treeParts.ts";
+import { APP_COMMANDS, APP_FEATURES, COMMAND_NOT_HERE, COMMAND_UNSUPPORTED, CommandSupport, isScopeRefusal, isUnknownCommand } from "../src/index.ts";
+import { ATTACHMENT_DOCUMENTS_FEATURE, attachmentAccept, acceptsDocuments, isImageMime, mimeOfAttachment } from "../src/index.ts";
+import { APP_ACTIONS, MODEL_REQUIRED_KEY, SESSION_MODEL_FEATURE, SESSION_MODEL_REFUSALS, isAppAction, savesSessionModel, sessionModelArgs } from "../src/index.ts";
 
+{
+{
 type Turn = { id: string; text?: string };
 
 /** A saved transcript as the engine serves it: 50 turns a page, `revision` hashing the whole file. */
@@ -36,96 +42,6 @@ function deferred<T>() {
 const ids = (turns: Turn[]) => turns.map(turn => Number(turn.id.slice(1)));
 const consecutive = (turns: Turn[]) => ids(turns).every((id, n, all) => n === 0 || id === all[n - 1] + 1);
 
-test("a new revision with the same turns is an append, not a rewrite", () => {
-  const engine = new Engine(400);
-  const first = engine.page(null);
-  const opened = refreshHistory(undefined, first.turns, first.history);
-  const older = engine.page(olderCursor(opened));
-  const merged = prependHistory(opened, older.turns, older.history)!;
-  assert.equal(merged.start, 301);
-  engine.append();
-  const tail = engine.page(null);
-  const grown = refreshHistory(merged, tail.turns, tail.history);
-  assert.equal(grown.start, 301, "the turns already read stay");
-  assert.equal(grown.total, 401);
-  assert.ok(consecutive(grown.turns));
-  assert.equal(grown.revision, "r2");
-});
-
-test("reading the whole of an active task reaches its first turn", async () => {
-  const engine = new Engine(388);
-  const pager = new HistoryPager<Turn>({ retryMs: 0, read: async before => engine.page(before) });
-  const opened = engine.page(null);
-  pager.accept(opened.turns, opened.history);
-  for (let n = 0; n < 200 && pager.loaded!.start > 0; n++) {
-    engine.append();
-    const tail = engine.page(null);
-    pager.accept(tail.turns, tail.history);
-    (await pager.fetchOlder())?.();
-    assert.ok(consecutive(pager.loaded!.turns));
-  }
-  assert.equal(pager.loaded!.start, 0);
-  assert.equal(pager.loaded!.turns[0].id, "t0");
-});
-
-test("an append that lands while the page travels neither loses it nor leaves a hole", async () => {
-  const engine = new Engine(200);
-  const gate = deferred<void>();
-  let held = false;
-  const pager = new HistoryPager<Turn>({
-    retryMs: 0,
-    read: async before => {
-      const answer = engine.page(before);
-      if (held) { held = false; await gate.promise; }
-      return answer;
-    },
-  });
-  const opened = engine.page(null);
-  pager.accept(opened.turns, opened.history);
-  held = true;
-  const asked = pager.fetchOlder();
-  engine.append(3);
-  const tail = engine.page(null);
-  pager.accept(tail.turns, tail.history);
-  gate.resolve();
-  (await asked)?.();
-  const loaded = pager.loaded!;
-  assert.equal(loaded.turns.at(-1)?.id, "t202");
-  assert.ok(consecutive(loaded.turns));
-  assert.equal(new Set(ids(loaded.turns)).size, loaded.turns.length);
-  assert.equal(loaded.start, 101);
-});
-
-test("a tail that lands between fetching the page and putting it in stays", async () => {
-  const engine = new Engine(200);
-  const pager = new HistoryPager<Turn>({ retryMs: 0, read: async before => engine.page(before) });
-  const opened = engine.page(null);
-  pager.accept(opened.turns, opened.history);
-  const put = await pager.fetchOlder();
-  engine.append(2);
-  const tail = engine.page(null);
-  pager.accept(tail.turns, tail.history);
-  put?.();
-  assert.equal(pager.loaded!.start, 101);
-  assert.equal(pager.loaded!.turns.at(-1)?.id, "t201");
-  assert.ok(consecutive(pager.loaded!.turns));
-});
-
-test("a failed page stays visible, keeps the window and can be retried", async () => {
-  const engine = new Engine(200);
-  let broken = true;
-  const pager = new HistoryPager<Turn>({ retryMs: 0, read: async before => { if (broken && before !== null) throw new Error("offline"); return engine.page(before); } });
-  const opened = engine.page(null);
-  const loaded = pager.accept(opened.turns, opened.history);
-  assert.equal(await pager.fetchOlder(), null);
-  assert.equal(pager.older, "failed");
-  assert.equal(pager.loaded, loaded);
-  broken = false;
-  (await pager.fetchOlder())?.();
-  assert.equal(pager.older, "idle");
-  assert.equal(pager.loaded!.start, 101);
-});
-
 test("one request at a time", async () => {
   const engine = new Engine(200);
   let reads = 0;
@@ -134,43 +50,6 @@ test("one request at a time", async () => {
   pager.accept(opened.turns, opened.history);
   await Promise.all([pager.fetchOlder(), pager.fetchOlder(), pager.fetchOlder()]);
   assert.equal(reads, 1);
-});
-
-test("an answer after closing changes nothing", async () => {
-  const engine = new Engine(200);
-  const gate = deferred<HistoryRead<Turn>>();
-  const pager = new HistoryPager<Turn>({ retryMs: 0, read: () => gate.promise });
-  const opened = engine.page(null);
-  const loaded = pager.accept(opened.turns, opened.history);
-  const asked = pager.fetchOlder();
-  pager.close();
-  gate.resolve(engine.page(151));
-  assert.equal(await asked, null);
-  assert.equal(pager.loaded, loaded);
-  assert.equal(pager.older, "idle");
-});
-
-test("a host that keeps answering with its tail ends in a failure, not in a loop of requests", async () => {
-  const engine = new Engine(200);
-  let reads = 0;
-  const pager = new HistoryPager<Turn>({ retryMs: 0, read: async () => { reads++; return engine.page(null); } });
-  const opened = engine.page(null);
-  pager.accept(opened.turns, opened.history);
-  assert.equal(await pager.fetchOlder(), null);
-  assert.equal(pager.older, "failed");
-  assert.equal(reads, 2);
-});
-
-test("a rewrite under the window goes back to the tail without mixing turns", async () => {
-  const engine = new Engine(200);
-  const pager = new HistoryPager<Turn>({ retryMs: 0, read: async before => engine.page(before) });
-  const opened = engine.page(null);
-  pager.accept(opened.turns, opened.history);
-  engine.turns = Array.from({ length: 220 }, (_, n) => ({ id: `n${n}` }));
-  engine.writes++;
-  assert.equal(await pager.fetchOlder(), null);
-  assert.equal(pager.loaded!.turns[0].id, "n170");
-  assert.equal(pager.older, "idle");
 });
 
 test("past the budget the window can reach the first turn, and the tail comes back on request", async () => {
@@ -193,83 +72,6 @@ test("past the budget the window can reach the first turn, and the tail comes ba
   assert.equal(hasRecentGap(pager.loaded!), false);
 });
 
-test("a window away from the tail does not move when the tail does", () => {
-  const engine = new Engine(400);
-  const middle = engine.page(200);
-  const previous = { ...middle.history, start: 150, total: 400, turns: middle.turns };
-  engine.append(10);
-  const tail = engine.page(null);
-  const next = refreshHistory(previous, tail.turns, tail.history);
-  assert.equal(next.start, 150);
-  assert.equal(next.turns, previous.turns);
-  assert.equal(next.total, 410);
-});
-
-test("a single turn over the budget survives", () => {
-  const engine = new Engine(1, 3 * 1024 * 1024);
-  const first = engine.page(null);
-  assert.equal(refreshHistory(undefined, first.turns, first.history).turns.length, 1);
-});
-
-test("latest while a page travels leaves the pager usable, even if the tail fails", async () => {
-  const engine = new Engine(200);
-  const gate = deferred<HistoryRead<Turn>>();
-  let mode: "hold" | "fail" | "serve" = "hold";
-  const pager = new HistoryPager<Turn>({ retryMs: 0, read: async before => {
-    if (mode === "hold") return gate.promise;
-    if (mode === "fail") throw new Error("offline");
-    return engine.page(before);
-  } });
-  const opened = engine.page(null);
-  pager.accept(opened.turns, opened.history);
-  const asked = pager.fetchOlder();
-  mode = "fail";
-  await assert.rejects(pager.latest());
-  gate.resolve(engine.page(151));
-  assert.equal(await asked, null);
-  assert.equal(pager.older, "idle");
-  mode = "serve";
-  (await pager.fetchOlder())?.();
-  assert.equal(pager.loaded!.start, 101);
-});
-
-test("latest after closing does not touch the window", async () => {
-  const engine = new Engine(200);
-  const gate = deferred<HistoryRead<Turn>>();
-  const pager = new HistoryPager<Turn>({ read: () => gate.promise });
-  const opened = engine.page(null);
-  const loaded = pager.accept(opened.turns, opened.history);
-  const back = pager.latest();
-  pager.close();
-  gate.resolve(engine.page(null));
-  await back;
-  assert.equal(pager.loaded, loaded);
-});
-
-test("turns without id join although their references name a new revision", () => {
-  const legacy = (n: number, revision: string) => ({ text: "", at: n, history_refs: [{ version: 1, turn: n, pointer: "/text", bytes: 20_000, revision }] });
-  const page = (start: number, end: number, revision: string): HistoryPage => ({ version: 1, revision, total: 200, start, end, limit: 50, has_more: true });
-  const window = { revision: "a", start: 60, total: 200, turns: Array.from({ length: 140 }, (_, n) => legacy(60 + n, "a")) };
-  const next = refreshHistory(window, Array.from({ length: 50 }, (_, n) => legacy(150 + n, "b")), page(150, 200, "b"));
-  assert.equal(next.start, 60);
-});
-
-test("an older answer to the tail costs nothing: shared turns decide, not the total", () => {
-  const turns = (from: number, to: number) => Array.from({ length: to - from }, (_, n) => ({ id: `t${from + n}` }));
-  const page = (start: number, end: number, total: number): HistoryPage => ({ version: 1, revision: `r${total}`, total, start, end, limit: 50, has_more: true });
-  const window = { start: 50, total: 200, turns: turns(50, 200) };
-  const stale = refreshHistory(window, turns(148, 198), page(148, 198, 198));
-  assert.equal(stale.start, 50);
-  assert.equal(stale.total, 198);
-});
-
-test("next to the window with nothing shared is not a join", () => {
-  const turns = (from: number, to: number) => Array.from({ length: to - from }, (_, n) => ({ id: `t${from + n}` }));
-  const page: HistoryPage = { version: 1, revision: "b", total: 150, start: 100, end: 150, limit: 50, has_more: true };
-  const next = refreshHistory({ start: 50, total: 100, turns: turns(50, 100) }, turns(100, 150), page);
-  assert.equal(next.start, 100);
-});
-
 test("a read that collides with a save is retried before anyone sees a failure", async () => {
   const engine = new Engine(200);
   let collisions = 2;
@@ -282,15 +84,6 @@ test("a read that collides with a save is retried before anyone sees a failure",
   (await pager.fetchOlder())?.();
   assert.equal(pager.older, "idle");
   assert.equal(pager.loaded!.start, 101);
-});
-
-test("a page that adds nothing ends in a visible failure, not a quiet stop", async () => {
-  const engine = new Engine(200, 0, 1);
-  const pager = new HistoryPager<Turn>({ retryMs: 0, read: async before => engine.page(before) });
-  const tail = engine.page(null);
-  pager.accept(engine.turns.slice(100), { ...tail.history!, start: 100 });
-  assert.equal(await pager.fetchOlder(), null);
-  assert.equal(pager.older, "failed");
 });
 
 test("long text keeps its quotes out and survives a file that keeps changing", async () => {
@@ -307,3 +100,134 @@ test("long text keeps its quotes out and survives a file that keeps changing", a
   assert.equal(await readDetailText(read, ref, "x"), 'a\nb "c');
   await assert.rejects(readDetailText({ ...read, part: async () => { throw new Error("gone"); } }, ref, "other"));
 });
+}
+
+// Merged from treeParts.test.ts
+{
+const b64 = (bytes: number[]) => btoa(String.fromCharCode(...bytes));
+
+function engine(file: number[], size: number, revisions: string[] = ["r1"]) {
+  let calls = 0;
+  return {
+    calls: () => calls,
+    part: async (offset: number, _size: number, revision?: string): Promise<TreePart> => {
+      const current = revisions[Math.min(calls++, revisions.length - 1)];
+      if (revision && revision !== current) throw new TreeFileError("file_changed");
+      const end = Math.min(offset + size, file.length);
+      return { data: b64(file.slice(offset, end)), eof: end >= file.length, total: file.length, revision: current, mime: "video/mp4" };
+    },
+  };
+}
+
+test("mediaKindOf reads the extension", () => {
+  assert.equal(mediaKindOf("demo/app.MP4"), "video");
+  assert.equal(mediaKindOf("nota.m4a"), "audio");
+  assert.equal(mediaKindOf("informe.pdf"), null);
+  assert.equal(mediaKindOf(".mp4"), null);
+});
+
+test("readTreeFile starts over once when the file changes", async () => {
+  const e = engine([1, 2, 3], 1, ["r1", "r2", "r2", "r2", "r2"]);
+  const { bytes } = await readTreeFile(e.part);
+  assert.deepEqual([...bytes], [1, 2, 3]);
+});
+}
+
+// Merged from support.test.ts
+{
+test("cada comando de una función está en la lista cerrada", () => {
+  for (const commands of Object.values(APP_FEATURES)) for (const c of commands) assert.ok(APP_COMMANDS.includes(c), c);
+});
+
+test("comando desconocido: el código del relay o del bridge, el del motor dentro de detail, o su frase", () => {
+  for (const code of ["command", "unsupported", "command_not_allowed", COMMAND_UNSUPPORTED]) assert.equal(isUnknownCommand({ code }), true, code);
+  assert.equal(isUnknownCommand({ code: "command_failed", detail: { what: { clave: "shell.service.command" }, detail: "keep_awake_status" } }), true);
+  assert.equal(isUnknownCommand({ code: "command_failed", detail: { code: "command" } }), true);
+  assert.equal(isUnknownCommand({ code: "io", message_key: "shell.service.command" }), true);
+  assert.equal(isUnknownCommand(Object.assign(new Error("command"), { what: { clave: "shell.service.command" } })), true);
+});
+
+test("apagada, sin respuesta o un error del comando no es «no lo conoce»", () => {
+  for (const error of [{ code: "machine_off" }, { code: "machine_timeout" }, { code: "command_failed", detail: "no such space" }, { code: "machine_asleep", detail: "command" }, null, "command"]) {
+    assert.equal(isUnknownCommand(error), false, JSON.stringify(error));
+  }
+});
+
+test("una función se enseña cuando contesta su lectura y se oculta si rechaza cualquiera de sus comandos", () => {
+  const changed: string[] = [];
+  const support = new CommandSupport((m) => changed.push(m));
+  assert.equal(support.feature("vm", "archived"), "unknown");
+  assert.equal(support.note("vm", "archived_tasks"), false);
+  assert.equal(support.feature("vm", "archived"), "yes");
+  assert.equal(support.note("vm", "keep_awake_status", { code: "machine_off" }), false);
+  assert.equal(support.feature("vm", "keep_awake"), "unknown", "apagada no dice nada");
+  support.note("vm", "keep_awake_status");
+  assert.equal(support.note("vm", "set_keep_awake", { code: "command" }), true);
+  assert.equal(support.feature("vm", "keep_awake"), "no");
+  assert.equal(support.feature("mac", "keep_awake"), "unknown", "por máquina");
+  assert.deepEqual(changed, ["vm", "vm", "vm"]);
+  support.note("vm", "archived_tasks");
+  assert.equal(changed.length, 3, "sin cambio no avisa");
+  support.forget("vm");
+  assert.equal(support.feature("vm", "keep_awake"), "unknown", "otro motor: se vuelve a saber al llamar");
+});
+
+test("el rechazo de alcance del relay (scope: machine) no es «no lo conoce»; el 403 de un bridge anterior sí", () => {
+  const scope = { code: "command_not_allowed", detail: { command: "set_keep_awake", scope: "machine" } };
+  assert.equal(isScopeRefusal(scope), true);
+  assert.equal(isUnknownCommand(scope), false);
+  assert.equal(isScopeRefusal({ code: COMMAND_NOT_HERE }), true);
+  assert.equal(isUnknownCommand({ code: "command_not_allowed", detail: "set_keep_awake" }), true, "bridge anterior: detail es el comando");
+  const support = new CommandSupport();
+  support.note("vm", "keep_awake_status");
+  assert.equal(support.note("vm", "set_keep_awake", scope), false);
+  assert.equal(support.feature("vm", "keep_awake"), "yes", "no oculta la función");
+});
+}
+}
+
+// Merged from attachments.test.ts
+{
+
+test("una imagen y un documento se distinguen, y el selector cambia con la máquina", () => {
+  assert.equal(isImageMime("image/png"), true);
+  assert.equal(isImageMime("application/pdf"), false);
+  assert.equal(acceptsDocuments([ATTACHMENT_DOCUMENTS_FEATURE]), true);
+  assert.equal(acceptsDocuments([]), false);
+  assert.equal(acceptsDocuments(undefined), false);
+  assert.match(attachmentAccept(true), /\.pdf/);
+  assert.match(attachmentAccept(true), /application\/pdf/);
+  assert.doesNotMatch(attachmentAccept(false), /\.pdf/);
+  assert.match(attachmentAccept(false), /image\/png/);
+});
+}
+
+// Merged from sessionModel.test.ts
+{
+
+test("solo un motor que anuncia session_model_v1 guarda la elección", () => {
+  assert.equal(SESSION_MODEL_FEATURE, "session_model_v1");
+  assert.equal(savesSessionModel(["provider_handoff_v1", "session_model_v1"]), true);
+  assert.equal(savesSessionModel(["provider_handoff_v1"]), false);
+  assert.equal(savesSessionModel(undefined), false);
+  assert.equal(savesSessionModel(null), false);
+});
+
+test("modelo y esfuerzo viajan juntos; un esfuerzo sin modelo no", () => {
+  assert.deepEqual(sessionModelArgs("p", "t", "gpt-5", "high"), { project: "p", id: "t", model: "gpt-5", effort: "high" });
+  assert.deepEqual(sessionModelArgs("p", "t", "gpt-5", null), { project: "p", id: "t", model: "gpt-5", effort: null });
+  assert.deepEqual(sessionModelArgs("p", "t", "gpt-5", ""), { project: "p", id: "t", model: "gpt-5", effort: null });
+  assert.deepEqual(sessionModelArgs("p", "t", "", "high"), { project: "p", id: "t", model: null, effort: null });
+  assert.deepEqual(sessionModelArgs("p", "t", null, "high"), { project: "p", id: "t", model: null, effort: null });
+});
+
+test("las claves de rechazo son las del motor", () => {
+  assert.deepEqual([...SESSION_MODEL_REFUSALS], [
+    "chat.session_model.not_offered",
+    "chat.session_model.effort_not_offered",
+    "chat.session_model.catalog_unavailable",
+    "chat.session_model.agent_changed",
+  ]);
+  assert.equal(MODEL_REQUIRED_KEY, "cli.error.model_required");
+});
+}

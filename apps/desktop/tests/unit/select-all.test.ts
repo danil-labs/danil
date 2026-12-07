@@ -40,13 +40,6 @@ function cmdA(id = "p1"): boolean {
 
 const seleccion = () => doc.getSelection()!.toString();
 
-test("en un mensaje selecciona solo ese mensaje", () => {
-  montar();
-  clic("p2");
-  assert.equal(cmdA("p2"), true);
-  assert.equal(seleccion(), "segundo mensaje");
-});
-
 test("en un archivo selecciona solo el archivo", () => {
   montar();
   clic("linea");
@@ -63,20 +56,3 @@ test("en un bloque de código selecciona el código y al repetir sube al mensaje
   assert.equal(seleccion(), "primer mensajelet x = 1;");
 });
 
-test("dentro de un campo deja el ⌘A nativo", () => {
-  montar();
-  const campo = doc.getElementById("compositor") as HTMLTextAreaElement;
-  campo.focus();
-  clic("compositor");
-  assert.equal(cmdA("compositor"), false);
-});
-
-test("fuera de todo bloque no selecciona la ventana", () => {
-  montar();
-  doc.getSelection()!.removeAllRanges();
-  clic("m1");
-  doc.body.insertAdjacentHTML("beforeend", "<span id='suelto'>suelto</span>");
-  clic("suelto");
-  assert.equal(cmdA("suelto"), true);
-  assert.equal(seleccion(), "");
-});

@@ -1,5 +1,6 @@
 import { errorCode } from "../../../../ui/src/lib/errorCode.ts";
 import { callEngine, type InvokeOptions } from "../../../../engine-client/src/client";
+import { type LifecycleSupport, previewOrUnsupported } from "./delete-support.ts";
 import { t } from "../../../../ui/src/lib/i18n";
 import { detalleDe, prosaDe } from "../../../../ui/src/Failure";
 
@@ -22,7 +23,7 @@ export type DeleteResult = {
   failures: { project: string; id: string; error: unknown }[];
 };
 /** `members` is the task plus the subtasks the confirmation announced. */
-export type DeleteTarget = { project: string; id: string; workspace: string | null; members?: number; supported: boolean; machineName: string; folderName: (project: string) => string; options: InvokeOptions; panelId: (id: string) => string };
+export type DeleteTarget = { project: string; id: string; workspace: string | null; members?: number; support: LifecycleSupport; machineName: string; folderName: (project: string) => string; options: InvokeOptions; panelId: (id: string) => string };
 
 export const memberKey = (member: DeleteMember) => JSON.stringify([member.project, member.id]);
 
@@ -38,6 +39,12 @@ export const previewTaskLifecycle = (
   options?: InvokeOptions,
 ): Promise<(DeletePreview)> =>
   callEngine<(DeletePreview)>("task_lifecycle_preview", args, options);
+
+export { lifecycleSupport, type LifecycleSupport, TASK_LIFECYCLE_FEATURE } from "./delete-support.ts";
+
+/** The engine's preview, or `"unsupported"` (`delete-support.ts`). */
+export const previewDeletion = (target: Pick<DeleteTarget, "support" | "options">, args: Record<string, unknown>) =>
+  previewOrUnsupported(target, () => previewTaskLifecycle(args, target.options));
 
 export const applyTaskLifecycle = (
   args: Record<string, unknown>,

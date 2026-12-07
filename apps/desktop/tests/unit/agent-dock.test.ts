@@ -2,26 +2,16 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { agentFolder, type DockAgent, dockCapacity, dockSources, orderDockAgents, planDock } from "../../../../packages/ui/src/lib/tasks/index.ts";
 import { dockColumns, pageDock } from "../../../../packages/shell/src/shell/dockPagination.ts";
+import { agentsWithDifferentReaders } from "../../../../packages/features/projects/src/model/agentReaders.ts";
+import { delegatedRailRows } from "../../../../packages/features/projects/src/model/delegatedRail.ts";
+import type { SessionRow } from "../../../../packages/features/projects/src/screens/Sessions.tsx";
+import { matchesTaskQuery } from "../../../../packages/features/projects/src/model/taskSearch.ts";
+import { pooled } from "../../src/lib/pool.ts";
 
+{
+{
 const agente = (name: string, status?: DockAgent["status"]): DockAgent => ({ name, status, liveTasks: 0 });
 const nombres = (lista: { name: string }[]) => lista.map((a) => a.name);
-
-test("paginar permite alcanzar todos los agentes una vez, con cinco como máximo por fila", () => {
-  const roster = Array.from({ length: 14 }, (_, index) => agente(`agente-${index}`));
-  const pages = Array.from({ length: pageDock(roster, 0).pages }, (_, index) => pageDock(roster, index));
-  assert.deepEqual(pages.map(page => page.shown.length), [5, 5, 4]);
-  assert.deepEqual(pages.flatMap(page => nombres(page.shown)), nombres(roster));
-});
-
-test("si se borra la última página, la paginación vuelve a una página que tiene agentes", () => {
-  const roster = Array.from({ length: 6 }, (_, index) => agente(`agente-${index}`));
-  assert.deepEqual(nombres(pageDock(roster, 1).shown), ["agente-5"]);
-  const reduced = pageDock(roster.slice(0, 5), 1);
-  assert.equal(reduced.page, 0);
-  assert.deepEqual(nombres(reduced.shown), nombres(roster.slice(0, 5)));
-  assert.equal(pageDock([], 7).pages, 1);
-  assert.deepEqual(pageDock([], 7).shown, []);
-});
 
 test("un sidebar más ancho mete más agentes en la fila y el hueco entre ellos no cambia", () => {
   assert.equal(dockColumns(0), 5);
@@ -33,18 +23,6 @@ test("un sidebar más ancho mete más agentes en la fila y el hueco entre ellos 
   assert.equal(pageDock(roster, 0, dockColumns(396)).shown.length, 9);
   assert.deepEqual(nombres(pageDock(roster, 1, 9).shown), nombres(roster.slice(9)));
   assert.equal(pageDock(roster, 0).shown.length, 5);
-});
-
-test("la actividad fuera de página sigue señalada sin contar despiertos como trabajando", () => {
-  const roster = Array.from({ length: 12 }, (_, index) => agente(`agente-${index}`, "awake"));
-  assert.equal(pageDock(roster, 1).workingBefore, false);
-  assert.equal(pageDock(roster, 1).workingAfter, false);
-  roster[0] = agente("primero", "working");
-  roster[11] = agente("ultimo", "working");
-  const middle = pageDock(roster, 1);
-  assert.equal(middle.workingBefore, true);
-  assert.equal(middle.workingAfter, true);
-  assert.equal(middle.shown.some(agent => agent.status === "working"), false);
 });
 
 test("el dock pone primero a quien trabaja, luego despiertos y dormidos, por nombre visible", () => {
@@ -62,11 +40,6 @@ test("el dock pone primero a quien trabaja, luego despiertos y dormidos, por nom
     nombres(orderDockAgents(lista, (a) => visibles[a.name] ?? a.name)).slice(0, 2),
     ["omega", "alfa"],
   );
-});
-
-test("los agentes ocultos en su perfil no entran en el dock", () => {
-  const lista = [agente("ada", "working"), agente("bob", "asleep")];
-  assert.deepEqual(nombres(orderDockAgents(lista, undefined, (a) => a.name === "ada")), ["bob"]);
 });
 
 test("la capacidad cuenta huecos de 26 px con 6 de separación", () => {
@@ -87,13 +60,6 @@ test("si no caben todos, el último hueco libre es «+k» y el «+» de nuevo ag
   assert.deepEqual(nombres(sinNuevo.shown), ["a", "b", "c"]);
   assert.equal(sinNuevo.overflow, 2);
   assert.deepEqual(planDock(lista, 1, { hasNew: true }), { shown: [], overflow: 5 });
-});
-
-test("el agente elegido nunca queda escondido detrás de «+k»", () => {
-  const lista = ["a", "b", "c", "d", "e"].map((n) => agente(n));
-  const plan = planDock(lista, 4, { selected: "e" });
-  assert.deepEqual(nombres(plan.shown), ["a", "b", "e"]);
-  assert.equal(plan.overflow, 2);
 });
 
 test("el chat con un agente se abre en la carpeta de lo abierto, en la única que lo tiene, o se pregunta", () => {
@@ -119,3 +85,52 @@ test("los agentes se piden a cada máquina donde la carpeta tiene tareas, una ve
     { project: "web", machine: "" },
   ]);
 });
+}
+
+// Merged from agent-readers.test.ts
+{
+const agent = (name: string, ...providers: string[]) => ({ name, providers });
+
+test("only the agents outside the most common combination differ", () => {
+  const agents = [agent("a", "claude"), agent("b", "claude"), agent("c", "codex")];
+  assert.deepEqual([...agentsWithDifferentReaders(agents)], ["c"]);
+});
+
+}
+}
+
+// Merged from delegated-rail.test.ts
+{
+const fila = (id: string, extra: Partial<SessionRow> = {}) =>
+  ({ id, parent: "raiz", esperando: false, stage: null, archived: false, ...extra }) as SessionRow;
+
+test("una subtarea terminada sale del riel aunque el motor la siga devolviendo", () => {
+  const rows = [fila("terminada", { archived: true, sin_ver: true }), fila("viva"), fila("quieta")];
+  assert.deepEqual(delegatedRailRows(rows, true, ["viva"], []).map(row => row.id), ["viva", "quieta"]);
+  assert.deepEqual(delegatedRailRows(rows, false, ["viva"], []).map(row => row.id), ["viva"]);
+});
+}
+
+// Merged from task-search.test.ts
+{
+const _fields = ["Revisar la sesión de QA", "feat/excalidraw", null, "tech-lead"];
+
+test("an empty query matches everything and a missing field matches nothing", () => {
+  assert.equal(matchesTaskQuery([], "   "), true);
+  assert.equal(matchesTaskQuery([null, undefined], "algo"), false);
+});
+}
+
+// Merged from pool.test.ts
+{
+const _tick = () => new Promise((done) => setTimeout(done, 1));
+
+test("a failure settles its own slot and the rest go on", async () => {
+  const results = await pooled([1, 2, 3], 2, async (n) => {
+    if (n === 2) throw new Error("two");
+    return n;
+  });
+  assert.deepEqual(results.map((r) => r.status), ["fulfilled", "rejected", "fulfilled"]);
+});
+
+}

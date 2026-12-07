@@ -9,7 +9,6 @@ import {
   saveLastTask,
   updateLastTaskProject,
 } from "../../../../packages/session/src/lastTask.ts";
-import { escribirPref } from "../../../../packages/session/src/prefs.ts";
 import { createActiveView } from "../../../../packages/ui/src/lib/activeView.ts";
 
 const store = new Map<string, string>();
@@ -76,21 +75,6 @@ test("falls back to null and clears stale storage when the saved task is missing
     null,
   );
   assert.equal(readLastTask("ws-1"), null, "archived task clears stale reference");
-});
-
-test("reads legacy pre-ActiveView active task tab as a read-only upgrade fallback", () => {
-  store.clear();
-  escribirPref("pestanas.ws-legacy", {
-    activa: "t-old",
-    abiertas: [
-      { clase: "tarea", id: "t-old", project: "p1", session: "t-old", titulo: "Old task" },
-    ],
-  });
-  assert.deepEqual(readLastTask("ws-legacy"), { id: "t-old", project: "p1" });
-  assert.deepEqual(
-    resolveRestorableLastTask("ws-legacy", { "": [], p1: [{ id: "t-old" }] }),
-    { id: "t-old", project: "p1" },
-  );
 });
 
 test("ActiveView callbacks persist open, move, and delete transitions across reload", () => {

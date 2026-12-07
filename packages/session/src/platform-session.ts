@@ -1,5 +1,5 @@
 import { edgeIdentity, edgeTransport } from "../../platform-client/src/edge.ts";
-import { z } from "zod";
+import * as s from "../../platform-client/src/schema.ts";
 import { availableDanilCredits, creditsBalanceReads } from "../../platform-client/src/treasury.ts";
 import { createDanilQueryClient, type QueryClient } from "../../platform-client/src/queries.ts";
 import { shareCreditsBalance } from "../../platform-client/src/organization-access.ts";
@@ -8,8 +8,8 @@ import { webRedeemPromo } from "./group-promo.ts";
 import { listWorkspaces, workspaceId } from "./platform-workspaces.ts";
 import { platformFetch } from "../../platform-client/src/client.ts";
 
-const profile = z.object({ id: z.string().startsWith("user_"), name: z.string(), email: z.unknown().optional(), workspace: workspaceId.nullable(), organizations: z.array(z.object({ id: z.string(), name: z.string(), type: z.string().nullish(), name_state: z.unknown().optional() })), active_organization_id: z.string().min(1).nullish() });
-export type PlatformProfile = z.infer<typeof profile>;
+const profile = s.object({ id: s.string({ startsWith: "user_" }), name: s.string(), email: s.optional(s.unknown()), workspace: s.nullable(workspaceId), organizations: s.array(s.object({ id: s.string(), name: s.string(), type: s.nullish(s.string()), name_state: s.optional(s.unknown()) })), active_organization_id: s.nullish(s.string({ minLength: 1 })) });
+export type PlatformProfile = s.Infer<typeof profile>;
 
 /** The edge's cookie transport and its error are shared with the phone on the web (`@terminus/computers`). */
 export { EdgeError as PlatformSessionError } from "../../platform-client/src/edge.ts";

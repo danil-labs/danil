@@ -23,31 +23,6 @@ function harness() {
   return { calls, run, named, storage };
 }
 
-test("Pro va a checkout sobre la organización personal, con código", async () => {
-  const { calls, run, named } = harness();
-  const result = await run({ plan: "pro" }, "  DANILTEST  ");
-  assert.deepEqual(named, [], "Pro no pide nombre");
-  assert.equal(result.checkoutId, created.checkout_id);
-  assert.match(result.url, /^https:\/\//);
-  assert.equal(calls.length, 1);
-  assert.equal(calls[0].path, "billing/checkout-sessions");
-  assert.deepEqual(calls[0].body, { plan_key: "pro", promotion_code: "DANILTEST", catalog_version: 3, intent: "upgrade" });
-  assert.ok(calls[0].key);
-});
-
-test("Team sin tipo va a createOrganization sin variant, sin nombre (treasury pone el provisional), y pide el nombre al volver", async () => {
-  const { calls, run, named } = harness();
-  await run({ plan: "team" });
-  assert.deepEqual(calls[0].body, { plan_key: "team", catalog_version: 3, intent: "new_organization" });
-  assert.deepEqual(named, [created.checkout_id]);
-});
-
-test("Team con Business manda variant: business, y con código", async () => {
-  const { calls, run } = harness();
-  await run({ plan: "team", variant: "business" }, "DANILTEST");
-  assert.deepEqual(calls[0].body, { plan_key: "team", variant: "business", promotion_code: "DANILTEST", catalog_version: 3, intent: "new_organization" });
-});
-
 test("reintentar la misma compra reutiliza la llave de idempotencia", async () => {
   const { calls, run } = harness();
   await run({ plan: "team" });

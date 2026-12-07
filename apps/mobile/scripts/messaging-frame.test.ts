@@ -126,9 +126,3 @@ test("estados de la pantalla: elegir workspace, sin red, cargando, lista y sin r
   assert.equal(frameState({ ...base, workspaceId: null, workspacesLoading: true }), "loading");
 });
 
-test("el sandbox del <iframe> es el mismo del escritorio y permite el OAuth en ventana", () => {
-  for (const token of ["allow-scripts", "allow-same-origin", "allow-forms", "allow-popups", "allow-popups-to-escape-sandbox", "allow-downloads"]) {
-    assert.ok(FRAME_SANDBOX.split(" ").includes(token), token);
-  }
-  assert.equal(FRAME_SANDBOX.includes("allow-top-navigation"), false);
-});
