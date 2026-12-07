@@ -3,7 +3,7 @@ import test from "node:test";
 
 import { listaBasta } from "../../../../packages/features/settings/src/model/early-startup.ts";
 import { classifyApply, reconciliar } from "../../../../packages/features/workspace/src/model/apply-kind.ts";
-import { mountAfterLanguagePacks } from "../../src/locales/startup.ts";
+import { mountAfterLanguagePacks, planStartupLanguagePacks } from "../../src/locales/startup.ts";
 import { untilConnected } from "../../../../packages/engine-client/src/client.ts";
 import "../helpers/catalog.ts";
 import { aplicarLenguaDeWorkspace, elegirLengua, lengua, refreshLanguage } from "../../src/lib/i18n.ts";
@@ -36,6 +36,13 @@ test("catálogo disponible o rechazado monta sin esperar el plazo", async () => 
   await mountAfterLanguagePacks(Promise.resolve([]), () => { mounts++; });
   await mountAfterLanguagePacks(Promise.reject(new Error("unreadable")), () => { mounts++; });
   assert.equal(mounts, 2);
+});
+
+test("en web con lengua empotrada se omite list_language_packs al arrancar; Desk e idioma externo lo conservan", () => {
+  assert.equal(planStartupLanguagePacks(true, false), "skip");
+  assert.equal(planStartupLanguagePacks(true, true), "idle");
+  assert.equal(planStartupLanguagePacks(false, false), "wait");
+  assert.equal(planStartupLanguagePacks(false, true), "wait");
 });
 
 test("el catálogo tardío conserva la lengua del workspace elegida tras montar", async () => {
