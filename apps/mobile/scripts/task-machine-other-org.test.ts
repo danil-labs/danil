@@ -18,6 +18,7 @@ import { contextFor, sessionSetOf } from "../src/lib/edge-sessions.ts";
 import { sendToTask } from "../src/lib/engine.ts";
 import { accountFleet } from "../src/lib/hosts.ts";
 import { resolveTaskMachine } from "../src/lib/task-machine.ts";
+import { taskHostOf } from "../src/lib/task-host.ts";
 import { edgeControlPlane } from "../src/lib/edge.ts";
 
 class FakeSocket implements SocketLike {
@@ -262,4 +263,54 @@ test("SEC-3 (c): pedir la máquina de una tarea que no es de la organización de
     machinesIn: async (ctx) => ({ kind: "ok", value: LISTED[ctx] }),
   }, STAFF.computer_id, "w_b");
   assert.equal(found, null);
+});
+
+test("falla cerrado por el borde: un 401 o 403 del ticket con el contexto de la otra organización la suelta, sin tocar la sesión de la persona", async (t) => {
+  for (const status of [401, 403]) {
+    FakeSocket.all = [];
+    const request: typeof fetch = async (input, init) => {
+      const req = new Request(input, init);
+      const path = new URL(req.url).pathname;
+      if (path === "/v1/identity/csrf") return Response.json({ csrf_token: "c" });
+      const ctx = req.headers.get("x-danil-session") ?? "";
+      const echo = { "X-Danil-Session-Applied": ctx, "X-Danil-Session-Applied-Org": ctx === "ctx_a" ? "org_a" : "org_b", "content-type": "application/problem+json" };
+      if (path === `/v1/machines/${STAFF.computer_id}/tickets`) return Response.json({ code: status === 401 ? "unauthorized" : "forbidden" }, { status, headers: echo });
+      return Response.json({ code: "not_found" }, { status: 404, headers: echo });
+    };
+    let expired = 0;
+    const plane = edgeControlPlane({ origin: "https://edge.example", timeoutMs: 1000 }, { fetch: request, context: () => "ctx_b", organization: () => "org_b", onUnauthorized: () => expired++ });
+    const revoked: string[] = [];
+    let accountUnauthorized = 0;
+    const machines = accountFleet(
+      { endpoint: "wss://connect.example", admit: (id, context) => plane.admit(id, context), onRevoked: (m) => revoked.push(m), onUnauthorized: () => accountUnauthorized++ },
+      (url, protocols) => new FakeSocket(url, protocols),
+    );
+    t.after(() => machines.close());
+    machines.set(LISTED.ctx_b, "ctx_b");
+    machines.pin({ ...STAFF, state: "online" }, "ctx_a", "org_a");
+    await sleep(30);
+    assert.deepEqual(revoked, [STAFF.computer_id], `${status}: la fijación se suelta`);
+    assert.equal(machines.pinnedHost(STAFF.computer_id, "ctx_a"), undefined, `${status}: y sale de la flota`);
+    assert.equal(accountUnauthorized + expired, 0, `${status}: la sesión de la persona no se toca`);
+    machines.close();
+  }
+});
+
+test("la tarea usa el Host de su organización: la de la lista si su workspace es de la activa o se resolvió con ese contexto; la fijada si es de otra; ninguna mientras no se sabe", () => {
+  const listed = { id: "m", context: "ctx_b" } as never;
+  const pinnedA = { id: "m", context: "ctx_a" } as never;
+  const base = {
+    hosts: [listed],
+    listedContext: "ctx_b",
+    ofActive: (ws: string) => (ws === "w_b" ? true : ws === "w_?" ? null : false),
+    resolved: (_id: string, ws: string) => (ws === "w_a" ? "ctx_a" : ws === "w_new" ? "ctx_b" : undefined),
+    pinnedHost: (_id: string, ctx: string) => (ctx === "ctx_a" ? pinnedA : undefined),
+  };
+  assert.equal(taskHostOf(base, "m"), listed, "sin workspace, solo la de la activa");
+  assert.equal(taskHostOf(base, "m", "w_b"), listed);
+  assert.equal(taskHostOf(base, "m", "w_a"), pinnedA, "la tarea de A usa el enlace de A aunque B tenga la misma máquina");
+  assert.equal(taskHostOf(base, "m", "w_new"), listed, "un workspace de la activa fuera del directorio, resuelto con su contexto: la de la lista");
+  assert.equal(taskHostOf(base, "m", "w_x"), undefined, "de otra organización sin resolver: nunca la de la lista");
+  assert.equal(taskHostOf(base, "m", "w_?"), undefined, "sin directorio aún: nada");
+  assert.equal(taskHostOf({ ...base, pinnedHost: () => undefined }, "m", "w_a"), undefined, "soltada (401/403): nada");
 });

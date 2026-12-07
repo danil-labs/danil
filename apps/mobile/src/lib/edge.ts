@@ -105,7 +105,9 @@ export function edgeControlPlane(deployment: EdgeDeployment, options: EdgeOption
   const orgOfContext = new Map<string, string>();
   const clients = new Map<string, ReturnType<typeof machinesClient>>();
   const machinesIn = (context?: string) => {
-    if (!context || context === options.context?.()) return machines;
+    // Con contexto explícito, siempre un cliente con ese contexto fijo: un cambio de organización a media llamada no
+    // manda el ticket de una máquina fijada con el contexto de otra.
+    if (!context) return machines;
     let client = clients.get(context);
     if (!client) {
       // Sin el aviso de 401 de la cuenta: un 401/403 con el contexto de otra organización es de esa membresía (la flota
@@ -240,6 +242,8 @@ export function edgeControlPlane(deployment: EdgeDeployment, options: EdgeOption
       error.kind = failure.kind;
       if (failure.kind === "blocked" && failure.detail !== undefined) error.detail = failure.detail;
       if (answer.kind === "error" || answer.kind === "unavailable") error.status = answer.status;
+      // Un 401 del ticket con el contexto de otra organización es membresía perdida: la flota la suelta (falla cerrado).
+      if (answer.kind === "unauthorized") error.status = 401;
       if (failure.kind === "retry" && failure.retryAfterMs !== undefined) error.retryAfterMs = failure.retryAfterMs;
       if (failure.kind === "retry" && failure.maxRetries !== undefined) error.maxRetries = failure.maxRetries;
       throw error;

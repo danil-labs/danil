@@ -229,8 +229,11 @@ export function accountFleet(config: AccountFleetConfig, factory?: SocketFactory
   const hosts = new Map<string, Host>();
   const changes = new Map<string, Set<() => void>>();
   const feeds = new Map<string, Set<(events: EngineEvent[], gap: boolean) => void>>();
-  /** Fijada por una tarea con un contexto que no es el de la lista: un 401/403 es de esa membresía, no de la cuenta. */
-  const foreign = (machine: string, context?: string): context is string => !!context && context !== listedContext && fleet.pinned(machine, context);
+  /**
+   * De un contexto que no es el de la lista (fijada por una tarea, o recién soltada y aún en la flota): un 401/403 es de
+   * esa membresía, no de la cuenta.
+   */
+  const foreign = (machine: string, context?: string): context is string => !!context && context !== listedContext && fleet.has(machine, context);
   /** Suelta la máquina de otra organización y cierra su enlace al momento (falla cerrado). */
   const revoke = (machine: string, context: string) => {
     fleet.closeMember(machine, context);

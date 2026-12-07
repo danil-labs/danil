@@ -38,6 +38,7 @@ test("only its own context answering without it removes a pinned machine", () =>
   fleet.pin({ machine: "m_x", context: "x", org: "org_x" }, row("m_x", "x"));
   fleet.setMachines([], { answered: ["x"] });
   assert.equal(fleet.has("m_x", "x"), false);
+  assert.equal(fleet.pinned("m_x", "x"), false, "and its pin is forgotten, so a reopen pins it again");
 });
 
 test("pins are counted; the last unpin lets the next list drop it", () => {

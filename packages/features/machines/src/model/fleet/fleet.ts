@@ -96,6 +96,8 @@ export class Fleet {
     const keeps = (member: Member) => this.pins.has(member.info.id, member.info.context) && !answered.has(member.info.context ?? "");
     for (const [id, member] of [...this.members])
       if ((!next.has(id) || next.get(id)?.context !== member.info.context) && !keeps(member)) {
+        // Su propio contexto contestó sin ella: la fijación también se olvida (como `closeMember`).
+        this.pins.forget(member.info.id, member.info.context);
         this.drop(member);
         this.members.delete(id);
         this.forgetInflight(member.info.id, member.info.context);

@@ -94,7 +94,8 @@ export function mountWindow(base: Base, mounted: Mounted) {
             return reply.value;
           },
           renewInChannel: () => base.permits("machines.session.renew"),
-          onUnauthorized: () => void ticketUnauthorized(info.context),
+          // Un cierre por revocación de la máquina fijada de otra organización la suelta al momento; la de la activa relee.
+          onUnauthorized: () => { if (info.context && info.context !== confirmedActiveContext() && taskMachines.revoke({ machine: info.id, context: info.context })) return; void ticketUnauthorized(info.context); },
           isHidden: () => typeof document !== "undefined" && document.visibilityState === "hidden", // P1-1: oculta, el ticket espera el techo del backoff.
         });
         const link = relayLink(relay, () => relay.state() === "unknown" ? machineToComputer(listed.get(memberKey(info.id, info.context))!).state : relay.state());
@@ -210,7 +211,8 @@ export function mountWindow(base: Base, mounted: Mounted) {
     wakes: machineToComputer(machine).wakeable === true && base.permits("machines.start"), kind: scope.fleetKind(machine, group), hosted: scope.hosted(machine), context: group.context, organizationId: machine.organization_id ?? null });
   // La máquina de una tarea abierta que no es de la flota: una lectura de su contexto, solo en ese fallo, y se fija; `pinnedRows` guarda su fila.
   const pinnedRows = new Map<string, Machine>(), taskMachines = createTaskMachineResolver({ fleet: () => fleet, orgOf: (context) => scope.info(context)?.org ?? null, list: (context) => scope.client(context).list(),
-    infoOf: (machine, context) => rowInfo(machine, scope.info(context)!, [...rowsByContext.values()].flat()), onRow: (machine, context) => { pinnedRows.set(memberKey(machine.machine_id, context), machine); listed.set(memberKey(machine.machine_id, context), machine); } });
+    infoOf: (machine, context) => rowInfo(machine, scope.info(context)!, [...rowsByContext.values()].flat()), onRow: (machine, context) => { pinnedRows.set(memberKey(machine.machine_id, context), machine); listed.set(memberKey(machine.machine_id, context), machine); },
+    usable: (target) => onlyActive(target.context, target.machine) });
   const applyInventoryRows = (rows: ContextRow[], settle: boolean, answered?: readonly string[]) => {
     const held = new Set(taskMachines.held().map((pin) => memberKey(pin.machine, pin.context)));
     for (const key of [...pinnedRows.keys()]) if (!held.has(key)) pinnedRows.delete(key);

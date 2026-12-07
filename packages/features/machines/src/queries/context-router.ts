@@ -117,7 +117,9 @@ export function createContextRouter(config: ContextRouterConfig, createRouterCor
     }
     const explicitMachine = Boolean(headers.get("x-terminus-machine"));
     const taskMachine = headers.get("x-terminus-machine");
-    if (selected && taskMachine && config.resolveMachine && config.contextInfo?.(selected) && !config.fleet.has(taskMachine, selected)) {
+    // Cada llamada de una tarea: si su máquina no es de la flota, o lo es pero de una organización que no es la activa
+    // y nadie la fijó, se resuelve (el resolver contesta sin red cuando ya puede usarla).
+    if (selected && taskMachine && config.resolveMachine && config.contextInfo?.(selected)) {
       await config.resolveMachine({ machine: taskMachine, context: selected }).catch(() => {});
     }
     const router = !explicit && (((command === "list_workspaces" || command === "workspaces_startup") && !explicitMachine) || command === "service_poll" && config.native !== null) ? legacy : core(selected);

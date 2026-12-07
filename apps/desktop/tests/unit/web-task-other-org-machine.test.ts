@@ -42,6 +42,8 @@ function web() {
   const ticketReply: { value: unknown } = { value: { kind: "ok", value: {} } };
   const listReply: Record<string, unknown> = {};
   const linksClosed: string[] = [];
+  /** Retiene la lectura bajo demanda (carreras con `release`). */
+  const listGate: { value: Promise<void> } = { value: Promise.resolve() };
   // Como `getAdmission` de `window.tsx`: un 401/403 del ticket de una máquina fijada de otra organización la desfija.
   const admit = (info: { id: string; context?: string }) => void claims.admission(info.id, info.context, async () => { tickets.push(`${info.context}/${info.id}`); return ticketReply.value as never; })
     .then((reply) => { if (membershipLost(reply) && info.context && info.context !== viewing) taskMachines.revoke({ machine: info.id, context: info.context }); });
@@ -62,11 +64,12 @@ function web() {
   };
   const rowInfo = (m: Machine, context: string) => ({ id: m.machine_id, name: m.machine_id, wakes: true, kind: "organization", organizationId: m.organization_id ?? null, context });
   const taskMachines = createTaskMachineResolver({ fleet: () => fleet, orgOf: (context) => scope.info(context)?.org ?? null,
-    list: async (context) => { listed.push(context); return (listReply[context] ?? { kind: "ok", value: replies[context] }) as never; }, infoOf: rowInfo });
+    list: async (context) => { listed.push(context); await listGate.value; return (listReply[context] ?? { kind: "ok", value: replies[context] }) as never; }, infoOf: rowInfo,
+    usable: (target) => onlyActive(target.context, target.machine) });
   const router = createRouter({ self: null, native: null, fleet, contextInfo: (context) => scope.routing(context), deliver: () => {}, resolveMachine: (target) => taskMachines.resolve(target) });
   /** Lo que dice el conjunto de sesiones; un contexto que sale de él (la persona dejó la organización). */
   const leave = (context: string) => { status.sessions[0].contexts = status.sessions[0].contexts.filter((c) => c.context_id !== context); fleet.pruneContexts(groups().map((g) => g.context)); };
-  return { fleet, router, refresh, listed, sent, tickets, taskMachines, pool, ticketReply, listReply, linksClosed, leave, view: (context: string) => { viewing = context; taskMachines.release((pin) => pin.context === context); pool.sync(); } };
+  return { fleet, router, refresh, listed, sent, tickets, taskMachines, pool, ticketReply, listReply, linksClosed, leave, listGate, view: (context: string) => { viewing = context; taskMachines.release((pin) => pin.context === context); pool.sync(); } };
 }
 
 const taskOptions = (context: string, machine: string, workspace: string) => ({ headers: { "x-danil-context": context, "x-terminus-machine": machine, "x-terminus-workspace": workspace } });
@@ -104,7 +107,7 @@ test("opening the task's organization and sending before its inventory lands wai
 });
 
 test("the pinned machine gets exactly one read and one ticket, survives a reread of the active org, and leaving releases its link", async () => {
-  const { fleet, router, refresh, listed, tickets, taskMachines, pool } = web();
+  const { fleet, router, refresh, listed, tickets, taskMachines, linksClosed } = web();
   await refresh();
   await router.handle("send_message", { project: "", session: "s1", prompt: "uno" }, taskOptions("x", "m_x", "w_x"));
   await router.handle("send_message", { project: "", session: "s1", prompt: "dos" }, taskOptions("x", "m_x", "w_x"));
@@ -114,10 +117,12 @@ test("the pinned machine gets exactly one read and one ticket, survives a reread
   assert.equal(fleet.has("m_x", "x"), true, "rereading p does not drop the task's pinned machine");
   assert.deepEqual(listed, ["p", "x", "p"], "the reread still only asks for p");
   taskMachines.release();
-  pool.sync();
   assert.equal(fleet.pinned("m_x", "x"), false);
-  const after = await router.handle("send_message", { project: "", session: "s1", prompt: "tres" }, taskOptions("x", "m_x", "w_x")).then(() => null, (e: unknown) => (e as { detail?: unknown }).detail ?? e);
-  assert.notEqual(after, null, "with the task closed, the non-active org gets no link");
+  assert.ok(linksClosed.includes("x/m_x"), "releasing closes the non-active org's link");
+  // The task calls again: it is pinned again from the row it already has, without another read.
+  await router.handle("send_message", { project: "", session: "s1", prompt: "tres" }, taskOptions("x", "m_x", "w_x"));
+  assert.equal(fleet.pinned("m_x", "x"), true);
+  assert.deepEqual(listed, ["p", "x", "p"]);
 });
 
 const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
@@ -223,4 +228,43 @@ test("SEC-3 (a): a machine_unreachable refusal of one organization never decides
     if (code === "machine_unreachable") assert.deepEqual(asked, [`p:${code}`, "x"], "x asks for its own ticket");
     else assert.deepEqual(asked, [`p:${code}`], "a stopped machine is stopped for every organization");
   }
+});
+
+test("a machine already in the fleet from an organization that was active before is pinned without a read and used through its own link", async () => {
+  const { fleet, router, refresh, view, listed, tickets, sent } = web();
+  await refresh();
+  view("x");
+  await refresh();
+  view("p");
+  await refresh();
+  assert.equal(fleet.has("m_x", "x"), true, "x's rows are kept from when it was active");
+  assert.equal(fleet.pinned("m_x", "x"), false);
+  const before = listed.length;
+  const outcome = await router.handle("send_message", { project: "", session: "s1", prompt: "x" }, taskOptions("x", "m_x", "w_x")).then(() => null, (e: unknown) => codeOf(e));
+  assert.equal(outcome, null, "no machine_off: the task's machine is pinned and gets its link");
+  assert.equal(listed.length, before, "no extra read: its row was already known");
+  assert.equal(fleet.pinned("m_x", "x"), true);
+  assert.ok(tickets.includes("x/m_x"));
+  assert.deepEqual(sent.filter((s) => s.command === "send_message" && s.machine === "m_x").map((s) => s.context), ["x"]);
+});
+
+test("a release while the on-demand read is in flight pins nothing (organization change, logout)", async () => {
+  const { fleet, router, refresh, taskMachines, listGate, tickets } = web();
+  await refresh();
+  let open!: () => void;
+  listGate.value = new Promise((resolve) => { open = resolve; });
+  const send = router.handle("send_message", { project: "", session: "s1", prompt: "x" }, taskOptions("x", "m_x", "w_x")).catch(() => {});
+  await flush();
+  taskMachines.release();
+  open();
+  await send;
+  assert.equal(fleet.pinned("m_x", "x"), false);
+  assert.deepEqual(tickets.filter((t) => t.startsWith("x/")), []);
+});
+
+test("a task whose machine is not in its organization reads /v1/machines once, not on every call", async () => {
+  const { router, refresh, listed } = web();
+  await refresh();
+  for (let i = 0; i < 5; i++) await router.handle("load_session", { project: "", session: "s1" }, taskOptions("x", "m_gone", "w_x")).catch(() => {});
+  assert.equal(listed.filter((c) => c === "x").length, 1);
 });
