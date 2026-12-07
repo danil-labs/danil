@@ -28,7 +28,7 @@ export function createFormularioDeProveedor(p: Provider, proveedores: ReturnType
             quiere. Con su aviso: por este camino GitHub no
             sabe dar solo lectura. */}
         {/* GitHub lo conecta desde la cabecera de la sección. */}
-        <Show when={p.browser_login && p.id !== "github"}>
+        <Show when={p.browser_login}>
           <SettingsRow
             label={t("settings.providers.browser_row")}
             description={prosa(p.login_help)}
@@ -39,7 +39,7 @@ export function createFormularioDeProveedor(p: Provider, proveedores: ReturnType
               disabled={estado() !== null}
               onClick={() => void conectarEnNavegador(p)}
             >
-              {p.id === "github" ? t("providers.github.connect") : t("settings.providers.browser_login", { name: p.name })}
+              {t("settings.providers.browser_login", { name: p.name })}
             </Button>
           </SettingsRow>
         </Show>

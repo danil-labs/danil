@@ -12,6 +12,7 @@ import {
   type DriveDeEscritorio,
   type EstadoDeDrive,
   type EstadoDeZotero,
+  type GithubStatus,
   type Proveedor,
   type VinculoBib,
 } from "../queries";
@@ -35,6 +36,7 @@ export function createEstadoDeIntegraciones(props: IntegracionesProps) {
           .map((i) => ({ ...i, comun: true }))
       : INTEGRACIONES();
   const [proveedores, setProveedores] = createSignal<Proveedor[]>([]);
+  const [github, setGithub] = createSignal<GithubStatus | null>(null);
   const [conocidos, setConocidos] = createSignal<Conocido[]>([]);
   const [agentesMcp, setAgentesMcp] = createSignal<AgenteMcp[]>([]);
   const [estados, setEstados] = createStore<Record<string, EstadoDeIntegracion>>({});
@@ -81,6 +83,12 @@ export function createEstadoDeIntegraciones(props: IntegracionesProps) {
       const d = drive();
       if (d?.connected) return { k: "conectada", detalle: d.connected.email || d.connected.name };
       return descargaDeDrive(d?.install) ?? { k: "libre" };
+    }
+    if (i.via === "github") {
+      const g = github();
+      if (!g?.connected) return { k: "libre" };
+      if (g.status === "reauthorize") return { k: "detectada", detalle: g.login ? `@${g.login}` : t("onboarding.tools.needs_login") };
+      return { k: "conectada", detalle: g.login ? `@${g.login}` : descripcion(i.id) };
     }
     if (i.via === "proveedor") {
       const c = proveedor(i.id)?.connected;
@@ -157,7 +165,7 @@ export function createEstadoDeIntegraciones(props: IntegracionesProps) {
   };
 
   return {
-    integraciones, proveedores, setProveedores, conocidos, setConocidos, agentesMcp, setAgentesMcp, estados, setEstados, errores, setErrores, borradores, setBorradores, motivos, setMotivos, verMas, setVerMas, falloDeCarga, setFalloDeCarga, drive, setDrive, escritorio, setEscritorio, zotero, setZotero, bibs, setBibs, sincronizandoBibs, setSincronizandoBibs, oficial, scope, agenteDeSesion, proveedor, conocido, descargaDeDrive, viva, unidad, borrador, guardado, abrirFormulario, contarConectadas, usarUnidad, segunZotero, formularioAbierto, detalle,
+    integraciones, proveedores, setProveedores, github, setGithub, conocidos, setConocidos, agentesMcp, setAgentesMcp, estados, setEstados, errores, setErrores, borradores, setBorradores, motivos, setMotivos, verMas, setVerMas, falloDeCarga, setFalloDeCarga, drive, setDrive, escritorio, setEscritorio, zotero, setZotero, bibs, setBibs, sincronizandoBibs, setSincronizandoBibs, oficial, scope, agenteDeSesion, proveedor, conocido, descargaDeDrive, viva, unidad, borrador, guardado, abrirFormulario, contarConectadas, usarUnidad, segunZotero, formularioAbierto, detalle,
   };
 }
 
