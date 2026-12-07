@@ -14,10 +14,6 @@ export type GithubAccountState = {
   connected: boolean;
   reauthorize: boolean;
   session: boolean | null;
-  /** Para la insignia de la cabecera: sin licencia, GitHub sin responder o esperando al navegador. */
-  license?: boolean;
-  unavailable?: boolean;
-  waiting?: boolean;
   connect?: () => void;
 };
 

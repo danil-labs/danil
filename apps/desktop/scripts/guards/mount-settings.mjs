@@ -12,7 +12,7 @@ const providerCalls = [];
 let authentications = 0;
 const providerInfo = (scope) => ({
   id: "github", name: "GitHub", fields: [], browser_login: true,
-  select_area: true, setup_url: "https://github.com/apps/danil-app/installations/new",
+  select_area: true, setup_url: "https://github.com/apps/terminus-app/installations/new",
   token_label: "Token", token_help: "", token_url: "", login_help: "",
   area_label: "organización", areas_label: "organizaciones", area_help: "",
   connected: { data: {}, workspace: "person", identity: { user: "person", name: "Person" },
@@ -42,7 +42,7 @@ const providers = await boot("listo", "provider-workspaces", {
   finish_browser_login: ({ scope }) => providerInfo(scope),
   git_host_pending_setup: null,
   open_external: ({ target }) => {
-    assert.ok(["https://github.com/login/device", "https://github.com/apps/danil-app/installations/new"].includes(target));
+    assert.ok(["https://github.com/login/device", "https://github.com/apps/terminus-app/installations/new"].includes(target));
     if (target.endsWith("/installations/new")) available = [{ key: "acme", name: "acme" }, { key: "other", name: "other" }];
   },
 });

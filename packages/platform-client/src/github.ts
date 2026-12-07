@@ -16,8 +16,6 @@ export type GithubStatus = {
   status: "active" | "reauthorize" | null;
   login: string | null;
   avatar: string | null;
-  /** La misma foto ya como `data:image/…`: la ventana no pinta imágenes remotas. */
-  avatar_data: string | null;
   version: number | null;
   install_url: string | null;
 };
@@ -25,7 +23,7 @@ export type GithubStatus = {
 export type GithubInstallation = {
   key: string;
   installation_id: number;
-  account: { login: string; type: string | null; avatar: string | null; avatar_data: string | null };
+  account: { login: string; type: string | null; avatar: string | null };
   repository_selection: "all" | "selected" | null;
   /** La página de esa instalación en GitHub. */
   html_url: string | null;
@@ -52,8 +50,6 @@ export type GithubSource = { endpoint: string; getToken: () => Promise<string>; 
 
 const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
 const str = (v: unknown): string | null => (typeof v === "string" && v ? v : null);
-/** Solo una imagen incrustada (`data:image/…`); cualquier otra cosa no se pinta. */
-const imageData = (v: unknown): string | null => (typeof v === "string" && v.startsWith("data:image/") ? v : null);
 const num = (v: unknown): number | null => (typeof v === "number" && Number.isFinite(v) ? v : null);
 
 /** El `code` de `application/problem+json`; `{ error: { code } }` si viene del transporte del borde. */
@@ -93,7 +89,6 @@ export function githubStatusOf(raw: unknown): GithubStatus {
     status: connected ? status : null,
     login,
     avatar: str(raw.avatar),
-    avatar_data: connected ? imageData(raw.avatar_data_url ?? raw.avatar_data) : null,
     version: num(raw.version),
     install_url: githubUrl(raw.install_url),
   };
@@ -109,12 +104,7 @@ export function githubInstallationsOf(raw: unknown): GithubInstallations {
       {
         key: i.key as string,
         installation_id: i.installation_id as number,
-        account: {
-          login: str(account.login) ?? (i.key as string),
-          type: str(account.type),
-          avatar: str(account.avatar),
-          avatar_data: imageData(account.avatar_data_url ?? account.avatar_data),
-        },
+        account: { login: str(account.login) ?? (i.key as string), type: str(account.type), avatar: str(account.avatar) },
         repository_selection: selection,
         html_url: githubUrl(i.html_url),
       },
