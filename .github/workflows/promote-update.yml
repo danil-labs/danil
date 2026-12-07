@@ -162,7 +162,7 @@ jobs:
           PLATFORMS: ${{ steps.validate.outputs.platforms }}
         run: |
           set -euo pipefail
-          [ "$(gh release view updater-stable --repo "$GITHUB_REPOSITORY" --json isLatest -q .isLatest)" = "false" ] \
+          [ "$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name 2>/dev/null || true)" != "updater-stable" ] \
             || { echo "::error::updater-stable no debe estar marcada como Latest"; exit 1; }
 
           BASE="https://github.com/$GITHUB_REPOSITORY/releases/download/updater-stable"
