@@ -7,7 +7,10 @@ use std::path::Path;
 
 use tauri::http::{header, Response, StatusCode};
 
-pub const SCHEME: &str = "terminus-image";
+pub const SCHEME: &str = "danil-image";
+pub const LEGACY_SCHEME: &str = "terminus-image";
+#[cfg(test)]
+pub const SCHEMES: [&str; 2] = [SCHEME, LEGACY_SCHEME];
 
 const TOPE_BYTES: u64 = 25 * 1024 * 1024;
 
@@ -85,5 +88,23 @@ fn servir(uri_path: &str) -> Response<Vec<u8>> {
     match std::fs::read(path) {
         Ok(bytes) => respuesta(StatusCode::OK, tipo, bytes),
         Err(_) => falla(StatusCode::NOT_FOUND),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn ambos_esquemas_usan_el_mismo_resolutor_y_contienen_la_ruta() {
+        assert_eq!(SCHEMES, ["danil-image", "terminus-image"]);
+        assert_eq!(
+            ruta_de("/%2Ftmp%2Ffoto.png").as_deref(),
+            Some("/tmp/foto.png")
+        );
+        assert!(ruta_de("/%2F%2Fservidor%2Fcompartido.png").is_none());
+        assert!(ruta_de("/relativa.png").is_none());
+        assert_eq!(tipo_de(Path::new("/tmp/foto.png")), Some("image/png"));
+        assert_eq!(tipo_de(Path::new("/tmp/nota.txt")), None);
     }
 }

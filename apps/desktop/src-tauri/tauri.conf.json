@@ -1,8 +1,9 @@
 {
   "$schema": "../node_modules/@tauri-apps/cli/config.schema.json",
   "productName": "Danil",
+  "mainBinaryName": "danil-desktop",
   "version": "0.3.6",
-  "identifier": "ai.danil.terminus",
+  "identifier": "ai.danil.desktop",
   "build": {
     "frontendDist": "../dist",
     "devUrl": "http://localhost:5174",
@@ -27,7 +28,7 @@
       }
     ],
     "security": {
-      "csp": "default-src 'self'; script-src 'self'; script-src-elem 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: terminus-image: http://terminus-image.localhost; font-src 'self' data:; media-src 'self' data:; connect-src 'self' ipc: http://ipc.localhost wss://*.danil.ai https://danil-task-uploads-beta-692771913305.s3.us-east-1.amazonaws.com; frame-src 'self' terminus-page: http://terminus-page.localhost https://messaging.danil.ai https://*.preview.danil.ai; object-src 'none'; base-uri 'none'; form-action 'none'"
+      "csp": "default-src 'self'; script-src 'self'; script-src-elem 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: danil-image: http://danil-image.localhost terminus-image: http://terminus-image.localhost; font-src 'self' data:; media-src 'self' data:; connect-src 'self' ipc: http://ipc.localhost wss://*.danil.ai https://danil-task-uploads-beta-692771913305.s3.us-east-1.amazonaws.com; frame-src 'self' danil-page: http://danil-page.localhost terminus-page: http://terminus-page.localhost https://messaging.danil.ai https://*.preview.danil.ai; object-src 'none'; base-uri 'none'; form-action 'none'"
     }
   },
   "bundle": {

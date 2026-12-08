@@ -3,7 +3,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
+  AUTH_STORAGE_PREFIX,
   DEFAULT_WEB_BASE,
+  LEGACY_AUTH_STORAGE_PREFIX,
   LEGACY_NAME,
   LEGACY_TASK_LINK_SCHEME,
   LEGACY_VISUAL_DIRECTIVE,
@@ -14,7 +16,15 @@ import {
   VISUAL_DIRECTIVE_PREFIX,
   legacyCompatActive,
   legacyEnvName,
+  legacyStorageKey,
+  readCompatAsyncStorage,
+  readCompatStorage,
+  removeCompatAsyncStorage,
+  removeCompatStorage,
+  writeCompatAsyncStorage,
+  writeCompatStorage,
 } from "../src/lib/legacyCompat.ts";
+import { WEB_LAYOUT_KEY, chosenWebLayout } from "../src/lib/webLayout.ts";
 import { connectorLink, internalTaskLink, previewLink } from "../src/lib/chat/links.ts";
 import { mentionsVisualDirective, parseVisualDirective, startsVisualDirective, visualDirectiveLines } from "../src/lib/chat/visual.ts";
 
@@ -87,4 +97,55 @@ test("directiva de visualización: ::danil-visual y la anterior se leen igual", 
   assert.equal(startsVisualDirective("::otro-visual{}"), false);
   const text = `x\n${VISUAL_DIRECTIVE_PREFIX}{file="a.html"}\n${LEGACY_VISUAL_DIRECTIVE}{file="b.html"}\n  ${VISUAL_DIRECTIVE_PREFIX}{file="c.html"}`;
   assert.deepEqual([...text.matchAll(visualDirectiveLines())].map((m) => m[0]), [`${VISUAL_DIRECTIVE_PREFIX}{file="a.html"}`, `${LEGACY_VISUAL_DIRECTIVE}{file="b.html"}`]);
+});
+
+test("almacenamiento dual: lee llave nueva, cae a la anterior en ventana de 90 días y escribe solo la nueva", async () => {
+  assert.equal(legacyStorageKey("danil.web.layout"), `${LEGACY_NAME}.web.layout`);
+  assert.equal(legacyStorageKey(`${AUTH_STORAGE_PREFIX}session`), `${LEGACY_AUTH_STORAGE_PREFIX}session`);
+  assert.equal(legacyStorageKey("otra.clave"), null);
+
+  const map = new Map<string, string>();
+  const sync = {
+    getItem: (k: string) => map.get(k) ?? null,
+    setItem: (k: string, v: string) => { map.set(k, v); },
+    removeItem: (k: string) => { map.delete(k); },
+  };
+  const legacyLayout = legacyStorageKey(WEB_LAYOUT_KEY)!;
+  map.set(legacyLayout, "mobile");
+
+  assert.equal(readCompatStorage(sync, WEB_LAYOUT_KEY), "mobile");
+  assert.equal(
+    chosenWebLayout({ matchMedia: () => ({ matches: false }), sessionStorage: sync }),
+    "mobile",
+  );
+  // Pasado RETIRE_AFTER deja de leer la llave anterior.
+  assert.equal(readCompatStorage(sync, WEB_LAYOUT_KEY, new Date(Date.parse(RETIRE_AFTER) + 2 * DAY)), null);
+
+  // Escribir guarda en la llave nueva y limpia la vieja.
+  writeCompatStorage(sync, WEB_LAYOUT_KEY, "desktop");
+  assert.equal(map.get(WEB_LAYOUT_KEY), "desktop");
+  assert.equal(map.has(legacyLayout), false);
+  assert.equal(readCompatStorage(sync, WEB_LAYOUT_KEY), "desktop");
+
+  // Si existen ambas, la nueva tiene prioridad.
+  map.set(legacyLayout, "mobile");
+  assert.equal(readCompatStorage(sync, WEB_LAYOUT_KEY), "desktop");
+  removeCompatStorage(sync, WEB_LAYOUT_KEY);
+  assert.equal(map.has(WEB_LAYOUT_KEY), false);
+  assert.equal(map.has(legacyLayout), false);
+
+  // Variante asíncrona (usada en Móvil).
+  const asyncMap = new Map<string, string>([[`${LEGACY_NAME}.theme`, "dark"]]);
+  const asyncStore = {
+    get: async (k: string) => asyncMap.get(k) ?? null,
+    set: async (k: string, v: string) => { asyncMap.set(k, v); },
+    remove: async (k: string) => { asyncMap.delete(k); },
+  };
+  assert.equal(await readCompatAsyncStorage(asyncStore, "danil.theme"), "dark");
+  assert.equal(await readCompatAsyncStorage(asyncStore, "danil.theme", new Date(Date.parse(RETIRE_AFTER) + 2 * DAY)), null);
+  await writeCompatAsyncStorage(asyncStore, "danil.theme", "light");
+  assert.equal(asyncMap.get("danil.theme"), "light");
+  assert.equal(asyncMap.has(`${LEGACY_NAME}.theme`), false);
+  await removeCompatAsyncStorage(asyncStore, "danil.theme");
+  assert.equal(asyncMap.size, 0);
 });

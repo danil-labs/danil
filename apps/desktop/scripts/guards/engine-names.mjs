@@ -35,7 +35,7 @@ for (const platform of ["linux", "windows", "macos"]) {
 }
 
 const hooks = read("src-tauri/windows/hooks.nsh");
-for (const macro of ["TERMINUS_KILL_ENGINE", "TERMINUS_SWEEP", "TERMINUS_SET_ASIDE"]) {
+for (const macro of ["DANIL_KILL_ENGINE", "DANIL_SWEEP", "DANIL_SET_ASIDE"]) {
   const body = new RegExp(`!macro ${macro}\\b([\\s\\S]*?)!macroend`).exec(hooks)?.[1];
   if (!body) {
     violations.push(`src-tauri/windows/hooks.nsh  falta la macro ${macro}`);

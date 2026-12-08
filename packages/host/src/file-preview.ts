@@ -1,7 +1,7 @@
 import { convertFileSrc, type InvokeOptions } from "@tauri-apps/api/core";
 import { invoke } from "../../engine-client/src/client.ts";
 
-export function convertLocalFileSrc(path: string, protocol = "terminus-image"): string {
+export function convertLocalFileSrc(path: string, protocol = "danil-image"): string {
   return convertFileSrc(path, protocol);
 }
 

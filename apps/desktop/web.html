@@ -566,7 +566,7 @@
           var path = location.pathname.replace(/\/+$/, "");
           skip = /\/(connect|auth|sign-in|admin|billing|preview-auth)$/.test(path) || /\/m(\/|$)/.test(location.pathname);
           if (!skip && new URLSearchParams(location.search).get("demo") === "1") skip = true;
-          var layout = sessionStorage.getItem("terminus.web.layout");
+          var layout = sessionStorage.getItem("danil.web.layout") || sessionStorage.getItem("terminus.web.layout");
           if (layout === "mobile") skip = true;
           else if (layout !== "desktop" && matchMedia("(pointer: coarse) and (max-width: 599px), (pointer: coarse) and (orientation: landscape) and (max-height: 500px)").matches) skip = true;
         } catch (e) {}
@@ -701,7 +701,7 @@
         try {
           for (var i = 0; i < localStorage.length; i++) {
             var key = localStorage.key(i) || "";
-            if ((key.indexOf("-auth-token") !== -1 || key.indexOf("terminus-auth:") === 0) && localStorage.getItem(key)) {
+            if ((key.indexOf("-auth-token") !== -1 || key.indexOf("danil-auth:") === 0 || key.indexOf("terminus-auth:") === 0) && localStorage.getItem(key)) {
               pintarMarco();
               break;
             }

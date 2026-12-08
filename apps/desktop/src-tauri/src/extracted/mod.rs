@@ -436,8 +436,7 @@ fn start(client: Option<Arc<Client>>, autostart: bool, launcher: launcher::Launc
                         // El iframe aislado nace vacío antes de recibir su documento.
                         || url.as_str() == "about:blank"
                         // El marco de la vista previa de un `.html`: en macOS y Linux esto también filtra marcos.
-                        || url.scheme() == page_preview::SCHEME
-                        || url.host_str() == Some("terminus-page.localhost")
+                        || page_preview::es_origen_permitido(url)
                     {
                         return true;
                     }
@@ -470,7 +469,17 @@ fn start(client: Option<Arc<Client>>, autostart: bool, launcher: launcher::Launc
             |_ctx, request, responder| local_image::atender(request, responder),
         )
         .register_asynchronous_uri_scheme_protocol(
+            local_image::LEGACY_SCHEME,
+            |_ctx, request, responder| local_image::atender(request, responder),
+        )
+        .register_asynchronous_uri_scheme_protocol(
             page_preview::SCHEME,
+            |ctx, request, responder| {
+                page_preview::atender(ctx.app_handle().clone(), request, responder)
+            },
+        )
+        .register_asynchronous_uri_scheme_protocol(
+            page_preview::LEGACY_SCHEME,
             |ctx, request, responder| {
                 page_preview::atender(ctx.app_handle().clone(), request, responder)
             },

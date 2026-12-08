@@ -95,7 +95,7 @@ fn installation() -> io::Result<Installation> {
     terminus_engine_client::private_directory(&data)
         .map_err(|_| io::Error::other("background_existing_root_required"))?;
     let data = data.canonicalize()?;
-    let config = home.join(".config/terminus");
+    let config = home.join(".config/danil");
     let mut hasher = Sha256::new();
     io::copy(&mut File::open(&engine)?, &mut hasher)?;
     let sha256 = format!("{:x}", hasher.finalize());
@@ -259,9 +259,10 @@ fn prepare(installation: &Installation, output: &Path, profile: &Value) -> io::R
         installation.data.clone(),
         installation.config.clone(),
         installation.home.join("Library/LaunchAgents"),
-        installation
-            .home
-            .join("Library/Application Support/ai.danil.terminus-window"),
+        installation.home.join(format!(
+            "Library/Application Support/{}-window",
+            service_plan::IDENTITY
+        )),
         installation
             .executable
             .ancestors()

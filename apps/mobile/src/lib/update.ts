@@ -12,11 +12,13 @@
  * decide. Es lo mismo que hace la web de escritorio (`apps/desktop/src/web/UpdateNotice.tsx`).
  */
 
+import { readCompatStorage, writeCompatStorage } from "../../../../packages/ui/src/lib/legacyCompat.ts";
+
 /** Cada cuánto una página a la vista vuelve a preguntar. */
 const CHECK_EVERY = 10 * 60_000;
 /** Una recarga por ventana de tiempo: un trozo roto de verdad no entra en bucle. */
 const RELOAD_GAP = 30_000;
-const RELOADED_AT = "terminus.phone.reloaded-at";
+const RELOADED_AT = "danil.phone.reloaded-at";
 const SCRIPT = /<script\b[^>]*\bsrc="([^"]*\/_expo\/static\/js\/web\/[^"]+\.js)"/g;
 
 /**
@@ -77,12 +79,12 @@ function typing() {
 }
 
 function reloadOrAsk() {
-  const last = Number(sessionStorage.getItem(RELOADED_AT) ?? 0);
+  const last = Number(readCompatStorage(sessionStorage, RELOADED_AT) ?? 0);
   if (typing() || Date.now() - last < RELOAD_GAP) {
     notice?.();
     return;
   }
-  sessionStorage.setItem(RELOADED_AT, String(Date.now()));
+  writeCompatStorage(sessionStorage, RELOADED_AT, String(Date.now()));
   window.location.reload();
 }
 

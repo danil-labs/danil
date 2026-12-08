@@ -4,7 +4,7 @@ import { store } from "./store";
 /** El tema que eligió la persona en su perfil: Claro, Oscuro o el del sistema. */
 export type ThemeChoice = "light" | "dark" | "system";
 
-const KEY = "terminus.theme";
+const KEY = "danil.theme";
 let choice: ThemeChoice = "system";
 const listeners = new Set<() => void>();
 const publish = (next: ThemeChoice) => {

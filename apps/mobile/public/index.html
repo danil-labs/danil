@@ -18,13 +18,13 @@
          evita un bucle si la raíz servida es de otra versión y devuelve aquí. */
       (function () {
         try {
-          var saved = sessionStorage.getItem("terminus.web.layout");
+          var saved = sessionStorage.getItem("danil.web.layout") || sessionStorage.getItem("terminus.web.layout");
           var phone = matchMedia("(pointer: coarse) and (max-width: 599px), (pointer: coarse) and (orientation: landscape) and (max-height: 500px)").matches;
           if (saved === "mobile" || (saved !== "desktop" && phone)) return;
-          if (sessionStorage.getItem("terminus.web.left-phone")) return;
+          if (sessionStorage.getItem("danil.web.left-phone") || sessionStorage.getItem("terminus.web.left-phone")) return;
           var at = location.pathname.search(/\/m(\/|$)/);
           if (at < 0) return;
-          sessionStorage.setItem("terminus.web.left-phone", "1");
+          sessionStorage.setItem("danil.web.left-phone", "1");
           location.replace(location.pathname.slice(0, at) + "/");
         } catch (e) {}
       })();

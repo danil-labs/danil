@@ -6,6 +6,20 @@ export { type RadiusStep, type TextStep, CHANNEL_COLORS, RADIUS, TEXT, TEXT_STEP
 export { FOLDER_PALETTE, folderColor } from "./lib/folderColor.ts";
 export { type Plural, type Word, type WordKey, WORDS, word } from "./words.ts";
 export { type WebLayout, MOBILE_WEB_DIR, PHONE_QUERY, WEB_LAYOUT_KEY, chosenWebLayout } from "./lib/webLayout.ts";
+export {
+  AUTH_STORAGE_PREFIX,
+  LEGACY_AUTH_STORAGE_PREFIX,
+  legacyStorageKey,
+  readCompatStorage,
+  writeCompatStorage,
+  removeCompatStorage,
+  readCompatAsyncStorage,
+  writeCompatAsyncStorage,
+  removeCompatAsyncStorage,
+  type SyncStorageReader,
+  type SyncStorage,
+  type AsyncStorage,
+} from "./lib/legacyCompat.ts";
 export { ASTRO_BODIES, ASTRO_COLORS, ASTRO_SHAPES, astroBody, astroColors, isAstroBody, type AstroBody, type AstroNode } from "./astro.ts";
 export { type AgentFaceArt, type AgentFaceId, type AgentFaceShape, AGENT_FACES, agentFaceInk, agentFaceMotion, agentMosaicCells, agentMosaicId, ensureAgentMosaic } from "./agentFaces.ts";
 export { type AgentMark, type AgentMarkId, type MarkPath, AGENT_MARKS, agentMarkId } from "./agentMarks.ts";

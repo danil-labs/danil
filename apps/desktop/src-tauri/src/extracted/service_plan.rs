@@ -2,8 +2,8 @@
 use serde_json::{json, Value};
 use std::{io, path::Path};
 
-pub const IDENTITY: &str = "ai.danil.terminus";
-pub const LABEL: &str = "ai.danil.terminus.background-host";
+pub const IDENTITY: &str = "ai.danil.desktop";
+pub const LABEL: &str = "ai.danil.desktop.background-host";
 
 pub fn metadata(value: &Value, contract: &str) -> io::Result<()> {
     let engine = &value["result"]["engine"];
@@ -262,9 +262,10 @@ mod tests {
     #[test]
     fn plist_escapes_paths_and_supervises_only_failures() {
         let document = plist(Path::new(
-            "/Applications/A&B's <test>.app/Contents/MacOS/terminus",
+            "/Applications/A&B's <test>.app/Contents/MacOS/danil-desktop",
         ))
         .unwrap();
+        assert!(document.contains("<string>ai.danil.desktop.background-host</string>"));
         assert!(document.contains("A&amp;B&apos;s &lt;test&gt;.app"));
         assert!(document.contains("<key>SuccessfulExit</key><false/>"));
         assert!(document.contains("<key>AbandonProcessGroup</key><false/>"));

@@ -65,3 +65,94 @@ export function legacyEnvName(name: string): string | null {
 
 /** La base con que se sirve la web cuando la compilación no dice otra: las rutas `/terminus` se conservan. */
 export const DEFAULT_WEB_BASE = `/${LEGACY_NAME}/`;
+
+// --- Almacenamiento local y de sesión (Web y Móvil, ventana de 90 días) -----------------------------------
+
+const STORAGE_PREFIXES: readonly (readonly [string, string])[] = [
+  ["danil.", `${LEGACY_NAME}.`],
+  ["danil-auth:", `${LEGACY_NAME}-auth:`],
+];
+
+/** Prefijo actual y anterior de las llaves de autenticación en navegador. */
+export const AUTH_STORAGE_PREFIX = "danil-auth:";
+export const LEGACY_AUTH_STORAGE_PREFIX = `${LEGACY_NAME}-auth:`;
+
+/** La llave anterior de una nueva (`danil.web.layout` → `terminus.web.layout`, `danil-auth:x` → `terminus-auth:x`), o `null`. */
+export function legacyStorageKey(key: string): string | null {
+  for (const [current, legacy] of STORAGE_PREFIXES) {
+    if (key.startsWith(current)) return legacy + key.slice(current.length);
+  }
+  return null;
+}
+
+export type SyncStorageReader = {
+  getItem(key: string): string | null;
+};
+
+export type SyncStorage = SyncStorageReader & {
+  setItem(key: string, value: string): void;
+  removeItem(key: string): void;
+};
+
+export type AsyncStorage = {
+  get(key: string): Promise<string | null>;
+  set(key: string, value: string): Promise<void>;
+  remove(key: string): Promise<void>;
+};
+
+/** Lee primero la llave nueva y, si falta dentro de la ventana de 90 días, cae a la llave anterior. */
+export function readCompatStorage(storage: SyncStorageReader, key: string, now: Date = new Date()): string | null {
+  const current = storage.getItem(key);
+  if (current !== null) return current;
+  if (!legacyCompatActive(now)) return null;
+  const legacy = legacyStorageKey(key);
+  return legacy ? storage.getItem(legacy) : null;
+}
+
+/** Escribe siempre en la llave nueva y limpia la anterior para evitar copias divergentes. */
+export function writeCompatStorage(storage: SyncStorage, key: string, value: string): void {
+  storage.setItem(key, value);
+  const legacy = legacyStorageKey(key);
+  if (legacy) storage.removeItem(legacy);
+}
+
+/** Elimina tanto la llave nueva como su equivalente anterior si existe. */
+export function removeCompatStorage(storage: SyncStorage, key: string): void {
+  storage.removeItem(key);
+  const legacy = legacyStorageKey(key);
+  if (legacy) storage.removeItem(legacy);
+}
+
+/** Lectura dual asíncrona: llave nueva → fallback anterior mientras `RETIRE_AFTER` siga vigente. */
+export async function readCompatAsyncStorage(
+  storage: Pick<AsyncStorage, "get">,
+  key: string,
+  now: Date = new Date(),
+): Promise<string | null> {
+  const current = await storage.get(key);
+  if (current !== null) return current;
+  if (!legacyCompatActive(now)) return null;
+  const legacy = legacyStorageKey(key);
+  return legacy ? await storage.get(legacy) : null;
+}
+
+/** Escritura asíncrona en la llave nueva y limpieza de la anterior. */
+export async function writeCompatAsyncStorage(
+  storage: Pick<AsyncStorage, "set" | "remove">,
+  key: string,
+  value: string,
+): Promise<void> {
+  await storage.set(key, value);
+  const legacy = legacyStorageKey(key);
+  if (legacy) await storage.remove(legacy);
+}
+
+/** Borrado asíncrono de la llave nueva y de la anterior. */
+export async function removeCompatAsyncStorage(
+  storage: Pick<AsyncStorage, "remove">,
+  key: string,
+): Promise<void> {
+  await storage.remove(key);
+  const legacy = legacyStorageKey(key);
+  if (legacy) await storage.remove(legacy);
+}
