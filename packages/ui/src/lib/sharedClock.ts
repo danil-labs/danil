@@ -7,7 +7,7 @@
  * (`global.css`), todos cambian en el mismo cuadro: 12 repintados por segundo
  * con uno o con cuarenta. Entra sola toda animación de CSS infinita.
  */
-import { createSignal, onCleanup } from "solid-js";
+import { batch, createSignal, onCleanup } from "solid-js";
 
 function alignToSharedClock(event: AnimationEvent) {
   const target = event.target as Element | null;
@@ -35,27 +35,32 @@ export function startVisibleInterval(
 ): () => void {
   const doc = typeof document === "undefined" ? null : document;
   let timer: ReturnType<typeof setInterval> | null = null;
+  let disposed = false;
   const stop = () => {
     if (timer === null) return;
     clearInterval(timer);
     timer = null;
   };
   const start = () => {
-    if (timer !== null) return;
+    if (disposed || timer !== null) return;
     timer = setInterval(run, every);
   };
   const sync = () => {
+    if (disposed) return;
     if (!doc) return start();
     if (doc.hidden) {
       stop();
       return;
     }
+    if (timer !== null) return;
     options?.onVisible?.();
+    if (disposed) return;
     start();
   };
   if (!doc || !doc.hidden) start();
   doc?.addEventListener("visibilitychange", sync);
   return () => {
+    disposed = true;
     stop();
     doc?.removeEventListener("visibilitychange", sync);
   };
@@ -74,7 +79,9 @@ function subscribeSharedClock(every: number, listener: (now: number) => void): (
     const listeners = new Set<(now: number) => void>();
     const broadcast = () => {
       const stamp = Date.now();
-      for (const fn of listeners) fn(stamp);
+      batch(() => {
+        for (const fn of [...listeners]) fn(stamp);
+      });
     };
     const dispose = startVisibleInterval(broadcast, every, { onVisible: broadcast });
     ticker = { listeners, dispose };

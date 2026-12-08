@@ -11,7 +11,7 @@ import { seMandaSinSuperficie } from "../../../../ui/src/lib/queue.ts";
 import { taskChatPresentation } from "../components/TaskChatPresentation";
 import type { RespuestaRapida } from "../components/thread/AgentAnswer";
 import type { Msg } from "../model/messageTypes";
-import { computeComposerLayout } from "../model/composerLayout";
+import { computeComposerLayout, createComposerHeightController } from "../model/composerLayout";
 import { seguirElFondo } from "../model/paste";
 import { createVisualBudget } from "../model/visualBudget";
 import type { ChatProps } from "./chat-props";
@@ -138,12 +138,11 @@ export function createChatComposerState(props: ChatProps, deps: ChatComposerStat
   // cae sobre el campo viejo. La reclamación la recoge el campo nuevo.
   let campoResize: ResizeObserver | undefined;
   let campoWidth = -1;
+  const alturaCampo = createComposerHeightController();
   onCleanup(() => { campoResize?.disconnect(); campoResize = undefined; });
   const tomarCampo = (el: HTMLTextAreaElement) => {
     deps.campo = el;
-    ultimoAltoCampo = 0;
-    ultimoLargoCampo = 0;
-    ultimoAnchoAjustado = -1;
+    alturaCampo.reset();
     campoResize?.disconnect();
     campoWidth = el.clientWidth;
     if (typeof ResizeObserver !== "undefined") {
@@ -173,22 +172,7 @@ export function createChatComposerState(props: ChatProps, deps: ChatComposerStat
   /** Dónde dejar el cursor cuando el texto nuevo ya haya bajado. */
 
   /** La caja crece con el texto hasta su tope y ahí empieza a scrollear. */
-  let ultimoAltoCampo = 0, ultimoLargoCampo = 0, ultimoAnchoAjustado = -1;
-  function ajustarAlto(forzarEncoger = false) {
-    const el = deps.campo;
-    if (!el) return;
-    const valor = el.value;
-    if (!valor) {
-      if (el.style.height !== "") el.style.height = "";
-      ultimoAltoCampo = 0; ultimoLargoCampo = 0;
-      return;
-    }
-    const puedeEncoger = forzarEncoger || valor.length < ultimoLargoCampo || campoWidth !== ultimoAnchoAjustado;
-    ultimoLargoCampo = valor.length; ultimoAnchoAjustado = campoWidth;
-    if (puedeEncoger && el.style.height !== "") el.style.height = "auto";
-    const medido = el.scrollHeight;
-    if (medido > 0 && medido !== ultimoAltoCampo) { ultimoAltoCampo = medido; el.style.height = `${medido}px`; }
-  }
+  const ajustarAlto = (forzarEncoger = false) => alturaCampo.adjust(deps.campo, campoWidth, forzarEncoger);
 
   /**
    * El alto pertenece al valor que se está mostrando, no al gesto que lo

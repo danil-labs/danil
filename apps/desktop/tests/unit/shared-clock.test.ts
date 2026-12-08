@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createRoot } from "solid-js";
+import { createEffect, createRoot } from "solid-js";
 
 type VisibilityListener = () => void;
 
@@ -178,12 +178,90 @@ test("startVisibleInterval pausa en segundo plano y dispara onVisible al volver"
     setDocumentHidden(false);
     assert.equal(returned, 1);
     assert.equal(activeTimers.size, 1);
+    // Un visibilitychange repetido mientras ya está visible no redispara onVisible.
+    setDocumentHidden(false);
+    assert.equal(returned, 1);
     fireAllTimers(5000);
     assert.equal(ticks, 2);
 
     stop();
     assert.equal(activeTimers.size, 0);
     assert.equal(visibilityListeners.size, 0);
+  } finally {
+    restoreMocks();
+  }
+});
+
+test("startVisibleInterval no deja un temporizador huérfano si onVisible llama stop()", () => {
+  installMocks();
+  try {
+    let stop!: () => void;
+    stop = startVisibleInterval(() => {}, 1000, {
+      onVisible: () => {
+        stop();
+      },
+    });
+    assert.equal(activeTimers.size, 1);
+
+    setDocumentHidden(true);
+    assert.equal(activeTimers.size, 0);
+
+    setDocumentHidden(false);
+    assert.equal(activeTimers.size, 0, "stop() dentro de onVisible impide reanudar el intervalo");
+    assert.equal(visibilityListeners.size, 0, "limpia visibilitychange");
+  } finally {
+    restoreMocks();
+  }
+});
+
+test("createNow no deja intervalos ni oyentes si el consumidor se desmonta al volver visible", () => {
+  installMocks();
+  try {
+    let dispose!: () => void;
+    let effectRuns = 0;
+    createRoot((d) => {
+      dispose = d;
+      const now = createNow(1000);
+      createEffect(() => {
+        now();
+        effectRuns++;
+        if (effectRuns === 2) dispose();
+      });
+    });
+    assert.equal(activeTimers.size, 1);
+
+    setDocumentHidden(true);
+    assert.equal(activeTimers.size, 0);
+
+    fakeNow += 3000;
+    setDocumentHidden(false);
+    assert.equal(effectRuns, 2);
+    assert.equal(activeTimers.size, 0, "desmontarse durante broadcast al volver visible no deja timers");
+    assert.equal(visibilityListeners.size, 0, "no deja oyentes de visibilitychange colgados");
+  } finally {
+    restoreMocks();
+  }
+});
+
+test("createNow agrupa múltiples consumidores en un solo lote reactivo", () => {
+  installMocks();
+  try {
+    let dispose!: () => void;
+    let reads = 0;
+    createRoot((d) => {
+      dispose = d;
+      const a = createNow(1000);
+      const b = createNow(1000);
+      createEffect(() => {
+        a();
+        b();
+        reads++;
+      });
+    });
+    assert.equal(reads, 1);
+    fireAllTimers(1000);
+    assert.equal(reads, 2, "dos señales del mismo reloj disparan el efecto una sola vez por tic");
+    dispose();
   } finally {
     restoreMocks();
   }
