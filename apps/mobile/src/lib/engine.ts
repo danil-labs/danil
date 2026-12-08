@@ -357,7 +357,7 @@ export async function snapshotOf(host: Host, workspace: string): Promise<HostSna
     }
   }
   const liveProviders = Array.isArray(providers) ? providers : [];
-  if (liveProviders.length > 0) {
+  if (host.power() === "on" && at.cachedAt === null && Array.isArray(providers)) {
     rememberComposerProviders(host.id, workspace, liveProviders, host.context);
   }
   const effectiveProviders =
@@ -899,16 +899,27 @@ export async function resolveWakeProvider(
 ): Promise<{ provider: string; model: string | null; effort: string | null }> {
   if (requested.provider) return requested;
   if (host.power() !== "on") await host.wake();
+  let rpcError: unknown = null;
   const [surfacesRes, providersRes] = await Promise.all([
     host
       .call<Surface<Frase>[]>("list_surfaces", workspace, {})
       .then((res) => (Array.isArray(res.value) ? res.value : null))
-      .catch(() => null),
+      .catch((err) => {
+        rpcError ??= err;
+        return null;
+      }),
     host
       .call<ProviderInfo[]>("list_providers", workspace, {})
       .then((res) => (Array.isArray(res.value) ? res.value : null))
-      .catch(() => null),
+      .catch((err) => {
+        rpcError ??= err;
+        return null;
+      }),
   ]);
+  // Si ninguna lectura viva respondió, el motor NO confirmó 0 cuentas: propagar el fallo real de transporte.
+  if (surfacesRes === null && providersRes === null) {
+    throw rpcError ?? new HostError("machine_lost", "machines.lost");
+  }
   const liveSurfaces = surfacesRes ?? [];
   const liveProviders = providersRes ?? [];
   if (surfacesRes !== null) rememberComposerSurfaces(host.id, workspace, liveSurfaces, host.context);

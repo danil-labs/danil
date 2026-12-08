@@ -58,6 +58,7 @@ function makeFakeHost(opts: {
   surfaces?: Surface<Frase>[];
   providers?: ProviderInfo[];
   models?: ProviderModels;
+  failCatalogWith?: HostError;
 }) {
   let power: "on" | "off" = opts.initialPower ?? "off";
   let wakeCalls = 0;
@@ -81,8 +82,14 @@ function makeFakeHost(opts: {
     call: async <T>(command: string, _workspace: string | null, args?: object) => {
       if (power !== "on") throw new HostError("machine_off");
       sent.push({ command, args: (args ?? {}) as Record<string, unknown> });
-      if (command === "list_surfaces") return { value: (opts.surfaces ?? [antigravitySurface]) as T, cachedAt: null };
-      if (command === "list_providers") return { value: (opts.providers ?? [antigravityProvider]) as T, cachedAt: null };
+      if (command === "list_surfaces") {
+        if (opts.failCatalogWith) throw opts.failCatalogWith;
+        return { value: (opts.surfaces ?? [antigravitySurface]) as T, cachedAt: null };
+      }
+      if (command === "list_providers") {
+        if (opts.failCatalogWith) throw opts.failCatalogWith;
+        return { value: (opts.providers ?? [antigravityProvider]) as T, cachedAt: null };
+      }
       if (command === "list_models") return { value: (opts.models ?? antigravityModels) as T, cachedAt: null };
       if (command === "list_projects" || command === "list_live_sessions" || command === "list_active_turns") {
         return { value: [] as T, cachedAt: null };
@@ -163,5 +170,34 @@ test("mobile navegador frío + VM detenida sin cuentas reales: despierta y falla
   assert.ok(caught instanceof HostError);
   assert.equal(caught.code, "no_provider");
   assert.equal(failureKey(caught), "new.no_provider");
+  assert.equal(fake.sent.some((c) => c.command === "send_message"), false);
+});
+
+test("mobile fallo de transporte tras despertar NO se reporta como sin cuentas (propaga error real)", async () => {
+  installMemoryStorage();
+  clearComposerCatalogCache();
+
+  const fake = makeFakeHost({
+    initialPower: "off",
+    failCatalogWith: new HostError("machine_lost", "machines.lost"),
+  });
+  let caught: unknown = null;
+  try {
+    await createTask(fake.host, "ws-1", {
+      folder: "",
+      prompt: "Fallo de transporte tras despertar",
+      provider: "",
+      model: null,
+      agent: null,
+    });
+  } catch (error) {
+    caught = error;
+  }
+
+  assert.equal(fake.getWakeCalls(), 1);
+  assert.ok(caught instanceof HostError);
+  assert.equal(caught.code, "machine_lost");
+  assert.notEqual(caught.code, "no_provider");
+  assert.notEqual(failureKey(caught), "new.no_provider");
   assert.equal(fake.sent.some((c) => c.command === "send_message"), false);
 });

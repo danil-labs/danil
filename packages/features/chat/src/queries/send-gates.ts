@@ -20,6 +20,7 @@ import type { createAttachments } from "./attachments.ts";
 import type { createHandover } from "./handover.ts";
 import type { createSendNow } from "./send-now.ts";
 import type { createSend } from "./send.ts";
+import { currentSendOrgContext, isSameSendContext } from "./send-scope.ts";
 import type { createShellCommand } from "./shell-command.ts";
 import type { createThreadStream } from "./thread-stream.ts";
 
@@ -336,6 +337,7 @@ export function createSendGates(deps: SendGatesDeps) {
     const draftKey = claveAbierta();
     const generation = workspaceContext.generation();
     const initialWorkspace = workspaceActivo();
+    const initialContext = currentSendOrgContext();
     if (hojaDeLlevar()?.key === draftKey) return false;
     const llevar = !sessionId() && !!carryModule()?.carries()[draftKey];
     // En un solo lote junto con el arranque de `enviar`: limpiar el campo y pasar
@@ -355,7 +357,7 @@ export function createSendGates(deps: SendGatesDeps) {
         attachments,
       }, undefined, undefined, llevar ? (clave) => (carryModule() as CarryPort).runCarry(clave) : undefined);
     });
-    if (!sent && (generation === workspaceContext.generation() || initialWorkspace === null)) {
+    if (!sent && isSameSendContext(generation, workspaceContext.generation(), initialWorkspace, initialContext)) {
       drafts.restoreFailed(claveAbierta(), message, attachments);
     }
     return sent;

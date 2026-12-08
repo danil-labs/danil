@@ -456,26 +456,64 @@ export function createComposerStore(deps: {
     | { noAccount: true }
     | null
   > {
+    if (disposed || isNoMachines()) return null;
     // En arranque frío con VM apagada el workspace activo puede seguir `null` hasta que el motor responda `list_workspaces`.
-    // Fijarlo antes evita esperar 10 s en `window-context.ts` en cada lectura de `list_surfaces` y `list_models`.
+    // Fijarlo en el enrutador antes evita esperar 10 s en `window-context.ts`; `harness:workspace` se emite AL FINAL
+    // para no disparar `syncScope()` / `composerRevision++` mientras las lecturas vivas siguen en vuelo.
     let ws = untrack(workspaceActivo);
+    let hydratedWorkspace = false;
     if (!ws) {
       const startup = await rpc<{ active?: string | null; workspaces?: { id: string }[] }>("list_workspaces", {}).catch(() => null);
       ws = startup?.active ?? startup?.workspaces?.[0]?.id ?? null;
       if (ws) {
         await rpc("set_active_workspace", { id: ws }).catch(() => null);
-        if (typeof window !== "undefined") window.dispatchEvent(new Event("harness:workspace"));
+        hydratedWorkspace = true;
       }
     }
-    await cargarSuperficies(true, true, ws);
-    const usable = untrack(superficies)?.find((s) => s.usable);
+    const machine = untrack(composerMachine);
+    const routed = options(ws);
+    let liveSurfaces: Superficie[];
+    let liveAnswered = false;
+    try {
+      liveSurfaces = await withLastAnswer(
+        machine,
+        "list_surfaces",
+        async () => {
+          const live = await read(engineQueryKeys.surfaces(machine, ws), () => rpc<Superficie[]>("list_surfaces", {}, routed), ENGINE_STALE_MS.surfaces, true);
+          liveAnswered = true;
+          return live;
+        },
+        ws,
+      );
+    } catch {
+      return null;
+    }
+    if (disposed || !liveAnswered) return null;
+    const usable = liveSurfaces.find((s) => s.usable);
     if (!usable) {
-      return untrack(surfacesConfirmed) ? { noAccount: true } : null;
+      batch(() => {
+        setSuperficies(liveSurfaces);
+        setSurfacesConfirmed(true);
+        setSuperficie("");
+        setModel("");
+        setEffort("");
+      });
+      // No emitir `harness:workspace` aquí: el borrador se restaura inmediatamente en `send-gates.ts`
+      // y un `aplicar()` asíncrono del cambio `null -> ws` pisaría el texto restaurado en la caja.
+      return { noAccount: true };
     }
-    if (!untrack(catalogos)[usable.provider]?.models.length) {
-      await cargarModelos(usable.provider, true, true, ws);
+    let cat: AgentModels | null = null;
+    try {
+      cat = await withLastAnswer(
+        machine,
+        `list_models:${usable.provider}`,
+        () => read(engineQueryKeys.models(machine, ws, usable.provider), () => rpc<AgentModels>("list_models", { provider: usable.provider }, routed), ENGINE_STALE_MS.models, true),
+        ws,
+      );
+    } catch {
+      cat = untrack(catalogos)[usable.provider] ?? null;
     }
-    const cat = untrack(catalogos)[usable.provider];
+    if (disposed) return null;
     const disponibles = (cat?.models ?? []).filter((m) => esDe(usable, m));
     const currentModel = untrack(model);
     const resolvedModel =
@@ -483,14 +521,20 @@ export function createComposerStore(deps: {
       modeloPredeterminadoDe(usable, disponibles)?.id ??
       (currentModel || null);
     batch(() => {
+      setSuperficies(liveSurfaces);
+      setSurfacesConfirmed(true);
       setSuperficie(usable.id);
+      if (cat) setCatalogos((actuales) => ({ ...actuales, [usable.provider]: cat }));
       if (usable.provider !== untrack(agent)) setAgent(usable.provider);
       if (resolvedModel && resolvedModel !== untrack(model)) setModel(resolvedModel);
     });
+    const resolvedEffort = untrack(effort) || cat?.models.find((o) => o.id === resolvedModel)?.default_effort || null;
+    if (hydratedWorkspace && typeof window !== "undefined") window.dispatchEvent(new Event("harness:workspace"));
+    void providersLoader.refresh(true);
     return {
       provider: usable.provider,
       model: resolvedModel,
-      effort: effortForTurn(),
+      effort: resolvedEffort,
     };
   }
   return {

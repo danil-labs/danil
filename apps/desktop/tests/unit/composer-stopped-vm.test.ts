@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { createRoot, createSignal } from "solid-js";
 import { modoInicial } from "../../../../packages/features/chat/src/model/modes.ts";
+import { currentSendOrgContext, isSameSendContext } from "../../../../packages/features/chat/src/queries/send-scope.ts";
 import { createComposerStore } from "../../../../packages/features/composer/src/index.ts";
 import {
   clearLastAnswers,
@@ -361,6 +362,82 @@ test("lastAnswer hidrata por contexto de organización cuando workspaceActivo a�
     setActiveWorkspaceContext("ctx-org-b");
     assert.equal(peekLastAnswer<Superficie[]>("vm-shared", "list_surfaces", null), undefined);
     assert.equal(peekLastAnswer<Superficie[]>("vm-shared", "list_surfaces", "ws-a"), undefined);
+  } finally {
+    setActiveWorkspaceContext(null);
+  }
+});
+
+test("resolveAfterWake resiste cambio en vuelo de workspaceActivo (null -> ws) y emite harness:workspace al final", async () => {
+  installMemoryStorage();
+  clearLastAnswers();
+  const events: string[] = [];
+  const onWorkspace = () => { events.push("harness:workspace"); };
+  window.addEventListener("harness:workspace", onWorkspace);
+
+  const handle = createRoot((dispose) => {
+    const [workspace, setWorkspace] = createSignal<string | null>(null);
+    const [machine] = createSignal<string | null>("vm-race");
+    const [machineOn] = createSignal<boolean | undefined>(true);
+    const [connected] = createSignal(true);
+    const [session] = createSignal<string | null>(null);
+    const [workspaceMode] = createSignal<string | null>(null);
+
+    const store = createComposerStore({
+      invoke: async <T>(command: string, args?: Record<string, unknown>) => {
+        events.push(command);
+        if (command === "list_workspaces") return { active: "ws-race", workspaces: [{ id: "ws-race" }] } as T;
+        if (command === "set_active_workspace") return null as T;
+        if (command === "list_surfaces") {
+          // Simula que el workspace se hidrata externamente mientras `list_surfaces` viaja al motor.
+          await Promise.resolve();
+          setWorkspace("ws-race");
+          await Promise.resolve();
+          return [makeSurface("antigravity")] as T;
+        }
+        if (command === "list_providers") return [makeProvider("antigravity")] as T;
+        if (command === "list_models") return catalog(String(args?.provider), "antigravity-pro") as T;
+        if (command === "list_permission_modes") return permissionModes as T;
+        return [] as T;
+      },
+      withLastAnswer,
+      peekLastAnswer,
+      scope: { workspace, machine, machineOn, machineWakes: () => true, connected, session },
+      workspaceMode,
+      draftConfiguration: () => undefined,
+      modoInicial,
+      recordarModo: () => {},
+    });
+    store.installEffects();
+    return { store, dispose: () => { store.dispose(); dispose(); } };
+  });
+
+  try {
+    const resolved = await handle.store.resolveAfterWake();
+    assert.deepEqual(resolved, { provider: "antigravity", model: "antigravity-pro", effort: "low" });
+    assert.equal(handle.store.surfacesConfirmed(), true);
+    const surfacesIdx = events.indexOf("list_surfaces");
+    const eventIdx = events.indexOf("harness:workspace");
+    assert.ok(surfacesIdx >= 0 && eventIdx > surfacesIdx, "harness:workspace debe emitirse después de resolver superficies");
+  } finally {
+    window.removeEventListener("harness:workspace", onWorkspace);
+    handle.dispose();
+  }
+});
+
+test("isSameSendContext permite hidratación inicial null -> ws en la misma organización pero bloquea cambio de organización", () => {
+  try {
+    setActiveWorkspaceContext("ctx-org-a");
+    const initialContext = currentSendOrgContext();
+    assert.equal(initialContext, "ctx-org-a");
+
+    // Misma organización, salto de generación al hidratar workspace desde null: permitido.
+    assert.equal(isSameSendContext(1, 2, null, initialContext), true);
+    // Si ya había workspace inicial y cambió la generación: bloqueado.
+    assert.equal(isSameSendContext(1, 2, "ws-a", initialContext), false);
+
+    // La persona cambió a Org B mientras despertaba Org A: bloqueado (cero fuga cross-org).
+    setActiveWorkspaceContext("ctx-org-b");
+    assert.equal(isSameSendContext(1, 2, null, initialContext), false);
   } finally {
     setActiveWorkspaceContext(null);
   }

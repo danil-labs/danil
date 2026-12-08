@@ -122,6 +122,19 @@ export function rememberComposerModels(
   );
 }
 
+export function clearComposerCatalogScope(context?: string | null) {
+  const prefix = `${context ?? ""}\u0000`;
+  const store = { ...readStore() };
+  let changed = false;
+  for (const key of Object.keys(store)) {
+    if (key.startsWith(prefix)) {
+      delete store[key];
+      changed = true;
+    }
+  }
+  if (changed) writeStore(store);
+}
+
 export function clearComposerCatalogCache() {
   memory = {};
   try {

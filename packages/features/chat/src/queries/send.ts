@@ -25,6 +25,7 @@ import type { createResync } from "./resync.ts";
 import type { createSendGates } from "./send-gates.ts";
 import type { createThreadStream } from "./thread-stream.ts";
 import { handleSendFailure, readPendingRequests } from "./send-failure.ts";
+import { currentSendOrgContext, isSameSendContext } from "./send-scope.ts";
 import { sendWithFreeRouterRetry } from "./free-router-send.ts";
 import { sendMessageWithWorkspaceProject, type EnsureWorkspaceProjectFn } from "./send-workspace-project.ts";
 import { holdReload } from "../../../../ui/src/lib/new-version.ts";
@@ -140,6 +141,7 @@ export function createSend(deps: SendDeps) {
     // una tarea nueva lo recibe al volver de Rust, más abajo.
     const generation = workspaceContext.generation();
     const initialWorkspace = workspaceActivo();
+    const initialContext = currentSendOrgContext();
     const abierta = destination?.session ?? sessionId();
     // Una tarea de una máquina que no contesta ni se enciende sola: lo escrito espera en la salida.
     const retenida = !!abierta && !esProvisional(abierta) && capabilities().taskWritable?.(abierta) === false;
@@ -357,7 +359,7 @@ export function createSend(deps: SendDeps) {
           .then((s) => loadResult(abierta, s, false, generation))
           .catch(() => {});
       }
-      if (generation !== workspaceContext.generation() && initialWorkspace !== null) return true;
+      if (!isSameSendContext(generation, workspaceContext.generation(), initialWorkspace, initialContext)) return true;
       if (respuestas) {
         threads.reviseOptimistic(clave, turnoPropio, { respuestas: respuestas.pinta });
       }
@@ -421,7 +423,7 @@ export function createSend(deps: SendDeps) {
     } catch (e) {
       return handleSendFailure(
         { activeView, agents, conversationScope, handoff, marcarQuieta, retirarNaciendo, sessionId, setArrancando, taskQueues, threads, workspaceContext },
-        { error: e, carryStopped: CARRY_STOPPED, outboxAhead: OUTBOX_AHEAD, intento, abierta, provisional, dormida, naceDormida, enviado, generation, initialWorkspace, proyecto, clave, turnoPropio, entrando, m, clientMessageId, respuestas: Boolean(respuestas), deLaCola, destination },
+        { error: e, carryStopped: CARRY_STOPPED, outboxAhead: OUTBOX_AHEAD, intento, abierta, provisional, dormida, naceDormida, enviado, generation, initialWorkspace, initialContext, proyecto, clave, turnoPropio, entrando, m, clientMessageId, respuestas: Boolean(respuestas), deLaCola, destination },
       );
     } finally {
       if (!enviado && abierta && pendingStarts.get(abierta) === start) pendingStarts.delete(abierta);

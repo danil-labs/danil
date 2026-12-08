@@ -14,6 +14,7 @@ import { escribirPref, leerPref } from "../../../../session/src/prefs.ts";
 import { activeWorkspaceContext, displayWorkspaceContext } from "../../../../session/src/workspace-context.ts";
 
 const KEY = "machines.last_answer";
+const MAX_ENTRIES = 64;
 /** Apagada, encendiéndose o desconectada de forma normal (`router.ts` / `machine-status.ts`). */
 const ASLEEP = new Set(["machine_off", "machine_stopped", "machine_starting", "machine_suspended", "machine_unreachable"]);
 
@@ -55,11 +56,23 @@ export async function withLastAnswer<T>(
   const slot = slotOf(machine, key, scope, ctx);
   try {
     const value = await call();
-    const next: Record<string, unknown> = { ...leerPref<Record<string, unknown>>(KEY, {}), [slot]: value };
+    const current = leerPref<Record<string, unknown>>(KEY, {});
+    const next: Record<string, unknown> = { ...current };
+    // Mover al final para recorte LRU acotado por `MAX_ENTRIES`.
+    delete next[slot];
+    next[slot] = value;
     // En la web, al recargar con VM detenida `workspaceActivo()` puede ser aún `null` mientras el
     // contexto de organización (`ctx`) ya existe; guardar también bajo `(ctx, *, machine, key)`
     // hidrata esa misma organización sin cruzar jamás entre organizaciones distintas.
-    if (ctx && scope) next[slotOf(machine, key, null, ctx)] = value;
+    if (ctx && scope) {
+      const orgSlot = slotOf(machine, key, null, ctx);
+      delete next[orgSlot];
+      next[orgSlot] = value;
+    }
+    const keys = Object.keys(next);
+    if (keys.length > MAX_ENTRIES) {
+      for (const stale of keys.slice(0, keys.length - MAX_ENTRIES)) delete next[stale];
+    }
     escribirPref(KEY, next);
     return value;
   } catch (error) {
