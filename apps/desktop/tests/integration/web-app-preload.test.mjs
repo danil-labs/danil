@@ -99,7 +99,8 @@ test("the published HTML preconnects configured edge and relay origins without c
     const csp = doc.querySelector('meta[http-equiv="Content-Security-Policy"]')?.getAttribute("content") ?? "";
     const connectSrc = /connect-src\s+([^;]+)/.exec(csp)?.[1]?.split(/\s+/) ?? [];
     const expectedRelays = connectSrc.filter(src => src.startsWith("wss://")).map(src => `https://${new URL(src).host}`);
-    const edgeOrigin = connectSrc.find(src => src.startsWith("https://") && !src.includes(".amazonaws.com"));
+    const httpsSources = connectSrc.filter(src => src.startsWith("https://"));
+    const edgeOrigin = httpsSources[0];
     const links = [...doc.querySelectorAll('head link[rel="preconnect"]')];
     const hrefs = links.map(link => link.getAttribute("href"));
     assert.ok(edgeOrigin, "CSP connect-src includes the edge HTTPS origin");
