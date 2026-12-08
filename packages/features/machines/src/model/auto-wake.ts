@@ -193,7 +193,7 @@ export function createAutoWaker(options: AutoWakeOptions) {
     }
   };
 
-  /** Encendido explícito pedido por la persona (ej. botón «Encender» en Configuración): reutiliza el flujo E4 y espera a que esté lista. */
+  /** Encendido implícito disparado por una escritura o envío (sin botón manual): reutiliza el flujo E4 y espera a que esté lista. */
   const wakeNow = async (
     context: string | undefined,
     workspace: string | null,

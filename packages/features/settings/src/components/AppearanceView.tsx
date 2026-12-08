@@ -14,7 +14,8 @@ import { Pressable } from "../../../../ui/src/Pressable";
 import type { MaquinasDeAjustes } from "../model/machines-port";
 import type { PiezasDeAjustes } from "../model/features-port";
 import { createApariencia } from "./AppearanceState";
-import { temas, darkStyles, lightStyles, motor, fondos, VISIBILITY_ID, TABS_VEIL_ID, PANELS_VEIL_ID } from "./AppearanceOptions";
+import { temas, darkStyles, lightStyles, fondos, VISIBILITY_ID, TABS_VEIL_ID, PANELS_VEIL_ID } from "./AppearanceOptions";
+import { MachineOfflineBanner } from "./MachineOfflineBanner";
 import { StylePicker } from "./AppearanceStylePicker";
 import { Input } from "../../../../ui/src/Input";
 
@@ -25,9 +26,10 @@ import { Input } from "../../../../ui/src/Input";
  * que no tiene uno. La imagen de la cara no entra al catálogo de cuerpos.
  */
 export default function Appearance(props: { workspace?: string | null; proyecto: string; maquinas: MaquinasDeAjustes; piezas: PiezasDeAjustes }) {
-  const { tema, estilo, estiloClaro, hayPropia, elegirImagenPropia, fondo, pulsarFondo, vistaPropia, velo, visibilidad, veloPestanas, veloPaneles, backgroundFailure } = createApariencia(props);
+  const { tema, estilo, estiloClaro, hayPropia, elegirImagenPropia, fondo, pulsarFondo, vistaPropia, velo, visibilidad, veloPestanas, veloPaneles, backgroundFailure, sincronizarVelos, quitarImagenPropia } = createApariencia(props);
   return (
     <SettingsPanel>
+      <MachineOfflineBanner maquinas={props.maquinas} hasCachedData />
       <SettingsSection title={t("settings.appearance.title")}>
         <SettingsRow label={t("settings.appearance.theme.title")}>
           <div
@@ -88,7 +90,7 @@ export default function Appearance(props: { workspace?: string | null; proyecto:
               variant="ghost"
               onClick={() => {
                 ponerFondoPropio(null);
-                void motor().then((m) => m.quitarFondoPropio()).catch(() => {});
+                quitarImagenPropia();
               }}
             >
               <Trash2 size={14} />
@@ -178,7 +180,7 @@ export default function Appearance(props: { workspace?: string | null; proyecto:
             value={visibilidad()}
             onInput={(e) => {
               elegirVeloDeFondo(1 - Number(e.currentTarget.value) / 100);
-              if (!isNoMachines()) void motor().then((m) => m.guardarVelos()).catch(() => {});
+              sincronizarVelos();
             }}
           />
         </SettingsRow>
@@ -201,7 +203,7 @@ export default function Appearance(props: { workspace?: string | null; proyecto:
             value={Math.round(veloPestanas() * 100)}
             onInput={(e) => {
               elegirVeloDePestanas(Number(e.currentTarget.value) / 100);
-              if (!isNoMachines()) void motor().then((m) => m.guardarVelos()).catch(() => {});
+              sincronizarVelos();
             }}
           />
         </SettingsRow>
@@ -224,7 +226,7 @@ export default function Appearance(props: { workspace?: string | null; proyecto:
             value={Math.round(veloPaneles() * 100)}
             onInput={(e) => {
               elegirVeloDePaneles(Number(e.currentTarget.value) / 100);
-              if (!isNoMachines()) void motor().then((m) => m.guardarVelos()).catch(() => {});
+              sincronizarVelos();
             }}
           />
         </SettingsRow>

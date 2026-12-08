@@ -49,7 +49,7 @@ test("clasifica estados calmos como neutrales y fallos reales con su acción cor
   const stopped = classifyMachineFailure({ code: "machine_stopped" }, { machineName: "Nube", wakes: true });
   assert.equal(stopped?.kind, "stopped");
   assert.equal(stopped?.tone, "neutral");
-  assert.equal(stopped?.action, "wake");
+  assert.equal(stopped?.action, undefined);
 
   const waking = classifyMachineFailure({ code: "machine_starting" }, { machineName: "Nube", wakes: true });
   assert.equal(waking?.kind, "waking");
@@ -108,7 +108,7 @@ test("nunca clasifica una máquina stopped o suspended como machine_lost/unreach
     const stoppedWake = classifyMachineFailure({ code }, { machineName: "Nube", wakes: true, state: "stopped" });
     assert.equal(stoppedWake?.kind, "stopped", `${code} en stopped debe ser stopped`);
     assert.equal(stoppedWake?.tone, "neutral");
-    assert.equal(stoppedWake?.action, "wake");
+    assert.equal(stoppedWake?.action, undefined);
 
     const stoppedNoWake = classifyMachineFailure({ code }, { machineName: "Nube", wakes: false, state: "stopped" });
     assert.equal(stoppedNoWake?.kind, "stopped");

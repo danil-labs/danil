@@ -1,7 +1,6 @@
 import type { Machine, MachineAvailability } from "../../../../ui/src/lib/machine.ts";
 import {
   classifyMachineFailure,
-  type FormattedMachineFailure,
   isMachineTransportError,
   type MachineFailureContext,
   type MachineFailureView,
@@ -79,24 +78,6 @@ export function settingsMachineBadgeKey(phase: Pick<SettingsMachinePhase, "kind"
   if (phase.kind === "suspended") return "settings.machine.suspended_badge";
   if (phase.kind === "stopped") return "settings.machine.stopped_badge";
   return "settings.machine.unreachable_badge";
-}
-
-/**
- * Normaliza un fallo ocurrido durante un intento explícito de encender la VM.
- * Si el clasificador general lo etiquetó como estado neutro (`stopped`/`waking`),
- * se convierte en `start_failed` (aviso ámbar) para que la persona vea que el encendido falló.
- */
-export function normalizeExplicitWakeFailure(
-  view: FormattedMachineFailure | null,
-  fallbackMessage: string,
-): FormattedMachineFailure {
-  if (view && view.kind !== "stopped" && view.kind !== "waking") return view;
-  return {
-    kind: "start_failed",
-    tone: "warning",
-    message: fallbackMessage,
-    action: "retry",
-  };
 }
 
 /** Convierte una `SettingsMachinePhase` en el contexto que consume `classifyMachineFailure` / `machineFailureView`. */
