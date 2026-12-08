@@ -32,13 +32,12 @@ export type MigrationStoreDeps = {
   maxPolls?: number;
 };
 
-type FetchKind = "status" | "retry";
 type ReadResult =
   | { token: number; ok: true; state: MigrationState }
   | { token: number; ok: false; cause: string };
 
 const DEFAULT_POLL_MS = 1000;
-const DEFAULT_TIMEOUT_MS = 15_000;
+const DEFAULT_TIMEOUT_MS = 30_000;
 const DEFAULT_MAX_POLLS = 120;
 
 function withTimeout<T>(promise: Promise<T>, timeoutMs: number, onTimer?: (cancel: () => void) => void): Promise<T> {
@@ -94,7 +93,7 @@ export function createMigrationStore(deps: MigrationStoreDeps) {
     activeCancels.clear();
   });
 
-  const [requestKey, setRequestKey] = createSignal<string>("1:status");
+  const [revision, setRevision] = createSignal(1);
   const [dismissed, setDismissed] = createSignal(false);
   const [acknowledged, setAcknowledged] = createSignal(false);
   const [retrying, setRetrying] = createSignal(false);
@@ -102,27 +101,20 @@ export function createMigrationStore(deps: MigrationStoreDeps) {
   const [budgetExceeded, setBudgetExceeded] = createSignal(false);
   const [committed, setCommitted] = createSignal<ReadResult | null>(null);
 
-  let revision = 1;
-  const dispatch = (kind: FetchKind) => {
-    revision += 1;
-    setRequestKey(`${revision}:${kind}`);
+  const dispatch = () => {
+    setRevision((n) => n + 1);
   };
 
-  const source = createMemo<string | false>(() => {
+  const source = createMemo<number | false>(() => {
     if (!enabled() || dismissed() || acknowledged() || budgetExceeded()) return false;
-    return requestKey();
+    return revision();
   });
 
-  const [resource] = createResource<ReadResult | null, string>(source, async (key) => {
-    const kind: FetchKind = key.endsWith(":retry") ? "retry" : "status";
+  const [resource] = createResource<ReadResult | null, number>(source, async () => {
     const token = ++flight;
     let cancelTimeout: (() => void) | undefined;
     try {
-      const call =
-        kind === "retry"
-          ? rpc("identity_migration_retry")
-          : rpc("identity_migration_status");
-      const payload = await withTimeout(call, timeoutMs, (cancel) => {
+      const payload = await withTimeout(rpc("workspaces_startup"), timeoutMs, (cancel) => {
         cancelTimeout = cancel;
         activeCancels.add(cancel);
       });
@@ -180,7 +172,7 @@ export function createMigrationStore(deps: MigrationStoreDeps) {
     const timer = setTimeout(() => {
       if (disposed || dismissed() || acknowledged() || budgetExceeded()) return;
       setPolls((n) => n + 1);
-      dispatch("status");
+      dispatch();
     }, pollMs);
     onCleanup(() => clearTimeout(timer));
   });
@@ -189,7 +181,7 @@ export function createMigrationStore(deps: MigrationStoreDeps) {
     refresh() {
       if (!enabled() || dismissed() || acknowledged() || retryInFlight) return;
       setBudgetExceeded(false);
-      dispatch("status");
+      dispatch();
     },
     retry() {
       if (!enabled() || retryInFlight) return;
@@ -199,7 +191,7 @@ export function createMigrationStore(deps: MigrationStoreDeps) {
       setBudgetExceeded(false);
       setPolls(0);
       setRetrying(true);
-      dispatch("retry");
+      dispatch();
     },
     /** Deja entrar a Danil sin migrar para que ningún fallo bloquee la app. */
     continueWithoutMigrating() {

@@ -1,5 +1,41 @@
 import { unknownCommand } from "../../../ui/src/lib/errorCode.ts";
 
+export type EngineIdentityMigrationState =
+  | "Completed"
+  | "Incomplete"
+  | "Blocked"
+  | "Failed"
+  | "completed"
+  | "incomplete"
+  | "blocked"
+  | "failed";
+
+export type EngineIdentityMigrationProgress = {
+  units_moved: number;
+  paths_rewritten: number;
+  worktrees_repaired: number;
+  worktrees_total: number;
+  claude_folders_renamed: number;
+};
+
+export type EngineIdentityMigrationStatus = {
+  state: EngineIdentityMigrationState;
+  source_id: string;
+  target_id: string;
+  source_root: string;
+  target_root: string;
+  machine_id: string | null;
+  progress: EngineIdentityMigrationProgress;
+  reauth_required: string[];
+  tasks_ready: unknown[];
+  unmigrated_sources: unknown[];
+  worktrees: unknown[];
+  problems: string[];
+  error_code: string | null;
+  error_message: string | null;
+  requires_confirmation: boolean;
+};
+
 export type MigrationReconnectKind = "account" | "cli" | "mcp" | "integration" | "other";
 
 export type MigrationReconnectItem = {
@@ -84,11 +120,38 @@ function normalizeProgress(raw: unknown): MigrationProgress {
   const obj = asRecord(raw);
   if (!obj) return {};
   const paso = asString(obj.paso) ?? asString(obj.step) ?? asString(obj.message);
-  const completados = asFiniteNumber(obj.completados) ?? asFiniteNumber(obj.completed) ?? asFiniteNumber(obj.done);
-  const total = asFiniteNumber(obj.total);
+  const worktreesTotal = asFiniteNumber(obj.worktrees_total);
+  const worktreesRepaired = asFiniteNumber(obj.worktrees_repaired);
+  const unitsMoved = asFiniteNumber(obj.units_moved);
+  const completados =
+    asFiniteNumber(obj.completados) ??
+    asFiniteNumber(obj.completed) ??
+    asFiniteNumber(obj.done) ??
+    (worktreesTotal !== undefined && worktreesTotal > 0 ? worktreesRepaired : unitsMoved);
+  const total =
+    asFiniteNumber(obj.total) ??
+    (worktreesTotal !== undefined && worktreesTotal > 0 ? worktreesTotal : undefined);
   const rawPercent = asFiniteNumber(obj.porcentaje) ?? asFiniteNumber(obj.percent);
   const porcentaje = rawPercent !== undefined ? Math.max(0, Math.min(100, Math.round(rawPercent))) : undefined;
   return { paso, completados, total, porcentaje };
+}
+
+function extractStatusCause(obj: Record<string, unknown>, fallback: string): string {
+  const message =
+    asString(obj.error_message) ??
+    asString(obj.causa) ??
+    asString(obj.cause) ??
+    asString(obj.reason) ??
+    asString(obj.error);
+  const code = asString(obj.error_code) ?? asString(obj.code);
+  if (message && code && !message.includes(code)) return `${message} (${code})`;
+  if (message) return message;
+  if (code) return code;
+  if (Array.isArray(obj.problems)) {
+    const firstProblem = obj.problems.map(asString).find((item): item is string => Boolean(item));
+    if (firstProblem) return firstProblem;
+  }
+  return fallback;
 }
 
 /** Calcula un porcentaje 0–100 cuando el motor entrega porcentaje o `completados / total`. */
@@ -100,12 +163,19 @@ export function formatProgressPercent(avance: MigrationProgress): number | null 
   return null;
 }
 
-/** Traduce la respuesta del motor a un miembro válido de `MigrationState`. */
+/**
+ * Traduce la respuesta de `workspaces_startup` (campo `identity_migration`) o un
+ * `IdentityMigrationStatus` directo a un miembro válido de `MigrationState`.
+ */
 export function normalizeMigrationPayload(raw: unknown): MigrationState {
   if (raw === null || raw === undefined) return { estado: "nada-que-migrar" };
   if (typeof raw === "string") return normalizeMigrationPayload({ estado: raw });
   const obj = asRecord(raw);
   if (!obj) return { estado: "nada-que-migrar" };
+
+  if ("identity_migration" in obj) {
+    return normalizeMigrationPayload(obj.identity_migration);
+  }
 
   const tag = (asString(obj.estado) ?? asString(obj.state) ?? asString(obj.status) ?? "").toLowerCase();
   switch (tag) {
@@ -122,30 +192,51 @@ export function normalizeMigrationPayload(raw: unknown): MigrationState {
     case "checking":
     case "scanning":
       return { estado: "detectando" };
+    case "incomplete":
+      if (asString(obj.error_code) || asString(obj.error_message)) {
+        return {
+          estado: "fallido",
+          causa: extractStatusCause(obj, "migration_incomplete"),
+        };
+      }
+      return { estado: "migrando", avance: normalizeProgress(obj.progress ?? obj.avance ?? obj) };
     case "migrando":
     case "migrating":
     case "running":
     case "in_progress":
-      return { estado: "migrando", avance: normalizeProgress(obj.avance ?? obj.progress ?? obj) };
+      return { estado: "migrando", avance: normalizeProgress(obj.progress ?? obj.avance ?? obj) };
     case "requiere-reautenticar":
     case "reauth_required":
     case "requires_reauth":
     case "needs_reauth":
       return {
         estado: "requiere-reautenticar",
-        reconectar: normalizeReconnectList(obj.reconectar ?? obj.reconnect ?? obj.items),
+        reconectar: normalizeReconnectList(obj.reauth_required ?? obj.reconectar ?? obj.reconnect ?? obj.items),
       };
     case "listo":
     case "ready":
     case "done":
-    case "completed":
+    case "completed": {
+      const reconectar = normalizeReconnectList(obj.reauth_required ?? obj.reconectar ?? obj.reconnect ?? obj.items);
+      if (reconectar.length > 0) {
+        return { estado: "requiere-reautenticar", reconectar };
+      }
+      if (obj.requires_confirmation === false) {
+        return { estado: "nada-que-migrar" };
+      }
       return { estado: "listo" };
+    }
+    case "blocked":
+      return {
+        estado: "fallido",
+        causa: extractStatusCause(obj, "migration_blocked"),
+      };
     case "fallido":
     case "failed":
     case "error":
       return {
         estado: "fallido",
-        causa: asString(obj.causa) ?? asString(obj.cause) ?? asString(obj.reason) ?? asString(obj.error) ?? "migration_failed",
+        causa: extractStatusCause(obj, "migration_failed"),
       };
     default:
       return { estado: "fallido", causa: `unexpected_state:${tag}` };

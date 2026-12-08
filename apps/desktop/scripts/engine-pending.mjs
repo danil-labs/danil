@@ -9,10 +9,6 @@
 export const COMANDOS_PENDIENTES = {
   /** Escribe `extensions.danil.icon` en el `agent.json` del agente; lo anuncia `agent_icon_v1`. */
   set_agent_icon: "agent_icon_v1",
-  /** Lee el estado de la migración de identidad local en startup (`identity_move`, Ola B). */
-  identity_migration_status: "identity_migration_v1",
-  /** Reintenta la migración de identidad local tras un fallo recuperable (`identity_move`, Ola B). */
-  identity_migration_retry: "identity_migration_v1",
 };
 
 export const EVENTOS_PENDIENTES = {

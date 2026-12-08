@@ -16,8 +16,6 @@ export { mount };
 export const RESPONSES = {
   // La ventana ya tiene motor: el lanzador deja pasar a la app.
   launcher_state: { phase: "ready", blank_0274: false },
-  // Sin migración de identidad pendiente: la compuerta deja pasar a la app.
-  identity_migration_status: { estado: "nada-que-migrar" },
   // La medida de arranque: la manda `App` en cuanto monta, en todos los casos.
   window_ready: null,
   // Lo que crece en la ventana: se manda al montar y cada pocos minutos.
