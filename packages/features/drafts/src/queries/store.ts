@@ -1,4 +1,5 @@
-import { createMemo, createSignal, untrack } from "solid-js";
+import { createEffect, createMemo, createSignal, getOwner, untrack } from "solid-js";
+import { keepBeforeReload } from "../../../../ui/src/lib/new-version.ts";
 import type { Project, Source } from "../../../../ui/src/lib/model";
 import type { Trigger } from "../../../../ui/src/lib/mentions";
 import { editDraft, insertMention, insertRecipient } from "../../../../ui/src/lib/recipients.ts";
@@ -15,7 +16,31 @@ type Dependencies = {
   projects: () => Project[];
   sources: () => Source[] | null | undefined;
   prepareAttachments: (paths: string[], project: string) => Promise<string[]>;
+  /** Where the drafts wait out a reload; the tab's `sessionStorage` by default, `null` for none. */
+  keep?: Pick<Storage, "getItem" | "setItem" | "removeItem"> | null;
 };
+
+/** The drafts written before a reload toward a new version, until the next load of the same workspace takes them back. */
+export const DRAFTS_KEPT_KEY = "danil.web.drafts-kept";
+type Kept = { workspace: string; drafts: Record<string, Draft> };
+const tabStorage = () => {
+  try {
+    return globalThis.sessionStorage ?? null;
+  } catch {
+    return null;
+  }
+};
+/** What a reload would lose: text, files or material; the undo history stays behind. */
+const worthKeeping = (draft: Draft) => draft.input.trim() !== "" || draft.archivos.length > 0 || draft.sourceIds.length > 0;
+function readKept(store: Dependencies["keep"]): Kept | null {
+  try {
+    const raw = store?.getItem(DRAFTS_KEPT_KEY);
+    const kept = raw ? JSON.parse(raw) as Partial<Kept> : null;
+    return kept && typeof kept.workspace === "string" && kept.drafts && typeof kept.drafts === "object" ? kept as Kept : null;
+  } catch {
+    return null;
+  }
+}
 const EMPTY: Draft = { input: "", sourceIds: [], excludedSourceIds: [], archivos: [] };
 const entry = (draft: Draft): HistoryEntry => ({ text: draft.input, task_mentions: draft.task_mentions, recipients: draft.recipients });
 
@@ -25,6 +50,32 @@ export function createDraftsStore(deps: Dependencies) {
   const [attached, setAttached] = createSignal<string[]>([]);
   let epoch = 0;
   let disposed = false;
+  const keep = deps.keep === undefined ? tabStorage() : deps.keep;
+  let kept = readKept(keep);
+  /** The drafts kept before the reload come back once, into the same workspace, without covering anything typed since. */
+  const takeKept = () => {
+    const workspace = untrack(deps.workspace);
+    if (!kept || !workspace || workspace !== kept.workspace) return;
+    const saved = kept.drafts;
+    kept = null;
+    try {
+      keep?.removeItem(DRAFTS_KEPT_KEY);
+    } catch {
+      // Already read: it is not taken back twice in this load.
+    }
+    setDrafts(all => {
+      const back = Object.entries(saved).filter(([key]) => !all[key] || !worthKeeping(all[key]));
+      return back.length ? { ...all, ...Object.fromEntries(back) } : all;
+    });
+  };
+  if (kept && getOwner()) createEffect(() => { deps.workspace(); takeKept(); });
+  const unkeep = keepBeforeReload(() => {
+    const workspace = untrack(deps.workspace);
+    if (!keep || !workspace || disposed) return;
+    const worth = Object.entries(untrack(drafts)).filter(([, draft]) => worthKeeping(draft))
+      .map(([key, { mentionHistory: _, mentionFuture: __, ...draft }]) => [key, draft] as const);
+    if (worth.length) keep.setItem(DRAFTS_KEPT_KEY, JSON.stringify({ workspace, drafts: Object.fromEntries(worth) } satisfies Kept));
+  });
   const peek = (key: string) => drafts()[key];
   const current = () => peek(deps.key()) ?? EMPTY;
   const edit = (key: string, update: (draft: Draft) => Draft) =>
@@ -137,7 +188,7 @@ export function createDraftsStore(deps: Dependencies) {
       const { [key]: _, ...rest } = all;
       return rest;
     }),
-    reset: () => { epoch++; setDrafts({}); setAttached([]); },
-    dispose: () => { disposed = true; epoch++; },
+    reset: () => { epoch++; setDrafts({}); setAttached([]); takeKept(); },
+    dispose: () => { disposed = true; epoch++; unkeep(); },
   };
 }

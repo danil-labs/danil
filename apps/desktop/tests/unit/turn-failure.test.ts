@@ -349,3 +349,19 @@ test("a stale approval reads its reason as a phrase, never the engine code", () 
   assert.doesNotMatch(revoked + changed, /revoked|settings\.handler|sha256/);
   assert.equal(staleReason({ approval, dirty: true }), "");
 });
+
+test("un trozo que ya no existe se dice como versión nueva, con «Recargar» y sin el TypeError", () => {
+  // El chunk de `handoverSend` de un despliegue anterior, al enviar.
+  const error = new TypeError("Failed to fetch dynamically imported module: https://app.danil.ai/assets/handoverSend-B1x.js");
+  const fila = { role: "system", meta: "fallo", ...mensajeDeFallo(error) };
+  assert.equal(fila.text, "Hay una versión nueva de Danil. Recarga la página.");
+  assert.deepEqual(fila.fallo, { clase: "nueva_version", detail: "" }, "nada técnico que reportar");
+  assert.equal(failureText(fila), "Hay una versión nueva de Danil. Recarga la página.");
+  assert.deepEqual(rowAction(fila, true), { accion: "recargar", clave: "common.failure.reload" });
+  const es = JSON.parse(readFileSync(join(root, "src/locales/es/common.json"), "utf8")) as Record<string, string>;
+  assert.equal(es["common.failure.reload"], "Recargar");
+  // Otro TypeError sigue su camino de siempre, con su detalle.
+  const otro = mensajeDeFallo(new TypeError("Cannot read properties of undefined (reading 'x')"));
+  assert.equal(otro.fallo.clase, "desconocido");
+  assert.match(otro.fallo.detail, /Cannot read properties/);
+});

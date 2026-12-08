@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { createRoot, createSignal } from "solid-js";
 import { createDraftsStore } from "../../../../packages/features/drafts/src/index.ts";
+import { DRAFTS_KEPT_KEY } from "../../../../packages/features/drafts/src/queries/store.ts";
+import { saveBeforeReload } from "../../../../packages/ui/src/lib/new-version.ts";
 
 function fixture(prepareAttachments: (paths: string[], project: string) => Promise<string[]> = async paths => paths) {
   return createRoot(dispose => {
@@ -57,4 +59,39 @@ test("a context transition resets drafts and rejects attachments even when the w
   assert.equal(f.store.input(), "");
   assert.deepEqual(f.store.files(), []);
   f.dispose();
+});
+
+test("a reload toward a new version keeps the drafts of the workspace and the next load takes them back once", () => {
+  const data = new Map<string, string>();
+  const keep = { getItem: (k: string) => data.get(k) ?? null, setItem: (k: string, v: string) => void data.set(k, v), removeItem: (k: string) => void data.delete(k) };
+  const [workspace, setWorkspace] = createSignal<string | null>("A");
+  const make = () => createRoot(dispose => ({ dispose, store: createDraftsStore({ key: () => "task-1", workspace, generation: () => 1, project: () => "p1",
+    projects: () => [], sources: () => [], prepareAttachments: async paths => paths, keep }) }));
+
+  const before = make();
+  before.store.changeText("hola equipo"); before.store.replaceFiles(["a.png"]);
+  before.store.changeTextAt("empty", "  ");
+  saveBeforeReload();
+  const saved = JSON.parse(data.get(DRAFTS_KEPT_KEY) ?? "null");
+  assert.deepEqual(Object.keys(saved.drafts), ["task-1"], "only what a reload would lose");
+  assert.equal(saved.drafts["task-1"].mentionHistory, undefined, "the undo history stays behind");
+  before.dispose(); before.store.dispose();
+
+  // The next load: the workspace is not known yet, then it is.
+  setWorkspace(null);
+  const after = make();
+  assert.equal(after.store.input(), "");
+  setWorkspace("A");
+  assert.equal(after.store.input(), "hola equipo");
+  assert.deepEqual(after.store.files(), ["a.png"]);
+  assert.equal(data.has(DRAFTS_KEPT_KEY), false, "taken back once");
+  after.dispose(); after.store.dispose();
+
+  // Another workspace never receives them.
+  data.set(DRAFTS_KEPT_KEY, JSON.stringify({ workspace: "B", drafts: { "task-1": { input: "de B", sourceIds: [], excludedSourceIds: [], archivos: [] } } }));
+  const other = make();
+  assert.equal(other.store.input(), "");
+  other.dispose(); other.store.dispose();
+  saveBeforeReload();
+  assert.equal(JSON.parse(data.get(DRAFTS_KEPT_KEY) ?? "null").workspace, "B", "a disposed store saves nothing over it");
 });

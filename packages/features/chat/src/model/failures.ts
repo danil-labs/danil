@@ -6,9 +6,13 @@
 // Con extensión: este módulo se carga también desde `node --test`, que no tiene
 // el resolvedor de Vite. Es el mismo motivo escrito en `lib/prose.ts`.
 import { asFailure, prosaDe } from "../../../../ui/src/lib/failure.ts";
+import { isChunkLoadError } from "../../../../ui/src/lib/new-version.ts";
 import { prosa } from "../../../../ui/src/lib/prose.ts";
 import { df } from "../../../../ui/src/lib/format.ts";
 import { esClave, t } from "../../../../ui/src/lib/i18n.ts";
+
+/** The class of a turn that could not start because a chunk of this tab is gone: a newer deploy is out. */
+export const NEW_VERSION_CLASS = "nueva_version";
 
 /**
  * Por qué el proveedor no contestó, tal como lo guardó Rust
@@ -56,7 +60,7 @@ export function mensajeDeFallo(error: unknown, datos?: Record<string, string | n
   const failure = asFailure(error, datos);
   return {
     text: prosa(failure.what),
-    fallo: { clase: "desconocido", detail: failure.detail },
+    fallo: { clase: isChunkLoadError(error) ? NEW_VERSION_CLASS : "desconocido", detail: failure.detail },
   };
 }
 
@@ -75,6 +79,8 @@ export function prosaDelFallo(msg: ConFallo) {
   const aviso = avisoDeEncargado(msg);
   if (aviso) return aviso;
   const f = msg.fallo;
+  // `common.json` comes with the boot: the phrase cannot depend on a chunk of a deploy that is gone.
+  if (f?.clase === NEW_VERSION_CLASS) return t("common.failure.new_version");
   if (!f || !esClave(`chat.failure.${f.clase}`)) return prosaDe(msg.text);
   const partes = [t(`chat.failure.${f.clase}`)];
   // Cuándo sigue sola gana a cuándo vuelve: puede volver antes otra cuenta.
@@ -109,6 +115,9 @@ export function gestoDelFallo(clase?: string) {
     case "sin_cupo":
     case "sin_saldo":
       return { accion: "cuentas" as const, clave: "chat.failure.other_account" };
+    // Retrying asks for the same gone chunk: only a reload brings the new version.
+    case NEW_VERSION_CLASS:
+      return { accion: "recargar" as const, clave: "common.failure.reload" };
     default:
       return null;
   }

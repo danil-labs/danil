@@ -1,6 +1,10 @@
 import { esClave, t } from "./i18n.ts";
 import { prosa, type Prosa } from "./prose.ts";
 import { STORAGE_NOTICE_KEYS, isDiskFull } from "./disk-space.ts";
+import { isChunkLoadError } from "./new-version.ts";
+
+/** A chunk this tab names is gone: a newer deploy is out. Said in words, never the browser's `TypeError`. */
+export const NEW_VERSION_KEY = "common.failure.new_version";
 
 export type Failure = { what: Prosa; detail: string };
 
@@ -11,6 +15,7 @@ const readable = (e: unknown): e is string =>
 const whatOf = (e: unknown): unknown => {
   // Sin espacio se dice igual venga como venga (`{ code }`, envuelto por el proxy o el relay).
   if (isDiskFull(e)) return { clave: STORAGE_NOTICE_KEYS.full };
+  if (isChunkLoadError(e)) return { clave: NEW_VERSION_KEY };
   if (typeof e === "string" && esClave(`cli.error.${e}`)) return { clave: `cli.error.${e}` };
   if (!record(e)) return e;
   if ("what" in e) return e.what;
@@ -88,7 +93,8 @@ export function asFailure(e: unknown, datos?: Data): Failure {
   const what = (envelope || claveDe(e)) && phrase(whatOf(e), datos);
   return {
     what: what ? conExplicacion(what, e) : { clave: "common.failure.generic" },
-    detail: diagnostic(envelope ? e.detail : e),
+    // Nothing to report: the page is behind, not broken.
+    detail: isChunkLoadError(e) ? "" : diagnostic(envelope ? e.detail : e),
   };
 }
 

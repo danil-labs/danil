@@ -15,6 +15,7 @@ import type { Accessor } from "solid-js";
 import type { MachinesPort } from "./types.ts";
 import { NotMovable } from "./remoteAttachments.ts";
 import { enginePut } from "../../../../platform-client/src/partsDownload.ts";
+import { holdReload } from "../../../../ui/src/lib/new-version.ts";
 
 type Opciones = { headers: Record<string, string> } | undefined;
 
@@ -70,6 +71,23 @@ export function createLargeAttachments(deps: LargeAttachmentsDeps) {
    * con el motor de la ventana (`attachment_upload_part`).
    */
   async function porPartes(
+    source: UploadSource,
+    put: UploadPorts["put"],
+    destino: { headers: Record<string, string> } | undefined,
+    scope: Alcance,
+    progreso: Progreso,
+    signal?: AbortSignal,
+  ): Promise<string> {
+    // Una subida a medias no sobrevive a recargar: mientras dura, la página no se recarga sola.
+    const soltar = holdReload();
+    try {
+      return await porPartesSinRecargar(source, put, destino, scope, progreso, signal);
+    } finally {
+      soltar();
+    }
+  }
+
+  async function porPartesSinRecargar(
     source: UploadSource,
     put: UploadPorts["put"],
     destino: { headers: Record<string, string> } | undefined,
