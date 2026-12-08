@@ -41,6 +41,7 @@
   "chat.messaging_connect.error_generic": "No se pudo completar la conexión del canal. Inténtalo de nuevo.",
   "chat.messaging_connect.error_cancelled": "Se cerró la ventana antes de completar la conexión. El canal no se instaló; puedes intentarlo de nuevo.",
   "chat.account.connect": "Conectar una cuenta",
+  "chat.account.connect_required": "Esta máquina no tiene ninguna cuenta conectada. Conecta una en Configuración → Cuentas de IA para enviar.",
   "chat.account.pick": "Elegir una cuenta",
   "chat.no_machines.status": "Sin máquina conectada",
   "chat.attachments.add": "Adjuntar un archivo",

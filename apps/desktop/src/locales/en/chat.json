@@ -41,6 +41,7 @@
   "chat.messaging_connect.error_generic": "The channel could not be connected. Try again.",
   "chat.messaging_connect.error_cancelled": "The window was closed before completing the connection. The channel was not connected; you can try again.",
   "chat.account.connect": "Connect an account",
+  "chat.account.connect_required": "This machine has no connected account. Connect one in Settings → AI Accounts to send.",
   "chat.account.pick": "Pick an account",
   "chat.no_machines.status": "No machine connected",
   "chat.attachments.add": "Attach a file",

@@ -288,6 +288,7 @@ export function createChatComposerState(props: ChatProps, deps: ChatComposerStat
    * superficie elegida: se queda visible junto a sus selectores.
    */
   const bloqueoDeSuperficie = () => {
+    if (props.surfacesConfirmed === false) return null;
     if (props.superficies === null || props.superficies.length === 0) return null;
     if (!actual()) {
       // Una tarea de los modelos locales retirados conserva su historia, pero no tiene con qué seguir.
@@ -319,14 +320,16 @@ export function createChatComposerState(props: ChatProps, deps: ChatComposerStat
    */
   const escribible = () => !props.esperando || dirigido();
   // El campo no pide superficie: sin cuenta conectada hay que poder escribir un `!`.
-  const mandable = () => !isNoMachines() && escribible() && (Boolean(actual()?.usable) || seMandaSinSuperficie(props.input));
+  // Con una VM apagada que despierta al enviar y sin caché previa (`canSendWithoutSurfaces`),
+  // el botón de enviar se mantiene habilitado: despierta primero y valida la cuenta cuando responde el motor.
+  const mandable = () => !isNoMachines() && escribible() && (Boolean(actual()?.usable) || Boolean(props.canSendWithoutSurfaces) || seMandaSinSuperficie(props.input));
   const listo = () => mandable() && preparingAttachments() === 0;
   const enviadas = createMemo(() => lastSentAt(props.msgs, props.cola.items.map((q) => q.text)));
   const respuestaRapida = (desde: number): RespuestaRapida | null => {
     const mandarRapida = props.onRespuestaRapida;
     if (!mandarRapida || props.soloLectura) return null;
     return {
-      puede: !isNoMachines() && Boolean(actual()?.usable) && !props.esperando,
+      puede: !isNoMachines() && (Boolean(actual()?.usable) || Boolean(props.canSendWithoutSurfaces)) && !props.esperando,
       usada: (texto) => usedSince(enviadas(), texto, desde),
       onElegir: (texto) => {
         hilo.bajar();

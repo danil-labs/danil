@@ -164,10 +164,8 @@ export function createAttachmentsMount(deps: AttachmentsMountDeps) {
             setSesiones({});
           });
         }
-        // Sin arranque no hay workspace: no hay nada que ofrecer. Dejarlo
-        // en «leyendo» pintaría una caja muda esperando una respuesta que
-        // ya falló; vacío es lo que hay, y encima está el error.
-        composer.unavailable();
+        // Sin arranque no hay workspace: solo limpia el composer si el fallo no es una VM dormida/arrancando.
+        if (!asleep(e)) composer.unavailable();
       }
     };
     void arrancar(10);
