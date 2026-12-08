@@ -3,16 +3,16 @@ import { test } from "node:test";
 import type { MachineState } from "@danil/computers";
 import { Fleet, type Link, type MachineInfo } from "@danil/fleet";
 import "../helpers/catalog.ts";
+import { MIRROR_COMMANDS } from "@danil/computers";
+import { t } from "../../../../packages/ui/src/lib/i18n.ts";
 import { createAutoWaker } from "../../../../packages/features/machines/src/model/auto-wake.ts";
 import { createRouter } from "../../../../packages/features/machines/src/queries/router.ts";
 import {
   isCalmMachineFailure,
-  normalizeExplicitWakeFailure,
   resolveSettingsMachinePhase,
   settingsMachineBadgeKey,
 } from "../../../../packages/features/settings/src/model/settings-machine-state.ts";
 import type { Machine } from "../../../../packages/ui/src/lib/machine.ts";
-import { machineFailureView } from "../../../../packages/ui/src/lib/machine-status.ts";
 
 function fakeLink(initial: MachineState, failCode: string = "machine_lost") {
   let state = initial;
@@ -174,21 +174,44 @@ test("resolveSettingsMachinePhase atribuye el nombre a la máquina que origina l
   assert.equal(settingsMachineBadgeKey({ kind: "unreachable" }), "settings.machine.unreachable_badge");
 });
 
-test("normalizeExplicitWakeFailure convierte fallos de encendido clasificados como stopped/waking en aviso de fallo de arranque", () => {
-  const stoppedView = machineFailureView({ code: "machine_lost", detail: "start" }, "es", {
-    machineName: "Nube",
-    wakes: true,
-    state: "stopped",
-    power: "off",
-  });
-  assert.equal(stoppedView?.kind, "stopped");
-  const normalized = normalizeExplicitWakeFailure(stoppedView, "No se pudo encender Nube. Vuelve a intentar.");
-  assert.equal(normalized.kind, "start_failed");
-  assert.equal(normalized.tone, "warning");
-  assert.equal(normalized.message, "No se pudo encender Nube. Vuelve a intentar.");
+test("MIRROR_COMMANDS incluye todas las lecturas pasivas de Configuración y compositor para el espejo offline", () => {
+  for (const cmd of [
+    "list_providers",
+    "list_surfaces",
+    "list_accounts",
+    "list_permission_modes",
+    "list_slash_menu",
+    "list_agents",
+    "list_machine_agents",
+    "list_agent_profiles",
+    "workspace_agents_status",
+    "list_skill_sources",
+    "list_source_skills",
+    "list_sources",
+    "list_mcp_providers",
+    "list_mcp_servers",
+    "list_integrations",
+    "google_drive_status",
+    "list_git_hosts",
+    "list_project_repositories",
+    "get_profile",
+    "get_project_directory",
+    "list_language_packs",
+    "list_bundled_language_packs",
+    "keep_awake_status",
+    "chat_background",
+  ]) {
+    assert.equal(MIRROR_COMMANDS.has(cmd), true, `${cmd} debe figurar en MIRROR_COMMANDS`);
+  }
+  for (const excluded of ["list_known_mcp", "list_models", "zotero_status"]) {
+    assert.equal(MIRROR_COMMANDS.has(excluded), false, `${excluded} no debe figurar en MIRROR_COMMANDS`);
+  }
+});
 
-  const planBlocked = machineFailureView({ code: "plan_blocked" }, "es", { machineName: "Nube", wakes: false, state: "suspended" });
-  assert.equal(normalizeExplicitWakeFailure(planBlocked, "fallback").kind, "plan_blocked");
+test("web.machines.plan_blocked interpola el nombre de la máquina sin dejar {name} literal", () => {
+  const rendered = t("web.machines.plan_blocked", { name: "Nube" });
+  assert.ok(rendered.includes("Nube"), `debe interpolar Nube: ${rendered}`);
+  assert.ok(!rendered.includes("{name}"), `no puede quedar {name} literal: ${rendered}`);
 });
 
 test("Router IA gratis nunca evalúa unavailable durante la transición stopped -> ready mientras carga la política", () => {
@@ -199,7 +222,7 @@ test("Router IA gratis nunca evalúa unavailable durante la transición stopped 
   let texto: { version: number } | null = null;
   const showsUnavailable = () => cargado && !texto && !machineBlocked;
 
-  assert.equal(showsUnavailable(), false, "en stopped debe mostrar aviso de encender, no unavailable");
+  assert.equal(showsUnavailable(), false, "en stopped no debe mostrar unavailable mientras la VM está en reposo");
 
   // Al pasar a ready (`onMachineReady`), reinicia `cargado` antes de bajar `machineBlocked`.
   if (!texto) cargado = false;

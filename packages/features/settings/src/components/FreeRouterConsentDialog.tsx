@@ -81,6 +81,7 @@ export function Consentir(props: {
 export default function DialogoDeConsentimiento(props: {
   texto: Consentimiento | null;
   cargando: boolean;
+  loadingLabel?: string;
   guardando: boolean;
   error?: string | null;
   onAceptar: () => void;
@@ -94,7 +95,10 @@ export default function DialogoDeConsentimiento(props: {
           <DialogContent class="w-[min(520px,100%)] max-w-[520px] p-0" aria-label={t("settings.accounts.consent.title")}>
             <div class="flex flex-col gap-3 p-5" aria-busy={props.cargando}>
               <Show when={props.cargando}>
-                <p class="m-0 flex items-center gap-2 text-xs text-neutral-500"><Spinner />{t("settings.accounts.free.loading")}</p>
+                <p class="m-0 flex items-center gap-2 text-xs text-neutral-500">
+                  <Spinner />
+                  {props.loadingLabel ?? t("settings.accounts.free.loading")}
+                </p>
               </Show>
               <Show when={!props.cargando && props.error}>{(error) => <p role="alert" class="m-0 text-xs text-error-strong">{error()}</p>}</Show>
               <div class="mt-2 flex justify-end">
