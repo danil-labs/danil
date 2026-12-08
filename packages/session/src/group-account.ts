@@ -38,6 +38,7 @@ export type WebRailCatalogCapability = {
   workspaces: (context: string) => readonly { id: string; name: string; logo?: string | null }[] | null;
   settled?: () => boolean;
   status?: () => WebRailCatalogStatus;
+  retrying?: () => boolean;
   organizations?: () => readonly WebRailCatalogOrg[];
   refresh: () => Promise<void>;
 };

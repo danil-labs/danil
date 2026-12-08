@@ -36,33 +36,99 @@ function parseCatalogState(raw: { catalog_state?: unknown; workspaces?: unknown 
   return "unavailable";
 }
 
+export const DEFAULT_RAIL_RETRY_DELAYS_MS = [1_000, 2_000, 4_000] as const;
+
+export type WebRailCatalogOptions = {
+  retryDelaysMs?: readonly number[];
+  signal?: AbortSignal;
+  isVisible?: () => boolean;
+  schedule?: (run: () => void, delayMs: number) => ReturnType<typeof setTimeout>;
+  cancel?: (handle: ReturnType<typeof setTimeout>) => void;
+};
+
 /**
  * La fuente del riel web (plan web varias sesiones § 3): los workspaces del catálogo de cada
  * contexto (`GET /v1/identity/sessions/catalog`). La máquina sirve el contenido, pero nunca
  * agrega ni quita cuadros: una máquina apagada deja su cuadro en su sitio.
  * `null` para un contexto es «no se pudo comprobar»: el riel conserva lo que mostraba.
  */
-export function webRailCatalog(sessions: Pick<WebSessionCommands, "handle">) {
+export function webRailCatalog(sessions: Pick<WebSessionCommands, "handle">, options: WebRailCatalogOptions = {}) {
   const [lists, setLists] = createSignal<ReadonlyMap<string, readonly Row[] | null>>(new Map());
   const [organizations, setOrganizations] = createSignal<readonly WebRailCatalogOrg[]>([]);
   const [status, setStatus] = createSignal<WebRailCatalogStatus>("pending");
   const [settled, setSettled] = createSignal(false);
+  const [retrying, setRetrying] = createSignal(false);
+  const delays = options.retryDelaysMs ?? [];
+  const schedule = options.schedule ?? ((run, ms) => setTimeout(run, ms));
+  const cancel = options.cancel ?? ((handle) => clearTimeout(handle));
   let running: Promise<void> | null = null;
+  let retryTimer: ReturnType<typeof setTimeout> | null = null;
+  let retryIndex = 0;
+  let waitingVisible = false;
+
+  const clearRetry = () => {
+    if (retryTimer !== null) {
+      cancel(retryTimer);
+      retryTimer = null;
+    }
+    waitingVisible = false;
+    setRetrying(false);
+  };
+
+  if (options.signal) {
+    if (options.signal.aborted) {
+      clearRetry();
+    } else {
+      options.signal.addEventListener("abort", clearRetry, { once: true });
+    }
+  }
+
+  function scheduleRecovery(): boolean {
+    if (options.signal?.aborted || retryIndex >= delays.length) return false;
+    if (retryTimer !== null) return true;
+    const delayMs = delays[retryIndex++];
+    setRetrying(true);
+    retryTimer = schedule(() => {
+      retryTimer = null;
+      if (options.signal?.aborted) {
+        setRetrying(false);
+        return;
+      }
+      if (options.isVisible && !options.isVisible()) {
+        waitingVisible = true;
+        setRetrying(false);
+        return;
+      }
+      void refresh();
+    }, delayMs);
+    return true;
+  }
+
+  function onFailure() {
+    setStatus("error");
+    if (!settled() && delays.length > 0 && !scheduleRecovery()) {
+      setRetrying(false);
+      setSettled(true);
+    }
+  }
+
   async function read() {
     const reply = (await fetchSessionsCatalog(sessions)) as Reply;
     if (reply.status === 404 || reply.status === 501) {
+      clearRetry();
+      retryIndex = 0;
       setOrganizations([]);
       setStatus("unsupported");
       setSettled(true);
       return;
     }
     if (reply.status !== 200) {
-      setStatus("error");
+      onFailure();
       return;
     }
     const items = (reply.body as { items?: unknown } | null)?.items;
     if (!Array.isArray(items)) {
-      setStatus("error");
+      onFailure();
       return;
     }
     const next = new Map<string, readonly Row[] | null>();
@@ -93,18 +159,57 @@ export function webRailCatalog(sessions: Pick<WebSessionCommands, "handle">) {
         next.set(context, rows ?? (raw.catalog_state === "empty" ? [] : lists().get(context) ?? null));
       }
     }
+    const hasUnresolvedAdmitted = nextOrgs.some(
+      (org) => org.context_id !== null && org.catalog_state === "unavailable" && (next.get(org.context_id) ?? null) === null,
+    );
     setLists(next);
     setOrganizations(nextOrgs);
     setStatus("ok");
+    if (hasUnresolvedAdmitted && !settled() && scheduleRecovery()) {
+      return;
+    }
+    clearRetry();
+    retryIndex = 0;
     setSettled(true);
   }
+
+  function refresh(): Promise<void> {
+    if (retryTimer !== null) {
+      cancel(retryTimer);
+      retryTimer = null;
+    }
+    waitingVisible = false;
+    setRetrying(false);
+    if (!running) {
+      running = (async () => {
+        try {
+          await read();
+        } catch {
+          onFailure();
+        } finally {
+          running = null;
+        }
+      })();
+    }
+    return running;
+  }
+
+  function onVisible() {
+    if (!waitingVisible || options.signal?.aborted) return;
+    if (options.isVisible && !options.isVisible()) return;
+    waitingVisible = false;
+    void refresh();
+  }
+
   return {
     workspaces: (context: string) => lists().get(context) ?? null,
     settled,
     status,
+    retrying,
     organizations,
+    onVisible,
     /** El account de plataforma de un workspace del motor en ese contexto (el Free router lo necesita). */
     accountOf: (context: string, engine: string) => lists().get(context)?.find((row) => row.id === engine)?.account ?? null,
-    refresh: () => (running ??= read().catch(() => { setStatus("error"); }).finally(() => { running = null; })),
+    refresh,
   };
 }

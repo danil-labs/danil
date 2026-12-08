@@ -34,7 +34,7 @@ import { platformFetch, setEdgeContext } from '../../../platform-client/src/clie
 import { warmEdgeCsrf } from '../../../platform-client/src/edge';
 import { freeModelScope } from '../../../session/src/free-model-policy';
 import { isWorkosOrganizationId, readLastLoginOrg, readLastWorkspace, requestedWorkspaceFromSearch, writeLastLoginOrg } from '../../../session/src/last-workspace';
-import { webRailCatalog } from '../../../session/src/web-rail-catalog';
+import { DEFAULT_RAIL_RETRY_DELAYS_MS, webRailCatalog } from '../../../session/src/web-rail-catalog';
 import { mutatesSessionReads, type WebSessionStatus, webSessionCommands } from '../../../session/src/web-session-contexts';
 import { windowActiveContext } from '../../../session/src/window-active-context';
 import { organizationMachine, windowBilling } from '../../../session/src/window-billing';
@@ -113,7 +113,7 @@ export function startWindow(options: WebSessionDeployment, root: HTMLElement) {
     });
     // Las fuentes que llaman directo a `platformFetch` llevan el mismo contexto que `active.scoped`.
     setEdgeContext(options.origin, () => active.current()?.context ?? null);
-    const rail = webRailCatalog(sessions);
+    const rail = webRailCatalog(sessions, { retryDelaysMs: DEFAULT_RAIL_RETRY_DELAYS_MS, signal: lifetime.signal, isVisible: () => document.visibilityState === 'visible' });
     /** La lista de máquinas de cada contexto, compartida por la facturación, la ventana y sus pantallas. */
     const machines = contextMachinesQuery(context => contextMachines(`${options.origin}/v1`, raw, __DANIL_WEB_RELAY_ORIGINS__, context), queryClient);
     /** Un 401 sin contexto propio es la cookie muerta; uno con `X-Danil-Session` es de ese contexto. */
@@ -182,9 +182,9 @@ export function startWindow(options: WebSessionDeployment, root: HTMLElement) {
       arm(delay);
     }
     function onVisibility() {
-      if (document.visibilityState !== 'visible' || !waitingForVisible || gone()) return;
-      waitingForVisible = false;
-      arm(Math.max(0, VISIBLE_MIN_GAP_MS - (Date.now() - lastPoll)));
+      if (document.visibilityState !== 'visible' || gone()) return;
+      rail.onVisible();
+      if (waitingForVisible) { waitingForVisible = false; arm(Math.max(0, VISIBLE_MIN_GAP_MS - (Date.now() - lastPoll))); }
     }
     document.addEventListener('visibilitychange', onVisibility);
     async function refresh() {
@@ -335,10 +335,7 @@ export function startWindow(options: WebSessionDeployment, root: HTMLElement) {
       setFreeRouterHost({
         edge: freeRouterWebEdge(transport),
         engine: policy => freeRouterEngine(policy ? freeModelScope(policy) : undefined),
-        identity: async (workspace) => {
-          if (!rail.settled()) await rail.refresh().catch(() => {});
-          return webIdentity(workspace);
-        },
+        identity: async (workspace) => { if (!rail.settled() && !rail.retrying()) await rail.refresh().catch(() => {}); return webIdentity(workspace); },
       });
       const billing = windowBilling(active.scoped(plain, active.of(profile.active_organization_id, profile.id)), profile, organizations, () => undefined, async (id, signal) => {
         const group = active.of(id)();
@@ -354,12 +351,12 @@ export function startWindow(options: WebSessionDeployment, root: HTMLElement) {
         directory, viewing: () => active.current()?.context ?? null,
         accountOf: (ctx, ws) => rail.accountOf(ctx, ws),
         catalogWorkspaces: (ctx) => rail.workspaces(ctx),
-        waitCatalog: () => (rail.settled() ? Promise.resolve() : rail.refresh()),
+        waitCatalog: () => (rail.settled() || rail.retrying() ? Promise.resolve() : rail.refresh()),
         onMutated: ({ context, workspace }) => invalidateWorkspaceLogo({ context, workspace }),
       }), projects: webEdgeWorkspaceProjects(plain, () => active.current()?.context ?? null, {
         directory, queries: queryClient,
         accountOf: (ctx, ws) => rail.accountOf(ctx, ws),
-        waitCatalog: () => (rail.settled() ? Promise.resolve() : rail.refresh()),
+        waitCatalog: () => (rail.settled() || rail.retrying() ? Promise.resolve() : rail.refresh()),
       }), credentials: webCredentialSource(options.origin, transport),
         profile: webAccountProfile(transport), active,
         onAppMounted: () => { disposeGate?.(); disposeGate = undefined; },
