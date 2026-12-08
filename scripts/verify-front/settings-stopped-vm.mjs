@@ -523,6 +523,22 @@ try {
   await page.waitForSelector('[data-settings-machine-state="starting"]', { timeout: 5000 });
   await assertNoRedErrors(page, "starting/ai-accounts");
 
+  // Observa cualquier flash de texto prohibido durante toda la transición starting -> running.
+  await page.evaluate(() => {
+    window.__forbiddenFlash = [];
+    const check = () => {
+      const text = document.body?.innerText ?? "";
+      for (const phrase of ["Router IA gratis no está disponible con este motor", "Se perdió la conexión"]) {
+        if (text.includes(phrase) && !window.__forbiddenFlash.includes(phrase)) {
+          window.__forbiddenFlash.push(phrase);
+        }
+      }
+    };
+    check();
+    window.__forbiddenObserver = new MutationObserver(check);
+    window.__forbiddenObserver.observe(document.body, { childList: true, subtree: true, characterData: true });
+  });
+
   // Liberamos el arranque: pasa a running y los paneles deben recargar solos.
   backend.setStartingHold(false);
   await waitForCheck(
@@ -531,6 +547,13 @@ try {
     15000,
     "running/ai-accounts reload",
   );
+  const flashes = await page.evaluate(() => {
+    window.__forbiddenObserver?.disconnect();
+    return window.__forbiddenFlash ?? [];
+  });
+  if (flashes.length > 0) {
+    throw new Error(`Se flasheó texto prohibido durante starting -> running: ${JSON.stringify(flashes)}`);
+  }
   await assertNoRedErrors(page, "running/ai-accounts");
 
   await openSettingsPanel(page, "agentes");

@@ -14,7 +14,7 @@ import { Button } from "../../../../ui/src/Button";
 import { asFailure, type Failure, FailureNote } from "../../../../ui/src/Failure";
 import { SettingsBlock, SettingsPanel, SettingsRow, SettingsSection } from "../../../../ui/src/SettingsLayout";
 import type { MaquinasDeAjustes } from "../model/machines-port";
-import { isCalmMachinePhase } from "../model/settings-machine-state";
+import { isCalmMachinePhase, settingsMachineBadgeKey } from "../model/settings-machine-state";
 import { onMachineReady, useSettingsMachinePhase } from "../queries/machine-ready";
 import { MachineOfflineBanner } from "./MachineOfflineBanner";
 import {
@@ -324,13 +324,7 @@ export default function Maintenance(props: { maquinas: MaquinasDeAjustes }) {
     void loadEngine();
   });
 
-  const offlineBadge = () => {
-    const k = machinePhase().kind;
-    if (k === "starting") return t("settings.machine.starting_badge");
-    if (k === "suspended") return t("settings.machine.suspended_badge");
-    if (k === "stopped") return t("settings.machine.stopped_badge");
-    return t("settings.machine.unreachable_badge");
-  };
+  const offlineBadge = () => t(settingsMachineBadgeKey(machinePhase()));
 
   return (
     <SettingsPanel data-settings-maintenance="">
@@ -343,7 +337,7 @@ export default function Maintenance(props: { maquinas: MaquinasDeAjustes }) {
       </Show>
 
       <SettingsSection title={t("settings.maintenance.versions")} data-maintenance-versions="">
-        <MachineOfflineBanner maquinas={props.maquinas} hasCachedData={Boolean(engineInfo())} onAwake={() => void loadEngine()} />
+        <MachineOfflineBanner maquinas={props.maquinas} hasCachedData={Boolean(engineInfo())} />
         <SettingsRow label={t("settings.maintenance.app_version")} data-maintenance-app-version="">
           <Switch fallback={<span class="font-mono text-ui tabular-nums text-neutral-500">—</span>}>
             <Match when={appVersion()}>

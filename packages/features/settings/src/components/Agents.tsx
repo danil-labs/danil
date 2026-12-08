@@ -218,15 +218,31 @@ export default function Agents(props: {
     } catch (e) { setError(prosaDe(e)); }
     finally { setBusy(false); }
   }
+  async function abrirCrear() {
+    if (busy()) return;
+    setError(null);
+    if (machinePhase().kind !== "ready") {
+      setBusy(true);
+      try {
+        await ensureMachineReady(props.maquinas);
+      } catch (e) {
+        setError(prosaDe(e));
+        return;
+      } finally {
+        setBusy(false);
+      }
+    }
+    setCreating(true);
+  }
   return <SettingsPanel>
     <AgentPackages state={packages} piezas={props.piezas} machine={machinePackageAgents()} onAgentProfile={(name) => props.onAgentProfile?.("", name)} />
     <SettingsSection aria-labelledby="agents-own" title={<span id="agents-own">{t("settings.agents.own_title")}</span>} aside={
       <Show when={!isNoMachines()}>
-        <Button variant="secondary" size="sm" onClick={() => { void ensureMachineReady(props.maquinas).catch(() => {}); setCreating(true); }}><Plus size={14} />{t("settings.agents.new")}</Button>
+        <Button variant="secondary" size="sm" disabled={busy()} onClick={() => void abrirCrear()}><Plus size={14} />{t("settings.agents.new")}</Button>
       </Show>
     }>
       <Show when={!isNoMachines() || shownAccount().length} fallback={<MachineRequiredState />}>
-      <MachineOfflineBanner maquinas={props.maquinas} hasCachedData={shownMachine().length > 0} onAwake={() => void refresh()} />
+      <MachineOfflineBanner maquinas={props.maquinas} hasCachedData={shownMachine().length > 0} />
       <Show when={error()}>{message => <p role="alert" class="text-caption text-error-strong">{message()}</p>}</Show>
       <Show when={ready() && !merged().length && !error() && !isCalmMachinePhase(machinePhase())}><EmptyState title={t("settings.agents.own_empty")} /></Show>
       <div role="list">

@@ -6,6 +6,8 @@ import { Select } from "../../../../ui/src/Select";
 import { t, type Manifiesto } from "../../../../ui/src/lib/i18n";
 import type { Paquete } from "../../../../session/src/packs";
 import type { Startup } from "../queries/workspaces-store";
+import type { MaquinasDeAjustes } from "../model/machines-port";
+import { ensureMachineReady, onMachineReady } from "../queries/machine-ready";
 import { SettingsRow } from "../../../../ui/src/SettingsLayout";
 import { Input } from "../../../../ui/src/Input";
 
@@ -17,7 +19,7 @@ import { Input } from "../../../../ui/src/Input";
  * la interfaz sí lo apaga (`workspaces::set_workspace_language`): un ajuste
  * guardado que la pantalla ya no enseña se seguiría proyectando al turno.
  */
-export function SalidaDelAgente() {
+export function SalidaDelAgente(props: { maquinas?: MaquinasDeAjustes } = {}) {
   const [workspace, setWorkspace] = createSignal<string | null>(null);
   const [valor, setValor] = createSignal("");
   /** La lengua de la interfaz de este workspace: la única que se puede ofrecer. */
@@ -77,13 +79,17 @@ export function SalidaDelAgente() {
       setInstalados([]);
       return;
     }
-    if ((prev === "no_machines" && (kind === "ready" || kind === "offline")) || (prev === "offline" && kind === "ready")) cargarTodo();
+    if (prev === "no_machines" && (kind === "ready" || kind === "offline")) cargarTodo();
+    else if (!props.maquinas && prev === "offline" && kind === "ready") cargarTodo();
   }, { defer: true }));
+
+  onMachineReady(() => props.maquinas, cargarTodo);
 
   async function elegir(codigo: string, control?: HTMLInputElement | HTMLSelectElement) {
     const id = workspace();
     if (!id) return;
     try {
+      await ensureMachineReady(props.maquinas);
       await setWorkspaceOutputLanguage({ id, lengua: codigo || null });
       setValor(codigo);
     } catch {

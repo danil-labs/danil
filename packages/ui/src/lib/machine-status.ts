@@ -57,6 +57,27 @@ export type MachineFailureContext = {
 const KNOWN_ERROR_PATTERN =
   /\b(unknown_machine|inactive_organization|machine_stopped|machine_starting|machine_suspended|machine_unreachable|machine_off|machine_asleep|machine_outdated|machine_lost|machine_timeout|app_unavailable|insufficient_capacity|entitlement_revoked|plan_blocked|no_capacity|suspended|storage_busy|membership_unavailable|not_remotely_startable|start_failed|start_timeout|version_mismatch|license_required|operation_in_progress|queue_full|payload_too_large|runs_on_denied|machine_not_found|machine_start_unavailable)\b/;
 
+const MACHINE_TRANSPORT_CODES = new Set([
+  "machine_off",
+  "machine_stopped",
+  "machine_starting",
+  "machine_suspended",
+  "machine_lost",
+  "machine_timeout",
+  "machine_unreachable",
+  "app_unavailable",
+  "plan_blocked",
+  "entitlement_revoked",
+  "suspended",
+  "operation_in_progress",
+]);
+
+/** True si el error contiene un código de transporte/disponibilidad de máquina (apagada, encendiéndose, pausada o sin enlace). */
+export function isMachineTransportError(error: unknown): boolean {
+  const extracted = extractMachineErrorCode(error);
+  return extracted !== null && MACHINE_TRANSPORT_CODES.has(extracted.code);
+}
+
 /** Extrae un código conocido de error de máquina desde FleetError, HostError, objeto plano o Error.message. */
 export function extractMachineErrorCode(error: unknown): { code: string; detail: string | null } | null {
   if (!error) return null;
@@ -169,7 +190,14 @@ export function classifyMachineFailure(error: unknown, ctx: MachineFailureContex
     return { kind: "waking", tone: "neutral", messageKey: "web.machines.starting", params: { name } };
   }
   if (isDisconnectOrOff && (knownState === "stopped" || (knownState === "off" && canWake))) {
-    return { kind: "stopped", tone: "neutral", messageKey: "web.machines.stopped_wakes", params: { name }, action: ctx.wakes === false ? "reconnect" : "wake" };
+    const wakes = ctx.wakes !== false;
+    return {
+      kind: "stopped",
+      tone: "neutral",
+      messageKey: wakes ? "web.machines.stopped_wakes" : "web.machines.off_action",
+      params: { name },
+      action: wakes ? "wake" : "reconnect",
+    };
   }
   if (code === "not_remotely_startable" || detail === "not_remotely_startable" || code === "machine_asleep") {
     return { kind: "unreachable", tone: "neutral", messageKey: "web.machines.off_action", params: { name }, action: "reconnect" };

@@ -5,8 +5,10 @@ import { Select } from "../../../../ui/src/Select";
 import { FailureNote, asFailure, type Failure } from "../../../../ui/src/Failure";
 import { t } from "../../../../ui/src/lib/i18n";
 import type { Startup, Workspace } from "../queries/workspaces-store";
+import type { MaquinasDeAjustes } from "../model/machines-port";
 import { SettingsRow } from "../../../../ui/src/SettingsLayout";
 import { isCalmMachineFailure } from "../model/settings-machine-state";
+import { ensureMachineReady, onMachineReady, useSettingsMachinePhase } from "../queries/machine-ready";
 
 /** Avisa a la ventana, que arranca con esto la caja en blanco de este workspace. */
 export const DEFAULT_PERMISSION_MODE_EVENT = "harness:default-permission-mode";
@@ -20,7 +22,8 @@ const DEFAULT_PERMISSION_MODE = "auto";
  * (`workspaces::Workspace::default_permission_mode`). Sin override guardado
  * usa el modo por defecto (`auto`).
  */
-export function DefaultPermissions() {
+export function DefaultPermissions(props: { maquinas?: MaquinasDeAjustes } = {}) {
+  const machinePhase = useSettingsMachinePhase(() => props.maquinas);
   const [workspace, setWorkspace] = createSignal<string | null>(null);
   const [value, setValue] = createSignal(DEFAULT_PERMISSION_MODE);
   const [failure, setFailure] = createSignal<Failure | null>(null);
@@ -40,12 +43,7 @@ export function DefaultPermissions() {
         setFailure(null);
       })
       .catch((e) => {
-        if (isNoMachines()) return;
-        const avail = machineAvailability();
-        const phase = avail.kind === "offline"
-          ? { kind: "stopped" as const, wakes: avail.wakeable }
-          : { kind: "ready" as const };
-        if (isCalmMachineFailure(e, phase)) {
+        if (isNoMachines() || isCalmMachineFailure(e, machinePhase())) {
           setFailure(null);
           return;
         }
@@ -65,13 +63,17 @@ export function DefaultPermissions() {
       setFailure(null);
       return;
     }
-    if ((prev === "no_machines" && (kind === "ready" || kind === "offline")) || (prev === "offline" && kind === "ready")) load();
+    if (prev === "no_machines" && (kind === "ready" || kind === "offline")) load();
+    else if (!props.maquinas && prev === "offline" && kind === "ready") load();
   }, { defer: true }));
+
+  onMachineReady(() => props.maquinas, load);
 
   async function choose(mode: string, control: HTMLSelectElement) {
     const id = workspace();
     if (!id) return;
     try {
+      await ensureMachineReady(props.maquinas);
       const saved = await setWorkspacePermissionMode<Workspace>({
         id,
         mode: mode || null,

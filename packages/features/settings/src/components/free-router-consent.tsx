@@ -103,6 +103,7 @@ export function createFreeRouterConsent(opts: { agente: () => string; despues?: 
       setCargado(true);
       return;
     }
+    if (!texto()) setCargado(false);
     try {
       // El estado no necesita la referencia: el diálogo la espera al abrirse.
       const policy = await loadFreeModelPolicy(undefined, true);
@@ -144,6 +145,9 @@ export function createFreeRouterConsent(opts: { agente: () => string; despues?: 
   }
 
   onMachineReady(() => opts.maquinas?.(), () => {
+    // Reiniciar `cargado` antes de quitar `machineBlocked` evita flashear
+    // «Router IA gratis no está disponible con este motor.» mientras carga la política.
+    if (!texto()) setCargado(false);
     setMachineBlocked(false);
     void cargar();
   });

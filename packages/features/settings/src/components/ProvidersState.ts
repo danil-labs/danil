@@ -15,13 +15,28 @@ import { type Provider, type Estado, type Borrador, type Wait, type Area, type P
 export function createProveedores(workspace?: () => string | null | undefined, maquinas?: () => MaquinasDeAjustes | undefined) {
   const machinePhase = useSettingsMachinePhase(() => maquinas?.());
   const initialWorkspace = workspace?.() ?? null;
-  const startup = initialWorkspace ? null : listWorkspaces<Startup>().catch(() => ({ active: null, workspaces: [] }) as unknown as Startup);
-  // En la web sin workspace abierto, la cuenta se resuelve por el primero de la lista.
-  const scope = initialWorkspace
-    ? Promise.resolve(initialWorkspace)
-    : startup!.then((s) => s.active ?? (capabilities().nativeWindow ? null : s.workspaces[0]?.id) ?? "pending");
   const [scopeId, setScopeId] = createSignal<string | null>(initialWorkspace);
-  void scope.then((id) => { if (!scopeId()) setScopeId(id === "pending" ? null : id); }, () => {});
+  // Resuelve dinámicamente el workspace para que un fallo mientras la VM está apagada
+  // nunca deje `scope` fijado en vacío al encenderla después.
+  let inflightScope: Promise<string> | null = null;
+  const resolveScope = (): Promise<string> => {
+    const known = workspace?.() ?? scopeId();
+    if (known) return Promise.resolve(known);
+    if (inflightScope) return inflightScope;
+    const req = listWorkspaces<Startup>()
+      .then((s) => {
+        const id = s.active ?? (capabilities().nativeWindow ? null : s.workspaces[0]?.id) ?? null;
+        if (id && !scopeId()) setScopeId(id);
+        return id ?? "pending";
+      })
+      .catch(() => "pending")
+      .finally(() => {
+        if (inflightScope === req) inflightScope = null;
+      });
+    inflightScope = req;
+    return req;
+  };
+  void resolveScope();
   if (workspace) {
     createEffect(() => {
       const next = workspace();
@@ -144,7 +159,7 @@ export function createProveedores(workspace?: () => string | null | undefined, m
     setOcupado((o) => ({ ...o, [id]: "comprobando" }));
     setFallas((f) => ({ ...f, [id]: null }));
     try {
-      const fresco = await checkGitHost<Provider>({ id, scope: await scope });
+      const fresco = await checkGitHost<Provider>({ id, scope: await resolveScope() });
       if (fresco.unverified) {
         setFallas((f) => ({ ...f, [id]: fresco.unverified! }));
       }
@@ -169,7 +184,7 @@ export function createProveedores(workspace?: () => string | null | undefined, m
     setFallas((f) => ({ ...f, [p.id]: null }));
     try {
       const fresco = await connectGitHost<Provider>({
-        scope: await scope,
+        scope: await resolveScope(),
         id: p.id,
         data: b.data,
         token: b.token,
@@ -201,14 +216,14 @@ export function createProveedores(workspace?: () => string | null | undefined, m
     setOcupado((o) => ({ ...o, [p.id]: "esperando" }));
     setFallas((f) => ({ ...f, [p.id]: null }));
     try {
-      const e = await startBrowserLogin<Wait>({ id: p.id, scope: await scope });
+      const e = await startBrowserLogin<Wait>({ id: p.id, scope: await resolveScope() });
       if (disposed) { await cancelarNavegador(p.id); return; }
       setEsperas((x) => ({ ...x, [p.id]: e }));
       // El navegador de la persona ya tiene su sesión; el webview no.
       openExternal({ target: e.url }).catch(() => {});
       // Esta espera dura lo que la persona tarde en aprobar. Mientras, la
       // pantalla enseña el código y el botón de cancelar, que corta de verdad.
-      const fresco = await finishBrowserLogin<Provider>({ id: p.id, scope: await scope });
+      const fresco = await finishBrowserLogin<Provider>({ id: p.id, scope: await resolveScope() });
       if (disposed) return;
       setComprobado((c) => ({ ...c, [p.id]: true }));
       reemplazar(fresco);
@@ -260,13 +275,13 @@ export function createProveedores(workspace?: () => string | null | undefined, m
     const setup = montajes()[id];
     setMontajes((x) => ({ ...x, [id]: null }));
     setChoosing((x) => ({ ...x, [id]: false }));
-    cancelBrowserLogin({ id, scope: await scope }).catch(() => {});
+    cancelBrowserLogin({ id, scope: await resolveScope() }).catch(() => {});
     if (setup && !disposed) await verAreas(id);
   }
 
   async function desconectar(id: string) {
     try {
-      await disconnectGitHost({ id, scope: await scope });
+      await disconnectGitHost({ id, scope: await resolveScope() });
       setChoosing((current) => ({ ...current, [id]: false }));
       setAreas((a) => ({ ...a, [id]: null }));
       setAbierta((a) => ({ ...a, [id]: null }));
@@ -286,8 +301,8 @@ export function createProveedores(workspace?: () => string | null | undefined, m
     setAreas((a) => ({ ...a, [id]: null }));
     try {
       const r = choosing()[id]
-        ? await gitHostAvailableAreas<Area[]>({ id, scope: await scope })
-        : await gitHostAreas<Area[]>({ id, scope: await scope });
+        ? await gitHostAvailableAreas<Area[]>({ id, scope: await resolveScope() })
+        : await gitHostAreas<Area[]>({ id, scope: await resolveScope() });
       if (disposed) return false;
       setAreas((a) => ({ ...a, [id]: r }));
       return true;
@@ -303,7 +318,7 @@ export function createProveedores(workspace?: () => string | null | undefined, m
     setOcupado((o) => ({ ...o, [id]: "listando" }));
     setFallas((f) => ({ ...f, [id]: null }));
     try {
-      const result = await selectGitHostArea<Provider>({ id, area, enabled, scope: await scope });
+      const result = await selectGitHostArea<Provider>({ id, area, enabled, scope: await resolveScope() });
       if (disposed) return;
       reemplazar(result);
       setAbierta({});
@@ -318,7 +333,7 @@ export function createProveedores(workspace?: () => string | null | undefined, m
 
   const borradorDe = (id: string) => borradores()[id] ?? SIN_BORRADOR;
   return {
-    setCargando, setLista, scope, setFallo, lista, montajes, actualizarAcceso, ocupado, setRepos, verAreas,
+    setCargando, setLista, resolveScope, setFallo, lista, montajes, actualizarAcceso, ocupado, setRepos, verAreas,
     comprobado, setComprobado, comprobar, abierta, setAbierta, repos, setOcupado, setFallas, setTrayendo,
     setTraidos, cargando, fallo, fallas, borradorDe, areas, choosing, esperas, githubAccount,
     conectarEnNavegador, scopeId,

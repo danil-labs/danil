@@ -111,7 +111,7 @@ export default function General(props: { maquinas: MaquinasDeAjustes }) {
 
   return (
     <SettingsPanel>
-      <MachineOfflineBanner maquinas={props.maquinas} hasCachedData={Boolean(directory() || name())} onAwake={loadMachineFields} />
+      <MachineOfflineBanner maquinas={props.maquinas} hasCachedData={Boolean(directory() || name())} />
       <Show
         when={!isNoMachines()}
         fallback={
@@ -199,7 +199,7 @@ export default function General(props: { maquinas: MaquinasDeAjustes }) {
               {t("settings.general.directory.change")}
             </Button>
           </SettingsRow>
-          <DefaultPermissions />
+          <DefaultPermissions maquinas={props.maquinas} />
           <CloseBehavior />
         </Show>
       </SettingsSection>
@@ -207,8 +207,8 @@ export default function General(props: { maquinas: MaquinasDeAjustes }) {
       {/* Los temas de terminal aún no alcanzan el código ni el diff. Ofrecerlos aquí aparentaría un ajuste que apenas cambia la pantalla; docs/visual-system.md. */}
 
       <SettingsSection title={t("settings.general.section.language")}>
-        <Lengua row />
-        <SalidaDelAgente />
+        <Lengua row maquinas={props.maquinas} />
+        <SalidaDelAgente maquinas={props.maquinas} />
       </SettingsSection>
 
       <Show when={capabilities().nativeWindow}>

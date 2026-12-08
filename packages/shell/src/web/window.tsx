@@ -58,6 +58,12 @@ export function mountWindow(base: Base, mounted: Mounted) {
   let app: typeof import("../app/main") | undefined; // Su store de máquinas viaja con ella: antes no hay a quién avisar.
   // P1-3: una ráfaga de cambios de encendido es un aviso `harness:machines` cada 10 s (evita relecturas al borde).
   const machinesChanged = throttleNotice(notifyMachines);
+  let refetchQueued = false;
+  const scheduleInMemoryMachines = () => {
+    if (refetchQueued) return;
+    refetchQueued = true;
+    queueMicrotask(() => { refetchQueued = false; if (!stopped && app) { app.machineNamesChanged(); void app.refetchMachines(); } });
+  };
   // P0-1: un 401 de ticket o del relay relee el inventario una vez cada 30 s por contexto; tras 3 seguidos, la sesión se bloquea.
   const unauthorized = createUnauthorizedGuard();
   const ticketUnauthorized = (context: string | undefined) => { const { refresh: now, blocked } = unauthorized.hit(context); if (now) void refresh(); return blocked; };
@@ -129,7 +135,7 @@ export function mountWindow(base: Base, mounted: Mounted) {
         }
       }
       bump(n => n + 1);
-      if (!stopped && app) { app.machineNamesChanged(); void app.refetchMachines(); }
+      scheduleInMemoryMachines();
       machinesChanged.schedule();
     },
     onEvents: (_id, events, gap, metadata, context) => {

@@ -91,7 +91,7 @@ export function CloudflareWorkspaceAccount(props: { connectedSince?: string | nu
       fallback={
         <Show when={isCalmMachinePhase(machinePhase())}>
           <div class="border-b border-border py-3">
-            <MachineOfflineBanner maquinas={props.maquinas} onAwake={() => void load()} />
+            <MachineOfflineBanner maquinas={props.maquinas} />
           </div>
         </Show>
       }

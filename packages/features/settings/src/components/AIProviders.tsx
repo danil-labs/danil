@@ -83,7 +83,7 @@ export default function AIProviders(props: { superficies: Superficie[]; estado?:
         description={ids().length === 0 && vista() !== "no_machine" && !isCalmMachinePhase(machinePhase()) ? t("settings.ai_providers.add_unavailable") : undefined}
       >
         <div class="grid gap-6">
-          <MachineOfflineBanner maquinas={props.maquinas} hasCachedData={props.superficies.length > 0} onAwake={props.onRetry} />
+          <MachineOfflineBanner maquinas={props.maquinas} hasCachedData={props.superficies.length > 0} />
           <Switch>
             <Match when={vista() === "no_machine"}>
               <MachineRequiredState />

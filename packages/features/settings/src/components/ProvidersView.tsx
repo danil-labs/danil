@@ -59,13 +59,13 @@ function WorkspaceProviders(props: ProvidersProps) {
   const proveedores = createProveedores(() => props.workspace, () => props.maquinas);
   const { cargando, fallo, lista, githubAccount, scopeId, setGithubAccount, cancelarNavegador, montajes, actualizarAcceso, cliFailure, installingCli, installCli } = proveedores;
   const accionesDeProveedores = createAccionesDeProveedores(props, proveedores);
-  const { visibles, cargar } = accionesDeProveedores;
+  const { visibles } = accionesDeProveedores;
   onMount(() => void reloadCredentials(false));
   return (
     <Show when={!cargando()} fallback={<Skeleton filas={3} />}>
       <Show when={!fallo()} fallback={<FailureNote f={fallo()!} />}>
         <SettingsPanel>
-          <MachineOfflineBanner maquinas={props.maquinas} hasCachedData={(lista()?.length ?? 0) > 1} onAwake={() => void cargar()} />
+          <MachineOfflineBanner maquinas={props.maquinas} hasCachedData={(lista()?.length ?? 0) > 1} />
           <For each={visibles()}>
             {(p) => {
               const fila = createFilaDeProveedor(p, proveedores);

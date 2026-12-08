@@ -7,9 +7,12 @@ import { createAutoWaker } from "../../../../packages/features/machines/src/mode
 import { createRouter } from "../../../../packages/features/machines/src/queries/router.ts";
 import {
   isCalmMachineFailure,
+  normalizeExplicitWakeFailure,
   resolveSettingsMachinePhase,
+  settingsMachineBadgeKey,
 } from "../../../../packages/features/settings/src/model/settings-machine-state.ts";
 import type { Machine } from "../../../../packages/ui/src/lib/machine.ts";
+import { machineFailureView } from "../../../../packages/ui/src/lib/machine-status.ts";
 
 function fakeLink(initial: MachineState, failCode: string = "machine_lost") {
   let state = initial;
@@ -156,4 +159,55 @@ test("createAutoWaker.wakeNow reutiliza un encendido en curso (E4) y resuelve cu
   assert.equal(fleet.power(VM.id, "ctx_1"), "on");
   waker.close();
   fleet.close();
+});
+
+test("resolveSettingsMachinePhase atribuye el nombre a la máquina que origina la fase y settingsMachineBadgeKey cubre todas las fases", () => {
+  const desktop: Machine = { id: "mch_desk", local: false, active: true, on: false, hosts: true, wakes: false, connection: "offline", power: "off" };
+  const cloud: Machine = { id: "mch_cloud", local: false, active: false, on: false, hosts: true, wakes: true, connection: "starting", power: "starting" };
+  const names = (id: string) => (id === "mch_desk" ? "MacBook" : "Nube");
+
+  const starting = resolveSettingsMachinePhase({ machines: [desktop, cloud], machineName: names });
+  assert.deepEqual(starting, { kind: "starting", machineName: "Nube" });
+  assert.equal(settingsMachineBadgeKey(starting), "settings.machine.starting_badge");
+  assert.equal(settingsMachineBadgeKey({ kind: "stopped" }), "settings.machine.stopped_badge");
+  assert.equal(settingsMachineBadgeKey({ kind: "suspended" }), "settings.machine.suspended_badge");
+  assert.equal(settingsMachineBadgeKey({ kind: "unreachable" }), "settings.machine.unreachable_badge");
+});
+
+test("normalizeExplicitWakeFailure convierte fallos de encendido clasificados como stopped/waking en aviso de fallo de arranque", () => {
+  const stoppedView = machineFailureView({ code: "machine_lost", detail: "start" }, "es", {
+    machineName: "Nube",
+    wakes: true,
+    state: "stopped",
+    power: "off",
+  });
+  assert.equal(stoppedView?.kind, "stopped");
+  const normalized = normalizeExplicitWakeFailure(stoppedView, "No se pudo encender Nube. Vuelve a intentar.");
+  assert.equal(normalized.kind, "start_failed");
+  assert.equal(normalized.tone, "warning");
+  assert.equal(normalized.message, "No se pudo encender Nube. Vuelve a intentar.");
+
+  const planBlocked = machineFailureView({ code: "plan_blocked" }, "es", { machineName: "Nube", wakes: false, state: "suspended" });
+  assert.equal(normalizeExplicitWakeFailure(planBlocked, "fallback").kind, "plan_blocked");
+});
+
+test("Router IA gratis nunca evalúa unavailable durante la transición stopped -> ready mientras carga la política", () => {
+  // Replica el invariante exacto de `free-router-consent.tsx` + `FreeRouterRow.tsx:98`:
+  // con VM apagada: machineBlocked=true, cargado=true, texto=null.
+  let cargado = true;
+  let machineBlocked = true;
+  let texto: { version: number } | null = null;
+  const showsUnavailable = () => cargado && !texto && !machineBlocked;
+
+  assert.equal(showsUnavailable(), false, "en stopped debe mostrar aviso de encender, no unavailable");
+
+  // Al pasar a ready (`onMachineReady`), reinicia `cargado` antes de bajar `machineBlocked`.
+  if (!texto) cargado = false;
+  machineBlocked = false;
+  assert.equal(showsUnavailable(), false, "durante loadFreeModelPolicy() pendiente nunca debe flashear unavailable");
+
+  // Cuando responde la política:
+  texto = { version: 3 };
+  cargado = true;
+  assert.equal(showsUnavailable(), false);
 });

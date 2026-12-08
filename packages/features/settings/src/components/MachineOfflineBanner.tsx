@@ -9,6 +9,8 @@ import type { MaquinasDeAjustes } from "../model/machines-port";
 import {
   isCalmMachinePhase,
   machineContextFromPhase,
+  normalizeExplicitWakeFailure,
+  settingsMachineBadgeKey,
   type SettingsMachinePhase,
 } from "../model/settings-machine-state";
 import { useSettingsMachinePhase } from "../queries/machine-ready";
@@ -53,21 +55,17 @@ export function MachineOfflineBanner(props: MachineOfflineBannerProps) {
   const encender = async () => {
     const wake = props.maquinas?.wake;
     if (!wake || waking()) return;
+    const wasReady = phase().kind === "ready";
     setWaking(true);
     setWakeError(null);
     try {
       await wake();
-      props.onAwake?.();
+      // Los paneles con `onMachineReady` recargan solos al pasar de no-ready a ready;
+      // solo invoca `onAwake` si ya estaba en `ready` para evitar doble recarga.
+      if (wasReady) props.onAwake?.();
     } catch (error) {
       const view = machineFailureView(error, lang(), machineContextFromPhase(phase(), lang()));
-      setWakeError(
-        view ?? {
-          kind: "start_failed",
-          tone: "warning",
-          message: t("settings.machine.wake_failed", { name: machineName() }),
-          action: "retry",
-        },
-      );
+      setWakeError(normalizeExplicitWakeFailure(view, t("settings.machine.wake_failed", { name: machineName() })));
     } finally {
       setWaking(false);
     }
@@ -81,12 +79,7 @@ export function MachineOfflineBanner(props: MachineOfflineBannerProps) {
     return p.kind === "stopped" && p.wakes && !!props.maquinas?.wake;
   };
 
-  const badgeText = () => {
-    if (isStarting()) return t("settings.machine.starting_badge");
-    if (isSuspended()) return t("settings.machine.suspended_badge");
-    if (isStopped()) return t("settings.machine.stopped_badge");
-    return t("settings.machine.unreachable_badge");
-  };
+  const badgeText = () => t(settingsMachineBadgeKey(isStarting() ? { kind: "starting" } : phase()));
 
   const bodyText = () => {
     const err = wakeError();
@@ -108,7 +101,7 @@ export function MachineOfflineBanner(props: MachineOfflineBannerProps) {
         role="status"
         data-settings-machine-state={isStarting() ? "starting" : phase().kind}
         class={
-          isSuspended() || wakeError()?.tone === "warning"
+          isSuspended() || Boolean(wakeError())
             ? "flex flex-wrap items-center justify-between gap-3 rounded-lg border border-warning-strong/30 bg-warning/10 px-3.5 py-2.5"
             : "flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border bg-surface-muted/40 px-3.5 py-2.5"
         }
@@ -130,7 +123,7 @@ export function MachineOfflineBanner(props: MachineOfflineBannerProps) {
                 type="button"
                 size="sm"
                 variant="secondary"
-                class="outline-none focus:outline-none focus-visible:outline-none"
+                class="outline-none focus:outline-none focus-visible:outline-none focus-visible:bg-surface-muted"
                 onClick={() => openSettings("cuenta-danil")}
               >
                 {t("settings.no_machines.manage_plan")}
@@ -142,7 +135,7 @@ export function MachineOfflineBanner(props: MachineOfflineBannerProps) {
                 size="sm"
                 variant="secondary"
                 data-settings-wake=""
-                class="outline-none focus:outline-none focus-visible:outline-none"
+                class="outline-none focus:outline-none focus-visible:outline-none focus-visible:bg-surface-muted"
                 onClick={() => void encender()}
               >
                 <Power size={13} aria-hidden="true" />

@@ -1,6 +1,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { classifyMachineFailure, extractMachineErrorCode, machineFailureView } from "../src/lib/machine-status.ts";
+import {
+  classifyMachineFailure,
+  extractMachineErrorCode,
+  isMachineTransportError,
+  machineFailureView,
+} from "../src/lib/machine-status.ts";
 
 const RAW_CODES = [
   "unknown_machine",
@@ -108,6 +113,7 @@ test("nunca clasifica una máquina stopped o suspended como machine_lost/unreach
     const stoppedNoWake = classifyMachineFailure({ code }, { machineName: "Nube", wakes: false, state: "stopped" });
     assert.equal(stoppedNoWake?.kind, "stopped");
     assert.equal(stoppedNoWake?.tone, "neutral");
+    assert.equal(stoppedNoWake?.messageKey, "web.machines.off_action");
     assert.equal(stoppedNoWake?.action, "reconnect");
 
     const suspended = classifyMachineFailure({ code }, { machineName: "Nube", wakes: true, state: "suspended" });
@@ -137,4 +143,7 @@ test("nunca clasifica una máquina stopped o suspended como machine_lost/unreach
 test("ignora errores que no son de máquina", () => {
   assert.equal(extractMachineErrorCode(new Error("El prompt no puede estar vacío")), null);
   assert.equal(machineFailureView(new Error("El prompt no puede estar vacío"), "es"), null);
+  assert.equal(isMachineTransportError(new Error("El prompt no puede estar vacío")), false);
+  assert.equal(isMachineTransportError({ code: "machine_lost" }), true);
+  assert.equal(isMachineTransportError({ detail: { code: "machine_stopped" } }), true);
 });

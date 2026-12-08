@@ -1,7 +1,8 @@
 import type { Machine, MachineAvailability } from "../../../../ui/src/lib/machine.ts";
 import {
   classifyMachineFailure,
-  extractMachineErrorCode,
+  type FormattedMachineFailure,
+  isMachineTransportError,
   type MachineFailureContext,
   type MachineFailureView,
 } from "../../../../ui/src/lib/machine-status.ts";
@@ -26,21 +27,6 @@ const CALM_FAILURE_KINDS = new Set([
   "storage_busy",
 ]);
 
-const MACHINE_TRANSPORT_CODES = new Set([
-  "machine_off",
-  "machine_stopped",
-  "machine_starting",
-  "machine_suspended",
-  "machine_lost",
-  "machine_timeout",
-  "machine_unreachable",
-  "app_unavailable",
-  "plan_blocked",
-  "entitlement_revoked",
-  "suspended",
-  "operation_in_progress",
-]);
-
 /** Resuelve la fase de máquina para un panel de Configuración a partir del puerto `MaquinasDeAjustes`. */
 export function resolveSettingsMachinePhase(input: {
   availability?: MachineAvailability | null;
@@ -59,21 +45,58 @@ export function resolveSettingsMachinePhase(input: {
   }
 
   const primary = machines.find((m) => m.active) ?? machines[0];
-  const resolvedName = primary ? machineName?.(primary.id, primary.local)?.trim() || undefined : undefined;
+  const nameOf = (m?: Machine): string | undefined => {
+    const target = m ?? primary;
+    return target ? machineName?.(target.id, target.local)?.trim() || undefined : undefined;
+  };
 
-  if (machines.some((m) => m.on || m.power === "on")) {
-    return { kind: "ready", machineName: resolvedName };
+  const readyMachine = machines.find((m) => m.on || m.power === "on");
+  if (readyMachine) {
+    return { kind: "ready", machineName: nameOf(primary?.on || primary?.power === "on" ? primary : readyMachine) };
   }
-  if (machines.some((m) => m.power === "starting" || m.connection === "starting")) {
-    return { kind: "starting", machineName: resolvedName };
+  const startingMachine = machines.find((m) => m.power === "starting" || m.connection === "starting");
+  if (startingMachine) {
+    return { kind: "starting", machineName: nameOf(startingMachine) };
   }
-  if (machines.some((m) => m.connection === "suspended")) {
-    return { kind: "suspended", machineName: resolvedName };
+  const suspendedMachine = machines.find((m) => m.connection === "suspended");
+  if (suspendedMachine) {
+    return { kind: "suspended", machineName: nameOf(suspendedMachine) };
   }
-  if (machines.some((m) => m.connection === "stopped" || m.wakes)) {
-    return { kind: "stopped", machineName: resolvedName, wakes: machines.some((m) => m.wakes) };
+  const stoppedMachine = machines.find((m) => m.connection === "stopped" || m.wakes);
+  if (stoppedMachine) {
+    return { kind: "stopped", machineName: nameOf(stoppedMachine), wakes: machines.some((m) => m.wakes) };
   }
-  return { kind: "unreachable", machineName: resolvedName, wakes: false };
+  return { kind: "unreachable", machineName: nameOf(primary), wakes: false };
+}
+
+/** Clave de i18n del distintivo corto para una fase no-lista de máquina en Configuración. */
+export function settingsMachineBadgeKey(phase: Pick<SettingsMachinePhase, "kind">):
+  | "settings.machine.starting_badge"
+  | "settings.machine.suspended_badge"
+  | "settings.machine.stopped_badge"
+  | "settings.machine.unreachable_badge" {
+  if (phase.kind === "starting") return "settings.machine.starting_badge";
+  if (phase.kind === "suspended") return "settings.machine.suspended_badge";
+  if (phase.kind === "stopped") return "settings.machine.stopped_badge";
+  return "settings.machine.unreachable_badge";
+}
+
+/**
+ * Normaliza un fallo ocurrido durante un intento explícito de encender la VM.
+ * Si el clasificador general lo etiquetó como estado neutro (`stopped`/`waking`),
+ * se convierte en `start_failed` (aviso ámbar) para que la persona vea que el encendido falló.
+ */
+export function normalizeExplicitWakeFailure(
+  view: FormattedMachineFailure | null,
+  fallbackMessage: string,
+): FormattedMachineFailure {
+  if (view && view.kind !== "stopped" && view.kind !== "waking") return view;
+  return {
+    kind: "start_failed",
+    tone: "warning",
+    message: fallbackMessage,
+    action: "retry",
+  };
 }
 
 /** Convierte una `SettingsMachinePhase` en el contexto que consume `classifyMachineFailure` / `machineFailureView`. */
@@ -118,9 +141,6 @@ export function classifySettingsFailure(
 export function isCalmMachineFailure(error: unknown, phase: SettingsMachinePhase): boolean {
   const view = classifySettingsFailure(error, phase);
   if (view && CALM_FAILURE_KINDS.has(view.kind)) return true;
-  if (isCalmMachinePhase(phase)) {
-    const extracted = extractMachineErrorCode(error);
-    if (extracted && MACHINE_TRANSPORT_CODES.has(extracted.code)) return true;
-  }
+  if (isCalmMachinePhase(phase) && isMachineTransportError(error)) return true;
   return false;
 }

@@ -289,7 +289,19 @@ export function createConexionDeCuentas(cuentas: ReturnType<typeof createCuentas
   }
 
   async function conectar(id: string, modo: "tuberia" | "terminal" = "tuberia") {
-    await ensureMachineReady(maquinas()).catch(() => {});
+    // Cuando la máquina ya está lista (ej. justo tras `agregar()`), NO ceder un microtask
+    // aquí: `setEnCurso(id)` debe correr síncronamente antes de `refrescar()` para bloquear el sondeo paralelo.
+    if (machinePhase().kind !== "ready") {
+      try {
+        await ensureMachineReady(maquinas());
+      } catch (e) {
+        setFallo({
+          what: t("settings.accounts.error.start", { agent: etiqueta() }),
+          detail: detalleDe(e),
+        });
+        return;
+      }
+    }
     if (faltaExterno()) { await instalarCli(); return; }
     // El que se conecta con una clave no lanza nada: su CLI la pide en una
     // interfaz de texto que necesita un terminal, y conducirla sería enseñar

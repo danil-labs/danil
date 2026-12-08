@@ -24,7 +24,7 @@ const GITHUB_ACCOUNT_ONLY: Provider = {
 } as unknown as Provider;
 
 export function createAccionesDeProveedores(props: ProvidersProps, proveedores: ReturnType<typeof createProveedores>) {
-  const { setCargando, setLista, scope, setFallo, lista, montajes, actualizarAcceso, ocupado, setRepos, verAreas, comprobado, setComprobado, comprobar, abierta, setAbierta, repos, setOcupado, setFallas, setTrayendo, setTraidos } = proveedores;
+  const { setCargando, setLista, resolveScope, setFallo, lista, montajes, actualizarAcceso, ocupado, setRepos, verAreas, comprobado, setComprobado, comprobar, abierta, setAbierta, repos, setOcupado, setFallas, setTrayendo, setTraidos } = proveedores;
   const machinePhase = useSettingsMachinePhase(() => props.maquinas);
   async function cargar() {
     if (isNoMachines()) {
@@ -41,7 +41,7 @@ export function createAccionesDeProveedores(props: ProvidersProps, proveedores: 
       setCargando(true);
     }
     try {
-      setLista(await listGitHosts<Provider>(await scope));
+      setLista(await listGitHosts<Provider>(await resolveScope()));
       setFallo(null);
     } catch (e) {
       if (isNoMachines() || isCalmMachineFailure(e, machinePhase())) {
@@ -124,7 +124,7 @@ export function createAccionesDeProveedores(props: ProvidersProps, proveedores: 
     setOcupado((o) => ({ ...o, [id]: "listando" }));
     setFallas((f) => ({ ...f, [id]: null }));
     try {
-      const r = await gitHostProjects<ProyectoRemoto[]>({ id, area, scope: await scope });
+      const r = await gitHostProjects<ProyectoRemoto[]>({ id, area, scope: await resolveScope() });
       setRepos((x) => ({ ...x, [clave]: r }));
     } catch (e) {
       setFallas((f) => ({ ...f, [id]: asFailure(e) }));

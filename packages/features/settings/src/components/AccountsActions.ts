@@ -6,6 +6,7 @@ import { listen } from "../../../../host/src/serviceEvents.ts";
 import { detalleDe } from "../../../../ui/src/Failure";
 import { loginCodeErrorText, shouldOpenManualCodeInput } from "../../../../ui/src/lib/account-auth.ts";
 import { type AgentOpt, type LoginEvent } from "../queries/accounts-store";
+import { isCalmMachineFailure } from "../model/settings-machine-state";
 import { ensureMachineReady, onMachineReady, useSettingsMachinePhase } from "../queries/machine-ready";
 import type { createCuentas } from "./AccountsState";
 import type { createConexionDeCuentas } from "./AccountsConnect";
@@ -35,7 +36,11 @@ export function createAccionesDeCuentas(cuentas: ReturnType<typeof createCuentas
   onMachineReady(maquinas, () => {
     setFallo(null);
     comprobadas.clear();
-    void listProviders<AgentOpt[]>().then(setAgentes).catch(() => {});
+    void listProviders<AgentOpt[]>().then(setAgentes).catch((e) => {
+      if (!isCalmMachineFailure(e, machinePhase())) {
+        setFallo({ what: t("settings.accounts.error.list"), detail: detalleDe(e) });
+      }
+    });
     if (!soloGratuitos()) void refrescar();
   });
 
