@@ -10,7 +10,7 @@
  * Sin APIs del DOM más allá de `fetch`, `AbortSignal` y `crypto.randomUUID`.
  */
 
-import { clearCsrfCache, csrfRequest, isReplayableBody } from "./csrf-cache.ts";
+import { clearCsrfCache, csrfRequest, csrfToken, isReplayableBody } from "./csrf-cache.ts";
 
 export type EdgeDeployment = { origin: string; timeoutMs: number };
 
@@ -32,6 +32,21 @@ export type EdgeTransport = {
   call(path: string, init?: RequestInit): Promise<Response>;
   mutation(path: string, init?: RequestInit): Promise<Response>;
 };
+
+async function fetchCsrfToken(call: EdgeTransport["call"]): Promise<string> {
+  const body = (await (await call("identity/csrf")).json().catch(() => null)) as { csrf_token?: unknown } | null;
+  const token = body?.csrf_token;
+  if (typeof token !== "string" || !token || token.length > 128) throw new Error("invalid_csrf");
+  return token;
+}
+
+/** Pre-calienta en RAM el `X-CSRF-Token` sin fallar si `identity/csrf` no contesta aún. */
+export function warmEdgeCsrf(origin: string, transport: Pick<EdgeTransport, "call">, signal?: AbortSignal): Promise<void> {
+  return csrfToken(origin, { load: () => fetchCsrfToken(transport.call), signal }).then(
+    () => undefined,
+    () => undefined,
+  );
+}
 
 /** Solo cookie: ni un portador ni una URL arbitraria cruzan por aquí. `path` es relativo a `/v1/`. */
 export function edgeTransport(options: EdgeDeployment, request: typeof fetch = fetch): EdgeTransport {
@@ -61,16 +76,10 @@ export function edgeTransport(options: EdgeDeployment, request: typeof fetch = f
     }
     return response;
   }
-  async function loadCsrf(signal?: AbortSignal): Promise<string> {
-    const body = (await (await call("identity/csrf", { signal })).json().catch(() => null)) as { csrf_token?: unknown } | null;
-    const token = body?.csrf_token;
-    if (typeof token !== "string" || !token || token.length > 128) throw new Error("invalid_csrf");
-    return token;
-  }
   async function mutation(path: string, init: RequestInit = {}) {
     return csrfRequest<Response>({
       origin: options.origin,
-      load: () => loadCsrf(),
+      load: () => fetchCsrfToken(call),
       signal: init.signal ?? undefined,
       retryable: isReplayableBody(init.body),
       send: (token) => call(path, { ...init, method: init.method ?? "POST", headers: withHeaders(init.headers, { "X-CSRF-Token": token ?? "" }, true) }),

@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url";
 import { defineConfig, mergeConfig, normalizePath, type Plugin, type UserConfig } from "vite";
 import solid from "vite-plugin-solid";
 import tailwindcss from "@tailwindcss/vite";
-import { webConnectSources, webRelayOrigins, webSessionDeployment } from "../../packages/session/src/session-config";
+import { webConnectSources, webPreconnectOrigins, webRelayOrigins, webSessionDeployment } from "../../packages/session/src/session-config";
 import { WEB_BUILD_META } from "../../packages/session/src/build-id";
 import { buildFlag, webBuildBase } from "../../packages/session/src/buildEnv";
 import { webBuildId } from "./scripts/web-build-id.mjs";
@@ -129,6 +129,9 @@ function webBuild(serve: boolean): UserConfig {
   const base = webBuildBase(env);
   const relayOrigins = webRelayOrigins(env.RELAY_ORIGIN);
   const connect = webConnectSources(session.origin, relayOrigins);
+  const preconnect = webPreconnectOrigins(session.origin, relayOrigins)
+    .map(origin => `<link rel="preconnect" href="${origin}" />`)
+    .join("\n    ");
   const version = JSON.parse(readFileSync(new URL("./package.json", import.meta.url), "utf8")).version as string;
   const defaultRoot = fileURLToPath(new URL("./dist-web/", import.meta.url));
   const defaultOut = join(defaultRoot, base);
@@ -148,7 +151,9 @@ function webBuild(serve: boolean): UserConfig {
       if (!serve) rmSync(root, { recursive: true, force: true });
     },
     transformIndexHtml(html) {
-      const out = html.replace("%TERMINUS_WEB_CONNECT%", connect);
+      const out = html
+        .replace("%TERMINUS_WEB_CONNECT%", connect)
+        .replace("<title>Danil</title>", () => `<title>Danil</title>\n    ${preconnect}`);
       policy = /http-equiv="Content-Security-Policy"\s*content="([^"]*)"/.exec(out)?.[1] ?? "";
       return out;
     },
