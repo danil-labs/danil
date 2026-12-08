@@ -5,6 +5,7 @@ import { type Agent } from "../../../../ui/src/lib/model.ts";
 import type { ActiveViewStore } from "../../../../ui/src/lib/activeView.ts";
 import { type Encolado } from "../components/MessageQueue";
 import { mensajeDeFallo } from "../model/failures";
+import { isChunkLoadError } from "../../../../ui/src/lib/new-version.ts";
 import { queueUnsent, type SendAttempt } from "./send-outbox.ts";
 import { comandoEscrito } from "../model/slashOutput";
 import { type Msg } from "../screens/Chat";
@@ -120,9 +121,13 @@ export function handleSendFailure(
   // Ya salió: un fallo posterior no es un envío fallido ni devuelve el texto a la caja.
   if (enviado) { threads.acknowledgeOptimistic(clave, [...entrando, turnoPropio]); return true; }
   // Error real de envío: el globo se queda con «Reintentar» y la caja no lo repone.
+  // Un trozo que ya no existe (otro despliegue) no salió: el texto vuelve a la caja, que se guarda
+  // antes de recargar, y la fila ofrece «Recargar» en vez de reintentar contra el mismo trozo.
+  const versionNueva = isChunkLoadError(e);
   batch(() => {
     retirarProvisional();
-    threads.acknowledgeOptimistic(clave, [...entrando, turnoPropio]);
+    if (versionNueva) threads.rejectOptimistic(clave, [turnoPropio, ...entrando]);
+    else threads.acknowledgeOptimistic(clave, [...entrando, turnoPropio]);
     if (!abierta) { threads.finishActivity("", undefined, "failed"); setArrancando(false); }
     if (abierta) marcarQuieta(abierta, "failed");
     threads.appendLive(clave, [{

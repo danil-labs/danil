@@ -6,6 +6,8 @@
   "common.duration.sec": "{seconds}s",
   "common.duration.under_second": "maʼ tu chukik 1 s",
   "common.failure.generic": "Yaan baʼax kʼaastal way ichileʼ. Beetej tu kaʼatéen.",
+  "common.failure.new_version": "Yaan jumpʼéel túumben téenel tiʼ Danil. Kaʼa káajsej le páajinaoʼ.",
+  "common.failure.reload": "Kaʼa káajsej",
   "common.history.agent": "le ajmeyajoʼ",
   "common.history.person": "teech",
   "common.history.via.download": "éensaj",

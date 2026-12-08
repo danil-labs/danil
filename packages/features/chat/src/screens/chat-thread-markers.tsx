@@ -5,6 +5,7 @@ import { gestoDeLaFila, prosaDelFallo } from "../model/failures";
 import { citaInforme, idDeLaEntregaAntigua, prosaDeLaFila } from "../model/inboxRows";
 import type { Msg } from "../model/messageTypes";
 import { Pressable } from "../../../../ui/src/Pressable";
+import { reloadForNewVersion } from "../../../../ui/src/lib/new-version";
 import { OpenSenderTask } from "../components/OpenSenderTask";
 
 
@@ -100,7 +101,9 @@ function HitoDelHilo(props: {
                   onClick={() =>
                     g().accion === "reintentar"
                       ? props.onReintentar()
-                      : props.onCuentas()
+                      : g().accion === "recargar"
+                        ? reloadForNewVersion()
+                        : props.onCuentas()
                   }
                 >
                   {t(g().clave)}
