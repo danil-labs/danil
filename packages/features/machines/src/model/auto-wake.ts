@@ -66,7 +66,8 @@ export type AutoWakeOptions = {
 export function createAutoWaker(options: AutoWakeOptions) {
   const setTimer = options.setTimer ?? ((run, ms) => setTimeout(run, ms));
   const clearTimer = options.clearTimer ?? ((handle) => clearTimeout(handle));
-  const inflight = new Map<string, Promise<void>>();
+  // Resuelve a `null` si encendió o al error si falló: así `wake()` en segundo plano nunca crea rechazos sin manejar y `wakeNow()` puede propagar el fallo.
+  const inflight = new Map<string, Promise<unknown>>();
   const failures = new Map<string, number>();
   const timers = new Map<string, Timer>();
   const unstartable = new Set<string>();
@@ -91,6 +92,86 @@ export function createAutoWaker(options: AutoWakeOptions) {
     timers.clear();
   };
 
+  const eligibleFor = (
+    fleet: Fleet,
+    m: MachineInfo,
+    workspace: string | null,
+    filter?: (machine: MachineInfo) => boolean,
+  ): boolean => {
+    const power = fleet.power(m.id, m.context);
+    // Admitimos `starting` del inventario para pedir el ticket 201; `inflight` y `Fleet` deduplican encendidos locales.
+    if (!m.wakes || m.child || power === "on" || power === "outdated") return false;
+    if (filter && !filter(m)) return false;
+    if (workspace) {
+      if (m.hosted === false && fleet.lists(m.id, workspace) !== true) return false;
+      if (m.organization && !m.organization.workspaces.some((w) => w.id === workspace)) return false;
+      if (m.linked && !m.linked.has(workspace)) return false;
+    } else if (m.hosted === false) {
+      return false;
+    }
+    return true;
+  };
+
+  const startWake = (
+    fleet: Fleet,
+    m: MachineInfo,
+    context: string,
+    opts?: { auto?: boolean; filter?: (machine: MachineInfo) => boolean },
+  ): Promise<unknown> | null => {
+    const key = memberKey(m.id, m.context);
+    const existing = inflight.get(key);
+    if (existing) return existing;
+    if (opts?.auto) {
+      if (unstartable.has(key) || timers.has(key)) return null;
+      if ((failures.get(key) ?? 0) > AUTO_WAKE_BACKOFF_MS.length) return null;
+    } else {
+      unstartable.delete(key);
+      resetKey(key);
+    }
+    const run: Promise<unknown> = fleet
+      .wake(m.id, m.context)
+      .then(() => {
+        inflight.delete(key);
+        unstartable.delete(key);
+        resetKey(key);
+        if (!closed) options.onAwake?.(m);
+        return null;
+      })
+      .catch((error) => {
+        inflight.delete(key);
+        if (closed) return error;
+        // Fallos definitivos (sin wake, inalcanzable o sin licencia) detienen el autoencendido.
+        if (unstartable.has(key) || isDefinitiveWakeFailure(error)) {
+          unstartable.add(key);
+          resetKey(key);
+          return error;
+        }
+        if (!opts?.auto) return error;
+        const count = failures.get(key) ?? 0;
+        failures.set(key, count + 1);
+        if (count >= AUTO_WAKE_BACKOFF_MS.length) return error;
+        const delay = AUTO_WAKE_BACKOFF_MS[count];
+        cancelTimer(key);
+        timers.set(
+          key,
+          setTimer(() => {
+            timers.delete(key);
+            if (closed) return;
+            const live = options.activeTarget ? options.activeTarget() : { context: activeScope, workspace: activeWorkspace };
+            if (!live.context || live.context !== context) return;
+            wake(live.context, live.workspace, opts);
+          }, delay),
+        );
+        return error;
+      })
+      .finally(() => {
+        inflight.delete(key);
+        if (!closed) options.onSettled?.();
+      });
+    inflight.set(key, run);
+    return run;
+  };
+
   const wake = (
     context: string | undefined,
     workspace: string | null,
@@ -107,71 +188,42 @@ export function createAutoWaker(options: AutoWakeOptions) {
     }
     const fleet = options.fleet();
     for (const m of fleet.machines(context)) {
-      const key = memberKey(m.id, m.context);
-      const power = fleet.power(m.id, m.context);
-      // Admitimos `starting` del inventario para pedir el ticket 201; `inflight` y `Fleet` deduplican encendidos locales.
-      if (!m.wakes || m.child || power === "on" || power === "outdated" || inflight.has(key)) continue;
-      if (opts?.filter && !opts.filter(m)) continue;
-      if (workspace) {
-        if (m.hosted === false && fleet.lists(m.id, workspace) !== true) continue;
-        if (m.organization && !m.organization.workspaces.some((w) => w.id === workspace)) continue;
-        if (m.linked && !m.linked.has(workspace)) continue;
-      } else if (m.hosted === false) {
-        continue;
-      }
-      if (opts?.auto) {
-        if (unstartable.has(key) || timers.has(key)) continue;
-        if ((failures.get(key) ?? 0) > AUTO_WAKE_BACKOFF_MS.length) continue;
-      } else {
-        unstartable.delete(key);
-        resetKey(key);
-      }
-      inflight.set(
-        key,
-        fleet
-          .wake(m.id, m.context)
-          .then(() => {
-            inflight.delete(key);
-            unstartable.delete(key);
-            resetKey(key);
-            if (!closed) options.onAwake?.(m);
-          })
-          .catch((error) => {
-            inflight.delete(key);
-            if (closed) return;
-            // Fallos definitivos (sin wake, inalcanzable o sin licencia) detienen el autoencendido.
-            if (unstartable.has(key) || isDefinitiveWakeFailure(error)) {
-              unstartable.add(key);
-              resetKey(key);
-              return;
-            }
-            if (!opts?.auto) return;
-            const count = failures.get(key) ?? 0;
-            failures.set(key, count + 1);
-            if (count >= AUTO_WAKE_BACKOFF_MS.length) return;
-            const delay = AUTO_WAKE_BACKOFF_MS[count];
-            cancelTimer(key);
-            timers.set(
-              key,
-              setTimer(() => {
-                timers.delete(key);
-                if (closed) return;
-                const live = options.activeTarget ? options.activeTarget() : { context: activeScope, workspace: activeWorkspace };
-                if (!live.context || live.context !== context) return;
-                wake(live.context, live.workspace, opts);
-              }, delay),
-            );
-          })
-          .finally(() => {
-            inflight.delete(key);
-            if (!closed) options.onSettled?.();
-          }),
-      );
+      if (!eligibleFor(fleet, m, workspace, opts?.filter)) continue;
+      startWake(fleet, m, context, opts);
+    }
+  };
+
+  /** Encendido explícito pedido por la persona (ej. botón «Encender» en Configuración): reutiliza el flujo E4 y espera a que esté lista. */
+  const wakeNow = async (
+    context: string | undefined,
+    workspace: string | null,
+    opts?: { filter?: (machine: MachineInfo) => boolean },
+  ): Promise<void> => {
+    if (closed || !context) return;
+    const fleet = options.fleet();
+    const list = fleet.machines(context);
+    const runs: Promise<unknown>[] = [];
+    for (const m of list) {
+      if (!eligibleFor(fleet, m, workspace, opts?.filter)) continue;
+      const run = startWake(fleet, m, context, { filter: opts?.filter });
+      if (run) runs.push(run);
+    }
+    if (runs.length === 0) {
+      if (list.some((m) => fleet.power(m.id, m.context) === "on")) return;
+      const suspended = list.find((m) => fleet.state(m.id, m.context) === "suspended");
+      if (suspended) throw new FleetError("machine_suspended", suspended.id, "machine_suspended", false);
+      return;
+    }
+    const outcomes = await Promise.all(runs);
+    const firstError = outcomes.find((o) => o !== null);
+    if (firstError !== undefined && !list.some((m) => fleet.power(m.id, m.context) === "on")) {
+      throw firstError;
     }
   };
 
   return {
     wake,
+    wakeNow,
     onPowerChange(machine: string, context: string | undefined, power: string) {
       if (power === "on") {
         const key = memberKey(machine, context);

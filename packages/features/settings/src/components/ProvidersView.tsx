@@ -19,6 +19,7 @@ import { createFilaDeProveedor } from "./ProvidersRow";
 import { createConexionDeProveedor } from "./ProvidersConnected";
 import { createFormularioDeProveedor } from "./ProvidersForm";
 import { GithubAccount, LocalKeysBanner, CredentialsInUse } from "./ProvidersModel";
+import { MachineOfflineBanner } from "./MachineOfflineBanner";
 import { MachineRequiredNotice } from "./MachineRequiredNotice";
 import { hasZoteroCredential } from "../model/connectors";
 import { credentialsView, reloadCredentials } from "../queries/credentials-store";
@@ -55,8 +56,8 @@ export default function Providers(props: ProvidersProps) {
 }
 
 function WorkspaceProviders(props: ProvidersProps) {
-  const proveedores = createProveedores(() => props.workspace);
-  const { cargando, fallo, githubAccount, scopeId, setGithubAccount, cancelarNavegador, montajes, actualizarAcceso, cliFailure, installingCli, installCli } = proveedores;
+  const proveedores = createProveedores(() => props.workspace, () => props.maquinas);
+  const { cargando, fallo, lista, githubAccount, scopeId, setGithubAccount, cancelarNavegador, montajes, actualizarAcceso, cliFailure, installingCli, installCli } = proveedores;
   const accionesDeProveedores = createAccionesDeProveedores(props, proveedores);
   const { visibles } = accionesDeProveedores;
   onMount(() => void reloadCredentials(false));
@@ -64,6 +65,7 @@ function WorkspaceProviders(props: ProvidersProps) {
     <Show when={!cargando()} fallback={<Skeleton filas={3} />}>
       <Show when={!fallo()} fallback={<FailureNote f={fallo()!} />}>
         <SettingsPanel>
+          <MachineOfflineBanner maquinas={props.maquinas} hasCachedData={(lista()?.length ?? 0) > 1} />
           <For each={visibles()}>
             {(p) => {
               const fila = createFilaDeProveedor(p, proveedores);

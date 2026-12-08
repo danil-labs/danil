@@ -11,6 +11,8 @@ import {
   t,
 } from "../../../../ui/src/lib/i18n";
 import type { Startup } from "../queries/workspaces-store";
+import type { MaquinasDeAjustes } from "../model/machines-port";
+import { ensureMachineReady, onMachineReady } from "../queries/machine-ready";
 import { SettingsRow } from "../../../../ui/src/SettingsLayout";
 
 /**
@@ -28,11 +30,13 @@ import { SettingsRow } from "../../../../ui/src/SettingsLayout";
  * Cada lengua se nombra en su lengua. El endónimo sale del manifiesto y **no
  * pasa por `t`**: traducido solo lo lee quien no necesitaba el selector.
  */
-export function Lengua(props: { row?: boolean }) {
+export function Lengua(props: { row?: boolean; maquinas?: MaquinasDeAjustes }) {
   /** El workspace abierto, o `null` si todavía no hay ninguno (el alta). */
   const [workspace, setWorkspace] = createSignal<string | null>(null);
   /** Lo elegido: un código, o `""` para heredar. */
   const [valor, setValor] = createSignal(semillaDelAlta() === "sistema" ? "" : semillaDelAlta());
+  /** Último cambio explícito pendiente de sincronizar para que un reload al encender no lo pise. */
+  let pendingChoice: string | null = null;
 
   const loadWorkspace = () => {
     if (isNoMachines()) {
@@ -44,7 +48,7 @@ export function Lengua(props: { row?: boolean }) {
         const activo = s.workspaces.find((w) => w.id === s.active);
         if (!activo) return;
         setWorkspace(activo.id);
-        setValor(activo.lengua ?? "");
+        if (pendingChoice === null) setValor(activo.lengua ?? "");
       })
       .catch(() => {
         // Sin workspaces el selector sigue sirviendo: escribe la preferencia local.
@@ -63,9 +67,13 @@ export function Lengua(props: { row?: boolean }) {
       return;
     }
     if (prev === "no_machines" && (kind === "ready" || kind === "offline")) loadWorkspace();
+    else if (!props.maquinas && prev === "offline" && kind === "ready") loadWorkspace();
   }, { defer: true }));
 
-  function elegir(codigo: string) {
+  onMachineReady(() => props.maquinas, loadWorkspace);
+
+  async function elegir(codigo: string) {
+    const anterior = valor();
     setValor(codigo);
     const id = workspace();
     if (id === null || isNoMachines()) {
@@ -74,13 +82,18 @@ export function Lengua(props: { row?: boolean }) {
     }
     // Se pinta ya y se guarda después: esperar al disco para cambiar de lengua
     // deja el desplegable diciendo una cosa y la pantalla otra.
+    pendingChoice = codigo;
     aplicarLenguaDeWorkspace(codigo === "" ? null : codigo);
-    void setWorkspaceLanguage({ id, lengua: codigo === "" ? null : codigo }).then(
-      // Cambiar la interfaz cambia lo que `SalidaDelAgente` puede ofrecer, y el
-      // backend además apaga la salida que deja de corresponder. Sin este aviso
-      // su casilla queda marcada sobre un ajuste que ya no existe.
-      () => window.dispatchEvent(new Event("harness:language-pack")),
-    );
+    try {
+      await ensureMachineReady(props.maquinas);
+      await setWorkspaceLanguage({ id, lengua: codigo === "" ? null : codigo });
+      window.dispatchEvent(new Event("harness:language-pack"));
+    } catch {
+      setValor(anterior);
+      aplicarLenguaDeWorkspace(anterior === "" ? null : anterior);
+    } finally {
+      if (pendingChoice === codigo) pendingChoice = null;
+    }
   }
 
   const selector = () => (

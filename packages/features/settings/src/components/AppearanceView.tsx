@@ -88,7 +88,7 @@ export default function Appearance(props: { workspace?: string | null; proyecto:
               variant="ghost"
               onClick={() => {
                 ponerFondoPropio(null);
-                void motor().then((m) => m.quitarFondoPropio());
+                void motor().then((m) => m.quitarFondoPropio()).catch(() => {});
               }}
             >
               <Trash2 size={14} />
@@ -178,7 +178,7 @@ export default function Appearance(props: { workspace?: string | null; proyecto:
             value={visibilidad()}
             onInput={(e) => {
               elegirVeloDeFondo(1 - Number(e.currentTarget.value) / 100);
-              if (!isNoMachines()) void motor().then((m) => m.guardarVelos());
+              if (!isNoMachines()) void motor().then((m) => m.guardarVelos()).catch(() => {});
             }}
           />
         </SettingsRow>
@@ -201,7 +201,7 @@ export default function Appearance(props: { workspace?: string | null; proyecto:
             value={Math.round(veloPestanas() * 100)}
             onInput={(e) => {
               elegirVeloDePestanas(Number(e.currentTarget.value) / 100);
-              if (!isNoMachines()) void motor().then((m) => m.guardarVelos());
+              if (!isNoMachines()) void motor().then((m) => m.guardarVelos()).catch(() => {});
             }}
           />
         </SettingsRow>
@@ -224,7 +224,7 @@ export default function Appearance(props: { workspace?: string | null; proyecto:
             value={Math.round(veloPaneles() * 100)}
             onInput={(e) => {
               elegirVeloDePaneles(Number(e.currentTarget.value) / 100);
-              if (!isNoMachines()) void motor().then((m) => m.guardarVelos());
+              if (!isNoMachines()) void motor().then((m) => m.guardarVelos()).catch(() => {});
             }}
           />
         </SettingsRow>
