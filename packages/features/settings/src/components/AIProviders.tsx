@@ -16,7 +16,10 @@ import { rotuloDeMarca } from "../../../../ui/src/lib/surfaceMarks";
 import Accounts from "./Accounts";
 import AddAccountPicker from "./AddAccountPicker";
 import DanilBlock from "./DanilBlock";
+import { MachineOfflineBanner } from "./MachineOfflineBanner";
 import { MachineRequiredState } from "./MachineRequiredNotice";
+import { isCalmMachineFailure, isCalmMachinePhase } from "../model/settings-machine-state";
+import { useSettingsMachinePhase } from "../queries/machine-ready";
 import { SettingsPanel, SettingsSection } from "../../../../ui/src/SettingsLayout";
 
 /**
@@ -29,13 +32,22 @@ import { SettingsPanel, SettingsSection } from "../../../../ui/src/SettingsLayou
  */
 export default function AIProviders(props: { superficies: Superficie[]; estado?: SurfacesState; onRetry?: () => void; maquinas: MaquinasDeAjustes; piezas: PiezasDeAjustes }) {
   const vista = () => aiProvidersView(props.estado ?? { k: "ready" }, props.superficies.length);
+  const machinePhase = useSettingsMachinePhase(() => props.maquinas);
   const [estados, setEstados] = createStore<Record<string, EstadoDeProveedor | undefined>>({});
   // Elegido en el selector y todavía sin estado que lo sostenga (descarga externa): se ve igual.
   const [pedidos, setPedidos] = createSignal<ReadonlySet<string>>(new Set());
   const controles = new Map<string, { agregar: () => void }>();
   let disparador: HTMLButtonElement | undefined;
   let focoEn: string | null = null; // El grupo donde estaba el foco; Kobalte lo mueve al cerrar de Configuración si su botón desaparece.
-  const sinLista = () => vista() === "loading" || vista() === "failed" || vista() === "no_machine";
+  const calmFailed = () =>
+    vista() === "failed"
+    && props.estado?.k === "failed"
+    && (isCalmMachinePhase(machinePhase()) || isCalmMachineFailure(props.estado.f, machinePhase()));
+  const canWakeAdd = () => {
+    const p = machinePhase();
+    return (p.kind === "stopped" && p.wakes) || p.kind === "starting";
+  };
+  const sinLista = () => vista() === "no_machine" || ((vista() === "loading" || vista() === "failed") && !canWakeAdd());
   const ids = createMemo(() => (sinLista() ? [] : idsDeProveedor(props.superficies)));
   const porId = createMemo(() => new Map(grupos(props.superficies).map((g) => [g[0].provider, g])));
   const aLaVista = createMemo(() => visibles(props.superficies, estados));
@@ -68,20 +80,21 @@ export default function AIProviders(props: { superficies: Superficie[]; estado?:
       <SettingsSection
         title={t("settings.ai_providers.accounts")}
         aside={vista() === "no_machine" ? undefined : <AddAccountPicker opciones={sinLista() ? [] : opcionesDeAlta(props.superficies, estados)} nombre={nombre} onElegir={elegir} disabled={ids().length === 0} disparador={(el) => (disparador = el)} />}
-        description={ids().length === 0 && vista() !== "no_machine" ? t("settings.ai_providers.add_unavailable") : undefined}
+        description={ids().length === 0 && vista() !== "no_machine" && !isCalmMachinePhase(machinePhase()) ? t("settings.ai_providers.add_unavailable") : undefined}
       >
         <div class="grid gap-6">
+          <MachineOfflineBanner maquinas={props.maquinas} hasCachedData={props.superficies.length > 0} />
           <Switch>
             <Match when={vista() === "no_machine"}>
               <MachineRequiredState />
             </Match>
-            <Match when={vista() === "loading"}>
+            <Match when={vista() === "loading" && !isCalmMachinePhase(machinePhase())}>
               <div class="grid gap-3" data-ai-providers="loading">
                 <p role="status" class="m-0 text-ui text-neutral-500">{t("settings.ai_providers.loading")}</p>
                 <Skeleton filas={3} class="h-12" />
               </div>
             </Match>
-            <Match when={vista() === "failed" && props.estado?.k === "failed" ? props.estado.f : null}>
+            <Match when={vista() === "failed" && props.estado?.k === "failed" && !calmFailed() ? props.estado.f : null}>
               {(f) => (
                 <div class="grid gap-2" data-ai-providers="failed">
                   <FailureNote f={f()} />
@@ -95,10 +108,10 @@ export default function AIProviders(props: { superficies: Superficie[]; estado?:
               <p role="status" class="m-0 text-ui text-neutral-500" data-ai-providers="supported">{t("settings.ai_providers.none_installed")}</p>
             </Match>
           </Switch>
-          <Show when={!sinLista() && vista() !== "supported" && aLaVista().vacio === "sin-cuentas" && pedidos().size === 0}>
+          <Show when={!sinLista() && vista() !== "supported" && !isCalmMachinePhase(machinePhase()) && aLaVista().vacio === "sin-cuentas" && pedidos().size === 0}>
             <p class="m-0 text-ui text-neutral-500" data-no-accounts="">{t("settings.ai_providers.no_accounts")}</p>
           </Show>
-          <Show when={!sinLista() && vista() !== "supported" && ids().length > 0 && aLaVista().vacio === "cargando" && pedidos().size === 0}>
+          <Show when={!sinLista() && vista() !== "supported" && !isCalmMachinePhase(machinePhase()) && ids().length > 0 && aLaVista().vacio === "cargando" && pedidos().size === 0}>
             <Skeleton filas={2} class="h-12" />
           </Show>
           <For each={ids()}>

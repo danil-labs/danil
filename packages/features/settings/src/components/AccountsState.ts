@@ -9,6 +9,8 @@ import type Accounts from "./AccountsView";
 
 export function createCuentas(props: Parameters<typeof Accounts>[0]) {
   const { machineOf } = props.maquinas;
+  const maquinas = () => props.maquinas;
+  const soloGratuitos = () => Boolean(props.soloGratuitos);
   const [agentes, setAgentes] = createSignal<AgentOpt[]>([]);
   const [agente] = createSignal(props.agente);
   const [lista, setLista] = createSignal<AccountList | null>(null);
@@ -77,7 +79,7 @@ export function createCuentas(props: Parameters<typeof Accounts>[0]) {
   // Si el CLI no ha dicho nada en un rato, se ofrece la Terminal — ver arriba.
   const [ofrecerTerminal, setOfrecerTerminal] = createSignal(false);
   return {
-    agentes, agente, machineOf, setAgentes, setFallo, setInstalando, lista, setCargando, setLista,
+    agentes, agente, machineOf, maquinas, soloGratuitos, setAgentes, setFallo, setInstalando, lista, setCargando, setLista,
     setEstados, setSinComprobar, setPorQuitar, enCurso, setUrl, setPorConfirmar, setPideCodigo, setEnCurso,
     setSalida, setConexionFallida, setConectadaVez, setOfrecerTerminal, setComprobando, fallo,
     olvidarEnlaceCopiado, setCopiaFallida, setCodigo, copiarLaUrl, codigo, enviandoCodigo, setEnviandoCodigo,

@@ -246,7 +246,8 @@ export class Fleet {
   }
 
   state(machine: string, context?: string): MachineState {
-    return this.member(machine, context)?.link.state() ?? "unknown";
+    const member = this.member(machine, context);
+    return member ? this.stateOf(member) : "unknown";
   }
 
   canContinue(machine: string, context?: string): boolean {
@@ -279,6 +280,18 @@ export class Fleet {
     const before = this.power(machine, context);
     member.hint = state;
     if (this.power(machine, context) !== before) this.config.onChange?.(machine, context);
+  }
+
+  /** Si la máquina está `stopped`, `suspended` o `starting`, un corte de socket o timeout no es `machine_lost`. */
+  private inactiveError(member: Member | undefined): FleetError | null {
+    if (!member) return null;
+    const state = this.stateOf(member);
+    if (state === "suspended") return new FleetError("plan_blocked", member.info.id, "machine_suspended", false);
+    if (state === "starting" || this.starting.has(memberKey(member.info.id, member.info.context))) {
+      return new FleetError("machine_off", member.info.id, "machine_starting", member.info.wakes);
+    }
+    if (state === "stopped") return new FleetError("machine_off", member.info.id, "machine_stopped", member.info.wakes);
+    return null;
   }
 
   /** El estado de la sesión, o el de otra fuente si la sesión aún no dijo ninguno. */
@@ -635,10 +648,13 @@ export class Fleet {
       member?.fresh?.add(key);
     } catch (error) {
       if (this.member(machine, context) !== member) throw new FleetError("unknown_machine", machine);
-      const e = fromRelay(error, machine);
+      const raw = fromRelay(error, machine);
+      const e = (raw.code === "machine_lost" || raw.code === "machine_timeout" || raw.code === "app_unavailable")
+        ? (this.inactiveError(member) ?? raw)
+        : raw;
       if (e.code === "cross_machine" || e.code === "unknown_machine") throw e;
       if (e.detail === "link_down" && member) member.missed = true;
-      if (e.code === "machine_off") slice = before?.has ? { ...before, status: "cached", error: e.code } : keep("off", e.code);
+      if (e.code === "machine_off" || e.code === "plan_blocked") slice = before?.has ? { ...before, status: "cached", error: e.code } : keep("off", e.code);
       else if (e.code === "version_mismatch") slice = keep("outdated", e.code);
       else if (e.code === "license_required") slice = keep("license_required", e.code);
       // Classify before discarding the relay detail: the old engine wraps
@@ -692,7 +708,7 @@ export class Fleet {
     const timeout = deadlineOf(envelope.command, kind, this.deadlines);
     const id = requestId();
     const attempt = async (retried: boolean): Promise<CallResult> => {
-      if (fallback && member.link.reconnecting?.()) throw new FleetError("machine_lost", machine, "link_down");
+      if (fallback && member.link.reconnecting?.()) throw this.inactiveError(member) ?? new FleetError("machine_lost", machine, "link_down");
       try {
         // Un intent reintentado lleva el mismo id: el relay no lo entrega dos veces.
         return await member.link.call(kind === "read" ? requestId() : id, command, workspace, null, args, timeout);
@@ -826,7 +842,7 @@ export class Fleet {
         else if (blocked === "machine_stopped") done(new FleetError("machine_off", id, "start_failed", true));
         else if (blocked === "machine_unreachable") done(new FleetError("machine_off", id, "machine_unreachable", member.info.wakes));
       }) ?? (() => {});
-      const stopClose = member.link.onClose?.(() => done(new FleetError("machine_lost", id, "start"))) ?? (() => {});
+      const stopClose = member.link.onClose?.(() => done(this.stateOf(member) === "suspended" ? new FleetError("plan_blocked", id, "machine_suspended", false) : new FleetError("machine_lost", id, "start"))) ?? (() => {});
       if (this.online(member)) done(null);
     });
   }

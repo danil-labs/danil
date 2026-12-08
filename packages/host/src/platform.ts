@@ -119,6 +119,8 @@ export type Capabilities = import("../../session/src/group-account").GroupAccoun
   machinesLicense?: () => "license_required" | null;
   /** «Reintentar» del aviso de licencia: vuelve a abrir las sesiones de las otras máquinas. */
   retryMachines?: () => void;
+  /** Enciende explícitamente la máquina del contexto activo (flujo E4) y resuelve al quedar lista. */
+  wakeMachines?: () => Promise<void>;
   /**
    * La memoria versionada de los workspaces en la cuenta (`/v1/workspaces/:id/memory/*`)
    * con la sesión de la persona: en la web, la pestaña Memoria la lee y la escribe

@@ -13,6 +13,9 @@ import { SettingsRow, SettingsSection } from "../../../../ui/src/SettingsLayout"
 import { lockedBy } from "../../../../session/src/governance";
 import { cn } from "../../../../ui/src/lib/utils";
 import { Governed } from "../../../../ui/src/Governed";
+import type { MaquinasDeAjustes } from "../model/machines-port";
+import { isCalmMachineFailure, isCalmMachinePhase } from "../model/settings-machine-state";
+import { ensureMachineReady, onMachineReady, useSettingsMachinePhase } from "../queries/machine-ready";
 import "../../../../ui/src/locales/settingsPhrases";
 
 /** Una skill de una carpeta adjunta o de un repositorio. La compone `practices::SkillDeFuente`. */
@@ -61,7 +64,8 @@ function notaDeNombre(s: SkillDeFuente, todas: readonly SkillDeFuente[]): string
   return null;
 }
 
-export function SkillsDeFuentes() {
+export function SkillsDeFuentes(props: { maquinas?: MaquinasDeAjustes } = {}) {
+  const machinePhase = useSettingsMachinePhase(() => props.maquinas);
   const [skills, setSkills] = createSignal<SkillDeFuente[]>([]);
   const [ocupada, setOcupada] = createSignal<string | null>(null);
   const [fallo, setFallo] = createSignal<Failure | null>(null);
@@ -109,12 +113,14 @@ export function SkillsDeFuentes() {
 
   async function refrescar() {
     setSkills(await listSourceSkills<SkillDeFuente[]>());
+    setFallo(null);
   }
 
   async function alternar(s: SkillDeFuente) {
     setOcupada(clave(s));
     setFallo(null);
     try {
+      await ensureMachineReady(props.maquinas);
       await setSourceSkill({
         source: s.source,
         skill: s.name,
@@ -128,9 +134,6 @@ export function SkillsDeFuentes() {
     }
   }
 
-  // Borra del repositorio de la persona, no de una copia nuestra. Se avisa
-  // antes: apagar es reversible y esto no, y quien lo use en otro editor deja
-  // de tenerla.
   async function desinstalar(s: SkillDeFuente) {
     if (
       !(await confirm(
@@ -143,6 +146,7 @@ export function SkillsDeFuentes() {
     setOcupada(clave(s));
     setFallo(null);
     try {
+      await ensureMachineReady(props.maquinas);
       await uninstallSourceSkill({ source: s.source, skill: s.name });
       await refrescar();
     } catch (error) {
@@ -152,15 +156,13 @@ export function SkillsDeFuentes() {
     }
   }
 
-  // En bloque sobre lo que se ve, no sobre todo: con ochenta filas, buscar y
-  // encender lo filtrado es el gesto; un «encender todas» a secas enciende
-  // ochenta capacidades de una vez.
   async function alternarVisibles(on: boolean) {
     const objetivo = alternables().filter((s) => s.enabled !== on);
     if (objetivo.length === 0) return;
     setOcupada("*");
     setFallo(null);
     try {
+      await ensureMachineReady(props.maquinas);
       for (const s of objetivo) {
         await setSourceSkill({ source: s.source, skill: s.name, on });
       }
@@ -173,12 +175,20 @@ export function SkillsDeFuentes() {
   }
 
   // Encender o quitar un repositorio arriba cambia esta lista.
-  const alCambiarFuentes = () => void refrescar().catch((error) => setFallo(asFailure(error)));
+  const alCambiarFuentes = () =>
+    void refrescar().catch((error) => {
+      if (isCalmMachineFailure(error, machinePhase())) {
+        setFallo(null);
+        return;
+      }
+      setFallo(asFailure(error));
+    });
   onMount(() => {
     alCambiarFuentes();
     window.addEventListener("harness:sources", alCambiarFuentes);
     onCleanup(() => window.removeEventListener("harness:sources", alCambiarFuentes));
   });
+  onMachineReady(() => props.maquinas, alCambiarFuentes);
 
   return (
     <SettingsSection
@@ -222,10 +232,12 @@ export function SkillsDeFuentes() {
       <Show
         when={skills().length > 0}
         fallback={
-          <EmptyState
-            title={t("settings.skills.sources_empty")}
-            description={t("settings.skills.sources_empty_help")}
-          />
+          <Show when={!isCalmMachinePhase(machinePhase())}>
+            <EmptyState
+              title={t("settings.skills.sources_empty")}
+              description={t("settings.skills.sources_empty_help")}
+            />
+          </Show>
         }
       >
         <Governed section="context_sources">
