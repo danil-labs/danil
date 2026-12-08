@@ -335,6 +335,7 @@ export function createSendGates(deps: SendGatesDeps) {
     }
     const draftKey = claveAbierta();
     const generation = workspaceContext.generation();
+    const initialWorkspace = workspaceActivo();
     if (hojaDeLlevar()?.key === draftKey) return false;
     const llevar = !sessionId() && !!carryModule()?.carries()[draftKey];
     // En un solo lote junto con el arranque de `enviar`: limpiar el campo y pasar
@@ -354,8 +355,8 @@ export function createSendGates(deps: SendGatesDeps) {
         attachments,
       }, undefined, undefined, llevar ? (clave) => (carryModule() as CarryPort).runCarry(clave) : undefined);
     });
-    if (!sent && generation === workspaceContext.generation()) {
-      drafts.restoreFailed(draftKey, message, attachments);
+    if (!sent && (generation === workspaceContext.generation() || initialWorkspace === null)) {
+      drafts.restoreFailed(claveAbierta(), message, attachments);
     }
     return sent;
   }

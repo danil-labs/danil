@@ -75,6 +75,12 @@ export type SendDeps = {
   reconcileActiveTurns: ReturnType<typeof createResync>["reconcileActiveTurns"];
   refetchMachines: () => Promise<void | never[]>;
   refreshSessions: (proyectos: string[]) => Promise<void>;
+  /** Con VM apagada y sin superficies cacheadas en tarea nueva: despierta primero, valida cuentas y devuelve el proveedor real. */
+  resolveProviderOnWake?: (targetMachine: string | undefined) => Promise<
+    | { provider: string; model: string | null; effort: string | null }
+    | { noAccount: true }
+    | null
+  >;
   retirarNaciendo: (id: string) => { project: string; row: SessionRow; }[];
   sessionId: Accessor<string | null>;
   setArrancando: ReturnType<typeof createThreadStream>["setArrancando"];
@@ -91,7 +97,7 @@ export type SendDeps = {
 
 /** Movido tal cual de packages/shell/src/app/App.tsx (líneas 4892–5203, tarea 2.5). Lo que usaba del cuerpo de App llega por `deps`. */
 export function createSend(deps: SendDeps) {
-  const { activeView, adoptarNacida, advanceTurn, agents, apagadas, attachmentsFor, catalogos, claveAbierta, conversationScope, deLaTarea, draftBases, draftOptions, drafts, ensureWorkspaceProjectOnMachine, excludedSourceIds, filaDe, finishedTurns, firmas, grupos, hablandoCon, handoff, leerTarea, loadResult, machineWaits, machines, marcarQuieta, marcarViva, modelosEnVivo, onProjectSessionCreated, opcionesDeLaTarea, pendingStarts, pintarNaciendo, project, reconcileActiveTurns, refetchMachines, refreshSessions, retirarNaciendo, sessionId, setArrancando, setError, settleTurn, sourceIds, taskQueues, taskSources, threads, traspasos, workspaceActivo, workspaceContext } = deps;
+  const { activeView, adoptarNacida, advanceTurn, agents, apagadas, attachmentsFor, catalogos, claveAbierta, conversationScope, deLaTarea, draftBases, draftOptions, drafts, ensureWorkspaceProjectOnMachine, excludedSourceIds, filaDe, finishedTurns, firmas, grupos, hablandoCon, handoff, leerTarea, loadResult, machineWaits, machines, marcarQuieta, marcarViva, modelosEnVivo, onProjectSessionCreated, opcionesDeLaTarea, pendingStarts, pintarNaciendo, project, reconcileActiveTurns, refetchMachines, refreshSessions, resolveProviderOnWake, retirarNaciendo, sessionId, setArrancando, setError, settleTurn, sourceIds, taskQueues, taskSources, threads, traspasos, workspaceActivo, workspaceContext } = deps;
   const carryModule: SendDeps["carryModule"] = (...a: Parameters<SendDeps["carryModule"]>) => deps.carryModule(...a);
   /**
    * Lanza un turno. Devuelve si llegó a arrancar: con `false`, quien
@@ -133,6 +139,7 @@ export function createSend(deps: SendDeps) {
     // turno que reanuda tiene su id desde el principio; el primero de
     // una tarea nueva lo recibe al volver de Rust, más abajo.
     const generation = workspaceContext.generation();
+    const initialWorkspace = workspaceActivo();
     const abierta = destination?.session ?? sessionId();
     // Una tarea de una máquina que no contesta ni se enciende sola: lo escrito espera en la salida.
     const retenida = !!abierta && !esProvisional(abierta) && capabilities().taskWritable?.(abierta) === false;
@@ -171,9 +178,11 @@ export function createSend(deps: SendDeps) {
     // no por el del selector: la cola guarda con qué se escribió cada uno, y
     // moverlo a mitad de un turno no puede reescribir hacia atrás quién
     // contestó los que ya estaban esperando.
-    const signatureReady = callEngine<Signatures>("turn_authors", {
-      provider: m.provider,
-    }).catch(() => null);
+    const signatureReady = m.provider
+      ? callEngine<Signatures>("turn_authors", {
+          provider: m.provider,
+        }).catch(() => null)
+      : Promise.resolve(null);
     const firmaDelTurno = respuestas ? await signatureReady : null;
     firmas[abierta ?? ""] = firmaDelTurno?.agent ?? null;
     modelosEnVivo[abierta ?? ""] = m.model || null;
@@ -235,20 +244,46 @@ export function createSend(deps: SendDeps) {
       // La respuesta de una persona no existe en la interfaz hasta que Rust la
       // validó y la escribió: primero persistir, y solo entonces pintarla.
       const opciones = abierta ? deLaTarea(abierta) : llevado ? { headers: { "x-terminus-machine": llevado.target } } : creationOptions;
-      const attachments = await attachmentsFor(m.attachments, opciones, proyecto);
-      if (canonicalAgentId(m.provider) === OPENCODE && !isFreeRouterModel(m.model)) {
-        const selected = catalogos()[m.provider]?.models.find((model) => model.id === m.model);
-        if (!selected || selected.gratis === true) throw new Error(t("surfaces.free_off"));
-      }
+      let resolvedProvider = m.provider;
+      let resolvedModel = m.model;
+      let resolvedEffort = m.effort;
       const targetMachineId = opciones?.headers?.["x-terminus-machine"];
       const targetMachine = targetMachineId
         ? machines().find((row) => row.id === targetMachineId)
-        : machines().find((row) => row.local || row.active);
+        : machines().find((row) => row.local || row.active) ?? machines()[0];
+      if (!abierta && !m.text.trimStart().startsWith("!") && resolveProviderOnWake) {
+        const wakeTarget = targetMachineId ?? targetMachine?.id;
+        const waitingId = provisional ?? claveBorrador;
+        const showWake = Boolean(wakeTarget && targetMachine && !targetMachine.local && !targetMachine.on);
+        const wait = showWake && wakeTarget ? { machine: wakeTarget, phase: "waking" as const } : null;
+        if (wait) threads.markMachineWait(waitingId, wait);
+        let resolved: Awaited<ReturnType<NonNullable<SendDeps["resolveProviderOnWake"]>>>;
+        try {
+          resolved = await resolveProviderOnWake(wakeTarget);
+        } finally {
+          if (wait && machineWaits()[waitingId] === wait) threads.markMachineWait(waitingId, null);
+        }
+        if (resolved && "noAccount" in resolved) {
+          throw new Error(t("chat.account.connect_required"));
+        }
+        if (resolved) {
+          resolvedProvider = resolved.provider;
+          resolvedModel = resolved.model;
+          resolvedEffort = resolved.effort;
+          modelosEnVivo[abierta ?? ""] = resolvedModel || null;
+        }
+      }
+      const attachments = await attachmentsFor(m.attachments, opciones, proyecto);
+      if (canonicalAgentId(resolvedProvider) === OPENCODE && !isFreeRouterModel(resolvedModel)) {
+        const catalog = catalogos()[resolvedProvider];
+        const selected = catalog?.models.find((model) => model.id === resolvedModel);
+        if (catalog && (!selected || selected.gratis === true)) throw new Error(t("surfaces.free_off"));
+      }
       const supportsWorkspaceProjects = targetMachine?.features?.includes("workspace_projects_v1") === true;
       const sendArgs = {
-        provider: m.provider, project: proyecto, session: abierta, prompt: m.text,
+        provider: resolvedProvider, project: proyecto, session: abierta, prompt: m.text,
         taskMentions: m.task_mentions ?? [], recipients: m.recipients ?? [],
-        model: m.model, effort: m.effort, permissionMode: m.permission_mode, attachments,
+        model: resolvedModel, effort: resolvedEffort, permissionMode: m.permission_mode, attachments,
         sources: pendientes, excludedSources: excluidas, respuestas: respuestas?.manda ?? null,
         baseRef: abierta ? null : (llevado?.baseRef ?? selectedBase),
         ...(llevado?.unwrapSnapshot ? { unwrapSnapshot: true } : {}),
@@ -264,7 +299,7 @@ export function createSend(deps: SendDeps) {
         supportsWorkspaceProjects,
         ensureWorkspaceProject: ensureWorkspaceProjectOnMachine,
         invoke: <T>(cmd: string, args?: Parameters<typeof callEngine>[1], opts?: Parameters<typeof callEngine>[2]) =>
-          sendWithFreeRouterRetry(m.model, targetMachineId, deps.ensureFreeRouterGrant, () => callEngine<T>(cmd, args, opts)),
+          sendWithFreeRouterRetry(resolvedModel, targetMachineId, deps.ensureFreeRouterGrant, () => callEngine<T>(cmd, args, opts)),
       });
       // El consentimiento del traspaso va justo antes del turno: el motor lo
       // consume en `send_message` y deja de valer para el siguiente.
@@ -281,7 +316,7 @@ export function createSend(deps: SendDeps) {
         session: abierta,
         pending: vigente?.to ?? null,
         current: actual,
-        provider: m.provider,
+        provider: resolvedProvider,
         command: m.text.trimStart().startsWith("!"),
         setProvider: (provider) =>
           callEngine("set_session_provider", { project: proyecto, session: abierta ?? "", provider }, opcionesDeLaTarea(abierta, workspaceActivo())),
@@ -322,7 +357,7 @@ export function createSend(deps: SendDeps) {
           .then((s) => loadResult(abierta, s, false, generation))
           .catch(() => {});
       }
-      if (generation !== workspaceContext.generation()) return true;
+      if (generation !== workspaceContext.generation() && initialWorkspace !== null) return true;
       if (respuestas) {
         threads.reviseOptimistic(clave, turnoPropio, { respuestas: respuestas.pinta });
       }
@@ -386,7 +421,7 @@ export function createSend(deps: SendDeps) {
     } catch (e) {
       return handleSendFailure(
         { activeView, agents, conversationScope, handoff, marcarQuieta, retirarNaciendo, sessionId, setArrancando, taskQueues, threads, workspaceContext },
-        { error: e, carryStopped: CARRY_STOPPED, outboxAhead: OUTBOX_AHEAD, intento, abierta, provisional, dormida, naceDormida, enviado, generation, proyecto, clave, turnoPropio, entrando, m, clientMessageId, respuestas: Boolean(respuestas), deLaCola, destination },
+        { error: e, carryStopped: CARRY_STOPPED, outboxAhead: OUTBOX_AHEAD, intento, abierta, provisional, dormida, naceDormida, enviado, generation, initialWorkspace, proyecto, clave, turnoPropio, entrando, m, clientMessageId, respuestas: Boolean(respuestas), deLaCola, destination },
       );
     } finally {
       if (!enviado && abierta && pendingStarts.get(abierta) === start) pendingStarts.delete(abierta);

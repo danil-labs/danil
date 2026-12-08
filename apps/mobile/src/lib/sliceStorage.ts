@@ -1,4 +1,5 @@
 import type { StorageLike } from "@danil/fleet";
+import { clearComposerCatalogCache } from "./composer-cache";
 import { store } from "./store";
 import {
   SLICE_KEY_PREFIX,
@@ -15,6 +16,7 @@ export function clearSliceStorage(scope?: string | null, backend: SliceStoreBack
 }
 
 export function clearAllSliceStorage(backend: SliceStoreBackend = store): Promise<void> {
+  clearComposerCatalogCache();
   return clearAllSliceStorageWith(backend, backend === store);
 }
 

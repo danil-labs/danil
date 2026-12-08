@@ -13,7 +13,14 @@ import { createSlashCommandsLoader } from "./slash-commands.ts";
 type Invoke = <T>(command: string, args?: Record<string, unknown>, options?: { headers: Record<string, string> }) => Promise<T>;
 export type ComposerConfiguration = { agent: string; surface: string; model: string; effort: string; mode?: string };
 type DraftSelection = { configuration?: ComposerConfiguration; provider?: { from: string; to: string } };
-type Scope = { workspace: () => string | null; machine: () => string | null; machineOn: () => boolean | undefined; connected: () => boolean; session: () => string | null };
+type Scope = {
+  workspace: () => string | null;
+  machine: () => string | null;
+  machineOn: () => boolean | undefined;
+  machineWakes?: () => boolean;
+  connected: () => boolean;
+  session: () => string | null;
+};
 
 const DEFAULT_PERMISSION_MODE = "auto";
 const machineKey = (machine: string | null) => (!machine || machine === "local" ? "local" : machine);
@@ -21,7 +28,8 @@ const machineKey = (machine: string | null) => (!machine || machine === "local" 
 /** Owns the composer selection and the catalogs that make it executable. Task sending owns persistence. */
 export function createComposerStore(deps: {
   invoke: Invoke;
-  withLastAnswer: <T>(machine: string | null, key: string, read: () => Promise<T>) => Promise<T>;
+  withLastAnswer: <T>(machine: string | null, key: string, read: () => Promise<T>, scope?: string | null) => Promise<T>;
+  peekLastAnswer?: <T>(machine: string | null, key: string, scope?: string | null) => T | undefined;
   scope: Scope;
   workspaceMode: () => string | null;
   draftConfiguration: () => ComposerConfiguration | undefined;
@@ -30,7 +38,7 @@ export function createComposerStore(deps: {
   recordarModo: (id: string) => void;
   queries?: QueryClient;
 }) {
-  const { invoke: rpc, withLastAnswer, modoInicial, recordarModo, workspaceMode } = deps;
+  const { invoke: rpc, withLastAnswer, peekLastAnswer, modoInicial, recordarModo, workspaceMode } = deps;
   const { machine: composerMachine, workspace: workspaceActivo, connected, session: sessionId } = deps.scope;
   const queries = deps.queries ?? getEngineQueryClient();
   const read = <T>(queryKey: QueryKey, queryFn: () => Promise<T>, staleTime: number, fresh = false) => fetchEngineQuery(queries, { queryKey, queryFn, staleTime, fresh });
@@ -39,6 +47,8 @@ export function createComposerStore(deps: {
   const [agents, setAgents] = createSignal<Agent[]>([]);
   const [agent, setAgent] = createSignal("claude");
   const [superficies, setSuperficies] = createSignal<Superficie[] | null>(null);
+  /** `true` solo cuando el motor confirmó en vivo `list_surfaces` para este ámbito (nunca tras un fallo con VM apagada). */
+  const [surfacesConfirmed, setSurfacesConfirmed] = createSignal(false);
   const [superficie, setSuperficie] = createSignal("");
   const [catalogos, setCatalogos] = createSignal<CatalogosDeModelos>({});
   const models = createMemo(() => catalogos()[agent()] ?? null);
@@ -52,8 +62,8 @@ export function createComposerStore(deps: {
   const [skills, setSkills] = createSignal<Skill[]>([]);
   const [cliCommands, setCliCommands] = createSignal<CliCommand[]>([]);
   const [sideCommand, setSideCommand] = createSignal<string | null>(null);
-  const options = () => {
-    const machine = composerMachine(), workspace = workspaceActivo();
+  const options = (workspaceOverride?: string | null) => {
+    const machine = composerMachine(), workspace = workspaceOverride ?? workspaceActivo();
     return { headers: {
       ...(machine && machine !== "local" ? { "x-terminus-machine": machine } : {}),
       ...(workspace ? { "x-terminus-workspace": workspace } : {}),
@@ -75,15 +85,52 @@ export function createComposerStore(deps: {
     setCliCommands, setSkills, setSideCommand, queries,
   });
   const providersLoader = createProvidersLoader({
-    rpc, isDisposed: () => disposed, revision: () => composerRevision,
+    rpc, withLastAnswer, peekLastAnswer, isDisposed: () => disposed, revision: () => composerRevision,
     syncScope, workspace: workspaceActivo, options, setAgents, queries,
   });
+  function hydrateFromCache(machine: string | null, workspace: string | null) {
+    if (!peekLastAnswer || isNoMachines()) return false;
+    const savedSurfaces = peekLastAnswer<Superficie[]>(machine, "list_surfaces", workspace);
+    const savedProviders = peekLastAnswer<Agent[]>(machine, "list_providers", workspace);
+    if (!Array.isArray(savedSurfaces) || savedSurfaces.length === 0) {
+      if (Array.isArray(savedProviders) && savedProviders.length > 0 && untrack(agents).length === 0) {
+        setAgents(savedProviders);
+      }
+      return false;
+    }
+    const primera = savedSurfaces.find((x) => x.usable);
+    batch(() => {
+      setSuperficies(savedSurfaces);
+      if (Array.isArray(savedProviders) && savedProviders.length > 0) setAgents(savedProviders);
+      for (const s of savedSurfaces) {
+        const savedModels = peekLastAnswer<AgentModels>(machine, `list_models:${s.provider}`, workspace);
+        if (savedModels?.models?.length) {
+          setCatalogos((actuales) => (actuales[s.provider] ? actuales : { ...actuales, [s.provider]: savedModels }));
+        }
+      }
+      if (!sessionId() && primera) {
+        setSuperficie(primera.id);
+        const switched = primera.provider !== agent();
+        if (switched) {
+          setAgent(primera.provider);
+          setEffort("");
+        }
+        const savedModels = peekLastAnswer<AgentModels>(machine, `list_models:${primera.provider}`, workspace);
+        const disponibles = savedModels?.models?.filter((m) => esDe(primera, m)) ?? [];
+        const initial = modeloPredeterminadoDe(primera, disponibles);
+        if (switched) setModel(initial?.id ?? "");
+        else if (!model() && initial) setModel(initial.id);
+      }
+    });
+    return true;
+  }
   function syncScope() {
     const nextMachine = untrack(() => machineKey(composerMachine()));
     const nextScope = untrack(scopeKey);
     if (lastScopeKey === undefined) {
       lastMachineKey = nextMachine;
       lastScopeKey = nextScope;
+      if (deps.scope.machineOn() === false) hydrateFromCache(untrack(composerMachine), untrack(workspaceActivo));
       return false;
     }
     if (nextScope === lastScopeKey) return false;
@@ -95,25 +142,31 @@ export function createComposerStore(deps: {
     providersLoader.clear();
     creditsRetry.reset();
     catalogosEnVuelo.clear();
-    if (!sameMachine || isNoMachines()) {
+    setSurfacesConfirmed(false);
+    const machineOff = deps.scope.machineOn() === false;
+    if (!sameMachine || isNoMachines() || machineOff) {
       modelsStale = false;
       batch(() => {
         setCatalogos({});
         setSuperficies(isNoMachines() ? [] : null);
       });
+      if (!isNoMachines() && machineOff) {
+        hydrateFromCache(untrack(composerMachine), untrack(workspaceActivo));
+      }
     } else {
       modelsStale = true;
     }
     return true;
   }
-  function cargarModelos(a: string, forzar = false, fresh = forzar) {
+  function cargarModelos(a: string, forzar = false, fresh = forzar, workspaceOverride?: string | null) {
     if (disposed || isNoMachines()) return Promise.resolve();
     if (!forzar && untrack(() => catalogos()[a])) return Promise.resolve();
-    const yaVa = catalogosEnVuelo.get(a);
+    const machine = composerMachine(), workspace = workspaceOverride ?? workspaceActivo(), routed = options(workspace);
+    const flightKey = `${a}\u0000${workspace ?? ""}`;
+    const yaVa = catalogosEnVuelo.get(flightKey);
     if (yaVa) return yaVa;
     const revision = composerRevision;
-    const machine = composerMachine(), workspace = workspaceActivo(), routed = options();
-    const pedido = withLastAnswer(machine, `list_models:${a}`, () => read(engineQueryKeys.models(machine, workspace, a), () => rpc<AgentModels>("list_models", { provider: a }, routed), ENGINE_STALE_MS.models, fresh))
+    const pedido = withLastAnswer(machine, `list_models:${a}`, () => read(engineQueryKeys.models(machine, workspace, a), () => rpc<AgentModels>("list_models", { provider: a }, routed), ENGINE_STALE_MS.models, fresh), workspace)
       .then((catalogo) => {
         if (disposed || revision !== composerRevision) return;
         setCatalogos((actuales) =>
@@ -135,18 +188,19 @@ export function createComposerStore(deps: {
         if (disposed || revision !== composerRevision) return;
         setCatalogos((actuales) => (actuales[a] === undefined ? { ...actuales, [a]: null } : actuales));
       })
-      .finally(() => { if (catalogosEnVuelo.get(a) === pedido) catalogosEnVuelo.delete(a); });
-    catalogosEnVuelo.set(a, pedido);
+      .finally(() => { if (catalogosEnVuelo.get(flightKey) === pedido) catalogosEnVuelo.delete(flightKey); });
+    catalogosEnVuelo.set(flightKey, pedido);
     return pedido;
   }
-  function cargarSuperficies(inicial: boolean, fresh = !inicial): Promise<void> {
+  function cargarSuperficies(inicial: boolean, fresh = !inicial, workspaceOverride?: string | null): Promise<void> {
     if (disposed) return Promise.resolve();
     syncScope();
     if (isNoMachines()) {
       setSuperficies([]);
+      setSurfacesConfirmed(true);
       return Promise.resolve();
     }
-    if (superficiesEnVuelo && superficiesEnVuelo.revision === composerRevision) {
+    if (superficiesEnVuelo && superficiesEnVuelo.revision === composerRevision && !workspaceOverride) {
       if (inicial) superficiesEnVuelo.inicial = true;
       if (!inicial) superficiesEnVuelo.forceModels = true;
       if (fresh) superficiesEnVuelo.fresh = true;
@@ -156,20 +210,36 @@ export function createComposerStore(deps: {
     const entry = { revision, inicial, forceModels: !inicial, fresh, promise: Promise.resolve() };
     const promise = (async () => {
       let s: Superficie[];
+      let liveAnswered = false;
+      const machine = composerMachine(), workspace = workspaceOverride ?? workspaceActivo(), routed = options(workspace);
       try {
-        const machine = composerMachine(), workspace = workspaceActivo(), routed = options();
-        s = await withLastAnswer(machine, "list_surfaces", () => read(engineQueryKeys.surfaces(machine, workspace), () => rpc<Superficie[]>("list_surfaces", {}, routed), ENGINE_STALE_MS.surfaces, fresh));
+        s = await withLastAnswer(
+          machine,
+          "list_surfaces",
+          async () => {
+            const live = await read(engineQueryKeys.surfaces(machine, workspace), () => rpc<Superficie[]>("list_surfaces", {}, routed), ENGINE_STALE_MS.surfaces, fresh);
+            liveAnswered = true;
+            return live;
+          },
+          workspace,
+        );
       } catch {
         if (superficiesEnVuelo === entry) superficiesEnVuelo = null;
         if (disposed || revision !== composerRevision) return;
-        // Un fallo pasajero (la máquina rebotando) no borra el menú: se quedan las
-        // superficies que ya había. Vacío solo si nunca llegó ninguna (A5).
-        setSuperficies((antes) => antes ?? []);
+        // Sin respuesta del motor (ej. VM apagada): nunca marcar `surfacesConfirmed`
+        // ni fingir «sin cuentas». Si hay caché persistente para `(org/workspace, máquina)`, úsala.
+        if (!hydrateFromCache(machine, workspace)) {
+          const wakeableOff = deps.scope.machineOn() === false && (deps.scope.machineWakes?.() ?? false);
+          if (!wakeableOff) setSuperficies((antes) => antes ?? []);
+        }
         return;
       }
       if (superficiesEnVuelo === entry) superficiesEnVuelo = null;
       if (disposed || revision !== composerRevision || isNoMachines()) return;
-      surfacesSettledRevision = revision;
+      if (liveAnswered) {
+        surfacesSettledRevision = revision;
+        setSurfacesConfirmed(true);
+      }
       const primera = s.find((x) => x.usable);
       batch(() => {
         setSuperficies(s);
@@ -184,14 +254,14 @@ export function createComposerStore(deps: {
           setEffort("");
         }
       });
-      if (!isNoMachines() && connected() && workspaceActivo()) creditsRetry.schedule(s, revision);
+      if (!isNoMachines() && connected() && (workspace ?? workspaceActivo())) creditsRetry.schedule(s, revision);
       const agentes = new Set(
-        s.filter((x) => x.usable || x.provider === agent()).map((x) => x.provider),
+        s.filter((x) => x.usable || (primera && x.provider === agent())).map((x) => x.provider),
       );
       if (untrack(agents).length === 0) void providersLoader.refresh();
       const forceModels = entry.forceModels || modelsStale;
       modelsStale = false;
-      await Promise.all([...agentes].map((a) => cargarModelos(a, forceModels, entry.fresh)));
+      await Promise.all([...agentes].map((a) => cargarModelos(a, forceModels, entry.fresh, workspace)));
     })();
     entry.promise = promise;
     superficiesEnVuelo = entry;
@@ -271,7 +341,14 @@ export function createComposerStore(deps: {
       slashCommands.refreshIfWanted(agent());
     }, { defer: true }));
     createEffect(on(deps.scope.machineOn, (encendida, antes) => {
-      if (disposed || !encendida || antes === true || isNoMachines()) return;
+      if (disposed || isNoMachines()) return;
+      if (encendida === false) {
+        if (!untrack(surfacesConfirmed) && !untrack(superficies)?.some((s) => s.usable)) {
+          hydrateFromCache(untrack(composerMachine), untrack(workspaceActivo));
+        }
+        return;
+      }
+      if (!encendida || antes === true) return;
       if (connected() && workspaceActivo()) {
         void cargarSuperficies(false, true);
         void providersLoader.refresh(true);
@@ -291,14 +368,17 @@ export function createComposerStore(deps: {
         creditsRetry.cancel();
         catalogosEnVuelo.clear();
         batch(() => {
-          setSuperficies([]); setAgents([]); setModos([]);
+          setSuperficies([]); setSurfacesConfirmed(true); setAgents([]); setModos([]);
           setCliCommands([]); setSkills([]); setSideCommand(null);
         });
         return;
       }
       if (prev === "no_machines" && (kind === "ready" || kind === "offline")) {
         surfacesSettledRevision = -1;
-        if (connected() && workspaceActivo()) {
+        setSurfacesConfirmed(false);
+        if (kind === "offline") {
+          hydrateFromCache(untrack(composerMachine), untrack(workspaceActivo));
+        } else if (connected() && workspaceActivo()) {
           void cargarSuperficies(false, false);
           void providersLoader.refresh();
           slashCommands.refreshIfWanted(agent());
@@ -363,12 +443,62 @@ export function createComposerStore(deps: {
     // Una tarea abierta pinta su conversación, y los chips de `/comando` de sus mensajes salen de este menú.
     createEffect(on(sessionId, (session) => { if (session && !slashCommands.isWanted()) slashCommands.want(); }));
   }
+  // Función derivada (no `createMemo` síncrono): `App.tsx` inicializa `composerMachine` después de crear el store.
+  const canSendWithoutSurfaces = () =>
+    !isNoMachines() && !surfacesConfirmed() && !superficies()?.some((s) => s.usable) && (deps.scope.machineWakes?.() ?? false);
+  const effortForTurn = () => effort() || models()?.models.find(option => option.id === model())?.default_effort || null;
+  /**
+   * Tras despertar una VM detenida en un navegador frío, valida en vivo las
+   * superficies y el catálogo de modelos del proveedor elegido antes de emitir `send_message`.
+   */
+  async function resolveAfterWake(): Promise<
+    | { provider: string; model: string | null; effort: string | null }
+    | { noAccount: true }
+    | null
+  > {
+    // En arranque frío con VM apagada el workspace activo puede seguir `null` hasta que el motor responda `list_workspaces`.
+    // Fijarlo antes evita esperar 10 s en `window-context.ts` en cada lectura de `list_surfaces` y `list_models`.
+    let ws = untrack(workspaceActivo);
+    if (!ws) {
+      const startup = await rpc<{ active?: string | null; workspaces?: { id: string }[] }>("list_workspaces", {}).catch(() => null);
+      ws = startup?.active ?? startup?.workspaces?.[0]?.id ?? null;
+      if (ws) {
+        await rpc("set_active_workspace", { id: ws }).catch(() => null);
+        if (typeof window !== "undefined") window.dispatchEvent(new Event("harness:workspace"));
+      }
+    }
+    await cargarSuperficies(true, true, ws);
+    const usable = untrack(superficies)?.find((s) => s.usable);
+    if (!usable) {
+      return untrack(surfacesConfirmed) ? { noAccount: true } : null;
+    }
+    if (!untrack(catalogos)[usable.provider]?.models.length) {
+      await cargarModelos(usable.provider, true, true, ws);
+    }
+    const cat = untrack(catalogos)[usable.provider];
+    const disponibles = (cat?.models ?? []).filter((m) => esDe(usable, m));
+    const currentModel = untrack(model);
+    const resolvedModel =
+      (currentModel && disponibles.some((m) => m.id === currentModel) ? currentModel : null) ??
+      modeloPredeterminadoDe(usable, disponibles)?.id ??
+      (currentModel || null);
+    batch(() => {
+      setSuperficie(usable.id);
+      if (usable.provider !== untrack(agent)) setAgent(usable.provider);
+      if (resolvedModel && resolvedModel !== untrack(model)) setModel(resolvedModel);
+    });
+    return {
+      provider: usable.provider,
+      model: resolvedModel,
+      effort: effortForTurn(),
+    };
+  }
   return {
-    agents, agent, superficies, superficie, catalogos, models, modelosParaAgentes, model, effort, modo, modos, skills, cliCommands, sideCommand,
+    agents, agent, superficies, superficie, surfacesConfirmed, canSendWithoutSurfaces, catalogos, models, modelosParaAgentes, model, effort, modo, modos, skills, cliCommands, sideCommand,
     menu: menuDeSuperficies, options, installEffects, refreshProviders: (fresh = true) => providersLoader.refresh(fresh), startNewDraft: startWithWorkspaceMode,
-    refreshSurfaces: cargarSuperficies, refreshCommands: (a: string) => slashCommands.refreshIfWanted(a, true), wantCommands: slashCommands.want, readModels: cargarModelos,
+    refreshSurfaces: cargarSuperficies, resolveAfterWake, refreshCommands: (a: string) => slashCommands.refreshIfWanted(a, true), wantCommands: slashCommands.want, readModels: cargarModelos,
     snapshot: (): ComposerConfiguration => ({ agent: agent(), surface: superficie(), model: model(), effort: effort() }),
-    effortForTurn: () => effort() || models()?.models.find(option => option.id === model())?.default_effort || null,
+    effortForTurn,
     restoreDraft, restoreSessionDraft, useProfile, resumeTask, runtimeFact, selectModel, modoLimite,
     /**
      * El modo de la tarea abierta tal como lo aplica su motor (`load_session`):
@@ -384,7 +514,7 @@ export function createComposerStore(deps: {
     },
     chooseEffort: (id: string) => { if (!disposed) setEffort(id); },
     chooseMode: (id: string) => { if (!disposed) { recordarModo(id); setModo(id); } },
-    unavailable: () => { if (!disposed) setSuperficies([]); },
+    unavailable: () => { if (!disposed) { setSurfacesConfirmed(false); setSuperficies((antes) => antes ?? []); } },
     dispose: () => {
       disposed = true; composerRevision++; superficiesEnVuelo = null; providersLoader.clear(); creditsRetry.cancel(); catalogosEnVuelo.clear();
       if (!deps.queries) for (const d of COMPOSER_ENGINE_DOMAINS) invalidateEngineDomain(queries, d);

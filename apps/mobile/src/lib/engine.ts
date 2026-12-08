@@ -57,8 +57,9 @@ import {
   isUnknownCommand,
 } from "@danil/protocol";
 import type { TaskActivity } from "@danil/design";
-import { canonicalAgentId, chipModel, FREE_ROUTER_OPENCODE, type FlatRow, isFreeRouterAgent, flattenTasks, launcherOf, type RemoteScope, remoteLauncherOf, type Surface } from "@danil/tasks";
-import { AUTO_MODE } from "./composer.ts";
+import { canonicalAgentId, chipModel, defaultSurfaceModel, FREE_ROUTER_OPENCODE, type FlatRow, isFreeRouterAgent, flattenTasks, launcherOf, type RemoteScope, remoteLauncherOf, type Surface } from "@danil/tasks";
+import { AUTO_MODE, resolveProvider, resolveSurfaceModel } from "./composer.ts";
+import { readComposerCatalog, rememberComposerModels, rememberComposerProviders, rememberComposerSurfaces } from "./composer-cache.ts";
 import { type Host, HostError } from "./hosts.ts";
 
 /** Una tarea de la lista, con la máquina y la carpeta de donde viene. */
@@ -355,6 +356,16 @@ export async function snapshotOf(host: Host, workspace: string): Promise<HostSna
       }
     }
   }
+  const liveProviders = Array.isArray(providers) ? providers : [];
+  if (liveProviders.length > 0) {
+    rememberComposerProviders(host.id, workspace, liveProviders, host.context);
+  }
+  const effectiveProviders =
+    liveProviders.length > 0
+      ? liveProviders
+      : host.power() !== "on"
+        ? (readComposerCatalog(host.id, workspace, host.context)?.providers ?? [])
+        : [];
   return {
     host: host.id,
     folders: folders.map((f) => ({ ...f, key: `${host.id}/${f.id}`, host: host.id })),
@@ -362,7 +373,7 @@ export async function snapshotOf(host: Host, workspace: string): Promise<HostSna
     delegated,
     agents: [...agents.values()],
     live,
-    providers: Array.isArray(providers) ? providers : [],
+    providers: effectiveProviders,
     cachedAt: at.cachedAt,
     features: host.features?.() ?? [],
   };
@@ -606,14 +617,19 @@ export function taskDefaults(view: TaskView): { provider: string; model: string 
 
 /** Un mensaje a una tarea parada: abre otro turno con lo que eligió el cuadro. */
 export async function sendToTask(host: Host, workspace: string, folder: string, session: string, draft: Draft) {
+  const resolved = await resolveWakeProvider(host, workspace, {
+    provider: draft.provider,
+    model: draft.model,
+    effort: draft.effort,
+  });
   const { value } = await host.call<string>("send_message", workspace, {
     ...MESSAGE_DEFAULTS,
-    provider: draft.provider,
+    provider: resolved.provider,
     project: folder,
     session,
     prompt: draft.prompt,
-    model: draft.model,
-    effort: draft.effort,
+    model: resolved.model,
+    effort: resolved.effort,
     permissionMode: draft.permissionMode,
     attachments: draft.attachments,
     clientMessageId: draft.clientMessageId || newClientMessageId(),
@@ -689,14 +705,19 @@ export async function createTask(
   workspace: string,
   args: { folder: string; prompt: string; provider: string; model: string | null; agent: string | null } & Partial<Pick<Draft, "effort" | "permissionMode" | "attachments" | "clientMessageId">> & { baseRef?: string | null; unwrapSnapshot?: boolean; sources?: string[]; excludedSources?: string[]; workspaceProjectId?: string | null },
 ) {
+  const resolved = await resolveWakeProvider(host, workspace, {
+    provider: args.provider,
+    model: args.model,
+    effort: args.effort ?? null,
+  });
   const { value } = await host.call<string>("send_message", workspace, {
     ...MESSAGE_DEFAULTS,
-    provider: args.provider,
+    provider: resolved.provider,
     project: args.folder,
     session: null,
     prompt: args.prompt,
-    model: args.model,
-    effort: args.effort ?? null,
+    model: resolved.model,
+    effort: resolved.effort,
     permissionMode: args.permissionMode ?? null,
     attachments: args.attachments ?? [],
     sources: args.sources ?? [],
@@ -840,18 +861,66 @@ export async function archiveTask(host: Host, workspace: string, folder: string,
 /** Los proveedores con los que se puede empezar algo en esa máquina. */
 export const usableProviders = (providers: ProviderInfo[]) => providers.filter((p) => p.available && p.driver);
 
-/** Los modelos de un proveedor y sus niveles de razonamiento; apagada y sin copia, ninguno. */
+/** Los modelos de un proveedor y sus niveles de razonamiento; apagada usa copia persistente si existe. */
 export async function modelsOf(host: Host, workspace: string, provider: string): Promise<ProviderModels> {
   const at = { cachedAt: null as number | null };
   const value = await read<ProviderModels | null>(host, "list_models", workspace, { provider }, null, at).catch(() => null);
-  return value && Array.isArray(value.models) ? value : { provider, models: [] };
+  if (value && Array.isArray(value.models)) {
+    if (value.models.length > 0) rememberComposerModels(host.id, workspace, provider, value, host.context);
+    return value;
+  }
+  const saved = readComposerCatalog(host.id, workspace, host.context)?.models?.[provider];
+  return saved && Array.isArray(saved.models) ? saved : { provider, models: [] };
 }
 
-/** Lo que se elige para trabajar (`list_surfaces`): OpenCode da «OpenCode» (Go) y «Modelos gratuitos». Apagada y sin copia, ninguna. */
+/** Lo que se elige para trabajar (`list_surfaces`): OpenCode da «OpenCode» (Go) y «Modelos gratuitos». Apagada usa copia persistente si existe. */
 export async function surfacesOf(host: Host, workspace: string): Promise<Surface<Frase>[]> {
   const at = { cachedAt: null as number | null };
   const value = await read<Surface<Frase>[] | null>(host, "list_surfaces", workspace, {}, null, at).catch(() => null);
-  return Array.isArray(value) ? value : [];
+  if (Array.isArray(value)) {
+    if (host.power() === "on" && at.cachedAt === null) {
+      rememberComposerSurfaces(host.id, workspace, value, host.context);
+    }
+    return value;
+  }
+  return readComposerCatalog(host.id, workspace, host.context)?.surfaces ?? [];
+}
+
+/**
+ * Resuelve proveedor y modelo al enviar desde un navegador frío con VM detenida:
+ * despierta la máquina, consulta en vivo `list_surfaces` y `list_providers`,
+ * guarda la caché persistente y elige la cuenta real conectada. Si el motor
+ * confirma que realmente no hay cuentas utilizables, falla con `new.no_provider`.
+ */
+export async function resolveWakeProvider(
+  host: Host,
+  workspace: string,
+  requested: { provider: string; model: string | null; effort: string | null },
+): Promise<{ provider: string; model: string | null; effort: string | null }> {
+  if (requested.provider) return requested;
+  if (host.power() !== "on") await host.wake();
+  const [surfacesRes, providersRes] = await Promise.all([
+    host
+      .call<Surface<Frase>[]>("list_surfaces", workspace, {})
+      .then((res) => (Array.isArray(res.value) ? res.value : null))
+      .catch(() => null),
+    host
+      .call<ProviderInfo[]>("list_providers", workspace, {})
+      .then((res) => (Array.isArray(res.value) ? res.value : null))
+      .catch(() => null),
+  ]);
+  const liveSurfaces = surfacesRes ?? [];
+  const liveProviders = providersRes ?? [];
+  if (surfacesRes !== null) rememberComposerSurfaces(host.id, workspace, liveSurfaces, host.context);
+  if (providersRes !== null) rememberComposerProviders(host.id, workspace, liveProviders, host.context);
+  const provider = resolveProvider(null, liveProviders, liveSurfaces);
+  if (!provider) throw new HostError("no_provider", "new.no_provider");
+  const chosenSurface = liveSurfaces.find((s) => s.provider === provider && s.usable);
+  const liveModels = chosenSurface ? (await modelsOf(host, workspace, provider)).models : [];
+  const model =
+    resolveSurfaceModel(chosenSurface, requested.model, liveModels) ??
+    (chosenSurface ? (defaultSurfaceModel(chosenSurface, liveModels)?.id ?? null) : null);
+  return { provider, model, effort: requested.effort };
 }
 
 /** El texto del consentimiento de los modelos gratuitos y su versión, el mismo de la ventana (`consent_text`). */
@@ -1016,7 +1085,7 @@ export async function runShell(
     session: args.session,
     command: args.command,
     queueId: null,
-    provider: args.provider ?? null,
+    provider: args.provider || null,
     model: args.model ?? null,
     effort: args.effort ?? null,
     permissionMode: args.permissionMode ?? null,

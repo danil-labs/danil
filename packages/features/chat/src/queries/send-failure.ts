@@ -55,6 +55,7 @@ export function handleSendFailure(
     naceDormida: string | null;
     enviado: boolean;
     generation: number;
+    initialWorkspace?: string | null;
     proyecto: string;
     clave: string;
     turnoPropio: Msg;
@@ -80,7 +81,7 @@ export function handleSendFailure(
     // blanco y el texto vuelve a la caja (`mandar` lo repone con `false`).
     activeView.clearProvisional(provisional);
   };
-  if (generation !== workspaceContext.generation()) {
+  if (generation !== workspaceContext.generation() && state.initialWorkspace !== null) {
     batch(() => {
       retirarProvisional();
       threads.rejectOptimistic(clave, [turnoPropio, ...entrando]);

@@ -41,6 +41,7 @@ import { useMachinesMaybe } from "../lib/machines";
 import type { EdgeWorkspace } from "../lib/edge";
 import { aceptaGrandes, base64OfBlob, type BrowserFile, LargeUploadError, routeOf, uploadLargeAttachment } from "../lib/largeAttachments";
 import { commitModeSelection, creditsSurfaceOf, effectiveMode, enterAction, hasSomethingToSend, resolveProvider, resolveSurfaceModel } from "../lib/composer";
+import { readComposerCatalog } from "../lib/composer-cache";
 import { promote, type Queued, queueMemory } from "../lib/steer";
 import { lang, phrase, t, w } from "../lib/i18n";
 import { modelLabel, surfacePresentation, selectedModelMark } from "../lib/model-presentation";
@@ -307,11 +308,17 @@ export function Composer({
   // Si el motor publica o recarga el modo efectivo de la tarea, suelta cualquier elección local desfasada.
   useEffect(() => setMode(null), [savedPermissionMode]);
 
-  const usable = usableProviders(providers);
-  const current = resolveProvider(provider, providers, surfaces);
+  const [catalogRevision, setCatalogRevision] = useState(0);
+  const cachedCatalog = useMemo(
+    () => (host && workspace && host.power() !== "on" ? readComposerCatalog(host.id, workspace, host.context) : null),
+    [host?.id, host?.context, workspace, host?.power(), catalogRevision],
+  );
+  const effectiveProviders = providers.length > 0 ? providers : (cachedCatalog?.providers ?? []);
+  const usable = usableProviders(effectiveProviders);
+  const current = resolveProvider(provider, effectiveProviders, surfaces);
   // Cambiar de CLI es de una tarea abierta; en una nueva se elige sin confirmar.
   const locked = providerLocked || (Boolean(session) && !canHandoff);
-  const providerLabel = (id: string | null) => (id ? providers.find((p) => p.id === id)?.label ?? id : "");
+  const providerLabel = (id: string | null) => (id ? effectiveProviders.find((p) => p.id === id)?.label ?? id : "");
   const pendingLabel = pendingProvider
     ? (isDanilCreditsModel(model) ? t("services.credits") : providerLabel(pendingProvider))
     : null;
@@ -320,7 +327,6 @@ export function Composer({
     : null;
   const candidateMark = selectedModelMark(candidate, candidateModel);
 
-  const [catalogRevision, setCatalogRevision] = useState(0);
   // Abrir no enciende: el estado del Router solo se pregunta a una máquina encendida.
   useEffect(() => {
     setRouterRows(null);
@@ -342,7 +348,11 @@ export function Composer({
   // Modelos y permisos del proveedor elegido; la barra de `/` se pide al usarla.
   useEffect(() => {
     const key = `${host?.id}/${current}`;
-    setModels(null);
+    const savedModels =
+      host && workspace && current && host.power() !== "on"
+        ? (readComposerCatalog(host.id, workspace, host.context)?.models?.[current] ?? null)
+        : null;
+    setModels(savedModels);
     setModes(knownModes.get(key) ?? []);
     setSlash(null);
     if (!host || !workspace || !current || host.power() !== "on") return;
@@ -357,9 +367,16 @@ export function Composer({
     };
   }, [host, workspace, current, host?.power(), catalogRevision]);
   useEffect(() => setMentions(null), [host, workspace, folder]);
-  // Las superficies mantienen sus ids aunque compartan el ejecutor.
+  // Las superficies mantienen sus ids aunque compartan el ejecutor; con la VM apagada se hidratan de caché.
   useEffect(() => {
-    if (!host || !workspace || host.power() !== "on") return;
+    if (!host || !workspace) {
+      setSurfaces([]);
+      return;
+    }
+    if (host.power() !== "on") {
+      setSurfaces(readComposerCatalog(host.id, workspace, host.context)?.surfaces ?? []);
+      return;
+    }
     let alive = true;
     void surfacesOf(host, workspace).then((list) => alive && setSurfaces(list));
     return () => {
@@ -429,7 +446,9 @@ export function Composer({
   const sentMode = effectiveMode(modes, mode, { saved: savedPermissionMode, workspace: permissionMode });
   const modeOption = modes.find((m) => m.id === sentMode) ?? null;
   const uploading = attachments.some((a) => !a.path && !a.error);
-  const ready = Boolean(host && workspace !== null && folder !== null && current) && !disabled && !busy && !uploading;
+  // Con la VM detenida que puede despertar (navegador frío sin caché), nunca bloqueamos Enviar antes de despertar y preguntar al motor.
+  const canWakeWithoutProvider = Boolean(host && host.canAct() === "wakes" && host.power() !== "on");
+  const ready = Boolean(host && workspace !== null && folder !== null && (current || canWakeWithoutProvider)) && !disabled && !busy && !uploading;
   const hasText = Boolean(text.trim()) || attachments.some((a) => a.path);
   useEffect(() => {
     if (choice) choice.current = current ? { provider: current, model: sentModel, effort, permissionMode: sentMode } : null;
@@ -475,11 +494,12 @@ export function Composer({
   }
 
   async function submit(body: string, paths: string[]) {
-    if (!current) return false;
+    if (!current && !canWakeWithoutProvider) return false;
+    const providerToSend = current ?? "";
     if (body.startsWith("!")) {
-      return onSubmit({ shell: true, command: body.slice(1).trim(), provider: current, model: sentModel, effort, permissionMode: sentMode });
+      return onSubmit({ shell: true, command: body.slice(1).trim(), provider: providerToSend, model: sentModel, effort, permissionMode: sentMode });
     }
-    return onSubmit({ shell: false, prompt: body, provider: current, model: sentModel, effort, permissionMode: sentMode, attachments: paths });
+    return onSubmit({ shell: false, prompt: body, provider: providerToSend, model: sentModel, effort, permissionMode: sentMode, attachments: paths });
   }
 
   async function injectQueued(item: Queued) {

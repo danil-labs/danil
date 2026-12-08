@@ -106,7 +106,7 @@ export function createChatComposer(props: ChatProps, deps: ChatComposerDeps) {
               </div>
             </Show>
             <Show
-              when={!isNoMachines() && props.superficies && !props.superficies.some((s) => s.usable)}
+              when={!isNoMachines() && props.surfacesConfirmed !== false && props.superficies && !props.superficies.some((s) => s.usable)}
             >
               <Button
                 variant="ghost"
