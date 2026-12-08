@@ -10,7 +10,7 @@ import type { Consentimiento } from "../../../../ui/src/lib/freeRouterConsent.ts
 import { prosaDe } from "../../../../ui/src/Failure";
 import { activatePlatform, isPlatformPolicy, needsPlatform, syncPlatformFreeRouter, withdrawPlatform } from "../queries/free-router-session.ts";
 import type { MaquinasDeAjustes } from "../model/machines-port";
-import { isCalmMachineFailure, isCalmMachinePhase } from "../model/settings-machine-state";
+import { isCalmMachineFailure } from "../model/settings-machine-state";
 import { ensureMachineReady, onMachineReady, useSettingsMachinePhase } from "../queries/machine-ready";
 
 const cargarDialogo = () => import("./FreeRouterConsentDialog");
@@ -97,15 +97,9 @@ export function createFreeRouterConsent(opts: { agente: () => string; despues?: 
 
   async function cargar() {
     const generation = catalogGeneration;
-    const phase = machinePhase();
-    if (isCalmMachinePhase(phase) && !texto()) {
-      setMachineBlocked(true);
-      setCargado(true);
-      return;
-    }
     if (!texto()) setCargado(false);
     try {
-      // El estado no necesita la referencia: el diálogo la espera al abrirse.
+      // El estado no necesita la referencia: lee primero (incluyendo espejo offline) y el diálogo espera al abrirse.
       const policy = await loadFreeModelPolicy(undefined, true);
       if (generation !== catalogGeneration) return;
       setMachineBlocked(false);

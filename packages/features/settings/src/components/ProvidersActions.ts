@@ -7,7 +7,7 @@ import { type Provider, type ProyectoRemoto, rankOf } from "./ProvidersModel";
 import type { ProvidersProps } from "./ProvidersView";
 import type { createProveedores } from "./ProvidersState";
 import { isCalmMachineFailure, isCalmMachinePhase } from "../model/settings-machine-state";
-import { onMachineReady, useSettingsMachinePhase } from "../queries/machine-ready";
+import { ensureMachineReady, onMachineReady, useSettingsMachinePhase } from "../queries/machine-ready";
 
 const GITHUB_ACCOUNT_ONLY: Provider = {
   id: "github",
@@ -145,6 +145,7 @@ export function createAccionesDeProveedores(props: ProvidersProps, proveedores: 
     setTrayendo(r.clone_url);
     setFallas((f) => ({ ...f, [id]: null }));
     try {
+      await ensureMachineReady(props.maquinas);
       await attachRepo({
         project: "",
         gitHost: id,

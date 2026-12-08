@@ -183,6 +183,7 @@ export function createProveedores(workspace?: () => string | null | undefined, m
     setOcupado((o) => ({ ...o, [p.id]: "conectando" }));
     setFallas((f) => ({ ...f, [p.id]: null }));
     try {
+      await ensureMachineReady(maquinas?.());
       const fresco = await connectGitHost<Provider>({
         scope: await resolveScope(),
         id: p.id,
@@ -216,6 +217,7 @@ export function createProveedores(workspace?: () => string | null | undefined, m
     setOcupado((o) => ({ ...o, [p.id]: "esperando" }));
     setFallas((f) => ({ ...f, [p.id]: null }));
     try {
+      await ensureMachineReady(maquinas?.());
       const e = await startBrowserLogin<Wait>({ id: p.id, scope: await resolveScope() });
       if (disposed) { await cancelarNavegador(p.id); return; }
       setEsperas((x) => ({ ...x, [p.id]: e }));
@@ -281,6 +283,7 @@ export function createProveedores(workspace?: () => string | null | undefined, m
 
   async function desconectar(id: string) {
     try {
+      await ensureMachineReady(maquinas?.());
       await disconnectGitHost({ id, scope: await resolveScope() });
       setChoosing((current) => ({ ...current, [id]: false }));
       setAreas((a) => ({ ...a, [id]: null }));
@@ -318,6 +321,7 @@ export function createProveedores(workspace?: () => string | null | undefined, m
     setOcupado((o) => ({ ...o, [id]: "listando" }));
     setFallas((f) => ({ ...f, [id]: null }));
     try {
+      await ensureMachineReady(maquinas?.());
       const result = await selectGitHostArea<Provider>({ id, area, enabled, scope: await resolveScope() });
       if (disposed) return;
       reemplazar(result);

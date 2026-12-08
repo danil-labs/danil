@@ -437,22 +437,33 @@ async function assertNoRedErrors(page, label) {
   const audit = await page.evaluate((forbidden) => {
     const bodyText = document.body.innerText ?? "";
     const matchedTexts = forbidden.filter((s) => bodyText.includes(s));
+    const bannedWakeCopy = ["Máquina apagada", "Enciende tu máquina", "Machine off", "Turn on your machine"].filter((s) =>
+      bodyText.includes(s),
+    );
+    const wakeButtons = [...document.querySelectorAll("button, [role='button']")]
+      .filter((el) => el.hasAttribute("data-settings-wake") || /^\s*(Encender|Turn on)\s*$/i.test(el.textContent ?? ""))
+      .map((el) => (el.textContent ?? "").trim());
     const failureNodes = [...document.querySelectorAll('[data-ai-providers="failed"], [role="alert"]')]
       .map((el) => (el.textContent ?? "").trim())
-      .filter((txt) => txt.length > 0 && !/Encendiendo|Máquina apagada|Enciende tu máquina/i.test(txt));
-    return { matchedTexts, failureNodes };
+      .filter((txt) => txt.length > 0 && !/Encendiendo/i.test(txt));
+    return { matchedTexts, bannedWakeCopy, wakeButtons, failureNodes };
   }, FORBIDDEN_TEXTS);
 
-  if (audit.matchedTexts.length > 0 || audit.failureNodes.length > 0) {
+  if (
+    audit.matchedTexts.length > 0
+    || audit.bannedWakeCopy.length > 0
+    || audit.wakeButtons.length > 0
+    || audit.failureNodes.length > 0
+  ) {
     throw new Error(
-      `[${label}] errores prohibidos en pantalla: textos=${JSON.stringify(audit.matchedTexts)} alertas=${JSON.stringify(audit.failureNodes)}`,
+      `[${label}] estado prohibido en pantalla: textos=${JSON.stringify(audit.matchedTexts)} wakeCopy=${JSON.stringify(audit.bannedWakeCopy)} wakeButtons=${JSON.stringify(audit.wakeButtons)} alertas=${JSON.stringify(audit.failureNodes)}`,
     );
   }
 }
 
 const browser = await chromium.launch({ headless: true });
 try {
-  // === Escenario 1 y 2: VM stopped -> todos los paneles -> Encender -> starting -> running ===
+  // === Escenario 1 y 2: VM stopped -> todos los paneles sin botón Encender -> acción despierta sola ===
   const backend = createMockBackend();
   const context = await browser.newContext({ locale: "es-MX" });
   const page = await context.newPage();
@@ -463,17 +474,20 @@ try {
   await page.goto(baseUrl, { waitUntil: "domcontentloaded" });
   await page.waitForTimeout(1800);
 
-  // 1. Cuentas de IA con VM apagada
+  // 1. Cuentas de IA con VM en reposo (sin botón Encender ni «Máquina apagada»)
   await openSettingsPanel(page, "proveedores-ia");
   await assertNoRedErrors(page, "stopped/ai-accounts");
   const aiStopped = await page.evaluate(() => ({
-    banner: document.querySelector('[data-settings-machine-state="stopped"]')?.textContent ?? "",
+    status: document.querySelector('[data-settings-machine-state="stopped"]')?.textContent ?? "",
     wakeBtn: Boolean(document.querySelector("[data-settings-wake]")),
     freeRow: document.querySelector("[data-free-router-machine]")?.textContent ?? "",
     addDisabled: [...document.querySelectorAll("button")].find((b) => /Agregar cuenta/i.test(b.textContent ?? ""))?.disabled ?? true,
   }));
-  if (!aiStopped.wakeBtn) throw new Error(`stopped/ai-accounts sin botón Encender: ${JSON.stringify(aiStopped)}`);
-  if (!aiStopped.freeRow.includes("Enciende tu máquina para verlo")) {
+  if (aiStopped.wakeBtn) throw new Error(`stopped/ai-accounts no debe mostrar botón Encender: ${JSON.stringify(aiStopped)}`);
+  if (!aiStopped.status.includes("en reposo")) {
+    throw new Error(`stopped/ai-accounts debe mostrar indicador discreto 'en reposo': ${JSON.stringify(aiStopped)}`);
+  }
+  if (!aiStopped.freeRow.includes("automáticamente")) {
     throw new Error(`stopped/ai-accounts Free Router incorrecto: ${JSON.stringify(aiStopped)}`);
   }
   if (aiStopped.addDisabled) throw new Error("stopped/ai-accounts: '+ Agregar cuenta' debe seguir habilitado para despertar la VM");
@@ -488,14 +502,14 @@ try {
   await openSettingsPanel(page, "connectors");
   await assertNoRedErrors(page, "stopped/connectors");
 
-  // 4. Control git (GitHub Account sigue visible)
+  // 4. Control git (GitHub Account sigue visible + indicador discreto)
   await openSettingsPanel(page, "fuentes");
   await assertNoRedErrors(page, "stopped/source-control");
   const gitStopped = await page.evaluate(() => ({
     hasGithub: (document.body.innerText ?? "").includes("GitHub"),
-    hasBanner: Boolean(document.querySelector('[data-settings-machine-state="stopped"]')),
+    hasStatus: Boolean(document.querySelector('[data-settings-machine-state="stopped"]')),
   }));
-  if (!gitStopped.hasGithub || !gitStopped.hasBanner) {
+  if (!gitStopped.hasGithub || !gitStopped.hasStatus) {
     throw new Error(`stopped/source-control incompleto: ${JSON.stringify(gitStopped)}`);
   }
 
@@ -503,24 +517,32 @@ try {
   await openSettingsPanel(page, "external");
   await assertNoRedErrors(page, "stopped/personal-ai-agent");
 
-  // 6. Mantenimiento (sin «No disponible» en Motor)
+  // 6. Mantenimiento (sin «No disponible» ni «Máquina apagada» en Motor)
   await openSettingsPanel(page, "maintenance");
   await assertNoRedErrors(page, "stopped/maintenance");
   const maintStopped = await page.evaluate(() => document.querySelector("[data-maintenance-engine-version]")?.textContent ?? "");
-  if (maintStopped.includes("No disponible") || !maintStopped.includes("Máquina apagada")) {
+  if (maintStopped.includes("No disponible") || !maintStopped.includes("En reposo")) {
     throw new Error(`stopped/maintenance motor incorrecto: "${maintStopped}"`);
   }
 
-  // 7. General
+  // 7. General y Apariencia
   await openSettingsPanel(page, "general");
   await assertNoRedErrors(page, "stopped/general");
+  await openSettingsPanel(page, "appearance");
+  await assertNoRedErrors(page, "stopped/appearance");
 
-  // === Transición stopped -> starting -> running con botón «Encender» ===
+  // === Transición stopped -> starting -> running disparada por acción («Agregar cuenta»), sin botón «Encender» ===
   await openSettingsPanel(page, "proveedores-ia");
   backend.setAllowWake(true);
   backend.setStartingHold(true);
-  await page.locator("[data-settings-wake]").first().click();
+  await page.locator("button", { hasText: /Agregar cuenta/i }).first().click();
+  await page.locator('[role="menuitem"]', { hasText: /Claude/i }).first().click();
+
   await page.waitForSelector('[data-settings-machine-state="starting"]', { timeout: 5000 });
+  const wakingText = await page.evaluate(() => document.querySelector('[data-settings-machine-state="starting"]')?.textContent ?? "");
+  if (!wakingText.includes("Encendiendo tu máquina")) {
+    throw new Error(`starting/ai-accounts debe decir 'Encendiendo tu máquina…': "${wakingText}"`);
+  }
   await assertNoRedErrors(page, "starting/ai-accounts");
 
   // Observa cualquier flash de texto prohibido durante toda la transición starting -> running.
@@ -539,7 +561,7 @@ try {
     window.__forbiddenObserver.observe(document.body, { childList: true, subtree: true, characterData: true });
   });
 
-  // Liberamos el arranque: pasa a running y los paneles deben recargar solos.
+  // Liberamos el arranque: pasa a running, ejecuta add_account y los paneles recargan solos.
   backend.setStartingHold(false);
   await waitForCheck(
     page,
@@ -555,6 +577,12 @@ try {
     throw new Error(`Se flasheó texto prohibido durante starting -> running: ${JSON.stringify(flashes)}`);
   }
   await assertNoRedErrors(page, "running/ai-accounts");
+
+  const didWake = backend.getWakeCount() > 0;
+  const didAdd = backend.getRpcCalls().some((c) => c.command === "add_account" && c.args?.provider === "claude");
+  if (!didWake || !didAdd) {
+    throw new Error(`Agregar cuenta con VM en reposo no despertó/ejecutó add_account: wake=${backend.getWakeCount()} calls=${JSON.stringify(backend.getRpcCalls().map((c) => c.command))}`);
+  }
 
   await openSettingsPanel(page, "agentes");
   await waitForCheck(page, () => (document.body.innerText ?? "").includes("Soporte"), 5000, "running/agents reload");
@@ -578,43 +606,7 @@ try {
   }
   await context.close();
 
-  // === Escenario 3: «Agregar cuenta» con VM apagada la despierta primero sin fallar ===
-  const addBackend = createMockBackend();
-  const addContext = await browser.newContext({ locale: "es-MX" });
-  const addPage = await addContext.newPage();
-  const addPageErrors = [];
-  addPage.on("pageerror", (err) => addPageErrors.push(String(err)));
-  await addBackend.attach(addPage);
-
-  await addPage.goto(baseUrl, { waitUntil: "domcontentloaded" });
-  await addPage.waitForTimeout(1800);
-  await openSettingsPanel(addPage, "proveedores-ia");
-  await assertNoRedErrors(addPage, "add-account/before");
-
-  addBackend.setAllowWake(true);
-  await addPage.locator("button", { hasText: /Agregar cuenta/i }).first().click();
-  await addPage.locator('[role="menuitem"]', { hasText: /Claude/i }).first().click();
-
-  await waitForCheck(
-    addPage,
-    () => !document.querySelector("[data-settings-machine-state]"),
-    15000,
-    "add-account wake",
-  );
-  await addPage.waitForTimeout(600);
-  await assertNoRedErrors(addPage, "add-account/after-wake");
-
-  const didWake = addBackend.getWakeCount() > 0;
-  const didAdd = addBackend.getRpcCalls().some((c) => c.command === "add_account" && c.args?.provider === "claude");
-  if (!didWake || !didAdd) {
-    throw new Error(`Agregar cuenta con VM apagada no despertó/ejecutó add_account: wake=${addBackend.getWakeCount()} calls=${JSON.stringify(addBackend.getRpcCalls().map((c) => c.command))}`);
-  }
-  if (addPageErrors.length > 0) {
-    throw new Error(`Se registraron pageerrors en Agregar cuenta: ${JSON.stringify(addPageErrors)}`);
-  }
-  await addContext.close();
-
-  console.log("settings-stopped-vm OK: todos los paneles verificados en stopped, starting y running + Encender + Agregar cuenta.");
+  console.log("settings-stopped-vm OK: todos los paneles sin botón Encender ni Máquina apagada + auto-despertar en acción.");
 } finally {
   await browser.close();
   server.close();

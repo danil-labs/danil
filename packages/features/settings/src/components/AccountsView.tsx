@@ -145,7 +145,9 @@ export default function Accounts(props: {
 
       <Show when={agregando() && lista() === null}>
         <SettingsBlock>
-          <p role="status" class="m-0 text-xs text-neutral-500">{t("settings.accounts.preparing")}</p>
+          <p role="status" class="m-0 text-xs text-neutral-500">
+            {machinePhase().kind === "starting" ? t("settings.machine.waking_body") : t("settings.accounts.preparing")}
+          </p>
         </SettingsBlock>
       </Show>
 

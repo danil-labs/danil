@@ -1,15 +1,11 @@
-import Power from "lucide-solid/icons/power";
-import { createEffect, createSignal, Show } from "solid-js";
+import { Show } from "solid-js";
 import { Badge } from "../../../../ui/src/Badge";
 import { Button } from "../../../../ui/src/Button";
-import { manifiesto, t } from "../../../../ui/src/lib/i18n";
-import { type FormattedMachineFailure, machineFailureView } from "../../../../ui/src/lib/machine-status";
+import { t } from "../../../../ui/src/lib/i18n";
 import { Spinner } from "../../../../ui/src/Spinner";
 import type { MaquinasDeAjustes } from "../model/machines-port";
 import {
   isCalmMachinePhase,
-  machineContextFromPhase,
-  normalizeExplicitWakeFailure,
   settingsMachineBadgeKey,
   type SettingsMachinePhase,
 } from "../model/settings-machine-state";
@@ -22,129 +18,82 @@ function openSettings(panel: string) {
 export type MachineOfflineBannerProps = {
   maquinas?: MaquinasDeAjustes;
   phase?: SettingsMachinePhase;
-  /** `true` si el panel muestra datos cacheados / espejo offline de la máquina. */
+  /** `true` si el panel muestra datos guardados / espejo offline de la máquina. */
   hasCachedData?: boolean;
   compact?: boolean;
-  /** Se dispara si el encendido termina con éxito para recargar lecturas del panel. */
-  onAwake?: () => void;
 };
 
 /**
- * Aviso sereno de máquina apagada, encendiéndose o pausada en Configuración.
- * Reemplaza los errores rojos y ofrece «Encender» usando el flujo E4 compartido.
+ * Indicador discreto del estado de la máquina en Configuración.
+ * Nunca ofrece un botón «Encender» ni un aviso «Máquina apagada»: las lecturas
+ * salen del espejo offline y cualquier acción despierta la VM automáticamente.
  */
 export function MachineOfflineBanner(props: MachineOfflineBannerProps) {
   const derived = useSettingsMachinePhase(() => props.maquinas);
   const phase = (): SettingsMachinePhase => props.phase ?? derived();
-  const [waking, setWaking] = createSignal(false);
-  const [wakeError, setWakeError] = createSignal<FormattedMachineFailure | null>(null);
 
-  createEffect(() => {
-    if (phase().kind === "ready") {
-      setWaking(false);
-      setWakeError(null);
-    }
-  });
-
-  const lang = (): "es" | "en" => (manifiesto().codigo.startsWith("en") ? "en" : "es");
   const machineName = () => {
     const p = phase();
     return "machineName" in p && p.machineName ? p.machineName : t("settings.machine.default_name");
   };
 
-  const encender = async () => {
-    const wake = props.maquinas?.wake;
-    if (!wake || waking()) return;
-    const wasReady = phase().kind === "ready";
-    setWaking(true);
-    setWakeError(null);
-    try {
-      await wake();
-      // Los paneles con `onMachineReady` recargan solos al pasar de no-ready a ready;
-      // solo invoca `onAwake` si ya estaba en `ready` para evitar doble recarga.
-      if (wasReady) props.onAwake?.();
-    } catch (error) {
-      const view = machineFailureView(error, lang(), machineContextFromPhase(phase(), lang()));
-      setWakeError(normalizeExplicitWakeFailure(view, t("settings.machine.wake_failed", { name: machineName() })));
-    } finally {
-      setWaking(false);
-    }
-  };
-
-  const isStarting = () => phase().kind === "starting" || waking();
+  const isStarting = () => phase().kind === "starting";
   const isSuspended = () => phase().kind === "suspended";
   const isStopped = () => phase().kind === "stopped";
-  const canWake = () => {
-    const p = phase();
-    return p.kind === "stopped" && p.wakes && !!props.maquinas?.wake;
-  };
 
-  const badgeText = () => t(settingsMachineBadgeKey(isStarting() ? { kind: "starting" } : phase()));
-
-  const bodyText = () => {
-    const err = wakeError();
-    if (err) return err.message;
+  const statusText = () => {
     const name = machineName();
-    if (isStarting()) return t("settings.machine.waking_body", { name });
-    if (isSuspended()) return t("web.machines.plan_blocked");
+    if (isStarting()) return t("settings.machine.waking_body");
     if (isStopped()) {
       return props.hasCachedData
-        ? t("settings.machine.stopped_cached", { name })
-        : t("settings.machine.stopped_body", { name });
+        ? t("settings.machine.asleep_cached", { name })
+        : t("settings.machine.asleep_idle", { name });
     }
-    return t("web.machines.off_action", { name });
+    return t("settings.machine.unreachable_body", { name });
   };
 
   return (
     <Show when={isCalmMachinePhase(phase())}>
-      <div
-        role="status"
-        data-settings-machine-state={isStarting() ? "starting" : phase().kind}
-        class={
-          isSuspended() || Boolean(wakeError())
-            ? "flex flex-wrap items-center justify-between gap-3 rounded-lg border border-warning-strong/30 bg-warning/10 px-3.5 py-2.5"
-            : "flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border bg-surface-muted/40 px-3.5 py-2.5"
-        }
-      >
-        <div class="flex min-w-0 flex-1 flex-wrap items-center gap-2">
-          <Badge tone={isSuspended() ? "warning" : "neutral"}>
-            <Show when={isStarting()}>
+      <Show
+        when={isSuspended()}
+        fallback={
+          <p
+            role="status"
+            data-settings-machine-state={phase().kind}
+            class="m-0 flex items-center gap-2 text-xs text-neutral-500"
+          >
+            <Show
+              when={isStarting()}
+              fallback={<span class="size-1.5 shrink-0 rounded-full bg-neutral-400" aria-hidden="true" />}
+            >
               <Spinner size={12} />
             </Show>
-            {badgeText()}
-          </Badge>
-          <span class="min-w-0 text-xs text-neutral-500">{bodyText()}</span>
-        </div>
-
-        <Show when={!props.compact}>
-          <div class="flex shrink-0 items-center gap-2">
-            <Show when={isSuspended() || wakeError()?.action === "billing"}>
-              <Button
-                type="button"
-                size="sm"
-                variant="secondary"
-                class="outline-none focus:outline-none focus-visible:outline-none focus-visible:bg-surface-muted"
-                onClick={() => openSettings("cuenta-danil")}
-              >
-                {t("settings.no_machines.manage_plan")}
-              </Button>
-            </Show>
-            <Show when={canWake() && !isStarting()}>
-              <Button
-                type="button"
-                size="sm"
-                variant="secondary"
-                data-settings-wake=""
-                class="outline-none focus:outline-none focus-visible:outline-none focus-visible:bg-surface-muted"
-                onClick={() => void encender()}
-              >
-                <Power size={13} aria-hidden="true" />
-                {wakeError() ? t("settings.machine.retry") : t("settings.machine.wake")}
-              </Button>
-            </Show>
+            <span class="min-w-0">{statusText()}</span>
+          </p>
+        }
+      >
+        <div
+          role="status"
+          data-settings-machine-state="suspended"
+          class="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-warning-strong/30 bg-warning/10 px-3.5 py-2.5"
+        >
+          <div class="flex min-w-0 flex-1 flex-wrap items-center gap-2">
+            <Badge tone="warning">{t(settingsMachineBadgeKey(phase()))}</Badge>
+            <span class="min-w-0 text-xs text-neutral-500">{t("web.machines.plan_blocked")}</span>
           </div>
-        </Show>
-      </div>
+          <Show when={!props.compact}>
+            <Button
+              type="button"
+              size="sm"
+              variant="secondary"
+              class="shrink-0 outline-none focus:outline-none focus-visible:outline-none focus-visible:bg-surface-muted"
+              onClick={() => openSettings("cuenta-danil")}
+            >
+              {t("settings.no_machines.manage_plan")}
+            </Button>
+          </Show>
+        </div>
+      </Show>
     </Show>
   );
 }

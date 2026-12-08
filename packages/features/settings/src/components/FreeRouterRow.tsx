@@ -54,12 +54,14 @@ export function ModelosGratuitos(props: {
   const { routeAvailable, aceptado, disponible, guardando, fallo, texto, cargado, machineBlocked, preguntando, preguntar, cambiar } = consent;
   onMount(() => void consent.cargar());
 
+  const canWakeActivate = () => {
+    const p = machinePhase();
+    return !texto() && ((p.kind === "stopped" && p.wakes) || p.kind === "starting");
+  };
   const waitingForMachine = () => !texto() && (machineBlocked() || isCalmMachinePhase(machinePhase()));
   const waitingCopy = () => {
     const p = machinePhase();
-    if (p.kind === "starting") {
-      return t("settings.accounts.free.starting", { name: p.machineName ?? t("settings.machine.default_name") });
-    }
+    if (p.kind === "starting") return t("settings.accounts.free.starting");
     if (p.kind === "suspended") return t("settings.accounts.free.paused_machine");
     return t("settings.accounts.free.wake_to_view");
   };
@@ -113,7 +115,7 @@ export function ModelosGratuitos(props: {
             size="sm"
             // Sin el texto no se puede pedir el sí, y tampoco se ofrece
             // activar: aceptar sin ver qué se acepta no es un consentimiento.
-            disabled={guardando() || props.preparando || !disponible()}
+            disabled={guardando() || props.preparando || (!disponible() && !canWakeActivate())}
             onClick={() => void preguntar()}
           >
             {props.preparando

@@ -3,16 +3,15 @@ import { test } from "node:test";
 import type { MachineState } from "@danil/computers";
 import { Fleet, type Link, type MachineInfo } from "@danil/fleet";
 import "../helpers/catalog.ts";
+import { MIRROR_COMMANDS } from "@danil/computers";
 import { createAutoWaker } from "../../../../packages/features/machines/src/model/auto-wake.ts";
 import { createRouter } from "../../../../packages/features/machines/src/queries/router.ts";
 import {
   isCalmMachineFailure,
-  normalizeExplicitWakeFailure,
   resolveSettingsMachinePhase,
   settingsMachineBadgeKey,
 } from "../../../../packages/features/settings/src/model/settings-machine-state.ts";
 import type { Machine } from "../../../../packages/ui/src/lib/machine.ts";
-import { machineFailureView } from "../../../../packages/ui/src/lib/machine-status.ts";
 
 function fakeLink(initial: MachineState, failCode: string = "machine_lost") {
   let state = initial;
@@ -174,21 +173,25 @@ test("resolveSettingsMachinePhase atribuye el nombre a la máquina que origina l
   assert.equal(settingsMachineBadgeKey({ kind: "unreachable" }), "settings.machine.unreachable_badge");
 });
 
-test("normalizeExplicitWakeFailure convierte fallos de encendido clasificados como stopped/waking en aviso de fallo de arranque", () => {
-  const stoppedView = machineFailureView({ code: "machine_lost", detail: "start" }, "es", {
-    machineName: "Nube",
-    wakes: true,
-    state: "stopped",
-    power: "off",
-  });
-  assert.equal(stoppedView?.kind, "stopped");
-  const normalized = normalizeExplicitWakeFailure(stoppedView, "No se pudo encender Nube. Vuelve a intentar.");
-  assert.equal(normalized.kind, "start_failed");
-  assert.equal(normalized.tone, "warning");
-  assert.equal(normalized.message, "No se pudo encender Nube. Vuelve a intentar.");
-
-  const planBlocked = machineFailureView({ code: "plan_blocked" }, "es", { machineName: "Nube", wakes: false, state: "suspended" });
-  assert.equal(normalizeExplicitWakeFailure(planBlocked, "fallback").kind, "plan_blocked");
+test("MIRROR_COMMANDS incluye las lecturas de Configuración y compositor para el espejo offline", () => {
+  for (const cmd of [
+    "list_providers",
+    "list_surfaces",
+    "list_accounts",
+    "list_models",
+    "list_agents",
+    "list_machine_agents",
+    "list_skill_sources",
+    "list_source_skills",
+    "list_known_mcp",
+    "list_mcp_servers",
+    "list_git_hosts",
+    "get_profile",
+    "get_project_directory",
+    "list_language_packs",
+  ]) {
+    assert.equal(MIRROR_COMMANDS.has(cmd), true, `${cmd} debe figurar en MIRROR_COMMANDS`);
+  }
 });
 
 test("Router IA gratis nunca evalúa unavailable durante la transición stopped -> ready mientras carga la política", () => {
