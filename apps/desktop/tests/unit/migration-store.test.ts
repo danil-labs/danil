@@ -2,14 +2,12 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { createRoot, createSignal } from "solid-js";
 import {
+  createMigrationStore,
   formatProgressPercent,
   isUnsupportedMigrationError,
   normalizeMigrationPayload,
-} from "../../../../packages/features/migration/src/model.ts";
-import {
-  createMigrationStore,
   type MigrationInvoke,
-} from "../../../../packages/features/migration/src/store.ts";
+} from "../../../../packages/features/migration/src/index.ts";
 
 const tick = (ms = 20) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -68,22 +66,31 @@ test("deshabilitado (web) no invoca al motor y deja pasar en nada-que-migrar", a
   }
 });
 
-test("motor anterior sin comando degrada a nada-que-migrar sin bloquear", async () => {
-  const invoke: MigrationInvoke = async () => {
-    throw { code: "unknown_command", message: "unknown command identity_migration_status" };
-  };
+test("motor anterior sin comando degrada a nada-que-migrar con las formas reales del proxy Tauri", async () => {
+  const proxyErrors: unknown[] = [
+    { what: { clave: "shell.service.command" }, detail: "command" },
+    { detail: { code: "command" } },
+    { code: "unknown_command", message: "unknown command identity_migration_status" },
+  ];
 
-  const { store, dispose } = createRoot((dispose) => ({
-    store: createMigrationStore({ invoke, pollMs: 0 }),
-    dispose,
-  }));
+  for (const proxyError of proxyErrors) {
+    assert.equal(isUnsupportedMigrationError(proxyError), true);
+    const invoke: MigrationInvoke = async () => {
+      throw proxyError;
+    };
 
-  try {
-    await tick();
-    assert.deepEqual(store.state(), { estado: "nada-que-migrar" });
-    assert.equal(store.blocksStartup(), false);
-  } finally {
-    dispose();
+    const { store, dispose } = createRoot((dispose) => ({
+      store: createMigrationStore({ invoke, pollMs: 0 }),
+      dispose,
+    }));
+
+    try {
+      await tick();
+      assert.deepEqual(store.state(), { estado: "nada-que-migrar" });
+      assert.equal(store.blocksStartup(), false);
+    } finally {
+      dispose();
+    }
   }
 });
 
@@ -209,6 +216,110 @@ test("fallido por excepción del motor permite Continuar sin migrar sin dejar va
     store.continueWithoutMigrating();
     assert.deepEqual(store.state(), { estado: "nada-que-migrar" });
     assert.equal(store.blocksStartup(), false);
+  } finally {
+    dispose();
+  }
+});
+
+test("timeout por RPC degrada limpio a fallido y habilita Reintentar y Continuar sin migrar", async () => {
+  let attempt = 0;
+  const invoke: MigrationInvoke = () => {
+    attempt += 1;
+    if (attempt === 1) return new Promise(() => {});
+    return Promise.resolve({ estado: "listo" });
+  };
+
+  const { store, dispose } = createRoot((dispose) => ({
+    store: createMigrationStore({ invoke, pollMs: 0, timeoutMs: 25 }),
+    dispose,
+  }));
+
+  try {
+    await tick(55);
+    assert.deepEqual(store.state(), { estado: "fallido", causa: "migration_timeout" });
+    assert.equal(store.blocksStartup(), true);
+
+    store.retry();
+    await tick(20);
+    assert.deepEqual(store.state(), { estado: "listo" });
+  } finally {
+    dispose();
+  }
+});
+
+test("presupuesto máximo de sondeo degrada limpio a fallido y retry lo reinicia", async () => {
+  let retryCalled = false;
+  const invoke: MigrationInvoke = async (command) => {
+    if (command === "identity_migration_retry") {
+      retryCalled = true;
+      return { estado: "listo" };
+    }
+    return { estado: "migrando", avance: { paso: "Moviendo" } };
+  };
+
+  const { store, dispose } = createRoot((dispose) => ({
+    store: createMigrationStore({ invoke, pollMs: 10, maxPolls: 2 }),
+    dispose,
+  }));
+
+  try {
+    await tick(80);
+    assert.deepEqual(store.state(), { estado: "fallido", causa: "migration_poll_budget_exceeded" });
+    assert.equal(store.blocksStartup(), true);
+
+    store.retry();
+    await tick(25);
+    assert.equal(retryCalled, true);
+    assert.deepEqual(store.state(), { estado: "listo" });
+  } finally {
+    dispose();
+  }
+});
+
+test("reentrancia y token de vuelo: retry concurrente se ignora y respuestas viejas no pisan el vuelo activo", async () => {
+  const calls: string[] = [];
+  let resolveInitial!: (value: unknown) => void;
+  let resolveRetry!: (value: unknown) => void;
+
+  const invoke: MigrationInvoke = (command) => {
+    calls.push(command);
+    if (command === "identity_migration_status") {
+      return new Promise((resolve) => {
+        resolveInitial = resolve;
+      });
+    }
+    return new Promise((resolve) => {
+      resolveRetry = resolve;
+    });
+  };
+
+  const { store, dispose } = createRoot((dispose) => ({
+    store: createMigrationStore({ invoke, pollMs: 0, timeoutMs: 0 }),
+    dispose,
+  }));
+
+  try {
+    await tick(10);
+    assert.deepEqual(calls, ["identity_migration_status"]);
+
+    // Dos llamadas consecutivas a retry() solo despachan un RPC.
+    store.retry();
+    store.retry();
+    await tick(10);
+    assert.deepEqual(calls, ["identity_migration_status", "identity_migration_retry"]);
+    assert.equal(store.retrying(), true);
+
+    // Respuesta tardía del status inicial queda descartada y no apaga `retrying`.
+    resolveInitial({ estado: "fallido", causa: "respuesta_vieja" });
+    await tick(10);
+    assert.equal(store.retrying(), true);
+    assert.notDeepEqual(store.state(), { estado: "fallido", causa: "respuesta_vieja" });
+
+    // Al resolver el retry vigente, el estado adopta el resultado del vuelo activo.
+    resolveRetry({ estado: "listo" });
+    await tick(10);
+    assert.equal(store.retrying(), false);
+    assert.deepEqual(store.state(), { estado: "listo" });
   } finally {
     dispose();
   }

@@ -153,11 +153,22 @@ fn window_beside(engine: &Path, window: &str) -> Option<PathBuf> {
         .then(|| engine.with_file_name(format!("{prefix}{}", installed_name(window))))
 }
 
+/// Nombre del ejecutable de la ventana anterior (0.2.x–0.3.x) antes del cambio a `danil-desktop.exe`.
+const LEGACY_WINDOW_EXE: &str = "terminus.exe";
+
+/// La ventana apartada junto a `engine`, aceptando tanto el binario actual como el anterior.
+#[cfg_attr(not(windows), allow(dead_code))]
+fn previous_window_beside(engine: &Path, own_name: &str) -> Option<PathBuf> {
+    window_beside(engine, own_name)
+        .filter(|window| window.is_file())
+        .or_else(|| window_beside(engine, LEGACY_WINDOW_EXE).filter(|window| window.is_file()))
+}
+
 /// La ventana apartada que habla el contrato del motor `pid`, si sigue en disco.
 pub(super) fn previous_window(pid: u32) -> Option<PathBuf> {
     let engine = super::legacy::image_path(pid)?;
     let own = std::env::current_exe().ok()?;
-    window_beside(&engine, &own.file_name()?.to_string_lossy()).filter(|window| window.is_file())
+    previous_window_beside(&engine, &own.file_name()?.to_string_lossy())
 }
 
 /// La ventana instalada junto a esta, aunque esta corra apartada.
@@ -169,7 +180,7 @@ pub(super) fn installed_window() -> Option<PathBuf> {
 
 #[cfg(test)]
 mod tests {
-    use super::{clear_set_aside, installed_name, window_beside};
+    use super::{clear_set_aside, installed_name, previous_window_beside, window_beside};
     use std::path::{Path, PathBuf};
 
     #[test]
@@ -290,5 +301,27 @@ mod tests {
         });
         assert!(!clean);
         assert_eq!(names(&asked), ["old_1_terminus.exe", "old_terminus.exe"]);
+    }
+
+    #[test]
+    fn previous_window_finds_current_or_legacy_set_aside_binary() {
+        let old_legacy = format!("old_{}", super::LEGACY_WINDOW_EXE);
+        let legacy_only = folder(&["old_danil-engine.exe", &old_legacy]);
+        assert_eq!(
+            previous_window_beside(
+                &legacy_only.path().join("old_danil-engine.exe"),
+                "danil-desktop.exe"
+            ),
+            Some(legacy_only.path().join(&old_legacy))
+        );
+
+        let current_wins = folder(&["old_danil-engine.exe", "old_danil-desktop.exe", &old_legacy]);
+        assert_eq!(
+            previous_window_beside(
+                &current_wins.path().join("old_danil-engine.exe"),
+                "danil-desktop.exe"
+            ),
+            Some(current_wins.path().join("old_danil-desktop.exe"))
+        );
     }
 }

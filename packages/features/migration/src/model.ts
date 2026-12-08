@@ -1,3 +1,5 @@
+import { unknownCommand } from "../../../ui/src/lib/errorCode.ts";
+
 export type MigrationReconnectKind = "account" | "cli" | "mcp" | "integration" | "other";
 
 export type MigrationReconnectItem = {
@@ -152,6 +154,7 @@ export function normalizeMigrationPayload(raw: unknown): MigrationState {
 
 /** Un motor previo que todavía no expone el comando de migración degrada sin bloquear. */
 export function isUnsupportedMigrationError(error: unknown): boolean {
+  if (unknownCommand(error)) return true;
   if (typeof error === "string") {
     const lower = error.toLowerCase();
     return [...UNSUPPORTED_CODES].some((code) => lower.includes(code));

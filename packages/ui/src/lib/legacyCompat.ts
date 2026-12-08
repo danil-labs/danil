@@ -68,14 +68,14 @@ export const DEFAULT_WEB_BASE = `/${LEGACY_NAME}/`;
 
 // --- Almacenamiento local y de sesión (Web y Móvil, ventana de 90 días) -----------------------------------
 
-const STORAGE_PREFIXES: readonly (readonly [string, string])[] = [
-  ["danil.", `${LEGACY_NAME}.`],
-  ["danil-auth:", `${LEGACY_NAME}-auth:`],
-];
-
 /** Prefijo actual y anterior de las llaves de autenticación en navegador. */
 export const AUTH_STORAGE_PREFIX = "danil-auth:";
 export const LEGACY_AUTH_STORAGE_PREFIX = `${LEGACY_NAME}-auth:`;
+
+const STORAGE_PREFIXES: readonly (readonly [string, string])[] = [
+  ["danil.", `${LEGACY_NAME}.`],
+  [AUTH_STORAGE_PREFIX, LEGACY_AUTH_STORAGE_PREFIX],
+];
 
 /** La llave anterior de una nueva (`danil.web.layout` → `terminus.web.layout`, `danil-auth:x` → `terminus-auth:x`), o `null`. */
 export function legacyStorageKey(key: string): string | null {

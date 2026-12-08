@@ -60,6 +60,25 @@ fn read_engine_json(primary: &Path, fallback: Option<&Path>) -> std::io::Result<
     }
 }
 
+/// Lee `(primario, actual)` para `publish`: propaga cualquier error de E/S distinto de `NotFound`
+/// y solo consulta el fallback cuando el primario todavía no existe.
+fn read_publish_sources(
+    primary: &Path,
+    fallback: Option<&Path>,
+) -> std::io::Result<(Option<Vec<u8>>, Option<Vec<u8>>)> {
+    match std::fs::read(primary.join("engine.json")) {
+        Ok(bytes) => Ok((Some(bytes.clone()), Some(bytes))),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+            let legacy = match fallback {
+                Some(dir) => read_engine_json(dir, None)?,
+                None => None,
+            };
+            Ok((None, legacy))
+        }
+        Err(error) => Err(error),
+    }
+}
+
 /// La raíz como la comparan la ventana y el CLI, sin el prefijo `\\?\`. Si aún no existe, el
 /// antepasado más profundo que existe canonicalizado más el resto, como `normal()` del CLI.
 pub fn canonical(path: &Path) -> PathBuf {
@@ -212,11 +231,8 @@ pub fn publish(profile: &Profile, mark: &Path) -> std::io::Result<bool> {
         Duration::from_secs(5),
     );
     let path = folder.join("engine.json");
-    let primary = std::fs::read(&path).ok();
     let legacy = legacy_dir();
-    let current = primary
-        .clone()
-        .or_else(|| read_engine_json(&folder, legacy.as_deref()).ok().flatten());
+    let (primary, current) = read_publish_sources(&folder, legacy.as_deref())?;
     let Some(merged) = merge(current.as_deref(), profile.name, value, profile.production) else {
         log::warn!(
             "[engine] {} kept: unknown version or not JSON",
@@ -328,7 +344,7 @@ fn write_atomic(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
 
 #[cfg(test)]
 mod tests {
-    use super::{canonical, dir, managed_in, merge, read_engine_json};
+    use super::{canonical, dir, managed_in, merge, read_engine_json, read_publish_sources};
     use serde_json::{json, Value};
 
     #[test]
@@ -373,6 +389,18 @@ mod tests {
                 .as_deref(),
             Some(b"{\"from\":\"danil\"}".as_slice())
         );
+
+        // Error de E/S en primario (directorio en lugar de archivo) se propaga y nunca cae al fallback.
+        let broken = tmp.path().join("broken");
+        std::fs::create_dir_all(broken.join("engine.json")).unwrap();
+        assert!(read_publish_sources(&broken, Some(&fallback)).is_err());
+
+        // Solo ante NotFound del primario se lee el fallback; primario queda en None para persistir la copia nueva.
+        let empty = tmp.path().join("empty");
+        std::fs::create_dir_all(&empty).unwrap();
+        let (prim, curr) = read_publish_sources(&empty, Some(&fallback)).unwrap();
+        assert!(prim.is_none());
+        assert_eq!(curr.as_deref(), Some(b"{\"from\":\"legacy\"}".as_slice()));
     }
 
     #[test]

@@ -87,7 +87,7 @@ export function MigrationPanel(props: MigrationPanelProps) {
                   <div class="mt-7 flex flex-wrap gap-2">
                     <Button
                       size="sm"
-                      class="outline-none focus-visible:outline-none focus-visible:ring-0"
+                      class="outline-none focus-visible:outline-0 focus-visible:outline-none focus-visible:ring-0"
                       onClick={() => props.onAcknowledge()}
                     >
                       {t("launcher.migration.reauth.action")}
@@ -107,7 +107,7 @@ export function MigrationPanel(props: MigrationPanelProps) {
               <div class="mt-7 flex flex-wrap gap-2">
                 <Button
                   size="sm"
-                  class="outline-none focus-visible:outline-none focus-visible:ring-0"
+                  class="outline-none focus-visible:outline-0 focus-visible:outline-none focus-visible:ring-0"
                   onClick={() => props.onAcknowledge()}
                 >
                   {t("launcher.migration.ready.action")}
@@ -131,7 +131,7 @@ export function MigrationPanel(props: MigrationPanelProps) {
                     <Button
                       size="sm"
                       disabled={props.retrying}
-                      class="outline-none focus-visible:outline-none focus-visible:ring-0"
+                      class="outline-none focus-visible:outline-0 focus-visible:outline-none focus-visible:ring-0"
                       onClick={() => props.onRetry()}
                     >
                       {t("launcher.migration.failed.retry")}
@@ -139,7 +139,7 @@ export function MigrationPanel(props: MigrationPanelProps) {
                     <Button
                       size="sm"
                       variant="secondary"
-                      class="outline-none focus-visible:outline-none focus-visible:ring-0"
+                      class="outline-none focus-visible:outline-0 focus-visible:outline-none focus-visible:ring-0"
                       onClick={() => props.onContinueWithoutMigrating()}
                     >
                       {t("launcher.migration.failed.continue_without")}

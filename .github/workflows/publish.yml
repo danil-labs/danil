@@ -899,7 +899,7 @@ jobs:
         run: |
           set -euo pipefail
           APP=src-tauri/target/aarch64-apple-darwin/release/bundle/macos/Danil.app
-          file -b "$APP/Contents/MacOS/terminus" | grep -q 'Mach-O 64-bit.*arm64'
+          file -b "$APP/Contents/MacOS/danil-desktop" | grep -q 'Mach-O 64-bit.*arm64'
           TOOLS="$APP/Contents/Resources/work-tools"
           while IFS= read -r f; do
             info=$(file -b "$f")
@@ -1190,7 +1190,7 @@ jobs:
         run: |
           set -euo pipefail
           tar xzf release-assets/Danil.app.tar.gz
-          file -b Danil.app/Contents/MacOS/terminus | grep -q 'Mach-O 64-bit.*arm64'
+          file -b Danil.app/Contents/MacOS/danil-desktop | grep -q 'Mach-O 64-bit.*arm64'
           codesign --verify --deep --strict Danil.app
           for engine in danil-engine seldon-runtime; do
             file -b "Danil.app/Contents/MacOS/$engine" | grep -q 'Mach-O 64-bit.*arm64'
@@ -1199,7 +1199,7 @@ jobs:
           done
           # Sin argumentos arrancaría el motor empaquetado. Con uno que no entiende
           # sale con `cli.error.invalid_request`: el ejecutable carga; la interfaz no se prueba.
-          out=$(Danil.app/Contents/MacOS/terminus --external-host 2>&1) && { echo "::error::Arrancó con un argumento inválido"; exit 1; }
+          out=$(Danil.app/Contents/MacOS/danil-desktop --external-host 2>&1) && { echo "::error::Arrancó con un argumento inválido"; exit 1; }
           echo "$out" | grep -q invalid_request
           python3 apps/desktop/scripts/work-tools-release.py verify --directory Danil.app/Contents/Resources/work-tools
           python3 apps/desktop/scripts/work-tools-runtime-smoke.py --engine Danil.app/Contents/MacOS/danil-engine --resources Danil.app/Contents/Resources --browser --clone --app Danil.app

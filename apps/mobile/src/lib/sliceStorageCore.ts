@@ -16,8 +16,7 @@ export interface SliceStoreBackend {
   remove: (key: string) => Promise<void>;
 }
 
-async function readScopeIndex(backend: SliceStoreBackend): Promise<string[]> {
-  const raw = await readCompatAsyncStorage(backend, SCOPES_INDEX_KEY).catch(() => null);
+function parseScopeIndex(raw: string | null): string[] {
   if (!raw) return [];
   try {
     const parsed = JSON.parse(raw);
@@ -25,6 +24,21 @@ async function readScopeIndex(backend: SliceStoreBackend): Promise<string[]> {
   } catch {
     return [];
   }
+}
+
+async function readScopeIndex(backend: SliceStoreBackend): Promise<string[]> {
+  const raw = await readCompatAsyncStorage(backend, SCOPES_INDEX_KEY).catch(() => null);
+  return parseScopeIndex(raw);
+}
+
+/** Une los scopes de los índices actual y anterior para purgar ambos al cerrar sesión incluso sin `sweepLocalStorage`. */
+async function readAllIndexedScopes(backend: SliceStoreBackend): Promise<string[]> {
+  const legacyIndex = LEGACY_SLICE_KEY_PREFIX ? `${LEGACY_SLICE_KEY_PREFIX}.__scopes` : null;
+  const [currentRaw, legacyRaw] = await Promise.all([
+    backend.get(SCOPES_INDEX_KEY).catch(() => null),
+    legacyIndex ? backend.get(legacyIndex).catch(() => null) : Promise.resolve(null),
+  ]);
+  return [...new Set([...parseScopeIndex(currentRaw), ...parseScopeIndex(legacyRaw)])];
 }
 
 async function rememberScope(backend: SliceStoreBackend, scope: string): Promise<void> {
@@ -44,7 +58,7 @@ export function clearSliceStorageWith(backend: SliceStoreBackend, scope?: string
  * tras reinicio en frío y las claves del prefijo anterior).
  */
 export async function clearAllSliceStorageWith(backend: SliceStoreBackend, sweepLocalStorage = false): Promise<void> {
-  const scopes = await readScopeIndex(backend);
+  const scopes = await readAllIndexedScopes(backend);
   const prefixes = LEGACY_SLICE_KEY_PREFIX ? [SLICE_KEY_PREFIX, LEGACY_SLICE_KEY_PREFIX] : [SLICE_KEY_PREFIX];
   const keys = new Set<string>();
   for (const prefix of prefixes) {

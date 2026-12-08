@@ -72,23 +72,28 @@
 ; instead; only a real uninstall closes it. An installer replacing this copy
 ; runs the uninstaller in place (`_?=$INSTDIR`); Settings runs a temporary copy.
 ; Since CLI 2.12 the template passes the full path; set-aside and process lookup need the file name.
+!macro DANIL_KILL_IF_RUNNING EXE PRODUCT
+  nsis_tauri_utils::FindProcessCurrentUser "${EXE}"
+  Pop $R0
+  ${If} $R0 = 0
+    nsis_tauri_utils::StrReplace "$(appRunningOkKill)" "{{product_name}}" "${PRODUCT}"
+    Pop $R2
+    MessageBox MB_OKCANCEL $R2 /SD IDOK IDOK +2
+    Abort
+    nsis_tauri_utils::KillProcessCurrentUser "${EXE}"
+    Pop $R0
+    Sleep 500
+  ${EndIf}
+!macroend
+
 !macroundef CheckIfAppIsRunning
 !macro CheckIfAppIsRunning executablePath productName
   !ifdef __UNINSTALL__
     ${If} $EXEDIR == $INSTDIR
       !insertmacro DANIL_SET_ASIDE "${MAINBINARYNAME}.exe"
     ${Else}
-      nsis_tauri_utils::FindProcessCurrentUser "${MAINBINARYNAME}.exe"
-      Pop $R0
-      ${If} $R0 = 0
-        nsis_tauri_utils::StrReplace "$(appRunningOkKill)" "{{product_name}}" "${productName}"
-        Pop $R2
-        MessageBox MB_OKCANCEL $R2 /SD IDOK IDOK +2
-        Abort
-        nsis_tauri_utils::KillProcessCurrentUser "${MAINBINARYNAME}.exe"
-        Pop $R0
-        Sleep 500
-      ${EndIf}
+      !insertmacro DANIL_KILL_IF_RUNNING "${MAINBINARYNAME}.exe" "${productName}"
+      !insertmacro DANIL_KILL_IF_RUNNING "${DANIL_LEGACY_WINDOW}" "${productName}"
       ; The window restarts the engine that PREUNINSTALL stopped; that one has no turns yet.
       !insertmacro DANIL_KILL_ENGINE
     ${EndIf}
@@ -152,24 +157,41 @@
   ${EndIf}
 !macroend
 
-; Un acceso viejo que abre esta instalación pasa a llamarse Danil. En una
-; actualización (`/UPDATE`) el template no crea accesos: renombrar es lo que deja
-; uno. Si Danil.lnk ya existe (instalación interactiva), el viejo se borra:
-; Rename falla con el destino ocupado.
+; Un acceso viejo que abre esta instalación pasa a llamarse Danil y apunta a
+; ${MAINBINARYNAME}.exe. Si ${DANIL_LEGACY_PRODUCTNAME}.lnk apuntaba a ${DANIL_LEGACY_WINDOW},
+; se elimina y se recrea Danil.lnk apuntando al binario nuevo para no dejar accesos rotos
+; en actualizaciones `/S /UPDATE`.
 !macro DANIL_RENAME_LEGACY_SHORTCUT DIR
   ${If} ${FileExists} "${DIR}\${DANIL_LEGACY_PRODUCTNAME}.lnk"
     !insertmacro IsShortcutTarget "${DIR}\${DANIL_LEGACY_PRODUCTNAME}.lnk" "$INSTDIR\${MAINBINARYNAME}.exe"
     Pop $0
-    ${If} $0 != 1
-      !insertmacro IsShortcutTarget "${DIR}\${DANIL_LEGACY_PRODUCTNAME}.lnk" "$INSTDIR\${DANIL_LEGACY_WINDOW}"
-      Pop $0
-    ${EndIf}
     ${If} $0 = 1
       ${If} ${FileExists} "${DIR}\${PRODUCTNAME}.lnk"
         Delete "${DIR}\${DANIL_LEGACY_PRODUCTNAME}.lnk"
       ${Else}
         Rename "${DIR}\${DANIL_LEGACY_PRODUCTNAME}.lnk" "${DIR}\${PRODUCTNAME}.lnk"
       ${EndIf}
+    ${Else}
+      !insertmacro IsShortcutTarget "${DIR}\${DANIL_LEGACY_PRODUCTNAME}.lnk" "$INSTDIR\${DANIL_LEGACY_WINDOW}"
+      Pop $0
+      ${If} $0 = 1
+        Delete "${DIR}\${DANIL_LEGACY_PRODUCTNAME}.lnk"
+        Delete "${DIR}\${PRODUCTNAME}.lnk"
+        CreateShortCut "${DIR}\${PRODUCTNAME}.lnk" "$INSTDIR\${MAINBINARYNAME}.exe"
+      ${EndIf}
+    ${EndIf}
+  ${EndIf}
+!macroend
+
+; En actualizaciones silenciosas `/S /UPDATE` desde 0.3.x, Danil.lnk ya existe pero
+; apunta a ${DANIL_LEGACY_WINDOW}: se reescribe para apuntar a ${MAINBINARYNAME}.exe.
+!macro DANIL_FIX_LEGACY_SHORTCUT DIR
+  ${If} ${FileExists} "${DIR}\${PRODUCTNAME}.lnk"
+    !insertmacro IsShortcutTarget "${DIR}\${PRODUCTNAME}.lnk" "$INSTDIR\${DANIL_LEGACY_WINDOW}"
+    Pop $0
+    ${If} $0 = 1
+      Delete "${DIR}\${PRODUCTNAME}.lnk"
+      CreateShortCut "${DIR}\${PRODUCTNAME}.lnk" "$INSTDIR\${MAINBINARYNAME}.exe"
     ${EndIf}
   ${EndIf}
 !macroend
@@ -195,6 +217,8 @@
 ; The app shows its own notice; silent and passive runs come from it.
 !macro NSIS_HOOK_POSTINSTALL
   !insertmacro DANIL_RETIRE_LEGACY
+  !insertmacro DANIL_FIX_LEGACY_SHORTCUT "$SMPROGRAMS"
+  !insertmacro DANIL_FIX_LEGACY_SHORTCUT "$DESKTOP"
   !insertmacro DANIL_SWEEP
   ${If} ${FileExists} "$INSTDIR\old_*.exe"
   ${AndIfNot} ${Silent}

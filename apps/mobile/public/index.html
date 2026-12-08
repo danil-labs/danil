@@ -18,6 +18,7 @@
          evita un bucle si la raíz servida es de otra versión y devuelve aquí. */
       (function () {
         try {
+          // Compatibilidad de lectura dual (RETIRE_AFTER: 2027-04-15, ver legacyCompat.ts).
           var saved = sessionStorage.getItem("danil.web.layout") || sessionStorage.getItem("terminus.web.layout");
           var phone = matchMedia("(pointer: coarse) and (max-width: 599px), (pointer: coarse) and (orientation: landscape) and (max-height: 500px)").matches;
           if (saved === "mobile" || (saved !== "desktop" && phone)) return;

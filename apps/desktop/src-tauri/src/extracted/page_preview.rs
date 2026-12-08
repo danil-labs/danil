@@ -27,10 +27,12 @@ const ORIGEN: &str =
 
 pub fn es_origen_permitido(url: &tauri::Url) -> bool {
     SCHEMES.contains(&url.scheme())
-        || matches!(
-            url.host_str(),
-            Some("danil-page.localhost" | "terminus-page.localhost")
-        )
+        || (url.scheme() == "http"
+            && url.port().is_none()
+            && matches!(
+                url.host_str(),
+                Some("danil-page.localhost" | "terminus-page.localhost")
+            ))
 }
 
 /// Un video de una presentación cabe; un volcado de varios GB no se sube a memoria.
@@ -316,7 +318,15 @@ mod tests {
             let url = tauri::Url::parse(permitido).unwrap();
             assert!(es_origen_permitido(&url), "{permitido}");
         }
-        let externo = tauri::Url::parse("https://example.com/a.html").unwrap();
-        assert!(!es_origen_permitido(&externo));
+        for bloqueado in [
+            "https://example.com/a.html".to_string(),
+            format!("https://{SCHEME}.localhost/p/s/t/a.html"),
+            format!("http://{SCHEME}.localhost:8080/p/s/t/a.html"),
+            format!("https://{LEGACY_SCHEME}.localhost/p/s/t/a.html"),
+            format!("http://{LEGACY_SCHEME}.localhost:8080/p/s/t/a.html"),
+        ] {
+            let url = tauri::Url::parse(&bloqueado).unwrap();
+            assert!(!es_origen_permitido(&url), "{bloqueado}");
+        }
     }
 }
