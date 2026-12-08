@@ -1,6 +1,7 @@
 import { batch, type Accessor } from "solid-js";
 import { callEngine } from "../../../../engine-client/src/client.ts";
 import { claveDe } from "../../../../ui/src/Failure";
+import { isSameSendContext } from "./send-scope.ts";
 import { type Agent } from "../../../../ui/src/lib/model.ts";
 import type { ActiveViewStore } from "../../../../ui/src/lib/activeView.ts";
 import { type Encolado } from "../components/MessageQueue";
@@ -55,6 +56,8 @@ export function handleSendFailure(
     naceDormida: string | null;
     enviado: boolean;
     generation: number;
+    initialWorkspace?: string | null;
+    initialContext?: string | null;
     proyecto: string;
     clave: string;
     turnoPropio: Msg;
@@ -80,7 +83,7 @@ export function handleSendFailure(
     // blanco y el texto vuelve a la caja (`mandar` lo repone con `false`).
     activeView.clearProvisional(provisional);
   };
-  if (generation !== workspaceContext.generation()) {
+  if (!isSameSendContext(generation, workspaceContext.generation(), state.initialWorkspace, state.initialContext)) {
     batch(() => {
       retirarProvisional();
       threads.rejectOptimistic(clave, [turnoPropio, ...entrando]);

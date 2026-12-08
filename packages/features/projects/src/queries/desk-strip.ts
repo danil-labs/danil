@@ -40,7 +40,8 @@ export type DeskStripDeps = {
   sessionId: Accessor<string | null>;
   taskSources: Accessor<Source[] | null>;
   vivas: Accessor<string[]>;
-  withLastAnswer: <T>(machine: string | null, key: string, call: () => Promise<T>) => Promise<T>;
+  withLastAnswer: <T>(machine: string | null, key: string, call: () => Promise<T>, scope?: string | null) => Promise<T>;
+  peekLastAnswer?: <T>(machine: string | null, key: string, scope?: string | null) => T | undefined;
   workspaceActivo: Accessor<string | null>;
   workspaceContext: WorkspaceStore;
   workspaceMode: Accessor<string | null>;
@@ -54,7 +55,7 @@ export function createDeskStrip(deps: DeskStripDeps) {
   const serviceStream = { paged: () => deps.serviceStream.paged() };
   const liveThreads = { has: (key: string) => deps.liveThreads.has(key) } as Set<string>;
 
-  const { activeView, adjuntosEn, connected, createComposerStore, createDraftsStore, deLaTarea, grupos, hablandoCon, machines, modoInicial, modoRecordado, recordarModo, naciendo, pegadasEn, project, projectList, sesiones, sessionId, taskSources, withLastAnswer, workspaceActivo, workspaceContext, workspaceMode, createThreadsStore } = deps;
+  const { activeView, adjuntosEn, connected, createComposerStore, createDraftsStore, deLaTarea, grupos, hablandoCon, machines, modoInicial, modoRecordado, recordarModo, naciendo, pegadasEn, peekLastAnswer, project, projectList, sesiones, sessionId, taskSources, withLastAnswer, workspaceActivo, workspaceContext, workspaceMode, createThreadsStore } = deps;
 
   /** Las tareas activas o recientes en el LRU: la lista viva las trae aunque estén archivadas. */
   const sesionesAbiertas = activeView.recentTaskIds;
@@ -193,9 +194,18 @@ export function createDeskStrip(deps: DeskStripDeps) {
   const contexto = drafts.context;
 
   const composer = createComposerStore({
-    invoke: callEngine, withLastAnswer,
+    invoke: callEngine, withLastAnswer, peekLastAnswer,
     scope: { workspace: workspaceActivo, machine: () => composerMachine(),
-      machineOn: () => machines().find(machine => machine.id === composerMachine())?.on,
+      machineOn: () => {
+        const targetId = composerMachine();
+        const target = targetId ? machines().find((row) => row.id === targetId) : machines().find((row) => row.active) ?? machines()[0];
+        return target?.on;
+      },
+      machineWakes: () => {
+        const targetId = composerMachine();
+        const target = targetId ? machines().find((row) => row.id === targetId) : machines().find((row) => row.active) ?? machines()[0];
+        return Boolean(target && !target.on && target.wakes && target.connection !== "suspended");
+      },
       connected, session: () => sessionId() },
     workspaceMode, draftConfiguration: () => borrador().configuration, modoInicial, modoRecordado, recordarModo,
   });
