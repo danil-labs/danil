@@ -174,12 +174,11 @@ test("resolveSettingsMachinePhase atribuye el nombre a la máquina que origina l
   assert.equal(settingsMachineBadgeKey({ kind: "unreachable" }), "settings.machine.unreachable_badge");
 });
 
-test("MIRROR_COMMANDS incluye todas las lecturas de Configuración y compositor para el espejo offline", () => {
+test("MIRROR_COMMANDS incluye todas las lecturas pasivas de Configuración y compositor para el espejo offline", () => {
   for (const cmd of [
     "list_providers",
     "list_surfaces",
     "list_accounts",
-    "list_models",
     "list_permission_modes",
     "list_slash_menu",
     "list_agents",
@@ -189,12 +188,10 @@ test("MIRROR_COMMANDS incluye todas las lecturas de Configuración y compositor 
     "list_skill_sources",
     "list_source_skills",
     "list_sources",
-    "list_known_mcp",
     "list_mcp_providers",
     "list_mcp_servers",
     "list_integrations",
     "google_drive_status",
-    "zotero_status",
     "list_git_hosts",
     "list_project_repositories",
     "get_profile",
@@ -205,6 +202,9 @@ test("MIRROR_COMMANDS incluye todas las lecturas de Configuración y compositor 
     "chat_background",
   ]) {
     assert.equal(MIRROR_COMMANDS.has(cmd), true, `${cmd} debe figurar en MIRROR_COMMANDS`);
+  }
+  for (const excluded of ["list_known_mcp", "list_models", "zotero_status"]) {
+    assert.equal(MIRROR_COMMANDS.has(excluded), false, `${excluded} no debe figurar en MIRROR_COMMANDS`);
   }
 });
 
@@ -222,7 +222,7 @@ test("Router IA gratis nunca evalúa unavailable durante la transición stopped 
   let texto: { version: number } | null = null;
   const showsUnavailable = () => cargado && !texto && !machineBlocked;
 
-  assert.equal(showsUnavailable(), false, "en stopped debe mostrar aviso de encender, no unavailable");
+  assert.equal(showsUnavailable(), false, "en stopped no debe mostrar unavailable mientras la VM está en reposo");
 
   // Al pasar a ready (`onMachineReady`), reinicia `cargado` antes de bajar `machineBlocked`.
   if (!texto) cargado = false;
