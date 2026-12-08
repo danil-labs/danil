@@ -1,3 +1,4 @@
+import "../../../../ui/src/locales/danilPhrases";
 import Link from "lucide-solid/icons/link";
 import Plug from "lucide-solid/icons/plug";
 import { type Accessor, createEffect, createMemo, createSignal, For, type JSX, on, Show } from "solid-js";

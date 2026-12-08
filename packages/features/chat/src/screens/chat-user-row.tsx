@@ -3,9 +3,11 @@ import { modelBrand } from "../../../../ui/src/lib/models";
 import { cn } from "../../../../ui/src/lib/utils";
 import { Pressable } from "../../../../ui/src/Pressable";
 import { MarcaAgente } from "../../../../ui/src/icons";
-import Adjuntos from "./Attachments";
-import { HistoryDetails } from "./HistoryDetails";
+import { sharedLazy } from "../../../../ui/src/lib/sharedLazy";
 import { MessageText } from "../components/MessageText";
+
+const Adjuntos = sharedLazy(() => import("./Attachments"));
+const HistoryDetails = sharedLazy(async () => ({ default: (await import("./HistoryDetails")).HistoryDetails }));
 import { BotonCopiar, HoraDelTurno } from "../components/thread/MessageDecorations";
 import type { Msg } from "../model/messageTypes";
 import type { createChatAttachments } from "./chat-attachments";

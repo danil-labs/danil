@@ -1,7 +1,7 @@
-import { HistoryDetails } from "./HistoryDetails";
 import Split from "lucide-solid/icons/split";
 import { Index, Show } from "solid-js";
 import { t } from "../../../../ui/src/lib/i18n";
+import { sharedLazy } from "../../../../ui/src/lib/sharedLazy";
 import type { AgentModels } from "../../../../ui/src/lib/model";
 import type { MachineOf } from "../queries/history-details";
 import { cn } from "../../../../ui/src/lib/utils";
@@ -10,15 +10,17 @@ import { type VisualBudget } from "../model/visualBudget";
 import { stripNextSteps } from "../../../../ui/src/lib/chat/nextSteps";
 import { RETARDO_TOOLTIP, TooltipContent, TooltipRoot, TooltipTrigger } from "../../../../ui/src/Tooltip";
 import { AltoMonotono } from "../components/MonotonicHeight";
-import RegistroPreguntas from "../components/QuestionLog";
 import { type Respuesta } from "../components/Questions";
 import { HoraDelTurno, LineaDeProveedor, BotonCopiar } from "../components/thread/MessageDecorations";
 import { TextoConSiguientes, ImagenesEntregadas, type RespuestaRapida } from "../components/thread/AgentAnswer";
 import type { MessagingConnectPart } from "../model/messagingConnectLinks";
 import type { MessagingChannelType } from "../model/messagingMcpApp";
 import type { Msg } from "../model/messageTypes";
-import MessagingConnectCard from "./MessagingConnectCard";
 import { type Avance, textoVisible, FILA_DEL_MENSAJE } from "./chat-model";
+
+const HistoryDetails = sharedLazy(async () => ({ default: (await import("./HistoryDetails")).HistoryDetails }));
+const RegistroPreguntas = sharedLazy(() => import("../components/QuestionLog"));
+const MessagingConnectCard = sharedLazy(() => import("./MessagingConnectCard"));
 
 
 /**

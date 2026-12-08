@@ -19,14 +19,7 @@ import { Glifo, HUECO_DE_GLIFO } from "./StepGlyph";
 import { carpetaDe, desplegable, salidaDe, tituloDeFila, verboVisible } from "../../../../ui/src/lib/stepRow";
 import { narrateStep } from "../model/activityNarration";
 import { Pressable } from "../../../../ui/src/Pressable";
-
-/**
- * El carril de un tramo: una raya bajo el chevron de su cabecera y ningún
- * fondo. Una sola definición para el tramo cerrado y la tira viva
- * (`Chat.tsx`, bloques `trabajo` y `pasos`): si divergen, el tramo cambia de
- * forma al llegar el texto. Con fondo, la respuesta se leería entre cajas.
- */
-export const SUPERFICIE_DE_EJECUCION = "min-w-0 ml-2.5 border-l border-border pl-1.5";
+export { SUPERFICIE_DE_EJECUCION } from "./executionSurface";
 
 
 /** Con qué recuerda su pliegue una fila. Sin id del agente vale su sitio. */

@@ -3,7 +3,8 @@
  * llegan como eventos de Tauri sino en lotes por la respuesta de `service_poll`;
  * `deliver` los reparte, en orden, a los mismos manejadores que registró `listen`.
  */
-import { listen as tauriListen, type EventCallback } from "@tauri-apps/api/event";
+import type { EventCallback, listen as tauriListen } from "@tauri-apps/api/event";
+import { capabilities } from "./platform.ts";
 
 const handlers = new Map<string, Set<EventCallback<unknown>>>();
 
@@ -17,8 +18,10 @@ export const listen: typeof tauriListen = async (event, handler, options) => {
     set.delete(own);
     if (set.size === 0 && handlers.get(event) === set) handlers.delete(event);
   };
+  if (!capabilities().nativeWindow) return forget;
   try {
-    const unlisten = await tauriListen(event, handler, options);
+    const { listen: nativeListen } = await import("@tauri-apps/api/event");
+    const unlisten = await nativeListen(event, handler, options);
     return () => {
       forget();
       unlisten();

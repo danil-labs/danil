@@ -42,13 +42,11 @@ import Chat, { type Msg } from "../../../features/chat/src/screens/Chat";
 import { FileBytesSource } from "../../../ui/src/fileMachine";
 import { chatFileBytes } from "./chat-file-bytes";
 import { type PermissionRequest } from "../../../features/chat/src/screens/Chat.tsx";
-import { DelegatedLaunch } from "../../../features/projects/src/screens/DelegatedTasks";
-import PreviousAgentChat from "../../../features/chat/src/screens/PreviousAgentChat";
 import { type ThreadSearchTarget } from "../../../features/chat/src/screens/ThreadSearch.tsx";
-import TranscriptSource from "../../../features/chat/src/screens/TranscriptSource";
+import { DelegatedLaunch, PreviousAgentChat, TranscriptSource } from "./lazy-screens";
 import ArrowLeft from "lucide-solid/icons/arrow-left";
 import { Show, Suspense, type Accessor, type JSX, type Resource, type Setter, type ComponentProps, type lazy } from "solid-js";
-import { agentOrigin } from "../../../features/settings/src/index";
+import { agentOrigin } from "../../../features/settings/src/agent-packages";
 
 
 /** Lo que el bloque usaba del cuerpo de App. */

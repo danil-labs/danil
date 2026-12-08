@@ -7,7 +7,6 @@ import { type UsageRecord, ventanaDe } from "../../../ui/src/lib/usage";
 import { type Ventana } from "../../../ui/src/lib/usage.ts";
 import { callShellEngine } from "../../../session/src/shell-queries.ts";
 import { mountLoopbackLoginBridge } from "../../../engine-client/src/loopbackLogin.ts";
-import { mountChatTunnels } from "../shell/chat-tunnels";
 import { type createChatEvents as T_createChatEvents } from "../../../features/chat/src";
 import { type ChatEvent, type PreguntaEvent, type SessionEvent } from "../../../features/chat/src/model/transcript";
 import { type Session } from "../../../features/chat/src/model/transcript.ts";
@@ -132,14 +131,25 @@ export function createServiceListeners(deps: ServiceListenersDeps) {
     onCleanup(() => void cuentaEv.then((f) => f()));
     onCleanup(mountLoopbackLoginBridge());
     // Un `localhost` o `danil://preview` del chat se abre en el panel de archivos o por túnel (`port_tunnel_v1`).
-    onCleanup(
-      mountChatTunnels({
-        sessionId,
-        workspaceActivo,
-        archivosDeTarea,
-        panelKeyForSession: () => sessionId() ?? (project() ? llaveDeBorrador(project()) : null),
-      }),
-    );
+    let tunnelsDisposed = false;
+    let stopTunnels: (() => void) | undefined;
+    void import("../shell/chat-tunnels")
+      .then((m) => {
+        if (tunnelsDisposed) return;
+        stopTunnels = m.mountChatTunnels({
+          sessionId,
+          workspaceActivo,
+          archivosDeTarea,
+          panelKeyForSession: () => sessionId() ?? (project() ? llaveDeBorrador(project()) : null),
+        });
+      })
+      .catch((error) => {
+        console.warn("[chat-tunnels] no se pudo cargar el módulo de túneles", error);
+      });
+    onCleanup(() => {
+      tunnelsDisposed = true;
+      stopTunnels?.();
+    });
 
     // La otra ventana escribió en esta carpeta de datos: hay que releer,
     // igual que el `done` de un turno propio, con dos diferencias. Rust

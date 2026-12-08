@@ -5,6 +5,14 @@
  * segundo cuadro al lado del archivo que acaba de aparecer.
  */
 
+import { nombreDe } from "../../../../ui/src/lib/steps";
+
+const PARECE_IMAGEN = /\.(png|jpe?g|gif|webp|bmp|avif|heic|heif|svg)$/i;
+
+export function pareceImagen(rel: string) {
+  return PARECE_IMAGEN.test(nombreDe(rel));
+}
+
 export type FormaDeCaja = "imagen" | "archivo";
 
 /** Cuánto lleva un archivo grande: subiendo a S3 o bajando a la máquina de la tarea. */

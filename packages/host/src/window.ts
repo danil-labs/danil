@@ -1,5 +1,5 @@
-import { getCurrentWindow } from "@tauri-apps/api/window";
 import { type Accessor, createSignal, onCleanup, onMount } from "solid-js";
+import { loadCurrentWindow } from "./native.ts";
 import { capabilities } from "./platform.ts";
 
 type NavigatorWithUAData = Navigator & { userAgentData?: { platform?: string } };
@@ -26,13 +26,12 @@ export const isWindows = () => {
 };
 
 export function toggleMaximizeFromHeader(event: MouseEvent) {
-  if (!isWindows()) return;
+  if (!isWindows() || !capabilities().nativeWindow) return;
   const target = event.target as HTMLElement | null;
   if (target?.closest("button, a, input, select, textarea")) return;
-  try {
-    void getCurrentWindow().toggleMaximize().catch(() => {});
-  } catch {
-  }
+  void loadCurrentWindow()
+    .then((win) => win.toggleMaximize())
+    .catch(() => {});
 }
 
 // El semáforo medido termina en x=77,5 pt: 84 px dejan 6,5 pt de separación.
@@ -64,19 +63,28 @@ export function createFullscreen(): Accessor<boolean> {
   const [fullscreen, setFullscreen] = createSignal(false);
 
   onMount(() => {
-    // getCurrentWindow() puede lanzar antes de crear la promesa y abortar otros onMount.
-    try {
-      const window = getCurrentWindow();
-      const check = () =>
-        window
-          .isFullscreen()
-          .then(setFullscreen)
-          .catch(() => {});
-      void check();
-      const off = window.onResized(() => void check());
-      onCleanup(() => void off.then((f) => f()).catch(() => {}));
-    } catch {
-    }
+    if (!capabilities().nativeWindow) return;
+    let alive = true;
+    let stop: (() => void) | undefined;
+    void loadCurrentWindow()
+      .then((win) => {
+        if (!alive) return;
+        const check = () =>
+          win
+            .isFullscreen()
+            .then((v) => { if (alive) setFullscreen(v); })
+            .catch(() => {});
+        void check();
+        void win.onResized(() => void check()).then((unlisten) => {
+          if (alive) stop = unlisten;
+          else unlisten();
+        }).catch(() => {});
+      })
+      .catch(() => {});
+    onCleanup(() => {
+      alive = false;
+      stop?.();
+    });
   });
 
   return fullscreen;

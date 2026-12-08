@@ -3,7 +3,8 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import test from "node:test";
 
-const { base64De: toBase64, imagenPegada: pastedImage } = await import("../../../../packages/host/src/clipboard.ts");
+const { base64De: toBase64, copyText, imagenPegada: pastedImage } = await import("../../../../packages/host/src/clipboard.ts");
+const { capabilities, setCapabilities } = await import("../../../../packages/host/src/platform.ts");
 const { elegirLengua: chooseLanguage, registrarCatalogo: registerCatalog } = await import("../../src/lib/i18n.ts");
 
 const repoRoot = resolve(import.meta.dirname, "../..");
@@ -47,6 +48,36 @@ test("Un lector que falla rechaza con la clave del catálogo", async () => {
     });
   } finally {
     globalThis.FileReader = previous;
+  }
+});
+
+test("En Web copia directo con navigator.clipboard sin await import previo", async () => {
+  const prevCaps = capabilities();
+  const prevNav = Object.getOwnPropertyDescriptor(globalThis, "navigator");
+  let calledSync = false;
+  let written = "";
+  setCapabilities({ ...prevCaps, nativeWindow: false });
+  Object.defineProperty(globalThis, "navigator", {
+    configurable: true,
+    value: {
+      clipboard: {
+        writeText(text: string) {
+          calledSync = true;
+          written = text;
+          return Promise.resolve();
+        },
+      },
+    },
+  });
+  try {
+    const pending = copyText("hola web");
+    assert.equal(calledSync, true, "writeText debe invocarse en el mismo turno del clic para conservar user activation");
+    await pending;
+    assert.equal(written, "hola web");
+  } finally {
+    setCapabilities(prevCaps);
+    if (prevNav) Object.defineProperty(globalThis, "navigator", prevNav);
+    else Reflect.deleteProperty(globalThis, "navigator");
   }
 });
 

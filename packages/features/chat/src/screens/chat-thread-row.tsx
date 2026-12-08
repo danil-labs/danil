@@ -1,15 +1,17 @@
 import { t } from "../../../../ui/src/lib/i18n";
+import { sharedLazy } from "../../../../ui/src/lib/sharedLazy";
 import { formatearDuracion } from "../../../../ui/src/lib/steps";
 import { Markdown } from "../../../../ui/src/Markdown";
 import { Pressable } from "../../../../ui/src/Pressable";
-import SalidaDeComando from "../components/CommandOutput";
 import Entrega from "../components/Delivery";
-import TarjetaDeTerminal from "../components/ShellCard";
 import EstadoDelTurno from "../components/TurnStatus";
 import { RegistroDeTrabajo } from "./activity/TurnActivity";
 import { CambioDeContexto } from "../components/thread/MessageDecorations";
-import { handoffStatus } from "./thread/PendingHandoff";
 import { Interrupcion, LineaDeSistema, SiguioTrasElCupo, TraspasoDeProveedor } from "../components/thread/SystemMarkers";
+import { handoffStatus } from "../model/handoffStatus";
+
+const SalidaDeComando = sharedLazy(() => import("../components/CommandOutput"));
+const TarjetaDeTerminal = sharedLazy(() => import("../components/ShellCard"));
 import { observedActivityAction } from "../model/activityPresentation";
 import { esFilaDeLaBandeja } from "../model/inboxRows";
 import {

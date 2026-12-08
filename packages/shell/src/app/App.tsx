@@ -1,4 +1,3 @@
-import { open } from "@tauri-apps/plugin-dialog";
 import { createSignal, Show } from "solid-js";
 import { createCeldasDeContenido } from "./conversation-content";
 import { createCeldasDeTareas } from "./conversation-tasks";
@@ -11,7 +10,7 @@ import { createColumnasDePrincipal } from "./principal-columns";
 import { createPrincipal } from "./principal";
 import { createWindowBackground } from "./window-background";
 import { createSpacesState } from "./spaces-state";
-import { AgentProfile, BaseBranchPicker, CarryOriginLabel, CarryProgress, MachinePicker, PantallaDeBloqueo, TaskLocation } from "./lazy-screens";
+import { AgentPageTasks, AgentProfile, BaseBranchPicker, CarryOriginLabel, CarryProgress, EmptyContext, MachinePicker, PantallaDeBloqueo, ProjectPicker, RecentAgentChats, ResumeTask, TaskLocation } from "./lazy-screens";
 import { noteMcpSignIn } from "../../../features/settings/src/screens/McpSignInNotice";
 import { modoInicial, modoRecordado, recordarModo } from "../../../features/chat/src/model/modes";
 import { createComposerStore } from "../../../features/composer/src";
@@ -22,18 +21,15 @@ import { createWorkspaceStore, reconciliar } from "../../../features/workspace/s
 import { createContextSource } from "../../../features/workspaces/src";
 import { avisarDeLosArboles } from "../../../features/code/src/queries/refresh";
 import TaskFilesRow from "../../../features/code/src/screens/TaskFilesRow";
-import AgentPageTasks from "../../../features/projects/src/screens/AgentPageTasks";
 import { createFreeRouterConsent, folderIcon, importCarry, renderAvatar, renderPdf } from "./chatSlots";
 import { bringHereLabel, canBringHere, carryOrigin, machineName, machineOf, machines, machineWakes, refetchMachines, rememberedRunOn, remoteChildScope, runOn, runsWorkspace, senderTaskId, setRunOn } from "../../../features/machines/src/queries/store";
 import { createdTasks } from "../../../features/projects/src/model/agentPageFilters";
 import { watchHandlerStatus, watchHandlerStatuses } from "../../../features/projects/src/queries/handlerPresence";
-import { EmptyContext, ProjectPicker } from "../../../features/projects/src/screens/Projects";
 import { DEFAULT_PROFILE, displayName, notifyProfiles, watchProfiles } from "../../../features/projects/src/queries/profiles";
-import RecentAgentChats from "../../../features/projects/src/screens/RecentAgentChats";
 import { threadTitle } from "../../../features/projects/src/screens/Sessions";
-import { createTaskWork, ResumeTask } from "../../../features/projects/src/screens/TaskHistory";
+import { createTaskWork } from "../../../features/projects/src/screens/TaskHistory";
 import { esChatDeAgente } from "../../../features/projects/src/model/taskTree";
-import { DEFAULT_PERMISSION_MODE_EVENT } from "../../../features/settings/src/screens/DefaultPermissions";
+import { DEFAULT_PERMISSION_MODE_EVENT } from "../../../ui/src/lib/default-permission-mode";
 import { listaBasta } from "../../../features/settings/src/model/early-startup";
 import { createAttention } from "../shell/attention";
 import { createConversationHandoff } from "../../../features/conversation-handoff/src";
@@ -126,7 +122,10 @@ export default function App() {
 
   const { abrirBorradorDeAgente, cerrarAjustes, openAgentProfile, enLaMaquinaDelGrupo, nuevaSesion, irAlBlanco } = createNewTask({ activeView, arrancando, composer, drafts, hablandoCon, pedirElCampo, project, proyectoDeNuevaTarea, restoreDraftConfiguration: () => restoreDraftConfiguration(), setCuentasTocadas, setFolder, setRunOn, setSettings, soltarCola: () => soltarCola(), soltarHilo, workspaceActivo });
 
-  const { elegirCarpetaDelWorkspace, releerProyectos, renombrarProyecto, abrirProyecto, adjuntarAlProyecto, quitarDelProyecto, carpetaEditable, borrarProyecto, elegirProyecto, soltarCola, abrirSesion, loadThread, hablarConEncargado } = createContextSource({ abrirBorradorDeAgente, activeView, adjuntas, aplicar, cola, composer, deLaTarea, drafts, engineCanDispatch, excludedSourceIds, hilos, leerTarea, loadResult, nuevaSesion, open, project, projectCatalog, proyectoAbierto, refreshFolder, refreshSessions, releerCola, sessionId, setError, setFolder, setMentionSources, setProjectReadError, setVentana, sourceIds, taskQueues, threads, workspaceActivo, workspaceContext, get restoreDraftConfiguration() { return restoreDraftConfiguration; }, get restoreSessionConfiguration() { return restoreSessionConfiguration; } });
+  const openNativeDialog: typeof import("@tauri-apps/plugin-dialog").open = (...args) =>
+    import("@tauri-apps/plugin-dialog").then((m) => m.open(...args));
+
+  const { elegirCarpetaDelWorkspace, releerProyectos, renombrarProyecto, abrirProyecto, adjuntarAlProyecto, quitarDelProyecto, carpetaEditable, borrarProyecto, elegirProyecto, soltarCola, abrirSesion, loadThread, hablarConEncargado } = createContextSource({ abrirBorradorDeAgente, activeView, adjuntas, aplicar, cola, composer, deLaTarea, drafts, engineCanDispatch, excludedSourceIds, hilos, leerTarea, loadResult, nuevaSesion, open: openNativeDialog, project, projectCatalog, proyectoAbierto, refreshFolder, refreshSessions, releerCola, sessionId, setError, setFolder, setMentionSources, setProjectReadError, setVentana, sourceIds, taskQueues, threads, workspaceActivo, workspaceContext, get restoreDraftConfiguration() { return restoreDraftConfiguration; }, get restoreSessionConfiguration() { return restoreSessionConfiguration; } });
 
   const { setTraspasoPendiente, traspasoPendiente } = createDraftSend({ claveAbierta, sessionId });
 

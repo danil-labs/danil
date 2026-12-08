@@ -7,18 +7,19 @@ import { cn } from "../../../../../ui/src/lib/utils";
 import { attachActivityBottomFollow } from "../../model/activityScroll";
 import { ActivityIndicator, ActivityCaption } from "../../components/activity/ActivityIndicator";
 import { isInteractiveMcpApp } from "../../model/messagingMcpApp";
-import McpAppView from "../McpAppView";
 import type { Msg, Razonamiento } from "../../model/messageTypes";
-import LineaDeTiempo, { SUPERFICIE_DE_EJECUCION } from "../../components/Timeline";
 import { currentActivityAction, isConcreteActivityLabel, presentActivity, type ActivityAction } from "../../model/activityPresentation";
 import { buildActivityTimeline, type ActivityTimelineItem } from "../../model/activityTimeline";
 import type { TurnOutcome } from "../../model/turnActivity";
 import { Pressable } from "../../../../../ui/src/Pressable";
+import { SUPERFICIE_DE_EJECUCION } from "../../components/executionSurface";
 /** La cabecera de un tramo, entera o partida (ver `RegistroDeTrabajo`). */
 const FILA_DEL_TRAMO =
   "inline-flex min-w-0 max-w-full items-center gap-2 rounded-sm py-0.5 text-left text-ui font-normal text-neutral-500 hover:text-neutral-950 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-primary";
-// Chunk aparte: el bloque de razonamiento solo lo carga un turno que lo trae.
+// Chunks aparte: razonamiento, línea de tiempo expandible y apps MCP solo cargan cuando hacen falta.
 const Reasoning = sharedLazy(() => import("../../components/Reasoning"));
+const LineaDeTiempo = sharedLazy(() => import("../../components/Timeline"));
+const McpAppView = sharedLazy(() => import("../McpAppView"));
 export function RegistroDeTrabajo(props: {
   pasos: Paso[];
   /** Mensajes cronológicos del turno (unificados por `consolidateTurnActivities`). */

@@ -1,5 +1,5 @@
 import "../../../../ui/src/locales/settingsPhrases";
-import { getVersion } from "../../../../host/src/native.ts";
+import { getVersion } from "../../../../host/src/native-desktop.ts";
 import { check, type Update } from "@tauri-apps/plugin-updater";
 import RefreshCw from "lucide-solid/icons/refresh-cw";
 import TriangleAlert from "lucide-solid/icons/triangle-alert";

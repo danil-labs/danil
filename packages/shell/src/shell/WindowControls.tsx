@@ -1,4 +1,4 @@
-import { getCurrentWindow } from "../../../host/src/native.ts";
+import { getCurrentWindow } from "../../../host/src/native-desktop.ts";
 import { createSignal, onCleanup, onMount, Show } from "solid-js";
 import { t } from "../../../ui/src/lib/i18n";
 import { callShellViewEngine } from "../../../session/src/shell-view-queries.ts";

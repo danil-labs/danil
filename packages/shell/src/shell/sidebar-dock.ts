@@ -2,7 +2,6 @@ import { createEffect, createMemo, createSignal, mapArray, onCleanup } from "sol
 import { watchHandlerStatuses } from "../../../features/projects/src/queries/handlerPresence";
 import { notifyProfiles, watchProfiles } from "../../../features/projects/src/queries/profiles";
 import { agentEntryKey, agentOrigin, agentProject, agentShadowedBy, declaredIcon, type LeveledAgent, packageAgentLabelKey, resolveAgentsInContext, winnersIn } from "../../../features/settings/src/agent-packages.ts";
-import { listInboxAgents } from "../../../platform-client/src/messaging-proxy.ts";
 import { callShellEngine } from "../../../session/src/shell-queries.ts";
 import { activeWorkspaceContext, displayWorkspaceContext } from "../../../session/src/workspace-context.ts";
 import { watchRoster } from "../../../ui/src/lib/handlerRoster.ts";
@@ -54,7 +53,9 @@ export function createDockDelRiel(props: SidebarProps, tareas: TareasDelRiel) {
       props.workspace ?? null,
       activeWorkspaceContext() ?? displayWorkspaceContext(),
     );
-  const inboxAgents = watchInboxAgents(platformCtx, inboxRefresh, listInboxAgents);
+  const inboxAgents = watchInboxAgents(platformCtx, inboxRefresh, (options) =>
+    import("../../../platform-client/src/messaging-proxy.ts").then((m) => m.listInboxAgents(options)),
+  );
   // Un agente escrito a mano en `.agents/agents/` (o traído con un `git pull`)
   // no avisa a la ventana: con ella a la vista, la lista se vuelve a pedir sola.
   // Solo la carpeta activa se relee sola; las demás, por eventos (`harness:encargados`) o al abrirse.

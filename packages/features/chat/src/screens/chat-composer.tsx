@@ -10,13 +10,15 @@ import { Button } from "../../../../ui/src/Button";
 import { FailureNote } from "../../../../ui/src/Failure";
 import { Pressable } from "../../../../ui/src/Pressable";
 import { MARCA_SIN_ELEGIR } from "../../../../ui/src/lib/surfaceMarks";
-import { FilaDeAdjuntos } from "./Attachments";
-import { PlanNotice } from "./PlanNotice";
+import { sharedLazy } from "../../../../ui/src/lib/sharedLazy";
 import VentanaDeContexto from "../components/ContextWindow";
-import ColaDeMensajes from "../components/MessageQueue";
 import SelectorDeModo from "../components/ModePicker";
-import { PanelAlMargen } from "../components/SideQuestion";
 import { ComposerAction } from "../components/composer/ComposerAction";
+
+const FilaDeAdjuntos = sharedLazy(async () => ({ default: (await import("./Attachments")).FilaDeAdjuntos }));
+const PlanNotice = sharedLazy(async () => ({ default: (await import("./PlanNotice")).PlanNotice }));
+const ColaDeMensajes = sharedLazy(() => import("../components/MessageQueue"));
+const PanelAlMargen = sharedLazy(async () => ({ default: (await import("../components/SideQuestion")).PanelAlMargen }));
 import type { createChatAttachments } from "./chat-attachments";
 import type { createChatComposerField } from "./chat-composer-field";
 import type { createChatComposerInput } from "./chat-composer-input";
@@ -190,7 +192,9 @@ export function createChatComposer(props: ChatProps, deps: ChatComposerDeps) {
 
       {/* Pegada a la caja y encima: lo que va a salir después está donde se
           escribió, no en una columna aparte. */}
-      <ColaDeMensajes {...props.cola} handoffItemId={props.handoff?.queueItemId} blocked={Boolean(props.cola.blocked || props.busy || props.stopping || props.handoff)} canInterrupt={props.cola.canInterrupt ?? Boolean(props.busy || props.stopping)} compact={presentation().compactQueue} onOpenTask={props.onOpenTask} />
+      <Show when={props.cola.items.length > 0 || (props.cola.pending?.length ?? 0) > 0}>
+        <ColaDeMensajes {...props.cola} handoffItemId={props.handoff?.queueItemId} blocked={Boolean(props.cola.blocked || props.busy || props.stopping || props.handoff)} canInterrupt={props.cola.canInterrupt ?? Boolean(props.busy || props.stopping)} compact={presentation().compactQueue} onOpenTask={props.onOpenTask} />
+      </Show>
       {props.outbox}
 
       {/* Las dos interrupciones viven en el mismo sitio, pero no pesan igual.
@@ -256,16 +260,18 @@ export function createChatComposer(props: ChatProps, deps: ChatComposerDeps) {
         {/* Una fila y no varias: si envuelve, la bandeja crece hasta tapar
             el campo de texto. La caja del pegado ya está aquí, cuadrada,
             antes de que el archivo tenga ruta. */}
-        <FilaDeAdjuntos
-          rels={props.adjuntos}
-          ocultas={ordenesOcultas()}
-          cajas={cajasVisibles(props.adjuntos.length)}
-          miniatura={props.onMiniatura}
-          preview={props.onPreview}
-          renderPdf={props.renderPdf}
-          onQuitar={(p) => props.onAdjuntos(props.adjuntos.filter((x) => x !== p))}
-          onCancelar={cancelarCaja}
-        />
+        <Show when={props.adjuntos.length > 0 || cajasVisibles(props.adjuntos.length).length > 0}>
+          <FilaDeAdjuntos
+            rels={props.adjuntos}
+            ocultas={ordenesOcultas()}
+            cajas={cajasVisibles(props.adjuntos.length)}
+            miniatura={props.onMiniatura}
+            preview={props.onPreview}
+            renderPdf={props.renderPdf}
+            onQuitar={(p) => props.onAdjuntos(props.adjuntos.filter((x) => x !== p))}
+            onCancelar={cancelarCaja}
+          />
+        </Show>
 
         <Show when={modoAlMargen() && props.sideCommand}>
           {(comando) => (

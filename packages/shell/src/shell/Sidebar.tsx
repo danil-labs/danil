@@ -1,4 +1,5 @@
 import Search from "lucide-solid/icons/search";
+import SlidersHorizontal from "lucide-solid/icons/sliders-horizontal";
 import SquarePen from "lucide-solid/icons/square-pen";
 import { createEffect, createMemo, createSignal, on, type Setter, Show } from "solid-js";
 import {
@@ -26,13 +27,22 @@ import type { CreateWorkspaceProjectInput, WorkspaceProjectItem } from "./Projec
 import { DEFAULT_PROJECT_COLOR, DEFAULT_PROJECT_ICON, normalizeProjectColor, normalizeProjectIcon, normalizeProjectIconImage } from "../../../ui/src/projectIcons";
 import { readBootProjectsCount } from "../../../session/src/rail-boot-hints";
 import { CORE_RAIL_SECTION_IDS, resolvedRailSections, setRailSectionCollapsed } from "./rail-layout";
-import { RailOrganizerMenu } from "./RailOrganizerMenu";
 import { createDockDelRiel } from "./sidebar-dock";
 import { createTareasDelRiel } from "./sidebar-groups";
 import { createFilas, type SidebarProps } from "./sidebar-rows";
 import { RAIL_PRIMARY_BUTTON_CLASS, SidebarSections } from "./SidebarSections";
+import { sharedLazy } from "../../../ui/src/lib/sharedLazy";
 
 export { createSidebar } from "./sidebar-state";
+
+const RailOrganizerMenu = sharedLazy(
+  async () => ({ default: (await import("./RailOrganizerMenu")).RailOrganizerMenu }),
+  () => (
+    <span aria-hidden="true" class="grid size-7 shrink-0 place-items-center text-neutral-500">
+      <SlidersHorizontal size={15} aria-hidden="true" />
+    </span>
+  ),
+);
 
 const NewAgent = retryableLazy(() => import("../../../features/projects/src/screens/NewAgent"));
 

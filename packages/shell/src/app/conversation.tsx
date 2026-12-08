@@ -1,7 +1,8 @@
 import { type JSX, Show } from "solid-js";
 import { type ActiveViewStore } from "../../../ui/src/lib/activeView.ts";
-import { toggleMaximizeFromHeader } from "../../../host/src/window";
-import ControlesDeVentana from "../shell/WindowControls";
+import { capabilities } from "../../../host/src/platform";
+import { isWindows, toggleMaximizeFromHeader } from "../../../host/src/window";
+import { ControlesDeVentana } from "./lazy-screens";
 
 export type ConversacionDeps = {
   CeldasDeContenido: () => JSX.Element;
@@ -39,7 +40,9 @@ export function createConversacion(deps: ConversacionDeps) {
                 </Show>
               </div>
             </Show>
-            <ControlesDeVentana />
+            <Show when={isWindows() && capabilities().nativeWindow}>
+              <ControlesDeVentana />
+            </Show>
           </div>
           <CeldasDeTareas />
           <CeldasDeContenido />
