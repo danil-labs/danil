@@ -54,10 +54,12 @@ before(async () => {
     resolve: { conditions: ["browser"] },
     build: { outDir: dir, emptyOutDir: true, target: "esnext", minify: false },
   });
+  // Only what the build wrote is served, by its URL; a chunk removed later answers 404.
+  const served = new Map(["index.html", ...readdirSync(join(dir, "assets")).map(name => `assets/${name}`)].map(name => [`/${name}`, join(dir, name)]));
   server = http.createServer((req, res) => {
-    const path = join(dir, decodeURIComponent(req.url.split("?")[0]));
-    const file = existsSync(path) && !path.endsWith("/") ? path : join(dir, "index.html");
-    if (req.url !== "/" && file.endsWith("index.html") && req.url.startsWith("/assets/")) {
+    const url = req.url.split("?")[0];
+    const file = url === "/" ? served.get("/index.html") : served.get(url);
+    if (!file || !existsSync(file)) {
       res.writeHead(404).end();
       return;
     }
