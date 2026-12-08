@@ -126,7 +126,7 @@ export default function TaskScreen() {
   const [view, setView] = useState<TaskView | null>(null);
   const [questionsCollapsed, setQuestionsCollapsed] = useState(false);
   const [live, setLive] = useState<readonly LivePiece[]>([]);
-  const [note, setNote] = useState<{ text: string; tone: MachineFailureTone; action?: "wake" | "retry" } | null>(null);
+  const [note, setNote] = useState<{ text: string; tone: MachineFailureTone; action?: "retry" } | null>(null);
   const [waking, setWaking] = useState(false);
   // Lo que se acaba de enviar: se pinta al instante (0ms) en línea o mientras la VM enciende,
   // y desaparece en cuanto el historial real trae el turno o si el envío falla.
@@ -255,7 +255,7 @@ export default function TaskScreen() {
         return setNote({
           text: machineView.message,
           tone: machineView.tone,
-          ...(machineView.action === "wake" || machineView.action === "retry" ? { action: machineView.action } : {}),
+          ...(machineView.action === "retry" ? { action: machineView.action } : {}),
         });
       }
       // Un fallo con frase del catálogo (el traspaso sin ventana) se dice igual que cualquier otro.
@@ -1122,15 +1122,7 @@ export default function TaskScreen() {
       {note ? (
         <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 10, paddingHorizontal: 16, paddingBottom: 6 }}>
           <Text style={{ flex: 1, color: note.tone === "error" ? theme.error : theme.textMuted, fontSize: TEXT.ui }}>{note.text}</Text>
-          {note.action === "wake" && host && !waking ? (
-            <Pressable
-              accessibilityRole="button"
-              onPress={() => void act(() => host.wake())}
-              style={{ paddingHorizontal: 10, paddingVertical: 4, borderRadius: RADIUS.sm, backgroundColor: theme.surface, borderWidth: 1, borderColor: theme.border }}
-            >
-              <Text style={{ color: theme.text, fontSize: TEXT.ui, fontWeight: "500" }}>{w("web.machines.wake_action", { name: host.label })}</Text>
-            </Pressable>
-          ) : note.action === "retry" && !waking ? (
+          {note.action === "retry" && !waking ? (
             <Pressable
               accessibilityRole="button"
               onPress={() => { setNote(null); void refresh(true).catch(fail); }}

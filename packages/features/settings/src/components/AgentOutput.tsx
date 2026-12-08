@@ -94,7 +94,7 @@ export function SalidaDelAgente(props: { maquinas?: MaquinasDeAjustes } = {}) {
       setValor(codigo);
     } catch {
       if (control instanceof HTMLInputElement && control.type === "checkbox") {
-        control.checked = valor() === codigo;
+        control.checked = valor() !== "";
       } else if (control) {
         control.value = valor();
       }

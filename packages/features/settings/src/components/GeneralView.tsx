@@ -101,6 +101,7 @@ export default function General(props: { maquinas: MaquinasDeAjustes }) {
         title: t("settings.general.directory.title"),
       });
       if (!resetDirectory && typeof selectedDirectory !== "string") return;
+      await ensureMachineReady(props.maquinas);
       setDirectory(await setProjectDirectory<string>({ directory: selectedDirectory }));
     } catch (e) {
       setDirectoryFailure(asFailure(e));

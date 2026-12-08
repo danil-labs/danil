@@ -24,7 +24,7 @@ export type MachineLifecycleKind =
 
 export type MachineFailureTone = "neutral" | "warning" | "error";
 
-export type MachineFailureAction = "retry" | "reconnect" | "wake" | "billing" | "switch_org" | "update";
+export type MachineFailureAction = "retry" | "reconnect" | "billing" | "switch_org" | "update";
 
 export type MachineFailureView = {
   kind: MachineLifecycleKind;
@@ -196,21 +196,21 @@ export function classifyMachineFailure(error: unknown, ctx: MachineFailureContex
       tone: "neutral",
       messageKey: wakes ? "web.machines.stopped_wakes" : "web.machines.off_action",
       params: { name },
-      action: wakes ? "wake" : "reconnect",
+      ...(wakes ? {} : { action: "reconnect" as const }),
     };
   }
   if (code === "not_remotely_startable" || detail === "not_remotely_startable" || code === "machine_asleep") {
     return { kind: "unreachable", tone: "neutral", messageKey: "web.machines.off_action", params: { name }, action: "reconnect" };
   }
   if (code === "machine_stopped" || (code === "machine_off" && canWake)) {
-    return { kind: "stopped", tone: "neutral", messageKey: "web.machines.stopped_wakes", params: { name }, action: "wake" };
+    return { kind: "stopped", tone: "neutral", messageKey: "web.machines.stopped_wakes", params: { name } };
   }
   if (code === "machine_unreachable") {
     return { kind: "unreachable", tone: "neutral", messageKey: "web.machines.off_action", params: { name }, action: "reconnect" };
   }
   if (code === "machine_off" || code === "membership_unavailable") {
     return canWake
-      ? { kind: "stopped", tone: "neutral", messageKey: "web.machines.stopped_wakes", params: { name }, action: "wake" }
+      ? { kind: "stopped", tone: "neutral", messageKey: "web.machines.stopped_wakes", params: { name } }
       : { kind: "unreachable", tone: "neutral", messageKey: "web.machines.off_action", params: { name }, action: "reconnect" };
   }
   if (code === "machine_lost" || code === "app_unavailable") {

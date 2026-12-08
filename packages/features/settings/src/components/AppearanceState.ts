@@ -17,6 +17,7 @@ import {
 import type { Preview } from "../../../../ui/src/lib/preview";
 import { apariencia, darkStyle, lightStyle } from "../../../../ui/src/lib/theme";
 import { prosaDe } from "../../../../ui/src/Failure";
+import { ensureMachineReady, onMachineReady } from "../queries/machine-ready";
 import { IMAGES, motor } from "./AppearanceOptions";
 import type Appearance from "./AppearanceView";
 
@@ -49,6 +50,7 @@ export function createApariencia(props: Parameters<typeof Appearance>[0]) {
     window.addEventListener("harness:machine-slices", alDespertar);
     onCleanup(() => window.removeEventListener("harness:machine-slices", alDespertar));
   });
+  onMachineReady(() => props.maquinas, () => cargarFondo(true));
 
   let lastAvailability = machineAvailability().kind;
   createEffect(on(() => machineAvailability().kind, (kind) => {
@@ -74,6 +76,7 @@ export function createApariencia(props: Parameters<typeof Appearance>[0]) {
     if (!file) return;
     setBackgroundFailure(null);
     try {
+      await ensureMachineReady(props.maquinas);
       await (await motor()).elegirFondoPropio(file);
     } catch (error) {
       // `ShrinkError` de `shrink-image.ts`, que llega en el módulo diferido.
@@ -95,10 +98,34 @@ export function createApariencia(props: Parameters<typeof Appearance>[0]) {
       return;
     }
     elegirFondoDeChat(id);
-    if (!isNoMachines()) void motor().then((m) => m.guardarFondo());
+    if (!isNoMachines()) {
+      setBackgroundFailure(null);
+      void ensureMachineReady(props.maquinas)
+        .then(() => motor())
+        .then((m) => m.guardarFondo())
+        .catch((error) => setBackgroundFailure(prosaDe(error)));
+    }
   }
+  const sincronizarVelos = () => {
+    if (!isNoMachines()) {
+      setBackgroundFailure(null);
+      void ensureMachineReady(props.maquinas)
+        .then(() => motor())
+        .then((m) => m.guardarVelos())
+        .catch((error) => setBackgroundFailure(prosaDe(error)));
+    }
+  };
+  const quitarImagenPropia = () => {
+    if (!isNoMachines()) {
+      setBackgroundFailure(null);
+      void ensureMachineReady(props.maquinas)
+        .then(() => motor())
+        .then((m) => m.quitarFondoPropio())
+        .catch((error) => setBackgroundFailure(prosaDe(error)));
+    }
+  };
   return {
     tema, estilo, estiloClaro, hayPropia, elegirImagenPropia, fondo, pulsarFondo, vistaPropia, velo,
-    visibilidad, veloPestanas, veloPaneles, backgroundFailure,
+    visibilidad, veloPestanas, veloPaneles, backgroundFailure, sincronizarVelos, quitarImagenPropia,
   };
 }
