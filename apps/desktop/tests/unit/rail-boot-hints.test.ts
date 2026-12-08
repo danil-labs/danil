@@ -13,6 +13,7 @@ import {
   readBootRailCollapsed,
   readBootUsageSnapshot,
   readBootWorkspaceGroups,
+  resolveBootWorkspaceGroupSizes,
   resolveCachedRemaining,
   SIDEBAR_PROVIDER_ORDER,
   sortSidebarProviders,
@@ -255,4 +256,60 @@ test("readBootUsageSnapshot and writeBootUsageSnapshot merge partial updates, is
   store.set(BOOT_USAGE_KEY, "{broken");
   assert.equal(readBootUsageSnapshot("ws-a"), null);
   assert.equal(readBootUsageSnapshot(), null);
+});
+
+test("resolveBootWorkspaceGroupSizes preserves saved counts while groups or catalogs are settling", () => {
+  const base = {
+    openWorkspaceId: "ws-open",
+    activeContextId: "ctx-1",
+    isHidden: () => false,
+    workspaceLoading: false,
+    visibleCount: 1,
+    catalogSettled: true,
+  };
+  const settledGroup = {
+    org: "org-1",
+    context_id: "ctx-1",
+    available: [{ id: "ws-1" }, { id: "ws-2" }, { id: "ws-hidden" }, { id: "ws-unadded" }],
+    added: new Set(["ws-1", "ws-hidden"]),
+    settled: true,
+  };
+
+  assert.equal(resolveBootWorkspaceGroupSizes(null, base), null);
+  assert.equal(resolveBootWorkspaceGroupSizes(undefined, base), null);
+  assert.equal(resolveBootWorkspaceGroupSizes([], base), null);
+  assert.equal(resolveBootWorkspaceGroupSizes([settledGroup], { ...base, catalogSettled: false }), null);
+  assert.equal(resolveBootWorkspaceGroupSizes([{ ...settledGroup, settled: false }], base), null);
+  assert.equal(resolveBootWorkspaceGroupSizes([{ ...settledGroup, available: null, empty_reason: null }], base), null);
+  assert.equal(resolveBootWorkspaceGroupSizes([settledGroup], { ...base, visibleCount: 0, workspaceLoading: true }), null);
+
+  // Includes added non-hidden workspaces plus the active open workspace, across organizations.
+  const sizes = resolveBootWorkspaceGroupSizes(
+    [
+      settledGroup,
+      {
+        org: "org-2",
+        context_id: "ctx-2",
+        available: [{ id: "ws-3" }, { id: "ws-4" }],
+        added: new Set(["ws-3", "ws-4"]),
+        settled: true,
+      },
+    ],
+    {
+      ...base,
+      openWorkspaceId: "ws-2",
+      activeContextId: "ctx-1",
+      isHidden: (id) => id === "ws-hidden",
+    },
+  );
+  assert.deepEqual(sizes, [2, 2]);
+
+  // Settles to empty only when groups are explicitly settled with zero visible tiles.
+  assert.deepEqual(
+    resolveBootWorkspaceGroupSizes(
+      [{ org: "org-1", context_id: "ctx-1", available: [], added: new Set(), settled: true }],
+      { ...base, visibleCount: 0, workspaceLoading: false },
+    ),
+    [],
+  );
 });

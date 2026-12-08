@@ -25,7 +25,7 @@ export { AttentionBadge } from "./WorkspaceMarks";
 
 import { organizationStartTarget, resolveStartupWorkspace } from "./organization-start-target";
 import { readLastWorkspace, writeLastLoginOrg, writeLastWorkspace } from "../../../session/src/last-workspace";
-import { isRailGroupPending, readBootWorkspaceGroups, writeBootWorkspaceGroups } from "../../../session/src/rail-boot-hints";
+import { isRailGroupPending, readBootWorkspaceGroups, resolveBootWorkspaceGroupSizes, writeBootWorkspaceGroups } from "../../../session/src/rail-boot-hints";
 import { preloadOrganizationLogos } from "./organization-logo";
 import { displayWorkspaceContext } from "../../../session/src/workspace-context";
 import ProfileMenu from "./ProfileMenu";
@@ -270,24 +270,15 @@ export default function WorkspaceColumn(props: {
   });
   const showRailSkeleton = () => !railBootSettled() && railPending();
   createEffect(() => {
-    const g = sessions.groups();
-    if (!g || g.some(isRailGroupPending)) return;
-    if (g.some((group) => group.available === null && !group.empty_reason)) return;
-    if (visibles().length === 0 && ws.cargando()) return;
-    const open = ws.activo();
-    const ctx = activeCtx();
-    const sizes = new Map<string, Set<string>>();
-    for (const group of g) {
-      const ids = sizes.get(group.org) ?? new Set<string>();
-      for (const row of group.available ?? []) {
-        if (isHidden(row.id, group.context_id)) continue;
-        if (group.added?.has(row.id) || (open === row.id && ctx === group.context_id)) {
-          ids.add(`${group.context_id}\0${row.id}`);
-        }
-      }
-      if (ids.size > 0) sizes.set(group.org, ids);
-    }
-    writeBootWorkspaceGroups([...sizes.values()].map((s) => s.size));
+    const next = resolveBootWorkspaceGroupSizes(sessions.groups(), {
+      openWorkspaceId: ws.activo() ?? null,
+      activeContextId: activeCtx() ?? null,
+      isHidden,
+      workspaceLoading: ws.cargando(),
+      visibleCount: visibles().length,
+      catalogSettled: capabilities().webRailCatalog?.settled?.() ?? true,
+    });
+    if (next !== null) writeBootWorkspaceGroups(next);
   });
 
   // Siempre a la vista: es el único sitio donde se cambia de workspace.
