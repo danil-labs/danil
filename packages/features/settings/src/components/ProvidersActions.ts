@@ -124,6 +124,7 @@ export function createAccionesDeProveedores(props: ProvidersProps, proveedores: 
     setOcupado((o) => ({ ...o, [id]: "listando" }));
     setFallas((f) => ({ ...f, [id]: null }));
     try {
+      await ensureMachineReady(props.maquinas);
       const r = await gitHostProjects<ProyectoRemoto[]>({ id, area, scope: await resolveScope() });
       setRepos((x) => ({ ...x, [clave]: r }));
     } catch (e) {

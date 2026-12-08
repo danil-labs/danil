@@ -64,7 +64,7 @@ export function MachineOfflineBanner(props: MachineOfflineBannerProps) {
           >
             <Show
               when={isStarting()}
-              fallback={<span class="size-1.5 shrink-0 rounded-full bg-neutral-400" aria-hidden="true" />}
+              fallback={<span class="size-1.5 shrink-0 rounded-full bg-neutral-500" aria-hidden="true" />}
             >
               <Spinner size={12} />
             </Show>
@@ -79,7 +79,7 @@ export function MachineOfflineBanner(props: MachineOfflineBannerProps) {
         >
           <div class="flex min-w-0 flex-1 flex-wrap items-center gap-2">
             <Badge tone="warning">{t(settingsMachineBadgeKey(phase()))}</Badge>
-            <span class="min-w-0 text-xs text-neutral-500">{t("web.machines.plan_blocked")}</span>
+            <span class="min-w-0 text-xs text-neutral-500">{t("web.machines.plan_blocked", { name: machineName() })}</span>
           </div>
           <Show when={!props.compact}>
             <Button

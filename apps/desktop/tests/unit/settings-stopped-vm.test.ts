@@ -4,6 +4,7 @@ import type { MachineState } from "@danil/computers";
 import { Fleet, type Link, type MachineInfo } from "@danil/fleet";
 import "../helpers/catalog.ts";
 import { MIRROR_COMMANDS } from "@danil/computers";
+import { t } from "../../../../packages/ui/src/lib/i18n.ts";
 import { createAutoWaker } from "../../../../packages/features/machines/src/model/auto-wake.ts";
 import { createRouter } from "../../../../packages/features/machines/src/queries/router.ts";
 import {
@@ -173,25 +174,44 @@ test("resolveSettingsMachinePhase atribuye el nombre a la máquina que origina l
   assert.equal(settingsMachineBadgeKey({ kind: "unreachable" }), "settings.machine.unreachable_badge");
 });
 
-test("MIRROR_COMMANDS incluye las lecturas de Configuración y compositor para el espejo offline", () => {
+test("MIRROR_COMMANDS incluye todas las lecturas de Configuración y compositor para el espejo offline", () => {
   for (const cmd of [
     "list_providers",
     "list_surfaces",
     "list_accounts",
     "list_models",
+    "list_permission_modes",
+    "list_slash_menu",
     "list_agents",
     "list_machine_agents",
+    "list_agent_profiles",
+    "workspace_agents_status",
     "list_skill_sources",
     "list_source_skills",
+    "list_sources",
     "list_known_mcp",
+    "list_mcp_providers",
     "list_mcp_servers",
+    "list_integrations",
+    "google_drive_status",
+    "zotero_status",
     "list_git_hosts",
+    "list_project_repositories",
     "get_profile",
     "get_project_directory",
     "list_language_packs",
+    "list_bundled_language_packs",
+    "keep_awake_status",
+    "chat_background",
   ]) {
     assert.equal(MIRROR_COMMANDS.has(cmd), true, `${cmd} debe figurar en MIRROR_COMMANDS`);
   }
+});
+
+test("web.machines.plan_blocked interpola el nombre de la máquina sin dejar {name} literal", () => {
+  const rendered = t("web.machines.plan_blocked", { name: "Nube" });
+  assert.ok(rendered.includes("Nube"), `debe interpolar Nube: ${rendered}`);
+  assert.ok(!rendered.includes("{name}"), `no puede quedar {name} literal: ${rendered}`);
 });
 
 test("Router IA gratis nunca evalúa unavailable durante la transición stopped -> ready mientras carga la política", () => {

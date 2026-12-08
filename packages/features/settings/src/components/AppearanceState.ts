@@ -98,13 +98,31 @@ export function createApariencia(props: Parameters<typeof Appearance>[0]) {
       return;
     }
     elegirFondoDeChat(id);
-    if (!isNoMachines()) void ensureMachineReady(props.maquinas).then(() => motor()).then((m) => m.guardarFondo()).catch(() => {});
+    if (!isNoMachines()) {
+      setBackgroundFailure(null);
+      void ensureMachineReady(props.maquinas)
+        .then(() => motor())
+        .then((m) => m.guardarFondo())
+        .catch((error) => setBackgroundFailure(prosaDe(error)));
+    }
   }
   const sincronizarVelos = () => {
-    if (!isNoMachines()) void ensureMachineReady(props.maquinas).then(() => motor()).then((m) => m.guardarVelos()).catch(() => {});
+    if (!isNoMachines()) {
+      setBackgroundFailure(null);
+      void ensureMachineReady(props.maquinas)
+        .then(() => motor())
+        .then((m) => m.guardarVelos())
+        .catch((error) => setBackgroundFailure(prosaDe(error)));
+    }
   };
   const quitarImagenPropia = () => {
-    if (!isNoMachines()) void ensureMachineReady(props.maquinas).then(() => motor()).then((m) => m.quitarFondoPropio()).catch(() => {});
+    if (!isNoMachines()) {
+      setBackgroundFailure(null);
+      void ensureMachineReady(props.maquinas)
+        .then(() => motor())
+        .then((m) => m.quitarFondoPropio())
+        .catch((error) => setBackgroundFailure(prosaDe(error)));
+    }
   };
   return {
     tema, estilo, estiloClaro, hayPropia, elegirImagenPropia, fondo, pulsarFondo, vistaPropia, velo,

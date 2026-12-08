@@ -24,7 +24,7 @@ export type MachineLifecycleKind =
 
 export type MachineFailureTone = "neutral" | "warning" | "error";
 
-export type MachineFailureAction = "retry" | "reconnect" | "wake" | "billing" | "switch_org" | "update";
+export type MachineFailureAction = "retry" | "reconnect" | "billing" | "switch_org" | "update";
 
 export type MachineFailureView = {
   kind: MachineLifecycleKind;

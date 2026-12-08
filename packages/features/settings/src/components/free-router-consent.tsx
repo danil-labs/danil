@@ -246,6 +246,7 @@ export function createFreeRouterConsent(opts: { agente: () => string; despues?: 
       <DialogoDeConsentimiento
         texto={leyendo() ? null : texto()}
         cargando={leyendo()}
+        loadingLabel={machinePhase().kind === "starting" ? t("settings.machine.waking_body") : undefined}
         guardando={guardando()}
         error={fallo()}
         onAceptar={() => void cambiar(true)}

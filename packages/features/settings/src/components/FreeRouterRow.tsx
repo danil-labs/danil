@@ -113,8 +113,8 @@ export function ModelosGratuitos(props: {
         fallback={
           <Button
             size="sm"
-            // Sin el texto no se puede pedir el sí, y tampoco se ofrece
-            // activar: aceptar sin ver qué se acepta no es un consentimiento.
+            // Con la máquina lista exige texto para no aceptar a ciegas;
+            // en reposo despierta la VM antes de abrir el consentimiento.
             disabled={guardando() || props.preparando || (!disponible() && !canWakeActivate())}
             onClick={() => void preguntar()}
           >

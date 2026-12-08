@@ -1,10 +1,10 @@
 #!/usr/bin/env node
-// Gate de Configuración con VM apagada (`stopped` → `starting` → `running`):
-// Verifica los 6 paneles de Configuración + General con una VM hospedada apagada:
+// Gate de Configuración con VM en reposo (`stopped` → `starting` → `running`):
+// Verifica los 6 paneles de Configuración + General con una VM hospedada en reposo:
 // 1. Cero errores rojos, cero códigos crudos (`machine_lost`, `machine_off`, etc.) y cero `pageerror`.
-// 2. Router IA gratis dice «Enciende tu máquina para verlo.» (nunca «no está disponible con este motor»).
-// 3. El aviso sereno «Máquina apagada» ofrece «Encender», transita por `starting` y recarga los paneles al pasar a `running`.
-// 4. Una acción que requiere motor («Agregar cuenta») despierta la VM primero sin fallar y completa `add_account`.
+// 2. Sin botones manuales «Encender» ni avisos «Máquina apagada»; solo indicador discreto de estado.
+// 3. Router IA gratis no muestra «no está disponible con este motor» y al activar despierta la VM sola.
+// 4. Una acción que requiere motor («Agregar cuenta») despierta la VM sola mostrando «Encendiendo tu máquina…» y completa `add_account`.
 import http from "node:http";
 import { createReadStream, existsSync, readdirSync, readFileSync } from "node:fs";
 import { execSync } from "node:child_process";

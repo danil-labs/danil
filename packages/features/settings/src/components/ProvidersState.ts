@@ -303,6 +303,8 @@ export function createProveedores(workspace?: () => string | null | undefined, m
     setFallas((f) => ({ ...f, [id]: null }));
     setAreas((a) => ({ ...a, [id]: null }));
     try {
+      await ensureMachineReady(maquinas?.());
+      if (disposed) return false;
       const r = choosing()[id]
         ? await gitHostAvailableAreas<Area[]>({ id, scope: await resolveScope() })
         : await gitHostAreas<Area[]>({ id, scope: await resolveScope() });
