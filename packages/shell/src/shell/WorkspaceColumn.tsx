@@ -33,6 +33,7 @@ import { SessionWorkspaceRows } from "./SessionWorkspaceRows";
 import { sessionRail } from "./session-groups";
 import { sessionVisible } from "./session-rail-view";
 import { Pressable } from "../../../ui/src/Pressable";
+import { WorkspaceRailSkeleton } from "./RailLoadingSkeletons";
 
 /** Lo más que el riel espera el logo de la organización activa antes de quitar el esqueleto. */
 const ACTIVE_LOGO_WAIT_MS = 400;
@@ -222,13 +223,16 @@ export default function WorkspaceColumn(props: {
     );
   };
 
+  const hasWebRailCatalog = () => Boolean(capabilities().webRailCatalog);
   const savedWorkspaceGroups = readBootWorkspaceGroups();
-  const [railBootSettled, setRailBootSettled] = createSignal(savedWorkspaceGroups.length === 0);
-  const [railLogosReady, setRailLogosReady] = createSignal(savedWorkspaceGroups.length === 0);
+  const skeletonGroups = savedWorkspaceGroups.length > 0 ? savedWorkspaceGroups : [1];
+  const hasBootRailHint = savedWorkspaceGroups.length > 0 || hasWebRailCatalog();
+  const [railBootSettled, setRailBootSettled] = createSignal(!hasBootRailHint);
+  const [railLogosReady, setRailLogosReady] = createSignal(!hasBootRailHint);
   let logoPreloadStarted = false;
   const railGroupsPending = () => {
     const g = sessions.groups();
-    if (g === null || g === undefined) return true;
+    if (g === null || g === undefined) return hasWebRailCatalog();
     if (g.some(isRailGroupPending)) return true;
     return visibles().length === 0 && ws.cargando();
   };
@@ -250,8 +254,13 @@ export default function WorkspaceColumn(props: {
     // El esqueleto espera solo los logos de la organización activa, y como mucho `ACTIVE_LOGO_WAIT_MS`: los de las
     // demás bajan por detrás y cada cuadro los pinta al llegar (antes, hasta 3 s de riel gris por logos inactivos).
     const first = tiles.filter((tile) => tile.context === ctx);
-    void preloadOrganizationLogos(first, ACTIVE_LOGO_WAIT_MS).finally(() => setRailLogosReady(true));
-    void preloadOrganizationLogos(tiles.filter((tile) => tile.context !== ctx));
+    if (first.length === 0) {
+      setRailLogosReady(true);
+    } else {
+      void preloadOrganizationLogos(first, ACTIVE_LOGO_WAIT_MS).finally(() => setRailLogosReady(true));
+    }
+    const rest = tiles.filter((tile) => tile.context !== ctx);
+    if (rest.length > 0) void preloadOrganizationLogos(rest);
   });
   const railPending = () => railGroupsPending() || !railLogosReady();
   createEffect(() => {
@@ -263,6 +272,7 @@ export default function WorkspaceColumn(props: {
   createEffect(() => {
     const g = sessions.groups();
     if (!g || g.some(isRailGroupPending)) return;
+    if (g.some((group) => group.available === null && !group.empty_reason)) return;
     if (visibles().length === 0 && ws.cargando()) return;
     const open = ws.activo();
     const ctx = activeCtx();
@@ -319,26 +329,7 @@ export default function WorkspaceColumn(props: {
         <Show when={accounts && others().length > 0}>
           <AccountHeader accounts={accounts} id={accounts!.current.user_id} email={accounts!.current.email} extra={accounts!.current.extra} signedIn />
         </Show>
-        <Show
-          when={!showRailSkeleton()}
-          fallback={
-            <div class="flex w-full flex-col" aria-hidden="true" data-workspace-rail-skeleton="">
-              <For each={savedWorkspaceGroups}>
-                {(count, groupIdx) => (
-                  <div class="flex w-full flex-col items-center gap-2" classList={{ "mt-3": groupIdx() > 0 }}>
-                    <For each={Array.from({ length: count })}>
-                      {() => (
-                        <div class="grid h-[calc(2rem+8px)] min-h-10 w-full shrink-0 place-items-center" data-workspace-tile-skeleton="">
-                          <span class="size-8 rounded-md bg-neutral-200/70 motion-safe:animate-skeleton" />
-                        </div>
-                      )}
-                    </For>
-                  </div>
-                )}
-              </For>
-            </div>
-          }
-        >
+        <Show when={!showRailSkeleton()} fallback={<WorkspaceRailSkeleton groups={skeletonGroups} />}>
           <SessionWorkspaceRows suppressTooltips={addMenuOpen()} sessions={sessions} rows={visibles()} active={ws.activo() && activeCtx() ? { workspace: ws.activo()!, context: activeCtx()! } : null} tasksOf={(id, context) => props.attention.find((row) => row.workspace === id && row.context === context)?.tasks ?? []} staleOf={(id, context) => props.attention.find((row) => row.workspace === id && row.context === context)?.stale ?? false} stateLabel={(state) => state ? taskLabel(state, true) : ""} onOpen={(id, context) => void openWorkspace(id, context)} onHide={hide} onRemove={setRemoving} hidden={isHidden} />
         </Show>
         <AddWorkspaceMenu
