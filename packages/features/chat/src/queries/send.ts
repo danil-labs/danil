@@ -27,6 +27,7 @@ import type { createThreadStream } from "./thread-stream.ts";
 import { handleSendFailure, readPendingRequests } from "./send-failure.ts";
 import { sendWithFreeRouterRetry } from "./free-router-send.ts";
 import { sendMessageWithWorkspaceProject, type EnsureWorkspaceProjectFn } from "./send-workspace-project.ts";
+import { holdReload } from "../../../../ui/src/lib/new-version.ts";
 
 /** Lo que corta un envío cuya copia se detuvo: el fallo y su arreglo quedan en el encabezado. */
 const CARRY_STOPPED = Symbol("carry-stopped");
@@ -98,7 +99,17 @@ export function createSend(deps: SendDeps) {
    * mensaje, no de los selectores: mover el selector con la cola llena
    * no reescribe lo que esos mensajes van a hacer.
    */
-  async function enviar(
+  /** Mientras sale, lo escrito vive en el globo y no en la caja: la página no se recarga sola. */
+  async function enviar(...args: Parameters<typeof enviarTurno>): Promise<boolean> {
+    const soltar = holdReload();
+    try {
+      return await enviarTurno(...args);
+    } finally {
+      soltar();
+    }
+  }
+
+  async function enviarTurno(
     m: Omit<Encolado, "id">,
     /**
      * Lo que se contesta, en sus dos formas: `manda` son referencias que Rust

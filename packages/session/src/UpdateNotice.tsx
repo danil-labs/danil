@@ -1,5 +1,6 @@
 import { onCleanup, onMount, Show } from "solid-js";
 import { t } from "../../ui/src/lib/i18n";
+import { reloadForNewVersion } from "../../ui/src/lib/new-version";
 import { Button } from "../../ui/src/Button";
 import { Toast, ToastPortal } from "../../ui/src/Toast";
 import { newBuild, noticeMounted, setNewBuild } from "./update-state";
@@ -52,7 +53,7 @@ export function UpdateNotice() {
         <Toast data-web-update="">
           <p class="m-0 text-xs text-neutral-950">{t("web.update.title")}</p>
           <div class="flex gap-2">
-            <Button size="compact" data-web-update-reload="" onClick={() => window.location.reload()}>
+            <Button size="compact" data-web-update-reload="" onClick={reloadForNewVersion}>
               {t("web.update.reload")}
             </Button>
             <Button variant="ghost" size="compact" data-web-update-later="" onClick={later}>

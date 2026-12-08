@@ -571,6 +571,7 @@ const steps = [
   ["La cola remota corre uno a la vez, limpia entre corridas y devuelve el exit real", process.execPath, ["--test", join(root, "tests/unit/verify-queue.test.mjs")], root],
   ["The phone version installs as an app and always loads the latest", process.execPath, ["--test", join(root, "tests/unit/web-phone-pwa.test.mjs")], root],
   ["A chunk that fails while the web boots reloads the page once and never loops", process.execPath, ["--conditions=browser", "--test", "--experimental-strip-types", join(root, "tests/unit/web-chunk-reload.test.ts")], root],
+  ["A chunk gone under the running web rejects its import, reloads once keeping the draft, then says there is a new version", process.execPath, ["--test", "--test-force-exit", join(root, "tests/unit/web-chunk-reload-mount.test.mjs")], root],
   ["E5: inventorySignature, conditional session reads invalidation, and workspace-assets 5 min TTL + accountOf", process.execPath, ["--conditions=browser", "--test", "--experimental-strip-types", join(root, "tests/unit/web-no-spurious-workspaces-refetch.test.ts")], root],
   ["PR-2 RB-1..RB-6: a relay bounce or a machine coming back keeps the open task, rail node, thread and draft; switching A to B resets", process.execPath, ["--test", "--test-force-exit", join(root, "tests/integration/web-relay-bounce-preserves-view.test.mjs")], root],
   ["Organization rail preferences, contextual grouping and overflow model", process.execPath, ["--test", "--experimental-strip-types", join(root, "tests/unit/organization-rail.test.ts")], root],
