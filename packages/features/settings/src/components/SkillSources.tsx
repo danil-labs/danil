@@ -9,6 +9,9 @@ import { Toggle } from "../../../../ui/src/Toggle";
 import { Badge } from "../../../../ui/src/Badge";
 import { SettingsBlock, SettingsRow, SettingsSection } from "../../../../ui/src/SettingsLayout";
 import { Governed } from "../../../../ui/src/Governed";
+import type { MaquinasDeAjustes } from "../model/machines-port";
+import { isCalmMachineFailure } from "../model/settings-machine-state";
+import { ensureMachineReady, onMachineReady, useSettingsMachinePhase } from "../queries/machine-ready";
 import "../../../../ui/src/locales/settingsPhrases";
 
 /**
@@ -65,7 +68,8 @@ type Listado = { fuentes: FuenteDeSkills[]; rotas: Rota[] };
  * hay un repositorio; una fila aquí lo diría. Se refrescan solas al abrir el
  * workspace y su resultado va al log.
  */
-export function FuentesDeSkills() {
+export function FuentesDeSkills(props: { maquinas?: MaquinasDeAjustes } = {}) {
+  const machinePhase = useSettingsMachinePhase(() => props.maquinas);
   const [fuentes, setFuentes] = createSignal<FuenteDeSkills[]>([]);
   const [rotas, setRotas] = createSignal<Rota[]>([]);
   const [frescura, setFrescura] = createSignal<Record<string, Frescura>>({});
@@ -79,6 +83,7 @@ export function FuentesDeSkills() {
     const l = await listSkillSources<Listado>();
     setFuentes(l.fuentes);
     setRotas(l.rotas);
+    setFallo(null);
   }
 
   /**
@@ -99,7 +104,20 @@ export function FuentesDeSkills() {
     }
   }
 
-  onMount(() => void recargar().then(() => comprobar()));
+  const cargarTodo = () => {
+    void recargar()
+      .then(() => comprobar())
+      .catch((e) => {
+        if (isCalmMachineFailure(e, machinePhase())) {
+          setFallo(null);
+          return;
+        }
+        setFallo(asFailure(e));
+      });
+  };
+
+  onMount(cargarTodo);
+  onMachineReady(() => props.maquinas, cargarTodo);
 
   async function agregar() {
     const donde = url().trim();
@@ -108,6 +126,7 @@ export function FuentesDeSkills() {
     setFallo(null);
     setAviso(null);
     try {
+      await ensureMachineReady(props.maquinas);
       await addSkillSource({ url: donde, rotulo: "organizacion" });
       setUrl("");
       await recargar();
@@ -120,25 +139,15 @@ export function FuentesDeSkills() {
     }
   }
 
-  /**
-   * Trae la fuente y **vuelve a leer la lista pase lo que pase**.
-   *
-   * El fallo que más importa de este botón —«lo trajo y lo que trajo ya no
-   * sirve»— deja escrito en el registro *por qué* (`invalida`), y esa nota es lo
-   * que la fila pinta debajo. Recargar solo en el camino bueno la dejaba
-   * invisible hasta que alguien remontara el panel: el error de arriba decía que
-   * algo falló, y la fila de la fuente seguía tan tranquila.
-   */
   async function traer(id: string) {
     setTrabajando(id);
     setFallo(null);
     try {
+      await ensureMachineReady(props.maquinas);
       await updateSkillSource({ id });
     } catch (e) {
       setFallo({ ...asFailure(e), what: t("settings.skills.error_update") });
     } finally {
-      // `recargar` puede tirar, y dentro de un `finally` eso se llevaría por
-      // delante el error de arriba y dejaría el botón girando para siempre.
       try {
         await recargar();
       } catch {
@@ -150,16 +159,12 @@ export function FuentesDeSkills() {
     }
   }
 
-  /**
-   * La baja procede siempre. Lo que contesta es de cuántos proyectos se retiró
-   * el mismo repositorio como material, y se dice como aviso, no como error:
-   * es lo que el sistema hizo, no lo que no pudo hacer.
-   */
   async function quitar(id: string) {
     setTrabajando(id);
     setFallo(null);
     setAviso(null);
     try {
+      await ensureMachineReady(props.maquinas);
       const r = await removeSkillSource<{ projects: number; sessions: number }>(
         { id },
       );
@@ -179,6 +184,7 @@ export function FuentesDeSkills() {
     setTrabajando(id);
     setFallo(null);
     try {
+      await ensureMachineReady(props.maquinas);
       await setSkillSourceEnabled({ id, enabled });
       await recargar();
       window.dispatchEvent(new CustomEvent("harness:sources"));

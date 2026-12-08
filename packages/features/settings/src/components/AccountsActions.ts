@@ -6,12 +6,15 @@ import { listen } from "../../../../host/src/serviceEvents.ts";
 import { detalleDe } from "../../../../ui/src/Failure";
 import { loginCodeErrorText, shouldOpenManualCodeInput } from "../../../../ui/src/lib/account-auth.ts";
 import { type AgentOpt, type LoginEvent } from "../queries/accounts-store";
+import { isCalmMachineFailure } from "../model/settings-machine-state";
+import { ensureMachineReady, onMachineReady, useSettingsMachinePhase } from "../queries/machine-ready";
 import type { createCuentas } from "./AccountsState";
 import type { createConexionDeCuentas } from "./AccountsConnect";
 
 export function createAccionesDeCuentas(cuentas: ReturnType<typeof createCuentas>, conexion: ReturnType<typeof createConexionDeCuentas>) {
-  const { agente, setEstados, setSinComprobar, setPorQuitar, setLista, lista, enCurso, url, setUrl, setPorConfirmar, setPideCodigo, setEnCurso, aviso, setAviso, setSalida, setConexionFallida, setAgentes, setConectadaVez, setOfrecerTerminal, setCopiaFallida, copiarLaUrl, codigo, enviandoCodigo, setEnviandoCodigo, codigoEnviado, setCodigoEnviado, setErrorCodigo, machineOf, setCodigo, setFallo, setRepuestas, setReponiendo } = cuentas;
+  const { agente, maquinas, soloGratuitos, setEstados, setSinComprobar, setPorQuitar, setLista, setCargando, lista, enCurso, url, setUrl, setPorConfirmar, setPideCodigo, setEnCurso, aviso, setAviso, setSalida, setConexionFallida, setAgentes, setConectadaVez, setOfrecerTerminal, setCopiaFallida, copiarLaUrl, codigo, enviandoCodigo, setEnviandoCodigo, codigoEnviado, setCodigoEnviado, setErrorCodigo, machineOf, setCodigo, setFallo, setRepuestas, setReponiendo } = cuentas;
   const { comprobadas, refrescar, comprobar, cancelarEspera, descartarSiVacia, mirarEspera } = conexion;
+  const machinePhase = useSettingsMachinePhase(maquinas);
   // Cambiar de agente reinicia lo que era de la lista anterior. Con `on(...)`:
   // el cuerpo lee más señales de las que deben dispararlo.
   createEffect(
@@ -22,9 +25,24 @@ export function createAccionesDeCuentas(cuentas: ReturnType<typeof createCuentas
       setPorQuitar(null);
       // Las tarjetas del agente anterior no se quedan a la vista del nuevo.
       setLista(null);
+      if (soloGratuitos()) {
+        setCargando(false);
+        return;
+      }
       void refrescar();
     }),
   );
+
+  onMachineReady(maquinas, () => {
+    setFallo(null);
+    comprobadas.clear();
+    void listProviders<AgentOpt[]>().then(setAgentes).catch((e) => {
+      if (!isCalmMachineFailure(e, machinePhase())) {
+        setFallo({ what: t("settings.accounts.error.list"), detail: detalleDe(e) });
+      }
+    });
+    if (!soloGratuitos()) void refrescar();
+  });
 
   /**
    * Preguntarle al CLI se hace solo: un estado que la app puede averiguar
@@ -44,6 +62,7 @@ export function createAccionesDeCuentas(cuentas: ReturnType<typeof createCuentas
    */
   createEffect(
     on(lista, (l) => {
+      if (machinePhase().kind !== "ready") return;
       const pendientes = (l?.accounts ?? []).filter(
         // La que se está conectando, no: su CLI está vivo usando su carpeta
         // —y en Antigravity su llavero—, y preguntarle encima pelea con él
@@ -235,6 +254,7 @@ export function createAccionesDeCuentas(cuentas: ReturnType<typeof createCuentas
 
   async function usar(id: string) {
     try {
+      await ensureMachineReady(maquinas());
       setRepuestas(null);
       await setActiveAccount({ provider: agente(), id }, machineOf(id));
       await refrescar();
@@ -246,6 +266,7 @@ export function createAccionesDeCuentas(cuentas: ReturnType<typeof createCuentas
   async function reponer() {
     setReponiendo(true);
     try {
+      await ensureMachineReady(maquinas());
       const n = await resumeAwaitingQuota<number>({ provider: agente() });
       setRepuestas(n);
       await mirarEspera();
@@ -258,6 +279,7 @@ export function createAccionesDeCuentas(cuentas: ReturnType<typeof createCuentas
 
   async function renombrar(id: string, label: string) {
     try {
+      await ensureMachineReady(maquinas());
       await renameAccount({ provider: agente(), id, label }, machineOf(id));
       await refrescar();
     } catch (e) {
@@ -268,6 +290,7 @@ export function createAccionesDeCuentas(cuentas: ReturnType<typeof createCuentas
   async function quitar(id: string) {
     setPorQuitar(null);
     try {
+      await ensureMachineReady(maquinas());
       await removeAccount({ provider: agente(), id }, machineOf(id));
       setConexionFallida((f) => (f?.id === id ? null : f)); // Su panel ofrecería «Reintentar» sobre una cuenta que ya no existe.
       await refrescar();

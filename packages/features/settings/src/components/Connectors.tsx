@@ -38,6 +38,7 @@ import {
 import { CloudflareDialog } from "./CloudflareDialog";
 import { HttpApisCard, MessagingChannelCard } from "./MessagingConnectorCards";
 import { ProviderConnectorDialog } from "./ProviderConnectorDialog";
+import type { MaquinasDeAjustes } from "../model/machines-port";
 
 /** El estado de una tarjeta OAuth en el catálogo. */
 type CardState = "connected" | "needs_reconnect" | "not_connected" | "coming_soon" | null;
@@ -132,6 +133,7 @@ export default function Connectors(props: {
   resolvePlatformContext?: PlatformScopeResolver;
   onOpenChannels?: () => void;
   onOpenConnectors?: () => void;
+  maquinas?: MaquinasDeAjustes;
 }) {
   const store = connectionsStore();
   const scope = createMemo<ConnectionsScope>(
@@ -249,6 +251,7 @@ export default function Connectors(props: {
         status={cloudflare()}
         refresh={refresh}
         onOpenChange={(o) => setOpened(o ? "cloudflare" : null)}
+        maquinas={props.maquinas}
       />
 
       <For each={OAUTH_CONNECTORS.filter(isActiveConnectorId)}>

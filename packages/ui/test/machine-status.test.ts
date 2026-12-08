@@ -1,6 +1,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { classifyMachineFailure, extractMachineErrorCode, machineFailureView } from "../src/lib/machine-status.ts";
+import {
+  classifyMachineFailure,
+  extractMachineErrorCode,
+  isMachineTransportError,
+  machineFailureView,
+} from "../src/lib/machine-status.ts";
 
 const RAW_CODES = [
   "unknown_machine",
@@ -98,7 +103,47 @@ test("clasifica estados calmos como neutrales y fallos reales con su acción cor
   assert.equal(unreachable?.action, "reconnect");
 });
 
+test("nunca clasifica una máquina stopped o suspended como machine_lost/unreachable", () => {
+  for (const code of ["machine_lost", "machine_timeout", "app_unavailable", "machine_off"] as const) {
+    const stoppedWake = classifyMachineFailure({ code }, { machineName: "Nube", wakes: true, state: "stopped" });
+    assert.equal(stoppedWake?.kind, "stopped", `${code} en stopped debe ser stopped`);
+    assert.equal(stoppedWake?.tone, "neutral");
+    assert.equal(stoppedWake?.action, "wake");
+
+    const stoppedNoWake = classifyMachineFailure({ code }, { machineName: "Nube", wakes: false, state: "stopped" });
+    assert.equal(stoppedNoWake?.kind, "stopped");
+    assert.equal(stoppedNoWake?.tone, "neutral");
+    assert.equal(stoppedNoWake?.messageKey, "web.machines.off_action");
+    assert.equal(stoppedNoWake?.action, "reconnect");
+
+    const suspended = classifyMachineFailure({ code }, { machineName: "Nube", wakes: true, state: "suspended" });
+    assert.equal(suspended?.kind, "plan_blocked", `${code} en suspended debe ser plan_blocked`);
+    assert.equal(suspended?.tone, "warning");
+    assert.equal(suspended?.action, "billing");
+
+    const starting = classifyMachineFailure({ code }, { machineName: "Nube", wakes: true, state: "starting" });
+    assert.equal(starting?.kind, "waking", `${code} en starting debe ser waking`);
+    assert.equal(starting?.tone, "neutral");
+  }
+
+  // Fallos explícitos de arranque conservan su clasificación aunque la máquina siga reportando stopped.
+  const startTimeout = classifyMachineFailure({ code: "start_timeout" }, { machineName: "Nube", wakes: true, state: "stopped" });
+  assert.equal(startTimeout?.kind, "start_timeout");
+  assert.equal(startTimeout?.tone, "error");
+
+  const startFailed = classifyMachineFailure({ code: "machine_off", detail: "start_failed" }, { machineName: "Nube", wakes: true, state: "stopped" });
+  assert.equal(startFailed?.kind, "start_failed");
+  assert.equal(startFailed?.tone, "error");
+
+  // Extrae códigos anidados en objetos `detail`.
+  const nested = extractMachineErrorCode({ code: "command_failed", detail: { code: "machine_stopped" } });
+  assert.equal(nested?.code, "machine_stopped");
+});
+
 test("ignora errores que no son de máquina", () => {
   assert.equal(extractMachineErrorCode(new Error("El prompt no puede estar vacío")), null);
   assert.equal(machineFailureView(new Error("El prompt no puede estar vacío"), "es"), null);
+  assert.equal(isMachineTransportError(new Error("El prompt no puede estar vacío")), false);
+  assert.equal(isMachineTransportError({ code: "machine_lost" }), true);
+  assert.equal(isMachineTransportError({ detail: { code: "machine_stopped" } }), true);
 });

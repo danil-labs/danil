@@ -32,6 +32,7 @@ import {
   startCloudflareConnection,
 } from "../queries/cloudflare";
 import { CloudflareWorkspaceAccount } from "./CloudflareWorkspaceAccount";
+import type { MaquinasDeAjustes } from "../model/machines-port";
 
 const CLOUDFLARE_SIGNUP = "https://dash.cloudflare.com/sign-up";
 const CLOUDFLARE_TOKENS = "https://dash.cloudflare.com/profile/api-tokens";
@@ -202,6 +203,7 @@ export function CloudflareDialog(props: {
   onOpenChange: (open: boolean) => void;
   /** Vuelve a leer proveedores y credenciales. */
   refresh: () => Promise<CloudflareStatus>;
+  maquinas?: MaquinasDeAjustes;
 }) {
   const [waiting, setWaiting] = createSignal<{ url: string } | null>(null);
   const [timedOut, setTimedOut] = createSignal(false);
@@ -368,6 +370,7 @@ export function CloudflareDialog(props: {
                 <CloudflareWorkspaceAccount
                   connectedSince={props.status.kind === "connected" && props.status.via === "oauth" ? props.status.since : null}
                   syncVersion={engineSync()}
+                  maquinas={props.maquinas}
                 />
               </Show>
               <p class="m-0 pt-3 text-caption font-medium uppercase tracking-wide text-neutral-500">{t("settings.connectors.cloudflare.can_use")}</p>

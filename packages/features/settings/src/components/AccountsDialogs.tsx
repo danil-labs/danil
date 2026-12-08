@@ -193,7 +193,7 @@ export function createDialogosDeCuentas(cuentas: ReturnType<typeof createCuentas
               setClave("");
               // El alta creó la cuenta antes de tener la clave, igual que con
               // el login del CLI. Sin esto queda un objeto vacío en la lista.
-              if (id) void discardAccount({ provider: agente(), id }, machineOf(id)).then(refrescar);
+              if (id) void discardAccount({ provider: agente(), id }, machineOf(id)).then(refrescar).catch(() => {});
             }}
           >
             {t("settings.accounts.cancel")}

@@ -304,10 +304,22 @@ function createRouterCore(config: RouterConfig) {
   /** Sin elegir, lo nuevo nace en la máquina de la ventana; en un workspace que no está aquí, en su primera. */
   const defaultMachine = (workspace: string | null) => (elsewhere(workspace) ? (leadOf(workspace) ?? (scopedLocal ? null : self)) : self);
 
+  /** Error normalizado cuando una máquina no está activa (`suspended` / `starting` / `stopped`). */
+  const inactiveMachineError = (machine: string): FleetError => {
+    const state = fleet.state(machine);
+    if (state === "suspended") return new FleetError("machine_suspended", machine, "machine_suspended", false);
+    const canWake = fleet.info(machine)?.wakes ?? false;
+    const detail = state === "starting" || fleet.power(machine) === "starting" ? "machine_starting" : "machine_stopped";
+    return new FleetError("machine_off", machine, detail, canWake);
+  };
+
   /** Las máquinas que ya se encienden y por las que la ventana espera para volver a leer. */
   const rereadOnline = new Set<string>();
   const named = (error: FleetError): Failure => {
     const name = error.machine ? fleet.name(error.machine) : "";
+    const state = error.machine ? fleet.state(error.machine) : "unknown";
+    const power = error.machine ? fleet.power(error.machine) : "off";
+    const wakes = error.canWake !== false && !!error.machine && (fleet.info(error.machine)?.wakes ?? false);
     // El disco lleno de allá se dice igual aunque llegue envuelto (`operation_failed`, `command_failed`).
     if (isDiskFull(error)) return { what: { clave: STORAGE_NOTICE_KEYS.full }, detail: error.detail == null ? error.code : { code: error.code, detail: error.detail } };
     switch (error.code) {
@@ -324,14 +336,17 @@ function createRouterCore(config: RouterConfig) {
         return { what: view?.message ?? { clave: "shell.service.failed" }, detail: error.code };
       }
       case "machine_off":
+      case "machine_stopped":
+      case "machine_starting":
         // Una VM que no se pudo encender no es lo mismo que una máquina propia apagada.
         if (error.canWake && error.detail === "start_failed") return { what: t("web.machines.start_failed", { name }), detail: "start_failed" };
+        if (state === "suspended") return { what: t("web.machines.plan_blocked"), detail: "machine_suspended" };
         // Mientras despierta: estado neutro y humano, nunca «no contestó a tiempo».
-        if (error.detail === "machine_starting" || (error.machine && fleet.power(error.machine) === "starting")) {
+        if (error.code === "machine_starting" || error.detail === "machine_starting" || state === "starting" || power === "starting") {
           return { what: t("web.machines.starting", { name }), detail: "machine_starting" };
         }
         // Una VM que Danil enciende no es «Danil cerrado»: despierta con un mensaje o una acción.
-        if (error.canWake !== false && error.machine && fleet.machines().some((m) => m.id === error.machine && m.wakes)) return { what: t("web.machines.off_wakes", { name }), detail: "machine_off" };
+        if (wakes) return { what: t("web.machines.off_wakes", { name }), detail: "machine_off" };
         return { what: t("web.machines.off_action", { name }), detail: "machine_off" };
       case "no_capacity":
       case "insufficient_capacity":
@@ -345,18 +360,23 @@ function createRouterCore(config: RouterConfig) {
       case "payload_too_large":
       case "runs_on_denied":
       case "version_mismatch": {
-        const view = classifyMachineFailure(error, { machineName: name, wakes: error.canWake });
+        const view = classifyMachineFailure(error, { machineName: name, wakes: error.canWake, state });
         if (view) return { what: t(view.messageKey, view.params ?? { name }), detail: error.code };
         return { what: t("web.machines.lost", { name }), detail: error.code };
       }
       case "machine_timeout":
-        return { what: t("web.machines.timeout", { name }), detail: "machine_timeout" };
       case "machine_lost":
-        return { what: t("web.machines.lost", { name }), detail: "machine_lost" };
       case "app_unavailable":
-        return name
-          ? { what: t("web.machines.lost", { name }), detail: "app_unavailable" }
-          : { what: { clave: "shell.service.unreachable" }, detail: "app_unavailable" };
+        if (state === "suspended") return { what: t("web.machines.plan_blocked"), detail: "machine_suspended" };
+        if (state === "starting" || power === "starting") return { what: t("web.machines.starting", { name }), detail: "machine_starting" };
+        if (state === "stopped") return { what: t(wakes ? "web.machines.off_wakes" : "web.machines.off_action", { name }), detail: "machine_off" };
+        if (error.code === "machine_timeout") return { what: t("web.machines.timeout", { name }), detail: "machine_timeout" };
+        if (error.code === "app_unavailable") {
+          return name
+            ? { what: t("web.machines.lost", { name }), detail: "app_unavailable" }
+            : { what: { clave: "shell.service.unreachable" }, detail: "app_unavailable" };
+        }
+        return { what: t("web.machines.lost", { name }), detail: "machine_lost" };
       case "license_required":
         return { what: t("web.machines.license_required"), detail: "license_required" };
       case "workspace_mismatch":
@@ -518,11 +538,26 @@ function createRouterCore(config: RouterConfig) {
   /** Nadie trajo nada: se dice por qué, y la ventana se queda con lo que tenía. */
   function noAnswer(slices: Slice[], workspace: string | null): Failure {
     const failed = slices.find((s) => s.error) ?? slices[0];
-    const code = failed?.status === "outdated" ? "version_mismatch" : failed?.error === "machine_off" || failed?.error === "machine_stopped" || !failed ? "machine_off" : (failed.error ?? "machine_timeout");
     const machine = failed?.machine ?? leadOf(workspace);
+    const state = machine ? fleet.state(machine) : "unknown";
+    const power = machine ? fleet.power(machine) : "off";
+    const canWake = machine ? (fleet.info(machine)?.wakes ?? false) : false;
+    const rawError = failed?.error;
+    const disconnectError = rawError === "machine_lost" || rawError === "machine_timeout" || rawError === "app_unavailable";
+    const code =
+      failed?.status === "outdated" ? "version_mismatch"
+      : state === "suspended" || rawError === "machine_suspended" || rawError === "plan_blocked" ? "machine_suspended"
+      : rawError === "machine_off" || rawError === "machine_stopped" || rawError === "machine_starting" || !failed ? "machine_off"
+      : disconnectError && (state === "stopped" || state === "starting") ? "machine_off"
+      : (rawError ?? "machine_timeout");
+    const detail =
+      code === "machine_suspended" ? "machine_suspended"
+      : state === "starting" || power === "starting" || rawError === "machine_starting" ? "machine_starting"
+      : state === "stopped" || rawError === "machine_stopped" ? "machine_stopped"
+      : null;
     // Leer nunca enciende una máquina: la enciende un mensaje o una acción (`fleet.send`).
     // Si ya se está encendiendo (la encendió otro), la ventana vuelve a leer cuando esté en línea.
-    if (code === "machine_off" && machine && fleet.power(machine) === "starting" && !rereadOnline.has(machine)) {
+    if (code === "machine_off" && machine && power === "starting" && !rereadOnline.has(machine)) {
       rereadOnline.add(machine);
       void fleet
         .untilOnline(machine)
@@ -531,7 +566,7 @@ function createRouterCore(config: RouterConfig) {
         .finally(() => rereadOnline.delete(machine));
     }
     // Una lectura no sabe si el relay la encendería: lo dice la lista de la cuenta (`wakes`).
-    return named(new FleetError(code, machine, null, code === "machine_off"));
+    return named(new FleetError(code, machine, detail, code === "machine_off" ? canWake : false));
   }
 
   /**
@@ -672,11 +707,11 @@ function createRouterCore(config: RouterConfig) {
     // la flota o la del relay) con su hora, sin encenderla: es una lectura.
     if (command === "list_workspaces" && fleet.power(machine) !== "on") {
       const slice = await fleet.read({ machine, workspace: null, command, args });
-      if (!slice.has || !slice.value || typeof slice.value !== "object") throw new FleetError("machine_off", machine);
+      if (!slice.has || !slice.value || typeof slice.value !== "object") throw inactiveMachineError(machine);
       return { ...(fleet.encode(machine, slice.value, command) as object), cached_at: slice.at };
     }
     if (STORAGE.has(command) || command === "list_workspaces" || command === "workspaces_startup" || command === "set_provider_consent") {
-      if (fleet.power(machine) !== "on") throw new FleetError("machine_off", machine);
+      if (fleet.power(machine) !== "on") throw inactiveMachineError(machine);
       if (STORAGE.has(command) && !workspace) throw missing(machine);
       return fleet.call({ machine, workspace: command === "list_workspaces" ? null : workspace, command, args });
     }

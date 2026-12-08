@@ -9,11 +9,14 @@ import { detalleDe } from "../../../../ui/src/Failure";
 import { accountKeyUrl, addBlockedByExternal } from "../../../../ui/src/lib/account-auth.ts";
 import { type Account, type AccountList, type AccountStatus, type AgentOpt, type EnEspera } from "../queries/accounts-store";
 import type { BloqueoAlta } from "../model/ai-providers-groups";
+import { isCalmMachineFailure } from "../model/settings-machine-state";
+import { ensureMachineReady, useSettingsMachinePhase } from "../queries/machine-ready";
 import { ESPERA_ANTES_DE_LA_TERMINAL_MS, normalizarListaDeCuentas, segundaCuentaBloqueada } from "./AccountsModel";
 import type { createCuentas } from "./AccountsState";
 
 export function createConexionDeCuentas(cuentas: ReturnType<typeof createCuentas>) {
-  const { agentes, agente, machineOf, setAgentes, setFallo, setInstalando, lista, cargando, setCargando, setLista, enCurso, setComprobando, setEstados, setSinComprobar, fallo, setEnCurso, setUrl, olvidarEnlaceCopiado, setCopiaFallida, setPorConfirmar, setPideCodigo, setCodigo, setEnviandoCodigo, setCodigoEnviado, setErrorCodigo, setAviso, setSalida, setConexionFallida, setOfrecerTerminal, setEsperando } = cuentas;
+  const { agentes, agente, machineOf, maquinas, setAgentes, setFallo, setInstalando, lista, cargando, setCargando, setLista, enCurso, setComprobando, setEstados, setSinComprobar, fallo, setEnCurso, setUrl, olvidarEnlaceCopiado, setCopiaFallida, setPorConfirmar, setPideCodigo, setCodigo, setEnviandoCodigo, setCodigoEnviado, setErrorCodigo, setAviso, setSalida, setConexionFallida, setOfrecerTerminal, setEsperando } = cuentas;
+  const machinePhase = useSettingsMachinePhase(maquinas);
   /**
    * `espera` y `recienCreada` son variables: nadie pinta sus valores, y una
    * señal añadiría dependencias reactivas sin consumidores. `espera` conserva
@@ -48,6 +51,7 @@ export function createConexionDeCuentas(cuentas: ReturnType<typeof createCuentas
   async function comprobarCli() {
     setRevisandoCli(true);
     try {
+      await ensureMachineReady(maquinas());
       await checkEnvironment({ force: true });
       setAgentes(await listProviders<AgentOpt[]>());
       setFallo(null);
@@ -100,16 +104,11 @@ export function createConexionDeCuentas(cuentas: ReturnType<typeof createCuentas
     if (!id || !clave().trim()) return;
     setGuardandoClave(true);
     try {
+      await ensureMachineReady(maquinas());
       await setApiKey({ provider: agente(), id, key: clave() }, machineOf(id));
       setPidiendoClave(null);
-      // No se conserva ni un instante más de lo necesario: ya está en el
-      // llavero, y dejarla en una señal la mantendría en memoria sin uso.
       setClave("");
       await refrescar();
-      // Y se vuelve a sondear: `refrescar` trae la lista, pero el estado de
-      // cada fila lo pone `account_status`, y el efecto que lo pide salta las
-      // ya comprobadas. Sin esto, la cuenta que acaba de recibir su clave
-      // dice «sin conectar» hasta cerrar y reabrir Configuración.
       comprobadas.delete(id);
       await comprobar(id);
     } catch (e) {
@@ -120,19 +119,12 @@ export function createConexionDeCuentas(cuentas: ReturnType<typeof createCuentas
   }
 
   onMount(() => {
-    listProviders<AgentOpt[]>().then(setAgentes)
-      .catch((e) => setFallo({ what: t("settings.accounts.error.check_provider"), detail: detalleDe(e) }));
+    listProviders<AgentOpt[]>().then(setAgentes).catch((e) => {
+      if (isCalmMachineFailure(e, machinePhase())) return;
+      setFallo({ what: t("settings.accounts.error.check_provider"), detail: detalleDe(e) });
+    });
   });
 
-  /**
-   * Instala el CLI de este agente y deja la pantalla al día.
-   *
-   * Vale para los dos sitios donde hace falta: el que se conecta lo llama
-   * desde `conectar` antes del login, y el que no tiene cuenta lo llama desde
-   * su botón. Es el mismo `install_provider`, y las dos filas de OpenCode
-   * comparten paquete y carpeta (`agents::Install::carpeta`): instalar desde
-   * cualquiera deja a las dos utilizables.
-   */
   async function instalarCli() {
     if (!proveedor()) { await comprobarCli(); return; }
     setInstalando(agente());
@@ -144,6 +136,7 @@ export function createConexionDeCuentas(cuentas: ReturnType<typeof createCuentas
         setFallo(null);
         return;
       }
+      await ensureMachineReady(maquinas());
       await installProvider({ provider: agente() });
       setAgentes(await listProviders<AgentOpt[]>());
       setFallo(null);
@@ -158,9 +151,6 @@ export function createConexionDeCuentas(cuentas: ReturnType<typeof createCuentas
 
   async function refrescar() {
     const id = ++lecturaId;
-    // El esqueleto es de la primera lectura. Después, la lista que ya se ve se
-    // queda mientras llega la nueva: autenticar o quitar una cuenta no vuelve
-    // a vaciar la sección, y cada tarjeta dice su propia carga.
     if (lista() === null) setCargando(true);
     try {
       const res = await listAccounts<AccountList>({ provider: agente() });
@@ -168,13 +158,14 @@ export function createConexionDeCuentas(cuentas: ReturnType<typeof createCuentas
       setLista(normalizarListaDeCuentas(res, agente()));
       setFallo(null);
       setCargando(false);
-      // `tasks_awaiting_quota` es secundario: las cuentas ya llegaron y el
-      // esqueleto no debe quedarse esperando este aviso (puede tardar hasta 60 s por relay).
-      void mirarEspera(id);
+      if (machinePhase().kind === "ready") void mirarEspera(id);
     } catch (e) {
       if (id !== lecturaId) return;
-      // Cargando, vacío y error son tres pantallas distintas: dejar la lista
-      // vacía haría que "todavía no agregaste cuentas" apareciera mintiendo.
+      if (isCalmMachineFailure(e, machinePhase())) {
+        setFallo(null);
+        setCargando(false);
+        return;
+      }
       setLista(null);
       setFallo({ what: t("settings.accounts.error.list"), detail: detalleDe(e) });
       setCargando(false);
@@ -215,10 +206,12 @@ export function createConexionDeCuentas(cuentas: ReturnType<typeof createCuentas
       return st;
     } catch (e) {
       setSinComprobar((c) => ({ ...c, [id]: true }));
-      setFallo({
-        what: t("settings.accounts.error.status", { agent: etiqueta() }),
-        detail: detalleDe(e),
-      });
+      if (!isCalmMachineFailure(e, machinePhase())) {
+        setFallo({
+          what: t("settings.accounts.error.status", { agent: etiqueta() }),
+          detail: detalleDe(e),
+        });
+      }
       return null;
     } finally {
       setComprobando((c) => ({ ...c, [id]: false }));
@@ -259,7 +252,8 @@ export function createConexionDeCuentas(cuentas: ReturnType<typeof createCuentas
     if (bloqueoAlta(options?.headers?.["x-terminus-machine"])) return;
     setAgregando(true);
     try {
-      // Apagada, esto la enciende (intent del relay) antes de conectar.
+      // Si la VM está apagada, la enciende primero con el flujo E4 sin fallar.
+      await ensureMachineReady(maquinas());
       const a = await addAccount<Account>({
         provider: agente(),
         label: "",
@@ -295,6 +289,19 @@ export function createConexionDeCuentas(cuentas: ReturnType<typeof createCuentas
   }
 
   async function conectar(id: string, modo: "tuberia" | "terminal" = "tuberia") {
+    // Cuando la máquina ya está lista (ej. justo tras `agregar()`), NO ceder un microtask
+    // aquí: `setEnCurso(id)` debe correr síncronamente antes de `refrescar()` para bloquear el sondeo paralelo.
+    if (machinePhase().kind !== "ready") {
+      try {
+        await ensureMachineReady(maquinas());
+      } catch (e) {
+        setFallo({
+          what: t("settings.accounts.error.start", { agent: etiqueta() }),
+          detail: detalleDe(e),
+        });
+        return;
+      }
+    }
     if (faltaExterno()) { await instalarCli(); return; }
     // El que se conecta con una clave no lanza nada: su CLI la pide en una
     // interfaz de texto que necesita un terminal, y conducirla sería enseñar
