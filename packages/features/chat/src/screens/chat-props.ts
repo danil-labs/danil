@@ -137,6 +137,10 @@ export type ChatProps = {
    */
   superficies: Superficie[] | null;
   superficie: string;
+  /** `false` cuando el motor aún no pudo confirmar `list_surfaces` (ej. VM apagada): nunca muestra «Conectar una cuenta». */
+  surfacesConfirmed?: boolean;
+  /** `true` cuando la VM está apagada pero despierta al enviar, aunque aún no haya caché de superficies. */
+  canSendWithoutSurfaces?: boolean;
   /**
    * Llevar a conectar algo. Es la salida del estado vacío, lo primero que
    * ve alguien en su primer arranque: sin nada autenticado no hay ni una

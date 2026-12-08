@@ -13,6 +13,8 @@ type Rpc = <T>(command: string, args?: Record<string, unknown>, options?: { head
 /** Loads the installed providers list via the shared engine query cache, falling back to workspace routing. */
 export function createProvidersLoader(deps: {
   rpc: Rpc;
+  withLastAnswer?: <T>(machine: string | null, key: string, read: () => Promise<T>, scope?: string | null) => Promise<T>;
+  peekLastAnswer?: <T>(machine: string | null, key: string, scope?: string | null) => T | undefined;
   isDisposed: () => boolean;
   revision: () => number;
   syncScope: () => boolean;
@@ -40,16 +42,21 @@ export function createProvidersLoader(deps: {
     const workspace = deps.workspace();
     const routed = deps.options();
     const machine = routed.headers["x-terminus-machine"] ?? null;
+    const cached = deps.peekLastAnswer?.<Agent[]>(machine, "list_providers", workspace);
+    if (Array.isArray(cached) && cached.length > 0) deps.setAgents(cached);
     const entry = { revision, promise: Promise.resolve() };
     const promise = (async () => {
       try {
         try {
-          const rows = await fetchEngineQuery(queries, {
+          const load = () => fetchEngineQuery(queries, {
             queryKey: engineQueryKeys.providers(machine, workspace),
             queryFn: () => deps.rpc<Agent[]>("list_providers", {}, routed),
             staleTime: ENGINE_STALE_MS.providers,
             fresh,
           });
+          const rows = deps.withLastAnswer
+            ? await deps.withLastAnswer(machine, "list_providers", load, workspace)
+            : await load();
           if (!deps.isDisposed() && revision === deps.revision()) deps.setAgents(rows);
           return;
         } catch {

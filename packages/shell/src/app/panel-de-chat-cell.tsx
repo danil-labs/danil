@@ -279,6 +279,8 @@ export function createPanelDeChatCell(deps: PanelDeChatCellDeps) {
         modelOptions={composer.options()}
         superficies={composer.menu()}
         superficie={superficie()}
+        surfacesConfirmed={composer.surfacesConfirmed()}
+        canSendWithoutSurfaces={composer.canSendWithoutSurfaces()}
         onConectar={() => setSettings("proveedores-ia")}
         onReintentar={() => void reintentar()}
         reintento={reintento()?.session === pp.sesion ? reintento() : null}
