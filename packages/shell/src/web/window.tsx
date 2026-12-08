@@ -56,11 +56,8 @@ export function mountWindow(base: Base, mounted: Mounted) {
   const unavailable = () => ({ what: t("web.machines.unavailable"), detail: "machines_unavailable" });
   const notifyMachines = () => window.dispatchEvent(new CustomEvent("harness:machines"));
   let app: typeof import("../app/main") | undefined; // Su store de máquinas viaja con ella: antes no hay a quién avisar.
-  // P1-3: una ráfaga de cambios de encendido es un aviso y una relectura de «Ejecutar en», no una por cambio.
-  const machinesChanged = throttleNotice(() => {
-    notifyMachines();
-    if (!stopped && app) { app.machineNamesChanged(); void app.refetchMachines(); }
-  });
+  // P1-3: una ráfaga de cambios de encendido es un aviso `harness:machines` cada 10 s (evita relecturas al borde).
+  const machinesChanged = throttleNotice(notifyMachines);
   // P0-1: un 401 de ticket o del relay relee el inventario una vez cada 30 s por contexto; tras 3 seguidos, la sesión se bloquea.
   const unauthorized = createUnauthorizedGuard();
   const ticketUnauthorized = (context: string | undefined) => { const { refresh: now, blocked } = unauthorized.hit(context); if (now) void refresh(); return blocked; };
@@ -132,6 +129,7 @@ export function mountWindow(base: Base, mounted: Mounted) {
         }
       }
       bump(n => n + 1);
+      if (!stopped && app) { app.machineNamesChanged(); void app.refetchMachines(); }
       machinesChanged.schedule();
     },
     onEvents: (_id, events, gap, metadata, context) => {
@@ -336,6 +334,7 @@ export function mountWindow(base: Base, mounted: Mounted) {
     webAccounts: mounted.webAccounts,
     webRailCatalog: base.rail, webPromo: base.promo, groupAccount: base.groupAccount, webReauth: base.reauth,
     retryMachines: () => { fleet.retry(); void refresh(true); },
+    wakeMachines: () => autoWaker.wakeNow(confirmedActiveContext() ?? scope.current()?.context, active.activeWorkspace()),
   });
   const github = base.origin && base.transport
     ? webEdgeGithubAccount(base.origin, base.transport, () => window.location.href)

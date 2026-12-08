@@ -9,10 +9,14 @@ import { prosa } from "../../../../ui/src/lib/prose";
 import { releaseNotes } from "../model/releaseNotes";
 import type { MachineResources } from "../../../../engine-client/src/index.ts";
 import { capabilities, isNoMachines, machineAvailability } from "../../../../host/src/platform";
+import { Badge } from "../../../../ui/src/Badge";
 import { Button } from "../../../../ui/src/Button";
 import { asFailure, type Failure, FailureNote } from "../../../../ui/src/Failure";
 import { SettingsBlock, SettingsPanel, SettingsRow, SettingsSection } from "../../../../ui/src/SettingsLayout";
 import type { MaquinasDeAjustes } from "../model/machines-port";
+import { isCalmMachinePhase } from "../model/settings-machine-state";
+import { onMachineReady, useSettingsMachinePhase } from "../queries/machine-ready";
+import { MachineOfflineBanner } from "./MachineOfflineBanner";
 import {
   formatEngineVersion,
   normalizeVersion,
@@ -257,6 +261,7 @@ export default function Maintenance(props: { maquinas: MaquinasDeAjustes }) {
   const [engineBuildFallback, setEngineBuildFallback] = createSignal<string | null>(null);
   const [engineLoaded, setEngineLoaded] = createSignal(false);
 
+  const machinePhase = useSettingsMachinePhase(() => props.maquinas);
   const targetMachine = () => pickTargetMachine(props.maquinas.machines());
   const engineInfo = () => parseEngineVersion(
     engineResources(),
@@ -314,6 +319,19 @@ export default function Maintenance(props: { maquinas: MaquinasDeAjustes }) {
     }
   }, { defer: true }));
 
+  onMachineReady(() => props.maquinas, () => {
+    setEngineLoaded(false);
+    void loadEngine();
+  });
+
+  const offlineBadge = () => {
+    const k = machinePhase().kind;
+    if (k === "starting") return t("settings.machine.starting_badge");
+    if (k === "suspended") return t("settings.machine.suspended_badge");
+    if (k === "stopped") return t("settings.machine.stopped_badge");
+    return t("settings.machine.unreachable_badge");
+  };
+
   return (
     <SettingsPanel data-settings-maintenance="">
       <Show when={capabilities().updater}>
@@ -325,6 +343,7 @@ export default function Maintenance(props: { maquinas: MaquinasDeAjustes }) {
       </Show>
 
       <SettingsSection title={t("settings.maintenance.versions")} data-maintenance-versions="">
+        <MachineOfflineBanner maquinas={props.maquinas} hasCachedData={Boolean(engineInfo())} onAwake={() => void loadEngine()} />
         <SettingsRow label={t("settings.maintenance.app_version")} data-maintenance-app-version="">
           <Switch fallback={<span class="font-mono text-ui tabular-nums text-neutral-500">—</span>}>
             <Match when={appVersion()}>
@@ -348,13 +367,25 @@ export default function Maintenance(props: { maquinas: MaquinasDeAjustes }) {
           <Switch fallback={<span class="font-mono text-ui tabular-nums text-neutral-500">—</span>}>
             <Match when={engineInfo()}>
               {(info) => (
-                <span class="font-mono text-ui tabular-nums text-neutral-950">
-                  {formatEngineVersion(info())}
+                <span class="flex flex-wrap items-center gap-2">
+                  <span class="font-mono text-ui tabular-nums text-neutral-950">
+                    {formatEngineVersion(info())}
+                  </span>
+                  <Show when={isCalmMachinePhase(machinePhase())}>
+                    <Badge tone={machinePhase().kind === "suspended" ? "warning" : "neutral"}>
+                      {offlineBadge()}
+                    </Badge>
+                  </Show>
                 </span>
               )}
             </Match>
             <Match when={isNoMachines()}>
               <span class="text-ui text-neutral-500">{t("settings.maintenance.no_machine")}</span>
+            </Match>
+            <Match when={isCalmMachinePhase(machinePhase())}>
+              <Badge tone={machinePhase().kind === "suspended" ? "warning" : "neutral"}>
+                {offlineBadge()}
+              </Badge>
             </Match>
             <Match when={engineLoaded()}>
               <span class="text-ui text-neutral-500">{t("settings.maintenance.unavailable")}</span>

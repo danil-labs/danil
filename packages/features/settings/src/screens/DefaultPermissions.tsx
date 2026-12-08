@@ -6,6 +6,7 @@ import { FailureNote, asFailure, type Failure } from "../../../../ui/src/Failure
 import { t } from "../../../../ui/src/lib/i18n";
 import type { Startup, Workspace } from "../queries/workspaces-store";
 import { SettingsRow } from "../../../../ui/src/SettingsLayout";
+import { isCalmMachineFailure } from "../model/settings-machine-state";
 
 /** Avisa a la ventana, que arranca con esto la caja en blanco de este workspace. */
 export const DEFAULT_PERMISSION_MODE_EVENT = "harness:default-permission-mode";
@@ -36,8 +37,20 @@ export function DefaultPermissions() {
         if (!active) return;
         setWorkspace(active.id);
         setValue(active.default_permission_mode ?? DEFAULT_PERMISSION_MODE);
+        setFailure(null);
       })
-      .catch((e) => { if (!isNoMachines()) setFailure(asFailure(e)); });
+      .catch((e) => {
+        if (isNoMachines()) return;
+        const avail = machineAvailability();
+        const phase = avail.kind === "offline"
+          ? { kind: "stopped" as const, wakes: avail.wakeable }
+          : { kind: "ready" as const };
+        if (isCalmMachineFailure(e, phase)) {
+          setFailure(null);
+          return;
+        }
+        setFailure(asFailure(e));
+      });
   };
 
   onMount(load);
@@ -52,7 +65,7 @@ export function DefaultPermissions() {
       setFailure(null);
       return;
     }
-    if (prev === "no_machines" && (kind === "ready" || kind === "offline")) load();
+    if ((prev === "no_machines" && (kind === "ready" || kind === "offline")) || (prev === "offline" && kind === "ready")) load();
   }, { defer: true }));
 
   async function choose(mode: string, control: HTMLSelectElement) {

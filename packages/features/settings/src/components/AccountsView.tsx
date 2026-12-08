@@ -15,6 +15,8 @@ import { createPartesDeCuentas } from "./AccountsParts";
 import { createListaDeCuentas } from "./AccountsList";
 import { createDialogosDeCuentas } from "./AccountsDialogs";
 import { LocalKeysBanner } from "./AccountsModel";
+import { isCalmMachinePhase } from "../model/settings-machine-state";
+import { useSettingsMachinePhase } from "../queries/machine-ready";
 
 /**
  * Vive dentro de la configuración: pregunta por los agentes y se queda con
@@ -45,8 +47,9 @@ export default function Accounts(props: {
 }) {
   const cuentas = createCuentas(props);
   const { agentes, agente, instalando, fallo, lista, cargando, esperando, reponiendo, repuestas, enCurso, conexionFallida, setConexionFallida } = cuentas;
+  const machinePhase = useSettingsMachinePhase(() => props.maquinas);
   const conexion = createConexionDeCuentas(cuentas);
-  const { inferencia, revisandoCli, instalarCli, acto, etiqueta, proveedor, externalInstallUrl, comprobarCli, sinCuenta, refrescar, claveDe, segunda, conectar, terminalLocal } = conexion;
+  const { inferencia, revisandoCli, instalarCli, acto, etiqueta, proveedor, externalInstallUrl, comprobarCli, sinCuenta, refrescar, claveDe, segunda, conectar, terminalLocal, agregando } = conexion;
   const acciones = createAccionesDeCuentas(cuentas, conexion);
   const { reponer } = acciones;
   const partes = createPartesDeCuentas(props, cuentas, conexion);
@@ -82,7 +85,7 @@ export default function Accounts(props: {
             Las dos comparten paquete y carpeta (`agents::Install::carpeta`):
             instalar desde cualquiera las quita de las dos, con el evento
             `providers` haciéndolas releer `list_providers`. */}
-        <Show when={!agentes().find((a) => a.id === agente())?.available}>
+        <Show when={!isCalmMachinePhase(machinePhase()) && !agentes().find((a) => a.id === agente())?.available}>
           {/* Sin la fila de abajo (motor que no declara el agente) esta lleva el nombre: la fila nunca queda anónima. */}
           <SettingsRow label={inferencia() === "sin_pedir_nada" ? "" : props.nombre ?? ""}>
             <Button size="sm" disabled={Boolean(instalando()) || revisandoCli()} onClick={() => void instalarCli()}>
@@ -91,15 +94,16 @@ export default function Accounts(props: {
           </SettingsRow>
         </Show>
 
-        <Show when={inferencia() === "sin_pedir_nada"}>
+        <Show when={inferencia() === "sin_pedir_nada" || (isCalmMachinePhase(machinePhase()) && !proveedor())}>
           <ModelosGratuitos
             nombre={props.nombre ?? etiqueta()}
             marca={props.titulo === undefined ? props.marca : undefined}
             agente={agente()}
             proveedor={etiqueta()}
-            falta={!agentes().find((a) => a.id === agente())?.available}
+            falta={Boolean(proveedor()) && !agentes().find((a) => a.id === agente())?.available}
             preparar={proveedor()?.available ? undefined : instalarCli}
             preparando={Boolean(instalando())}
+            maquinas={props.maquinas}
           />
         </Show>
         <Show when={fallo()}>
@@ -121,7 +125,7 @@ export default function Accounts(props: {
           conectar: conectar ya instalaba el CLI si faltaba, pero un agente
           `sin_cuenta` no tiene ese botón, y su pantalla dejaba a la persona
           sin ninguna salida. */}
-      <Show when={!agentes().find((a) => a.id === agente())?.available}>
+      <Show when={!isCalmMachinePhase(machinePhase()) && !agentes().find((a) => a.id === agente())?.available}>
         <SettingsBlock class="justify-items-start">
           <Button
             size="sm"
@@ -136,6 +140,12 @@ export default function Accounts(props: {
               {t("settings.accounts.check_installed")}
             </Button>
           </Show>
+        </SettingsBlock>
+      </Show>
+
+      <Show when={agregando() && lista() === null}>
+        <SettingsBlock>
+          <p role="status" class="m-0 text-xs text-neutral-500">{t("settings.accounts.preparing")}</p>
         </SettingsBlock>
       </Show>
 

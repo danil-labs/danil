@@ -6,6 +6,8 @@ import { listGitHosts } from "../../../../session/src/gitHosts.ts";
 import { type Provider, type ProyectoRemoto, rankOf } from "./ProvidersModel";
 import type { ProvidersProps } from "./ProvidersView";
 import type { createProveedores } from "./ProvidersState";
+import { isCalmMachineFailure, isCalmMachinePhase } from "../model/settings-machine-state";
+import { onMachineReady, useSettingsMachinePhase } from "../queries/machine-ready";
 
 const GITHUB_ACCOUNT_ONLY: Provider = {
   id: "github",
@@ -23,6 +25,7 @@ const GITHUB_ACCOUNT_ONLY: Provider = {
 
 export function createAccionesDeProveedores(props: ProvidersProps, proveedores: ReturnType<typeof createProveedores>) {
   const { setCargando, setLista, scope, setFallo, lista, montajes, actualizarAcceso, ocupado, setRepos, verAreas, comprobado, setComprobado, comprobar, abierta, setAbierta, repos, setOcupado, setFallas, setTrayendo, setTraidos } = proveedores;
+  const machinePhase = useSettingsMachinePhase(() => props.maquinas);
   async function cargar() {
     if (isNoMachines()) {
       setLista([GITHUB_ACCOUNT_ONLY]);
@@ -30,13 +33,20 @@ export function createAccionesDeProveedores(props: ProvidersProps, proveedores: 
       setCargando(false);
       return;
     }
-    setCargando(true);
+    // Con la máquina apagada o encendiéndose, GitHub Account corre por el borde: se pinta al instante sin esperar al motor.
+    if (isCalmMachinePhase(machinePhase()) && lista() === null) {
+      setLista([GITHUB_ACCOUNT_ONLY]);
+      setCargando(false);
+    } else if (lista() === null) {
+      setCargando(true);
+    }
     try {
       setLista(await listGitHosts<Provider>(await scope));
       setFallo(null);
     } catch (e) {
-      if (isNoMachines()) {
-        setLista([GITHUB_ACCOUNT_ONLY]);
+      if (isNoMachines() || isCalmMachineFailure(e, machinePhase())) {
+        // GitHub Account corre por el borde: nunca se oculta si la VM está apagada.
+        if (lista() === null) setLista([GITHUB_ACCOUNT_ONLY]);
         setFallo(null);
         return;
       }
@@ -67,6 +77,8 @@ export function createAccionesDeProveedores(props: ProvidersProps, proveedores: 
     if (prev === "no_machines" && (kind === "ready" || kind === "offline")) void cargar();
   }, { defer: true }));
 
+  onMachineReady(() => props.maquinas, () => void cargar());
+
   onMount(() => {
     const refresh = () => {
       for (const p of lista() ?? []) {
@@ -90,7 +102,7 @@ export function createAccionesDeProveedores(props: ProvidersProps, proveedores: 
   // se relanzaría a sí mismo — `setComprobado` es lo primero que hace.
   createEffect(
     on(lista, (l) => {
-      if (!l) return;
+      if (!l || machinePhase().kind !== "ready") return;
       for (const p of l) {
         if (p.id === "github") continue;
         if (p.connected && !comprobado()[p.id] && !ocupado()[p.id]) {
@@ -159,5 +171,5 @@ export function createAccionesDeProveedores(props: ProvidersProps, proveedores: 
     }
     return [...unicos.values()].sort((a, b) => rankOf(a.id) - rankOf(b.id));
   };
-  return { visibles, verProyectos, traer };
+  return { visibles, verProyectos, traer, cargar };
 }

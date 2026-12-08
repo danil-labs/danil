@@ -15,6 +15,10 @@ import { prosaDe } from "../../../../ui/src/Failure";
 import type { ModelChoices } from "../../../../ui/src/lib/model-choices";
 import { createFreeRouterConsent } from "./free-router-consent";
 import type { PiezasDeAjustes } from "../model/features-port";
+import type { MaquinasDeAjustes } from "../model/machines-port";
+import { isCalmMachineFailure, isCalmMachinePhase } from "../model/settings-machine-state";
+import { ensureMachineReady, onMachineReady, useSettingsMachinePhase } from "../queries/machine-ready";
+import { MachineOfflineBanner } from "./MachineOfflineBanner";
 import { MachineRequiredNotice, MachineRequiredState } from "./MachineRequiredNotice";
 import AgentPackages from "./AgentPackages";
 import { createAgentPackages } from "../queries/agent-packages-store";
@@ -70,8 +74,10 @@ export default function Agents(props: {
   workspace?: string | null;
   context?: string | null;
   sesiones?: SesionesDeAjustes;
+  maquinas?: MaquinasDeAjustes;
 }) {
   const { AgentAvatar, NewAgent, displayName, notifyProfiles } = props.piezas;
+  const machinePhase = useSettingsMachinePhase(() => props.maquinas);
   /** Lo que lista la máquina en todos sus niveles y carpetas (`filasDelCatalogo`), sin resolver. */
   const [agents, setAgents] = createStore<Fila[]>([]);
   const [ready, setReady] = createSignal(false);
@@ -161,7 +167,14 @@ export default function Agents(props: {
       // Los de un paquete son agentes del workspace como los demás (Alejandro, 2026-11-30): llevan su marca.
       setAgents(reconcile(rows, { key: "id" }));
       setError(null);
-    } catch (e) { if (current === generation && !isNoMachines()) setError(prosaDe(e)); }
+    } catch (e) {
+      if (current !== generation || isNoMachines()) return;
+      if (isCalmMachineFailure(e, machinePhase())) {
+        setError(null);
+        return;
+      }
+      setError(prosaDe(e));
+    }
     finally { if (current === generation) setReady(true); }
   }
   onMount(() => {
@@ -187,11 +200,16 @@ export default function Agents(props: {
     }
     if (prev === "no_machines" && (kind === "ready" || kind === "offline")) void refresh();
   }, { defer: true }));
+  onMachineReady(() => props.maquinas, () => {
+    setError(null);
+    void refresh();
+  });
   async function remove() {
     const row = deleting();
     if (!row || row.agent.package || busy()) return;
     setBusy(true);
     try {
+      await ensureMachineReady(props.maquinas);
       await deleteAgent({ project: "", name: row.agent.name });
       setDeleting(null);
       notifyProfiles();
@@ -204,12 +222,13 @@ export default function Agents(props: {
     <AgentPackages state={packages} piezas={props.piezas} machine={machinePackageAgents()} onAgentProfile={(name) => props.onAgentProfile?.("", name)} />
     <SettingsSection aria-labelledby="agents-own" title={<span id="agents-own">{t("settings.agents.own_title")}</span>} aside={
       <Show when={!isNoMachines()}>
-        <Button variant="secondary" size="sm" onClick={() => setCreating(true)}><Plus size={14} />{t("settings.agents.new")}</Button>
+        <Button variant="secondary" size="sm" onClick={() => { void ensureMachineReady(props.maquinas).catch(() => {}); setCreating(true); }}><Plus size={14} />{t("settings.agents.new")}</Button>
       </Show>
     }>
       <Show when={!isNoMachines() || shownAccount().length} fallback={<MachineRequiredState />}>
+      <MachineOfflineBanner maquinas={props.maquinas} hasCachedData={shownMachine().length > 0} onAwake={() => void refresh()} />
       <Show when={error()}>{message => <p role="alert" class="text-caption text-error-strong">{message()}</p>}</Show>
-      <Show when={ready() && !merged().length && !error()}><EmptyState title={t("settings.agents.own_empty")} /></Show>
+      <Show when={ready() && !merged().length && !error() && !isCalmMachinePhase(machinePhase())}><EmptyState title={t("settings.agents.own_empty")} /></Show>
       <div role="list">
         <For each={shownMachine()}>{entry => <SettingsRow role="listitem" data-agent-entry={entry.name} data-agent-origin={entry.origin ?? undefined}
           lead={<AgentAvatar name={entry.name} icon={declaredIcon(entry.row.profile.icon, accountIcon(entry.name), entry.origin)} status="awake" size={36} />}

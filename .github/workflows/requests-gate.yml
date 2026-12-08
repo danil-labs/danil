@@ -62,3 +62,7 @@ jobs:
         run: node scripts/verify-front/mount-budget.mjs
         env:
           MOUNT_VERBOSE: "1"
+
+      # Exit 3 (Playwright missing) also fails here. Settings with stopped/starting/running VM.
+      - name: Settings panels handle stopped, starting and running VMs calmly
+        run: node scripts/verify-front/settings-stopped-vm.mjs

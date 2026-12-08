@@ -262,11 +262,19 @@ export class RelaySession {
    */
   private lost(socket: SocketLike | null) {
     this.dropped = true;
+    const code =
+      this.machine === "suspended"
+        ? "machine_suspended"
+        : this.machine === "stopped"
+          ? "machine_stopped"
+          : this.machine === "starting"
+            ? "machine_starting"
+            : "machine_lost";
     if (socket) for (const [id, call] of this.pending) {
       if (call.on !== socket) continue;
       clearTimeout(call.timer);
       this.pending.delete(id);
-      call.reject({ code: "machine_lost", detail: "link_down" });
+      call.reject({ code, detail: "link_down" });
     }
     for (const listener of this.linkListeners) listener(false);
   }

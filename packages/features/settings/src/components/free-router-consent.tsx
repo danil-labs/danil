@@ -9,6 +9,9 @@ import { loadFreeModelPolicy } from "../../../../session/src/free-model-policy-l
 import type { Consentimiento } from "../../../../ui/src/lib/freeRouterConsent.ts";
 import { prosaDe } from "../../../../ui/src/Failure";
 import { activatePlatform, isPlatformPolicy, needsPlatform, syncPlatformFreeRouter, withdrawPlatform } from "../queries/free-router-session.ts";
+import type { MaquinasDeAjustes } from "../model/machines-port";
+import { isCalmMachineFailure, isCalmMachinePhase } from "../model/settings-machine-state";
+import { ensureMachineReady, onMachineReady, useSettingsMachinePhase } from "../queries/machine-ready";
 
 const cargarDialogo = () => import("./FreeRouterConsentDialog");
 const DialogoDeConsentimiento = lazy(cargarDialogo);
@@ -66,9 +69,10 @@ async function politicaConReintento(): Promise<FreeModelPolicy | null> {
 export type { Consentimiento };
 
 /** El consentimiento de Router IA gratis: lo comparten Configuración y el selector de modelos. */
-export function createFreeRouterConsent(opts: { agente: () => string; despues?: () => Promise<void> | void }) {
+export function createFreeRouterConsent(opts: { agente: () => string; despues?: () => Promise<void> | void; maquinas?: () => MaquinasDeAjustes | undefined }) {
   let catalogGeneration = 0;
   onCleanup(() => { catalogGeneration++; });
+  const machinePhase = useSettingsMachinePhase(() => opts.maquinas?.());
   const [routeAvailable, setRouteAvailable] = createSignal<boolean | null>(null);
   const [aceptado, setAceptado] = createSignal(false);
   const [platformOffered, setPlatformOffered] = createSignal(true);
@@ -76,6 +80,7 @@ export function createFreeRouterConsent(opts: { agente: () => string; despues?: 
   const [fallo, setFallo] = createSignal<string | null>(null);
   const [texto, setTexto] = createSignal<Consentimiento | null>(null);
   const [cargado, setCargado] = createSignal(false);
+  const [machineBlocked, setMachineBlocked] = createSignal(false);
   const [preguntando, setPreguntando] = createSignal(false);
   const [leyendo, setLeyendo] = createSignal(false);
 
@@ -92,10 +97,17 @@ export function createFreeRouterConsent(opts: { agente: () => string; despues?: 
 
   async function cargar() {
     const generation = catalogGeneration;
+    const phase = machinePhase();
+    if (isCalmMachinePhase(phase) && !texto()) {
+      setMachineBlocked(true);
+      setCargado(true);
+      return;
+    }
     try {
       // El estado no necesita la referencia: el diálogo la espera al abrirse.
       const policy = await loadFreeModelPolicy(undefined, true);
       if (generation !== catalogGeneration) return;
+      setMachineBlocked(false);
       setTexto(policy ? { lineas: policy.lines, version: policy.version, policy } : null);
       setPlatformOffered(true);
       setAceptado(!!policy?.accepted);
@@ -119,11 +131,22 @@ export function createFreeRouterConsent(opts: { agente: () => string; despues?: 
         }
       }
       if (policy) void refreshRoute(policy);
-    } catch {
-      // Sin política legible se trata como motor sin Router.
-      if (generation === catalogGeneration) setCargado(true);
+    } catch (e) {
+      if (generation !== catalogGeneration) return;
+      // Una máquina apagada o encendiéndose no significa «motor sin Router»: espera a que encienda.
+      if (isCalmMachineFailure(e, machinePhase())) {
+        setMachineBlocked(true);
+      } else {
+        setMachineBlocked(false);
+      }
+      setCargado(true);
     }
   }
+
+  onMachineReady(() => opts.maquinas?.(), () => {
+    setMachineBlocked(false);
+    void cargar();
+  });
 
   // El diálogo abre al instante y muestra dentro su carga y su error.
   async function preguntar() {
@@ -131,6 +154,7 @@ export function createFreeRouterConsent(opts: { agente: () => string; despues?: 
     setLeyendo(true);
     setPreguntando(true);
     try {
+      await ensureMachineReady(opts.maquinas?.());
       await cargarDialogo();
       // En un workspace de plataforma no hay oferta local: el texto se lee sin referencia y decide `workspaces`.
       const shown = texto()?.policy;
@@ -138,6 +162,7 @@ export function createFreeRouterConsent(opts: { agente: () => string; despues?: 
       if (!freeModelPolicyAvailable(policy) || (policy && isPlatformPolicy(policy) && !platformOffered())) {
         throw new Error(platformOffered() ? t("settings.accounts.free.unavailable") : t("danil.error.unsupported"));
       }
+      setMachineBlocked(false);
       setTexto({ lineas: policy!.lines, version: policy!.version, policy: policy! });
     } catch (e) {
       // Sin texto vigente el diálogo no ofrece aceptar; el error queda dentro.
@@ -152,6 +177,7 @@ export function createFreeRouterConsent(opts: { agente: () => string; despues?: 
     catalogGeneration++;
     setGuardando(true);
     try {
+      await ensureMachineReady(opts.maquinas?.());
       const policy = texto()?.policy;
       if (!policy) throw new Error(t("settings.accounts.free.unavailable"));
       const startup = await workspacesStartup<FreeModelStartup>();
@@ -230,5 +256,5 @@ export function createFreeRouterConsent(opts: { agente: () => string; despues?: 
     </Show>
   );
 
-  return { routeAvailable, aceptado, platformOffered, disponible, guardando, fallo, texto, cargado, preguntando, cargar, preguntar, cambiar, dialogo };
+  return { routeAvailable, aceptado, platformOffered, disponible, guardando, fallo, texto, cargado, machineBlocked, preguntando, cargar, preguntar, cambiar, dialogo };
 }

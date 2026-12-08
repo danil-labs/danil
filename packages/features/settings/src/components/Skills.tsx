@@ -2,11 +2,13 @@ import { Show } from "solid-js";
 import { isNoMachines } from "../../../../host/src/platform";
 import { t } from "../../../../ui/src/lib/i18n";
 import { SettingsPanel, SettingsSection } from "../../../../ui/src/SettingsLayout";
+import type { MaquinasDeAjustes } from "../model/machines-port";
+import { MachineOfflineBanner } from "./MachineOfflineBanner";
 import { MachineRequiredState } from "./MachineRequiredNotice";
 import { FuentesDeSkills } from "./SkillSources";
 import { SkillsDeFuentes } from "./SourceSkills";
 
-export default function Skills() {
+export default function Skills(props: { maquinas?: MaquinasDeAjustes }) {
   return (
     <SettingsPanel>
       <Show
@@ -17,8 +19,9 @@ export default function Skills() {
           </SettingsSection>
         }
       >
-        <FuentesDeSkills />
-        <SkillsDeFuentes />
+        <MachineOfflineBanner maquinas={props.maquinas} />
+        <FuentesDeSkills maquinas={props.maquinas} />
+        <SkillsDeFuentes maquinas={props.maquinas} />
       </Show>
     </SettingsPanel>
   );

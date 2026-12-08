@@ -6,12 +6,16 @@ import { listWorkspaces } from "../queries/engine-workspaces";
 import { capabilities, isNoMachines, machineAvailability } from "../../../../host/src/platform.ts";
 import { asFailure, type Failure } from "../../../../ui/src/Failure";
 import type { Startup } from "../queries/workspaces-store";
+import type { MaquinasDeAjustes } from "../model/machines-port";
+import { isCalmMachineFailure } from "../model/settings-machine-state";
+import { ensureMachineReady, onMachineReady, useSettingsMachinePhase } from "../queries/machine-ready";
 import type { GithubAccountState } from "./GithubAccount";
 import { type Provider, type Estado, type Borrador, type Wait, type Area, type ProyectoRemoto, SIN_BORRADOR } from "./ProvidersModel";
 
-export function createProveedores(workspace?: () => string | null | undefined) {
+export function createProveedores(workspace?: () => string | null | undefined, maquinas?: () => MaquinasDeAjustes | undefined) {
+  const machinePhase = useSettingsMachinePhase(() => maquinas?.());
   const initialWorkspace = workspace?.() ?? null;
-  const startup = initialWorkspace ? null : listWorkspaces<Startup>();
+  const startup = initialWorkspace ? null : listWorkspaces<Startup>().catch(() => ({ active: null, workspaces: [] }) as unknown as Startup);
   // En la web sin workspace abierto, la cuenta se resuelve por el primero de la lista.
   const scope = initialWorkspace
     ? Promise.resolve(initialWorkspace)
@@ -40,6 +44,7 @@ export function createProveedores(workspace?: () => string | null | undefined) {
     setInstallingCli(true);
     setCliFailure(null);
     try {
+      await ensureMachineReady(maquinas?.());
       await installGh();
       await refreshCli();
     } catch (e) { setCliFailure(asFailure(e)); }
@@ -56,6 +61,7 @@ export function createProveedores(workspace?: () => string | null | undefined) {
     try {
       const report = await checkEnvironment<{ githubCli?: NonNullable<ReturnType<typeof cli>> }>();
       setCli(report.githubCli ?? null);
+      setCliFailure(null);
       // Los agentes usan gh con la conexión del workspace: si falta o no es compatible, se instala
       // una sola vez sin preguntar. Solo un fallo se enseña, con su «Reintentar».
       const gh = report.githubCli;
@@ -66,7 +72,16 @@ export function createProveedores(workspace?: () => string | null | undefined) {
     } finally { setLoadingCli(false); }
   }
   let autoInstallTried = false;
-  onMount(() => { void refreshCli().catch((e) => { if (!isNoMachines()) setCliFailure(asFailure(e)); }); });
+  const loadCli = () => {
+    void refreshCli().catch((e) => {
+      if (isNoMachines() || isCalmMachineFailure(e, machinePhase())) {
+        setCliFailure(null);
+        return;
+      }
+      setCliFailure(asFailure(e));
+    });
+  };
+  onMount(loadCli);
   let lastAvailability = machineAvailability().kind;
   createEffect(on(() => machineAvailability().kind, (kind) => {
     const prev = lastAvailability;
@@ -78,10 +93,9 @@ export function createProveedores(workspace?: () => string | null | undefined) {
       setLoadingCli(false);
       return;
     }
-    if (prev === "no_machines" && (kind === "ready" || kind === "offline")) {
-      void refreshCli().catch((e) => { if (!isNoMachines()) setCliFailure(asFailure(e)); });
-    }
+    if (prev === "no_machines" && (kind === "ready" || kind === "offline")) loadCli();
   }, { defer: true }));
+  onMachineReady(() => maquinas?.(), loadCli);
   const [lista, setLista] = createSignal<Provider[] | null>(null);
   const [cargando, setCargando] = createSignal(true);
   const [fallo, setFallo] = createSignal<Failure | null>(null);

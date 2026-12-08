@@ -21,8 +21,13 @@ import {
   readCloudflareEngineStatus,
   selectCloudflareEngineAccount,
 } from "../queries/cloudflare";
+import type { MaquinasDeAjustes } from "../model/machines-port";
+import { isCalmMachinePhase } from "../model/settings-machine-state";
+import { ensureMachineReady, onMachineReady, useSettingsMachinePhase } from "../queries/machine-ready";
+import { MachineOfflineBanner } from "./MachineOfflineBanner";
 
-export function CloudflareWorkspaceAccount(props: { connectedSince?: string | null; syncVersion?: number }) {
+export function CloudflareWorkspaceAccount(props: { connectedSince?: string | null; syncVersion?: number; maquinas?: MaquinasDeAjustes }) {
+  const machinePhase = useSettingsMachinePhase(() => props.maquinas);
   const [status, setStatus] = createSignal<CloudflareEngineStatus | null>(null);
   const [value, setValue] = createSignal("");
   const [editing, setEditing] = createSignal(false);
@@ -54,6 +59,11 @@ export function CloudflareWorkspaceAccount(props: { connectedSince?: string | nu
     ),
   );
 
+  onMachineReady(() => props.maquinas, () => {
+    setFailure(null);
+    void load();
+  });
+
   async function save(e: Event) {
     e.preventDefault();
     const id = value().trim();
@@ -61,6 +71,7 @@ export function CloudflareWorkspaceAccount(props: { connectedSince?: string | nu
     setSaving(true);
     setFailure(null);
     try {
+      await ensureMachineReady(props.maquinas);
       await selectCloudflareEngineAccount(id);
       await load(false);
       setEditing(false);
@@ -75,7 +86,16 @@ export function CloudflareWorkspaceAccount(props: { connectedSince?: string | nu
   }
 
   return (
-    <Show when={status()}>
+    <Show
+      when={status()}
+      fallback={
+        <Show when={isCalmMachinePhase(machinePhase())}>
+          <div class="border-b border-border py-3">
+            <MachineOfflineBanner maquinas={props.maquinas} onAwake={() => void load()} />
+          </div>
+        </Show>
+      }
+    >
       {(s) => {
         const accounts = () => s().accounts ?? [];
         const pinnedId = () => s().account_id;

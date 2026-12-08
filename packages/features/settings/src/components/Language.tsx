@@ -63,6 +63,7 @@ export function Lengua(props: { row?: boolean }) {
       return;
     }
     if (prev === "no_machines" && (kind === "ready" || kind === "offline")) loadWorkspace();
+    else if (prev === "offline" && kind === "ready") loadWorkspace();
   }, { defer: true }));
 
   function elegir(codigo: string) {
@@ -75,12 +76,9 @@ export function Lengua(props: { row?: boolean }) {
     // Se pinta ya y se guarda después: esperar al disco para cambiar de lengua
     // deja el desplegable diciendo una cosa y la pantalla otra.
     aplicarLenguaDeWorkspace(codigo === "" ? null : codigo);
-    void setWorkspaceLanguage({ id, lengua: codigo === "" ? null : codigo }).then(
-      // Cambiar la interfaz cambia lo que `SalidaDelAgente` puede ofrecer, y el
-      // backend además apaga la salida que deja de corresponder. Sin este aviso
-      // su casilla queda marcada sobre un ajuste que ya no existe.
-      () => window.dispatchEvent(new Event("harness:language-pack")),
-    );
+    void setWorkspaceLanguage({ id, lengua: codigo === "" ? null : codigo })
+      .then(() => window.dispatchEvent(new Event("harness:language-pack")))
+      .catch(() => {});
   }
 
   const selector = () => (

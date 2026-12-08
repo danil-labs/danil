@@ -5,6 +5,9 @@ import { Button } from "../../../../ui/src/Button";
 import { FailureNote } from "../../../../ui/src/Failure";
 import { createFreeRouterConsent } from "./free-router-consent";
 import { SettingsRow } from "../../../../ui/src/SettingsLayout";
+import type { MaquinasDeAjustes } from "../model/machines-port";
+import { isCalmMachinePhase } from "../model/settings-machine-state";
+import { useSettingsMachinePhase } from "../queries/machine-ready";
 
 /** El aviso de uso acompaña la política versionada del motor. */
 const AVISO_DE_USO = () => t("settings.accounts.free.warning");
@@ -40,13 +43,26 @@ export function ModelosGratuitos(props: {
    * afirma la etiqueta.
    */
   falta: boolean;
+  maquinas?: MaquinasDeAjustes;
 }) {
+  const machinePhase = useSettingsMachinePhase(() => props.maquinas);
   const consent = createFreeRouterConsent({
     agente: () => props.agente,
     despues: () => props.preparar?.(),
+    maquinas: () => props.maquinas,
   });
-  const { routeAvailable, aceptado, disponible, guardando, fallo, texto, preguntando, preguntar, cambiar } = consent;
+  const { routeAvailable, aceptado, disponible, guardando, fallo, texto, cargado, machineBlocked, preguntando, preguntar, cambiar } = consent;
   onMount(() => void consent.cargar());
+
+  const waitingForMachine = () => !texto() && (machineBlocked() || isCalmMachinePhase(machinePhase()));
+  const waitingCopy = () => {
+    const p = machinePhase();
+    if (p.kind === "starting") {
+      return t("settings.accounts.free.starting", { name: p.machineName ?? t("settings.machine.default_name") });
+    }
+    if (p.kind === "suspended") return t("settings.accounts.free.paused_machine");
+    return t("settings.accounts.free.wake_to_view");
+  };
 
   return (
     <>
@@ -78,7 +94,8 @@ export function ModelosGratuitos(props: {
         </p>
       </Show>
       <Show when={aceptado() && routeAvailable() === false}><p class="m-0">{t("chat.model.router_route_unavailable")}</p></Show>
-      <Show when={!texto()}><p class="m-0">{t("settings.accounts.free.unavailable")}</p></Show>
+      <Show when={waitingForMachine()}><p class="m-0 text-neutral-500" data-free-router-machine="">{waitingCopy()}</p></Show>
+      <Show when={cargado() && !texto() && !waitingForMachine()}><p class="m-0">{t("settings.accounts.free.unavailable")}</p></Show>
       <Show when={!preguntando() && fallo()}>
         {(f) => (
           <div class="mt-2">

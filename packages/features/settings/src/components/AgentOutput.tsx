@@ -77,7 +77,7 @@ export function SalidaDelAgente() {
       setInstalados([]);
       return;
     }
-    if (prev === "no_machines" && (kind === "ready" || kind === "offline")) cargarTodo();
+    if ((prev === "no_machines" && (kind === "ready" || kind === "offline")) || (prev === "offline" && kind === "ready")) cargarTodo();
   }, { defer: true }));
 
   async function elegir(codigo: string, control?: HTMLInputElement | HTMLSelectElement) {

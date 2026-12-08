@@ -14,11 +14,15 @@ import { CloseBehavior } from "./CloseBehavior";
 import { DefaultPermissions } from "../screens/DefaultPermissions";
 import { Lengua } from "./Language";
 import { NotifyBehavior } from "./NotifyBehavior";
+import { MachineOfflineBanner } from "./MachineOfflineBanner";
 import { MachineRequiredNotice } from "./MachineRequiredNotice";
+import { isCalmMachineFailure } from "../model/settings-machine-state";
+import { ensureMachineReady, onMachineReady, useSettingsMachinePhase } from "../queries/machine-ready";
 import { SettingsPanel, SettingsRow, SettingsSection } from "../../../../ui/src/SettingsLayout";
 
 export default function General(props: { maquinas: MaquinasDeAjustes }) {
   const { machineName, machines } = props.maquinas;
+  const machinePhase = useSettingsMachinePhase(() => props.maquinas);
   const [directory, setDirectory] = createSignal<string | null>(null);
   const [savingDirectory, setSavingDirectory] = createSignal(false);
   const [directoryFailure, setDirectoryFailure] = createSignal<Failure | null>(null);
@@ -37,8 +41,17 @@ export default function General(props: { maquinas: MaquinasDeAjustes }) {
       return;
     }
     void getProjectDirectory<string>()
-      .then(setDirectory)
-      .catch((e) => { if (!isNoMachines()) setDirectoryFailure(asFailure(e)); });
+      .then((d) => {
+        setDirectory(d);
+        setDirectoryFailure(null);
+      })
+      .catch((e) => {
+        if (isNoMachines() || isCalmMachineFailure(e, machinePhase())) {
+          setDirectoryFailure(null);
+          return;
+        }
+        setDirectoryFailure(asFailure(e));
+      });
     getProfile<{ name: string; account_name?: string | null }>()
       .then((p) => {
         setName(p.name);
@@ -49,6 +62,7 @@ export default function General(props: { maquinas: MaquinasDeAjustes }) {
   };
 
   onMount(loadMachineFields);
+  onMachineReady(() => props.maquinas, loadMachineFields);
 
   let lastAvailability = machineAvailability().kind;
   createEffect(on(() => machineAvailability().kind, (kind) => {
@@ -66,6 +80,7 @@ export default function General(props: { maquinas: MaquinasDeAjustes }) {
   async function save() {
     if (name() === storedName()) return;
     try {
+      await ensureMachineReady(props.maquinas);
       const p = await setProfile<{ name: string }>({ name: name() });
       setName(p.name);
       setStoredName(p.name);
@@ -96,6 +111,7 @@ export default function General(props: { maquinas: MaquinasDeAjustes }) {
 
   return (
     <SettingsPanel>
+      <MachineOfflineBanner maquinas={props.maquinas} hasCachedData={Boolean(directory() || name())} onAwake={loadMachineFields} />
       <Show
         when={!isNoMachines()}
         fallback={

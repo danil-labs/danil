@@ -5,6 +5,7 @@ import { listen } from "../../../../host/src/serviceEvents.ts";
 import { type Superficie } from "../../../../ui/src/lib/surfaces";
 import { asFailure } from "../../../../ui/src/Failure";
 import type { SurfacesState } from "../model/ai-providers-view";
+import { onMachineReady } from "../queries/machine-ready";
 import { pestanasDe, entradasDe } from "./SettingsTabs";
 import type Settings from "./SettingsScreen";
 
@@ -85,6 +86,8 @@ export function createSuperficiesDeAjustes(
     }
     if (prev === "no_machines" && (kind === "ready" || kind === "offline")) reiniciarSuperficies();
   }, { defer: true }));
+
+  onMachineReady(() => props.maquinas, cargarSuperficies);
 
   /**
    * **Instalar un CLI cambia lo que esta pantalla afirma, así que se vuelve a
