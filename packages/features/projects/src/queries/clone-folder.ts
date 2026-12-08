@@ -1,5 +1,5 @@
 import { ATTACHMENT_DOCUMENTS_FEATURE } from "../../../../engine-client/src/index.ts";
-import { createMemo, createSignal, onCleanup, type Accessor, type Setter } from "solid-js";
+import { createEffect, createMemo, createSignal, onCleanup, untrack, type Accessor, type Setter } from "solid-js";
 import { callEngine } from "../../../../engine-client/src/client.ts";
 import { sessionRefresh } from "../../../../session/src/sessionRefresh.ts";
 import { withRemoteLaunchers, type RemoteScope } from "../../../../ui/src/lib/tasks/remote.ts";
@@ -39,12 +39,14 @@ export function createCloneFolder(deps: CloneFolderDeps) {
   // segundo estado capaz de contradecir a los turnos, dejando seguir el
   // trabajo sin el dato que el agente pidió. Mismo criterio que
   // `sin_contestar` en `workspace/sessions.rs`.
-  const preguntasPendientes = (messages: Msg[]) => {
-    const contestadas = new Set(
-      messages
-        .flatMap((m) => m.respuestas ?? [])
-        .map((r) => clave(r.turn, r.question)),
-    );
+  const hasQuestions = (messages: readonly Msg[]) =>
+    messages.some((m) => !!m.turno && !!m.preguntas?.length);
+  const preguntasPendientes = (messages: readonly Msg[]) => {
+    if (!hasQuestions(messages)) return false;
+    const contestadas = new Set<string>();
+    for (const m of messages) {
+      for (const r of m.respuestas ?? []) contestadas.add(clave(r.turn, r.question));
+    }
     return messages.some(
       (m) =>
         !!m.turno &&
@@ -54,7 +56,10 @@ export function createCloneFolder(deps: CloneFolderDeps) {
   // Con la ventana lejos del final, lo que espera es lo de la última cola leída, no lo que se ve.
   const esperando = createMemo(() => {
     const cola = colaSuelta()[claveDelHilo()];
-    return preguntasPendientes(cola ? [...cola, ...(hiloAbierto()?.vivo ?? [])] : msgs());
+    if (!cola) return preguntasPendientes(msgs());
+    const vivo = hiloAbierto()?.vivo ?? [];
+    if (!hasQuestions(cola) && !hasQuestions(vivo)) return false;
+    return preguntasPendientes([...cola, ...vivo]);
   });
   /**
    * Qué tareas tienen una pregunta sin contestar, para la tira. De la abierta
@@ -69,22 +74,71 @@ export function createCloneFolder(deps: CloneFolderDeps) {
       .map((r) => r.id);
     const ids = new Set(otras);
     for (const [id, hilo] of Object.entries(hilos())) {
-      if (preguntasPendientes([...hilo.base, ...hilo.vivo])) ids.add(id);
+      if ((hasQuestions(hilo.base) || hasQuestions(hilo.vivo)) && preguntasPendientes([...hilo.base, ...hilo.vivo])) ids.add(id);
     }
     if (abierta && esperando()) ids.add(abierta);
     return [...ids].sort();
   }, undefined, { equals: (a, b) => a.length === b.length && a.every((id, i) => id === b[i]) });
 
-  function sesionesConEstado() {
+  // Vista previa en vivo por sesión: el riel solo la enseña en hover/búsqueda; acotar sus
+  // actualizaciones a ~500 ms evita recomputar todo el riel en cada delta o ráfaga de herramientas.
+  const PREVIEW_THROTTLE_MS = 500;
+  const computeLivePreviews = (all: Record<string, OptimisticHistoryState & { base: Msg[]; vivo: Msg[]; guardados?: ReadonlySet<string> }>): Record<string, string> => {
+    const out: Record<string, string> = {};
+    for (const [id, hilo] of Object.entries(all)) {
+      if (!hilo.vivo.length) continue;
+      const preview = threadPreview(hilo.vivo);
+      if (preview) out[id] = preview;
+    }
+    return out;
+  };
+  const samePreviewMap = (a: Record<string, string>, b: Record<string, string>) => {
+    const keysA = Object.keys(a);
+    const keysB = Object.keys(b);
+    return keysA.length === keysB.length && keysA.every((k) => a[k] === b[k]);
+  };
+  const [livePreviews, setLivePreviews] = createSignal<Record<string, string>>({}, { equals: samePreviewMap });
+  let lastPreviewAt = 0;
+  let previewTimer: ReturnType<typeof setTimeout> | undefined;
+  const publishPreviews = () => {
+    previewTimer = undefined;
+    lastPreviewAt = Date.now();
+    setLivePreviews(computeLivePreviews(untrack(hilos)));
+  };
+  createEffect(() => {
+    const all = hilos();
+    const prev = untrack(livePreviews);
+    const anyCleared = Object.keys(prev).some((id) => !(all[id]?.vivo.length));
+    const wait = anyCleared ? 0 : PREVIEW_THROTTLE_MS - (Date.now() - lastPreviewAt);
+    if (wait <= 0) {
+      if (previewTimer !== undefined) {
+        clearTimeout(previewTimer);
+        previewTimer = undefined;
+      }
+      lastPreviewAt = Date.now();
+      setLivePreviews(computeLivePreviews(all));
+      return;
+    }
+    if (previewTimer === undefined) {
+      previewTimer = setTimeout(publishPreviews, wait);
+    }
+  });
+  onCleanup(() => {
+    if (previewTimer !== undefined) clearTimeout(previewTimer);
+  });
+
+  const sesionesConEstado = createMemo<Record<string, SessionRow[]>>(() => {
     const pending = new Set(preguntadas());
     const unseen = attention.unseen(workspaceActivo());
     const listas = sesiones();
     const nuevas = naciendo();
+    const previews = livePreviews();
     const proyectos = new Set([...Object.keys(listas), ...nuevas.map((n) => n.project)]);
     // Una hija remota cuelga de su coordinador como una delegada más (`remote_parent`),
     // si está en alguna carpeta; si no, sale suelta con su marca.
     const remotas = remoteChildScope();
     const conocidas = new Set([...Object.values(listas).flat(), ...nuevas.map((n) => n.row)].map((row) => row.id));
+    const cambios = retoques();
     return Object.fromEntries([...proyectos].map((project) => {
       const rows = withRemoteLaunchers(listas[project] ?? [], remotas, conocidas);
       // Delante: `list_live_sessions` ordena por cuándo nacieron, y estas acaban de
@@ -94,18 +148,17 @@ export function createCloneFolder(deps: CloneFolderDeps) {
       const propias = nuevas
         .filter((n) => n.project === project && !enDisco.has(n.row.id))
         .map((n) => n.row);
-      const cambios = retoques();
       return [project, [...propias, ...rows.map(leida => {
         const retoque = cambios[leida.id];
         const row = retoque ? { ...leida, ...retoque.cambio } : leida;
-        const preview = threadPreview(hilos()[row.id]?.vivo ?? []) ?? row.last_message;
+        const preview = previews[row.id] ?? row.last_message;
         const sinVer = unseen.has(row.id);
         return row.esperando === pending.has(row.id) && preview === row.last_message && !!row.sin_ver === sinVer ? row : {
           ...row, esperando: pending.has(row.id), last_message: preview, sin_ver: sinVer,
         };
       })]];
     }));
-  }
+  });
 
   const [retryingFolders, setRetryingFolders] = createSignal(0);
   const sessionLists = sessionRefresh<SessionRow>({

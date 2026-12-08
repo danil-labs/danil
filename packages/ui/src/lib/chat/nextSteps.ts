@@ -52,6 +52,8 @@ export function splitNextSteps(markdown: string, streaming: boolean): NextStepsP
  * las lee las toma por una orden de quien contestó.
  */
 export function stripNextSteps(markdown: string): string {
+  // Sin la etiqueta no hay bloques que recortar: evita escanear línea por línea en cada delta.
+  if (!markdown.includes(OPEN_TAG)) return markdown;
   let out = "";
   let cursor = 0;
   for (const block of findBlocks(markdown)) {
@@ -83,8 +85,27 @@ export function threadPreview(thread: readonly { role: string; text: string; met
 }
 
 // Por caracteres y no por unidades UTF-16: así corta Rust, y un emoji no se parte.
+// Se detiene al alcanzar `PREVIEW_LENGTH` para no normalizar mensajes enteros en streaming.
 function summarize(text: string): string {
-  return Array.from(text.replace(/\s+/g, " ").trim()).slice(0, PREVIEW_LENGTH).join("").trimEnd();
+  let out = "";
+  let count = 0;
+  let pendingSpace = false;
+  for (const ch of text) {
+    if (/\s/.test(ch)) {
+      if (count > 0) pendingSpace = true;
+      continue;
+    }
+    if (pendingSpace) {
+      if (count >= PREVIEW_LENGTH) break;
+      out += " ";
+      count += 1;
+      pendingSpace = false;
+    }
+    if (count >= PREVIEW_LENGTH) break;
+    out += ch;
+    count += 1;
+  }
+  return out.trimEnd();
 }
 
 /**

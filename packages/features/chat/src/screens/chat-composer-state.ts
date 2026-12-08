@@ -102,11 +102,11 @@ export function createChatComposerState(props: ChatProps, deps: ChatComposerStat
    * desde el final y no se guarda: el hilo cambia en cada delta, un índice
    * recordado apuntaría a otro mensaje en cuanto entre uno nuevo.
    */
-  const ultimoDelAgente = () => {
+  const ultimoDelAgente = createMemo(() => {
     const ms = props.msgs;
     for (let i = ms.length - 1; i >= 0; i--) if (ms[i].role === "agent") return ms[i];
     return null;
-  };
+  });
   // Función y no `&&` en la prop: el compilador vuelve la condición un memo por lectura, y el observador de alto la lee sin dueño.
   // Un turno guardado trae su duración: sin esto, antes de que el nuevo diga nada, el anterior se pinta vivo.
   const esElVivo = (msg: Msg) =>
@@ -141,6 +141,9 @@ export function createChatComposerState(props: ChatProps, deps: ChatComposerStat
   onCleanup(() => { campoResize?.disconnect(); campoResize = undefined; });
   const tomarCampo = (el: HTMLTextAreaElement) => {
     deps.campo = el;
+    ultimoAltoCampo = 0;
+    ultimoLargoCampo = 0;
+    ultimoAnchoAjustado = -1;
     campoResize?.disconnect();
     campoWidth = el.clientWidth;
     if (typeof ResizeObserver !== "undefined") {
@@ -148,7 +151,7 @@ export function createChatComposerState(props: ChatProps, deps: ChatComposerStat
         const nextWidth = el.clientWidth;
         if (nextWidth === campoWidth) return;
         campoWidth = nextWidth;
-        ajustarAlto();
+        ajustarAlto(true);
       });
       campoResize.observe(el);
     }
@@ -170,16 +173,21 @@ export function createChatComposerState(props: ChatProps, deps: ChatComposerStat
   /** Dónde dejar el cursor cuando el texto nuevo ya haya bajado. */
 
   /** La caja crece con el texto hasta su tope y ahí empieza a scrollear. */
-  function ajustarAlto() {
-    if (!deps.campo) return;
-    // Sin texto, limpia cualquier alto fijo en línea para que el campo conserve su altura de
-    // una línea (`rows={1}` + `min-h-10`) incluso si montó dentro de un panel animando desde 0 px.
-    if (!deps.campo.value) {
-      deps.campo.style.height = "";
+  let ultimoAltoCampo = 0, ultimoLargoCampo = 0, ultimoAnchoAjustado = -1;
+  function ajustarAlto(forzarEncoger = false) {
+    const el = deps.campo;
+    if (!el) return;
+    const valor = el.value;
+    if (!valor) {
+      if (el.style.height !== "") el.style.height = "";
+      ultimoAltoCampo = 0; ultimoLargoCampo = 0;
       return;
     }
-    deps.campo.style.height = "auto";
-    deps.campo.style.height = `${deps.campo.scrollHeight}px`;
+    const puedeEncoger = forzarEncoger || valor.length < ultimoLargoCampo || campoWidth !== ultimoAnchoAjustado;
+    ultimoLargoCampo = valor.length; ultimoAnchoAjustado = campoWidth;
+    if (puedeEncoger && el.style.height !== "") el.style.height = "auto";
+    const medido = el.scrollHeight;
+    if (medido > 0 && medido !== ultimoAltoCampo) { ultimoAltoCampo = medido; el.style.height = `${medido}px`; }
   }
 
   /**
@@ -188,7 +196,7 @@ export function createChatComposerState(props: ChatProps, deps: ChatComposerStat
    * ningún `input` nativo que dispare `ajustarAlto`; sin este efecto queda
    * la altura del mensaje largo en una caja ya vacía (cubre también insertar una sugerencia, reintentar y otra escritura programática).
    */
-  createEffect(on(() => props.input, ajustarAlto));
+  createEffect(on(() => props.input, () => ajustarAlto()));
 
   // Memo y no accesor: `props.msgs` se rehace con cada evento del turno, y un
   // accesor hace correr a `on(vacia, …)` en cada uno con el mismo booleano.

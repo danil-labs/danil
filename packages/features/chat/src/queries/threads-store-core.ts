@@ -85,22 +85,28 @@ export function createThreadsCore(deps: {
     flushDeltas();
     return current;
   };
-  const deltasPorCuadro = lotesDeDeltas((session, workspace, chunks) =>
-    escribirVivo(session, (m) => aplicarLote(m, chunks), workspace),
+  const deltasPorCuadro = lotesDeDeltas(
+    (session, workspace, chunks) => escribirVivo(session, (m) => aplicarLote(m, chunks), workspace),
+    undefined,
+    batch,
   );
   const anexar = (session: string, fn: (vivo: Msg[]) => Msg[], workspace = deps.scope.workspace()) => {
     if (disposed) return;
-    deltasPorCuadro.vaciar();
-    escribirVivo(session, fn, workspace);
+    batch(() => {
+      deltasPorCuadro.vaciarUno(session, workspace ?? undefined);
+      escribirVivo(session, fn, workspace);
+    });
   };
   const asentar = (session: string, fn: (base: Msg[]) => Msg[]) => {
     if (disposed) return;
-    deltasPorCuadro.vaciar();
-    setHilos((hs) => {
-      const h = hs[session] ?? SIN_HILO;
-      const next = fn(h.base);
-      activity.observe(deps.scope.workspace(), session, h.base, next);
-      return { ...hs, [session]: { ...h, base: next } };
+    batch(() => {
+      deltasPorCuadro.vaciarUno(session, deps.scope.workspace() ?? undefined);
+      setHilos((hs) => {
+        const h = hs[session] ?? SIN_HILO;
+        const next = fn(h.base);
+        activity.observe(deps.scope.workspace(), session, h.base, next);
+        return { ...hs, [session]: { ...h, base: next } };
+      });
     });
   };
   const optimisticHistory = createOptimisticHistory<Hilo>({

@@ -2,7 +2,7 @@ import ChevronRight from "lucide-solid/icons/chevron-right";
 import { createEffect, createMemo, createUniqueId, Index, type JSX, Match, onCleanup, Show, Switch } from "solid-js";
 import { t } from "../../../../../ui/src/lib/i18n";
 import { sharedLazy } from "../../../../../ui/src/lib/sharedLazy";
-import { partesDelTramo, type Paso } from "../../../../../ui/src/lib/steps";
+import { type Paso } from "../../../../../ui/src/lib/steps";
 import { cn } from "../../../../../ui/src/lib/utils";
 import { attachActivityBottomFollow } from "../../model/activityScroll";
 import { ActivityIndicator, ActivityCaption } from "../../components/activity/ActivityIndicator";
@@ -75,14 +75,14 @@ export function RegistroDeTrabajo(props: {
   // Solo hay dropdown (>) si realmente hubo herramientas, lecturas o razonamiento.
   // Un turno sin herramientas ni razonamiento solo muestra «Trabajó durante Xs».
   const inspectable = () => hasContent();
-  const hasChanges = () => props.onVerCambios && partesDelTramo(todos(), props.corriendo).some(part => part.clase === "editar");
+  const hasChanges = () => Boolean(props.onVerCambios && todos().some((step) => step.clase === "editar"));
   const duracion = () =>
     !props.corriendo && props.outcome !== "failed" && props.outcome !== "interrupted" && props.duracion
       ? t("chat.work.duration", { duration: props.duracion })
       : null;
-  const timeline = createMemo(() => buildActivityTimeline(props.messages, props.pasos, props.razonamiento));
   // El chevron y el cuerpo leen esto; si divergen, el primer clic abre lo que ya se veía abierto.
   const desplegado = () => inspectable() && Boolean(props.abierto);
+  const timeline = createMemo(() => (desplegado() ? buildActivityTimeline(props.messages, props.pasos, props.razonamiento) : []));
   const chevron = () => (
     <ChevronRight
       size={13}

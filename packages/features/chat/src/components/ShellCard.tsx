@@ -3,6 +3,7 @@ import Square from "lucide-solid/icons/square";
 import SquareTerminal from "lucide-solid/icons/square-terminal";
 import { createEffect, createSignal, on, onCleanup, Show } from "solid-js";
 import { t } from "../../../../ui/src/lib/i18n";
+import { createNow } from "../../../../ui/src/lib/sharedClock";
 import { formatearDuracion } from "../../../../ui/src/lib/steps";
 import { cn } from "../../../../ui/src/lib/utils";
 import { AnsiText } from "../../../../ui/src/AnsiText";
@@ -38,16 +39,12 @@ const ESPERA_DEL_BOTON_MS = 500;
 const HOLGURA_DEL_FONDO_PX = 8;
 
 export default function TarjetaDeTerminal(props: TarjetaDeTerminalProps) {
-  const [ahora, setAhora] = createSignal(Date.now());
   // Una tarjeta nace viva o terminada; las del historial no llevan reloj.
+  const ahora = props.vivo ? createNow(1000) : () => 0;
   const [botonVisible, setBotonVisible] = createSignal(false);
   if (props.vivo) {
-    const reloj = setInterval(() => setAhora(Date.now()), 1000);
     const boton = setTimeout(() => setBotonVisible(true), ESPERA_DEL_BOTON_MS);
-    onCleanup(() => {
-      clearInterval(reloj);
-      clearTimeout(boton);
-    });
+    onCleanup(() => clearTimeout(boton));
   }
   let salida: HTMLPreElement | undefined;
   let pegadoAlFondo = true;

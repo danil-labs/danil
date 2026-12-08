@@ -1,5 +1,6 @@
 import { createComputed, createEffect, createMemo, createSignal, on, onCleanup, untrack } from "solid-js";
 import { t } from "../../../ui/src/lib/i18n";
+import { startVisibleInterval } from "../../../ui/src/lib/sharedClock";
 import { callShellEngine } from "../../../session/src/shell-queries.ts";
 import { legible, type Query, type Read } from "../../../ui/src/lib/limits";
 import { detalleDe } from "../../../ui/src/Failure";
@@ -262,13 +263,12 @@ export function createUsage(props: {
       () => activeAccounts().length,
       (accountCount) => {
         if (!accountCount) return;
-        // Un temporizador llamado t ocultaría la función del catálogo.
-        const timer = setInterval(() => {
-          if (document.visibilityState !== "visible") return;
-          if (props.busy()) return;
-          void querySequentially(activeAccounts(), false);
-        }, REFRESH_INTERVAL_MS);
-        onCleanup(() => clearInterval(timer));
+        onCleanup(
+          startVisibleInterval(() => {
+            if (props.busy()) return;
+            void querySequentially(activeAccounts(), false);
+          }, REFRESH_INTERVAL_MS),
+        );
       },
     ),
   );

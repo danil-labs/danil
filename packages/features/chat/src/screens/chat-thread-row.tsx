@@ -30,7 +30,7 @@ import { FilaDeLaBandeja, HitoDelHilo } from "./chat-thread-markers";
 import type { createChatThreadWindow } from "./chat-thread-window";
 import type { createChatTurnState } from "./chat-turn-state";
 import type { createChatUserRow } from "./chat-user-row";
-import { Match, Show, Switch } from "solid-js";
+import { createMemo, Match, Show, Switch } from "solid-js";
 
 /** Lo que el bloque usa del cuerpo de Chat. */
 export type ChatThreadRowDeps = { abrirFork: ReturnType<typeof createChatAttachments>["abrirFork"]; activityBlocked: ReturnType<typeof createChatBlocks>["activityBlocked"]; bloques: ReturnType<typeof createChatBlocks>["bloques"]; copiado: ReturnType<typeof createChatComposerState>["copiado"]; copiando: ReturnType<typeof createChatComposerState>["copiando"]; copiarMensaje: ReturnType<typeof createChatAttachments>["copiarMensaje"]; esElVivo: ReturnType<typeof createChatComposerState>["esElVivo"]; filaDeUsuario: ReturnType<typeof createChatUserRow>["filaDeUsuario"]; forkeando: ReturnType<typeof createChatComposerState>["forkeando"]; handoffStarting: ReturnType<typeof createChatBlocks>["handoffStarting"]; isCurrentActivity: ReturnType<typeof createChatBlocks>["isCurrentActivity"]; origen: ReturnType<typeof createChatThreadWindow>["origen"]; pieDeTerminal: ReturnType<typeof createChatTurnState>["pieDeTerminal"]; preguntasPlegadas: ReturnType<typeof createChatComposerState>["preguntasPlegadas"]; respondido: ReturnType<typeof createChatTurnState>["respondido"]; respuestaRapida: ReturnType<typeof createChatComposerState>["respuestaRapida"]; setPreguntasPlegadas: ReturnType<typeof createChatComposerState>["setPreguntasPlegadas"]; setTrabajos: ReturnType<typeof createChatComposerState>["setTrabajos"]; shownFrom: ReturnType<typeof createChatThreadWindow>["shownFrom"]; trabajos: ReturnType<typeof createChatComposerState>["trabajos"]; ultimoEscrito: ReturnType<typeof createChatAttachments>["ultimoEscrito"]; visualBudget: ReturnType<typeof createChatComposerState>["visualBudget"]; volverAReciente: ReturnType<typeof createChatThreadWindow>["volverAReciente"] };
@@ -75,6 +75,15 @@ export function createChatThreadRow(props: ChatProps, deps: ChatThreadRowDeps) {
   const filaDelHilo = (bloque: () => Bloque, indice: () => number) => {
               const b = () => bloque();
               const mensaje = () => mensajeDe(b());
+              const connectContext = createMemo(
+                () => (trabajoDe(b()) ? connectContextBefore(bloques(), indice()) : { urls: EMPTY_CONNECT_URLS, hintChannel: null }),
+                { urls: EMPTY_CONNECT_URLS, hintChannel: null },
+                {
+                  equals: (a, next) =>
+                    a.hintChannel === next.hintChannel &&
+                    (a.urls === next.urls || (a.urls.size === next.urls.size && [...a.urls].every((u) => next.urls.has(u)))),
+                },
+              );
               const startsLaunchGroup = () => {
                 const index = indice();
                 if (index === chunkStart(shownFrom(), origen())) return true;
@@ -150,8 +159,8 @@ export function createChatThreadRow(props: ChatProps, deps: ChatThreadRowDeps) {
                       rapida={respuestaRapida(fromWork(b(), (t) => t.i, 0))}
                       workspaceId={props.workspaceId}
                       contextId={props.contextId}
-                      renderedConnectUrls={fromWork(b(), () => connectContextBefore(bloques(), indice()).urls, EMPTY_CONNECT_URLS)}
-                      hintConnectChannel={fromWork(b(), () => connectContextBefore(bloques(), indice()).hintChannel, null)}
+                      renderedConnectUrls={connectContext().urls}
+                      hintConnectChannel={connectContext().hintChannel}
                     />
                 </Match>
 

@@ -7,6 +7,7 @@ import { callShellEngine } from "../../../session/src/shell-queries.ts";
 import { activeWorkspaceContext, displayWorkspaceContext } from "../../../session/src/workspace-context.ts";
 import { watchRoster } from "../../../ui/src/lib/handlerRoster.ts";
 import { t } from "../../../ui/src/lib/i18n";
+import { startVisibleInterval } from "../../../ui/src/lib/sharedClock";
 import type { HandlerList, HandlerStatus } from "../../../ui/src/lib/model";
 import { type DockAgent } from "./dockLayout";
 import { createRosterRefreshKey, nextRound } from "./dock-refresh";
@@ -28,7 +29,7 @@ export function createDockDelRiel(props: SidebarProps, tareas: TareasDelRiel) {
    * La carpeta activa es el contexto de «Tus agentes» (Alejandro, 2026-11-30): con un proyecto abierto,
    * sus agentes (repo e instalación de proyecto) más los del workspace; sin proyecto, solo los del workspace.
    */
-  const carpetaActual = () => (props.current ? carpetaDe(props.current) : props.proyectoAbierto ?? props.carpetaDelBorrador) || null;
+  const carpetaActual = createMemo(() => (props.current ? carpetaDe(props.current) : props.proyectoAbierto ?? props.carpetaDelBorrador) || null);
   const carpetasConTareas = createMemo(() => {
     const sources = new Set<string>(["\n"]);
     for (const project of props.projects) sources.add(`${project.id}\n`);
@@ -59,10 +60,10 @@ export function createDockDelRiel(props: SidebarProps, tareas: TareasDelRiel) {
   // no avisa a la ventana: con ella a la vista, la lista se vuelve a pedir sola.
   // Solo la carpeta activa se relee sola; las demás, por eventos (`harness:encargados`) o al abrirse.
   const [rondas, setRondas] = createSignal(0);
-  const relectura = setInterval(() => {
+  const stopRelectura = startVisibleInterval(() => {
     setRondas((n) => nextRound(n, document));
   }, RELECTURA_DE_AGENTES_MS);
-  onCleanup(() => clearInterval(relectura));
+  onCleanup(stopRelectura);
   const porCarpeta = createMemo(mapArray(carpetasConTareas, (clave) => {
     const [project, machine] = clave.split("\n");
     const refreshKey = createRosterRefreshKey(altas, rondas, () => (project || null) === carpetaActual());

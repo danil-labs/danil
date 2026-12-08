@@ -5,6 +5,7 @@ import { createPref } from "../../../session/src/prefs";
 import { effectiveTaskGit, watchSessionGit } from "../../../features/projects/src/queries/taskGit";
 import {
   applySidebarView,
+  DEFAULT_SIDEBAR_VIEW,
   setSidebarView,
   sidebarView,
   type SidebarGroup,
@@ -34,17 +35,37 @@ export function createTareasDelRiel(props: SidebarProps) {
   createEffect(() => recordarCarpetas(props.projects));
 
   /** De qué carpeta es cada tarea, por id: las acciones de la fila llegan con el id. */
-  const carpetaDeTarea = createMemo(() => {
-    const mapa = new Map<string, string>();
-    for (const [project, rows] of Object.entries(props.sessions)) for (const row of rows) if (!mapa.get(row.id)) mapa.set(row.id, project);
-    return mapa;
-  });
+  const carpetaDeTarea = createMemo(
+    () => {
+      const mapa = new Map<string, string>();
+      for (const [project, rows] of Object.entries(props.sessions)) for (const row of rows) if (!mapa.get(row.id)) mapa.set(row.id, project);
+      return mapa;
+    },
+    new Map<string, string>(),
+    {
+      equals: (a, b) => {
+        if (a.size !== b.size) return false;
+        for (const [k, v] of a) if (b.get(k) !== v) return false;
+        return true;
+      },
+    },
+  );
   const carpetaDe = (id: string) => carpetaDeTarea().get(id) ?? "";
   const nombreDe = (project: string) => props.projects.find((p) => p.id === project)?.name;
   const relacionadas = createMemo(() => Object.values(props.sessions).flat());
 
   const todas = createMemo(() => flattenTasks(props.sessions));
-  const cuentas = createMemo(() => folderCounts(todas()));
+  const cuentas = createMemo(
+    () => folderCounts(todas()),
+    new Map<string, number>(),
+    {
+      equals: (a, b) => {
+        if (a.size !== b.size) return false;
+        for (const [k, v] of a) if (b.get(k) !== v) return false;
+        return true;
+      },
+    },
+  );
   // La de esta computadora, con el nombre que le da la cuenta, como su tarjeta flotante.
   const nombreDeMaquina = (id: string) => {
     const aqui = id ? undefined : machines().find((m) => m.local);
@@ -56,10 +77,21 @@ export function createTareasDelRiel(props: SidebarProps) {
    * tareas. Si ninguna sigue, son todas: un filtro que deja la lista vacía sin
    * decir por qué parece que se borró el trabajo.
    */
-  const vistaEfectiva = createMemo<SidebarView>(() => {
-    const base = effectiveSidebarView(vista(), cuentas(), props.loadingWorkspace);
-    return base.folders.length === 0 ? base : { ...base, folders: [] };
-  });
+  const vistaEfectiva = createMemo<SidebarView>(
+    () => {
+      const base = effectiveSidebarView(vista(), cuentas(), props.loadingWorkspace);
+      return base.folders.length === 0 ? base : { ...base, folders: [] };
+    },
+    DEFAULT_SIDEBAR_VIEW,
+    {
+      equals: (a, b) =>
+        a.group === b.group &&
+        a.sort === b.sort &&
+        a.agent === b.agent &&
+        a.folders.length === b.folders.length &&
+        a.folders.every((f, i) => f === b.folders[i]),
+    },
+  );
   const gitCandidates = createMemo(() => applySidebarView(todas().map(task => task.row), { ...vistaEfectiva(), group: "none" }, {
     live: [], approving: [], folderOf: row => carpetaDe(row.id),
   })[0].tasks);

@@ -11,6 +11,9 @@ import { partidorDeBloques } from "./markdown-blocks";
 import { remarkMatematicas } from "./markdown-math";
 import { conTexto, type PintarTexto, preserveSoftBreaks } from "./markdown-text";
 
+const REMARK_PLUGINS = [remarkGfm, remarkMatematicas];
+const REHYPE_PLUGINS = [preserveSoftBreaks];
+
 export function Markdown(props: {
   children: string;
   /** Se compone con el envoltorio. Deja a quien lo usa cambiar la escala. */
@@ -21,6 +24,7 @@ export function Markdown(props: {
   /** Sin el memo, el texto entero se volvería a partir en cada lectura; el partidor solo lee lo que llegó. */
   const partir = partidorDeBloques();
   const bloques = createMemo(() => partir(props.children));
+  const componentes = createMemo(() => (props.texto ? conTexto(COMPONENTES, props.texto) : COMPONENTES));
 
   return (
     <ErrorBoundary
@@ -49,9 +53,9 @@ export function Markdown(props: {
                vecinos. Con `contents` ese `div` no genera caja. */
             <SolidMarkdown
               class="contents"
-              remarkPlugins={[remarkGfm, remarkMatematicas]}
-              rehypePlugins={[preserveSoftBreaks]}
-              components={props.texto ? conTexto(COMPONENTES, props.texto) : COMPONENTES}
+              remarkPlugins={REMARK_PLUGINS}
+              rehypePlugins={REHYPE_PLUGINS}
+              components={componentes()}
             >
               {b()}
             </SolidMarkdown>

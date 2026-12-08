@@ -1,4 +1,5 @@
 import { onCleanup, onMount } from "solid-js";
+import { startVisibleInterval } from "../../../ui/src/lib/sharedClock";
 import { callShellViewEngine } from "../../../session/src/shell-view-queries.ts";
 
 /**
@@ -16,17 +17,14 @@ export default function AvisoDeMaterial() {
 
   onMount(() => {
     const primera = setTimeout(() => syncSilently(), PRIMERA);
-    const cada = setInterval(() => syncSilently(), CADA);
-    const alVolver = () => {
-      if (document.visibilityState === "visible") syncSilently();
-    };
-    document.addEventListener("visibilitychange", alVolver);
+    const stopCada = startVisibleInterval(() => syncSilently(), CADA, {
+      onVisible: () => syncSilently(),
+    });
     const alEmpezar = () => syncSilently();
     window.addEventListener("harness:tarea-nueva", alEmpezar);
     onCleanup(() => {
       clearTimeout(primera);
-      clearInterval(cada);
-      document.removeEventListener("visibilitychange", alVolver);
+      stopCada();
       window.removeEventListener("harness:tarea-nueva", alEmpezar);
     });
   });
