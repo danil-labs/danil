@@ -91,3 +91,30 @@ test("routes that never open the window do not download it", () => {
     }
   }
 });
+
+test("the published HTML preconnects configured edge and relay origins without crossorigin", () => {
+  const page = new JSDOM(html);
+  try {
+    const doc = page.window.document;
+    const csp = doc.querySelector('meta[http-equiv="Content-Security-Policy"]')?.getAttribute("content") ?? "";
+    const connectSrc = /connect-src\s+([^;]+)/.exec(csp)?.[1]?.split(/\s+/) ?? [];
+    const expectedRelays = connectSrc.filter(src => src.startsWith("wss://")).map(src => `https://${new URL(src).host}`);
+    const httpsSources = connectSrc.filter(src => src.startsWith("https://"));
+    const edgeOrigin = httpsSources[0];
+    const links = [...doc.querySelectorAll('head link[rel="preconnect"]')];
+    const hrefs = links.map(link => link.getAttribute("href"));
+    assert.ok(edgeOrigin, "CSP connect-src includes the edge HTTPS origin");
+    assert.ok(expectedRelays.length >= 1, "CSP connect-src includes at least one relay origin");
+    for (const link of links) {
+      assert.equal(link.getAttribute("crossorigin"), null, "preconnect must not set crossorigin for credentialed origins");
+      const href = link.getAttribute("href") ?? "";
+      assert.ok(href.startsWith("https://"), `preconnect href uses https:// (${href})`);
+    }
+    assert.ok(hrefs.includes(edgeOrigin), `preconnect includes ${edgeOrigin}`);
+    for (const relay of expectedRelays) {
+      assert.ok(hrefs.includes(relay), `preconnect includes ${relay}`);
+    }
+  } finally {
+    page.window.close();
+  }
+});

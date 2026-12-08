@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { DEFAULT_RELAY_ORIGINS } from "../../../../packages/platform-client/src/machines.ts";
-import { webConnectSources, webRelayOrigins } from "../../../../packages/session/src/session-config.ts";
+import { webConnectSources, webPreconnectOrigins, webRelayOrigins } from "../../../../packages/session/src/session-config.ts";
 
 test("sin RELAY_ORIGIN la web usa la misma lista exacta que Desk", () => {
   assert.deepEqual(webRelayOrigins(undefined), [...DEFAULT_RELAY_ORIGINS]);
@@ -20,4 +20,13 @@ test("la CSP solo abre el borde, los relays exactos y el bucket exacto de las su
   const sources = webConnectSources("https://edge.danil.ai", webRelayOrigins(undefined));
   assert.equal(sources, "https://edge.danil.ai wss://machines-session.danil.ai wss://connect.danil.ai https://danil-task-uploads-beta-692771913305.s3.us-east-1.amazonaws.com");
   assert.ok(!sources.includes("*"));
+});
+
+test("preconnect convierte wss:// a https://, preserva el borde y deduplica orígenes", () => {
+  assert.deepEqual(
+    webPreconnectOrigins("https://edge.danil.ai", ["wss://machines-session.danil.ai", "wss://connect.danil.ai", "https://edge.danil.ai"]),
+    ["https://edge.danil.ai", "https://machines-session.danil.ai", "https://connect.danil.ai"],
+  );
+  assert.throws(() => webPreconnectOrigins("http://edge.danil.ai", []), /edge origin/);
+  assert.throws(() => webPreconnectOrigins("https://edge.danil.ai", ["ws://connect.danil.ai"]), /relay origin/);
 });

@@ -31,6 +31,7 @@ import { setFreeRouterHost, signOutPlatform } from '../../../features/settings/s
 import { clearGithubAccountCache } from '../../../features/settings/src/model/github-account-cache';
 import { billingHref, reactivateHref } from '../../../platform-client/src/billing-route';
 import { platformFetch, setEdgeContext } from '../../../platform-client/src/client';
+import { warmEdgeCsrf } from '../../../platform-client/src/edge';
 import { freeModelScope } from '../../../session/src/free-model-policy';
 import { isWorkosOrganizationId, readLastLoginOrg, readLastWorkspace, requestedWorkspaceFromSearch, writeLastLoginOrg } from '../../../session/src/last-workspace';
 import { webRailCatalog } from '../../../session/src/web-rail-catalog';
@@ -275,6 +276,7 @@ export function startWindow(options: WebSessionDeployment, root: HTMLElement) {
         if (gone() || status.state !== 'connected') return;
         setCaps(capabilities);
         if (!status.sessions.length || !profile) throw new PlatformSessionError(503, null);
+        if (capabilities !== null && supports(capabilities, 'machines.session')) void warmEdgeCsrf(options.origin, raw, lifetime.signal);
         mount(profile);
       } catch (cause) {
         if (gone()) return;

@@ -52,3 +52,23 @@ export function webRelayOrigins(raw: string | undefined): string[] {
 export function webConnectSources(edgeOrigin: string, relayOrigins: readonly string[]): string {
   return [...new Set([edgeOrigin, ...relayOrigins, TASK_UPLOADS_ORIGIN])].join(" ");
 }
+
+/**
+ * HTTPS origins to warm early via `<link rel="preconnect">`: the edge origin and each
+ * relay origin (`wss://` mapped to `https://`), strictly validated and deduplicated.
+ */
+export function webPreconnectOrigins(edgeOrigin: string, relayOrigins: readonly string[]): string[] {
+  const edgeUrl = new URL(edgeOrigin);
+  if (edgeUrl.protocol !== "https:" || edgeUrl.username || edgeUrl.password || edgeUrl.pathname !== "/" || edgeUrl.search || edgeUrl.hash) {
+    throw new Error("Invalid edge origin for preconnect");
+  }
+  const origins = new Set<string>([edgeUrl.origin]);
+  for (const raw of relayOrigins) {
+    const url = new URL(raw);
+    if ((url.protocol !== "wss:" && url.protocol !== "https:") || url.username || url.password || url.pathname !== "/" || url.search || url.hash) {
+      throw new Error("Invalid relay origin for preconnect");
+    }
+    origins.add(url.protocol === "wss:" ? `https://${url.host}` : url.origin);
+  }
+  return [...origins];
+}
