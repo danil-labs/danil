@@ -3,6 +3,7 @@ import { t } from "../../../../ui/src/lib/i18n";
 import { stripNextSteps } from "../../../../ui/src/lib/chat/nextSteps";
 import { pasoDe, pasoDePermiso, pasoDeSistema } from "../../../../ui/src/lib/steps";
 import { coalesceLiveActivity, consolidateTurnActivities, isActivityOnlyMessage, placeActivities, visibleActivityMessages } from "../model/activityBlocks";
+import { reuseUnchangedBlocks, sameBlock } from "../model/blockStability";
 import { cupoResuelveElFallo } from "../model/failures";
 import { freeMcpNoticeAt } from "../model/free-mcp-notice.ts";
 import { esFilaDeLaBandeja } from "../model/inboxRows";
@@ -30,7 +31,7 @@ export function createChatBlocks(props: ChatProps, deps: ChatBlocksDeps) {
   const activityBlocked = () => Boolean(handoffStarting() || props.permission || props.esperando || props.reintento || props.enFondo || props.machineWait);
   const isCurrentActivity = (activity: TurnActivity<Msg> | undefined) => !!activity && (activity.active || activity.key === props.activities?.at(-1)?.key);
   const activityOwners = createMemo(() => new Map((props.activities ?? []).flatMap(activity => activity.messages.map(message => [message, activity] as const))));
-  const bloques = createMemo<Bloque[]>(() => {
+  const bloques = createMemo<Bloque[]>((previous) => {
     const out: Bloque[] = [];
     props.msgs.forEach((m, i) => {
       const freeNotice = freeMcpNoticeAt(props.msgs, i);
@@ -158,9 +159,13 @@ export function createChatBlocks(props: ChatProps, deps: ChatBlocksDeps) {
     // Cuando ya hay un `TurnActivity` activo en la proyección semántica, él es el único dueño
     // del indicador vivo: solo si no existe ninguno y la tarea corre, la última actividad sintetizada corre.
     const liveTail = Boolean(props.busy) && !Boolean(props.activities?.some((a) => a.active)) && !props.handoff;
-    return consolidateTurnActivities(
-      placeActivities(props.activities?.length ? out : coalesceLiveActivity(out, Boolean(props.busy)), props.activities ?? []),
-      { liveTail },
+    return reuseUnchangedBlocks(
+      previous,
+      consolidateTurnActivities(
+        placeActivities(props.activities?.length ? out : coalesceLiveActivity(out, Boolean(props.busy)), props.activities ?? []),
+        { liveTail },
+      ),
+      sameBlock,
     );
   });
   const searchMessages = () => bloques().flatMap((block, index) => {

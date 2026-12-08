@@ -1,8 +1,8 @@
 import { batch, createMemo, createSignal, type Setter, untrack } from "solid-js";
-import { anexarDeltas, anexarRazonamiento, type ChatEvent, mensajesDelHilo, type Session, type TranscriptOrigin, transcripcion } from "../model/transcript.ts";
+import { type ChatEvent, mensajesDelHilo, type Session, type TranscriptOrigin, transcripcion } from "../model/transcript.ts";
 import type { HandoverState } from "../model/handover.ts";
 import { HistoryPager, hasOlder, hasRecentGap, type OlderState } from "../model/history.ts";
-import { lotesDeDeltas, type StreamChunk } from "../model/deltaFrames.ts";
+import { applyStreamBatch, lotesDeDeltasAgrupados, type Lote } from "../model/deltaFrames.ts";
 import type { Msg } from "../screens/Chat.tsx";
 import { vivoTrasLeer } from "../model/threadOrder.ts";
 import { createActivityProjection, type TurnOutcome } from "../model/activity.ts";
@@ -67,27 +67,32 @@ export function createThreadsCore(deps: {
       return { ...hs, [session]: { ...h, vivo: next } };
     });
   };
-  const aplicarLote = (mensajes: Msg[], chunks: StreamChunk[]): Msg[] => {
-    let current = mensajes;
-    let pendingDeltas: Extract<StreamChunk, { kind: "delta" }>[] = [];
-    const flushDeltas = () => {
-      if (!pendingDeltas.length) return;
-      current = anexarDeltas(current, pendingDeltas);
-      pendingDeltas = [];
-    };
-    for (const chunk of chunks) {
-      if (chunk.kind === "delta") pendingDeltas.push(chunk);
-      else {
-        flushDeltas();
-        current = anexarRazonamiento(current, chunk);
-      }
+  const deltasPorCuadro = lotesDeDeltasAgrupados((lotes) => {
+    if (disposed) return;
+    const activeWorkspace = deps.scope.workspace();
+    const activeLotes: Lote[] = [];
+    for (const lote of lotes) {
+      if (lote.workspace && lote.workspace !== activeWorkspace) {
+        const threads = workspaceThreads.get(lote.workspace) ?? {};
+        const thread = threads[lote.session] ?? SIN_HILO;
+        const next = applyStreamBatch(thread.vivo, lote.chunks);
+        activity.observe(lote.workspace, lote.session, thread.vivo, next);
+        workspaceThreads.set(lote.workspace, { ...threads, [lote.session]: { ...thread, vivo: next } });
+      } else activeLotes.push(lote);
     }
-    flushDeltas();
-    return current;
-  };
-  const deltasPorCuadro = lotesDeDeltas((session, workspace, chunks) =>
-    escribirVivo(session, (m) => aplicarLote(m, chunks), workspace),
-  );
+    if (activeLotes.length) {
+      batch(() => setHilos((hs) => {
+        const next = { ...hs };
+        for (const lote of activeLotes) {
+          const prev = next[lote.session] ?? SIN_HILO;
+          const vivo = applyStreamBatch(prev.vivo, lote.chunks);
+          activity.observe(activeWorkspace, lote.session, prev.vivo, vivo);
+          next[lote.session] = { ...prev, vivo };
+        }
+        return next;
+      }));
+    }
+  });
   const anexar = (session: string, fn: (vivo: Msg[]) => Msg[], workspace = deps.scope.workspace()) => {
     if (disposed) return;
     deltasPorCuadro.vaciar();

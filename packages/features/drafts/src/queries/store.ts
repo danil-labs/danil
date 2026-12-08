@@ -1,8 +1,8 @@
-import { createEffect, createMemo, createSignal, getOwner, untrack } from "solid-js";
+import { batch, createEffect, createMemo, createSignal, getListener, getOwner, type Signal, untrack } from "solid-js";
 import { keepBeforeReload } from "../../../../ui/src/lib/new-version.ts";
 import type { Project, Source } from "../../../../ui/src/lib/model";
 import type { Trigger } from "../../../../ui/src/lib/mentions";
-import { editDraft, insertMention, insertRecipient } from "../../../../ui/src/lib/recipients.ts";
+import { editDraft, insertMention, insertRecipient, type Recipient } from "../../../../ui/src/lib/recipients.ts";
 import type { MentionTarget, TaskMention, TextEdit } from "../../../../ui/src/lib/taskMentions";
 import { adjuntosDevueltos, adjuntosSinMandar, fuentesHeredadas, sameSources, unirFuentes } from "../../../../ui/src/lib/taskDraft.ts";
 
@@ -41,17 +41,72 @@ function readKept(store: Dependencies["keep"]): Kept | null {
     return null;
   }
 }
-const EMPTY: Draft = { input: "", sourceIds: [], excludedSourceIds: [], archivos: [] };
-const entry = (draft: Draft): HistoryEntry => ({ text: draft.input, task_mentions: draft.task_mentions, recipients: draft.recipients });
+
+type DraftMeta = Omit<Draft, "input">;
+const EMPTY_META: DraftMeta = { sourceIds: [], excludedSourceIds: [], archivos: [] };
+const EMPTY: Draft = { input: "", ...EMPTY_META };
+const entry = (draft: Pick<Draft, "input" | "task_mentions" | "recipients">): HistoryEntry => ({
+  text: draft.input,
+  task_mentions: draft.task_mentions,
+  recipients: draft.recipients,
+});
+type Span = { start: number; end: number; text: string };
+function sameSpans(a: readonly Span[] | undefined, b: readonly Span[] | undefined): boolean {
+  const left = a ?? [];
+  const right = b ?? [];
+  return left.length === right.length && left.every((s, i) => s.start === right[i].start && s.end === right[i].end && s.text === right[i].text);
+}
+type MentionStack = { past: HistoryEntry[]; future: HistoryEntry[] };
+type DraftSlot = { present: Signal<boolean>; input: Signal<string>; meta: Signal<DraftMeta>; view: Draft };
 
 /** Draft text, references and material survive view switches, but never workspace switches. */
 export function createDraftsStore(deps: Dependencies) {
-  const [drafts, setDrafts] = createSignal<Record<string, Draft>>({});
+  const slots = new Map<string, DraftSlot>();
+  const slotOf = (key: string): DraftSlot => {
+    let slot = slots.get(key);
+    if (slot) return slot;
+    const present = createSignal(false);
+    const input = createSignal("");
+    const meta = createSignal<DraftMeta>(EMPTY_META);
+    const view: Draft = {
+      get input() { return input[0](); },
+      get archivos() { return meta[0]().archivos; },
+      get sourceIds() { return meta[0]().sourceIds; },
+      get excludedSourceIds() { return meta[0]().excludedSourceIds; },
+      get task_mentions() { return meta[0]().task_mentions; },
+      get recipients() { return meta[0]().recipients; },
+      get configuration() { return meta[0]().configuration; },
+      get provider() { return meta[0]().provider; },
+    };
+    slot = { present, input, meta, view };
+    slots.set(key, slot);
+    return slot;
+  };
+  const snapshot = (slot: DraftSlot): Draft => ({ input: slot.input[0](), ...slot.meta[0]() });
+  const readSlot = (slot: DraftSlot): Draft => (getListener() ? slot.view : snapshot(slot));
   const [attached, setAttached] = createSignal<string[]>([]);
+  const mentionHistories = new Map<string, MentionStack>();
+  const stackOf = (key: string) => {
+    let stack = mentionHistories.get(key);
+    if (!stack) {
+      stack = { past: [], future: [] };
+      mentionHistories.set(key, stack);
+    }
+    return stack;
+  };
   let epoch = 0;
   let disposed = false;
   const keep = deps.keep === undefined ? tabStorage() : deps.keep;
   let kept = readKept(keep);
+  const writeSlot = (key: string, next: Draft) => {
+    const slot = slotOf(key);
+    const { input: nextInput, mentionHistory: _, mentionFuture: __, ...nextMeta } = next;
+    batch(() => {
+      slot.present[1](true);
+      slot.input[1](nextInput);
+      slot.meta[1](nextMeta);
+    });
+  };
   /** The drafts kept before the reload come back once, into the same workspace, without covering anything typed since. */
   const takeKept = () => {
     const workspace = untrack(deps.workspace);
@@ -63,25 +118,43 @@ export function createDraftsStore(deps: Dependencies) {
     } catch {
       // Already read: it is not taken back twice in this load.
     }
-    setDrafts(all => {
-      const back = Object.entries(saved).filter(([key]) => !all[key] || !worthKeeping(all[key]));
-      return back.length ? { ...all, ...Object.fromEntries(back) } : all;
+    batch(() => {
+      for (const [key, draft] of Object.entries(saved)) {
+        const slot = slotOf(key);
+        const present = untrack(slot.present[0]);
+        const cur = untrack(() => snapshot(slot));
+        if (!present || !worthKeeping(cur)) writeSlot(key, draft);
+      }
     });
   };
   if (kept && getOwner()) createEffect(() => { deps.workspace(); takeKept(); });
   const unkeep = keepBeforeReload(() => {
     const workspace = untrack(deps.workspace);
     if (!keep || !workspace || disposed) return;
-    const worth = Object.entries(untrack(drafts)).filter(([, draft]) => worthKeeping(draft))
-      .map(([key, { mentionHistory: _, mentionFuture: __, ...draft }]) => [key, draft] as const);
+    const worth: [string, Draft][] = [];
+    for (const [key, slot] of slots) {
+      if (!untrack(slot.present[0])) continue;
+      const draft = untrack(() => snapshot(slot));
+      if (!worthKeeping(draft)) continue;
+      const { mentionHistory: _, mentionFuture: __, ...rest } = draft;
+      worth.push([key, rest]);
+    }
     if (worth.length) keep.setItem(DRAFTS_KEPT_KEY, JSON.stringify({ workspace, drafts: Object.fromEntries(worth) } satisfies Kept));
   });
-  const peek = (key: string) => drafts()[key];
-  const current = () => peek(deps.key()) ?? EMPTY;
-  const edit = (key: string, update: (draft: Draft) => Draft) =>
-    setDrafts(all => ({ ...all, [key]: update(all[key] ?? EMPTY) }));
-  const sourceIds = createMemo(() => current().sourceIds, undefined, { equals: sameSources });
-  const excludedSourceIds = createMemo(() => current().excludedSourceIds, undefined, { equals: sameSources });
+  const peek = (key: string): Draft => {
+    const slot = slotOf(key);
+    return (slot.present[0]() ? readSlot(slot) : undefined) as unknown as Draft;
+  };
+  const draftFor = (key: string) => readSlot(slotOf(key));
+  const current = () => draftFor(deps.key());
+  const edit = (key: string, update: (draft: Draft) => Draft) => {
+    const slot = slotOf(key);
+    const cur = untrack(() => (slot.present[0]() ? snapshot(slot) : EMPTY));
+    writeSlot(key, update(cur));
+  };
+  const files = createMemo(() => slotOf(deps.key()).meta[0]().archivos, undefined, { equals: sameSources });
+  const sourceIds = createMemo(() => slotOf(deps.key()).meta[0]().sourceIds, undefined, { equals: sameSources });
+  const excludedSourceIds = createMemo(() => slotOf(deps.key()).meta[0]().excludedSourceIds, undefined, { equals: sameSources });
   const projectSources = createMemo(() => deps.projects().find(project => project.id === deps.project())?.sources ?? []);
   const inherited = createMemo(() => fuentesHeredadas(deps.projects(), deps.project(), excludedSourceIds()));
   const sourcesOf = (ids: string[]) => ids.map(id => deps.sources()?.find(source => source.id === id)).filter((source): source is Source => !!source);
@@ -89,35 +162,81 @@ export function createDraftsStore(deps: Dependencies) {
   const context = createMemo(() => sourcesOf(unirFuentes(inherited(), attached())));
 
   function changeTextAt(key: string, value: string, inputType?: string, change?: TextEdit) {
-    edit(key, draft => {
-      const history = [...(draft.mentionHistory ?? []), entry(draft)].slice(-100);
-      const restored = inputType?.startsWith("history") ? [...history].reverse().find(item => item.text === value) : undefined;
-      const next = editDraft(entry(draft), value, change);
-      return { ...draft, input: value, task_mentions: restored?.task_mentions ?? next.task_mentions,
-        recipients: restored?.recipients ?? next.recipients, mentionHistory: history, mentionFuture: [] };
+    const slot = slotOf(key);
+    const prev = untrack(() => snapshot(slot));
+    const snap = entry(prev);
+    const stack = stackOf(key);
+    stack.past.push(snap);
+    if (stack.past.length > 100) stack.past.shift();
+    stack.future.length = 0;
+
+    let nextMentions: TaskMention[] | undefined;
+    let nextRecipients: Recipient[] | undefined;
+    const hasRefs = Boolean(
+      prev.task_mentions?.length ||
+      prev.recipients?.length ||
+      stack.past.some(item => item.task_mentions?.length || item.recipients?.length),
+    );
+    if (hasRefs) {
+      const restored = inputType?.startsWith("history") ? [...stack.past].reverse().find(item => item.text === value) : undefined;
+      const next = editDraft(snap, value, change);
+      nextMentions = restored?.task_mentions ?? next.task_mentions;
+      nextRecipients = restored?.recipients ?? next.recipients;
+    }
+
+    batch(() => {
+      slot.present[1](true);
+      slot.input[1](value);
+      if (!sameSpans(prev.task_mentions, nextMentions) || !sameSpans(prev.recipients, nextRecipients)) {
+        const meta = untrack(slot.meta[0]);
+        slot.meta[1]({ ...meta, task_mentions: nextMentions, recipients: nextRecipients });
+      }
     });
   }
   const changeText = (value: string, inputType?: string, change?: TextEdit) =>
     changeTextAt(deps.key(), value, inputType, change);
   function historyAt(key: string, redo: boolean) {
-    const draft = peek(key) ?? EMPTY;
-    const past = draft.mentionHistory ?? [];
-    const future = draft.mentionFuture ?? [];
-    if (![...past, ...future, draft].some(item => item.task_mentions?.length || item.recipients?.length)) return false;
+    const slot = slotOf(key);
+    const draft = untrack(() => snapshot(slot));
+    const stack = mentionHistories.get(key);
+    const past = stack?.past ?? [];
+    const future = stack?.future ?? [];
+    if (!past.some(i => i.task_mentions?.length || i.recipients?.length) &&
+      !future.some(i => i.task_mentions?.length || i.recipients?.length) &&
+      !draft.task_mentions?.length && !draft.recipients?.length) return false;
     const next = (redo ? future : past).at(-1);
     if (!next) return false;
-    edit(key, before => ({ ...before, input: next.text, task_mentions: next.task_mentions, recipients: next.recipients,
-      mentionHistory: redo ? [...past, entry(draft)] : past.slice(0, -1),
-      mentionFuture: redo ? future.slice(0, -1) : [...future, entry(draft)],
-    }));
+    const targetStack = stackOf(key);
+    if (redo) {
+      targetStack.future.pop();
+      targetStack.past.push(entry(draft));
+    } else {
+      targetStack.past.pop();
+      targetStack.future.push(entry(draft));
+    }
+    batch(() => {
+      slot.present[1](true);
+      slot.input[1](next.text);
+      const meta = untrack(slot.meta[0]);
+      slot.meta[1]({ ...meta, task_mentions: next.task_mentions, recipients: next.recipients });
+    });
     return true;
   }
   const history = (redo: boolean) => historyAt(deps.key(), redo);
   function insertAt(key: string, next: (before: HistoryEntry) => HistoryEntry) {
-    edit(key, draft => {
-      const after = next(entry(draft));
-      return { ...draft, input: after.text, task_mentions: after.task_mentions, recipients: after.recipients,
-        mentionHistory: [...(draft.mentionHistory ?? []), entry(draft)].slice(-100), mentionFuture: [] };
+    const slot = slotOf(key);
+    const prev = untrack(() => snapshot(slot));
+    const snap = entry(prev);
+    const stack = stackOf(key);
+    stack.past.push(snap);
+    if (stack.past.length > 100) stack.past.shift();
+    stack.future.length = 0;
+    const after = next(snap);
+    batch(() => {
+      slot.present[1](true);
+      slot.input[1](after.text);
+      const meta = untrack(slot.meta[0]);
+      slot.meta[1]({ ...meta, task_mentions: after.task_mentions, recipients: after.recipients });
     });
   }
   const insert = (next: (before: HistoryEntry) => HistoryEntry) => insertAt(deps.key(), next);
@@ -145,9 +264,9 @@ export function createDraftsStore(deps: Dependencies) {
   }
   return {
     peek, current, sourceIds, excludedSourceIds, attached, pendingMaterial, context,
-    draftFor: (key: string) => peek(key) ?? EMPTY,
-    input: () => current().input,
-    files: () => current().archivos,
+    draftFor,
+    input: () => slotOf(deps.key()).input[0](),
+    files,
     changeText, changeTextAt, history, historyAt, addFiles, addFilesAt, addSource, removeSource,
     recipient: (name: string, label: string, trigger: Trigger) => insert(before => insertRecipient(before, trigger, name, label)),
     recipientAt: (key: string, name: string, label: string, trigger: Trigger) => insertAt(key, before => insertRecipient(before, trigger, name, label)),
@@ -161,12 +280,14 @@ export function createDraftsStore(deps: Dependencies) {
       configuration: { ...configuration, mode: configuration.mode ?? draft.configuration?.mode },
     })),
     handover: (provider: HandoverPending | null | undefined, key = deps.key()) => edit(key, draft => ({ ...draft, provider: provider ?? undefined })),
-    invalidateProvider: (key: string, provider: string) => setDrafts(all => {
-      const draft = all[key];
-      if (!draft?.provider || draft.provider.from === provider) return all;
-      const { provider: _, ...rest } = draft;
-      return { ...all, [key]: rest };
-    }),
+    invalidateProvider: (key: string, provider: string) => {
+      const slot = slots.get(key);
+      if (!slot || !untrack(slot.present[0])) return;
+      const meta = untrack(slot.meta[0]);
+      if (!meta.provider || meta.provider.from === provider) return;
+      const { provider: _, ...rest } = meta;
+      slot.meta[1](rest);
+    },
     restoreSession: (key: string, excluded: string[]) => edit(key, draft => ({ ...draft, excludedSourceIds: excluded })),
     retryText: (text: string, mentions?: TaskMention[]) => edit(deps.key(), draft => ({ ...draft, input: text, task_mentions: mentions })),
     takeFiles: (key: string, files: string[]) => edit(key, draft => ({ ...draft, archivos: adjuntosSinMandar(draft.archivos, files) })),
@@ -179,16 +300,43 @@ export function createDraftsStore(deps: Dependencies) {
       input: [prompt, draft.input].filter(Boolean).join("\n\n"), archivos: [...draft.archivos, path],
       sourceIds: unirFuentes(draft.sourceIds, sources), excludedSourceIds: unirFuentes(draft.excludedSourceIds, excluded),
     })),
-    promote: (from: string, to: string) => setDrafts(all => {
-      const { [from]: draft, ...rest } = all;
-      return draft ? { ...rest, [to]: draft } : rest;
-    }),
-    drop: (key: string) => setDrafts(all => {
-      if (!(key in all)) return all;
-      const { [key]: _, ...rest } = all;
-      return rest;
-    }),
-    reset: () => { epoch++; setDrafts({}); setAttached([]); takeKept(); },
+    promote: (from: string, to: string) => {
+      const stack = mentionHistories.get(from);
+      mentionHistories.delete(from);
+      if (stack) mentionHistories.set(to, stack);
+      const fromSlot = slots.get(from);
+      if (!fromSlot || !untrack(fromSlot.present[0])) return;
+      const moved = untrack(() => snapshot(fromSlot));
+      batch(() => {
+        writeSlot(to, moved);
+        fromSlot.present[1](false);
+        fromSlot.input[1]("");
+        fromSlot.meta[1](EMPTY_META);
+      });
+    },
+    drop: (key: string) => {
+      mentionHistories.delete(key);
+      const slot = slots.get(key);
+      if (!slot || !untrack(slot.present[0])) return;
+      batch(() => {
+        slot.present[1](false);
+        slot.input[1]("");
+        slot.meta[1](EMPTY_META);
+      });
+    },
+    reset: () => {
+      epoch++;
+      mentionHistories.clear();
+      batch(() => {
+        for (const slot of slots.values()) {
+          slot.present[1](false);
+          slot.input[1]("");
+          slot.meta[1](EMPTY_META);
+        }
+      });
+      setAttached([]);
+      takeKept();
+    },
     dispose: () => { disposed = true; epoch++; unkeep(); },
   };
 }

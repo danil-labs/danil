@@ -30,17 +30,26 @@ import { FilaDeLaBandeja, HitoDelHilo } from "./chat-thread-markers";
 import type { createChatThreadWindow } from "./chat-thread-window";
 import type { createChatTurnState } from "./chat-turn-state";
 import type { createChatUserRow } from "./chat-user-row";
-import { Match, Show, Switch } from "solid-js";
+import { createMemo, Match, Show, Switch } from "solid-js";
 
 /** Lo que el bloque usa del cuerpo de Chat. */
 export type ChatThreadRowDeps = { abrirFork: ReturnType<typeof createChatAttachments>["abrirFork"]; activityBlocked: ReturnType<typeof createChatBlocks>["activityBlocked"]; bloques: ReturnType<typeof createChatBlocks>["bloques"]; copiado: ReturnType<typeof createChatComposerState>["copiado"]; copiando: ReturnType<typeof createChatComposerState>["copiando"]; copiarMensaje: ReturnType<typeof createChatAttachments>["copiarMensaje"]; esElVivo: ReturnType<typeof createChatComposerState>["esElVivo"]; filaDeUsuario: ReturnType<typeof createChatUserRow>["filaDeUsuario"]; forkeando: ReturnType<typeof createChatComposerState>["forkeando"]; handoffStarting: ReturnType<typeof createChatBlocks>["handoffStarting"]; isCurrentActivity: ReturnType<typeof createChatBlocks>["isCurrentActivity"]; origen: ReturnType<typeof createChatThreadWindow>["origen"]; pieDeTerminal: ReturnType<typeof createChatTurnState>["pieDeTerminal"]; preguntasPlegadas: ReturnType<typeof createChatComposerState>["preguntasPlegadas"]; respondido: ReturnType<typeof createChatTurnState>["respondido"]; respuestaRapida: ReturnType<typeof createChatComposerState>["respuestaRapida"]; setPreguntasPlegadas: ReturnType<typeof createChatComposerState>["setPreguntasPlegadas"]; setTrabajos: ReturnType<typeof createChatComposerState>["setTrabajos"]; shownFrom: ReturnType<typeof createChatThreadWindow>["shownFrom"]; trabajos: ReturnType<typeof createChatComposerState>["trabajos"]; ultimoEscrito: ReturnType<typeof createChatAttachments>["ultimoEscrito"]; visualBudget: ReturnType<typeof createChatComposerState>["visualBudget"]; volverAReciente: ReturnType<typeof createChatThreadWindow>["volverAReciente"] };
 
 const EMPTY_CONNECT_URLS: ReadonlySet<string> = new Set();
+type ConnectContext = { urls: ReadonlySet<string>; hintChannel: MessagingChannelType | null };
+const EMPTY_CONNECT_CONTEXT: ConnectContext = Object.freeze({ urls: EMPTY_CONNECT_URLS, hintChannel: null });
+
+function sameConnectContext(a: ConnectContext, b: ConnectContext): boolean {
+  if (a === b) return true;
+  if (a.hintChannel !== b.hintChannel || a.urls.size !== b.urls.size) return false;
+  for (const url of a.urls) if (!b.urls.has(url)) return false;
+  return true;
+}
 
 function connectContextBefore(
   blocks: readonly Bloque[],
   index: number,
-): { urls: ReadonlySet<string>; hintChannel: MessagingChannelType | null } {
+): ConnectContext {
   const calls: McpAppCall[] = [];
   for (let i = index - 1; i >= 0; i -= 1) {
     const prev = blocks[i];
@@ -57,7 +66,7 @@ function connectContextBefore(
     }
     if (blockCalls.length > 0) calls.unshift(...blockCalls);
   }
-  if (calls.length === 0) return { urls: EMPTY_CONNECT_URLS, hintChannel: null };
+  if (calls.length === 0) return EMPTY_CONNECT_CONTEXT;
   let hintChannel: MessagingChannelType | null = null;
   for (let i = calls.length - 1; i >= 0; i -= 1) {
     const hint = connectCallChannelHint(calls[i]);
@@ -66,7 +75,8 @@ function connectContextBefore(
       break;
     }
   }
-  return { urls: collectConnectUrls(calls), hintChannel };
+  const urls = collectConnectUrls(calls);
+  return urls.size === 0 && hintChannel === null ? EMPTY_CONNECT_CONTEXT : { urls, hintChannel };
 }
 
 /** Movido tal cual de Chat.tsx (el componente `Chat`, tarea 2.6). Lo que usa del cuerpo de Chat llega por `deps`. */
@@ -75,6 +85,11 @@ export function createChatThreadRow(props: ChatProps, deps: ChatThreadRowDeps) {
   const filaDelHilo = (bloque: () => Bloque, indice: () => number) => {
               const b = () => bloque();
               const mensaje = () => mensajeDe(b());
+              const connectContext = createMemo(
+                () => (trabajoDe(b()) ? connectContextBefore(bloques(), indice()) : EMPTY_CONNECT_CONTEXT),
+                EMPTY_CONNECT_CONTEXT,
+                { equals: sameConnectContext },
+              );
               const startsLaunchGroup = () => {
                 const index = indice();
                 if (index === chunkStart(shownFrom(), origen())) return true;
@@ -150,8 +165,8 @@ export function createChatThreadRow(props: ChatProps, deps: ChatThreadRowDeps) {
                       rapida={respuestaRapida(fromWork(b(), (t) => t.i, 0))}
                       workspaceId={props.workspaceId}
                       contextId={props.contextId}
-                      renderedConnectUrls={fromWork(b(), () => connectContextBefore(bloques(), indice()).urls, EMPTY_CONNECT_URLS)}
-                      hintConnectChannel={fromWork(b(), () => connectContextBefore(bloques(), indice()).hintChannel, null)}
+                      renderedConnectUrls={connectContext().urls}
+                      hintConnectChannel={connectContext().hintChannel}
                     />
                 </Match>
 

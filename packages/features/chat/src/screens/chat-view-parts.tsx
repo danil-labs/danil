@@ -8,6 +8,7 @@ import TarjetaDeTerminal from "../components/ShellCard";
 import YourMessages from "../components/YourMessages";
 import { PendingHandoff } from "./thread/PendingHandoff";
 import { HOLGURA } from "../model/paste";
+import { sameShallowArray } from "../model/blockStability";
 import { chunkOf, chunkStart } from "../model/threadWindow";
 import type { createChatAttachments } from "./chat-attachments";
 import type { createChatBlocks } from "./chat-blocks";
@@ -18,7 +19,7 @@ import type { createChatThreadRow } from "./chat-thread-row";
 import type { createChatThreadWindow } from "./chat-thread-window";
 import type { createChatTurnState } from "./chat-turn-state";
 import Pencil from "lucide-solid/icons/pencil";
-import { For, Index, Show } from "solid-js";
+import { createMemo, For, Index, Show } from "solid-js";
 
 /** Lo que el bloque usa del cuerpo de Chat. */
 export type ChatViewPartsDeps = { Caja: ReturnType<typeof createChatComposer>["Caja"]; altoDeLaCaja: ReturnType<typeof createChatTurnState>["altoDeLaCaja"]; bloques: ReturnType<typeof createChatBlocks>["bloques"]; cajaDelHilo: ReturnType<typeof createChatTurnState>["cajaDelHilo"]; centrada: ReturnType<typeof createChatComposerState>["centrada"]; chunks: ReturnType<typeof createChatThreadWindow>["chunks"]; elContenido: HTMLElement | undefined; filaDelHilo: ReturnType<typeof createChatThreadRow>["filaDelHilo"]; forkAgentChoice: ReturnType<typeof createChatAttachments>["forkAgentChoice"]; forkDesde: ReturnType<typeof createChatAttachments>["forkDesde"]; forkTurn: ReturnType<typeof createChatAttachments>["forkTurn"]; forkeando: ReturnType<typeof createChatComposerState>["forkeando"]; hilo: ReturnType<typeof createChatComposerState>["hilo"]; inputsDelHilo: ReturnType<typeof createChatTurnState>["inputsDelHilo"]; margenDelHilo: ReturnType<typeof createChatComposerState>["margenDelHilo"]; medirCaja: ReturnType<typeof createChatTurnState>["medirCaja"]; mensajeVisto: ReturnType<typeof createChatTurnState>["mensajeVisto"]; mostrarProyecto: ReturnType<typeof createChatComposerState>["mostrarProyecto"]; origen: ReturnType<typeof createChatThreadWindow>["origen"]; preguntaPendiente: ReturnType<typeof createChatTurnState>["preguntaPendiente"]; presentation: ReturnType<typeof createChatComposerState>["presentation"]; rielVisible: ReturnType<typeof createChatTurnState>["rielVisible"]; saltarAlMensaje: ReturnType<typeof createChatTurnState>["saltarAlMensaje"]; saludo: ReturnType<typeof createChatComposerState>["saludo"]; setForkAgentChoice: ReturnType<typeof createChatAttachments>["setForkAgentChoice"]; setForkTurn: ReturnType<typeof createChatAttachments>["setForkTurn"]; tomarHilo: ReturnType<typeof createChatTurnState>["tomarHilo"]; watchOlder: ReturnType<typeof createChatThreadWindow>["watchOlder"] };
@@ -120,11 +121,14 @@ export function createChatViewParts(props: ChatProps, deps: ChatViewPartsDeps) {
               que WebKit encogiera y recompusiera el hilo en dos movimientos.
               `Index` conserva cada sitio del DOM y solo actualiza sus datos. */}
           <For each={chunks()}>
-            {(chunk) => (
-              <Index each={chunkOf(bloques(), chunk, origen())}>
-                {(bloque, blockIndex) => filaDelHilo(bloque, () => chunkStart(chunk, origen()) + blockIndex)}
-              </Index>
-            )}
+            {(chunk) => {
+              const slice = createMemo(() => chunkOf(bloques(), chunk, origen()), undefined, { equals: sameShallowArray });
+              return (
+                <Index each={slice()}>
+                  {(bloque, blockIndex) => filaDelHilo(bloque, () => chunkStart(chunk, origen()) + blockIndex)}
+                </Index>
+              );
+            }}
           </For>
 
           {/* Mientras el turno viva, y sin más condiciones: con «y el

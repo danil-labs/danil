@@ -195,6 +195,9 @@ export function highlightSpans(
   recipients: readonly TextSpan[] = [],
   skills: ReadonlySet<string> = new Set(),
 ): Span[] {
+  if (mentions.length === 0 && recipients.length === 0 && !text.includes("/")) {
+    return [{ text, kind: null }];
+  }
   const spans: Span[] = [];
   let from = 0;
   const command = /^\/([\w:-]+)(?=\s|$)/.exec(text);
