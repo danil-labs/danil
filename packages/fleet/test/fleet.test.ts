@@ -854,3 +854,29 @@ test("startMember requests admission even when inventory says starting, fails fa
   assert.equal(sent, "cmp_vm~ok");
   chatFleet.close();
 });
+
+test("send_message to a stopped VM with an open unblocked offline-mirror socket wakes via config.wake before calling the link", async () => {
+  const order: string[] = [];
+  const mirrorLink = fakeLink({ state: "stopped" });
+  mirrorLink.call = async (_id, command) => {
+    order.push(`call:${command}:${mirrorLink.state()}`);
+    if (mirrorLink.state() !== "online") throw { code: "machine_off" };
+    return { value: "turn_1", cached: null, deferred: null };
+  };
+  const fleet = new Fleet({
+    self: null,
+    connect: () => mirrorLink,
+    wake: async () => {
+      order.push("wake");
+      mirrorLink.setState("online");
+      return true;
+    },
+    deadlines: { read: 40, action: 200, intent: 5_000 },
+  });
+  fleet.setMachines([VM]);
+  assert.equal(mirrorLink.blocked(), null, "offline-mirror socket is open and unblocked");
+  const result = await fleet.call({ machine: "cmp_vm", workspace: "w", command: "send_message", args: { prompt: "hola" } });
+  assert.equal(result, "cmp_vm~turn_1");
+  assert.deepEqual(order, ["wake", "call:send_message:online"], "config.wake runs before send_message even on an unblocked offline-mirror socket");
+  fleet.close();
+});

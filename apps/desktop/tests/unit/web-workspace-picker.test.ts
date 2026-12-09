@@ -143,6 +143,12 @@ test("continuation to a wakeable cloud VM wakes and delivers while an offline pe
   await send("cloud_vm");
   assert.deepEqual(wakes, ["cloud_vm"]);
   assert.deepEqual(deliveries, ["cloud_vm"]);
+
+  // Even when the offline-mirror WS is already open (`connected() === true`), a stopped/starting cloud VM still wakes.
+  await webMachineCall({ connected: () => true, call: async () => deliveries.push("cloud_vm_mirror") } as never, fleet as never, "cloud_vm")(
+    "qa2", "send_message", "engine-workspace", null, { session: "task" }, 1000);
+  assert.deepEqual(wakes, ["cloud_vm", "cloud_vm"]);
+  assert.deepEqual(deliveries, ["cloud_vm", "cloud_vm_mirror"]);
 });
 }
 

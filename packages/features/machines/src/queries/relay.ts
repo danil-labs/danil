@@ -118,8 +118,10 @@ export class RelaySession {
   retry(admission?: RelayAdmission, options?: { preserveBackoff?: boolean }): boolean {
     if (this.closed) return false;
     if (admission) {
-      // Si el canal ya está abierto, descartamos el ticket prefijado para no consumirlo vencido en otro reconnect.
-      if (this.connected()) return true;
+      // Si el canal ya está abierto en línea (o recién abierto esperando su primer `state`), descartamos el ticket
+      // prefijado para no consumirlo vencido en otro reconnect. Si está abierto en espejo apagado/encendiendo,
+      // usamos el ticket fresco del `wake` para hacer relevo inmediato al canal en línea.
+      if (this.connected() && (this.machine === "online" || this.machine === "unknown")) return true;
       this.prefetchedAdmission = admission;
       this.cancelRetry();
       this.clearStableTimer();

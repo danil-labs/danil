@@ -265,8 +265,8 @@ export function accountFleet(config: AccountFleetConfig, factory?: SocketFactory
       // Un cambio de enlace (socket abierto o cerrado) también repinta.
       relay.onLink(() => changed(info.id, info.context));
       if (!admit) return link;
-      // Si el canal espejo offline ya está abierto, la intención viaja directo a la cola durable del relay;
-      // si no está abierto (p. ej. relay anterior), despierta por el plano de control antes de llamar.
+      // `Fleet.send` ya despierta VMs apagadas vía `config.wake` antes de enviar intents; este respaldo cubre un socket
+      // caído justo antes de `call`.
       return { ...link, call: async (...args: Parameters<typeof link.call>) => {
         if (classOf(args[1]) === "intent" && !relay.connected()) await fleet.wake(info.id, info.context);
         return link.call(...args);
