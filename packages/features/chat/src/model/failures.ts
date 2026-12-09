@@ -50,21 +50,6 @@ function langActivo(): "es" | "en" {
   return manifiesto().codigo.startsWith("en") ? "en" : "es";
 }
 
-function metaPorClase(clase: StatusClass): "fallo" | "progreso" | "limite" | "accion" | "aviso" {
-  switch (clase) {
-    case "error":
-      return "fallo";
-    case "transient":
-      return "progreso";
-    case "quota_limit":
-      return "limite";
-    case "action_required":
-      return "accion";
-    case "info":
-      return "aviso";
-  }
-}
-
 /** Conserva el código real y la clase de estado cuando un rechazo ocurre antes de abrir el turno. */
 export function mensajeDeFallo(error: unknown, datos?: Record<string, string | number>) {
   const failure = asFailure(error, datos);
@@ -87,14 +72,30 @@ export function mensajeDeFallo(error: unknown, datos?: Record<string, string | n
   };
 }
 
-/** Construye la fila del hilo para un rechazo usando el catálogo único: nunca pinta progreso como `meta: "fallo"`. */
-export function filaDeRechazo(error: unknown, datos?: Record<string, string | number>) {
+export type RechazoOpts = {
+  /** Cuando un transitorio no pudo entrar a la cola de salida (p. ej. tarea nueva), ofrece «Reintentar». */
+  fallbackRetry?: boolean;
+};
+
+/**
+ * Construye la fila del hilo para un rechazo conservando `meta: "fallo"` (contrato aditivo opción B)
+ * y guardando la clase real en `fallo.status_class`. Quien pinta decide por `statusDelHilo`.
+ */
+export function filaDeRechazo(
+  error: unknown,
+  datos?: Record<string, string | number>,
+  opts?: RechazoOpts,
+) {
   const msg = mensajeDeFallo(error, datos);
-  const meta = metaPorClase(msg.fallo.status_class);
+  const fallo: FalloDelTurno =
+    opts?.fallbackRetry && msg.fallo.status_class === "transient" && !msg.fallo.action
+      ? { ...msg.fallo, action: "retry" }
+      : msg.fallo;
   return {
     role: "system" as const,
-    ...msg,
-    meta,
+    text: msg.text,
+    fallo,
+    meta: "fallo" as const,
   };
 }
 
@@ -104,10 +105,32 @@ export function reportarRechazo(
   session: string,
   error: unknown,
   datos?: Record<string, string | number>,
+  opts?: RechazoOpts,
 ) {
-  const fila = filaDeRechazo(error, datos);
+  const fila = filaDeRechazo(error, datos, opts);
   threads.appendLive(session, [fila]);
   return fila;
+}
+
+/** Reconoce interrupciones en formato nuevo (`meta: "interrupted"`, `fallo.clase`) y legado por texto. */
+export function esInterrupcionDelHilo(msg: { role?: string; meta?: string; text: string; fallo?: FalloDelTurno }): boolean {
+  if (msg.role && msg.role !== "system") return false;
+  if (msg.meta === "interrupted") return true;
+  if (msg.fallo?.clase === "interrupted" || msg.fallo?.clase === "cancelled") return true;
+  return (
+    msg.meta === "fallo" &&
+    !msg.fallo &&
+    (msg.text === "Interrumpido." ||
+      msg.text === "chat.turn.cancelled" ||
+      msg.text.startsWith("Turno interrumpido."))
+  );
+}
+
+/** Único predicado de fallo real del hilo: solo `clase === "error"` cuenta como fallo de turno. */
+export function esFalloReal(msg: { role?: string; meta?: string; text: string; fallo?: FalloDelTurno }): boolean {
+  if (msg.role && msg.role !== "system") return false;
+  if (msg.meta !== "fallo") return false;
+  return statusDelHilo(msg).clase === "error";
 }
 
 /** El aviso de encargado en la lengua de la ventana; el motor lo guarda en la suya. */
@@ -141,7 +164,7 @@ export function statusDelHilo(msg: ConFallo): Status {
       reportable: false,
     };
   }
-  if (msg.meta === "interrupted") {
+  if (esInterrupcionDelHilo(msg)) {
     return statusOf({ code: "interrupted" });
   }
   if (msg.text === "chat.turn.unsaved" || msg.text === t("chat.turn.unsaved")) {

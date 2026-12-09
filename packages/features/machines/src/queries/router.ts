@@ -332,7 +332,7 @@ function createRouterCore(config: RouterConfig) {
       otherOrg: error.code === "unknown_machine" ? false : undefined,
     });
     const detail = error.detail == null || typeof error.detail === "string"
-      ? (st.code !== "unknown" ? st.code : error.code)
+      ? (st.code === "machine_stopped" ? "machine_off" : st.code !== "unknown" ? st.code : error.code)
       : { code: error.code, detail: error.detail };
     if (st.code === "unknown") {
       const own = `cli.error.${error.code}`;

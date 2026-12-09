@@ -137,10 +137,18 @@ export function handleSendFailure(
     if (!abierta) { threads.finishActivity("", undefined, esError ? "failed" : undefined); setArrancando(false); }
     if (abierta) marcarQuieta(abierta, esError ? "failed" : undefined);
     // Una negativa de comando llega como clave: la frase nombra lo escrito.
-    reportarRechazo(threads, clave, e, {
-      command: comandoEscrito(m.text),
-      agent: agents().find((a) => a.id === m.provider)?.label ?? m.provider,
-    });
+    // Si un transitorio no pudo entrar a la cola de salida (p. ej. tarea nueva), conserva «Reintentar»
+    // para nunca dejar un spinner fijo sin salida.
+    reportarRechazo(
+      threads,
+      clave,
+      e,
+      {
+        command: comandoEscrito(m.text),
+        agent: agents().find((a) => a.id === m.provider)?.label ?? m.provider,
+      },
+      { fallbackRetry: estado.clase === "transient" },
+    );
   });
   if (respuestas) throw e;
   return false;
