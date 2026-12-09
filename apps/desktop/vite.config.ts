@@ -26,7 +26,7 @@ function localeChunk(id: string): string | undefined {
   const [, code, file] = match;
   // Los de los módulos de frases perezosos (`handlerPhrases.ts`…) viajan con su módulo, todas las lenguas juntas.
   const lazy = file === "danil" || file === "work" || file === "settings.handler"
-    || file === "cli" || file.startsWith("chat.notice") || file === "chat.failure" || file === "chat.session_model" || file === "chat.handover.confirm";
+    || file === "chat.session_model" || file === "chat.handover.confirm";
   if (lazy) return undefined;
   // Los de la app montada (`APP` en `catalogs.ts`): la puerta de sesión no los espera.
   const app = file === "settings" || file.startsWith("settings.") || file === "onboarding" || file.startsWith("onboarding.ai.")
