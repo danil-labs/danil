@@ -161,7 +161,7 @@ export function createChatViewParts(props: ChatProps, deps: ChatViewPartsDeps) {
           <div
             class="col-span-full"
             aria-hidden="true"
-            style={{ height: `${altoDeLaCaja() + HOLGURA + 12}px`, "flex-shrink": 0 }}
+            style={{ height: `${altoDeLaCaja() + HOLGURA + 28}px`, "flex-shrink": 0 }}
           />
         </div>
       </div>

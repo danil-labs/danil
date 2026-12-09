@@ -15,6 +15,10 @@ const isRealWork = (m: Msg) =>
   !m.shell && Boolean(m.paso || m.permission || (m.role === "system" && m.meta === "usó") || m.razonamiento?.length);
 const isAgentOutput = (m: Msg) =>
   m.role === "agent" && Boolean(m.text.trim() || m.images?.length || m.preguntas?.length || m.historyRefs?.length);
+export type ActivityTurnBinding = {
+  agentTurnId?: string | null;
+  inputTurnId?: string | null;
+};
 /** Projection provenance, never execution state: only explicit lifecycle facts open/close it. */
 export function createActivityProjection() {
   let serial = 0;
@@ -22,20 +26,32 @@ export function createActivityProjection() {
   const owners = new WeakMap<Msg, RecordOfActivity>();
   const list = (workspace: string | null, session: string) => records.get(scopeKey(workspace, session)) ?? [];
   const current = (workspace: string | null, session: string) => list(workspace, session).at(-1);
-  function begin(workspace: string | null, session: string, startedAt: number | null, before: readonly Msg[] | null = null, startConfirmed = false) {
+  function begin(
+    workspace: string | null,
+    session: string,
+    startedAt: number | null,
+    before: readonly Msg[] | null = null,
+    startConfirmed = false,
+    inputTurnId: string | null = null,
+  ) {
     const previous = current(workspace, session);
     if (previous?.active) {
       const confirmed = startConfirmed && !previous.startConfirmed;
       const timed = previous.startedAt === null && epoch(startedAt) !== null;
+      const bound = previous.anchor.bindInputTurn(inputTurnId);
       if (confirmed) previous.startConfirmed = true;
       if (timed) previous.startedAt = epoch(startedAt);
-      if (confirmed || timed) previous.projected = undefined;
-      return confirmed || timed;
+      if (confirmed || timed || bound) previous.projected = undefined;
+      return confirmed || timed || bound;
     }
     const key = scopeKey(workspace, session);
     const known = before?.map(savedTurn).filter((id): id is string => Boolean(id));
-    const baseline = before === null || (before.length > 0 && !known?.length) ? null : known ?? [];
-    records.set(key, [...list(workspace, session), { key: `${key}:activity:${++serial}`, active: true, outcome: "running", startConfirmed, startedAt: epoch(startedAt), saved: new Set(), baseline, lastObserved: null, lastObservedKind: null, anchor: new ActivityAnchor(before), shown: [] }]);
+    // Persisted messages always carry a `turno` or `clave`; a non-null snapshot with no saved IDs
+    // means only unsaved/optimistic rows existed before this turn (e.g. turn 1 of a new task).
+    const baseline = before === null ? null : known ?? [];
+    const anchor = new ActivityAnchor(before);
+    anchor.bindInputTurn(inputTurnId);
+    records.set(key, [...list(workspace, session), { key: `${key}:activity:${++serial}`, active: true, outcome: "running", startConfirmed, startedAt: epoch(startedAt), saved: new Set(), baseline, lastObserved: null, lastObservedKind: null, anchor, shown: [] }]);
     return true;
   }
   function observe(workspace: string | null, session: string, before: readonly Msg[], after: readonly Msg[]) {
@@ -61,12 +77,28 @@ export function createActivityProjection() {
       if (message.turno) owner.saved.add(message.turno);
     });
   }
-  function finish(workspace: string | null, session: string, outcome: Exclude<TurnOutcome, "running"> = "done") {
+  function finish(
+    workspace: string | null,
+    session: string,
+    outcome: Exclude<TurnOutcome, "running"> = "done",
+    binding?: ActivityTurnBinding,
+  ) {
     const activity = current(workspace, session);
     if (!activity) return false;
+    let bound = false;
+    if (binding?.inputTurnId && activity.anchor.bindInputTurn(binding.inputTurnId)) bound = true;
+    const agentTurnId = binding?.agentTurnId?.trim();
+    if (agentTurnId && !activity.saved.has(agentTurnId)) {
+      activity.saved.add(agentTurnId);
+      bound = true;
+    }
     if (!activity.active) {
       if (activity.outcome === "done" && outcome !== "done") {
         activity.outcome = outcome;
+        activity.projected = undefined;
+        return true;
+      }
+      if (bound) {
         activity.projected = undefined;
         return true;
       }
@@ -120,14 +152,18 @@ export function createActivityProjection() {
       else buckets.set(target, [message]);
     }
     const projected: TurnActivity<Msg>[] = [];
+    const lastRecord = recordsForSession.at(-1);
+    const hasSettledAgent = visible.some((message) => message.role === "agent" && message.duration_ms !== undefined);
     for (const record of recordsForSession) {
       const fresh = buckets.get(record) ?? [];
+      const anchorPos = record.anchor.position(visible);
       const cached = !record.active ? record.projected : undefined;
       if (cached && sameMsgRefs(fresh, cached.fresh)) {
-        const anchor = record.anchor.before(visible) ?? cached.output;
-        let at = anchor ? (indexByMsg.get(anchor) ?? -1) : -1;
+        const anchor = anchorPos >= 0 ? (visible[anchorPos] ?? null) : (cached.output ?? null);
+        let at = anchorPos >= 0 ? anchorPos : (anchor ? (indexByMsg.get(anchor) ?? -1) : -1);
+        const detachedClosed = !record.active && fresh.length === 0 && at < 0 && (record !== lastRecord || (cached.outcome === "done" && hasSettledAgent));
         if (at < 0) at = trailingAt(visible, false);
-        if ((anchor ?? null) === cached.anchor && at === cached.anchorIndex) {
+        if (!detachedClosed && anchor === cached.anchor && at === cached.anchorIndex) {
           if (cached.result) projected.push(cached.result);
           continue;
         }
@@ -141,11 +177,14 @@ export function createActivityProjection() {
       const hasResponse = messages.some(isAgentOutput);
       const outcome: TurnOutcome = record.active ? "running" : record.outcome === "interrupted" || messages.some(isInterruption) ? "interrupted" : record.outcome === "failed" || messages.some(isFailure) ? "failed" : "done";
       const output = fresh.find(message => message.role !== "user") ?? messages.find(message => message.role !== "user");
-      const anchor = record.anchor.before(visible) ?? output;
+      const anchor = anchorPos >= 0 ? (visible[anchorPos] ?? null) : (output ?? null);
       const duration = [...messages].reverse().find(message => message.role === "agent" && message.duration_ms !== undefined)?.duration_ms;
-      let at = anchor ? (indexByMsg.get(anchor) ?? -1) : -1;
+      let at = anchorPos >= 0 ? anchorPos : (anchor ? (indexByMsg.get(anchor) ?? -1) : -1);
+      // A closed record that owns zero visible rows and has no anchor in `visible` must never
+      // float to `visible.length` after a settled persisted turn or jump into a newer turn.
+      const detachedClosed = !record.active && fresh.length === 0 && at < 0 && (record !== lastRecord || (outcome === "done" && hasSettledAgent));
       if (at < 0) at = trailingAt(visible, record.active);
-      const hidden = !record.active && (((outcome === "failed" || outcome === "interrupted") && !hasWork) || (outcome === "done" && !hasWork && !hasResponse && duration === undefined));
+      const hidden = detachedClosed || (!record.active && (((outcome === "failed" || outcome === "interrupted") && !hasWork) || (outcome === "done" && !hasWork && !hasResponse && duration === undefined)));
       const result: TurnActivity<Msg> | null = hidden ? null : {
         key: record.key, anchor: anchor ?? null, anchorIndex: at,
         active: record.active, outcome, startConfirmed: record.startConfirmed, startedAt: record.startedAt, durationMs: duration ?? null, messages,

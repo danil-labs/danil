@@ -258,3 +258,64 @@ test("appendOptimistic before beginActivity anchors the new active run after the
   assert.equal(activities[1].active, true);
   assert.equal(activities[1].anchorIndex, visible.length, "active turn anchors after the optimistic user bubble");
 });
+
+test("first turn of a new task with optimistic user reconciles without leaving a phantom trailing activity or leaking edits into turn 2", () => {
+  const model = createActivityProjection();
+  // Exact Mebsuta sequence: optimistic user bubble appended to draft BEFORE beginActivity("", ...).
+  const optimisticUser1 = message("Prueba 1 utilizando danil light model", { role: "user" });
+  model.begin("A", "", 1_000, [optimisticUser1]);
+  model.adopt("A", "", "s");
+  const editStep = message("Edit", {
+    role: "system",
+    meta: "usó",
+    paso: { nombre: "Edit", clase: "editar", corriendo: false, ok: true, objetivo: "prueba-ligero.txt" },
+  });
+  model.observe("A", "s", [optimisticUser1], [optimisticUser1, editStep]);
+  assert.equal(model.project("A", "s", [optimisticUser1, editStep]).length, 1);
+
+  model.finish("A", "s", "done");
+  const persistedUser1 = message("Prueba 1 utilizando danil light model", { role: "user", turno: "u1", clave: "u1:0" });
+  const persistedAgent1 = message("Los tres pasos funcionaron", { role: "agent", turno: "a1", clave: "a1:0", duration_ms: 78_890 });
+  model.reconcile("A", "s", [], [persistedUser1, persistedAgent1], true);
+
+  const afterTurn1 = model.project("A", "s", [persistedUser1, persistedAgent1]);
+  assert.equal(afterTurn1.length, 1, "only one activity record exists after turn 1 settles");
+  assert.equal(afterTurn1[0].anchor, persistedAgent1);
+  assert.equal(afterTurn1[0].anchorIndex, 1, "turn 1 activity stays anchored on turn 1, not at visible.length");
+  assert.equal(afterTurn1[0].durationMs, 78_890);
+
+  // Turn 2 asks a plain question with no file edits: turn 1's Edit step must never leak into turn 2.
+  const optimisticUser2 = message("qué modelo eres?", { role: "user" });
+  const beforeTurn2 = [persistedUser1, persistedAgent1, optimisticUser2];
+  model.observe("A", "s", [persistedUser1, persistedAgent1], beforeTurn2);
+  model.begin("A", "s", 90_000, beforeTurn2, true);
+  const afterTurn2Start = model.project("A", "s", beforeTurn2);
+  assert.equal(afterTurn2Start.length, 2);
+  assert.equal(afterTurn2Start[0].anchorIndex, 1);
+  assert.equal(afterTurn2Start[1].active, true);
+  assert.equal(afterTurn2Start[1].anchorIndex, 3);
+  assert.equal(afterTurn2Start[1].messages.some((m) => m.paso?.clase === "editar"), false, "turn 2 must not inherit turn 1 edit steps");
+});
+
+test("deterministic input_turn_id and done.id correlation binds a turn even when begin started without prior history", () => {
+  const model = createActivityProjection();
+  // External/reconnected start with before=null (unknown baseline).
+  model.begin("A", "s", 1_000, null, true, "u1");
+  const liveStep = message("Read", {
+    role: "system",
+    meta: "usó",
+    paso: { nombre: "Read", clase: "leer", corriendo: false, ok: true, objetivo: "README.md" },
+  });
+  model.observe("A", "s", [], [liveStep]);
+  model.finish("A", "s", "done", { agentTurnId: "a1", inputTurnId: "u1" });
+
+  const persistedUser = message("hola", { role: "user", turno: "u1", clave: "u1:0" });
+  const persistedAgent = message("listo", { role: "agent", turno: "a1", clave: "a1:0", duration_ms: 4_500 });
+  model.reconcile("A", "s", [], [persistedUser, persistedAgent], true);
+
+  const projected = model.project("A", "s", [persistedUser, persistedAgent]);
+  assert.equal(projected.length, 1);
+  assert.equal(projected[0].anchor, persistedAgent);
+  assert.equal(projected[0].anchorIndex, 1);
+  assert.equal(projected[0].durationMs, 4_500);
+});

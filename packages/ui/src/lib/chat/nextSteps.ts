@@ -171,6 +171,39 @@ export function usedSince(at: ReadonlyMap<string, number>, text: string, since: 
 }
 
 /**
+ * Only the latest settled agent reply at the tail of an idle thread shows `<NEXT_STEPS>` buttons:
+ * once a new turn is running, queued, or a newer user prompt exists, older suggestions hide.
+ */
+export function activeNextStepsMessage<
+  M extends {
+    role: string;
+    text: string;
+    permission?: unknown;
+    respuestas?: unknown[];
+    shell?: unknown;
+    turno?: string;
+    clave?: string;
+  },
+>(thread: readonly M[], busy: boolean, queuedCount: number, visibleText: (text: string) => string = (text) => text): M | null {
+  if (busy || queuedCount > 0) return null;
+  for (let i = thread.length - 1; i >= 0; i -= 1) {
+    const m = thread[i];
+    if (m.role === "user" && !m.permission && !m.respuestas?.length && !m.shell) return null;
+    if (m.role === "agent" && visibleText(m.text).trim().length > 0) return m;
+  }
+  return null;
+}
+
+export function isActiveNextStepsMessage<M extends { turno?: string; clave?: string }>(
+  candidate: M | undefined,
+  active: M | null,
+): boolean {
+  if (!active) return false;
+  if (!candidate || candidate === active) return true;
+  return Boolean(candidate.turno) && candidate.turno === active.turno && candidate.clave === active.clave;
+}
+
+/**
  * Los bloques del texto, fuera de cercas de código. Una apertura cuenta solo al
  * principio de su línea; el cierre, al final de una línea. Un bloque sin
  * cierre llega hasta el final del texto.

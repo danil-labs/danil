@@ -81,8 +81,10 @@ export type ChatEvent = {
   message_id?: string;
   /** Identidad reservada por el motor antes de emitir; coincide con Turn.id al guardar. */
   segment_id?: string;
-  /** Solo en `tool`/`tool_done`: con qué paso empareja. */
+  /** En `tool`/`tool_done` empareja el paso; en `task_launched`, `segment_saved` y `done` identifica el turno guardado. */
   id?: string;
+  /** En `started` y `done`: id persistido del turno de usuario que abrió esta ejecución (ausente en turnos sintéticos). */
+  input_turn_id?: string | null;
   /** Solo en `tool`: sobre qué actuó. */
   target?: string;
   /** El cuerpo del paso: salida de terminal, o el antes y después de un archivo. */

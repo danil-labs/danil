@@ -2,7 +2,7 @@ import { focusAfterPaint } from "../../../../ui/src/lib/focus";
 import { t } from "../../../../ui/src/lib/i18n";
 import { activeTrigger, type Trigger } from "../../../../ui/src/lib/mentions";
 import { opcionesDeModelos } from "../../../../ui/src/lib/models";
-import { createLastSentAtCache, usedSince } from "../../../../ui/src/lib/chat/nextSteps";
+import { activeNextStepsMessage, createLastSentAtCache, isActiveNextStepsMessage, usedSince } from "../../../../ui/src/lib/chat/nextSteps";
 import { prosa } from "../../../../ui/src/lib/prose";
 import { slashSuggestions } from "../../../../ui/src/lib/skills";
 import { highlightSpans } from "../../../../ui/src/lib/taskMentions";
@@ -28,6 +28,7 @@ import {
   type FormaDeCaja,
 } from "../model/attachmentSlots";
 import { cajasGrandes } from "./chat-large-slots";
+import { textoVisible } from "./chat-model";
 
 /** Lo que el bloque usa del cuerpo de Chat. */
 export type ChatComposerStateDeps = { campo: HTMLTextAreaElement | undefined; preguntaPendiente: Accessor<Msg | undefined>; reclamaElFoco: boolean };
@@ -323,14 +324,15 @@ export function createChatComposerState(props: ChatProps, deps: ChatComposerStat
   const cachedLastSentAt = createLastSentAtCache();
   const EMPTY_QUEUE_TEXTS: string[] = [];
   const enviadas = createMemo(() => cachedLastSentAt(props.msgs, props.cola.items.length ? props.cola.items.map((q) => q.text) : EMPTY_QUEUE_TEXTS));
-  const respuestaRapida = (desde: number): RespuestaRapida | null => {
+  const ultimaRespuestaActiva = createMemo(() => activeNextStepsMessage(props.msgs, Boolean(props.busy), props.cola.items.length, textoVisible));
+  const respuestaRapida = (desde: number, msg?: Msg): RespuestaRapida | null => {
     const mandarRapida = props.onRespuestaRapida;
-    if (!mandarRapida || props.soloLectura) return null;
+    if (!mandarRapida || props.soloLectura || !isActiveNextStepsMessage(msg, ultimaRespuestaActiva())) return null;
     return {
       puede: !isNoMachines() && (Boolean(actual()?.usable) || Boolean(props.canSendWithoutSurfaces)) && !props.esperando,
       usada: (texto) => usedSince(enviadas(), texto, desde),
       onElegir: (texto) => {
-        hilo.bajar();
+        hilo.bajar({ animacion: "instantanea", ignorarEscapes: true });
         return mandarRapida(texto);
       },
     };

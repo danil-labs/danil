@@ -148,14 +148,14 @@ export function createThreadStream(deps: ThreadStreamDeps) {
     const id = sessionId();
     return id ? vivas().includes(id) : arrancando();
   };
-  const marcarViva = (id: string, desde?: number, startConfirmed = false) =>
+  const marcarViva = (id: string, desde?: number, startConfirmed = false, inputTurnId: string | null = null) =>
     batch(() => {
       const workspace = workspaceActivo();
       if (workspace) liveThreads.add(liveThreadKey(workspace, id));
       enviarFiltro();
       setVivas((v) => (v.includes(id) ? v : [...v, id]));
       setDesdeDeTurno((d) => (id in d || desde === undefined ? d : { ...d, [id]: desde }));
-      threads.beginActivity(id, desdeDeTurno()[id] ?? null, startConfirmed);
+      threads.beginActivity(id, desdeDeTurno()[id] ?? null, startConfirmed, inputTurnId);
     });
   const marcarQuieta = (id: string, outcome: "done" | "failed" | "interrupted" = "done") =>
     batch(() => {
