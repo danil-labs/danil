@@ -517,6 +517,12 @@ const steps = [
     root,
   ],
   [
+    "Golden regression: machine_starting, sin_cupo, sin_saldo and stale chunks never render as generic errors (G2)",
+    process.execPath,
+    ["--test", "--experimental-strip-types", join(root, "tests/unit/status-golden.test.ts")],
+    root,
+  ],
+  [
     "A decided or in-flight permission is not painted as closed and a reread does not erase new gates",
     process.execPath,
     ["--test", "--experimental-strip-types", join(root, "tests/unit/permission-gates.test.ts")],

@@ -1,0 +1,299 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+
+import "../helpers/catalog.ts";
+import { createActivityProjection } from "../../../../packages/features/chat/src/model/activity.ts";
+import { createChatBlocksCache } from "../../../../packages/features/chat/src/model/chatBlocksCache.ts";
+import {
+  esFalloReal,
+  esInterrupcionDelHilo,
+  filaDeRechazo,
+  gestoDeLaFila,
+  prosaDelFallo,
+  reportarRechazo,
+  statusDelHilo,
+} from "../../../../packages/features/chat/src/model/failures.ts";
+import type { Msg } from "../../../../packages/features/chat/src/model/messageTypes.ts";
+import { queueUnsent } from "../../../../packages/features/chat/src/queries/send-outbox.ts";
+import { FleetError } from "../../../../packages/features/machines/src/model/fleet/errors.ts";
+import { asFailure } from "../../../../packages/ui/src/lib/failure.ts";
+import {
+  formatStatusPhrase,
+  statusOf,
+  statusPresentation,
+} from "../../../../packages/ui/src/lib/status/index.ts";
+
+const blockHelpers = {
+  isInterruption: (m: Msg) => esInterrupcionDelHilo(m),
+  systemStep: (m: Msg) => ({ tipo: "otro" as const, texto: m.text }),
+};
+
+test("G2 Caso 1: machine_starting entra a la cola en tarea existente y nunca produce bloque de error ni pasos", () => {
+  const variants: unknown[] = [
+    new FleetError("machine_off", "mch_1", "machine_starting", true),
+    { code: "machine_starting", detail: "machine_starting" },
+    { what: "Encendiendo Nube…", detail: "machine_starting", code: "machine_starting", clase: "transient" },
+    { code: "operation_in_progress", detail: "wake" },
+  ];
+
+  for (const err of variants) {
+    const row = filaDeRechazo(err);
+    assert.equal(row.meta, "fallo", "contrato aditivo opción B conserva meta='fallo'");
+    assert.equal(row.fallo.status_class, "transient");
+    assert.equal(esFalloReal(row), false, "machine_starting no es fallo real");
+
+    const status = statusDelHilo(row);
+    assert.equal(status.clase, "transient");
+    assert.equal(status.reportable, false);
+
+    const ui = statusPresentation(status);
+    assert.equal(ui.role, "status");
+    assert.equal(ui.icon, "spinner");
+    assert.equal(ui.showPrefix, false);
+    assert.equal(ui.showDetail, false);
+    assert.equal(gestoDeLaFila(row, true), null, "sin fallbackRetry no ofrece Reintentar");
+
+    const phrase = prosaDelFallo(row);
+    assert.doesNotMatch(phrase, /Hubo un error/i);
+  }
+
+  // En una tarea abierta (`abierta` + `intento`), `machine_starting` y `machine_stopped` van directo a la cola de salida.
+  for (const err of [
+    new FleetError("machine_off", "mch_1", "machine_starting", true),
+    { code: "machine_stopped", detail: "machine_off" },
+  ]) {
+    const enqueued: unknown[] = [];
+    const rejected: Msg[] = [];
+    let quiet: string | null = null;
+    const turnoPropio: Msg = { role: "user", text: "hola" };
+    const queued = queueUnsent(
+      {
+        threads: {
+          outboxEnqueue: (entry) => {
+            enqueued.push(entry);
+            return entry;
+          },
+          rejectOptimistic: (_session, rows) => {
+            rejected.push(...rows);
+          },
+        },
+        marcarQuieta: (s) => {
+          quiet = s;
+        },
+      },
+      {
+        error: err,
+        intento: { args: { prompt: "hola" }, machine: "mch_1" },
+        abierta: "t_1",
+        respuestas: false,
+        enviado: false,
+        clientMessageId: "cm_1",
+        proyecto: "p_1",
+        clave: "t_1",
+        text: "hola",
+        turnoPropio,
+        entrando: [],
+      },
+    );
+    assert.equal(queued, true, "debe entrar a la cola de salida en vez de pintar fila de error");
+    assert.equal(enqueued.length, 1);
+    assert.equal(rejected.length, 1);
+    assert.equal(quiet, "t_1");
+  }
+
+  // Camino sin cola (p. ej. tarea nueva): `fallbackRetry` evita un spinner fijo sin salida.
+  const appended: { role: "system"; text: string; fallo: unknown; meta: string }[] = [];
+  const row = reportarRechazo(
+    { appendLive: (_s, rows) => appended.push(...rows) },
+    "t_new",
+    asFailure({ code: "machine_starting", detail: "booting" }),
+    undefined,
+    { fallbackRetry: true },
+  );
+  assert.equal(appended.length, 1);
+  assert.equal(row.meta, "fallo");
+  assert.equal(statusDelHilo(row).clase, "transient");
+  assert.equal(statusDelHilo(row).action, "retry");
+});
+
+test("G2 camino completo chatBlocksCache + activity: toda clase sale como bloque 'msg' y clases calmas no marcan error", () => {
+  const cases: { name: string; err: unknown; expectedClass: string; realFailure: boolean }[] = [
+    { name: "machine_starting", err: { code: "machine_starting" }, expectedClass: "transient", realFailure: false },
+    { name: "insufficient_capacity", err: { code: "insufficient_capacity" }, expectedClass: "transient", realFailure: false },
+    { name: "queue_full", err: { code: "queue_full" }, expectedClass: "quota_limit", realFailure: false },
+    { name: "workspace_mismatch", err: { code: "workspace_mismatch" }, expectedClass: "action_required", realFailure: false },
+    { name: "sin_cupo", err: { code: "sin_cupo" }, expectedClass: "quota_limit", realFailure: false },
+    { name: "interrupted", err: { code: "interrupted" }, expectedClass: "info", realFailure: false },
+    { name: "start_timeout", err: { code: "start_timeout" }, expectedClass: "error", realFailure: true },
+  ];
+
+  for (const c of cases) {
+    const cache = createChatBlocksCache();
+    const row = filaDeRechazo(c.err);
+    const msgs: Msg[] = [
+      { role: "user", text: "prueba" },
+      { role: "system", meta: "usó", text: "read_file", paso: { tipo: "leer", texto: "a.ts" } },
+      row,
+    ];
+    const blocks = cache.build(
+      {
+        msgs,
+        activities: [],
+        activityOwners: new Map(),
+        busy: false,
+        hasHandoff: false,
+        freeNoticeLabel: "",
+        helpers: blockHelpers,
+      },
+      undefined,
+    );
+    assert.equal(blocks.at(-1)?.tipo, "msg", `${c.name}: debe llegar a HitoDelHilo como bloque 'msg', no 'pasos'`);
+    const stepsBlock = blocks.find((b) => b.tipo === "pasos");
+    assert.equal(
+      stepsBlock?.tipo === "pasos" && stepsBlock.activity?.outcome === "failed",
+      c.realFailure,
+      `${c.name}: pasos.activity.outcome === 'failed' debe ser ${c.realFailure}`,
+    );
+    assert.equal(statusDelHilo(row).clase, c.expectedClass);
+    assert.equal(esFalloReal(row), c.realFailure);
+
+    // `activity.ts` tampoco marca el turno como `failed` si la clase es calma.
+    const proj = createActivityProjection();
+    proj.begin("w1", "s1", 1000, []);
+    proj.observe("w1", "s1", [], msgs);
+    proj.finish("w1", "s1", "done");
+    const projected = proj.project("w1", "s1", msgs, 2000);
+    assert.equal(
+      projected.at(-1)?.outcome === "failed",
+      c.realFailure,
+      `${c.name}: activity outcome failed debe ser ${c.realFailure}`,
+    );
+  }
+
+  // `meta: "interrupted"` futuro también sale como bloque `msg` y no como fallo real.
+  const cache = createChatBlocksCache();
+  const futureInterrupted: Msg = { role: "system", meta: "interrupted", text: "Interrumpido." };
+  const blocks = cache.build(
+    {
+      msgs: [{ role: "user", text: "x" }, futureInterrupted],
+      activities: [],
+      activityOwners: new Map(),
+      busy: false,
+      hasHandoff: false,
+      freeNoticeLabel: "",
+      helpers: blockHelpers,
+    },
+    undefined,
+  );
+  assert.equal(blocks.at(-1)?.tipo, "msg");
+  assert.equal(esInterrupcionDelHilo(futureInterrupted), true);
+  assert.equal(esFalloReal(futureInterrupted), false);
+
+  // Motores viejos que guardaron la interrupción con `fallo: { clase: "desconocido" }` tampoco pintan «Hubo un error».
+  const legacyInterrupted: Msg = {
+    role: "system",
+    meta: "fallo",
+    text: "Interrumpido.",
+    fallo: { clase: "desconocido", detail: "" },
+  };
+  assert.equal(esInterrupcionDelHilo(legacyInterrupted), true);
+  assert.equal(statusDelHilo(legacyInterrupted).clase, "info");
+  assert.equal(esFalloReal(legacyInterrupted), false);
+});
+
+test("G2 Caso 2: sin_cupo con resumes_at es quota_limit neutro, sin 'Hubo un error', sin '..' y sin año en <12m", () => {
+  const now = new Date(2026, 11, 9, 10, 0).getTime();
+  const resumesAt = new Date(2027, 0, 2, 11, 54).getTime();
+  const row = {
+    role: "system" as const,
+    meta: "fallo",
+    text: "",
+    fallo: { clase: "sin_cupo", detail: "429 rate_limit", resumes_at: resumesAt },
+  };
+  const status = statusDelHilo(row);
+  assert.equal(status.clase, "quota_limit");
+  assert.equal(status.action, "switch_account");
+  assert.equal(status.reportable, false);
+  assert.equal(esFalloReal(row), false);
+
+  const ui = statusPresentation(status);
+  assert.equal(ui.role, "status");
+  assert.equal(ui.tone, "neutral");
+  assert.equal(ui.icon, "quota");
+  assert.equal(ui.showPrefix, false);
+  assert.equal(ui.showDetail, false);
+
+  const phraseEsMx = formatStatusPhrase(status, "es", { now, locale: "es-MX" });
+  assert.match(phraseEsMx, /^Se acabó el cupo de esta cuenta\. Sigue sola el .+ a las /);
+  assert.doesNotMatch(phraseEsMx, /\.\./);
+  assert.doesNotMatch(phraseEsMx, /2027/);
+  assert.doesNotMatch(phraseEsMx, /Hubo un error/i);
+
+  const gesto = gestoDeLaFila(row, true);
+  assert.equal(gesto?.accion, "cuentas");
+  assert.equal(gesto?.clave, "chat.failure.other_account");
+});
+
+test("G2 sin_saldo es action_required y siempre ofrece Comprar créditos (top_up)", () => {
+  const row = {
+    role: "system" as const,
+    meta: "fallo",
+    text: "",
+    fallo: { clase: "sin_saldo", detail: "402 insufficient_funds" },
+  };
+  const status = statusDelHilo(row);
+  assert.equal(status.clase, "action_required");
+  assert.equal(status.action, "top_up");
+  assert.equal(status.secondaryAction, undefined);
+  assert.equal(status.reportable, false);
+  assert.equal(esFalloReal(row), false);
+
+  const ui = statusPresentation(status);
+  assert.equal(ui.role, "status");
+  assert.equal(ui.showPrefix, false);
+  assert.equal(ui.showDetail, false);
+
+  assert.equal(prosaDelFallo(row), "Se acabó el saldo de esta cuenta.");
+  assert.deepEqual(gestoDeLaFila(row, true), { accion: "creditos", clave: "chat.failure.top_up" });
+});
+
+test("G2 chunk perdido tras despliegue se clasifica action_required con Recargar y sin alerta ni detalle", () => {
+  const err = new TypeError("Failed to fetch dynamically imported module: https://app.danil.ai/assets/ArtifactDrawer-abc.js");
+  const row = filaDeRechazo(err);
+  assert.equal(row.meta, "fallo");
+  assert.equal(row.fallo.clase, "nueva_version");
+  assert.equal(row.fallo.status_class, "action_required");
+  assert.equal(row.fallo.detail, "");
+  assert.equal(esFalloReal(row), false);
+
+  const status = statusDelHilo(row);
+  assert.equal(status.clase, "action_required");
+  assert.equal(status.action, "reload");
+  assert.equal(status.autoRetry, "reload");
+
+  const ui = statusPresentation(status);
+  assert.equal(ui.role, "status");
+  assert.equal(ui.showPrefix, false);
+  assert.equal(ui.showDetail, false);
+});
+
+test("G2 errores reales conservan role='alert', prefijo de error, detalle y Reintentar solo si vigente", () => {
+  const row = filaDeRechazo({ code: "start_failed", detail: "host timeout" });
+  assert.equal(row.meta, "fallo");
+  assert.equal(esFalloReal(row), true);
+  const status = statusDelHilo(row);
+  assert.equal(status.clase, "error");
+  assert.equal(status.reportable, true);
+
+  const ui = statusPresentation(status);
+  assert.equal(ui.role, "alert");
+  assert.equal(ui.showPrefix, true);
+  assert.equal(ui.showDetail, true);
+
+  assert.equal(gestoDeLaFila(row, true)?.accion, "reintentar");
+  assert.equal(gestoDeLaFila(row, false), null);
+
+  const unknown = statusOf(new Error("boom"));
+  assert.equal(unknown.clase, "error");
+  assert.equal(statusPresentation(unknown).role, "alert");
+});

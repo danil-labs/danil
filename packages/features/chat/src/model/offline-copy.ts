@@ -1,4 +1,4 @@
-import { errorCode } from "../../../../ui/src/lib/errorCode.ts";
+import { isMachineReachable, isRefusedBeforeSend } from "../../../../ui/src/lib/status/index.ts";
 import type { Session } from "./transcript-types.ts";
 
 /**
@@ -86,19 +86,14 @@ export function overflow(copies: Iterable<CopyMeta>, limits: CopyLimits = COPY_L
 export const replacedBy = (copies: Iterable<CopyMeta>, copy: CopyMeta) =>
   [...copies].filter((other) => other.key !== copy.key && sameTask(other, copy)).map((other) => other.key);
 
-const UNREACHABLE = new Set(["machine_off", "machine_timeout", "machine_lost", "machine_starting", "app_unavailable"]);
-const UNREACHABLE_KEYS = new Set(["shell.service.unreachable", "shell.service.machine_off", "shell.service.machine_starting"]);
-/** Antes de mandar nada: la flota lo rechaza sin que la máquina lo haya visto. */
-const REFUSED = new Set(["machine_off", "machine_starting", "shell.service.machine_off", "shell.service.machine_starting"]);
-
 const keyOf = (error: unknown): string | null => {
   const what = error && typeof error === "object" ? (error as { what?: unknown }).what : error;
   const key = what && typeof what === "object" ? (what as { clave?: unknown }).clave : what;
   return typeof key === "string" ? key : null;
 };
 
-/** La máquina dueña no contesta: apagada, desconectada o sin respuesta a tiempo. */
-export const unreachable = (error: unknown) => UNREACHABLE.has(errorCode(error) ?? "") || UNREACHABLE_KEYS.has(keyOf(error) ?? "");
+/** La máquina dueña no contesta: derivado del catálogo único (`reachable === false`). */
+export const unreachable = (error: unknown) => !isMachineReachable(error);
 /** Sin contestar y sin saber si llegó: lo que no es un rechazo previo puede haberse entregado. */
-export const ambiguous = (error: unknown) => unreachable(error) && !REFUSED.has(errorCode(error) ?? "") && !REFUSED.has(keyOf(error) ?? "");
+export const ambiguous = (error: unknown) => unreachable(error) && !isRefusedBeforeSend(error);
 export const errorKey = keyOf;

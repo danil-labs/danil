@@ -148,6 +148,8 @@ export type ChatProps = {
    * entrada que ofrecer, y un desplegable vacío deja sin saber qué hacer.
    */
   onConectar: () => void;
+  /** Llevar a comprar créditos o revisar el plan (disponible en todos los planes, Free incluido). */
+  onComprarCreditos?: () => void;
   /**
    * Volver a mandar lo último que escribió la persona, tal cual. Lo ofrece
    * la fila de un fallo que reintentar puede arreglar —el proveedor caído,

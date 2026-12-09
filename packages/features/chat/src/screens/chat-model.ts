@@ -4,7 +4,7 @@ import type { ObservedTurnActivity as TurnActivity } from "../model/activityObse
 import { t } from "../../../../ui/src/lib/i18n";
 import { type MentionSource } from "../../../../ui/src/lib/mentions";
 import { type Clase, type Paso, pasoDe, pasoDePermiso } from "../../../../ui/src/lib/steps";
-import { avisoDeEncargado } from "../model/failures";
+import { avisoDeEncargado, esInterrupcionDelHilo } from "../model/failures";
 import { type InputMessage } from "../components/YourMessages";
 import { type PresentedActivityBlock, type ActivityChunk } from "../model/activityBlocks";
 import type { Msg } from "../model/messageTypes";
@@ -125,18 +125,10 @@ function textoVisible(texto: string) {
 
 /**
  * La interrupción es un hito del hilo, no un error recuperable por texto.
- *
- * Se conserva el formato anterior: las transcripciones ya escritas llevan
- * el aviso largo, y al reabrirlas se ven igual de compactas que las nuevas.
+ * Reconoce tanto el formato nuevo (`meta: "interrupted"`, `status_class: "info"`) como el anterior.
  */
 function esInterrupcion(msg: Msg) {
-  return (
-    msg.role === "system" &&
-    msg.meta === "fallo" &&
-    (msg.text === "Interrumpido." ||
-      msg.text === "chat.turn.cancelled" ||
-      msg.text.startsWith("Turno interrumpido."))
-  );
+  return esInterrupcionDelHilo(msg);
 }
 
 /**

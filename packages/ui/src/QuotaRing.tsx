@@ -10,18 +10,21 @@ export function ringToneClass(remaining: number): string {
   return "text-success-strong";
 }
 
-/** Mini circular progress ring badge tucked tightly over the top-right corner of a provider icon. */
-export function QuotaRing(props: { remaining: number; stale?: boolean }) {
+/** Mini circular progress ring badge tucked tightly over the top-right corner of a provider icon, or inline in StatusNote. */
+export function QuotaRing(props: { remaining: number; stale?: boolean; inline?: boolean; toneClass?: string }) {
   const offset = () => RING_C * (1 - Math.max(0, Math.min(100, props.remaining)) / 100);
+  const strokeTone = () => props.toneClass ?? ringToneClass(props.remaining);
   return (
     <span
       class={cn(
-        "pointer-events-none absolute top-[1px] right-[1px] grid size-[11px] place-items-center rounded-full bg-surface/90",
+        props.inline
+          ? "inline-grid size-[13px] shrink-0 place-items-center"
+          : "pointer-events-none absolute top-[1px] right-[1px] grid size-[11px] place-items-center rounded-full bg-surface/90",
         props.stale && "opacity-60",
       )}
       aria-hidden="true"
     >
-      <svg viewBox="0 0 12 12" class="size-[11px] -rotate-90" aria-hidden="true">
+      <svg viewBox="0 0 12 12" class={cn(props.inline ? "size-[13px]" : "size-[11px]", "-rotate-90")} aria-hidden="true">
         <circle
           cx="6"
           cy="6"
@@ -29,7 +32,7 @@ export function QuotaRing(props: { remaining: number; stale?: boolean }) {
           fill="none"
           stroke="currentColor"
           stroke-width="2.1"
-          class="text-neutral-500/25"
+          class={props.inline && props.remaining <= 0 ? cn(strokeTone(), "opacity-60") : "text-neutral-500/25"}
         />
         <circle
           cx="6"
@@ -41,7 +44,7 @@ export function QuotaRing(props: { remaining: number; stale?: boolean }) {
           stroke-linecap="round"
           stroke-dasharray={`${RING_C}`}
           stroke-dashoffset={`${offset()}`}
-          class={ringToneClass(props.remaining)}
+          class={strokeTone()}
         />
       </svg>
     </span>

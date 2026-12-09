@@ -2,11 +2,18 @@ import { esClave, t } from "./i18n.ts";
 import { prosa, type Prosa } from "./prose.ts";
 import { STORAGE_NOTICE_KEYS, isDiskFull } from "./disk-space.ts";
 import { isChunkLoadError } from "./new-version.ts";
+import { statusOf, type Status, type StatusClass } from "./status/index.ts";
 
 /** A chunk this tab names is gone: a newer deploy is out. Said in words, never the browser's `TypeError`. */
 export const NEW_VERSION_KEY = "common.failure.new_version";
 
-export type Failure = { what: Prosa; detail: string };
+export type Failure = {
+  what: Prosa;
+  detail: string;
+  code?: string;
+  clase?: StatusClass;
+  status?: Status;
+};
 
 type Data = Record<string, string | number>;
 const record = (e: unknown): e is Record<string, unknown> => e !== null && typeof e === "object";
@@ -90,11 +97,22 @@ function phrase(e: unknown, datos?: Data): Prosa | null {
 /** Una estructura inesperada nunca sustituye la explicación por su coerción a texto. */
 export function asFailure(e: unknown, datos?: Data): Failure {
   const envelope = record(e) && "what" in e;
+  const st = record(e) && record(e.status) && typeof e.status.clase === "string"
+    ? (e.status as Status)
+    : statusOf(e);
   const what = (envelope || claveDe(e)) && phrase(whatOf(e), datos);
+  const resolvedWhat: Prosa = what
+    ? conExplicacion(what, e)
+    : st.code !== "unknown"
+      ? conExplicacion(st.what, e)
+      : { clave: "common.failure.generic" };
   return {
-    what: what ? conExplicacion(what, e) : { clave: "common.failure.generic" },
+    what: resolvedWhat,
     // Nothing to report: the page is behind, not broken.
     detail: isChunkLoadError(e) ? "" : diagnostic(envelope ? e.detail : e),
+    code: st.code,
+    clase: st.clase,
+    status: { ...st, what: resolvedWhat },
   };
 }
 

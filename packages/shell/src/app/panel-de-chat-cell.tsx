@@ -287,6 +287,7 @@ export function createPanelDeChatCell(deps: PanelDeChatCellDeps) {
         surfacesConfirmed={composer.surfacesConfirmed()}
         canSendWithoutSurfaces={composer.canSendWithoutSurfaces()}
         onConectar={() => setSettings("proveedores-ia")}
+        onComprarCreditos={() => setSettings("cuenta-danil")}
         onReintentar={() => void reintentar()}
         reintento={reintento()?.session === pp.sesion ? reintento() : null}
         enFondo={enFondo().includes(pp.sesion ?? "")}

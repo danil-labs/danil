@@ -1,6 +1,7 @@
 import { observedActivityUpdate, type ActivityObservationKind, type ObservedTurnActivity as TurnActivity } from "./activityObservation.ts";
 import type { Msg } from "./messageTypes.ts";
 import { ActivityAnchor, savedActivityTurn as savedTurn } from "./activityAnchor.ts";
+import { esFalloReal, esInterrupcionDelHilo } from "./failures.ts";
 import type { TurnOutcome } from "./turnActivity.ts";
 export type { TurnActivity, TurnOutcome } from "./turnActivity.ts";
 type ProjectedActivity = { fresh: readonly Msg[]; output: Msg | undefined; anchor: Msg | null; anchorIndex: number; outcome: TurnOutcome; durationMs: number | null; result: TurnActivity<Msg> | null };
@@ -8,9 +9,8 @@ type RecordOfActivity = { key: string; active: boolean; outcome: TurnOutcome; st
 const sameMsgRefs = (a: readonly Msg[], b: readonly Msg[]) => a === b || (a.length === b.length && a.every((m, i) => m === b[i]));
 const scopeKey = (workspace: string | null, session: string) => JSON.stringify([workspace, session]);
 const epoch = (value: number | null) => value !== null && Number.isFinite(value) && value > 0 ? value : null;
-const isInterruption = (m: Msg) =>
-  m.role === "system" && m.meta === "fallo" && (m.text === "Interrumpido." || m.text === "chat.turn.cancelled" || m.text.startsWith("Turno interrumpido."));
-const isFailure = (m: Msg) => m.role === "system" && m.meta === "fallo" && !isInterruption(m);
+const isInterruption = (m: Msg) => esInterrupcionDelHilo(m);
+const isFailure = (m: Msg) => esFalloReal(m);
 const isRealWork = (m: Msg) =>
   !m.shell && Boolean(m.paso || m.permission || (m.role === "system" && m.meta === "usó") || m.razonamiento?.length);
 const isAgentOutput = (m: Msg) =>

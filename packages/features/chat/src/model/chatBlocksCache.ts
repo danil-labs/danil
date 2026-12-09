@@ -8,7 +8,7 @@ import {
   placeActivities,
   type PresentedActivityBlock,
 } from "./activityBlocks.ts";
-import { cupoResuelveElFallo } from "./failures.ts";
+import { cupoResuelveElFallo, esFalloReal } from "./failures.ts";
 import { freeMcpNoticeAt } from "./free-mcp-notice.ts";
 import { esFilaDeLaBandeja } from "./inboxRows.ts";
 import { ponerLanzamiento } from "./launchGroups.ts";
@@ -141,13 +141,14 @@ function buildRawBlocks(
     if (m.meta === "shell_reply") continue;
     const anterior = out.at(-1);
     if (m.meta === "cupo" && anterior?.tipo === "msg" && cupoResuelveElFallo(anterior.msg.fallo?.clase)) out.pop();
-    if (m.role === "system" && m.meta === "fallo" && !helpers.isInterruption(m) && anterior?.tipo === "pasos") {
+    if (esFalloReal(m) && !helpers.isInterruption(m) && anterior?.tipo === "pasos") {
       anterior.failedBeforeError = true;
     }
     if (
       m.role !== "system"
       || m.meta === "history_gap"
       || m.meta === "fallo"
+      || m.meta === "interrupted"
       || m.meta === "aviso"
       || m.meta === "cupo"
       || m.meta === "engine_updated"

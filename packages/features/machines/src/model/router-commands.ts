@@ -1,3 +1,4 @@
+import { type Status, type StatusClass } from "../../../../ui/src/lib/status/index.ts";
 import { type Slice } from "./fleet/index.ts";
 
 export type Args = Record<string, unknown>;
@@ -6,7 +7,7 @@ export type Options = { headers?: HeadersInit } | undefined;
 
 export type Invoke = (command: string, args?: Args, options?: Options) => Promise<unknown>;
 
-export type Failure = { what: unknown; detail: unknown };
+export type Failure = { what: unknown; detail: unknown; code?: string; clase?: StatusClass; status?: Status };
 
 /** Content reads may use display copies; list_live_turns remains local to the window. */
 export const FAN = new Set(["list_projects", "list_portfolios", "list_live_sessions", "list_workspace_attention", "list_session_git", "list_task_mentions"]);

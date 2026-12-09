@@ -69,6 +69,8 @@ function normalizeCodeString(raw: string): string | null {
   if (s === "chat.turn.unsaved") return "turn_unsaved";
   if (s === "service.error.command" || s === "shell.service.command") return "command";
   if (s === "shell.service.busy") return "service_busy";
+  if (s === "shell.service.machine_off") return "machine_off";
+  if (s === "shell.service.machine_starting") return "machine_starting";
   if (s === "shell.service.engine_down") return "app_unavailable";
   if (s === "shell.service.unreachable") return "io";
   if (s === "shell.service.too_large") return "response_too_large";
@@ -113,7 +115,12 @@ export function codeOf(error: unknown, depth = 0): string | null {
     const innerFromDetail = error.detail !== undefined ? codeOf(error.detail, depth + 1) : null;
     const innerFromError = error.error !== undefined ? codeOf(error.error, depth + 1) : null;
     const inner = innerFromDetail ?? innerFromError;
-    if (inner) return inner;
+    if (inner) {
+      if (normalizedCode === "machine_off" && inner === "start_failed" && error.canWake === false) {
+        return "machine_off";
+      }
+      return inner;
+    }
   }
 
   if (normalizedCode) return normalizedCode;
