@@ -32,7 +32,7 @@ import MessageCircleQuestion from "lucide-solid/icons/message-circle-question-ma
 import Paperclip from "lucide-solid/icons/paperclip";
 import SquareTerminal from "lucide-solid/icons/square-terminal";
 import TriangleAlert from "lucide-solid/icons/triangle-alert";
-import { Show } from "solid-js";
+import { createMemo, Show } from "solid-js";
 import { Input } from "../../../../ui/src/Input";
 
 /** Lo que el bloque usa del cuerpo de Chat. */
@@ -44,6 +44,7 @@ export type ChatComposerDeps = { CampoDeLaCaja: ReturnType<typeof createChatComp
 /** Movido tal cual de Chat.tsx (el componente `Chat`, tarea 2.6). Lo que usa del cuerpo de Chat llega por `deps`. */
 export function createChatComposer(props: ChatProps, deps: ChatComposerDeps) {
   const { CampoDeLaCaja, MenuDeSugerencias, PermisoDeLaCaja, PreguntaDeLaCaja, actual, attachmentFailure, bloqueoDeSuperficie, cambiarModo, carpetaDeTerminal, efforts, elegido, elegirArchivos, entradaActiva, faltaUnanime, listo, mandar, menuOpen, modoAlMargen, modoTerminal, opciones, preguntaPendiente, preguntaPlegada, presentation, pulsoDeModo, setSoltadoDe, cajasVisibles, cancelarCaja, ordenesOcultas, trigger } = deps;
+  const hasMessage = createMemo(() => Boolean(props.input.trim() || props.adjuntos.length));
   const BarraDeLaCaja = () => (
         <div class="flex min-w-0 items-center gap-1 px-2">
           {/* Vuelve a abrir el diálogo de archivos de golpe. Contexto y
@@ -170,7 +171,7 @@ export function createChatComposer(props: ChatProps, deps: ChatComposerDeps) {
               </Button>
             </Show>
             <Show when={!modoTerminal() || props.busy}>
-            <ComposerAction busy={props.busy || Boolean(props.handoff && props.stopping)} stopping={props.stopping} hasMessage={Boolean(props.input.trim() || props.adjuntos.length)} canSend={listo() || !!sendInterceptor()} onStop={props.onStop} />
+            <ComposerAction busy={props.busy || Boolean(props.handoff && props.stopping)} stopping={props.stopping} hasMessage={hasMessage()} canSend={listo() || !!sendInterceptor()} onStop={props.onStop} />
             </Show>
           </div>
         </div>

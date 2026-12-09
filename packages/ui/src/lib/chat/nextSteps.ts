@@ -125,6 +125,47 @@ export function lastSentAt(
   return at;
 }
 
+/** Reuses the previous map when no user prompt or queued message changed. */
+export function createLastSentAtCache(): (
+  thread: readonly { role: string; text: string }[],
+  queue: readonly string[],
+) => Map<string, number> {
+  let prevThread: readonly { role: string; text: string }[] = [];
+  let prevQueue: readonly string[] = [];
+  let prevResult = new Map<string, number>();
+
+  return (thread, queue) => {
+    const sameQueue =
+      queue.length === prevQueue.length && queue.every((item, index) => item === prevQueue[index]);
+    if (sameQueue && thread.length >= prevThread.length) {
+      let userChanged = false;
+      for (let i = 0; i < prevThread.length; i++) {
+        if (thread[i] === prevThread[i]) continue;
+        if (prevThread[i]?.role === "user" || thread[i]?.role === "user") {
+          userChanged = true;
+          break;
+        }
+      }
+      if (!userChanged) {
+        for (let i = prevThread.length; i < thread.length; i++) {
+          if (thread[i]?.role === "user") {
+            userChanged = true;
+            break;
+          }
+        }
+      }
+      if (!userChanged) {
+        prevThread = thread;
+        return prevResult;
+      }
+    }
+    prevThread = thread;
+    prevQueue = queue;
+    prevResult = lastSentAt(thread, queue);
+    return prevResult;
+  };
+}
+
 export function usedSince(at: ReadonlyMap<string, number>, text: string, since: number): boolean {
   return (at.get(text) ?? -1) > since;
 }

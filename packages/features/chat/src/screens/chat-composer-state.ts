@@ -1,8 +1,8 @@
 import { focusAfterPaint } from "../../../../ui/src/lib/focus";
 import { t } from "../../../../ui/src/lib/i18n";
-import { activeTrigger } from "../../../../ui/src/lib/mentions";
+import { activeTrigger, type Trigger } from "../../../../ui/src/lib/mentions";
 import { opcionesDeModelos } from "../../../../ui/src/lib/models";
-import { lastSentAt, usedSince } from "../../../../ui/src/lib/chat/nextSteps";
+import { createLastSentAtCache, usedSince } from "../../../../ui/src/lib/chat/nextSteps";
 import { prosa } from "../../../../ui/src/lib/prose";
 import { slashSuggestions } from "../../../../ui/src/lib/skills";
 import { highlightSpans } from "../../../../ui/src/lib/taskMentions";
@@ -11,7 +11,7 @@ import { seMandaSinSuperficie } from "../../../../ui/src/lib/queue.ts";
 import { taskChatPresentation } from "../components/TaskChatPresentation";
 import type { RespuestaRapida } from "../components/thread/AgentAnswer";
 import type { Msg } from "../model/messageTypes";
-import { computeComposerLayout, createComposerHeightController } from "../model/composerLayout";
+import { computeComposerLayout, createComposerHeightController, supportsNativeFieldSizing } from "../model/composerLayout";
 import { seguirElFondo } from "../model/paste";
 import { createVisualBudget } from "../model/visualBudget";
 import type { ChatProps } from "./chat-props";
@@ -139,22 +139,25 @@ export function createChatComposerState(props: ChatProps, deps: ChatComposerStat
   let campoResize: ResizeObserver | undefined;
   let campoWidth = -1;
   const alturaCampo = createComposerHeightController();
+  const nativeFieldSizing = supportsNativeFieldSizing();
   onCleanup(() => { campoResize?.disconnect(); campoResize = undefined; });
   const tomarCampo = (el: HTMLTextAreaElement) => {
     deps.campo = el;
-    alturaCampo.reset();
-    campoResize?.disconnect();
-    campoWidth = el.clientWidth;
-    if (typeof ResizeObserver !== "undefined") {
-      campoResize = new ResizeObserver(() => {
-        const nextWidth = el.clientWidth;
-        if (nextWidth === campoWidth) return;
-        campoWidth = nextWidth;
-        ajustarAlto(true);
-      });
-      campoResize.observe(el);
+    if (!nativeFieldSizing) {
+      alturaCampo.reset();
+      campoResize?.disconnect();
+      campoWidth = el.clientWidth;
+      if (typeof ResizeObserver !== "undefined") {
+        campoResize = new ResizeObserver(() => {
+          const nextWidth = el.clientWidth;
+          if (nextWidth === campoWidth) return;
+          campoWidth = nextWidth;
+          ajustarAlto(true);
+        });
+        campoResize.observe(el);
+      }
+      ajustarAlto();
     }
-    ajustarAlto();
     if (!deps.reclamaElFoco) return;
     deps.reclamaElFoco = false;
     // Tras el pintado, como el efecto de `vacia`: enfocar al montar fuerza layout.
@@ -168,11 +171,13 @@ export function createChatComposerState(props: ChatProps, deps: ChatComposerStat
   const fieldSpans = createMemo(() =>
     highlightSpans(props.input, props.taskMentions ?? [], commandNames(), props.recipients ?? [], skillNames()),
   );
-  const hasHighlight = () => fieldSpans().some((tramo) => tramo.kind);
+  const hasHighlight = createMemo(() => fieldSpans().some((tramo) => tramo.kind));
   /** Dónde dejar el cursor cuando el texto nuevo ya haya bajado. */
 
   /** La caja crece con el texto hasta su tope y ahí empieza a scrollear. */
-  const ajustarAlto = (forzarEncoger = false) => alturaCampo.adjust(deps.campo, campoWidth, forzarEncoger);
+  const ajustarAlto = (forzarEncoger = false) => {
+    if (!nativeFieldSizing) alturaCampo.adjust(deps.campo, campoWidth, forzarEncoger);
+  };
 
   /**
    * El alto pertenece al valor que se está mostrando, no al gesto que lo
@@ -180,7 +185,7 @@ export function createChatComposerState(props: ChatProps, deps: ChatComposerStat
    * ningún `input` nativo que dispare `ajustarAlto`; sin este efecto queda
    * la altura del mensaje largo en una caja ya vacía (cubre también insertar una sugerencia, reintentar y otra escritura programática).
    */
-  createEffect(on(() => props.input, () => ajustarAlto()));
+  if (!nativeFieldSizing) createEffect(on(() => props.input, () => ajustarAlto()));
 
   // Memo y no accesor: `props.msgs` se rehace con cada evento del turno, y un
   // accesor hace correr a `on(vacia, …)` en cada uno con el mismo booleano.
@@ -314,9 +319,10 @@ export function createChatComposerState(props: ChatProps, deps: ChatComposerStat
   // El campo no pide superficie: sin cuenta conectada hay que poder escribir un `!`.
   // Con una VM apagada que despierta al enviar y sin caché previa (`canSendWithoutSurfaces`),
   // el botón de enviar se mantiene habilitado: despierta primero y valida la cuenta cuando responde el motor.
-  const mandable = () => !isNoMachines() && escribible() && (Boolean(actual()?.usable) || Boolean(props.canSendWithoutSurfaces) || seMandaSinSuperficie(props.input));
-  const listo = () => mandable() && preparingAttachments() === 0;
-  const enviadas = createMemo(() => lastSentAt(props.msgs, props.cola.items.map((q) => q.text)));
+  const mandable = createMemo(() => !isNoMachines() && escribible() && (Boolean(actual()?.usable) || Boolean(props.canSendWithoutSurfaces) || seMandaSinSuperficie(props.input)));
+  const listo = createMemo(() => mandable() && preparingAttachments() === 0);
+  const cachedLastSentAt = createLastSentAtCache();
+  const enviadas = createMemo(() => cachedLastSentAt(props.msgs, props.cola.items.map((q) => q.text)));
   const respuestaRapida = (desde: number): RespuestaRapida | null => {
     const mandarRapida = props.onRespuestaRapida;
     if (!mandarRapida || props.soloLectura) return null;
@@ -353,7 +359,9 @@ export function createChatComposerState(props: ChatProps, deps: ChatComposerStat
 
   // Qué se está escribiendo ahora mismo: una mención, una skill, o nada.
   // Sale del texto y de dónde está el cursor, no solo del texto.
-  const trigger = () => activeTrigger(props.input, caret());
+  const sameTrigger = (a: Trigger | null, b: Trigger | null) =>
+    a === b || (Boolean(a && b) && a!.kind === b!.kind && a!.from === b!.from && a!.to === b!.to && a!.query === b!.query && Boolean(a!.inline) === Boolean(b!.inline));
+  const trigger = createMemo(() => activeTrigger(props.input, caret()), undefined, { equals: sameTrigger });
   const taskMenuRequested = createMemo(() => trigger()?.kind === "@");
   createEffect(on(taskMenuRequested, active => {
     if (active) props.onTaskMenuOpen?.();

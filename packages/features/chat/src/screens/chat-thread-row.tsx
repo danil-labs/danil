@@ -38,6 +38,15 @@ import { createMemo, Match, Show, Switch } from "solid-js";
 export type ChatThreadRowDeps = { abrirFork: ReturnType<typeof createChatAttachments>["abrirFork"]; activityBlocked: ReturnType<typeof createChatBlocks>["activityBlocked"]; bloques: ReturnType<typeof createChatBlocks>["bloques"]; copiado: ReturnType<typeof createChatComposerState>["copiado"]; copiando: ReturnType<typeof createChatComposerState>["copiando"]; copiarMensaje: ReturnType<typeof createChatAttachments>["copiarMensaje"]; esElVivo: ReturnType<typeof createChatComposerState>["esElVivo"]; filaDeUsuario: ReturnType<typeof createChatUserRow>["filaDeUsuario"]; forkeando: ReturnType<typeof createChatComposerState>["forkeando"]; handoffStarting: ReturnType<typeof createChatBlocks>["handoffStarting"]; isCurrentActivity: ReturnType<typeof createChatBlocks>["isCurrentActivity"]; origen: ReturnType<typeof createChatThreadWindow>["origen"]; pieDeTerminal: ReturnType<typeof createChatTurnState>["pieDeTerminal"]; preguntasPlegadas: ReturnType<typeof createChatComposerState>["preguntasPlegadas"]; respondido: ReturnType<typeof createChatTurnState>["respondido"]; respuestaRapida: ReturnType<typeof createChatComposerState>["respuestaRapida"]; setPreguntasPlegadas: ReturnType<typeof createChatComposerState>["setPreguntasPlegadas"]; setTrabajos: ReturnType<typeof createChatComposerState>["setTrabajos"]; shownFrom: ReturnType<typeof createChatThreadWindow>["shownFrom"]; trabajos: ReturnType<typeof createChatComposerState>["trabajos"]; ultimoEscrito: ReturnType<typeof createChatAttachments>["ultimoEscrito"]; visualBudget: ReturnType<typeof createChatComposerState>["visualBudget"]; volverAReciente: ReturnType<typeof createChatThreadWindow>["volverAReciente"] };
 
 const EMPTY_CONNECT_URLS: ReadonlySet<string> = new Set();
+const EMPTY_CONNECT_CONTEXT: ReturnType<typeof connectContextBefore> = {
+  urls: EMPTY_CONNECT_URLS,
+  hintChannel: null,
+};
+
+function blockHasMcpApp(b: Bloque): boolean {
+  if (b.activity && activitySteps(b.activity).some((paso) => Boolean(paso.mcpApp))) return true;
+  return b.tipo === "msg" && Boolean(b.msg.paso?.mcpApp);
+}
 
 function connectContextBefore(
   blocks: readonly Bloque[],
@@ -74,12 +83,13 @@ function connectContextBefore(
 /** Movido tal cual de Chat.tsx (el componente `Chat`, tarea 2.6). Lo que usa del cuerpo de Chat llega por `deps`. */
 export function createChatThreadRow(props: ChatProps, deps: ChatThreadRowDeps) {
   const { abrirFork, activityBlocked, bloques, copiado, copiando, copiarMensaje, esElVivo, filaDeUsuario, forkeando, handoffStarting, isCurrentActivity, origen, pieDeTerminal, preguntasPlegadas, respondido, respuestaRapida, setPreguntasPlegadas, setTrabajos, shownFrom, trabajos, ultimoEscrito, visualBudget, volverAReciente } = deps;
+  const hasConnectCalls = createMemo(() => bloques().some(blockHasMcpApp));
   const filaDelHilo = (bloque: () => Bloque, indice: () => number) => {
               const b = () => bloque();
               const mensaje = () => mensajeDe(b());
               const connectContext = createMemo(
-                () => (trabajoDe(b()) ? connectContextBefore(bloques(), indice()) : { urls: EMPTY_CONNECT_URLS, hintChannel: null }),
-                { urls: EMPTY_CONNECT_URLS, hintChannel: null },
+                () => (hasConnectCalls() && trabajoDe(b()) ? connectContextBefore(bloques(), indice()) : EMPTY_CONNECT_CONTEXT),
+                EMPTY_CONNECT_CONTEXT,
                 {
                   equals: (a, next) =>
                     a.hintChannel === next.hintChannel &&
@@ -96,7 +106,7 @@ export function createChatThreadRow(props: ChatProps, deps: ChatThreadRowDeps) {
               <Switch>
                 <Match when={b().activity}>
                   <div
-                    class="col-start-1 min-w-0"
+                    class="col-start-1 min-w-0 [contain:layout_style]"
                     data-turn-activity-anchor={b().observedActivity ? b().activity?.key : undefined}
                   >
                     <RegistroDeTrabajo

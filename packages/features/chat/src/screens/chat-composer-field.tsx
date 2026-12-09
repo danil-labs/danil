@@ -1,8 +1,10 @@
 import { t } from "../../../../ui/src/lib/i18n";
 import { claseDelTramo, finishEdit, type PendingEdit } from "../../../../ui/src/lib/taskMentions";
+import { markTypingActivity } from "../../../../ui/src/lib/typingActivity";
 import { cn } from "../../../../ui/src/lib/utils";
 import { Textarea } from "../../../../ui/src/Textarea";
 import { FIN_DE_ARCHIVO, TECLAS_DE_TERMINAL } from "../model/commandInput";
+import { supportsNativeFieldSizing } from "../model/composerLayout";
 import { siguienteModo } from "../model/modes";
 import { sangrarTerminal } from "../model/terminalIndent";
 import type { createChatAttachments } from "./chat-attachments";
@@ -19,6 +21,7 @@ export type ChatComposerFieldDeps = { cambiarModo: ReturnType<typeof createChatC
 /** Movido tal cual de Chat.tsx (el componente `Chat`, tarea 2.6). Lo que usa del cuerpo de Chat llega por `deps`. */
 export function createChatComposerField(props: ChatProps, deps: ChatComposerFieldDeps) {
   const { cambiarModo, dirigido, entrada, entradaActiva, entradaOculta, escribible, fieldSpans, habilitada, hasHighlight, insertSuggestion, interrumpirConCola, interruptibles, mandar, menuOpen, modoTerminal, pegar, picked, setCaret, setDismissed, setEntrada, setPick, setSoltadoDe, suggestions, teclearAlComando, tomarCampo } = deps;
+  const nativeFieldSizing = supportsNativeFieldSizing();
   const CampoDeLaCaja = () => (
         <div class="relative min-w-0 [contain:layout_style]">
         {/* La capa y el campo salen de `METRICA_DEL_CAMPO`, y de ahí los dos:
@@ -57,6 +60,7 @@ export function createChatComposerField(props: ChatProps, deps: ChatComposerFiel
           ref={tomarCampo}
           class={cn(
             "relative block max-h-[11.25rem] min-h-10 overflow-y-auto",
+            nativeFieldSizing && "[field-sizing:content]",
             METRICA_DEL_CAMPO,
             modoTerminal() && FUENTE_DE_TERMINAL,
             hasHighlight() && !entradaActiva() && "text-transparent caret-neutral-950",
@@ -90,6 +94,7 @@ export function createChatComposerField(props: ChatProps, deps: ChatComposerFiel
           enterkeyhint="send"
           onPaste={pegar}
           onBeforeInput={(e) => {
+            markTypingActivity();
             deps.pendingEdit = { text: e.currentTarget.value, start: e.currentTarget.selectionStart,
               end: e.currentTarget.selectionEnd, inputType: e.inputType };
           }}
@@ -115,6 +120,7 @@ export function createChatComposerField(props: ChatProps, deps: ChatComposerFiel
           onKeyUp={(e) => setCaret(e.currentTarget.selectionStart ?? 0)}
           onClick={(e) => setCaret(e.currentTarget.selectionStart ?? 0)}
           onKeyDown={(e) => {
+            markTypingActivity();
             if (entradaActiva() && !e.isComposing) {
               const tecla = !entrada() ? TECLAS_DE_TERMINAL[e.key] : undefined;
               if (tecla && !e.shiftKey && !e.metaKey && !e.altKey && !e.ctrlKey) {

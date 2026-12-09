@@ -87,7 +87,7 @@ function TrabajoDeAgente(props: {
     </div>
   );
   return (
-    <article class="group/mensaje col-start-1 min-w-0 max-w-full">
+    <article class="group/mensaje col-start-1 min-w-0 max-w-full [contain:layout_style]">
       {/* Entre el registro y la respuesta, que es donde ocurrió: el
           agente preguntó a mitad del turno, por debajo de lo que hizo
           hasta entonces y por encima de lo que contestó con la respuesta

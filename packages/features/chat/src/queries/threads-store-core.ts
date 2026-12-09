@@ -1,8 +1,9 @@
 import { batch, createMemo, createSignal, type Setter, untrack } from "solid-js";
+import { isTypingActive } from "../../../../ui/src/lib/typingActivity.ts";
 import { anexarDeltas, anexarRazonamiento, type ChatEvent, mensajesDelHilo, type Session, type TranscriptOrigin, transcripcion } from "../model/transcript.ts";
 import type { HandoverState } from "../model/handover.ts";
 import { HistoryPager, hasOlder, hasRecentGap, type OlderState } from "../model/history.ts";
-import { lotesDeDeltas, type StreamChunk } from "../model/deltaFrames.ts";
+import { lotesDeDeltas, type FrameChunk } from "../model/deltaFrames.ts";
 import type { Msg } from "../screens/Chat.tsx";
 import { vivoTrasLeer } from "../model/threadOrder.ts";
 import { createActivityProjection, type TurnOutcome } from "../model/activity.ts";
@@ -67,9 +68,9 @@ export function createThreadsCore(deps: {
       return { ...hs, [session]: { ...h, vivo: next } };
     });
   };
-  const aplicarLote = (mensajes: Msg[], chunks: StreamChunk[]): Msg[] => {
+  const aplicarLote = (mensajes: Msg[], chunks: FrameChunk[]): Msg[] => {
     let current = mensajes;
-    let pendingDeltas: Extract<StreamChunk, { kind: "delta" }>[] = [];
+    let pendingDeltas: Extract<FrameChunk, { kind: "delta" }>[] = [];
     const flushDeltas = () => {
       if (!pendingDeltas.length) return;
       current = anexarDeltas(current, pendingDeltas);
@@ -77,18 +78,17 @@ export function createThreadsCore(deps: {
     };
     for (const chunk of chunks) {
       if (chunk.kind === "delta") pendingDeltas.push(chunk);
-      else {
-        flushDeltas();
-        current = anexarRazonamiento(current, chunk);
-      }
+      else if (chunk.kind === "reasoning") { flushDeltas(); current = anexarRazonamiento(current, chunk); }
+      else { flushDeltas(); current = chunk.apply(current); }
     }
     flushDeltas();
     return current;
   };
-  const deltasPorCuadro = lotesDeDeltas(
+  const deltasPorCuadro = lotesDeDeltas<FrameChunk>(
     (session, workspace, chunks) => escribirVivo(session, (m) => aplicarLote(m, chunks), workspace),
     undefined,
     batch,
+    (session, workspace) => session === untrack(deps.activeSession) && (workspace ?? null) === untrack(deps.scope.workspace),
   );
   const anexar = (session: string, fn: (vivo: Msg[]) => Msg[], workspace = deps.scope.workspace()) => {
     if (disposed) return;
@@ -321,6 +321,8 @@ export function createThreadsCore(deps: {
     } else if (payload.kind === "reasoning") {
       deltasPorCuadro.meter(payload.session, workspace ?? undefined, { kind: "reasoning", text: payload.text, messageId: payload.message_id, segmentId: payload.segment_id,
         author: metadata.author });
+    } else if ((payload.kind === "tool" || payload.kind === "tool_done") && isTypingActive()) {
+      deltasPorCuadro.meter(payload.session, workspace ?? undefined, { kind: "transform", apply: (before) => transcriptEvent(before, payload, metadata) });
     } else batch(() => {
       anexar(payload.session, before => transcriptEvent(before, payload, metadata), workspace);
       const pager = historias.get(payload.session);
@@ -374,7 +376,7 @@ export function createThreadsCore(deps: {
     /** Releases the hidden, unprotected threads beyond the cache capacity; returns their ids. */
     pruneHidden: () => (disposed ? [] : cache.prune()),
     /** The open tab shows `id` from memory (a cache hit): it becomes the newest hidden thread later. */
-    touch: (id: string | null) => { if (!disposed) cache.touch(id); },
+    touch: (id: string | null) => { if (!disposed) { if (id) deltasPorCuadro.vaciarUno(id, untrack(deps.scope.workspace) ?? undefined); cache.touch(id); } },
     rows: hilos, current: hiloAbierto, messages: msgs, loading: cargandoHilo, origins: origenes, offline: apagadas, machineWaits, handovers: traspasos,
     olderAvailable: conAntiguos, recentAvailable: conRecientes, olderStatus: estadoAntiguos, recentTail: colaSuelta,
     appendLive, appendPersisted, appendOptimistic, acknowledgeOptimistic, commitUniqueTurn, replaceTurn, reviseOptimistic, rejectOptimistic, question, replay, finishSteps, event,
