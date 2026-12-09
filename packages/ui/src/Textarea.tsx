@@ -1,5 +1,5 @@
 import { cva, type VariantProps } from "class-variance-authority";
-import { splitProps, type JSX } from "solid-js";
+import { createRenderEffect, splitProps, type JSX } from "solid-js";
 import { cn } from "./lib/utils";
 
 const textareaVariants = cva(
@@ -28,12 +28,23 @@ export type TextareaProps = JSX.TextareaHTMLAttributes<HTMLTextAreaElement> &
  * la reenvía al `<textarea>`.
  */
 export function Textarea(props: TextareaProps) {
-  const [propios, resto] = splitProps(props, ["class", "variant", "value"]);
+  const [propios, resto] = splitProps(props, ["class", "variant", "value", "ref"]);
   const clase = () => cn(textareaVariants({ variant: propios.variant ?? "default" }), propios.class);
+  let node: HTMLTextAreaElement | undefined;
+  const bindRef = (el: HTMLTextAreaElement) => {
+    node = el;
+    if ("value" in props) {
+      const next = String(propios.value ?? "");
+      if (el.value !== next) el.value = next;
+    }
+    if (typeof propios.ref === "function") (propios.ref as (el: HTMLTextAreaElement) => void)(el);
+  };
+  if ("value" in props) {
+    createRenderEffect(() => {
+      const next = String(propios.value ?? "");
+      if (node && node.value !== next) node.value = next;
+    });
+  }
 
-  return "value" in props ? (
-    <textarea class={clase()} value={propios.value} {...resto} />
-  ) : (
-    <textarea class={clase()} {...resto} />
-  );
+  return <textarea class={clase()} ref={bindRef} {...resto} />;
 }

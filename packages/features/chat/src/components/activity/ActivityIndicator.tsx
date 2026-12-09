@@ -1,4 +1,4 @@
-import { createEffect, createSignal, createUniqueId, For, Match, onCleanup, Show, Switch } from "solid-js";
+import { createEffect, createSignal, For, Match, onCleanup, Show, Switch } from "solid-js";
 import { createActivityMotionCycle, createActivityMotionPreference } from "../../model/activityMotion";
 import "./activity-indicator.css";
 import { createNow } from "../../../../../ui/src/lib/sharedClock";
@@ -11,7 +11,6 @@ export function ActivityIndicator(props: { paused?: boolean; active?: boolean; m
   const cycle = createActivityMotionCycle();
   const [motion, setMotion] = createSignal(cycle.initial);
   const [mounted, setMounted] = createSignal(false);
-  const jellyId = `activity-jelly-${createUniqueId()}`;
   const preference = createActivityMotionPreference(mounted);
   const mode = () => props.mode ?? (props.active === false ? "finished" : props.paused ? "paused" : "running");
   const paused = () => mode() !== "running" || !preference();
@@ -35,10 +34,12 @@ export function ActivityIndicator(props: { paused?: boolean; active?: boolean; m
             <Switch fallback={<span class="container"><span class="dot" /><span class="dot" /><span class="dot" /></span>}>
               <Match when={motion() === "quantum"}><span class="container"><For each={PARTICLES}>{() => <span class="particle" />}</For></span></Match>
               <Match when={motion() === "jellyTriangle"}>
-                <span class="container"><svg class="svg" viewBox="0 0 12.25 12.25" width="12.25" height="12.25" style={{ filter: `url(#${jellyId})` }}>
-                  <circle class="dot" /><circle class="dot" /><circle class="dot" /><circle class="traveler" />
-                  <defs><filter id={jellyId}><feGaussianBlur in="SourceGraphic" stdDeviation="1.361111" result="blur" /><feColorMatrix in="blur" type="matrix" values="1 0 0 0 0 0 1 0 0 0 0 0 1 0 0 0 0 0 18 -7" result="ooze" /><feBlend in="SourceGraphic" in2="ooze" /></filter></defs>
-                </svg></span>
+                <span class="container">
+                  <span class="dot" />
+                  <span class="dot" />
+                  <span class="dot" />
+                  <span class="traveler" />
+                </span>
               </Match>
             </Switch>
           </span>

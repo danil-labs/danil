@@ -3,7 +3,9 @@ import type { Msg } from "./messageTypes.ts";
 import { ActivityAnchor, savedActivityTurn as savedTurn } from "./activityAnchor.ts";
 import type { TurnOutcome } from "./turnActivity.ts";
 export type { TurnActivity, TurnOutcome } from "./turnActivity.ts";
-type RecordOfActivity = { key: string; active: boolean; outcome: TurnOutcome; startConfirmed: boolean; startedAt: number | null; saved: Set<string>; baseline: readonly string[] | null; lastObserved: Msg | null; lastObservedKind: ActivityObservationKind | null; anchor: ActivityAnchor; shown: readonly Msg[]; alias?: RecordOfActivity };
+type ProjectedActivity = { fresh: readonly Msg[]; output: Msg | undefined; anchor: Msg | null; anchorIndex: number; outcome: TurnOutcome; durationMs: number | null; result: TurnActivity<Msg> | null };
+type RecordOfActivity = { key: string; active: boolean; outcome: TurnOutcome; startConfirmed: boolean; startedAt: number | null; saved: Set<string>; baseline: readonly string[] | null; lastObserved: Msg | null; lastObservedKind: ActivityObservationKind | null; anchor: ActivityAnchor; shown: readonly Msg[]; alias?: RecordOfActivity; projected?: ProjectedActivity };
+const sameMsgRefs = (a: readonly Msg[], b: readonly Msg[]) => a === b || (a.length === b.length && a.every((m, i) => m === b[i]));
 const scopeKey = (workspace: string | null, session: string) => JSON.stringify([workspace, session]);
 const epoch = (value: number | null) => value !== null && Number.isFinite(value) && value > 0 ? value : null;
 const isInterruption = (m: Msg) =>
@@ -27,6 +29,7 @@ export function createActivityProjection() {
       const timed = previous.startedAt === null && epoch(startedAt) !== null;
       if (confirmed) previous.startConfirmed = true;
       if (timed) previous.startedAt = epoch(startedAt);
+      if (confirmed || timed) previous.projected = undefined;
       return confirmed || timed;
     }
     const key = scopeKey(workspace, session);
@@ -49,6 +52,7 @@ export function createActivityProjection() {
       const owner = assigned?.alias ?? assigned ?? (active?.active ? active : undefined);
       if (!owner || positions.has(message)) return;
       owners.set(message, owner);
+      owner.projected = undefined;
       if (owner.active) owner.anchor.observe(message, previous);
       const kind = observedActivityUpdate(message, previous);
       if (owner.active && kind) { owner.lastObserved = message; owner.lastObservedKind = kind; }
@@ -63,16 +67,19 @@ export function createActivityProjection() {
     if (!activity.active) {
       if (activity.outcome === "done" && outcome !== "done") {
         activity.outcome = outcome;
+        activity.projected = undefined;
         return true;
       }
       return false;
     }
     activity.active = false;
     activity.outcome = outcome;
+    activity.projected = undefined;
     return true;
   }
   function reconcile(workspace: string | null, session: string, _before: readonly Msg[], after: readonly Msg[], closed: boolean, prepend = false) {
     const latest = current(workspace, session);
+    if (latest) latest.projected = undefined;
     if (latest?.active) latest.anchor.reconcile(after, prepend);
     if (closed && latest && !latest.active && latest.baseline !== null) {
       const frontier = latest.baseline.at(-1);
@@ -89,17 +96,42 @@ export function createActivityProjection() {
     const saved = new Map(list(workspace, session).flatMap(record => [...record.saved].map(id => [id, record] as const)));
     for (const message of after) {
       const id = savedTurn(message), owner = id ? saved.get(id) : undefined;
-      if (owner) owners.set(message, owner);
+      if (owner) { owners.set(message, owner); owner.projected = undefined; }
     }
   }
+  function trailingAt(visible: readonly Msg[], active: boolean): number {
+    let at = visible.length;
+    if (!active) while (at > 0 && visible[at - 1]?.role === "system" && visible[at - 1]?.meta === "fallo") at--;
+    return at;
+  }
   function project(workspace: string | null, session: string, visible: readonly Msg[]): TurnActivity<Msg>[] {
-    return list(workspace, session).flatMap(record => {
-      const fresh = visible.filter(message => { const owner = owners.get(message); return (owner?.alias ?? owner) === record; });
-      // **Un turno conserva lo que ya mostró sin perder el cierre fresco.**
-      // Releer el disco, sellar lo vivo o adoptar un borrador sustituye los
-      // objetos del hilo y puede llegar sin enlazar todas las tools ya vistas.
-      // Conservamos el trabajo más rico observado y lo combinamos con las filas
-      // no-tool de `fresh` (respuesta, `duration_ms`, fallo o interrupción).
+    const recordsForSession = list(workspace, session);
+    if (!recordsForSession.length) return [];
+    const buckets = new Map<RecordOfActivity, Msg[]>();
+    const indexByMsg = new Map<Msg, number>();
+    for (let i = 0; i < visible.length; i++) {
+      const message = visible[i];
+      indexByMsg.set(message, i);
+      const owner = owners.get(message);
+      if (!owner) continue;
+      const target = owner.alias ?? owner;
+      const bucket = buckets.get(target);
+      if (bucket) bucket.push(message);
+      else buckets.set(target, [message]);
+    }
+    const projected: TurnActivity<Msg>[] = [];
+    for (const record of recordsForSession) {
+      const fresh = buckets.get(record) ?? [];
+      const cached = !record.active ? record.projected : undefined;
+      if (cached && sameMsgRefs(fresh, cached.fresh)) {
+        const anchor = record.anchor.before(visible) ?? cached.output;
+        let at = anchor ? (indexByMsg.get(anchor) ?? -1) : -1;
+        if (at < 0) at = trailingAt(visible, false);
+        if ((anchor ?? null) === cached.anchor && at === cached.anchorIndex) {
+          if (cached.result) projected.push(cached.result);
+          continue;
+        }
+      }
       const freshWork = fresh.filter(isRealWork);
       if (freshWork.length > 0 && freshWork.length >= record.shown.length) record.shown = freshWork;
       const messages = freshWork.length >= record.shown.length
@@ -107,34 +139,23 @@ export function createActivityProjection() {
         : [...record.shown, ...fresh.filter(message => !isRealWork(message))];
       const hasWork = messages.some(isRealWork);
       const hasResponse = messages.some(isAgentOutput);
-      const outcome: TurnOutcome = record.active
-        ? "running"
-        : record.outcome === "interrupted" || messages.some(isInterruption)
-          ? "interrupted"
-          : record.outcome === "failed" || messages.some(isFailure)
-            ? "failed"
-            : "done";
-      // El ancla se busca entre los mensajes frescos: uno recordado puede no estar
-      // ya en el hilo y colocaba la fila en el índice -1.
+      const outcome: TurnOutcome = record.active ? "running" : record.outcome === "interrupted" || messages.some(isInterruption) ? "interrupted" : record.outcome === "failed" || messages.some(isFailure) ? "failed" : "done";
       const output = fresh.find(message => message.role !== "user") ?? messages.find(message => message.role !== "user");
       const anchor = record.anchor.before(visible) ?? output;
       const duration = [...messages].reverse().find(message => message.role === "agent" && message.duration_ms !== undefined)?.duration_ms;
-      if (!record.active) {
-        // Error o interrupción sin herramientas ni razonamiento previo: se oculta
-        // por completo «Trabajo / Trabajó» y solo queda el error o marcador.
-        if ((outcome === "failed" || outcome === "interrupted") && !hasWork) return [];
-        if (outcome === "done" && !hasWork && !hasResponse && duration === undefined) return [];
-      }
-      let at = anchor ? visible.indexOf(anchor) : -1;
-      if (at < 0) {
-        at = visible.length;
-        if (!record.active) {
-          while (at > 0 && visible[at - 1]?.role === "system" && visible[at - 1]?.meta === "fallo") at--;
-        }
-      }
-      return [{ key: record.key, anchor: anchor ?? null, anchorIndex: at,
-        active: record.active, outcome, startConfirmed: record.startConfirmed, startedAt: record.startedAt, durationMs: duration ?? null, messages, observation: record.lastObserved && record.lastObservedKind ? { message: record.lastObserved, kind: record.lastObservedKind } : null }];
-    });
+      let at = anchor ? (indexByMsg.get(anchor) ?? -1) : -1;
+      if (at < 0) at = trailingAt(visible, record.active);
+      const hidden = !record.active && (((outcome === "failed" || outcome === "interrupted") && !hasWork) || (outcome === "done" && !hasWork && !hasResponse && duration === undefined));
+      const result: TurnActivity<Msg> | null = hidden ? null : {
+        key: record.key, anchor: anchor ?? null, anchorIndex: at,
+        active: record.active, outcome, startConfirmed: record.startConfirmed, startedAt: record.startedAt, durationMs: duration ?? null, messages,
+        observation: record.lastObserved && record.lastObservedKind ? { message: record.lastObserved, kind: record.lastObservedKind } : null,
+      };
+      if (record.active) record.projected = undefined;
+      else record.projected = { fresh, output, anchor: anchor ?? null, anchorIndex: at, outcome, durationMs: duration ?? null, result };
+      if (result) projected.push(result);
+    }
+    return projected;
   }
   function adopt(workspace: string | null, from: string, to: string) {
     const previous = list(workspace, from);
@@ -143,6 +164,8 @@ export function createActivityProjection() {
     const draft = previous.at(-1), running = existing.at(-1);
     if (draft?.active && running?.active) {
       running.alias = draft;
+      draft.projected = undefined;
+      running.projected = undefined;
       draft.startConfirmed ||= running.startConfirmed;
       draft.anchor.inherit(running.anchor);
       if (running.lastObserved) { draft.lastObserved = running.lastObserved; draft.lastObservedKind = running.lastObservedKind; }

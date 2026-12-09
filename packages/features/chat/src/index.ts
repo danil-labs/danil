@@ -5,7 +5,7 @@ export type { Msg } from "./screens/Chat.tsx";
 export { lotesDeDeltas, type Programar } from "./model/deltaFrames.ts";
 export { hasOlder, hasRecentGap, HistoryPager, type OlderState } from "./model/history.ts";
 export type { HandoverState } from "./model/handover.ts";
-export { anexarDeltas, anexarImagen, anexarRazonamiento, mcpCallFromName, mensajesDelHilo, tramoGuardado, transcripcion, type ChatEvent, type Session, type TranscriptOrigin, type Turn, type Delta } from "./model/transcript.ts";
+export { anexarDeltas, anexarImagen, anexarRazonamiento, anexarRazonamientos, mcpCallFromName, mensajesDelHilo, tramoGuardado, transcripcion, type ChatEvent, type Session, type TranscriptOrigin, type Turn, type Delta, type ReasoningDelta } from "./model/transcript.ts";
 export { vivoTrasLeer } from "./model/threadOrder.ts";
 export type { PermissionRequest } from "./screens/Chat.tsx";
 export { mergeGates, type PendingPermission } from "./model/permissionGates.ts";

@@ -122,25 +122,45 @@ export function createChatTurnState(props: ChatProps, deps: ChatTurnStateDeps) {
   onMount(() => props.onSearchReady?.({ messages: searchMessages, thread: searchThread, jump: saltarAlMensaje, move: (delta) => hilo.escribir((elHilo?.scrollTop ?? 0) + delta, true) }));
   onCleanup(() => props.onSearchReady?.(null));
 
-  const respondido = createMemo(() => {
-    const m = new Map<string, Respuesta[]>();
-    for (const msg of props.msgs)
-      for (const r of msg.respuestas ?? [])
-        m.set(r.turn, [...(m.get(r.turn) ?? []), r]);
-    return m;
-  });
-  const preguntaPendiente = createMemo(() =>
-    props.msgs.find(
-      (msg) =>
-        msg.turno &&
-        msg.preguntas?.some(
-          (pregunta) =>
-            !respondido()
-              .get(msg.turno!)
-              ?.some((respuesta) => respuesta.question === pregunta.id),
-        ),
-    ),
+  const EMPTY_RESPUESTAS = new Map<string, Respuesta[]>();
+  const sameRespuestas = (a: Map<string, Respuesta[]>, b: Map<string, Respuesta[]>) => {
+    if (a === b) return true;
+    if (a.size !== b.size) return false;
+    for (const [k, listA] of a) {
+      const listB = b.get(k);
+      if (!listB || listA.length !== listB.length) return false;
+      for (let i = 0; i < listA.length; i++) if (listA[i] !== listB[i]) return false;
+    }
+    return true;
+  };
+  const respondido = createMemo(
+    () => {
+      let m: Map<string, Respuesta[]> | undefined;
+      for (const msg of props.msgs) {
+        const rs = msg.respuestas;
+        if (!rs?.length) continue;
+        m ??= new Map();
+        for (const r of rs) {
+          const prev = m.get(r.turn);
+          if (prev) prev.push(r);
+          else m.set(r.turn, [r]);
+        }
+      }
+      return m ?? EMPTY_RESPUESTAS;
+    },
+    EMPTY_RESPUESTAS,
+    { equals: sameRespuestas },
   );
+  const preguntaPendiente = createMemo(() => {
+    for (const msg of props.msgs) {
+      if (!msg.turno || !msg.preguntas?.length) continue;
+      const answered = respondido().get(msg.turno);
+      if (msg.preguntas.some((pregunta) => !answered?.some((respuesta) => respuesta.question === pregunta.id))) {
+        return msg;
+      }
+    }
+    return undefined;
+  });
   /**
    * El primer mensaje elegible para interrumpir y enviar conserva el orden del resto.
    */

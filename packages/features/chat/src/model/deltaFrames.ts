@@ -27,9 +27,9 @@ export type Programar = (run: () => void) => () => void;
  * para dejar cuadros libres al tecleo del composer sin sacrificar fluidez.
  */
 const CADENCIA_STREAM_MS = 32;
-/** Cadencia reducida mientras alguien teclea activamente (~8 fps, fuera de `rAF`). */
-const CADENCIA_TECLEO_MS = 120;
-const VENTANA_TECLEO_MS = 180;
+/** Cadencia reducida mientras alguien teclea activamente (~4–5 fps, fuera de `rAF`). */
+const CADENCIA_TECLEO_MS = 220;
+const VENTANA_TECLEO_MS = 300;
 /** Cadencia reducida para hilos en segundo plano fuera de `rAF` (~3 fps). */
 const CADENCIA_FONDO_MS = 350;
 
