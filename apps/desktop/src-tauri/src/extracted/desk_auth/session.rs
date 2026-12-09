@@ -287,6 +287,8 @@ pub(crate) fn allowed(method: &str, path: &str) -> bool {
     let parts: Vec<&str> = path.split('/').collect();
     match (method, parts.as_slice()) {
         ("GET", ["", "v1", "machines", id]) => opaque_id(id),
+        // Quitar una máquina vieja de la cuenta; la propia se desliga desde su motor.
+        ("DELETE", ["", "v1", "machines", id]) => *id != "self" && opaque_id(id),
         // Conexiones externas MCP N1 (`platform/mcp-n1-v1`, política `person_only`).
         ("GET" | "PATCH" | "DELETE", ["", "v1", "connections", id]) => opaque_id(id),
         ("GET", ["", "v1", "connections", id, "audit"]) => opaque_id(id),

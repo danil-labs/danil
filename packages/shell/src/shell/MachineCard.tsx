@@ -59,6 +59,11 @@ export function MachineCard(props: {
   onRefresh?: () => Promise<void>;
   /** Un código de error del motor en prosa (`no_release_known`…). */
   failure?: (code: string) => string;
+  /**
+   * Quita de la cuenta esta máquina (otra instalación, una identidad vieja). Solo se ofrece
+   * apagada y si no es esta; `false` si el borde no la quitó.
+   */
+  onRemove?: () => Promise<boolean>;
 }) {
   const r = () => props.resources;
   const on = () => props.power === "on";
@@ -113,6 +118,12 @@ export function MachineCard(props: {
     setRefreshing(true);
     await props.onRefresh?.();
     setRefreshing(false);
+  };
+  const [removing, setRemoving] = createSignal<"idle" | "confirm" | "sending" | "failed">("idle");
+  const removable = () => !!props.onRemove && !props.machine.local && props.power === "off";
+  const remove = async () => {
+    setRemoving("sending");
+    setRemoving((await props.onRemove?.()) ? "idle" : "failed");
   };
   const small = "shrink-0 rounded-[5px] border border-border px-2 py-0.5 text-caption text-neutral-950 outline-none hover:bg-surface-muted focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-primary disabled:opacity-60";
 
@@ -187,6 +198,29 @@ export function MachineCard(props: {
         </span>
       </Show>
     </Pressable>
+      <Show when={removable()}>
+        <div class="flex min-w-0 flex-wrap items-center gap-2 px-3 pb-2.5 text-caption text-neutral-500" data-machine-remove={props.machine.id}>
+          <Show
+            when={removing() === "confirm" || removing() === "sending"}
+            fallback={
+              <>
+                <Show when={removing() === "failed"}>
+                  <span role="alert" class="min-w-0 flex-1 text-error-strong">{t("shell.machine_panel.remove_failed")}</span>
+                </Show>
+                <Pressable class={cn(small, "ml-auto")} onClick={() => setRemoving("confirm")}>{t("shell.machine_panel.remove")}</Pressable>
+              </>
+            }
+          >
+            <span role="alertdialog" aria-label={t("shell.machine_panel.remove")} class="flex w-full flex-wrap items-center gap-2 rounded-md bg-warning/10 px-2 py-1.5 text-warning-strong">
+              <span class="min-w-0 flex-1">{t("shell.machine_panel.remove_confirm")}</span>
+              <Pressable class={cn(small, "border-error-strong text-error-strong")} data-machine-remove-yes="" disabled={removing() === "sending"} onClick={() => void remove()}>
+                {t("shell.machine_panel.remove")}
+              </Pressable>
+              <Pressable class={small} disabled={removing() === "sending"} onClick={() => setRemoving("idle")}>{t("shell.machine_panel.cancel")}</Pressable>
+            </span>
+          </Show>
+        </div>
+      </Show>
       <Show when={(!!version() && !usage()) || (updatable() && (version()?.updateAvailable || update() !== "idle" || !!updateError() || !!rejected()))}>
         <div class={cn("flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 px-3 pb-2.5 text-caption text-neutral-500", !on() && "opacity-60")} data-machine-engine="">
           <Show when={version()}>

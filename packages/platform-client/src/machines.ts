@@ -288,6 +288,13 @@ export function machinesClient(config: MachinesConfig) {
       call(true, "POST", `${idPath(id)}/tunnels`, (body) => tunnelOf(body, tunnel.tunnel_id), { ok: [200, 201], body: JSON.stringify(tunnel) }),
 
     /** Cierra el túnel en el relay. Un 404 es que ya no estaba: cuenta como cerrado. */
+    /**
+     * Quita la máquina de la organización de la sesión (`DELETE /v1/machines/{id}`): si era su
+     * último vínculo, la central la borra. Para una máquina propia que ya no existe (otra
+     * instalación, una identidad vieja); la propia se desliga desde su motor.
+     */
+    remove: (id: string): Promise<MachinesAnswer<true>> =>
+      call(false, "DELETE", idPath(id), () => true as const, { ok: [200, 202, 204] }),
     async closeTunnel(id: string, tunnelId: string): Promise<MachinesAnswer<true>> {
       const answer = await call(false, "DELETE", `${idPath(id)}/tunnels/${encodeURIComponent(tunnelId)}`, () => true as const, { ok: [200, 202, 204] });
       return answer.kind === "missing" ? { kind: "ok", value: true } : answer;
