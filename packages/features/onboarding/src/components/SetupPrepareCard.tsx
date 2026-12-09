@@ -1,9 +1,10 @@
 import CircleCheck from "lucide-solid/icons/circle-check";
 import TriangleAlert from "lucide-solid/icons/triangle-alert";
-import { For, lazy, Match, Show, Suspense, Switch } from "solid-js";
+import { For, Match, Show, Switch } from "solid-js";
 import { Button } from "../../../../ui/src/Button";
 import { asFailure, type Failure, statusFromFailure } from "../../../../ui/src/Failure";
 import { MarcaAgente } from "../../../../ui/src/icons";
+import { LazyPart, retryableLazy } from "../../../../ui/src/LazyPart";
 import { t } from "../../../../ui/src/lib/i18n";
 import { cn } from "../../../../ui/src/lib/utils";
 import { Pressable } from "../../../../ui/src/Pressable";
@@ -12,8 +13,21 @@ import type { Falla } from "../model/bundled";
 import type { Instalacion } from "./Prepare";
 import { TarjetaVacia } from "../screens/SetupSkeleton";
 
-const PreparationProgress = lazy(() => import("./Prepare").then((m) => ({ default: m.PreparationProgress })));
-const FuncionesAfectadas = lazy(() => import("./Repair").then((m) => ({ default: m.FuncionesAfectadas })));
+type PreparationProgressProps = { i: Instalacion };
+type FuncionesAfectadasProps = {
+  fallas: Falla[];
+  reparando: boolean;
+  error: Failure | null;
+  onReparar: () => void;
+  onReiniciar: () => void;
+};
+
+const PreparationProgress = retryableLazy<PreparationProgressProps>(() =>
+  import("./Prepare").then((m) => ({ default: m.PreparationProgress })),
+);
+const FuncionesAfectadas = retryableLazy<FuncionesAfectadasProps>(() =>
+  import("./Repair").then((m) => ({ default: m.FuncionesAfectadas })),
+);
 
 const ACTION_PRIMARY =
   "outline-none focus-visible:outline-0 focus-visible:outline-none focus-visible:ring-0 focus-visible:bg-primary-dark";
@@ -101,9 +115,9 @@ export function SetupPrepareCard(props: SetupPrepareCardProps) {
         </p>
 
         <div class="mt-6">
-          <Suspense fallback={<TarjetaVacia />}>
+          <LazyPart fallback={<TarjetaVacia />}>
             <PreparationProgress i={props.instalacion} />
-          </Suspense>
+          </LazyPart>
         </div>
 
         <Show when={props.falloVisible}>
@@ -116,7 +130,7 @@ export function SetupPrepareCard(props: SetupPrepareCardProps) {
 
         <Show when={!props.corriendo && props.conFallas}>
           <div class="mt-4 w-full">
-            <Suspense>
+            <LazyPart>
               <FuncionesAfectadas
                 fallas={props.fallas}
                 reparando={props.reparando}
@@ -124,7 +138,7 @@ export function SetupPrepareCard(props: SetupPrepareCardProps) {
                 onReparar={() => props.onReparar()}
                 onReiniciar={() => props.onReiniciar()}
               />
-            </Suspense>
+            </LazyPart>
           </div>
         </Show>
 
