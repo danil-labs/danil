@@ -2,12 +2,12 @@ import { convertFileSrc } from "../../../../host/src/native.ts";
 import { SANDBOX_ARTEFACTO } from "../../../../ui/src/lib/sandbox";
 
 /**
- * La dirección de un `.html` de la tarea en `terminus-page` (`page_preview.rs`),
+ * La dirección de un `.html` de la tarea en `danil-page` (`page_preview.rs`),
  * que lo sirve de su carpeta con sus archivos relativos. `null` sin esa esquema:
  * la web no la tiene y ahí sigue el marco de los artefactos.
  */
 export function direccionDePagina(project: string, session: string, arbol: string, ruta: string, version: number): string | null {
-  const base = convertFileSrc("", "terminus-page");
+  const base = convertFileSrc("", "danil-page");
   if (!base || !session) return null;
   const tramos = [project, session, arbol, ...ruta.split(/[\\/]/).filter(Boolean)];
   return `${base.replace(/\/*$/, "/")}${tramos.map(encodeURIComponent).join("/")}?v=${version}`;

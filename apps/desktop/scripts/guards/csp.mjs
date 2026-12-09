@@ -56,9 +56,16 @@ const PERMITIDO = {
   "script-src-elem": ["'self'", "'unsafe-inline'"],
   "style-src": ["'self'", "'unsafe-inline'"],
   // Nada remoto: una imagen remota exfiltra sin JavaScript ni clic, con el
-  // contenido en la URL. `terminus-image` lee del disco (`local_image.rs`), con
-  // sus dos formas como el IPC: `terminus-image:` y `http://….localhost`.
-  "img-src": ["'self'", "data:", "terminus-image:", "http://terminus-image.localhost"],
+  // contenido en la URL. `danil-image` (y su alias de lectura dual en ventana de 90 días)
+  // lee del disco (`local_image.rs`), con sus dos formas como el IPC: esquema y `http://….localhost`.
+  "img-src": [
+    "'self'",
+    "data:",
+    "danil-image:",
+    "http://danil-image.localhost",
+    "terminus-image:",
+    "http://terminus-image.localhost",
+  ],
   "font-src": ["'self'", "data:"],
   "media-src": ["'self'", "data:"],
   // Las dos formas de la misma URL del IPC de Tauri: `ipc://localhost` en macOS y
@@ -73,11 +80,13 @@ const PERMITIDO = {
   "connect-src": ["'self'", "ipc:", "http://ipc.localhost", "wss://*.danil.ai", "https://danil-task-uploads-beta-692771913305.s3.us-east-1.amazonaws.com"],
   // El tercer candado del contenedor: a dónde puede navegar un marco hijo. Sin
   // esto el HTML del agente hace `location.href = "http://…/?" + contenido`.
-  // `terminus-page` es la vista previa de un `.html` de la tarea (`page_preview.rs`):
+  // `danil-page` (y su alias de lectura dual) es la vista previa de un `.html` de la tarea (`page_preview.rs`):
   // sirve solo archivos de su carpeta: navegar ahí no saca nada.
   // `messaging.danil.ai`: conector visual en pestaña (#398, #400).
   "frame-src": [
     "'self'",
+    "danil-page:",
+    "http://danil-page.localhost",
     "terminus-page:",
     "http://terminus-page.localhost",
     "https://messaging.danil.ai",

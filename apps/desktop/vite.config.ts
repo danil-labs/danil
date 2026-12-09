@@ -11,6 +11,7 @@ import { buildFlag, webBuildBase } from "../../packages/session/src/buildEnv";
 import { webBuildId } from "./scripts/web-build-id.mjs";
 import { BILLING_LOGIN_KEY } from "../../packages/platform-client/src/billing-route";
 import { MOBILE_WEB_DIR, PHONE_QUERY, WEB_LAYOUT_KEY } from "../../packages/ui/src/lib/webLayout";
+import { legacyStorageKey } from "../../packages/ui/src/lib/legacyCompat";
 import { PREVIEW_AUTH_RETURN_KEY } from "./src/web/preview-auth";
 
 /**
@@ -105,7 +106,7 @@ function bootPreload(bundle: OutBundle, base: string, files: { webMain: string; 
     `if(s.getItem(${JSON.stringify(PREVIEW_AUTH_RETURN_KEY)})||(p===b&&(s.getItem(${JSON.stringify(BILLING_LOGIN_KEY)})||/^bchk_/.test(q.get("checkout")||"")||/^(plan|business|fiscal)$/.test(q.get("settings")||""))))return;`,
     // `phoneRoute` (solo si la build trae el teléfono).
     phone
-      ? `if(p.indexOf(b+${JSON.stringify(`${MOBILE_WEB_DIR}/`)})===0)return;var l=localStorage.getItem(${JSON.stringify(WEB_LAYOUT_KEY)});if(l==="mobile"||(l!=="desktop"&&matchMedia(${JSON.stringify(PHONE_QUERY)}).matches))return;`
+      ? `if(p.indexOf(b+${JSON.stringify(`${MOBILE_WEB_DIR}/`)})===0)return;var l=localStorage.getItem(${JSON.stringify(WEB_LAYOUT_KEY)})||localStorage.getItem(${JSON.stringify(legacyStorageKey(WEB_LAYOUT_KEY))});if(l==="mobile"||(l!=="desktop"&&matchMedia(${JSON.stringify(PHONE_QUERY)}).matches))return;`
       : "",
   ].join("");
   const script = `<script data-boot-preload>(function(){try{${route}var f=${JSON.stringify(later)};`

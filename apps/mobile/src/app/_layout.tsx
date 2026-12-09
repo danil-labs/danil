@@ -1,3 +1,4 @@
+import { writeCompatStorage } from "../../../../packages/ui/src/lib/legacyCompat.ts";
 import { ALPHA_DEMO, ALPHA_ORDINARY } from "../lib/alpha-mode";
 import { CustomizationProvider } from "../lib/customization";
 import { InboxProvider } from "../lib/inbox";
@@ -41,7 +42,7 @@ function AuthGate() {
     if (!target) return;
     if (Platform.OS === "web" && typeof window !== "undefined" && !window.location.pathname.endsWith("/signin")) {
       try {
-        window.sessionStorage.setItem("terminus.web.return", `${window.location.pathname}${window.location.search}`);
+        writeCompatStorage(window.sessionStorage, "danil.web.return", `${window.location.pathname}${window.location.search}`);
       } catch {
         // Ignore storage errors in restricted web contexts.
       }
@@ -69,7 +70,7 @@ export default function RootLayout() {
   // En el navegador, una ruta del teléfono que abrió la web de escritorio llega como `?to=` (ver `toPhone` en `apps/desktop/src/web/main.tsx`).
   useEffect(() => {
     if (Platform.OS !== "web") return;
-    if (!window.location.pathname.endsWith("/signin")) window.sessionStorage.setItem("terminus.web.return", `${window.location.pathname}${window.location.search}`);
+    if (!window.location.pathname.endsWith("/signin")) writeCompatStorage(window.sessionStorage, "danil.web.return", `${window.location.pathname}${window.location.search}`);
     const to = new URLSearchParams(window.location.search).get("to");
     if (to?.startsWith("/") && !to.startsWith("//")) router.replace(to as never);
   }, []);

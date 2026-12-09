@@ -85,7 +85,7 @@ export function useMachinesMaybe() {
   return useContext(Context);
 }
 
-const LAST = "terminus.machine.last";
+const LAST = "danil.machine.last";
 
 function sayFailure(key: string, vars?: Record<string, string | number>) {
   return t(key as Parameters<typeof t>[0], vars);

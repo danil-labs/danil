@@ -1,6 +1,7 @@
 //! Sirve un `.html` de la carpeta de una tarea como página, con sus archivos
-//! relativos: `terminus-page://localhost/<proyecto>/<tarea>/<árbol>/<ruta>`
-//! (`http://terminus-page.localhost/…` en Windows). La raíz la da el motor
+//! relativos: `danil-page://localhost/<proyecto>/<tarea>/<árbol>/<ruta>`
+//! (`http://danil-page.localhost/…` en Windows), conservando lectura dual del
+//! esquema anterior durante la ventana de compatibilidad. La raíz la da el motor
 //! (`list_task_trees`), nunca el webview; fuera de ella no se lee nada.
 //! Lo pinta `FileViewer.tsx` en un marco `sandbox="allow-scripts"`: origen opaco,
 //! sin la app. La política de abajo deja cargar recursos de la red (una
@@ -16,10 +17,23 @@ use serde_json::json;
 use tauri::http::{header, Response, StatusCode};
 use tauri::Manager;
 
-pub const SCHEME: &str = "terminus-page";
+pub const SCHEME: &str = "danil-page";
+pub const LEGACY_SCHEME: &str = "terminus-page";
+pub const SCHEMES: [&str; 2] = [SCHEME, LEGACY_SCHEME];
 
-/// Las dos formas de su origen, como el IPC: macOS y Linux, Windows.
-const ORIGEN: &str = "terminus-page: http://terminus-page.localhost";
+/// Las dos formas de su origen (macOS/Linux y Windows) para el esquema nuevo y el alias dual.
+const ORIGEN: &str =
+    "danil-page: http://danil-page.localhost terminus-page: http://terminus-page.localhost";
+
+pub fn es_origen_permitido(url: &tauri::Url) -> bool {
+    SCHEMES.contains(&url.scheme())
+        || (url.scheme() == "http"
+            && url.port().is_none()
+            && matches!(
+                url.host_str(),
+                Some("danil-page.localhost" | "terminus-page.localhost")
+            ))
+}
 
 /// Un video de una presentación cabe; un volcado de varios GB no se sube a memoria.
 const TOPE_BYTES: u64 = 512 * 1024 * 1024;
@@ -287,5 +301,32 @@ mod tests {
         assert_eq!(rango("bytes=1000-", 1000), None);
         assert_eq!(rango("bytes=0-1,5-9", 1000), None);
         assert_eq!(rango("items=0-1", 1000), None);
+    }
+
+    #[test]
+    fn lectura_dual_acepta_danil_page_y_alias_anterior() {
+        assert_eq!(SCHEMES, ["danil-page", "terminus-page"]);
+        let csp = politica();
+        assert!(csp.contains("danil-page: http://danil-page.localhost"));
+        assert!(csp.contains("terminus-page: http://terminus-page.localhost"));
+        for permitido in [
+            "danil-page://localhost/p/s/t/a.html",
+            "http://danil-page.localhost/p/s/t/a.html",
+            "terminus-page://localhost/p/s/t/a.html",
+            "http://terminus-page.localhost/p/s/t/a.html",
+        ] {
+            let url = tauri::Url::parse(permitido).unwrap();
+            assert!(es_origen_permitido(&url), "{permitido}");
+        }
+        for bloqueado in [
+            "https://example.com/a.html".to_string(),
+            format!("https://{SCHEME}.localhost/p/s/t/a.html"),
+            format!("http://{SCHEME}.localhost:8080/p/s/t/a.html"),
+            format!("https://{LEGACY_SCHEME}.localhost/p/s/t/a.html"),
+            format!("http://{LEGACY_SCHEME}.localhost:8080/p/s/t/a.html"),
+        ] {
+            let url = tauri::Url::parse(&bloqueado).unwrap();
+            assert!(!es_origen_permitido(&url), "{bloqueado}");
+        }
     }
 }

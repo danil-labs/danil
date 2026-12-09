@@ -1,0 +1,505 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { createRoot, createSignal } from "solid-js";
+import {
+  createMigrationStore,
+  formatProgressPercent,
+  isUnsupportedMigrationError,
+  normalizeMigrationPayload,
+  type EngineIdentityMigrationStatus,
+  type MigrationInvoke,
+} from "../../../../packages/features/migration/src/index.ts";
+
+const tick = (ms = 20) => new Promise((resolve) => setTimeout(resolve, ms));
+
+function makeStatus(overrides: Partial<EngineIdentityMigrationStatus> = {}): EngineIdentityMigrationStatus {
+  return {
+    state: "Completed",
+    source_id: "ai.danil.legacy",
+    target_id: "ai.danil.desktop",
+    source_root: "/Users/test/Library/Application Support/ai.danil.legacy",
+    target_root: "/Users/test/Library/Application Support/ai.danil.desktop",
+    machine_id: "m_new_01",
+    progress: {
+      units_moved: 0,
+      paths_rewritten: 0,
+      worktrees_repaired: 0,
+      worktrees_total: 0,
+      claude_folders_renamed: 0,
+    },
+    reauth_required: [],
+    tasks_ready: [],
+    unmigrated_sources: [],
+    worktrees: [],
+    problems: [],
+    error_code: null,
+    error_message: null,
+    requires_confirmation: true,
+    ...overrides,
+  };
+}
+
+function makeStartup(identity_migration?: EngineIdentityMigrationStatus | null) {
+  const base: Record<string, unknown> = {
+    workspaces: [{ id: "w1", name: "Principal", context_root: null }],
+    active: "w1",
+    migrations: [],
+  };
+  if (identity_migration !== undefined) {
+    base.identity_migration = identity_migration;
+  }
+  return base;
+}
+
+test("estado inicial detectando pasa a nada-que-migrar cuando workspaces_startup trae identity_migration null o ausente", async () => {
+  for (const response of [makeStartup(null), makeStartup(undefined)]) {
+    let resolveInvoke!: (value: unknown) => void;
+    const calls: string[] = [];
+    const invoke: MigrationInvoke = (command) => {
+      calls.push(command);
+      return new Promise((resolve) => {
+        resolveInvoke = resolve;
+      });
+    };
+
+    const { store, dispose } = createRoot((dispose) => ({
+      store: createMigrationStore({ invoke, pollMs: 0 }),
+      dispose,
+    }));
+
+    try {
+      assert.deepEqual(store.state(), { estado: "detectando" });
+      assert.equal(store.blocksStartup(), true);
+
+      resolveInvoke(response);
+      await tick();
+
+      assert.deepEqual(calls, ["workspaces_startup"]);
+      assert.deepEqual(store.state(), { estado: "nada-que-migrar" });
+      assert.equal(store.blocksStartup(), false);
+    } finally {
+      dispose();
+    }
+  }
+});
+
+test("deshabilitado (web) no invoca al motor y deja pasar en nada-que-migrar", async () => {
+  const calls: string[] = [];
+  const invoke: MigrationInvoke = async (command) => {
+    calls.push(command);
+    return makeStartup(makeStatus({ state: "Incomplete" }));
+  };
+
+  const { store, dispose } = createRoot((dispose) => {
+    const [enabled] = createSignal(false);
+    return {
+      store: createMigrationStore({ invoke, enabled, pollMs: 0 }),
+      dispose,
+    };
+  });
+
+  try {
+    await tick();
+    assert.deepEqual(calls, []);
+    assert.deepEqual(store.state(), { estado: "nada-que-migrar" });
+    assert.equal(store.blocksStartup(), false);
+  } finally {
+    dispose();
+  }
+});
+
+test("motor anterior sin comando degrada a nada-que-migrar con las formas reales del proxy Tauri", async () => {
+  const proxyErrors: unknown[] = [
+    { what: { clave: "shell.service.command" }, detail: "command" },
+    { detail: { code: "command" } },
+    { code: "unknown_command", message: "unknown command workspaces_startup" },
+  ];
+
+  for (const proxyError of proxyErrors) {
+    assert.equal(isUnsupportedMigrationError(proxyError), true);
+    const invoke: MigrationInvoke = async () => {
+      throw proxyError;
+    };
+
+    const { store, dispose } = createRoot((dispose) => ({
+      store: createMigrationStore({ invoke, pollMs: 0 }),
+      dispose,
+    }));
+
+    try {
+      await tick();
+      assert.deepEqual(store.state(), { estado: "nada-que-migrar" });
+      assert.equal(store.blocksStartup(), false);
+    } finally {
+      dispose();
+    }
+  }
+});
+
+test("workspaces_startup real recorre detectando -> Incomplete (migrando con progreso) -> Completed con reauth_required -> confirmar", async () => {
+  const responses: unknown[] = [
+    makeStartup(
+      makeStatus({
+        state: "Incomplete",
+        progress: {
+          units_moved: 3,
+          paths_rewritten: 12,
+          worktrees_repaired: 2,
+          worktrees_total: 4,
+          claude_folders_renamed: 1,
+        },
+      }),
+    ),
+    makeStartup(
+      makeStatus({
+        state: "Completed",
+        reauth_required: ["Cuenta de Danil", "Claude Code", "MCP Stripe"],
+        requires_confirmation: true,
+      }),
+    ),
+  ];
+  let index = 0;
+  const calls: string[] = [];
+  const invoke: MigrationInvoke = async (command) => {
+    calls.push(command);
+    return responses[Math.min(index++, responses.length - 1)];
+  };
+
+  const { store, dispose } = createRoot((dispose) => ({
+    store: createMigrationStore({ invoke, pollMs: 15 }),
+    dispose,
+  }));
+
+  try {
+    await tick(10);
+    assert.deepEqual(store.state(), {
+      estado: "migrando",
+      avance: { paso: undefined, completados: 2, total: 4, porcentaje: undefined },
+    });
+    assert.equal(store.blocksStartup(), true);
+
+    await tick(35);
+    assert.deepEqual(calls, ["workspaces_startup", "workspaces_startup"]);
+    assert.deepEqual(store.state(), {
+      estado: "requiere-reautenticar",
+      reconectar: [
+        { id: "Cuenta de Danil", label: "Cuenta de Danil" },
+        { id: "Claude Code", label: "Claude Code" },
+        { id: "MCP Stripe", label: "MCP Stripe" },
+      ],
+    });
+    assert.equal(store.blocksStartup(), true);
+
+    store.acknowledge();
+    assert.deepEqual(store.state(), { estado: "nada-que-migrar" });
+    assert.equal(store.blocksStartup(), false);
+  } finally {
+    dispose();
+  }
+});
+
+test("Completed respeta requires_confirmation: true bloquea en listo hasta confirmar, false deja pasar", async () => {
+  {
+    const invoke: MigrationInvoke = async () =>
+      makeStartup(makeStatus({ state: "Completed", reauth_required: [], requires_confirmation: true }));
+
+    const { store, dispose } = createRoot((dispose) => ({
+      store: createMigrationStore({ invoke, pollMs: 0 }),
+      dispose,
+    }));
+
+    try {
+      await tick();
+      assert.deepEqual(store.state(), { estado: "listo" });
+      assert.equal(store.blocksStartup(), true);
+
+      store.acknowledge();
+      assert.deepEqual(store.state(), { estado: "nada-que-migrar" });
+      assert.equal(store.blocksStartup(), false);
+    } finally {
+      dispose();
+    }
+  }
+
+  {
+    const invoke: MigrationInvoke = async () =>
+      makeStartup(makeStatus({ state: "Completed", reauth_required: [], requires_confirmation: false }));
+
+    const { store, dispose } = createRoot((dispose) => ({
+      store: createMigrationStore({ invoke, pollMs: 0 }),
+      dispose,
+    }));
+
+    try {
+      await tick();
+      assert.deepEqual(store.state(), { estado: "nada-que-migrar" });
+      assert.equal(store.blocksStartup(), false);
+    } finally {
+      dispose();
+    }
+  }
+});
+
+test("Failed expone error_message y error_code, permite Reintentar vía workspaces_startup y se recupera a listo", async () => {
+  const calls: string[] = [];
+  const invoke: MigrationInvoke = async (command) => {
+    calls.push(command);
+    if (calls.length === 1) {
+      return makeStartup(
+        makeStatus({
+          state: "Failed",
+          error_code: "EXDEV",
+          error_message: "volúmenes distintos",
+        }),
+      );
+    }
+    return makeStartup(makeStatus({ state: "Completed", requires_confirmation: true }));
+  };
+
+  const { store, dispose } = createRoot((dispose) => ({
+    store: createMigrationStore({ invoke, pollMs: 0 }),
+    dispose,
+  }));
+
+  try {
+    await tick();
+    assert.deepEqual(store.state(), { estado: "fallido", causa: "volúmenes distintos (EXDEV)" });
+    assert.equal(store.blocksStartup(), true);
+
+    store.retry();
+    await tick();
+    assert.deepEqual(calls, ["workspaces_startup", "workspaces_startup"]);
+    assert.deepEqual(store.state(), { estado: "listo" });
+    assert.equal(store.retrying(), false);
+  } finally {
+    dispose();
+  }
+});
+
+test("Blocked y excepciones del motor degradan a fallido y permiten Continuar sin migrar", async () => {
+  {
+    const invoke: MigrationInvoke = async () =>
+      makeStartup(
+        makeStatus({
+          state: "Blocked",
+          error_code: "source_locked",
+          error_message: "otra instancia mantiene abierto el directorio origen",
+        }),
+      );
+
+    const { store, dispose } = createRoot((dispose) => ({
+      store: createMigrationStore({ invoke, pollMs: 0 }),
+      dispose,
+    }));
+
+    try {
+      await tick();
+      assert.deepEqual(store.state(), {
+        estado: "fallido",
+        causa: "otra instancia mantiene abierto el directorio origen (source_locked)",
+      });
+      assert.equal(store.blocksStartup(), true);
+
+      store.continueWithoutMigrating();
+      assert.deepEqual(store.state(), { estado: "nada-que-migrar" });
+      assert.equal(store.blocksStartup(), false);
+    } finally {
+      dispose();
+    }
+  }
+
+  {
+    const invoke: MigrationInvoke = async () => {
+      throw new Error("permiso denegado en carpeta destino");
+    };
+
+    const { store, dispose } = createRoot((dispose) => ({
+      store: createMigrationStore({ invoke, pollMs: 0 }),
+      dispose,
+    }));
+
+    try {
+      await tick();
+      assert.deepEqual(store.state(), {
+        estado: "fallido",
+        causa: "permiso denegado en carpeta destino",
+      });
+      assert.equal(store.blocksStartup(), true);
+
+      store.continueWithoutMigrating();
+      assert.deepEqual(store.state(), { estado: "nada-que-migrar" });
+      assert.equal(store.blocksStartup(), false);
+    } finally {
+      dispose();
+    }
+  }
+});
+
+test("timeout por RPC degrada limpio a fallido y habilita Reintentar y Continuar sin migrar", async () => {
+  let attempt = 0;
+  const invoke: MigrationInvoke = () => {
+    attempt += 1;
+    if (attempt === 1) return new Promise(() => {});
+    return Promise.resolve(makeStartup(makeStatus({ state: "Completed", requires_confirmation: true })));
+  };
+
+  const { store, dispose } = createRoot((dispose) => ({
+    store: createMigrationStore({ invoke, pollMs: 0, timeoutMs: 25 }),
+    dispose,
+  }));
+
+  try {
+    await tick(55);
+    assert.deepEqual(store.state(), { estado: "fallido", causa: "migration_timeout" });
+    assert.equal(store.blocksStartup(), true);
+
+    store.retry();
+    await tick(20);
+    assert.deepEqual(store.state(), { estado: "listo" });
+  } finally {
+    dispose();
+  }
+});
+
+test("presupuesto máximo de sondeo degrada limpio a fallido y retry lo reinicia", async () => {
+  let attempts = 0;
+  const invoke: MigrationInvoke = async () => {
+    attempts += 1;
+    if (attempts > 3) {
+      return makeStartup(makeStatus({ state: "Completed", requires_confirmation: true }));
+    }
+    return makeStartup(
+      makeStatus({
+        state: "Incomplete",
+        progress: {
+          units_moved: 1,
+          paths_rewritten: 4,
+          worktrees_repaired: 1,
+          worktrees_total: 4,
+          claude_folders_renamed: 0,
+        },
+      }),
+    );
+  };
+
+  const { store, dispose } = createRoot((dispose) => ({
+    store: createMigrationStore({ invoke, pollMs: 10, maxPolls: 2 }),
+    dispose,
+  }));
+
+  try {
+    await tick(80);
+    assert.deepEqual(store.state(), { estado: "fallido", causa: "migration_poll_budget_exceeded" });
+    assert.equal(store.blocksStartup(), true);
+
+    store.retry();
+    await tick(25);
+    assert.equal(attempts, 4);
+    assert.deepEqual(store.state(), { estado: "listo" });
+  } finally {
+    dispose();
+  }
+});
+
+test("reentrancia y token de vuelo: retry concurrente se ignora y respuestas viejas no pisan el vuelo activo", async () => {
+  const calls: string[] = [];
+  const resolvers: Array<(value: unknown) => void> = [];
+
+  const invoke: MigrationInvoke = (command) => {
+    calls.push(command);
+    return new Promise((resolve) => {
+      resolvers.push(resolve);
+    });
+  };
+
+  const { store, dispose } = createRoot((dispose) => ({
+    store: createMigrationStore({ invoke, pollMs: 0, timeoutMs: 0 }),
+    dispose,
+  }));
+
+  try {
+    await tick(10);
+    assert.deepEqual(calls, ["workspaces_startup"]);
+    assert.equal(resolvers.length, 1);
+
+    // Dos llamadas consecutivas a retry() solo despachan un RPC adicional.
+    store.retry();
+    store.retry();
+    await tick(10);
+    assert.deepEqual(calls, ["workspaces_startup", "workspaces_startup"]);
+    assert.equal(resolvers.length, 2);
+    assert.equal(store.retrying(), true);
+
+    // Respuesta tardía del primer vuelo queda descartada y no apaga `retrying`.
+    resolvers[0](
+      makeStartup(makeStatus({ state: "Failed", error_code: "stale", error_message: "respuesta_vieja" })),
+    );
+    await tick(10);
+    assert.equal(store.retrying(), true);
+    assert.notDeepEqual(store.state(), { estado: "fallido", causa: "respuesta_vieja (stale)" });
+
+    // Al resolver el retry vigente, el estado adopta el resultado del vuelo activo.
+    resolvers[1](makeStartup(makeStatus({ state: "Completed", requires_confirmation: true })));
+    await tick(10);
+    assert.equal(store.retrying(), false);
+    assert.deepEqual(store.state(), { estado: "listo" });
+  } finally {
+    dispose();
+  }
+});
+
+test("normalización del modelo cubre variantes snake_case/PascalCase de IdentityMigrationStatus y utilidades", () => {
+  assert.deepEqual(normalizeMigrationPayload(null), { estado: "nada-que-migrar" });
+  assert.deepEqual(normalizeMigrationPayload(makeStartup(null)), { estado: "nada-que-migrar" });
+  assert.deepEqual(normalizeMigrationPayload(makeStartup(undefined)), { estado: "nada-que-migrar" });
+  assert.deepEqual(
+    normalizeMigrationPayload(
+      makeStartup(
+        makeStatus({
+          state: "incomplete",
+          progress: {
+            units_moved: 2,
+            paths_rewritten: 5,
+            worktrees_repaired: 3,
+            worktrees_total: 4,
+            claude_folders_renamed: 1,
+          },
+        }),
+      ),
+    ),
+    {
+      estado: "migrando",
+      avance: { paso: undefined, completados: 3, total: 4, porcentaje: undefined },
+    },
+  );
+  assert.deepEqual(
+    normalizeMigrationPayload(
+      makeStartup(makeStatus({ state: "incomplete", error_code: "partial_copy", error_message: null })),
+    ),
+    { estado: "fallido", causa: "partial_copy" },
+  );
+  assert.deepEqual(
+    normalizeMigrationPayload(
+      makeStartup(makeStatus({ state: "blocked", error_code: null, error_message: null, problems: ["disco lleno"] })),
+    ),
+    { estado: "fallido", causa: "disco lleno" },
+  );
+  assert.deepEqual(
+    normalizeMigrationPayload(
+      makeStartup(makeStatus({ state: "completed", reauth_required: ["GitHub"], requires_confirmation: false })),
+    ),
+    {
+      estado: "requiere-reautenticar",
+      reconectar: [{ id: "GitHub", label: "GitHub" }],
+    },
+  );
+  assert.deepEqual(
+    normalizeMigrationPayload(makeStartup(makeStatus({ state: "failed", error_code: "io_err", error_message: null }))),
+    { estado: "fallido", causa: "io_err" },
+  );
+  assert.equal(formatProgressPercent({ completados: 3, total: 4 }), 75);
+  assert.equal(formatProgressPercent({ porcentaje: 40 }), 40);
+  assert.equal(formatProgressPercent({ paso: "Moviendo" }), null);
+  assert.equal(isUnsupportedMigrationError({ code: "unknown_command" }), true);
+  assert.equal(isUnsupportedMigrationError(new Error("permission denied")), false);
+});

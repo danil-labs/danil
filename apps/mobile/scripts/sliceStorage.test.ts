@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { legacyStorageKey } from "../../../packages/ui/src/lib/legacyCompat.ts";
 import {
   clearAllSliceStorageWith,
   createSliceStorage,
@@ -61,6 +62,20 @@ test("clearAllSliceStorage borra todos los scopes persistidos tras reinicio en f
   assert.equal(map.has(SLICE_KEY_PREFIX), true);
 
   // Simular reinicio en frío + logout/401/403: clearAllSliceStorage borra todo sin depender de refs en memoria.
+  await clearAllSliceStorageWith(backend, false);
+  assert.equal(map.size, 0);
+});
+
+test("clearAllSliceStorage purga scopes del índice anterior aunque exista índice nuevo y sweepLocalStorage sea false", async () => {
+  const { backend, map } = memoryBackend();
+  const legacyPrefix = legacyStorageKey(SLICE_KEY_PREFIX);
+  assert.ok(legacyPrefix);
+  // Estado mixto tras migración: el índice nuevo tiene org_a y el viejo conserva org_legacy.
+  map.set(`${SLICE_KEY_PREFIX}.__scopes`, JSON.stringify(["org_a:usr_1"]));
+  map.set(`${SLICE_KEY_PREFIX}:org_a:usr_1`, "slice-new");
+  map.set(`${legacyPrefix}.__scopes`, JSON.stringify(["org_legacy:usr_1"]));
+  map.set(`${legacyPrefix}:org_legacy:usr_1`, "slice-old");
+
   await clearAllSliceStorageWith(backend, false);
   assert.equal(map.size, 0);
 });

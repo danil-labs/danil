@@ -6,9 +6,11 @@
  * la web de escritorio no tiene enlace de vuelta y, guardada para siempre, la
  * elección dejaba a la PWA del teléfono sin su versión.
  */
+import { readCompatStorage } from "./legacyCompat.ts";
+
 export type WebLayout = "desktop" | "mobile";
 
-export const WEB_LAYOUT_KEY = "terminus.web.layout";
+export const WEB_LAYOUT_KEY = "danil.web.layout";
 /** La carpeta de la versión del teléfono bajo la base de la web. */
 export const MOBILE_WEB_DIR = "m";
 
@@ -26,7 +28,7 @@ export const PHONE_QUERY = "(pointer: coarse) and (max-width: 599px), (pointer: 
 export function chosenWebLayout(browser: Browser): WebLayout {
   let saved: string | null = null;
   try {
-    saved = browser.sessionStorage.getItem(WEB_LAYOUT_KEY);
+    saved = readCompatStorage(browser.sessionStorage, WEB_LAYOUT_KEY);
   } catch {
     // Almacenamiento bloqueado: decide la pantalla.
   }

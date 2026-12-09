@@ -49,5 +49,20 @@
   "launcher.previous.confirm_unknown": "What the previous version is doing will be cut off. Tasks continue on their own with the new engine where they left off; what they were doing at this moment may be lost.",
   "launcher.previous.stop": "Stop",
   "launcher.previous.keep_waiting": "Keep waiting",
-  "launcher.previous.stopping": "Stopping the previous version…"
+  "launcher.previous.stopping": "Stopping the previous version…",
+  "launcher.migration.detecting.title": "Checking your data",
+  "launcher.migration.detecting.body": "Checking if there is local work ready to move into this version.",
+  "launcher.migration.migrating.title": "Moving your work to Danil",
+  "launcher.migration.migrating.body": "Your workspaces, tasks, and local worktrees are moving safely. This takes a moment.",
+  "launcher.migration.migrating.step_default": "Moving local data…",
+  "launcher.migration.reauth.title": "Reconnect your accounts",
+  "launcher.migration.reauth.body": "Your workspaces and tasks are here. For safety, passwords and sessions do not move: reconnect what you use.",
+  "launcher.migration.reauth.action": "Enter Danil",
+  "launcher.migration.ready.title": "Your data is ready",
+  "launcher.migration.ready.body": "Migration finished. You can continue working now.",
+  "launcher.migration.ready.action": "Open Danil",
+  "launcher.migration.failed.title": "We could not finish migration",
+  "launcher.migration.failed.body": "Your previous data is still intact. You can retry now or continue without migrating.",
+  "launcher.migration.failed.retry": "Retry",
+  "launcher.migration.failed.continue_without": "Continue without migrating"
 }

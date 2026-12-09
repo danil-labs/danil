@@ -20,7 +20,7 @@ import { ITEM_DE_MENU } from "./Popover";
 
 export function fuenteLocal(src: unknown): string | null {
   const ruta = imagenLocal(src);
-  return ruta ? convertLocalFileSrc(ruta, "terminus-image") || null : null;
+  return ruta ? convertLocalFileSrc(ruta, "danil-image") || null : null;
 }
 
 // Solo la web lo usa: el escritorio pinta la imagen desde su disco.

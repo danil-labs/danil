@@ -1,6 +1,6 @@
 //! Sin `--external-host`, la ventana usa el motor que viaja con ella: reutiliza
 //! uno vivo sobre su carpeta de datos o lanza `danil-engine` junto al
-//! ejecutable. Un release abre la raíz de `ai.danil.terminus`, la de 0.2.74; el
+//! ejecutable. Un release abre la raíz de `ai.danil.desktop`; el
 //! laboratorio usa `ai.danil.seldon.dev` y nunca esa raíz. Un candado evita que
 //! dos ventanas arranquen dos motores. Ver `docs/engine-client.md`.
 use std::{
@@ -12,7 +12,7 @@ use std::{
 };
 use terminus_engine_protocol::{Error, Result, Selection, VERSION};
 
-pub const PRODUCTION: &str = "ai.danil.terminus";
+pub const PRODUCTION: &str = "ai.danil.desktop";
 pub const LAB_IDENTITY: &str = "ai.danil.seldon.dev";
 /// El motor junto a la ventana, en el orden en que se busca: el que se lanza y el alias con los
 /// mismos bytes que conserva las rutas de los turnos de la 0.3.2. `scripts/guards/engine-names.mjs`
@@ -34,8 +34,8 @@ pub struct Paths {
     pub launch_log: PathBuf,
 }
 
-/// Con la identidad de producción los datos son la raíz de 0.2.74 y lo de la
-/// ventana vive al lado, en `ai.danil.terminus-window`: dentro no se admite.
+/// Con la identidad de producción los datos viven en `ai.danil.desktop` y lo de la
+/// ventana vive al lado, en `ai.danil.desktop-window`: dentro no se admite.
 pub fn paths() -> Result<Paths> {
     let base = dirs::data_local_dir().ok_or_else(|| Error::new("invalid_request"))?;
     let Some((identity, root)) = lab(&base) else {

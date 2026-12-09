@@ -38,7 +38,7 @@ function open(path, { layout = null, coarse = false, session: sessionItems = {} 
     runScripts: "dangerously",
     beforeParse(window) {
       window.matchMedia = (query) => ({ matches: coarse && query.includes("coarse") });
-      if (layout) window.localStorage.setItem("terminus.web.layout", layout);
+      if (layout) window.localStorage.setItem("danil.web.layout", layout);
       for (const [key, value] of Object.entries(sessionItems)) window.sessionStorage.setItem(key, value);
     },
   });
@@ -81,7 +81,7 @@ test("routes that never open the window do not download it", () => {
     [`${base}preview-auth?machine=m&tunnel=tun_abcd`, {}],
     [`${base}?settings=plan`, {}],
   ];
-  if (html.includes("terminus.web.layout")) cases.push([base, { layout: "mobile" }], [base, { coarse: true }], [`${base}m/x`, {}]);
+  if (html.includes("danil.web.layout")) cases.push([base, { layout: "mobile" }], [base, { coarse: true }], [`${base}m/x`, {}]);
   for (const [path, options] of cases) {
     const page = open(path, options);
     try {
