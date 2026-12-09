@@ -342,7 +342,8 @@ function wire(hidden: () => ReadonlySet<string>, onSeeded: (ids: readonly string
     const record = records.get(context);
     if (!active(context) || !record?.person) throw { detail: "session_not_in_set" };
     await ensureLocal(context, id, { strict: true });
-    record.sync.add(id);
+    // Sin alcance (sin persona o sin sesión) el agregado no entra a la cola: se dice, no se abre como si se hubiera guardado.
+    if (!record.sync.add(id)) throw { detail: "workspace_add_refused", code: record.sync.refused().find((r) => r.id === id)?.code ?? "no_scope" };
     await record.sync.sync();
     const refused = record.sync.refused().find((r) => r.id === id);
     if (refused) throw { detail: "workspace_add_refused", code: refused.code };

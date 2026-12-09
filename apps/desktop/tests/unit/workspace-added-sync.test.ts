@@ -390,3 +390,46 @@ test('workspaces of an organization that is not the active one are added through
   assert.deepEqual(records.get('user_1:org_A')?.seen, ['fqgx1w8m']);
   assert.ok(edge.calls.every((call) => !call.includes('PUT') || owner(call.split(' ').pop()!) === call.split(' ')[0]), 'every add travels with its own organization');
 });
+
+test('measured (2026-12-09): the one-time seed of an organization leaves out what this Mac hid, so only an explicit add can save it', async () => {
+  // Lo medido en la Mac: LFX, TechWeek y Maayataan son de org_01M7VM; TechWeek y Maayataan estaban en `workspaces.hidden`.
+  const rows = new Map<string, { version: number; added: string[] }>([['org_B', { version: 1, added: [] }]]);
+  const calls: string[] = [];
+  const transport: AddedTransport = {
+    async get() { calls.push('GET'); return { status: 200, body: structuredClone(rows.get('org_B')!) }; },
+    async put(id) { calls.push(`PUT ${id}`); const r = rows.get('org_B')!; rows.set('org_B', { version: r.version + 1, added: [...r.added, id] }); return { status: 204 }; },
+    async remove(id) { calls.push(`DELETE ${id}`); return { status: 204 }; },
+    async seed(added) { calls.push(`SEED ${[...added].sort().join(',')}`); rows.set('org_B', { version: 2, added: [...added] }); return { status: 204 }; },
+  };
+  const records = new Map<string, AddedRecord>();
+  const sync = createAddedSync({
+    transport, store: { read: (k) => structuredClone(records.get(k) ?? null), write: (k, r) => void records.set(k, structuredClone(r)) },
+    scope: () => ({ person: 'user_1', organization: 'org_B' }),
+    available: () => [{ id: 'rb95z099' }, { id: 'w9gedb7f' }, { id: 'e3hs13gt' }],
+    shown: () => new Set(['rb95z099', 'w9gedb7f', 'e3hs13gt']),
+    hidden: () => new Set(['w9gedb7f', 'e3hs13gt']),
+    onChange: () => {}, schedule: () => {},
+  });
+  await sync.sync();
+  assert.deepEqual(rows.get('org_B')?.added, ['rb95z099'], 'the seed is why the web shows LFX and not the other two');
+  assert.equal(sync.add('w9gedb7f'), true);
+  await sync.sync();
+  assert.ok(calls.includes('PUT w9gedb7f'), 'a hidden id still travels when the person adds it');
+  assert.deepEqual(rows.get('org_B')?.added.sort(), ['rb95z099', 'w9gedb7f']);
+});
+
+test('an add without a scope yet is not queued and says so, instead of looking saved', async () => {
+  const records = new Map<string, AddedRecord>();
+  let scope: AddedScope | null = null;
+  const sync = createAddedSync({
+    transport: perOrganization({ org_B: ['w9gedb7f'] }).transportOf('org_B'),
+    store: { read: (k) => structuredClone(records.get(k) ?? null), write: (k, r) => void records.set(k, structuredClone(r)) },
+    scope: () => scope,
+    available: () => [{ id: 'w9gedb7f' }],
+    shown: () => new Set(), hidden: () => new Set(), onChange: () => {}, schedule: () => {},
+  });
+  assert.equal(sync.add('w9gedb7f'), false);
+  assert.equal(records.size, 0, 'nothing was written as if it had been saved');
+  scope = { person: 'user_1', organization: 'org_B' };
+  assert.equal(sync.add('w9gedb7f'), true);
+});

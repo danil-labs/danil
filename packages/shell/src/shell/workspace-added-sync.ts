@@ -329,16 +329,17 @@ export function createAddedSync(deps: {
     return running;
   }
 
-  function change(id: string, op: PendingOp["op"]) {
+  /** `false` si no quedó en la cola: sin alcance todavía, o rechazado aquí. Quien agrega lo dice; nunca se da por guardado. */
+  function change(id: string, op: PendingOp["op"]): boolean {
     const scope = deps.scope();
-    if (!scope) return;
+    if (!scope) return false;
     const key = keyOf(scope);
     // Un id que lista otra organización no entra a esta lista ni viaja con su contexto.
     const owner = op === "add" ? deps.owner?.(id) ?? null : null;
     if (owner && owner !== scope.organization) {
       refuse(key, { op, id }, "other_organization");
       deps.onChange();
-      return;
+      return false;
     }
     const current = record(key);
     const kept = localOf(current);
@@ -349,6 +350,7 @@ export function createAddedSync(deps: {
     if (server?.key === key) op === "add" ? server.added.add(id) : server.added.delete(id);
     deps.onChange();
     void sync();
+    return true;
   }
 
   return {
