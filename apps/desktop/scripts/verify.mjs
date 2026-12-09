@@ -336,6 +336,12 @@ const steps = [
     root,
   ],
   [
+    "Task links resolve remote machine prefixes and peer launches stay distinct from subtasks",
+    process.execPath,
+    ["--test", "--experimental-strip-types", join(root, "tests/unit/task-links-and-peers.test.ts")],
+    root,
+  ],
+  [
     "The backend is painted in the window language",
     process.execPath,
     ["--test", "--experimental-strip-types", join(root, "tests/unit/prose.test.ts")],

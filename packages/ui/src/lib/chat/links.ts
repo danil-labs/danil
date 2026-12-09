@@ -22,6 +22,7 @@ import { TASK_LINK_SCHEMES } from "../legacyCompat.ts";
 const TOPE_DESTINO = 2000;
 
 export type InternalTaskLink = { workspace: string; folder: string; task: string };
+export type OpenTaskLinkDetail = InternalTaskLink & { machine?: string };
 export type ConnectorLink = { provider: string };
 
 /** Enlaces del chat hacia Configuración › Conectores (`danil://connect?provider=<slug>`). */

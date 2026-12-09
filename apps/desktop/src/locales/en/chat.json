@@ -410,6 +410,7 @@
   },
   "chat.delegation.filter": "Filter delegated work",
   "chat.delegation.created": "Created tasks",
+  "chat.delegation.created_sessions": "Created sessions",
   "chat.delegation.activity": "Active",
   "chat.delegation.all": "All",
   "chat.delegation.idle": "No tasks need attention.",

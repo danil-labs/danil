@@ -16,13 +16,14 @@ import { type Lectura } from "../../../features/chat/src/model/threadWindow.ts";
 import { mensajesDelHilo } from "../../../features/chat/src/model/transcript";
 import { type Msg } from "../../../features/chat/src/screens/Chat";
 import { type PermissionRequest, type VistaDeLaConversacion } from "../../../features/chat/src/screens/Chat.tsx";
+import { subtaskRowsOf } from "../../../features/projects/src/model/delegatedRail";
 import { delegatedDescendants, type DelegatedListProps, type DelegatedPanelModel } from "../../../features/projects/src/screens/DelegatedToolbar";
 import { type createCloneFolder, type createDeskStrip, type createSessionMutations, type createWorkspaceSession } from "../../../features/projects/src";
 import { type createTaskWork } from "../../../features/projects/src/screens/TaskHistory";
 import { type HandlerTarget } from "../../../features/projects/src/screens/HandlerPolicy";
 import { type Preview } from "../../../ui/src/lib/preview.ts";
 import { type SessionRow } from "../../../ui/src/lib/session-row.ts";
-import { launcherOf, taskDescendants } from "../../../ui/src/lib/tasks/index.ts";
+import { launcherOf } from "../../../ui/src/lib/tasks/index.ts";
 import { createEffect, createMemo, createResource, createSignal, onCleanup, type Accessor, type Setter } from "solid-js";
 import { agentsReadKey, sharedRead } from "../../../engine-client/src/shared-read.ts";
 
@@ -151,6 +152,7 @@ export function createPanelDeChatState(deps: PanelDeChatStateDeps) {
       const known = new Map(all.map(row => [row.id, row]));
       const rows = new Map((delegationData()?.rows ?? []).map(row => [row.id, row]));
       for (const row of delegatedDescendants(all, filaDe(pp.sesion ?? "") ?? { id: pp.sesion ?? "" })) rows.set(row.id, row);
+      for (const row of all) if (row.root_peer && row.launched_by === pp.sesion) rows.set(row.id, row);
       const unseen = attention.unseen(workspaceActivo());
       const waiting = new Set(preguntadas());
       return conservar(previous ?? [], [...rows.values()].map(row => ({
@@ -164,7 +166,8 @@ export function createPanelDeChatState(deps: PanelDeChatStateDeps) {
       carpetaDe: () => projectList().find(item => item.id === folder)?.name,
       destinos: projectList().filter(item => item.id !== folder).map(item => ({ id: item.id, name: item.name })),
       onPick: id => {
-        if (!pp.inline && pp.sesion) {
+        const target = delegatedRows().find(row => row.id === id) ?? filaDe(id);
+        if (!target?.root_peer && !pp.inline && pp.sesion) {
           archivosDeTarea.openSubtask(pp.sesion, { project: folder, session: id });
           return;
         }
@@ -176,13 +179,7 @@ export function createPanelDeChatState(deps: PanelDeChatStateDeps) {
       onRenombrar: (id, title) => void renombrarSesion(folder, id, title),
       onPin: (id, pinned) => fijarSesion(folder, id, pinned),
     });
-    const delegatedPanelRows = createMemo(() => {
-      const rows = delegatedRows();
-      const peers = rows.filter(row => row.root_peer);
-      if (!peers.length) return rows;
-      const outside = new Set([...peers, ...taskDescendants(rows, peers)].map(row => row.id));
-      return rows.filter(row => !outside.has(row.id));
-    });
+    const delegatedPanelRows = createMemo(() => subtaskRowsOf(delegatedRows()));
     const delegatedModel = (): DelegatedPanelModel => ({
       context: `${workspaceActivo()}/${pp.sesion}`,
       rows: delegatedPanelRows(),
@@ -207,7 +204,7 @@ export function createPanelDeChatState(deps: PanelDeChatStateDeps) {
     });
     const coordinatorScope = createMemo(() => {
       const row = filaDe(pp.sesion ?? "");
-      return pp.sesion && (row?.parent || row?.launched_by)
+      return pp.sesion && !row?.root_peer && (row?.parent || row?.launched_by)
         ? JSON.stringify([workspaceActivo(), proyectoDeLaCelda()?.id ?? "", pp.sesion, row.updated_at, row.launcher_available, tareaDelRiel(row.parent ?? row.launched_by ?? "")])
         : undefined;
     });

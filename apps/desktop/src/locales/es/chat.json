@@ -410,6 +410,7 @@
   },
   "chat.delegation.filter": "Filtrar trabajo delegado",
   "chat.delegation.created": "Tareas creadas",
+  "chat.delegation.created_sessions": "Sesiones creadas",
   "chat.delegation.activity": "Activas",
   "chat.delegation.all": "Todas",
   "chat.delegation.idle": "No hay tareas que requieran atención.",

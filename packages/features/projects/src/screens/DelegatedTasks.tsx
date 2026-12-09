@@ -9,8 +9,7 @@ import { asFailure, FailureNote } from "../../../../ui/src/Failure";
 import Sessions, { readableSessionTitle, type SessionRow } from "./Sessions";
 import { DelegatedSkeleton } from "../components/DelegatedSkeleton";
 import { DelegatedReference } from "../components/DelegatedReference";
-import { delegatedAttention, delegatedRailRows } from "../model/delegatedRail";
-import { taskDescendants } from "../../../../ui/src/lib/tasks/index.ts";
+import { delegatedAttention, delegatedRailRows, launchCardRows, launchKindOfRow } from "../model/delegatedRail";
 import { taskPriority } from "../../../../ui/src/index";
 import { delegatedDescendants, DelegatedNone, DelegatedToolbar, type DelegatedListProps, type DelegatedPanelModel } from "./DelegatedToolbar";
 
@@ -49,10 +48,11 @@ export function DelegatedLaunch(props: {
   error?: unknown;
 }) {
   const row = () => props.rows.find(row => row.id === props.reference.task);
-  return <div data-delegated-launch={props.reference.task} class="my-2 min-w-0 border-l border-border pl-2">
+  const kind = () => launchKindOfRow(row());
+  return <div data-delegated-launch={props.reference.task} data-launch-kind={kind()} class={cn("my-2 min-w-0", kind() === "subtask" && "border-l border-border pl-2")}>
     <Show when={row() || !props.loading} fallback={<DelegatedSkeleton />}>
       <Show when={row()} fallback={<DelegatedReference id={props.reference.task} title={readableSessionTitle(props.reference.title)} provider={props.reference.provider} />}>
-        {(resolved) => <DelegatedTaskList rows={[resolved(), ...taskDescendants(props.rows, [resolved()])]} list={props.list} />}
+        {(resolved) => <DelegatedTaskList rows={launchCardRows(props.rows, resolved())} list={props.list} />}
       </Show>
       <Show when={!row() && props.error}><p class="m-0 px-2 pt-1 text-xs text-neutral-500">{t("chat.delegation.failed")}</p></Show>
     </Show>

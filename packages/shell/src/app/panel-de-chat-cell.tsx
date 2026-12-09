@@ -14,6 +14,8 @@ import { type PlaceCandidate, type TaskCandidate, type TaskMention, type TextEdi
 import { type Ventana } from "../../../ui/src/lib/usage.ts";
 import { type OlderState } from "../../../engine-client/src/history.ts";
 import { capabilities } from "../../../host/src/platform";
+import { machineIdOf } from "../../../host/src/machine";
+import { launchKindOfRow } from "../../../features/projects/src/model/delegatedRail";
 import { Button } from "../../../ui/src/Button";
 import { prosaDe } from "../../../ui/src/Failure";
 import { type Preview } from "../../../ui/src/lib/preview.ts";
@@ -110,6 +112,10 @@ export function createPanelDeChatCell(deps: PanelDeChatCellDeps) {
         delegatedTask={reference => <DelegatedLaunch reference={reference.machine
           ? { ...reference, task: senderTaskId(reference.machine, reference.task) } : reference} rows={delegatedRows()}
           list={delegatedList} loading={delegation.loading} error={delegationData()?.error} />}
+        launchKind={reference => {
+          const id = reference.machine ? senderTaskId(reference.machine, reference.task) : reference.task;
+          return launchKindOfRow(delegatedRows().find(row => row.id === id) ?? filaDe(id));
+        }}
         outbox={pp.sesion ? <OutboxList entries={threads.outboxOf(pp.sesion)} onCancel={threads.outboxCancel} onRetry={threads.outboxRetry} /> : undefined}
         coordinator={pp.inline ? undefined : <>
           <OfflineCopyBanner view={copia()} name={copia() && copia()!.machine !== "local" ? machineName(copia()!.machine) : ""} />
@@ -143,7 +149,7 @@ export function createPanelDeChatCell(deps: PanelDeChatCellDeps) {
             </div>
           </Show>
         </>}
-        machine={pp.sesion ? filaDe(pp.sesion)?.machine : undefined}
+        machine={machineIdOf(pp.sesion) ?? undefined}
         activities={actividades()}
         msgs={mensajes()}
         /* Identidad de lo que tiene delante, no ids de proyecto/tarea: es lo
