@@ -76,15 +76,8 @@ function HitoDelHilo(props: {
       switch_account: props.onCuentas,
       reauth: props.onCuentas,
       top_up: buy,
-      manage_plan: buy,
-      raise_spend_limit: buy,
-      pick_model: props.onCuentas,
-      select_org: buy,
-      select_workspace: buy,
-      grant_consent: props.onCuentas,
-      reclaim_storage: buy,
-      update_engine: buy,
-      settings: props.onCuentas,
+      manage_plan: props.onComprarCreditos,
+      raise_spend_limit: props.onComprarCreditos,
       reload: reloadForNewVersion,
     };
   };

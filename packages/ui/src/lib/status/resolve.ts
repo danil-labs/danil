@@ -115,7 +115,12 @@ export function codeOf(error: unknown, depth = 0): string | null {
     const innerFromDetail = error.detail !== undefined ? codeOf(error.detail, depth + 1) : null;
     const innerFromError = error.error !== undefined ? codeOf(error.error, depth + 1) : null;
     const inner = innerFromDetail ?? innerFromError;
-    if (inner) return inner;
+    if (inner) {
+      if (normalizedCode === "machine_off" && inner === "start_failed" && error.canWake === false) {
+        return "machine_off";
+      }
+      return inner;
+    }
   }
 
   if (normalizedCode) return normalizedCode;

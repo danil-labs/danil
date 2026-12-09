@@ -119,7 +119,7 @@ export function esInterrupcionDelHilo(msg: { role?: string; meta?: string; text:
   if (msg.fallo?.clase === "interrupted" || msg.fallo?.clase === "cancelled") return true;
   return (
     msg.meta === "fallo" &&
-    !msg.fallo &&
+    (!msg.fallo || msg.fallo.clase === "desconocido") &&
     (msg.text === "Interrumpido." ||
       msg.text === "chat.turn.cancelled" ||
       msg.text.startsWith("Turno interrumpido."))

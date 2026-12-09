@@ -188,6 +188,17 @@ test("G2 camino completo chatBlocksCache + activity: toda clase sale como bloque
   assert.equal(blocks.at(-1)?.tipo, "msg");
   assert.equal(esInterrupcionDelHilo(futureInterrupted), true);
   assert.equal(esFalloReal(futureInterrupted), false);
+
+  // Motores viejos que guardaron la interrupción con `fallo: { clase: "desconocido" }` tampoco pintan «Hubo un error».
+  const legacyInterrupted: Msg = {
+    role: "system",
+    meta: "fallo",
+    text: "Interrumpido.",
+    fallo: { clase: "desconocido", detail: "" },
+  };
+  assert.equal(esInterrupcionDelHilo(legacyInterrupted), true);
+  assert.equal(statusDelHilo(legacyInterrupted).clase, "info");
+  assert.equal(esFalloReal(legacyInterrupted), false);
 });
 
 test("G2 Caso 2: sin_cupo con resumes_at es quota_limit neutro, sin 'Hubo un error', sin '..' y sin año en <12m", () => {

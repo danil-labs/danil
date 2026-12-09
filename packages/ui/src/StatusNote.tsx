@@ -97,10 +97,12 @@ export function StatusNote(props: StatusNoteProps) {
     return d && d !== message() ? d : "";
   };
 
+  const showSpinner = () => ui().icon === "spinner" && !resolvedActions().some((item) => item.action === "retry");
+
   const body = () => (
     <span class={cn("flex min-w-0 flex-col items-start", variant() === "row" ? "gap-0.5" : "gap-1")}>
       <span class={cn("inline-flex flex-wrap items-baseline gap-x-1.5 break-words", variant() !== "row" && "font-sans text-ui")}>
-        <Show when={ui().icon === "spinner"}>
+        <Show when={showSpinner()}>
           <Spinner size={12} class="self-center text-neutral-500" />
         </Show>
         <Show when={ui().icon === "quota"}>

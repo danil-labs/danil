@@ -19,6 +19,7 @@ import { isDeferrable, systemOf } from "../../../../platform-client/src/machine.
 import { callWorkspace } from "../model/links.ts";
 import { AttentionBook, classOf, type Envelope, FleetError, type MachineInfo, registryRow, type Slice, unwrap, wrap } from "../model/fleet/index.ts";
 import { clavesConocidas, manifiesto, t } from "../../../../ui/src/lib/i18n.ts";
+import { STORAGE_NOTICE_KEYS, isDiskFull } from "../../../../ui/src/lib/disk-space.ts";
 import { statusOf } from "../../../../ui/src/lib/status/index.ts";
 import { setMachineRoute as engineSetMachineRoute } from "../../../../engine-client/src/client.ts";
 
@@ -311,7 +312,23 @@ function createRouterCore(config: RouterConfig) {
     const power = error.machine ? fleet.power(error.machine) : "off";
     const wakes = error.canWake !== false && !!error.machine && (fleet.info(error.machine)?.wakes ?? false);
     const lang = manifiesto().codigo.startsWith("en") ? "en" : "es";
-    if (error.code === "cross_machine") console.error(`[máquinas] bug: ${error.code}`, error.machine, error.detail);
+    // El disco lleno de allá se dice igual aunque llegue envuelto (`operation_failed`, `command_failed`).
+    if (isDiskFull(error)) {
+      const st = statusOf({ code: "disk_full" }, { machineName: name, state, power, wakes, lang });
+      const what = { clave: STORAGE_NOTICE_KEYS.full };
+      return {
+        what,
+        detail: error.detail == null ? error.code : { code: error.code, detail: error.detail },
+        code: st.code,
+        clase: st.clase,
+        status: { ...st, what },
+      };
+    }
+    if (error.code === "cross_machine") {
+      console.error(`[máquinas] bug: ${error.code}`, error.machine, error.detail);
+      const st = statusOf(error, { machineName: name, state, power, wakes, lang });
+      return { what: { clave: "shell.service.failed" }, detail: error.code, code: st.code, clase: st.clase, status: st };
+    }
     if (error.code === "command_failed" || error.code === "operation_failed") {
       const own = error.detail as { what?: unknown } | string | null;
       if (own && typeof own === "object" && "what" in own) {
@@ -322,6 +339,8 @@ function createRouterCore(config: RouterConfig) {
         const innerStatus = statusOf(own, { machineName: name, state, power, wakes, lang, rawText: own });
         return { what: own, detail: error.code, code: innerStatus.code, clase: innerStatus.clase, status: innerStatus };
       }
+      const st = statusOf({ code: error.code }, { machineName: name, state, power, wakes, lang });
+      return { what: { clave: "shell.service.failed" }, detail: error.code, code: st.code, clase: st.clase, status: st };
     }
     const st = statusOf(error, {
       machineName: name,
@@ -331,30 +350,40 @@ function createRouterCore(config: RouterConfig) {
       lang,
       otherOrg: error.code === "unknown_machine" ? false : undefined,
     });
-    const detail = error.detail == null || typeof error.detail === "string"
-      ? (st.code === "machine_stopped" ? "machine_off" : st.code !== "unknown" ? st.code : error.code)
-      : { code: error.code, detail: error.detail };
     if (st.code === "unknown") {
       const own = `cli.error.${error.code}`;
       const clave = SERVICE_KEYS[error.code] ?? (clavesConocidas().has(own) ? own : "shell.service.failed");
+      const detail = error.detail == null ? error.code : { code: error.code, detail: error.detail };
       return { what: { clave }, detail, code: st.code, clase: st.clase, status: st };
     }
-    const what = typeof st.what === "string"
-      ? st.what
-      : st.what.clave === "shell.service.engine_down" && name
+    const detail =
+      error.detail != null && typeof error.detail === "object" && !st.code.startsWith("machine_") && st.code !== "start_failed"
+        ? { code: error.code, detail: error.detail }
+        : st.code === "machine_stopped" || (error.code === "machine_off" && st.code === "not_remotely_startable")
+          ? "machine_off"
+          : st.code;
+    const rawWhat =
+      typeof st.what !== "string" && st.what.clave === "shell.service.engine_down" && name
         ? { clave: "web.machines.lost", datos: { name } }
         : st.what;
+    const what =
+      typeof rawWhat === "string"
+        ? rawWhat
+        : rawWhat.clave.startsWith("web.")
+          ? t(rawWhat.clave, rawWhat.datos)
+          : rawWhat;
     return {
       what,
       detail,
       code: st.code,
       clase: st.clase,
-      status: { ...st, what },
+      status: { ...st, what: rawWhat },
     };
   };
   const missing = (machine: string): Failure => {
-    const st = statusOf({ code: "workspace_missing" }, { machineName: fleet.name(machine) });
-    return { what: st.what, detail: "workspace_missing", code: st.code, clase: st.clase, status: st };
+    const name = fleet.name(machine);
+    const st = statusOf({ code: "workspace_missing" }, { machineName: name });
+    return { what: t("web.machines.missing_workspace", { name }), detail: "workspace_missing", code: st.code, clase: st.clase, status: st };
   };
 
   function notify(command: string) {
