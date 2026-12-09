@@ -3,7 +3,8 @@ import { memoryEntryText } from "../model/memory.ts";
 import { writeMemoryEntry } from "../queries";
 import { Button } from "../../../../ui/src/Button";
 import { Dialog, DialogContent, DialogTitle } from "../../../../ui/src/Dialog";
-import { asFailure, FailureNote, type Failure } from "../../../../ui/src/Failure";
+import { asFailure, statusFromFailure, type Failure } from "../../../../ui/src/Failure";
+import { StatusNote } from "../../../../ui/src/StatusNote";
 import { Input } from "../../../../ui/src/Input";
 import { Textarea } from "../../../../ui/src/Textarea";
 import { enfocar } from "../../../../ui/src/lib/focus";
@@ -157,7 +158,7 @@ export function FormularioDeEntrada(props: {
             />
           </label>
 
-          <Show when={fallo()}>{(f) => <FailureNote f={f()} />}</Show>
+          <Show when={fallo()}>{(f) => <StatusNote status={statusFromFailure(f())} />}</Show>
 
           <div class="flex items-center justify-end gap-2">
             <Button type="button" variant="ghost" size="sm" disabled={guardando()} onClick={props.onCerrar}>

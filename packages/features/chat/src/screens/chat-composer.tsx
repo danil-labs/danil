@@ -7,7 +7,8 @@ import { prosa } from "../../../../ui/src/lib/prose";
 import { cn } from "../../../../ui/src/lib/utils";
 import { Badge } from "../../../../ui/src/Badge";
 import { Button } from "../../../../ui/src/Button";
-import { FailureNote } from "../../../../ui/src/Failure";
+import { statusFromFailure } from "../../../../ui/src/Failure";
+import { StatusNote } from "../../../../ui/src/StatusNote";
 import { Pressable } from "../../../../ui/src/Pressable";
 import { MARCA_SIN_ELEGIR } from "../../../../ui/src/lib/surfaceMarks";
 import { sharedLazy } from "../../../../ui/src/lib/sharedLazy";
@@ -246,12 +247,12 @@ export function createChatComposer(props: ChatProps, deps: ChatComposerDeps) {
         <Show when={!preguntaPendiente() || props.permission}>
 
         <Show when={attachmentFailure()}>
-          {(failure) => <FailureNote f={failure()} tone={AVISOS_DE_ADJUNTO.has(failure().detail) ? "notice" : "error"} />}
+          {(failure) => <StatusNote status={statusFromFailure(failure(), AVISOS_DE_ADJUNTO.has(failure().detail) ? "notice" : "error")} />}
         </Show>
 
         {/* El disco de la máquina, donde van los demás avisos de la máquina: no tapa ningún control. */}
         <Show when={props.diskNote}>
-          {(note) => <div data-storage-note={note().level}><FailureNote f={{ what: note().text, detail: "" }} tone={note().tone} /></div>}
+          {(note) => <div data-storage-note={note().level}><StatusNote status={statusFromFailure({ what: note().text, detail: "" }, note().tone)} /></div>}
         </Show>
 
         {/* Aquí solo van los archivos, no el material: el material vive en

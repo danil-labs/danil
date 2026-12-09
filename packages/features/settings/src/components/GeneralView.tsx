@@ -6,7 +6,8 @@ import { t } from "../../../../ui/src/lib/i18n";
 import { getProfile, getProjectDirectory, setProfile, setProjectDirectory } from "../queries/engine-workspaces";
 import { abbreviateHomePath, remoteHost, remotePathLabel } from "../../../../ui/src/lib/remote-path";
 import { Button } from "../../../../ui/src/Button";
-import { asFailure, type Failure, FailureNote, prosaDe } from "../../../../ui/src/Failure";
+import { asFailure, type Failure, statusFromFailure, prosaDe } from "../../../../ui/src/Failure";
+import { StatusNote } from "../../../../ui/src/StatusNote";
 import { Input } from "../../../../ui/src/Input";
 import type { MaquinasDeAjustes } from "../model/machines-port";
 import { SalidaDelAgente } from "./AgentOutput";
@@ -143,7 +144,7 @@ export default function General(props: { maquinas: MaquinasDeAjustes }) {
                 </Show>
                 <Show when={nameFailure()}>
                   {(d) => (
-                    <FailureNote f={{ what: t("settings.general.error_name"), detail: d() }} />
+                    <StatusNote status={statusFromFailure({ what: t("settings.general.error_name"), detail: d() })} />
                   )}
                 </Show>
               </>
@@ -178,7 +179,7 @@ export default function General(props: { maquinas: MaquinasDeAjustes }) {
                     </span>
                   )}
                 </Show>
-                <Show when={directoryFailure()}>{(f) => <FailureNote f={f()} />}</Show>
+                <Show when={directoryFailure()}>{(f) => <StatusNote status={statusFromFailure(f())} />}</Show>
               </>
             }
           >

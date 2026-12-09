@@ -2,7 +2,8 @@ import { type JSX, onMount, Show } from "solid-js";
 import { t } from "../../../../ui/src/lib/i18n";
 import { Badge } from "../../../../ui/src/Badge";
 import { Button } from "../../../../ui/src/Button";
-import { FailureNote } from "../../../../ui/src/Failure";
+import { statusFromFailure } from "../../../../ui/src/Failure";
+import { StatusNote } from "../../../../ui/src/StatusNote";
 import { createFreeRouterConsent } from "./free-router-consent";
 import { SettingsRow } from "../../../../ui/src/SettingsLayout";
 import type { MaquinasDeAjustes } from "../model/machines-port";
@@ -101,7 +102,7 @@ export function ModelosGratuitos(props: {
       <Show when={!preguntando() && fallo()}>
         {(f) => (
           <div class="mt-2">
-            <FailureNote f={{ what: t("settings.accounts.free.error_save"), detail: f() }} />
+            <StatusNote status={statusFromFailure({ what: t("settings.accounts.free.error_save"), detail: f() })} />
           </div>
         )}
       </Show>

@@ -7,7 +7,8 @@ import FolderOpen from "lucide-solid/icons/folder-open";
 import { createEffect, For, type JSX, Show } from "solid-js";
 import { t } from "../../../../ui/src/lib/i18n";
 import { cn } from "../../../../ui/src/lib/utils";
-import { FailureNote } from "../../../../ui/src/Failure";
+import { statusFromFailure } from "../../../../ui/src/Failure";
+import { StatusNote } from "../../../../ui/src/StatusNote";
 import { IconoDeArchivo } from "../../../../ui/src/FileIcon";
 import { Pressable } from "../../../../ui/src/Pressable";
 import { colorDeMarca, describirEstado } from "../queries/localStatus";
@@ -66,7 +67,7 @@ export function createFilas(props: ArbolProps, carga: CargaDelArbol, ops: Operac
               {(f) => (
                 <div class="py-1 pr-3" style={{ "padding-left": sangria() }} role="alert">
                   <p class="m-0 text-xs text-error-strong">{t("code.tree.folded.failed")}</p>
-                  <FailureNote f={f()} />
+                  <StatusNote status={statusFromFailure(f())} />
                 </div>
               )}
             </Show>

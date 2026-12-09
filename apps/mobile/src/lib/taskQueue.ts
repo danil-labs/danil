@@ -2,7 +2,7 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import { deleteTask, finishTask, archiveTask, type Task } from "./engine";
 import { HostError, type Host } from "./hosts";
 import { lang, t } from "./i18n";
-import { machineFailureView } from "@danil/design";
+import { formatStatusPhrase, statusOf } from "@danil/design";
 import { readCompatAsyncStorage, writeCompatAsyncStorage } from "../../../../packages/ui/src/lib/legacyCompat.ts";
 
 /**
@@ -142,9 +142,9 @@ export function enqueue(host: Host, task: Pick<Task, "workspace" | "folder" | "i
 function message(failure: unknown) {
   if (failure instanceof HostError && failure.code === "task_status_unavailable") return t("task.header.status_unavailable");
   if (failure instanceof HostError && failure.code === "machine_asleep") return t("task.actions.online");
-  // Un fallo de máquina nunca pinta su código: frase humana del estado (`machineFailureView`).
-  const view = machineFailureView(failure, lang, { otherOrg: false });
-  if (view) return view.message;
+  const activeLang: "es" | "en" = lang === "en" ? "en" : "es";
+  const status = statusOf(failure, { lang: activeLang, otherOrg: false });
+  if (status.code !== "unknown") return formatStatusPhrase(status, activeLang);
   return t("task.error", { detail: failure instanceof Error ? failure.message : String(failure) });
 }
 

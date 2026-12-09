@@ -2,7 +2,8 @@ import { type JSX, Show, Suspense } from "solid-js";
 import { t } from "../../../../ui/src/lib/i18n";
 import { prosa } from "../../../../ui/src/lib/prose";
 import { Button } from "../../../../ui/src/Button";
-import { FailureNote } from "../../../../ui/src/Failure";
+import { statusFromFailure } from "../../../../ui/src/Failure";
+import { StatusNote } from "../../../../ui/src/StatusNote";
 import { Skeleton } from "../../../../ui/src/Skeleton";
 import type { MaquinasDeAjustes } from "../model/machines-port";
 import { SettingsBlock, SettingsRow } from "../../../../ui/src/SettingsLayout";
@@ -109,7 +110,7 @@ export default function Accounts(props: {
         <Show when={fallo()}>
           {(f) => (
             <SettingsBlock>
-              <FailureNote f={f()} />
+              <StatusNote status={statusFromFailure(f())} />
             </SettingsBlock>
           )}
         </Show>
@@ -159,7 +160,7 @@ export default function Accounts(props: {
       <Show when={fallo()}>
         {(f) => (
           <SettingsBlock>
-            <FailureNote f={f()} />{/* La lista caída se vuelve a pedir aquí (S6). */}<Show when={lista() === null && !cargando()}><Button size="sm" variant="secondary" class="justify-self-start" onClick={() => void refrescar()}>{t("settings.accounts.retry")}</Button></Show>
+            <StatusNote status={statusFromFailure(f())} />{/* La lista caída se vuelve a pedir aquí (S6). */}<Show when={lista() === null && !cargando()}><Button size="sm" variant="secondary" class="justify-self-start" onClick={() => void refrescar()}>{t("settings.accounts.retry")}</Button></Show>
           </SettingsBlock>
         )}
       </Show>

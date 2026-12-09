@@ -14,7 +14,8 @@ import { Badge } from "../../../../ui/src/Badge";
 import { Button } from "../../../../ui/src/Button";
 import { Dialog, DialogContent, DialogTitle } from "../../../../ui/src/Dialog";
 import { ENLACE } from "../../../../ui/src/ExternalLink";
-import { type Failure, FailureNote } from "../../../../ui/src/Failure";
+import { type Failure, statusFromFailure } from "../../../../ui/src/Failure";
+import { StatusNote } from "../../../../ui/src/StatusNote";
 import { Input } from "../../../../ui/src/Input";
 import { t } from "../../../../ui/src/lib/i18n";
 import { cn } from "../../../../ui/src/lib/utils";
@@ -191,7 +192,7 @@ function TokenForm(props: { onSaved: () => void }) {
           </a>
         </p>
         <p class="m-0 text-caption text-neutral-500">{t("settings.connectors.cloudflare.token_sealed")}</p>
-        <Show when={failure()}>{(f) => <FailureNote f={f()} />}</Show>
+        <Show when={failure()}>{(f) => <StatusNote status={statusFromFailure(f())} />}</Show>
       </form>
     </Show>
   );
@@ -410,7 +411,7 @@ export function CloudflareDialog(props: {
               </Show>
             </div>
           </Show>
-          <Show when={failure()}>{(f) => <div class="pb-3"><FailureNote f={f()} /></div>}</Show>
+          <Show when={failure()}>{(f) => <div class="pb-3"><StatusNote status={statusFromFailure(f())} /></div>}</Show>
         </div>
         <div class="flex items-center gap-2 border-t border-border pt-3">
           <Show when={connected()}>

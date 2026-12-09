@@ -135,3 +135,18 @@ export function claveDe(e: unknown): string | null {
   const clave = record(what) ? what.clave : what;
   return typeof clave === "string" && esClave(clave) ? clave : null;
 }
+
+/** Convierte un `Failure` en `Status` para pintarlo con el único componente `StatusNote`. */
+export function statusFromFailure(f: Failure, tone?: "error" | "notice"): Status {
+  const base = f.status ?? statusOf(f);
+  const what = f.what ?? base.what;
+  const detail = f.detail ?? base.detail;
+  const clase = tone === "notice" && base.clase === "error" ? "info" : base.clase;
+  return {
+    ...base,
+    clase,
+    what,
+    detail: clase === "error" ? detail : "",
+    reportable: clase === "error",
+  };
+}

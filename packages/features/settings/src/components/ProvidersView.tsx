@@ -2,7 +2,8 @@ import CircleAlert from "lucide-solid/icons/circle-alert";
 import type { MaquinasDeAjustes } from "../model/machines-port";
 import { For, Match, Show, Suspense, Switch, createSignal, onCleanup, onMount, type JSX } from "solid-js";
 import { isNoMachines } from "../../../../host/src/platform.ts";
-import { FailureNote } from "../../../../ui/src/Failure";
+import { statusFromFailure } from "../../../../ui/src/Failure";
+import { StatusNote } from "../../../../ui/src/StatusNote";
 import { Skeleton } from "../../../../ui/src/Skeleton";
 import { MarcaGitHost } from "../../../../ui/src/icons";
 import { t } from "../../../../ui/src/lib/i18n";
@@ -63,7 +64,7 @@ function WorkspaceProviders(props: ProvidersProps) {
   onMount(() => void reloadCredentials(false));
   return (
     <Show when={!cargando()} fallback={<Skeleton filas={3} />}>
-      <Show when={!fallo()} fallback={<FailureNote f={fallo()!} />}>
+      <Show when={!fallo()} fallback={<StatusNote status={statusFromFailure(fallo()!)} />}>
         <SettingsPanel>
           <MachineOfflineBanner maquinas={props.maquinas} hasCachedData={(lista()?.length ?? 0) > 1} />
           <For each={visibles()}>
@@ -153,7 +154,7 @@ function WorkspaceProviders(props: ProvidersProps) {
                     <Show when={falla()}>
                       {(f) => (
                         <SettingsBlock>
-                          <FailureNote f={f()} />
+                          <StatusNote status={statusFromFailure(f())} />
                         </SettingsBlock>
                       )}
                     </Show>

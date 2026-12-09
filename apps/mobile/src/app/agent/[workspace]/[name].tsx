@@ -1,11 +1,12 @@
-import { TEXT, type MachineFailureTone, machineFailureView } from "@danil/design";
+import { TEXT, type Status } from "@danil/design";
 import { agentFolder, dockStatusText } from "@danil/tasks";
 import { router, Stack, useLocalSearchParams } from "expo-router";
 import { useMemo, useRef, useState } from "react";
 import { FlatList, type FlatListProps, StyleSheet, Text, View } from "react-native";
 import { cardOf, marksOf } from "../../../lib/cards";
 import { createTask, runShell, suggestedDefaults, type Task, taskKey } from "../../../lib/engine";
-import { failureKey } from "../../../lib/failureNotice";
+import { mobileErrorStatus } from "../../../lib/failureNotice";
+import { StatusNote } from "../../../ui/StatusNote";
 import { folderByKey } from "../../../lib/folderIcon";
 import { HostError } from "../../../lib/hosts";
 import { hasKey, lang, t, w } from "../../../lib/i18n";
@@ -43,7 +44,7 @@ export default function AgentScreen() {
   const displayName = agent ? agentDisplayName(agent) : name;
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [infoOpen, setInfoOpen] = useState(false);
-  const [note, setNote] = useState<{ text: string; tone: MachineFailureTone } | null>(null);
+  const [note, setNote] = useState<Status | null>(null);
   const marks = useMemo(
     () => marksOf(attention, current?.members, snapshot?.live ?? new Set()),
     [attention, current?.members, snapshot?.live],
@@ -99,13 +100,13 @@ export default function AgentScreen() {
       openTask(host.id, local, folder, id, true);
       return true;
     } catch (error) {
-      const machineView = machineFailureView(error, lang, { machineName: host.label, wakes: host.canAct() === "wakes", power: host.power() });
-      if (machineView) setNote({ text: machineView.message, tone: machineView.tone });
-      else {
-        const clave = failureKey(error);
-        if (clave && hasKey(clave)) setNote({ text: t(clave), tone: "error" });
-        else setNote({ text: t("task.error", { detail: error instanceof Error ? error.message : String(error) }), tone: "error" });
-      }
+      setNote(
+        mobileErrorStatus(
+          error,
+          { lang: lang === "en" ? "en" : "es", machineName: host.label, wakes: host.canAct() === "wakes", power: host.power() },
+          { hasKey, translate: (k, vars) => t(k as Parameters<typeof t>[0], vars) },
+        ),
+      );
       return false;
     }
   }
@@ -199,7 +200,7 @@ export default function AgentScreen() {
         />
       )}
 
-      {note ? <Text style={[styles.note, { color: note.tone === "error" ? theme.error : theme.textMuted }]}>{note.text}</Text> : null}
+      {note ? <StatusNote status={note} style={styles.note} /> : null}
 
       <Composer
         testID="agent-composer"

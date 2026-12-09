@@ -7,7 +7,8 @@ import IconoLado from "lucide-solid/icons/columns-2";
 import IconoPrevia from "lucide-solid/icons/eye";
 import IconoCambios from "lucide-solid/icons/git-compare";
 import { Button } from "../../../../ui/src/Button";
-import { FailureNote } from "../../../../ui/src/Failure";
+import { statusFromFailure } from "../../../../ui/src/Failure";
+import { StatusNote } from "../../../../ui/src/StatusNote";
 import { cn } from "../../../../ui/src/lib/utils";
 import { HEADER_HEIGHT } from "../../../../host/src/window";
 import { t } from "../../../../ui/src/lib/i18n";
@@ -196,7 +197,7 @@ export function vistaDelVisor(props: VisorProps, deps: EstadoDelVisor & Disposic
       <Show when={falloAfuera()}>
         {(f) => (
           <div class="border-b border-border p-3">
-            <FailureNote f={f()} />
+            <StatusNote status={statusFromFailure(f())} />
           </div>
         )}
       </Show>
@@ -204,7 +205,7 @@ export function vistaDelVisor(props: VisorProps, deps: EstadoDelVisor & Disposic
       <Show when={fallo()}>
         {(f) => (
           <div class="p-3">
-            <FailureNote f={f()} />
+            <StatusNote status={statusFromFailure(f())} />
           </div>
         )}
       </Show>

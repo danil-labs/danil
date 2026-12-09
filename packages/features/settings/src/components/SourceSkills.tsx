@@ -2,7 +2,8 @@ import { listSourceSkills, setSourceSkill, uninstallSourceSkill } from "../queri
 import { confirm } from "@tauri-apps/plugin-dialog";
 import { createMemo, createSignal, For, onCleanup, onMount, Show } from "solid-js";
 import { t } from "../../../../ui/src/lib/i18n";
-import { asFailure, type Failure, FailureNote } from "../../../../ui/src/Failure";
+import { asFailure, type Failure, statusFromFailure } from "../../../../ui/src/Failure";
+import { StatusNote } from "../../../../ui/src/StatusNote";
 import { Badge } from "../../../../ui/src/Badge";
 import { Button } from "../../../../ui/src/Button";
 import { Input } from "../../../../ui/src/Input";
@@ -227,7 +228,7 @@ export function SkillsDeFuentes(props: { maquinas?: MaquinasDeAjustes } = {}) {
         </Show>
       }
     >
-      <Show when={fallo()}>{(error) => <FailureNote f={error()} />}</Show>
+      <Show when={fallo()}>{(error) => <StatusNote status={statusFromFailure(error())} />}</Show>
 
       <Show
         when={skills().length > 0}

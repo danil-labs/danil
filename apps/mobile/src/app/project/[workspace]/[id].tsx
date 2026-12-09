@@ -1,4 +1,4 @@
-import { TEXT, type MachineFailureTone, machineFailureView } from "@danil/design";
+import { TEXT, type Status } from "@danil/design";
 import { delegatedOf } from "@danil/tasks";
 import * as Crypto from "expo-crypto";
 import { router, Stack, useLocalSearchParams } from "expo-router";
@@ -14,7 +14,8 @@ import {
   workspaceProjects as uniqueFolders,
   type Folder,
 } from "../../../lib/engine";
-import { failureKey } from "../../../lib/failureNotice";
+import { mobileErrorStatus } from "../../../lib/failureNotice";
+import { StatusNote } from "../../../ui/StatusNote";
 import { folderByKey } from "../../../lib/folderIcon";
 import { HostError } from "../../../lib/hosts";
 import { hasKey, lang, t, w } from "../../../lib/i18n";
@@ -59,7 +60,7 @@ export default function ProjectScreen() {
   const [subtasksOpen, setSubtasksOpen] = useState(false);
   const [hostId, setHostId] = useState<string | null>(null);
   const [picker, setPicker] = useState<"machine" | null>(null);
-  const [note, setNote] = useState<{ text: string; tone: MachineFailureTone } | null>(null);
+  const [note, setNote] = useState<Status | null>(null);
   const [waking, setWaking] = useState(false);
   void tick;
 
@@ -159,14 +160,13 @@ export default function ProjectScreen() {
       openTask(host.id, workspace, folderId, createdId, false);
       return true;
     } catch (error) {
-      const machineView = machineFailureView(error, lang, { machineName: host.label, wakes: host.canAct() === "wakes", power: host.power() });
-      if (machineView) {
-        setNote({ text: machineView.message, tone: machineView.tone });
-      } else {
-        const clave = failureKey(error);
-        if (clave && hasKey(clave)) setNote({ text: t(clave), tone: "error" });
-        else setNote({ text: t("task.error", { detail: error instanceof Error ? error.message : String(error) }), tone: "error" });
-      }
+      setNote(
+        mobileErrorStatus(
+          error,
+          { lang: lang === "en" ? "en" : "es", machineName: host.label, wakes: host.canAct() === "wakes", power: host.power() },
+          { hasKey, translate: (k, vars) => t(k as Parameters<typeof t>[0], vars) },
+        ),
+      );
       return false;
     } finally {
       setWaking(false);
@@ -342,7 +342,7 @@ export default function ProjectScreen() {
           {notice || note ? (
             <View style={styles.notes}>
               {notice ? <Text style={{ color: theme.textMuted, fontSize: TEXT.ui }}>{notice}</Text> : null}
-              {note ? <Text style={{ color: note.tone === "error" ? theme.error : theme.textMuted, fontSize: TEXT.ui }}>{note.text}</Text> : null}
+              {note ? <StatusNote status={note} /> : null}
             </View>
           ) : null}
 
