@@ -339,8 +339,199 @@ pub(crate) fn allowed(method: &str, path: &str) -> bool {
         }
         _ => {
             is_free_router_route(method, path)
+                || allowed_workspace_memory(method, path)
                 || super::plugin_proxy::allowed_plugin_proxy(method, path)
         }
+    }
+}
+
+struct MemoryQuery<'a> {
+    path: Option<&'a str>,
+    git_ref: Option<&'a str>,
+    base: Option<&'a str>,
+    limit: Option<&'a str>,
+}
+
+/// Parsea la query de `/v1/workspaces/{id}/memory/*` de forma estricta:
+/// sin claves desconocidas, sin duplicados, sin valores vacíos ni separadores sueltos.
+fn parse_memory_query(query: &str) -> Option<MemoryQuery<'_>> {
+    if query.is_empty() || query.len() > 1024 {
+        return None;
+    }
+    let mut out = MemoryQuery {
+        path: None,
+        git_ref: None,
+        base: None,
+        limit: None,
+    };
+    for pair in query.split('&') {
+        let (key, val) = pair.split_once('=')?;
+        if val.is_empty() {
+            return None;
+        }
+        let slot = match key {
+            "path" => &mut out.path,
+            "ref" => &mut out.git_ref,
+            "base" => &mut out.base,
+            "limit" => &mut out.limit,
+            _ => return None,
+        };
+        if slot.replace(val).is_some() {
+            return None;
+        }
+    }
+    Some(out)
+}
+
+/// Valida `path=<ruta codificada>` en las rutas de memoria del workspace:
+/// decodifica una vez (`percent_decode_once`), exige UTF-8 válido y valida por
+/// segmentos (1..=16) sin `.`, `..`, `%`, `\`, controles, espacios sueltos ni
+/// segmentos vacíos.
+fn memory_path(raw: &str) -> bool {
+    if !(1..=600).contains(&raw.len()) {
+        return false;
+    }
+    let Some(decoded) = percent_decode_once(raw) else {
+        return false;
+    };
+    if decoded.is_empty() || decoded.len() > 512 {
+        return false;
+    }
+    let Ok(text) = std::str::from_utf8(&decoded) else {
+        return false;
+    };
+    let mut segments = 0usize;
+    for part in text.split('/') {
+        segments += 1;
+        if segments > 16
+            || part.is_empty()
+            || part == "."
+            || part == ".."
+            || part.trim() != part
+            || !part
+                .chars()
+                .all(|c| c.is_alphanumeric() || matches!(c, '_' | '-' | '.' | ' '))
+        {
+            return false;
+        }
+    }
+    segments > 0
+}
+
+/// Referencia git válida para `ref=` (`main`, SHA hex o ref codificada tipo
+/// `refs%2Fheads%2Fmain`): decodifica una vez, rechaza `..`, `%`, `\`, controles,
+/// prefijo `-`/`.` y segmentos vacíos.
+fn memory_ref(raw: &str) -> bool {
+    if !(1..=128).contains(&raw.len()) {
+        return false;
+    }
+    let Some(decoded) = percent_decode_once(raw) else {
+        return false;
+    };
+    if decoded.is_empty() || decoded.len() > 128 || decoded[0] == b'-' {
+        return false;
+    }
+    let Ok(text) = std::str::from_utf8(&decoded) else {
+        return false;
+    };
+    if text.contains("..") {
+        return false;
+    }
+    let mut segments = 0usize;
+    for part in text.split('/') {
+        segments += 1;
+        if segments > 8
+            || part.is_empty()
+            || part.starts_with('.')
+            || part.ends_with('.')
+            || !part
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-' | b'.'))
+        {
+            return false;
+        }
+    }
+    segments > 0
+}
+
+/// Entero positivo acotado para `limit=` en historial y log de memoria (`1..=1000`),
+/// sin ceros a la izquierda ni signo.
+fn memory_limit(raw: &str) -> bool {
+    (1..=4).contains(&raw.len())
+        && !raw.starts_with('0')
+        && raw.bytes().all(|b| b.is_ascii_digit())
+        && raw.parse::<u16>().is_ok_and(|n| (1..=1000).contains(&n))
+}
+
+/// Rutas cerradas de memoria versionada de un workspace (`packages/platform-client/src/memory.ts`):
+/// - `GET /v1/workspaces/{id}/memory/files[?ref=...]`
+/// - `GET /v1/workspaces/{id}/memory/file?path=...[&ref=...]`
+/// - `PUT /v1/workspaces/{id}/memory/file`
+/// - `DELETE /v1/workspaces/{id}/memory/file?path=...&base=...`
+/// - `GET /v1/workspaces/{id}/memory/history?path=...[&limit=...]`
+/// - `GET /v1/workspaces/{id}/memory/log[?limit=...]`
+fn allowed_workspace_memory(method: &str, path: &str) -> bool {
+    if path
+        .bytes()
+        .any(|b| b <= 0x1F || b == 0x7F || matches!(b, b' ' | b'#' | b'\\'))
+    {
+        return false;
+    }
+    let (pathname, query) = match path.split_once('?') {
+        Some((p, q)) => {
+            if q.is_empty() || q.contains('?') {
+                return false;
+            }
+            (p, Some(q))
+        }
+        None => (path, None),
+    };
+    let parts: Vec<&str> = pathname.split('/').collect();
+    let ["", "v1", "workspaces", id, "memory", endpoint] = parts.as_slice() else {
+        return false;
+    };
+    if !opaque_id(id) {
+        return false;
+    }
+    match (method, *endpoint) {
+        ("GET", "files") => match query {
+            None => true,
+            Some(q) => parse_memory_query(q).is_some_and(|mq| {
+                mq.path.is_none()
+                    && mq.base.is_none()
+                    && mq.limit.is_none()
+                    && mq.git_ref.is_some_and(memory_ref)
+            }),
+        },
+        ("GET", "file") => query.and_then(parse_memory_query).is_some_and(|mq| {
+            mq.base.is_none()
+                && mq.limit.is_none()
+                && mq.path.is_some_and(memory_path)
+                && mq.git_ref.is_none_or(memory_ref)
+        }),
+        ("PUT", "file") => query.is_none(),
+        ("DELETE", "file") => query.and_then(parse_memory_query).is_some_and(|mq| {
+            mq.git_ref.is_none()
+                && mq.limit.is_none()
+                && mq.path.is_some_and(memory_path)
+                && mq.base.is_some_and(opaque_id)
+        }),
+        ("GET", "history") => query.and_then(parse_memory_query).is_some_and(|mq| {
+            mq.git_ref.is_none()
+                && mq.base.is_none()
+                && mq.path.is_some_and(memory_path)
+                && mq.limit.is_none_or(memory_limit)
+        }),
+        ("GET", "log") => match query {
+            None => true,
+            Some(q) => parse_memory_query(q).is_some_and(|mq| {
+                mq.path.is_none()
+                    && mq.git_ref.is_none()
+                    && mq.base.is_none()
+                    && mq.limit.is_some_and(memory_limit)
+            }),
+        },
+        _ => false,
     }
 }
 
@@ -1294,5 +1485,517 @@ impl<V: Vault> Desk<V> {
             );
         }
         Some(signed_out)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn workspace_memory_routes_allow_all_valid_platform_client_calls() {
+        let sha40 = "0123456789abcdef0123456789abcdef01234567";
+        let max_ws = "w".repeat(128);
+        for (method, path) in [
+            ("GET", "/v1/workspaces/ws_free/memory/files".to_owned()),
+            ("GET", format!("/v1/workspaces/{max_ws}/memory/files")),
+            ("GET", "/v1/workspaces/42/memory/files?ref=main".to_owned()),
+            ("GET", format!("/v1/workspaces/ws_1/memory/files?ref={sha40}")),
+            (
+                "GET",
+                "/v1/workspaces/ws-1/memory/files?ref=refs%2Fheads%2Fmain".to_owned(),
+            ),
+            (
+                "GET",
+                "/v1/workspaces/ws_1/memory/files?ref=release-1.2.3".to_owned(),
+            ),
+            (
+                "GET",
+                "/v1/workspaces/ws_free/memory/file?path=memory%2Fnote.md".to_owned(),
+            ),
+            (
+                "GET",
+                "/v1/workspaces/ws_free/memory/file?path=projects%2Fp1%2Fnote.md".to_owned(),
+            ),
+            (
+                "GET",
+                "/v1/workspaces/ws_free/memory/file?path=projects%2Fp1%2Fmemory%2Fa.conflicto-mac-1.md"
+                    .to_owned(),
+            ),
+            (
+                "GET",
+                "/v1/workspaces/ws_free/memory/file?path=projects%2Fp1%2Fagents%2Farq%2Fmemory%2Frule_1.md"
+                    .to_owned(),
+            ),
+            (
+                "GET",
+                "/v1/workspaces/ws_free/memory/file?path=memory%2Fgu%C3%ADa%20de%20estilo.md"
+                    .to_owned(),
+            ),
+            (
+                "GET",
+                "/v1/workspaces/ws_free/memory/file?path=memory%2Fnote.md&ref=abc1234".to_owned(),
+            ),
+            (
+                "GET",
+                format!("/v1/workspaces/ws_free/memory/file?ref={sha40}&path=projects%2Fp1%2Fnote.md"),
+            ),
+            ("PUT", "/v1/workspaces/ws_free/memory/file".to_owned()),
+            ("PUT", "/v1/workspaces/42/memory/file".to_owned()),
+            (
+                "DELETE",
+                "/v1/workspaces/ws_free/memory/file?path=memory%2Fnote.md&base=oid1".to_owned(),
+            ),
+            (
+                "DELETE",
+                format!(
+                    "/v1/workspaces/ws_free/memory/file?base={sha40}&path=projects%2Fp1%2Fnote.md"
+                ),
+            ),
+            (
+                "GET",
+                "/v1/workspaces/ws_free/memory/history?path=memory%2Fnote.md".to_owned(),
+            ),
+            (
+                "GET",
+                "/v1/workspaces/ws_free/memory/history?path=projects%2Fp1%2Fnote.md&limit=1"
+                    .to_owned(),
+            ),
+            (
+                "GET",
+                "/v1/workspaces/ws_free/memory/history?limit=1000&path=memory%2Fnote.md".to_owned(),
+            ),
+            ("GET", "/v1/workspaces/ws_free/memory/log".to_owned()),
+            (
+                "GET",
+                "/v1/workspaces/ws_free/memory/log?limit=1".to_owned(),
+            ),
+            (
+                "GET",
+                "/v1/workspaces/ws_free/memory/log?limit=50".to_owned(),
+            ),
+            (
+                "GET",
+                "/v1/workspaces/ws_free/memory/log?limit=1000".to_owned(),
+            ),
+        ] {
+            assert!(allowed(method, &path), "expected allow: {method} {path}");
+            assert_eq!(capability_of(&path), "workspaces", "{path}");
+            assert!(
+                !requires_caller_key(method, &path),
+                "memory route should not require caller key: {method} {path}"
+            );
+            assert_eq!(
+                upload_workspace(&format!("https://edge.danil.ai{path}")),
+                None,
+                "{path}"
+            );
+        }
+    }
+
+    #[test]
+    fn workspace_memory_routes_reject_wrong_methods_endpoints_and_workspace_ids() {
+        let too_long_ws = "w".repeat(129);
+        for (method, path) in [
+            // Wrong HTTP methods
+            ("POST", "/v1/workspaces/ws_1/memory/files".to_owned()),
+            ("PUT", "/v1/workspaces/ws_1/memory/files".to_owned()),
+            ("DELETE", "/v1/workspaces/ws_1/memory/files".to_owned()),
+            ("PATCH", "/v1/workspaces/ws_1/memory/files".to_owned()),
+            ("POST", "/v1/workspaces/ws_1/memory/file".to_owned()),
+            ("PATCH", "/v1/workspaces/ws_1/memory/file".to_owned()),
+            (
+                "POST",
+                "/v1/workspaces/ws_1/memory/file?path=memory%2Fa.md".to_owned(),
+            ),
+            (
+                "POST",
+                "/v1/workspaces/ws_1/memory/history?path=memory%2Fa.md".to_owned(),
+            ),
+            (
+                "PUT",
+                "/v1/workspaces/ws_1/memory/history?path=memory%2Fa.md".to_owned(),
+            ),
+            (
+                "DELETE",
+                "/v1/workspaces/ws_1/memory/history?path=memory%2Fa.md".to_owned(),
+            ),
+            ("POST", "/v1/workspaces/ws_1/memory/log".to_owned()),
+            ("PUT", "/v1/workspaces/ws_1/memory/log".to_owned()),
+            ("DELETE", "/v1/workspaces/ws_1/memory/log".to_owned()),
+            // Unknown or extra path segments
+            ("GET", "/v1/workspaces/ws_1/memory".to_owned()),
+            ("GET", "/v1/workspaces/ws_1/memory/".to_owned()),
+            ("GET", "/v1/workspaces/ws_1/memory/files/".to_owned()),
+            ("GET", "/v1/workspaces/ws_1/memory/files/extra".to_owned()),
+            ("GET", "/v1/workspaces/ws_1/memory/file/extra".to_owned()),
+            ("GET", "/v1/workspaces/ws_1/memory/unknown".to_owned()),
+            // Bad workspace IDs
+            ("GET", "/v1/workspaces//memory/files".to_owned()),
+            ("GET", "/v1/workspaces/../memory/files".to_owned()),
+            ("GET", "/v1/workspaces/ws.1/memory/files".to_owned()),
+            ("GET", "/v1/workspaces/ws%2F1/memory/files".to_owned()),
+            ("GET", "/v1/workspaces/ws 1/memory/files".to_owned()),
+            ("GET", format!("/v1/workspaces/{too_long_ws}/memory/files")),
+        ] {
+            assert!(!allowed(method, &path), "expected reject: {method} {path}");
+        }
+    }
+
+    #[test]
+    fn workspace_memory_routes_reject_bad_queries_duplicates_and_missing_params() {
+        for (method, path) in [
+            // Missing required params
+            ("GET", "/v1/workspaces/ws_1/memory/file"),
+            ("DELETE", "/v1/workspaces/ws_1/memory/file"),
+            (
+                "DELETE",
+                "/v1/workspaces/ws_1/memory/file?path=memory%2Fa.md",
+            ),
+            ("DELETE", "/v1/workspaces/ws_1/memory/file?base=oid1"),
+            ("GET", "/v1/workspaces/ws_1/memory/history"),
+            // Disallowed query params for endpoint
+            ("PUT", "/v1/workspaces/ws_1/memory/file?path=memory%2Fa.md"),
+            ("PUT", "/v1/workspaces/ws_1/memory/file?"),
+            ("GET", "/v1/workspaces/ws_1/memory/files?path=memory%2Fa.md"),
+            ("GET", "/v1/workspaces/ws_1/memory/files?limit=10"),
+            ("GET", "/v1/workspaces/ws_1/memory/files?base=oid1"),
+            (
+                "GET",
+                "/v1/workspaces/ws_1/memory/file?path=memory%2Fa.md&base=oid1",
+            ),
+            (
+                "GET",
+                "/v1/workspaces/ws_1/memory/file?path=memory%2Fa.md&limit=10",
+            ),
+            (
+                "DELETE",
+                "/v1/workspaces/ws_1/memory/file?path=memory%2Fa.md&base=oid1&ref=main",
+            ),
+            (
+                "GET",
+                "/v1/workspaces/ws_1/memory/history?path=memory%2Fa.md&ref=main",
+            ),
+            (
+                "GET",
+                "/v1/workspaces/ws_1/memory/history?path=memory%2Fa.md&base=oid1",
+            ),
+            ("GET", "/v1/workspaces/ws_1/memory/log?path=memory%2Fa.md"),
+            ("GET", "/v1/workspaces/ws_1/memory/log?ref=main"),
+            ("GET", "/v1/workspaces/ws_1/memory/log?base=oid1"),
+            // Unknown query params
+            ("GET", "/v1/workspaces/ws_1/memory/files?foo=bar"),
+            (
+                "GET",
+                "/v1/workspaces/ws_1/memory/file?path=memory%2Fa.md&version=1",
+            ),
+            (
+                "GET",
+                "/v1/workspaces/ws_1/memory/log?limit=10&organization=org_other",
+            ),
+            // Duplicate query params
+            ("GET", "/v1/workspaces/ws_1/memory/files?ref=main&ref=dev"),
+            (
+                "GET",
+                "/v1/workspaces/ws_1/memory/file?path=memory%2Fa.md&path=memory%2Fb.md",
+            ),
+            (
+                "DELETE",
+                "/v1/workspaces/ws_1/memory/file?path=memory%2Fa.md&base=oid1&base=oid2",
+            ),
+            ("GET", "/v1/workspaces/ws_1/memory/log?limit=10&limit=20"),
+            // Malformed query syntax & empty values
+            ("GET", "/v1/workspaces/ws_1/memory/files?"),
+            ("GET", "/v1/workspaces/ws_1/memory/files?ref="),
+            ("GET", "/v1/workspaces/ws_1/memory/file?path="),
+            (
+                "GET",
+                "/v1/workspaces/ws_1/memory/file?path=memory%2Fa.md&ref=",
+            ),
+            (
+                "DELETE",
+                "/v1/workspaces/ws_1/memory/file?path=memory%2Fa.md&base=",
+            ),
+            ("GET", "/v1/workspaces/ws_1/memory/log?limit="),
+            ("GET", "/v1/workspaces/ws_1/memory/files?&ref=main"),
+            ("GET", "/v1/workspaces/ws_1/memory/files?ref=main&"),
+            (
+                "GET",
+                "/v1/workspaces/ws_1/memory/file?path=memory%2Fa.md&&ref=main",
+            ),
+            ("GET", "/v1/workspaces/ws_1/memory/files?ref"),
+            ("GET", "/v1/workspaces/ws_1/memory/files?ref=main?extra=1"),
+            ("GET", "/v1/workspaces/ws_1/memory/files?ref=main#frag"),
+        ] {
+            assert!(!allowed(method, path), "expected reject: {method} {path}");
+        }
+    }
+
+    #[test]
+    fn workspace_memory_routes_reject_path_traversal_and_invalid_param_values() {
+        let file = |p: &str| format!("/v1/workspaces/ws_1/memory/file?path={p}");
+        let too_many_segments = format!("{}end.md", "a%2F".repeat(16));
+        let too_long_path = format!("memory%2F{}", "a".repeat(600));
+        for bad_path in [
+            "",
+            ".",
+            "..",
+            "%2e",
+            "%2e%2e",
+            "%2E%2E",
+            "..%2Fsecret.md",
+            "%2e%2e%2fsecret.md",
+            ".%2e%2Fsecret.md",
+            "%2e.%2Fsecret.md",
+            "memory%2F..%2Fsecret.md",
+            "memory%2F..%2F..%2Fetc%2Fpasswd",
+            "memory%2F%2e%2e%2Fsecret.md",
+            "memory%2F.%2Fnote.md",
+            "memory%2F..",
+            "memory%2F%252e%252e%2Fsecret.md",
+            "memory%252Fnote.md",
+            "%2Fmemory%2Fnote.md",
+            "memory%2Fnote.md%2F",
+            "memory%2F%2Fnote.md",
+            "memory/note.md",
+            "memory\\note.md",
+            "memory%5Cnote.md",
+            "memory%2F..%5Csecret.md",
+            "memory%2Fnote%00.md",
+            "memory%2Fnote%0a.md",
+            "memory%2Fnote%0d.md",
+            "memory%2Fnote%09.md",
+            "memory%2Fnote%7f.md",
+            "memory%2Fnote%c2%85.md",
+            "memory%2Fnote.md\0",
+            "memory%2Fnote.md\n",
+            "memory%2Fnote.md\r",
+            "memory%2Fa b.md",
+            "memory%2F%20",
+            "memory%2F..%20",
+            "memory%2F%20note.md",
+            "memory%2Fnote%3Fx=1",
+            "memory%2Fnote%23frag",
+            "memory%2Fnote%26a=b",
+            "memory%2Fnote%3Db",
+            "memory%2Fnote%2",
+            "memory%2Fnote%G1",
+            "memory%2Fnote%+1",
+            "memory%2Fnote%FF.md",
+            &too_many_segments,
+            &too_long_path,
+        ] {
+            assert!(!allowed("GET", &file(bad_path)), "bad path: {bad_path}");
+            assert!(
+                !allowed(
+                    "DELETE",
+                    &format!("/v1/workspaces/ws_1/memory/file?path={bad_path}&base=oid1")
+                ),
+                "bad delete path: {bad_path}"
+            );
+            assert!(
+                !allowed(
+                    "GET",
+                    &format!("/v1/workspaces/ws_1/memory/history?path={bad_path}")
+                ),
+                "bad history path: {bad_path}"
+            );
+        }
+
+        let too_long_ref = "a".repeat(129);
+        for bad_ref in [
+            "",
+            "-main",
+            "--upload-pack=x",
+            "..",
+            "main..dev",
+            "%2e%2e",
+            ".hidden",
+            "main.",
+            "refs/heads/main",
+            "refs%2F%2Fmain",
+            "%2Fmain",
+            "main%2F",
+            "main%00",
+            "main%0a",
+            "main%20x",
+            "main%252e",
+            "main%5cx",
+            &too_long_ref,
+        ] {
+            assert!(
+                !allowed(
+                    "GET",
+                    &format!("/v1/workspaces/ws_1/memory/files?ref={bad_ref}")
+                ),
+                "bad ref on files: {bad_ref}"
+            );
+            assert!(
+                !allowed(
+                    "GET",
+                    &format!("/v1/workspaces/ws_1/memory/file?path=memory%2Fa.md&ref={bad_ref}")
+                ),
+                "bad ref on file: {bad_ref}"
+            );
+        }
+
+        let too_long_base = "a".repeat(129);
+        for bad_base in [
+            "",
+            "..",
+            "oid.1",
+            "oid/1",
+            "oid%2F1",
+            "oid%001",
+            "oid 1",
+            &too_long_base,
+        ] {
+            assert!(
+                !allowed(
+                    "DELETE",
+                    &format!("/v1/workspaces/ws_1/memory/file?path=memory%2Fa.md&base={bad_base}")
+                ),
+                "bad base: {bad_base}"
+            );
+        }
+
+        for bad_limit in ["", "0", "01", "-1", "+1", "1001", "99999", "abc", "10%20"] {
+            assert!(
+                !allowed(
+                    "GET",
+                    &format!("/v1/workspaces/ws_1/memory/log?limit={bad_limit}")
+                ),
+                "bad limit on log: {bad_limit}"
+            );
+            assert!(
+                !allowed(
+                    "GET",
+                    &format!(
+                        "/v1/workspaces/ws_1/memory/history?path=memory%2Fa.md&limit={bad_limit}"
+                    )
+                ),
+                "bad limit on history: {bad_limit}"
+            );
+        }
+    }
+
+    #[test]
+    fn workspace_memory_http_roundtrip_sends_method_body_and_idempotency_key() {
+        use std::io::{Read, Write};
+        use std::net::TcpListener;
+
+        let listener = TcpListener::bind("127.0.0.1:0").expect("bind loopback");
+        let addr = listener.local_addr().expect("local addr");
+        let server = std::thread::spawn(move || {
+            let mut seen = Vec::new();
+            for _ in 0..3 {
+                let (mut stream, _) = listener.accept().expect("accept");
+                let mut raw = Vec::new();
+                let mut buf = [0u8; 4096];
+                let mut header_end = None;
+                let mut content_len = 0usize;
+                loop {
+                    let n = stream.read(&mut buf).expect("read");
+                    if n == 0 {
+                        break;
+                    }
+                    raw.extend_from_slice(&buf[..n]);
+                    if header_end.is_none() {
+                        if let Some(pos) = raw.windows(4).position(|w| w == b"\r\n\r\n") {
+                            header_end = Some(pos + 4);
+                            let head = String::from_utf8_lossy(&raw[..pos]);
+                            for line in head.lines() {
+                                if let Some((k, v)) = line.split_once(':') {
+                                    if k.eq_ignore_ascii_case("content-length") {
+                                        content_len = v.trim().parse().unwrap_or(0);
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    if let Some(end) = header_end {
+                        if raw.len() >= end + content_len {
+                            break;
+                        }
+                    }
+                }
+                let end = header_end.expect("headers");
+                let head = String::from_utf8_lossy(&raw[..end]).into_owned();
+                let body = String::from_utf8_lossy(&raw[end..end + content_len]).into_owned();
+                seen.push((head, body));
+                let payload = r#"{"status":"ok"}"#;
+                let resp = format!(
+                    "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nX-Danil-Session-Applied: ctx_free\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                    payload.len(),
+                    payload
+                );
+                stream.write_all(resp.as_bytes()).expect("write");
+            }
+            seen
+        });
+
+        let base = format!("http://{addr}");
+        let r_get = request_context(
+            &format!("{base}/v1/workspaces/ws_free/memory/files"),
+            "GET",
+            Some("tok"),
+            None,
+            "k_get",
+            Some("ctx_free"),
+        )
+        .expect("GET memory files");
+        assert_eq!(r_get.status, 200);
+        assert_eq!(r_get.body, json!({ "status": "ok" }));
+
+        let put_body = json!({ "path": "memory/note.md", "content": "hi", "base": null });
+        let r_put = request_context(
+            &format!("{base}/v1/workspaces/ws_free/memory/file"),
+            "PUT",
+            Some("tok"),
+            Some(&put_body),
+            "k_put",
+            Some("ctx_free"),
+        )
+        .expect("PUT memory file");
+        assert_eq!(r_put.status, 200);
+
+        let r_del = request_context(
+            &format!("{base}/v1/workspaces/ws_free/memory/file?path=memory%2Fnote.md&base=oid1"),
+            "DELETE",
+            Some("tok"),
+            None,
+            "k_del",
+            Some("ctx_free"),
+        )
+        .expect("DELETE memory file");
+        assert_eq!(r_del.status, 200);
+
+        let seen = server.join().expect("server join");
+        assert_eq!(seen.len(), 3);
+        assert!(seen[0]
+            .0
+            .starts_with("GET /v1/workspaces/ws_free/memory/files HTTP/1.1"));
+        assert!(seen[0]
+            .0
+            .to_ascii_lowercase()
+            .contains("x-danil-session: ctx_free"));
+        assert!(seen[1]
+            .0
+            .starts_with("PUT /v1/workspaces/ws_free/memory/file HTTP/1.1"));
+        assert!(seen[1]
+            .0
+            .to_ascii_lowercase()
+            .contains("idempotency-key: k_put"));
+        assert_eq!(
+            serde_json::from_str::<Value>(&seen[1].1).expect("put json"),
+            put_body
+        );
+        assert!(seen[2].0.starts_with(
+            "DELETE /v1/workspaces/ws_free/memory/file?path=memory%2Fnote.md&base=oid1 HTTP/1.1"
+        ));
+        assert!(seen[2]
+            .0
+            .to_ascii_lowercase()
+            .contains("idempotency-key: k_del"));
     }
 }
