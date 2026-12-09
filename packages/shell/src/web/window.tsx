@@ -231,6 +231,7 @@ export function mountWindow(base: Base, mounted: Mounted) {
     if (settle) setSettled(true);
     fleet.setMachines(remoteGuests.syncHosts(rows.map(({ machine, group }) => rowInfo(machine, group, rows))), { answered });
     for (const { machine, group } of rows) fleet.observe(machine.machine_id, machineToComputer(machine).state, group.context);
+    pool.sync();
     bump(n => n + 1);
     machinesListed(fleet);
     fleet.subscribeEvents();
@@ -392,8 +393,9 @@ export function mountWindow(base: Base, mounted: Mounted) {
     if (ctx) autoWaker.wake(ctx, active.activeWorkspace());
   };
   const onFocus = () => {
-    // Volver a la ventana relee una flota vacía, no un rechazo definitivo ya asentado (eso es «Reintentar»).
-    if (availability().kind === "no_machines" && !scope.allSuppressed()) void refresh();
+    // Volver a la ventana relee una flota vacía u offline (p. ej. socket espejo suspendido), no un rechazo definitivo asentado.
+    const kind = availability().kind;
+    if ((kind === "no_machines" || kind === "offline") && !scope.allSuppressed()) void refresh();
     const ctx = confirmedActiveContext();
     if (ctx) autoWaker.wake(ctx, active.activeWorkspace(), { auto: true });
   };

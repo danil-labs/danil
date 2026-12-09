@@ -118,10 +118,10 @@ function admissionUrl(raw: unknown, machineId: string, origins: readonly string[
   return allowed ? url.href : null;
 }
 
-/** El reintento de `wake` ante `503 machine_starting`: nunca menos de 1 s, nunca más de 10 s salvo un `Retry-After` mayor. */
+/** El reintento de `wake` ante `503 machine_starting`: nunca menos de 1 s, techo de 2 s salvo un `Retry-After` mayor. */
 export const WAKE_RETRY_MIN_MS = 1_000;
-export const WAKE_RETRY_MAX_MS = 10_000;
-/** Backoff exponencial con equal jitter (`[step/2, step]`, `step = 1 s · 2^attempt` hasta 10 s), con piso de 1 s y el `Retry-After` si pide más. */
+export const WAKE_RETRY_MAX_MS = 2_000;
+/** Backoff exponencial con equal jitter (`[step/2, step]`, `step = 1 s · 2^attempt` hasta 2 s), con piso de 1 s y el `Retry-After` si pide más. */
 export function wakeRetryDelayMs(attempt: number, retryAfterMs: number, random: () => number = Math.random): number {
   const step = Math.min(WAKE_RETRY_MAX_MS, WAKE_RETRY_MIN_MS * 2 ** Math.max(0, attempt));
   const r = Math.min(1, Math.max(0, random()));

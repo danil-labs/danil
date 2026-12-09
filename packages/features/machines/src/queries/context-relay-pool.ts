@@ -197,10 +197,13 @@ export function createContextRelayPool(time: Clock = clock, limit = 4, allowed: 
         onEngine: (listener) => subscribeHook(engines, listener), onBlocked: (listener) => subscribeHook(blocked, listener), onDeferred: (listener) => subscribeHook(deferred, listener),
         onClose: (listener) => { closes.add(listener); return () => { closes.delete(listener); }; },
         onLink: (listener) => subscribeHook(links, listener),
-        // Una entrada suspendida no tiene socket que reconectar: abre en la próxima llamada.
+        // Una entrada suspendida cuyo contexto está permitido se reabre al recibir `kick()` (vuelta a la pestaña u `observe("online")`).
         connected: () => entry.relay?.connected?.() ?? false,
         reconnecting: () => entry.relay?.reconnecting?.() ?? false,
-        kick: () => entry.relay?.kick?.(),
+        kick() {
+          if (entry.relay) { entry.relay.kick?.(); return; }
+          if (!closed && entry.wanted && allowed(context, machine) && active(machine) < limit) entry.open();
+        },
         pause: () => entry.relay?.pause?.(),
         blocked: () => entry.relay?.blocked?.() ?? null,
         deferred: () => entry.relay?.deferred?.() ?? { actions: [], done: [] },
