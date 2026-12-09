@@ -9,6 +9,7 @@ import type { SessionRow } from "../screens/Sessions.tsx";
 import type { Etapa } from "../screens/TaskStage.tsx";
 import { createSessionMutationOpen } from "./session-mutations-open.ts";
 import { type DeleteTarget, lifecycleSupport } from "./deleteTask.ts";
+import { memberPanelId } from "../model/task-panel-id.ts";
 
 export type SessionMutationsDeps = {
   abrirBorradorDeAgente: (enProyecto: string, name: string) => void;
@@ -42,7 +43,6 @@ export type SessionMutationsDeps = {
   readRevision: Accessor<number>;
   refreshSessions: (proyectos: string[]) => Promise<void>;
   retirarNaciendo?: (id: string) => void;
-  senderTaskId: (machine: string, task: string) => string;
   sessionId: Accessor<string | null>;
   setError: Setter<string | null>;
   setRetoques: Setter<Record<string, { cambio: Partial<SessionRow>; n: number }>>;
@@ -61,7 +61,7 @@ export type SessionMutationsDeps = {
 
 export function createSessionMutations(deps: SessionMutationsDeps) {
   const maquinaDeLaVentana = () => deps.maquinaDeLaVentana();
-  const { abrirBorradorDeAgente, abrirSesion, activeView, arbolesDe, archivosDeTarea, capabilities, claveAbierta, contiene, contextConfirmed, deLaTarea, draftOptions, drafts, esDeCodigo, filaDe, folder, irAlBlanco, llaveDeBorrador, machineName, machineOf, machines, nuevaSesion, olvidarTarea, opcionesDeLaTarea, project, projectCatalog, projectList, proyectoAbierto, readRevision, refreshSessions, retirarNaciendo, senderTaskId, sessionId, setError, setRetoques, setRunOn, setSesiones, setTaskSources, setTaskSourcesError, soltarHilo, sources, threads, ubicar, viewerDrawer, workspaceActivo, workspaceContext, } = deps;
+  const { abrirBorradorDeAgente, abrirSesion, activeView, arbolesDe, archivosDeTarea, capabilities, claveAbierta, contiene, contextConfirmed, deLaTarea, draftOptions, drafts, esDeCodigo, filaDe, folder, irAlBlanco, llaveDeBorrador, machineName, machineOf, machines, nuevaSesion, olvidarTarea, opcionesDeLaTarea, project, projectCatalog, projectList, proyectoAbierto, readRevision, refreshSessions, retirarNaciendo, sessionId, setError, setRetoques, setRunOn, setSesiones, setTaskSources, setTaskSourcesError, soltarHilo, sources, threads, ubicar, viewerDrawer, workspaceActivo, workspaceContext, } = deps;
 
   let ultimoRetoque = 0;
   const [deleteTarget, setDeleteTarget] = createSignal<DeleteTarget | null>(null);
@@ -82,7 +82,8 @@ export function createSessionMutations(deps: SessionMutationsDeps) {
       // Unknown features (an empty list in the web) do not block: the dialog asks the engine for the preview.
       support: lifecycleSupport(target?.features),
       options: opcionesDeLaTarea(id, workspaceActivo()),
-      panelId: task => machine ? senderTaskId(machine, task) : task,
+      // The members carry the same prefix (or none) as the row the person deleted, as the list writes it.
+      panelId: task => memberPanelId(id, task),
     });
   }
 

@@ -15,6 +15,7 @@ import type { Frase } from "../../../../ui/src/lib/prose.ts";
 import type { Machine, ProjectPlace } from "../../../../ui/src/lib/project-block-types.ts";
 import { activeTaskCounts, activityByProject, hiddenIn, type HiddenProjects, type PickedAt, picksIn, rememberPick, setHidden, storedPicks } from "../model/recent.ts";
 import { createWakeScopedReadErrors } from "../model/scoped-read-error.ts";
+import { stillBorn } from "../model/task-panel-id.ts";
 import type { SessionRow } from "./Sessions.tsx";
 
 export type AttentionState = "unseen" | "asked" | "approving" | "failed";
@@ -201,12 +202,7 @@ export function createWorkspaceSession(deps: WorkspaceSessionDeps) {
   // La que ya llegó del disco deja de nacer: su fila de verdad la sustituye.
   createEffect(() => {
     const listas = sesiones();
-    setNaciendo((ns) => {
-      const quedan = ns.filter(
-        (n) => !(listas[n.project] ?? []).some((r) => r.id === n.row.id),
-      );
-      return quedan.length === ns.length ? ns : quedan;
-    });
+    setNaciendo((ns) => stillBorn(ns, listas) as { project: string; row: SessionRow }[]);
   });
   /** La carpeta que se abrió para ver lo que lee: su página entra una vez por Configuración. */
   const [materialPedido, setMaterialPedido] = createSignal<string | null>(null);
