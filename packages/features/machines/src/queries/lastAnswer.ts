@@ -8,17 +8,15 @@
  */
 import { untrack } from "solid-js";
 import { currentEdgeSession } from "../../../../platform-client/src/client.ts";
-import { errorCode } from "../../../../ui/src/lib/errorCode.ts";
-import { isMachineTransportError } from "../../../../ui/src/lib/machine-status.ts";
+import { isMachineReachable } from "../../../../ui/src/lib/status/index.ts";
 import { escribirPref, leerPref } from "../../../../session/src/prefs.ts";
 import { activeWorkspaceContext, displayWorkspaceContext } from "../../../../session/src/workspace-context.ts";
 
 const KEY = "machines.last_answer";
 const MAX_ENTRIES = 64;
-/** Apagada, encendiéndose o desconectada de forma normal (`router.ts` / `machine-status.ts`). */
-const ASLEEP = new Set(["machine_off", "machine_stopped", "machine_starting", "machine_suspended", "machine_unreachable"]);
 
-export const asleep = (error: unknown) => ASLEEP.has(errorCode(error) ?? "") || isMachineTransportError(error);
+/** Apagada, encendiéndose o desconectada: derivado del catálogo único (`reachable === false`). */
+export const asleep = (error: unknown) => !isMachineReachable(error);
 
 export function clearLastAnswers(): void {
   escribirPref(KEY, {});

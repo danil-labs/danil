@@ -177,7 +177,7 @@ export default function AccountCard(props: {
             {(f) => (
               <div class="mt-1 flex items-start gap-2">
                 {/* Misma forma que el fallo de límites de abajo —frase arriba,
-                    dato de máquina en mono— y no `FailureNote`, que es el bloque
+                    dato de máquina en mono— y no `StatusNote`, que es el bloque
                     de una pantalla: sus 13 px y su relleno no caben en una
                     tarjeta donde el error de al lado mide 12. */}
                 <p class="m-0 flex min-w-0 flex-1 flex-col gap-0.5 text-xs text-warning-strong">

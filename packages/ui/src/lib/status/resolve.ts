@@ -344,6 +344,11 @@ export function isCalmStatus(errorOrStatus: Status | unknown, ctx?: StatusContex
   return clase !== "error";
 }
 
+/** Reconoce el texto de una interrupción escrita por un motor anterior (única fuente compartida con Móvil). */
+export function isInterruptionText(text: string): boolean {
+  return text === "Interrumpido." || text === "chat.turn.cancelled" || text.startsWith("Turno interrumpido.");
+}
+
 /**
  * Clasifica un fallo capturado al cargar un trozo perezoso (`LazyPart` / `Markdown`):
  * un chunk obsoleto tras un despliegue nunca se pinta en rojo ni ofrece reintentar el hash muerto.

@@ -54,6 +54,31 @@ function lookupWord(lang: "es" | "en", key: string, vars?: Record<string, string
   return key;
 }
 
+/** Formatea la hora o día+hora de vuelta de cupo sin año dentro de 12 meses. */
+export function formatQuotaTime(
+  ms: number,
+  lang: "es" | "en",
+  opts: { now?: number; locale?: string } = {},
+): { sameDay: boolean; text: string } {
+  const now = opts.now ?? Date.now();
+  const locale = opts.locale ?? (lang === "en" ? "en-US" : "es-MX");
+  const date = new Date(ms);
+  const nowDate = new Date(now);
+  const sameDay = date.toDateString() === nowDate.toDateString();
+  const time = new Intl.DateTimeFormat(locale, { timeStyle: "short" }).format(date).trim();
+  if (sameDay) return { sameDay: true, text: time };
+  const yearAhead = new Date(nowDate);
+  yearAhead.setFullYear(yearAhead.getFullYear() + 1);
+  const omitYear =
+    date.getFullYear() === nowDate.getFullYear() ||
+    (ms >= now && ms < yearAhead.getTime());
+  const dayOpts: Intl.DateTimeFormatOptions = omitYear
+    ? { day: "numeric", month: "short" }
+    : { day: "numeric", month: "short", year: "numeric" };
+  const day = new Intl.DateTimeFormat(locale, dayOpts).format(date).replace(/\.$/, "").trim();
+  return { sameDay: false, text: `${day}, ${time}` };
+}
+
 /**
  * Formatea cuándo se retoma un cupo con frase separada para día y hora:
  * nunca «a las <fecha>», nunca «a.m..» y sin el año dentro de los próximos 12 meses.
