@@ -34,7 +34,10 @@ export function referenceId(target: MentionTarget): string {
 
 // `task_mentions::validate` exige un solo token detrás de la arroba; con espacios el envío se rechaza.
 export function mentionLabel(name: string, fallback: string): string {
-  const token = name.trim().replace(/[\s@"]+/g, "-").replace(/[,;:!?)\]]+$/, "");
+  const token = name
+    .trim()
+    .replace(/[\s@"`]+/g, "-")
+    .replace(/^-+|[-,;:!?)\]]+$/g, "");
   return `@${token || fallback}`;
 }
 
@@ -97,7 +100,7 @@ export function editMentions(before: MentionDraft, text: string, edit?: TextEdit
 }
 
 export function taskLabel(task: TaskCandidate): string {
-  return mentionLabel(task.branch || task.alias || task.title, task.target.sessionId);
+  return mentionLabel(task.title.trim() || task.branch.trim() || task.alias, task.target.sessionId);
 }
 
 /**

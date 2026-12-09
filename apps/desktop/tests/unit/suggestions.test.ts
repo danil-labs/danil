@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { activeTrigger, } from "../../src/lib/mentions.ts";
+import { activeTrigger, splitMentions } from "../../src/lib/mentions.ts";
 import {
   type CliCommand,
   type Skill,
@@ -55,7 +55,7 @@ test("el resaltado empieza en el nombre exacto aunque esté en el segundo grupo"
 });
 
 // Task references must survive text edits without resolving their labels again.
-import { editMentions, highlightSpans, insertReference, placeLabel, referenceId, searchPlaces, searchTasks, taskLabel, trimMentions, type PlaceCandidate, type TaskCandidate } from "../../src/lib/taskMentions.ts";
+import { editMentions, highlightSpans, insertReference, mentionLabel, placeLabel, referenceId, searchPlaces, searchTasks, taskLabel, trimMentions, type PlaceCandidate, type TaskCandidate } from "../../src/lib/taskMentions.ts";
 
 const task: TaskCandidate = {
   target: { kind: "task", projectId: "project", sessionId: "task" },
@@ -67,7 +67,7 @@ test("selecting a task preserves its ID and Unicode cursor offsets", () => {
   const before = "🦊 revisa @veg";
   const d = activeTrigger(before, before.length)!;
   const result = insertReference({ text: before }, d, task.target, taskLabel(task));
-  assert.equal(result.text, "🦊 revisa @fix/login ");
+  assert.equal(result.text, "🦊 revisa @Login ");
   assert.deepEqual(result.task_mentions?.[0].target, task.target);
   const ref = result.task_mentions![0];
   assert.equal(result.text.slice(ref.start, ref.end), ref.text);
@@ -87,7 +87,7 @@ test("a task without worktree is written by its title without quotes or spaces, 
 test("editing boundaries moves references but editing the label invalidates them", () => {
   const draft = insertReference({ text: "@L" }, activeTrigger("@L", 2)!, task.target, taskLabel(task));
   assert.equal(editMentions(draft, `Antes ${draft.text}`)[0].start, 6);
-  assert.equal(editMentions(draft, "@fix/login y más")[0].end, 10);
+  assert.equal(editMentions(draft, "@Login y más")[0].end, 6);
   assert.deepEqual(editMentions(draft, "@Logout "), []);
   assert.deepEqual(editMentions(draft, `x${draft.text}`), []);
 });
@@ -137,4 +137,33 @@ test("the composer paints a known skill in the middle of the text, but not a CLI
   assert.deepEqual(highlightSpans("mira /code-review y /goal", [], commands, [], skills).map(s => [s.text, s.kind]),
     [["mira ", null], ["/code-review", "command"], [" y /goal", null]]);
   assert.deepEqual(highlightSpans("abre https://x/code-review", [], commands, [], skills).map(s => s.kind), [null]);
+});
+
+test("taskLabel prefers task title over alias and branch, falling back cleanly when empty", () => {
+  assert.equal(
+    taskLabel({ ...task, title: "Investigar reinicios de servidor/ACP", alias: "egeria-261208", branch: "" }),
+    "@Investigar-reinicios-de-servidor/ACP",
+  );
+  assert.equal(
+    taskLabel({ ...task, title: "Corregir login", alias: "vega", branch: "fix/login" }),
+    "@Corregir-login",
+  );
+  assert.equal(taskLabel({ ...task, title: "   ", branch: "fix/login", alias: "vega" }), "@fix/login");
+  assert.equal(taskLabel({ ...task, title: "", branch: "   ", alias: "vega-260914" }), "@vega-260914");
+  assert.equal(taskLabel({ ...task, title: "", branch: "", alias: "" }), "@task");
+});
+
+test("mentionLabel strips backticks, quotes, and closing punctuation while preserving span highlight", () => {
+  const label = mentionLabel('Fix `idle_stop` & "timers"?', "fallback");
+  assert.equal(label, "@Fix-idle_stop-&-timers");
+  assert.deepEqual(splitMentions(label), [{ text: label, reference: label.slice(1) }]);
+  assert.equal(mentionLabel("??? --- @`", "fallback"), "@fallback");
+
+  const draft = insertReference({ text: "revisa @inv" }, activeTrigger("revisa @inv", 11)!, task.target, "@Title-with-hyphens");
+  assert.equal(draft.text, "revisa @Title-with-hyphens ");
+  assert.deepEqual(highlightSpans(`antes ${draft.text}`, editMentions(draft, `antes ${draft.text}`), new Set()), [
+    { text: "antes revisa ", kind: null },
+    { text: "@Title-with-hyphens", kind: "mention" },
+    { text: " ", kind: null },
+  ]);
 });
