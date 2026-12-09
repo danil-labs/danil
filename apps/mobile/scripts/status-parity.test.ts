@@ -7,6 +7,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { statusOf, statusOfTurn, statusPresentation } from "@danil/design";
+import { noticer } from "../src/lib/engine.ts";
 import {
   failureGesture,
   failureSentence,
@@ -95,4 +96,22 @@ test("G5b: apps/mobile no duplica la lista KNOWN ni las frases task.failure.*", 
 
   const i18nSrc = readFileSync(new URL("../src/lib/i18n.ts", import.meta.url), "utf8");
   assert.ok(!/"task\.failure\./.test(i18nSrc), "i18n.ts no debe duplicar claves task.failure.*");
+});
+
+test("G5c: noticer notifica 'finished' con done+ok y status_class vacía o 'info', pero no con quota_limit/transient/action_required/error", () => {
+  const n = noticer("vm-1");
+  const done = (status_class?: string) =>
+    n.take({
+      name: "chat",
+      payload: { kind: "done", ok: true, workspace: "ws-1", session: "s-1", ...(status_class ? { status_class } : {}) },
+    });
+
+  assert.equal(done().length, 1);
+  assert.equal(done()[0]?.state, "finished");
+  assert.equal(done("info").length, 1);
+  assert.equal(done("info")[0]?.state, "finished");
+
+  for (const blocked of ["quota_limit", "transient", "action_required", "error"]) {
+    assert.deepEqual(done(blocked), [], `done con status_class=${blocked} no debe notificar finished`);
+  }
 });

@@ -1385,7 +1385,8 @@ export function noticer(host: string, initial: WorkspaceAttention[] = []) {
       if (event.name === "session" && payload?.session && payload.project !== undefined) folders.set(payload.session, payload.project);
       if (event.name === "chat") {
         const chat = event.payload as ChatEvent & { status_class?: string };
-        if (chat.kind === "done" && chat.ok === true && chat.workspace && !chat.status_class) {
+        const finished = !chat.status_class || chat.status_class === "info";
+        if (chat.kind === "done" && chat.ok === true && chat.workspace && finished) {
           return [{ host, workspace: chat.workspace, session: chat.session, folder: folders.get(chat.session) ?? null, state: "finished" }];
         }
       }
