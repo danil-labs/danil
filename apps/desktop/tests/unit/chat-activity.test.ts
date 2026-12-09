@@ -372,3 +372,48 @@ test("consolidateTurnActivities closes tool-only empty turns with duration and u
   assert.equal(turn2Activity.activity?.active, true);
 });
 
+test("consolidateTurnActivities omits activity header for text-only finished turns even with duration_ms and prefers persisted duration on worked turns", () => {
+  const step = pasoDe("schedule", "10s", { id: "s1", ok: true });
+  const observedWorked = {
+    key: "ws:s:activity:1",
+    anchor: null,
+    anchorIndex: 1,
+    active: false,
+    outcome: "done" as const,
+    startedAt: 1_000,
+    durationMs: 89,
+    messages: [{ role: "system", text: "schedule", meta: "usó", paso: step }],
+  };
+  const observedTextOnly = {
+    key: "ws:s:activity:2",
+    anchor: null,
+    anchorIndex: 3,
+    active: false,
+    outcome: "done" as const,
+    startedAt: 18_000,
+    durationMs: 89,
+    messages: [{ role: "agent", turno: "a2", text: "WAKEUP_OK", duration_ms: 89 }],
+  };
+  const blocks: PresentedActivityBlock<Record<string, unknown>>[] = [
+    { tipo: "msg", i: 0, msg: { role: "user", turno: "u1", text: "pon un timer" } },
+    { tipo: "pasos", i: 1, pasos: [], activity: observedWorked, observedActivity: true },
+    { tipo: "trabajo", i: 2, pasos: [step], msg: { role: "agent", turno: "a1", text: "Listo.", duration_ms: 17_865 } },
+    { tipo: "pasos", i: 3, pasos: [], activity: observedTextOnly, observedActivity: true },
+    { tipo: "trabajo", i: 4, pasos: [], msg: { role: "agent", turno: "a2", text: "WAKEUP_OK", duration_ms: 89 } },
+    { tipo: "msg", i: 5, msg: { role: "user", turno: "u2", text: "hola" } },
+    { tipo: "trabajo", i: 6, pasos: [], msg: { role: "agent", turno: "a3", text: "¡Hola!", duration_ms: 420 } },
+  ];
+
+  const consolidated = consolidateTurnActivities(blocks);
+  const activities = consolidated.filter((b) => Boolean(b.activity));
+  assert.equal(activities.length, 1, "only the turn with tools keeps an activity header; text-only turns omit it");
+  assert.equal(activities[0].activity?.durationMs, 17_865, "persisted turn duration wins over stale observed duration");
+  const answers = consolidated.filter((b) => b.tipo === "trabajo");
+  assert.deepEqual(
+    answers.map((b) => (b.tipo === "trabajo" ? b.msg.text : null)),
+    ["Listo.", "WAKEUP_OK", "¡Hola!"],
+    "all answers stay visible without empty activity headers",
+  );
+});
+
+

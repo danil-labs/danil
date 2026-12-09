@@ -73,14 +73,9 @@ export function RegistroDeTrabajo(props: {
   // Solo cicla palabras genéricas («Pensando…», «Cavilando…») cuando aún no llegó un título vivo.
   const genericThinking = () => action()?.kind === "thinking" && rotulo() === t("chat.reasoning.thinking");
   const hasContent = () => todos().length > 0 || Boolean(props.razonamiento?.length);
-  // Solo hay dropdown (>) si realmente hubo herramientas, lecturas o razonamiento.
-  // Un turno sin herramientas ni razonamiento solo muestra «Trabajó durante Xs».
+  // Solo hay cabecera de actividad cuando el turno corre o realmente hubo herramientas, lecturas o razonamiento.
   const inspectable = () => hasContent();
   const hasChanges = () => Boolean(props.onVerCambios && todos().some((step) => step.clase === "editar"));
-  const duracion = () =>
-    !props.corriendo && props.outcome !== "failed" && props.outcome !== "interrupted" && props.duracion
-      ? t("chat.work.duration", { duration: props.duracion })
-      : null;
   // El chevron y el cuerpo leen esto; si divergen, el primer clic abre lo que ya se veía abierto.
   const desplegado = () => inspectable() && Boolean(props.abierto);
   const timeline = createMemo(() => (desplegado() ? buildActivityTimeline(props.messages, props.pasos, props.razonamiento) : []));
@@ -105,10 +100,7 @@ export function RegistroDeTrabajo(props: {
   return (
     <>
       <span role="status" aria-live="polite" aria-atomic="true" class="sr-only">{sigue() && props.stopping ? t("chat.turn.stopping") : presentation().animate ? t("chat.turn.working_aria") : ""}</span>
-      <Show
-        when={showHeader()}
-        fallback={<Show when={duracion()}>{(text) => <p class={cn("m-0 py-0.5 text-ui font-normal text-neutral-500", !props.observed && "mb-1")} data-activity-label="">{text()}</p>}</Show>}
-      >
+      <Show when={showHeader()}>
         <div class={cn("flex flex-wrap items-center gap-2", !desplegado() && !props.observed && "mb-1")}>
           <Show when={!inspectable()}><span class={FILA_DEL_TRAMO}><span class="activity-label inline-flex min-w-0 items-center">{girando()}{caption()}</span><Show when={props.corriendo && !props.stopping && !props.blocked}>{props.status?.()}</Show></span></Show>
           <Show when={inspectable()}>
