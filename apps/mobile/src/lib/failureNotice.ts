@@ -4,6 +4,7 @@
  */
 import {
   ACTION_LABEL_KEY,
+  CLASS_FALLBACK_MESSAGE_KEY,
   STATUS_CATALOG,
   STORAGE_NOTICE_KEYS,
   codeOf,
@@ -12,10 +13,12 @@ import {
   formatStatusPhrase,
   isDiskFull,
   isInterruptionText,
+  isStatusClass,
   statusOf,
   statusOfTurn,
   type Status,
   type StatusAction,
+  type StatusClass,
   type StatusContext,
   type TurnFailureInput,
 } from "@danil/design";
@@ -31,9 +34,16 @@ type Notice = {
   text?: string;
   role?: string;
   meta?: string | null;
+  status_class?: string | null;
   fallo?: TurnFailure | null;
   quota?: QuotaChange | null;
 };
+
+function explicitStatusClassOf(msg: Pick<Notice, "fallo" | "status_class">): StatusClass | undefined {
+  if (isStatusClass(msg.fallo?.status_class)) return msg.fallo.status_class;
+  if (isStatusClass(msg.status_class)) return msg.status_class;
+  return undefined;
+}
 
 /**
  * Clave o código del rechazo del motor (`codeOf` + `isDiskFull` del catálogo único).
@@ -89,21 +99,36 @@ export function failureGesture(clase?: string): { action: StatusAction; key: str
   return { action: entry.action, key: ACTION_LABEL_KEY[entry.action] };
 }
 
-/** Clasifica una fila de turno o rechazo en `Status` desde el catálogo único. */
+/** Clasifica una fila de turno o rechazo en `Status` desde el catálogo único (`status_class` primero). */
 export function failureStatus(msg: Notice, ctx: StatusContext = {}): Status | null {
   const text = msg.text ?? "";
   if (msg.meta === "cupo") {
     return { code: "quota_resumed", clase: "info", what: text, detail: "", reportable: false };
   }
-  if (msg.meta === "interrupted" || (msg.meta === "fallo" && isInterruption(text))) {
+  const explicitClass = explicitStatusClassOf(msg);
+  if (
+    (!explicitClass || explicitClass === "info") &&
+    (msg.meta === "interrupted" || (msg.meta === "fallo" && isInterruption(text)))
+  ) {
     return statusOf({ code: "interrupted" }, ctx);
   }
   if (msg.fallo) {
-    const st = statusOfTurn(msg.fallo, ctx);
+    const fallo = explicitClass && !msg.fallo.status_class ? { ...msg.fallo, status_class: explicitClass } : msg.fallo;
+    const st = statusOfTurn(fallo, ctx);
     if ((st.code === "unknown" || st.code === "desconocido") && text.trim()) {
       return { ...st, what: text.trim() };
     }
     return st;
+  }
+  if (explicitClass) {
+    return {
+      code: explicitClass,
+      clase: explicitClass,
+      what: text.trim() || { clave: CLASS_FALLBACK_MESSAGE_KEY[explicitClass] },
+      ...(explicitClass === "error" ? { action: "retry" as const } : {}),
+      detail: "",
+      reportable: explicitClass === "error",
+    };
   }
   if (msg.meta === "fallo" && text.trim()) {
     const fromCode = codeOf(text.trim());
@@ -118,7 +143,7 @@ export function failureStatus(msg: Notice, ctx: StatusContext = {}): Status | nu
  * `quota_limit`, `info`, interrupciones ni `turn_unsaved`).
  */
 export function retryable(msg: Notice): boolean {
-  if (msg.meta !== "fallo") return false;
+  if (msg.meta !== "fallo" && !explicitStatusClassOf(msg)) return false;
   const st = failureStatus(msg);
   if (!st || st.clase !== "error") return false;
   if (st.code === "turn_unsaved" || st.code === "stop_failed") return false;
@@ -133,7 +158,7 @@ export function retryTarget(lines: readonly RetryLine[]): { key: string; prompt:
     const line = lines[i];
     if (line.kind !== "message") continue;
     if (line.role === "user") return null;
-    if (line.meta !== "fallo") continue;
+    if (line.meta !== "fallo" && !explicitStatusClassOf(line)) continue;
     if (!retryable(line)) return null;
     for (let j = i - 1; j >= 0; j--) {
       const before = lines[j];
@@ -181,7 +206,7 @@ export function latestFailureSentence(
 ): string | null {
   for (let i = turns.length - 1; i >= 0; i--) {
     const turn = turns[i];
-    if (turn.meta !== "fallo" && turn.meta !== "cupo" && !turn.fallo) continue;
+    if (turn.meta !== "fallo" && turn.meta !== "cupo" && !turn.fallo && !turn.status_class) continue;
     const sentence = failureSentence(turn, say, now, lang);
     if (sentence) return sentence;
   }

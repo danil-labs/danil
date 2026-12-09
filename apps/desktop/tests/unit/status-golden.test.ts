@@ -5,6 +5,7 @@ import "../helpers/catalog.ts";
 import { createActivityProjection } from "../../../../packages/features/chat/src/model/activity.ts";
 import { createChatBlocksCache } from "../../../../packages/features/chat/src/model/chatBlocksCache.ts";
 import {
+  doneOutcome,
   esFalloReal,
   esInterrupcionDelHilo,
   filaDeRechazo,
@@ -14,6 +15,7 @@ import {
   statusDelHilo,
 } from "../../../../packages/features/chat/src/model/failures.ts";
 import type { Msg } from "../../../../packages/features/chat/src/model/messageTypes.ts";
+import { transcripcion } from "../../../../packages/features/chat/src/model/transcript-render.ts";
 import { queueUnsent } from "../../../../packages/features/chat/src/queries/send-outbox.ts";
 import { FleetError } from "../../../../packages/features/machines/src/model/fleet/errors.ts";
 import { chunkReloadGuard } from "../../../../packages/shell/src/web/chunk-reload.ts";
@@ -406,4 +408,86 @@ test("reconcileMachineWaits limpia «Encendiendo…» al recibir online del rela
   } finally {
     core.dispose();
   }
+});
+
+test("G2 contrato aditivo: Turn.status_class y ChatEvent.status_class mandan siempre sobre meta y ok", () => {
+  // 1. Interrupción aditiva del motor: `meta: "fallo"` + `Turn.status_class: "info"` sin `fallo`.
+  const msgsInfo = transcripcion([
+    { role: "user", text: "hola" },
+    { role: "system", meta: "fallo", status_class: "info", text: "Interrumpido por reinicio" },
+  ]);
+  const infoRow = msgsInfo.at(-1)!;
+  assert.equal(infoRow.status_class, "info");
+  assert.equal(statusDelHilo(infoRow).clase, "info");
+  assert.equal(statusDelHilo(infoRow).reportable, false);
+  assert.equal(esFalloReal(infoRow), false);
+  assert.equal(gestoDeLaFila(infoRow, true), null);
+
+  // 2. Interrupción transitoria aditiva: `meta: "fallo"` + `Turn.status_class: "transient"` (incluso con texto de interrupción).
+  const msgsTransient = transcripcion([
+    { role: "user", text: "hola" },
+    { role: "system", meta: "fallo", status_class: "transient", text: "Interrumpido." },
+  ]);
+  const transientRow = msgsTransient.at(-1)!;
+  assert.equal(transientRow.status_class, "transient");
+  assert.equal(esInterrupcionDelHilo(transientRow), false, "status_class='transient' manda sobre texto de interrupción");
+  assert.equal(statusDelHilo(transientRow).clase, "transient");
+  assert.equal(esFalloReal(transientRow), false);
+  assert.equal(gestoDeLaFila(transientRow, true), null);
+
+  // 3. Turno con `status_class` sin `meta` (y con `text: ""`) también sale como bloque `msg` y respeta la clase.
+  const msgsNoMeta = transcripcion([
+    { role: "user", text: "hola" },
+    { role: "system", status_class: "quota_limit", text: "" },
+  ]);
+  const quotaRow = msgsNoMeta.at(-1)!;
+  assert.equal(quotaRow.role, "system", "un turno con status_class y texto vacío no se descarta en transcripcion()");
+  const cache = createChatBlocksCache();
+  const blocks = cache.build(
+    {
+      msgs: msgsNoMeta,
+      activities: [],
+      activityOwners: new Map(),
+      busy: false,
+      hasHandoff: false,
+      freeNoticeLabel: "",
+      helpers: blockHelpers,
+    },
+    undefined,
+  );
+  assert.equal(blocks.at(-1)?.tipo, "msg");
+  assert.equal(statusDelHilo(quotaRow).clase, "quota_limit");
+  assert.equal(esFalloReal(quotaRow), false);
+
+  // 4. `ChatEvent(done)` aditivo: `status_class` manda sobre `ok: false` (p. ej. SinCupo con `ok: false` + `status_class: "quota_limit"`).
+  assert.equal(doneOutcome(false, "quota_limit"), "done");
+  assert.equal(doneOutcome(false, "transient"), "done");
+  assert.equal(doneOutcome(false, "action_required"), "done");
+  assert.equal(doneOutcome(false, "info"), "interrupted");
+  assert.equal(doneOutcome(true, "info"), "done");
+  assert.equal(doneOutcome(true, "error"), "failed");
+  assert.equal(doneOutcome(false, "error"), "failed");
+  // Respaldo con motores viejos sin `status_class`:
+  assert.equal(doneOutcome(false, undefined), "failed");
+  assert.equal(doneOutcome(true, undefined), "done");
+  assert.equal(doneOutcome(null, null), "done");
+
+  // 5. Proyección de actividad cerrada con `doneOutcome(false, "quota_limit")` + fila `sin_cupo` no marca `failed`.
+  const proj = createActivityProjection();
+  const quotaTurnMsgs = transcripcion([
+    { role: "user", text: "hola" },
+    { role: "system", meta: "usó", text: "read_file" },
+    {
+      role: "system",
+      meta: "fallo",
+      status_class: "quota_limit",
+      text: "",
+      fallo: { clase: "sin_cupo", detail: "429", retry_at: Date.now() + 3_600_000 },
+    },
+  ]);
+  proj.begin("w1", "s1", 1000, []);
+  proj.observe("w1", "s1", [], quotaTurnMsgs);
+  proj.finish("w1", "s1", doneOutcome(false, "quota_limit"));
+  const projected = proj.project("w1", "s1", quotaTurnMsgs, 2000);
+  assert.notEqual(projected.at(-1)?.outcome, "failed");
 });

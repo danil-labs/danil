@@ -7,9 +7,11 @@ import { esClave, manifiesto, t } from "../../../../ui/src/lib/i18n.ts";
 import { prosa } from "../../../../ui/src/lib/prose.ts";
 import {
   ACTION_LABEL_KEY,
+  CLASS_FALLBACK_MESSAGE_KEY,
   formatQuotaTime,
   formatStatusPhrase,
   isInterruptionText,
+  isStatusClass,
   STATUS_CATALOG,
   type Status,
   type StatusClass,
@@ -45,7 +47,29 @@ export type CambioPorCupo = {
   until?: number | null;
 };
 
-type ConFallo = { text: string; meta?: string; fallo?: FalloDelTurno };
+type ConFallo = { text: string; meta?: string; fallo?: FalloDelTurno; status_class?: string | null };
+
+function explicitStatusClassOf(msg: { fallo?: FalloDelTurno; status_class?: string | null }): StatusClass | undefined {
+  if (isStatusClass(msg.fallo?.status_class)) return msg.fallo.status_class;
+  if (isStatusClass(msg.status_class)) return msg.status_class;
+  return undefined;
+}
+
+/**
+ * Desenlace de actividad para un `ChatEvent(done)`: decide primero por `status_class`
+ * (contrato aditivo: `status_class` manda sobre `ok`), y solo cae en `ok` con motores viejos.
+ */
+export function doneOutcome(
+  ok: boolean | null | undefined,
+  statusClass?: string | null,
+): "done" | "failed" | "interrupted" {
+  if (isStatusClass(statusClass)) {
+    if (statusClass === "error") return "failed";
+    if (statusClass === "info") return ok === true ? "done" : "interrupted";
+    return "done";
+  }
+  return ok === false ? "failed" : "done";
+}
 
 function langActivo(): "es" | "en" {
   return manifiesto().codigo.startsWith("en") ? "en" : "es";
@@ -114,8 +138,17 @@ export function reportarRechazo(
 }
 
 /** Reconoce interrupciones en formato nuevo (`meta: "interrupted"`, `fallo.clase`) y legado por texto. */
-export function esInterrupcionDelHilo(msg: { role?: string; meta?: string; text: string; fallo?: FalloDelTurno }): boolean {
+export function esInterrupcionDelHilo(msg: {
+  role?: string;
+  meta?: string;
+  text: string;
+  fallo?: FalloDelTurno;
+  status_class?: string | null;
+}): boolean {
   if (msg.role && msg.role !== "system") return false;
+  const explicitClass = explicitStatusClassOf(msg);
+  // Si el productor indicó una clase distinta de `info` (p. ej. `transient`), esa clase manda.
+  if (explicitClass && explicitClass !== "info") return false;
   if (msg.meta === "interrupted") return true;
   if (msg.fallo?.clase === "interrupted" || msg.fallo?.clase === "cancelled") return true;
   return (
@@ -125,9 +158,17 @@ export function esInterrupcionDelHilo(msg: { role?: string; meta?: string; text:
   );
 }
 
-/** Único predicado de fallo real del hilo: solo `clase === "error"` cuenta como fallo de turno. */
-export function esFalloReal(msg: { role?: string; meta?: string; text: string; fallo?: FalloDelTurno }): boolean {
+/** Único predicado de fallo real del hilo: decide primero por `status_class`, luego por `statusDelHilo`. */
+export function esFalloReal(msg: {
+  role?: string;
+  meta?: string;
+  text: string;
+  fallo?: FalloDelTurno;
+  status_class?: string | null;
+}): boolean {
   if (msg.role && msg.role !== "system") return false;
+  const explicitClass = explicitStatusClassOf(msg);
+  if (explicitClass) return explicitClass === "error";
   if (msg.meta !== "fallo") return false;
   return statusDelHilo(msg).clase === "error";
 }
@@ -175,6 +216,7 @@ export function statusDelHilo(msg: ConFallo): Status {
       reportable: true,
     };
   }
+  const explicitClass = explicitStatusClassOf(msg);
   const f = msg.fallo;
   if (f) {
     if (f.clase === "stop_failed") {
@@ -186,7 +228,8 @@ export function statusDelHilo(msg: ConFallo): Status {
         reportable: true,
       };
     }
-    const st = statusOfTurn(f, { rawText: msg.text });
+    const fallo = explicitClass && !f.status_class ? { ...f, status_class: explicitClass } : f;
+    const st = statusOfTurn(fallo, { rawText: msg.text });
     // Cuando la fila viene de un rechazo con datos interpolados o explicación del motor (p. ej. máquina por nombre,
     // comando o `handler_limit_unenforceable`), conserva `msg.text` ya contextualizado si no es crudo ni `[object Object]`.
     const knownTurnPhrase = esClave(`chat.failure.${f.clase}`) || f.clase === NEW_VERSION_CLASS;
@@ -202,15 +245,18 @@ export function statusDelHilo(msg: ConFallo): Status {
         : st.what;
     return { ...st, what };
   }
-  const isFailureMeta = msg.meta === "fallo";
-  const isProgressMeta = msg.meta === "progreso";
-  const isLimitMeta = msg.meta === "limite";
-  const isActionMeta = msg.meta === "accion";
-  const resolvedText = prosaDe(msg.text);
-  if (isProgressMeta) return { code: "transient", clase: "transient", what: resolvedText, detail: "", reportable: false };
-  if (isLimitMeta) return { code: "quota_limit", clase: "quota_limit", what: resolvedText, detail: "", reportable: false };
-  if (isActionMeta) return { code: "action_required", clase: "action_required", what: resolvedText, detail: "", reportable: false };
-  if (!isFailureMeta) return { code: msg.meta ?? "info", clase: "info", what: resolvedText, detail: "", reportable: false };
+  const resolvedText = msg.text.trim() ? prosaDe(msg.text) : "";
+  if (explicitClass) {
+    return {
+      code: explicitClass,
+      clase: explicitClass,
+      what: resolvedText || { clave: CLASS_FALLBACK_MESSAGE_KEY[explicitClass] },
+      ...(explicitClass === "error" ? { action: "retry" as const } : {}),
+      detail: "",
+      reportable: explicitClass === "error",
+    };
+  }
+  if (msg.meta !== "fallo") return { code: msg.meta ?? "info", clase: "info", what: resolvedText, detail: "", reportable: false };
   return {
     code: "unknown",
     clase: "error",
@@ -278,7 +324,7 @@ export function gestoDelFallo(clase?: string) {
   return mapActionToGesto(entry.action);
 }
 
-type FilaDeFallo = { meta?: string; text: string; fallo?: FalloDelTurno };
+type FilaDeFallo = { meta?: string; text: string; fallo?: FalloDelTurno; status_class?: string | null };
 
 /**
  * Sin clase (envío rechazado o fallo sin clasificar) ofrece reintentar solo en la fila vigente.
@@ -288,12 +334,16 @@ export function gestoDeLaFila(msg: FilaDeFallo, vigente: boolean) {
   const st = statusDelHilo(msg);
   if (st.clase === "transient" || st.clase === "info") return null;
   if (st.code === "turn_unsaved" || st.code === "stop_failed") return null;
-  if (msg.meta !== "fallo" && msg.meta !== "limite" && msg.meta !== "accion") return null;
+  if (msg.meta !== "fallo" && !explicitStatusClassOf(msg)) return null;
   const clase = msg.fallo?.clase;
   const gesto =
     clase && clase !== "desconocido"
       ? gestoDelFallo(clase)
-      : { accion: "reintentar" as const, clave: "chat.failure.retry" };
+      : st.action
+        ? mapActionToGesto(st.action)
+        : st.clase === "error"
+          ? { accion: "reintentar" as const, clave: "chat.failure.retry" }
+          : null;
   if (gesto?.accion === "reintentar" && !vigente) return null;
   return gesto;
 }

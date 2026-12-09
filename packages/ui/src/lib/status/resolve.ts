@@ -138,6 +138,12 @@ export function codeOf(error: unknown, depth = 0): string | null {
     if (byWhat) return byWhat;
   }
   if (rawCode) return rawCode;
+  // Acepta `Error.message` SOLO cuando es exactamente un código del catálogo (p. ej. `new Error("machine_stopped")`);
+  // nunca adivina códigos dentro de frases ni texto libre.
+  if (typeof error.message === "string") {
+    const exact = error.message.trim();
+    if (exact && Object.hasOwn(STATUS_CATALOG, exact)) return exact;
+  }
 
   return null;
 }

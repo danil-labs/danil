@@ -15,6 +15,7 @@ import {
   mobileErrorStatus,
   retryable,
 } from "../src/lib/failureNotice.ts";
+import { linesOfTurn } from "../src/lib/steps.ts";
 
 const passthrough = (key: string) => key;
 
@@ -114,4 +115,44 @@ test("G5c: noticer notifica 'finished' con done+ok y status_class vacía o 'info
   for (const blocked of ["quota_limit", "transient", "action_required", "error"]) {
     assert.deepEqual(done(blocked), [], `done con status_class=${blocked} no debe notificar finished`);
   }
+
+  // Contrato aditivo SinCupo: `ok: false` + `status_class: "quota_limit"` + `retry_at` tampoco notifica finished.
+  assert.deepEqual(
+    n.take({
+      name: "chat",
+      payload: {
+        kind: "done",
+        ok: false,
+        status_class: "quota_limit",
+        retry_at: Date.now() + 3_600_000,
+        workspace: "ws-1",
+        session: "s-1",
+      },
+    }),
+    [],
+  );
+});
+
+test("G5d: contrato aditivo Turn.status_class en Móvil manda sobre meta='fallo' sin fallo", () => {
+  const infoLines = linesOfTurn(
+    { role: "system", text: "Interrumpido por reinicio", meta: "fallo", status_class: "info" },
+    "t1",
+    [],
+  );
+  const infoLine = infoLines[0];
+  assert.equal(infoLine.kind, "message");
+  assert.equal(infoLine.status_class, "info");
+  assert.equal(failureStatus(infoLine)?.clase, "info");
+  assert.equal(retryable(infoLine), false);
+
+  const transientLines = linesOfTurn(
+    { role: "system", text: "Interrumpido.", meta: "fallo", status_class: "transient" },
+    "t2",
+    [],
+  );
+  const transientLine = transientLines[0];
+  assert.equal(transientLine.kind, "message");
+  assert.equal(transientLine.status_class, "transient");
+  assert.equal(failureStatus(transientLine)?.clase, "transient");
+  assert.equal(retryable(transientLine), false);
 });

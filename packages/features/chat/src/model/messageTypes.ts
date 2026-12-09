@@ -35,6 +35,8 @@ export type Msg = {
   text: string;
   task_mentions?: TaskMention[];
   meta?: string;
+  /** Clase aditiva de estado del turno (`platform/status-class-v1`); manda sobre `meta`. */
+  status_class?: string;
   /**
    * Lo que el agente pensó antes de escribir. Va aparte de `text`: el
    * razonamiento no es la respuesta ni entra en copiar, buscar o exportar.

@@ -134,6 +134,8 @@ export function transcripcion(turns: Turn[], start = 0): Msg[] {
       // de la ventana. Sin esto desaparecía al reabrir la tarea y una respuesta
       // cortada se leía como completa.
       meta: t.meta ?? undefined,
+      // Clase aditiva del productor (`Turn.status_class`): manda sobre `meta` al pintar.
+      status_class: t.status_class ?? undefined,
       // **Sin este renglón la clase se guarda y no se ve**, y no da error: el
       // campo es opcional y su ausencia se lee como «este turno no falló». Es el
       // mismo camino por el que pasó `code`.
@@ -201,6 +203,9 @@ export function transcripcion(turns: Turn[], start = 0): Msg[] {
     if (
       !t.text &&
       !LINEAS_SIN_PROSA.has(t.meta ?? "") &&
+      !propio.fallo &&
+      !propio.status_class &&
+      !propio.quota &&
       !propio.attachments &&
       !propio.preguntas &&
       !propio.respuestas &&

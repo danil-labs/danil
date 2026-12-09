@@ -418,7 +418,8 @@ export function createSend(deps: SendDeps) {
           threads.reviseOptimistic(id, turnoPropio, { author: signature?.person ?? null });
         }
       });
-      if (finishedTurns.has(id)) void settleTurn(id, finishedTurns.get(id));
+      const finished = finishedTurns.get(id);
+      if (finished !== undefined) void settleTurn(id, finished.ok, false, finished.statusClass);
       return true;
     } catch (e) {
       return handleSendFailure(

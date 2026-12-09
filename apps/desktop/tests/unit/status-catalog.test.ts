@@ -262,6 +262,12 @@ test("G1b: solo clase error lleva reportable:true y no adivina códigos dentro d
     assert.equal(status.reportable, true);
   }
 
+  // `Error.message` sí se lee SOLO cuando coincide exactamente con un código del catálogo (`new Error("machine_stopped")`).
+  assert.equal(codeOf(new Error("machine_stopped")), "machine_stopped");
+  assert.equal(codeOf(new Error("machine_lost")), "machine_lost");
+  assert.equal(codeOf(new Error("moving the attachment failed: EACCES")), null);
+  assert.equal(codeOf(new Error("machine_stopped while reading")), null);
+
   // `statusOfTurn` nunca clasifica usando `detail` (solo sirve como diagnóstico).
   for (const detail of ["stderr: moving to fallback model", "machine_starting", "suspended"]) {
     const turn = statusOfTurn({ clase: "nueva_clase_motor", detail });

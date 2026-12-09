@@ -1253,7 +1253,7 @@ const Row = memo(function Row({ line, theme, needle, paused, onOpen, streaming, 
     );
   if (line.kind === "shell") return <ShellRun command={line.command} output={line.output} exitCode={line.exitCode} theme={theme} />;
   if (line.kind === "message" && line.role === "system" && line.meta === "provider_handover") return <HandoverRow line={line} theme={theme} />;
-  if (line.kind === "message" && line.role === "system" && (line.meta === "fallo" || line.meta === "interrupted" || line.meta === "cupo" || line.meta === "progreso" || line.meta === "limite" || line.meta === "accion" || line.fallo)) return <FailureNotice line={line} onRetry={onRetry} />;
+  if (line.kind === "message" && line.role === "system" && (line.meta === "fallo" || line.meta === "interrupted" || line.meta === "cupo" || line.fallo || line.status_class)) return <FailureNotice line={line} onRetry={onRetry} />;
   return <Bubble line={line} theme={theme} streaming={streaming} onQuickReply={onQuickReply} sessionProvider={sessionProvider} canFork={canFork} forking={forking} onFork={onFork} />;
 });
 

@@ -133,7 +133,7 @@ export function createActivityProjection() {
   }
   function trailingAt(visible: readonly Msg[], active: boolean): number {
     let at = visible.length;
-    if (!active) while (at > 0 && visible[at - 1]?.role === "system" && visible[at - 1]?.meta === "fallo") at--;
+    if (!active) while (at > 0 && visible[at - 1]?.role === "system" && (visible[at - 1]?.meta === "fallo" || Boolean(visible[at - 1]?.status_class))) at--;
     return at;
   }
   function project(workspace: string | null, session: string, visible: readonly Msg[]): TurnActivity<Msg>[] {

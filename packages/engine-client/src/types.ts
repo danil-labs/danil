@@ -234,8 +234,20 @@ export type Turn = {
   text: string;
   at?: number;
   meta?: string | null;
+  /** Clase aditiva de estado del productor (`platform/status-class-v1`); manda sobre `meta`. */
+  status_class?: string | null;
   /** Por qué falló, cuando se pudo clasificar (`failures::Fallo`). Sin este campo la clase se guarda y no se ve. */
-  fallo?: { clase: string; detail?: string; vuelve_en?: number; reintentos?: number; resumes_at?: number } | null;
+  fallo?: {
+    clase: string;
+    detail?: string;
+    vuelve_en?: number;
+    reintentos?: number;
+    resumes_at?: number;
+    status_class?: string;
+    action?: string;
+    retry_at?: number;
+    retry_after_s?: number;
+  } | null;
   /** Con qué cuenta siguió tras quedarse sin cupo (`quota::QuotaResume`). */
   quota?: { from?: string | null; to?: string | null; until?: number | null } | null;
   model?: string | null;
@@ -344,6 +356,10 @@ export type ChatEvent = {
   text: string;
   meta: string | null;
   ok: boolean | null;
+  /** Clase aditiva de estado en `done` (`platform/status-class-v1`); manda sobre `ok`. */
+  status_class?: string | null;
+  /** Epoch ms en que se puede reintentar/reanudar (p. ej. `quota_limit`). */
+  retry_at?: number | null;
   request_id: string | null;
   target?: string | null;
   starts_message?: boolean;
