@@ -133,12 +133,10 @@ function MarcaDeDatos(props: { mark: AgentMark; size?: number }) {
 }
 
 /**
- * La de Gemini, y es la que le toca a Antigravity: la estrella recorta manchas
- * de color desenfocadas.
+ * La de Gemini, y es la que le toca a Antigravity: degradado multicolor sin filtros SVG.
  */
 function GeminiMark(props: { size?: number }) {
   const gemini = AGENT_MARKS.gemini;
-  // Ids por instancia: la marca se pinta varias veces por pantalla, y dos ids iguales se pisan.
   const id = createUniqueId();
   return (
     <svg
@@ -150,30 +148,20 @@ function GeminiMark(props: { size?: number }) {
       aria-hidden="true"
     >
       <defs>
-        <mask id={`${id}-m`} style={{ "mask-type": "alpha" }} maskUnits="userSpaceOnUse" x="0" y="0" width="65" height="65">
-          <path d={gemini.paths[0].d} fill="#000" />
-        </mask>
-        <For each={gemini.spots}>
-          {([, , desenfoque], i) => (
-            <filter
-              id={`${id}-f${i()}`}
-              x="-50"
-              y="-50"
-              width="170"
-              height="170"
-              filterUnits="userSpaceOnUse"
-              color-interpolation-filters="sRGB"
-            >
-              <feGaussianBlur stdDeviation={desenfoque} />
-            </filter>
-          )}
-        </For>
+        <linearGradient id={`${id}-g`} x1="8" y1="56" x2="57" y2="9" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stop-color="#FFE432" />
+          <stop offset="28%" stop-color="#00B95C" />
+          <stop offset="68%" stop-color="#3186FF" />
+          <stop offset="100%" stop-color="#FC413D" />
+        </linearGradient>
+        <radialGradient id={`${id}-r`} cx="16" cy="14" r="34" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stop-color="#FBBC04" stop-opacity="0.95" />
+          <stop offset="45%" stop-color="#FC413D" stop-opacity="0.55" />
+          <stop offset="100%" stop-color="#3186FF" stop-opacity="0" />
+        </radialGradient>
       </defs>
-      <g mask={`url(#${id}-m)`}>
-        <For each={gemini.spots}>
-          {([d, color], i) => <path d={d} fill={color} filter={`url(#${id}-f${i()})`} />}
-        </For>
-      </g>
+      <path d={gemini.paths[0].d} fill={`url(#${id}-g)`} />
+      <path d={gemini.paths[0].d} fill={`url(#${id}-r)`} />
     </svg>
   );
 }

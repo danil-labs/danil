@@ -5,7 +5,6 @@
  * alcance a ver el paso intermedio.
  */
 
-import { isTypingActive } from "../../../../ui/src/lib/typingActivity.ts";
 import type { Author, Msg } from "./messageTypes.ts";
 import type { Delta } from "./transcript.ts";
 
@@ -13,7 +12,7 @@ export type StreamChunk =
   | ({ kind: "delta" } & Delta)
   | { kind: "reasoning"; text: string; messageId?: string; segmentId?: string; author: Author | null };
 
-export type TransformChunk = { kind: "transform"; apply: (messages: Msg[]) => Msg[] };
+export type TransformChunk = { kind: "transform"; apply: (messages: Msg[]) => Msg[]; after?: () => void };
 export type FrameChunk = StreamChunk | TransformChunk;
 
 type Lote<C> = { session: string; workspace: string | undefined; chunks: C[] };
@@ -22,14 +21,10 @@ type Lote<C> = { session: string; workspace: string | undefined; chunks: C[] };
 export type Programar = (run: () => void) => () => void;
 
 /**
- * Cadencia mínima entre pintados de streaming (~30 fps): el primer fragmento
- * pinta en el cuadro inmediato y los siguientes dentro de la ventana se agrupan
- * para dejar cuadros libres al tecleo del composer sin sacrificar fluidez.
+ * Cadencia mínima entre pintados de streaming (~30 fps): agrupa fragmentos
+ * dentro de un mismo cuadro sin pausar la entrega en vivo.
  */
 const CADENCIA_STREAM_MS = 32;
-/** Cadencia reducida mientras alguien teclea activamente (~4–5 fps, fuera de `rAF`). */
-const CADENCIA_TECLEO_MS = 220;
-const VENTANA_TECLEO_MS = 300;
 /** Cadencia reducida para hilos en segundo plano fuera de `rAF` (~3 fps). */
 const CADENCIA_FONDO_MS = 350;
 
@@ -48,7 +43,8 @@ function crearProgramadorDeFondo(): Programar {
 function crearProgramadorPorCuadro(): Programar {
   let ultimoPintado = 0;
   return (run) => {
-    const visible = typeof requestAnimationFrame === "function" && document.visibilityState !== "hidden";
+    const hidden = typeof document !== "undefined" && document.visibilityState === "hidden";
+    const hasRaf = typeof requestAnimationFrame === "function";
     let cuadro: number | null = null;
     let espera: ReturnType<typeof setTimeout> | null = null;
     let respaldo: ReturnType<typeof setTimeout> | null = null;
@@ -64,25 +60,16 @@ function crearProgramadorPorCuadro(): Programar {
     };
     const pedirCuadro = () => {
       espera = null;
-      if (isTypingActive(VENTANA_TECLEO_MS)) {
-        espera = setTimeout(ejecutar, CADENCIA_TECLEO_MS);
-        return;
-      }
       cuadro = requestAnimationFrame(ejecutar);
       respaldo = setTimeout(ejecutar, 1000);
     };
-    if (!visible) {
-      respaldo = setTimeout(ejecutar, 50);
+    if (hidden || !hasRaf) {
+      respaldo = setTimeout(ejecutar, hidden ? 50 : 16);
     } else {
       const ahora = typeof performance !== "undefined" ? performance.now() : Date.now();
-      if (isTypingActive(VENTANA_TECLEO_MS, ahora)) {
-        const falta = CADENCIA_TECLEO_MS - (ahora - ultimoPintado);
-        espera = setTimeout(ejecutar, Math.max(16, falta));
-      } else {
-        const falta = CADENCIA_STREAM_MS - (ahora - ultimoPintado);
-        if (falta > 1) espera = setTimeout(pedirCuadro, falta);
-        else pedirCuadro();
-      }
+      const falta = CADENCIA_STREAM_MS - (ahora - ultimoPintado);
+      if (falta > 1) espera = setTimeout(pedirCuadro, falta);
+      else pedirCuadro();
     }
     return () => {
       if (cuadro !== null) cancelAnimationFrame(cuadro);

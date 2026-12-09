@@ -199,8 +199,9 @@ export function createChatTurnState(props: ChatProps, deps: ChatTurnStateDeps) {
     if (!(await mandarla(texto, eco))) setSoltadoDe(props.terminal?.id ?? null);
   }
   const modoTerminal = createMemo(() => entradaActiva() || props.input.startsWith("!"));
-  const modoAlMargen = () =>
-    Boolean(props.sideCommand) && props.input.toLowerCase().startsWith(`/${props.sideCommand} `);
+  const modoAlMargen = createMemo(() =>
+    Boolean(props.sideCommand) && props.input.toLowerCase().startsWith(`/${props.sideCommand} `),
+  );
   const carpetaDeTerminal = () => {
     const conocida = props.terminal?.cwd ?? props.carpetaDeTerminal;
     if (conocida) return conocida;

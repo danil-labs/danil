@@ -12,6 +12,8 @@ import { claseDeSistema, claveDeBloque, esInterrupcion, textoDeSistema, textoVis
 import type { ChatProps } from "./chat-props";
 import { createEffect, createMemo, on, untrack } from "solid-js";
 
+const EMPTY_ACTIVITY_OWNERS = new Map<Msg, TurnActivity<Msg>>();
+
 /** Lo que el bloque usa del cuerpo de Chat. */
 export type ChatBlocksDeps = { razonamientos: ReturnType<typeof createChatComposerState>["razonamientos"]; setRazonamientos: ReturnType<typeof createChatComposerState>["setRazonamientos"]; setTrabajos: ReturnType<typeof createChatComposerState>["setTrabajos"]; trabajos: ReturnType<typeof createChatComposerState>["trabajos"] };
 
@@ -25,7 +27,11 @@ export function createChatBlocks(props: ChatProps, deps: ChatBlocksDeps) {
   const handoffStarting = () => Boolean(props.handoff && props.handoff.phase !== "waiting-close");
   const activityBlocked = () => Boolean(handoffStarting() || props.permission || props.esperando || props.reintento || props.enFondo || props.machineWait);
   const isCurrentActivity = (activity: TurnActivity<Msg> | undefined) => !!activity && (activity.active || activity.key === props.activities?.at(-1)?.key);
-  const activityOwners = createMemo(() => new Map((props.activities ?? []).flatMap(activity => activity.messages.map(message => [message, activity] as const))));
+  const activityOwners = createMemo(() => {
+    const list = props.activities;
+    if (!list?.length) return EMPTY_ACTIVITY_OWNERS;
+    return new Map(list.flatMap(activity => activity.messages.map(message => [message, activity] as const)));
+  });
   const blocksCache = createChatBlocksCache();
   const blockHelpers = {
     isInterruption: esInterrupcion,

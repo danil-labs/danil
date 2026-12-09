@@ -1,6 +1,6 @@
 import { activityMessageKind, type ActivityObservationKind } from "./activityObservation.ts";
 import { reasoningHeadline, narrationStep } from "./activityNarration.ts";
-import { currentActivityAction as sharedAction, isConcreteActivityLabel as sharedConcrete, presentActivity as sharedPresentation, type ActivityAction as SharedAction, type ActivityStep } from "../../../../ui/src/lib/chat/activityPresentation.ts";
+import { isConcreteActivityLabel as sharedConcrete, presentActivity as sharedPresentation, type ActivityAction as SharedAction, type ActivityStep } from "../../../../ui/src/lib/chat/activityPresentation.ts";
 import { t } from "../../../../ui/src/lib/i18n.ts";
 import { pasoDe, rotuloDeFila, type Paso } from "../../../../ui/src/lib/steps.ts";
 import type { Msg, Razonamiento } from "./messageTypes.ts";
@@ -21,12 +21,12 @@ function normalizeAction(action: ActivityAction | null | undefined): SharedActio
 }
 
 export function currentActivityAction(latest: ActivityAction | null | undefined, steps: readonly Paso[]): ActivityAction | null {
-  const pairs = steps.map(step => ({ original: step, normalized: normalizeStep(step) }));
-  const latestStep = latest?.kind === "step" ? { original: latest.step, normalized: normalizeStep(latest.step) } : null;
-  const result = sharedAction(latestStep ? { kind: "step", step: latestStep.normalized } : normalizeAction(latest), pairs.map(pair => pair.normalized));
-  if (result?.kind !== "step") return result;
-  const source = [...pairs, ...(latestStep ? [latestStep] : [])].find(pair => pair.normalized === result.step)!;
-  return { kind: "step", step: source.original };
+  if (latest?.kind !== "step" || latest.step.corriendo) return latest ?? null;
+  for (let index = steps.length - 1; index >= 0; index--) {
+    const step = steps[index];
+    if (step?.corriendo) return { kind: "step", step };
+  }
+  return { kind: "thinking" };
 }
 
 /** The projection supplies the actual last update, including edits to older native messages. */

@@ -4,6 +4,7 @@ import { dragDropInPoints, loadCurrentWebview, loadCurrentWindow } from "../../.
 import { capabilities } from "../../../../host/src/platform";
 import { sendInterceptor } from "../../../../host/src/send-guard";
 import { asFailure, prosaDe } from "../../../../ui/src/Failure";
+import type { createChatComposerBuffer } from "./chat-composer-buffer";
 import type { createChatComposerState } from "./chat-composer-state";
 import { pareceImagen, type FormaDeCaja } from "../model/attachmentSlots";
 import { archivosDelNavegador } from "./chat-model";
@@ -11,11 +12,11 @@ import type { ChatProps } from "./chat-props";
 import { createMemo, createSignal, onCleanup, onMount, type Accessor } from "solid-js";
 
 /** Lo que el bloque usa del cuerpo de Chat. */
-export type ChatAttachmentsDeps = { ancla: HTMLSpanElement | undefined; copiando: ReturnType<typeof createChatComposerState>["copiando"]; entrada: Accessor<string>; entradaActiva: () => boolean; forkeando: ReturnType<typeof createChatComposerState>["forkeando"]; hilo: ReturnType<typeof createChatComposerState>["hilo"]; listo: ReturnType<typeof createChatComposerState>["listo"]; puedeAdjuntar: () => boolean; setAttachmentFailure: ReturnType<typeof createChatComposerState>["setAttachmentFailure"]; setCopiado: ReturnType<typeof createChatComposerState>["setCopiado"]; setCopiando: ReturnType<typeof createChatComposerState>["setCopiando"]; setForkeando: ReturnType<typeof createChatComposerState>["setForkeando"]; reservarCajas: ReturnType<typeof createChatComposerState>["reservarCajas"]; reservarGrande: ReturnType<typeof createChatComposerState>["reservarGrande"]; setSoltando: ReturnType<typeof createChatComposerState>["setSoltando"]; teclearAlComando: (texto: string) => Promise<void> };
+export type ChatAttachmentsDeps = { ancla: HTMLSpanElement | undefined; composerBuffer: ReturnType<typeof createChatComposerBuffer>; copiando: ReturnType<typeof createChatComposerState>["copiando"]; entrada: Accessor<string>; entradaActiva: () => boolean; forkeando: ReturnType<typeof createChatComposerState>["forkeando"]; hilo: ReturnType<typeof createChatComposerState>["hilo"]; listo: ReturnType<typeof createChatComposerState>["listo"]; puedeAdjuntar: () => boolean; setAttachmentFailure: ReturnType<typeof createChatComposerState>["setAttachmentFailure"]; setCopiado: ReturnType<typeof createChatComposerState>["setCopiado"]; setCopiando: ReturnType<typeof createChatComposerState>["setCopiando"]; setForkeando: ReturnType<typeof createChatComposerState>["setForkeando"]; reservarCajas: ReturnType<typeof createChatComposerState>["reservarCajas"]; reservarGrande: ReturnType<typeof createChatComposerState>["reservarGrande"]; setSoltando: ReturnType<typeof createChatComposerState>["setSoltando"]; teclearAlComando: (texto: string) => Promise<void> };
 
 /** Movido tal cual de Chat.tsx (el componente `Chat`, tarea 2.6). Lo que usa del cuerpo de Chat llega por `deps`. */
 export function createChatAttachments(props: ChatProps, deps: ChatAttachmentsDeps) {
-  const { copiando, forkeando, hilo, listo, setAttachmentFailure, setCopiado, setCopiando, setForkeando, reservarCajas, reservarGrande, setSoltando } = deps;
+  const { composerBuffer, copiando, forkeando, hilo, listo, setAttachmentFailure, setCopiado, setCopiando, setForkeando, reservarCajas, reservarGrande, setSoltando } = deps;
   const entrada: ChatAttachmentsDeps["entrada"] = (...a) => deps.entrada(...a);
   const entradaActiva: ChatAttachmentsDeps["entradaActiva"] = (...a) => deps.entradaActiva(...a);
   const puedeAdjuntar: ChatAttachmentsDeps["puedeAdjuntar"] = (...a) => deps.puedeAdjuntar(...a);
@@ -252,6 +253,7 @@ export function createChatAttachments(props: ChatProps, deps: ChatAttachmentsDep
       void teclearAlComando(`${entrada()}\r`);
       return;
     }
+    composerBuffer.flush();
     if (!props.input.trim() && props.adjuntos.length === 0) return;
     // Free en la web sin plan: el envío reabre los planes y el borrador se queda intacto (F3).
     const interceptado = sendInterceptor();

@@ -263,7 +263,9 @@ export type ChatProps = {
   onReference?: (target: MentionTarget, label: string, trigger: import("../../../../ui/src/lib/mentions").Trigger) => void;
   onMentionHistory?: (redo: boolean) => boolean;
   input: string;
+  draftKey?: string;
   onInput: (value: string, inputType?: string, edit?: TextEdit) => void;
+  onFlushDraft?: (key: string, value: string) => void;
   /**
    * Manda si no hay turno corriendo, y encola si lo hay — decide quien sabe
    * qué está pasando, no la caja.

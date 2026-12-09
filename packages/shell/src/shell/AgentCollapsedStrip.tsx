@@ -2,6 +2,7 @@ import { createEffect, createMemo, For, Show } from "solid-js";
 import { AgentAvatar } from "../../../features/projects/src/screens/AgentAvatar";
 import { readBootAgentsCount, writeBootAgentsCount } from "../../../session/src/rail-boot-hints";
 import { t } from "../../../ui/src/lib/i18n";
+import { KeyedList } from "../../../ui/src/KeyedList";
 import { Pressable } from "../../../ui/src/Pressable";
 import { SignalDot } from "../../../ui/src/SignalDot";
 import { RETARDO_TOOLTIP, TooltipContent, TooltipRoot, TooltipTrigger } from "../../../ui/src/Tooltip";
@@ -62,43 +63,43 @@ export function AgentCollapsedStrip(props: {
     >
       <Show when={visible().length > 0}>
         <div class="flex shrink-0 items-center motion-safe:animate-fade-in" data-agent-collapsed-strip="">
-          <For each={visible()}>
+          <KeyedList each={visible()} by={(agent) => agent.name}>
             {(agent) => (
               <TooltipRoot openDelay={RETARDO_TOOLTIP} placement="top" gutter={6}>
                 <TooltipTrigger
                   as={Pressable}
-                  data-dock-agent-pill={agent.name}
+                  data-dock-agent-pill={agent().name}
                   aria-label={
-                    agent.inboxAgentId
-                      ? `${label(agent)} · ${t("shell.agent_dock.inbox_badge")}`
-                      : `${label(agent)} · ${statusLabel(agent)}`
+                    agent().inboxAgentId
+                      ? `${label(agent())} · ${t("shell.agent_dock.inbox_badge")}`
+                      : `${label(agent())} · ${statusLabel(agent())}`
                   }
                   class="relative -ml-1.5 grid size-6 shrink-0 place-items-center rounded-full border border-surface bg-surface-muted transition-transform first:ml-0 hover:z-10 hover:scale-105 focus-visible:z-10 focus-visible:outline-2 focus-visible:outline-primary"
                   onClick={(event) => {
                     event.stopPropagation();
-                    if (agent.inboxAgentId) {
-                      props.onOpenInboxAgent?.(agent.inboxAgentId, label(agent));
+                    if (agent().inboxAgentId) {
+                      props.onOpenInboxAgent?.(agent().inboxAgentId!, label(agent()));
                       return;
                     }
-                    props.onTalk(destination(agent.name), agent.name);
+                    props.onTalk(destination(agent().name), agent().name);
                   }}
                 >
                   <AgentAvatar
-                    name={agent.inboxAgentId ? label(agent) : agent.name}
-                    status={agent.status ?? "asleep"}
-                    icon={agent.icon}
+                    name={agent().inboxAgentId ? label(agent()) : agent().name}
+                    status={agent().status ?? "asleep"}
+                    icon={agent().icon}
                     size={18}
                   />
-                  <Show when={agent.status === "working"}>
+                  <Show when={agent().status === "working"}>
                     <SignalDot tone="working" class="absolute -right-0.5 -bottom-0.5 ring-1 ring-surface" />
                   </Show>
                 </TooltipTrigger>
                 <TooltipContent>
-                  {agent.inboxAgentId ? `${label(agent)} · ${t("shell.agent_dock.inbox_badge")}` : label(agent)}
+                  {agent().inboxAgentId ? `${label(agent())} · ${t("shell.agent_dock.inbox_badge")}` : label(agent())}
                 </TooltipContent>
               </TooltipRoot>
             )}
-          </For>
+          </KeyedList>
         </div>
       </Show>
     </Show>

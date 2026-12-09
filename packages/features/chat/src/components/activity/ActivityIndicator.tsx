@@ -4,7 +4,7 @@ import "./activity-indicator.css";
 import { createNow } from "../../../../../ui/src/lib/sharedClock";
 import { t } from "../../../../../ui/src/lib/i18n";
 
-const PARTICLES = Array.from({ length: 13 }, (_, index) => index);
+const PARTICLES = Array.from({ length: 5 }, (_, index) => index);
 
 /** Lifecycle is supplied by the caller; this component only owns motion and its resources. */
 export function ActivityIndicator(props: { paused?: boolean; active?: boolean; mode?: "running" | "paused" | "finished" }) {
