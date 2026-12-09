@@ -229,8 +229,8 @@ export function createSend(deps: SendDeps) {
     // pestaña ya nace con su primer mensaje y sin montar el selector de carpetas.
     let provisional: string | null = null;
     batch(() => {
-      if (!respuestas) marcarArranque();
       threads.appendOptimistic(clave, [...entrando, turnoPropio]);
+      if (!respuestas) marcarArranque();
       // La tarea se pinta antes de que Rust la cree. Lo que la retrasaba no era
       // su nombre —`mentions::titulo_desde` lo saca del encargo antes de lanzar
       // nada— sino el evento `started`, que `chat::acp` emite cuando el proceso

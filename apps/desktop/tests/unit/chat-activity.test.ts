@@ -335,3 +335,40 @@ test("consolidateTurnActivities reconciliation preserves settled failure state a
   }
 });
 
+test("consolidateTurnActivities closes tool-only empty turns with duration and uses optimistic injected user messages as turn boundaries", () => {
+  const oldStep = pasoDe("Bash", "pnpm test", { id: "old-tool", ok: true });
+  const nextStep = pasoDe("Read", "next.ts", { id: "new-tool", corriendo: true });
+  const liveRun = {
+    key: "ws:s:activity:2",
+    anchor: null,
+    anchorIndex: 4,
+    active: true,
+    startedAt: 20_000,
+    durationMs: null,
+    observation: { message: { role: "system", text: "Read", paso: nextStep }, kind: "step" as const },
+    messages: [{ role: "system", text: "Read", meta: "usó", paso: nextStep }],
+  };
+  const blocks: PresentedActivityBlock<Record<string, unknown>>[] = [
+    { tipo: "msg", i: 0, msg: { role: "user", text: "turno 1", turno: "u1" } },
+    { tipo: "trabajo", i: 1, pasos: [oldStep], msg: { role: "agent", turno: "a1", text: "", duration_ms: 9_200 } },
+    { tipo: "msg", i: 2, msg: { role: "system", text: "", artefactos: [{ path: "out.js" }] } },
+    { tipo: "msg", i: 3, msg: { role: "user", text: "turno 2", inyectado: { tras: "a1" } } },
+    { tipo: "pasos", i: 4, pasos: [], activity: liveRun, observedActivity: true },
+  ];
+
+  const consolidated = consolidateTurnActivities(blocks, { liveTail: true });
+  const turn1Activity = consolidated[1];
+  const artifactsRow = consolidated[2];
+  const user2Row = consolidated[3];
+  const turn2Activity = consolidated[4];
+
+  assert.equal(consolidated.length, 5, "no empty agent answer bubble emitted for tool-only turn 1");
+  assert.equal(turn1Activity.activity?.active, false, "tool-only turn 1 remains closed");
+  assert.equal(turn1Activity.activity?.durationMs, 9_200, "preserves tool-only turn duration");
+  assert.equal(artifactsRow.tipo, "msg", "artifact row stays after turn 1 activity");
+  assert.equal(user2Row.tipo, "msg");
+  assert.equal((user2Row as { msg: { text?: string } }).msg.text, "turno 2");
+  assert.equal(turn2Activity.activity?.key, "ws:s:activity:2", "live turn 2 stays below user 2 and never merges into turn 1");
+  assert.equal(turn2Activity.activity?.active, true);
+});
+

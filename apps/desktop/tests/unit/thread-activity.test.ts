@@ -234,3 +234,27 @@ test("an optimistically interrupted turn keeps its interrupted outcome and never
   assert.equal(model.finish("A", "s", "failed"), false);
   assert.equal(model.project("A", "s", [persisted, stopFailure])[0].outcome, "interrupted");
 });
+
+test("appendOptimistic before beginActivity anchors the new active run after the optimistic user message", () => {
+  const model = createActivityProjection();
+  const prevUser = message("turno 1", { role: "user", turno: "u1", clave: "u1:0" });
+  const prevTool = message("Read a.ts", { role: "system", meta: "usó", tramo: "a1" });
+  const artifacts = message("", { role: "system", artefactos: [{ path: "a.js" }] });
+  const nextUser = message("turno 2", { role: "user", inyectado: { tras: "u1" } });
+
+  model.begin("A", "s", 1_000, [prevUser]);
+  model.observe("A", "s", [prevUser], [prevUser, prevTool, artifacts]);
+  model.finish("A", "s", "done");
+
+  // Optimistic message is appended BEFORE begin() snapshots the thread (matching send.ts order).
+  const beforeBegin = [prevUser, prevTool, artifacts, nextUser];
+  model.observe("A", "s", [prevUser, prevTool, artifacts], beforeBegin);
+  model.begin("A", "s", 20_000, beforeBegin);
+
+  const visible = [...beforeBegin];
+  const activities = model.project("A", "s", visible);
+  assert.equal(activities.length, 2);
+  assert.equal(activities[0].active, false);
+  assert.equal(activities[1].active, true);
+  assert.equal(activities[1].anchorIndex, visible.length, "active turn anchors after the optimistic user bubble");
+});
