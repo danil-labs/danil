@@ -435,12 +435,13 @@ test("G2 contrato aditivo: Turn.status_class y ChatEvent.status_class mandan sie
   assert.equal(esFalloReal(transientRow), false);
   assert.equal(gestoDeLaFila(transientRow, true), null);
 
-  // 3. Turno con `status_class` sin `meta` también sale como bloque `msg` y respeta la clase.
+  // 3. Turno con `status_class` sin `meta` (y con `text: ""`) también sale como bloque `msg` y respeta la clase.
   const msgsNoMeta = transcripcion([
     { role: "user", text: "hola" },
-    { role: "system", status_class: "quota_limit", text: "Sin cupo" },
+    { role: "system", status_class: "quota_limit", text: "" },
   ]);
   const quotaRow = msgsNoMeta.at(-1)!;
+  assert.equal(quotaRow.role, "system", "un turno con status_class y texto vacío no se descarta en transcripcion()");
   const cache = createChatBlocksCache();
   const blocks = cache.build(
     {

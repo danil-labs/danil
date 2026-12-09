@@ -203,6 +203,9 @@ export function transcripcion(turns: Turn[], start = 0): Msg[] {
     if (
       !t.text &&
       !LINEAS_SIN_PROSA.has(t.meta ?? "") &&
+      !propio.fallo &&
+      !propio.status_class &&
+      !propio.quota &&
       !propio.attachments &&
       !propio.preguntas &&
       !propio.respuestas &&

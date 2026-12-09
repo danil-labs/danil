@@ -7,9 +7,12 @@ import RefreshCw from "lucide-solid/icons/refresh-cw";
 import RotateCcw from "lucide-solid/icons/rotate-ccw";
 import { temaPintado } from "./lib/theme";
 import { t } from "./lib/i18n";
+import { isChunkLoadError, notifyChunkFailure, reloadForNewVersion } from "./lib/new-version";
+import { classifyLazyError, type Status } from "./lib/status/index";
 import { Button } from "./Button";
 import { detalleDe } from "./Failure";
 import { Dialog, DialogContent, DialogTitle } from "./Dialog";
+import { StatusNote } from "./StatusNote";
 
 type Mermaid = typeof import("mermaid").default;
 
@@ -45,6 +48,7 @@ export function MermaidDiagram(props: { definition: string }) {
   const id = `mermaid-${createUniqueId()}`;
   const [svg, setSvg] = createSignal("");
   const [error, setError] = createSignal("");
+  const [chunkStatus, setChunkStatus] = createSignal<Status | null>(null);
   const [recarga, setRecarga] = createSignal(0);
   const [ampliado, setAmpliado] = createSignal(false);
   const [escala, setEscala] = createSignal(1);
@@ -55,6 +59,7 @@ export function MermaidDiagram(props: { definition: string }) {
 
   async function renderizar(actual: number) {
     setError("");
+    setChunkStatus(null);
     try {
       const mermaid: Mermaid = (await import("mermaid")).default;
       mermaid.initialize({
@@ -70,7 +75,12 @@ export function MermaidDiagram(props: { definition: string }) {
     } catch (causa) {
       if (actual === version) {
         setSvg("");
-        setError(detalleDe(causa));
+        if (isChunkLoadError(causa)) {
+          notifyChunkFailure(causa);
+          setChunkStatus(classifyLazyError(causa));
+        } else {
+          setError(detalleDe(causa));
+        }
       }
     }
   }
@@ -146,10 +156,23 @@ export function MermaidDiagram(props: { definition: string }) {
         when={svg()}
         fallback={
           <Show
-            when={error()}
-            fallback={<div class="min-h-24" aria-label={t("markdown.diagram.loading")} />}
+            when={chunkStatus()}
+            fallback={
+              <Show
+                when={error()}
+                fallback={<div class="min-h-24" aria-label={t("markdown.diagram.loading")} />}
+              >
+                {(fallo) => <pre class="m-0 text-xs text-error-strong whitespace-pre-wrap">{fallo()}</pre>}
+              </Show>
+            }
           >
-            {(fallo) => <pre class="m-0 text-xs text-error-strong whitespace-pre-wrap">{fallo()}</pre>}
+            {(st) => (
+              <StatusNote
+                variant="block"
+                status={st()}
+                actions={{ reload: reloadForNewVersion }}
+              />
+            )}
           </Show>
         }
       >
