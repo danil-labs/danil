@@ -218,11 +218,10 @@ test("cambiar Mantener despierta enciende antes la VM; leer Keep awake o archiva
   machines.close();
 });
 
-test("con sesión espejo abierta y VM apagada, send_message entra directo a la cola durable del relay sin llamar wake aparte", async () => {
+test("con sesión espejo abierta y VM apagada, send_message despierta primero por el plano de control antes de enviar", async () => {
   const woken: string[] = [];
   FakeSocket.replies.set("cmp_vm", ({ command }) => {
     if (command === "send_message") {
-      setTimeout(() => socketOf("cmp_vm").push({ type: "state", state: "online" }), 5);
       return { value: "turn_durable_1" };
     }
     return undefined;
@@ -230,13 +229,14 @@ test("con sesión espejo abierta y VM apagada, send_message entra directo a la c
   const { machines, byId } = await start([VM], {
     wake: async (id) => {
       woken.push(id);
+      setTimeout(() => socketOf(id).push({ type: "state", state: "online" }), 5);
       return true;
     },
   });
   socketOf("cmp_vm").open("stopped");
   const res = await byId("cmp_vm").call("send_message", "w1", { project: "p1", session: null, prompt: "hola" });
   assert.equal(res.value, "turn_durable_1");
-  assert.deepEqual(woken, [], "el relay encola y despierta la VM cuando el socket espejo ya está abierto");
+  assert.deepEqual(woken, ["cmp_vm"], "send_message dispara wake por el plano de control aunque el socket espejo ya esté abierto");
   machines.close();
 });
 

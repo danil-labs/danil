@@ -718,8 +718,9 @@ export class Fleet {
       await waking;
     } else if (halted || (off && kind !== "read" && !this.defers(command))) {
       if (!member.info.wakes) throw new FleetError("machine_off", machine, null, false);
-      // El relay enciende la VM solo con un intent; una hija (WSL), otra acción o el canal detenido se encienden antes aquí.
-      if (kind === "action" || halted || member.info.child) await this.wakeMember(member);
+      // Con plano de control (`config.wake`), también los intents (`send_message`, etc.) despiertan antes aquí
+      // (`POST /tickets {"wake":true}`), incluso cuando el socket espejo `allow_offline` ya está abierto.
+      if (kind === "action" || halted || member.info.child || (kind === "intent" && !!this.config.wake)) await this.wakeMember(member);
     }
     const workspace = callWorkspace(envelope.workspace, args);
     const timeout = deadlineOf(envelope.command, kind, this.deadlines);
