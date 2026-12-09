@@ -12,10 +12,6 @@ export function attachRepo<res = unknown>(args?: InvokeArgs, options?: InvokeOpt
   return callEngine<res>("attach_repo", args, options);
 }
 
-export function cancelBrowserLogin<res = unknown>(args?: InvokeArgs, options?: InvokeOptions): Promise<res> {
-  return callEngine<res>("cancel_browser_login", args, options);
-}
-
 export function checkGitHost<res = unknown>(args?: InvokeArgs, options?: InvokeOptions): Promise<res> {
   return callEngine<res>("check_git_host", args, options);
 }
@@ -26,10 +22,6 @@ export function connectGitHost<res = unknown>(args?: InvokeArgs, options?: Invok
 
 export function disconnectGitHost<res = unknown>(args?: InvokeArgs, options?: InvokeOptions): Promise<res> {
   return callEngine<res>("disconnect_git_host", args, options);
-}
-
-export function finishBrowserLogin<res = unknown>(args?: InvokeArgs, options?: InvokeOptions): Promise<res> {
-  return callEngine<res>("finish_browser_login", args, options);
 }
 
 export function gitHostAreas<res = unknown>(args?: InvokeArgs, options?: InvokeOptions): Promise<res> {
@@ -54,8 +46,4 @@ export function repoBranches<res = unknown>(args?: InvokeArgs, options?: InvokeO
 
 export function selectGitHostArea<res = unknown>(args?: InvokeArgs, options?: InvokeOptions): Promise<res> {
   return callEngine<res>("select_git_host_area", args, options);
-}
-
-export function startBrowserLogin<res = unknown>(args?: InvokeArgs, options?: InvokeOptions): Promise<res> {
-  return callEngine<res>("start_browser_login", args, options);
 }

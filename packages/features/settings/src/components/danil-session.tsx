@@ -3,12 +3,10 @@
  * el alta: leer, escuchar `danil-connect`, entrar y cerrar sesión.
  */
 import "../../../../ui/src/locales/danilPhrases";
-import { createSignal, For, onCleanup, onMount } from "solid-js";
-import { t } from "../../../../ui/src/lib/i18n";
+import { createSignal, onCleanup, onMount } from "solid-js";
 import { danilAccountRefresh } from "../queries/engine-github";
 import { openExternal } from "../queries/engine-open";
 import { listen } from "../../../../host/src/serviceEvents.ts";
-import { Button } from "../../../../ui/src/Button";
 import {
   type DanilConnectOption,
   type DanilConnectStatus,
@@ -104,34 +102,3 @@ export function createDanilSession({ oneClick = ONE_CLICK_SIGN_IN } = {}) {
 }
 
 export type DanilSession = ReturnType<typeof createDanilSession>;
-
-/** Las maneras de entrar: un botón por correo conocido (si está encendido) y el navegador. */
-/** `onStart`: justo antes de pedir la entrada, con cualquiera de las maneras. */
-export function DanilSignInChoices(props: { session: DanilSession; onStart?: () => void }) {
-  const s = props.session;
-  return (
-    <div class="flex flex-wrap items-center gap-2">
-      <For each={s.options()}>
-        {(o) => (
-          <Button size="sm" disabled={s.busy()} onClick={() => {
-            props.onStart?.();
-            void s.withWorkspace(o);
-          }}>
-            {t("danil.account.continue_as", { email: o.email })}
-          </Button>
-        )}
-      </For>
-      <Button
-        size="sm"
-        variant={s.options().length ? "secondary" : "primary"}
-        disabled={s.busy()}
-        onClick={() => {
-          props.onStart?.();
-          void s.withBrowser();
-        }}
-      >
-        {s.options().length ? t("danil.account.sign_in_other") : t("danil.account.sign_in")}
-      </Button>
-    </div>
-  );
-}

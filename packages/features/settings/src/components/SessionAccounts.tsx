@@ -1,4 +1,5 @@
-import { createMemo, createResource, createSignal, Show } from "solid-js";
+import "../../../../ui/src/locales/settingsPhrases";
+import { createMemo, createSignal, Show } from "solid-js";
 import { capabilities } from "../../../../host/src/platform";
 import { Button } from "../../../../ui/src/Button";
 import { t } from "../../../../ui/src/lib/i18n";
@@ -19,18 +20,7 @@ export default function SessionAccounts(props: {
   context?: string | null;
   sesiones: SesionesDeAjustes;
 }) {
-  const { noteWebAccountMode, sessionRailState } = props.sesiones;
-  const rail = sessionRailState;
-
-  createResource(
-    () => (!capabilities().nativeWindow ? capabilities().groupAccount : undefined),
-    async (source) => {
-      if (!source) return null;
-      const group = await source.current().catch(() => null);
-      noteWebAccountMode();
-      return group;
-    },
-  );
+  const rail = props.sesiones.sessionRailState;
 
   const groups = () => rail()?.groups() ?? [];
   const activeGroup = createMemo(

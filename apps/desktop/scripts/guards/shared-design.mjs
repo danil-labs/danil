@@ -131,6 +131,7 @@ for (const lang of Object.keys(STATUS_LABELS)) {
 
 // Estas frases solo las consume el teléfono.
 const PHONE_ONLY_WORDS = new Set([
+  "danil.account.title",
   "shell.machines.waking",
   "web.computers.state.starting",
   "web.computers.state.outdated",
