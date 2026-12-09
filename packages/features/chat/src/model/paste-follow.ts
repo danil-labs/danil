@@ -60,6 +60,8 @@ export function seguirElFondo(_enTurno: () => boolean = () => true): Pegado {
   let escritoPorNosotros: number | undefined;
   let ultimoScrollTop: number | undefined;
   let ultimaRuedaArriba = 0;
+  let computedBehaviorChecked = false;
+  let scrollBehaviorSuave = false;
 
   const scrollTop = () => caja?.scrollTop ?? 0;
 
@@ -71,15 +73,17 @@ export function seguirElFondo(_enTurno: () => boolean = () => true): Pegado {
    */
   const ponScrollTop = (valor: number) => {
     if (!caja) return;
-    // Sin insertar todavía no hay estilo que leer: en el DOM del `<template>`
-    // del que Solid clona no existe `documentElement`, y `getComputedStyle`
-    // lanza ahí en vez de contestar vacío como en el navegador.
-    const previo = caja.isConnected ? getComputedStyle(caja).scrollBehavior : "auto";
-    if (previo !== "auto") caja.style.scrollBehavior = "auto";
+    if (!computedBehaviorChecked && caja.isConnected) {
+      computedBehaviorChecked = true;
+      scrollBehaviorSuave = getComputedStyle(caja).scrollBehavior !== "auto";
+    }
+    const inline = caja.style.scrollBehavior ?? "";
+    const necesitaCambio = (scrollBehaviorSuave && inline !== "auto") || (inline !== "" && inline !== "auto");
+    if (necesitaCambio) caja.style.scrollBehavior = "auto";
     const antes = caja.scrollTop;
     caja.scrollTop = valor;
     if (caja.scrollTop !== antes) escritoPorNosotros = caja.scrollTop;
-    if (previo !== "auto") caja.style.scrollBehavior = previo;
+    if (necesitaCambio) caja.style.scrollBehavior = inline;
   };
 
   /**
@@ -256,6 +260,8 @@ export function seguirElFondo(_enTurno: () => boolean = () => true): Pegado {
     caja?.removeEventListener("scroll", alScrollear);
     caja?.removeEventListener("wheel", alRodar);
     caja = el;
+    computedBehaviorChecked = Boolean(el.isConnected);
+    scrollBehaviorSuave = computedBehaviorChecked ? getComputedStyle(el).scrollBehavior !== "auto" : false;
     ultimoScrollTop = undefined;
     escritoPorNosotros = undefined;
     el.addEventListener("scroll", alScrollear, { passive: true });
