@@ -8,7 +8,8 @@ import Plus from "lucide-solid/icons/plus";
 import Trash2 from "lucide-solid/icons/trash-2";
 import { Badge } from "../../../../ui/src/Badge";
 import { Button } from "../../../../ui/src/Button";
-import { asFailure, FailureNote, type Failure } from "../../../../ui/src/Failure";
+import { asFailure, statusFromFailure, type Failure } from "../../../../ui/src/Failure";
+import { StatusNote } from "../../../../ui/src/StatusNote";
 import { manifiesto, t } from "../../../../ui/src/lib/i18n";
 import type { Agent, MemoriaEntrada, MemoriaIndice, MemoriaScope } from "../../../../ui/src/lib/model";
 import { EmptyState } from "../../../../ui/src/EmptyState";
@@ -190,7 +191,7 @@ export default function Memoria(props: { project: string; workspace?: string | n
         </Show>
       </div>
 
-      <Show when={fallo()}>{(f) => <FailureNote f={f()} />}</Show>
+      <Show when={fallo()}>{(f) => <StatusNote status={statusFromFailure(f())} />}</Show>
       <Show when={aviso()}>
         {(texto) => (
           <p class="m-0 text-ui text-neutral-700" role="status" data-memory-notice="">

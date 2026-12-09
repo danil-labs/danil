@@ -5,7 +5,8 @@ import { cn } from "../../../../ui/src/lib/utils";
 import { HEADER_HEIGHT } from "../../../../host/src/window";
 import type { SenderTask } from "../../../../ui/src/lib/recipients";
 import { Button } from "../../../../ui/src/Button";
-import { asFailure, FailureNote } from "../../../../ui/src/Failure";
+import { asFailure, statusFromFailure } from "../../../../ui/src/Failure";
+import { StatusNote } from "../../../../ui/src/StatusNote";
 import Sessions, { readableSessionTitle, type SessionRow } from "./Sessions";
 import { DelegatedSkeleton } from "../components/DelegatedSkeleton";
 import { DelegatedReference } from "../components/DelegatedReference";
@@ -88,7 +89,7 @@ export function DelegatedPanel(props: {
       </div>
     </div>
     <div data-delegated-list class="min-h-0 flex-1 overflow-y-auto overscroll-contain p-2 pb-3">
-      <Show when={data()?.error}>{error => <><FailureNote f={asFailure(error())} /><Button variant="ghost" size="sm" onClick={() => data()?.onRetry()}>{t("chat.delegation.retry")}</Button></>}</Show>
+      <Show when={data()?.error}>{error => <><StatusNote status={statusFromFailure(asFailure(error()))} /><Button variant="ghost" size="sm" onClick={() => data()?.onRetry()}>{t("chat.delegation.retry")}</Button></>}</Show>
       <Show when={shown().length} fallback={data()?.loading ? <DelegatedSkeleton /> : <p class="m-0 px-2 py-3 text-xs text-neutral-500">{t("chat.delegation.idle")}</p>}>
         <DelegatedTaskList rows={shown()} hoverCardPlacement="left-start" list={folder => {
           const model = data();

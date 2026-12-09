@@ -1,4 +1,4 @@
-import { TEXT, type MachineFailureTone, machineFailureView } from "@danil/design";
+import { TEXT, type Status } from "@danil/design";
 import * as Crypto from "expo-crypto";
 import { router, useLocalSearchParams } from "expo-router";
 import { useEffect, useState } from "react";
@@ -15,7 +15,8 @@ import {
   type BranchList,
   type Folder,
 } from "../../lib/engine";
-import { failureKey } from "../../lib/failureNotice";
+import { mobileErrorStatus } from "../../lib/failureNotice";
+import { StatusNote } from "../../ui/StatusNote";
 import { HostError } from "../../lib/hosts";
 import { hasKey, lang, t, w } from "../../lib/i18n";
 import { storageNote } from "../../lib/storage";
@@ -66,7 +67,7 @@ export default function Home() {
   const [branch, setBranch] = useState<string | null>(null);
   const [branches, setBranches] = useState<BranchList | null>(null);
   const [picker, setPicker] = useState<"machine" | "folder" | "branch" | AddFolderMode | null>(null);
-  const [note, setNote] = useState<{ text: string; tone: MachineFailureTone } | null>(null);
+  const [note, setNote] = useState<Status | null>(null);
   const [waking, setWaking] = useState(false);
   const [pending, setPending] = useState<string | null>(null);
 
@@ -126,7 +127,7 @@ export default function Home() {
       const from = target && target.host !== host.id ? hostsOfCurrent.find((h) => h.id === target.host) : undefined;
       const fromWorkspace = from ? (current?.members.get(from.id) ?? null) : null;
       if (target && from && fromWorkspace && from.power() === "on" && !s.shell) {
-        setNote({ text: t("new.carrying", { from: from.label, to: host.label }), tone: "neutral" });
+        setNote({ code: "carrying", clase: "transient", what: t("new.carrying", { from: from.label, to: host.label }), detail: "", reportable: false });
         const carried = await carryForNewTask({
           source: { host: from, workspace: fromWorkspace },
           target: { host, workspace },
@@ -173,16 +174,15 @@ export default function Home() {
       return true;
     } catch (error) {
       if (error instanceof HostError && error.code === "key_changed") {
-        setNote({ text: t("new.carry_key_changed", { name: host.label }), tone: "error" });
+        setNote({ code: "key_changed", clase: "action_required", what: t("new.carry_key_changed", { name: host.label }), detail: "", reportable: false });
       } else {
-        const machineView = machineFailureView(error, lang, { machineName: host.label, wakes: host.canAct() === "wakes", power: host.power() });
-        if (machineView) {
-          setNote({ text: machineView.message, tone: machineView.tone });
-        } else {
-          const clave = failureKey(error);
-          if (clave && hasKey(clave)) setNote({ text: t(clave), tone: "error" });
-          else setNote({ text: t("task.error", { detail: error instanceof Error ? error.message : String(error) }), tone: "error" });
-        }
+        setNote(
+          mobileErrorStatus(
+            error,
+            { lang: lang === "en" ? "en" : "es", machineName: host.label, wakes: host.canAct() === "wakes", power: host.power() },
+            { hasKey, translate: (k, vars) => t(k as Parameters<typeof t>[0], vars) },
+          ),
+        );
       }
       return false;
     } finally {
@@ -319,7 +319,7 @@ export default function Home() {
         <View style={styles.notes}>
           {notice ? <Text style={{ color: theme.textMuted, fontSize: TEXT.ui }}>{notice}</Text> : null}
           {storageLine ? <Text testID={`storage-note-${storageLine.level}`} style={{ color: storageLine.level === "full" ? theme.error : theme.textMuted, fontSize: TEXT.ui }}>{storageLine.text}</Text> : null}
-          {note ? <Text style={{ color: note.tone === "error" ? theme.error : theme.textMuted, fontSize: TEXT.ui }}>{note.text}</Text> : null}
+          {note ? <StatusNote status={note} /> : null}
         </View>
       ) : null}
 

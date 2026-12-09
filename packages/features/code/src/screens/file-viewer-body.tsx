@@ -1,6 +1,7 @@
 import { Show, Suspense, createResource, createSignal } from "solid-js";
 import { Button } from "../../../../ui/src/Button";
-import { FailureNote, type Failure } from "../../../../ui/src/Failure";
+import { statusFromFailure, type Failure } from "../../../../ui/src/Failure";
+import { StatusNote } from "../../../../ui/src/StatusNote";
 import { t } from "../../../../ui/src/lib/i18n";
 import { peso } from "../../../../ui/src/lib/format";
 import type { FilePreview as Preview } from "../../../../engine-client/src/index.ts";
@@ -128,7 +129,7 @@ function Cuerpo(props: {
             <Button variant="primary" size="compact" disabled={bajando()} onClick={() => void bajar()}>
               {bajando() ? etiquetaDeDescarga(avance()) : t("code.file.download")}
             </Button>
-            <Show when={falloDescarga()}>{(f) => <FailureNote f={f()} />}</Show>
+            <Show when={falloDescarga()}>{(f) => <StatusNote status={statusFromFailure(f())} />}</Show>
           </Show>
         </div>
       </Show>

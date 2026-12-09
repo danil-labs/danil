@@ -1,6 +1,7 @@
 import { For, Match, Show, Switch, createSignal, onMount } from "solid-js";
 import { addSkillSource, listSkillSources, removeSkillSource, setSkillSourceEnabled, skillSourceFreshness, updateSkillSource } from "../queries/engine-skills";
-import { FailureNote, asFailure, type Failure } from "../../../../ui/src/Failure";
+import { statusFromFailure, asFailure, type Failure } from "../../../../ui/src/Failure";
+import { StatusNote } from "../../../../ui/src/StatusNote";
 import { t } from "../../../../ui/src/lib/i18n";
 import { Button } from "../../../../ui/src/Button";
 import RefreshCw from "lucide-solid/icons/refresh-cw";
@@ -197,7 +198,7 @@ export function FuentesDeSkills(props: { maquinas?: MaquinasDeAjustes } = {}) {
 
   return (
     <SettingsSection title={t("settings.skills.title")}>
-      <Show when={fallo()}>{(f) => <FailureNote f={f()} />}</Show>
+      <Show when={fallo()}>{(f) => <StatusNote status={statusFromFailure(f())} />}</Show>
       <Show when={aviso()}>
         {(a) => (
           <p role="status" class="m-0 mb-1.5 text-xs text-neutral-500">

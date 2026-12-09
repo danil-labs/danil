@@ -2,7 +2,8 @@ import { createProject } from "../queries";
 import { Show } from "solid-js";
 import { Button } from "../../../../ui/src/Button";
 import { Dialog, DialogContent, DialogTitle } from "../../../../ui/src/Dialog";
-import { FailureNote } from "../../../../ui/src/Failure";
+import { statusFromFailure } from "../../../../ui/src/Failure";
+import { StatusNote } from "../../../../ui/src/StatusNote";
 import { Input } from "../../../../ui/src/Input";
 import { ProgressBar } from "../../../../ui/src/ProgressBar";
 import { enfocar } from "../../../../ui/src/lib/focus";
@@ -82,7 +83,7 @@ export default function AnadirCarpeta(props: AnadirCarpetaProps) {
                   {t("projects.add.change_directory")}
                 </Button></Show>
               </div>
-              <Show when={fallo()}>{(f) => <FailureNote f={f()} />}</Show>
+              <Show when={fallo()}>{(f) => <StatusNote status={statusFromFailure(f())} />}</Show>
               <Show when={fallo() && remota() && provider()}>
                 <p class="m-0 text-xs text-neutral-500" data-git-host-hint="">{t("projects.add.remote_git_host", { name: props.machineName(remota()?.machine as string) })}</p>
               </Show>
@@ -163,7 +164,7 @@ export default function AnadirCarpeta(props: AnadirCarpetaProps) {
                   {t("projects.add.change_directory")}
                 </Button></Show>
               </div>
-              <Show when={fallo()}>{(f) => <FailureNote f={f()} />}</Show>
+              <Show when={fallo()}>{(f) => <StatusNote status={statusFromFailure(f())} />}</Show>
               <div class="flex items-center justify-end gap-2">
                 <Button
                   type="button"
@@ -186,7 +187,7 @@ export default function AnadirCarpeta(props: AnadirCarpetaProps) {
           </Show>
 
           <Show when={camino() === null && fallo()}>
-            {(f) => <FailureNote f={f()} />}
+            {(f) => <StatusNote status={statusFromFailure(f())} />}
           </Show>
         </div>
       </DialogContent>

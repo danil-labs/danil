@@ -5,7 +5,8 @@
 import { createEffect, createSignal, For, on, Show } from "solid-js";
 import { Badge } from "../../../../ui/src/Badge";
 import { Button } from "../../../../ui/src/Button";
-import { detalleDe, type Failure, FailureNote } from "../../../../ui/src/Failure";
+import { detalleDe, type Failure, statusFromFailure } from "../../../../ui/src/Failure";
+import { StatusNote } from "../../../../ui/src/StatusNote";
 import { Input } from "../../../../ui/src/Input";
 import { Select } from "../../../../ui/src/Select";
 import { t } from "../../../../ui/src/lib/i18n";
@@ -189,7 +190,7 @@ export function CloudflareWorkspaceAccount(props: { connectedSince?: string | nu
                 </p>
               )}
             </Show>
-            <Show when={failure()}>{(f) => <FailureNote f={f()} />}</Show>
+            <Show when={failure()}>{(f) => <StatusNote status={statusFromFailure(f())} />}</Show>
           </div>
         );
       }}

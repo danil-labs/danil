@@ -3,7 +3,8 @@ import ChevronDown from "lucide-solid/icons/chevron-down";
 import { Show } from "solid-js";
 import { t } from "../../../../ui/src/lib/i18n";
 import { cn } from "../../../../ui/src/lib/utils";
-import { FailureNote, type Failure } from "../../../../ui/src/Failure";
+import { statusFromFailure, type Failure } from "../../../../ui/src/Failure";
+import { StatusNote } from "../../../../ui/src/StatusNote";
 import { KeyedList } from "../../../../ui/src/KeyedList";
 import { Popover, PopoverContent, PopoverTrigger } from "../../../../ui/src/Popover";
 import { Pressable } from "../../../../ui/src/Pressable";
@@ -213,7 +214,7 @@ export function SettingsWorkspaceSelector(props: {
           <Show when={props.failure}>
             {(f) => (
               <div class="mt-2">
-                <FailureNote f={f()} />
+                <StatusNote status={statusFromFailure(f())} />
               </div>
             )}
           </Show>

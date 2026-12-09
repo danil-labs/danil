@@ -10,7 +10,8 @@ import {
   readMcpAppResource,
   type AppView,
 } from "../queries";
-import { asFailure, type Failure, FailureNote } from "../../../../ui/src/Failure";
+import { asFailure, type Failure, statusFromFailure } from "../../../../ui/src/Failure";
+import { StatusNote } from "../../../../ui/src/StatusNote";
 import MessagingConnectCard from "./MessagingConnectCard";
 import MessagingMcpCard from "./MessagingMcpCard";
 import { isMessagingConnectCall, parseMessagingCardTarget } from "../model/messagingMcpApp";
@@ -150,7 +151,7 @@ export default function McpAppView(props: {
             </Pressable>
           </Show>
         </Show>
-        <Show when={failure()}>{(f) => <FailureNote f={f()} />}</Show>
+        <Show when={failure()}>{(f) => <StatusNote status={statusFromFailure(f())} />}</Show>
         <Show when={view()}>
           <iframe
             ref={frame}

@@ -10,7 +10,8 @@ import { t } from "../../../../ui/src/lib/i18n";
 import { suspendSiteLayers } from "../../../../ui/src/lib/sites";
 import { Button } from "../../../../ui/src/Button";
 import { Spinner } from "../../../../ui/src/Spinner";
-import { asFailure, FailureNote } from "../../../../ui/src/Failure";
+import { asFailure, statusFromFailure } from "../../../../ui/src/Failure";
+import { StatusNote } from "../../../../ui/src/StatusNote";
 import type { VisualBudget } from "../model/visualBudget";
 import type { ChatVisual as Visual } from "../model/visualDirective";
 import { Pressable } from "../../../../ui/src/Pressable";
@@ -203,7 +204,7 @@ export default function ChatVisual(props: {
           <div data-chat-visual-failed="">
             <p class="text-sm font-semibold text-neutral-900">{title()}</p>
             <p class="text-xs text-neutral-500"><code>{props.visual.file}</code></p>
-            <FailureNote f={failure()} />
+            <StatusNote status={statusFromFailure(failure())} />
             <Show when={openFailed()}>
               <p class="text-xs text-neutral-500">{t("chat.visual.open_failed")}</p>
             </Show>

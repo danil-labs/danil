@@ -12,7 +12,8 @@ import { capabilities } from "../../../host/src/platform";
 import { t } from "../../../ui/src/lib/i18n";
 import { Button } from "../../../ui/src/Button";
 import { Dialog, DialogContent, DialogTitle } from "../../../ui/src/Dialog";
-import { FailureNote, asFailure, type Failure } from "../../../ui/src/Failure";
+import { statusFromFailure, asFailure, type Failure } from "../../../ui/src/Failure";
+import { StatusNote } from "../../../ui/src/StatusNote";
 import { quietFinished } from "./TaskNotifier";
 import { setTurnTitles, stopTurns, titled, type LiveTurn, type ShownTurn } from "./liveTurns";
 
@@ -159,7 +160,7 @@ export default function CloseGuard(props: { title: (session: string) => string |
         <DialogContent class="flex flex-col gap-3" data-close-guard>
           <DialogTitle class="text-sm font-semibold">{t("shell.close.title", { count: rows().length })}</DialogTitle>
           <p class="m-0 text-ui text-neutral-700">{t("shell.close.body")}</p>
-          <Show when={failure()}>{(f) => <FailureNote f={f()} />}</Show>
+          <Show when={failure()}>{(f) => <StatusNote status={statusFromFailure(f())} />}</Show>
           <Show when={rows().length > 0}>
             <ul class="m-0 grid list-none gap-0 rounded-md border border-neutral-200 p-0">
               <For each={rows()}>{(row) => (

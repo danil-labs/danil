@@ -5,7 +5,8 @@ import { createStore, reconcile } from "solid-js/store";
 import { FREE_ROUTER_OPENCODE } from "../../../../ui/src/lib/tasks/index.ts";
 import { t } from "../../../../ui/src/lib/i18n";
 import { Button } from "../../../../ui/src/Button";
-import { FailureNote } from "../../../../ui/src/Failure";
+import { statusFromFailure } from "../../../../ui/src/Failure";
+import { StatusNote } from "../../../../ui/src/StatusNote";
 import { Skeleton } from "../../../../ui/src/Skeleton";
 import { aiProvidersView, type SurfacesState } from "../model/ai-providers-view";
 import { grupos, idsDeProveedor, opcionesDeAlta, routers, visible, visibles, type EstadoDeProveedor } from "../model/ai-providers-groups";
@@ -97,7 +98,7 @@ export default function AIProviders(props: { superficies: Superficie[]; estado?:
             <Match when={vista() === "failed" && props.estado?.k === "failed" && !calmFailed() ? props.estado.f : null}>
               {(f) => (
                 <div class="grid gap-2" data-ai-providers="failed">
-                  <FailureNote f={f()} />
+                  <StatusNote status={statusFromFailure(f())} />
                   <Show when={props.onRetry}>
                     {(retry) => <Button size="sm" variant="secondary" class="justify-self-start" onClick={() => retry()()}>{t("settings.ai_providers.retry")}</Button>}
                   </Show>

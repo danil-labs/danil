@@ -13,7 +13,8 @@ import { capabilities } from "../../../../host/src/platform";
 import { prosa } from "../../../../ui/src/lib/prose";
 import { Badge } from "../../../../ui/src/Badge";
 import { Button } from "../../../../ui/src/Button";
-import { type Failure, FailureNote } from "../../../../ui/src/Failure";
+import { type Failure, statusFromFailure } from "../../../../ui/src/Failure";
+import { StatusNote } from "../../../../ui/src/StatusNote";
 import { Input } from "../../../../ui/src/Input";
 import type { MaquinasDeAjustes } from "../model/machines-port";
 import { SettingsBlock } from "../../../../ui/src/SettingsLayout";
@@ -121,7 +122,7 @@ export function CredentialMachines(props: { credential: Credential; onChanged?: 
           )}
         </For>
       </ul>
-      <Show when={failure()}>{(f) => <FailureNote f={f()} />}</Show>
+      <Show when={failure()}>{(f) => <StatusNote status={statusFromFailure(f())} />}</Show>
     </div>
   );
 }
@@ -173,7 +174,7 @@ function Rotate(props: { credential: Credential; onDone: () => void }) {
         </Button>
       </div>
       <p class="m-0 text-caption text-neutral-500">{t("danil.credentials.rotate.help")}</p>
-      <Show when={failure()}>{(f) => <FailureNote f={f()} />}</Show>
+      <Show when={failure()}>{(f) => <StatusNote status={statusFromFailure(f())} />}</Show>
     </form>
   );
 }
@@ -222,7 +223,7 @@ function CredentialItem(props: { credential: Credential; showLabel: boolean }) {
           </div>
         </div>
       </Show>
-      <Show when={failure()}>{(f) => <FailureNote f={f()} />}</Show>
+      <Show when={failure()}>{(f) => <StatusNote status={statusFromFailure(f())} />}</Show>
       <Show when={rotating()}>
         <Rotate credential={props.credential} onDone={() => setRotating(false)} />
       </Show>
@@ -253,7 +254,7 @@ export function CredentialsInUse(props: { kinds?: CredentialKind[]; match?: (c: 
         </div>
       </Show>
       <Show when={(() => { const v = credentialsView(); return v.kind === "failed" && props.title ? v.failure : null; })()}>
-        {(f) => <FailureNote f={f()} />}
+        {(f) => <StatusNote status={statusFromFailure(f())} />}
       </Show>
     </>
   );
@@ -327,7 +328,7 @@ export function LocalKeysBanner(props: { kinds: CredentialKind[]; maquinas: Maqu
             {t("danil.credentials.local.upload", { count: local().filter((l) => picked().has(l.slot)).length })}
           </Button>
         </div>
-        <Show when={failure()}>{(f) => <FailureNote f={f()} />}</Show>
+        <Show when={failure()}>{(f) => <StatusNote status={statusFromFailure(f())} />}</Show>
       </div>
     </Show>
   );

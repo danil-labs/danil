@@ -7,7 +7,8 @@ import { cn } from "../../../../ui/src/lib/utils";
 import { HEADER_HEIGHT } from "../../../../host/src/window";
 import { Button } from "../../../../ui/src/Button";
 import { Input } from "../../../../ui/src/Input";
-import { FailureNote } from "../../../../ui/src/Failure";
+import { statusFromFailure } from "../../../../ui/src/Failure";
+import { StatusNote } from "../../../../ui/src/StatusNote";
 import { ITEM_DE_MENU, Popover, PopoverContent } from "../../../../ui/src/Popover";
 import { Pressable } from "../../../../ui/src/Pressable";
 import type { Nodo } from "../model/tree";
@@ -124,7 +125,7 @@ export default function ArbolDeArchivos(props: ArbolProps) {
         <Show when={falloOp()}>
           {(f) => (
             <div class="px-3 pt-2" role="alert">
-              <FailureNote f={f()} />
+              <StatusNote status={statusFromFailure(f())} />
             </div>
           )}
         </Show>
@@ -134,7 +135,7 @@ export default function ArbolDeArchivos(props: ArbolProps) {
               <p class="m-0 text-xs text-error-strong">
                 {t("code.tree.local.failed")}
               </p>
-              <FailureNote f={f()} />
+              <StatusNote status={statusFromFailure(f())} />
               <Button
                 variant="ghost"
                 size="compact"
@@ -177,7 +178,7 @@ export default function ArbolDeArchivos(props: ArbolProps) {
         {(f) => (
           <div class="px-3 pb-3">
             {/* Un plazo vencido no es «reinicia la app»: se dice qué pasó y se ofrece otra vez. */}
-            <Show when={falloTransitorio()} fallback={<FailureNote f={f()} />}>
+            <Show when={falloTransitorio()} fallback={<StatusNote status={statusFromFailure(f())} />}>
               <p class="m-0 py-3 text-ui text-error-strong">{t("code.tree.failed.slow")}</p>
             </Show>
             <Button variant="ghost" size="compact" onClick={() => lector.reintentar()}>

@@ -9,7 +9,8 @@ import { Badge } from "../../../../ui/src/Badge";
 import { Button } from "../../../../ui/src/Button";
 import { Dialog, DialogContent, DialogTitle } from "../../../../ui/src/Dialog";
 import { ENLACE } from "../../../../ui/src/ExternalLink";
-import { type Failure, FailureNote } from "../../../../ui/src/Failure";
+import { type Failure, statusFromFailure } from "../../../../ui/src/Failure";
+import { StatusNote } from "../../../../ui/src/StatusNote";
 import { t } from "../../../../ui/src/lib/i18n";
 import { MarcaConector } from "../../../../ui/src/toolMarks";
 import { OAUTH_POLL_MS, OAUTH_WAIT_MS, type OAuthConnectorId, type OAuthProviderStatus } from "../model/connectors";
@@ -219,7 +220,7 @@ export function ProviderConnectorDialog(props: {
               </Show>
             </div>
           </Show>
-          <Show when={failure()}>{(f) => <div class="pt-3"><FailureNote f={f()} /></div>}</Show>
+          <Show when={failure()}>{(f) => <div class="pt-3"><StatusNote status={statusFromFailure(f())} /></div>}</Show>
         </div>
         <div class="flex items-center gap-2 border-t border-border pt-3">
           <Show when={isConnected()}>

@@ -16,7 +16,8 @@ import { capabilities } from "../../../../host/src/platform";
 import { cn } from "../../../../ui/src/lib/utils";
 import { Button } from "../../../../ui/src/Button";
 import { Pressable } from "../../../../ui/src/Pressable";
-import { asFailure, FailureNote, prosaDe } from "../../../../ui/src/Failure";
+import { asFailure, statusFromFailure, prosaDe } from "../../../../ui/src/Failure";
+import { StatusNote } from "../../../../ui/src/StatusNote";
 import { Toast, ToastPortal } from "../../../../ui/src/Toast";
 import type { Conexiones } from "../queries/connect-store";
 import { offerAccountWelcome } from "../model/account-welcome";
@@ -138,7 +139,7 @@ export default function Setup(props: SetupProps) {
       <Show when={fallo() ?? falloDelServicio()}>
         {(f) => (
           <div class="mt-6 w-full">
-            <FailureNote f={asFailure(f())} />
+            <StatusNote status={statusFromFailure(asFailure(f()))} />
           </div>
         )}
       </Show>
@@ -158,7 +159,7 @@ export default function Setup(props: SetupProps) {
       <Show when={!ia() && !corriendo() && sinEspacio()}>
         {(texto) => (
           <div class="mt-6 w-full">
-            <FailureNote f={{ what: texto(), detail: "" }} />
+            <StatusNote status={statusFromFailure({ what: texto(), detail: "" })} />
           </div>
         )}
       </Show>

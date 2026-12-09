@@ -7,7 +7,8 @@ import { For, Show } from "solid-js";
 import { t } from "../../../../ui/src/lib/i18n";
 import { cn } from "../../../../ui/src/lib/utils";
 import { Button } from "../../../../ui/src/Button";
-import { FailureNote } from "../../../../ui/src/Failure";
+import { statusFromFailure } from "../../../../ui/src/Failure";
+import { StatusNote } from "../../../../ui/src/StatusNote";
 import { MarcaGitHost } from "../../../../ui/src/icons";
 import { Skeleton } from "../../../../ui/src/Skeleton";
 import { SettingsBlock, SettingsRow } from "../../../../ui/src/SettingsLayout";
@@ -206,7 +207,7 @@ export default function GithubAccount(props: {
       <Show when={failure()}>
         {(f) => (
           <SettingsBlock>
-            <FailureNote f={f()} />
+            <StatusNote status={statusFromFailure(f())} />
           </SettingsBlock>
         )}
       </Show>

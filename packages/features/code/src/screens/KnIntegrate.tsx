@@ -3,7 +3,8 @@ import { knPending, knFinish, knUpdate } from "../queries";
 import { machineOf } from "../../../../host/src/machine";
 import { Button } from "../../../../ui/src/Button";
 import { Dialog, DialogContent, DialogTitle } from "../../../../ui/src/Dialog";
-import { FailureNote, asFailure, type Failure } from "../../../../ui/src/Failure";
+import { statusFromFailure, asFailure, type Failure } from "../../../../ui/src/Failure";
+import { StatusNote } from "../../../../ui/src/StatusNote";
 import { t } from "../../../../ui/src/lib/i18n";
 import { df } from "../../../../ui/src/lib/format";
 import { avisarDeLosArboles } from "../queries/refresh";
@@ -137,7 +138,7 @@ export default function KnIntegrate(props: {
               </Show>
             )}
           </Show>
-          <Show when={fallo()}>{(f) => <div class="mt-3"><FailureNote f={f()} /></div>}</Show>
+          <Show when={fallo()}>{(f) => <div class="mt-3"><StatusNote status={statusFromFailure(f())} /></div>}</Show>
           <div class="mt-4 flex flex-wrap justify-end gap-2">
             <Button variant="outline" size="sm" onClick={() => setAbierto(false)}>
               {t("kn.integrate.cancel")}

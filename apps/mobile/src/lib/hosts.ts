@@ -19,6 +19,7 @@ import {
 import {
   type Admission,
 } from "../../../../packages/platform-client/src/machines-config.ts";
+import { codeOf } from "@danil/design";
 import { Fleet, memberKey, relayLink, type FleetEvent, type Slice, type StorageLike, type WakeResult, classOf, isFleetError, isRead } from "@danil/fleet";
 import { type AppCommand, type AppFeature, COMMAND_NOT_HERE, COMMAND_UNSUPPORTED, CommandSupport, type EngineError, type EngineEvent, type Support, isAppCommand, isScopeRefusal } from "@danil/protocol";
 
@@ -184,24 +185,24 @@ export type AccountFleet = {
   close(): void;
 };
 
-/** El nombre que dan las pantallas a cada fallo de la flota (`HostError.code`). */
+/** Normaliza cualquier fallo de la flota en `HostError` delegando el código en el catálogo único. */
 function hostError(error: unknown, label: string): HostError {
   if (error instanceof HostError) return error;
+  const code = codeOf(error);
   if (!isFleetError(error)) {
     const failure = (error ?? {}) as { code?: string; detail?: unknown; what?: unknown };
-    return new HostError(failure.code ?? "io", failure.detail ?? failure.what);
+    return new HostError(code ?? failure.code ?? "io", failure.detail ?? failure.what);
   }
   if (error.code === "machine_off") {
-    if (error.detail === "machine_starting") return new HostError("machine_starting", label);
-    if (error.detail === "start_failed") return new HostError("start_failed", label);
+    if (code === "machine_starting" || code === "start_failed") return new HostError(code, label);
     return new HostError(error.canWake ? "machine_off" : "machine_asleep", label);
   }
-  if (error.code === "version_mismatch") return new HostError("machine_outdated", label);
-  if (error.code === "start_timeout" || (error.code === "machine_timeout" && error.detail === "start")) return new HostError("start_timeout", label);
-  if (error.code === "no_capacity" || error.code === "plan_blocked" || error.code === "storage_busy" || error.code === "queue_full") {
-    return new HostError(error.code, label);
+  if (code === "version_mismatch") return new HostError("machine_outdated", label);
+  if (code === "machine_starting" || code === "start_failed" || code === "start_timeout") return new HostError(code, label);
+  if (code === "no_capacity" || code === "plan_blocked" || code === "storage_busy" || code === "queue_full") {
+    return new HostError(code, label);
   }
-  return new HostError(error.code, error.detail ?? label);
+  return new HostError(code ?? error.code, error.detail ?? label);
 }
 
 /** Una lectura sin nada guardado: por qué no hay respuesta. */

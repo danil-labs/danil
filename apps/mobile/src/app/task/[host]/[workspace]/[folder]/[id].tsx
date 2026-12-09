@@ -1,4 +1,4 @@
-import { RADIUS, TEXT, type MachineFailureTone, machineFailureView, storageNotice } from "@danil/design";
+import { RADIUS, TEXT, formatStatusPhrase, storageNotice, type Status } from "@danil/design";
 import * as Crypto from "expo-crypto";
 import { AgentAvatar } from "../../../../../ui/AgentAvatar";
 import { SendButton } from "../../../../../ui/SendButton";
@@ -35,7 +35,8 @@ import {
 import { HostError } from "../../../../../lib/hosts";
 import { type ChatLine, type Line, type LivePiece, type WorkLine, applyLive, lineMatches, liveAfterRead, runClock, savesLive, workRuns } from "../../../../../lib/steps";
 import { nextConcreteCaption, presentMobileActivity } from "../../../../../lib/activityLabels";
-import { failureGesture, failureKey, failureSentence, isInterruption, retryTarget } from "../../../../../lib/failureNotice";
+import { failureSentence, failureStatus, mobileErrorStatus, retryTarget } from "../../../../../lib/failureNotice";
+import { StatusNote } from "../../../../../ui/StatusNote";
 import { QueueMemory, steerMemory, steerNotice, steerRefusal } from "../../../../../lib/steer";
 import { handoverGate, livePending, sendWithHandover, type PendingHandover } from "../../../../../lib/handover";
 import { publishWork, releaseWork } from "../../../../../lib/workSheet";
@@ -126,7 +127,7 @@ export default function TaskScreen() {
   const [view, setView] = useState<TaskView | null>(null);
   const [questionsCollapsed, setQuestionsCollapsed] = useState(false);
   const [live, setLive] = useState<readonly LivePiece[]>([]);
-  const [note, setNote] = useState<{ text: string; tone: MachineFailureTone; action?: "retry" } | null>(null);
+  const [note, setNote] = useState<Status | null>(null);
   const [waking, setWaking] = useState(false);
   // Lo que se acaba de enviar: se pinta al instante (0ms) en línea o mientras la VM enciende,
   // y desaparece en cuanto el historial real trae el turno o si el envío falla.
@@ -244,24 +245,20 @@ export default function TaskScreen() {
 
   const fail = useCallback(
     (error: unknown) => {
-      const machineView = machineFailureView(error, lang, {
-        machineName: host?.label,
-        wakes: host?.canAct() === "wakes",
-        power: host?.power(),
-        // `otherOrg`: el workspace de la tarea no está en el directorio de la organización activa.
-        ...(registry ? { otherOrg: !registry.some((row) => row.id === workspace) } : {}),
-      });
-      if (machineView) {
-        return setNote({
-          text: machineView.message,
-          tone: machineView.tone,
-          ...(machineView.action === "retry" ? { action: machineView.action } : {}),
-        });
-      }
-      // Un fallo con frase del catálogo (el traspaso sin ventana) se dice igual que cualquier otro.
-      const clave = failureKey(error);
-      if (clave && hasKey(clave)) return setNote({ text: t(clave), tone: "error" });
-      setNote({ text: t("task.error", { detail: error instanceof Error ? error.message : String(error) }), tone: "error" });
+      setNote(
+        mobileErrorStatus(
+          error,
+          {
+            lang: lang === "en" ? "en" : "es",
+            machineName: host?.label,
+            wakes: host?.canAct() === "wakes",
+            power: host?.power(),
+            // `otherOrg`: el workspace de la tarea no está en el directorio de la organización activa.
+            ...(registry ? { otherOrg: !registry.some((row) => row.id === workspace) } : {}),
+          },
+          { hasKey, translate: (k, vars) => t(k as Parameters<typeof t>[0], vars) },
+        ),
+      );
     },
     [host, registry, workspace],
   );
@@ -285,7 +282,7 @@ export default function TaskScreen() {
     if (keyNow.current !== asked) return;
     window.accept(next.session.turns, next.session.history, { reading: !follow.current.following });
     setView(next);
-    setNote((cur) => (cur && cur.tone === "neutral" ? null : cur));
+    setNote((cur) => (cur && cur.clase !== "error" ? null : cur));
     setOptimisticSend((cur) => settleOptimisticSend(cur, window.loaded?.turns ?? next.session.turns));
     putLive(liveAfterRead(liveNow.current, before, { running: next.running, resync, saved: next.session.turns }));
   };
@@ -564,7 +561,7 @@ export default function TaskScreen() {
       if (refusal === "later") return false;
       if (refusal === "unsupported" || refusal === "unconfirmed") {
         const provider = view?.session.provider;
-        if (provider && steerMemory.refuse(params.host, provider)) setNote({ text: w(steerNotice(refusal)), tone: "neutral" });
+        if (provider && steerMemory.refuse(params.host, provider)) setNote({ code: "steer_refused", clase: "info", what: w(steerNotice(refusal)), detail: "", reportable: false });
         setSteerRefusals((n) => n + 1);
         return false;
       }
@@ -819,7 +816,7 @@ export default function TaskScreen() {
   const wakingNote = (waking || host?.power() === "starting") && host ? w("shell.machines.waking", { name: host.label }) : null;
   const owner = useRef({}).current;
   useEffect(() => {
-    publishWork(key, owner, { runs: thread.runs, since, permissions, deciding, asleep: asleepNote, waking: wakingNote, note: note?.text ?? null, questions: questions.length, decide });
+    publishWork(key, owner, { runs: thread.runs, since, permissions, deciding, asleep: asleepNote, waking: wakingNote, note: note ? formatStatusPhrase(note, lang === "en" ? "en" : "es") : null, questions: questions.length, decide });
   }, [key, owner, thread.runs, since, permissions, deciding, asleepNote, wakingNote, note, questions.length, decide]);
   useEffect(() => () => releaseWork(key, owner), [key, owner]);
 
@@ -1120,17 +1117,21 @@ export default function TaskScreen() {
       ) : null}
       <View style={{ display: questions.length && !questionsCollapsed ? "none" : "flex" }}>
       {note ? (
-        <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 10, paddingHorizontal: 16, paddingBottom: 6 }}>
-          <Text style={{ flex: 1, color: note.tone === "error" ? theme.error : theme.textMuted, fontSize: TEXT.ui }}>{note.text}</Text>
-          {note.action === "retry" && !waking ? (
-            <Pressable
-              accessibilityRole="button"
-              onPress={() => { setNote(null); void refresh(true).catch(fail); }}
-              style={{ paddingHorizontal: 10, paddingVertical: 4, borderRadius: RADIUS.sm, backgroundColor: theme.surface, borderWidth: 1, borderColor: theme.border }}
-            >
-              <Text style={{ color: theme.text, fontSize: TEXT.ui, fontWeight: "500" }}>{w("web.computers.retry")}</Text>
-            </Pressable>
-          ) : null}
+        <View style={{ paddingHorizontal: 16, paddingBottom: 6 }}>
+          <StatusNote
+            status={note}
+            allowRetry={!waking}
+            actions={{
+              retry: () => {
+                setNote(null);
+                void refresh(true).catch(fail);
+              },
+              switch_account: () => router.push("/accounts"),
+              reauth: () => router.push("/accounts"),
+              top_up: () => router.push("/accounts"),
+              manage_plan: () => router.push("/accounts"),
+            }}
+          />
         </View>
       ) : null}
       <Composer
@@ -1252,7 +1253,7 @@ const Row = memo(function Row({ line, theme, needle, paused, onOpen, streaming, 
     );
   if (line.kind === "shell") return <ShellRun command={line.command} output={line.output} exitCode={line.exitCode} theme={theme} />;
   if (line.kind === "message" && line.role === "system" && line.meta === "provider_handover") return <HandoverRow line={line} theme={theme} />;
-  if (line.kind === "message" && line.role === "system" && (line.meta === "fallo" || line.meta === "cupo" || line.fallo)) return <FailureNotice line={line} theme={theme} onRetry={onRetry} />;
+  if (line.kind === "message" && line.role === "system" && (line.meta === "fallo" || line.meta === "interrupted" || line.meta === "cupo" || line.meta === "progreso" || line.meta === "limite" || line.meta === "accion" || line.fallo)) return <FailureNotice line={line} onRetry={onRetry} />;
   return <Bubble line={line} theme={theme} streaming={streaming} onQuickReply={onQuickReply} sessionProvider={sessionProvider} canFork={canFork} forking={forking} onFork={onFork} />;
 });
 
@@ -1273,30 +1274,27 @@ function HandoverRow({ line, theme }: { line: Extract<Line, { kind: "message" }>
   );
 }
 
-/** La fila del fallo, como en la ventana: la frase de la clase y, si sirve, cambiar de cuenta o «Reintentar» (solo la vigente). */
-function FailureNotice({ line, theme, onRetry }: { line: Extract<Line, { kind: "message" }>; theme: Theme; onRetry?: () => void }) {
-  const sentence = failureSentence(line, say) ?? line.text;
-  if (!sentence) return null;
-  const gesture = line.meta === "fallo" ? failureGesture(line.fallo?.clase) : null;
-  const interrupted = line.meta === "fallo" && isInterruption(line.text);
-  const color = interrupted || line.meta !== "fallo" ? (line.quota?.to ? theme.info : theme.textMuted) : theme.warningStrong;
+/** La fila del estado en el hilo móvil: delega tono, icono, `role`, acciones y detalle en `StatusNote`. */
+function FailureNotice({ line, onRetry }: { line: Extract<Line, { kind: "message" }>; onRetry?: () => void }) {
+  const activeLang: "es" | "en" = lang === "en" ? "en" : "es";
+  const status = failureStatus(line, { lang: activeLang });
+  const sentence = failureSentence(line, say, Date.now(), activeLang) ?? line.text;
+  if (!status || !sentence) return null;
+  const openAccounts = () => router.push("/accounts");
   return (
-    <View accessibilityRole={line.meta === "fallo" && !interrupted ? "alert" : "text"} style={styles.notice}>
-      <View style={[styles.noticeRule, { backgroundColor: theme.border }]} />
-      <Text style={{ color, fontSize: TEXT.ui, lineHeight: 18, flexShrink: 1 }}>
-        {sentence}
-        {gesture ? (
-          <Text accessibilityRole="link" onPress={() => router.push("/accounts")} style={{ textDecorationLine: "underline" }}>
-            {` — ${say(gesture.key)}`}
-          </Text>
-        ) : onRetry ? (
-          <Text accessibilityRole="button" testID="failure-retry" onPress={onRetry} style={{ textDecorationLine: "underline" }}>
-            {` — ${w("chat.failure.retry")}`}
-          </Text>
-        ) : null}
-      </Text>
-      <View style={[styles.noticeRest, { backgroundColor: theme.border }]} />
-    </View>
+    <StatusNote
+      variant="row"
+      status={status}
+      text={sentence}
+      allowRetry={Boolean(onRetry)}
+      actions={{
+        retry: onRetry,
+        switch_account: openAccounts,
+        reauth: openAccounts,
+        top_up: openAccounts,
+        manage_plan: openAccounts,
+      }}
+    />
   );
 }
 
