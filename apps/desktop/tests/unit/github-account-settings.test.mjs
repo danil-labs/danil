@@ -30,87 +30,48 @@ const BASE = {
 };
 const frase = (clave) => ({ clave });
 const github = (extra = {}) => ({
-  id: "github",
-  name: "GitHub",
-  summary: frase("providers.github.summary"),
+  id: "github", name: "GitHub", summary: frase("providers.github.summary"),
   vocabulary: { change: frase("providers.github.change"), change_short: frase("providers.github.change_short"), change_prefix: "#", checks: frase("providers.github.checks") },
-  connected: null,
-  select_area: true,
-  setup_url: null,
-  fields: [],
-  token_label: frase("providers.github.token_label"),
-  token_help: frase("providers.github.token_help"),
+  connected: null, select_area: true, setup_url: null, fields: [],
+  token_label: frase("providers.github.token_label"), token_help: frase("providers.github.token_help"),
   token_url: "https://github.com/settings/tokens",
-  area_label: frase("providers.github.area_label"),
-  areas_label: frase("providers.github.areas_label"),
-  area_help: frase("providers.github.area_help"),
-  browser_login: true,
-  login_help: frase("providers.github.login_help.browser"),
-  unverified: null,
-  ...extra,
+  area_label: frase("providers.github.area_label"), areas_label: frase("providers.github.areas_label"),
+  area_help: frase("providers.github.area_help"), browser_login: true, login_help: frase("providers.github.login_help.browser"),
+  unverified: null, ...extra,
 });
 
 const LOCAL_GITHUB = {
   selected_area: { key: "danil-labs", installation_id: 7 },
   selected_areas: [{ key: "danil-labs", installation_id: 7 }],
-  data: {},
-  workspace: "danil-labs",
-  identity: { user: "legacy-user", name: "Legacy User" },
-  connected_at: 1_700_000_000,
+  data: {}, workspace: "danil-labs", identity: { user: "legacy-user", name: "Legacy User" }, connected_at: 1_700_000_000,
 };
 
 const bitbucket = (extra = {}) => ({
-  id: "bitbucket",
-  name: "Bitbucket",
-  summary: frase("providers.bitbucket.summary"),
+  id: "bitbucket", name: "Bitbucket", summary: frase("providers.bitbucket.summary"),
   vocabulary: { change: frase("providers.bitbucket.change"), change_short: frase("providers.bitbucket.change_short"), change_prefix: "#", checks: frase("providers.bitbucket.checks") },
-  connected: null,
-  select_area: false,
-  setup_url: null,
-  fields: [
-    { id: "espacio", label: frase("providers.bitbucket.field.space.label"), help: frase("providers.bitbucket.field.space.help"), falta: frase("providers.bitbucket.field.space.missing"), required: true },
-  ],
-  token_label: frase("providers.bitbucket.token_label"),
-  token_help: frase("providers.bitbucket.token_help"),
+  connected: null, select_area: false, setup_url: null,
+  fields: [{ id: "espacio", label: frase("providers.bitbucket.field.space.label"), help: frase("providers.bitbucket.field.space.help"), falta: frase("providers.bitbucket.field.space.missing"), required: true }],
+  token_label: frase("providers.bitbucket.token_label"), token_help: frase("providers.bitbucket.token_help"),
   token_url: "https://bitbucket.org/account/settings/app-passwords/",
-  area_label: frase("providers.bitbucket.area_label"),
-  areas_label: frase("providers.bitbucket.areas_label"),
-  area_help: frase("providers.bitbucket.area_help"),
-  browser_login: false,
-  login_help: frase("providers.bitbucket.login_help"),
-  unverified: null,
-  ...extra,
+  area_label: frase("providers.bitbucket.area_label"), areas_label: frase("providers.bitbucket.areas_label"),
+  area_help: frase("providers.bitbucket.area_help"), browser_login: false, login_help: frase("providers.bitbucket.login_help"),
+  unverified: null, ...extra,
 });
 
-const STATUS = {
-  connected: true,
-  status: "active",
-  login: "nosoypoot",
-  avatar: null,
-  avatar_data: null,
-  version: 2,
-  install_url: "https://github.com/apps/danil/installations/new?state=s",
-};
+const STATUS = { connected: true, status: "active", login: "nosoypoot", avatar: null, avatar_data: null, version: 2, install_url: "https://github.com/apps/danil/installations/new?state=s" };
+const DISCONNECTED = { connected: false, status: null, login: null, avatar: null, avatar_data: null, version: null, install_url: STATUS.install_url };
 
 const INSTALLS = {
-  installations: [
-    {
-      key: "danil-labs",
-      installation_id: 7,
-      account: { login: "danil-labs", type: "Organization", avatar: null, avatar_data: null },
-      repository_selection: "all",
-      html_url: "https://github.com/organizations/danil-labs/settings/installations/7",
-    },
-  ],
-  install_url: "https://github.com/apps/danil/installations/new?state=s",
+  installations: [{
+    key: "danil-labs", installation_id: 7,
+    account: { login: "danil-labs", type: "Organization", avatar: null, avatar_data: null },
+    repository_selection: "all", html_url: "https://github.com/organizations/danil-labs/settings/installations/7",
+  }],
+  install_url: STATUS.install_url,
 };
 
 const CACHE_KEY_W = "danil.web.github-account.v1.w";
-const CACHED_SNAPSHOT = JSON.stringify({
-  status: STATUS,
-  installs: INSTALLS,
-  updatedAt: 1_700_000_000_000,
-});
+const CACHED_SNAPSHOT = JSON.stringify({ status: STATUS, installs: INSTALLS, updatedAt: 1_700_000_000_000 });
 
 function engine() {
   const calls = [];
@@ -296,33 +257,70 @@ test("legacy local GitHub connection still renders modern GithubAccountView Conn
   assert.deepEqual(app.failures, []);
 });
 
-test("when not signed in to Danil account (session === false), renders Sign-in row inside GithubAccountView", async () => {
-  const e = engine();
-  e.table.list_git_hosts = () => [github({ connected: LOCAL_GITHUB, source: "device" })];
-  e.table.danil_workspace_account = (args) => {
-    e.calls.push({ command: "danil_workspace_account", args });
-    return { account: null, signed_in: false };
-  };
+test("in Desktop (danilAccount: true), reads github_account_status directly without calling danil_workspace_account", async () => {
+  for (const [label, status, verify] of [
+    ["disconnected", DISCONNECTED, (w) => assert.ok(buttonIn(card(w), "Conectar GitHub"), "renders Conectar GitHub")],
+    ["connected", STATUS, (w) => assert.ok(card(w)?.querySelector('[data-github-login="nosoypoot"]'), "renders connected account")],
+  ]) {
+    const e = engine();
+    e.table.danil_workspace_account = (args) => {
+      e.calls.push({ command: "danil_workspace_account", args });
+      return { account: null, signed_in: false };
+    };
+    e.table.github_account_status = (args) => {
+      e.calls.push({ command: "github_account_status", args });
+      return status;
+    };
 
-  const app = await boot("listo", "github-account-no-session", { ...BASE, ...e.table });
-  const { w } = app;
-  const opened = [];
-  w.addEventListener("harness:open-settings", (ev) => opened.push(ev.detail));
-  w.dispatchEvent(new w.CustomEvent("harness:open-settings", { detail: "fuentes" }));
-  await sleep(400);
+    const app = await boot("listo", `github-account-direct-${label}`, { ...BASE, ...e.table });
+    const { w } = app;
+    w.dispatchEvent(new w.CustomEvent("harness:open-settings", { detail: "fuentes" }));
+    await sleep(400);
 
-  assert.equal(card(w)?.dataset.githubAccount, "account");
-  const signInRow = card(w)?.querySelector("[data-github-sign-in]");
-  assert.ok(signInRow, "renders clean sign-in row inside GithubAccountView");
-  const signInBtn = buttonIn(signInRow, "Iniciar sesión");
-  assert.ok(signInBtn, "renders Sign in button");
-  assert.equal(text(w).includes("Solo en esta máquina"), false, "legacy device banner must not render");
-  assert.equal(text(w).includes("Cambiar acceso"), false, "legacy connected UI must not render");
-  assert.equal(e.calls.filter((c) => c.command === "github_account_status").length, 0, "does not query status without session");
+    assert.equal(card(w)?.dataset.githubAccount, "account");
+    assert.equal(card(w)?.querySelector("[data-github-sign-in]"), null, `must not show sign-in row (${label})`);
+    assert.equal(e.calls.filter((c) => c.command === "danil_workspace_account").length, 0, "must not pre-check danil_workspace_account");
+    assert.equal(e.calls.filter((c) => c.command === "github_account_status").length, 1, "calls github_account_status directly");
+    verify(w);
+    assert.deepEqual(app.failures, []);
+  }
+});
 
-  signInBtn.click();
-  assert.ok(opened.includes("cuenta-danil"), "clicking Sign in opens Danil Account settings");
-  assert.deepEqual(app.failures, []);
+test("when github_account_status reports missing Danil session, clears cache and renders Sign-in row", async () => {
+  for (const code of ["not_linked", "workspace_not_linked", "unauthorized"]) {
+    const e = engine();
+    e.table.list_git_hosts = () => [github({ connected: LOCAL_GITHUB, source: "device" })];
+    e.table.github_account_status = (args) => {
+      e.calls.push({ command: "github_account_status", args });
+      throw workerFailure(code);
+    };
+    e.table.github_account_installations = (args) => {
+      e.calls.push({ command: "github_account_installations", args });
+      throw workerFailure(code);
+    };
+
+    const app = await boot("listo", `github-account-no-session-${code}`, { ...BASE, ...e.table }, undefined, { [CACHE_KEY_W]: CACHED_SNAPSHOT });
+    const { w } = app;
+    const opened = [];
+    w.addEventListener("harness:open-settings", (ev) => opened.push(ev.detail));
+    w.dispatchEvent(new w.CustomEvent("harness:open-settings", { detail: "fuentes" }));
+    await sleep(400);
+
+    assert.equal(card(w)?.dataset.githubAccount, "account");
+    const signInRow = card(w)?.querySelector("[data-github-sign-in]");
+    assert.ok(signInRow, `renders sign-in row for ${code}`);
+    const signInBtn = buttonIn(signInRow, "Iniciar sesión");
+    assert.ok(signInBtn, `renders Sign in button for ${code}`);
+    assert.equal(w.localStorage.getItem(CACHE_KEY_W), null, `clears cache for ${code}`);
+    assert.equal(text(w).includes("Solo en esta máquina"), false, "legacy device banner must not render");
+    assert.equal(text(w).includes("Cambiar acceso"), false, "legacy connected UI must not render");
+    assert.equal(e.calls.filter((c) => c.command === "danil_workspace_account").length, 0, "never calls danil_workspace_account");
+    assert.equal(e.calls.filter((c) => c.command === "github_account_status").length, 1, "queries github_account_status directly");
+
+    signInBtn.click();
+    assert.ok(opened.includes("cuenta-danil"), `clicking Sign in opens Danil Account settings (${code})`);
+    assert.deepEqual(app.failures, []);
+  }
 });
 
 test("when github_account_status fails transiently, renders unavailable/retry inside GithubAccountView and recovers on retry", async () => {

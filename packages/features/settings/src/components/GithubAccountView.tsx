@@ -73,7 +73,7 @@ export default function GithubAccount(props: {
           <Button
             size="sm"
             type="button"
-            onClick={() => window.dispatchEvent(new CustomEvent("harness:open-settings", { detail: "cuenta-danil" }))}
+            onClick={() => window.dispatchEvent(new window.CustomEvent("harness:open-settings", { detail: "cuenta-danil" }))}
           >
             {t("providers.github.account.sign_in_action")}
           </Button>
