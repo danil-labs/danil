@@ -7,7 +7,7 @@ import { TITULO_DE_GRUPO } from "../../../ui/src/ContextMenu";
 import { ITEM_DE_MENU, Popover, PopoverAnchor, PopoverContent } from "../../../ui/src/Popover";
 import { SignalDot } from "../../../ui/src/SignalDot";
 import { RETARDO_TOOLTIP, TooltipContent, TooltipRoot, TooltipTrigger } from "../../../ui/src/Tooltip";
-import { cerrarConEscape as createEscapeCloser } from "../../../features/settings/src";
+import { cerrarConEscape as createEscapeCloser } from "../../../ui/src/lib/cerrarConEscape";
 import { GroupAvatar } from "./GroupAvatar";
 import { webOrganizationAttention, webOrganizationName } from "./GroupOrganizationWatch";
 import { HeaderAccountDetails } from "./HeaderAccountDetails";

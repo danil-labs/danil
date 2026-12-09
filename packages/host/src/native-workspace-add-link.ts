@@ -1,5 +1,4 @@
 import { invoke } from "@tauri-apps/api/core";
-import { listen } from "@tauri-apps/api/event";
 
 import { parseWorkspaceAddLink, type WorkspaceAddLink } from "../../session/src/workspace-add-link.ts";
 
@@ -8,6 +7,7 @@ export function openNativeExternal(target: string) {
 }
 
 export async function watchWorkspaceAddLinks(accept: (link: WorkspaceAddLink) => void) {
+  const { listen } = await import("@tauri-apps/api/event");
   let last: string | undefined;
   const receive = (urls: string[] | null) => {
     for (const raw of urls ?? []) {

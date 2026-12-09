@@ -14,6 +14,9 @@ import Lanzador from "../shell/Launcher";
 import { sealFirstFreeWorkspace } from "../shell/first-free-workspace";
 import { SessionGate } from "../shell/SessionGate";
 import ControlesDeVentana from "../shell/WindowControls";
+import { enchufarAlta } from "./onboardingPorts";
+
+enchufarAlta();
 
 export default function DeskShell(props: { children: JSX.Element }) {
   return (

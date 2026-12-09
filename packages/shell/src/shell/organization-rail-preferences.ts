@@ -1,11 +1,11 @@
-import { getCurrentWindow } from "../../../host/src/native.ts";
+import { nativeWindowLabel } from "../../../host/src/native.ts";
 import { createSignal } from "solid-js";
 import { capabilities } from "../../../host/src/platform";
 import { escribirPref, leerPref } from "../../../session/src/prefs";
 import { changeOrgPreference, parseOrgPreference } from "./organization-rail-model";
 
 function windowKey() {
-  if (capabilities().nativeWindow) { try { return getCurrentWindow().label; } catch { return "main"; } }
+  if (capabilities().nativeWindow) return nativeWindowLabel();
   try { const key = "danil.rail.window"; const id = sessionStorage.getItem(key) ?? crypto.randomUUID(); sessionStorage.setItem(key, id); return id; } catch { return "main"; }
 }
 export function organizationRailPreferences() {

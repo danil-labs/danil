@@ -1,3 +1,5 @@
+import { createSignal } from "solid-js";
+
 /**
  * El `localhost` de un mensaje cuando la tarea corre en otra máquina.
  *
@@ -29,11 +31,14 @@ export type RemoteLoopback = {
   wake: () => Promise<void>;
 };
 
-let resolver: ((port: number) => RemoteLoopback | null) | null = null;
+const [resolver, setResolver] = createSignal<((port: number) => RemoteLoopback | null) | null>(null);
 
 /** El shell lo instala al montar y lo quita al desmontar. */
 export function setRemoteLoopback(next: ((port: number) => RemoteLoopback | null) | null) {
-  resolver = next;
+  setResolver(() => next);
 }
 
-export const remoteLoopback = (port: number | null): RemoteLoopback | null => (port && resolver ? resolver(port) : null);
+export const remoteLoopback = (port: number | null): RemoteLoopback | null => {
+  const current = resolver();
+  return port && current ? current(port) : null;
+};

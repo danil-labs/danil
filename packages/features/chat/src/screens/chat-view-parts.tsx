@@ -4,10 +4,12 @@ import { Button } from "../../../../ui/src/Button";
 import { Dialog, DialogContent, DialogTitle } from "../../../../ui/src/Dialog";
 import { Pressable } from "../../../../ui/src/Pressable";
 import { Select } from "../../../../ui/src/Select";
-import TarjetaDeTerminal from "../components/ShellCard";
-import YourMessages from "../components/YourMessages";
-import { PendingHandoff } from "./thread/PendingHandoff";
+import { sharedLazy } from "../../../../ui/src/lib/sharedLazy";
 import { HOLGURA } from "../model/paste";
+
+const TarjetaDeTerminal = sharedLazy(() => import("../components/ShellCard"));
+const YourMessages = sharedLazy(() => import("../components/YourMessages"));
+const PendingHandoff = sharedLazy(async () => ({ default: (await import("./thread/PendingHandoff")).PendingHandoff }));
 import { chunkOf, chunkStart } from "../model/threadWindow";
 import type { createChatAttachments } from "./chat-attachments";
 import type { createChatBlocks } from "./chat-blocks";
@@ -145,7 +147,9 @@ export function createChatViewParts(props: ChatProps, deps: ChatViewPartsDeps) {
             )}
           </Show>
 
-          <PendingHandoff handoff={props.handoff ?? null} showStatus={!props.activities?.some(activity => activity.active)} bubble={presentation().UserBubble} userClass={presentation().userMessage} miniatura={props.onMiniatura} preview={props.onPreview} renderPdf={props.renderPdf} />
+          <Show when={props.handoff}>
+            <PendingHandoff handoff={props.handoff ?? null} showStatus={!props.activities?.some(activity => activity.active)} bubble={presentation().UserBubble} userClass={presentation().userMessage} miniatura={props.onMiniatura} preview={props.onPreview} renderPdf={props.renderPdf} />
+          </Show>
 
           <div
             class="col-span-full"

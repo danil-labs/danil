@@ -2,7 +2,7 @@ import { type Component, createComponent, lazy, Suspense } from "solid-js";
 import { enchufarPuertosDelAlta, type PuertosDelAlta } from "../../../features/onboarding/src/model/ports";
 import { createDanilSession } from "../../../features/settings/src/components/danil-session";
 import { requestAccessInBrowser } from "../../../features/settings/src/queries/license-access";
-import { platformErrorMessage } from "../../../features/settings/src/components/free-router-consent";
+import { platformErrorMessage } from "../../../features/settings/src/components/free-router-errors";
 import { activatePlatform, needsPlatform, syncPlatformFreeRouter, withdrawPlatform } from "../../../features/settings/src/queries/free-router-session";
 
 /**

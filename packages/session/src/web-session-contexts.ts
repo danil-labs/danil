@@ -19,7 +19,7 @@
 import { EdgeError, type EdgeTransport } from "../../platform-client/src/edge.ts";
 import { SESSION_ROUTES, SHARED_SESSION_READS } from "../../platform-client/src/identity.ts";
 import { createDanilQueryClient, fetchKept, fetchReply, invalidateAfterWrite, isCancelledError, keptQueryFn, type QueryClient, queryKeys, STALE_MS } from "../../platform-client/src/queries.ts";
-import { uploadWorkspaceOf } from "../../platform-client/src/uploads.ts";
+import { uploadWorkspaceOf } from "../../platform-client/src/upload-workspace.ts";
 
 type Args = Record<string, unknown>;
 type Context = { context_id: string; org: string; org_name: string | null; plan: string | null; role?: string | null; personal?: boolean; status?: string | null };

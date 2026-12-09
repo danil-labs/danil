@@ -2,7 +2,7 @@ import { createMemo, createSignal, Index, lazy, Show, Suspense, type JSX } from 
 import { imagenInerte } from "../../../../../ui/src/lib/chat/links";
 import { t } from "../../../../../ui/src/lib/i18n";
 import { splitNextSteps, type NextStepsPart } from "../../../../../ui/src/lib/chat/nextSteps";
-import { CarruselDeImagenes } from "../../../../../ui/src/EnlargeableImage";
+import { sharedLazy } from "../../../../../ui/src/lib/sharedLazy";
 import { Markdown } from "../../../../../ui/src/Markdown";
 import { Spinner } from "../../../../../ui/src/Spinner";
 import NextSteps from "../NextSteps";
@@ -15,6 +15,9 @@ import type { MessagingChannelType } from "../../model/messagingMcpApp";
 import type { VisualBudget } from "../../model/visualBudget";
 
 const ChatVisual = lazy(() => import("../ChatVisual"));
+const CarruselDeImagenes = sharedLazy(async () => ({
+  default: (await import("../../../../../ui/src/EnlargeableImage")).CarruselDeImagenes,
+}));
 
 
 export type RespuestaRapida = {

@@ -10,10 +10,8 @@ import { SettingsRow } from "../../../../ui/src/SettingsLayout";
 import { isCalmMachineFailure } from "../model/settings-machine-state";
 import { ensureMachineReady, onMachineReady, useSettingsMachinePhase } from "../queries/machine-ready";
 
-/** Avisa a la ventana, que arranca con esto la caja en blanco de este workspace. */
-export const DEFAULT_PERMISSION_MODE_EVENT = "harness:default-permission-mode";
-
-import type { DefaultPermissionModeChange } from "../../../../ui/src/lib/default-permission-mode.ts"; export type { DefaultPermissionModeChange };
+import { DEFAULT_PERMISSION_MODE_EVENT, type DefaultPermissionModeChange } from "../../../../ui/src/lib/default-permission-mode.ts";
+export { DEFAULT_PERMISSION_MODE_EVENT, type DefaultPermissionModeChange };
 
 const DEFAULT_PERMISSION_MODE = "auto";
 

@@ -12,16 +12,14 @@ import { type SessionRow } from "../../../features/projects/src/screens/Sessions
 import { type AttentionStore } from "../../../features/projects/src/screens/workspace-session.ts";
 import McpSignInNotice from "../../../features/settings/src/screens/McpSignInNotice";
 import { type ActivityEvent } from "../../../engine-client/src/activity.ts";
+import { capabilities } from "../../../host/src/platform";
 import { Button } from "../../../ui/src/Button";
 import { Toast, ToastStack } from "../../../ui/src/Toast";
-import CloseGuard from "../shell/CloseGuard";
 import AvisoDeCarpeta from "../shell/FolderNotice";
 import AvisoDeDisco from "../shell/StorageNotice";
 import AvisoDeMaterial from "../shell/MaterialNotice";
 import TaskNotifier from "../shell/TaskNotifier";
-import AvisoDeVersion from "../shell/VersionNotice";
-import { capabilities } from "../../../host/src/platform";
-import { AnadirCarpeta, CarrySheet, DeleteTaskDialog, HandoverDialog, Integraciones, onceTrue, Settings, WelcomeTour } from "./lazy-screens";
+import { AnadirCarpeta, AvisoDeVersion, CarrySheet, CloseGuard, DeleteTaskDialog, HandoverDialog, Integraciones, onceTrue, Settings, WelcomeTour } from "./lazy-screens";
 import { Show, Suspense, batch, createSignal, type Accessor, type JSX, type Setter } from "solid-js";
 import { afterIdle } from "../../../ui/src/lib/idle";
 
@@ -113,12 +111,16 @@ export function createPrincipal(deps: PrincipalDeps) {
         "--window-veil": String(veloDeVentana()),
       }}
     >
-      <CloseGuard title={(id) => filaDe(id)?.title} />
+      <Show when={capabilities().nativeWindow}>
+        <Suspense fallback={null}><CloseGuard title={(id) => filaDe(id)?.title} /></Suspense>
+      </Show>
       <ToastStack>
         {/* Aquí y no en Configuración: ahí no entra nadie a buscar
             actualizaciones. El panel de «Estado del entorno» dice lo
             mismo para quien va a mirar; esto es para quien no va a ir. */}
-        <AvisoDeVersion />
+        <Show when={capabilities().updater}>
+          <Suspense fallback={null}><AvisoDeVersion /></Suspense>
+        </Show>
         {/* Debajo del de versión y con la misma forma: los dos son avisos
             que no interrumpen. Si coinciden, el de versión queda arriba:
             reiniciar afecta a lo que estés haciendo, y traer material no. */}

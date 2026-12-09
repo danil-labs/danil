@@ -16,7 +16,7 @@ import { type Lectura } from "../../../features/chat/src/model/threadWindow.ts";
 import { mensajesDelHilo } from "../../../features/chat/src/model/transcript";
 import { type Msg } from "../../../features/chat/src/screens/Chat";
 import { type PermissionRequest, type VistaDeLaConversacion } from "../../../features/chat/src/screens/Chat.tsx";
-import { delegatedDescendants, type DelegatedListProps, type DelegatedPanelModel } from "../../../features/projects/src/screens/DelegatedTasks";
+import { delegatedDescendants, type DelegatedListProps, type DelegatedPanelModel } from "../../../features/projects/src/screens/DelegatedToolbar";
 import { type createCloneFolder, type createDeskStrip, type createSessionMutations, type createWorkspaceSession } from "../../../features/projects/src";
 import { type createTaskWork } from "../../../features/projects/src/screens/TaskHistory";
 import { type HandlerTarget } from "../../../features/projects/src/screens/HandlerPolicy";

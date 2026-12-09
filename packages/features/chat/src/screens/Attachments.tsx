@@ -8,7 +8,8 @@ import { extensionDe, nombreDe } from "../../../../ui/src/lib/steps";
 import type { Preview } from "../../../../ui/src/lib/preview.ts";
 import { Pressable } from "../../../../ui/src/Pressable";
 import { ProgressBar } from "../../../../ui/src/ProgressBar";
-import type { ProgresoDeCaja } from "../model/attachmentSlots";
+import { pareceImagen, type ProgresoDeCaja } from "../model/attachmentSlots";
+export { pareceImagen };
 import { DownloadButton } from "../../../../ui/src/DownloadButton";
 import { FileBytesSource, useFileMachine } from "../../../../ui/src/fileMachine";
 import { bytesFromPreview, readFileForDownload } from "../../../../ui/src/lib/file-download";
@@ -42,12 +43,7 @@ export default function Adjuntos(props: {
 }
 
 /** La miniatura final es un cuadrado de 3.5rem. El skeleton ocupa ese mismo sitio. */
-const PARECE_IMAGEN = /\.(png|jpe?g|gif|webp|bmp|avif|heic|heif|svg)$/i;
 const PARECE_DOCUMENTO = /\.(pdf|txt|md|markdown|csv|json|docx?|xlsx?|pptx?|odt|ods|odp|rtf)$/i;
-
-export function pareceImagen(rel: string) {
-  return PARECE_IMAGEN.test(nombreDe(rel));
-}
 
 /** Un documento ya se conoce: evita esperar el esqueleto si no hará falta miniatura. */
 function pareceDocumento(rel: string) {

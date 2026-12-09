@@ -6,6 +6,7 @@ import Search from "lucide-solid/icons/search";
 import { lazy, Match, Show, Suspense, Switch, type Accessor, type JSX, type Setter } from "solid-js";
 import { KeyedList } from "../../../ui/src/KeyedList";
 import { t } from "../../../ui/src/lib/i18n";
+import { sharedLazy } from "../../../ui/src/lib/sharedLazy";
 import type { Project } from "../../../ui/src/lib/model";
 import { cn } from "../../../ui/src/lib/utils";
 import type { AddWorkdirMode } from "../../../ui/src/lib/workdirKind";
@@ -22,10 +23,17 @@ import {
 } from "./rail-layout";
 import { RailSection } from "./RailSection";
 import { TasksFilterMenu, type SidebarFilterProps } from "./SidebarFilter";
-import TasksAddMenu from "./TasksAddMenu";
 
-// Fuera de la carga inicial: los Danil Agents llegan un instante después de la lista.
+// Fuera de la carga inicial: los Danil Agents y el menú `+` llegan en segundo plano.
 const AgentDock = lazy(() => import("./AgentDock"));
+const TasksAddMenu = sharedLazy(
+  () => import("./TasksAddMenu"),
+  (props: { class?: string }) => (
+    <span aria-hidden="true" class={cn("grid size-6 shrink-0 place-items-center text-neutral-500", props.class)}>
+      <Plus size={16} aria-hidden="true" />
+    </span>
+  ),
+);
 
 export const RAIL_PRIMARY_BUTTON_CLASS =
   "h-9 min-h-9 grid-cols-[16px_minmax(0,1fr)_auto] gap-2.5 rounded-md pl-2.5 pr-2.5 text-sm font-medium text-neutral-700 hover:text-neutral-950";

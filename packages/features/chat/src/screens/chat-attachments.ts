@@ -1,15 +1,13 @@
 import { t } from "../../../../ui/src/lib/i18n";
 import { base64De, copyText, imagenPegada } from "../../../../host/src/clipboard";
-import { dragDropInPoints, getCurrentWebview, getCurrentWindow } from "../../../../host/src/native";
+import { dragDropInPoints, loadCurrentWebview, loadCurrentWindow } from "../../../../host/src/native";
 import { capabilities } from "../../../../host/src/platform";
 import { sendInterceptor } from "../../../../host/src/send-guard";
 import { asFailure, prosaDe } from "../../../../ui/src/Failure";
 import type { createChatComposerState } from "./chat-composer-state";
-import { pareceImagen } from "./Attachments";
-import type { FormaDeCaja } from "../model/attachmentSlots";
+import { pareceImagen, type FormaDeCaja } from "../model/attachmentSlots";
 import { archivosDelNavegador } from "./chat-model";
 import type { ChatProps } from "./chat-props";
-import { open } from "@tauri-apps/plugin-dialog";
 import { createMemo, createSignal, onCleanup, onMount, type Accessor } from "solid-js";
 
 /** Lo que el bloque usa del cuerpo de Chat. */
@@ -51,64 +49,69 @@ export function createChatAttachments(props: ChatProps, deps: ChatAttachmentsDep
    * comprueba `scripts/guards/drop.mjs`.
    */
   onMount(() => {
+    if (!capabilities().nativeWindow) return;
     let disposed = false;
+    let unlisten: (() => void) | undefined;
     // Con la pantalla partida cada conversación es su propia zona: el archivo va a la
     // que está bajo el puntero. macOS manda puntos y el resto píxeles físicos.
     const enPuntos = dragDropInPoints();
     let escala = 1;
-    const medirEscala = () =>
-      void getCurrentWindow()
-        .scaleFactor()
-        .then((f) => {
-          escala = f;
-        })
-        .catch(() => {});
-    medirEscala();
-    const bajoElPuntero = (pos: { x: number; y: number }) => {
-      const caja = deps.ancla?.parentElement?.getBoundingClientRect();
-      if (!caja) return null;
-      // Sin maquetación no hay cajas que medir: la conversación montada recibe, como antes.
-      if (document.documentElement.clientWidth === 0) return caja;
-      // Con maquetación, una caja vacía es una conversación escondida.
-      if (caja.width === 0 || caja.height === 0) return null;
-      const f = enPuntos ? 1 : escala;
-      const x = pos.x / f;
-      const y = pos.y / f;
-      return x >= caja.left && x <= caja.right && y >= caja.top && y <= caja.bottom ? caja : null;
-    };
-    const un = getCurrentWebview().onDragDropEvent((e) => {
-      // La suscripción dura lo mismo que el componente. `puedeAdjuntar()` se
-      // lee al recibir cada evento para no conservar el valor que tenía al
-      // montar. El acceso sigue siendo reactivo sin volver a suscribirse cuando
-      // cambia la señal.
-      if (disposed) return;
-      if (props.soloLectura || !puedeAdjuntar()) {
-        setSoltando(null);
-        return;
-      }
-      if (e.payload.type === "enter") medirEscala();
-      if (e.payload.type === "enter" || e.payload.type === "over") {
-        setSoltando(bajoElPuntero(e.payload.position));
-        return;
-      }
-      if (e.payload.type === "drop") {
-        const aqui = bajoElPuntero(e.payload.position);
-        setSoltando(null);
-        if (aqui) agregar(e.payload.paths);
-        return;
-      }
-      setSoltando(null);
-    });
+    void Promise.all([loadCurrentWindow(), loadCurrentWebview()])
+      .then(([win, webview]) => {
+        if (disposed) return;
+        const medirEscala = () =>
+          void win
+            .scaleFactor()
+            .then((f) => {
+              escala = f;
+            })
+            .catch(() => {});
+        medirEscala();
+        const bajoElPuntero = (pos: { x: number; y: number }) => {
+          const caja = deps.ancla?.parentElement?.getBoundingClientRect();
+          if (!caja) return null;
+          // Sin maquetación no hay cajas que medir: la conversación montada recibe, como antes.
+          if (document.documentElement.clientWidth === 0) return caja;
+          // Con maquetación, una caja vacía es una conversación escondida.
+          if (caja.width === 0 || caja.height === 0) return null;
+          const f = enPuntos ? 1 : escala;
+          const x = pos.x / f;
+          const y = pos.y / f;
+          return x >= caja.left && x <= caja.right && y >= caja.top && y <= caja.bottom ? caja : null;
+        };
+        return webview.onDragDropEvent((e) => {
+          // La suscripción dura lo mismo que el componente. `puedeAdjuntar()` se
+          // lee al recibir cada evento para no conservar el valor que tenía al
+          // montar. El acceso sigue siendo reactivo sin volver a suscribirse cuando
+          // cambia la señal.
+          if (disposed) return;
+          if (props.soloLectura || !puedeAdjuntar()) {
+            setSoltando(null);
+            return;
+          }
+          if (e.payload.type === "enter") medirEscala();
+          if (e.payload.type === "enter" || e.payload.type === "over") {
+            setSoltando(bajoElPuntero(e.payload.position));
+            return;
+          }
+          if (e.payload.type === "drop") {
+            const aqui = bajoElPuntero(e.payload.position);
+            setSoltando(null);
+            if (aqui) agregar(e.payload.paths);
+            return;
+          }
+          setSoltando(null);
+        });
+      })
+      .then((off) => {
+        if (disposed) off?.();
+        else unlisten = off;
+      })
+      .catch(() => {});
 
-    // La promesa puede no resolver a nada, y hay que contar con ello:
-    // `onDragDropEvent` habla con el backend, sin él —el guarda `mount-frontend`
-    // corre en jsdom con el IPC stubeado— devuelve `undefined` y `f()`
-    // revienta con «Cannot read properties of undefined». Con una
-    // conversación por ventana el componente sí se desmonta, y el fallo
-    // se lleva el árbol entero por delante en el primer render del guarda.
     onCleanup(() => {
       disposed = true;
-      void un.then((f) => f?.()).catch(() => {});
+      unlisten?.();
     });
   });
 
@@ -233,6 +236,7 @@ export function createChatAttachments(props: ChatProps, deps: ChatAttachmentsDep
       enNavegador(await archivosDelNavegador()).elegir();
       return;
     }
+    const { open } = await import("@tauri-apps/plugin-dialog");
     const elegidos = await open({
       multiple: true,
       title: t("chat.attachments.dialog_title"),

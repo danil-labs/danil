@@ -15,11 +15,10 @@ import { type SessionRow } from "../../../features/projects/src/screens/Sessions
 import { BELOW_LOCATION } from "../../../host/src/window";
 import { activeWorkspaceContext, displayWorkspaceContext } from "../../../session/src/workspace-context";
 import { materialDeProyecto, visoresDeCodigo } from "../featureSlots";
-import PluginFrame from "../shell/PluginFrame";
 import { resolveActivePlatformContext } from "../shell/session-groups";
 import type { createUsage } from "../shell/usage";
 import { createFreeRouterConsent } from "./chatSlots";
-import { TaskFilesCard, UsagePanel, VistaDeProyecto } from "./lazy-screens";
+import { PluginFrame, TaskFilesCard, UsagePanel, VistaDeProyecto } from "./lazy-screens";
 
 
 export type CeldasDeContenidoDeps = {

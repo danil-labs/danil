@@ -1,7 +1,7 @@
 import PanelLeftClose from "lucide-solid/icons/panel-left-close";
 import PanelLeftOpen from "lucide-solid/icons/panel-left-open";
 import SettingsIcon from "lucide-solid/icons/settings";
-import { children, createEffect, createSignal, For, type JSX, Show } from "solid-js";
+import { children, createEffect, createSignal, For, type JSX, lazy, Show, Suspense } from "solid-js";
 import { t } from "../../../ui/src/lib/i18n";
 import { capabilities, type OtherAccount, type OtherWorkspace } from "../../../host/src/platform";
 import { createFullscreen, needsTrafficLightPadding, toggleMaximizeFromHeader } from "../../../host/src/window";
@@ -12,14 +12,16 @@ import { RETARDO_TOOLTIP, TooltipContent, TooltipRoot, TooltipTrigger } from "..
 import { taskLabel } from "../../../features/projects/src/screens/TaskStatus";
 import { refetchMachines } from "../../../features/machines/src/queries/store";
 import { createWorkspaces } from "../../../features/settings/src/queries/workspaces-store";
-import { AccountHeader } from "./AccountHeader";
 import AddWorkspaceMenu from "./AddWorkspaceMenu";
-import { RemoveWorkspaceDialog } from "./RemoveWorkspaceDialog";
 import { type RailWorkspaceTarget, removeRailWorkspace } from "./remove-rail-workspace";
 import type { WorkspaceAttention } from "./attention";
 import { createHiddenWorkspaces } from "./hidden-workspaces";
-import KeepAwake from "./KeepAwake";
 import { AttentionBadge, MarcaDeWorkspace } from "./WorkspaceMarks";
+import { retryableLazy } from "../../../ui/src/LazyPart";
+
+const AccountHeader = lazy(() => import("./AccountHeader").then((m) => ({ default: m.AccountHeader })));
+const KeepAwake = lazy(() => import("./KeepAwake"));
+const RemoveWorkspaceDialog = retryableLazy(async () => ({ default: (await import("./RemoveWorkspaceDialog")).RemoveWorkspaceDialog }));
 
 export { AttentionBadge } from "./WorkspaceMarks";
 
@@ -317,9 +319,7 @@ export default function WorkspaceColumn(props: {
         </div>
       </Show>
       <div class="flex min-h-0 flex-1 flex-col items-center gap-2 overflow-x-hidden overflow-y-auto pt-1 pb-2">
-        <Show when={accounts && others().length > 0}>
-          <AccountHeader accounts={accounts} id={accounts!.current.user_id} email={accounts!.current.email} extra={accounts!.current.extra} signedIn />
-        </Show>
+        <Show when={accounts && others().length > 0}><Suspense fallback={null}><AccountHeader accounts={accounts} id={accounts!.current.user_id} email={accounts!.current.email} extra={accounts!.current.extra} signedIn /></Suspense></Show>
         <Show when={!showRailSkeleton()} fallback={<WorkspaceRailSkeleton groups={skeletonGroups} />}>
           <SessionWorkspaceRows suppressTooltips={addMenuOpen()} sessions={sessions} rows={visibles()} active={ws.activo() && activeCtx() ? { workspace: ws.activo()!, context: activeCtx()! } : null} tasksOf={(id, context) => props.attention.find((row) => row.workspace === id && row.context === context)?.tasks ?? []} staleOf={(id, context) => props.attention.find((row) => row.workspace === id && row.context === context)?.stale ?? false} stateLabel={(state) => state ? taskLabel(state, true) : ""} onOpen={(id, context) => void openWorkspace(id, context)} onHide={hide} onRemove={setRemoving} hidden={isHidden} />
         </Show>
@@ -339,13 +339,13 @@ export default function WorkspaceColumn(props: {
         <For each={others()}>
           {(account) => (
             <>
-              <AccountHeader accounts={accounts} id={account.user_id} email={account.email} extra={account.extra} signedIn={account.signedIn} stale={account.stale} />
+              <Suspense fallback={null}><AccountHeader accounts={accounts} id={account.user_id} email={account.email} extra={account.extra} signedIn={account.signedIn} stale={account.stale} /></Suspense>
               <For each={account.workspaces}>{(w) => <OtherTile w={w} account={account} />}</For>
             </>
           )}
         </For>
       </div>
-      <RemoveWorkspaceDialog workspace={removing()} onCancel={() => setRemoving(null)} onRemove={remove} onUnavailable={() => setRevokeUnavailable(true)} />
+      <Show when={removing()}><Suspense fallback={null}><RemoveWorkspaceDialog workspace={removing()} onCancel={() => setRemoving(null)} onRemove={remove} onUnavailable={() => setRevokeUnavailable(true)} /></Suspense></Show>
       <ToastPortal><Show when={revokeUnavailable()}><Toast onDismiss={() => setRevokeUnavailable(false)}>{t("shell.workspaces.revoke_unavailable")}</Toast></Show></ToastPortal>
       <ColumnFoot tools={props.tools} open={ws.activo() ?? null} activeContext={ws.activoContexto()} onSettings={props.onSettings} onReportarBug={props.onReportarBug} />
     </nav>
@@ -370,7 +370,7 @@ function ColumnFoot(props: {
         <span aria-hidden="true" class="my-1 h-px w-6 shrink-0 bg-border-strong" />
       </Show>
       {/* Sólo la computadora de esta ventana: en la web la orden iría a una máquina remota. */}
-      <Show when={import.meta.env.MODE !== "web"}><KeepAwake /></Show>
+      <Show when={import.meta.env.MODE !== "web"}><Suspense fallback={null}><KeepAwake /></Suspense></Show>
       <Pressable class={boton} aria-label={t("settings.title")} title={t("settings.title")} onClick={() => props.onSettings()}>
         <SettingsIcon size={17} aria-hidden="true" />
       </Pressable>

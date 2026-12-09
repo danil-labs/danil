@@ -38,7 +38,6 @@ import { DEFAULT_RAIL_RETRY_DELAYS_MS, webRailCatalog } from '../../../session/s
 import { mutatesSessionReads, type WebSessionStatus, webSessionCommands } from '../../../session/src/web-session-contexts';
 import { windowActiveContext } from '../../../session/src/window-active-context';
 import { organizationMachine, windowBilling } from '../../../session/src/window-billing';
-import { invalidateWorkspaceLogo } from '../shell/logo-src';
 import { sessionRailState } from '../shell/session-groups';
 import { clearEngineQueries, queryClient } from '../app/query-client';
 import { invalidateAfterWrite, QueryObserver } from '../../../platform-client/src/queries';
@@ -352,7 +351,7 @@ export function startWindow(options: WebSessionDeployment, root: HTMLElement) {
         accountOf: (ctx, ws) => rail.accountOf(ctx, ws),
         catalogWorkspaces: (ctx) => rail.workspaces(ctx),
         waitCatalog: () => (rail.settled() || rail.retrying() ? Promise.resolve() : rail.refresh()),
-        onMutated: ({ context, workspace }) => invalidateWorkspaceLogo({ context, workspace }),
+        onMutated: ({ context, workspace }) => { void import('../shell/logo-src').then((m) => m.invalidateWorkspaceLogo({ context, workspace })).catch(() => {}); },
       }), projects: webEdgeWorkspaceProjects(plain, () => active.current()?.context ?? null, {
         directory, queries: queryClient,
         accountOf: (ctx, ws) => rail.accountOf(ctx, ws),

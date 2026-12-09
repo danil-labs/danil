@@ -1,3 +1,4 @@
+import "../../../ui/src/locales/danilPhrases";
 import Bug from "lucide-solid/icons/bug";
 import LogOut from "lucide-solid/icons/log-out";
 import { type Accessor, For, Show } from "solid-js";

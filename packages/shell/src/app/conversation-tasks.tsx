@@ -4,7 +4,7 @@ import { type DragPoint } from "../../../ui/src/lib/pointer-drag.ts";
 import { moviendoHueco } from "../../../ui/src/lib/sites";
 import { taskSideLayout, taskSideUsesSplitWidth, type TaskFiles } from "../../../ui/src/lib/taskFiles.ts";
 import { cn } from "../../../ui/src/lib/utils";
-import { DelegatedPanel, type DelegatedPanelModel } from "../../../features/projects/src/screens/DelegatedTasks";
+import { type DelegatedPanelModel } from "../../../features/projects/src/screens/DelegatedToolbar";
 import { type SearchSurface } from "../../../features/chat/src/screens/ThreadSearch.tsx";
 import { taskSideWidth } from "../../../features/code/src/screens/TaskFilesRow";
 import { createDockMotion, isCompactDock, TaskSideShell } from "../../../features/code/src/screens/TaskSide";
@@ -12,7 +12,7 @@ import { type SessionRow } from "../../../features/projects/src/screens/Sessions
 import { BELOW_LOCATION } from "../../../host/src/window";
 import { visoresDeCodigo } from "../featureSlots";
 import type { createUsage } from "../shell/usage";
-import { ArtifactDrawer, SearchPanel, SubtaskSidePanel, TaskFilesCard, UsagePanel } from "./lazy-screens";
+import { ArtifactDrawer, DelegatedPanel, SearchPanel, SubtaskSidePanel, TaskFilesCard, UsagePanel } from "./lazy-screens";
 
 export type CeldasDeTareasDeps = {
   PanelDeChat: (pp: { sesion: string | null; proyecto?: string | null; soloLectura?: boolean; inline?: boolean }) => JSX.Element;
