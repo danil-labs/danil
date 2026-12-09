@@ -12,6 +12,7 @@
     "reauth",
     "top_up",
     "raise_spend_limit",
+    "manage_plan",
     "select_org",
     "select_workspace",
     "grant_consent",
@@ -20,6 +21,7 @@
     "reclaim_storage",
     "new_task",
     "open_desktop",
+    "update_engine",
     "reload",
     "retry"
   ],
@@ -135,6 +137,13 @@
         "danil-engine"
       ]
     },
+    "command": {
+      "status_class": "error",
+      "retryable": false,
+      "producers": [
+        "danil-engine"
+      ]
+    },
     "command_failed": {
       "status_class": "error",
       "action": "retry",
@@ -145,6 +154,13 @@
     },
     "command_line_too_long": {
       "status_class": "action_required",
+      "retryable": false,
+      "producers": [
+        "danil-engine"
+      ]
+    },
+    "command_not_allowed": {
+      "status_class": "error",
       "retryable": false,
       "producers": [
         "danil-engine"
@@ -299,6 +315,14 @@
         "danil-engine"
       ]
     },
+    "engine_start_failed": {
+      "status_class": "error",
+      "action": "retry",
+      "retryable": true,
+      "producers": [
+        "danil-engine"
+      ]
+    },
     "engine_starting": {
       "status_class": "transient",
       "retryable": true,
@@ -312,7 +336,8 @@
       "producers": [
         "machine-provisioning",
         "relay"
-      ]
+      ],
+      "action": "manage_plan"
     },
     "entitlement_suspended": {
       "status_class": "action_required",
@@ -320,7 +345,8 @@
       "producers": [
         "machine-provisioning",
         "relay"
-      ]
+      ],
+      "action": "manage_plan"
     },
     "forbidden": {
       "status_class": "action_required",
@@ -429,6 +455,13 @@
       "retryable": true,
       "producers": [
         "edge"
+      ]
+    },
+    "history_busy": {
+      "status_class": "transient",
+      "retryable": true,
+      "producers": [
+        "danil-engine"
       ]
     },
     "host_unavailable": {
@@ -604,7 +637,8 @@
       "retryable": false,
       "producers": [
         "danil-engine"
-      ]
+      ],
+      "action": "manage_plan"
     },
     "local_models_removed": {
       "status_class": "action_required",
@@ -664,7 +698,8 @@
       "retryable": false,
       "producers": [
         "relay"
-      ]
+      ],
+      "action": "manage_plan"
     },
     "machine_timeout": {
       "status_class": "error",
@@ -902,6 +937,15 @@
         "relay"
       ]
     },
+    "payload_too_large": {
+      "status_class": "error",
+      "retryable": false,
+      "producers": [
+        "danil-engine",
+        "machine-provisioning",
+        "relay"
+      ]
+    },
     "pending_timeout": {
       "status_class": "error",
       "action": "retry",
@@ -1007,6 +1051,15 @@
         "danil-engine"
       ]
     },
+    "revoked": {
+      "status_class": "action_required",
+      "action": "reauth",
+      "retryable": false,
+      "producers": [
+        "danil-engine",
+        "relay"
+      ]
+    },
     "route_not_found": {
       "status_class": "error",
       "retryable": false,
@@ -1019,7 +1072,8 @@
       "retryable": false,
       "producers": [
         "relay"
-      ]
+      ],
+      "action": "select_org"
     },
     "runs_on_unavailable": {
       "status_class": "transient",
@@ -1051,6 +1105,14 @@
         "edge",
         "machine-provisioning",
         "relay"
+      ]
+    },
+    "service_version": {
+      "status_class": "action_required",
+      "action": "update_engine",
+      "retryable": false,
+      "producers": [
+        "danil-engine"
       ]
     },
     "session_expired": {
@@ -1140,9 +1202,17 @@
       "producers": [
         "machine-provisioning",
         "relay"
-      ]
+      ],
+      "action": "manage_plan"
     },
     "task_busy": {
+      "status_class": "transient",
+      "retryable": true,
+      "producers": [
+        "danil-engine"
+      ]
+    },
+    "task_family_busy": {
       "status_class": "transient",
       "retryable": true,
       "producers": [
@@ -1257,7 +1327,7 @@
     },
     "version_mismatch": {
       "status_class": "action_required",
-      "action": "reload",
+      "action": "update_engine",
       "retryable": false,
       "producers": [
         "danil-engine",
@@ -1323,10 +1393,19 @@
       ]
     },
     "workspace_mismatch": {
-      "status_class": "error",
+      "status_class": "action_required",
+      "action": "select_workspace",
       "retryable": false,
       "producers": [
         "edge"
+      ]
+    },
+    "workspace_not_linked": {
+      "status_class": "action_required",
+      "action": "reauth",
+      "retryable": false,
+      "producers": [
+        "danil-engine"
       ]
     },
     "workspace_rate_limited": {

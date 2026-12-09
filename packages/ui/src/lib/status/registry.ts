@@ -1,12 +1,12 @@
 /**
- * Generado desde `contracts/status-class-v1/registry.json` (danil-contracts @ a3ade59d9a6c).
+ * Generado desde `contracts/status-class-v1/registry.json` (danil-contracts @ a10dc1e740cf).
  * No editar a mano: regenerar con `node packages/ui/scripts/sync-status-registry.mjs`.
  */
 
 export const STATUS_CLASSES = ["error","transient","quota_limit","info","action_required"] as const;
 export type StatusClass = (typeof STATUS_CLASSES)[number];
 
-export const CONTRACT_STATUS_ACTIONS = ["switch_account","reauth","top_up","raise_spend_limit","select_org","select_workspace","grant_consent","pick_model","compact_context","reclaim_storage","new_task","open_desktop","reload","retry"] as const;
+export const CONTRACT_STATUS_ACTIONS = ["switch_account","reauth","top_up","raise_spend_limit","manage_plan","select_org","select_workspace","grant_consent","pick_model","compact_context","reclaim_storage","new_task","open_desktop","update_engine","reload","retry"] as const;
 export type ContractStatusAction = (typeof CONTRACT_STATUS_ACTIONS)[number];
 
 export type ContractStatusSpec = {
@@ -31,8 +31,10 @@ export const CONTRACT_STATUS_CODES: Readonly<Record<string, ContractStatusSpec>>
   client_busy: { status_class: "transient", retryable: true },
   client_consent_required: { status_class: "action_required", action: "grant_consent", retryable: false },
   client_revoked: { status_class: "action_required", action: "reauth", retryable: false },
+  command: { status_class: "error", retryable: false },
   command_failed: { status_class: "error", action: "retry", retryable: true },
   command_line_too_long: { status_class: "action_required", retryable: false },
+  command_not_allowed: { status_class: "error", retryable: false },
   connection_lost: { status_class: "transient", retryable: true },
   contexto_lleno: { status_class: "action_required", action: "compact_context", retryable: false },
   coordination_budget_exhausted: { status_class: "action_required", retryable: false },
@@ -53,9 +55,10 @@ export const CONTRACT_STATUS_CODES: Readonly<Record<string, ContractStatusSpec>>
   engine_busy: { status_class: "transient", retryable: true },
   engine_production_window: { status_class: "action_required", retryable: false },
   engine_root_not_owned: { status_class: "action_required", retryable: false },
+  engine_start_failed: { status_class: "error", action: "retry", retryable: true },
   engine_starting: { status_class: "transient", retryable: true },
-  entitlement_revoked: { status_class: "action_required", retryable: false },
-  entitlement_suspended: { status_class: "action_required", retryable: false },
+  entitlement_revoked: { status_class: "action_required", action: "manage_plan", retryable: false },
+  entitlement_suspended: { status_class: "action_required", action: "manage_plan", retryable: false },
   forbidden: { status_class: "action_required", retryable: false },
   free_router_consent_required: { status_class: "action_required", action: "grant_consent", retryable: false },
   free_router_mcp_credentials: { status_class: "action_required", retryable: false },
@@ -70,6 +73,7 @@ export const CONTRACT_STATUS_CODES: Readonly<Record<string, ContractStatusSpec>>
   handler_unavailable: { status_class: "action_required", action: "new_task", retryable: false },
   handoff_chain_limit: { status_class: "quota_limit", retryable: false },
   harness_unavailable: { status_class: "error", action: "retry", retryable: true },
+  history_busy: { status_class: "transient", retryable: true },
   host_unavailable: { status_class: "transient", retryable: true },
   idempotency_conflict: { status_class: "error", retryable: false },
   idempotency_key_reused: { status_class: "error", retryable: false },
@@ -91,7 +95,7 @@ export const CONTRACT_STATUS_CODES: Readonly<Record<string, ContractStatusSpec>>
   io: { status_class: "error", action: "retry", retryable: true },
   json_body_required: { status_class: "error", retryable: false },
   keychain_no_session: { status_class: "action_required", action: "reauth", retryable: false },
-  license_required: { status_class: "action_required", retryable: false },
+  license_required: { status_class: "action_required", action: "manage_plan", retryable: false },
   local_models_removed: { status_class: "action_required", action: "pick_model", retryable: false },
   machine_busy: { status_class: "transient", retryable: true },
   machine_lost: { status_class: "error", action: "retry", retryable: true },
@@ -99,7 +103,7 @@ export const CONTRACT_STATUS_CODES: Readonly<Record<string, ContractStatusSpec>>
   machine_start_unavailable: { status_class: "error", action: "retry", retryable: true },
   machine_starting: { status_class: "transient", retryable: true },
   machine_stopped: { status_class: "info", retryable: false },
-  machine_suspended: { status_class: "action_required", retryable: false },
+  machine_suspended: { status_class: "action_required", action: "manage_plan", retryable: false },
   machine_timeout: { status_class: "error", action: "retry", retryable: true },
   machine_unreachable: { status_class: "error", action: "retry", retryable: true },
   membership_unavailable: { status_class: "transient", retryable: true },
@@ -130,6 +134,7 @@ export const CONTRACT_STATUS_CODES: Readonly<Record<string, ContractStatusSpec>>
   origin_forbidden: { status_class: "error", retryable: false },
   outcome_unknown: { status_class: "info", retryable: false },
   owner_not_authorized: { status_class: "action_required", retryable: false },
+  payload_too_large: { status_class: "error", retryable: false },
   pending_timeout: { status_class: "error", action: "retry", retryable: true },
   personal_machine_limit: { status_class: "quota_limit", retryable: false },
   policy_denied: { status_class: "action_required", retryable: false },
@@ -144,12 +149,14 @@ export const CONTRACT_STATUS_CODES: Readonly<Record<string, ContractStatusSpec>>
   request_cancelled: { status_class: "info", retryable: false },
   response_too_large: { status_class: "error", retryable: false },
   resync_required: { status_class: "transient", retryable: true },
+  revoked: { status_class: "action_required", action: "reauth", retryable: false },
   route_not_found: { status_class: "error", retryable: false },
-  runs_on_denied: { status_class: "action_required", retryable: false },
+  runs_on_denied: { status_class: "action_required", action: "select_org", retryable: false },
   runs_on_unavailable: { status_class: "transient", retryable: true },
   service_binding_unavailable: { status_class: "error", action: "retry", retryable: true },
   service_busy: { status_class: "transient", retryable: true },
   service_unavailable: { status_class: "error", action: "retry", retryable: true },
+  service_version: { status_class: "action_required", action: "update_engine", retryable: false },
   session_expired: { status_class: "action_required", action: "reauth", retryable: false },
   session_selection_unavailable: { status_class: "error", action: "retry", retryable: true },
   sin_cupo: { status_class: "quota_limit", action: "switch_account", retryable: true },
@@ -160,8 +167,9 @@ export const CONTRACT_STATUS_CODES: Readonly<Record<string, ContractStatusSpec>>
   storage_busy: { status_class: "transient", retryable: true },
   storage_not_ready: { status_class: "error", action: "retry", retryable: true },
   storage_unavailable: { status_class: "error", action: "retry", retryable: true },
-  suspended: { status_class: "action_required", retryable: false },
+  suspended: { status_class: "action_required", action: "manage_plan", retryable: false },
   task_busy: { status_class: "transient", retryable: true },
+  task_family_busy: { status_class: "transient", retryable: true },
   task_family_consent_required: { status_class: "action_required", action: "grant_consent", retryable: false },
   ticket_already_issued: { status_class: "error", retryable: false },
   too_many_subscriptions: { status_class: "quota_limit", retryable: true },
@@ -176,7 +184,7 @@ export const CONTRACT_STATUS_CODES: Readonly<Record<string, ContractStatusSpec>>
   upstream_redirect_rejected: { status_class: "error", retryable: false },
   upstream_response_too_large: { status_class: "error", retryable: false },
   upstream_timeout: { status_class: "error", action: "retry", retryable: true },
-  version_mismatch: { status_class: "action_required", action: "reload", retryable: false },
+  version_mismatch: { status_class: "action_required", action: "update_engine", retryable: false },
   vm_busy: { status_class: "transient", retryable: true },
   vm_running: { status_class: "transient", retryable: true },
   vm_starting: { status_class: "transient", retryable: true },
@@ -185,7 +193,8 @@ export const CONTRACT_STATUS_CODES: Readonly<Record<string, ContractStatusSpec>>
   websocket_required: { status_class: "error", retryable: false },
   workos_sync_stale: { status_class: "transient", retryable: true },
   workspace_forbidden: { status_class: "action_required", action: "select_workspace", retryable: false },
-  workspace_mismatch: { status_class: "error", retryable: false },
+  workspace_mismatch: { status_class: "action_required", action: "select_workspace", retryable: false },
+  workspace_not_linked: { status_class: "action_required", action: "reauth", retryable: false },
   workspace_rate_limited: { status_class: "quota_limit", retryable: true },
   workspace_selection_required: { status_class: "action_required", action: "select_workspace", retryable: false },
   ws_close_1013: { status_class: "transient", retryable: true },

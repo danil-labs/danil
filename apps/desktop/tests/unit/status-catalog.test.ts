@@ -9,6 +9,7 @@ import { SERVICE_KEYS } from "../../../../packages/features/machines/src/model/r
 import {
   ACTION_LABEL_KEY,
   CLASS_FALLBACK_MESSAGE_KEY,
+  CLIENT_ONLY_STATUS_CODES,
   CONTRACT_STATUS_ACTIONS,
   STATUS_CATALOG,
   STATUS_CLASSES,
@@ -159,6 +160,14 @@ test("G4: paridad 100% entre STATUS_CATALOG y contracts/status-class-v1/registry
 
   for (const action of CONTRACT_REGISTRY.actions) {
     assert.ok(Object.hasOwn(ACTION_LABEL_KEY, action), `acción del contrato "${action}" falta en ACTION_LABEL_KEY`);
+  }
+
+  // Ningún código solo-cliente debe duplicar un código ya publicado en `registry.json`.
+  for (const clientCode of Object.keys(CLIENT_ONLY_STATUS_CODES)) {
+    assert.ok(
+      !Object.hasOwn(CONTRACT_REGISTRY.codes, clientCode),
+      `CLIENT_ONLY_STATUS_CODES.${clientCode} ya existe en registry.json: quitar código muerto`,
+    );
   }
 });
 
@@ -377,4 +386,5 @@ test("decisiones de producto: machine_starting es transient y sin_saldo ofrece t
   assert.equal(codeOf({ code: "command_failed", detail: { code: "disk_full" } }), "disk_full");
   assert.equal(codeOf({ code: 4001 }), "ws_close_4001");
   assert.equal(codeOf("ws_4001"), "ws_close_4001");
+  assert.equal(codeOf("history.error.busy"), "history_busy");
 });

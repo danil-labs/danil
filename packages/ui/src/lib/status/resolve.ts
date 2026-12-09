@@ -65,6 +65,7 @@ function normalizeCodeString(raw: string): string | null {
     const sub = s.slice("chat.failure.".length);
     if (Object.hasOwn(STATUS_CATALOG, sub)) return sub;
   }
+  if (s === "history.error.busy") return "history_busy";
   if (s === "chat.turn.unsaved") return "turn_unsaved";
   if (s === "service.error.command" || s === "shell.service.command") return "command";
   if (s === "shell.service.busy") return "service_busy";

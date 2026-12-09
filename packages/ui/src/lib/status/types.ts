@@ -11,7 +11,7 @@ import {
 
 export { CONTRACT_STATUS_ACTIONS, STATUS_CLASSES, type ContractStatusAction, type StatusClass };
 
-export type StatusAction = ContractStatusAction | "billing" | "update_engine" | "settings";
+export type StatusAction = ContractStatusAction | "settings";
 
 export type AutoRetry = "until_online" | "retry_after" | "backoff" | "reload";
 

@@ -143,7 +143,8 @@ function legacyAction(code: string, action?: string): MachineFailureAction | und
   if (code === "version_mismatch" || code === "machine_outdated" || action === "update_engine") return "update";
   if (action === "reauth" || action === "open_desktop") return "reconnect";
   if (action === "select_org" || action === "select_workspace") return "switch_org";
-  if (action === "retry" || action === "billing") return action;
+  if (action === "manage_plan") return "billing";
+  if (action === "retry") return "retry";
   return undefined;
 }
 

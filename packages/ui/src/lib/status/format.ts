@@ -9,6 +9,7 @@ export const ACTION_LABEL_KEY: Readonly<Record<StatusAction, WordKey>> = {
   reauth: "chat.failure.reconnect",
   top_up: "chat.failure.top_up",
   raise_spend_limit: "common.status.action.raise_spend_limit",
+  manage_plan: "common.status.action.billing",
   select_org: "common.status.action.switch_org",
   select_workspace: "common.status.action.select_workspace",
   grant_consent: "common.status.action.grant_consent",
@@ -17,9 +18,8 @@ export const ACTION_LABEL_KEY: Readonly<Record<StatusAction, WordKey>> = {
   reclaim_storage: "common.status.action.reclaim_storage",
   new_task: "common.status.action.new_task",
   open_desktop: "common.status.action.open_desktop",
-  reload: "common.failure.reload",
-  billing: "common.status.action.billing",
   update_engine: "common.status.action.update_engine",
+  reload: "common.failure.reload",
   settings: "common.status.action.settings",
 };
 
