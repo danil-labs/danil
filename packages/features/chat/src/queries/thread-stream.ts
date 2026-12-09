@@ -116,7 +116,7 @@ export function createThreadStream(deps: ThreadStreamDeps) {
   // —`chat::vivos()` es un conjunto de sesiones, cada turno corre en su
   // propio hilo—: lo que faltaba estaba aquí.
   const [vivas, setVivas] = createSignal<string[]>([]);
-  const finishedTurns = new Map<string, boolean | null | undefined>();
+  const finishedTurns = new Map<string, { ok: boolean | null | undefined; statusClass?: string | null }>();
   const [settlingTurns, setSettlingTurns] = createSignal<string[]>([]);
   const turnRevisions = new Map<string, number>();
   function advanceTurn(id: string) {

@@ -95,6 +95,8 @@ export type Turn = {
   code?: CodeRange[] | null;
   /** "fallo" en un cierre que tiene que seguir visible al reabrir la tarea. */
   meta?: string | null;
+  /** Clase aditiva de estado del productor (`platform/status-class-v1`); manda sobre `meta`. */
+  status_class?: string | null;
   /** Por qué falló, cuando se pudo clasificar. Ver `failures::Fallo`. */
   fallo?: FalloDelTurno | null;
   /** Con qué cuenta siguió tras quedarse sin cupo. Ver `quota::QuotaResume`. */

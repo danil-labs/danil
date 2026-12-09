@@ -148,6 +148,7 @@ function buildRawBlocks(
       m.role !== "system"
       || m.meta === "history_gap"
       || m.meta === "fallo"
+      || Boolean(m.status_class)
       || m.meta === "interrupted"
       || m.meta === "aviso"
       || m.meta === "cupo"

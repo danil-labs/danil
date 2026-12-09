@@ -69,7 +69,7 @@ export type TurnFailureInput = {
   vuelve_en?: number;
   reintentos?: number;
   resumes_at?: number;
-  status_class?: StatusClass;
+  status_class?: StatusClass | string | null;
   action?: string;
   retry_at?: number;
   retry_after_s?: number;

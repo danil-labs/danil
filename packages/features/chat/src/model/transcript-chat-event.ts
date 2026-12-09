@@ -93,6 +93,10 @@ export type ChatEvent = {
   task?: SenderTask;
   /** En `done`, si el turno cerró bien. En `tool_done`, si el paso salió bien. */
   ok: boolean | null;
+  /** Clase aditiva de estado en `done` (`platform/status-class-v1`); manda sobre `ok`. */
+  status_class?: string | null;
+  /** Epoch ms en que se puede reintentar/reanudar (p. ej. `quota_limit`). */
+  retry_at?: number | null;
   /** Solo en `permission`: correlaciona la decisión con el agente que la pidió. */
   request_id: string | null;
   /**

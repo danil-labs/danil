@@ -46,6 +46,8 @@ export type Line =
       agent?: string;
       /** `fallo` o `cupo`: la frase se arma al pintar, con la lengua de quien mira. */
       meta?: string | null;
+      /** Clase aditiva de estado del turno (`platform/status-class-v1`); manda sobre `meta`. */
+      status_class?: string | null;
       fallo?: TurnFailure | null;
       quota?: QuotaChange | null;
     }
@@ -165,6 +167,7 @@ export function linesOfTurn(
       ...(model ? { model } : {}),
       ...(turn.agent ? { agent: turn.agent } : {}),
       ...(turn.meta ? { meta: turn.meta } : {}),
+      ...(turn.status_class ? { status_class: turn.status_class } : {}),
       ...(turn.fallo ? { fallo: turn.fallo } : {}),
       ...(turn.quota ? { quota: turn.quota } : {}),
     };
@@ -275,7 +278,7 @@ export type WorkThread = { lines: ChatLine[]; live: ChatLine[]; runs: WorkRun[] 
 const opensRun = (turn: Turn) => turn.role === "user" && !turn.permission && !turn.answers?.length && !turn.shell;
 const isSegment = (turn: Turn) => turn.role !== "user" && turn.role !== "system" && turn.role !== "shell";
 const isEmpty = (line: Line) =>
-  line.kind === "message" && !line.text && !line.images.length && !line.attachments.length && !line.refs?.length && line.meta !== "fallo" && line.meta !== "cupo" && !line.fallo;
+  line.kind === "message" && !line.text && !line.images.length && !line.attachments.length && !line.refs?.length && line.meta !== "fallo" && line.meta !== "cupo" && !line.fallo && !line.status_class;
 
 function decisionOf(turn: Turn): Step | null {
   if (!turn.permission) return null;
