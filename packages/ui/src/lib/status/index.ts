@@ -1,6 +1,8 @@
 export {
+  CONTRACT_STATUS_ACTIONS,
   STATUS_CLASSES,
   type AutoRetry,
+  type ContractStatusAction,
   type Status,
   type StatusAction,
   type StatusClass,
@@ -10,7 +12,12 @@ export {
   type StatusPresentation,
   type TurnFailureInput,
 } from "./types.ts";
-export { STATUS_CATALOG, isStatusClass, normalizeStatusAction } from "./catalog.ts";
+export {
+  CLASS_FALLBACK_MESSAGE_KEY,
+  STATUS_CATALOG,
+  isStatusClass,
+  normalizeStatusAction,
+} from "./catalog.ts";
 export {
   ACTION_LABEL_KEY,
   formatQuotaResume,

@@ -53,9 +53,12 @@ export { ACCESS_CONTACT, accessMailto } from "./lib/contact.ts";
 export { type StorageAlert, type StorageLevel, type StorageNotice, DISK_FULL, DISK_FULL_KEY, STORAGE_LEVELS, STORAGE_NOTICE_KEYS, disksOf, isDiskFull, keepDismissed, parseStorageAlert, sameStorageAlert, storageAlertOf, storageNotice, withStorageAlert, worstStorage } from "./lib/disk-space.ts";
 export {
   ACTION_LABEL_KEY,
+  CLASS_FALLBACK_MESSAGE_KEY,
+  CONTRACT_STATUS_ACTIONS,
   STATUS_CATALOG,
   STATUS_CLASSES,
   type AutoRetry,
+  type ContractStatusAction,
   type FormattedMachineFailure,
   type MachineFailureAction,
   type MachineFailureContext,

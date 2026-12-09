@@ -51,74 +51,47 @@ export type MachineFailureContext = {
   inactiveOrg?: boolean;
 };
 
-const MACHINE_CODES = /*#__PURE__*/ new Set([
-  "unknown_machine",
-  "inactive_organization",
-  "machine_stopped",
-  "machine_starting",
-  "machine_suspended",
-  "machine_unreachable",
-  "machine_off",
-  "machine_asleep",
-  "machine_outdated",
-  "machine_lost",
-  "machine_timeout",
-  "app_unavailable",
-  "insufficient_capacity",
-  "entitlement_revoked",
-  "entitlement_suspended",
-  "plan_blocked",
-  "no_capacity",
-  "suspended",
-  "storage_busy",
-  "membership_unavailable",
-  "not_remotely_startable",
-  "start_failed",
-  "start_timeout",
-  "version_mismatch",
-  "license_required",
-  "operation_in_progress",
-  "queue_full",
-  "payload_too_large",
-  "runs_on_denied",
-  "machine_not_found",
-  "machine_start_unavailable",
-]);
+const LEGACY_FLEET_MESSAGE = /^(unknown_machine)\s*\([^)]+\)$/;
 
-const MACHINE_TRANSPORT_CODES = /*#__PURE__*/ new Set([
-  "machine_off",
-  "machine_stopped",
-  "machine_starting",
-  "machine_suspended",
-  "machine_lost",
-  "machine_timeout",
-  "machine_unreachable",
-  "app_unavailable",
-  "plan_blocked",
-  "entitlement_revoked",
-  "suspended",
-  "operation_in_progress",
-]);
+const MACHINE_MESSAGE_PREFIX = "web.machines.";
 
-export function isMachineTransportError(error: unknown): boolean {
-  const code = codeOf(error);
-  return code !== null && MACHINE_TRANSPORT_CODES.has(code);
+function isMachineCode(code: string): boolean {
+  const entry = STATUS_CATALOG[code];
+  if (!entry) return false;
+  return (
+    entry.messageKey.startsWith(MACHINE_MESSAGE_PREFIX)
+    || code === "app_unavailable"
+    || code === "membership_unavailable"
+    || code === "operation_in_progress"
+  );
 }
 
+/** True si el error indica máquina apagada, arrancando, suspendida o sin enlace. */
+export function isMachineTransportError(error: unknown): boolean {
+  const extracted = extractMachineErrorCode(error);
+  if (!extracted) return false;
+  return STATUS_CATALOG[extracted.code]?.reachable === false;
+}
+
+/** Extrae un código conocido de error de máquina desde FleetError, HostError u objeto estructurado. */
 export function extractMachineErrorCode(error: unknown): { code: string; detail: string | null } | null {
-  const code = codeOf(error);
-  if (!code || !MACHINE_CODES.has(code)) return null;
+  let code = codeOf(error);
+  if (!code && error instanceof Error) {
+    const match = LEGACY_FLEET_MESSAGE.exec(error.message.trim());
+    if (match?.[1]) code = match[1];
+  }
+  if (!code || !isMachineCode(code)) return null;
   const rawDetail =
-    error && typeof error === "object" && typeof (error as { detail?: unknown }).detail === "string"
-      ? ((error as { detail: string }).detail.trim() || null)
+    error && typeof error === "object" && "detail" in error && typeof (error as { detail?: unknown }).detail === "string"
+      ? (error as { detail: string }).detail.trim() || null
       : null;
   return { code, detail: rawDetail };
 }
 
-function legacyKindAndTone(code: string, messageKey: string): { kind: MachineLifecycleKind; tone: MachineFailureTone } {
+function legacyKindAndTone(code: string): { kind: MachineLifecycleKind; tone: MachineFailureTone } {
   switch (code) {
-    case "inactive_organization":
     case "unknown_machine":
+    case "inactive_organization":
     case "machine_not_found":
     case "runs_on_denied":
       return { kind: "org_mismatch", tone: "warning" };
@@ -150,7 +123,7 @@ function legacyKindAndTone(code: string, messageKey: string): { kind: MachineLif
       return { kind: "waking", tone: "neutral" };
     case "machine_stopped":
     case "machine_off":
-      return { kind: messageKey === "web.machines.off_action" ? "stopped" : "stopped", tone: "neutral" };
+      return { kind: "stopped", tone: "neutral" };
     case "not_remotely_startable":
     case "machine_asleep":
     case "machine_unreachable":
@@ -165,10 +138,12 @@ function legacyKindAndTone(code: string, messageKey: string): { kind: MachineLif
 }
 
 function legacyAction(code: string, action?: string): MachineFailureAction | undefined {
-  if (code === "machine_lost" || code === "app_unavailable") return "reconnect";
+  if (code === "machine_lost" || code === "app_unavailable" || code === "machine_unreachable") return "reconnect";
   if (code === "no_capacity" || code === "insufficient_capacity" || code === "storage_busy") return "retry";
-  if (action === "update_engine") return "update";
-  if (action === "retry" || action === "reconnect" || action === "billing" || action === "switch_org") return action;
+  if (code === "version_mismatch" || code === "machine_outdated" || action === "update_engine") return "update";
+  if (action === "reauth" || action === "open_desktop") return "reconnect";
+  if (action === "select_org" || action === "select_workspace") return "switch_org";
+  if (action === "retry" || action === "billing") return action;
   return undefined;
 }
 
@@ -176,7 +151,8 @@ export function classifyMachineFailure(error: unknown, ctx: MachineFailureContex
   const extracted = extractMachineErrorCode(error);
   if (!extracted) return null;
 
-  const status = statusOf(error, ctx);
+  const normalizedInput = error instanceof Error && !("code" in error) ? { code: extracted.code } : error;
+  const status = statusOf(normalizedInput, ctx);
   const fallbackName = ctx.lang === "en" ? "your machine" : "tu máquina";
   const name = ctx.machineName?.trim() || fallbackName;
   const knownState = (ctx.state ?? ctx.power ?? "").trim();
@@ -189,10 +165,9 @@ export function classifyMachineFailure(error: unknown, ctx: MachineFailureContex
     messageKey = "web.machines.lost_calm";
   }
 
-  let { kind, tone } = legacyKindAndTone(status.code, messageKey);
+  let { kind, tone } = legacyKindAndTone(status.code);
   let action = legacyAction(status.code, status.action);
 
-  // `machine_off` sin `wakes` y sin estado `stopped` reporta `unreachable` en la fachada heredada.
   if (
     (status.code === "machine_off" || status.code === "membership_unavailable")
     && knownState !== "stopped"
@@ -212,8 +187,7 @@ export function classifyMachineFailure(error: unknown, ctx: MachineFailureContex
     action = undefined;
   }
 
-  const params =
-    messageKey === "web.machines.org_mismatch" ? undefined : { name };
+  const params = messageKey === "web.machines.org_mismatch" ? undefined : { name };
 
   return {
     kind,

@@ -1,0 +1,1386 @@
+{
+  "schema_version": 1,
+  "status_classes": [
+    "error",
+    "transient",
+    "quota_limit",
+    "info",
+    "action_required"
+  ],
+  "actions": [
+    "switch_account",
+    "reauth",
+    "top_up",
+    "raise_spend_limit",
+    "select_org",
+    "select_workspace",
+    "grant_consent",
+    "pick_model",
+    "compact_context",
+    "reclaim_storage",
+    "new_task",
+    "open_desktop",
+    "reload",
+    "retry"
+  ],
+  "codes": {
+    "acceptance_unknown": {
+      "status_class": "info",
+      "retryable": false,
+      "producers": [
+        "danil-engine"
+      ]
+    },
+    "admin_required": {
+      "status_class": "action_required",
+      "retryable": false,
+      "producers": [
+        "edge"
+      ]
+    },
+    "app_unavailable": {
+      "status_class": "transient",
+      "retryable": true,
+      "producers": [
+        "danil-engine"
+      ]
+    },
+    "audience_scope_forbidden": {
+      "status_class": "error",
+      "retryable": false,
+      "producers": [
+        "edge"
+      ]
+    },
+    "authentication_failed": {
+      "status_class": "action_required",
+      "action": "reauth",
+      "retryable": false,
+      "producers": [
+        "danil-engine"
+      ]
+    },
+    "authorization_forbidden": {
+      "status_class": "action_required",
+      "retryable": false,
+      "producers": [
+        "edge"
+      ]
+    },
+    "authorization_stale": {
+      "status_class": "transient",
+      "retryable": true,
+      "producers": [
+        "edge"
+      ]
+    },
+    "authorization_superseded": {
+      "status_class": "action_required",
+      "action": "reauth",
+      "retryable": false,
+      "producers": [
+        "edge"
+      ]
+    },
+    "authorization_unavailable": {
+      "status_class": "transient",
+      "retryable": true,
+      "producers": [
+        "edge",
+        "relay"
+      ]
+    },
+    "batch_invalid": {
+      "status_class": "error",
+      "retryable": false,
+      "producers": [
+        "machine-provisioning"
+      ]
+    },
+    "billing_unavailable": {
+      "status_class": "error",
+      "action": "retry",
+      "retryable": true,
+      "producers": [
+        "edge"
+      ]
+    },
+    "carrier_not_allowed": {
+      "status_class": "error",
+      "retryable": false,
+      "producers": [
+        "edge"
+      ]
+    },
+    "client_busy": {
+      "status_class": "transient",
+      "retryable": true,
+      "producers": [
+        "danil-engine"
+      ]
+    },
+    "client_consent_required": {
+      "status_class": "action_required",
+      "action": "grant_consent",
+      "retryable": false,
+      "producers": [
+        "edge"
+      ]
+    },
+    "client_revoked": {
+      "status_class": "action_required",
+      "action": "reauth",
+      "retryable": false,
+      "producers": [
+        "danil-engine"
+      ]
+    },
+    "command_failed": {
+      "status_class": "error",
+      "action": "retry",
+      "retryable": true,
+      "producers": [
+        "danil-engine"
+      ]
+    },
+    "command_line_too_long": {
+      "status_class": "action_required",
+      "retryable": false,
+      "producers": [
+        "danil-engine"
+      ]
+    },
+    "connection_lost": {
+      "status_class": "transient",
+      "retryable": true,
+      "producers": [
+        "danil-engine"
+      ]
+    },
+    "contexto_lleno": {
+      "status_class": "action_required",
+      "action": "compact_context",
+      "retryable": false,
+      "producers": [
+        "danil-engine"
+      ]
+    },
+    "coordination_budget_exhausted": {
+      "status_class": "action_required",
+      "retryable": false,
+      "producers": [
+        "danil-engine"
+      ]
+    },
+    "cors_forbidden": {
+      "status_class": "error",
+      "retryable": false,
+      "producers": [
+        "edge"
+      ]
+    },
+    "create_rate_limited": {
+      "status_class": "quota_limit",
+      "retryable": true,
+      "producers": [
+        "danil-engine"
+      ]
+    },
+    "credencial": {
+      "status_class": "action_required",
+      "action": "reauth",
+      "retryable": false,
+      "producers": [
+        "danil-engine"
+      ]
+    },
+    "csrf_failed": {
+      "status_class": "error",
+      "action": "reload",
+      "retryable": true,
+      "producers": [
+        "edge"
+      ]
+    },
+    "danil_auth_unavailable": {
+      "status_class": "action_required",
+      "action": "reauth",
+      "retryable": false,
+      "producers": [
+        "danil-engine"
+      ]
+    },
+    "danil_mcp_not_found": {
+      "status_class": "error",
+      "retryable": false,
+      "producers": [
+        "danil-engine"
+      ]
+    },
+    "danil_mcp_not_implemented": {
+      "status_class": "error",
+      "retryable": false,
+      "producers": [
+        "danil-engine"
+      ]
+    },
+    "danil_unauthorized": {
+      "status_class": "action_required",
+      "action": "reauth",
+      "retryable": false,
+      "producers": [
+        "danil-engine"
+      ]
+    },
+    "danil_upstream_unavailable": {
+      "status_class": "error",
+      "action": "retry",
+      "retryable": true,
+      "producers": [
+        "danil-engine"
+      ]
+    },
+    "delegation_depth": {
+      "status_class": "quota_limit",
+      "retryable": false,
+      "producers": [
+        "danil-engine"
+      ]
+    },
+    "dependency_unavailable": {
+      "status_class": "error",
+      "action": "retry",
+      "retryable": true,
+      "producers": [
+        "edge"
+      ]
+    },
+    "desconocido": {
+      "status_class": "error",
+      "action": "retry",
+      "retryable": true,
+      "producers": [
+        "danil-engine"
+      ]
+    },
+    "disk_full": {
+      "status_class": "action_required",
+      "action": "reclaim_storage",
+      "retryable": false,
+      "producers": [
+        "danil-engine"
+      ]
+    },
+    "email_not_verified": {
+      "status_class": "action_required",
+      "retryable": false,
+      "producers": [
+        "danil-engine"
+      ]
+    },
+    "engine_busy": {
+      "status_class": "transient",
+      "retryable": true,
+      "producers": [
+        "danil-engine"
+      ]
+    },
+    "engine_production_window": {
+      "status_class": "action_required",
+      "retryable": false,
+      "producers": [
+        "danil-engine"
+      ]
+    },
+    "engine_root_not_owned": {
+      "status_class": "action_required",
+      "retryable": false,
+      "producers": [
+        "danil-engine"
+      ]
+    },
+    "engine_starting": {
+      "status_class": "transient",
+      "retryable": true,
+      "producers": [
+        "danil-engine"
+      ]
+    },
+    "entitlement_revoked": {
+      "status_class": "action_required",
+      "retryable": false,
+      "producers": [
+        "machine-provisioning",
+        "relay"
+      ]
+    },
+    "entitlement_suspended": {
+      "status_class": "action_required",
+      "retryable": false,
+      "producers": [
+        "machine-provisioning",
+        "relay"
+      ]
+    },
+    "forbidden": {
+      "status_class": "action_required",
+      "retryable": false,
+      "producers": [
+        "danil-engine",
+        "edge",
+        "machine-provisioning",
+        "relay"
+      ]
+    },
+    "free_router_consent_required": {
+      "status_class": "action_required",
+      "action": "grant_consent",
+      "retryable": false,
+      "producers": [
+        "danil-engine"
+      ]
+    },
+    "free_router_mcp_credentials": {
+      "status_class": "action_required",
+      "retryable": false,
+      "producers": [
+        "danil-engine"
+      ]
+    },
+    "free_router_model_only": {
+      "status_class": "action_required",
+      "action": "pick_model",
+      "retryable": false,
+      "producers": [
+        "danil-engine"
+      ]
+    },
+    "free_router_model_unavailable": {
+      "status_class": "error",
+      "action": "retry",
+      "retryable": true,
+      "producers": [
+        "danil-engine"
+      ]
+    },
+    "free_router_stopped": {
+      "status_class": "error",
+      "action": "retry",
+      "retryable": true,
+      "producers": [
+        "danil-engine"
+      ]
+    },
+    "generation_revoked": {
+      "status_class": "action_required",
+      "retryable": false,
+      "producers": [
+        "danil-engine",
+        "relay"
+      ]
+    },
+    "handler_definition_modified": {
+      "status_class": "action_required",
+      "retryable": false,
+      "producers": [
+        "danil-engine"
+      ]
+    },
+    "handler_limit_unenforceable": {
+      "status_class": "action_required",
+      "retryable": false,
+      "producers": [
+        "danil-engine"
+      ]
+    },
+    "handler_mcp_server_unreachable": {
+      "status_class": "error",
+      "action": "retry",
+      "retryable": true,
+      "producers": [
+        "danil-engine"
+      ]
+    },
+    "handler_snapshot_unstable": {
+      "status_class": "transient",
+      "retryable": true,
+      "producers": [
+        "danil-engine"
+      ]
+    },
+    "handler_unavailable": {
+      "status_class": "action_required",
+      "action": "new_task",
+      "retryable": false,
+      "producers": [
+        "danil-engine"
+      ]
+    },
+    "handoff_chain_limit": {
+      "status_class": "quota_limit",
+      "retryable": false,
+      "producers": [
+        "danil-engine"
+      ]
+    },
+    "harness_unavailable": {
+      "status_class": "error",
+      "action": "retry",
+      "retryable": true,
+      "producers": [
+        "edge"
+      ]
+    },
+    "host_unavailable": {
+      "status_class": "transient",
+      "retryable": true,
+      "producers": [
+        "machine-provisioning",
+        "relay"
+      ]
+    },
+    "idempotency_conflict": {
+      "status_class": "error",
+      "retryable": false,
+      "producers": [
+        "relay"
+      ]
+    },
+    "idempotency_key_reused": {
+      "status_class": "error",
+      "retryable": false,
+      "producers": [
+        "relay"
+      ]
+    },
+    "identity_unavailable": {
+      "status_class": "error",
+      "action": "retry",
+      "retryable": true,
+      "producers": [
+        "edge"
+      ]
+    },
+    "inference_not_admitted": {
+      "status_class": "action_required",
+      "action": "top_up",
+      "retryable": false,
+      "producers": [
+        "danil-engine",
+        "treasury"
+      ]
+    },
+    "inference_provider_rate_limited": {
+      "status_class": "quota_limit",
+      "retryable": true,
+      "producers": [
+        "danil-engine",
+        "treasury"
+      ]
+    },
+    "inference_retry_suppressed": {
+      "status_class": "transient",
+      "retryable": false,
+      "producers": [
+        "danil-engine",
+        "treasury"
+      ]
+    },
+    "inference_uncertain": {
+      "status_class": "transient",
+      "retryable": false,
+      "producers": [
+        "danil-engine",
+        "treasury"
+      ]
+    },
+    "insufficient_capacity": {
+      "status_class": "transient",
+      "retryable": true,
+      "producers": [
+        "machine-provisioning",
+        "relay"
+      ]
+    },
+    "insufficient_funds": {
+      "status_class": "action_required",
+      "action": "top_up",
+      "retryable": false,
+      "producers": [
+        "danil-engine",
+        "treasury"
+      ]
+    },
+    "interrupted": {
+      "status_class": "info",
+      "retryable": false,
+      "producers": [
+        "danil-engine"
+      ]
+    },
+    "invalid_boot_token": {
+      "status_class": "action_required",
+      "retryable": false,
+      "producers": [
+        "danil-engine",
+        "relay"
+      ]
+    },
+    "invalid_bootstrap_credential": {
+      "status_class": "action_required",
+      "action": "reauth",
+      "retryable": false,
+      "producers": [
+        "edge"
+      ]
+    },
+    "invalid_relay_ticket": {
+      "status_class": "action_required",
+      "action": "reauth",
+      "retryable": true,
+      "producers": [
+        "relay"
+      ]
+    },
+    "invalid_request": {
+      "status_class": "error",
+      "retryable": false,
+      "producers": [
+        "danil-engine",
+        "edge",
+        "machine-provisioning",
+        "relay"
+      ]
+    },
+    "invalid_session": {
+      "status_class": "action_required",
+      "action": "reauth",
+      "retryable": false,
+      "producers": [
+        "edge",
+        "relay"
+      ]
+    },
+    "invalid_token": {
+      "status_class": "action_required",
+      "action": "reauth",
+      "retryable": false,
+      "producers": [
+        "danil-engine"
+      ]
+    },
+    "invalid_workspace": {
+      "status_class": "error",
+      "retryable": false,
+      "producers": [
+        "edge"
+      ]
+    },
+    "io": {
+      "status_class": "error",
+      "action": "retry",
+      "retryable": true,
+      "producers": [
+        "danil-engine"
+      ]
+    },
+    "json_body_required": {
+      "status_class": "error",
+      "retryable": false,
+      "producers": [
+        "edge"
+      ]
+    },
+    "keychain_no_session": {
+      "status_class": "action_required",
+      "action": "reauth",
+      "retryable": false,
+      "producers": [
+        "danil-engine"
+      ]
+    },
+    "license_required": {
+      "status_class": "action_required",
+      "retryable": false,
+      "producers": [
+        "danil-engine"
+      ]
+    },
+    "local_models_removed": {
+      "status_class": "action_required",
+      "action": "pick_model",
+      "retryable": false,
+      "producers": [
+        "danil-engine"
+      ]
+    },
+    "machine_busy": {
+      "status_class": "transient",
+      "retryable": true,
+      "producers": [
+        "machine-provisioning"
+      ]
+    },
+    "machine_lost": {
+      "status_class": "error",
+      "action": "retry",
+      "retryable": true,
+      "producers": [
+        "relay"
+      ]
+    },
+    "machine_not_found": {
+      "status_class": "error",
+      "retryable": false,
+      "producers": [
+        "machine-provisioning",
+        "relay"
+      ]
+    },
+    "machine_start_unavailable": {
+      "status_class": "error",
+      "action": "retry",
+      "retryable": true,
+      "producers": [
+        "relay"
+      ]
+    },
+    "machine_starting": {
+      "status_class": "transient",
+      "retryable": true,
+      "producers": [
+        "relay"
+      ]
+    },
+    "machine_stopped": {
+      "status_class": "info",
+      "retryable": false,
+      "producers": [
+        "relay"
+      ]
+    },
+    "machine_suspended": {
+      "status_class": "action_required",
+      "retryable": false,
+      "producers": [
+        "relay"
+      ]
+    },
+    "machine_timeout": {
+      "status_class": "error",
+      "action": "retry",
+      "retryable": true,
+      "producers": [
+        "relay"
+      ]
+    },
+    "machine_unreachable": {
+      "status_class": "error",
+      "action": "retry",
+      "retryable": true,
+      "producers": [
+        "relay"
+      ]
+    },
+    "membership_unavailable": {
+      "status_class": "transient",
+      "retryable": true,
+      "producers": [
+        "machine-provisioning",
+        "relay"
+      ]
+    },
+    "memoria_perdida": {
+      "status_class": "error",
+      "action": "new_task",
+      "retryable": false,
+      "producers": [
+        "danil-engine"
+      ]
+    },
+    "memory_busy": {
+      "status_class": "transient",
+      "retryable": true,
+      "producers": [
+        "danil-engine",
+        "workspaces"
+      ]
+    },
+    "memory_conflict": {
+      "status_class": "action_required",
+      "retryable": false,
+      "producers": [
+        "workspaces"
+      ]
+    },
+    "message_too_long": {
+      "status_class": "action_required",
+      "retryable": false,
+      "producers": [
+        "danil-engine"
+      ]
+    },
+    "method_not_allowed": {
+      "status_class": "error",
+      "retryable": false,
+      "producers": [
+        "edge"
+      ]
+    },
+    "modelo_no_existe": {
+      "status_class": "action_required",
+      "action": "pick_model",
+      "retryable": false,
+      "producers": [
+        "danil-engine"
+      ]
+    },
+    "moving": {
+      "status_class": "transient",
+      "retryable": true,
+      "producers": [
+        "machine-provisioning",
+        "relay"
+      ]
+    },
+    "no_danil_account": {
+      "status_class": "action_required",
+      "action": "reauth",
+      "retryable": false,
+      "producers": [
+        "danil-engine"
+      ]
+    },
+    "not_a_member": {
+      "status_class": "action_required",
+      "retryable": false,
+      "producers": [
+        "relay"
+      ]
+    },
+    "not_connected": {
+      "status_class": "action_required",
+      "action": "reauth",
+      "retryable": false,
+      "producers": [
+        "danil-engine"
+      ]
+    },
+    "not_remotely_startable": {
+      "status_class": "action_required",
+      "action": "open_desktop",
+      "retryable": false,
+      "producers": [
+        "machine-provisioning",
+        "relay"
+      ]
+    },
+    "notice_backlog_full": {
+      "status_class": "quota_limit",
+      "retryable": true,
+      "producers": [
+        "danil-engine"
+      ]
+    },
+    "offline_read_timeout": {
+      "status_class": "transient",
+      "retryable": true,
+      "producers": [
+        "machine-provisioning",
+        "relay"
+      ]
+    },
+    "offline_read_unavailable": {
+      "status_class": "transient",
+      "retryable": true,
+      "producers": [
+        "machine-provisioning",
+        "relay"
+      ]
+    },
+    "opencode_paid_model_unverified": {
+      "status_class": "action_required",
+      "action": "pick_model",
+      "retryable": false,
+      "producers": [
+        "danil-engine"
+      ]
+    },
+    "opencode_policy_unavailable": {
+      "status_class": "error",
+      "action": "retry",
+      "retryable": true,
+      "producers": [
+        "danil-engine"
+      ]
+    },
+    "operation_failed": {
+      "status_class": "error",
+      "action": "retry",
+      "retryable": true,
+      "producers": [
+        "danil-engine"
+      ]
+    },
+    "operation_in_progress": {
+      "status_class": "transient",
+      "retryable": true,
+      "producers": [
+        "relay"
+      ]
+    },
+    "operation_not_found": {
+      "status_class": "error",
+      "retryable": false,
+      "producers": [
+        "machine-provisioning",
+        "relay"
+      ]
+    },
+    "operator_quota": {
+      "status_class": "quota_limit",
+      "retryable": true,
+      "producers": [
+        "danil-engine",
+        "edge",
+        "treasury"
+      ]
+    },
+    "organization_access_denied": {
+      "status_class": "action_required",
+      "action": "select_org",
+      "retryable": false,
+      "producers": [
+        "edge"
+      ]
+    },
+    "organization_not_linked": {
+      "status_class": "action_required",
+      "action": "select_org",
+      "retryable": false,
+      "producers": [
+        "danil-engine",
+        "relay"
+      ]
+    },
+    "organization_required": {
+      "status_class": "action_required",
+      "action": "select_org",
+      "retryable": false,
+      "producers": [
+        "danil-engine",
+        "relay"
+      ]
+    },
+    "organization_selection_required": {
+      "status_class": "action_required",
+      "action": "select_org",
+      "retryable": false,
+      "producers": [
+        "edge"
+      ]
+    },
+    "origin_forbidden": {
+      "status_class": "error",
+      "retryable": false,
+      "producers": [
+        "edge"
+      ]
+    },
+    "outcome_unknown": {
+      "status_class": "info",
+      "retryable": false,
+      "producers": [
+        "danil-engine"
+      ]
+    },
+    "owner_not_authorized": {
+      "status_class": "action_required",
+      "retryable": false,
+      "producers": [
+        "danil-engine",
+        "relay"
+      ]
+    },
+    "pending_timeout": {
+      "status_class": "error",
+      "action": "retry",
+      "retryable": true,
+      "producers": [
+        "danil-engine"
+      ]
+    },
+    "personal_machine_limit": {
+      "status_class": "quota_limit",
+      "retryable": false,
+      "producers": [
+        "relay"
+      ]
+    },
+    "policy_denied": {
+      "status_class": "action_required",
+      "retryable": false,
+      "producers": [
+        "danil-engine"
+      ]
+    },
+    "politica": {
+      "status_class": "error",
+      "retryable": false,
+      "producers": [
+        "danil-engine"
+      ]
+    },
+    "producer_cap_exceeded": {
+      "status_class": "quota_limit",
+      "retryable": true,
+      "producers": [
+        "danil-engine",
+        "treasury"
+      ]
+    },
+    "proveedor_caido": {
+      "status_class": "error",
+      "action": "retry",
+      "retryable": true,
+      "producers": [
+        "danil-engine"
+      ]
+    },
+    "queue_full": {
+      "status_class": "quota_limit",
+      "retryable": true,
+      "producers": [
+        "relay"
+      ]
+    },
+    "quota_unavailable": {
+      "status_class": "error",
+      "action": "retry",
+      "retryable": true,
+      "producers": [
+        "edge"
+      ]
+    },
+    "radiant_session_required": {
+      "status_class": "action_required",
+      "action": "reauth",
+      "retryable": false,
+      "producers": [
+        "danil-engine"
+      ]
+    },
+    "rate_limited": {
+      "status_class": "quota_limit",
+      "retryable": true,
+      "producers": [
+        "danil-engine",
+        "edge",
+        "relay"
+      ]
+    },
+    "request_body_too_large": {
+      "status_class": "error",
+      "retryable": false,
+      "producers": [
+        "edge"
+      ]
+    },
+    "request_cancelled": {
+      "status_class": "info",
+      "retryable": false,
+      "producers": [
+        "edge"
+      ]
+    },
+    "response_too_large": {
+      "status_class": "error",
+      "retryable": false,
+      "producers": [
+        "danil-engine"
+      ]
+    },
+    "resync_required": {
+      "status_class": "transient",
+      "retryable": true,
+      "producers": [
+        "danil-engine"
+      ]
+    },
+    "route_not_found": {
+      "status_class": "error",
+      "retryable": false,
+      "producers": [
+        "edge"
+      ]
+    },
+    "runs_on_denied": {
+      "status_class": "action_required",
+      "retryable": false,
+      "producers": [
+        "relay"
+      ]
+    },
+    "runs_on_unavailable": {
+      "status_class": "transient",
+      "retryable": true,
+      "producers": [
+        "relay"
+      ]
+    },
+    "service_binding_unavailable": {
+      "status_class": "error",
+      "action": "retry",
+      "retryable": true,
+      "producers": [
+        "edge"
+      ]
+    },
+    "service_busy": {
+      "status_class": "transient",
+      "retryable": true,
+      "producers": [
+        "danil-engine"
+      ]
+    },
+    "service_unavailable": {
+      "status_class": "error",
+      "action": "retry",
+      "retryable": true,
+      "producers": [
+        "edge",
+        "machine-provisioning",
+        "relay"
+      ]
+    },
+    "session_expired": {
+      "status_class": "action_required",
+      "action": "reauth",
+      "retryable": false,
+      "producers": [
+        "edge",
+        "relay"
+      ]
+    },
+    "session_selection_unavailable": {
+      "status_class": "error",
+      "action": "retry",
+      "retryable": true,
+      "producers": [
+        "edge"
+      ]
+    },
+    "sin_cupo": {
+      "status_class": "quota_limit",
+      "action": "switch_account",
+      "retryable": true,
+      "producers": [
+        "danil-engine"
+      ]
+    },
+    "sin_red": {
+      "status_class": "error",
+      "action": "retry",
+      "retryable": true,
+      "producers": [
+        "danil-engine"
+      ]
+    },
+    "sin_saldo": {
+      "status_class": "action_required",
+      "action": "top_up",
+      "retryable": false,
+      "producers": [
+        "danil-engine"
+      ]
+    },
+    "start_timeout": {
+      "status_class": "error",
+      "action": "retry",
+      "retryable": true,
+      "producers": [
+        "relay"
+      ]
+    },
+    "stop_timeout": {
+      "status_class": "error",
+      "action": "retry",
+      "retryable": true,
+      "producers": [
+        "relay"
+      ]
+    },
+    "storage_busy": {
+      "status_class": "transient",
+      "retryable": true,
+      "producers": [
+        "machine-provisioning",
+        "relay"
+      ]
+    },
+    "storage_not_ready": {
+      "status_class": "error",
+      "action": "retry",
+      "retryable": true,
+      "producers": [
+        "machine-provisioning"
+      ]
+    },
+    "storage_unavailable": {
+      "status_class": "error",
+      "action": "retry",
+      "retryable": true,
+      "producers": [
+        "machine-provisioning"
+      ]
+    },
+    "suspended": {
+      "status_class": "action_required",
+      "retryable": false,
+      "producers": [
+        "machine-provisioning",
+        "relay"
+      ]
+    },
+    "task_busy": {
+      "status_class": "transient",
+      "retryable": true,
+      "producers": [
+        "danil-engine"
+      ]
+    },
+    "task_family_consent_required": {
+      "status_class": "action_required",
+      "action": "grant_consent",
+      "retryable": false,
+      "producers": [
+        "danil-engine"
+      ]
+    },
+    "ticket_already_issued": {
+      "status_class": "error",
+      "retryable": false,
+      "producers": [
+        "relay"
+      ]
+    },
+    "too_many_subscriptions": {
+      "status_class": "quota_limit",
+      "retryable": true,
+      "producers": [
+        "danil-engine"
+      ]
+    },
+    "tope_de_gasto": {
+      "status_class": "action_required",
+      "action": "raise_spend_limit",
+      "retryable": false,
+      "producers": [
+        "danil-engine"
+      ]
+    },
+    "tree_busy": {
+      "status_class": "transient",
+      "retryable": true,
+      "producers": [
+        "danil-engine"
+      ]
+    },
+    "tree_full": {
+      "status_class": "quota_limit",
+      "retryable": true,
+      "producers": [
+        "danil-engine"
+      ]
+    },
+    "unauthorized": {
+      "status_class": "action_required",
+      "action": "reauth",
+      "retryable": false,
+      "producers": [
+        "machine-provisioning",
+        "relay"
+      ]
+    },
+    "unexpected_stream": {
+      "status_class": "error",
+      "action": "retry",
+      "retryable": true,
+      "producers": [
+        "edge"
+      ]
+    },
+    "unsupported": {
+      "status_class": "error",
+      "retryable": false,
+      "producers": [
+        "danil-engine"
+      ]
+    },
+    "upstream_error": {
+      "status_class": "error",
+      "action": "retry",
+      "retryable": true,
+      "producers": [
+        "edge"
+      ]
+    },
+    "upstream_invalid_problem": {
+      "status_class": "error",
+      "action": "retry",
+      "retryable": true,
+      "producers": [
+        "edge"
+      ]
+    },
+    "upstream_redirect_rejected": {
+      "status_class": "error",
+      "retryable": false,
+      "producers": [
+        "edge"
+      ]
+    },
+    "upstream_response_too_large": {
+      "status_class": "error",
+      "retryable": false,
+      "producers": [
+        "edge"
+      ]
+    },
+    "upstream_timeout": {
+      "status_class": "error",
+      "action": "retry",
+      "retryable": true,
+      "producers": [
+        "edge"
+      ]
+    },
+    "version_mismatch": {
+      "status_class": "action_required",
+      "action": "reload",
+      "retryable": false,
+      "producers": [
+        "danil-engine",
+        "relay"
+      ]
+    },
+    "vm_busy": {
+      "status_class": "transient",
+      "retryable": true,
+      "producers": [
+        "machine-provisioning",
+        "relay"
+      ]
+    },
+    "vm_running": {
+      "status_class": "transient",
+      "retryable": true,
+      "producers": [
+        "machine-provisioning"
+      ]
+    },
+    "vm_starting": {
+      "status_class": "transient",
+      "retryable": true,
+      "producers": [
+        "machine-provisioning"
+      ]
+    },
+    "volume_fenced": {
+      "status_class": "transient",
+      "retryable": true,
+      "producers": [
+        "machine-provisioning"
+      ]
+    },
+    "volume_parked": {
+      "status_class": "transient",
+      "retryable": true,
+      "producers": [
+        "machine-provisioning"
+      ]
+    },
+    "websocket_required": {
+      "status_class": "error",
+      "retryable": false,
+      "producers": [
+        "relay"
+      ]
+    },
+    "workos_sync_stale": {
+      "status_class": "transient",
+      "retryable": true,
+      "producers": [
+        "edge"
+      ]
+    },
+    "workspace_forbidden": {
+      "status_class": "action_required",
+      "action": "select_workspace",
+      "retryable": false,
+      "producers": [
+        "edge"
+      ]
+    },
+    "workspace_mismatch": {
+      "status_class": "error",
+      "retryable": false,
+      "producers": [
+        "edge"
+      ]
+    },
+    "workspace_rate_limited": {
+      "status_class": "quota_limit",
+      "retryable": true,
+      "producers": [
+        "danil-engine",
+        "edge",
+        "treasury"
+      ]
+    },
+    "workspace_selection_required": {
+      "status_class": "action_required",
+      "action": "select_workspace",
+      "retryable": false,
+      "producers": [
+        "edge",
+        "relay"
+      ]
+    },
+    "ws_close_1013": {
+      "status_class": "transient",
+      "retryable": true,
+      "producers": [
+        "relay"
+      ]
+    },
+    "ws_close_4001": {
+      "status_class": "info",
+      "retryable": false,
+      "producers": [
+        "relay"
+      ]
+    },
+    "ws_close_4002": {
+      "status_class": "transient",
+      "retryable": true,
+      "producers": [
+        "relay"
+      ]
+    },
+    "ws_close_4003": {
+      "status_class": "action_required",
+      "retryable": false,
+      "producers": [
+        "relay"
+      ]
+    },
+    "ws_close_4005": {
+      "status_class": "transient",
+      "retryable": true,
+      "producers": [
+        "relay"
+      ]
+    }
+  }
+}

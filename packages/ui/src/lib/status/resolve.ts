@@ -1,6 +1,11 @@
 import { isDiskFull } from "../disk-space.ts";
 import { isChunkLoadError } from "../new-version.ts";
-import { STATUS_CATALOG, isStatusClass, normalizeStatusAction } from "./catalog.ts";
+import {
+  CLASS_FALLBACK_MESSAGE_KEY,
+  STATUS_CATALOG,
+  isStatusClass,
+  normalizeStatusAction,
+} from "./catalog.ts";
 import type { Status, StatusAction, StatusClass, StatusContext, StatusPhrase, TurnFailureInput } from "./types.ts";
 
 const isRecord = (v: unknown): v is Record<string, unknown> => v !== null && typeof v === "object";
@@ -42,22 +47,16 @@ const MACHINE_NAME_KEYS = /*#__PURE__*/ new Set([
 
 const WS_CLOSE_CODES = /*#__PURE__*/ new Set([4001, 4002, 4003, 4005, 1013]);
 
-let cachedCodePattern: RegExp | undefined;
-function catalogCodePattern(): RegExp {
-  cachedCodePattern ??= new RegExp(
-    `\\b(${Object.keys(STATUS_CATALOG)
-      .filter((k) => k.includes("_") || k === "suspended" || k === "revoked" || k === "moving" || k === "politica" || k === "credencial")
-      .sort((a, b) => b.length - a.length)
-      .map((k) => k.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"))
-      .join("|")})\\b`,
-  );
-  return cachedCodePattern;
-}
+const TOP_UP_CODES = /*#__PURE__*/ new Set(["sin_saldo", "insufficient_funds", "inference_not_admitted"]);
 
 function normalizeCodeString(raw: string): string | null {
   const s = raw.trim();
   if (!s) return null;
   if (Object.hasOwn(STATUS_CATALOG, s)) return s;
+  if (s.startsWith("ws_")) {
+    const num = Number(s.slice(3));
+    if (WS_CLOSE_CODES.has(num)) return `ws_close_${num}`;
+  }
   if (s.startsWith("cli.error.")) {
     const sub = s.slice("cli.error.".length);
     if (Object.hasOwn(STATUS_CATALOG, sub)) return sub;
@@ -80,41 +79,42 @@ function normalizeCodeString(raw: string): string | null {
   return null;
 }
 
-/** Único lector de código canónico de un error (reemplaza los lectores duplicados). */
+/**
+ * Único lector de código canónico de un error.
+ * Lee exclusivamente campos estructurados (`code`, `clase`, `message_key`, `what.clave`,
+ * o `detail`/`error` exacto al desenvolver envoltorios genéricos). Nunca adivina códigos
+ * dentro de texto libre (`Error.message` ni cadenas con frases).
+ */
 export function codeOf(error: unknown, depth = 0): string | null {
   if (error == null || depth > 4) return null;
   if (isDiskFull(error)) return "disk_full";
   if (isChunkLoadError(error)) return "chunk_stale";
 
-  if (typeof error === "number" && WS_CLOSE_CODES.has(error)) return `ws_${error}`;
-
-  if (typeof error === "string") {
-    const direct = normalizeCodeString(error);
-    if (direct) return direct;
-    const m = catalogCodePattern().exec(error);
-    return m?.[1] ?? null;
-  }
-
+  if (typeof error === "number" && WS_CLOSE_CODES.has(error)) return `ws_close_${error}`;
+  if (typeof error === "string") return normalizeCodeString(error);
   if (!isRecord(error)) return null;
 
   if (typeof error.code === "number" && WS_CLOSE_CODES.has(error.code)) {
-    return `ws_${error.code}`;
+    return `ws_close_${error.code}`;
   }
 
   const rawCode = typeof error.code === "string" ? error.code.trim() : "";
   const normalizedCode = rawCode ? normalizeCodeString(rawCode) : null;
 
-  // Desenvuelve envoltorios genéricos (`command_failed`, `operation_failed`, `machine_off`)
-  // si el detalle interno trae un código más específico (`machine_starting`, `start_failed`, etc.).
-  const innerFromDetail = error.detail !== undefined ? codeOf(error.detail, depth + 1) : null;
-  const innerFromError = error.error !== undefined ? codeOf(error.error, depth + 1) : null;
-  const inner = innerFromDetail ?? innerFromError;
-
   if (normalizedCode && !GENERIC_WRAPPERS.has(normalizedCode)) {
     if (normalizedCode === "machine_timeout" && error.detail === "start") return "start_timeout";
     return normalizedCode;
   }
-  if (inner) return inner;
+
+  // Solo desenvuelve `detail`/`error` cuando el código externo es un envoltorio genérico
+  // (`command_failed`, `operation_failed`, `machine_off`) o está ausente.
+  if (!rawCode || (normalizedCode && GENERIC_WRAPPERS.has(normalizedCode))) {
+    const innerFromDetail = error.detail !== undefined ? codeOf(error.detail, depth + 1) : null;
+    const innerFromError = error.error !== undefined ? codeOf(error.error, depth + 1) : null;
+    const inner = innerFromDetail ?? innerFromError;
+    if (inner) return inner;
+  }
+
   if (normalizedCode) return normalizedCode;
 
   if (typeof error.clase === "string") {
@@ -131,10 +131,6 @@ export function codeOf(error: unknown, depth = 0): string | null {
   }
   if (rawCode) return rawCode;
 
-  if (typeof error.message === "string") {
-    const m = catalogCodePattern().exec(error.message);
-    if (m?.[1]) return m[1];
-  }
   return null;
 }
 
@@ -220,7 +216,8 @@ export function statusOf(error: unknown, ctx: StatusContext = {}): Status {
   const meta = readProducerMeta(error, now);
   const rawCode = codeOf(error);
   const code = rawCode ? resolveMachineCode(rawCode, ctx, meta) : "unknown";
-  const entry = Object.hasOwn(STATUS_CATALOG, code) ? STATUS_CATALOG[code] : STATUS_CATALOG.unknown;
+  const knownCode = Object.hasOwn(STATUS_CATALOG, code);
+  const entry = knownCode ? STATUS_CATALOG[code] : STATUS_CATALOG.unknown;
   const canWake = typeof ctx.wakes === "boolean" ? ctx.wakes : Boolean(meta.canWake);
 
   let messageKey = entry.messageKey;
@@ -233,7 +230,7 @@ export function statusOf(error: unknown, ctx: StatusContext = {}): Status {
     if (!canWake) {
       clase = "action_required";
       messageKey = "web.machines.off_action";
-      action = "reconnect";
+      action = "open_desktop";
     } else {
       clase = "info";
       messageKey = "web.machines.stopped_wakes";
@@ -243,22 +240,30 @@ export function statusOf(error: unknown, ctx: StatusContext = {}): Status {
     action = "retry";
   }
 
-  // `sin_saldo`: todos pueden comprar créditos, Free incluido; «Usar otra cuenta» es secundaria.
-  if (code === "sin_saldo") {
+  // `sin_saldo` / `insufficient_funds` / `inference_not_admitted`: todos pueden comprar créditos.
+  // «Usar otra cuenta» solo sale cuando aplica (`hasOtherAccount === true`).
+  if (TOP_UP_CODES.has(code)) {
     action = "top_up";
-    secondaryAction = ctx.hasOtherAccount === false ? undefined : "other_account";
+    secondaryAction = ctx.hasOtherAccount === true ? "switch_account" : undefined;
   }
 
   // Primero manda el productor cuando trae `status_class` o `action` explícitos.
-  if (meta.statusClass) clase = meta.statusClass;
-  if (meta.action) action = meta.action;
+  // Si el código es nuevo/desconocido y el productor declara su clase, usa la frase genérica de esa clase.
+  if (!knownCode && meta.statusClass) {
+    clase = meta.statusClass;
+    messageKey = CLASS_FALLBACK_MESSAGE_KEY[clase];
+    action = meta.action;
+  } else {
+    if (meta.statusClass) clase = meta.statusClass;
+    if (meta.action) action = meta.action;
+  }
 
   const fallbackName = ctx.lang === "en" ? "your machine" : "tu máquina";
   const machineName = ctx.machineName?.trim() || fallbackName;
   const needsName = MACHINE_NAME_KEYS.has(messageKey);
 
   let what: StatusPhrase = needsName ? { clave: messageKey, datos: { name: machineName } } : { clave: messageKey };
-  if (code === "unknown" && ctx.rawText && !/\[object \w+\]/.test(ctx.rawText)) {
+  if (!knownCode && !meta.statusClass && ctx.rawText && !/\[object \w+\]/.test(ctx.rawText)) {
     what = ctx.rawText;
   }
 
@@ -266,26 +271,29 @@ export function statusOf(error: unknown, ctx: StatusContext = {}): Status {
   const detail = code === "chunk_stale" || code === "nueva_version" ? "" : extractDiagnostic(error);
 
   return {
-    code: Object.hasOwn(STATUS_CATALOG, code) ? code : "unknown",
+    code: knownCode ? code : "unknown",
     clase,
     what,
     ...(action ? { action } : {}),
     ...(secondaryAction ? { secondaryAction } : {}),
     ...(meta.resumesAt !== undefined ? { resumesAt: meta.resumesAt, resumesKind: meta.resumesKind } : {}),
     ...(entry.autoRetry ? { autoRetry: entry.autoRetry } : {}),
+    ...(entry.retryable !== undefined ? { retryable: entry.retryable } : {}),
     detail,
     reportable,
   };
 }
 
-/** Clasifica `failures::Fallo` de un turno del motor en `Status`. */
+/**
+ * Clasifica `failures::Fallo` de un turno del motor en `Status`.
+ * Nunca usa `detail` para clasificar: `detail` es solo diagnóstico técnico.
+ */
 export function statusOfTurn(fallo: TurnFailureInput, ctx: StatusContext = {}): Status {
   const now = ctx.now ?? Date.now();
   const base = statusOf(
     {
       code: fallo.clase,
       clase: fallo.clase,
-      detail: fallo.detail,
       status_class: fallo.status_class,
       action: fallo.action,
       retry_at: fallo.retry_at,

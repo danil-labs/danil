@@ -1,20 +1,26 @@
-import { type WordKey, WORDS, word } from "../../words.ts";
+import { WORDS, type WordKey, word } from "../../words.ts";
 import type { Status, StatusAction, StatusPresentation } from "./types.ts";
 
 export type PhraseLookup = (key: string, vars?: Record<string, string | number>) => string;
 
 export const ACTION_LABEL_KEY: Readonly<Record<StatusAction, WordKey>> = {
   retry: "chat.failure.retry",
-  other_account: "chat.failure.other_account",
-  reconnect: "chat.failure.reconnect",
-  billing: "common.status.action.billing",
-  switch_org: "common.status.action.switch_org",
-  update_engine: "common.status.action.update_engine",
-  reload_page: "common.failure.reload",
-  new_task: "common.status.action.new_task",
-  pick_model: "common.status.action.pick_model",
-  settings: "common.status.action.settings",
+  switch_account: "chat.failure.other_account",
+  reauth: "chat.failure.reconnect",
   top_up: "chat.failure.top_up",
+  raise_spend_limit: "common.status.action.raise_spend_limit",
+  select_org: "common.status.action.switch_org",
+  select_workspace: "common.status.action.select_workspace",
+  grant_consent: "common.status.action.grant_consent",
+  pick_model: "common.status.action.pick_model",
+  compact_context: "common.status.action.compact_context",
+  reclaim_storage: "common.status.action.reclaim_storage",
+  new_task: "common.status.action.new_task",
+  open_desktop: "common.status.action.open_desktop",
+  reload: "common.failure.reload",
+  billing: "common.status.action.billing",
+  update_engine: "common.status.action.update_engine",
+  settings: "common.status.action.settings",
 };
 
 /** Solo `error` lleva prefijo «Hubo un error», `role="alert"` y detalle para reportarlo. */

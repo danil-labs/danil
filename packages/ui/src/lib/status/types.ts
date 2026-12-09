@@ -2,22 +2,16 @@
  * Vocabulario único de clases y estados de la plataforma y clientes Danil.
  * Alinea `danil-contracts` (`platform/status-class-v1`) con Desk, Web y Móvil.
  */
+import {
+  CONTRACT_STATUS_ACTIONS,
+  type ContractStatusAction,
+  STATUS_CLASSES,
+  type StatusClass,
+} from "./registry.ts";
 
-export const STATUS_CLASSES = ["error", "transient", "quota_limit", "info", "action_required"] as const;
-export type StatusClass = (typeof STATUS_CLASSES)[number];
+export { CONTRACT_STATUS_ACTIONS, STATUS_CLASSES, type ContractStatusAction, type StatusClass };
 
-export type StatusAction =
-  | "retry"
-  | "other_account"
-  | "reconnect"
-  | "billing"
-  | "switch_org"
-  | "update_engine"
-  | "reload_page"
-  | "new_task"
-  | "pick_model"
-  | "settings"
-  | "top_up";
+export type StatusAction = ContractStatusAction | "billing" | "update_engine" | "settings";
 
 export type AutoRetry = "until_online" | "retry_after" | "backoff" | "reload";
 
@@ -30,6 +24,7 @@ export type StatusEntry = {
   readonly action?: StatusAction;
   readonly secondaryAction?: StatusAction;
   readonly autoRetry?: AutoRetry;
+  readonly retryable?: boolean;
   /** Solo `true` cuando `clase === "error"`. */
   readonly reportable: boolean;
   /** La operación no llegó a ejecutarse en el destino (reemplaza `REFUSED`). */
@@ -48,6 +43,7 @@ export type Status = {
   resumesKind?: "resumes" | "back";
   retries?: number;
   autoRetry?: AutoRetry;
+  retryable?: boolean;
   /** Solo se muestra en interfaz si `clase === "error"`. */
   detail: string;
   reportable: boolean;
