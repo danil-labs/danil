@@ -504,6 +504,12 @@ const steps = [
     root,
   ],
   [
+    "Status catalog covers every known code, respects producer status_class and formats quota cleanly (G1)",
+    process.execPath,
+    ["--test", "--experimental-strip-types", join(root, "tests/unit/status-catalog.test.ts")],
+    root,
+  ],
+  [
     "A decided or in-flight permission is not painted as closed and a reread does not erase new gates",
     process.execPath,
     ["--test", "--experimental-strip-types", join(root, "tests/unit/permission-gates.test.ts")],
