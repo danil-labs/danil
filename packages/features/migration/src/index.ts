@@ -13,6 +13,12 @@ export {
   type MigrationState,
 } from "./model.ts";
 export {
+  groupReconnectItems,
+  type GroupedReconnectItem,
+  type ReconnectCategoryKind,
+  type ReconnectProviderId,
+} from "./reconnect.ts";
+export {
   createMigrationStore,
   MigrationProvider,
   useMigration,

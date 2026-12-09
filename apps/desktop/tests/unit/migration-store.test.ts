@@ -4,6 +4,7 @@ import { createRoot, createSignal } from "solid-js";
 import {
   createMigrationStore,
   formatProgressPercent,
+  groupReconnectItems,
   isUnsupportedMigrationError,
   normalizeMigrationPayload,
   type EngineIdentityMigrationStatus,
@@ -546,4 +547,101 @@ test("una mudanza terminada y confirmada no vuelve a abrir la compuerta en el si
       other.dispose();
     }
   }
+});
+
+test("groupReconnectItems deduplica y limpia todas las entradas crudas reales del motor sin exponer IDs ni archivos internos", () => {
+  const rawFromEngine = [
+    "2h92e8fz: cuenta antigravity/c028072r",
+    "3ba870a9: conexiones (providers)",
+    "4pbfdw8w: conexiones (boveda.json)",
+    "4pbfdw8w: conexiones (boveda.lock)",
+    "4pbfdw8w: conexiones (providers)",
+    "4pbfdw8w: cuenta antigravity/1h6ygj10",
+    "4pbfdw8w: cuenta antigravity/active.json",
+    "4pbfdw8w: cuenta antigravity/zhmpyap3",
+    "4pbfdw8w: cuenta claude/5etefqeq",
+    "4pbfdw8w: cuenta claude/active.json",
+    "4pbfdw8w: cuenta claude/home",
+    "4pbfdw8w: cuenta codex/login",
+    "4pbfdw8w: cuenta opencode/active.json",
+    "87dtp15v: conexiones (boveda.json)",
+    "87dtp15v: conexiones (boveda.lock)",
+    "87dtp15v: conexiones (integrations)",
+    "87dtp15v: conexiones (providers)",
+    "87dtp15v: cuenta claude/2vnx6006",
+    "rb95z099: cuenta codex/login",
+    "rb95z099: cuenta opencode/7cex55qv",
+    "rb95z099: cuenta opencode/active.json",
+    "seldon-authority.json: conexiones y credenciales de la raíz",
+    "w9gedb7f: conexiones (boveda.json)",
+    "w9gedb7f: conexiones (boveda.lock)",
+    "w9gedb7f: conexiones (integrations)",
+    "w9gedb7f: conexiones (providers)",
+    "w9gedb7f: cuenta claude/active.json",
+    "w9gedb7f: cuenta claude/home",
+    "w9gedb7f: cuenta claude/login",
+    "w9gedb7f: cuenta claude/y6nqfygj",
+    "w9gedb7f: cuenta codex/2rzx8gbh",
+    "w9gedb7f: cuenta codex/active.json",
+    "wtzyd3vy: cuenta claude/fgtezkp3",
+    "wtzyd3vy: cuenta claude/mjpzt76h",
+    "wtzyd3vy: cuenta claude/rgjg9bef",
+    "xsqaxhb4: cuenta claude/qfpk8mab",
+  ].map((label) => ({ id: label, label }));
+
+  const grouped = groupReconnectItems(rawFromEngine);
+  assert.deepEqual(grouped, [
+    { id: "danil", kind: "danil", label: "Danil" },
+    { id: "ai:claude", kind: "ai", provider: "claude", label: "Claude" },
+    { id: "ai:codex", kind: "ai", provider: "codex", label: "Codex" },
+    { id: "ai:antigravity", kind: "ai", provider: "antigravity", label: "Antigravity" },
+    { id: "ai:opencode", kind: "ai", provider: "opencode", label: "OpenCode" },
+    { id: "connections", kind: "connections", label: "connections" },
+  ]);
+
+  // Ningún elemento agrupado expone IDs internos de workspace ni archivos del disco.
+  for (const item of grouped) {
+    assert.doesNotMatch(item.label, /boveda|active\.json|\.lock|seldon|4pbfdw8w|2h92e8fz|c028072r/i);
+  }
+});
+
+test("groupReconnectItems ignora ruido de metadatos cuando hay otra entrada pero conserva la categoría si es la única", () => {
+  assert.deepEqual(
+    groupReconnectItems([{ id: "1", label: "4pbfdw8w: cuenta opencode/active.json" }]),
+    [{ id: "ai:opencode", kind: "ai", provider: "opencode", label: "OpenCode" }],
+  );
+
+  assert.deepEqual(
+    groupReconnectItems([{ id: "1", label: "4pbfdw8w: conexiones (boveda.lock)" }]),
+    [{ id: "connections", kind: "connections", label: "connections" }],
+  );
+
+  assert.deepEqual(
+    groupReconnectItems([
+      { id: "1", label: "4pbfdw8w: cuenta claude/5etefqeq" },
+      { id: "2", label: "4pbfdw8w: boveda.lock" },
+      { id: "3", label: "4pbfdw8w: active.json" },
+    ]),
+    [{ id: "ai:claude", kind: "ai", provider: "claude", label: "Claude" }],
+  );
+});
+
+test("groupReconnectItems acepta etiquetas limpias y sanea elementos futuros desconocidos", () => {
+  const grouped = groupReconnectItems([
+    { id: "1", label: "MCP Stripe" },
+    { id: "2", label: "GitHub" },
+    { id: "3", label: "Claude Code" },
+    { id: "4", label: "Cuenta de Danil" },
+    { id: "5", label: "9x8y7z6w: cuenta cursor/a1b2c3d4" },
+    { id: "6", label: "9x8y7z6w: Linear Workspace/7f8e9d0c" },
+  ]);
+
+  assert.deepEqual(grouped, [
+    { id: "danil", kind: "danil", label: "Danil" },
+    { id: "ai:claude", kind: "ai", provider: "claude", label: "Claude" },
+    { id: "ai:cursor", kind: "ai", label: "Cursor" },
+    { id: "github", kind: "github", label: "GitHub" },
+    { id: "mcp:mcp stripe", kind: "mcp", label: "MCP Stripe" },
+    { id: "other:linear workspace", kind: "other", label: "Linear Workspace" },
+  ]);
 });
