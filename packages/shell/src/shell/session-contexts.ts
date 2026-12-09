@@ -17,8 +17,11 @@ export function contextGroups(status: SessionStatus | null): ContextGroup[] | nu
   }));
 }
 
-/** El portador se queda en Rust; una lectura vieja nunca repone un contexto cerrado. */
-export function createSessionContexts(rpc: ContextInvoke, changed: () => void, onStatus?: (status: SessionStatus | null) => void) {
+/**
+ * El portador se queda en Rust; una lectura vieja nunca repone un contexto cerrado.
+ * `onClosed`: la persona cerró la sesión de esos contextos (o de esas personas): lo que el riel recordaba de ellos sale.
+ */
+export function createSessionContexts(rpc: ContextInvoke, changed: () => void, onStatus?: (status: SessionStatus | null) => void, onClosed?: (gone: { contexts: string[]; persons: string[] }) => void) {
   let groups: ContextGroup[] | null = null;
   let families: SessionFamily[] = [];
   let epoch = 0;
@@ -88,6 +91,9 @@ export function createSessionContexts(rpc: ContextInvoke, changed: () => void, o
   async function close(target: { context: string } | { family: string }) {
     await rpc("danil_sign_out", target);
     ++epoch;
+    const closing = groups?.filter((g) => "context" in target ? g.context_id === target.context : g.family === target.family) ?? [];
+    const persons = "family" in target ? families.filter((f) => f.family === target.family && f.sub).map((f) => f.sub as string) : [];
+    onClosed?.({ contexts: closing.map((g) => g.context_id), persons });
     groups = groups?.filter((g) => "context" in target ? g.context_id !== target.context : g.family !== target.family) ?? null;
     families = families.map((f) => ({ ...f, contexts: f.contexts.filter((c) => groups?.some((g) => g.context_id === c.context_id)) }));
     notify();

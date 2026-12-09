@@ -134,6 +134,7 @@ const steps = [
   ["The web window runs Desk's session contexts over the cookie, one X-Danil-Session per call", process.execPath, ["--test", "--experimental-strip-types", join(root, "tests/unit/web-session-contexts.test.ts")], root],
   ["Session contexts isolate calls, groups and partial logout", process.execPath, ["--test", "--experimental-strip-types", join(root, "tests/unit/session-contexts.test.ts")], root],
   ["Danil workspaces are added by the person, seeded once atomically and kept local on 404/501/403", process.execPath, ["--test", "--experimental-strip-types", join(root, "tests/unit/workspace-added-sync.test.ts")], root],
+  ["The rail keeps added workspaces through transient session or catalog failures and adds through the workspace's own organization", process.execPath, ["--test", "--experimental-strip-types", join(root, "tests/unit/rail-known-groups.test.ts")], root],
   ["The added list goes through Desk's edge and the web cookie with CSRF, and its record stays per person and organization", process.execPath, ["--test", "--experimental-strip-types", join(root, "tests/unit/workspace-added-transport.test.ts")], root],
   ["Messaging stays isolated from Desk and web", process.execPath, [join(root, "scripts/guards/messaging-isolation.mjs")], root],
   ["Messaging isolation guard rejects reintroduced transports", process.execPath, ["--test", join(root, "tests/unit/messaging-isolation.test.mjs")], root],

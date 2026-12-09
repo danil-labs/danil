@@ -7,13 +7,15 @@ import { watchOrganizationCredits } from "./organization-credits-watch";
 import { type OrgTile, orderedOrganizations } from "./organization-rail-model";
 import { organizationRailPreferences } from "./organization-rail-preferences";
 import type { sessionRail } from "./session-groups";
+import { railTileWorkspaces } from "./session-rail-view";
 
 export function OrganizationSessionRows(props: { sessions: ReturnType<typeof sessionRail>; rows: readonly { id: string; name: string; logo: string | null }[]; active: { workspace: string; context: string } | null; tasksOf: (id: string, context: string) => TaskAttention[]; suppressTooltips?: boolean; staleOf?: (id: string, context: string) => boolean; stateLabel: (state: "approving" | "asked" | "failed" | "unseen" | null) => string; onOpen: (id: string, context: string) => void; onHide: (workspace: RailWorkspaceTarget) => void; onRemove: (workspace: RailWorkspaceTarget) => void; hidden: (workspace: string, context: string) => boolean }) {
   const prefs = organizationRailPreferences();
   const credits = watchOrganizationCredits();
   let lastOpen = "";
   createEffect(() => { const active = props.active, key = active ? JSON.stringify([active.context, active.workspace]) : ""; if (key === lastOpen) return; lastOpen = key; const group = props.sessions.groups()?.find((item) => item.context_id === active?.context); if (group) prefs.use(group.org); });
-  const groups = createMemo(() => (props.sessions.groups() ?? []).map((group) => ({ ...group, available: group.available?.filter((row) => !props.hidden(row.id, group.context_id) && (group.added?.has(row.id) || (props.active?.workspace === row.id && props.active.context === group.context_id))) ?? null })));
+  // La misma regla que `sessionVisible`: agregados y el abierto, o los últimos conocidos mientras el catálogo no contesta.
+  const groups = createMemo(() => (props.sessions.groups() ?? []).map((group) => ({ ...group, available: railTileWorkspaces(group, props.active?.context === group.context_id ? props.active.workspace : null).filter((row) => !props.hidden(row.id, group.context_id)) })));
   const organizations = createMemo(() => orderedOrganizations(groups(), props.rows, prefs.preference()));
   createEffect(() => { if (props.sessions.groups()?.some((group) => group.empty_reason && !organizations().some((org) => org.contexts.some((context) => context.context_id === group.context_id)))) props.sessions.notifyOrganization(); });
   const open = (tile: OrgTile) => { prefs.use(tile.context.org); props.onOpen(tile.id, tile.context.context_id); };
