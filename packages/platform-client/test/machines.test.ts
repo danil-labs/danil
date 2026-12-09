@@ -3,7 +3,7 @@ import { readFileSync, existsSync } from "node:fs";
 import { test } from "node:test";
 import { listComputers, type Fetch } from "../src/api.ts";
 import { powerOf } from "../src/machine.ts";
-import { machinesClient, machineToComputer } from "../src/machines.ts";
+import { machinesClient, machineToComputer, WAKE_RETRY_MAX_MS, WAKE_RETRY_MIN_MS, wakeRetryDelayMs } from "../src/machines.ts";
 
 type Call = { url: string; method: string; headers: Record<string, string>; body?: string };
 
@@ -248,4 +248,16 @@ test("admission con allowOffline envía {\"allow_offline\":true} y suspended map
   const suspended = machineToComputer({ ...machine, state: "suspended", connection: "disconnected" });
   assert.equal(suspended.state, "suspended");
   assert.equal(powerOf(suspended.state), "off");
+});
+
+test("wakeRetryDelayMs no suma más de 2 s de backoff sobre el arranque de la VM", () => {
+  assert.equal(WAKE_RETRY_MIN_MS, 1_000);
+  assert.equal(WAKE_RETRY_MAX_MS, 2_000);
+  for (let attempt = 0; attempt <= 10; attempt += 1) {
+    const low = wakeRetryDelayMs(attempt, 0, () => 0);
+    const high = wakeRetryDelayMs(attempt, 0, () => 1);
+    assert.ok(low >= 1_000 && low <= 2_000, `attempt ${attempt} low=${low}`);
+    assert.ok(high >= 1_000 && high <= 2_000, `attempt ${attempt} high=${high}`);
+  }
+  assert.equal(wakeRetryDelayMs(5, 4_000, () => 1), 4_000, "respeta un Retry-After explícito mayor del servidor");
 });

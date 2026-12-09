@@ -274,8 +274,16 @@ export class Fleet {
   observe(machine: string, state: MachineState, context?: string) {
     const member = this.member(machine, context);
     if (!member) return;
-    // La cuenta la vuelve a ver en línea (solo al pasar a `online`): la sesión detenida por desconexión pide otro ticket.
-    if (state === "online" && member.hint !== "online" && member.link.blocked?.() === "machine_unreachable") member.link.retry?.(undefined, { preserveBackoff: true });
+    // La cuenta la vuelve a ver en línea (solo al pasar a `online`): reabre sesiones bloqueadas (`machine_unreachable`
+    // o `machine_stopped`) y despierta cualquier reconexión dormida en backoff si el canal sigue fuera de línea.
+    if (state === "online" && member.hint !== "online") {
+      const blocked = member.link.blocked?.();
+      if (blocked === "machine_unreachable" || blocked === "machine_stopped") {
+        member.link.retry?.(undefined, { preserveBackoff: true });
+      } else if (!blocked && member.link.state() !== "online") {
+        member.link.kick?.();
+      }
+    }
     if (member.hint === state) return;
     const before = this.power(machine, context);
     member.hint = state;
@@ -701,8 +709,9 @@ export class Fleet {
       await waking;
     } else if (halted || (off && kind !== "read" && !this.defers(command))) {
       if (!member.info.wakes) throw new FleetError("machine_off", machine, null, false);
-      // El relay enciende la VM solo con un intent; una hija (WSL), otra acción o el canal detenido se encienden antes aquí.
-      if (kind === "action" || halted || member.info.child) await this.wakeMember(member);
+      // Con plano de control (`config.wake`), también los intents (`send_message`, etc.) despiertan antes aquí
+      // (`POST /tickets {"wake":true}`), incluso cuando el socket espejo `allow_offline` ya está abierto.
+      if (kind === "action" || halted || member.info.child || (kind === "intent" && !!this.config.wake)) await this.wakeMember(member);
     }
     const workspace = callWorkspace(envelope.workspace, args);
     const timeout = deadlineOf(envelope.command, kind, this.deadlines);

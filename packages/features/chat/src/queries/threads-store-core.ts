@@ -14,6 +14,13 @@ import { MAX_CACHED_HIDDEN } from "../model/threadLru.ts";
 import { createThreadCache } from "./thread-cache.ts";
 
 export type MachineWait = { machine: string; phase: "waking" | "connecting" };
+export type MachineReadinessRow = { id: string; local?: boolean; on?: boolean; connection?: string };
+
+/** Una máquina anunciada como `online` por el relay deja atrás «Encendiendo…» sin esperar a que resuelva `send_message`. */
+export function isMachineReadyForWait(machineId: string, rows: readonly MachineReadinessRow[]): boolean {
+  const row = rows.find((m) => m.id === machineId);
+  return Boolean(row && (row.local || (row.on && row.connection !== "unknown")));
+}
 
 type Options = { headers: Record<string, string> };
 type Invoke = <T>(command: string, args?: Record<string, unknown>, options?: Options) => Promise<T>;
@@ -376,6 +383,23 @@ export function createThreadsCore(deps: {
     replaceHistory: releer, saveWorkspace, activateWorkspace, resetService, adoptDraft, dropSaved,
     flush: deltasPorCuadro.vaciar,
     markMachineWait: (id: string, wait: MachineWait | null) => { if (!disposed) anotar(setMachineWaits, id, wait); },
+    reconcileMachineWaits: (rows: readonly MachineReadinessRow[]) => {
+      if (disposed) return;
+      const current = untrack(machineWaits);
+      const stale = Object.entries(current).filter(([, wait]) => wait && isMachineReadyForWait(wait.machine, rows));
+      if (!stale.length) return;
+      setMachineWaits((prev) => {
+        let changed = false;
+        const next: Record<string, MachineWait> = { ...prev };
+        for (const [id, wait] of Object.entries(prev)) {
+          if (wait && isMachineReadyForWait(wait.machine, rows)) {
+            delete next[id];
+            changed = true;
+          }
+        }
+        return changed ? next : prev;
+      });
+    },
     markAwake: (id: string) => { if (!disposed) anotar(setApagadas, id, null); },
     startLoading: (id: string) => { if (!disposed) setCargandoHilo(id); },
     finishLoading: (id: string) => { if (!disposed) setCargandoHilo(before => before === id ? null : before); },

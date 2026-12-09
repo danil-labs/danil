@@ -20,7 +20,7 @@ import type { Admission, MachinesAnswer } from "../../../../platform-client/src/
 type Reply = MachinesAnswer<Admission>;
 /** `wake` no hizo falta: una admisión del mismo contexto acaba de abrir la sesión. */
 export type Admitted = { kind: "admitted" };
-type Settled = { at: number; context: string | undefined; wake: boolean; reply: Reply };
+type Settled = { at: number; context: string | undefined; wake: boolean; allowOffline: boolean; reply: Reply };
 
 /** Lo que el relay contestaría a un ticket sin `wake` según la fila de `/v1/machines`, o `null` si hay que pedirlo. */
 export function knownTicketRefusal(machine: Machine | undefined): Reply | null {
@@ -52,19 +52,26 @@ export function createTicketClaims(allowed: (context?: string, machine?: string)
     return result;
   }
   const after = (machine: string, queued: number) => (settled.get(machine) ?? []).filter((s) => s.at > queued);
-  async function claim(machine: string, context: string | undefined, wake: boolean, request: () => Promise<Reply>) {
+  async function claim(machine: string, context: string | undefined, wake: boolean, request: () => Promise<Reply>, allowOffline = false) {
     const reply = await request();
     const list = settled.get(machine) ?? [];
-    list.push({ at: ++clock, context, wake, reply });
+    list.push({ at: ++clock, context, wake, allowOffline, reply });
     settled.set(machine, list);
     return reply;
   }
   return {
     /** El ticket de la sesión de `machine` en `context`. `known`: su fila de `/v1/machines`, si la sesión aún no supo nada más nuevo. */
-    admission(machine: string, context: string | undefined, request: () => Promise<Reply>, known?: Machine): Promise<Reply> {
+    admission(
+      machine: string,
+      context: string | undefined,
+      request: () => Promise<Reply>,
+      known?: Machine,
+      options?: { allowOffline?: boolean },
+    ): Promise<Reply> {
       if (!allowed(context, machine)) return Promise.resolve<Reply>({ kind: "unavailable", status: 0 });
       const refusal = knownTicketRefusal(known);
       if (refusal) return Promise.resolve(refusal);
+      const allowOffline = options?.allowOffline === true;
       return exclusive(machine, (queued) => {
         const ahead = after(machine, queued);
         // `wake` ya trajo el ticket de este contexto: la flota abre con él; esta sesión espera sin pedir otro.
@@ -72,7 +79,7 @@ export function createTicketClaims(allowed: (context?: string, machine?: string)
         // `machine_stopped` es de la máquina física; `machine_unreachable` es «sin motor para esa organización»: solo vale
         // para el mismo contexto (SEC-3: nada de una organización decide por otra).
         const verdict = ahead.find((s) => refused(s.reply) && (s.context === context || (s.reply.kind === "error" && s.reply.code === "machine_stopped")));
-        return verdict ? Promise.resolve(verdict.reply) : claim(machine, context, false, request);
+        return verdict ? Promise.resolve(verdict.reply) : claim(machine, context, false, request, allowOffline);
       });
     },
     /** Enciende `machine` desde `context` (`{"wake":true}`, sus `503` reintentan dentro con la misma llave). */
@@ -80,7 +87,9 @@ export function createTicketClaims(allowed: (context?: string, machine?: string)
       // Una organización inactiva no se enciende desde aquí: no es «no se puede encender», es «no ahora».
       if (!allowed(context, machine)) return Promise.resolve<Reply>({ kind: "error", status: null, code: "inactive_organization" });
       return exclusive<Reply | Admitted>(machine, (queued) => {
-        if (after(machine, queued).some((s) => !s.wake && s.context === context && s.reply.kind === "ok")) return Promise.resolve<Admitted>({ kind: "admitted" });
+        // Solo una admisión sin `allowOffline` demuestra que la máquina ya estaba en línea; un ticket de espejo
+        // apagado (`allowOffline: true`) devuelve 201 con la VM detenida y NUNCA debe cancelar `wake`.
+        if (after(machine, queued).some((s) => !s.wake && !s.allowOffline && s.context === context && s.reply.kind === "ok")) return Promise.resolve<Admitted>({ kind: "admitted" });
         return claim(machine, context, true, request);
       });
     },

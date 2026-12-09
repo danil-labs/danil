@@ -202,7 +202,8 @@ export function createAttachmentsMount(deps: AttachmentsMountDeps) {
         return;
       }
       // Igual que `harness:workspace-relisted`: `aplicar` decide si es mudanza o relectura.
-      if (prev === "no_machines" && (kind === "ready" || kind === "offline")) alMudar();
+      // En arranque frío con VM apagada (`generation === 0`), pasar de `offline` a `ready` hidrata el workspace al instante.
+      if ((prev === "no_machines" && (kind === "ready" || kind === "offline")) || (prev === "offline" && kind === "ready" && workspaceContext.generation() === 0)) alMudar();
     }, { defer: true }));
 
     // Y el otro aviso, que se parece y no es el mismo: cambió el material

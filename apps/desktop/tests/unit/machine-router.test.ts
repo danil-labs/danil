@@ -371,12 +371,12 @@ test("a new task on an off VM: the carry key wakes it once through the control p
   assert.deepEqual(vm.woken, ["cmp_vm"], "an awake VM is not started again");
 });
 
-test("an off VM that is only sent a message is started by the relay: no control-plane call, delivered once when it connects", async () => {
+test("an off VM that is only sent a message is woken through the control plane and delivered once when it connects", async () => {
   const vm = bootingVm({ send_message: "t9" });
   const router = bootSetup(vm);
   await router.handle("list_workspaces");
   assert.equal(await router.handle("send_message", { provider: "claude", project: "p1", session: null, prompt: "hola" }, on("cmp_vm")), "cmp_vm~t9");
-  assert.deepEqual(vm.woken, []);
+  assert.deepEqual(vm.woken, ["cmp_vm"]);
   assert.equal(vm.delivered.filter((c) => c.command === "send_message").length, 1);
 });
 
