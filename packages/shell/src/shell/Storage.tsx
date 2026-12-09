@@ -5,6 +5,7 @@ import { cn } from "../../../ui/src/lib/utils";
 import Server from "lucide-solid/icons/server";
 import { Popover, PopoverContent, PopoverTrigger } from "../../../ui/src/Popover";
 import { MachineCard, MemoryTab, type TaskLookup } from "./MachineCard";
+import { canRemoveMachines, removeMachine } from "../../../features/machines/src/queries/machine-remove";
 import { UPDATE_FEATURE, USAGE_FEATURE, hasUsage } from "./machineUsage";
 import { Pressable } from "../../../ui/src/Pressable";
 import { actividadDe } from "./storage-model";
@@ -25,6 +26,12 @@ export default function Almacenamiento(props: StorageProps) {
   const { DiskView } = createDiskView(props, s, k, rows);
 
   const lookup: TaskLookup = (session) => props.lookup?.(session);
+  /** Quitada, la lista se vuelve a leer: la máquina sale del panel y de la flota. */
+  const removeAndRelist = async (id: string) => {
+    const done = await removeMachine(id);
+    if (done) void openInventory();
+    return done;
+  };
   /** `critical` o `full` en alguna máquina encendida: el punto rojo y el aviso en el título, sin tapar nada. */
   const disco = () => {
     const w = worstStorageOn();
@@ -130,7 +137,8 @@ export default function Almacenamiento(props: StorageProps) {
                 <MachineCard machine={m} resources={summaryOf(m.id)?.resources} power={powerOf(m)} cachedAt={summaryOf(m.id)?.cachedAt}
                   selected={machine() === m.id && expanded()} disabled={clearing()} lookup={lookup} when={actividadDe}
                   onSelect={() => choose(m)} onUpdate={(force) => updateEngine(m, force)}
-                  onRefresh={m.features?.includes(UPDATE_FEATURE) ? () => refreshEngine(m) : undefined} failure={updateFailure} />
+                  onRefresh={m.features?.includes(UPDATE_FEATURE) ? () => refreshEngine(m) : undefined} failure={updateFailure}
+                  onRemove={!m.local && canRemoveMachines() ? () => removeAndRelist(m.id) : undefined} />
                 <Show when={machine() === m.id && expanded()}>
                   <section class="-mt-1 rounded-b-lg border-t border-border pt-2" data-machine-detail={m.id}>
                     <div class="flex items-center gap-1 px-1" role="tablist">

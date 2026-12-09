@@ -31,6 +31,7 @@ import { createGuestLink, invalidateGuestChildren, isGuestMachine, wakeGuestMach
 import { MachinePicker } from "./MachinePicker";
 import { infoOf } from "../model/machine-info";
 import { createRouter, type Invoke } from "../queries/router";
+import { setMachineRemover } from "../queries/machine-remove";
 import { createSessionCloud } from "../queries/session-cloud";
 import { machineNamesChanged, refetchMachines, setCloudInventory } from "../queries/store";
 import { RELIST, LOCAL, LOCAL_KEY, windowSystem, type Installed } from "./account-helpers";
@@ -346,6 +347,21 @@ export function startAccountMachines() {
     syncing = pending;
     return pending;
   };
+
+  setMachineRemover(async (id) => {
+    if (id === LOCAL || isGuestMachine(id)) return false;
+    const info = installed?.fleet.info(id);
+    if (!info || installed?.fleet.power(id, info.context) === "on") return false;
+    try {
+      const answer = await cloud.client.remove(id, info.context ?? undefined);
+      if (answer.kind !== "ok") return false;
+    } catch {
+      return false;
+    }
+    cloudInventory.invalidate();
+    void sync();
+    return true;
+  });
 
   void whenConnected().then(() => {
     void listenDanilConnectionChange(() => { cancelEdgeWrites(); cloudInventory.invalidate(); void sync(); void engineWorkspaces.refresh(); });
