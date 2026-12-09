@@ -45,6 +45,8 @@ function TrabajoDeAgente(props: {
   onAlternarPreguntas: (msg: Msg) => void;
   /** El agente dueño del turno, cuando el mensaje no lo trae. */
   agenteDelTurno: string;
+  /** El modelo activo de la tarea, usado solo mientras este turno sigue vivo antes de persistirse. */
+  modeloDelTurno?: string;
   /** El nombre legible del agente, para el tooltip cuando no hay proveedor. */
   agentLabel: string;
   /** El catálogo de ese agente: de él sale el nombre con versión del modelo. */
@@ -180,7 +182,7 @@ function TrabajoDeAgente(props: {
           agent={props.msg.agent ?? props.agenteDelTurno}
           provider={props.msg.model_vendor}
           model={props.msg.reported_model}
-          requestedModel={props.msg.model}
+          requestedModel={props.msg.model ?? (props.vivo ? props.modeloDelTurno : undefined)}
           catalogo={props.catalogo}
           agentLabel={props.agentLabel}
         />

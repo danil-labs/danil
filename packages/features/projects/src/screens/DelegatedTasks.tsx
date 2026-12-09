@@ -52,7 +52,7 @@ export function DelegatedLaunch(props: {
   const kind = () => launchKindOfRow(row());
   return <div data-delegated-launch={props.reference.task} data-launch-kind={kind()} class={cn("my-2 min-w-0", kind() === "subtask" && "border-l border-border pl-2")}>
     <Show when={row() || !props.loading} fallback={<DelegatedSkeleton />}>
-      <Show when={row()} fallback={<DelegatedReference id={props.reference.task} title={readableSessionTitle(props.reference.title)} provider={props.reference.provider} />}>
+      <Show when={row()} fallback={<DelegatedReference id={props.reference.task} title={readableSessionTitle(props.reference.title)} provider={props.reference.provider} model={props.reference.model} />}>
         {(resolved) => <DelegatedTaskList rows={launchCardRows(props.rows, resolved())} list={props.list} />}
       </Show>
       <Show when={!row() && props.error}><p class="m-0 px-2 pt-1 text-xs text-neutral-500">{t("chat.delegation.failed")}</p></Show>

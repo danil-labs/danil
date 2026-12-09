@@ -5,6 +5,7 @@ import { df } from "../../../../../ui/src/lib/format";
 import { t } from "../../../../../ui/src/lib/i18n";
 import type { AgentModels, Source } from "../../../../../ui/src/lib/model";
 import { modelBrand, nombreDeModelo } from "../../../../../ui/src/lib/models";
+import { isDanilCreditsModel } from "../../../../../ui/src/lib/tasks/danil-services";
 import { Button } from "../../../../../ui/src/Button";
 import { MarcaAgente } from "../../../../../ui/src/icons";
 import { MarcaFuente } from "../../../../../ui/src/sources";
@@ -49,7 +50,13 @@ export function LineaDeProveedor(props: {
   // El nombre del proveedor no se escribe: el logo ya lo dice y el modelo va
   // solo. Queda en el `title` para quien pase el cursor por encima.
   const marca = () => modelBrand(props.agent, props.requestedModel ?? props.model, props.catalogo, props.provider);
-  const titulo = () => props.provider ?? (marca() === "danil" ? t("surfaces.label.free") : props.agentLabel);
+  const titulo = () =>
+    props.provider
+    ?? (isDanilCreditsModel(props.requestedModel ?? props.model)
+      ? t("chat.services.label")
+      : marca() === "danil"
+        ? t("surfaces.label.free")
+        : props.agentLabel);
   return (
     <span
       class="flex items-center gap-1 whitespace-nowrap rounded-sm px-1 text-caption leading-4 text-neutral-500"
