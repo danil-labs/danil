@@ -594,3 +594,38 @@ test("1B-6 changing workspace keeps live and unsettled threads, keeps their page
   f.move("B"); f.live.delete("A/t2"); f.move("C"); f.move("A");
   assert.deepEqual(f.store.rows(), {}, "the saved copy of a finished turn was dropped"); f.dispose();
 });
+
+test("reconcileMachineWaits limpia «Encendiendo…» al recibir online del relay sin esperar a send_message", async () => {
+  const { createThreadsCore, isMachineReadyForWait } = await import("../../../../packages/features/chat/src/queries/threads-store-core.ts");
+  const core = createThreadsCore({
+    scope: { workspace: () => "ws_1", generation: () => 1, paged: () => false },
+    activeSession: () => "s_1",
+    project: () => "p_1",
+    invoke: async () => ({}) as never,
+    route: () => undefined,
+    liveThreads: () => new Set(),
+  });
+  try {
+    core.markMachineWait("s_1", { machine: "vm_1", phase: "waking" });
+    core.markMachineWait("s_2", { machine: "vm_2", phase: "connecting" });
+
+    core.reconcileMachineWaits([
+      { id: "vm_1", local: false, on: false, connection: "starting" },
+      { id: "vm_2", local: false, on: true, connection: "unknown" },
+    ]);
+    assert.equal(core.machineWaits().s_1?.phase, "waking");
+    assert.equal(core.machineWaits().s_2?.phase, "connecting");
+    assert.equal(isMachineReadyForWait("vm_1", [{ id: "vm_1", local: false, on: false, connection: "starting" }]), false);
+
+    const onlineRows = [
+      { id: "vm_1", local: false, on: true, connection: "online" },
+      { id: "vm_2", local: false, on: true, connection: "unknown" },
+    ];
+    core.reconcileMachineWaits(onlineRows);
+    assert.equal(core.machineWaits().s_1, undefined, "la espera de vm_1 se limpia al pasar a online");
+    assert.equal(core.machineWaits().s_2?.phase, "connecting", "vm_2 en connection=unknown sigue esperando");
+    assert.equal(isMachineReadyForWait("vm_1", onlineRows), true);
+  } finally {
+    core.dispose();
+  }
+});

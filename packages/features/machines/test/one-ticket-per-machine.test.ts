@@ -320,6 +320,157 @@ test("createTicketClaims: tras el ticket de `wake`, la admisión del mismo conte
   assert.equal(await resolveWebWake({ permitted: true, wake: async () => ({ kind: "admitted" }), onRefresh: () => {}, onUnstartable: () => {} }), true, "la flota espera `online` sin otro ticket");
 });
 
+test("createTicketClaims: una admisión allowOffline (espejo apagado) NUNCA cancela `wake`", async () => {
+  const claims = createTicketClaims();
+  const mirror = pending(), waking = pending();
+  const first = claims.admission("m", "ctx_a", mirror.request as never, undefined, { allowOffline: true });
+  const wake = claims.wake("m", "ctx_a", waking.request as never);
+  await flush();
+  mirror.answer(ok);
+  assert.equal((await first).kind, "ok");
+  await flush();
+  assert.equal(waking.calls(), 1, "un ticket de espejo apagado no demuestra que la VM esté en línea: `wake` debe ejecutarse");
+  waking.answer(ok);
+  assert.equal((await wake).kind, "ok");
+});
+
+test("VM detenida con espejo allowOffline: `autoWaker` pide wake, releva el socket espejo y `power` pasa de starting a on", async () => {
+  const recs: Rec[] = [{ id: "vm_a", name: "Nube", orgs: ["org_a"], state: "stopped", engine: false, bootMs: 1_500 }];
+  const rec = recs[0];
+  const posts: Array<{ wake: boolean; allowOffline: boolean; status: number }> = [];
+  const sockets: Array<{ protocols?: string[]; live(): boolean }> = [];
+  const reply = (status: number, body: unknown, headers: Record<string, string> = {}) => ({ status, headers: new Headers(headers), json: async () => body });
+  const client = machinesClient({
+    endpoint: "https://api.danil.ai/v1",
+    fetch: (async (url: string, init?: { method?: string; body?: string }) => {
+      const path = new URL(url).pathname;
+      await new Promise((r) => setTimeout(r, 20));
+      if ((init?.method ?? "GET") === "GET" && path === "/v1/machines") {
+        return reply(200, {
+          items: [{ machine_id: rec.id, name: rec.name, state: rec.engine ? "running" : rec.state, connection: rec.engine ? "connected" : "disconnected", organization_id: "org_a", person_id: null, kind: "organization", provider: "danil" }],
+          next_cursor: null,
+        });
+      }
+      const body = JSON.parse(init?.body ?? "{}") as { wake?: boolean; allow_offline?: boolean };
+      if (body.wake) {
+        if (!rec.engine) {
+          if (rec.state !== "starting") {
+            rec.state = "starting";
+            setTimeout(() => { rec.state = "running"; rec.engine = true; }, rec.bootMs ?? 1_500);
+          }
+          posts.push({ wake: true, allowOffline: false, status: 503 });
+          return reply(503, { code: "machine_starting" }, { "retry-after": "1" });
+        }
+        posts.push({ wake: true, allowOffline: false, status: 201 });
+        return reply(201, { ticket: "tkt_wake_online", url: `${RELAY}/v1/machines/vm_a/session`, protocol: "danil.machine-session.v1" });
+      }
+      if (body.allow_offline) {
+        posts.push({ wake: false, allowOffline: true, status: 201 });
+        return reply(201, { ticket: "tkt_offline_mirror", url: `${RELAY}/v1/machines/vm_a/session`, protocol: "danil.machine-session.v1" });
+      }
+      posts.push({ wake: false, allowOffline: false, status: 409 });
+      return reply(409, { code: "machine_stopped" });
+    }) as never,
+    random: () => 0.5,
+  });
+
+  const claims = createTicketClaims((context) => context === "ctx_a");
+  const fleet = new Fleet({
+    self: null,
+    connect: (info) => {
+      const session = new RelaySession({
+        endpoint: RELAY,
+        computerId: info.id,
+        random: () => 0.5,
+        getAdmission: async () => {
+          const r = await claims.admission(info.id, info.context, () => client.admission(info.id, { allowOffline: true }), undefined, { allowOffline: true });
+          if (r.kind !== "ok") throw classifyTicketAdmissionFailure(r);
+          return r.value;
+        },
+      }, (_url, protocols) => {
+        const isOnlineTicket = protocols?.[1] === "ticket.tkt_wake_online";
+        const socket = {
+          readyState: 0,
+          protocol: protocols?.[0] ?? "",
+          onopen: null as null | ((e: unknown) => void),
+          onmessage: null as null | ((e: { data: string }) => void),
+          onclose: null as null | ((e: { code: number }) => void),
+          onerror: null,
+          send() {},
+          close() { if (socket.readyState >= 2) return; socket.readyState = 3; setTimeout(() => socket.onclose?.({ code: 1000 }), 1); },
+        };
+        sockets.push({ protocols, live: () => socket.readyState < 2 });
+        setTimeout(() => {
+          if (socket.readyState !== 0) return;
+          socket.readyState = 1;
+          socket.onopen?.({});
+          socket.onmessage?.({ data: JSON.stringify({ type: "state", state: isOnlineTicket ? "online" : "stopped" }) });
+        }, 10);
+        return socket as unknown as SocketLike;
+      });
+      return relayLink(session as never, () => session.state());
+    },
+    wake: async (id, context) => resolveWebWake({ permitted: true, wake: () => claims.wake(id, context, () => client.wake(id)), onRefresh: () => {}, onUnstartable: () => {} }),
+  });
+  const autoWaker = createAutoWaker({ fleet: () => fleet });
+  try {
+    fleet.setMachines([{ id: "vm_a", name: "Nube", wakes: true, kind: "organization", hosted: true, context: "ctx_a", organizationId: "org_a" }]);
+    fleet.observe("vm_a", "stopped", "ctx_a");
+    autoWaker.wake("ctx_a", null, { auto: true });
+
+    await tick(300, 20);
+    assert.equal(fleet.power("vm_a", "ctx_a"), "starting", "mientras la VM arranca muestra starting");
+    assert.ok(posts.some((p) => p.allowOffline && p.status === 201), "el espejo offline abrió primero");
+    assert.ok(posts.some((p) => p.wake), "wake NO fue cancelado por el ticket allowOffline");
+
+    await tick(5_000, 20);
+    assert.equal(fleet.power("vm_a", "ctx_a"), "on", "al despertar la VM, power pasa a on sin refrescar");
+    assert.ok(posts.some((p) => p.wake && p.status === 201), "wake obtuvo el ticket 201 al encender");
+    assert.equal(sockets.length, 2, "relevó el socket espejo por el socket con ticket de wake");
+    assert.equal(sockets[0].live(), false, "el socket espejo anterior se cerró tras el relevo");
+    assert.equal(sockets[1].live(), true, "el socket en línea queda activo");
+  } finally {
+    autoWaker.close();
+    fleet.close();
+  }
+});
+
+test("Fleet.observe(online) reabre sesiones bloqueadas con machine_stopped y llama kick en sesiones fuera de línea sin bloqueo", () => {
+  let retried = 0;
+  let kicked = 0;
+  let blocked: "machine_stopped" | null = "machine_stopped";
+  let state: "stopped" | "online" = "stopped";
+  const fleet = new Fleet({
+    self: null,
+    connect: () => ({
+      start() {},
+      close() {},
+      state: () => state,
+      blocked: () => blocked,
+      retry: () => { retried += 1; return true; },
+      kick: () => { kicked += 1; },
+      onState: () => () => {},
+      onEvents: () => () => {},
+      subscribe() {},
+      call: async () => ({ value: null, cached: null, deferred: null }),
+    }),
+  });
+  try {
+    fleet.setMachines([{ id: "vm_1", name: "Nube", wakes: true, kind: "organization", hosted: true, context: "ctx_a", organizationId: "org_a" }]);
+    fleet.observe("vm_1", "stopped", "ctx_a");
+    fleet.observe("vm_1", "online", "ctx_a");
+    assert.equal(retried, 1, "observe(online) reintenta sesiones bloqueadas con machine_stopped");
+    assert.equal(kicked, 0);
+
+    fleet.observe("vm_1", "stopped", "ctx_a");
+    blocked = null;
+    fleet.observe("vm_1", "online", "ctx_a");
+    assert.equal(kicked, 1, "observe(online) llama kick si no hay bloqueo pero la sesión sigue fuera de línea");
+  } finally {
+    fleet.close();
+  }
+});
+
 }
 
 // Merged from ticket-admission-and-wake.test.ts

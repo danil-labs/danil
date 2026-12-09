@@ -771,3 +771,44 @@ test("accounts.materialize resolves local machine and account_workspace_v1 on de
   });
 });
 
+test("createContextRelayPool.kick reopens a suspended wanted entry once its context is allowed", () => {
+  let activeContext: string | null = null;
+  let opened = 0;
+  let kicked = 0;
+  const pool = createContextRelayPool(undefined, 4, (ctx) => ctx === activeContext);
+  const link = pool.link(
+    "vm_1",
+    () => {
+      opened += 1;
+      return {
+        state: () => "stopped",
+        onState: () => () => {},
+        onEvents: () => () => {},
+        subscribe() {},
+        start() {},
+        kick() { kicked += 1; },
+        close() {},
+        call: async () => ({ value: [], cached: null }),
+      };
+    },
+    {},
+    "ctx_a",
+  );
+  try {
+    // Starts while context is not yet active: wanted=true, entry.relay=null.
+    link.start();
+    assert.equal(opened, 0);
+    link.kick?.();
+    assert.equal(opened, 0, "disallowed context stays suspended on kick");
+
+    // Once active, kick() reopens the suspended wanted entry; a second kick delegates to the live relay.
+    activeContext = "ctx_a";
+    link.kick?.();
+    assert.equal(opened, 1, "allowed suspended entry reopens on kick");
+    link.kick?.();
+    assert.equal(kicked, 1, "subsequent kick delegates to the open relay");
+  } finally {
+    link.close();
+  }
+});
+

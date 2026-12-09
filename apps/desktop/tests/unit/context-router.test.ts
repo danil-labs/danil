@@ -851,3 +851,46 @@ test("Desk paid-org list_workspaces with x-terminus-machine (no x-danil-context)
     }
   }
 });
+
+test("createContextRouter delegates unlisted(context) and registryChanged() to context routers on stopped-VM cold boot", async () => {
+  const states = new Map<string, { unlisted: boolean; registryChanges: number }>();
+  const fleet = new Fleet({ connect: () => ({}) as never });
+  let created = 0;
+  const router = createContextRouter(
+    { self: null, native: null, fleet, contextInfo: (ctx) => (ctx === "ctx_a" ? { org: "org_a", plan: "teams" } : null) },
+    () => {
+      const id = created === 0 ? "legacy" : `ctx_${created}`;
+      created += 1;
+      const st = { unlisted: false, registryChanges: 0 };
+      states.set(id, st);
+      return {
+        async handle(command) {
+          if (command === "list_workspaces") st.unlisted = true;
+          return { workspaces: [], active: null };
+        },
+        activeWorkspace: () => null,
+        createsOn: () => null,
+        events() {},
+        deferredChanged() {},
+        forget() {},
+        close() {},
+        unlisted: () => st.unlisted,
+        registryChanged() { st.registryChanges += 1; },
+        stateChanged() {},
+        copyChanged() {},
+      };
+    },
+  );
+  try {
+    await router.handle("list_workspaces", {}, contextOptions("ctx_a"));
+    assert.equal(states.get("legacy")!.unlisted, false, "legacy router never ran list_workspaces");
+    assert.equal(router.unlisted("ctx_a"), true, "unlisted(context) reads the context router that ran list_workspaces");
+    assert.equal(router.unlisted(), true, "unlisted() without context also detects unlisted context routers");
+
+    router.registryChanged();
+    assert.equal(states.get("legacy")!.registryChanges, 1);
+    assert.equal(states.get("ctx_1")!.registryChanges, 1, "registryChanged() propagates to context routers");
+  } finally {
+    router.close();
+  }
+});

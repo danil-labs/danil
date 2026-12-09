@@ -182,6 +182,15 @@ export function createContextRouter(config: ContextRouterConfig, createRouterCor
       return true;
     },
     createsOn(workspace: string | null) { return cleared || activeContext && !config.contextInfo?.(activeContext) ? null : core(activeContext).createsOn(workspace ?? (activeContext ? selectedWorkspaces.get(activeContext) ?? null : null)); },
+    unlisted(context?: string) {
+      const target = context ?? activeContext;
+      if (target && contexts.has(target)) return contexts.get(target)!.unlisted();
+      return legacy.unlisted() || [...contexts.values()].some((router) => router.unlisted());
+    },
+    registryChanged() {
+      legacy.registryChanged();
+      for (const router of contexts.values()) router.registryChanged();
+    },
     activeWorkspace: currentWorkspace,
     activeContext: () => activeContext ?? null,
     close() { activeContext = undefined; setActiveWorkspaceContext(null); attention.close(); legacy.close(); for (const router of contexts.values()) router.close(); contexts.clear(); placement.clear(); selectedWorkspaces.clear(); config.fleet.close(); },
