@@ -39,10 +39,42 @@ const KNOWN_PROVIDERS: Record<string, ProviderMeta> = {
   grok: { provider: "grok", label: "Grok", order: 15 },
 };
 
-const AI_NOISE_SUFFIX = /^(?:active\.json|.*\.lock|home|login)$/i;
-const CONNECTION_NOISE_DETAIL = /^(?:.*\.lock|active\.json)$/i;
-const RAW_WORKSPACE_PREFIX = /^([a-z0-9][a-z0-9_-]{1,15}):\s*(.+)$/i;
+const WORKSPACE_PREFIX_CHARS = /^[a-z0-9._-]+$/i;
+const IDENT_CHARS = /^[a-z0-9_-]+$/i;
 const PRESERVED_PREFIXES = new Set(["mcp", "git", "github", "ai", "oauth", "cli"]);
+
+function isInternalFileExt(value: string): boolean {
+  const lower = value.toLowerCase();
+  return lower.endsWith(".json") || lower.endsWith(".lock");
+}
+
+function isAiNoiseSuffix(suffix: string): boolean {
+  const lower = suffix.toLowerCase();
+  return lower === "active.json" || lower === "home" || lower === "login" || lower.endsWith(".lock");
+}
+
+function isConnectionNoiseDetail(detail: string): boolean {
+  const lower = detail.toLowerCase();
+  return lower === "active.json" || lower.endsWith(".lock");
+}
+
+function isNoiseFileLabel(text: string): boolean {
+  const lower = text.toLowerCase();
+  if (lower === "boveda.lock" || lower === "active.json") return true;
+  return lower.endsWith(".lock") && lower.length > 5 && !lower.includes("/") && !/\s/.test(lower);
+}
+
+function collapseWhitespace(text: string): string {
+  return text.trim().split(/\s+/).filter(Boolean).join(" ");
+}
+
+function stripLeadingIdPrefix(normalized: string): string {
+  const colon = normalized.indexOf(":");
+  if (colon <= 0) return normalized;
+  const prefix = normalized.slice(0, colon);
+  if (!IDENT_CHARS.test(prefix)) return normalized;
+  return normalized.slice(colon + 1).trimStart();
+}
 
 function resolveProvider(raw: string): ProviderMeta | null {
   const lower = raw.trim().toLowerCase();
@@ -58,34 +90,70 @@ function capitalizeWord(value: string): string {
 }
 
 function stripWorkspacePrefix(text: string): string {
-  const match = RAW_WORKSPACE_PREFIX.exec(text);
-  if (!match) return text;
-  const prefix = match[1].toLowerCase();
-  if (PRESERVED_PREFIXES.has(prefix)) return text;
+  const colon = text.indexOf(":");
+  if (colon <= 0) return text;
+  const prefix = text.slice(0, colon);
+  if (!WORKSPACE_PREFIX_CHARS.test(prefix)) return text;
+  const lower = prefix.toLowerCase();
+  if (PRESERVED_PREFIXES.has(lower)) return text;
   // Un prefijo interno de workspace suele llevar dígitos (p. ej. `4pbfdw8w`, `ws1`).
-  if (/\d/.test(prefix) || prefix.endsWith(".json") || prefix.endsWith(".lock")) {
-    return match[2].trim();
+  if (/\d/.test(lower) || isInternalFileExt(lower)) {
+    const rest = text.slice(colon + 1).trim();
+    if (rest) return rest;
   }
   return text;
+}
+
+function stripInternalFileParens(text: string): string {
+  const parts: string[] = [];
+  let cursor = 0;
+
+  while (cursor < text.length) {
+    const open = text.indexOf("(", cursor);
+    if (open === -1) {
+      parts.push(text.slice(cursor));
+      break;
+    }
+    const close = text.indexOf(")", open + 1);
+    if (close === -1) {
+      parts.push(text.slice(cursor));
+      break;
+    }
+    // Con `(` anidados antes del primer `)`, evalúa el par más interno en una sola pasada O(n).
+    const innerOpen = text.lastIndexOf("(", close - 1);
+    const segmentStart = innerOpen > open ? innerOpen : open;
+    const inner = text.slice(segmentStart + 1, close);
+    if (isInternalFileExt(inner)) {
+      parts.push(text.slice(cursor, segmentStart), " ");
+    } else {
+      parts.push(text.slice(cursor, close + 1));
+    }
+    cursor = close + 1;
+  }
+
+  return collapseWhitespace(parts.join(""));
 }
 
 function cleanFallbackLabel(raw: string): { label: string; noise: boolean } | null {
   let text = stripWorkspacePrefix(raw.trim());
   if (!text) return null;
-  if (/^(?:boveda\.lock|active\.json|[^/\s]+\.lock)$/i.test(text)) {
+  if (isNoiseFileLabel(text)) {
     return { label: text, noise: true };
   }
   // Quita paréntesis que solo exponen archivos internos como `(boveda.lock)` o `(active.json)`.
-  text = text.replace(/\s*\([^)]*\.(?:json|lock)\)\s*/gi, " ").trim();
+  text = stripInternalFileParens(text);
   // Si trae una ruta interna `<nombre>/<id-o-archivo>`, conserva solo el segmento legible.
   const slashParts = text.split("/").map((p) => p.trim()).filter(Boolean);
   if (slashParts.length > 1) {
     const tail = slashParts[slashParts.length - 1];
-    if (/\.(?:json|lock)$/i.test(tail) || /^[a-z0-9]{6,12}$/i.test(tail)) {
+    if (isInternalFileExt(tail) || /^[a-z0-9]{6,12}$/i.test(tail)) {
       text = slashParts.slice(0, -1).join(" / ");
     }
   }
-  text = text.replace(/\.(?:json|lock)$/i, "").replace(/\s+/g, " ").trim();
+  if (isInternalFileExt(text)) {
+    text = text.slice(0, text.lastIndexOf("."));
+  }
+  text = collapseWhitespace(text);
   if (!text) return null;
   return { label: text, noise: false };
 }
@@ -93,13 +161,17 @@ function cleanFallbackLabel(raw: string): { label: string; noise: boolean } | nu
 function classifyReconnectEntry(entry: MigrationReconnectItem): ClassifiedEntry | null {
   const raw = entry.label.trim();
   if (!raw) return null;
+  const normalized = collapseWhitespace(raw);
+  const normalizedLower = normalized.toLowerCase();
 
   // 1. Cuenta de Danil y credenciales raíz (`seldon-authority.json: conexiones y credenciales de la raíz`).
   if (
-    /^seldon-authority\.json\b/i.test(raw) ||
-    /conexiones\s+y\s+credenciales\s+de\s+la\s+ra[ií]z/i.test(raw) ||
-    /^(?:cuenta\s+de\s+danil|danil\s+account)$/i.test(raw) ||
-    /^root\s+(?:connections|credentials)\b/i.test(raw)
+    /^seldon-authority\.json\b/i.test(normalized) ||
+    normalizedLower.includes("conexiones y credenciales de la raíz") ||
+    normalizedLower.includes("conexiones y credenciales de la raiz") ||
+    normalizedLower === "cuenta de danil" ||
+    normalizedLower === "danil account" ||
+    /^root (?:connections|credentials)\b/i.test(normalized)
   ) {
     return {
       key: "danil",
@@ -110,27 +182,37 @@ function classifyReconnectEntry(entry: MigrationReconnectItem): ClassifiedEntry 
   }
 
   // 2. Cuentas de proveedores de IA en formato crudo (`<ws>: cuenta <provider>/<id|active.json|home|login>`).
-  const rawAccount = /^(?:[a-z0-9_-]+:\s*)?(?:cuenta|account)\s+([a-z0-9_-]+)(?:\/(.*))?$/i.exec(raw);
-  if (rawAccount) {
-    const providerRaw = rawAccount[1].trim();
-    const suffix = (rawAccount[2] ?? "").trim();
-    const known = resolveProvider(providerRaw);
-    const noise = suffix.length > 0 && AI_NOISE_SUFFIX.test(suffix);
-    if (known) {
+  const withoutPrefix = stripLeadingIdPrefix(normalized);
+  const lowerWithoutPrefix = withoutPrefix.toLowerCase();
+  const accountPrefix = lowerWithoutPrefix.startsWith("cuenta ")
+    ? "cuenta "
+    : lowerWithoutPrefix.startsWith("account ")
+      ? "account "
+      : null;
+  if (accountPrefix) {
+    const remainder = withoutPrefix.slice(accountPrefix.length);
+    const slash = remainder.indexOf("/");
+    const providerRaw = slash === -1 ? remainder : remainder.slice(0, slash);
+    if (IDENT_CHARS.test(providerRaw)) {
+      const suffix = slash === -1 ? "" : remainder.slice(slash + 1).trim();
+      const known = resolveProvider(providerRaw);
+      const noise = suffix.length > 0 && isAiNoiseSuffix(suffix);
+      if (known) {
+        return {
+          key: `ai:${known.provider}`,
+          order: known.order,
+          noise,
+          item: { id: `ai:${known.provider}`, kind: "ai", provider: known.provider, label: known.label },
+        };
+      }
+      const label = capitalizeWord(providerRaw);
       return {
-        key: `ai:${known.provider}`,
-        order: known.order,
+        key: `ai:${label.toLowerCase()}`,
+        order: 19,
         noise,
-        item: { id: `ai:${known.provider}`, kind: "ai", provider: known.provider, label: known.label },
+        item: { id: `ai:${label.toLowerCase()}`, kind: "ai", label },
       };
     }
-    const label = capitalizeWord(providerRaw);
-    return {
-      key: `ai:${label.toLowerCase()}`,
-      order: 19,
-      noise,
-      item: { id: `ai:${label.toLowerCase()}`, kind: "ai", label },
-    };
   }
 
   // 3. Nombres limpios de proveedores de IA (`Claude Code`, `Codex`, `Antigravity`, `OpenCode`...).
@@ -150,10 +232,23 @@ function classifyReconnectEntry(entry: MigrationReconnectItem): ClassifiedEntry 
   }
 
   // 4. Control de código, proveedores e integraciones (`<ws>: conexiones (providers|integrations|boveda.json|boveda.lock)`).
-  const rawConnections = /^(?:[a-z0-9_-]+:\s*)?(?:conexiones|connections)(?:\s*\(([^)]+)\))?$/i.exec(raw);
-  if (rawConnections) {
-    const detail = (rawConnections[1] ?? "").trim();
-    const noise = detail.length > 0 && CONNECTION_NOISE_DETAIL.test(detail);
+  let matchedConnections = false;
+  let connectionDetail = "";
+  if (lowerWithoutPrefix === "conexiones" || lowerWithoutPrefix === "connections") {
+    matchedConnections = true;
+  } else if (lowerWithoutPrefix.startsWith("conexiones") || lowerWithoutPrefix.startsWith("connections")) {
+    const keywordLen = lowerWithoutPrefix.startsWith("conexiones") ? 10 : 11;
+    const rest = withoutPrefix.slice(keywordLen).trimStart();
+    if (rest.startsWith("(") && rest.endsWith(")") && rest.length > 2) {
+      const inner = rest.slice(1, -1);
+      if (!inner.includes(")")) {
+        matchedConnections = true;
+        connectionDetail = inner.trim();
+      }
+    }
+  }
+  if (matchedConnections) {
+    const noise = connectionDetail.length > 0 && isConnectionNoiseDetail(connectionDetail);
     return {
       key: "connections",
       order: 20,
@@ -163,7 +258,7 @@ function classifyReconnectEntry(entry: MigrationReconnectItem): ClassifiedEntry 
   }
 
   // 5. GitHub o servidores MCP nombrados de forma legible.
-  if (/^github$/i.test(raw)) {
+  if (normalizedLower === "github") {
     return {
       key: "github",
       order: 25,
@@ -171,7 +266,7 @@ function classifyReconnectEntry(entry: MigrationReconnectItem): ClassifiedEntry 
       item: { id: "github", kind: "github", label: "GitHub" },
     };
   }
-  if (/^mcp\b/i.test(raw) || entry.kind === "mcp") {
+  if (/^mcp\b/i.test(normalized) || entry.kind === "mcp") {
     const cleaned = cleanFallbackLabel(raw);
     const label = cleaned?.label ?? raw;
     return {

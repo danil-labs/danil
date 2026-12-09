@@ -645,3 +645,22 @@ test("groupReconnectItems acepta etiquetas limpias y sanea elementos futuros des
     { id: "other:linear workspace", kind: "other", label: "Linear Workspace" },
   ]);
 });
+
+test("groupReconnectItems procesa entradas patológicas en tiempo lineal sin ReDoS y limpia paréntesis internos", () => {
+  const pathological = [
+    "(".repeat(2000),
+    " ".repeat(2000),
+    `ws1:${" ".repeat(2000)}Servicio (boveda.lock) (active.JSON) (prod)`,
+    `${"(".repeat(2000)}nested.json)`,
+    `${"(".repeat(2000)}normal)`,
+    "mcp: Stripe (boveda.lock)",
+  ].map((label, idx) => ({ id: String(idx), label }));
+
+  const startedAt = performance.now();
+  const grouped = groupReconnectItems(pathological);
+  const elapsedMs = performance.now() - startedAt;
+
+  assert.ok(elapsedMs < 100, `groupReconnectItems tardó ${elapsedMs.toFixed(1)}ms en entradas patológicas`);
+  assert.ok(grouped.some((item) => item.kind === "other" && item.label === "Servicio (prod)"));
+  assert.ok(grouped.some((item) => item.kind === "mcp" && item.label === "mcp: Stripe"));
+});
