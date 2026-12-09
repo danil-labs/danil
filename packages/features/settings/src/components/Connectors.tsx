@@ -36,6 +36,7 @@ import {
   unknownAfterError,
 } from "../queries/connections-store";
 import { CloudflareDialog } from "./CloudflareDialog";
+import { McpServersSection } from "./McpServersSection";
 import { HttpApisCard, MessagingChannelCard } from "./MessagingConnectorCards";
 import { ProviderConnectorDialog } from "./ProviderConnectorDialog";
 import type { MaquinasDeAjustes } from "../model/machines-port";
@@ -220,7 +221,7 @@ export default function Connectors(props: {
   };
 
   return (
-    <div class="grid min-w-0" data-connectors-catalog="">
+    <div class="grid min-w-0 gap-8" data-connectors-catalog="">
       <ul class="m-0 grid list-none grid-cols-[minmax(0,1fr)] gap-4 p-0 sm:grid-cols-2">
         <Show when={props.onOpenChannels}>
           <For each={CATALOG_MESSAGING_CHANNELS}>
@@ -245,6 +246,8 @@ export default function Connectors(props: {
           {(id) => <Card id={id} state={stateOf(id)} account={accountLabel(id)} onOpen={() => open(id)} />}
         </For>
       </ul>
+
+      <McpServersSection scope={scope} />
 
       <CloudflareDialog
         open={opened() === "cloudflare"}
