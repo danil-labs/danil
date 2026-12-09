@@ -20,7 +20,7 @@ export type ChatComposerFieldDeps = { cambiarModo: ReturnType<typeof createChatC
 export function createChatComposerField(props: ChatProps, deps: ChatComposerFieldDeps) {
   const { cambiarModo, dirigido, entrada, entradaActiva, entradaOculta, escribible, fieldSpans, habilitada, hasHighlight, insertSuggestion, interrumpirConCola, interruptibles, mandar, menuOpen, modoTerminal, pegar, picked, setCaret, setDismissed, setEntrada, setPick, setSoltadoDe, suggestions, teclearAlComando, tomarCampo } = deps;
   const CampoDeLaCaja = () => (
-        <div class="relative min-w-0">
+        <div class="relative min-w-0 [contain:layout_style]">
         {/* La capa y el campo salen de `METRICA_DEL_CAMPO`, y de ahí los dos:
             escribirla dos veces es lo que las dejó con tamaños distintos. */}
         <Show when={hasHighlight() && !entradaActiva()}>

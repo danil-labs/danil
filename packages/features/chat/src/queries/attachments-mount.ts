@@ -1,5 +1,6 @@
 
 import { t } from "../../../../ui/src/lib/i18n";
+import { startVisibleInterval } from "../../../../ui/src/lib/sharedClock.ts";
 import { type Frase } from "../../../../ui/src/lib/prose.ts";
 import { type SenderTask } from "../../../../ui/src/lib/recipients.ts";
 import { deliver } from "../../../../host/src/serviceEvents.ts";
@@ -93,8 +94,7 @@ export function createAttachmentsMount(deps: AttachmentsMountDeps) {
       });
     };
     vitales();
-    const latido = setInterval(vitales, 300_000);
-    onCleanup(() => clearInterval(latido));
+    onCleanup(startVisibleInterval(vitales, 300_000));
 
     // Sin respuesta (una máquina apagada sin copia, en la web) se queda la lista de antes.
     void composer.refreshProviders();
@@ -286,6 +286,6 @@ export function createAttachmentsMount(deps: AttachmentsMountDeps) {
   }
 
   // Lo que reconstruye el turno en curso de una tarea que pasa a verse: lo filtrado y lo que lo acompaña.
-  const applyPushed = createBatchDelivery({ resync: releerUna, replay: threads.replay, deliver });
+  const applyPushed = createBatchDelivery({ resync: releerUna, replay: threads.replay, deliver: (events) => batch(() => deliver(events)) });
   return { applyPushed, settleTurn };
 }

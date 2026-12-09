@@ -2,6 +2,7 @@ import { resolveTaskGit as resolveSharedTaskGit } from "../../../../ui/src/lib/t
 import { Channel, callEngine } from "../../../../engine-client/src/client.ts";
 import { type Accessor, createSignal } from "solid-js";
 import { createCooldown, RETURN_COOLDOWN_MS } from "../../../../ui/src/lib/cooldown.ts";
+import { startVisibleInterval } from "../../../../ui/src/lib/sharedClock.ts";
 import { createWorkspaceSwitch } from "../../../../ui/src/lib/workspace-switch.ts";
 
 import { type TaskGitStatus, mergeRemoteGit, readTaskGit, retainGitObservation, sameGit as mismoGit, UNKNOWN_TASK_GIT } from "../../../../ui/src/lib/tasks/index.ts";
@@ -169,11 +170,11 @@ export function watchSessionGit(project: string, routing?: { workspace: string; 
         }
       }
     };
-    const timer = setInterval(() => {
+    const stopTimer = startVisibleInterval(() => {
       if (lastLocal && Date.now() - lastLocal >= 30_000) setRows(staleGit);
       void refresh();
     }, 15_000);
-    const remoteTimer = setInterval(() => void remote(), 3_000);
+    const stopRemoteTimer = startVisibleInterval(() => void remote(), 3_000);
     // `focus` y `visibilitychange` llegan juntos al volver: una sola relectura cada `RETURN_COOLDOWN_MS`.
     const canReturn = createCooldown(RETURN_COOLDOWN_MS);
     const focus = () => { if (!canReturn()) return; lastRemote = 0; remoteEvery = 3_000; void refresh(); };
@@ -205,8 +206,8 @@ export function watchSessionGit(project: string, routing?: { workspace: string; 
       disposed = true;
       remoteQueue.delete(queueKey);
       clearTimeout(quietTimer);
-      clearInterval(timer);
-      clearInterval(remoteTimer);
+      stopTimer();
+      stopRemoteTimer();
       window.removeEventListener("focus", focus);
       window.removeEventListener("harness:workspace", workspace);
       document.removeEventListener("visibilitychange", visible);

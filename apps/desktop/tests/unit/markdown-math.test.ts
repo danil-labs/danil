@@ -93,6 +93,25 @@ test("una macro global no pasa de una fórmula a la siguiente", () => {
   assert.notEqual(pintarFormula("\\malo", false, caja), null);
 });
 
+test("pintarFormula reutiliza caché sin alterar salida ni manejo de errores", () => {
+  const caja1 = document.createElement("span");
+  const caja2 = document.createElement("span");
+  assert.equal(pintarFormula("E = mc^2", false, caja1), null);
+  assert.equal(pintarFormula("E = mc^2", false, caja2), null);
+  assert.equal(caja1.innerHTML, caja2.innerHTML);
+  assert.ok(caja2.innerHTML.includes("katex"));
+
+  const cajaBloque = document.createElement("span");
+  assert.equal(pintarFormula("E = mc^2", true, cajaBloque), null);
+  assert.notEqual(cajaBloque.innerHTML, caja1.innerHTML);
+
+  const cajaError = document.createElement("span");
+  const err1 = pintarFormula("\\frac{1}{", false, cajaError);
+  const err2 = pintarFormula("\\frac{1}{", false, cajaError);
+  assert.ok(err1 && err1 === err2);
+  assert.equal(cajaError.textContent, "");
+});
+
 // Merged from markdown-table.test.ts
 {
 const { ANCHO_MINIMO, anchosDeColumnas } = await import("../../../../packages/ui/src/markdown-table.ts");

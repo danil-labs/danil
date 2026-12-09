@@ -18,19 +18,48 @@ type Lote = { session: string; workspace: string | undefined; chunks: StreamChun
 export type Programar = (run: () => void) => () => void;
 
 /**
- * El próximo cuadro, o un reloj si no va a haberlo: `requestAnimationFrame`
- * no corre con la ventana oculta, y el reloj de respaldo cubre la que se oculta
- * con el cuadro ya pedido.
+ * Cadencia mínima entre pintados de streaming (~30 fps): el primer fragmento
+ * pinta en el cuadro inmediato y los siguientes dentro de la ventana se agrupan
+ * para dejar cuadros libres al tecleo del composer sin sacrificar fluidez.
  */
-const porCuadro: Programar = (run) => {
-  const visible = typeof requestAnimationFrame === "function" && document.visibilityState !== "hidden";
-  const cuadro = visible ? requestAnimationFrame(run) : null;
-  const reloj = setTimeout(run, visible ? 1000 : 50);
-  return () => {
-    if (cuadro !== null) cancelAnimationFrame(cuadro);
-    clearTimeout(reloj);
+const CADENCIA_STREAM_MS = 32;
+
+/**
+ * El próximo cuadro (respetando la cadencia), o un reloj si no va a haberlo:
+ * `requestAnimationFrame` no corre con la ventana oculta, y el reloj de respaldo
+ * cubre la que se oculta con el cuadro ya pedido.
+ */
+function crearProgramadorPorCuadro(): Programar {
+  let ultimoPintado = 0;
+  return (run) => {
+    const visible = typeof requestAnimationFrame === "function" && document.visibilityState !== "hidden";
+    let cuadro: number | null = null;
+    let espera: ReturnType<typeof setTimeout> | null = null;
+    let respaldo: ReturnType<typeof setTimeout> | null = null;
+    const ejecutar = () => {
+      ultimoPintado = typeof performance !== "undefined" ? performance.now() : Date.now();
+      run();
+    };
+    const pedirCuadro = () => {
+      espera = null;
+      cuadro = requestAnimationFrame(ejecutar);
+      respaldo = setTimeout(ejecutar, 1000);
+    };
+    if (!visible) {
+      respaldo = setTimeout(ejecutar, 50);
+    } else {
+      const ahora = typeof performance !== "undefined" ? performance.now() : Date.now();
+      const falta = CADENCIA_STREAM_MS - (ahora - ultimoPintado);
+      if (falta > 1) espera = setTimeout(pedirCuadro, falta);
+      else pedirCuadro();
+    }
+    return () => {
+      if (cuadro !== null) cancelAnimationFrame(cuadro);
+      if (espera !== null) clearTimeout(espera);
+      if (respaldo !== null) clearTimeout(respaldo);
+    };
   };
-};
+}
 
 /**
  * `meter` guarda un fragmento (`delta` o `reasoning`); `vaciar` aplica lo guardado ya.
@@ -38,7 +67,8 @@ const porCuadro: Programar = (run) => {
  */
 export function lotesDeDeltas(
   aplicar: (session: string, workspace: string | undefined, chunks: StreamChunk[]) => void,
-  programar: Programar = porCuadro,
+  programar: Programar = crearProgramadorPorCuadro(),
+  envolver: (run: () => void) => void = (run) => run(),
 ) {
   const pendientes = new Map<string, Lote>();
   let cancelar: (() => void) | null = null;
@@ -48,7 +78,20 @@ export function lotesDeDeltas(
     if (pendientes.size === 0) return;
     const lotes = [...pendientes.values()];
     pendientes.clear();
-    for (const l of lotes) aplicar(l.session, l.workspace, l.chunks);
+    envolver(() => {
+      for (const l of lotes) aplicar(l.session, l.workspace, l.chunks);
+    });
+  };
+  const vaciarUno = (session: string, workspace: string | undefined) => {
+    const clave = `${workspace ?? ""}\u0000${session}`;
+    const lote = pendientes.get(clave);
+    if (!lote) return;
+    pendientes.delete(clave);
+    if (pendientes.size === 0) {
+      cancelar?.();
+      cancelar = null;
+    }
+    envolver(() => aplicar(lote.session, lote.workspace, lote.chunks));
   };
   return {
     meter(session: string, workspace: string | undefined, chunk: StreamChunk | Delta) {
@@ -60,5 +103,6 @@ export function lotesDeDeltas(
       cancelar ??= programar(vaciar);
     },
     vaciar,
+    vaciarUno,
   };
 }

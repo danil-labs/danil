@@ -30,6 +30,7 @@ const FIXTURES: Record<string, string> = {
   nextStepsEnCodigo: "```\n<NEXT_STEPS>\n- [ ] no\n```\n\nY <NEXT_ST",
   crlf: "uno\r\n\r\ndos\r\n- a\r\n\r\n- b\r\n",
   blancos: "\n\n  \n\nuno\n \n\t\ndos\n\n",
+  formulaConVacio: "Antes.\n\n$$\nx = 1\n\ny = 2\n$$\n\nDespués.",
   vacio: "",
 };
 
@@ -73,6 +74,28 @@ test("el corte incremental vuelve a empezar con un texto que no sigue al anterio
   assert.deepEqual(partir("otro\n\ntexto"), bloquesDeMarkdown("otro\n\ntexto"));
   assert.deepEqual(partir(""), []);
   assert.deepEqual(partir("- a\n\n- b"), bloquesDeMarkdown("- a\n\n- b"));
+});
+
+test("el partidor congela bloques cerrados y reutiliza el resultado en lecturas idénticas", () => {
+  const partir = partidorDeBloques();
+  const paso1 = partir("## Título\n\nPrimer párrafo.\n\nSegundo");
+  assert.deepEqual(paso1, ["## Título", "Primer párrafo.", "Segundo"]);
+  // Lectura idéntica: devuelve la misma referencia sin recomputar.
+  assert.equal(partir("## Título\n\nPrimer párrafo.\n\nSegundo"), paso1);
+  // Al crecer el bloque activo, los bloques cerrados previos permanecen intactos.
+  const paso2 = partir("## Título\n\nPrimer párrafo.\n\nSegundo con más texto");
+  assert.equal(paso2[0], paso1[0]);
+  assert.equal(paso2[1], paso1[1]);
+  assert.equal(paso2[2], "Segundo con más texto");
+  // Un bloque de fórmula con línea en blanco dentro no se parte en streaming.
+  const paso3 = partir("## Título\n\nPrimer párrafo.\n\nSegundo con más texto\n\n$$\na = 1\n\nb = 2\n$$\n\nFinal");
+  assert.deepEqual(paso3, [
+    "## Título",
+    "Primer párrafo.",
+    "Segundo con más texto",
+    "$$\na = 1\n\nb = 2\n$$",
+    "Final",
+  ]);
 });
 
 test("las partes de visuales y respuestas rápidas no cambian con el atajo", () => {
@@ -155,4 +178,31 @@ test("los deltas de un cuadro se aplican juntos, por hilo y en orden", () => {
   assert.deepEqual(aplicados.at(-1), ["a", "w", "tres"]);
   lotes.meter("a", "w2", d("cuatro"));
   assert.equal(pedidos, 3);
+});
+
+test("vaciarUno vacía solo el hilo pedido y envuelve el vaciado en un lote", () => {
+  const aplicados: [string, string | undefined, string][] = [];
+  let lotesEnvueltos = 0;
+  let cuadro: (() => void) | null = null;
+  const lotes = lotesDeDeltas(
+    (session, workspace, deltas) => aplicados.push([session, workspace, deltas.map((d) => d.text).join("")]),
+    (run) => {
+      cuadro = run;
+      return () => (cuadro = null);
+    },
+    (run) => {
+      lotesEnvueltos++;
+      run();
+    },
+  );
+  const d = (text: string): Delta => ({ text, author: null });
+  lotes.meter("a", "w", d("uno"));
+  lotes.meter("b", "w", d("fondo"));
+  lotes.vaciarUno("a", "w");
+  assert.deepEqual(aplicados, [["a", "w", "uno"]]);
+  assert.equal(lotesEnvueltos, 1);
+  assert.notEqual(cuadro, null, "b sigue pendiente para su cuadro");
+  (cuadro as unknown as () => void)();
+  assert.deepEqual(aplicados, [["a", "w", "uno"], ["b", "w", "fondo"]]);
+  assert.equal(lotesEnvueltos, 2);
 });

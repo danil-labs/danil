@@ -3,6 +3,7 @@ import { check, type Update } from "@tauri-apps/plugin-updater";
 import { Button } from "../../../ui/src/Button";
 import { Toast } from "../../../ui/src/Toast";
 import { t } from "../../../ui/src/lib/i18n";
+import { startVisibleInterval } from "../../../ui/src/lib/sharedClock";
 import { callShellViewEngine } from "../../../session/src/shell-view-queries.ts";
 import { waitingThen } from "./liveTurns";
 
@@ -64,8 +65,8 @@ export default function AvisoDeVersion() {
   onMount(() => {
     void mirar();
     mirarInstalada();
-    const reloj = setInterval(() => void mirar(), CADA);
-    const relojLocal = setInterval(mirarInstalada, INSTALADA_CADA);
+    const stopReloj = startVisibleInterval(() => void mirar(), CADA);
+    const stopRelojLocal = startVisibleInterval(mirarInstalada, INSTALADA_CADA);
     const volver = () => {
       mirarInstalada();
       if (document.visibilityState === "visible" && Date.now() - ultima > AL_VOLVER) void mirar();
@@ -73,8 +74,8 @@ export default function AvisoDeVersion() {
     window.addEventListener("focus", volver);
     document.addEventListener("visibilitychange", volver);
     onCleanup(() => {
-      clearInterval(reloj);
-      clearInterval(relojLocal);
+      stopReloj();
+      stopRelojLocal();
       window.removeEventListener("focus", volver);
       document.removeEventListener("visibilitychange", volver);
     });

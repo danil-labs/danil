@@ -3,6 +3,7 @@ import { createEffect, createMemo, createSignal, on, onCleanup, untrack } from "
 import { isNoMachines } from "../../../host/src/platform";
 import { callShellEngine } from "../../../session/src/shell-queries.ts";
 import { t } from "../../../ui/src/lib/i18n";
+import { startVisibleInterval } from "../../../ui/src/lib/sharedClock";
 import { conservar } from "../../../session/src/sessionRefresh";
 import { errorCode } from "../../../ui/src/lib/errorCode.ts";
 import { listen } from "../../../host/src/serviceEvents.ts";
@@ -202,8 +203,7 @@ export function createStorageState(props: StorageProps) {
       for (const m of fleetMachines()) if (m.on && m.features?.includes(USAGE_FEATURE)) void readSummary(m);
     });
     tick();
-    const timer = setInterval(tick, 60_000);
-    onCleanup(() => clearInterval(timer));
+    onCleanup(startVisibleInterval(tick, 60_000));
   });
 
   /** El texto de un fallo de la actualización: `no_release_known` tiene el suyo. */
@@ -354,12 +354,12 @@ export function createStorageState(props: StorageProps) {
       }
     };
     const changed = () => { void sync(); };
-    const timer = setInterval(changed, 5000);
+    const stopTimer = startVisibleInterval(changed, 5000, { onVisible: changed });
     window.addEventListener("harness:machines", changed);
     window.addEventListener("focus", changed);
     onCleanup(() => {
       alive = false;
-      clearInterval(timer);
+      stopTimer();
       window.removeEventListener("harness:machines", changed);
       window.removeEventListener("focus", changed);
     });

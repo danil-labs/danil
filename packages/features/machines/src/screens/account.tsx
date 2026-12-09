@@ -25,6 +25,7 @@ import { createRoot, createSignal } from "solid-js";
 import { listenDanilConnectionChange } from "../../../../host/src/danilConnectionEvents.ts";
 import { whenConnected } from "../../../../session/src/engineConnection.ts";
 import { t } from "../../../../ui/src/lib/i18n";
+import { startVisibleInterval } from "../../../../ui/src/lib/sharedClock";
 import { type Capabilities, capabilities, setCapabilities } from "../../../../host/src/platform";
 import { deliver, listen } from "../../../../host/src/serviceEvents.ts";
 import type { MachineStatus } from "../model/SyncNote";
@@ -609,7 +610,16 @@ export function startAccountMachines<DanilSessionInfo, WorkspaceAccount>(
     };
     window.addEventListener("danil:guests-changed", onGuestsChanged);
     void listen("guest-state-changed", onGuestsChanged);
-    setInterval(() => void sync(), RELIST);
+    let lastRelist = Date.now();
+    const relist = () => {
+      lastRelist = Date.now();
+      void sync();
+    };
+    startVisibleInterval(relist, RELIST, {
+      onVisible: () => {
+        if (Date.now() - lastRelist >= RELIST) relist();
+      },
+    });
     void engineWorkspaces.refresh();
     return sync();
   });

@@ -37,7 +37,9 @@ export function createChatEvents(deps: ChatEventsDeps) {
         model: modelosEnVivo[session] ?? modelosEnVivo[""] ?? null,
       });
       // Lo que no es texto ni razonamiento se ordena detrás de los fragmentos que llegaron antes.
-      if (kind !== "delta" && kind !== "reasoning") threads.flush();
+      // `tool` y `tool_done` vacían su propia sesión dentro del `batch` de `paintTranscript()` para no
+      // disparar dos pasadas reactivas ni vaciar hilos en fondo innecesariamente.
+      if (kind !== "delta" && kind !== "reasoning" && kind !== "tool" && kind !== "tool_done") threads.flush();
       // Que un turno terminó se apunta ANTES del filtro de abajo: es la mitad
       // que hace posible trabajar en dos tareas. El filtro descarta lo que no
       // se está mirando, correcto para pintar, pero el cierre no es pintura:

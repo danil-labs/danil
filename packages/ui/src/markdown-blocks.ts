@@ -140,12 +140,12 @@ function cerrarTrozo(c: Corte, trozo: string) {
 /** Lee la línea `[inicio, fin)` de `c.texto` con las mismas reglas que `bloquesDeMarkdown`. */
 function leerLinea(c: Corte, inicio: number, fin: number) {
   const linea = c.texto.slice(inicio, fin);
-  const fence = FENCE.exec(linea);
+  const fence = FENCE.exec(linea) ?? FORMULA.exec(linea);
   if (fence) {
     if (!c.dentroDeFence) {
       c.dentroDeFence = true;
       c.cierre = fence[1][0];
-    } else if (linea.trimStart().startsWith(c.cierre)) {
+    } else if (linea.trimStart().startsWith(c.cierre) && (c.cierre !== "$" || CIERRE_DE_FORMULA.test(linea))) {
       c.dentroDeFence = false;
     }
   } else if (linea.trim() === "" && !c.dentroDeFence) {
@@ -160,13 +160,22 @@ function leerLinea(c: Corte, inicio: number, fin: number) {
 /**
  * `bloquesDeMarkdown` para un texto que crece por el final, como una respuesta
  * en streaming: recuerda hasta la última línea completa y solo lee lo que
- * llegó después. Da exactamente lo mismo que `bloquesDeMarkdown`; un texto que
- * no extiende al anterior se lee desde el principio.
+ * llegó después. Los bloques ya cerrados quedan congelados y solo el bloque
+ * activo al final vuelve a evaluarse. Da exactamente lo mismo que
+ * `bloquesDeMarkdown`; un texto que no extiende al anterior se lee desde el principio.
  */
 export function partidorDeBloques(): (texto: string) => string[] {
   let c = cortePara("");
+  let ultimoTexto = "";
+  let ultimoResultado: string[] = [];
   return (texto) => {
-    if (texto === "") return [];
+    if (texto === "") {
+      c = cortePara("");
+      ultimoTexto = "";
+      ultimoResultado = [];
+      return ultimoResultado;
+    }
+    if (texto === ultimoTexto) return ultimoResultado;
     if (!texto.startsWith(c.texto)) c = cortePara(texto);
     c.texto = texto;
     // Solo las líneas que ya tienen su salto: la última todavía puede cambiar.
@@ -178,6 +187,8 @@ export function partidorDeBloques(): (texto: string) => string[] {
     const resto: Corte = { ...c, texto, cerrados: [], abierto: c.abierto };
     leerLinea(resto, c.desde, texto.length);
     if (resto.actualDesde >= 0) cerrarTrozo(resto, texto.slice(resto.actualDesde, resto.actualHasta));
-    return resto.abierto ? [...c.cerrados, ...resto.cerrados, resto.abierto.texto] : [...c.cerrados, ...resto.cerrados];
+    ultimoTexto = texto;
+    ultimoResultado = resto.abierto ? [...c.cerrados, ...resto.cerrados, resto.abierto.texto] : [...c.cerrados, ...resto.cerrados];
+    return ultimoResultado;
   };
 }

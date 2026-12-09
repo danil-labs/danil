@@ -19,6 +19,42 @@ import { createEffect, createMemo, on, untrack } from "solid-js";
 /** Lo que el bloque usa del cuerpo de Chat. */
 export type ChatBlocksDeps = { razonamientos: ReturnType<typeof createChatComposerState>["razonamientos"]; setRazonamientos: ReturnType<typeof createChatComposerState>["setRazonamientos"]; setTrabajos: ReturnType<typeof createChatComposerState>["setTrabajos"]; trabajos: ReturnType<typeof createChatComposerState>["trabajos"] };
 
+function samePasos(a: readonly unknown[], b: readonly unknown[]): boolean {
+  return a === b || (a.length === b.length && a.every((x, idx) => x === b[idx]));
+}
+
+function sameBloque(a: Bloque, b: Bloque): boolean {
+  if (a === b) return true;
+  if (
+    a.tipo !== b.tipo ||
+    a.i !== b.i ||
+    a.activity !== b.activity ||
+    a.observedActivity !== b.observedActivity ||
+    a.hasCodeChanges !== b.hasCodeChanges ||
+    a.responseOnly !== b.responseOnly ||
+    a.failedBeforeError !== b.failedBeforeError
+  ) return false;
+  if (a.tipo === "msg" && b.tipo === "msg") return a.msg === b.msg;
+  if (a.tipo === "pasos" && b.tipo === "pasos") {
+    return samePasos(a.pasos, b.pasos) && samePasos(a.avance ?? [], b.avance ?? []);
+  }
+  if (a.tipo === "trabajo" && b.tipo === "trabajo") {
+    return a.msg === b.msg && samePasos(a.pasos, b.pasos) && samePasos(a.avance ?? [], b.avance ?? []);
+  }
+  return false;
+}
+
+function reuseUnchangedBlocks(prev: readonly Bloque[] | undefined, next: Bloque[]): Bloque[] {
+  if (!prev?.length) return next;
+  let allSame = prev.length === next.length;
+  for (let idx = 0; idx < next.length; idx++) {
+    const p = prev[idx];
+    if (p && sameBloque(p, next[idx])) next[idx] = p;
+    else allSame = false;
+  }
+  return allSame ? (prev as Bloque[]) : next;
+}
+
 /** Movido tal cual de Chat.tsx (el componente `Chat`, tarea 2.6). Lo que usa del cuerpo de Chat llega por `deps`. */
 export function createChatBlocks(props: ChatProps, deps: ChatBlocksDeps) {
   const { razonamientos, setRazonamientos, setTrabajos, trabajos } = deps;
@@ -30,7 +66,7 @@ export function createChatBlocks(props: ChatProps, deps: ChatBlocksDeps) {
   const activityBlocked = () => Boolean(handoffStarting() || props.permission || props.esperando || props.reintento || props.enFondo || props.machineWait);
   const isCurrentActivity = (activity: TurnActivity<Msg> | undefined) => !!activity && (activity.active || activity.key === props.activities?.at(-1)?.key);
   const activityOwners = createMemo(() => new Map((props.activities ?? []).flatMap(activity => activity.messages.map(message => [message, activity] as const))));
-  const bloques = createMemo<Bloque[]>(() => {
+  const bloques = createMemo<Bloque[]>((prev) => {
     const out: Bloque[] = [];
     props.msgs.forEach((m, i) => {
       const freeNotice = freeMcpNoticeAt(props.msgs, i);
@@ -158,10 +194,11 @@ export function createChatBlocks(props: ChatProps, deps: ChatBlocksDeps) {
     // Cuando ya hay un `TurnActivity` activo en la proyección semántica, él es el único dueño
     // del indicador vivo: solo si no existe ninguno y la tarea corre, la última actividad sintetizada corre.
     const liveTail = Boolean(props.busy) && !Boolean(props.activities?.some((a) => a.active)) && !props.handoff;
-    return consolidateTurnActivities(
+    const next = consolidateTurnActivities(
       placeActivities(props.activities?.length ? out : coalesceLiveActivity(out, Boolean(props.busy)), props.activities ?? []),
       { liveTail },
     );
+    return reuseUnchangedBlocks(prev, next);
   });
   const searchMessages = () => bloques().flatMap((block, index) => {
     const messages = visibleActivityMessages(block).filter(message => ["user", "agent"].includes(message.role) && !message.shell && !message.permission);
