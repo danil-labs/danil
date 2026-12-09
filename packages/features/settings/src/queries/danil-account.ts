@@ -36,12 +36,6 @@ export type DanilConnectStatus = {
   online?: boolean;
 };
 
-/** Desk tiene una sola cuenta: no hay «Continuar como <correo>». */
-export const ONE_CLICK_SIGN_IN = false;
-
-/** Se conserva el tipo para quien pinta las maneras de entrar; la lista siempre está vacía. */
-export type DanilConnectOption = { workspace: string; name?: string | null; email: string };
-
 /** El código con que la ventana rechazó la orden; `command` si no la conoce. */
 export function failureCode(e: unknown): string | null {
   if (!e || typeof e !== "object") return null;
@@ -59,11 +53,6 @@ export async function readDanilAccount(): Promise<DanilConnectStatus | null> {
     if (failureCode(e) === "command") return null;
     throw e;
   }
-}
-
-/** Sin varias cuentas no hay correos para elegir. */
-export async function readDanilOptions(): Promise<DanilConnectOption[]> {
-  return [];
 }
 
 const isStatus = (value: unknown): value is DanilConnectStatus =>
@@ -90,11 +79,6 @@ export async function signInWithBrowser(name: string): Promise<DanilConnectStatu
   }
   void running.catch(() => {});
   return (await readDanilAccount()) ?? { state: "disconnected" };
-}
-
-/** Ya no hay entrada sin navegador con el correo de un workspace: es la misma del navegador. */
-export function signInWithWorkspace(name: string, _workspace: string): Promise<DanilConnectStatus> {
-  return signInWithBrowser(name);
 }
 
 /** Cierra la sesión de esta instalación en `identity` y la borra del llavero; antes, el Free router suelta a la persona. */

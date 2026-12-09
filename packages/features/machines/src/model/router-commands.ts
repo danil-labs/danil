@@ -21,7 +21,7 @@ export const LISTING = new Set(["list_workspaces", "workspaces_startup"]);
 export const CREATE = new Set(["send_message", "run_shell_command", "create_project", "create_workspace_project", "clone_project", "start_project_clone"]);
 
 /** De esta computadora por definición: sus cuentas de IA, su sesión de Danil, Radiant. */
-const OF_THIS_MACHINE = /(^|_)accounts?($|_)|login|^radiant_|^danil_|^account_relay_token$/;
+const OF_THIS_MACHINE = /(^|_)accounts?($|_)|login|^radiant_|^danil_/;
 
 /** Las credenciales de la cuenta son del workspace: van a la máquina que lo atiende, como las demás órdenes con `scope`. */
 const ACCOUNT_CREDENTIALS = /^account_credentials?_|^github_account_|^cloudflare_/;
@@ -29,7 +29,7 @@ const ACCOUNT_CREDENTIALS = /^account_credentials?_|^github_account_|^cloudflare
 export const ofThisMachine = (command: string) => OF_THIS_MACHINE.test(command) && !ACCOUNT_CREDENTIALS.test(command);
 
 /** La sesión de Danil y Radiant son siempre de esta ventana; las cuentas de IA, de la máquina que nombra la cabecera o el id. */
-export const OF_THIS_WINDOW = /^radiant_|^danil_|^account_relay_token$|^agents_session_|^loopback_login_(listen|cancel)$|^(?:create|adopt|reseal)_account_workspace$|^adoption_(?:candidates|proof)$|^set_free_router_union$|^account_request_settle$/;
+export const OF_THIS_WINDOW = /^radiant_|^danil_|^agents_session_|^loopback_login_(listen|cancel)$|^(?:create|adopt|reseal)_account_workspace$|^adoption_(?:candidates|proof)$|^set_free_router_union$|^account_request_settle$/;
 
 /** Las órdenes con canal pierden el canal por el relay: vuelve solo la respuesta final. */
 const CHANNELS: Record<string, string> = { clone_project: "progress", list_session_git: "progress", watch_task_tree: "changes" };

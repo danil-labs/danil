@@ -1,7 +1,6 @@
 export * from "./queries/accounts-store";
 export * from "./queries/credentials-store";
 export * from "./queries/danil-account";
-export * from "./queries/danil-sessions";
 export * from "./queries/free-router-adapters";
 export * from "./queries/free-router-desk";
 export * from "./queries/free-router-platform";

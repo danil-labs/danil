@@ -32,7 +32,6 @@ export function local(calls, extra = {}) {
     window_ready: null,
     window_vitals: null,
     setup_required: false,
-    danil_sessions: () => Promise.reject(Object.assign(new Error("command"), { detail: "command" })),
     list_providers: [{ id: "codex", label: "Codex", available: true, driver: true }],
     list_workspaces: { workspaces: [SAME], active: "w" },
     workspaces_startup: { workspaces: [SAME], active: "w" },
@@ -79,14 +78,10 @@ export async function open(name, { status = SIGNED_IN, token = TOKEN, computers 
   const listed = [];
   const renamed = [];
   const responses = local(calls, {
-    danil_connect_status: status,
-    // La cuenta `danil_*` del motor (la del puente) es otra que la sesión de Desk del gate de arranque:
-    // sin ella la ventana sigue con sesión de Desk, sin familias, como un riel sin organizaciones.
     danil_session_status: (...args) => {
       const s = typeof status === "function" ? status(...args) : status;
       return s?.state === "connected" ? s : { state: "connected" };
     },
-    ...(token ? { account_relay_token: token } : {}),
     ...extra,
   });
   const app = await boot("listo", name, responses, undefined, storage, {

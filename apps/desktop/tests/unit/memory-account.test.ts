@@ -9,9 +9,9 @@ import {
 } from "../../../../packages/features/projects/src/queries/memory-account.ts";
 import { memoryFiles } from "../../../../packages/platform-client/src/memory.ts";
 
-test("Desktop person_session / Personal · Free workspace resolves MemorySource via danil_edge_fetch even when danil_workspace_account returns signed_in: false", async () => {
+test("Desktop person_session / Personal · Free workspace resolves MemorySource via danil_edge_fetch without calling legacy bridge commands", async () => {
   const edgeCalls: Array<{ method: string; path: string; body: unknown; context?: string }> = [];
-  const legacyCalls: string[] = [];
+  const engineCalls: string[] = [];
 
   const resolve = createMemoryAccountResolver({
     readSessionStatus: async () => ({
@@ -24,9 +24,8 @@ test("Desktop person_session / Personal · Free workspace resolves MemorySource 
     }),
     activeContext: () => "ctx_free",
     webMemory: () => undefined,
-    call: async <T>(command: string) => {
-      legacyCalls.push(command);
-      if (command === "danil_workspace_account") return { account: null, signed_in: false } as T;
+    call: async (command: string): Promise<never> => {
+      engineCalls.push(command);
       throw new Error(`unexpected command: ${command}`);
     },
     sendEdge: async <T>(method: string, path: string, body?: unknown, _key?: string, context?: string) => {
@@ -60,7 +59,7 @@ test("Desktop person_session / Personal · Free workspace resolves MemorySource 
   const cuenta = await resolve("ws_free");
   assert.ok(cuenta, "Desktop person_session workspace must resolve a MemoriaDeCuenta");
   assert.equal(cuenta.workspace, "ws_free");
-  assert.deepEqual(legacyCalls, [], "legacy danil_workspace_account must not be called when person_session is connected");
+  assert.deepEqual(engineCalls, [], "legacy bridge commands must not be called when person_session is connected");
 
   const files = await memoryFiles(cuenta.source, cuenta.workspace);
   assert.equal(files.kind, "ok");
@@ -120,34 +119,36 @@ test("multi-org Desktop workspace prefers sealed account.org context over anothe
   assert.deepEqual(contexts, ["ctx_team"]);
 });
 
-test("falls back to legacy danil_workspace_account + account_relay_token when person_session is disconnected", async () => {
+test("returns null when person_session is disconnected without calling danil_workspace_account or account_relay_token", async () => {
+  const engineCalls: string[] = [];
   const resolve = createMemoryAccountResolver({
     readSessionStatus: async () => ({ state: "disconnected" }),
     activeContext: () => null,
     webMemory: () => undefined,
-    call: async <T>(command: string) => {
-      if (command === "danil_workspace_account") return { account: "acc_1", signed_in: true } as T;
-      if (command === "account_relay_token") return { token: "tok_legacy", expires_at: Date.now() + 600_000, endpoint: "https://relay.example.com" } as T;
-      throw new Error(`unexpected command: ${command}`);
-    },
-  });
-
-  const cuenta = await resolve("ws_legacy");
-  assert.ok(cuenta);
-  assert.equal(cuenta.source.endpoint, "https://relay.example.com");
-  assert.equal(await cuenta.source.getToken(), "tok_legacy");
-});
-
-test("returns null when both person_session and legacy danil_workspace_account are unsigned", async () => {
-  const resolve = createMemoryAccountResolver({
-    readSessionStatus: async () => ({ state: "disconnected" }),
-    activeContext: () => null,
-    webMemory: () => undefined,
-    call: async <T>(command: string) => {
-      if (command === "danil_workspace_account") return { account: null, signed_in: false } as T;
+    call: async (command: string): Promise<never> => {
+      engineCalls.push(command);
       throw new Error(`unexpected command: ${command}`);
     },
   });
 
   assert.equal(await resolve("ws_local"), null);
+  assert.deepEqual(engineCalls, [], "disconnected session must not fall back to legacy danil_workspace_account or account_relay_token");
+});
+
+test("returns null when danil_session_status fails without calling legacy commands", async () => {
+  const engineCalls: string[] = [];
+  const resolve = createMemoryAccountResolver({
+    readSessionStatus: async () => {
+      throw new Error("no_session");
+    },
+    activeContext: () => null,
+    webMemory: () => undefined,
+    call: async (command: string): Promise<never> => {
+      engineCalls.push(command);
+      throw new Error(`unexpected command: ${command}`);
+    },
+  });
+
+  assert.equal(await resolve("ws_local"), null);
+  assert.deepEqual(engineCalls, []);
 });
