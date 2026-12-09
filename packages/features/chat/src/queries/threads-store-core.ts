@@ -1,5 +1,4 @@
 import { batch, createMemo, createSignal, type Setter, untrack } from "solid-js";
-import { isTypingActive } from "../../../../ui/src/lib/typingActivity.ts";
 import { anexarDeltas, anexarRazonamientos, type ChatEvent, mensajesDelHilo, type Session, type TranscriptOrigin, transcripcion } from "../model/transcript.ts";
 import type { HandoverState } from "../model/handover.ts";
 import { HistoryPager, hasOlder, hasRecentGap, type OlderState } from "../model/history.ts";
@@ -68,7 +67,7 @@ export function createThreadsCore(deps: {
       return { ...hs, [session]: { ...h, vivo: next } };
     });
   };
-  const aplicarLote = (mensajes: Msg[], chunks: FrameChunk[]): Msg[] => {
+  const aplicarLote = (mensajes: Msg[], chunks: FrameChunk[], afters: (() => void)[]): Msg[] => {
     let current = mensajes;
     let pendingDeltas: Extract<FrameChunk, { kind: "delta" }>[] = [];
     let pendingReasoning: Extract<FrameChunk, { kind: "reasoning" }>[] = [];
@@ -79,13 +78,13 @@ export function createThreadsCore(deps: {
     for (const chunk of chunks) {
       if (chunk.kind === "delta") { if (pendingReasoning.length) flushPending(); pendingDeltas.push(chunk); }
       else if (chunk.kind === "reasoning") { if (pendingDeltas.length) flushPending(); pendingReasoning.push(chunk); }
-      else { flushPending(); current = chunk.apply(current); }
+      else { flushPending(); current = chunk.apply(current); if (chunk.after) afters.push(chunk.after); }
     }
     flushPending();
     return current;
   };
   const deltasPorCuadro = lotesDeDeltas<FrameChunk>(
-    (session, workspace, chunks) => escribirVivo(session, (m) => aplicarLote(m, chunks), workspace),
+    (session, workspace, chunks) => { const afters: (() => void)[] = []; escribirVivo(session, (m) => aplicarLote(m, chunks, afters), workspace); for (const fn of afters) fn(); },
     undefined,
     batch,
     (session, workspace) => session === untrack(deps.activeSession) && (workspace ?? null) === untrack(deps.scope.workspace),
@@ -120,7 +119,7 @@ export function createThreadsCore(deps: {
   type IdsDeTurnos = ReadonlySet<string>;
   const releer = (session: string, leida: Msg[], vaciarVivo: boolean, antepuesta = false, guardados?: IdsDeTurnos, cola?: IdsDeTurnos, readRevision?: number) => {
     if (disposed) return;
-    deltasPorCuadro.vaciar();
+    deltasPorCuadro.vaciarUno(session, deps.scope.workspace() ?? undefined);
     setHilos((hs) => {
       const previo = hs[session];
       const vivoPrevio = previo?.vivo ?? [];
@@ -321,7 +320,7 @@ export function createThreadsCore(deps: {
     } else if (payload.kind === "reasoning") {
       deltasPorCuadro.meter(payload.session, workspace ?? undefined, { kind: "reasoning", text: payload.text, messageId: payload.message_id, segmentId: payload.segment_id,
         author: metadata.author });
-    } else if ((payload.kind === "tool" || payload.kind === "tool_done") && isTypingActive()) {
+    } else if (payload.kind !== "task_launched" && payload.kind !== "segment_saved") {
       deltasPorCuadro.meter(payload.session, workspace ?? undefined, { kind: "transform", apply: (before) => transcriptEvent(before, payload, metadata) });
     } else batch(() => {
       anexar(payload.session, before => transcriptEvent(before, payload, metadata), workspace);

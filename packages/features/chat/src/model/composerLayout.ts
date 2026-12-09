@@ -64,7 +64,7 @@ export type ComposerHeightElement = {
  * solo reinicia el alto si el texto pudo encoger (borrado, reemplazo o cambio de ancho)
  * y siempre restaura la altura medida tras reiniciarla.
  */
-export function createComposerHeightController() {
+export function createComposerHeightController(maxHeightPx = 180) {
   let ultimoAlto = 0;
   let ultimoValor = "";
   let ultimoAncho = -1;
@@ -86,7 +86,10 @@ export function createComposerHeightController() {
       const puedeEncoger = forzarEncoger || ancho !== ultimoAncho || !valor.startsWith(ultimoValor);
       ultimoValor = valor;
       ultimoAncho = ancho;
-      if (!puedeEncoger && ultimoAlto > 0 && !valor.includes("\n") && ancho > 0 && valor.length * 16 < ancho) {
+      if (!puedeEncoger && ultimoAlto > 0 && ultimoAlto >= maxHeightPx) {
+        return;
+      }
+      if (!puedeEncoger && ultimoAlto > 0 && !valor.includes("\n") && ancho > 0 && valor.length * 10 < ancho) {
         return;
       }
       const reinicioAlto = puedeEncoger && el.style.height !== "";

@@ -114,4 +114,18 @@ test("un turno del agente con herramientas pero sin texto conserva el cierre y d
     },
   ]);
   assert.deepEqual(vacioSinTrabajo, []);
+
+  const sinDuracionSinTexto = transcripcion([
+    {
+      role: "agent",
+      id: "t-tools-no-dur",
+      text: "",
+      tools: [leer],
+      questions: null,
+      artifacts: null,
+    },
+  ]);
+  assert.equal(sinDuracionSinTexto.length, 1);
+  assert.equal(sinDuracionSinTexto[0]?.role, "system");
+  assert.equal(sinDuracionSinTexto.some((m) => m.turno === "t-tools-no-dur"), false);
 });

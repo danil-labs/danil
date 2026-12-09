@@ -2,7 +2,6 @@ import { ATTACHMENT_DOCUMENTS_FEATURE } from "../../../../engine-client/src/inde
 import { createEffect, createMemo, createSignal, onCleanup, untrack, type Accessor, type Setter } from "solid-js";
 import { callEngine } from "../../../../engine-client/src/client.ts";
 import { sessionRefresh } from "../../../../session/src/sessionRefresh.ts";
-import { isTypingActive } from "../../../../ui/src/lib/typingActivity.ts";
 import { withRemoteLaunchers, type RemoteScope } from "../../../../ui/src/lib/tasks/remote.ts";
 import type { Machine } from "../model.ts";
 import { clave, threadPreview, type ActiveViewStore, type Author, type Msg, type OptimisticHistoryState, type Preview, type Session } from "../../../../ui/src/lib/project-block-types.ts";
@@ -111,10 +110,6 @@ export function createCloneFolder(deps: CloneFolderDeps) {
   let previewTimer: ReturnType<typeof setTimeout> | undefined;
   const publishPreviews = () => {
     previewTimer = undefined;
-    if (isTypingActive(250)) {
-      previewTimer = setTimeout(publishPreviews, 250);
-      return;
-    }
     lastPreviewAt = Date.now();
     setLivePreviews(computeLivePreviews(untrack(hilos)));
   };
@@ -123,7 +118,7 @@ export function createCloneFolder(deps: CloneFolderDeps) {
     const prev = untrack(livePreviews);
     const anyCleared = Object.keys(prev).some((id) => !(all[id]?.vivo.length));
     const throttleWait = PREVIEW_THROTTLE_MS - (Date.now() - lastPreviewAt);
-    const wait = anyCleared ? 0 : isTypingActive(250) ? Math.max(throttleWait, 250) : throttleWait;
+    const wait = anyCleared ? 0 : throttleWait;
     if (wait <= 0) {
       if (previewTimer !== undefined) {
         clearTimeout(previewTimer);

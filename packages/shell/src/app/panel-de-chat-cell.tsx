@@ -45,7 +45,7 @@ import { type PermissionRequest } from "../../../features/chat/src/screens/Chat.
 import { type ThreadSearchTarget } from "../../../features/chat/src/screens/ThreadSearch.tsx";
 import { DelegatedLaunch, PreviousAgentChat, TranscriptSource } from "./lazy-screens";
 import ArrowLeft from "lucide-solid/icons/arrow-left";
-import { Show, Suspense, type Accessor, type JSX, type Resource, type Setter, type ComponentProps, type lazy } from "solid-js";
+import { createMemo, Show, Suspense, type Accessor, type JSX, type Resource, type Setter, type ComponentProps, type lazy } from "solid-js";
 import { agentOrigin } from "../../../features/settings/src/agent-packages";
 
 
@@ -74,6 +74,7 @@ export function createPanelDeChatCell(deps: PanelDeChatCellDeps) {
     };
     const folderLocked = () => Boolean(encargadoDeLaCelda()) && !isWorkspaceAgent();
     const copia = () => (pp.sesion ? threads.offlineCopies()[pp.sesion] : undefined);
+    const actividades = createMemo(() => threads.activities(claveDelHilo(), mensajes()));
     const chatElement = (
     <FileBytesSource.Provider value={chatFileBytes(() => pp.proyecto, () => pp.sesion)}>
     <Chat
@@ -143,7 +144,7 @@ export function createPanelDeChatCell(deps: PanelDeChatCellDeps) {
           </Show>
         </>}
         machine={pp.sesion ? filaDe(pp.sesion)?.machine : undefined}
-        activities={threads.activities(claveDelHilo(), mensajes())}
+        activities={actividades()}
         msgs={mensajes()}
         /* Identidad de lo que tiene delante, no ids de proyecto/tarea: es lo
            único con lo que distingue «entró un mensaje» de «otra
@@ -324,7 +325,7 @@ export function createPanelDeChatCell(deps: PanelDeChatCellDeps) {
         recipients={(inline ? inline.borrador() : borrador()).recipients}
         onRecipient={inline ? inline.onRecipient : drafts.recipient}
         onReference={inline ? inline.onReference : drafts.reference}
-        onInput={inline ? inline.setInput : setInput}
+        onInput={inline ? inline.setInput : setInput} draftKey={inline ? (pp.sesion ?? "") : claveAbierta()} onFlushDraft={(key, value) => drafts.changeTextAt(key, value)}
         onSend={inline ? inline.mandar : mandar} renderAvatar={renderAvatar} renderPdf={renderPdf} createFreeRouterConsent={createFreeRouterConsent} machineOf={machineOf}
         workspaceId={resolveActivePlatformContext(visualWorkspace, activeWorkspaceContext() ?? displayWorkspaceContext()).workspaceId}
         contextId={resolveActivePlatformContext(visualWorkspace, activeWorkspaceContext() ?? displayWorkspaceContext()).contextId}

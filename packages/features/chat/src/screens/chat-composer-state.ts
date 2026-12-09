@@ -11,7 +11,7 @@ import { seMandaSinSuperficie } from "../../../../ui/src/lib/queue.ts";
 import { taskChatPresentation } from "../components/TaskChatPresentation";
 import type { RespuestaRapida } from "../components/thread/AgentAnswer";
 import type { Msg } from "../model/messageTypes";
-import { computeComposerLayout, createComposerHeightController, supportsNativeFieldSizing } from "../model/composerLayout";
+import { computeComposerLayout, createComposerHeightController } from "../model/composerLayout";
 import { seguirElFondo } from "../model/paste";
 import { createVisualBudget } from "../model/visualBudget";
 import type { ChatProps } from "./chat-props";
@@ -139,25 +139,22 @@ export function createChatComposerState(props: ChatProps, deps: ChatComposerStat
   let campoResize: ResizeObserver | undefined;
   let campoWidth = -1;
   const alturaCampo = createComposerHeightController();
-  const nativeFieldSizing = supportsNativeFieldSizing();
   onCleanup(() => { campoResize?.disconnect(); campoResize = undefined; });
   const tomarCampo = (el: HTMLTextAreaElement) => {
     deps.campo = el;
-    if (!nativeFieldSizing) {
-      alturaCampo.reset();
-      campoResize?.disconnect();
-      campoWidth = el.clientWidth;
-      if (typeof ResizeObserver !== "undefined") {
-        campoResize = new ResizeObserver(() => {
-          const nextWidth = el.clientWidth;
-          if (nextWidth === campoWidth) return;
-          campoWidth = nextWidth;
-          ajustarAlto(true);
-        });
-        campoResize.observe(el);
-      }
-      ajustarAlto();
+    alturaCampo.reset();
+    campoResize?.disconnect();
+    campoWidth = el.clientWidth;
+    if (typeof ResizeObserver !== "undefined") {
+      campoResize = new ResizeObserver(() => {
+        const nextWidth = el.clientWidth;
+        if (nextWidth === campoWidth) return;
+        campoWidth = nextWidth;
+        ajustarAlto(true);
+      });
+      campoResize.observe(el);
     }
+    ajustarAlto();
     if (!deps.reclamaElFoco) return;
     deps.reclamaElFoco = false;
     // Tras el pintado, como el efecto de `vacia`: enfocar al montar fuerza layout.
@@ -178,7 +175,7 @@ export function createChatComposerState(props: ChatProps, deps: ChatComposerStat
 
   /** La caja crece con el texto hasta su tope y ahí empieza a scrollear. */
   const ajustarAlto = (forzarEncoger = false) => {
-    if (!nativeFieldSizing) alturaCampo.adjust(deps.campo, campoWidth, forzarEncoger);
+    alturaCampo.adjust(deps.campo, campoWidth, forzarEncoger);
   };
 
   /**
@@ -187,7 +184,7 @@ export function createChatComposerState(props: ChatProps, deps: ChatComposerStat
    * ningún `input` nativo que dispare `ajustarAlto`; sin este efecto queda
    * la altura del mensaje largo en una caja ya vacía (cubre también insertar una sugerencia, reintentar y otra escritura programática).
    */
-  if (!nativeFieldSizing) createEffect(on(() => props.input, () => ajustarAlto()));
+  createEffect(on(() => props.input, () => ajustarAlto()));
 
   // Memo y no accesor: `props.msgs` se rehace con cada evento del turno, y un
   // accesor hace correr a `on(vacia, …)` en cada uno con el mismo booleano.
@@ -324,7 +321,8 @@ export function createChatComposerState(props: ChatProps, deps: ChatComposerStat
   const mandable = createMemo(() => !isNoMachines() && escribible() && (Boolean(actual()?.usable) || Boolean(props.canSendWithoutSurfaces) || seMandaSinSuperficie(props.input)));
   const listo = createMemo(() => mandable() && preparingAttachments() === 0);
   const cachedLastSentAt = createLastSentAtCache();
-  const enviadas = createMemo(() => cachedLastSentAt(props.msgs, props.cola.items.map((q) => q.text)));
+  const EMPTY_QUEUE_TEXTS: string[] = [];
+  const enviadas = createMemo(() => cachedLastSentAt(props.msgs, props.cola.items.length ? props.cola.items.map((q) => q.text) : EMPTY_QUEUE_TEXTS));
   const respuestaRapida = (desde: number): RespuestaRapida | null => {
     const mandarRapida = props.onRespuestaRapida;
     if (!mandarRapida || props.soloLectura) return null;
@@ -388,5 +386,5 @@ export function createChatComposerState(props: ChatProps, deps: ChatComposerStat
     // A mitad de frase el CLI no corre comandos: solo las skills que carga.
     return slashSuggestions(props.skills, d.inline ? [] : props.commands, d.query);
   });
-  return { actual, attachmentFailure, bloqueoDeSuperficie, cambiarModo, centrada, commandNames, copiado, copiando, dirigido, dismissed, efforts, elegido, esElVivo, escribible, esperaVisible, faltaUnanime, fieldSpans, forkeando, hasHighlight, hilo, listo, margenDelHilo, mostrarProyecto, opciones, pick, preguntaPlegada, preguntasPlegadas, presentation, pulsoDeModo, razonamientos, respuestaRapida, saludo, setAttachmentFailure, setCaret, setCopiado, setCopiando, setDismissed, setForkeando, setPick, setPlegadaEn, setPreguntasPlegadas, setPreparingAttachments, reservarCajas, reservarGrande, cajasVisibles, cancelarCaja, ordenesOcultas, setRazonamientos, setSoltando, setTrabajos, skillNames, slashGroups, soltando, tomarCampo, trabajos, trigger, vacia, visualBudget };
+  return { actual, ajustarAlto, attachmentFailure, bloqueoDeSuperficie, cambiarModo, centrada, commandNames, copiado, copiando, dirigido, dismissed, efforts, elegido, esElVivo, escribible, esperaVisible, faltaUnanime, fieldSpans, forkeando, hasHighlight, hilo, listo, margenDelHilo, mostrarProyecto, opciones, pick, preguntaPlegada, preguntasPlegadas, presentation, pulsoDeModo, razonamientos, respuestaRapida, saludo, setAttachmentFailure, setCaret, setCopiado, setCopiando, setDismissed, setForkeando, setPick, setPlegadaEn, setPreguntasPlegadas, setPreparingAttachments, reservarCajas, reservarGrande, cajasVisibles, cancelarCaja, ordenesOcultas, setRazonamientos, setSoltando, setTrabajos, skillNames, slashGroups, soltando, tomarCampo, trabajos, trigger, vacia, visualBudget };
 }

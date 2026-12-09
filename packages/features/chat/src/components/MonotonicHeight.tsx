@@ -26,12 +26,21 @@ const MAX_REFLEJO_PX = 96;
 
 export function AltoMonotono(props: { vivo: boolean; children: JSX.Element; searchBlock?: number }) {
   const [minimo, setMinimo] = createSignal(0);
+  const [nodo, setNodo] = createSignal<HTMLElement>();
   // El observador la lee sin dueño: leída directo, una prop con condición dejaría un memo vivo por medida.
   const vivo = createMemo(() => props.vivo);
   let maxAlto = 0;
 
-  const medir = (el: HTMLElement) => {
-    if (typeof ResizeObserver === "undefined") return;
+  // Soltar al cerrarse el turno y observar solo mientras el turno vive: los
+  // mensajes históricos no necesitan mantener un `ResizeObserver` montado.
+  createEffect(() => {
+    if (!vivo()) {
+      maxAlto = 0;
+      setMinimo(0);
+      return;
+    }
+    const el = nodo();
+    if (!el || typeof ResizeObserver === "undefined") return;
     let anchoPrevio: number | undefined;
     const ojo = new ResizeObserver(([entrada]) => {
       const { width: ancho, height: alto } = entrada.contentRect;
@@ -40,9 +49,6 @@ export function AltoMonotono(props: { vivo: boolean; children: JSX.Element; sear
       // miles de píxeles en blanco al restaurar.
       const otroAncho = anchoPrevio !== undefined && ancho !== anchoPrevio;
       anchoPrevio = ancho;
-      // `vivo` se lee aquí dentro y no se captura: el observador es uno
-      // solo para toda la vida del componente, y el turno se cierra mientras
-      // sigue mirando.
       if (!vivo()) {
         maxAlto = 0;
         setMinimo(0);
@@ -59,20 +65,11 @@ export function AltoMonotono(props: { vivo: boolean; children: JSX.Element; sear
     });
     ojo.observe(el);
     onCleanup(() => ojo.disconnect());
-  };
-
-  // Soltar al cerrarse el turno no puede esperar a la siguiente medida: si el
-  // bloque ya no cambia de alto, el observador no vuelve a hablar nunca.
-  createEffect(() => {
-    if (!vivo()) {
-      maxAlto = 0;
-      setMinimo(0);
-    }
   });
 
   return (
     <div style={minimo() ? { "min-height": `${minimo()}px` } : undefined}>
-      <div ref={medir} data-thread-search-text={props.searchBlock}>{props.children}</div>
+      <div ref={setNodo} data-thread-search-text={props.searchBlock}>{props.children}</div>
     </div>
   );
 }

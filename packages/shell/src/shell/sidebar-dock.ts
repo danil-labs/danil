@@ -148,7 +148,25 @@ export function createDockDelRiel(props: SidebarProps, tareas: TareasDelRiel) {
     const key = packageAgentLabelKey(pkg, name);
     return key ? t(`settings.${key}`) : null;
   };
-  const agentesDelDock = createMemo<DockAgent[]>(() => {
+  const sameDockAgent = (a: DockAgent, b: DockAgent) =>
+    a.name === b.name &&
+    a.description === b.description &&
+    a.status === b.status &&
+    a.liveTasks === b.liveTasks &&
+    a.minutesSinceLastTurn === b.minutesSinceLastTurn &&
+    a.package === b.package &&
+    a.icon === b.icon &&
+    a.displayName === b.displayName &&
+    a.hidden === b.hidden &&
+    a.origin === b.origin &&
+    a.pendingSync === b.pendingSync &&
+    a.inboxAgentId === b.inboxAgentId &&
+    a.inboxStatus === b.inboxStatus &&
+    (a.alsoIn === b.alsoIn ||
+      (a.alsoIn?.length === b.alsoIn?.length &&
+        Boolean(a.alsoIn?.every((x, i) => x.origin === b.alsoIn?.[i]?.origin && x.package === b.alsoIn?.[i]?.package))));
+
+  const agentesDelDock = createMemo<DockAgent[]>((prev = []) => {
     const delMotor = resueltos().map((entry): DockAgent => ({
       ...(entry.item ?? { name: entry.name, status: "asleep", liveTasks: 0, minutesSinceLastTurn: null }),
       origin: entry.origin,
@@ -169,7 +187,16 @@ export function createDockDelRiel(props: SidebarProps, tareas: TareasDelRiel) {
       inboxAgentId: def.id,
       inboxStatus: def.status,
     }));
-    return [...delMotor, ...deMensajeria];
+    const raw = [...delMotor, ...deMensajeria];
+    const prevByName = new Map(prev.map((item) => [item.name, item] as const));
+    const stabilized = raw.map((item) => {
+      const prior = prevByName.get(item.name);
+      return prior && sameDockAgent(prior, item) ? prior : item;
+    });
+    if (stabilized.length === prev.length && stabilized.every((item, idx) => item === prev[idx])) {
+      return prev;
+    }
+    return stabilized;
   });
   // Un agente que llegó por su cuenta —el paquete Business, un `git pull`— trae
   // su nombre visible y su cara en el perfil. La lista se relee sola cada 10 s,

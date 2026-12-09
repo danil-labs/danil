@@ -20,15 +20,24 @@ export function MarkdownTable(props: { children: JSX.Element }) {
   let anchos: number[] = [];
   let manual = false;
   let anchoVisto = -1;
+  let rafId: number | undefined;
+
+  const cancelarAjuste = () => {
+    if (rafId !== undefined) {
+      cancelAnimationFrame(rafId);
+      rafId = undefined;
+    }
+  };
 
   const fila = () => tabla.rows[0] as HTMLTableRowElement | undefined;
   const cols = () => Array.from(grupo.children) as HTMLTableColElement[];
 
-  const aplicar = () => {
+  const aplicar = (disponibleParam?: number) => {
     const total = anchos.reduce((a, b) => a + b, 0);
     // Ajustada y cabiendo, en porcentajes: un cambio de ancho que no llegó a medirse
     // no deja hueco a la derecha ni corta la última columna.
-    const proporcional = !manual && total !== 0 && marco.clientWidth >= total;
+    const disponible = disponibleParam ?? marco.clientWidth;
+    const proporcional = !manual && total !== 0 && disponible >= total;
     cols().forEach((col, i) => {
       const ancho = anchos[i] ?? ANCHO_MINIMO;
       col.style.width = proporcional ? `${(ancho / total) * 100}%` : `${ancho}px`;
@@ -51,7 +60,19 @@ export function MarkdownTable(props: { children: JSX.Element }) {
     tabla.style.width = intrinseco("min-content");
     const minimos = medir();
     anchos = anchosDeColumnas(minimos, maximos, disponible);
-    aplicar();
+    aplicar(disponible);
+  };
+
+  const programarAjuste = () => {
+    if (rafId !== undefined) return;
+    if (typeof requestAnimationFrame === "function") {
+      rafId = requestAnimationFrame(() => {
+        rafId = undefined;
+        if (!manual) ajustar();
+      });
+    } else if (!manual) {
+      ajustar();
+    }
   };
 
   const indiceDe = (borde: Element) => (borde.closest("th") as HTMLTableCellElement | null)?.cellIndex ?? -1;
@@ -61,6 +82,7 @@ export function MarkdownTable(props: { children: JSX.Element }) {
     const i = borde ? indiceDe(borde) : -1;
     if (!borde || i < 0 || e.button !== 0) return;
     e.preventDefault();
+    cancelarAjuste();
     if (anchos.length === 0) anchos = Array.from(fila()?.cells ?? [], (c) => c.offsetWidth);
     const inicio = anchos[i];
     const x0 = e.clientX;
@@ -86,6 +108,7 @@ export function MarkdownTable(props: { children: JSX.Element }) {
     const delta = e.key === "ArrowRight" ? PASO_DE_TECLADO : e.key === "ArrowLeft" ? -PASO_DE_TECLADO : 0;
     if (i < 0 || delta === 0) return;
     e.preventDefault();
+    cancelarAjuste();
     if (anchos.length === 0) anchos = Array.from(fila()?.cells ?? [], (c) => c.offsetWidth);
     manual = true;
     anchos[i] = Math.max(ANCHO_MINIMO, anchos[i] + delta);
@@ -94,6 +117,7 @@ export function MarkdownTable(props: { children: JSX.Element }) {
 
   const restablecer = (e: MouseEvent) => {
     if (!(e.target as Element).closest("[data-borde-columna]")) return;
+    cancelarAjuste();
     manual = false;
     ajustar();
   };
@@ -104,16 +128,17 @@ export function MarkdownTable(props: { children: JSX.Element }) {
     const tamaño = new ResizeObserver(() => {
       if (marco.clientWidth === anchoVisto) return;
       anchoVisto = marco.clientWidth;
-      if (!manual) ajustar();
+      if (!manual) programarAjuste();
     });
     // Mientras se escribe la respuesta entran filas y texto.
     const contenido = new MutationObserver((registros) => {
       if (manual || registros.every((r) => r.target === grupo)) return;
-      ajustar();
+      programarAjuste();
     });
     tamaño.observe(marco);
     contenido.observe(tabla, { childList: true, subtree: true, characterData: true });
     onCleanup(() => {
+      cancelarAjuste();
       tamaño.disconnect();
       contenido.disconnect();
     });

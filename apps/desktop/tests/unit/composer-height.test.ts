@@ -109,3 +109,45 @@ test("reemplazar texto multilínea por texto más largo de una línea encoge cor
   assert.deepEqual(writes, [""]);
   assert.equal(el.style.height, "");
 });
+
+test("teclear una línea corta sin saltos o ya en el tope máximo evita leer scrollHeight", () => {
+  const height = createComposerHeightController(180);
+  let reads = 0;
+  let currentHeight = "";
+  const el: ComposerHeightElement = {
+    value: "",
+    style: {
+      get height() {
+        return currentHeight;
+      },
+      set height(next: string) {
+        currentHeight = next;
+      },
+    },
+    get scrollHeight() {
+      reads++;
+      const lines = el.value ? el.value.split("\n").length : 1;
+      return Math.max(40, 40 + (lines - 1) * 24);
+    },
+  };
+
+  el.value = "a";
+  height.adjust(el, 480);
+  assert.equal(reads, 1);
+
+  reads = 0;
+  for (const text of ["ab", "abc", "abcd", "abcde"]) {
+    el.value = text;
+    height.adjust(el, 480);
+  }
+  assert.equal(reads, 0, "teclear hacia adelante en línea corta no fuerza scrollHeight");
+
+  el.value = "1\n2\n3\n4\n5\n6\n7\n8";
+  height.adjust(el, 480);
+  assert.equal(el.style.height, "208px");
+
+  reads = 0;
+  el.value += "9";
+  height.adjust(el, 480);
+  assert.equal(reads, 0, "en maxHeight el scroll es nativo y tampoco fuerza scrollHeight");
+});

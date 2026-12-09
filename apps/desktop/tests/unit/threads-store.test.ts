@@ -283,6 +283,7 @@ test("a late tool result updates its bound segment even after the presentation s
     f.store.event(event("tool", "Read", { id: "tool", target: "file.ts", segment_id: "A" }), metadata);
     f.store.finishSteps("s");
     f.store.event(event("tool_done", "Read", { id: "tool", segment_id: "A", ok: true }), metadata);
+    f.store.flush();
     assert.equal(f.store.rows().s.vivo.filter(row => row.paso).length, 1);
     assert.equal(f.store.rows().s.vivo[0].paso?.ok, true);
   } finally { f.dispose(); }
