@@ -464,6 +464,7 @@ test("G2 contrato aditivo: Turn.status_class y ChatEvent.status_class mandan sie
   assert.equal(doneOutcome(false, "transient"), "done");
   assert.equal(doneOutcome(false, "action_required"), "done");
   assert.equal(doneOutcome(false, "info"), "interrupted");
+  assert.equal(doneOutcome(true, "info"), "done");
   assert.equal(doneOutcome(true, "error"), "failed");
   assert.equal(doneOutcome(false, "error"), "failed");
   // Respaldo con motores viejos sin `status_class`:

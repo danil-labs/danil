@@ -65,7 +65,7 @@ export function doneOutcome(
 ): "done" | "failed" | "interrupted" {
   if (isStatusClass(statusClass)) {
     if (statusClass === "error") return "failed";
-    if (statusClass === "info") return "interrupted";
+    if (statusClass === "info") return ok === true ? "done" : "interrupted";
     return "done";
   }
   return ok === false ? "failed" : "done";
