@@ -14,7 +14,6 @@ const GITHUB_ACCOUNT_ONLY: Provider = {
   name: "GitHub",
   connected: null,
   unverified: null,
-  browser_login: false,
   select_area: false,
   fields: [],
   token_label: "",

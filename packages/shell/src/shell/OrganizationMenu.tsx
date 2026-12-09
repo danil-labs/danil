@@ -1,6 +1,6 @@
 import type { OrganizationSelection, OrganizationState } from "../../../platform-client/src/organizations.ts";
 import Check from "lucide-solid/icons/check";
-import { createEffect, createResource, createSignal, For, onCleanup, Show } from "solid-js";
+import { createResource, createSignal, For, onCleanup, Show } from "solid-js";
 import { t } from "../../../ui/src/lib/i18n";
 import { cn } from "../../../ui/src/lib/utils";
 import { ITEM_DE_MENU } from "../../../ui/src/Popover";
@@ -11,28 +11,10 @@ import { Pressable } from "../../../ui/src/Pressable";
 /** Lo mismo que un `createSignal` sobre el store, sin que el store dependa de Solid. */
 function useOrganizations(selection: OrganizationSelection) {
   const [state, setState] = createSignal<OrganizationState>(selection.state());
-  const [needed, setNeeded] = createSignal(selection.needed());
   onCleanup(selection.subscribe(() => {
     setState(selection.state());
-    setNeeded(selection.needed());
   }));
-  return { state, needed };
-}
-
-/** Sin pintar nada: un `403 organization_selection_required` (o varias sin activa) abre el menú. */
-export function OrganizationWatch(props: { load: () => Promise<OrganizationSelection>; onNeeded: () => void }) {
-  const [selection] = createResource(props.load);
-  return (
-    <Show when={selection()}>
-      {(s) => {
-        const { needed } = useOrganizations(s());
-        createEffect(() => {
-          if (needed() && !hasSessionGroups()) props.onNeeded();
-        });
-        return null;
-      }}
-    </Show>
-  );
+  return { state };
 }
 
 /** La sección con su store cargado; nada mientras llega. */

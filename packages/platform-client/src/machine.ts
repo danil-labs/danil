@@ -99,8 +99,6 @@ export const INTENT_COMMANDS: ReadonlySet<string> = new Set([
   "start_project_clone",
   "add_repo_url",
   "attach_repo",
-  "start_browser_login",
-  "finish_browser_login",
   "connect_git_host",
   "set_api_key",
   "add_workspace",

@@ -9,12 +9,10 @@ import type { Frase } from "../../../../ui/src/lib/prose";
 
 export { githubAuthorizeOf, githubInstallationsOf, githubStatusOf, type GithubStatus };
 
-type Wait = { code: string; url: string };
 type Campo = { id: string; label: Frase; help: Frase; required: boolean };
 export type Proveedor = {
   id: string;
   name: string;
-  browser_login: boolean;
   fields: Campo[];
   token_label: Frase;
   token_help: Frase;
@@ -63,7 +61,6 @@ export type EstadoDeZotero = {
   installer_bytes: number | null;
 };
 
-type wait = Wait;
 type proveedor = Proveedor;
 type conocido = Conocido;
 type agenteMcp = AgenteMcp;
@@ -142,12 +139,6 @@ export const installZotero = () =>
 export const openZotero = () =>
   callEngine("open_zotero");
 
-export const startBrowserLogin = (id: string, scope: string) =>
-  callEngine<wait>("start_browser_login", { id, scope });
-
-export const finishBrowserLogin = (id: string, scope: string) =>
-  callEngine<proveedor>("finish_browser_login", { id, scope });
-
 export const installGh = () =>
   callEngine("install_gh");
 
@@ -162,9 +153,6 @@ export const cancelInstall = (operation: string) =>
 
 export const cancelGoogleDriveLogin = () =>
   callEngine("cancel_google_drive_login");
-
-export const cancelBrowserLogin = (id: string, scope: string) =>
-  callEngine("cancel_browser_login", { id, scope });
 
 export const disconnectKnownMcp = (id: string) =>
   callEngine("disconnect_known_mcp", { id });

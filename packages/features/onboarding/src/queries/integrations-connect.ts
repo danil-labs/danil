@@ -4,13 +4,11 @@ import { t } from "../../../../ui/src/lib/i18n";
 import { borrarPref, leerPref } from "../../../../session/src/prefs";
 import { explicar } from "./connect-store";
 import {
-  cancelBrowserLogin,
   cancelGoogleDriveLogin,
   cancelInstall,
   checkGoogleDrive,
   connectKnownMcp,
   disconnectKnownMcp,
-  finishBrowserLogin,
   finishGoogleDriveLogin,
   getGoogleDriveDesktopStatus,
   getGoogleDriveStatus,
@@ -28,7 +26,6 @@ import {
   openGoogleDriveDesktop,
   openZotero,
   setGoogleDriveDesktopUse,
-  startBrowserLogin,
   startGoogleDriveLogin,
   type AvanceDeDrive,
   type InstalacionDeDrive,
@@ -47,7 +44,7 @@ import { createGithubConnector, readGithubAccount } from "./integrations-github"
 
 /** Cargar, escuchar al motor, conectar y cancelar: lo que comparte los intentos y vigías de cada tarjeta. */
 export function createConexiones(props: IntegracionesProps, estado: EstadoDeIntegraciones) {
-  const { integraciones, setProveedores, setGithub, setConocidos, setAgentesMcp, estados, setEstados, setErrores, borradores, setBorradores, setMotivos, setFalloDeCarga, drive, setDrive, escritorio, setEscritorio, setZotero, setBibs, oficial, scope, agenteDeSesion, proveedor, conocido, descargaDeDrive, viva, unidad, guardado, abrirFormulario, usarUnidad, segunZotero } = estado;
+  const { integraciones, setProveedores, setGithub, setConocidos, setAgentesMcp, estados, setEstados, setErrores, setBorradores, setMotivos, setFalloDeCarga, drive, setDrive, escritorio, setEscritorio, setZotero, setBibs, oficial, scope, agenteDeSesion, proveedor, conocido, descargaDeDrive, viva, unidad, guardado, abrirFormulario, usarUnidad, segunZotero } = estado;
   let intentoDeZotero = 0;
   let finDeZotero: ((a: InstalacionDeDrive) => void) | null = null;
   let vigiaDeZotero: ReturnType<typeof setTimeout> | undefined;
@@ -311,28 +308,7 @@ export function createConexiones(props: IntegracionesProps, estado: EstadoDeInte
     if (i.via === "proveedor") {
       const p = proveedor(i.id);
       if (!p) return void setErrores(i.id, t("onboarding.tools.unavailable"));
-      if (!p.browser_login) return abrirFormulario(i, null);
-      setEstados(i.id, { k: "conectando" });
-      try {
-        const espera = await startBrowserLogin(i.id, await scope);
-        if (cerrada) return;
-        setEstados(i.id, { k: "conectando", codigo: espera.code });
-        openExternal(espera.url).catch(() => {});
-      } catch (e) {
-        if (estados[i.id]?.k !== "conectando") return;
-        return abrirFormulario(i, explicar(e));
-      }
-      try {
-        const fresco = await finishBrowserLogin(i.id, await scope);
-        if (fresco.setup_url) openExternal(fresco.setup_url).catch(() => {});
-        // Pasa directo a «Conectada» con lo que devolvió el login, sin mostrar «Conectar» mientras recarga.
-        setProveedores((ps) => ps.map((x) => (x.id === fresco.id ? fresco : x)));
-      } catch (e) {
-        if (estados[i.id]?.k !== "conectando") return;
-        setErrores(i.id, explicar(e));
-      }
-      setEstados(i.id, guardado(i));
-      return void cargar();
+      return abrirFormulario(i, null);
     }
     const c = conocido(i);
     if (!c) return void setErrores(i.id, t("onboarding.tools.unavailable"));
@@ -361,7 +337,6 @@ export function createConexiones(props: IntegracionesProps, estado: EstadoDeInte
   async function cancelar(i: Integracion) {
     setErrores(i.id, null);
     const e = estados[i.id]?.k;
-    const conToken = Boolean(borradores[i.id]?.token);
     setBorradores(i.id, SIN_BORRADOR);
     setMotivos(i.id, null);
     if (!cerrada) setEstados(i.id, { k: "libre" });
@@ -380,8 +355,6 @@ export function createConexiones(props: IntegracionesProps, estado: EstadoDeInte
       if (e === "conectando") void cancelGoogleDriveLogin().catch(() => {});
     } else if (i.via === "github") {
       githubConexion.cancelar();
-    } else if (i.via === "proveedor" && e === "conectando" && !conToken) {
-      void cancelBrowserLogin(i.id, await scope).catch(() => {});
     } else if (i.via !== "proveedor" && esperandoMcp === i.id) {
       esperandoMcp = null;
       void disconnectKnownMcp(i.id).catch(() => {});

@@ -93,6 +93,21 @@ export function readDeskSessionStatus(): Promise<DeskSessionStatus | null> {
   return invoke<DeskSessionStatus>("danil_session_status").catch(() => null);
 }
 
+/** Mapa `org -> context_id` de las sesiones activas reportadas por `danil_session_status`. */
+export function deskSessionOrgContexts(status: DeskSessionStatus | null): Map<string, string> {
+  const map = new Map<string, string>();
+  if (!status || !Array.isArray(status.sessions)) return map;
+  for (const family of status.sessions) {
+    if (!Array.isArray(family.contexts)) continue;
+    for (const entry of family.contexts) {
+      if (typeof entry.org === "string" && entry.org && typeof entry.context_id === "string" && entry.context_id) {
+        if (!map.has(entry.org)) map.set(entry.org, entry.context_id);
+      }
+    }
+  }
+  return map;
+}
+
 /** Una llamada, sin reintentos: el status del borde tal cual. */
 export function edgeFetch<T = unknown>(
   method: EdgeMethod,

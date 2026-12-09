@@ -6,7 +6,6 @@
   "settings.providers.attach": "meyajtej beey baʼalil xook",
   "settings.providers.attach_title": "Ku taasik jumpʼéel kaʼatsʼíib tu kúuchil datos le appoʼ, ichil le kúuchil meyajaʼ",
   "settings.providers.attaching": "táan u taasaʼal…",
-  "settings.providers.browser_login": "Nupʼej yéetel {name}",
   "settings.providers.busy_checking": "Táan u yilaʼal u nupʼil {name}",
   "settings.providers.busy_listing": "Táan u kʼáataʼal tiʼ {name}",
   "settings.providers.cancel": "pʼatej",
@@ -21,12 +20,10 @@
   "settings.providers.no_repos": "Minaʼan repositorioʼob jeʼel u chuʼukuleʼ",
   "settings.providers.open": "Jeʼej {name}",
   "settings.providers.optional": " · wa ka kʼáatik",
-  "settings.providers.or_token": "wa tsʼáaʼ jumpʼéel token:",
   "settings.providers.scope": "ilej baʼax ku chukik",
   "settings.providers.show": "ilej baʼax ku taasik",
   "settings.providers.state.checking": "táan u yilaʼal…",
   "settings.providers.state.off": "maʼ nupʼaʼaniʼ",
   "settings.providers.state.on": "nupʼaʼan",
-  "settings.providers.state.unverified": "maʼ ilaʼaniʼ",
-  "settings.providers.waiting": "Táan u paʼataʼal a chaʼanil tiʼ {name}"
+  "settings.providers.state.unverified": "maʼ ilaʼaniʼ"
 }

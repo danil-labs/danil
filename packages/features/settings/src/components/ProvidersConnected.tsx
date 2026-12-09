@@ -8,9 +8,9 @@ import type { createFilaDeProveedor } from "./ProvidersRow";
 
 export function createConexionDeProveedor(p: Provider, proveedores: ReturnType<typeof createProveedores>, fila: ReturnType<typeof createFilaDeProveedor>) {
   const { montajes, comprobar, verAreas, desconectar, setChoosing, choosing, configurarAcceso } = proveedores;
-  const { esperaAqui, estado, espera, elegidas } = fila;
+  const { estado, espera, elegidas } = fila;
   const Conectado = () => (
-    <Match when={p.connected && !esperaAqui() && !montajes()[p.id] ? p.connected : null}>
+    <Match when={p.connected && !montajes()[p.id] ? p.connected : null}>
       {(c) => (
         <>
           <SettingsRow

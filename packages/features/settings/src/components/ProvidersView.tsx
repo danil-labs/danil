@@ -57,7 +57,7 @@ export default function Providers(props: ProvidersProps) {
 
 function WorkspaceProviders(props: ProvidersProps) {
   const proveedores = createProveedores(() => props.workspace, () => props.maquinas);
-  const { cargando, fallo, lista, githubAccount, scopeId, setGithubAccount, cancelarNavegador, montajes, actualizarAcceso, cliFailure, installingCli, installCli } = proveedores;
+  const { cargando, fallo, lista, githubAccount, scopeId, setGithubAccount, cancelarAcceso, montajes, actualizarAcceso, cliFailure, installingCli, installCli } = proveedores;
   const accionesDeProveedores = createAccionesDeProveedores(props, proveedores);
   const { visibles } = accionesDeProveedores;
   onMount(() => void reloadCredentials(false));
@@ -69,7 +69,7 @@ function WorkspaceProviders(props: ProvidersProps) {
           <For each={visibles()}>
             {(p) => {
               const fila = createFilaDeProveedor(p, proveedores);
-              const { esperaAqui, estado, falla, mostrarAreas } = fila;
+              const { estado, falla, mostrarAreas } = fila;
               const { Conectado } = createConexionDeProveedor(p, proveedores, fila);
               const { Formulario, Areas } = createFormularioDeProveedor(p, proveedores, accionesDeProveedores, fila);
               return (
@@ -119,32 +119,6 @@ function WorkspaceProviders(props: ProvidersProps) {
                     <Switch>
                       <Conectado />
 
-                      <Match when={esperaAqui()}>
-                        {(e) => (
-                          <>
-                            <SettingsRow
-                              label={t("settings.providers.waiting", { name: p.name })}
-                              description={
-                                <ExternalLink url={e().url}>
-                                  {t("settings.providers.open", { name: p.name })}
-                                </ExternalLink>
-                              }
-                            >
-                              <Button
-                                variant="outline"
-                                size="compact"
-                                onClick={() => cancelarNavegador(p.id)}
-                              >
-                                {t("settings.providers.cancel")}
-                              </Button>
-                            </SettingsRow>
-                            <SettingsBlock>
-                              <p class="m-0 select-all rounded-sm bg-surface-muted p-2 text-center font-mono text-xl tracking-[0.12em]">{e().code}</p>
-                            </SettingsBlock>
-                          </>
-                        )}
-                      </Match>
-
                       {/* Sin código que teclear: aquí la persona no copia nada,
                           elige repositorios en una página que ya está abierta. Lo
                           que la pantalla aporta es que la espera se ve y se puede
@@ -165,7 +139,7 @@ function WorkspaceProviders(props: ProvidersProps) {
                             <Button
                               variant="outline"
                               size="compact"
-                              onClick={() => cancelarNavegador(p.id)}
+                              onClick={() => cancelarAcceso(p.id)}
                             >
                               {t("settings.providers.cancel")}
                             </Button>
