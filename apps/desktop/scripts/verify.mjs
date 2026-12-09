@@ -642,6 +642,7 @@ const steps = [
   ["The viewer waits for noVNC and frees each connection on close or retry", process.execPath, ["--test", "--experimental-strip-types", join(root, "tests/unit/screen-connection.test.ts")], root],
   ["A remote child without its coordinator in the list appears in the rail with its mark", process.execPath, ["--test", "--test-force-exit", join(root, "tests/unit/remote-orphan-ui.test.mjs")], root],
   ["Deleting tasks with unknown or missing machine features asks the engine and refuses only when unsupported", process.execPath, ["--test", "--test-force-exit", join(root, "tests/unit/delete-task-dialog.test.mjs")], root],
+  ["A deleted task family leaves the list with the row's own panel id, however the local machine is written", process.execPath, ["--test", "--experimental-strip-types", join(root, "tests/unit/task-panel-id.test.ts")], root],
   ["Opening a long task stays under its ceiling", process.execPath, [join(root, "tests/perf/open-task-cost.mjs")], root],
   ["Rereading an open task does not remount its thread", process.execPath, [join(root, "tests/perf/reread-thread.mjs")], root],
   ["A long session leaves no memory behind", process.execPath, ["--expose-gc", join(root, "tests/perf/long-session.mjs")], root],
