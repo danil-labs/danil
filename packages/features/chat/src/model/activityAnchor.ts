@@ -7,6 +7,7 @@ export function savedActivityTurn(message: Msg) {
 }
 
 const acceptedInput = (message: Msg) => message.role === "user" && !message.permission && !message.respuestas && !message.shell;
+const settledAgent = (message: Msg) => message.role === "agent" && message.duration_ms !== undefined;
 
 /** Presentation position only: a captured input never grants ownership of saved responses. */
 export class ActivityAnchor {
@@ -34,10 +35,14 @@ export class ActivityAnchor {
   reconcile(snapshot: readonly Msg[], prepend: boolean) {
     if (prepend || this.hasAcceptedInput) return;
     for (let i = snapshot.length - 1; i >= 0; i--) {
-      if (acceptedInput(snapshot[i])) {
-        this.input = snapshot[i];
+      const message = snapshot[i];
+      if (acceptedInput(message)) {
+        this.input = message;
         return;
       }
+      // Never reach back across an already-settled agent turn to steal the previous
+      // turn's user prompt as anchor (e.g. an autonomous timer wakeup with no user input).
+      if (settledAgent(message)) return;
     }
   }
   inherit(other: ActivityAnchor) {

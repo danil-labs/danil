@@ -319,3 +319,42 @@ test("deterministic input_turn_id and done.id correlation binds a turn even when
   assert.equal(projected[0].anchorIndex, 1);
   assert.equal(projected[0].durationMs, 4_500);
 });
+
+test("autonomous wakeup without a new user message never steals the previous turn's anchor or duration", () => {
+  const model = createActivityProjection();
+  const user1 = message("pon un timer de 10s", { role: "user", turno: "u1", clave: "u1:0" });
+  const tool1 = message("schedule", {
+    role: "system",
+    meta: "usó",
+    tramo: "a1",
+    clave: "a1:0",
+    paso: { nombre: "schedule", clase: "accion", corriendo: false, ok: true },
+  });
+  const agent1 = message("Listo, timer programado.", { role: "agent", turno: "a1", clave: "a1:1", duration_ms: 17_865 });
+  model.begin("A", "s", 1_000, [user1], true, "u1");
+  model.observe("A", "s", [user1], [user1, tool1, agent1]);
+  model.finish("A", "s", "done", { agentTurnId: "a1", inputTurnId: "u1" });
+  const afterTurn1 = [user1, tool1, agent1];
+  model.reconcile("A", "s", afterTurn1, afterTurn1, true);
+
+  // Autonomous timer wakeup starts AFTER settled agent1 with no new user message (`inputTurnId: null`).
+  model.begin("A", "s", 18_000, afterTurn1, true, null);
+  const whileRunning = model.project("A", "s", afterTurn1);
+  assert.equal(whileRunning.length, 2);
+  assert.equal(whileRunning[0].anchorIndex, 1, "turn 1 stays anchored right after user1");
+  assert.equal(whileRunning[0].durationMs, 17_865);
+  assert.equal(whileRunning[1].anchorIndex, 3, "autonomous wakeup must anchor AFTER settled agent1, never above it");
+
+  const wakeupAgent = message("WAKEUP_OK", { role: "agent", turno: "a2", clave: "a2:0", duration_ms: 89 });
+  model.observe("A", "s", afterTurn1, [...afterTurn1, wakeupAgent]);
+  model.finish("A", "s", "done", { agentTurnId: "a2", inputTurnId: null });
+  const afterWakeup = [...afterTurn1, wakeupAgent];
+  model.reconcile("A", "s", afterTurn1, afterWakeup, true);
+
+  const projected = model.project("A", "s", afterWakeup);
+  assert.equal(projected.length, 2);
+  assert.equal(projected[0].anchorIndex, 1);
+  assert.equal(projected[0].durationMs, 17_865, "turn 1 preserves its own 17.8s duration");
+  assert.equal(projected[1].anchorIndex, 3, "wakeup anchors at its own reply, never colliding with turn 1");
+  assert.equal(projected[1].durationMs, 89);
+});
