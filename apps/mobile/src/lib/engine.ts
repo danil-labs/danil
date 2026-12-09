@@ -43,7 +43,9 @@ import type {
 import { type HistoryRead, readDetailText, readVisualHtml, type VisualPart, type VisualWhole, VISUAL_FILE, VISUAL_TREE } from "@danil/chat";
 import { readChatFile, readTreeFile, sessionModelArgs, type TreePart } from "@danil/protocol";
 import { agentEntryKey, agentOrigin, agentProject, agentShadowedBy, declaredIcon, resolveAgentsInContext, winnersIn, type AgentOrigin, type LeveledAgent, type RepoAgent } from "../../../../packages/features/settings/src/agent-packages.ts";
-import { type AccountWorkspace, groupWorkspaces, linkedAttention, onlyLinked, registryProjects, withRegistry } from "@danil/computers";
+import { groupWorkspaces, registryProjects, withRegistry } from "../../../../packages/features/machines/src/model/group-workspaces.ts";
+import { linkedAttention, onlyLinked } from "../../../../packages/features/machines/src/model/links.ts";
+import type { AccountWorkspace } from "../../../../packages/platform-client/src/api.ts";
 import {
   ATTACHMENT_MIMES,
   COMMAND_UNSUPPORTED,

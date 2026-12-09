@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { checkMcpBlock, relayArgs } from "../src/index.ts";
+import { checkMcpBlock, relayArgs } from "../src/model/mcp-block.ts";
 
 const kind = (block: unknown) => checkMcpBlock(typeof block === "string" ? block : JSON.stringify(block)).kind;
 

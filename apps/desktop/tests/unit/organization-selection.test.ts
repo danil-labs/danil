@@ -3,7 +3,7 @@ import test from "node:test";
 import {
   createOrganizationSelection,
   isOrganizationSelectionRequired,
-} from "@danil/computers";
+} from "../../../../packages/platform-client/src/organizations.ts";
 
 const DANIL = { id: "org_01M62PT11XGX8R8J883NZVYHR6", name: "Danil", plan: "enterprise", role: "owner" };
 const OTRA = { id: "org_otra", name: "Otra", plan: "team", role: "member", extra: { ignorado: true } };

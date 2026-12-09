@@ -6,7 +6,7 @@
  */
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { isDeferrable } from "@danil/computers";
+import { isDeferrable } from "../../../../packages/platform-client/src/machine.ts";
 import { Fleet, type Link, type MachineInfo, classOf } from "@danil/fleet";
 import "../helpers/catalog.ts";
 import { withoutAbout } from "../../src/lib/taskMentions.ts";

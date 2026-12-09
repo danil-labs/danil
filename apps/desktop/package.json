@@ -28,7 +28,6 @@
   },
   "dependencies": {
     "@tauri-apps/api": "^2.12.4",
-    "@danil/computers": "workspace:*",
     "@danil/fleet": "workspace:*",
     "katex": "^0.18.10",
     "lucide-solid": "^1.31.0",

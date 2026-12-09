@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { callWorkspace, hasLinkedWorkspaces, linkedAttention, linkedEvent, linkedEvents, linkedListing, linkedWorkspaces, onlyLinked, organizationOf, unlinkedWorkspaces } from "../src/index.ts";
+import { callWorkspace, hasLinkedWorkspaces, linkedAttention, linkedEvent, linkedEvents, linkedListing, linkedWorkspaces, onlyLinked, organizationOf, unlinkedWorkspaces } from "../src/model/links.ts";
 
 test("los workspaces de organización salen de `workspaces`, el principal primero; sin el campo, de `workspace`", () => {
   const primary = { id: "fqgx1w8m", name: "Danil Workspace" };

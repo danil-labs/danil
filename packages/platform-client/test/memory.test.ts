@@ -1,19 +1,15 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { conflictCopyOf, entriesIn, memoryDirs, memoryEntryText, parseMemoryEntry } from "../../features/projects/src/model/memory.ts";
 import {
-  conflictCopyOf,
   deleteMemoryFile,
-  entriesIn,
   type MemoryFetch,
   type MemorySource,
-  memoryDirs,
-  memoryEntryText,
   memoryFiles,
   memoryHistory,
-  parseMemoryEntry,
   readMemoryFile,
   writeMemoryFile,
-} from "../src/index.ts";
+} from "../src/memory.ts";
 
 type Seen = { url: string; method?: string; headers?: Record<string, string>; body?: string };
 

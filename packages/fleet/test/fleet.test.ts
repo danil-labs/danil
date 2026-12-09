@@ -5,7 +5,8 @@
  */
 import assert from "node:assert/strict";
 import test from "node:test";
-import { type CallResult, type DeferredFrame, type EngineInfo, type EventsPage, INTENT_COMMANDS, isDeferrable, type MachineState } from "../../computers/src/index.ts";
+import type { CallResult, DeferredFrame, EngineInfo, EventsPage } from "../../features/machines/src/model/relay-frames.ts";
+import { INTENT_COMMANDS, isDeferrable, type MachineState } from "../../platform-client/src/machine.ts";
 import { classOf, encodeEvent, Fleet, type FleetError, type Link, type MachineInfo, memberKey, PASSIVE, SLICES_KEY, type Slice, SliceBook } from "../src/index.ts";
 
 type Answer = unknown | ((args: Record<string, unknown>) => unknown);

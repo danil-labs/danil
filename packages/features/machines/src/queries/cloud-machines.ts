@@ -74,7 +74,7 @@ export function createCloudMachines(rpc: Invoke = defaultRpc, onProblem?: (error
   const edgeRequest = edgeFetch(rpc, onProblem);
   const client = machinesQuery(machinesClient({ endpoint, fetch: edgeRequest }));
   /**
-   * Lo que el borde anuncia, con la lectura común de Desk y la web (`@danil/computers`):
+   * Lo que el borde anuncia, con la lectura común de Desk y la web (`platform-client/src/capabilities.ts`):
    * `denied` sin acceso; `null` sin catálogo (404/501); `undefined` un fallo transitorio
    * (otro status, red o un cuerpo que no es una lista).
    */

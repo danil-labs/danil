@@ -1,22 +1,20 @@
 /**
  * La memoria de un workspace en la cuenta de Danil, para la pantalla del
  * teléfono (`src/app/memory/[workspace].tsx`). Va directo al Worker
- * (`/v1/workspaces/:id/memory/*`, cliente de `@danil/computers`): nada pasa
+ * (`/v1/workspaces/:id/memory/*`, cliente de `platform-client/src/memory.ts`): nada pasa
  * por el relay ni por las máquinas, así que funciona con todas apagadas.
  *
  * Sin React Native: así se prueba en Node (`scripts/memory.test.ts`).
  */
+import { conflictCopyOf, entriesIn, parseMemoryEntry } from "../../../../packages/features/projects/src/model/memory.ts";
+import type { AccountWorkspace } from "../../../../packages/platform-client/src/api.ts";
 import {
-  type AccountWorkspace,
   type MemoryAnswer,
   type MemorySource,
   type MemoryWrite,
-  conflictCopyOf,
-  entriesIn,
   memoryFiles,
-  parseMemoryEntry,
   readMemoryFile,
-} from "@danil/computers";
+} from "../../../../packages/platform-client/src/memory.ts";
 
 /** Un alcance de la pantalla: la memoria del workspace o la de uno de sus proyectos. */
 export type MemoryScopeTab = { key: string; kind: "workspace" | "project"; project: string; name: string; dir: string };

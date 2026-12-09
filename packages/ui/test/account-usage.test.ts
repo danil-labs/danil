@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { groupAccounts, immediateWindow, resetLabel, usageTone, windowLabel, windowLeft } from "../src/index.ts";
+import { groupAccounts, immediateWindow, resetLabel, usageTone, windowLabel, windowLeft } from "../src/lib/account-usage.ts";
 
 test("la misma suscripción une máquinas, elige una encendida y conserva el id de cada chip", () => {
   const groups = groupAccounts("claude", [

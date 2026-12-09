@@ -3,7 +3,7 @@ import {
   type GithubStatus,
   githubInstallationsOf,
   githubStatusOf,
-} from "@danil/computers";
+} from "../../../../packages/platform-client/src/github.ts";
 
 type MobileGithubCacheEntry = {
   status: GithubStatus;

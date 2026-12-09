@@ -8,7 +8,7 @@ import {
   githubInstallations,
   githubStatus,
   githubStatusOf,
-} from "../src/index.ts";
+} from "../src/github.ts";
 
 type Seen = { url: string; method?: string; headers?: Record<string, string>; body?: string };
 

@@ -14,7 +14,7 @@ import {
   putCredential,
   removeCredentialMachine,
   restoreCredentialMachine,
-} from "../src/index.ts";
+} from "../src/account-credentials.ts";
 
 type Seen = { url: string; method?: string; headers?: Record<string, string>; body?: string };
 

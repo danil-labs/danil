@@ -1,4 +1,6 @@
-import { type Blocked, type CallResult, type DeferredFrame, type EngineInfo, type EventsPage, linkedAttention, linkedListing, type MachineState, type RelayAdmission, type SystemId } from "../../../../../computers/src/index.ts";
+import type { MachineState, SystemId } from "../../../../../platform-client/src/machine.ts";
+import { linkedAttention, linkedListing } from "../links.ts";
+import type { Blocked, CallResult, DeferredFrame, EngineInfo, EventsPage, RelayAdmission } from "../relay-frames.ts";
 import { type Deadlines } from "./deadlines.ts";
 import { type StorageLike } from "./slices.ts";
 import { type ListedWorkspace } from "./workspace-listing.ts";
@@ -54,7 +56,7 @@ export type Envelope = { context?: string; machine: string; workspace: string | 
 
 export type WakeResult = boolean | "not_startable" | { ok: true; admission: RelayAdmission };
 
-/** Lo que la flota usa de una sesión de relay (`RelaySession` de `@danil/computers`). */
+/** Lo que la flota usa de una sesión de relay (`RelaySession` de `queries/relay.ts`). */
 export type Link = {
   state(): MachineState;
   call(id: string, command: string, workspace: string | null, folder: string | null, args: unknown, timeoutMs?: number): Promise<CallResult>;

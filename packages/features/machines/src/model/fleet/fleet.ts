@@ -14,7 +14,10 @@
  * La máquina de la ventana no pasa por aquí: quien la tiene la lee nativa y
  * suma su rebanada con `merge`.
  */
-import { type AccountWorkspace, type Blocked, type CallResult, cachedAt, callWorkspace, type DeferredFrame, isDeferrable, linkedEvents, type MachineState, requestId, unlinkedWorkspaces } from "../../../../../computers/src/index.ts";
+import type { AccountWorkspace } from "../../../../../platform-client/src/api.ts";
+import { isDeferrable, type MachineState } from "../../../../../platform-client/src/machine.ts";
+import { callWorkspace, linkedEvents, unlinkedWorkspaces } from "../links.ts";
+import { type Blocked, type CallResult, cachedAt, type DeferredFrame, requestId } from "../relay-frames.ts";
 import { COMMAND_NOT_HERE, isScopeRefusal, isUnknownCommand } from "../../../../../engine-client/src/index.ts";
 import { classOf, DEADLINES, type Deadlines, deadlineOf, PASSIVE } from "./deadlines.ts";
 import { FleetError, fromRelay } from "./errors.ts";

@@ -8,7 +8,7 @@
  */
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import type { AccountWorkspace } from "@danil/computers";
+import type { AccountWorkspace } from "../../../packages/platform-client/src/api.ts";
 import { delegatedOf } from "@danil/tasks";
 import {
   type Folder,

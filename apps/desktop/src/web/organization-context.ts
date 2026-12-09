@@ -5,7 +5,7 @@
  * (`409 organization_auth_required`): la página va al login una vez, y si al volver se
  * repite antes de dos minutos se queda y ofrece volver a iniciar sesión.
  */
-import { isOrganizationSelectionRequired } from "@danil/computers";
+import { isOrganizationSelectionRequired } from "../../../../packages/platform-client/src/organizations.ts";
 import { createSignal } from "solid-js";
 import { organizationSession } from "../../../../packages/session/src/organization-session.ts";
 import type { platformTransport } from "../../../../packages/session/src/platform-session.ts";
