@@ -1,5 +1,5 @@
 import { createEffect, createSignal, createUniqueId, For, Match, onCleanup, Show, Switch } from "solid-js";
-import { ACTIVITY_MOTIONS, createActivityMotionCycle, createActivityMotionPreference } from "../../model/activityMotion";
+import { createActivityMotionCycle, createActivityMotionPreference } from "../../model/activityMotion";
 import "./activity-indicator.css";
 import { createNow } from "../../../../../ui/src/lib/sharedClock";
 import { t } from "../../../../../ui/src/lib/i18n";
@@ -30,11 +30,11 @@ export function ActivityIndicator(props: { paused?: boolean; active?: boolean; m
   return <span class="activity-dots-slot" classList={{ "activity-dots-exited": mode() !== "running" }} aria-hidden="true" data-activity-slot="">
     <Show when={mounted()}>
       <span class="activity-motion" classList={{ "activity-motion-paused": paused() }} data-activity-dots="">
-        <For each={ACTIVITY_MOTIONS}>{name => <span class="activity-motion-layer" classList={{ "activity-motion-selected": motion() === name }} data-activity-variant={name}>
-          <span class={`activity-loader-${name}`}>
+        <span class="activity-motion-layer activity-motion-selected" data-activity-variant={motion()}>
+          <span class={`activity-loader-${motion()}`}>
             <Switch fallback={<span class="container"><span class="dot" /><span class="dot" /><span class="dot" /></span>}>
-              <Match when={name === "quantum"}><span class="container"><For each={PARTICLES}>{() => <span class="particle" />}</For></span></Match>
-              <Match when={name === "jellyTriangle"}>
+              <Match when={motion() === "quantum"}><span class="container"><For each={PARTICLES}>{() => <span class="particle" />}</For></span></Match>
+              <Match when={motion() === "jellyTriangle"}>
                 <span class="container"><svg class="svg" viewBox="0 0 12.25 12.25" width="12.25" height="12.25" style={{ filter: `url(#${jellyId})` }}>
                   <circle class="dot" /><circle class="dot" /><circle class="dot" /><circle class="traveler" />
                   <defs><filter id={jellyId}><feGaussianBlur in="SourceGraphic" stdDeviation="1.361111" result="blur" /><feColorMatrix in="blur" type="matrix" values="1 0 0 0 0 0 1 0 0 0 0 0 1 0 0 0 0 0 18 -7" result="ooze" /><feBlend in="SourceGraphic" in2="ooze" /></filter></defs>
@@ -42,7 +42,7 @@ export function ActivityIndicator(props: { paused?: boolean; active?: boolean; m
               </Match>
             </Switch>
           </span>
-        </span>}</For>
+        </span>
       </span>
     </Show>
   </span>;

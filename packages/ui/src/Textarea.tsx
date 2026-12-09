@@ -28,15 +28,12 @@ export type TextareaProps = JSX.TextareaHTMLAttributes<HTMLTextAreaElement> &
  * la reenvía al `<textarea>`.
  */
 export function Textarea(props: TextareaProps) {
-  const [propios, resto] = splitProps(props, ["class", "variant"]);
+  const [propios, resto] = splitProps(props, ["class", "variant", "value"]);
+  const clase = () => cn(textareaVariants({ variant: propios.variant ?? "default" }), propios.class);
 
-  return (
-    <textarea
-      class={cn(
-        textareaVariants({ variant: propios.variant ?? "default" }),
-        propios.class,
-      )}
-      {...resto}
-    />
+  return "value" in props ? (
+    <textarea class={clase()} value={propios.value} {...resto} />
+  ) : (
+    <textarea class={clase()} {...resto} />
   );
 }

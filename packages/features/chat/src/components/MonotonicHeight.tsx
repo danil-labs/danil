@@ -28,6 +28,7 @@ export function AltoMonotono(props: { vivo: boolean; children: JSX.Element; sear
   const [minimo, setMinimo] = createSignal(0);
   // El observador la lee sin dueño: leída directo, una prop con condición dejaría un memo vivo por medida.
   const vivo = createMemo(() => props.vivo);
+  let maxAlto = 0;
 
   const medir = (el: HTMLElement) => {
     if (typeof ResizeObserver === "undefined") return;
@@ -42,7 +43,19 @@ export function AltoMonotono(props: { vivo: boolean; children: JSX.Element; sear
       // `vivo` se lee aquí dentro y no se captura: el observador es uno
       // solo para toda la vida del componente, y el turno se cierra mientras
       // sigue mirando.
-      setMinimo((previo) => (!vivo() ? 0 : otroAncho ? alto : Math.min(Math.max(previo, alto), alto + MAX_REFLEJO_PX)));
+      if (!vivo()) {
+        maxAlto = 0;
+        setMinimo(0);
+        return;
+      }
+      if (otroAncho || alto >= maxAlto) {
+        maxAlto = alto;
+        setMinimo(0);
+        return;
+      }
+      const piso = Math.min(maxAlto, alto + MAX_REFLEJO_PX);
+      maxAlto = piso;
+      setMinimo(piso);
     });
     ojo.observe(el);
     onCleanup(() => ojo.disconnect());
@@ -51,7 +64,10 @@ export function AltoMonotono(props: { vivo: boolean; children: JSX.Element; sear
   // Soltar al cerrarse el turno no puede esperar a la siguiente medida: si el
   // bloque ya no cambia de alto, el observador no vuelve a hablar nunca.
   createEffect(() => {
-    if (!vivo()) setMinimo(0);
+    if (!vivo()) {
+      maxAlto = 0;
+      setMinimo(0);
+    }
   });
 
   return (

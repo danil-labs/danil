@@ -2,12 +2,22 @@ import { ATTACHMENT_DOCUMENTS_FEATURE } from "../../../../engine-client/src/inde
 import { createEffect, createMemo, createSignal, onCleanup, untrack, type Accessor, type Setter } from "solid-js";
 import { callEngine } from "../../../../engine-client/src/client.ts";
 import { sessionRefresh } from "../../../../session/src/sessionRefresh.ts";
+import { isTypingActive } from "../../../../ui/src/lib/typingActivity.ts";
 import { withRemoteLaunchers, type RemoteScope } from "../../../../ui/src/lib/tasks/remote.ts";
 import type { Machine } from "../model.ts";
 import { clave, threadPreview, type ActiveViewStore, type Author, type Msg, type OptimisticHistoryState, type Preview, type Session } from "../../../../ui/src/lib/project-block-types.ts";
 import type { AttentionStore, WorkspaceStore } from "../screens/workspace-session.ts";
 import type { ClonEnCurso } from "../screens/AddWorkdir.tsx";
 import type { SessionRow } from "../screens/Sessions.tsx";
+
+const questionsCache = new WeakMap<readonly Msg[], boolean>();
+function hasCachedQuestions(messages: readonly Msg[]): boolean {
+  const hit = questionsCache.get(messages);
+  if (hit !== undefined) return hit;
+  const result = messages.some((m) => !!m.turno && !!m.preguntas?.length);
+  questionsCache.set(messages, result);
+  return result;
+}
 
 export type CloneFolderDeps = { activeView: ActiveViewStore; attention: AttentionStore; avisarDeLosArboles: (session: string) => void; claveDelHilo: () => string; colaSuelta: Accessor<Readonly<Record<string, Msg[]>>>; deLaTarea: (id: string | null | undefined) => { headers: { "x-terminus-machine": string } } | undefined; draftOptions: () => { headers: { "x-terminus-machine": string } } | undefined; esperandoFila: Set<string>; grupos: Accessor<string[]>; hiloAbierto: Accessor<OptimisticHistoryState & { base: Msg[]; vivo: Msg[]; guardados?: ReadonlySet<string> }>; hilos: Accessor<Record<string, OptimisticHistoryState & { base: Msg[]; vivo: Msg[]; guardados?: ReadonlySet<string> }>>; leerTarea: (project: string, id: string, before?: number | null | undefined) => Promise<Session>; loadResult: (id: string, session: Session, clear: boolean, generation: number) => void; machines: Accessor<Machine[]>; msgs: Accessor<Msg[]>; naciendo: Accessor<{ project: string; row: SessionRow }[]>; pedidas: Map<string, Set<string>>; project: Accessor<string>; remoteChildScope: () => RemoteScope; retoques: Accessor<Record<string, { cambio: Partial<SessionRow>; n: number }>>; sesiones: Accessor<Record<string, SessionRow[]>>; sesionesAbiertas: Accessor<string[]>; sessionId: Accessor<string | null>; setSesiones: Setter<Record<string, SessionRow[]>>; unconfirmedOpen: (rows: unknown) => readonly string[]; vivas: Accessor<string[]>; workspaceActivo: Accessor<string | null>; workspaceContext: WorkspaceStore; };
 
@@ -39,8 +49,7 @@ export function createCloneFolder(deps: CloneFolderDeps) {
   // segundo estado capaz de contradecir a los turnos, dejando seguir el
   // trabajo sin el dato que el agente pidió. Mismo criterio que
   // `sin_contestar` en `workspace/sessions.rs`.
-  const hasQuestions = (messages: readonly Msg[]) =>
-    messages.some((m) => !!m.turno && !!m.preguntas?.length);
+  const hasQuestions = hasCachedQuestions;
   const preguntasPendientes = (messages: readonly Msg[]) => {
     if (!hasQuestions(messages)) return false;
     const contestadas = new Set<string>();
@@ -102,6 +111,10 @@ export function createCloneFolder(deps: CloneFolderDeps) {
   let previewTimer: ReturnType<typeof setTimeout> | undefined;
   const publishPreviews = () => {
     previewTimer = undefined;
+    if (isTypingActive(250)) {
+      previewTimer = setTimeout(publishPreviews, 250);
+      return;
+    }
     lastPreviewAt = Date.now();
     setLivePreviews(computeLivePreviews(untrack(hilos)));
   };
@@ -109,7 +122,8 @@ export function createCloneFolder(deps: CloneFolderDeps) {
     const all = hilos();
     const prev = untrack(livePreviews);
     const anyCleared = Object.keys(prev).some((id) => !(all[id]?.vivo.length));
-    const wait = anyCleared ? 0 : PREVIEW_THROTTLE_MS - (Date.now() - lastPreviewAt);
+    const throttleWait = PREVIEW_THROTTLE_MS - (Date.now() - lastPreviewAt);
+    const wait = anyCleared ? 0 : isTypingActive(250) ? Math.max(throttleWait, 250) : throttleWait;
     if (wait <= 0) {
       if (previewTimer !== undefined) {
         clearTimeout(previewTimer);

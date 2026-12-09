@@ -89,7 +89,7 @@ export function createChatViewParts(props: ChatProps, deps: ChatViewPartsDeps) {
   const HiloConScroll = () => (
       <div
         class={cn(
-          "relative min-h-0 flex-1 overflow-auto [overflow-anchor:none]",
+          "relative min-h-0 flex-1 overflow-auto [overflow-anchor:none] [contain:layout_style_paint] [will-change:scroll-position]",
           margenDelHilo,
         )}
         ref={tomarHilo}
@@ -109,7 +109,7 @@ export function createChatViewParts(props: ChatProps, deps: ChatViewPartsDeps) {
         <div
           data-chat-thread
           class={cn(
-            "mx-auto grid w-full gap-y-1.5",
+            "mx-auto grid w-full gap-y-1.5 [contain:layout_style]",
             "max-w-[964px] px-[52px] grid-cols-[minmax(0,1fr)]",
           )}
           ref={(el) => {
@@ -168,7 +168,7 @@ export function createChatViewParts(props: ChatProps, deps: ChatViewPartsDeps) {
         <Show when={props.agentDraft && centrada() ? props.chatEncargado : null} fallback={
         <div
           data-composer-layer={centrada() ? "centered" : "bottom"}
-          class={cn("pointer-events-none absolute inset-0 z-20 flex min-h-0 flex-col items-center overflow-hidden", centrada() ? "justify-center" : "justify-end")}
+          class={cn("pointer-events-none absolute inset-0 z-20 flex min-h-0 flex-col items-center overflow-hidden [contain:layout_style] [will-change:transform]", centrada() ? "justify-center" : "justify-end")}
         >
           <Show when={centrada() ? props.chatEncargado : null}>
             {(name) => <div class="pointer-events-auto mx-auto flex max-w-[860px] flex-col items-center gap-3 px-6 text-center">

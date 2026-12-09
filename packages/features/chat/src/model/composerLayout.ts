@@ -49,6 +49,10 @@ export function computeComposerLayout(input: ComposerLayoutInput): ComposerLayou
   return { empty, centered, showProjectPicker: centered };
 }
 
+export function supportsNativeFieldSizing(): boolean {
+  return typeof CSS !== "undefined" && typeof CSS.supports === "function" && CSS.supports("field-sizing", "content");
+}
+
 export type ComposerHeightElement = {
   value: string;
   style: { height: string };
@@ -82,6 +86,9 @@ export function createComposerHeightController() {
       const puedeEncoger = forzarEncoger || ancho !== ultimoAncho || !valor.startsWith(ultimoValor);
       ultimoValor = valor;
       ultimoAncho = ancho;
+      if (!puedeEncoger && ultimoAlto > 0 && !valor.includes("\n") && ancho > 0 && valor.length * 16 < ancho) {
+        return;
+      }
       const reinicioAlto = puedeEncoger && el.style.height !== "";
       if (reinicioAlto) el.style.height = "auto";
       const medido = el.scrollHeight;

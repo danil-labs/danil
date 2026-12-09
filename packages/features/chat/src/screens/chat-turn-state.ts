@@ -8,7 +8,7 @@ import { chunkAt, chunkStart } from "../model/threadWindow";
 import type { createChatBlocks } from "./chat-blocks";
 import type { createChatComposerInput } from "./chat-composer-input";
 import type { createChatComposerState } from "./chat-composer-state";
-import { ANCHO_DEL_RIEL, DESFASE_DEL_SALTO, ESPERA_DEL_RIEL_MS, mensajeDe, mismoRemitente } from "./chat-model";
+import { ANCHO_DEL_RIEL, DESFASE_DEL_SALTO, ESPERA_DEL_RIEL_MS, mensajeDe, mismoRemitente, type Bloque } from "./chat-model";
 import type { ChatProps } from "./chat-props";
 import type { createChatThreadWindow } from "./chat-thread-window";
 import { createEffect, createMemo, createSignal, on, onCleanup, onMount } from "solid-js";
@@ -20,9 +20,24 @@ export type ChatTurnStateDeps = { bloques: ReturnType<typeof createChatBlocks>["
 export function createChatTurnState(props: ChatProps, deps: ChatTurnStateDeps) {
   const { bloques, hilo, menuOpen, origen, searchMessages, setFirstChunk, shownFrom } = deps;
   // Un input por marca, incluido el que llegó de un encargado o de otra tarea.
+  let prevBloquesInput: readonly Bloque[] = [];
+  const isUserRailBlock = (bloque: Bloque | undefined) => {
+    const m = bloque ? mensajeDe(bloque)?.msg : undefined;
+    return Boolean(m && m.role === "user" && !m.shell && !m.permission);
+  };
   const inputsDelHilo = createMemo<InputMessage[]>(
-    () =>
-      bloques().flatMap((bloque, j) => {
+    (prev) => {
+      const lista = bloques();
+      if (
+        prevBloquesInput.length > 0
+        && lista.length === prevBloquesInput.length
+        && lista.every((b, idx) => b === prevBloquesInput[idx] || (!isUserRailBlock(b) && !isUserRailBlock(prevBloquesInput[idx])))
+      ) {
+        prevBloquesInput = lista;
+        return prev;
+      }
+      prevBloquesInput = lista;
+      return lista.flatMap((bloque, j) => {
         const m = mensajeDe(bloque)?.msg;
         if (!m || m.role !== "user" || m.shell || m.permission) return [];
         const texto = m.text.trim().replace(/\s+/g, " ")
@@ -33,7 +48,8 @@ export function createChatTurnState(props: ChatProps, deps: ChatTurnStateDeps) {
           : m.author && m.author.kind !== "person" ? { kind: "agent" as const, name: m.author.kind }
           : undefined;
         return texto ? [{ block: j, text: texto, sender }] : [];
-      }),
+      });
+    },
     [],
     // `bloques()` se rehace con cada delta; la lista del riel solo cambia cuando entra un mensaje.
     { equals: (a, b) => a.length === b.length && a.every((m, k) => m.block === b[k].block && m.text === b[k].text && mismoRemitente(m.sender, b[k].sender)) },
@@ -63,6 +79,7 @@ export function createChatTurnState(props: ChatProps, deps: ChatTurnStateDeps) {
     setSearchThread(el);
     let espera: ReturnType<typeof setTimeout> | undefined;
     const alScrollear = () => {
+      if (hilo.alFondo() && espera === undefined) return;
       clearTimeout(espera);
       espera = setTimeout(medirMensajeVisto, ESPERA_DEL_RIEL_MS);
     };
@@ -161,7 +178,7 @@ export function createChatTurnState(props: ChatProps, deps: ChatTurnStateDeps) {
     setEntrada("");
     if (!(await mandarla(texto, eco))) setSoltadoDe(props.terminal?.id ?? null);
   }
-  const modoTerminal = () => entradaActiva() || props.input.startsWith("!");
+  const modoTerminal = createMemo(() => entradaActiva() || props.input.startsWith("!"));
   const modoAlMargen = () =>
     Boolean(props.sideCommand) && props.input.toLowerCase().startsWith(`/${props.sideCommand} `);
   const carpetaDeTerminal = () => {

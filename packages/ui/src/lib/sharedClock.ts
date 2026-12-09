@@ -9,14 +9,37 @@
  */
 import { batch, createSignal, onCleanup } from "solid-js";
 
+type PendingAnimation = { target: Element; animationName: string; subtree: boolean };
+let pendingAnimations: PendingAnimation[] = [];
+let alignmentFrame: number | undefined;
+
+function flushAlignedAnimations() {
+  alignmentFrame = undefined;
+  const pending = pendingAnimations;
+  pendingAnimations = [];
+  for (const entry of pending) {
+    if (entry.target.isConnected === false || !entry.target.getAnimations) continue;
+    for (const animation of entry.target.getAnimations({ subtree: entry.subtree })) {
+      if (!("animationName" in animation) || animation.animationName !== entry.animationName) continue;
+      if (animation.effect?.getTiming().iterations !== Number.POSITIVE_INFINITY) continue;
+      if (animation.startTime !== 0) animation.startTime = 0;
+    }
+  }
+}
+
 function alignToSharedClock(event: AnimationEvent) {
   const target = event.target as Element | null;
   if (!target?.getAnimations) return;
-  for (const animation of target.getAnimations({ subtree: !!event.pseudoElement })) {
-    if (!("animationName" in animation) || animation.animationName !== event.animationName) continue;
-    if (animation.effect?.getTiming().iterations !== Number.POSITIVE_INFINITY) continue;
-    if (animation.startTime !== 0) animation.startTime = 0;
+  pendingAnimations.push({
+    target,
+    animationName: event.animationName,
+    subtree: Boolean(event.pseudoElement),
+  });
+  if (typeof requestAnimationFrame !== "function") {
+    flushAlignedAnimations();
+    return;
   }
+  alignmentFrame ??= requestAnimationFrame(flushAlignedAnimations);
 }
 
 if (typeof document !== "undefined") {

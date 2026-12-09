@@ -156,6 +156,11 @@ export function seguirElFondo(_enTurno: () => boolean = () => true): Pegado {
     ultimoScrollTop = ahora;
     escritoPorNosotros = undefined;
 
+    if (esNuestro) {
+      ponCerca(sigue() ? true : estaCerca());
+      return;
+    }
+
     // Si escribimos `scrollTop` y la persona se movió antes del evento asíncrono,
     // la dirección real del gesto es respecto a nuestra última escritura, no al evento viejo.
     if (ignorado !== undefined) previo = ignorado;
@@ -243,7 +248,7 @@ export function seguirElFondo(_enTurno: () => boolean = () => true): Pegado {
   const desplegables = crearRastreadorDeDesplegables(soltar);
   const { alInteractuar } = desplegables;
 
-  const { observador, diferenciaActual, olvidarAlto, sumarAntepuesto } = crearObservador({ cajaActual: () => caja, sigue, escapado, ponScrollTop, fondo, scrollTop, ponCerca, estaCerca, ponNuevos, restaurarAncla, pegar, tomarAncla, ponEscapado, ponSigue, ruedaArribaActiva: () => performance.now() - ultimaRuedaArriba < 250, interaccionActual: desplegables.actual });
+  const { observador, diferenciaActual, olvidarAlto, sumarAntepuesto } = crearObservador({ cajaActual: () => caja, sigue, escapado, ponScrollTop, fondo, scrollTop, ponCerca, ponNuevos, restaurarAncla, pegar, tomarAncla, olvidarAncla, ponEscapado, ponSigue, ruedaArribaActiva: () => performance.now() - ultimaRuedaArriba < 250, interaccionActual: desplegables.actual });
 
   /**
    * Los dos `ref` sueltan lo anterior antes de tomar lo nuevo: la caja de una
@@ -347,6 +352,7 @@ export function seguirElFondo(_enTurno: () => boolean = () => true): Pegado {
 
   onCleanup(() => {
     desplegables.limpiar();
+    olvidarAlto();
     caja?.removeEventListener("scroll", alScrollear);
     caja?.removeEventListener("wheel", alRodar);
     dentro?.removeEventListener?.("click", alInteractuar, true);

@@ -3,6 +3,7 @@ import {
   createMemo,
   ErrorBoundary,
   Index,
+  Show,
 } from "solid-js";
 import { SolidMarkdown } from "solid-markdown";
 import { cn } from "./lib/utils";
@@ -12,7 +13,10 @@ import { remarkMatematicas } from "./markdown-math";
 import { conTexto, type PintarTexto, preserveSoftBreaks } from "./markdown-text";
 
 const REMARK_PLUGINS = [remarkGfm, remarkMatematicas];
+const REMARK_PLUGINS_NO_MATH = [remarkGfm];
 const REHYPE_PLUGINS = [preserveSoftBreaks];
+const HAS_MATH = /\$|\\\(|\\\[/;
+const HAS_MARKDOWN = /[*_`~#[\]()<>|\\!\n-]|www\.|https?:|^\d+[.)]\s/m;
 
 export function Markdown(props: {
   children: string;
@@ -48,17 +52,26 @@ export function Markdown(props: {
       >
         <Index each={bloques()}>
           {(b) => (
-            /* `display: contents`: `SolidMarkdown` envuelve en un `<div>`, y
-               uno por bloque impediría colapsar márgenes entre bloques
-               vecinos. Con `contents` ese `div` no genera caja. */
-            <SolidMarkdown
-              class="contents"
-              remarkPlugins={REMARK_PLUGINS}
-              rehypePlugins={REHYPE_PLUGINS}
-              components={componentes()}
+            <Show
+              when={!props.texto && !HAS_MARKDOWN.test(b())}
+              fallback={
+                /* `display: contents`: `SolidMarkdown` envuelve en un `<div>`, y
+                   uno por bloque impediría colapsar márgenes entre bloques
+                   vecinos. Con `contents` ese `div` no genera caja. */
+                <SolidMarkdown
+                  class="contents"
+                  remarkPlugins={HAS_MATH.test(b()) ? REMARK_PLUGINS : REMARK_PLUGINS_NO_MATH}
+                  rehypePlugins={REHYPE_PLUGINS}
+                  components={componentes()}
+                >
+                  {b()}
+                </SolidMarkdown>
+              }
             >
-              {b()}
-            </SolidMarkdown>
+              <div class="contents">
+                <p class="m-0 mb-3">{b()}</p>
+              </div>
+            </Show>
           )}
         </Index>
       </div>

@@ -30,7 +30,7 @@ export function createChatUserRow(props: ChatProps, deps: ChatUserRowDeps) {
                     // u otra tarea, a la izquierda con su cara en el margen de
                     // 52 px del hilo: meterla en el globo encoge el hilo.
                     return (
-                    <div class={entrante() ? "col-start-1 -ml-[52px] flex min-w-0 items-end gap-2" : "col-start-1 min-w-0"}>
+                    <div class={entrante() ? "col-start-1 -ml-[52px] flex min-w-0 items-end gap-2 [contain:layout_style]" : "col-start-1 min-w-0 [contain:layout_style]"}>
                     {/* Despierto, no dormido ni trabajando: la cara firma
                         quién escribió el input, no en qué anda ahora. Con
                         `asleep` el globo de quien acaba de hablar salía gris y
