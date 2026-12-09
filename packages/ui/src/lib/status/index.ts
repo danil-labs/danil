@@ -22,6 +22,7 @@ export {
 export {
   ACTION_LABEL_KEY,
   formatQuotaResume,
+  formatQuotaTime,
   formatStatusPhrase,
   statusPresentation,
   type PhraseLookup,
@@ -31,6 +32,7 @@ export {
   codeOf,
   extractDiagnostic,
   isCalmStatus,
+  isInterruptionText,
   isMachineReachable,
   isRefusedBeforeSend,
   statusOf,

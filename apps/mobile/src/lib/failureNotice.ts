@@ -8,8 +8,10 @@ import {
   STORAGE_NOTICE_KEYS,
   codeOf,
   formatQuotaResume,
+  formatQuotaTime,
   formatStatusPhrase,
   isDiskFull,
+  isInterruptionText,
   statusOf,
   statusOfTurn,
   type Status,
@@ -60,7 +62,7 @@ export function returnWhen(ms: number, now = Date.now(), lang: "es" | "en" = "es
 
 /** La interrupción ya escrita, en formato viejo o nuevo. No es un error del proveedor. */
 export function isInterruption(text: string): boolean {
-  return text === "Interrumpido." || text === "chat.turn.cancelled" || text.startsWith("Turno interrumpido.");
+  return isInterruptionText(text);
 }
 
 /** El cupo y el saldo agotados quedan resueltos cuando la tarea siguió con otra cuenta. */
@@ -103,9 +105,6 @@ export function failureStatus(msg: Notice, ctx: StatusContext = {}): Status | nu
     }
     return st;
   }
-  if (msg.meta === "progreso") return { code: "transient", clase: "transient", what: text, detail: "", reportable: false };
-  if (msg.meta === "limite") return { code: "quota_limit", clase: "quota_limit", what: text, detail: "", reportable: false };
-  if (msg.meta === "accion") return { code: "action_required", clase: "action_required", what: text, detail: "", reportable: false };
   if (msg.meta === "fallo" && text.trim()) {
     const fromCode = codeOf(text.trim());
     if (fromCode) return statusOf({ code: fromCode }, ctx);
@@ -149,8 +148,13 @@ export function retryTarget(lines: readonly RetryLine[]): { key: string; prompt:
 function quotaSentence(change: QuotaChange, say: FailureSay, now: number, lang: "es" | "en"): string {
   if (change.to && change.from) {
     if (!change.until) return say("task.quota.switched", { to: change.to, from: change.from });
-    const resume = formatQuotaResume(change.until, lang, { now, kind: "back" });
-    return `${say("task.quota.switched", { to: change.to, from: change.from })} ${change.from} ${resume.charAt(0).toLowerCase()}${resume.slice(1)}`;
+    const { sameDay, text: time } = formatQuotaTime(change.until, lang, { now });
+    const text = say(sameDay ? "task.quota.switched_until" : "task.quota.switched_until_day", {
+      to: change.to,
+      from: change.from,
+      time,
+    });
+    return text.replace(/\.{2,}$/, ".");
   }
   return change.from ? say("task.quota.resumed_account", { account: change.from }) : say("task.quota.resumed");
 }

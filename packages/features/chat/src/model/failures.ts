@@ -3,12 +3,13 @@
  * Delega la clasificación y el formato al catálogo único (`packages/ui/src/lib/status/`).
  */
 import { asFailure, prosaDe } from "../../../../ui/src/lib/failure.ts";
-import { df } from "../../../../ui/src/lib/format.ts";
 import { esClave, manifiesto, t } from "../../../../ui/src/lib/i18n.ts";
 import { prosa } from "../../../../ui/src/lib/prose.ts";
 import {
   ACTION_LABEL_KEY,
+  formatQuotaTime,
   formatStatusPhrase,
+  isInterruptionText,
   STATUS_CATALOG,
   type Status,
   type StatusClass,
@@ -120,9 +121,7 @@ export function esInterrupcionDelHilo(msg: { role?: string; meta?: string; text:
   return (
     msg.meta === "fallo" &&
     (!msg.fallo || msg.fallo.clase === "desconocido") &&
-    (msg.text === "Interrumpido." ||
-      msg.text === "chat.turn.cancelled" ||
-      msg.text.startsWith("Turno interrumpido."))
+    isInterruptionText(msg.text)
   );
 }
 
@@ -304,31 +303,14 @@ export function cupoResuelveElFallo(clase?: string) {
   return clase === "sin_cupo" || clase === "sin_saldo";
 }
 
-function horaDeVuelta(ms: number) {
-  const fecha = new Date(ms);
-  const now = new Date();
-  const hoy = fecha.toDateString() === now.toDateString();
-  const time = df({ timeStyle: "short" }).format(fecha).trim();
-  if (hoy) return time;
-  const yearAhead = new Date(now);
-  yearAhead.setFullYear(yearAhead.getFullYear() + 1);
-  const omitYear = fecha.getFullYear() === now.getFullYear() || (ms >= now.getTime() && ms < yearAhead.getTime());
-  const day = df(omitYear ? { day: "numeric", month: "short" } : { day: "numeric", month: "short", year: "numeric" })
-    .format(fecha)
-    .replace(/\.$/, "")
-    .trim();
-  return `${day}, ${time}`;
-}
-
 /** Qué dice la línea de una tarea que siguió tras quedarse sin cupo. */
 export function prosaDelCambioPorCupo(c: CambioPorCupo) {
   if (c.to && c.from) {
     if (!c.until) return t("chat.quota.switched", { to: c.to, from: c.from });
-    const datos = { to: c.to, from: c.from, time: horaDeVuelta(c.until) };
-    const text =
-      new Date(c.until).toDateString() === new Date().toDateString()
-        ? t("chat.quota.switched_until", datos)
-        : t("chat.quota.switched_until_day", datos);
+    const lang: "es" | "en" = manifiesto().codigo.startsWith("en") ? "en" : "es";
+    const { sameDay, text: time } = formatQuotaTime(c.until, lang, { locale: manifiesto().formato });
+    const datos = { to: c.to, from: c.from, time };
+    const text = sameDay ? t("chat.quota.switched_until", datos) : t("chat.quota.switched_until_day", datos);
     return text.replace(/\.{2,}$/, ".");
   }
   return c.from ? t("chat.quota.resumed_account", { account: c.from }) : t("chat.quota.resumed");

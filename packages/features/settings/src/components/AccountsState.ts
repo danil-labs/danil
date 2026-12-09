@@ -55,7 +55,7 @@ export function createCuentas(props: Parameters<typeof Accounts>[0]) {
    *  CLI tarda, y sin decirlo la conexión parece colgada. */
   const [instalando, setInstalando] = createSignal<string | null>(null);
   const [url, setUrl] = createSignal<string | null>(null);
-  // El fallo de copiar va dentro del diálogo: `FailureNote` queda detrás.
+  // El fallo de copiar va dentro del diálogo: `StatusNote` queda detrás.
   const [copiaFallida, setCopiaFallida] = createSignal<string | null>(null);
   const { copied: enlaceCopiado, copy: copiarLaUrl, reset: olvidarEnlaceCopiado } = createCopied(1400, (e) => setCopiaFallida(prosaDe(e)));
   // El código que la página va a pedir. Se enseña ANTES de abrir el navegador:

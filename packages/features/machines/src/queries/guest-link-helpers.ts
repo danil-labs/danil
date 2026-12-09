@@ -21,17 +21,18 @@ export const GUEST_CREATES = new Set([
   "set_task_archived",
 ]);
 
-const UNSUPPORTED_CODES = new Set(["command", "unsupported", "command_not_allowed"]);
+import { codeOf } from "../../../../ui/src/lib/status/index.ts";
 
 export function errorCode(error: unknown): string {
+  const canonical = codeOf(error);
+  if (canonical) return canonical;
   if (!error || typeof error !== "object") return "";
   const code = (error as { code?: unknown }).code;
   return typeof code === "string" ? code : "";
 }
 
 export function isUnsupportedGuestError(error: unknown): boolean {
-  const code = errorCode(error);
-  return UNSUPPORTED_CODES.has(code) || isUnknownCommand(error);
+  return isUnknownCommand(error);
 }
 
 /** Estado y suscripciones comunes de un enlace huésped (`onState`, `onEvents`, `onEngine`). */

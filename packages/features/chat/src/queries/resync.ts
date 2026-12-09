@@ -107,8 +107,8 @@ export function createResync(deps: ResyncDeps) {
       }
     },
     classifyFailure: (error) => {
+      if (asleep(error)) return "sleep";
       const code = claveDe(error);
-      if (code === "shell.service.machine_off" || code === "shell.service.machine_starting" || asleep(error)) return "sleep";
       if (code === "shell.service.engine_missing") return "missing";
       if (code === "shell.service.managed") return "managed";
       return code === "shell.service.engine_down" ? "down" : "unavailable";

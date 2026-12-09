@@ -17,6 +17,8 @@ import {
 
 const es: Record<string, string> = {
   "task.quota.switched": "Se acabó el cupo de {from}; la tarea siguió con {to}.",
+  "task.quota.switched_until": "Se acabó el cupo de {from}; la tarea siguió con {to}. {from} vuelve a las {time}.",
+  "task.quota.switched_until_day": "Se acabó el cupo de {from}; la tarea siguió con {to}. {from} vuelve el {time}.",
   "task.quota.resumed_account": "Volvió el cupo de {account}; la tarea sigue.",
   "task.quota.resumed": "Volvió el cupo; la tarea sigue.",
 };
