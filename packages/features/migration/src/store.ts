@@ -13,6 +13,7 @@ import {
 import {
   isUnsupportedMigrationError,
   migrationFailureCause,
+  migrationFingerprint,
   normalizeMigrationPayload,
   type MigrationState,
 } from "./model.ts";
@@ -30,10 +31,16 @@ export type MigrationStoreDeps = {
   timeoutMs?: number;
   /** Presupuesto máximo de sondeos automáticos consecutivos antes de degradar a `fallido`. */
   maxPolls?: number;
+  /**
+   * Mudanzas ya confirmadas, por [`migrationFingerprint`]: sobreviven a cerrar
+   * la app para que una mudanza terminada no vuelva a abrir la compuerta en
+   * cada arranque. Sin él, se recuerda solo mientras dura la ventana.
+   */
+  seen?: { has(fingerprint: string): boolean; add(fingerprint: string): void };
 };
 
 type ReadResult =
-  | { token: number; ok: true; state: MigrationState }
+  | { token: number; ok: true; state: MigrationState; fingerprint: string | null }
   | { token: number; ok: false; cause: string };
 
 const DEFAULT_POLL_MS = 1000;
@@ -119,13 +126,19 @@ export function createMigrationStore(deps: MigrationStoreDeps) {
         activeCancels.add(cancel);
       });
       if (disposed || token !== flight) return null;
-      const result: ReadResult = { token, ok: true, state: normalizeMigrationPayload(payload) };
+      const fingerprint = migrationFingerprint(payload);
+      const normalized = normalizeMigrationPayload(payload);
+      const done = normalized.estado === "listo" || normalized.estado === "requiere-reautenticar";
+      const state: MigrationState = done && fingerprint && deps.seen?.has(fingerprint)
+        ? { estado: "nada-que-migrar" }
+        : normalized;
+      const result: ReadResult = { token, ok: true, state, fingerprint };
       setCommitted(result);
       return result;
     } catch (error) {
       if (disposed || token !== flight) return null;
       const result: ReadResult = isUnsupportedMigrationError(error)
-        ? { token, ok: true, state: { estado: "nada-que-migrar" } }
+        ? { token, ok: true, state: { estado: "nada-que-migrar" }, fingerprint: null }
         : { token, ok: false, cause: migrationFailureCause(error) };
       setCommitted(result);
       return result;
@@ -202,6 +215,8 @@ export function createMigrationStore(deps: MigrationStoreDeps) {
     },
     /** Confirma el cierre de la compuerta tras `listo` o `requiere-reautenticar`. */
     acknowledge() {
+      const latest = committed();
+      if (latest?.ok && latest.fingerprint) deps.seen?.add(latest.fingerprint);
       flight += 1;
       retryInFlight = false;
       setRetrying(false);
