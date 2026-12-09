@@ -1,8 +1,16 @@
 import { createUniqueId, For, type JSX, Show } from "solid-js";
 import { Dynamic } from "solid-js/web";
+import ChevronDown from "lucide-solid/icons/chevron-down";
+import CircleCheck from "lucide-solid/icons/circle-check";
 import GitBranch from "lucide-solid/icons/git-branch";
+import KeyRound from "lucide-solid/icons/key-round";
+import Link2 from "lucide-solid/icons/link-2";
+import Sparkles from "lucide-solid/icons/sparkles";
+import TriangleAlert from "lucide-solid/icons/triangle-alert";
 import { AGENT_MARKS, type AgentMark, agentMarkId } from "./agentMarks";
 import { MarcaServicio } from "./marcas";
+
+export { ChevronDown, CircleCheck, KeyRound, Link2, Sparkles, TriangleAlert };
 
 /**
  * Íconos propios: 24×24, trazo `currentColor`, sin relleno — heredan el color
