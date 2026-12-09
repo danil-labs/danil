@@ -1,14 +1,6 @@
 import { callEngine, type InvokeArgs, type InvokeOptions } from "../../../../engine-client/src/client.ts";
 export { githubAuthorizeOf, githubInstallationsOf, githubStatusOf } from "../../../../platform-client/src/github.ts";
 
-export function danilAccountRefresh<res = unknown>(args?: InvokeArgs, options?: InvokeOptions): Promise<res> {
-  return callEngine<res>("danil_account_refresh", args, options);
-}
-
-export function danilWorkspaceAccount<res = unknown>(args?: InvokeArgs, options?: InvokeOptions): Promise<res> {
-  return callEngine<res>("danil_workspace_account", args, options);
-}
-
 export function githubAccountAuthorize<res = unknown>(args?: InvokeArgs, options?: InvokeOptions): Promise<res> {
   return callEngine<res>("github_account_authorize", args, options);
 }

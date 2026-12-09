@@ -57,7 +57,6 @@ function setup(links: Record<string, ReturnType<typeof fakeLink>>, local: Record
     list_workspaces: { workspaces: [{ id: "w", name: "W" }], active: "w" },
     list_live_sessions: [row("t1", "local")],
     list_projects: [{ id: "p1", name: "P1" }],
-    danil_sessions: [],
     list_accounts: { accounts: [], active: null },
     send_message: "t9",
     set_active_workspace: null,

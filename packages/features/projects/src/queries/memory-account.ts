@@ -1,11 +1,10 @@
 /**
- * La memoria versionada de un workspace en la cuenta de Danil (computers,
- * `/v1/workspaces/:id/memory/*`), directo al Worker: ni relay ni flota.
+ * La memoria versionada de un workspace en la cuenta de Danil
+ * (`/v1/workspaces/:id/memory/*`), directo al Worker: ni relay ni flota.
  *
  * - En la web, con la sesión de la persona (`capabilities().accountMemory`).
- * - En la ventana, primero con `person_session` (`danil_session_status` + `danil_edge_fetch`)
- *   para workspaces Personal · Free y multi-org; solo si no hay `person_session` conectada
- *   cae al puente legado (`danil_workspace_account` + `account_relay_token`).
+ * - En la ventana, con `person_session` (`danil_session_status` + `danil_edge_fetch`)
+ *   para workspaces Personal · Free y multi-org.
  */
 import {
   deleteMemoryFile,
@@ -36,8 +35,6 @@ import { capabilities } from "../../../../host/src/platform.ts";
 /** La memoria de un workspace en la cuenta: a dónde hablar y de qué workspace. */
 export type MemoriaDeCuenta = { source: MemorySource; workspace: string };
 
-type ClientToken = { token: string; expires_at: number; endpoint: string };
-type WorkspaceAccountOf = { account?: string | null; signed_in?: boolean };
 type ListedWorkspaces = { workspaces?: Array<{ id?: string; account?: { org?: string | null } | null }> };
 type EdgeSend = <T = unknown>(
   method: EdgeMethod,
@@ -56,7 +53,6 @@ export type DesktopMemoryDeps = {
   call?: <T>(command: string, args?: Record<string, unknown>) => Promise<T>;
 };
 
-const MARGEN_MS = 60_000;
 /** Solo una base para armar rutas `/v1/...`; en Desk las llamadas pasan por `danil_edge_fetch`. */
 const EDGE_ENDPOINT = "https://edge.danil.ai";
 
@@ -98,40 +94,22 @@ export function createMemoryAccountResolver(deps: DesktopMemoryDeps = {}) {
 
   async function desdeElEscritorio(workspace: string, preferredContext: string | null): Promise<MemoriaDeCuenta | null> {
     const status = await readStatus().catch(() => null);
-    if (status?.state === "connected") {
-      const orgContexts = deskSessionOrgContexts(status);
-      let context: string | undefined;
-      if (orgContexts.size > 0) {
-        const listed = await listWorkspaces().catch(() => null);
-        const sealedOrg = listed?.workspaces?.find((row) => row.id === workspace)?.account?.org ?? null;
-        const knownContexts = new Set(orgContexts.values());
-        context =
-          (sealedOrg ? orgContexts.get(sealedOrg) : undefined) ??
-          (preferredContext && knownContexts.has(preferredContext) ? preferredContext : undefined) ??
-          (status.default_context && knownContexts.has(status.default_context) ? status.default_context : undefined) ??
-          orgContexts.values().next().value;
-      } else {
-        context = preferredContext ?? status.default_context ?? undefined;
-      }
-      return { source: edgeMemorySource(sendEdge, context), workspace };
+    if (status?.state !== "connected") return null;
+    const orgContexts = deskSessionOrgContexts(status);
+    let context: string | undefined;
+    if (orgContexts.size > 0) {
+      const listed = await listWorkspaces().catch(() => null);
+      const sealedOrg = listed?.workspaces?.find((row) => row.id === workspace)?.account?.org ?? null;
+      const knownContexts = new Set(orgContexts.values());
+      context =
+        (sealedOrg ? orgContexts.get(sealedOrg) : undefined) ??
+        (preferredContext && knownContexts.has(preferredContext) ? preferredContext : undefined) ??
+        (status.default_context && knownContexts.has(status.default_context) ? status.default_context : undefined) ??
+        orgContexts.values().next().value;
+    } else {
+      context = preferredContext ?? status.default_context ?? undefined;
     }
-
-    const of = (await engineCall<WorkspaceAccountOf>("danil_workspace_account", { workspace }).catch(() => null)) ?? null;
-    if (!of?.signed_in) return null;
-    const account = of.account ?? null;
-    let token: ClientToken | null = null;
-    const pedir = async () => {
-      if (token && token.expires_at - Date.now() > MARGEN_MS) return token;
-      token = await engineCall<ClientToken>("account_relay_token", account ? { account } : {});
-      return token;
-    };
-    try {
-      const first = await pedir();
-      return { source: { endpoint: first.endpoint, getToken: async () => (await pedir()).token }, workspace };
-    } catch {
-      // Un motor sin `danil_client_token`, o un plano de control sin tokens de cliente.
-      return null;
-    }
+    return { source: edgeMemorySource(sendEdge, context), workspace };
   }
 
   return function resolver(workspace: string | null | undefined): Promise<MemoriaDeCuenta | null> {

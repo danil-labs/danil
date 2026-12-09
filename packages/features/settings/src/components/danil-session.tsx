@@ -4,18 +4,13 @@
  */
 import "../../../../ui/src/locales/danilPhrases";
 import { createSignal, onCleanup, onMount } from "solid-js";
-import { danilAccountRefresh } from "../queries/engine-github";
 import { openExternal } from "../queries/engine-open";
 import { listen } from "../../../../host/src/serviceEvents.ts";
 import {
-  type DanilConnectOption,
   type DanilConnectStatus,
   failureCode,
-  ONE_CLICK_SIGN_IN,
   readDanilAccount,
-  readDanilOptions,
   signInWithBrowser,
-  signInWithWorkspace,
   signOut,
 } from "../queries/danil-account";
 import { LICENSE_REQUIRED } from "../queries/license-access";
@@ -29,10 +24,8 @@ export type DanilView =
   | { t: "failed" }
   | { t: "ready"; status: DanilConnectStatus };
 
-/** `oneClick: false` no pide los correos conocidos: para quien solo muestra el estado. */
-export function createDanilSession({ oneClick = ONE_CLICK_SIGN_IN } = {}) {
+export function createDanilSession() {
   const [view, setView] = createSignal<DanilView>({ t: "loading" });
-  const [options, setOptions] = createSignal<DanilConnectOption[]>([]);
   const [name, setName] = createSignal("");
   const [busy, setBusy] = createSignal(false);
   /** El código del último fallo al pedir algo; se traduce al pintarlo. */
@@ -51,7 +44,6 @@ export function createDanilSession({ oneClick = ONE_CLICK_SIGN_IN } = {}) {
         setView({ t: "failed" });
         setProblem("failed");
       });
-    if (oneClick && ONE_CLICK_SIGN_IN) void readDanilOptions().then(setOptions);
     const changes = listen<DanilConnectStatus>("danil-connect", (e) => show(e.payload));
     onCleanup(() => void changes.then((off) => off()));
   });
@@ -78,7 +70,6 @@ export function createDanilSession({ oneClick = ONE_CLICK_SIGN_IN } = {}) {
   return {
     view,
     status,
-    options,
     name,
     setName,
     busy,
@@ -89,11 +80,10 @@ export function createDanilSession({ oneClick = ONE_CLICK_SIGN_IN } = {}) {
     },
     license: () => code() === LICENSE_REQUIRED,
     withBrowser: () => run(() => signInWithBrowser(name())),
-    withWorkspace: (o: DanilConnectOption) => run(() => signInWithWorkspace(name(), o.workspace)),
     signOut: () => run(signOut),
-    /** Tras activar la licencia: con sesión se vuelve a preguntar a Danil; sin ella, se entra de nuevo. */
+    /** Tras activar la licencia: con sesión se vuelve a leer el estado; sin ella, se entra de nuevo. */
     retry: () =>
-      status()?.state === "connected" ? run(() => danilAccountRefresh<DanilConnectStatus>({})) : run(() => signInWithBrowser(name())),
+      status()?.state === "connected" ? run(readDanilAccount) : run(() => signInWithBrowser(name())),
     reopen: () => {
       const url = status()?.verification_uri_complete;
       if (url) void openExternal({ target: url }).catch(() => {});

@@ -37,7 +37,7 @@ function Opcion(props: { icono: JSX.Element; titulo: string; efecto: string; dis
 }
 
 export default function ConnectAccount(props: { onListo: (result: ConnectAccountResult) => void }) {
-  const session = createDanilSession({ oneClick: false });
+  const session = createDanilSession();
   const [step, setStep] = createSignal<Step>("choose");
 
   const finish = (result: ConnectAccountResult) => {
