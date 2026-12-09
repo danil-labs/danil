@@ -27,6 +27,7 @@ export {
   type PhraseLookup,
 } from "./format.ts";
 export {
+  classifyLazyError,
   codeOf,
   extractDiagnostic,
   isCalmStatus,

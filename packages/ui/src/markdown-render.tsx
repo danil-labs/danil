@@ -6,7 +6,10 @@ import {
   Show,
 } from "solid-js";
 import { SolidMarkdown } from "solid-markdown";
+import { notifyChunkFailure, reloadForNewVersion } from "./lib/new-version";
+import { classifyLazyError } from "./lib/status/index";
 import { cn } from "./lib/utils";
+import { StatusNote } from "./StatusNote";
 import { COMPONENTES } from "./markdown-components";
 import { partidorDeBloques } from "./markdown-blocks";
 import { remarkMatematicas } from "./markdown-math";
@@ -32,12 +35,22 @@ export function Markdown(props: {
 
   return (
     <ErrorBoundary
-      fallback={(err) => {
+      fallback={(err, reset) => {
+        notifyChunkFailure(err);
         console.error("[Markdown] falló al pintar, cae a texto plano:", err);
+        const status = classifyLazyError(err);
         return (
-          <p class="m-0 whitespace-pre-wrap text-[0.9rem] leading-[1.55] text-neutral-900">
-            {props.children}
-          </p>
+          <div class="flex flex-col gap-2">
+            <StatusNote
+              variant="block"
+              status={status}
+              class="py-1 pr-0"
+              actions={{ retry: reset, reload: reloadForNewVersion }}
+            />
+            <p class="m-0 whitespace-pre-wrap text-[0.9rem] leading-[1.55] text-neutral-900">
+              {props.children}
+            </p>
+          </div>
         );
       }}
     >

@@ -16,8 +16,16 @@ import {
 import type { Msg } from "../../../../packages/features/chat/src/model/messageTypes.ts";
 import { queueUnsent } from "../../../../packages/features/chat/src/queries/send-outbox.ts";
 import { FleetError } from "../../../../packages/features/machines/src/model/fleet/errors.ts";
+import { chunkReloadGuard } from "../../../../packages/shell/src/web/chunk-reload.ts";
+import { imagenLocal } from "../../../../packages/ui/src/lib/chat/links.ts";
 import { asFailure } from "../../../../packages/ui/src/lib/failure.ts";
 import {
+  isChunkReloading,
+  notifyChunkFailure,
+  registerChunkReloadHook,
+} from "../../../../packages/ui/src/lib/new-version.ts";
+import {
+  classifyLazyError,
   formatStatusPhrase,
   statusOf,
   statusPresentation,
@@ -296,4 +304,69 @@ test("G2 errores reales conservan role='alert', prefijo de error, detalle y Rein
   const unknown = statusOf(new Error("boom"));
   assert.equal(unknown.clase, "error");
   assert.equal(statusPresentation(unknown).role, "alert");
+});
+
+test("G2 Caso 3: LazyPart clasifica chunk viejo como recarga/acción neutra y avisa al guard sin pintarlo en rojo", () => {
+  const err = new TypeError("Failed to fetch dynamically imported module: https://app.danil.ai/assets/RemoteImage-deadbeef.js");
+
+  // Sin recarga automática en curso: `action_required` neutro con «Recargar», sin `role="alert"` ni detalle.
+  const stale = classifyLazyError(err, false);
+  assert.equal(stale.code, "chunk_stale");
+  assert.equal(stale.clase, "action_required");
+  assert.equal(stale.action, "reload");
+  assert.equal(stale.detail, "");
+  assert.equal(stale.reportable, false);
+  const uiStale = statusPresentation(stale);
+  assert.equal(uiStale.role, "status");
+  assert.equal(uiStale.tone, "neutral");
+  assert.equal(uiStale.showPrefix, false);
+  assert.equal(uiStale.showDetail, false);
+
+  // Con recarga automática en curso: `transient` (progreso), sin botón redundante.
+  const reloading = classifyLazyError(err, true);
+  assert.equal(reloading.clase, "transient");
+  assert.equal(reloading.action, undefined);
+  assert.equal(statusPresentation(reloading).icon, "spinner");
+
+  // Un error real de render dentro de `LazyPart` sigue siendo `error` con «Reintentar».
+  const realCrash = classifyLazyError(new Error("render crash"), false);
+  assert.equal(realCrash.clase, "error");
+  assert.equal(realCrash.action, "retry");
+  assert.equal(realCrash.reportable, true);
+  assert.equal(statusPresentation(realCrash).role, "alert");
+
+  // Integración `notifyChunkFailure` → `chunkReloadGuard` dispara recarga automática una sola vez.
+  const storeData = new Map<string, string>();
+  const store = {
+    getItem: (k: string) => storeData.get(k) ?? null,
+    setItem: (k: string, v: string) => void storeData.set(k, v),
+    removeItem: (k: string) => void storeData.delete(k),
+  };
+  let reloads = 0;
+  let queued: (() => void) | null = null;
+  const guard = chunkReloadGuard({
+    store: () => store,
+    now: () => 1_796_800_000_000,
+    reload: () => { reloads += 1; },
+    build: "https://app.danil.ai/assets/main-v1.js",
+    later: (run) => { queued = run; },
+  });
+  guard.bootSucceeded();
+  registerChunkReloadHook({
+    notifyFailed: (e) => { guard.chunkFailed(e); },
+    reloading: () => guard.reloading(),
+  });
+  try {
+    notifyChunkFailure(err);
+    assert.ok(queued, "debe agendar recarga automática tras el asentamiento");
+    (queued as () => void)();
+    assert.equal(reloads, 1);
+    assert.equal(isChunkReloading(), true);
+    assert.equal(classifyLazyError(err).clase, "transient");
+  } finally {
+    registerChunkReloadHook(null);
+  }
+
+  // Ruta local en Markdown (`![x](/home/vm/a.png)`) sigue reconociéndose como imagen local.
+  assert.equal(imagenLocal("/home/vm/a.png"), "/home/vm/a.png");
 });

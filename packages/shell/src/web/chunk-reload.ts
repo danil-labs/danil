@@ -27,7 +27,7 @@
  * Desk serves its chunks from disk and does not load this module.
  */
 import { readCompatStorage, removeCompatStorage, writeCompatStorage } from "../../../ui/src/lib/legacyCompat.ts";
-import { isChunkLoadError, reloadHeld, saveBeforeReload } from "../../../ui/src/lib/new-version.ts";
+import { isChunkLoadError, registerChunkReloadHook, reloadHeld, saveBeforeReload } from "../../../ui/src/lib/new-version.ts";
 
 export { isChunkLoadError };
 
@@ -161,6 +161,12 @@ export function watchChunkErrors(page: Window, entry: string) {
     save: saveBeforeReload,
   });
   current = guard;
+  registerChunkReloadHook({
+    notifyFailed: (error) => {
+      guard.chunkFailed(error);
+    },
+    reloading: () => guard.reloading(),
+  });
   page.addEventListener("vite:preloadError", event => {
     if (guard.chunkFailed((event as Event & { payload?: unknown }).payload)) event.preventDefault();
   });

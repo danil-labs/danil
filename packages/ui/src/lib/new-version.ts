@@ -56,3 +56,25 @@ export function reloadForNewVersion() {
   saveBeforeReload();
   globalThis.location?.reload();
 }
+
+type ChunkReloadHook = {
+  notifyFailed: (error: unknown) => void;
+  reloading: () => boolean;
+};
+
+let chunkReloadHook: ChunkReloadHook | null = null;
+
+/** Registra el guard de recarga de chunks de la web sin que `ui` importe `shell`. */
+export function registerChunkReloadHook(hook: ChunkReloadHook | null) {
+  chunkReloadHook = hook;
+}
+
+/** Avisa al guard de recarga si un componente atrapó un chunk obsoleto en su frontera. */
+export function notifyChunkFailure(error: unknown) {
+  if (isChunkLoadError(error)) chunkReloadHook?.notifyFailed(error);
+}
+
+/** `true` si la página ya inició una recarga automática por chunk obsoleto. */
+export function isChunkReloading(): boolean {
+  return chunkReloadHook?.reloading() ?? false;
+}
