@@ -1,7 +1,10 @@
 import { type Component, createResource, ErrorBoundary, type JSX, Suspense } from "solid-js";
 import { Dynamic } from "solid-js/web";
-import { t } from "./lib/i18n";
-import { Button } from "./Button";
+import { notifyChunkFailure, reloadForNewVersion } from "./lib/new-version";
+import { classifyLazyError } from "./lib/status/index";
+import { StatusNote } from "./StatusNote";
+
+export { classifyLazyError };
 
 /**
  * Como `lazy`, pero un fallo de carga no queda guardado: al remontarse vuelve a importar.
@@ -15,18 +18,46 @@ export function retryableLazy<P extends object>(load: () => Promise<{ default: C
   };
 }
 
-/** Un trozo perezoso con su propia espera y, si no carga, un aviso con reintento en su sitio. */
+/** Un trozo perezoso con su propia espera y aviso clasificado (nunca rojo para chunks obsoletos). */
 export function LazyPart(props: { children: JSX.Element; fallback?: JSX.Element }) {
   return (
     <ErrorBoundary
-      fallback={(_, reset) => (
-        <div role="alert" class="grid justify-items-start gap-2 p-4 text-sm text-error-strong">
-          <p class="m-0">{t("common.part.failed")}</p>
-          <Button size="sm" variant="secondary" onClick={reset}>{t("common.part.retry")}</Button>
-        </div>
-      )}
+      fallback={(err, reset) => {
+        notifyChunkFailure(err);
+        const status = classifyLazyError(err);
+        return (
+          <div class="self-start p-4">
+            <StatusNote
+              variant="block"
+              status={status}
+              class="py-0 pr-0"
+              actions={{
+                retry: reset,
+                reload: reloadForNewVersion,
+              }}
+            />
+          </div>
+        );
+      }}
     >
       <Suspense fallback={props.fallback}>{props.children}</Suspense>
+    </ErrorBoundary>
+  );
+}
+
+/**
+ * Frontera aislada para widgets perezosos dentro de Markdown u otros bloques:
+ * si falla el chunk o el render, degrada a `fallback` sin tirar el mensaje entero.
+ */
+export function LazyWidgetBoundary(props: { children: JSX.Element; fallback: JSX.Element; loading?: JSX.Element }) {
+  return (
+    <ErrorBoundary
+      fallback={(err) => {
+        notifyChunkFailure(err);
+        return props.fallback;
+      }}
+    >
+      <Suspense fallback={props.loading ?? props.fallback}>{props.children}</Suspense>
     </ErrorBoundary>
   );
 }

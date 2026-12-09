@@ -1,5 +1,5 @@
 import { isDiskFull } from "../disk-space.ts";
-import { isChunkLoadError } from "../new-version.ts";
+import { isChunkLoadError, isChunkReloading } from "../new-version.ts";
 import {
   CLASS_FALLBACK_MESSAGE_KEY,
   STATUS_CATALOG,
@@ -342,4 +342,31 @@ export function isCalmStatus(errorOrStatus: Status | unknown, ctx?: StatusContex
       ? errorOrStatus.clase
       : statusOf(errorOrStatus, ctx).clase;
   return clase !== "error";
+}
+
+/**
+ * Clasifica un fallo capturado al cargar un trozo perezoso (`LazyPart` / `Markdown`):
+ * un chunk obsoleto tras un despliegue nunca se pinta en rojo ni ofrece reintentar el hash muerto.
+ */
+export function classifyLazyError(error: unknown, reloading = isChunkReloading()): Status {
+  const status = statusOf(error);
+  if (status.code === "chunk_stale" || isChunkLoadError(error)) {
+    return {
+      ...status,
+      code: "chunk_stale",
+      clase: reloading ? "transient" : "action_required",
+      what: { clave: "common.failure.new_version" },
+      action: reloading ? undefined : "reload",
+      autoRetry: "reload",
+      detail: "",
+      reportable: false,
+    };
+  }
+  return {
+    ...status,
+    clase: "error",
+    what: { clave: "common.part.failed" },
+    action: "retry",
+    reportable: true,
+  };
 }

@@ -6,13 +6,13 @@ import {
   createEffect,
   createSignal,
   type JSX,
-  lazy,
   onCleanup,
   Show,
 } from "solid-js";
 import { copyText } from "../../host/src/clipboard";
 import { t } from "./lib/i18n";
 import { imagenLocal } from "./lib/chat/links";
+import { notifyChunkFailure } from "./lib/new-version";
 import { cn } from "./lib/utils";
 import { Button } from "./Button";
 import { prosaDe } from "./Failure";
@@ -22,9 +22,6 @@ export function fuenteLocal(src: unknown): string | null {
   const ruta = imagenLocal(src);
   return ruta ? convertLocalFileSrc(ruta, "danil-image") || null : null;
 }
-
-// Solo la web lo usa: el escritorio pinta la imagen desde su disco.
-export const ImagenRemota = lazy(() => import("./RemoteImage"));
 
 // El menú puede seguir abierto un instante tras copiar para que la confirmación o el fallo se lean.
 export function CopiarEnlace(props: { destino: string; onCopied?: () => void; withIcon?: boolean }) {
@@ -166,7 +163,16 @@ export function Formula(props: { tex: string; bloque: boolean }) {
   const [katex, setKatex] = createSignal(katexCargado);
   const [fallo, setFallo] = createSignal<string | null>(null);
   let caja!: HTMLSpanElement;
-  if (!katexCargado) void cargarKatex().then((modulo) => setKatex(() => modulo));
+  if (!katexCargado) {
+    void cargarKatex().then(
+      (modulo) => setKatex(() => modulo),
+      (err) => {
+        cargaKatex = undefined;
+        notifyChunkFailure(err);
+        setFallo("");
+      },
+    );
+  }
   createEffect(() => {
     const modulo = katex();
     setFallo(modulo ? modulo.pintarFormula(props.tex, props.bloque, caja) : "");
