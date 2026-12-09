@@ -205,7 +205,8 @@ export function transcripcion(turns: Turn[], start = 0): Msg[] {
       !propio.respuestas &&
       !propio.permission &&
       !propio.historyRefs?.length &&
-      !propio.razonamiento
+      !propio.razonamiento &&
+      !(t.role === "agent" && (pasos.length > 0 || t.duration_ms !== undefined))
     )
       return [...cambio, ...pasos, ...entrega];
     // Con el orden registrado se pinta el orden. Lo que el turno arrastra

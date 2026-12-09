@@ -92,7 +92,7 @@ function isUserOrGapBoundary<M extends LiveMessage>(block: PresentedActivityBloc
   if (block.activity || block.tipo !== "msg") return false;
   const m = block.msg;
   if (m.meta === "history_gap") return true;
-  return m.role === "user" && !m.permission && !m.respuestas?.length && !m.shell && !m.inyectado;
+  return m.role === "user" && !m.permission && !m.respuestas?.length && !m.shell;
 }
 
 function isSettledPersistedAnswer<M extends LiveMessage>(block: PresentedActivityBlock<M>): boolean {
@@ -101,7 +101,6 @@ function isSettledPersistedAnswer<M extends LiveMessage>(block: PresentedActivit
     && !block.activity
     && Boolean(block.msg.turno)
     && block.msg.duration_ms !== undefined
-    && hasVisibleAnswer(block.msg)
   );
 }
 
