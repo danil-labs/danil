@@ -101,12 +101,14 @@ export function TextoConSiguientes(props: {
                     <Show when={bloque()?.prose}>
                       <Markdown>{bloque()?.prose ?? ""}</Markdown>
                     </Show>
-                    <NextSteps
-                      options={bloque()?.options ?? []}
-                      usada={(texto) => props.rapida?.usada(texto) ?? false}
-                      habilitado={Boolean(props.rapida?.puede && bloque()?.complete) && !enviando()}
-                      onElegir={(texto) => void elegir(texto)}
-                    />
+                    <Show when={props.rapida}>
+                      <NextSteps
+                        options={bloque()?.options ?? []}
+                        usada={(texto) => props.rapida?.usada(texto) ?? false}
+                        habilitado={Boolean(props.rapida?.puede && bloque()?.complete) && !enviando()}
+                        onElegir={(texto) => void elegir(texto)}
+                      />
+                    </Show>
                   </Show>
                 }
               >

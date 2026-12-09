@@ -139,6 +139,12 @@ test("Free conserva la marca Danil en turnos observados y OpenCode pagado conser
   assert.equal(modelBrand("opencode-zen", "opencode-go/kimi"), "opencode");
   assert.equal(modelBrand("free-router-opencode"), "danil");
   assert.equal(modelBrand("opencode", "legacy-free", { provider: "opencode", fallback: false, models: [{ ...model("legacy-free", "Free"), gratis: true }] }), "danil");
+  // Danil Credits corrido sobre Claude Code o OpenCode conserva el logo de Danil aunque `reported_model` sea el label del tier.
+  assert.equal(modelBrand("claude", "danil-credits/danil/ligero"), "danil");
+  assert.equal(modelBrand("claude", "Danil Light", null, "Danil Credits"), "danil");
+  assert.equal(modelBrand("opencode", "Danil Balanced", null, "Danil Credits"), "danil");
+  assert.equal(modelBrand("claude", "claude-sonnet-5", null, "Claude Code"), "claude");
+  assert.equal(modelBrand("codex", "gpt-5.6", null, "Codex"), "codex");
 });
 
 import { availableDanilCredits, DANIL_CREDITS } from "../../../../packages/features/chat/src/model/danil-credits.ts";

@@ -179,7 +179,7 @@ export function createChatThreadRow(props: ChatProps, deps: ChatThreadRowDeps) {
                       onFork={props.onForkDesde ? async (turno) => { abrirFork(turno); } : null}
                       forkeando={fromWork(b(), (t) => forkeando() === t.msg.turno, false)}
                       forkDeshabilitado={forkeando() !== null}
-                      rapida={respuestaRapida(fromWork(b(), (t) => t.i, 0))}
+                      rapida={respuestaRapida(fromWork(b(), (t) => t.i, 0), fromWork(b(), (t) => t.msg, SIN_MENSAJE))}
                       workspaceId={props.workspaceId}
                       contextId={props.contextId}
                       renderedConnectUrls={connectContext().urls}

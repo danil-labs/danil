@@ -148,6 +148,8 @@ export type Msg = {
    * hora. Ausente en los turnos anteriores al campo.
    */
   model_vendor?: string;
+  /** El id de modelo solicitado en el turno (p. ej. `danil-credits/danil/ligero`), cuando el motor lo guardó. */
+  model?: string;
   /**
    * El modelo que reportó el CLI al cerrar, para el turno que lo observó. Es
    * distinto del modelo elegido ahora: la transcripción guarda con qué se

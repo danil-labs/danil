@@ -64,7 +64,7 @@ export function transcripcion(turns: Turn[], start = 0): Msg[] {
   let ofrecido: Set<string> | null = null;
   // Las respuestas guardadas antes de que su fila llevara modelo y proveedor
   // los toman del turno de la persona que las lanzó (`closing.rs`).
-  let delLanzamiento: Pick<Turn, "reported_model" | "model_vendor"> = {};
+  let delLanzamiento: Pick<Turn, "model" | "reported_model" | "model_vendor"> = {};
 
   const mensajesDe = (t: Turn): Msg[] => {
     if (t.role === "user") delLanzamiento = t;
@@ -182,6 +182,7 @@ export function transcripcion(turns: Turn[], start = 0): Msg[] {
       // línea no puede decir de dónde salió la respuesta, y el dato ya viaja
       // desde Rust.
       model_vendor: t.model_vendor ?? delLanzamiento.model_vendor ?? undefined,
+      model: t.model ?? delLanzamiento.model ?? undefined,
       // El observado antes que el pedido: el pedido puede ser un alias sin
       // versión («opus») y el del lanzamiento sí la trae («claude-opus-5-5»).
       reported_model: t.reported_model ?? delLanzamiento.reported_model ?? t.model ?? undefined,

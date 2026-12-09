@@ -40,13 +40,16 @@ export function LineaDeProveedor(props: {
   provider?: string;
   /** El modelo observado en ese turno, no el elegido ahora. */
   model?: string;
+  /** El id de modelo solicitado en ese turno (p. ej. `danil-credits/danil/ligero`). */
+  requestedModel?: string;
   catalogo: AgentModels | null;
   /** Cómo se llama el agente, para el título cuando no hay proveedor. */
   agentLabel: string;
 }) {
   // El nombre del proveedor no se escribe: el logo ya lo dice y el modelo va
   // solo. Queda en el `title` para quien pase el cursor por encima.
-  const titulo = () => modelBrand(props.agent, props.model, props.catalogo) === "danil" ? t("surfaces.label.free") : props.provider ?? props.agentLabel;
+  const marca = () => modelBrand(props.agent, props.requestedModel ?? props.model, props.catalogo, props.provider);
+  const titulo = () => props.provider ?? (marca() === "danil" ? t("surfaces.label.free") : props.agentLabel);
   return (
     <span
       class="flex items-center gap-1 whitespace-nowrap rounded-sm px-1 text-caption leading-4 text-neutral-500"
@@ -55,14 +58,17 @@ export function LineaDeProveedor(props: {
       data-provider={props.provider}
     >
       <span class="flex size-3.5 shrink-0 items-center justify-center">
-        <MarcaAgente id={modelBrand(props.agent, props.model, props.catalogo)} size={12} />
+        <MarcaAgente id={marca()} size={12} />
       </span>
       <Show when={props.model}>
-        {(id) => (
-          <span class="max-w-[16rem] truncate" title={id()}>
-            {nombreDeModelo(id(), props.catalogo)}
-          </span>
-        )}
+        {(id) => {
+          const etiqueta = () => nombreDeModelo(id(), props.catalogo);
+          return (
+            <span class="max-w-[16rem] truncate" title={etiqueta() !== id() ? id() : undefined}>
+              {etiqueta()}
+            </span>
+          );
+        }}
       </Show>
     </span>
   );

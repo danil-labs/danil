@@ -1,4 +1,11 @@
 import { canonicalAgentId, isFreeRouterAgent } from "./agents.ts";
+import { isDanilCreditsModel, isDanilCreditsSurface } from "./danil-services.ts";
+
+function isDanilVendor(provider: string | null | undefined): boolean {
+  const normalized = provider?.trim().toLowerCase();
+  if (!normalized) return false;
+  return normalized === "danil credits" || isDanilCreditsSurface(normalized);
+}
 
 /**
  * La marca de quien sirvió el turno: un modelo de Danil —Free Router o
@@ -6,7 +13,7 @@ import { canonicalAgentId, isFreeRouterAgent } from "./agents.ts";
  * propio, la del agente.
  */
 export function providerMark(provider: string | null | undefined, model?: string | null): string | null {
-  if (isFreeRouterAgent(provider) || model?.startsWith("danil-")) return "danil";
+  if (isFreeRouterAgent(provider) || isDanilVendor(provider) || isDanilCreditsModel(model) || model?.startsWith("danil-")) return "danil";
   return canonicalAgentId(provider, model) ?? null;
 }
 

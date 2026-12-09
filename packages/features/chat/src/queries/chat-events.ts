@@ -12,7 +12,7 @@ import { type Accessor, type Setter } from "solid-js";
 const DEFERRED_PAINT_KINDS = new Set(["delta", "reasoning", "tool", "tool_done", "segment_saved", "command_output", "command_running", "notice", "image"]);
 
 /** Lo que el bloque usaba del cuerpo de App. */
-export type ChatEventsDeps = { advanceTurn: (id: string) => number; agent: Accessor<string>; alComando: (session: string, kind: string, ev: { id: string; text: string; meta?: string | null; target?: string | null; }) => void; avisarDeLosArboles: (session: string) => void; carpetasDeTarea: (session: string, project?: string | null) => string[]; cola: Accessor<Encolado[]>; composer: ComposerPort; conversationScope: (id: string, projectId?: string) => ConversationScope; editando: Accessor<boolean>; enFondo: Accessor<string[]>; enviarFiltro: () => void; esDelWorkspaceAbierto: (ws?: string) => boolean; filaDe: (id: string) => SessionRow | undefined; finishedTurns: Map<string, boolean | null | undefined>; firmas: Record<string, Author | null>; gateSeq: number; handoff: ReturnType<typeof T_createThreadStream>["handoff"]; liveThreadKey: (workspace: string, session: string) => string; liveThreads: Set<string>; mandarAhora: (id: string) => Promise<void>; marcarViva: (id: string, desde?: number, startConfirmed?: boolean) => void; modelosEnVivo: Record<string, string | null>; noteMcpSignIn: (session: string, text: string) => void; pendingStarts: Map<string, symbol>; permissionReads: Map<string, number>; permissions: Accessor<PermissionRequest[]>; refreshSessionsOnEvent: (proyectos: string[]) => Promise<void>; reintento: Accessor<{ session: string; intento: number; total: number; clase: string; } | null>; releerCola: (id: string) => void; releerUna: (session: string) => void; reponerGates: (session: string, workspace?: string | null) => Promise<void>; sessionId: Accessor<string | null>; setEnFondo: Setter<string[]>; setPermissionError: Setter<string | null>; setPermissions: Setter<PermissionRequest[]>; setReintento: Setter<{ session: string; intento: number; total: number; clase: string; } | null>; setSettlingTurns: Setter<string[]>; settleTurn: (session: string, ok?: boolean | null, unsaved?: boolean) => Promise<void>; threads: ReturnType<typeof createThreadsStore>; turnClosed: (session: string) => void; turnStarted: ReturnType<typeof T_createThreadStream>["turnStarted"]; workspaceActivo: Accessor<string | null> };
+export type ChatEventsDeps = { advanceTurn: (id: string) => number; agent: Accessor<string>; alComando: (session: string, kind: string, ev: { id: string; text: string; meta?: string | null; target?: string | null; }) => void; avisarDeLosArboles: (session: string) => void; carpetasDeTarea: (session: string, project?: string | null) => string[]; cola: Accessor<Encolado[]>; composer: ComposerPort; conversationScope: (id: string, projectId?: string) => ConversationScope; editando: Accessor<boolean>; enFondo: Accessor<string[]>; enviarFiltro: () => void; esDelWorkspaceAbierto: (ws?: string) => boolean; filaDe: (id: string) => SessionRow | undefined; finishedTurns: Map<string, boolean | null | undefined>; firmas: Record<string, Author | null>; gateSeq: number; handoff: ReturnType<typeof T_createThreadStream>["handoff"]; liveThreadKey: (workspace: string, session: string) => string; liveThreads: Set<string>; mandarAhora: (id: string) => Promise<void>; marcarViva: (id: string, desde?: number, startConfirmed?: boolean, inputTurnId?: string | null) => void; modelosEnVivo: Record<string, string | null>; noteMcpSignIn: (session: string, text: string) => void; pendingStarts: Map<string, symbol>; permissionReads: Map<string, number>; permissions: Accessor<PermissionRequest[]>; refreshSessionsOnEvent: (proyectos: string[]) => Promise<void>; reintento: Accessor<{ session: string; intento: number; total: number; clase: string; } | null>; releerCola: (id: string) => void; releerUna: (session: string) => void; reponerGates: (session: string, workspace?: string | null) => Promise<void>; sessionId: Accessor<string | null>; setEnFondo: Setter<string[]>; setPermissionError: Setter<string | null>; setPermissions: Setter<PermissionRequest[]>; setReintento: Setter<{ session: string; intento: number; total: number; clase: string; } | null>; setSettlingTurns: Setter<string[]>; settleTurn: (session: string, ok?: boolean | null, unsaved?: boolean) => Promise<void>; threads: ReturnType<typeof createThreadsStore>; turnClosed: (session: string) => void; turnStarted: ReturnType<typeof T_createThreadStream>["turnStarted"]; workspaceActivo: Accessor<string | null> };
 
 /** Movido tal cual de packages/shell/src/app/App.tsx (líneas 482–706, tarea 2.5). Lo que usaba del cuerpo de App llega por `deps`. */
 export function createChatEvents(deps: ChatEventsDeps) {
@@ -28,6 +28,7 @@ export function createChatEvents(deps: ChatEventsDeps) {
         text,
         meta,
         id,
+        input_turn_id,
         target,
         ok,
         request_id,
@@ -51,7 +52,12 @@ export function createChatEvents(deps: ChatEventsDeps) {
       // corriendo detrás.
       if (kind === "done") {
         turnClosed(session);
-        threads.finishActivity(session, workspace || workspaceActivo(), ok === false ? "failed" : "done");
+        threads.finishActivity(
+          session,
+          workspace || workspaceActivo(),
+          ok === false ? "failed" : "done",
+          { agentTurnId: id ?? null, inputTurnId: input_turn_id ?? null },
+        );
         setEnFondo((ids) => ids.filter((id) => id !== session));
         if (!esDelWorkspaceAbierto(workspace)) {
           advanceTurn(session);
@@ -106,7 +112,7 @@ export function createChatEvents(deps: ChatEventsDeps) {
           setSettlingTurns((ids) => ids.filter((id) => id !== session));
           finishedTurns.delete(session);
           setEnFondo((ids) => ids.filter((id) => id !== session));
-          marcarViva(session, undefined, true);
+          marcarViva(session, undefined, true, input_turn_id ?? null);
         }
         if (esDelWorkspaceAbierto(workspace)) void refreshSessionsOnEvent(carpetasDeTarea(session));
       }

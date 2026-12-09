@@ -141,11 +141,10 @@ export default function Chat(props: ChatProps) {
               size="sm"
               onClick={() => hilo.bajar()}
               title={rotulo()}
-              // Por encima de la caja flotante y no a 12 px del fondo, que es
-              // donde estaba cuando la caja ocupaba su propio bloque: ahí
-              // quedaría detrás de ella, visible a medias y sin poder pulsarse.
-              style={{ bottom: `${altoDeLaCaja() + 12}px` }}
-              class="absolute left-1/2 z-30 -translate-x-1/2 rounded-full pr-2.5 pl-3 shadow-md"
+              // Pegado justo sobre el borde superior de la caja (que ya trae `pt-3`
+              // dentro de `altoDeLaCaja`) para no flotar sobre el texto o las sugerencias.
+              style={{ bottom: `${Math.max(4, altoDeLaCaja() - 4)}px` }}
+              class="absolute left-1/2 z-30 -translate-x-1/2 rounded-full border border-border-strong bg-surface-raised pr-2.5 pl-3 shadow-md"
             >
               <span class="whitespace-nowrap">{rotulo()}</span>
               <ArrowDown size={14} aria-hidden="true" class="shrink-0" />

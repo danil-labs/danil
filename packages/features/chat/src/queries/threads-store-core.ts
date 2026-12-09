@@ -5,7 +5,7 @@ import { HistoryPager, hasOlder, hasRecentGap, type OlderState } from "../model/
 import { lotesDeDeltas, type FrameChunk } from "../model/deltaFrames.ts";
 import type { Msg } from "../screens/Chat.tsx";
 import { vivoTrasLeer } from "../model/threadOrder.ts";
-import { createActivityProjection, type TurnOutcome } from "../model/activity.ts";
+import { type ActivityTurnBinding, createActivityProjection, type TurnOutcome } from "../model/activity.ts";
 import { createAssistantHistory, idsDeTurnos } from "../model/assistant-history.ts";
 import { createOptimisticHistory, hasUnsettledPrefix, type OptimisticHistoryState } from "../model/optimistic-history.ts";
 import { type TranscriptMetadata, transcriptEvent } from "../model/transcript-events.ts";
@@ -360,16 +360,16 @@ export function createThreadsCore(deps: {
   }
   return {
     activities: (id: string, visible: readonly Msg[]) => { activityRevision(); return activity.project(deps.scope.workspace(), id, visible); },
-    beginActivity: (id: string, startedAt: number | null, startConfirmed = false) => {
+    beginActivity: (id: string, startedAt: number | null, startConfirmed = false, inputTurnId: string | null = null) => {
       if (disposed) return;
       const thread = untrack(hilos)[id], workspace = deps.scope.workspace();
       assistantHistory.begin(id, thread?.base ?? []);
-      if (!activity.begin(workspace, id, startedAt, thread ? mensajesDelHilo(thread) : id === "" ? [] : null, startConfirmed)) return;
+      if (!activity.begin(workspace, id, startedAt, thread ? mensajesDelHilo(thread) : id === "" ? [] : null, startConfirmed, inputTurnId)) return;
       if (startConfirmed && thread) activity.observe(workspace, id, [], thread.vivo);
       activityChanged();
     },
-    finishActivity: (id: string, workspace = deps.scope.workspace(), outcome: Exclude<TurnOutcome, "running"> = "done") => {
-      if (!disposed && activity.finish(workspace, id, outcome)) { if (workspace === deps.scope.workspace()) assistantHistory.finish(id); activityChanged(); }
+    finishActivity: (id: string, workspace = deps.scope.workspace(), outcome: Exclude<TurnOutcome, "running"> = "done", binding?: ActivityTurnBinding) => {
+      if (!disposed && activity.finish(workspace, id, outcome, binding)) { if (workspace === deps.scope.workspace()) assistantHistory.finish(id); activityChanged(); }
       if (!disposed) cache.prune();
     },
     /** Releases the hidden, unprotected threads beyond the cache capacity; returns their ids. */

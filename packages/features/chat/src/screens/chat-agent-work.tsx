@@ -180,6 +180,7 @@ function TrabajoDeAgente(props: {
           agent={props.msg.agent ?? props.agenteDelTurno}
           provider={props.msg.model_vendor}
           model={props.msg.reported_model}
+          requestedModel={props.msg.model}
           catalogo={props.catalogo}
           agentLabel={props.agentLabel}
         />
