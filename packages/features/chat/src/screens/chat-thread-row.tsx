@@ -168,6 +168,7 @@ export function createChatThreadRow(props: ChatProps, deps: ChatThreadRowDeps) {
                         });
                       }}
                       agenteDelTurno={fromWork(b(), (t) => t.msg.agent ?? props.agent, props.agent)}
+                      modeloDelTurno={props.model}
                       catalogo={props.catalogos[fromWork(b(), (t) => t.msg.agent ?? props.agent, props.agent)] ?? null}
                       agentLabel={
                         props.agents.find((a) => a.id === fromWork(b(), (t) => t.msg.agent ?? props.agent, props.agent))?.label
