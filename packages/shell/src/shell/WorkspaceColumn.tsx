@@ -34,6 +34,7 @@ import ProfileMenu from "./ProfileMenu";
 import { SessionWorkspaceRows } from "./SessionWorkspaceRows";
 import { sessionRail } from "./session-groups";
 import { sessionVisible } from "./session-rail-view";
+import { isOfflineContext } from "./rail-known-groups";
 import { Pressable } from "../../../ui/src/Pressable";
 import { WorkspaceRailSkeleton } from "./RailLoadingSkeletons";
 
@@ -58,6 +59,7 @@ export default function WorkspaceColumn(props: {
   const [addMenuOpen, setAddMenuOpen] = createSignal(false);
   const [removing, setRemoving] = createSignal<RailWorkspaceTarget | null>(null);
   const [revokeUnavailable, setRevokeUnavailable] = createSignal(false);
+  const [offlineFailed, setOfflineFailed] = createSignal(false);
   const sessions = sessionRail(hidden.ids, (ids) => ids.forEach(hidden.show));
   const groupOf = (context?: string) => sessions.groups()?.find((g) => g.context_id === context);
   const hiddenKey = (id: string, context?: string) => {
@@ -68,7 +70,7 @@ export default function WorkspaceColumn(props: {
   };
   const isHidden = (id: string, context?: string) => hidden.ids().has(hiddenKey(id, context));
   const visibleGroups = () => (sessions.groups() ?? []).map((g) => ({
-    ...g, available: g.available?.filter((w) => !isHidden(w.id, g.context_id)) ?? null,
+    ...g, available: g.available?.filter((w) => !isHidden(w.id, g.context_id)) ?? null, kept: g.kept?.filter((w) => !isHidden(w.id, g.context_id)),
   }));
   // El riel sale del catálogo de cada contexto (agregados y abierto); la máquina no aporta cuadros.
   const visibles = () => sessionVisible(ws.activo() ?? null, visibleGroups());
@@ -99,8 +101,12 @@ export default function WorkspaceColumn(props: {
   function hide(target: RailWorkspaceTarget) {
     void moveAway(target).then(() => hidden.hide(hiddenKey(target.id, target.context))).catch(() => {});
   }
-  async function remove(target: RailWorkspaceTarget) {
-    const group = groupOf(target.context);
+  async function remove(asked: RailWorkspaceTarget) {
+    // Sin conexión: se recupera la sesión de su organización antes de revocar o cerrar nada.
+    const ghost = isOfflineContext(asked.context) ? groupOf(asked.context) : undefined;
+    const target = ghost ? { ...asked, context: (await sessions.recover(ghost.context_id).catch(() => null)) ?? undefined } : asked;
+    const found = groupOf(target.context);
+    const group = found && !found.added && ghost ? { ...found, added: ghost.added } : found;
     if (!target.context || !group?.added) throw new Error("workspace_preferences_unavailable");
     const key = hiddenKey(target.id, target.context);
     const forgetView = async () => {
@@ -137,8 +143,11 @@ export default function WorkspaceColumn(props: {
   // Al arrancar abre el de la URL (W6), el último workspace recordado o el primero agregado, sin bloquearse por otras organizaciones.
   const asked = capabilities().nativeWindow ? "" : window.location.search;
   const remembered = readLastWorkspace();
-  async function openWorkspace(id: string, context?: string) {
+  async function openWorkspace(id: string, asked?: string) {
     sessionsSettled = true;
+    // Un cuadro sin conexión (su organización salió del conjunto de sesiones): primero se recupera su sesión.
+    const context = isOfflineContext(asked) ? (await sessions.recover(asked!).catch(() => null)) ?? undefined : asked;
+    if (isOfflineContext(asked) && !context) return void setOfflineFailed(true);
     if (context && capabilities().nativeWindow) {
       const state = await sessions.ensureLocal(context, id).catch(() => "skipped" as const);
       if (state === "created") {
@@ -347,6 +356,7 @@ export default function WorkspaceColumn(props: {
       </div>
       <Show when={removing()}><Suspense fallback={null}><RemoveWorkspaceDialog workspace={removing()} onCancel={() => setRemoving(null)} onRemove={remove} onUnavailable={() => setRevokeUnavailable(true)} /></Suspense></Show>
       <ToastPortal><Show when={revokeUnavailable()}><Toast onDismiss={() => setRevokeUnavailable(false)}>{t("shell.workspaces.revoke_unavailable")}</Toast></Show></ToastPortal>
+      <ToastPortal><Show when={offlineFailed()}><Toast onDismiss={() => setOfflineFailed(false)}>{t("shell.workspaces.offline_failed")}</Toast></Show></ToastPortal>
       <ColumnFoot tools={props.tools} open={ws.activo() ?? null} activeContext={ws.activoContexto()} onSettings={props.onSettings} onReportarBug={props.onReportarBug} />
     </nav>
   );

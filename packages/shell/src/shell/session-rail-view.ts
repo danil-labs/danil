@@ -3,9 +3,15 @@ import { classifyPlanState } from "../../../host/src/platform.ts";
 import { type PickerDestination, pickerDestination } from "../../../session/src/workspace-picker.ts";
 import type { WebRailCatalogSnapshot } from "../../../session/src/web-rail-catalog.ts";
 
-/** Los workspaces de un grupo que tienen cuadro en el riel: los agregados y el abierto. */
-export function railTileWorkspaces<W extends { id: string }>(group: { available: readonly W[] | null; added: ReadonlySet<string> | null }, open: string | null): readonly W[] {
-  return (group.available ?? []).filter((w) => group.added?.has(w.id) || w.id === open);
+/**
+ * Los workspaces de un grupo que tienen cuadro en el riel: los agregados y el abierto. Mientras el catálogo o los
+ * agregados no contestan, los últimos conocidos (`kept`); un catálogo que sí contestó y ya no lista uno lo quita.
+ */
+export function railTileWorkspaces<W extends { id: string }>(group: { available: readonly W[] | null; added: ReadonlySet<string> | null; kept?: readonly W[] }, open: string | null): readonly W[] {
+  if (group.available && group.added) return group.available.filter((w) => group.added?.has(w.id) || w.id === open);
+  const kept = (group.kept ?? []).filter((w) => !group.available || group.available.some((row) => row.id === w.id));
+  const opened = (group.available ?? []).filter((w) => w.id === open && !kept.some((row) => row.id === w.id));
+  return [...kept, ...opened];
 }
 
 /**

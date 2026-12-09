@@ -1,4 +1,5 @@
 import { sessionWorkspaceCatalog, type Workspace, workspaceCatalog } from "../../../platform-client/src/workspaces.ts";
+import { type DeskCatalogEntry, toDeskCatalogEntry } from "./desk-catalog-entry.ts";
 import type { WorkspaceAddLink } from "../../../session/src/workspace-add-link.ts";
 import { createEffect, createMemo, createRoot, createSignal, on } from "solid-js";
 import { invoke } from "../../../engine-client/src/client.ts";
@@ -19,36 +20,19 @@ import type { EmptyReason } from "./session-empty.ts";
 import { coalesceSessionReturn as createSessionReturn, onWindowReturn } from "./session-return.ts";
 import { sessionSeedInputs, sessionSyncKey } from "./session-seeding.ts";
 import { createAddedSync } from "./workspace-added-sync.ts";
+import { createKnownGroups, forgetKnown, isOfflineContext, KNOWN_GROUPS_KEY, keptTiles, offlineGroups, recoverOffline, rememberGroups } from "./rail-known-groups.ts";
+import { addRoute } from "./workspace-add-route.ts";
 import { ADDED_KEY, deferredSessionContext, prefsAddedStore, sessionAddedTransport } from "./workspace-added-transport.ts";
 import { activeWorkspaceContext, clearWorkspacePersonalPolicy, setWorkspacePersonalPolicy } from "../../../session/src/workspace-context.ts";
 import { pickActiveWorkspaceName } from "../../../session/src/rail-boot-hints.ts";
-import { sendIdentityMe } from "../../../platform-client/src/identity.ts";
+import { selectOrganizationWithContext, sendIdentityMe } from "../../../platform-client/src/identity.ts";
 
 /** `role`: el de la persona en ese workspace, cuando el catálogo lo trae (`GET /v1/workspaces`). */
 type WorkspaceRow = { id: string; name: string; logo?: string | null; account?: string | null; role?: string | null };
-type DeskCatalogEntry = { id: string; accountId: string; org: string; name: string; allowsPersonal: boolean; personalOnly: boolean };
-export function workspaceAllowsPersonal(row: Pick<Workspace, "runs_on" | "placement"> | null | undefined): boolean {
-  if (Array.isArray(row?.runs_on) && row.runs_on.length > 0) return row.runs_on.includes("personal");
-  return true;
-}
-export function workspacePersonalOnly(row: Pick<Workspace, "runs_on" | "placement"> | null | undefined): boolean {
-  if (Array.isArray(row?.runs_on) && row.runs_on.length > 0) return row.runs_on.includes("personal") && !row.runs_on.includes("cloud");
-  return row?.placement?.kind === "member_computer";
-}
-function toDeskCatalogEntry(row: Workspace, org: string): DeskCatalogEntry | null {
-  const id = row.engine_workspace_id;
-  const accountId = typeof row.id === "string" ? row.id : typeof row.id === "number" ? String(row.id) : "";
-  if (row.org !== org || typeof id !== "string" || !id || !accountId) return null;
-  return {
-    id,
-    accountId,
-    org,
-    name: typeof row.name === "string" && row.name.trim() ? row.name : id,
-    allowsPersonal: workspaceAllowsPersonal(row),
-    personalOnly: workspacePersonalOnly(row),
-  };
-}
-export type SessionRailGroup = ContextGroup & { available: readonly WorkspaceRow[] | null; added: ReadonlySet<string> | null; person: string | null; org_type?: string | null; free?: { id: string; name: string }; empty_reason?: EmptyReason | null; settled?: boolean };
+export { workspaceAllowsPersonal, workspacePersonalOnly } from "./desk-catalog-entry.ts";
+export type SessionRailGroup = ContextGroup & { available: readonly WorkspaceRow[] | null; added: ReadonlySet<string> | null; person: string | null; org_type?: string | null; free?: { id: string; name: string }; empty_reason?: EmptyReason | null; settled?: boolean;
+  /** Desk: los últimos cuadros conocidos mientras el catálogo o los agregados no contestan; `offline`, un grupo sin contexto (`rail-known-groups.ts`). */
+  kept?: readonly WorkspaceRow[]; offline?: boolean };
 let instance: ReturnType<typeof wire> | undefined;
 export const [sessionRailState, setSessionRailState] = createRoot(() => createSignal<ReturnType<typeof wire>>());
 export const hasSessionGroups = () => !!instance?.groups();
@@ -99,7 +83,8 @@ export function resolveActiveWorkspaceName(
 function wire(hidden: () => ReadonlySet<string>, onSeeded: (ids: readonly string[]) => void, shown: () => readonly string[]) {
   const [revision, bump] = createSignal(0);
   const changed = () => bump((n) => n + 1);
-  const sessions = createSessionContexts(invoke, changed);
+  const memory = createKnownGroups(() => leerPref<unknown>(KNOWN_GROUPS_KEY, {}), (value) => escribirPref(KNOWN_GROUPS_KEY, value));
+  const sessions = createSessionContexts(invoke, changed, undefined, (gone) => memory.update((value) => forgetKnown(value, gone)));
   const accounts = createAccountWorkspaces(invoke, !!capabilities().nativeWindow, changed, engineFeatures);
   accounts.forgetRefusals();
   const groups = () => (revision(), sessions.groups());
@@ -113,6 +98,8 @@ function wire(hidden: () => ReadonlySet<string>, onSeeded: (ids: readonly string
     const count = sessions.removed().length;
     if (count > seenRemoved) setMenuNotice(true);
     seenRemoved = count;
+    // El motor quitó el contexto por `organization_access_denied`: es definitivo, sus cuadros salen.
+    memory.update((value) => forgetKnown(value, { contexts: sessions.removed().map((r) => r.context_id) }));
   });
   const catalog = capabilities().webRailCatalog;
   const deskLists = new Map<string, readonly WorkspaceRow[]>();
@@ -195,21 +182,22 @@ function wire(hidden: () => ReadonlySet<string>, onSeeded: (ids: readonly string
     adoptionStarted = true;
     void adoption.retry();
   });
-  const records = new Map<string, { person: string | null; orgType: string | null; orgRole: string | null; asking: boolean; checked: boolean; sync: ReturnType<typeof createAddedSync> }>();
+  const records = new Map<string, { org: string; person: string | null; orgType: string | null; orgRole: string | null; asking: boolean; checked: boolean; sync: ReturnType<typeof createAddedSync> }>();
   const known = new Set<string>();
   /** Lo agregado que se vio de cada contexto: una sesión vencida no puede releerlo y conserva sus cuadros. */
   const lastAdded = new Map<string, ReadonlySet<string>>();
   const active = (id: string) => groups()?.find((g) => g.context_id === id);
   const store = prefsAddedStore(() => leerPref<unknown>(ADDED_KEY, {}), (all) => escribirPref(ADDED_KEY, all));
   const ensure = (g: ContextGroup) => {
-    const existing = records.get(g.context_id);
+    // Un registro es de su organización: si el contexto cambiara de organización, nace otro (los agregados no se mezclan).
+    const existing = records.get(g.context_id)?.org === g.org ? records.get(g.context_id) : undefined;
     if (existing?.person || existing?.asking) return;
     if (!existing && g.workspaces === "later") setLaterContext(g.context_id);
-    const record = existing ?? { person: null as string | null, orgType: null as string | null, orgRole: null as string | null, asking: false, checked: false, sync: null as unknown as ReturnType<typeof createAddedSync> };
+    const record = existing ?? { org: g.org, person: null as string | null, orgType: null as string | null, orgRole: null as string | null, asking: false, checked: false, sync: null as unknown as ReturnType<typeof createAddedSync> };
     if (!existing) record.sync = createAddedSync({
       seed: g.workspaces === "later" ? "explicit" : "rail",
       transport: sessionAddedTransport((method, path, body) => sessions.send(g.context_id, method, path, body), () => record.person, g.org),
-      store, deferred: () => deferredSessionContext(!!catalog)(g.context_id),
+      store, deferred: () => deferredSessionContext(!!catalog)(g.context_id), owner: (id) => ownerOf(id),
       scope: () => record.person && active(g.context_id) && !sessions.emptyReason(g.context_id) ? { person: record.person, organization: g.org } : null,
       available: () => sessions.emptyReason(g.context_id) ? [] : active(g.context_id) ? availableFor(g.context_id) : null,
       shown: () => sessionSeedInputs(active(g.context_id), availableFor(g.context_id), new Set([...leerPref<string[]>("workspaces.order", []), ...shown()]), hidden()).shown,
@@ -238,10 +226,11 @@ function wire(hidden: () => ReadonlySet<string>, onSeeded: (ids: readonly string
       }
     });
   };
+  const ownerOf = (id: string) => (groups() ?? []).find((g) => availableFor(g.context_id)?.some((w) => w.id === id))?.org ?? null;
   const rows = createMemo(() => {
     revision();
     for (const id of accounts.known()) known.add(id);
-    return groups()?.map((g): SessionRailGroup => {
+    const live = groups()?.map((g): SessionRailGroup => {
     const empty_reason = sessions.emptyReason(g.context_id);
     // Una sesión vencida conserva sus cuadros: el grupo se queda con su aviso «Vuelve a entrar».
     const available = empty_reason && empty_reason !== "session_expired" ? [] : availableFor(g.context_id);
@@ -262,9 +251,13 @@ function wire(hidden: () => ReadonlySet<string>, onSeeded: (ids: readonly string
       added: added ?? (empty_reason === "session_expired" ? lastAdded.get(g.context_id) ?? null : null),
       person: record?.person ?? null,
       settled: Boolean(empty_reason) || (availableSettled && (available === null || addedSettled)),
+      ...(catalog || !record?.person ? {} : { kept: keptTiles(memory.value(), { person: record.person, org: g.org }) }),
     };
     }) ?? null;
+    return live && !catalog ? [...live, ...offlineGroups(memory.value(), live)] : live;
   });
+  if (!catalog) createEffect(() => { const value = rows(); if (value) memory.update((known) => rememberGroups(known, value)); });
+  const recover = (context: string) => recoverOffline(context, { rows, refresh: sessions.refresh, select: (via, org) => selectOrganizationWithContext(sessions.send, via, org) });
   createEffect(() => {
     for (const g of groups() ?? []) ensure(g);
   });
@@ -338,7 +331,10 @@ function wire(hidden: () => ReadonlySet<string>, onSeeded: (ids: readonly string
     materializing.set(key, task);
     return task;
   }
-  async function addAdmitted(context: string, id: string) {
+  async function addAdmitted(asked: string, id: string) {
+    // Cada agregado viaja con el contexto de la organización del workspace, no con el de la que se está viendo.
+    const context = addRoute(rows() ?? [], asked, id) ?? (isOfflineContext(asked) ? await recover(asked) : asked);
+    if (!context) throw { detail: "session_not_in_set" };
     for (let attempt = 0; attempt < 40 && !records.get(context)?.person; attempt++) {
       if (!active(context) && attempt % 5 === 0) await sessions.refresh();
       await new Promise((resolve) => setTimeout(resolve, 150));
@@ -348,6 +344,8 @@ function wire(hidden: () => ReadonlySet<string>, onSeeded: (ids: readonly string
     await ensureLocal(context, id, { strict: true });
     record.sync.add(id);
     await record.sync.sync();
+    const refused = record.sync.refused().find((r) => r.id === id);
+    if (refused) throw { detail: "workspace_add_refused", code: refused.code };
     await catalog?.refresh();
   }
   return {
@@ -383,9 +381,13 @@ function wire(hidden: () => ReadonlySet<string>, onSeeded: (ids: readonly string
       await refreshContext(context);
       return { id, context };
     },
-    remove: async (context: string, id: string) => {
-      const record = records.get(context);
-      if (!active(context) || !record?.person) throw { detail: "session_not_in_set" };
+    recover,
+    /** Quitar un cuadro sin conexión recupera antes la sesión de su organización. */
+    remove: async (asked: string, id: string) => {
+      const context = isOfflineContext(asked) ? await recover(asked) : asked;
+      for (let attempt = 0; context && attempt < 40 && !records.get(context)?.person; attempt++) await new Promise((resolve) => setTimeout(resolve, 150));
+      const record = context ? records.get(context) : undefined;
+      if (!context || !active(context) || !record?.person) throw { detail: "session_not_in_set" };
       record.sync.remove(id);
       await record.sync.sync();
     },

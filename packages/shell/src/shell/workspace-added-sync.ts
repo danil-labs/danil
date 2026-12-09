@@ -29,11 +29,14 @@ export type AddedTransport = {
 };
 export type AddedScope = { person: string; organization: string };
 export type PendingOp = { op: "add" | "remove"; id: string };
+/** Una operación que la cuenta rechazó (`422`) o que no es de esta organización (`other_organization`). */
+export type RefusedOp = PendingOp & { code: string | null };
 /**
- * Lo guardado por (persona, organización): la lista local mientras falta la de la cuenta, lo que falta subir y lo
- * último que dijo la cuenta (`seen`, para pintar sin leer una organización que no se está viendo).
+ * Lo guardado por (persona, organización): la lista local mientras falta la de la cuenta, lo que falta subir,
+ * lo último que dijo la cuenta (`seen`, para pintar sin leer una organización que no se está viendo) y lo
+ * rechazado (`refused`): un rechazo no se tira en silencio, se guarda hasta que la persona lo ve.
  */
-export type AddedRecord = { local: string[] | null; pending: PendingOp[]; seen?: string[] | null };
+export type AddedRecord = { local: string[] | null; pending: PendingOp[]; seen?: string[] | null; refused?: RefusedOp[] };
 export type AddedStore = { read(key: string): AddedRecord | null; write(key: string, record: AddedRecord): void };
 
 const ENGINE_ID = /^[A-Za-z0-9_-]{1,128}$/;
@@ -93,6 +96,9 @@ const validLocal = (record: AddedRecord) => (record.local && (record.local.lengt
 
 const keyOf = (scope: AddedScope) => `${scope.person}:${scope.organization}`;
 
+/** `refused` solo se escribe cuando hay algo: un registro sin rechazos queda como antes. */
+const keepRefused = (record: Pick<AddedRecord, "refused">): Pick<AddedRecord, "refused"> => (record.refused?.length ? { refused: record.refused } : {});
+
 export function createAddedSync(deps: {
   transport: AddedTransport;
   /** Una elección explícita empieza vacía; solo el caso anterior adopta lo que mostraba el riel. */
@@ -109,6 +115,10 @@ export function createAddedSync(deps: {
   onSeeded?: (ids: readonly string[]) => void;
   /** `true` mientras la organización no se está viendo: no se lee (ver arriba). */
   deferred?: () => boolean;
+  /** La organización dueña de un workspace según los catálogos conocidos; `null` si ninguno lo lista. */
+  owner?: (id: string) => string | null;
+  /** Un rechazo de la cuenta o de la organización: quien muestra el riel se lo dice a la persona. */
+  onRefused?: (op: RefusedOp) => void;
   onChange: () => void;
   schedule?: (run: () => void, ms: number) => void;
 }) {
@@ -177,15 +187,33 @@ export function createAddedSync(deps: {
     deps.onChange();
   }
 
-  /** Sube lo pendiente en orden; `false` si hay que esperar al reintento. */
-  async function flush(key: string): Promise<boolean> {
+  /** Guarda el rechazo en el registro (uno por id: cuenta el último) y avisa. */
+  function refuse(key: string, op: PendingOp, code: string | null) {
+    const refused: RefusedOp = { ...op, code };
+    const after = record(key);
+    deps.store.write(key, {
+      ...after,
+      pending: after.pending.filter((p) => p.id !== op.id || p.op !== op.op),
+      refused: [...(after.refused ?? []).filter((r) => r.id !== op.id), refused],
+    });
+    deps.onRefused?.(refused);
+  }
+
+  /** Sube lo pendiente en orden. `done` es `false` si hay que esperar al reintento; `refused`, lo que la cuenta rechazó. */
+  async function flush(key: string): Promise<{ done: boolean; refused: PendingOp[] }> {
+    const refused: PendingOp[] = [];
     for (;;) {
       const [first] = record(key).pending;
-      if (!first) return true;
+      if (!first) return { done: true, refused };
       const reply = await (first.op === "add" ? deps.transport.put(first.id) : deps.transport.remove(first.id));
       const outcome = outcomeOf(reply);
-      if (outcome === "local") return false;
+      if (outcome === "local") return { done: false, refused };
       if (outcome === "refused" && codeOf(reply) === "too_many") await prune(key);
+      if (outcome === "refused") {
+        refused.push(first);
+        refuse(key, first, codeOf(reply));
+        continue;
+      }
       const after = record(key);
       deps.store.write(key, { ...after, pending: after.pending.filter((p) => p.id !== first.id || p.op !== first.op) });
     }
@@ -244,7 +272,7 @@ export function createAddedSync(deps: {
         const sent = await (deps.transport.seed(seed)).catch((): PreferencesReply => ({ status: 0 }));
         const outcome = outcomeOf(sent);
         if (outcome === "ok") {
-          deps.store.write(key, { local: null, pending: [] });
+          deps.store.write(key, { local: null, pending: [], ...keepRefused(current) });
           setServer(key, new Set(seed));
           settledKey = key;
           deps.onSeeded?.(seed);
@@ -257,12 +285,15 @@ export function createAddedSync(deps: {
         return retry();
       }
       // La fila ya existe vacía: la siembra va id por id.
-      deps.store.write(key, { local: null, pending: seed.reduce((all, id) => enqueue(all, { op: "add", id }), current.pending.filter((p) => p.op !== "remove")) });
+      deps.store.write(key, { ...keepRefused(current), local: null, pending: seed.reduce((all, id) => enqueue(all, { op: "add", id }), current.pending.filter((p) => p.op !== "remove")) });
       seeding = seed;
     }
-    // La lectura es de antes de subir lo pendiente: se le aplica lo que estaba pendiente al leer.
-    const uploaded = record(key).pending;
-    if (!(await flush(key))) {
+    // La lectura es de antes de subir lo pendiente: se le aplica lo que estaba pendiente al leer, menos lo rechazado
+    // (un id rechazado nunca entra a la lista de esta organización, ni por una vuelta).
+    const before = record(key).pending;
+    const flushed = await flush(key);
+    const uploaded = before.filter((p) => !flushed.refused.some((r) => r.id === p.id && r.op === p.op));
+    if (!flushed.done) {
       setServer(key, apply(apply(read.added, uploaded), record(key).pending));
       settledKey = key;
       deps.onChange();
@@ -302,10 +333,18 @@ export function createAddedSync(deps: {
     const scope = deps.scope();
     if (!scope) return;
     const key = keyOf(scope);
+    // Un id que lista otra organización no entra a esta lista ni viaja con su contexto.
+    const owner = op === "add" ? deps.owner?.(id) ?? null : null;
+    if (owner && owner !== scope.organization) {
+      refuse(key, { op, id }, "other_organization");
+      deps.onChange();
+      return;
+    }
     const current = record(key);
     const kept = localOf(current);
     const local = kept ? [...apply(kept, [{ op, id }])] : null;
-    deps.store.write(key, { local, pending: enqueue(current.pending, { op, id }) });
+    const refused = (current.refused ?? []).filter((r) => r.id !== id);
+    deps.store.write(key, { ...current, local, pending: enqueue(current.pending, { op, id }), ...keepRefused({ refused }) });
     retryAttempt = 0;
     if (server?.key === key) op === "add" ? server.added.add(id) : server.added.delete(id);
     deps.onChange();
@@ -333,6 +372,20 @@ export function createAddedSync(deps: {
       const scope = deps.scope();
       if (scope && deferred() && deps.available() !== null) return true;
       return !!scope && settledKey === keyOf(scope);
+    },
+    /** Lo rechazado de la organización activa, hasta que la persona lo descarta o lo vuelve a intentar. */
+    refused: (): readonly RefusedOp[] => {
+      const scope = deps.scope();
+      return scope ? record(keyOf(scope)).refused ?? [] : [];
+    },
+    dismissRefused: (id: string) => {
+      const scope = deps.scope();
+      if (!scope) return;
+      const key = keyOf(scope);
+      const current = record(key);
+      if (!current.refused?.some((r) => r.id === id)) return;
+      deps.store.write(key, { ...current, refused: current.refused.filter((r) => r.id !== id) });
+      deps.onChange();
     },
     sync,
     add: (id: string) => change(id, "add"),

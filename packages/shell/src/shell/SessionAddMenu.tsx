@@ -18,18 +18,22 @@ type Rail = ReturnType<typeof sessionRail>;
 const NOTE = "m-0 px-2 py-1.5 text-caption text-neutral-500";
 export function SessionAddStep(props: { sessions: Rail; context?: string | null; query: string; onQuery: (s: string) => void; onClose: () => void; onOpen: (id: string, context?: string) => void; onConnect: () => void }) {
   const [error, setError] = createSignal<string | null>(null);
+  const [refused, setRefused] = createSignal(false);
   const [busy, setBusy] = createSignal(false);
   async function add(context: string, workspace: string, materialize = false) {
     if (busy()) return;
     setBusy(true);
     setError(null);
+    setRefused(false);
     try {
       if (materialize) await props.sessions.materializeFree(context);
       else await props.sessions.addAdmitted(context, workspace);
       props.onClose();
       props.onOpen(workspace, context);
-    } catch {
-      setError("shell.workspaces.add_failed");
+    } catch (failure) {
+      // Un rechazo de la cuenta se dice como rechazo: el agregado no queda guardado en silencio.
+      if ((failure as { detail?: unknown } | null)?.detail === "workspace_add_refused") setRefused(true);
+      else setError("shell.workspaces.add_failed");
     } finally {
       setBusy(false);
     }
@@ -63,6 +67,7 @@ export function SessionAddStep(props: { sessions: Rail; context?: string | null;
   const size = () => groups().reduce((n, g) => n + (g.available?.length ?? 0), 0);
   return <div data-danil-workspaces="">
     <Show when={error()}>{(key) => <p role="alert" class="m-0 px-2 py-1.5 text-caption text-error-strong">{t(key())}</p>}</Show>
+    <Show when={refused()}><p role="alert" class="m-0 px-2 py-1.5 text-caption text-error-strong" data-add-refused="">{t("shell.workspaces.add_refused")}</p></Show>
     <Show when={notice()}>{(key) => <p role="status" class={NOTE} data-session-notice="">{t(key())}</p>}</Show>
     <Show when={size() >= SEARCH_FROM}><WorkspaceSearch value={props.query} onInput={props.onQuery} /></Show>
     <div class="max-h-64 overflow-y-auto p-0.5">

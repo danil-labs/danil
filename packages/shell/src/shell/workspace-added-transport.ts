@@ -124,9 +124,13 @@ export function prefsAddedStore(read: () => unknown, write: (all: Record<string,
     read(key) {
       const raw = all()[key] as unknown;
       if (!raw || typeof raw !== "object") return null;
-      const record = raw as { local?: unknown; pending?: unknown; seen?: unknown };
+      const record = raw as { local?: unknown; pending?: unknown; seen?: unknown; refused?: unknown };
       const seen = idsOf(record.seen);
-      return { local: idsOf(record.local), pending: pendingOf(record.pending), ...(seen ? { seen } : {}) };
+      const refused = pendingOf(record.refused).map((op) => {
+        const code = (op as { code?: unknown }).code;
+        return { op: op.op, id: op.id, code: typeof code === "string" ? code : null };
+      });
+      return { local: idsOf(record.local), pending: pendingOf(record.pending), ...(seen ? { seen } : {}), ...(refused.length ? { refused } : {}) };
     },
     write(key, record) {
       write({ ...all(), [key]: record });

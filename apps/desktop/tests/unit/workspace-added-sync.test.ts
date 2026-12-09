@@ -294,3 +294,99 @@ test('an organization that is not being viewed is not read: it paints what the a
   assert.ok(svc.calls.includes('PUT labs'), svc.calls.join(' '));
 });
 
+
+/** El borde por contexto: cada organización solo acepta sus propios workspaces (422 a los de otra). */
+function perOrganization(owned: Record<string, string[]>) {
+  const rows = new Map<string, { version: number; added: string[] }>();
+  const calls: string[] = [];
+  const transportOf = (org: string): AddedTransport => ({
+    async get() { calls.push(`${org} GET`); return { status: 200, body: structuredClone(rows.get(org) ?? { version: 2, added: [] }) }; },
+    async put(id) {
+      calls.push(`${org} PUT ${id}`);
+      if (!owned[org]?.includes(id)) return { status: 422, body: { code: 'workspace_not_in_organization' } };
+      const r = rows.get(org) ?? { version: 2, added: [] };
+      rows.set(org, { version: r.version + 1, added: r.added.includes(id) ? r.added : [...r.added, id] });
+      return { status: 204 };
+    },
+    async remove(id) { calls.push(`${org} DELETE ${id}`); return { status: 204 }; },
+    async seed() { return { status: 409, body: { code: 'already_initialized' } }; },
+  });
+  return { rows, calls, transportOf };
+}
+
+test('regression (2026-12-09): a refused add never enters the organization list, is kept as refused and is reported', async () => {
+  const edge = perOrganization({ org_A: ['acme'], org_B: ['lfx', 'techweek'] });
+  const records = new Map<string, AddedRecord>();
+  const refusals: string[] = [];
+  const everSeen = new Set<string>();
+  const sync = createAddedSync({
+    transport: edge.transportOf('org_B'),
+    store: { read: (k) => structuredClone(records.get(k) ?? null), write: (k, r) => { for (const id of r.seen ?? []) everSeen.add(id); records.set(k, structuredClone(r)); } },
+    scope: () => ({ person: 'user_1', organization: 'org_B' }),
+    available: () => [{ id: 'lfx' }, { id: 'techweek' }],
+    shown: () => new Set(), hidden: () => new Set(),
+    onRefused: (op) => void refusals.push(`${op.op} ${op.id} ${op.code}`),
+    onChange: () => {}, schedule: () => {},
+  });
+  await sync.sync();
+  sync.add('lfx');
+  sync.add('acme');
+  await sync.sync();
+  assert.deepEqual(list(sync.added()), ['lfx'], 'the refused id does not paint');
+  const saved = records.get('user_1:org_B');
+  assert.deepEqual(saved?.seen, ['lfx']);
+  assert.ok(!everSeen.has('acme'), 'an id of org_A never enters the list of org_B, not even for one round');
+  assert.deepEqual(saved?.pending, []);
+  assert.deepEqual(saved?.refused, [{ op: 'add', id: 'acme', code: 'workspace_not_in_organization' }], 'the refusal is kept, not dropped');
+  assert.deepEqual(refusals, ['add acme workspace_not_in_organization']);
+  assert.deepEqual(sync.refused(), [{ op: 'add', id: 'acme', code: 'workspace_not_in_organization' }]);
+  sync.dismissRefused('acme');
+  assert.deepEqual(sync.refused(), []);
+});
+
+test('an id that another organization owns is refused locally and never travels with this context', async () => {
+  const edge = perOrganization({ org_A: ['fqgx1w8m'], org_B: ['rb95z099'] });
+  const records = new Map<string, AddedRecord>();
+  const sync = createAddedSync({
+    transport: edge.transportOf('org_B'),
+    store: { read: (k) => structuredClone(records.get(k) ?? null), write: (k, r) => void records.set(k, structuredClone(r)) },
+    scope: () => ({ person: 'user_1', organization: 'org_B' }),
+    available: () => [{ id: 'rb95z099' }],
+    owner: (id) => (id === 'fqgx1w8m' ? 'org_A' : id === 'rb95z099' ? 'org_B' : null),
+    shown: () => new Set(), hidden: () => new Set(),
+    onChange: () => {}, schedule: () => {},
+  });
+  await sync.sync();
+  sync.add('fqgx1w8m');
+  sync.add('rb95z099');
+  await sync.sync();
+  assert.ok(!edge.calls.includes('org_B PUT fqgx1w8m'), 'the foreign id is not sent');
+  assert.deepEqual(records.get('user_1:org_B')?.seen, ['rb95z099']);
+  assert.deepEqual(sync.refused().map((r) => [r.id, r.code]), [['fqgx1w8m', 'other_organization']]);
+});
+
+test('workspaces of an organization that is not the active one are added through their own context and list', async () => {
+  const edge = perOrganization({ org_A: ['fqgx1w8m', '4pbfdw8w'], org_B: ['rb95z099', 'w9gedb7f', 'e3hs13gt'] });
+  const records = new Map<string, AddedRecord>();
+  const store = { read: (k: string) => structuredClone(records.get(k) ?? null), write: (k: string, r: AddedRecord) => void records.set(k, structuredClone(r)) };
+  const catalogs: Record<string, string[]> = { org_A: ['fqgx1w8m', '4pbfdw8w'], org_B: ['rb95z099', 'w9gedb7f', 'e3hs13gt'] };
+  const owner = (id: string) => Object.keys(catalogs).find((org) => catalogs[org].includes(id)) ?? null;
+  const make = (org: string) => createAddedSync({
+    transport: edge.transportOf(org), store, owner,
+    scope: () => ({ person: 'user_1', organization: org }),
+    available: () => catalogs[org].map((id) => ({ id })),
+    shown: () => new Set(), hidden: () => new Set(), onChange: () => {}, schedule: () => {},
+  });
+  const active = make('org_A');
+  const other = make('org_B');
+  await Promise.all([active.sync(), other.sync()]);
+  for (const id of ['rb95z099', 'w9gedb7f', 'e3hs13gt']) other.add(id);
+  active.add('fqgx1w8m');
+  await Promise.all([active.sync(), other.sync()]);
+  assert.deepEqual(list(other.added()), ['e3hs13gt', 'rb95z099', 'w9gedb7f']);
+  assert.deepEqual(list(active.added()), ['fqgx1w8m']);
+  assert.deepEqual(edge.rows.get('org_B')?.added.sort(), ['e3hs13gt', 'rb95z099', 'w9gedb7f']);
+  assert.deepEqual(records.get('user_1:org_B')?.seen?.sort(), ['e3hs13gt', 'rb95z099', 'w9gedb7f']);
+  assert.deepEqual(records.get('user_1:org_A')?.seen, ['fqgx1w8m']);
+  assert.ok(edge.calls.every((call) => !call.includes('PUT') || owner(call.split(' ').pop()!) === call.split(' ')[0]), 'every add travels with its own organization');
+});
