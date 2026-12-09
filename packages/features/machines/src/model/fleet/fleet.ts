@@ -297,6 +297,12 @@ export class Fleet {
     return null;
   }
 
+  /** Error normalizado cuando una máquina no está activa (única fuente, reemplaza `inactiveMachineError` del router). */
+  inactiveErrorFor(machine: string, context?: string): FleetError {
+    const member = this.member(machine, context);
+    return this.inactiveError(member) ?? new FleetError("machine_off", machine, "machine_stopped", member?.info.wakes ?? false);
+  }
+
   /** El estado de la sesión, o el de otra fuente si la sesión aún no dijo ninguno. */
   private stateOf(member: Member): MachineState {
     const state = member.link.state();

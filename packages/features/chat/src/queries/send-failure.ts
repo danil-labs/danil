@@ -5,8 +5,9 @@ import { isSameSendContext } from "./send-scope.ts";
 import { type Agent } from "../../../../ui/src/lib/model.ts";
 import type { ActiveViewStore } from "../../../../ui/src/lib/activeView.ts";
 import { type Encolado } from "../components/MessageQueue";
-import { mensajeDeFallo } from "../model/failures";
+import { reportarRechazo } from "../model/failures";
 import { isChunkLoadError } from "../../../../ui/src/lib/new-version.ts";
+import { statusOf } from "../../../../ui/src/lib/status/index.ts";
 import { queueUnsent, type SendAttempt } from "./send-outbox.ts";
 import { comandoEscrito } from "../model/slashOutput";
 import { type Msg } from "../screens/Chat";
@@ -127,21 +128,19 @@ export function handleSendFailure(
   // Un trozo que ya no existe (otro despliegue) no salió: el texto vuelve a la caja, que se guarda
   // antes de recargar, y la fila ofrece «Recargar» en vez de reintentar contra el mismo trozo.
   const versionNueva = isChunkLoadError(e);
+  const estado = statusOf(e);
+  const esError = estado.clase === "error";
   batch(() => {
     retirarProvisional();
-    if (versionNueva) threads.rejectOptimistic(clave, [turnoPropio, ...entrando]);
+    if (versionNueva || estado.clase === "transient") threads.rejectOptimistic(clave, [turnoPropio, ...entrando]);
     else threads.acknowledgeOptimistic(clave, [...entrando, turnoPropio]);
-    if (!abierta) { threads.finishActivity("", undefined, "failed"); setArrancando(false); }
-    if (abierta) marcarQuieta(abierta, "failed");
-    threads.appendLive(clave, [{
-      role: "system",
-      // Una negativa de comando llega como clave: la frase nombra lo escrito.
-      ...mensajeDeFallo(e, {
-        command: comandoEscrito(m.text),
-        agent: agents().find((a) => a.id === m.provider)?.label ?? m.provider,
-      }),
-      meta: "fallo",
-    }]);
+    if (!abierta) { threads.finishActivity("", undefined, esError ? "failed" : undefined); setArrancando(false); }
+    if (abierta) marcarQuieta(abierta, esError ? "failed" : undefined);
+    // Una negativa de comando llega como clave: la frase nombra lo escrito.
+    reportarRechazo(threads, clave, e, {
+      command: comandoEscrito(m.text),
+      agent: agents().find((a) => a.id === m.provider)?.label ?? m.provider,
+    });
   });
   if (respuestas) throw e;
   return false;

@@ -19,8 +19,7 @@ import { isDeferrable, systemOf } from "../../../../platform-client/src/machine.
 import { callWorkspace } from "../model/links.ts";
 import { AttentionBook, classOf, type Envelope, FleetError, type MachineInfo, registryRow, type Slice, unwrap, wrap } from "../model/fleet/index.ts";
 import { clavesConocidas, manifiesto, t } from "../../../../ui/src/lib/i18n.ts";
-import { classifyMachineFailure, machineFailureView } from "../../../../ui/src/lib/machine-status.ts";
-import { STORAGE_NOTICE_KEYS, isDiskFull } from "../../../../ui/src/lib/disk-space.ts";
+import { statusOf } from "../../../../ui/src/lib/status/index.ts";
 import { setMachineRoute as engineSetMachineRoute } from "../../../../engine-client/src/client.ts";
 
 export const setMachineRoute = (route: Parameters<typeof engineSetMachineRoute>[0]) => engineSetMachineRoute(route);
@@ -304,15 +303,6 @@ function createRouterCore(config: RouterConfig) {
   /** Sin elegir, lo nuevo nace en la máquina de la ventana; en un workspace que no está aquí, en su primera. */
   const defaultMachine = (workspace: string | null) => (elsewhere(workspace) ? (leadOf(workspace) ?? (scopedLocal ? null : self)) : self);
 
-  /** Error normalizado cuando una máquina no está activa (`suspended` / `starting` / `stopped`). */
-  const inactiveMachineError = (machine: string): FleetError => {
-    const state = fleet.state(machine);
-    if (state === "suspended") return new FleetError("machine_suspended", machine, "machine_suspended", false);
-    const canWake = fleet.info(machine)?.wakes ?? false;
-    const detail = state === "starting" || fleet.power(machine) === "starting" ? "machine_starting" : "machine_stopped";
-    return new FleetError("machine_off", machine, detail, canWake);
-  };
-
   /** Las máquinas que ya se encienden y por las que la ventana espera para volver a leer. */
   const rereadOnline = new Set<string>();
   const named = (error: FleetError): Failure => {
@@ -320,97 +310,52 @@ function createRouterCore(config: RouterConfig) {
     const state = error.machine ? fleet.state(error.machine) : "unknown";
     const power = error.machine ? fleet.power(error.machine) : "off";
     const wakes = error.canWake !== false && !!error.machine && (fleet.info(error.machine)?.wakes ?? false);
-    // El disco lleno de allá se dice igual aunque llegue envuelto (`operation_failed`, `command_failed`).
-    if (isDiskFull(error)) return { what: { clave: STORAGE_NOTICE_KEYS.full }, detail: error.detail == null ? error.code : { code: error.code, detail: error.detail } };
-    switch (error.code) {
-      // La interfaz nunca ofrece mezclar máquinas: llegar al candado de la flota
-      // es un bug. Se registra y la persona ve el fallo genérico, sin explicarle
-      // algo que no hizo.
-      case "cross_machine":
-        console.error(`[máquinas] bug: ${error.code}`, error.machine, error.detail);
-        return { what: { clave: "shell.service.failed" }, detail: error.code };
-      // La máquina de la tarea no se pudo resolver por su organización (membresía perdida, ya no está): frase humana
-      // con acción, nunca el código ni el aviso genérico (`machineFailureView`).
-      case "unknown_machine": {
-        const view = machineFailureView(error, manifiesto().codigo.startsWith("en") ? "en" : "es", { machineName: name, otherOrg: false });
-        return { what: view?.message ?? { clave: "shell.service.failed" }, detail: error.code };
+    const lang = manifiesto().codigo.startsWith("en") ? "en" : "es";
+    if (error.code === "cross_machine") console.error(`[máquinas] bug: ${error.code}`, error.machine, error.detail);
+    if (error.code === "command_failed" || error.code === "operation_failed") {
+      const own = error.detail as { what?: unknown } | string | null;
+      if (own && typeof own === "object" && "what" in own) {
+        const innerStatus = statusOf(own, { machineName: name, state, power, wakes, lang });
+        return { ...(own as Failure), code: innerStatus.code, clase: innerStatus.clase, status: innerStatus };
       }
-      case "machine_off":
-      case "machine_stopped":
-      case "machine_starting":
-        // Una VM que no se pudo encender no es lo mismo que una máquina propia apagada.
-        if (error.canWake && error.detail === "start_failed") return { what: t("web.machines.start_failed", { name }), detail: "start_failed" };
-        if (state === "suspended") return { what: t("web.machines.plan_blocked"), detail: "machine_suspended" };
-        // Mientras despierta: estado neutro y humano, nunca «no contestó a tiempo».
-        if (error.code === "machine_starting" || error.detail === "machine_starting" || state === "starting" || power === "starting") {
-          return { what: t("web.machines.starting", { name }), detail: "machine_starting" };
-        }
-        // Una VM que Danil enciende no es «Danil cerrado»: despierta con un mensaje o una acción.
-        if (wakes) return { what: t("web.machines.off_wakes", { name }), detail: "machine_off" };
-        return { what: t("web.machines.off_action", { name }), detail: "machine_off" };
-      case "no_capacity":
-      case "insufficient_capacity":
-      case "plan_blocked":
-      case "entitlement_revoked":
-      case "suspended":
-      case "machine_suspended":
-      case "storage_busy":
-      case "start_timeout":
-      case "queue_full":
-      case "payload_too_large":
-      case "runs_on_denied":
-      case "version_mismatch": {
-        const view = classifyMachineFailure(error, { machineName: name, wakes: error.canWake, state });
-        if (view) return { what: t(view.messageKey, view.params ?? { name }), detail: error.code };
-        return { what: t("web.machines.lost", { name }), detail: error.code };
-      }
-      case "machine_timeout":
-      case "machine_lost":
-      case "app_unavailable":
-        if (state === "suspended") return { what: t("web.machines.plan_blocked"), detail: "machine_suspended" };
-        if (state === "starting" || power === "starting") return { what: t("web.machines.starting", { name }), detail: "machine_starting" };
-        if (state === "stopped") return { what: t(wakes ? "web.machines.off_wakes" : "web.machines.off_action", { name }), detail: "machine_off" };
-        if (error.code === "machine_timeout") return { what: t("web.machines.timeout", { name }), detail: "machine_timeout" };
-        if (error.code === "app_unavailable") {
-          return name
-            ? { what: t("web.machines.lost", { name }), detail: "app_unavailable" }
-            : { what: { clave: "shell.service.unreachable" }, detail: "app_unavailable" };
-        }
-        return { what: t("web.machines.lost", { name }), detail: "machine_lost" };
-      case "license_required":
-        return { what: t("web.machines.license_required"), detail: "license_required" };
-      case "workspace_mismatch":
-        return { what: t("web.machines.workspace_mismatch", { name }), detail: "workspace_mismatch" };
-      case "command_failed": {
-        // El motor de allá explica por qué en `detail`, como frase o como `Failure`.
-        const own = error.detail as { what?: unknown } | string | null;
-        if (typeof own === "string" && own) return { what: own, detail: error.code };
-        if (own && typeof own === "object" && "what" in own) return own as Failure;
-        return { what: { clave: "shell.service.failed" }, detail: error.code };
-      }
-      case "revoked":
-        return { what: t("web.revoked"), detail: "revoked" };
-      case "mcp_values_over_relay":
-        return { what: t("web.tools.paste_over_relay"), detail: error.code };
-      case "mcp_block_invalid":
-        return { what: t("web.tools.paste_invalid"), detail: error.code };
-      case "workspace_not_linked":
-        return { what: t("web.workspace_not_linked"), detail: "workspace_not_linked" };
-      case "operation_failed": {
-        // El motor de allá falló: su propio `Failure` viaja en `detail`.
-        const own = error.detail as { what?: unknown } | string | null;
-        if (typeof own === "string" || (own && typeof own === "object" && "what" in own)) return own as Failure;
-        return { what: { clave: "shell.service.failed" }, detail: error.code };
-      }
-      default: {
-        // El rechazo del motor de allá (`handler_*`…) conserva su frase y su motivo, como en `proxy.rs`.
-        const own = `cli.error.${error.code}`;
-        const clave = SERVICE_KEYS[error.code] ?? (clavesConocidas().has(own) ? own : "shell.service.failed");
-        return { what: { clave }, detail: error.detail == null ? error.code : { code: error.code, detail: error.detail } };
+      if (typeof own === "string" && own) {
+        const innerStatus = statusOf(own, { machineName: name, state, power, wakes, lang, rawText: own });
+        return { what: own, detail: error.code, code: innerStatus.code, clase: innerStatus.clase, status: innerStatus };
       }
     }
+    const st = statusOf(error, {
+      machineName: name,
+      state,
+      power,
+      wakes,
+      lang,
+      otherOrg: error.code === "unknown_machine" ? false : undefined,
+    });
+    const detail = error.detail == null || typeof error.detail === "string"
+      ? (st.code !== "unknown" ? st.code : error.code)
+      : { code: error.code, detail: error.detail };
+    if (st.code === "unknown") {
+      const own = `cli.error.${error.code}`;
+      const clave = SERVICE_KEYS[error.code] ?? (clavesConocidas().has(own) ? own : "shell.service.failed");
+      return { what: { clave }, detail, code: st.code, clase: st.clase, status: st };
+    }
+    const what = typeof st.what === "string"
+      ? st.what
+      : st.what.clave === "shell.service.engine_down" && name
+        ? { clave: "web.machines.lost", datos: { name } }
+        : st.what;
+    return {
+      what,
+      detail,
+      code: st.code,
+      clase: st.clase,
+      status: { ...st, what },
+    };
   };
-  const missing = (machine: string): Failure => ({ what: t("web.machines.missing_workspace", { name: fleet.name(machine) }), detail: "workspace_missing" });
+  const missing = (machine: string): Failure => {
+    const st = statusOf({ code: "workspace_missing" }, { machineName: fleet.name(machine) });
+    return { what: st.what, detail: "workspace_missing", code: st.code, clase: st.clase, status: st };
+  };
 
   function notify(command: string) {
     const change = CHANGES[command];
@@ -707,11 +652,11 @@ function createRouterCore(config: RouterConfig) {
     // la flota o la del relay) con su hora, sin encenderla: es una lectura.
     if (command === "list_workspaces" && fleet.power(machine) !== "on") {
       const slice = await fleet.read({ machine, workspace: null, command, args });
-      if (!slice.has || !slice.value || typeof slice.value !== "object") throw inactiveMachineError(machine);
+      if (!slice.has || !slice.value || typeof slice.value !== "object") throw fleet.inactiveErrorFor(machine);
       return { ...(fleet.encode(machine, slice.value, command) as object), cached_at: slice.at };
     }
     if (STORAGE.has(command) || command === "list_workspaces" || command === "workspaces_startup" || command === "set_provider_consent") {
-      if (fleet.power(machine) !== "on") throw inactiveMachineError(machine);
+      if (fleet.power(machine) !== "on") throw fleet.inactiveErrorFor(machine);
       if (STORAGE.has(command) && !workspace) throw missing(machine);
       return fleet.call({ machine, workspace: command === "list_workspaces" ? null : workspace, command, args });
     }

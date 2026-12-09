@@ -289,6 +289,7 @@ export function createChatThreadRow(props: ChatProps, deps: ChatThreadRowDeps) {
                       vigente={(mensaje()?.i ?? -1) > ultimoEscrito()}
                       onReintentar={props.onReintentar}
                       onCuentas={props.onConectar}
+                      onComprarCreditos={props.onComprarCreditos}
                       onOpenTask={props.onOpenTask}
                     />
                   )}

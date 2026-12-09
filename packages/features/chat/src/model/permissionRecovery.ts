@@ -1,6 +1,6 @@
 /** Solo corre cuando responder a un permiso falla: fuera de la carga inicial. */
 import type { PermissionRequest } from "../screens/Chat";
-import { mensajeDeFallo } from "./failures.ts";
+import { filaDeRechazo } from "./failures.ts";
 import { claveDe } from "../../../../ui/src/lib/failure.ts";
 import { t } from "../../../../ui/src/lib/i18n.ts";
 
@@ -20,14 +20,10 @@ export function sinRespuesta(p: PermissionRequest, pendientes: Pendientes | null
   if (!pendientes || pendientes.permissions.some(mine)) return null;
   const record = pendientes.records?.permissions.find(mine);
   if (record?.state && RESPONDIDA.has(record.state)) return "respondida" as const;
-  return {
-    role: "system" as const,
-    ...mensajeDeFallo({
-      what: record?.state === "delivery_unknown" ? t("shell.turn.permission_delivery_unknown")
-        : record?.state === "owner_lost" || record?.closed === "owner_lost" ? { clave: "cli.error.pending_owner_lost" }
-        : { clave: "shell.turn.permission_no_reply" },
-      detail: { error, record: record ?? null },
-    }),
-    meta: "fallo",
-  };
+  return filaDeRechazo({
+    what: record?.state === "delivery_unknown" ? t("shell.turn.permission_delivery_unknown")
+      : record?.state === "owner_lost" || record?.closed === "owner_lost" ? { clave: "cli.error.pending_owner_lost" }
+      : { clave: "shell.turn.permission_no_reply" },
+    detail: { error, record: record ?? null },
+  });
 }

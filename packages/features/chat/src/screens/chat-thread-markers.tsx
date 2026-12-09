@@ -1,17 +1,15 @@
 import { Show } from "solid-js";
 import { type SenderTask } from "../../../../ui/src/lib/recipients";
-import { t } from "../../../../ui/src/lib/i18n";
-import { gestoDeLaFila, prosaDelFallo } from "../model/failures";
+import { reloadForNewVersion } from "../../../../ui/src/lib/new-version";
+import { StatusNote, type StatusActionHandlers } from "../../../../ui/src/StatusNote";
+import { prosaDelFallo, statusDelHilo } from "../model/failures";
 import { citaInforme, idDeLaEntregaAntigua, prosaDeLaFila } from "../model/inboxRows";
 import type { Msg } from "../model/messageTypes";
-import { Pressable } from "../../../../ui/src/Pressable";
-import { reloadForNewVersion } from "../../../../ui/src/lib/new-version";
 import { OpenSenderTask } from "../components/OpenSenderTask";
-
 
 /**
  * Lo que la Bandeja de un agente recibe cuando termina una tarea que lanzó, y
- * la línea del turno con que Terminus la despierta. El informe de la hija va
+ * la línea del turno con que Danil la despierta. El informe de la hija va
  * citado debajo: es lo que ella dijo, no la app.
  */
 function FilaDeLaBandeja(props: {
@@ -54,12 +52,9 @@ function FilaDeLaBandeja(props: {
 }
 
 /**
- * Lo que le pasó al hilo y no lo dijo el agente: un turno que murió, un
- * aviso de la app. Misma forma que la interrupción, solo cambia el
- * color; el panel se queda en la transcripción para siempre
- * (`runtime/chat/`, el cierre). `role="alert"` interrumpe al lector de
- * pantalla: correcto para un fallo, no para un aviso. El texto sale de
- * `failures::Fallo`, traducido; con un gesto que sirva son dos botones. */
+ * Lo que le pasó al hilo y no lo dijo el agente: delega tono, icono, `role`,
+ * prefijo, acciones y detalle en el único componente `StatusNote`.
+ */
 function HitoDelHilo(props: {
   msg: Msg;
   /** Si es el fallo de lo último que se escribió: solo ése ofrece reintentar. */
@@ -68,67 +63,38 @@ function HitoDelHilo(props: {
   onReintentar: () => void;
   /** Llevar a donde se conectan y se cambian las cuentas. */
   onCuentas: () => void;
+  /** Llevar a comprar créditos o revisar plan (todos los planes, Free incluido). */
+  onComprarCreditos?: () => void;
   /** Abre la tarea que firmó la fila (`Turn::from_task`). */
   onOpenTask?: (folder: string, task: string, machine?: string | null) => void;
 }) {
-  const esFallo = () => props.msg.meta === "fallo";
-  const textoDelFallo = () => prosaDelFallo(props.msg);
-  const prefijo = () => t("chat.failure.prefix");
-  const mostrarPrefijo = () => esFallo() && !textoDelFallo().toLowerCase().startsWith(prefijo().toLowerCase());
+  const status = () => statusDelHilo(props.msg);
+  const actions = (): StatusActionHandlers => {
+    const buy = props.onComprarCreditos ?? props.onCuentas;
+    return {
+      retry: props.onReintentar,
+      switch_account: props.onCuentas,
+      reauth: props.onCuentas,
+      top_up: buy,
+      manage_plan: buy,
+      raise_spend_limit: buy,
+      reload: reloadForNewVersion,
+    };
+  };
   return (
-    <div
-      class="col-start-1 flex items-start gap-3 py-2 text-xs"
-      classList={{
-        "text-warning-strong": esFallo(),
-        "text-neutral-500": !esFallo(),
-      }}
-      role={esFallo() ? "alert" : "status"}
-      data-sender="system"
-    >
-      <span class="mt-[0.45rem] h-px w-6 shrink-0 bg-border" aria-hidden="true" />
-      <span class="flex min-w-0 flex-col items-start gap-0.5">
-        <span class="break-words">
-          <Show when={mostrarPrefijo()}>
-            <strong class="font-medium">{prefijo()} </strong>
-          </Show>
-          {textoDelFallo()}
-          <Show when={gestoDeLaFila(props.msg, props.vigente)}>
-            {(g) => (
-              <>
-                {" — "}
-                <Pressable
-                  class="cursor-pointer underline underline-offset-2"
-                  onClick={() =>
-                    g().accion === "reintentar"
-                      ? props.onReintentar()
-                      : g().accion === "recargar"
-                        ? reloadForNewVersion()
-                        : props.onCuentas()
-                  }
-                >
-                  {t(g().clave)}
-                </Pressable>
-              </>
-            )}
-          </Show>
-          <Show when={props.onOpenTask ? props.msg.fromTask : null}>
-            {(sender) => <OpenSenderTask sender={sender} onOpenTask={props.onOpenTask} />}
-          </Show>
-        </span>
-        <Show
-          when={props.msg.fallo?.detail && props.msg.fallo.detail !== prosaDelFallo(props.msg)
-            ? props.msg.fallo : null}
-        >
-          {(f) => (
-            <details class="text-neutral-500">
-              <summary class="cursor-pointer text-caption">{t("common.failure.detail")}</summary>
-              <p class="m-0 font-mono text-[0.7rem] break-all whitespace-pre-wrap">{f().detail}</p>
-            </details>
-          )}
+    <StatusNote
+      variant="row"
+      status={status()}
+      text={prosaDelFallo(props.msg)}
+      allowRetry={props.vigente}
+      actions={actions()}
+      extra={
+        <Show when={props.onOpenTask ? props.msg.fromTask : null}>
+          {(sender) => <OpenSenderTask sender={sender} onOpenTask={props.onOpenTask} />}
         </Show>
-      </span>
-      <span class="mt-[0.45rem] h-px flex-1 bg-border" aria-hidden="true" />
-    </div>
+      }
+    />
   );
 }
+
 export { FilaDeLaBandeja, HitoDelHilo };
