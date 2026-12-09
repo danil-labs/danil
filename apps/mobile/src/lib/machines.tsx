@@ -1,5 +1,5 @@
 import { ALPHA_DEMO, demoDenied } from "./alpha-mode";
-import type { Answer, Computer } from "@danil/computers";
+import type { Answer, Computer } from "../../../../packages/platform-client/src/api.ts";
 import { placeWorkspaces, type EdgeWorkspace } from "./edge-workspaces";
 import { type EngineEvent, type WorkspaceAttention, mergeAttention } from "@danil/protocol";
 import { store } from "./store";

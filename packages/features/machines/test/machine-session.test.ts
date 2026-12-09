@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { RelaySession, type SocketLike } from '../src/relay.ts';
+import { RelaySession, type SocketLike } from '../src/queries/relay.ts';
 const turn = () => new Promise(resolve => setImmediate(resolve));
 function setup(protocol = 'danil.machine-session.v1', lifetime?: number) {
   const sockets: Array<SocketLike & { protocol: string; protocols?: string[]; sent: string[]; closed: boolean }> = [];

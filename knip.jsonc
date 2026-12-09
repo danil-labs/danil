@@ -48,7 +48,7 @@
     "packages/features/settings/src/queries/credentials-store.ts": ["exports"],
     "packages/ui/src/lib/bundled.ts": ["exports", "types"],
     "packages/platform-client/src/api.ts": ["exports"],
-    // isManaged es el alias de wakes con nombre del dominio; lo prueba packages/computers/test/computers.test.ts.
+    // isManaged es el alias de wakes con nombre del dominio; lo prueba packages/platform-client/test/workspace-assets.test.ts.
     "packages/platform-client/src/machine.ts": ["duplicates"],
 
     // El setter sale en la misma desestructuración que la señal que sí se lee

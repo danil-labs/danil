@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import type { CallResult, EngineInfo, EventsPage, MachineState } from "@danil/computers";
+import type { CallResult, EngineInfo, EventsPage } from "../../../../packages/features/machines/src/model/relay-frames.ts";
+import type { MachineState } from "../../../../packages/platform-client/src/machine.ts";
 import { Fleet, type Link, type MachineInfo } from "@danil/fleet";
 import "../helpers/catalog.ts";
 import { formatWslMachineName, GUEST_MACHINES_FEATURE, isAnyGuestMachine, isLocalGuestMachine, isRemoteGuestMachine, normalizeWslChildren, parseRemoteGuestMachineId, remoteGuestMachineId, type WslChild } from "../../../../packages/features/machines/src/model/wsl.ts";

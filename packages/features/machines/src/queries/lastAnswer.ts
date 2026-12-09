@@ -1,7 +1,7 @@
 /**
  * Lo último que contestó cada máquina a las lecturas del composer que el relay
  * no guarda en su copia (`list_surfaces`, `list_providers`, `list_models`;
- * `MIRROR_COMMANDS` de `@danil/computers`). Con la máquina dormida, la caja
+ * `MIRROR_COMMANDS` de `platform-client/src/machine.ts`). Con la máquina dormida, la caja
  * escribe con eso: no contestar no es no tener agentes, y enviar es lo que la
  * enciende. Se guarda acotado por `(scope, machine, key)` para que dos
  * organizaciones nunca mezclen cuentas.

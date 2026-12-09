@@ -25,7 +25,7 @@ export function webSessionDeployment(env: Record<string, string | undefined>): W
 
 /**
  * Only exact secure relay origins can receive a one-use ticket (machine-session.v1, Apertura §2).
- * Without `RELAY_ORIGIN` the web uses the same list as Desk (`@danil/computers`); a build may
+ * Without `RELAY_ORIGIN` the web uses the same list as Desk (`platform-client/src/machines-config.ts`); a build may
  * set one or several comma-separated origins. Wildcards, paths and credentials fail the build.
  */
 export function webRelayOrigins(raw: string | undefined): string[] {

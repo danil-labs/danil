@@ -3,7 +3,7 @@
  * del relay (`computers`): lecturas 60 s allá y 15 s aquí, para que la rebanada
  * se marque «sin respuesta» antes; acciones 60 s; lo que enciende una VM 330 s.
  */
-import { INTENT_COMMANDS } from "../../../../../computers/src/index.ts";
+import { INTENT_COMMANDS } from "../../../../../platform-client/src/machine.ts";
 
 export const READ_DEADLINE = 15_000;
 export const ACTION_DEADLINE = 60_000;

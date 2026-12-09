@@ -18,7 +18,10 @@ import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { groupAccounts, groupWorkspaces, listComputers, listWorkspaces, orderComputers, startComputer, windowLabel } from "@danil/computers";
+import { groupWorkspaces } from "../../../packages/features/machines/src/model/group-workspaces.ts";
+import { listComputers, listWorkspaces, startComputer } from "../../../packages/platform-client/src/api.ts";
+import { orderComputers } from "../../../packages/platform-client/src/machine.ts";
+import { groupAccounts, windowLabel } from "../../../packages/ui/src/lib/account-usage.ts";
 import { readTaskGit, canFinishTask, type TaskGitStatus } from "@danil/tasks";
 import type { AiAccount, ArchivedTasks, EngineEvent, KeepAwakeStatus, LoginEvent } from "@danil/protocol";
 import {

@@ -1,9 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import type { MachineState } from "@danil/computers";
+import { MIRROR_COMMANDS, type MachineState } from "../../../../packages/platform-client/src/machine.ts";
 import { Fleet, type Link, type MachineInfo } from "@danil/fleet";
 import "../helpers/catalog.ts";
-import { MIRROR_COMMANDS } from "@danil/computers";
 import { t } from "../../../../packages/ui/src/lib/i18n.ts";
 import { createAutoWaker } from "../../../../packages/features/machines/src/model/auto-wake.ts";
 import { createRouter } from "../../../../packages/features/machines/src/queries/router.ts";

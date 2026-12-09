@@ -18,9 +18,6 @@ importers:
 
   apps/desktop:
     dependencies:
-      '@danil/computers':
-        specifier: workspace:*
-        version: link:../../packages/computers
       '@danil/fleet':
         specifier: workspace:*
         version: link:../../packages/fleet
@@ -102,8 +99,6 @@ importers:
         version: 2.11.14(solid-js@1.9.17)(supports-color@7.2.0)(vite@6.4.4(@types/node@26.4.0)(jiti@2.7.0)(lightningcss@1.32.0))
 
   packages/attention: {}
-
-  packages/computers: {}
 
   packages/engine-client:
     dependencies:

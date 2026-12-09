@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { createDecipheriv, createPrivateKey, createPublicKey, diffieHellman, generateKeyPairSync, hkdfSync } from "node:crypto";
 import { test } from "node:test";
-import { canSeal, fromBase64, sealCredential, sealForRecipients, toBase64 } from "../src/index.ts";
+import { canSeal, fromBase64, sealCredential, sealForRecipients, toBase64 } from "../src/seal.ts";
 
 /**
  * Vectores de `TERMINUS-SECRET/1` hechos con otra implementación (node:crypto,

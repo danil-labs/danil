@@ -1,4 +1,4 @@
-import { readAccountAsset } from "@danil/computers";
+import { readAccountAsset } from "../../../../packages/platform-client/src/workspace-assets.ts";
 import { useEffect, useState } from "react";
 import { useAccount } from "./account";
 import { COMPUTERS } from "./computersEndpoint";

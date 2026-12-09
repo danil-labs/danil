@@ -1,12 +1,11 @@
 import "../../../../packages/ui/src/locales/onboardingPhrases";
 import "../../../../packages/ui/src/locales/settingsPhrases";
 import { loadAppPhrases } from "../../../../packages/ui/src/locales/catalogs";
-import { isOrganizationSelectionRequired } from "@danil/computers";
 import { createEffect, createResource, createSignal, onCleanup, Show, untrack } from "solid-js";
 import { render } from "solid-js/web";
 import PlanWelcome from "../../../../packages/features/onboarding/src/screens/PlanWelcome";
 import { platformFetch } from "../../../../packages/platform-client/src/client.ts";
-import { announcesOrganizations } from "../../../../packages/platform-client/src/organizations.ts";
+import { announcesOrganizations, isOrganizationSelectionRequired } from "../../../../packages/platform-client/src/organizations.ts";
 import { planOnboarding } from "../../../../packages/platform-client/src/plan-onboarding.ts";
 import { billingV2 } from "../../../../packages/platform-client/src/treasury";
 import { BillingLoading, BillingNotice } from "../../../../packages/session/src/BillingPageView";

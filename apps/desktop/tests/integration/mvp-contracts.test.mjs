@@ -11,7 +11,7 @@ import { platformSession, platformTransport } from '../../../../packages/session
 import { readCapabilities, supports } from '../../src/web/service-capabilities.ts';
 import { webOrganizationSource } from '../../src/web/organizations.ts';
 import { edgeOrganizationSource } from '../../../../packages/shell/src/shell/organization-edge.ts';
-import { createOrganizationSelection } from "@danil/computers";
+import { createOrganizationSelection } from '../../../../packages/platform-client/src/organizations.ts';
 import { createCloudMachines } from '../../../../packages/features/machines/src/queries/cloud-machines.ts';
 import { machineToComputer, machinesClient } from '../../../../packages/platform-client/src/machines.ts';
 

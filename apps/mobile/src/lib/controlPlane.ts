@@ -3,7 +3,7 @@
  * sabe si habla con el plano de control de Danil Machines (portador de la cuenta, iOS y
  * Android) o con el borde `/v1` (cookie, el teléfono en la web). Sin React Native.
  */
-import type { AccountWorkspace, Answer, Computer } from "@danil/computers";
+import type { AccountWorkspace, Answer, Computer } from "../../../../packages/platform-client/src/api.ts";
 import type { WorkspaceAgentsSend } from "../../../../packages/platform-client/src/workspace-agents.ts";
 import type { EdgeControlPlane, EdgeWorkspace } from "./edge.ts";
 import type {

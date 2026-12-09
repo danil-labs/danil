@@ -10,17 +10,10 @@
  * Tolerante (regla 10): un 404 o un 501 de la lista es «aún no» y quien llama reintenta solo;
  * un 401 avisa la sesión vencida. Sin React Native: se prueba en Node.
  */
-import {
-  type Answer,
-  type Computer,
-  type EdgeDeployment,
-  type EdgeTransport,
-  type OrganizationSource,
-  EdgeError,
-  classifyTicketAdmissionFailure,
-  edgeIdentity,
-  edgeTransport,
-} from "@danil/computers";
+import { classifyTicketAdmissionFailure } from "../../../../packages/features/machines/src/model/relay-frames.ts";
+import type { Answer, Computer } from "../../../../packages/platform-client/src/api.ts";
+import { type EdgeDeployment, EdgeError, type EdgeTransport, edgeIdentity, edgeTransport } from "../../../../packages/platform-client/src/edge.ts";
+import type { OrganizationSource } from "../../../../packages/platform-client/src/organizations.ts";
 import type { Admission as MachineAdmission } from "../../../../packages/platform-client/src/machines-config.ts";
 import {
   DEFAULT_RELAY_ORIGINS,

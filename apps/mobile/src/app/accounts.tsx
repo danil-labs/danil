@@ -1,7 +1,7 @@
 import { RADIUS, TEXT } from "@danil/design";
 import { useLocalSearchParams } from "expo-router";
 import { providerUsage } from "../lib/accountUsage";
-import { type AccountGroup, usageTone, windowLabel, windowLeft } from "@danil/computers";
+import { type AccountGroup, usageTone, windowLabel, windowLeft } from "../../../../packages/ui/src/lib/account-usage.ts";
 import type { AccountLimits, AiAccount, LoginEvent, ProviderInfo, UsageWindow } from "@danil/protocol";
 import * as Clipboard from "expo-clipboard";
 import * as WebBrowser from "expo-web-browser";

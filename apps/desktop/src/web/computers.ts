@@ -1,1 +1,1 @@
-export { apiUrl } from "@danil/computers";
+export { apiUrl } from "../../../../packages/platform-client/src/api.ts";

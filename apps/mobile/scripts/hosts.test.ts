@@ -9,7 +9,8 @@
  */
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import type { Computer, SocketLike } from "@danil/computers";
+import type { SocketLike } from "../../../packages/features/machines/src/model/relay-frames.ts";
+import type { Computer } from "../../../packages/platform-client/src/api.ts";
 import type { EngineEvent } from "@danil/protocol";
 import { loadTask } from "../src/lib/engine.ts";
 import type { Host } from "../src/lib/hosts.ts";

@@ -8,7 +8,9 @@
  * máquina (`ids.ts`). Las filas de otra máquina dicen cuál es y en qué estado
  * está su rebanada.
  */
-import { type AccountRowLike, type AccountWorkspace, groupAccounts, registryProjects } from "../../../../../computers/src/index.ts";
+import type { AccountWorkspace } from "../../../../../platform-client/src/api.ts";
+import { type AccountRowLike, groupAccounts } from "../../../../../ui/src/lib/account-usage.ts";
+import { registryProjects } from "../group-workspaces.ts";
 import { mergeAttention } from "../../../../../engine-client/src/index.ts";
 import { wrap } from "./ids.ts";
 import type { Slice } from "./slices.ts";

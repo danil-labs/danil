@@ -6,7 +6,7 @@
  */
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import type { AccountWorkspace } from "@danil/computers";
+import type { AccountWorkspace } from "../../../packages/platform-client/src/api.ts";
 import type { PermissionModeOption, ProviderInfo } from "@danil/protocol";
 import { DANIL_CREDITS_MODEL, FREE_ROUTER_MODEL, type Surface } from "@danil/tasks";
 import { commitModeSelection, creditsSurfaceOf, effectiveMode, enterAction, hasSomethingToSend, initialMode, resolveProvider, resolveSurfaceModel } from "../src/lib/composer.ts";

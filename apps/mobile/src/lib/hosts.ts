@@ -5,19 +5,17 @@
  * mismo idioma, los comandos de `APP_COMMANDS`, y las dos se niegan a mandar
  * otro. Sin React Native: se prueba en Node.
  */
+import { linkedWorkspaces, serviceFeatures } from "../../../../packages/features/machines/src/model/links.ts";
+import { RelaySession, type SocketFactory } from "../../../../packages/features/machines/src/queries/relay.ts";
+import type { Computer } from "../../../../packages/platform-client/src/api.ts";
 import {
-  type Computer,
+  INTENT_COMMANDS,
   type MachineState,
   type Power,
-  RelaySession,
-  type SocketFactory,
-  INTENT_COMMANDS,
   isDeferrable,
-  linkedWorkspaces,
-  serviceFeatures,
   orderComputers,
   wakes,
-} from "@danil/computers";
+} from "../../../../packages/platform-client/src/machine.ts";
 import {
   type Admission,
 } from "../../../../packages/platform-client/src/machines-config.ts";
