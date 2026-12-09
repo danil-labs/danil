@@ -71,6 +71,7 @@ export type ChatProps = {
   recentTasks?: JSX.Element;
   agentTasks?: JSX.Element;
   delegatedTask?: (reference: SenderTask) => JSX.Element;
+  launchKind?: (reference: SenderTask) => "session" | "subtask";
   coordinator?: JSX.Element;
   /** Lo que espera a que vuelva la máquina de la tarea, encima de la caja. */
   outbox?: JSX.Element;

@@ -96,11 +96,14 @@ export function createChatThreadRow(props: ChatProps, deps: ChatThreadRowDeps) {
                     (a.urls === next.urls || (a.urls.size === next.urls.size && [...a.urls].every((u) => next.urls.has(u)))),
                 },
               );
-              const startsLaunchGroup = () => {
+              const launchKindOf = (reference: Parameters<NonNullable<ChatProps["delegatedTask"]>>[0]) =>
+                props.launchKind?.(reference) ?? "subtask";
+              const startsLaunchGroup = (kind: "session" | "subtask") => {
                 const index = indice();
                 if (index === chunkStart(shownFrom(), origen())) return true;
                 const previous = bloques()[index - 1];
-                return previous?.tipo !== "msg" || previous.msg.meta !== "task_launched" || !previous.msg.fromTask;
+                if (previous?.tipo !== "msg" || previous.msg.meta !== "task_launched" || !previous.msg.fromTask) return true;
+                return launchKindOf(previous.msg.fromTask) !== kind;
               };
               return (
               <Switch>
@@ -185,12 +188,17 @@ export function createChatThreadRow(props: ChatProps, deps: ChatThreadRowDeps) {
                 </Match>
 
                 <Match when={mensaje()?.msg.meta === "task_launched" ? mensaje()?.msg.fromTask : null}>
-                  {reference => <div class="col-start-1 min-w-0">
-                    <Show when={startsLaunchGroup()}>
-                      <h3 class="mb-2 text-xs font-medium text-neutral-500">{t("chat.delegation.created")}</h3>
-                    </Show>
-                    {props.delegatedTask?.(reference())}
-                  </div>}
+                  {reference => {
+                    const kind = () => launchKindOf(reference());
+                    return <div class="col-start-1 min-w-0">
+                      <Show when={startsLaunchGroup(kind())}>
+                        <h3 class="mb-2 text-xs font-medium text-neutral-500">
+                          {kind() === "session" ? t("chat.delegation.created_sessions") : t("chat.delegation.created")}
+                        </h3>
+                      </Show>
+                      {props.delegatedTask?.(reference())}
+                    </div>;
+                  }}
                 </Match>
                 <Match when={mensaje()?.msg.contexto ?? null}>
                   {(cambio) => (
