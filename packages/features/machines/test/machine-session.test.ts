@@ -180,3 +180,45 @@ test('retry(admission) discards prefetched ticket when already connected and rep
   assert.deepEqual(sockets[2].protocols, ['danil.machine-session.v1', 'ticket.ticket-2']);
 });
 
+test('retry(admission) hands over an open offline-mirror socket (stopped/starting) and discards stale tickets once online', async t => {
+  const sockets: Array<SocketLike & { protocol: string; protocols?: string[]; sent: string[]; closed: boolean }> = [];
+  const session = new RelaySession({
+    endpoint: 'wss://connect.danil.ai',
+    computerId: 'm',
+    getAdmission: async () => ({ url: 'wss://connect.danil.ai/v1/machines/m/session', ticket: 'mirror-ticket', protocol: 'danil.machine-session.v1' }),
+  }, (_url, protocols) => {
+    const socket = {
+      protocol: 'danil.machine-session.v1', protocols, readyState: 1,
+      onopen: null, onclose: null, onmessage: null, onerror: null,
+      sent: [] as string[], closed: false,
+      send(data: string) { this.sent.push(data); },
+      close() { this.closed = true; this.readyState = 3; },
+    };
+    sockets.push(socket);
+    return socket;
+  });
+  t.after(() => session.close());
+
+  session.start();
+  await turn();
+  sockets[0].onopen?.({});
+  sockets[0].onmessage?.({ data: JSON.stringify({ type: 'state', state: 'stopped' }) });
+  assert.equal(session.state(), 'stopped');
+
+  // Offline mirror socket is OPEN with state="stopped": a fresh wake admission MUST trigger handover.
+  assert.equal(session.retry({ url: 'wss://connect.danil.ai/v1/machines/m/session', ticket: 'wake-online', protocol: 'danil.machine-session.v1' }), true);
+  await turn();
+  assert.equal(sockets.length, 2, 'wake admission opens handover socket instead of being discarded');
+  assert.deepEqual(sockets[1].protocols, ['danil.machine-session.v1', 'ticket.wake-online']);
+
+  sockets[1].onopen?.({});
+  assert.equal(sockets[0].closed, true, 'old offline-mirror socket closes after handover opens');
+  sockets[1].onmessage?.({ data: JSON.stringify({ type: 'state', state: 'online' }) });
+  assert.equal(session.state(), 'online');
+
+  // Once online, a duplicate admission is discarded without opening another socket.
+  assert.equal(session.retry({ url: 'wss://connect.danil.ai/v1/machines/m/session', ticket: 'duplicate-ticket', protocol: 'danil.machine-session.v1' }), true);
+  await turn();
+  assert.equal(sockets.length, 2, 'online session discards redundant admission');
+});
+

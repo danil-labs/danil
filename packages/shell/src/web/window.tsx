@@ -84,7 +84,13 @@ export function mountWindow(base: Base, mounted: Mounted) {
         const relay = new RelaySession({ endpoint: base.relayOrigin, computerId: info.id,
           getAdmission: async () => {
             if (!base.permits("machines.session")) throw unavailable();
-            const reply = await claims.admission(info.id, info.context, () => scope.client(info.context).admission(info.id, { allowOffline: true }));
+            const reply = await claims.admission(
+              info.id,
+              info.context,
+              () => scope.client(info.context).admission(info.id, { allowOffline: true }),
+              undefined,
+              { allowOffline: true },
+            );
             // La máquina fijada por una tarea de otra organización: 401/403 es membresía perdida; se desfija y cierra al momento.
             if (membershipLost(reply) && info.context && info.context !== confirmedActiveContext() && taskMachines.revoke({ machine: info.id, context: info.context })) throw classifyTicketAdmissionFailure(reply as Exclude<typeof reply, { kind: "ok" }>);
             if (reply.kind === "unauthorized" && ticketUnauthorized(info.context)) throw UNAUTHORIZED_BLOCKED;
@@ -125,7 +131,7 @@ export function mountWindow(base: Base, mounted: Mounted) {
       const changed = present && prevPower !== undefined && prevPower !== power;
       autoWaker.onPowerChange(id, context, power);
       // Volver con el workspace sin listar no es una mudanza (`harness:workspace` tiraría tarea, borrador y cachés): se relee (A2/A3).
-      if (present && power === "on" && prevPower !== "on" && active.unlisted()) window.dispatchEvent(new CustomEvent("harness:workspace-relisted"));
+      if (present && power === "on" && prevPower !== "on" && active.unlisted(context)) window.dispatchEvent(new CustomEvent("harness:workspace-relisted"));
       if (present) powers.set(key, power); else powers.delete(key);
       if (!refreshing && changed && !(prevPower === "starting" && power === "off") && power !== "starting" && !isRemoteGuestMachine(id)) {
         const now = Date.now();

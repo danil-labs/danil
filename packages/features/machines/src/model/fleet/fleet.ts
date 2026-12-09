@@ -277,8 +277,16 @@ export class Fleet {
   observe(machine: string, state: MachineState, context?: string) {
     const member = this.member(machine, context);
     if (!member) return;
-    // La cuenta la vuelve a ver en línea (solo al pasar a `online`): la sesión detenida por desconexión pide otro ticket.
-    if (state === "online" && member.hint !== "online" && member.link.blocked?.() === "machine_unreachable") member.link.retry?.(undefined, { preserveBackoff: true });
+    // La cuenta la vuelve a ver en línea (solo al pasar a `online`): reabre sesiones bloqueadas (`machine_unreachable`
+    // o `machine_stopped`) y despierta cualquier reconexión dormida en backoff si el canal sigue fuera de línea.
+    if (state === "online" && member.hint !== "online") {
+      const blocked = member.link.blocked?.();
+      if (blocked === "machine_unreachable" || blocked === "machine_stopped") {
+        member.link.retry?.(undefined, { preserveBackoff: true });
+      } else if (!blocked && member.link.state() !== "online") {
+        member.link.kick?.();
+      }
+    }
     if (member.hint === state) return;
     const before = this.power(machine, context);
     member.hint = state;
