@@ -1,4 +1,5 @@
 import { type Accessor, type JSX, Show } from "solid-js";
+import { escribirPref, leerPref } from "../../../../session/src/prefs.ts";
 import { MigrationPanel } from "../components/MigrationPanel.tsx";
 import {
   createMigrationStore,
@@ -15,6 +16,9 @@ export type MigrationGateProps = {
   children: JSX.Element;
 };
 
+/** Mudanzas de identidad ya confirmadas en esta máquina (`migrationFingerprint`). */
+const SEEN_KEY = "migration.acknowledged";
+
 /**
  * Compuerta de migración en startup para Danil Desk.
  * Solo bloquea mientras el motor reporta trabajo o aviso de migración; en `nada-que-migrar` deja pasar.
@@ -26,6 +30,13 @@ export function MigrationGate(props: MigrationGateProps) {
       return call(command, args);
     },
     enabled: () => (props.enabled ? props.enabled() : true),
+    seen: {
+      has: (fingerprint) => leerPref<string[]>(SEEN_KEY, []).includes(fingerprint),
+      add: (fingerprint) => {
+        const seen = leerPref<string[]>(SEEN_KEY, []);
+        if (!seen.includes(fingerprint)) escribirPref(SEEN_KEY, [...seen, fingerprint]);
+      },
+    },
   });
 
   return (

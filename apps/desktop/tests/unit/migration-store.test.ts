@@ -503,3 +503,47 @@ test("normalización del modelo cubre variantes snake_case/PascalCase de Identit
   assert.equal(isUnsupportedMigrationError({ code: "unknown_command" }), true);
   assert.equal(isUnsupportedMigrationError(new Error("permission denied")), false);
 });
+
+test("una mudanza terminada y confirmada no vuelve a abrir la compuerta en el siguiente arranque", async () => {
+  const remembered = new Set<string>();
+  const seen = { has: (f: string) => remembered.has(f), add: (f: string) => void remembered.add(f) };
+  const done = makeStartup(makeStatus({ state: "Completed", reauth_required: ["ws1: cuenta claude/a"] }));
+  const invoke: MigrationInvoke = async () => done;
+
+  const first = createRoot((dispose) => ({ store: createMigrationStore({ invoke, pollMs: 0, seen }), dispose }));
+  try {
+    await tick(10);
+    assert.equal(first.store.state().estado, "requiere-reautenticar");
+    first.store.acknowledge();
+    assert.equal(remembered.size, 1);
+  } finally {
+    first.dispose();
+  }
+
+  // Siguiente arranque: el motor reporta la misma mudanza.
+  const second = createRoot((dispose) => ({ store: createMigrationStore({ invoke, pollMs: 0, seen }), dispose }));
+  try {
+    await tick(10);
+    assert.deepEqual(second.store.state(), { estado: "nada-que-migrar" });
+    assert.equal(second.store.blocksStartup(), false);
+  } finally {
+    second.dispose();
+  }
+
+  // Otra mudanza (otro destino) sí se muestra; una incompleta, siempre.
+  for (const status of [
+    makeStatus({ state: "Completed", target_root: "/otra/raiz", reauth_required: ["x"] }),
+    makeStatus({ state: "Incomplete", progress: { units_moved: 1, paths_rewritten: 0, worktrees_repaired: 0, worktrees_total: 0, claude_folders_renamed: 0 } }),
+  ]) {
+    const other = createRoot((dispose) => ({
+      store: createMigrationStore({ invoke: async () => makeStartup(status), pollMs: 0, seen }),
+      dispose,
+    }));
+    try {
+      await tick(10);
+      assert.equal(other.store.blocksStartup(), true, JSON.stringify(status));
+    } finally {
+      other.dispose();
+    }
+  }
+});

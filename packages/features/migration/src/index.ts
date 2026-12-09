@@ -2,6 +2,7 @@ export {
   formatProgressPercent,
   isUnsupportedMigrationError,
   migrationFailureCause,
+  migrationFingerprint,
   normalizeMigrationPayload,
   type EngineIdentityMigrationProgress,
   type EngineIdentityMigrationState,
