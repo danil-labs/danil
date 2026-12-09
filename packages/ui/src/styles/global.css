@@ -300,7 +300,7 @@
   /* El latido del "está pensando": el streaming del agente es lo único que
      recibe sutileza; todo lo demás va seco. Por pasos y no interpolado: una
      animación continua repinta la ventana a 60 cuadros mientras se espera. */
-  --animate-danil-pulse: danil-pulse 2s steps(2, jump-none) infinite;
+  --animate-danil-pulse: danil-pulse 2s ease-in-out infinite;
   /* Todo lo que se repite cambia en múltiplos de 1/12 s y se ancla al reloj
      común (`lib/sharedClock.ts`): un loader o cuarenta repintan la ventana en
      los mismos 12 cuadros por segundo. El giro es la excepción: por pasos se
@@ -374,6 +374,7 @@
    sigue girando, solo que por pasos. */
 @supports (hanging-punctuation: first) {
   :root {
+    --animate-danil-pulse: danil-pulse 2s steps(2, jump-none) infinite;
     --animate-spin: spin 1s steps(24) infinite;
     --animate-spin-lento: spin 2.5s steps(60) infinite;
   }

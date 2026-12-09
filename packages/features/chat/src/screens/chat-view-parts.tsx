@@ -172,7 +172,7 @@ export function createChatViewParts(props: ChatProps, deps: ChatViewPartsDeps) {
         <Show when={props.agentDraft && centrada() ? props.chatEncargado : null} fallback={
         <div
           data-composer-layer={centrada() ? "centered" : "bottom"}
-          class={cn("pointer-events-none absolute inset-0 z-20 flex min-h-0 flex-col items-center overflow-hidden [contain:layout_style] [will-change:transform]", centrada() ? "justify-center" : "justify-end")}
+          class={cn("pointer-events-none absolute inset-0 z-20 flex min-h-0 flex-col items-center overflow-hidden [contain:layout_style]", centrada() ? "justify-center" : "justify-end")}
         >
           <Show when={centrada() ? props.chatEncargado : null}>
             {(name) => <div class="pointer-events-auto mx-auto flex max-w-[860px] flex-col items-center gap-3 px-6 text-center">

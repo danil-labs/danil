@@ -110,7 +110,7 @@ export function createChatComposerState(props: ChatProps, deps: ChatComposerStat
   // Función y no `&&` en la prop: el compilador vuelve la condición un memo por lectura, y el observador de alto la lee sin dueño.
   // Un turno guardado trae su duración: sin esto, antes de que el nuevo diga nada, el anterior se pinta vivo.
   const esElVivo = (msg: Msg) =>
-    Boolean(props.busy) && msg === ultimoDelAgente() && msg.duration_ms === undefined;
+    msg.duration_ms === undefined && Boolean(props.busy) && msg === ultimoDelAgente();
   // Dónde está el cursor. El menú de sugerencias depende de la posición, no
   // solo del texto: un `@` escrito en medio de un párrafo ya redactado abre el
   // menú ahí, y el de un párrafo anterior ya no.
@@ -171,7 +171,9 @@ export function createChatComposerState(props: ChatProps, deps: ChatComposerStat
   const fieldSpans = createMemo(() =>
     highlightSpans(props.input, props.taskMentions ?? [], commandNames(), props.recipients ?? [], skillNames()),
   );
-  const hasHighlight = createMemo(() => fieldSpans().some((tramo) => tramo.kind));
+  const hasHighlight = createMemo(
+    () => (Boolean(props.taskMentions?.length || props.recipients?.length) || props.input.includes("/")) && fieldSpans().some((tramo) => tramo.kind),
+  );
   /** Dónde dejar el cursor cuando el texto nuevo ya haya bajado. */
 
   /** La caja crece con el texto hasta su tope y ahí empieza a scrollear. */
@@ -202,7 +204,7 @@ export function createChatComposerState(props: ChatProps, deps: ChatComposerStat
     hasTerminal: Boolean(props.terminal),
     hasMachineWait: Boolean(props.machineWait),
     hasHandoff: Boolean(props.handoff),
-  }));
+  }), undefined, { equals: (a, b) => a.empty === b.empty && a.centered === b.centered && a.showProjectPicker === b.showProjectPicker });
   const vacia = createMemo(() => composerLayout().empty);
   const centrada = createMemo(() => composerLayout().centered);
   const mostrarProyecto = createMemo(() => composerLayout().showProjectPicker);

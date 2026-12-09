@@ -31,15 +31,16 @@ export function createChatEvents(deps: ChatEventsDeps) {
         request_id,
         origin,
       } = e.payload;
+      const isStreamChunk = kind === "delta" || kind === "reasoning";
       const paintTranscript = () => threads.event(e.payload, {
-        provider: filaDe(session)?.provider ?? (session === sessionId() ? agent() : undefined),
+        provider: isStreamChunk ? undefined : (filaDe(session)?.provider ?? (session === sessionId() ? agent() : undefined)),
         author: firmas[session] ?? firmas[""] ?? null,
         model: modelosEnVivo[session] ?? modelosEnVivo[""] ?? null,
       });
       // Lo que no es texto ni razonamiento se ordena detrás de los fragmentos que llegaron antes.
-      // `tool` y `tool_done` vacían su propia sesión dentro del `batch` de `paintTranscript()` para no
+      // `tool`, `tool_done` y `segment_saved` vacían su propia sesión dentro del `batch` de `paintTranscript()` para no
       // disparar dos pasadas reactivas ni vaciar hilos en fondo innecesariamente.
-      if (kind !== "delta" && kind !== "reasoning" && kind !== "tool" && kind !== "tool_done") threads.flush();
+      if (!isStreamChunk && kind !== "tool" && kind !== "tool_done" && kind !== "segment_saved") threads.flush();
       // Que un turno terminó se apunta ANTES del filtro de abajo: es la mitad
       // que hace posible trabajar en dos tareas. El filtro descarta lo que no
       // se está mirando, correcto para pintar, pero el cierre no es pintura:

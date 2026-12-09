@@ -95,8 +95,10 @@ export function createChatComposerField(props: ChatProps, deps: ChatComposerFiel
           onPaste={pegar}
           onBeforeInput={(e) => {
             markTypingActivity();
-            deps.pendingEdit = { text: e.currentTarget.value, start: e.currentTarget.selectionStart,
-              end: e.currentTarget.selectionEnd, inputType: e.inputType };
+            deps.pendingEdit =
+              props.taskMentions?.length || props.recipients?.length
+                ? { text: e.currentTarget.value, start: e.currentTarget.selectionStart, end: e.currentTarget.selectionEnd, inputType: e.inputType }
+                : undefined;
           }}
           onInput={(e) => {
             if (entradaActiva()) {
@@ -107,7 +109,7 @@ export function createChatComposerField(props: ChatProps, deps: ChatComposerFiel
             const caret = e.currentTarget.selectionStart ?? valor.length;
             const sangrado = sangrarTerminal(props.input, valor, caret, e.inputType);
             if (sangrado.text === valor) {
-              props.onInput(valor, e.inputType, finishEdit(deps.pendingEdit, valor));
+              props.onInput(valor, e.inputType, deps.pendingEdit ? finishEdit(deps.pendingEdit, valor) : undefined);
             } else {
               deps.pendingCaret = sangrado.caret;
               props.onInput(sangrado.text, e.inputType);

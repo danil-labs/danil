@@ -26,7 +26,6 @@ import { launcherOf, taskDescendants } from "../../../ui/src/lib/tasks/index.ts"
 import { createEffect, createMemo, createResource, createSignal, onCleanup, type Accessor, type Setter } from "solid-js";
 import { agentsReadKey, sharedRead } from "../../../engine-client/src/shared-read.ts";
 
-
 /** Lo que el bloque usaba del cuerpo de App. */
 export type PanelDeChatStateDeps = {
   abrirSesion: (proyecto: string, id: string, propagateError?: boolean) => Promise<void>;
@@ -79,6 +78,13 @@ export type PanelDeChatStateDeps = {
   workspaceActivo: ReturnType<typeof createWorkspaceSession>["workspaceActivo"];
 };
 
+const launchCache = new WeakMap<readonly Msg[], boolean>();
+const hasLaunchedIn = (list: readonly Msg[]) => {
+  let cached = launchCache.get(list);
+  if (cached === undefined) { cached = list.some(m => m.meta === "task_launched"); launchCache.set(list, cached); }
+  return cached;
+};
+
 /** Movido tal cual de packages/shell/src/app/App.tsx (líneas 191–466, tarea 2.5). Lo que usaba del cuerpo de App llega por `deps`. */
 export function createPanelDeChatState(deps: PanelDeChatStateDeps) {
   // El repo `.agents/` del workspace en la cuenta: el ícono que declara cada `agent.json`, aunque no haya
@@ -116,11 +122,13 @@ export function createPanelDeChatState(deps: PanelDeChatStateDeps) {
     const [estadoDelTrabajo, { refetch: refreshWork }] = createTaskWork(() => pp.sesion && !esProvisional(pp.sesion)
       ? { project: proyectoDeLaCelda()?.id ?? "", id: pp.sesion }
       : undefined);
-    const hasDelegation = createMemo(() => !!pp.sesion && (
-      filaDe(pp.sesion)?.has_delegates
-      || Object.values(sesiones()).flat().some(row => launcherOf(row) === pp.sesion)
-      || [...(suyo()?.base ?? []), ...(suyo()?.vivo ?? [])].some(message => message.meta === "task_launched")
-    ));
+    const hasDelegation = createMemo(() => {
+      if (!pp.sesion) return false;
+      if (filaDe(pp.sesion)?.has_delegates) return true;
+      for (const rows of Object.values(sesiones())) for (const row of rows) if (launcherOf(row) === pp.sesion) return true;
+      const thread = suyo();
+      return !!thread && (hasLaunchedIn(thread.base) || thread.vivo.some(message => message.meta === "task_launched"));
+    });
     const delegationScope = createMemo(() => pp.sesion && hasDelegation()
       ? JSON.stringify([workspaceActivo(), proyectoDeLaCelda()?.id ?? "", pp.sesion,
         Object.entries(sesiones()).map(([folder, rows]) => [folder, rows.map(row => [row.id, row.updated_at, row.archived, row.pinned, row.title])])])

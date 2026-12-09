@@ -105,30 +105,38 @@ export function createChatThreadRow(props: ChatProps, deps: ChatThreadRowDeps) {
               return (
               <Switch>
                 <Match when={b().activity}>
+                  {(() => {
+                    const act = () => b().activity;
+                    const pasos = createMemo(() => activitySteps(act()));
+                    const razonamiento = createMemo(() => act()?.messages.flatMap(message => message.razonamiento ?? []) ?? []);
+                    const latestAction = createMemo(() => observedActivityAction(act()?.observation?.message, act()?.observation?.kind) ?? (act()?.startConfirmed ? { kind: "thinking" as const } : null));
+                    return (
                   <div
                     class="col-start-1 min-w-0 [contain:layout_style]"
-                    data-turn-activity-anchor={b().observedActivity ? b().activity?.key : undefined}
+                    data-turn-activity-anchor={b().observedActivity ? act()?.key : undefined}
                   >
                     <RegistroDeTrabajo
                       observed={Boolean(b().observedActivity)}
-                      outcome={b().activity?.outcome}
-                      messages={b().activity?.messages}
-                      stopping={props.stopping && Boolean(b().activity?.active)}
-                      latestAction={observedActivityAction(b().activity?.observation?.message, b().activity?.observation?.kind) ?? (b().activity?.startConfirmed ? { kind: "thinking" } : null)}
-                      pasos={activitySteps(b().activity)}
-                      razonamiento={b().activity?.messages.flatMap(message => message.razonamiento ?? []) ?? []}
-                      corriendo={Boolean(b().activity?.active)}
-                      blocked={Boolean(b().observedActivity) && isCurrentActivity(b().activity) && activityBlocked()}
-                      animando={Boolean(!b().observedActivity || b().activity?.startConfirmed || !(b().activity?.startedAt === null && b().activity?.messages.length === 0)) && !props.permission && !props.esperando && !props.reintento && !props.enFondo && !props.machineWait}
-                      duracion={b().activity?.durationMs == null ? null : formatearDuracion(b().activity!.durationMs!)}
-                      abierto={Boolean(trabajos()[`activity:${b().activity?.key ?? ""}`])}
-                      onAlternar={(open) => setTrabajos({ ...trabajos(), [`activity:${b().activity?.key ?? ""}`]: open })}
+                      outcome={act()?.outcome}
+                      messages={act()?.messages}
+                      stopping={props.stopping && Boolean(act()?.active)}
+                      latestAction={latestAction()}
+                      pasos={pasos()}
+                      razonamiento={razonamiento()}
+                      corriendo={Boolean(act()?.active)}
+                      blocked={Boolean(b().observedActivity) && isCurrentActivity(act()) && activityBlocked()}
+                      animando={Boolean(!b().observedActivity || act()?.startConfirmed || !(act()?.startedAt === null && act()?.messages.length === 0)) && !props.permission && !props.esperando && !props.reintento && !props.enFondo && !props.machineWait}
+                      duracion={act()?.durationMs == null ? null : formatearDuracion(act()!.durationMs!)}
+                      abierto={Boolean(trabajos()[`activity:${act()?.key ?? ""}`])}
+                      onAlternar={(open) => setTrabajos({ ...trabajos(), [`activity:${act()?.key ?? ""}`]: open })}
                       onVerCambios={b().observedActivity || b().hasCodeChanges ? props.onVerCambios : undefined}
                       workspaceId={props.workspaceId}
                       contextId={props.contextId}
-                      status={() => <Show when={b().activity?.active && handoffStarting() && props.handoff} fallback={<Show when={b().activity?.active || (b().observedActivity && b().activity?.key === props.activities?.at(-1)?.key && (props.esperando || props.reintento || props.enFondo || props.machineWait))}><Show when={props.permission} fallback={<EstadoDelTurno inline desde={b().activity?.startedAt ?? null} paso={null} esperando={props.esperando} reintento={props.reintento} enFondo={props.enFondo ?? false} machineWait={props.machineWait} />}><span class="text-neutral-500">{t("chat.permission.title")}</span></Show></Show>}><span class="text-neutral-500">{props.handoff ? handoffStatus(props.handoff) : ""}</span></Show>}
+                      status={() => <Show when={act()?.active && handoffStarting() && props.handoff} fallback={<Show when={act()?.active || (b().observedActivity && act()?.key === props.activities?.at(-1)?.key && (props.esperando || props.reintento || props.enFondo || props.machineWait))}><Show when={props.permission} fallback={<EstadoDelTurno inline desde={act()?.startedAt ?? null} paso={null} esperando={props.esperando} reintento={props.reintento} enFondo={props.enFondo ?? false} machineWait={props.machineWait} />}><span class="text-neutral-500">{t("chat.permission.title")}</span></Show></Show>}><span class="text-neutral-500">{props.handoff ? handoffStatus(props.handoff) : ""}</span></Show>}
                     />
                   </div>
+                    );
+                  })()}
                 </Match>
                 <Match when={mensaje()?.msg.meta === "history_gap"}>
                   <div class="col-start-1 min-w-0 py-1 text-center text-xs text-neutral-500" data-history-gap>
@@ -287,7 +295,12 @@ export function createChatThreadRow(props: ChatProps, deps: ChatThreadRowDeps) {
                     <article class="col-start-1 min-w-0 max-w-full">
                       <Markdown>{bm().msg.text}</Markdown>
                       <Show
-                        when={props.busy && mensajeDe(b())?.i === props.msgs.length - 1}
+                        when={
+                          props.busy &&
+                          mensajeDe(b())?.i === props.msgs.length - 1 &&
+                          mensajeDe(b())?.msg.role === "agent" &&
+                          mensajeDe(b())?.msg.duration_ms === undefined
+                        }
                       >
                         <span
                           class="ml-0.5 inline-block h-4 w-0.5 translate-y-0.5 bg-primary animate-danil-pulse"

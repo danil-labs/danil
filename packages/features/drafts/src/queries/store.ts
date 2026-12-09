@@ -56,7 +56,34 @@ function sameSpans(a: readonly Span[] | undefined, b: readonly Span[] | undefine
   const right = b ?? [];
   return left.length === right.length && left.every((s, i) => s.start === right[i].start && s.end === right[i].end && s.text === right[i].text);
 }
-type MentionStack = { past: HistoryEntry[]; future: HistoryEntry[] };
+type MentionStack = { past: HistoryEntry[]; future: HistoryEntry[]; refPast: number; refFuture: number };
+const hasEntryRefs = (item: HistoryEntry) => Boolean(item.task_mentions?.length || item.recipients?.length);
+const pushPast = (stack: MentionStack, item: HistoryEntry) => {
+  stack.past.push(item);
+  if (hasEntryRefs(item)) stack.refPast++;
+  if (stack.past.length > 100) {
+    const dropped = stack.past.shift();
+    if (dropped && hasEntryRefs(dropped)) stack.refPast--;
+  }
+};
+const popPast = (stack: MentionStack) => {
+  const item = stack.past.pop();
+  if (item && hasEntryRefs(item)) stack.refPast--;
+  return item;
+};
+const pushFuture = (stack: MentionStack, item: HistoryEntry) => {
+  stack.future.push(item);
+  if (hasEntryRefs(item)) stack.refFuture++;
+};
+const popFuture = (stack: MentionStack) => {
+  const item = stack.future.pop();
+  if (item && hasEntryRefs(item)) stack.refFuture--;
+  return item;
+};
+const clearFuture = (stack: MentionStack) => {
+  stack.future.length = 0;
+  stack.refFuture = 0;
+};
 type DraftSlot = { present: Signal<boolean>; input: Signal<string>; meta: Signal<DraftMeta>; view: Draft };
 
 /** Draft text, references and material survive view switches, but never workspace switches. */
@@ -89,7 +116,7 @@ export function createDraftsStore(deps: Dependencies) {
   const stackOf = (key: string) => {
     let stack = mentionHistories.get(key);
     if (!stack) {
-      stack = { past: [], future: [] };
+      stack = { past: [], future: [], refPast: 0, refFuture: 0 };
       mentionHistories.set(key, stack);
     }
     return stack;
@@ -163,21 +190,16 @@ export function createDraftsStore(deps: Dependencies) {
 
   function changeTextAt(key: string, value: string, inputType?: string, change?: TextEdit) {
     const slot = slotOf(key);
-    const prev = untrack(() => snapshot(slot));
-    const snap = entry(prev);
+    const prevInput = untrack(slot.input[0]);
+    const prevMeta = untrack(slot.meta[0]);
+    const snap: HistoryEntry = { text: prevInput, task_mentions: prevMeta.task_mentions, recipients: prevMeta.recipients };
     const stack = stackOf(key);
-    stack.past.push(snap);
-    if (stack.past.length > 100) stack.past.shift();
-    stack.future.length = 0;
+    pushPast(stack, snap);
+    clearFuture(stack);
 
     let nextMentions: TaskMention[] | undefined;
     let nextRecipients: Recipient[] | undefined;
-    const hasRefs = Boolean(
-      prev.task_mentions?.length ||
-      prev.recipients?.length ||
-      stack.past.some(item => item.task_mentions?.length || item.recipients?.length),
-    );
-    if (hasRefs) {
+    if (stack.refPast > 0) {
       const restored = inputType?.startsWith("history") ? [...stack.past].reverse().find(item => item.text === value) : undefined;
       const next = editDraft(snap, value, change);
       nextMentions = restored?.task_mentions ?? next.task_mentions;
@@ -187,9 +209,8 @@ export function createDraftsStore(deps: Dependencies) {
     batch(() => {
       slot.present[1](true);
       slot.input[1](value);
-      if (!sameSpans(prev.task_mentions, nextMentions) || !sameSpans(prev.recipients, nextRecipients)) {
-        const meta = untrack(slot.meta[0]);
-        slot.meta[1]({ ...meta, task_mentions: nextMentions, recipients: nextRecipients });
+      if (!sameSpans(prevMeta.task_mentions, nextMentions) || !sameSpans(prevMeta.recipients, nextRecipients)) {
+        slot.meta[1]({ ...prevMeta, task_mentions: nextMentions, recipients: nextRecipients });
       }
     });
   }
@@ -199,21 +220,11 @@ export function createDraftsStore(deps: Dependencies) {
     const slot = slotOf(key);
     const draft = untrack(() => snapshot(slot));
     const stack = mentionHistories.get(key);
-    const past = stack?.past ?? [];
-    const future = stack?.future ?? [];
-    if (!past.some(i => i.task_mentions?.length || i.recipients?.length) &&
-      !future.some(i => i.task_mentions?.length || i.recipients?.length) &&
-      !draft.task_mentions?.length && !draft.recipients?.length) return false;
-    const next = (redo ? future : past).at(-1);
+    if (!stack || (!stack.refPast && !stack.refFuture && !draft.task_mentions?.length && !draft.recipients?.length)) return false;
+    const next = redo ? popFuture(stack) : popPast(stack);
     if (!next) return false;
-    const targetStack = stackOf(key);
-    if (redo) {
-      targetStack.future.pop();
-      targetStack.past.push(entry(draft));
-    } else {
-      targetStack.past.pop();
-      targetStack.future.push(entry(draft));
-    }
+    if (redo) pushPast(stack, entry(draft));
+    else pushFuture(stack, entry(draft));
     batch(() => {
       slot.present[1](true);
       slot.input[1](next.text);
@@ -228,9 +239,8 @@ export function createDraftsStore(deps: Dependencies) {
     const prev = untrack(() => snapshot(slot));
     const snap = entry(prev);
     const stack = stackOf(key);
-    stack.past.push(snap);
-    if (stack.past.length > 100) stack.past.shift();
-    stack.future.length = 0;
+    pushPast(stack, snap);
+    clearFuture(stack);
     const after = next(snap);
     batch(() => {
       slot.present[1](true);

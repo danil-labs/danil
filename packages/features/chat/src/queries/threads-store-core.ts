@@ -1,6 +1,6 @@
 import { batch, createMemo, createSignal, type Setter, untrack } from "solid-js";
 import { isTypingActive } from "../../../../ui/src/lib/typingActivity.ts";
-import { anexarDeltas, anexarRazonamiento, type ChatEvent, mensajesDelHilo, type Session, type TranscriptOrigin, transcripcion } from "../model/transcript.ts";
+import { anexarDeltas, anexarRazonamientos, type ChatEvent, mensajesDelHilo, type Session, type TranscriptOrigin, transcripcion } from "../model/transcript.ts";
 import type { HandoverState } from "../model/handover.ts";
 import { HistoryPager, hasOlder, hasRecentGap, type OlderState } from "../model/history.ts";
 import { lotesDeDeltas, type FrameChunk } from "../model/deltaFrames.ts";
@@ -71,17 +71,17 @@ export function createThreadsCore(deps: {
   const aplicarLote = (mensajes: Msg[], chunks: FrameChunk[]): Msg[] => {
     let current = mensajes;
     let pendingDeltas: Extract<FrameChunk, { kind: "delta" }>[] = [];
-    const flushDeltas = () => {
-      if (!pendingDeltas.length) return;
-      current = anexarDeltas(current, pendingDeltas);
-      pendingDeltas = [];
+    let pendingReasoning: Extract<FrameChunk, { kind: "reasoning" }>[] = [];
+    const flushPending = () => {
+      if (pendingDeltas.length) { current = anexarDeltas(current, pendingDeltas); pendingDeltas = []; }
+      if (pendingReasoning.length) { current = anexarRazonamientos(current, pendingReasoning); pendingReasoning = []; }
     };
     for (const chunk of chunks) {
-      if (chunk.kind === "delta") pendingDeltas.push(chunk);
-      else if (chunk.kind === "reasoning") { flushDeltas(); current = anexarRazonamiento(current, chunk); }
-      else { flushDeltas(); current = chunk.apply(current); }
+      if (chunk.kind === "delta") { if (pendingReasoning.length) flushPending(); pendingDeltas.push(chunk); }
+      else if (chunk.kind === "reasoning") { if (pendingDeltas.length) flushPending(); pendingReasoning.push(chunk); }
+      else { flushPending(); current = chunk.apply(current); }
     }
-    flushDeltas();
+    flushPending();
     return current;
   };
   const deltasPorCuadro = lotesDeDeltas<FrameChunk>(
