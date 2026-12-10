@@ -8,8 +8,6 @@ use terminus_engine_protocol::Error;
 
 const ES: &str = include_str!("../../../src/locales/es/shell.json");
 const EN: &str = include_str!("../../../src/locales/en/shell.json");
-/// La última versión con el motor dentro de la app; sus datos no se tocan.
-const PREVIOUS_RELEASE: &str = "https://github.com/danil-labs/danil/releases/tag/v0.2.74";
 
 pub(super) fn phrase(frase: Frase) -> String {
     let catalog: Value = serde_json::from_str(if system_language().starts_with("es") {
@@ -27,9 +25,10 @@ pub fn show(error: &Error) {
     }
     let key = match error.code.as_str() {
         "engine_missing" => Frase::new("shell.startup.engine_missing"),
-        "engine_start_failed" | "service_busy" | "authority_incompatible" => {
-            Frase::new("shell.startup.engine_start_failed")
-        }
+        "engine_start_failed"
+        | "service_busy"
+        | "authority_incompatible"
+        | "master_handoff_invalid" => Frase::new("shell.startup.engine_start_failed"),
         "app_unavailable" => Frase::new("shell.startup.engine_down"),
         "invalid_token" => Frase::new("shell.startup.not_private"),
         "version_mismatch" => Frase::new("shell.service.version"),
@@ -40,9 +39,7 @@ pub fn show(error: &Error) {
         .set_title(phrase(Frase::new("shell.startup.title")))
         .set_description(format!(
             "{}\n\n{}",
-            phrase(key)
-                .replace("{log}", error.detail.as_str().unwrap_or_default())
-                .replace("{release}", PREVIOUS_RELEASE),
+            phrase(key).replace("{log}", error.detail.as_str().unwrap_or_default()),
             error.code
         ))
         .set_buttons(rfd::MessageButtons::Ok)

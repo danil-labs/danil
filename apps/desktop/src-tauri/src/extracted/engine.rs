@@ -22,8 +22,6 @@ pub const BUNDLED_ENGINE: &str = "danil-engine";
 pub const ENGINE_NAMES: [&str; 2] = ["danil-engine", "seldon-runtime"];
 // Un motor que rechaza o muere sale enseguida por `try_wait`; este plazo solo corta a uno vivo y lento.
 const START_TIMEOUT: Duration = Duration::from_secs(300);
-// Adoptar una raíz real de 0.2.74 tardó unos 25 s; el traspaso enseña el paso mientras tanto.
-const ADOPT_TIMEOUT: Duration = Duration::from_secs(600);
 
 #[derive(Clone)]
 pub struct Paths {
@@ -118,16 +116,12 @@ pub fn prepare(paths: &Paths) -> Result<()> {
 }
 
 /// La selección del motor de esta ventana: el vivo sobre la raíz o uno recién lanzado.
-/// `adopt` pasa `--adopt-existing`: solo tras el traspaso que la persona aceptó.
-pub fn ensure(paths: &Paths, adopt: bool) -> Result<PathBuf> {
+pub fn ensure(paths: &Paths) -> Result<PathBuf> {
     if super::engine_profile::managed(&paths.data)? {
-        if adopt {
-            return Err(Error::new("managed_service_unavailable"));
-        }
         return attach_managed(paths, START_TIMEOUT);
     }
     prepare(paths)?;
-    // La raíz de 0.2.74 ya existe y es del motor validarla; una nueva la crea él.
+    // La raíz de producción la crea y valida el motor.
     if paths.identity != PRODUCTION {
         private_dir(&paths.data)?;
     }
@@ -190,8 +184,8 @@ pub fn ensure(paths: &Paths, adopt: bool) -> Result<PathBuf> {
         return Err(Error::new("window_replaced"));
     }
     let offset = std::fs::metadata(&paths.launch_log).map_or(0, |m| m.len());
-    let mut child = spawn(paths, adopt)?;
-    let deadline = Instant::now() + if adopt { ADOPT_TIMEOUT } else { START_TIMEOUT };
+    let mut child = spawn(paths)?;
+    let deadline = Instant::now() + START_TIMEOUT;
     while Instant::now() < deadline {
         if child.try_wait()?.is_some() {
             return Err(failed(paths, offset));
@@ -577,7 +571,7 @@ fn installed_engine(paths: &Paths, bundled: PathBuf) -> PathBuf {
     bundled
 }
 
-fn spawn(paths: &Paths, adopt: bool) -> Result<Child> {
+fn spawn(paths: &Paths) -> Result<Child> {
     if super::engine_profile::managed(&paths.data)? {
         return Err(Error::new("managed_service_unavailable"));
     }
@@ -603,15 +597,9 @@ fn spawn(paths: &Paths, adopt: bool) -> Result<Child> {
     if paths.identity == PRODUCTION {
         command.arg("--production-identity");
     }
-    if adopt {
-        command.arg("--adopt-existing");
-    }
     #[cfg(target_os = "macos")]
     let master_pipe = super::master_handoff::prepare(&exe, &paths.identity, &mut command);
-    log::info!(
-        "[engine] starting identity={} adopt={adopt}",
-        paths.identity
-    );
+    log::info!("[engine] starting identity={}", paths.identity);
     let (child, outside) = spawn_detached(&mut command)?;
     #[cfg(target_os = "macos")]
     drop(master_pipe);
@@ -695,7 +683,7 @@ fn failed(paths: &Paths, offset: u64) -> Error {
         .filter(|code| {
             matches!(
                 code.as_str(),
-                "adoption_required" | "service_busy" | "authority_incompatible"
+                "service_busy" | "authority_incompatible" | "master_handoff_invalid"
             )
         })
         .unwrap_or_else(|| "engine_start_failed".into());
@@ -766,7 +754,9 @@ fn private_file(path: &Path) -> Result<File> {
 
 #[cfg(test)]
 mod tests {
-    use super::{beside, differs, only_operations, working, BUNDLED_ENGINE, ENGINE_NAMES};
+    use super::{
+        beside, differs, failed, only_operations, working, Paths, BUNDLED_ENGINE, ENGINE_NAMES,
+    };
     use serde_json::json;
 
     #[test]
@@ -823,5 +813,37 @@ mod tests {
         assert!(!only_operations(
             &json!({"turns": null, "downloading": true, "operations": []})
         ));
+    }
+
+    #[test]
+    fn failed_parses_active_engine_codes_and_ignores_retired_adoption_required() {
+        let folder = tempfile::tempdir().unwrap();
+        let launch_log = folder.path().join("engine-launch.log");
+        let paths = Paths {
+            identity: "ai.danil.desktop.dev".into(),
+            root: folder.path().to_path_buf(),
+            data: folder.path().join("engine"),
+            resources: folder.path().to_path_buf(),
+            window: folder.path().join("window"),
+            selection: folder.path().join("selection.json"),
+            launch_log: launch_log.clone(),
+        };
+        for (line, expected) in [
+            (
+                "authority: bad_owner\ncli.error.authority_incompatible\n",
+                "authority_incompatible",
+            ),
+            ("cli.error.service_busy\n", "service_busy"),
+            (
+                "cli.error.master_handoff_invalid\n",
+                "master_handoff_invalid",
+            ),
+            ("cli.error.adoption_required\n", "engine_start_failed"),
+            ("unexpected crash\n", "engine_start_failed"),
+        ] {
+            std::fs::write(&launch_log, line).unwrap();
+            let err = failed(&paths, 0);
+            assert_eq!(err.code, expected);
+        }
     }
 }

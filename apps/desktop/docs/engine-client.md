@@ -271,12 +271,11 @@ is a new folder name. `scripts/work-tools.py` builds it from the pins in
   shared lock on its `ready` file. Copies from 0.2.89 and earlier have no
   `ready` and are left alone.
 
-A release build uses the identity `ai.danil.terminus` and passes
-`--production-identity`. Its data root is the one 0.2.74 used,
-`<local data>/ai.danil.terminus`; what belongs to the window lives beside it,
-in `<local data>/ai.danil.terminus-window/` (`window/`,
-`selection.json`, `engine-launch.log`, `launch.lock`), never inside the data
-root.
+A release build uses the identity `ai.danil.desktop` and passes
+`--production-identity`. Its data root is `<local data>/ai.danil.desktop`;
+what belongs to the window lives beside it, in
+`<local data>/ai.danil.desktop-window/` (`window/`, `selection.json`,
+`engine-launch.log`, `launch.lock`), never inside the data root.
 
 The lab uses `ai.danil.desktop.dev`: a debug build, or any build with
 `TERMINUS_LAB_ROOT` (an absolute folder) or `TERMINUS_LAB_IDENTITY` (any
@@ -327,12 +326,12 @@ descriptor that is not private (`invalid_token`) with the root held fails at
 once. Free means no engine: the window starts the packaged engine, waits up to
 5 minutes for a descriptor written by that process while it stays alive (a
 rejection or crash ends the wait at once; a startup that checks many account
-files can take more than 30 seconds on a loaded machine), ten minutes with
-`--adopt-existing`: adopting a real 0.2.74 root took about 25 s, and the
-handoff screen shows that step meanwhile), and writes `selection.json`. If the
-binary is missing, the error is `engine_missing`; if it exits or does not
-answer, `engine_start_failed`. The startup notice then names the folder with
-the logs and links the 0.2.74 release, whose data the engine never touched.
+files can take more than 30 seconds on a loaded machine), and writes
+`selection.json`. If the binary is missing, the error is `engine_missing`; if it
+exits or does not answer, `engine_start_failed` (or `service_busy`,
+`authority_incompatible`, `master_handoff_invalid` when the engine reports that
+code in `engine-launch.log`). The failure screen and startup notice show the
+code and point to `engine-launch.log`.
 
 ### `engine.json` for the CLI
 
@@ -385,7 +384,7 @@ range on Windows, `flock` on Unix). It is best effort: the window
 waits up to 5 minutes for it and, without it, the root lock still stops a
 second engine.
 
-## Handoff from 0.2.74
+## macOS vault master handoff
 
 On macOS, each new engine launch can hand the vault master to a signed engine
 through an inherited pipe, after a noninteractive keychain read. This is gated
@@ -393,31 +392,8 @@ by the engine's `--help` advertising `--master-fd`; an older engine keeps its
 existing behavior. See [the macOS QA scenarios](master-fd-qa.md) for the gates
 and native validation that remains required.
 
-Before starting the engine, the window looks at the data root. If it holds
-0.2.74 data and no `seldon-authority.json`, or a 0.2.74 service answers on it,
-the window opens on the handoff screen instead of the app
-(`src-tauri/src/extracted/launcher.rs`, `packages/shell/src/shell/Launcher.tsx`). It
-does the same when the engine refuses with `cli.error.adoption_required`
-(0.2.74 opened the root again, or the app moved). After the person accepts:
-
-1. While the 0.2.74 window is open (the parent of its service, with the same
-   executable), it waits: with its window open, a stopped 0.2.74 service comes
-   back. On macOS the window cannot see that parent and infers it when a
-   stopped service reappears.
-2. It asks each 0.2.74 service for `service stop` only when its `status` shows
-   no turns; the service refuses with `task_busy` while any is live. Nothing
-   is killed.
-3. It waits for Git (`gc.pid`, `tmp_pack_*`), then starts the engine through
-   the same search-or-start with `--adopt-existing`.
-
-If the engine refuses, the screen shows the code, `engine-launch.log` and how
-to go back to 0.2.74, which opens the same data root once the engine stops.
 Inside an AppImage the engine is copied to `window/engine/` first, since the
 AppImage mount disappears with the window.
-
-With the engine running, a 0.2.74 window on the same root stays blank: it
-writes `app_unavailable` to `logs/Terminus.log` every few seconds. The window
-watches that file and shows a notice while it keeps growing.
 
 ## Selection
 

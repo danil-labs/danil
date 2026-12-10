@@ -9,7 +9,7 @@ const provider = available => ({ id: "zcode", label: "ZCode", available,
   external_install_url: external, source: available ? "system" : null, system_broken: false,
   limits: false, sin_cuenta: false, api_key: null, inferencia: "con_cuenta" });
 const base = {
-  launcher_state: { phase: "ready", blank_0274: false }, setup_required: false,
+  launcher_state: { phase: "ready" }, setup_required: false,
   list_language_packs: [], list_bundled_language_packs: [], window_ready: null, window_vitals: null,
   list_workspaces: workspace, workspaces_startup: workspace,
   list_projects: [], list_sources: [], list_live_sessions: [], list_live_turns: [],

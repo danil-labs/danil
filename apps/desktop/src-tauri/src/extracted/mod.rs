@@ -1,6 +1,5 @@
 //! Ventana habitual conectada exclusivamente al motor privado seleccionado.
-//! Sin argumentos usa el motor empaquetado, que se resuelve con la ventana ya abierta;
-//! una raíz de 0.2.74 pasa antes por el traspaso.
+//! Sin argumentos usa el motor empaquetado, que se resuelve con la ventana ya abierta.
 mod appearance;
 mod background_service;
 mod desk_auth;
@@ -57,7 +56,7 @@ fn open() -> Result<()> {
                 return Ok(());
             }
         }
-        // Sin ventana abierta o sin clave legible, el enlace arranca Terminus como siempre.
+        // Sin ventana abierta o sin clave legible, el enlace arranca Danil como siempre.
         args.truncate(1);
     }
     let selection = match args.as_slice() {
@@ -69,10 +68,7 @@ fn open() -> Result<()> {
             }
             let found = engine::paths()?;
             engine::prepare(&found)?;
-            let launcher = match launcher::reason(&found) {
-                Some(reason) => launcher::Launcher::handoff(found, reason),
-                None => launcher::Launcher::connecting(found),
-            };
+            let launcher = launcher::Launcher::connecting(found);
             start(None, true, launcher);
             return Ok(());
         }
@@ -362,7 +358,7 @@ fn title(app: &tauri::AppHandle) -> String {
         .to_owned()
 }
 
-/// Sin cliente, la ventana abre en el traspaso y el lanzador registra el estado al conectar.
+/// Sin cliente, la ventana abre conectando y el lanzador registra el estado al conectar.
 fn start(client: Option<Arc<Client>>, autostart: bool, launcher: launcher::Launcher) {
     let _ = desktop::STARTED.set(std::time::Instant::now());
     let state = client.map(|client| Arc::new(proxy::State::new(client, autostart)));
