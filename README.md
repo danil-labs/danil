@@ -73,12 +73,12 @@ for explicit launcher installation, collision checks and engine dependencies.
 ```sh
 pnpm install
 pnpm window:build            # debug build of the window, frontend embedded
-pnpm engine:download         # seldon-runtime pinned in apps/desktop/seldon-runtime.lock
+pnpm engine:download         # danil-engine pinned in apps/desktop/danil-engine.lock
 pnpm engine:start            # starts the engine with throwaway data and opens the window
 ```
 
 `pnpm engine:start` keeps everything under `apps/desktop/.engine/lab/`: its own data
-directory, HOME and temp folder, and the engine identity `ai.danil.seldon.dev`.
+directory, HOME and temp folder, and the engine identity `ai.danil.desktop.dev`.
 It never touches the data, keychain or accounts of an installed Danil. Stop
 the engine with `pnpm engine:stop` (it also stops by itself five minutes after
 the last window closes). `node scripts/engine.mjs help` lists every command.
@@ -151,7 +151,7 @@ The `seldon-runtime` engine is proprietary software by Danil and is not covered
 by this license. Its terms and third-party notices are published with each
 engine release: [TERMS.md](https://github.com/danil-labs/danil/releases/download/seldon-runtime-v0.2.73-4b8714c/TERMS.md) and
 [third-party notices by platform](https://github.com/danil-labs/danil/releases/tag/seldon-runtime-v0.2.73-4b8714c)
-for the version pinned in `apps/desktop/seldon-runtime.lock`.
+for the version pinned in `apps/desktop/danil-engine.lock`.
 
 "Danil" and its logo are trademarks of Danil. Some installers and installed
 identifiers still carry the Terminus name, also a trademark of Danil; the

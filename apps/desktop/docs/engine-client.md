@@ -8,7 +8,7 @@ Danil has two processes:
 - **The engine** (`seldon-runtime`): a proprietary binary by Danil. It owns the
   domain: workspaces, projects, tasks, agent turns, accounts, credentials and
   plugins. Its source is not in this repository. Development builds download it
-  pinned by version and SHA-256 (`seldon-runtime.lock`, `scripts/engine.mjs`).
+  pinned by version and SHA-256 (`danil-engine.lock`, `scripts/engine.mjs`).
 
 The window never runs the domain itself. Every `invoke` that is not a window
 function travels to the engine over RPC1.
@@ -22,14 +22,14 @@ y las instrucciones nativas del agente pertenecen al motor.
 La [integración de GitHub](github.md) usa los comandos existentes de proveedores,
 `check_environment` e `install_gh`. El motor añade `githubCli` al reporte de
 entorno; la ventana anterior ignora ese inventario opcional. Su distribución
-requiere actualizar el motor fijado en `seldon-runtime.lock`.
+requiere actualizar el motor fijado en `danil-engine.lock`.
 
 `list_providers` puede incluir `external_install_url` para proveedores cuya app
 oficial se instala por separado. Onboarding y Configuración abren ese enlace,
 omiten `install_provider` y vuelven a consultar la disponibilidad después de
 `check_environment`. La ventana acepta respuestas sin ese campo. ZCode requiere
 un motor que lo anuncie en `list_providers`; estos cambios de interfaz no actualizan
-el motor fijado en `seldon-runtime.lock`.
+el motor fijado en `danil-engine.lock`.
 
 La cuenta de Danil (Configuración → Cuenta de Danil) usa `danil_connect_start`,
 `danil_connect_status`, `danil_connect_options`, `danil_disconnect` y el evento
@@ -220,18 +220,16 @@ se registra en `EXTENSIONS`, fuera de la huella. Solo la ventana local
 
 Opened without arguments (a double click), the window uses the engine that
 ships with it: `danil-engine` next to the window executable, packaged as
-`bundle.externalBin` on every platform. The same bytes also ship as
-`seldon-runtime`, an alias the window never launches: hooks and launchers that
-a 0.3.2 engine wrote for its live turns point to that path. `ENGINE_NAMES` in
-`src-tauri/src/extracted/engine.rs` owns both names; without `danil-engine`
-(a local build) the window launches `seldon-runtime`. A live engine that does
-not run as the binary this window would launch counts as replaced (on macOS and
-Linux by path; on Windows by the `old_` prefix) and follows the same retirement
-as any other: stopped when it has no turns, used while it has them. On macOS
-`danil-engine` is signed with the identifier `seldon-runtime`
-(`scripts/macos-codesign/codesign`, put first on the `PATH` by
-`desktop-build.mjs`), and the window accepts `seldon-runtime` or
-`danil-engine` in its requirement. In an AppImage the stable copy is
+`bundle.externalBin` on every platform (`BUNDLED_ENGINE` in
+`src-tauri/src/extracted/engine.rs`). Without `danil-engine` (a local build)
+the window falls back to `seldon-runtime`, and `ENGINE_NAMES` keeps both names
+for upgrade cleanup of installations `<= 0.3.6` (`windows/hooks.nsh`,
+`update.rs`, `legacy.rs`). A live engine that does not run as the binary this
+window would launch counts as replaced (on macOS and Linux by path; on Windows
+by the `old_` prefix) and follows the same retirement as any other: stopped when
+it has no turns, used while it has them. On macOS `danil-engine` is signed with
+the identifier `danil-engine`, and `master_handoff.rs` accepts `danil-engine` or
+`seldon-runtime` in its requirement. In an AppImage the stable copy is
 `engine/danil-engine`; `engine/seldon-runtime` is removed at start once no
 process runs from it. Its `--resource-dir` is the
 installation's resource folder, the one Tauri's `resource_dir()` names (the
@@ -280,11 +278,11 @@ in `<local data>/ai.danil.terminus-window/` (`window/`,
 `selection.json`, `engine-launch.log`, `launch.lock`), never inside the data
 root.
 
-The lab uses `ai.danil.seldon.dev`: a debug build, or any build with
+The lab uses `ai.danil.desktop.dev`: a debug build, or any build with
 `TERMINUS_LAB_ROOT` (an absolute folder) or `TERMINUS_LAB_IDENTITY` (any
-identity except `ai.danil.terminus`). Then everything lives under one root:
+identity except `ai.danil.desktop`). Then everything lives under one root:
 
-| Path under `<local data>/ai.danil.seldon.dev/` (or `TERMINUS_LAB_ROOT`) | What it is |
+| Path under `<local data>/ai.danil.desktop.dev/` (or `TERMINUS_LAB_ROOT`) | What it is |
 |---|---|
 | `engine/` | the engine's `--data-dir` (its log is `engine/host.log`) |
 | `resource-versions/` | inside an AppImage, one verified copy of the bundled resources per build (`resources/` for builds without `resources-inventory.json`) |

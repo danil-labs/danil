@@ -252,24 +252,24 @@ jobs:
         id: engine-pinned
         run: |
           set -euo pipefail
-          missing=$(jq -r '.platforms | to_entries[] | select(.value.url == "" or .value.sha256 == "") | .key' seldon-runtime.lock)
+          missing=$(jq -r '.platforms | to_entries[] | select(.value.url == "" or .value.sha256 == "") | .key' danil-engine.lock)
           if [ -n "$missing" ]; then
-            echo "::error title=Motor sin fijar::seldon-runtime.lock no fija: $(echo $missing). Una release sin motor deja la app instalada sin abrir."
+            echo "::error title=Motor sin fijar::danil-engine.lock no fija: $(echo $missing). Una release sin motor deja la app instalada sin abrir."
             exit 1
           fi
           # La ventana deriva su contrato de commands.json y rechaza un motor que hable otro.
           vendored=$(sha256sum src-tauri/crates/engine-protocol/commands.json | cut -d' ' -f1)
-          pinned=$(jq -r .contract seldon-runtime.lock)
+          pinned=$(jq -r .contract danil-engine.lock)
           if [ "$vendored" != "$pinned" ]; then
-            echo "::error title=Motor con otro contrato::seldon-runtime.lock fija el contrato $pinned y la ventana habla $vendored: la app instalada no abriría su motor."
+            echo "::error title=Motor con otro contrato::danil-engine.lock fija el contrato $pinned y la ventana habla $vendored: la app instalada no abriría su motor."
             exit 1
           fi
           # Tauri suma a la base el archivo de cada plataforma; macOS no tiene archivo propio.
           for os in windows linux macos; do
             files=(src-tauri/tauri.conf.json)
             [ -f "src-tauri/tauri.$os.conf.json" ] && files+=("src-tauri/tauri.$os.conf.json")
-            jq -es 'map(.bundle.externalBin // []) | add | (index("binaries/danil-engine") != null and index("binaries/seldon-runtime") != null)' "${files[@]}" >/dev/null \
-              || { echo "::error title=Motor sin empaquetar::$os no declara danil-engine y su alias seldon-runtime en bundle.externalBin (${files[*]})."; exit 1; }
+            jq -es 'map(.bundle.externalBin // []) | add | (index("binaries/danil-engine") != null and index("binaries/seldon-runtime") == null)' "${files[@]}" >/dev/null \
+              || { echo "::error title=Motor sin empaquetar::$os debe declarar solo binaries/danil-engine en bundle.externalBin (${files[*]})."; exit 1; }
           done
 
       - name: Comparar con lo publicado
@@ -471,7 +471,7 @@ jobs:
 
       - run: pnpm install --frozen-lockfile
 
-      # El motor fijado en `seldon-runtime.lock`, verificado por su SHA-256 y
+      # El motor fijado en `danil-engine.lock`, verificado por su SHA-256 y
       # copiado a `src-tauri/binaries/` para `bundle.externalBin`, que lo declara
       # para las tres plataformas.
       - name: Colocar el motor como sidecar
@@ -485,7 +485,7 @@ jobs:
             linux) triples=(x86_64-unknown-linux-gnu) ;;
           esac
           expected=()
-          for t in "${triples[@]}"; do expected+=("danil-engine-$t" "seldon-runtime-$t"); done
+          for t in "${triples[@]}"; do expected+=("danil-engine-$t"); done
           for f in "${expected[@]}"; do
             [ -f "src-tauri/binaries/$f" ] || { echo "::error title=Motor sin empaquetar::falta src-tauri/binaries/$f."; exit 1; }
           done
@@ -552,13 +552,13 @@ jobs:
       # makensis lo regenera en cada build y no se descarga, así que SmartScreen
       # no lo evalúa; firmarlo costaba una firma por release.
       #
-      # **El motor viaja dentro.** `bundle.externalBin` declara `danil-engine` y su alias `seldon-runtime`, y
+      # **El motor viaja dentro.** `bundle.externalBin` declara `danil-engine`, y
       # Tauri le pasa ese `.exe` a `signCommand` salvo que ya llegue firmado
       # (`signtool verify /pa`, `sign_binaries_if_needed`, tauri-bundler 2.9.4).
       # El lock fija el `.exe` de Windows ya firmado por Danil, así que el motor
       # cuesta una firma por versión del motor, no por release: la primera release
       # que lo empaqueta sin firma lo firma y deja la copia firmada en el artefacto
-      # `seldon-runtime-windows-signed`, que se sube a la release del motor y se fija.
+      # `danil-engine-windows-signed`, que se sube a la release del motor y se fija.
       #
       # **En un ensayo, cero.** Los secrets de eSigner llegan vacíos y no se
       # pasa `signCommand`; el `.sig` de minisign sí se escribe, porque `publish`
@@ -691,10 +691,10 @@ jobs:
           : > "$T/signed.txt"
 
           # El motor como sidecar: Tauri lo busca en `src-tauri/<entrada>-<triple>.exe`
-          # y lo instala como `danil-engine.exe` y su alias `seldon-runtime.exe` (mismos bytes). Si ya llega firmado por Danil,
+          # y lo instala como `danil-engine.exe`. Si ya llega firmado por Danil,
           # Tauri no lo pasa por eSigner y no cuenta como firma de esta corrida.
           ENGINE_SIDECAR=""
-          ENGINE_ENTRY=$(jq -rs 'map(.bundle.externalBin // []) | add | map(select(test("seldon-runtime"))) | .[0] // ""' \
+          ENGINE_ENTRY=$(jq -rs 'map(.bundle.externalBin // []) | add | map(select(test("danil-engine"))) | .[0] // ""' \
             src-tauri/tauri.conf.json src-tauri/tauri.windows.conf.json)
           if [ -n "$ENGINE_ENTRY" ]; then
             ENGINE_FILE="src-tauri/${ENGINE_ENTRY}-x86_64-pc-windows-msvc.exe"
@@ -702,12 +702,12 @@ jobs:
             echo "ENGINE_PACKAGED=true" >> "$GITHUB_ENV"
             engine_signer=$(FILE_W="$(cygpath -w "$(realpath "$ENGINE_FILE")")" pwsh -NoProfile -Command '$s = Get-AuthenticodeSignature -LiteralPath $env:FILE_W; "{0}|{1}" -f $s.Status, $s.SignerCertificate.Subject' | tr -d '\r')
             case "$engine_signer" in
-              "Valid|"*"Software y Servicios Danil"*) echo "seldon-runtime ya llega firmado por Danil: Tauri no lo vuelve a firmar." ;;
+              "Valid|"*"Software y Servicios Danil"*) echo "danil-engine ya llega firmado por Danil: Tauri no lo vuelve a firmar." ;;
               *)
                 ENGINE_SIDECAR=$(basename "$ENGINE_FILE")
                 # En un ensayo no se firma: no hay copia firmada que guardar.
                 [ "${DRY_RUN:-false}" = "true" ] || echo "ENGINE_SIGNED_HERE=true" >> "$GITHUB_ENV"
-                echo "::warning title=Motor sin firma en el lock::seldon-runtime llega sin la firma de Danil ($engine_signer): lo firma eSigner (en un ensayo, no). Sube el artefacto seldon-runtime-windows-signed a la release del motor y fíjalo en seldon-runtime.lock para no volver a gastar esta firma." ;;
+                echo "::warning title=Motor sin firma en el lock::danil-engine llega sin la firma de Danil ($engine_signer): lo firma eSigner (en un ensayo, no). Sube el artefacto danil-engine-windows-signed a la release del motor y fíjalo en danil-engine.lock para no volver a gastar esta firma." ;;
             esac
           fi
 
@@ -776,7 +776,7 @@ jobs:
           $dir = Join-Path $env:LOCALAPPDATA $env:PRODUCT_NAME
           $failed = $false
           $required = @('danil-desktop.exe', 'uninstall.exe')
-          if ($env:ENGINE_PACKAGED -eq 'true') { $required += 'danil-engine.exe', 'seldon-runtime.exe' }
+          if ($env:ENGINE_PACKAGED -eq 'true') { $required += 'danil-engine.exe' }
           foreach ($expected in $required) {
             if (-not (Test-Path (Join-Path $dir $expected))) {
               Write-Output "::error::El instalador no dejó $expected en $dir."
@@ -823,18 +823,18 @@ jobs:
           if ($env:ENGINE_SIGNED_HERE -eq 'true') {
             $out = Join-Path $env:RUNNER_TEMP 'engine-signed'
             New-Item -ItemType Directory -Force $out | Out-Null
-            $signedEngine = Join-Path $out 'seldon-runtime-x86_64-pc-windows-msvc.exe'
-            Copy-Item -LiteralPath (Join-Path $dir 'seldon-runtime.exe') -Destination $signedEngine
+            $signedEngine = Join-Path $out 'danil-engine-x86_64-pc-windows-msvc.exe'
+            Copy-Item -LiteralPath (Join-Path $dir 'danil-engine.exe') -Destination $signedEngine
             $hash = (Get-FileHash -Algorithm SHA256 -LiteralPath $signedEngine).Hash.ToLowerInvariant()
             "ENGINE_SIGNED_DIR=$out" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
-            "### Motor firmado en esta corrida`n`nSHA-256 ``$hash``. Súbelo a la release del motor y fíjalo en ``seldon-runtime.lock``." | Out-File -Append -Encoding utf8 $env:GITHUB_STEP_SUMMARY
+            "### Motor firmado en esta corrida`n`nSHA-256 ``$hash``. Súbelo a la release del motor y fíjalo en ``danil-engine.lock``." | Out-File -Append -Encoding utf8 $env:GITHUB_STEP_SUMMARY
           }
 
       - name: Guardar el motor firmado
         if: runner.os == 'Windows' && env.ENGINE_SIGNED_HERE == 'true'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: seldon-runtime-windows-signed
+          name: danil-engine-windows-signed
           path: ${{ env.ENGINE_SIGNED_DIR }}
           if-no-files-found: error
           retention-days: 90
@@ -1192,11 +1192,11 @@ jobs:
           tar xzf release-assets/Danil.app.tar.gz
           file -b Danil.app/Contents/MacOS/danil-desktop | grep -q 'Mach-O 64-bit.*arm64'
           codesign --verify --deep --strict Danil.app
-          for engine in danil-engine seldon-runtime; do
-            file -b "Danil.app/Contents/MacOS/$engine" | grep -q 'Mach-O 64-bit.*arm64'
-            codesign -dv "Danil.app/Contents/MacOS/$engine" 2>&1 | grep -qx 'Identifier=seldon-runtime' \
-              || { echo "::error title=Motor con otro identificador::$engine no está firmado como seldon-runtime."; exit 1; }
-          done
+          file -b "Danil.app/Contents/MacOS/danil-engine" | grep -q 'Mach-O 64-bit.*arm64'
+          codesign -dv "Danil.app/Contents/MacOS/danil-engine" 2>&1 | grep -qx 'Identifier=danil-engine' \
+            || { echo "::error title=Motor con otro identificador::danil-engine no está firmado como danil-engine."; exit 1; }
+          [ ! -e "Danil.app/Contents/MacOS/seldon-runtime" ] \
+            || { echo "::error title=Binario duplicado::Danil.app no debe empaquetar seldon-runtime junto a danil-engine."; exit 1; }
           # Sin argumentos arrancaría el motor empaquetado. Con uno que no entiende
           # sale con `cli.error.invalid_request`: el ejecutable carga; la interfaz no se prueba.
           out=$(Danil.app/Contents/MacOS/danil-desktop --external-host 2>&1) && { echo "::error::Arrancó con un argumento inválido"; exit 1; }
@@ -1255,10 +1255,8 @@ jobs:
           console.log('Firma minisign del AppImage verificada.');
           JS
           chmod +x "release-assets/$APP"
-          for engine in danil-engine seldon-runtime; do
-            (cd "$RUNNER_TEMP" && "$GITHUB_WORKSPACE/release-assets/$APP" --appimage-extract "usr/bin/$engine" >/dev/null)
-            [ -x "$RUNNER_TEMP/squashfs-root/usr/bin/$engine" ] || { echo "::error title=Motor sin empaquetar::el AppImage no lleva usr/bin/$engine."; exit 1; }
-          done
+          (cd "$RUNNER_TEMP" && "$GITHUB_WORKSPACE/release-assets/$APP" --appimage-extract "usr/bin/danil-engine" >/dev/null)
+          [ -x "$RUNNER_TEMP/squashfs-root/usr/bin/danil-engine" ] || { echo "::error title=Motor sin empaquetar::el AppImage no lleva usr/bin/danil-engine."; exit 1; }
           out=$(timeout 60s xvfb-run -a "release-assets/$APP" --appimage-extract-and-run --external-host 2>&1) && { echo "::error::Arrancó con un argumento inválido"; exit 1; }
           echo "$out" | grep -q invalid_request
 

@@ -11,7 +11,7 @@ import { t } from "../../../../ui/src/lib/i18n";
 import { Button } from "../../../../ui/src/Button";
 import { Pressable } from "../../../../ui/src/Pressable";
 import { Spinner } from "../../../../ui/src/Spinner";
-import { createDanilSession, requestAccessInBrowser, TerminusLicense } from "../model/ports";
+import { createDanilSession, DanilLicense, requestAccessInBrowser } from "../model/ports";
 import { noteFirstLoginSignedIn } from "../../../../session/src/first-login-run.ts";
 import { rememberAccountWelcome } from "../model/account-welcome";
 
@@ -115,7 +115,7 @@ export default function ConnectAccount(props: { onListo: (result: ConnectAccount
         </Show>
 
         <Show when={session.license()}>
-          <TerminusLicense onRequest={requestAccessInBrowser} onRetry={() => void session.retry()} busy={session.busy()} compact />
+          <DanilLicense onRequest={requestAccessInBrowser} onRetry={() => void session.retry()} busy={session.busy()} compact />
         </Show>
         <Show when={signInMessage()}>
           {(m) => (

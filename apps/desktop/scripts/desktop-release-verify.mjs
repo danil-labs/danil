@@ -8,8 +8,8 @@ import { basename, delimiter, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-// Igual que ENGINE_NAMES en src-tauri/src/extracted/engine.rs (guarda `engine-names`).
-export const ENGINE_NAMES = ["danil-engine", "seldon-runtime"];
+// Igual que BUNDLED_ENGINE en src-tauri/src/extracted/engine.rs (guarda `engine-names`).
+export const ENGINE_NAMES = ["danil-engine"];
 export const COMPANION_BINARIES = [
   { key: "cli", name: "danil" },
   { key: "kn", name: "kn" },
@@ -53,9 +53,8 @@ export function companionPaths(plan) {
 const sha256 = (path) => createHash("sha256").update(readFileSync(path)).digest("hex");
 
 /**
- * `danil-engine` y su alias tienen los mismos bytes y son los del lock (`accepted`: los SHA-256
- * que valen en esta plataforma). En macOS la firma cambia los bytes: ahí se pide `accepted = null`
- * y solo se exige que estén los dos.
+ * `danil-engine` lleva los bytes del lock (`accepted`: los SHA-256 que valen en esta plataforma).
+ * En macOS la firma cambia los bytes: ahí se pide `accepted = null` y solo se exige que esté.
  */
 export function checkEngines(paths, accepted) {
   const problems = [];
@@ -68,7 +67,7 @@ export function checkEngines(paths, accepted) {
   const hashes = new Map(present.map((path) => [path, sha256(path)]));
   if (new Set(hashes.values()).size > 1) problems.push(`${present.map((path) => basename(path)).join(" y ")} no tienen los mismos bytes`);
   for (const [path, hash] of hashes) {
-    if (!accepted.has(hash)) problems.push(`${basename(path)} (sha256 ${hash}) no es el motor fijado en seldon-runtime.lock`);
+    if (!accepted.has(hash)) problems.push(`${basename(path)} (sha256 ${hash}) no es el motor fijado en danil-engine.lock`);
   }
   return problems;
 }
@@ -84,30 +83,30 @@ export function checkCompanions(entries) {
     if (!accepted) continue;
     const hash = sha256(path);
     if (!accepted.has(hash)) {
-      problems.push(`${basename(path)} (sha256 ${hash}) no es el binario ${name} fijado en seldon-runtime.lock`);
+      problems.push(`${basename(path)} (sha256 ${hash}) no es el binario ${name} fijado en danil-engine.lock`);
       continue;
     }
     if (expectedSize !== undefined && hash === pinnedSha256) {
       const actualSize = statSync(path).size;
       if (actualSize !== expectedSize) {
-        problems.push(`${basename(path)} mide ${actualSize} bytes; seldon-runtime.lock fija ${expectedSize}`);
+        problems.push(`${basename(path)} mide ${actualSize} bytes; danil-engine.lock fija ${expectedSize}`);
       }
     }
   }
   return problems;
 }
 
-/** En macOS los dos se firman con el identificador `seldon-runtime` que exige la ventana. */
+/** En macOS el motor se firma con su propio identificador (`danil-engine`). */
 export function checkEngineIdentifiers(paths, describe = codesignDetails) {
   return paths
     .filter((path) => existsSync(path))
     .flatMap((path) => {
       const identifier = /^Identifier=(.+)$/m.exec(describe(path))?.[1];
-      return identifier === "seldon-runtime" ? [] : [`${basename(path)} está firmado como ${identifier ?? "nada"}, no como seldon-runtime`];
+      return identifier === "danil-engine" ? [] : [`${basename(path)} está firmado como ${identifier ?? "nada"}, no como danil-engine`];
     });
 }
 
-/** En macOS `danil` y `kn` se firman con su propio nombre, no como `seldon-runtime`. */
+/** En macOS `danil` y `kn` se firman con su propio nombre. */
 export function checkCompanionIdentifiers(entries, describe = codesignDetails) {
   return entries
     .filter(({ path }) => existsSync(path))
@@ -128,10 +127,10 @@ function codesignDetails(path) {
  */
 function acceptedEngines(plan, scratch) {
   if (plan.platform === "darwin") return null;
-  const lock = JSON.parse(readFileSync(join(ROOT, "seldon-runtime.lock"), "utf8"));
+  const lock = JSON.parse(readFileSync(join(ROOT, "danil-engine.lock"), "utf8"));
   const [target] = plan.targets;
   const pinned = lock.platforms?.[target]?.sha256;
-  if (!pinned) throw new Error(`seldon-runtime.lock no fija ${target}`);
+  if (!pinned) throw new Error(`danil-engine.lock no fija ${target}`);
   const accepted = new Set([pinned]);
   if (plan.platform !== "linux") return accepted;
   const sidecar = join(ROOT, "src-tauri/binaries", `${ENGINE_NAMES[0]}-${target}`);
@@ -146,13 +145,13 @@ function acceptedEngines(plan, scratch) {
   return accepted;
 }
 
-/** Binarios hermanos esperados en este paquete según `seldon-runtime.lock` (vacío en locks sin `cli`/`kn`). */
+/** Binarios hermanos esperados en este paquete según `danil-engine.lock` (vacío en locks sin `cli`/`kn`). */
 export function resolveCompanions(
   plan,
   base,
   scratch,
   {
-    lock = JSON.parse(readFileSync(join(ROOT, "seldon-runtime.lock"), "utf8")),
+    lock = JSON.parse(readFileSync(join(ROOT, "danil-engine.lock"), "utf8")),
     binariesDir = join(ROOT, "src-tauri/binaries"),
     patchelf = process.env.TERMINUS_REAL_PATCHELF || "patchelf",
     runCommand = run,
@@ -160,16 +159,16 @@ export function resolveCompanions(
 ) {
   const [target] = plan.targets;
   const platformPin = lock.platforms?.[target];
-  if (!platformPin) throw new Error(`seldon-runtime.lock no fija ${target}`);
+  if (!platformPin) throw new Error(`danil-engine.lock no fija ${target}`);
   const resolved = [];
   for (const { key, name, rel } of companionPaths(plan)) {
     const spec = platformPin[key];
     if (!spec) continue;
     if (typeof spec.sha256 !== "string" || !SHA256_RE.test(spec.sha256)) {
-      throw new Error(`seldon-runtime.lock declara ${target}.${key} con sha256 inválido`);
+      throw new Error(`danil-engine.lock declara ${target}.${key} con sha256 inválido`);
     }
     if (spec.size !== undefined && (!Number.isInteger(spec.size) || spec.size <= 0)) {
-      throw new Error(`seldon-runtime.lock declara ${target}.${key} con size inválido`);
+      throw new Error(`danil-engine.lock declara ${target}.${key} con size inválido`);
     }
     let accepted = null;
     if (plan.platform !== "darwin") {

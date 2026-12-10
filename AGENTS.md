@@ -191,15 +191,12 @@ installed-update transition, not a find and replace.
 
 > Exception (2026-12-07): the migration away from these identifiers runs under the danil-workspace decision [2026-12-07 excepción de migración del identificador desktop](https://github.com/danil-labs/danil-workspace/blob/main/docs/decisions/2026-12-07-excepcion-migracion-identificador-desktop.md): clients read the old name only through `packages/ui/src/lib/legacyCompat.ts` until its retirement window closes (90 days after the Ola B cutover), and `apps/desktop/scripts/guards/no-terminus-literal.mjs` keeps the literal from growing.
 
-The engine binary is `danil-engine`. These keep `seldon` on purpose, because they are saved
-data, signing trust, the engine updater or the VM layout. Renaming any of them needs an
+The engine binary is `danil-engine` (pinned in `apps/desktop/danil-engine.lock`, signed natively as `danil-engine` on macOS, and developed locally with lab identity `ai.danil.desktop.dev`). These keep `seldon` on purpose, because they are saved
+data, the engine updater or the VM layout. Renaming any of them needs an
 architect-reviewed transition (`terminus-workspace` decision 2026-11-18, engine rename):
 - the data-root files `seldon-runtime.lock`, `seldon-endpoint.json` and `seldon-authority.json`;
-- the macOS code-signing identifier `seldon-runtime` of the bundled engine;
-- the bundled alias `seldon-runtime` beside the window, until the alias removal conditions are met;
-- the repo file `apps/desktop/seldon-runtime.lock` and its `name`;
-- engine releases `seldon-runtime-v*`, `seldon-runtime.json(.sig)` and `seldon-runtime-<triple>` assets;
-- identities `ai.danil.seldon.dev` (lab) and `ai.danil.seldon.vm`;
+- engine releases `seldon-runtime-v*`, `seldon-runtime.json(.sig)` and `seldon-runtime-<triple>` assets (accepted alongside `danil-engine-v*` during transition);
+- identity `ai.danil.seldon.vm`;
 - VM names `seldon-host@`, `/opt/seldon`, `/Users/Shared/seldon` and `SELDON_*` variables.
 
 Internal crate names (`seldon-existing-runtime`, `seldon_engine_manifest`) are not product

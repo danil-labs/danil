@@ -1,7 +1,7 @@
 //! Sin `--external-host`, la ventana usa el motor que viaja con ella: reutiliza
 //! uno vivo sobre su carpeta de datos o lanza `danil-engine` junto al
 //! ejecutable. Un release abre la raíz de `ai.danil.desktop`; el
-//! laboratorio usa `ai.danil.seldon.dev` y nunca esa raíz. Un candado evita que
+//! laboratorio usa `ai.danil.desktop.dev` y nunca esa raíz. Un candado evita que
 //! dos ventanas arranquen dos motores. Ver `docs/engine-client.md`.
 use std::{
     fs::{File, OpenOptions},
@@ -13,10 +13,12 @@ use std::{
 use terminus_engine_protocol::{Error, Result, Selection, VERSION};
 
 pub const PRODUCTION: &str = "ai.danil.desktop";
-pub const LAB_IDENTITY: &str = "ai.danil.seldon.dev";
-/// El motor junto a la ventana, en el orden en que se busca: el que se lanza y el alias con los
-/// mismos bytes que conserva las rutas de los turnos de la 0.3.2. `scripts/guards/engine-names.mjs`
-/// los compara con `tauri.conf.json` y `windows/hooks.nsh`.
+pub const LAB_IDENTITY: &str = "ai.danil.desktop.dev";
+/// El binario del motor que viaja empaquetado junto a la ventana.
+/// `scripts/guards/engine-names.mjs` lo compara con `tauri.conf.json`, `engine.mjs` y `desktop-release-verify.mjs`.
+pub const BUNDLED_ENGINE: &str = "danil-engine";
+/// El motor junto a la ventana y su nombre heredado de versiones <= 0.3.6 para fallback y
+/// limpieza al actualizar (`windows/hooks.nsh`, `update.rs`, `legacy.rs`).
 pub const ENGINE_NAMES: [&str; 2] = ["danil-engine", "seldon-runtime"];
 // Un motor que rechaza o muere sale enseguida por `try_wait`; este plazo solo corta a uno vivo y lento.
 const START_TIMEOUT: Duration = Duration::from_secs(300);
@@ -764,7 +766,7 @@ fn private_file(path: &Path) -> Result<File> {
 
 #[cfg(test)]
 mod tests {
-    use super::{beside, differs, only_operations, working, ENGINE_NAMES};
+    use super::{beside, differs, only_operations, working, BUNDLED_ENGINE, ENGINE_NAMES};
     use serde_json::json;
 
     #[test]
@@ -781,7 +783,8 @@ mod tests {
         assert_eq!(beside(&exe), Some(file("seldon-runtime")));
         std::fs::write(file("danil-engine"), b"engine").unwrap();
         assert_eq!(beside(&exe), Some(file("danil-engine")));
-        assert_eq!(ENGINE_NAMES, ["danil-engine", "seldon-runtime"]);
+        assert_eq!(BUNDLED_ENGINE, "danil-engine");
+        assert_eq!(ENGINE_NAMES, [BUNDLED_ENGINE, "seldon-runtime"]);
     }
 
     #[test]

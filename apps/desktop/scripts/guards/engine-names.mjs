@@ -1,10 +1,9 @@
 #!/usr/bin/env node
 /**
- * Los nombres del motor empaquetado tienen un dueño: `ENGINE_NAMES` en
- * `src-tauri/src/extracted/engine.rs` (`danil-engine` y su alias `seldon-runtime`,
- * renombre del motor). Este guarda falla si `externalBin`,
- * las macros del instalador de Windows o las listas de los scripts pierden uno, y si
- * un sidecar ya puesto en `src-tauri/binaries/` no tiene los bytes del lock.
+ * Los nombres del motor tienen un dueño en `src-tauri/src/extracted/engine.rs`:
+ * `BUNDLED_ENGINE` (`danil-engine`) es el único binario empaquetado en `externalBin`
+ * y en los scripts; `ENGINE_NAMES` incluye además el nombre heredado (`seldon-runtime`)
+ * para las macros de limpieza al actualizar en `windows/hooks.nsh`.
  */
 import { createHash } from "node:crypto";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
@@ -16,21 +15,30 @@ const read = (file) => readFileSync(join(DESKTOP, file), "utf8");
 const violations = [];
 
 const ENGINE_RS = "src-tauri/src/extracted/engine.rs";
-const owner = /pub const ENGINE_NAMES: \[&str; \d+\] = \[([^\]]*)\];/.exec(read(ENGINE_RS));
-const names = owner ? [...owner[1].matchAll(/"([^"]+)"/g)].map((match) => match[1]) : [];
-if (names.length < 2) violations.push(`${ENGINE_RS}  no declara ENGINE_NAMES con el motor y su alias`);
+const engineRs = read(ENGINE_RS);
+const bundledOwner = /pub const BUNDLED_ENGINE: &str = "([^"]+)";/.exec(engineRs);
+const bundledName = bundledOwner?.[1] ?? "";
+if (!bundledName) violations.push(`${ENGINE_RS}  no declara BUNDLED_ENGINE`);
 
-const same = (list) => list.length === names.length && list.every((name, i) => name === names[i]);
+const owner = /pub const ENGINE_NAMES: \[&str; \d+\] = \[([^\]]*)\];/.exec(engineRs);
+const names = owner ? [...owner[1].matchAll(/"([^"]+)"/g)].map((match) => match[1]) : [];
+if (names.length < 2 || (bundledName && names[0] !== bundledName)) {
+  violations.push(`${ENGINE_RS}  ENGINE_NAMES debe empezar con BUNDLED_ENGINE e incluir el nombre heredado para limpieza`);
+}
+
+const packaged = bundledName ? [bundledName] : [];
+const legacyNames = names.filter((name) => name !== bundledName);
+const same = (list, expected) => list.length === expected.length && list.every((name, i) => name === expected[i]);
 
 const externalBin = JSON.parse(read("src-tauri/tauri.conf.json")).bundle?.externalBin ?? [];
 const bundled = externalBin.filter((entry) => names.some((name) => entry === `binaries/${name}`));
-if (!same(bundled.map((entry) => entry.slice("binaries/".length)))) {
-  violations.push(`src-tauri/tauri.conf.json  bundle.externalBin lleva ${JSON.stringify(externalBin)}; ENGINE_NAMES pide ${JSON.stringify(names.map((name) => `binaries/${name}`))}`);
+if (!same(bundled.map((entry) => entry.slice("binaries/".length)), packaged)) {
+  violations.push(`src-tauri/tauri.conf.json  bundle.externalBin lleva ${JSON.stringify(externalBin)}; BUNDLED_ENGINE pide solo ${JSON.stringify(packaged.map((name) => `binaries/${name}`))}`);
 }
 for (const platform of ["linux", "windows", "macos"]) {
   const file = `src-tauri/tauri.${platform}.conf.json`;
   if (existsSync(join(DESKTOP, file)) && JSON.parse(read(file)).bundle?.externalBin) {
-    violations.push(`${file}  redefine bundle.externalBin: el motor y su alias se declaran solo en tauri.conf.json`);
+    violations.push(`${file}  redefine bundle.externalBin: el motor se declara solo en tauri.conf.json`);
   }
 }
 
@@ -53,11 +61,11 @@ const lists = {
 for (const [file, pattern] of Object.entries(lists)) {
   const found = pattern.exec(read(file));
   const list = found ? [...found[1].matchAll(/"([^"]+)"/g)].map((match) => match[1]) : [];
-  if (!same(list)) violations.push(`${file}  lista ${JSON.stringify(list)}; ENGINE_NAMES es ${JSON.stringify(names)}`);
+  if (!same(list, packaged)) violations.push(`${file}  lista ${JSON.stringify(list)}; BUNDLED_ENGINE pide ${JSON.stringify(packaged)}`);
 }
 
-// Los sidecars los pone `engine.mjs sidecar`; si están, cada nombre lleva los bytes del lock.
-const lock = JSON.parse(read("seldon-runtime.lock"));
+// Los sidecars los pone `engine.mjs sidecar`; si están, solo va `BUNDLED_ENGINE` con los bytes del lock.
+const lock = JSON.parse(read("danil-engine.lock"));
 const binaries = join(DESKTOP, "src-tauri/binaries");
 const sha256 = (path) => createHash("sha256").update(readFileSync(path)).digest("hex");
 const COMPANIONS = [
@@ -65,23 +73,24 @@ const COMPANIONS = [
   { key: "kn", name: "kn" },
 ];
 const placed = existsSync(binaries) ? readdirSync(binaries) : [];
+for (const file of placed) {
+  if (legacyNames.some((legacy) => file.startsWith(`${legacy}-`))) {
+    violations.push(`src-tauri/binaries  sobra el binario duplicado ${file}: retíralo o corre node scripts/engine.mjs sidecar`);
+  }
+}
 const triples = new Set(
-  placed.flatMap((file) => names.filter((name) => file.startsWith(`${name}-`)).map((name) => file.slice(name.length + 1).replace(/\.exe$/, ""))),
+  placed
+    .filter((file) => bundledName && file.startsWith(`${bundledName}-`))
+    .map((file) => file.slice(bundledName.length + 1).replace(/\.exe$/, "")),
 );
 for (const triple of triples) {
   const suffix = triple.includes("windows") ? ".exe" : "";
-  const files = names.map((name) => `${name}-${triple}${suffix}`);
-  const missing = files.filter((file) => !placed.includes(file));
-  if (missing.length) {
-    violations.push(`src-tauri/binaries  falta ${missing.join(", ")}: corre node scripts/engine.mjs sidecar`);
-    continue;
-  }
-  const hashes = files.map((file) => sha256(join(binaries, file)));
-  if (new Set(hashes).size > 1) violations.push(`src-tauri/binaries  ${files.join(" y ")} no tienen los mismos bytes`);
+  const engineFile = `${bundledName}-${triple}${suffix}`;
+  const hash = sha256(join(binaries, engineFile));
   const platformPin = lock.platforms?.[triple];
   const pinned = platformPin?.sha256;
-  if (pinned && hashes.some((hash) => hash !== pinned)) {
-    violations.push(`src-tauri/binaries  ${triple} no tiene el SHA-256 de seldon-runtime.lock (${pinned}): corre node scripts/engine.mjs sidecar`);
+  if (pinned && hash !== pinned) {
+    violations.push(`src-tauri/binaries  ${engineFile} no tiene el SHA-256 de danil-engine.lock (${pinned}): corre node scripts/engine.mjs sidecar`);
   }
   for (const { key, name } of COMPANIONS) {
     const companion = platformPin?.[key];
@@ -91,17 +100,17 @@ for (const triple of triples) {
       violations.push(`src-tauri/binaries  falta ${file}: corre node scripts/engine.mjs sidecar`);
       continue;
     }
-    const hash = sha256(join(binaries, file));
-    if (companion.sha256 && hash !== companion.sha256) {
-      violations.push(`src-tauri/binaries  ${file} no tiene el SHA-256 de seldon-runtime.lock (${companion.sha256}): corre node scripts/engine.mjs sidecar`);
+    const companionHash = sha256(join(binaries, file));
+    if (companion.sha256 && companionHash !== companion.sha256) {
+      violations.push(`src-tauri/binaries  ${file} no tiene el SHA-256 de danil-engine.lock (${companion.sha256}): corre node scripts/engine.mjs sidecar`);
     }
   }
 }
 
 if (violations.length === 0) {
-  console.log(`Motor ${names.join(" + alias ")}: externalBin, hooks.nsh, los scripts y los sidecars lo siguen.`);
+  console.log(`Motor empaquetado ${bundledName} (limpieza en Windows: ${names.join(", ")}): externalBin, hooks.nsh, scripts y sidecars alineados.`);
   process.exit(0);
 }
-console.error("Los nombres del motor no coinciden con ENGINE_NAMES:\n");
+console.error("Los nombres del motor no coinciden con BUNDLED_ENGINE / ENGINE_NAMES:\n");
 for (const v of violations) console.error(`  ${v}`);
 process.exit(1);

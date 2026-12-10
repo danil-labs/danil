@@ -16,7 +16,7 @@ cuenta, y que funcione sin internet.
 ## Qué es
 
 - **Otro motor.** El mismo `seldon-runtime` que fija esta ventana
-  (`seldon-runtime.lock`), en su versión de Linux, instalado con el
+  (`danil-engine.lock`), en su versión de Linux, instalado con el
   `install.sh` de seldon-host y `--no-connect`. Tiene sus propios workspaces,
   agentes, cuentas y archivos.
 - **Id de máquina:** `wsl:<distro>`. Solo existe en esta computadora

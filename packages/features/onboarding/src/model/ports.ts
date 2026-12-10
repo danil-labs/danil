@@ -24,7 +24,7 @@ type SesionDelAlta = {
 export type PuertosDelAlta = {
   createDanilSession: () => SesionDelAlta;
   requestAccessInBrowser: () => void;
-  TerminusLicense: Component<{ onRequest: () => void; onRetry: () => void; busy?: boolean; compact?: boolean }>;
+  DanilLicense: Component<{ onRequest: () => void; onRetry: () => void; busy?: boolean; compact?: boolean }>;
   Consentir: Component<{ texto: Consentimiento; guardando: boolean; error?: string | null; onAceptar: () => void; onCancelar: () => void }>;
   DialogoDeConexion: Component<ConnectionDialogProps>;
   activatePlatformFreeRouter: (policy: FreeModelPolicy) => Promise<void>;
@@ -43,7 +43,7 @@ export function enchufarPuertosDelAlta(p: PuertosDelAlta) {
 
 export const createDanilSession: PuertosDelAlta["createDanilSession"] = () => puertos.createDanilSession();
 export const requestAccessInBrowser = () => puertos.requestAccessInBrowser();
-export const TerminusLicense: PuertosDelAlta["TerminusLicense"] = (props) => puertos.TerminusLicense(props);
+export const DanilLicense: PuertosDelAlta["DanilLicense"] = (props) => puertos.DanilLicense(props);
 export const Consentir: PuertosDelAlta["Consentir"] = (props) => puertos.Consentir(props);
 export const DialogoDeConexion: PuertosDelAlta["DialogoDeConexion"] = (props) => puertos.DialogoDeConexion(props);
 export const activatePlatformFreeRouter: PuertosDelAlta["activatePlatformFreeRouter"] = (policy) => puertos.activatePlatformFreeRouter(policy);

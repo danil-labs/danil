@@ -56,7 +56,7 @@ test("Wave 1 lock without cli/kn places only engine sidecars and downloads only 
     await placeSidecar("aarch64-apple-darwin", { lock, root: dir, fetcher, log: noopLog });
     assert.deepEqual(fetched, ["https://example.invalid/seldon-runtime-aarch64-apple-darwin"]);
     assert.equal(existsSync(sidecarPath("aarch64-apple-darwin", "danil-engine", dir)), true);
-    assert.equal(existsSync(sidecarPath("aarch64-apple-darwin", "seldon-runtime", dir)), true);
+    assert.equal(existsSync(sidecarPath("aarch64-apple-darwin", "seldon-runtime", dir)), false);
     assert.equal(existsSync(sidecarPath("aarch64-apple-darwin", "danil", dir)), false);
     assert.equal(existsSync(sidecarPath("aarch64-apple-darwin", "kn", dir)), false);
 
@@ -273,11 +273,11 @@ test("engine-lock-set updates optional cli and kn pins via flags and via --manif
     },
   });
 
-  // Updating from a seldon-runtime.json manifest imports url, sha256, size and cli/kn.
+  // Updating from a danil-engine.json manifest imports url, sha256, size and cli/kn.
   const dir = mkdtempSync(join(tmpdir(), "danil-lock-set-"));
   try {
-    const lockFile = join(dir, "seldon-runtime.lock");
-    const manifestFile = join(dir, "seldon-runtime.json");
+    const lockFile = join(dir, "danil-engine.lock");
+    const manifestFile = join(dir, "danil-engine.json");
     writeFileSync(lockFile, `${JSON.stringify(next, null, 2)}\n`);
     const manifest = {
       engine_version: "0.3.2",
@@ -413,5 +413,48 @@ test("engine-lock-set updates contract from manifest or --contract and validates
   assert.throws(
     () => updateLock(lock, parseLockSetArgs([]), { ...manifest, contract: "bad" }),
     /manifest\.contract espera sha256/,
+  );
+});
+
+test("engine-lock-set accepts canonical danil-engine-v* releases and legacy seldon-runtime-v* releases", () => {
+  const lock = baseLock();
+  const commit = "abcdef1222222222333333334444444455555555";
+  const canonicalRelease = "danil-engine-v0.3.2-abcdef12";
+  const { next } = updateLock(
+    lock,
+    parseLockSetArgs([
+      "--release",
+      canonicalRelease,
+      "--commit",
+      commit,
+      "--engine-version",
+      "0.3.2",
+      "--platform",
+      `aarch64-apple-darwin=${"d".repeat(64)}`,
+    ]),
+  );
+  assert.equal(next.release, canonicalRelease);
+  assert.equal(next.manifest, `https://github.com/danil-labs/danil/releases/download/${canonicalRelease}/danil-engine.json`);
+  assert.equal(
+    next.platforms["aarch64-apple-darwin"].url,
+    `https://github.com/danil-labs/danil/releases/download/${canonicalRelease}/danil-engine-aarch64-apple-darwin`,
+  );
+
+  assert.throws(
+    () =>
+      updateLock(
+        lock,
+        parseLockSetArgs([
+          "--release",
+          "other-v0.3.2-abcdef12",
+          "--commit",
+          commit,
+          "--engine-version",
+          "0.3.2",
+          "--platform",
+          `aarch64-apple-darwin=${"d".repeat(64)}`,
+        ]),
+      ),
+    /--release debe ser danil-engine-v0\.3\.2-abcdef12 \(o legado seldon-runtime-v0\.3\.2-abcdef12\)/,
   );
 });

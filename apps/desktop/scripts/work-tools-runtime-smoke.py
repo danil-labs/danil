@@ -51,7 +51,7 @@ def main():
                    HARNESS_IGNORE_SYSTEM_GIT="1", HARNESS_IGNORE_SYSTEM_AGENTS="1", SELDON_PROJECTS_DIR=str(home / "projects"))
         log = (lab / "engine.log").open("wb")
         process = subprocess.Popen([str(engine), "--data-dir", str(data), "--resource-dir", str(resources),
-                                    "--identity", "ai.danil.seldon.dev"], env=env, stdout=log, stderr=log)
+                                    "--identity", "ai.danil.desktop.dev"], env=env, stdout=log, stderr=log)
         try:
             endpoint = None
             deadline = time.monotonic() + 60

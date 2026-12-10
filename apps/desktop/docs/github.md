@@ -81,7 +81,7 @@ comando ni se cambia el hash del contrato RPC1 congelado.
 
 Esta interfaz necesita el portado correspondiente del motor. Para distribuir
 la función completa se debe publicar ese motor y actualizar
-`seldon-runtime.lock` con sus artefactos verificados. El lock anterior no
+`danil-engine.lock` con sus artefactos verificados. El lock anterior no
 acredita aislamiento por workspace ni soporte del intermediario. Los PRs de
 ventana y motor se revisan coordinadamente antes de una release.
 
