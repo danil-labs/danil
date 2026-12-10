@@ -136,11 +136,33 @@ assert.deepEqual(selectedKeys("ws-a"), ["other"]);
 assert.equal(authentications, 0);
 assert.ok(providerCalls.includes("ws-a") && providerCalls.includes("ws-b"));
 assert.deepEqual(providers.failures, []);
-/** Configuración › Conectores: tarjetas activas (Cloudflare y GitHub) y «Próximamente» en el resto, sin pestañas MCP ni Plugins. */
+/** Configuración › Conectores: tarjetas activas (Cloudflare y GitHub), «Próximamente» en el resto y sección Servidores MCP. */
+let mcpServers = [
+  { name: "danil", detalle: "https://mcp.danil.ai/mcp (Danil session)", managed: true },
+  { name: "crm-inicial", detalle: "https://crm.danil.ai/mcp?token=secret", managed: false },
+];
+const addedMcpBlocks = [];
+const removedMcpNames = [];
 const connectorsApp = await boot("listo", "settings-connectors", {
   ...RESPONSES,
   list_language_packs: [],
   list_bundled_language_packs: [],
+  list_mcp_servers: () => structuredClone(mcpServers),
+  add_mcp_servers: ({ bloque }) => {
+    addedMcpBlocks.push(bloque);
+    const parsed = JSON.parse(bloque);
+    const entries = parsed.mcpServers ?? parsed;
+    for (const [name, cfg] of Object.entries(entries)) {
+      mcpServers = mcpServers.filter((s) => s.name !== name);
+      mcpServers.push({ name, detalle: cfg.url ?? "", managed: false });
+    }
+    return Object.keys(entries).length;
+  },
+  remove_mcp_server: ({ name }) => {
+    removedMcpNames.push(name);
+    mcpServers = mcpServers.filter((s) => s.name !== name);
+    return null;
+  },
   account_credentials_list: () => ({ workspace: "w", recipients: [], credentials: [], local_only: [] }),
   danil_edge_fetch: (args) => {
     if (args.method === "GET" && args.path === "/v1/credentials/providers") {
@@ -192,6 +214,47 @@ for (const soonId of ["linear", "jira", "confluence", "notion", "drive"]) {
   assert.ok(card.textContent.includes("Próximamente"));
   assert.equal(card.querySelector("button"), null);
 }
+const mcpSection = cCatalog.querySelector("[data-mcp-servers-section]");
+assert.ok(mcpSection, "Servidores MCP section mounts below connectors grid");
+const managedRow = mcpSection.querySelector('[data-mcp-server="danil"]');
+const customRow = mcpSection.querySelector('[data-mcp-server="crm-inicial"]');
+assert.ok(managedRow && customRow, "both managed and custom MCP rows render");
+assert.ok(managedRow.textContent.includes("Integrado"), "managed MCP shows built-in badge");
+assert.equal(managedRow.querySelector("button"), null, "managed MCP cannot be removed");
+assert.ok(!customRow.textContent.includes("secret"), "custom MCP masks secrets in URL");
+[...mcpSection.querySelectorAll("button")].find((b) => b.textContent?.trim() === "Agregar MCP")?.click();
+await sleep(80);
+const mcpDialog = cDoc.querySelector("[data-custom-mcp-dialog]");
+assert.ok(mcpDialog, "Agregar MCP opens custom MCP dialog");
+const typeVal = (el, val) => { el.value = val; el.dispatchEvent(new connectorsApp.w.InputEvent("input", { bubbles: true })); };
+typeVal(mcpDialog.querySelector("#custom-mcp-name"), "danil-crm");
+typeVal(mcpDialog.querySelector("#custom-mcp-url"), "https://crm-mcp.danil.ai/mcp");
+const authSel = mcpDialog.querySelector("#custom-mcp-auth");
+authSel.value = "bearer";
+authSel.dispatchEvent(new connectorsApp.w.Event("change", { bubbles: true }));
+await sleep(40);
+typeVal(mcpDialog.querySelector("#custom-mcp-token"), "dnl_crm_test_123");
+[...mcpDialog.querySelectorAll("button")].find((b) => b.textContent?.trim() === "Agregar servidor")?.click();
+await sleep(120);
+assert.equal(addedMcpBlocks.length, 1, "add_mcp_servers was called once");
+assert.deepEqual(JSON.parse(addedMcpBlocks[0]), {
+  mcpServers: {
+    "danil-crm": {
+      url: "https://crm-mcp.danil.ai/mcp",
+      headers: { Authorization: "Bearer dnl_crm_test_123" },
+    },
+  },
+});
+const newRow = mcpSection.querySelector('[data-mcp-server="danil-crm"]');
+assert.ok(newRow, "newly added MCP server appears after store invalidation");
+[...newRow.querySelectorAll("button")].find((b) => b.textContent?.trim() === "Quitar")?.click();
+await sleep(60);
+const confirmBox = newRow.querySelector('[data-mcp-remove-confirm="danil-crm"]');
+assert.ok(confirmBox, "removing shows inline confirmation");
+[...confirmBox.querySelectorAll("button")].find((b) => b.textContent?.trim() === "Quitar servidor")?.click();
+await sleep(120);
+assert.deepEqual(removedMcpNames, ["danil-crm"]);
+assert.equal(mcpSection.querySelector('[data-mcp-server="danil-crm"]'), null, "removed MCP server leaves list");
 assert.deepEqual(connectorsApp.failures, []);
 /**
  * El selector de lengua dice la lengua que se acaba de poner, también
