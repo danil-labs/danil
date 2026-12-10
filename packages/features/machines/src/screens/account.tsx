@@ -129,10 +129,10 @@ export function startAccountMachines() {
       },
       // Sin `contracts` ni `compatible`, como el teléfono: un motor con otro contrato
       // sigue en servicio y solo falla la orden que no conoce (nunca la máquina entera).
-      wake: async (id, context) => {
+      wake: async (id, context, options) => {
         if (isGuestMachine(id)) return wakeGuestMachine(id);
         if (cloudInventory.hasMachine(id)) {
-          const answer = await cloud.client.wake(id, context);
+          const answer = await cloud.client.wake(id, context, options);
           return answer.kind === "ok" ? { ok: true, admission: answer.value } : wokeOf(answer);
         }
         throw { code: "unknown_machine", detail: id };

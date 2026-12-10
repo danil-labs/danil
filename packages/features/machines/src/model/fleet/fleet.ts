@@ -21,7 +21,7 @@ import { type Blocked, type CallResult, cachedAt, type DeferredFrame, requestId 
 import { COMMAND_NOT_HERE, isScopeRefusal, isUnknownCommand } from "../../../../../engine-client/src/index.ts";
 import { classOf, DEADLINES, type Deadlines, deadlineOf, PASSIVE } from "./deadlines.ts";
 import { FleetError, fromRelay } from "./errors.ts";
-import { alwaysOn, type Envelope, type FleetConfig, type Listed, linkedOnly, type MachineInfo, type Member, normalized, OFF, organizationWorkspaces, OUTDATED, type Power, RETRY_ACTION, RETRY_READ, type Row, sameInfo, serves } from "./fleet-types.ts";
+import { alwaysOn, type Envelope, type FleetConfig, type Listed, linkedOnly, type MachineInfo, type Member, normalized, OFF, organizationWorkspaces, OUTDATED, type Power, RETRY_ACTION, RETRY_READ, type Row, sameInfo, serves, type WakeResult } from "./fleet-types.ts";
 import { argsFor } from "./ids.ts";
 import { memberKey, sameContext } from "./member-key.ts";
 import { PinBook, type PinTarget } from "./pins.ts";
@@ -45,6 +45,7 @@ export class Fleet {
   private readonly inflight = new Map<string, Promise<Slice>>();
   private readonly contextRows = new Map<string, Map<string, Row>>();
   private readonly contextOwners = new Map<string, string>();
+  private readonly wakeAborts = new Map<string, Set<AbortController>>();
   private listening = false;
   private closed = false;
   private readonly pins = new PinBook();
@@ -626,6 +627,8 @@ export class Fleet {
 
   close() {
     this.closed = true;
+    for (const set of this.wakeAborts.values()) for (const ac of set) ac.abort();
+    this.wakeAborts.clear();
     for (const m of this.members.values()) this.drop(m);
     this.members.clear();
     this.book.flush();
@@ -822,11 +825,50 @@ export class Fleet {
 
   private async startMember(member: Member) {
     const { id } = member.info;
+    const key = memberKey(id, member.info.context);
     if (alwaysOn(member.info)) throw new FleetError("machine_off", id, null, false);
     if (!this.config.wake) throw new FleetError("machine_off", id, null, true);
+    // Escucha el push real `state: "online"` del enlace (tanto si el espejo ya estaba OPEN como si
+    // termina de abrirse en vuelo): nunca usa `member.hint` obsoleto cuando `link.state() === "unknown"`.
+    const ac = new AbortController();
+    let activeAborts = this.wakeAborts.get(key);
+    if (!activeAborts) {
+      activeAborts = new Set();
+      this.wakeAborts.set(key, activeAborts);
+    }
+    activeAborts.add(ac);
+    const pushState: { settled: boolean; stop?: () => void; trigger?: () => void } = { settled: false };
+    const pushedOnline = new Promise<"online_push">((resolve) => {
+      pushState.trigger = () => {
+        if (pushState.settled) return;
+        pushState.settled = true;
+        ac.abort();
+        resolve("online_push");
+      };
+      pushState.stop = member.link.onState((state) => {
+        if (state === "online") pushState.trigger?.();
+      });
+    });
+    const aborted = new Promise<"aborted">((resolve) => {
+      if (ac.signal.aborted && !pushState.settled) resolve("aborted");
+      else ac.signal.addEventListener("abort", () => { if (!pushState.settled) resolve("aborted"); }, { once: true });
+    });
     // Siempre pedimos `wake` al plano de control (que maneja `503 machine_starting` y entrega el ticket 201),
     // en lugar de confiar en un estado `starting` del inventario que todavía no tiene admisión válida.
-    const started = await this.config.wake(id, member.info.context).catch(() => false as const);
+    const wakePromise = this.config.wake(id, member.info.context, { signal: ac.signal }).catch(() => false as const);
+    let started: WakeResult | "online_push" | "aborted";
+    try {
+      if (member.link.state() === "online") pushState.trigger?.();
+      started = await Promise.race([wakePromise, pushedOnline, aborted]);
+    } finally {
+      pushState.stop?.();
+      activeAborts.delete(ac);
+      if (activeAborts.size === 0) this.wakeAborts.delete(key);
+    }
+    if (this.closed || started === "aborted") throw new FleetError("machine_lost", id, "start");
+    if (started === "online_push" || (pushState.settled && member.link.state() === "online")) {
+      return;
+    }
     if (started === "not_startable") throw new FleetError("machine_off", id, "not_remotely_startable", false);
     if (!started) throw new FleetError("machine_off", id, "start_failed", true);
     // Si `wake` devolvió el ticket recién emitido, la sesión debe aceptarlo o fallar de inmediato (sin colgar 330 s).
@@ -930,6 +972,12 @@ export class Fleet {
   }
 
   private drop(member: Member) {
+    const key = memberKey(member.info.id, member.info.context);
+    const active = this.wakeAborts.get(key);
+    if (active) {
+      for (const ac of active) ac.abort();
+      this.wakeAborts.delete(key);
+    }
     for (const stop of member.stops) stop();
     member.link.close();
   }
