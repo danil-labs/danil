@@ -271,3 +271,22 @@ test("wakeRetryDelayMs no suma más de 2 s de backoff sobre el arranque de la VM
   }
   assert.equal(wakeRetryDelayMs(5, 4_000, () => 1), 4_000, "respeta un Retry-After explícito mayor del servidor");
 });
+
+test("wake aborts Retry-After sleep immediately when signal fires without issuing another ticket request", async () => {
+  const { fetch, calls } = edge({
+    "POST /machines/cmp_1/tickets": [
+      { status: 503, headers: { "Retry-After": "10" }, body: { code: "machine_starting" } },
+      { status: 201, body: { ticket: "t_late", url: "wss://connect.danil.ai/v1/machines/cmp_1/session" } },
+    ],
+  });
+  const ac = new AbortController();
+  const c = machinesClient({ endpoint: "https://edge.danil.ai/v1", fetch, random: () => 0 });
+  const startedAt = Date.now();
+  const pending = c.wake("cmp_1", { signal: ac.signal });
+  await new Promise((r) => setTimeout(r, 15));
+  ac.abort();
+  const answer = await pending;
+  assert.deepEqual(answer, { kind: "error", status: null, code: "aborted" });
+  assert.equal(calls.length, 1, "no debe lanzar un segundo POST /tickets tras abortar");
+  assert.ok(Date.now() - startedAt < 500, "debe cancelar el sleep inmediatamente al recibir abort");
+});

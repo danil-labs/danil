@@ -21,7 +21,7 @@ import { type Blocked, type CallResult, cachedAt, type DeferredFrame, requestId 
 import { COMMAND_NOT_HERE, isScopeRefusal, isUnknownCommand } from "../../../../../engine-client/src/index.ts";
 import { classOf, DEADLINES, type Deadlines, deadlineOf, PASSIVE } from "./deadlines.ts";
 import { FleetError, fromRelay } from "./errors.ts";
-import { alwaysOn, type Envelope, type FleetConfig, type Listed, linkedOnly, type MachineInfo, type Member, normalized, OFF, organizationWorkspaces, OUTDATED, type Power, RETRY_ACTION, RETRY_READ, type Row, sameInfo, serves } from "./fleet-types.ts";
+import { alwaysOn, type Envelope, type FleetConfig, type Listed, linkedOnly, type MachineInfo, type Member, normalized, OFF, organizationWorkspaces, OUTDATED, type Power, RETRY_ACTION, RETRY_READ, type Row, sameInfo, serves, type WakeResult } from "./fleet-types.ts";
 import { argsFor } from "./ids.ts";
 import { memberKey, sameContext } from "./member-key.ts";
 import { PinBook, type PinTarget } from "./pins.ts";
@@ -824,9 +824,41 @@ export class Fleet {
     const { id } = member.info;
     if (alwaysOn(member.info)) throw new FleetError("machine_off", id, null, false);
     if (!this.config.wake) throw new FleetError("machine_off", id, null, true);
+    // Si ya hay un socket espejo conectado, el relay lo promueve a `live` y empuja `state: "online"`
+    // al instante en que el motor manda `hello`: resolvemos por push sin esperar `Retry-After` ni abrir otro WS.
+    const hasOpenMirror = member.link.connected?.() === true;
+    const ac = new AbortController();
+    const pushState: { settled: boolean; stop?: () => void; trigger?: () => void } = { settled: false };
+    const pushedOnline = hasOpenMirror
+      ? new Promise<"online_push">((resolve) => {
+          pushState.trigger = () => {
+            if (pushState.settled) return;
+            pushState.settled = true;
+            ac.abort();
+            resolve("online_push");
+          };
+          pushState.stop = member.link.onState((state) => {
+            if (state === "online") pushState.trigger?.();
+          });
+        })
+      : null;
     // Siempre pedimos `wake` al plano de control (que maneja `503 machine_starting` y entrega el ticket 201),
     // en lugar de confiar en un estado `starting` del inventario que todavía no tiene admisión válida.
-    const started = await this.config.wake(id, member.info.context).catch(() => false as const);
+    const wakePromise = this.config.wake(id, member.info.context, { signal: ac.signal }).catch(() => false as const);
+    let started: WakeResult | "online_push";
+    try {
+      if (pushedOnline) {
+        if (this.online(member)) pushState.trigger?.();
+        started = await Promise.race([wakePromise, pushedOnline]);
+      } else {
+        started = await wakePromise;
+      }
+    } finally {
+      pushState.stop?.();
+    }
+    if (started === "online_push" || (pushState.settled && this.online(member))) {
+      return;
+    }
     if (started === "not_startable") throw new FleetError("machine_off", id, "not_remotely_startable", false);
     if (!started) throw new FleetError("machine_off", id, "start_failed", true);
     // Si `wake` devolvió el ticket recién emitido, la sesión debe aceptarlo o fallar de inmediato (sin colgar 330 s).

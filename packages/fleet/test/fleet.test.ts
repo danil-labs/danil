@@ -831,6 +831,32 @@ test("startMember requests admission even when inventory says starting, fails fa
   assert.ok(Date.now() - closeStart < 1_000, "terminal link close terminates wake immediately");
   closingFleet.close();
 
+  // 3b. With an open mirror WS (`connected() === true`), `state: "online"` push resolves `wake`
+  // immediately, aborts the pending `POST /tickets` poll, and does not tear down the promoted WS.
+  let pushAborted = false;
+  let retryCalls = 0;
+  let resolveSlowWake!: (v: boolean) => void;
+  const mirrorLink = fakeLink({ state: "stopped" });
+  mirrorLink.connected = () => true;
+  mirrorLink.retry = () => { retryCalls += 1; return true; };
+  const mirrorFleet = new Fleet({
+    connect: () => mirrorLink,
+    wake: async (_id, _ctx, opts) => {
+      opts?.signal?.addEventListener("abort", () => { pushAborted = true; }, { once: true });
+      setTimeout(() => mirrorLink.setState("online"), 15);
+      return await new Promise<boolean>((resolve) => { resolveSlowWake = resolve; });
+    },
+    deadlines: { read: 40, action: 5_000, intent: 5_000 },
+  });
+  mirrorFleet.setMachines([VM]);
+  const pushStart = Date.now();
+  await mirrorFleet.wake("cmp_vm");
+  assert.ok(Date.now() - pushStart < 500, "push state:online resuelve wake al instante sin esperar Retry-After");
+  assert.equal(pushAborted, true, "debe abortar el sondeo HTTP pendiente al recibir state:online");
+  assert.equal(retryCalls, 0, "no debe reabrir el WS ya promovido a live");
+  resolveSlowWake(false);
+  mirrorFleet.close();
+
   // 4. An intent (send_message) arriving while auto-wake is already in flight awaits it silently instead of failing or double-waking.
   let intentWakes = 0;
   let finishWake!: () => void;

@@ -126,7 +126,7 @@ export type FleetConfig = {
   /** Si este cliente habla el contrato de un motor: `null` si no se sabe. */
   compatible?(contract: string | null): boolean | null;
   /** Enciende una VM por el plano de control; puede devolver el ticket recién emitido para evitar una segunda petición. */
-  wake?(machine: string, context?: string): Promise<WakeResult>;
+  wake?(machine: string, context?: string, options?: { signal?: AbortSignal }): Promise<WakeResult>;
   storage?: StorageLike | null;
   deadlines?: Partial<Deadlines>;
   /** Una máquina cambió de estado, o se agregó, quitó o renombró. */

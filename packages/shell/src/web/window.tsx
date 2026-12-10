@@ -113,11 +113,11 @@ export function mountWindow(base: Base, mounted: Mounted) {
       const hostLink = info.context ? pool.link(info.id, create, { onSuspend: () => active.attentionSuspended(info.id, info.context), onResume: (value) => active.attentionResumed(info.id, info.context, value) }, info.context) : create();
       return remoteGuests.attachHost(info, hostLink);
     },
-    wake: async (id, context) => {
+    wake: async (id, context, options) => {
       if (isRemoteGuestMachine(id)) return remoteGuests.wake(id, context);
       return resolveWebWake({
         permitted: base.permits("machines.start"),
-        wake: () => claims.wake(id, context, () => scope.client(context).wake(id)),
+        wake: () => claims.wake(id, context, () => scope.client(context).wake(id, options)),
         onRefresh: () => void refresh(),
         onUnauthorized: () => void ticketUnauthorized(context),
         onUnstartable: () => autoWaker.markUnstartable(id, context),

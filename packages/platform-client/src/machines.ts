@@ -46,6 +46,17 @@ const problemCode = (body: unknown): string | undefined => {
 
 const defaultSleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
+function sleepAbortable(customSleep: ((ms: number) => Promise<void>) | undefined, ms: number, signal?: AbortSignal): Promise<boolean> {
+  if (signal?.aborted) return Promise.resolve(false);
+  if (!signal) return (customSleep ?? defaultSleep)(ms).then(() => true);
+  return new Promise<boolean>((resolve, reject) => {
+    const onAbort = () => { if (timer !== undefined) clearTimeout(timer); resolve(false); };
+    const timer = customSleep ? undefined : setTimeout(() => { signal.removeEventListener("abort", onAbort); resolve(true); }, ms);
+    signal.addEventListener("abort", onAbort, { once: true });
+    customSleep?.(ms).then(() => { signal.removeEventListener("abort", onAbort); resolve(!signal.aborted); }, (err) => { signal.removeEventListener("abort", onAbort); reject(err); });
+  });
+}
+
 /**
  * `machine-provisioning` devuelve `hosted | connected` y el contrato v1 usa `organization | personal`.
  * Se normalizan aquí para que toda la flota (Desk y web) hable un solo idioma.
@@ -165,6 +176,7 @@ export function machinesClient(config: MachinesConfig) {
         response = await f(url(path), { ...write, method, headers, ...(signal ? { signal } : {}) });
       }
     } catch (error) {
+      if (signal?.aborted) return { kind: "error", status: null, code: "aborted" };
       const problem = error as { status?: number; code?: string; retryAfter?: string } | null;
       return failure(collection, typeof problem?.status === "number" ? problem.status : null, problem, typeof problem?.retryAfter === "string" ? problem.retryAfter : null);
     }
@@ -261,17 +273,19 @@ export function machinesClient(config: MachinesConfig) {
      * `201` (normalmente menos de 2 s). Devuelve el ticket ya validado para abrir el canal de datos de una vez,
      * sin pedir un segundo ticket que pueda chocar con `409 machine_stopped`.
      */
-    async wake(id: string): Promise<MachinesAnswer<Admission>> {
+    async wake(id: string, opts?: { signal?: AbortSignal }): Promise<MachinesAnswer<Admission>> {
+      const signal = opts?.signal;
+      if (signal?.aborted) return { kind: "error", status: null, code: "aborted" };
       const key = newIdempotencyKey();
       const deadline = now() + (config.operationTimeoutMs ?? OPERATION_TIMEOUT_MS);
       let attempt = 0;
       for (;;) {
-        const answer = await issueAdmission(id, { body: '{"wake":true}', key });
+        const answer = await issueAdmission(id, { body: '{"wake":true}', key, ...(signal ? { signal } : {}) });
         if (answer.kind !== "error" || answer.status !== 503 || answer.code !== "machine_starting") return answer;
-        // P1-2: nunca 0 ms aunque llegue `Retry-After: 0`; backoff con jitter hasta 10 s, o el `Retry-After` si es mayor.
+        // P1-2: nunca 0 ms aunque llegue `Retry-After: 0`; backoff con jitter hasta 2 s, o el `Retry-After` si es mayor.
         const wait = wakeRetryDelayMs(attempt++, answer.retryAfter ? pollingDelay(answer.retryAfter, 0) : 0, random);
         if (now() + wait > deadline) return { kind: "error", status: 503, code: "operation_timeout" };
-        await sleep(wait);
+        if (!(await sleepAbortable(config.sleep, wait, signal))) return { kind: "error", status: null, code: "aborted" };
       }
     },
 
@@ -312,7 +326,7 @@ export function machinesClient(config: MachinesConfig) {
       }, { ok: [200, 201], ...(opts?.next ? { body: JSON.stringify({ next: opts.next }) } : {}) }),
   };
 
-  async function issueAdmission(id: string, opts: { body?: string; key?: string } = {}): Promise<MachinesAnswer<Admission>> {
+  async function issueAdmission(id: string, opts: { body?: string; key?: string; signal?: AbortSignal } = {}): Promise<MachinesAnswer<Admission>> {
     const issued = await call(
       false,
       "POST",
