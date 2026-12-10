@@ -26,7 +26,7 @@ use tauri::{AppHandle, Emitter, Manager};
 
 /// El prefijo del id de máquina de una distro: `wsl:Ubuntu`.
 pub const MACHINE_PREFIX: &str = "wsl:";
-const LOCK: &str = include_str!("../../../../seldon-runtime.lock");
+const LOCK: &str = include_str!("../../../../danil-engine.lock");
 const INSTALL_HOST: &str = include_str!("install-host.sh");
 const ENGINE_INSTALL: &str = include_str!("engine-install.sh");
 /// Lo que se espera a que el motor de la distro vuelva tras un reinicio.

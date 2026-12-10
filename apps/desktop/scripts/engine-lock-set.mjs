@@ -1,18 +1,19 @@
 #!/usr/bin/env node
 /**
- * Fija en `seldon-runtime.lock` un release publicado del motor y sus binarios hermanos opcionales (`cli`, `kn`).
+ * Fija en `danil-engine.lock` un release publicado del motor y sus binarios hermanos opcionales (`cli`, `kn`).
  *
- *   node scripts/engine-lock-set.mjs --release seldon-runtime-v0.3.1-<sha8> --commit <sha> \
+ *   node scripts/engine-lock-set.mjs --release danil-engine-v0.3.2-<sha8> --commit <sha> \
  *     [--contract <sha256>] --platform x86_64-unknown-linux-gnu=<sha256> [--cli ...] [--kn ...]
- *   node scripts/engine-lock-set.mjs --manifest path/to/seldon-runtime.json [--release <tag>] [--commit <sha>]
+ *   node scripts/engine-lock-set.mjs --manifest path/to/danil-engine.json [--release <tag>] [--commit <sha>]
  *
+ * Acepta `danil-engine-v<ver>-<sha8>` (por defecto) y el formato legado `seldon-runtime-v<ver>-<sha8>`.
  * Una plataforma no actualizada conserva su motor (y `cli`/`kn` previos) con el `release` de origen.
  */
 import { readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
-const DEFAULT_LOCK = fileURLToPath(new URL("../seldon-runtime.lock", import.meta.url));
+const DEFAULT_LOCK = fileURLToPath(new URL("../danil-engine.lock", import.meta.url));
 const BASE = "https://github.com/danil-labs/danil/releases/download";
 const SHA256_RE = /^[0-9a-f]{64}$/;
 const URL_RE = /^https?:\/\/\S+$/;
@@ -117,9 +118,13 @@ export function updateLock(lock, options, manifest = null) {
       ? validateSha256(rawContract, options.contract !== undefined ? "--contract" : "manifest.contract")
       : lock.contract;
   if (!/^[0-9a-f]{40}$/.test(commit ?? "")) fail("--commit espera el sha completo del motor.");
-  if (release !== `seldon-runtime-v${version}-${commit.slice(0, 8)}`) {
-    fail(`--release debe ser seldon-runtime-v${version}-${commit.slice(0, 8)}.`);
+  const releaseSuffix = `v${version}-${commit.slice(0, 8)}`;
+  const canonicalRelease = `danil-engine-${releaseSuffix}`;
+  const legacyRelease = `seldon-runtime-${releaseSuffix}`;
+  if (release !== canonicalRelease && release !== legacyRelease) {
+    fail(`--release debe ser ${canonicalRelease} (o legado ${legacyRelease}).`);
   }
+  const assetPrefix = release === legacyRelease ? "seldon-runtime" : "danil-engine";
 
   const manifestPlatforms = manifest?.platforms && typeof manifest.platforms === "object" ? manifest.platforms : null;
   if (manifest && !manifestPlatforms) fail("El manifiesto no contiene un objeto platforms.");
@@ -172,7 +177,7 @@ export function updateLock(lock, options, manifest = null) {
     const sha256 = options.platforms?.[triple] ?? validateSha256(fromManifest?.sha256, `manifest.platforms[${triple}].sha256`);
     const url = fromManifest?.url
       ? validateUrl(fromManifest.url, `manifest.platforms[${triple}].url`)
-      : `${BASE}/${release}/seldon-runtime-${triple}${ext}`;
+      : `${BASE}/${release}/${assetPrefix}-${triple}${ext}`;
     const size = options.platformSizes?.[triple] ?? validateSize(fromManifest?.size, `manifest.platforms[${triple}].size`);
     const nextPin = { url, sha256 };
     if (size !== undefined) nextPin.size = size;
@@ -200,10 +205,11 @@ export function updateLock(lock, options, manifest = null) {
   return {
     next: {
       ...lock,
+      name: assetPrefix,
       engine_version: version,
       commit,
       release,
-      manifest: `${BASE}/${release}/seldon-runtime.json`,
+      manifest: `${BASE}/${release}/${assetPrefix}.json`,
       terms: `${BASE}/${release}/TERMS.md`,
       contract,
       platforms,
@@ -221,7 +227,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
     const manifest = options.manifest ? JSON.parse(readFileSync(resolve(options.manifest), "utf8")) : null;
     const { next, preserved } = updateLock(lock, options, manifest);
     writeFileSync(lockPath, `${JSON.stringify(next, null, 2)}\n`);
-    console.log(`seldon-runtime.lock → ${next.release}; conservan su motor: ${preserved.join(", ") || "ninguna"}.`);
+    console.log(`danil-engine.lock → ${next.release}; conservan su motor: ${preserved.join(", ") || "ninguna"}.`);
   } catch (error) {
     console.error(error.message);
     process.exit(1);

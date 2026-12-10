@@ -10,7 +10,7 @@ before merging. It compares with `origin/dev` (`--base=<ref>` changes it) throug
 `git merge-base` and `git diff`, including uncommitted and untracked files, and
 always runs the static guards, the linter and `tsc`. Of the tests, it runs those
 that reach a changed file through their imports or a `src/`, `scripts/` or
-`alpha-entry/` path they name. `src-tauri/` and `seldon-runtime.lock` add the
+`alpha-entry/` path they name. `src-tauri/` and `danil-engine.lock` add the
 Rust steps and both vite builds, which cargo needs. A selected test that reads
 `dist/` also adds the builds. A source
 change does not select the tests that mount `dist/`, `mount-frontend`,
@@ -36,7 +36,7 @@ The chain and the `pre-push` hook check types with `tsgo` (TypeScript 7,
 TypeScript 5 stays installed: `verify-scope.mjs` reads imports with its API, and
 the `build` scripts call `tsc`.
 
-The engine (`danil-engine`, packaged with its alias `seldon-runtime`) is not in this repository. Guards that need to
+The engine (`danil-engine`) is not in this repository. Guards that need to
 know what the engine registers or emits read its frozen contract:
 `src-tauri/crates/engine-protocol/commands.json` (commands and events) and
 `src-tauri/crates/engine-protocol/phrase-keys.json` (catalog keys the engine
@@ -46,7 +46,7 @@ sends).
 
 | Guard | File | Contract and limit |
 |---|---|---|
-| `engine` | `scripts/engine.mjs` | Before the Rust steps, places the engine pinned in `seldon-runtime.lock` (SHA-256 checked) as the `externalBin` sidecars of this platform, `danil-engine` and its alias `seldon-runtime` with the same bytes; `tauri-build` refuses to compile without it. |
+| `engine` | `scripts/engine.mjs` | Before the Rust steps, places the engine pinned in `danil-engine.lock` (SHA-256 checked) as the `externalBin` sidecar of this platform (`danil-engine`); `tauri-build` refuses to compile without it. |
 | `front-modularization` | `scripts/guards/front-modularization.mjs`, `tests/unit/front-modularization.test.mjs` | Ratchets private feature imports and cycles by identity, Solid-only ESLint findings per file/rule, source file lengths (new files <400 lines), App createEffect calls and harness CustomEvent counts per file/name. Baseline can only decrease with `node scripts/guards/front-modularization.mjs --update`; no automatic debt absorption. |
 | `solid-reactive-keys` | `scripts/guards/solid-reactive-keys.mjs`, `tests/unit/solid-reactive-keys.test.mjs` | TypeScript AST over `packages/**/src` and `src` (no tests). R1: `createResource(source, fetcher)` whose inline source returns an object, array or `new`. R2: `on(deps, fn)` inside `createEffect`/`createRenderEffect`/`createComputed` whose inline deps return an object, array, template, `JSON.stringify(...)` or a `+` concatenation (the key goes in a primitive `createMemo`). R3: a component with `<Popover open>` that launches the same async read (`void f()`/`await f()`) from `onMount`/an effect and from `onOpenChange`. Ratchet by `file::function::rule` in `solid-reactive-keys-baseline.json` that only goes down (`--update` never raises it); `ToolsMenu`, `PlanNotice`, `OrganizationWorkspaceTooltip` and `session-mutations` can never be in it. |
 | `scripts/guards/no-legacy-billing.mjs` | Los clientes no llaman al antiguo BFF de cobro. |
@@ -54,13 +54,13 @@ sends).
 | `reviewable` | `scripts/guards/reviewable.mjs` | Rejects control bytes that turn a diff binary. Needs git metadata. |
 | `bridge` | `scripts/guards/bridge.mjs` | Every event the front listens to is emitted by the window or declared in the engine contract, or listed in the list in `engine-pending.mjs` (scripts folder) until the contract brings it. The front listens through `packages/host/src/serviceEvents.ts`, never `listen` from `@tauri-apps/api/event` directly: with the pushed stream, engine events only reach that one. |
 | `commands` | `scripts/guards/commands.mjs` | Every `invoke` name exists in the window registry, the engine contract or an engine extension (`engine-protocol/extensions/`, outside the hash), and every contract command has a caller or a written reason. Names in the list in `engine-pending.mjs` (scripts folder) pass until the contract has them, then the entry must go. |
-| `contract` | `scripts/guards/contract.mjs` | `commands.json` hashes to the SHA-256 in PROVENANCE, and `seldon-runtime.lock` pins an engine with that `contract`. A lock behind the contract passes only while `MOTOR_PENDIENTE` in the guard names it with what is missing; Tauri requires the pinned contract before bundling, and `publish.yml` checks it before publishing. |
+| `contract` | `scripts/guards/contract.mjs` | `commands.json` hashes to the SHA-256 in PROVENANCE, and `danil-engine.lock` pins an engine with that `contract`. A lock behind the contract passes only while `MOTOR_PENDIENTE` in the guard names it with what is missing; Tauri requires the pinned contract before bundling, and `publish.yml` checks it before publishing. |
 | `service-errors` | `scripts/guards/service-errors.mjs` | Errors rejected by `invoke` are not flattened with `String()`. The per-file quota only goes down. |
 | `artifact` | `scripts/guards/artifact.mjs`, `tests/unit/artifact-viewer.test.ts` | Validates the artifact container and inline chat scripts, and the CSS classes shared with the viewer. |
 | `window` | `scripts/guards/window.mjs` | Platform overrides keep the window structure (`label`, `create`). |
 | `console-window` | `scripts/guards/console-window.mjs` | Production processes use `no_console_window` on Windows. |
 | `product-name` | `scripts/guards/product-name.mjs` | The AppImage paths (`usr/lib`, `usr/share`, `.AppDir`) in the Rust code, the work-tools scripts and `publish.yml`, and `PRODUCT_NAME` in `publish.yml`, follow `productName` in `tauri.conf.json`. While it is not `Terminus`, `windows/hooks.nsh` must keep the migration of the 0.2.x Terminus copy. |
-| `engine-names` | `scripts/guards/engine-names.mjs` | `ENGINE_NAMES` in `src-tauri/src/extracted/engine.rs` (`danil-engine` and its alias `seldon-runtime`) is the only list of engine names: `bundle.externalBin` in `tauri.conf.json`, the `DANIL_KILL_ENGINE`, `DANIL_SWEEP` and `DANIL_SET_ASIDE` macros of `windows/hooks.nsh`, and the lists in `engine.mjs` and `desktop-release-verify.mjs` follow it. Sidecars already in `src-tauri/binaries/` carry every name with the same bytes, the SHA-256 of `seldon-runtime.lock`. |
+| `engine-names` | `scripts/guards/engine-names.mjs` | `BUNDLED_ENGINE` (`danil-engine`) in `src-tauri/src/extracted/engine.rs` owns the packaged sidecar: `bundle.externalBin` in `tauri.conf.json` and the lists in `engine.mjs` and `desktop-release-verify.mjs` carry only it; `ENGINE_NAMES` (`danil-engine`, `seldon-runtime`) drives the `DANIL_KILL_ENGINE`, `DANIL_SWEEP` and `DANIL_SET_ASIDE` cleanup macros of `windows/hooks.nsh`. Sidecars already in `src-tauri/binaries/` carry only `danil-engine` with the SHA-256 of `danil-engine.lock`. |
 | `processes` | `scripts/guards/processes.mjs` | Finds processes awaited without a timeout. Unix `exec` replaces the caller without waiting for a child. The quota only goes down. |
 | `shared-design` | `scripts/guards/shared-design.mjs` | The design tokens in `packages/ui/src` (`index.ts`) match the desktop: theme tokens, the type scale, radii and channel colors against `packages/ui/src/styles/global.css` (Violeta and Grafito), status phrases against `projects.status.*` in `es` and `en`, the shared task-list, dock and machine words (`WORDS`) against the same keys in the catalogs, and mark icons against `TaskStatus.tsx`. |
 | `design-tokens` | `scripts/guards/design-tokens.mjs`, `tests/unit/cn-text-scale.test.ts` | Un tamaño de letra con escalón en `packages/ui/src/scale.ts` usa el token, y `cn` lo reconoce como tamaño. Los valores sueltos tienen un techo que solo baja. |

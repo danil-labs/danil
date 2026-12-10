@@ -363,7 +363,7 @@ Tras F4.4, `engine-client` ya no importa de `apps/desktop/src/lib/`: consume
 - El manifiesto del motor está en `apps/desktop/src-tauri/crates/engine-protocol/commands.json`
   (`rpc_version` 1, 547 comandos y 36 eventos, `source_commit` b40d3499; SHA-256 `3aa165a2…`). `danil-engine`
   `dev` `6709fdc6` retira `github_account_set_areas` y su huella es `bb3570fc…` (546 comandos): la copia de este
-  repo y `apps/desktop/seldon-runtime.lock` (motor `bc473ea8`, contrato `46798e86…`) no la recogen todavía.
+  repo y `apps/desktop/danil-engine.lock` (motor `bc473ea8`, contrato `46798e86…`) no la recogen todavía.
 - `engine-client` **no se genera de él**: `invoke` recibe el nombre como `string` y el resultado como
   genérico. No hay `contract/`, `src/generated/` ni `CONTRACT_HASH`, y el R7 de `verify-front` pasa
   porque no encuentra `generated/contract.ts` (`scripts/verify-front/r7-r8.mjs`).

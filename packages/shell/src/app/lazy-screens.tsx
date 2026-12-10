@@ -31,10 +31,10 @@ export const TaskLocation = lazy(() => import("../../../features/chat/src/screen
 export const Screen = lazy(() => import("../../../features/screen/src/screens/Screen"));
 // El aviso de licencia solo se baja si la flota lo pide (trae los textos de Danil).
 export const MachinesLicense = lazy(() =>
-  import("../../../features/settings/src/screens/TerminusLicense").then((m) => ({
+  import("../../../features/settings/src/screens/DanilLicense").then((m) => ({
     default: (props: { onRetry: () => void }) => (
       // En el escritorio, el correo del sistema; en la web, el del navegador.
-      <m.TerminusLicense compact onRequest={capabilities().nativeWindow ? m.requestAccessInBrowser : m.requestAccessInPage} onRetry={props.onRetry} />
+      <m.DanilLicense compact onRequest={capabilities().nativeWindow ? m.requestAccessInBrowser : m.requestAccessInPage} onRetry={props.onRetry} />
     ),
   })),
 );

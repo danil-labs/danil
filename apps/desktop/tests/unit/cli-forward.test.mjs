@@ -10,7 +10,7 @@ import { fileURLToPath } from "node:url";
 const main = process.env.DANIL_CLI_TEST_MAIN ?? fileURLToPath(new URL("../../src-tauri/src/main.rs", import.meta.url));
 const windows = process.platform === "win32";
 const triple = { win32: "x86_64-pc-windows-msvc", darwin: "aarch64-apple-darwin", linux: "x86_64-unknown-linux-gnu" }[process.platform];
-const sidecar = fileURLToPath(new URL(`../../src-tauri/binaries/seldon-runtime-${triple}${windows ? ".exe" : ""}`, import.meta.url));
+const sidecar = fileURLToPath(new URL(`../../src-tauri/binaries/danil-engine-${triple}${windows ? ".exe" : ""}`, import.meta.url));
 
 test("el main de producción reenvía la CLI con pipes, archivos, salida descartada y sin consola nueva", async (t) => {
   const scratch = mkdtempSync(join(tmpdir(), "terminus-forward-"));
@@ -76,7 +76,7 @@ fn main() {
 
     await t.test("todos los comandos raíz del motor fijado se reenvían", () => {
       assert.ok(existsSync(sidecar), "sidecar local ausente; preparar con pnpm engine:sidecar y repetir");
-      const lock = JSON.parse(readFileSync(new URL("../../seldon-runtime.lock", import.meta.url), "utf8"));
+      const lock = JSON.parse(readFileSync(new URL("../../danil-engine.lock", import.meta.url), "utf8"));
       assert.equal(createHash("sha256").update(readFileSync(sidecar)).digest("hex"), lock.platforms[triple].sha256, "el catálogo debe pertenecer al motor fijado");
       const catalog = JSON.parse(execFileSync(sidecar, ["agent-context", "--json"], { encoding: "utf8", timeout: 10_000, windowsHide: true }));
       assert.equal(catalog.error, null);

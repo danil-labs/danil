@@ -18,7 +18,7 @@ import { fileURLToPath } from "node:url";
 
 const CONTRACT = fileURLToPath(new URL("../../src-tauri/crates/engine-protocol/commands.json", import.meta.url));
 const PROVENANCE = fileURLToPath(new URL("../../src-tauri/crates/engine-protocol/PROVENANCE.md", import.meta.url));
-const LOCK = fileURLToPath(new URL("../../seldon-runtime.lock", import.meta.url));
+const LOCK = fileURLToPath(new URL("../../danil-engine.lock", import.meta.url));
 
 const MOTOR_PENDIENTE = null;
 
@@ -37,11 +37,11 @@ if (declared !== vendored) {
 const pending = MOTOR_PENDIENTE?.contract;
 const requirePinned = process.argv.includes("--require-pinned");
 if (pinned === vendored && pending) {
-  failures.push(`seldon-runtime.lock ya fija el contrato ${vendored}: quita MOTOR_PENDIENTE de este guarda.`);
+  failures.push(`danil-engine.lock ya fija el contrato ${vendored}: quita MOTOR_PENDIENTE de este guarda.`);
 } else if (pinned !== vendored && (requirePinned || pending !== vendored)) {
   failures.push(
-    `seldon-runtime.lock fija un motor con contrato ${pinned}; la ventana habla ${vendored}\n` +
-      `  y rechaza ese motor (version_mismatch). Publica seldon-runtime con este contrato y fíjalo\n` +
+    `danil-engine.lock fija un motor con contrato ${pinned}; la ventana habla ${vendored}\n` +
+      `  y rechaza ese motor (version_mismatch). Publica danil-engine con este contrato y fíjalo\n` +
       (requirePinned ? `  en el lock antes de generar un instalador.` : `  en el lock, o nómbralo en MOTOR_PENDIENTE con lo que falta.`),
   );
 }

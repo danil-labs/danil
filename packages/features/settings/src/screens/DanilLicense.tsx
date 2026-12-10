@@ -9,9 +9,9 @@ import { Button } from "../../../../ui/src/Button";
 
 export { LICENSE_REQUIRED, requestAccessInBrowser, requestAccessInPage } from "../queries/license-access";
 
-export function TerminusLicense(props: { onRequest: () => void; onRetry: () => void; busy?: boolean; compact?: boolean }) {
+export function DanilLicense(props: { onRequest: () => void; onRetry: () => void; busy?: boolean; compact?: boolean }) {
   return (
-    <div class="grid max-w-[60ch] gap-2" data-terminus-license="">
+    <div class="grid max-w-[60ch] gap-2" data-danil-license="">
       <strong class={props.compact ? "text-ui font-semibold text-neutral-950" : "text-base font-semibold text-neutral-950"}>
         {t("danil.license.title")}
       </strong>

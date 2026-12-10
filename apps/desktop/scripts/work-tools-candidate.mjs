@@ -37,7 +37,7 @@ if (!arch || !os || manifest.schema !== 2 || manifest.layout !== "tree" || manif
 if (hash(join(resources, "inventory.json")) !== manifest.inventory_sha256) throw new Error("Candidate inventory SHA-256 mismatch.");
 const resourcesInventory = join(dirname(resources), "resources-inventory.json");
 if (process.platform === "linux" && !existsSync(resourcesInventory)) throw new Error("Prepare with --tauri-config first: the AppImage needs resources-inventory.json.");
-const lock = JSON.parse(readFileSync(join(root, "seldon-runtime.lock"), "utf8"));
+const lock = JSON.parse(readFileSync(join(root, "danil-engine.lock"), "utf8"));
 if (Object.values(lock.platforms ?? {}).some((pin) => pin.sha256 === expectedEngine)) throw new Error("Candidate engine is the published pin; a new local engine is required.");
 const contract = hash(join(root, "src-tauri/crates/engine-protocol/commands.json"));
 const bundleEnvironment = process.platform === "linux" ? {
@@ -58,7 +58,7 @@ const home = join(lab, "home");
 mkdirSync(home);
 const env = { HOME: home, USERPROFILE: home, PATH: process.platform === "win32" ? `${process.env.SystemRoot}\\System32` : "/usr/bin:/bin", TMPDIR: lab, TMP: lab, TEMP: lab };
 for (const key of ["SystemRoot", "COMSPEC", "PATHEXT"]) if (process.env[key]) env[key] = process.env[key];
-const child = spawn(engine, ["--data-dir", join(lab, "data"), "--resource-dir", join(output, "resources"), "--identity", "ai.danil.seldon.dev"], { env, stdio: "ignore" });
+const child = spawn(engine, ["--data-dir", join(lab, "data"), "--resource-dir", join(output, "resources"), "--identity", "ai.danil.desktop.dev"], { env, stdio: "ignore" });
 let started = false;
 try {
   const deadline = Date.now() + 30_000;
@@ -85,7 +85,7 @@ try {
 const binaries = join(output, "binaries");
 mkdirSync(binaries);
 const extension = process.platform === "win32" ? ".exe" : "";
-const sidecar = join(binaries, `seldon-runtime-${target}${extension}`);
+const sidecar = join(binaries, `danil-engine-${target}${extension}`);
 copyFileSync(engine, sidecar);
 if (hash(sidecar) !== expectedEngine) throw new Error("Candidate sidecar copy failed verification.");
 const config = {
@@ -94,7 +94,7 @@ const config = {
   // Los resources de Tauri copian el destino de cada symlink; macOS y AppImage `files`, no.
   bundle: {
     createUpdaterArtifacts: false,
-    externalBin: [join(binaries, "seldon-runtime")],
+    externalBin: [join(binaries, "danil-engine")],
     ...(process.platform === "linux"
       ? { linux: { appimage: { files: { [`/usr/share/Danil/work-tools/${target}`]: stagedResources, ...(existsSync(join(root, "plugins", "languages")) ? { "/usr/share/Danil/lenguas": join(root, "plugins", "languages") } : {}), "/usr/share/Danil/resources-inventory.json": join(output, "resources", "resources-inventory.json") } } } }
       : process.platform === "darwin"

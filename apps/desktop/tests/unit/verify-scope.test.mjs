@@ -66,7 +66,7 @@ test("lo que la cadena comparte y lo que el mapa no ubica piden todo", () => {
 
 test("un doc no pide pruebas, y el código pasa por el mapa", () => {
   assert.deepEqual(classify([desktop("docs/guards.md"), "packages/tasks/README.md", "apps/mobile/app/index.tsx"]), { full: [], rust: [], code: [], tests: [] });
-  const groups = classify([desktop("src/lib/format.ts"), desktop("tests/unit/active-view.test.ts"), desktop("src-tauri/src/lib.rs"), desktop("seldon-runtime.lock")]);
+  const groups = classify([desktop("src/lib/format.ts"), desktop("tests/unit/active-view.test.ts"), desktop("src-tauri/src/lib.rs"), desktop("danil-engine.lock")]);
   assert.deepEqual(groups.full, []);
   assert.deepEqual(groups.code, [desktop("src/lib/format.ts")]);
   assert.deepEqual(groups.tests, [desktop("tests/unit/active-view.test.ts")]);

@@ -8,7 +8,7 @@ Reutilizar un motor vivo no hace una nueva lectura del llavero.
 
 La ventana valida su firma en ejecución y la firma estática de la ruta exacta
 del motor mediante Security.framework. Los requisitos exigen el identificador
-respectivo (`ai.danil.terminus` y `seldon-runtime`), `anchor apple generic` y
+respectivo (`ai.danil.desktop` y `danil-engine`), `anchor apple generic` y
 el equipo `ATG57AXYTS`. El motor se valida en todas sus arquitecturas.
 
 Después ejecuta esa ruta con `--help`, sin argumentos de servicio ni datos,

@@ -67,7 +67,7 @@ Notable pieces:
 `seldon-runtime` is proprietary software by Danil, distributed separately as a
 binary with its own terms (`TERMS.md`) and third-party notices
 (`THIRD-PARTY-NOTICES-<platform>.txt`) in each engine release; see
-`seldon-runtime.lock`. The programs the engine downloads at runtime (Git, Node.js,
+`danil-engine.lock`. The programs the engine downloads at runtime (Git, Node.js,
 agent CLIs, optional plugins) keep their own licenses and are not part of this
 repository.
 

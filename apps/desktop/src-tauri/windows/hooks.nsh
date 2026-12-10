@@ -2,8 +2,8 @@
 ; the uninstaller asks it for `service stop`, which it refuses with live turns;
 ; then the uninstaller stops instead of cutting them. Only a silent engine is killed.
 ; NSIS is 32-bit: its PowerShell cannot read Process.Path of the 64-bit engine, WMI can.
-; The engine ships as danil-engine.exe and as its alias seldon-runtime.exe (same bytes): every
-; macro names both. `scripts/guards/engine-names.mjs` checks them against ENGINE_NAMES in engine.rs.
+; The engine ships as danil-engine.exe. Macros also handle legacy seldon-runtime.exe
+; left by installations <= 0.3.6. `scripts/guards/engine-names.mjs` checks them against ENGINE_NAMES in engine.rs.
 !define DANIL_LEGACY_WINDOW "terminus.exe"
 
 !macro DANIL_KILL_ENGINE

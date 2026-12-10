@@ -35,10 +35,10 @@ const good = (target) => ({ schema: 2, layout: "tree", target });
 test("each artifact opens on its own platform and names where its tools live", () => {
   assert.deepEqual(artifactPlan("/x/Danil_0.3.3_x64-setup.exe", "win32"), {
     platform: "win32", targets: ["x86_64-pc-windows-msvc"], resources: "work-tools", engine: "danil-engine.exe",
-    engines: ["danil-engine.exe", "seldon-runtime.exe"],
+    engines: ["danil-engine.exe"],
   });
-  assert.deepEqual(artifactPlan("/x/Danil_0.3.3_amd64.AppImage", "linux").engines, ["squashfs-root/usr/bin/danil-engine", "squashfs-root/usr/bin/seldon-runtime"]);
-  assert.deepEqual(artifactPlan("/x/Danil.app", "darwin").engines, ["Contents/MacOS/danil-engine", "Contents/MacOS/seldon-runtime"]);
+  assert.deepEqual(artifactPlan("/x/Danil_0.3.3_amd64.AppImage", "linux").engines, ["squashfs-root/usr/bin/danil-engine"]);
+  assert.deepEqual(artifactPlan("/x/Danil.app", "darwin").engines, ["Contents/MacOS/danil-engine"]);
   assert.equal(artifactPlan("/x/Danil_0.3.3_amd64.AppImage", "linux").resources, "squashfs-root/usr/share/Danil/work-tools");
   assert.deepEqual(artifactPlan("/x/Danil.app/", "darwin").targets, TARGETS.darwin);
   assert.equal(artifactPlan("/x/Danil_0.3.3_aarch64.dmg", "darwin").platform, "darwin");
@@ -72,40 +72,38 @@ test("the macOS app needs the Apple Silicon work-tools tree", () => {
   }
 });
 
-test("the engine travels as danil-engine and its alias, both with the pinned bytes", () => {
+test("the engine travels as danil-engine with the pinned bytes and without a duplicate seldon-runtime", () => {
   const dir = mkdtempSync(join(tmpdir(), "danil-release-gate-"));
   try {
     const engine = join(dir, "danil-engine.exe");
-    const alias = join(dir, "seldon-runtime.exe");
+    const duplicate = join(dir, "seldon-runtime.exe");
     const pinned = new Set([createHash("sha256").update("pinned").digest("hex")]);
-    assert.match(checkEngines([engine, alias], pinned).join(), /no trae danil-engine.exe.*no trae seldon-runtime.exe/);
+    assert.match(checkEngines([engine], pinned).join(), /no trae danil-engine.exe/);
+    writeFileSync(engine, "other");
+    assert.match(checkEngines([engine], pinned).join(), /danil-engine.exe \(sha256 \w+\) no es el motor fijado en danil-engine.lock/);
     writeFileSync(engine, "pinned");
-    assert.match(checkEngines([engine, alias], pinned).join(), /no trae seldon-runtime.exe/);
-    writeFileSync(alias, "other");
-    const differ = checkEngines([engine, alias], pinned).join();
-    assert.match(differ, /no tienen los mismos bytes/);
-    assert.match(differ, /seldon-runtime.exe \(sha256 \w+\) no es el motor fijado/);
-    writeFileSync(alias, "pinned");
-    assert.deepEqual(checkEngines([engine, alias], pinned), []);
-    // Signed on macOS: both must be there, the bytes are not the lock's.
-    writeFileSync(alias, "signed");
-    assert.deepEqual(checkEngines([engine, alias], null), []);
+    assert.deepEqual(checkEngines([engine], pinned), []);
+    writeFileSync(duplicate, "pinned");
+    assert.match(checkEngines([engine], pinned).join(), /no debe traer el binario duplicado seldon-runtime\.exe/);
+    assert.match(checkEngines([engine], null).join(), /no debe traer el binario duplicado seldon-runtime\.exe/);
+    rmSync(duplicate);
+    // Signed on macOS: must be present, the bytes are not the lock's.
+    writeFileSync(engine, "signed");
+    assert.deepEqual(checkEngines([engine], null), []);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
 });
 
-test("on macOS both copies are signed with the identifier seldon-runtime", () => {
+test("on macOS danil-engine is signed with its own identifier", () => {
   const dir = mkdtempSync(join(tmpdir(), "danil-release-gate-"));
   try {
     const engine = join(dir, "danil-engine");
-    const alias = join(dir, "seldon-runtime");
     writeFileSync(engine, "");
-    writeFileSync(alias, "");
-    const signed = { [engine]: "Executable=x\nIdentifier=seldon-runtime\n", [alias]: "Identifier=seldon-runtime\nFormat=Mach-O" };
-    assert.deepEqual(checkEngineIdentifiers([engine, alias], (path) => signed[path]), []);
-    signed[engine] = "Identifier=danil-engine\n";
-    assert.match(checkEngineIdentifiers([engine, alias], (path) => signed[path]).join(), /danil-engine está firmado como danil-engine/);
+    const signed = { [engine]: "Executable=x\nIdentifier=danil-engine\nFormat=Mach-O" };
+    assert.deepEqual(checkEngineIdentifiers([engine], (path) => signed[path]), []);
+    signed[engine] = "Identifier=seldon-runtime\n";
+    assert.match(checkEngineIdentifiers([engine], (path) => signed[path]).join(), /danil-engine está firmado como seldon-runtime, no como danil-engine/);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

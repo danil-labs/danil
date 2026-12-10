@@ -1,10 +1,10 @@
 #!/usr/bin/env node
 /**
- * Downloads the Seldon engine (`seldon-runtime`) pinned in `seldon-runtime.lock`
- * and runs the Terminus window against it with throwaway data.
+ * Downloads the Danil engine (`danil-engine`) pinned in `danil-engine.lock`
+ * and runs the Danil window against it with throwaway data.
  *
- *   node scripts/engine.mjs download [--from <seldon-runtime>] [--cli-from <danil>] [--kn-from <kn>]
- *   node scripts/engine.mjs sidecar  [--from <seldon-runtime>] [--cli-from <danil>] [--kn-from <kn>] [--target <triple>]
+ *   node scripts/engine.mjs download [--from <danil-engine>] [--cli-from <danil>] [--kn-from <kn>]
+ *   node scripts/engine.mjs sidecar  [--from <danil-engine>] [--cli-from <danil>] [--kn-from <kn>] [--target <triple>]
  *   node scripts/engine.mjs start    [--window <terminus>] [--lab <dir>]
  *   node scripts/engine.mjs engine | select | window | status | stop  [--lab <dir>]
  *
@@ -17,8 +17,8 @@
  * they are not the pinned ones.
  *
  * Everything lives under `.engine/` (ignored by git). The lab never touches the
- * data, keychain or accounts of an installed Terminus: the engine gets its own
- * data directory, HOME, temp folder, keychain (macOS) and the identity `ai.danil.seldon.dev`.
+ * data, keychain or accounts of an installed Danil: the engine gets its own
+ * data directory, HOME, temp folder, keychain (macOS) and the identity `ai.danil.desktop.dev`.
  */
 import { spawn, spawnSync } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
@@ -29,8 +29,8 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
-const LOCK = JSON.parse(readFileSync(join(ROOT, "seldon-runtime.lock"), "utf8"));
-const IDENTITY = "ai.danil.seldon.dev";
+const LOCK = JSON.parse(readFileSync(join(ROOT, "danil-engine.lock"), "utf8"));
+const IDENTITY = "ai.danil.desktop.dev";
 const WINDOWS = process.platform === "win32";
 const EXE = WINDOWS ? ".exe" : "";
 const ARCH = { x64: "x86_64", arm64: "aarch64" }[process.arch] ?? process.arch;
@@ -54,7 +54,7 @@ const rawOption = (name, fallback) => {
 };
 
 const ENGINE_DIR = join(ROOT, ".engine");
-const ENGINE = join(ENGINE_DIR, "bin", `seldon-runtime${EXE}`);
+const ENGINE = join(ENGINE_DIR, "bin", `danil-engine${EXE}`);
 const LAB = option("lab", join(ENGINE_DIR, "lab"));
 const WINDOW = option("window", join(ROOT, "src-tauri", "target", "debug", `terminus${EXE}`));
 const DATA = join(LAB, "data");
@@ -72,13 +72,13 @@ const sha256Bytes = (bytes) => createHash("sha256").update(bytes).digest("hex");
 
 function validatePinnedSpec(label, spec) {
   if (!spec || typeof spec !== "object" || typeof spec.url !== "string" || !spec.url.trim()) {
-    fail(`${label} in seldon-runtime.lock is missing a valid url.`);
+    fail(`${label} in danil-engine.lock is missing a valid url.`);
   }
   if (typeof spec.sha256 !== "string" || !SHA256_RE.test(spec.sha256)) {
-    fail(`${label} in seldon-runtime.lock must declare a 64-char hex sha256.`);
+    fail(`${label} in danil-engine.lock must declare a 64-char hex sha256.`);
   }
   if (spec.size !== undefined && (!Number.isInteger(spec.size) || spec.size <= 0)) {
-    fail(`${label} in seldon-runtime.lock must declare a positive integer size.`);
+    fail(`${label} in danil-engine.lock must declare a positive integer size.`);
   }
 }
 
@@ -150,7 +150,7 @@ function ensureLocalFile(flag, sourcePath) {
   if (!existsSync(sourcePath)) fail(`--${flag} file does not exist: ${sourcePath}`);
 }
 
-async function installBinaryFromSpec({ label, target, binaryName, spec, downloadDir, exe, fetcher, log }) {
+async function installBinaryFromSpec({ label, target, binaryName, fallbackNames = [], spec, downloadDir, exe, fetcher, log }) {
   validatePinnedSpec(label, spec);
   const bytes = await fetcher(spec.url);
   const got = verifyPinnedBytes(label, bytes, spec);
@@ -163,8 +163,9 @@ async function installBinaryFromSpec({ label, target, binaryName, spec, download
     mkdirSync(out, { recursive: true });
     const result = spawnSync("tar", ["-xf", archive, "-C", out], { stdio: "inherit" });
     if (result.status !== 0) fail(`Could not unpack ${archive}.`);
-    const found = findFile(out, `${binaryName}${exe}`);
-    if (!found) fail(`${archive} does not contain ${binaryName}${exe}.`);
+    const candidates = [binaryName, ...fallbackNames].map((name) => `${name}${exe}`);
+    const found = candidates.map((name) => findFile(out, name)).find(Boolean);
+    if (!found) fail(`${archive} does not contain ${candidates.join(" or ")}.`);
     copyFileSync(found, target);
   } else {
     copyFileSync(archive, target);
@@ -186,7 +187,7 @@ export async function downloadBinaries({
 } = {}) {
   const exe = platform.includes("windows") ? ".exe" : "";
   const binDir = join(engineDir, "bin");
-  const engineTarget = join(binDir, `seldon-runtime${exe}`);
+  const engineTarget = join(binDir, `danil-engine${exe}`);
   const downloadDir = join(engineDir, "download");
   const pinned = lock.platforms?.[platform];
   mkdirSync(binDir, { recursive: true });
@@ -194,19 +195,20 @@ export async function downloadBinaries({
   if (from) {
     ensureLocalFile("from", from);
     copyExecutable(from, engineTarget);
-    log(`Copied ${from} (sha256 ${sha256(engineTarget)}). This is a local build, not the one pinned in seldon-runtime.lock.`);
+    log(`Copied ${from} (sha256 ${sha256(engineTarget)}). This is a local build, not the one pinned in danil-engine.lock.`);
   } else {
     if (!pinned?.url || !pinned?.sha256) {
       fail(
-        `No seldon-runtime has been published for ${platform} yet (release ${lock.release}).\n` +
+        `No danil-engine has been published for ${platform} yet (release ${lock.release}).\n` +
           `The Danil window cannot run on this platform until it is. If you have an engine binary,\n` +
-          `use it with: node scripts/engine.mjs download --from <path-to-seldon-runtime${exe}>`,
+          `use it with: node scripts/engine.mjs download --from <path-to-danil-engine${exe}>`,
       );
     }
     await installBinaryFromSpec({
-      label: `seldon-runtime ${lock.engine_version} (${lock.release})`,
+      label: `danil-engine ${lock.engine_version} (${lock.release})`,
       target: engineTarget,
-      binaryName: "seldon-runtime",
+      binaryName: "danil-engine",
+      fallbackNames: ["seldon-runtime"],
       spec: pinned,
       downloadDir,
       exe,
@@ -223,7 +225,7 @@ export async function downloadBinaries({
     if (localPath) {
       ensureLocalFile(flag, localPath);
       copyExecutable(localPath, target);
-      log(`Copied ${localPath} to ${target} (sha256 ${sha256(target)}). This is a local build, not the one pinned in seldon-runtime.lock.`);
+      log(`Copied ${localPath} to ${target} (sha256 ${sha256(target)}). This is a local build, not the one pinned in danil-engine.lock.`);
       companions[key] = target;
       continue;
     }
@@ -253,10 +255,9 @@ async function download() {
 
 /**
  * The engine the installer packages: Tauri looks for `src-tauri/binaries/<name>-<triple>` for every
- * name in `bundle.externalBin`. The pinned binary is downloaded once and placed as `danil-engine`
- * and as the alias `seldon-runtime`, byte for byte.
+ * name in `bundle.externalBin`. The pinned binary is downloaded once and placed as `danil-engine`.
  */
-const SIDECAR_NAMES = ["danil-engine", "seldon-runtime"];
+const SIDECAR_NAMES = ["danil-engine"];
 
 async function sidecar() {
   const triple = rawOption("target", process.platform === "darwin" ? "aarch64-apple-darwin" : PLATFORM);
@@ -331,7 +332,7 @@ export async function placeSidecar(
     for (const target of targets) copyExecutable(from, target);
     log(`Sidecar ready (local): ${targets.join(", ")} (sha256 ${sha256(targets[0])}).`);
   } else {
-    if (!pinned?.url || !pinned?.sha256) fail(`seldon-runtime.lock does not pin ${triple}: the bundle cannot carry the engine.`);
+    if (!pinned?.url || !pinned?.sha256) fail(`danil-engine.lock does not pin ${triple}: the bundle cannot carry the engine.`);
     validatePinnedSpec(`engine (${triple})`, pinned);
     if (ARCHIVE_RE.test(pinned.url)) fail(`The sidecar takes a bare executable; ${triple} is pinned as an archive.`);
     const source = targets.find((target) => matchesPinnedFile(target, pinned));
@@ -351,6 +352,8 @@ export async function placeSidecar(
       log(`Sidecar ready: ${targets.join(", ")} (sha256 ${got}).`);
     }
   }
+  const legacySidecar = sidecarPath(triple, "seldon-runtime", root);
+  if (existsSync(legacySidecar)) rmSync(legacySidecar, { force: true });
 
   const localCompanions = { cli: cliFrom, kn: knFrom };
   for (const companion of COMPANION_BINARIES) {
