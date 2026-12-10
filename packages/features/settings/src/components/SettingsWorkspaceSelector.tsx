@@ -28,10 +28,9 @@ export function SettingsWorkspaceSelector(props: {
 
   const metadataLabels = () => ({
     personal: t("settings.workspace_selector.personal"),
-    local: t("settings.workspace_selector.local"),
-    expired: t("settings.workspace_selector.expired"),
     planFree: t("settings.workspace_selector.plan_free"),
     planBusiness: t("settings.workspace_selector.plan_business"),
+    planInactive: t("settings.account.plan_inactive"),
   });
 
   const metadataOf = (option: SettingsWorkspaceOption) =>
@@ -64,7 +63,7 @@ export function SettingsWorkspaceSelector(props: {
     props.onSelect(option);
   }
 
-  const canSwitch = () => props.options.length > 1;
+  const canSwitch = () => props.options.length > 1 && !props.active?.isContextOnly;
 
   return (
     <Show when={props.active}>
@@ -75,6 +74,7 @@ export function SettingsWorkspaceSelector(props: {
             fallback={
               <div
                 data-settings-workspace-static=""
+                data-settings-workspace-context-only={current().isContextOnly ? "" : undefined}
                 class="flex w-full items-center gap-2.5 rounded-md border border-border bg-surface px-2.5 py-2 text-left text-neutral-950"
               >
                 <span
@@ -82,11 +82,10 @@ export function SettingsWorkspaceSelector(props: {
                   class="relative grid size-7 shrink-0 place-items-center overflow-hidden rounded-sm bg-neutral-200 text-caption font-semibold text-neutral-950"
                 >
                   <MarcaDeWorkspace
-                    id={current().id}
-                    context={current().context}
+                    id={current().isContextOnly ? undefined : current().id}
+                    context={current().isContextOnly ? null : current().context}
                     name={current().name}
                     logo={current().logo}
-                    load={current().otherAccount?.loadLogo}
                   />
                 </span>
                 <span class="grid min-w-0 flex-1 gap-0.5">
@@ -125,7 +124,6 @@ export function SettingsWorkspaceSelector(props: {
                     context={current().context}
                     name={current().name}
                     logo={current().logo}
-                    load={current().otherAccount?.loadLogo}
                   />
                 </span>
                 <span class="grid min-w-0 flex-1 gap-0.5">
@@ -173,7 +171,6 @@ export function SettingsWorkspaceSelector(props: {
                         class={cn(
                           "flex w-full items-center gap-2.5 rounded-sm px-2 py-1.5 text-left text-neutral-950 transition-colors outline-none hover:bg-surface-muted focus:outline-none focus-visible:bg-surface-muted focus-visible:outline-none",
                           option().active && "bg-surface-muted font-medium",
-                          option().otherAccount && !option().otherAccount!.signedIn && "opacity-65",
                         )}
                         onClick={() => select(option())}
                       >
@@ -186,7 +183,6 @@ export function SettingsWorkspaceSelector(props: {
                             context={option().context}
                             name={option().name}
                             logo={option().logo}
-                            load={option().otherAccount?.loadLogo}
                           />
                         </span>
                         <span class="grid min-w-0 flex-1 gap-0.5">

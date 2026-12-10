@@ -10,8 +10,12 @@ export type WebRailCatalogStatus = "pending" | "ok" | "unsupported" | "error";
 export type WebRailCatalogOrg = {
   context_id: string | null;
   org: string | null;
+  org_name?: string | null;
   admission_required: boolean;
   plan: string | null;
+  role?: string | null;
+  status?: string | null;
+  personal?: boolean;
   catalog_state: "listed" | "empty" | "unavailable";
   workspace_count: number;
   /**
@@ -149,6 +153,10 @@ export function webRailCatalog(sessions: Pick<WebSessionCommands, "handle">, opt
           catalog_state: parseCatalogState(raw),
           workspace_count,
           // Aditivo: solo aparece cuando identity lo publica.
+          ...(typeof raw.org_name === "string" && raw.org_name.trim() ? { org_name: raw.org_name.trim() } : {}),
+          ...(typeof raw.role === "string" && raw.role.trim() ? { role: raw.role.trim() } : {}),
+          ...(typeof raw.status === "string" && raw.status.trim() ? { status: raw.status.trim() } : {}),
+          ...(typeof raw.personal === "boolean" ? { personal: raw.personal } : {}),
           ...(raw.name_state === "provisional" || raw.name_state === "set" ? { name_state: raw.name_state } : {}),
         });
         if (!context) continue;

@@ -60,6 +60,11 @@ export default function SessionAccounts(props: {
     });
 
   const webProfileSource = () => capabilities().accountProfile;
+  const signedIn = createMemo(() =>
+    capabilities().nativeWindow
+      ? Boolean(activeGroup())
+      : Boolean(webProfileSource() || capabilities().webAccounts?.current || activeGroup()),
+  );
 
   return (
     <SettingsPanel data-session-accounts="">
@@ -123,7 +128,12 @@ export default function SessionAccounts(props: {
           )}
         </Show>
       </SettingsSection>
-      <AccountPlan workspace={props.workspace} context={props.context} sesiones={props.sesiones} />
+      <AccountPlan
+        workspace={props.workspace}
+        context={props.context}
+        sesiones={props.sesiones}
+        signedIn={signedIn()}
+      />
     </SettingsPanel>
   );
 }

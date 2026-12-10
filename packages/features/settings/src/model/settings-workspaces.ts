@@ -1,3 +1,4 @@
+import { isInactiveOrganizationStatus, isInactivePlanKey } from "./account-plan.ts";
 import type { GrupoDelRiel } from "./sessions-port.ts";
 import type { SettingsEntryId } from "./settings-entries.ts";
 
@@ -14,15 +15,15 @@ export type EngineWorkspaceLike = {
   logo?: string | null;
 };
 
-export type OtherAccountLike = {
-  user_id: string;
-  email: string | null;
-  signedIn: boolean;
-  workspaces: readonly {
-    id: string;
-    name: string;
-    logo: () => Promise<string | null>;
-  }[];
+export type SettingsFallbackAccount = {
+  context?: string | null;
+  org?: string | null;
+  orgName?: string | null;
+  plan?: string | null;
+  status?: string | null;
+  email?: string | null;
+  name?: string | null;
+  personal?: boolean | null;
 };
 
 export type SettingsWorkspaceOption = {
@@ -34,14 +35,12 @@ export type SettingsWorkspaceOption = {
   org: string | null;
   orgName: string | null;
   plan: string | null;
+  status?: string | null;
   email: string | null;
   isOrg: boolean;
   active: boolean;
-  otherAccount?: {
-    email: string | null;
-    signedIn: boolean;
-    loadLogo: () => Promise<string | null>;
-  };
+  /** `true` cuando la cuenta iniciada tiene 0 workspaces y solo se muestra la tarjeta estática de contexto. */
+  isContextOnly?: boolean;
 };
 
 export type ResolveSettingsWorkspacesInput = {
@@ -49,17 +48,15 @@ export type ResolveSettingsWorkspacesInput = {
   activeContext: string | null;
   engineWorkspaces: readonly EngineWorkspaceLike[];
   groups: readonly GrupoDelRiel[] | null | undefined;
-  otherAccounts?: readonly OtherAccountLike[];
-  /** Si es `false` (Desk con sesión obligatoria), nunca expone workspaces crudos del motor como opciones `Local`. */
-  allowLocalFallback?: boolean;
+  /** Información de organización o cuenta iniciada cuando no existen workspaces que listar. */
+  fallbackAccount?: SettingsFallbackAccount | null;
 };
 
 export type WorkspaceMetadataLabels = {
   personal: string;
-  local: string;
-  expired: string;
   planFree: string;
   planBusiness: string;
+  planInactive: string;
 };
 
 export type ScopeBadge = {
@@ -83,22 +80,80 @@ const WORKSPACE_SCOPED_ENTRIES: ReadonlySet<SettingsEntryId> = new Set([
   "connections",
 ]);
 
-/**
- * Resuelve los workspaces disponibles para el selector de Configuración,
- * unificando los grupos de sesión (Desk y Web), los workspaces locales del
- * motor como respaldo y las cuentas adicionales del navegador (Web).
- */
-/** Una organización con plan de pago (no la personal Free). */
-const isOrgGroup = (group: { org?: string | null; plan?: string | null }) => Boolean(group.org && group.plan !== "free");
+/** Una organización distinta de la cuenta personal Free. */
+const isOrgGroup = (group: { org?: string | null; plan?: string | null; personal?: boolean | null }) =>
+  Boolean(group.org && (group.plan ?? "").trim().toLowerCase() !== "free" && group.personal !== true);
 
+function resolveContextOnlyCard(
+  groups: readonly GrupoDelRiel[] | null | undefined,
+  activeContext: string | null,
+  fallback: SettingsFallbackAccount | null | undefined,
+): SettingsWorkspaceOption | null {
+  const matchedGroup =
+    (activeContext ? groups?.find((g) => g.context_id === activeContext) : undefined) ??
+    groups?.[0] ??
+    null;
+
+  const sameOrgFallback =
+    fallback && (!matchedGroup || !fallback.org || fallback.org === matchedGroup.org)
+      ? fallback
+      : null;
+
+  const context = matchedGroup?.context_id ?? fallback?.context ?? null;
+  const org = matchedGroup?.org || sameOrgFallback?.org || null;
+  const orgName = matchedGroup?.org_name?.trim() || sameOrgFallback?.orgName?.trim() || null;
+  const plan = matchedGroup?.plan ?? sameOrgFallback?.plan ?? null;
+  const status = matchedGroup?.status ?? sameOrgFallback?.status ?? null;
+  const email = matchedGroup?.email?.trim() || sameOrgFallback?.email?.trim() || fallback?.email?.trim() || null;
+  const accountName = fallback?.name?.trim() || null;
+  const personal =
+    typeof matchedGroup?.personal === "boolean"
+      ? matchedGroup.personal
+      : matchedGroup?.org_type
+        ? matchedGroup.org_type.trim().toLowerCase() === "personal"
+        : (sameOrgFallback?.personal ?? null);
+
+  if (!matchedGroup && !org && !orgName && !accountName && !email && !plan) {
+    return null;
+  }
+
+  const isOrg = isOrgGroup({ org, plan, personal });
+  const primaryName = isOrg
+    ? orgName || accountName || email || org
+    : accountName || orgName || email || org;
+
+  if (!primaryName) return null;
+
+  return {
+    key: JSON.stringify(["context", context, org, email]),
+    id: org ?? context ?? email ?? "account",
+    name: primaryName,
+    logo: null,
+    context,
+    org,
+    orgName,
+    plan,
+    ...(status ? { status } : {}),
+    email,
+    isOrg,
+    active: true,
+    isContextOnly: true,
+  };
+}
+
+/**
+ * Resuelve los workspaces disponibles para el selector de Configuración a partir
+ * de una sola fuente de sesión (`groups`), usando `engineWorkspaces` únicamente
+ * como mapa de nombre/logo por `id`. Cuando la cuenta iniciada aún no tiene
+ * workspaces, devuelve una tarjeta estática de contexto (`isContextOnly: true`).
+ */
 export function resolveSettingsWorkspaces(
   input: ResolveSettingsWorkspacesInput,
 ): {
   options: SettingsWorkspaceOption[];
   active: SettingsWorkspaceOption | null;
 } {
-  const { activeId, activeContext, engineWorkspaces, groups, otherAccounts } = input;
-  const allowLocalFallback = input.allowLocalFallback ?? true;
+  const { activeId, activeContext, engineWorkspaces, groups, fallbackAccount } = input;
   const byId = new Map<string, EngineWorkspaceLike>();
   for (const w of engineWorkspaces) byId.set(w.id, w);
 
@@ -136,6 +191,7 @@ export function resolveSettingsWorkspaces(
           org: group.org || null,
           orgName: group.org_name ?? null,
           plan: group.plan ?? null,
+          ...(group.status ? { status: group.status } : {}),
           email: group.email ?? null,
           isOrg: isOrgGroup(group),
           active: isActive,
@@ -143,120 +199,40 @@ export function resolveSettingsWorkspaces(
       }
     }
 
-    // Si los grupos aún no poblan su catálogo y el respaldo local está permitido, no dejar el selector vacío.
-    if (options.length === 0 && allowLocalFallback && engineWorkspaces.length > 0) {
-      for (const w of engineWorkspaces) {
-        const key = JSON.stringify([null, w.id]);
-        if (seen.has(key)) continue;
-        seen.add(key);
-        const isActive = activeId !== null && w.id === activeId;
-        if (isActive) matchedActive = true;
-        options.push({
-          key,
-          id: w.id,
-          name: w.name || w.id,
-          logo: w.logo ?? null,
-          context: null,
-          org: null,
-          orgName: null,
-          plan: null,
-          email: null,
-          isOrg: false,
-          active: isActive,
-        });
-      }
-    } else if (!matchedActive && activeId !== null) {
-      // Si el contexto activo cambió o quedó en un workspace fuera de grupos, conservarlo visible solo si corresponde.
+    if (!matchedActive && activeId !== null) {
       const existing = options.find((o) => o.id === activeId && (!activeContext || o.context === activeContext));
       const activeGroup = activeContext ? groups.find((g) => g.context_id === activeContext) ?? null : null;
       if (existing) {
         existing.active = true;
         matchedActive = true;
-      } else if (activeGroup && !options.some((o) => o.id === activeId) && (allowLocalFallback || options.length > 0)) {
-        // Un workspace recién creado que ningún catálogo lista aún: se muestra en su contexto (la organización
-        // Team), nunca como el primero de otro (la personal Free). Uno que ya está en otro grupo no se fabrica aquí.
-        const local = byId.get(activeId);
+      } else if (activeGroup && !options.some((o) => o.id === activeId) && options.length > 0) {
+        // Un workspace recién creado que su catálogo aún no lista: permanece en su contexto,
+        // nunca como el primero de otro (por ejemplo la cuenta personal Free).
+        const engine = byId.get(activeId);
         matchedActive = true;
         options.unshift({
           key: JSON.stringify([activeGroup.context_id, activeId]),
           id: activeId,
-          name: local?.name || activeGroup.org_name || activeId,
-          logo: local?.logo ?? null,
+          name: engine?.name || activeGroup.org_name || activeId,
+          logo: engine?.logo ?? null,
           context: activeGroup.context_id,
           org: activeGroup.org || null,
           orgName: activeGroup.org_name ?? null,
           plan: activeGroup.plan ?? null,
+          ...(activeGroup.status ? { status: activeGroup.status } : {}),
           email: activeGroup.email ?? null,
           isOrg: isOrgGroup(activeGroup),
           active: true,
         });
-      } else if (!activeGroup && allowLocalFallback) {
-        const local = byId.get(activeId);
-        if (local) {
-          matchedActive = true;
-          options.unshift({
-            key: JSON.stringify([null, local.id]),
-            id: local.id,
-            name: local.name || local.id,
-            logo: local.logo ?? null,
-            context: null,
-            org: null,
-            orgName: null,
-            plan: null,
-            email: null,
-            isOrg: false,
-            active: true,
-          });
-        }
       }
-    }
-  } else if (allowLocalFallback) {
-    for (const w of engineWorkspaces) {
-      const key = JSON.stringify([null, w.id]);
-      if (seen.has(key)) continue;
-      seen.add(key);
-      const isActive = activeId !== null && w.id === activeId;
-      if (isActive) matchedActive = true;
-      options.push({
-        key,
-        id: w.id,
-        name: w.name || w.id,
-        logo: w.logo ?? null,
-        context: null,
-        org: null,
-        orgName: null,
-        plan: null,
-        email: null,
-        isOrg: false,
-        active: isActive,
-      });
     }
   }
 
-  for (const account of otherAccounts ?? []) {
-    for (const w of account.workspaces) {
-      const key = JSON.stringify(["other", account.user_id, w.id]);
-      if (seen.has(key)) continue;
-      seen.add(key);
-      options.push({
-        key,
-        id: w.id,
-        name: w.name || w.id,
-        logo: null,
-        context: null,
-        org: null,
-        orgName: null,
-        plan: null,
-        email: account.email,
-        isOrg: false,
-        active: false,
-        otherAccount: {
-          email: account.email,
-          signedIn: account.signedIn,
-          loadLogo: w.logo,
-        },
-      });
-    }
+  if (options.length === 0) {
+    return {
+      options,
+      active: resolveContextOnlyCard(groups, activeContext, fallbackAccount),
+    };
   }
 
   // Con un contexto activo conocido, nunca se presenta como activo el primero de otro contexto.
@@ -278,27 +254,25 @@ function formatPlan(plan: string | null, labels: WorkspaceMetadataLabels): strin
 }
 
 /**
- * Texto secundario discreto del workspace en el selector (organización/plan o personal/local).
+ * Texto secundario discreto en el selector (organización/plan, Personal · Free o Sin plan activo).
  */
 export function workspaceMetadataLabel(
-  option: Pick<SettingsWorkspaceOption, "isOrg" | "orgName" | "plan" | "email" | "otherAccount">,
+  option: Pick<SettingsWorkspaceOption, "isOrg" | "orgName" | "plan" | "status" | "email" | "isContextOnly">,
   labels: WorkspaceMetadataLabels,
 ): string {
-  if (option.otherAccount) {
-    if (!option.otherAccount.signedIn) {
-      return [option.email, labels.expired].filter(Boolean).join(" · ") || labels.expired;
-    }
-    return option.email ?? "";
-  }
+  const inactive =
+    isInactiveOrganizationStatus(option.status) ||
+    (option.plan != null && isInactivePlanKey(option.plan)) ||
+    (option.isContextOnly === true && !(option.plan ?? "").trim());
+  const plan = inactive ? labels.planInactive : formatPlan(option.plan, labels);
 
-  const plan = formatPlan(option.plan, labels);
   if (option.isOrg) {
     const parts = [option.orgName, plan].filter((part): part is string => Boolean(part));
     if (parts.length > 0) return parts.join(" · ");
-    return option.email ?? labels.local;
+    return option.email ?? "";
   }
 
-  if (option.plan === "free") {
+  if (!inactive && (option.plan ?? "").trim().toLowerCase() === "free") {
     return [labels.personal, plan].filter(Boolean).join(" · ");
   }
 
@@ -308,7 +282,7 @@ export function workspaceMetadataLabel(
 
   if (plan) return plan;
   if (option.email) return option.email;
-  return labels.local;
+  return "";
 }
 
 /**
@@ -329,7 +303,7 @@ export function governedSectionFor(
  */
 export function settingsScopeBadge(input: {
   entryId: SettingsEntryId;
-  workspace: Pick<SettingsWorkspaceOption, "isOrg"> | null;
+  workspace: Pick<SettingsWorkspaceOption, "isOrg" | "isContextOnly"> | null;
   governed: boolean;
   labels: ScopeBadgeLabels;
 }): ScopeBadge | null {
@@ -337,7 +311,7 @@ export function settingsScopeBadge(input: {
   if (governed) {
     return { kind: "policy", tone: "info", label: labels.orgPolicy };
   }
-  if (workspace && WORKSPACE_SCOPED_ENTRIES.has(entryId)) {
+  if (workspace && !workspace.isContextOnly && WORKSPACE_SCOPED_ENTRIES.has(entryId)) {
     return { kind: "workspace", tone: "neutral", label: labels.workspace };
   }
   return null;
