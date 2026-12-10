@@ -194,7 +194,7 @@ installed-update transition, not a find and replace.
 The engine binary is `danil-engine` (pinned in `apps/desktop/danil-engine.lock`, signed natively as `danil-engine` on macOS, and developed locally with lab identity `ai.danil.desktop.dev`). These keep `seldon` on purpose, because they are saved
 data, the engine updater or the VM layout. Renaming any of them needs an
 architect-reviewed transition (`terminus-workspace` decision 2026-11-18, engine rename):
-- the data-root files `seldon-runtime.lock`, `seldon-endpoint.json` and `seldon-authority.json`;
+- the data-root files `seldon-runtime.lock` and `seldon-endpoint.json`;
 - engine releases `seldon-runtime-v*`, `seldon-runtime.json(.sig)` and `seldon-runtime-<triple>` assets (accepted alongside `danil-engine-v*` during transition);
 - identity `ai.danil.seldon.vm`;
 - VM names `seldon-host@`, `/opt/seldon`, `/Users/Shared/seldon` and `SELDON_*` variables.

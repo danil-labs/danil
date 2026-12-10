@@ -142,7 +142,7 @@ impl State {
         }
         restarts.push(Instant::now());
         let selected = super::engine::paths()
-            .and_then(|paths| super::engine::ensure(&paths, false))
+            .and_then(|paths| super::engine::ensure(&paths))
             .and_then(|selection| Client::select(&selection));
         match selected {
             Ok(client) => {

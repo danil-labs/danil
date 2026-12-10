@@ -1,151 +1,5 @@
-//! Lo que el lanzador lee de una raíz de 0.2.74 sin escribir en ella: si ya se
-//! adoptó, qué servicios siguen vivos, si su ventana sigue abierta y si Git trabaja.
-use serde_json::{json, Value};
-use std::{
-    net::SocketAddr,
-    path::{Path, PathBuf},
-    time::Duration,
-};
-
-const OWN: [&str; 3] = ["seldon-runtime.lock", "host.log", "host.log.1"];
-
-#[derive(PartialEq, Clone, Copy)]
-pub enum Root {
-    Fresh,
-    Adopted,
-    Legacy,
-}
-
-/// La misma regla que la autoridad del motor: fuera de lo suyo, todo es dominio que adoptar.
-pub fn classify(data: &Path) -> Root {
-    if data.join("seldon-authority.json").exists() {
-        return Root::Adopted;
-    }
-    let Ok(entries) = std::fs::read_dir(data) else {
-        return Root::Fresh;
-    };
-    let foreign = entries
-        .flatten()
-        .any(|entry| !OWN.iter().any(|own| entry.file_name() == *own));
-    if foreign {
-        Root::Legacy
-    } else {
-        Root::Fresh
-    }
-}
-
-pub struct Lane {
-    pub pid: u32,
-    address: SocketAddr,
-    token: String,
-    status: Value,
-}
-
-/// Los servicios de 0.2.74 que contestan sobre esta raíz; el motor no cuenta.
-pub fn lanes(data: &Path) -> Vec<Lane> {
-    let Ok(families) = std::fs::read_dir(data.join("services")) else {
-        return Vec::new();
-    };
-    families
-        .flatten()
-        .filter_map(|family| std::fs::read_dir(family.path()).ok())
-        .flatten()
-        .flatten()
-        .filter_map(|lane| answering(&lane.path().join("endpoint.json")))
-        .collect()
-}
-
-fn answering(path: &PathBuf) -> Option<Lane> {
-    let endpoint: Value = serde_json::from_slice(&std::fs::read(path).ok()?).ok()?;
-    // 0.2.74 deja su endpoint en disco al morir, y en Windows conectar a un puerto cerrado tarda segundos.
-    if !alive(u32::try_from(endpoint["pid"].as_u64()?).ok()?) {
-        return None;
-    }
-    let address: SocketAddr = endpoint["address"].as_str()?.parse().ok()?;
-    let token = endpoint["token"].as_str()?.to_owned();
-    let status =
-        terminus_engine_client::call(address, &token, "status", json!({}), Duration::from_secs(2))
-            .ok()?;
-    if status["product"] == terminus_engine_protocol::PRODUCT {
-        return None;
-    }
-    Some(Lane {
-        pid: status["pid"]
-            .as_u64()
-            .or(endpoint["pid"].as_u64())
-            .and_then(|pid| u32::try_from(pid).ok())?,
-        address,
-        token,
-        status,
-    })
-}
-
-/// Turnos vivos según su `status`, si lo dice.
-pub fn busy(lane: &Lane) -> Option<u64> {
-    turns(&lane.status["busy"])
-}
-
-fn turns(busy: &Value) -> Option<u64> {
-    let operations = busy["operations"].as_array().map_or(0, |o| o.len() as u64);
-    match &busy["turns"] {
-        Value::Null if busy.is_object() => Some(operations),
-        value => value.as_u64().map(|turns| turns + operations),
-    }
-}
-
-pub enum Stop {
-    Stopping,
-    Busy(Option<u64>),
-}
-
-/// `service stop` se niega con `task_busy` mientras haya trabajo: pedirlo no corta nada.
-pub fn stop(lane: &Lane) -> Stop {
-    match terminus_engine_client::call(
-        lane.address,
-        &lane.token,
-        "service stop",
-        json!({}),
-        Duration::from_secs(3),
-    ) {
-        Ok(_) => Stop::Stopping,
-        Err(error) if error.code == "task_busy" => Stop::Busy(turns(&error.detail)),
-        Err(_) => Stop::Busy(None),
-    }
-}
-
-/// Una ventana de 0.2.74 sin su servicio repite `app_unavailable` en su log cada
-/// pocos segundos: con el motor vivo, eso es una 0.2.74 abierta y en blanco.
-pub fn blank_window(data: &Path) -> bool {
-    let log = data.join("logs").join("Terminus.log");
-    let recent = std::fs::metadata(&log)
-        .and_then(|m| m.modified())
-        .is_ok_and(|at| at.elapsed().is_ok_and(|age| age < Duration::from_secs(60)));
-    recent
-        && std::fs::read(&log).is_ok_and(|bytes| {
-            let tail = &bytes[bytes.len().saturating_sub(4096)..];
-            String::from_utf8_lossy(tail).contains("app_unavailable")
-        })
-}
-
-/// El `git gc` o el empaquetado que la autoridad del motor también espera.
-pub fn git_busy(data: &Path) -> bool {
-    let Ok(workspaces) = std::fs::read_dir(data.join("workspaces")) else {
-        return false;
-    };
-    workspaces
-        .flatten()
-        .filter_map(|workspace| std::fs::read_dir(workspace.path().join("repos")).ok())
-        .flatten()
-        .flatten()
-        .map(|repo| repo.path().join("git/.git"))
-        .any(|git| {
-            git.join("gc.pid").exists()
-                || std::fs::read_dir(git.join("objects/pack")).is_ok_and(|pack| {
-                    pack.flatten()
-                        .any(|entry| entry.file_name().to_string_lossy().starts_with("tmp_pack_"))
-                })
-        })
-}
+//! Utilidades de procesos y actualización del motor entre versiones.
+use std::path::{Path, PathBuf};
 
 #[cfg(windows)]
 pub fn alive(pid: u32) -> bool {
@@ -183,37 +37,10 @@ pub fn terminate(pid: u32) {
     unsafe { libc::kill(pid, libc::SIGKILL) };
 }
 
-/// La ventana de 0.2.74 es la madre de su servicio: viva y con su mismo ejecutable, sigue abierta.
-#[cfg(windows)]
-pub fn window_open(service: u32) -> Option<bool> {
-    let parent = windows::parent(service)?;
-    let (image, created) = windows::image(service)?;
-    Some(windows::image(parent).is_some_and(|(theirs, born)| theirs == image && born <= created))
-}
-
-#[cfg(target_os = "linux")]
-pub fn window_open(service: u32) -> Option<bool> {
-    let stat = std::fs::read_to_string(format!("/proc/{service}/stat")).ok()?;
-    let parent: u32 = stat
-        .rsplit_once(')')?
-        .1
-        .split_whitespace()
-        .nth(1)?
-        .parse()
-        .ok()?;
-    let image = std::fs::read_link(format!("/proc/{service}/exe")).ok()?;
-    Some(parent > 1 && std::fs::read_link(format!("/proc/{parent}/exe")).ok() == Some(image))
-}
-
-#[cfg(not(any(windows, target_os = "linux")))]
-pub fn window_open(_service: u32) -> Option<bool> {
-    None
-}
-
 /// El instalador aparta a `old_*` el ejecutable en uso; el sistema da la ruta actual, no la de arranque.
 #[cfg(windows)]
 pub fn set_aside(pid: u32) -> bool {
-    windows::image(pid).is_some_and(|(image, _)| {
+    windows::image(pid).is_some_and(|image| {
         Path::new(&image)
             .file_name()
             .is_some_and(|name| name.to_string_lossy().starts_with("old_"))
@@ -227,7 +54,7 @@ pub fn set_aside(_pid: u32) -> bool {
 /// La ruta de hoy del ejecutable de un proceso, en minúsculas: la que dejó el instalador.
 #[cfg(windows)]
 pub fn image_path(pid: u32) -> Option<PathBuf> {
-    windows::image(pid).map(|(image, _)| PathBuf::from(image))
+    windows::image(pid).map(PathBuf::from)
 }
 #[cfg(not(windows))]
 pub fn image_path(_pid: u32) -> Option<PathBuf> {
@@ -376,16 +203,10 @@ pub fn stable_engine(bundled: &Path, _window: &Path) -> std::io::Result<PathBuf>
 #[cfg(windows)]
 mod windows {
     use windows_sys::Win32::{
-        Foundation::{CloseHandle, FILETIME, INVALID_HANDLE_VALUE},
-        System::{
-            Diagnostics::ToolHelp::{
-                CreateToolhelp32Snapshot, Process32FirstW, Process32NextW, PROCESSENTRY32W,
-                TH32CS_SNAPPROCESS,
-            },
-            Threading::{
-                GetExitCodeProcess, GetProcessTimes, OpenProcess, QueryFullProcessImageNameW,
-                TerminateProcess, PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_TERMINATE,
-            },
+        Foundation::CloseHandle,
+        System::Threading::{
+            GetExitCodeProcess, OpenProcess, QueryFullProcessImageNameW, TerminateProcess,
+            PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_TERMINATE,
         },
     };
 
@@ -412,27 +233,7 @@ mod windows {
         }
     }
 
-    pub fn parent(pid: u32) -> Option<u32> {
-        let snapshot = unsafe { CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0) };
-        if snapshot == INVALID_HANDLE_VALUE {
-            return None;
-        }
-        let mut entry: PROCESSENTRY32W = unsafe { std::mem::zeroed() };
-        entry.dwSize = std::mem::size_of::<PROCESSENTRY32W>() as u32;
-        let mut found = None;
-        let mut more = unsafe { Process32FirstW(snapshot, &mut entry) } != 0;
-        while more {
-            if entry.th32ProcessID == pid {
-                found = Some(entry.th32ParentProcessID);
-                break;
-            }
-            more = unsafe { Process32NextW(snapshot, &mut entry) } != 0;
-        }
-        unsafe { CloseHandle(snapshot) };
-        found
-    }
-
-    pub fn image(pid: u32) -> Option<(String, u64)> {
+    pub fn image(pid: u32) -> Option<String> {
         let process = unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid) };
         if process.is_null() {
             return None;
@@ -441,21 +242,8 @@ mod windows {
         let mut length = name.len() as u32;
         let read =
             unsafe { QueryFullProcessImageNameW(process, 0, name.as_mut_ptr(), &mut length) } != 0;
-        let zero = FILETIME {
-            dwLowDateTime: 0,
-            dwHighDateTime: 0,
-        };
-        let (mut created, mut exited, mut kernel, mut user) = (zero, zero, zero, zero);
-        let timed =
-            unsafe { GetProcessTimes(process, &mut created, &mut exited, &mut kernel, &mut user) }
-                != 0;
         unsafe { CloseHandle(process) };
-        (read && timed).then(|| {
-            (
-                String::from_utf16_lossy(&name[..length as usize]).to_lowercase(),
-                (created.dwHighDateTime as u64) << 32 | created.dwLowDateTime as u64,
-            )
-        })
+        read.then(|| String::from_utf16_lossy(&name[..length as usize]).to_lowercase())
     }
 }
 
