@@ -205,6 +205,7 @@ export function updateLock(lock, options, manifest = null) {
   return {
     next: {
       ...lock,
+      name: assetPrefix,
       engine_version: version,
       commit,
       release,

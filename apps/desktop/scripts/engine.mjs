@@ -54,7 +54,7 @@ const rawOption = (name, fallback) => {
 };
 
 const ENGINE_DIR = join(ROOT, ".engine");
-const ENGINE = join(ENGINE_DIR, "bin", `seldon-runtime${EXE}`);
+const ENGINE = join(ENGINE_DIR, "bin", `danil-engine${EXE}`);
 const LAB = option("lab", join(ENGINE_DIR, "lab"));
 const WINDOW = option("window", join(ROOT, "src-tauri", "target", "debug", `terminus${EXE}`));
 const DATA = join(LAB, "data");
@@ -150,7 +150,7 @@ function ensureLocalFile(flag, sourcePath) {
   if (!existsSync(sourcePath)) fail(`--${flag} file does not exist: ${sourcePath}`);
 }
 
-async function installBinaryFromSpec({ label, target, binaryName, spec, downloadDir, exe, fetcher, log }) {
+async function installBinaryFromSpec({ label, target, binaryName, fallbackNames = [], spec, downloadDir, exe, fetcher, log }) {
   validatePinnedSpec(label, spec);
   const bytes = await fetcher(spec.url);
   const got = verifyPinnedBytes(label, bytes, spec);
@@ -163,8 +163,9 @@ async function installBinaryFromSpec({ label, target, binaryName, spec, download
     mkdirSync(out, { recursive: true });
     const result = spawnSync("tar", ["-xf", archive, "-C", out], { stdio: "inherit" });
     if (result.status !== 0) fail(`Could not unpack ${archive}.`);
-    const found = findFile(out, `${binaryName}${exe}`);
-    if (!found) fail(`${archive} does not contain ${binaryName}${exe}.`);
+    const candidates = [binaryName, ...fallbackNames].map((name) => `${name}${exe}`);
+    const found = candidates.map((name) => findFile(out, name)).find(Boolean);
+    if (!found) fail(`${archive} does not contain ${candidates.join(" or ")}.`);
     copyFileSync(found, target);
   } else {
     copyFileSync(archive, target);
@@ -186,7 +187,7 @@ export async function downloadBinaries({
 } = {}) {
   const exe = platform.includes("windows") ? ".exe" : "";
   const binDir = join(engineDir, "bin");
-  const engineTarget = join(binDir, `seldon-runtime${exe}`);
+  const engineTarget = join(binDir, `danil-engine${exe}`);
   const downloadDir = join(engineDir, "download");
   const pinned = lock.platforms?.[platform];
   mkdirSync(binDir, { recursive: true });
@@ -206,7 +207,8 @@ export async function downloadBinaries({
     await installBinaryFromSpec({
       label: `danil-engine ${lock.engine_version} (${lock.release})`,
       target: engineTarget,
-      binaryName: "seldon-runtime",
+      binaryName: "danil-engine",
+      fallbackNames: ["seldon-runtime"],
       spec: pinned,
       downloadDir,
       exe,

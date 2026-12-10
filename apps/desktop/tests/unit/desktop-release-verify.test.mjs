@@ -72,16 +72,21 @@ test("the macOS app needs the Apple Silicon work-tools tree", () => {
   }
 });
 
-test("the engine travels as danil-engine with the pinned bytes", () => {
+test("the engine travels as danil-engine with the pinned bytes and without a duplicate seldon-runtime", () => {
   const dir = mkdtempSync(join(tmpdir(), "danil-release-gate-"));
   try {
     const engine = join(dir, "danil-engine.exe");
+    const duplicate = join(dir, "seldon-runtime.exe");
     const pinned = new Set([createHash("sha256").update("pinned").digest("hex")]);
     assert.match(checkEngines([engine], pinned).join(), /no trae danil-engine.exe/);
     writeFileSync(engine, "other");
     assert.match(checkEngines([engine], pinned).join(), /danil-engine.exe \(sha256 \w+\) no es el motor fijado en danil-engine.lock/);
     writeFileSync(engine, "pinned");
     assert.deepEqual(checkEngines([engine], pinned), []);
+    writeFileSync(duplicate, "pinned");
+    assert.match(checkEngines([engine], pinned).join(), /no debe traer el binario duplicado seldon-runtime\.exe/);
+    assert.match(checkEngines([engine], null).join(), /no debe traer el binario duplicado seldon-runtime\.exe/);
+    rmSync(duplicate);
     // Signed on macOS: must be present, the bytes are not the lock's.
     writeFileSync(engine, "signed");
     assert.deepEqual(checkEngines([engine], null), []);

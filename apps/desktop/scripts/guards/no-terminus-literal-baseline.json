@@ -1,5 +1,5 @@
 {
-  "total": 1219,
+  "total": 1216,
   "files": {
     ".github/ISSUE_TEMPLATE/bug_report.yml": 2,
     ".github/ISSUE_TEMPLATE/feature_request.yml": 1,
@@ -287,7 +287,7 @@
     "packages/features/projects/src/screens/sessions-state.ts": 1,
     "packages/features/projects/src/screens/workspace-session.ts": 1,
     "packages/features/screen/src/model/screen.ts": 1,
-    "packages/features/settings/INVENTORY.md": 6,
+    "packages/features/settings/INVENTORY.md": 3,
     "packages/features/settings/src/components/AccountsConnect.ts": 1,
     "packages/features/settings/src/components/MaterialPickerState.ts": 1,
     "packages/features/settings/src/components/SkillSources.tsx": 1,

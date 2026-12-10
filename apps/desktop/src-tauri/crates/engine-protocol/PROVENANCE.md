@@ -103,7 +103,7 @@ destination engine (348 commands, 30 events): `work_key` (no parameters) →
 `work.error.sealed_open_failed`.
 
 The source is `crates/engine-protocol/commands.json` in `danil-labs/danil-engine`
-(here, seldon-host `c30e399` on `feat/carry-work-4-sealed`). The engine pinned in `seldon-runtime.lock` must
+(here, seldon-host `c30e399` on `feat/carry-work-4-sealed`). The engine pinned in `danil-engine.lock` must
 announce this same hash as its `contract`; the `contract` guard
 (`scripts/guards/contract.mjs`) compares the three.
 

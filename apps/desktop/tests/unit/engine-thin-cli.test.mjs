@@ -68,6 +68,7 @@ test("Wave 1 lock without cli/kn places only engine sidecars and downloads only 
       log: noopLog,
     });
     assert.equal(existsSync(downloaded.engine), true);
+    assert.equal(downloaded.engine, join(dir, ".engine", "bin", "danil-engine"));
     assert.deepEqual(downloaded.companions, {});
   } finally {
     rmSync(dir, { recursive: true, force: true });
@@ -256,6 +257,7 @@ test("engine-lock-set updates optional cli and kn pins via flags and via --manif
     "x86_64-unknown-linux-gnu=524288",
   ]);
   const { next, preserved } = updateLock(lock, parsed);
+  assert.equal(next.name, "seldon-runtime");
   assert.deepEqual(preserved, ["x86_64-pc-windows-msvc", "aarch64-apple-darwin"]);
   assert.equal(next.platforms["aarch64-apple-darwin"].release, "seldon-runtime-v0.3.1-bc473ea8");
   assert.deepEqual(next.platforms["x86_64-unknown-linux-gnu"], {
@@ -433,6 +435,7 @@ test("engine-lock-set accepts canonical danil-engine-v* releases and legacy seld
       `aarch64-apple-darwin=${"d".repeat(64)}`,
     ]),
   );
+  assert.equal(next.name, "danil-engine");
   assert.equal(next.release, canonicalRelease);
   assert.equal(next.manifest, `https://github.com/danil-labs/danil/releases/download/${canonicalRelease}/danil-engine.json`);
   assert.equal(
@@ -457,4 +460,40 @@ test("engine-lock-set accepts canonical danil-engine-v* releases and legacy seld
       ),
     /--release debe ser danil-engine-v0\.3\.2-abcdef12 \(o legado seldon-runtime-v0\.3\.2-abcdef12\)/,
   );
+});
+
+test("downloadBinaries unpacks both danil-engine and legacy seldon-runtime archives into .engine/bin/danil-engine", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "danil-archive-"));
+  try {
+    for (const [innerName, payload] of [
+      ["danil-engine", "canonical-archive-engine"],
+      ["seldon-runtime", "legacy-archive-engine"],
+    ]) {
+      const stage = join(dir, `stage-${innerName}`);
+      const nested = join(stage, "pkg");
+      mkdirSync(nested, { recursive: true });
+      writeFileSync(join(nested, innerName), payload);
+      const tgz = join(dir, `${innerName}.tar.gz`);
+      const tar = spawnSync("tar", ["-czf", tgz, "-C", stage, "pkg"], { encoding: "utf8" });
+      assert.equal(tar.status, 0, tar.stderr);
+      const archiveBytes = readFileSync(tgz);
+      const lock = baseLock({
+        url: `https://example.invalid/${innerName}-aarch64-apple-darwin.tar.gz`,
+        sha256: sha256(archiveBytes),
+        size: archiveBytes.length,
+      });
+      const engineDir = join(dir, `out-${innerName}`);
+      const downloaded = await downloadBinaries({
+        lock,
+        platform: "aarch64-apple-darwin",
+        engineDir,
+        fetcher: async () => archiveBytes,
+        log: noopLog,
+      });
+      assert.equal(downloaded.engine, join(engineDir, "bin", "danil-engine"));
+      assert.equal(readFileSync(downloaded.engine, "utf8"), payload);
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });

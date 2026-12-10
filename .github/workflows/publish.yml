@@ -783,6 +783,10 @@ jobs:
               $failed = $true
             }
           }
+          if ($env:ENGINE_PACKAGED -eq 'true' -and (Test-Path (Join-Path $dir 'seldon-runtime.exe'))) {
+            Write-Output "::error title=Binario duplicado::El instalador no debe dejar seldon-runtime.exe junto a danil-engine.exe en $dir."
+            $failed = $true
+          }
 
           Get-ChildItem -Recurse -File $dir -Include *.exe, *.dll | ForEach-Object {
             $s = Get-AuthenticodeSignature -LiteralPath $_.FullName
@@ -1257,6 +1261,8 @@ jobs:
           chmod +x "release-assets/$APP"
           (cd "$RUNNER_TEMP" && "$GITHUB_WORKSPACE/release-assets/$APP" --appimage-extract "usr/bin/danil-engine" >/dev/null)
           [ -x "$RUNNER_TEMP/squashfs-root/usr/bin/danil-engine" ] || { echo "::error title=Motor sin empaquetar::el AppImage no lleva usr/bin/danil-engine."; exit 1; }
+          (cd "$RUNNER_TEMP" && "$GITHUB_WORKSPACE/release-assets/$APP" --appimage-extract "usr/bin/seldon-runtime" >/dev/null 2>&1 || true)
+          [ ! -e "$RUNNER_TEMP/squashfs-root/usr/bin/seldon-runtime" ] || { echo "::error title=Binario duplicado::el AppImage no debe empaquetar usr/bin/seldon-runtime junto a danil-engine."; exit 1; }
           out=$(timeout 60s xvfb-run -a "release-assets/$APP" --appimage-extract-and-run --external-host 2>&1) && { echo "::error::Arrancó con un argumento inválido"; exit 1; }
           echo "$out" | grep -q invalid_request
 

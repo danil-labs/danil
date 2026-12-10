@@ -10,6 +10,7 @@ import { fileURLToPath } from "node:url";
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 // Igual que BUNDLED_ENGINE en src-tauri/src/extracted/engine.rs (guarda `engine-names`).
 export const ENGINE_NAMES = ["danil-engine"];
+const FORBIDDEN_ENGINE_NAMES = ["seldon-runtime"];
 export const COMPANION_BINARIES = [
   { key: "cli", name: "danil" },
   { key: "kn", name: "kn" },
@@ -63,6 +64,13 @@ export function checkEngines(paths, accepted) {
     problems.push(`el paquete no trae ${basename(path)}`);
     return false;
   });
+  for (const path of paths) {
+    const ext = basename(path).endsWith(".exe") ? ".exe" : "";
+    for (const legacy of FORBIDDEN_ENGINE_NAMES) {
+      const duplicate = join(dirname(path), `${legacy}${ext}`);
+      if (existsSync(duplicate)) problems.push(`el paquete no debe traer el binario duplicado ${basename(duplicate)}`);
+    }
+  }
   if (!accepted) return problems;
   const hashes = new Map(present.map((path) => [path, sha256(path)]));
   if (new Set(hashes.values()).size > 1) problems.push(`${present.map((path) => basename(path)).join(" y ")} no tienen los mismos bytes`);
