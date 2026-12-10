@@ -17,6 +17,7 @@ import { FileBytesSource, useFileMachine } from "./fileMachine";
 import { DownloadButton } from "./DownloadButton";
 import { bytesFromBase64 } from "../../host/src/save-file.ts";
 import { readFileForDownload } from "./lib/file-download";
+import { AUTO_PAGE_PREVIEW_MAX_BYTES, shouldAutoPreviewPage } from "./lib/preview.ts";
 
 import { LazyPart, retryableLazy } from "./LazyPart";
 
@@ -73,6 +74,7 @@ export function FilePreview(props: { path: string; alt?: string }) {
   let caja: HTMLButtonElement | undefined;
   let lienzo: HTMLCanvasElement | undefined;
   const [visible, setVisible] = createSignal(false);
+  const [solicitada, setSolicitada] = createSignal(false);
   const [pagina, setPagina] = createSignal<"cargando" | "lista" | "sin-office" | "falla">("cargando");
   const [pdf, setPdf] = createSignal<string | null>(null);
   const [abierta, setAbierta] = createSignal(false);
@@ -114,22 +116,30 @@ export function FilePreview(props: { path: string; alt?: string }) {
     return texto ? envolver(texto) : null;
   };
 
-  createResource(() => conPagina && visible(), async () => {
-    try {
-      const preview =
-        ext === "pdf"
-          ? await readHostFilePreview<{ pdf: string | null }>(props.path, props.path, enSuMaquina())
-          : await readHostOfficePreview(props.path, enSuMaquina());
-      if (!preview.pdf || !lienzo) throw new Error("sin_pdf");
-      setPdf(preview.pdf);
-      const { renderFirstPage } = await import("../../features/viewers/src/model/pdfThumb");
-      await renderFirstPage(preview.pdf, lienzo, ANCHO);
-      setPagina("lista");
-    } catch (e) {
-      // `office_preview` rechaza con la cadena sola, sin `Failure`.
-      setPagina(e === "libreoffice_missing" ? "sin-office" : "falla");
-    }
-  });
+  const portadaDiferida = () =>
+    conPagina && !solicitada() && !bytes.loading && bytes() != null && bytes()! > AUTO_PAGE_PREVIEW_MAX_BYTES;
+
+  createResource(
+    () => conPagina && (solicitada() || (visible() && shouldAutoPreviewPage(bytes(), bytes.loading, false))),
+    async () => {
+      try {
+        const preview =
+          ext === "pdf"
+            ? await readHostFilePreview<{ pdf: string | null }>(props.path, props.path, enSuMaquina())
+            : await readHostOfficePreview(props.path, enSuMaquina());
+        if (!preview.pdf) throw new Error("sin_pdf");
+        setPdf(preview.pdf);
+        if (lienzo) {
+          const { renderFirstPage } = await import("../../features/viewers/src/model/pdfThumb");
+          await renderFirstPage(preview.pdf, lienzo, ANCHO);
+        }
+        setPagina("lista");
+      } catch (e) {
+        // `office_preview` rechaza con la cadena sola, sin `Failure`.
+        setPagina(e === "libreoffice_missing" ? "sin-office" : "falla");
+      }
+    },
+  );
 
   const enPestana = () => {
     setAbierta(false);
@@ -148,6 +158,7 @@ export function FilePreview(props: { path: string; alt?: string }) {
   const abrir = () => {
     if (esHtml) return html() ? setAbierta(true) : enPestana();
     if (!conPagina || pagina() === "sin-office" || pagina() === "falla") return enPestana();
+    setSolicitada(true);
     setVisible(true);
     setAbierta(true);
   };
@@ -192,7 +203,7 @@ export function FilePreview(props: { path: string; alt?: string }) {
           </Show>
         </span>
       </Show>
-      <Show when={conPagina}>
+      <Show when={conPagina && !portadaDiferida()}>
         <span
           class={cn(
             "relative block max-h-80 overflow-hidden border-b border-border bg-surface-raised",
@@ -259,7 +270,13 @@ export function FilePreview(props: { path: string; alt?: string }) {
             when={!esHtml && pdf()}
             fallback={
               <Show when={!esHtml}>
-                <p class="m-0 p-6 text-center text-xs text-neutral-500">{t("chat.file.loading")}</p>
+                <p class="m-0 p-6 text-center text-xs text-neutral-500">
+                  {pagina() === "sin-office"
+                    ? t("chat.file.office_missing")
+                    : pagina() === "falla"
+                      ? t("chat.file.no_preview")
+                      : t("chat.file.loading")}
+                </p>
               </Show>
             }
           >

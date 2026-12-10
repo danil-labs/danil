@@ -6,7 +6,9 @@ import { EsqueletoDeAdjunto, FilaDeAdjuntos } from "../../../../packages/feature
 /** Monta adjuntos reales (`Adjunto`, `Tarjeta`, `TarjetaEnCamino`, `EsqueletoDeAdjunto`) en jsdom. */
 export function createAttachmentsHarness() {
   aplicarLengua();
+  const miniaturaCalls: string[] = [];
   return {
+    miniaturaCalls,
     mount: (root: HTMLElement) =>
       render(
         () => (
@@ -20,7 +22,10 @@ export function createAttachmentsHarness() {
                 { id: 1, forma: "archivo", progreso: { fase: "subiendo", hecho: 45, total: 100, nombre: "archivo-grande.zip" } },
                 { id: 2, forma: "archivo" },
               ]}
-              miniatura={async (rel) => (rel.endsWith(".png") ? "data:image/png;base64,AA==" : null)}
+              miniatura={async (rel) => {
+                miniaturaCalls.push(rel);
+                return rel.endsWith(".png") ? "data:image/png;base64,AA==" : null;
+              }}
               renderPdf={() => null}
               onQuitar={() => {}}
               onCancelar={() => {}}

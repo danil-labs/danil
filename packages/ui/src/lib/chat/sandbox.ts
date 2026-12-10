@@ -39,7 +39,7 @@
  * - `img-src`/`font-src`/`media-src data:`: embebido, nunca remoto. Obliga a
  *   que el artefacto sea autocontenido de verdad.
  */
-import { CSS_INLINE, inlineVisualStyles, JS_INLINE, type VisualTheme } from "./inlineVisual.ts";
+import { CSS_INLINE, inlineVisualStyles, JS_INLINE, JS_SANDBOX_GUARD, type VisualTheme } from "./inlineVisual.ts";
 import { CSS_BASE, JS_RUNTIME } from "./sandbox-runtime.ts";
 
 /** Lo que comparten el artefacto y los visores MCP (el proxy): nada sale del marco. */
@@ -196,7 +196,8 @@ export function envolver(
     `<!doctype html><html${inline ? ` data-theme="${inline.theme.mode}"` : ""}><head><meta charset="utf-8" data-harness="quitar">` +
     `<meta http-equiv="Content-Security-Policy" content="${CSP_ARTEFACTO}" data-harness="quitar">` +
     `<meta name="viewport" content="width=device-width, initial-scale=1" data-harness="quitar">` +
-    `<style data-harness="quitar">${CSS_BASE}${styles}</style></head><body>` +
+    `<style data-harness="quitar">${CSS_BASE}${styles}</style>` +
+    `<script data-harness="quitar">${JS_SANDBOX_GUARD}</script></head><body>` +
     html +
     (inline ? `<style data-harness="quitar">${CSS_INLINE}</style>` : "") +
     `<script data-harness="quitar">${runtime}${inline ? JS_INLINE : ""}</script>${imprimir}</body></html>`

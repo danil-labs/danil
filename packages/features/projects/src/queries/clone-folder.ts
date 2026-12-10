@@ -3,6 +3,7 @@ import { createEffect, createMemo, createSignal, onCleanup, untrack, type Access
 import { callEngine } from "../../../../engine-client/src/client.ts";
 import { sessionRefresh } from "../../../../session/src/sessionRefresh.ts";
 import { withRemoteLaunchers, type RemoteScope } from "../../../../ui/src/lib/tasks/remote.ts";
+import { mayHaveImageThumbnail } from "../../../../ui/src/lib/attachment-mime.ts";
 import type { Machine } from "../model.ts";
 import { clave, threadPreview, type ActiveViewStore, type Author, type Msg, type OptimisticHistoryState, type Preview, type Session } from "../../../../ui/src/lib/project-block-types.ts";
 import type { AttentionStore, WorkspaceStore } from "../screens/workspace-session.ts";
@@ -254,6 +255,7 @@ export function createCloneFolder(deps: CloneFolderDeps) {
   }
 
   async function miniaturaDeAdjunto(rel: string): Promise<string | null> {
+    if (!mayHaveImageThumbnail(rel)) return null;
     return (await previewDeAdjunto(rel))?.data_url ?? null;
   }
 
