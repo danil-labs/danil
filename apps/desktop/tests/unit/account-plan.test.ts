@@ -1,11 +1,15 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
+  billingHref,
   deskBillingUrl,
+  deskPlansUrl,
   isPlanAdminRole,
   planLabelKey,
+  reactivateHref,
   resolveAccountGroup,
   resolveAccountPlan,
+  resolveAccountPlanState,
   type AccountPlanGroup,
 } from "../../../../packages/features/settings/src/model/account-plan.ts";
 
@@ -73,7 +77,7 @@ test("resolveAccountGroup prefers matching context, then workspace, and never gu
   );
 });
 
-test("resolveAccountPlan resolves from rail groups, enriches from organizations, and falls back to webGroup or active org", () => {
+test("resolveAccountPlan unifies rail groups, webGroup, organizations, and webRailCatalog", () => {
   const rail = [
     group({ context_id: "ctx-a", org: "org-a", org_name: "Alpha", plan: null, role: null, added: new Set(["ws-a"]) }),
     group({ context_id: "ctx-b", org: "org-b", org_name: "Beta", plan: "free", role: "member", added: new Set(["ws-b"]) }),
@@ -108,6 +112,31 @@ test("resolveAccountPlan resolves from rail groups, enriches from organizations,
     }),
     { org: "org-a", orgName: "Alpha", plan: "business", role: "owner", personal: null },
   );
+  // Respaldo de catálogo web cuando groups/organizations están vacíos.
+  assert.deepEqual(
+    resolveAccountPlan({
+      workspace: null,
+      groups: [],
+      catalogOrganizations: [
+        {
+          context_id: null,
+          org: "org-cat",
+          org_name: "Catalog Corp",
+          plan: null,
+          role: "owner",
+          status: "blocked",
+        },
+      ],
+    }),
+    {
+      org: "org-cat",
+      orgName: "Catalog Corp",
+      plan: null,
+      role: "owner",
+      personal: null,
+      status: "blocked",
+    },
+  );
 });
 
 test("personal comes only from the explicit mark, never from a Free or Pro plan", () => {
@@ -124,7 +153,191 @@ test("personal comes only from the explicit mark, never from a Free or Pro plan"
   assert.equal(resolveAccountPlan({ workspace: null, webGroup: { org: "org-w", plan: "free", personal: false } })?.personal, false);
 });
 
-test("deskBillingUrl and planLabelKey produce expected Desk URL and translation keys", () => {
+test("resolveAccountPlanState hides billing when signed out or confirmed non-admin member", () => {
+  assert.deepEqual(
+    resolveAccountPlanState({
+      signedIn: false,
+      workspace: null,
+      groups: [],
+    }),
+    { kind: "hidden" },
+  );
+
+  // Miembro confirmado en plan pagado, Free o inactivo: siempre oculto.
+  for (const plan of ["business", "free", null, "canceled"]) {
+    assert.deepEqual(
+      resolveAccountPlanState({
+        signedIn: true,
+        workspace: "ws-1",
+        context: "ctx-1",
+        groups: [group({ plan, role: "member" })],
+      }),
+      { kind: "hidden" },
+      `member must stay hidden for plan=${String(plan)}`,
+    );
+  }
+
+  // Plan pagado activo sin rol admin confirmado: oculto (no mostrar activar ni administrar).
+  assert.deepEqual(
+    resolveAccountPlanState({
+      signedIn: true,
+      workspace: "ws-1",
+      context: "ctx-1",
+      groups: [group({ plan: "business", role: null })],
+    }),
+    { kind: "hidden" },
+  );
+});
+
+test("resolveAccountPlanState returns manage for confirmed active paid plans with admin/owner role", () => {
+  assert.deepEqual(
+    resolveAccountPlanState({
+      signedIn: true,
+      nativeWindow: false,
+      workspace: "ws-1",
+      context: "ctx-1",
+      groups: [group({ org: "org_acme", org_name: "Acme", plan: "team", role: "owner", personal: false })],
+    }),
+    {
+      kind: "manage",
+      org: "org_acme",
+      orgName: "Acme",
+      plan: "team",
+      personal: false,
+      href: billingHref(),
+    },
+  );
+
+  assert.deepEqual(
+    resolveAccountPlanState({
+      signedIn: true,
+      nativeWindow: true,
+      webOrigin: "https://app.danil.ai",
+      workspace: "ws-1",
+      context: "ctx-1",
+      groups: [group({ org: "org_p", org_name: "Personal", plan: "pro", role: "admin", personal: true })],
+    }),
+    {
+      kind: "manage",
+      org: "org_p",
+      orgName: "Personal",
+      plan: "pro",
+      personal: true,
+      href: deskBillingUrl("org_p", "https://app.danil.ai"),
+    },
+  );
+});
+
+test("resolveAccountPlanState returns activate with reactivateHref for inactive/unsubscribed orgs", () => {
+  for (const plan of [null, "", "none", "inactive", "canceled", "past_due"]) {
+    assert.deepEqual(
+      resolveAccountPlanState({
+        signedIn: true,
+        nativeWindow: false,
+        workspace: null,
+        context: "ctx-1",
+        groups: [group({ org: "org_carvel", org_name: "Carvelmaq", plan, role: "owner", available: [] })],
+      }),
+      {
+        kind: "activate",
+        org: "org_carvel",
+        orgName: "Carvelmaq",
+        reason: "inactive",
+        cta: "activate_plan",
+        personal: false,
+        href: reactivateHref("org_carvel"),
+      },
+      `inactive plan=${String(plan)} should activate_plan`,
+    );
+  }
+
+  // Organización bloqueada/suspendida aunque tenga plan previo guardado.
+  assert.deepEqual(
+    resolveAccountPlanState({
+      signedIn: true,
+      nativeWindow: true,
+      webOrigin: "https://app.danil.ai",
+      workspace: null,
+      groups: [],
+      organizations: [{ id: "org_carvel", name: "Carvelmaq", plan: "pro", role: "owner", status: "blocked" }],
+      activeOrganizationId: "org_carvel",
+    }),
+    {
+      kind: "activate",
+      org: "org_carvel",
+      orgName: "Carvelmaq",
+      reason: "inactive",
+      cta: "activate_plan",
+      personal: false,
+      href: reactivateHref("org_carvel", undefined, "https://app.danil.ai"),
+    },
+  );
+});
+
+test("resolveAccountPlanState returns activate with view_plans for Free and signed-in empty-groups accounts", () => {
+  // Plan Free (preserva personal: true para «Crear nueva organización»).
+  assert.deepEqual(
+    resolveAccountPlanState({
+      signedIn: true,
+      nativeWindow: false,
+      workspace: null,
+      context: "ctx-free",
+      groups: [group({ context_id: "ctx-free", org: "org_free", org_name: "Cuenta de Ana", plan: "free", role: "owner", personal: true, available: [] })],
+    }),
+    {
+      kind: "activate",
+      org: "org_free",
+      orgName: "Cuenta de Ana",
+      reason: "free",
+      cta: "view_plans",
+      personal: true,
+      href: billingHref(),
+    },
+  );
+
+  // Caso carvelmaq@gmail.com: sesión iniciada en Web con groups vacío y sin organizaciones activas.
+  assert.deepEqual(
+    resolveAccountPlanState({
+      signedIn: true,
+      nativeWindow: false,
+      workspace: null,
+      groups: [],
+      organizations: [],
+      catalogOrganizations: [],
+    }),
+    {
+      kind: "activate",
+      org: null,
+      orgName: null,
+      reason: "inactive",
+      cta: "view_plans",
+      personal: false,
+      href: billingHref(),
+    },
+  );
+
+  // En Desk sin organización pagada usa deskPlansUrl.
+  assert.deepEqual(
+    resolveAccountPlanState({
+      signedIn: true,
+      nativeWindow: true,
+      webOrigin: "https://app.danil.ai",
+      workspace: null,
+      groups: [],
+    }),
+    {
+      kind: "activate",
+      org: null,
+      orgName: null,
+      reason: "inactive",
+      cta: "view_plans",
+      personal: false,
+      href: deskPlansUrl("https://app.danil.ai"),
+    },
+  );
+});
+
+test("deskBillingUrl, deskPlansUrl and planLabelKey produce expected URLs and translation keys", () => {
   assert.equal(
     deskBillingUrl("org_123"),
     "https://app.danil.ai/billing?org=org_123&return=desk",
@@ -132,6 +345,10 @@ test("deskBillingUrl and planLabelKey produce expected Desk URL and translation 
   assert.equal(
     deskBillingUrl("org_123", "https://beta.danil.ai"),
     "https://beta.danil.ai/billing?org=org_123&return=desk",
+  );
+  assert.equal(
+    deskPlansUrl("https://app.danil.ai"),
+    "https://app.danil.ai/billing?return=desk",
   );
   assert.equal(planLabelKey("free"), "settings.account.plan_free");
   assert.equal(planLabelKey("Pro"), "settings.account.plan_pro");

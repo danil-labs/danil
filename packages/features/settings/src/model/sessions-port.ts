@@ -8,6 +8,9 @@ export type GrupoDelRiel = {
   org_name: string | null;
   plan: string | null;
   role?: string | null;
+  personal?: boolean;
+  org_type?: string | null;
+  status?: string | null;
   email: string | null;
   family: string;
   added: ReadonlySet<string> | null;
