@@ -906,3 +906,59 @@ test("send_message to a stopped VM with an open unblocked offline-mirror socket 
   assert.deepEqual(order, ["wake", "call:send_message:online"], "config.wake runs before send_message even on an unblocked offline-mirror socket");
   fleet.close();
 });
+
+test("Fleet.wake ignores stale hint:online while link.state() is unknown, handles CONNECTING->online push and aborts on close()", async () => {
+  // 1. Stale hint="online" con link.state()==="unknown" NO debe resolver wake antes del frame real state:"online".
+  const unknownLink = fakeLink({ state: "unknown" });
+  let wakeFinished = false;
+  let releaseWake!: (v: boolean) => void;
+  const fleet1 = new Fleet({
+    connect: () => unknownLink,
+    wake: () => new Promise<boolean>((r) => { releaseWake = (v) => { wakeFinished = true; r(v); }; }),
+    deadlines: { read: 40, action: 200, intent: 5_000 },
+  });
+  fleet1.setMachines([{ ...VM, state: "running" }]);
+  let resolved1 = false;
+  const w1 = fleet1.wake("cmp_vm").then(() => { resolved1 = true; });
+  await new Promise((r) => setTimeout(r, 25));
+  assert.equal(resolved1, false, "hint=online obsoleto no debe resolver wake con link.state()===unknown");
+  assert.equal(wakeFinished, false);
+  unknownLink.setState("online");
+  await w1;
+  assert.equal(resolved1, true);
+  releaseWake(false);
+  fleet1.close();
+
+  // 2. Mirror inicialmente en CONNECTING (connected()===false) que abre y emite state:"online" en vuelo: resuelve por push y aborta signal.
+  const connectingLink = fakeLink({ state: "stopped", connected: false });
+  let abortedOnConnecting = false;
+  const fleet2 = new Fleet({
+    connect: () => connectingLink,
+    wake: (_id, _ctx, opts) => new Promise<boolean>((resolve) => {
+      opts?.signal?.addEventListener("abort", () => { abortedOnConnecting = true; resolve(false); }, { once: true });
+      setTimeout(() => connectingLink.setState("online"), 15);
+    }),
+    deadlines: { read: 40, action: 200, intent: 5_000 },
+  });
+  fleet2.setMachines([VM]);
+  await fleet2.wake("cmp_vm");
+  assert.equal(abortedOnConnecting, true, "push state:online tras CONNECTING debe abortar signal del wake");
+  fleet2.close();
+
+  // 3. Fleet.close() aborta cualquier wake en vuelo.
+  const closeLink = fakeLink({ state: "stopped" });
+  let abortedOnClose = false;
+  const fleet3 = new Fleet({
+    connect: () => closeLink,
+    wake: (_id, _ctx, opts) => new Promise<boolean>((resolve) => {
+      opts?.signal?.addEventListener("abort", () => { abortedOnClose = true; resolve(false); }, { once: true });
+    }),
+    deadlines: { read: 40, action: 200, intent: 5_000 },
+  });
+  fleet3.setMachines([VM]);
+  const w3 = fleet3.wake("cmp_vm").catch(() => "closed");
+  await new Promise((r) => setTimeout(r, 15));
+  fleet3.close();
+  assert.equal(await w3, "closed");
+  assert.equal(abortedOnClose, true, "Fleet.close() debe abortar signal del wake en vuelo");
+});

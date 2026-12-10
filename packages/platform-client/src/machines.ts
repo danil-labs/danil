@@ -166,7 +166,7 @@ export function machinesClient(config: MachinesConfig) {
     let response: MachinesResponse;
     try {
       signal?.throwIfAborted();
-      const write = method === "GET" ? undefined : { method, headers: withIdempotencyKey({ "content-type": "application/json" }, key), body: payload ?? "{}" };
+      const write = method === "GET" ? undefined : { method, headers: withIdempotencyKey({ "content-type": "application/json" }, key), body: payload ?? "{}", ...(signal ? { signal } : {}) };
       if (config.transport) {
         const route = path.replace(/^\//, "");
         response = method === "GET" ? await config.transport.call(route, signal ? { signal } : undefined) : await config.transport.mutation(route, write);
@@ -180,10 +180,12 @@ export function machinesClient(config: MachinesConfig) {
       const problem = error as { status?: number; code?: string; retryAfter?: string } | null;
       return failure(collection, typeof problem?.status === "number" ? problem.status : null, problem, typeof problem?.retryAfter === "string" ? problem.retryAfter : null);
     }
+    if (signal?.aborted) return { kind: "error", status: null, code: "aborted" };
     received?.(response);
     const status = response.status;
     const retryAfter = response.headers?.get("retry-after") ?? null;
     const body = await response.json().catch(() => null);
+    if (signal?.aborted) return { kind: "error", status: null, code: "aborted" };
     if (!ok.includes(status)) return failure(collection, status, body, retryAfter);
     try {
       return { kind: "ok", value: read(body), ...(retryAfter ? { retryAfter } : {}) };

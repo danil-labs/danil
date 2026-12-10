@@ -48,11 +48,14 @@ export function edgeFetch(rpc: Invoke, onProblem?: (error: unknown) => void, pat
     const path = url.pathname + url.search;
     let reply: NativeReply;
     try {
+      init?.signal?.throwIfAborted();
       reply = method === "GET" ? await send(method, path) : await edgeUntil(method, path, body, {
         // Una escritura vive como máximo hasta la siguiente reconciliación del inventario.
         retryBudgetMs: CLOUD_RETRY_MS, ...patience, idempotencyKey: init?.headers?.["Idempotency-Key"],
+        ...(init?.signal ? { signal: init.signal } : {}),
       }, { send });
     } catch (raw) {
+      if (init?.signal?.aborted) throw raw;
       const error = raw as EdgeError | null;
       const status = typeof error?.status === "number" ? error.status : error?.detail === "no_session" ? 401 : 503;
       reply = { status, body: error?.body ?? (typeof error?.detail === "string" ? { code: error.detail } : null), retry_after_ms: error?.retry_after_ms };
