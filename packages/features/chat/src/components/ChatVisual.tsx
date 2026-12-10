@@ -1,4 +1,4 @@
-import { createEffect, createMemo, createResource, createSignal, on, onCleanup, onMount, Show } from "solid-js";
+import { batch, createEffect, createMemo, createResource, createSignal, on, onCleanup, onMount, Show } from "solid-js";
 import { createRowSignal, retainRowWhile } from "../model/threadRow";
 import Maximize2 from "lucide-solid/icons/maximize-2";
 import Minimize2 from "lucide-solid/icons/minimize-2";
@@ -14,6 +14,7 @@ import { asFailure, statusFromFailure } from "../../../../ui/src/Failure";
 import { StatusNote } from "../../../../ui/src/StatusNote";
 import type { VisualBudget } from "../model/visualBudget";
 import type { ChatVisual as Visual } from "../model/visualDirective";
+import { observeViewportSuspend, type ViewportSuspendController } from "../model/viewportSuspend";
 import { Pressable } from "../../../../ui/src/Pressable";
 
 export default function ChatVisual(props: {
@@ -37,8 +38,15 @@ export default function ChatVisual(props: {
   // La tarjeta se queda hasta que el marco ya midió su alto: así no se cambia
   // por un hueco a medio pintar ni salta el texto que la rodea.
   const [painted, setPainted] = createSignal(false);
+  const [everPainted, setEverPainted] = createSignal(false);
   let paintTimer: ReturnType<typeof setTimeout> | undefined;
-  const paint = () => { clearTimeout(paintTimer); setPainted(true); };
+  let viewport: ViewportSuspendController | undefined;
+  const paint = () => {
+    clearTimeout(paintTimer);
+    if (!visible() || !opened()) return;
+    setPainted(true);
+    setEverPainted(true);
+  };
   const readTheme = (): VisualTheme => {
     const root = document.documentElement;
     const tokens = getComputedStyle(root);
@@ -77,7 +85,15 @@ export default function ChatVisual(props: {
     if (!current.pending) current.release();
     current = undefined;
   };
-  onCleanup(() => { disposed = true; clearTimeout(paintTimer); retire(); restoreSites?.(); });
+  onCleanup(() => {
+    disposed = true;
+    clearTimeout(paintTimer);
+    viewport?.dispose();
+    viewport = undefined;
+    retire();
+    frame = undefined;
+    restoreSites?.();
+  });
   const identity = createMemo(() => `${props.owner}:${props.visual.id}`);
   const [html, { refetch, mutate }] = createResource(
     () => visible() && opened() ? identity() : false,
@@ -106,12 +122,28 @@ export default function ChatVisual(props: {
     const value = html();
     return value === undefined ? undefined : envolver(value, { inline: { font: geist, theme: readTheme() } });
   });
+  const suspend = () => {
+    if (disposed || expanded()) return;
+    clearTimeout(paintTimer);
+    retire();
+    frame = undefined;
+    batch(() => {
+      setVisible(false);
+      setPainted(false);
+      mutate(undefined);
+    });
+  };
   const close = () => {
-    setOpened(false);
-    setPainted(false);
+    clearTimeout(paintTimer);
     resize(false);
     retire();
-    mutate(undefined);
+    frame = undefined;
+    batch(() => {
+      setOpened(false);
+      setPainted(false);
+      setEverPainted(false);
+      mutate(undefined);
+    });
   };
   const title = () => props.visual.title || t("chat.visual.title");
   const [openFailed, setOpenFailed] = createSignal(false);
@@ -128,7 +160,24 @@ export default function ChatVisual(props: {
     const cause = error instanceof Error && !("what" in error) ? error.cause : undefined;
     return asFailure(cause && typeof cause === "object" && "what" in cause ? cause : error);
   };
+  const iframeActive = createMemo(() => visible() && opened() && !html.error && !html.loading && Boolean(content()));
+  const reserveHeight = () => expanded() || (opened() && !html.error && everPainted() && !painted());
   onMount(() => {
+    viewport = observeViewportSuspend(container, {
+      onEnter: () => setVisible(true),
+      onSuspend: suspend,
+      canSuspend: () => !expanded(),
+    });
+  });
+  createEffect(() => {
+    expanded();
+    viewport?.recheck();
+  });
+  createEffect(() => {
+    if (!iframeActive()) {
+      frame = undefined;
+      return;
+    }
     const receive = (event: MessageEvent) => {
       if (!opened() || !frame?.contentWindow || event.source !== frame.contentWindow || event.origin !== "null") return;
       const message = event.data;
@@ -146,17 +195,6 @@ export default function ChatVisual(props: {
       window.removeEventListener("message", receive);
       theme.disconnect();
     });
-    if (typeof IntersectionObserver === "undefined") {
-      setVisible(true);
-      return;
-    }
-    const observer = new IntersectionObserver((entries) => {
-      if (!entries.some((entry) => entry.isIntersecting)) return;
-      setVisible(true);
-      observer.disconnect();
-    }, { rootMargin: "200px" });
-    observer.observe(container);
-    onCleanup(() => observer.disconnect());
   });
   createEffect(on(content, (value) => {
     clearTimeout(paintTimer);
@@ -165,11 +203,12 @@ export default function ChatVisual(props: {
   createEffect(on(identity, () => {
     setOpened(true);
     setPainted(false);
+    setEverPainted(false);
     if (panel) resize(false);
     setHeight(320);
   }, { defer: true }));
   return (
-    <div ref={container} class="group/visual relative my-4" style={{ height: expanded() ? `${height()}px` : undefined }} data-chat-visual={props.visual.file}>
+    <div ref={container} class="group/visual relative my-4" style={{ height: reserveHeight() ? `${height()}px` : undefined }} data-chat-visual={props.visual.file}>
       <dialog ref={panel} open aria-label={title()} data-expanded={expanded() ? "" : undefined}
         class="relative m-0 block w-full max-w-none border-0 bg-transparent p-0 text-inherit data-[expanded]:fixed data-[expanded]:inset-6 data-[expanded]:m-auto data-[expanded]:flex data-[expanded]:max-h-[calc(100dvh-3rem)] data-[expanded]:w-[calc(100vw-3rem)] data-[expanded]:max-w-[1100px] data-[expanded]:flex-col data-[expanded]:rounded-lg data-[expanded]:bg-surface data-[expanded]:p-5 data-[expanded]:shadow-lg backdrop:bg-black/40"
         onCancel={(event) => { event.preventDefault(); resize(false); }}>
@@ -185,7 +224,12 @@ export default function ChatVisual(props: {
           línea gris en medio de la respuesta no parecía algo que se pudiera
           abrir, y cambiarla por «Cargando…» hacía saltar el mensaje. */}
       <Show when={!opened() || (!html.error && !painted())}>
-        <Pressable onClick={() => setOpened(true)} aria-busy={opened()} data-chat-visual-closed={opened() ? undefined : ""} data-chat-visual-loading={opened() ? "" : undefined}
+        <Pressable
+          onClick={() => setOpened(true)}
+          aria-busy={opened() && visible()}
+          data-chat-visual-closed={opened() ? undefined : ""}
+          data-chat-visual-loading={opened() && visible() ? "" : undefined}
+          data-chat-visual-suspended={opened() && !visible() && everPainted() ? "" : undefined}
           class="flex w-full items-center gap-3 rounded-lg border border-border bg-surface-raised px-3 py-2.5 text-left outline-none focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-primary"
           classList={{ "cursor-default": opened(), "hover:border-primary": !opened() }}>
           <span class="min-w-0 flex-1">
@@ -193,7 +237,11 @@ export default function ChatVisual(props: {
             <Show when={!opened()}><span class="block text-xs text-neutral-500">{t("chat.visual.load")}</span></Show>
           </span>
           <span class="grid size-8 shrink-0 place-items-center text-neutral-500">
-            <Show when={opened()} fallback={<Maximize2 class="size-4" />}><Spinner size={16} label={t("chat.visual.loading")} /></Show>
+            <Show when={opened()} fallback={<Maximize2 class="size-4" />}>
+              <Show when={visible()}>
+                <Spinner size={16} label={t("chat.visual.loading")} />
+              </Show>
+            </Show>
           </span>
         </Pressable>
       </Show>
@@ -216,7 +264,7 @@ export default function ChatVisual(props: {
             </div>
           </div>
         </Show>
-        <Show when={!html.error && !html.loading && content()}>
+        <Show when={iframeActive()}>
           {/* Se pinta oculto detrás de la tarjeta y aparece ya a su alto. */}
           <iframe ref={frame} title={title()} class="block w-full shrink-0 border-0 bg-transparent transition-opacity duration-200"
             classList={{ "pointer-events-none invisible absolute inset-x-0 top-0 opacity-0": !painted() }}

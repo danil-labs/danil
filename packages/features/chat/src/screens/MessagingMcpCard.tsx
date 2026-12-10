@@ -1,9 +1,10 @@
-import { createMemo, createSignal, onCleanup, onMount } from "solid-js";
+import { createEffect, createMemo, createSignal, onCleanup, onMount, Show } from "solid-js";
 import { openExternalTarget } from "../../../../host/src/file-preview";
 import { VISUAL_THEME_TOKENS, type VisualTheme } from "../../../../ui/src/lib/chat/inlineVisual";
 import { t } from "../../../../ui/src/lib/i18n";
 import { isSafeExternalUrl, originOf } from "../../../../ui/src/lib/url";
 import type { MessagingCardTarget } from "../model/messagingMcpApp";
+import { observeViewportSuspend } from "../model/viewportSuspend";
 import { proxyMessagingCardHttp } from "../queries/messaging-connect";
 
 const CARD_SANDBOX =
@@ -19,10 +20,11 @@ export default function MessagingMcpCard(props: {
   workspaceId?: string | null;
   contextId?: string | null;
 }) {
+  let container!: HTMLDivElement;
   let frame: HTMLIFrameElement | undefined;
+  const [visible, setVisible] = createSignal(false);
   const [height, setHeight] = createSignal(220);
   const targetOrigin = createMemo(() => originOf(props.target.url));
-  const pending = new AbortController();
 
   const readTheme = (): VisualTheme => {
     const root = document.documentElement;
@@ -52,6 +54,25 @@ export default function MessagingMcpCard(props: {
   };
 
   onMount(() => {
+    const viewport = observeViewportSuspend(container, {
+      onEnter: () => setVisible(true),
+      onSuspend: () => {
+        frame = undefined;
+        setVisible(false);
+      },
+    });
+    onCleanup(() => {
+      viewport.dispose();
+      frame = undefined;
+    });
+  });
+
+  createEffect(() => {
+    if (!visible()) {
+      frame = undefined;
+      return;
+    }
+    const pending = new AbortController();
     const onMessage = (event: MessageEvent) => {
       const origin = targetOrigin();
       if (!origin || !frame?.contentWindow || event.source !== frame.contentWindow || event.origin !== origin) return;
@@ -134,19 +155,24 @@ export default function MessagingMcpCard(props: {
 
   return (
     <div
+      ref={container}
       class="my-2 overflow-hidden rounded-xl border border-border bg-surface-raised"
+      style={{ height: `${height()}px` }}
       data-messaging-mcp-card={`${props.target.entity}:${props.target.id}`}
+      data-messaging-mcp-card-suspended={visible() ? undefined : ""}
     >
-      <iframe
-        ref={frame}
-        src={props.target.url}
-        title={t("chat.mcp_app.title", { name: props.target.entity })}
-        sandbox={CARD_SANDBOX}
-        referrerPolicy="no-referrer"
-        class="block w-full border-0 bg-transparent"
-        style={{ height: `${height()}px` }}
-        onLoad={syncContextAndTheme}
-      />
+      <Show when={visible()}>
+        <iframe
+          ref={frame}
+          src={props.target.url}
+          title={t("chat.mcp_app.title", { name: props.target.entity })}
+          sandbox={CARD_SANDBOX}
+          referrerPolicy="no-referrer"
+          class="block w-full border-0 bg-transparent"
+          style={{ height: `${height()}px` }}
+          onLoad={syncContextAndTheme}
+        />
+      </Show>
     </div>
   );
 }
